@@ -71,6 +71,72 @@ export async function seedApprovalTag(ctx, prefix = 'AIE') {
   return { tag, serial };
 }
 
+/**
+ * B249: the QA tag ORG00009 (1 pc, 5 g gross and net, labour G 100 = 500, no MRP, the gold item of group E1) with
+ * RATE_MAST GR_RATE 70420 for its group on DAY and a rate view row on the business day (MS_OPNCOMP.cs:1373-1392), so a
+ * fresh Approval Isu row prices it at 70420 / 10 = 7042.00 (TR_APR_ISU.cs:5073-5106). `cleanup` removes the rates.
+ */
+export async function seedRatedApprovalTag(ctx, prefix, today) {
+  await ensureApprovalFixture(ctx);
+  serial += 1;
+  const tag = `${prefix}${String(serial).slice(-6)}`;
+  const sr = serial - 992000000;
+  await ctx.owner.$executeRawUnsafe(
+    `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO",
+       "VCH_DATE","BOOK_NAME","INOUT_TYPE","TAG_NO","VCH_SRNO","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT",
+       "ITM_TOUCH","ITM_FINE","TBL_CODE","IT_TYPE","APR_ISU","APP_TRFR","LBR_TYPE","LBR_RATE","LBR_AMT","ITM_MRP")
+     VALUES ($1,'01','01',$2,'TOP','09001',$3,$3,$4::date,'TAG OPENING','I',$5,$6,$7,1,5,5,0,5,'001','G','N','N',
+             'G',100,500,0)`,
+    TENANT,
+    YEAR,
+    sr,
+    DAY,
+    tag,
+    serial,
+    ITEMS.gold.code,
+  );
+  await ctx.owner.$executeRawUnsafe(
+    `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO",
+       "VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","TR_TYPE","ITM_SIGN","ITM_QTY","ITM_PCS","ITM_GWT","ITM_NWT")
+     VALUES ($1,'01','01',$2,'TOP','09001',$3,1,$4::date,$5,$6,$7,'P','+',1,1,5,5)`,
+    TENANT,
+    YEAR,
+    sr,
+    DAY,
+    ITEMS.gold.code,
+    tag,
+    serial,
+  );
+  const days = today === DAY ? [DAY] : [DAY, today];
+  for (const [i, day] of days.entries())
+    await ctx.owner.$executeRawUnsafe(
+      `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
+       VALUES ($1,'01','01',$2::date,$3,$4,$5)`,
+      TENANT,
+      day,
+      9300 + i,
+      ITEMS.gold.group,
+      day === DAY ? 70420 : 71000,
+    );
+  return {
+    tag,
+    serial,
+    cleanup: () =>
+      ctx.owner.$executeRawUnsafe(
+        `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "SR_NO" IN (9300,9301)`,
+        TENANT,
+      ),
+  };
+}
+
+/** Open the full grid and wait for the rate-master answer to price row 1 (B249). */
+export async function waitForTagRate(page, rate) {
+  await page.getByTestId('approval-issue-grid-mode').click();
+  const cell = page.locator('table.grid').first().getByLabel('ItRate row 1', { exact: true });
+  for (let i = 0; i < 50 && (await cell.inputValue()) !== rate; i++) await page.waitForTimeout(100);
+  assert.equal(await cell.inputValue(), rate, 'ItRate row 1');
+}
+
 /** Add the BAR_DETL richness and BAR_IDTL component copied by TR_APR_ISU tag selection. */
 export async function seedApprovalStone(ctx, source) {
   await ctx.owner.$executeRawUnsafe(

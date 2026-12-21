@@ -25,6 +25,7 @@ import {
   commitStone,
   duplicateTag,
   gridTotals,
+  isActiveRow,
   neighbourVoucher,
   rowFromSaved,
   rowFromLot,
@@ -366,7 +367,14 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   // resolution that leaving the cell starts must not race the pick (it would report an ambiguous number the operator
   // has just disambiguated).
   const filling = useRef(new Set<number>());
-  async function fillTag(index: number, tagNo: string, vchSrno?: number) {
+  // U266: rows whose tag number was left with Enter; the fill that follows moves the cursor on, as the desktop does.
+  const enteredTag = useRef(new Set<number>());
+  /**
+   * Fill row `index` from the live tag. `advance` (an Enter, a pick from the list or the help) moves the cursor as
+   * TEXT_ENTRY_KeyDown col 1 does after the fill (TR_TAG_CAN.cs:4029-4050): on the last row a new row is added and the
+   * cursor goes to its TagNo; on another row it goes on to the next cell.
+   */
+  async function fillTag(index: number, tagNo: string, vchSrno?: number, advance = false) {
     const wanted = typedText(tagNo).trim();
     if (!wanted) return;
     if (duplicateTag(latest.current, index, wanted)) {
@@ -379,9 +387,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       const query = new URLSearchParams({ coBook, tagNo: wanted });
       if (vchSrno) query.set('vchSrno', String(vchSrno));
       const source = await get<TagSourceView>(`${cfg.endpoint}/source?${query}`);
+      const after = latest.current[index + 1];
+      const wasLast = !after || !isActiveRow(after);
       updateRow(index, (row) => rowFromSource(source, row, settings, mode));
       setActive(index);
       setError('');
+      if (advance && mode !== 'transfer') {
+        if (wasLast) focusCell(`TagNo line ${index + 2}`);
+        else setTimeout(() => focusNextCell(`TagNo line ${index + 1}`), 0);
+      }
     } catch (caught) {
       setError(message(caught, 'tag lookup failed'));
     } finally {
@@ -410,7 +424,12 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
             .toUpperCase() === typed,
       );
       if (exact.length === 1) {
-        await fillTag(index, typed, Number(exact[0]!.VCH_SRNO) || undefined);
+        await fillTag(
+          index,
+          typed,
+          Number(exact[0]!.VCH_SRNO) || undefined,
+          enteredTag.current.delete(index),
+        );
       } else if (exact.length > 1) {
         setError(`Tag ${typed} has ${exact.length} live instances; pick one from the list (F1)`);
       } else {
@@ -455,6 +474,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         focusNextCell(`Counter line ${index + 1}`);
         return;
       }
+      await openCounterHelp(index);
+    } catch (caught) {
+      setError(message(caught, 'counter lookup failed'));
+    }
+  }
+
+  /** The location's counter help (TR_TAG_CAN.cs:4238-4253): TABLE_NAME / TABLE_CODE ordered by name. */
+  async function openCounterHelp(index: number) {
+    try {
       const rows = (await get<LookupRow[]>('/lookup/counters?q=&help=Y')) ?? [];
       setCounterHelp({ index, rows });
     } catch (caught) {
@@ -728,15 +756,26 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
             key={position}
             onBlur={() => void resolveTypedTag(index)}
             // TR_TAG_CAN.cs:3866: a Stock Adjust line may have no tag; Enter on a blank tag moves to ItCode.
-            onKeyDownCapture={(event) => mode === 'adjust' && passBlankEnter(event, row.tagNo)}
+            onKeyDownCapture={(event) => {
+              // U266: a typed tag left with Enter moves the cursor on once it is filled (fillTag).
+              if (event.key === 'Enter' && !event.altKey && !event.ctrlKey && row.tagNo.trim())
+                enteredTag.current.add(index);
+              if (mode === 'adjust') passBlankEnter(event, row.tagNo);
+            }}
           >
             <LookupPicker
               entity="available-tags"
               value={row.tagNo}
               onChange={(value) => updateRow(index, (r) => setCell(r, 'tagNo', value))}
-              onPick={(picked) =>
-                void fillTag(index, String(picked.code ?? ''), Number(picked.VCH_SRNO) || undefined)
-              }
+              onPick={(picked) => {
+                enteredTag.current.delete(index);
+                void fillTag(
+                  index,
+                  String(picked.code ?? ''),
+                  Number(picked.VCH_SRNO) || undefined,
+                  true,
+                );
+              }}
               placeholder="tag… (F1)"
               ariaLabel={`TagNo ${where}`}
               style={{ minWidth: column.width }}
@@ -792,11 +831,20 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
                 updateRow(index, (r) => setCell(r, field as never, event.target.value))
               }
               onKeyDown={(event) => {
-                // U231, TEXT_ENTRY_KeyDown col 5 (TR_TAG_CAN.cs:4229-4258): a blank counter moves on; a typed one that is
-                // not in TABLE_MAST opens the counter help of the location, and the cursor stays.
+                // U231, TEXT_ENTRY_KeyDown col 5 (TR_TAG_CAN.cs:4229-4258): a typed counter that is not in TABLE_MAST
+                // opens the counter help of the location, and the cursor stays.
+                // B251: on the running Lite desktop, Enter in the blank Counter of a tag-less line whose item was just
+                // picked opens the same help (CounterL / CodeL, MAIN STOCK 001; final QA Q4-05 Q-stockadj-5-desk.png,
+                // also C4-sa2-rowdone-desk.png), and the line saves the picked TBL_CODE (:5133, Ac_Stock.cs:48-58
+                // copies A.TBL_CODE). A blank counter on a line without an item still moves on.
                 if (column.label !== 'Counter' || locked || event.key !== 'Enter') return;
                 const typed = event.currentTarget.value.trim();
-                if (!typed) return;
+                if (!typed) {
+                  if (row.tagNo.trim() || !row.itCode.trim()) return;
+                  event.preventDefault();
+                  void openCounterHelp(index);
+                  return;
+                }
                 event.preventDefault();
                 void resolveCounter(index, typed);
               }}
@@ -1273,8 +1321,10 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
           onPick={(row) => {
             const at = tagHelp.index;
             setTagHelp(null);
-            void fillTag(at, String(row.code ?? ''), Number(row.VCH_SRNO) || undefined);
+            enteredTag.current.delete(at);
             focusCell(`TagNo line ${at + 1}`);
+            // The help's pick runs on into the fill and its cursor move (TR_TAG_CAN.cs:3958-4050; U266).
+            void fillTag(at, String(row.code ?? ''), Number(row.VCH_SRNO) || undefined, true);
           }}
           onClose={() => {
             const at = tagHelp.index;

@@ -57,6 +57,8 @@ import { fillVoucherNo } from './voucherBox.mjs';
  *   so a key is 33 characters. Ac_Rojmel.cs:342-344 projects the same rows.
  * - Ac_Tax.cs:686-694 (Vch_Remark mode 3, TR_CONTRA.cs:2890) rebuilds REMARK_DATA from rows with a description.
  * - TR_CONTRA.cs:2680-2697 refuses a date outside the current year and unequal Cr/Dr totals with its own messages.
+ * - U264: Ac Name (column 3) is an Enter stop the pick fills and the operator may type over (:1974, :2070-2075); the save
+ *   writes the cell to AC_NAME (:2783, :2835) and the day book copies it (fineJvScreen.mjs u264 case).
  * - TR_CONTRA.cs:2961-2968 audits every source row, then removes remarks, identity, ledger, day book and source rows.
  * - TR_CONTRA.cs:2032-2075 — DrFine of a row goes to the next row's AcCode (the read-only Cr/Dr is passed); :2974-2994 Esc
  *   focuses Employee on a touched entry and closes an untouched one (U243).

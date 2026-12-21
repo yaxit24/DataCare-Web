@@ -58,7 +58,10 @@ export function registerWholesaleLinkRoutes(
   app.get('/tour-sales/entry-helps', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () =>
-      wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req), { employeeAsUser: false }),
+      wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req), {
+        employeeAsUser: false,
+        issueColumns: false,
+      }),
     );
   });
 

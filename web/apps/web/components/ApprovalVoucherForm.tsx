@@ -20,6 +20,7 @@ import {
   blankApprovalLine,
   type ApprovalExtendedField,
   type ApprovalLine,
+  type ApprovalTagRate,
 } from './ApprovalGrid';
 import { ApprovalHelpDialog } from './ApprovalHelpDialog';
 import { ApprovalImagePanel } from './ApprovalImagePanel';
@@ -487,6 +488,21 @@ export default function ApprovalVoucherForm({
               onNotice={(text) => setStatus({ kind: 'err', text })}
               onScanTag={
                 returning && !loadedNo ? (row, tag) => void source.scanTag(row, tag) : undefined
+              }
+              priceTag={
+                returning || !coBook
+                  ? undefined
+                  : (tag, prior) =>
+                      get<ApprovalTagRate>(
+                        `${route}/tag-rate?${new URLSearchParams({
+                          coBook,
+                          tagNo: tag.tagNo,
+                          vchSrno: tag.vchSrno,
+                          vchDate,
+                          rateType: prior.rateType,
+                          rowMrp: prior.mrp || '0',
+                        }).toString()}`,
+                      )
               }
             />
           </div>

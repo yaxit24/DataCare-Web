@@ -24,6 +24,11 @@ export const paidOf = (row: Row) => r2(n(row.adjAmt) - n(row.kasarAmt));
 /**
  * Sr, OrdNo, AcCode, Ac Name, It Desc, OrdAmt, AdjAmt, KsarAmt, PaidAmt, PaiidAc, Paid Ac Name. OrdNo opens the
  * pending-order help; AcCode, Ac Name, OrdAmt and PaidAmt follow from the order and the amounts (CommPassTotal :2447).
+ *
+ * U263: every column is a stop of the Enter walk, as TEXT_ENTRY_KeyDown moves Col + 1 from each cell (TR_SL_ORD_ADJ.cs:2774-2779;
+ * only Enter on a zero AdjAmt stays, :2733-2739, and Paid Ac Name goes on to the next row, :2740-2758). The cells the order
+ * and the amounts fill (AcCode, Ac Name, OrdAmt, PaidAmt, Paid Ac Name) take the cursor and show their value read-only:
+ * the save takes them from the order and from AdjAmt - KsarAmt.
  */
 export function OrderCancelGridRow({
   row: r,
@@ -52,8 +57,22 @@ export function OrderCancelGridRow({
           style={{ width: 80 }}
         />
       </td>
-      <td aria-label={`AcCode row ${i + 1}`}>{r.acCode}</td>
-      <td aria-label={`Ac Name row ${i + 1}`}>{r.acName}</td>
+      <td
+        aria-label={`AcCode row ${i + 1}`}
+        tabIndex={0}
+        data-cell={`ac-${i}`}
+        onKeyDown={(e) => onCellKey(e, i, 'ac')}
+      >
+        {r.acCode}
+      </td>
+      <td
+        aria-label={`Ac Name row ${i + 1}`}
+        tabIndex={0}
+        data-cell={`name-${i}`}
+        onKeyDown={(e) => onCellKey(e, i, 'name')}
+      >
+        {r.acName}
+      </td>
       <td>
         <input
           aria-label={`It Desc row ${i + 1}`}
@@ -64,7 +83,13 @@ export function OrderCancelGridRow({
           onKeyDown={(e) => onCellKey(e, i, 'desc')}
         />
       </td>
-      <td className="num" aria-label={`OrdAmt row ${i + 1}`}>
+      <td
+        className="num"
+        aria-label={`OrdAmt row ${i + 1}`}
+        tabIndex={0}
+        data-cell={`ordamt-${i}`}
+        onKeyDown={(e) => onCellKey(e, i, 'ordamt')}
+      >
         {r.acCode ? f2(r.ordAmt) : ''}
       </td>
       <td className="num">
@@ -93,7 +118,13 @@ export function OrderCancelGridRow({
           style={{ width: 100, textAlign: 'right' }}
         />
       </td>
-      <td className="num" aria-label={`PaidAmt row ${i + 1}`}>
+      <td
+        className="num"
+        aria-label={`PaidAmt row ${i + 1}`}
+        tabIndex={0}
+        data-cell={`paid-${i}`}
+        onKeyDown={(e) => onCellKey(e, i, 'paid')}
+      >
         {r.acCode ? f2(paidOf(r)) : ''}
       </td>
       <td data-cell={`paidac-${i}`} onKeyDown={(e) => onCellKey(e, i, 'paidac')}>
@@ -108,7 +139,13 @@ export function OrderCancelGridRow({
           style={{ width: 130 }}
         />
       </td>
-      <td aria-label={`Paid Ac Name row ${i + 1}`} style={{ whiteSpace: 'nowrap' }}>
+      <td
+        aria-label={`Paid Ac Name row ${i + 1}`}
+        style={{ whiteSpace: 'nowrap' }}
+        tabIndex={0}
+        data-cell={`paidname-${i}`}
+        onKeyDown={(e) => onCellKey(e, i, 'paidname')}
+      >
         {r.paidAcName}
       </td>
     </tr>

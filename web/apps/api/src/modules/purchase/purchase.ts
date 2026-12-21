@@ -1165,10 +1165,8 @@ async function writePurchaseTx(
           cashAc,
           bankAc: input.bankAc,
           kasarAc,
-          // Measured on books 035/036: the settlement pair is 16 party Dr / 17 cash Cr on 5 real vouchers. The
-          // bank and kasar pairs are NOT passed - book 036's kasar pair is 18/19, but no bank settlement appears
-          // in this dataset, so those stay on the reserved-band fallback until measured.
-          legs: { cashParty: 16, cash: 17 },
+          // Amounts only: the posted settlement legs are purchasePosting.ts purchaseSettlementLegs (B252,
+          // Ac_Ledr.cs:444-458).
         },
       );
   Object.assign(header, {
@@ -1234,6 +1232,7 @@ async function writePurchaseTx(
       VCH_TYPE: bookPolicy.vchType,
       BOOK_NAME: bookPolicy.bookName,
       AC_CODE: input.acCode,
+      MAIN_USER: ctx.mainUser || null, // Purc_Stk copies the line's A.MAIN_USER (Ac_Stock.cs:140), as tag rows do
       IT_CODE: c.in.itCode,
       TAG_NO: c.in.tagNo || 'N', // '' from a reopened untagged line is still the 'N' sentinel (WP-28)
       VCH_SRNO: tagSrnos.get(idx) ?? 0,

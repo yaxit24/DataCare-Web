@@ -215,12 +215,13 @@ const migrationInsert = (() => {
       const saved = await createPurchase(runtime, input(100), lines);
       const vchNo = String(saved.vchNo).padStart(5, '0');
       const rows = await ledger(vchNo);
-      // Ac_Ledr.cs:440 Dr '00096' HM_AMT 100; :442 Dr TAX_AC HM_TAX_AMT = 100 x 3% = 3; the supplier's credit 103.
-      expect(hallmarkLegs(rows)).toEqual([
-        { ac: 'HMEXP', ld: 'SUP', dr: 100, cr: 0 },
-        { ac: 'SUP', ld: 'HMEXP', dr: 0, cr: 103 },
-      ]);
+      // Ac_Ledr.cs:440 Dr '00096' HM_AMT 100; :442 Dr TAX_AC HM_TAX_AMT = 100 x 3% = 3. The supplier is credited the
+      // 103 inside leg 01's TOT_AMT + DISC_AMT (:377, B255): no separate party credit names HMEXP.
+      expect(hallmarkLegs(rows)).toEqual([{ ac: 'HMEXP', ld: 'SUP', dr: 100, cr: 0 }]);
       expect(rows).toContainEqual({ ac: 'GST', ld: 'SUP', dr: 3, cr: 0 });
+      // Leg 01: 1000 metal + 30 GST + 100 hallmark + 3 hallmark GST = TOT_AMT 1133, against slot 1 (:377).
+      expect(rows).toContainEqual({ ac: 'SUP', ld: 'CTRL', dr: 0, cr: 1133 });
+      expect(rows.filter((r) => r.ac === 'SUP' && r.cr > 0)).toHaveLength(1);
       expect(rows.some((r) => r.ac === 'HMCHRG' || r.ld === 'HMCHRG')).toBe(false);
       expect(balanced(rows)).toBe(true);
     });
@@ -232,10 +233,7 @@ const migrationInsert = (() => {
       await editPurchase(runtime, input(200), lines, vchNo, await version());
       const rows = await ledger(vchNo);
       // HM_AMT 200, HM_TAX_AMT 200 x 3% = 6, supplier Cr 206.
-      expect(hallmarkLegs(rows)).toEqual([
-        { ac: 'HMEXP', ld: 'SUP', dr: 200, cr: 0 },
-        { ac: 'SUP', ld: 'HMEXP', dr: 0, cr: 206 },
-      ]);
+      expect(hallmarkLegs(rows)).toEqual([{ ac: 'HMEXP', ld: 'SUP', dr: 200, cr: 0 }]);
       expect(rows).toContainEqual({ ac: 'GST', ld: 'SUP', dr: 6, cr: 0 });
       expect(rows).not.toContainEqual({ ac: 'GST', ld: 'SUP', dr: 3, cr: 0 });
       expect(balanced(rows)).toBe(true);
@@ -303,7 +301,6 @@ const migrationInsert = (() => {
       const version = async () => String((await getPurchase(runtime, voucherScope, vchNo)).version);
       expect(hallmarkLegs(await ledger(vchNo))).toEqual([
         { ac: 'HMEXP', ld: 'SUP', dr: 100, cr: 0 },
-        { ac: 'SUP', ld: 'HMEXP', dr: 0, cr: 103 },
       ]);
 
       // N -> Y: HM_AMT 200, HM_TAX_AMT 6; the charge leaves the ledger, the tax stays.
@@ -323,10 +320,7 @@ const migrationInsert = (() => {
       // Y -> N: HM_AMT 200 back on HMEXP, supplier Cr 206.
       await editPurchase(runtime, input(200), lines, vchNo, await version());
       rows = await ledger(vchNo);
-      expect(hallmarkLegs(rows)).toEqual([
-        { ac: 'HMEXP', ld: 'SUP', dr: 200, cr: 0 },
-        { ac: 'SUP', ld: 'HMEXP', dr: 0, cr: 206 },
-      ]);
+      expect(hallmarkLegs(rows)).toEqual([{ ac: 'HMEXP', ld: 'SUP', dr: 200, cr: 0 }]);
       expect(rows).not.toContainEqual({ ac: 'SUP', ld: 'GST', dr: 0, cr: 6 });
 
       await editPurchase(runtime, input(200, true), lines, vchNo, await version());
@@ -433,10 +427,7 @@ const migrationInsert = (() => {
         expect(offRows.some((r) => r.dr === 3 || r.cr === 103)).toBe(false);
         expect(balanced(offRows)).toBe(true);
         const onRows = await ledger(on);
-        expect(hallmarkLegs(onRows)).toEqual([
-          { ac: 'HMEXP', ld: 'SUP', dr: 100, cr: 0 },
-          { ac: 'SUP', ld: 'HMEXP', dr: 0, cr: 103 },
-        ]);
+        expect(hallmarkLegs(onRows)).toEqual([{ ac: 'HMEXP', ld: 'SUP', dr: 100, cr: 0 }]);
         expect(onRows).toContainEqual({ ac: 'GST', ld: 'SUP', dr: 3, cr: 0 });
         expect(balanced(onRows)).toBe(true);
       });

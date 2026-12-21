@@ -1,5 +1,6 @@
 import { withTxBudget } from '../shared/txBudget.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
+import { readWhIsuHiddenColumnsTx } from './wholesaleHiddenCells.js';
 
 /**
  * B219: the Employee a NEW Wh Sales voucher opens with. The desktop's CLEAR_DATA fills tEmpCode with "001",
@@ -19,6 +20,12 @@ import type { VoucherScope } from '../vouchers/numbering.js';
  */
 export interface WholesaleEntryHelps {
   employee: { empCode: string; empName: string } | null;
+  /**
+   * B248: the issue grid's columns the company hides (COL_MAST BOOK_NAME 'WH_ISU', `YES_NO = 'N'`, TR_WH_SALE.cs:8228-8245
+   * of the NextDm build), upper-cased original names. The screen leaves a hidden labour cell out of the grid and blank on
+   * the line, as the desktop's Enter path does (wholesaleHiddenCells.ts). Tour Sales is its own form: none.
+   */
+  issueHiddenColumns: string[];
 }
 
 const text = (value: unknown): string => String(value ?? '').trim();
@@ -27,40 +34,51 @@ export function wholesaleEntryHelps(
   prisma: any,
   scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
   user: string,
-  options: { employeeAsUser?: boolean } = {},
+  options: { employeeAsUser?: boolean; issueColumns?: boolean } = {},
 ): Promise<WholesaleEntryHelps> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
-    // MsEmpAsUser first: it wins over the mandatory blank (TR_WH_SALE.cs:12146-12150 runs after :12013-12020).
-    const asUser: Array<{ flag: unknown }> =
-      options.employeeAsUser === false
+    const issueHiddenColumns =
+      options.issueColumns === false
         ? []
-        : await tx.$queryRawUnsafe(
-            `SELECT "EMP_AS_USER" AS flag FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
-            scope.tenantId,
-            scope.coCode,
-          );
-    if (text(asUser[0]?.flag).toUpperCase() === 'Y') {
-      const rows: Array<{ EMP_CODE: unknown; EMP_NAME: unknown }> = await tx.$queryRawUnsafe(
-        `SELECT "EMP_CODE","EMP_NAME" FROM "EMP_MAST"
+        : [...(await readWhIsuHiddenColumnsTx(tx, scope.tenantId, scope.coCode))].sort();
+    return { employee: await entryEmployee(tx, scope, user, options), issueHiddenColumns };
+  });
+}
+
+async function entryEmployee(
+  tx: any,
+  scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
+  user: string,
+  options: { employeeAsUser?: boolean },
+): Promise<WholesaleEntryHelps['employee']> {
+  // MsEmpAsUser first: it wins over the mandatory blank (TR_WH_SALE.cs:12146-12150 runs after :12013-12020).
+  const asUser: Array<{ flag: unknown }> =
+    options.employeeAsUser === false
+      ? []
+      : await tx.$queryRawUnsafe(
+          `SELECT "EMP_AS_USER" AS flag FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+          scope.tenantId,
+          scope.coCode,
+        );
+  if (text(asUser[0]?.flag).toUpperCase() === 'Y') {
+    const rows: Array<{ EMP_CODE: unknown; EMP_NAME: unknown }> = await tx.$queryRawUnsafe(
+      `SELECT "EMP_CODE","EMP_NAME" FROM "EMP_MAST"
           WHERE tenant_id=$1 AND "CO_CODE"=$2 AND btrim(coalesce("USER_NAME"::text,''))=$3
           ORDER BY "EMP_CODE" LIMIT 1`,
-        scope.tenantId,
-        scope.coCode,
-        text(user),
-      );
-      const row = rows[0];
-      // A user without an employee row leaves MsUserEmpCode blank, so the box opens empty.
-      return {
-        employee: row ? { empCode: text(row.EMP_CODE), empName: text(row.EMP_NAME) } : null,
-      };
-    }
-    const mandatory: Array<{ mandatory: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT "EMP_CODE_MANDATORY" AS mandatory FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
       scope.tenantId,
       scope.coCode,
+      text(user),
     );
-    if (text(mandatory[0]?.mandatory).toUpperCase() === 'Y') return { employee: null };
-    // The plain default: "001" with no name — nothing on the desktop fills tEmpName for it.
-    return { employee: { empCode: '001', empName: '' } };
-  });
+    const row = rows[0];
+    // A user without an employee row leaves MsUserEmpCode blank, so the box opens empty.
+    return row ? { empCode: text(row.EMP_CODE), empName: text(row.EMP_NAME) } : null;
+  }
+  const mandatory: Array<{ mandatory: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "EMP_CODE_MANDATORY" AS mandatory FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  if (text(mandatory[0]?.mandatory).toUpperCase() === 'Y') return null;
+  // The plain default: "001" with no name — nothing on the desktop fills tEmpName for it.
+  return { empCode: '001', empName: '' };
 }

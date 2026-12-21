@@ -136,6 +136,10 @@ export interface VoucherLine {
   storedFine: string;
   /** Weight and purity as they were when `storedFine` was taken; any edit to them drops it. */
   storedFineKey: string;
+  /** B148: the item amount the row holds (a reopened ITM_AMT, or kept by the hidden-cell walk), with its cells. */
+  storedItemAmount: string;
+  /** `itemAmountKey` when `storedItemAmount` was taken; any edit to those cells drops it. */
+  storedItemAmountKey: string;
   /**
    * The figures came from a tag or a saved voucher. A blank numeric cell then posts as 0: omitting it would let
    * the server fill the tag's own value back in, so the row saved would not be the row on screen.
@@ -157,6 +161,16 @@ export interface VoucherLine {
    * KR_NET_WT (:13128); '' lets the server derive it, and a gross edit clears it (:9194 sets it from the gross).
    */
   krNetWt: string;
+  /**
+   * B146: cols 11 BagWt, 33 Lbr%, 50 KrTouch, 51 KrWst% and 52 KrFine as the Approval import (:16757, :16836,
+   * :16868-16876) or the reopen (:12467, :12515-12520) brought them; no grid arithmetic sets them, and the save writes
+   * them back (:13095, :13111, :13129-13131). '' leaves the column to the server.
+   */
+  bagWt: string;
+  lbrPrc: string;
+  krTouch: string;
+  krWestPct: string;
+  krFine: string;
 }
 
 /** One `MSG_IDTL` row as typed (strings, so a blank stays distinguishable from 0). */
@@ -226,7 +240,17 @@ export const blankDetail = (): DetailRow => ({
 
 export type LineField = Exclude<
   keyof VoucherLine,
-  'lbrTypeFromCompany' | 'explicit' | 'details' | 'detailsCopied' | 'oldSrNo' | 'krNetWt'
+  | 'lbrTypeFromCompany'
+  | 'explicit'
+  | 'details'
+  | 'detailsCopied'
+  | 'oldSrNo'
+  | 'krNetWt'
+  | 'bagWt'
+  | 'lbrPrc'
+  | 'krTouch'
+  | 'krWestPct'
+  | 'krFine'
 >;
 
 export const blankLine = (): VoucherLine => ({
@@ -280,11 +304,18 @@ export const blankLine = (): VoucherLine => ({
   issueSrno: '',
   storedFine: '',
   storedFineKey: '',
+  storedItemAmount: '',
+  storedItemAmountKey: '',
   explicit: false,
   details: [],
   detailsCopied: false,
   oldSrNo: '',
   krNetWt: '',
+  bagWt: '',
+  lbrPrc: '',
+  krTouch: '',
+  krWestPct: '',
+  krFine: '',
 });
 
 export interface VoucherHeader {
@@ -549,6 +580,94 @@ export function adjustAllWestage(
 }
 
 /**
+ * B248, B148: the issue grid's cells the company hides (COL_MAST 'WH_ISU' `YES_NO = 'N'`, TR_WH_SALE.cs:8228-8245 of the
+ * NextDm Lite build). Each one is left out of the grid, and the line keeps what the desktop's walked row keeps: Enter
+ * moves one column on from the tag to NetAmt (:11356-11358, `MsgLastCol` 41 :8261) and `MSG_EnterCell` blanks every
+ * zero-width cell it passes but Counter, Design and Size (:8423-8449). The server does the same on save
+ * (apps/api wholesaleHiddenCells.ts, where each effect is cited). By COL_MAST name, the cells the line carries:
+ */
+export const ISSUE_HIDDEN_CELLS = {
+  ghtPct: 'GHT%',
+  ghtWt: 'GHTWT',
+  lessTouch: 'LTOUCH',
+  lessWt: 'LESSWT',
+  hallmarkFine: 'HMFINE',
+  silverFine: 'SLVRFINE',
+  convRate: 'CONRATE',
+  convPct: 'CON%',
+  lbrType: 'LTYPE',
+  lbrRate: 'LBRRATE',
+  lbrAmt: 'LBRAMT',
+  otherRate: 'ORATE',
+  otherFine: 'OFINE',
+  mrp: 'MRP',
+} as const satisfies Partial<Record<LineField, string>>;
+
+/** Hidden but not blanked by the walk (cols 5, 6, 9, :8426): only left out of the grid. */
+export const ISSUE_KEPT_HIDDEN_CELLS = {
+  tblCode: 'COUNTER',
+  designNo: 'DESIGN',
+  itemSize: 'SIZE',
+} as const satisfies Partial<Record<LineField, string>>;
+
+/**
+ * The cells an item amount depends on. The grid keeps ItAmt while ItRate is unchanged (col 83, TR_WH_SALE.cs:9641);
+ * a change of weight or purity resets col 83 too (:9190-9310), and an Mrp prices the row afresh (:9823-9845).
+ */
+export function itemAmountKey(line: VoucherLine): string {
+  return [
+    fineKey(line, 'issue'),
+    line.pcs,
+    line.rate,
+    line.rateType,
+    line.convRate,
+    line.convPct,
+    line.hallmarkFine,
+    line.mrp,
+  ]
+    .map((value) => String(value ?? '').trim())
+    .join('|');
+}
+
+/**
+ * The issue line as the walked desktop row leaves it (B148): each hidden cell before OthAmt blank; a ghat the walk
+ * removes drops the stored fine and keeps the item amount the row had (:9336-9369, :9641). A hidden Mrp (col 40) stays
+ * on the line while the row is edited: the walk reaches it only after the last shown cell, so every pass until then
+ * prices the row at it (:9823-9845); the save then writes the row priced at it with ITM_MRP 0, as the server's walk
+ * does (apps/api wholesaleHiddenCells.ts). ORate and OFine (cols 38-39) are blank as well.
+ */
+export function withoutHiddenCells(
+  line: VoucherLine,
+  hidden: ReadonlySet<string>,
+  settings: WholesaleSettings,
+): VoucherLine {
+  const fields = (Object.keys(ISSUE_HIDDEN_CELLS) as Array<keyof typeof ISSUE_HIDDEN_CELLS>).filter(
+    (field) => field !== 'mrp' && hidden.has(ISSUE_HIDDEN_CELLS[field]),
+  );
+  // Every pass of a row with an Mrp blanks its LbrAmt and OthAmt cells, shown or not (:9837-9841).
+  const pricedAtMrp = Boolean(settings.line.mrpPricing) && n(line.mrp) !== 0;
+  if (!fields.length && !pricedAtMrp) return line;
+  const out: VoucherLine = { ...line };
+  for (const field of fields) out[field] = '';
+  if (pricedAtMrp) {
+    out.lbrAmt = '';
+    out.othAmt = '';
+  }
+  if (fields.includes('lbrType')) out.lbrTypeFromCompany = false;
+  const hadGhat = n(line.ghtPct) !== 0 || n(line.ghtWt) !== 0;
+  const ghatGone = hadGhat && n(out.ghtPct) === 0 && n(out.ghtWt) === 0 && filled(line.storedFine);
+  if (ghatGone) {
+    out.storedItemAmount = String(
+      wholesaleIssueLine(lineInput(linePayload(line, 'issue'), settings), settings.line).itemAmount,
+    );
+    out.storedFine = '';
+    out.storedFineKey = '';
+    out.storedItemAmountKey = itemAmountKey(out);
+  }
+  return out;
+}
+
+/**
  * A tag chosen from `/lookup/available-tags` fills the row as TR_WH_SALE does (:10641-10736): weights, ghat %,
  * touch, wastage and the stored fine; counter, design, size, hallmark, karigar and product; labour basis, rate
  * and amount; other charges; item rate, rate type, MRP and cost (`KR_COST` → TagCost, col 58). The tag's labour
@@ -720,6 +839,13 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
   if (filled(line.storedFine) && line.storedFineKey === fineKey(line, side)) {
     out.fine = n(line.storedFine);
   }
+  if (
+    side === 'issue' &&
+    filled(line.storedItemAmount) &&
+    line.storedItemAmountKey === itemAmountKey(line)
+  ) {
+    (out as Record<string, unknown>).itemAmount = n(line.storedItemAmount);
+  }
   if (!line.lbrTypeFromCompany) out.lbrType = line.lbrType.trim().toUpperCase();
   if (filled(line.rateType)) out.rateType = line.rateType.trim().toUpperCase();
   if (side === 'issue') {
@@ -739,6 +865,8 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
     if (filled(line.oldSrNo) && n(line.oldSrNo) > 0)
       (out as Record<string, unknown>).oldSrNo = n(line.oldSrNo);
     if (filled(line.krNetWt)) (out as Record<string, unknown>).krNetWt = n(line.krNetWt);
+    for (const field of CARRIED_CELLS)
+      if (filled(line[field])) (out as Record<string, unknown>)[field] = n(line[field]);
   }
   if ([line.issueYear, line.issueBook, line.issueNo, line.issueSrno].some(filled)) {
     out.isuRef = {
@@ -750,6 +878,9 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
   }
   return out;
 }
+
+/** B146: the issue cells only the Approval import and the reopen fill (cols 11, 33, 50, 51, 52). */
+const CARRIED_CELLS = ['bagWt', 'lbrPrc', 'krTouch', 'krWestPct', 'krFine'] as const;
 
 const amount = (value: string): number | undefined => (filled(value) ? n(value) : undefined);
 
@@ -928,6 +1059,8 @@ export function lineInput(payload: LinePayload, settings: WholesaleSettings): Wh
     otherRate: optional(p.otherRate),
     otherFine: optional(p.otherFine),
     taxPct: optional(p.taxPct),
+    mrp: optional(p.mrp),
+    itemAmount: optional(p.itemAmount),
   };
 }
 
@@ -1135,8 +1268,21 @@ export function lineFromSaved(row: Row, side: 'issue' | 'receive'): VoucherLine 
     detailsCopied: side === 'issue' && Array.isArray(row.details),
     oldSrNo: side === 'issue' && Number(row.oldSrNo) > 0 ? String(row.oldSrNo) : '',
     krNetWt: side === 'issue' && row.krNetWt != null ? String(row.krNetWt) : '',
+    // B146: DISPLAY_DATA puts cols 11, 33 and 50-52 back (:12467, :12515-12520); the save writes them back.
+    bagWt: side === 'issue' && row.bagWt != null ? String(row.bagWt) : '',
+    lbrPrc: side === 'issue' && row.lbrPrc != null ? String(row.lbrPrc) : '',
+    krTouch: side === 'issue' && row.krTouch != null ? String(row.krTouch) : '',
+    krWestPct: side === 'issue' && row.krWestPct != null ? String(row.krWestPct) : '',
+    krFine: side === 'issue' && row.krFine != null ? String(row.krFine) : '',
   };
   line.storedFineKey = fineKey(line, side);
+  // B148: DISPLAY_DATA puts ITM_AMT back in col 32 with col 83 = ITM_RATE (TR_WH_SALE.cs:12506-12508), so the row
+  // keeps its stored item amount until its rate (or weight, purity, Mrp) changes: an Mrp-priced row of a company that
+  // hides Mrp saved ITM_MRP 0 and keeps ItAmt = the Mrp.
+  if (side === 'issue' && row.amount != null) {
+    line.storedItemAmount = String(row.amount);
+    line.storedItemAmountKey = itemAmountKey(line);
+  }
   return line;
 }
 

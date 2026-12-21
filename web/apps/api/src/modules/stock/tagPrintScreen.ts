@@ -144,6 +144,12 @@ export interface TagPrintSetup {
   qr: boolean;
   itemTypes: string[];
   itemType: string;
+  /**
+   * U267: the company column setup of the grid, COL_MAST BOOK_NAME 'TAG_DETL' (DC_Main.cs:1676 reads it into RsClDetl).
+   * MSG_CLEAR gives a column whose caption has a row with YES_NO = 'N' the width 0 and takes COL_NEW_NAME as its caption
+   * (UT_TAG_PRINT.cs:2035-2052).
+   */
+  columns: Array<{ name: string; newName: string; visible: boolean }>;
 }
 
 /** Load: the label files, the default file and the default item type. */
@@ -169,7 +175,19 @@ export async function tagPrintSetup(prisma: any, scope: TagPrintScope): Promise<
     const marked = [...files].reverse().find((f) => text(f.PRINT_SET_A) === 'Y');
     // MS_OPNCOMP.cs:481-485: a blank METAL_TYPE is G.
     const metal = text(co?.METAL_TYPE) || 'G';
+    const columnRows: any[] = await tx.$queryRawUnsafe(
+      `SELECT "COL_NAME","COL_NEW_NAME","YES_NO" FROM "COL_MAST"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "BOOK_NAME"='TAG_DETL'
+        ORDER BY row_id`,
+      scope.tenantId,
+      scope.coCode,
+    );
     return {
+      columns: columnRows.map((row) => ({
+        name: text(row.COL_NAME),
+        newName: text(row.COL_NEW_NAME),
+        visible: text(row.YES_NO).toUpperCase() !== 'N',
+      })),
       files: names,
       defaultFile: marked ? text(marked.PRINT_FILE) : '',
       qr,

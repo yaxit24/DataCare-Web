@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { WholesaleLineResult } from '@datacare/core';
-import { ApiError, del, get, post, postCommand, put } from '../lib/api';
+import { ApiError, del, get, getDownload, post, postCommand, put } from '../lib/api';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { useFormRights } from '../lib/formRights';
 import { useCompanySettings } from '../lib/companySettings';
@@ -24,6 +24,9 @@ import {
   weight,
   wholesaleSettings,
   withRollup,
+  withoutHiddenCells,
+  ISSUE_HIDDEN_CELLS,
+  ISSUE_KEPT_HIDDEN_CELLS,
   type GridPreview,
   type LineField,
   type SavedVoucher,
@@ -258,7 +261,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const companyValues = useCompanySettings();
-  const settings = useMemo(() => wholesaleSettings(companyValues), [companyValues]);
+  const settings = useMemo(() => {
+    const base = wholesaleSettings(companyValues);
+    // B148: TR_WH_SALE prices a row with an Mrp at it (NextDm :9823-9845); Tour Sales is its own form.
+    return workflow === 'tour-sale' ? base : { ...base, line: { ...base.line, mrpPricing: true } };
+  }, [companyValues, workflow]);
   const [coBook, setCoBook] = useState('');
   const [voucher, setVoucher] = useState<VoucherState>(() => blankVoucher());
   const [voucherNo, setVoucherNo] = useState('');
@@ -268,8 +275,16 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+  /** B147: the saved voucher's print, shown in the page right after Save (BtnPrint_Click, TR_WH_SALE.cs:13439). */
+  const [printDoc, setPrintDoc] = useState('');
   /** The issue line whose item-detail panel is open (0-based), or null. */
   const [detailLine, setDetailLine] = useState<number | null>(null);
+  // B248: the issue columns the company's COL_MAST 'WH_ISU' hides (entry-helps; TR_WH_SALE.cs:8228-8245).
+  const [issueHidden, setIssueHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const issueHiddenRef = useRef(issueHidden);
+  issueHiddenRef.current = issueHidden;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   // The latest rows, for the tag resolver that runs after an await.
   const latest = useRef(voucher);
   useEffect(() => {
@@ -289,6 +304,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     setError,
     setStatus,
     clear: () => reset(),
+    walk: (line) => withoutHiddenCells(line, issueHiddenRef.current, settingsRef.current),
   });
   // TR_WH_SALE.cs:12176: the form opens with the cursor in Voucher No.
   const voucherNoRef = useRef<HTMLInputElement>(null);
@@ -316,8 +332,13 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   useEffect(() => {
     if (!fresh) return;
     let cancelled = false;
-    void get<{ employee: { empCode: string } | null }>(`${cfg.endpoint}/entry-helps`)
+    void get<{ employee: { empCode: string } | null; issueHiddenColumns?: string[] }>(
+      `${cfg.endpoint}/entry-helps`,
+    )
       .then((answer) => {
+        // The column setup is the company's, whatever voucher is open by now.
+        if (Array.isArray(answer?.issueHiddenColumns))
+          setIssueHidden(new Set(answer.issueHiddenColumns.map((name) => name.toUpperCase())));
         // A default, never an override: the operator may have typed a code while the answer was on its way.
         if (cancelled || !answer?.employee) return;
         setVoucher((v) =>
@@ -379,8 +400,15 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     });
     return true;
   };
+  // B248, B148: a hidden cell is blank on the walked desktop row (:8423-8449), with the desktop's effect on the amounts.
+  const tagLine = (row: LookupRow, line: VoucherLine) =>
+    withoutHiddenCells(
+      lineFromTag(row, line, latest.current.header.westPct),
+      issueHiddenRef.current,
+      settingsRef.current,
+    );
   const pickTag = (index: number, row: LookupRow) =>
-    updateLine('issue', index, (line) => lineFromTag(row, line, latest.current.header.westPct));
+    updateLine('issue', index, (line) => tagLine(row, line));
   const pickItem = (side: Side, index: number, row: LookupRow) =>
     updateLine(side, index, (line) => lineWithItem(line, row));
 
@@ -404,9 +432,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       );
       if (exact.length !== 1) return;
       updateLine('issue', index, (current) =>
-        current.explicit || current.tagNo.trim() !== typed
-          ? current
-          : lineFromTag(exact[0]!, current, latest.current.header.westPct),
+        current.explicit || current.tagNo.trim() !== typed ? current : tagLine(exact[0]!, current),
       );
     } catch {
       // The save resolves the tag server-side and reports a tag that is not in stock.
@@ -483,10 +509,32 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     zoom: setCoBook, // the Ledger Report's zoom: RP_LEDR.cs:10774, TR_WH_SALE.cs:13894-13903
   });
 
+  /**
+   * B147: BtnPrint_Click refuses a user without the print right ("You Have No Print Rights.....", TR_WH_SALE.cs:13614-13618)
+   * and otherwise prints the voucher. A window cannot open once the save has answered (popup blockers allow it only inside
+   * the click), so the print shows in the page, as the Purchase / Purchase Return save does (B122).
+   */
+  async function printSaved(vchNo: string) {
+    setPrintDoc('');
+    if (!rights.canPrint) {
+      setError('You Have No Print Rights.....');
+      return;
+    }
+    try {
+      const { blob } = await getDownload(
+        `${cfg.endpoint}/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`,
+      );
+      setPrintDoc(await blob.text());
+    } catch {
+      setPrintDoc('');
+    }
+  }
+
   async function save() {
     setBusy(true);
     setError('');
     setStatus('');
+    setPrintDoc('');
     try {
       const body = {
         ...voucherPayload(voucher, { coBook, coYear, lcCode }),
@@ -510,6 +558,9 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       reset();
       next.clear(Number(saved));
       setStatus(`${verb} voucher ${saved.padStart(5, '0')}`);
+      // B147: then BtnPrint_Click on the saved voucher (CurPrnVch, TR_WH_SALE.cs:13427, :13438-13439 of the NextDm Lite
+      // build), as Purchase Return does after its save (B122). Tour Sales has no print (TR_TOUR_SALE).
+      if (workflow !== 'tour-sale') void printSaved(saved);
     } catch (caught) {
       const refusal = message(caught, `${cfg.title} save failed`);
       setError(refusal);
@@ -780,12 +831,35 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     );
   };
 
+  // B248, B148: an issue cell the company hides is not in the grid (TR_WH_SALE.cs:8237-8240, width 0).
+  const hiddenIssueCell = (column: Column) => {
+    const cells: Record<string, string> = { ...ISSUE_HIDDEN_CELLS, ...ISSUE_KEPT_HIDDEN_CELLS };
+    const name =
+      column.kind === 'input'
+        ? cells[column.field]
+        : column.kind === 'lbrType'
+          ? ISSUE_HIDDEN_CELLS.lbrType
+          : column.kind === 'labour'
+            ? ISSUE_HIDDEN_CELLS.lbrAmt
+            : column.kind === 'ghat'
+              ? ISSUE_HIDDEN_CELLS.ghtWt
+              : column.kind === 'otherFine'
+                ? ISSUE_HIDDEN_CELLS.otherFine
+                : undefined;
+    return name != null && issueHidden.has(name);
+  };
+
   function grid(side: Side, lines: VoucherLine[], view: GridPreview, full: boolean) {
     const columns = [
       ...(side === 'issue' ? ISSUE_BASE : RECEIVE_BASE).filter(
-        (column) => column.kind !== 'detail' || residual,
+        (column) =>
+          (column.kind !== 'detail' || residual) && (side !== 'issue' || !hiddenIssueCell(column)),
       ),
-      ...(full ? (side === 'issue' ? ISSUE_EXTENDED : RECEIVE_EXTENDED) : []),
+      ...(full
+        ? side === 'issue'
+          ? ISSUE_EXTENDED.filter((column) => !hiddenIssueCell(column))
+          : RECEIVE_EXTENDED
+        : []),
       { kind: 'remove' } as Column,
     ];
     const results = view.lines;
@@ -1329,6 +1403,16 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         deleteDisabled={!loadedVoucherNo}
         onExit={() => router.back()}
       />
+      {printDoc ? (
+        <div className="panel">
+          <iframe
+            title={`${cfg.title} print`}
+            data-testid={id('saved-print')}
+            srcDoc={printDoc}
+            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
+          />
+        </div>
+      ) : null}
       <VoucherList
         table="RATE_CUT_DATA"
         book={coBook}

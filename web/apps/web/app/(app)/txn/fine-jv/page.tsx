@@ -319,6 +319,7 @@ export default function FineJvPage() {
         lines: filled.map((r) => ({
           crdr: r.crdr,
           acCode: r.acCode.trim(),
+          ...(r.acName.trim() ? { acName: r.acName.slice(0, 50) } : {}),
           itDesc: r.itDesc,
           fine: r3(n(r.fine)),
         })),
@@ -583,7 +584,18 @@ export default function FineJvPage() {
                         style={{ width: 170 }}
                       />
                     </td>
-                    <td>{r.acName}</td>
+                    <td>
+                      {/* U264: Ac Name is a cell of the desktop grid, a stop of the Enter walk (Col + 1, TR_CONTRA.cs:2070-2075)
+                          that the pick fills (:1974) and the operator may type over; Save writes it to CONTRA_DATA.AC_NAME
+                          (:2783, :2835) and so to ROJ_MEL_DATA.AC_NAME (Ac_Rojmel.cs:342-344), as Contra's Name cell. */}
+                      <input
+                        aria-label={`Ac Name row ${i + 1}`}
+                        value={r.acName}
+                        maxLength={50}
+                        onChange={(e) => setRow(i, { acName: contraTyped(e.target.value) })}
+                        style={{ width: 200 }}
+                      />
+                    </td>
                     <td>
                       <input
                         aria-label={`It Desc row ${i + 1}`}

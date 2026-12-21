@@ -1533,6 +1533,15 @@ export const orderReportRp = {
       async ({ ctx, page }) => {
         await withFixture(ctx, async () => {
           const from = await field(page, 'From');
+          // WP-A1 (U139): Enter runs DC_Main.SetDate (mFromDt_KeyDown, RP_ALL.cs:7442-7456): a typed day alone is
+          // completed with the current month and the session year, and the form tabs on to To.
+          await from.fill('05');
+          await from.press('Enter');
+          assert.match(await from.inputValue(), /^05\/\d{2}\/\d{4}$/, 'SetDate completes 05');
+          assert.equal(
+            await page.evaluate(() => document.activeElement?.getAttribute('aria-label')),
+            'To',
+          );
           await from.fill('31/02/2026');
           await from.press('Enter');
           await page.getByRole('alert').first().waitFor();

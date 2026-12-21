@@ -57,8 +57,13 @@ export function useWholesaleLinks(options: {
   setStatus: (text: string) => void;
   /** CLEAR_DATA, which the desktop runs when a quotation import is refused (:17704). */
   clear: () => void;
+  /**
+   * B148: a tag F1 puts in the grid is walked on by Enter like a typed one, blanking the hidden cells (the form's
+   * `withoutHiddenCells`). The bulk approval and quotation imports are not walked: they fill the grid and leave it.
+   */
+  walk?: (line: VoucherLine) => VoucherLine;
 }) {
-  const { enabled, coBook, latest, setVoucher, setError, setStatus, clear } = options;
+  const { enabled, coBook, latest, setVoucher, setError, setStatus, clear, walk } = options;
   const [help, setHelp] = useState<HelpState | null>(null);
   const [issue, setIssue] = useState<IssueVoucher>({ no: '', year: '', book: '' });
   const [quotation, setQuotation] = useState<{ coBook: string; vchNo: string } | null>(null);
@@ -73,8 +78,9 @@ export function useWholesaleLinks(options: {
     setHelp(null);
     returnTo.current?.focus();
   };
-  const setLine = (index: number, line: VoucherLine) =>
+  const setLine = (index: number, picked: VoucherLine) =>
     setVoucher((v) => {
+      const line = walk ? walk(picked) : picked;
       const issued = v.issued.map((current, i) => (i === index ? line : current));
       if (isActiveLine(issued[issued.length - 1]!)) issued.push(blankLine());
       return { ...v, issued };

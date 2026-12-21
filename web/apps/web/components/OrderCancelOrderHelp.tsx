@@ -116,6 +116,9 @@ export function OrderCancelOrderHelp({
               <th>Order Dt</th>
               <th className="num">Amount</th>
               <th className="num">AdjAmt</th>
+              {/* U263: the desktop help's YearL and BookL columns (A.CO_YEAR, A.CO_BOOK; TR_SL_ORD_ADJ.cs:2523, widths :2532-2533). */}
+              <th>Year</th>
+              <th>Book</th>
             </tr>
           </thead>
           <tbody>
@@ -135,6 +138,8 @@ export function OrderCancelOrderHelp({
                 <td>{formatDesktopDate(o.ordDate)}</td>
                 <td className="num">{money(o.advAmt)}</td>
                 <td className="num">{money(o.adjAmt)}</td>
+                <td>{o.ordYear}</td>
+                <td>{o.ordBook}</td>
               </tr>
             ))}
           </tbody>

@@ -22,6 +22,8 @@ import {
   voucherFromSaved,
   voucherPayload,
   wholesaleSettings,
+  withoutHiddenCells,
+  itemAmountKey,
   type VoucherLine,
   type VoucherState,
 } from '../lib/wholesaleVoucher';
@@ -673,6 +675,62 @@ describe('WP-30: fine kasar and the item-detail rows', () => {
       details: [DIAMOND],
     };
 
+    it('B146: the import carries BagWt, Lbr%, KrTouch, KrWst% and KrFine; a blank cell is not sent; the reopen sends them back', () => {
+      // TR_WH_SALE.cs:16757, :16836, :16868-16876; the save writes them (:13095, :13111, :13129-13131).
+      const [shown] = approvalImportLines([
+        {
+          ...approvalLine,
+          BAG_WT: 0.125,
+          LBR_PRC: 12.35,
+          KR_TOUCH: 92.35,
+          KR_WEST_PRC: 1.24,
+          KR_FINE: 9.457,
+        },
+      ]);
+      expect(linePayload(shown!, 'issue')).toMatchObject({
+        bagWt: 0.125,
+        lbrPrc: 12.35,
+        krTouch: 92.35,
+        krWestPct: 1.24,
+        krFine: 9.457,
+      });
+      // The API answers the five hidden or shown (the import walks no row); a row without a value (null) sends nothing,
+      // so the server keeps its default.
+      const [hidden] = approvalImportLines([
+        {
+          ...approvalLine,
+          BAG_WT: null,
+          LBR_PRC: null,
+          KR_TOUCH: 92.35,
+          KR_WEST_PRC: 1.24,
+          KR_FINE: 9.457,
+        },
+      ]);
+      const sent = linePayload(hidden!, 'issue') as Record<string, unknown>;
+      expect([sent.bagWt, sent.lbrPrc, sent.krTouch]).toEqual([undefined, undefined, 92.35]);
+      // DISPLAY_DATA (:12467, :12515-12520) puts them back; an unchanged save sends them again.
+      const reopened = voucherFromSaved({
+        lines: [
+          {
+            itCode: 'LR916',
+            grossWt: 10,
+            bagWt: 0,
+            lbrPrc: 0,
+            krTouch: 92.35,
+            krWestPct: 1.24,
+            krFine: 9.457,
+          },
+        ],
+      } as any).issued[0]!;
+      expect(linePayload(reopened, 'issue')).toMatchObject({
+        bagWt: 0,
+        lbrPrc: 0,
+        krTouch: 92.35,
+        krWestPct: 1.24,
+        krFine: 9.457,
+      });
+    });
+
     it('the "Yes" import keeps the ghat weight, col 62 and the APR_IDTL rows, sent as copied on a tagged line', () => {
       // TR_WH_SALE.cs:16785-16789 (cols 19/73), :16702 (col 62), :16904 + :16943-17055 (DtIdtl from APR_IDTL).
       const [line, spare] = approvalImportLines([approvalLine]);
@@ -754,5 +812,105 @@ describe('WP-30: fine kasar and the item-detail rows', () => {
       const retyped = editLine(tagged!, 'tagNo', 'OTHER01');
       expect([retyped.oldSrNo, retyped.details, retyped.detailsCopied]).toEqual(['2', [], false]);
     });
+  });
+});
+
+describe('hidden Lite cells after the Enter walk (B148, TR_WH_SALE.cs:8423-8449 of the NextDm build)', () => {
+  const lite = { ...desktop, line: { ...desktop.line, mrpPricing: true } };
+  // The template company's hidden WH_ISU cells the line carries (fixtures/desktop-template/COL_MAST.json).
+  const hidden = new Set([
+    'GHT%',
+    'GHTWT',
+    'LTOUCH',
+    'HMFINE',
+    'SLVRFINE',
+    'LTYPE',
+    'LBRRATE',
+    'LBRAMT',
+    'ORATE',
+    'OFINE',
+    'MRP',
+  ]);
+  const tag = (extra: Record<string, unknown>) =>
+    lineFromTag({
+      code: 'MRP00001',
+      IT_CODE: 'LR916',
+      ITM_PCS: 1,
+      ITM_GWT: 5.5,
+      ITM_NWT: 5.5,
+      ITM_TOUCH: 92,
+      ITM_FINE: 5.06,
+      LBR_TYPE: 'G',
+      LBR_RATE: 100,
+      LBR_AMT: 550,
+      OTH_AMT: 300,
+      ITM_RATE: 6000,
+      RATE_TYPE: 'G',
+      ...extra,
+    });
+  const net = (line: VoucherLine) =>
+    previewVoucher({ ...blankVoucher(), issued: [line] }, lite).issued.lines[0];
+
+  it('an MRP tag is priced at its Mrp while the row is edited, no labour or other amount (:9823-9845)', () => {
+    // The Mrp cell is hidden but holds the value until the walk passes col 40 after the last shown cell; the save
+    // writes it 0 (server walk, wholesaleHiddenCells.ts).
+    const line = withoutHiddenCells(tag({ ITM_MRP: 25000 }), hidden, lite);
+    expect(line).toMatchObject({ mrp: '25000', lbrType: '', lbrRate: '', lbrAmt: '', othAmt: '' });
+    expect(net(line)).toMatchObject({
+      itemAmount: 25000,
+      labourAmount: 0,
+      otherAmount: 0,
+      netAmount: 25000,
+    });
+    // Touch and ItRate typed on the way still leave it at the Mrp.
+    expect(net({ ...line, touch: '91.6', rate: '6100' })).toMatchObject({ itemAmount: 25000 });
+    // A reopened row (ITM_MRP 0, ITM_AMT 25000) keeps its amount until the rate changes (col 83, :12506-12508).
+    const reopened = {
+      ...line,
+      mrp: '0',
+      othAmt: '0',
+      storedItemAmount: '25000',
+      storedItemAmountKey: '',
+    };
+    reopened.storedItemAmountKey = itemAmountKey(reopened);
+    expect(linePayload(reopened, 'issue')).toMatchObject({ mrp: 0, itemAmount: 25000 });
+    expect(net(reopened)).toMatchObject({ itemAmount: 25000, netAmount: 25000 });
+    expect(net({ ...reopened, rate: '6100' })).toMatchObject({ itemAmount: 30866 });
+  });
+
+  it('a tag without an Mrp loses its labour and keeps the rest: 5.06 × 6000 = 30360 + other 300', () => {
+    const line = withoutHiddenCells(tag({}), hidden, lite);
+    expect(line.storedItemAmount).toBe('');
+    expect(net(line)).toMatchObject({
+      itemAmount: 30360,
+      labourAmount: 0,
+      otherAmount: 300,
+      netAmount: 30660,
+    });
+  });
+
+  it('a tag ghat the walk blanks: the fine is worked out without it, ItAmt stays (:9336-9369, :9641)', () => {
+    // Stored fine 5.161 = (5.5 + 0.11) × 92 / 100 → ItAmt Math.Round(5.161 × 6000) = 30966; without the ghat the fine
+    // is 5.5 × 92 / 100 = 5.060 and ItAmt stays 30966.
+    const line = withoutHiddenCells(
+      tag({ ITM_GHT_PRC: 2, ITM_FINE: 5.161, OTH_AMT: 0 }),
+      hidden,
+      lite,
+    );
+    expect(line).toMatchObject({
+      ghtPct: '',
+      ghtWt: '',
+      storedFine: '',
+      storedItemAmount: '30966',
+    });
+    expect(net(line)).toMatchObject({ fine: 5.06, itemAmount: 30966, netAmount: 30966 });
+  });
+
+  it('a company that shows the cells keeps the tag as it came', () => {
+    const line = tag({ ITM_MRP: 25000 });
+    expect(withoutHiddenCells(line, new Set(), desktop)).toBe(line);
+    // Shown Mrp: the row is priced at it on every pass and Mrp is saved.
+    expect(net(line)).toMatchObject({ itemAmount: 25000, netAmount: 25000 });
+    expect(linePayload(line, 'issue')).toMatchObject({ mrp: 25000 });
   });
 });

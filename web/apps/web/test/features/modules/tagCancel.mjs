@@ -509,6 +509,29 @@ export const tagCancel = {
       },
     ),
     C(
+      'b251.tag-line-counter-from-the-tag-no-help',
+      'T03',
+      'read-only',
+      "B251 guard (shared TagCancelForm): a picked tag fills Counter from BAR_DETL.TBL_CODE (TR_TAG_CAN.cs:3979) and the cell is the tag's; Enter there opens no counter help (the help on a blank counter is the tag-less Stock Adjust line's, Q4-05)",
+      async (ctx) => {
+        const t = await seedTag(ctx, { counter: '001' });
+        const page = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await pickTag(page, 1, t.tag);
+        const counter = page.getByLabel('Counter line 1', { exact: true });
+        assert.equal(await counter.inputValue(), '001');
+        await counter.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(500);
+        assert.equal(await page.getByRole('dialog', { name: 'Counter help' }).count(), 0);
+        assert.equal(await counter.inputValue(), '001');
+        return {
+          observation: `${t.tag}: Counter ${await counter.inputValue()}, no counter help`,
+          expected: 'Counter 001 from the tag, no help',
+        };
+      },
+    ),
+    C(
       'refusal.duplicate-tag-no-write',
       'T04',
       'refusal',
@@ -1829,6 +1852,54 @@ export const tagCancel = {
         const text = await page.locator('main').innerText();
         for (const phrase of DEV_WORDING) assert.ok(!text.includes(phrase), `no "${phrase}"`);
         return { observation: 'no developer wording', expected: 'title and form only' };
+      },
+    ),
+    C(
+      'u266.typed-tag-moves-to-next-row',
+      'T17',
+      'mutation',
+      'U266, TEXT_ENTRY_KeyDown col 1 (TR_TAG_CAN.cs:3958-4050): a tag typed into TagNo and left with Enter fills the row and, on the last row, adds a row and puts the cursor in its TagNo (mSG.Col = 1); the save writes the tag out (ITM_SIGN -, :5144). At 1366x768.',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const page = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.getByLabel('TagNo line 1', { exact: true }).focus();
+        await page.keyboard.type(t.tag);
+        await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === '/api/stock/tag-cancel/source'),
+          page.keyboard.press('Enter'),
+        ]);
+        await waitFocusLabel(page, 'TagNo line 2');
+        assert.equal(
+          await page.getByLabel('ItCode line 1', { exact: true }).inputValue(),
+          ITEMS.gold.code,
+        );
+        await ctx.shot(page, 'after-tag');
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              r.request().method() === 'POST' &&
+              new URL(r.url()).pathname === '/api/stock/tag-cancel',
+          ),
+          page.getByTestId('tag-cancel-save').click(),
+        ]);
+        assert.equal(response.status(), 201, await response.text());
+        const { voucherNo } = await response.json();
+        const rows = await ctx.rows(
+          `SELECT "TAG_NO" tag FROM "BAR_CAN_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+          BOOK,
+          voucherNo,
+        );
+        assert.deepEqual(
+          rows.map((r) => r.tag),
+          [t.tag],
+        );
+        return {
+          observation: `${t.tag} typed and Enter: row filled, cursor in TagNo line 2; saved ${voucherNo}`,
+          expected: "the row filled and the cursor on the next row's TagNo",
+          database: { rows },
+          downstream: { focus: 'TagNo line 2' },
+        };
       },
     ),
   ],

@@ -79,8 +79,11 @@ export function dataRefreshUndoRouteSuite(tenant: string, sentinelTenant: string
           Object.fromEntries(Object.entries(side).filter(([table]) => table !== 'audit_log'));
         return { added: strip(d.added), removed: strip(d.removed) };
       };
+      // The snapshot returns audit rows in no guaranteed order; the trail is read in request order (audit_log.id).
       const trail = (d: TenantDiff) =>
-        (d.added.audit_log ?? []).map((row) => `${row.action} ${row.path} ${row.status}`);
+        [...(d.added.audit_log ?? [])]
+          .sort((a, b) => (BigInt(String(a.id)) < BigInt(String(b.id)) ? -1 : 1))
+          .map((row) => `${row.action} ${row.path} ${row.status}`);
       const touched = (d: TenantDiff) =>
         [
           ...new Set([...Object.keys(business(d).added), ...Object.keys(business(d).removed)]),

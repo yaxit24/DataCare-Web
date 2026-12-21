@@ -13,7 +13,7 @@ import {
 import { settleMoneyMetal, type SettlementResult } from './settlement.js';
 import { wholesaleChecksBeforeWrite, wholesaleChecksOnBand } from './wholesaleSaveChecks.js';
 import { releaseRateCutTagsTx } from './rateCutTags.js';
-import { withDesktopDefaults } from './wholesaleLineDefaults.js';
+import * as wld from './wholesaleLineDefaults.js';
 import {
   consumeWholesaleLinksTx,
   consumeWholesaleQuotationTx,
@@ -51,6 +51,7 @@ import { nextHiddenVoucherNoTx, voucherTimestamp } from '../vouchers/lifecycle.j
 import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { assertSavedRateCutTx, persistedHeaderTx } from './rateCutHeader.js';
 import { asStored, krNet } from './wholesaleLineCells.js';
+import * as wc from './wholesaleCarriedCells.js';
 import { buildStockRows } from './rateCutStock.js';
 import {
   insertRowTx,
@@ -475,6 +476,7 @@ export interface RateCutLine extends CopiedLineFields {
   lbrAmt?: number;
   othAmt?: number;
   mrp?: number;
+  itemAmount?: number; // ItAmt the row holds (col 83 rule, core `wholesaleIssueLine`)
   taxPct?: number;
   itType?: 'G' | 'S';
   /** Typed item-detail rows of a loose line (WP-30); see wholesaleDetailRows.ts. */
@@ -667,6 +669,8 @@ export function computeLine(
       otherRate: hasValue(l.otherRate) ? Number(l.otherRate) : undefined,
       otherFine: hasValue(l.otherFine) ? Number(l.otherFine) : undefined,
       taxPct: l.taxPct,
+      mrp: l.mrp,
+      itemAmount: hasValue(l.itemAmount) ? Number(l.itemAmount) : undefined,
     };
     return fromWholesale(
       math.side === 'receive'
@@ -1328,12 +1332,10 @@ function buildLineRows(
       INOUT_TYPE: cls.inoutType,
       /** 'W' on 20 of 20 captured rows — the wholesale entry type. */
       ENTRY_TYPE: 'W',
-      /**
-       * The karigar valuation columns, which on these rows track NET WEIGHT rather than fine — measured
-       * `KR_NET_WT == ITM_NWT` and `KR_FINE == ITM_NWT` on 19 of 20 rows, the exception being a weightless line.
-       */
+      // The karigar columns track NET WEIGHT, not fine: measured `KR_NET_WT == ITM_NWT` and `KR_FINE == ITM_NWT`
+      // on 19 of 20 rows (the exception a weightless line).
       KR_NET_WT: krNet(l, c.netWt),
-      KR_FINE: krNet(l, c.netWt),
+      ...wc.cellColumns(l, krNet(l, c.netWt)), // B146: KR_FINE, KR_TOUCH, KR_WEST_PRC, BAG_WT, LBR_PRC
       BOOK_NAME: cls.bookName,
       AC_CODE: input.acCode,
       TAG_NO: isTagged(l.tagNo) ? String(l.tagNo).trim() : 'N',
@@ -1635,11 +1637,10 @@ export async function readRateCut(
      */
     const lines: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT "SR_NO","VCH_SRNO","IT_CODE","ITM_REMARK","TAG_NO","DESIGN_NO","LOT_NO",
-              "ITM_LOT","ITM_PCS","ITM_GWT",
+              "ITM_LOT","ITM_PCS","ITM_GWT","BAG_WT","LBR_PRC","KR_TOUCH","KR_WEST_PRC","KR_FINE",
               "ITM_OTH_WT","ITM_NWT","ITM_GHT_WT","ITM_TOUCH","ITM_WEST_PRC",
-              "LESS_TOUCH","LESS_WT",
+              "LESS_TOUCH","LESS_WT","ITM_OTH_RATE","ITM_OTH_FINE",
               "LBR_TYPE","LBR_RATE","LBR_AMT","OTH_AMT","ITM_RATE","ITM_FINE",
-              "ITM_OTH_RATE","ITM_OTH_FINE",
               "ITM_AMT","ITM_MRP","TOT_AMT","TAX_PRC","NET_AMT","RATE_TYPE",
               "CONV_RATE","CONV_PRC","TAG_COST","TAG_GWT","TAG_NWT",
               "PR_CODE","ADJ_WT","MCX_RATE","HM_FINE","SILVER_FINE","ISU_YRCD",
@@ -1747,6 +1748,7 @@ export async function readRateCut(
       },
       lines: lines.map((l) => ({
         ...(extra ? storedLineDetails(extra.details, l) : {}),
+        ...wc.storedCells(l, options.bookGuard),
         srNo: n(l.SR_NO),
         vchSrno: n(l.VCH_SRNO),
         itCode: t(l.IT_CODE),
@@ -2052,10 +2054,9 @@ export async function writeRateCut(
       ...receivedInput.map((line) => String(line.itCode ?? '')),
     ]);
     /**
-     * A new grid row starts on the company's labour basis — `CommPassAdd` col 34 and `CommPassAdd_Pr` col 23 are
-     * set to `MsLbrType` (TR_WH_SALE.cs:8362, :6324) — and its labour is computed on that basis. The web wrote the
-     * basis on the row but computed the labour gross-wise, so a company on net-wise labour posted gross-wise
-     * amounts. A tag's own basis, blank included, is applied first and wins (:10702).
+     * A new grid row starts on the company's labour basis (`CommPassAdd` col 34 / `CommPassAdd_Pr` col 23 =
+     * `MsLbrType`, TR_WH_SALE.cs:8362, :6324) and its labour is computed on it (the web once computed it gross-wise
+     * whatever the basis). A tag's own basis, blank included, is applied first and wins (:10702).
      */
     const withLabourBasis = (line: RateCutLine): RateCutLine =>
       workflow === 'wholesale' && line.lbrType == null
@@ -2064,18 +2065,22 @@ export async function writeRateCut(
     const detailPlan = residual
       ? await planWholesaleDetails(tx, tenantId, key.CO_CODE, issuedInput)
       : null;
+    const lineMath = wld.wholesaleLineMath(workflow, behavior, options.bookGuard);
+    const itAmt = (l: RateCutLine) => computeLine(l, itType, { ...lineMath, side: 'issue' }).itmAmt;
+    const lineScope = { tenantId, coCode: key.CO_CODE, bookGuard: options.bookGuard };
+    const issueDefaults = await wld.issueLineDefaultsTx(tx, lineScope, itAmt);
     const effective: EffectiveLine[] = issuedInput.map((rawLine, index) => {
       const line = detailPlan ? detailPlan.patch(rawLine, index) : rawLine;
       const tag = tags[index];
       const itCode = String(tag?.IT_CODE ?? line.itCode ?? '').trim();
       return {
-        line: withLabourBasis(withDesktopDefaults(line, 'issue', tag?.stock, items.get(itCode))),
+        line: withLabourBasis(issueDefaults(line, tag?.stock, items.get(itCode))),
         ...(tag ? { tag } : {}),
       };
     });
     const receivedLines = receivedInput.map((line) =>
       withLabourBasis(
-        withDesktopDefaults(
+        wld.withDesktopDefaults(
           line,
           'receive',
           undefined,
@@ -2084,17 +2089,6 @@ export async function writeRateCut(
       ),
     );
     const issuedLines = effective.map((entry) => entry.line);
-    // The TR_WH_SALE grid arithmetic (labour from its basis, conversion rate, less weight / hallmark fine, other
-    // fine) on the wholesale workflow; TR_BUL_SALE's grid is not derived yet and keeps the older rule.
-    const lineMath: LineMath =
-      workflow === 'wholesale'
-        ? {
-            wholesale: {
-              labourIncludesGhat: behavior.labourIncludesGhat,
-              companyLabourType: companyLabourType(behavior.labourType),
-            },
-          }
-        : {};
     const totals = rollup(issuedLines, itType, input.fineRate, { ...lineMath, side: 'issue' });
     const receivedTotals = rollup(receivedLines, itType, input.fineRate, {
       ...lineMath,
@@ -2175,7 +2169,7 @@ export async function writeRateCut(
       mainUser,
       workflow,
       companyLabourType: companyLabourType(behavior.labourType),
-      oldSrNos: lineOldSrNos(issuedInput, options.vchNo != null, residual),
+      oldSrNos: lineOldSrNos(issuedInput, options.vchNo != null, wc.whSaleForm(options.bookGuard)),
     };
 
     const bankAc = String(p.bankAc ?? '').trim();

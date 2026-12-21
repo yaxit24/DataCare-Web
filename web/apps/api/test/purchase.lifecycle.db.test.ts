@@ -400,7 +400,8 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
         TENANT,
         String(saved.vchNo).padStart(5, '0'),
       );
-      expect(legs.find((l) => String(l.k).endsWith('07'))).toMatchObject({
+      // TCS leg 13 (Ac_Ledr.cs:434; B255 source numbering).
+      expect(legs.find((l) => String(l.k).endsWith('13'))).toMatchObject({
         ac: taxAccount,
         ld: 'SUPP',
         dr: 206,
@@ -431,16 +432,21 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
         String(saved.vchNo).padStart(5, '0'),
       );
       expect(day.map((r) => r.t)).toEqual(
-        withLabour === 'Y' ? ['01', '03', '04', '08'] : ['01', '02', '03', '04', '08'],
+        // Purc_Rojmel source codes (B255): item 01 with labour (:119) or 02 alone (:124), labour 03 (:126), tax 06
+        // (:136), TCS 07 (:138), party 13 (:156).
+        withLabour === 'Y' ? ['01', '06', '07', '13'] : ['02', '03', '06', '07', '13'],
       );
       const byType = (t: string) => day.find((r) => r.t === t)!;
-      expect(byType('01')).toMatchObject({ ld: 'SUPP', dr: withLabour === 'Y' ? 200120 : 200000 });
+      expect(byType(withLabour === 'Y' ? '01' : '02')).toMatchObject({
+        ld: 'SUPP',
+        dr: withLabour === 'Y' ? 200120 : 200000,
+      });
       if (withLabour === 'N')
-        expect(byType('02')).toMatchObject({ ac: 'LAB', ld: 'SUPP', dr: 120, cr: 0, nm: '' });
-      expect(byType('03')).toMatchObject({ ld: 'SUPP', dr: 6003.6, cr: 0, nm: '' });
-      expect(byType('04')).toMatchObject({ ac: 'ROUND', ld: 'SUPP', dr: 0, cr: 206, nm: '' });
-      expect(byType('08')).toMatchObject({ ac: 'SUPP', ld: 'CTRL', dr: 0, cr: 206329.6 });
-      expect(byType('08').nm).not.toBe('');
+        expect(byType('03')).toMatchObject({ ac: 'LAB', ld: 'SUPP', dr: 120, cr: 0, nm: '' });
+      expect(byType('06')).toMatchObject({ ld: 'SUPP', dr: 6003.6, cr: 0, nm: '' });
+      expect(byType('07')).toMatchObject({ ac: 'ROUND', ld: 'SUPP', dr: 0, cr: 206, nm: '' });
+      expect(byType('13')).toMatchObject({ ac: 'SUPP', ld: 'CTRL', dr: 0, cr: 206329.6 });
+      expect(byType('13').nm).not.toBe('');
       const taxes = await owner.$queryRawUnsafe<any[]>(
         `SELECT "TOT_AMT"::float total FROM "TAX_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
         TENANT,
@@ -1445,7 +1451,7 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
       // LDR_NAME: the supplier's name on its bill leg (01) and on the cash credit (Ac_Ledr.cs:377, :454), '' elsewhere.
       const leg = String(row.LEDR_KEY).trim().slice(-2);
       expect(String(row.LDR_NAME ?? '').trim()).toBe(
-        leg === '01' || leg === '17' ? 'Lifecycle Supplier' : '',
+        leg === '01' || leg === '23' ? 'Lifecycle Supplier' : '',
       );
       expect(row.fine_rate).toBe(0);
       // Every Purc_Ledr leg copies PR_DATA.HD_VCH_NO (Ac_Ledr.cs:377 A.HD_VCH_NO).

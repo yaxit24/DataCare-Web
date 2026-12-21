@@ -256,6 +256,30 @@ export const dataBackup = {
       },
     ),
     C(
+      'keys.exit-and-escape-close',
+      'T17',
+      'read-only',
+      'Win2 U277 / WP-A1: the bar ends with E&xit (UT_BKP.cs:678; BtnExit_Click :1126-1135 closes the form) and Esc closes it (UT_BKP_KeyDown :1162-1168); nothing is backed up',
+      async (ctx) => {
+        const { page, requests } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/dashboard');
+        await open(page);
+        await page.getByRole('button', { name: 'Exit', exact: true }).click();
+        await page.waitForURL((u) => !u.pathname.startsWith('/backup'));
+        await page.goto('/dashboard');
+        await open(page);
+        await page.getByRole('button', { name: 'Select', exact: true }).focus();
+        await page.keyboard.press('Escape');
+        await page.waitForURL((u) => !u.pathname.startsWith('/backup'));
+        assert.equal(countRequests(requests, 'GET', '/api/backup'), 0);
+        return {
+          observation: 'Exit and Esc each left Backup Data without a backup request',
+          expected: { leaves: true, backups: 0 },
+        };
+      },
+    ),
+    C(
       'scope.all-company-years-no-sentinels',
       'T11',
       'output',

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { USERS } from '../fixtures/catalogue.mjs';
-import { huidUser, seedHuid, cleanHuid } from './huidSeed.mjs';
+import { huidUser, seedHuid, cleanHuid, waitForDefaultDates } from './huidSeed.mjs';
 
 const C = (suffix, group, source, run) => ({
   id: `huid-report.${suffix}`,
@@ -24,6 +24,7 @@ const open = async (page) => {
     page.goto('/reports/huid'),
   ]);
   await page.getByRole('heading', { name: 'HuId Report', exact: true }).waitFor();
+  await waitForDefaultDates(page);
 };
 const view = async (page) => {
   await page.getByLabel('From', { exact: true }).fill('05/04/2026');
@@ -37,6 +38,55 @@ const view = async (page) => {
   return res.json();
 };
 export const huidResidualCases = [
+  C(
+    'entry.cancel-keeps-combos-and-full-lists',
+    'T17',
+    'WP-A1 (U140): CLEAR_DATA (NextDm RP_HUID.cs:1626-1647) blanks only the form TextBoxes (Tag No, Ac Code; :1306-1327) and sets the dates to today; the Item Type, Product, Group and HuId combos and the search box keep their values. The Product and Group combos list every PRODUCT_MAST / GROUP_MAST row (:1574, :1597), no row limit.',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const lists = [];
+      page.on('request', (r) => {
+        const u = new URL(r.url());
+        if (u.pathname === '/api/lookup/products' || u.pathname === '/api/lookup/groups')
+          lists.push(u.pathname + u.search);
+      });
+      await open(page);
+      await page.waitForFunction(() => document.querySelector('#huid-item-type')?.value !== '');
+      await page.getByLabel('Item Type', { exact: true }).selectOption('S');
+      const product = page.getByLabel('Product', { exact: true });
+      await product.fill('ZZ PRODUCT');
+      await page.getByLabel('Tag No', { exact: true }).fill('TG-001');
+      await page.getByLabel('Search', { exact: true }).fill('HU00');
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      assert.equal(
+        await page.getByLabel('Tag No', { exact: true }).inputValue(),
+        '',
+        'Tag No cleared',
+      );
+      assert.equal(
+        await page.getByLabel('Item Type', { exact: true }).inputValue(),
+        'S',
+        'Item Type kept',
+      );
+      assert.equal(await product.inputValue(), 'ZZ PRODUCT', 'Product kept');
+      assert.equal(
+        await page.getByLabel('Search', { exact: true }).inputValue(),
+        'HU00',
+        'Search kept',
+      );
+      assert.ok(
+        lists.some((l) => l.startsWith('/api/lookup/products') && l.includes('help=Y')) &&
+          lists.some((l) => l.startsWith('/api/lookup/groups') && l.includes('help=Y')),
+        `the combos read every row: ${lists.join(', ')}`,
+      );
+      assert.ok(!lists.some((l) => l.includes('limit=50')), 'no 50-row cap');
+      return {
+        observation:
+          'Cancel cleared Tag No and kept Item Type, Product and Search; lists read with help=Y',
+        expected: 'desktop CLEAR_DATA; full combo lists',
+      };
+    },
+  ),
   C(
     'entry.default-item-type-silver-when-not-gold',
     'T01',
