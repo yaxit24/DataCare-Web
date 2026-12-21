@@ -638,6 +638,154 @@ export const accountLedger = {
         }),
     ),
     C(
+      'output.ac-ledger-print',
+      'T16',
+      'output',
+      'RP_LEDR.cs:6301-6362 BtnPrint_Click in a drill-down, "Hz Repor With Gold and Silver...." answered No: AcLedger.RPT, title {{Ledr Report As On }} + To (C7-ledger-print-after-no-desk.png); rpt_xml/AcLedger.xml: account band, "Opening Balance :" (@AcOpAmt in Credit Rs when not below 0), one line per AC_DATA record with CR_AMT + DR_AMT <> 0, running Balance with Cr/Dr, "Transaction Total :" (@DrTotAmt / @CrTotAmt) and "Closing Balance :" (@BalDiff) (G117)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedPrintAccount(ctx);
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await drillIntoPrintAccount(page);
+          let question = null;
+          page.removeAllListeners('dialog');
+          page.on('dialog', (dialog) => {
+            question = dialog.message();
+            void dialog.dismiss();
+          });
+          // the document opens in a new window; its request carries the print's query
+          const documentRequest = page
+            .context()
+            .waitForEvent(
+              'request',
+              (r) => /\/api\/reports\/account-ledger\/ac-ledger\/export\.pdf/.test(r.url()),
+              {
+                timeout: 15_000,
+              },
+            );
+          const [popup] = await Promise.all([
+            page.waitForEvent('popup'),
+            button(page, 'Print').click(),
+          ]);
+          const url = (await documentRequest).url();
+          await popup.close().catch(() => {});
+          page.removeAllListeners('dialog');
+          page.on('dialog', (dialog) => void dialog.accept());
+          assert.equal(question, 'Hz Repor With Gold and Silver....');
+          const data = await printData(page, url);
+          assert.equal(data.status, 200);
+          assert.equal(data.body.report, 'AcLedger');
+          assert.equal(data.body.title, 'Ledr Report As On 30/06/2024');
+          assert.equal(data.body.openingNet, 100);
+          const html = await printedHtml(page, url);
+          assert.ok(html.includes('data-template="AcLedger"'));
+          const rows = [...html.matchAll(/<tr data-row="([a-z-]+)"[^>]*>(.*?)<\/tr>/gs)].map(
+            (m) => [m[1], ...[...m[2].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => c[1])],
+          );
+          const row = (kind) => rows.filter((r) => r[0] === kind);
+          assert.deepEqual(row('account')[0].slice(1), ['ZZ PRINT']);
+          // opening 100 Cr: Debit Rs blank, Credit Rs 100.00
+          assert.deepEqual(row('opening')[0].slice(1, 4), ['Opening Balance :', '', '100.00']);
+          // Z6003 dr 40 -> 60.00 Cr; Z6004 cr 60 -> 120.00 Cr; the FINE JV leg (no amount) is not printed
+          assert.deepEqual(
+            row('line').map((r) => [r[2], r[3], r[5], r[6], r[7], r[8]]),
+            [
+              ['Z6003', '10/05/2024', '40.00', '', '60.00', 'Cr'],
+              ['Z6004', '15/06/2024', '', '60.00', '120.00', 'Cr'],
+            ],
+          );
+          // Dr 40; Cr 100 (the Cr opening) + 60 = 160; @BalDiff 120 in Debit Rs, Balance 120.00 Cr
+          assert.deepEqual(row('transaction-total')[0].slice(1, 4), [
+            'Transaction Total :',
+            '40.00',
+            '160.00',
+          ]);
+          assert.deepEqual(row('closing')[0].slice(1), [
+            'Closing Balance :',
+            '120.00',
+            '',
+            '120.00',
+            'Cr',
+          ]);
+          return {
+            observation:
+              'No prints AcLedger: opening 100.00 Cr, two lines, Transaction Total 40.00 / 160.00, Closing 120.00 Cr',
+            expected: { closing: '120.00 Cr' },
+            output: Buffer.from(rows.map((r) => r.join(' | ')).join('\n')),
+          };
+        }),
+    ),
+    C(
+      'output.ac-summ-ldr-print',
+      'T16',
+      'output',
+      'RP_LEDR.cs:6123-6214 BtnPrint_Click on the summary: the grid rows with a Code fill LEDR_AC_DATA (CrAmt / DrAmt / CrGold / DrGold / CrSilver / DrSilver) and AcSummLdr.RPT prints {{Ledr Report As On }} + To; rpt_xml/AcSummLdr.xml: groups AC_GROUP.AC_GR > AC_MAST.AC_NAME, captions Ac Name, Debit Rs, Credit Rs, G Dr Wt, G Cr Wt, Sl Dr Wt, Sl Cr Wt, "Group Total :" and "Grand Total :" (G117)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedPrintAccount(ctx);
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await page.locator('#al-from').fill(PRINT_FROM);
+          await page.locator('#al-to').fill(PRINT_TO);
+          await button(page, 'Run').click();
+          await page.locator('table.grid tbody tr', { hasText: 'ZZ PRINT' }).first().waitFor();
+          // the document opens in a new window; its request carries the print's query
+          const documentRequest = page
+            .context()
+            .waitForEvent(
+              'request',
+              (r) => /\/api\/reports\/account-ledger\/ac-summ-ldr\/export\.pdf/.test(r.url()),
+              {
+                timeout: 15_000,
+              },
+            );
+          const [popup] = await Promise.all([
+            page.waitForEvent('popup'),
+            button(page, 'Print').click(),
+          ]);
+          const url = (await documentRequest).url();
+          await popup.close().catch(() => {});
+          const html = await printedHtml(page, url);
+          assert.ok(html.includes('data-template="AcSummLdr"'));
+          assert.ok(html.includes('Ledr Report As On 30/06/2024'));
+          const heads = [...html.matchAll(/<th(?: [^>]*)?>(.*?)<\/th>/g)].map((m) => m[1]);
+          assert.deepEqual(heads, [
+            'Ac Name',
+            'Debit Rs',
+            'Credit Rs',
+            'G Dr Wt',
+            'G Cr Wt',
+            'Sl Dr Wt',
+            'Sl Cr Wt',
+          ]);
+          const rows = [...html.matchAll(/<tr data-row="([a-z-]+)"[^>]*>(.*?)<\/tr>/gs)].map(
+            (m) => [m[1], ...[...m[2].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => c[1])],
+          );
+          // ZZ PRINT on 30/06: money 100 - 40 + 60 = 120 Cr; gold 1.5 - 0.5 + 2 = 3.000 Cr; silver 2.256 - 1 = 1.256 Cr
+          const mine = rows.find((r) => r[0] === 'account' && r[1] === 'ZZ PRINT');
+          assert.ok(mine, 'the account prints under its group');
+          assert.deepEqual(mine.slice(2, 5), ['0.00', '120.00', '0.000']);
+          assert.equal(mine[5], '3.000');
+          // its group (AC_GR DEBTOR) heads the lines and closes with Group Total; the page ends with Grand Total
+          const at = rows.indexOf(mine);
+          const header = rows
+            .slice(0, at)
+            .reverse()
+            .find((r) => r[0] === 'group');
+          assert.match(header[1], /^DEBTOR/);
+          assert.ok(rows.slice(at).some((r) => r[0] === 'group-total' && r[1] === 'Group Total :'));
+          assert.equal(rows.at(-1)[0], 'grand-total');
+          assert.equal(rows.at(-1)[1], 'Grand Total :');
+          return {
+            observation: `AcSummLdr: ${mine.join(' | ')}; ${rows.at(-1).slice(1).join(' | ')}`,
+            expected: { credit: '120.00', goldCr: '3.000' },
+            output: Buffer.from(rows.map((r) => r.join(' | ')).join('\n')),
+          };
+        }),
+    ),
+    C(
       'output.ac-purc-print',
       'T16',
       'output',

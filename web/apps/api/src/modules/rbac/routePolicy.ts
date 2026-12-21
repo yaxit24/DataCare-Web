@@ -7,6 +7,7 @@ import {
 import { getFormEntry } from './formCatalog.js';
 import { DATA_REFRESH_PRINT_ROUTES } from './routePolicyDataRefresh.js';
 import { GST_CASH_BANK_PRINT_ROUTES } from './routePolicyGstCashBank.js';
+import { CRYSTAL_PRINT_ROUTES } from './routePolicyCrystalPrints.js';
 import { EXTRA_FORM_ROUTES } from './routePolicyTables.js';
 import { BACKUP_POLICY } from './routePolicyBackup.js';
 
@@ -1249,6 +1250,7 @@ const PRINT_ROUTES = new Set<string>([
   'GET /reports/tag-stock/print',
   'GET /reports/karigar-ledger.print',
   ...GST_CASH_BANK_PRINT_ROUTES,
+  ...CRYSTAL_PRINT_ROUTES,
   'GET /reports/sales-report/export.csv',
   'GET /reports/sales-report/export.xlsx',
   'GET /reports/sales-report/export.pdf',

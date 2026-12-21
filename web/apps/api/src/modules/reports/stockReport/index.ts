@@ -469,6 +469,11 @@ export interface ItemLedger {
     name: string;
     openingPcs: number;
     openingNetWt: number;
+    /** ItemLedger.xml @OpCrItm / @OpDrItm / @OpCrGwt / @OpDrGwt: the + and - net and gross weights before From. */
+    openingRecNetWt: number;
+    openingIsuNetWt: number;
+    openingRecGrossWt: number;
+    openingIsuGrossWt: number;
     rows: LedgerRow[];
     closingPcs: number;
     closingNetWt: number;
@@ -537,6 +542,10 @@ export async function itemLedger(
           name: String(r.name),
           openingPcs: 0,
           openingNetWt: 0,
+          openingRecNetWt: 0,
+          openingIsuNetWt: 0,
+          openingRecGrossWt: 0,
+          openingIsuGrossWt: 0,
           rows: [],
           closingPcs: 0,
           closingNetWt: 0,
@@ -549,6 +558,14 @@ export async function itemLedger(
       if (String(r.date) < fromDate) {
         item.openingPcs = round(item.openingPcs + sign * pcs, 3);
         item.openingNetWt = round(item.openingNetWt + sign * nwt, 3);
+        const gwt = Number(r.gwt);
+        if (sign > 0) {
+          item.openingRecNetWt = round(item.openingRecNetWt + nwt, 3);
+          item.openingRecGrossWt = round(item.openingRecGrossWt + gwt, 3);
+        } else {
+          item.openingIsuNetWt = round(item.openingIsuNetWt + nwt, 3);
+          item.openingIsuGrossWt = round(item.openingIsuGrossWt + gwt, 3);
+        }
       } else {
         item.rows.push({
           date: String(r.date),
@@ -573,50 +590,4 @@ export async function itemLedger(
       items: codes.filter((c) => byItem.has(c)).map((c) => byItem.get(c)!),
     };
   });
-}
-
-/** The ledger as the flat table the shared PDF writer prints: one block per item, its opening and closing lines. */
-export function itemLedgerTable(ledger: ItemLedger): {
-  title: string;
-  rows: Array<Record<string, string>>;
-} {
-  const rows: Array<Record<string, string>> = [];
-  const fmt = (n: number) => n.toFixed(3);
-  for (const item of ledger.items) {
-    rows.push({
-      Item: item.name,
-      Date: '',
-      Book: 'Opening',
-      VchNo: '',
-      Party: '',
-      TagNo: '',
-      Pcs: String(item.openingPcs),
-      NetWt: fmt(item.openingNetWt),
-      Sign: '',
-    });
-    for (const r of item.rows)
-      rows.push({
-        Item: item.name,
-        Date: dmy(r.date),
-        Book: r.vchType,
-        VchNo: r.vchNo,
-        Party: r.party,
-        TagNo: r.tagNo,
-        Pcs: String(r.pcs),
-        NetWt: fmt(r.netWt),
-        Sign: r.sign,
-      });
-    rows.push({
-      Item: item.name,
-      Date: dmy(ledger.toDate),
-      Book: 'Closing',
-      VchNo: '',
-      Party: '',
-      TagNo: '',
-      Pcs: String(item.closingPcs),
-      NetWt: fmt(item.closingNetWt),
-      Sign: '',
-    });
-  }
-  return { title: ledger.title, rows };
 }

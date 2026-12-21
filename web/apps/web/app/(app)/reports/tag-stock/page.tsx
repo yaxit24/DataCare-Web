@@ -120,10 +120,14 @@ export default function TagStockPage() {
       else if (!(e instanceof ApiError && e.status === 404)) t.setError('failed');
     }
   };
-  /** BtnSumm_Click (RP_TAG.cs:8847-8851): "Product Wise Group Report" Yes prints TagStkSummRpt, No TagStkItemSumRpt. */
+  /**
+   * BtnSumm_Click: in Tag Summ (cboRptType index 1) it prints the summary grid as TagItmSumm with no question
+   * (RP_TAG.cs:8755-8790), the same page as Print (G122); otherwise "Product Wise Group Report" Yes prints
+   * TagStkSummRpt and No TagStkItemSumRpt (:8847-8851).
+   */
   const summPrint = () =>
     void t.exportAs(
-      window.confirm('Product Wise Group Report') ? 'summ-product' : 'summ-item',
+      summ ? 'print' : window.confirm('Product Wise Group Report') ? 'summ-product' : 'summ-item',
       filters.search,
     );
   /** BtnDelete_Click (RP_TAG.cs:3254-3330): Yes prints CntrTagSumRpt, No CntrTagStkRpt. */
@@ -358,11 +362,9 @@ export default function TagStockPage() {
           >
             Print
           </button>
-          {!summ && (
-            <button type="button" className="ghost" onClick={summPrint}>
-              Summ
-            </button>
-          )}
+          <button type="button" className="ghost" onClick={summPrint}>
+            Summ
+          </button>
           {!summ && (
             <button type="button" className="ghost" onClick={counterPrint}>
               Counter
