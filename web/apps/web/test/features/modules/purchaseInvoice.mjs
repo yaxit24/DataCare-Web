@@ -770,6 +770,68 @@ export const purchaseInvoice = {
     ),
 
     C(
+      'settlement.cash-kasar-source-legs',
+      'T03',
+      'mutation',
+      'B252 / B255: Purc_Ledr keys the cash pair 22 party Dr / 23 slot 2 Cr and the kasar pair 24 party Dr / 25 slot 3 Cr (Ac_Ledr.cs:452-458); the party bill leg 01 (:377); the day book credits kasar on row 16 (Ac_Rojmel.cs:162) and the outstanding on 13 (:156)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_G);
+        const tender = (label) =>
+          page.locator('.field').filter({ hasText: label }).locator('input').first();
+        // Line G alone: total 117,251.08 (ONE); cash 100,000 and kasar 1.08 leave 17,250 outstanding.
+        await tender('Cash Amt').fill('100000');
+        await tender('Kasar (round-off)').fill('1.08');
+        await ctx.shot(page, 'cash-kasar');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const legs = await ctx.rows(
+          `SELECT right(btrim("LEDR_KEY"),2) t,"AC_CODE" ac,"DR_AMT"::float dr,"CR_AMT"::float cr
+             FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 AND length(btrim("LEDR_KEY")) < 30
+            ORDER BY "LEDR_KEY"`,
+          vchNo,
+        );
+        const supplier = PARTIES.local.code;
+        const pick = (t) =>
+          legs.filter((l) => l.t === t).map((l) => [l.ac === supplier, l.dr, l.cr]);
+        assert.deepEqual(pick('01'), [[true, 0, ONE.total]]);
+        assert.deepEqual(pick('22'), [[true, 100000, 0]]);
+        assert.deepEqual(pick('23'), [[false, 0, 100000]]);
+        assert.deepEqual(pick('24'), [[true, 1.08, 0]]);
+        assert.deepEqual(pick('25'), [[false, 0, 1.08]]);
+        assert(!legs.some((l) => Number(l.t) >= 50), 'no leg in the reserved band');
+        const day = (
+          await ctx.rows(
+            `SELECT "LEDR_KEY" k,"DR_AMT"::float dr,"CR_AMT"::float cr
+               FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
+            vchNo,
+          )
+        ).map((r) => {
+          const at = String(r.k).indexOf(`${BOOK}${vchNo}`) + BOOK.length + vchNo.length;
+          return { t: String(r.k).slice(at, at + 2), dr: r.dr, cr: r.cr };
+        });
+        assert.deepEqual(
+          day.filter((r) => ['13', '16'].includes(r.t)).map((r) => [r.t, r.cr]),
+          [
+            ['13', 17250],
+            ['16', 1.08],
+          ],
+        );
+        assert(balanced(await ledger(ctx, vchNo)));
+        return {
+          observation: `voucher ${vchNo}: legs ${legs.map((l) => l.t).join(',')}; day book ${day.map((r) => r.t).join(',')}`,
+          expected: { party: '01', cash: ['22', '23'], kasar: ['24', '25'], dayBook: ['13', '16'] },
+          database: { legs, day },
+          downstream: { balanced: true },
+        };
+      },
+    ),
+
+    C(
       'wp-t1f.tax-by-code',
       'T02',
       'mutation',
@@ -2596,11 +2658,8 @@ export const purchaseInvoice = {
             rows.filter(
               (r) => ['HMEXP', 'HMCHRG'].includes(r.ac) || ['HMEXP', 'HMCHRG'].includes(r.ld),
             );
-          // Rate fixed: Dr HMEXP 50 and Cr supplier 50 + 9 (Ac_Ledr.cs:440, :442).
-          assert.deepEqual(chargeLegs(await ledger()), [
-            { ac: 'HMEXP', ld: party, dr: 50, cr: 0 },
-            { ac: party, ld: 'HMEXP', dr: 0, cr: 59 },
-          ]);
+          // Rate fixed: leg 16 Dr HMEXP 50 (Ac_Ledr.cs:440); the supplier's 50 + 9 is inside leg 01's TOT_AMT (:377, B255).
+          assert.deepEqual(chargeLegs(await ledger()), [{ ac: 'HMEXP', ld: party, dr: 50, cr: 0 }]);
           // The Lite hallmark screen hides Rate UnFix (shown only for UAE, TR_PURC_HM.cs:3703, :6941-6944); a voucher
           // carries RATE_UNFIX 'Y' from desktop data. Reopen and save it through the screen.
           await ctx.owner.$executeRawUnsafe(

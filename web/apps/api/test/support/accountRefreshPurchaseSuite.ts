@@ -249,8 +249,8 @@ export function purchaseRefreshSuite(tenant: string) {
       );
     it('a cheque purchase whose bank legs were renumbered and cleared is unverified, never re-keyed', async () => {
       await save({ chequeAmt: 10, bankAc: 'BANK' });
-      // The writer posts the bank pair in the positional band (purchasePosting.ts receiptLegs); an older writer's
-      // numbering moves it 20 places up the band.
+      // The writer posts the cheque pair 18/19 (Ac_Ledr.cs:444-446, B252); a numbering 20 places up (38/39) is no
+      // Purc_Ledr key at all.
       await exec(
         `UPDATE "AC_DATA" SET "LEDR_KEY"=left("LEDR_KEY",length("LEDR_KEY")-2)||(right("LEDR_KEY",2)::int+20)::text
           WHERE tenant_id=$1 AND ("AC_CODE"='BANK' OR "LD_CODE"='BANK')`,
@@ -271,7 +271,7 @@ export function purchaseRefreshSuite(tenant: string) {
       const before = await allPostings();
       const v = await first();
       expect(v.status).toBe('unverified');
-      expect(v.reason).toContain('incomplete positional ledger shape');
+      expect(v.reason).toContain('older shape: unsupported ledger numbering');
       const p = await previewRepair(runtime, OP, scope, OPERATOR);
       expect(p.diffs).toEqual([]);
       await apply(OP, p.previewHash);
@@ -282,7 +282,7 @@ export function purchaseRefreshSuite(tenant: string) {
       await exec(`UPDATE "TAX_MAST" SET "TAX_AC"=NULL WHERE tenant_id=$1 AND "TAX_CODE"='10'`);
       await save({ taxAc: 'CUSTAX' });
       const [leg] = await query(
-        `SELECT btrim("AC_CODE") ac FROM "AC_DATA" WHERE tenant_id=$1 AND right("LEDR_KEY",2)='06'`,
+        `SELECT btrim("AC_CODE") ac FROM "AC_DATA" WHERE tenant_id=$1 AND right("LEDR_KEY",2)='12'`, // tax leg, Ac_Ledr.cs:431
       );
       expect(leg.ac).toBe('CUSTAX');
       expect((await first()).status).toBe('match');

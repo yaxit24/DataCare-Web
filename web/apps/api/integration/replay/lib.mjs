@@ -77,12 +77,18 @@ export function familyOf(book) {
   return null;
 }
 
-/** `--book SALES`, `--book "CASH/BANK"`, `--book 026`, comma separated; empty = every replayable family. */
+/**
+ * `--book SALES`, `--book "CASH/BANK"`, `--book 026`, comma separated; empty = every replayable family.
+ * B256: asking for SALES brings PURCHASE with it. A URD purchase linked to a sale travels inside that sale
+ * (`linkedOldPurchase`) only when its book is under replay, so a SALES run without PURCHASE (the G59 command
+ * `--book "RATE CUT,SALES ORDER,SALES"`) sent the linked sales without their old metal.
+ */
 export function selectBooks(books, wanted) {
   const asked = String(wanted ?? '')
     .split(',')
     .map((s) => s.trim().toUpperCase())
     .filter(Boolean);
+  if (asked.includes('SALES') && !asked.includes('PURCHASE')) asked.push('PURCHASE');
   return books.filter((b) => {
     const fam = familyOf(b);
     if (!fam) return false;
@@ -1326,7 +1332,245 @@ export const KNOWN_BUILD_DIFFERENCES = [
     columns: ['IT_TYPE', 'SIGN'],
     note: "purchase bill outstanding day-book row 13: data IT_TYPE 'G', SIGN '-'; source 'A', '' (Ac_Rojmel.cs:247)",
   },
+  // B256 (WIN2-VERIFY-4 R3 P1): every 2024-25 PR_IDTL row has AC_CODE NULL; the source saves the party
+  // (TR_PURC.cs:13221). AC_CODE is part of the content key, so those rows do not pair: they are known when the
+  // unpaired rows match once AC_CODE is left out. The value difference itself is a FIELD_BUILD_DIFFERENCES row.
+  {
+    family: 'PURCHASE',
+    table: 'PR_IDTL',
+    pairs: (missing, extra) => sameRows(missing, extra, (r) => withoutField(r, 'AC_CODE')),
+    note: 'purchase stone row PR_IDTL.AC_CODE: data NULL, source the party (TR_PURC.cs:13221)',
+  },
+  // B255: the purchase day book in the 2024-25 data was written by an older build with tighter row codes; the web
+  // writes the source's (Ac_Rojmel.cs:119-175). ROJ_MEL_DATA pairs on LEDR_KEY, so a renumbered row is unpaired: the
+  // rows are known when the unpaired desktop rows and web rows name the same roles on the same lines. Their amounts
+  // are not compared here; the same money is compared on AC_DATA, which pairs on account and amount.
+  {
+    family: 'PURCHASE',
+    table: 'ROJ_MEL_DATA',
+    pairs: (missing, extra) =>
+      sameRows(
+        missing.map((r) => keyRole(rowKeyValue(r), PURCHASE_DAY_BOOK_ROLES.desktop)),
+        extra.map((r) => keyRole(rowKeyValue(r), PURCHASE_DAY_BOOK_ROLES.web)),
+      ),
+    note:
+      'purchase day-book row codes: older-build data (03 tax, 04 TCS, 08 party, 09 cheque, 11 kasar, 14 metal), ' +
+      'source 06 / 07 / 13 / 14 / 16 / 20 (Ac_Rojmel.cs:136-173, B255)',
+  },
 ];
+
+/** Whether two lists hold the same rows, compared through `as` (an undefined value never matches). */
+function sameRows(a, b, as = (x) => x) {
+  const x = a.map(as);
+  const y = b.map(as);
+  if (x.length !== y.length || x.some((v) => v === undefined) || y.some((v) => v === undefined))
+    return false;
+  x.sort();
+  y.sort();
+  return x.every((v, i) => v === y[i]);
+}
+
+/** A content row key without one field (`content:A=1|B=2|...`). */
+function withoutField(row, column) {
+  return String(row)
+    .split('|')
+    .map((part) => part.replace(/^content:/, ''))
+    .filter((part) => !part.startsWith(`${column}=`))
+    .join('|');
+}
+
+/** The LEDR_KEY value of a `LEDR_KEY=<key>` row key. */
+function rowKeyValue(row) {
+  return String(row).replace(/^LEDR_KEY=/, '');
+}
+
+/**
+ * The role and line of a LEDR_KEY under one build's code map, or undefined. A plain key ends in the 2-character code;
+ * a line key ends in STR(SR_NO)+code (ledger legs) or code+STR(SR_NO) (day-book rows), 12 characters with the line
+ * right-aligned in 10. `roles.line` maps the line codes, `roles.plain` the others; `roles.lineless` names roles
+ * whose line is not compared (one build posts them per voucher, the other per line).
+ */
+function keyRole(key, roles) {
+  const k = String(key ?? '').trimEnd();
+  const tail = k.slice(-12);
+  if (/^\s+\d+$/.test(tail) || /^\d\d\s+\d+$/.test(tail)) {
+    const codeFirst = /^\d\d\s/.test(tail);
+    const code = codeFirst ? tail.slice(0, 2) : tail.slice(-2);
+    const line = (codeFirst ? tail.slice(2) : tail.slice(0, 10)).trim();
+    const role = roles.line?.[code];
+    if (!role) return undefined;
+    return roles.lineless?.includes(role) ? `${role}#` : `${role}#${line}`;
+  }
+  const role = roles.plain?.[k.slice(-2)];
+  return role ? `${role}#` : undefined;
+}
+
+/**
+ * B255: purchase LEDR_KEY codes. `desktop` is the 2024-25 data's older build, measured on books 035/036/041
+ * (purchasePosting.ts before B255; WIN2-VERIFY-4 R3 P2): 01 party, 03 purchase, 06 tax, 07 TCS, 16/17 cash,
+ * 18/19 kasar, 12/13 cheque, per-line 21 fine. `web` is Purc_Ledr's source numbering (Ac_Ledr.cs:377-468), which the
+ * newer desktop build also writes. The roles are compared, so the colliding codes (data 18/19 kasar against source
+ * 18/19 cheque, data 12/13 cheque against source 12/13 tax/TCS) cannot pass as a renumbering.
+ */
+const PURCHASE_KEY_ROLES = {
+  desktop: {
+    plain: {
+      '01': 'party',
+      '03': 'purchase',
+      '06': 'tax',
+      '07': 'tcs',
+      12: 'cheque.party',
+      13: 'cheque.account',
+      16: 'cash.party',
+      17: 'cash.account',
+      18: 'kasar.party',
+      19: 'kasar.account',
+    },
+    line: { 21: 'fine' },
+    lineless: ['purchase'],
+  },
+  web: {
+    plain: {
+      '01': 'party',
+      '09': 'purchase',
+      10: 'purchase',
+      11: 'labour',
+      12: 'tax',
+      13: 'tcs',
+      16: 'hallmark',
+      17: 'hallmark.tax',
+      18: 'cheque.party',
+      19: 'cheque.account',
+      20: 'card.party',
+      21: 'card.account',
+      22: 'cash.party',
+      23: 'cash.account',
+      24: 'kasar.party',
+      25: 'kasar.account',
+      26: 'roundoff',
+      27: 'discount.party',
+      28: 'discount.account',
+    },
+    line: { '08': 'purchase', 29: 'fine', 30: 'silver.fine' },
+    lineless: ['purchase'],
+  },
+};
+
+/** B255: purchase day-book codes, older-build data (measured, purchaseRojmel.ts before B255) and source (:119-175). */
+const PURCHASE_DAY_BOOK_ROLES = {
+  desktop: {
+    plain: { '03': 'tax', '04': 'tcs', '08': 'party', '09': 'cheque', 11: 'kasar' },
+    line: { '01': 'item', 14: 'metal' },
+  },
+  web: {
+    plain: { '06': 'tax', '07': 'tcs', 13: 'party', 14: 'cheque', 15: 'card', 16: 'kasar' },
+    line: { '01': 'item', '02': 'item', 20: 'metal', 21: 'silver' },
+  },
+};
+
+const blankValue = (v) => v == null || v === '(null)' || String(v).trim() === '';
+const zeroValue = (v) => !blankValue(v) && Number(v) === 0;
+
+/**
+ * B256 (WIN2-VERIFY-4 R3 S1-S6, S9, P1, R1): field differences the 2024-25 data owes to an older desktop build (or a
+ * book renamed after its vouchers), judged per field on the two values, so only that exact pattern passes.
+ */
+export const FIELD_BUILD_DIFFERENCES = [
+  {
+    families: ['SALES', 'PURCHASE'],
+    table: 'MAIN_STOCK',
+    columns: ['ITM_LOT'],
+    when: (d, w) => d === '(null)' && w === '',
+    note:
+      "stock ITM_LOT: data NULL up to August 2024 and '' from March 2025; source the line's ITM_LOT '' " +
+      '(Sale_Stk Ac_Stock.cs:114, Purc_Stk :140)',
+  },
+  {
+    families: ['SALES'],
+    table: 'SL_DETL',
+    columns: ['RATE_WITH'],
+    when: (d, w) => blankValue(d) && w === 'N',
+    note: "sale line RATE_WITH: data '', source the company's MsSlAmtType, blank read as 'N' (TR_SALE.cs:9161, :15432; MS_OPNCOMP.cs:881-884)",
+  },
+  {
+    families: ['SALES'],
+    table: 'SL_DETL',
+    columns: ['TAG_GWT', 'TAG_NWT'],
+    when: (d, w) => zeroValue(d) && !blankValue(w) && Number(w) !== 0,
+    note: 'untagged sale line TAG_GWT / TAG_NWT: data 0, source the line gross / net weight (TR_SALE.cs:15413-15417)',
+  },
+  {
+    families: ['SALES'],
+    table: 'SL_DATA',
+    columns: ['OTH_AMT'],
+    when: (d) => zeroValue(d),
+    note: 'sale header other charges: the data build wrote 0, the source writes the line total MSG_TOT[0,29] (TR_SALE.cs:15224)',
+  },
+  {
+    families: ['SALES'],
+    table: 'SL_DETL',
+    columns: ['TBL_CODE'],
+    when: (d, w) => blankValue(d) && w === '001',
+    note: "untagged sale line with a blank counter: data NULL, source '001' (TR_SALE.cs:15388-15394)",
+  },
+  {
+    families: ['SALES'],
+    table: 'SL_DETL',
+    columns: ['LBR_TYPE'],
+    when: (d, w) => blankValue(d) && !blankValue(w),
+    note: "sale line LBR_TYPE: data '', source the company's MsLbrType (TR_SALE.cs:9135, :15425)",
+  },
+  {
+    families: ['PURCHASE'],
+    table: 'PR_IDTL',
+    columns: ['AC_CODE'],
+    when: (d, w) => blankValue(d) && !blankValue(w),
+    note: 'purchase stone row PR_IDTL.AC_CODE: data NULL, source the party (TR_PURC.cs:13221)',
+  },
+  {
+    families: ['WH SALES', 'RATE CUT'],
+    table: 'ROJ_MEL_DATA',
+    columns: ['IT_TYPE', 'SIGN', 'ITM_FINE', 'ITM_RATE'],
+    rowKey: /^LEDR_KEY=.{21}13\s*$/,
+    when: (_d, w) => ['A', '', '(null)'].includes(String(w).trim()) || zeroValue(w),
+    note: "Wh Sales / Rate Cut day-book row 13: data IT_TYPE 'G', SIGN '-', fine and rate; source money only 'A', '', 0, 0 (Ac_Rojmel.cs:247)",
+  },
+  {
+    families: null,
+    table: 'TEMP_BOOK_DATA',
+    columns: ['BOOK_NAME'],
+    when: (d, w) => !blankValue(d) && !blankValue(w) && renamedOld(String(d), String(w)),
+    note: "TEMP_BOOK_DATA.BOOK_NAME: the name at save (TR_SALE.cs:15181) against the book's current name, renamed later with 'OLD' added (data, not a build)",
+  },
+];
+
+/** Whether `current` is `atSave` with the word OLD added (any case), the book having been renamed after the voucher. */
+function renamedOld(atSave, current) {
+  const norm = (x) => x.replace(/\s+/g, ' ').trim().toUpperCase();
+  if (/OLD/i.test(atSave) || !/OLD/i.test(current)) return false;
+  const stripped = [current.replace(/\bold\b/i, ''), current.replace(/old/i, '')];
+  return stripped.some((x) => norm(x) === norm(atSave));
+}
+
+/** The per-field build-difference note of one difference (FIELD_BUILD_DIFFERENCES, purchase keys), or undefined. */
+function fieldBuildDifferenceOf({ family, table, column, desktop, web, rowKey }) {
+  const rule = FIELD_BUILD_DIFFERENCES.find(
+    (r) =>
+      (!r.families || r.families.includes(family)) &&
+      r.table === table &&
+      r.columns.includes(column) &&
+      (!r.rowKey || r.rowKey.test(String(rowKey ?? ''))) &&
+      r.when(desktop, web),
+  );
+  if (rule) return rule.note;
+  if (family === 'PURCHASE' && table === 'AC_DATA' && column === 'LEDR_KEY') {
+    const before = keyRole(desktop, PURCHASE_KEY_ROLES.desktop);
+    return before && before === keyRole(web, PURCHASE_KEY_ROLES.web)
+      ? `purchase LEDR_KEY renumbered, same role ${before.replace(/#$/, '')} (Ac_Ledr.cs:377-468, B255)`
+      : undefined;
+  }
+  return undefined;
+}
 
 /** The note of a KNOWN_BUILD_DIFFERENCES entry covering a grouped difference, or undefined. */
 function knownBuildDifferenceOf(group) {
@@ -1345,7 +1589,7 @@ function knownBuildDifferenceOf(group) {
     (k) => !k.columns && k.family === group.family && k.table === group.table,
   );
   if (!known) return undefined;
-  return known.rowKeys &&
+  return (known.rowKeys || known.pairs) &&
     (group.kind === 'row-count (known rows)' || group.kind === 'rows-unpaired (known rows)')
     ? known.note
     : undefined;
@@ -1428,6 +1672,8 @@ export function saleKeyRole(key, side) {
  */
 export function buildDifferenceOf(difference) {
   const { family, table, column, desktop, web } = difference;
+  const field = fieldBuildDifferenceOf(difference);
+  if (field) return field;
   if (family !== 'SALES') return knownBuildDifferenceOf(difference);
   if (table === 'AC_DATA' && column === 'LEDR_KEY') {
     const before = saleKeyRole(desktop, 'desktop');
@@ -1436,7 +1682,7 @@ export function buildDifferenceOf(difference) {
       : undefined;
   }
   if (table === 'SL_DATA' && column === 'LBR_AMT' && Number(desktop) === 0) {
-    return 'sale header labour: the data build wrote 0, the source writes the line labour total (TR_SALE.cs:15056)';
+    return 'sale header labour: the data build wrote 0, the source writes the line labour total (TR_SALE.cs:15223)';
   }
   if (table === 'MAIN_STOCK' && column === 'SR_NO') {
     const pair = `${Number(desktop)}>${Number(web)}`;
@@ -1493,11 +1739,15 @@ export function groupDifferences(report, familyOfCase) {
       else {
         // Unpaired rows a row-key build difference names (every one of them) are grouped apart.
         const rowEntry = KNOWN_BUILD_DIFFERENCES.find(
-          (k) => k.rowKeys && k.family === fam && k.table === t.table,
+          (k) => (k.rowKeys || k.pairs) && k.family === fam && k.table === t.table,
         );
         const unpaired = [...t.missingRows, ...t.extraRows];
         const known =
-          rowEntry && unpaired.length && unpaired.every((r) => rowEntry.rowKeys.test(r))
+          rowEntry &&
+          unpaired.length &&
+          (rowEntry.pairs
+            ? rowEntry.pairs(t.missingRows, t.extraRows)
+            : unpaired.every((r) => rowEntry.rowKeys.test(r)))
             ? ' (known rows)'
             : '';
         if (t.desktopRows !== t.webRows)
@@ -1509,15 +1759,15 @@ export function groupDifferences(report, familyOfCase) {
         for (const col of t.missingColumns)
           add(fam, t.table, col, 'column-missing-in-web', c.caseId);
         for (const d of t.differences) {
-          const build =
-            fam === 'SALES' &&
-            buildDifferenceOf({
-              family: fam,
-              table: t.table,
-              column: d.column,
-              desktop: d.desktop,
-              web: d.web,
-            });
+          const field = {
+            family: fam,
+            table: t.table,
+            column: d.column,
+            desktop: d.desktop,
+            web: d.web,
+            rowKey: d.rowKey,
+          };
+          const build = fam === 'SALES' ? buildDifferenceOf(field) : fieldBuildDifferenceOf(field);
           add(
             fam,
             t.table,
