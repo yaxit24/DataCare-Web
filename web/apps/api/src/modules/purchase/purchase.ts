@@ -106,7 +106,9 @@ import {
   purchaseWithStock,
 } from './purchaseBookRules.js';
 import { purchaseStoneRows } from './purchaseStones.js';
-import { allocatePurchaseTagsTx, purchaseTagUsedInSaleTx } from './purchaseTagNumber.js';
+import { allocatePurchaseTagsTx } from './purchaseTagNumber.js';
+import { purchaseTagUsedInSaleTx } from './purchaseTagUsedInSale.js';
+import { writePurchaseDeleteAuditTx } from './purchaseDeleteAudit.js';
 import {
   lineHasTagRows,
   purchaseTagGridTx,
@@ -2410,30 +2412,9 @@ export async function deletePurchaseTx(
     MAIN_USER: header.MAIN_USER,
     DELETE_USER: input.deleteUser ?? 'system',
   };
-  // TR_PURC.cs:13861: one header row; tender debit excludes UPI and description is 149 chars.
-  await insertRowTx(tx, 'DELETE_DATA', tenantId, {
-    ...common,
-    SR_NO: 0,
-    VCH_VAL_DR: round2(num(header.CASH_AMT) + num(header.CARD_AMT) + num(header.CHQ_AMT)),
-    VCH_VAL_CR: num(header.TOT_AMT),
-    FINE_TYPE: text(header.IT_TYPE),
-    VCH_FINE_DR: 0,
-    VCH_FINE_CR: num(header.PARTY_FINE),
-    VCH_DESC: text(header.VCH_DESC).slice(0, 149),
-  });
-  // TR_PURC.cs:13863: one credit/fine audit row per PR_DETL line.
-  for (const detail of details) {
-    await insertRowTx(tx, 'DELETE_DATA', tenantId, {
-      ...common,
-      SR_NO: num(detail.SR_NO),
-      VCH_VAL_DR: 0,
-      VCH_VAL_CR: num(detail.NET_AMT),
-      FINE_TYPE: text(detail.IT_TYPE),
-      VCH_FINE_DR: 0,
-      VCH_FINE_CR: num(detail.ITM_FINE),
-      VCH_DESC: `ItCode/${text(detail.IT_CODE)}`.slice(0, 150),
-    });
-  }
+  // TR_PURC.cs:13861: the tender debit excludes UPI.
+  const tenderDr = round2(num(header.CASH_AMT) + num(header.CARD_AMT) + num(header.CHQ_AMT));
+  await writePurchaseDeleteAuditTx(tx, tenantId, common, header, details, tenderDr);
   return { reversed: true };
 }
 
