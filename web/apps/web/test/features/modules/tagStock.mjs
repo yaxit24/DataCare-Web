@@ -558,8 +558,15 @@ const tagStockCases = [
       await runMode(page, 'Stock Tag', 'stock');
       let grid = await readGrid(page);
       const stock = inStock(seed, iso(5, 31));
-      const ring = grid.rows.find((r) => r.Item === 'TS Ring');
-      const chain = grid.rows.find((r) => r.Item === 'TS Chain');
+      // U151: ItCode and Name columns (NextDm RP_TAG.cs:8311-8346); U271 may split ItCode into "It Code".
+      const summHeads = ['ItCode', 'Name', 'Qty', 'Pcs', 'Grwt', 'NetWt'];
+      assert.deepEqual(
+        grid.heads.map((h) => h.replace(/ /g, '')),
+        summHeads,
+      );
+      const ring = grid.rows.find((r) => r.Name === 'TS Ring');
+      const chain = grid.rows.find((r) => r.Name === 'TS Chain');
+      assert.equal(ring.ItCode, 'TS1');
       const gold = stock.filter((t) => t.it === 'TS1');
       assert.equal(num(ring.Qty), gold.length);
       assert.equal(num(ring.Pcs), sumOf(gold, 'pcs'));
@@ -569,10 +576,15 @@ const tagStockCases = [
       await page.waitForResponse((r) => new URL(r.url()).searchParams.get('view') === 'product');
       await page.getByRole('cell', { name: 'TS Rings', exact: true }).waitFor();
       grid = await readGrid(page);
-      const names = grid.rows.map((r) => r.Product);
+      // Product Stk: ItCode is the PR_CODE (RP_TAG.cs:8180).
+      assert.deepEqual(
+        grid.heads.map((h) => h.replace(/ /g, '')),
+        summHeads,
+      );
+      const names = grid.rows.map((r) => r.Name);
       assert.ok(names.indexOf('TS Chains') < names.indexOf('TS Rings'), 'ordered by product name');
       return {
-        observation: 'summaries grouped by item and product',
+        observation: `summaries grouped by item and product; columns ${grid.heads.join(', ')}`,
         expected: 'ring 3 tags, chain 1',
       };
     },
@@ -1066,7 +1078,7 @@ const tagStockCases = [
         await setDates(page, iso(4, 1), iso(5, 31));
         await page.getByLabel('RptType', { exact: true }).selectOption('summ');
         await runMode(page, 'Stock Tag', 'stock');
-        return (await readGrid(page)).rows.map((r) => r.Item);
+        return (await readGrid(page)).rows.map((r) => r.Name);
       };
       assert.ok((await summary()).includes('TS Ring'));
       try {
