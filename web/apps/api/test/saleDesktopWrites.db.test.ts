@@ -727,10 +727,11 @@ databaseDescribe('sale writes what the desktop writes', () => {
    */
   it('stores Os Amt 0 on a 00045 sale whose old metal exceeds the bill (B254)', async () => {
     const probe = await createSale(runtime, saleInput('TX'), [looseLine()]);
-    const [{ tot }] = await rows(
+    const [head] = await rows(
       `SELECT "TOT_AMT"::float tot FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0')`,
       probe.vchNo,
     );
+    const tot = Number(head!.tot);
     const sale = await createSale(
       runtime,
       saleInput('TX', {

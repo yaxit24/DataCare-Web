@@ -65,7 +65,7 @@ describe('per-field older-build differences (B256)', () => {
       ['SIGN', '-', ''],
       ['ITM_FINE', '10.000', '0.000'],
       ['ITM_RATE', '7000.00', '0.00'],
-    ])
+    ] as [string, string, string][])
       expect(diff('RATE CUT', 'ROJ_MEL_DATA', column, desktop, web, row13)).toMatch(
         /Ac_Rojmel\.cs:247/,
       );

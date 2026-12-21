@@ -443,8 +443,8 @@ export interface PurchasePostingSettings {
 /**
  * Pure posting projection of PR_DATA/PR_DETL. Ac_Ledr.cs:377-476, Ac_Rojmel.cs:115-177,
  * Ac_Tax.cs:111-132 (unified/src/csharp_nextdm/DataCareNext).
- * No rate, fine, tax or TCS recalculation: these are saved economic facts. Keep the web's measured
- * role numbering and existing tax-base/HM semantics; this extraction is not a parity correction.
+ * No rate, fine, tax or TCS recalculation: these are saved economic facts. Legs and day-book rows carry the
+ * source's codes (PURC_LEG, PURCHASE_ROJMEL_TYPE; B252, B255).
  */
 export function purchasePostInput(
   h: Record<string, unknown>,
