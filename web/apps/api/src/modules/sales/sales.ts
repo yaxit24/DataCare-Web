@@ -1,4 +1,5 @@
 import { valueOldGoldLine } from './oldGoldValuation.js';
+import { walkLiteMrpLinesTx } from './saleLiteMrp.js';
 import { effectiveLabourRate, legacyLabourModeFor } from '../shared/labourDesktop.js';
 import {
   averageTouchByItemTx,
@@ -644,6 +645,8 @@ async function writeSaleTx(
       `book ${input.scope.coBook} is SL QUOT; use the sales quotation workflow`,
     );
   }
+  // B157: a tag row whose MRP the company hides saves as the walked desktop row, the MRP in the labour (saleLiteMrp.ts).
+  if (!isSalesQuotation) lines = await walkLiteMrpLinesTx(tx, input.scope, lines);
   const approvalSources = isSalesQuotation
     ? []
     : await lockApprovalSaleReferencesTx(

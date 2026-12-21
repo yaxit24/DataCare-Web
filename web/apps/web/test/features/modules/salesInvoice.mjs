@@ -27,6 +27,7 @@ import { salesInvoiceWpT3Cases } from './salesInvoiceWpT3.mjs';
 // WP-T3F and U135 (the Party Name box's F1 address help and mobile search, TR_SALE.cs:19484-19580).
 import { salesInvoiceWpT3fCases } from './salesInvoiceWpT3f.mjs';
 import { salesInvoiceWpT3gCases } from './salesInvoiceWpT3g.mjs';
+import { salesInvoiceLiteMrpCases } from './salesInvoiceLiteMrp.mjs';
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -2099,6 +2100,8 @@ export const salesInvoice = {
     ...salesInvoiceWpT3fCases({ C, BOOK, LINE_A, openSales, pickParty, fillLine, save, field }),
     // WP-T3G: Tot Amt / Tax% / Net Amt cells and the empty line GST columns (U209, U25).
     ...salesInvoiceWpT3gCases({ C, BOOK, openSales, pickParty, fillLine, save }),
+    // B157: a Lite MRP tag prices into the labour, the hidden Mrp cell blank (TR_SALE.cs NextDm).
+    ...salesInvoiceLiteMrpCases({ C, BOOK, openSales, pickParty, save, cell }),
   ],
 };
 
