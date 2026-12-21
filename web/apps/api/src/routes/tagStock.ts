@@ -110,6 +110,24 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
     }
   });
 
+  // The It Type the form opens on: Gold when the company metal is G, otherwise Silver (NextDm RP_TAG.cs:3584-3591,
+  // DC_Main.MsMetalType = CO_MAST.METAL_TYPE, a blank one is G: MS_OPNCOMP.cs:481-485). Cancel keeps the combo.
+  app.get('/reports/tag-stock/defaults', auth as any, async (req) => {
+    const s = scopeOf(req);
+    const rows: Array<{ metal: string | null }> = await withTxBudget(
+      prisma,
+      s.tenantId,
+      'read',
+      (tx: any) =>
+        tx.$queryRawUnsafe(
+          `SELECT "METAL_TYPE" AS metal FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+          s.tenantId,
+          s.coCode,
+        ),
+    );
+    return { itType: (rows[0]?.metal?.trim() || 'G') === 'G' ? 'G' : 'S' };
+  });
+
   // The Size list of the form (RP_TAG.cs:3645): distinct non-empty tag sizes of the company and location,
   // sorted as text ("18" < "7" < "8"). Read right of the report, like the report itself.
   app.get('/reports/tag-stock/sizes', auth as any, async (req) => {

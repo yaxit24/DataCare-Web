@@ -477,7 +477,7 @@ const CHROME_SCREENS = [
     'company',
     '/masters/companies',
     true,
-    'Name',
+    'Co Name',
     'MS_COMPANY.cs (the form bar, U246; focus :5752, :6448 tCoName)',
   ],
   ['tag-print', '/txn/tag-print', true, null, 'UT_TAG_PRINT.cs (the form bar)'],

@@ -87,14 +87,23 @@ export default function HuidReportPage() {
   const toDate = useRef<DesktopDateInputHandle>(null);
   const grid = useRef<HTMLDivElement>(null);
 
-  // The product and group lists the desktop reads at load (RP_HUID.cs:1574 PRODUCT_MAST, :1597 GROUP_MAST).
+  // The product and group lists the desktop reads at load, every row (RP_HUID.cs:1574 PRODUCT_MAST ORDER BY PR_NAME,
+  // :1597 GROUP_MAST ORDER BY GR_CODE): the help form of the lookup (`help=Y`) has no row limit.
   useEffect(() => {
     let live = true;
-    void get<HelpRow[]>('/lookup/products?limit=50')
+    void get<HelpRow[]>('/lookup/products?help=Y')
       .then((rows) => live && setProducts(rows))
       .catch(() => undefined);
-    void get<HelpRow[]>('/lookup/groups?limit=50')
-      .then((rows) => live && setGroups(rows))
+    void get<HelpRow[]>('/lookup/groups?help=Y')
+      .then(
+        (rows) =>
+          live &&
+          setGroups(
+            [...rows].sort((a, b) =>
+              String(a.code ?? '').localeCompare(String(b.code ?? ''), 'en', { numeric: false }),
+            ),
+          ),
+      )
       .catch(() => undefined);
     return () => {
       live = false;

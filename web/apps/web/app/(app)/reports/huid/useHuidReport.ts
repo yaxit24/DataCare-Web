@@ -227,12 +227,15 @@ export function useHuidReport(
     void exportFile('xlsx');
   }, [exportFile]);
 
-  /** The desktop Cancel clears the screen and resets the dates to today (RP_HUID.cs:1744 CLEAR_DATA,
-   *  :1620-1621). No database write exists to undo: the report is read-only. */
+  /** The desktop Cancel = CLEAR_DATA (NextDm RP_HUID.cs:1626-1647): it blanks only the TextBoxes placed on the form
+   *  itself (Tag No, Ac Code; :1306-1327), sets both dates to today and clears the grid. The Item Type, Product, Group
+   *  and HuId combos and the search box (a SearchControl, not a TextBox) keep their values. No database write exists
+   *  to undo: the report is read-only. */
   const cancel = useCallback(() => {
     if (searchTimer.current) clearTimeout(searchTimer.current);
     seq.current += 1;
-    setFiltersState(initialFilters(todayIso()));
+    const today = todayIso();
+    setFiltersState((f) => ({ ...f, fromDate: today, toDate: today, tagNo: '', acCode: '' }));
     setResult(null);
     ranView.current = null;
     setRanQuery(null);

@@ -68,6 +68,18 @@ function schemaColumns(): Map<string, Set<string>> {
 const DIALECT =
   /MM\/dd\/yyyy|^$|IIF\(|FORMAT\(|SUBSTRING\(|^ITM_LOT$|^B\.DATA_TYPE$|FINE_CUT_|IT_DISC_AMT|CASE WHEN (RATE_TYPE|A\.TAG_NO = '')/;
 
+/**
+ * Statements where the Lite build's own source (NextDm `Ac_Stock.cs`, not on main) differs from the unified copy, so the
+ * unified text with the NextDm slots in place is what the spec must equal. Each entry is the whole difference: the
+ * NextDm statement was compared piece by piece with the unified one and these slots are the only change.
+ * - Itm_Opbl_Stk (NextDm Ac_Stock.cs:15 type A, :17 type B; unified :16, :18): NextDm writes SR_NO = the line and
+ *   ISR_NO 1 / 2; the unified copy has SR_NO 1 / 2 and ISR_NO = the line (B156).
+ */
+const LITE_OVERRIDES: Readonly<Record<string, { unified: string; nextDm: string }>> = {
+  'item-opening/data-a': { unified: 'A.VCH_NO,1,A.SR_NO,', nextDm: 'A.VCH_NO,A.SR_NO,1,' },
+  'item-opening/data-b': { unified: 'A.VCH_NO,2,A.SR_NO,', nextDm: 'A.VCH_NO,A.SR_NO,2,' },
+};
+
 const OPEN: StockSettings = {
   stockView: 'OLD',
   slTagWtDiff: true,
@@ -113,8 +125,14 @@ describe('stock specs against Ac_Stock.cs', () => {
 
   const parse = (s: StockStatement) => {
     const line = Number(/^Ac_Stock\.cs:(\d+) /.exec(s.desktop)![1]);
-    const sql = desktop.get(line);
+    let sql = desktop.get(line);
     expect(sql, `no ExeQuteDc at Ac_Stock.cs:${line}`).toBeDefined();
+    const lite = LITE_OVERRIDES[`${s.area}/${s.id}`];
+    if (lite) {
+      // The unified text must still be the one the override was written against, with the swapped slots once.
+      expect(sql!.split(lite.unified).length - 1, `Ac_Stock.cs:${line} ${lite.unified}`).toBe(1);
+      sql = sql!.replace(lite.unified, lite.nextDm);
+    }
     const parsed =
       /INSERT INTO (\w+) \(([^)]*)\)\s*Select (.*?) FROM (.*?)(?: WHERE (.*?))?(?: GROUP BY (.*))?$/i.exec(
         sql!,
@@ -177,6 +195,11 @@ describe('stock specs against Ac_Stock.cs', () => {
         .map(desktopWords)
         .sort(),
     );
+  });
+
+  it('applies each Lite source override to a checked statement', () => {
+    const checked = new Set(CHECK_STATEMENTS.map((s) => `${s.area}/${s.id}`));
+    expect(Object.keys(LITE_OVERRIDES).filter((key) => !checked.has(key))).toEqual([]);
   });
 
   it('keeps every statement id unique within its area and table, and every area populated', () => {

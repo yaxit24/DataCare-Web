@@ -346,6 +346,17 @@ describe.skipIf(!RUN)('Item Opening = desktop TR_ITM_OPBL (N209, G222)', () => {
       { it: 'BANG', isr: 1, dt: 'A', pcs: 2 },
       { it: 'BANG', isr: 2, dt: 'B', pcs: 4 },
     ]);
+    // WP-A1 (B155): the ITOBL stock row is keyed SR_NO = the line, ISR_NO 1 for data type A and 2 for B (NextDm
+    // Ac_Stock.cs:15, :17).
+    expect(
+      await rows(
+        `SELECT "IT_CODE" it, "SR_NO"::int sr, "ISR_NO"::int isr, "DATA_TYPE" dt FROM "MAIN_STOCK"
+          WHERE tenant_id=$1 AND "VCH_TYPE"='ITOBL' ORDER BY 4, 1`,
+      ),
+    ).toEqual([
+      { it: 'BANG', sr: 1, isr: 1, dt: 'A' },
+      { it: 'BANG', sr: 1, isr: 2, dt: 'B' },
+    ]);
     // A deletes its opening: B's rows (ITM_OPBL, MAIN_STOCK, DM_DATA) remain.
     await deleteItemOpening(runtime, scope, 'G', await ver('G'));
     expect(await dmRows()).toEqual([{ it: 'BANG', isr: 2, dt: 'B', pcs: 4 }]);

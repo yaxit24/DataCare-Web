@@ -29,9 +29,6 @@ export interface UsePurchaseReport {
   csv: () => void;
 }
 
-export const REVERSED_DATES_MESSAGE =
-  'From date is after To date. Choose a date range with From on or before To.';
-
 /** The canonical query of a run. Business scope is added by the server from the session. */
 export function buildQuery(f: PurchaseFilters, sessionLcCode: string): string {
   const p = new URLSearchParams();
@@ -108,12 +105,8 @@ export function usePurchaseReport(sessionLcCode: string): UsePurchaseReport {
   const run = useCallback(
     async (mode?: PurchaseMode) => {
       setError('');
-      if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
-        setResult(null);
-        setRanQuery(null);
-        setError(REVERSED_DATES_MESSAGE);
-        return;
-      }
+      // RP_ALL has no From > To check (the purchase handlers build the formula from both boxes, RP_ALL.cs:7946-8187):
+      // a reversed range runs and selects nothing.
       const chosen = mode ?? filters.mode;
       // SetDate completes a blank date mask with the workstation's today (DC_Main.cs:1561-1570): after Cancel the
       // boxes are blank, and the run that follows fills them, as the desktop does.
