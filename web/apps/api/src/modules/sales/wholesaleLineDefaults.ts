@@ -1,6 +1,6 @@
-import type { ItemInfo } from './rateCutMasters.js';
-import type { RateCutBookGuard, RateCutLine } from './rateCut.js';
-import { readWhIsuHiddenColumnsTx, withoutHiddenLabour } from './wholesaleHiddenCells.js';
+import { companyLabourType, type ItemInfo } from './rateCutMasters.js';
+import type { LineMath, RateCutBookGuard, RateCutLine } from './rateCut.js';
+import { readWhIsuHiddenColumnsTx, walkHiddenIssueCells } from './wholesaleHiddenCells.js';
 
 const num = (v: unknown): number => (v == null || v === '' ? 0 : Number(v));
 const hasValue = (v: unknown): boolean => v != null && String(v).trim() !== '';
@@ -84,15 +84,19 @@ export function withDesktopDefaults(
 }
 
 /**
- * The issue grid's defaults for one save: `withDesktopDefaults`, then (B248) the labour cells the TR_WH_SALE form's
- * COL_MAST hides are blank, as the walked desktop row leaves them (wholesaleHiddenCells.ts). Wh Sales, Rate Cut and Wh
- * Quotation are that form (MDI_FORM.cs:8112, :8242); the other books of the engine read no column setup.
+ * The issue grid's defaults for one save: `withDesktopDefaults`, then (B248, B148) the cells the TR_WH_SALE form's
+ * COL_MAST hides as the walked desktop row leaves them (wholesaleHiddenCells.ts). Wh Sales, Rate Cut and Wh Quotation
+ * are that form (MDI_FORM.cs:8112, :8242); the other books of the engine read no column setup. `itemAmountOf` is the
+ * row's item amount by the grid arithmetic (rateCut.ts `computeLine`). Only rows entered in the grid are walked.
  */
 export async function issueLineDefaultsTx(
   tx: any,
-  tenantId: string,
-  coCode: string,
-  bookGuard: RateCutBookGuard | undefined,
+  {
+    tenantId,
+    coCode,
+    bookGuard,
+  }: { tenantId: string; coCode: string; bookGuard?: RateCutBookGuard },
+  itemAmountOf: (line: RateCutLine) => number,
 ): Promise<
   (
     line: RateCutLine,
@@ -106,6 +110,31 @@ export async function issueLineDefaultsTx(
     bookGuard === 'wholesale-quotation'
       ? await readWhIsuHiddenColumnsTx(tx, tenantId, coCode)
       : new Set<string>();
-  return (line, tag, item) =>
-    withoutHiddenLabour(withDesktopDefaults(line, 'issue', tag, item), hidden);
+  // A row the save writes as it came (`detailsCopied`: the bulk approval import, which ends on tAcCode.Focus() at
+  // :16997, the quotation import :17709, or the reopened voucher, :12448) fills the grid without the Enter walk, so
+  // its hidden cells keep their values (the approval's ghat weight, :16721-16725 of the NextDm build).
+  return (line, tag, item) => {
+    const filled = withDesktopDefaults(line, 'issue', tag, item);
+    return line.detailsCopied ? filled : walkHiddenIssueCells(filled, hidden, itemAmountOf);
+  };
+}
+
+/**
+ * The TR_WH_SALE grid arithmetic (labour from its basis, conversion rate, less weight / hallmark fine, other fine, MRP
+ * pricing on that form's books, B148) on the wholesale workflow; TR_BUL_SALE's grid is not derived yet and keeps the
+ * older rule. Tour Sales is its own form (TR_TOUR_SALE): no TR_WH_SALE MRP pricing.
+ */
+export function wholesaleLineMath(
+  workflow: 'wholesale' | 'bullion',
+  behavior: { labourIncludesGhat: boolean; labourType: unknown },
+  bookGuard: RateCutBookGuard | undefined,
+): LineMath {
+  if (workflow !== 'wholesale') return {};
+  return {
+    wholesale: {
+      labourIncludesGhat: behavior.labourIncludesGhat,
+      companyLabourType: companyLabourType(behavior.labourType),
+      mrpPricing: bookGuard !== 'tour-sale',
+    },
+  };
 }
