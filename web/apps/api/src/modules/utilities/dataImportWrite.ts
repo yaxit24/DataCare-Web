@@ -121,7 +121,10 @@ export function tagOpeningStock(detl: Record<string, any>): Record<string, unkno
   };
 }
 
-/** Itm_Opbl_Stk (Ac_Stock.cs:11-20): an item opening is one 'ITOBL' / 'ITM OPBL' MAIN_STOCK row, dated MOp_dt - 1. */
+/**
+ * Itm_Opbl_Stk (NextDm Ac_Stock.cs:15, :17): an item opening is one 'ITOBL' / 'ITM OPBL' MAIN_STOCK row per line, dated
+ * MOp_dt - 1, keyed SR_NO = the line's SR_NO and ISR_NO 1 for data type A, 2 for B (the unified copy swaps the two).
+ */
 export function itemOpeningStock(row: Record<string, any>, date: Date): Record<string, unknown> {
   return {
     CO_CODE: row.CO_CODE,
@@ -129,8 +132,8 @@ export function itemOpeningStock(row: Record<string, any>, date: Date): Record<s
     CO_YEAR: row.CO_YEAR,
     CO_BOOK: row.CO_BOOK,
     VCH_NO: row.VCH_NO,
-    SR_NO: 1,
-    ISR_NO: row.SR_NO,
+    SR_NO: row.SR_NO,
+    ISR_NO: row.DATA_TYPE === 'B' ? 2 : 1,
     VCH_DATE: date,
     STK_DATE: date.toISOString().slice(0, 10),
     VCH_TYPE: 'ITOBL',
