@@ -16,6 +16,7 @@ import { del, get, getDownload, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
+import { SavedOverForm } from '../../../../components/SavedOverForm';
 import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
 import { SALE_PARTY_PATH } from '../../../../lib/lookupHelp';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
@@ -1376,7 +1377,13 @@ export default function SalesEntryPage() {
           window does after the save (BtnPrint_Click, TR_SALE.cs:16263-16264), so they never push the form below the
           window; Close takes them away. */}
       {(result || printDoc) && (
-        <div className="panel desk-saved" data-testid="sales-saved">
+        <SavedOverForm
+          testId="sales-saved"
+          onClose={() => {
+            setResult(null);
+            setPrintDoc('');
+          }}
+        >
           {result && (
             <div>
               <div className="toolbar">
@@ -1442,21 +1449,7 @@ export default function SalesEntryPage() {
               style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
             />
           )}
-          <div className="toolbar">
-            <span className="spacer" />
-            <button
-              type="button"
-              className="ghost"
-              data-testid="sales-saved-close"
-              onClick={() => {
-                setResult(null);
-                setPrintDoc('');
-              }}
-            >
-              Close
-            </button>
-          </div>
-        </div>
+        </SavedOverForm>
       )}
       <VoucherList
         table="SL_DATA"

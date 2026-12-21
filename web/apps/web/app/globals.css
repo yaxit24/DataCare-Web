@@ -592,8 +592,10 @@ button.danger {
   order: 3;
   margin: 0 !important;
 }
-/* U02 (Win(2) round 4): Sales' saved note and the saved bill's print open over the form, above the action bar, as the
-   desktop's print window opens over the form after the save (TR_SALE.cs:16263-16264); the form keeps its size. */
+/* U02 (Win(2) round 4), U281 (round 5): the saved note and the saved voucher's print (components/SavedOverForm.tsx) open
+   over the form, above the action bar, as the desktop's print window opens over the form after the save (TR_SALE.cs:
+   16263-16264; TR_WH_SALE.cs:13427, :13438-13439 of the NextDm build); the form keeps its size. Sales, Wh Sales,
+   Rate Cut, Wh Quotation. */
 .desk-form .panel.desk-saved {
   position: fixed;
   left: 240px;
@@ -863,4 +865,57 @@ button.danger {
 /* The action bar stays flush with the bottom of the window (U04). */
 .desk-form .toolbar.voucher-actions {
   margin: 0;
+}
+/* U282 (Win(2) round 5, V12-02): Book Master per the MS_BOOK Designer (NextDm MS_BOOK.cs:1419-1853): the record list
+   (DGV 404 wide) left of the boxes; each caption (127 wide) beside its box, one box a line, ReSet Book, Trfr Book and
+   With Mobile Entry on one line (y 286), the slot grid under them. Boxes keep the Designer widths and never shrink
+   under one another; placement only (the DOM and the Enter order are unchanged). */
+.book-master {
+  display: grid;
+  grid-template-columns: 404px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: 'list fields' 'list buttons';
+  gap: 8px 24px;
+  align-items: start;
+}
+.book-master > .panel {
+  margin-bottom: 0;
+}
+.book-fields {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  grid-template-areas:
+    'code dataType dataType'
+    'name name name'
+    'short . .'
+    'curUse . .'
+    'family family family'
+    'itemType itemType .'
+    'inout inout .'
+    'bookType bookType .'
+    'resetBook trfrBook mobileEntry'
+    'vchSeries . .'
+    'slots slots slots';
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: start;
+}
+.book-fields > .field {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.book-fields > .field > label {
+  flex: none;
+  min-width: 127px;
+  white-space: nowrap;
+}
+.book-fields > .field.beside > label {
+  min-width: 0;
+}
+.book-fields > .field > input,
+.book-fields > .field > select {
+  flex: none;
+  padding: 3px 6px;
 }

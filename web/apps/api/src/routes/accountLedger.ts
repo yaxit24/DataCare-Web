@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { PdfRenderer } from '../modules/reports/render.js';
 import {
   accountLedgerDefaults,
   accountLedgerReport,
@@ -15,6 +16,7 @@ import { renderXlsx, type XlsxColumn, type XlsxSheet } from '../modules/reports/
 import { registerLedgerFinePrintRoutes } from './ledgerFinePrints.js';
 import { registerLedgerInOutRoutes } from './ledgerInOutPrints.js';
 import { registerLedgerSummRoutes } from './ledgerSummPrints.js';
+import { ledgerPrintHtml, registerLedgerAcPrintRoutes, sendPrintPdf } from './ledgerAcPrints.js';
 
 /**
  * Account Ledger report routes — the desktop RP_LEDR screen and its Excel/CSV/PDF outputs
@@ -60,6 +62,8 @@ export interface AccountLedgerRouteHelpers {
     form: string,
     result: unknown,
   ) => Promise<unknown>;
+  /** The PDF renderer of the Crystal-layout prints (tests inject a capturing one). */
+  pdfRenderer?: PdfRenderer;
 }
 
 /** The defaults take no query: business scope is the session's, so any field at all is refused. */
@@ -156,6 +160,8 @@ export function registerAccountLedgerRoutes(
   registerLedgerFinePrintRoutes(app, h);
   registerLedgerInOutRoutes(app, h);
   registerLedgerSummRoutes(app, h);
+  // G117: the Print button's Crystal layouts, AcSummLdr (summary) and AcLedger (drill-down, question answered No).
+  registerLedgerAcPrintRoutes(app, h);
 
   /** Send a domain error as its HTTP status; rethrow anything else for the global handler. */
   const fail = (reply: FastifyReply, error: unknown): boolean => {
@@ -268,6 +274,15 @@ export function registerAccountLedgerRoutes(
     if (!guard(req, reply, 'print')) return;
     try {
       const result = await resolve(req);
+      // G117: the summary and a drill-down print their Crystal layouts (AcSummLdr / AcLedger, ledgerAcPrints.ts).
+      const html = await ledgerPrintHtml(
+        prisma,
+        readScope(req),
+        (req.query ?? {}) as Record<string, unknown>,
+        result,
+      );
+      if (html !== null)
+        return sendPrintPdf(req, reply, html, `account-ledger-${result.view}`, h.pdfRenderer);
       return sendReportPdf(req, reply, 'account-ledger', 'Reports/Account Ledger', result);
     } catch (error) {
       if (fail(reply, error)) return reply;

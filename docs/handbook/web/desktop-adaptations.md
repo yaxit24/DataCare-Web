@@ -2020,7 +2020,10 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   save, BtnPrint_Click, `TR_SALE.cs:16263-16264`) open together in one panel over the form above the action bar, with a
   Close button, instead of below the form; the old metal exchange (`MSG_OLD` 710x73) draws its caption, Add button and
   "No exchange" note on one line and its grid only once it has a row, so the form also fits before a book is chosen and on
-  an estimate book (cases `voucher-shell.chrome.fits-1366x768.sales-no-book`, `.sales-after-save`).
+  an estimate book (cases `voucher-shell.chrome.fits-1366x768.sales-no-book`, `.sales-after-save`). Wh Sales, Rate Cut and Wh
+  Quotation (Win(2) round 5, U281) open the saved voucher's print (`TR_WH_SALE.cs:13427`, `:13438-13439` of the NextDm
+  build) in the same panel over the form (`web/apps/web/components/SavedOverForm.tsx`), with Close; Cancel or opening a voucher closes
+  it (cases `voucher-shell.chrome.fits-1366x768.wholesale-after-save`, `wholesale-sale.u281.print-over-form-closes`).
 - **Year Create "Create Year" and Print on the shared bar (WP-S5, U04).** The desktop bar is Print, Save, Cancel, Delete, Exit
   (`MS_YEAR.cs:592-657`). The web's Save is captioned "Create Year" and sits in the shared bar with Print, Cancel and Exit
   (Alt+P/S/C/X); Delete is not offered (see "Year Create Delete"). Company has New and Edit as lead buttons of the same bar.
@@ -2083,6 +2086,21 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Data Backup Print right before the path (U162).** `BtnBkp_Click` reads the form's UserPrint before the path
   (`UT_BKP.cs:1203-1212`); the web screen asks the session's rights (`GET /me`) when Backup is pressed, then checks the
   destination, and the download route refuses again on its own.
+- **Ledger Report, Stock Report InOut and Tag Stock prints from the Crystal layouts (G117, G120, G121, G122).** The
+  desktop stages the grid in a shared table (`LEDR_AC_DATA`, `TAG_STOCK_PRINT`, `RP_LEDR.cs:6128-6164`,
+  `RP_TAG.cs:8523`, `:8528-8540`) or hands Crystal a selection formula over `AC_DATA` / `MAIN_STOCK`
+  (`RP_LEDR.cs:6353-6365`, `RP_STOCK.cs:5943-5973`); the web builds the same rows from the screen's own query and stages
+  nothing. The pages follow `extraction_output/rpt_xml` AcSummLdr, AcLedger, ItemLedger, TagStkRpt and TagItmSumm
+  (`ledgerAcPrints.ts`, `web/apps/api/src/modules/reports/stockReport/itemLedgerPrint.ts`, `tagStockPrint.ts`): sections, groups, captions, suppress rules,
+  totals and number formats, not the Crystal positions and fonts; the page number is a CSS page-margin box. The AcLedger
+  title is the Crystal-control path's "Ledr Report As On <To>" (`:6337-6343`), the one the Lite desktop printed
+  (`C7-ledger-print-after-no-desk.png`); the summary print's title takes the To box (`:6175`) while its figures, like the
+  grid's, run through today. ItemLedger's first column is the book's short name: the year's stock relation
+  (`carriedStock.ts`) carries no `MAIN_STOCK.VCH_TYPE`. In Tag Summ the desktop's 'N' Crystal path names `TagStkRpt`
+  over the summary rows (`RP_TAG.cs:8546-8565`), whose blank TagNo its own record selection drops, so it would print an
+  empty page; the 'O' path and Summ (`:8755-8790`) print `TagItmSumm`, which the web prints for both buttons. Each
+  Ledger layout and the InOut print also offer an Excel of the printed rows, as the In Out prints do; the Ledger layouts
+  need the print right (`RP_LEDR.cs:6101`), the InOut print and its Excel the view right only (`RP_STOCK.cs:5855-5976`).
 - **Purchase settlement legs: UPI and a card without a card account (B252).** Purc_Ledr posts cheque 18/19 on
   `PR_DATA.BANK_AC` and card 20/21 on `PR_DATA.CARD_AC` (`Ac_Ledr.cs:444-450`). TR_PURC has no UPI cell and PR_DATA no
   UPI column, so a web UPI amount settles with the cheque pair on `BANK_AC`; and a card amount whose `CARD_AC` is blank
@@ -2092,7 +2110,6 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Sale on the walk-in party with old metal above the bill (B254).** `TR_SALE.cs:19359-19373` tests the cash party code
   `00045`; the web applies the same Os Amt 0 rule to the web-provisioned company's walk-in account `WALKIN`, which holds
   00045's role (`web/apps/api/src/modules/masters/walkInParty.ts`).
-
 
 ## Mac audit: reports and company utilities (WP-A4, U154-U161, G123)
 

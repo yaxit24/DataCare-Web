@@ -336,9 +336,24 @@ export function useAccountLedger(): UseAccountLedger {
         return;
       }
     }
+    // No (or the summary grid): the Crystal layouts of BtnPrint_Click, AcLedger in a drill-down (RP_LEDR.cs:6301-6362)
+    // and AcSummLdr over the summary grid (:6123-6214), G117.
+    if (result && acCode && (result.view === 'detail' || result.view === 'voucher-summary')) {
+      const p = new URLSearchParams({ acCode });
+      const fromDate = result.period.fromDate || filters.fromDate;
+      const toDate = result.period.toDate || filters.toDate;
+      if (fromDate) p.set('fromDate', fromDate);
+      if (toDate) p.set('toDate', toDate);
+      openDocument(`/api/reports/account-ledger/ac-ledger/export.pdf?${p}`);
+      return;
+    }
+    if (result?.view === 'summary' && ranQuery) {
+      openDocument(`/api/reports/account-ledger/ac-summ-ldr/export.pdf?${ranQuery}`);
+      return;
+    }
     const path = exportPath('pdf');
     if (path) openDocument(`/api${path}`);
-  }, [exportPath, result, filters.fromDate, filters.toDate, filters.vchSummary]);
+  }, [exportPath, ranQuery, result, filters.fromDate, filters.toDate, filters.vchSummary]);
 
   const excel = useCallback(() => {
     const path = exportPath('xlsx');

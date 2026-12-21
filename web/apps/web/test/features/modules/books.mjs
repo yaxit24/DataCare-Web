@@ -2111,6 +2111,85 @@ export const books = {
       },
     ),
     C(
+      'layout.u282-no-overlap-1366',
+      'T01',
+      'read-only',
+      'Win2 U282 (round 5, V12-02): at 1366x768 the boxes are laid out per the MS_BOOK Designer (NextDm MS_BOOK.cs:1419-1853: captions 127 wide beside their boxes, tBkName 301 wide, ReSet Book / Trfr Book / With Mobile Entry on one line, Vch Serice under ReSet Book, the slot grid under them, the record list on the left): no box, caption or the slot grid overlaps another, a 50-letter Book Name shows whole, the work area does not scroll sideways',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openScreen(page);
+        const longName = 'W'.repeat(50);
+        await label(page, 'Book Name').fill(longName);
+        const facts = await page.evaluate(() => {
+          const ids = [
+            ...[
+              'code',
+              'name',
+              'short',
+              'curUse',
+              'family',
+              'itemType',
+              'inout',
+              'bookType',
+              'resetBook',
+              'vchSeries',
+              'trfrBook',
+              'mobileEntry',
+            ].map((k) => `book-${k}`),
+          ];
+          const boxes = [];
+          for (const id of ids) {
+            const input = document.getElementById(id);
+            if (!input) continue;
+            boxes.push([id, input.getBoundingClientRect()]);
+            const caption = document.querySelector(`label[for="${id}"]`);
+            if (caption) boxes.push([`${id}:label`, caption.getBoundingClientRect()]);
+          }
+          const grid = document.querySelector('table[aria-label="Book slots"]');
+          if (grid) boxes.push(['slots', grid.getBoundingClientRect()]);
+          const list = document.querySelector('[data-testid="book-list"]')?.closest('.panel');
+          if (list) boxes.push(['list', list.getBoundingClientRect()]);
+          const overlaps = [];
+          for (let i = 0; i < boxes.length; i++)
+            for (let j = i + 1; j < boxes.length; j++) {
+              const [a, ra] = boxes[i];
+              const [b, rb] = boxes[j];
+              const x = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+              const y = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+              if (x > 0.5 && y > 0.5) overlaps.push(`${a}/${b} ${Math.round(x)}x${Math.round(y)}`);
+            }
+          const name = document.getElementById('book-name');
+          const main = document.querySelector('main.content');
+          const top = (id) => Math.round(document.getElementById(id).getBoundingClientRect().top);
+          return {
+            overlaps,
+            nameWidth: Math.round(name.getBoundingClientRect().width),
+            sideScroll: main ? Math.max(0, main.scrollWidth - main.clientWidth) : 0,
+            oneLine:
+              top('book-resetBook') === top('book-trfrBook') &&
+              top('book-trfrBook') === top('book-mobileEntry'),
+            vchUnderReset: top('book-vchSeries') > top('book-resetBook'),
+            saveInWindow: (() => {
+              const save = document.querySelector('button[data-save-mnemonic]');
+              const r = save?.getBoundingClientRect();
+              return Boolean(r && r.top >= 0 && r.bottom <= window.innerHeight);
+            })(),
+            listLeft:
+              Boolean(list) &&
+              list.getBoundingClientRect().right <= name.getBoundingClientRect().left,
+          };
+        });
+        await ctx.shot(page, 'u282-layout-1366');
+        const observation = `overlaps ${facts.overlaps.join(', ') || 'none'}; name ${facts.nameWidth >= 301 ? 'whole' : facts.nameWidth + 'px'}; ReSet/Trfr/Mobile one line ${facts.oneLine}; Vch Serice under ReSet ${facts.vchUnderReset}; list left ${facts.listLeft}; Save in the window ${facts.saveInWindow}; side scroll ${facts.sideScroll <= 2 ? 'none' : facts.sideScroll + 'px'}`;
+        const expected =
+          'overlaps none; name whole; ReSet/Trfr/Mobile one line true; Vch Serice under ReSet true; list left true; Save in the window true; side scroll none';
+        assert.equal(observation, expected);
+        assert.equal(await label(page, 'Book Name').inputValue(), longName);
+        return { observation, expected };
+      },
+    ),
+    C(
       'keys.form-flow',
       'T17',
       'mutation',

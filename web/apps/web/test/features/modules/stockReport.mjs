@@ -67,6 +67,8 @@ export const stockReport = {
     'web/apps/api/src/modules/reports/stockReport/index.ts',
     'web/apps/api/src/modules/reports/stockReport/parse.ts',
     'web/apps/api/src/modules/reports/stockReport/sql.ts',
+    // G120: the InOut print's ItemLedger page (output.item-ledger-print reads its sections back).
+    'web/apps/api/src/modules/reports/stockReport/itemLedgerPrint.ts',
     'web/apps/api/src/modules/shared/carriedStock.ts',
     'web/apps/api/src/routes/stockReport.ts',
     'web/apps/web/test/features/modules/stockReport.mjs',

@@ -1923,7 +1923,7 @@ export const salesInvoice = {
       'u02.saved-panel-over-the-form',
       'T17',
       'mutation',
-      'U02 (Win(2) round 4), TR_SALE.cs:16263-16264: after the save BtnPrint_Click opens the print window over the form; the web\'s "Saved" note and the saved bill open in one panel over the form (fixed, above the action bar) and Close takes them away',
+      'U02 (Win(2) round 4), TR_SALE.cs:16263-16264: after the save BtnPrint_Click opens the print window over the form; the web\'s "Saved" note and the saved bill open in one panel over the form (fixed, above the action bar; components/SavedOverForm.tsx, shared with Wh Sales since U281) and Close takes them away',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -1940,7 +1940,9 @@ export const salesInvoice = {
           };
         });
         await ctx.shot(page, 'u02-saved-panel');
-        await panel.getByRole('button', { name: 'Close', exact: true }).click();
+        const close = panel.getByRole('button', { name: 'Close', exact: true });
+        assert.equal(await close.getAttribute('data-testid'), 'sales-saved-close');
+        await close.click();
         await panel.waitFor({ state: 'detached' });
         const after = await counts(ctx);
         const observation = `panel ${facts.position}, above the bar ${facts.aboveBar}; after Close ${await page.getByTestId('sales-saved').count()}`;
