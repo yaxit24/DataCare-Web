@@ -14,8 +14,12 @@ import { round, roundHalfEven } from './money.js';
  * arithmetic `fine * (rate / 10)` and `fine * rate / 10` can differ in the last bit — which decides a midpoint.
  *
  * Deliberately not modelled (recorded in the X16 contract): the fixed wastage column (FixWst%, col 22), the
- * header wastage override (`nWestPrc`), the "All" item type's MRP pricing (col 40 → 41 only when
- * `cboItemTyp.SelectedIndex == 2`, TR_WH_SALE.cs:9836-9860), pieces × piece-weight gross (col 7) and bag weight.
+ * header wastage override (`nWestPrc`), pieces × piece-weight gross (col 7) and bag weight.
+ *
+ * MRP pricing (B148): the Lite build (NextDm TR_WH_SALE.cs:9823-9845) prices a row with an Mrp (col 40) at it on
+ * every registration but one (`SSRegSrNo <> "HM190NEKU" Or cboItemTyp.SelectedIndex = 2`): LbrAmt and OthAmt blank,
+ * ItAmt = NetAmt = Mrp. The main-source build reads `= "HM190NEKU"` (TR_WH_SALE.cs:9838), which is why the web left it
+ * out before; the Lite build is the one copied. Tour Sales is its own form, so the caller turns it on (`mrpPricing`).
  */
 
 export interface WholesaleLineSettings {
@@ -26,6 +30,8 @@ export interface WholesaleLineSettings {
   labourIncludesGhat: boolean;
   /** `CO_SET.LBR_TYPE` (`MsLbrType`): per-kg labour ('K') is on gross weight when this is 'G', else net + ghat. */
   companyLabourType: string;
+  /** TR_WH_SALE's MRP pricing of an issued row (see the file header); off for the forms that are not TR_WH_SALE. */
+  mrpPricing?: boolean;
 }
 
 export interface WholesaleLineInput {
@@ -71,6 +77,14 @@ export interface WholesaleLineInput {
   otherFine?: number;
   /** Receive grid: a tax % backs the tax out of the net (col 33). The issue grid has no such step. */
   taxPct?: number;
+  /** Issue grid col 40, Mrp: with `mrpPricing` a row with one is priced at it (TR_WH_SALE.cs:9823-9845 of NextDm). */
+  mrp?: number;
+  /**
+   * Issue grid col 32 as the row already holds it. The grid recomputes ItAmt only when ItRate differs from the rate it
+   * last priced at (col 83, NextDm TR_WH_SALE.cs:9641-9662), so a figure the row kept through a later change stands:
+   * the reopened voucher's ITM_AMT (col 83 = ITM_RATE, :12506-12508), and the B148 walk over hidden cells.
+   */
+  itemAmount?: number;
 }
 
 export interface WholesaleLineResult {
@@ -202,11 +216,32 @@ export function wholesaleIssueLine(
 
   const rateType = code(input.rateType);
   const rate = lineRate(input);
-  const itemAmount = itemAmountOf(rateType, pcs, fine, rate);
+  const otherFine = otherFineOf(input, rateType, format2(n(input.othAmt)));
+  const mrp = settings.mrpPricing ? n(input.mrp) : 0;
+  if (mrp !== 0) {
+    // NextDm TR_WH_SALE.cs:9830-9845: col 36 = "", col 37 = "", col 32 = col 41 = Mrp. OFine (col 39) was worked out
+    // from the other amount before it was blanked (:9558-9590 run first); the blank amount leaves no money in fine.
+    return {
+      netWt,
+      ghtWt,
+      fine,
+      rate,
+      itemAmount: format2(mrp),
+      labourAmount: 0,
+      otherAmount: 0,
+      otherFine,
+      otherAmountInFine: 0,
+      totalAmount: 0,
+      netAmount: format2(mrp),
+    };
+  }
+  const itemAmount =
+    input.itemAmount != null
+      ? format2(n(input.itemAmount))
+      : itemAmountOf(rateType, pcs, fine, rate);
   const labourAmount = labourAmountOf(input, weights, settings);
   const otherAmount = format2(n(input.othAmt));
-  const otherFine = otherFineOf(input, rateType, otherAmount);
-  // Col 41 = col 36 + col 37 + col 32 (TR_WH_SALE.cs:9834). No MRP override and no tax back-out on this grid.
+  // Col 41 = col 36 + col 37 + col 32 (TR_WH_SALE.cs:9834). No tax back-out on this grid.
   const netAmount = format2(labourAmount + otherAmount + itemAmount);
   return {
     netWt,
