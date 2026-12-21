@@ -1920,6 +1920,41 @@ export const salesInvoice = {
     ),
 
     C(
+      'u02.saved-panel-over-the-form',
+      'T17',
+      'mutation',
+      'U02 (Win(2) round 4), TR_SALE.cs:16263-16264: after the save BtnPrint_Click opens the print window over the form; the web\'s "Saved" note and the saved bill open in one panel over the form (fixed, above the action bar) and Close takes them away',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const before = await counts(ctx);
+        const vchNo = await createOneLine(ctx, page);
+        const panel = page.getByTestId('sales-saved');
+        await panel.getByTestId('sales-saved-print').waitFor();
+        const facts = await panel.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const bar = document.querySelector('.voucher-actions')?.getBoundingClientRect();
+          return {
+            position: getComputedStyle(el).position,
+            aboveBar: Boolean(bar && box.bottom <= bar.top + 1 && box.top >= 0),
+          };
+        });
+        await ctx.shot(page, 'u02-saved-panel');
+        await panel.getByRole('button', { name: 'Close', exact: true }).click();
+        await panel.waitFor({ state: 'detached' });
+        const after = await counts(ctx);
+        const observation = `panel ${facts.position}, above the bar ${facts.aboveBar}; after Close ${await page.getByTestId('sales-saved').count()}`;
+        const expected = 'panel fixed, above the bar true; after Close 0';
+        assert.equal(observation, expected);
+        return {
+          observation,
+          expected,
+          database: { before, after },
+          downstream: { vchNo, oneSaleMore: after.sl === before.sl + 1 },
+        };
+      },
+    ),
+    C(
       'keyboard.alt-s-saves',
       'T17',
       'mutation',

@@ -1496,6 +1496,32 @@ export const stockAdjust = {
       },
     ),
     C(
+      'v11-02.typed-tag-saves-on-first-click',
+      'T09',
+      'mutation',
+      'V11-02 (U280), BtnSave_Click (TR_TAG_CAN.cs:4942, :5011-5017): the Stock Adjust form is TR_TAG_CAN; a real tag typed in a row (not picked) and one click on Save resolves the tag and saves: one POST, the tag leaves stock',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const { page } = await open(ctx);
+        await looseLine(page, 1, { gross: 10.5, less: 0.5, touch: 91.6, sign: '+' });
+        await cell(page, 'Sign', 2).fill('-');
+        // Typed, not chosen from the list: the click on Save is what leaves the cell.
+        await cell(page, 'TagNo', 2).fill(t.tag);
+        const posts = [];
+        page.on('request', (r) => {
+          if (r.method() === 'POST' && new URL(r.url()).pathname === API) posts.push(r.url());
+        });
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const voucherNo = String((await response.json()).voucherNo).padStart(5, '0');
+        const lines = await adjRows(ctx, voucherNo);
+        const observation = `clicks 1; POSTs ${posts.length}; lines ${lines.length}; ${t.tag} balance ${await balance(ctx, t.tag)}`;
+        const expected = `clicks 1; POSTs 1; lines 2; ${t.tag} balance 0`;
+        assert.equal(observation, expected);
+        return { observation, expected, database: { lines }, downstream: { balance: 0 } };
+      },
+    ),
+    C(
       'keyboard.enter-walk-and-alt-s',
       'T17',
       'mutation',
