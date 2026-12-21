@@ -27,7 +27,8 @@ import type { XlsxSheet } from './xlsx.js';
  *              The figures are the ones the Cash Bank AcLedger print already computes (cashBankOutput.ts).
  *
  * MsLcBoxShow is false in Lite (MS_OPNCOMP.cs:1417-1426), so neither title takes the "Branch - " prefix. The Crystal
- * positions are not reproduced; sections, groups, captions, suppress rules, totals and number formats are.
+ * positions are not reproduced, except AcLedger's column widths (U289); sections, groups, captions, suppress rules,
+ * totals and number formats are.
  */
 
 export const LEDR_TITLE = 'Ledr Report As On ';
