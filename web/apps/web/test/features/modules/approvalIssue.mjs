@@ -256,6 +256,9 @@ export const approvalIssue = {
         const tag = await seedApprovalTag(ctx, 'AIU');
         const { page } = await openApproval(ctx);
         await fillIssue(page, tag.tag, 'unknown stone');
+        // U285: after the tag the cursor is in TagNo line 2 and the stone grid follows the current row (MSG_RowColChange,
+        // TR_APR_ISU.cs:5208-5223), so row 1 is made current again to read or edit its stones.
+        await label(page, 'Pcs line 1').focus();
         const before = await ctx.rows(
           `SELECT count(*)::int rows FROM "APR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TUR'`,
         );
@@ -342,6 +345,9 @@ export const approvalIssue = {
         await seedApprovalStone(ctx, tag);
         const { page } = await openApproval(ctx);
         await fillIssue(page, tag.tag, 'stone hydration');
+        // U285: after the tag the cursor is in TagNo line 2 and the stone grid follows the current row (MSG_RowColChange,
+        // TR_APR_ISU.cs:5208-5223), so row 1 is made current again to read or edit its stones.
+        await label(page, 'Pcs line 1').focus();
         assert.equal(await label(page, 'ItCode row 1').inputValue(), 'DIAE1');
         assert.equal(await label(page, 'DmCode row 1').inputValue(), 'RD');
         assert.equal(Number(await label(page, 'Weight row 1').inputValue()), 0.25);
