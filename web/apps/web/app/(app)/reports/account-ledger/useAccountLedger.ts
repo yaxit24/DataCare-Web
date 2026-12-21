@@ -160,7 +160,9 @@ export function useAccountLedger(): UseAccountLedger {
   }, []);
 
   /** Runs the report for these exact filters; the screen, Run, Cancel and the first fill all come through here. */
-  const execute = useCallback(async (f: LedgerFilters) => {
+  // `drill`: a double click on a summary row (B149): the server moves From to LAST_DATE or the year's opening
+  // (RP_LEDR.cs:6691-6724) and the From box takes what it answers.
+  const execute = useCallback(async (f: LedgerFilters, drill = false) => {
     setError('');
     setMessage('');
     if (needsAccount(f.view) && !f.acCode.trim()) {
@@ -173,10 +175,17 @@ export function useAccountLedger(): UseAccountLedger {
     const ticket = ++seq.current;
     setBusy(true);
     try {
-      const data = await get<AccountLedgerResult>(`/reports/account-ledger?${query}`);
+      const data = await get<AccountLedgerResult>(
+        `/reports/account-ledger?${query}${drill ? '&drill=1' : ''}`,
+      );
       if (ticket !== seq.current) return; // a newer request superseded this one
       setResult(data);
-      setRanQuery(query);
+      if (drill && data.period.fromDate && data.period.fromDate !== f.fromDate) {
+        const moved = { ...f, fromDate: data.period.fromDate };
+        filtersRef.current = moved;
+        setFiltersState(moved);
+        setRanQuery(buildQuery(moved));
+      } else setRanQuery(query);
       if (data.rows.length === 0) setMessage('No ledger entries for the selected filters.');
     } catch (e) {
       if (ticket !== seq.current) return;
@@ -239,9 +248,16 @@ export function useAccountLedger(): UseAccountLedger {
   // else the Ledger Detail (RP_LEDR DGV_AC double-click, :6724-6736).
   const openVoucherDetail = useCallback(
     async (acCode: string) => {
-      await run({ view: filters.vchSummary ? 'voucher-summary' : 'detail', acCode });
+      if (defaultsState !== 'ready') return;
+      const f: LedgerFilters = {
+        ...filters,
+        view: filters.vchSummary ? 'voucher-summary' : 'detail',
+        acCode,
+      };
+      setFiltersState(f);
+      await execute(f, true);
     },
-    [run, filters.vchSummary],
+    [filters, defaultsState, execute],
   );
 
   const zoomAddress = useCallback(async (row: DetailRow): Promise<string | null> => {
@@ -263,14 +279,21 @@ export function useAccountLedger(): UseAccountLedger {
     }
   }, []);
 
-  // CLEAR_DATA (RP_LEDR.cs:4601-4650) clears the selectors and the grids and the summary is filled again (AcSumm).
+  // CLEAR_DATA (RP_LEDR.cs:4601-4650) clears the form's own TextBoxes, With Zero, Search, Ac Group, City, Area and State
+  // and fills the summary again (AcSumm). Khata and Ref by sit in PnlAcSumm (:2648-2665), so the loop over the form's
+  // controls never reaches them; Type, Opning Balance and Vch Summ are not touched (U145).
   const cancel = useCallback(() => {
     seq.current++;
+    const kept = filtersRef.current;
     const f: LedgerFilters = {
       ...DEFAULTS,
       fromDate: defaults?.fromDate ?? '',
       toDate: defaults?.toDate ?? '',
-      vchSummary: defaults?.voucherSummary ?? false,
+      khataNo: kept.khataNo,
+      refAccount: kept.refAccount,
+      accountType: kept.accountType,
+      openingOnly: kept.openingOnly,
+      vchSummary: kept.vchSummary,
     };
     setFiltersState(f);
     setResult(null);
@@ -313,9 +336,24 @@ export function useAccountLedger(): UseAccountLedger {
         return;
       }
     }
+    // No (or the summary grid): the Crystal layouts of BtnPrint_Click, AcLedger in a drill-down (RP_LEDR.cs:6301-6362)
+    // and AcSummLdr over the summary grid (:6123-6214), G117.
+    if (result && acCode && (result.view === 'detail' || result.view === 'voucher-summary')) {
+      const p = new URLSearchParams({ acCode });
+      const fromDate = result.period.fromDate || filters.fromDate;
+      const toDate = result.period.toDate || filters.toDate;
+      if (fromDate) p.set('fromDate', fromDate);
+      if (toDate) p.set('toDate', toDate);
+      openDocument(`/api/reports/account-ledger/ac-ledger/export.pdf?${p}`);
+      return;
+    }
+    if (result?.view === 'summary' && ranQuery) {
+      openDocument(`/api/reports/account-ledger/ac-summ-ldr/export.pdf?${ranQuery}`);
+      return;
+    }
     const path = exportPath('pdf');
     if (path) openDocument(`/api${path}`);
-  }, [exportPath, result, filters.fromDate, filters.toDate, filters.vchSummary]);
+  }, [exportPath, ranQuery, result, filters.fromDate, filters.toDate, filters.vchSummary]);
 
   const excel = useCallback(() => {
     const path = exportPath('xlsx');

@@ -98,7 +98,10 @@ export function parseAccountLedgerQuery(q: Record<string, unknown>): AccountLedg
   const toDate = requireIso('toDate', str(q.toDate));
   // The Account Summary reads every leg up to today whatever the boxes hold (RP_LEDR.cs:6417, :6426), so the screen's
   // own first fill may carry a From after To (a year that has not begun) and still has to run (G203).
-  if (view !== 'summary' && fromDate && toDate && fromDate > toDate)
+  // A drill (a double click on a summary row) replaces From with the Ledger Date or the year opening (RP_LEDR.cs:6691-6724),
+  // so the typed From is not checked against To there.
+  const drill = bool(q.drill) && (view === 'detail' || view === 'voucher-summary');
+  if (view !== 'summary' && !drill && fromDate && toDate && fromDate > toDate)
     throw new AccountLedgerValidationError('fromDate must not be after toDate');
 
   const dataType = str(q.dataType);
@@ -127,6 +130,7 @@ export function parseAccountLedgerQuery(q: Record<string, unknown>): AccountLedg
     state: str(q.state),
     fineType: view === 'ageing' ? (fineType ?? 'G') : fineType,
     halfMonth: bool(q.halfMonth),
+    ...(drill ? { drill: true } : {}),
   };
 }
 

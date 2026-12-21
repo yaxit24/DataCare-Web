@@ -55,6 +55,11 @@ export interface AccountLedgerQuery {
   state?: string;
   fineType?: FineType;
   halfMonth?: boolean;
+  /**
+   * A double click on a summary row opens this drill-down (DGV_AC_DoubleClick): From becomes AC_MAST.LAST_DATE when it
+   * is after the year's opening, else the opening date (RP_LEDR.cs:6691-6724, B149).
+   */
+  drill?: boolean;
 }
 
 export interface MetalTriple {
@@ -139,7 +144,13 @@ export interface AccountLedgerResult {
     group: string | null;
     city: string | null;
     mobile: string | null;
+    /** The drill-down header (RP_LEDR.cs:6660-6690): AC_ADD1, AC_REF_NAME ("Ref By : ..."), MAIN_AC_CODE (&Main, G119). */
+    address?: string | null;
+    refBy?: string | null;
+    mainAcCode?: string | null;
   };
+  /** CO_SET.LEDR_BILL_COL = 'Y': the drill-down grid shows its Bill / BillNo column (G118). */
+  billColumn?: boolean;
   opening: MetalTriple;
   rows: Array<SummaryRow | DetailRow | AgeingRow>;
   totals: Record<string, number | string>;

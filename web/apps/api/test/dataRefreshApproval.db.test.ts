@@ -5,7 +5,7 @@ import '../src/modules/utilities/dataRepairOps.js';
 
 const db = process.env.RUN_DB_INTEGRITY_TESTS === '1' ? describe : describe.skip;
 
-/** Source oracle: MS_UPDATE.cs:8815-8820. */
+/** Source oracle: MS_UPDATE.cs:8815-8820 (NextDm :8247-8265): no statement filters the year (B154). */
 db('Data Refresh Approval Adj write set', () => {
   const prisma = new PrismaClient();
   const tenantId = 'refresh-approval';
@@ -113,11 +113,17 @@ db('Data Refresh Approval Adj write set', () => {
       await reference(tx, 'SL_DETL', 'SALES', 5, { lc: '02' });
       await reference(tx, 'SL_DETL', 'SALES', 5, { isuNo: ' I5' });
       await reference(tx, 'APR_DETL', 'APR RTN', 5, { isuNo: '' });
-      // Same visible keys outside the selected location/year/company and tenant must remain byte-for-byte.
+      // Same visible keys outside the selected location/company and tenant must remain byte-for-byte.
       await issue(tx, tenantId, 8, 'Y', { lc: '02', tag: 'WRONG-LC' });
       await bar(tx, tenantId, 8, 'N', { lc: '02', tag: 'WRONG-LC' });
-      await issue(tx, tenantId, 9, 'Y', { year: '2023-2024', tag: 'WRONG-YR' });
-      await bar(tx, tenantId, 9, 'N', { year: '2023-2024', tag: 'WRONG-YR' });
+      // B154: an earlier year's issue and tag are re-marked as well (NextDm MS_UPDATE.cs:8247, :8264-8265 carry no
+      // CO_YEAR): the unconsumed 2023-2024 issue goes Y -> N and its tag N -> Y; the 2023-2024 issue a return of
+      // this year takes back (ISU_YRCD 2023-2024) goes N -> Y and its tag Y -> N.
+      await issue(tx, tenantId, 9, 'Y', { year: '2023-2024', tag: 'EARLIER-YR' });
+      await bar(tx, tenantId, 9, 'N', { year: '2023-2024', tag: 'EARLIER-YR' });
+      await issue(tx, tenantId, 11, 'N', { year: '2023-2024', tag: 'CARRIED' });
+      await bar(tx, tenantId, 11, 'Y', { year: '2023-2024', tag: 'CARRIED' });
+      await reference(tx, 'APR_DETL', 'APR RTN', 11, { isuYear: '2023-2024' });
       await issue(tx, tenantId, 10, 'Y', { co: '02', tag: 'WRONG-CO' });
       await bar(tx, tenantId, 10, 'N', { co: '02', tag: 'WRONG-CO' });
     });
@@ -168,7 +174,7 @@ db('Data Refresh Approval Adj write set', () => {
     await prisma.$disconnect();
   });
 
-  it('applies the padded five-issue oracle, preserves every other byte, audits, and deduplicates replay', async () => {
+  it('applies the padded five-issue oracle and the earlier-year issues, preserves every other byte, audits, and deduplicates replay', async () => {
     await seed();
     await seedOther();
     const before = await physical();
@@ -179,8 +185,8 @@ db('Data Refresh Approval Adj write set', () => {
     expect(preview.applyAvailable).toBe(true);
     expect(preview.completionText).toBe('Approval Refersh Process Complete.');
     expect(preview.diffs).toEqual([
-      { table: 'APR_DETL', insert: 0, update: 5, delete: 0 },
-      { table: 'BAR_DETL', insert: 0, update: 6, delete: 0 },
+      { table: 'APR_DETL', insert: 0, update: 7, delete: 0 },
+      { table: 'BAR_DETL', insert: 0, update: 8, delete: 0 },
     ]);
 
     const applied = await applyRepair(prisma, 'approval-reconcile', scope, {
@@ -208,8 +214,9 @@ db('Data Refresh Approval Adj write set', () => {
       TAG4: 'Y',
       TAG5: 'N',
       'WRONG-LC': 'Y',
-      'WRONG-YR': 'Y',
+      'EARLIER-YR': 'N',
       'WRONG-CO': 'Y',
+      CARRIED: 'Y',
     });
     expect(Object.fromEntries(oracle.bar.map((row: any) => [row.tag, row.flag]))).toEqual({
       TAG1: 'N',
@@ -219,8 +226,9 @@ db('Data Refresh Approval Adj write set', () => {
       TAG5: 'Y',
       UNRELATED: 'N',
       'WRONG-LC': 'N',
-      'WRONG-YR': 'N',
+      'EARLIER-YR': 'Y',
       'WRONG-CO': 'N',
+      CARRIED: 'N',
     });
 
     const after = await physical();
@@ -231,10 +239,10 @@ db('Data Refresh Approval Adj write set', () => {
     if (!beforeApr || !afterApr || !beforeBars || !afterBars) {
       throw new Error('physical approval snapshots must include APR_DETL and BAR_DETL');
     }
-    expect(beforeApr).toHaveLength(10);
-    expect(afterApr).toHaveLength(10);
-    expect(beforeBars).toHaveLength(9);
-    expect(afterBars).toHaveLength(9);
+    expect(beforeApr).toHaveLength(12);
+    expect(afterApr).toHaveLength(12);
+    expect(beforeBars).toHaveLength(10);
+    expect(afterBars).toHaveLength(10);
     const changedKeys = (beforeRaw: string, afterRaw: string) => {
       const beforeRow = JSON.parse(beforeRaw);
       const afterRow = JSON.parse(afterRaw);
@@ -242,12 +250,21 @@ db('Data Refresh Approval Adj write set', () => {
         (key) => JSON.stringify(afterRow[key]) !== JSON.stringify(beforeRow[key]),
       );
     };
-    for (let index = 0; index < 5; index++) {
-      expect(changedKeys(beforeApr[index]!.raw, afterApr[index]!.raw)).toEqual(['ISU_REC']);
-    }
-    for (let index = 0; index < 6; index++) {
-      expect(changedKeys(beforeBars[index]!.raw, afterBars[index]!.raw)).toEqual(['APR_ISU']);
-    }
+    // APR_DETL rows: issues 1-5, R1, R5, WRONG-LC, EARLIER-YR, CARRIED, R11, WRONG-CO.
+    const aprChanged = [0, 1, 2, 3, 4, 8, 9];
+    // BAR_DETL rows: tags 1-5, UNRELATED, WRONG-LC, EARLIER-YR, CARRIED, WRONG-CO.
+    const barChanged = [0, 1, 2, 3, 4, 5, 7, 8];
+    beforeApr.forEach((row, index) => {
+      if (aprChanged.includes(index))
+        expect(changedKeys(row.raw, afterApr[index]!.raw)).toEqual(['ISU_REC']);
+      // Complete row JSON changes only where the source authorizes; unchanged rows retain xmin too.
+      else expect(afterApr[index]).toEqual(row);
+    });
+    beforeBars.forEach((row, index) => {
+      if (barChanged.includes(index))
+        expect(changedKeys(row.raw, afterBars[index]!.raw)).toEqual(['APR_ISU']);
+      else expect(afterBars[index]).toEqual(row);
+    });
     expect(after.SL_DETL).toEqual(before.SL_DETL);
     expect(after.RATE_CUT_ISU).toEqual(before.RATE_CUT_ISU);
     const completeAfter = await tenantSnapshot();
@@ -257,9 +274,6 @@ db('Data Refresh Approval Adj write set', () => {
       }
     }
     expect(await physical(otherTenant)).toEqual(otherBefore);
-    // Complete row JSON changes only where the source authorizes; unchanged-scope rows retain xmin too.
-    expect(afterApr.slice(5)).toEqual(beforeApr.slice(5));
-    expect(afterBars.slice(6)).toEqual(beforeBars.slice(6));
 
     const history = await repairHistory(prisma, { tenantId, coCode: '01' });
     expect(history.filter((row) => row.state === 'applied')).toHaveLength(1);

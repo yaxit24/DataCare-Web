@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ApiError, get, post } from '../../../../lib/api';
 import { AccountCheck, type AccountFamily } from './AccountCheck';
 import { OldFieldCheck, type OldFieldDetail } from './OldFieldCheck';
@@ -16,6 +17,20 @@ const ORDER = [
 /** The follow-up of Old Field's clearing-date statement (MS_UPDATE.cs:21551): the desktop has no button of its own for it. */
 const FOLLOW_UPS = ['data-refresh-clearing-date'] as const;
 type OperationId = (typeof ORDER)[number] | (typeof FOLLOW_UPS)[number];
+/**
+ * Where each button sits (U162, `C6-refresh-open-desk.png`): Approval Adj alone on top, Account and Stock side by
+ * side, a separator, then Field Update, Image Data and Old Field stacked. The buttons stay in the DOM in the desktop's
+ * TabIndex order (Account 1153, Stock 1154, Field Update 1155, Approval Adj 1161, Image Data 1162, Old Field 1169,
+ * MS_UPDATE.cs:1377-1612), so Tab walks them as the desktop does.
+ */
+const PLACE: Record<(typeof ORDER)[number], { gridRow: number; gridColumn: string }> = {
+  'approval-reconcile': { gridRow: 1, gridColumn: '1 / span 2' },
+  'data-refresh-account': { gridRow: 2, gridColumn: '1' },
+  'data-refresh-stock': { gridRow: 2, gridColumn: '2' },
+  'data-refresh-field-update': { gridRow: 4, gridColumn: '1 / span 2' },
+  'data-refresh-image-data': { gridRow: 5, gridColumn: '1 / span 2' },
+  'data-refresh-old-field': { gridRow: 6, gridColumn: '1 / span 2' },
+};
 const CAPTIONS: Record<OperationId, string> = {
   'data-refresh-account': 'Account',
   'data-refresh-stock': 'Stock',
@@ -124,6 +139,7 @@ const errorText = (error: unknown, fallback: string) =>
   error instanceof ApiError ? error.body?.message || error.body?.error || fallback : fallback;
 
 export default function DataRefreshPage() {
+  const router = useRouter();
   const [operations, setOperations] = useState<Operation[]>([]);
   const [accountFamilies, setAccountFamilies] = useState<AccountFamily[]>([]);
   const [stockRepairAreas, setStockRepairAreas] = useState<AccountFamily[]>([]);
@@ -279,7 +295,16 @@ export default function DataRefreshPage() {
     Boolean(need?.backupReference && !undoForm.backupReference.trim());
 
   return (
-    <main aria-busy={busy !== null}>
+    // MS_UPDATE_KeyDown: Esc closes the form (MS_UPDATE.cs:2302-2305); the bar's Exit does the same (U162).
+    <main
+      aria-busy={busy !== null}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || busy !== null) return;
+        if (document.querySelector('[role="dialog"]')) return;
+        event.preventDefault();
+        router.back();
+      }}
+    >
       <h1>Data Refresh</h1>
       <p className="muted">
         Each action first shows what it found and changes nothing. Where a repair is possible, you
@@ -305,12 +330,28 @@ export default function DataRefreshPage() {
 
       <section className="panel" aria-labelledby="operations-heading">
         <h2 id="operations-heading">Actions</h2>
-        <div className="row" role="group" aria-label="Data refresh operations">
+        <div
+          role="group"
+          aria-label="Data refresh operations"
+          data-testid="data-refresh-buttons"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, 120px)',
+            justifyContent: 'center',
+            justifyItems: 'center',
+            gap: '12px 24px',
+          }}
+        >
+          <hr
+            aria-hidden="true"
+            style={{ gridRow: 3, gridColumn: '1 / span 2', width: '100%', margin: '8px 0' }}
+          />
           {visible.map(({ id, caption, operation }) => (
             <button
               key={id}
               type="button"
               className="primary"
+              style={{ ...PLACE[id], minWidth: 110 }}
               disabled={busy !== null || !operation}
               aria-describedby={`${id}-description`}
               ref={(element) => {
@@ -555,6 +596,18 @@ export default function DataRefreshPage() {
           </tbody>
         </table>
       </section>
+
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <button
+          type="button"
+          className="ghost"
+          data-mnemonic="exit"
+          disabled={busy !== null}
+          onClick={() => router.back()}
+        >
+          Exit
+        </button>
+      </div>
     </main>
   );
 }

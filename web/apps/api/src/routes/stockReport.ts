@@ -8,12 +8,22 @@ import {
   stockZoom,
   itemLedger,
   itemLedgerItems,
-  itemLedgerTable,
   StockReportError,
   type StockSession,
 } from '../modules/reports/stockReport/index.js';
 import { sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 import { stockPrint, stockPrintHtml } from '../modules/reports/stockReport/print.js';
+import {
+  itemLedgerPrintHtml,
+  itemLedgerSheet,
+} from '../modules/reports/stockReport/itemLedgerPrint.js';
+import {
+  PlaywrightPdfRenderer,
+  pdfRenderFailure,
+  renderToPdf,
+  type PdfRenderer,
+} from '../modules/reports/render.js';
+import { withTxBudget } from '../modules/shared/txBudget.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
 import { authorizeForm, FormForbiddenError } from '../modules/rbac/authorization.js';
 
@@ -44,6 +54,8 @@ export interface StockReportRouteHelpers {
     lcCode?: string;
     coYear?: string;
   };
+  /** The PDF renderer of the Crystal-layout prints (tests inject a capturing one). */
+  pdfRenderer?: PdfRenderer;
   /** The shared PDF writer (the same one the other reports print through). */
   sendReportPdf?: (
     req: FastifyRequest,
@@ -55,7 +67,20 @@ export interface StockReportRouteHelpers {
 }
 
 export function registerStockReportRoutes(app: FastifyInstance, h: StockReportRouteHelpers): void {
-  const { prisma, auth, guard, readScope, sendReportPdf } = h;
+  const { prisma, auth, guard, readScope, pdfRenderer } = h;
+  /** CO_NAME and @CoAdd1 (CO_ADD1 + ' ' + CO_ADD2 + ' ' + CO_CITY) of ItemLedger.xml. */
+  const coAdd1 = (s: StockSession): Promise<{ name: string; address: string }> =>
+    withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
+      const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+        `SELECT "CO_NAME" AS n, "CO_ADD1" AS a1, "CO_ADD2" AS a2, "CO_CITY" AS city
+           FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
+        s.tenantId,
+        s.coCode,
+      );
+      const r = rows[0] ?? {};
+      const t = (v: unknown): string => String(v ?? '').trim();
+      return { name: t(r.n), address: [t(r.a1), t(r.a2), t(r.city)].join(' ').trim() };
+    });
   const session = (req: FastifyRequest): StockSession => {
     const s = readScope(req);
     return {
@@ -164,13 +189,43 @@ export function registerStockReportRoutes(app: FastifyInstance, h: StockReportRo
       throw error;
     }
   });
+  // G120: the page is the Crystal ItemLedger layout (stockReport/itemLedgerPrint.ts); format=html answers it unrendered.
   app.get('/reports/stock-report/item-ledger.pdf', auth as any, async (req, reply) => {
     try {
-      const table = itemLedgerTable(await itemLedger(prisma, session(req), query(req)));
-      if (!sendReportPdf) return reply.code(501).send({ error: 'pdf-unavailable' });
-      return sendReportPdf(req, reply, 'stock-ledger', `Reports/${table.title}`, {
-        rows: table.rows,
-      });
+      const { format, ...rest } = query(req);
+      const s = session(req);
+      const html = itemLedgerPrintHtml(await itemLedger(prisma, s, rest), await coAdd1(s));
+      if (format === 'html') return reply.type('text/html; charset=utf-8').send(html);
+      let pdf: Buffer;
+      try {
+        pdf = await renderToPdf(
+          html,
+          pdfRenderer ?? new PlaywrightPdfRenderer({ preferCSSPageSize: true }),
+        );
+      } catch (error) {
+        const failure = pdfRenderFailure(error);
+        if (failure.retryAfter) reply.header('Retry-After', String(failure.retryAfter));
+        return reply.code(failure.status).send(failure.body);
+      }
+      return reply
+        .header('content-type', 'application/pdf')
+        .header('content-disposition', 'inline; filename="stock-ledger.pdf"')
+        .send(pdf);
+    } catch (error) {
+      if (fail(reply, error)) return reply;
+      throw error;
+    }
+  });
+  app.get('/reports/stock-report/item-ledger.xlsx', auth as any, async (req, reply) => {
+    try {
+      const out = await renderXlsx(
+        [itemLedgerSheet(await itemLedger(prisma, session(req), query(req)))],
+        'stock-ledger',
+      );
+      return reply
+        .header('content-type', out.contentType)
+        .header('content-disposition', `attachment; filename="${out.fileName}"`)
+        .send(out.buffer);
     } catch (error) {
       if (fail(reply, error)) return reply;
       throw error;
