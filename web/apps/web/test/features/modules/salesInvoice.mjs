@@ -1914,6 +1914,41 @@ export const salesInvoice = {
     ),
 
     C(
+      'u02.saved-panel-over-the-form',
+      'T17',
+      'mutation',
+      'U02 (Win(2) round 4), TR_SALE.cs:16263-16264: after the save BtnPrint_Click opens the print window over the form; the web\'s "Saved" note and the saved bill open in one panel over the form (fixed, above the action bar) and Close takes them away',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const before = await counts(ctx);
+        const vchNo = await createOneLine(ctx, page);
+        const panel = page.getByTestId('sales-saved');
+        await panel.getByTestId('sales-saved-print').waitFor();
+        const facts = await panel.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const bar = document.querySelector('.voucher-actions')?.getBoundingClientRect();
+          return {
+            position: getComputedStyle(el).position,
+            aboveBar: Boolean(bar && box.bottom <= bar.top + 1 && box.top >= 0),
+          };
+        });
+        await ctx.shot(page, 'u02-saved-panel');
+        await panel.getByRole('button', { name: 'Close', exact: true }).click();
+        await panel.waitFor({ state: 'detached' });
+        const after = await counts(ctx);
+        const observation = `panel ${facts.position}, above the bar ${facts.aboveBar}; after Close ${await page.getByTestId('sales-saved').count()}`;
+        const expected = 'panel fixed, above the bar true; after Close 0';
+        assert.equal(observation, expected);
+        return {
+          observation,
+          expected,
+          database: { before, after },
+          downstream: { vchNo, oneSaleMore: after.sl === before.sl + 1 },
+        };
+      },
+    ),
+    C(
       'keyboard.alt-s-saves',
       'T17',
       'mutation',
@@ -2029,6 +2064,36 @@ export const salesInvoice = {
               r.attempts.map((x) => [x.table, x.pendingElsewhere]),
             ),
           },
+        };
+      },
+    ),
+
+    C(
+      'create.karigar-net-weight-gross-less-stones',
+      'T01',
+      'mutation',
+      'B253: a line saved without its own KrNwt stores SL_DETL.KR_NET_WT = Gr Wt - KrOthWt (TR_SALE.cs:10444, saved :15440); KrOthWt is the stone grid total, 0 here',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const vchNo = await createOneLine(ctx, page);
+        await ctx.shot(page, 'karigar-net');
+        const [d] = await ctx.rows(
+          `SELECT "ITM_GWT"::float gross,"ITM_NWT"::float net,"KR_NET_WT"::float kr FROM "SL_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        // LINE_A: gross 10.25, net 10, no stones -> KrNwt 10.25 (the line's net 10 was the web's old default).
+        assert.deepEqual(d, { gross: 10.25, net: 10, kr: 10.25 });
+        const [stk] = await ctx.rows(
+          `SELECT "KR_NWT"::float kr FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        return {
+          observation: `voucher ${vchNo}: gross ${d.gross}, net ${d.net}, KR_NET_WT ${d.kr}, stock KR_NWT ${stk?.kr}`,
+          expected: { karigarNetWt: 10.25 },
+          database: { detail: d },
+          downstream: { stockKrNwt: stk?.kr ?? null },
         };
       },
     ),

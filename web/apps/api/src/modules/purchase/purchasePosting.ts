@@ -6,7 +6,7 @@ import {
   type DesktopRoundingResidue,
 } from '../posting/posting.js';
 import { buildLineLegs, lineLegKey, type LineLeg } from '../posting/lineLegs.js';
-import { payoutLegs } from '../finance/tender.js';
+import { requirePostingAccount } from '../shared/postingAccounts.js';
 import { gstTaxRows } from '../shared/taxDataRows.js';
 import type { ResolvedTaxPolicy } from '../shared/taxPolicy.js';
 import { buildPurchaseRojmel, type PurchaseRojmelOptions } from '../shared/purchaseRojmel.js';
@@ -45,6 +45,16 @@ export function buildPurchaseLedger(p: {
    * NET_AMT, :410-421).
    */
   discount?: { ac: string; amount: number };
+  /**
+   * B255: the key of the header-path purchase leg - 09 with PURC_WITH_LBR 'Y' (Ac_Ledr.cs:414), 10 without
+   * (:419). Line-path legs carry their own `srNo` and take 08 (:410). Defaults to 09.
+   */
+  expenseCode?: number;
+  /**
+   * B255: the fixed-rate hallmark charge and its GST, which leg 01 credits inside TOT_AMT + DISC_AMT (Ac_Ledr.cs:377;
+   * PR_DATA.TOT_AMT holds them, purchase.ts grandTotal) while legs 16/17 debit them (:440, :442).
+   */
+  partyExtra?: number;
 }): LedgerLine[] {
   const base = { ...p.key, VCH_TYPE: p.vchType ?? 'PURC' };
   const lines: LedgerLine[] = [];
@@ -56,7 +66,7 @@ export function buildPurchaseLedger(p: {
       legType: PURC_LEG.party,
       LD_CODE: p.controlAc ?? p.purchaseAc,
       DR_AMT: 0,
-      CR_AMT: round2(p.totals.total + (p.tcs ?? 0) + (discount?.amount ?? 0)),
+      CR_AMT: round2(p.totals.total + (p.tcs ?? 0) + (discount?.amount ?? 0) + (p.partyExtra ?? 0)),
       SIGN: 'C',
     });
   const expense =
@@ -67,7 +77,11 @@ export function buildPurchaseLedger(p: {
     if (leg.amount !== 0)
       lines.push({
         ...base,
-        ...lineLegKey(leg, PURC_LEG.purchase), // G176: per-line key on a multi-account bill
+        // B255: a line-path leg is keyed STR(SR_NO)+'08' (Ac_Ledr.cs:410); the header path 09/10 (:414, :419).
+        ...lineLegKey(
+          leg,
+          leg.srNo == null ? (p.expenseCode ?? PURC_LEG.purchase) : PURC_LEG.linePurchase,
+        ),
         AC_CODE: leg.ac,
         LD_CODE: p.acCode,
         DR_AMT: leg.amount,
@@ -77,6 +91,7 @@ export function buildPurchaseLedger(p: {
   if (p.labourLeg && p.labourLeg.amount !== 0)
     lines.push({
       ...base,
+      legType: PURC_LEG.labour,
       AC_CODE: p.labourLeg.ac,
       LD_CODE: p.acCode,
       DR_AMT: p.labourLeg.amount,
@@ -199,86 +214,175 @@ export function buildPurchaseFineLedger(p: {
   }>;
 }): LedgerLine[] {
   if (p.rateUnfix) return [];
-  // ONE FINE LEG PER LINE, not one per metal/account combination.
-  //
-  // Measured on book 035: 42 real type-21 legs across 11 accounts, and voucher 00004 alone has THREE - lines 1,
-  // 2 and 3 carrying 12.712, 11.950 and 3.950, all gold and all against purchase account 00008. Aggregating by
-  // `${metal}|${ldCode}` collapsed those into a single leg of 28.612.
-  //
-  // THE KEY IS A DIFFERENT LAYOUT FROM THE SAME BOOK'S MONEY LEGS. Money legs 01/03/06/16/17 are 23 characters
-  // with the leg type at 22-23; these fine legs are 33 with `<line><leg>` right-aligned in 12 - the cash books'
-  // shape. So one table of one book uses two layouts, chosen by leg type. Real keys:
-  //
-  //     [01002024-202503500004         121]  fine 12.712
-  //     [01002024-202503500004         221]  fine 11.950
-  //     [01002024-202503500004         321]  fine  3.950
-  //
-  // `legKeySuffix` carries it per row, which is why that mechanism is per-LINE rather than per-family.
-  const suffix = (line: number): string =>
-    `${line}${String(FINE_LEG).padStart(2, '0')}`.padStart(12, ' ');
+  // B255: Purc_Ledr's fixed-rate fine legs (Ac_Ledr.cs:466-468), one per detail line, keyed
+  // VCH_NO + STR(A.SR_NO) + code, so the line and the code sit right-aligned in 12 after the voucher number:
+  //   29  party / D.PURC_AC, A.IT_TYPE, '+', ITM_FINE + ITM_OTH_FINE   when ITM_AMT = 0 AND ITM_FINE <> 0   (:466)
+  //   30  party / '00009',   'S',       '+', SILVER_FINE              when ITM_AMT = 0 AND SILVER_FINE <> 0 (:468)
+  // (The 2024-25 data was written by an older build that keyed the fine leg 21; the newer build writes 29.)
+  const suffix = (line: number, code: number): string =>
+    `${line}${String(code).padStart(2, '0')}`.padStart(12, ' ');
   const out: LedgerLine[] = [];
+  const leg = (
+    line: number,
+    code: number,
+    ldCode: string,
+    metal: string,
+    fine: number,
+  ): LedgerLine => ({
+    ...p.key,
+    legKeySuffix: suffix(line, code),
+    VCH_TYPE: p.vchType ?? 'PURC',
+    AC_CODE: p.acCode,
+    LD_CODE: ldCode,
+    IT_TYPE: metal,
+    SIGN: '+',
+    FINE_WT: fine,
+    FINE_RATE: 0,
+    DR_AMT: 0,
+    CR_AMT: 0,
+  });
   p.lines.forEach((line, idx) => {
     if (round2(line.metalAmount) !== 0) return;
     const metal = line.metal ?? 'G';
-    const ldCode = metal === 'S' ? '00009' : (p.purcAcByItem?.[line.itCode.trim()] ?? p.purchaseAc);
-    const fine =
-      metal === 'S' ? round3(num(line.silverFineWt)) : round3(line.fine + num(line.otherFineWt));
-    if (fine === 0) return;
-    out.push({
-      ...p.key,
-      legKeySuffix: suffix(idx + 1),
-      VCH_TYPE: p.vchType ?? 'PURC',
-      AC_CODE: p.acCode,
-      LD_CODE: ldCode,
-      IT_TYPE: metal,
-      SIGN: '+',
-      FINE_WT: fine,
-      FINE_RATE: 0,
-      DR_AMT: 0,
-      CR_AMT: 0,
-    });
+    if (round3(line.fine) !== 0)
+      out.push(
+        leg(
+          idx + 1,
+          PURC_LEG.fine,
+          p.purcAcByItem?.[line.itCode.trim()] ?? p.purchaseAc,
+          metal,
+          round3(line.fine + num(line.otherFineWt)),
+        ),
+      );
+    const silver = round3(num(line.silverFineWt));
+    if (silver !== 0) out.push(leg(idx + 1, PURC_LEG.silverFine, '00009', 'S', silver));
   });
   return out;
 }
 
 /**
- * The purchase FINE leg's type code, measured on books 035 and 036: type 21, on all 42 real legs.
+ * Purchase leg type codes: Purc_Ledr's own numbering (Ac_Ledr.cs:374-478), the numbering the newer desktop build
+ * writes (B255: the 2025-26 real purchase is keyed 09 / fine 29, exactly as the source). The 2024-25 data was
+ * written by an older build with tighter codes (03 purchase, 06 tax, 07 TCS, 16/17 cash, 18/19 kasar, 12/13 cheque,
+ * 21 fine); the web follows the source, not that build (coordinator decision B255).
  *
- * The money legs use different codes entirely - 01 party Cr, 03 purchase Dr, 06 tax Dr, 16/17 the settlement
- * pair, 18/19 the kasar pair - and they are 23-character keys while these are 33.
- */
-const FINE_LEG = 21;
-
-/**
- * Purchase leg type codes, measured across books 035 and 036.
- *
- *   01 party      Cr   (17)   the bill - the sale's shape with the directions inverted
- *   03 purchase   Dr   (17)   00008 gold / 00009 silver
- *   06 tax 00085  Dr    (2)
- *   16 party Dr / 17 cash Cr   (5)   paying the supplier
- *   18 party Dr / 19 kasar 00042 Cr  (2)   book 036 only
- *   21 fine legs       (42)   weight only, 33-character keys - see buildPurchaseFineLedger
- *
- * NOTE THE TAX CODE. Purchase uses 06 where the SALE family uses 04 for the same role. So the codes are not a
- * universal role map even for identical roles - they are per book, which is the third independent confirmation
- * of that after the cash/bank split and the receipt/payment split.
+ * Fixed-rate (RATE_UNFIX <> 'Y') legs:
+ *   01 party Cr TOT_AMT + DISC_AMT, LD slot 1                     (:377)
+ *   08 per line D.PURC_AC Dr A.NET_AMT, key STR(SR_NO)+'08'        (:410, book ITM_TYPE 'A')
+ *   09 slot 1 Dr NET_AMT                                           (:414, ITM_TYPE <> 'A', PURC_WITH_LBR 'Y')
+ *   10 slot 1 Dr NET_AMT - (LBR_AMT + OTH_AMT), 11 slot 4 Dr LBR_AMT + OTH_AMT   (:419, :421, PURC_WITH_LBR 'N')
+ *   12 D.TAX_AC Dr TAX_AMT (:431), 13 D.TAX_AC Dr TCS_AMT (:434)
+ *   16 00096 Dr HM_AMT (:440), 17 D.TAX_AC Dr HM_TAX_AMT (:442)
+ *   18 party Dr / 19 BANK_AC Cr CHQ_AMT   (:444, :446)
+ *   20 party Dr / 21 CARD_AC Cr CARD_AMT  (:448, :450)
+ *   22 party Dr / 23 slot 2 Cr CASH_AMT   (:452, :454)
+ *   24 party Dr / 25 slot 3 Cr KASAR_AMT  (:456, :458)
+ *   26 slot 3 ROF_AMT (:460), 27 party Dr / 28 slot 5 Cr DISC_AMT (:462, :464)
+ *   29 / 30 per-line fine legs (:466, :468), see buildPurchaseFineLedger
+ * The rate-unfixed branch's 07 (HM_TAX_AMT, :406) is the one unfixed leg the web posts.
  */
 export const PURC_LEG = {
   party: 1,
-  purchase: 3,
-  tax: 6,
-  /** TCS (Ac_Ledr.cs:434). The keys here follow the build that wrote the 2024-25 data, which numbers TCS 07. */
-  tcs: 7,
-  settleParty: 16,
-  settleCash: 17,
-  kasarParty: 18,
-  kasar: 19,
+  unfixedHallmarkTax: 7,
+  linePurchase: 8,
+  purchase: 9,
+  purchaseLessLabour: 10,
+  labour: 11,
+  tax: 12,
+  tcs: 13,
+  hallmark: 16,
+  hallmarkTax: 17,
+  chequeParty: 18,
+  cheque: 19,
+  cardParty: 20,
+  card: 21,
+  cashParty: 22,
+  cash: 23,
+  kasarParty: 24,
+  kasar: 25,
   /** The typed round-off PR_DATA.ROF_AMT on slot 3 (Ac_Ledr.cs:460); nothing posts the bill total's own rounding. */
   roundOff: 26,
-  /** B207: bill discount, party Dr (Ac_Ledr.cs:462) and slot 5 Cr (:464). The 2024-25 data has no such legs. */
+  /** B207: bill discount, party Dr (Ac_Ledr.cs:462) and slot 5 Cr (:464). */
   discountParty: 27,
   discount: 28,
+  fine: 29,
+  silverFine: 30,
 } as const;
+
+/**
+ * B252: Purc_Ledr's settlement pairs, each its own key and account (Ac_Ledr.cs:444-458):
+ *   18 party Dr / 19 BANK_AC Cr CHQ_AMT; 20 party Dr / 21 CARD_AC Cr CARD_AMT;
+ *   22 party Dr / 23 slot 2 Cr CASH_AMT; 24 party Dr / 25 slot 3 Cr KASAR_AMT.
+ * The party legs carry PARTY_AC_CODE = A.AC_CODE (:444, :448, :452, :456), as the posting layer gives every leg.
+ * Web adaptations: UPI (never stored on PR_DATA) settles with the cheque pair on BANK_AC, and a card with no
+ * CARD_AC falls back to BANK_AC, as the web's earlier single bank pair did.
+ */
+export function purchaseSettlementLegs(
+  base: Record<string, unknown>,
+  p: {
+    partyAc: string;
+    cashAmt?: number;
+    chequeAmt?: number;
+    cardAmt?: number;
+    upiAmt?: number;
+    kasar?: number;
+    cashAc?: string;
+    bankAc?: string;
+    cardAc?: string;
+    kasarAc?: string;
+  },
+): LedgerLine[] {
+  const out: LedgerLine[] = [];
+  const pair = (
+    partyCode: number,
+    accountCode: number,
+    amount: number,
+    account: () => string,
+  ): void => {
+    if (!(amount > 0)) return;
+    const ac = account();
+    out.push({
+      ...base,
+      legType: partyCode,
+      AC_CODE: p.partyAc,
+      LD_CODE: ac,
+      DR_AMT: amount,
+      CR_AMT: 0,
+      SIGN: 'D',
+    } as LedgerLine);
+    out.push({
+      ...base,
+      legType: accountCode,
+      AC_CODE: ac,
+      LD_CODE: p.partyAc,
+      DR_AMT: 0,
+      CR_AMT: amount,
+      SIGN: 'C',
+    } as LedgerLine);
+  };
+  const cheque = round2(round2(num(p.chequeAmt)) + round2(num(p.upiAmt)));
+  const card = round2(num(p.cardAmt));
+  const cash = round2(num(p.cashAmt));
+  const kasar = round2(num(p.kasar));
+  const where = 'purchase';
+  pair(PURC_LEG.chequeParty, PURC_LEG.cheque, cheque, () =>
+    requirePostingAccount('bank-settlement', p.bankAc, `${where} settles ${cheque} by cheque/UPI`),
+  );
+  pair(PURC_LEG.cardParty, PURC_LEG.card, card, () =>
+    requirePostingAccount(
+      'bank-settlement',
+      p.cardAc || p.bankAc,
+      `${where} settles ${card} by card`,
+    ),
+  );
+  pair(PURC_LEG.cashParty, PURC_LEG.cash, cash, () =>
+    requirePostingAccount('cash-settlement', p.cashAc, `${where} settles ${cash} in cash`),
+  );
+  pair(PURC_LEG.kasarParty, PURC_LEG.kasar, kasar, () =>
+    requirePostingAccount('kasar', p.kasarAc, `${where} writes off ${kasar}`),
+  );
+  return out;
+}
 
 /**
  * G48: the account a purchase's hallmark charge is debited to when the request names none. The desktop's Purc_Ledr
@@ -339,8 +443,8 @@ export interface PurchasePostingSettings {
 /**
  * Pure posting projection of PR_DATA/PR_DETL. Ac_Ledr.cs:377-476, Ac_Rojmel.cs:115-177,
  * Ac_Tax.cs:111-132 (unified/src/csharp_nextdm/DataCareNext).
- * No rate, fine, tax or TCS recalculation: these are saved economic facts. Keep the web's measured
- * role numbering and existing tax-base/HM semantics; this extraction is not a parity correction.
+ * No rate, fine, tax or TCS recalculation: these are saved economic facts. Legs and day-book rows carry the
+ * source's codes (PURC_LEG, PURCHASE_ROJMEL_TYPE; B252, B255).
  */
 export function purchasePostInput(
   h: Record<string, unknown>,
@@ -391,8 +495,15 @@ export function purchasePostInput(
         })),
         round2(expenseBase - labourOther),
         splits.reduce((n, d) => n + d.primary, 0),
+        // B255: Purc_Ledr's line path posts one leg per detail line even when every line maps to one account
+        // (Ac_Ledr.cs:410, `STR(A.SR_NO)+'08'` joined to PR_DETL).
+        { perLine: true },
       )
     : [{ ac: s.controlAc, amount: round2(expenseBase - labourOther) }];
+  const hmAmt = num(h.HM_AMT),
+    hmTax = num(h.HM_TAX_AMT),
+    hmPct = num(h.HM_TAX_PRC);
+  const hallmarkPosts = purchaseHallmarkChargePosts(h);
   const ledger = buildPurchaseLedger({
     key,
     acCode,
@@ -407,43 +518,41 @@ export function purchasePostInput(
     tcsAc: s.tcsAc,
     labourLeg: labourOther ? { ac: s.labourAc!, amount: labourOther } : undefined,
     discount: discountAmt ? { ac: discountAc, amount: discountAmt } : undefined,
+    expenseCode: s.withLabour ? PURC_LEG.purchase : PURC_LEG.purchaseLessLabour,
+    // B255: leg 01 credits TOT_AMT + DISC_AMT, the hallmark charge and its GST included (Ac_Ledr.cs:377); the
+    // desktop has no separate party credit for them.
+    partyExtra: hallmarkPosts ? round2(hmAmt + (hmTax > 0 ? hmTax : 0)) : 0,
   });
-  const hmAmt = num(h.HM_AMT),
-    hmTax = num(h.HM_TAX_AMT),
-    hmPct = num(h.HM_TAX_PRC);
   const base = { ...key, VCH_TYPE: s.vchType };
-  if (purchaseHallmarkChargePosts(h)) {
+  if (hallmarkPosts) {
+    // 16: '00096' (HALLMARK EXP A/C) Dr HM_AMT, party as LD_CODE (Ac_Ledr.cs:440).
     ledger.push({
       ...base,
+      legType: PURC_LEG.hallmark,
       AC_CODE: s.hmChargeAc ?? PURCHASE_HALLMARK_EXPENSE_AC,
       LD_CODE: acCode,
       DR_AMT: hmAmt,
       CR_AMT: 0,
       SIGN: 'D',
     });
+    // 17: D.TAX_AC Dr HM_TAX_AMT (:442).
     if (hmTax > 0)
       ledger.push({
         ...base,
+        legType: PURC_LEG.hallmarkTax,
         AC_CODE: s.taxAc,
         LD_CODE: acCode,
         DR_AMT: hmTax,
         CR_AMT: 0,
         SIGN: 'D',
       });
-    ledger.push({
-      ...base,
-      AC_CODE: acCode,
-      LD_CODE: s.hmChargeAc ?? PURCHASE_HALLMARK_EXPENSE_AC,
-      DR_AMT: 0,
-      CR_AMT: round2(hmAmt + hmTax),
-      SIGN: 'C',
-    });
   } else if (purchaseRateUnfixed(h) && hmTax > 0) {
     // A rate-unfixed purchase posts no hallmark charge (Ac_Ledr.cs:440 `AND A.RATE_UNFIX <> 'Y'`), but the GST on it
     // still is: leg 07 Dr TAX_AC HM_TAX_AMT on `A.RATE_UNFIX = 'Y'` (:406; the same account leg 17 uses on 'N', :442).
     // The supplier is credited only that tax; the charge itself never reaches the party (:383-393).
     ledger.push({
       ...base,
+      legType: PURC_LEG.unfixedHallmarkTax,
       AC_CODE: s.taxAc,
       LD_CODE: acCode,
       DR_AMT: hmTax,
@@ -461,7 +570,7 @@ export function purchasePostInput(
   }
   assertVoucherBalanced(ledger, residue);
   ledger.push(
-    ...payoutLegs(
+    ...purchaseSettlementLegs(
       { ...key, VCH_TYPE: s.vchType },
       {
         partyAc: acCode,
@@ -472,10 +581,10 @@ export function purchasePostInput(
         kasar: num(h.KASAR_AMT),
         cashAc: s.cashAc,
         bankAc: text(h.BANK_AC),
+        cardAc: text(h.CARD_AC),
         kasarAc: s.kasarAc,
-        legs: { cashParty: PURC_LEG.settleParty, cash: PURC_LEG.settleCash },
       },
-    ).legs,
+    ),
   );
   ledger.push(
     ...buildPurchaseFineLedger({
@@ -505,7 +614,7 @@ export function purchasePostInput(
     // carry '' (Ac_Ledr.cs:377-464 vs :395, :410, :466-470).
     const perLine = (line as any).legKeySuffix != null || (line as any).legLine != null;
     if (!perLine && text(h.BILL_NO)) (line as any).BILL_NO ??= String(h.BILL_NO);
-    if (line.legType === PURC_LEG.party || line.legType === PURC_LEG.settleCash)
+    if (line.legType === PURC_LEG.party || line.legType === PURC_LEG.cash)
       line.LDR_NAME = supplierName;
   }
   const taxBase = {

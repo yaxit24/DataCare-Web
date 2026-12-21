@@ -568,6 +568,45 @@ button.danger {
   overflow: auto;
   box-shadow: 0 -4px 14px rgba(20, 40, 70, 0.12);
 }
+/* U02 (Win(2) round 4): the old metal exchange of Sales and Hallmark Sale (MSG_OLD 710x73, TR_SALE.cs
+   InitializeComponent): caption, empty note and Add button on one line, the grid under them, its row fields beside
+   each other. Placement only; the DOM (tab) order is kept. */
+.desk-form .panel.desk-og {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+}
+.desk-form .panel.desk-og > h2 > .muted {
+  display: none;
+}
+.desk-form .panel.desk-og > h2,
+.desk-form .panel.desk-og > .toolbar {
+  margin: 0 !important;
+}
+.desk-form .panel.desk-og > table {
+  order: 2;
+  flex: 0 0 100%;
+}
+.desk-form .panel.desk-og > details {
+  order: 3;
+  margin: 0 !important;
+}
+/* U02 (Win(2) round 4): Sales' saved note and the saved bill's print open over the form, above the action bar, as the
+   desktop's print window opens over the form after the save (TR_SALE.cs:16263-16264); the form keeps its size. */
+.desk-form .panel.desk-saved {
+  position: fixed;
+  left: 240px;
+  bottom: 44px;
+  /* Under the recent-voucher list (21), which the operator opens over it from the bar. */
+  z-index: 19;
+  margin: 0;
+  padding: 4px 8px;
+  width: min(760px, calc(100vw - 262px));
+  max-height: calc(100vh - 150px);
+  overflow: auto;
+  box-shadow: 0 -4px 14px rgba(20, 40, 70, 0.18);
+}
 .desk-form form.desk-order > .voucher-chrome {
   order: 0;
 }

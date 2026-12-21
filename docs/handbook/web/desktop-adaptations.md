@@ -2015,7 +2015,12 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   F1 window does; Sales Order's own web list "Recent Sales Orders" is a toggle under the form. The web-only panels that were
   already behind toggles (Sales "Settlement and invoice fields" and "Posting accounts and flags", Purchase "More header
   fields", per-row "more fields") stay behind them; no desktop field was dropped. Purchase's settlement hint text
-  ("blank = full on credit") is not drawn in this layout.
+  ("blank = full on credit") is not drawn in this layout. Sales (Win(2) round 4, U02): the web-only "Saved — Voucher #"
+  note with its document buttons and the saved bill's print (the desktop opens the print window over the form after the
+  save, BtnPrint_Click, `TR_SALE.cs:16263-16264`) open together in one panel over the form above the action bar, with a
+  Close button, instead of below the form; the old metal exchange (`MSG_OLD` 710x73) draws its caption, Add button and
+  "No exchange" note on one line and its grid only once it has a row, so the form also fits before a book is chosen and on
+  an estimate book (cases `voucher-shell.chrome.fits-1366x768.sales-no-book`, `.sales-after-save`).
 - **Year Create "Create Year" and Print on the shared bar (WP-S5, U04).** The desktop bar is Print, Save, Cancel, Delete, Exit
   (`MS_YEAR.cs:592-657`). The web's Save is captioned "Create Year" and sits in the shared bar with Print, Cancel and Exit
   (Alt+P/S/C/X); Delete is not offered (see "Year Create Delete"). Company has New and Edit as lead buttons of the same bar.
@@ -2075,3 +2080,12 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   the voucher date's row of the item's group, else the rate view loaded at login (`DC_Main.RtView`, `MS_OPNCOMP.cs:1373-1392`).
   The web reads both in `GET /tour/tag-rate` with the rate view as the business day's rows, as Sales' tag scan does; the
   screen asks after the pick and works ItAmt / NetAmt from the answer.
+- **Purchase settlement legs: UPI and a card without a card account (B252).** Purc_Ledr posts cheque 18/19 on
+  `PR_DATA.BANK_AC` and card 20/21 on `PR_DATA.CARD_AC` (`Ac_Ledr.cs:444-450`). TR_PURC has no UPI cell and PR_DATA no
+  UPI column, so a web UPI amount settles with the cheque pair on `BANK_AC`; and a card amount whose `CARD_AC` is blank
+  posts 20/21 on `BANK_AC`, as the card-bank check above already admits (`purchaseSettlementLegs` in
+  `web/apps/api/src/modules/purchase/purchasePosting.ts`). Every other leg and day-book row takes the source's own code
+  (`Ac_Ledr.cs:377-468`, `Ac_Rojmel.cs:119-175`; coordinator decision B255), not the older build of the 2024-25 data.
+- **Sale on the walk-in party with old metal above the bill (B254).** `TR_SALE.cs:19359-19373` tests the cash party code
+  `00045`; the web applies the same Os Amt 0 rule to the web-provisioned company's walk-in account `WALKIN`, which holds
+  00045's role (`web/apps/api/src/modules/masters/walkInParty.ts`).
