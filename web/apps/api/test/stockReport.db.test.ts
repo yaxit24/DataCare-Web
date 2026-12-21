@@ -739,6 +739,33 @@ const W3 = { from: D(10), to: D(14) };
       }
     });
 
+    it("B150: a movement whose item has no ITEM_MAST row is dropped, as B.STK_DISPLAY <> 'N' is not true on NULL (NextDm RP_STOCK.cs:4370)", async () => {
+      // One purchase of 9 pcs / 90 net of an item code ITEM_MAST does not hold, inside W1, design D9, counter 001.
+      await exec(
+        `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","VCH_TYPE","AC_CODE","IT_CODE","TAG_NO",
+         "TBL_CODE","TR_TYPE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT","ITM_FINE","KR_FINE","DATA_TYPE","DESIGN_NO","ITM_SIZE")
+         VALUES($1,'01','01',$2,'PUR','MORPH',1,$3::date,'X','SUP1','ORPH','N','001','P','+',9,90,90,82.8,82.8,'A','D9',NULL)`,
+        TENANT,
+        YEAR,
+        D(12),
+      );
+      try {
+        // Design and counter do not need ITEM_MAST to name a row: the orphan would show as D9 / add 9 pcs to 001.
+        // The rows and totals equal the seeded movements' own figures, hand-added by `expected`.
+        for (const dim of ['design', 'counter', 'size'] as const) {
+          const body = await summary(dim, W1);
+          expect(norm(body.rows), dim).toEqual(norm(expected(dim, MOVES, W1.from, W1.to).rows));
+          expect(body.totals, dim).toEqual(
+            expect.objectContaining(expected(dim, MOVES, W1.from, W1.to).totals),
+          );
+          expect(body.rows.some((r: { code: string }) => r.code === 'D9')).toBe(false);
+        }
+        expect((await movements('design', W1, 'D9', '', 'purchase')).rows).toEqual([]);
+      } finally {
+        await exec(`DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "VCH_NO"='MORPH'`, TENANT);
+      }
+    });
+
     it('data type: A excludes a B row, C (no condition) includes it (RP_STOCK.cs:4284)', async () => {
       const extra = mv('MDT', 12, 'PUR', 'SUP1', 'A', 'N', '001', 'P', '+', 7, 70, 70, 64.4, 64.4, {
         dataType: 'B',

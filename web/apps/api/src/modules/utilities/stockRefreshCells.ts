@@ -21,7 +21,7 @@ function emptyLike(col: string, value: unknown): boolean {
 
 /**
  * The value the desktop's Stock Refresh writes where a line or a stock row holds none: table '001'
- * (`MS_UPDATE.cs:2896`, `:3047`), tag 'N' (`:2705`, `:2749`, `:2751`) and data type 'A' (`:2746`). A blank stored
+ * (`MS_UPDATE.cs:2896`, `:3047`), tag 'N' (`:2749`, `:2751`) and data type 'A' (`:2746`). A blank stored
  * against that default is a blank the desktop fills, not another figure.
  */
 const BLANK_DEFAULTS: Readonly<Record<string, string>> = {

@@ -112,11 +112,20 @@ const CONSUMED = `
        AND c."ISU_SRNO"=i."OLD_SRNO"
   )`;
 
+/**
+ * btnAprUpdate_Click (NextDm MS_UPDATE.cs:8242-8270, unified :8809-8823): ISU_REC = 'N' on every 'APR ISU' line of the company and location
+ * (:8247), 'Y' on each issue line an 'APR RTN', 'SALES', 'WH SALES' or 'RATE CUT' line names by ISU_YRCD / ISU_DBCD /
+ * ISU_NO / ISU_SRNO (:8248, :8259), then BAR_DETL.APR_ISU = 'N' for the location (:8264) and 'Y' for each tag an
+ * unconsumed issue line holds, joined on company, tag and VCH_SRNO (:8265). No statement filters the year: a tag issued
+ * in an earlier year and returned or sold in this one is re-marked too (B154). The web keeps every year in one database,
+ * so the year is not filtered here either; the tag join keeps the location (the desktop's own UPDATE reaches a tag of
+ * the same number and serial in another location, which its reset at :8264 never clears).
+ */
 const ISSUE_EXPECTED = `CASE WHEN (${CONSUMED}) THEN 'Y' ELSE 'N' END`;
 const BAR_EXPECTED = `CASE WHEN EXISTS (
   SELECT 1 FROM "APR_DETL" i
    WHERE i.tenant_id=b.tenant_id AND i."CO_CODE"=b."CO_CODE" AND i."LC_CODE"=b."LC_CODE"
-     AND i."CO_YEAR"=b."CO_YEAR" AND i."BOOK_NAME"='APR ISU'
+     AND i."BOOK_NAME"='APR ISU'
      AND i."TAG_NO"=b."TAG_NO" AND i."VCH_SRNO"=b."VCH_SRNO"
      AND NOT (${CONSUMED})
 ) THEN 'Y' ELSE 'N' END`;
@@ -132,14 +141,14 @@ registerRepair({
   completionText: 'Approval Refersh Process Complete.',
   tables: ['APR_DETL', 'BAR_DETL'],
   async preview(tx, scope) {
-    const params = [scope.coCode, scope.lcCode ?? '', scope.coYear ?? ''];
+    const params = [scope.coCode, scope.lcCode ?? ''];
     const issues: any[] = await tx.$queryRawUnsafe(
       `SELECT i.row_id::text AS id,i."TAG_NO" AS tag,coalesce(i."ISU_REC",'') AS stored,
               ${ISSUE_EXPECTED} AS expected
          FROM "APR_DETL" i
         WHERE i.tenant_id=current_setting('app.tenant_id',true)
           AND i."CO_CODE"=$1 AND ($2::text='' OR i."LC_CODE"=$2)
-          AND ($3::text='' OR i."CO_YEAR"=$3) AND i."BOOK_NAME"='APR ISU'
+          AND i."BOOK_NAME"='APR ISU'
           AND coalesce(i."ISU_REC",'')<>${ISSUE_EXPECTED}
         ORDER BY i."CO_YEAR",i."CO_BOOK",i."VCH_NO",i."OLD_SRNO",i.row_id`,
       ...params,
@@ -150,7 +159,6 @@ registerRepair({
          FROM "BAR_DETL" b
         WHERE b.tenant_id=current_setting('app.tenant_id',true)
           AND b."CO_CODE"=$1 AND ($2::text='' OR b."LC_CODE"=$2)
-          AND ($3::text='' OR b."CO_YEAR"=$3)
           AND coalesce(b."APR_ISU",'')<>${BAR_EXPECTED}
         ORDER BY b."TAG_NO",b."VCH_SRNO",b.row_id`,
       ...params,
@@ -178,14 +186,14 @@ registerRepair({
     };
   },
   async apply(tx, scope) {
-    const params = [scope.coCode, scope.lcCode ?? '', scope.coYear ?? ''];
+    const params = [scope.coCode, scope.lcCode ?? ''];
     // The value of every flag the two updates below will change, so the run can be undone (dataRefreshUndo.ts).
     const aprImage: any[] = await tx.$queryRawUnsafe(
       `SELECT i.row_id::text AS id, i."ISU_REC" AS was, ${ISSUE_EXPECTED} AS now
          FROM "APR_DETL" i
         WHERE i.tenant_id=current_setting('app.tenant_id',true)
           AND i."CO_CODE"=$1 AND ($2::text='' OR i."LC_CODE"=$2)
-          AND ($3::text='' OR i."CO_YEAR"=$3) AND i."BOOK_NAME"='APR ISU'
+          AND i."BOOK_NAME"='APR ISU'
           AND coalesce(i."ISU_REC",'')<>${ISSUE_EXPECTED}
         ORDER BY i.row_id`,
       ...params,
@@ -195,7 +203,6 @@ registerRepair({
          FROM "BAR_DETL" b
         WHERE b.tenant_id=current_setting('app.tenant_id',true)
           AND b."CO_CODE"=$1 AND ($2::text='' OR b."LC_CODE"=$2)
-          AND ($3::text='' OR b."CO_YEAR"=$3)
           AND coalesce(b."APR_ISU",'')<>${BAR_EXPECTED}
         ORDER BY b.row_id`,
       ...params,
@@ -204,7 +211,7 @@ registerRepair({
       `UPDATE "APR_DETL" i SET "ISU_REC"=${ISSUE_EXPECTED}
         WHERE i.tenant_id=current_setting('app.tenant_id',true)
           AND i."CO_CODE"=$1 AND ($2::text='' OR i."LC_CODE"=$2)
-          AND ($3::text='' OR i."CO_YEAR"=$3) AND i."BOOK_NAME"='APR ISU'
+          AND i."BOOK_NAME"='APR ISU'
           AND coalesce(i."ISU_REC",'')<>${ISSUE_EXPECTED}`,
       ...params,
     );
@@ -212,7 +219,6 @@ registerRepair({
       `UPDATE "BAR_DETL" b SET "APR_ISU"=${BAR_EXPECTED}
         WHERE b.tenant_id=current_setting('app.tenant_id',true)
           AND b."CO_CODE"=$1 AND ($2::text='' OR b."LC_CODE"=$2)
-          AND ($3::text='' OR b."CO_YEAR"=$3)
           AND coalesce(b."APR_ISU",'')<>${BAR_EXPECTED}`,
       ...params,
     );

@@ -1388,6 +1388,16 @@ export const tagOpening = {
           'no voucher stays open',
         );
         assert.equal(await page.getByLabel('Item code row 1', { exact: true }).inputValue(), '');
+        // B38: CLEAR_DATA writes MAX(VCH_NO)+1 into Vch No with the clear, so the box is not blank while the book is read
+        // again (read at once, while the print choice is up).
+        const [{ n: nextNo }] = await ctx.rows(
+          `SELECT coalesce(max("VCH_NO"::int),0)+1 n FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${OPEN_BOOK}'`,
+        );
+        assert.equal(
+          await page.getByLabel('Voucher No', { exact: true }).inputValue(),
+          String(nextNo).padStart(5, '0'),
+          'Vch No holds the next number right after the save',
+        );
         await ctx.shot(page, 'after-save');
         await menu.getByRole('button', { name: 'Exit', exact: true }).click();
         const vch = page.getByLabel('Voucher No', { exact: true });

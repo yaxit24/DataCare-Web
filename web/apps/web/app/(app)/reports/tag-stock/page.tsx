@@ -6,6 +6,12 @@ import { LookupPicker } from '../../../../components/LookupPicker';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { isoToDesktop, parseDesktopDate } from './dateText';
 import { TagStockGrid } from './TagStockGrid';
+import { CodeBox } from '../stock-report/CodeBox';
+import {
+  MnemonicCaption,
+  mnemonicProps,
+  useReportMnemonics,
+} from '../../../../components/MnemonicCaption';
 import { COUNTER_QUESTION, useTagStock } from './useTagStock';
 import {
   IT_TYPES,
@@ -23,7 +29,8 @@ import { todayLocal } from '../../../../lib/localDate';
  * Stock/Mrp the signed-movement balance as of To (From is ignored), Apr the pending approvals, All the movement
  * history. Footer sums cover every row of the report (the API has no row cap) and follow the search box.
  * Keys: Escape closes (RP_TAG.cs:3865), Down/Up on a selector moves to the grid (:3871), Enter in a date moves on
- * after the date mask check (DC_Main.cs:1641), Alt+I/O/M/E/C/X and the first-letter mnemonics run the buttons.
+ * after the date mask check (DC_Main.cs:1641), Alt+letter runs the button whose caption carries it (&In Tag, &Out Tag,
+ * &Stock Tag, &Mrp Tag, &Apr Pending, &All Tag, &Excel, &Print, &Cancel, E&xit; NextDm RP_TAG.cs:2257-2605, U153).
  * Print and Summ open the print window (RP_TAG.cs:8578, :8755); its layout is the web's table, not the Crystal template.
  * Counter asks "'Yes' Then Counter Wise Summ Report?" and prints the rows grouped by counter and product (:3254-3330).
  * Checks opens the two data checks of the desktop's difference panel (:2923-2941), Zero Tag Id and Tag Less 2 Time.
@@ -37,12 +44,17 @@ const CHECKS: Array<{ kind: TagStockCheckKind; label: string }> = [
   { kind: 'tag-less-twice', label: 'Tag Less 2 Time' },
 ];
 
-const MODES: Array<{ tab: TagStockTab; label: string; alt: string }> = [
-  { tab: 'stock', label: 'Stock Tag', alt: 's' },
-  { tab: 'in', label: 'In Tag', alt: 'i' },
-  { tab: 'out', label: 'Out Tag', alt: 'o' },
-  { tab: 'mrp', label: 'Mrp Tag', alt: 'm' },
-  { tab: 'apr', label: 'Apr Pending', alt: 'a' },
+/**
+ * The mode buttons in the desktop's order In, Out, Stock, Mrp, Apr Pending (then All Tag), with their captions'
+ * access letters (NextDm RP_TAG.cs:2465-2605, U153). Alt+letter clicks the first button with that letter after the
+ * focused control (components/MnemonicCaption.tsx), so Alt+A goes Apr Pending, then All Tag.
+ */
+const MODES: Array<{ tab: TagStockTab; caption: string }> = [
+  { tab: 'in', caption: '&In Tag' },
+  { tab: 'out', caption: '&Out Tag' },
+  { tab: 'stock', caption: '&Stock Tag' },
+  { tab: 'mrp', caption: '&Mrp Tag' },
+  { tab: 'apr', caption: '&Apr Pending' },
 ];
 
 export default function TagStockPage() {
@@ -58,6 +70,8 @@ export default function TagStockPage() {
   const fromRef = useRef<HTMLInputElement | null>(null);
   const toRef = useRef<HTMLInputElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const filtersRef = useRef<HTMLDivElement | null>(null);
+  useReportMnemonics(filtersRef);
   const summ = filters.rptType === 'summ';
 
   useEffect(() => {
@@ -120,10 +134,14 @@ export default function TagStockPage() {
       else if (!(e instanceof ApiError && e.status === 404)) t.setError('failed');
     }
   };
-  /** BtnSumm_Click (RP_TAG.cs:8847-8851): "Product Wise Group Report" Yes prints TagStkSummRpt, No TagStkItemSumRpt. */
+  /**
+   * BtnSumm_Click: in Tag Summ (cboRptType index 1) it prints the summary grid as TagItmSumm with no question
+   * (RP_TAG.cs:8755-8790), the same page as Print (G122); otherwise "Product Wise Group Report" Yes prints
+   * TagStkSummRpt and No TagStkItemSumRpt (:8847-8851).
+   */
   const summPrint = () =>
     void t.exportAs(
-      window.confirm('Product Wise Group Report') ? 'summ-product' : 'summ-item',
+      summ ? 'print' : window.confirm('Product Wise Group Report') ? 'summ-product' : 'summ-item',
       filters.search,
     );
   /** BtnDelete_Click (RP_TAG.cs:3254-3330): Yes prints CntrTagSumRpt, No CntrTagStkRpt. */
@@ -158,21 +176,12 @@ export default function TagStockPage() {
       next.current?.focus();
     };
 
-  const alt: Record<string, () => void> = {
-    s: () => go('stock'),
-    i: () => go('in'),
-    o: () => go('out'),
-    m: () => go('mrp'),
-    a: () => go('apr'),
-    l: sixth,
-    e: () => void t.exportAs('xlsx', filters.search),
-    c: () => {
-      t.reset();
-      setActiveCheck('');
-      setSelected(0);
-      setFocusFrom((n) => n + 1);
-    },
-    x: exit,
+  /** BtnCancel_Click = CLEAR_DATA (RP_TAG.cs:3668-3692). */
+  const cancel = () => {
+    t.reset();
+    setActiveCheck('');
+    setSelected(0);
+    setFocusFrom((n) => n + 1);
   };
   const onScreenKey = (e: ScreenKeyEvent) => {
     if (e.defaultPrevented) return;
@@ -185,15 +194,6 @@ export default function TagStockPage() {
   const screenRef = useScreenEscape<HTMLDivElement>(onScreenKey);
   const onKeyDown = (e: ReactKeyEvent<HTMLDivElement>) => {
     onScreenKey(e);
-    if (e.altKey && !e.ctrlKey && !e.metaKey) {
-      const letter = e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
-      const fn = alt[letter];
-      if (fn) {
-        e.preventDefault();
-        fn();
-        return;
-      }
-    }
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.defaultPrevented) {
       const el = e.target as HTMLElement;
       const textual = el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'text';
@@ -218,42 +218,44 @@ export default function TagStockPage() {
   return (
     <div ref={screenRef} onKeyDown={onKeyDown}>
       <h1>Tag Stock</h1>
-      <div className="panel" data-tag-stock-filters>
+      <div className="panel" data-tag-stock-filters ref={filtersRef}>
         <div className="row" style={{ flexWrap: 'wrap' }}>
+          {/* One "Date" caption before From and To (Label5, NextDm RP_TAG.cs:2662), U153; the boxes keep their names. */}
           {field(
-            'From',
+            'Date',
             'ts-from',
-            <input
-              id="ts-from"
-              ref={fromRef}
-              type="text"
-              inputMode="numeric"
-              autoFocus
-              value={filters.from}
-              onChange={(e) => setFilters({ from: e.target.value })}
-              onKeyDown={dateKey('from', toRef)}
-              style={{ width: 110 }}
-            />,
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input
+                id="ts-from"
+                aria-label="From"
+                ref={fromRef}
+                type="text"
+                inputMode="numeric"
+                autoFocus
+                value={filters.from}
+                onChange={(e) => setFilters({ from: e.target.value })}
+                onKeyDown={dateKey('from', toRef)}
+                style={{ width: 110 }}
+              />
+              <input
+                id="ts-to"
+                aria-label="To"
+                ref={toRef}
+                type="text"
+                inputMode="numeric"
+                value={filters.to}
+                onChange={(e) => setFilters({ to: e.target.value })}
+                onKeyDown={dateKey('to', searchRef)}
+                style={{ width: 110 }}
+              />
+            </div>,
           )}
           {field(
-            'To',
-            'ts-to',
-            <input
-              id="ts-to"
-              ref={toRef}
-              type="text"
-              inputMode="numeric"
-              value={filters.to}
-              onChange={(e) => setFilters({ to: e.target.value })}
-              onKeyDown={dateKey('to', searchRef)}
-              style={{ width: 110 }}
-            />,
-          )}
-          {field(
-            'Search',
+            'Tag Search',
             'ts-search',
             <input
               id="ts-search"
+              aria-label="Search"
               ref={searchRef}
               type="text"
               value={filters.search}
@@ -279,7 +281,7 @@ export default function TagStockPage() {
             </select>,
           )}
           <div className="field">
-            <label>Item</label>
+            <label>ItCode</label>
             <LookupPicker
               entity="items"
               ariaLabel="Item"
@@ -290,7 +292,7 @@ export default function TagStockPage() {
             />
           </div>
           <div className="field">
-            <label>Product</label>
+            <label>PrCode</label>
             {/* tPrCode_KeyDown (RP_TAG.cs:9582-9616) has no blank guard: a code PRODUCT_MAST does not have, blank included, opens the help (B141). */}
             <LookupPicker
               entity="products"
@@ -305,20 +307,15 @@ export default function TagStockPage() {
           {field(
             'TagNo',
             'ts-tagno',
-            <input
+            // U152, tTagNo_KeyDown (NextDm RP_TAG.cs:10697-10735): Enter looks the tag up in BAR_DETL of the company and
+            // location; found runs BtnAll_Click (All, or the item summary "All" in Tag Summ), not found or blank opens the
+            // tag help (TagNoL, DesignL, ItNameL, ItCodeL), whose pick fills the box.
+            <CodeBox
               id="ts-tagno"
-              type="text"
+              entity="stock-tags"
               value={filters.tagNo}
-              onChange={(e) =>
-                setFilters({ tagNo: e.target.value.toUpperCase().replace(/'/g, '') })
-              }
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && filters.tagNo.trim()) {
-                  e.preventDefault();
-                  sixth();
-                }
-              }}
-              style={{ width: 110 }}
+              onChange={(v) => setFilters({ tagNo: v.toUpperCase().replace(/'/g, '') })}
+              onKnown={() => go('all')}
             />,
           )}
         </div>
@@ -330,19 +327,28 @@ export default function TagStockPage() {
               className="ghost"
               onClick={() => go(m.tab)}
               disabled={busy}
+              {...mnemonicProps(m.caption)}
             >
-              {m.label}
+              <MnemonicCaption caption={m.caption} />
             </button>
           ))}
-          <button type="button" className="ghost" onClick={sixth} disabled={busy}>
-            {summ ? 'Product Stk' : 'All Tag'}
+          {/* "&All Tag", or "Product Stk" (no access letter) in Tag Summ (RP_TAG.cs:2605, :9693-9697). */}
+          <button
+            type="button"
+            className="ghost"
+            onClick={sixth}
+            disabled={busy}
+            {...(summ ? {} : mnemonicProps('&All Tag'))}
+          >
+            {summ ? 'Product Stk' : <MnemonicCaption caption="&All Tag" />}
           </button>
           <button
             type="button"
             className="ghost"
             onClick={() => void t.exportAs('xlsx', filters.search)}
+            {...mnemonicProps('&Excel')}
           >
-            Excel
+            <MnemonicCaption caption="&Excel" />
           </button>
           <button
             type="button"
@@ -355,14 +361,13 @@ export default function TagStockPage() {
             type="button"
             className="ghost"
             onClick={() => void t.exportAs('print', filters.search)}
+            {...mnemonicProps('&Print')}
           >
             Print
           </button>
-          {!summ && (
-            <button type="button" className="ghost" onClick={summPrint}>
-              Summ
-            </button>
-          )}
+          <button type="button" className="ghost" onClick={summPrint}>
+            Summ
+          </button>
           {!summ && (
             <button type="button" className="ghost" onClick={counterPrint}>
               Counter
@@ -376,11 +381,11 @@ export default function TagStockPage() {
           >
             Checks
           </button>
-          <button type="button" className="ghost" onClick={alt.c}>
-            Cancel
+          <button type="button" className="ghost" onClick={cancel} {...mnemonicProps('&Cancel')}>
+            <MnemonicCaption caption="&Cancel" />
           </button>
-          <button type="button" className="ghost" onClick={exit}>
-            Exit
+          <button type="button" className="ghost" onClick={exit} {...mnemonicProps('E&xit')}>
+            <MnemonicCaption caption="E&xit" />
           </button>
         </div>
         {checksOpen && (
@@ -432,7 +437,7 @@ export default function TagStockPage() {
             </select>,
           )}
           <div className="field">
-            <label>Book</label>
+            <label>Book No</label>
             <LookupPicker
               entity="books"
               ariaLabel="Book"

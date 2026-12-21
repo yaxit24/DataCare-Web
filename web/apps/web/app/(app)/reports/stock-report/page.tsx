@@ -9,6 +9,11 @@ import {
   type DesktopDateInputHandle,
 } from '../../../../components/DesktopDateInput';
 import { CodeBox } from './CodeBox';
+import {
+  MnemonicCaption,
+  mnemonicProps,
+  useReportMnemonics,
+} from '../../../../components/MnemonicCaption';
 import { ItemPicker, type PickerItem } from './ItemPicker';
 import { get } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
@@ -35,13 +40,27 @@ const TEXT_FILTERS: Array<[keyof Filters, string, string]> = [
   ['tagNo', 'TagNo', 'sr-tag'],
   ['acCode', 'AcCode', 'sr-ac'],
 ];
-/** The code boxes that open the master's help on Enter (RP_STOCK.cs:5721-6179); Safe, Counter and TagNo have none. */
+/**
+ * The code boxes that open a help on Enter (RP_STOCK.cs:5721-6179); TagNo has none. The Design help lists the designs of
+ * MAIN_STOCK with their items, not a master (U149, NextDm RP_STOCK.cs:6167-6199).
+ */
 const HELP_ENTITY: Partial<Record<keyof Filters, string>> = {
   prCode: 'products',
   grCode: 'groups',
   itCode: 'items',
-  designNo: 'designs',
+  designNo: 'stock-designs',
   acCode: 'accounts',
+};
+/** U147: the buttons' captions with their access letters (NextDm RP_STOCK.cs:1964-2542, :2706). */
+const DIMENSION_CAPTION: Record<Dimension, string> = {
+  item: '&Item',
+  product: '&Product',
+  group: '&Group',
+  design: '&Design',
+  safe: '&Safe',
+  counter: '&Counter',
+  trading: 'T&rading',
+  size: '&Size',
 };
 const KEY_DIMENSION: Record<string, Dimension> = { g: 'group', i: 'item', p: 'product' };
 
@@ -56,6 +75,10 @@ export default function StockReportPage() {
   const [picker, setPicker] = useState<PickerItem[] | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
+  const screen = useRef<HTMLDivElement | null>(null);
+  /** BtnExit reads "E&xit" when the form opens and "&Exit" once a run or Cancel has set it (RP_STOCK.cs:1964, :3747, :5125). */
+  const [exitCaption, setExitCaption] = useState('E&xit');
+  useReportMnemonics(screen);
 
   const rows = useMemo(() => {
     if (!result) return [];
@@ -64,6 +87,7 @@ export default function StockReportPage() {
   }, [result, search]);
 
   const runDimension = (d: Dimension) => {
+    setExitCaption('&Exit');
     setSearch('');
     void s.run(d);
     buttons.current[d]?.focus();
@@ -201,39 +225,46 @@ export default function StockReportPage() {
   return (
     <div>
       <h1>Stock Report</h1>
-      <div className="panel">
+      <div className="panel" ref={screen}>
         <div className="row">
+          {/* One "Date" caption before From and To (Label2, NextDm RP_STOCK.cs:2566); the boxes keep their own names. */}
           <div className="field">
-            <DesktopDateInput
-              ref={fromDate}
-              id="sr-from"
-              label="From"
-              coYear={coYear}
-              value={filters.fromDate}
-              // RP_STOCK.cs:3717, :4262: the cursor opens in From (U129).
-              autoFocus
-              onChange={(iso) => setFilters({ fromDate: iso })}
-              onAdvance={() => toDate.current?.focus()}
-            />
+            <label htmlFor="sr-from">Date</label>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <DesktopDateInput
+                ref={fromDate}
+                id="sr-from"
+                label="From"
+                bare
+                coYear={coYear}
+                value={filters.fromDate}
+                // RP_STOCK.cs:3717, :4262: the cursor opens in From (U129).
+                autoFocus
+                onChange={(iso) => setFilters({ fromDate: iso })}
+                onAdvance={() => toDate.current?.focus()}
+              />
+              <DesktopDateInput
+                ref={toDate}
+                id="sr-to"
+                label="To"
+                bare
+                coYear={coYear}
+                value={filters.toDate}
+                onChange={(iso) => setFilters({ toDate: iso })}
+                onAdvance={() => document.getElementById('sr-search')?.focus()}
+              />
+            </div>
           </div>
           <div className="field">
-            <DesktopDateInput
-              ref={toDate}
-              id="sr-to"
-              label="To"
-              coYear={coYear}
-              value={filters.toDate}
-              onChange={(iso) => setFilters({ toDate: iso })}
-              onAdvance={() => document.getElementById('sr-search')?.focus()}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="sr-search">Search</label>
+            {/* Label4 "Item" and the search box's "Advance Search" prompt (RP_STOCK.cs:2618, :2118), U150. */}
+            <label htmlFor="sr-search">Item</label>
             <input
               id="sr-search"
               data-sr-field
               value={search}
-              placeholder="Name"
+              placeholder="Advance Search"
+              // A drill-down disables the search box until Back (RP_STOCK.cs:2832, :3983).
+              disabled={movements !== null}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -286,7 +317,30 @@ export default function StockReportPage() {
           {TEXT_FILTERS.map(([key, label, id]) => (
             <div className="field" key={key}>
               <label htmlFor={id}>{label}</label>
-              {HELP_ENTITY[key] ? (
+              {key === 'safe' || key === 'tblCode' ? (
+                // U146: cboSafe and cboTable are drop-downs, a blank first (RP_STOCK.cs:3641-3677); Counter shows the
+                // TABLE_MAST name and filters its code (AryTableCode, :4313-4316).
+                <select
+                  id={id}
+                  data-sr-field
+                  value={String(filters[key])}
+                  style={{ width: 120 }}
+                  onChange={(e) => setFilters({ [key]: e.target.value })}
+                >
+                  <option value="" />
+                  {key === 'safe'
+                    ? s.safes.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))
+                    : s.counters.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.name}
+                        </option>
+                      ))}
+                </select>
+              ) : HELP_ENTITY[key] ? (
                 <CodeBox
                   id={id}
                   entity={HELP_ENTITY[key]}
@@ -318,34 +372,56 @@ export default function StockReportPage() {
               }}
               disabled={!s.ready || busy}
               onClick={() => runDimension(d.value)}
+              {...(d.value === 'safe' && s.itemLot
+                ? {}
+                : mnemonicProps(DIMENSION_CAPTION[d.value]))}
             >
-              {d.value === 'safe' && s.itemLot ? 'Item Lot' : d.label}
+              {/* "Item Lot" replaces "&Safe" at load, with no access letter (RP_STOCK.cs:3691). */}
+              {d.value === 'safe' && s.itemLot ? (
+                'Item Lot'
+              ) : (
+                <MnemonicCaption caption={DIMENSION_CAPTION[d.value]} />
+              )}
             </button>
           ))}
+          <span className="spacer" />
+          {/* The bottom bar: Print, Excel, Cancel, InOut, Exit (PnlBotam, RP_STOCK.cs:1939-2017), U150. Print and Excel
+              work with no run (U148). */}
+          <button type="button" className="ghost" onClick={() => void print()}>
+            Print
+          </button>
+          <button type="button" className="ghost" onClick={() => void excel()}>
+            Excel
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => {
+              // CLEAR_DATA ends in tSerchAll.Focus(); the search box is a DevExpress TextEdit, not a TextBox, so its text
+              // stays (RP_STOCK.cs:3709-3751).
+              setExitCaption('&Exit');
+              void s.clear().then(() => document.getElementById('sr-search')?.focus());
+            }}
+            {...mnemonicProps('&Cancel')}
+          >
+            <MnemonicCaption caption="&Cancel" />
+          </button>
           <button
             type="button"
             className="ghost"
             disabled={!s.ready || busy}
             onClick={() => void openPicker()}
+            {...mnemonicProps('&InOut')}
           >
-            InOut
-          </button>
-          <span className="spacer" />
-          <button type="button" className="ghost" onClick={() => void print()} disabled={!result}>
-            Print
-          </button>
-          <button type="button" className="ghost" onClick={() => void excel()} disabled={!result}>
-            Excel
-          </button>
-          <button type="button" className="ghost" onClick={() => void s.clear()}>
-            Cancel
+            <MnemonicCaption caption="&InOut" />
           </button>
           <button
             type="button"
             className="ghost"
             onClick={() => (movements ? s.back() : router.back())}
+            {...mnemonicProps(movements ? '&Back' : exitCaption)}
           >
-            {movements ? 'Back' : 'Exit'}
+            <MnemonicCaption caption={movements ? '&Back' : exitCaption} />
           </button>
         </div>
       </div>
@@ -362,9 +438,7 @@ export default function StockReportPage() {
       )}
       {result && !movements && (
         <>
-          <p className="muted" data-testid="stock-title">
-            {result.title} ({result.weight})
-          </p>
+          {/* The desktop shows no title line over the grid (U150); the title is the print's. */}
           <SummaryGrid
             result={result}
             rows={rows}

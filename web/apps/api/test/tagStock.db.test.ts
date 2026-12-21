@@ -983,6 +983,35 @@ d('Tag Stock report (RP_TAG) selections, stock state and totals', () => {
     ]);
   });
 
+  it('B151: Tag Summ "Stock" counts the tags in stock as of To that are ALSO in stock now, and ignores Size (NextDm RP_TAG.cs:7960-8046, :8466)', async () => {
+    // As of 22 Apr (signed ids up to To): A001, A002, A004 (cancelled 25 Apr), A006 (approval 15 May), A007; A003 and
+    // A005 were sold on 20 Apr. In stock now (every date): A001, A002, A005 (returned 10 May), A007.
+    expect(inStockOracle('2026-04-22')).toEqual(['A001', 'A002', 'A004', 'A006', 'A007']);
+    expect(inStockOracle('9999-12-31')).toEqual(['A001', 'A002', 'A005', 'A007']);
+    // The Tag Wise grid keeps the as-of rule.
+    expect(tagsOf(await run('stock', { toDate: '2026-04-22' })).sort()).toEqual(
+      inStockOracle('2026-04-22'),
+    );
+    // Tag Summ: both rules = A001 (1 pc, 5 g, 4.8 net) + A002 (2 pcs, 3 g, 2.9 net) of Gold Ring, A007 of Silver Chain.
+    const summ = await run('stock', { view: 'item', toDate: '2026-04-22' });
+    expect(summ.rows.map((r: any) => [r.key, r.name, r.qty, r.pcs, r.grossWt])).toEqual([
+      ['GR', 'Gold Ring', 2, 3, 8],
+      ['SC', 'Silver Chain', 1, 1, 10],
+    ]);
+    near(summ.rows[0].netWt, 7.7);
+    // Size 7 narrows the Tag Wise grid (A001, A004, A006) but not Tag Summ (no cboSize condition, :7960-8046).
+    expect(tagsOf(await run('stock', { toDate: '2026-04-22', size: '7' })).sort()).toEqual([
+      'A001',
+      'A004',
+      'A006',
+    ]);
+    const sized = await run('stock', { view: 'item', toDate: '2026-04-22', size: '7' });
+    expect(sized.rows.map((r: any) => [r.key, r.qty, r.pcs, r.grossWt])).toEqual([
+      ['GR', 2, 3, 8],
+      ['SC', 1, 1, 10],
+    ]);
+  });
+
   // ---------------------------------------------------------------- scope
   it('another tenant, company, location, year and reused tag numbers never appear', async () => {
     // Same tag numbers and ids as Seed B in a sentinel tenant, and in another company of the tenant.

@@ -67,6 +67,8 @@ export const stockReport = {
     'web/apps/api/src/modules/reports/stockReport/index.ts',
     'web/apps/api/src/modules/reports/stockReport/parse.ts',
     'web/apps/api/src/modules/reports/stockReport/sql.ts',
+    // G120: the InOut print's ItemLedger page (output.item-ledger-print reads its sections back).
+    'web/apps/api/src/modules/reports/stockReport/itemLedgerPrint.ts',
     'web/apps/api/src/modules/shared/carriedStock.ts',
     'web/apps/api/src/routes/stockReport.ts',
     'web/apps/web/test/features/modules/stockReport.mjs',
@@ -80,6 +82,8 @@ export const stockReport = {
     'web/apps/web/test/features/modules/stockReportZoomCases.mjs',
     'web/apps/web/app/(app)/reports/stock-report/ItemPicker.tsx',
     'web/apps/web/app/(app)/reports/stock-report/CodeBox.tsx',
+    // U149: the Design box's help over MAIN_STOCK (lookup entity stock-designs).
+    'web/apps/api/src/modules/reports/stockHelp.ts',
     'web/apps/web/test/features/modules/stockReportNotRun.mjs',
     'web/apps/web/test/features/modules/stockReportNewYear.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
