@@ -146,6 +146,26 @@ describe('G29 tag label positions follow the Crystal files', () => {
     expect(noPcs).toContain('ACME JEWELS');
   });
 
+  /**
+   * U283 (Win(2) workflow W1-02): BarPrint10 Field5 TAG_NO is 960 twips (48 pt) at Arial 9 bold. An 8-character number
+   * (`ORG00014`, about 45.5 pt) keeps 9 pt as on the desktop label (`WF-1-8-desk.png`); a 9-character location 01 number
+   * (`ORG100034`, about 50.5 pt at 9 pt) gets a smaller size that fits the same box instead of losing its last digit.
+   */
+  it('U283: a tag number longer than its Crystal box is set small enough to fit; one that fits keeps the file size', () => {
+    const eight = renderTagLabels([tag({ tagNo: 'ORG00014' })], 0, 'BarPrint10');
+    expect(eight).toContain(
+      '<div class="o tagNo" style="top:1pt;left:2pt;width:48pt;height:11.3pt;font-size:9pt;font-weight:700;text-align:left">ORG00014</div>',
+    );
+    const nine = renderTagLabels([tag({ tagNo: 'ORG100034' })], 0, 'BarPrint10');
+    const size = Number(/class="o tagNo"[^>]*font-size:([\d.]+)pt[^>]*>ORG100034</.exec(nine)?.[1]);
+    expect(size).toBeGreaterThan(7.5);
+    expect(size).toBeLessThan(9);
+    // Arial Bold O 778, R 722, G 778, digits 556 (1/1000 em): the whole number fits the 48 pt box.
+    expect(((778 + 722 + 778 + 6 * 556) / 1000) * size).toBeLessThanOrEqual(48);
+    // The box keeps its Crystal place and size.
+    expect(nine).toContain('class="o tagNo" style="top:1pt;left:2pt;width:48pt;height:11.3pt;');
+  });
+
   it('prints the sub-report lines 150 twips apart, Arial 6', () => {
     const html = renderTagLabels([tag()], 0, 'GhatTagPrnt');
     expect(html).toContain('<div class="sl" style="height:7.5pt">GLD1 / 1235</div>');

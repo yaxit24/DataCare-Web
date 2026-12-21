@@ -346,6 +346,17 @@ button.danger {
 .voucher-actions u {
   text-decoration: underline;
 }
+/* U287: a screen's status line inside the fixed bar: one line, cut with an ellipsis, so the bar keeps its height. */
+.voucher-actions .msg.bar-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  margin: 0;
+  padding: 3px 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .content:has(.voucher-actions) {
   padding-bottom: 56px;
   /* A control scrolled into view stops above the fixed bar, never under it. */
@@ -880,6 +891,20 @@ button.danger {
 }
 .book-master > .panel {
   margin-bottom: 0;
+}
+/* U288 (Win(2) round 6, V13-02): the record list (DGV 404x469, NextDm MS_BOOK.cs:1710, :1730) is a fixed box with its
+   own scroll bar; the column captions stay on top while it scrolls. */
+.book-list-box {
+  margin-top: 6px;
+  height: min(469px, calc(100vh - 230px));
+  overflow: auto;
+  border: 1px solid var(--line);
+}
+.book-list-box thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
 }
 .book-fields {
   display: grid;

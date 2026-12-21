@@ -2190,6 +2190,76 @@ export const books = {
       },
     ),
     C(
+      'layout.u288-list-fixed-box-1366',
+      'T01',
+      'read-only',
+      'Win2 U288 (round 6, V13-02): the SEARCH RECORD list is the Designer DGV, a fixed 404x469 box (NextDm MS_BOOK.cs:1710, :1730) with its own scroll bar beside the form; at 1366x768 with a long book list the work area does not scroll (it read 1746/724), the list scrolls inside its box, the U282 layout stays (list left of the boxes) and Save is in the window',
+      async (ctx) => {
+        // Forty extra books so the list is longer than its box whatever the fixture holds; removed afterwards.
+        const codes = Array.from({ length: 40 }, (_, i) => `Y${String(i).padStart(2, '0')}`);
+        const added = [];
+        for (const code of codes) {
+          const inserted = await exec(
+            ctx,
+            `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","CUR_USE","DATA_TYPE")
+             SELECT $1::text,'01','01',$2::text,$3::text,$2::text,'SALES','O','Y','A'
+              WHERE NOT EXISTS (SELECT 1 FROM "BOOK_DATA" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "CO_BOOK"=$2::text)`,
+            code,
+            `U288 LIST ${code}`,
+          );
+          if (inserted) added.push(code);
+        }
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await page.waitForFunction(
+            () => document.querySelectorAll('[data-testid="book-list"] tr').length >= 40,
+          );
+          const facts = await page.evaluate(() => {
+            const main = document.querySelector('main.content');
+            const box = document.querySelector('[data-testid="book-list-box"]');
+            const r = box.getBoundingClientRect();
+            const name = document.getElementById('book-name').getBoundingClientRect();
+            const save = document
+              .querySelector('button[data-save-mnemonic]')
+              ?.getBoundingClientRect();
+            return {
+              rows: document.querySelectorAll('[data-testid="book-list"] tr').length,
+              vScroll: main.scrollHeight - main.clientHeight,
+              boxHeight: Math.round(r.height),
+              boxInWindow: r.top >= 0 && r.bottom <= window.innerHeight,
+              scrollsInside: box.scrollHeight > box.clientHeight,
+              listLeft: r.right <= name.left,
+              saveInWindow: Boolean(save && save.top >= 0 && save.bottom <= window.innerHeight),
+            };
+          });
+          // The last row scrolls into view inside the box, not the page.
+          await page.getByTestId('book-list').locator('tr').last().scrollIntoViewIfNeeded();
+          const after = await page.evaluate(() => {
+            const main = document.querySelector('main.content');
+            return {
+              mainTop: main.scrollTop,
+              boxTop: document.querySelector('[data-testid="book-list-box"]').scrollTop,
+            };
+          });
+          await ctx.shot(page, 'u288-list-box-1366');
+          const observation = `rows ${facts.rows >= 40 ? '40+' : facts.rows}; work area scroll ${facts.vScroll}; list box <= 469 ${facts.boxHeight <= 469}; box in window ${facts.boxInWindow}; scrolls inside ${facts.scrollsInside && after.boxTop > 0}; page stays ${after.mainTop === 0}; list left ${facts.listLeft}; Save in the window ${facts.saveInWindow}`;
+          const expected =
+            'rows 40+; work area scroll 0; list box <= 469 true; box in window true; scrolls inside true; page stays true; list left true; Save in the window true';
+          assert.equal(observation, expected);
+          return { observation, expected };
+        } finally {
+          if (added.length)
+            await exec(
+              ctx,
+              `DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK" = ANY($2::text[])`,
+              added,
+            );
+        }
+      },
+    ),
+    C(
       'keys.form-flow',
       'T17',
       'mutation',

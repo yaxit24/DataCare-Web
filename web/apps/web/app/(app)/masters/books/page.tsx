@@ -564,32 +564,36 @@ export default function BooksPage() {
             }}
             style={{ width: '100%' }}
           />
-          <table className="grid" style={{ marginTop: 6 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 60 }}>Code</th>
-                <th>Name</th>
-                <th style={{ width: 60 }}>Trfr</th>
-              </tr>
-            </thead>
-            <tbody ref={listRef} data-testid="book-list" onKeyDown={onListKeyDown}>
-              {shown.map((row, i) => (
-                <tr
-                  key={row.code}
-                  tabIndex={0}
-                  aria-selected={i === current}
-                  data-code={row.code}
-                  className={i === current ? 'selected' : undefined}
-                  onFocus={() => setCurrent(i)}
-                  onDoubleClick={() => void open(row.code, 'name')}
-                >
-                  <td>{row.code}</td>
-                  <td>{row.name}</td>
-                  <td>{row.trfr}</td>
+          {/* U288 (Win(2) round 6, V13-02): the record list is the Designer's fixed DGV box (404x469 at 63,69, NextDm
+              MS_BOOK.cs:1710, :1730) that scrolls inside, so a long book list never grows the page. */}
+          <div className="book-list-box" data-testid="book-list-box">
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th style={{ width: 60 }}>Code</th>
+                  <th>Name</th>
+                  <th style={{ width: 60 }}>Trfr</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody ref={listRef} data-testid="book-list" onKeyDown={onListKeyDown}>
+                {shown.map((row, i) => (
+                  <tr
+                    key={row.code}
+                    tabIndex={0}
+                    aria-selected={i === current}
+                    data-code={row.code}
+                    className={i === current ? 'selected' : undefined}
+                    onFocus={() => setCurrent(i)}
+                    onDoubleClick={() => void open(row.code, 'name')}
+                  >
+                    <td>{row.code}</td>
+                    <td>{row.name}</td>
+                    <td>{row.trfr}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
       <FormKeyHints actions={formKeys} />

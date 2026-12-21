@@ -140,6 +140,14 @@ const errorText = (error: unknown, fallback: string) =>
 
 export default function DataRefreshPage() {
   const router = useRouter();
+  // U291 (Win(2) round 6, V13-05): the desktop form opens with the focus inside it, on the bottom bar's Save (PnlBotam
+  // TabIndex 5, BtnSave 22, MS_UPDATE.cs:1260, :1311; `Q-refresh-1-desk.png`), a button with no Click handler. The web
+  // has no Save on this screen, so the form itself takes the focus on open: a menu click no longer leaves it on the
+  // menu link, Esc closes at once (MS_UPDATE_KeyDown, :2302-2305) and Enter starts nothing.
+  const formRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    formRef.current?.focus({ preventScroll: true });
+  }, []);
   const [operations, setOperations] = useState<Operation[]>([]);
   const [accountFamilies, setAccountFamilies] = useState<AccountFamily[]>([]);
   const [stockRepairAreas, setStockRepairAreas] = useState<AccountFamily[]>([]);
@@ -297,6 +305,11 @@ export default function DataRefreshPage() {
   return (
     // MS_UPDATE_KeyDown: Esc closes the form (MS_UPDATE.cs:2302-2305); the bar's Exit does the same (U162).
     <main
+      ref={formRef}
+      tabIndex={-1}
+      aria-label="Data Refresh"
+      data-testid="data-refresh-form"
+      style={{ outline: 'none' }}
       aria-busy={busy !== null}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented || busy !== null) return;
@@ -597,7 +610,13 @@ export default function DataRefreshPage() {
         </table>
       </section>
 
-      <div className="row" style={{ justifyContent: 'flex-end' }}>
+      {/* U291: the desktop's bottom bar (PnlBotam) at the foot of the window, so Exit is always in view at 1366x768. */}
+      <div
+        className="toolbar voucher-actions"
+        role="toolbar"
+        aria-label="Data Refresh actions"
+        style={{ justifyContent: 'flex-end' }}
+      >
         <button
           type="button"
           className="ghost"
