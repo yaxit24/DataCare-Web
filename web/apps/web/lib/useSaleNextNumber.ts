@@ -8,13 +8,16 @@ import {
   type SetStateAction,
 } from 'react';
 import { useNextVoucherNo } from './useNextVoucherNo';
-import { createVoucherNoBox } from './voucherNoBox';
+import { createVoucherNoBox, nextAfterSave } from './voucherNoBox';
 
 /**
  * B38 on the Sales Invoice: CLEAR_DATA writes the book's next number INTO Voucher No (tVchNo.Text, TR_SALE.cs:14197-14208),
  * on open and after every save, New and Delete; a number the operator typed stays. Right after a save the read still
  * holds the number that save took until the book is read again, so that number is not offered. `isNext` tells Enter or
  * Load on that number from a saved bill: the next number is the new entry (DISPLAY_DATA finds none and moves on).
+ *
+ * After a save the screen writes the number it can work out at once (`nextAfterSave`) in the same update as its clear,
+ * so the box never shows blank while the book is read again; the read then confirms or corrects it.
  *
  * The desktop writes the number before the operator can touch the box; here the read answers later, so the answer is
  * only offered (lib/voucherNoBox): it fills the box while the box is blank or still holds the number written last, and
@@ -37,7 +40,15 @@ export function useSaleNextNumber(
   useEffect(() => {
     if (read && Number(read) !== Number(taken)) setTaken('');
   }, [read, taken]);
-  const nextNo = read && !(taken && Number(read) === Number(taken)) ? read : '';
+  // The last next number the book answered, kept while a voucher is open (the read is blank then): an edit's clear writes it.
+  const known = useRef('');
+  useEffect(() => {
+    if (read) known.current = read;
+  }, [read]);
+  // The number the last save's clear wrote, until the book is read again or the screen clears (New).
+  const [provisional, setProvisional] = useState('');
+  const fresh = read && !(taken && Number(read) === Number(taken)) ? read : '';
+  const nextNo = fresh || provisional;
   const box = useRef(createVoucherNoBox()).current;
   // An opened voucher holds the box; leaving it (New, Delete) hands the box back to the next number.
   useEffect(() => {
@@ -64,13 +75,19 @@ export function useSaleNextNumber(
     type: (value: string) => setVoucherLookup(box.type(value)),
     /** New: the screen clears to `value` (the next number it knows, or blank for the read to fill). */
     reset: (value: string) => {
+      setProvisional('');
       setVoucherLookup(box.write(value));
       setReads((count) => count + 1);
     },
-    /** After a save of `vchNo`: an empty box, which the next read fills. */
+    /**
+     * After a save of `vchNo`, new or edited: the box holds the next number at once (`nextAfterSave`), and the read that
+     * follows refreshes it unless the operator has typed since.
+     */
     clear: (vchNo: number) => {
+      const value = nextAfterSave(vchNo, known.current);
       setTaken(String(vchNo));
-      setVoucherLookup(box.write(''));
+      setProvisional(value);
+      setVoucherLookup(box.write(value));
     },
   };
 }
