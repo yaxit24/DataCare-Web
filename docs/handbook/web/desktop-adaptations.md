@@ -2015,7 +2015,12 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   F1 window does; Sales Order's own web list "Recent Sales Orders" is a toggle under the form. The web-only panels that were
   already behind toggles (Sales "Settlement and invoice fields" and "Posting accounts and flags", Purchase "More header
   fields", per-row "more fields") stay behind them; no desktop field was dropped. Purchase's settlement hint text
-  ("blank = full on credit") is not drawn in this layout.
+  ("blank = full on credit") is not drawn in this layout. Sales (Win(2) round 4, U02): the web-only "Saved — Voucher #"
+  note with its document buttons and the saved bill's print (the desktop opens the print window over the form after the
+  save, BtnPrint_Click, `TR_SALE.cs:16263-16264`) open together in one panel over the form above the action bar, with a
+  Close button, instead of below the form; the old metal exchange (`MSG_OLD` 710x73) draws its caption, Add button and
+  "No exchange" note on one line and its grid only once it has a row, so the form also fits before a book is chosen and on
+  an estimate book (cases `voucher-shell.chrome.fits-1366x768.sales-no-book`, `.sales-after-save`).
 - **Year Create "Create Year" and Print on the shared bar (WP-S5, U04).** The desktop bar is Print, Save, Cancel, Delete, Exit
   (`MS_YEAR.cs:592-657`). The web's Save is captioned "Create Year" and sits in the shared bar with Print, Cancel and Exit
   (Alt+P/S/C/X); Delete is not offered (see "Year Create Delete"). Company has New and Edit as lead buttons of the same bar.
