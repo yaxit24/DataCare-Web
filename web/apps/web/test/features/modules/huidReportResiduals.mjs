@@ -362,4 +362,56 @@ export const huidResidualCases = [
       }
     },
   ),
+  C(
+    'keys.tab-order-huid-type-ac-code-last',
+    'T17',
+    'U159: RP_HUID.cs:1048-1300 TabIndex From 0, To 1, tSerchAll 2, cboItemTyp 3, cboProduct 4, cboGroup 5, tTagNo 6, BtnStock 7, BtnIn 8, BtnOut 9, then cboHuId 134 and tAcCode 1180',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await open(page);
+      const order = await page.evaluate(() =>
+        [
+          ...document.querySelectorAll(
+            'form[aria-label="HuId Report"] input, form[aria-label="HuId Report"] select, form[aria-label="HuId Report"] button',
+          ),
+        ]
+          .filter((el) => !el.disabled && el.tabIndex >= 0 && el.offsetParent !== null)
+          .map(
+            (el) =>
+              el.getAttribute('aria-label') ||
+              (el.tagName === 'BUTTON' ? el.textContent.trim() : el.id),
+          ),
+      );
+      const at = (name) => order.indexOf(name);
+      const wanted = [
+        'From',
+        'To',
+        'Search',
+        'huid-item-type',
+        'Product',
+        'Group',
+        'Tag No',
+        'Stock Tag',
+        'In Tag',
+        'Out Tag',
+        'huid-hallmark',
+        'Ac Code',
+      ];
+      const positions = wanted.map(at);
+      assert.ok(
+        positions.every((p) => p >= 0),
+        `every control is reachable: ${JSON.stringify(order)}`,
+      );
+      assert.deepEqual(
+        [...positions].sort((a, b) => a - b),
+        positions,
+        `tab order ${JSON.stringify(order)}`,
+      );
+      return {
+        observation: `tab order ${wanted.join(' → ')}`,
+        expected: { order: wanted },
+      };
+    },
+  ),
 ];

@@ -257,6 +257,11 @@ const BOOKS: {
   itmType?: string;
   /** BOOK_DATA.MENU_NAME, as the template row and MS_UPDATE's Field Update set it (MS_UPDATE.cs:8037). */
   menuName?: string;
+  /**
+   * BOOK_DATA.BOOK_SR_NAME, the voucher series of the installer template book of the same family (U158): the Gst prints
+   * read `@VchNo = BOOK_SR_NAME & "-" & VCH_NO` (Gstr_1.xml:311), so a book without it prints `-00001`.
+   */
+  vchSeries?: string;
 }[] = [
   // A GST tax-invoice book over every item type, the desktop's 'Sales Invoice' book (MS_UPDATE.cs:7320 inserts it
   // with BOOK_TYPE 'T', ITM_TYPE 'A'): Sales_GST writes TAX_DATA only for type 'T' (Ac_Tax.cs:92-98), and 'A' posts
@@ -269,6 +274,9 @@ const BOOKS: {
     slots: SALE_BOOK_SLOTS,
     bookType: 'T',
     itmType: 'A',
+    // U158: the template's in-use Sales tax book 026 Gold Tax Invoice carries series 'T1' (BOOK_DATA.json; the desktop
+    // Gstr 1 prints T1-00001, C7-gst-gstr1-nosection-desk.png).
+    vchSeries: 'T1',
   },
   {
     book: 'PR',
@@ -305,6 +313,7 @@ const BOOKS: {
     inout: 'I',
     acCode: 'INTINC',
     shortName: 'OTINC',
+    vchSeries: 'OI', // U158: template 375 Other Income
     // Slots 2 cash and 3 kasar of the OTH INC template (MS_UPDATE.cs:22884, :22892; N240, G252).
     slots: [
       { srNo: 1, acCode: 'INTINC' },
@@ -319,6 +328,7 @@ const BOOKS: {
     inout: 'O',
     acCode: 'OTHCHRG',
     shortName: 'OTEXP',
+    vchSeries: 'OE', // U158: template 355 Other Expenses
     // Slots 2 cash and 3 kasar of the OTH EXP template (MS_UPDATE.cs:22860, :22868; N240, G252).
     slots: [
       { srNo: 1, acCode: 'OTHCHRG' },
@@ -703,6 +713,7 @@ const BOOKS: {
     inout: 'O',
     acCode: 'FINESALE',
     shortName: 'FNSL',
+    vchSeries: 'FS', // U158: template 405 Fine Sales
     table: 'CUT_DATA',
     slots: [{ srNo: 1, acCode: 'FINESALE' }],
   },
@@ -713,6 +724,7 @@ const BOOKS: {
     inout: 'I',
     acCode: 'FINEPURC',
     shortName: 'FNPR',
+    vchSeries: 'FP', // U158: template 410 Fine Purchase
     table: 'CUT_DATA',
     slots: [{ srNo: 1, acCode: 'FINEPURC' }],
   },
@@ -1028,8 +1040,8 @@ export async function provisionCompanyTx(
       await tx.$executeRawUnsafe(
         `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME",
            "MAIN_BOOK","BOOK_INOUT","CUR_USE","BOOK_TBL_NAME","BOOK_TBL_DETL","DATA_TYPE","BOOK_TYPE","ITM_TYPE",
-           "MENU_NAME")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Y',$9,$10,'A',$11,$12,$13)`,
+           "MENU_NAME","BOOK_SR_NAME")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Y',$9,$10,'A',$11,$12,$13,$14)`,
         tenantId,
         coCode,
         lcCode,
@@ -1043,6 +1055,7 @@ export async function provisionCompanyTx(
         b.bookType ?? null,
         b.itmType ?? null,
         b.menuName ?? null,
+        b.vchSeries ?? null,
       );
       // BOOK_DETL carries ONE ROW PER POSTING LEG, and `bookPolicy.resolveBookAccountTx` asks for a
       // specific SR_NO. The sale path alone resolves three: 1 = the control/sales account, 2 = the

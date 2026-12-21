@@ -326,7 +326,13 @@ describe('Excel content (RP_CASH_BANK.cs:2357-2784)', () => {
 
   it('writes the grid columns, the Op Balance row and the Total : row', () => {
     const sheet = cashBankSheet(result);
-    expect(sheet.columns.map((c) => c.header)).toEqual(CASH_BANK_COLUMNS.map((c) => c.header));
+    // U159: every DGV_DETL column, the hidden CoBook / AcCode / MainBook last (RP_CASH_BANK.cs:3178-3213).
+    expect(sheet.columns.map((c) => c.header)).toEqual([
+      ...CASH_BANK_COLUMNS.map((c) => c.header),
+      'CoBook',
+      'AcCode',
+      'MainBook',
+    ]);
     expect(CASH_BANK_COLUMNS.map((c) => c.header)).toEqual([
       'Sr',
       'Book',
@@ -341,8 +347,17 @@ describe('Excel content (RP_CASH_BANK.cs:2357-2784)', () => {
     ]);
     expect(sheet.rows[0]).toMatchObject({ srNo: 1, book: 'Op Balance', drAmt: 1000, balAmt: 1000 });
     expect(sheet.rows.at(-1)).toMatchObject({ party: 'Total :', drAmt: 1400.25, crAmt: 250.5 });
-    // Dates are written as the desktop shows them in the grid.
-    expect(sheet.rows[1]).toMatchObject({ date: '03/04/2024' });
+    // U159: the Date column is written MM/dd/yyyy (RP_CASH_BANK.cs:2529-2533), with the movement's hidden cells.
+    const first = assembled.rows[1]!;
+    expect(sheet.rows[1]).toMatchObject({
+      date: '04/03/2024',
+      coBook: first.coBook,
+      acCode: first.acCode,
+      mainBook: first.mainBook,
+    });
+    // U159: a blank row stands between the last movement and the total (RP_CASH_BANK.cs:3315-3319).
+    expect(sheet.rows).toHaveLength(1 + 2 + 2);
+    expect(sheet.rows.at(-2)).toEqual({});
   });
 
   it('adds no Total : row when the period has only an opening (RP_CASH_BANK.cs:3321 is inside the movement branch)', () => {

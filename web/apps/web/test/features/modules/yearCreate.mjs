@@ -69,12 +69,12 @@ const firstYearCases = [
       const { page } = await ctx.session();
       await page.goto('/dashboard');
       await page.goto('/masters/year-create');
-      const year = page.getByLabel('Year (CO_YEAR)', { exact: true });
+      const year = page.getByLabel('Create New Year', { exact: true });
       await year.waitFor();
       const active = () => page.evaluate(() => document.activeElement?.id ?? '');
       const idOf = (label) => page.getByLabel(label, { exact: true }).getAttribute('id');
       const ids = {
-        year: await idOf('Year (CO_YEAR)'),
+        year: await idOf('Create New Year'),
         op: await idOf('Opening Date'),
         cl: await idOf('Closing Date'),
       };
@@ -226,9 +226,11 @@ const firstYearCases = [
         const after = await companyCounts(ctx, BARE.code);
         const provisioned = Object.keys(after).filter((t) => after[t] > before[t]);
         assert.ok(provisioned.includes('YEAR_MAST') && provisioned.length >= 3, provisioned.join());
-        // The same year again is refused and provisions nothing more.
+        // The same year again (U160): the admin's Edit right rewrites the year's row (MS_YEAR.cs:1170-1201) and answers
+        // "Year Is Already Exist..." (:1391-1395); it provisions nothing more and adds no row.
         const repeat = await submitYear(page, FIRST_YEAR);
-        assert.ok(repeat.status() >= 400 && repeat.status() < 500);
+        assert.equal(repeat.status(), 201, await repeat.text());
+        assert.equal((await repeat.json()).existed, true);
         await page
           .getByText('Year Is Already Exist...Now ReOpen Sofware...', { exact: true })
           .waitFor();
@@ -337,7 +339,7 @@ export const yearCreate = {
         const { page } = await ctx.session();
         try {
           await page.goto('/masters/year-create');
-          await page.getByLabel('Year (CO_YEAR)', { exact: true }).fill('2040-2041');
+          await page.getByLabel('Create New Year', { exact: true }).fill('2040-2041');
           await page.getByRole('button', { name: 'Create Year', exact: true }).click();
           await page
             .getByText('New Year are Created...Now ReOpen Sofware...', { exact: true })
@@ -356,7 +358,7 @@ export const yearCreate = {
               OLD_METHOD: 'Y',
             },
           ]);
-          await page.getByLabel('Year (CO_YEAR)', { exact: true }).fill('2040-2041');
+          await page.getByLabel('Create New Year', { exact: true }).fill('2040-2041');
           await page.getByRole('button', { name: 'Create Year', exact: true }).click();
           await page
             .getByText('Year Is Already Exist...Now ReOpen Sofware...', { exact: true })
@@ -386,7 +388,7 @@ export const yearCreate = {
         const { page } = await ctx.session();
         try {
           await page.goto('/masters/year-create');
-          await page.getByLabel('Year (CO_YEAR)', { exact: true }).fill('2042-2043');
+          await page.getByLabel('Create New Year', { exact: true }).fill('2042-2043');
           await page.getByLabel('Opening Date', { exact: true }).fill('01/05/2042');
           await page.getByLabel('Closing Date', { exact: true }).fill('15/05/2043');
           await page.getByRole('button', { name: 'Create Year', exact: true }).click();
@@ -442,7 +444,7 @@ export const yearCreate = {
         await page.goto('/masters/year-create');
         const before = await yearRows(ctx);
         // The form opens filled with the current year (MS_YEAR.cs:1035-1048); a cleared code leaves Create Year disabled.
-        await page.getByLabel('Year (CO_YEAR)', { exact: true }).fill('');
+        await page.getByLabel('Create New Year', { exact: true }).fill('');
         assert.equal(
           await page.getByRole('button', { name: 'Create Year', exact: true }).isDisabled(),
           true,
@@ -463,13 +465,89 @@ export const yearCreate = {
       'reopen-no-op',
       'T08',
       'MS_YEAR.cs:1035-1228',
-      'MS_YEAR only inserts a year and exits; it has no reopen or unchanged-save mode. The created row surviving reload is asserted by T07.',
+      'MS_YEAR has no reopen mode; Save on an existing year rewrites its dates (U160, asserted by T09 edit.existing-year-rewrites-dates). The created row surviving reload is asserted by T07.',
     ),
-    notApplicable(
-      'edit',
+    base(
+      'edit.existing-year-rewrites-dates',
       'T09',
-      'MS_YEAR.cs:1153-1228',
-      'MS_YEAR has only the add path (EntryMode A); no edit of an existing year exists on the desktop.',
+      'mutation',
+      'MS_YEAR.cs:899-915 DISPLAY_DATA (an existing year puts the form in edit mode); :1146-1150 {{Interaction.MsgBox((object)"You Have No Rights.....", (MsgBoxStyle)0, (object)null);}}; :1170-1201 DELETE + INSERT of the year row with mOpDate / mClDate; :1394 {{Interaction.MsgBox((object)"Year Is Already Exist...Now ReOpen Sofware...", (MsgBoxStyle)0, (object)null);}} (U160)',
+      async (ctx) => {
+        const YEAR = '2047-2048';
+        await dropYears(ctx, [YEAR]);
+        await exec(
+          ctx,
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01',$2,'Master','Year Create','Y','N','N','N')`,
+          USERS.clerk.user,
+        );
+        try {
+          const admin = (await ctx.session()).page;
+          await admin.setViewportSize({ width: 1366, height: 768 });
+          await admin.goto('/masters/year-create');
+          const first = await apiPost(admin, { coYear: YEAR });
+          assert.equal(first.status, 201, JSON.stringify(first));
+          // A user with the view right but not the Edit right: refused with the desktop text, nothing written.
+          const clerk = (await ctx.session(as(USERS.clerk.user, 'year-create-edit-clerk'))).page;
+          await clerk.setViewportSize({ width: 1366, height: 768 });
+          await clerk.goto('/masters/year-create');
+          const refused = await submitYear(clerk, YEAR);
+          assert.equal(refused.status(), 400, await refused.text());
+          await clerk.getByText('You Have No Rights.....', { exact: true }).waitFor();
+          const untouched = (await yearRows(ctx)).filter((r) => r.CO_YEAR === YEAR);
+          assert.deepEqual(untouched, [
+            {
+              CO_YEAR: YEAR,
+              OP_DATE: '2047-04-01',
+              CL_DATE: '2048-03-31',
+              YEAR_MONTH: '04',
+              OLD_METHOD: 'Y',
+            },
+          ]);
+          // The admin types new dates on the existing year and saves: the row is written again, no second row.
+          await admin.reload();
+          const code = admin.getByLabel('Create New Year', { exact: true });
+          await code.fill(YEAR);
+          await code.press('Enter');
+          await admin.getByLabel('Opening Date', { exact: true }).fill('02/04/2047');
+          await admin.getByLabel('Closing Date', { exact: true }).fill('30/03/2048');
+          const [saved] = await Promise.all([
+            admin.waitForResponse(
+              (r) => new URL(r.url()).pathname === '/api/years' && r.request().method() === 'POST',
+            ),
+            admin.getByRole('button', { name: 'Create Year', exact: true }).click(),
+          ]);
+          assert.equal(saved.status(), 201, await saved.text());
+          await admin
+            .getByText('Year Is Already Exist...Now ReOpen Sofware...', { exact: true })
+            .waitFor();
+          const database = (await yearRows(ctx)).filter((r) => r.CO_YEAR === YEAR);
+          assert.deepEqual(database, [
+            {
+              CO_YEAR: YEAR,
+              OP_DATE: '2047-04-02',
+              CL_DATE: '2048-03-30',
+              YEAR_MONTH: '04',
+              OLD_METHOD: 'Y',
+            },
+          ]);
+          await ctx.shot(admin, 'year-create-existing-year-rewritten');
+          return {
+            observation:
+              'Clerk without Edit refused with "You Have No Rights....."; admin rewrote OP_DATE / CL_DATE and saw "Year Is Already Exist..."',
+            expected: { refused: 'You Have No Rights.....', rewritten: database[0] },
+            database,
+            downstream: { request: await saved.json() },
+          };
+        } finally {
+          await exec(
+            ctx,
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Year Create'`,
+            USERS.clerk.user,
+          );
+          await dropYears(ctx, [YEAR]);
+        }
+      },
     ),
     notApplicable(
       'delete',
@@ -512,10 +590,16 @@ export const yearCreate = {
             apiPost(page, { coYear: '2043-2044' }),
             apiPost(page, { coYear: '2043-2044' }),
           ]);
-          const statuses = results.map((r) => r.status).sort();
-          assert.equal(statuses[0], 201, JSON.stringify(results));
-          assert.ok(statuses[1] >= 400 && statuses[1] < 500, JSON.stringify(results));
-          const refused = results.find((r) => r.status !== 201);
+          // U160: both answer 201 under the per-company lock; one inserts, the other finds the year and rewrites it
+          // with the same dates (MS_YEAR.cs:1170-1201, :1391-1395).
+          assert.deepEqual(
+            results.map((r) => r.status),
+            [201, 201],
+            JSON.stringify(results),
+          );
+          const refused = results.find((r) => r.body.existed === true);
+          assert.ok(refused, JSON.stringify(results));
+          assert.equal(results.filter((r) => r.body.existed === true).length, 1);
           assert.match(
             JSON.stringify(refused.body),
             /Year Is Already Exist\.\.\.Now ReOpen Sofware\.\.\./,
@@ -524,7 +608,7 @@ export const yearCreate = {
           assert.equal(database.length, 1);
           return {
             observation:
-              'Two simultaneous creates of one year produced one row and one duplicate refusal',
+              'Two simultaneous creates of one year produced one row; the second found the year (Year Is Already Exist)',
             expected: { created: 1, refused: 'Year Is Already Exist...Now ReOpen Sofware...' },
             database,
             downstream: { availableYear: '2043-2044' },
@@ -546,12 +630,15 @@ export const yearCreate = {
           const first = await apiPost(page, { coYear: '2045-2046' });
           assert.equal(first.status, 201, JSON.stringify(first));
           const repeat = await apiPost(page, { coYear: '2045-2046' });
-          assert.ok(repeat.status >= 400 && repeat.status < 500, JSON.stringify(repeat));
+          // U160: a retry finds the year and writes the same dates again (MS_YEAR.cs:1170-1201, :1391-1395).
+          assert.equal(repeat.status, 201, JSON.stringify(repeat));
+          assert.equal(repeat.body.existed, true);
           assert.match(JSON.stringify(repeat.body), /Year Is Already Exist/);
           const database = (await yearRows(ctx)).filter((r) => r.CO_YEAR === '2045-2046');
           assert.equal(database.length, 1);
           return {
-            observation: 'A retried create after success was refused without a second row',
+            observation:
+              'A retried create after success wrote no second row (Year Is Already Exist)',
             expected: { rows: 1 },
             database,
           };
@@ -579,7 +666,7 @@ export const yearCreate = {
         try {
           await set('Y');
           await page.goto('/masters/year-create');
-          await page.getByLabel('Year (CO_YEAR)', { exact: true }).fill('2044-2045');
+          await page.getByLabel('Create New Year', { exact: true }).fill('2044-2045');
           // The Start Month box shows for an alternate-year company, filled with today's month (MS_YEAR.cs:1010-1012);
           // the stored code is the first four characters plus whatever it holds.
           await page.getByLabel('Start Month', { exact: true }).fill('04');

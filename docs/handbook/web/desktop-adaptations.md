@@ -2016,7 +2016,12 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   F1 window does; Sales Order's own web list "Recent Sales Orders" is a toggle under the form. The web-only panels that were
   already behind toggles (Sales "Settlement and invoice fields" and "Posting accounts and flags", Purchase "More header
   fields", per-row "more fields") stay behind them; no desktop field was dropped. Purchase's settlement hint text
-  ("blank = full on credit") is not drawn in this layout.
+  ("blank = full on credit") is not drawn in this layout. Sales (Win(2) round 4, U02): the web-only "Saved — Voucher #"
+  note with its document buttons and the saved bill's print (the desktop opens the print window over the form after the
+  save, BtnPrint_Click, `TR_SALE.cs:16263-16264`) open together in one panel over the form above the action bar, with a
+  Close button, instead of below the form; the old metal exchange (`MSG_OLD` 710x73) draws its caption, Add button and
+  "No exchange" note on one line and its grid only once it has a row, so the form also fits before a book is chosen and on
+  an estimate book (cases `voucher-shell.chrome.fits-1366x768.sales-no-book`, `.sales-after-save`).
 - **Year Create "Create Year" and Print on the shared bar (WP-S5, U04).** The desktop bar is Print, Save, Cancel, Delete, Exit
   (`MS_YEAR.cs:592-657`). The web's Save is captioned "Create Year" and sits in the shared bar with Print, Cancel and Exit
   (Alt+P/S/C/X); Delete is not offered (see "Year Create Delete"). Company has New and Edit as lead buttons of the same bar.
@@ -2074,3 +2079,26 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Sale on the walk-in party with old metal above the bill (B254).** `TR_SALE.cs:19359-19373` tests the cash party code
   `00045`; the web applies the same Os Amt 0 rule to the web-provisioned company's walk-in account `WALKIN`, which holds
   00045's role (`web/apps/api/src/modules/masters/walkInParty.ts`).
+
+
+## Mac audit: reports and company utilities (WP-A4, U154-U161, G123)
+
+- **RP_ALL band labels (U155).** A Crystal band prints its group label or total caption at the x-position the template
+  gives that field (`C7-rt-ord-summ-no-viewer-desk.png`: the group `N` under "Design No", "Total :" beside Pcs). The web grid
+  has no column of band names and prints the label in the line's first empty data cell (`web/apps/web/lib/rpAllLabel.ts`);
+  the per-field x-positions are binary in the `.rpt` (Q08), so a caption can sit a column left of where Crystal puts it.
+  The CSV / Excel export keeps its band column (`web/apps/api/src/modules/reports/rpAll/exportRows.ts`).
+- **Year Create on an existing year (U160, coordinator decision 21 Dec).** `BtnSave_Click` deletes the year's row and
+  inserts it again with the typed dates (`MS_YEAR.cs:1170-1201`); the web rewrites the same `YEAR_MAST` row in place with
+  the same values (one database, the row keeps its identity). The desktop decides "new or existing" with
+  `SELECT * FROM YEAR_MAST WHERE CO_YEAR = ...` without the company (`:1153-1167`, one year table per company database);
+  the web asks within the company. Moving CL_DATE does not move saved vouchers: a voucher dated after the new closing date
+  stays where it is, as on the desktop.
+- **Cash Bank Excel total row (U159).** When the last grid row has no Party Name the desktop writes "Total :" into that
+  row (`Rows.Count - 1`, `RP_CASH_BANK.cs:3315-3320`); the web keeps the movement and puts the total under it, as its grid
+  does.
+- **Order Cancel tag grid (G123).** The screen sends the tag grid as the operator left it; the server reads each row again
+  from its order line (`TAG_SALE = 'N' AND TAG_STK_LESS = 'Y'`) and refuses a row whose line no longer holds its tag, so a
+  grid that went stale while open cannot release a tag twice (`web/apps/api/src/modules/sales/orderCancelTags.ts`
+  `orderTagsOfGridTx`). The desktop writes the grid cells as they stand (`TR_SL_ORD_ADJ.cs:3610-3652`). Only the TagNo cell
+  is editable; the other cells follow the picked order line, as the help pick fills them (`:2000-2015`).
