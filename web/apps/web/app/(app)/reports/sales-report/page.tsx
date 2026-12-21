@@ -83,11 +83,12 @@ export default function SalesReportPage() {
   );
   const screenRef = useScreenEscape<HTMLFormElement>(onEscape);
 
-  // The City, Area and Employ combos load once when the form opens (RP_ALL.cs:7087-7156).
+  // The City, Area and Employ combos load once when the form opens, every value (U156, help=Y: no LIMIT;
+  // RP_ALL.cs:6998-7070 GROUP BY AC_CITY / AC_AREA, every EMP_MAST row).
   useEffect(() => {
     let live = true;
     const load = (entity: string, set: (values: string[]) => void, join = false) =>
-      get<Array<{ code: unknown; name?: unknown }>>(`/lookup/${entity}?limit=50`)
+      get<Array<{ code: unknown; name?: unknown }>>(`/lookup/${entity}?help=Y`)
         .then((rows) => live && set(options(rows, join).sort()))
         .catch(() => undefined);
     void load('cities', setCities);

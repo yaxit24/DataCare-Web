@@ -881,7 +881,8 @@ async function outputs(ctx) {
       );
       assert.deepEqual(normalized, csv, 'CSV and XLSX preserve every band and cell');
       const headers = await page.locator('table thead tr').last().locator('th').allTextContents();
-      assert.deepEqual(headers, csv[0], 'grid and export column order');
+      // U155: the grid has no Band column (the export keeps its _band column, the first CSV column).
+      assert.deepEqual(headers, csv[0].slice(1), 'grid and export column order');
       // The frozen case requires every page, not only the first visible page.
       const gridRows = [];
       for (let n = 0; n < 100; n++) {
@@ -903,9 +904,19 @@ async function outputs(ctx) {
         .evaluateAll((rows) =>
           rows.map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent.trim())),
         );
-      // The export indents a nested band label with spaces (exportRows.ts); a table cell's text is trimmed, so only that
-      // leading indent of the Band column is ignored in this comparison. Everything else is compared exactly.
-      const unindent = (rows) => rows.map(([band, ...rest]) => [band.trimStart(), ...rest]);
+      // U155: the grid prints a band's label (the export's _band column, indented by exportRows.ts; a table cell's text
+      // is trimmed) in the line's first empty data cell; a detail row (voucher / line / sub) prints no label.
+      const unindent = (rows) =>
+        rows.map(([band, ...rest]) => {
+          const label = ['voucher', 'line', 'sub'].includes(band) ? '' : band.trim();
+          const out = [...rest];
+          if (label) {
+            const empty = out.indexOf('');
+            if (empty >= 0) out[empty] = label;
+            else out[0] = `${label} ${out[0]}`;
+          }
+          return out;
+        });
       assert.deepEqual(
         [...gridRows, ...footer],
         unindent(csv.slice(1)),
@@ -925,7 +936,7 @@ async function outputs(ctx) {
         );
       assert.deepEqual(
         printRows,
-        [csv[0], ...unindent(csv.slice(1))],
+        [csv[0].slice(1), ...unindent(csv.slice(1))],
         'print includes the complete report',
       );
       const pdf = await popup.pdf({ format: 'A4' });
@@ -1176,6 +1187,89 @@ Object.assign(exercises, {
       return { observation: `PDF ${pdf.length} bytes`, output: { pdf: pdf.length } };
     });
   },
+  async 'grid.labels-and-every-list-value'(ctx) {
+    // U156: City / Area / Employ list every value (RP_ALL.cs:7019 GROUP BY AC_CITY, :7053 AC_AREA, :7070 EMP_MAST).
+    const codes = Array.from({ length: 55 }, (_, i) => `U156${String(i + 1).padStart(2, '0')}`);
+    const emps = Array.from({ length: 55 }, (_, i) => `Y${String(i + 1).padStart(2, '0')}`);
+    const cleanup = async () => {
+      await ctx.rows(
+        `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" = ANY($2::text[])`,
+        codes,
+      );
+      await ctx.rows(`DELETE FROM "EMP_MAST" WHERE tenant_id=$1 AND "EMP_NAME" LIKE 'U156 EMP %'`);
+    };
+    await cleanup();
+    try {
+      for (const [i, code] of codes.entries()) {
+        await ctx.rows(
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_CITY","AC_AREA")
+           VALUES($1,'01','01',$2,$2,$3,$4)`,
+          code,
+          `ZZ CITY ${code}`,
+          `ZZ AREA ${code}`,
+        );
+        await ctx.rows(
+          `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME") VALUES($1,'01',$2,$3)`,
+          emps[i],
+          `U156 EMP ${emps[i]}`,
+        );
+      }
+      return await withFixture(ctx, async (page, { code, create }) => {
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const listed = {};
+        for (const [caption, mark] of [
+          ['City', 'ZZ CITY '],
+          ['Area', 'ZZ AREA '],
+          ['Employ', 'U156 EMP '],
+        ]) {
+          await page.waitForFunction(
+            ([label, want]) => {
+              const box = document.querySelector(`[aria-label="${label}"]`);
+              const id = box?.getAttribute('list');
+              const options = id
+                ? document.querySelectorAll(`#${CSS.escape(id)} option`)
+                : (box?.querySelectorAll('option') ?? []);
+              return [...options].filter((o) => o.value.includes(want)).length >= 55;
+            },
+            [caption, mark],
+            { timeout: 10000 },
+          );
+          listed[caption] = 55;
+        }
+        // U155: no Band column; a band's label prints in a data cell (C7-rt-ord-summ-no-viewer-desk.png).
+        await create({ lines: [LINES[0]] });
+        await scoped(page, code);
+        await runReport(page, 'Sales Report');
+        const headers = (await page.locator('table.rp-grid thead th').allTextContents()).map((t) =>
+          t.trim(),
+        );
+        assert(!headers.includes('Band'), `no Band column: ${headers.join(' | ')}`);
+        const lines = await page
+          .locator('table.rp-grid tbody tr, table.rp-grid tfoot tr')
+          .evaluateAll((trs) =>
+            trs.map((tr) => ({
+              band: (tr.getAttribute('data-band') ?? '').trim(),
+              cells: [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+            })),
+          );
+        assert(lines.length > 0, 'the report prints lines');
+        for (const line of lines) {
+          // The Sales Bill print column is the only extra cell; Sales Report has none.
+          assert.equal(line.cells.length, headers.length, `one cell per caption: ${line.cells}`);
+          if (['voucher', 'line', 'sub'].includes(line.band))
+            assert(!line.cells.includes(line.band), `no internal band name in ${line.cells}`);
+          else if (line.band)
+            assert(line.cells.includes(line.band), `${line.band} prints in a data cell`);
+        }
+        return {
+          observation: `City, Area and Employ list 55 seeded values each; grid ${headers.length} captions, no Band`,
+          expected: { listed, bandColumn: false },
+        };
+      });
+    } finally {
+      await cleanup();
+    }
+  },
 });
 export const salesReport = {
   feature: 'sales-report',
@@ -1205,6 +1299,13 @@ export const salesReport = {
       'read-only',
       'MDI_FORM.cs:8901-8910; RP_ALL.cs:6676-6698, 7195-7198 (From = system date), 4364-4378',
       'Reports nav opens the dedicated screen; From and To default to today; lc Code shows the session location and is locked unless it is 00; Employ and Select Book are visible, State is not (Lite); the thirteen Lite buttons in desktop order; refused by the API for a user without the Sales Report right',
+    ),
+    C(
+      'grid.labels-and-every-list-value',
+      'T04',
+      'read-only',
+      'RP_ALL.cs:6998-7070 (City / Area GROUP BY, every EMP_MAST row; U156); C7-rt-ord-summ-no-viewer-desk.png (no column of band names; U155)',
+      'City, Area and Employ list every value (55 seeded each, past the old 50 cap); the report grid has no Band column and a band label prints in a data cell',
     ),
     C(
       'filters.one-at-a-time',

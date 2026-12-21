@@ -422,16 +422,29 @@ async function runMode(page, mode, { from = FROM, to = isoToday(), ...filters } 
   return { response, query: new URL(response.url()).searchParams, body };
 }
 
+/**
+ * The grid as rows of text. U155: the screen has no Band column (a band's label prints in its first empty data cell);
+ * the band name each line carries in `data-band` leads every row here, under a synthetic "Band" header, so the cases
+ * can still pick a line by its band.
+ */
 async function readGrid(page) {
-  const headers = await page.locator('table.grid thead th').allTextContents();
+  const headers = ['Band', ...(await page.locator('table.grid thead th').allTextContents())];
   const rows = await page
     .locator('table.grid tbody tr')
     .evaluateAll((trs) =>
-      trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
+      trs.map((tr) => [
+        (tr.getAttribute('data-band') ?? '').trim(),
+        ...[...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+      ]),
     );
   const footer = await page
-    .locator('table.grid tfoot tr td')
-    .evaluateAll((tds) => tds.map((td) => td.textContent.trim()));
+    .locator('table.grid tfoot tr')
+    .evaluateAll((trs) =>
+      trs.flatMap((tr) => [
+        (tr.getAttribute('data-band') ?? '').trim(),
+        ...[...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+      ]),
+    );
   return { headers, rows, footer };
 }
 
@@ -1906,6 +1919,88 @@ export const approvalReportRp = {
       {
         expected: { afterIssue: [1, 0, 1], afterSale: [1, 1, 0], afterDelete: [1, 0, 1] },
         observe: observeCurrent,
+      },
+    ),
+    C(
+      'grid.labels-and-every-list-value',
+      'T04',
+      'read-only',
+      `RP_ALL.cs:7019 {{SELECT AC_CITY FROM AC_MAST WHERE CO_CODE = '" + DC_Main.MCo_code + "' GROUP BY AC_CITY ORDER BY AC_CITY}}, :7053 AC_AREA (U156); C7-rt-ord-summ-no-viewer-desk.png (no column of band names, U155)`,
+      async (ctx) => {
+        const codes = Array.from({ length: 55 }, (_, i) => `U156${String(i + 1).padStart(2, '0')}`);
+        const cleanup = () =>
+          ctx.rows(
+            `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" = ANY($2::text[])`,
+            codes,
+          );
+        await cleanup();
+        try {
+          for (const code of codes)
+            await ctx.rows(
+              `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_CITY","AC_AREA")
+               VALUES($1,'01','01',$2,$2,$3,$4)`,
+              code,
+              `ZZ CITY ${code}`,
+              `ZZ AREA ${code}`,
+            );
+          const page = await openReport(ctx);
+          await page.setViewportSize({ width: 1366, height: 768 });
+          for (const [caption, mark] of [
+            ['City', 'ZZ CITY '],
+            ['Area', 'ZZ AREA '],
+          ])
+            await page.waitForFunction(
+              ([label, want]) => {
+                const box = document.querySelector(`[aria-label="${label}"]`);
+                const id = box?.getAttribute('list');
+                const options = id
+                  ? document.querySelectorAll(`#${CSS.escape(id)} option`)
+                  : (box?.querySelectorAll('option') ?? []);
+                return [...options].filter((o) => o.value.startsWith(want)).length >= 55;
+              },
+              [caption, mark],
+              { timeout: 10000 },
+            );
+          return await withFixture(ctx, async () => {
+            await runMode(page, 'inout', { Book: BOOK });
+            const headers = (await page.locator('table.grid thead th').allTextContents()).map((t) =>
+              t.trim(),
+            );
+            assert(!headers.includes('Band'), `no Band column: ${headers.join(' | ')}`);
+            const lines = await page
+              .locator('table.grid tbody tr, table.grid tfoot tr')
+              .evaluateAll((trs) =>
+                trs.map((tr) => ({
+                  band: (tr.getAttribute('data-band') ?? '').trim(),
+                  cells: [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+                })),
+              );
+            for (const line of lines) {
+              assert.equal(
+                line.cells.length,
+                headers.length,
+                `one cell per caption: ${line.cells}`,
+              );
+              if (['voucher', 'line', 'sub'].includes(line.band))
+                assert(!line.cells.includes(line.band), `no internal band name in ${line.cells}`);
+              else if (line.band)
+                assert(line.cells.includes(line.band), `${line.band} prints in a data cell`);
+            }
+            const total = lines[lines.length - 1];
+            assert.equal(total.band, 'Grand Total :');
+            assert(
+              total.cells.includes('Grand Total :'),
+              'the grand-total caption prints in a data cell',
+            );
+            await ctx.shot(page, 'approval-report-grid-no-band-column');
+            return {
+              observation: `City and Area list 55 seeded values; grid ${headers.length} captions, no Band`,
+              expected: { listed: { City: 55, Area: 55 }, bandColumn: false },
+            };
+          });
+        } finally {
+          await cleanup();
+        }
       },
     ),
     dbLayer(

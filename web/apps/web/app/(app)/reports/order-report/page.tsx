@@ -18,15 +18,23 @@ import { type OrderReportMode } from './types';
 import { setDate } from '../approval-report/types';
 import { orderQuery, useOrderReport } from './useOrderReport';
 
-/** PanelOrder captions verbatim, including the trailing space and the space after & (RP_ALL.cs:5360 etc.). */
-const BUTTONS: ReadonlyArray<{ mode: OrderReportMode; caption: string }> = [
-  { mode: 'report', caption: '&Order Report' },
-  { mode: 'advance', caption: '&Order Advance' },
-  { mode: 'adjust', caption: '&Order Adjust' },
-  { mode: 'with-bill', caption: '&Order Wise Bill ' },
-  { mode: 'pending', caption: '&Making Panding' },
-  { mode: 'summary', caption: '& Making Summ' },
-  { mode: 'bill-wise', caption: 'Bill Wise Adjust' },
+/**
+ * The six PanelOrder buttons of the Lite build in TabIndex order, captions verbatim incl. the space after & (NextDm
+ * RP_ALL.cs:5150-5318; `C7-order-open-desk.png`). U154: `&Bill Wise Adjust` is btnOrdWithBill → OrdAdjBillWise
+ * (:5240, :9659-9723); the Jun-2026 extra button is not in the Lite build. Rows as the desktop lays them out: three,
+ * two, one (Location y 24 / 79 / 132).
+ */
+const BUTTON_ROWS: ReadonlyArray<ReadonlyArray<{ mode: OrderReportMode; caption: string }>> = [
+  [
+    { mode: 'report', caption: '&Order Report' },
+    { mode: 'advance', caption: '&Order Advance' },
+    { mode: 'adjust', caption: '&Order Adjust' },
+  ],
+  [
+    { mode: 'with-bill', caption: '&Bill Wise Adjust' },
+    { mode: 'pending', caption: '&Making Panding' },
+  ],
+  [{ mode: 'summary', caption: '& Making Summ' }],
 ];
 
 /** cboItemTyp items for every caption but Scheme Report (RP_ALL.cs:7097-7104); the combo is dead here (D8). */
@@ -129,15 +137,16 @@ export default function OrderReportPage() {
       get<HelpRow[]>(`/lookup/order-customers?q=${encodeURIComponent(term)}&limit=50`),
     [],
   );
-  // The City and Area combos load the distinct AC_MAST values once, when the form opens (RP_ALL.cs:7019, :7053).
+  // The City and Area combos load the distinct AC_MAST values once, when the form opens (RP_ALL.cs:7019, :7053),
+  // every value (U156: help=Y, no LIMIT).
   useEffect(() => {
     let live = true;
     const distinct = (rows: Array<{ code: unknown }>) =>
       [...new Set(rows.map((row) => String(row.code ?? '').trim()).filter(Boolean))].sort();
-    get<Array<{ code: unknown }>>('/lookup/cities?limit=50')
+    get<Array<{ code: unknown }>>('/lookup/cities?help=Y')
       .then((rows) => live && setCities(distinct(rows)))
       .catch(() => undefined);
-    get<Array<{ code: unknown }>>('/lookup/areas?limit=50')
+    get<Array<{ code: unknown }>>('/lookup/areas?help=Y')
       .then((rows) => live && setAreas(distinct(rows)))
       .catch(() => undefined);
     return () => {
@@ -263,27 +272,35 @@ export default function OrderReportPage() {
               </select>
             </div>
           </div>
-          <div className="row" data-panel="order" style={{ marginTop: 10 }}>
-            {BUTTONS.map((button) => (
-              <button
-                key={button.mode}
-                type="button"
-                className="ghost"
-                {...mnemonicProps(button.caption)}
-                ref={button.mode === 'summary' ? summaryButton : undefined}
-                disabled={report.busy}
-                onClick={() => {
-                  if (button.mode === 'summary') {
-                    const built = orderQuery('summary', filters, false, lcCode);
-                    setValidationError(built.error ?? '');
-                    if (!built.error) setPrompt(true);
-                  } else {
-                    void runMode(button.mode);
-                  }
-                }}
+          <div data-panel="order" style={{ marginTop: 10 }}>
+            {BUTTON_ROWS.map((buttons, rowIndex) => (
+              <div
+                key={rowIndex}
+                className="row"
+                style={{ justifyContent: 'center', marginTop: rowIndex ? 6 : 0 }}
               >
-                <MnemonicCaption caption={button.caption} />
-              </button>
+                {buttons.map((button) => (
+                  <button
+                    key={button.mode}
+                    type="button"
+                    className="ghost"
+                    {...mnemonicProps(button.caption)}
+                    ref={button.mode === 'summary' ? summaryButton : undefined}
+                    disabled={report.busy}
+                    onClick={() => {
+                      if (button.mode === 'summary') {
+                        const built = orderQuery('summary', filters, false, lcCode);
+                        setValidationError(built.error ?? '');
+                        if (!built.error) setPrompt(true);
+                      } else {
+                        void runMode(button.mode);
+                      }
+                    }}
+                  >
+                    <MnemonicCaption caption={button.caption} />
+                  </button>
+                ))}
+              </div>
             ))}
           </div>
           <div className="row" style={{ marginTop: 8 }}>

@@ -566,6 +566,23 @@ export const purchaseReport = {
           0,
         );
         assert.ok((await reportRows(page).count()) > 0, 'group bands print');
+        // U155: no Band column (C7-rt-ord-summ-no-viewer-desk.png); a group band's label prints in a data cell.
+        const heads = await reportGrid(page).locator('thead th').allTextContents();
+        assert(
+          heads.every((h) => h.trim() !== '' && h.trim() !== 'Band'),
+          `no Band column: ${heads.join(' | ')}`,
+        );
+        const bands = await reportRows(page).evaluateAll((trs) =>
+          trs.map((tr) => ({
+            band: (tr.getAttribute('data-band') ?? '').trim(),
+            cells: [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+          })),
+        );
+        for (const line of bands) {
+          assert.equal(line.cells.length, heads.length, `one cell per caption: ${line.cells}`);
+          if (line.band && !['voucher', 'line', 'sub'].includes(line.band))
+            assert(line.cells.includes(line.band), `${line.band} prints in a data cell`);
+        }
         downstream.group = await reportText(page);
         return {
           observation: `purchase ${vchNo} appears in five voucher-printing data-grid variants; Group Purc prints group sums only`,

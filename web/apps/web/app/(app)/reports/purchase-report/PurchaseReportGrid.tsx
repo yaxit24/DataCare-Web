@@ -1,4 +1,5 @@
 'use client';
+import { labelRow } from '../../../../lib/rpAllLabel';
 import type { ColumnKind, PurchaseColumn, PurchaseLine, PurchaseResult } from './types';
 
 const DIGITS: Partial<Record<ColumnKind, number>> = { money: 2, rate: 2, weight: 3, pcs: 0 };
@@ -52,7 +53,7 @@ function cellText(slot: Slot, line: PurchaseLine): string {
 
 /**
  * The Purchase Rpt grid: the server's printed lines, band by band, with the voucher totals of the selection under
- * them. Group and total lines carry their label in the first column.
+ * them. U155: no Band column; a group or total line prints its label in its first empty data cell (rpAllLabel.ts).
  */
 export function PurchaseReportGrid({ result }: { result: PurchaseResult }) {
   const slots = slotsOf(result.columns);
@@ -61,7 +62,6 @@ export function PurchaseReportGrid({ result }: { result: PurchaseResult }) {
     <table className="grid" data-testid="purchase-report-grid">
       <thead>
         <tr>
-          <th aria-label="Band" />
           {slots.map((slot) => (
             <th key={slot.header} className={slot.numeric ? 'num' : undefined}>
               {slot.header}
@@ -77,12 +77,15 @@ export function PurchaseReportGrid({ result }: { result: PurchaseResult }) {
             <tr
               key={index}
               className={isRow ? `lvl-${kind}` : `band-${kind}`}
+              data-band={isRow ? kind : (line._band ?? '')}
               style={!isRow || kind === 'voucher' ? { fontWeight: 600 } : undefined}
             >
-              <td>{isRow ? '' : (line._band ?? '')}</td>
-              {slots.map((slot) => (
-                <td key={slot.header} className={slot.numeric ? 'num' : undefined}>
-                  {cellText(slot, line)}
+              {labelRow(
+                isRow ? '' : line._band,
+                slots.map((slot) => cellText(slot, line)),
+              ).map((value, cell) => (
+                <td key={slots[cell]!.header} className={slots[cell]!.numeric ? 'num' : undefined}>
+                  {value}
                 </td>
               ))}
             </tr>
@@ -90,7 +93,7 @@ export function PurchaseReportGrid({ result }: { result: PurchaseResult }) {
         })}
         {result.table.lines.length === 0 && (
           <tr>
-            <td colSpan={slots.length + 1} className="muted">
+            <td colSpan={slots.length} className="muted">
               No purchases for the selected filters.
             </td>
           </tr>
@@ -98,7 +101,7 @@ export function PurchaseReportGrid({ result }: { result: PurchaseResult }) {
       </tbody>
       <tfoot>
         <tr data-testid="purchase-report-selection">
-          <td colSpan={slots.length + 1}>
+          <td colSpan={slots.length}>
             <strong>Voucher totals</strong> Vouchers {s.voucherCount} · Net Amt {money(s.netAmt)} ·
             Tax {money(s.taxAmt)} · Bill Total {money(s.totAmt)}
             {s.fine !== null && <> · Fine {weight(s.fine)}</>}
