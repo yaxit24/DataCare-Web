@@ -498,8 +498,10 @@ export default function BooksPage() {
               onKeyDown: enterTo(() => refs.vchSeries.current?.focus()),
             })}
             {box('vchSeries', 'Vch Serice', 15, 150, {
+              // tVchSer_KeyDown (NextDm MS_BOOK.cs:3017-3027): Enter enters the slot grid only when it has rows
+              // (MSG.Rows > 1); with no slot rows it does nothing and the cursor stays (Win2 U274).
               onKeyDown: enterTo(() => {
-                if (!gridHandle.current?.start()) refs.trfrBook.current?.focus();
+                gridHandle.current?.start();
               }),
             })}
             {box('trfrBook', 'Trfr Book', 5, 70, {

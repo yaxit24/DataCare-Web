@@ -188,19 +188,19 @@ function DetailGrid({
             {showParty && <td>{r.party ?? ''}</td>}
             <td className="num">{money(r.crAmt)}</td>
             <td className="num">{money(r.drAmt)}</td>
-            <td className="num">{money(Math.abs(r.balAmt))}</td>
+            <td className="num">{money(r.balAmt)}</td>
             <td>{r.amtSide}</td>
             {gold && (
               <>
                 <td className="num">{wt(r.crGold)}</td>
                 <td className="num">{wt(r.drGold)}</td>
-                <td className="num">{wt(Math.abs(r.balGold))}</td>
+                <td className="num">{wt(r.balGold)}</td>
                 <td>{r.goldSide}</td>
               </>
             )}
             <td className="num">{wt(r.crSilver)}</td>
             <td className="num">{wt(r.drSilver)}</td>
-            <td className="num">{wt(Math.abs(r.balSilver))}</td>
+            <td className="num">{wt(r.balSilver)}</td>
             <td>{r.silverSide}</td>
             <td>{r.remark ?? ''}</td>
           </tr>

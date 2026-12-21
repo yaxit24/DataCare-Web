@@ -249,8 +249,9 @@ describe('route policy registry', () => {
     // 923 + 9 = 932.
     // B249 adds the Approval Isu tag pick's rate from the rate master (TR_APR_ISU.cs:5073-5111): GET /tour/tag-rate:
     // 932 + 1 = 933.
-    expect(routes).toHaveLength(933);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(933);
+    // WP-A1 (U136) adds the Tag Stock opening It Type GET /reports/tag-stock/defaults (RP_TAG.cs:3584): 933 + 1 = 934.
+    expect(routes).toHaveLength(934);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(934);
 
     const policies = routes.map((route) => ({
       ...route,

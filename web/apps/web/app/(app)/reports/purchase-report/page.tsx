@@ -1,8 +1,13 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { LookupPicker } from '../../../../components/LookupPicker';
+import {
+  DesktopDateInput,
+  type DesktopDateInputHandle,
+} from '../../../../components/DesktopDateInput';
 import { focusNext } from '../../../../components/focus';
 import {
   MnemonicCaption,
@@ -48,6 +53,9 @@ export default function PurchaseReportPage() {
   const r = usePurchaseReport(scope.lcCode);
   const { filters, setFilters, options, result, error, busy } = r;
   const panelRef = useRef<HTMLDivElement>(null);
+  const toDate = useRef<DesktopDateInputHandle>(null);
+  // Cancel blanks the date masks (CLEAR_DATA); the boxes are drawn again so their text follows.
+  const [cleared, setCleared] = useState(0);
   // Alt + a caption's underlined letter clicks the next button with it after the focus, in tab order (U127).
   useReportMnemonics(panelRef);
 
@@ -74,18 +82,21 @@ export default function PurchaseReportPage() {
     if (e.key !== 'Enter') return;
     const target = e.target as HTMLElement;
     if (target instanceof HTMLButtonElement) return;
+    // The date boxes run SetDate on Enter themselves and move on only when it accepts (mFromDt/mToDt_KeyDown,
+    // RP_ALL.cs:7442-7470).
+    if (target.id === fieldId('from') || target.id === fieldId('to')) return;
     e.preventDefault();
+    // tItCode_KeyDown: Enter on a blank Pr Code goes to City (RP_ALL.cs:7436-7439).
+    if (target.id === fieldId('product') && !filters.prCode.trim()) {
+      document.getElementById(fieldId('city'))?.focus();
+      return;
+    }
     if (target.id === fieldId('item-type')) {
       panelRef.current?.querySelector<HTMLButtonElement>('[data-panel="purc"] button')?.focus();
       return;
     }
     focusNext(target, panelRef.current ?? undefined);
   };
-
-  const set = <K extends keyof PurchaseFilters>(key: K) => ({
-    value: filters[key] as string,
-    onChange: (v: PurchaseFilters[K]) => setFilters({ [key]: v } as Partial<PurchaseFilters>),
-  });
 
   const lookup = (spec: (typeof LOOKUPS)[number]) => (
     <div className="field" key={spec.id}>
@@ -139,22 +150,31 @@ export default function PurchaseReportPage() {
       <h1>Purchase Rpt</h1>
       <div className="panel" ref={panelRef} onKeyDown={onEnter}>
         <div className="row">
+          {/* The masked dd/MM/yyyy boxes with SetDate on Enter (U08; mFromDt/mToDt_KeyDown, RP_ALL.cs:7442-7470). */}
           <div className="field">
-            <label htmlFor={fieldId('from')}>From</label>
-            <input
+            <DesktopDateInput
+              key={'from-' + cleared}
               id={fieldId('from')}
-              type="date"
-              value={set('fromDate').value}
-              onChange={(e) => set('fromDate').onChange(e.target.value)}
+              label="From"
+              coYear={scope.coYear}
+              value={filters.fromDate}
+              onChange={(iso) => setFilters({ fromDate: iso })}
+              onAdvance={() => toDate.current?.focus()}
             />
           </div>
           <div className="field">
-            <label htmlFor={fieldId('to')}>To</label>
-            <input
+            <DesktopDateInput
+              key={'to-' + cleared}
+              ref={toDate}
               id={fieldId('to')}
-              type="date"
-              value={set('toDate').value}
-              onChange={(e) => set('toDate').onChange(e.target.value)}
+              label="To"
+              coYear={scope.coYear}
+              value={filters.toDate}
+              onChange={(iso) => setFilters({ toDate: iso })}
+              onAdvance={() => {
+                const next = document.getElementById(fieldId('to'));
+                if (next) focusNext(next, panelRef.current ?? undefined);
+              }}
             />
           </div>
           {lookup(lookupOf('location'))}
@@ -214,6 +234,7 @@ export default function PurchaseReportPage() {
             {...mnemonicProps('&Cancel')}
             onClick={() => {
               r.clear();
+              flushSync(() => setCleared((n) => n + 1));
               document.getElementById(fieldId('from'))?.focus();
             }}
           >

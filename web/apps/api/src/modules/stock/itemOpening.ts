@@ -409,12 +409,12 @@ export async function saveItemOpening(
     }
     for (const { srNo, itCode, row, oth } of lines) {
       if (carried.has(itCode)) continue;
-      // Ac_Stock.Itm_Opbl_Stk (Ac_Stock.cs:11-21). The decompiled source writes SR_NO 1 and ISR_NO = A.SR_NO; the
-      // desktop's own rows (72 in the migrated data) carry SR_NO = A.SR_NO and ISR_NO 1, and the web follows the data.
+      // Ac_Stock.Itm_Opbl_Stk (NextDm Ac_Stock.cs:15, :17): SR_NO = the line's SR_NO, ISR_NO 1 for data type A and 2
+      // for B (the unified copy swaps the two; the desktop's own rows, 72 in the migrated data, follow NextDm).
       await insertRowTx(tx, 'MAIN_STOCK', input.scope.tenantId, {
         ...key,
         SR_NO: srNo,
-        ISR_NO: 1,
+        ISR_NO: openingDataType(input.scope.dataType) === 'B' ? 2 : 1,
         VCH_DATE: stockDate,
         STK_DATE: isoDay(stockDate),
         VCH_TYPE,
