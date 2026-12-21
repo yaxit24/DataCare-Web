@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ApiError, getDownload } from '../../../lib/api';
 import { BackupRestorePanel } from '../../../components/BackupRestorePanel';
 
@@ -8,6 +8,7 @@ const DESTINATION = 'Browser Save dialog';
 
 export default function BackupPage() {
   const pathname = usePathname();
+  const router = useRouter();
   const [destinationSelected, setDestinationSelected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -75,7 +76,16 @@ export default function BackupPage() {
   }
 
   return (
-    <div onKeyDown={(event) => event.key === 'Escape' && cancel()}>
+    // UT_BKP_KeyDown: Esc closes the form (UT_BKP.cs:1162-1168); the bar's E&xit does the same (BtnExit_Click
+    // :1126-1135; its Application.Exit branch runs only after the MDI "take backup now" prompt, which the web has not).
+    <div
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || busyRef.current) return;
+        if (document.querySelector('[role="dialog"]')) return;
+        event.preventDefault();
+        router.back();
+      }}
+    >
       <h1>Backup Data</h1>
       <aside className="msg err" aria-label="Backup recovery limitation">
         <strong>Please note:</strong> This file is a copy of your company&apos;s data for
@@ -117,6 +127,15 @@ export default function BackupPage() {
           </button>
           <button type="button" className="ghost" onClick={cancel} disabled={busy}>
             Cancel
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            data-mnemonic="exit"
+            onClick={() => router.back()}
+            disabled={busy}
+          >
+            E<u>x</u>it
           </button>
         </div>
         {message && (

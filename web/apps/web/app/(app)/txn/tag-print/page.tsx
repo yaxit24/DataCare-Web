@@ -169,6 +169,23 @@ const HM_COLS: Col[] = [
   col('krCode', 'KrCode', 72),
   col('lbrPrc', 'Lbr%', 76, 'right'),
 ];
+/** One COL_MAST row of BOOK_NAME 'TAG_DETL' (GET /stock/tag-print-screen). */
+type ColumnSetting = { name: string; newName: string; visible: boolean };
+/**
+ * U267: MSG_CLEAR then reads the company column setup for every column (UT_TAG_PRINT.cs:2035-2052): the first
+ * `BOOK_NAME = 'TAG_DETL' AND COL_NAME = <caption>` row (a DataView RowFilter, dataView[0]) with YES_NO = 'N' makes the
+ * width 0, and its COL_NEW_NAME becomes the caption. A caption with no row stays (Sr, Y/N, GrWt, NetWt, KrCode).
+ */
+function tagPrintColumns(base: readonly Col[], settings: readonly ColumnSetting[]): Col[] {
+  const first = new Map<string, ColumnSetting>();
+  for (const setting of settings) if (!first.has(setting.name)) first.set(setting.name, setting);
+  return base
+    .filter((column) => first.get(column.title)?.visible !== false)
+    .map((column) => {
+      const setting = first.get(column.title);
+      return setting ? { ...column, title: setting.newName } : column;
+    });
+}
 const HM_EDITABLE = new Set([
   'hmId0',
   'hmWt0',
@@ -224,6 +241,7 @@ export default function TagPrintPage() {
   const [files, setFiles] = useState<string[]>([]);
   const [file, setFile] = useState('');
   const [itemTypes, setItemTypes] = useState<string[]>([]);
+  const [columnSetup, setColumnSetup] = useState<ColumnSetting[]>([]);
   const [itemType, setItemType] = useState('');
   const [rights, setRights] = useState<Rights | null>(null);
   const [book, setBook] = useState('');
@@ -281,7 +299,9 @@ export default function TagPrintPage() {
           itemTypes: string[];
           itemType: string;
           rights: Rights;
+          columns?: ColumnSetting[];
         }>('/stock/tag-print-screen');
+        setColumnSetup(s.columns ?? []);
         setFiles(s.files);
         setFile(s.defaultFile);
         setItemTypes(s.itemTypes);
@@ -331,7 +351,10 @@ export default function TagPrintPage() {
     focus('book');
   }
 
-  const cols = hm ? HM_COLS : NORMAL_COLS;
+  const cols = useMemo(
+    () => tagPrintColumns(hm ? HM_COLS : NORMAL_COLS, columnSetup),
+    [hm, columnSetup],
+  );
   // A typed tag that was not found has no ItCode and is not a row to print.
   const filled = useMemo(() => rows.filter((r) => r.tagNo && r.itCode), [rows]);
   const itemName = rows[current]?.itName ?? '';

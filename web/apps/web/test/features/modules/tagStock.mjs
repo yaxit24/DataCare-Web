@@ -98,8 +98,10 @@ const tagStockCases = [
     'RP_TAG.cs:3711-3714 From and To = the system date, focus in From; :3642 RptType Tag Wise; :3627 It Type list; button captions Stock Tag, In Tag, Out Tag, Mrp Tag, Apr Pending, All Tag.',
     async (ctx) => {
       const { page } = await ctx.session();
-      await openScreen(page);
+      await openScreen(page, { keepItType: true });
       const today = ui(businessToday());
+      // NextDm RP_TAG.cs:3584-3591: It Type opens on Gold for a gold company (CO_MAST.METAL_TYPE G or blank).
+      assert.equal(await page.getByLabel('It Type', { exact: true }).inputValue(), 'G');
       assert.equal(await page.getByLabel('From', { exact: true }).inputValue(), today);
       assert.equal(await page.getByLabel('To', { exact: true }).inputValue(), today);
       assert.equal(await page.evaluate(() => document.activeElement?.id), 'ts-from');
@@ -468,8 +470,11 @@ const tagStockCases = [
         await page.getByTestId('tag-stock-grid').evaluate((el) => el === document.activeElement),
         true,
       );
-      // Cancel clears the grid and the selectors and focuses From (Alt+C).
+      // Cancel = CLEAR_DATA (NextDm RP_TAG.cs:3668-3692): clears the grid and the form's TextBoxes and focuses From;
+      // the It Type, RptType and Size combos and the search box keep their values.
       await page.getByLabel('TagNo', { exact: true }).fill('X1');
+      await page.getByLabel('It Type', { exact: true }).selectOption('S');
+      const searchBefore = await page.getByLabel('Search', { exact: true }).inputValue();
       await page.keyboard.press('Alt+c');
       await page.waitForFunction(() => !document.querySelector('[data-testid="tag-stock-grid"]'));
       assert.equal(
@@ -481,6 +486,16 @@ const tagStockCases = [
         await page.evaluate(() => document.activeElement?.id),
         'ts-from',
         'Cancel focuses From',
+      );
+      assert.equal(
+        await page.getByLabel('It Type', { exact: true }).inputValue(),
+        'S',
+        'Cancel keeps It Type',
+      );
+      assert.equal(
+        await page.getByLabel('Search', { exact: true }).inputValue(),
+        searchBefore,
+        'Cancel keeps the search text',
       );
       // Escape leaves the screen.
       await page.goto('/');

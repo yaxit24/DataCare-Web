@@ -101,10 +101,31 @@ export default function GstReportPage() {
               coYear={coYear}
               value={filters.toDate}
               onChange={(iso) => setFilters({ toDate: iso })}
-              onAdvance={() =>
-                document.querySelector<HTMLInputElement>('input[aria-label="Book"]')?.focus()
-              }
+              onAdvance={() => document.getElementById('gst-section')?.focus()}
             />
+          </div>
+          {/* Tab order (NextDm RP_GST.cs:1238, :1178, :1212, :1349): Section Type 2, Book 3, Party Code 4, Gstr 1 6; the
+              dates are 1178/1179, so Enter in To Date wraps to Section Type. */}
+          <div className="field" style={{ minWidth: 270 }}>
+            <label htmlFor="gst-section">Section Type</label>
+            <select
+              id="gst-section"
+              aria-label="Section Type"
+              value={filters.section}
+              onChange={(event) => setFilters({ section: event.target.value as GstSection })}
+              onKeyDown={(event) => {
+                // cboSectionType_KeyDown: Enter tabs on to Book (RP_GST.cs:1932-1938).
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                document.querySelector<HTMLInputElement>('input[aria-label="Book"]')?.focus();
+              }}
+            >
+              {SECTIONS.map((section) => (
+                <option key={section.value || 'blank'} value={section.value}>
+                  {section.label}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="field" style={{ minWidth: 150 }}>
             <label>Book</label>
@@ -117,36 +138,37 @@ export default function GstReportPage() {
               onPick={(row) => setFilters({ bookCode: String(row.code) })}
             />
           </div>
-          <div className="field" style={{ minWidth: 190 }}>
-            <label>Party</label>
+          <div
+            className="field"
+            style={{ minWidth: 190 }}
+            onKeyDown={(event) => {
+              // tAcCode_KeyDown tabs on (RP_GST.cs:1813-1818); tLcCode (TabIndex 5) is hidden in Lite, so the next stop
+              // is Gstr 1 (TabIndex 6). The box resolves its code and runs its own move first; when the focus is
+              // still in the box after that, it moves on to Gstr 1 (a help opened by an unknown code stays).
+              if (event.key !== 'Enter' || event.ctrlKey || event.altKey) return;
+              const input = event.target as HTMLElement;
+              setTimeout(() => {
+                if (document.activeElement !== input || document.querySelector('[role="dialog"]'))
+                  return;
+                document.getElementById('gst-run-gstr1')?.focus();
+              }, 50);
+            }}
+          >
+            <label>Party Code</label>
             <LookupPicker
               entity="accounts"
-              ariaLabel="Party"
+              ariaLabel="Party Code"
               value={filters.partyCode}
               resolveTypedCode
               onChange={(value) => setFilters({ partyCode: code(value) })}
               onPick={(row) => setFilters({ partyCode: String(row.code) })}
             />
           </div>
-          <div className="field" style={{ minWidth: 270 }}>
-            <label htmlFor="gst-section">Section Type</label>
-            <select
-              id="gst-section"
-              aria-label="Section Type"
-              value={filters.section}
-              onChange={(event) => setFilters({ section: event.target.value as GstSection })}
-            >
-              {SECTIONS.map((section) => (
-                <option key={section.value || 'blank'} value={section.value}>
-                  {section.label}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
         <div className="row" style={{ marginTop: 10 }}>
           <button
             type="button"
+            id="gst-run-gstr1"
             className="primary"
             disabled={report.busyView !== null}
             onClick={() => runView('gstr1')}

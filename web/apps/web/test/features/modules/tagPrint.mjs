@@ -2453,5 +2453,73 @@ export const tagPrint = {
           }
         }),
     ),
+    C(
+      'u267.column-setup-hides-ght-touch-west-fine',
+      'T17',
+      'read-only',
+      "U267: MSG_CLEAR reads the company column setup for every grid column (UT_TAG_PRINT.cs:2035-2052; COL_MAST BOOK_NAME 'TAG_DETL', DC_Main.cs:1676): YES_NO = 'N' gives the width 0 and COL_NEW_NAME the caption. The installer's company 01 rows (COL_MAST.json) mark GhtWt, Touch, West% and Fine N, so the Lite grid runs Sr, Y/N, TagNo, ItCode, Counter, Design, Size, Pcs, GrWt, NetWt, LCode, LbrRate, LbrAmt, OthAmt, Mrp, KrCode (Q-tagprint-2-desk.png; that company shows LCode). At 1366x768.",
+      async (ctx) => {
+        const rows = [
+          ['GhtWt', 'GhtWt', 'N'],
+          ['Touch', 'Touch', 'N'],
+          ['West%', 'West%', 'N'],
+          ['Fine', 'Fine', 'N'],
+          ['LCode', 'LCode', 'Y'],
+          ['LbrRate', 'LbrRate', 'Y'],
+          ['Mrp', 'Mrp', 'Y'],
+        ];
+        const clear = () =>
+          exec(
+            ctx,
+            `DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='TAG_DETL'`,
+          );
+        await clear();
+        try {
+          for (const [name, caption, yesNo] of rows)
+            await exec(
+              ctx,
+              `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","COL_RPT","YES_NO")
+               VALUES ($1,'01','TAG_DETL',$2,$3,'N',$4)`,
+              name,
+              caption,
+              yesNo,
+            );
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          const headers = (
+            await page.getByTestId('tag-print-grid').locator('thead th').allInnerTexts()
+          ).map((t) => t.trim());
+          assert.deepEqual(headers, [
+            'Sr',
+            'Y/N',
+            'TagNo',
+            'ItCode',
+            'Counter',
+            'Design',
+            'Size',
+            'Pcs',
+            'GrWt',
+            'NetWt',
+            'LCode',
+            'LbrRate',
+            'LbrAmt',
+            'OthAmt',
+            'Mrp',
+            'KrCode',
+          ]);
+          const overflow = await page
+            .getByTestId('tag-print-grid')
+            .evaluate((t) => t.getBoundingClientRect().right <= window.innerWidth + 1);
+          await ctx.shot(page, 'grid');
+          return {
+            observation: `headers ${headers.join(', ')}; fits 1366: ${overflow}`,
+            expected: 'GhtWt, Touch, West% and Fine hidden by the column setup',
+          };
+        } finally {
+          await clear();
+        }
+      },
+    ),
   ],
 };

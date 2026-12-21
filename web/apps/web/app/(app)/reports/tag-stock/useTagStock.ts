@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, get, getDownload } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
 import { todayLocal } from '../../../../lib/localDate';
@@ -53,10 +53,25 @@ export function useTagStock() {
   const checkSeq = useRef(0);
   const ran = useRef<string | null>(null);
 
-  const setFilters = useCallback(
-    (patch: Partial<TagStockFilters>) => setFiltersState((f) => ({ ...f, ...patch })),
-    [],
-  );
+  /** Set once the operator picks an It Type, so a late defaults answer never overrides the choice. */
+  const itTypeTouched = useRef(false);
+  const setFilters = useCallback((patch: Partial<TagStockFilters>) => {
+    if (patch.itType !== undefined) itTypeTouched.current = true;
+    setFiltersState((f) => ({ ...f, ...patch }));
+  }, []);
+
+  // The form opens on Gold for a gold company, otherwise Silver (NextDm RP_TAG.cs:3584-3591, MsMetalType).
+  useEffect(() => {
+    let active = true;
+    void get<{ itType: string }>('/reports/tag-stock/defaults')
+      .then(({ itType }) => {
+        if (active && !itTypeTouched.current) setFiltersState((f) => ({ ...f, itType }));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   /** The query the report was asked with; null (and a message) when a date is not valid. */
   const queryFor = useCallback(
@@ -149,9 +164,19 @@ export function useTagStock() {
     setCheck(null);
   }, []);
 
-  /** Cancel: every selector back to its default and the grid cleared. */
+  /**
+   * Cancel = CLEAR_DATA (NextDm RP_TAG.cs:3668-3692): it blanks only the TextBoxes placed on the form itself (TagNo,
+   * PrCode, GrCode, ItCode, Book; :3027-3066) and sets both dates to today. The It Type, Rpt Type and Size combos and
+   * the search box (not a TextBox) keep their values.
+   */
   const reset = useCallback(() => {
-    setFiltersState(blankFilters());
+    setFiltersState((f) => ({
+      ...blankFilters(),
+      itType: f.itType,
+      rptType: f.rptType,
+      size: f.size,
+      search: f.search,
+    }));
     clearCheck();
     clearGrid();
   }, [clearCheck, clearGrid]);
