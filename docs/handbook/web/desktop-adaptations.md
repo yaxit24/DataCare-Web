@@ -2064,3 +2064,17 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   the voucher date's row of the item's group, else the rate view loaded at login (`DC_Main.RtView`, `MS_OPNCOMP.cs:1373-1392`).
   The web reads both in `GET /tour/tag-rate` with the rate view as the business day's rows, as Sales' tag scan does; the
   screen asks after the pick and works ItAmt / NetAmt from the answer.
+- **Ledger Report drill-down Bill column and Ledger Date (G118, B149).** The desktop fills the Bill / BillNo cell from a
+  DataView over PR_DATA, KR_DATA, MFG_DATA, SL_DATA, RATE_CUT_DATA filtered by book and voucher number only
+  (`RP_LEDR.cs:6891`, `:7098-7104`, `:7915-7919`), inside one year's database; the web keeps every year in one database,
+  so the bill is matched in the ledger line's own year as well (`accountLedgerDrill.ts`). The double click's From is
+  AC_MAST.LAST_DATE when it is after the year's opening (`:6691-6724`); the web reads the party master's dd/MM/yyyy text
+  (or an imported ISO date) and answers the moved From with the drill-down, which the From box takes.
+- **Approval Adj over every year (B154).** `btnAprUpdate_Click` (NextDm `MS_UPDATE.cs:8242-8270`) filters no year: in
+  the desktop that is the session year's database. The web keeps every year in one database and so re-marks the issue
+  lines and tags of every year of the company and location. The desktop's last UPDATE joins BAR_DETL on company, tag and
+  VCH_SRNO only, so it could mark a tag of the same number and serial in another location that its own reset never
+  clears; the web joins the location too.
+- **Data Backup Print right before the path (U162).** `BtnBkp_Click` reads the form's UserPrint before the path
+  (`UT_BKP.cs:1203-1212`); the web screen asks the session's rights (`GET /me`) when Backup is pressed, then checks the
+  destination, and the download route refuses again on its own.
