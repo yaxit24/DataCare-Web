@@ -690,19 +690,6 @@ export const cashBankReport = {
           assert.equal(cashBookReads(requests).length, beforePick, 'a help pick reads nothing');
           // ...and Enter on the code it filled reads the grid (:4723-4729).
           await Promise.all([reportResponse(page, 'bookCode=ZB1'), book.press('Enter')]);
-          // U159: CrDr is centred (DGV_DETL Columns[9] Alignment MiddleCenter, RP_CASH_BANK.cs:3207).
-          await page.setViewportSize({ width: 1366, height: 768 });
-          await page.locator('table[aria-label="Cash Bank"] tbody tr').first().waitFor();
-          const sides = await page.evaluate(() => {
-            const table = document.querySelector('table[aria-label="Cash Bank"]');
-            const index = [...table.querySelectorAll('thead th')].findIndex(
-              (th) => th.textContent.trim() === 'CrDr',
-            );
-            return [...table.querySelectorAll('tbody tr')].map(
-              (tr) => getComputedStyle(tr.children[index]).textAlign,
-            );
-          });
-          assert.ok(sides.length > 0 && sides.every((a) => a === 'center'), JSON.stringify(sides));
           // Esc closes the help with no pick and reads nothing; an unknown code opens it again.
           const reads = cashBookReads(requests).length;
           await book.press('F1');
@@ -1037,6 +1024,19 @@ export const cashBankReport = {
           await seedCashBox(ctx);
           const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
           await runCashBox(page);
+          // U159: CrDr is centred (DGV_DETL Columns[9] Alignment MiddleCenter, RP_CASH_BANK.cs:3207).
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await page.locator('table[aria-label="Cash Bank"] tbody tr').first().waitFor();
+          const sides = await page.evaluate(() => {
+            const table = document.querySelector('table[aria-label="Cash Bank"]');
+            const index = [...table.querySelectorAll('thead th')].findIndex(
+              (th) => th.textContent.trim() === 'CrDr',
+            );
+            return [...table.querySelectorAll('tbody tr')].map(
+              (tr) => getComputedStyle(tr.children[index]).textAlign,
+            );
+          });
+          assert.ok(sides.length > 0 && sides.every((a) => a === 'center'), JSON.stringify(sides));
           const [download] = await Promise.all([
             page.waitForEvent('download'),
             button(page, 'Excel').click(),
