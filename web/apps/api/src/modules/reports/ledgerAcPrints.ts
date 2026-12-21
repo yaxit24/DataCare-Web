@@ -243,7 +243,7 @@ export function acLedgerSheet(r: AcLedgerResult): XlsxSheet {
 
 // ----------------------------------------------------------------------------------------------- AcSummLdr
 
-export interface AcSummLdrLine {
+export interface AcSummLdrRow {
   acCode: string;
   acName: string;
   acGr: string;
@@ -269,13 +269,13 @@ export interface AcSummLdrResult {
   report: 'AcSummLdr';
   company: PrintCompany;
   title: string;
-  groups: Array<{ acGr: string; acGrName: string; lines: AcSummLdrLine[]; total: AcSummLdrSums }>;
+  groups: Array<{ acGr: string; acGrName: string; lines: AcSummLdrRow[]; total: AcSummLdrSums }>;
   total: AcSummLdrSums;
 }
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-const sumsOf = (lines: readonly AcSummLdrLine[]): AcSummLdrSums => {
-  const s = (g: (l: AcSummLdrLine) => number, dp: number) =>
+const sumsOf = (lines: readonly AcSummLdrRow[]): AcSummLdrSums => {
+  const s = (g: (l: AcSummLdrRow) => number, dp: number) =>
     round(
       lines.reduce((t, l) => t + g(l), 0),
       dp,
@@ -295,7 +295,7 @@ export function buildAcSummLdr(
   rows: readonly SummaryRow[],
   groupOf: ReadonlyMap<string, { acGr: string; acGrName: string; acName: string }>,
 ): Pick<AcSummLdrResult, 'groups' | 'total'> {
-  const lines: AcSummLdrLine[] = rows
+  const lines: AcSummLdrRow[] = rows
     .filter((r) => String(r.acCode ?? '').trim() !== '')
     .map((r) => {
       const g = groupOf.get(r.acCode);
@@ -313,7 +313,7 @@ export function buildAcSummLdr(
         crSilver: r.crSilver,
       };
     });
-  const map = new Map<string, AcSummLdrLine[]>();
+  const map = new Map<string, AcSummLdrRow[]>();
   for (const l of lines) map.set(l.acGr, [...(map.get(l.acGr) ?? []), l]);
   const groups = [...map.entries()]
     .sort((a, b) => byText(a[0], b[0]))
