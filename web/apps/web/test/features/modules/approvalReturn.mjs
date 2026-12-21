@@ -1032,7 +1032,12 @@ export const approvalReturn = {
         const returned = await createReturn(ctx, issue);
         const { page } = returned;
         await page.getByRole('dialog', { name: 'Print Menu' }).waitFor();
-        assert.equal(await label(page, 'Vch No').inputValue(), '', 'a new voucher number');
+        // CLEAR_DATA writes the book's next number into Vch No (TR_APR_ISU.cs:5697-5786, B244), at once, not later.
+        assert.equal(
+          await label(page, 'Vch No').inputValue(),
+          String(Number(returned.result.vchNo) + 1).padStart(5, '0'),
+          'a new voucher number',
+        );
         assert.equal(await label(page, 'TagNo line 1').inputValue(), '', 'empty lines');
         assert.equal(await page.getByTestId('approval-return-save').textContent(), 'Save');
         await ctx.shot(page, 'return-save-print-menu');

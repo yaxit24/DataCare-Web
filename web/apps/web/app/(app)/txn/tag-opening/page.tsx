@@ -913,6 +913,8 @@ export default function TagOpeningPage() {
         // U265: CLEAR_DATA (next Vch No, the date back to today, an empty grid), then BtnPrint_Click for the saved voucher
         // (TR_TAG_OPBL.cs:11133-11138). The web names the saved voucher and its tag numbers under the form (B34).
         newVoucher();
+        // B38: the box holds the next number at once, not blank until the book is read again (TR_TAG_OPBL CLEAR_DATA).
+        next.clear(saved.vchNo);
         setRes(saved);
         if (saved.notice) setNotice(saved.notice);
         if (canPrint) {
