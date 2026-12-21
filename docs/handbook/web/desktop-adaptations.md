@@ -2018,7 +2018,8 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   ("blank = full on credit") is not drawn in this layout.
 - **Year Create "Create Year" and Print on the shared bar (WP-S5, U04).** The desktop bar is Print, Save, Cancel, Delete, Exit
   (`MS_YEAR.cs:592-657`). The web's Save is captioned "Create Year" and sits in the shared bar with Print, Cancel and Exit
-  (Alt+P/S/C/X); Delete is not offered (see "Year Create Delete"). Company has New and Edit as lead buttons of the same bar.
+  (Alt+P/S/C/X); Delete is not offered (see "Year Create Delete"). Company has New and Edit as lead buttons of the same bar;
+  it opens, as the desktop does, on a blank new company (see "Company opens on a new company").
 - **Rate Unfixed only for UAE (WP-S5).** `chkRateUnFix` is invisible in the designer and shown only when `MCo_SName = "UAE"`
   (`TR_PURC_HM.cs:3703`, `:6941-6944`); the Purchase screen asks `GET /purchases/entry-helps` (`rateUnfixOffered`, from
   `CO_MAST.CO_SNAME`) and draws the box only then. A stored `RATE_UNFIX = 'Y'` still travels with the voucher.
@@ -2045,3 +2046,26 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   the voucher date's row of the item's group, else the rate view loaded at login (`DC_Main.RtView`, `MS_OPNCOMP.cs:1373-1392`).
   The web reads both in `GET /tour/tag-rate` with the rate view as the business day's rows, as Sales' tag scan does; the
   screen asks after the pick and works ItAmt / NetAmt from the answer.
+- **Company opens on a new company (U273).** As on the desktop, Load ends with `BtnCancel_Click` = `CLEAR_DATA` and the
+  cursor in Co Name (NextDm `MS_COMPANY.cs:5627-5628`, `:5633-5700`): add mode, the next Co Code (highest code + 1, two
+  digits), every box blank, Report Hader Company, Work Type Retail, Metal Type Gold; Cancel clears to the same state
+  (`:6641-6650`). The web keeps its New/Edit lead buttons (U04): a company of the list opens in view (the desktop's
+  double-click, `:6294-6299`, makes it editable at once) and Edit unlocks it. Lite still refuses to save a second company.
+- **Balance TrFr with no later year (U275).** The desktop says "There Are Not Found New Year Please Creat New Year And
+  Try...." on activation (NextDm `BtmSchm.cs:2033-2066`) and leaves every button live; the web does the same, with the
+  focus on "Ac Balence" (`:1334`, the desktop spelling). A button still asks its question; Yes then repeats the message
+  and sends nothing, where the desktop would run its statements against a year database that does not exist (Ac
+  Balence would first `UPDATE AC_MAST ... AC_MAIN_GR`). Nothing is written without a Transfer Year.
+- **Data Import behind Ctrl+O (U276).** The desktop hides Other → Data Import each time it builds the tab and shows it on
+  Ctrl+O (NextDm `MDI_FORM.cs:11707-11710`, `:12432-12436`). The web sidebar lists it after Ctrl+O and hides it again
+  when the operator leaves for another screen (the web has no tab to rebuild); a screen that owns Ctrl+O (Company's Co
+  Type unlock) keeps the key.
+- **User Create data types (U278).** The desktop form has no data-type controls (`MS_USER.cs` InitializeComponent
+  `:780-1298`, NextDm the same). Coordinator decision 21 Dec 2026: the Lite edition (code L) shows none, and a Lite user
+  is saved with the defaults (all types, default All); the other editions keep the per-user Data types A / B / All and
+  Default data type of the owner decision of 25 Nov 2026.
+- **Dash for zero on four RP_ALL prints (U270).** Crystal's per-field "show zero values as" is not in the extracted .rpt
+  XML, so the fields come from the Lite desktop prints (WIN2-QA-3 Q5-02): Purc Reg CASH / CARD / Kasar, Order Advance
+  Card / Chq / OldGold / Old Silver, Sales Item Wise Other and MRP (and Bill Date dd/MM/yy), Approval InOut Panding print
+  `-` (MRP rows nothing) where the desktop does (`zeroText` on the RP_ALL column). Totals whose zero the screens do not
+  show keep their number.
