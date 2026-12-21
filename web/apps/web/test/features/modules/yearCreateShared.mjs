@@ -70,13 +70,13 @@ export async function openBareCompany(ctx, slot) {
   await switchCompany(session.page, BARE.code);
   await exec(ctx, `DELETE FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2`, BARE.code);
   await session.page.goto('/masters/year-create');
-  await session.page.getByLabel('Year (CO_YEAR)', { exact: true }).waitFor();
+  await session.page.getByLabel('Create New Year', { exact: true }).waitFor();
   return session;
 }
 export const dropBareCompany = (ctx) => purgeCompany(ctx.owner, ctx.tenantId, BARE.code);
 
 export async function submitYear(page, year) {
-  await page.getByLabel('Year (CO_YEAR)', { exact: true }).fill(year);
+  await page.getByLabel('Create New Year', { exact: true }).fill(year);
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) => new URL(r.url()).pathname === '/api/years' && r.request().method() === 'POST',
