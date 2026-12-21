@@ -261,7 +261,8 @@ async function purchaseOne(page, line = LINE_W) {
     .waitFor();
   await supplier.press('Enter');
   // The Purchase screen's own row (U220: Oth Wt, West %, L Type ... between the weights and the rate).
-  await purchaseInvoiceSetup.fillLine(page, 0, line);
+  // B260: a new row starts WthStk N; the loose lot is stocked, so Y is typed (Ac_Stock.cs:140 moves only 'Y').
+  await purchaseInvoiceSetup.fillLine(page, 0, { withStock: 'Y', ...line });
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) => new URL(r.url()).pathname === '/api/purchases' && r.request().method() === 'POST',

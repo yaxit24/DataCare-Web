@@ -597,8 +597,9 @@ databaseDescribe('linked old-gold (URD) purchase', () => {
       );
       expect(removed).toEqual([{ lcCode: LC, coYear: YEAR, coBook: '043', vchNo }]);
 
-      // Both deletes leave only their DELETE_DATA audit (1 header + 1 line), and drop the hidden-number row.
-      expect(await counts('043', vchNo)).toEqual({ DELETE_DATA: 2 });
+      // The standalone delete leaves its DELETE_DATA audit (1 header + 1 line); the sale cascade writes none
+      // (B263, NextDm TR_SALE.cs:16159-16176). Both drop the hidden-number row.
+      expect(await counts('043', vchNo)).toEqual({});
       expect(await counts('043', standaloneNo)).toEqual({ DELETE_DATA: 2 });
       const [temp] = await owner.$queryRawUnsafe<any[]>(
         `SELECT count(*)::int n FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='043' AND "VCH_NO" IN ($2,$3)`,

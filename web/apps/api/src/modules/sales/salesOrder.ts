@@ -30,6 +30,7 @@ import {
   type SalesOrderDesignEvent,
 } from '@datacare/core';
 import { SaleValidationError } from './sales.js';
+import { assertOrderUnconsumedTx } from './orderDeleteRule.js';
 import * as pricing from './salesOrderPricing.js';
 import * as tenders from './salesOrderTender.js';
 import * as oldMetal from './salesOrderOldMetal.js';
@@ -1638,39 +1639,6 @@ export async function getSalesOrder(
   });
 }
 
-async function assertOrderUnconsumedTx(
-  tx: any,
-  scope: CompleteOrderScope,
-  voucherNo: string,
-): Promise<void> {
-  // ORD_* identify the source order; the allocation row's own book/year/location identify
-  // the later settlement voucher. A missing legacy dimension is unknown, so it can still
-  // block a possible match. An explicitly different dimension must not block another order
-  // merely because voucher numbers are reused across books, financial years or branches.
-  // A '+' row is the order's own advance (TR_SALE_ORD.cs:9503), not a use of it: the desktop counts only '-' rows as
-  // adjusted (AdjAmtR, :10092), so the '+' row alone never blocks.
-  const blocked: any[] = await tx.$queryRawUnsafe(
-    `SELECT 1 FROM "SL_ORD_DETL" d
-      WHERE d.tenant_id=$1 AND d."CO_CODE"=$2 AND d."LC_CODE"=$3
-        AND d."CO_YEAR"=$4 AND d."CO_BOOK"=$5 AND d."VCH_NO"=$6
-        AND (coalesce(d."TAG_SALE",'N')='Y' OR coalesce(d."TAG_GEN",'N')='Y'
-          OR coalesce(d."DESIGN_ISU",'N')='Y'
-          OR EXISTS (SELECT 1 FROM "SL_ORD_ADJ" a
-            WHERE a.tenant_id=d.tenant_id AND a."CO_CODE"=d."CO_CODE"
-              AND a."ORD_NO"=d."VCH_NO"
-              AND coalesce(a."ORD_SIGN",'')<>'+'
-              AND (nullif(trim(a."ORD_LC"),'') IS NULL OR trim(a."ORD_LC")=d."LC_CODE")
-              AND (nullif(trim(a."ORD_YRCD"),'') IS NULL OR trim(a."ORD_YRCD")=d."CO_YEAR")
-              AND (nullif(trim(a."ORD_DBCD"),'') IS NULL OR trim(a."ORD_DBCD")=d."CO_BOOK")))
-      LIMIT 1 FOR UPDATE OF d`,
-    ...orderParams(scope, voucherNo),
-  );
-  if (blocked.length)
-    throw new SaleValidationError(
-      'sales order cannot be edited — it has already been issued, tagged, delivered, or adjusted',
-    );
-}
-
 function prepareSalesOrderEdit(input: SalesOrderInput, requestedVoucherNo: number | string) {
   completeOrderScope(input.scope);
   const scope = input.scope;
@@ -1938,7 +1906,7 @@ async function runSalesOrderCancelTx(
   await assertPeriodOpen(tx, tenantId, {
     ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: header.VCH_DATE }] },
   });
-  await assertOrderUnconsumedTx(tx, scope, voucherNo);
+  await assertOrderUnconsumedTx(tx, scope, voucherNo, !salesOrderForm);
   const books: any[] = await tx.$queryRawUnsafe(
     `SELECT "BOOK_SNAME","BOOK_NAME" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 LIMIT 1`,
     tenantId,

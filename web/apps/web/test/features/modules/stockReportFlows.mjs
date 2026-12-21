@@ -28,10 +28,11 @@ export async function openPurchase(page, vchNo) {
 export async function editPurchase(page, vchNo, { date, pcs, gross, net }) {
   await openPurchase(page, vchNo);
   if (date) await chromeDate(page).fill(date);
+  // B260: column 3 of the purchase row is WthStk.
   for (const [n, value] of [
-    [3, pcs],
-    [4, gross],
-    [6, net],
+    [4, pcs],
+    [5, gross],
+    [7, net],
   ])
     if (value !== undefined) await lineCell(page, 0, n).fill(value);
   const [response] = await Promise.all([

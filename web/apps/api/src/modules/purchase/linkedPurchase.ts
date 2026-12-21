@@ -189,6 +189,7 @@ export async function deleteLinkedPurchaseTx(
   ref: LinkedPurchaseRef & { tenantId: string; coCode: string },
   link: SaleLink,
   deleteUser?: string,
+  options: { deleteAudit?: boolean } = {},
 ): Promise<{ reversed: true }> {
   const scope: VoucherScope = {
     tenantId: ref.tenantId,
@@ -203,6 +204,7 @@ export async function deleteLinkedPurchaseTx(
     tx,
     { scope, vchNo: voucherNo, deleteUser, expectedVersion },
     requireLink(link),
+    options,
   );
 }
 
@@ -219,6 +221,7 @@ export async function deleteLinkedPurchasesForSaleTx(
       { ...ref, tenantId: saleKey.tenantId, coCode: saleKey.coCode },
       saleKey,
       deleteUser,
+      { deleteAudit: false }, // B263: TR_SALE.cs:16159-16176 writes no DELETE_DATA for them
     );
   }
   return linked;
