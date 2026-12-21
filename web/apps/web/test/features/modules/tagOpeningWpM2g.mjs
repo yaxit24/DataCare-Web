@@ -308,8 +308,26 @@ export function tagOpeningWpM2gCases(h) {
               newName,
               yesNo,
             );
+          // The grid takes the company's column setup from GET /stock/tag-opening/setup after it opens; the Mrp cell is
+          // there before that answer, so wait for the answer and for the renamed caption before reading the headers.
+          const setupRead = page.waitForResponse(
+            (r) =>
+              r.request().method() === 'GET' &&
+              new URL(r.url()).pathname === '/api/stock/tag-opening/setup',
+          );
           await openScreen(page);
+          await setupRead;
           await page.getByLabel('Tag opening mrp row 1', { exact: true }).waitFor();
+          await page
+            .waitForFunction(
+              () =>
+                [...document.querySelectorAll('table.grid thead th')].some(
+                  (th) => th.textContent?.trim() === 'Sale Mrp',
+                ),
+              null,
+              { timeout: 8000 },
+            )
+            .catch(() => {});
           const configured = await mainHeaders(page);
           assert.deepEqual(configured, [
             'Item',
