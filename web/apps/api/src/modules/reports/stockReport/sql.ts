@@ -7,7 +7,7 @@ import type { Column, Dimension, StockFilters } from './parse.js';
  * Every fragment is a constant chosen by the dimension or column; every request value is pushed to `values`
  * and referenced as `$n`. Stock truth is the signed MAIN_STOCK movement (`ITM_SIGN`), never a BAR_DETL
  * snapshot. Nothing is written: the desktop's load-time UPDATEs (RP_STOCK.cs:3651-3653) and Trading UPDATE
- * (RP_STOCK.cs:4641) are replaced by COALESCE rules (NULL STK_DISPLAY = shown, NULL SAFE_NAME = MAIN, blank
+ * (RP_STOCK.cs:4641) are replaced by COALESCE rules (NULL STK_DISPLAY of an existing item = shown, NULL SAFE_NAME = MAIN, blank
  * counter = 001, blank item trading type = its group's).
  *
  * The rows added up are the year's MAIN_STOCK plus the openings Balance TrFr carries into it without posting them
@@ -123,8 +123,12 @@ function where(f: StockFilters, values: unknown[]): string {
     return `$${values.length}`;
   };
   const c: string[] = [];
-  // Items marked "not displayed in stock" are left out (RP_STOCK.cs:4284 `B.STK_DISPLAY <> 'N'`); NULL is shown.
-  c.push(`COALESCE(b."STK_DISPLAY", 'Y') <> 'N'`);
+  // Items marked "not displayed in stock" are left out (RP_STOCK.cs:4284 `B.STK_DISPLAY <> 'N'`). A NULL of an
+  // existing item is shown (the form's load backfills it to 'Y', NextDm RP_STOCK.cs:3639), but a movement whose item
+  // has no ITEM_MAST row is dropped: the LEFT JOIN leaves B.STK_DISPLAY NULL and `NULL <> 'N'` is not true (B150).
+  // Written without a strict test on b so the planner keeps the LEFT JOIN plan (an `IS NOT NULL` would turn it into
+  // an inner join, whose plan over the year's stock relation runs past the read budget on a large company).
+  c.push(`COALESCE(b."STK_DISPLAY", CASE WHEN b."IT_CODE" IS NULL THEN 'N' ELSE 'Y' END) <> 'N'`);
   if (f.dataType && f.dataType !== 'C') c.push(`a."DATA_TYPE" = ${bind(f.dataType)}`);
   if (f.stockType === 'tag') c.push(`COALESCE(a."TAG_NO", 'N') <> 'N'`);
   if (f.stockType === 'item') c.push(`COALESCE(a."TAG_NO", 'N') = 'N'`);

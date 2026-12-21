@@ -329,23 +329,27 @@ export const dataBackup = {
           );
         await drop();
         try {
-          const { page } = await ctx.session(as(USERS.clerk.user, 'backup-rights'));
+          const { page, requests } = await ctx.session(as(USERS.clerk.user, 'backup-rights'));
           // No Data Backup row at all: refused, with the Print text the form itself uses (:1203-1207).
           const none = await page.request.get('/api/backup');
           assert.equal(none.status(), 403);
           assert.equal((await none.json()).message, 'You Have No Print Rights.....');
-          // The menu right without Print: the form opens, Backup answers the Print refusal.
+          // The menu right without Print: the form opens, Backup answers the Print refusal before it looks at the
+          // path or asks for anything (U162, :1203-1212), even with no path selected.
           await grants('Y', 'N');
           await open(page);
-          await select(page);
-          const [refused] = await Promise.all([
-            page.waitForResponse(
-              (r) => new URL(r.url()).pathname === '/api/backup' && r.request().method() === 'GET',
-            ),
-            page.getByRole('button', { name: 'Backup', exact: true }).click(),
-          ]);
-          assert.equal(refused.status(), 403);
+          const sent = countRequests(requests, 'GET', '/api/backup');
+          await page.getByRole('button', { name: 'Backup', exact: true }).click();
           await page.getByText('You Have No Print Rights.....', { exact: true }).waitFor();
+          assert.equal(
+            await page.getByText('Please Select Path and Try', { exact: true }).count(),
+            0,
+            'the Print right is checked before the path',
+          );
+          await select(page);
+          await page.getByRole('button', { name: 'Backup', exact: true }).click();
+          await page.getByText('You Have No Print Rights.....', { exact: true }).waitFor();
+          assert.equal(countRequests(requests, 'GET', '/api/backup'), sent, 'no backup requested');
           assert.equal(
             await page.getByText('Backup Process Complete.', { exact: true }).count(),
             0,
@@ -410,19 +414,14 @@ export const dataBackup = {
       'GET /backup needs the Data Backup menu right and its Print right (UT_BKP.cs:942-965, :1198-1204); a user without them is refused before any backup',
       async (ctx) => {
         const before = await backupRuns(ctx);
-        const { page } = await ctx.session(as(USERS.clerk.user, 'backup-clerk'));
+        const { page, requests } = await ctx.session(as(USERS.clerk.user, 'backup-clerk'));
         await open(page);
         await select(page);
-        const [response] = await Promise.all([
-          page.waitForResponse(
-            (candidate) =>
-              new URL(candidate.url()).pathname === '/api/backup' &&
-              candidate.request().method() === 'GET',
-          ),
-          page.getByRole('button', { name: 'Backup', exact: true }).click(),
-        ]);
-        assert.equal(new URL(response.url()).pathname, '/api/backup');
-        assert.equal(response.request().method(), 'GET');
+        // The form refuses on its Print right before any request (UT_BKP.cs:1203-1207, U162); the route refuses too.
+        await page.getByRole('button', { name: 'Backup', exact: true }).click();
+        await page.getByText('You Have No Print Rights.....', { exact: true }).waitFor();
+        assert.equal(countRequests(requests, 'GET', '/api/backup'), 0);
+        const response = await page.request.get('/api/backup');
         assert.equal(response.status(), 403);
         const alert = page
           .locator('.panel')
@@ -435,7 +434,7 @@ export const dataBackup = {
         return {
           observation:
             'a user without the Data Backup Print right got 403 and the desktop text, no success, and no audit row',
-          expected: { method: 'GET', path: '/api/backup', status: 403, success: false },
+          expected: { requested: 0, routeStatus: 403, success: false },
           database: { before, after: before },
         };
       },

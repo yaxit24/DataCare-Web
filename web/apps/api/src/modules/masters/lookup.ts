@@ -2,6 +2,7 @@ import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
 import { isWalkInAccount } from './walkInParty.js';
+import { isStockHelpEntity, stockHelp } from '../reports/stockHelp.js';
 
 /**
  * Lookup sources: master table + code/name columns for type-ahead pickers (LookupPicker UI). `help` is the ORDER BY of
@@ -584,6 +585,17 @@ export async function lookup(
   if (entity === 'available-tags') {
     return lookupAvailableTags(prisma, tenantId, term, coCode, limit, options);
   }
+  // U149, U152: the Stock Report Design and Tag Stock TagNo helps read the stock tables (reports/stockHelp.ts).
+  if (isStockHelpEntity(entity))
+    return stockHelp(
+      prisma,
+      tenantId,
+      entity,
+      term,
+      coCode,
+      options.help ? null : lookupRowLimit(limit),
+      options,
+    );
   const s = SOURCES[entity];
   if (!s) return [];
   const help = options.help === true;

@@ -325,17 +325,27 @@ export async function seedPrintAccount(ctx) {
   });
 }
 
-/** Run the summary for the print dates and double-click Z600 into its detail drill-down. */
+/**
+ * Double-click Z600 into its detail drill-down and run it for the print dates. The double click puts the year's opening
+ * date (Z600 has no Ledger Date) in From (RP_LEDR.cs:6691-6724, B149), so the operator types the print dates again and
+ * runs the drill-down for them.
+ */
 export async function drillIntoPrintAccount(page) {
   await openScreen(page);
-  await page.locator('#al-from').fill(PRINT_FROM);
-  await page.locator('#al-to').fill(PRINT_TO);
-  await button(page, 'Run').click();
   const row = page.locator('table.grid tbody tr', { hasText: 'ZZ PRINT' }).first();
   await row.waitFor();
   await row.dblclick();
   await page.waitForFunction(() => document.querySelector('#al-view')?.value === 'detail');
   await button(page, 'Gold').waitFor();
+  await setDates(page, PRINT_FROM, PRINT_TO);
+  await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.url().includes('/api/reports/account-ledger?view=detail') &&
+        r.url().includes(`fromDate=${PRINT_FROM}`),
+    ),
+    button(page, 'Run').click(),
+  ]);
 }
 
 /** Click a print button, answer the layout question, and return the question and the PDF response. */

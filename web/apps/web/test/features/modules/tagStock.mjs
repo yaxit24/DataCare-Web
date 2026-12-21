@@ -25,7 +25,6 @@ import {
   runMode,
   filterRows,
   readGrid,
-  FOOT,
   assertFooter,
   tagsOf,
   tagsFrom,
@@ -132,8 +131,50 @@ const tagStockCases = [
         'Exit',
       ])
         await page.getByRole('button', { name, exact: true }).waitFor();
+      // U153: the mode buttons in the desktop order with their access letters (NextDm RP_TAG.cs:2465-2605), &Print,
+      // &Excel, &Cancel, E&xit (:2257-2310); the captions Date, Tag Search, ItCode, PrCode, Book No (:2629-2856).
+      const buttons = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-tag-stock-filters] button')].map((b) => [
+          b.textContent.trim(),
+          b.getAttribute('data-report-key') ?? '',
+        ]),
+      );
+      assert.deepEqual(buttons.slice(0, 6), [
+        ['In Tag', 'I'],
+        ['Out Tag', 'O'],
+        ['Stock Tag', 'S'],
+        ['Mrp Tag', 'M'],
+        ['Apr Pending', 'A'],
+        ['All Tag', 'A'],
+      ]);
+      const keyOf = Object.fromEntries(buttons);
+      assert.deepEqual(
+        ['Excel', 'Print', 'Cancel', 'Exit'].map((n) => keyOf[n]),
+        ['E', 'P', 'C', 'X'],
+      );
+      const labels = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-tag-stock-filters] label')].map((l) =>
+          l.textContent.trim(),
+        ),
+      );
+      for (const caption of ['Date', 'Tag Search', 'ItCode', 'PrCode', 'TagNo', 'Book No'])
+        assert.ok(labels.includes(caption), `${caption} in ${labels}`);
+      assert.ok(!labels.includes('From') && !labels.includes('To'), 'one Date caption');
+      // Alt+A presses Apr Pending, then (from there) All Tag: the first button with A after the focused one.
+      const tabOf = async (press) => {
+        const [response] = await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === '/api/reports/tag-stock'),
+          press(),
+        ]);
+        return new URL(response.url()).searchParams.get('tab');
+      };
+      await page.getByLabel('From', { exact: true }).focus();
+      const first = await tabOf(() => page.keyboard.press('Alt+a'));
+      await page.getByRole('button', { name: 'Apr Pending', exact: true }).focus();
+      const second = await tabOf(() => page.keyboard.press('Alt+a'));
+      assert.deepEqual([first, second], ['apr', 'all']);
       return {
-        observation: 'defaults and captions as the desktop form',
+        observation: `defaults and captions as the desktop form; buttons ${JSON.stringify(buttons)}; labels ${labels.join(', ')}; Alt+A ${first} then ${second}`,
         expected: 'From = To = today; Tag Wise; six mode buttons',
       };
     },
@@ -424,6 +465,59 @@ const tagStockCases = [
     },
   ),
   C(
+    'keyboard.tagno-enter-checks-bar-detl',
+    'T17',
+    'read-only',
+    'U152: NextDm RP_TAG.cs:10697-10735 Enter in TagNo looks the tag up in BAR_DETL; found runs BtnAll_Click (All), not found or blank opens the tag help (TagNoL, DesignL, ItNameL, ItCodeL) and its pick fills the box without a run.',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const seed = await seedB(ctx);
+      await openScreen(page);
+      await setDates(page, iso(4, 1), iso(5, 31));
+      const box = page.getByLabel('TagNo', { exact: true });
+      const help = page.getByTestId('stock-help');
+      const calls = [];
+      page.on(
+        'request',
+        (r) => new URL(r.url()).pathname === '/api/reports/tag-stock' && calls.push(r.url()),
+      );
+      // Not found: the help opens and nothing runs.
+      await box.fill(`NOSUCH${RUN}`);
+      await box.press('Enter');
+      await help.waitFor();
+      await box.fill('');
+      await help.waitFor({ state: 'detached' });
+      // Blank: the help opens too.
+      await box.press('Enter');
+      await help.waitFor();
+      await page.keyboard.press('Escape');
+      await help.waitFor({ state: 'detached' });
+      // A typed part of a tag: the help lists it; the pick fills the box and still runs nothing.
+      const tag = seed.byN['2'].tag;
+      await box.fill(tag.slice(0, -1));
+      await box.press('Enter');
+      await help
+        .getByRole('option', { name: new RegExp(`^${tag}\\b`) })
+        .first()
+        .click();
+      assert.equal(await box.inputValue(), tag);
+      assert.deepEqual(calls, [], 'no report ran from the help');
+      // Found: Enter runs All Tag with the tag.
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => new URL(r.url()).pathname === '/api/reports/tag-stock'),
+        box.press('Enter'),
+      ]);
+      const q = new URL(response.url()).searchParams;
+      assert.deepEqual([q.get('tab'), q.get('tagNo')], ['all', tag]);
+      const grid = await readGrid(page);
+      assert.ok(grid.rows.length > 0 && grid.rows.every((r) => r.TagNo === tag));
+      return {
+        observation: `unknown and blank TagNo opened the help; picking ${tag} filled the box; Enter on it ran All (${grid.rows.length} rows)`,
+        expected: 'found runs All, not found or blank opens the help',
+      };
+    },
+  ),
+  C(
     'keyboard.escape-arrows-enter-alt-cancel',
     'T17',
     'read-only',
@@ -558,8 +652,15 @@ const tagStockCases = [
       await runMode(page, 'Stock Tag', 'stock');
       let grid = await readGrid(page);
       const stock = inStock(seed, iso(5, 31));
-      const ring = grid.rows.find((r) => r.Item === 'TS Ring');
-      const chain = grid.rows.find((r) => r.Item === 'TS Chain');
+      // U151: ItCode and Name columns (NextDm RP_TAG.cs:8311-8346); U271 may split ItCode into "It Code".
+      const summHeads = ['ItCode', 'Name', 'Qty', 'Pcs', 'Grwt', 'NetWt'];
+      assert.deepEqual(
+        grid.heads.map((h) => h.replace(/ /g, '')),
+        summHeads,
+      );
+      const ring = grid.rows.find((r) => r.Name === 'TS Ring');
+      const chain = grid.rows.find((r) => r.Name === 'TS Chain');
+      assert.equal(ring.ItCode, 'TS1');
       const gold = stock.filter((t) => t.it === 'TS1');
       assert.equal(num(ring.Qty), gold.length);
       assert.equal(num(ring.Pcs), sumOf(gold, 'pcs'));
@@ -569,10 +670,15 @@ const tagStockCases = [
       await page.waitForResponse((r) => new URL(r.url()).searchParams.get('view') === 'product');
       await page.getByRole('cell', { name: 'TS Rings', exact: true }).waitFor();
       grid = await readGrid(page);
-      const names = grid.rows.map((r) => r.Product);
+      // Product Stk: ItCode is the PR_CODE (RP_TAG.cs:8180).
+      assert.deepEqual(
+        grid.heads.map((h) => h.replace(/ /g, '')),
+        summHeads,
+      );
+      const names = grid.rows.map((r) => r.Name);
       assert.ok(names.indexOf('TS Chains') < names.indexOf('TS Rings'), 'ordered by product name');
       return {
-        observation: 'summaries grouped by item and product',
+        observation: `summaries grouped by item and product; columns ${grid.heads.join(', ')}`,
         expected: 'ring 3 tags, chain 1',
       };
     },
@@ -833,7 +939,7 @@ const tagStockCases = [
     'output.print-window',
     'T16',
     'output',
-    'RP_TAG.cs:8578-8754 BtnPrint_Click and :8755-8897 BtnSumm_Click: the print window is titled "Tag Wise Stock As on Date " + From + " To " + To (:8696, :8626-8635; the "Branch - <location> " prefix only with the Location box, :8625, which Lite does not show), lists the grid columns and the footer totals; Summ asks "Product Wise Group Report" and prints TagStkSummRpt (Yes) or TagStkItemSumRpt (No)',
+    'RP_TAG.cs:8578-8754 BtnPrint_Click and :8755-8897 BtnSumm_Click: the print window is titled "Tag Wise Stock As on Date " + From + " To " + To (:8696, :8626-8635; the "Branch - <location> " prefix only with the Location box, :8625, which Lite does not show) and is the TagStkRpt layout (G121, rpt_xml/TagStkRpt.xml): captions TagNo, Design, Size, Item Name, Tag Pcs, Item Pcs, Gross  Wt, Net  Wt, one line per tag of the grid, and the report "TOTAL :" of Item Pcs, Gross and Net equal to the grid footer; Summ asks "Product Wise Group Report" and prints TagStkSummRpt (Yes) or TagStkItemSumRpt (No)',
     async (ctx) => {
       const { page } = await ctx.session();
       const seed = await seedB(ctx);
@@ -864,20 +970,53 @@ const tagStockCases = [
         page.getByRole('button', { name: 'Print', exact: true }).click(),
       ]);
       const printed = await read(popup);
+      const sections = await popup.evaluate(() => ({
+        tags: [...document.querySelectorAll('tr[data-row="tag"]')].map((tr) =>
+          [...tr.querySelectorAll('td')].map((td) => td.textContent),
+        ),
+        grand: [...document.querySelectorAll('tr[data-row="grand-total"] td')].map((td) =>
+          td.textContent.trim(),
+        ),
+        kinds: [
+          ...new Set([...document.querySelectorAll('tr[data-row]')].map((tr) => tr.dataset.row)),
+        ],
+      }));
       assert.equal(
         printed.title,
         `Tag Wise Stock As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`,
       );
       assert.equal(printed.template, 'TagStkRpt');
-      assert.deepEqual(printed.heads, grid.heads);
-      assert.equal(printed.rows.length, grid.rows.length);
-      assert.deepEqual(
-        printed.rows.map((r) => r[printed.heads.indexOf('TagNo')]).sort(),
-        tagsOf(grid).sort(),
+      assert.deepEqual(printed.heads, [
+        'TagNo',
+        'Design',
+        'Size',
+        'Item Name',
+        'Tag Pcs',
+        'Item Pcs',
+        'Gross  Wt',
+        'Net  Wt',
+      ]);
+      // product > group headers, the tag lines, the unlabelled group sums, "<product> TOTAL :" and "TOTAL :"
+      assert.deepEqual(sections.kinds.sort(), [
+        'grand-total',
+        'group',
+        'group-total',
+        'product',
+        'product-total',
+        'tag',
+      ]);
+      assert.equal(sections.tags.length, grid.rows.length);
+      assert.deepEqual(sections.tags.map((r) => r[0]).sort(), tagsOf(grid).sort());
+      assert.ok(
+        sections.tags.every((r) => r[4] === '1'),
+        'Tag Pcs is 1 per tag',
       );
-      for (const key of Object.keys(FOOT))
-        close(num(printed.footer[key]), num(grid.footer[key]), key);
-      assertFooter(printed.footer, inStock(seed, iso(5, 31)));
+      assert.equal(sections.grand[0], 'TOTAL :');
+      close(num(sections.grand[1]), num(grid.footer.pcs), 'TOTAL Item Pcs');
+      close(num(sections.grand[2]), num(grid.footer.grossWt), 'TOTAL Gross');
+      close(num(sections.grand[3]), num(grid.footer.netWt), 'TOTAL Net');
+      const want = inStock(seed, iso(5, 31));
+      close(num(sections.grand[2]), sumOf(want, 'gwt'), 'TOTAL Gross vs seed');
       await popup.close();
       // Summ: the confirm answers pick the template.
       const answers = [];
@@ -1066,7 +1205,7 @@ const tagStockCases = [
         await setDates(page, iso(4, 1), iso(5, 31));
         await page.getByLabel('RptType', { exact: true }).selectOption('summ');
         await runMode(page, 'Stock Tag', 'stock');
-        return (await readGrid(page)).rows.map((r) => r.Item);
+        return (await readGrid(page)).rows.map((r) => r.Name);
       };
       assert.ok((await summary()).includes('TS Ring'));
       try {
@@ -1411,6 +1550,9 @@ export const tagStock = {
     'web/apps/api/src/modules/reports/tagStockSql.ts',
     'web/apps/api/src/modules/reports/tagStockPrint.ts',
     'web/apps/api/src/routes/tagStock.ts',
+    // U152: the TagNo box is the Stock Report CodeBox over the stock-tags help.
+    'web/apps/web/app/(app)/reports/stock-report/CodeBox.tsx',
+    'web/apps/api/src/modules/reports/stockHelp.ts',
     'web/apps/web/test/features/modules/tagStock.mjs',
     'web/apps/web/test/features/modules/tagStockShared.mjs',
     'web/apps/web/test/features/modules/tagStockCounterChecksCases.mjs',

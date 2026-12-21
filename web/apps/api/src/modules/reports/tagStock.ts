@@ -376,8 +376,14 @@ export async function tagStockReport(
     const year = scope.CO_YEAR ? scope.CO_YEAR : undefined;
 
     /** Filters common to the BAR_DETL-side selectors; `m` names the movement/approval alias if any. */
-    const itemFilters = (c: string, tagCol: string, sizeCol: string, bookCol?: string) => {
-      if (f.size) where.push(`${sizeCol}=${p.add(f.size)}`);
+    const itemFilters = (
+      c: string,
+      tagCol: string,
+      sizeCol: string,
+      bookCol?: string,
+      withSize = true,
+    ) => {
+      if (f.size && withSize) where.push(`${sizeCol}=${p.add(f.size)}`);
       if (f.itCode) where.push(`b."IT_CODE"=${p.add(f.itCode)}`);
       if (f.prCode) where.push(`b."PR_CODE"=${p.add(f.prCode)}`);
       if (f.grCode) where.push(`b."GR_CODE"=${p.add(f.grCode)}`);
@@ -562,7 +568,31 @@ export async function tagStockReport(
       where.push(`c."CO_CODE"=${co}`);
       lcWhere('c');
       where.push(`c."TAG_NO"<>'N'`);
-      itemFilters('c', 'c."TAG_NO"', 'c."ITM_SIZE"');
+      // B151, coordinator decision 21 Dec (copy the desktop): Tag Summ "Stock" stages TAG_SUM_DATA with the tag rows in
+      // stock as of To (TagSumm_Insert, NextDm RP_TAG.cs:8466-8471: no data type or book in that stock rule) and then
+      // reads it with the BAR_DETL row's own date, data type and book (`A.VCH_DATE <= To`, `A.DATA_TYPE`, `A.CO_BOOK`
+      // of TAG_SUM_DATA), with no Size condition, and only the tags in stock NOW: `TAG_NO IN (SELECT TAG_NO FROM
+      // MAIN_STOCK ... GROUP BY TAG_NO HAVING SUM(signed VCH_SRNO) > 0)`, no date (RP_TAG.cs:7960-8046).
+      const summStock = tab === 'stock' && view === 'item';
+      itemFilters('c', 'c."TAG_NO"', 'c."ITM_SIZE"', undefined, !summStock);
+      if (summStock) {
+        if (f.toDate) where.push(`c."VCH_DATE"<=${p.add(f.toDate)}::date`);
+        if (dataType) where.push(`c."DATA_TYPE"=${p.add(dataType)}`);
+        if (f.bookCode) where.push(`c."CO_BOOK"=${p.add(f.bookCode)}`);
+        // The desktop's year database holds the year's MAIN_STOCK with the carried tags' openings; here the tag's
+        // movements from the year of its BAR_DETL row up to the session year are that database (see the carried
+        // rule below). The location is the session's (MLc_code), not the selector's.
+        const now = [
+          `m."CO_CODE"=c."CO_CODE"`,
+          `m."LC_CODE"=${p.add(scope.LC_CODE)}`,
+          `m."TAG_NO"=c."TAG_NO"`,
+          `m."TAG_NO"<>'N'`,
+          ...(year ? [`m."CO_YEAR">=c."CO_YEAR"`, `m."CO_YEAR"<=${p.add(year)}`] : []),
+        ];
+        where.push(
+          `(SELECT sum(${SIGNED_SUM}) FROM "MAIN_STOCK" m WHERE ${now.join(' AND ')}) > 0`,
+        );
+      }
       if (tab === 'mrp') where.push(`c."ITM_MRP"<>0`);
       if (f.empIsuLess) where.push(`c."EMP_ISU"<>'Y'`);
       const mv: string[] = [
@@ -577,8 +607,8 @@ export async function tagStockReport(
       const yearParam = year ? p.add(year) : undefined;
       const shared: string[] = [];
       if (f.toDate) shared.push(`m."VCH_DATE"<=${p.add(f.toDate)}::date`);
-      if (dataType) shared.push(`m."DATA_TYPE"=${p.add(dataType)}`);
-      if (f.bookCode) shared.push(`m."CO_BOOK"=${p.add(f.bookCode)}`);
+      if (dataType && !summStock) shared.push(`m."DATA_TYPE"=${p.add(dataType)}`);
+      if (f.bookCode && !summStock) shared.push(`m."CO_BOOK"=${p.add(f.bookCode)}`);
       if (yearParam) mv.push(`m."CO_YEAR"=${yearParam}`);
       mv.push(...shared);
       const own = `(SELECT sum(${SIGNED_SUM}) FROM "MAIN_STOCK" m WHERE ${mv.join(' AND ')}) > 0`;

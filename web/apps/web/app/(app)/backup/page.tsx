@@ -1,10 +1,14 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { ApiError, getDownload } from '../../../lib/api';
+import { ApiError, get, getDownload } from '../../../lib/api';
 import { BackupRestorePanel } from '../../../components/BackupRestorePanel';
+import { fetchCanPrint } from '../../../lib/formRights';
 
 const DESTINATION = 'Browser Save dialog';
+const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
+/** The web form of the Data Backup caption (formCatalog 'Utilities/Backup'). */
+const BACKUP_FORM = 'Utilities/Backup';
 
 export default function BackupPage() {
   const pathname = usePathname();
@@ -19,6 +23,11 @@ export default function BackupPage() {
     setDestinationSelected(false);
     setMessage(null);
   }, [pathname]);
+
+  // USER_SET print right for Data Backup, read when the operator acts (UT_BKP: the Print right is checked first).
+  function printRight(): Promise<boolean> {
+    return fetchCanPrint(BACKUP_FORM);
+  }
 
   function selectDestination() {
     if (busyRef.current) return;
@@ -35,14 +44,22 @@ export default function BackupPage() {
 
   async function backup() {
     if (busyRef.current) return;
+    busyRef.current = true;
     setMessage(null);
+    // BtnBkp_Click refuses without the Print right before it looks at the path (UT_BKP.cs:1203-1212, U162). The right
+    // is the session's USER_SET row of Data Backup (the route checks it again).
+    if (!(await printRight())) {
+      busyRef.current = false;
+      setMessage({ kind: 'err', text: NO_PRINT_RIGHTS });
+      return;
+    }
     if (!destinationSelected) {
+      busyRef.current = false;
       setMessage({ kind: 'err', text: 'Please Select Path and Try' });
       selectButton.current?.focus();
       return;
     }
 
-    busyRef.current = true;
     setBusy(true);
     try {
       const { blob, filename } = await getDownload('/backup');

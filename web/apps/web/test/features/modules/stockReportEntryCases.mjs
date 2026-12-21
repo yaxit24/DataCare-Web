@@ -342,9 +342,35 @@ export const entryCases = [
           assert.equal(await help(page).count(), 0);
           await page.locator(selector).fill('');
         }
+        // U149: the Design box knows the designs of MAIN_STOCK, not DESIGN_MAST (NextDm RP_STOCK.cs:6167-6199): a design
+        // only the master holds is not found and opens the help, whose rows are the stock's designs with their items.
+        let designHelp = [];
+        await exec(
+          ctx,
+          `INSERT INTO "DESIGN_MAST"(tenant_id,"CO_CODE","DESIGN_NO") VALUES($1,'01','ZMAST9')`,
+        );
+        try {
+          await enterCode(page, FIELD.design, 'ZMAST9');
+          await help(page).waitFor();
+          designHelp = (await help(page).getByRole('option').allInnerTexts()).map((t) => t.trim());
+          assert.ok(
+            designHelp.every((t) => !t.startsWith('ZMAST9')),
+            `a master-only design is not in the help: ${designHelp}`,
+          );
+          assert.ok(
+            designHelp.some((t) => t.startsWith('D1') && t.includes(A.name)),
+            `the help lists D1 with its item: ${designHelp}`,
+          );
+          await page.keyboard.press('Escape');
+          await help(page).waitFor({ state: 'detached' });
+        } finally {
+          await exec(
+            ctx,
+            `DELETE FROM "DESIGN_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "DESIGN_NO"='ZMAST9'`,
+          );
+        }
         return {
-          observation:
-            'Pr, Gr, It, Design and Ac boxes: a known code stays (Ac runs Item); an unknown one opens the help and the chosen code is written back',
+          observation: `Pr, Gr, It, Design and Ac boxes: a known code stays (Ac runs Item); an unknown one opens the help and the chosen code is written back; Design help (MAIN_STOCK): ${designHelp.join(' | ')}`,
           expected: { boxes: boxes.map(([k]) => k) },
         };
       }),

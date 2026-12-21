@@ -34,9 +34,17 @@ import type { StockSettings } from './stockRefreshSpecs.js';
  * `edition`: it runs only in the Advance and Enterprise editions (`MsSoftType` A or E).
  * `vendor`: it runs only for one customer's registration (`SSRegSrNo`).
  * `never-run`: the statement is assigned and never executed.
+ * `unified-only`: the Lite build's own Stock button (NextDm `MS_UPDATE.cs:2657-2830`) does not run it (B152, B153).
  */
 export type CorrectionEffect =
-  'applied' | 'unverified' | 'no-stock' | 'not-lite' | 'edition' | 'vendor' | 'never-run';
+  | 'applied'
+  | 'unverified'
+  | 'no-stock'
+  | 'not-lite'
+  | 'edition'
+  | 'vendor'
+  | 'never-run'
+  | 'unified-only';
 
 export interface CorrectionStatement {
   /** `MS_UPDATE.cs` line of the UPDATE. */
@@ -55,7 +63,9 @@ const ROWS: readonly Row[] = [
   ],
   [2697, 'applied', "SL_DETL_RTN.ITM_FINE = that fine for the tag's return lines"],
   [2704, 'no-stock', "BAR_DETL.TAG_SRNO = 1 in book '218'"],
-  [2705, 'applied', "BAR_DETL.TAG_NO = 'N' where blank"],
+  // The Lite button runs `TAG_NO = 'N' WHERE TAG_NO = 'Y'` here instead, with no MsRendomTag test (NextDm :2689), which
+  // the BAR_DETL fixes below apply.
+  [2705, 'unified-only', "BAR_DETL.TAG_NO = 'N' where blank"],
   [2708, 'no-stock', 'BAR_DETL.TAG_SRNO from the last 4 characters of the tag'],
   [2712, 'no-stock', 'BAR_DETL.TAG_SRNO from the last 5 characters of the tag'],
   [2715, 'applied', 'BAR_DETL.KR_NET_WT = ITM_NWT where 0'],
@@ -64,8 +74,10 @@ const ROWS: readonly Row[] = [
     'applied',
     'BAR_DETL karigar net, touch, wastage and fine from the tag where the karigar fine is 0 or less',
   ],
-  [2726, 'applied', "RATE_CUT_ISU.KR_FINE = the tag's karigar fine"],
-  [2728, 'applied', "SL_DETL.KR_FINE = the tag's karigar fine"],
+  // Not in the Lite button (NextDm :2700-2709 goes from the karigar loop straight to the edition block): a sale or
+  // wholesale line keeps its own karigar fine.
+  [2726, 'unified-only', "RATE_CUT_ISU.KR_FINE = the tag's karigar fine"],
+  [2728, 'unified-only', "SL_DETL.KR_FINE = the tag's karigar fine"],
   [2732, 'edition', 'BAR_DETL.DATA_TYPE from the book of the sale'],
   [2734, 'edition', 'BAR_DETL.DATA_TYPE from the book of the wholesale'],
   [2736, 'edition', 'BAR_DETL.DATA_TYPE from the book of the tag cancel'],
@@ -170,35 +182,10 @@ const stored = (alias: string) => (column: string) => q(alias, column);
 /** A tag row's fine weight after `:2695`, from its own values. */
 const fineAfter = (r: (column: string) => string) =>
   `CASE WHEN ${fineMissing(r)} THEN ${fineOf(r)} ELSE ${r('ITM_FINE')} END`;
-/** A tag row's karigar fine after `:2721`, from its own values, in the session year only (the statements' scope). */
-const karigarFineAfter = (alias: string) => {
-  const r = stored(alias);
-  return `CASE WHEN ${q(alias, 'CO_YEAR')}=$4 AND (${fineAfter(r)})<>0 AND ${r('KR_FINE')}<=0 THEN ${fineAfter(r)} ELSE ${r('KR_FINE')} END`;
-};
 /** Another tag row shares this tag and serial, and one of them is corrected: the desktop sets them all from one. */
 const sharedTag = (c: Col, corrected: (r: (column: string) => string) => string) =>
   `EXISTS (SELECT 1 FROM "BAR_DETL" s WHERE ${tagRows('s', c)} AND s.row_id<>${c('row_id')}
      AND ((${corrected(stored('s'))}) OR (${corrected(c)})))`;
-
-/** A tag row changed by `:2695` or `:2721`, from its own values. */
-const tagCorrected = (r: (column: string) => string) =>
-  `((${fineMissing(r)}) OR ((${fineAfter(r)})<>0 AND ${r('KR_FINE')}<=0))`;
-
-/** `:2726`, `:2728`: the karigar fine of the tag the line carries (any year of the location). */
-const tagKarigarFine = (c: Col): Fix => {
-  const match = `FROM "BAR_DETL" b WHERE ${SESSION('b')} AND ${q('b', 'TAG_NO')}=${c('TAG_NO')} AND ${q('b', 'VCH_SRNO')}=${c('VCH_SRNO')}`;
-  return {
-    lines: [],
-    when: () => `EXISTS (SELECT 1 ${match})`,
-    set: { KR_FINE: () => `(SELECT min(${karigarFineAfter('b')}) ${match})` },
-    // Two tags with another karigar fine, or a tag the desktop corrects from another row of the same tag first.
-    unsure: () =>
-      `(SELECT count(DISTINCT coalesce((${karigarFineAfter('b')})::text,'~')) ${match})>1
-       OR EXISTS (SELECT 1 ${match} AND ${q('b', 'CO_YEAR')}=$4 AND EXISTS (SELECT 1 FROM "BAR_DETL" s
-         WHERE ${SESSION_YEAR('s')} AND ${q('s', 'TAG_NO')}=${q('b', 'TAG_NO')} AND ${q('s', 'VCH_SRNO')}=${q('b', 'VCH_SRNO')}
-           AND s.row_id<>b.row_id AND (${tagCorrected(stored('s'))} OR ${tagCorrected(stored('b'))})))`,
-  };
-};
 
 /**
  * `:2771-2785`: a line whose stored out row (sign '-', serial 0) names a tag takes the serial of the tag row of the same
@@ -234,11 +221,11 @@ function fixesOf(table: string): Array<(c: Col) => Fix> {
           set: { ITM_FINE: () => fineOf(c) },
           unsure: () => sharedTag(c, fineMissing),
         }),
-        // :2705 runs unless MsRendomTag is 'Y'; the web has no random-tag setting, which the desktop reads as 'N'
-        // (MS_OPNCOMP.cs:1288-1290).
+        // The Lite button's tag-number statement (NextDm MS_UPDATE.cs:2689, run whatever MsRendomTag holds): a tag
+        // number 'Y' becomes 'N'. The unified one (:2705, blank to 'N' under MsRendomTag) is not the Lite build's (B153).
         (c) => ({
-          lines: [2705],
-          when: () => `rtrim(${c('TAG_NO')})=''`,
+          lines: [],
+          when: () => `rtrim(${c('TAG_NO')})='Y'`,
           set: { TAG_NO: () => `'N'` },
         }),
         (c) => ({
@@ -291,7 +278,6 @@ function fixesOf(table: string): Array<(c: Col) => Fix> {
     }
     case 'SL_DETL':
       return [
-        (c) => ({ ...tagKarigarFine(c), lines: [2728] }),
         (c) => ({ ...serialFromTag(c, true), lines: [2781] }),
         (c) => ({
           lines: [2809],
@@ -313,10 +299,7 @@ function fixesOf(table: string): Array<(c: Col) => Fix> {
         }),
       ];
     case 'RATE_CUT_ISU':
-      return [
-        (c) => ({ ...tagKarigarFine(c), lines: [2726] }),
-        (c) => ({ ...serialFromTag(c, true), lines: [2783] }),
-      ];
+      return [(c) => ({ ...serialFromTag(c, true), lines: [2783] })];
     case 'BAR_CAN_DETL':
       return [
         (c) => ({ lines: [2751], when: () => BLANK_TAG(c), set: { TAG_NO: () => `'N'` } }),

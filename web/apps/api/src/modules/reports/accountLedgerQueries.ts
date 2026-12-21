@@ -31,6 +31,13 @@ import {
 } from './accountLedgerShared.js';
 import { businessToday } from '../shared/businessClock.js';
 import { yearOpeningDate } from './accountLedgerDefaults.js';
+import {
+  billKey,
+  billNumbers,
+  drillFromDate,
+  ledgerBillColumn,
+  type BillKey,
+} from './accountLedgerDrill.js';
 
 /**
  * The four Account Ledger datasets (desktop RP_LEDR). Each opens no transaction of its own — the
@@ -113,7 +120,9 @@ export async function summaryDataset(
       gold: r3(num(r.gold)),
       silver: r3(num(r.silver)),
     }))
-    .filter((r) => q.withZero || !summaryIsZero(r.money, r.gold, r.silver))
+    // Only the With Zero Balance query drops the zero accounts (HAVING, RP_LEDR.cs:6422); the Opning Balance query has
+    // no HAVING (:6408-6415), so it lists them whatever With Zero holds (U145).
+    .filter((r) => q.openingOnly || q.withZero || !summaryIsZero(r.money, r.gold, r.silver))
     .sort(
       (a, b) => (a.acName ?? '').localeCompare(b.acName ?? '') || a.acCode.localeCompare(b.acCode),
     );
@@ -165,7 +174,7 @@ async function loadAccount(
   tx: any,
   s: LedgerScope,
   acCode: string,
-): Promise<NonNullable<AccountLedgerResult['account']>> {
+): Promise<NonNullable<AccountLedgerResult['account']> & { lastDate: string | null }> {
   const params: unknown[] = [s.coCode, acCode];
   let where = `m."CO_CODE"=$1 AND m."AC_CODE"=$2`;
   if (s.lcCode) {
@@ -173,7 +182,7 @@ async function loadAccount(
     where += ` AND (m."LC_CODE"=$${params.length} OR m."LC_CODE" IS NULL)`;
   }
   const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT m."AC_CODE","AC_NAME","AC_GR","AC_CITY","AC_MOBILE"
+    `SELECT m."AC_CODE","AC_NAME","AC_GR","AC_CITY","AC_MOBILE","AC_ADD1","AC_REF_NAME","MAIN_AC_CODE","LAST_DATE"
        FROM "AC_MAST" m WHERE ${where} ORDER BY m."LC_CODE" NULLS LAST LIMIT 1`,
     ...params,
   );
@@ -185,7 +194,46 @@ async function loadAccount(
     group: txt(row.AC_GR),
     city: txt(row.AC_CITY),
     mobile: txt(row.AC_MOBILE),
+    address: txt(row.AC_ADD1),
+    refBy: txt(row.AC_REF_NAME),
+    mainAcCode: txt(row.MAIN_AC_CODE),
+    lastDate: txt(row.LAST_DATE),
   };
+}
+
+type LoadedAccount = Awaited<ReturnType<typeof loadAccount>>;
+
+/**
+ * The account of a drill-down and the query it runs with: a double click on a summary row (q.drill) moves From to
+ * LAST_DATE or the year's opening (RP_LEDR.cs:6691-6724, B149).
+ */
+async function drillSetup(
+  tx: any,
+  s: LedgerScope,
+  q: AccountLedgerQuery,
+  acCode: string,
+): Promise<{ account: NonNullable<AccountLedgerResult['account']>; q: AccountLedgerQuery }> {
+  const { lastDate, ...account }: LoadedAccount = await loadAccount(tx, s, acCode);
+  if (!q.drill) return { account, q };
+  const fromDate = await drillFromDate(tx, s, lastDate);
+  // A From after the To box: the desktop's own query simply finds no line (mFromDt > mToDt), so the To box stays.
+  return { account, q: { ...q, fromDate } };
+}
+
+/** Each line's BILL_NO (G118), from its own voucher. */
+async function withBills<T extends { billNo: string | null }>(
+  tx: any,
+  s: LedgerScope,
+  view: 'detail' | 'voucher-summary',
+  lines: Array<{ line: T; key: BillKey }>,
+): Promise<T[]> {
+  const bills = await billNumbers(
+    tx,
+    s,
+    view,
+    lines.map((l) => l.key),
+  );
+  return lines.map(({ line, key }) => ({ ...line, billNo: bills.get(billKey(key)) ?? null }));
 }
 
 /** Opening money/gold/silver for a selected account strictly before fromDate (signed, Cr positive). */
@@ -279,10 +327,13 @@ function withOpening(opening: MetalTriple, period: DetailBase[]): DetailBase[] {
 export async function detailDataset(
   tx: any,
   s: LedgerScope,
-  q: AccountLedgerQuery,
+  q0: AccountLedgerQuery,
   acCode: string,
 ): Promise<AccountLedgerResult> {
-  const account = await loadAccount(tx, s, acCode);
+  const setup = await drillSetup(tx, s, q0, acCode);
+  const { account } = setup;
+  const q = setup.q;
+  const billColumn = await ledgerBillColumn(tx, s);
   const opening = await accountOpening(tx, s, q, acCode);
 
   const params: unknown[] = [];
@@ -295,7 +346,7 @@ export async function detailDataset(
   const sql = `
     SELECT d."CO_BOOK" AS book, max(d."BOOK_NAME") AS book_name, d."VCH_NO" AS vch_no,
            max(d."VCH_TYPE") AS vch_type, min(d."VCH_DATE")::text AS vch_date,
-           max(d."ENTRY_TIME") AS entry_time, d."LEDR_KEY" AS ledr_key,
+           max(d."ENTRY_TIME") AS entry_time, d."LEDR_KEY" AS ledr_key, max(d."CO_YEAR") AS co_year,
            max(coalesce(NULLIF(d."LDR_NAME",''), lm."AC_NAME")) AS party,
            ${SIGNED_MONEY} AS money, ${SIGNED_GOLD} AS gold, ${SIGNED_SILVER} AS silver,
            max(rem.remark) AS remark
@@ -307,11 +358,11 @@ export async function detailDataset(
      ORDER BY max(d."ENTRY_TIME") NULLS FIRST, max(d."BOOK_NAME"), d."VCH_NO", d."CO_BOOK", d."LEDR_KEY"`;
   const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(sql, ...params);
 
-  const base: DetailBase[] = raw.map((r) => {
+  const lines0 = raw.map((r) => {
     const a = splitSigned(num(r.money), AMT);
     const g = splitSigned(num(r.gold), WT);
     const sv = splitSigned(num(r.silver), WT);
-    return {
+    const line: DetailBase = {
       book: txt(r.book),
       bookName: txt(r.book_name),
       vchNo: txt(r.vch_no),
@@ -327,19 +378,25 @@ export async function detailDataset(
       drSilver: sv.dr,
       remark: txt(r.remark),
     };
+    return { line, key: { year: txt(r.co_year), book: txt(r.book), vchNo: txt(r.vch_no) } };
   });
+  // The Bill column is filled only when it shows (RP_LEDR.cs:7098).
+  const base = billColumn ? await withBills(tx, s, 'detail', lines0) : lines0.map((l) => l.line);
   const lines = withOpening(opening, base);
   const rows = runningBalances(NO_OPENING, lines).map(toDetailRow);
-  return finishDrill('detail', q, account, opening, lines, rows);
+  return { ...finishDrill('detail', q, account, opening, lines, rows), billColumn };
 }
 
 export async function voucherSummaryDataset(
   tx: any,
   s: LedgerScope,
-  q: AccountLedgerQuery,
+  q0: AccountLedgerQuery,
   acCode: string,
 ): Promise<AccountLedgerResult> {
-  const account = await loadAccount(tx, s, acCode);
+  const setup = await drillSetup(tx, s, q0, acCode);
+  const { account } = setup;
+  const q = setup.q;
+  const billColumn = await ledgerBillColumn(tx, s);
   const opening = await accountOpening(tx, s, q, acCode);
 
   const params: unknown[] = [];
@@ -354,7 +411,7 @@ export async function voucherSummaryDataset(
   const sql = `
     SELECT d."CO_BOOK" AS book, max(d."BOOK_NAME") AS book_name, d."VCH_NO" AS vch_no,
            max(d."VCH_TYPE") AS vch_type, min(d."VCH_DATE")::text AS vch_date,
-           d."ENTRY_TIME" AS entry_time,
+           d."ENTRY_TIME" AS entry_time, d."CO_YEAR" AS co_year,
            coalesce(sum(coalesce(d."DR_AMT",0)),0) AS dr,
            coalesce(sum(coalesce(d."CR_AMT",0)),0) AS cr,
            coalesce(sum(CASE WHEN d."IT_TYPE"='G' AND d."SIGN"='-' THEN coalesce(d."FINE_WT",0) ELSE 0 END),0) AS dr_gold,
@@ -369,29 +426,34 @@ export async function voucherSummaryDataset(
      ORDER BY d."ENTRY_TIME" NULLS FIRST, max(d."BOOK_NAME"), d."VCH_NO", d."CO_BOOK", d."CO_YEAR"`;
   const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(sql, ...params);
 
-  const base: DetailBase[] = raw.map((r) => ({
-    book: txt(r.book),
-    bookName: txt(r.book_name),
-    vchNo: txt(r.vch_no),
-    vchType: txt(r.vch_type),
-    date: toIsoDate(r.vch_date) || null,
-    billNo: null,
-    party: account.acName,
-    crAmt: r2(num(r.cr)),
-    drAmt: r2(num(r.dr)),
-    crGold: r3(num(r.cr_gold)),
-    drGold: r3(num(r.dr_gold)),
-    crSilver: r3(num(r.cr_silver)),
-    drSilver: r3(num(r.dr_silver)),
-    remark: txt(r.remark),
+  const lines0 = raw.map((r) => ({
+    key: { year: txt(r.co_year), book: txt(r.book), vchNo: txt(r.vch_no) },
+    line: {
+      book: txt(r.book),
+      bookName: txt(r.book_name),
+      vchNo: txt(r.vch_no),
+      vchType: txt(r.vch_type),
+      date: toIsoDate(r.vch_date) || null,
+      billNo: null,
+      party: account.acName,
+      crAmt: r2(num(r.cr)),
+      drAmt: r2(num(r.dr)),
+      crGold: r3(num(r.cr_gold)),
+      drGold: r3(num(r.dr_gold)),
+      crSilver: r3(num(r.cr_silver)),
+      drSilver: r3(num(r.dr_silver)),
+      remark: txt(r.remark),
+    } as DetailBase,
   }));
+  // DGV_VCH_FILL looks the bill up whatever the setting and hides the column without it (RP_LEDR.cs:7743-7752, :7915).
+  const base = await withBills(tx, s, 'voucher-summary', lines0);
   const lines = withOpening(opening, base);
   // DGV_VCH_FILL adds "Party Name" and hides it (RP_LEDR.cs:7759-7760): a Voucher Summary row has no party, so neither
   // the grid nor the CSV, Excel and PDF built from the row keys list the column (U234). Ledger Detail keeps it (:6932).
   const rows = runningBalances(NO_OPENING, lines)
     .map(toDetailRow)
     .map(({ party: _party, ...row }) => row);
-  return finishDrill('voucher-summary', q, account, opening, lines, rows);
+  return { ...finishDrill('voucher-summary', q, account, opening, lines, rows), billColumn };
 }
 
 /**

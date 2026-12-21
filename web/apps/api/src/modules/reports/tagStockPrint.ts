@@ -1,6 +1,5 @@
-import { formatDesktopDate } from '@datacare/core';
+import { formatDesktopDate, round } from '@datacare/core';
 import { escapeHtml } from './render.js';
-import type { TagStockColumn } from './tagStockColumns.js';
 
 /**
  * The Print window of Report → Tag Stock (desktop RP_TAG BtnPrint_Click :8578-8754 and BtnSumm_Click :8755-8897).
@@ -8,8 +7,11 @@ import type { TagStockColumn } from './tagStockColumns.js';
  * The desktop copies the grid into TAG_STOCK_PRINT and hands it to a Crystal template. The web builds the same page
  * from the report object the grid shows, so the window, the grid and the exports cannot disagree and nothing is staged
  * in a shared table (the desktop deletes and refills TAG_STOCK_PRINT for every run). It carries the title the desktop
- * passes as RptTitel (MsCrystalRptType 'N': the text, From, " To " and To, :8626-8635), the columns of the screen and
- * the footer totals. The Crystal positions and fonts are not reproduced.
+ * passes as RptTitel (MsCrystalRptType 'N': the text, From, " To " and To, :8626-8635) and the sections, groups,
+ * captions and totals of the template (TagStkRpt / TagItmSumm below, G121 / G122). The Crystal positions and fonts are
+ * not reproduced. The 'N' path of the summary-view Print names RptName "TagStkRpt" over summary rows (:8546-8565), which
+ * have no TagNo and so would print an empty page; the 'O' path and both paths of Summ print TagItmSumm, which the web
+ * prints for the summary view.
  *
  * Titles and templates:
  * - Print, Tag Wise: "Tag Wise Stock As on Date " (:8696), template TagStkRpt (:8697).
@@ -47,60 +49,260 @@ export function tagStockPrintTitle(input: {
   };
 }
 
-const format = (kind: TagStockColumn['kind'], value: unknown): string => {
-  if (value === null || value === undefined || value === '') return '';
-  if (kind === 'wt')
-    return Number(value).toLocaleString('en-IN', {
-      minimumFractionDigits: 3,
-      maximumFractionDigits: 3,
-    });
-  if (kind === 'amt')
-    return Number(value).toLocaleString('en-IN', {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    });
-  if (kind === 'date') return formatDesktopDate(value as string);
-  return String(value);
-};
+// ------------------------------------------------------------------------------------- TagStkRpt / TagItmSumm
 
-export function tagStockPrintHtml(input: {
+/**
+ * The Crystal pages of the Print button (G121, G122), from extraction_output/rpt_xml/TagStkRpt.xml and TagItmSumm.xml.
+ * Both: A4 portrait; page header CO_MAST.CO_NAME, @CoAdd (CO_ADD1 " " CO_ADD2 " " CO_ADD3 " " CO_CITY " Ph-" CO_PHONE),
+ * @RptTitel and the page number. Weights print with three decimals.
+ *
+ * TagStkRpt (Tag Wise, Stk_Insert rows; selection TAG_NO <> "" and VCH_DATE <= To, RP_TAG.cs:8726-8733):
+ *   captions TagNo, Design, Size, Item Name, Tag Pcs, Item Pcs, Gross  Wt, Net  Wt; groups ITEM_MAST.PR_CODE > GR_CODE >
+ *   IT_CODE > TAG_NO, all ascending. Product header PRODUCT_MAST.PR_NAME, group header GROUP_MAST.GR_NAME (the item and
+ *   tag headers are suppressed); one line per record: TAG_NO, DESIGN_NO, ITM_SIZE, ITEM_MAST.IT_NAME, @TagPcs (1),
+ *   ITM_PCS, ITM_GWT, ITM_NWT. The item footer is empty and the tag footer suppressed; the group footer sums Item Pcs,
+ *   Gross and Net with no label; "<PR_NAME> TOTAL :" and the report "TOTAL :" sum the same three. Tag Pcs is not summed.
+ * TagItmSumm (Tag Summ, the summary grid copied into TAG_STOCK_PRINT, RP_TAG.cs:8528-8540, :8764-8780):
+ *   captions Code, Name, Tag Pcs, Item Pcs, Gross Wt, Net Wt; one group per TAG_STOCK_PRINT.VCH_TYPE (the row's
+ *   IT_TYPE), ascending, whose header carries @ItType and the group's four sums; one line per grid row (IT_CODE,
+ *   IT_DESC, ITM_QTY, ITM_PCS, ITM_GWT, ITM_NWT) in grid order; the group footer is suppressed; "TOTAL :" sums the four.
+ */
+export interface TagStkRptRow {
+  tagNo: string;
+  design: string | null;
+  size: string | null;
+  itCode: string;
+  itName: string | null;
+  prCode: string | null;
+  prName: string | null;
+  grCode: string | null;
+  grName: string | null;
+  pcs: number;
+  grossWt: number;
+  netWt: number;
+  vchDate: string | null;
+}
+
+export interface TagItmSummRow {
+  key: string;
+  name: string;
+  itType: string | null;
+  qty: number;
+  pcs: number;
+  grossWt: number;
+  netWt: number;
+}
+
+export interface ThreeSums {
+  itemPcs: number;
+  grossWt: number;
+  netWt: number;
+}
+
+export type TagStkRptLine =
+  | { kind: 'product' | 'group'; label: string }
+  | { kind: 'tag'; row: TagStkRptRow }
+  | { kind: 'group-total' | 'product-total' | 'grand-total'; label: string; sums: ThreeSums };
+
+const t3 = (v: number): number => round(v, 3);
+const s3 = (rows: readonly { pcs: number; grossWt: number; netWt: number }[]): ThreeSums => ({
+  itemPcs: t3(rows.reduce((t, r) => t + Number(r.pcs || 0), 0)),
+  grossWt: t3(rows.reduce((t, r) => t + Number(r.grossWt || 0), 0)),
+  netWt: t3(rows.reduce((t, r) => t + Number(r.netWt || 0), 0)),
+});
+const str = (v: unknown): string => String(v ?? '').trim();
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+function grouped<T>(rows: readonly T[], key: (r: T) => string): Array<[string, T[]]> {
+  const map = new Map<string, T[]>();
+  for (const r of rows) {
+    const k = key(r);
+    const list = map.get(k);
+    if (list) list.push(r);
+    else map.set(k, [r]);
+  }
+  return [...map.entries()].sort((a, b) => cmp(a[0], b[0]));
+}
+
+/** Pure: the TagStkRpt lines. `toDate` is the ISO To date (rows dated after it and rows without a TagNo drop out). */
+export function buildTagStkRpt(allRows: readonly TagStkRptRow[], toDate?: string): TagStkRptLine[] {
+  const rows = allRows.filter(
+    (r) => str(r.tagNo) !== '' && (!toDate || !r.vchDate || r.vchDate.slice(0, 10) <= toDate),
+  );
+  const out: TagStkRptLine[] = [];
+  for (const [prCode, inProduct] of grouped(rows, (r) => str(r.prCode))) {
+    const prName = str(inProduct[0]!.prName) || prCode;
+    out.push({ kind: 'product', label: prName });
+    for (const [grCode, inGroup] of grouped(inProduct, (r) => str(r.grCode))) {
+      out.push({ kind: 'group', label: str(inGroup[0]!.grName) || grCode });
+      for (const [, inItem] of grouped(inGroup, (r) => str(r.itCode)))
+        for (const [, inTag] of grouped(inItem, (r) => str(r.tagNo)))
+          for (const row of inTag) out.push({ kind: 'tag', row });
+      out.push({ kind: 'group-total', label: '', sums: s3(inGroup) });
+    }
+    out.push({ kind: 'product-total', label: `${prName} TOTAL :`, sums: s3(inProduct) });
+  }
+  out.push({ kind: 'grand-total', label: 'TOTAL :', sums: s3(rows) });
+  return out;
+}
+
+/** @ItType of TagItmSumm.xml. */
+export const tagItmType = (t: string | null): string =>
+  ({ G: 'Gold', S: 'Silver', P: 'Pletinam', D: 'Diamond', E: 'Emitation', R: 'Real Stone' })[
+    str(t)
+  ] ?? 'Other';
+
+export interface FourSums extends ThreeSums {
+  tagPcs: number;
+}
+export interface TagItmSummModel {
+  groups: Array<{ itType: string; label: string; sums: FourSums; rows: TagItmSummRow[] }>;
+  total: FourSums;
+}
+
+const s4 = (rows: readonly TagItmSummRow[]): FourSums => ({
+  tagPcs: t3(rows.reduce((t, r) => t + Number(r.qty || 0), 0)),
+  ...s3(rows),
+});
+
+export function buildTagItmSumm(rows: readonly TagItmSummRow[]): TagItmSummModel {
+  return {
+    groups: grouped(rows, (r) => str(r.itType)).map(([itType, inType]) => ({
+      itType,
+      label: tagItmType(itType),
+      sums: s4(inType),
+      rows: inType,
+    })),
+    total: s4(rows),
+  };
+}
+
+/** @CoAdd of TagStkRpt / TagItmSumm. */
+export const tagCoAdd = (c: {
+  add1?: string | null;
+  add2?: string | null;
+  add3?: string | null;
+  city?: string | null;
+  phone?: string | null;
+}): string => `${str(c.add1)} ${str(c.add2)} ${str(c.add3)} ${str(c.city)} Ph-${str(c.phone)}`;
+
+const wt3 = (n: number): string => t3(Number(n || 0)).toFixed(3);
+const cell = (v: string, num = false, colspan = 0): string =>
+  `<td${num ? ' class="num"' : ''}${colspan ? ` colspan="${colspan}"` : ''}>${escapeHtml(v)}</td>`;
+const row = (kind: string, cells: string, cls = ''): string =>
+  `<tr data-row="${kind}"${cls ? ` class="${cls}"` : ''}>${cells}</tr>`;
+
+function crystalPage(input: {
   company: string;
+  address: string;
   title: string;
   template: string;
-  columns: TagStockColumn[];
-  rows: Array<Record<string, unknown>>;
-  totals: Record<string, number>;
+  head: string[];
+  numFrom: number;
+  body: string;
 }): string {
-  const numeric = (c: TagStockColumn) => c.kind === 'int' || c.kind === 'wt' || c.kind === 'amt';
-  const head = input.columns
-    .map((c) => `<th${numeric(c) ? ' class="num"' : ''}>${escapeHtml(c.header)}</th>`)
-    .join('');
-  const body = input.rows
-    .map(
-      (row) =>
-        `<tr>${input.columns
-          .map(
-            (c) =>
-              `<td${numeric(c) ? ' class="num"' : ''}>${escapeHtml(format(c.kind, row[c.key]))}</td>`,
-          )
-          .join('')}</tr>`,
-    )
-    .join('');
-  const foot = input.columns
-    .map(
-      (c) =>
-        `<td${numeric(c) ? ' class="num"' : ''} data-col="${escapeHtml(c.key)}">${c.total ? escapeHtml(format(c.kind, input.totals[c.key] ?? 0)) : ''}</td>`,
-    )
+  const head = input.head
+    .map((h, i) => `<th${i >= input.numFrom ? ' class="num"' : ''}>${escapeHtml(h)}</th>`)
     .join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(input.title)}</title><style>
-body{font:12px Arial,Helvetica,sans-serif;color:#111;margin:16px}
-h1{font-size:15px;margin:0}h2{font-size:17px;margin:2px 0 10px}
-table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:3px 5px;white-space:nowrap}
-th{background:#eee;text-align:left}td.num,th.num{text-align:right}tfoot td{font-weight:bold;background:#f5f5f5}
-@media print{body{margin:0}}
+@page{size:A4;margin:10mm}@page{@top-right{content:counter(page);font:10px Arial}}
+body{font:11px Arial,Helvetica,sans-serif;color:#111;margin:10px}
+h1{font-size:15px;margin:0;text-align:center}.sub{text-align:center;margin:1px 0}.ttl{text-align:center;font-weight:bold;margin:3px 0 6px}
+table{border-collapse:collapse;width:100%}th,td{padding:2px 4px;white-space:pre;vertical-align:top}
+thead th{border-top:1px solid #000;border-bottom:1px solid #000;text-align:left}thead{display:table-header-group}
+td.num,th.num{text-align:right}tr.grp td{font-weight:bold;color:#00f}tr.tot td{font-weight:bold;border-top:1px solid #999}
+tr.big td{font-weight:bold;border-top:1px solid #000;border-bottom:1px solid #000}
 </style></head><body data-template="${escapeHtml(input.template)}">
-<h1 data-testid="print-company">${escapeHtml(input.company)}</h1>
-<h2 data-testid="print-title">${escapeHtml(input.title)}</h2>
-<table data-testid="print-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody><tfoot><tr data-testid="print-footer">${foot}</tr></tfoot></table>
+<h1 data-section="company" data-testid="print-company">${escapeHtml(input.company)}</h1>
+<div class="sub" data-section="address">${escapeHtml(input.address)}</div>
+<div class="ttl" data-section="title" data-testid="print-title">${escapeHtml(input.title)}</div>
+<table data-table="${escapeHtml(input.template)}" data-testid="print-table"><thead><tr>${head}</tr></thead><tbody>${input.body}</tbody></table>
 </body></html>`;
+}
+
+export function tagStkRptHtml(input: {
+  company: string;
+  address: string;
+  title: string;
+  lines: TagStkRptLine[];
+}): string {
+  const three = (s: ThreeSums): string =>
+    cell(String(s.itemPcs), true) + cell(wt3(s.grossWt), true) + cell(wt3(s.netWt), true);
+  const body = input.lines
+    .map((l) => {
+      switch (l.kind) {
+        case 'product':
+        case 'group':
+          return row(l.kind, cell(l.label, false, 8), 'grp');
+        case 'tag':
+          return row(
+            'tag',
+            cell(str(l.row.tagNo)) +
+              cell(str(l.row.design)) +
+              cell(str(l.row.size)) +
+              cell(str(l.row.itName) || str(l.row.itCode)) +
+              cell('1', true) +
+              cell(String(Number(l.row.pcs || 0)), true) +
+              cell(wt3(l.row.grossWt), true) +
+              cell(wt3(l.row.netWt), true),
+          );
+        case 'group-total':
+          return row(l.kind, cell('', false, 5) + three(l.sums), 'tot');
+        default:
+          return row(
+            l.kind,
+            cell(l.label, true, 5) + three(l.sums),
+            l.kind === 'grand-total' ? 'big' : 'tot',
+          );
+      }
+    })
+    .join('');
+  return crystalPage({
+    company: input.company,
+    address: input.address,
+    title: input.title,
+    template: 'TagStkRpt',
+    head: ['TagNo', 'Design', 'Size', 'Item Name', 'Tag Pcs', 'Item Pcs', 'Gross  Wt', 'Net  Wt'],
+    numFrom: 4,
+    body,
+  });
+}
+
+export function tagItmSummHtml(input: {
+  company: string;
+  address: string;
+  title: string;
+  model: TagItmSummModel;
+}): string {
+  const four = (s: FourSums): string =>
+    cell(String(s.tagPcs), true) +
+    cell(String(s.itemPcs), true) +
+    cell(wt3(s.grossWt), true) +
+    cell(wt3(s.netWt), true);
+  const body: string[] = [];
+  for (const g of input.model.groups) {
+    body.push(row('item-type', cell(g.label, false, 2) + four(g.sums), 'grp'));
+    for (const r of g.rows)
+      body.push(
+        row(
+          'item',
+          cell(str(r.key)) +
+            cell(str(r.name)) +
+            cell(String(Number(r.qty || 0)), true) +
+            cell(String(Number(r.pcs || 0)), true) +
+            cell(wt3(r.grossWt), true) +
+            cell(wt3(r.netWt), true),
+        ),
+      );
+  }
+  body.push(row('grand-total', cell('TOTAL :', true, 2) + four(input.model.total), 'big'));
+  return crystalPage({
+    company: input.company,
+    address: input.address,
+    title: input.title,
+    template: 'TagItmSumm',
+    head: ['Code', 'Name', 'Tag Pcs', 'Item Pcs', 'Gross Wt', 'Net Wt'],
+    numFrom: 2,
+    body: body.join(''),
+  });
 }

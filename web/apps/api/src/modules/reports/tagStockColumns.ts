@@ -67,8 +67,10 @@ export function tagStockColumns(
   aprKind: 'party' | 'employee' = 'party',
   otherItems = false,
 ): TagStockColumn[] {
-  if (view === 'item') return [c('name', 'Item'), COL.qty, COL.pcs, COL.grossWt, COL.netWt];
-  if (view === 'product') return [c('name', 'Product'), COL.qty, COL.pcs, COL.grossWt, COL.netWt];
+  // Tag Summ and Product Stk (U151): the grid binds the query's own aliases, ItCode (90) and Name (250), then Qty, Pcs,
+  // Grwt, NetWt; IT_TYPE is hidden (NextDm RP_TAG.cs:8311-8346). Product Stk's ItCode is the PR_CODE (:8180).
+  if (view === 'item' || view === 'product')
+    return [c('key', 'ItCode'), c('name', 'Name'), COL.qty, COL.pcs, COL.grossWt, COL.netWt];
   const k = COL;
   if (tab === 'stock' || tab === 'mrp')
     return [
