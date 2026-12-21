@@ -126,7 +126,9 @@ function where(f: StockFilters, values: unknown[]): string {
   // Items marked "not displayed in stock" are left out (RP_STOCK.cs:4284 `B.STK_DISPLAY <> 'N'`). A NULL of an
   // existing item is shown (the form's load backfills it to 'Y', NextDm RP_STOCK.cs:3639), but a movement whose item
   // has no ITEM_MAST row is dropped: the LEFT JOIN leaves B.STK_DISPLAY NULL and `NULL <> 'N'` is not true (B150).
-  c.push(`b."IT_CODE" IS NOT NULL AND COALESCE(b."STK_DISPLAY", 'Y') <> 'N'`);
+  // Written without a strict test on b so the planner keeps the LEFT JOIN plan (an `IS NOT NULL` would turn it into
+  // an inner join, whose plan over the year's stock relation runs past the read budget on a large company).
+  c.push(`COALESCE(b."STK_DISPLAY", CASE WHEN b."IT_CODE" IS NULL THEN 'N' ELSE 'Y' END) <> 'N'`);
   if (f.dataType && f.dataType !== 'C') c.push(`a."DATA_TYPE" = ${bind(f.dataType)}`);
   if (f.stockType === 'tag') c.push(`COALESCE(a."TAG_NO", 'N') <> 'N'`);
   if (f.stockType === 'item') c.push(`COALESCE(a."TAG_NO", 'N') = 'N'`);
