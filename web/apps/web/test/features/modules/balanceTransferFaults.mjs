@@ -219,7 +219,7 @@ export const faultCases = [
         // Year Create in a second tab of the same session.
         const tab = await page.context().newPage();
         await tab.goto('/masters/year-create');
-        await tab.getByLabel('Year (CO_YEAR)', { exact: true }).fill(target);
+        await tab.getByLabel('Create New Year', { exact: true }).fill(target);
         await tab.getByRole('button', { name: 'Create Year', exact: true }).click();
         await tab
           .getByText('New Year are Created...Now ReOpen Sofware...', { exact: true })

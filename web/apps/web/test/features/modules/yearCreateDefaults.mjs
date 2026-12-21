@@ -55,7 +55,7 @@ const otherYear = (today) => new Date(Date.UTC(today.year - 2, 1, 10, 10));
 
 /** The form, once the server's values have filled it. */
 export async function opened(page) {
-  const code = page.getByLabel('Year (CO_YEAR)', { exact: true });
+  const code = page.getByLabel('Create New Year', { exact: true });
   await code.waitFor();
   await page.waitForFunction(
     (id) => /^\d{4}-\d{4}$/.test(document.getElementById(id)?.value ?? ''),
