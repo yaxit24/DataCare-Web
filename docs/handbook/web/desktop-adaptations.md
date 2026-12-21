@@ -2045,3 +2045,18 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   the voucher date's row of the item's group, else the rate view loaded at login (`DC_Main.RtView`, `MS_OPNCOMP.cs:1373-1392`).
   The web reads both in `GET /tour/tag-rate` with the rate view as the business day's rows, as Sales' tag scan does; the
   screen asks after the pick and works ItAmt / NetAmt from the answer.
+- **Ledger Report, Stock Report InOut and Tag Stock prints from the Crystal layouts (G117, G120, G121, G122).** The
+  desktop stages the grid in a shared table (`LEDR_AC_DATA`, `TAG_STOCK_PRINT`, `RP_LEDR.cs:6128-6164`,
+  `RP_TAG.cs:8523`, `:8528-8540`) or hands Crystal a selection formula over `AC_DATA` / `MAIN_STOCK`
+  (`RP_LEDR.cs:6353-6365`, `RP_STOCK.cs:5943-5973`); the web builds the same rows from the screen's own query and stages
+  nothing. The pages follow `extraction_output/rpt_xml` AcSummLdr, AcLedger, ItemLedger, TagStkRpt and TagItmSumm
+  (`ledgerAcPrints.ts`, `web/apps/api/src/modules/reports/stockReport/itemLedgerPrint.ts`, `tagStockPrint.ts`): sections, groups, captions, suppress rules,
+  totals and number formats, not the Crystal positions and fonts; the page number is a CSS page-margin box. The AcLedger
+  title is the Crystal-control path's "Ledr Report As On <To>" (`:6337-6343`), the one the Lite desktop printed
+  (`C7-ledger-print-after-no-desk.png`); the summary print's title takes the To box (`:6175`) while its figures, like the
+  grid's, run through today. ItemLedger's first column is the book's short name: the year's stock relation
+  (`carriedStock.ts`) carries no `MAIN_STOCK.VCH_TYPE`. In Tag Summ the desktop's 'N' Crystal path names `TagStkRpt`
+  over the summary rows (`RP_TAG.cs:8546-8565`), whose blank TagNo its own record selection drops, so it would print an
+  empty page; the 'O' path and Summ (`:8755-8790`) print `TagItmSumm`, which the web prints for both buttons. Each
+  Ledger layout and the InOut print also offer an Excel of the printed rows, as the In Out prints do; the Ledger layouts
+  need the print right (`RP_LEDR.cs:6101`), the InOut print and its Excel the view right only (`RP_STOCK.cs:5855-5976`).
