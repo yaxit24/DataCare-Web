@@ -1393,6 +1393,50 @@ export const approvalIssue = {
         };
       },
     ),
+    C(
+      'u285.tag-enter-next-tagno',
+      'T17',
+      'read-only',
+      'U285 (WIN2-WORKFLOW-1 W1-04): a tag found by Enter in the last row fills it and the desktop adds a row with the cursor in its TagNo (NextDm TR_APR_ISU.cs:5208-5223: mSG.Rows += 1, mSG.Row += 1, mSG.Col = 1, column 1 passed over to TagNo), instead of walking ItCode, Pcs, GrWt, NetWt and Touch. At 1366x768.',
+      async (ctx) => {
+        const one = await seedApprovalTag(ctx, 'AIU');
+        const two = await seedApprovalTag(ctx, 'AIU');
+        const { page } = await openApproval(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await fillDate(page, DAY);
+        await pick(label(page, 'Party Code'), PARTIES.local.code);
+        const at = (name) =>
+          page.waitForFunction(
+            (want) => document.activeElement?.getAttribute('aria-label') === want,
+            name,
+            { timeout: 5000 },
+          );
+        const scan = async (line, tag) => {
+          const cell = label(page, `TagNo line ${line}`);
+          await cell.fill(tag);
+          await cell.locator('xpath=..').getByText(tag, { exact: false }).first().waitFor();
+          await cell.press('Enter');
+          await page.waitForFunction(
+            (n) => document.querySelector(`input[aria-label="ItCode line ${n}"]`)?.value,
+            line,
+          );
+        };
+        await scan(1, one.tag);
+        await at('TagNo line 2');
+        await scan(2, two.tag);
+        await at('TagNo line 3');
+        const filled = [
+          await label(page, 'ItCode line 1').inputValue(),
+          await label(page, 'ItCode line 2').inputValue(),
+        ];
+        assert.deepEqual(filled, [ITEMS.gold.code, ITEMS.gold.code]);
+        await ctx.shot(page, 'u285-next-tagno');
+        return {
+          observation: `tags ${one.tag} and ${two.tag}: one Enter each, cursor in TagNo line 2 then TagNo line 3`,
+          expected: 'the next row TagNo after each tag (desktop)',
+        };
+      },
+    ),
   ],
 };
 

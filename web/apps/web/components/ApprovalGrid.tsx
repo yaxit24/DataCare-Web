@@ -2,6 +2,7 @@
 
 import { round } from '@datacare/core';
 import { LookupPicker } from './LookupPicker';
+import { focusNext } from './focus';
 import { APPROVAL_TAG_PATH } from '../lib/lookupHelp';
 import { useGridKeyboard } from './GridKeyboard';
 import SubDetailGrid, {
@@ -269,6 +270,25 @@ const NET_AMOUNT_FIELDS = new Set<keyof ApprovalLine>([
   'discountAmount',
 ]);
 
+/**
+ * U285: the TagNo cell of the row after `row`, once the row the grid just appended is drawn. The desktop puts the cursor
+ * there after a tag on the last row (NextDm TR_APR_ISU.cs:5208-5223 issue, :4724-4735 and :4924-4937 return:
+ * `mSG.Rows += 1; mSG.Row += 1; mSG.Col = 1`, and column 1 is passed over to TagNo).
+ */
+export function focusNextTagNo(row: number): void {
+  let attempts = 0;
+  const attempt = (): void => {
+    const box = document.querySelector<HTMLInputElement>(`[aria-label="TagNo line ${row + 2}"]`);
+    if (box) {
+      box.focus();
+      box.select();
+      return;
+    }
+    if (attempts++ < 10) window.requestAnimationFrame(attempt);
+  };
+  window.requestAnimationFrame(attempt);
+}
+
 /** The rate-master answer for a picked tag (apps/api approvalTagRate.ts): `fill` false leaves the cell alone. */
 export interface ApprovalTagRate {
   fill: boolean;
@@ -369,7 +389,7 @@ export function ApprovalGrid({
       setLines((current) =>
         current.map((line, index) => (index === row ? { ...line, tagNo: '' } : line)),
       );
-      return;
+      return false;
     }
     setLines((current) =>
       current.map((line, index) => {
@@ -461,6 +481,17 @@ export function ApprovalGrid({
       ? value.stones.map((stone) => stoneRowFromApi(stone as Record<string, unknown>))
       : [];
     sub.setRowsFor(row, stones.length ? stones : [{}]);
+    return true;
+  };
+  /**
+   * U285: after a tag on the last row the desktop adds a row and puts the cursor in its TagNo (TR_APR_ISU.cs:5208-5223);
+   * on an earlier row it walks on to the next cell (`break`, then MSG.Col += 1, :5340-5342).
+   */
+  const afterTag = (row: number, input: HTMLElement | null) => {
+    if (row === lines.length - 1) {
+      add();
+      focusNextTagNo(row);
+    } else if (input) focusNext(input);
   };
   return (
     <div
@@ -501,26 +532,52 @@ export function ApprovalGrid({
               <tr key={row} onFocus={() => sub.setActiveLine(row)}>
                 {kind === 'return' && (
                   <td>
+                    {/* U285: a shown column the cursor never enters; Party goes straight to TagNo (TR_APR_ISU.cs:7441-7445). */}
                     <input
                       aria-label={`Orig Sr line ${row + 1}`}
                       value={line.origSrNo}
                       readOnly
+                      tabIndex={-1}
                       style={{ width: 56 }}
                     />
                   </td>
                 )}
                 <td>
                   {kind === 'issue' ? (
-                    <LookupPicker
-                      entity="available-tags"
-                      searchPath={APPROVAL_TAG_PATH}
-                      value={line.tagNo}
-                      onChange={(v) => set(row, 'tagNo', v)}
-                      onPick={(value) => fillTag(row, value)}
-                      ariaLabel={`TagNo line ${row + 1}`}
-                      required
-                      style={{ width: 110 }}
-                    />
+                    <span
+                      onKeyDown={(event) => {
+                        // U285: Enter again on a tag the row already holds (e.g. after a help pick, which leaves the cursor
+                        // in the cell, TR_APR_ISU.cs:4987) goes on as the found tag does.
+                        if (event.key !== 'Enter' || event.defaultPrevented) return;
+                        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
+                          return;
+                        if (!line.tagNo.trim() || !line.itCode.trim()) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        afterTag(row, event.target as HTMLElement);
+                      }}
+                    >
+                      <LookupPicker
+                        entity="available-tags"
+                        searchPath={APPROVAL_TAG_PATH}
+                        value={line.tagNo}
+                        onChange={(v) => set(row, 'tagNo', v)}
+                        // U285: a tag found by Enter fills the row and jumps to the next TagNo (:5208-5223); a help pick
+                        // fills it and leaves the cursor in the cell (:4987).
+                        onPick={(value) => {
+                          const input = document.querySelector<HTMLInputElement>(
+                            `[aria-label="TagNo line ${row + 1}"]`,
+                          );
+                          if (fillTag(row, value) && document.activeElement === input)
+                            afterTag(row, input);
+                        }}
+                        onHelpPick={(value) => void fillTag(row, value)}
+                        advanceOnPick={false}
+                        ariaLabel={`TagNo line ${row + 1}`}
+                        required
+                        style={{ width: 110 }}
+                      />
+                    </span>
                   ) : (
                     <input
                       aria-label={`TagNo line ${row + 1}`}
