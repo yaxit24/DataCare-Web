@@ -238,6 +238,16 @@ export interface StockDefaults {
    * `message` is the desktop's text, ready to show.
    */
   futureVoucher: { bookName: string; vchNo: string; vchDate: string; message: string } | null;
+  /**
+   * U146: the Safe drop-down, a blank then `SELECT SAFE_NAME FROM ITEM_MAST ... GROUP BY SAFE_NAME ORDER BY SAFE_NAME`
+   * (NextDm RP_STOCK.cs:3641-3654; the load's backfill makes a NULL safe MAIN, :3640).
+   */
+  safes: string[];
+  /**
+   * U146: the Counter drop-down, a blank then the TABLE_MAST names of the location ORDER BY TABLE_NAME; the report filters
+   * the code of the chosen name (AryTableCode, RP_STOCK.cs:3655-3677, :4313-4316).
+   */
+  counters: Array<{ code: string; name: string }>;
 }
 
 /** Form defaults: From = the year's opening date, To = the system date, Gold, All, STK_RPT_TYPE (RP_STOCK.cs:3705-3647). */
@@ -273,6 +283,20 @@ export async function stockDefaults(prisma: any, session: StockSession): Promise
         session.lcCode,
         today,
       );
+    const safeRows: Array<{ safe: string }> = await tx.$queryRawUnsafe(
+      `SELECT DISTINCT COALESCE(NULLIF("SAFE_NAME", ''), 'MAIN') AS safe FROM "ITEM_MAST"
+        WHERE tenant_id=$1 AND "CO_CODE"::text=$2 ORDER BY 1`,
+      session.tenantId,
+      session.coCode,
+    );
+    const counterRows: Array<{ code: string | null; name: string | null }> =
+      await tx.$queryRawUnsafe(
+        `SELECT "TABLE_CODE" AS code, "TABLE_NAME" AS name FROM "TABLE_MAST"
+          WHERE tenant_id=$1 AND "CO_CODE"::text=$2 AND "LC_CODE"=$3 ORDER BY "TABLE_NAME", "TABLE_CODE"`,
+        session.tenantId,
+        session.coCode,
+        session.lcCode,
+      );
     const f = future[0];
     const futureVoucher = f
       ? {
@@ -292,6 +316,11 @@ export async function stockDefaults(prisma: any, session: StockSession): Promise
       companyMerge: scope.merge,
       itemLot: Boolean(scope.itemLot),
       futureVoucher,
+      safes: safeRows.map((r) => String(r.safe ?? '')),
+      counters: counterRows.map((r) => ({
+        code: String(r.code ?? '').trim(),
+        name: String(r.name ?? '').trim(),
+      })),
     };
   });
 }

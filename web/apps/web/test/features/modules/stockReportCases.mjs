@@ -425,6 +425,29 @@ export const dataCases = [
       onData(ctx, async () => {
         const { page } = await ctx.session();
         await openScreen(page, { filters: { counter: '002' } });
+        // U146: cboTable lists a blank then the location's TABLE_MAST names by name; the chosen name filters its code
+        // (NextDm RP_STOCK.cs:3655-3677, :4313-4316). cboSafe lists a blank then ITEM_MAST's safes (:3641-3654).
+        const counterOptions = await page
+          .locator(`${FIELD.counter} option`)
+          .evaluateAll((os) => os.map((o) => [o.value, o.textContent.trim()]));
+        assert.deepEqual(counterOptions[0], ['', '']);
+        const names = counterOptions.slice(1).map(([, n]) => n);
+        assert.deepEqual(
+          names,
+          [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+        );
+        for (const [code, name] of data.COUNTERS)
+          assert.ok(
+            counterOptions.some(([v, n]) => v === code && n === name),
+            `${name} (${code}) listed: ${JSON.stringify(counterOptions)}`,
+          );
+        assert.equal(
+          await page.locator(`${FIELD.counter} option:checked`).textContent(),
+          'CNT-TWO',
+        );
+        const safeOptions = await page.locator(`${FIELD.safe} option`).allTextContents();
+        assert.equal(safeOptions[0], '');
+        assert.ok(safeOptions.includes('MAIN') && safeOptions.includes('VAULT'), `${safeOptions}`);
         await run(page);
         assert.deepEqual(await rowNames(page), [B, A]);
         assertFig(await rowOf(page, A), [0, 0, 1, 3, 0, 0, 0, 0, 0, 0, 1, 3], 'counter two item A');
@@ -434,8 +457,7 @@ export const dataCases = [
           'counter two item B',
         );
         return {
-          observation:
-            'counter 002: A purchase 1/3 closing 1/3 (tag T4); B closing 1/10 (transfer in); no other row',
+          observation: `Counter drop-down ${JSON.stringify(counterOptions)}, Safe drop-down ${JSON.stringify(safeOptions)}; CNT-TWO (002): A purchase 1/3 closing 1/3 (tag T4); B closing 1/10 (transfer in); no other row`,
           expected: { rows: [B, A] },
         };
       }),
@@ -1073,6 +1095,12 @@ export const dataCases = [
         const { page } = await ctx.session();
         await openScreen(page, { filters: { tag: data.TAG.T1 } });
         await run(page);
+        // The combos, the Gross box and the search box are set after the run (none of them refreshes the grid).
+        await page.locator(FIELD.stock).selectOption('tag');
+        await page.locator(FIELD.safe).selectOption('MAIN');
+        await page.locator(FIELD.counter).selectOption('001');
+        await page.getByLabel('Gross Wise Weight').check();
+        await page.locator(FIELD.search).fill('ZR');
         await button(page, 'Cancel').click();
         await page.waitForFunction(() => !document.querySelector('[data-testid="stock-grid"]'));
         // CLEAR_DATA (RP_STOCK.cs:3721) resets the filters to the form defaults, which the screen re-reads from
@@ -1084,8 +1112,27 @@ export const dataCases = [
         );
         assert.equal(await page.locator(FIELD.tag).inputValue(), '');
         assert.equal(await page.locator(FIELD.type).inputValue(), 'G');
+        // U150: CLEAR_DATA blanks only the TextBoxes; the Stock Type, Safe and Counter combos, the Gross box and the
+        // DevExpress search box keep their values, and the cursor goes to the search box (NextDm RP_STOCK.cs:3709-3751).
+        const kept = {
+          stockType: await page.locator(FIELD.stock).inputValue(),
+          safe: await page.locator(FIELD.safe).inputValue(),
+          counter: await page.locator(FIELD.counter).inputValue(),
+          gross: await page.getByLabel('Gross Wise Weight').isChecked(),
+          search: await page.locator(FIELD.search).inputValue(),
+        };
+        assert.deepEqual(kept, {
+          stockType: 'tag',
+          safe: 'MAIN',
+          counter: '001',
+          gross: true,
+          search: 'ZR',
+        });
+        await page.waitForFunction(() => document.activeElement?.id === 'sr-search');
+        // BtnExit reads "&Exit" after a run / Cancel (RP_STOCK.cs:3747): X is no longer its access letter.
+        assert.equal(await button(page, 'Exit').getAttribute('data-report-key'), 'E');
         return {
-          observation: 'Cancel cleared the grid and the tag filter',
+          observation: `Cancel cleared the grid and the tag filter; kept ${JSON.stringify(kept)}; focus in the search box`,
           expected: { grid: false, tag: '' },
         };
       }),
@@ -1109,6 +1156,145 @@ export const dataCases = [
         return {
           observation: 'G, P, I ran Group, Product, Item',
           expected: { keys: ['g', 'p', 'i'] },
+        };
+      }),
+  ),
+  C(
+    'keyboard.alt-mnemonics',
+    'T17',
+    'read-only',
+    'U147: NextDm RP_STOCK.cs:1964-2542, :2706 &Group, &Product, &Item, &Design, &Safe, &Counter, T&rading, &Size, &InOut, &Cancel, E&xit; Alt+letter presses the button',
+    async (ctx) =>
+      onData(ctx, async () => {
+        const { page } = await ctx.session();
+        await openScreen(page);
+        const keys = await page.evaluate(() =>
+          Object.fromEntries(
+            [...document.querySelectorAll('main button[data-report-key]')].map((b) => [
+              b.textContent.trim(),
+              [b.getAttribute('data-report-key'), b.querySelector('u')?.textContent ?? ''],
+            ]),
+          ),
+        );
+        assert.deepEqual(keys, {
+          Item: ['I', 'I'],
+          Product: ['P', 'P'],
+          Group: ['G', 'G'],
+          Design: ['D', 'D'],
+          Safe: ['S', 'S'],
+          Counter: ['C', 'C'],
+          Trading: ['R', 'r'],
+          Size: ['S', 'S'],
+          Cancel: ['C', 'C'],
+          InOut: ['I', 'I'],
+          Exit: ['X', 'x'],
+        });
+        const dimensionOf = async (key) => {
+          const [response] = await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                new URL(r.url()).pathname === '/api/reports/stock-report' &&
+                r.request().method() === 'GET',
+            ),
+            page.keyboard.press(`Alt+${key}`),
+          ]);
+          return new URL(response.url()).searchParams.get('dimension');
+        };
+        await page.locator(FIELD.from).focus();
+        const ran = [await dimensionOf('g'), await dimensionOf('r'), await dimensionOf('d')];
+        assert.deepEqual(ran, ['group', 'trading', 'design']);
+        return {
+          observation: `access letters ${JSON.stringify(keys)}; Alt+G, Alt+R, Alt+D ran ${ran.join(', ')}`,
+          expected: { ran: ['group', 'trading', 'design'] },
+        };
+      }),
+  ),
+  C(
+    'output.print-and-excel-without-run',
+    'T16',
+    'output',
+    'U148: NextDm RP_STOCK.cs:4012-4034 Print with no run (StkType blank) prints ItemStkRpt "Item Wise Stock From Date" over the form; :3232-3245 Excel writes the empty grid ("Sheet 1 content")',
+    async (ctx) =>
+      onData(ctx, async () => {
+        const { page } = await ctx.session();
+        await openScreen(page, { itemType: 'G' });
+        assert.equal(await gridOf(page).count(), 0, 'nothing has run');
+        assert.equal(await button(page, 'Print').isEnabled(), true);
+        assert.equal(await button(page, 'Excel').isEnabled(), true);
+        const request = page
+          .context()
+          .waitForEvent('request', (r) => /export\.pdf/.test(r.url()), { timeout: 15_000 });
+        const [popup] = await Promise.all([
+          page.waitForEvent('popup'),
+          button(page, 'Print').click(),
+        ]);
+        const url = new URL((await request).url());
+        await popup.close();
+        assert.equal(url.searchParams.get('dimension'), 'item');
+        assert.equal(url.searchParams.get('itemType'), 'G');
+        assert.equal(url.searchParams.get('fromDate'), data.W1[0]);
+        const pdf = await page.request.get(url.toString());
+        assert.equal(pdf.status(), 200, await pdf.text());
+        const pdfBytes = await pdf.body();
+        assert.equal(pdfBytes.subarray(0, 4).toString(), '%PDF');
+        url.searchParams.set('format', 'html');
+        const html = await (await page.request.get(url.toString())).text();
+        assert.ok(html.includes('Item Wise Stock From Date'), 'the ItemStkRpt title');
+        const [download] = await Promise.all([
+          page.waitForEvent('download'),
+          button(page, 'Excel').click(),
+        ]);
+        const path = await download.path();
+        const { readFileSync } = await import('node:fs');
+        const zip = readFileSync(path);
+        assert.equal(zip.subarray(0, 2).toString(), 'PK', 'an xlsx workbook');
+        return {
+          observation: `Print with no run opened ${url.pathname}?dimension=item (ItemStkRpt, ${pdf.headers()['content-type']}); Excel downloaded ${download.suggestedFilename()} (${zip.length} bytes)`,
+          expected: { print: 'ItemStkRpt', excel: 'empty sheet' },
+          output: pdfBytes,
+        };
+      }),
+  ),
+  C(
+    'entry.captions-bar-and-drill-search',
+    'T01',
+    'read-only',
+    'U150: NextDm RP_STOCK.cs:2566 one "Date" label, :2618 "Item" and :2118 "Advance Search" on the search box, PnlBotam Print / Excel / Cancel / InOut / Exit (:1939-2017), no title line; :2832 a drill-down disables the search box',
+    async (ctx) =>
+      onData(ctx, async () => {
+        const { page } = await ctx.session();
+        await openScreen(page);
+        const labels = await page.evaluate(() =>
+          [...document.querySelectorAll('main .panel label')].map((l) => l.textContent.trim()),
+        );
+        assert.equal(labels.filter((l) => l === 'Date').length, 1);
+        assert.ok(!labels.includes('From') && !labels.includes('To') && !labels.includes('Search'));
+        assert.equal(
+          await page.locator(`label[for="sr-search"]`).textContent(),
+          'Item',
+          'the search box caption',
+        );
+        assert.equal(
+          await page.locator(FIELD.search).getAttribute('placeholder'),
+          'Advance Search',
+        );
+        const bar = await page.evaluate(() => {
+          const all = [...document.querySelectorAll('main .panel button')].map((b) =>
+            b.textContent.trim(),
+          );
+          return all.slice(all.indexOf('Print'));
+        });
+        assert.deepEqual(bar, ['Print', 'Excel', 'Cancel', 'InOut', 'Exit']);
+        await run(page);
+        assert.equal(await page.getByTestId('stock-title').count(), 0, 'no title line');
+        await drill(page, A, 'closing-wt');
+        assert.equal(await page.locator(FIELD.search).isDisabled(), true, 'search off in a drill');
+        await button(page, 'Back').click();
+        await gridOf(page).waitFor();
+        assert.equal(await page.locator(FIELD.search).isDisabled(), false);
+        return {
+          observation: `labels ${labels.join(', ')}; bar ${bar.join(', ')}; search disabled in the drill-down`,
+          expected: { bar: ['Print', 'Excel', 'Cancel', 'InOut', 'Exit'] },
         };
       }),
   ),
