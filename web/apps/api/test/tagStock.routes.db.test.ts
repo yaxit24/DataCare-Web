@@ -146,7 +146,14 @@ const YEAR = '2026-2027';
     const lines = csv.body.split('\n');
     const header = lines[0]!.split(',');
     // U271: the grid captions split the alias into words, as the desktop grid prints them (WIN2-QA-3 Q5-03).
-    expect(header.slice(0, 6)).toEqual(['Lc Code', 'Vch Typ', 'Vch No', 'Vch Date', 'Day', 'Tag No']);
+    expect(header.slice(0, 6)).toEqual([
+      'Lc Code',
+      'Vch Typ',
+      'Vch No',
+      'Vch Date',
+      'Day',
+      'Tag No',
+    ]);
     expect(lines).toHaveLength(1 + 5100 + 1);
     const total = lines[lines.length - 1]!.split(',');
     expect(total[0]).toBe('TOTAL');
