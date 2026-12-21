@@ -10,7 +10,7 @@ import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
  * web/apps/api/test/rpAllOrder.db.test.ts, so they are recorded here as N/A rather than duplicated.
  * The module follows the API as reviewed in 69bd05e7: Order Report and Making Panding return voucher plus line
  * rows, Order Adjust returns group bands only (one null group for the orders without adjustments), Order Wise
- * Bill and Bill Wise Adjust carry the bill columns, and Making Panding/Summ list every stored DESIGN_ISU = N line
+ * Bill (the Lite &Bill Wise Adjust button) carries the bill columns, and Making Panding/Summ list every stored DESIGN_ISU = N line
  * (the fully-adjusted write is HM310NEPK-only, RP_ALL.cs:10925, so D2 reads as the general behaviour).
  * The Sales Order screen writes the "+" SL_ORD_ADJ advance row (TR_SALE_ORD.cs:9503, web since #262): the
  * lifecycle and journey cases check it (expectAdvanceAdjustment) instead of seeding it.
@@ -19,8 +19,8 @@ import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
  * - MDI_FORM.cs:8931 {{case "Order Report":}} opens RP_ALL; the caption selects the mode
  *   (RP_ALL.cs:6658 {{CurRpt = DC_Main.MsUserRightForm;}}) and the title label
  *   (RP_ALL.cs:6659 {{lblBook.Text = CurRpt;}}).
- * - The seven PanelOrder buttons are the data modes: Order Report, Order Advance, Order Adjust,
- *   Order Wise Bill, Making Panding, Making Summ and Bill Wise Adjust.
+ * - The six Lite PanelOrder buttons are the data modes: Order Report, Order Advance, Order Adjust,
+ *   Bill Wise Adjust (OrdAdjBillWise), Making Panding and Making Summ (NextDm RP_ALL.cs:5150-5318, U154).
  * - Expected values are computed here from the seeded orders with the desktop formulas quoted in cases.md,
  *   never read back from the web application. The report itself calculates nothing
  *   (RP_ALL.cs:8418 {{DC_Main.RptName = "OrdDetlRpt";}} selects a template; the template sums the bands).
@@ -67,18 +67,21 @@ const FROM = '2026-01-01';
 const TO = '2026-01-31';
 const WIDE_FROM = '2025-12-01';
 
-/** Exact desktop button captions; the trailing space and the space after & are intentional. */
+/**
+ * Exact Lite desktop button captions in TabIndex order; the space after & is intentional. U154: the Lite PanelOrder has
+ * six buttons and `&Bill Wise Adjust` is btnOrdWithBill → OrdAdjBillWise (NextDm RP_ALL.cs:5150-5318, :5240, :9659;
+ * `C7-order-open-desk.png`); the Jun-2026 extra button (btnbillwiseordadj) is not in the Lite build.
+ */
 const BUTTONS = Object.freeze({
   report: '&Order Report',
   advance: '&Order Advance',
   adjust: '&Order Adjust',
-  'with-bill': '&Order Wise Bill ',
+  'with-bill': '&Bill Wise Adjust',
   pending: '&Making Panding',
   summary: '& Making Summ',
-  'bill-wise': 'Bill Wise Adjust',
 });
 
-/** Exact desktop selector captions in the tab order proved by entry.defaults-and-seven-buttons. */
+/** Exact desktop selector captions in the tab order proved by entry.defaults-and-six-buttons. */
 const SELECTORS = Object.freeze([
   'From',
   'To',
@@ -101,7 +104,6 @@ const TITLES = Object.freeze({
   'with-bill': 'Bill Wise Order Adjust Report From 01/01/2026 To 31/01/2026',
   pending: 'Order Design Issue Panding Report From 01/01/2026 To 31/01/2026',
   summary: 'Order Design Issue Panding Report From 01/01/2026 To 31/01/2026',
-  'bill-wise': 'Bill Wise Order Adjust Report From 01/01/2026 To 31/01/2026',
 });
 
 const API_PATH = '/api/reports/order-report';
@@ -496,7 +498,7 @@ function panelButton(page, caption) {
 /**
  * Blank every live selector before a run. City and Area are editable combos on the desktop (RP_ALL.cs:7567
  * reads `cboCity.Text`; no DropDownStyle is set, so the WinForms default DropDown applies), so the web shows
- * an input with a list and the module types into it. Pr Code, Gr Code and Item Type are disabled (D8).
+ * an input with a list and the module types into it. Item Type is disabled (D8); Pr Code and Gr Code are live (U157).
  */
 async function clearSelectors(page) {
   for (const caption of ['Book', 'Pr Code', 'Gr Code', 'Party Code', 'Cust Name', 'City', 'Area']) {
@@ -506,7 +508,7 @@ async function clearSelectors(page) {
 }
 
 /**
- * Fill the From/To boxes and the selectors, press one of the seven buttons and return the answer of the API.
+ * Fill the From/To boxes and the selectors, press one of the six buttons and return the answer of the API.
  * Making Summ asks "Only Design Summery Report.." first (RP_ALL.cs:11889): `onlySummary` answers Yes, otherwise No.
  */
 async function runMode(page, mode, { from = FROM, to = TO, onlySummary = false, ...filters } = {}) {
@@ -538,16 +540,44 @@ async function runMode(page, mode, { from = FROM, to = TO, onlySummary = false, 
   };
 }
 
+/**
+ * A CSV line as the grid prints it (U155): the export keeps its band column first (exportRows.ts); the grid also prints a
+ * band's label in the line's first empty data cell, and a detail row (voucher / line / sub) prints no label.
+ */
+function asGridLine(csvCells) {
+  const [band = '', ...rest] = csvCells.map((cell) => cell.trim());
+  const out = [...rest];
+  if (band && !['voucher', 'line', 'sub'].includes(band)) {
+    const empty = out.indexOf('');
+    if (empty >= 0) out[empty] = band;
+    else out[0] = `${band} ${out[0]}`;
+  }
+  return [band, ...out];
+}
+
+/**
+ * The grid as rows of text. U155: the screen has no Band column (a band's label prints in its first empty data cell);
+ * the band name each line carries in `data-band` leads every row here, under a synthetic "Band" header, so the cases
+ * can still pick a line by its band.
+ */
 async function readGrid(page) {
-  const headers = await page.locator('table.grid thead th').allTextContents();
+  const headers = ['Band', ...(await page.locator('table.grid thead th').allTextContents())];
   const rows = await page
     .locator('table.grid tbody tr')
     .evaluateAll((trs) =>
-      trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
+      trs.map((tr) => [
+        (tr.getAttribute('data-band') ?? '').trim(),
+        ...[...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+      ]),
     );
   const footer = await page
-    .locator('table.grid tfoot tr td')
-    .evaluateAll((tds) => tds.map((td) => td.textContent.trim()));
+    .locator('table.grid tfoot tr')
+    .evaluateAll((trs) =>
+      trs.flatMap((tr) => [
+        (tr.getAttribute('data-band') ?? '').trim(),
+        ...[...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+      ]),
+    );
   return { headers, rows, footer };
 }
 
@@ -875,7 +905,7 @@ export const orderReportRp = {
     ),
 
     desiredCase(
-      'entry.defaults-and-seven-buttons',
+      'entry.defaults-and-six-buttons',
       'T01',
       'read-only',
       'RP_ALL.cs:7177 {{mFromDt.Text = "01/01/2010";}}; RP_ALL.cs:7203 {{mToDt.Text = Conversions.ToString(DC_Main.MsSysDate);}}; RP_ALL.cs:7204 {{CurActCtrl = (Control)(object)mFromDt;}}; RP_ALL.cs:5619 {{mFromDt.Mask = "00/00/0000";}}; RP_ALL.cs:5360 {{btnOrdRpt.Text = "&Order Report";}}',
@@ -884,7 +914,8 @@ export const orderReportRp = {
         to: 'system date',
         focus: 'From',
         lc: '01',
-        disabled: ['lc Code', 'Pr Code', 'Gr Code', 'Item Type'],
+        disabled: ['lc Code', 'Item Type'],
+        enabled: ['Pr Code', 'Gr Code'],
         hidden: ['Employ', 'Select Book'],
         maxLengths: { 'Party Code': 8, 'Cust Name': 50 },
         buttonsInTabOrder: Object.values(BUTTONS),
@@ -913,8 +944,19 @@ export const orderReportRp = {
           );
         for (const caption of ['Book', 'Pr Code', 'Gr Code', 'Party Code', 'Cust Name'])
           assert.equal(await field(page, caption).inputValue(), '', `${caption} starts empty`);
-        for (const caption of ['Pr Code', 'Gr Code', 'Item Type'])
-          assert.equal(await field(page, caption).isDisabled(), true, `${caption} is inert (D8)`);
+        assert.equal(await field(page, 'Item Type').isDisabled(), true, 'Item Type is inert (D8)');
+        // U157: Pr Code and Gr Code are enabled on the Order caption (NextDm RP_ALL.cs:6645-6650 only shows PanelOrder).
+        for (const caption of ['Pr Code', 'Gr Code'])
+          assert.equal(await field(page, caption).isDisabled(), false, `${caption} is enabled`);
+        // U157: Book Enter tabs on to Pr Code; a blank Gr Code Enter opens the group help (RP_ALL.cs:9188-9210).
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await field(page, 'Book').focus();
+        await page.keyboard.press('Enter');
+        await focusIs(page, 'Pr Code');
+        await field(page, 'Gr Code').focus();
+        await page.keyboard.press('Enter');
+        await page.getByRole('dialog', { name: 'Gr Code help' }).waitFor();
+        await page.keyboard.press('Escape');
         for (const caption of ['Employ', 'Select Book'])
           assert.equal(await field(page, caption).count(), 0, `${caption} is hidden`);
         assert.equal(
@@ -938,11 +980,12 @@ export const orderReportRp = {
           false,
           'no literal &',
         );
+        // U154: &Bill Wise Adjust underlines B (NextDm RP_ALL.cs:5240).
         assert.deepEqual(await page.locator('[data-panel="order"] button u').allTextContents(), [
           'O',
           'O',
           'O',
-          'O',
+          'B',
           'M',
         ]);
       },
@@ -1055,7 +1098,7 @@ export const orderReportRp = {
         city: ['O1', 'O3'],
         area: ['O1', 'O3'],
         custName: ['O1', 'O3'],
-        inert: ['Pr Code', 'Gr Code', 'Item Type'],
+        inert: ['Pr Code', 'Gr Code', 'Item Type'], // read by no Order handler (RP_ALL.cs:8380-8403)
       },
       async ({ ctx, page }) => {
         await withFixture(ctx, async () => {
@@ -1076,7 +1119,13 @@ export const orderReportRp = {
             ['Gr Code', 'grCode'],
             ['Item Type', 'itemType'],
           ]) {
-            assert.equal(await field(page, caption).isDisabled(), true, `${caption} is inert (D8)`);
+            // Item Type is disabled (D8); Pr Code and Gr Code are live (U157) but no Order handler reads them.
+            if (caption === 'Item Type')
+              assert.equal(
+                await field(page, caption).isDisabled(),
+                true,
+                `${caption} is inert (D8)`,
+              );
             const run = await runMode(page, 'report');
             assert.equal(run.query.has(key), false, `${caption} reaches no filter query`);
             assertCodes(await readGrid(page), all, []);
@@ -1373,60 +1422,6 @@ export const orderReportRp = {
     ),
 
     desiredCase(
-      'formula.bill-wise-adjust',
-      'T03',
-      'read-only',
-      `RP_ALL.cs:12646 {{DC_Main.RptName = "BillWiseOrderAdjust";}}; RP_ALL.cs:12608 {{CurFormula = "{SL_DATA.CO_CODE} = '}}; RP_ALL.cs:12631 {{CurFormula = CurFormula + " And {SL_DATA.AC_NAME} = '" + tCustName.Text + "'";}}`,
-      {
-        base: 'sale bill (SL_DATA)',
-        rows: [
-          { bill: 'S1', amounts: [1500, 500] },
-          { bill: 'S2', amounts: [1500, 1500] },
-        ],
-        billWithoutAdjustment: 'S3 does not list (Equal join)',
-        custNameFiltersBill: true,
-        grandBand: false,
-      },
-      async ({ ctx, page }) => {
-        await withFixture(ctx, async () => {
-          const mode = await runMode(page, 'bill-wise');
-          const grid = await readGrid(page);
-          assert.equal(grid.footer.length, 0, 'no total band (D13)');
-          assert.equal(mode.body.title, TITLES['bill-wise']);
-          // The bill is the base (Equal join to SL_ORD_ADJ, BillWiseOrderAdjust.xml): S3 has no adjustment row
-          // and does not list; each bill prints its total and advance, then the raw ORD_AMT of every row.
-          const bills = grid.rows.filter((cells) => cells[0] === 'voucher');
-          assert.deepEqual(
-            bills.map((cells) =>
-              ['Vch No', 'Bill Amt'].map((caption) => cellOf(grid, cells, caption)).join(':'),
-            ),
-            ['S1:12000.00', 'S2:9000.00'],
-          );
-          const orders = grid.rows
-            .filter((cells) => cells[0] === 'line')
-            .map((cells) =>
-              ['Order Book', 'Order No', 'Order Party', 'Adv Amt']
-                .map((caption) => cellOf(grid, cells, caption, { last: true }))
-                .join(':'),
-            );
-          assert.deepEqual(orders, [
-            'B1:O1:ALPHA JEWELS:1500.00',
-            'B1:O1:ALPHA JEWELS:500.00',
-            'B1:O3:ALPHA JEWELS:1500.00',
-            'B1:O3:ALPHA JEWELS:1500.00',
-          ]);
-          assertCodes(grid, [], ['S3', 'O2', 'O4', 'O8', 'S0', 'O5']);
-          await runMode(page, 'bill-wise', { 'Cust Name': 'ALPHA JEWELS' });
-          assertCodes(await readGrid(page), ['S1', 'S2'], ['S3']);
-          await runMode(page, 'bill-wise', { 'Party Code': 'P2' });
-          assertCodes(await readGrid(page), [], ['S1', 'S2', 'S3']);
-          await runMode(page, 'bill-wise', { City: 'BARODA' });
-          assertCodes(await readGrid(page), [], ['S1', 'S2']);
-        });
-      },
-    ),
-
-    desiredCase(
       'lookup.book-party-location',
       'T04',
       'read-only',
@@ -1441,7 +1436,7 @@ export const orderReportRp = {
       async ({ ctx, page }) => {
         await withFixture(ctx, async () => {
           for (const [caption, code, name, next] of [
-            ['Book', 'B1', 'Order Book 1', 'Party Code'],
+            ['Book', 'B1', 'Order Book 1', 'Pr Code'], // U157: Book tabs on to Pr Code
             ['Party Code', 'P1', 'ALPHA JEWELS', 'Cust Name'],
           ]) {
             const input = field(page, caption);
@@ -1539,7 +1534,7 @@ export const orderReportRp = {
           await input.fill('');
           await input.press('Enter');
           await focusIs(page, 'City'); // an empty name moves to City (RP_ALL.cs:9723)
-          await runMode(page, 'bill-wise', { 'Cust Name': 'ALPHA JEWELS' });
+          await runMode(page, 'with-bill', { 'Cust Name': 'ALPHA JEWELS' });
           assertCodes(await readGrid(page), ['S1', 'S2'], []);
         });
       },
@@ -1549,7 +1544,7 @@ export const orderReportRp = {
       'grouping.template-groups',
       'T05',
       'read-only',
-      'RP_ALL.cs:8418 {{DC_Main.RptName = "OrdDetlRpt";}}; template group/sort definitions in extraction_output/rpt_xml/OrdDetlRpt.xml:288-291, OrdAdvRpt.xml:246-249, OrdAdvAdj.xml:233-238, OrdAdjBillWise.xml:384-388, OrdDetlPanding.xml:375-378, OrdDesignSumm.xml:375-378, BillWiseOrderAdjust.xml:365-366',
+      'RP_ALL.cs:8418 {{DC_Main.RptName = "OrdDetlRpt";}}; template group/sort definitions in extraction_output/rpt_xml/OrdDetlRpt.xml:288-291, OrdAdvRpt.xml:246-249, OrdAdvAdj.xml:233-238, OrdAdjBillWise.xml:384-388, OrdDetlPanding.xml:375-378, OrdDesignSumm.xml:375-378',
       {
         report: { group: 'VCH_NO', sort: ['AC_CODE'] },
         advance: { group: 'AC_NAME', sort: ['AC_CODE'] },
@@ -1561,7 +1556,6 @@ export const orderReportRp = {
           sort: ['AC_CODE'],
           designFallback: "DESIGN_NO='' then TAG_NO",
         },
-        'bill-wise': { group: ['SL_DATA.AC_CODE', '@VchGroup'], sort: [] },
       },
       async ({ ctx, page }) => {
         await withFixture(ctx, async () => {
@@ -1573,11 +1567,7 @@ export const orderReportRp = {
             const grid = await readGrid(page);
             assert(grid.rows.length > 0, `mode ${mode} prints rows`);
             const text = grid.rows.map((row) => row.join(' ')).join('\n');
-            assert.equal(
-              text.includes('O2'),
-              mode === 'bill-wise' ? false : true,
-              `O2 rows under mode ${mode}`,
-            );
+            assert.equal(text.includes('O2'), true, `O2 rows under mode ${mode}`);
           }
         });
       },
@@ -1755,7 +1745,7 @@ export const orderReportRp = {
       'lifecycle.writes-nothing',
       'T07',
       `RP_ALL.cs:10933 {{UPDATE SL_ORD_DETL SET DESIGN_ISU = 'Y' WHERE CO_CODE = '}}; RP_ALL.cs:10934 {{DC_Main.ExeQuteDc(DC_Main.RsQry);}}`,
-      `${DB_LAYER} It snapshots SL_ORD_DETL.DESIGN_ISU and the four table counts before and after all seven modes run twice (D2, study weakness 2).`,
+      `${DB_LAYER} It snapshots SL_ORD_DETL.DESIGN_ISU and the four table counts before and after all six modes run twice (D2, study weakness 2).`,
     ),
 
     notApplicable(
@@ -1811,7 +1801,7 @@ export const orderReportRp = {
       `RP_ALL.cs:8403 {{CurFormula = CurFormula + " And {SL_ORD_DATA.AC_NAME} = '" + tCustName.Text + "'";}}; RP_ALL.cs:8395 {{CurFormula = CurFormula + " And {AC_MAST.AC_CITY} = '" + cboCity.Text + "'";}}`,
       {
         modes1to6Name: 'ALPHA JEWELS (stored on the order)',
-        mode7OrderParty: 'ALPHA RENAMED (live AC_MAST)',
+        billWiseBillParty: 'ALPHA RENAMED (live AC_MAST of the bill party, OrdAdjBillWise @AcName)',
         custNameStored: 'ALPHA JEWELS selects O1/O3; ALPHA RENAMED selects nothing',
         cityLive: 'SURAT drops O1/O3; BARODA selects them',
       },
@@ -1819,7 +1809,7 @@ export const orderReportRp = {
         await withFixture(ctx, async () => {
           await runMode(page, 'report');
           assertCodes(await readGrid(page), ['ALPHA JEWELS'], []);
-          await runMode(page, 'bill-wise');
+          await runMode(page, 'with-bill');
           assertCodes(await readGrid(page), ['ALPHA JEWELS'], []);
           await ctx.rows(
             `UPDATE "AC_MAST" SET "AC_NAME"='ALPHA RENAMED',"AC_CITY"='BARODA'
@@ -1827,7 +1817,7 @@ export const orderReportRp = {
           );
           await runMode(page, 'report');
           assertCodes(await readGrid(page), ['ALPHA JEWELS'], ['ALPHA RENAMED']);
-          await runMode(page, 'bill-wise');
+          await runMode(page, 'with-bill');
           assertCodes(await readGrid(page), ['ALPHA RENAMED'], []);
           await runMode(page, 'report', { 'Cust Name': 'ALPHA JEWELS' });
           assertCodes(await readGrid(page), ['O1', 'O3'], []);
@@ -1934,7 +1924,7 @@ export const orderReportRp = {
               vch,
               '2026-01-06',
             );
-            // A sale bill (own keys SB/vch) that adjusts the order, so Order Wise Bill and Bill Wise Adjust overflow too.
+            // A sale bill (own keys SB/vch) that adjusts the order, so Bill Wise Adjust (OrdAdjBillWise) overflows too.
             await ctx.rows(
               `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","AC_NAME","TOT_AMT","ADV_AMT")
                VALUES($1,'01','01',$2,'SB',$3,$4::date,'P1','ALPHA JEWELS',100,0)`,
@@ -1975,7 +1965,7 @@ export const orderReportRp = {
             assert.deepEqual(csvRows[0], grid.headers, `mode ${mode}: CSV columns match the grid`);
             printed.forEach((cells, i) =>
               assert.deepEqual(
-                csvRows[i + 1].map((cell) => cell.trim()),
+                asGridLine(csvRows[i + 1]),
                 cells,
                 `mode ${mode}: CSV line ${i + 1} equals the grid line`,
               ),
@@ -2083,8 +2073,8 @@ export const orderReportRp = {
       },
       async ({ ctx, page }) => {
         await page.getByLabel('From', { exact: true }).focus();
-        // Enter walks the enabled selectors in tab order; disabled ones (lc Code at 01, Pr Code, Gr Code,
-        // Item Type) are skipped, as the browser skips them (RP_ALL.cs:7506 jumps Pr Code to City).
+        // Enter walks the enabled selectors in tab order; disabled ones (lc Code at 01, Item Type) are skipped, as the
+        // browser skips them; Book goes to Pr Code (U157) and a blank Pr Code jumps to City (RP_ALL.cs:7436-7439).
         const walked = [];
         for (let step = 0; step < 8; step++) {
           walked.push(
@@ -2092,15 +2082,7 @@ export const orderReportRp = {
           );
           await page.keyboard.press('Enter');
         }
-        assert.deepEqual(walked.slice(0, 7), [
-          'From',
-          'To',
-          'Book',
-          'Party Code',
-          'Cust Name',
-          'City',
-          'Area',
-        ]);
+        assert.deepEqual(walked.slice(0, 6), ['From', 'To', 'Book', 'Pr Code', 'City', 'Area']);
         for (const caption of SELECTORS)
           assert.equal(await field(page, caption).count(), 1, `${caption} is on the screen`);
         const party = field(page, 'Party Code');
@@ -2205,16 +2187,6 @@ export const orderReportRp = {
           assert.equal(cellOf(withBill, billLine, 'Bill Amt'), money(8000));
           await runMode(report, 'pending', whole);
           assertCodes(await readGrid(report), [header.vch], []);
-          await runMode(report, 'bill-wise', whole);
-          const billWise = await readGrid(report);
-          const billRow = billWise.rows.find((cells) => cellOf(billWise, cells, 'Vch No') === 'S9');
-          assert.equal(cellOf(billWise, billRow, 'Bill Amt'), money(8000));
-          const orderLine = billWise.rows.find(
-            (cells) =>
-              cells[0] === 'line' &&
-              cellOf(billWise, cells, 'Order No', { last: true }) === header.vch,
-          );
-          assert.equal(cellOf(billWise, orderLine, 'Adv Amt', { last: true }), money(3000));
           // Step 4: the second adjustment nets the order to zero. The web never writes DESIGN_ISU, so the
           // line still lists in Making Panding, and modes 1 and 2 list it as always (D2, D3).
           await adjustment(2, 2000);
@@ -2253,6 +2225,103 @@ export const orderReportRp = {
       'RP_ALL.cs:7267-7269 {{private void BtnPrint_Click(object sender, EventArgs e)}} (the form owns no editable field)',
       'The report owns no editable field; editing the source order and re-running is covered by lifecycle.source-order-appears (T07).',
     ),
+    C(
+      'grid.labels-in-data-columns',
+      'T05',
+      'read-only',
+      '`C7-rt-ord-summ-no-viewer-desk.png` (the group label `N` prints under "Design No", "Total :" in the data columns; no column of band names); U155',
+      async (ctx) => {
+        const page = await openReport(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        return withFixture(ctx, async () => {
+          await runMode(page, 'report');
+          const headers = (await page.locator('table.grid thead th').allTextContents()).map((t) =>
+            t.trim(),
+          );
+          assert(!headers.includes('Band'), `no Band column: ${headers.join(' | ')}`);
+          const lines = await page
+            .locator('table.grid tbody tr, table.grid tfoot tr')
+            .evaluateAll((trs) =>
+              trs.map((tr) => ({
+                band: (tr.getAttribute('data-band') ?? '').trim(),
+                cells: [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+              })),
+            );
+          for (const line of lines) {
+            assert.equal(line.cells.length, headers.length, `one cell per caption: ${line.cells}`);
+            if (['voucher', 'line', 'sub'].includes(line.band))
+              assert(!line.cells.includes(line.band), `no internal band name in ${line.cells}`);
+            else if (line.band)
+              assert(line.cells.includes(line.band), `${line.band} prints in a data cell`);
+          }
+          const total = lines[lines.length - 1];
+          assert.equal(total.band, 'Total :');
+          assert.equal(
+            total.cells[0],
+            'Total :',
+            'the grand-total caption sits in the first data column',
+          );
+          await ctx.shot(page, 'order-report-grid-no-band-column');
+          return {
+            observation: `Order Report grid: ${headers.length} captions, no Band column`,
+            expected: { headers, bandColumn: false, totalCaption: total.cells[0] },
+          };
+        });
+      },
+    ),
+
+    C(
+      'lookup.city-area-every-value',
+      'T04',
+      'read-only',
+      `RP_ALL.cs:7019 {{SELECT AC_CITY FROM AC_MAST WHERE CO_CODE = '" + DC_Main.MCo_code + "' GROUP BY AC_CITY ORDER BY AC_CITY}}; :7053 AC_AREA; U156 (no 50-row cap)`,
+      async (ctx) => {
+        const codes = Array.from({ length: 55 }, (_, i) => `U156${String(i + 1).padStart(2, '0')}`);
+        await ctx.rows(
+          `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" = ANY($2::text[])`,
+          codes,
+        );
+        try {
+          for (const code of codes)
+            await ctx.rows(
+              `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_CITY","AC_AREA")
+               VALUES($1,'01','01',$2,$2,$3,$4)`,
+              code,
+              `ZZ CITY ${code}`,
+              `ZZ AREA ${code}`,
+            );
+          const page = await openReport(ctx);
+          await page.setViewportSize({ width: 1366, height: 768 });
+          const listed = {};
+          for (const caption of ['City', 'Area']) {
+            const prefix = caption === 'City' ? 'ZZ CITY ' : 'ZZ AREA ';
+            await page.waitForFunction(
+              ([label, want]) => {
+                const list = document.querySelector(`[aria-label="${label}"]`);
+                const id = list?.getAttribute('list');
+                const options = id
+                  ? document.querySelectorAll(`#${CSS.escape(id)} option`)
+                  : (list?.querySelectorAll('option') ?? []);
+                return [...options].filter((o) => o.value.startsWith(want)).length >= 55;
+              },
+              [caption, prefix],
+              { timeout: 10000 },
+            );
+            listed[caption] = 55;
+          }
+          return {
+            observation: 'City and Area list all 55 seeded values (no 50-row cap)',
+            expected: listed,
+          };
+        } finally {
+          await ctx.rows(
+            `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" = ANY($2::text[])`,
+            codes,
+          );
+        }
+      },
+    ),
+
     notApplicable(
       'delete.no-write.not-applicable',
       'T10',

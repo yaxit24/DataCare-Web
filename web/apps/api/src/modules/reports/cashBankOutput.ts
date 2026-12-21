@@ -9,8 +9,9 @@ import type { XlsxColumn, XlsxSheet } from './xlsx.js';
  * The outputs of the Cash Bank report: Excel and the print. Both are built from the one result of cashBankReport.ts
  * that the screen shows, so they cannot disagree with it.
  *
- *   Excel  RP_CASH_BANK.cs:2357-2784 writes the visible grid columns under their captions. The web writes the same
- *          columns, the dates as dd/MM/yyyy and the "Total :" row last.
+ *   Excel  RP_CASH_BANK.cs:2357-2784 writes every DGV_DETL column under its caption, the hidden CoBook, AcCode and
+ *          MainBook too (:3209-3213), the Date column as MM/dd/yyyy (:2529-2533), and the grid's rows: the blank spacer
+ *          row before "Total :" included (:3315-3319). U159.
  *   Print  RP_CASH_BANK.cs:3461-3591 prints AcLedger.RPT (web/apps/api/report-specs/AcLedger.spec.json): the company
  *          and its address, the title `Cash and Bank Report From .. To ..`, the account, "Opening Balance :", one line
  *          per AC_DATA record in VCH_DATE, VCH_NO order (voucher type, number, date, counter account, Debit Rs, Credit
@@ -64,8 +65,50 @@ export function cashBankTable(result: CashBankResult): Array<Record<string, unkn
   return rows;
 }
 
+/** Every DGV_DETL column in its order, the three hidden ones last (RP_CASH_BANK.cs:3178-3213; U159). */
+export const CASH_BANK_EXCEL_COLUMNS: XlsxColumn[] = [
+  ...CASH_BANK_COLUMNS,
+  { header: 'CoBook', key: 'coBook', type: 'text', width: 8 },
+  { header: 'AcCode', key: 'acCode', type: 'text', width: 10 },
+  { header: 'MainBook', key: 'mainBook', type: 'text', width: 14 },
+];
+
+/** dd/MM/yyyy as MM/dd/yyyy: Excel's cell gets `Format(ToDate(cell), "MM/dd/yyyy")` (RP_CASH_BANK.cs:2529-2533). */
+const usDate = (shown: unknown): unknown => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(shown ?? ''));
+  return m ? `${m[2]}/${m[1]}/${m[3]}` : shown;
+};
+
+/**
+ * The Excel rows: the grid's rows with the hidden CoBook / AcCode / MainBook of each movement (:3256, :3294-3295) and the
+ * Date as MM/dd/yyyy. Before "Total :" the grid gains two rows when its last row has a Party Name (:3315-3319), so a blank
+ * row stands between the last movement and the total.
+ */
+export function cashBankExcelRows(result: CashBankResult): Array<Record<string, unknown>> {
+  const grid = cashBankTable(result);
+  const total = hasMovements(result) ? grid.pop() : undefined;
+  const rows: Array<Record<string, unknown>> = grid.map((row, index) => {
+    const source = result.rows[index]!;
+    return {
+      ...row,
+      date: usDate(row.date),
+      ...(source.kind === 'entry'
+        ? { coBook: source.coBook, acCode: source.acCode, mainBook: source.mainBook }
+        : {}),
+    };
+  });
+  if (total) {
+    const last = rows.at(-1);
+    // With a blank Party Name in the last row the desktop writes the total into that row (Rows.Count - 1, :3320); the
+    // web keeps the movement and puts the total under it, as its grid does.
+    if (last && String(last.party ?? '') !== '') rows.push({});
+    rows.push(total);
+  }
+  return rows;
+}
+
 export function cashBankSheet(result: CashBankResult): XlsxSheet {
-  return { name: 'Cash Bank', columns: CASH_BANK_COLUMNS, rows: cashBankTable(result) };
+  return { name: 'Cash Bank', columns: CASH_BANK_EXCEL_COLUMNS, rows: cashBankExcelRows(result) };
 }
 
 /** The grid as CSV: the desktop captions as the header line, the same rows as the Excel sheet. */

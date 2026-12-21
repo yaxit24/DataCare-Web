@@ -235,7 +235,7 @@ const BILLS: Bill[] = [
     totAmt: 9000,
     advAmt: 3000,
   },
-  // A bill with no adjustment row: BillWiseOrderAdjust's SL_DATA → SL_ORD_ADJ link is an Equal join.
+  // A bill with no adjustment row.
   {
     book: 'SB',
     vch: 'S3',
@@ -649,27 +649,16 @@ const BILLS: Bill[] = [
       ]);
     });
 
-    it('order-report.output.bill-wise: bills with adjustments only, raw ORD_AMT, all selectors applied (BillWiseOrderAdjust)', async () => {
-      const r = await report('bill-wise');
-      const shape = r.rows.map((x: any) =>
-        x.level === 'voucher'
-          ? `${x.cells.vchNo}:${x.cells.billTotAmt}:${x.cells.billAdvAmt}`
-          : `  ${x.cells.ordNo}:${x.cells.ordAmt}:${x.cells.orderPartyName}`,
+    it('order-report.contract.six-buttons: the Lite PanelOrder has no Jun-2026 btnbillwiseordadj mode (U154)', async () => {
+      // NextDm RP_ALL.cs:5150-5318: six buttons; &Bill Wise Adjust is btnOrdWithBill → OrdAdjBillWise (:5240, :9659).
+      const r = await get(
+        'admin01',
+        `/reports/order-report?fromDate=${FROM}&toDate=${TO}&mode=bill-wise`,
       );
-      const expected: string[] = [];
-      for (const b of BILLS.filter((b) => b.date >= FROM && b.date <= TO)) {
-        const rows = ADJUSTMENTS.filter((a) => a.book === b.book && a.vch === b.vch);
-        if (!rows.length) continue;
-        expected.push(`${b.vch}:${b.totAmt}:${b.advAmt}`);
-        for (const a of rows) expected.push(`  ${a.ordNo}:${a.amt}:ALPHA JEWELS`);
-      }
-      expect(shape).toEqual(expected);
-      expect(shape.join()).not.toContain('S3');
-      expect(r.grandTotal).toBe(false);
-      expect((await report('bill-wise', 'city=BARODA')).rows).toHaveLength(0);
-      expect((await report('bill-wise', 'acCode=P2')).rows).toHaveLength(0);
-      expect((await report('bill-wise', 'coBook=SB&custName=ALPHA%20JEWELS')).rows).toHaveLength(
-        shape.length,
+      expect(r.statusCode, r.body).toBe(400);
+      const withBill = await report('with-bill');
+      expect(withBill.title).toBe(
+        `Bill Wise Order Adjust Report From ${FROM.split('-').reverse().join('/')} To ${TO.split('-').reverse().join('/')}`,
       );
     });
 
@@ -711,17 +700,9 @@ const BILLS: Bill[] = [
       expect(summ.groups.find((g: any) => g.key === 'T1D1').totals).toEqual({ pcs: 1, nwt: 10.5 });
     });
 
-    it('order-report.lifecycle.writes-nothing: running all seven modes writes zero rows (D2)', async () => {
+    it('order-report.lifecycle.writes-nothing: running all six modes writes zero rows (D2)', async () => {
       const before = await snapshot();
-      for (const mode of [
-        'report',
-        'advance',
-        'adjust',
-        'with-bill',
-        'pending',
-        'summary',
-        'bill-wise',
-      ]) {
+      for (const mode of ['report', 'advance', 'adjust', 'with-bill', 'pending', 'summary']) {
         const r = await get(
           'admin01',
           `/reports/order-report?fromDate=${FROM}&toDate=${TO}&mode=${mode}`,
@@ -734,15 +715,7 @@ const BILLS: Bill[] = [
     });
 
     it('order-report.scope.sentinels: another location, company or tenant never appears; a 00 user may list all', async () => {
-      for (const mode of [
-        'report',
-        'advance',
-        'adjust',
-        'with-bill',
-        'pending',
-        'summary',
-        'bill-wise',
-      ]) {
+      for (const mode of ['report', 'advance', 'adjust', 'with-bill', 'pending', 'summary']) {
         const r = await get(
           'admin01',
           `/reports/order-report?fromDate=${FROM}&toDate=${TO}&mode=${mode}`,

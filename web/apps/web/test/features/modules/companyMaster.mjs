@@ -748,6 +748,50 @@ export const companyMaster = {
               .locator('option')
               .evaluateAll((items) => items.map((item) => item.value));
             assert.deepEqual(sources, ['', ...codes]);
+            // U161: the items read as the desktop's (a blank first item, then the codes, MS_COMPANY.cs:5609-5621), and the
+            // combo sits beside Co Code in the first section (:4151-4163).
+            const old = page.getByLabel('With Old Company Master', { exact: true });
+            assert.deepEqual(
+              (await old.locator('option').allTextContents()).map((t) => t.trim()),
+              ['', ...codes],
+            );
+            assert.equal(
+              await old.evaluate((el) => el.closest('fieldset')?.getAttribute('aria-label')),
+              'Company Detail',
+            );
+            // U161: the search box reads "SEARCH RECORD" and lists the companies whose CO_NAME starts with the text
+            // (MS_COMPANY.cs:6778-6796 RowFilter "CO_NAME Like 'text%'").
+            const search = page.getByLabel('Search company', { exact: true });
+            assert.equal(await search.getAttribute('placeholder'), 'SEARCH RECORD');
+            const names = await ctx.rows(
+              `SELECT "CO_CODE" code, "CO_NAME" name FROM "CO_MAST" WHERE tenant_id=$1 AND deleted_at IS NULL ORDER BY "CO_CODE"`,
+            );
+            const probe = String(names[0].name ?? '').slice(0, 3);
+            await search.fill(probe);
+            const listed = await page
+              .locator('[data-testid="company-list"] tbody tr')
+              .evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-code')));
+            assert.deepEqual(
+              listed,
+              names
+                .filter((n) =>
+                  String(n.name ?? '')
+                    .toUpperCase()
+                    .startsWith(probe.toUpperCase()),
+                )
+                .map((n) => n.code),
+            );
+            await search.fill(names[0].code);
+            assert.equal(
+              await page.locator('[data-testid="company-list"] tbody tr').count(),
+              names.filter((n) =>
+                String(n.name ?? '')
+                  .toUpperCase()
+                  .startsWith(names[0].code),
+              ).length,
+              'a company code is not a name prefix',
+            );
+            await search.fill('');
             await page.getByRole('button', { name: 'Cancel', exact: true }).click();
             return {
               observation: `state help ${help.length} rows by name; code ${pick.code} filled ${pick.name}; source companies ${JSON.stringify(sources)}`,
@@ -1726,10 +1770,10 @@ export const companyMaster = {
             }
             assert.deepEqual(newHead, [
               D('Co Code'),
-              'Year Create: With Old Company Master',
+              D('With Old Company Master'), // U161: beside Co Code (MS_COMPANY.cs:4151-4163)
               D('Co Name'),
               D('Co Name'),
-              'Year Create: With Old Company Master',
+              D('With Old Company Master'),
               D('Address1'),
             ]);
             await page.getByLabel('IFSC CODE', { exact: true }).focus();

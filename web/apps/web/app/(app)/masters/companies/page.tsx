@@ -430,8 +430,14 @@ export default function CompanyPage() {
       )}
       <div className="row" style={{ alignItems: 'start' }}>
         <section className="panel">
-          <label htmlFor="company-search">Search company</label>
-          <input id="company-search" value={search} onChange={(e) => setSearch(e.target.value)} />
+          {/* U161: Text1 reads "SEARCH RECORD" until typed in and filters CO_NAME Like 'text%' (MS_COMPANY.cs:6778-6796). */}
+          <input
+            id="company-search"
+            aria-label="Search company"
+            placeholder="SEARCH RECORD"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <table className="grid" data-testid="company-list">
             <thead>
               <tr>
@@ -441,9 +447,7 @@ export default function CompanyPage() {
             </thead>
             <tbody>
               {companies
-                .filter((c) =>
-                  `${c.CO_CODE} ${c.CO_NAME}`.toUpperCase().includes(search.toUpperCase()),
-                )
+                .filter((c) => (c.CO_NAME ?? '').toUpperCase().startsWith(search.toUpperCase()))
                 .map((c) => (
                   <tr
                     key={c.CO_CODE}
@@ -490,6 +494,25 @@ export default function CompanyPage() {
                     readOnly={mode !== 'new' || busy}
                     onChange={(e) => change('CO_CODE', e.target.value)}
                   />
+                  {/* U161: Label19 / cboWithOldCoMast sit beside Co Code (MS_COMPANY.cs:4151-4163); the list is a blank
+                      first item and the company codes (:5609-5621), hidden on an opened company (:5839-5840). */}
+                  {mode === 'new' && (
+                    <>
+                      <label htmlFor="company-old">With Old Company Master</label>
+                      <select
+                        id="company-old"
+                        value={source}
+                        onChange={(e) => setSource(e.target.value)}
+                      >
+                        <option value="" />
+                        {companies.map((c) => (
+                          <option key={c.CO_CODE} value={c.CO_CODE}>
+                            {c.CO_CODE}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
                 </>
               )}
               <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -512,15 +535,6 @@ export default function CompanyPage() {
                   Import All Party from Ac Master Of {source} Compnay...?
                 </label>
               )}
-              <label htmlFor="company-old">With Old Company Master</label>
-              <select id="company-old" value={source} onChange={(e) => setSource(e.target.value)}>
-                <option value="">Default masters</option>
-                {companies.map((c) => (
-                  <option key={c.CO_CODE} value={c.CO_CODE}>
-                    {c.CO_CODE} — {c.CO_NAME}
-                  </option>
-                ))}
-              </select>
               <label htmlFor="company-year">Year</label>
               <input
                 id="company-year"

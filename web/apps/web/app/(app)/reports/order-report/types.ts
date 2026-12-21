@@ -7,8 +7,7 @@ import type { RpAllBandFormat } from '../../../../lib/rpAllBandCell';
  * The server owns every selected value, group band and total (web/apps/api/src/modules/reports/rpAll/index.ts).
  * These types describe that JSON at the browser boundary; the screen only formats the cells for display.
  */
-export type OrderReportMode =
-  'report' | 'advance' | 'adjust' | 'with-bill' | 'pending' | 'summary' | 'bill-wise';
+export type OrderReportMode = 'report' | 'advance' | 'adjust' | 'with-bill' | 'pending' | 'summary';
 
 export type OrderColumnKind = 'text' | 'date' | 'money' | 'weight' | 'pcs' | 'rate';
 export type OrderRowLevel = 'voucher' | 'line' | 'sub';

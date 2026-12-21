@@ -122,15 +122,16 @@ export default function ApprovalReportPage() {
     return locations.current;
   }, []);
 
-  // City and Area list the distinct live AC_MAST values when the form opens (RP_ALL.cs:7087, :7121).
+  // City and Area list the distinct live AC_MAST values when the form opens (RP_ALL.cs:7087, :7121),
+  // every value (U156: help=Y, no LIMIT).
   useEffect(() => {
     let live = true;
     const distinct = (rows: Array<{ code: unknown }>) =>
       [...new Set(rows.map((row) => String(row.code ?? '').trim()).filter(Boolean))].sort();
-    get<Array<{ code: unknown }>>('/lookup/cities?limit=50')
+    get<Array<{ code: unknown }>>('/lookup/cities?help=Y')
       .then((rows) => live && setCities(distinct(rows)))
       .catch(() => undefined);
-    get<Array<{ code: unknown }>>('/lookup/areas?limit=50')
+    get<Array<{ code: unknown }>>('/lookup/areas?help=Y')
       .then((rows) => live && setAreas(distinct(rows)))
       .catch(() => undefined);
     return () => {

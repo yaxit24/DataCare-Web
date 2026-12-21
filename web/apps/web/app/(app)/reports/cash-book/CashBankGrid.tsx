@@ -70,7 +70,8 @@ export function CashBankGrid({
               <td className="num">{amount(row.drAmt)}</td>
               <td className="num">{amount(row.crAmt)}</td>
               <td className="num">{amount(row.balAmt)}</td>
-              <td>{row.side}</td>
+              {/* U159: CrDr is centred (Columns[9] Alignment MiddleCenter, RP_CASH_BANK.cs:3207). */}
+              <td style={{ textAlign: 'center' }}>{row.side}</td>
             </tr>
           ))}
           {showTotal && (
@@ -84,7 +85,7 @@ export function CashBankGrid({
               <td className="num">{amount(result.totals.drAmt)}</td>
               <td className="num">{amount(result.totals.crAmt)}</td>
               <td className="num">{amount(result.totals.balAmt)}</td>
-              <td>{result.totals.side}</td>
+              <td style={{ textAlign: 'center' }}>{result.totals.side}</td>
             </tr>
           )}
         </tbody>

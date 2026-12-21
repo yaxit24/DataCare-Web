@@ -391,9 +391,10 @@ export function readXlsx(buffer) {
   for (const m of (files['xl/workbook.xml'] ?? '').matchAll(/<sheet [^>]*\/>/g)) {
     const name = decode(/name="([^"]*)"/.exec(m[0])[1]);
     const xml = files[rels[/r:id="([^"]+)"/.exec(m[0])[1]]] ?? '';
-    const rows = [...xml.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)].map((row) => {
+    // A row with no cell is written self-closed (`<row r="7"/>`, the Cash Bank spacer row): it reads as an empty row.
+    const rows = [...xml.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)].map((row) => {
       const cells = [];
-      for (const c of row[1].matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      for (const c of (row[1] ?? '').matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const column = /r="([A-Z]+)\d+"/.exec(c[1])[1];
         const index = [...column].reduce((sum, ch) => sum * 26 + ch.charCodeAt(0) - 64, 0) - 1;
         const v = /<v>([\s\S]*?)<\/v>/.exec(c[2] ?? '')?.[1];
@@ -2157,6 +2158,11 @@ export const gstReport = {
           await openOn(page);
           const gstr1 = await pressPrintForm(page, 'Print Gstr 1');
           const row1 = printedRow(gstr1.html, `${sale.prefix ?? ''}-${header.VCH_NO}`);
+          // U158: a web-provisioned SL book carries the series of the template's tax sale book 026 ('T1'), so the print
+          // reads T1-<VCH_NO> as the desktop (C7-gst-gstr1-nosection-desk.png), not -<VCH_NO>.
+          assert.equal(header.CO_BOOK, 'SL', 'the Sales screen saves in the seeded SL book');
+          assert.equal(sale.prefix, 'T1', 'the seeded SL book carries series T1');
+          assert.equal(row1[0], `T1-${header.VCH_NO}`, 'Gstr 1 prints T1-<VCH_NO>');
           assert.equal(
             row1[12],
             'GJ',

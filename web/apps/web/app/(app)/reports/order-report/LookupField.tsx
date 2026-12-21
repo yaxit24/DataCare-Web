@@ -28,6 +28,8 @@ export function LookupField({
   maxLength,
   disabled = false,
   focusAfter,
+  focusEmpty,
+  helpOnBlank = false,
   onName,
   showName = true,
 }: {
@@ -38,6 +40,10 @@ export function LookupField({
   maxLength?: number;
   disabled?: boolean;
   focusAfter?: string;
+  /** Where Enter goes when the box is empty, when that differs (Pr Code jumps to City, RP_ALL.cs:7436-7439). */
+  focusEmpty?: string;
+  /** A blank Enter opens the help (Gr Code: GR_CODE = '' is "not found", RP_ALL.cs:9188-9210; U157). */
+  helpOnBlank?: boolean;
   onName?: (name: string) => void;
   /** The desktop shows a name box beside Book, Party and lc; Cust Name has none. */
   showName?: boolean;
@@ -147,6 +153,7 @@ export function LookupField({
             rowCount: rows.length,
             rowsFor,
             value,
+            required: helpOnBlank,
           });
           event.preventDefault();
           if (action === 'pick-highlighted' && rows[0]) {
@@ -154,7 +161,8 @@ export function LookupField({
             return;
           }
           if (action === 'none') {
-            if (focusAfter) focusControl(focusAfter);
+            const target = focusEmpty ?? focusAfter;
+            if (target) focusControl(target);
             return;
           }
           event.preventDefault();

@@ -17,6 +17,7 @@ import {
   deleteOrderCancel,
   editOrderCancel,
   getOrderCancel,
+  listOrderTagHelp,
   listPendingOrders,
   postOrderCancel,
 } from '../src/modules/sales/orderCancel.js';
@@ -794,6 +795,159 @@ describe.runIf(RUN)('Order Cancel voucher (TR_SL_ORD_ADJ)', () => {
       // A second cancel picks the tag up again (it is held by the order once more).
       await create([rowA]);
       expect((await tagRows()).apr).toHaveLength(1);
+    });
+  });
+
+  describe('G123: the tag grid is editable (TR_SL_ORD_ADJ.cs:1838-1853, :1955-2015, :3610-3652)', () => {
+    const TAG = 'OC-T100';
+    const TAG2 = 'OC-T200';
+    /** Order 00007 holds TAG (line 1), order 00008 holds TAG2 (line 3); both tags are linked to their order lines. */
+    async function seedHeld() {
+      await exec(
+        `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE") VALUES ($1,$2,'GR22','GOLD RING 22K','G')`,
+        TENANT,
+        CO,
+      );
+      for (const [tag, vsr, ordNo, ordSr] of [
+        [TAG, 77, '00007', 1],
+        [TAG2, 78, '00008', 3],
+      ] as const)
+        await exec(
+          `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","STK_DATE",
+                                  "ENTRY_TYPE","AC_CODE","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT","ITM_NWT","ITM_MRP",
+                                  "ORD_NO","ORD_YRCD","ORD_DBCD","ORD_SRNO","ORD_AC","DATA_TYPE")
+           VALUES ($1,$2,$3,$4,'TGN','00003',$5,'2024-04-02','2024-04-02','T','00500','GR22',$6,$5,1,8.25,8.1,45000,
+                   $7,$4,'SOR',$8,$9,'A')`,
+          TENANT,
+          CO,
+          LC,
+          YEAR,
+          vsr,
+          tag,
+          ordNo,
+          ordSr,
+          CUST_A,
+        );
+      await exec(
+        `INSERT INTO "SL_ORD_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO","AC_CODE","IT_CODE",
+                                   "TAG_NO","VCH_SRNO","TBL_CODE","DESIGN_NO","ITM_PCS","ITM_GWT","ITM_OTH_WT","ITM_NWT","ITM_MRP",
+                                   "TAG_SALE","TAG_STK_LESS")
+         VALUES ($1,$2,$3,$4,'SOR','00007',1,1,$5,'GR22',$6,77,'T01','D-9',1,8.25,0.15,8.1,45000,'N','Y'),
+                ($1,$2,$3,$4,'SOR','00008',3,3,$7,'GR22',$8,78,'T02','D-8',1,6.5,0,6.5,32000,'N','Y')`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        CUST_A,
+        TAG,
+        CUST_B,
+        TAG2,
+      );
+    }
+    const held = async () =>
+      query(
+        `SELECT "VCH_NO","SR_NO","TAG_SALE" FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "TAG_STK_LESS"='Y' ORDER BY 1,2`,
+        TENANT,
+      );
+    const written = async () =>
+      query(
+        `SELECT "SR_NO","ISU_NO","ISU_SRNO"::int,"TAG_NO" FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='ORC' ORDER BY 1`,
+        TENANT,
+      );
+    const stockRows = async () =>
+      query(
+        `SELECT "ISR_NO","TAG_NO","ITM_SIGN" FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='ORC' ORDER BY 1`,
+        TENANT,
+      );
+    const key = (ordNo: string, ordSrNo: number, tagNo: string, srNo?: number) => ({
+      ordYear: YEAR,
+      ordBook: 'SOR',
+      ordNo,
+      ordSrNo,
+      tagNo,
+      ...(srNo ? { srNo } : {}),
+    });
+    const createWithTags = (rows: unknown[], tags: unknown[]) =>
+      postOrderCancel(runtime, {
+        scope,
+        rows: rows as never,
+        tags: tags as never,
+        vchDate: '2024-05-01',
+        mainUser: 'clerk',
+        empCode: '',
+      });
+
+    it('the TagNo help lists the tags an order line still holds, from BAR_DETL by the order link (:1955)', async () => {
+      await seedHeld();
+      const help = await listOrderTagHelp(runtime, scope);
+      expect(
+        help.map((h) => [h.tagNo, h.ordNo, h.ordSrNo, h.itName, h.acName, h.gwt, h.mrp]),
+      ).toEqual([
+        [TAG, '00007', 1, 'GOLD RING 22K', expect.any(String), 8.25, 45000],
+        [TAG2, '00008', 3, 'GOLD RING 22K', expect.any(String), 6.5, 32000],
+      ]);
+      // A line no longer holding its tag (TAG_SALE 'Y') leaves the help.
+      await exec(
+        `UPDATE "SL_ORD_DETL" SET "TAG_SALE"='Y' WHERE tenant_id=$1 AND "VCH_NO"='00008'`,
+        TENANT,
+      );
+      expect((await listOrderTagHelp(runtime, scope)).map((h) => h.tagNo)).toEqual([TAG]);
+    });
+
+    it('Ctrl+D: a grid without the row writes no tag row and leaves the order holding its tag', async () => {
+      await seedHeld();
+      await createWithTags([rowA], []);
+      expect(await written()).toEqual([]);
+      expect(await stockRows()).toEqual([]);
+      expect(await held()).toEqual([
+        { VCH_NO: '00007', SR_NO: 1, TAG_SALE: 'N' },
+        { VCH_NO: '00008', SR_NO: 3, TAG_SALE: 'N' },
+      ]);
+    });
+
+    it('a tag picked from the help is written under its grid row and its order line is marked sold (:3610-3659)', async () => {
+      await seedHeld();
+      // Row 1 blanked with Ctrl+D (not sent), row 2 holds TAG2 of order 00008 picked from the help.
+      await createWithTags([rowA], [key('00008', 3, TAG2, 2)]);
+      expect(await written()).toEqual([{ SR_NO: 2, ISU_NO: '00008', ISU_SRNO: 3, TAG_NO: TAG2 }]);
+      expect(await stockRows()).toEqual([{ ISR_NO: 2, TAG_NO: TAG2, ITM_SIGN: '+' }]);
+      expect(await held()).toEqual([
+        { VCH_NO: '00007', SR_NO: 1, TAG_SALE: 'N' },
+        { VCH_NO: '00008', SR_NO: 3, TAG_SALE: 'Y' },
+      ]);
+      expect((await getOrderCancel(runtime, scope, 1)).tags).toEqual([
+        expect.objectContaining({ srNo: 2, ordNo: '00008', ordSrNo: 3, tagNo: TAG2 }),
+      ]);
+    });
+
+    it('"Duplicate Tag No" (:1995) and a row whose order line no longer holds its tag are refused, writing nothing', async () => {
+      await seedHeld();
+      await expect(
+        createWithTags([rowA], [key('00007', 1, TAG, 1), key('00007', 1, TAG, 2)]),
+      ).rejects.toThrow('Duplicate Tag No');
+      await exec(
+        `UPDATE "SL_ORD_DETL" SET "TAG_SALE"='Y' WHERE tenant_id=$1 AND "VCH_NO"='00008'`,
+        TENANT,
+      );
+      await expect(createWithTags([rowA], [key('00008', 3, TAG2, 1)])).rejects.toThrow(
+        /no longer held/,
+      );
+      expect(await written()).toEqual([]);
+      expect(
+        await query(
+          `SELECT count(*)::int n FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='ORC'`,
+          TENANT,
+        ),
+      ).toEqual([{ n: 0 }]);
+    });
+
+    it('an edit writes the grid it is given: a tag removed on edit goes back to its order', async () => {
+      await seedHeld();
+      await createWithTags([rowA], [key('00007', 1, TAG, 1)]);
+      expect((await held())[0]).toEqual({ VCH_NO: '00007', SR_NO: 1, TAG_SALE: 'Y' });
+      await edit([rowA], 1, '2024-05-02', { tags: [] });
+      expect(await written()).toEqual([]);
+      expect((await held())[0]).toEqual({ VCH_NO: '00007', SR_NO: 1, TAG_SALE: 'N' });
     });
   });
 

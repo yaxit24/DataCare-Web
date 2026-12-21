@@ -7,7 +7,11 @@ import {
   shapeOrderResult,
   type RpAllRequest,
 } from '../src/modules/reports/rpAll/index.js';
-import { ORDER_SPECS, type OrderMode } from '../src/modules/reports/rpAll/orderLayouts.js';
+import {
+  ORDER_MODES,
+  ORDER_SPECS,
+  type OrderMode,
+} from '../src/modules/reports/rpAll/orderLayouts.js';
 import { buildOrderQuery } from '../src/modules/reports/rpAll/orderQuery.js';
 import type { RpAllRecord } from '../src/modules/reports/rpAll/types.js';
 
@@ -337,40 +341,23 @@ describe('Making Panding / Making Summ (OrdDetlPanding / OrdDesignSumm)', () => 
   });
 });
 
-describe('Bill Wise Adjust (btnbillwiseordadj → BillWiseOrderAdjust)', () => {
-  const recs: RpAllRecord[] = ADJ.filter((a) => a.bill).map((a) => ({
-    coCode: '01',
-    lcCode: '01',
-    coYear: YEAR,
-    coBook: a.book,
-    vchNo: a.vch,
-    vchDate: a.date,
-    billAcCode: 'P1',
-    billAcName: a.bill!.acName,
-    billTotAmt: a.bill!.tot,
-    billAdvAmt: a.bill!.adv,
-    bookName: 'Sales Bill',
-    ...adjCols(a),
-    orderPartyName: orderOf(a.ord).acName,
-  }));
-  const r = run('bill-wise', recs);
-  it('one band per bill with its amounts, then one row per adjustment with the raw ORD_AMT; no totals (D13)', () => {
-    expect(
-      r.rows.map((x) => [
-        x.level,
-        x.level === 'voucher' ? x.cells.vchNo : x.cells.ordNo,
-        x.level === 'voucher' ? x.cells.billTotAmt : x.cells.ordAmt,
-      ]),
-    ).toEqual([
-      ['voucher', 'S1', 12000],
-      ['line', 'O1', 1500],
-      ['line', 'O1', 500],
-      ['voucher', 'S2', 9000],
-      ['line', 'O3', 1500],
+describe('U154: the Lite PanelOrder has six buttons (NextDm RP_ALL.cs:5150-5318)', () => {
+  it('&Bill Wise Adjust is btnOrdWithBill → OrdAdjBillWise; the Jun-2026 btnbillwiseordadj is not a mode', () => {
+    expect([...ORDER_MODES]).toEqual([
+      'report',
+      'advance',
+      'adjust',
+      'with-bill',
+      'pending',
+      'summary',
     ]);
-    expect(r.rows[0]!.cells.billAdvAmt).toBe(2000);
-    expect(r.rows[1]!.cells.orderPartyName).toBe('ALPHA JEWELS');
-    expect(r.grandTotal).toBe(false);
+    expect(Object.keys(ORDER_SPECS)).toEqual([...ORDER_MODES]);
+    // NextDm RP_ALL.cs:5240 {{btnOrdWithBill.Text = "&Bill Wise Adjust";}}, :9668 OrdAdjBillWise.RPT.
+    expect(ORDER_SPECS['with-bill'].caption).toBe('Bill Wise Adjust');
+    expect(ORDER_SPECS['with-bill'].variant.layout.template).toBe('OrdAdjBillWise');
+    expect(ORDER_SPECS['with-bill'].variant.layout.titlePrefix).toBe(
+      'Bill Wise Order Adjust Report',
+    );
   });
 });
 
@@ -400,39 +387,6 @@ describe('Order SQL follows the template record sets and binds every value', () 
     expect(t).toContain(
       's."CO_CODE" = a."CO_CODE" AND s."LC_CODE" = a."LC_CODE" AND s."CO_YEAR" = a."CO_YEAR" AND s."CO_BOOK" = a."CO_BOOK" AND s."VCH_NO" = a."VCH_NO"',
     );
-  });
-  it('Bill Wise Adjust inner-joins SL_DATA to SL_ORD_ADJ and applies all six selectors (RP_ALL.cs:12609-12632)', () => {
-    const q = sql('bill-wise', {
-      coBook: 'SB',
-      acCode: 'P1',
-      city: 'SURAT',
-      area: 'ADAJAN',
-      custName: "O'NEIL",
-    });
-    const t = flat(q.text);
-    expect(t).toMatch(/FROM "SL_DATA" d JOIN "SL_ORD_ADJ" a/);
-    expect(t).toContain('m."AC_CODE" = a."ORD_AC_CODE"');
-    for (const c of [
-      'd."LC_CODE" = $',
-      'd."CO_BOOK" = $',
-      'd."AC_CODE" = $',
-      'ac."AC_CITY" = $',
-      'ac."AC_AREA" = $',
-      'd."AC_NAME" = $',
-    ])
-      expect(t).toContain(c);
-    expect(q.values).toEqual([
-      '01',
-      FROM_DATE,
-      TO_DATE,
-      '01',
-      'SB',
-      'P1',
-      'SURAT',
-      'ADAJAN',
-      "O'NEIL",
-    ]);
-    expect(q.text).not.toContain("O'NEIL");
   });
   it("Making Panding filters DESIGN_ISU = N only (the fully-adjusted flagging is one registration's branch, RP_ALL.cs:10925)", () => {
     const t = flat(sql('pending').text);
@@ -493,7 +447,7 @@ describe('Order Adjust and Order Advance print lines (U269, U270)', () => {
 });
 
 describe('RP_ALL Order Report titles', () => {
-  it('formats the seven fixed title prefixes with dd/MM/yyyy dates', () => {
+  it('formats the fixed title prefixes with dd/MM/yyyy dates', () => {
     // RP_ALL.cs:8416 {{DC_Main.MsRptTitelStr = "'Order Report From "}}
     expect(reportTitle('Order Report', '2026-01-01', '2026-01-31')).toBe(
       'Order Report From 01/01/2026 To 31/01/2026',
@@ -506,8 +460,7 @@ describe('RP_ALL Order Report titles', () => {
     expect(reportTitle('Order Adjust Report', '2026-01-01', '2026-01-31')).toBe(
       'Order Adjust Report From 01/01/2026 To 31/01/2026',
     );
-    // RP_ALL.cs:9774 {{DC_Main.MsRptTitelStr = "'Bill Wise Order Adjust Report From "}}
-    // RP_ALL.cs:12644 {{DC_Main.MsRptTitelStr = "'Bill Wise Order Adjust Report From "}}
+    // NextDm RP_ALL.cs:9706 {{DC_Main.MsRptTitelStr = "'Bill Wise Order Adjust Report From "}}
     expect(reportTitle('Bill Wise Order Adjust Report', '2026-01-01', '2026-01-31')).toBe(
       'Bill Wise Order Adjust Report From 01/01/2026 To 31/01/2026',
     );
