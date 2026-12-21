@@ -82,6 +82,17 @@ databaseDescribe('B216: a new company has the desktop PRINT_MAST label and bill 
     });
   });
 
+  it('U267 Tag Print reads the TAG_DETL column setup: a new company hides GhtWt, Touch, West% and Fine (UT_TAG_PRINT.cs:2035-2052)', async () => {
+    const setup = await tagPrintSetup(owner, scope);
+    const shown = (name: string) => setup.columns.find((c) => c.name === name)?.visible;
+    // The installer's company 01 rows (COL_MAST.json, copied by MS_YEAR.cs:1571-1572): the four are YES_NO = 'N'.
+    expect(['GhtWt', 'Touch', 'West%', 'Fine'].map(shown)).toEqual([false, false, false, false]);
+    expect(
+      ['Counter', 'Design', 'Size', 'Pcs', 'LbrRate', 'LbrAmt', 'OthAmt', 'Mrp'].map(shown),
+    ).toEqual(Array(8).fill(true));
+    expect(setup.columns.every((c) => typeof c.newName === 'string')).toBe(true);
+  });
+
   it('with QR_CODE_GEN on the list is the QR files and QrPrint10 is selected', async () => {
     await owner.$executeRawUnsafe(
       `UPDATE "CO_SET_NEW" SET "QR_CODE_GEN"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01'`,

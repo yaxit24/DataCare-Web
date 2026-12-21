@@ -320,5 +320,105 @@ const TEXT_COLUMN: Record<Table, string> = {
         REMARK_DATA: expected,
       });
     });
+    /** U264: each Fine Jv record's AC_NAME by account, in CONTRA_DATA, ROJ_MEL_DATA and REMARK_DATA. */
+    const fineNames = async (vchNo: string) => {
+      const out: Record<string, Array<[string, string]>> = {};
+      for (const table of ['CONTRA_DATA', 'ROJ_MEL_DATA', 'REMARK_DATA']) {
+        const rows = await query<Array<{ a: string; n: string }>>(
+          `SELECT btrim("AC_CODE") a, coalesce("AC_NAME",'') n FROM "${table}"
+            WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "CO_YEAR"=$4 ORDER BY 1, 2`,
+          tenantId,
+          FINE_BOOK,
+          vchNo,
+          YEAR,
+        );
+        out[table] = rows.map((r) => [r.a, r.n]);
+      }
+      return out;
+    };
+
+    it('U264 Fine Jv: the Ac Name cell is saved as CONTRA_DATA.AC_NAME and ROJ_MEL_DATA.AC_NAME, on a create and an edit', async () => {
+      // TR_CONTRA.cs:2783 writes mSG[i, 3] (the grid's Ac Name cell) on row i's record and :2835 mSG[1, 3] on its mirror;
+      // Ac_Rojmel.cs:342-344 copies each CONTRA_DATA row's AC_NAME into the day book. Vch_Remark joins AC_MAST, so
+      // REMARK_DATA keeps the master's name (Ac_Tax.cs:686).
+      const created = await asAdmin(
+        'POST',
+        `/fine-jv?coBook=${FINE_BOOK}`,
+        fineBody([
+          { crdr: 'DR', acCode: FROM, acName: 'RAMESH KARIGAR', fine: 3.5, itDesc: 'FROM LINE' },
+          { crdr: 'CR', acCode: TO, acName: 'SURESH BHAI', fine: 3.5, itDesc: 'TO LINE' },
+        ]),
+      );
+      expect(created.statusCode, created.body).toBe(201);
+      const vchNo = String(created.json().vchNo).padStart(5, '0');
+      expect(await fineNames(vchNo)).toEqual({
+        CONTRA_DATA: [
+          [FROM, 'RAMESH KARIGAR'],
+          [TO, 'SURESH BHAI'],
+        ],
+        ROJ_MEL_DATA: [
+          [FROM, 'RAMESH KARIGAR'],
+          [TO, 'SURESH BHAI'],
+        ],
+        REMARK_DATA: [
+          [FROM, 'Typed Text From'],
+          [TO, 'Typed Text To'],
+        ],
+      });
+      // The reopened grid shows the saved names (DISPLAY_DATA, TR_CONTRA.cs:2502, :2550).
+      const shown = await asAdmin('GET', `/fine-jv/${vchNo}?coBook=${FINE_BOOK}`);
+      expect(shown.statusCode, shown.body).toBe(200);
+      expect(shown.json().lines.map((l: any) => [l.acCode, l.acName])).toEqual([
+        [FROM, 'RAMESH KARIGAR'],
+        [TO, 'SURESH BHAI'],
+      ]);
+      // An edit that types a new name for row 2 and sends none for row 1: row 2 takes the new name, row 1 keeps its
+      // saved one (the grid still holds it).
+      const edited = await asAdmin(
+        'PUT',
+        `/fine-jv/${vchNo}?coBook=${FINE_BOOK}`,
+        fineBody(
+          [
+            { crdr: 'DR', acCode: FROM, fine: 3.5, itDesc: 'FROM LINE' },
+            { crdr: 'CR', acCode: TO, acName: 'NEW RECEIVER NAME', fine: 3.5, itDesc: 'TO LINE' },
+          ],
+          { expectedVersion: await versionOf('fine-jv', FINE_BOOK, vchNo) },
+        ),
+      );
+      expect(edited.statusCode, edited.body).toBe(200);
+      const after = await fineNames(vchNo);
+      expect(after.CONTRA_DATA).toEqual([
+        [FROM, 'RAMESH KARIGAR'],
+        [TO, 'NEW RECEIVER NAME'],
+      ]);
+      expect(after.ROJ_MEL_DATA).toEqual(after.CONTRA_DATA);
+    });
+
+    it('U264 Fine Jv: with no Ac Name sent a new voucher saves the master name, and a name over 50 characters is refused', async () => {
+      const r = await asAdmin(
+        'POST',
+        `/fine-jv?coBook=${FINE_BOOK}`,
+        fineBody([
+          { crdr: 'DR', acCode: FROM, fine: 1, itDesc: 'A' },
+          { crdr: 'CR', acCode: TO, fine: 1, itDesc: 'B' },
+        ]),
+      );
+      expect(r.statusCode, r.body).toBe(201);
+      const vchNo = String(r.json().vchNo).padStart(5, '0');
+      expect((await fineNames(vchNo)).CONTRA_DATA).toEqual([
+        [FROM, 'Typed Text From'],
+        [TO, 'Typed Text To'],
+      ]);
+      // CONTRA_DATA.AC_NAME is varchar(50): the route refuses a longer cell before any write.
+      const long = await asAdmin(
+        'POST',
+        `/fine-jv?coBook=${FINE_BOOK}`,
+        fineBody([
+          { crdr: 'DR', acCode: FROM, acName: 'X'.repeat(51), fine: 1 },
+          { crdr: 'CR', acCode: TO, fine: 1 },
+        ]),
+      );
+      expect(long.statusCode, long.body).toBe(400);
+    });
   },
 );

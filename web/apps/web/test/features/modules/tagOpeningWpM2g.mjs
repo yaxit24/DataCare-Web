@@ -58,7 +58,10 @@ export function tagOpeningWpM2gCases(h) {
     ]);
     const body = await response.json();
     assert.equal(response.status(), 201, JSON.stringify(body));
-    await page.getByTestId('tag-opening-loaded').waitFor();
+    // U265: the save clears the form and names the saved voucher (TR_TAG_OPBL.cs:11133-11138).
+    await page.getByText(`Saved — voucher #${body.vchNo}`, { exact: false }).first().waitFor();
+    const menu = page.getByRole('dialog', { name: 'Print Menu' });
+    if (await menu.count()) await menu.getByRole('button', { name: 'Exit', exact: true }).click();
     return { vchNo: pad(body.vchNo), tagNos: body.tagNos };
   }
   const settled = (page) => page.waitForTimeout(250);

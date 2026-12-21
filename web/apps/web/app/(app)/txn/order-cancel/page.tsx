@@ -136,7 +136,8 @@ export default function OrderCancelPage() {
     // The row may only appear in the next render (a new last row), so look again for a short while.
     (function attempt(left: number) {
       const found = cell(row, column);
-      const el = found?.matches('input') ? found : found?.querySelector('input');
+      // A read-only stop (U263) is the cell itself.
+      const el = found?.matches('input') ? found : (found?.querySelector('input') ?? found);
       if (!el && left > 0) return void setTimeout(() => attempt(left - 1), 20);
       el?.focus();
       el?.select?.();
@@ -159,6 +160,13 @@ export default function OrderCancelPage() {
     setHelpRow(null);
     setErr('');
     setOpenedTotal(0);
+    // CLEAR_DATA ends in tVchNo.Focus() (TR_SL_ORD_ADJ.cs:3181): after a save, Delete or New the cursor is in Vch No; the
+    // next number is selected when it lands (useSaleNextNumber).
+    requestAnimationFrame(() => {
+      const box = document.getElementById('order-cancel-vch-no') as HTMLInputElement | null;
+      box?.focus();
+      box?.select();
+    });
   }
 
   async function openHelp(i: number) {
@@ -196,7 +204,8 @@ export default function OrderCancelPage() {
       return [...others, ...order.tags].map((t, k) => ({ ...t, srNo: k + 1 }));
     });
     setHelpRow(null);
-    focusCell(i, 'desc');
+    // Case 1 of TEXT_ENTRY_KeyDown breaks to Col + 1 (TR_SL_ORD_ADJ.cs:2774-2779): the cursor goes on to AcCode.
+    focusCell(i, 'ac');
   }
 
   function nextRow(i: number) {
@@ -213,7 +222,10 @@ export default function OrderCancelPage() {
       setTags((ts) => ts.filter((t) => t.ordNo !== gone).map((t, k) => ({ ...t, srNo: k + 1 })));
   }
 
-  /** TEXT_ENTRY_KeyDown (:2481-2850): Enter walks OrdNo, It Desc, AdjAmt, KsarAmt, PaiidAc, then the next row. */
+  /**
+   * TEXT_ENTRY_KeyDown (:2481-2850): Enter walks every cell, OrdNo, AcCode, Ac Name, It Desc, OrdAmt, AdjAmt, KsarAmt,
+   * PaidAmt, PaiidAc, Paid Ac Name, then the next row's OrdNo (U263; Col + 1 at :2774-2779, the next row at :2740-2758).
+   */
   function onCellKey(e: React.KeyboardEvent, i: number, column: string) {
     // The account picker took the key itself (it picked from its open list).
     if (e.defaultPrevented) return;
@@ -232,13 +244,18 @@ export default function OrderCancelPage() {
     const row = rows[i]!;
     if (column === 'ord') {
       if (!row.acCode) void openHelp(i);
-      else focusCell(i, 'desc');
-    } else if (column === 'desc') focusCell(i, 'adj');
+      else focusCell(i, 'ac');
+    } else if (column === 'ac') focusCell(i, 'name');
+    else if (column === 'name') focusCell(i, 'desc');
+    else if (column === 'desc') focusCell(i, 'ordamt');
+    else if (column === 'ordamt') focusCell(i, 'adj');
     // :2733 — Enter on a zero AdjAmt stays in the cell.
     else if (column === 'adj') {
       if (n(row.adjAmt) !== 0) focusCell(i, 'kasar');
-    } else if (column === 'kasar') focusCell(i, 'paidac');
-    else if (column === 'paidac') nextRow(i);
+    } else if (column === 'kasar') focusCell(i, 'paid');
+    else if (column === 'paid') focusCell(i, 'paidac');
+    else if (column === 'paidac') focusCell(i, 'paidname');
+    else if (column === 'paidname') nextRow(i);
   }
 
   async function loadVoucher(vchNo: string): Promise<boolean> {

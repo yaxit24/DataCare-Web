@@ -24,11 +24,8 @@ export function tagOpeningWpM2Cases(h) {
     const response = await save(page);
     const body = await response.json();
     assert.equal(response.status(), 201, JSON.stringify(body));
-    await page.getByTestId('tag-opening-loaded').waitFor();
-    // The save reads the voucher back (B34); wait until the grid holds the saved rows.
-    const first = page.getByLabel('Tag no row 1', { exact: true });
-    for (let i = 0; i < 50 && (await first.inputValue()) !== body.tagNos[0]; i++)
-      await page.waitForTimeout(100);
+    // U265: the save clears the form (TR_TAG_OPBL.cs:11133-11138) and names the saved voucher under it.
+    await page.getByText(`Saved — voucher #${body.vchNo}`, { exact: false }).first().waitFor();
     return { vchNo: pad(body.vchNo), tagNos: body.tagNos };
   };
   return [
@@ -89,7 +86,8 @@ export function tagOpeningWpM2Cases(h) {
         await fillTag(page, 1, { gross: '3', net: '3', touch: '91.6' });
         const saved = await saveNew(page);
         try {
-          // The grid is read back after the save; wait for the reopened row to carry the number.
+          // U265: the save clears the form; reopened, the grid carries the generated number (B34).
+          await reopen(page, saved.vchNo);
           const box = page.getByLabel('Tag no row 1', { exact: true });
           for (let i = 0; i < 50 && !(await box.inputValue()); i++) await page.waitForTimeout(100);
           const shown = await box.inputValue();
@@ -325,6 +323,8 @@ export function tagOpeningWpM2Cases(h) {
           OPEN_BOOK,
           saved.vchNo,
         );
+        // U265: the save cleared the form; the voucher is opened again to remove its rows.
+        await reopen(page, saved.vchNo);
         const asked = [];
         const onDialog = (dialog) => asked.push(dialog.message());
         page.on('dialog', onDialog);
@@ -458,6 +458,8 @@ export function tagOpeningWpM2Cases(h) {
           assert.ok(row.s > last.s, `serial ${row.s} follows ${last.s}`);
           assert.equal(row.tag, `${item.pr}${item.ty}1${String(row.s).padStart(5, '0')}`);
           assert.deepEqual([row.pr, row.ty, row.rt], [item.pr, item.ty, item.rt]);
+          // U265: the save cleared the form; reopened, the grid shows the generated number.
+          await reopen(page, saved.vchNo);
           assert.equal(
             await page.getByLabel('Tag no row 1', { exact: true }).inputValue(),
             row.tag,

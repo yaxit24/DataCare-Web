@@ -5,6 +5,7 @@ import { DesktopDateInput } from './DesktopDateInput';
 import { useBusinessScope } from './BusinessScope';
 import { amountEnterStays, cashBankTyped } from '../lib/cashBankEntry';
 import { plainEnter } from '../lib/contraKeys';
+import { AcBalanceLabel } from './AcBalanceLabel';
 
 /**
  * The TR_CASH grid (MSG, TR_CASH.cs:1729-1830). A cash book shows Sr, AcCode, Ac Name, Amount, Kasar and Remark; a
@@ -66,6 +67,10 @@ export function CashBankGrid({
   activeRow,
   onActiveRow,
   onKeyDown,
+  balanceAc,
+  onBalanceAc,
+  vchDate,
+  vchTime,
 }: {
   lines: MLine[];
   setLines: (update: (rows: MLine[]) => MLine[]) => void;
@@ -77,6 +82,16 @@ export function CashBankGrid({
   activeRow: number;
   onActiveRow: (row: number) => void;
   onKeyDown: KeyboardEventHandler<HTMLTableElement>;
+  /**
+   * U262: the account whose balance the `LOpAmt` label under the grid shows. The desktop writes the label on a party pick
+   * (TR_CASH.cs:2275-2289) and on a reopen for row 1 (DISPLAY_DATA, :2786-2804); CLEAR_DATA blanks it to ": Amt" (:2664).
+   * Moving between rows leaves it alone.
+   */
+  balanceAc: string;
+  onBalanceAc: (acCode: string) => void;
+  /** The voucher's date and Time box: the balance is read before them (`MsAcBal(code, mVchDate + " " + mTime)`). */
+  vchDate: string;
+  vchTime: string;
 }) {
   const { coYear } = useBusinessScope();
   const set = (i: number, k: keyof MLine, v: string) =>
@@ -108,6 +123,8 @@ export function CashBankGrid({
                   onChange={(v) => set(i, 'partyAc', v)}
                   onPick={(r) => {
                     const name = String(r.name || '');
+                    // TR_CASH.cs:2275-2289: the pick writes the party's balance into LOpAmt.
+                    onBalanceAc(String(r.code));
                     setLines((ls) =>
                       ls.map((x, j) =>
                         j === i
@@ -229,6 +246,10 @@ export function CashBankGrid({
           </tr>
         </tfoot>
       </table>
+      <div style={{ marginTop: 6, textAlign: 'right' }} data-testid="cash-grid-party-balance">
+        {/* LOpAmt (TR_CASH.cs:1600-1609) under the grid: "7785.00 : Cr Amt" blue, "3610.00 : Dr Amt" red, ": Amt". */}
+        <AcBalanceLabel acCode={balanceAc} date={vchDate} time={vchTime} unit="amount" />
+      </div>
       {bank && active && (
         <div className="row" style={{ marginTop: 6 }} data-testid="cash-grid-row-details">
           {/* tbankName_KeyDown and tChqPrintName_KeyDown (TR_CASH.cs:3699-3755): Remark, Bank Name, Chq Ac Name, then the row's Chq No. */}
