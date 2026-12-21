@@ -64,7 +64,7 @@ export const companyExitCases = [
       // A form in edit mode with a typed name: Exit still leaves without a question, and nothing is saved.
       await openCompany(page);
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
-      await page.getByLabel('Name', { exact: true }).fill('E2E EXIT NOT SAVED');
+      await page.getByLabel('Co Name', { exact: true }).fill('E2E EXIT NOT SAVED');
       await leaves(page, () => page.keyboard.press('Alt+KeyX'));
       assert.equal(new URL(page.url()).pathname, '/dashboard');
     } finally {
@@ -77,6 +77,34 @@ export const companyExitCases = [
       observation:
         'Exit (click) on a clean form and Alt+X on an edited form left Company for the dashboard without a question; CO_MAST unchanged',
       expected: { leavesTo: '/dashboard', dialogs: 0 },
+      database: { companies: after.length },
+    };
+  }),
+  // WP-A1 (U137): MS_COMPANY_KeyDown closes the form on Esc from any control (NextDm MS_COMPANY.cs:6313-6316, KeyPreview
+  // :5251), also with no control focused; the captions are the desktop labels (Label11 "IFSC CODE" :4687 over tRtgsNo,
+  // Label13 "Branch Name" :4705 over tBankArea, Label2 "Co Code" :4487, Label1 "Co Name" :4497).
+  C('keys.escape-leaves-and-captions', async (ctx) => {
+    const { page } = await ctx.session();
+    const before = await identity(ctx);
+    await openCompany(page);
+    for (const caption of ['Co Code', 'Co Name', 'Branch Name', 'Bank AcNo', 'IFSC CODE', 'Gst No'])
+      await page.getByLabel(caption, { exact: true }).waitFor({ state: 'attached' });
+    await page.getByLabel('Co Name', { exact: true }).focus();
+    await leaves(page, () => page.keyboard.press('Escape'));
+    assert.equal(new URL(page.url()).pathname, '/dashboard');
+    // No control focused: Esc still closes the form.
+    await openCompany(page);
+    await page.evaluate(() =>
+      document.activeElement instanceof HTMLElement ? document.activeElement.blur() : null,
+    );
+    await leaves(page, () => page.keyboard.press('Escape'));
+    assert.equal(new URL(page.url()).pathname, '/dashboard');
+    const after = await identity(ctx);
+    assert.deepEqual(after, before, 'Esc saves nothing');
+    return {
+      observation:
+        'Esc from Co Name and with no focus left Company for the dashboard; the captions Co Code, Co Name, Branch Name, Bank AcNo, IFSC CODE, Gst No are shown',
+      expected: { leavesTo: '/dashboard', captions: 'desktop labels' },
       database: { companies: after.length },
     };
   }),

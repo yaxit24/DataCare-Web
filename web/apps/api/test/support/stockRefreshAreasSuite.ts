@@ -432,20 +432,22 @@ export function stockRefreshAreasSuite(T: string): void {
         expect(await built('tag-cancel', 'TT/00001')).toEqual([]);
       });
 
-      it('Item Opening: lines of data type A and B, dated the day before the year opens (Ac_Stock.cs:16, :18)', async () => {
-        await ins('ITM_OPBL', line('000', { SR_NO: 1 }));
-        await ins('ITM_OPBL', line('000', { SR_NO: 2, IT_CODE: 'S', DATA_TYPE: 'B' }));
+      it('Item Opening: lines of data type A and B, dated the day before the year opens (NextDm Ac_Stock.cs:15, :17)', async () => {
+        // WP-A1 (B155): SR_NO is the line's own SR_NO and ISR_NO is 1 for data type A, 2 for B (the unified copy swaps
+        // them); the lines are numbered 2 and 3 so a swapped key cannot pass.
+        await ins('ITM_OPBL', line('000', { SR_NO: 2 }));
+        await ins('ITM_OPBL', line('000', { SR_NO: 3, IT_CODE: 'S', DATA_TYPE: 'B' }));
         // The pieces are also the quantity; no wastage, labour rate or MRP; the karigar values are the line's own net,
         // touch, fine, labour, other amount and net amount; account '00000', tag 'N', table '' (so '001').
         const values = '4|4|10.5|10.25|91.6|0|9.466|6100|62525|0|123|7|0|62655';
         expect(await built('item-opening', '000/00001')).toEqual([
           desktop(
-            `01|01|${YEAR}|000|00001|1|1|${EVE}|${EVE}|ITOBL|ITM OPBL|00000|G|N|0|001|P|+`,
+            `01|01|${YEAR}|000|00001|2|1|${EVE}|${EVE}|ITOBL|ITM OPBL|00000|G|N|0|001|P|+`,
             values,
             `10.25|91.6|0|9.466|123|7|62655||${EVE}|u1|A||||0||0`,
           ),
           desktop(
-            `01|01|${YEAR}|000|00001|2|2|${EVE}|${EVE}|ITOBL|ITM OPBL|00000|S|N|0|001|P|+`,
+            `01|01|${YEAR}|000|00001|3|2|${EVE}|${EVE}|ITOBL|ITM OPBL|00000|S|N|0|001|P|+`,
             values,
             `10.25|91.6|0|9.466|123|7|62655||${EVE}|u1|B||||0||0`,
           ),

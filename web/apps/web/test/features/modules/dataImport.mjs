@@ -320,6 +320,8 @@ export const dataImport = {
             'Item Opning',
           ])
             assert.match(grid, new RegExp(title));
+          // WP-A1 (U144): no desktop file:line reference is shown to the operator (as U103 for Data Refresh/Backup).
+          assert.doesNotMatch(grid, /\.cs:\d/);
           assert.match(await s.page.locator('main').innerText(), /ignored: MSYS_SOMETHING/);
           // The 00021 balance has no web account: Import waits for the operator to accept leaving it out.
           assert.equal(preview.body.skippedTotal, 300);

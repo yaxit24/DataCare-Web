@@ -271,10 +271,22 @@ export function answerDialogs(page, { otherItems = false } = {}) {
   });
   return seen;
 }
-export async function openScreen(page, options) {
-  const seen = answerDialogs(page, options);
-  await page.goto('/reports/tag-stock');
+/**
+ * Opens Tag Stock. The form opens on the company's It Type (Gold for a gold company, RP_TAG.cs:3584-3591); the seeded
+ * data mixes gold and silver tags, so a case picks the blank It Type the way an operator would, unless it asks to keep
+ * the opening value (`keepItType`).
+ */
+export async function openScreen(page, options = {}) {
+  const { keepItType = false, ...dialogs } = options;
+  const seen = answerDialogs(page, dialogs);
+  await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === '/api/reports/tag-stock/defaults'),
+    page.goto('/reports/tag-stock'),
+  ]);
   await page.getByRole('heading', { name: 'Tag Stock', exact: true }).waitFor();
+  const itType = page.getByLabel('It Type', { exact: true });
+  await page.waitForFunction(() => document.querySelector('#ts-ittype')?.value !== '');
+  if (!keepItType) await itType.selectOption('');
   return seen;
 }
 export const setDates = async (page, from, to) => {

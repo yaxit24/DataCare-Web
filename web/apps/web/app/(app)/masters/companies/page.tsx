@@ -13,6 +13,7 @@ import {
 } from '../../../../lib/companyMasterKeys';
 import { CompanyResetPanel } from '../../../../components/CompanyResetPanel';
 import { ActionBar } from '../../../../components/ActionBar';
+import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 
 // MS_COMPANY.cs:5882-5980,6074-6189. Integration credentials hidden by the desktop are not identity inputs: F1 or a
 // double-click on the name opens them there (GroupBox1 e-invoice portal and ASP logins, pnlUae client secret,
@@ -20,34 +21,35 @@ import { ActionBar } from '../../../../components/ActionBar';
 // Keyboard (lib/companyMasterKeys.ts): Enter walks the desktop order across the Company/Tax/Bank Detail sections
 // to Save; Ctrl+O unlocks Company Type and disables Save until Enter there or on RTGS No (:6471-6476,6737-6746,
 // 7279-7290); Ctrl+R opens the Reset Company panel for the shown company (:6477-6480; admins only).
+// The captions are the desktop labels (NextDm MS_COMPANY.cs:4182-4921, e.g. Label11 "IFSC CODE" :4687 over tRtgsNo).
 const fields: [string, string, number][] = [
-  ['CO_NAME', 'Name', 50],
-  ['CO_ADD1', 'Address 1', 50],
-  ['CO_ADD2', 'Address 2', 50],
-  ['CO_ADD3', 'Address 3', 50],
+  ['CO_NAME', 'Co Name', 50],
+  ['CO_ADD1', 'Address1', 50],
+  ['CO_ADD2', 'Address2', 50],
+  ['CO_ADD3', 'Address3', 50],
   ['CO_COUNTRY', 'Country', 25],
   ['CO_STATE_CODE', 'State Code', 2],
   ['CO_STATE', 'State', 25],
   ['CO_CITY', 'City', 25],
   ['CO_PIN', 'Pin Code', 10],
-  ['CO_PHONE', 'Phone', 15],
-  ['CO_PHONE2', 'Phone 2', 15],
-  ['CO_MOBILE', 'Mobile', 15],
-  ['CO_MOBILE2', 'Mobile 2', 15],
+  ['CO_PHONE', 'Phone No', 15],
+  ['CO_PHONE2', 'Phone No2', 15],
+  ['CO_MOBILE', 'Mobile No', 15],
+  ['CO_MOBILE2', 'Mobile No2', 15],
   ['CO_MAIL', 'Email', 50],
   ['CO_JUD', 'Jurisdiction', 30],
-  ['CO_GST_NO', 'GST No', 15],
-  ['CO_CSTNO', 'CST No', 30],
-  ['CO_PAN_NO', 'PAN No', 30],
+  ['CO_GST_NO', 'Gst No', 15],
+  ['CO_CSTNO', 'Cst No', 30],
+  ['CO_PAN_NO', 'Pan No', 30],
   ['DHIRAN_NO', 'Dhiran No', 30],
   ['BANK_NAME', 'Bank Name', 50],
-  ['BANK_AREA', 'Bank Area', 40],
-  ['BANK_AC_NO', 'Bank Account No', 30],
-  ['BANK_RTGS_NO', 'RTGS No', 30],
-  ['CO_TYPE', 'Company Type', 1],
+  ['BANK_AREA', 'Branch Name', 40],
+  ['BANK_AC_NO', 'Bank AcNo', 30],
+  ['BANK_RTGS_NO', 'IFSC CODE', 30],
+  ['CO_TYPE', 'Co Type', 1],
 ];
 const selects: [string, string, string[]][] = [
-  ['REP_ADD_TYPE', 'Report Header', ['Company', 'Location', 'Both']],
+  ['REP_ADD_TYPE', 'Report Hader', ['Company', 'Location', 'Both']],
   ['WORK_TYPE', 'Work Type', ['Retail', 'WhSales']],
   ['METAL_TYPE', 'Metal Type', ['Gold', 'Silver', 'Other']],
 ];
@@ -268,8 +270,20 @@ export default function CompanyPage() {
       </div>
     );
   };
+  // MS_COMPANY_KeyDown (NextDm MS_COMPANY.cs:6313-6316, KeyPreview :5251): Esc closes the form from any control. The
+  // Reset Company panel and the print list own their Esc while they are open.
+  const onScreenKeyDown = (event: ScreenKeyEvent) => {
+    if (event.defaultPrevented || event.key !== 'Escape' || resetOpen || printRows) return;
+    event.preventDefault();
+    router.back();
+  };
+  const screenRef = useScreenEscape<HTMLElement>(onScreenKeyDown);
   return (
-    <main className="desk-form">
+    <main
+      className="desk-form"
+      ref={screenRef}
+      onKeyDown={(event) => onScreenKeyDown(event as unknown as ScreenKeyEvent)}
+    >
       <h1>Company</h1>
       {message && (
         <div role="status" className="msg">
@@ -468,7 +482,7 @@ export default function CompanyPage() {
               <legend>{section.legend}</legend>
               {index === 0 && (
                 <>
-                  <label htmlFor="company-code">Code</label>
+                  <label htmlFor="company-code">Co Code</label>
                   <input
                     id="company-code"
                     value={form.CO_CODE ?? ''}
