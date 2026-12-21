@@ -456,8 +456,8 @@ export function rowFromSource(
       itName: source.itName,
       trfrItCode: current.trfrItCode,
       trfrItName: current.trfrItName,
-      // The tag fills the row; the sign typed (or copied from the row above) and the lots stay.
-      itmSign: current.itmSign,
+      // U266: a found tag writes Sign '-' (TR_TAG_CAN.cs:3980-3982), the Stock Adjust column; the lots stay.
+      itmSign: mode === 'adjust' ? '-' : current.itmSign,
       lotNo: current.lotNo,
       itmLot: current.itmLot,
       stones: source.stones.map(stoneFromApi),

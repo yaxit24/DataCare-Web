@@ -76,12 +76,22 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     expect(page).toContain('aria-label="DrFine total"');
   });
 
-  it('keeps account names server-resolved and uses the desktop confirmations', () => {
+  it('saves the Ac Name cell as typed, prefilled from the master, and uses the desktop confirmations (U264)', () => {
+    // Ac Name is an editable grid cell (TR_CONTRA.cs:2070-2075) that the account pick fills (:1974); Save writes the
+    // cell to CONTRA_DATA.AC_NAME (:2783, :2835) and so ROJ_MEL_DATA.AC_NAME (Ac_Rojmel.cs:342-344).
+    expect(page).toContain("onChange={(code) => setRow(i, { acCode: code, acName: '' })}");
+    expect(page).toContain("onPick={(picked) => setRow(i, { acName: String(picked.name || '') })}");
+    const cell = page.slice(page.indexOf('aria-label={`Ac Name row ${i + 1}`}'));
+    expect(cell).toMatch(
+      /^aria-label=\{`Ac Name row \$\{i \+ 1\}`\}\s+value=\{r\.acName\}\s+maxLength=\{50\}\s+onChange=\{\(e\) => setRow\(i, \{ acName: contraTyped\(e\.target\.value\) \}\)\}/,
+    );
+    expect(cell.slice(0, cell.indexOf('/>'))).not.toContain('readOnly');
     const payload = page.slice(
       page.indexOf('lines: filled.map'),
       page.indexOf('const saved = loadedVch'),
     );
-    expect(payload).not.toContain('acName');
+    // Sent as typed (to the 50-character column); a blank cell is left to the server's master name.
+    expect(payload).toContain('...(r.acName.trim() ? { acName: r.acName.slice(0, 50) } : {}),');
     expect(page).toContain("window.confirm('This Row Record will Removed permantley ?')");
     expect(page).toContain("window.confirm('Are You Sure To Delete This Voucher now?')");
     expect(page).toContain("setNotice('Delete Success.')");
