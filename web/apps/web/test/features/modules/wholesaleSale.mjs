@@ -1674,6 +1674,18 @@ export const wholesaleSale = {
         assert.equal(one.status(), 201, await one.text());
         const vchOne = await voucherOf(one);
         await page.getByTestId('wholesale-sale-saved-print').waitFor({ timeout: 15000 });
+        // With the print still open, the next bill's tag help (F1 list) shows above the panel, not under it.
+        const tagBox = page.getByLabel('TagNo Issue line 1', { exact: true });
+        await tagBox.fill(second.tag);
+        const option = tagBox.locator('xpath=..').getByText(second.tag, { exact: true }).first();
+        await option.waitFor();
+        const helpOnTop = await option.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return Boolean(top && (el === top || el.contains(top) || top.contains(el)));
+        });
+        await tagBox.press('Escape');
+        await tagBox.fill('');
         // Open the saved voucher straight from the Voucher No box, without Cancel.
         await fillVoucherNo(page, String(Number(vchOne)));
         await page.getByLabel('Voucher No', { exact: true }).press('Enter');
@@ -1687,8 +1699,8 @@ export const wholesaleSale = {
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await page.waitForTimeout(200);
         const afterCancel = await panel.count();
-        const observation = `open closes ${afterOpen === 0}; Cancel closes ${afterCancel === 0}`;
-        const expected = 'open closes true; Cancel closes true';
+        const observation = `tag help over the panel ${helpOnTop}; open closes ${afterOpen === 0}; Cancel closes ${afterCancel === 0}`;
+        const expected = 'tag help over the panel true; open closes true; Cancel closes true';
         assert.equal(observation, expected);
         return {
           observation,
@@ -1816,8 +1828,12 @@ export const wholesaleSale = {
       'mutation',
       'The F1 tag help offers only tags that can still be issued (signed MAIN_STOCK balance > 0): after one of two tags is sold, their common prefix lists only the other',
       async (ctx) => {
-        const a = await seedTag(ctx);
+        // The two tags must share all but their last digit (the typed prefix): the seed counter is shared by every case
+        // and module that seeds a tag, so a tag ending in 9 would leave its neighbour (…10) outside the prefix.
+        let a = await seedTag(ctx);
+        while (a.tag.endsWith('9')) a = await seedTag(ctx);
         const b = await seedTag(ctx);
+        assert.equal(b.tag.slice(0, -1), a.tag.slice(0, -1), 'the two tags share the typed prefix');
         const { page } = await open(ctx);
         const response = await sell(page, { tag: a.tag, cutFine: a.fine, cash: 59540 });
         assert.equal(response.status(), 201, await response.text());
