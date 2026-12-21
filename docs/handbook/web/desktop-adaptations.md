@@ -2075,7 +2075,12 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   (`GET /sales/entry-helps` `hiddenColumns`), and the API saves every grid tag line of a Sales book that way
   (`saleLiteMrp.ts`; approval and order-tag imports and reopened rows are not walked). A desktop operator who saved right
   after the pick, without walking past Mrp, would keep ITM_MRP with LBR_AMT 0; the web never does. A company that shows
-  Mrp keeps the web's pricing as before.
+  Mrp keeps the web's pricing as before. The same walk blanks every other hidden cell it crosses (cols 2-11 and 14-36 but
+  4, 6, 8: `MSG_EnterCell` fires at each step, `:9143-9173`; Win(2) D2): the API saves every Sales grid line of a Lite
+  deployment with the hidden Style, Bag, Ght%, GhtWt, Touch and West% blank and Fine = NetWt + GhtWt (`:10753-10760`),
+  Counter and a shown RtWith kept. Two differences remain: the web Sales grid still shows its Touch% column (the desktop
+  hides it; a typed touch is blanked on save), and the web SL_DETL has no FIX_WEST_PRC column, so col 16 (saved 0 on the
+  desktop) is not stored.
 - **Approval Isu tag rate from the rate master (B249).** `TR_APR_ISU.cs:5073-5111` prices a picked tag from RATE_MAST:
   the voucher date's row of the item's group, else the rate view loaded at login (`DC_Main.RtView`, `MS_OPNCOMP.cs:1373-1392`).
   The web reads both in `GET /tour/tag-rate` with the rate view as the business day's rows, as Sales' tag scan does; the

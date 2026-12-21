@@ -226,6 +226,8 @@ export function registerSaleVoucherRoutes(
         employee: await employeeForUserTx(tx, scope, mainUserOf(req)),
         // B157: the Sales grid columns the company hides (COL_MAST 'SALES', TR_SALE.cs:8963-8979 NextDm).
         hiddenColumns: [...(await readSalesHiddenColumnsTx(tx, scope.tenantId, scope.coCode))],
+        // The deployment's edition (APP_EDITION), which gates the Lite walk of the hidden cells (issue #480 D2).
+        edition: (app as any).editionPolicy?.code ?? null,
       })),
     );
   });

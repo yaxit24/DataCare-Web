@@ -52,12 +52,27 @@ const DAY = `${startYear}-06-15`;
   const inject = (method: 'POST' | 'GET', url: string, payload?: unknown) =>
     app.inject({ method, url, headers: { cookie }, payload: payload as any });
 
-  const stockTag = async (tagNo: string, serial: number, mrp: number) => {
+  /** A tag in stock; `cells` seeds the hidden cells a Lite company cannot type (the D2 tag with them non-zero). */
+  const stockTag = async (
+    tagNo: string,
+    serial: number,
+    mrp: number,
+    cells: {
+      touch?: number;
+      west?: number;
+      ghtPct?: number;
+      ghtWt?: number;
+      bag?: number;
+      style?: string;
+    } = {},
+  ) => {
     const vchSrno = 100315700000 + serial;
     await exec(
       `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","BOOK_NAME",
-         "INOUT_TYPE","TAG_NO","VCH_SRNO","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT","TBL_CODE","EMP_ISU","LBR_TYPE","ITM_MRP")
-       VALUES ($1,'01','01',$2,'TO','00006',$5,$3::date,'TAG OPENING','I',$4,$6,'ORGM',1,5,5,'001','N','G',$7)`,
+         "INOUT_TYPE","TAG_NO","VCH_SRNO","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT","TBL_CODE","EMP_ISU","LBR_TYPE","ITM_MRP",
+         "ITM_TOUCH","ITM_WEST_PRC","ITM_GHT_PRC","ITM_GHT_WT","BAG_WT","ITM_STYLE")
+       VALUES ($1,'01','01',$2,'TO','00006',$5,$3::date,'TAG OPENING','I',$4,$6,'ORGM',1,5,5,'001','N','G',$7,
+               $8,$9,$10,$11,$12,$13)`,
       tenantId,
       YEAR,
       DAY,
@@ -65,6 +80,12 @@ const DAY = `${startYear}-06-15`;
       serial,
       vchSrno,
       mrp,
+      cells.touch ?? 0,
+      cells.west ?? 0,
+      cells.ghtPct ?? 0,
+      cells.ghtWt ?? 0,
+      cells.bag ?? 0,
+      cells.style ?? '',
     );
     await exec(
       `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE",
@@ -265,5 +286,132 @@ const DAY = `${startYear}-06-15`;
     expect(await detail(vchNo)).toEqual([
       expect.objectContaining({ rate: 6000, amt: 30000, lamt: 0, mrp: 0, net: 30000 }),
     ]);
+  });
+
+  /** SL_DETL's hidden cells (issue #480 D2) and the amounts that follow from them. */
+  const hiddenCells = (vchNo: string) =>
+    rows(
+      `SELECT btrim("TAG_NO"::text) tag,btrim(coalesce("TBL_CODE",'')) tbl,coalesce("ITM_STYLE",'') style,
+              "BAG_WT"::float8 bag,"ITM_GHT_PRC"::float8 ghtpct,"ITM_GHT_WT"::float8 ghtwt,"ITM_TOUCH"::float8 touch,
+              "ITM_WEST_PRC"::float8 west,"ITM_FINE"::float8 fine,btrim(coalesce("RATE_WITH",'')) rw,
+              "ITM_RATE"::float8 rate,"ITM_AMT"::float8 amt,"LBR_AMT"::float8 lamt,"NET_AMT"::float8 net
+         FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "SR_NO"`,
+      tenantId,
+      BOOK,
+      vchNo,
+    );
+  /** The tag row as GET /sales/tag-scan fills it (D2 tag: Touch 91.6, West% 2, Ght% 1, GhtWt 0.05, Bag 0.2, Style). */
+  const d2Cells = { touch: 91.6, west: 2, ghtPct: 1, ghtWt: 0.05, bag: 0.2, style: 'RING' };
+  const d2Line = (tagNo: string, vchSrno: number) =>
+    tagLine(tagNo, vchSrno, 0, {
+      tblCode: '001',
+      style: 'RING',
+      bagWt: 0.2,
+      ghtPct: 1,
+      ghtWt: 0.05,
+      touch: 91.6,
+      westPct: 2,
+      // The page's own figures before the walk: (5 + 0.05) x 93.6% = 4.7268 g fine, x 6000.
+      fineWt: 4.727,
+      metalAmount: 28362,
+      rate: 6000,
+      rateWith: 'F',
+      labourType: 'fixed',
+      labourFixed: 500,
+    });
+
+  it('D2: the Lite walk blanks every hidden cell of a tag row, keeps Counter and RtWith, Fine = NetWt', async () => {
+    const serial = await stockTag('ORG00015', 5, 0, d2Cells);
+    const vchNo = await sell([d2Line('ORG00015', serial)]);
+    // Hand-derived: Style '', Bag / Ght% / GhtWt / Touch / West% 0 (TR_SALE.cs:9214-9240), TBL_CODE 001 (col 4
+    // exempt), RATE_WITH F as sent; Fine = NetWt + GhtWt = 5 + 0 (:10753-10760); ItAmt = 5 x 6000 = 30000 on the fine
+    // basis; labour 500; NET 30500.
+    expect(await hiddenCells(vchNo)).toEqual([
+      {
+        tag: 'ORG00015',
+        tbl: '001',
+        style: '',
+        bag: 0,
+        ghtpct: 0,
+        ghtwt: 0,
+        touch: 0,
+        west: 0,
+        fine: 5,
+        rw: 'F',
+        rate: 6000,
+        amt: 30000,
+        lamt: 500,
+        net: 30500,
+      },
+    ]);
+    // Bill: 30500 x 3% = 915 (CGST 457.50 + SGST 457.50), total 31415; ledger from the same amounts.
+    expect(await header(vchNo)).toEqual({
+      net: 30500,
+      tax: 915,
+      cgst: 457.5,
+      sgst: 457.5,
+      tot: 31415,
+    });
+    const legs = await ledger(vchNo);
+    expect(legs.SALES).toEqual({ dr: 0, cr: 30500 });
+    expect(legs.CUST01).toEqual({ dr: 31415, cr: 0 });
+  });
+
+  it('D2: a no-tag line saves Fine = NetWt and the 001 Counter of a blank tag cell (TR_SALE.cs:15388-15400)', async () => {
+    const vchNo = await sell([
+      {
+        itCode: 'ORGM',
+        pcs: 1,
+        grossWt: 4,
+        netWt: 4,
+        touch: 91.6,
+        westPct: 2,
+        rate: 6000,
+        rateWith: 'F',
+      },
+    ]);
+    expect(await hiddenCells(vchNo)).toEqual([
+      expect.objectContaining({
+        tag: 'N',
+        tbl: '001',
+        touch: 0,
+        west: 0,
+        fine: 4,
+        amt: 24000,
+        net: 24000,
+      }),
+    ]);
+  });
+
+  it('D2: a cell the company shows is not blanked by the walk (only crossed hidden cells are); Style has no width on Lite', async () => {
+    const shown = ['BagWt', 'Ght%', 'GhtWt', 'Touch', 'West%', 'Fine'];
+    const show = (yes: 'Y' | 'N') =>
+      exec(
+        `UPDATE "COL_MAST" SET "YES_NO"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='SALES'
+            AND "COL_NAME" = ANY($3::text[])`,
+        tenantId,
+        yes,
+        shown,
+      );
+    await show('Y');
+    try {
+      const serial = await stockTag('ORG00016', 6, 0, d2Cells);
+      const vchNo = await sell([d2Line('ORG00016', serial)]);
+      expect(await hiddenCells(vchNo)).toEqual([
+        expect.objectContaining({
+          tbl: '001',
+          style: '',
+          bag: 0.2,
+          ghtpct: 1,
+          ghtwt: 0.05,
+          touch: 91.6,
+          west: 2,
+          fine: 4.727,
+          amt: 28362,
+        }),
+      ]);
+    } finally {
+      await show('N');
+    }
   });
 });

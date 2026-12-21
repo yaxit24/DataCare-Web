@@ -97,3 +97,68 @@ export function saleLiteMrpRow(
     blankDiscountAmount,
   };
 }
+
+/**
+ * B157 (issue #480 D2, B258 refinement): the other hidden cells the Lite Sales Enter walk crosses on a grid row.
+ *
+ * The path after a tag pick (TR_SALE.cs of the NextDm Lite build): the tag cell's Enter ends in `MSG.Col += 1`
+ * (:13012-13015), so the cursor goes to col 2; Enter on GrWt (col 12) opens the stone grid (:12955-12961), whose blank
+ * Enter returns to NetWt, col 14 (:8198-8202); every other Enter steps one column on, up to NetAmt (col 37,
+ * `MsgLastCol`, :8982). Each step fires `MSG_EnterCell`, which blanks a zero-width cell (all but cols 4, 6 and 8) and
+ * steps on to the next one (:9143-9173), firing it again. So the walk blanks exactly the hidden cells of cols 2-11 and
+ * 14-36 but 4, 6, 8: of those the web line carries Style (7), BagWt (10), Ght% (15), GhtWt (17), Touch (18), West% (19)
+ * and Fine (20). FixGht% (16) has no web column. Win(2)'s live Lite Sales (026/00007, tag ORG00010) saved exactly that:
+ * ITM_STYLE '', BAG_WT / ITM_GHT_PRC / FIX_WEST_PRC / ITM_GHT_WT / ITM_TOUCH / ITM_WEST_PRC 0, TBL_CODE kept (col 4),
+ * RATE_WITH as set at row add (col 21, shown on the live company, :9161).
+ *
+ * A cell is blanked when the company hides it (COL_MAST 'SALES' `YES_NO = 'N'`, :8963-8979); Style also outside
+ * editions A and E, which give it no width (:8710-8718). Fine is then worked out again by the next `CommPassTotal`:
+ * with Touch + West% 0 it is NetWt + GhtWt (:10753-10760). A changed West% resets the ItAmt tracker (col 82,
+ * :10727-10734), so the item amount is priced again from that fine at the row's rate.
+ *
+ * The walk is applied for the Lite edition (deployment edition L, or none configured, as the test harnesses run).
+ */
+export interface SaleLiteHiddenCellsInput {
+  style?: string;
+  bagWt?: number;
+  ghtPct?: number;
+  ghtWt?: number;
+  touch?: number;
+  westPct?: number;
+}
+
+/** The crossed cells the web line carries, by COL_MAST name, with the value the walk leaves. */
+const WALKED_CELLS: ReadonlyArray<readonly [string, keyof SaleLiteHiddenCellsInput, '' | 0]> = [
+  ['STYLE', 'style', ''], // col 7
+  ['BAGWT', 'bagWt', 0], // col 10
+  ['GHT%', 'ghtPct', 0], // col 15
+  ['GHTWT', 'ghtWt', 0], // col 17
+  ['TOUCH', 'touch', 0], // col 18
+  ['WEST%', 'westPct', 0], // col 19
+];
+
+/** Whether the Lite Enter walk applies: deployment edition L, or none configured. */
+export function saleLiteWalksHiddenCells(edition?: string | null): boolean {
+  return edition == null || edition === '' || edition === 'L';
+}
+
+/**
+ * The cells the walk blanks on this company: each crossed cell it hides (Style always, outside A and E), and whether
+ * Fine (col 20) is blanked and worked out again (hidden, or a touch, West% or ghat it depends on was blanked).
+ */
+export function saleLiteWalkedBlanks(
+  hidden: ReadonlySet<string>,
+  edition?: string | null,
+): { blanks: SaleLiteHiddenCellsInput; fineAgain: boolean } {
+  if (!saleLiteWalksHiddenCells(edition)) return { blanks: {}, fineAgain: false };
+  const blanks: Record<string, '' | 0> = {};
+  for (const [name, field, value] of WALKED_CELLS)
+    if (name === 'STYLE' || hidden.has(name)) blanks[field] = value;
+  const fineAgain =
+    hidden.has('FINE') ||
+    'touch' in blanks ||
+    'westPct' in blanks ||
+    'ghtPct' in blanks ||
+    'ghtWt' in blanks;
+  return { blanks: blanks as SaleLiteHiddenCellsInput, fineAgain };
+}

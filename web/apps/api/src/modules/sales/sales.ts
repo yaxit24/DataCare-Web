@@ -647,10 +647,10 @@ async function writeSaleTx(
       `book ${input.scope.coBook} is SL QUOT; use the sales quotation workflow`,
     );
   }
-  // B157: a Sales tag row whose MRP the company hides saves as the walked desktop row, the MRP in the labour
-  // (saleLiteMrp.ts). Hallmark Sale (TR_SALE_HM) and Sales Quotation are not walked here.
+  // B157: a Sales row on a Lite company saves as the walked desktop row: its hidden cells blank and a hidden MRP in
+  // the labour (saleLiteMrp.ts). Hallmark Sale (TR_SALE_HM) and Sales Quotation are not walked here.
   if (!isSalesQuotation && !input.hallmarkForm)
-    lines = await walkLiteMrpLinesTx(tx, input.scope, lines);
+    lines = await walkLiteMrpLinesTx(tx, input.scope, lines, input.edition);
   const approvalSources = isSalesQuotation
     ? []
     : await lockApprovalSaleReferencesTx(

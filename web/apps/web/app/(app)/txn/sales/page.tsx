@@ -33,7 +33,11 @@ import {
   saleRowBasis,
 } from '../../../../lib/lineRecalc';
 import { applySaleTagScan, type SaleTagScanCells } from '../../../../lib/saleTagScan';
-import { saleShownLineFields, walkSaleLiteMrpRow } from '../../../../lib/saleLiteMrp';
+import {
+  saleShownLineFields,
+  walkSaleLiteHiddenCells,
+  walkSaleLiteMrpRow,
+} from '../../../../lib/saleLiteMrp';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { SaleSettlementAmount } from '../../../../components/SaleSettlementAmount';
 import { SaleOrderAdvanceField } from '../../../../components/SaleOrderAdvanceField';
@@ -315,15 +319,21 @@ export default function SalesEntryPage() {
   const empAsUser = companyFlag(companySettings, 'EMP_AS_USER', 'N');
   const [userEmp, setUserEmp] = useState<string | null>(null);
   const [salesHidden, setSalesHidden] = useState<ReadonlySet<string>>(new Set()); // B157: COL_MAST 'SALES'
+  const [salesEdition, setSalesEdition] = useState<string | null>(null); // B157 D2: APP_EDITION
   useEffect(() => {
-    get<{ employee: { empCode: string } | null; hiddenColumns?: string[] }>('/sales/entry-helps')
+    get<{
+      employee: { empCode: string } | null;
+      hiddenColumns?: string[];
+      edition?: string | null;
+    }>('/sales/entry-helps')
       .then((r) => {
         setUserEmp(r.employee?.empCode ?? '');
         setSalesHidden(hiddenColumnSet(r.hiddenColumns ?? []));
+        setSalesEdition(r.edition ?? null);
       })
       .catch(() => setUserEmp(''));
   }, []);
-  const extendedLineFields = saleShownLineFields(allExtendedLineFields, salesHidden);
+  const extendedLineFields = saleShownLineFields(allExtendedLineFields, salesHidden, salesEdition);
   const defaultEmpCode = empAsUser
     ? (userEmp ?? '')
     : companyFlag(companySettings, 'EMP_CODE_MANDATORY', 'N')
@@ -436,7 +446,15 @@ export default function SalesEntryPage() {
         ls.map((x, j) =>
           j === i
             ? {
-                ...walkSaleLiteMrpRow(applySaleTagScan(x, scan, roundingPolicy), salesHidden),
+                ...walkSaleLiteMrpRow(
+                  walkSaleLiteHiddenCells(
+                    applySaleTagScan(x, scan, roundingPolicy),
+                    salesHidden,
+                    roundingPolicy,
+                    salesEdition,
+                  ),
+                  salesHidden,
+                ),
                 stones: (scan.stones ?? []) as SaleStone[],
                 stonesFromTag: true,
                 stonesEdited: false,

@@ -918,12 +918,14 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       LOGIN,
     );
     // The template's EMP_AS_USER is 'N': nothing is proposed, the screen keeps 001 (:14103-14108).
-    expect(await helps()).toEqual({ employee: null, hiddenColumns });
+    // `edition` is the deployment's, this app's A (issue #480 D2: it gates the Lite walk of the hidden cells).
+    expect(await helps()).toEqual({ employee: null, hiddenColumns, edition: 'A' });
     await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`, tenantId);
     try {
       expect(await helps()).toEqual({
         employee: { empCode: '007', empName: 'COUNTER STAFF' },
         hiddenColumns,
+        edition: 'A',
       });
     } finally {
       await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`, tenantId);

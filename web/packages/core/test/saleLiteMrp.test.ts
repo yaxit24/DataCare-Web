@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { hiddenColumnSet, saleLiteMrpRow, saleMrpHidden } from '../src/saleLiteMrp.js';
+import {
+  hiddenColumnSet,
+  saleLiteMrpRow,
+  saleLiteWalkedBlanks,
+  saleLiteWalksHiddenCells,
+  saleMrpHidden,
+} from '../src/saleLiteMrp.js';
 
 /**
  * B157: the walked Sales row of an MRP tag when COL_MAST 'SALES' hides Mrp (TR_SALE.cs NextDm: MRP branch
@@ -40,6 +46,38 @@ describe('saleLiteMrpRow', () => {
       blankLabourPct: false,
       blankDiscountPct: false,
       blankDiscountAmount: false,
+    });
+  });
+});
+
+describe('saleLiteWalkedBlanks (issue #480 D2)', () => {
+  const installer = hiddenColumnSet([
+    'BagWt',
+    'Counter',
+    'Fine',
+    'Ght%',
+    'GhtWt',
+    'Mrp',
+    'Style',
+    'Touch',
+    'West%',
+  ]);
+  it('edition L or none configured; not other editions', () => {
+    expect(saleLiteWalksHiddenCells()).toBe(true);
+    expect(saleLiteWalksHiddenCells('L')).toBe(true);
+    expect(saleLiteWalksHiddenCells('B')).toBe(false);
+    expect(saleLiteWalkedBlanks(installer, 'A')).toEqual({ blanks: {}, fineAgain: false });
+  });
+  it('the installer setup blanks Style, Bag, Ght%, GhtWt, Touch, West% and works Fine out again; Counter kept', () => {
+    expect(saleLiteWalkedBlanks(installer)).toEqual({
+      blanks: { style: '', bagWt: 0, ghtPct: 0, ghtWt: 0, touch: 0, westPct: 0 },
+      fineAgain: true,
+    });
+  });
+  it('a shown cell is not crossed blank; Style has no width on Lite', () => {
+    expect(saleLiteWalkedBlanks(hiddenColumnSet(['Mrp']), 'L')).toEqual({
+      blanks: { style: '' },
+      fineAgain: false,
     });
   });
 });
