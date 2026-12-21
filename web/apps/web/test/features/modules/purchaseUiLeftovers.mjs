@@ -68,33 +68,47 @@ export function purchaseLeftoverCases(C, s) {
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
-        await ctx.owner.$executeRawUnsafe(
-          `UPDATE "PR_DATA" SET "VCH_DESC"='U14 PURCHASE NARRATION' WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=(SELECT min("VCH_NO") FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}')`,
-          ctx.tenantId,
+        // The narration is put on the book's first voucher in the database, which re-posts nothing, so its day-book
+        // rows (Purc_Rojmel copies VCH_DESC into IT_DESC, Ac_Rojmel.cs:115-177) no longer match it; Data Refresh's
+        // Account check, later in the same company, then lists that voucher. The case puts the narration back.
+        const [seeded] = await ctx.rows(
+          `SELECT "VCH_NO"::text v,"VCH_DESC"::text d FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' ORDER BY "VCH_NO" LIMIT 1`,
         );
-        await openPurchase(page);
-        const narration = page.getByLabel('Narration', { exact: true });
-        await narration.focus();
-        await narration.press('F1');
-        const help = page.getByRole('dialog', { name: 'Narration help', exact: true });
-        await help.getByRole('button', { name: 'U14 PURCHASE NARRATION', exact: true }).click();
-        assert.equal(await narration.inputValue(), 'U14 PURCHASE NARRATION');
-        await pickSupplier(page, PARTIES.local.code);
-        await fillLine(page, 0, LINE_G);
-        const response = await save(page);
-        assert.equal(response.status(), 201, await response.text());
-        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
-        const [h] = await ctx.rows(
-          `SELECT "VCH_DESC"::text descr FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
-          vchNo,
-        );
-        assert.deepEqual(h, { descr: 'U14 PURCHASE NARRATION' });
-        return {
-          observation: `F1 listed the book's narrations; the pick was saved on voucher ${vchNo}`,
-          expected: { narration: 'U14 PURCHASE NARRATION' },
-          database: { header: h },
-          downstream: { voucher: vchNo },
-        };
+        const setNarration = (value) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "PR_DATA" SET "VCH_DESC"=$2 WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$3`,
+            ctx.tenantId,
+            value,
+            seeded.v,
+          );
+        await setNarration('U14 PURCHASE NARRATION');
+        try {
+          await openPurchase(page);
+          const narration = page.getByLabel('Narration', { exact: true });
+          await narration.focus();
+          await narration.press('F1');
+          const help = page.getByRole('dialog', { name: 'Narration help', exact: true });
+          await help.getByRole('button', { name: 'U14 PURCHASE NARRATION', exact: true }).click();
+          assert.equal(await narration.inputValue(), 'U14 PURCHASE NARRATION');
+          await pickSupplier(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_G);
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [h] = await ctx.rows(
+            `SELECT "VCH_DESC"::text descr FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(h, { descr: 'U14 PURCHASE NARRATION' });
+          return {
+            observation: `F1 listed the book's narrations; the pick was saved on voucher ${vchNo}`,
+            expected: { narration: 'U14 PURCHASE NARRATION' },
+            database: { header: h },
+            downstream: { voucher: vchNo },
+          };
+        } finally {
+          await setNarration(seeded.d);
+        }
       },
     ),
     C(
