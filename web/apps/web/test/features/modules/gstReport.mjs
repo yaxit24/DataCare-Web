@@ -391,9 +391,10 @@ export function readXlsx(buffer) {
   for (const m of (files['xl/workbook.xml'] ?? '').matchAll(/<sheet [^>]*\/>/g)) {
     const name = decode(/name="([^"]*)"/.exec(m[0])[1]);
     const xml = files[rels[/r:id="([^"]+)"/.exec(m[0])[1]]] ?? '';
-    const rows = [...xml.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)].map((row) => {
+    // A row with no cell is written self-closed (`<row r="7"/>`, the Cash Bank spacer row): it reads as an empty row.
+    const rows = [...xml.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)].map((row) => {
       const cells = [];
-      for (const c of row[1].matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      for (const c of (row[1] ?? '').matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const column = /r="([A-Z]+)\d+"/.exec(c[1])[1];
         const index = [...column].reduce((sum, ch) => sum * 26 + ch.charCodeAt(0) - 64, 0) - 1;
         const v = /<v>([\s\S]*?)<\/v>/.exec(c[2] ?? '')?.[1];

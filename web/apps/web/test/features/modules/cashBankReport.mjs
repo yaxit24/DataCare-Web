@@ -692,11 +692,9 @@ export const cashBankReport = {
           await Promise.all([reportResponse(page, 'bookCode=ZB1'), book.press('Enter')]);
           // U159: CrDr is centred (DGV_DETL Columns[9] Alignment MiddleCenter, RP_CASH_BANK.cs:3207).
           await page.setViewportSize({ width: 1366, height: 768 });
+          await page.locator('table[aria-label="Cash Bank"] tbody tr').first().waitFor();
           const sides = await page.evaluate(() => {
-            const table = [...document.querySelectorAll('table')].find((t) =>
-              [...t.querySelectorAll('thead th')].some((th) => th.textContent.trim() === 'CrDr'),
-            );
-            if (!table) return [];
+            const table = document.querySelector('table[aria-label="Cash Bank"]');
             const index = [...table.querySelectorAll('thead th')].findIndex(
               (th) => th.textContent.trim() === 'CrDr',
             );
