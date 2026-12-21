@@ -826,6 +826,28 @@ export const usersRights = {
       },
     ),
     C(
+      'edition.lite-no-data-types',
+      'T15',
+      'read-only',
+      'U278 (coordinator decision 21 Dec 2026; WIN2-QA-3 Q6B-06): the desktop User Create has no data-type controls (MS_USER.cs InitializeComponent :780-1298, NextDm the same), so a Lite tenant (FEATURE_E2E_EDITION=L) sees none; any other edition keeps the per-user data types (owner decision 2026-11-25)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openUsers(page);
+        const lite = process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() === 'L';
+        const groups = await page.getByRole('group', { name: 'Data types' }).count();
+        const defaults = await page.getByLabel('Default data type', { exact: true }).count();
+        assert.deepEqual(
+          { groups, defaults },
+          lite ? { groups: 0, defaults: 0 } : { groups: 1, defaults: 1 },
+        );
+        return {
+          observation: `edition ${lite ? 'L' : 'other'}: data-type group ${groups}, default box ${defaults}`,
+          expected: lite ? 'no data-type controls' : 'data-type controls shown',
+        };
+      },
+    ),
+    C(
       'history.desktop-plaintext-forced-reset',
       'T15',
       'mutation',
@@ -998,6 +1020,12 @@ export const usersRights = {
       'Owner decision 2026-11-25: User Create carries the data-type checkboxes (A, B, All) and a default; the row stores DATA_TYPE_ALLOW/DATA_TYPE_DEFAULT; an unticked default is moved to an allowed type',
       async (ctx) =>
         withUsers(ctx, ['QT19TYPES'], async () => {
+          // U278: a Lite tenant has no data-type controls on User Create (edition.lite-no-data-types).
+          if (process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() === 'L')
+            return {
+              observation: 'Lite: no data-type controls',
+              expected: 'not applicable to edition L',
+            };
           const { page } = await ctx.session();
           await openUsers(page);
           const before = await tenantFingerprint(ctx);

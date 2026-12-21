@@ -72,7 +72,7 @@ const blockedCases = [
   notRun(
     'huid-report.output.headers-desktop-aliases',
     'T16',
-    'blocked: the owner must choose the header text (study Open question 10; a desktop screenshot or the video knowledge base would settle it, neither was read here).',
+    'superseded by the residual case of the same id (huidReportResiduals.mjs): the desktop screenshot C7-huid-stocktag-year-desk.png settles the header text, the SELECT aliases split into words (Vch Typ, Net Wt, Hu Id2; U271).',
   ),
   notRun(
     'huid-report.output.print-formula-totals',

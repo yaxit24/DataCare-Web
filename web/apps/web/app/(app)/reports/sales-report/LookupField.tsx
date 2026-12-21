@@ -59,9 +59,33 @@ export function LookupField({
   const [name, setName] = useState('');
   latest.current = value;
 
+  const nameFor = useRef('');
   useEffect(() => {
-    if (!value) setName('');
+    if (!value) {
+      setName('');
+      nameFor.current = '';
+    }
   }, [value]);
+
+  // A code put in the box from outside (lc Code at open, RP_ALL.cs:6590-6603 tLcName = MLc_Name) shows its name too;
+  // a code being typed waits for Enter, as on the desktop.
+  useEffect(() => {
+    const code = value.trim();
+    if (!showName || !code || name || nameFor.current === code) return;
+    if (
+      typeof document !== 'undefined' &&
+      document.activeElement?.getAttribute('aria-label') === label
+    )
+      return;
+    nameFor.current = code;
+    // Only an answer for the code still in the box is shown (the box may have changed meanwhile).
+    load(code)
+      .then((rows) => {
+        const hit = rows.find((row) => row.code.trim().toUpperCase() === code.toUpperCase());
+        if (hit && latest.current.trim() === code) setName(hit.name);
+      })
+      .catch(() => undefined);
+  }, [value, name, showName, label, load]);
 
   const accept = (row: HelpRow, advance: boolean) => {
     onChange(row.code);
@@ -171,10 +195,17 @@ export function LookupField({
           {error}
         </span>
       )}
-      {showName && name && !open && (
-        <span className="muted" data-lookup-name={label} style={{ fontSize: 11 }}>
-          {name}
-        </span>
+      {/* The read-only name box beside every code box (tLcName, tBookName, tItName, tGrName, tAcName; RP_ALL.cs:7247-7254,
+          :7346-7353, :7432, :9215-9222): Enter on a valid code fills it and moves on (U272). */}
+      {showName && (
+        <input
+          aria-label={`${label} Name`}
+          data-lookup-name={label}
+          value={open ? '' : name}
+          readOnly
+          tabIndex={-1}
+          style={{ fontSize: 11 }}
+        />
       )}
       {open && (
         <div

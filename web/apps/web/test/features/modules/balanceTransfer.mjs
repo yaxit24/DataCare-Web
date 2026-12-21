@@ -36,15 +36,16 @@ import { openItemCases } from './balanceTransferOpenItems.mjs'; // Bill Os Trfr,
  * - MDI_FORM.cs:7431-7433 opens the form directly; title = the menu caption (:1947); "Transfer Year" (:1391) holds the
  *   first YEAR_MAST year after the current one (:2085-2105); with none: "There Are Not Found New Year Please Creat New
  *   Year And Try...." (:2142).
- * - Lite buttons Ac Balance (TabIndex 1), Item Stock (2), Tag Stock (3), Sales Order (1155), Approval (1159), Bill Os
+ * - Lite buttons Ac Balence (TabIndex 1), Item Stock (2), Tag Stock (3), Sales Order (1155), Approval (1159), Bill Os
  *   Trfr (1160), Bill Orna Isu (1163) and Item Lot Trfr (1168) (Win(2) batch 13, G207-G209); the others are hidden or
  *   belong to menus outside Lite (study, button table).
  * - The first five ask "Are You Sure To Data Transfer to Next Year ?" (:2729), No returns (:2729 `!= 6`); the other three
  *   ask nothing (:4651-4671, :4987-4991, :5415-5419). They end with "Process Are Complete...." (:2755, :4849, :5443); Bill
  *   Orna Isu shows only its caption "Orna Isu Panding" (:4995). Esc closes (:2692-2695).
- * - Ac Balance: parties, to the closing date, per AC_CODE and DATA_TYPE, Cr-positive, OP_DATA book 000 / 00000,
+ * - Ac Balence: parties, to the closing date, per AC_CODE and DATA_TYPE, Cr-positive, OP_DATA book 000 / 00000,
  *   DATA_TRFR 'Y' (:2786-2801). Item Stock: untagged MAIN_STOCK of the year, its carried opening included (Ac_Stock.cs:11-17), fine = net × AVG_TOUCH / 100 (:2933-2994).
- * Web differences on purpose (gap G248): the Transfer Year is not typed; with no later year the buttons are disabled;
+ * Web differences on purpose (gap G248): the Transfer Year is not typed; with no later year the buttons stay live (U275)
+ * but a Yes writes nothing;
  * Cancel keeps the Transfer Year; Tag Stock, Sales Order and Approval are refused pending owner decisions Q1/Q8.
  */
 export const balanceTransfer = {
@@ -153,8 +154,8 @@ export const balanceTransfer = {
         const { page } = await ctx.session();
         return withNextYears(ctx, page, 1, async () => {
           await openScreen(page);
-          await page.waitForFunction(() => document.activeElement?.textContent === 'Ac Balance');
-          return { observation: 'focus on Ac Balance', expected: 'Ac Balance' };
+          await page.waitForFunction(() => document.activeElement?.textContent === 'Ac Balence');
+          return { observation: 'focus on Ac Balence', expected: 'Ac Balence' };
         });
       },
     ),
@@ -193,9 +194,10 @@ export const balanceTransfer = {
       'invalid.no-next-year-message',
       'T06',
       'refusal',
-      'BtmSchm.cs:2142 the no-year message; weakness 8 (buttons stay live on the desktop: deliberate difference)',
+      'U275, NextDm BtmSchm.cs:2033-2066 Activated says the no-year message and leaves every button live, focus on Ac Balence (:1334); the question (:2097) still comes first, and Yes writes nothing on the web (desktop-adaptations.md)',
       async (ctx) => {
         const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
         const later = await ctx.rows(
           `SELECT count(*)::int n FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_YEAR" > $2`,
           await sessionYear(page),
@@ -203,11 +205,36 @@ export const balanceTransfer = {
         assert.equal(later[0].n, 0, 'the catalogue has no later year');
         await openScreen(page);
         await page.getByText(NO_YEAR, { exact: true }).waitFor();
-        for (const label of LITE) assert.equal(await button(page, label).isDisabled(), true, label);
+        for (const label of LITE) assert.equal(await button(page, label).isEnabled(), true, label);
+        await page.waitForFunction(() => document.activeElement?.textContent === 'Ac Balence');
+        const before = await ctx.rows(`SELECT count(*)::int n FROM "OP_DATA" WHERE tenant_id=$1`);
+        // Yes on the question: no request is sent, the message is said again.
+        const posts = [];
+        page.on('request', (r) => {
+          if (
+            r.method() === 'POST' &&
+            new URL(r.url()).pathname.startsWith('/api/balance-transfer/')
+          )
+            posts.push(r.url());
+        });
+        const dialogs = [];
+        page.removeAllListeners('dialog');
+        page.on('dialog', (dialog) => {
+          dialogs.push(dialog.message());
+          void dialog.accept();
+        });
+        await button(page, 'Ac Balence').click();
+        await page.waitForTimeout(500);
+        await page.getByText(NO_YEAR, { exact: true }).waitFor();
+        assert.deepEqual(dialogs, ['Are You Sure To Data Transfer to Next Year ?']);
+        assert.deepEqual(posts, [], 'nothing sent');
+        const after = await ctx.rows(`SELECT count(*)::int n FROM "OP_DATA" WHERE tenant_id=$1`);
+        assert.equal(after[0].n, before[0].n, 'nothing written');
         return {
-          observation: 'message shown, five buttons disabled',
+          observation:
+            'message shown, buttons live, focus Ac Balence; Yes asked, then the message again, no request',
           expected: NO_YEAR,
-          database: { laterYears: later[0].n },
+          database: { laterYears: later[0].n, opData: after[0].n },
         };
       },
     ),
@@ -276,7 +303,7 @@ export const balanceTransfer = {
           await seedParty(ctx, current, clDate);
           try {
             await openScreen(page);
-            const { dialogs, response } = await runDataset(page, 'Ac Balance');
+            const { dialogs, response } = await runDataset(page, 'Ac Balence');
             assert.equal(response.status(), 200, await response.text());
             assert.deepEqual(dialogs, [CONFIRM]);
             await page.getByText(COMPLETE, { exact: true }).waitFor();
@@ -332,7 +359,7 @@ export const balanceTransfer = {
           await seedParty(ctx, current, clDate);
           try {
             await openScreen(page);
-            await runDataset(page, 'Ac Balance');
+            await runDataset(page, 'Ac Balence');
             await page.getByText(COMPLETE, { exact: true }).waitFor();
             await exec(
               ctx,
@@ -343,7 +370,7 @@ export const balanceTransfer = {
               PARTY.code,
             );
             await openScreen(page);
-            const { response } = await runDataset(page, 'Ac Balance');
+            const { response } = await runDataset(page, 'Ac Balence');
             assert.equal(response.status(), 200, await response.text());
             const rows = await ctx.rows(
               `SELECT "OP_AMT"::float amt,"OP_SIGN" sg FROM "OP_DATA" WHERE tenant_id=$1 AND "AC_CODE"=$2`,
@@ -526,7 +553,7 @@ export const balanceTransfer = {
               PARTY.code,
             );
             await openScreen(page);
-            const { response } = await runDataset(page, 'Ac Balance');
+            const { response } = await runDataset(page, 'Ac Balence');
             assert.equal(response.status(), 200, await response.text());
             const rows = await ctx.rows(
               `SELECT "OP_AMT"::float amt,"OP_SIGN" sg,"FINE_BAL"::float g,"FINE_SIGN" gs FROM "OP_DATA" WHERE tenant_id=$1 AND "AC_CODE"=$2`,
@@ -574,8 +601,8 @@ export const balanceTransfer = {
         const { page } = await ctx.session();
         return withNextYears(ctx, page, 1, async () => {
           await openScreen(page);
-          await page.waitForFunction(() => document.activeElement?.textContent === 'Ac Balance');
-          const order = ['Ac Balance'];
+          await page.waitForFunction(() => document.activeElement?.textContent === 'Ac Balence');
+          const order = ['Ac Balence'];
           for (let i = 0; i < LITE.length + 1; i += 1) {
             await page.keyboard.press('Tab');
             order.push(await page.evaluate(() => document.activeElement?.textContent ?? ''));

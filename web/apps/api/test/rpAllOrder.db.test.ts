@@ -587,7 +587,9 @@ const BILLS: Bill[] = [
       for (const o of [ORDER_O1, ORDER_O3]) {
         const g = r.groups.find((x: any) => x.key === `01${YEAR}${o.book}${o.vch}`);
         expect(g, o.vch).toBeTruthy();
-        expect(g.label).toBe(`${o.vch} ${dmy(o.date)} ${o.acName}`);
+        // U269: the order's number, date and name are cells of the band, under their own captions.
+        expect(g.label).toBe('');
+        expect(g.cells).toEqual({ vchNo: o.vch, vchDate: dmy(o.date), acName: o.acName });
         const plus = amt(adjOf(o, '+'));
         const minus = amt(adjOf(o, '-'));
         expect(g.totals).toEqual({ plusAmt: plus, minusAmt: minus, balAmt: plus - minus });

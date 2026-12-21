@@ -311,6 +311,19 @@ const exercises = {
     // RP_ALL.cs:6664 {{((Control)tLcCode).Enabled = false;}}
     assert.equal(await field(page, 'lc Code').inputValue(), '01');
     assert.equal(await field(page, 'lc Code').isDisabled(), true);
+    // U272: the name box beside lc Code shows the location's name at open (RP_ALL.cs:6590-6603 tLcName = MLc_Name), and
+    // every code box has one.
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const [lc] = await ctx.rows(
+      `SELECT coalesce("LC_NAME",'') n FROM "LOCT_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01'`,
+    );
+    await page.waitForFunction(
+      (want) => document.querySelector('input[data-lookup-name="lc Code"]')?.value === want,
+      lc.n,
+      { timeout: 8000 },
+    );
+    for (const caption of ['lc Code', 'Book', 'Pr Code', 'Gr Code', 'Party Code'])
+      assert.equal(await page.getByLabel(`${caption} Name`, { exact: true }).count(), 1, caption);
     // RP_ALL.cs:6680 {{((Control)cboEmploy).Visible = true;}}
     // RP_ALL.cs:6681 {{((Control)chkBookSelect).Visible = true;}}
     assert.equal(await field(page, 'Employ').isVisible(), true);
@@ -492,7 +505,11 @@ const exercises = {
       try {
         await field(page, 'Party Code').fill(exact);
         await field(page, 'Party Code').press('Enter');
-        await page.getByText('B140 EXACT', { exact: true }).first().waitFor();
+        // U272: the name shows in the read-only name box beside the code (RP_ALL.cs:7346-7353 tAcName).
+        await page.waitForFunction(
+          () =>
+            document.querySelector('input[data-lookup-name="Party Code"]')?.value === 'B140 EXACT',
+        );
         assert.equal(await field(page, 'Party Code').inputValue(), exact);
         assert.equal(await page.getByRole('dialog').count(), 0, 'the help did not open');
       } finally {
@@ -1162,6 +1179,35 @@ Object.assign(exercises, {
       await setField(page, 'City', 'WP11 CITY');
       const item = await runReport(page, 'Item Wise');
       assertIds(item.result, [sale]);
+      // U270 (Q-salesrpt-item-wise-viewer-desk.png): SalesItem prints Bill Date dd/MM/yy, a zero Other as "-" and a
+      // zero MRP as nothing in the rows, a zero Other / MRP as "-" in the bands and in "Total:".
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const itemHeads = (await page.locator('table.rp-grid thead th').allInnerTexts()).map((t) =>
+        t.trim(),
+      );
+      const firstLine = item.result.rows.find((row) => row.level === 'line');
+      const lineCells = (
+        await page.locator('table.rp-grid tbody tr.rp-row').first().locator('td').allInnerTexts()
+      ).map((t) => t.trim());
+      const cellAt = (caption) => lineCells[itemHeads.indexOf(caption)];
+      const [yy, mm, dd] = String(firstLine.cells.vchDate).slice(0, 10).split('-');
+      assert.equal(cellAt('Bill Date'), `${dd}/${mm}/${yy.slice(2)}`, 'Bill Date dd/MM/yy');
+      const zeroOr = (value, zero) => (Number(value ?? 0) === 0 ? zero : Number(value).toFixed(2));
+      assert.equal(cellAt('Other'), zeroOr(firstLine.cells.othAmt, '-'), 'Other');
+      assert.equal(cellAt('MRP'), zeroOr(firstLine.cells.mrp, ''), 'MRP');
+      const totalCells = (
+        await page.locator('table.rp-grid tfoot tr').first().locator('td').allInnerTexts()
+      ).map((t) => t.trim());
+      assert.equal(
+        totalCells[itemHeads.indexOf('Other')],
+        zeroOr(item.result.totals.othAmt, '-'),
+        'Total: Other',
+      );
+      seen.itemWiseFormat = {
+        date: cellAt('Bill Date'),
+        other: cellAt('Other'),
+        mrp: cellAt('MRP'),
+      };
       await setField(page, 'City', '');
       // B102: Group Sales applies Area through the bill party (RP_ALL.cs:11969 {AC_MAST.AC_AREA}); it prints group
       // bands only, so the fixture sale shows in its totals, and another area leaves none.

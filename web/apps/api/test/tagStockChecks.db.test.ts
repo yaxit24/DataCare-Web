@@ -472,7 +472,7 @@ const SEEDED_ON = new Date('2026-12-01T05:00:00.000Z');
     ]);
     // The grid of the form: its column set and a footer over the rows shown (RP_TAG.cs:4916-4976), duplicates included:
     // pcs 1+1+1+1, gross 0.25+0.25+0.5+1.5, net 0.2+0.2+0.4+1.2.
-    expect(body.columns.map((c: any) => c.header)).toContain('TagId');
+    expect(body.columns.map((c: any) => c.header)).toContain('Tag Id');
     expect(body.totals).toMatchObject({ qty: 4, pcs: 4, grossWt: 2.5, netWt: 2 });
   });
 

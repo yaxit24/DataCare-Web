@@ -1,5 +1,6 @@
 import { round } from '@datacare/core';
 import type {
+  RpAllBand,
   RpAllColumn,
   RpAllColumnKind,
   RpAllEngineResult,
@@ -156,6 +157,22 @@ function groupLabel(layout: RpAllLayout, depth: number, record: RpAllRecord): st
     .join(' ');
 }
 
+/** The label fields of a `labelInColumns` band, formatted as their columns print them (OrdAdvAdj, U269). */
+function groupCells(
+  layout: RpAllLayout,
+  depth: number,
+  record: RpAllRecord,
+): Record<string, string> {
+  const cells: Record<string, string> = {};
+  for (const key of layout.groups[depth]!.labelKeys) {
+    const column = layout.columns.find((c) => c.key === key);
+    cells[key] = column
+      ? formatColumn(column, record[key] ?? null, 'header')
+      : formatCell('text', record[key] ?? null);
+  }
+  return cells;
+}
+
 /**
  * Run a layout over adapter records. Rows come out in the template's order; a voucher row precedes its
  * line rows, a line row its sub-line rows. Group bands carry their own count-once totals.
@@ -196,11 +213,13 @@ export function runLayout(layout: RpAllLayout, records: readonly RpAllRecord[]):
       closeFrom(firstChange);
       for (let depth = firstChange; depth < layout.groups.length; depth += 1) {
         const level = layout.groups[depth]!;
-        const label = groupLabel(layout, depth, record);
+        const inColumns = level.labelInColumns === true;
+        const label = inColumns ? '' : groupLabel(layout, depth, record);
         const group: RpAllGroup = {
           depth,
           key: path[depth]!,
           label,
+          ...(inColumns ? { cells: groupCells(layout, depth, record) } : {}),
           groupPath: path.slice(0, depth + 1),
           rowCount: 0,
           subtotal: level.subtotal,
@@ -305,6 +324,26 @@ export function formatCell(kind: RpAllColumnKind, value: RpAllValue): string {
   const dp = PRECISION[kind];
   if (dp === null) return String(value);
   return round(num(value), dp).toFixed(dp);
+}
+
+/**
+ * Text of one column's cell in a band, with the template's per-field format: a zero prints the column's `zeroText`
+ * for that band (U270), and a `shortYear` date prints dd/MM/yy.
+ */
+export function formatColumn(
+  column: Pick<RpAllColumn, 'kind' | 'zeroText' | 'shortYear'>,
+  value: RpAllValue,
+  band: RpAllBand,
+): string {
+  if (value === null || value === undefined) return '';
+  if (column.kind === 'date' && column.shortYear) {
+    const m = /^(\d{2})(\d{2})-(\d{2})-(\d{2})/.exec(String(value));
+    return m ? `${m[4]}/${m[3]}/${m[2]}` : String(value);
+  }
+  const zero = column.zeroText?.[band];
+  const dp = PRECISION[column.kind];
+  if (zero !== undefined && dp !== null && round(num(value), dp) === 0) return zero;
+  return formatCell(column.kind, value);
 }
 
 /** "<prefix> From dd/MM/yyyy To dd/MM/yyyy", the RptTitel the desktop passes (RP_ALL.cs:7604, 7610). */

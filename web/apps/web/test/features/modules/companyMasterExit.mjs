@@ -23,6 +23,11 @@ async function openCompany(page) {
   await page.goto('/dashboard');
   await page.goto('/masters/companies');
   await page.getByRole('heading', { name: 'Company', exact: true }).waitFor();
+  // U273: the form opens on a blank new company with the next code (MS_COMPANY.cs:5627-5628, CLEAR_DATA).
+  await page.waitForFunction(() =>
+    /^\d+$/.test(document.querySelector('#company-code')?.value ?? ''),
+  );
+  await page.getByTestId('company-list').locator('tr[data-code="01"]').click();
   await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
 }
 const leaves = (page, press) =>

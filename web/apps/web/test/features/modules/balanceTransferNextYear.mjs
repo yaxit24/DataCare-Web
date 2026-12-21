@@ -200,7 +200,7 @@ export const nextYearCases = [
         await seedParty(ctx, current, clDate);
         try {
           await openScreen(page);
-          const { response } = await runDataset(page, 'Ac Balance');
+          const { response } = await runDataset(page, 'Ac Balence');
           assert.equal(response.status(), 200, await response.text());
           await page.getByText(COMPLETE, { exact: true }).waitFor();
           const before = await opData(ctx, P1.code);
@@ -393,7 +393,7 @@ export const nextYearCases = [
         await seedParty(ctx, current, clDate, P1, { afterVoucher: false });
         try {
           await openScreen(page);
-          const { response } = await runDataset(page, 'Ac Balance');
+          const { response } = await runDataset(page, 'Ac Balence');
           assert.equal(response.status(), 200, await response.text());
           await switchYear(page, next[0].year);
           const from = next[0].opDate;
@@ -444,7 +444,7 @@ export const nextYearCases = [
         );
         try {
           await openScreen(page);
-          const { response } = await runDataset(page, 'Ac Balance');
+          const { response } = await runDataset(page, 'Ac Balence');
           assert.equal(response.status(), 200, await response.text());
           await switchYear(page, next[0].year);
           const [report] = await Promise.all([
@@ -526,7 +526,7 @@ export const nextYearCases = [
             [INCOME.name, 0, 1000],
           ]);
           await openScreen(page);
-          const { response } = await runDataset(page, 'Ac Balance');
+          const { response } = await runDataset(page, 'Ac Balence');
           assert.equal(response.status(), 200, await response.text());
           await switchYear(page, next[0].year);
           const from = next[0].opDate;
@@ -560,7 +560,7 @@ export const nextYearCases = [
         await seedParty(ctx, current, clDate, P1, { afterVoucher: false });
         try {
           await openScreen(page);
-          const { response } = await runDataset(page, 'Ac Balance');
+          const { response } = await runDataset(page, 'Ac Balence');
           assert.equal(response.status(), 200, await response.text());
           await switchYear(page, next[0].year);
           const day = next[0].opDate;

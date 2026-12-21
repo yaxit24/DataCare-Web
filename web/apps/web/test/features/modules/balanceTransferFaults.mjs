@@ -129,7 +129,7 @@ export const faultCases = [
             year: current,
           });
           await openScreen(clerk.page);
-          const { response } = await runDataset(clerk.page, 'Ac Balance');
+          const { response } = await runDataset(clerk.page, 'Ac Balence');
           assert.equal(response.status(), 200, await response.text());
           await clerk.page.getByText(COMPLETE, { exact: true }).waitFor();
           const written = await opRows(ctx);
@@ -138,7 +138,7 @@ export const faultCases = [
             [[next[0].year, 3499.25, 'C']],
           );
           return {
-            observation: `no row and edit-only row refused ${JSON.stringify(refused)}; the View row ran Ac Balance`,
+            observation: `no row and edit-only row refused ${JSON.stringify(refused)}; the View row ran Ac Balence`,
             expected: { refused: 403, viewRowSucceeds: 200 },
             database: { written },
           };
@@ -215,7 +215,9 @@ export const faultCases = [
       try {
         await page.goto('/company/balance-transfer');
         await page.getByText(NO_YEAR, { exact: true }).waitFor();
-        for (const label of LITE) assert.equal(await button(page, label).isDisabled(), true, label);
+        // U275: the buttons stay live with no later year, as on the desktop; the Transfer Year is blank.
+        for (const label of LITE) assert.equal(await button(page, label).isEnabled(), true, label);
+        assert.equal(await page.locator('#balance-transfer-year').inputValue(), '');
         // Year Create in a second tab of the same session.
         const tab = await page.context().newPage();
         await tab.goto('/masters/year-create');
@@ -226,7 +228,7 @@ export const faultCases = [
           .waitFor();
         await tab.close();
         // The first tab still shows what it loaded; a reload offers the new year.
-        assert.equal(await button(page, 'Ac Balance').isDisabled(), true);
+        assert.equal(await page.locator('#balance-transfer-year').inputValue(), '');
         await page.reload();
         await page.getByRole('heading', { name: 'Balance TrFr', exact: true }).waitFor();
         await page.waitForFunction(
@@ -241,7 +243,7 @@ export const faultCases = [
         );
         assert.equal(database.length, 1);
         return {
-          observation: `after creating ${target} in a second tab, a reload offers it and the five buttons are enabled`,
+          observation: `after creating ${target} in a second tab, a reload offers it as the Transfer Year`,
           expected: { toYear: target, enabled: LITE },
           database,
           downstream: { toYear: target },
@@ -279,7 +281,7 @@ export const faultCases = [
                 new URL(r.url()).pathname === '/api/balance-transfer/ac-balance',
             ),
           );
-          await Promise.all([a, b].map(({ page }) => button(page, 'Ac Balance').click()));
+          await Promise.all([a, b].map(({ page }) => button(page, 'Ac Balence').click()));
           let waiting = 0;
           for (let i = 0; i < 100 && waiting < 2; i++) {
             [{ n: waiting }] = await ctx.owner.$queryRawUnsafe(
@@ -303,7 +305,7 @@ export const faultCases = [
           );
           return {
             observation:
-              'two sessions pressed Ac Balance together: both answered 200, one OP_DATA row, no error',
+              'two sessions pressed Ac Balence together: both answered 200, one OP_DATA row, no error',
             expected: { statuses: [200, 200], rows: 1, amount: 3499.25 },
             database: { rows },
             downstream: { rows: rows.length },
@@ -329,7 +331,7 @@ export const faultCases = [
         let installed = null;
         try {
           await openScreen(page);
-          for (const label of ['Ac Balance', 'Item Stock']) {
+          for (const label of ['Ac Balence', 'Item Stock']) {
             const { response } = await runDataset(page, label);
             assert.equal(response.status(), 200, await response.text());
             await page.getByText(COMPLETE, { exact: true }).waitFor();
@@ -364,7 +366,7 @@ export const faultCases = [
           // A fault on the carry's own write after the earlier writes of the same run: OP_DATA is deleted and
           // rewritten, then the opening legs fail; for the item run ITM_OPBL is deleted, then its insert fails.
           for (const [label, table] of [
-            ['Ac Balance', 'AC_DATA'],
+            ['Ac Balence', 'AC_DATA'],
             ['Item Stock', 'ITM_OPBL'],
           ]) {
             await installFault(ctx, table, year);
@@ -386,7 +388,7 @@ export const faultCases = [
           }
           assert.deepEqual({ party: await opRows(ctx), item: await itemRows(ctx) }, first);
           // The fault is gone: the same buttons now write the new closing.
-          for (const label of ['Ac Balance', 'Item Stock']) {
+          for (const label of ['Ac Balence', 'Item Stock']) {
             const { response } = await runDataset(page, label);
             assert.equal(response.status(), 200, await response.text());
             await page.getByText(COMPLETE, { exact: true }).waitFor();

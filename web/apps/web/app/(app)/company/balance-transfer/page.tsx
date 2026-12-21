@@ -9,18 +9,24 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 /**
  * Company → Balance TrFr: the desktop BtmSchm form. Title is the menu caption (BtmSchm.cs:1947); "Transfer Year" shows
  * the first later YEAR_MAST year (:2085-2105), computed by the server and not typed; the Lite dataset buttons in the
- * desktop tab order (Ac Balance 1, Item Stock 2, Tag Stock 3, Sales Order 1155, Approval 1159; study §Screen; Bill Os
+ * desktop tab order (Ac Balence 1, Item Stock 2, Tag Stock 3, Sales Order 1155, Approval 1159; study §Screen; Bill Os
  * Trfr 1160, G207; Bill Orna Isu 1163, G208; Item Lot Trfr 1168, G209); Exit and Cancel. The first five ask "Are You Sure
  * To Data Transfer to Next Year ?" (:2729); the other three ask nothing (:4651-4671, :4987-4991, :5415-5419). Each answers
  * "Process Are Complete...." (:2755, :4849, :5443), except Bill Orna Isu, which shows only its caption "Orna Isu Panding"
  * (:4995). Esc closes (:2692-2695). The desktop's Delete and Print are empty (:2699-2723) and its other buttons belong to
  * menus outside Lite, so none is shown.
  *
- * Deliberate differences: with no later year the buttons are disabled (the desktop leaves them live, weakness 8);
- * Cancel clears the messages but never blanks the Transfer Year (the desktop blanks it, :2641-2652); a failed run
- * shows its error instead of the completion text (weakness 9).
+ * With no later year the form says "There Are Not Found New Year Please Creat New Year And Try...." (Activated,
+ * NextDm BtmSchm.cs:2033-2066) and the buttons stay live with the focus on Ac Balence, as on the desktop (U275). A
+ * button then asks its question as usual; Yes repeats the no-year message and writes nothing, where the desktop would
+ * run its statements against a year database that does not exist (desktop-adaptations.md, "Balance TrFr with no later
+ * year").
+ *
+ * Deliberate differences: Cancel clears the messages but never blanks the Transfer Year (the desktop blanks it,
+ * :2641-2652); a failed run shows its error instead of the completion text (weakness 9).
  */
 const CONFIRM = 'Are You Sure To Data Transfer to Next Year ?';
+const NO_YEAR = 'There Are Not Found New Year Please Creat New Year And Try....';
 
 interface Context {
   fromYear: string;
@@ -38,7 +44,8 @@ interface RunResult {
 
 /** The Lite buttons in the desktop tab order; `confirm` where the desktop asks its YesNo question first. */
 const DATASETS: ReadonlyArray<{ key: string; label: string; confirm: boolean }> = [
-  { key: 'ac-balance', label: 'Ac Balance', confirm: true },
+  // BtnAcBalence.Text = "Ac Balence" (NextDm BtmSchm.cs:1334), the desktop's spelling.
+  { key: 'ac-balance', label: 'Ac Balence', confirm: true },
   { key: 'item-stock', label: 'Item Stock', confirm: true },
   { key: 'tag-stock', label: 'Tag Stock', confirm: true },
   { key: 'sales-order', label: 'Sales Order', confirm: true },
@@ -85,12 +92,17 @@ export default function BalanceTransferPage() {
   }, [coYear, load]);
 
   useEffect(() => {
-    if (ctx?.toYear) firstButton.current?.focus();
+    if (ctx) firstButton.current?.focus();
   }, [ctx]);
 
   async function runDataset(key: string, confirm: boolean) {
-    if (!ctx?.toYear || busy) return;
+    if (!ctx || busy) return;
     if (confirm && !window.confirm(CONFIRM)) return;
+    if (!ctx.toYear) {
+      // No year to transfer into: nothing is written; the form says again what it said on open.
+      setMsg({ kind: 'err', text: ctx.message ?? NO_YEAR });
+      return;
+    }
     setBusy(key);
     setMsg(null);
     try {
@@ -111,7 +123,7 @@ export default function BalanceTransferPage() {
   };
   const screenRef = useScreenEscape<HTMLDivElement>(onScreenKeyDown);
 
-  const disabled = !ctx?.toYear || busy !== null;
+  const disabled = !ctx || busy !== null;
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown} data-testid="balance-transfer-screen">
       <h1>Balance TrFr</h1>

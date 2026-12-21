@@ -47,7 +47,10 @@ async function reveal(page) {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/masters/companies');
   await page.getByRole('heading', { name: 'Company', exact: true }).waitFor();
-  await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
+  // U273: the form opens on a blank new company with the next code (MS_COMPANY.cs:5627-5628, CLEAR_DATA).
+  await page.waitForFunction(() =>
+    /^\d+$/.test(document.querySelector('#company-code')?.value ?? ''),
+  );
   const input = page.locator('#company-lock-date');
   assert.equal(await input.count(), 0, 'hidden until double-click');
   // The double-click shows the box and loads the stored date (GET /company-identity/01) into it. Wait for that
@@ -132,7 +135,9 @@ export const companyLockDateCases = [
       // Reopened, the box shows the stored date.
       await page.reload();
       await page.getByRole('heading', { name: 'Company', exact: true }).waitFor();
-      await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
+      await page.waitForFunction(() =>
+        /^\d+$/.test(document.querySelector('#company-code')?.value ?? ''),
+      );
       const reopened = await reveal(page);
       await page.waitForFunction(
         ([el, want]) => el?.value === want,

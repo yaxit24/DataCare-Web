@@ -308,21 +308,21 @@ export const counterCheckCases = [
         const grid = page.getByTestId('tag-stock-check-grid');
         await grid.waitFor();
         const heads = await grid.locator('thead th').allInnerTexts();
-        assert.ok(heads.includes('TagNo') && heads.includes('TagId'));
+        assert.ok(heads.includes('Tag No') && heads.includes('Tag Id'));
         const rows = await grid
           .locator('tbody tr')
           .evaluateAll((trs) =>
             trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
           );
-        const mine = rows.filter((r) => r[heads.indexOf('TagNo')] === zero);
+        const mine = rows.filter((r) => r[heads.indexOf('Tag No')] === zero);
         assert.equal(mine.length, 1, 'the id-0 row of the case is listed once');
-        assert.equal(mine[0][heads.indexOf('TagId')], '0');
-        const twice = rows.filter((r) => r[heads.indexOf('TagNo')] === overlap);
+        assert.equal(mine[0][heads.indexOf('Tag Id')], '0');
+        const twice = rows.filter((r) => r[heads.indexOf('Tag No')] === overlap);
         assert.equal(twice.length, 2, 'a row that fits both arms of the UNION ALL is listed twice');
         assert.deepEqual(twice[0], twice[1], 'the two lines are the same row');
         // The tag with a real id is not on the list.
         assert.ok(
-          rows.every((r) => r[heads.indexOf('TagNo')] !== seed.tags[0].tag),
+          rows.every((r) => r[heads.indexOf('Tag No')] !== seed.tags[0].tag),
           'a tag with an id is not listed',
         );
         // The report grid is replaced while the check shows, and comes back when the box is cleared.

@@ -49,7 +49,7 @@ const same = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
  *   Leaving Old Password blank for an existing user says "Please Insert Old Password" (:2222-2236); leaving Confirm
  *   Password different from New Password says "Password Not Match" and clears it (:2205-2220).
  * - Save, Delete and Print answer with the desktop's texts (:1820-2093); Print has no report on the desktop either.
- * - D36: the rights grid and Update User Right are hidden in the Lite edition (:1489-1495).
+ * - D36: the rights grid and Update User Right are hidden in the Lite edition (:1489-1495); U278: so are the data types.
  *
  * Deliberate differences: a wrong old password is reported at Save (no endpoint answers "is this the password?");
  * a blank New Password in edit mode keeps the current one (the desktop would store a blank password); F1 in Old
@@ -58,7 +58,12 @@ const same = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
 export default function UserCreatePage() {
   const router = useRouter();
   const [users, setUsers] = useState<UserRow[]>([]);
-  const showRights = rightsScreenVisible({ code: useEditionCode() });
+  const edition = useEditionCode();
+  const showRights = rightsScreenVisible({ code: edition });
+  // U278 (coordinator decision 21 Dec 2026): MS_USER has no data-type controls (InitializeComponent :780-1298, NextDm the
+  // same), so the Lite edition shows none; the other editions keep the per-user data types of the owner decision of
+  // 25 Nov 2026. A Lite user is saved with the defaults (all types, default All).
+  const showDataTypes = String(edition ?? '').toUpperCase() !== 'L';
   const [values, setValues] = useState({
     name: '',
     oldPassword: '',
@@ -309,11 +314,13 @@ export default function UserCreatePage() {
       <h1>User Create</h1>
       <div className="panel" style={{ display: 'flex', gap: 32, flexWrap: 'wrap' }}>
         <div>
-          <UserDataTypeControls
-            allowed={access.allowed}
-            defaultType={access.defaultType}
-            onChange={(allowed, defaultType) => setAccess({ allowed, defaultType })}
-          />
+          {showDataTypes && (
+            <UserDataTypeControls
+              allowed={access.allowed}
+              defaultType={access.defaultType}
+              onChange={(allowed, defaultType) => setAccess({ allowed, defaultType })}
+            />
+          )}
           {row(
             'name',
             <input

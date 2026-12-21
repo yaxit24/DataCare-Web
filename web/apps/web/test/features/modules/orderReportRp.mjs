@@ -607,6 +607,21 @@ const gridRow = (grid, label) => {
   return row;
 };
 
+/**
+ * An Order Adjust order line: U269, the order's number, date and name print in their own Order No / Order Date / Name
+ * columns (OrdAdvAdj @OrdGroup header, Q-order-order-adjust-viewer-desk.png); the Band cell stays blank.
+ */
+const adjustRow = (grid, vch) => {
+  const at = grid.headers.indexOf('Order No');
+  assert(at >= 0, `column "Order No" in ${grid.headers.join(' | ')}`);
+  const row = grid.rows.find((cells) => cells[at] === vch);
+  assert(
+    row,
+    `order ${vch} in Order Adjust: ${grid.rows.map((cells) => cells.join(' ')).join(' | ')}`,
+  );
+  return row;
+};
+
 /** The cell of a printed line under a column caption (the first match when a caption repeats). */
 const cellOf = (grid, row, caption, { last = false } = {}) => {
   const index = last ? grid.headers.lastIndexOf(caption) : grid.headers.indexOf(caption);
@@ -905,11 +920,28 @@ export const orderReportRp = {
         maxLengths: { 'Party Code': 8, 'Cust Name': 50 },
         buttonsInTabOrder: Object.values(BUTTONS),
       },
-      async ({ page }) => {
+      async ({ ctx, page }) => {
+        await page.setViewportSize({ width: 1366, height: 768 });
         assert.equal(await field(page, 'From').inputValue(), '01/01/2010');
         assert.equal(await field(page, 'To').inputValue(), dmy(businessToday()));
         assert.equal(await field(page, 'lc Code').inputValue(), '01');
         assert.equal(await field(page, 'lc Code').isDisabled(), true);
+        // U272: the name box beside lc Code shows the location's name at open (RP_ALL.cs:6590-6603 tLcName = MLc_Name);
+        // every code box has its name box.
+        const [lc] = await ctx.rows(
+          `SELECT coalesce("LC_NAME",'') n FROM "LOCT_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01'`,
+        );
+        await page.waitForFunction(
+          (want) => document.querySelector('input[data-lookup-name="lc Code"]')?.value === want,
+          lc.n,
+          { timeout: 8000 },
+        );
+        for (const caption of ['lc Code', 'Book', 'Pr Code', 'Gr Code', 'Party Code'])
+          assert.equal(
+            await page.getByLabel(`${caption} Name`, { exact: true }).count(),
+            1,
+            caption,
+          );
         for (const caption of ['Book', 'Pr Code', 'Gr Code', 'Party Code', 'Cust Name'])
           assert.equal(await field(page, caption).inputValue(), '', `${caption} starts empty`);
         assert.equal(await field(page, 'Item Type').isDisabled(), true, 'Item Type is inert (D8)');
@@ -1196,7 +1228,12 @@ export const orderReportRp = {
             ['O3', '15/01/2026', 'ALPHA JEWELS', EXPECT.adjust.O3],
             ['O2', '10/01/2026', 'BETA TRADERS', { ord: 0, adj: 0, bal: 0 }],
           ]) {
-            const row = gridRow(grid, `${vch} ${date} ${name}`);
+            const row = adjustRow(grid, vch);
+            assert.deepEqual(
+              [row[0], cellOf(grid, row, 'Order Date'), cellOf(grid, row, 'Name')],
+              ['', date, name],
+              `${vch} number, date and name in their own columns (U269)`,
+            );
             assert.deepEqual(
               ['Order Adv', 'Order Adjust', 'Panding Amt'].map((caption) =>
                 cellOf(grid, row, caption),
@@ -1275,11 +1312,28 @@ export const orderReportRp = {
       },
       async ({ ctx, page }) => {
         await withFixture(ctx, async () => {
+          await page.setViewportSize({ width: 1366, height: 768 });
           const mode = await runMode(page, 'advance');
           const grid = await readGrid(page);
           assertCodes(grid, ['O1', 'O2', 'O3', 'O4', 'O8'], ['O5', 'O6']);
           assert.equal(grid.footer.length, 0, 'no grand-total band');
           assert.equal(mode.body.title, TITLES.advance);
+          // U270 (Q-order-order-advance-viewer-desk.png): a zero Card / Chq / OldGold / Old Silver prints "-"; the
+          // Order Amt, Cash Amt and Total Adv. keep their numbers.
+          const o1 = grid.rows.find((cells) => cells.includes('O1'));
+          assert(o1, 'O1 in Order Advance');
+          assert.deepEqual(
+            [
+              'Order Amt',
+              'Cash Amt',
+              'Card Amt',
+              'Chq Amt',
+              'OldGold',
+              'Old Silver',
+              'Total Adv.',
+            ].map((caption) => cellOf(grid, o1, caption)),
+            ['20000.00', '5000.00', '-', '-', '-', '-', '5000.00'],
+          );
         });
       },
     ),
@@ -1388,7 +1442,12 @@ export const orderReportRp = {
             const input = field(page, caption);
             await input.fill(code);
             await input.press('Enter');
-            await page.getByText(name, { exact: true }).first().waitFor();
+            // U272: the name fills the read-only name box beside the code.
+            await page.waitForFunction(
+              ([box, want]) =>
+                document.querySelector(`input[data-lookup-name="${box}"]`)?.value === want,
+              [caption, name],
+            );
             await focusIs(page, next); // a known code fills its name and tabs on (RP_ALL.cs:7322-7328, :7421)
             await input.fill('ZZ');
             await input.press('Enter');
@@ -1413,7 +1472,11 @@ export const orderReportRp = {
             const party = field(page, 'Party Code');
             await party.fill(exact);
             await party.press('Enter');
-            await page.getByText('B140 EXACT', { exact: true }).first().waitFor();
+            await page.waitForFunction(
+              () =>
+                document.querySelector('input[data-lookup-name="Party Code"]')?.value ===
+                'B140 EXACT',
+            );
             assert.equal(await party.inputValue(), exact);
             assert.equal(await page.getByRole('dialog').count(), 0, 'the help did not open');
           } finally {
@@ -1652,8 +1715,7 @@ export const orderReportRp = {
           await expectAdvanceAdjustment(ctx, header);
           await runMode(report, 'adjust', whole);
           const adjusted = await readGrid(report);
-          const band = adjusted.rows.find((cells) => cells[0].startsWith(header.vch));
-          assert(band, `order ${header.vch} in the Order Adjust report`);
+          const band = adjustRow(adjusted, header.vch);
           assert.equal(cellOf(adjusted, band, 'Order Adv'), '5000.00');
           assert.equal(cellOf(adjusted, band, 'Panding Amt'), '5000.00');
           // Step 4: delete the order on its own screen; every mode drops it.
@@ -2076,8 +2138,7 @@ export const orderReportRp = {
           const adjustBand = async () => {
             await runMode(report, 'adjust', whole);
             const grid = await readGrid(report);
-            const band = grid.rows.find((cells) => cells[0].startsWith(header.vch));
-            assert(band, `order ${header.vch} in Order Adjust`);
+            const band = adjustRow(grid, header.vch);
             return ['Order Adv', 'Order Adjust', 'Panding Amt'].map((caption) =>
               cellOf(grid, band, caption),
             );

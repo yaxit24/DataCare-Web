@@ -1,4 +1,5 @@
-import { formatCell } from './engine.js';
+import { formatColumn } from './engine.js';
+import type { RpAllBand } from './types.js';
 import type { RpAllResult } from './index.js';
 import type { XlsxColumn } from '../xlsx.js';
 
@@ -37,10 +38,16 @@ export function exportTable(result: ExportableResult): ExportTable {
   ];
   const lines: Record<string, string>[] = [];
   const subtotalOf = new Map(result.groupLevels.map((g, depth) => [depth, g]));
-  const totalLine = (band: string, totals: Record<string, number>, kind = 'total') => {
-    const line: Record<string, string> = { _band: band, _kind: kind };
+  const totalLine = (
+    band: string,
+    totals: Record<string, number>,
+    kind = 'total',
+    where: RpAllBand = 'footer',
+    cells: Record<string, string> = {},
+  ) => {
+    const line: Record<string, string> = { _band: band, _kind: kind, ...cells };
     for (const c of result.columns)
-      if (totals[c.key] !== undefined) line[c.key] = formatCell(c.kind, totals[c.key]!);
+      if (totals[c.key] !== undefined) line[c.key] = formatColumn(c, totals[c.key]!, where);
     return line;
   };
   let rowIndex = 0;
@@ -55,7 +62,7 @@ export function exportTable(result: ExportableResult): ExportTable {
       const line: Record<string, string> = { _band: row.level, _kind: row.level };
       for (const c of result.columns) {
         if (c.level !== row.level) continue;
-        line[c.key] = formatCell(c.kind, row.cells[c.key] ?? null);
+        line[c.key] = formatColumn(c, row.cells[c.key] ?? null, 'row');
       }
       lines.push(line);
       rowIndex += 1;
@@ -70,7 +77,8 @@ export function exportTable(result: ExportableResult): ExportTable {
     const level = { ...declared, subtotal: group.subtotal ?? declared.subtotal };
     const isLeaf = group.depth === result.groupLevels.length - 1;
     const label = `${'  '.repeat(group.depth)}${group.label}`;
-    if (level.subtotal === 'header') lines.push(totalLine(label, group.totals, 'group'));
+    if (level.subtotal === 'header')
+      lines.push(totalLine(label, group.totals, 'group', 'header', group.cells));
     // A band whose label is blank (Employ Sales without an employee) prints nothing; a blank line also cannot survive Excel.
     else if (label.trim() !== '' && !level.headerSuppressed)
       lines.push({ _band: label, _kind: 'group' });
@@ -94,7 +102,8 @@ export function exportTable(result: ExportableResult): ExportTable {
     }
   }
   flushRowsFor(null);
-  if (result.grandTotal) lines.push(totalLine(result.grandTotalCaption ?? 'Total', result.totals));
+  if (result.grandTotal)
+    lines.push(totalLine(result.grandTotalCaption ?? 'Total', result.totals, 'total', 'grand'));
   return { columns, lines };
 }
 

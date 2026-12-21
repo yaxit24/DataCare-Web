@@ -317,7 +317,8 @@ export async function readGrid(page) {
     const rows = [...grid.querySelectorAll('tbody tr')]
       .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()))
       .filter((cells) => cells.length === heads.length && cells.some(Boolean))
-      .map((cells) => Object.fromEntries(heads.map((h, i) => [h, cells[i]])));
+      // A row is keyed by the field alias (the caption without its spaces: `Tag No` → TagNo, U271).
+      .map((cells) => Object.fromEntries(heads.map((h, i) => [h.replace(/ /g, ''), cells[i]])));
     const footer = Object.fromEntries(
       [...grid.querySelectorAll('[data-testid="tag-stock-footer"] td[data-col]')].map((td) => [
         td.getAttribute('data-col'),

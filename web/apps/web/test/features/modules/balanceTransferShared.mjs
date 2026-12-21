@@ -47,7 +47,7 @@ export const CONFIRM = 'Are You Sure To Data Transfer to Next Year ?';
 export const COMPLETE = 'Process Are Complete....';
 export const NO_YEAR = 'There Are Not Found New Year Please Creat New Year And Try....';
 /** The Lite buttons that ask "Are You Sure To Data Transfer to Next Year ?" first (BtmSchm.cs:2729), in tab order. */
-export const CONFIRMED = ['Ac Balance', 'Item Stock', 'Tag Stock', 'Sales Order', 'Approval'];
+export const CONFIRMED = ['Ac Balence', 'Item Stock', 'Tag Stock', 'Sales Order', 'Approval'];
 /**
  * Every Lite button in the desktop tab order: the five, then Bill Os Trfr (TabIndex 1160, G207), Bill Orna Isu (1163,
  * G208) and Item Lot Trfr (1168, G209), which ask nothing.

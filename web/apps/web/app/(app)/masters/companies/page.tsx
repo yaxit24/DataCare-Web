@@ -104,17 +104,46 @@ export default function CompanyPage() {
   const lockTyped = useRef('');
   const saveRef = useRef<HTMLButtonElement>(null);
   const focusField = (key: string) => document.getElementById(companyFieldId(key))?.focus();
-  const load = async () => setCompanies(await get('/context/companies'));
+  const load = async () => {
+    const list = await get<{ CO_CODE: string; CO_NAME: string }[]>('/context/companies');
+    setCompanies(list);
+    return list;
+  };
   const open = async (code: string) => {
     setForm(hydrate(await get(`/company-identity/${encodeURIComponent(code)}`)));
     setMode('view');
+  };
+  /**
+   * CLEAR_DATA (NextDm MS_COMPANY.cs:5633-5700): every box blank, Report Hader Company, Work Type Retail, Metal Type
+   * Gold, and Co Code the next one after the highest CO_MAST code (`Format(max + 1, "00")`, "01" when there is none).
+   * The desktop runs it on open (Load ends with BtnCancel_Click and the cursor in Co Name, :5627-5628) and on Cancel
+   * (:6641-6650), so the form stands ready for a new company; a company of the list opens with a click (MSG_DoubleClick,
+   * :6294-6299) and Edit (the U04 New/Edit bar) makes it editable.
+   */
+  const startNew = (list: { CO_CODE: string }[]) => {
+    const codes = list.map((c) => Number(c.CO_CODE)).filter((n) => Number.isFinite(n));
+    setForm({
+      ...blank(),
+      CO_CODE: String(codes.length ? Math.max(...codes) + 1 : 1).padStart(2, '0'),
+    });
+    setSource('');
+    setImportAllParties(true);
+    setYear('');
+    setOpDate('');
+    setClDate('');
+    setMode('new');
   };
   useEffect(() => {
     void get<{ STATE_CODE: string; STATE_NAME: string }[]>('/company-identity/states')
       .then(setStates)
       .catch((e) => setMessage(errorText(e)));
+    // The Company view right is answered by the company read (MDI_FORM.cs:7032-7049 "You Have No Rights....."); only
+    // then does the form open, on a new company (U273).
     void load()
-      .then(() => open(coCode))
+      .then(async (list) => {
+        await get(`/company-identity/${encodeURIComponent(coCode)}`);
+        startNew(list);
+      })
       .catch((e) => setMessage(errorText(e)));
   }, [coCode]);
   const act = async (fn: () => Promise<void>) => {
@@ -286,18 +315,7 @@ export default function CompanyPage() {
             <button
               disabled={busy}
               onClick={() => {
-                setForm({
-                  ...blank(),
-                  CO_CODE: String(
-                    Math.max(0, ...companies.map((c) => Number(c.CO_CODE) || 0)) + 1,
-                  ).padStart(2, '0'),
-                });
-                setSource('');
-                setImportAllParties(true);
-                setYear('');
-                setOpDate('');
-                setClDate('');
-                setMode('new');
+                startNew(companies);
                 setMessage('');
               }}
             >
@@ -338,9 +356,10 @@ export default function CompanyPage() {
           })
         }
         busy={busy}
+        // BtnCancel_Click = CLEAR_DATA (MS_COMPANY.cs:6641-6650): back to a blank new company with the next code.
         onCancel={() =>
           act(async () => {
-            await open(coCode);
+            startNew(await load());
             setMessage('');
           })
         }
@@ -523,19 +542,21 @@ export default function CompanyPage() {
                 placeholder="2026-2027"
                 onChange={(e) => setYear(e.target.value)}
               />
-              <label htmlFor="company-opening">Opening Date</label>
-              <input
-                type="date"
+              {/* The first year's dates are the year form's masked boxes (MS_YEAR.cs mOpDate / mClDate, SetDate on
+                  Enter), not a native date picker (U08, U102). */}
+              <DesktopDateInput
                 id="company-opening"
+                label="Opening Date"
+                coYear={coYear}
                 value={opDate}
-                onChange={(e) => setOpDate(e.target.value)}
+                onChange={setOpDate}
               />
-              <label htmlFor="company-closing">Closing Date</label>
-              <input
-                type="date"
+              <DesktopDateInput
                 id="company-closing"
+                label="Closing Date"
+                coYear={coYear}
                 value={clDate}
-                onChange={(e) => setClDate(e.target.value)}
+                onChange={setClDate}
               />
             </fieldset>
           )}
