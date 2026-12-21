@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 6 — `PARITY_TEST_PORT=55660`, `PARITY_API_PORT=55661`, `PARITY_WEB_PORT=55662`, `PARITY_TEST_PROJECT=wp-t3` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/sales/sales.ts`, `salesOrder*`, `txn/sales`, `txn/sales-order` |
-| Closes | B13, B14, G06, G07, G18, U14 (order), B25, B26, B27, B29, U25, B35, B36, B38, U104, B114, G104, G105, B119, B120, B122, U118, U119, U120, U121, G107, G108, B128, U209, U210, B210, B212, B213, U222, G201, B220, B221, U239, U238, U240, U135, G205, B228, B229, B231, U247, U248, B240, U255, U257, U263, B253, B254, B257 |
+| Closes | B13, B14, G06, G07, G18, U14 (order), B25, B26, B27, B29, U25, B35, B36, B38, U104, B114, G104, G105, B119, B120, B122, U118, U119, U120, U121, G107, G108, B128, U209, U210, B210, B212, B213, U222, G201, B220, B221, U239, U238, U240, U135, G205, B228, B229, B231, U247, U248, B240, U255, U257, U263, B253, B254, B257, B261 |
 
 ## Context (read once)
 
@@ -78,6 +78,7 @@ source of truth — if they differ, the plan wins.
 |  [ ] B253 | **Sales KR_NET_WT defaults to the line net weight** when no karigar net weight is sent (`sales.ts:1208`); the desktop uses gross minus KrOthWt (TR_SALE.cs:10444). Real data R24: 4 lines. | [WIN2-VERIFY-4 R3](compare/findings/WIN2-VERIFY-4.md) *(Win(2) real data R4: PARTIAL: the 4 no-stone lines match; 2 lines with stone rows still differ, filed B257.)* | S | WP-T3 |
 |  [ ] B254 | **Sale with old metal >= bill total, kasar and cash paid back: web BILL_OS = -KASAR_AMT (desktop 0) and one extra day-book row 03** (real data R24, 1 voucher); trace TR_SALE.cs:19376-19388. | [WIN2-VERIFY-4 R3](compare/findings/WIN2-VERIFY-4.md) *(Win(2) real data R4: PASS.)* | S | WP-T3 |
 |  [ ] B257 | **Sales KR_NET_WT with stones subtracts KR_CON_WT, which the desktop never saves** (real data R4-02, rest of B253): desktop KrOthWt per stone = KR_WT x IT_CON_PRC (TR_SALE.cs:8571-8573, :8623-8636), KR_NET_WT = Gr Wt - sum (:10444); SL_IDTL save writes no KR_CON_WT (:15595-15625, R24 0 on 103/103 stone rows); web `saleKarigarWeight.ts:15` sums KR_CON_WT. R24: 2 lines. | [WIN2-VERIFY-6 R4-02](compare/findings/WIN2-VERIFY-6.md) | S | WP-T3 |
+|  [ ] B261 | **Sales Return: no pick of one line from the original bill; a typed sold tag is returned at rate 0** (workflow W1-05): desktop F1 in the Receive grid with the bill chosen lists the bill's unreturned lines and fills rate/amount from the sale; web F1 opens the item master and a typed tag comes back at rate 0; workaround Import all, then remove lines. | [WIN2-WORKFLOW-1 W1-05](compare/findings/WIN2-WORKFLOW-1.md) | S | WP-T3 |
 
 Shared items: `U13`: only the messages of your screens. `U14`: only the F1 keys of your screens.
 
