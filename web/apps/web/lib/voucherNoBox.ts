@@ -55,6 +55,19 @@ export function createVoucherNoBox() {
 }
 
 /**
+ * The number a screen writes into Voucher No in the same update as its after-save clear, so the box is never blank
+ * while the book is read again (CLEAR_DATA writes MAX(VCH_NO) + 1 before the operator sees the form: TR_PURC.cs:12089-12099,
+ * TR_SALE.cs:14197-14208, TR_APR_ISU.cs:5697-5786). `known` is the last next number the screen read. A new voucher that
+ * took `vchNo` makes the book's last number at least `vchNo`, so the next is the larger of `known` and `vchNo + 1` (a
+ * typed number below the last leaves it alone); an edit adds no number, so the next stays `known` (blank if never read).
+ * The read that follows the save corrects it (`offer`) if another operator saved meanwhile.
+ */
+export function nextAfterSave(saved: { vchNo: number; edited: boolean }, known: string): string {
+  if (saved.edited) return known;
+  return String(Math.max(Number(known) || 0, saved.vchNo + 1)).padStart(5, '0');
+}
+
+/**
  * Voucher No as screen state with the `createVoucherNoBox` rule. `write`, `show` and `type` set the box; `offer` is for
  * the asynchronous next number and decides when React applies it, so an answer that lands after a voucher was opened or
  * a number typed (even one queued by an effect of an earlier render) leaves the box alone. While the cursor is in the box

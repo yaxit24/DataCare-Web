@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createVoucherNoBox } from '../lib/voucherNoBox';
+import { createVoucherNoBox, nextAfterSave } from '../lib/voucherNoBox';
 
 const read = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');
 
@@ -61,6 +61,27 @@ describe('Voucher No box: the late next number (lib/voucherNoBox)', () => {
     box.write('00002');
     expect(box.offer('00001', '00003')).toBe('00001');
     expect(box.offer('00002', '00003')).toBe('00003');
+  });
+
+  it('after a save the box holds the next number in the same update as the clear, never blank (MAX + 1)', () => {
+    // A new voucher that took the book's next number: one after it.
+    expect(nextAfterSave({ vchNo: 4, edited: false }, '00004')).toBe('00005');
+    // A typed number below the last leaves the book's next number where it was.
+    expect(nextAfterSave({ vchNo: 2, edited: false }, '00011')).toBe('00011');
+    // Saved before the first read answered.
+    expect(nextAfterSave({ vchNo: 7, edited: false }, '')).toBe('00008');
+    // An edit adds no number.
+    expect(nextAfterSave({ vchNo: 3, edited: true }, '00011')).toBe('00011');
+    // The read after the save still corrects it when another operator saved meanwhile.
+    const box = createVoucherNoBox();
+    const value = box.write(nextAfterSave({ vchNo: 4, edited: false }, '00004'));
+    expect(box.offer(value, '00006')).toBe('00006');
+    const hook = read('lib/useSaleNextNumber.ts');
+    expect(hook).toContain(
+      'const value = nextAfterSave({ vchNo, edited: !!loadedVchNo }, known.current);',
+    );
+    expect(hook).toContain('setVoucherLookup(box.write(value));');
+    expect(read('app/(app)/txn/tag-opening/page.tsx')).toContain('next.clear(saved.vchNo);');
   });
 
   it('is what every screen that writes the next number into the box uses', () => {
