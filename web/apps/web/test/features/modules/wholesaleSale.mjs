@@ -56,7 +56,7 @@ const YEAR = `${startYear}-${startYear + 1}`;
 const OPEN_DAY = `${startYear}-04-05`;
 const DAY = `${startYear}-07-15`;
 
-async function open(ctx, credentials) {
+export async function open(ctx, credentials) {
   const session = await ctx.session(credentials);
   const { page } = session;
   await page.goto('/txn/wholesale-sale');
@@ -72,7 +72,7 @@ let seq = 0;
  * A live gold tag of the fixture item, as a tag opening leaves it: BAR_DETL plus a '+' MAIN_STOCK row. Gross equals
  * net (no stone), so the stored fine is round(net × touch / 100, 3). `lbrRate` gives the tag a net-wise labour rate.
  */
-async function seedTag(
+export async function seedTag(
   ctx,
   { net = 10, touch = 91.6, lbrRate = 0, stones = [], mrp = 0, othAmt = 0 } = {},
 ) {
@@ -193,7 +193,7 @@ const alertText = async (page) => {
  * Enter a one-tag sale through the screen: date, party, the tag on issue line 1, the fine cut at `rate` into money,
  * and the Received column's cash and kasar. Returns the save response; `before` runs after the form is filled.
  */
-async function sell(
+export async function sell(
   page,
   {
     tag,
@@ -229,7 +229,7 @@ async function sell(
   return save(page);
 }
 
-const header = async (ctx, vchNo) =>
+export const header = async (ctx, vchNo) =>
   (
     await ctx.rows(
       `SELECT "VCH_NO",left("VCH_DATE"::text,10) AS day,"AC_CODE","AC_NAME","FINE_RATE"::float8 AS rate,
@@ -1656,6 +1656,48 @@ export const wholesaleSale = {
           output: { printHtmlChars: doc.length, includesVoucher: doc.includes(vchNo) },
           database: { head: await header(ctx, vchNo) },
           downstream: { partyBalance: await partyBalance(ctx, PARTIES.local.code) },
+        };
+      },
+    ),
+    C(
+      'u281.print-over-form-closes',
+      'T03',
+      'mutation',
+      'U281 (Win(2) round 5, V12-01): the print BtnPrint_Click opens after the save (TR_WH_SALE.cs:13427, :13438-13439 of the NextDm build) is a window over the form; on the web it is the one panel over the form (components/SavedOverForm.tsx, as Sales #506). Opening a voucher from the Voucher No box (tVchNo_KeyDown, :14414-14416) and Cancel (CLEAR_DATA) each take it away',
+      async (ctx) => {
+        const first = await seedTag(ctx, { net: 5, touch: 92 });
+        const second = await seedTag(ctx, { net: 5, touch: 92 });
+        const { page } = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const panel = page.getByTestId('wholesale-sale-saved');
+        const one = await sell(page, { tag: first.tag, cash: 1000 });
+        assert.equal(one.status(), 201, await one.text());
+        const vchOne = await voucherOf(one);
+        await page.getByTestId('wholesale-sale-saved-print').waitFor({ timeout: 15000 });
+        // Open the saved voucher straight from the Voucher No box, without Cancel.
+        await fillVoucherNo(page, String(Number(vchOne)));
+        await page.getByLabel('Voucher No', { exact: true }).press('Enter');
+        await text(page, 'wholesale-sale-status', `Loaded voucher ${vchOne}`);
+        const afterOpen = await panel.count();
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+        const two = await sell(page, { tag: second.tag, cash: 1000 });
+        assert.equal(two.status(), 201, await two.text());
+        const vchTwo = await voucherOf(two);
+        await page.getByTestId('wholesale-sale-saved-print').waitFor({ timeout: 15000 });
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await page.waitForTimeout(200);
+        const afterCancel = await panel.count();
+        const observation = `open closes ${afterOpen === 0}; Cancel closes ${afterCancel === 0}`;
+        const expected = 'open closes true; Cancel closes true';
+        assert.equal(observation, expected);
+        return {
+          observation,
+          expected,
+          database: { one: await header(ctx, vchOne), two: await header(ctx, vchTwo) },
+          downstream: {
+            firstTag: await tagBalance(ctx, first.tag),
+            secondTag: await tagBalance(ctx, second.tag),
+          },
         };
       },
     ),

@@ -2020,7 +2020,10 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   save, BtnPrint_Click, `TR_SALE.cs:16263-16264`) open together in one panel over the form above the action bar, with a
   Close button, instead of below the form; the old metal exchange (`MSG_OLD` 710x73) draws its caption, Add button and
   "No exchange" note on one line and its grid only once it has a row, so the form also fits before a book is chosen and on
-  an estimate book (cases `voucher-shell.chrome.fits-1366x768.sales-no-book`, `.sales-after-save`).
+  an estimate book (cases `voucher-shell.chrome.fits-1366x768.sales-no-book`, `.sales-after-save`). Wh Sales, Rate Cut and Wh
+  Quotation (Win(2) round 5, U281) open the saved voucher's print (`TR_WH_SALE.cs:13427`, `:13438-13439` of the NextDm
+  build) in the same panel over the form (`web/apps/web/components/SavedOverForm.tsx`), with Close; Cancel or opening a voucher closes
+  it (cases `voucher-shell.chrome.fits-1366x768.wholesale-after-save`, `wholesale-sale.u281.print-over-form-closes`).
 - **Year Create "Create Year" and Print on the shared bar (WP-S5, U04).** The desktop bar is Print, Save, Cancel, Delete, Exit
   (`MS_YEAR.cs:592-657`). The web's Save is captioned "Create Year" and sits in the shared bar with Print, Cancel and Exit
   (Alt+P/S/C/X); Delete is not offered (see "Year Create Delete"). Company has New and Edit as lead buttons of the same bar.
