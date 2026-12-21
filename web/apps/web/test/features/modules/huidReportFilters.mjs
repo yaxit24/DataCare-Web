@@ -86,6 +86,7 @@ async function runView(page, name) {
     new URL(r.url()).pathname === '/api/reports/huid' && r.request().method() === 'GET';
   const [res] = await Promise.all([page.waitForResponse(isReport), button(page, name).click()]);
   assert.equal(res.status(), 200, `${name}: report request status`);
+  return res.json();
 }
 
 const readTags = (page) =>
@@ -389,7 +390,13 @@ export const filterCases = [
       await setFilters(page, { from: '01/04/2026', to: '30/06/2026' });
       // TG-008 is stored with TAG_NO 'N'. An empty view would pass trivially, so each view must list rows first.
       for (const view of ['In Tag', 'Out Tag', 'Stock Tag']) {
-        await runView(page, view);
+        const answer = await runView(page, view);
+        // The grid renders after the answer arrives: wait until it shows this view's rows (not the last view's, nor
+        // the empty grid before the first answer), then check them.
+        await expectTags(
+          page,
+          answer.rows.map((row) => String(row.tagNo ?? '').trim()),
+        );
         const tags = await readTags(page);
         assert.ok(tags.length > 0, `${view} is not empty`);
         assert.ok(!tags.includes('N'), `${view} does not list tag N`);

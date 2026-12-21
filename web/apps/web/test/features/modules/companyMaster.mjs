@@ -453,8 +453,8 @@ async function createOnScreen(page, { source = '', importAll = true } = {}) {
     if (!importAll) await box.uncheck();
   }
   await page.locator('#company-year').fill(NEW_COMPANY.year);
-  await page.locator('#company-opening').fill('2026-04-01');
-  await page.locator('#company-closing').fill('2027-03-31');
+  await page.locator('#company-opening').fill('01/04/2026');
+  await page.locator('#company-closing').fill('31/03/2027');
   const response = await saveIdentity(page);
   assert.equal(response.status(), 200, await response.text());
   await shownMessage(page, 'Data Are Saved.');

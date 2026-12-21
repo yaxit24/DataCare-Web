@@ -528,19 +528,21 @@ export default function CompanyPage() {
                 placeholder="2026-2027"
                 onChange={(e) => setYear(e.target.value)}
               />
-              <label htmlFor="company-opening">Opening Date</label>
-              <input
-                type="date"
+              {/* The first year's dates are the year form's masked boxes (MS_YEAR.cs mOpDate / mClDate, SetDate on
+                  Enter), not a native date picker (U08, U102). */}
+              <DesktopDateInput
                 id="company-opening"
+                label="Opening Date"
+                coYear={coYear}
                 value={opDate}
-                onChange={(e) => setOpDate(e.target.value)}
+                onChange={setOpDate}
               />
-              <label htmlFor="company-closing">Closing Date</label>
-              <input
-                type="date"
+              <DesktopDateInput
                 id="company-closing"
+                label="Closing Date"
+                coYear={coYear}
                 value={clDate}
-                onChange={(e) => setClDate(e.target.value)}
+                onChange={setClDate}
               />
             </fieldset>
           )}
