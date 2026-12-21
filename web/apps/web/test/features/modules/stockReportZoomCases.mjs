@@ -410,7 +410,7 @@ export const inOutCases = [
     'output.item-ledger-print',
     'T16',
     'output',
-    'RP_STOCK.cs:5879 the picker lists the items of the Item Type; :5958 the ledger covers the ticked items up to To',
+    'RP_STOCK.cs:5879 the picker lists the items of the Item Type; :5958 the ledger covers the ticked items up to To; :5943 the print is ItemLedger.RPT: captions Item Name, Isu Gross, Isu Net, Rec Gross, Rec Net, Balance Gross, Balance Net, "Opening Balance :" (@ItOpCr under Isu Net), one line per movement from From, "Closing Balance :" with @ItemClosing (G120)',
     async (ctx) =>
       onData(ctx, async () => {
         const { page, context } = await ctx.session();
@@ -455,6 +455,37 @@ export const inOutCases = [
           'items not ticked are absent',
         );
         assert.deepEqual([json.items[0].closingPcs, json.items[0].closingNetWt], [14, 138]);
+        // G120: the printed page is ItemLedger.RPT (rpt_xml/ItemLedger.xml), read back from the same print.
+        const html = await (await page.request.get(`${url}&format=html`)).text();
+        assert.match(html, /data-template="ItemLedger"/);
+        assert.match(html, /size:A4 landscape/);
+        const heads = [...html.matchAll(/<th(?: [^>]*)?>(.*?)<\/th>/g)]
+          .map((m) => m[1])
+          .filter(Boolean);
+        assert.deepEqual(heads, [
+          'Item Name',
+          'Isu Gross',
+          'Isu Net',
+          'Rec Gross',
+          'Rec Net',
+          'Balance Gross',
+          'Balance Net',
+        ]);
+        const printed = [...html.matchAll(/<tr data-row="([a-z]+)"[^>]*>(.*?)<\/tr>/gs)].map(
+          (m) => [m[1], ...[...m[2].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => c[1])],
+        );
+        const it = json.items[0];
+        const lines = printed.filter((r) => r[0] === 'line');
+        assert.equal(lines.length, it.rows.length, 'one line per movement from From');
+        // Opening 126.000 net (cases.md section 1) under Isu Net; Closing @ItemClosing 138.000 under Balance Net
+        const opening = printed.find((r) => r[0] === 'opening');
+        assert.equal(opening[1], 'Opening Balance :');
+        assert.equal(opening[3], '126.000');
+        const closingRow = printed.find((r) => r[0] === 'closing');
+        assert.equal(closingRow[1], 'Closing Balance :');
+        assert.equal(closingRow.at(-1), '138.000');
+        // the last line's running Balance Net is the closing too
+        assert.equal(lines.at(-1).at(-1), '138.000');
         assert.equal(
           json.title,
           `Stock Ledger Report From ${data.W1[0].split('-').reverse().join('/')} To ${data.W1[1].split('-').reverse().join('/')}`,
