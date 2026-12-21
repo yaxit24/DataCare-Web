@@ -185,11 +185,12 @@ describe('known unpaired rows (B255, B256)', () => {
           { column: 'LEDR_KEY', desktop: key(desktop), web: key(web), rowKey: 'content:X=1' },
         ],
       });
-    for (const [d, w] of [
+    const renumbered: Array<[string, string]> = [
       ['08', '13'],
       ['11', '16'],
       ['14         1', '20         1'],
-    ])
+    ];
+    for (const [d, w] of renumbered)
       expect(kindsOf([keyDiff(d, w)])).toEqual([['ROJ_MEL_DATA', 'build-difference', true]]);
     expect(diff('PURCHASE', 'ROJ_MEL_DATA', 'LEDR_KEY', key('08'), key('13'))).toMatch(
       /same role party/,
