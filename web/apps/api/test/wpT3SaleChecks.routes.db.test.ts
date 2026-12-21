@@ -888,18 +888,43 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     const helps = async () => {
       const answer = await call('GET', '/sales/entry-helps');
       expect(answer.statusCode, answer.body).toBe(200);
-      return answer.json();
+      const body = answer.json() as { employee: unknown; hiddenColumns: string[] };
+      return { ...body, hiddenColumns: [...body.hiddenColumns].sort() };
     };
+    // B157: the same answer carries the Sales cells company 01 hides — the installer's COL_MAST 'SALES' rows with
+    // YES_NO 'N' (test/fixtures/desktop-template/COL_MAST.json, TR_SALE.cs:8963-8979 NextDm), upper-cased.
+    const hiddenColumns = [
+      'BAGWT',
+      'COUNTER',
+      'EMPCOD',
+      'FINE',
+      'GHT%',
+      'GHTAMT',
+      'GHTWT',
+      'LBR%',
+      'LDISC%',
+      'LDISCAMT',
+      'LOTNO',
+      'MRP',
+      'PRCOST',
+      'RTWITH',
+      'STYLE',
+      'TOUCH',
+      'WEST%',
+    ].sort();
     await exec(
       `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME") VALUES ($1,'01','007','COUNTER STAFF',$2)`,
       tenantId,
       LOGIN,
     );
     // The template's EMP_AS_USER is 'N': nothing is proposed, the screen keeps 001 (:14103-14108).
-    expect(await helps()).toEqual({ employee: null });
+    expect(await helps()).toEqual({ employee: null, hiddenColumns });
     await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`, tenantId);
     try {
-      expect(await helps()).toEqual({ employee: { empCode: '007', empName: 'COUNTER STAFF' } });
+      expect(await helps()).toEqual({
+        employee: { empCode: '007', empName: 'COUNTER STAFF' },
+        hiddenColumns,
+      });
     } finally {
       await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`, tenantId);
     }
