@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { ApiError, get, getDownload } from '../../../lib/api';
 import { BackupRestorePanel } from '../../../components/BackupRestorePanel';
+import { fetchCanPrint } from '../../../lib/formRights';
 
 const DESTINATION = 'Browser Save dialog';
 const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
@@ -23,16 +24,9 @@ export default function BackupPage() {
     setMessage(null);
   }, [pathname]);
 
-  async function printRight(): Promise<boolean> {
-    try {
-      const me = await get<{
-        isAdmin: boolean;
-        formActions: Record<string, { canPrint: boolean }> | null;
-      }>('/me');
-      return me.isAdmin || me.formActions?.[BACKUP_FORM]?.canPrint === true;
-    } catch {
-      return false;
-    }
+  // USER_SET print right for Data Backup, read when the operator acts (UT_BKP: the Print right is checked first).
+  function printRight(): Promise<boolean> {
+    return fetchCanPrint(BACKUP_FORM);
   }
 
   function selectDestination() {
