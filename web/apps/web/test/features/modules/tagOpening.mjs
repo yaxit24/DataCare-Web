@@ -1440,6 +1440,49 @@ export const tagOpening = {
         };
       },
     ),
+    C(
+      'u284.stock-item-enter-to-grid',
+      'T17',
+      'read-only',
+      'U284 (WIN2-WORKFLOW-1 W1-03): tItCode_KeyDown (NextDm TR_TAG_OPBL.cs:12176-12236) on Enter with a code ITEM_MAST has fills tItName and the stock balance and puts the cursor in grid row 1 ItCode (MSG.Col = 2, MSG.Row = 1, MSG_EnterCell, TEXT_ENTRY.Focus(), :12212-12235), not back in Vch No; an unknown code opens the item help and its pick leaves the cursor in the box (:12187-12201). At 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const focused = () =>
+          page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+        const at = (name) =>
+          page.waitForFunction(
+            (want) => document.activeElement?.getAttribute('aria-label') === want,
+            name,
+            { timeout: 5000 },
+          );
+        await openScreen(page, { tagGen: true });
+        await page.getByLabel('Voucher No', { exact: true }).focus();
+        await page.keyboard.press('Enter');
+        await at('Date');
+        await page.keyboard.press('Enter');
+        await at('Item Type');
+        await page.keyboard.press('Enter');
+        await at('Stock Item Code');
+        // Typed and Enter at once: the exact code is looked up, accepted, and the cursor is in grid row 1 ItCode.
+        await page.keyboard.type(GOLD);
+        await page.keyboard.press('Enter');
+        await at('Item code row 1');
+        await page.getByTestId('tag-opening-stock-item').waitFor();
+        const afterTyped = await focused();
+        // Enter again on the accepted code (back in the box): grid row 1 ItCode again, never Vch No.
+        await page.getByLabel('Stock Item Code', { exact: true }).focus();
+        await page.keyboard.press('Enter');
+        await at('Item code row 1');
+        const afterAgain = await focused();
+        assert.notEqual(afterAgain, 'Voucher No');
+        await ctx.shot(page, 'u284-grid-itcode');
+        return {
+          observation: `Enter on Stock Item Code ${GOLD}: focus ${afterTyped}; Enter again on the accepted code: focus ${afterAgain}`,
+          expected: 'Item code row 1 both times (desktop grid row 1 ItCode)',
+        };
+      },
+    ),
     ...wpM2Cases,
     ...wpM2gCases,
   ],

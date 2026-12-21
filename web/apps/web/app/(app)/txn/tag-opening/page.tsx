@@ -704,6 +704,10 @@ export default function TagOpeningPage() {
       ? error.body?.detail || error.body?.message || error.body?.error || error.message
       : 'failed';
 
+  /** U284: grid row 1 ItCode, where an accepted Stock Item Code sends the cursor (NextDm TR_TAG_OPBL.cs:12212-12221). */
+  const focusFirstItemCode = () =>
+    document.querySelector<HTMLInputElement>('[aria-label="Item code row 1"]')?.focus();
+
   function newVoucher() {
     setLoadedVchNo('');
     setVersion('');
@@ -1042,15 +1046,30 @@ export default function TagOpeningPage() {
             </div>
             {tagGen && (
               <>
-                <div className="field">
+                <div
+                  className="field"
+                  onKeyDown={(e) => {
+                    // U284: Enter on a code already accepted (the box shows its stock item) goes to grid row 1 ItCode.
+                    if (e.key !== 'Enter' || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+                    if (!stockItCode.trim() || !stockItem) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    focusFirstItemCode();
+                  }}
+                >
                   <label>Stock Item Code</label>
-                  {/* tItCode_KeyDown (TR_TAG_OPBL.cs:12375-12435): a code ITEM_MAST does not have, blank included, opens the item help (B141). */}
+                  {/* tItCode_KeyDown (TR_TAG_OPBL.cs:12375-12435): a code ITEM_MAST does not have, blank included, opens the item help (B141).
+                      U284: a code found moves to grid row 1 ItCode (MSG.Col = 2, MSG.Row = 1, MSG_EnterCell; NextDm
+                      TR_TAG_OPBL.cs:12212-12221); a pick from the help leaves the cursor in the box (tItCode.Focus(), :12200). */}
                   <LookupPicker
                     entity="items"
                     searchPath={`/stock/tag-opening/items?${scopeQuery}&itType=${itemType}`}
                     ariaLabel="Stock Item Code"
                     value={stockItCode}
                     onChange={setStockItCode}
+                    onPick={() => focusFirstItemCode()}
+                    onHelpPick={() => {}}
+                    advanceOnPick={false}
                     style={{ width: 120 }}
                     required
                   />
