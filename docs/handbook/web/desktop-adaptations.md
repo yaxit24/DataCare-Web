@@ -2064,3 +2064,25 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   the voucher date's row of the item's group, else the rate view loaded at login (`DC_Main.RtView`, `MS_OPNCOMP.cs:1373-1392`).
   The web reads both in `GET /tour/tag-rate` with the rate view as the business day's rows, as Sales' tag scan does; the
   screen asks after the pick and works ItAmt / NetAmt from the answer.
+
+## Mac audit: reports and company utilities (WP-A4, U154-U161, G123)
+
+- **RP_ALL band labels (U155).** A Crystal band prints its group label or total caption at the x-position the template
+  gives that field (`C7-rt-ord-summ-no-viewer-desk.png`: the group `N` under "Design No", "Total :" beside Pcs). The web grid
+  has no column of band names and prints the label in the line's first empty data cell (`web/apps/web/lib/rpAllLabel.ts`);
+  the per-field x-positions are binary in the `.rpt` (Q08), so a caption can sit a column left of where Crystal puts it.
+  The CSV / Excel export keeps its band column (`web/apps/api/src/modules/reports/rpAll/exportRows.ts`).
+- **Year Create on an existing year (U160, coordinator decision 21 Dec).** `BtnSave_Click` deletes the year's row and
+  inserts it again with the typed dates (`MS_YEAR.cs:1170-1201`); the web rewrites the same `YEAR_MAST` row in place with
+  the same values (one database, the row keeps its identity). The desktop decides "new or existing" with
+  `SELECT * FROM YEAR_MAST WHERE CO_YEAR = ...` without the company (`:1153-1167`, one year table per company database);
+  the web asks within the company. Moving CL_DATE does not move saved vouchers: a voucher dated after the new closing date
+  stays where it is, as on the desktop.
+- **Cash Bank Excel total row (U159).** When the last grid row has no Party Name the desktop writes "Total :" into that
+  row (`Rows.Count - 1`, `RP_CASH_BANK.cs:3315-3320`); the web keeps the movement and puts the total under it, as its grid
+  does.
+- **Order Cancel tag grid (G123).** The screen sends the tag grid as the operator left it; the server reads each row again
+  from its order line (`TAG_SALE = 'N' AND TAG_STK_LESS = 'Y'`) and refuses a row whose line no longer holds its tag, so a
+  grid that went stale while open cannot release a tag twice (`web/apps/api/src/modules/sales/orderCancelTags.ts`
+  `orderTagsOfGridTx`). The desktop writes the grid cells as they stand (`TR_SL_ORD_ADJ.cs:3610-3652`). Only the TagNo cell
+  is editable; the other cells follow the picked order line, as the help pick fills them (`:2000-2015`).
