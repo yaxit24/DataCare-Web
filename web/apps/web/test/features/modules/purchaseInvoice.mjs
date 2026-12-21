@@ -175,9 +175,13 @@ async function fillLine(page, row, line) {
     [COL.rate, line.rate],
     [COL.lType, line.lType],
     [COL.lRate, line.making],
+    // B260: a new row starts WthStk N (NextDm TR_PURC.cs:6325-6334); a loose lot that should stock is typed Y.
+    [COL.withStock, line.withStock],
   ])
     if (value !== undefined) await cell(page, row, n).fill(value);
 }
+/** A loose line the operator stocks: WthStk typed Y (B260; Purc_Stk moves only 'Y', Ac_Stock.cs:140). */
+const stocked = (line) => ({ ...line, withStock: 'Y' });
 async function save(page, label = 'Save') {
   const [response] = await Promise.all([
     page.waitForResponse(
@@ -909,7 +913,7 @@ export const purchaseInvoice = {
           const { page } = await ctx.session();
           await openPurchase(page);
           await pickSupplier(page, PARTIES.local.code);
-          await fillLine(page, 0, LINE_ROUND);
+          await fillLine(page, 0, stocked(LINE_ROUND));
           const row = grid(page).locator('tbody tr').first();
           await row.filter({ hasText: '9.16' }).waitFor();
           await row.filter({ hasText: /58,466/ }).waitFor();
@@ -1082,7 +1086,7 @@ export const purchaseInvoice = {
       async (ctx) => {
         const { page } = await ctx.session();
         const before = await sentinelSnapshot(ctx.owner);
-        const vchNo = await createOne(ctx, page);
+        const vchNo = await createOne(ctx, page, { line: stocked(LINE_G) });
         const [h] = await header(ctx, vchNo);
         const l = await lines(ctx, vchNo);
         const g = await ledger(ctx, vchNo);
@@ -2265,7 +2269,7 @@ export const purchaseInvoice = {
             )
           )[0].n;
         const before = await stockOf();
-        const vchNo = await createOne(ctx, page);
+        const vchNo = await createOne(ctx, page, { line: stocked(LINE_G) });
         const after = await stockOf();
         assert.equal(Math.round((after - before) * 1000) / 1000, 20);
         const reg = await registerRow(page, vchNo);
@@ -2303,7 +2307,7 @@ export const purchaseInvoice = {
           const before = await counts(ctx);
           await openPurchase(page);
           await pickSupplier(page, PARTIES.local.code);
-          await fillLine(page, 0, { ...LINE_G, gross: '8', net: '7.777' });
+          await fillLine(page, 0, stocked({ ...LINE_G, gross: '8', net: '7.777' }));
           const response = await save(page);
           assert.ok(response.status() >= 400, `the save failed: ${response.status()}`);
           assert.deepEqual(await counts(ctx), before);
@@ -3169,8 +3173,8 @@ export const purchaseInvoice = {
           await ctx.owner.$executeRawUnsafe(
             `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE",
                 "IT_CODE","TAG_NO","VCH_SRNO","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT")
-             SELECT $1,'01',$2,$3,'U86',$4,1,1,"VCH_DATE",$5,$6,$7,'-',1,10,10
-               FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$4`,
+             SELECT $1::text,'01',$2::text,$3::text,'U86',$4::text,1,1,"VCH_DATE",$5::text,$6::text,$7::numeric,'-',1,10,10
+               FROM "PR_DATA" WHERE tenant_id=$1::text AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$4::text`,
             ctx.tenantId,
             tag.lc,
             tag.yr,

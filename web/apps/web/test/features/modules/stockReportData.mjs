@@ -410,6 +410,9 @@ export const fillLine = async (page, row, l) => {
     [cols.net, l.net],
     [cols.touch, l.touch],
     [cols.rate, l.rate],
+    // B260: a new purchase row starts WthStk N (NextDm TR_PURC.cs:6325-6334); these loose lots are stocked, so the
+    // operator types Y (Purc_Stk moves only 'Y', Ac_Stock.cs:140). A tagged line stocks through its tag.
+    [purchase && !l.tag ? 3 : 0, purchase && !l.tag ? (l.withStock ?? 'Y') : undefined],
   ])
     if (value !== undefined) await lineCell(page, row, n).fill(value);
 };
