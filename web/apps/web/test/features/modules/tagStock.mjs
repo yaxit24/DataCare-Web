@@ -25,7 +25,6 @@ import {
   runMode,
   filterRows,
   readGrid,
-  FOOT,
   assertFooter,
   tagsOf,
   tagsFrom,
@@ -818,7 +817,7 @@ const tagStockCases = [
     'output.print-window',
     'T16',
     'output',
-    'RP_TAG.cs:8578-8754 BtnPrint_Click and :8755-8897 BtnSumm_Click: the print window is titled "Tag Wise Stock As on Date " + From + " To " + To (:8696, :8626-8635; the "Branch - <location> " prefix only with the Location box, :8625, which Lite does not show), lists the grid columns and the footer totals; Summ asks "Product Wise Group Report" and prints TagStkSummRpt (Yes) or TagStkItemSumRpt (No)',
+    'RP_TAG.cs:8578-8754 BtnPrint_Click and :8755-8897 BtnSumm_Click: the print window is titled "Tag Wise Stock As on Date " + From + " To " + To (:8696, :8626-8635; the "Branch - <location> " prefix only with the Location box, :8625, which Lite does not show) and is the TagStkRpt layout (G121, rpt_xml/TagStkRpt.xml): captions TagNo, Design, Size, Item Name, Tag Pcs, Item Pcs, Gross  Wt, Net  Wt, one line per tag of the grid, and the report "TOTAL :" of Item Pcs, Gross and Net equal to the grid footer; Summ asks "Product Wise Group Report" and prints TagStkSummRpt (Yes) or TagStkItemSumRpt (No)',
     async (ctx) => {
       const { page } = await ctx.session();
       const seed = await seedB(ctx);
@@ -849,20 +848,53 @@ const tagStockCases = [
         page.getByRole('button', { name: 'Print', exact: true }).click(),
       ]);
       const printed = await read(popup);
+      const sections = await popup.evaluate(() => ({
+        tags: [...document.querySelectorAll('tr[data-row="tag"]')].map((tr) =>
+          [...tr.querySelectorAll('td')].map((td) => td.textContent),
+        ),
+        grand: [...document.querySelectorAll('tr[data-row="grand-total"] td')].map((td) =>
+          td.textContent.trim(),
+        ),
+        kinds: [
+          ...new Set([...document.querySelectorAll('tr[data-row]')].map((tr) => tr.dataset.row)),
+        ],
+      }));
       assert.equal(
         printed.title,
         `Tag Wise Stock As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`,
       );
       assert.equal(printed.template, 'TagStkRpt');
-      assert.deepEqual(printed.heads, grid.heads);
-      assert.equal(printed.rows.length, grid.rows.length);
-      assert.deepEqual(
-        printed.rows.map((r) => r[printed.heads.indexOf('TagNo')]).sort(),
-        tagsOf(grid).sort(),
+      assert.deepEqual(printed.heads, [
+        'TagNo',
+        'Design',
+        'Size',
+        'Item Name',
+        'Tag Pcs',
+        'Item Pcs',
+        'Gross  Wt',
+        'Net  Wt',
+      ]);
+      // product > group headers, the tag lines, the unlabelled group sums, "<product> TOTAL :" and "TOTAL :"
+      assert.deepEqual(sections.kinds.sort(), [
+        'grand-total',
+        'group',
+        'group-total',
+        'product',
+        'product-total',
+        'tag',
+      ]);
+      assert.equal(sections.tags.length, grid.rows.length);
+      assert.deepEqual(sections.tags.map((r) => r[0]).sort(), tagsOf(grid).sort());
+      assert.ok(
+        sections.tags.every((r) => r[4] === '1'),
+        'Tag Pcs is 1 per tag',
       );
-      for (const key of Object.keys(FOOT))
-        close(num(printed.footer[key]), num(grid.footer[key]), key);
-      assertFooter(printed.footer, inStock(seed, iso(5, 31)));
+      assert.equal(sections.grand[0], 'TOTAL :');
+      close(num(sections.grand[1]), num(grid.footer.pcs), 'TOTAL Item Pcs');
+      close(num(sections.grand[2]), num(grid.footer.grossWt), 'TOTAL Gross');
+      close(num(sections.grand[3]), num(grid.footer.netWt), 'TOTAL Net');
+      const want = inStock(seed, iso(5, 31));
+      close(num(sections.grand[2]), sumOf(want, 'gwt'), 'TOTAL Gross vs seed');
       await popup.close();
       // Summ: the confirm answers pick the template.
       const answers = [];

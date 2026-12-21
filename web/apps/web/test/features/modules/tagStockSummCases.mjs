@@ -220,4 +220,83 @@ export const summCases = [
       };
     },
   ),
+  C(
+    'output.tag-summ-print-itmsumm',
+    'T16',
+    'output',
+    'RP_TAG.cs:8528-8565 BtnPrint_Click and :8755-8790 BtnSumm_Click with RptType Tag Summ (cboRptType index 1): the summary grid is copied into TAG_STOCK_PRINT and printed as TagItmSumm with no question (G122); rpt_xml/TagItmSumm.xml: captions Code, Name, Tag Pcs, Item Pcs, Gross Wt, Net Wt, one group per item type (@ItType Gold / Silver / ...) whose header carries the group sums, one line per grid row, "TOTAL :" equal to the grid footer',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await seedB(ctx);
+      await openScreen(page);
+      await setDates(page, iso(4, 1), iso(5, 31));
+      await page.getByLabel('RptType', { exact: true }).selectOption('summ');
+      await runMode(page, 'Stock Tag', 'stock');
+      const grid = await readGrid(page);
+      const dialogs = [];
+      page.removeAllListeners('dialog');
+      page.on('dialog', async (dialog) => {
+        dialogs.push(dialog.message());
+        await dialog.accept();
+      });
+      const read = async (button) => {
+        const [popup] = await Promise.all([
+          page.waitForEvent('popup'),
+          page.getByRole('button', { name: button, exact: true }).click(),
+        ]);
+        await popup.waitForURL(/\/api\/reports\/tag-stock\/print/);
+        await popup.getByTestId('print-title').waitFor();
+        const doc = await popup.evaluate(() => ({
+          template: document.body.dataset.template,
+          title: document.querySelector('[data-testid="print-title"]').textContent,
+          heads: [...document.querySelectorAll('thead th')].map((th) => th.textContent.trim()),
+          lines: [...document.querySelectorAll('tr[data-row]')].map((tr) => [
+            tr.dataset.row,
+            ...[...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+          ]),
+        }));
+        await popup.close();
+        return doc;
+      };
+      const printed = await read('Print');
+      const summ = await read('Summ');
+      assert.deepEqual(dialogs, [], 'Summ in Tag Summ asks nothing');
+      for (const doc of [printed, summ]) {
+        assert.equal(doc.template, 'TagItmSumm');
+        assert.equal(
+          doc.title,
+          `Tag Wise Stock Summary As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`,
+        );
+        assert.deepEqual(doc.heads, ['Code', 'Name', 'Tag Pcs', 'Item Pcs', 'Gross Wt', 'Net Wt']);
+      }
+      const items = printed.lines.filter((l) => l[0] === 'item');
+      const types = printed.lines.filter((l) => l[0] === 'item-type');
+      const grand = printed.lines.find((l) => l[0] === 'grand-total');
+      assert.equal(items.length, grid.rows.length, 'one line per grid row');
+      assert.ok(
+        types.every((t) =>
+          ['Gold', 'Silver', 'Pletinam', 'Diamond', 'Emitation', 'Real Stone', 'Other'].includes(
+            t[1],
+          ),
+        ),
+      );
+      assert.ok(types.some((t) => t[1] === 'Gold') && types.some((t) => t[1] === 'Silver'));
+      // the item-type headers add up to the report TOTAL, which equals the grid footer
+      const col = (rows, i) => rows.reduce((a, r) => a + num(r[i]), 0);
+      assert.equal(grand[1], 'TOTAL :');
+      assert.equal(num(grand[2]), num(grid.footer.qty));
+      assert.equal(num(grand[3]), num(grid.footer.pcs));
+      assert.ok(Math.abs(num(grand[4]) - num(grid.footer.grossWt)) < 1e-6, 'TOTAL gross');
+      assert.ok(Math.abs(num(grand[5]) - num(grid.footer.netWt)) < 1e-6, 'TOTAL net');
+      assert.equal(col(types, 2), num(grand[2]));
+      assert.ok(Math.abs(col(types, 4) - num(grand[4])) < 1e-6, 'type headers sum to TOTAL');
+      assert.deepEqual(summ.lines, printed.lines, 'Summ prints the same page as Print');
+      return {
+        observation: `TagItmSumm: ${types.map((t) => `${t[1]} ${t.slice(2).join('/')}`).join('; ')}; ${grand.slice(1).join(' / ')}`,
+        expected: { rows: grid.rows.length, footer: grid.footer },
+        output: Buffer.from(printed.lines.map((l) => l.join(' | ')).join('\n')),
+      };
+    },
+  ),
 ];

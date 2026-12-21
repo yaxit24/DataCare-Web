@@ -11,8 +11,14 @@ import { zoomHandler, zoomQuerySchema } from '../modules/reports/voucherZoom.js'
 import { withTxBudget } from '../modules/shared/txBudget.js';
 import { renderXlsx, type XlsxColumn } from '../modules/reports/xlsx.js';
 import {
-  tagStockPrintHtml,
+  buildTagItmSumm,
+  buildTagStkRpt,
+  tagCoAdd,
+  tagItmSummHtml,
+  tagStkRptHtml,
   tagStockPrintTitle,
+  type TagItmSummRow,
+  type TagStkRptRow,
   type TagStockPrintKind,
 } from '../modules/reports/tagStockPrint.js';
 import {
@@ -80,6 +86,17 @@ const xlsxColumn = (c: TagStockColumn): XlsxColumn => ({
 
 export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHelpers): void {
   const { prisma, auth, guard, scopeOf, companyName, mayRead } = h;
+  /** @CoAdd of the Crystal pages: CO_ADD1 " " CO_ADD2 " " CO_ADD3 " " CO_CITY " Ph-" CO_PHONE. */
+  const coAdd = (tenantId: string, coCode: string): Promise<string> =>
+    withTxBudget(prisma, tenantId, 'read', async (tx: any) => {
+      const rows: Array<Record<string, string | null>> = await tx.$queryRawUnsafe(
+        `SELECT "CO_ADD1" AS add1, "CO_ADD2" AS add2, "CO_ADD3" AS add3, "CO_CITY" AS city, "CO_PHONE" AS phone
+           FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
+        tenantId,
+        coCode,
+      );
+      return tagCoAdd(rows[0] ?? {});
+    });
 
   const resolve = async (req: FastifyRequest): Promise<TagStockReport> => {
     const s = scopeOf(req);
@@ -251,16 +268,30 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
           }),
         );
       }
-      return reply.type('text/html; charset=utf-8').send(
-        tagStockPrintHtml({
-          company: await companyName(req),
-          title,
-          template,
-          columns: rep.columns,
-          rows: rep.rows as unknown as Array<Record<string, unknown>>,
-          totals: rep.totals as unknown as Record<string, number>,
-        }),
-      );
+      const company = await companyName(req);
+      const address = await coAdd(s.tenantId, s.coCode);
+      if (rep.view !== 'tag')
+        // G122: the summary grid as TagItmSumm (RP_TAG.cs:8528-8565)
+        return reply.type('text/html; charset=utf-8').send(
+          tagItmSummHtml({
+            company,
+            address,
+            title,
+            model: buildTagItmSumm(rep.rows as unknown as TagItmSummRow[]),
+          }),
+        );
+      // G121: the tag rows as TagStkRpt, grouped product > group > item > tag (RP_TAG.cs:8690-8733)
+      const groups = await itemGroupMap(prisma, s.tenantId, s.coCode);
+      const rows = (rep.rows as unknown as TagStkRptRow[]).map((r) => ({
+        ...r,
+        grCode: groups.get(r.itCode)?.grCode ?? null,
+        grName: groups.get(r.itCode)?.grName ?? null,
+      }));
+      return reply
+        .type('text/html; charset=utf-8')
+        .send(
+          tagStkRptHtml({ company, address, title, lines: buildTagStkRpt(rows, filters.toDate) }),
+        );
     } catch (error) {
       if (fail(reply, error)) return reply;
       throw error;
