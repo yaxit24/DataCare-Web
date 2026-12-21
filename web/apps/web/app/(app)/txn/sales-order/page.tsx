@@ -735,9 +735,8 @@ export default function SalesOrderPage() {
       scopeRef.current !== scopeQuery ||
       !selected ||
       !selected.version ||
-      !confirm(
-        `Delete Sales Order #${selected.voucherNo}? This reverses its advance and removes the order.`,
-      )
+      // B262: TR_SALE_ORD.cs:9696 asks this, then deletes the order even when a sale adjusted it (:9700-9745).
+      !confirm('Are You Sure To Delete This Voucher now?')
     )
       return;
     if (scopeRef.current !== scopeQuery || selected.scope !== scopeQuery) return;
@@ -749,7 +748,7 @@ export default function SalesOrderPage() {
       });
       if (scopeRef.current !== scopeQuery) return;
       resetForm();
-      setMsg({ kind: 'ok', text: `Sales order #${selected.voucherNo} deleted` });
+      setMsg({ kind: 'ok', text: 'Delete Success.' }); // TR_SALE_ORD.cs:9746
       await load();
     } catch (error) {
       if (scopeRef.current === scopeQuery) setMsg({ kind: 'err', text: errorText(error) });
