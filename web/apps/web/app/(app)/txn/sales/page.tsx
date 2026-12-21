@@ -651,6 +651,7 @@ export default function SalesEntryPage() {
       setLoadedVersion(String(view.version ?? ''));
       setVoucherLookup(String(view.voucherNo));
       setResult(null);
+      setPrintDoc(''); // U02: opening a bill closes the saved panel over the form
       setVchDate(String(view.vchDate));
       setRefNo(String(view.billNo ?? ''));
       setAcCode(String(view.acCode ?? ''));

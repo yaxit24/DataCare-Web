@@ -598,7 +598,8 @@ button.danger {
   position: fixed;
   left: 240px;
   bottom: 44px;
-  z-index: 22;
+  /* Under the recent-voucher list (21), which the operator opens over it from the bar. */
+  z-index: 19;
   margin: 0;
   padding: 4px 8px;
   width: min(760px, calc(100vw - 262px));
