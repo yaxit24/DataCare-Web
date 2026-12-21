@@ -966,39 +966,52 @@ d('WP-26 Sales Invoice residuals (database)', () => {
   });
   it('review #250: a line with typed ITM_AMT and ITM_FINE reopens and saves unchanged across SL_DETL, MAIN_STOCK, ROJ_MEL_DATA, AC_DATA, TAX_DATA', async () => {
     // Desktop typed figures (TR_SALE.cs:14365-14412 reload them): ITM_AMT 61,000.00 instead of 10 x 6,123.45, fine 9.200.
-    const r = await createSale(prisma, sale({ cashAmt: 0 }), [
-      { ...LINE_A, metalAmount: 61000, fineWt: 9.2, karigarNetWt: 0 },
-    ]);
-    const no = fmt(r.vchNo);
-    const tables = ['SL_DATA', 'SL_DETL', 'MAIN_STOCK', 'ROJ_MEL_DATA', 'AC_DATA', 'TAX_DATA'];
-    const dump = async () => {
-      const out: Record<string, unknown> = {};
-      for (const t of tables)
-        out[t] = strip(
-          await rows(
-            // ROJ_MEL_DATA has no row_id: columns 2-4 are its constant voucher scope, not a row order. Its LEDR_KEY
-            // keeps the before/after comparison on the same desktop legs when an edit deletes and reinserts them.
-            `SELECT * FROM "${t}" WHERE "CO_BOOK"='SL' AND "VCH_NO"=$1 ORDER BY ${t === 'ROJ_MEL_DATA' ? '"LEDR_KEY"' : '2,3,4'}`,
-            no,
-          ),
-          ['VCH_TIME', 'ENTRY_TIME'],
-        );
-      return out;
-    };
-    const before = await dump();
-    expect(
-      (before.SL_DETL as any[]).map((d) => [
-        Number(d.ITM_AMT),
-        Number(d.ITM_FINE),
-        Number(d.KR_NET_WT),
-      ]),
-    ).toEqual([[61000, 9.2, 0]]);
-    const view: any = await getSale(prisma, scopeOf(), r.vchNo);
-    expect([view.lines[0].metalAmount, view.lines[0].fineWt, view.lines[0].karigarNetWt]).toEqual([
-      61000, 9.2, 0,
-    ]);
-    const edit = inputFromView(view);
-    await editSale(prisma, edit.input, edit.lines, r.vchNo, view.version);
-    expect(await dump()).toEqual(before);
+    // A typed Fine needs the cell shown: the installer setup hides Fine and Touch, which the Lite Enter walk blanks
+    // (issue #480 D2, saleLiteMrp.ts walkLiteHiddenLine), so this company shows them.
+    const showFine = (yes: 'Y' | 'N') =>
+      owner.$executeRawUnsafe(
+        `UPDATE "COL_MAST" SET "YES_NO"=$2 WHERE tenant_id=$1 AND "BOOK_NAME"='SALES' AND "COL_NAME" IN ('Fine','Touch')`,
+        TENANT,
+        yes,
+      );
+    await showFine('Y');
+    try {
+      const r = await createSale(prisma, sale({ cashAmt: 0 }), [
+        { ...LINE_A, metalAmount: 61000, fineWt: 9.2, karigarNetWt: 0 },
+      ]);
+      const no = fmt(r.vchNo);
+      const tables = ['SL_DATA', 'SL_DETL', 'MAIN_STOCK', 'ROJ_MEL_DATA', 'AC_DATA', 'TAX_DATA'];
+      const dump = async () => {
+        const out: Record<string, unknown> = {};
+        for (const t of tables)
+          out[t] = strip(
+            await rows(
+              // ROJ_MEL_DATA has no row_id: columns 2-4 are its constant voucher scope, not a row order. Its LEDR_KEY
+              // keeps the before/after comparison on the same desktop legs when an edit deletes and reinserts them.
+              `SELECT * FROM "${t}" WHERE "CO_BOOK"='SL' AND "VCH_NO"=$1 ORDER BY ${t === 'ROJ_MEL_DATA' ? '"LEDR_KEY"' : '2,3,4'}`,
+              no,
+            ),
+            ['VCH_TIME', 'ENTRY_TIME'],
+          );
+        return out;
+      };
+      const before = await dump();
+      expect(
+        (before.SL_DETL as any[]).map((d) => [
+          Number(d.ITM_AMT),
+          Number(d.ITM_FINE),
+          Number(d.KR_NET_WT),
+        ]),
+      ).toEqual([[61000, 9.2, 0]]);
+      const view: any = await getSale(prisma, scopeOf(), r.vchNo);
+      expect([view.lines[0].metalAmount, view.lines[0].fineWt, view.lines[0].karigarNetWt]).toEqual(
+        [61000, 9.2, 0],
+      );
+      const edit = inputFromView(view);
+      await editSale(prisma, edit.input, edit.lines, r.vchNo, view.version);
+      expect(await dump()).toEqual(before);
+    } finally {
+      await showFine('N');
+    }
   });
 });

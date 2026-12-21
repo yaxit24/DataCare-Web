@@ -34,6 +34,11 @@ import {
   saleRowBasis,
 } from '../../../../lib/lineRecalc';
 import { applySaleTagScan, type SaleTagScanCells } from '../../../../lib/saleTagScan';
+import {
+  saleShownLineFields,
+  walkSaleLiteHiddenCells,
+  walkSaleLiteMrpRow,
+} from '../../../../lib/saleLiteMrp';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { SaleSettlementAmount } from '../../../../components/SaleSettlementAmount';
 import { SaleOrderAdvanceField } from '../../../../components/SaleOrderAdvanceField';
@@ -43,7 +48,7 @@ import {
   SALE_GRID_COLUMN,
   SaleItemsGrid,
 } from '../../../../components/SaleItemsGrid';
-import { billTotals, lineNet as lineNetAmount } from '@datacare/core';
+import { billTotals, hiddenColumnSet, lineNet as lineNetAmount } from '@datacare/core';
 import {
   oldGoldBody,
   oldGoldValue,
@@ -181,7 +186,7 @@ const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
 /** TR_SALE:8976/8978 hides the saved ordinal and item-type cells.
  * OLD_SRNO and IT_TYPE remain server-owned; expose neither as a discarded operator edit.
  * The supported metal input below still undergoes the server's ITEM_MAST validation. */
-const extendedLineFields: Array<[keyof Line, string]> = [
+const allExtendedLineFields: Array<[keyof Line, string]> = [
   ['otherWt', 'Other Wt'],
 
   ['bagWt', 'Bag Wt'],
@@ -314,11 +319,22 @@ export default function SalesEntryPage() {
   // EMP_AS_USER it is the logged-in user's employee (EMP_MAST.USER_NAME, MS_OPNCOMP.cs:1438-1446), blank without one.
   const empAsUser = companyFlag(companySettings, 'EMP_AS_USER', 'N');
   const [userEmp, setUserEmp] = useState<string | null>(null);
+  const [salesHidden, setSalesHidden] = useState<ReadonlySet<string>>(new Set()); // B157: COL_MAST 'SALES'
+  const [salesEdition, setSalesEdition] = useState<string | null>(null); // B157 D2: APP_EDITION
   useEffect(() => {
-    get<{ employee: { empCode: string } | null }>('/sales/entry-helps')
-      .then((r) => setUserEmp(r.employee?.empCode ?? ''))
+    get<{
+      employee: { empCode: string } | null;
+      hiddenColumns?: string[];
+      edition?: string | null;
+    }>('/sales/entry-helps')
+      .then((r) => {
+        setUserEmp(r.employee?.empCode ?? '');
+        setSalesHidden(hiddenColumnSet(r.hiddenColumns ?? []));
+        setSalesEdition(r.edition ?? null);
+      })
       .catch(() => setUserEmp(''));
   }, []);
+  const extendedLineFields = saleShownLineFields(allExtendedLineFields, salesHidden, salesEdition);
   const defaultEmpCode = empAsUser
     ? (userEmp ?? '')
     : companyFlag(companySettings, 'EMP_CODE_MANDATORY', 'N')
@@ -431,7 +447,15 @@ export default function SalesEntryPage() {
         ls.map((x, j) =>
           j === i
             ? {
-                ...applySaleTagScan(x, scan, roundingPolicy),
+                ...walkSaleLiteMrpRow(
+                  walkSaleLiteHiddenCells(
+                    applySaleTagScan(x, scan, roundingPolicy),
+                    salesHidden,
+                    roundingPolicy,
+                    salesEdition,
+                  ),
+                  salesHidden,
+                ),
                 stones: (scan.stones ?? []) as SaleStone[],
                 stonesFromTag: true,
                 stonesEdited: false,
