@@ -641,6 +641,31 @@ type GroupRow = {
       ]);
       response = await request(adminCookie, 'GET', '/masters/group-master/trade-types?q=sl');
       expect(response.json()[0]).toEqual({ code: 'SL', name: 'Silver' });
+      // U267: the trade types are BAL_GR data, not a fixed list (MS_GROUP.cs:2283 SELECT TRAD_NAME, TRAD_TYPE FROM
+      // BAL_GR ORDER BY TRAD_NAME). A company whose BAL_GR holds capitals (a desktop company copied from a company 01
+      // that has them, MS_YEAR.cs:1522-1523, :1561-1562) shows them as stored; the help never re-cases the text.
+      await exec(
+        `UPDATE "BAL_GR" SET "TRAD_NAME"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "TRAD_TYPE"='GO'`,
+        tenantId,
+        'GOLD',
+      );
+      try {
+        response = await request(adminCookie, 'GET', '/masters/group-master/trade-types?q=');
+        expect(response.json()).toEqual([
+          { code: 'GO', name: 'GOLD' },
+          { code: 'OG', name: 'Old Gold' },
+          { code: 'OS', name: 'Old Silver' },
+          { code: 'OT', name: 'Other' },
+          { code: 'SL', name: 'Silver' },
+        ]);
+        response = await request(adminCookie, 'GET', '/masters/group-master/trade-types?q=GO');
+        expect(response.json()[0]).toEqual({ code: 'GO', name: 'GOLD' });
+      } finally {
+        await exec(
+          `UPDATE "BAL_GR" SET "TRAD_NAME"='Gold' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "TRAD_TYPE"='GO'`,
+          tenantId,
+        );
+      }
     });
 
     it('prints every group of the company by code', async () => {
