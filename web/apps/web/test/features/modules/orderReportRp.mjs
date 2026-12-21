@@ -1447,7 +1447,12 @@ export const orderReportRp = {
             const input = field(page, caption);
             await input.fill(code);
             await input.press('Enter');
-            await page.getByText(name, { exact: true }).first().waitFor();
+            // U272: the name fills the read-only name box beside the code.
+            await page.waitForFunction(
+              ([box, want]) =>
+                document.querySelector(`input[data-lookup-name="${box}"]`)?.value === want,
+              [caption, name],
+            );
             await focusIs(page, next); // a known code fills its name and tabs on (RP_ALL.cs:7322-7328, :7421)
             await input.fill('ZZ');
             await input.press('Enter');

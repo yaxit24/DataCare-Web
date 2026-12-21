@@ -102,6 +102,24 @@ async function recordShown(page) {
   await page.getByTestId('company-list').locator('tr[data-code="01"]').click();
   await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
 }
+/** Cancel = CLEAR_DATA (MS_COMPANY.cs:6641-6650): wait until the list is read again and the blank new company shows. */
+async function cancelToNew(page) {
+  await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/context/companies',
+    ),
+    page.getByRole('button', { name: 'Cancel', exact: true }).click(),
+  ]);
+  await page.waitForFunction(() => {
+    const code = document.querySelector('#company-code')?.value ?? '';
+    return (
+      /^\d+$/.test(code) &&
+      code !== '01' &&
+      document.querySelector('#company-CO_NAME')?.value === ''
+    );
+  });
+}
 // A login without the Company FRM_VIEW right never opens the form on the desktop (MDI_FORM.cs:7032-7049 shows
 // "You Have No Rights....." and returns), so the web page stays blank with that message while the list still loads.
 async function open(page, { noRights = false } = {}) {
@@ -574,8 +592,10 @@ export const companyMaster = {
           await page.getByRole('button', { name: 'New', exact: true }).click();
           for (const label of ['Name', 'Address 1', 'State', 'City', 'GST No', 'PAN No'])
             assert.equal(await page.getByLabel(label, { exact: true }).isEditable(), true);
-          // Lite cannot save a second company. Exercise New, then edit the default company's identity.
-          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+          // Lite cannot save a second company. Exercise New, then edit the default company's identity. Cancel clears
+          // to a new company (CLEAR_DATA, U273), so company 01 is opened from the list first.
+          await cancelToNew(page);
+          await recordShown(page);
           await page.getByRole('button', { name: 'Edit', exact: true }).click();
           const values = {
             Name: 'IDENTITY ROUND TRIP',
@@ -1682,11 +1702,8 @@ export const companyMaster = {
             );
             await reset.getByRole('button', { name: 'Close', exact: true }).click();
             assert.equal(await page.getByRole('dialog').count(), 0);
-            await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-            await page.waitForFunction(
-              (name) => document.querySelector('#company-CO_NAME')?.value === name,
-              before.CO_NAME ?? '',
-            );
+            // Cancel drops the edit and clears to a new company (CLEAR_DATA, U273).
+            await cancelToNew(page);
 
             // New: Code → With Old Company Master → blank Name refused → Name → With Old → Address 1; RTGS No → the
             // Year Create boxes → Save.
@@ -1722,8 +1739,7 @@ export const companyMaster = {
               'Year Create: Closing Date',
               '-: Save',
             ]);
-            await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-            await recordShown(page);
+            await cancelToNew(page);
             const after = await company01(ctx);
             assert.deepEqual(after, before, 'no key wrote company 01');
             return {

@@ -505,7 +505,11 @@ const exercises = {
       try {
         await field(page, 'Party Code').fill(exact);
         await field(page, 'Party Code').press('Enter');
-        await page.getByText('B140 EXACT', { exact: true }).first().waitFor();
+        // U272: the name shows in the read-only name box beside the code (RP_ALL.cs:7346-7353 tAcName).
+        await page.waitForFunction(
+          () =>
+            document.querySelector('input[data-lookup-name="Party Code"]')?.value === 'B140 EXACT',
+        );
         assert.equal(await field(page, 'Party Code').inputValue(), exact);
         assert.equal(await page.getByRole('dialog').count(), 0, 'the help did not open');
       } finally {
