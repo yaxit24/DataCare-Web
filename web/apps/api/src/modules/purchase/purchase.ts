@@ -106,7 +106,7 @@ import {
   purchaseWithStock,
 } from './purchaseBookRules.js';
 import { purchaseStoneRows } from './purchaseStones.js';
-import { allocatePurchaseTagsTx } from './purchaseTagNumber.js';
+import { allocatePurchaseTagsTx, purchaseTagUsedInSaleTx } from './purchaseTagNumber.js';
 import {
   lineHasTagRows,
   purchaseTagGridTx,
@@ -1975,6 +1975,7 @@ export async function getPurchaseTx(
   return {
     ...purchaseHeaderView(headers[0]!, await hasWebRoundOffLegTx(tx, params)),
     linkedSale: await purchaseSaleLinkStateTx(tx, scope, headers[0]!),
+    tagUsedInSale: await purchaseTagUsedInSaleTx(tx, purchaseParams(scope, voucherNo)), // U286
     lines: withTagGrid(
       details.map((row) => purchaseLineView(row, stonesBySrNo.get(stoneKey(row)) ?? [])),
       (await purchaseMainBookTx(tx, scope)) === 'TAG PURCHASE' ? [] : [details, tags],
@@ -2340,6 +2341,7 @@ export async function deletePurchaseTx(
   tx: any,
   input: DeletePurchaseInput,
   linkedSale?: SaleLink,
+  options: { deleteAudit?: boolean } = {},
 ): Promise<{ reversed: true }> {
   completePurchaseScope(input.scope);
   const scope = input.scope;
@@ -2392,6 +2394,7 @@ export async function deletePurchaseTx(
     scope.coBook,
     text(header.HD_VCH_NO),
   );
+  if (options.deleteAudit === false) return { reversed: true }; // B263: the sale cascade (TR_SALE.cs:16159-16176)
   const deletedAt = businessNow();
   const common = {
     ...key,

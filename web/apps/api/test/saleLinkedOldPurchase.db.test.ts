@@ -682,6 +682,10 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     for (const book of ['043', '044'])
       for (const table of ['PR_DATA', 'PR_DETL'])
         expect(await count(table, book), `${book} ${table}`).toBe(0);
+    // B263: DELETE_DATA holds the sale's rows only; the linked URD purchases get none (TR_SALE.cs:16134-16176).
+    for (const book of ['043', '044'])
+      expect(await count('DELETE_DATA', book), `${book} DELETE_DATA`).toBe(0);
+    expect(await count('DELETE_DATA', 'SL')).toBeGreaterThan(0);
     expect(await partyNet('OGCUST')).toBeCloseTo(0, 2);
   });
 
