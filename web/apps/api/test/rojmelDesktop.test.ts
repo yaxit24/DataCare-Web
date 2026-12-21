@@ -153,7 +153,7 @@ const pline = {
 };
 
 describe('purchase day book (Purc_Rojmel)', () => {
-  it('writes item, tax DR, TCS CR and cheque CR on the data codes (a purchase with tax, TCS and a cheque)', () => {
+  it('writes item, tax DR, TCS CR and cheque CR on the source codes, B255 (a purchase with tax, TCS and a cheque)', () => {
     const rows = buildPurchaseRojmel(
       pctx,
       [pline],
@@ -164,9 +164,9 @@ describe('purchase day book (Purc_Rojmel)', () => {
       rows.map((r) => [r.LEDR_KEY, r.AC_CODE, r.LD_CODE, r.DR_AMT, r.CR_AMT, r.AC_NAME]),
     ).toEqual([
       ['01002024-20259020000301         1', '00008', 'S00001', 120650, 0, 'TEST SUPPLIER'], // :119
-      ['01002024-20259020000303', '00085', 'S00001', 3619.5, 0, ''], // :136
-      ['01002024-20259020000304', '00081', 'S00001', 0, 124, ''], // :138
-      ['01002024-20259020000309', 'B00002', 'S00001', 0, 124393.5, ''], // :158
+      ['01002024-20259020000306', '00085', 'S00001', 3619.5, 0, ''], // :136
+      ['01002024-20259020000307', '00081', 'S00001', 0, 124, ''], // :138
+      ['01002024-20259020000314', 'B00002', 'S00001', 0, 124393.5, ''], // :158
     ]);
     expect(rows[0]).toMatchObject({
       SIGN: '+',
@@ -177,7 +177,7 @@ describe('purchase day book (Purc_Rojmel)', () => {
     });
   });
 
-  it('credits the outstanding party on slot 1 as type 08 and books unpriced metal as type 14 (an unpriced labour-only purchase)', () => {
+  it('credits the outstanding party on slot 1 as type 13 and books unpriced metal as type 20, B255 (an unpriced labour-only purchase)', () => {
     const rows = buildPurchaseRojmel(
       {
         ...pctx,
@@ -205,8 +205,8 @@ describe('purchase day book (Purc_Rojmel)', () => {
     expect(rows.map((r) => [type(r), r.AC_CODE, r.LD_CODE, r.DR_AMT, r.CR_AMT, r.AC_NAME])).toEqual(
       [
         ['01', '00008', 'S00002', 400, 0, 'TEST SUPPLIER TWO'],
-        ['08', 'S00002', '00008', 0, 400, 'TEST SUPPLIER TWO'], // :156
-        ['14', 'S00002', '00008', 0, 0, 'TEST SUPPLIER TWO'], // :173 ITM_AMT = 0
+        ['13', 'S00002', '00008', 0, 400, 'TEST SUPPLIER TWO'], // :156
+        ['20', 'S00002', '00008', 0, 0, 'TEST SUPPLIER TWO'], // :173 ITM_AMT = 0
       ],
     );
     expect(rows[2]).toMatchObject({
@@ -230,7 +230,7 @@ describe('purchase day book (Purc_Rojmel)', () => {
       CR_AMT: 35,
       AC_NAME: 'KSR - TEST SUPPLIER THREE',
     });
-    expect(type(rows.at(-1)!)).toBe('11');
+    expect(type(rows.at(-1)!)).toBe('16'); // :162
   });
 
   it('suppresses a sale-linked party row and splits labour when PURC_WITH_LBR is off (:124/:126)', () => {
@@ -241,8 +241,8 @@ describe('purchase day book (Purc_Rojmel)', () => {
       { ...options, withLabour: false, labourAccount: '00006' },
     );
     expect(rows.map((r) => [type(r), r.AC_CODE, r.DR_AMT, r.AC_NAME])).toEqual([
-      ['01', '00008', 120000, ''],
-      ['02', '00006', 650, ''],
+      ['02', '00008', 120000, ''], // :124 item alone
+      ['03', '00006', 650, ''], // :126
     ]);
   });
 
@@ -255,8 +255,8 @@ describe('purchase day book (Purc_Rojmel)', () => {
     );
     expect(rows.map((r) => [type(r), r.AC_CODE, r.LD_CODE, r.DR_AMT, r.CR_AMT, r.AC_NAME])).toEqual(
       [
-        ['12', '00041', 'S00001', 0, 5, 'DISC - TEST SUPPLIER'],
-        ['13', 'S00001', '00041', 0.4, 0, 'ROF - TEST SUPPLIER'],
+        ['17', '00041', 'S00001', 0, 5, 'DISC - TEST SUPPLIER'], // :164
+        ['18', 'S00001', '00041', 0.4, 0, 'ROF - TEST SUPPLIER'], // :166
       ],
     );
     const down = buildPurchaseRojmel(
@@ -283,9 +283,9 @@ describe('purchase day book (Purc_Rojmel)', () => {
       },
     );
     expect(rows.map((r) => [type(r), r.AC_CODE, r.DR_AMT, r.AC_NAME])).toEqual([
-      ['05', 'TDSAC', 10, ''],
-      ['06', '00097', 45, ''],
-      ['07', '00085', 8.1, 'GST INPUT'],
+      ['08', 'TDSAC', 10, ''], // :140
+      ['11', '00097', 45, ''], // :151
+      ['12', '00085', 8.1, 'GST INPUT'], // :153
     ]);
   });
 
@@ -305,7 +305,7 @@ describe('purchase day book (Purc_Rojmel)', () => {
       {},
       options,
     );
-    expect(silver.map(type)).toEqual(['01', '14', '15']);
+    expect(silver.map(type)).toEqual(['01', '20', '21']);
     expect(silver[2]).toMatchObject({
       LD_CODE: '00009',
       IT_TYPE: 'S',
@@ -336,9 +336,9 @@ describe('purchase day book (Purc_Rojmel)', () => {
       { ...options, uae: true, b2b: true, labourAccount: '00006' },
     );
     expect(rows.map((r) => [type(r), r.AC_CODE, r.DR_AMT])).toEqual([
-      ['01', '00008', 120000],
-      ['16', '00007', 50],
-      ['17', '00006', 600],
+      ['02', '00008', 120000], // :124 (UAE never combines)
+      ['04', '00007', 50], // :130
+      ['05', '00006', 600], // :132
       ['19', 'S00001', 0],
     ]);
     expect(new Set(rows.map((r) => r.LEDR_KEY)).size).toBe(rows.length);

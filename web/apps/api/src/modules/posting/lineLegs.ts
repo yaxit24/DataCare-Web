@@ -47,11 +47,14 @@ export function buildLineLegs(
   lines: ReadonlyArray<{ net: number; ac: string }>,
   total: number,
   lineTotal: number,
+  /** B255: the purchase line path keys every line, even on a one-account bill (Ac_Ledr.cs:410). */
+  options: { perLine?: boolean } = {},
 ): LineLeg[] {
   const dp = PRECISION.amount;
   const accounts = [...new Set(lines.map((line) => line.ac))];
   if (accounts.length === 0) return [];
-  if (accounts.length === 1) return [{ ac: accounts[0] as string, amount: round(total, dp) }];
+  if (accounts.length === 1 && !options.perLine)
+    return [{ ac: accounts[0] as string, amount: round(total, dp) }];
 
   const lastFunded = lines.reduce((last, line, i) => (line.net !== 0 ? i : last), -1);
   const legs: LineLeg[] = [];

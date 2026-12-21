@@ -2,23 +2,18 @@
  * The purchase day book (ROJ_MEL_DATA), ported from `Ac_Rojmel.Purc_Rojmel`
  * (unified/src/csharp_nextdm/DataCareNext/Ac_Rojmel.cs:115-177).
  *
- * ## Row-type codes: the data's numbering, not the source's
- * The source numbers its inserts 01-21; the build that wrote the real 2024-25 data numbered them more
- * tightly. Measured on the 51 replayed purchases (oracle sp5 replay of the owner's desktop data):
+ * ## Row-type codes: the source's numbering (B255)
+ * Each INSERT carries its own code, 01-21 (Ac_Rojmel.cs:119-175), and that is what the web writes. The newer desktop
+ * build writes exactly these (the 2025-26 real purchase: party row 13, metal row 20). The 2024-25 data was written by
+ * an older build that numbered them more tightly (03 tax, 04 TCS, 08 party, 09 cheque, 11 kasar, 14 metal); the web
+ * follows the source, not that build (coordinator decision B255).
  *
- *   01 item (:119)       43 rows  AC_NAME = party, DR ITM_AMT+LBR_AMT+OTH_AMT
- *   03 tax (:136)         5 rows  DR TAX_AMT, AC_NAME ''            (source '06')
- *   04 TCS (:138)         2 rows  CR TCS_AMT, AC_NAME ''            (source '07')
- *   08 party (:156)      19 rows  CR BILL_OS, AC_NAME = party       (source '13')
- *   09 cheque (:158)      2 rows  CR CHQ_AMT, AC_NAME ''            (source '14')
- *   11 kasar (:162)       2 rows  CR KASAR_AMT, 'KSR - ' + party    (source '16')
- *   14 metal (:173)      42 rows  no money, ITM_FINE, AC_NAME = party (source '20')
- *
- * The offset is constant inside each run (source - 3 for 06..08, - 5 for 13..18, - 6 for 20..21), so the rows
- * without a real example take the same offset: labour 02 (:126 '03'), TDS 05 (:140 '08'), hallmark 06 and its
- * tax 07 (:151/:153 '11'/'12'), card 10 (:160 '15'), discount 12 (:164 '17'), round-off 13 (:166 '18'),
- * silver 15 (:175 '21'). The UAE-only rows (:130, :132, :144, :170) are the ones the offsets show the data build
- * did not have; they take unused codes 16-19. All inferred codes are UNVERIFIED against data.
+ *   01 item, labour in it (:119, PURC_WITH_LBR 'Y', not UAE)  02 item alone (:124)   - both `'0n' + STR(SR_NO)`
+ *   03 labour slot 4 (:126)   04 / 05 UAE B2B other / labour (:130, :132)
+ *   06 tax (:136)   07 TCS (:138)   08 TDS (:140)   09 UAE other tax (:144)   10 UAE hallmark tax (:146)
+ *   11 hallmark 00097 (:151)   12 hallmark tax (:153)   13 party BILL_OS (:156)   14 cheque (:158)   15 card (:160)
+ *   16 kasar (:162)   17 discount (:164)   18 round-off (:166)
+ *   19 UAE rate-unfixed metal (:170)   20 metal (:173)   21 silver (:175)   - `'nn' + STR(SR_NO)`
  */
 import type { VoucherScope } from '../vouchers/numbering.js';
 import { resolveBookAccountTx, type BookPolicy } from './bookPolicy.js';
@@ -32,24 +27,26 @@ import {
 
 export const PURCHASE_ROJMEL_TYPE = {
   item: '01',
-  labour: '02',
-  tax: '03',
-  tcs: '04',
-  tds: '05',
-  hallmark: '06',
-  hallmarkTax: '07',
-  party: '08',
-  cheque: '09',
-  card: '10',
-  kasar: '11',
-  discount: '12',
-  roundOff: '13',
-  metal: '14',
-  silver: '15',
-  uaeOther: '16',
-  uaeLabour: '17',
-  otherTax: '18',
+  itemOnly: '02',
+  labour: '03',
+  uaeOther: '04',
+  uaeLabour: '05',
+  tax: '06',
+  tcs: '07',
+  tds: '08',
+  otherTax: '09',
+  uaeHallmarkTax: '10',
+  hallmark: '11',
+  hallmarkTax: '12',
+  party: '13',
+  cheque: '14',
+  card: '15',
+  kasar: '16',
+  discount: '17',
+  roundOff: '18',
   unfixedMetal: '19',
+  metal: '20',
+  silver: '21',
 } as const;
 export type PurchaseRojmelRowType =
   (typeof PURCHASE_ROJMEL_TYPE)[keyof typeof PURCHASE_ROJMEL_TYPE];
@@ -124,7 +121,7 @@ export function buildPurchaseRojmel(
     const amount = itemAmount + (combined ? (line.labourAmount ?? 0) + (line.otherAmount ?? 0) : 0);
     if (!amount) continue;
     rows.push({
-      ...make(types.item, line.lineNo),
+      ...make(combined ? types.item : types.itemOnly, line.lineNo),
       AC_CODE: line.revenueAc,
       LD_CODE: ctx.partyCode,
       AC_NAME: combined ? ctx.partyName : '',
@@ -169,7 +166,7 @@ export function buildPurchaseRojmel(
   }
   // :146 (UAE) and :153: the hallmark tax names the tax account (E.AC_NAME).
   money(
-    types.hallmarkTax,
+    options.uae ? types.uaeHallmarkTax : types.hallmarkTax,
     options.hallmarkTaxAccount,
     num(header.HM_TAX_AMT),
     false,
