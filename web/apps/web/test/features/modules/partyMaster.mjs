@@ -319,7 +319,6 @@ const FULL = {
   'Gst No': '27abcde1234f1z5',
   'Gst Type': 'I',
   'Pan No': 'abcde1234f',
-  'Lcs No': 'lcs-77',
   State: 'maharashtra',
   District: 'surat',
   'Birth Date': '15/08/1990',
@@ -439,7 +438,7 @@ export const partyMaster = {
             'Gst No',
             'Gst Type',
             'Pan No',
-            'Lcs No',
+            // U267: the Lite screen has no Lcs No box (Q-party-3-desk.png).
             'State',
             'District',
             'Main Ac',
@@ -503,7 +502,8 @@ export const partyMaster = {
             gst: '27ABCDE1234F1Z5',
             gst_type: 'I',
             pan: 'ABCDE1234F',
-            lcs: 'LCS-77',
+            // U267: no Lcs No box on the Lite screen, so a new party saves none.
+            lcs: '',
             state: 'MAHARASHTRA',
             district: 'SURAT',
             main_ac: '',
@@ -1592,7 +1592,7 @@ export const partyMaster = {
             ['', 'Gst No'],
             ['27AAAAA0000A1Z5', 'Gst Type'],
             ['', 'Pan No'],
-            ['', 'Lcs No'],
+            // U267: Pan No goes straight on to State, as on the Lite desktop.
             ['', 'State'],
             ['', 'District'],
             ['', 'Main Ac'],

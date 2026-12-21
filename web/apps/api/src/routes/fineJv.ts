@@ -36,7 +36,7 @@ export interface FineJvRouteHelpers {
   standardDocumentCopy: (raw: unknown, reply: FastifyReply) => string | null | undefined;
 }
 
-/** One TR_CONTRA grid row: Cr/Dr (column 1), account (2), description (4) and its fine (5 or 6). */
+/** One TR_CONTRA grid row: Cr/Dr (column 1), account (2), its name (3), description (4) and its fine (5 or 6). */
 const FINE_JV_LINE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -44,6 +44,8 @@ const FINE_JV_LINE_SCHEMA = {
   properties: {
     crdr: { type: 'string', enum: ['DR', 'CR'] },
     acCode: { type: 'string', minLength: 1, maxLength: 8 },
+    // U264: the Ac Name cell (column 3), saved as CONTRA_DATA.AC_NAME (TR_CONTRA.cs:2783, :2835), as on Contra.
+    acName: { type: 'string', maxLength: 50 },
     // CONTRA_DATA.IT_DESC is varchar(150).
     itDesc: { type: 'string', maxLength: 150 },
     fine: { type: 'number', exclusiveMinimum: 0 },

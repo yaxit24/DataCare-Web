@@ -29,7 +29,7 @@ export const keyCases = [
     'keyboard.enter-only-entry',
     'T17',
     'mutation',
-    'TR_CONTRA.cs:3247-3281 (mVchDate_KeyDown): Enter in the date enters grid row 1, column 1 (Cr/Dr), and a date SetDate refuses keeps the cursor; :2032-2075 Enter walks Cr/Dr, AcCode, Ac Name, It Desc and the amount, and the last amount adds the next row at its AcCode; :1126-1143 Day and Time (TabIndex 1132, 1133) are never a stop; :2974-2991 Esc goes to Employee. A whole voucher is typed with Enter only. At 1366x768.',
+    'TR_CONTRA.cs:3247-3281 (mVchDate_KeyDown): Enter in the date enters grid row 1, column 1 (Cr/Dr), and a date SetDate refuses keeps the cursor; :2032-2075 Enter walks Cr/Dr, AcCode, Ac Name, It Desc, CrAmt and DrAmt (the 0.00 of the other side included, U264), and DrAmt of the last row adds the next row at its AcCode; :1126-1143 Day and Time (TabIndex 1132, 1133) are never a stop; :2974-2991 Esc goes to Employee. A whole voucher is typed with Enter only. At 1366x768.',
     async (ctx) => {
       const { page } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
@@ -80,9 +80,12 @@ export const keyCases = [
       assert.equal(await label(page, 'Account row 1').inputValue(), 'BANK');
       await enterTo(page, 'Narration row 1');
       await page.keyboard.type('enter only');
+      // U264: a DR row stops on its read-only CrAmt (0.00) first, then on DrAmt (TR_CONTRA.cs:2032-2038, :2070-2075).
+      await enterTo(page, 'CrAmt row 1');
+      assert.equal(await label(page, 'CrAmt row 1').inputValue(), '0.00');
       await enterTo(page, 'Amount row 1');
       await page.keyboard.type('2500');
-      // Row 1 is DR, so its amount is the DrAmt cell and Enter goes on to row 2's account (:2055).
+      // Row 1 is DR, so its amount is the DrAmt cell and Enter goes on to row 2's account (:2061-2067).
       await enterTo(page, 'Account row 2');
       await typeAccount(page, 2, 'CASH');
       await enterTo(page, 'Name row 2');
@@ -90,7 +93,9 @@ export const keyCases = [
       await enterTo(page, 'Narration row 2');
       await enterTo(page, 'Amount row 2');
       await page.keyboard.type('2500');
-      // The last amount adds row 3, and the cursor starts at its AcCode.
+      // U264: a CR row's amount is CrAmt; Enter goes on to its read-only DrAmt, and DrAmt of the last row adds row 3 at
+      // its AcCode (:2044-2060).
+      await enterTo(page, 'DrAmt row 2');
       await enterTo(page, 'Account row 3');
       // Esc commits the cell and goes to Employee (:2978-2991).
       await page.keyboard.press('Escape');

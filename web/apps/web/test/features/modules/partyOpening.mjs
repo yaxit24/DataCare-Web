@@ -1799,5 +1799,54 @@ export const partyOpening = {
         }
       },
     ),
+    C(
+      'u268.enter-walks-the-cr-dr-lists',
+      'T17',
+      'mutation',
+      'U268: nOpAmt, nOpGoldFine and nOpSilverFine send Tab on Enter (TR_AC_OPBL.cs:3101-3150); cboAmt and cboGold send Tab (:3152-3170), and cboSilver enables and focuses Save (:3172-3181). So Enter walks Opening Amount > Cr/Dr > Opening Gold Fine > Cr/Dr > Opening Silver Fine > Cr/Dr > Save. At 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await removeOpening(page);
+        await openScreen(page);
+        await pickParty(page, PARTY.code);
+        await page.locator('#opening-amount').focus();
+        await page.keyboard.type('500');
+        const walk = ['opening-amount'];
+        for (const name of [
+          'Opening Amount Cr or Dr',
+          'opening-gold',
+          'Opening Gold Fine Cr or Dr',
+          'opening-silver',
+          'Opening Silver Fine Cr or Dr',
+          'Save',
+        ]) {
+          if (name === 'opening-gold') {
+            await page.keyboard.press('Enter');
+            await focusIs(page, name);
+            await page.keyboard.type('8.797');
+          } else {
+            await page.keyboard.press('Enter');
+            await focusIs(page, name);
+          }
+          walk.push(name);
+        }
+        await ctx.shot(page, 'walk');
+        const response = await save(page, () => page.keyboard.press('Enter'));
+        assert.equal(response.status(), 200, await response.text());
+        await page.getByText('Data Are Saved.', { exact: true }).waitFor();
+        const rows = await opData(ctx);
+        try {
+          return {
+            observation: `Enter walk ${walk.join(' > ')}; saved by Enter on Save`,
+            expected: 'the desktop walk through the three Cr/Dr lists to Save',
+            database: { opData: rows },
+            downstream: { walk },
+          };
+        } finally {
+          await removeOpening(page);
+        }
+      },
+    ),
   ],
 };

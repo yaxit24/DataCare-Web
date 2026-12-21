@@ -15,7 +15,7 @@ import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { useVoucherPrint, VoucherPrintPanel } from '../../../../components/VoucherPrintPanel';
 import { todayLocal } from '../../../../lib/localDate';
 import { focusLabel, rowOfFocus } from '../../../../lib/gridFocus';
-import { contraTyped, plainEnter } from '../../../../lib/contraKeys';
+import { contraTyped, fineEnter, plainEnter, type FineColumn } from '../../../../lib/contraKeys';
 import { numberAfterSave } from '../../../../lib/cashBankEntry';
 import { useNextVoucherNo } from '../../../../lib/cashBankNextNumber';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
@@ -285,8 +285,13 @@ export default function ContraPage() {
     }
   }
 
-  /** Enter in an amount cell (TR_CONTRA.cs:2032-2059): a zero amount keeps the focus; otherwise go on to the next row. */
-  function amountKey(e: React.KeyboardEvent<HTMLInputElement>, i: number) {
+  /**
+   * Enter in an amount cell (TEXT_ENTRY_KeyDown, TR_CONTRA.cs:2032-2068), the same rule as Fine Jv's fine cells (lib/contraKeys
+   * fineEnter): every row walks CrAmt then DrAmt, the other side's cell being a read-only 0.00 the cursor still stops in (U264);
+   * the row's own cell holding zero keeps the focus (:2033-2043); DrAmt of the last row adds a row (:2044-2060) and DrAmt
+   * of another row goes to the next row's account (:2061-2067).
+   */
+  function amountKey(e: React.KeyboardEvent<HTMLInputElement>, i: number, column: FineColumn) {
     if (e.ctrlKey && e.key.toLowerCase() === 'd') {
       e.preventDefault();
       blankRowAt(i);
@@ -294,8 +299,20 @@ export default function ContraPage() {
     }
     if (!plainEnter(e)) return;
     e.preventDefault();
-    if (n(rows[i]!.amount) === 0) return;
-    if (i === rows.length - 1) addRow();
+    const side = sideOf(firstSide, i);
+    const action = fineEnter({
+      side,
+      column,
+      value: n(rows[i]!.amount),
+      lastRow: i === rows.length - 1,
+    });
+    if (action === 'stay') return;
+    if (action === 'advance') {
+      // On to DrAmt of the same row: the row's own amount (a DR row) or the read-only 0.00 (a CR row).
+      focusLabel(side === 'DR' ? `Amount row ${i + 1}` : `DrAmt row ${i + 1}`);
+      return;
+    }
+    if (action === 'append') addRow();
     window.setTimeout(() => focusLabel(`Account row ${i + 2}`), 0);
   }
 
@@ -399,6 +416,7 @@ export default function ContraPage() {
             <tbody onFocusCapture={(e) => rowOfFocus(e.target, setActiveRow)}>
               {rows.map((r, i) => {
                 const side = sideOf(firstSide, i);
+                const ownColumn: FineColumn = side === 'CR' ? 'cr' : 'dr';
                 const amountInput = (
                   <input
                     aria-label={`Amount row ${i + 1}`}
@@ -411,7 +429,18 @@ export default function ContraPage() {
                         ? setRow(i, { amount: String(cell(r.amount)) })
                         : undefined
                     }
-                    onKeyDown={(e) => amountKey(e, i)}
+                    onKeyDown={(e) => amountKey(e, i, ownColumn)}
+                    style={{ width: 120, textAlign: 'right' }}
+                  />
+                );
+                // The other side's cell: read-only 0.00, but a stop of the Enter walk (TR_CONTRA.cs:1643-1661, :2070-2075; U264).
+                const zeroCell = (column: FineColumn) => (
+                  <input
+                    aria-label={`${column === 'cr' ? 'CrAmt' : 'DrAmt'} row ${i + 1}`}
+                    value="0.00"
+                    readOnly
+                    className="muted"
+                    onKeyDown={(e) => amountKey(e, i, column)}
                     style={{ width: 120, textAlign: 'right' }}
                   />
                 );
@@ -479,10 +508,10 @@ export default function ContraPage() {
                       />
                     </td>
                     <td className="num" data-cell={`cr-${i + 1}`}>
-                      {side === 'CR' ? amountInput : <span className="muted">0.00</span>}
+                      {side === 'CR' ? amountInput : zeroCell('cr')}
                     </td>
                     <td className="num" data-cell={`dr-${i + 1}`}>
-                      {side === 'DR' ? amountInput : <span className="muted">0.00</span>}
+                      {side === 'DR' ? amountInput : zeroCell('dr')}
                     </td>
                     <td>
                       {rows.length > 2 && (
