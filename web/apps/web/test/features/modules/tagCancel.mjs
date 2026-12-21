@@ -1854,5 +1854,53 @@ export const tagCancel = {
         return { observation: 'no developer wording', expected: 'title and form only' };
       },
     ),
+    C(
+      'u266.typed-tag-moves-to-next-row',
+      'T17',
+      'mutation',
+      'U266, TEXT_ENTRY_KeyDown col 1 (TR_TAG_CAN.cs:3958-4050): a tag typed into TagNo and left with Enter fills the row and, on the last row, adds a row and puts the cursor in its TagNo (mSG.Col = 1); the save writes the tag out (ITM_SIGN -, :5144). At 1366x768.',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const page = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.getByLabel('TagNo line 1', { exact: true }).focus();
+        await page.keyboard.type(t.tag);
+        await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === '/api/stock/tag-cancel/source'),
+          page.keyboard.press('Enter'),
+        ]);
+        await waitFocusLabel(page, 'TagNo line 2');
+        assert.equal(
+          await page.getByLabel('ItCode line 1', { exact: true }).inputValue(),
+          ITEMS.gold.code,
+        );
+        await ctx.shot(page, 'after-tag');
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              r.request().method() === 'POST' &&
+              new URL(r.url()).pathname === '/api/stock/tag-cancel',
+          ),
+          page.getByTestId('tag-cancel-save').click(),
+        ]);
+        assert.equal(response.status(), 201, await response.text());
+        const { voucherNo } = await response.json();
+        const rows = await ctx.rows(
+          `SELECT "TAG_NO" tag FROM "BAR_CAN_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+          BOOK,
+          voucherNo,
+        );
+        assert.deepEqual(
+          rows.map((r) => r.tag),
+          [t.tag],
+        );
+        return {
+          observation: `${t.tag} typed and Enter: row filled, cursor in TagNo line 2; saved ${voucherNo}`,
+          expected: "the row filled and the cursor on the next row's TagNo",
+          database: { rows },
+          downstream: { focus: 'TagNo line 2' },
+        };
+      },
+    ),
   ],
 };

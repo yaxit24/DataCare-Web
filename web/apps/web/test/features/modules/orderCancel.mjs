@@ -499,7 +499,7 @@ export const orderCancel = {
       'lookup.pending-orders-help',
       'T04',
       'read-only',
-      'The OrdNo help lists PartyName, AcCode, VchNo, OrderDt, Amount (ADV_AMT) and AdjAmt (what is used) for the orders with advance still open, by date and number (:2499-2526); an order with nothing open is not offered; Esc leaves the cell as it was.',
+      'The OrdNo help lists PartyName, AcCode, VchNo, OrderDt, Amount (ADV_AMT), AdjAmt (what is used), Year and Book (U263) for the orders with advance still open, by date and number (:2499-2526); an order with nothing open is not offered; Esc leaves the cell as it was.',
       async (ctx) => {
         const { page } = await ctx.session();
         const open = await createOrder(page, { customer: OTHER.code, advance: 2500 });
@@ -516,6 +516,9 @@ export const orderCancel = {
           'Order Dt',
           'Amount',
           'AdjAmt',
+          // U263: YearL and BookL (TR_SL_ORD_ADJ.cs:2523).
+          'Year',
+          'Book',
         ]);
         await label(page, 'Search pending orders').fill(OTHER.code);
         const listed = await help
@@ -1297,7 +1300,7 @@ export const orderCancel = {
       'keyboard.reference-workflow',
       'T17',
       'mutation',
-      'tVchNo Enter -> mVchDate (:3951-3977), mVchDate Enter -> grid OrdNo (:3985-4012); TEXT_ENTRY_KeyDown Enter on a blank OrdNo opens the help (:2499), then It Desc, AdjAmt (0 stays, :2733), KsarAmt, PaiidAc, and the last cell opens the next row (:2808-2826); Alt+S saves. At 1366x768.',
+      'tVchNo Enter -> mVchDate (:3951-3977), mVchDate Enter -> grid OrdNo (:3985-4012); TEXT_ENTRY_KeyDown Enter on a blank OrdNo opens the help (:2499), then every cell is a stop (U263: Col + 1 at :2774-2779): AcCode, Ac Name, It Desc, OrdAmt, AdjAmt (0 stays, :2733), KsarAmt, PaidAmt, PaiidAc, Paid Ac Name, and the last cell opens the next row (:2740-2758); Alt+S saves. At 1366x768.',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -1316,27 +1319,45 @@ export const orderCancel = {
         await page.keyboard.type(ordNo);
         await page.locator(`tr[data-order="${ordNo}"]`).first().waitFor();
         await page.keyboard.press('Enter');
-        await page.waitForFunction(
-          () => document.activeElement?.getAttribute('aria-label') === 'It Desc row 1',
-        );
+        const at = (name) =>
+          page.waitForFunction(
+            (want) => document.activeElement?.getAttribute('aria-label') === want,
+            name,
+            { timeout: 5000 },
+          );
+        const walk = [];
+        // U263: the pick goes on to AcCode (case 1 breaks to Col + 1), and the read-only cells are stops.
+        await at('AcCode row 1');
+        walk.push('AcCode row 1');
+        await page.keyboard.press('Enter');
+        await at('Ac Name row 1');
+        walk.push('Ac Name row 1');
+        await page.keyboard.press('Enter');
+        await at('It Desc row 1');
+        walk.push('It Desc row 1');
         await page.keyboard.type('KEYBOARD CANCEL');
         await page.keyboard.press('Enter');
-        await page.waitForFunction(
-          () => document.activeElement?.getAttribute('aria-label') === 'AdjAmt row 1',
-        );
+        await at('OrdAmt row 1');
+        walk.push('OrdAmt row 1');
         await page.keyboard.press('Enter');
-        await page.waitForFunction(
-          () => document.activeElement?.getAttribute('aria-label') === 'KsarAmt row 1',
-        );
+        await at('AdjAmt row 1');
+        walk.push('AdjAmt row 1');
+        await page.keyboard.press('Enter');
+        await at('KsarAmt row 1');
+        walk.push('KsarAmt row 1');
         await page.keyboard.type('7');
         await page.keyboard.press('Enter');
-        await page.waitForFunction(
-          () => document.activeElement?.getAttribute('aria-label') === 'PaiidAc row 1',
-        );
+        await at('PaidAmt row 1');
+        walk.push('PaidAmt row 1');
         await page.keyboard.press('Enter');
-        await page.waitForFunction(
-          () => document.activeElement?.getAttribute('aria-label') === 'OrdNo row 2',
-        );
+        await at('PaiidAc row 1');
+        walk.push('PaiidAc row 1');
+        await page.keyboard.press('Enter');
+        await at('Paid Ac Name row 1');
+        walk.push('Paid Ac Name row 1');
+        await page.keyboard.press('Enter');
+        await at('OrdNo row 2');
+        walk.push('OrdNo row 2');
         await ctx.shot(page, 'keyboard');
         const [response] = await Promise.all([
           page.waitForResponse(
@@ -1351,11 +1372,26 @@ export const orderCancel = {
           [row.ord, row.adj, row.kasar, row.paid, row.desc],
           [ordNo, 777, 7, 770, 'KEYBOARD CANCEL'],
         );
+        // U263: CLEAR_DATA ends in tVchNo.Focus() (TR_SL_ORD_ADJ.cs:3181): the cursor is in Vch No with the next number.
+        await page.waitForFunction(
+          (taken) => {
+            const el = document.activeElement;
+            return el?.id === 'order-cancel-vch-no' && el.value && Number(el.value) > Number(taken);
+          },
+          vchNo,
+          { timeout: 8000 },
+        );
+        const next = await box.inputValue();
+        const selected = await box.evaluate(
+          (el) => el.selectionStart === 0 && el.selectionEnd === el.value.length,
+        );
+        assert.ok(selected, 'the next number is selected');
+        await ctx.shot(page, 'after-save');
         return {
-          observation: `keyboard only: voucher ${vchNo} for order ${ordNo}, kasar 7, paid 770`,
-          expected: 'the desktop Enter flow and Alt+S',
+          observation: `keyboard only: ${walk.join(' > ')}; voucher ${vchNo} for order ${ordNo}, kasar 7, paid 770; then the cursor in Vch No on ${next}`,
+          expected: 'the desktop Enter walk over every cell, Alt+S, and the cursor back in Vch No',
           database: { row },
-          downstream: { focusAfterPaidAc: 'OrdNo row 2' },
+          downstream: { walk, focusAfterSave: 'order-cancel-vch-no', next },
         };
       },
     ),
@@ -1630,6 +1666,49 @@ export const orderCancel = {
         return {
           observation: `customer opening ${open} before saving, ${reopened} on reopening ${saved}`,
           expected: 'Cr minus Dr before the voucher time',
+        };
+      },
+    ),
+    C(
+      'help.u263-year-book-columns',
+      'T17',
+      'read-only',
+      'U263: the pending-orders help lists PartyName, AcCode, VchNo, OrderDt, Amount, AdjAmt, Year and Book (SELECT ... A.CO_YEAR AS YearL, A.CO_BOOK as BookL, TR_SL_ORD_ADJ.cs:2523; widths :2526-2534). At 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const ordNo = await createOrder(page, { advance: 321 });
+        await openCancel(page);
+        const cell = label(page, 'OrdNo row 1');
+        await cell.focus();
+        await cell.press('Enter');
+        const help = page.getByRole('dialog', { name: 'Pending orders' });
+        await help.waitFor();
+        const headers = (await help.locator('thead th').allInnerTexts()).map((t) => t.trim());
+        assert.deepEqual(headers, [
+          'Party Name',
+          'AcCode',
+          'VchNo',
+          'Order Dt',
+          'Amount',
+          'AdjAmt',
+          'Year',
+          'Book',
+        ]);
+        await label(page, 'Search pending orders').fill(ordNo);
+        const row = help.locator(`tr[data-order="${ordNo}"]`).first();
+        await row.waitFor();
+        const cells = (await row.locator('td').allInnerTexts()).map((t) => t.trim());
+        const [order] = await ctx.rows(
+          `SELECT "CO_YEAR" y, "CO_BOOK" b FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2 AND "CO_BOOK"=$3`,
+          ordNo,
+          ORDER_BOOK,
+        );
+        assert.deepEqual(cells.slice(6), [order.y, order.b]);
+        await ctx.shot(page, 'help');
+        return {
+          observation: `columns ${headers.join(', ')}; order ${ordNo} shows Year ${cells[6]} Book ${cells[7]}`,
+          expected: 'eight columns with the order year and book as SL_ORD_DATA holds them',
         };
       },
     ),

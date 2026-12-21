@@ -111,7 +111,22 @@ async function save(page, trigger) {
     ),
     trigger ? trigger() : page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
+  if (response.ok()) await closePrintMenu(page);
   return response;
+}
+/**
+ * U265: a good Save clears the form and opens the print choice (TR_TAG_OPBL.cs:11133-11138); Exit closes it without a
+ * print, so a case that goes on with the screen starts from the cleared form.
+ */
+async function closePrintMenu(page) {
+  const menu = page.getByRole('dialog', { name: 'Print Menu' });
+  try {
+    await menu.waitFor({ timeout: 5000 });
+  } catch {
+    return;
+  }
+  await menu.getByRole('button', { name: 'Exit', exact: true }).click();
+  await menu.waitFor({ state: 'detached' });
 }
 async function enter(page, tags, { tagGen = false, stockItem } = {}) {
   await openScreen(page, { tagGen });
@@ -1314,6 +1329,104 @@ export const tagOpening = {
           expected: 'the desktop refusal while sold; the opening deletes once the sale is gone',
           database: { sold, openingWhileSold: still },
           downstream: { sale: saleNo, openingDeleted: true },
+        };
+      },
+    ),
+    C(
+      'u265.date-enter-and-save-clears',
+      'T17',
+      'mutation',
+      'U265: mVchDate_KeyDown sends Tab after a good date (TR_TAG_OPBL.cs:11928-11935) to It Type (cboItType, TabIndex 2); cboItType_KeyDown (:12561-12597) enters grid row 1 at ItCode on Tag Opening and tabs on to the stock item code (tItCode, TabIndex 4) on Only Tag Entry. BtnSave_Click keeps CurPrnVch, runs CLEAR_DATA and calls BtnPrint_Click (:11133-11138): next Vch No, an empty grid, and the print choice MS_PRINT (:11330). At 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const at = (name) =>
+          page.waitForFunction(
+            (want) => document.activeElement?.getAttribute('aria-label') === want,
+            name,
+            { timeout: 5000 },
+          );
+        // Only Tag Entry: Vch No > Date > It Type > Stock Item Code.
+        await openScreen(page, { tagGen: true });
+        await page.getByLabel('Voucher No', { exact: true }).focus();
+        await page.keyboard.press('Enter');
+        await at('Date');
+        await page.keyboard.press('Enter');
+        await at('Item Type');
+        await page.keyboard.press('Enter');
+        await at('Stock Item Code');
+        // Tag Opening: Vch No > Date > It Type > grid ItCode.
+        await openScreen(page);
+        await page.getByLabel('Voucher No', { exact: true }).focus();
+        await page.keyboard.press('Enter');
+        await at('Date');
+        await page.keyboard.press('Enter');
+        await at('Item Type');
+        await page.keyboard.press('Enter');
+        await at('Item code row 1');
+        await fillTag(page, 1, { gross: '4.000' });
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              r.request().method() === 'POST' &&
+              new URL(r.url()).pathname === '/api/stock/tag-opening',
+          ),
+          page.getByRole('button', { name: 'Save', exact: true }).click(),
+        ]);
+        const body = await response.json();
+        assert.equal(response.status(), 201, JSON.stringify(body));
+        const first = pad(body.vchNo);
+        const menu = page.getByRole('dialog', { name: 'Print Menu' });
+        await menu.waitFor();
+        const box = await menu.boundingBox();
+        assert.ok(box && box.y < 768, 'the print choice is seen at 1366x768');
+        for (const copy of ['Original', 'Duplicate', 'Triplicate'])
+          await menu.getByLabel(copy).waitFor();
+        assert.equal(
+          await page.getByTestId('tag-opening-loaded').count(),
+          0,
+          'no voucher stays open',
+        );
+        assert.equal(await page.getByLabel('Item code row 1', { exact: true }).inputValue(), '');
+        await ctx.shot(page, 'after-save');
+        await menu.getByRole('button', { name: 'Exit', exact: true }).click();
+        const vch = page.getByLabel('Voucher No', { exact: true });
+        await page.waitForFunction(
+          (taken) => {
+            const el = document.querySelector('[aria-label="Voucher No"]');
+            return document.activeElement === el && Number(el.value) > Number(taken);
+          },
+          first,
+          { timeout: 8000 },
+        );
+        const next = await vch.inputValue();
+        // A second Save makes a second voucher, not an edit of the first.
+        await fillTag(page, 1, { gross: '3.000' });
+        const second = await save(page);
+        const secondBody = await second.json();
+        assert.equal(second.status(), 201, JSON.stringify(secondBody));
+        assert.notEqual(pad(secondBody.vchNo), first);
+        const rows = await ctx.rows(
+          `SELECT "VCH_NO" v, count(*)::int n FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO" IN ($3,$4)
+            GROUP BY "VCH_NO" ORDER BY "VCH_NO"`,
+          OPEN_BOOK,
+          first,
+          pad(secondBody.vchNo),
+        );
+        assert.deepEqual(
+          rows.map((r) => r.n),
+          [1, 1],
+        );
+        // The tag vouchers are removed again, so later modules list only their own (Tag Print's voucher help).
+        for (const vchNo of [pad(secondBody.vchNo), first]) {
+          const removed = await removeVoucher(page, vchNo);
+          assert.equal(removed.status(), 200, await removed.text());
+        }
+        return {
+          observation: `Date > It Type > ItCode (Only Tag Entry: > Stock Item Code); saved ${first}, cleared to ${next} with the print choice; second save ${pad(secondBody.vchNo)}`,
+          expected: 'the desktop Enter walk from the date, CLEAR_DATA and MS_PRINT after Save',
+          database: { rows },
+          downstream: { next, second: pad(secondBody.vchNo) },
         };
       },
     ),

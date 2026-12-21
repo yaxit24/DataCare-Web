@@ -1963,5 +1963,54 @@ export const stockAdjust = {
         }
       },
     ),
+    C(
+      'u266.typed-tag-fills-sign-and-moves-on',
+      'T17',
+      'mutation',
+      "U266, TEXT_ENTRY_KeyDown col 1 (TR_TAG_CAN.cs:3958-4050): a tag typed into TagNo and left with Enter fills the row, writes Sign '-' (:3980-3982) and, on the last row, adds a row and puts the cursor in its TagNo (mSG.Col = 1, CommPassAdd). Tag Cancel takes the same path. At 1366x768.",
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const other = await seedTag(ctx);
+        const { page } = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await cell(page, 'TagNo', 1).focus();
+        await page.keyboard.type(t.tag);
+        await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === `${API}/source`),
+          page.keyboard.press('Enter'),
+        ]);
+        await waitFocus(page, 'TagNo line 2');
+        assert.equal(await cell(page, 'ItCode', 1).inputValue(), ITEMS.gold.code);
+        assert.equal(await cell(page, 'Sign', 1).inputValue(), '-', "a found tag writes Sign '-'");
+        await ctx.shot(page, 'after-tag');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const { voucherNo } = await response.json();
+        const lines = await adjRows(ctx, voucherNo);
+        assert.deepEqual(
+          lines.map((l) => [l.sr, l.tag, l.sign]),
+          [[1, t.tag, '-']],
+        );
+        // Tag Cancel: the same fill moves the cursor to the next row's TagNo.
+        await page.goto('/txn/tag-cancel');
+        await page.getByRole('heading', { name: 'Tag Cancel', exact: true }).waitFor();
+        const vchNo = page.getByLabel('Vch No', { exact: true });
+        for (let i = 0; i < 100 && !(await vchNo.inputValue()); i++) await page.waitForTimeout(100);
+        await cell(page, 'TagNo', 1).focus();
+        await page.keyboard.type(other.tag);
+        await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === '/api/stock/tag-cancel/source'),
+          page.keyboard.press('Enter'),
+        ]);
+        await waitFocus(page, 'TagNo line 2');
+        assert.equal(await cell(page, 'ItCode', 1).inputValue(), ITEMS.gold.code);
+        return {
+          observation: `Stock Adjust: ${t.tag} filled, Sign '-', cursor in TagNo line 2, saved ${voucherNo}; Tag Cancel: ${other.tag} filled, cursor in TagNo line 2`,
+          expected: "the row filled, Sign '-', the cursor on the next row's TagNo",
+          database: { lines },
+          downstream: { tagCancelFocus: 'TagNo line 2' },
+        };
+      },
+    ),
   ],
 };

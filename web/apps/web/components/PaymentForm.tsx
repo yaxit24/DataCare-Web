@@ -108,6 +108,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const [mlines, setMlines] = useState<MLine[]>(() => [blankLine(vchDate)]);
   // The grid row whose Chq Ac Name / Bank Name boxes are shown (TR_CASH MSG_RowColChange, :3718-3726).
   const [activeRow, setActiveRow] = useState(0);
+  // U262: the party whose balance the grid's LOpAmt label shows (TR_CASH.cs:2275-2289, :2786-2804; blank after CLEAR_DATA :2664).
+  const [gridBalanceAc, setGridBalanceAc] = useState('');
   // CASH_DATA.IT_DESC of a single-party voucher: the row's Remark (TR_CASH.cs:3040, grid column 9).
   const [narration, setNarration] = useState('');
   // The bank book layout shows the cheque, clearing date and charges cells (TR_CASH.cs:1754-1772).
@@ -235,6 +237,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     setClrDate(todayLocal());
     setMlines([blankLine(todayLocal())]);
     setActiveRow(0);
+    setGridBalanceAc('');
     setLoadedVch('');
     setLockDate('');
     setUserDelete(false);
@@ -267,6 +270,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       const grid = linesFromVoucher(rows);
       if (grid.length) setMlines(grid);
       setActiveRow(0);
+      // DISPLAY_DATA shows row 1's party balance in LOpAmt (TR_CASH.cs:2786-2804).
+      setGridBalanceAc(grid[0]?.partyAc ?? '');
       setPartyAc(String(d.partyAc ?? d.acCode ?? ''));
       setPartyName(String(d.partyName ?? d.acName ?? ''));
       setAmount(String(d.amount ?? d.recAmt ?? d.totAmt ?? ''));
@@ -677,6 +682,12 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               activeRow={activeRow}
               onActiveRow={setActiveRow}
               onKeyDown={handleGridKey}
+              balanceAc={gridBalanceAc}
+              onBalanceAc={setGridBalanceAc}
+              vchDate={vchDate}
+              // As Contra and Order Cancel: a reopened voucher reads before its saved clock; a new one sends the date alone
+              // and the server completes it with the business clock it will stamp (desktop-adaptations, Account balance label).
+              vchTime={loadedVch ? entry.time : ''}
             />
             <button
               type="button"

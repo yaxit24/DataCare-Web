@@ -152,7 +152,9 @@ const COMPANY_ROWS: Box[][] = [
       ],
     }),
   ],
-  [box('panNo', 'Pan No', 220, { max: 20 }), box('lcsNo', 'Lcs No', 107, { max: 15 })],
+  // U267 (C5-21): the running Lite desktop has no Lcs No box (Q-party-3-desk.png: Pan No runs the full row, then State),
+  // though the source's resx places tLcsNo at TabIndex 17; the web keeps the field's value but draws no box and no stop.
+  [box('panNo', 'Pan No', 391, { max: 20 })],
   [box('state', 'State', 391, { max: 20, combo: 'states' })],
   [
     box('district', 'District', 220, { max: 21, combo: 'districts' }),
@@ -198,7 +200,6 @@ const COMPANY_ORDER: Stop[] = [
   'gstNo',
   'gstType',
   'panNo',
-  'lcsNo',
   'state',
   'district',
   'mainAcCode',
@@ -232,6 +233,8 @@ const OTHER_ORDER: Stop[] = [
 const ALL_BOXES = [...COMPANY_ROWS.flat(), ...OTHER_ROWS.flat()];
 const TEXT_KEYS: TextKey[] = [
   ...ALL_BOXES.map((b) => b.key),
+  // Read and sent back unchanged: no box on the Lite screen (U267).
+  'lcsNo',
   'amtLimit',
   'goldLimit',
   'silverLimit',

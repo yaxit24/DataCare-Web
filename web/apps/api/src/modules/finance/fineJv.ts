@@ -96,6 +96,11 @@ async function withDesktopLockText<T>(work: () => Promise<T>): Promise<T> {
 export interface FineJvLine {
   crdr: 'DR' | 'CR' | string;
   acCode: string;
+  /**
+   * U264: the Ac Name cell as typed or as the pick filled it (column 3, saved as AC_NAME, TR_CONTRA.cs:2783, :2835). Omitted
+   * or blank: the saved row's name for an unchanged account, else the AC_MAST name.
+   */
+  acName?: string;
   /** Omitted on an edit: keep the description the matching saved row carries. */
   itDesc?: string;
   fine: number;
@@ -130,7 +135,7 @@ export interface FineJvGridLine {
 }
 
 type SourceRow = Record<string, unknown>;
-type Line = { crdr: 'DR' | 'CR'; acCode: string; itDesc?: string; fine: number };
+type Line = { crdr: 'DR' | 'CR'; acCode: string; acName?: string; itDesc?: string; fine: number };
 
 /** Fine weights are 0.000 on the desktop grid (TR_CONTRA.cs:1509-1512, :1689-1692). */
 const r3 = (n: number) => round(n, 3);
@@ -176,6 +181,8 @@ export function fineJvLines(raw: unknown): Line[] {
       return {
         crdr,
         acCode: text(line?.acCode),
+        // U264: the name cell is saved as the grid holds it; a picked name is the master's own text (TR_CONTRA.cs:1974).
+        ...(text(line?.acName) ? { acName: String(line.acName).slice(0, 50) } : {}),
         // U107: a description is held as the form's KeyPress holds it (TR_CONTRA.cs:2621-2633).
         itDesc:
           line?.itDesc === undefined || line?.itDesc === null
@@ -297,7 +304,8 @@ async function resolveGridTx(
     return {
       crdr: line.crdr,
       acCode: line.acCode,
-      acName: prior ? prior.acName : (master ?? ''),
+      // U264: a name the grid sends is the one saved (mSG[row, 3], TR_CONTRA.cs:2783, :2835).
+      acName: line.acName ?? (prior ? prior.acName : (master ?? '')),
       itDesc: line.itDesc ?? prior?.itDesc ?? '',
       fine: line.fine,
     };

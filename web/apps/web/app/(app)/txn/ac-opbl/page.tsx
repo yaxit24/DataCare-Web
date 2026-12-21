@@ -108,11 +108,14 @@ function SignSelect({
   value,
   onChange,
   disabled,
+  onEnter,
 }: {
   label: string;
   value: CrDr;
   onChange: (v: CrDr) => void;
   disabled?: boolean;
+  /** U268: where Enter goes (cboAmt / cboGold send Tab, cboSilver focuses Save: TR_AC_OPBL.cs:3152-3181). */
+  onEnter: () => void;
 }) {
   return (
     <select
@@ -120,6 +123,11 @@ function SignSelect({
       value={value}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value as CrDr)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+        e.preventDefault();
+        onEnter();
+      }}
     >
       <option value="C">Cr</option>
       <option value="D">Dr</option>
@@ -342,6 +350,7 @@ export default function PartyOpeningPage() {
                 value={signOf(totals.amount, form.sign)}
                 disabled={fromBills}
                 onChange={(v) => set('sign', v)}
+                onEnter={() => document.getElementById('opening-gold')?.focus()}
               />
             </div>
           </div>
@@ -364,6 +373,7 @@ export default function PartyOpeningPage() {
                 value={signOf(totals.goldFine, form.goldSign)}
                 disabled={fromBills}
                 onChange={(v) => set('goldSign', v)}
+                onEnter={() => document.getElementById('opening-silver')?.focus()}
               />
             </div>
           </div>
@@ -386,6 +396,7 @@ export default function PartyOpeningPage() {
                 value={signOf(totals.silverFine, form.silverSign)}
                 disabled={fromBills}
                 onChange={(v) => set('silverSign', v)}
+                onEnter={() => saveRef.current?.focus()}
               />
             </div>
           </div>

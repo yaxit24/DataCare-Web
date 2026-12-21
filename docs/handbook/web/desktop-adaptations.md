@@ -2036,6 +2036,22 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   value at all; the web API refuses one on a PURCHASE book in that mode (`Hallmark charge is not allowed: this company
 purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting the HMEXP legs, so an older screen or
   another client cannot write what the desktop never does. TAG PURCHASE books and setting Y are unchanged.
+
+## Win(2) final QA part 2 (U262-U268)
+
+- **Order Cancel read-only Enter stops (U263).** `TEXT_ENTRY_KeyDown` moves Col + 1 from every cell of the grid
+  (`TR_SL_ORD_ADJ.cs:2774-2779`), and `TEXT_ENTRY` is laid over every column with a width, so the desktop cursor also visits
+  AcCode, Ac Name, OrdAmt, PaidAmt and Paid Ac Name and would take a typed value there. The web keeps the same stops but
+  shows those five cells read-only: the save takes the account and the order amount from the order, PaidAmt is AdjAmt -
+  KsarAmt (`:2447`), and Paid Ac Name follows PaiidAc, so no posting depends on a typed value there.
+- **Party has no Lcs No box (U267, C5-21).** The source's `MS_ACCT` form has `tLcsNo` (TabIndex 17, `LCS_NO`), but the
+  running Lite desktop draws no such box (Win(2) `Q-party-3-desk.png`: Pan No runs the full row, then State). The web
+  copies the running Lite screen: no box and no Enter stop; a stored `LCS_NO` is read and saved back unchanged.
+- **Tag Opening print choice (U265).** After a Save the desktop runs `CLEAR_DATA` and `BtnPrint_Click`
+  (`TR_TAG_OPBL.cs:11133-11138`), whose `MS_PRINT` choice prints the label report once (it has no copy caption). The web
+  opens the shared Print Menu; Print or View opens the saved voucher's labels once, whichever copies are ticked. The saved
+  voucher number and its tag numbers are named under the form (B34), since the cleared grid no longer shows them. The row
+  auto-save (U18, `TempSave`) keeps the voucher open, as before.
 - **Wh Sales hidden labour cells are blank (B248).** TR_WH_SALE hides each issue-grid column whose COL_MAST
   `WH_ISU` row says `YES_NO = 'N'` (`MSG_CLEAR`, `TR_WH_SALE.cs:8228-8245` of the NextDm Lite build; the installer company
   hides Lbr%, LType, LbrRate and LbrAmt) and `MSG_EnterCell` blanks every hidden cell the Enter path walks over
