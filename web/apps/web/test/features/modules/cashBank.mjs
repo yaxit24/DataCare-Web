@@ -27,6 +27,7 @@ import { bankDeleteCases } from './cashBankDelete.mjs';
 import { win2Cases } from './cashBankWin2.mjs';
 import { isoOfBox } from './dateBox.mjs';
 import { win2KeyCases } from './cashBankWin2Keys.mjs';
+import { finalQa2Cases } from './cashBankFinalQa2.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
@@ -1515,5 +1516,6 @@ export const cashBank = {
     ...bankDeleteCases,
     ...win2Cases,
     ...win2KeyCases,
+    ...finalQa2Cases,
   ],
 };

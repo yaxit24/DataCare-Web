@@ -20,6 +20,7 @@ import {
   enterTo,
   load,
   gridValues,
+  sourceRows,
 } from './fineJvShared.mjs';
 
 export const screenCases = [
@@ -47,9 +48,12 @@ export const screenCases = [
         'later sides are read-only',
       );
       assert.equal(await label(page, 'Cr/Dr row 2').inputValue(), 'CR');
-      // Row 1 (DR): side, account, description, then CrFine (read-only, traversed) and DrFine (its own cell).
+      // Row 1 (DR): side, account, name, description, then CrFine (read-only, traversed) and DrFine (its own cell).
       await enterTo(page, 'AcCode row 1');
       await pickByKeyboard(page, 1, FROM.code);
+      // U264: Ac Name is a stop (Col + 1, TR_CONTRA.cs:2070-2075), filled by the pick (:1974).
+      await enterTo(page, 'Ac Name row 1');
+      assert.equal(await label(page, 'Ac Name row 1').inputValue(), FROM.name);
       await enterTo(page, 'It Desc row 1');
       await enterTo(page, 'CrFine row 1');
       assert.equal(await label(page, 'CrFine row 1').isEditable(), false);
@@ -60,6 +64,7 @@ export const screenCases = [
       // DrFine of a row that is not the last goes on to the next row's AcCode, past the read-only Cr/Dr (TR_CONTRA.cs:2061-2067; U243).
       await enterTo(page, 'AcCode row 2');
       await pickByKeyboard(page, 2, TO.code);
+      await enterTo(page, 'Ac Name row 2');
       await enterTo(page, 'It Desc row 2');
       await enterTo(page, 'Fine row 2');
       await page.keyboard.press('Enter');
@@ -83,7 +88,7 @@ export const screenCases = [
       await ctx.shot(page, 'keyboard');
       return {
         observation:
-          'Item Type -> Cr/Dr row 1 -> AcCode -> It Desc -> CrFine (read-only) -> Fine; zero stays; DrFine -> next row; the last DrFine appended row 3 at AcCode',
+          'Item Type -> Cr/Dr row 1 -> AcCode -> Ac Name -> It Desc -> CrFine (read-only) -> Fine; zero stays; DrFine -> next row; the last DrFine appended row 3 at AcCode',
         expected: 'the desktop Enter chain of TR_CONTRA in FINE JV mode',
       };
     },
@@ -365,6 +370,7 @@ export const screenCases = [
       assert.equal(await label(page, 'Cr/Dr row 2').isEditable(), false);
       // Row 1 walk: side, account, description, then the two sums, then row 2 (the zero check only holds a cell at zero).
       await enterTo(page, 'AcCode row 1');
+      await enterTo(page, 'Ac Name row 1');
       await enterTo(page, 'It Desc row 1');
       await enterTo(page, 'CrFine row 1');
       await enterTo(page, 'DrFine row 1');
@@ -416,6 +422,71 @@ export const screenCases = [
           'the desktop Enter chain through a reopened row 1, and a save that does not rewrite row 1 from the cell',
         database: { mirrors },
         downstream: { reopened },
+      };
+    },
+  ),
+  C(
+    'u264.ac-name-stop-and-saved-name',
+    'T17',
+    'mutation',
+    'U264: Ac Name is a cell of the TR_CONTRA grid: Enter from AcCode stops on it (Col + 1, TR_CONTRA.cs:2070-2075), the pick fills it (:1974) and the operator may type over it; Save writes the cell to CONTRA_DATA.AC_NAME (:2783 for the row, :2835 mSG[1, 3] on the mirror) and Ac_Rojmel copies it to ROJ_MEL_DATA.AC_NAME (Ac_Rojmel.cs:342-344). At 1366x768.',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await openFineJv(page);
+      await label(page, 'Vch Date').focus();
+      await enterTo(page, 'fine-jv-metal');
+      await enterTo(page, 'Cr/Dr row 1');
+      await enterTo(page, 'AcCode row 1');
+      await pickByKeyboard(page, 1, FROM.code);
+      await enterTo(page, 'Ac Name row 1');
+      assert.equal(
+        await label(page, 'Ac Name row 1').inputValue(),
+        FROM.name,
+        'the pick fills the name',
+      );
+      // Typed over: capitals without apostrophes, as every key on the form (TR_CONTRA_KeyPress, :2621-2633).
+      await label(page, 'Ac Name row 1').fill("ramesh's karigar");
+      assert.equal(await label(page, 'Ac Name row 1').inputValue(), 'RAMESHS KARIGAR');
+      await enterTo(page, 'It Desc row 1');
+      await enterTo(page, 'CrFine row 1');
+      await enterTo(page, 'Fine row 1');
+      await page.keyboard.type('2.5');
+      await enterTo(page, 'AcCode row 2');
+      await pickByKeyboard(page, 2, TO.code);
+      await enterTo(page, 'Ac Name row 2');
+      await enterTo(page, 'It Desc row 2');
+      await enterTo(page, 'Fine row 2');
+      await page.keyboard.type('2.5');
+      await ctx.shot(page, 'name-typed');
+      const response = await save(page);
+      assert.equal(response.status(), 201, await response.text());
+      const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+      const source = await sourceRows(ctx, vchNo);
+      const names = source.map((r) => [r.sr, r.ac, r.name]);
+      assert.deepEqual(names, [
+        [1, TO.code, TO.name],
+        [2, FROM.code, 'RAMESHS KARIGAR'],
+      ]);
+      const rojmel = await ctx.rows(
+        `SELECT "AC_CODE" ac, coalesce("AC_NAME",'') name FROM "ROJ_MEL_DATA"
+          WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "AC_CODE"`,
+        BOOK,
+        vchNo,
+      );
+      assert.deepEqual(
+        rojmel.map((r) => [r.ac, r.name]).sort(),
+        [
+          [FROM.code, 'RAMESHS KARIGAR'],
+          [TO.code, TO.name],
+        ].sort(),
+      );
+      return {
+        observation: `AcCode > Ac Name > It Desc; voucher ${vchNo} CONTRA_DATA ${JSON.stringify(names)}`,
+        expected:
+          'the typed name in CONTRA_DATA.AC_NAME and ROJ_MEL_DATA.AC_NAME of row 1, the master name of row 2',
+        database: { source: names, rojmel },
+        downstream: { rojmel },
       };
     },
   ),

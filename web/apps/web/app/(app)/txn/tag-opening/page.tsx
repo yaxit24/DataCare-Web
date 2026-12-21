@@ -49,6 +49,9 @@ import { cellCount, visibleTagColumns, type ColumnSetting } from './tagOpeningCo
 import { tagStoneColumns } from '@datacare/core';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { ActionBar } from '../../../../components/ActionBar';
+import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
+import { useFormRights } from '../../../../lib/formRights';
+import { companyFlag, useCompanySettings } from '../../../../lib/companySettings';
 
 /** The stone grid's shown columns in the desktop's order (MSG_IDTL, TR_TAG_OPBL.cs:3995-4145; outside MsSoftType 'E'
  *  Lite hides ItName, DmCode to DmSfNo, MotiPs / MotiWt and ConWt / KrConWt, :4000, :4026-4058, :4146-4149). COL_MAST TAG_IDTL rows with YES_NO 'N' hide
@@ -417,6 +420,13 @@ export default function TagOpeningPage() {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [labelFile, setLabelFile] = useState('');
   const [labelSkip, setLabelSkip] = useState('0');
+  // U265: the saved voucher's number while the print choice (MS_PRINT) is up: BtnSave_Click keeps CurPrnVch, runs
+  // CLEAR_DATA and calls BtnPrint_Click (TR_TAG_OPBL.cs:11133-11138), which checks the print right (:11281-11285) and opens
+  // MS_PRINT (:11330). The label report prints once, whichever copies are ticked.
+  const [printMenu, setPrintMenu] = useState<string | null>(null);
+  const printedFor = useRef('');
+  const { canPrint } = useFormRights('Inventory/Tag Opening');
+  const companyValues = useCompanySettings();
   // The menu decides the book family: Tag Opening lists OPSTK books, Only Tag Entry (?mode=TAG GEN) TAG GEN books.
   const [tagGen, setTagGen] = useState(false);
   useEffect(() => {
@@ -501,7 +511,7 @@ export default function TagOpeningPage() {
       if (cell && row === lines.length - 1 && column === lastColumn && lines[row]?.itCode) {
         event.preventDefault();
         void (async () => {
-          const saved = setup.autoSave ? await submit() : null;
+          const saved = setup.autoSave ? await submit(undefined, 'keep') : null;
           if (setup.autoRowPrint) {
             const vchNo = saved ? String(saved.vchNo).padStart(5, '0') : loadedVchNo;
             if (vchNo) await printVoucher(row + 1, vchNo);
@@ -782,7 +792,14 @@ export default function TagOpeningPage() {
     }
   }
 
-  async function submit(e?: React.FormEvent): Promise<SavedOpening | null> {
+  /**
+   * Save. `after` is what follows a good save: `clear` is BtnSave_Click (TR_TAG_OPBL.cs:11133-11138: CLEAR_DATA, the next
+   * number, then the print choice; U265); `keep` is the row auto-save of U18 (TempSave), which keeps the voucher open.
+   */
+  async function submit(
+    e?: React.FormEvent,
+    after: 'clear' | 'keep' = 'clear',
+  ): Promise<SavedOpening | null> {
     e?.preventDefault();
     setErr('');
     setRes(null);
@@ -891,12 +908,24 @@ export default function TagOpeningPage() {
         ? await put<SavedOpening>(`/stock/tag-opening/${encodeURIComponent(loadedVchNo)}`, body)
         : await postCommand<SavedOpening>('/stock/tag-opening', body, command.key);
       const savedNo = String(saved.vchNo).padStart(5, '0');
+      if (!loadedVchNo) command.renew();
+      if (after === 'clear') {
+        // U265: CLEAR_DATA (next Vch No, the date back to today, an empty grid), then BtnPrint_Click for the saved voucher
+        // (TR_TAG_OPBL.cs:11133-11138). The web names the saved voucher and its tag numbers under the form (B34).
+        newVoucher();
+        setRes(saved);
+        if (saved.notice) setNotice(saved.notice);
+        if (canPrint) {
+          printedFor.current = '';
+          setPrintMenu(savedNo);
+        } else setErr('You Have No Print Rights.....'); // TR_TAG_OPBL.cs:11281-11285
+        return saved;
+      }
       setLoadedVchNo(savedNo);
       setVoucherLookup(savedNo);
       setVersion(saved.version);
-      if (!loadedVchNo) command.renew();
-      // B34: the generated tag numbers show in the grid after the save (the desktop shows them and prints the label),
-      // so the voucher is read back; the grid then carries the numbers and their tag ids.
+      // B34: the generated tag numbers show in the grid after the auto-save, so the voucher is read back; the grid then
+      // carries the numbers and their tag ids.
       await openVoucher(savedNo);
       setRes(saved);
       // The number another voucher took is replaced with the desktop's message (TR_TAG_OPBL.cs:10833).
@@ -961,6 +990,25 @@ export default function TagOpeningPage() {
           {notice}
         </div>
       )}
+      {/* U265: the print choice sits at the top, where it is seen at 1366x768. */}
+      {printMenu && (
+        <SaleReturnPrintMenu
+          duplicate={companyFlag(companyValues, 'DUP_PRINT', 'N')}
+          onPrint={() => {
+            // One label run per menu: the label report has no copy caption (TR_TAG_OPBL.cs:11336-11372).
+            if (printedFor.current === printMenu) return;
+            printedFor.current = printMenu;
+            void printVoucher(undefined, printMenu);
+          }}
+          onExit={() => {
+            setPrintMenu(null);
+            // CLEAR_DATA leaves the cursor in Vch No with the next number selected (Q-tagop-after-desk.png).
+            const box = document.querySelector<HTMLInputElement>('[aria-label="Voucher No"]');
+            box?.focus();
+            box?.select();
+          }}
+        />
+      )}
       <form onSubmit={submit}>
         <div className="panel">
           <div className="row">
@@ -972,6 +1020,17 @@ export default function TagOpeningPage() {
                 onChange={(e) => {
                   itemTypeChosen.current = true;
                   setItemType(e.target.value as 'G' | 'S' | '');
+                }}
+                onKeyDown={(e) => {
+                  // U265, cboItType_KeyDown (TR_TAG_OPBL.cs:12561-12597): Only Tag Entry tabs on to the stock item code
+                  // (tItCode, TabIndex 4); Tag Opening enters grid row 1 at ItCode (MSG.Col = 2, MSG_EnterCell).
+                  if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+                  e.preventDefault();
+                  document
+                    .querySelector<HTMLInputElement>(
+                      `[aria-label="${tagGen ? 'Stock Item Code' : 'Item code row 1'}"]`,
+                    )
+                    ?.focus();
                 }}
               >
                 <option value="G">Gold</option>
@@ -1035,6 +1094,11 @@ export default function TagOpeningPage() {
                 coYear={coYear}
                 inputRef={numberKeys.dateRef}
                 onChange={setVchDate}
+                // U265: mVchDate_KeyDown sends Tab after a good date (TR_TAG_OPBL.cs:11928-11935), to It Type (cboItType,
+                // TabIndex 2 after mVchDate's 1).
+                onAdvance={() =>
+                  document.querySelector<HTMLSelectElement>('[aria-label="Item Type"]')?.focus()
+                }
               />
             </div>
             <div className="field">
@@ -1319,7 +1383,7 @@ export default function TagOpeningPage() {
       {res && (
         <div className="panel">
           <div className="msg ok">
-            {loadedVchNo ? 'Saved' : 'Opening saved'} — voucher #{res.vchNo} · {res.tags} tag(s)
+            Saved — voucher #{res.vchNo} · {res.tags} tag(s)
           </div>
           {res.tagNos?.length ? (
             <div className="muted" style={{ marginTop: 6 }}>
