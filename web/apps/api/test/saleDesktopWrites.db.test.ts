@@ -693,22 +693,33 @@ databaseDescribe('sale writes what the desktop writes', () => {
   }, 30_000);
 
   /**
-   * B253: with no KrNwt sent, SL_DETL.KR_NET_WT is cell 43 = Gr Wt - KrOthWt, KrOthWt being the stone grid's KrConWt
-   * total (TR_SALE.cs:10444, :8623-8636, saved :15440). Invented lines: gross 2.5 / net 2 and no stones -> 2.500;
-   * gross 2 with two stones of KrConWt 0.150 + 0.100 -> 2 - 0.250 = 1.750; a typed KrNwt 1.9 is kept.
+   * B253/B257: with no KrNwt sent, SL_DETL.KR_NET_WT is cell 43 = Gr Wt - KrOthWt, KrOthWt being the total of the stone
+   * grid's cell 21 = KrWt x Con % (IT_CON_PRC), 3 dp per stone (NextDm TR_SALE.cs:8487-8507, summed :8545-8566); cell
+   * 21 is never saved, so a stored KR_CON_WT is ignored (SL_IDTL save :15424-15445). KrWt 0 takes the stone's Gr Wt
+   * (:8489-8492). Invented lines: gross 2.5 / net 2 and no stones -> 2.500; gross 10 with a stone KR_WT 0.5 x Con 1
+   * (and a misleading KR_CON_WT 0.2) -> 9.500; gross 2 with KR_WT 0.15 x 1 plus KR_WT 0 / Gr 0.1 x 0.5 -> 2 - 0.200 =
+   * 1.800; a typed KrNwt 1.9 is kept.
    */
-  it("defaults the karigar net weight to gross less the stones' KrConWt (B253)", async () => {
-    const stone = (krConWt: number, isr: number) => ({
+  it("defaults the karigar net weight to gross less the stones' KrWt x Con % (B253, B257)", async () => {
+    const stone = (
+      isr: number,
+      krWt: number,
+      conPrc: number,
+      extra: Record<string, unknown> = {},
+    ) => ({
       ISR_NO: isr,
       IT_CODE: 'HM',
       IT_TYPE: 'O',
       IT_PCS: 1,
       IT_GWT: 0.1,
-      KR_CON_WT: krConWt,
+      KR_WT: krWt,
+      IT_CON_PRC: conPrc,
+      ...extra,
     });
     const sale = await createSale(runtime, saleInput('TX'), [
       looseLine({ grossWt: 2.5, netWt: 2 }),
-      looseLine({ stones: [stone(0.15, 1), stone(0.1, 2)] }),
+      looseLine({ grossWt: 10, netWt: 9.5, stones: [stone(1, 0.5, 1, { KR_CON_WT: 0.2 })] }),
+      looseLine({ stones: [stone(1, 0.15, 1), stone(2, 0, 0.5)] }),
       looseLine({ karigarNetWt: 1.9 }),
     ]);
     const detl = await rows(
@@ -716,7 +727,7 @@ databaseDescribe('sale writes what the desktop writes', () => {
         WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0') ORDER BY "SR_NO"`,
       sale.vchNo,
     );
-    expect(detl.map((r) => r.kr)).toEqual([2.5, 1.75, 1.9]);
+    expect(detl.map((r) => r.kr)).toEqual([2.5, 9.5, 1.8, 1.9]);
   }, 30_000);
 
   /**
