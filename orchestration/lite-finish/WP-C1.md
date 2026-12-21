@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 14 — `PARITY_TEST_PORT=55740`, `PARITY_API_PORT=55741`, `PARITY_WEB_PORT=55742`, `PARITY_TEST_PROJECT=wp-c1` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | their modules/pages |
-| Closes | B11, U19, G40–G44, B21, U273, U274, U275, U277, U278, U282 |
+| Closes | B11, U19, G40–G44, B21, U273, U274, U275, U277, U278, U282, U288 |
 
 ## Context (read once)
 
@@ -37,7 +37,8 @@ source of truth — if they differ, the plan wins.
 |  [ ] U275 | **Balance TrFr with no later year: web disables every button, desktop keeps them live** (final QA Q6B-03): desktop shows `There Are Not Found New Year Please Creat New Year And Try....` (BtmSchm.cs:2142) and leaves the buttons live (Yes would update AC_MAST against a missing year); web disables them (`balance-transfer/page.tsx:114`), explained only in a code comment. Needed: record it in desktop-adaptations.md; caption `Ac Balence` (desktop) vs `Ac Balance`. | [WIN2-QA-3 Q6B-03](compare/findings/WIN2-QA-3.md) | S | WP-C1 |
 |  [x] U277 | *(PR #504, 21 Dec: Data Backup has E&xit and Esc closes the form (UT_BKP.cs:1126-1135); data-backup case.)* **Data Backup has no Exit on the web** (final QA Q6B-05): desktop bar Print, Save, Cancel, Delete, Exit (UT_BKP.cs:1126-1135); web `backup/page.tsx` has Select, Backup, Cancel and Restore only. | [WIN2-QA-3 Q6B-05](compare/findings/WIN2-QA-3.md) *(Win(2) round 5: PASS: Exit and Esc close Data Backup.)* | S | WP-C1 |
 |  [ ] U278 | **User Create: web adds Data types A / B / All + Default data type** (final QA Q6B-06): not on the desktop form (MS_USER.cs :780-1298); web `admin/users/page.tsx:312`, `components/DataTypeControls.tsx`. Confirm as the recorded per-user data-type design and list it in desktop-adaptations.md if missing. | [WIN2-QA-3 Q6B-06](compare/findings/WIN2-QA-3.md) | S | WP-C1 **Coordinator decision (21 Dec, desktop-parity rule): Lite has no data-type controls in User Create: hide them for edition L. Not implemented in WP-A1.** |
-|  [ ] U282 | **Books: boxes still overlap at 1366x768** (V12-02, rest of U274): Trfr Book over Vch Serice 7 px, Book Short over Book Name 72 px (a long name is cut), Item Type over Transaction Name 63 px (`masters/books/page.tsx`). Taken by the Mac on #480. | [WIN2-VERIFY-5 V12-02](compare/findings/WIN2-VERIFY-5.md) | S | WP-C1 |
+|  [x] U282 | *(WP-U8, 21 Dec, PR #516: done. Books laid out per the MS_BOOK Designer (NextDm MS_BOOK.cs:1419-1853): record list left (DGV 404), captions beside their boxes at the Designer widths (tBkName 301), ReSet Book / Trfr Book / With Mobile Entry on one line, Vch Serice under ReSet Book, slot grid under them; DOM and Enter order (U274) unchanged. Case `books.layout.u282-no-overlap-1366`: no overlap between any box, caption, the slot grid and the list; Book Name 301 px; Save in the window.)* **Books: boxes still overlap at 1366x768** (V12-02, rest of U274): Trfr Book over Vch Serice 7 px, Book Short over Book Name 72 px (a long name is cut), Item Type over Transaction Name 63 px (`masters/books/page.tsx`). Taken by the Mac on #480. | [WIN2-VERIFY-5 V12-02](compare/findings/WIN2-VERIFY-5.md) *(Win(2) round 6: PASS: no box overlaps on the blank form or a loaded book; the record list grows the page, filed U288.)* | S | WP-C1 |
+|  [ ] U288 | **Books: the record list grows the page to 1746/724; the desktop list is a fixed box that scrolls inside** (V13-02). | [WIN2-VERIFY-7 V13-02](compare/findings/WIN2-VERIFY-7.md) | S | WP-C1 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 

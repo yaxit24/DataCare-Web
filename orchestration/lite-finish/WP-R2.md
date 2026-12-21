@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 16 — `PARITY_TEST_PORT=55760`, `PARITY_API_PORT=55761`, `PARITY_WEB_PORT=55762`, `PARITY_TEST_PROJECT=wp-r2` |
 | Depends on | WP-T2 merged (the return variant reads the RTN_* columns) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/reports/rpAll*`, those pages |
-| Closes | B10, G53, G54, G58, G61, B102, B103, U106, U126, U127, U236, U269, U270, U271, U272 |
+| Closes | B10, G53, G54, G58, G61, B102, B103, U106, U126, U127, U236, U269, U270, U271, U272, U289, U290 |
 
 ## Context (read once)
 
@@ -39,6 +39,8 @@ source of truth — if they differ, the plan wins.
 |  [ ] U270 | **Report prints: zero amounts `0.00` on the web, `-` on the desktop** (final QA Q5-02): Purchase Reg (Cash/Card/Kasar), Order Advance (Card/Chq/Old Gold/Old Silver), Sales Item Wise (Other, MRP; dates dd/MM/yy on the desktop), Approval InOut (Panding); same dash-for-zero rule as U244 for Gst prints. | [WIN2-QA-3 Q5-02](compare/findings/WIN2-QA-3.md), `Q-purch2-purc-reg-viewer-desk.png`, `Q-purch-3-web.png` | S | WP-R2 |
 |  [ ] U271 | **Tag Stock and HuId grids show raw field names as captions** (final QA Q5-03): web `VchTyp`, `TagNo`, `NetWt`, `LcCode` (`reports/tagStockColumns.ts:33-60`, `huidTagReport.ts:485`); desktop `Vch Typ`, `Tag No`, `Net Wt`, `Lc Code`; in screen, CSV and Excel. | [WIN2-QA-3 Q5-03](compare/findings/WIN2-QA-3.md), `Q-tag-in-tag2-after-desk.png`, `Q-tag-2-web.png` | S | WP-R2 |
 |  [ ] U272 | **Approval Rpt, Order Report, Sales Report filters: a typed code shows no name** (final QA Q5-04): desktop fills the name box beside every code box (Pr Code `OR` gives `ORNAMENTS`, Lc Code `00 H/O MAIN BRANCH`) and moves on; web shows no name and F1 opens nothing on these three screens (Purchase Rpt does open its help). | [WIN2-QA-3 Q5-04](compare/findings/WIN2-QA-3.md), `Q-apprf-1-desk.png`, `Q-approval-2-web.png` | S | WP-R2 |
+|  [ ] U289 | **Ledger drill-down Print (AcLedger): with only an opening balance the columns shift left** (V13-03, next to G117). | [WIN2-VERIFY-7 V13-03](compare/findings/WIN2-VERIFY-7.md) | S | WP-R2 |
+|  [ ] U290 | **Tag Stock prints title `As on Date <From> To <To>`; the running desktop prints `As on Date <To>`** (V13-04, next to G121 / G122; RP_TAG.cs:8589 with CRYSTAL_RPT O). | [WIN2-VERIFY-7 V13-04](compare/findings/WIN2-VERIFY-7.md) | S | WP-R2 |
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
