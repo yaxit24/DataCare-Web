@@ -514,16 +514,17 @@ export const screenCases = [
         // Ledger Detail: Sr, Book, Vch No, Date, Party Name, Cr Amt, Dr Amt, Bal Amt, Cr/Dr, gold, silver, Remark.
         await openDrill(page, 'detail', 'Z100');
         const detail = await heads();
+        // Captions of DGV_DETL (RP_LEDR.cs:6916-6960): VchNo, CrDr (U145).
         assert.deepEqual(detail.slice(0, 9), [
           'Sr',
           'Book',
-          'Vch No',
+          'VchNo',
           'Date',
           'Party Name',
           'Cr Amt',
           'Dr Amt',
           'Bal Amt',
-          'Cr/Dr',
+          'CrDr',
         ]);
         // Voucher Summary of the same account (with an Op Balance row: Z100 is Dr 40.00 before 03/04/2024).
         await openDrill(page, 'voucher-summary', 'Z100', '2024-04-03', TO_2024);
@@ -531,12 +532,12 @@ export const screenCases = [
         assert.deepEqual(summary.slice(0, 8), [
           'Sr',
           'Book',
-          'Vch No',
+          'VchNo',
           'Date',
           'Cr Amt',
           'Dr Amt',
           'Bal Amt',
-          'Cr/Dr',
+          'CrDr',
         ]);
         assert.ok(!summary.includes('Party Name'), `no Party Name column: ${summary}`);
         assert.equal(summary.at(-1), 'Remark');
@@ -919,6 +920,127 @@ export const screenCases = [
           observation: 'selectors, Run, Cancel and the first grid row are inside 1366x768',
           expected: { inside: Object.keys(boxes) },
         };
+      }),
+  ),
+  C(
+    'drill.ledger-date-bill-column-header-and-cancel',
+    'T05',
+    'read-only',
+    'B149 RP_LEDR.cs:6691-6724 (From = AC_MAST.LAST_DATE when after MOp_dt); G118 :6916-6925, :7098-7104 (Bill column when CO_SET.LEDR_BILL_COL = Y); U145 :6660-6690 (Ref By / address / mobile), :5717-5770 (SrNo, DrAmt ... captions), :6934-7000 (VchNo, CrDr), CLEAR_DATA :4601-4650 keeps Khata (PnlAcSumm :2648-2665)',
+    async (ctx) =>
+      withCase(ctx, async () => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openScreen(page);
+        const { coYear, opening } = await sessionYearOpening(ctx, page);
+        const plus = (days) => {
+          const d = new Date(`${opening}T00:00:00Z`);
+          d.setUTCDate(d.getUTCDate() + days);
+          return d.toISOString().slice(0, 10);
+        };
+        const ledgerDate = plus(10);
+        const [y, m, d] = ledgerDate.split('-');
+        await seedAccount(ctx, 'Z800', 'ZZ LEDGERDATE', { khata: 'Z8' });
+        await exec(
+          ctx,
+          `UPDATE "AC_MAST" SET "LAST_DATE"=$2,"AC_REF_NAME"='ZZ REFERRER',"AC_ADD1"='ZZ ROAD'
+            WHERE tenant_id=$1 AND "AC_CODE"='Z800'`,
+          `${d}/${m}/${y}`,
+        );
+        await seedLeg(ctx, 'Z800', { vchNo: 'Z0800', date: plus(2), dr: 100, year: coYear });
+        await seedLeg(ctx, 'Z800', { vchNo: 'Z0801', date: plus(15), cr: 30, year: coYear });
+        const [setting] = await ctx.rows(
+          `SELECT "LEDR_BILL_COL" v FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        await exec(
+          ctx,
+          `UPDATE "CO_SET" SET "LEDR_BILL_COL"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        await exec(
+          ctx,
+          `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","BILL_NO")
+           VALUES($1,'01','01',$2,'SL','Z0801','ZB-801')`,
+          coYear,
+        );
+        try {
+          await openScreen(page);
+          const heads = async (id) =>
+            (await page.getByTestId(id).locator('thead th').allInnerTexts()).map((t) => t.trim());
+          assert.deepEqual(await heads('ledger-summary-grid'), [
+            'SrNo',
+            'Party Name',
+            'Mobile',
+            'DrAmt',
+            'CrAmt',
+            'DrGold',
+            'CrGold',
+            'DrSilver',
+            'CrSilver',
+          ]);
+          // The From box holds the year opening; a double click on the row moves it to the Ledger Date.
+          assert.equal(await page.locator('#al-from').inputValue(), opening);
+          await page
+            .locator('[data-testid="ledger-summary-grid"] tr[data-account="Z800"]')
+            .dblclick();
+          await page.getByTestId('ledger-detail-grid').waitFor();
+          await page.waitForFunction(
+            (want) => document.querySelector('#al-from')?.value === want,
+            ledgerDate,
+          );
+          const detail = await heads('ledger-detail-grid');
+          assert.deepEqual(detail.slice(0, 10), [
+            'Sr',
+            'Book',
+            'VchNo',
+            'Date',
+            'Bill',
+            'Party Name',
+            'Cr Amt',
+            'Dr Amt',
+            'Bal Amt',
+            'CrDr',
+          ]);
+          // Dr 100 before the Ledger Date is the Op Balance; SL/Z0801 carries its SL_DATA bill.
+          const op = await rowCells(page, 0);
+          assert.deepEqual([op[1], op[4], op[7]], ['Op Balance', '', '100.00']);
+          const sale = await rowCells(page, 1);
+          assert.deepEqual(
+            [sale[2], sale[4], sale[6], sale[8], sale[9]],
+            ['Z0801', 'ZB-801', '30.00', '-70.00', 'Dr'],
+          );
+          assert.equal(
+            (await page.getByTestId('ledger-drill-refby').innerText()).trim(),
+            'Ref By : ZZ REFERRER',
+          );
+          assert.equal(
+            (await page.getByTestId('ledger-drill-address').innerText()).trim(),
+            'ZZ ROAD - RAJKOT',
+          );
+          assert.equal(
+            (await page.getByTestId('ledger-drill-mobile').innerText()).trim(),
+            '9000000009',
+          );
+          // Back to the summary: Cancel keeps Khata, clears City.
+          await page.keyboard.press('Escape');
+          await page.getByTestId('ledger-summary-grid').waitFor();
+          await page.locator('#al-khata').fill('Z8');
+          await page.locator('#al-city').fill('SURAT');
+          await button(page, 'Cancel').click();
+          await page.getByTestId('ledger-summary-grid').waitFor();
+          assert.equal(await page.locator('#al-khata').inputValue(), 'Z8');
+          assert.equal(await page.locator('#al-city').inputValue(), '');
+          return {
+            observation: `From ${opening} -> ${ledgerDate} on the double click; heads ${detail.slice(0, 10).join(' | ')}; bill ZB-801; Cancel kept Khata`,
+            expected: { from: ledgerDate, bill: 'ZB-801', khata: 'Z8' },
+          };
+        } finally {
+          await exec(ctx, `DELETE FROM "SL_DATA" WHERE tenant_id=$1 AND "VCH_NO"='Z0801'`);
+          await exec(
+            ctx,
+            `UPDATE "CO_SET" SET "LEDR_BILL_COL"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            setting?.v ?? null,
+          );
+        }
       }),
   ),
 ];

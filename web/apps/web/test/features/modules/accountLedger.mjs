@@ -124,10 +124,11 @@ export const accountLedger = {
           assert.equal(cells[3], '40.00'); // Dr Amt
           assert.equal(cells[4], ''); // Cr Amt blank
           assert.equal(cells[6], '1.750'); // Cr Gold
-          assert.equal(cells[7], '6.250'); // Dr Silver
+          // Dr Silver: N2 unless CO_SET_NEW.SILVER_THREE_DIGIT = Y (RP_LEDR.cs:5252, U145)
+          assert.equal(cells[7], '6.25');
           return {
-            observation: 'ALPHA splits to Dr 40 / Cr Gold 1.750 / Dr Silver 6.250',
-            expected: { drAmt: '40.00', crGold: '1.750', drSilver: '6.250' },
+            observation: 'ALPHA splits to Dr 40 / Cr Gold 1.750 / Dr Silver 6.25',
+            expected: { drAmt: '40.00', crGold: '1.750', drSilver: '6.25' },
           };
         }),
     ),
@@ -522,6 +523,14 @@ export const accountLedger = {
             () => document.querySelector('#al-view')?.value === 'voucher-summary',
           );
           await button(page, 'Gold').waitFor();
+          // The double click put the year's opening in From (RP_LEDR.cs:6691-6724, B149): run the print dates again.
+          await page.locator('#al-from').fill(PRINT_FROM);
+          await Promise.all([
+            page.waitForResponse((r) =>
+              r.url().includes(`view=voucher-summary&acCode=Z800&fromDate=${PRINT_FROM}`),
+            ),
+            button(page, 'Run').click(),
+          ]);
           // Gold with Vch Summ ticked: Gold_Summ, its own question, the voucher-wise layout on Yes
           const gold = await pressPrint(page, 'Gold', true);
           assert.equal(gold.question, 'Hz Jama Udhar Gold Voucher Wise Summ Report');

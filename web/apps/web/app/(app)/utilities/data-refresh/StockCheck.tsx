@@ -94,6 +94,7 @@ const EFFECT_LABEL: Record<string, string> = {
   edition: 'other editions only',
   vendor: 'one customer only',
   'never-run': 'never run by the desktop',
+  'unified-only': 'not run by the Lite desktop',
 };
 /** What the operator calls the rows of each table a voucher can differ in. */
 const ROWS: Array<[prefix: string, words: string]> = [

@@ -85,7 +85,12 @@ export interface AccountLedgerResult {
     group: string | null;
     city: string | null;
     mobile: string | null;
+    address?: string | null;
+    refBy?: string | null;
+    mainAcCode?: string | null;
   };
+  /** CO_SET.LEDR_BILL_COL = 'Y': the Bill / BillNo column shows (G118). */
+  billColumn?: boolean;
   opening: MetalTriple;
   rows: Array<SummaryRow | DetailRow | AgeingRow>;
   totals: Record<string, number | string>;
@@ -129,6 +134,8 @@ export interface LedgerDefaults {
   cities: string[];
   areas: string[];
   states: string[];
+  /** CO_SET_NEW.SILVER_THREE_DIGIT = Y: the summary's silver columns read N3, else N2. */
+  silverWt3?: boolean;
 }
 
 /** `GET /reports/account-ledger/zoom`: the screen that opens a row's voucher (RP_LEDR.cs:10624-11119). */

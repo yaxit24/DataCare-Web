@@ -276,6 +276,18 @@ describe('the corrections the Stock button makes first', () => {
       );
   });
 
+  it('leaves out the three corrections the Lite build does not run (B152, B153)', () => {
+    // The Lite source (NextDm MS_UPDATE.cs:2657-2830, read-only, not in this repository) runs no KR_FINE update into
+    // RATE_CUT_ISU / SL_DETL, and its tag-number statement is `TAG_NO = 'N' WHERE TAG_NO = 'Y'` (NextDm :2689), not
+    // the blank-to-'N' of the unified source.
+    expect(CORRECTIONS.filter((c) => c.effect === 'unified-only').map((c) => c.line)).toEqual([
+      2705, 2726, 2728,
+    ]);
+    expect(sqlAt(2705)).toContain("SET TAG_NO = 'N'");
+    expect(sqlAt(2726)).toMatch(/^UPDATE A SET A\.KR_FINE = B\.KR_FINE FROM RATE_CUT_ISU/);
+    expect(sqlAt(2728)).toMatch(/^UPDATE A SET A\.KR_FINE = B\.KR_FINE FROM SL_DETL/);
+  });
+
   it('runs an edition correction only in the Advance and Enterprise editions', () => {
     for (const c of CORRECTIONS.filter((x) => x.effect === 'edition')) {
       // The nearest enclosing `if` names MsSoftType A or E.
