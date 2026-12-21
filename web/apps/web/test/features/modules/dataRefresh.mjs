@@ -2441,6 +2441,38 @@ export const dataRefresh = {
       },
     ),
     C(
+      'layout.u291-menu-open-focus-esc-exit-in-window',
+      'T01',
+      'read-only',
+      'U291 (Win(2) round 6, V13-05): the desktop form opens with the focus inside it (bottom bar Save, PnlBotam TabIndex 5 / BtnSave 22, MS_UPDATE.cs:1260, :1311; Q-refresh-1-desk.png) and Esc closes it (MS_UPDATE_KeyDown :2302-2305); the bar sits at the foot of the window. Opened from the side menu at 1366x768: the focus is in the form, not on the menu link; Exit is inside the window; Esc with nothing pressed leaves the screen',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const fits = await atDesktopSize(page);
+        await openScreen(page);
+        const focus = await page.evaluate(() => {
+          const form = document.querySelector('[data-testid="data-refresh-form"]');
+          const active = document.activeElement;
+          return {
+            inForm: Boolean(form && active && form.contains(active)),
+            onMenuLink: active?.tagName === 'A',
+          };
+        });
+        const exit = await page.getByRole('button', { name: 'Exit', exact: true }).boundingBox();
+        const exitInWindow = Boolean(exit && exit.y >= 0 && exit.y + exit.height <= 768);
+        await ctx.shot(page, 'u291-menu-open');
+        await fits();
+        await page.keyboard.press('Escape');
+        const left = await page
+          .waitForURL((url) => !url.pathname.includes('data-refresh'), { timeout: 5000 })
+          .then(() => true)
+          .catch(() => false);
+        const observation = `focus in form ${focus.inForm}; on menu link ${focus.onMenuLink}; Exit in window ${exitInWindow} (y ${exit ? Math.round(exit.y) : 'none'}); Esc left the screen ${left}`;
+        const expected = `focus in form true; on menu link false; Exit in window true (y ${exit ? Math.round(exit.y) : 'none'}); Esc left the screen true`;
+        assert.equal(observation, expected);
+        return { observation, expected };
+      },
+    ),
+    C(
       'account.sales-order-preview-only',
       'T07',
       'mutation',
