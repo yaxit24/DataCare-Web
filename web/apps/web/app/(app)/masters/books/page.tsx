@@ -380,7 +380,10 @@ export default function BooksPage() {
     width: number,
     extra: Partial<React.InputHTMLAttributes<HTMLInputElement>> = {},
   ) => (
-    <div className="field">
+    <div
+      className={key === 'trfrBook' || key === 'mobileEntry' ? 'field beside' : 'field'}
+      style={{ gridArea: key }}
+    >
       <label htmlFor={`book-${key}`}>{label}</label>
       <input
         id={`book-${key}`}
@@ -400,14 +403,14 @@ export default function BooksPage() {
     next: () => void,
     disabled = false,
   ) => (
-    <div className="field">
+    <div className="field" style={{ gridArea: key }}>
       <label htmlFor={`book-${key}`}>{label}</label>
       <select
         id={`book-${key}`}
         ref={refs[key]}
         value={header[key]}
         disabled={disabled}
-        style={{ width: 130 }}
+        style={{ width: key === 'curUse' ? 65 : 133 }}
         onChange={(e) => set(key, e.target.value)}
         onKeyDown={enterTo(next)}
       >
@@ -430,101 +433,96 @@ export default function BooksPage() {
           {msg.text}
         </div>
       )}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(600px, 1fr) 360px',
-          gridTemplateAreas: '"fields list" "buttons list"',
-          gap: '12px 24px',
-          alignItems: 'start',
-        }}
-      >
-        <div className="panel" style={{ gridArea: 'fields' }}>
-          <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            {box('code', 'Book Code', 3, 60, {
-              readOnly: locked,
-              onBlur: codeFree,
-              onKeyDown: (event) => {
-                if (event.key === 'F1') {
-                  event.preventDefault();
-                  toSearch();
-                } else if (event.key === 'Enter') {
-                  event.preventDefault();
-                  const code = header.code.trim();
-                  if (!locked && code && list.some((row) => row.code === code))
-                    void open(code, 'name');
-                  else refs.name.current?.focus();
-                }
-              },
-            })}
-            {box('name', 'Book Name', 50, 300, { onBlur: nameFree, onKeyDown: nameFirst('short') })}
-            {box('short', 'Book Short', 5, 70, { onKeyDown: nameFirst('curUse') })}
+      {/* U282 (Win(2) round 5, V12-02): the MS_BOOK Designer layout (NextDm MS_BOOK.cs:1419-1853): the record list
+          (DGV 404x469 at 63,69) on the left, the captions (127 wide at x 597) beside their boxes (x 734) one under the
+          other, ReSet Book / Trfr Book / With Mobile Entry on one line (y 286), the slot grid (MSG 599x197) under
+          them. Placement only (`.book-master` in globals.css): the DOM and the Enter order (U274) are unchanged. */}
+      <div className="book-master">
+        <div className="panel book-fields" style={{ gridArea: 'fields' }}>
+          {box('code', 'Book Code', 3, 65, {
+            readOnly: locked,
+            onBlur: codeFree,
+            onKeyDown: (event) => {
+              if (event.key === 'F1') {
+                event.preventDefault();
+                toSearch();
+              } else if (event.key === 'Enter') {
+                event.preventDefault();
+                const code = header.code.trim();
+                if (!locked && code && list.some((row) => row.code === code))
+                  void open(code, 'name');
+                else refs.name.current?.focus();
+              }
+            },
+          })}
+          {box('name', 'Book Name', 50, 301, { onBlur: nameFree, onKeyDown: nameFirst('short') })}
+          {box('short', 'Book Short', 5, 65, { onKeyDown: nameFirst('curUse') })}
+          {combo('curUse', 'Cur In Use', CUR_USE, () => refs.family.current?.focus())}
+          <div className="field" style={{ gridArea: 'family' }}>
+            <label htmlFor="book-family">Transaction Name</label>
+            <select
+              id="book-family"
+              ref={refs.family}
+              value={header.family}
+              style={{ width: 216 }}
+              onChange={(e) => {
+                set('family', e.target.value);
+                void loadFamily(e.target.value);
+              }}
+              onKeyDown={enterTo(() => refs.itemType.current?.focus())}
+            >
+              <option value="" />
+              {[...new Set([...families, header.family].filter(Boolean))].map((family) => (
+                <option key={family} value={family}>
+                  {family}
+                </option>
+              ))}
+            </select>
           </div>
-          <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            {combo('curUse', 'Cur In Use', CUR_USE, () => refs.family.current?.focus())}
-            <div className="field">
-              <label htmlFor="book-family">Transaction Name</label>
-              <select
-                id="book-family"
-                ref={refs.family}
-                value={header.family}
-                style={{ width: 200 }}
-                onChange={(e) => {
-                  set('family', e.target.value);
-                  void loadFamily(e.target.value);
-                }}
-                onKeyDown={enterTo(() => refs.itemType.current?.focus())}
-              >
-                <option value="" />
-                {[...new Set([...families, header.family].filter(Boolean))].map((family) => (
-                  <option key={family} value={family}>
-                    {family}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {combo('itemType', 'Item Type', ITEM_TYPES, afterItemType)}
-            {combo('inout', 'Tran In / Out', DIRECTIONS, afterDirection, locked)}
-            {combo(
-              'bookType',
-              'Invoice Type',
-              INVOICE_TYPES,
-              () => refs.resetBook.current?.focus(),
-              locked,
-            )}
-          </div>
-          <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            {box('resetBook', 'ReSet Book', 5, 70, {
-              onKeyDown: enterTo(() => refs.vchSeries.current?.focus()),
-            })}
-            {box('vchSeries', 'Vch Serice', 15, 150, {
-              // tVchSer_KeyDown (NextDm MS_BOOK.cs:3017-3027): Enter enters the slot grid only when it has rows
-              // (MSG.Rows > 1); with no slot rows it does nothing and the cursor stays (Win2 U274).
-              onKeyDown: enterTo(() => {
-                gridHandle.current?.start();
-              }),
-            })}
-            {box('trfrBook', 'Trfr Book', 5, 70, {
-              onKeyDown: enterTo(() => refs.vchSeries.current?.focus()),
-            })}
+          {combo('itemType', 'Item Type', ITEM_TYPES, afterItemType)}
+          {combo('inout', 'Tran In / Out', DIRECTIONS, afterDirection, locked)}
+          {combo(
+            'bookType',
+            'Invoice Type',
+            INVOICE_TYPES,
+            () => refs.resetBook.current?.focus(),
+            locked,
+          )}
+          {box('resetBook', 'ReSet Book', 5, 65, {
+            onKeyDown: enterTo(() => refs.vchSeries.current?.focus()),
+          })}
+          {box('vchSeries', 'Vch Serice', 15, 65, {
+            // tVchSer_KeyDown (NextDm MS_BOOK.cs:3017-3027): Enter enters the slot grid only when it has rows
+            // (MSG.Rows > 1); with no slot rows it does nothing and the cursor stays (Win2 U274).
+            onKeyDown: enterTo(() => {
+              gridHandle.current?.start();
+            }),
+          })}
+          {box('trfrBook', 'Trfr Book', 5, 54, {
+            onKeyDown: enterTo(() => refs.vchSeries.current?.focus()),
+          })}
+          {/* tDataType sits beside Book Code (MS_BOOK.cs:1751-1754). */}
+          <div style={{ gridArea: 'dataType' }}>
             <BookDataTypeControl
               value={header.dataType}
               onChange={(value) => set('dataType', value)}
             />
-            {box('mobileEntry', 'With Mobile Entry', 1, 40, {
-              readOnly: locked,
-              onKeyDown: enterTo(() => saveRef.current?.focus()),
-            })}
           </div>
-          <BookSlotGrid
-            rows={slots}
-            onChange={(index, patch) =>
-              setSlots((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
-            }
-            saveRef={saveRef}
-            handleRef={gridHandle}
-            disabled={busy}
-          />
+          {box('mobileEntry', 'With Mobile Entry', 1, 59, {
+            readOnly: locked,
+            onKeyDown: enterTo(() => saveRef.current?.focus()),
+          })}
+          <div style={{ gridArea: 'slots' }}>
+            <BookSlotGrid
+              rows={slots}
+              onChange={(index, patch) =>
+                setSlots((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+              }
+              saveRef={saveRef}
+              handleRef={gridHandle}
+              disabled={busy}
+            />
+          </div>
         </div>
         <div className="row" style={{ gridArea: 'buttons', gap: 8, justifyContent: 'flex-end' }}>
           <button
@@ -553,7 +551,7 @@ export default function BooksPage() {
             Export CSV
           </button>
         </div>
-        <div className="panel" style={{ gridArea: 'list', width: 360 }}>
+        <div className="panel" style={{ gridArea: 'list', width: 404 }}>
           <input
             ref={searchRef}
             aria-label="Search record"

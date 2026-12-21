@@ -13,6 +13,12 @@ import {
 import { fillGrid } from './fineJvShared.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { lastUiLeftoverCases } from './lastUiLeftovers.mjs';
+import {
+  header as wholesaleHeader,
+  open as openWholesale,
+  seedTag as seedWholesaleTag,
+  sell as sellWholesale,
+} from './wholesaleSale.mjs';
 
 /**
  * WP-A2: the shared transaction shell (VoucherChrome, GlobalFormKeys, DesktopDateInput, FormKeyHints) on the Sales
@@ -663,6 +669,51 @@ const salesStateFitCases = [
     },
   ),
 ];
+/**
+ * U281 (Win(2) round 5, V12-01): Wh Sales after the save. TR_WH_SALE clears the form (CLEAR_DATA, :13467-13482) and
+ * prints the saved voucher (BtnPrint_Click on CurPrnVch, :13427, :13438-13439 of the NextDm build) in a window over the
+ * form; the web opens that print in the one panel over the form (components/SavedOverForm.tsx, the Sales #506 way), so the
+ * work area keeps its size (it grew 724 -> 1102 px when the print was drawn under the form). Rate Cut and Wh Quotation
+ * share the form (components/WholesaleVoucherForm.tsx).
+ */
+const wholesaleStateFitCases = [
+  C(
+    'chrome.fits-1366x768.wholesale-after-save',
+    'T17',
+    'mutation',
+    'U281. TR_WH_SALE.cs:13427, :13438-13439 (NextDm): after the save the print window opens over the form; at 1366x768 the saved print is one panel over the form, whole in the window, the work area does not scroll, and Close takes it away',
+    async (ctx) => {
+      const t = await seedWholesaleTag(ctx, { net: 5, touch: 92 });
+      const { page } = await openWholesale(ctx);
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await settle(page);
+      const before = await chromeFacts(page);
+      const response = await sellWholesale(page, { tag: t.tag, cash: 1000 });
+      assert.equal(response.status(), 201, await response.text());
+      const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+      const panel = page.getByTestId('wholesale-sale-saved');
+      await page.getByTestId('wholesale-sale-saved-print').waitFor({ timeout: 15000 });
+      await settle(page);
+      const facts = await chromeFacts(page);
+      const box = await panel.boundingBox();
+      const whole = Boolean(box && box.y >= 0 && box.y + box.height <= 768);
+      await ctx.shot(page, 'fits-wholesale-after-save');
+      await page.getByTestId('wholesale-sale-saved-close').click();
+      await panel.waitFor({ state: 'detached' });
+      const scroll = (f) => (f.vScroll <= 2 ? 'none' : f.vScroll + 'px');
+      const observation = `saved 201; scroll before ${scroll(before)}; print whole ${whole}; vertical scroll ${scroll(facts)}; Close closes true`;
+      const expected =
+        'saved 201; scroll before none; print whole true; vertical scroll none; Close closes true';
+      assert.equal(observation, expected, await blockHeights(page));
+      return {
+        observation,
+        expected,
+        database: { head: await wholesaleHeader(ctx, vchNo) },
+        downstream: { vchNo },
+      };
+    },
+  ),
+];
 /** U253, U254: the desktop's five-button bar (TR_SALE.cs:4877-4936) on Sales, Purchase and Sales Return at 1366x768. */
 const DESKTOP_BAR_SCREENS = [
   ['sales', '/txn/sales', 'TR_SALE.cs:4877-4936'],
@@ -1215,6 +1266,7 @@ export const voucherShell = {
     ...chromeCases,
     ...fitOnlyCases,
     ...salesStateFitCases,
+    ...wholesaleStateFitCases,
     ...desktopBarCases,
     ...lastUiLeftoverCases({ C, open, focused }),
 
