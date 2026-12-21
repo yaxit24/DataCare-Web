@@ -343,4 +343,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261220150000_purchase_return_book_type',
     checksum: '0df0a137062236c87ec691bd1f1d0a996e369dd8e4f0b8167a6e9f6d2c3fc88c',
   },
+  {
+    // U158: the web literal books (SL, OIN, OEX, FSL, FPR) take the template book's BOOK_SR_NAME (MS_YEAR.cs:1563-1566).
+    name: '20261221120000_seeded_book_series',
+    checksum: 'e45e25e90b26e45d90b0d4ad17e087c92ecfc1a99b33c303c45429f7c87b8313',
+  },
 ];

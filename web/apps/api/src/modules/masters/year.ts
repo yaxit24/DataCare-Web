@@ -96,6 +96,18 @@ export function resolveYearDates(input: {
   return dates;
 }
 
+/** Year Create's answer for a year code the company already has (U160, MS_YEAR.cs:1389-1395). */
+export const YEAR_ALREADY_EXISTS = 'Year Is Already Exist...Now ReOpen Sofware...';
+/** BtnSave_Click on an existing year without the Edit right (MS_YEAR.cs:1146-1150). */
+export const YEAR_NO_EDIT_RIGHT = 'You Have No Rights.....';
+
+/**
+ * Year Create's Save (BtnSave_Click, MS_YEAR.cs:1141-1397). A new year code inserts its YEAR_MAST row. A year code the
+ * company already has (U160, coordinator decision 21 Dec: copy the desktop): DISPLAY_DATA put the form in edit mode
+ * (:899-915), so Save needs the Edit right ("You Have No Rights.....", :1146-1150), then deletes the year's row and
+ * writes it again with the typed Opening and Closing Date (:1170-1201) and answers "Year Is Already Exist...Now ReOpen
+ * Sofware..." (:1391-1395) with no other question. `canUpdate` is the user's Edit right on the form (USER_SET FRM_EDIT).
+ */
 export async function createYear(
   prisma: any,
   scope: { tenantId: string; coCode: string },
@@ -107,7 +119,8 @@ export async function createYear(
     oldMethod?: string;
     mainUser?: string;
   },
-): Promise<{ coYear: string; opDate: string; clDate: string }> {
+  options: { canUpdate?: boolean } = {},
+): Promise<{ coYear: string; opDate: string; clDate: string; existed?: true; message?: string }> {
   let coYear = String(input.coYear ?? '').trim();
   if (!coYear) throw new YearValidationError('coYear is required');
   if (coYear.length > 9) throw new YearValidationError('year code is at most 9 characters');
@@ -133,8 +146,30 @@ export async function createYear(
       coYear,
       scope.tenantId,
     );
-    if (ex[0]?.n > 0)
-      throw new YearValidationError('Year Is Already Exist...Now ReOpen Sofware...');
+    if (ex[0]?.n > 0) {
+      if (!options.canUpdate) throw new YearValidationError(YEAR_NO_EDIT_RIGHT);
+      // MS_YEAR.cs:1170-1201: DELETE the year's row, then INSERT it again with the typed dates, OLD_METHOD and the user.
+      // The web rewrites the same row in place (one database, the row keeps its identity), with the same values.
+      await tx.$executeRawUnsafe(
+        `UPDATE "YEAR_MAST" SET "OP_DATE"=$4,"CL_DATE"=$5::date,"YEAR_MONTH"=$6,"OLD_METHOD"=$7,"MAIN_USER"=$8
+          WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "CO_YEAR"=$3`,
+        scope.tenantId,
+        scope.coCode,
+        coYear,
+        dates.opDate,
+        dates.clDate,
+        dates.yearMonth,
+        alternate ? 'N' : 'Y',
+        input.mainUser ? String(input.mainUser).slice(0, 15) : null,
+      );
+      return {
+        coYear,
+        opDate: dates.opDate,
+        clDate: dates.clDate,
+        existed: true,
+        message: YEAR_ALREADY_EXISTS,
+      };
+    }
     const firstYear = Number(ex[0]?.years ?? 0) === 0;
     // OP_DATE is varchar in the migrated schema and CL_DATE a timestamp; both carry the ISO day.
     // OLD_METHOD 'Y' is what the standard (non alter-year) desktop save writes (MS_YEAR.cs:1197).

@@ -322,6 +322,7 @@ route('Transaction/E Invoice', [
 route('Sales/Order Cancel', [
   'GET /sales-orders/:vchNo/adjustment',
   'GET /order-cancel/pending-orders',
+  'GET /order-cancel/order-tags',
   'GET /order-cancel/defaults',
   'GET /order-cancel/list',
   'POST /order-cancel',

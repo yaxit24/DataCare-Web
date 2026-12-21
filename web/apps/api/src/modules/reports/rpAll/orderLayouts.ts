@@ -2,13 +2,13 @@ import type { RpAllFilters } from './filters.js';
 import type { RpAllColumn, RpAllLayout, RpAllRecord } from './types.js';
 
 /**
- * The Order branch of RP_ALL: the seven buttons of PanelOrder (RP_ALL.cs:5219-5225).
+ * The Order branch of RP_ALL: the six buttons of the Lite PanelOrder (NextDm RP_ALL.cs:5150-5318; U154: the
+ * Jun-2026 extra "Bill Wise Adjust" button btnbillwiseordadj is not in the Lite build).
  * Each button opens a Crystal template; the layouts below are read from the extracted
  * template XMLs and the desktop click handlers (RP_ALL.cs:8366-12663). Pure data only.
  */
 
-export type OrderMode =
-  'report' | 'advance' | 'adjust' | 'with-bill' | 'pending' | 'summary' | 'bill-wise';
+export type OrderMode = 'report' | 'advance' | 'adjust' | 'with-bill' | 'pending' | 'summary';
 
 export const ORDER_MODES: readonly OrderMode[] = [
   'report',
@@ -17,7 +17,6 @@ export const ORDER_MODES: readonly OrderMode[] = [
   'with-bill',
   'pending',
   'summary',
-  'bill-wise',
 ];
 
 /** Filter keys the Order branch handlers actually append to the record-selection formula. */
@@ -25,7 +24,7 @@ export type OrderFilterKey = keyof Omit<RpAllFilters, 'fromDate' | 'toDate'>;
 
 export interface OrderQueryShape {
   /** Which template record set the query reproduces (see orderQuery.ts). */
-  kind: 'header' | 'lines' | 'adjust' | 'withBill' | 'billWise';
+  kind: 'header' | 'lines' | 'adjust' | 'withBill';
   /** Making Panding / Making Summ: only lines with DESIGN_ISU = 'N' (RP_ALL.cs:10940). */
   designPending?: boolean;
 }
@@ -162,7 +161,7 @@ const orderAdjustLayout: RpAllLayout = {
   grandTotalCaption: 'TOTAL :',
 };
 
-// ---- Order Wise Bill (BtnOrdWithBill, RP_ALL.cs:9727-9792) → OrdAdjBillWise ----------------
+// ---- &Bill Wise Adjust (btnOrdWithBill, NextDm RP_ALL.cs:5240, :9659-9723) → OrdAdjBillWise ----
 // Group 1 header: SL_ORD_DATA.AC_NAME. Group 2 header (VCH_NO): VCH_NO, VCH_DATE, ADV_AMT,
 // Sum(@AdjAmt, VCH_NO), @PandingTot. Detail: SL_ORD_ADJ.CO_BOOK, VCH_NO, VCH_DATE, @AcName, SL_DATA.TOT_AMT,
 // @AdjAmt. No report-footer sums.
@@ -249,40 +248,11 @@ const orderSummaryLayout = (onlySummary: boolean): RpAllLayout => ({
   suppress: { line: () => onlySummary },
 });
 
-// ---- Bill Wise Adjust (btnbillwiseordadj, RP_ALL.cs:12597-12663) → BillWiseOrderAdjust ----
-// Group 1 header: SL_DATA.AC_NAME (grouped on SL_DATA.AC_CODE). Group 2 (@VchGroup, the bill) header:
-// BOOK_NAME, VCH_NO, VCH_DATE, TOT_AMT, ADV_AMT. Detail: ORD_YRCD, ORD_DBCD, ORD_NO, the order party's
-// AC_MAST.AC_NAME (via ORD_AC_CODE), ORD_AMT. No summary fields (D13).
-
-const billWiseAdjustLayout: RpAllLayout = {
-  template: 'BillWiseOrderAdjust',
-  titlePrefix: 'Bill Wise Order Adjust Report',
-  groups: [{ key: 'billAcCode', labelKeys: ['billAcName'], subtotal: 'none' }],
-  // The bill band is the voucher row, ordered by @VchGroup within the party.
-  sort: [{ key: 'billVchGroup' }],
-  keys: { voucher: ['coCode', 'lcCode', 'coYear', 'coBook', 'vchNo'], line: ['adjSr'] },
-  rowLevels: ['voucher', 'line'],
-  columns: [
-    col('billAcName', 'Bill Party Name', 'text', 'voucher'),
-    col('bookName', 'Book', 'text', 'voucher', { captionSource: 'field' }),
-    col('vchNo', 'Vch No', 'text', 'voucher'),
-    col('vchDate', 'Vch Date', 'date', 'voucher'),
-    col('billTotAmt', 'Bill Amt', 'money', 'voucher'),
-    col('billAdvAmt', 'Adv Amt', 'money', 'voucher'),
-    col('ordYrcd', 'Order Year', 'text', 'line', { captionSource: 'field' }),
-    col('ordDbcd', 'Order Book', 'text', 'line', { captionSource: 'field' }),
-    col('ordNo', 'Order No', 'text', 'line', { captionSource: 'field' }),
-    col('orderPartyName', 'Order Party', 'text', 'line', { captionSource: 'field' }),
-    col('ordAmt', 'Adv Amt', 'money', 'line'),
-  ],
-  grandTotal: false,
-};
-
 /** @Design = if DESIGN_NO = "" then TAG_NO else DESIGN_NO (OrdDetlPanding.xml, OrdDesignSumm.xml). */
 const designOf = (r: RpAllRecord): string | null =>
   r.designNo === '' ? txt(r, 'tagNo') : txt(r, 'designNo');
 
-/** @AcName of OrdAdjBillWise / BillWiseOrderAdjust: fixed texts for the cancel and cash-payment books. */
+/** @AcName of OrdAdjBillWise: fixed texts for the cancel and cash-payment books. */
 const billPartyOf = (r: RpAllRecord): string | null => {
   if (r.adjBook === '081') return 'ORDER CANCEL';
   if (r.adjBook === '001') return 'CASH PAYMENT';
@@ -347,7 +317,7 @@ export const ORDER_SPECS: Readonly<Record<OrderMode, OrderModeSpec>> = {
   },
   'with-bill': {
     mode: 'with-bill',
-    caption: 'Order Wise Bill',
+    caption: 'Bill Wise Adjust',
     filters: ALL_FILTERS,
     variant: {
       layout: orderWiseBillLayout,
@@ -389,21 +359,6 @@ export const ORDER_SPECS: Readonly<Record<OrderMode, OrderModeSpec>> = {
         vchGroup: concat(r, ['tagNo', 'designNo']),
       }),
       cite: 'RP_ALL.cs:11818-11923; OrdDesignSumm.xml',
-    },
-  },
-  'bill-wise': {
-    mode: 'bill-wise',
-    caption: 'Bill Wise Adjust',
-    // RP_ALL.cs:12609-12632 appends location, book, party code, city, area and name, all on SL_DATA
-    // except city/area on the order party's AC_MAST.
-    filters: ALL_FILTERS,
-    variant: {
-      layout: billWiseAdjustLayout,
-      query: { kind: 'billWise' },
-      derive: (r) => ({
-        billVchGroup: concat(r, ['coCode', 'lcCode', 'coYear', 'coBook', 'vchNo']),
-      }),
-      cite: 'RP_ALL.cs:12597-12663; BillWiseOrderAdjust.xml',
     },
   },
 };

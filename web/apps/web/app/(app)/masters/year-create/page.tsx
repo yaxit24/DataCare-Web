@@ -239,7 +239,8 @@ export default function YearCreatePage() {
           <h2>New year</h2>
           <div className="row">
             <div className="field">
-              <label htmlFor={`${id}-year`}>Year (CO_YEAR)</label>
+              {/* U161: Label2 "Create New Year" (MS_YEAR.cs:700). */}
+              <label htmlFor={`${id}-year`}>Create New Year</label>
               <input
                 id={`${id}-year`}
                 value={coYear}
@@ -359,12 +360,21 @@ export default function YearCreatePage() {
         saveDisabled={busy || !coYear.trim() || !!preview.error}
         onSave={() =>
           void act(async () => {
-            await post<{ coYear: string; opDate: string; clDate: string }>('/years', {
+            const saved = await post<{
+              coYear: string;
+              opDate: string;
+              clDate: string;
+              existed?: boolean;
+              message?: string;
+            }>('/years', {
               coYear: coYear.trim(),
               opDate: opDate || undefined,
               clDate: clDate || undefined,
               yearMonth,
             });
+            // U160: a year code the company has is written again with these dates (Edit right) and answers
+            // "Year Is Already Exist...Now ReOpen Sofware..." (MS_YEAR.cs:1170-1201, :1391-1395).
+            if (saved.existed) return saved.message ?? '';
             setCreatedYear(coYear.trim());
             return 'New Year are Created...Now ReOpen Sofware...';
           })

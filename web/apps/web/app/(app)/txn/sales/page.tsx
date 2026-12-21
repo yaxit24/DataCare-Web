@@ -651,6 +651,7 @@ export default function SalesEntryPage() {
       setLoadedVersion(String(view.version ?? ''));
       setVoucherLookup(String(view.voucherNo));
       setResult(null);
+      setPrintDoc(''); // U02: opening a bill closes the saved panel over the form
       setVchDate(String(view.vchDate));
       setRefNo(String(view.billNo ?? ''));
       setAcCode(String(view.acCode ?? ''));
@@ -1371,71 +1372,90 @@ export default function SalesEntryPage() {
       </form>
 
       {err && <div className="msg err">{err}</div>}
-      {result && (
-        <div className="panel">
-          <div className="msg ok">Saved — Voucher #{result.vchNo}</div>
-          <div className="toolbar">
-            <button
-              type="button"
-              className="ghost"
-              onClick={() =>
-                printGate.open(
-                  `/api/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}`,
-                )
-              }
-            >
-              View Invoice PDF
-            </button>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() =>
-                openDocument(
-                  `/api/sales/quotation?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}&format=html`,
-                )
-              }
-            >
-              Estimate / Quotation
-            </button>
-          </div>
-          <div className="tiles">
-            {Object.entries(result.totals).map(([k, v]) => (
-              <div className="tile" key={k}>
-                <div className="muted">{k}</div>
-                <div className="big kpi">{Number(v).toLocaleString('en-IN')}</div>
+      {/* U02 (Win(2) round 4): the saved note and the saved bill's print open over the form, as the desktop's print
+          window does after the save (BtnPrint_Click, TR_SALE.cs:16263-16264), so they never push the form below the
+          window; Close takes them away. */}
+      {(result || printDoc) && (
+        <div className="panel desk-saved" data-testid="sales-saved">
+          {result && (
+            <div>
+              <div className="toolbar">
+                <span className="msg ok">Saved — Voucher #{result.vchNo}</span>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() =>
+                    printGate.open(
+                      `/api/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}`,
+                    )
+                  }
+                >
+                  View Invoice PDF
+                </button>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() =>
+                    openDocument(
+                      `/api/sales/quotation?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}&format=html`,
+                    )
+                  }
+                >
+                  Estimate / Quotation
+                </button>
               </div>
-            ))}
-          </div>
-          {result.billProfit && (
-            <div className="tiles">
-              <div className="tile" data-testid="sales-bill-profit">
-                <div className="muted">Bill profit</div>
-                <div className="big kpi">
-                  {result.billProfit.total.toLocaleString('en-IN', {
-                    minimumFractionDigits: 2,
-                  })}
-                </div>
-                {/* A line whose cost basis is unknown contributes nothing, so it is called out rather than
-                    quietly counted as pure margin. */}
-                {result.billProfit.lines.some((l) => l.basis === 'none') && (
-                  <div className="muted">
-                    {result.billProfit.lines.filter((l) => l.basis === 'none').length} line(s) have
-                    no cost basis and are excluded
+              <div className="tiles">
+                {Object.entries(result.totals).map(([k, v]) => (
+                  <div className="tile" key={k}>
+                    <div className="muted">{k}</div>
+                    <div className="big kpi">{Number(v).toLocaleString('en-IN')}</div>
                   </div>
-                )}
+                ))}
               </div>
+              {result.billProfit && (
+                <div className="tiles">
+                  <div className="tile" data-testid="sales-bill-profit">
+                    <div className="muted">Bill profit</div>
+                    <div className="big kpi">
+                      {result.billProfit.total.toLocaleString('en-IN', {
+                        minimumFractionDigits: 2,
+                      })}
+                    </div>
+                    {/* A line whose cost basis is unknown contributes nothing, so it is called out rather than
+                    quietly counted as pure margin. */}
+                    {result.billProfit.lines.some((l) => l.basis === 'none') && (
+                      <div className="muted">
+                        {result.billProfit.lines.filter((l) => l.basis === 'none').length} line(s)
+                        have no cost basis and are excluded
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
-        </div>
-      )}
-      {printDoc && (
-        <div className="panel">
-          <iframe
-            title="Sales Invoice print"
-            data-testid="sales-saved-print"
-            srcDoc={printDoc}
-            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
-          />
+          {printDoc && (
+            <iframe
+              title="Sales Invoice print"
+              data-testid="sales-saved-print"
+              srcDoc={printDoc}
+              style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
+            />
+          )}
+          <div className="toolbar">
+            <span className="spacer" />
+            <button
+              type="button"
+              className="ghost"
+              data-testid="sales-saved-close"
+              onClick={() => {
+                setResult(null);
+                setPrintDoc('');
+              }}
+            >
+              Close
+            </button>
+          </div>
         </div>
       )}
       <VoucherList
