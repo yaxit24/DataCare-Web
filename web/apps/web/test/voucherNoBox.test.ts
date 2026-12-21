@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createVoucherNoBox } from '../lib/voucherNoBox';
+import { createVoucherNoBox, nextAfterSave } from '../lib/voucherNoBox';
 
 const read = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');
 
@@ -61,6 +61,40 @@ describe('Voucher No box: the late next number (lib/voucherNoBox)', () => {
     box.write('00002');
     expect(box.offer('00001', '00003')).toBe('00001');
     expect(box.offer('00002', '00003')).toBe('00003');
+  });
+
+  it('after a save the box holds the next number in the same update as the clear, never blank (MAX + 1)', () => {
+    // A new voucher that took the book's next number: one after it.
+    expect(nextAfterSave(4, '00004')).toBe('00005');
+    // A typed number below the last leaves the book's next number where it was.
+    expect(nextAfterSave(2, '00011')).toBe('00011');
+    // Saved before the first read answered.
+    expect(nextAfterSave(7, '')).toBe('00008');
+    // An edit of an old voucher keeps the book's next number.
+    expect(nextAfterSave(3, '00011')).toBe('00011');
+    // An edit of 00001 in a book first read empty: never 00001 again, which Load would take for the new entry.
+    expect(nextAfterSave(1, '00001')).toBe('00002');
+    // The read after the save still corrects it when another operator saved meanwhile.
+    const box = createVoucherNoBox();
+    const value = box.write(nextAfterSave(4, '00004'));
+    expect(box.offer(value, '00006')).toBe('00006');
+    const hook = read('lib/useSaleNextNumber.ts');
+    expect(hook).toContain('const value = nextAfterSave(vchNo, known.current);');
+    expect(hook).toContain('setVoucherLookup(box.write(value));');
+    expect(read('app/(app)/txn/tag-opening/page.tsx')).toContain('next.clear(saved.vchNo);');
+  });
+
+  it('a read that returns after the operator typed over the after-save number leaves the typed number', () => {
+    const box = createVoucherNoBox();
+    // Save of 00001 (an edit): the clear writes 00002; the operator types 00001 to Load it; the stale read lands late.
+    box.write(nextAfterSave(1, '00001'));
+    const typed = box.type('00001');
+    expect(box.offer(typed, '00002')).toBe('00001');
+    expect(box.offer(typed, '00001')).toBe('00001');
+    // Also when the operator typed the very number the clear wrote, then the read answers another.
+    box.write('00005');
+    const same = box.type('00005');
+    expect(box.offer(same, '00006')).toBe('00005');
   });
 
   it('is what every screen that writes the next number into the box uses', () => {

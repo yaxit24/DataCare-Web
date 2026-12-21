@@ -6271,6 +6271,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (!guard(req, reply, 'create')) return;
     const s = readScope(req);
     const b = body(req);
+    // U160: Save on an existing year needs the Edit right (MS_YEAR.cs:1146-1150).
+    const { canUpdate } = await formMutationCapabilities(req, 'Masters/Year Create');
     return run(reply, 201, () =>
       createYear(
         prisma,
@@ -6283,6 +6285,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
           oldMethod: b.oldMethod,
           mainUser: sess(req).sub,
         },
+        { canUpdate },
       ),
     );
   });

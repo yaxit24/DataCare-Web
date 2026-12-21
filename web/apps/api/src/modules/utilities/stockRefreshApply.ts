@@ -53,12 +53,24 @@ import { stockSampleOf } from './stockRefreshWords.js';
  *
  * Apply is on only for the areas listed in `STOCK_REFRESH_VERIFIED`, per owner decision D11: an area is listed after its
  * fixtures check clean (stockRefreshAreasSuite, stockRefreshLiteSuite, this file's suite) AND a replay of the real year
- * shows no `differs`. The replay needs the owner's desktop database on the Windows machine; until then every area
+ * shows no `differs`. The replay needs the owner's desktop database on the Windows machine; every area not listed
  * previews and refuses apply.
  */
 
-/** Areas whose apply is on (D11). Empty until the real-year replay of each area shows no `differs`. */
-export const STOCK_REFRESH_VERIFIED: ReadonlySet<string> = new Set<string>();
+/**
+ * Areas whose apply is on (D11): each checks clean on the fixtures and showed no `differs` on the owner's real years
+ * (Windows lab, read-only copies of the 2024-25 and 2025-26 desktop databases, rounds of 20 Dec 2026 on main 853daa9e
+ * and ad98fa0c; aggregates in orchestration/compare/findings/WIN2-VERIFY-2.md R1 and WIN2-VERIFY-3.md R2):
+ * wholesale (2024-25: 15 vouchers, 2025-26: 2), purchase (51 vouchers / 77 stock rows, 1), sales-order (37, none);
+ * their only differences were empty-value defaults (`minor`). Not listed yet: sales (every 2024-25 voucher `differs`,
+ * older desktop SR_NO numbering), tag-opening and item-opening (`differs` in 2024-25), sales-return and tag-cancel (one
+ * real voucher each), order-cancel, purchase-return and approval (no real vouchers).
+ */
+export const STOCK_REFRESH_VERIFIED: ReadonlySet<string> = new Set<string>([
+  'wholesale',
+  'purchase',
+  'sales-order',
+]);
 
 /** The statuses an apply rebuilds. */
 const REBUILT: ReadonlySet<string> = new Set(['differs', 'missing', 'minor']);
