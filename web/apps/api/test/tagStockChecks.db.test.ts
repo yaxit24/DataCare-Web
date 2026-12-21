@@ -419,7 +419,7 @@ const SEEDED_ON = new Date('2026-12-01T05:00:00.000Z');
     expect(String(res.headers['content-type'])).toContain('text/html');
     const html = res.body;
     expect(html).toContain('data-template="CntrTagStkRpt"');
-    expect(html).toContain('Counter Wise Tag Stock As on Date 01/04/2026 To 30/04/2026');
+    expect(html).toContain('Counter Wise Tag Stock As on Date 30/04/2026');
     for (const text of [
       'COUNTER ONE',
       'COUNTER TWO',

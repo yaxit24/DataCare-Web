@@ -238,7 +238,8 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
         return reply.type('text/html; charset=utf-8').send(
           counterPrintHtml({
             company: await companyName(req),
-            title: `${COUNTER_PRINT_TITLE}${dated(filters.fromDate)} To ${dated(filters.toDate)}`,
+            // U290: the CRYSTAL_RPT 'O' title, the text and the To date (NextDm RP_TAG.cs:3279-3286), as the Tag Stock prints.
+            title: `${COUNTER_PRINT_TITLE}${dated(filters.toDate)}`,
             template: counterPrintTemplate(summary),
             summary,
             model,

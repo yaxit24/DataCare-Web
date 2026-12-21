@@ -184,7 +184,7 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
     expect(res.statusCode, res.body).toBe(200);
     const html = res.body;
     expect(html).toContain('data-template="TagStkSummRpt"');
-    expect(html).toContain('Tag Wise Stock Summary As on Date 01/04/2026 To 31/05/2026');
+    expect(html).toContain('Tag Wise Stock Summary As on Date 31/05/2026');
     expect(kindsOf(html)).toEqual([
       'product', // JEWELLERY
       'group', // GOLD ORNAMENTS
@@ -320,7 +320,7 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
     expect(res.statusCode, res.body).toBe(200);
     const html = res.body;
     expect(html).toContain('data-template="TagStkRpt"');
-    expect(html).toContain('Tag Wise Stock As on Date 01/04/2026 To 31/05/2026');
+    expect(html).toContain('Tag Wise Stock As on Date 31/05/2026');
     expect([...html.matchAll(/<th(?: [^>]*)?>(.*?)<\/th>/g)].map((m) => m[1])).toEqual([
       'TagNo',
       'Design',
@@ -381,7 +381,7 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
     expect(res.statusCode, res.body).toBe(200);
     const html = res.body;
     expect(html).toContain('data-template="TagItmSumm"');
-    expect(html).toContain('Tag Wise Stock Summary As on Date 01/04/2026 To 31/05/2026');
+    expect(html).toContain('Tag Wise Stock Summary As on Date 31/05/2026');
     expect(kindsOf(html)).toEqual([
       'item-type',
       'item',

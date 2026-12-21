@@ -86,7 +86,7 @@ export const counterCheckCases = [
     'output.counter-print',
     'T16',
     'output',
-    'RP_TAG.cs:3254-3330 BtnDelete_Click (caption Counter, :2336): after "\'Yes\' Then Counter Wise Summ Report?" Yes prints CntrTagSumRpt, No CntrTagStkRpt, titled "Counter Wise Tag Stock As on Date " + From + " To " + To; the rows of the grid, grouped by counter (TABLE_NAME), product (PR_NAME) and item, with Tag Pcs (1 per tag), Item Pcs, Gross Wt, Net Wt and the item, product, counter and report totals (G56); the layout is that of extraction_output/rpt_xml/CntrTagStkRpt.xml and CntrTagSumRpt.xml',
+    'RP_TAG.cs:3254-3330 BtnDelete_Click (caption Counter, :2336): after "\'Yes\' Then Counter Wise Summ Report?" Yes prints CntrTagSumRpt, No CntrTagStkRpt, titled "Counter Wise Tag Stock As on Date " + To (U290: the CRYSTAL_RPT O branch, NextDm RP_TAG.cs:3279-3286); the rows of the grid, grouped by counter (TABLE_NAME), product (PR_NAME) and item, with Tag Pcs (1 per tag), Item Pcs, Gross Wt, Net Wt and the item, product, counter and report totals (G56); the layout is that of extraction_output/rpt_xml/CntrTagStkRpt.xml and CntrTagSumRpt.xml',
     async (ctx) => {
       const { page } = await ctx.session();
       const seed = await seedB(ctx);
@@ -137,7 +137,7 @@ export const counterCheckCases = [
           await popup.close();
           return { doc, questions };
         };
-        const title = `Counter Wise Tag Stock As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`;
+        const title = `Counter Wise Tag Stock As on Date ${ui(iso(5, 31))}`;
         // No: the detail print.
         const detail = await answer(false);
         assert.deepEqual(detail.questions, ["'Yes' Then Counter Wise Summ Report?"]);
