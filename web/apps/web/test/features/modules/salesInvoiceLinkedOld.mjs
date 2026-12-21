@@ -120,18 +120,18 @@ export function salesInvoiceLinkedOldCases(h) {
     )[0].n;
   const dialog = (page) => page.getByRole('dialog', { name: 'Old Gold purchase' });
   const roField = (page, label) => dialog(page).getByLabel(`Old Gold ${label}`, { exact: true });
-  /** The purchase grid row (U220): 0 item, 1 tag, 2 pcs, 3 gross, 4 oth wt, 5 net, 6 touch, 7 west %, 8 rate. */
+  /** The purchase grid row (U220, B260): 0 item, 1 tag, 2 WthStk, 3 pcs, 4 gross, 5 oth wt, 6 net, 7 touch, 8 west %, 9 rate. */
   const purchaseCell = (page, column) =>
     dialog(page).locator('table.grid tbody tr').first().locator('input').nth(column);
   async function enterOldGold(page, rate = '5000') {
     await purchaseCell(page, 0).fill(ITEMS.gold.code);
     await purchaseCell(page, 0).press('Escape'); // closes the item list, not the dialog
     for (const [column, value] of [
-      [2, '1'],
-      [3, '2.1'],
-      [5, '2'],
-      [6, '90'],
-      [8, rate],
+      [3, '1'],
+      [4, '2.1'],
+      [6, '2'],
+      [7, '90'],
+      [9, rate],
     ])
       await purchaseCell(page, column).fill(value);
   }
@@ -291,6 +291,26 @@ export function salesInvoiceLinkedOldCases(h) {
             [URD, PARTIES.local.code, 9000],
           );
           const purchaseNo = afterCreate.purchases[0].VCH_NO;
+          // B260: the URD line starts WthStk N (NextDm TR_PURC.cs:6325-6334), so it writes no MAIN_STOCK row
+          // (Purc_Stk moves only 'Y', Ac_Stock.cs:140); the desktop's 043 line: WITH_STOCK N, 0 rows.
+          assert.equal(sent.linkedOldPurchase.gold.lines[0].withStock, 'N');
+          const urdStock = {
+            withStock: (
+              await ctx.rows(
+                `SELECT btrim("WITH_STOCK") ws FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+                URD,
+                purchaseNo,
+              )
+            ).map((r) => r.ws),
+            stockRows: (
+              await ctx.rows(
+                `SELECT count(*)::int n FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+                URD,
+                purchaseNo,
+              )
+            )[0].n,
+          };
+          assert.deepEqual(urdStock, { withStock: ['N'], stockRows: 0 });
 
           // Reopen: the row from linkedOldPurchases; the modal shows the stored purchase; edit the rate.
           await page.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -298,8 +318,8 @@ export function salesInvoiceLinkedOldCases(h) {
           assert.equal(await rowAmount(page), 9000);
           assert.match(await rowWeight(page), new RegExp(`${URD}/${purchaseNo}`));
           await openOldGold(page);
-          assert.equal(await purchaseCell(page, 5).inputValue(), '2');
-          await purchaseCell(page, 8).fill('5500');
+          assert.equal(await purchaseCell(page, 6).inputValue(), '2');
+          await purchaseCell(page, 9).fill('5500');
           await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
           assert.equal(await rowAmount(page), 9900);
           const edited = await h.save(page, 'Update Invoice');
