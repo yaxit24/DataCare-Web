@@ -541,6 +541,21 @@ async function runMode(page, mode, { from = FROM, to = TO, onlySummary = false, 
 }
 
 /**
+ * A CSV line as the grid prints it (U155): the export keeps its band column first (exportRows.ts); the grid also prints a
+ * band's label in the line's first empty data cell, and a detail row (voucher / line / sub) prints no label.
+ */
+function asGridLine(csvCells) {
+  const [band = '', ...rest] = csvCells.map((cell) => cell.trim());
+  const out = [...rest];
+  if (band && !['voucher', 'line', 'sub'].includes(band)) {
+    const empty = out.indexOf('');
+    if (empty >= 0) out[empty] = band;
+    else out[0] = `${band} ${out[0]}`;
+  }
+  return [band, ...out];
+}
+
+/**
  * The grid as rows of text. U155: the screen has no Band column (a band's label prints in its first empty data cell);
  * the band name each line carries in `data-band` leads every row here, under a synthetic "Band" header, so the cases
  * can still pick a line by its band.
@@ -933,11 +948,12 @@ export const orderReportRp = {
           false,
           'no literal &',
         );
+        // U154: &Bill Wise Adjust underlines B (NextDm RP_ALL.cs:5240).
         assert.deepEqual(await page.locator('[data-panel="order"] button u').allTextContents(), [
           'O',
           'O',
           'O',
-          'O',
+          'B',
           'M',
         ]);
       },
@@ -1366,7 +1382,7 @@ export const orderReportRp = {
       async ({ ctx, page }) => {
         await withFixture(ctx, async () => {
           for (const [caption, code, name, next] of [
-            ['Book', 'B1', 'Order Book 1', 'Party Code'],
+            ['Book', 'B1', 'Order Book 1', 'Pr Code'], // U157: Book tabs on to Pr Code
             ['Party Code', 'P1', 'ALPHA JEWELS', 'Cust Name'],
           ]) {
             const input = field(page, caption);
@@ -1887,7 +1903,7 @@ export const orderReportRp = {
             assert.deepEqual(csvRows[0], grid.headers, `mode ${mode}: CSV columns match the grid`);
             printed.forEach((cells, i) =>
               assert.deepEqual(
-                csvRows[i + 1].map((cell) => cell.trim()),
+                asGridLine(csvRows[i + 1]),
                 cells,
                 `mode ${mode}: CSV line ${i + 1} equals the grid line`,
               ),

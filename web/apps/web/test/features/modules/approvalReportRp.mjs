@@ -423,6 +423,21 @@ async function runMode(page, mode, { from = FROM, to = isoToday(), ...filters } 
 }
 
 /**
+ * A CSV line as the grid prints it (U155): the export keeps its band column first (exportRows.ts); the grid also prints a
+ * band's label in the line's first empty data cell, and a detail row (voucher / line / sub) prints no label.
+ */
+function asGridLine(csvCells) {
+  const [band = '', ...rest] = csvCells.map((cell) => cell.trim());
+  const out = [...rest];
+  if (band && !['voucher', 'line', 'sub'].includes(band)) {
+    const empty = out.indexOf('');
+    if (empty >= 0) out[empty] = band;
+    else out[0] = `${band} ${out[0]}`;
+  }
+  return [band, ...out];
+}
+
+/**
  * The grid as rows of text. U155: the screen has no Band column (a band's label prints in its first empty data cell);
  * the band name each line carries in `data-band` leads every row here, under a synthetic "Band" header, so the cases
  * can still pick a line by its band.
@@ -1664,7 +1679,7 @@ export const approvalReportRp = {
             assert.equal(csvRows.length, printed.length + 1, `${mode}: CSV has every grid line`);
             printed.forEach((cells, i) =>
               assert.deepEqual(
-                csvRows[i + 1].map((cell) => cell.trim()),
+                asGridLine(csvRows[i + 1]),
                 cells,
                 `${mode}: CSV line ${i + 1} equals the grid line`,
               ),
