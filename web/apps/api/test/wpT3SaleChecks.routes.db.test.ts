@@ -1088,6 +1088,21 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       'updated_at',
       'version',
     ]);
+    // B257: the one field the stones do change is SL_DETL.KR_NET_WT, KrNwt = Gr Wt - sum(round(KrWt x Con %, 3))
+    // (NextDm TR_SALE.cs:8487-8507, :8545-8566): 10 - 0.5 x 0.2 = 9.900 against 10 on the plain bill. It is checked on
+    // its own and left out of the "nothing else" comparison below, with the stock row's KR_NWT, which Sale_Stk copies
+    // from A.KR_NET_WT (NextDm Ac_Stock.cs:100-114).
+    const krNet = async (vchNo: string) =>
+      (
+        await rows<{ kr: number; stk: number }>(
+          `SELECT d."KR_NET_WT"::float kr, s."KR_NWT"::float stk FROM "SL_DETL" d
+             JOIN "MAIN_STOCK" s ON s.tenant_id=d.tenant_id AND s."CO_BOOK"=d."CO_BOOK" AND s."VCH_NO"=d."VCH_NO"
+            WHERE d.tenant_id=$1 AND d."CO_BOOK"='SL' AND d."VCH_NO"=$2`,
+          vchNo,
+        )
+      ).map((r) => [r.kr, r.stk]);
+    expect(await krNet(plain)).toEqual([[10, 10]]);
+    expect(await krNet(withStone)).toEqual([[9.9, 9.9]]);
     const shape = async (table: string, vchNo: string) =>
       (
         await rows<Record<string, unknown>>(
@@ -1099,7 +1114,12 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
           JSON.stringify(
             Object.fromEntries(
               Object.entries(r)
-                .filter(([k]) => !KEYS.has(k))
+                .filter(
+                  ([k]) =>
+                    !KEYS.has(k) &&
+                    !(table === 'SL_DETL' && k === 'KR_NET_WT') &&
+                    !(table === 'MAIN_STOCK' && k === 'KR_NWT'),
+                )
                 .sort(),
             ),
           ),
