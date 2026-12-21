@@ -131,6 +131,21 @@ const tr = (kind: string, cells: string, cls = ''): string =>
   `<tr data-row="${kind}"${cls ? ` class="${cls}"` : ''}>${cells}</tr>`;
 const PAGE_NO = '<style>@page{@top-right{content:counter(page);font:10px Arial}}</style>';
 
+/**
+ * U289: AcLedger.rpt places every column at a fixed x (extraction_output/rpt_xml/AcLedger.xml, twips from the left margin):
+ * VCH_TYPE 165, VCH_NO 1110, VCH_DATE 1920, the counter AC_NAME 3000, Debit Rs 6616, Credit Rs 8101, Balance 9420 (@AcBalance,
+ * Field22) and @RsCrDr 10695, to the page band's right edge 11190 (165 + 11025). The widths below are those spans, so a page
+ * with only the opening and closing rows keeps Debit / Credit / Balance where a page with movement rows has them
+ * (WIN2-VERIFY-7 V13-03); a cell clips its text as the Crystal fields (CanGrow False) do.
+ */
+export const ACLEDGER_COLUMN_TWIPS = [945, 810, 1080, 3616, 1485, 1319, 1275, 495] as const;
+const ACLEDGER_TOTAL_TWIPS = ACLEDGER_COLUMN_TWIPS.reduce((a, b) => a + b, 0);
+const ACLEDGER_COLGROUP = `<colgroup>${ACLEDGER_COLUMN_TWIPS.map(
+  (w) => `<col style="width:${round((w * 100) / ACLEDGER_TOTAL_TWIPS, 2)}%">`,
+).join('')}</colgroup>`;
+const ACLEDGER_COLUMNS =
+  '<style>table.acledger{table-layout:fixed}table.acledger td,table.acledger th{overflow:hidden;text-overflow:clip}</style>';
+
 export function acLedgerHtml(r: AcLedgerResult): string {
   const fig = acLedgerFigures(r);
   const op = fig.openingNet;
@@ -194,7 +209,7 @@ export function acLedgerHtml(r: AcLedgerResult): string {
     r.title,
     r.report,
     r.company,
-    `${PAGE_NO}<table data-table="AcLedger"><thead><tr>${head}</tr></thead><tbody>${out.join('')}</tbody></table>`,
+    `${PAGE_NO}${ACLEDGER_COLUMNS}<table data-table="AcLedger" class="acledger">${ACLEDGER_COLGROUP}<thead><tr>${head}</tr></thead><tbody>${out.join('')}</tbody></table>`,
     false,
   );
 }
