@@ -168,11 +168,11 @@ const SILVER = { itCode: 'SLV01', pcs: 3, grossWt: 100.4, netWt: 100, touch: 92.
     expect(rows.map((r) => [r.tail, r.ac, r.ld, r.dr, r.cr])).toEqual([
       // Party 01 Cr the bill; its contra is the book's slot-1 account (Ac_Ledr.cs:377).
       ['01', 'SUPL', 'PURCHASE', 0, 124873.08],
-      // Input tax 06 (account: the documented GSTINPUT default while TAX_MAST.TAX_AC is unset).
-      ['06', 'GSTINPUT', 'SUPL', 3637.08, 0],
-      // Per-line expense legs: STR(SR_NO) right-aligned in 10, then the purchase code 03.
-      ['         103', 'PURCHASE', 'SUPL', 113836, 0],
-      ['         203', 'SLVPURC', 'SUPL', 7400, 0],
+      // Input tax 12 (Ac_Ledr.cs:431; account: the documented GSTINPUT default while TAX_MAST.TAX_AC is unset).
+      ['12', 'GSTINPUT', 'SUPL', 3637.08, 0],
+      // Per-line expense legs: STR(SR_NO) right-aligned in 10, then the line-path purchase code 08 (:410, B255).
+      ['         108', 'PURCHASE', 'SUPL', 113836, 0],
+      ['         208', 'SLVPURC', 'SUPL', 7400, 0],
     ]);
     const details = (await owner.$queryRawUnsafe(
       `SELECT "SR_NO"::int sr,"IT_CODE" it,"NET_AMT"::float net FROM "PR_DETL"
@@ -212,19 +212,21 @@ const SILVER = { itCode: 'SLV01', pcs: 3, grossWt: 100.4, netWt: 100, touch: 92.
     expect(edited.statusCode, edited.body).toBe(200);
     expect((await ledger(vchNo)).map((r) => [r.tail, r.ac, r.dr, r.cr])).toEqual([
       ['01', 'SUPL', 0, 125348.94],
-      ['06', 'GSTINPUT', 3650.94, 0],
-      ['         103', 'PURCHASE', 113836, 0],
-      ['         203', 'SLVPURC', 7862, 0],
+      ['12', 'GSTINPUT', 3650.94, 0],
+      ['         108', 'PURCHASE', 113836, 0],
+      ['         208', 'SLVPURC', 7862, 0],
     ]);
   });
 
-  it('control: two lines on ONE expense account keep the measured single purchase leg 03', async () => {
-    // Two gold lines in group E1: 2 × 113,836 = 227,672.00; GST 3% = 6,830.16; total 234,502.16.
+  it('control: two lines on ONE expense account still post one leg per line, 08 (Ac_Ledr.cs:410, B255)', async () => {
+    // Two gold lines in group E1: 2 × 113,836 = 227,672.00; GST 3% = 6,830.16; total 234,502.16. Purc_Ledr's line
+    // path joins PR_DETL, so each line has its own STR(SR_NO)+'08' leg even on one account.
     const vchNo = await create(purchase([GOLD, { ...GOLD, itCode: 'GLD02' }]));
     expect((await ledger(vchNo)).map((r) => [r.tail, r.ac, r.dr, r.cr])).toEqual([
       ['01', 'SUPL', 0, 234502.16],
-      ['03', 'PURCHASE', 227672, 0],
-      ['06', 'GSTINPUT', 6830.16, 0],
+      ['12', 'GSTINPUT', 6830.16, 0],
+      ['         108', 'PURCHASE', 113836, 0],
+      ['         208', 'PURCHASE', 113836, 0],
     ]);
   });
 
@@ -243,7 +245,7 @@ const SILVER = { itCode: 'SLV01', pcs: 3, grossWt: 100.4, netWt: 100, touch: 92.
       (row) => row.CO_BOOK === BOOK && row.VCH_NO === vchNo,
     );
     expect(removed.map((row) => String(row.LEDR_KEY).slice(headOf(vchNo).length)).sort()).toEqual(
-      ['01', '06', '         103', '         203'].sort(),
+      ['01', '12', '         108', '         208'].sort(),
     );
     expect((diff.added.DELETE_DATA ?? []).length).toBeGreaterThan(0);
   });
@@ -271,17 +273,13 @@ const SILVER = { itCode: 'SLV01', pcs: 3, grossWt: 100.4, netWt: 100, touch: 92.
       // Gold only: primary 113,836 − 3,000 = 110,836 to PURCHASE; 3,000 to LBREXP; tax on 113,836 = 3,415.08.
       const vchNo = await create(purchase([GOLD]));
       const rows = await ledger(vchNo);
-      const [party, item, tax, labour] = rows;
-      expect([party, item, tax].map((r) => [r?.tail, r?.ac, r?.dr, r?.cr])).toEqual([
+      // Ac_Ledr.cs:419 slot 1 leg 10 NET - (LBR + OTH), :421 slot 4 leg 11 LBR + OTH, :431 tax 12 (B255).
+      expect(rows.map((r) => [r?.tail, r?.ac, r?.dr, r?.cr])).toEqual([
         ['01', 'SUPL', 0, 117251.08],
-        ['03', 'PURCHASE', 110836, 0],
-        ['06', 'GSTINPUT', 3415.08, 0],
+        ['10', 'PURCHASE', 110836, 0],
+        ['11', 'LBREXP', 3000, 0],
+        ['12', 'GSTINPUT', 3415.08, 0],
       ]);
-      // Ac_Ledr.cs:421: a non-A book posts labour separately. Its desktop code is not measured, so it sits in the
-      // unmapped band (50+), never on 03.
-      expect([labour?.ac, labour?.dr, labour?.cr]).toEqual(['LBREXP', 3000, 0]);
-      expect(Number(labour?.tail)).toBeGreaterThanOrEqual(50);
-      expect(rows).toHaveLength(4);
     } finally {
       await exec(
         `UPDATE "BOOK_DATA" SET "ITM_TYPE"='A' WHERE tenant_id=$1 AND "CO_BOOK"=$2`,

@@ -937,7 +937,7 @@ describe('replay oracle: normalisation and grouping', () => {
       desktop,
       web: '1234.00',
     });
-    expect(lib.buildDifferenceOf(labour('0.00'))).toMatch(/TR_SALE\.cs:15056/);
+    expect(lib.buildDifferenceOf(labour('0.00'))).toMatch(/TR_SALE\.cs:15223/);
     expect(lib.buildDifferenceOf(labour('100.00'))).toBeUndefined();
     // The scheme row 05 only: an unpaired row of any other key stays a defect.
     expect(

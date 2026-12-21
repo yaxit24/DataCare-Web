@@ -19,26 +19,33 @@ const text = (v: unknown) => String(v ?? '').trim();
 const num = (v: unknown) => Number(v ?? 0);
 export const PURCHASE_REFRESH_BOOKS = ['PURCHASE', 'TAG PURCHASE', 'CON PUR'] as const;
 
-/** Exact voucher prefix and complete tail, never endsWith(role). Reserved keys are positional. */
+/**
+ * Exact voucher prefix and complete tail, never endsWith(role). Reserved keys are positional.
+ * B255: the tails are Purc_Ledr's own codes (purchasePosting.ts PURC_LEG, Ac_Ledr.cs:377-468): 01 party, 07 the
+ * rate-unfixed hallmark tax, 09/10/11 header-path purchase and labour, 12 tax, 13 TCS, 16/17 hallmark, 18-25 the
+ * cheque, card, cash and kasar pairs, 26 round-off, 27/28 discount; per line `STR(SR_NO)` + 08 (line-path purchase),
+ * 29 (fine) and 30 (silver fine). A key in the older build's numbering (03 purchase, 06 tax, 21 fine) is not one of
+ * them, so such a voucher is refused as an older shape rather than compared role by role.
+ */
 export function purchasePostingRole(key: string, prefix: string): string | null {
   const raw = key.trimEnd();
   if (!raw.startsWith(prefix)) return null;
   const tail = raw.slice(prefix.length);
-  // 27/28: the bill discount pair (B207, Ac_Ledr.cs:462-464).
-  if (/^(01|03|06|07|16|17|26|27|28)$/.test(tail)) return `role:${tail}`;
+  if (/^(01|07|09|10|11|12|13|1[6-9]|2[0-8])$/.test(tail)) return `role:${tail}`;
   if (/^[5-9][0-9]$/.test(tail)) return `position:${Number(tail) - 50}`;
-  if (
-    tail.length === 12 &&
-    /^\s+[1-9]\d*03$/.test(tail) &&
-    tail.slice(0, -2) === String(Number(tail.slice(0, -2))).padStart(10, ' ')
-  )
-    return `item:${Number(tail.slice(0, -2))}`;
-  if (
-    tail.length === 12 &&
-    /^\s+[1-9]\d*21$/.test(tail) &&
-    tail === `${Number(tail.trim().slice(0, -2))}21`.padStart(12, ' ')
-  )
-    return `fine:${Number(tail.trim().slice(0, -2))}`;
+  const line = (code: string): number | null => {
+    if (tail.length !== 12 || !tail.endsWith(code)) return null;
+    const n = Number(tail.slice(0, -2));
+    return Number.isInteger(n) && n > 0 && tail.slice(0, -2) === String(n).padStart(10, ' ')
+      ? n
+      : null;
+  };
+  const item = line('08');
+  if (item) return `item:${item}`;
+  const fine = line('29');
+  if (fine) return `fine:${fine}`;
+  const silver = line('30');
+  if (silver) return `silver:${silver}`;
   return null;
 }
 
@@ -271,16 +278,16 @@ export async function derivePurchasePostingsTx(
   const tcsAc = text(parents[0]?.TAX_AC);
   if (
     num(h.TCS_AMT) &&
-    !ac.some((r) => text(r.LEDR_KEY) === prefix + '07') &&
-    !roj.some((r) => text(r.LEDR_KEY) === prefix + '04')
+    !ac.some((r) => text(r.LEDR_KEY) === prefix + '13') &&
+    !roj.some((r) => text(r.LEDR_KEY) === prefix + '07')
   )
     return refuse('TCS account evidence missing from ledger and day book');
   // Purc_Ledr posts the parent tax row's D.TAX_AC (Ac_Ledr.cs:426). When TAX_MAST names none the writer took the
-  // request's account (purchase.ts fallbackTaxAc), which only the stored tax leg (06) can name; without it the
+  // request's account (purchase.ts fallbackTaxAc), which only the stored tax leg (12, :431) can name; without it the
   // voucher is unverified, never rebuilt with a guessed account.
   let taxAc = taxPolicy.taxAc ?? '';
   if (!taxAc && num(h.TAX_AMT)) {
-    const leg = ac.find((r) => text(r.LEDR_KEY) === prefix + '06');
+    const leg = ac.find((r) => text(r.LEDR_KEY) === prefix + '12');
     if (!leg || !text(leg.AC_CODE))
       return refuse(
         'the tax account was request-typed (TAX_MAST has no TAX_AC) and no tax leg names it',
@@ -357,32 +364,28 @@ export async function derivePurchasePostingsTx(
   };
   let posting = purchasePostInput(h, details, settings);
   let expected = await materializeVoucherRowsTx(tx, scope.tenantId, posting);
-  // A rate-unfixed purchase has no hallmark-charge leg to take the account from (Ac_Ledr.cs:440).
+  // Leg 16 debits the hallmark expense account (Ac_Ledr.cs:440 '00096'; the writer's default HMEXP or a request-typed
+  // account) with the party as LD_CODE; leg 01 credits the charge inside TOT_AMT (:377), so leg 16 is the only
+  // evidence of the account. A rate-unfixed purchase has none. A debit on HMCHRG, the hallmark INCOME account the web
+  // wrongly debited before G48 (Ac_Ledr.cs:107 is the sale's), is never taken as evidence.
   if (purchaseHallmarkChargePosts(h)) {
-    const hmDebit = expected
-      .get('AC_DATA')
-      ?.find((r) => text(r.AC_CODE) === PURCHASE_HALLMARK_EXPENSE_AC);
-    const hmCredit = expected
-      .get('AC_DATA')
-      ?.find((r) => text(r.LD_CODE) === PURCHASE_HALLMARK_EXPENSE_AC);
-    const debit = ac.find((r) => text(r.LEDR_KEY) === text(hmDebit?.LEDR_KEY));
-    const credit = ac.find((r) => text(r.LEDR_KEY) === text(hmCredit?.LEDR_KEY));
+    const debit = ac.find((r) => text(r.LEDR_KEY) === prefix + '16');
     if (
       !debit ||
-      !credit ||
       !text(debit.AC_CODE) ||
-      text(debit.AC_CODE) !== text(credit.LD_CODE) ||
-      text(debit.LD_CODE) !== text(h.AC_CODE) ||
-      text(credit.AC_CODE) !== text(h.AC_CODE)
+      text(debit.AC_CODE) === 'HMCHRG' ||
+      text(debit.LD_CODE) !== text(h.AC_CODE)
     )
       return refuse('ambiguous hallmark expense account evidence');
-    posting = purchasePostInput(h, details, { ...settings, hmChargeAc: text(debit.AC_CODE) });
-    expected = await materializeVoucherRowsTx(tx, scope.tenantId, posting);
+    if (text(debit.AC_CODE) !== PURCHASE_HALLMARK_EXPENSE_AC) {
+      posting = purchasePostInput(h, details, { ...settings, hmChargeAc: text(debit.AC_CODE) });
+      expected = await materializeVoucherRowsTx(tx, scope.tenantId, posting);
+    }
   }
   const expenseKeys = (rows: Row[]) =>
     rows
       .map((r) => purchasePostingRole(String(r.LEDR_KEY), prefix))
-      .filter((r) => r === 'role:03' || r?.startsWith('item:'));
+      .filter((r) => r === 'role:09' || r === 'role:10' || r?.startsWith('item:'));
   const oldExpense = expenseKeys(ac),
     newExpense = expenseKeys(expected.get('AC_DATA') ?? []);
   if (oldExpense.length && newExpense.length && oldExpense.some((k) => !newExpense.includes(k)))
