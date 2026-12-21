@@ -249,10 +249,10 @@ describe('route policy registry', () => {
     // 923 + 9 = 932.
     // B249 adds the Approval Isu tag pick's rate from the rate master (TR_APR_ISU.cs:5073-5111): GET /tour/tag-rate:
     // 932 + 1 = 933.
-    // G117 / G120 add the Ledger Report Print layouts AcSummLdr and AcLedger (data, PDF, Excel each) and the Stock Report
-    // InOut print's Excel (GET /reports/stock-report/item-ledger.xlsx): 933 + 7 = 940.
-    expect(routes).toHaveLength(940);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(940);
+    // WP-A1 (U136) adds the Tag Stock opening It Type GET /reports/tag-stock/defaults (RP_TAG.cs:3584): 933 + 1 = 934.
+    // G117 / G120 add the Ledger Report Print layouts AcSummLdr and AcLedger (data, PDF, Excel each) and the Stock Report InOut print's Excel (GET /reports/stock-report/item-ledger.xlsx): 934 + 7 = 941.
+    expect(routes).toHaveLength(941);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(941);
 
     const policies = routes.map((route) => ({
       ...route,

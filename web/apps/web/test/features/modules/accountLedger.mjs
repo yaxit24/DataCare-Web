@@ -206,7 +206,7 @@ export const accountLedger = {
       'config.with-zero',
       'T15',
       'read-only',
-      'chkZero (:6424-6433): a transaction-backed zero-balance account appears only when With Zero is on',
+      'chkZero (:6424-6433): a transaction-backed zero-balance account appears only when With Zero is on; ticking the box refreshes the summary itself (chkZero_CheckedChanged -> AcSumm(), NextDm RP_LEDR.cs:8184-8187; WP-A1 U143)',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedAccount(ctx, 'Z200', 'ZZ BETA');
@@ -217,8 +217,15 @@ export const accountLedger = {
           await button(page, 'Run').click();
           await page.locator('table.grid').waitFor();
           assert.equal(await page.getByText('ZZ BETA', { exact: false }).count(), 0);
-          await page.getByText('With Zero', { exact: false }).locator('input').check();
-          await button(page, 'Run').click();
+          const [refresh] = await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                new URL(r.url()).pathname === '/api/reports/account-ledger' &&
+                new URL(r.url()).searchParams.get('view') === 'summary',
+            ),
+            page.getByText('With Zero', { exact: false }).locator('input').check(),
+          ]);
+          assert.equal(refresh.status(), 200, 'the tick refreshes the summary without Run');
           await page.getByText('ZZ BETA', { exact: false }).first().waitFor();
           return {
             observation: 'ZZ BETA hidden by default, shown with With Zero',

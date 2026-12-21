@@ -407,14 +407,15 @@ export default function AccountLedgerPage() {
             check(
               'With Zero Balance',
               filters.withZero,
-              (v) => setFilters({ withZero: v }),
+              // chkZero_CheckedChanged / chkOpBal_CheckedChanged call AcSumm() (RP_LEDR.cs:8184-8187, :9460-9463).
+              (v) => void l.run({ withZero: v }),
               'al-zero',
             )}
           {filters.view === 'summary' &&
             check(
               'Opning Balance',
               filters.openingOnly,
-              (v) => setFilters({ openingOnly: v }),
+              (v) => void l.run({ openingOnly: v }),
               'al-opening',
             )}
           {filters.view !== 'ageing' &&

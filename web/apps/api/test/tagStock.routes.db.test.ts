@@ -161,6 +161,31 @@ const YEAR = '2026-2027';
     expect(res.json()).toEqual(['18', '7', '8']);
   });
 
+  it('the opening It Type is Gold for a gold company and Silver otherwise (NextDm RP_TAG.cs:3584-3591)', async () => {
+    const metal = (m: string | null) =>
+      exec(
+        `UPDATE "CO_MAST" SET "METAL_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        tenantId,
+        m,
+      );
+    try {
+      for (const [m, want] of [
+        ['G', 'G'],
+        [null, 'G'],
+        ['S', 'S'],
+        ['O', 'S'],
+      ] as const) {
+        await metal(m);
+        const res = await get('tslist', '/reports/tag-stock/defaults');
+        expect(res.statusCode, String(m)).toBe(200);
+        expect(res.json(), String(m)).toEqual({ itType: want });
+      }
+      expect((await get('tsnone', '/reports/tag-stock/defaults')).statusCode).toBe(403);
+    } finally {
+      await metal('G');
+    }
+  });
+
   it('an unknown mode, view or date is a 400, never a silent stock report', async () => {
     for (const q of ['tab=bogus', 'tab=STOCK%20;%20DROP', 'view=sideways', 'toDate=2026-02-30']) {
       const res = await get('tsprint', `/reports/tag-stock?${q}`);

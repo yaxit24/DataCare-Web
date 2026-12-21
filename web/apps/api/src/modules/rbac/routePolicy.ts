@@ -1094,6 +1094,7 @@ route('Reports/Tag-Stock Report', [
   'GET /reports/tag-stock',
   'GET /reports/tag-stock.csv',
   'GET /reports/tag-stock.xlsx',
+  'GET /reports/tag-stock/defaults',
   'GET /reports/tag-stock/print',
   'GET /reports/tag-stock/sizes',
   'GET /reports/tag-stock/zoom',
