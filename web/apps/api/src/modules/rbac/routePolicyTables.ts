@@ -1,3 +1,4 @@
+import { CRYSTAL_PRINT_FORM_ROUTES } from './routePolicyCrystalPrints.js';
 import { GST_CASH_BANK_FORM_ROUTES } from './routePolicyGstCashBank.js';
 import { WHOLESALE_FORM_ROUTES } from './routePolicyWholesale.js';
 
@@ -30,4 +31,6 @@ export const EXTRA_FORM_ROUTES: ReadonlyArray<readonly [string, readonly string[
   ...REPORT_FORM_ROUTES,
   // WP-R3: the Cash Bank report (B02) and the Gst Report with its statutory prints (G57).
   ...GST_CASH_BANK_FORM_ROUTES,
+  // G117 / G120: the Ledger Report AcSummLdr and AcLedger prints, the Stock Report InOut Excel.
+  ...CRYSTAL_PRINT_FORM_ROUTES,
 ];

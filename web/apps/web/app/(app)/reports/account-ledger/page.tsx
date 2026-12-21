@@ -347,6 +347,31 @@ export default function AccountLedgerPage() {
                 ))}
               </select>
             </div>
+            {/* The desktop's selector order (U145): Type, City, Area, State, Ac Group, Khata, Ref by. */}
+            {textSelector(
+              'City',
+              'al-city',
+              filters.city,
+              (v) => setFilters({ city: v }),
+              110,
+              defaults?.cities,
+            )}
+            {textSelector(
+              'Area',
+              'al-area',
+              filters.area,
+              (v) => setFilters({ area: v }),
+              110,
+              defaults?.areas,
+            )}
+            {textSelector(
+              'State',
+              'al-state',
+              filters.state,
+              (v) => setFilters({ state: v }),
+              90,
+              defaults?.states,
+            )}
             <div className="field" style={{ ...tight, flex: '0 0 auto', width: 150 }}>
               <label>Ac Group</label>
               <LookupPicker
@@ -376,30 +401,6 @@ export default function AccountLedgerPage() {
                 advanceOnPick={false}
               />
             </div>
-            {textSelector(
-              'City',
-              'al-city',
-              filters.city,
-              (v) => setFilters({ city: v }),
-              110,
-              defaults?.cities,
-            )}
-            {textSelector(
-              'Area',
-              'al-area',
-              filters.area,
-              (v) => setFilters({ area: v }),
-              110,
-              defaults?.areas,
-            )}
-            {textSelector(
-              'State',
-              'al-state',
-              filters.state,
-              (v) => setFilters({ state: v }),
-              90,
-              defaults?.states,
-            )}
           </div>
         )}
         <div className="row" style={{ gap: 14 }}>
@@ -491,8 +492,15 @@ export default function AccountLedgerPage() {
 
       {result && result.account && (
         <div className="panel" style={{ padding: 10, marginBottom: 8 }}>
-          <strong>{result.account.acName ?? result.account.acCode}</strong>
-          {result.account.city ? ` — ${result.account.city}` : ''}
+          {/* The drill-down header (RP_LEDR.cs:6660-6690): the name, "Ref By : " AC_REF_NAME, AC_ADD1 - AC_CITY, mobile. */}
+          <div className="row" style={{ gap: 16 }} data-testid="ledger-drill-header">
+            <strong>{result.account.acName ?? result.account.acCode}</strong>
+            <span data-testid="ledger-drill-refby">Ref By : {result.account.refBy ?? ''}</span>
+            <span data-testid="ledger-drill-address">
+              {`${result.account.address ?? ''} - ${result.account.city ?? ''}`}
+            </span>
+            <span data-testid="ledger-drill-mobile">{result.account.mobile ?? ''}</span>
+          </div>
           <div className="tiles" style={{ marginTop: 6, gap: 8 }}>
             <div className="tile" style={{ padding: 8 }} data-testid="tile-opening">
               <div className="muted">Opening Amt</div>
@@ -521,6 +529,7 @@ export default function AccountLedgerPage() {
             search={search}
             anySearch={anySearch}
             hideGold={inDrill && hideGold}
+            silverWt3={defaults?.silverWt3 === true}
             onOpenAccount={(ac) => void l.openVoucherDetail(ac)}
             onZoom={(row) => void zoom(row)}
           />

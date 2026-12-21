@@ -1812,8 +1812,15 @@ export const salesInvoice = {
         const { page } = await ctx.session();
         const first = await createOneLine(ctx, page);
         const second = await createOneLine(ctx, page);
-        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         const box = page.getByLabel('Voucher No', { exact: true });
+        // B38 / B122: the save's CLEAR_DATA writes the next number with the clear (TR_SALE.cs:14197-14208,
+        // :16263-16264), read as soon as the saved banner shows: never a blank box while the book is read again.
+        assert.equal(
+          await box.inputValue(),
+          String(Number(second) + 1).padStart(5, '0'),
+          'the next number right after the save',
+        );
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         const loaded = page.getByTestId('sales-loaded');
         const note = page.getByTestId('voucher-number-note');
         const seen = [];
@@ -1917,7 +1924,7 @@ export const salesInvoice = {
       'u02.saved-panel-over-the-form',
       'T17',
       'mutation',
-      'U02 (Win(2) round 4), TR_SALE.cs:16263-16264: after the save BtnPrint_Click opens the print window over the form; the web\'s "Saved" note and the saved bill open in one panel over the form (fixed, above the action bar) and Close takes them away',
+      'U02 (Win(2) round 4), TR_SALE.cs:16263-16264: after the save BtnPrint_Click opens the print window over the form; the web\'s "Saved" note and the saved bill open in one panel over the form (fixed, above the action bar; components/SavedOverForm.tsx, shared with Wh Sales since U281) and Close takes them away',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -1934,7 +1941,9 @@ export const salesInvoice = {
           };
         });
         await ctx.shot(page, 'u02-saved-panel');
-        await panel.getByRole('button', { name: 'Close', exact: true }).click();
+        const close = panel.getByRole('button', { name: 'Close', exact: true });
+        assert.equal(await close.getAttribute('data-testid'), 'sales-saved-close');
+        await close.click();
         await panel.waitFor({ state: 'detached' });
         const after = await counts(ctx);
         const observation = `panel ${facts.position}, above the bar ${facts.aboveBar}; after Close ${await page.getByTestId('sales-saved').count()}`;

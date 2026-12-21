@@ -52,7 +52,10 @@ export async function openScreen(
   await setDate(page, FIELD.to, to);
   if (itemType !== undefined) await page.locator(FIELD.type).selectOption(itemType);
   if (stockType !== undefined) await page.locator(FIELD.stock).selectOption(stockType);
-  for (const [key, value] of Object.entries(filters)) await page.locator(FIELD[key]).fill(value);
+  // Safe and Counter are drop-downs (U146): Safe by name, Counter by its code (the option's value).
+  for (const [key, value] of Object.entries(filters))
+    if (key === 'safe' || key === 'counter') await page.locator(FIELD[key]).selectOption(value);
+    else await page.locator(FIELD[key]).fill(value);
 }
 
 /** Press a dimension button and wait until the run's answer is on screen (a grid from an earlier run does not count). */

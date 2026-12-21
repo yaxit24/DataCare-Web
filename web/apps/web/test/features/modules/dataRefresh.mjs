@@ -101,15 +101,14 @@ async function approvalSnapshot(ctx) {
   const [apr, bars, runs] = await Promise.all([
     ctx.rows(
       `SELECT row_id::text id,"ISU_REC" flag FROM "APR_DETL"
-        WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_YEAR"=$2
+        WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01'
           AND "BOOK_NAME"='APR ISU' ORDER BY row_id`,
-      YEAR,
     ),
+    // Approval Adj re-marks every year of the location (NextDm MS_UPDATE.cs:8247, :8264-8265; B154).
     ctx.rows(
       `SELECT row_id::text id,"APR_ISU" flag FROM "BAR_DETL"
-        WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_YEAR"=$2
+        WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01'
         ORDER BY row_id`,
-      YEAR,
     ),
     ctx.rows(
       `SELECT row_id::text id FROM "data_repair_run"
@@ -181,7 +180,7 @@ async function seedApproval(ctx) {
             ($1,'01','01',$2,'AI','DRFI4',1,4,'APR ISU','DRF-RATE',904,'N'),
             ($1,'01','01',$2,'AI','DRFI5',1,5,'APR ISU','DRF-OPEN',905,'Y'),
             ($1,'01','02',$2,'AI','DRFI6',1,6,'APR ISU','DRF-OTHER-LC',906,'Y'),
-            ($1,'01','01',$3,'AI','DRFI7',1,7,'APR ISU','DRF-WRONG-YR',907,'Y'),
+            ($1,'01','01',$3,'AI','DRFI7',1,7,'APR ISU','DRF-EARLIER-YR',907,'Y'),
             ($1,'01','01',$2,'ART','DRFR1',1,1,'APR RTN','N',0,'N')`,
     YEAR,
     WRONG_YEAR,
@@ -220,7 +219,7 @@ async function seedApproval(ctx) {
             ($1,'01','01',$2,'TAG','DRFB4',1,'TAG OPENING','DRF-RATE',904,'GLD22','Y'),
             ($1,'01','01',$2,'TAG','DRFB5',1,'TAG OPENING','DRF-OPEN',905,'GLD22','N'),
             ($1,'01','02',$2,'TAG','DRFB6',1,'TAG OPENING','DRF-OTHER-LC',906,'GLD22','N'),
-            ($1,'01','01',$3,'TAG','DRFB7',1,'TAG OPENING','DRF-WRONG-YR',907,'GLD22','N')`,
+            ($1,'01','01',$3,'TAG','DRFB7',1,'TAG OPENING','DRF-EARLIER-YR',907,'GLD22','N')`,
     YEAR,
     WRONG_YEAR,
   );
@@ -250,8 +249,7 @@ async function approvalOracle(ctx) {
               "VCH_NO" vch,"OLD_SRNO" oldsr,"TAG_NO" tag,"VCH_SRNO" vchsr,
               coalesce("ISU_REC",'') stored
          FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01'
-          AND "CO_YEAR"=$2 AND "BOOK_NAME"='APR ISU' ORDER BY row_id`,
-      YEAR,
+          AND "BOOK_NAME"='APR ISU' ORDER BY row_id`,
     ),
     ctx.rows(
       `SELECT 'APR_DETL' source,"CO_CODE" co,"LC_CODE" lc,"BOOK_NAME" bookname,
@@ -268,8 +266,7 @@ async function approvalOracle(ctx) {
       `SELECT row_id::text id,"CO_CODE" co,"LC_CODE" lc,"CO_YEAR" yr,"TAG_NO" tag,
               "VCH_SRNO" vchsr,coalesce("APR_ISU",'') stored
          FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01'
-          AND "CO_YEAR"=$2 ORDER BY row_id`,
-      YEAR,
+          ORDER BY row_id`,
     ),
   ]);
   const acceptedBook = (row) =>
@@ -300,7 +297,6 @@ async function approvalOracle(ctx) {
         !issue.consumed &&
         sqlEqual(issue.co, bar.co) &&
         sqlEqual(issue.lc, bar.lc) &&
-        sqlEqual(issue.yr, bar.yr) &&
         sqlEqual(issue.tag, bar.tag) &&
         issue.vchsr != null &&
         bar.vchsr != null &&
@@ -319,19 +315,20 @@ function assertApprovalFixture(rows) {
     rows.map((row) => [row.kind, row.tag, row.flag]),
     [
       ['APR', 'DRF-APRRTN', 'Y'],
+      // B154: the earlier year's unconsumed issue is re-marked too (no year filter, NextDm MS_UPDATE.cs:8247).
+      ['APR', 'DRF-EARLIER-YR', 'N'],
       ['APR', 'DRF-OPEN', 'N'],
       ['APR', 'DRF-OTHER-LC', 'Y'],
       ['APR', 'DRF-RATE', 'Y'],
       ['APR', 'DRF-SALES', 'Y'],
       ['APR', 'DRF-WH', 'Y'],
-      ['APR', 'DRF-WRONG-YR', 'Y'],
       ['BAR', 'DRF-APRRTN', 'N'],
+      ['BAR', 'DRF-EARLIER-YR', 'Y'],
       ['BAR', 'DRF-OPEN', 'Y'],
       ['BAR', 'DRF-OTHER-LC', 'N'],
       ['BAR', 'DRF-RATE', 'N'],
       ['BAR', 'DRF-SALES', 'N'],
       ['BAR', 'DRF-WH', 'N'],
-      ['BAR', 'DRF-WRONG-YR', 'N'],
     ],
   );
 }
@@ -1271,26 +1268,27 @@ export const dataRefresh = {
       'scope.location-sentinel',
       'T15',
       'mutation',
-      'MS_UPDATE.cs:8815-8820 plus safe tenant/company/location/year containment',
+      'MS_UPDATE.cs:8815-8820 (NextDm :8247-8265, no CO_YEAR in any statement, B154) plus safe tenant/company/location containment',
       async (ctx) =>
         approvalLifecycle(ctx, async (result) => {
           const sentinels = result.after.filter((row) =>
-            /OTHER-LC|WRONG-YR/u.test(String(row.tag)),
+            /OTHER-LC|EARLIER-YR/u.test(String(row.tag)),
           );
           assert.deepEqual(
             sentinels.map((row) => [row.tag, row.flag]),
             [
+              ['DRF-EARLIER-YR', 'N'],
               ['DRF-OTHER-LC', 'Y'],
-              ['DRF-WRONG-YR', 'Y'],
+              ['DRF-EARLIER-YR', 'Y'],
               ['DRF-OTHER-LC', 'N'],
-              ['DRF-WRONG-YR', 'N'],
             ],
           );
           return {
-            observation: 'wrong-location and wrong-year issue/tag sentinels remained unchanged',
-            expected: ['Y', 'Y', 'N', 'N'],
+            observation:
+              'the other location stays unchanged; the earlier year issue (unconsumed) is re-marked N and its tag Y',
+            expected: ['N', 'Y', 'Y', 'N'],
             database: sentinels,
-            downstream: 'selected location and current April-March year only',
+            downstream: 'selected location, every year',
           };
         }),
     ),
@@ -2373,6 +2371,72 @@ export const dataRefresh = {
           expected: result.first.diffs,
           database: { writer: result.writer, unchangedDamaged: result.repaired },
           downstream: { preview: result.second.detail.summary },
+        };
+      },
+    ),
+    C(
+      'layout.desktop-arrangement-exit-and-escape',
+      'T01',
+      'read-only',
+      'U162: C6-refresh-open-desk.png (Approval Adj alone on top, Account and Stock side by side, a separator, Field Update, Image Data, Old Field stacked); TabIndex Account 1153, Stock 1154, Field Update 1155, Approval Adj 1161, Image Data 1162, Old Field 1169 (MS_UPDATE.cs:1377-1612); MS_UPDATE_KeyDown Esc closes the form (:2302-2305)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const fits = await atDesktopSize(page);
+        await openScreen(page);
+        const box = async (name) => {
+          const b = await page.getByRole('button', { name, exact: true }).boundingBox();
+          assert.ok(b, `${name} is on screen`);
+          return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) };
+        };
+        const at = {};
+        for (const name of captions) at[name] = await box(name);
+        // Approval Adj above Account and Stock, centred over them; Account left of Stock on one line.
+        assert.ok(at['Approval Adj'].y < at.Account.y, 'Approval Adj sits above Account');
+        assert.equal(at.Account.y, at.Stock.y, 'Account and Stock share a line');
+        assert.ok(at.Account.x < at.Stock.x, 'Account is left of Stock');
+        assert.ok(
+          Math.abs(at['Approval Adj'].x - (at.Account.x + at.Stock.x) / 2) <= 2,
+          'Approval Adj is centred over Account and Stock',
+        );
+        // The separator, then the three stacked in one column.
+        const rule = await page.getByTestId('data-refresh-buttons').locator('hr').boundingBox();
+        assert.ok(
+          rule && rule.y > at.Account.y && rule.y < at['Field Update'].y,
+          'separator between',
+        );
+        assert.ok(at['Field Update'].y < at['Image Data'].y, 'Image Data under Field Update');
+        assert.ok(at['Image Data'].y < at['Old Field'].y, 'Old Field under Image Data');
+        assert.equal(at['Field Update'].x, at['Image Data'].x);
+        assert.equal(at['Image Data'].x, at['Old Field'].x);
+        // Tab walks the desktop's TabIndex order, not the screen order.
+        await page.getByRole('button', { name: 'Account', exact: true }).focus();
+        const order = ['Account'];
+        for (let i = 0; i < 5; i++) {
+          await page.keyboard.press('Tab');
+          order.push(await page.evaluate(() => document.activeElement?.textContent?.trim() ?? ''));
+        }
+        assert.deepEqual(order, captions);
+        await fits();
+        // Exit and Esc close the form, back to where it was opened from.
+        await page.getByRole('button', { name: 'Exit', exact: true }).click();
+        await page.waitForURL((url) => !url.pathname.includes('data-refresh'));
+        await openScreen(page);
+        await page.getByRole('button', { name: 'Stock', exact: true }).focus();
+        await page.keyboard.press('Escape');
+        await page.waitForURL((url) => !url.pathname.includes('data-refresh'));
+        return {
+          observation: `buttons at ${JSON.stringify(at)}; Tab ${order.join(' > ')}; Exit and Esc left the screen`,
+          expected: {
+            tab: captions,
+            rows: [
+              'Approval Adj',
+              'Account | Stock',
+              '---',
+              'Field Update',
+              'Image Data',
+              'Old Field',
+            ],
+          },
         };
       },
     ),

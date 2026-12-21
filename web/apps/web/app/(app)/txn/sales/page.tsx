@@ -16,6 +16,7 @@ import { del, get, getDownload, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
+import { SavedOverForm } from '../../../../components/SavedOverForm';
 import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
 import { SALE_PARTY_PATH } from '../../../../lib/lookupHelp';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
@@ -955,7 +956,7 @@ export default function SalesEntryPage() {
       // B122, TR_SALE.cs:16263-16264: after the save CLEAR_DATA, then BtnPrint_Click. The form starts the next bill
       // (Voucher No shows the next number) and the saved bill's print shows in the page.
       newSale();
-      // The next number arrives when the book is read again (the effect above writes it into the empty box).
+      // The box holds the next number at once; the book is read again and refreshes it (lib/useSaleNextNumber).
       next.clear(saved.vchNo);
       setResult(saved);
       void printSaved(String(saved.vchNo).padStart(5, '0'));
@@ -1400,7 +1401,13 @@ export default function SalesEntryPage() {
           window does after the save (BtnPrint_Click, TR_SALE.cs:16263-16264), so they never push the form below the
           window; Close takes them away. */}
       {(result || printDoc) && (
-        <div className="panel desk-saved" data-testid="sales-saved">
+        <SavedOverForm
+          testId="sales-saved"
+          onClose={() => {
+            setResult(null);
+            setPrintDoc('');
+          }}
+        >
           {result && (
             <div>
               <div className="toolbar">
@@ -1466,21 +1473,7 @@ export default function SalesEntryPage() {
               style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
             />
           )}
-          <div className="toolbar">
-            <span className="spacer" />
-            <button
-              type="button"
-              className="ghost"
-              data-testid="sales-saved-close"
-              onClick={() => {
-                setResult(null);
-                setPrintDoc('');
-              }}
-            >
-              Close
-            </button>
-          </div>
-        </div>
+        </SavedOverForm>
       )}
       <VoucherList
         table="SL_DATA"

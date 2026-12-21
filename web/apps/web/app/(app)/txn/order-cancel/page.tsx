@@ -23,7 +23,9 @@ import {
 import {
   OrderCancelOrderHelp,
   OrderCancelTagGrid,
+  isBlankTag,
   type OrderTag,
+  type OrderTagHelpRow,
   type PendingOrder,
 } from '../../../../components/OrderCancelOrderHelp';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
@@ -347,6 +349,17 @@ export default function OrderCancelPage() {
           paidAc: r.paidAc.trim(),
           itDesc: r.itDesc,
         })),
+        // G123: the tag grid as it stands; Save writes only these rows (TR_SL_ORD_ADJ.cs:3610-3652).
+        tags: tags
+          .filter((t) => !isBlankTag(t))
+          .map((t) => ({
+            ordYear: t.ordYear ?? '',
+            ordBook: t.ordBook ?? '',
+            ordNo: t.ordNo,
+            ordSrNo: Number(t.ordSrNo ?? 0),
+            tagNo: t.tagNo,
+            srNo: t.srNo,
+          })),
       };
       const saved = loadedVch
         ? await put<{ vchNo: number }>(`/order-cancel/${encodeURIComponent(loadedVch)}`, body)
@@ -529,7 +542,12 @@ export default function OrderCancelPage() {
           />
         )}
 
-        <OrderCancelTagGrid tags={tags} />
+        <OrderCancelTagGrid
+          tags={tags}
+          onChange={setTags}
+          loadHelp={() => get<OrderTagHelpRow[]>(`/order-cancel/order-tags?${bookQuery}`)}
+          onMessage={(text) => (text.startsWith('Please Save') ? setNotice(text) : setErr(text))}
+        />
 
         <div className="panel">
           <div className="row">

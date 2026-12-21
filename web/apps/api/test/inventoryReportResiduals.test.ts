@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { tagStockPrintHtml, tagStockPrintTitle } from '../src/modules/reports/tagStockPrint.js';
+import {
+  buildTagStkRpt,
+  tagStkRptHtml,
+  tagStockPrintTitle,
+} from '../src/modules/reports/tagStockPrint.js';
 import {
   applyHuidSearch,
   huidTagTotals,
@@ -28,23 +32,36 @@ describe('inventory report output contracts', () => {
       });
     }
   });
-  it('escapes stored text in printed rows, headings and template metadata', () => {
-    const html = tagStockPrintHtml({
+  it('escapes stored text in printed rows and headings (the TagStkRpt page, G121)', () => {
+    const html = tagStkRptHtml({
       company: '<script>x</script>',
+      address: 'A&B',
       title: 'A&B',
-      template: '" onload="x',
-      columns: [
-        { key: 'tag', header: '<Tag>', kind: 'text' },
-        { key: 'gross', header: 'Grwt', kind: 'wt', total: true },
-      ],
-      rows: [{ tag: '<img src=x>', gross: 1.25 }],
-      totals: { gross: 1.25 },
+      lines: buildTagStkRpt([
+        {
+          tagNo: '<img src=x>',
+          design: null,
+          size: null,
+          itCode: 'I1',
+          itName: '<Tag>',
+          prCode: 'P',
+          prName: 'P&Q',
+          grCode: 'G',
+          grName: 'G',
+          pcs: 1,
+          grossWt: 1.25,
+          netWt: 1,
+          vchDate: null,
+        },
+      ]),
     });
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;Tag&gt;');
     expect(html).toContain('A&amp;B');
-    expect(html.match(/1\.250/g)).toHaveLength(2);
+    expect(html).toContain('P&amp;Q TOTAL :');
+    // the tag line, the group sums, the product TOTAL and the report TOTAL
+    expect(html.match(/1\.250/g)).toHaveLength(4);
   });
   it('RP_HUID:1669-1689 searches the first matching HUID slot, never a tag prefix', () => {
     const rows = [

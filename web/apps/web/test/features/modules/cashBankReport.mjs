@@ -657,7 +657,7 @@ export const cashBankReport = {
       'lookup.book-help',
       'T04',
       'read-only',
-      "RP_CASH_BANK.cs:4685-4735: Book Enter accepts a book code of the location; a code that is not found opens MS_HELP over the location's books by name (BookName 300, Book 100), and a pick fills the code and the name and reads the grid",
+      "RP_CASH_BANK.cs:4685-4735: Book Enter accepts a book code of the location and reads the grid; a code that is not found opens MS_HELP over the location's books by name (BookName 300, Book 100), and a pick fills the code and the name and reads nothing (:4708-4721, U159)",
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
@@ -680,10 +680,16 @@ export const cashBankReport = {
           await page.keyboard.type('ZZ CASH I');
           await helpCount(page, 1);
           assert.equal(await helpRows(page).first().getAttribute('data-code'), 'ZB1');
-          await Promise.all([reportResponse(page, 'bookCode=ZB1'), page.keyboard.press('Enter')]);
+          // U159: the help pick fills Book and its name and refills nothing (RP_CASH_BANK.cs:4708-4721)...
+          const beforePick = cashBookReads(requests).length;
+          await page.keyboard.press('Enter');
           await dialog.waitFor({ state: 'hidden' });
           assert.equal(await book.inputValue(), 'ZB1');
           await settledValue(page.getByLabel('Book Name', { exact: true }), 'ZZ CASH IN');
+          await page.waitForTimeout(400);
+          assert.equal(cashBookReads(requests).length, beforePick, 'a help pick reads nothing');
+          // ...and Enter on the code it filled reads the grid (:4723-4729).
+          await Promise.all([reportResponse(page, 'bookCode=ZB1'), book.press('Enter')]);
           // Esc closes the help with no pick and reads nothing; an unknown code opens it again.
           const reads = cashBookReads(requests).length;
           await book.press('F1');
@@ -699,7 +705,7 @@ export const cashBankReport = {
           await ctx.shot(page, 'book-help');
           return {
             observation:
-              "F1 opens MS_HELP with BookName and Book over the location's books; a pick fills the boxes and reads the grid; Esc and an unknown code behave as the desktop help",
+              "F1 opens MS_HELP with BookName and Book over the location's books; a pick fills the boxes and reads nothing, Enter then reads the grid; Esc and an unknown code behave as the desktop help",
             expected: { listed: await bookHelpCodes(ctx), picked: 'ZB1' },
           };
         }),
@@ -1012,12 +1018,25 @@ export const cashBankReport = {
       'output.excel',
       'T16',
       'output',
-      'RP_CASH_BANK.cs:2357-2784 BtnSave_Click writes the visible grid columns under their captions, the Total : row last',
+      'RP_CASH_BANK.cs:2357-2784 BtnSave_Click writes every DGV_DETL column under its caption (hidden CoBook / AcCode / MainBook too, :3178-3213), the Date column MM/dd/yyyy (:2529-2533), the blank row and the Total : row last (:3315-3324); U159',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
           const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
           await runCashBox(page);
+          // U159: CrDr is centred (DGV_DETL Columns[9] Alignment MiddleCenter, RP_CASH_BANK.cs:3207).
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await page.locator('table[aria-label="Cash Bank"] tbody tr').first().waitFor();
+          const sides = await page.evaluate(() => {
+            const table = document.querySelector('table[aria-label="Cash Bank"]');
+            const index = [...table.querySelectorAll('thead th')].findIndex(
+              (th) => th.textContent.trim() === 'CrDr',
+            );
+            return [...table.querySelectorAll('tbody tr')].map(
+              (tr) => getComputedStyle(tr.children[index]).textAlign,
+            );
+          });
+          assert.ok(sides.length > 0 && sides.every((a) => a === 'center'), JSON.stringify(sides));
           const [download] = await Promise.all([
             page.waitForEvent('download'),
             button(page, 'Excel').click(),
@@ -1038,8 +1057,11 @@ export const cashBankReport = {
             'Cr Amt',
             'Bal Amt',
             'CrDr',
+            'CoBook',
+            'AcCode',
+            'MainBook',
           ]);
-          // Numbers are numbers; the dates read dd/MM/yyyy; the total closes the sheet.
+          // Numbers are numbers; the dates read MM/dd/yyyy; a blank row, then the total closes the sheet.
           assert.deepEqual(sheet.rows[1], [
             '1',
             'Op Balance',
@@ -1056,13 +1078,16 @@ export const cashBankReport = {
             '4',
             'ZZ CASH OUT',
             'Z0005',
-            '15/04/2024',
+            '04/15/2024',
             'ZZ PARTY TWO',
             'ZAREA TWO',
             '1200',
             '0',
             '350',
             'Dr',
+            'ZB2',
+            'Z200',
+            'CASH PAY',
           ]);
           assert.deepEqual(sheet.rows.at(-1), [
             '',
@@ -1076,10 +1101,14 @@ export const cashBankReport = {
             '350',
             'Dr',
           ]);
+          assert.ok(
+            sheet.rows.at(-2).every((cell) => cell === ''),
+            `a blank row before the total: ${JSON.stringify(sheet.rows.at(-2))}`,
+          );
           assert.equal(
             sheet.rows.length,
-            WORKED.length + 1,
-            'caption row, five grid rows and the total',
+            WORKED.length + 2,
+            'caption row, five grid rows, the blank row and the total',
           );
           return {
             observation: 'the Excel file carries the grid captions, its rows and the Total : row',

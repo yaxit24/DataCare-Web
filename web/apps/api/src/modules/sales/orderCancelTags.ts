@@ -94,6 +94,43 @@ export function orderCancelTagSrNo(scope: OrderTagScope, voucherNo: string, srNo
   );
 }
 
+/** The SL_ORD_DETL columns a tag row reads (the grid columns of MSG_TAG, TR_SL_ORD_ADJ.cs:2000-2015, :2598-2631). */
+const ORDER_TAG_SELECT = `SELECT a."AC_CODE",a."TAG_NO",a."VCH_NO",a."IT_CODE",b."IT_NAME",a."TBL_CODE",a."DESIGN_NO",
+              coalesce(a."ITM_PCS",0)::float pcs,coalesce(a."ITM_GWT",0)::float gwt,coalesce(a."ITM_OTH_WT",0)::float oth,
+              coalesce(a."ITM_NWT",0)::float nwt,coalesce(a."ITM_MRP",0)::float mrp,coalesce(a."VCH_SRNO",0)::float vsr,
+              a."CO_YEAR",a."CO_BOOK",coalesce(a."OLD_SRNO",0)::float old
+         FROM "SL_ORD_DETL" a
+         LEFT JOIN LATERAL (SELECT m."IT_NAME" FROM "ITEM_MAST" m
+                             WHERE m.tenant_id=a.tenant_id AND m."CO_CODE"=a."CO_CODE" AND m."IT_CODE"=a."IT_CODE"
+                             LIMIT 1) b ON true`;
+
+const orderTagRow = (l: Record<string, unknown>, srNo: number): OrderTagRow => {
+  const tag = text(l.TAG_NO);
+  return {
+    srNo,
+    ordNo: text(l.VCH_NO),
+    ordYear: text(l.CO_YEAR),
+    ordBook: text(l.CO_BOOK),
+    ordSrNo: num(l.old),
+    acCode: text(l.AC_CODE),
+    tagNo: tag === 'N' ? '' : tag,
+    tagSrNo: num(l.vsr),
+    itCode: text(l.IT_CODE),
+    itName: text(l.IT_NAME),
+    tblCode: text(l.TBL_CODE),
+    designNo: text(l.DESIGN_NO),
+    pcs: num(l.pcs),
+    gwt: round(num(l.gwt), 3),
+    othWt: round(num(l.oth), 3),
+    nwt: round(num(l.nwt), 3),
+    mrp: round(num(l.mrp), 2),
+  };
+};
+
+/** :3610 — a row is saved when it names an item, a tag and an MRP, or carries pieces or gross weight. */
+const savable = (t: OrderTagRow): boolean =>
+  Boolean(t.itCode && t.tagNo && t.mrp !== 0) || t.pcs + t.gwt !== 0;
+
 /** The reserved tag lines of the orders, in grid order (TR_SL_ORD_ADJ.cs:2598-2631). */
 export async function reservedOrderTagsTx(
   tx: any,
@@ -103,14 +140,7 @@ export async function reservedOrderTagsTx(
   const out: OrderTagRow[] = [];
   for (const order of orders) {
     const lines: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT a."AC_CODE",a."TAG_NO",a."VCH_NO",a."IT_CODE",b."IT_NAME",a."TBL_CODE",a."DESIGN_NO",
-              coalesce(a."ITM_PCS",0)::float pcs,coalesce(a."ITM_GWT",0)::float gwt,coalesce(a."ITM_OTH_WT",0)::float oth,
-              coalesce(a."ITM_NWT",0)::float nwt,coalesce(a."ITM_MRP",0)::float mrp,coalesce(a."VCH_SRNO",0)::float vsr,
-              a."CO_YEAR",a."CO_BOOK",coalesce(a."OLD_SRNO",0)::float old
-         FROM "SL_ORD_DETL" a
-         LEFT JOIN LATERAL (SELECT m."IT_NAME" FROM "ITEM_MAST" m
-                             WHERE m.tenant_id=a.tenant_id AND m."CO_CODE"=a."CO_CODE" AND m."IT_CODE"=a."IT_CODE"
-                             LIMIT 1) b ON true
+      `${ORDER_TAG_SELECT}
         WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."CO_YEAR"=$4 AND a."CO_BOOK"=$5 AND a."VCH_NO"=$6
           AND a."TAG_SALE"='N' AND a."TAG_STK_LESS"='Y'
         ORDER BY a."SR_NO"`,
@@ -121,31 +151,101 @@ export async function reservedOrderTagsTx(
       order.ordBook,
       order.ordNo,
     );
-    for (const l of lines) {
-      const tag = text(l.TAG_NO);
-      out.push({
-        srNo: out.length + 1,
-        ordNo: text(l.VCH_NO),
-        ordYear: text(l.CO_YEAR),
-        ordBook: text(l.CO_BOOK),
-        ordSrNo: num(l.old),
-        acCode: text(l.AC_CODE),
-        tagNo: tag === 'N' ? '' : tag,
-        tagSrNo: num(l.vsr),
-        itCode: text(l.IT_CODE),
-        itName: text(l.IT_NAME),
-        tblCode: text(l.TBL_CODE),
-        designNo: text(l.DESIGN_NO),
-        pcs: num(l.pcs),
-        gwt: round(num(l.gwt), 3),
-        othWt: round(num(l.oth), 3),
-        nwt: round(num(l.nwt), 3),
-        mrp: round(num(l.mrp), 2),
-      });
-    }
+    for (const l of lines) out.push(orderTagRow(l, out.length + 1));
   }
-  // :3610 — a row is saved when it names an item, a tag and an MRP, or carries pieces or gross weight.
-  return out.filter((t) => (t.itCode && t.tagNo && t.mrp !== 0) || t.pcs + t.gwt !== 0);
+  return out.filter(savable);
+}
+
+/** One row of the tag grid as the screen sends it: the order line the tag belongs to (MSG_TAG columns 1, 2, 12-14). */
+export interface OrderTagKey {
+  ordYear: string;
+  ordBook: string;
+  ordNo: string;
+  ordSrNo: number;
+  tagNo: string;
+  /** The grid row number (MSG_TAG column 0), which APR_DETL.SR_NO keeps; a row blanked with Ctrl+D leaves its gap. */
+  srNo?: number;
+}
+
+/**
+ * G123: the tag grid as the operator left it (TR_SL_ORD_ADJ.cs:1838-1853 Ctrl+D blanks a row, :1955-2015 the TagNo help
+ * fills one). Each row is read again from its order line, which must still hold its tag (`TAG_SALE = 'N' AND
+ * TAG_STK_LESS = 'Y'`, the help's own condition, :1955); a row that does not is answered with `missing`, a tag named twice
+ * with `duplicate` ("Duplicate Tag No", :1995). Rows are numbered in grid order; save keeps those of :3610.
+ */
+export async function orderTagsOfGridTx(
+  tx: any,
+  scope: OrderTagScope,
+  keys: OrderTagKey[],
+): Promise<{ rows: OrderTagRow[] } | { missing: OrderTagKey } | { duplicate: string }> {
+  const seen = new Set<string>();
+  const out: OrderTagRow[] = [];
+  // Grid row numbers are kept only when they are distinct positive numbers; otherwise the rows count one after another.
+  const numbers = keys.map((k) => k.srNo ?? 0);
+  const ownNumbers = numbers.every((n) => n > 0) && new Set(numbers).size === numbers.length;
+  for (const key of keys) {
+    const tagNo = text(key.tagNo).toUpperCase();
+    if (tagNo) {
+      if (seen.has(tagNo)) return { duplicate: tagNo };
+      seen.add(tagNo);
+    }
+    const [line]: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `${ORDER_TAG_SELECT}
+        WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."CO_YEAR"=$4 AND a."CO_BOOK"=$5 AND a."VCH_NO"=$6
+          AND coalesce(a."OLD_SRNO",0)=$7 AND a."TAG_SALE"='N' AND a."TAG_STK_LESS"='Y'
+        LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      text(key.ordYear),
+      text(key.ordBook),
+      text(key.ordNo),
+      num(key.ordSrNo),
+    );
+    if (!line) return { missing: key };
+    out.push(orderTagRow(line, ownNumbers ? key.srNo! : out.length + 1));
+  }
+  return { rows: out.filter(savable) };
+}
+
+/** One row of the TagNo help (TR_SL_ORD_ADJ.cs:1955), with the grid row its pick fills (:2000-2015). */
+export interface OrderTagHelpRow extends OrderTagRow {
+  acName: string;
+  tagStkLess: string;
+}
+
+/**
+ * The TagNo cell's help (TR_SL_ORD_ADJ.cs:1955): the location's tags linked to an order line that still holds them
+ * (`A.ORD_NO <> '' AND B.TAG_SALE = 'N' AND B.TAG_STK_LESS = 'Y'`), BAR_DETL joined to SL_ORD_DETL on the order link,
+ * ITEM_MAST and the order party, ORDER BY A.ORD_NO, A.TAG_NO. A pick fills the row from the order line (:1990-2015).
+ */
+export async function orderTagHelpTx(tx: any, scope: OrderTagScope): Promise<OrderTagHelpRow[]> {
+  const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT b."AC_CODE",b."TAG_NO",b."VCH_NO",b."IT_CODE",coalesce(c."IT_NAME",'') "IT_NAME",b."TBL_CODE",b."DESIGN_NO",
+            coalesce(b."ITM_PCS",0)::float pcs,coalesce(b."ITM_GWT",0)::float gwt,coalesce(b."ITM_OTH_WT",0)::float oth,
+            coalesce(b."ITM_NWT",0)::float nwt,coalesce(b."ITM_MRP",0)::float mrp,coalesce(b."VCH_SRNO",0)::float vsr,
+            b."CO_YEAR",b."CO_BOOK",coalesce(b."OLD_SRNO",0)::float old,coalesce(d."AC_NAME",'') ac_name,
+            coalesce(b."TAG_STK_LESS",'') stk_less, a."TAG_NO" bar_tag
+       FROM "BAR_DETL" a
+       JOIN "SL_ORD_DETL" b ON b.tenant_id=a.tenant_id AND b."CO_CODE"=a."CO_CODE" AND b."LC_CODE"=a."LC_CODE"
+                           AND b."CO_YEAR"=a."ORD_YRCD" AND b."CO_BOOK"=a."ORD_DBCD" AND b."VCH_NO"=a."ORD_NO"
+                           AND coalesce(b."OLD_SRNO",0)=coalesce(a."ORD_SRNO",0)
+       LEFT JOIN LATERAL (SELECT m."IT_NAME" FROM "ITEM_MAST" m
+                           WHERE m.tenant_id=a.tenant_id AND m."CO_CODE"=a."CO_CODE" AND m."IT_CODE"=a."IT_CODE" LIMIT 1) c ON true
+       LEFT JOIN LATERAL (SELECT x."AC_NAME" FROM "AC_MAST" x
+                           WHERE x.tenant_id=a.tenant_id AND x."CO_CODE"=a."CO_CODE" AND x."AC_CODE"=a."ORD_AC" LIMIT 1) d ON true
+      WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND coalesce(a."ORD_NO",'') <> ''
+        AND b."TAG_SALE"='N' AND b."TAG_STK_LESS"='Y'
+      ORDER BY a."ORD_NO", a."TAG_NO", b."CO_YEAR", b."CO_BOOK", a.row_id`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+  );
+  return rows.map((r, i) => ({
+    ...orderTagRow(r, i + 1),
+    acName: text(r.ac_name),
+    tagStkLess: text(r.stk_less),
+  }));
 }
 
 async function columnsOfTx(tx: any, table: string): Promise<Set<string>> {

@@ -86,3 +86,18 @@ export async function selectDistinctMasterValues(
   );
   return rows.map((r) => String(r.v ?? ''));
 }
+
+/** `CO_SET_NEW.SILVER_THREE_DIGIT` (MS_OPNCOMP.cs:1021, blank read as 'N' :1249), upper-cased and trimmed. */
+export async function selectSilverThreeDigit(
+  tx: Tx,
+  scope: { tenantId: string; coCode: string },
+): Promise<string> {
+  const rows = await tx.$queryRawUnsafe<Array<{ v: string | null }>>(
+    `SELECT "SILVER_THREE_DIGIT" AS v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  return String(rows[0]?.v ?? '')
+    .trim()
+    .toUpperCase();
+}

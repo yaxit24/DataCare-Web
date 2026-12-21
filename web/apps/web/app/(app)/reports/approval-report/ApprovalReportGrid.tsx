@@ -1,3 +1,4 @@
+import { labelRow } from '../../../../lib/rpAllLabel';
 import { formatCell, type ApprovalResult, type ApprovalRowLevel } from './types';
 
 /**
@@ -80,7 +81,7 @@ export function ApprovalReportGrid({ report }: { report: ApprovalResult }) {
       <table className="grid rp-grid">
         <thead>
           <tr>
-            <th>Band</th>
+            {/* U155: no Band column; a band's label prints in its first empty data cell (rpAllLabel.ts). */}
             {report.columns.map((column) => (
               <th key={column.key}>{column.caption}</th>
             ))}
@@ -88,22 +89,33 @@ export function ApprovalReportGrid({ report }: { report: ApprovalResult }) {
         </thead>
         <tbody>
           {lines.map((line, index) => (
-            <tr key={`${line.kind}-${index}`} className={`rp-line rp-${line.kind}`}>
-              <td>{line.label ?? line.level ?? ''}</td>
-              {report.columns.map((column) => (
-                <td key={column.key}>{line.cells[column.key] ?? ''}</td>
+            <tr
+              key={`${line.kind}-${index}`}
+              className={`rp-line rp-${line.kind}`}
+              data-band={line.label ?? line.level ?? ''}
+            >
+              {labelRow(
+                line.label,
+                report.columns.map((column) => line.cells[column.key] ?? ''),
+              ).map((value, cell) => (
+                <td key={report.columns[cell]!.key}>{value}</td>
               ))}
             </tr>
           ))}
         </tbody>
         {report.grandTotal && (
           <tfoot>
-            <tr className="totals">
-              <td>{lines.length ? (report.grandTotalCaption ?? 'Total') : ''}</td>
-              {report.columns.map((column) => (
-                <td key={column.key}>
-                  {column.total ? formatCell(column.kind, report.totals[column.key] ?? 0) : ''}
-                </td>
+            <tr
+              className="totals"
+              data-band={lines.length ? (report.grandTotalCaption ?? 'Total') : ''}
+            >
+              {labelRow(
+                lines.length ? (report.grandTotalCaption ?? 'Total') : '',
+                report.columns.map((column) =>
+                  column.total ? formatCell(column.kind, report.totals[column.key] ?? 0) : '',
+                ),
+              ).map((value, cell) => (
+                <td key={report.columns[cell]!.key}>{value}</td>
               ))}
             </tr>
           </tfoot>
