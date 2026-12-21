@@ -22,6 +22,7 @@ import { resolveUrdPurchaseBookTx, UrdBookValidationError } from '../modules/pur
 import { saleTaxesTx } from '../modules/shared/taxPolicy.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
 import { employeeForUserTx } from '../modules/purchase/purchaseBookRules.js';
+import { readSalesHiddenColumnsTx } from '../modules/sales/saleLiteMrp.js';
 import {
   hallmarkSettlementAccounts,
   settlementKind,
@@ -223,6 +224,10 @@ export function registerSaleVoucherRoutes(
     return run(reply, 200, () =>
       withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => ({
         employee: await employeeForUserTx(tx, scope, mainUserOf(req)),
+        // B157: the Sales grid columns the company hides (COL_MAST 'SALES', TR_SALE.cs:8963-8979 NextDm).
+        hiddenColumns: [...(await readSalesHiddenColumnsTx(tx, scope.tenantId, scope.coCode))],
+        // The deployment's edition (APP_EDITION), which gates the Lite walk of the hidden cells (issue #480 D2).
+        edition: (app as any).editionPolicy?.code ?? null,
       })),
     );
   });

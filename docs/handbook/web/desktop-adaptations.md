@@ -2069,6 +2069,22 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   API blanks them on every issue line it saves for those books (`wholesaleHiddenCells.ts`). A desktop operator who saved a
   row without walking past ItAmt could keep the tag's labour; the web never does. A company that shows the cells keeps the
   tag's labour.
+- **Sales: a Lite MRP tag prices into the labour (B157).** TR_SALE hides the Sales grid's Mrp cell when COL_MAST
+  `SALES` Mrp says `YES_NO = 'N'` (`MSG_CLEAR`, `TR_SALE.cs:8963-8979` of the NextDm Lite build; the installer company also
+  hides Lbr%, LDisc% and LDiscAmt). A picked tag's Mrp (`:12481`) makes every CommPassTotal take the MRP branch (TotAmt =
+  Mrp, ItRate / ItAmt / LbrAmt / LbrRate / OthAmt blank, `:11109-11165`); the Enter walk then blanks the hidden Mrp
+  (`MSG_EnterCell`, `:9148-9154`) and the TotAmt leave puts the total in LbrAmt (`:11245-11252`), so the bill saves
+  LBR_AMT = MRP, ITM_AMT 0, ITM_MRP 0 (Win(2)'s live Lite test, 25,000). The web has no cell-by-cell walk, so it applies the
+  end state: the Sales screen leaves Mrp out of the row fields and shows the walked row on the tag pick
+  (`GET /sales/entry-helps` `hiddenColumns`), and the API saves every grid tag line of a Sales book that way
+  (`saleLiteMrp.ts`; approval and order-tag imports and reopened rows are not walked). A desktop operator who saved right
+  after the pick, without walking past Mrp, would keep ITM_MRP with LBR_AMT 0; the web never does. A company that shows
+  Mrp keeps the web's pricing as before. The same walk blanks every other hidden cell it crosses (cols 2-11 and 14-36 but
+  4, 6, 8: `MSG_EnterCell` fires at each step, `:9143-9173`; Win(2) D2): the API saves every Sales grid line of a Lite
+  deployment with the hidden Style, Bag, Ght%, GhtWt, Touch and West% blank and Fine = NetWt + GhtWt (`:10753-10760`),
+  Counter and a shown RtWith kept. Two differences remain: the web Sales grid still shows its Touch% column (the desktop
+  hides it; a typed touch is blanked on save), and the web SL_DETL has no FIX_WEST_PRC column, so col 16 (saved 0 on the
+  desktop) is not stored.
 - **Approval Isu tag rate from the rate master (B249).** `TR_APR_ISU.cs:5073-5111` prices a picked tag from RATE_MAST:
   the voucher date's row of the item's group, else the rate view loaded at login (`DC_Main.RtView`, `MS_OPNCOMP.cs:1373-1392`).
   The web reads both in `GET /tour/tag-rate` with the rate view as the business day's rows, as Sales' tag scan does; the
