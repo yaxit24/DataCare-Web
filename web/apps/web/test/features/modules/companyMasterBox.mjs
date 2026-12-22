@@ -186,7 +186,12 @@ export const companyBoxCases = [
       assert.equal(await page.locator('#company-code').inputValue(), next);
       assert.equal(await value(page, 'Co Name'), '');
       const database = await identity(ctx);
-      return { observation: `empty form, code ${next}`, expected: 'a new company', database };
+      return {
+        observation: `empty form, code ${next}`,
+        expected: 'a new company',
+        database,
+        downstream: { nextCode: next, form: 'empty' },
+      };
     },
   ),
 ];

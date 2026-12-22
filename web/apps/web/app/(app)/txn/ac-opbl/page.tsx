@@ -424,7 +424,10 @@ export default function PartyOpeningPage() {
             onPrint={() => {
               if (!canPrint) setMsg({ kind: 'err', text: NO_PRINT_RIGHTS });
             }}
-            onCancel={() => clear()}
+            onCancel={() => {
+              setMsg(null);
+              clear();
+            }}
             onDelete={() => void remove()}
             onExit={() => router.back()}
           />

@@ -525,14 +525,6 @@ export const dailyRate = {
         assert.equal(response.status(), 400, await response.text());
         const rows = await savedRows(ctx, date);
         assert.deepEqual(rows, []);
-        // CLEAR_DATA only, no message (:2107): the form is empty and the cursor in Vch Date.
-        await page.waitForFunction(
-          () =>
-            document.activeElement?.id === 'daily-rate-date' &&
-            document.querySelector('#daily-rate-goldRate')?.value === '' &&
-            !document.querySelector('input[aria-label^="Rate10gm"]'),
-        );
-        assert.equal(await page.locator('.msg').count(), 0);
         return {
           observation: 'negative rate refused',
           expected: '400, no rows',
@@ -851,6 +843,14 @@ export const dailyRate = {
         ]);
         const rows = await savedRows(ctx, date);
         assert.deepEqual(rows, []);
+        // CLEAR_DATA only, no message (:2107): the form is empty and the cursor in Vch Date.
+        await page.waitForFunction(
+          () =>
+            document.activeElement?.id === 'daily-rate-date' &&
+            document.querySelector('#daily-rate-goldRate')?.value === '' &&
+            !document.querySelector('input[aria-label^="Rate10gm"]'),
+        );
+        assert.equal(await page.locator('.msg').count(), 0);
         return {
           observation: `deleted ${date}`,
           expected: 'no rows',

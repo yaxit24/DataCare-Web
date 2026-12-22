@@ -181,8 +181,8 @@ export const accountCases = ({ C, exec, as, openScreen, checkFamily, isApi, apiP
         await exec(
           ctx,
           `INSERT INTO "CASH_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","CLR_DATE","AC_CODE","IT_DESC")
-           SELECT $1,'01','01',$3,$2,'00001',n,"OP_DATE","OP_DATE",$4,CASE n WHEN 1 THEN 'DRF narration' ELSE '' END
-             FROM "YEAR_MAST", generate_series(1,2) n WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_YEAR"=$3`,
+           SELECT $1::text,'01','01',$3::text,$2::text,'00001',n,"OP_DATE"::date,"OP_DATE"::date,$4::text,CASE n WHEN 1 THEN 'DRF narration' ELSE '' END
+             FROM "YEAR_MAST", generate_series(1,2) n WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "CO_YEAR"=$3::text`,
           book,
           YEAR,
           PARTIES.local.code,
@@ -201,7 +201,11 @@ export const accountCases = ({ C, exec, as, openScreen, checkFamily, isApi, apiP
             page.waitForResponse((value) => isApi(value, `/utilities/data-refresh/${id}/apply`)),
             page.getByRole('button', { name: `Apply ${caption}`, exact: true }).click(),
           ]);
-          assert.equal(applied.status(), 200, await applied.text());
+          assert.equal(
+            applied.status(),
+            200,
+            `${caption}: ${applied.status()} ${await applied.text()}`,
+          );
         };
         const undo = async (caption) => {
           await page
@@ -214,7 +218,11 @@ export const accountCases = ({ C, exec, as, openScreen, checkFamily, isApi, apiP
             ),
             page.getByRole('button', { name: 'Undo this repair' }).click(),
           ]);
-          assert.equal(undone.status(), 200, await undone.text());
+          assert.equal(
+            undone.status(),
+            200,
+            `${caption}: ${undone.status()} ${await undone.text()}`,
+          );
           await page.getByText(new RegExp(`${caption} repair was undone`)).waitFor();
         };
         await run('Remarks', 'data-refresh-remarks');
