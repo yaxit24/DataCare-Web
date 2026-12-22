@@ -235,67 +235,85 @@ export function purchaseDesktopEntryCases(C, s) {
       'mutation',
       'PUR-095, PUR-107, PUR-113, PUR-208: F1 on Design and KrCod of a tag opens their help (TR_PURC.cs:9918-9990, :9996-10014); Enter on GrWt goes to the stones of the tag (:10401-10406), whose weight and amount go into its LsWt and OthAmt; the save writes them to BAR_IDTL under the tag (:13060-13143) and the bill reopens with them',
       async (ctx) => {
-        const page = await desk(ctx);
-        await pickSupplier(page, PARTIES.local.code);
-        await fillLine(page, 0, LINE_G);
-        const tag = (label) => page.getByLabel(`Tag ${label} row 1`, { exact: true });
-        await tag('ItCode').fill(ITEMS.gold.code);
-        await tag('ItCode').press('Escape');
-        const helps = {};
-        for (const label of ['Design', 'KrCod']) {
-          await tag(label).focus();
-          await page.keyboard.press('F1');
-          const help = page.locator('[role="dialog"][data-lookup-open]');
-          await help.waitFor();
-          helps[label] = (await help.locator('thead th').allTextContents()).map((t) => t.trim());
-          await page.keyboard.press('Escape');
-          await help.waitFor({ state: 'detached' });
-        }
-        await tag('GrWt').fill('10');
-        await tag('GrWt').press('Enter');
-        const stones = page.getByTestId('purchase-tag-stones');
-        const stone = (label) => stones.getByLabel(`${label} row 1`, { exact: true });
-        await page.waitForFunction(() =>
-          document.activeElement?.closest('[data-testid="purchase-tag-stones"]'),
+        // A tag gets its number from the product code of its item; a row without a number is not saved (TR_PURC.cs:13335).
+        const setCodes = (pr, tt) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "ITEM_MAST" SET "PR_CODE"=$3,"TAG_TYPE"=$4 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+            ctx.tenantId,
+            ITEMS.gold.code,
+            pr,
+            tt,
+          );
+        const [before] = await ctx.rows(
+          `SELECT "PR_CODE" pr,"TAG_TYPE" tt FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          ITEMS.gold.code,
         );
-        // A piece of the silver item stands in for a stone: 0.25 g at 4,000 a gram; Con% 1 takes all of it off the tag (:8188).
-        await stone('ItCode').fill(ITEMS.silver.code);
-        await stone('ItCode').press('Escape');
-        await stone('Pcs').fill('5');
-        await stone('Weight').fill('0.25');
-        await stone('Con%').fill('1');
-        await stone('P/W').fill('W');
-        await stone('Rate').fill('4000');
-        await stone('Rate').press('Enter');
-        await waitValue(page, tag('LsWt'), '0.25', 'the weight of the stone');
-        await waitValue(page, tag('OthAmt'), '1000', 'its amount');
-        assert.equal(await tag('NetWt').inputValue(), '9.75');
-        await ctx.shot(page, 'tag-stones');
-        const response = await save(page);
-        assert.equal(response.status(), 201, await response.text());
-        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
-        const stored = await ctx.rows(
-          `SELECT i."IT_CODE" it,i."IT_PCS"::float pcs,i."IT_GWT"::float gwt,i."IT_NET_AMT"::float net,
+        await setCodes('GL', 'T');
+        try {
+          const page = await desk(ctx);
+          await pickSupplier(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_G);
+          const tag = (label) => page.getByLabel(`Tag ${label} row 1`, { exact: true });
+          await tag('ItCode').fill(ITEMS.gold.code);
+          await tag('ItCode').press('Escape');
+          const helps = {};
+          for (const label of ['Design', 'KrCod']) {
+            await tag(label).focus();
+            await page.keyboard.press('F1');
+            const help = page.locator('[role="dialog"][data-lookup-open]');
+            await help.waitFor();
+            helps[label] = (await help.locator('thead th').allTextContents()).map((t) => t.trim());
+            await page.keyboard.press('Escape');
+            await help.waitFor({ state: 'detached' });
+          }
+          await tag('GrWt').fill('10');
+          await tag('GrWt').press('Enter');
+          const stones = page.getByTestId('purchase-tag-stones');
+          const stone = (label) => stones.getByLabel(`${label} row 1`, { exact: true });
+          await page.waitForFunction(() =>
+            document.activeElement?.closest('[data-testid="purchase-tag-stones"]'),
+          );
+          // A piece of the silver item stands in for a stone: 0.25 g at 4,000 a gram; Con% 1 takes all of it off the tag (:8188).
+          await stone('ItCode').fill(ITEMS.silver.code);
+          await stone('ItCode').press('Escape');
+          await stone('Pcs').fill('5');
+          await stone('Weight').fill('0.25');
+          await stone('Con%').fill('1');
+          await stone('P/W').fill('W');
+          await stone('Rate').fill('4000');
+          await stone('Rate').press('Enter');
+          await waitValue(page, tag('LsWt'), '0.25', 'the weight of the stone');
+          await waitValue(page, tag('OthAmt'), '1000', 'its amount');
+          assert.equal(await tag('NetWt').inputValue(), '9.75');
+          await ctx.shot(page, 'tag-stones');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const stored = await ctx.rows(
+            `SELECT i."IT_CODE" it,i."IT_PCS"::float pcs,i."IT_GWT"::float gwt,i."IT_NET_AMT"::float net,
                   b."ITM_OTH_WT"::float ls,b."OTH_AMT"::float oth
              FROM "BAR_IDTL" i JOIN "BAR_DETL" b ON b.tenant_id=i.tenant_id AND b."TAG_NO"=i."TAG_NO" AND b."VCH_SRNO"=i."VCH_SRNO"
             WHERE i.tenant_id=$1 AND i."CO_BOOK"='${BOOK}' AND i."VCH_NO"=$2`,
-          vchNo,
-        );
-        assert.deepEqual(
-          stored,
-          [{ it: ITEMS.silver.code, pcs: 5, gwt: 0.25, net: 1000, ls: 0.25, oth: 1000 }],
-          JSON.stringify(stored),
-        );
-        await openPurchase(page);
-        await loadVoucher(page, vchNo);
-        await tag('GrWt').focus();
-        await waitValue(page, stone('Weight'), '0.25', 'the stone after the reopen');
-        return {
-          observation: `voucher ${vchNo}: one BAR_IDTL row, LsWt 0.25 and OthAmt 1,000 from it, there after the reopen`,
-          expected: stored,
-          database: { stored },
-          downstream: { helps },
-        };
+            vchNo,
+          );
+          assert.deepEqual(
+            stored,
+            [{ it: ITEMS.silver.code, pcs: 5, gwt: 0.25, net: 1000, ls: 0.25, oth: 1000 }],
+            JSON.stringify(stored),
+          );
+          await openPurchase(page);
+          await loadVoucher(page, vchNo);
+          await tag('GrWt').focus();
+          await waitValue(page, stone('Weight'), '0.25', 'the stone after the reopen');
+          return {
+            observation: `voucher ${vchNo}: one BAR_IDTL row, LsWt 0.25 and OthAmt 1,000 from it, there after the reopen`,
+            expected: stored,
+            database: { stored },
+            downstream: { helps },
+          };
+        } finally {
+          await setCodes(before.pr, before.tt);
+        }
       },
     ),
   ];

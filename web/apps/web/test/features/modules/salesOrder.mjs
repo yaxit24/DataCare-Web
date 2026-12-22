@@ -205,6 +205,12 @@ async function enterOrder(
   // operator may (TR_SALE_ORD.cs:11054-11059 offers the tax list).
   if (tax != null) await page.locator('#sales-order-tax').fill(tax);
   if (customer) await pickCustomer(page, customer);
+  else {
+    // A new order opens on the counter party (CLEAR_DATA, TR_SALE_ORD.cs:8447); '' is the operator emptying the box.
+    const party = page.getByLabel('Customer account', { exact: true });
+    await party.fill('');
+    await party.press('Escape');
+  }
   for (const [i, line] of lines.entries()) {
     if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
     await fillLine(page, i + 1, line);
@@ -988,7 +994,7 @@ export const salesOrder = {
         await enterOrder(page, { customer: '' });
         const { response, blocked } = await trySave(page);
         // The screen's own check answers before any request (tourOrderPayload), with the desktop's text.
-        assert.equal(response, null, `no request is sent (${blocked ?? ''})`);
+        assert.equal(response?.status() ?? null, null, `no request is sent (${blocked ?? ''})`);
         await page.getByText('Please Insert Party and try', { exact: true }).first().waitFor();
         assert.equal(await page.getByText('Customer is required').count(), 0);
         assert.deepEqual(await counts(ctx), before, 'nothing written');
