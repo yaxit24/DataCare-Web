@@ -52,7 +52,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Sales Order](sales-order.md) | 142 | 14 | 53 | 31 | 1 | 33 | 274 |
 | [Sales Return](sales-return.md) | 201 | 32 | 6 | 7 | 2 | 33 | 281 |
 | [Sales](sales.md) | 271 | 27 | 84 | 66 | 2 | 50 | 500 |
-| [Wh Sales](wh-sales.md) | 296 | 30 | 19 | 13 | 1 | 57 | 416 |
-| **Total** | 1610 | 243 | 287 | 187 | 9 | 310 | 2646 |
+| [Wh Sales](wh-sales.md) | 297 | 30 | 19 | 13 | 0 | 57 | 416 |
+| **Total** | 1611 | 243 | 287 | 187 | 8 | 310 | 2646 |
 
 <!-- totals:end -->

@@ -81,7 +81,7 @@ export const cellCases = ({
       'edit.changed-amount-works-the-rate-out-again',
       'T04',
       'mutation',
-      'WHS-228, 232: a changed Ac Amt Dr of an opened voucher clears the rate, which is worked out again from the pair (TR_WH_SALE.cs:15853-15883): 60000 / 9.160 = 6550.22, so amount, fine and rate agree in the header and on ledger leg 01',
+      'WHS-228, 232: a changed Ac Amt Dr of an opened voucher clears the rate, which is worked out again from the pair (TR_WH_SALE.cs:15853-15883): 60000 / 9.160 = 6550.218, so amount, fine and rate agree in the header and on ledger leg 01',
       async (ctx) => {
         const t = await seedTag(ctx);
         const { page } = await open(ctx);
@@ -102,12 +102,12 @@ export const cellCases = ({
             WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
           no,
         );
-        assert.deepEqual(head, { amt: 60000, fine: 9.16, rate: 6550.22 });
+        assert.deepEqual(head, { amt: 60000, fine: 9.16, rate: 6550.218 });
         const cut = (await legs(ctx, no)).find(([leg]) => leg === '01');
-        assert.deepEqual([cut[2], cut[5], cut[6]], [60000, 9.16, 6550.22]);
+        assert.deepEqual([cut[2], cut[5], cut[6]], [60000, 9.16, 6550.218]);
         return {
-          observation: `voucher ${no}: Ac Amt Dr 60000 against 9.160 gives the rate 6550.22`,
-          expected: { amt: 60000, fine: 9.16, rate: 6550.22 },
+          observation: `voucher ${no}: Ac Amt Dr 60000 against 9.160 gives the rate 6550.218`,
+          expected: { amt: 60000, fine: 9.16, rate: 6550.218 },
           database: { head },
           downstream: { leg01: cut },
         };
@@ -225,7 +225,7 @@ export const cellCases = ({
       'field.typed-amount-and-fine',
       'T02',
       'mutation',
-      'WHS-107, 113: a typed ItAmt stands and the rate is worked back, 55000 / 9.200 = 5978.26 (TR_WH_SALE.cs:9690-9738); a typed Fine stands (:9436-9532)',
+      'WHS-107, 113: a typed ItAmt stands and the rate is worked back to the company’s ITM_RATE_ROF, blank here so no decimals: 55000 / 9.200 = 5978 (TR_WH_SALE.cs:9690-9738); a typed Fine stands (:9436-9532)',
       async (ctx) => {
         const { page } = await open(ctx);
         await cell(page, 'Date').fill(day);
@@ -238,7 +238,7 @@ export const cellCases = ({
         await value(page, 'ItAmt Issue line 1', '55200.00');
         await amount.fill('55000');
         await amount.press('Tab');
-        await value(page, 'ItRate Issue line 1', '5978.26');
+        await value(page, 'ItRate Issue line 1', '5978');
         await value(page, 'ItAmt Issue line 1', '55000.00');
         await pick(page, 'ItCode Issue line 2', ITEMS.gold.code);
         await cell(page, 'GrWt Issue line 2').fill('10');
@@ -255,7 +255,7 @@ export const cellCases = ({
           no,
         );
         assert.deepEqual(rows, [
-          { rate: 5978.26, amt: 55000, fine: 9.2 },
+          { rate: 5978, amt: 55000, fine: 9.2 },
           { rate: 0, amt: 0, fine: 9.25 },
         ]);
         await load(page, no);
@@ -263,7 +263,7 @@ export const cellCases = ({
         await value(page, 'Fine Issue line 2', '9.250');
         return {
           observation: `voucher ${no}: ${JSON.stringify(rows)}, the same on reopen`,
-          expected: { amount: 55000, rate: 5978.26, fine: 9.25 },
+          expected: { amount: 55000, rate: 5978, fine: 9.25 },
           database: { rows },
           downstream: { ledger: await legs(ctx, no) },
         };
@@ -285,7 +285,7 @@ export const cellCases = ({
         await page.getByRole('alert').getByText('Duplicate Tag No').waitFor();
         await value(page, 'TagNo Issue line 2', '');
         await page.getByRole('button', { name: 'Item detail Issue line 1', exact: true }).click();
-        await value(page, 'NetAmt detail 1', '500.00');
+        await value(page, 'NetAmt detail 1', '500');
         await cell(page, 'Rate detail 1').fill('150');
         await cell(page, 'P/W detail 1').fill('P');
         await cell(page, 'NetAmt detail 1').fill('');

@@ -399,6 +399,15 @@ const DAY = `${startYear}-06-15`;
     }
   });
 
+  it('WHS-303: a loose row stores its own weights as TAG_GWT and TAG_NWT (WIN2 D4, live desktop 034/00004)', async () => {
+    const no = await save({ lines: [{ itCode: 'LR916', grossWt: 10, netWt: 10, touch: 92 }] });
+    const rows = await query(
+      `SELECT "TAG_NO" t,"TAG_GWT"::float8 g,"TAG_NWT"::float8 n FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+      no,
+    );
+    expect(rows).toEqual([{ t: 'N', g: 10, n: 10 }]);
+  });
+
   it('WHS-327, 328: received metal keeps its counter, BagWt and Lbr%', async () => {
     const no = await save({
       receivedLines: [

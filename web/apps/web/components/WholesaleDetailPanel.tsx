@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { detailWeightFromKr, detailWeightFromPieces } from '@datacare/core';
 import {
   blankDetail,
@@ -74,7 +74,9 @@ export function WholesaleDetailPanel({
   // The grid always ends in a blank row, where it opens (:7522, :11264-11286); that row is no detail row of the line.
   const trimmed = (list: DetailRow[]) =>
     list.slice(0, list.findLastIndex((row) => !isBlank(row)) + 1);
-  const visible = [...trimmed(rows), blankDetail()];
+  // Enter in NetAmt of the last row adds a row even when that one is still blank (:7517-7527).
+  const [spare, setSpare] = useState(0);
+  const visible = [...trimmed(rows), ...Array.from({ length: spare + 1 }, blankDetail)];
   const onChange = (list: DetailRow[]) => store(trimmed(list));
   const setup = (label: string) => columns.find((row) => row.name === label.toUpperCase());
   const COLUMNS = ALL_COLUMNS.filter((column) => !setup(column.label)?.hidden);
@@ -128,14 +130,10 @@ export function WholesaleDetailPanel({
     if (event.key !== 'Enter') return;
     event.preventDefault();
     const value = event.currentTarget.value;
-    if (field === 'itCode' && value.trim() === '') {
-      onClose(); // a blank code returns to the issue row (:7408)
-      return;
-    }
     afterEnter(index, field, value);
     if (field === 'netAmt') {
       if (index === visible.length - 1) {
-        onChange([...visible, blankDetail()]);
+        if (isBlank(visible[index]!) && !value.trim()) setSpare((n) => n + 1);
         // The caret moves to the new row's first cell (:7522), which only exists after React commits, so the
         // move happens on the next frame. Guard it as useGridKeyboard's focusAfterRender does: when focus has
         // moved on by the time the frame fires, the move must not steal it back underneath a keystroke that
@@ -246,7 +244,18 @@ export function WholesaleDetailPanel({
                 <tr key={index} data-detail-row={index}>
                   <td>{index + 1}</td>
                   {COLUMNS.flatMap((c) => [
-                    <td key={c.field} className={c.text ? undefined : 'num'}>
+                    <td
+                      key={c.field}
+                      className={c.text ? undefined : 'num'}
+                      onKeyDownCapture={(event) => {
+                        // Enter on a blank ItCode returns to the issue row (:7402-7407), before the help box takes it.
+                        if (c.field !== 'itCode' || event.key !== 'Enter' || row.itCode.trim())
+                          return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onClose();
+                      }}
+                    >
                       {c.field === 'itCode' ? (
                         <LookupPicker
                           entity="items"
