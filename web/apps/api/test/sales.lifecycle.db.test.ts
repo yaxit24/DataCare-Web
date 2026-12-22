@@ -1195,7 +1195,8 @@ databaseDescribe('database-backed sales voucher lifecycle', () => {
 
     // Every row carries the voucher key, and LEDR_KEY encodes the row type at offset 22.
     expect(rows.every((r) => String(r.LEDR_KEY).length >= 23)).toBe(true);
-    expect(metal.every((r) => String(r.LEDR_KEY).slice(21, 23) === '01')).toBe(true);
+    // SAL-608, Ac_Rojmel.cs:49: the item rows are type 02 in the present source.
+    expect(metal.every((r) => String(r.LEDR_KEY).slice(21, 23) === '02')).toBe(true);
   });
 
   it('writes exactly the declared set of tables, so a dropped write cannot pass unnoticed', async () => {

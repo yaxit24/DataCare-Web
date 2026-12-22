@@ -55,6 +55,15 @@ const TEXT = new Set<Column['key']>(['itCode', 'description', 'rateType']);
  * purchase. Con% and ConWt are hidden, as the installer's OLD_GL_REC columns are (:7403-7412), unless a stored row has
  * them. Enter walks the row and adds the next one after NetAmt; Enter on a blank ItCode leaves the grid (`onLeave`).
  */
+/** The totals' Old Gold / Old Silver amount on an estimate opens this grid on its first row (TR_SALE.cs:18838-18842). */
+export function openOldGoldGrid(): boolean {
+  const first = () =>
+    document.querySelector<HTMLInputElement>('[data-og-row="0"][data-og-key="itCode"] input');
+  if (!first()) document.querySelector<HTMLButtonElement>('[data-add-row="old"]')?.click();
+  first()?.focus();
+  return !!first();
+}
+
 export function SaleOldGoldGrid({
   rows: ogRows,
   setRows: setOgRows,
@@ -270,7 +279,7 @@ export function SaleOldGoldGrid({
         </table>
       )}
       <div className="toolbar" style={{ marginTop: 8 }}>
-        <button type="button" className="ghost" onClick={addRow}>
+        <button type="button" className="ghost" data-add-row="old" onClick={addRow}>
           + Add exchange
         </button>
       </div>

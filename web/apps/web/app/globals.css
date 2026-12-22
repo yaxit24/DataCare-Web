@@ -465,6 +465,14 @@ button.danger {
   flex: 0 0 auto;
   min-width: 0;
 }
+/* The boxes of one totals row (SaleSettlementPanel) flow with the others. */
+.desk-form .row > .desk-totals-row {
+  display: contents;
+}
+.desk-form .desk-totals-row > .field {
+  flex: 0 0 auto;
+  min-width: 0;
+}
 .desk-form .field {
   flex-direction: row;
   align-items: center;

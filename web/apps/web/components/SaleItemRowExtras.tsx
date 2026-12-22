@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { flushSync } from 'react-dom';
 import { SALE_GRID_COLUMN } from './SaleItemsGrid';
 import { focusSaleStoneCell, SaleStoneGrid } from './SaleStoneGrid';
@@ -124,10 +124,13 @@ export function SaleItemRowExtras<L extends RowLine>({
   lines,
   row,
   onRemark,
+  facts,
 }: {
   lines: L[];
   row: ReturnType<typeof useSaleItemRow<L>>;
   onRemark: (i: number, value: string) => void;
+  /** The labels and picture of the row, beside its Print Name. */
+  facts?: ReactNode;
 }) {
   const at = row.activeRow;
   return (
@@ -150,6 +153,7 @@ export function SaleItemRowExtras<L extends RowLine>({
             }}
           />
         </div>
+        {facts}
       </div>
       {lines[at] ? (
         <SaleStoneGrid
@@ -157,6 +161,11 @@ export function SaleItemRowExtras<L extends RowLine>({
           stones={lines[at]?.stones ?? []}
           onChange={(stones) => row.applyStones(at, stones)}
           onExit={() =>
+            focusSaleGridCell(at, SALE_GRID_COLUMN.netWt) ||
+            focusSaleGridCell(at, SALE_GRID_COLUMN.rate)
+          }
+          // TR_SALE.cs:16227-16233: Esc shows the item row's next cell after Gross.
+          onEscape={() =>
             focusSaleGridCell(at, SALE_GRID_COLUMN.netWt) ||
             focusSaleGridCell(at, SALE_GRID_COLUMN.rate)
           }

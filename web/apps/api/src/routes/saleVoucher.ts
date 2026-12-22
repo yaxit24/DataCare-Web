@@ -18,6 +18,7 @@ import { saleCreditNoteHelp } from '../modules/sales/saleCreditNotes.js';
 import { saleMinLabourWarning } from '../modules/sales/saleSaveChecks.js';
 import { listPendingOrders } from '../modules/sales/orderCancel.js';
 import { saleSettlementAccounts } from '../modules/sales/saleSettlementAccounts.js';
+import { registerSaleHelpRoutes } from './saleHelps.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
 import { salePrintFiles, setSalePrintDefault } from '../modules/sales/salePrintChoice.js';
 import { resolveUrdPurchaseBookTx, UrdBookValidationError } from '../modules/purchase/urdBook.js';
@@ -44,7 +45,7 @@ export function registerSaleVoucherRoutes(
   app: FastifyInstance,
   h: Pick<
     CrmRouteHelpers,
-    'prisma' | 'auth' | 'guard' | 'scopeOf' | 'run' | 'body' | 'mainUserOf'
+    'prisma' | 'auth' | 'guard' | 'scopeOf' | 'run' | 'body' | 'mainUserOf' | 'dataTypeOf'
   > & {
     saleInput: (req: FastifyRequest, b: Record<string, any>) => any;
     purchaseInputOf: (req: FastifyRequest, b: Record<string, any>) => Record<string, any>;
@@ -86,6 +87,7 @@ export function registerSaleVoucherRoutes(
       (x) => purchaseInputOf(req, x),
       sessionOf(req, input.scope.lcCode),
     );
+  registerSaleHelpRoutes(app, h);
   app.post('/sales', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
     const b = body(req);

@@ -17,6 +17,7 @@ export function SaleSettlementAmount({
   onAccount,
   accountLabel,
   locked = false,
+  onSettled,
 }: {
   label: string;
   /** 'scheme': row 11, AC_GR 04 (:18857-18871). */
@@ -28,6 +29,8 @@ export function SaleSettlementAmount({
   accountLabel: string;
   /** G205: ESTMATE_BANK_LOCK on a book that is not a tax invoice makes the amount read-only (TR_SALE.cs:18187-18194). */
   locked?: boolean;
+  /** An account picked: the form moves the cursor on itself (the totals walk). */
+  onSettled?: () => void;
 }) {
   const [name, setName] = useState('');
   const [helpSignal, setHelpSignal] = useState(0);
@@ -39,6 +42,7 @@ export function SaleSettlementAmount({
         <input
           aria-label={label}
           value={amount}
+          maxLength={12} // :17952
           readOnly={locked}
           aria-readonly={locked || undefined}
           onChange={(e) => onAmount(e.target.value)}
@@ -63,7 +67,14 @@ export function SaleSettlementAmount({
             onAccount(code);
             if (!code) setName('');
           }}
-          onPick={(row) => setName(row.name)}
+          advanceOnPick={!onSettled}
+          onPick={(row) => {
+            setName(row.name);
+            // A code looked up as the box is left moves nothing: the operator is already elsewhere.
+            const active = document.activeElement;
+            if (!active || active === document.body || wrap.current?.contains(active))
+              onSettled?.();
+          }}
           // B228: a typed code is taken only when it is an account (TR_SALE.cs:18618-18650); Enter on any other text
           // opens the help, and the save refuses a code that is no account (:15034-15045).
           resolveTypedCode

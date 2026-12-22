@@ -142,9 +142,9 @@ describe('known unpaired rows (B255, B256)', () => {
     differences: [],
     ...extra,
   });
-  const kindsOf = (tables: unknown[]) =>
+  const kindsOf = (tables: unknown[], family = 'PURCHASE') =>
     lib
-      .groupDifferences({ cases: [{ caseId: 'p1', tables }] }, () => 'PURCHASE')
+      .groupDifferences({ cases: [{ caseId: 'p1', tables }] }, () => family)
       .map((g: any) => [g.table, g.kind, Boolean(g.buildDifference)]);
   it('PR_IDTL rows that differ only in AC_CODE', () => {
     const row = (ac: string) => `content:AC_CODE=${ac}|IT_CODE=D1|ITM_PCS=2|ITM_WT=0.100`;
@@ -176,6 +176,22 @@ describe('known unpaired rows (B255, B256)', () => {
     expect(
       kindsOf([tbl('ROJ_MEL_DATA', { missingRows: [k('09')], extraRows: [k('16')] })]),
     ).toEqual([['ROJ_MEL_DATA', 'rows-unpaired', false]]);
+  });
+  it('sale day-book rows renumbered role for role (SAL-608)', () => {
+    const k = (tail: string) => `LEDR_KEY=${head}${tail}`;
+    const missingRows = [k('02'), k('04'), k('01         1'), k('16         1')];
+    const extraRows = [k('03'), k('05'), k('02         1'), k('21         1')];
+    const rows = tbl('ROJ_MEL_DATA', { desktopRows: 4, webRows: 4, missingRows, extraRows });
+    expect(kindsOf([rows], 'SALES')).toEqual([
+      ['ROJ_MEL_DATA', 'rows-unpaired (known rows)', true],
+    ]);
+    const key = (tail: string) => `${head}${tail}`;
+    expect(diff('SALES', 'ROJ_MEL_DATA', 'LEDR_KEY', key('02'), key('03'))).toMatch(/role party/);
+    expect(
+      diff('SALES', 'ROJ_MEL_DATA', 'LEDR_KEY', key('01         2'), key('02         2')),
+    ).toMatch(/role item#2/);
+    // The data's cheque 11 against the source's card 17 is another role.
+    expect(diff('SALES', 'ROJ_MEL_DATA', 'LEDR_KEY', key('11'), key('17'))).toBeUndefined();
   });
   it('purchase day-book rows paired on content with a renumbered LEDR_KEY (B259)', () => {
     const key = (tail: string) => `${head}${tail}`;

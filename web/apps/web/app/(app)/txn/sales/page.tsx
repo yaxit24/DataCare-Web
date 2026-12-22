@@ -18,6 +18,13 @@ import {
 import { useSaleDiscountPct } from '../../../../lib/useSaleDiscountPct';
 import { SaleTotalsTiles } from './SaleTotalsTiles';
 import { useSalePrint } from './useSalePrint';
+import { SaleBalances } from './SaleBalances';
+import { SaleItemFacts } from './SaleItemFacts';
+import { focusSaleTotals, SaleSettlementPanel } from './SaleSettlementPanel';
+import { SaleVoucherNo } from './SaleVoucherNo';
+import { useSaleEscape } from './useSaleEscape';
+import { useSalePan } from './useSalePan';
+import { useSaleRowHelps } from './useSaleRowHelps';
 import { useWalkInCashSwap } from './useWalkInCashSwap';
 import { saleTotalsHandlers } from './saleTotalsHandlers';
 import { useRouter } from 'next/navigation';
@@ -26,14 +33,13 @@ import { useFormRights } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { SavedOverForm } from '../../../../components/SavedOverForm';
-import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
+import { PartyPicker } from '../../../../components/LookupPicker';
 import { SALE_PARTY_PATH, saleItemPath, saleTagPath } from '../../../../lib/lookupHelp';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { RateTicker } from '../../../../components/RateTicker';
-import { PartyBalance } from '../../../../components/PartyBalance';
 import { VoucherChrome } from '../../../../components/VoucherChrome';
 import { VoucherList, type VoucherIdentity } from '../../../../components/VoucherList';
-import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { useVoucherNumberKeys } from '../../../../components/VoucherNumberKeys';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { companyFlag, useCompanySettings, companySetting } from '../../../../lib/companySettings';
 import {
@@ -54,8 +60,6 @@ import {
   saleTagOpensRow,
 } from '../../../../lib/saleLiteMrp';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
-import { SaleSettlementAmount } from '../../../../components/SaleSettlementAmount';
-import { SaleOrderAdvanceField } from '../../../../components/SaleOrderAdvanceField';
 import {
   derivedNetWt,
   SALE_GRID_BASE_COLUMNS,
@@ -67,12 +71,12 @@ import {
   oldGoldBody,
   oldGoldValue,
   ogRowsFromView,
+  openOldGoldGrid,
   SaleOldGoldGrid,
   type OgRow,
 } from '../../../../components/SaleOldGoldGrid';
 import { useLinkedOldPurchase } from '../../../../components/LinkedOldPurchaseModal';
 import { r2, saleBillTotal } from '../../../../lib/saleBillTotal';
-import { SaleTdsAmount } from '../../../../components/SaleTdsAmount';
 import { SaleApprovalImport, useSaleApprovalNo } from '../../../../components/SaleApprovalImport';
 import { todayLocal } from '../../../../lib/localDate';
 import { openDocument } from '../../../../lib/openDocument';
@@ -89,7 +93,7 @@ import {
   saleTaxKey,
   type HeldSaleTax,
 } from '../../../../lib/saleHeldTax';
-import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
+import { useSaleTax } from '../../../../components/SaleTaxField';
 import {
   focusSaleGridCell,
   SaleItemRowExtras,
@@ -134,10 +138,24 @@ interface Totals {
   total: number;
 }
 const n = (v: string) => Number(v || 0);
+/** A box this form shows (`shown`), or that a saved bill has a figure in. */
+const storedOnly = (
+  label: string,
+  value: string,
+  setter: (value: string) => void,
+  shown: boolean,
+): Array<[string, string, (value: string) => void, number]> =>
+  shown || n(value) ? [[label, value, setter, 12]] : [];
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
 const gridCell = (row: number, column: number) => ({
   'data-grid-row': row,
   'data-grid-column': column,
+});
+
+/** Another tag is another piece: the old one's serial goes, and the order line it was picked from (F1). */
+const noTagLinks = (line: Line): Partial<Line> => ({
+  vchSrno: undefined,
+  ...(line.ordSrno ? { ordNo: '', ordYrcd: '', ordDbcd: '', ordSrno: undefined } : {}),
 });
 
 export default function SalesEntryPage() {
@@ -224,6 +242,7 @@ export default function SalesEntryPage() {
       })
       .catch(() => setUserEmp(''));
   }, []);
+  const lite = rowWalk.edition === 'L';
   const extendedLineFields = saleShownLineFields(
     allExtendedLineFields,
     rowWalk.hidden,
@@ -249,6 +268,9 @@ export default function SalesEntryPage() {
   } | null>(null);
   const [voucherLookup, setVoucherLookup] = useState('');
   const [loadedVchNo, setLoadedVchNo] = useState('');
+  const [vchTime, setVchTime] = useState(''); // SAL-421, the stored VCH_TIME
+  const [hiddenNo, setHiddenNo] = useState('');
+  const [showHidden, setShowHidden] = useState(false);
   const [loadedVersion, setLoadedVersion] = useState(''); // N51 (D17): sent on update and delete
   const [err, setErr] = useState('');
   // B100: the bill tax travels by its code; a new bill opens with the book's default and a list that cannot be read
@@ -288,12 +310,13 @@ export default function SalesEntryPage() {
     columnCount: extendedGridColumnCount(fullGrid, baseItemColumns, extendedLineFields.length),
     onAppendRow: () => setLines((current) => [...current, blank()]),
     onRemoveRow: (row) => removeRow(row),
-    onEscape: () => cashRef.current?.focus(),
+    onEscape: () => focusSaleTotals(), // SAL-655, TR_SALE.cs:16215-16225
   });
 
   // Lbr% re-derives Making/g only when it changes (TR_SALE.cs:10999-11021).
   const editLine = (l: Line, k: keyof Line, v: string): Line => {
     let next = wp26.keepFine(editSaleGridRow(l, k, v, roundingPolicy), k);
+    if (k === 'tagNo' && v !== l.tagNo) next = { ...next, ...noTagLinks(l) };
     if (k === 'lbrType') next = { ...next, lbrTypeFromCompany: false }; // the operator's own column 25
     // U209: a labour-cell or weight edit, or a re-derived rate, prices LbrAmt from the rate again (TR_SALE.cs:10448,
     // :11135); a held amount from the Tot Amt / Tax% step is dropped (lib/saleLineTotals.ts).
@@ -342,13 +365,13 @@ export default function SalesEntryPage() {
   );
 
   // B35/B36: a picked tag fills its row from GET /sales/tag-scan (TR_SALE.cs:12487-12640), priced from the day's rate.
-  async function scanTag(i: number, picked: Record<string, unknown>) {
+  async function scanTag(i: number, picked: Record<string, unknown>): Promise<boolean> {
     const tagNo = String(picked.code ?? picked.TAG_NO ?? '');
     // U238, TR_SALE.cs:12431-12440: a tag already on another row of the bill is refused at once; the typed tag stays in
     // the cell and the row is not filled.
     if (saleDuplicateTag(lines, i, tagNo)) {
       window.alert('Duplicate Tag No');
-      return;
+      return false;
     }
     const serial =
       picked.VCH_SRNO == null ? '' : `&vchSrno=${encodeURIComponent(String(picked.VCH_SRNO))}`;
@@ -361,10 +384,17 @@ export default function SalesEntryPage() {
       const walk = { ...rowWalk, opensRow, blank, policy: roundingPolicy };
       flushSync(() => setLines((ls) => saleRowsWithTag(ls, i, scan, walk)));
       if (opensRow) focusSaleGridCell(i + 1, SALE_GRID_COLUMN.tagNo);
+      return scan.found;
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
+      return false;
     }
   }
+  // SAL-060, SAL-082, SAL-102: N and F1 in TagNo, F1 in Rate.
+  const rowHelps = useSaleRowHelps({
+    ...{ acCode, itType: itemTypes[coBook] ?? '', lines, scan: scanTag, setLine, onError: setErr },
+    patchLine: (i, patch) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l))),
+  });
 
   // B14 (TR_SALE.cs:13113-13130): leaving Lbr% below the item's weight band minimum shows the desktop's warning.
   async function warnMinLabour(l: Line) {
@@ -511,7 +541,14 @@ export default function SalesEntryPage() {
     setCashPaid,
   });
 
+  /** SAL-460: TR_SALE stores no hallmark charge (:15131-15134); its accounts show with a stored one only. */
+  const shownHeaderField = ([key]: [string, string]) => !key.startsWith('hm') || hmAmt !== 0;
+
   function newSale() {
+    setVchTime('');
+    setHiddenNo('');
+    setShowHidden(false);
+    pan.hide();
     setPrintDoc('');
     row.setActiveRow(0);
     walkIn.reset();
@@ -573,6 +610,8 @@ export default function SalesEntryPage() {
     setLines([blank()]);
   }
 
+  /** SAL-624, FormVchNo (TR_SALE.cs:16054-16058): the form opened from a report closes after the save, without printing. */
+  const fromReport = useRef(false);
   // Zoom from a report (Reports > Sales Report): /txn/sales?vchNo=&coBook=&lcCode= opens that voucher.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -580,6 +619,7 @@ export default function SalesEntryPage() {
     const book = q.get('coBook');
     if (!vchNo || !book) return;
     setVoucherLookup(vchNo);
+    fromReport.current = true;
     void openSale({ coBook: book, coYear, lcCode: q.get('lcCode') || lcCode, vchNo });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -610,6 +650,8 @@ export default function SalesEntryPage() {
       setLoadedVersion(String(view.version ?? ''));
       setVoucherLookup(String(view.voucherNo));
       setResult(null);
+      setVchTime(String(view.vchTime ?? ''));
+      setHiddenNo(String(view.hiddenVoucherNo ?? ''));
       setPrintDoc(''); // U02: opening a bill closes the saved panel over the form
       setVchDate(String(view.vchDate));
       setRefNo(String(view.billNo ?? ''));
@@ -711,6 +753,19 @@ export default function SalesEntryPage() {
     }
   }
 
+  const pan = useSalePan(acCode, setErr); // SAL-451
+  const screenRef = useSaleEscape({
+    figures: [
+      ...lines.flatMap((l) => [n(l.grossWt), n(l.netWt), n(l.othAmt), calc(l).labour]),
+      ...[totalPrev, r2(paid - linked.amount)], // the linked purchases load after the bill
+    ],
+    voucher: loadedVersion,
+    close: () => {
+      if (!result && !printDoc) return router.back();
+      setResult(null);
+      setPrintDoc('');
+    },
+  });
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr('');
@@ -790,7 +845,7 @@ export default function SalesEntryPage() {
           // U209: an edited stone grid goes as typed; a scanned tag's own rows the writer reads from BAR_IDTL.
           stones: l.stonesEdited
             ? saleStonesForSave(l.stones, l.vchSrno)
-            : l.stonesFromTag
+            : l.stonesFromTag && l.tagNo !== 'N' // a loose piece has no tag to read them by
               ? undefined
               : l.stones,
           // An emptied grid writes no stones, not the tag's own (TR_SALE.cs:15546-15600).
@@ -876,21 +931,35 @@ export default function SalesEntryPage() {
       newSale();
       // The box holds the next number at once; the book is read again and refreshes it (lib/useSaleNextNumber).
       next.clear(saved.vchNo);
+      const savedNo = String(saved.vchNo).padStart(5, '0');
+      // SAL-546, TR_SALE.cs:14966-14977: another user took the number this bill showed.
+      if (!loadedVchNo && nextNo && Number(nextNo) !== Number(saved.vchNo))
+        window.alert(`Current Voucher No has been changd New Voucher No is '${savedNo}'`);
+      if (fromReport.current) return router.back();
       setResult(saved);
-      void billPrint.printSaved(String(saved.vchNo).padStart(5, '0'));
+      void billPrint.printSaved(savedNo);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
+      const message =
+        e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed';
+      setErr(message);
+      pan.refused(message);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="desk-form">
+    <div className="desk-form" ref={screenRef.ref} onKeyDown={screenRef.onKeyDown}>
       <FormKeyHints actions={formKeys} />
       <div className="desk-strip">
         <RateTicker />
-        <PartyBalance acCode={acCode} />
+        <SaleBalances
+          {...{ acCode, vchDate, coBook, vchNo: loadedVchNo }}
+          bill={{
+            ...{ billOs: balanceDue, orderAdvance: n(ordAmt) },
+            creditNote: n(currentAdjustmentAmount),
+          }}
+        />
       </div>
       <form onSubmit={submit} className="desk-order">
         <VoucherChrome
@@ -899,6 +968,11 @@ export default function SalesEntryPage() {
           date={vchDate}
           onDateChange={setVchDate}
           dateInputRef={numberKeys.dateRef}
+          showTime
+          storedTime={vchTime}
+          // SAL-411: BtnFirst and BtnLast beside the number (TR_SALE.cs:16937-16994).
+          onPrev={() => numberKeys.run('previous')}
+          onNext={() => numberKeys.run('next')}
           refNo={refNo}
           onRefNoChange={setRefNo}
           saving={busy}
@@ -912,28 +986,31 @@ export default function SalesEntryPage() {
         />
         <div className="panel desk-top">
           <div className="row">
-            <div className="field">
-              <label>Voucher No</label>
-              <input
-                ref={voucherNoRef}
-                aria-label="Voucher No"
-                value={voucherLookup}
-                onChange={(e) => next.type(e.target.value)}
-                onKeyDown={numberKeys.onKeyDown}
-                placeholder={nextNo || '00001'}
-              />
-            </div>
+            <SaleVoucherNo
+              {...{ value: voucherLookup, onType: next.type, coBook, nextNo, onError: setErr }}
+              keys={numberKeys}
+              inputRef={voucherNoRef}
+              open={(vchNo) => openSale({ coBook, coYear, lcCode, vchNo })}
+            />
             <button type="button" className="ghost" disabled={busy} onClick={loadSale}>
               Load
             </button>
-            <VoucherNumberNote note={numberKeys.note} />
             {loadedVchNo && (
               <span className="msg ok" data-testid="sales-loaded">
                 Loaded #{loadedVchNo}
               </span>
             )}
             <div className="field">
-              <label>Book</label>
+              {/* SAL-414, TR_SALE.cs:17721-17724: a double click shows HD_VCH_NO. */}
+              <label onDoubleClick={() => setShowHidden(true)}>Book</label>
+              {showHidden && (
+                <input
+                  aria-label="Hidden voucher no"
+                  readOnly
+                  value={hiddenNo}
+                  style={{ width: 56 }}
+                />
+              )}
               {/* Desktop "Sales" opens with CurBookHelp("SALES") (MDI_FORM.cs:7918-7919), and the
                   writer refuses any other MAIN_BOOK, so only SALES books are offered. */}
               <BookSelect
@@ -1012,6 +1089,9 @@ export default function SalesEntryPage() {
               <input
                 ref={customerNameRef}
                 value={acName}
+                maxLength={50}
+                // SAL-438, tAcName_GotFocus (TR_SALE.cs:19239-19245): only a cash party's name is typed on the bill.
+                readOnly={!saleFreeNameAccount(acCode)}
                 onChange={nameHelp.onChange}
                 onKeyDown={(e) => {
                   if (nameHelp.onKeyDown(e)) return;
@@ -1026,19 +1106,6 @@ export default function SalesEntryPage() {
             </div>
             {walkIn.question}
             {nameHelp.dialog}
-            <SaleTaxField tax={tax} />
-            <div className="field">
-              <label>Tax ₹</label>
-              <input
-                inputMode="decimal"
-                value={heldTax === undefined ? str(taxPrev) : (typedTax?.amount ?? '')}
-                onChange={(e) => setTypedTax({ key: taxKey, amount: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label>Discount ₹</label>
-              <input value={discountAmount} onChange={(e) => setDiscountAmount(e.target.value)} />
-            </div>
             <div className="field">
               <label>Inter-state</label>
               <input readOnly value={interState ? 'Yes (IGST)' : 'No (CGST+SGST)'} />
@@ -1050,126 +1117,94 @@ export default function SalesEntryPage() {
         {/* U02: the desktop's footer (TR_SALE.cs InitializeComponent): its panels on the left, pnlTotal on the right. */}
         <div className="desk-split">
           <div className="desk-left">
-            <div className="panel">
-              <h2>Settlement</h2>
-              <div className="row">
-                <div className="field">
-                  <label>Cash ₹</label>
-                  <input
-                    ref={cashRef}
-                    data-testid="sales-cash"
-                    value={cashAmt}
-                    onChange={(e) => setCashAmt(e.target.value)}
-                  />
-                </div>
-                <SaleSettlementAmount
-                  label="Card ₹"
-                  kind="card"
-                  amount={cardAmt}
-                  onAmount={setCardAmt}
-                  account={cardAc}
-                  onAccount={setCardAc}
-                  accountLabel="Card A/c"
-                  locked={bankLocked}
-                />
-                <div className="field">
-                  <label>UPI ₹</label>
-                  {/* TR_SALE.cs:15086: the UPI figure is the total of the UPI rows; the cell itself is locked. */}
-                  <input value={upiAmt} readOnly aria-readonly />
-                </div>
-                <SaleSettlementAmount
-                  label="Cheque ₹"
-                  kind="cheque"
-                  amount={chequeAmt}
-                  onAmount={setChequeAmt}
-                  account={bankAc}
-                  onAccount={setBankAc}
-                  accountLabel="Cheque Bank A/c"
-                  locked={bankLocked}
-                />
-                <div className="field">
-                  <label>Hallmark chg ₹</label>
-                  <input value={hmCharge} onChange={(e) => setHmCharge(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label>TCS %</label>
-                  <input value={tcsPct} onChange={(e) => setTcsPct(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label>Kasar ₹</label>
-                  <input value={kasar} onChange={(e) => setKasar(e.target.value)} />
-                </div>
-                <SaleOrderAdvanceField
-                  ordNo={ordNo}
-                  ordAmt={ordAmt}
-                  onOrdNo={setOrdNo}
-                  onOrdAmt={setOrdAmt}
-                  onOrdBook={setOrdBook}
-                  onError={setErr}
-                />
-                <div className="field">
-                  <label>CR Days</label>
-                  <input
-                    value={crDays}
-                    onChange={(e) => setCrDays(e.target.value)}
-                    placeholder="credit days"
-                  />
-                </div>
-                <div className="field">
-                  <label>Employee</label>
-                  {/* tEmpCode_KeyDown (TR_SALE.cs:17877-17920): a code EMP_MAST does not have, blank included, opens the employee help (B141). */}
-                  <LookupPicker
-                    entity="employees"
-                    value={empCode}
-                    onChange={setEmpCode}
-                    ariaLabel="Employee"
-                    required
-                  />
-                </div>
-              </div>
-            </div>
+            <SaleSettlementPanel
+              discountPct={[discountPct, setDiscountPct]}
+              discountAmount={[discountAmount, setDiscountAmount]}
+              tax={tax}
+              taxAmount={[
+                heldTax === undefined ? str(taxPrev) : (typedTax?.amount ?? ''),
+                (amount) => setTypedTax({ key: taxKey, amount }),
+              ]}
+              tcsCode={[tcsCode, setTcsCode]}
+              tcsPct={[tcsPct, setTcsPct]}
+              tds={
+                // SAL-461: row 4 is TDS under SL_TDS_TAX only (TR_SALE.cs:15049-15054), or on a bill that has one.
+                tdsOn || tdsCode.trim() || n(tdsPct)
+                  ? {
+                      code: [tdsCode, setTdsCode],
+                      pct: [tdsPct, setTdsPct],
+                      amount: bill.tdsAmt,
+                    }
+                  : undefined
+              }
+              roundOff={rofOn ? [roundOff, setRoundOff] : undefined}
+              cheque={[chequeAmt, setChequeAmt]}
+              chequeAc={[bankAc, setBankAc]}
+              chequeNo={[chequeNo, setChequeNo]}
+              card={[cardAmt, setCardAmt]}
+              cardAc={[cardAc, setCardAc]}
+              bankLocked={bankLocked}
+              order={{
+                no: [ordNo, setOrdNo],
+                amount: [ordAmt, setOrdAmt],
+                onBook: setOrdBook,
+                onError: setErr,
+              }}
+              creditNote={[currentAdjustmentAmount, setCurrentAdjustmentAmount]}
+              old={{
+                amounts: taxInvoiceBook
+                  ? linked.amounts
+                  : {
+                      G: r2(oldGoldValue(ogRows.filter((o) => o.metal === 'G'))),
+                      S: r2(oldGoldValue(ogRows.filter((o) => o.metal === 'S'))),
+                    },
+                open: (metal, typed) =>
+                  taxInvoiceBook ? linked.openTyped(metal, typed) : openOldGoldGrid(),
+              }}
+              scheme={[schemeAmount, setSchemeAmount]}
+              schemeAc={[schemeAc, setSchemeAc]}
+              cash={[cashAmt, setCashAmt]}
+              cashRef={cashRef}
+              upi={upiAmt}
+              cashPaid={[cashPaid, setCashPaid]}
+              kasar={[kasar, setKasar]}
+              employee={[empCode, setEmpCode]}
+              bankName={[bankName, setBankName]}
+              crDays={[crDays, setCrDays]}
+              description={[description, setDescription]}
+            />
 
             <div className="panel">
               <details>
                 <summary>Settlement and invoice fields</summary>
                 <div className="row" style={{ marginTop: 10 }}>
                   {[
-                    ['Discount %', discountPct, setDiscountPct],
-                    ['TCS Code', tcsCode, setTcsCode],
-                    ['TDS Code', tdsCode, setTdsCode],
-                    ['TDS %', tdsPct, setTdsPct],
-                    ...(rofOn ? [['Round Off', roundOff, setRoundOff]] : []),
-                    ['Cheque No', chequeNo, setChequeNo],
-                    ['Bank Name', bankName, setBankName],
-                    ['Card Commission', cardCommissionAmount, setCardCommissionAmount],
-                    ['Cash Paid', cashPaid, setCashPaid],
-                    ['Current Adjustment', currentAdjustmentAmount, setCurrentAdjustmentAmount],
-                    ['Point Value', pointValue, setPointValue],
-                    ['Address 1', address1, setAddress1],
-                    ['Address 2', address2, setAddress2],
-                    ['Address 3', address3, setAddress3],
-                    ['City', city, setCity],
-                    ['Mobile', mobile, setMobile],
-                    ['Description', description, setDescription],
-                  ].map(([label, value, setter]) => (
+                    // SAL-460, SAL-461: no box of the Lite form; one that a saved bill has a figure in stays to be seen.
+                    ...storedOnly('Hallmark chg ₹', hmCharge, setHmCharge, false),
+                    ...storedOnly(
+                      ...([
+                        'Card Commission',
+                        cardCommissionAmount,
+                        setCardCommissionAmount,
+                      ] as const),
+                      !lite,
+                    ),
+                    ...storedOnly('Point Value', pointValue, setPointValue, !lite),
+                    ['Address 1', address1, setAddress1, 50],
+                    ['Address 2', address2, setAddress2, 50],
+                    ['Address 3', address3, setAddress3, 50],
+                    ['City', city, setCity, 20],
+                    ['Mobile', mobile, setMobile, 12],
+                  ].map(([label, value, setter, max]) => (
                     <div className="field" key={String(label)}>
                       <label>{String(label)}</label>
                       <input
                         value={String(value)}
+                        maxLength={Number(max)}
                         onChange={(e) => (setter as (value: string) => void)(e.target.value)}
                       />
                     </div>
                   ))}
-                  <SaleSettlementAmount
-                    label="Scheme Amount"
-                    kind="scheme"
-                    amount={schemeAmount}
-                    onAmount={setSchemeAmount}
-                    account={schemeAc}
-                    onAccount={setSchemeAc}
-                    accountLabel="Scheme A/c"
-                  />
-                  <SaleTdsAmount amount={bill.tdsAmt} />
                   <div className="field">
                     <label>Ornament Issued</label>
                     <select
@@ -1222,7 +1257,7 @@ export default function SalesEntryPage() {
                 ['Discount', n(discountAmount)],
                 ['Taxable', taxable],
                 [`Tax ${taxRatePct}%`, taxPrev],
-                ['Hallmark', hmAmt + bill.hmTax],
+                ...(hmAmt ? ([['Hallmark', hmAmt + bill.hmTax]] as [string, number][]) : []),
                 ['TCS', bill.tcsAmt],
                 ['Total', totalPrev],
                 ['Cash', n(cashAmt)],
@@ -1287,17 +1322,19 @@ export default function SalesEntryPage() {
               )}
               onAppendRow={() => setLines((current) => [...current, blank()])}
               onKeyDown={handleItemGridKey}
+              onKeyDownCapture={rowHelps.onKeyDownCapture}
             />
           </div>
           <SaleItemRowExtras
             lines={lines}
             row={row}
             onRemark={(i, value) => setLine(i, 'remark', value)}
+            facts={<SaleItemFacts line={lines[row.activeRow]} vchDate={vchDate} />}
           />
           <details style={{ marginTop: 8 }}>
             <summary>Posting accounts and flags</summary>
             <div className="row">
-              {extendedHeaderFields.map(([key, label]) => (
+              {extendedHeaderFields.filter(shownHeaderField).map(([key, label]) => (
                 <div className="field" key={key}>
                   <label>{label}</label>
                   <input
@@ -1343,6 +1380,8 @@ export default function SalesEntryPage() {
       </form>
 
       {err && <div className="msg err">{err}</div>}
+      {pan.node}
+      {rowHelps.dialog}
       {billPrint.menu}
       {/* U02 (Win(2) round 4): the saved note and the saved bill's print open over the form, as the desktop's print
           window does after the save (BtnPrint_Click, TR_SALE.cs:16263-16264), so they never push the form below the
@@ -1425,7 +1464,6 @@ export default function SalesEntryPage() {
       <VoucherList
         table="SL_DATA"
         book={coBook}
-        deleteBase="/sales"
         onLoad={(_vchNo, identity) => void openSale(identity)}
         openKey={numberKeys.listKey}
         printHref={billPrint.href}
