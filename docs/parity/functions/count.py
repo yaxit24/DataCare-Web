@@ -87,6 +87,8 @@ def main() -> int:
             problems += [f"{path.name}:{number}: {row[0]}: {p}" for p in check_row(row, seen)]
             if len(row) == 7 and row[4] in counts:
                 counts[row[4]] += 1
+                if "--open" in sys.argv and row[4] in ("MISSING", "DIFFERENT", "ASK-WIN"):
+                    print("\t".join(row[:5] + row[6:]))
         if not seen:
             problems.append(f"{path.name}: no ledger rows")
         for key, value in counts.items():
