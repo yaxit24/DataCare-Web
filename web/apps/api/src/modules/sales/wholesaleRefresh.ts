@@ -55,7 +55,7 @@ const NOT_BUILT = [
 ];
 
 /**
- * Data Refresh > Account for Wholesale (Wh Sales, Rate Cut, Tour Sales, bullion Wh sale; preview only). AcRefresh
+ * Data Refresh > Account for Wholesale (Wh Sales, Rate Cut, Tour Sales, bullion Wh sale). AcRefresh
  * rebuilds them with Wh_Sales_Ledr, Wh_Sales_Rojmel and Bul_Sales_GST (MS_UPDATE.cs:2478-2482). Every ledger leg is a
  * function of the RATE_CUT_DATA header and the book's BOOK_DETL slots (Ac_Ledr.cs:613-779), so the stored header gives
  * the posting figures directly; the day book adds the stored RATE_CUT_ISU / RATE_CUT_REC lines (Ac_Rojmel.cs:221-311).
@@ -279,6 +279,15 @@ export async function deriveWholesalePostingsTx(
     ...args,
   );
   const byKey = new Map(stored.map((r) => [text(r.LEDR_KEY), r]));
+  // The day book of an overpaid purchase (type 13) as an older desktop build wrote it: a metal row with SIGN '-', where
+  // Ac_Rojmel.cs:247 now writes a money row. Three real vouchers carry it (WIN2-VERIFY-4); they are left as they are.
+  const olderRow13: Row[] = await tx.$queryRawUnsafe(
+    `SELECT 1 FROM "ROJ_MEL_DATA" WHERE ${where} AND "SIGN"='-'
+        AND btrim("LEDR_KEY")=$2||$3||$4||$5||$6||'13' LIMIT 1`,
+    ...args,
+  );
+  if (olderRow13.length)
+    return refuse('older shape: day-book row 13 as an older desktop build wrote it');
   const drifted = (expected ?? []).filter((row) => {
     const have = byKey.get(text(row.LEDR_KEY));
     return (
@@ -291,6 +300,7 @@ export async function deriveWholesalePostingsTx(
     );
   return {
     ...posting,
+    beforeOpening: !onOrAfterOpening(h.VCH_DATE, opening),
     configurationFingerprint: createHash('sha256')
       .update(
         JSON.stringify(

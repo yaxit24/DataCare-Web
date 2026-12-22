@@ -2410,3 +2410,76 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Item type of the sale book.** The desktop checks it in the grid's cells only; the web checks it again in the save. A line
   that comes from an order or an approval, or that the stored bill already has, is not checked, as the desktop fills those
   rows without the cell's lookup.
+
+## Data Refresh and Balance TrFr (WP-FX11)
+
+- **Vouchers dated before the year opens (DRF-009).** The desktop's Account button deletes the postings of every voucher of
+  the book and posts again only those dated on or after the opening date (`Ac_Ledr.cs:28-58`, `Ac_Rojmel.cs:221-335`), so an
+  order or wholesale voucher with an earlier date loses its ledger and day book. The web lists it as unverified and keeps
+  its postings.
+- **Older day-book row of a wholesale voucher (DRF-009).** An older desktop build wrote row 13 as a metal row; the present
+  one writes money (`Ac_Rojmel.cs:247`). The web does not rewrite such a voucher.
+- **Remarks (DRF-016).** The desktop deletes every remark of a book and writes those of its vouchers (`Ac_Tax.cs:534-760`).
+  The web writes the missing and different ones and leaves a remark that no voucher has.
+- **Support tools behind Ctrl+O (DRF-036 to DRF-044).** The desktop shows these one-press correction buttons to any operator who
+  presses Ctrl+O on the form (`MS_UPDATE.cs:2283-2300`). The web has them on the Data Repair page for administrators, each with
+  a preview and a record.
+- **Delete all tag stock (DRF-045).** `MS_UPDATE.cs:31871-31911` deletes the tags and loose openings of the location and turns
+  tagged sales into loose ones, with no undo. It loses stock data, so the web does not have it.
+- **Crm Data (DRF-046).** It belongs to the CRM pack, which Lite does not have.
+- **Buttons and boxes without effect (DRF-007, DRF-027).** Save, Print and Delete on Data Refresh do nothing
+  (`MS_UPDATE.cs:2309-2332`), and the date boxes count only when posting by day is on, which the installer leaves off. The web
+  has neither.
+- **Balance TrFr, Ac Balence: Last Visit (BTR-013).** The desktop writes the last voucher date and book of the closing year on
+  the party of the next year's database (`BtmSchm.cs:2658-2674`), where the Last Visit report later replaces them
+  (`RP_CUST.cs:974-985`). The web has one party record for all years; a date written there would stand in the report of the new
+  year instead of the party's latest voucher, so the carry writes none.
+- **Balance TrFr, Item Stock: average touch (BTR-027).** The desktop stores the average touch on the item before it carries the
+  stock (`BtmSchm.cs:2852`). The web works out the same touch for the opening fine and does not write the closing year's item
+  (WP-23).
+- **Balance TrFr, Approval: marks (BTR-040).** The desktop first sets the "returned" and "on approval" marks of the location
+  again (`BtmSchm.cs:3934-3955`), because its copy goes by them. The web decides from the return, sale and wholesale lines
+  themselves, so a wrong mark cannot lose or add a line, and the button writes nothing (WP-23 Q1, Q8). Approval Adj in Data
+  Refresh sets the marks, with a preview and an undo.
+- **Balance TrFr: other buttons (BTR-005, BTR-011).** Scheme, Dhiran, Loan, Time Ldr, Reparing, Vp, Order Traking and Bullion
+  carry books that have no Lite menu; Print, Save and Delete do nothing. The web shows none of them.
+
+## Year Create (WP-FX11)
+
+- **No backup files (YCR-018).** The desktop builds the new year's database from a backup it makes of the open one
+  (`MS_YEAR.cs:1326-1332`). The web adds one year row to its one database and changes no voucher, stock or balance, so there is
+  nothing to restore; Data Backup stays the way to save a copy.
+- **Codes and dates that cannot work (YCR-021, YCR-022).** The desktop saves an empty year code and any two dates
+  (`MS_YEAR.cs:1140-1201`). Every voucher is bounded by these dates, so the web refuses an empty or longer code and a closing date
+  before the opening, and fills an empty date from the code.
+
+## Party Opening and Item Opening (WP-FX11)
+
+- **Party's balance, read-only boxes, row removal (POP-011, POP-023, POP-027).** The web shows the chosen party's balance under
+  its code. With bill rows the opening boxes are read-only, because the save takes the totals of the rows either way
+  (`TR_AC_OPBL.cs:1945-1980`). Ctrl+D removes a bill row; the desktop has no key for it.
+- **Esc after a changed bill text (POP-050).** The desktop compares the three opening boxes only and closes, losing the text
+  (`TR_AC_OPBL.cs:2878-2900`). The web goes to Save.
+- **Delete of one set of books (IOP-037).** The desktop's Item Opening delete goes by the metal type alone and removes the
+  opening stock of data types A and B together (`TR_ITM_OPBL.cs:1513`). The web removes the session's data type only, as its save
+  does.
+
+## Company, Books and Daily Rate (WP-FX11)
+
+- **Company: layout, data type names (CMP-019, CMP-024).** The three tabs stand under each other. The names of the data types A,
+  B and C count only in editions A and E (`MDI_FORM.cs:12555-12630`), so Lite does not have the panel behind the double-click on
+  Gst No.
+- **Company: Gst No (CMP-011).** The desktop box takes 30 letters, its column 15 (`MS_UPDATE.cs:32386`). The web box takes 15.
+- **Company and Books: two users (CMP-034, BKS-038).** The desktop's later save overwrites the earlier one
+  (`MS_COMPANY.cs:5931-5975`, `MS_BOOK.cs:2625-2628`). The web refuses it and asks to open the record again.
+- **Company: delete (CMP-042).** The desktop removes every row of another company at once (`MS_COMPANY.cs:6124-6267`). The web
+  hides the company and purges it after 30 days.
+- **Books: transaction and accounts (BKS-020, BKS-028).** The slot grid follows the chosen transaction at once, so the slots
+  saved always belong to it; the desktop waits for Enter (`MS_BOOK.cs:2968`). An account code the company does not have is
+  refused; the desktop saves it when the cell is left with an arrow key (`MS_BOOK.cs:2316-2340`), and vouchers of the book
+  then post to no account.
+- **Daily Rate: prices typed by hand (DRT-015, DRT-016).** Enter on the silver rate compares with the saved rate on the desktop
+  (`MS_RATE.cs:2338-2349`): a second Enter overwrites a price typed by hand, and a rate typed back to the saved one leaves the
+  prices of the wrong rate. The web compares with the rate the grid was last priced by, so neither happens.
+- **Daily Rate: refused values (DRT-021, DRT-028).** The web refuses an employee code that does not exist and a negative rate; the
+  desktop saves both (`MS_RATE.cs:1771-1778`, `:1904-1923`).

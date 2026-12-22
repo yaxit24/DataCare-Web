@@ -16,7 +16,7 @@ years in one database and only adds the year.
 | YCR-006 | Opening and Closing Date boxes complete a partial date on Enter | MS_YEAR.cs:1096-1138 | `apps/web/app/(app)/masters/year-create/page.tsx:272-303` | NOT-PROVEN | - | The shared date box is tested; no case types a partial date here. |
 | YCR-007 | Alternate year: the start month follows the Opening Date | MS_YEAR.cs:1109-1112 | `apps/web/app/(app)/masters/year-create/page.tsx:284-288` | NOT-PROVEN | - | No case. |
 | YCR-008 | Enter moves on (not from an empty year code), Esc closes | MS_YEAR.cs:951-958; MS_YEAR.cs:1069-1090 | `apps/web/app/(app)/masters/year-create/page.tsx:186-211` | NOT-PROVEN | - | Exit is tested, the keys are not. |
-| YCR-009 | Apostrophe not accepted, letters become capitals | MS_YEAR.cs:936-949 | `apps/web/app/(app)/masters/year-create/page.tsx:244-254` | DIFFERENT | - | Only visible when a code holds letters. |
+| YCR-009 | Apostrophe not accepted, letters become capitals | MS_YEAR.cs:936-949 | `apps/web/app/(app)/masters/year-create/page.tsx:244-254` | SAME | apps/web/test/features/modules/yearCreateDefaults.mjs (field.year-code-capitals) | - |
 
 
 ## Save
@@ -27,15 +27,15 @@ years in one database and only adds the year.
 | YCR-011 | Alternate-year code is the year and start month | MS_YEAR.cs:1187-1193 | `apps/api/src/modules/masters/year.ts:140-141` | SAME | apps/web/test/features/modules/yearCreate.mjs (config.alternate-year-code) | - |
 | YCR-012 | A year that exists is written again with the typed dates: "Year Is Already Exist...Now ReOpen Sofware..." | MS_YEAR.cs:1171-1201; MS_YEAR.cs:1391-1395 | `apps/api/src/modules/masters/year.ts:149-171` | SAME | apps/web/test/features/modules/yearCreate.mjs (edit.existing-year-rewrites-dates) | - |
 | YCR-013 | "You Have No Rights....." without the Edit right on a year that exists | MS_YEAR.cs:1147-1151 | `apps/api/src/modules/masters/year.ts:150`; `apps/api/src/routes/txn.ts:6274-6296` | SAME | apps/web/test/features/modules/yearCreate.mjs (edit.existing-year-rewrites-dates) | - |
-| YCR-014 | A new year without the Add right | MS_YEAR.cs:1140-1151 | `apps/api/src/routes/txn.ts:6275` | DIFFERENT | - | The desktop asks no right for a new year, the web refuses. |
+| YCR-014 | A new year without the Add right | MS_YEAR.cs:1140-1151 | `apps/api/src/modules/rbac/authorization.ts:95-168` | SAME | apps/api/test/rbac.authorization.test.ts | The earlier entry was wrong: adding needs only the menu on the web too, there is no Add right. |
 | YCR-015 | "New Year are Created...Now ReOpen Sofware..." | MS_YEAR.cs:1369; MS_YEAR.cs:1388 | `apps/web/app/(app)/masters/year-create/page.tsx:361-380` | SAME | apps/web/test/features/modules/yearCreate.mjs (create-reopen-duplicate) | - |
 | YCR-016 | The program closes after the message | MS_YEAR.cs:1395-1400 | `apps/web/app/(app)/masters/year-create/page.tsx:223-236` | WEB-CHANGE | - | desktop-adaptations.md "Year Create session": a "Switch to" button. |
 | YCR-017 | New database with all masters, no vouchers | MS_YEAR.cs:1231-1388; MS_YEAR.cs:1403-1503 | `apps/api/src/modules/masters/year.ts:173-194` | WEB-CHANGE | - | desktop-adaptations.md "Year change (WP-P9)": one database; masters are shared, vouchers of other years are not shown in the new year. No balance is carried until Balance TrFr runs. |
-| YCR-018 | Backup of the year and main database before the new year is made | MS_YEAR.cs:1326-1332 | - | MISSING | - | The desktop leaves `Next<yy>.BAK` and `NextMain.BAK` in SqlData. The web makes no copy at this point; the closing year is not touched. |
+| YCR-018 | Backup of the year and main database before the new year is made | MS_YEAR.cs:1326-1332 | - | WEB-CHANGE | - | desktop-adaptations.md "Year Create (WP-FX11)": the web adds one row and changes no other data. |
 | YCR-019 | Bank reconciliation dates in the new year | MS_YEAR.cs:1412 | `apps/api/src/modules/masters/year.ts:173-194` | NOT-PROVEN | - | The desktop deletes BANK_RECONCILE in the new database only. No case checks that the old year keeps its dates on the web. |
 | YCR-020 | First year of a new company: masters and settings of company 01 | MS_YEAR.cs:1357-1362; MS_YEAR.cs:1554-1596 | `apps/api/src/modules/masters/year.ts:188-193` | WEB-CHANGE | - | desktop-adaptations.md "Company provisioning: the Lite Estimate and Credit Note books". Lite itself makes no second company (CMP rows). |
-| YCR-021 | Empty year code or a code longer than 9 | MS_YEAR.cs:1140-1201 | `apps/api/src/modules/masters/year.ts:124-126`; `apps/web/app/(app)/masters/year-create/page.tsx:360` | DIFFERENT | - | The desktop would save a year with an empty code; the web refuses. The web is right. |
-| YCR-022 | Dates that do not fit the year code or are empty | MS_YEAR.cs:1195-1196 | `apps/api/src/modules/masters/year.ts:84-97` | DIFFERENT | - | The desktop saves the two boxes as they are; the web fills an empty one and refuses a closing before the opening. The web is right: vouchers are bounded by these dates. |
+| YCR-021 | Empty year code or a code longer than 9 | MS_YEAR.cs:1140-1201 | `apps/api/src/modules/masters/year.ts:124-126`; `apps/web/app/(app)/masters/year-create/page.tsx:360` | WEB-CHANGE | - | desktop-adaptations.md "Year Create (WP-FX11)": such a year is refused. |
+| YCR-022 | Dates that do not fit the year code or are empty | MS_YEAR.cs:1195-1196 | `apps/api/src/modules/masters/year.ts:84-97` | WEB-CHANGE | - | desktop-adaptations.md "Year Create (WP-FX11)": such dates are refused or filled. |
 | YCR-023 | Two saves of one year at the same time | MS_YEAR.cs:1155-1201 | `apps/api/src/modules/masters/year.ts:129-133` | SAME | apps/web/test/features/modules/yearCreate.mjs (concurrency.double-create, retry.repeat-create) | - |
 
 ## Bar

@@ -2,12 +2,14 @@ import { CARRIED_OPENING_BOOK_NAME } from '../shared/carriedOpening.js';
 import {
   compareTable,
   differs,
+  IGNORED,
   normalisedTx,
   sha,
   type AccountCheck,
   type VoucherCheck,
 } from '../utilities/accountRefreshCompare.js';
-import { diff, type RepairTableDiff } from '../utilities/dataRepair.js';
+import { diff, RepairError, type RepairTableDiff } from '../utilities/dataRepair.js';
+import { assertPeriodOpen, insertRowTx, PeriodLockValidationError } from '../posting/posting.js';
 import {
   OPENING_BOOK,
   OPENING_VCH_NO,
@@ -66,13 +68,21 @@ export function acOpLedrLegs(op: Row, legDate: Date, bookName: string): Row[] {
   ).map((leg) => ({ ...leg, BOOK_NAME: bookName }));
 }
 
+/** One party's opening a repair writes: whose it is, the stored legs it replaces and the legs AcOp_Ledr posts. */
+interface OpeningTarget {
+  acCode: string;
+  dataType: string;
+  stored: Row[];
+  legs: Row[];
+}
+
 /**
  * Data Refresh > Account, Party Opening family (G45). AcRefresh re-posts every party's opening legs with AcOp_Ledr
  * (MS_UPDATE.cs:2452, Ac_Ledr.cs:9-26) from OP_DATA: legs 01/02 (OP_AMT, OP_SIGN C/D), 03/04 (FINE_BAL, gold) and
  * 05/06 (SL_FINE_BAL, silver), keyed CO+LC+YEAR+BOOK+VCH_NO+AC_CODE+DATA_TYPE+type, dated the day before the year opens.
  * Every opening is book '000' voucher '00000' (TR_AC_OPBL.cs:2694-2722), so the Account framework's book-and-number
  * match cannot tell two parties apart; this check takes one unit per OP_DATA party and data type instead, compares its
- * '000' AC_DATA legs with what AcOp_Ledr posts, and writes nothing. Preview only (D11): no apply path is built.
+ * '000' AC_DATA legs with what AcOp_Ledr posts, and writes nothing (applyPartyOpeningsTx is the repair).
  *
  * A party carried by Balance TrFr keeps its legs under BOOK_NAME 'BAL TRFR' (the web's carried-opening marker,
  * carriedOpening.ts; AcOp_Ledr itself writes 'TR_AC_OPBL'): an OP_DATA row with DATA_TRFR 'Y' whose stored legs all
@@ -84,6 +94,7 @@ export function acOpLedrLegs(op: Row, legDate: Date, bookName: string): Row[] {
 export async function checkPartyOpeningsTx(
   tx: any,
   scope: PartyOpeningScope,
+  targets?: Map<string, OpeningTarget>,
 ): Promise<AccountCheck> {
   const ops: Row[] = await tx.$queryRawUnsafe(
     `SELECT o.*, row_to_json(o)::text AS "_raw" FROM "OP_DATA" o
@@ -164,10 +175,22 @@ export async function checkPartyOpeningsTx(
       continue;
     }
     const bookName = carried && allCarried ? CARRIED_OPENING_BOOK_NAME : PARTY_OPENING_LEG_BOOK;
-    const expected = await normalisedTx(tx, 'AC_DATA', acOpLedrLegs(op, legDate, bookName));
+    const opLegs = acOpLedrLegs(op, legDate, bookName);
+    const expected = await normalisedTx(tx, 'AC_DATA', opLegs);
     const table = compareTable('AC_DATA', 'LEDR_KEY', stored, expected);
     const tables = differs(table) ? [table] : [];
+    if (tables.length && (await openingLockedTx(tx, scope, legDate))) {
+      checks.push({ ...base, status: 'locked', tables, expectedHash: sha(expected) });
+      continue;
+    }
     const status = !tables.length ? 'match' : stored.length ? 'differs' : 'missing';
+    if (tables.length)
+      targets?.set(unit, {
+        acCode: String(op.AC_CODE ?? ''),
+        dataType: String(op.DATA_TYPE ?? ''),
+        stored,
+        legs: opLegs,
+      });
     for (const t of tables) {
       const d = counts.get(t.table) ?? diff(t.table, {});
       d.insert += t.onlyExpected.length;
@@ -218,4 +241,94 @@ export async function checkPartyOpeningsTx(
       checks.map((c) => [c.vchNo, c.status, c.storedHash, c.expectedHash, c.version]),
     ),
   };
+}
+
+/** The opening's legs are dated the day before the year opens: a lock date on or after that day covers them. */
+async function openingLockedTx(tx: any, scope: PartyOpeningScope, legDate: Date): Promise<boolean> {
+  try {
+    await assertPeriodOpen(tx, scope.tenantId, {
+      ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: legDate }] },
+    });
+    return false;
+  } catch (error) {
+    if (error instanceof PeriodLockValidationError) return true;
+    throw error;
+  }
+}
+
+/** Never copied from a replaced leg: the new row has its own. */
+const ROW_IDENTITY = new Set(['row_id', 'tenant_id', 'created_at', 'updated_at']);
+
+/**
+ * Post again the openings the review found different (AcOp_Ledr, Ac_Ledr.cs:9-26): for each party its '000' legs of that
+ * data type are replaced by the legs its OP_DATA row gives. OP_DATA and every other party's legs stay as they are; the
+ * replaced legs go on the run record (`unit` names them, since every opening is book '000' voucher '00000').
+ */
+export async function applyPartyOpeningsTx(
+  tx: any,
+  scope: PartyOpeningScope,
+  reviewed: AccountCheck,
+): Promise<{ applied: RepairTableDiff[]; beforeRows: unknown[] }> {
+  // The writer locks the party's AC_MAST row (savePartyOpening); the openings and their legs are locked with it, then
+  // the check runs again: an opening saved after the review is refused, not overwritten.
+  const parties = [
+    ...new Set(
+      reviewed.vouchers
+        .filter((v) => v.status === 'differs' || v.status === 'missing')
+        .map((v) => v.vchNo.slice(0, v.vchNo.lastIndexOf('/'))),
+    ),
+  ];
+  await tx.$queryRawUnsafe(
+    `SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND btrim("AC_CODE") = ANY($3::text[])
+      ORDER BY "AC_CODE" FOR UPDATE`,
+    scope.tenantId,
+    scope.coCode,
+    parties,
+  );
+  for (const table of ['OP_DATA', 'AC_DATA'])
+    await tx.$queryRawUnsafe(
+      `SELECT 1 FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
+          AND "CO_BOOK"=$5 AND btrim("AC_CODE") = ANY($6::text[]) FOR UPDATE`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      scope.coYear,
+      OPENING_BOOK,
+      parties,
+    );
+  const targets = new Map<string, OpeningTarget>();
+  const again = await checkPartyOpeningsTx(tx, scope, targets);
+  if (again.fingerprint !== reviewed.fingerprint)
+    throw new RepairError(
+      'stale-preview',
+      'the data changed since the preview; review the operation again',
+    );
+  const beforeRows: unknown[] = [];
+  for (const [unit, target] of targets) {
+    await tx.$executeRawUnsafe(
+      `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5
+          AND "AC_CODE"=$6 AND coalesce(nullif(btrim("DATA_TYPE"),''),'A')=$7`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      scope.coYear,
+      OPENING_BOOK,
+      target.acCode,
+      text(target.dataType),
+    );
+    for (const leg of target.legs) {
+      const prior = target.stored.find((r) => text(r.LEDR_KEY) === text(leg.LEDR_KEY));
+      const kept = Object.fromEntries(
+        Object.entries(prior ?? {}).filter(([col]) => IGNORED.has(col) && !ROW_IDENTITY.has(col)),
+      );
+      await insertRowTx(tx, 'AC_DATA', scope.tenantId, { ...leg, ...kept });
+    }
+    beforeRows.push({
+      coBook: OPENING_BOOK,
+      vchNo: unit,
+      unit: { acCode: target.acCode, dataType: text(target.dataType) },
+      rows: { AC_DATA: target.stored },
+    });
+  }
+  return { applied: reviewed.diffs, beforeRows };
 }

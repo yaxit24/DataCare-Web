@@ -244,7 +244,7 @@ const VOUCHER_IDENTITY = ['CO_CODE', 'LC_CODE', 'CO_YEAR', 'CO_BOOK', 'VCH_NO'] 
  * cash and bank book at CASH_DATA (MS_UPDATE.cs:7821), the other families at the tables MS_UPDATE writes
  * (seedCompany.ts DESKTOP_BOOK_TABLES).
  */
-const FAMILY_HEADER_TABLE: Readonly<Record<string, string>> = {
+export const FAMILY_HEADER_TABLE: Readonly<Record<string, string>> = {
   ...Object.fromEntries(Object.entries(DESKTOP_BOOK_TABLES).map(([book, t]) => [book, t.table])),
   'CASH REC': 'CASH_DATA',
   'CASH PAY': 'CASH_DATA',

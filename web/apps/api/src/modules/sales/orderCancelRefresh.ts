@@ -141,6 +141,7 @@ export async function deriveOrderCancelPostingsTx(
   return {
     ledger: { table: 'AC_DATA', lines: ledger },
     bookName: book.mainBook,
+    beforeOpening: !onOrAfterOpening(head.VCH_DATE, opening),
     // Order_Adj_Rojmel filters A.VCH_DATE >= MOp_dt (Ac_Rojmel.cs:394-400); Order_Adj_Ledr does not.
     writes:
       rojmelRows.length && onOrAfterOpening(head.VCH_DATE, opening)

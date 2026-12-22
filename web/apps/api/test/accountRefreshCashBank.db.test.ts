@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient, withTenant } from '@datacare/db';
 import { applyRepair, previewRepair } from '../src/modules/utilities/dataRepair.js';
+import { undoRun } from '../src/modules/utilities/dataRefreshUndo.js';
+import '../src/modules/utilities/dataRefreshOps.js';
 import {
   ACCOUNT_REFRESH_VERIFIED,
   type AccountCheck,
@@ -873,5 +875,93 @@ d('Data Refresh Account check-and-repair (Cash/Bank)', () => {
     expect(entryOf(p, cash)).toBeUndefined();
     await apply(p.previewHash);
     expect(await postings(grid.coBook, grid.vchNo)).toEqual(before.grid);
+  });
+
+  /** One follow-up of the Account button: apply what a preview shows and return the run's id. */
+  const followUp = async (id: string) => {
+    const p = await previewRepair(runtime, id, scope(), OPERATOR);
+    const { applied } = await applyRepair(runtime, id, scope(), {
+      previewHash: p.previewHash,
+      operator: OPERATOR,
+    });
+    const [run] = await query<{ id: string }>(
+      `SELECT row_id::text id FROM "data_repair_run" WHERE tenant_id=$1 AND operation_id=$2 AND state='applied'
+        ORDER BY row_id DESC LIMIT 1`,
+      T,
+      id,
+    );
+    return { applied, runId: run!.id };
+  };
+
+  it('Remarks: leaves the remarks the writers saved and writes a lost or wrong one again (Ac_Tax.cs:534-760)', async () => {
+    const id = 'data-refresh-remarks';
+    const remarks = () =>
+      query(
+        `SELECT to_jsonb(r) r FROM "REMARK_DATA" r WHERE tenant_id=$1 ORDER BY "CO_BOOK","VCH_NO","SR_NO"`,
+        T,
+      );
+    const written = await remarks();
+    expect(written.length).toBeGreaterThan(2);
+    // Every receipt and payment above went through the writer: nothing to write again.
+    expect((await previewRepair(runtime, id, scope(), OPERATOR)).diffs).toEqual([]);
+
+    // One lost, one with another text, one that no voucher has (listed nowhere, never deleted).
+    const [lost, wrong] = written.map((x: any) => x.r);
+    await exec(
+      `DELETE FROM "REMARK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "SR_NO"=$4::float`,
+      T,
+      lost.CO_BOOK,
+      lost.VCH_NO,
+      lost.SR_NO,
+    );
+    await exec(
+      `UPDATE "REMARK_DATA" SET "VCH_REMARK"='old text' WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "SR_NO"=$4::float`,
+      T,
+      wrong.CO_BOOK,
+      wrong.VCH_NO,
+      wrong.SR_NO,
+    );
+    const damaged = await remarks();
+    const first = await followUp(id);
+    expect(first.applied).toEqual([{ table: 'REMARK_DATA', insert: 1, update: 1, delete: 0 }]);
+    expect(await remarks()).toEqual(written);
+    await undoRun(runtime, first.runId, scope(), { operator: OPERATOR });
+    expect(await remarks()).toEqual(damaged);
+    // A remark changed after the repair stays: the undo is refused as a whole.
+    const second = await followUp(id);
+    await exec(
+      `UPDATE "REMARK_DATA" SET "VCH_REMARK"='typed later' WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "SR_NO"=$4::float`,
+      T,
+      lost.CO_BOOK,
+      lost.VCH_NO,
+      lost.SR_NO,
+    );
+    const later = await remarks();
+    await expect(
+      undoRun(runtime, second.runId, scope(), { operator: OPERATOR }),
+    ).rejects.toMatchObject({ code: 'changed-since' });
+    expect(await remarks()).toEqual(later);
+  });
+
+  it('Book Types: gives a book and an account row without a data type the type A (MS_UPDATE.cs:2347-2348)', async () => {
+    const id = 'data-refresh-book-type';
+    const types = () =>
+      query(
+        `SELECT 'D' t, row_id::text id, "DATA_TYPE" dt FROM "BOOK_DATA" WHERE tenant_id=$1
+         UNION ALL SELECT 'L', row_id::text, "DATA_TYPE" FROM "BOOK_DETL" WHERE tenant_id=$1 ORDER BY 1,2`,
+        T,
+      );
+    await exec(`UPDATE "BOOK_DATA" SET "DATA_TYPE"='B' WHERE tenant_id=$1 AND "CO_BOOK"='CPY'`, T);
+    await exec(`UPDATE "BOOK_DATA" SET "DATA_TYPE"='' WHERE tenant_id=$1 AND "CO_BOOK"='CRC'`, T);
+    await exec(`UPDATE "BOOK_DETL" SET "DATA_TYPE"=NULL WHERE tenant_id=$1 AND "CO_BOOK"='CRC'`, T);
+    const before = await types();
+    const { applied, runId } = await followUp(id);
+    expect(applied.map((a) => a.table)).toEqual(['BOOK_DATA', 'BOOK_DETL']);
+    const after = await types();
+    expect(after).toEqual(before.map((r: any) => ({ ...r, dt: r.dt || 'A' })));
+    expect(after.filter((r: any) => r.dt === 'B')).toHaveLength(1);
+    expect((await previewRepair(runtime, id, scope(), OPERATOR)).diffs).toEqual([]);
+    await undoRun(runtime, runId, scope(), { operator: OPERATOR });
+    expect(await types()).toEqual(before);
   });
 });

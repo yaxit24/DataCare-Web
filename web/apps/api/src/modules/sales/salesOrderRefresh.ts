@@ -28,7 +28,7 @@ export const SALES_ORDER_REFRESH_VERSION_TABLES = [
 ] as const;
 
 /**
- * Data Refresh > Account for Sales Order (preview only). AcRefresh rebuilds every order with Order_Ledr and
+ * Data Refresh > Account for Sales Order. AcRefresh rebuilds every order with Order_Ledr and
  * Order_Rojmel (MS_UPDATE.cs:2454-2456), the routines both order forms run after each save (TR_SALE_ORD.cs:9558-9563,
  * TR_TOUR_ORD.cs:7609-7614). They read SL_ORD_DATA, SL_PR_DETL and UPI_DATA joined to BOOK_DATA / BOOK_DETL by CO_BOOK
  * only (Ac_Ledr.cs:30-57, Ac_Rojmel.cs:11-25). The stored rows feed orderPostingRowsTx, the builder the order writer
@@ -201,6 +201,7 @@ export async function deriveSalesOrderPostingsTx(
   return {
     ledger: { table: 'AC_DATA', lines: inYear ? ledger : [] },
     writes: inYear && rojmelRows.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }] : [],
+    beforeOpening: !inYear,
     configurationFingerprint: createHash('sha256')
       .update(
         JSON.stringify({
