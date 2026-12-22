@@ -1011,7 +1011,9 @@ export default function TagOpeningPage() {
                   e.preventDefault();
                   e.stopPropagation();
                   focusLabel(
-                    document.querySelector('[aria-label="Lot No"]') ? 'Lot No' : 'Employee Code',
+                    ['Lot No', 'Lot Touch'].find((label) =>
+                      document.querySelector(`[aria-label="${label}"]`),
+                    ) ?? 'Employee Code',
                   );
                 }}
               >

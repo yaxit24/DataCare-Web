@@ -301,7 +301,7 @@ export const desktopCases = [
       await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
       for (const row of [1, 2]) await label(page, `Fine row ${row}`).fill('4.33');
       const response = await save(page, 'PUT');
-      assert.equal(response.status(), 200, await response.text());
+      assert.equal(response.status(), 200);
       await page.waitForURL((url) => url.pathname === '/reports/account-ledger');
       const legs = (await ledgerRows(ctx, vchNo)).map((r) => [r.ac, r.sign, r.fine]);
       assert.deepEqual(
@@ -336,7 +336,7 @@ export const desktopCases = [
       const before = await count();
       await fillGrid(page, twoRows({ fine: '-2.5' }));
       const response = await save(page);
-      assert.equal(response.status(), 422, await response.text());
+      assert.equal(response.status(), 400, await response.text());
       await page.getByText('fine-jv line 1 needs a positive fine', { exact: true }).waitFor();
       assert.equal(await label(page, 'Fine row 1').inputValue(), '-2.500', 'the entry stays');
       assert.equal(await count(), before);

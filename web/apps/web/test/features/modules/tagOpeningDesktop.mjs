@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { ITEMS, USERS } from '../fixtures/catalogue.mjs';
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { TENANT } from '../harness.mjs';
 
 /**
@@ -47,7 +48,7 @@ export function tagOpeningDesktopCases(h) {
       for (const [name, shown, repeat] of columns)
         await sql(
           ctx,
-          `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","COL_RPT","YES_NO") VALUES ($1,'01','TAG_DETL',$2,$2,$3,$4)`,
+          `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","COL_RPT","YES_NO") VALUES ($1,'01','TAG_DETL',$2::text,$2::text,$3,$4)`,
           name,
           repeat,
           shown,
@@ -90,10 +91,10 @@ export function tagOpeningDesktopCases(h) {
         await grid(page, 'hallmarkId', 1).fill('AB12CD');
         const { vchNo } = await saved(page);
         try {
-          // The amount as a migrated voucher has it.
+          // The amount, with the costs it makes, as a migrated voucher has them.
           await sql(
             ctx,
-            `UPDATE "BAR_DETL" SET "ITM_AMT"=61005 WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+            `UPDATE "BAR_DETL" SET "ITM_AMT"=61005,"KR_COST"=61005,"TAG_COST"=61005 WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
             OPEN_BOOK,
             vchNo,
           );
@@ -179,6 +180,8 @@ export function tagOpeningDesktopCases(h) {
         const { vchNo } = await saved(page);
         try {
           await reopen(page, vchNo);
+          // All item types, so the silver item can be found.
+          await page.getByLabel('Item Type', { exact: true }).selectOption('');
           await pick(page, 'Item code row 1', ITEMS.silver.code);
           await holds(page, 'Item code row 1', GOLD);
           const said = await page.locator('.msg.err').first().innerText();
@@ -305,10 +308,9 @@ export function tagOpeningDesktopCases(h) {
           );
         if (!had) await sql(ctx, `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE") VALUES ($1,'01')`);
         const lotBox = page.getByLabel('Lot No', { exact: true });
-        const [year] = await ctx.rows(
-          `SELECT "CO_YEAR" y, max("VCH_DATE")::text d FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' GROUP BY 1 ORDER BY 1 DESC LIMIT 1`,
-        );
-        assert.ok(year, 'earlier cases saved tag vouchers');
+        // The open financial year, as the top bar shows it.
+        const start = fiscalYearStart();
+        const year = { y: `${start}-${start + 1}`, d: `${start}-04-02` };
         await sql(
           ctx,
           `INSERT INTO "LOT_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","SR_NO","LOT_NO","IT_CODE","IT_SIGN","IT_PCS","IT_GWT","IT_NWT")
@@ -410,8 +412,22 @@ export function tagOpeningDesktopCases(h) {
           } finally {
             await lock(was);
           }
-          const viewer = await small(ctx, as(USERS.printViewer.user));
-          await refusedWith(viewer.page, 'You Have No Rights.....');
+          await sql(
+            ctx,
+            `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+             VALUES ($1,'01','01',$2,'Inventory','Tag Opening Balance','Y','N','N','N')`,
+            USERS.clerk.user,
+          );
+          try {
+            const viewer = await small(ctx, as(USERS.clerk.user));
+            await refusedWith(viewer.page, 'You Have No Rights.....');
+          } finally {
+            await sql(
+              ctx,
+              `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Tag Opening Balance'`,
+              USERS.clerk.user,
+            );
+          }
           await sql(
             ctx,
             `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","SR_NO","ISR_NO","IT_CODE","TAG_NO","VCH_SRNO","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT")
@@ -492,7 +508,7 @@ export function tagOpeningDesktopCases(h) {
           await page.getByTestId('tag-opening-loaded').waitFor();
           await grid(page, 'itmSize', 1).fill('17');
           const response = await save(page);
-          assert.ok(response.ok(), await response.text());
+          assert.ok(response.ok(), String(response.status()));
           await page.waitForURL((url) => url.pathname === '/reports/tag-stock');
           const [{ row }] = await detail(ctx, OPEN_BOOK, vchNo);
           assert.equal(row.ITM_SIZE, '17');

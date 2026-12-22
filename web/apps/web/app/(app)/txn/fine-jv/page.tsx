@@ -650,6 +650,7 @@ export default function FineJvPage() {
                         onPick={(picked) => setRow(i, { acName: String(picked.name || '') })}
                         ariaLabel={`AcCode row ${i + 1}`}
                         placeholder="search accounts…"
+                        required // Enter on a blank code opens the account help (TR_CONTRA.cs:1928-1971; FJV-028).
                         resolveTypedCode
                         style={{ width: 170 }}
                       />

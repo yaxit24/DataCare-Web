@@ -294,7 +294,9 @@ async function insertIdentityTx(
   date: Date,
   input: { stockItCode?: string; acCode?: string },
   ctx: WriteContext,
-): Promise<void> {
+): Promise<Date> {
+  // One time for the header and every row, as the desktop's mTime box (NextDm TR_TAG_OPBL.cs:10695, :10890).
+  const stamp = voucherTimestamp(date, ctx.persistedClock);
   // Desktop hidden numbering is TEMP_BOOK_DATA MAX(VCH_NO)+1 by company/location/book, without year:
   // TR_TAG_OPBL.cs:10360-10370 and TR_ITM_LOT.cs:3552-3562.
   await insertRowTx(tx, 'TEMP_BOOK_DATA', scope.tenantId, {
@@ -309,7 +311,7 @@ async function insertIdentityTx(
   await insertRowTx(tx, 'BAR_DATA', scope.tenantId, {
     ...voucherKey(scope, ctx.voucherNo),
     VCH_DATE: date,
-    VCH_TIME: voucherTimestamp(date, ctx.persistedClock),
+    VCH_TIME: stamp,
     STK_IT_CODE: text(input.stockItCode) || null,
     AC_CODE: text(input.acCode) || null,
     EMP_CODE: ctx.empCode || null,
@@ -323,6 +325,7 @@ async function insertIdentityTx(
     ...ctx.headerCarry,
     ...(ctx.lotNo === undefined ? {} : { LOT_NO: ctx.lotNo.slice(0, 15) }),
   });
+  return stamp;
 }
 
 async function assertTagOpeningUnconsumedTx(
@@ -586,11 +589,11 @@ async function writeTagOpeningTx(
   const stockItCode = tagGen ? text(input.stockItCode) : '';
   if (tagGen && !stockItCode)
     throw new StockVoucherValidationError(DESKTOP_MESSAGES.TAG_GEN_STOCK_ITEM_REQUIRED);
-  await insertIdentityTx(tx, scope, policy, date, { stockItCode }, ctx);
+  const stamp = await insertIdentityTx(tx, scope, policy, date, { stockItCode }, ctx);
   const { details, itemDetails, stock } = tagOpeningRows({ ...input, lines }, identities, types, {
     key,
     date,
-    stamp: voucherTimestamp(date, ctx.persistedClock),
+    stamp,
     voucherType: policy.vchType,
     mainBook: policy.mainBook || policy.bookName,
     bookDataType: policy.dataType,
