@@ -93,6 +93,8 @@ export function purchaseDesktopEntryCases(C, s) {
         await fillLine(page, 0, LINE_G);
         const opening = page.getByTestId('purchase-opening');
         await opening.waitFor();
+        // The party's tax row and the item's defaults arrive after the pick, and a new tax row works the tax out again.
+        await page.waitForLoadState('networkidle');
         const tax = page.getByTestId('purchase-total-tax');
         await waitValue(page, tax, '3,415.08', 'Tax Amt');
         await tax.fill('3415');
