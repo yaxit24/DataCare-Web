@@ -158,6 +158,8 @@ export function lookupRowLimit(limit: unknown, max = 50, fallback = 20): number 
 }
 
 export interface LookupOptions {
+  /** Account groups (AC_GR) a box is limited to: the Cheque and Card rows of a purchase (TR_PURC.cs:14748-14784). */
+  acGroups?: readonly string[];
   lcCode?: string;
   coYear?: string;
   acCode?: string;
@@ -240,29 +242,40 @@ async function partyHelpTx(
 
 /**
  * The voucher grids' item help (TEXT_ENTRY_KeyDown, TR_PURC.cs:10463-10471): ItemNameL, ItCodeL and GroupL, the item's
- * group name, of every item of the company by name. The rows also carry the type-ahead's fields. The items a Sales Return
- * hands out without a tag leave out BULK_SALE 'N' (`form: 'return-given'`, TR_SALE_RTN.cs:8338-8357).
+ * group name, of every item of the company by name. The rows also carry the type-ahead's fields. A book of one metal lists
+ * its own items (`itType`). The Sales item row (`form: 'sale'`, TR_SALE.cs:12659-12663) and the items a Sales Return hands
+ * out without a tag (`form: 'return-given'`, TR_SALE_RTN.cs:8338-8357) leave out BULK_SALE 'N'.
  */
 async function itemHelpTx(
   tx: any,
   coCode: string,
+  itType = '',
   form?: string,
 ): Promise<Record<string, unknown>[]> {
+  const bulkOnly =
+    form === 'sale'
+      ? ` AND i."BULK_SALE" IS DISTINCT FROM 'N'`
+      : form === 'return-given'
+        ? ` AND i."BULK_SALE"<>'N'`
+        : '';
   const rows: any[] = await tx.$queryRawUnsafe(
-    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",i."TAG_TYPE",i."PR_CODE",
+    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",i."OTH_RATE",i."CON_PRC",i."TAG_TYPE",i."PR_CODE",
             (SELECT g."GR_NAME" FROM "GROUP_MAST" g
               WHERE g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
               ORDER BY g.row_id LIMIT 1) AS "GR_NAME"
        FROM "ITEM_MAST" i
-      WHERE i."CO_CODE"=$1${form === 'return-given' ? ` AND i."BULK_SALE"<>'N'` : ''}
+      WHERE i."CO_CODE"=$1 AND ($2='' OR $2='A' OR i."IT_TYPE"=$2)${bulkOnly}
       ORDER BY i."IT_NAME",i."IT_CODE"`,
     coCode,
+    itType,
   );
   return rows.map((r) => ({
     code: r.IT_CODE,
     name: r.IT_NAME,
     IT_TYPE: r.IT_TYPE,
     RATE_TYPE: r.RATE_TYPE,
+    OTH_RATE: r.OTH_RATE,
+    CON_PRC: r.CON_PRC,
     TAG_TYPE: r.TAG_TYPE,
     PR_CODE: r.PR_CODE,
     group: text(r.GR_NAME),
@@ -449,6 +462,7 @@ export async function lookupAvailableTags(
                               AND coalesce(b."VCH_SRNO",0)=coalesce(s."VCH_SRNO",0))
        )
        SELECT * FROM (SELECT * FROM bar UNION ALL SELECT * FROM web) t
+        WHERE $6::text IN ('','A') OR upper(btrim("IT_TYPE"::text))=$6
         ORDER BY (upper(btrim("TAG_NO"::text)) = upper(btrim($5::text))) DESC,"TAG_NO","VCH_SRNO" LIMIT ${n}`,
       tenantId,
       coCode,
@@ -456,6 +470,8 @@ export async function lookupAvailableTags(
       find,
       // B140: the typed tag number leads the list (the desktop reads `TAG_NO = <typed>` first).
       text(term),
+      // The book's item type, as the item help (TR_SALE.cs:12234-12249).
+      text(options.itType).toUpperCase(),
     );
     const sourceIds = rows
       .filter((row) => text(row.source) === 'BAR_DETL')
@@ -608,7 +624,7 @@ export async function lookup(
   const s = SOURCES[entity];
   if (!s) return [];
   const help = options.help === true;
-  if (help && (entity === 'accounts' || entity === 'customers'))
+  if (help && (entity === 'accounts' || entity === 'customers') && !options.acGroups?.length)
     return withTxBudget(prisma, tenantId, 'read', (tx: any) =>
       partyHelpTx(tx, coCode, text(options.lcCode), {
         form: options.form,
@@ -617,10 +633,12 @@ export async function lookup(
     );
   if (help && entity === 'items')
     return withTxBudget(prisma, tenantId, 'read', (tx: any) =>
-      itemHelpTx(tx, coCode, options.form),
+      itemHelpTx(tx, coCode, text(options.itType), options.form),
     );
   const n = help ? 'ALL' : (lookupRowLimit(limit) ?? 'ALL');
-  const order = (help ? (s.help ?? [s.code]) : [s.code]).map(q).join(',');
+  const order = (help ? (s.help ?? [options.acGroups?.length ? s.name : s.code]) : [s.code])
+    .map(q)
+    .join(',');
   const t = `%${(term || '').trim()}%`;
   const cols = [s.code, s.name, ...(s.extra ?? [])].filter((c, i, a) => a.indexOf(c) === i);
   const sel = cols.map((c) => `${q(c)}`).join(',');
@@ -643,13 +661,26 @@ export async function lookup(
     // B140: the row whose code is the typed text leads the type-ahead, as the desktop's `AC_CODE = <typed>` lookup comes
     // before any list (TR_PURC.cs:14628-14630): a code that merely contains the text sorts after it, and the exact code is
     // inside the first rows however many others match. The help keeps its own order (the desktop query's ORDER BY).
+    // A book of one metal offers its own items only (FormItmType, TR_PURC.cs:6560-6564).
+    const itType = entity === 'items' ? text(options.itType) : '';
+    let typeClause = '';
+    if (itType && itType !== 'A') {
+      params.push(itType);
+      typeClause = `"IT_TYPE"=$${params.length} AND `;
+    }
+    if (entity === 'items' && options.form === 'sale')
+      typeClause += `"BULK_SALE" IS DISTINCT FROM 'N' AND `;
+    if (options.acGroups?.length && s.table === 'AC_MAST') {
+      params.push([...options.acGroups]);
+      typeClause += `btrim("AC_GR"::text)=ANY($${params.length}::text[]) AND `;
+    }
     const typed = text(term);
     const exact = !help && typed !== '';
     if (exact) params.push(typed);
     const exactFlag = exact
       ? `, (upper(btrim(${q(s.code)}::text)) = upper(btrim($${params.length}::text))) AS "__exact"`
       : '';
-    const query = `SELECT DISTINCT ${sel}${exactFlag} FROM ${q(s.table)} WHERE ${coClause}(${q(s.code)}::text ILIKE $1 OR ${q(s.name)}::text ILIKE $2)`;
+    const query = `SELECT DISTINCT ${sel}${exactFlag} FROM ${q(s.table)} WHERE ${coClause}${typeClause}(${q(s.code)}::text ILIKE $1 OR ${q(s.name)}::text ILIKE $2)`;
     const rows: Record<string, unknown>[] = await tx.$queryRawUnsafe(
       exact
         ? `SELECT ${sel} FROM (${query}) found ORDER BY "__exact" DESC, ${order} LIMIT ${n}`

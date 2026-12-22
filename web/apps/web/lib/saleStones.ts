@@ -12,6 +12,8 @@
  * - A row's figures follow CommPassTotal_Idtl (:8556-8620); the row totals write the item row (:8620-8640).
  * - The save keeps only rows with Pcs + Weight + NetAmt <> 0 and numbers them ISR_NO 1..n (:15561-15600).
  */
+import { dotNetRoundDouble } from '@datacare/core';
+
 export type SaleStone = Record<string, unknown>;
 
 /** The editable cells, in Enter order, with the SL_IDTL column each one holds. */
@@ -39,9 +41,13 @@ function fmt(x: number, places: number): number {
   return x < 0 ? -r : r;
 }
 
-/** CommPassTotal_Idtl (TR_SALE.cs:8556-8606): one row's derived cells. */
-export function recalcSaleStone(row: SaleStone): SaleStone {
+/**
+ * CommPassTotal_Idtl (TR_SALE.cs:8556-8606): one row's derived cells. `entered` is the row when the cursor came to its
+ * cell: KrWt takes the weight when the Weight cell is left with KrWt 0, not at its first digit.
+ */
+export function recalcSaleStone(row: SaleStone, entered: SaleStone = row): SaleStone {
   const next: SaleStone = { ...row };
+  if (val(entered.KR_WT) === 0 && val(next.IT_GWT) !== val(entered.IT_GWT)) next.KR_WT = 0;
   const pcs = val(next.IT_PCS);
   const wt = val(next.IT_GWT);
   const con = val(next.IT_CON_PRC);
@@ -57,7 +63,9 @@ export function recalcSaleStone(row: SaleStone): SaleStone {
   if (pw === '') {
     if (wt === 0 && pcs !== 0 && rate !== 0) next.IT_AMT = fmt(rate * pcs, 2);
     else if (wt !== 0 && rate !== 0) next.IT_AMT = fmt(rate * wt, 2);
-  } else if (pw === 'P' && Math.trunc(rate) !== 0) next.IT_AMT = fmt(rate * pcs, 2);
+  } else if (pw === 'P' && dotNetRoundDouble(rate, 0) !== 0)
+    // (int)Math.Round(Val(rate)) (:8587): a rate of 0.50 or less counts as none and falls to the weight.
+    next.IT_AMT = fmt(rate * pcs, 2);
   else if (rate !== 0) next.IT_AMT = fmt(rate * wt, 2);
   // LbrAmt (:8595-8605) by pieces, else by weight.
   const lbrRate = val(next.IT_LBR_RATE);

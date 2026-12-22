@@ -80,14 +80,15 @@ import {
   tagSerialWidth,
   type LineAmountType,
 } from '../shared/settingsBehavior.js';
-import { purchaseBookItemTypeTx, purchaseTcsAccountTx, purchaseTcsTotals } from './purchaseTcs.js';
+import { purchaseBookItemTypeTx, purchaseTcsAccountTx } from './purchaseTcs.js';
 import { hasWebRoundOffLegTx } from '../shared/legacyRoundOff.js';
 import {
   purchaseLineAmounts,
   normalizePurchaseExplicitFine,
-  billTotals,
   toIsoDate,
-  dotNetRoundDouble,
+  purchaseBill,
+  purchaseCashPartyCash,
+  PURCHASE_CASH_PARTY,
   purchaseDefaultLabourType,
   type LabourType,
   type PurchaseDesktopLabourType,
@@ -105,6 +106,21 @@ import {
   purchaseOldSrNos,
   purchaseWithStock,
 } from './purchaseBookRules.js';
+import {
+  assertSoldTagsKept,
+  purchaseDiamondRowsTx,
+  purchaseItemLotRows,
+  purchaseLineNet,
+  purchasePartyFine,
+  purchaseStockColumns,
+  type SoldPurchaseTag,
+} from './purchaseDesktopRows.js';
+import {
+  authoritativePurchaseAccountNameTx,
+  configuredPurchaseBookNameTx,
+  purchaseHeaderItemTypeTx,
+} from './purchaseHeaderLookups.js';
+import { voucherRemarkWritesTx } from '../shared/voucherRemark.js';
 import { purchaseStoneRows } from './purchaseStones.js';
 import { allocatePurchaseTagsTx } from './purchaseTagNumber.js';
 import { purchaseTagUsedInSaleTx } from './purchaseTagUsedInSale.js';
@@ -150,7 +166,7 @@ export interface PurchaseLineInput extends HallmarkLineInput {
   labourAmount?: number;
   otherAmount?: number;
   /** Metal type for the AC_DATA fine-weight sub-ledger leg (desktop parity); default 'G' (gold). */
-  metal?: 'G' | 'S';
+  metal?: 'G' | 'S' | 'O';
   otherFineWt?: number; // PR_DETL.ITM_OTH_FINE, added to gold fine leg 29
   silverFineWt?: number; // PR_DETL.SILVER_FINE, posted to desktop silver account 00009
   /** Hallmark HUID / hallmark id stamped on this line (TR_PURC_HM → PR_DETL.HM_ID). */
@@ -232,7 +248,7 @@ export interface PurchaseInput {
   scope: VoucherScope;
   mainUser?: string; // authenticated user; persisted and preserved by edit
   acCode: string; // supplier account (required)
-  acName?: string;
+  acName?: string; // kept as typed only for the cash party 00050 (tAcName, TR_PURC.cs:12571, :15273-15277)
   billNo?: string;
   vchDate?: Date | string;
   // Desktop PR_DATA header fields (TR_PURC.cs:12982-13046): party address/contact, bank and
@@ -249,7 +265,7 @@ export interface PurchaseInput {
   discountPct?: number;
   tcsCode?: string;
   tcsPct?: number;
-  tcsAmount?: number;
+  tcsAmount?: number; // the TCS Amt cell as typed; absent: worked out (TR_PURC.cs:15072)
   /**
    * B217: the totals grid's Tax Amt. TR_PURC recomputes it only when the net amount changes (BILL_TOTAL,
    * TR_PURC.cs:15477-15490), so a discount typed afterwards keeps the earlier tax, and the save writes the grid value.
@@ -274,12 +290,11 @@ export interface PurchaseInput {
   taxCode?: string;
   interState: boolean; // checked against persisted AC_MAST.AC_GST_TYPE; never authoritative
   urd?: boolean; // unregistered-dealer purchase — no input GST (tax forced to 0)
-  linkedCashParty?: boolean; // set only by linkedOldPurchaseSale.ts, never from a request body
   rateUnfix?: boolean; // PR_DATA.RATE_UNFIX; gates the workflow-specific fine ledger policy
   purchaseAc?: string; // purchase expense ledger (default 'PURCHASE')
   taxAc?: string; // GST input ledger (default 'GST-INPUT')
   roundAc?: string;
-  roundOffAmount?: number; // PR_DATA.ROF_AMT, the typed totals row 4 (TR_PURC.cs:12600); purchaseTcsTotals
+  roundOffAmount?: number; // PR_DATA.ROF_AMT, the typed totals row 4 (TR_PURC.cs:12600); core purchaseBill
   // Hallmark purchase (TR_PURC_HM): a hallmarking charge on the bought items + its own input GST.
   hmAmount?: number; // HM_AMT — hallmark charge (0/absent ⇒ a normal purchase)
   hmChargeAc?: string; // hallmark-expense ledger (default HMEXP, 00096 HALLMARK EXP A/C, Ac_Ledr.cs:440)
@@ -322,6 +337,8 @@ function keyOf(s: VoucherScope, vchNo: number | string): VoucherKey {
     VCH_NO: formatVoucherNo(vchNo),
   };
 }
+
+type PurchaseItemType = 'G' | 'S' | 'O';
 
 export interface PurchaseResult {
   vchNo: number;
@@ -387,81 +404,6 @@ function requirePurchaseNumber(value: unknown, field: string): number {
   throw new PurchaseValidationError(
     `purchase requires a numeric ${field}; received ${value === undefined ? 'nothing' : JSON.stringify(value)}`,
   );
-}
-
-async function configuredPurchaseBookNameTx(
-  tx: any,
-  scope: VoucherScope & { coBook: string },
-): Promise<string> {
-  const rows: Array<{ BOOK_NAME: unknown }> = await tx.$queryRawUnsafe(
-    `SELECT "BOOK_NAME" FROM "BOOK_DATA"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4
-        AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y') <> 'N'
-      ORDER BY row_id`,
-    scope.tenantId,
-    scope.coCode,
-    scope.lcCode,
-    scope.coBook,
-  );
-  if (rows.length !== 1) {
-    throw new PurchaseValidationError(`purchase book configuration is ambiguous: ${scope.coBook}`);
-  }
-  return String(rows[0]?.BOOK_NAME ?? '').trim();
-}
-
-/**
- * `PR_DATA.IT_TYPE` is the header Item Type combo, not the metal of the first line.
- *
- * Both purchase forms save `Strings.Mid(cboItemTyp.Text, 1, 1)` (TR_PURC.cs:12972, TR_PURC_HM.cs:7832). The combo
- * is hidden on a purchase book (TR_PURC.cs:4870; shown only for OLD ITEM SALES, :11849), so the operator never
- * changes it: a new voucher takes the company metal type, Gold when `MsMetalType = 'G'` and Silver otherwise
- * (TR_PURC.cs:11880-11889, :11991-11997; TR_PURC_HM.cs:6971-6977, :7088-7094), where `MsMetalType` is
- * `CO_MAST.METAL_TYPE` with blank read as 'G' (MS_OPNCOMP.cs:481-485). A reopened voucher shows its stored value,
- * Gold for 'G' and Silver for anything else (TR_PURC.cs:12144-12149), and saves that back.
- */
-async function purchaseHeaderItemTypeTx(
-  tx: any,
-  scope: VoucherScope,
-  ctx: Pick<WritePurchaseContext, 'isEdit' | 'persistedHeader'>,
-): Promise<'G' | 'S'> {
-  if (ctx.isEdit && ctx.persistedHeader) {
-    return text(ctx.persistedHeader.IT_TYPE).toUpperCase() === 'G' ? 'G' : 'S';
-  }
-  const rows: Array<{ METAL_TYPE: unknown }> = await tx.$queryRawUnsafe(
-    `SELECT "METAL_TYPE" FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
-    scope.tenantId,
-    scope.coCode,
-  );
-  const metalType = text(rows[0]?.METAL_TYPE).toUpperCase() || 'G';
-  return metalType === 'G' ? 'G' : 'S';
-}
-
-async function authoritativePurchaseAccountNameTx(
-  tx: any,
-  scope: VoucherScope,
-  acCode: string,
-): Promise<string> {
-  const rows: Array<{ AC_NAME: unknown }> = await tx.$queryRawUnsafe(
-    `WITH candidates AS (
-       SELECT "AC_NAME",row_id,CASE WHEN "LC_CODE"::text=$4 THEN 0 ELSE 1 END priority
-         FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3
-          AND ("LC_CODE" IS NULL OR btrim("LC_CODE"::text)='' OR "LC_CODE"::text=$4)
-     )
-     SELECT "AC_NAME" FROM candidates
-      WHERE priority=(SELECT min(priority) FROM candidates) ORDER BY row_id LIMIT 2`,
-    scope.tenantId,
-    scope.coCode,
-    acCode,
-    scope.lcCode,
-  );
-  if (rows.length !== 1) {
-    throw new PurchaseValidationError(
-      rows.length
-        ? `supplier account is ambiguous: ${acCode}`
-        : `supplier account not found: ${acCode}`,
-    );
-  }
-  return text(rows[0]?.AC_NAME);
 }
 
 /**
@@ -534,25 +476,24 @@ async function writePurchaseTx(
   // summing the same quantities over the request's lines reproduces the footer test.
   const contentTotal = lines.reduce(
     (sum, l) =>
-      sum +
-      Math.abs(Number(l.labourFixed ?? 0)) +
-      Math.abs(Number(l.labourRate ?? 0)) +
-      Math.abs(Number(l.pcs ?? 0)) +
-      Math.abs(Number(l.grossWt ?? 0)) +
-      Math.abs(Number(l.metalAmount ?? 0)),
+      [l.labourFixed, l.labourRate, l.labourAmount, l.pcs, l.grossWt, l.metalAmount]
+        .concat([l.otherAmount, l.mrp, l.commissionAmount])
+        .reduce<number>((n, v) => n + Math.abs(num(v)), sum),
     0,
   );
   if (contentTotal === 0) throw new PurchaseValidationError(DESKTOP_MESSAGES.PARTY_ENTRY_REQUIRED);
 
-  // TR_PURC.cs:12868 — counter code is mandatory only when CO_SET_NEW.COUNTER_STK='Y'; the flag is read
-  // server-side per transaction, never from the request.
+  // TR_PURC.cs:12868: with CO_SET_NEW.COUNTER_STK 'Y' a tag row needs a counter; an item line does not (:12460-12478).
   const counterPolicy = await resolveCounterStockPolicyTx(tx, {
     tenantId: input.scope.tenantId,
     coCode: input.scope.coCode,
   });
   assertCounterCodes(
     counterPolicy,
-    lines.map((l) => ({ itCode: l.itCode, tblCode: l.tblCode })),
+    lines.flatMap((l) => [
+      ...(text(l.tagNo) || isTagBook ? [{ itCode: l.itCode, tblCode: l.tblCode }] : []),
+      ...(l.tags ?? []).map((t) => ({ itCode: t.itCode || l.itCode, tblCode: t.tblCode })),
+    ]),
   );
   // TR_PURC's HmId2..4 weight rule belongs to the plain form's tag boxes; TR_PURC_HM has none, so the
   // hallmark grid accepts an id with a zero weight (WP-28 D4).
@@ -565,7 +506,10 @@ async function writePurchaseTx(
     taxPct,
     taxCode: input.taxCode,
   });
-  const supplierName = await authoritativePurchaseAccountNameTx(tx, input.scope, input.acCode);
+  const masterName = await authoritativePurchaseAccountNameTx(tx, input.scope, input.acCode);
+  // AC_NAME = tAcName.Text (TR_PURC.cs:12571), a box only the cash party 00050 can type in (:15273-15277).
+  const cashParty = input.acCode === PURCHASE_CASH_PARTY;
+  const supplierName = (cashParty && text(input.acName).slice(0, 50)) || masterName;
   if (input.interState !== taxPolicy.interState) {
     throw new PurchaseValidationError('interState does not match the persisted supplier GST type');
   }
@@ -599,20 +543,25 @@ async function writePurchaseTx(
     const generated = generatedLabourRate(calc.labour, basis, behavior.labourRateGeneration);
     return {
       in: generated == null ? rounded : { ...rounded, labourRate: generated },
-      calc,
+      calc: { ...calc, net: purchaseLineNet(rounded, calc.net) },
     };
   });
-  const lineNetTotal = computed.reduce((s, c) => s + c.calc.net, 0);
-  const totals = billTotals(
+  // BILL_TOTAL (TR_PURC.cs:15060-15095), the same function the screen shows the bill with.
+  const typedRoundOff = behavior.purchaseTdsEnabled ? 0 : round2(num(input.roundOffAmount));
+  const bill = purchaseBill(
     {
-      lineNetTotal,
-      discountAmount: input.discountAmount,
-      taxRatePct: taxPct,
-      interState: interState,
-      taxAmount: typedPurchaseTax(input.taxAmount, taxPct),
+      lines: computed.map((c) => ({
+        ...{ net: c.calc.net, labour: c.calc.labour },
+        ...{ otherAmount: num(c.in.otherAmount), otherRate: num(c.in.otherRate) },
+      })),
+      ...{ discountPct: num(input.discountPct), discountAmount: num(input.discountAmount) },
+      ...{ taxRatePct: taxPct, interState, taxAmount: typedPurchaseTax(input.taxAmount, taxPct) },
+      ...{ tcsPct: num(input.tcsPct), tcsAmount: input.tcsAmount, roundOff: typedRoundOff },
+      tds: behavior.purchaseTdsEnabled ? { pct: num(input.tdsPct), amount: input.tdsAmount } : null,
     },
     roundingPolicy,
   );
+  const totals: BillTotals = { ...bill, total: bill.total - bill.tcs };
 
   // Hallmark purchase (TR_PURC_HM): a hallmarking charge + its own input GST. 0 ⇒ a normal purchase
   // (identical output). Mirror of the sale-HM: here Dr hallmark-expense + Dr input-GST / Cr supplier.
@@ -631,11 +580,8 @@ async function writePurchaseTx(
   const hmTaxApplies = behavior.purchaseWithHallmarkTax;
   const hmTaxPct = hmTaxApplies ? (input.hmTaxPct ?? taxPct) : 0;
   const hmTax = roundingPolicy.roundTaxAmount((hmAmt * hmTaxPct) / 100);
-  const typedRoundOff = behavior.purchaseTdsEnabled ? 0 : round2(num(input.roundOffAmount));
-  const withTcs = purchaseTcsTotals(totals, num(input.tcsPct), roundingPolicy, typedRoundOff);
-  const { tcs, billWithTcs } = withTcs;
-  const ledgerTotals = { ...totals, total: withTcs.total, roundOff: withTcs.roundOff };
-  const grandTotal = roundingPolicy.roundBillTotal(billWithTcs + hmAmt + hmTax);
+  const { tcs, tds } = bill;
+  const grandTotal = roundingPolicy.roundBillTotal(bill.payable + hmAmt + hmTax) + tds;
   // The desktop posts no TCS leg when the code has no account, leaving the voucher unbalanced; the web refuses.
   const tcsCode = text(input.tcsCode);
   const tcsAc =
@@ -655,12 +601,9 @@ async function writePurchaseTx(
       throw new PurchaseValidationError(`${label} does not match BOOK_DETL configuration`);
     return configured;
   };
-  // TR_PURC.cs:15087-15090: a sale's linked purchase on 00050 is paid in cash, Round([0,3]-[1,3]+[2,3]-[9,3], 0).
-  if (input.linkedCashParty && input.acCode === '00050')
-    input = {
-      ...input,
-      cashAmt: dotNetRoundDouble(totals.taxable + totals.tax - num(input.kasar), 0),
-    };
+  // Party 00050 is always paid in full in cash (TR_PURC.cs:15087-15090, TR_PURC_HM.cs:10056-10059).
+  if (cashParty && !isPurchaseQuotation && actualMainBook !== 'CON PUR')
+    input = { ...input, cashAmt: purchaseCashPartyCash(bill, num(input.kasar)) };
   const controlAc =
     noLedger || totals.total + tcs === 0
       ? purchaseAc
@@ -675,7 +618,7 @@ async function writePurchaseTx(
   }
   let roundAc = requestedRoundAc ?? controlAc;
   let kasarAc = input.kasarAc ?? controlAc;
-  if (!noLedger && (withTcs.roundOff !== 0 || round2(num(input.kasar)) !== 0)) {
+  if (!noLedger && (bill.roundOff !== 0 || round2(num(input.kasar)) !== 0)) {
     const configured = await resolveBookAccountTx(tx, input.scope, bookPolicy, 3);
     roundAc = validateConfiguredAccount('round account', requestedRoundAc, configured);
     kasarAc = validateConfiguredAccount('kasar account', input.kasarAc, configured);
@@ -686,11 +629,12 @@ async function writePurchaseTx(
     new Set(lines.map((l) => String(l.itCode ?? '').trim()).filter(Boolean)),
   );
   const purcAcByItem: Record<string, string> = {};
-  const itemTypeByItem: Record<string, 'G' | 'S'> = {};
+  const itemTypeByItem: Record<string, PurchaseItemType> = {};
+  const itemByCode = new Map<string, { prCode: string; rateType: string }>();
   const itemNameByItem: Record<string, string> = {};
   if (itCodes.length) {
     const rows: any[] = await tx.$queryRawUnsafe(
-      `SELECT i."IT_CODE" ic,i."IT_TYPE" typ,i."IT_NAME" nm,g."PURC_AC" pac FROM "ITEM_MAST" i
+      `SELECT i."IT_CODE" ic,i."IT_TYPE" typ,i."IT_NAME" nm,i."PR_CODE" pr,i."RATE_TYPE" rt,g."PURC_AC" pac FROM "ITEM_MAST" i
          LEFT JOIN "GROUP_MAST" g ON g.tenant_id=i.tenant_id
           AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
          WHERE i.tenant_id=$1 AND i."CO_CODE"=$2 AND i."IT_CODE"::text = ANY($3::text[])`,
@@ -707,11 +651,13 @@ async function writePurchaseTx(
       if (!item) throw new PurchaseValidationError(`item not found or invalid: ${item || '?'}`);
       if (!noLedger && linePathBook && !account)
         throw new PurchaseValidationError(`missing GROUP_MAST.PURC_AC for item ${item || '?'}`);
-      if (itemType !== 'G' && itemType !== 'S') {
+      // The item help of a purchase book takes every type on an 'A' book (FormItmType, TR_PURC.cs:6565-6571): G, S, O.
+      if (itemType !== 'G' && itemType !== 'S' && itemType !== 'O') {
         throw new PurchaseValidationError(`invalid ITEM_MAST.IT_TYPE for item ${item || '?'}`);
       }
       if (account) purcAcByItem[item] = account;
       itemTypeByItem[item] = itemType;
+      itemByCode.set(item, { prCode: text(r.pr), rateType: text(r.rt) });
       // IT_DESC on a metal Rojmel row: the real rows carry the item's name ('FINE GOLD' for 999).
       itemNameByItem[item] = String(r.nm ?? '').trim();
     }
@@ -736,22 +682,22 @@ async function writePurchaseTx(
     claimed.add(srNo);
     return text(prior.IT_CODE) === text(c.in.itCode) ? prior : undefined;
   });
-  const lineItemType = (idx: number): 'G' | 'S' => {
+  const lineItemType = (idx: number): PurchaseItemType => {
     const stored = text(priorRows[idx]?.IT_TYPE).toUpperCase();
-    if (stored === 'G' || stored === 'S') return stored;
+    if (stored === 'G' || stored === 'S' || stored === 'O') return stored;
     return itemTypeByItem[text(computed[idx]?.in.itCode)]!;
   };
   // Ac_Ledr.cs:410-421: A books keep line labour/other; non-A books with PURC_WITH_LBR='N'
   // separate those charges to BOOK_DETL row 4. Discount remains in the primary allocation so the
   // web ledger remains exactly balanced without inventing an additional desktop discount account.
-  const splits = computed.map((c) =>
-    purchaseExpenseSplit(
-      c.calc.net,
-      c.calc.labour,
-      num(c.in.otherAmount),
+  const splits = computed.map((c) => {
+    const other = num(c.in.otherRate) !== 0 ? 0 : num(c.in.otherAmount); // purchaseDetailCharges
+    const net = c.calc.net - (num(c.in.otherAmount) - other);
+    return purchaseExpenseSplit(
+      ...([net, c.calc.labour, other] as const),
       linePathBook || behavior.purchaseWithLabour,
-    ),
-  );
+    );
+  });
   const labourOtherTotal = round2(splits.reduce((sum, split) => sum + split.labourOther, 0));
   const labourLeg =
     !noLedger && labourOtherTotal !== 0
@@ -828,26 +774,21 @@ async function writePurchaseTx(
       ),
       LBR_AMT: c.calc.labour,
       OTH_AMT: num(c.in.otherAmount),
-      // TR_PURC.cs:13142 — TOT_AMT <- mSG_PR[i,40], computed as
-      //   mSG_PR[Row,40] = Format(Val([Row,35]) + Val([Row,36]) + Val([Row,31]), "0.00")
-      // where 35 = cPrLbrAmt, 36 = cPrOthAmt, 31 = cPrItAmt. Unlike the SALE line total this uses NO
-      // Math.Round, so paise are preserved at two decimals — do not copy the sale's whole-rupee rule here.
-      TOT_AMT: round2(c.calc.metal + c.calc.labour + num(c.in.otherAmount)),
-      // TR_PURC.cs:13144 — NET_AMT <- mSG_PR[i,44]. With tax% = 0 the desktop sets
-      //   mSG_PR[Row,44] = Format(Val([Row,40]) + Val([Row,42]), "0.00")   // total + commission
-      // A second branch back-calculates a tax-exclusive net from a tax-INCLUSIVE total, but it is gated on
-      // `Val([Row,43]) <> Val([Row,58])` — column 58 is a shadow copy of the previous tax %, i.e. a UI
-      // change-detection flag. Its outcome therefore depends on the operator's edit sequence and is not
-      // reproducible from a request payload, so it is recorded as an ambiguity rather than guessed at.
-      NET_AMT: round2(
-        round2(c.calc.metal + c.calc.labour + num(c.in.otherAmount)) + num(c.in.commissionAmount),
-      ),
+      // Column 37 (item + labour + other, no whole-rupee rounding; the Mrp when typed, TR_PURC.cs:7317, :7391-7395).
+      TOT_AMT: num(c.in.mrp)
+        ? round2(num(c.in.mrp))
+        : round2(c.calc.metal + c.calc.labour + num(c.in.otherAmount)),
+      NET_AMT: c.calc.net, // column 41, purchaseLineNet
       // U25: the line's own TaxPrc cell, 0 unless typed (TR_PURC.cs:13143); the bill rate lives on PR_DATA.
       TAX_PRC: num(c.in.lineTaxPct),
       HM_ID: text(c.in.huid) || null, // a reopened blank HUID stays NULL (WP-28)
       // Desktop PR_DETL columns (TR_PURC.cs:13100-13192). Grid cells left blank persist as ''/0,
       // which is what an absent input reproduces here.
-      IT_DESC: text(c.in.itDesc).slice(0, 100) || null, // mSG_PR[i,2]  :13100
+      // mSG_PR[i,2] :12700, the item's name unless typed over (:6596-6599); a reopened blank stays blank
+      IT_DESC:
+        text(c.in.itDesc).slice(0, 100) ||
+        (priorRows[idx] ? '' : itemNameByItem[text(c.in.itCode)]) ||
+        null,
       TBL_CODE: text(c.in.tblCode).slice(0, 3) || null, // mSG_PR[i,3]  :13102
       DESIGN_NO: text(c.in.designNo).slice(0, 20) || null, // mSG_PR[i,4]  :13103
       LOT_NO: text(c.in.lotNo).slice(0, 10) || null, // mSG_PR[i,5]  :13104
@@ -862,13 +803,7 @@ async function writePurchaseTx(
       ITM_LESS_TCH: num(c.in.lessTouch ?? c.in.lesTouch), // mSG_PR[i,23] :13121
       CONV_RATE: num(c.in.convRate), // mSG_PR[i,27] :13131
       CONV_PRC: num(c.in.convPct), // mSG_PR[i,28] :13132
-      /**
-       * The line's rate basis, `'G'` on 78/78 captured rows.
-       *
-       * `PurchaseLineInput.rateType` existed and was accepted, but no `PR_DETL.RATE_TYPE` was ever written — so a
-       * value the caller supplied was silently dropped. Distinct from `URD_RATE_TYPE` below (the unregistered-dealer
-       * basis) and from `IT_RATE_TYPE` on the stone sub-detail.
-       */
+      // The item's RATE_TYPE, copied when it is picked (TR_PURC.cs:6602); a caller that names none keeps 'G'.
       RATE_TYPE: c.in.rateType ?? 'G',
       URD_RATE_TYPE: text(c.in.urdRateType).slice(0, 1) || null, // mSG_PR[i,30] :13137
       // 'N' on 78/78 captured lines (APR_ISU, EMP_ISU and, via hallmarkDetailColumns, DESIGN_IMG_ID).
@@ -882,7 +817,10 @@ async function writePurchaseTx(
       FINE_CUT_GWT: num(c.in.fineCutGrossWt), // mSG_PR[i,61] :13190
       FINE_CUT_NWT: num(c.in.fineCutNetWt), // mSG_PR[i,62] :13191
       FINE_CUT_FINE: num(c.in.fineCutFine), // mSG_PR[i,63] :13192
-      PR_CODE: text(c.in.prCode).slice(0, 2) || null, // mSG_PR[i,64] :13147
+      PR_CODE:
+        text(c.in.prCode).slice(0, 2) || // mSG_PR[i,61], the item's PR_CODE (:6601)
+        (priorRows[idx] ? '' : itemByCode.get(text(c.in.itCode))?.prCode.slice(0, 2)) ||
+        null,
       // Sale/consignment source linkage for TR_PURC and TR_PR_SL_UAE.
       SL_BILL_NO: linkedSource.vchNo || null, // tSlBill/tConsiNo.Text
       SL_BILL_LC: linkedSource.lcCode, // MLc_code
@@ -1057,22 +995,16 @@ async function writePurchaseTx(
     HD_VCH_NO: ctx.hdVchNo,
     MAIN_USER: ctx.mainUser || null,
     IT_TYPE: await purchaseHeaderItemTypeTx(tx, input.scope, ctx),
-    /**
-     * The party's metal position moves only when the metal came in UNPRICED.
-     *
-     * Measured 51/51 on the captured headers: `PARTY_FINE` is non-zero exactly when every line carries
-     * `ITM_RATE = 0`, and zero whenever a rate was fixed. The same selector produces the metal day-book row, and
-     * for the same reason — metal bought at an agreed price is settled in money, so nothing is owed in metal.
-     *
-     * The web summed the fine unconditionally, so every priced purchase also credited the supplier a metal
-     * balance. That is not a display difference: it is a metal liability the shop does not owe, and it would show
-     * in the party's gold position.
-     */
-    PARTY_FINE: computed.every((row) => !num(row.in.rate))
-      ? round3(computed.reduce((sum, row) => sum + row.calc.fine, 0))
-      : 0,
+    PARTY_FINE: purchasePartyFine(
+      computed.map((c) => ({
+        ...{ fine: c.calc.fine, metal: c.calc.metal, otherFine: num(c.in.otherFineWt) },
+      })),
+    ),
     LBR_AMT: round2(computed.reduce((sum, row) => sum + row.calc.labour, 0)),
-    OTH_AMT: round2(computed.reduce((sum, row) => sum + num(row.in.otherAmount), 0)),
+    // Without the other amounts turned into fine, PrOthAmtLess (:12607).
+    OTH_AMT: round2(
+      computed.reduce((sum, row) => sum + (num(row.in.otherRate) ? 0 : num(row.in.otherAmount)), 0),
+    ),
     NET_AMT: totals.net,
     DISC_AMT: totals.discount,
     TAX_PRC: taxPct,
@@ -1082,7 +1014,7 @@ async function writePurchaseTx(
     CGST_TAX: totals.cgst,
     SGST_TAX: totals.sgst,
     IGST_TAX: totals.igst,
-    ROF_AMT: ledgerTotals.roundOff,
+    ROF_AMT: totals.roundOff,
     TOT_AMT: grandTotal,
     RATE_UNFIX: input.rateUnfix ? 'Y' : 'N',
     // Desktop PR_DATA header columns (TR_PURC.cs:12982-13056). Party address/bank/cheque come from
@@ -1111,7 +1043,7 @@ async function writePurchaseTx(
      */
     TDS_CODE: behavior.purchaseTdsEnabled ? text(input.tdsCode).slice(0, 10) || null : null,
     TDS_PRC: behavior.purchaseTdsEnabled ? num(input.tdsPct) : 0,
-    TDS_AMT: behavior.purchaseTdsEnabled ? round2(num(input.tdsAmount)) : 0,
+    TDS_AMT: tds,
     OZ_RATE: 0, // literal            :13052
     OZ_CONV: 0, // literal            :13053
     FX_RATE: 0, // literal            :13054
@@ -1176,7 +1108,7 @@ async function writePurchaseTx(
     CHQ_AMT: round2(num(input.chequeAmt)),
     CARD_AMT: round2(num(input.cardAmt)),
     KASAR_AMT: tender.kasar,
-    BILL_OS: round2(grandTotal - tender.paidNow - tender.kasar),
+    BILL_OS: round2(grandTotal - tds - tender.paidNow - tender.kasar), // row 5 is after the TDS (:15081)
     BANK_AC: input.bankAc ?? null,
   });
 
@@ -1241,7 +1173,6 @@ async function writePurchaseTx(
       TR_TYPE: 'P',
       ITM_SIGN: '+',
       ITM_QTY: 1,
-      ITM_PCS: num(c.in.pcs) || 1,
       ITM_GWT: num(c.in.grossWt),
       ITM_NWT: num(c.in.netWt),
       ITM_TOUCH: num(c.in.touch),
@@ -1255,6 +1186,7 @@ async function writePurchaseTx(
       LBR_RATE: num(c.in.labourRate),
       OTH_AMT: num(c.in.otherAmount),
       NET_AMT: c.calc.net,
+      ...purchaseStockColumns(detl[idx]!, !!c.in.tagNo || isTagBook),
       KR_NWT: num(c.in.netWt),
       KR_TOUCH: num(c.in.touch),
       KR_WEST: num(c.in.westPct),
@@ -1306,7 +1238,7 @@ async function writePurchaseTx(
     await insertRowTx(tx, 'PR_DATA', tenantId, header);
     for (const row of detl) await insertRowTx(tx, 'PR_DETL', tenantId, row);
     for (const row of prIdtl) await insertRowTx(tx, 'PR_IDTL', tenantId, row);
-    return { vchNo, totals: { ...ledgerTotals, total: grandTotal } };
+    return { vchNo, totals: { ...totals, total: grandTotal } };
   }
 
   // Purc_Rojmel (Ac_Rojmel.cs:115-177, purchaseRojmel.ts): metal IN ('+'), purchase debited, party credited.
@@ -1339,7 +1271,8 @@ async function writePurchaseTx(
           cashAc,
           kasarAc,
           hmChargeAc: input.hmChargeAc,
-          partyName: supplierName || input.acName || '',
+          partyName: supplierName,
+          partyMasterName: masterName,
           labourAc: labourLeg?.ac,
           linePathBook,
           withLabour: behavior.purchaseWithLabour,
@@ -1356,10 +1289,15 @@ async function writePurchaseTx(
         },
       );
 
+  const itemLots = purchaseItemLotRows(detl); // TR_PURC.cs:13145-13214
+  const diamonds = await purchaseDiamondRowsTx(tx, input.scope, actualMainBook, detl); // Ac_Stock.cs:755
   await postVoucherTx(tx, tenantId, {
     ...posting,
     writes: [
       { table: 'PR_DATA', rows: [header] },
+      ...(itemLots.length ? [{ table: 'ITM_LOT_DETL', rows: itemLots }] : []),
+      ...(diamonds.length && !noLedger ? [{ table: 'DM_DATA', rows: diamonds }] : []),
+      ...(await voucherRemarkWritesTx(tx, input.scope, header, bookPolicy.bookName)), // TR_PURC.cs:13280
       { table: 'PR_DETL', rows: detl },
       ...(prIdtl.length ? [{ table: 'PR_IDTL', rows: prIdtl }] : []),
       ...(barData.length ? [{ table: 'BAR_DATA', rows: barData }] : []),
@@ -1416,7 +1354,7 @@ async function writePurchaseTx(
     }
   }
 
-  return { vchNo, totals: { ...ledgerTotals, total: grandTotal } };
+  return { vchNo, totals: { ...totals, total: grandTotal } };
 }
 
 /** Create a purchase with independent main and hidden desktop voucher numbering. */
@@ -1836,15 +1774,16 @@ async function assertPurchaseTagsUnconsumedTx(
   scope: CompletePurchaseScope,
   voucherNo: string,
   action: 'edited' | 'deleted',
-): Promise<Map<string, number>> {
+): Promise<{ serials: Map<string, number>; sold: SoldPurchaseTag[] }> {
   const tags: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT "TAG_NO","VCH_SRNO","IT_CODE" FROM "BAR_DETL"
+    `SELECT "TAG_NO","VCH_SRNO","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT" FROM "BAR_DETL"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
         AND "CO_BOOK"=$5 AND "VCH_NO"=$6
         AND NULLIF(btrim(coalesce("TAG_NO"::text,'')),'') IS NOT NULL
         AND "TAG_NO"::text <> 'N' ORDER BY "TAG_NO","VCH_SRNO","IT_CODE" FOR UPDATE`,
     ...purchaseParams(scope, voucherNo),
   );
+  const sold: SoldPurchaseTag[] = [];
   for (const tag of tags) {
     // Serialize with issueTagTx so a concurrent sale cannot pass this check and commit after the
     // purchase source rows have been replaced or deleted.
@@ -1874,9 +1813,11 @@ async function assertPurchaseTagsUnconsumedTx(
       // U13: the desktop's delete text (TR_PURC.cs:13849, the same words as TR_TAG_OPBL.cs:11383).
       if (action === 'deleted')
         throw new PurchaseValidationError(DESKTOP_MESSAGES.TAG_OPENING_DELETE_SOLD);
-      throw new PurchaseValidationError(
-        `tag already issued and purchase cannot be ${action}: ${text(tag.TAG_NO)}`,
-      );
+      // An edit goes on (TR_PURC.cs:12390-13380 never looks at the sale); assertSoldTagsKept guards the tag itself.
+      sold.push({
+        ...{ tagNo: text(tag.TAG_NO), itCode: text(tag.IT_CODE), pcs: num(tag.ITM_PCS) },
+        ...{ grossWt: num(tag.ITM_GWT), netWt: num(tag.ITM_NWT) },
+      });
     }
   }
   // Keyed by tag number for the writer. A tag number appearing twice in the persisted set would make the
@@ -1888,7 +1829,7 @@ async function assertPurchaseTagsUnconsumedTx(
     if (!tagNo || persistedTagSrnos.has(tagNo)) continue;
     persistedTagSrnos.set(tagNo, Number(tag.VCH_SRNO ?? 0));
   }
-  return persistedTagSrnos;
+  return { serials: persistedTagSrnos, sold };
 }
 
 /** Restore desktop approval/order source flags before BAR_DETL is removed. */
@@ -1943,7 +1884,7 @@ export async function getPurchaseTx(
           AND "CO_BOOK"=$5 AND "VCH_NO"=$6`;
   // WP-28 (D6): every column, as the desktop reopens (TR_PURC_HM.cs:7216 `SELECT *`); see purchaseReopen.ts.
   const headers: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT *,"VCH_DATE"::text AS "VCH_DATE_TEXT" FROM "PR_DATA" ${where}`,
+    `SELECT *,"VCH_DATE"::text AS "VCH_DATE_TEXT",to_char("VCH_TIME",'HH24:MI:SS') AS "VCH_TIME_TEXT" FROM "PR_DATA" ${where}`,
     ...params,
   );
   if (headers.length !== 1) {
@@ -2273,7 +2214,20 @@ export async function editPurchaseTx(
   if (linked && !sameSaleLink(persistedSaleLink(persisted), linkedSale))
     throw new PurchaseValidationError(linkedPurchaseRefusal(persisted));
 
-  const persistedTagSrnos = await assertPurchaseTagsUnconsumedTx(tx, scope, voucherNo, 'edited');
+  const { serials: persistedTagSrnos, sold } = await assertPurchaseTagsUnconsumedTx(
+    ...([tx, scope, voucherNo, 'edited'] as const),
+  );
+  // A tag typed on its line is compared with the stored line (a TAG PURCHASE tag's own net comes from the band).
+  const stored = new Map(priorLines.map((d) => [text(d.TAG_NO), d]));
+  assertSoldTagsKept(
+    sold.map((tag) => {
+      const d = stored.get(tag.tagNo);
+      return d
+        ? { ...tag, pcs: num(d.ITM_PCS), grossWt: num(d.ITM_GWT), netWt: num(d.ITM_NWT) }
+        : tag;
+    }),
+    lines,
+  );
   const hiddenVoucherNo = formatVoucherNo(text(persisted.HD_VCH_NO));
   await releasePurchaseReferencesTx(tx, scope, voucherNo);
   // The stored sale link is kept as stored; a request can neither add, change nor drop it.

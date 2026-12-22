@@ -86,7 +86,7 @@ databaseDescribe('settings that must change an outcome', () => {
     );
     await owner.$executeRawUnsafe(
       `INSERT INTO "TAX_MAST"(tenant_id,"CO_CODE","TAX_CODE","SR_NO","TAX_GROUP","TAX_NAME","TAX_PRC","TAX_AC")
-       VALUES ($1,$2,'10',1,'GST','GST 3%',3,'GSTLED')`,
+       VALUES ($1,$2,'10',1,'GST','GST 3%',3,'GSTLED'),($1,$2,'TD',0,'','TDS',1,'TDSLED')`,
       TENANT,
       CO,
     );
@@ -299,7 +299,7 @@ databaseDescribe('settings that must change an outcome', () => {
           vchDate: DAY,
           taxRatePct: 3,
           interState: false,
-          tdsCode: 'TDS1',
+          tdsCode: 'TD',
           tdsPct: 1,
           tdsAmount: 60,
         },
@@ -325,7 +325,7 @@ databaseDescribe('settings that must change an outcome', () => {
     };
     const enabled = await tdsOf(on.vchNo);
     const disabled = await tdsOf(off.vchNo);
-    expect(enabled.code).toBe('TDS1');
+    expect(enabled.code).toBe('TD');
     expect(enabled.amt).toBeCloseTo(60, 2);
     expect(disabled.code).toBe('');
     expect(disabled.amt).toBe(0);

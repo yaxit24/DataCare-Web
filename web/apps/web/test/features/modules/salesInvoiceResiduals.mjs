@@ -424,32 +424,90 @@ export function salesInvoiceResidualCases(h) {
       'field.credit-note-route',
       'T02',
       'mutation',
-      'TR_SALE.cs:15230 CRNT_ADJ_AMT, :15906/:15911 CRNT_DATA; :19390 the note joins the bill outstanding',
+      'TR_SALE.cs:6529-6582 the open sales returns of the party fill the row; :15230 CRNT_ADJ_AMT, :15906/:15911 CRNT_DATA with the note key; :19390 the note joins the bill outstanding',
       async (ctx) => {
-        const page = await newBill(ctx);
-        await page.getByRole('button', { name: '+ Credit note', exact: true }).click();
-        await page.getByLabel('Credit Note No line 1', { exact: true }).fill('CN1');
-        await page.getByLabel('Credit Note Amt line 1', { exact: true }).fill('4000');
-        const vchNo = await saved(page);
-        const head = await sl(ctx, vchNo);
-        const rows = await child(ctx, 'CRNT_DATA', vchNo);
-        // credit sale (the fixture party is near its cash limit): BILL_OS = 65,517.27 - 4,000.00 = 61,517.27 (:19390)
-        assert.deepEqual([Number(head.CRNT_ADJ_AMT), Number(head.BILL_OS)], [4000, 61517.27]);
-        assert.deepEqual(
-          rows.map((r) => [r.CRNT_NO, Number(r.CRNT_AMT)]),
-          [['CN1', 4000]],
-        );
-        await reopen(page, vchNo);
-        assert.equal(
-          await page.getByLabel('Credit Note No line 1', { exact: true }).inputValue(),
-          'CN1',
-        );
-        return {
-          observation: `CRNT_ADJ_AMT ${head.CRNT_ADJ_AMT}, BILL_OS ${head.BILL_OS}, rows ${rows.length}`,
-          expected: { crnt: 4000, billOs: 61517.27 },
-          database: { head: plain(head), rows: rows.map(plain) },
-          downstream: { reopened: 'CN1' },
-        };
+        // An open sales return of the party (RTN_BILL_OS 4,000.00) and one of another party, which the help leaves out.
+        for (const [no, party] of [
+          ['09801', PARTIES.local.code],
+          ['09802', PARTIES.interState.code],
+        ])
+          await one(
+            ctx,
+            `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","HD_VCH_NO","VCH_DATE","AC_CODE","AC_NAME","RTN_BILL_OS")
+             VALUES ($1,'01','01','2024-2025','SRT',$2,$2,$3::date,$4,'NOTE PARTY',4000)`,
+            no,
+            businessToday(),
+            party,
+          );
+        try {
+          const page = await newBill(ctx);
+          await page.getByRole('button', { name: '+ Credit note', exact: true }).click();
+          await page.getByLabel('Credit Note No line 1', { exact: true }).fill('9801');
+          await page.getByLabel('Credit Note No line 1', { exact: true }).press('Tab');
+          const amount = page.getByLabel('Credit Note Amt line 1', { exact: true });
+          await page.waitForFunction((el) => el.value === '4000', await amount.elementHandle());
+          const offered = await page.evaluate(
+            async (acCode) =>
+              (
+                await (
+                  await fetch(`/api/sales/credit-notes?coBook=SL&acCode=${acCode}&q=`, {
+                    credentials: 'include',
+                  })
+                ).json()
+              ).map((n) => n.vchNo),
+            PARTIES.local.code,
+          );
+          assert.deepEqual(offered, ['09801'], 'the notes of the bill party only');
+          const vchNo = await saved(page);
+          const head = await sl(ctx, vchNo);
+          const rows = await child(ctx, 'CRNT_DATA', vchNo);
+          // credit sale (the fixture party is near its cash limit): BILL_OS = 65,517.27 - 4,000.00 = 61,517.27 (:19390)
+          assert.deepEqual([Number(head.CRNT_ADJ_AMT), Number(head.BILL_OS)], [4000, 61517.27]);
+          assert.deepEqual(
+            rows.map((r) => [
+              r.CRNT_NO,
+              r.CRNT_YRCD,
+              r.CRNT_DBCD,
+              r.CRNT_HD_VCH_NO,
+              Number(r.CRNT_AMT),
+            ]),
+            [['09801', '2024-2025', 'SRT', '09801', 4000]],
+          );
+          await reopen(page, vchNo);
+          assert.equal(
+            await page.getByLabel('Credit Note No line 1', { exact: true }).inputValue(),
+            '09801',
+          );
+          // Used in full: the help of a new bill offers it no more, the bill's own list still does.
+          const left = async (vch) =>
+            page.evaluate(
+              async ([acCode, no]) =>
+                (
+                  await (
+                    await fetch(
+                      `/api/sales/credit-notes?coBook=SL&acCode=${acCode}&vchNo=${no}&q=`,
+                      {
+                        credentials: 'include',
+                      },
+                    )
+                  ).json()
+                ).map((n) => n.vchNo),
+              [PARTIES.local.code, vch],
+            );
+          assert.deepEqual([await left(''), await left(vchNo)], [[], ['09801']]);
+          return {
+            observation: `CRNT_ADJ_AMT ${head.CRNT_ADJ_AMT}, BILL_OS ${head.BILL_OS}, rows ${rows.length}`,
+            expected: { crnt: 4000, billOs: 61517.27 },
+            database: { head: plain(head), rows: rows.map(plain) },
+            downstream: { reopened: '09801' },
+          };
+        } finally {
+          // The planted returns go again, so book SRT's numbering is what the later Sales Return cases expect.
+          await one(
+            ctx,
+            `DELETE FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO" IN ('09801','09802')`,
+          );
+        }
       },
     ),
 

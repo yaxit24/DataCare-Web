@@ -3,7 +3,7 @@ import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { holdAdvisoryLock } from '../harness.mjs';
 import { changedTables, tenantFingerprint } from '../faults.mjs';
-import { withoutCashLimit } from './inventoryFlows.mjs';
+import { withoutCashLimit, runWithoutCashLimit } from './inventoryFlows.mjs';
 
 /**
  * Feature: Company → Data Refresh (desktop MS_UPDATE).
@@ -2480,19 +2480,11 @@ export const dataRefresh = {
       'mutation',
       'WP-D2: Order_Ledr Ac_Ledr.cs:28-58; Order_Rojmel Ac_Rojmel.cs:9-26 (MS_UPDATE.cs:2454-2456); Sales Order apply stays disabled until a real-year replay checks it (D11)',
       async (ctx) => {
-        // TR_SALE_ORD.cs:8967-8974 refuses an order once the party's cash passes CO_SET.CASH_LIMIT (blank = 200,000,
-        // settingsBehavior.ts), and the shard's earlier modules take more than that from the fixture party. The case
-        // checks the postings, not the limit, so it runs with the limit off (0, MS_OPNCOMP.cs:713) and puts it back.
-        await exec(ctx, `UPDATE "CO_SET" SET "CASH_LIMIT"=0 WHERE tenant_id=$1 AND "CO_CODE"='01'`);
-        let result;
-        try {
-          result = await accountFamilyLifecycle(ctx, 'sales-order');
-        } finally {
-          await exec(
-            ctx,
-            `UPDATE "CO_SET" SET "CASH_LIMIT"=NULL WHERE tenant_id=$1 AND "CO_CODE"='01'`,
-          );
-        }
+        // TR_SALE_ORD.cs:8967-8974 refuses an order once the party's cash passes CO_SET.CASH_LIMIT, and the shard's
+        // earlier modules take a lot of cash from the fixture party. The case checks the postings, not the limit.
+        const result = await withoutCashLimit(ctx, () =>
+          accountFamilyLifecycle(ctx, 'sales-order'),
+        );
         return {
           observation: `Sales Order SOR/${result.vchNo}: preview detected the damaged cash leg; Apply was unavailable and direct apply refused`,
           expected: result.first.diffs,
@@ -2503,3 +2495,6 @@ export const dataRefresh = {
     ),
   ],
 };
+
+// The test customer's earlier cash is over the limit by now, and Sales refuses its next bill (TR_SALE.cs:14811-14822).
+runWithoutCashLimit(dataRefresh.cases, ['data-refresh.account.sales-check-and-repair']);

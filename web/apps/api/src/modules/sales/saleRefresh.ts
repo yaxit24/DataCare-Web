@@ -191,15 +191,14 @@ export async function deriveSalePostingsTx(
   const totals: BillTotals = {
     net: num(h.NET_AMT),
     discount: num(h.DISC_AMT),
-    taxable: rounding.roundBillTotal(num(h.NET_AMT) - num(h.DISC_AMT)),
+    // As the writer: Net - Discount is not rounded on its own (TR_SALE.cs:18967), only the total is (SAL-494).
+    taxable: r2(num(h.NET_AMT) - num(h.DISC_AMT)),
     tax: num(h.TAX_AMT),
     cgst: num(h.CGST_TAX),
     sgst: num(h.SGST_TAX),
     igst: num(h.IGST_TAX),
     roundOff: 0,
-    total: rounding.roundBillTotal(
-      rounding.roundBillTotal(num(h.NET_AMT) - num(h.DISC_AMT)) + num(h.TAX_AMT),
-    ),
+    total: rounding.roundBillTotal(r2(num(h.NET_AMT) - num(h.DISC_AMT)) + num(h.TAX_AMT)),
   };
   const lineNet = r2(details.reduce((s, d) => s + num(d.NET_AMT), 0));
   if (rounding.roundBillTotal(lineNet) !== totals.net)
