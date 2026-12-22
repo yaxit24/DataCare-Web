@@ -624,7 +624,8 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
   });
 
   it('persists every return-grid column the form offers instead of discarding it', async () => {
-    const created = await createSaleReturn(runtime, returnInput(), [
+    // SL_DETL_RTN.EMP_CODE is the voucher's employee, tEmpCode, not a cell of the row (NextDm TR_SALE_RTN.cs:14440).
+    const created = await createSaleReturn(runtime, returnInput({ empCode: 'E1' }), [
       {
         itCode: 'GOLD',
         tagNo: 'TAGRT',
@@ -640,7 +641,6 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
         itemLot: 'LOT7',
         remark: 'returned ring',
         discountPct: 1.5,
-        employeeCode: 'E1',
         designImageId: 'IMG-9',
         tagLabourPct: 4,
         tagLabourRate: 120,

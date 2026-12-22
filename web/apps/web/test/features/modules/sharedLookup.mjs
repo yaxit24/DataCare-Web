@@ -535,7 +535,8 @@ export const sharedLookup = {
           ['/txn/tag-cancel', 'Employee', label('Employee')],
           ['/txn/stock-adjust', 'Employee', label('Employee')],
           ['/txn/sale-return', 'Employee', label('Employee')],
-          ['/txn/sale-return', 'Party', accounts],
+          // The first account box: the totals of the return have the cheque and the card account too.
+          ['/txn/sale-return', 'Party', (p) => accounts(p).first()],
           ['/txn/purchase', 'Employee', label('Employee')],
           ['/txn/purchase-return', 'Employee', label('Employee')],
           ['/txn/purchase-return', 'Supplier', label('Supplier account')],

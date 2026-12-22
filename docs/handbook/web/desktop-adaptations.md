@@ -1540,6 +1540,30 @@ entry on a T book while the bill has a tax. The deliberate differences:
   metadata panel and its numeric profile, which change single fields without rewriting the voucher, leave a return with
   tag rows (every web return since B214) or items given (G202) to the form and say so.
 
+## Sales Return entry (WP-FX3)
+
+The Receive Item grid has the desktop's columns, arithmetic and stones (core `saleReturnGrid.ts`, CommPassTotal_Pr
+`TR_SALE_RTN.cs:4770-5117`). What stays different:
+
+- **Labour after a weight edit (SRT-106).** The labour is worked out again when a weight, the pieces or the LType change;
+  the desktop waits for a change of the rate. Windows note C1-09 called the desktop's wait a defect.
+- **Two Import buttons (SRT-228).** Import and Import remaining stand for Yes and No of "All Sales Tag In This Voucher
+  Import?" (`:16429`).
+- **Hallmark numbers on an import (SRT-231).** Each returned line gets the HmId 2 to 4 and the hallmark weights of its own
+  sale line. The desktop copies those of the bill's first line to every line (`:16508-16517`), which puts the number of
+  one piece on another.
+- **A returned tag that was sold again (SRT-243).** Edit and Delete are refused with the tag number. The desktop removes
+  the return's rows, which leaves the later sale without the tag it sold.
+- **Hidden columns keep their values.** A column COL_MAST hides is not drawn, and its stored value is kept when the row is
+  edited. The full grid button shows the hidden ones.
+- **A tax amount typed over (SRT-136)** is kept with the voucher when it is reopened and saved again, while the net and the
+  rate are the same. It is refused on a voucher without a tax, since its legs need the tax's account.
+- **An unknown voucher number (SRT-238)** starts a new entry, as on the desktop, with the next free number in the box.
+- **Save is never locked (SRT-266),** so the desktop's double-click on the narration, which unlocks it (`:16794-16797`),
+  has no use.
+- **Returns saved before WP-FX3** are not changed. They reopen with the labour type and amounts they were saved with. Their
+  old `BILL_NO` stays until they are saved again.
+
 ## Ledger Report, Stock Report and Tag Stock (WP-R1)
 
 **Ledger Report (`RP_LEDR`).**
