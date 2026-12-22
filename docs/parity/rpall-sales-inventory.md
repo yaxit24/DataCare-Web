@@ -28,8 +28,8 @@ Written 9 November 2026 against `origin/main` `f6645ce6`. Line numbers are `RP_A
 | The menu caption "Sales Report" opens `RP_ALL` with that caption as the rights form | `MDI_FORM.cs:8901-8910`; `RP_ALL.cs:6656-6659` (`CurRpt = MsUserRightForm`, `USER_SET` read by `SUB_MENU`) |
 | `CurRpt = "Sales Report"` shows `PanelSale`, the Employ label and box, and the Select Book box, then loads the book grid (`BookMast`) | `:6676-6681`, `:6698`, `BookMast` `:11405-11458` |
 | UAE company: Item Bill and B2B Bill visible | `:6682-6686` |
-| Registration `VK289NEPH`: the same two buttons, captioned Memb Comm / ShrHold Com | `:6687-6693` |
-| Registration `DM019NEDM`: State label and box visible | `:6694-6697` |
+| Registration `XX000XXXX`: the same two buttons, captioned Memb Comm / ShrHold Com | `:6687-6693` |
+| Registration `XX000XXXX`: State label and box visible | `:6694-6697` |
 | Rights read: `FRM_EDIT`, `FRM_DELETE`, `FRM_PRINT` of the `USER_SET` row | `:6772-6778` |
 | Esc closes the form from anywhere (KeyPreview); KeyPress upper-cases and swallows `'` | `:7257-7265`, `:7242-7255` |
 
@@ -51,7 +51,7 @@ Tab order from `InitializeComponent`; defaults from `RP_ALL_Load`.
 | 10 | `cboArea` | Area | 9 | blank | distinct `AC_MAST.AC_AREA` | `:4858-4870`, `:7121-7136` |
 | 11 | `cboItemTyp` | Item Type | 10 | blank | "", Gold, Silver, Diamond, Real Stone, Emitation, Other, Platinum; formulas use the **first letter** | `:4899-4910`, `:7165-7173`, `:7663` |
 | 12 | `cboEmploy` | Employ | 1191 | blank (first item) | items `EMP_CODE-EMP_NAME`; formulas use `Mid(text, 1, 3)` | `:6396-6409`, `:7138-7156`, `:7647` |
-| 13 | `cboState` | State | 1209 | blank | hidden except `DM019NEDM` (never in Lite) | `:6545-6558`, `:7104-7119`, `:6694-6697` |
+| 13 | `cboState` | State | 1209 | blank | hidden except `XX000XXXX` (never in Lite) | `:6545-6558`, `:7104-7119`, `:6694-6697` |
 | — | `DC_Main.MsDataType` | (no control) | — | session value A/B/C | A or B adds `BOOK_DATA.DATA_TYPE = 'A'/'B'` | `:7653-7660`; set by Ctrl+A/B/C in `MDI_FORM.cs:12720-12760` |
 
 ## 3. Buttons and their record-selection formulas
@@ -76,7 +76,7 @@ Key: L = location, B = book, SB = Select Book IN list, P = party, Ci/Ar/St = AC_
 | Sale With Order (10) | `:11735-11816` | "Only Item Sales With Order" Yes/No `:11749` → `SL_DETL.ORD_NO <> ''` `:11751` | `SalesWithOrder` `:11746,:11802` | on **SL_DETL**: company, year, `SL_DETL.VCH_DATE` `:11748`; no amount predicate | L `:11755`, B `:11759`, P `:11763`, Ci `:11767`, Ar `:11771`, IT `:11775`, Pr `:11779`, Gr `:11783`, SB `:11787`, DT `:11791-11795` | "Sales With Order Report …" `:11800` |
 | Group Sales (11) | `:11928-12018` | none | `SalesGroupWise` `:11937,:12004` | `NET_AMT <> 0` `:11945` (UAE `:11941`) | L `:11949`, B `:11953`, P `:11957`, Pr `:11961`, Ci `:11965`, Ar `:11969`, St `:11973`, IT `:11977`, Gr `:11981`, E `:11985`, SB `:11989`, DT `:11993-11997` | "Item Group Sales Report …" `:12002` |
 | Labour Work (12) | `:12020-12110` | none | `LbrWorkRpt` `:12029,:12096` | staging from `LBR_ISU_DETL`/`LBR_REC_DETL` `:12031-12037`; formula company + year `:12038` | L…DT `:12041-12089` | "Labour Work Report …" `:12094` |
-| Item Bill (13) | `:12204-12385` | — | `MembCommRpt` (VK289NEPH) or a PRINT_MAST file | — | — | UAE / registration only: **not Lite** |
+| Item Bill (13) | `:12204-12385` | — | `MembCommRpt` (XX000XXXX) or a PRINT_MAST file | — | — | UAE / registration only: **not Lite** |
 | B2B Bill (14) | `:12386-12535` | — | `MembCommRpt` or `B2BSaleBillA4Tax` | — | — | UAE / registration only: **not Lite** |
 
 `MsCrystalRptType = "N"` routes every button through `Module_Save.ShowReportPreview` with the same formula and

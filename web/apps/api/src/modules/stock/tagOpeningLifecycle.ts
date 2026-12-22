@@ -4,6 +4,7 @@ import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { type StoneSubDetailInput } from '../shared/stoneSubDetail.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
+import { deleteTagImagesTx } from '../images/tagImages.js';
 import { deleteSrnoMastTagRowsTx } from './srnoMastTags.js';
 
 export interface TagOpeningLine {
@@ -230,18 +231,9 @@ export async function deleteTagOpeningOwnedRows(
   voucherNo: string,
   rows: Array<Record<string, unknown>>,
 ) {
-  for (const row of rows) {
-    await deleteSrnoMastTagRowsTx(tx, scope, [{ vchSrno: row.VCH_SRNO, tagNo: row.TAG_NO }]);
-    await tx.$executeRawUnsafe(
-      `DELETE FROM "TAG_IMAGE_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
-         AND "TAG_NO"=$4 AND "VCH_SRNO"=$5`,
-      scope.tenantId,
-      scope.coCode,
-      scope.lcCode,
-      text(row.TAG_NO),
-      n(row.VCH_SRNO),
-    );
-  }
+  const tags = rows.map((row) => ({ vchSrno: row.VCH_SRNO, tagNo: row.TAG_NO }));
+  await deleteSrnoMastTagRowsTx(tx, scope, tags);
+  await deleteTagImagesTx(tx, scope, tags);
 }
 
 const n = (value: unknown): number => (value == null || value === '' ? 0 : Number(value));

@@ -14,6 +14,7 @@ import { recalcReturnStone } from '../lib/saleReturnStones';
 import type { SaleStone } from '../lib/saleStones';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import { useGridKeyboard } from './GridKeyboard';
+import { RowPicture } from './RowPicture';
 import { focusSaleStoneCell, SaleStoneGrid } from './SaleStoneGrid';
 import {
   applyIssuedStones,
@@ -410,6 +411,16 @@ export function SaleReturnIssuedGrid({
           />
         </div>
       )}
+      <RowPicture
+        endpoint="/sales-returns/entry-helps"
+        tagNo={lines[at]?.tagNo ?? ''}
+        vchSrno={lines[at]?.vchSrno ?? ''}
+        designNo={lines[at]?.designNo ?? ''}
+        designImageId={String(
+          lines[at]?.extra.designImageId ?? lines[at]?.saved?.designImageId ?? '',
+        )}
+        testId="sale-return-row-picture"
+      />
       <div className="toolbar">
         <button
           type="button"

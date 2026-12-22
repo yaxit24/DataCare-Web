@@ -127,6 +127,28 @@ describe('recovered order document contract', () => {
     );
   });
 
+  // Win(2): the pieces of a stone stood under Size. Its box starts there (left 4650) and ends with the Pcs column (5520),
+  // and a DefaultAlign number stands at the right edge of its box.
+  it.each(['OrderBill', 'TourOrdVch'])(
+    'sets the numbers of %s to the right of their box',
+    (name) => {
+      const data = prepare(name);
+      const html = renderReportLayout(data.spec, data);
+      const aligns = (field: string) => [
+        ...new Set(
+          [...html.matchAll(/data-field="([^"]*)" style="([^"]*)"/g)]
+            .filter((m) => m[1] === field)
+            .map((m) => /text-align:(\w+)/.exec(m[2]!)![1]),
+        ),
+      ];
+      expect(aligns('{SL_ORD_IDTL.IT_PCS}')).toEqual(['right']);
+      expect(aligns('{SL_ORD_DETL.ITM_PCS}')).toEqual(['right']);
+      expect(aligns('{SL_PR_DETL.ITM_NWT}')).toEqual(['right']);
+      expect(aligns('{SL_ORD_DETL.ITM_SIZE}')).toEqual(['left']);
+      expect(aligns('{ITEM_MAST_IDTL.IT_NAME}')).toEqual(['left']);
+    },
+  );
+
   it.each(['OrderVch', 'OrderBill', 'TourOrdVch'])(
     'renders %s with real main fields, received rows and source formulas',
     (name) => {

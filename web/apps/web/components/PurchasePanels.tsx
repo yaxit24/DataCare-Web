@@ -84,33 +84,36 @@ export function PurchaseStoneGrid({
     onTotals(stoneGridTotals(next.map(figures)));
   };
   return (
-    <SubDetailGrid
-      rows={rows}
-      columns={STONE_COLUMNS}
-      onRowsChange={onRows}
-      parentLabel={parentLabel}
-      onCellCommit={(index) => {
-        const next = rows.map((row, i) => (i === index ? worked(row) : row));
-        if (next.some((row, i) => FIGURES.some((key) => row[key] !== rows[i]![key]))) onRows(next);
-        onTotals(stoneGridTotals(next.map(figures)));
-      }}
-      onCodePick={(index, field, picked) => {
-        const row = { ...rows[index], [field]: String(picked.code ?? '') };
-        if (field === 'dmCode') row.dmName = String(picked.name ?? '');
-        else {
-          row.itType = String(picked.IT_TYPE ?? '');
-          const rate = formatCell(Number(picked.OTH_RATE ?? 0) || 0, 2);
-          const con = formatCell(Number(picked.CON_PRC ?? 0) || 0, 3);
-          if (!Number(row.rate || 0) && rate) row.rate = String(rate);
-          if (!Number(row.conPct || 0) && con) row.conPct = String(con);
-        }
-        settle(rows.map((r, i) => (i === index ? worked(row) : r)));
-      }}
-      confirmRemove={(proceed) => {
-        if (canRemove() && window.confirm(REMOVE_ROW_QUESTION)) proceed();
-      }}
-      onRowRemoved={settle}
-    />
+    <div style={{ display: 'contents' }} data-testid="purchase-line-stones">
+      <SubDetailGrid
+        rows={rows}
+        columns={STONE_COLUMNS}
+        onRowsChange={onRows}
+        parentLabel={parentLabel}
+        onCellCommit={(index) => {
+          const next = rows.map((row, i) => (i === index ? worked(row) : row));
+          if (next.some((row, i) => FIGURES.some((key) => row[key] !== rows[i]![key])))
+            onRows(next);
+          onTotals(stoneGridTotals(next.map(figures)));
+        }}
+        onCodePick={(index, field, picked) => {
+          const row = { ...rows[index], [field]: String(picked.code ?? '') };
+          if (field === 'dmCode') row.dmName = String(picked.name ?? '');
+          else {
+            row.itType = String(picked.IT_TYPE ?? '');
+            const rate = formatCell(Number(picked.OTH_RATE ?? 0) || 0, 2);
+            const con = formatCell(Number(picked.CON_PRC ?? 0) || 0, 3);
+            if (!Number(row.rate || 0) && rate) row.rate = String(rate);
+            if (!Number(row.conPct || 0) && con) row.conPct = String(con);
+          }
+          settle(rows.map((r, i) => (i === index ? worked(row) : r)));
+        }}
+        confirmRemove={(proceed) => {
+          if (canRemove() && window.confirm(REMOVE_ROW_QUESTION)) proceed();
+        }}
+        onRowRemoved={settle}
+      />
+    </div>
   );
 }
 

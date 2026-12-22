@@ -13,6 +13,8 @@ export interface PurchaseItemInfo {
     itName: string;
     itType: string;
     prCode: string;
+    /** TAG_TYPE, column 53 of a tag row (:10530): a stone's own rate comes only on type A (:7867). */
+    tagType: string;
     /** Column 43: P per piece, 1 per 10 gram, K per kilo. */
     rateType: string;
     /** IT_TOUCH and IT_WEST; a zero leaves the cell as it is (:6604-6624). */
@@ -70,7 +72,8 @@ export async function purchaseItemInfo(
     };
     if (!code) return { item: null, ...rates };
     const [row] = await tx.$queryRawUnsafe(
-      `SELECT btrim(i."IT_CODE"::text) code, i."IT_NAME" name, i."IT_TYPE" type, i."PR_CODE" pr, i."RATE_TYPE" rate_type,
+      `SELECT btrim(i."IT_CODE"::text) code, i."IT_NAME" name, i."IT_TYPE" type, i."PR_CODE" pr, i."TAG_TYPE" tag_type,
+              i."RATE_TYPE" rate_type,
               coalesce(i."IT_TOUCH",0)::float8 touch, coalesce(i."IT_WEST",0)::float8 west,
               coalesce(i."IT_LBR_RATE",0)::float8 labour,
               (SELECT r."GR_RATE"::float8 FROM "RATE_MAST" r
@@ -118,6 +121,7 @@ export async function purchaseItemInfo(
         itName: text(row.name),
         itType: text(row.type),
         prCode: text(row.pr),
+        tagType: text(row.tag_type),
         rateType,
         touch: formatCell2(num(row.touch)),
         west: formatCell2(num(row.west)),

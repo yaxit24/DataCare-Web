@@ -123,6 +123,7 @@ export function CashBankGrid({
             <tr key={i} onFocusCapture={() => onActiveRow(i)}>
               <td>
                 <PartyPicker
+                  newAccountGroup="" // TR_CASH.cs:2254-2260: the group is the operator's
                   value={l.partyAc}
                   onChange={(v) => set(i, 'partyAc', v)}
                   onPick={(r) => {

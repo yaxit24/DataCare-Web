@@ -1,3 +1,4 @@
+import { rowPicture } from '../modules/images/rowPicture.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
 import {
@@ -98,6 +99,9 @@ export function registerSaleReturnVoucherRoutes(
   app.get('/sales-returns/entry-helps', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     const scope = scopeOf(req);
+    // `pictureOf` answers a row's picture (:15276-15345; SRT-030).
+    const asked = req.query as Record<string, string | undefined>;
+    if (asked.pictureOf) return run(reply, 200, () => rowPicture(prisma, scope, asked));
     return run(reply, 200, () =>
       withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
         saleReturnEntryHelpsTx(tx, scope, mainUserOf(req)),

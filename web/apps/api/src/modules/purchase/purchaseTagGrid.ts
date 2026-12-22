@@ -23,6 +23,12 @@ import { dotNetRoundDouble, purchaseDefaultLabourType, round } from '@datacare/c
 import { nextTagNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { numberBlankTagsTx } from './purchaseTagNumber.js';
 import { PurchaseValidationError } from './purchaseValidation.js';
+import {
+  purchaseTagStoneDiamondRowsTx,
+  purchaseTagStoneRows,
+  purchaseTagStoneView,
+  type PurchaseTagStoneInput,
+} from './purchaseTagStones.js';
 
 const text = (value: unknown): string => String(value ?? '').trim();
 const num = (value: unknown): number => {
@@ -54,6 +60,8 @@ export interface PurchaseTagRowInput {
   cost?: number; // [35] KR_COST (PrCost)
   mrp?: number; // [40] ITM_MRP
   krCode?: string; // [44] KR_NAME (KrCod)
+  designImgId?: string; // [83] DESIGN_IMG_ID, of the design picked in the help (:9983)
+  stones?: PurchaseTagStoneInput[] | null; // MSG_IDTL, purchaseTagStones.ts
 }
 
 type TagLine = { itCode?: unknown; tags?: PurchaseTagRowInput[] | null };
@@ -151,6 +159,9 @@ export interface TagGridContext {
 export interface TagGridResult {
   barDetl: Record<string, unknown>[];
   mainStock: Record<string, unknown>[];
+  /** The tags' stones: BAR_IDTL (TR_PURC.cs:13059-13143) and their DM_DATA rows (Ac_Stock.cs:757). */
+  stones: Record<string, unknown>[];
+  diamonds: Record<string, unknown>[];
   /** TR_PURC.cs:13304: the grid totals Mrp, or GrWt + LbrAmt + OthAmt, are not zero, so BAR_DATA is written. */
   hasContent: boolean;
 }
@@ -170,15 +181,18 @@ export async function purchaseTagGridTx(
       ? line.tags!.map((t) => ({ ...t, itCode: text(t.itCode) || text(line.itCode) }))
       : [],
   );
-  if (!flat.length) return { barDetl: [], mainStock: [], hasContent: false };
+  if (!flat.length)
+    return { barDetl: [], mainStock: [], stones: [], diamonds: [], hasContent: false };
   if (ctx.isTagBook)
     throw new PurchaseValidationError(
       'a TAG PURCHASE book has no tag grid: enter the tag on the line',
     );
-  const items = await tagItemsTx(tx, scope, [...new Set(flat.map((t) => text(t.itCode)))]);
-  const missing = flat.filter((t) => text(t.itCode) && !items.has(text(t.itCode)));
-  if (missing.length)
-    throw new PurchaseValidationError(`item not found or invalid: ${text(missing[0]!.itCode)}`);
+  const codes = [
+    ...new Set(flat.flatMap((t) => [t.itCode, ...(t.stones ?? []).map((s) => s.itCode)].map(text))),
+  ].filter(Boolean);
+  const items = await tagItemsTx(tx, scope, codes);
+  const missing = codes.find((code) => !items.has(code));
+  if (missing) throw new PurchaseValidationError(`item not found or invalid: ${missing}`);
   // ItCode Enter copies PR_CODE, IT_TYPE, TAG_TYPE and RATE_TYPE of the item into the row (TR_PURC.cs:10527-10531).
   const rows = flat.map((t) => {
     const item = items.get(text(t.itCode));
@@ -198,6 +212,7 @@ export async function purchaseTagGridTx(
   const vchDay = ctx.vchDate.toISOString().slice(0, 10);
   const barDetl: Record<string, unknown>[] = [];
   const mainStock: Record<string, unknown>[] = [];
+  const stones: Record<string, unknown>[] = [];
   let totals = 0;
   let mrpTotal = 0;
   for (const [index, row] of rows.entries()) {
@@ -304,7 +319,7 @@ export async function purchaseTagGridTx(
       VCH_SRNO: vchSrno,
       APR_ISU: 'N', // [65] 'N' on a new row (:9042, :13394-13401)
       EMP_ISU: 'N', // [80]
-      DESIGN_IMG_ID: 'N', // [83]
+      DESIGN_IMG_ID: text(t.designImgId).slice(0, 50) || 'N', // [83]
       HM_ID2: '',
       HM_ID3: '',
       HM_ID4: '',
@@ -324,6 +339,7 @@ export async function purchaseTagGridTx(
       ORD_LC_CODE: '',
     };
     barDetl.push(bar);
+    stones.push(...purchaseTagStoneRows(bar, t.stones, items));
     // Purc_Stk's tag insert (Ac_Stock.cs:142), cell by cell from the BAR_DETL row.
     mainStock.push({
       ...ctx.key,
@@ -372,11 +388,25 @@ export async function purchaseTagGridTx(
       ITM_DISC: 0,
     });
   }
-  return { barDetl, mainStock, hasContent: mrpTotal !== 0 || round3(totals) !== 0 };
+  const diamonds = await purchaseTagStoneDiamondRowsTx(
+    tx,
+    scope.tenantId,
+    scope.coCode,
+    ctx.acCode,
+    barDetl,
+    stones,
+  );
+  return {
+    ...{ barDetl, mainStock, stones, diamonds },
+    hasContent: mrpTotal !== 0 || round3(totals) !== 0,
+  };
 }
 
 /** A stored tag-grid row (BAR_DETL) as a `PurchaseTagRowInput`, so an unchanged save writes it back. */
-export function purchaseTagRowView(row: Record<string, unknown>): Record<string, unknown> {
+export function purchaseTagRowView(
+  row: Record<string, unknown>,
+  stones: Record<string, unknown>[] = [],
+): Record<string, unknown> {
   return {
     srNo: num(row.SR_NO),
     itCode: text(row.IT_CODE),
@@ -399,6 +429,8 @@ export function purchaseTagRowView(row: Record<string, unknown>): Record<string,
     cost: num(row.KR_COST),
     mrp: num(row.ITM_MRP),
     krCode: text(row.KR_NAME),
+    designImgId: text(row.DESIGN_IMG_ID),
+    ...(stones.length ? { stones } : {}),
   };
 }
 
@@ -411,9 +443,15 @@ export function purchaseTagRowView(row: Record<string, unknown>): Record<string,
  */
 export function withTagGrid(
   lines: Array<Record<string, unknown>>,
-  source: [] | [Array<Record<string, unknown>>, Array<Record<string, unknown>>],
+  source:
+    | []
+    | [
+        details: Array<Record<string, unknown>>,
+        tags: Array<Record<string, unknown>>,
+        stones: Array<Record<string, unknown>>,
+      ],
 ): Array<Record<string, unknown>> {
-  if (source.length) attachTagGrid(lines, source[0], source[1]);
+  if (source.length) attachTagGrid(lines, source[0], source[1], source[2]);
   return lines;
 }
 
@@ -421,6 +459,7 @@ function attachTagGrid(
   lines: Array<Record<string, unknown>>,
   details: Array<Record<string, unknown>>,
   tags: Array<Record<string, unknown>>,
+  stones: Array<Record<string, unknown>>,
 ): void {
   const lineTags = new Set(details.map((d) => text(d.TAG_NO)).filter((t) => t && t !== 'N'));
   const grid = tags.filter((t) => text(t.TAG_NO) && !lineTags.has(text(t.TAG_NO)));
@@ -433,7 +472,9 @@ function attachTagGrid(
       const next = lines.findIndex((l, i) => i > current && text(l.itCode) === item);
       if (next >= 0) current = next;
     }
-    (lines[current]!.tags as unknown[]).push(purchaseTagRowView(tag));
+    (lines[current]!.tags as unknown[]).push(
+      purchaseTagRowView(tag, purchaseTagStoneView(tag, stones)),
+    );
   }
 }
 

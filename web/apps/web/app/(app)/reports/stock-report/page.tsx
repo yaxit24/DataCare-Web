@@ -226,7 +226,7 @@ export default function StockReportPage() {
     );
 
   return (
-    <div>
+    <div aria-busy={busy}>
       <h1>Stock Report</h1>
       <div className="panel" ref={screen}>
         <div className="row">
@@ -372,7 +372,7 @@ export default function StockReportPage() {
               ref={(el) => {
                 buttons.current[d.value] = el;
               }}
-              disabled={!s.ready || busy}
+              disabled={!s.ready}
               onClick={() => runDimension(d.value)}
               {...(d.value === 'safe' && s.itemLot
                 ? {}
@@ -412,7 +412,7 @@ export default function StockReportPage() {
           <button
             type="button"
             className="ghost"
-            disabled={!s.ready || busy}
+            disabled={!s.ready}
             onClick={() => void openPicker()}
             {...mnemonicProps('&InOut')}
           >

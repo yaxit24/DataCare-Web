@@ -1,3 +1,4 @@
+import { voucherHelp } from '../src/modules/vouchers/voucherHelp.js';
 import { PrismaClient } from '@datacare/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -43,6 +44,7 @@ run('Sales Order typed amounts, line tax and saved rows', () => {
     'RATE_MAST',
     'UPI_DATA',
     'ITEM_MAST',
+    'EMP_MAST',
     'AC_MAST',
     'CO_SET',
     'CO_SET_NEW',
@@ -345,5 +347,96 @@ run('Sales Order typed amounts, line tax and saved rows', () => {
       'GPAY',
       'PHONEPE',
     ]);
+  });
+
+  it('the configuration opens a new order with the counter party, the own employee and the bank lock (:8447, :8491-8494, :10780-10784)', async () => {
+    const opening = async () => (await getSalesOrderConfiguration(runtime, scope, 'ASHA')).opening;
+    expect(await opening()).toEqual({ party: null, employee: null, bankLocked: false });
+    await sql(
+      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME") VALUES($1,'01','01','ORDADV','ORDER ADVANCE')`,
+      tenantId,
+    );
+    await sql(
+      `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME") VALUES($1,'01','007','Asha','ASHA')`,
+      tenantId,
+    );
+    await sql(
+      `UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y',"ESTMATE_BANK_LOCK"='Y' WHERE tenant_id=$1`,
+      tenantId,
+    );
+    expect(await opening()).toEqual({
+      party: { code: 'ORDADV', name: 'ORDER ADVANCE' },
+      employee: { empCode: '007', empName: 'Asha' },
+      bankLocked: true,
+    });
+    // A tax invoice book takes cheque and card (FormBookType = "T").
+    await sql(`UPDATE "BOOK_DATA" SET "BOOK_TYPE"='T' WHERE tenant_id=$1`, tenantId);
+    expect((await opening()).bankLocked).toBe(false);
+  });
+
+  it('the cash limit is not asked of the counter party, 00020 or ORDADV (:8967)', async () => {
+    await sql(`UPDATE "CO_SET" SET "CASH_LIMIT"=1000 WHERE tenant_id=$1`, tenantId);
+    await sql(
+      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME") VALUES($1,'01','01','ORDADV','ORDER ADVANCE')`,
+      tenantId,
+    );
+    const lines = [
+      line({ grossWt: 10, netWt: 10, rate: 6000 }, [
+        field('grossWt', 10),
+        field('netWt', 10),
+        field('rate', 6000),
+      ]),
+    ];
+    await expect(create(lines, { advanceAmount: 5000 })).rejects.toThrow(/cash/i);
+    await create(lines, { advanceAmount: 5000, acCode: 'ORDADV', acName: 'MEENA' });
+    expect(
+      await query(
+        `SELECT "AC_CODE" ac,"AC_NAME" name,"CASH_AMT"::float cash FROM "SL_ORD_DATA" WHERE tenant_id=$1`,
+        tenantId,
+      ),
+    ).toEqual([{ ac: 'ORDADV', name: 'MEENA', cash: 5000 }]);
+  });
+
+  it('SOR-252, 253, 254: F1 lists the orders whose advance is open with what is used of it, All lists every order (:10057, :11673)', async () => {
+    const lines = [
+      line({ grossWt: 10, netWt: 10, rate: 6000 }, [
+        field('grossWt', 10),
+        field('netWt', 10),
+        field('rate', 6000),
+      ]),
+    ];
+    await create(lines, { advanceAmount: 5000 });
+    await create(lines, { advanceAmount: 3000 });
+    await create(lines);
+    // A bill uses 3,000 of the second order's advance and 1,200 of the first's.
+    for (const [no, used] of [
+      ['00001', 1200],
+      ['00002', 3000],
+    ])
+      await sql(
+        `INSERT INTO "SL_ORD_ADJ"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO",
+           "ORD_LC","ORD_YRCD","ORD_DBCD","ORD_NO","ORD_SIGN","ORD_AMT")
+         VALUES($1,'01','01',$2,'SAL','00001',$5::float8,'01',$2,$3,$4,'-',$5::float8)`,
+        tenantId,
+        scope.coYear,
+        scope.coBook,
+        no,
+        used,
+      );
+    const list = async (layout: string) =>
+      (await voucherHelp(runtime, scope as any, layout, scope.coBook!)).map((row) => [
+        row.vchNo,
+        row.ordAmt,
+        row.adjAmt,
+      ]);
+    expect(await list('order')).toEqual([['00001', '5000.00', '1200.00']]);
+    expect(await list('order-all')).toEqual([
+      ['00001', '5000.00', '1200.00'],
+      ['00002', '3000.00', '3000.00'],
+      ['00003', '0.00', '0.00'],
+    ]);
+    // The other forms' columns read their own tables; an unknown layout lists nothing.
+    for (const layout of ['purchase-return', 'sales-return', 'wholesale', 'other'])
+      expect(await voucherHelp(runtime, scope as any, layout, scope.coBook!)).toEqual([]);
   });
 });

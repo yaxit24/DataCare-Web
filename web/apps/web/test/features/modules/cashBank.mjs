@@ -1476,6 +1476,11 @@ export const cashBank = {
             isoOfBox(await page.getByLabel('Line 1 clearing date', { exact: true }).inputValue()),
             clr,
           );
+          // V16-05: a row saved on the voucher date shows it again (TR_CASH.cs:2821).
+          assert.equal(
+            isoOfBox(await page.getByLabel('Line 2 clearing date', { exact: true }).inputValue()),
+            voucherDate,
+          );
           assert.equal(
             await page.getByLabel('Line 1 charges', { exact: true }).inputValue(),
             '12.50',

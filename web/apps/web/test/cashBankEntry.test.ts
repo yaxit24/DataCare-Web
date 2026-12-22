@@ -305,6 +305,17 @@ describe('gridLinesBody', () => {
 });
 
 describe('linesFromVoucher (TR_CASH DISPLAY_DATA, TR_CASH.cs:2742-2834)', () => {
+  // V16-05: the reader leaves the ordinary date out of the line, and the cell came back blank.
+  it('shows the saved Clearing Dt of a bank voucher, the voucher date when no other was typed (TR_CASH.cs:2821)', () => {
+    const rows = [
+      { partyAc: 'C1', amount: 10 },
+      { partyAc: 'C2', amount: 5, clrDate: '2026-06-20' },
+    ];
+    expect(linesFromVoucher(rows, '2026-06-15').map((l) => l.clrDate)).toEqual([
+      '2026-06-15',
+      '2026-06-20',
+    ]);
+  });
   // Format(Val(...), "0.00") for all three amounts (TR_CASH.cs:2812-2814); this test pinned bare numbers before.
   it('turns every saved row into grid cells, the amounts as "0.00"', () => {
     expect(

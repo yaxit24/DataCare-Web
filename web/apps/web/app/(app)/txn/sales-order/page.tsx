@@ -40,6 +40,11 @@ import { SalesOrderTotals, focusSave } from '../../../../components/SalesOrderTo
 import {
   newRowDefaults,
   hiddenOrderColumns,
+  isOrderCounter,
+  NEW_ADDRESS_QUESTION,
+  openingDetails,
+  openingHeader,
+  type OrderOpening,
   parseOrderColumns,
   parseOrderTaxes,
   type OrderColumn,
@@ -47,6 +52,8 @@ import {
   type OrderTaxes,
 } from '../../../../lib/salesOrderEntry';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { VoucherHelp } from '../../../../components/VoucherHelp';
+import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { VoucherList } from '../../../../components/VoucherList';
 import { UserRequestDialog } from '../../../../components/UserRequestDialog';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
@@ -69,12 +76,15 @@ import {
   isSalesOrderHeaderField,
 } from '../../../../components/SalesOrderHeaderField';
 import { SavedOverForm } from '../../../../components/SavedOverForm';
+import { openDocument } from '../../../../lib/openDocument';
+import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import { usePrintGate } from '../../../../lib/formRights';
 import type { SaleTagScanCells } from '../../../../lib/saleTagScan';
 import {
   SalesOrderDesignPicker,
   SalesOrderDesignPreview,
 } from '../../../../components/SalesOrderDesignPicker';
+import { VoucherDayTime } from '../../../../components/VoucherDayTime';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 
 const NO_COLUMNS: OrderColumn[] = [];
@@ -123,10 +133,12 @@ export default function SalesOrderPage() {
     columns: OrderColumn[];
     stoneColumns: OrderColumn[];
     upiTypes: string[];
+    opening?: OrderOpening;
   } | null>(null);
   const entryDefaultsRef = useRef(entryDefaults);
   entryDefaultsRef.current = entryDefaults;
   const taxTouched = useRef(false);
+  const orderDetails = useRef<HTMLDetailsElement>(null);
   const taxSelect = useRef<HTMLSelectElement>(null);
   /** CommPassAdd (TR_SALE_ORD.cs:5537-5558): a new row's LType is MsLbrType and its RtFix 'N'. */
   const newRow = useCallback((srNo: number): Row => {
@@ -262,6 +274,7 @@ export default function SalesOrderPage() {
   const [busy, setBusy] = useState(false);
   // BtnPrint_Click after every save (TR_SALE_ORD.cs:9634-9640), over the form as on Sales and Purchase (B122).
   const [printDoc, setPrintDoc] = useState('');
+  const [printMenu, setPrintMenu] = useState(false);
   const printGate = usePrintGate('Sales/Sales Order', (text) => setMsg({ kind: 'err', text }));
   const set = (k: keyof typeof f, v: string) => {
     headerDirty.current.add(k);
@@ -295,6 +308,9 @@ export default function SalesOrderPage() {
    * :11158-11240), whose amount comes back into the order and its advance; the in-bill old metal grid is not used.
    */
   const taxInvoiceBook = !!orderTaxes?.taxInvoice;
+  // SOR-162, TR_SALE_ORD.cs:10780-10784: ESTMATE_BANK_LOCK on a book that is not a tax invoice.
+  const tenderLocked = (key: string): boolean =>
+    !!entryDefaults?.opening?.bankLocked && ['chequeAmount', 'cardAmount'].includes(key);
   const advanceRef = useRef<HTMLInputElement>(null);
   const linked = useLinkedOldPurchase(
     {
@@ -337,11 +353,11 @@ export default function SalesOrderPage() {
    */
   const customerPicked = (row: { name?: unknown; code?: unknown; AC_MOBILE?: unknown }) => {
     set('acName', String(row.name ?? ''));
-    // tAcCode_KeyDown ends on the grid's first cell, or on the name box only for the walk-in code 00020
+    // tAcCode_KeyDown ends on the grid's first cell, or on the name box only for the counter party 00020
     // (TR_SALE_ORD.cs:10527-10535).
     const box = customerWrap.current?.querySelector('input');
     if (box && document.activeElement === box)
-      (String(row.code ?? '') === '00020'
+      (isOrderCounter(row.code)
         ? document.getElementById('sales-order-customer-name')
         : document.querySelector<HTMLElement>('input[aria-label="Tag item 1"]')
       )?.focus();
@@ -481,8 +497,9 @@ export default function SalesOrderPage() {
     const defaults = entryDefaultsRef.current;
     const opening = defaults?.scope === scopeQuery ? defaults.taxes?.opening : undefined;
     taxTouched.current = false;
-    setF({ ...blankOrderHeader(), taxRatePct: String(opening?.pct ?? 0) });
-    setHeader(opening ? { taxCode: opening.code } : {});
+    const start = defaults?.scope === scopeQuery ? defaults.opening : undefined;
+    setF(openingHeader({ ...blankOrderHeader(), taxRatePct: String(opening?.pct ?? 0) }, start));
+    setHeader(openingDetails(opening ? { taxCode: opening.code } : {}, start));
     setUpiRows([]);
     setOldMetalRows([]);
     setRows([newRow(1)]);
@@ -553,6 +570,7 @@ export default function SalesOrderPage() {
         columns?: unknown;
         stoneColumns?: unknown;
         upiTypes?: string[];
+        opening?: OrderOpening;
       }>(`/sales-orders/configuration?${scopeQuery}`)
         .then((configuration) => {
           if (cancelled || request !== policyRequest.current || scopeRef.current !== scopeQuery)
@@ -564,6 +582,7 @@ export default function SalesOrderPage() {
             columns: parseOrderColumns(configuration.columns),
             stoneColumns: parseOrderColumns(configuration.stoneColumns),
             upiTypes: configuration.upiTypes ?? [],
+            opening: configuration.opening,
           };
           entryDefaultsRef.current = defaults;
           setEntryDefaults(defaults);
@@ -574,6 +593,9 @@ export default function SalesOrderPage() {
               setF((current) => ({ ...current, taxRatePct: String(opening.pct) }));
               setHeader((current) => ({ ...current, taxCode: opening.code }));
             }
+            // CLEAR_DATA (:8447, :8491-8494): the counter party and, with EMP_AS_USER, the user's own employee.
+            setF((current) => openingHeader(current, defaults.opening));
+            setHeader((current) => openingDetails(current, defaults.opening));
             setRows((current) =>
               current.map((row) =>
                 row.dirtyFields.length ? row : newRowDefaults(row, defaults.labourType),
@@ -690,6 +712,8 @@ export default function SalesOrderPage() {
   // U14: the number box's F1 list, Up / Down and Enter (TR_SALE_ORD.cs:10295-10298, BtnF1_Click :10089-10117).
   const refNoRef = useRef<HTMLInputElement>(null);
   const customerWrap = useRef<HTMLDivElement>(null);
+  const numberRef = useRef<HTMLInputElement>(null);
+  const [allKey, setAllKey] = useState(0);
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_ORD_DATA',
     book: coBook,
@@ -866,6 +890,7 @@ export default function SalesOrderPage() {
               id="sales-order-number"
               data-testid="sales-order-image-lookup"
               data-initial-focus
+              ref={numberRef}
               value={voucherLookup}
               onChange={(event) => next.type(event.target.value)}
               onKeyDown={numberKeys.onKeyDown}
@@ -881,6 +906,16 @@ export default function SalesOrderPage() {
             disabled={busy || !coBook || !voucherLookup.trim()}
           >
             Load order
+          </button>
+          <ContraStepButtons numberBox={numberRef} disabled={busy} list />
+          <button
+            type="button"
+            className="ghost"
+            title="Every order (F1 lists the open advances)"
+            disabled={busy || !coBook}
+            onClick={() => setAllKey((count) => count + 1)}
+          >
+            All
           </button>
         </div>
         {selected && (
@@ -928,6 +963,12 @@ export default function SalesOrderPage() {
                 onAdvance={() => refNoRef.current?.focus()}
               />
             </div>
+            <VoucherDayTime
+              date={editorCurrent ? f.vchDate : ''}
+              savedTime={String(selected?.original.vchTime ?? '')}
+              voucher={selected?.voucherNo ?? ''}
+              testId="sales-order"
+            />
           </div>
           <div className="field">
             {/* tBillNo: Ref No sits between the date and the party, Enter is {TAB} (TR_SALE_ORD.cs:3293-3301, :11403-11411). */}
@@ -956,6 +997,7 @@ export default function SalesOrderPage() {
                 <PartyPicker
                   advanceOnPick={false}
                   ariaLabel="Customer account"
+                  newAccountGroup="20" // TR_SALE_ORD.cs:10452-10458
                   value={f.acCode}
                   onChange={(v) => set('acCode', v)}
                   // B212, TR_SALE_ORD.cs:10505-10509: a code typed and entered is looked up, and a changed code
@@ -970,6 +1012,19 @@ export default function SalesOrderPage() {
                   id="sales-order-customer-name"
                   value={f.acName}
                   onChange={(e) => set('acName', e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    // tAcName_KeyDown (:11703-11738): on the counter party the question, then the address or the grid.
+                    if (isOrderCounter(f.acCode) && window.confirm(NEW_ADDRESS_QUESTION)) {
+                      if (orderDetails.current) orderDetails.current.open = true;
+                      document.getElementById('sales-header-address1')?.focus();
+                    } else
+                      document
+                        .querySelector<HTMLElement>('input[aria-label="Tag item 1"]')
+                        ?.focus();
+                  }}
                 />
               </div>
             </div>
@@ -1026,7 +1081,7 @@ export default function SalesOrderPage() {
               opening={partyCredit == null ? null : r2(partyCredit - savedAdvance)}
             />
             {linked.node}
-            <details style={{ marginTop: 8 }}>
+            <details style={{ marginTop: 8 }} ref={orderDetails}>
               <summary>Order details</summary>
               <p className="muted">
                 Read-only values are saved settlement values, shown for reference: allocations are
@@ -1073,7 +1128,7 @@ export default function SalesOrderPage() {
                                   )
                                 : (header[key] ?? '')
                           }
-                          readOnly={readonlyHeaderFields.has(key)}
+                          readOnly={readonlyHeaderFields.has(key) || tenderLocked(key)}
                           style={
                             readonlyHeaderFields.has(key)
                               ? {
@@ -1209,7 +1264,14 @@ export default function SalesOrderPage() {
           saving={busy}
           saveDisabled={!coBook || !previewReady || !!selected?.blocked || !editorCurrent}
           saveLabel={selected ? 'Update' : 'Save'}
-          onPrint={selected ? () => printGate.open(printHref(selected.voucherNo)) : undefined}
+          onPrint={
+            selected
+              ? () =>
+                  printGate.canPrint
+                    ? setPrintMenu(true)
+                    : setMsg({ kind: 'err', text: 'You Have No Print Rights.....' })
+              : undefined
+          }
           onCancel={() => {
             resetForm();
             setMsg(null);
@@ -1219,6 +1281,15 @@ export default function SalesOrderPage() {
         />
       </form>
 
+      {/* MS_PRINT: a sheet per ticked copy; View is the report without a caption (TR_SALE_ORD.cs:9794, :9899-9924; SOR-261). */}
+      {printMenu && selected && (
+        <PrintMenu
+          duplicate={false}
+          onPrint={(copies) => openDocument(`${printHref(selected.voucherNo)}&copies=${copies}`)}
+          onView={() => openDocument(printHref(selected.voucherNo))}
+          onExit={() => setPrintMenu(false)}
+        />
+      )}
       {printDoc && (
         <SavedOverForm testId="sales-order-saved" onClose={() => setPrintDoc('')}>
           <iframe
@@ -1229,11 +1300,23 @@ export default function SalesOrderPage() {
           />
         </SavedOverForm>
       )}
+      {/* BtnF1 lists the orders whose advance is still open, BtnAll every order (TR_SALE_ORD.cs:10054, :11673). */}
+      {(['order', 'order-all'] as const).map((layout) => (
+        <VoucherHelp
+          key={layout}
+          layout={layout}
+          table="SL_ORD_DATA"
+          book={coBook}
+          openKey={layout === 'order' ? numberKeys.listKey : allKey}
+          onOpen={(vchNo) => void openOrder(vchNo).then(() => numberKeys.dateRef.current?.focus())}
+          onClose={() => numberRef.current?.focus()}
+          onError={(text) => setMsg({ kind: 'err', text })}
+        />
+      ))}
       <VoucherList
         table="SL_ORD_DATA"
         book={coBook}
         onLoad={(vchNo) => void openOrder(vchNo)}
-        openKey={numberKeys.listKey}
         printHref={printHref}
         reloadKey={orders.length}
       />
