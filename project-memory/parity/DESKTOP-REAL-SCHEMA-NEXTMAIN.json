@@ -1,0 +1,1091 @@
+{
+ "note": "Structure of the Win(2) LAB desktop NextMain database (the lab install, not a customer database): table and column names, types and keys only, from tools/cutover/inventory.mjs on 22 Dec 2026 (SQL Server 16, compat 120). Columns not in our schema files: LOGIN_MAST.PC_W, LOGIN_MAST.PC_H, USER_SET.MAIN_USER.",
+ "tables": {
+  "AC_MAST_SRNO": {
+   "CO_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "LC_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "AC_CODE": {
+    "type": "varchar",
+    "maxLength": 8,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "AC_NAME": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "AC_GR": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "MAIN_USER": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   }
+  },
+  "CO_MAST": {
+   "CO_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "CO_NAME": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "LC_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_SNAME": {
+    "type": "varchar",
+    "maxLength": 3,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_ADD1": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_ADD2": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_ADD3": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_COUNTRY": {
+    "type": "varchar",
+    "maxLength": 25,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_STATE_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_STATE": {
+    "type": "varchar",
+    "maxLength": 25,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_CITY": {
+    "type": "varchar",
+    "maxLength": 25,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_PIN": {
+    "type": "varchar",
+    "maxLength": 10,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_PHONE": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_PHONE2": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_MOBILE": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_MOBILE2": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_MAIL": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_JUD": {
+    "type": "varchar",
+    "maxLength": 30,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_LSTNO": {
+    "type": "varchar",
+    "maxLength": 30,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_CSTNO": {
+    "type": "varchar",
+    "maxLength": 30,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_GST_NO": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_PAN_NO": {
+    "type": "varchar",
+    "maxLength": 30,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "DHIRAN_NO": {
+    "type": "varchar",
+    "maxLength": 30,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "BANK_NAME": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "BANK_AREA": {
+    "type": "varchar",
+    "maxLength": 40,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "BANK_AC_NO": {
+    "type": "varchar",
+    "maxLength": 30,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "BANK_RTGS_NO": {
+    "type": "varchar",
+    "maxLength": 30,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_TYPE": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "ALTER_YEAR": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CO_MSG": {
+    "type": "varchar",
+    "maxLength": 100,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "REP_ADD_TYPE": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": true,
+    "primaryKey": false
+   },
+   "MAIN_USER": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "WORK_TYPE": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": true,
+    "primaryKey": false
+   },
+   "METAL_TYPE": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": true,
+    "primaryKey": false
+   },
+   "MAIL_API": {
+    "type": "varchar",
+    "maxLength": 100,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": true,
+    "primaryKey": false
+   },
+   "URL_NAME": {
+    "type": "varchar",
+    "maxLength": 150,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": true,
+    "primaryKey": false
+   },
+   "URL_ID": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": true,
+    "primaryKey": false
+   },
+   "URL_PWD": {
+    "type": "varchar",
+    "maxLength": 25,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": true,
+    "primaryKey": false
+   },
+   "HTTP_NAME": {
+    "type": "varchar",
+    "maxLength": 150,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": true,
+    "primaryKey": false
+   },
+   "RTGS_TYPE": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": true,
+    "primaryKey": false
+   }
+  },
+  "LOCT_MAST": {
+   "CO_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "LC_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "LC_NAME": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_ADD1": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_ADD2": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_ADD3": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_CITY": {
+    "type": "varchar",
+    "maxLength": 25,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_PHONE": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_MOBILE": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "MAIN_USER": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "ITEM_DISCOUNT": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": true,
+    "primaryKey": false
+   },
+   "AC_CODE": {
+    "type": "varchar",
+    "maxLength": 10,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "AC_NAME": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_COUNTRY": {
+    "type": "varchar",
+    "maxLength": 25,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_STATE": {
+    "type": "varchar",
+    "maxLength": 25,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_PIN": {
+    "type": "varchar",
+    "maxLength": 10,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_MAIL": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_JUD": {
+    "type": "varchar",
+    "maxLength": 30,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_PHONE2": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LC_MOBILE2": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   }
+  },
+  "LOGIN_MAST": {
+   "CO_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "LOGIN_NAME": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "LOGIN_PWD": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "LOGIN_CATG": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "MAIN_USER": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "PC_W": {
+    "type": "int",
+    "maxLength": 4,
+    "precision": 10,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "PC_H": {
+    "type": "int",
+    "maxLength": 4,
+    "precision": 10,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   }
+  },
+  "MENU_DATA": {
+   "MAIN_SRNO": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "BTN_NAME": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "SM_MAIN_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "SM_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "SM_MAIN_NAME": {
+    "type": "varchar",
+    "maxLength": 25,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "SM_NAME": {
+    "type": "varchar",
+    "maxLength": 25,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "SM_VIEW": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "SM_TYPE": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "TILE_ITEM": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": true,
+    "primaryKey": false
+   }
+  },
+  "TILE_DATA": {
+   "SM_MAIN_NAME": {
+    "type": "varchar",
+    "maxLength": 25,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "SR_NO": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "DISPLAY_NAME": {
+    "type": "varchar",
+    "maxLength": 25,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "SHORT_NAME": {
+    "type": "varchar",
+    "maxLength": 25,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "TILE_NAME": {
+    "type": "varchar",
+    "maxLength": 10,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "ITM_SHOW": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   }
+  },
+  "USER_SET": {
+   "CO_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "LC_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": true,
+    "primaryKey": true
+   },
+   "MAIN_SRNO": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "SUB_SRNO": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "USER_NAME": {
+    "type": "varchar",
+    "maxLength": 10,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "MAIN_MENU": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "SUB_MENU": {
+    "type": "varchar",
+    "maxLength": 50,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "FRM_VIEW": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "FRM_EDIT": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "FRM_DELETE": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "FRM_PRINT": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "MAIN_USER": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   }
+  },
+  "YEAR_MAST": {
+   "CO_CODE": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "CO_YEAR": {
+    "type": "varchar",
+    "maxLength": 9,
+    "precision": 0,
+    "scale": 0,
+    "nullable": false,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": true
+   },
+   "OP_DATE": {
+    "type": "datetime",
+    "maxLength": 8,
+    "precision": 23,
+    "scale": 3,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "CL_DATE": {
+    "type": "datetime",
+    "maxLength": 8,
+    "precision": 23,
+    "scale": 3,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "OLD_METHOD": {
+    "type": "varchar",
+    "maxLength": 1,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "YEAR_MONTH": {
+    "type": "varchar",
+    "maxLength": 2,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   },
+   "MAIN_USER": {
+    "type": "varchar",
+    "maxLength": 15,
+    "precision": 0,
+    "scale": 0,
+    "nullable": true,
+    "identity": false,
+    "hasDefault": false,
+    "primaryKey": false
+   }
+  }
+ }
+}
