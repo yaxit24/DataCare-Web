@@ -402,6 +402,8 @@ export default function PartyMasterPage() {
   const [coState, setCoState] = useState('');
   const [code, setCode] = useState('');
   const [codeLocked, setCodeLocked] = useState(true);
+  /** The party on the screen as it was opened: a Save under another code copies it (MPA-015). */
+  const [opened, setOpened] = useState<{ code: string; name: string } | null>(null);
   const [values, setValues] = useState<Values>(() => blank());
   const [groupName, setGroupName] = useState('');
   const [opening, setOpening] = useState<Opening>(NO_OPENING);
@@ -445,6 +447,7 @@ export default function PartyMasterPage() {
     setOpening(NO_OPENING);
     setCodeLocked(true);
     setEntryMode('A');
+    setOpened(null);
     setVersion('');
     setTab('company');
     setSearch(M.SEARCH_TEXT);
@@ -486,11 +489,14 @@ export default function PartyMasterPage() {
       setBusy(false);
     }
   }, []);
+  // The F1 button of the Ledger Report opens the form on its account (LdrAcMastCode, MS_ACCT.cs:6057-6061).
+  const openAtStart = useRef<(code: string) => Promise<void>>(async () => {});
   useEffect(() => {
-    void clear();
+    const asked = new URLSearchParams(window.location.search).get('code') ?? '';
+    void clear().then(() => (asked ? openAtStart.current(asked) : undefined));
   }, [clear]);
 
-  /** Text1_TextChanged: names that contain the text or mobiles that start with it; tAcName_TextChanged in a new
+  /** Text1_TextChanged (MS_ACCT.cs:6664): names or mobiles that start with the text; tAcName_TextChanged in a new
    *  entry: names that start with the name typed. */
   const shown = useMemo(() => {
     if (typing && entryMode === 'A' && values.name.trim()) {
@@ -499,7 +505,7 @@ export default function PartyMasterPage() {
     }
     const wanted = search === M.SEARCH_TEXT ? '' : search.toUpperCase();
     return wanted
-      ? list.filter((r) => r.name.toUpperCase().includes(wanted) || r.mobile.startsWith(wanted))
+      ? list.filter((r) => r.name.toUpperCase().startsWith(wanted) || r.mobile.startsWith(wanted))
       : list;
   }, [list, search, typing, entryMode, values.name]);
 
@@ -536,6 +542,7 @@ export default function PartyMasterPage() {
       setCode(found.code);
       setCodeLocked(true);
       setEntryMode('E');
+      setOpened({ code: found.code, name: next.name });
       setVersion(found.version);
       setTyping(false);
       setTab('company');
@@ -551,14 +558,26 @@ export default function PartyMasterPage() {
     }
   }
 
+  openAtStart.current = open;
+
   const set = (key: TextKey, value: string) => setValues((v) => ({ ...v, [key]: value }));
   const setFlag = (key: FlagKey, value: boolean) => setValues((v) => ({ ...v, [key]: value }));
+
+  /** Ctrl+E on an opened party and another code in the box: Save writes a copy, the opened party stays (:7760-7857). */
+  const copying = entryMode === 'E' && !!opened && code.trim() !== opened.code;
 
   /** tAcName_Validating: the name may not be another listed code's. */
   function nameFree() {
     const wanted = values.name.trim();
+    // A copy keeps the name of the party it was made from: the box was not left, so the desktop checks nothing.
     const other =
-      wanted && list.find((row) => row.name.toUpperCase() === wanted && row.code !== code.trim());
+      wanted &&
+      list.find(
+        (row) =>
+          row.name.toUpperCase() === wanted &&
+          row.code !== code.trim() &&
+          !(copying && row.code === opened?.code && wanted === opened.name),
+      );
     if (other) {
       setMsg({ kind: 'err', text: nameTaken(other.code) });
       setTimeout(() => focus('name'), 0);
@@ -570,7 +589,8 @@ export default function PartyMasterPage() {
   function codeFree() {
     if (codeLocked || !values.name.trim()) return true;
     const row = list.find((r) => r.code === code.trim());
-    if (row && row.name.toUpperCase() !== values.name.trim()) {
+    // A copy never replaces the party that has the code (the desktop would delete and rewrite it).
+    if (row && (copying || row.name.toUpperCase() !== values.name.trim())) {
       setMsg({ kind: 'err', text: codeTaken(row.name) });
       setTimeout(() => focus('code'), 0);
       return false;
@@ -595,6 +615,7 @@ export default function PartyMasterPage() {
         await put(`/masters/party-master/${encodeURIComponent(code.trim())}`, {
           ...payload,
           expectedVersion: version,
+          ...(copying ? { copyOf: opened?.code } : {}),
         });
       else await post('/masters/party-master', { code: code.trim(), ...payload, opening });
       await clear();

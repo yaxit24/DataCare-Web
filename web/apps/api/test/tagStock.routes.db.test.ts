@@ -169,6 +169,77 @@ const YEAR = '2026-2027';
     expect(res.json()).toEqual(['18', '7', '8']);
   });
 
+  it('DESIGN_HELP = Y sorts Stock by design number, for the grid and the file alike (RP_TAG.cs:3989-3996)', async () => {
+    const stock = '/reports/tag-stock?tab=stock&toDate=2026-05-31';
+    const first = async () =>
+      (await get('tslist', stock))
+        .json()
+        .rows.slice(0, 2)
+        .map((r: any) => r.tagNo);
+    const design = (tag: string, no: string | null) =>
+      exec(
+        `UPDATE "BAR_DETL" SET "DESIGN_NO"=$3 WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+        tenantId,
+        tag,
+        no,
+      );
+    const help = (value: string | null) =>
+      exec(
+        `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","DESIGN_HELP") VALUES($1,'01',$2)
+         ON CONFLICT (tenant_id,"CO_CODE") DO UPDATE SET "DESIGN_HELP"=EXCLUDED."DESIGN_HELP"`,
+        tenantId,
+        value,
+      );
+    await exec(`UPDATE "BAR_DETL" SET "DESIGN_NO"='ZZ9' WHERE tenant_id=$1`, tenantId);
+    await design('B00009', 'AA1');
+    await design('B00004', 'AA2');
+    try {
+      await help('N');
+      expect(await first()).toEqual(['B00001', 'B00002']);
+      await help('Y');
+      expect(await first()).toEqual(['B00009', 'B00004']);
+    } finally {
+      await help(null);
+      await exec(`UPDATE "BAR_DETL" SET "DESIGN_NO"=NULL WHERE tenant_id=$1`, tenantId);
+    }
+  });
+
+  it('the zoom opens Wh Sales, Sales Order and Purchase Rtn, with the right of their menu (RP_TAG.cs:8945-9058, RP_HUID.cs:2318-2438)', async () => {
+    const cases = [
+      ['ZW1', 'WH SALES', 'Wholesale Sale', '/txn/wholesale-sale'],
+      ['ZW2', 'SALES ORDER', 'Sales Order', '/txn/sales-order'],
+      ['ZW3', 'PURC RETURN', 'Purchase Return', '/txn/purchase-return'],
+    ];
+    const zoom = (book: string) =>
+      get('tslist', `/reports/tag-stock/zoom?bookCode=${book}&vchNo=00001`);
+    try {
+      for (const [book, main, menu, path] of cases as Array<[string, string, string, string]>) {
+        await exec(
+          `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK") VALUES ($1,'01','01',$2::text,$2::text,$3)`,
+          tenantId,
+          book,
+          main,
+        );
+        expect((await zoom(book)).statusCode, `${main} without the right`).toBe(403);
+        await exec(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01','tslist','Desktop',$2,'Y','N','N','N')`,
+          tenantId,
+          menu,
+        );
+        const opened = await zoom(book);
+        expect(opened.statusCode, opened.body).toBe(200);
+        expect(opened.json().path).toBe(path);
+      }
+    } finally {
+      await exec(`DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK" LIKE 'ZW%'`, tenantId);
+      await exec(
+        `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"='tslist' AND "SUB_MENU"<>'Tag Stock'`,
+        tenantId,
+      );
+    }
+  });
+
   it('the opening It Type is Gold for a gold company and Silver otherwise (NextDm RP_TAG.cs:3584-3591)', async () => {
     const metal = (m: string | null) =>
       exec(

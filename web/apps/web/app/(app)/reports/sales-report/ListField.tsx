@@ -1,6 +1,6 @@
 'use client';
 import { focusNext } from '../../../../components/focus';
-import { desktopText } from './LookupField';
+import { desktopText } from '../../../../components/ReportLookupField';
 
 /** Editable combo (cboCity, cboArea and cboEmploy are DropDown combos): typed text is kept, the list only suggests. */
 export function ListField({

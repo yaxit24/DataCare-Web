@@ -496,6 +496,36 @@ type Cookie = string;
       expect((await partyRow('100202'))[0]).toMatchObject({ city: 'NAVSARI' });
     });
 
+    it('another code on an opened party copies it and leaves it as it was (MS_ACCT.cs:6745-6751, :7760-7857; MPA-015)', async () => {
+      const before = (await partyRow('100202'))[0];
+      const opened = await versionOf('100202');
+      const values = full({ name: 'second party', city: 'surat', mobile: '9000000003', short: '' });
+      const copy = (code: string, expectedVersion = opened) =>
+        request(adminCookie, 'PUT', `/masters/party-master/${code}`, {
+          ...values,
+          unlocked: true,
+          copyOf: '100202',
+          expectedVersion,
+        });
+      // The code of another party: the desktop would delete that party; the web keeps it.
+      const taken = await copy('100201');
+      expect(taken.statusCode).toBe(400);
+      expect(taken.json().message).toBe(
+        "This Ac Code already Exist in  'RAMESH SHAH'  Party Name...Please Change Party Name...",
+      );
+      expect((await copy('100777', 'stale-version')).statusCode).toBeGreaterThanOrEqual(400);
+      expect(await partyRow('100777')).toEqual([]);
+      const made = await copy('100777');
+      expect(made.statusCode, made.body).toBe(200);
+      expect(made.json()).toEqual({ code: '100777', name: 'SECOND PARTY', opening: false });
+      // The copy keeps the creator of the opened party (DISPLAY_DATA :6496) and has its own serial row.
+      expect((await partyRow('100777'))[0]).toMatchObject({ city: 'SURAT', main: 'DESKUSER' });
+      expect(await count('AC_MAST_SRNO', '100777')).toBe(1);
+      expect((await partyRow('100202'))[0]).toEqual(before);
+      const gone = await request(adminCookie, 'DELETE', '/masters/party-master/100777?unlocked=Y');
+      expect(gone.statusCode, gone.body).toBe(200);
+    });
+
     it('answers the Enter checks, the GST state, the account lookup and the helps', async () => {
       const taken = async (kind: string, value: string, code = '') =>
         (

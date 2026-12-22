@@ -268,6 +268,66 @@ const TO = '2024-06-30';
       expect(data.total).toMatchObject({ drAmt: 30, crAmt: 120 });
     });
 
+    it('Print and Excel after a search hold only the accounts found (RP_LEDR.cs:5711, :5808, :6129-6163)', async () => {
+      const print = async (search: string) =>
+        rowsOf(
+          (
+            await get(
+              'g117print',
+              `/reports/account-ledger/ac-summ-ldr/export.pdf?view=summary&toDate=${TO}&${search}&format=html`,
+            )
+          ).body,
+        );
+      // Search: the name starts with the text. YY PARTY alone, Cr 100 - 40 + 60 = 120; the totals are of the printed rows.
+      const byName = await print('search=yy%20p');
+      expect(byName.filter((r) => r[0] === 'account').map((r) => r[1])).toEqual(['YY PARTY']);
+      expect(byName.at(-1)!.slice(1, 4)).toEqual(['Grand Total :', '0.00', '120.00']);
+      expect((await print('search=PARTY')).some((r) => r[0] === 'account')).toBe(false);
+      // Ac Or Mobile: anywhere in the name.
+      const any = await print('search=other&searchIn=any');
+      expect(any.filter((r) => r[0] === 'account').map((r) => r[1])).toEqual(['YY ANOTHER']);
+      expect(any.at(-1)!.slice(1, 4)).toEqual(['Grand Total :', '30.00', '0.00']);
+      const csv = (
+        await get('g117print', '/reports/account-ledger/export.csv?view=summary&search=YY%20A')
+      ).body;
+      expect(csv).toContain('YY ANOTHER');
+      expect(csv).not.toContain('YY PARTY');
+    });
+
+    it('Main: the accounts of one Main Account up to To, and the refusal without a code (RP_LEDR.cs:11648-11718)', async () => {
+      const main = (acCode: string, more = '', user = 'g117view') =>
+        get(
+          user,
+          `/reports/account-ledger/main-ac-summ/export.pdf?acCode=${acCode}&toDate=2024-05-31${more}&format=html`,
+        );
+      const refused = await main('Y800');
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json().message).toBe('Thair is no Main Account code Set...');
+      await exec(
+        `UPDATE "AC_MAST" SET "MAIN_AC_CODE"='Y800',"AC_CITY"=CASE "AC_CODE" WHEN 'Y800' THEN 'SURAT' ELSE 'RAJKOT' END
+          WHERE tenant_id=$1 AND "AC_CODE" IN ('Y800','Y802')`,
+        tenantId,
+      );
+      try {
+        const page = await main('Y802');
+        expect(page.statusCode, page.body).toBe(200);
+        expect(page.body).toContain('MAIN ACCOUNT WISE SUMMERY AS ON  31/05/2024');
+        // Up to 31/05: YY PARTY Cr 100 - 40 = 60 (the 60 of 15/06 is later), YY ANOTHER Dr 30.
+        expect(rowsOf(page.body).map((r) => r.slice(0, 4))).toEqual([
+          ['account', 'YY ANOTHER', '30.00', '0.00'],
+          ['account', 'YY PARTY', '0.00', '60.00'],
+          ['grand-total', 'Grand Total :', '30.00', '60.00'],
+        ]);
+        const surat = rowsOf((await main('Y802', '&city=SURAT')).body);
+        expect(surat.map((r) => r[1])).toEqual(['YY PARTY', 'Grand Total :']);
+      } finally {
+        await exec(
+          `UPDATE "AC_MAST" SET "MAIN_AC_CODE"=NULL,"AC_CITY"=NULL WHERE tenant_id=$1`,
+          tenantId,
+        );
+      }
+    });
+
     it('both Ledger layouts need the print right (RP_LEDR.cs:6101)', async () => {
       for (const path of [
         `/reports/account-ledger/ac-ledger/export.pdf?${drill}&format=html`,

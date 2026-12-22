@@ -743,47 +743,66 @@ const BILLS: Bill[] = [
       ).toEqual(['O6']);
     });
 
-    it("order-report.scope.date-window-only (G41): the desktop formula has no CO_YEAR, so an earlier year's order is listed when the typed window spans it and not otherwise", async () => {
-      // RP_ALL.cs:8380, :8446, :8512, :9738, :10940 select SL_ORD_DATA by CO_CODE and the VCH_DATE window alone. The desktop opens
-      // a database per year, where an earlier year's order is present only as a carried open row that keeps its original
-      // CO_YEAR (BtmSchm.cs Sales Order carry, WP-23 Q1), so a CO_YEAR predicate would hide what the desktop shows. The web
-      // keeps every year in one database and follows the formula: only the window decides. The screen's default window is the
-      // desktop's 01/01/2010 to today (RP_ALL.cs:7177, :7203), so by default it lists every year's orders, closed ones too,
-      // where a desktop year database lists only the year's orders and the open ones carried in. That difference is the open
-      // question of WP-23 Q1; this test pins the formula and does not settle it.
-      const prior: Order = {
+    it('order-report.scope.year-and-carried (G41, WP-23 Q1): the orders of the year and those of earlier years whose advance was open when it began', async () => {
+      // RP_ALL.cs:8380, :8446, :8512, :9738, :10940 ask no year, because the desktop opens the database of one year. That
+      // database holds the year's orders and, with their original CO_YEAR, the earlier ones Balance Transfer copied: those whose
+      // '+' rows of SL_ORD_ADJ less the others are above 0 at the closing date (Rtl_Order, BtmSchm.cs:2944). A finished order, and
+      // one without any advance (its sum is NULL), is not in it.
+      const prior = (vch: string): Order => ({
         year: '2024-2025',
         book: 'B1',
-        vch: 'OY1',
-        date: '2026-01-14',
+        vch,
+        date: '2025-01-14',
         acCode: 'P1',
         acName: 'ALPHA JEWELS',
         totAmt: 7000,
         advAmt: 0,
         cashAmt: 0,
         lines: [
-          { sr: 1, itCode: 'I1', designNo: 'DY1', tagNo: 'TY1', pcs: 1, nwt: 1.5, designIsu: 'N' },
+          { sr: 1, itCode: 'I1', designNo: 'DY', tagNo: 'TY', pcs: 1, nwt: 1.5, designIsu: 'N' },
         ],
+      });
+      const old = { date: '2025-01-14', year: '2024-2025' };
+      const plain = prior('OY1');
+      const open = prior('OY2');
+      const finished = prior('OY3');
+      const finishedNow = prior('OY4');
+      for (const o of [plain, open, finished, finishedNow]) await insertOrder(TENANT, o);
+      for (const a of [
+        adj(['B1', 'OY2', 1], old.date, '+', 900, open, old),
+        adj(['SB', 'SY2', 1], old.date, '-', 200, open, old),
+        adj(['B1', 'OY3', 1], old.date, '+', 500, finished, old),
+        adj(['SB', 'SY3', 1], old.date, '-', 500, finished, old),
+        adj(['B1', 'OY4', 1], old.date, '+', 600, finishedNow, old),
+        adj(['SB', 'SY4', 1], '2026-01-14', '-', 600, finishedNow),
+        // Of a year after the open one: in a later database on the desktop.
+        adj(['SB', 'SY5', 1], '2026-04-14', '-', 700, open, { year: '2026-2027' }),
+      ])
+        await insertAdjustment(TENANT, a);
+      const get1 = async (mode: string, from: string) => {
+        const r = await get(
+          'admin01',
+          `/reports/order-report?fromDate=${from}&toDate=${TO}&mode=${mode}`,
+        );
+        expect(r.statusCode, r.body).toBe(200);
+        return r.json();
       };
-      await insertOrder(TENANT, prior);
+      const vouchersIn = async (from: string) =>
+        (await get1('report', from)).rows
+          .filter((x: any) => x.level === 'voucher')
+          .map((x: any) => x.cells.vchNo)
+          .filter((no: string) => no.startsWith('OY'));
       try {
-        const vouchersIn = async (from: string, to: string) => {
-          const r = await get(
-            'admin01',
-            `/reports/order-report?fromDate=${from}&toDate=${to}&mode=report`,
-          );
-          expect(r.statusCode, r.body).toBe(200);
-          return r
-            .json()
-            .rows.filter((x: any) => x.level === 'voucher')
-            .map((x: any) => x.cells.vchNo);
-        };
-        expect(await vouchersIn(FROM, TO)).toContain('OY1');
-        expect(await vouchersIn('2026-01-15', TO)).not.toContain('OY1');
-        expect(await vouchersIn(FROM, '2026-01-13')).not.toContain('OY1');
+        expect(await vouchersIn('2010-01-01')).toEqual(['OY2', 'OY4']);
+        expect(await vouchersIn('2025-01-15')).toEqual([]);
+        // OY2 had 900 paid and 200 used by last year's end; the 700 used a year later is not in this year's print.
+        const adjust = await get1('adjust', '2010-01-01');
+        const oy2 = adjust.groups.find((g: any) => g.cells.vchNo === 'OY2');
+        expect(oy2.totals).toEqual({ plusAmt: 900, minusAmt: 200, balAmt: 700 });
       } finally {
         for (const table of ['SL_ORD_DATA', 'SL_ORD_DETL'])
-          await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "VCH_NO"='OY1'`, TENANT);
+          await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "VCH_NO" LIKE 'OY%'`, TENANT);
+        await exec(`DELETE FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "ORD_NO" LIKE 'OY%'`, TENANT);
       }
     });
 

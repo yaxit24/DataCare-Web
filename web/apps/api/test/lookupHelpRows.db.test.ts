@@ -310,6 +310,23 @@ const YEAR = `${startYear}-${startYear + 1}`;
           ['I1', 'RING', 'GROUP 01'],
         ]);
       });
+      it('the Book help of the reports: the books of the session location only, by name (RP_ALL.cs:7230-7236)', async () => {
+        await exec(
+          `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK")
+         VALUES($1,$2,'01','LB1','ZED','SALES'),($1,$2,'01','LB2','ALFA','SALES'),($1,$2,'02','LB3','MID','SALES')`,
+          TENANT,
+          SOURCES_CO,
+        );
+        const books = async (term: string, help: boolean) =>
+          (
+            await lookup(runtime, TENANT, 'location-books', term, SOURCES_CO, help ? null : 20, {
+              help,
+              lcCode: '01',
+            })
+          ).map((r) => r.code);
+        expect(await books('', true)).toEqual(['LB2', 'LB1']);
+        expect(await books('LB3', false)).toEqual([]);
+      });
       it('the group help carries the type and trade type (MS_ITEM.cs:3410-3416), by name', async () => {
         const rows = await lookup(runtime, TENANT, 'groups', '', SOURCES_CO, null, { help: true });
         expect(rows).toHaveLength(55);

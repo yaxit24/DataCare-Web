@@ -283,6 +283,21 @@ keeps every year in one database, so the first question for each is whether the 
 rows in the new year; where they do, the button runs the desktop's selection, writes nothing and gives the desktop's answer,
 as Tag Stock, Sales Order and Approval do (Q1/Q8).
 
+### Reports of the open year (WP-FX10)
+
+A desktop report reads the database of one year: the year's own rows and the copies Balance Transfer put there. The web
+copies nothing, so three reports add the rows of earlier years that the desktop would have copied
+(`web/apps/api/src/modules/shared/carriedOpenRows.ts`), each once, from the voucher's own year:
+
+- **HuId Report, Stock Tag:** the tags in stock when the year opened (`Rtl_BarData`, `BtmSchm.cs:2242-2562`). In Tag and
+  Out Tag keep the year of the session, as their queries do (`RP_HUID.cs:1761`, `:1799`).
+- **Approval Report:** the issue lines still out when the year opened (`Rtl_Approval`, `:3963-3969`). A line returned or
+  sold in the open year was still out then, so it is listed with its state of today.
+- **Order Report:** the orders whose advance was not used up when the year opened (`Rtl_Order`, `:2944`: the `+` rows of
+  SL_ORD_ADJ less the others above 0). An order without an advance is not carried, as on the desktop, even when its goods
+  are not delivered. The desktop does not copy the SL_ORD_ADJ rows (`MS_YEAR.cs:1483`); the web shows the adjustments of
+  the order up to the open year.
+
 ### Bill Os Trfr (G207)
 
 Desktop. `btnBillOs_Click` (`BtmSchm.cs:4651`) asks nothing. In the next year's database it deletes the rows an earlier press
@@ -573,6 +588,21 @@ web table, is refused with "sales account must be at most 10 characters" (or "pu
 the database as an unexplained server error. The desktop's source gives `MaxLength` to the code box alone (`:1729`) and its
 own database stops an over-long value with an overflow error (the real database's columns hold 8 characters). Awaiting the
 owner's approval; remove the guard if the owner prefers the web table to take what the desktop attempts.
+
+The Tax and Employee masters follow the same rule (WP-FX10): they store the account as typed (`MS_TAX.cs:1877`, `:1893`;
+`MS_EMP.cs:1502`) and refuse only one that is over 10 characters (a Tax row: 8, as before).
+
+## Party master: search, copy, main group (WP-FX10)
+
+- **Copy under a new code (MPA-015).** Ctrl+E on an opened party, another code and Save writes a second party with the
+  boxes of the first, which stays (`MS_ACCT.cs:6745-6751`, `:7760-7857`), as in the Item master (U134). One difference: when
+  another party already has the typed code, the desktop deletes that party's row and writes the copy in its place; the web
+  refuses with the text of a taken code.
+- **Main group (MPA-021).** When the group code is changed without Enter the desktop keeps the old main group beside the
+  new group (`:7770-7771`). The web takes the main group from the group master, so Trial, Balance Sheet and Profit and
+  Loss put the party in the right part.
+- **Old Year Ac Import, Ctrl+Y (MPA-059).** It copies the parties of another year's database (`:8979-9022`). One web
+  database holds every year, so there is nothing to copy.
 
 ## Party Opening list (WP-M1G)
 
@@ -1399,6 +1429,16 @@ entry on a T book while the bill has a tax. The deliberate differences:
   report footers (`TagHuIdRpt.xml` Section3-Section14, `TagHuIdRpt.spec.json`). Layout is a web page, not a copy of
   the Crystal file; the number format the `.rpt` carries is binary (Q08), so Pcs prints whole as on the screen and
   weights at three places (verify against a desktop print: K04).
+- **Sales Reg totals (RSL-028, RSL-029).** `SalesSumm.xml` sums `SL_DATA.NET_AMT` and the other bill amounts over the
+  joined item lines, so the desktop's DATE TOTAL and GRAND TOTAL hold a bill once for every item on it: a bill of 10,300
+  with two items stands there as 20,600. That is a desktop defect; the web counts each bill once (architect decision,
+  22 December 2026). The same layout groups on `VCH_NO` without the book, so two books with one bill number on one day
+  print as one line, though both are in the totals; the web prints a line for each bill.
+- **Employ (RSL-011).** The desktop takes the first three characters of the box as the code (`RP_ALL.cs:7843`); the web
+  compares the whole code. The result is the same for the three-digit codes the Employee master gives; a longer imported
+  code never matches on the desktop.
+- **HuId Report print right (RHU-030).** The desktop tests the Print right for Excel only (`RP_HUID.cs:2189-2222`); the
+  web refuses the print too, with "You Have No Print Rights.....".
 - **Approval tag footer (G58).** AprInOut and AprPan print the tag's voucher, date, tag, design, item code and name
   in the tag footer beside its sums, with no caption, and suppress the tag header (`AprInOut.xml`/`AprPan.xml`
   Section9, Section7). A NULL tag groups with a blank tag and prints a blank Tag No (verify: K04). Weights print 3
@@ -1629,6 +1669,10 @@ The Receive Item grid has the desktop's columns, arithmetic and stones (core `sa
   `FRM_VIEW = N` (`:10647-10651`): the fail-closed decision of the shared zoom handler (WP-15, `voucherZoom.ts`), which
   Tag Stock and HUID have used since. The desktop text "This Is a Opening Ledger Voucher You Cant Zoom ...." (`:10665`) belongs to a test,
   `Len(vch) < "00000"`, that can never be true, so it is not ported; the Op Balance row simply opens nothing.
+- _Main (RLD-053)._ The button prints the balances up to To of every account that shares the Main Account code of the
+  opened account, under "MAIN ACCOUNT WISE SUMMERY AS ON" (`:11648-11718`). The desktop hands the rows to
+  `MainAcSumm.RPT`, which is on none of its installations we hold, so the web page has the columns of its sister
+  `AcSummLdr`, which reads the same LEDR_AC_DATA rows (verify: K04).
 - _Not offered in Lite._ Balance Type (a box with the one item `Dr`), Half Month Show and the OP_LDR opening-ledger
   union belong to Debit Ageing, which the desktop hides in Lite and Basic (`:4587-4589`); the web hides it the same
   way (N255), so the three have no screen to sit on. The Gold Col Show box appears for silver companies only
@@ -1681,6 +1725,15 @@ The Receive Item grid has the desktop's columns, arithmetic and stones (core `sa
   are the desktop's own record selection (`:4121-4165`). The layout is a clean web page with the same content, not the
   Crystal positions (D8). The Safe print is always SafeStkSumm: the question "Safe Wise Summ Report" is not asked, because
   its No answer opens SafeStkRpt (`:4170-4212`), which has no template file in the install (owner question).
+
+**Hidden items (RST-052).** Under a group, product, safe, counter or design line the desktop's drill-down also lists the
+vouchers of items marked "not displayed in stock" (`RP_STOCK.cs:2896-2957`), so it adds up to more than the figure that was
+clicked. The web leaves them out of both.
+
+**A report button pressed while a report loads.** The desktop runs the query in the button's click handler, with no
+background worker and without switching the buttons off, so the next key or click waits in the message queue and runs
+afterwards. The web starts the later report at once and shows only the last one pressed; an answer or an error of an earlier
+press that arrives late is dropped.
 
 ## Cash Bank report (WP-R3, B02)
 

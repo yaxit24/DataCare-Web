@@ -51,7 +51,7 @@ export default function PurchaseReportPage() {
   const router = useRouter();
   const scope = useBusinessScope();
   const r = usePurchaseReport(scope.lcCode);
-  const { filters, setFilters, options, result, error, busy } = r;
+  const { filters, setFilters, options, result, error } = r;
   const panelRef = useRef<HTMLDivElement>(null);
   const toDate = useRef<DesktopDateInputHandle>(null);
   // Cancel blanks the date masks (CLEAR_DATA); the boxes are drawn again so their text follows.
@@ -216,7 +216,6 @@ export default function PurchaseReportPage() {
               className="ghost"
               {...mnemonicProps(m.caption)}
               aria-pressed={result?.mode === m.value}
-              disabled={busy}
               onClick={() => void r.run(m.value)}
             >
               <MnemonicCaption caption={m.caption} />

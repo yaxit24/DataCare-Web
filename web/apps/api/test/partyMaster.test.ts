@@ -73,7 +73,8 @@ describe('N224 Party master boxes and texts', () => {
       { code: '100201', name: 'RAMESH SHAH', mobile: '9876543210', lc: '01' },
       { code: '100202', name: 'SURESH RAMANI', mobile: '9123456780', lc: '01' },
     ];
-    expect(filterPartyList(rows, 'ram', 'search').map((r) => r.code)).toEqual(['100201', '100202']);
+    // AC_NAME Like 'text%' OR AC_MOBILE Like 'text%' (Text1_TextChanged, MS_ACCT.cs:6664): SURESH RAMANI is not found by RAM.
+    expect(filterPartyList(rows, 'ram', 'search').map((r) => r.code)).toEqual(['100201']);
     expect(filterPartyList(rows, '9123', 'search').map((r) => r.code)).toEqual(['100202']);
     expect(filterPartyList(rows, '3210', 'search')).toEqual([]);
     expect(filterPartyList(rows, 'ram', 'name').map((r) => r.code)).toEqual(['100201']);

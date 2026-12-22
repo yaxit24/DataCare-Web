@@ -307,12 +307,16 @@ type TaxRow = {
         "This Tax Name already Exist in  '10'  Tax Code...Please Change Tax Name...",
       ],
       [
-        { code: '17', name: 'NEW', account: 'ZZZZ' },
-        'account ZZZZ of the tax is not in the account master',
+        { code: '17', name: 'NEW', account: 'ZZZZZZZZZZZ' },
+        'account of the tax must be at most 10 characters',
       ],
       [
-        { code: '17', name: 'NEW', components: [{ taxType: 'SGST', account: 'NOPE', pct: '1' }] },
-        'account NOPE of row 1 is not in the account master',
+        {
+          code: '17',
+          name: 'NEW',
+          components: [{ taxType: 'SGST', account: 'NOPENOPENOP', pct: '1' }],
+        },
+        'account of row 1 must be at most 8 characters',
       ],
       [{ code: '171', name: 'NEW' }, 'tax code must be 1 or 2 characters'],
       [{ code: '17', name: 'N'.repeat(41) }, 'tax name must be at most 40 characters'],
@@ -327,6 +331,25 @@ type TaxRow = {
       expect(response.json().message).toBe(message);
     }
     expect(await allRows()).toEqual(before);
+  });
+
+  it('stores an account that is not in the master as typed (BtnSave_Click, MS_TAX.cs:1877, :1893; MTX-014)', async () => {
+    const saved = await request(adminCookie, 'POST', '/masters/tax-master', {
+      code: '18',
+      name: 'UNKNOWN ACCOUNTS',
+      pct: '1',
+      account: 'zzzz',
+      components: [{ taxType: 'SGST', name: 'HALF', account: 'nope', pct: '1' }],
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const read = (await request(adminCookie, 'GET', '/masters/tax-master/18')).json();
+    expect(read).toMatchObject({ account: 'ZZZZ', components: [{ account: 'NOPE' }] });
+    const gone = await request(
+      adminCookie,
+      'DELETE',
+      `/masters/tax-master/18?expectedVersion=${encodeURIComponent(read.version ?? '')}`,
+    );
+    expect(gone.statusCode, gone.body).toBe(200);
   });
 
   it('reads one code with its account name and components, and answers 404 for an unknown code', async () => {

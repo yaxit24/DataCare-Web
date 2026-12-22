@@ -279,8 +279,8 @@ type EmpRow = {
         ],
         [{ code: '', name: '' }, 'Enter Employee Detail'],
         [
-          { code: '004', name: 'NEW GUY', account: '99999' },
-          'account 99999 is not in the account master',
+          { code: '004', name: 'NEW GUY', account: '99999999999' },
+          'employee account must be at most 10 characters',
         ],
         [{ code: '004', name: 'NEW GUY', user: 'otherco' }, 'user otherco is not in the user list'],
         [{ code: '0004', name: 'NEW GUY' }, 'employee code must be 1 to 3 characters'],
@@ -292,6 +292,18 @@ type EmpRow = {
         expect(response.json().message).toBe(message);
       }
       expect(await employees()).toEqual(before);
+    });
+
+    it('stores an account that is not in the master as typed (BtnSave_Click, MS_EMP.cs:1502; MEM-014)', async () => {
+      const saved = await request(adminCookie, 'POST', '/masters/employee-master', {
+        code: '009',
+        name: 'NO ACCOUNT ROW',
+        account: '99999',
+      });
+      expect(saved.statusCode, saved.body).toBe(201);
+      expect((await employees()).at(-1)).toMatchObject({ ac: '99999' });
+      const gone = await request(adminCookie, 'DELETE', '/masters/employee-master/009');
+      expect(gone.statusCode, gone.body).toBe(200);
     });
 
     it('saves the generated code with a blank name, as MS_EMP.BtnSave_Click does (B138)', async () => {

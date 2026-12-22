@@ -105,6 +105,8 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export function parseFinePrintQuery(
   kind: FinePrintKind,
   q: Record<string, unknown>,
+  /** The plain ledger print takes any dates, as its grid does: From after To prints the opening and no voucher. */
+  anyDates = false,
 ): FinePrintQuery {
   const str = (v: unknown): string | undefined => {
     if (v == null) return undefined;
@@ -127,7 +129,7 @@ export function parseFinePrintQuery(
   };
   const fromDate = date('fromDate', q.fromDate);
   const toDate = date('toDate', q.toDate);
-  if (fromDate > toDate)
+  if (!anyDates && fromDate > toDate)
     throw new AccountLedgerValidationError('fromDate must not be after toDate');
   const dataType = str(q.dataType)?.toUpperCase();
   if (dataType && !['A', 'B', 'C'].includes(dataType))

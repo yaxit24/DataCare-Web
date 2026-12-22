@@ -258,8 +258,9 @@ describe('route policy registry', () => {
     // The Sales Order's own cheque / card account help (GET /sales-orders/settlement-accounts): 951 + 1 = 952.
     // Approval Isu and Approval Rtn: the grids' column setup with the user's employee, and F1 in the Design cell
     // (TR_APR_ISU.cs:3287-3311, :5754-5758, :4403-4473), each menu under its own right: 952 + 4 = 956.
-    expect(routes).toHaveLength(956);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(956);
+    // The Main button of the Ledger Report's vouchers (RP_LEDR.cs:11648): GET main-ac-summ/export.pdf: 956 + 1 = 957.
+    expect(routes).toHaveLength(957);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(957);
 
     const policies = routes.map((route) => ({
       ...route,

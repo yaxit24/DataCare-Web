@@ -126,6 +126,23 @@ export function useGstReport(coYear: string) {
     [filters],
   );
 
+  /** Cancel (CLEAR_DATA, RP_GST.cs:1626-1662): blank boxes and section, the opening dates, no grid. */
+  const clear = useCallback(() => {
+    sequence.current += 1;
+    setFiltersState({
+      section: '',
+      fromDate: fiscalBounds(coYear).start,
+      toDate: defaultTo(coYear),
+      bookCode: '',
+      partyCode: '',
+    });
+    setReport(null);
+    setRanQuery(null);
+    setError('');
+    setMessage('');
+    setBusyView(null);
+  }, [coYear]);
+
   const exportPath = useCallback(
     (extension: 'csv' | 'xlsx' | 'pdf'): string | null =>
       ranQuery ? `/reports/gst-report/export.${extension}?${ranQuery}` : null,
@@ -201,6 +218,7 @@ export function useGstReport(coYear: string) {
     printDoc,
     ranQuery,
     run,
+    clear,
     csv,
     workbook,
     pdf,

@@ -108,6 +108,19 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
   const resolve = async (req: FastifyRequest): Promise<TagStockReport> => {
     const s = scopeOf(req);
     const { tab, filters } = parseTagStockQuery((req.query ?? {}) as Record<string, unknown>);
+    // MsDesignHelp = CO_SET_NEW.DESIGN_HELP, Y sorts by design number (RP_TAG.cs:3989-3996; MS_OPNCOMP.cs:978).
+    const set: Array<{ help: string | null }> = await withTxBudget(
+      prisma,
+      s.tenantId,
+      'read',
+      (tx: any) =>
+        tx.$queryRawUnsafe(
+          `SELECT "DESIGN_HELP" AS help FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+          s.tenantId,
+          s.coCode,
+        ),
+    );
+    if (set[0]?.help?.trim() === 'Y') filters.designHelp = true;
     return tagStockReport(
       prisma,
       s.tenantId,

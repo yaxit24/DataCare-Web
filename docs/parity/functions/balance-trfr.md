@@ -70,7 +70,7 @@ database, so it writes only the openings of parties and items; the rest stays op
 |---|---|---|---|---|---|---|
 | BTR-041 | Bills still owed stay open in the new year | BtmSchm.cs:4479-4697 | `apps/api/src/modules/ops/balanceTransferSelect.ts:178-225` | SAME | apps/api/test/balanceTransferOpenItems.db.test.ts (bill-os.rule.open-selection, bill-os.readers-span-years); apps/web/test/features/modules/balanceTransferOpenItems.mjs (bill-os.count-and-write-nothing) | Money. |
 | BTR-042 | Bills whose ornament is not issued | BtmSchm.cs:4812-4837 | `apps/api/src/modules/ops/balanceTransferSelect.ts:236-267` | SAME | apps/api/test/balanceTransferOpenItems.db.test.ts (bill-orna-isu.rule.pending-selection); apps/web/test/features/modules/balanceTransferOpenItems.mjs (bill-orna-isu.count-and-write-nothing) | - |
-| BTR-043 | Lots with pieces left | BtmSchm.cs:5240-5270 | `apps/api/src/modules/ops/balanceTransferSelect.ts:282-316` | SAME | apps/api/test/balanceTransferOpenItems.db.test.ts (item-lot.rule.open-selection, item-lot.reader-spans-years) | Stock. |
+| BTR-043 | Lots with pieces left | BtmSchm.cs:5240-5270 | `apps/api/src/modules/ops/balanceTransferSelect.ts:280-314` | SAME | apps/api/test/balanceTransferOpenItems.db.test.ts (item-lot.rule.open-selection, item-lot.reader-spans-years) | Stock. |
 
 ## Safety
 

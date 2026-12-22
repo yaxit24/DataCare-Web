@@ -671,6 +671,19 @@ const WP19_CASES = [
       assert(cents(mh[4]) >= cents(unregistered.net), '3.2(1) includes the 63,609.00 sale');
       assert.deepEqual(await businessFootprint(ctx), before, 'a report run writes nothing');
       await ctx.shot(page2, 'formula-gstr3b-every-row');
+      // RGS-008: Cancel blanks the boxes and the section, puts the dates back and drops the grid (RP_GST.cs:1626-1662).
+      await page2.getByLabel('Section Type', { exact: true }).selectOption('HSN');
+      await page2.getByLabel('Book', { exact: true }).fill('SL');
+      await page2.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await page2
+        .getByRole('heading', { name: 'GSTR 3B', exact: true })
+        .waitFor({ state: 'detached' });
+      assert.equal(await page2.getByLabel('Section Type', { exact: true }).inputValue(), '');
+      assert.equal(await page2.getByLabel('Book', { exact: true }).inputValue(), '');
+      assert.equal(
+        await page2.locator('#gst-from').inputValue(),
+        params.get('fromDate').split('-').reverse().join('/'),
+      );
       return {
         observation: `GSTR-3B grid of ${grid.rows.length} rows equals the RP_GST formula over TAX_DATA ${params.get('fromDate')}..${params.get('toDate')}`,
         expected,

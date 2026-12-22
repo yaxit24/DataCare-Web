@@ -101,3 +101,18 @@ export async function selectSilverThreeDigit(
     .trim()
     .toUpperCase();
 }
+
+/** `CO_SET_NEW.RPT_TOT_SHOW` (MsRptTotShow, blank is not 'Y'), upper-cased and trimmed. */
+export async function selectReportTotalShow(
+  tx: Tx,
+  scope: { tenantId: string; coCode: string },
+): Promise<string> {
+  const rows = await tx.$queryRawUnsafe<Array<{ v: string | null }>>(
+    `SELECT "RPT_TOT_SHOW" AS v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  return String(rows[0]?.v ?? '')
+    .trim()
+    .toUpperCase();
+}

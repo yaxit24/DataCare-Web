@@ -192,6 +192,7 @@ export function registerPartyMasterRoutes(
       entryMode,
       code,
       unlocked: b.unlocked === true,
+      copyOf: b.copyOf,
       values: values as PartyValues,
       opening: b.opening,
       expectedVersion: b.expectedVersion,

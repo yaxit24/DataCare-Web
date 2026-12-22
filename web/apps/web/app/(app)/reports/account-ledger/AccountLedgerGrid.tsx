@@ -1,6 +1,6 @@
 'use client';
 import { formatDesktopDate } from '@datacare/core';
-import { narrowSummary } from './ledgerSearch';
+import { narrowSummary, NO_SEARCH, type LedgerSearch } from './ledgerSearch';
 import type { AccountLedgerResult, AgeingRow, DetailRow, SummaryRow } from './types';
 
 /** en-IN money (2dp) and weight (3dp) formatting; blank for zero so the grid reads like the desktop. */
@@ -27,16 +27,17 @@ export function AccountLedgerGrid({
   hideGold,
   onOpenAccount,
   onZoom,
-  search = '',
-  anySearch = '',
+  found = NO_SEARCH,
+  onRow,
   silverWt3 = false,
 }: {
   result: AccountLedgerResult;
   /** CO_SET_NEW.SILVER_THREE_DIGIT = Y (the summary's silver format). */
   silverWt3?: boolean;
-  /** The Search box (name starts with) and the Ac Or Mobile box (found anywhere): they narrow the rows, not the totals (G203). */
-  search?: string;
-  anySearch?: string;
+  /** The search box typed in last: it narrows the rows, not the totals (G203). */
+  found?: LedgerSearch;
+  /** The cursor came to a summary row (DGV_RowEnter). */
+  onRow: (row: SummaryRow) => void;
   /** A silver company's drill-downs keep the gold columns hidden until "Gold Col Show" is ticked. */
   hideGold: boolean;
   onOpenAccount: (acCode: string) => void;
@@ -48,8 +49,8 @@ export function AccountLedgerGrid({
       <SummaryGrid
         result={result}
         onOpenAccount={onOpenAccount}
-        search={search}
-        anySearch={anySearch}
+        found={found}
+        onRow={onRow}
         silverWt3={silverWt3}
       />
     );
@@ -60,18 +61,18 @@ export function AccountLedgerGrid({
 function SummaryGrid({
   result,
   onOpenAccount,
-  search,
-  anySearch,
+  found,
+  onRow,
   silverWt3,
 }: {
   result: AccountLedgerResult;
   onOpenAccount: (acCode: string) => void;
-  search: string;
-  anySearch: string;
+  found: LedgerSearch;
+  onRow: (row: SummaryRow) => void;
   silverWt3: boolean;
 }) {
   const all = result.rows as SummaryRow[];
-  const rows = narrowSummary(all, search, anySearch);
+  const rows = narrowSummary(all, found);
   const tot = result.totals;
   return (
     <table className="grid" data-testid="ledger-summary-grid">
@@ -96,6 +97,7 @@ function SummaryGrid({
             data-account={r.acCode}
             tabIndex={0}
             style={{ cursor: 'pointer' }}
+            onFocus={() => onRow(r)}
             onDoubleClick={() => onOpenAccount(r.acCode)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') onOpenAccount(r.acCode);

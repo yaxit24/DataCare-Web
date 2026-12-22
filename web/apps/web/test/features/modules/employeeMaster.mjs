@@ -31,7 +31,7 @@ import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs'
  *   Employee Detail" (code AND name blank): it writes the row with a blank name (:1487-1517; B138). "Please Insert
  *   Employee Name ..." is the name box's Enter text only.
  * Web rules that differ on purpose (gap G224): an opened employee carries its version (a stale save or delete is
- * refused with 409); Save refuses an unknown account and an unlisted user; Save keeps EMP_TYPE, TDS and PF; Print shows
+ * refused with 409); Save refuses an unlisted user; Save keeps EMP_TYPE, TDS and PF; Print shows
  * the list on screen (the EmpMast report layout is not in the repository).
  */
 const as = (user, slot) => ({
@@ -695,7 +695,7 @@ export const employeeMaster = {
       'required.refusals',
       'T06',
       'refusal',
-      'tEmpName_KeyDown (:1381), BtnSave_Click (:1487-1491, refusing only a blank code AND name), tEmpCode_Validating (:1360), tEmpName_Validating (:1401); the web also refuses an unknown account and an unlisted user (G224)',
+      'tEmpName_KeyDown (:1381), BtnSave_Click (:1487-1491, refusing only a blank code AND name), tEmpCode_Validating (:1360), tEmpName_Validating (:1401); the web also refuses an unlisted user (G224)',
       async (ctx) => {
         await resetEmployees(ctx, [
           { code: '001', name: 'COUNTER' },
@@ -741,8 +741,8 @@ export const employeeMaster = {
         const direct = [];
         for (const [payload, text] of [
           [
-            { code: '003', name: 'NEW HAND', account: 'ZZZZZ' },
-            'account ZZZZZ is not in the account master',
+            { code: '003', name: 'NEW HAND', account: 'ZZZZZZZZZZZ' },
+            'employee account must be at most 10 characters',
           ],
           [
             { code: '003', name: 'NEW HAND', user: 'nobody' },
