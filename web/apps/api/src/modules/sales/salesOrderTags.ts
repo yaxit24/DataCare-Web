@@ -5,8 +5,8 @@
  *   TAG_STK_LESS 'Y' and TAG_NO <> 'N'); BAR_DETL.TBL_CODE and MAIN_STOCK.TBL_CODE ('+' rows) take the line's TBL_CODE.
  * - Delete (:9680-9693 refusal, :9702-9706 release): refused when the tag is already in SL_DETL, matched by TAG_NO and
  *   VCH_SRNO; otherwise the ORD_* columns are cleared and both TBL_CODEs return to the line's OLD_TBL_CODE.
- * The web edit cannot add, remove or swap a tag (salesOrder.ts refuses tag identity transitions), so an edit only
- * repeats the save statements for the tags it keeps.
+ * - A saved tagged row can be removed (:7239-7247, releaseRemovedOrderTagTx) and another tag added as a new row; the tag
+ *   cell of a saved row itself cannot change (salesOrder.ts).
  */
 import { SaleValidationError } from './sales.js';
 
@@ -44,21 +44,50 @@ export async function orderReservedTagsTx(tx: Tx, scope: OrderTagScope, voucherN
 
 /** TR_SALE_ORD.cs:9684-9693: refuse the delete when a reserved tag already appears in SL_DETL. */
 export async function assertOrderTagsNotSoldTx(tx: Tx, scope: OrderTagScope, voucherNo: string) {
-  for (const row of await orderReservedTagsTx(tx, scope, voucherNo)) {
-    const [sold] = await tx.$queryRawUnsafe(
-      `SELECT "CO_BOOK","VCH_NO","SR_NO" FROM "SL_DETL"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND btrim("TAG_NO"::text)=$4 AND "VCH_SRNO"=$5 LIMIT 1`,
-      scope.tenantId,
-      scope.coCode,
-      scope.lcCode,
-      row.tag,
-      row.srno,
+  for (const row of await orderReservedTagsTx(tx, scope, voucherNo))
+    await assertTagNotSoldTx(tx, scope, row);
+}
+
+async function assertTagNotSoldTx(
+  tx: Tx,
+  scope: OrderTagScope,
+  row: { tag: string; srno: unknown },
+): Promise<void> {
+  const [sold] = await tx.$queryRawUnsafe(
+    `SELECT "CO_BOOK","VCH_NO","SR_NO" FROM "SL_DETL"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND btrim("TAG_NO"::text)=$4 AND "VCH_SRNO"=$5 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    row.tag,
+    row.srno,
+  );
+  if (sold)
+    throw new SaleValidationError(
+      `You Cant Delete This Order Because  This Tag ${row.tag} Sales With  Book =  ${String(sold.CO_BOOK).trim()} And Vch No = ${String(sold.VCH_NO).trim()} And Sr No = ${sold.SR_NO} ... `,
     );
-    if (sold)
-      throw new SaleValidationError(
-        `You Cant Delete This Order Because  This Tag ${row.tag} Sales With  Book =  ${String(sold.CO_BOOK).trim()} And Vch No = ${String(sold.VCH_NO).trim()} And Sr No = ${sold.SR_NO} ... `,
-      );
-  }
+}
+
+/**
+ * A saved tagged row the operator removed (TR_SALE_ORD.cs:7239-7247): refused when the tag is in SL_DETL, held or not;
+ * otherwise the tag's order link is cleared. Its counter stays, as on the desktop. The web does it with the save, and
+ * only while the link is this order's.
+ */
+export async function releaseRemovedOrderTagTx(
+  tx: Tx,
+  scope: OrderTagScope,
+  voucherNo: string,
+  row: { tag: string; srno: number },
+): Promise<void> {
+  await assertTagNotSoldTx(tx, scope, row);
+  await tx.$executeRawUnsafe(
+    `UPDATE "BAR_DETL" SET "ORD_NO"='',"ORD_YRCD"='',"ORD_DBCD"='',"ORD_SRNO"=0
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "ORD_YRCD"=$4 AND "ORD_DBCD"=$5 AND btrim("ORD_NO"::text)=$6
+        AND btrim("TAG_NO"::text)=$7 AND "VCH_SRNO"=$8`,
+    ...params(scope, voucherNo.trim()),
+    row.tag,
+    row.srno,
+  );
 }
 
 /** The tag a new order line's Tag cell takes, with the BAR_DETL figures the save copies. */
@@ -67,6 +96,18 @@ export interface PickedOrderTag {
   vchSrno: number;
   /** BAR_DETL.TBL_CODE: the line's counter (mSG col 3) and its OLD_TBL_CODE (col 69), :7596-7597. */
   tblCode: string;
+  /** BAR_DETL.DESIGN_IMG_ID, the row's image number (col 71, :7689). */
+  designImageId: string;
+}
+
+/** A picked tag's image number, unless the row's design was then chosen or cleared on the screen. */
+export function pickedTagImage(
+  tag: PickedOrderTag | undefined,
+  edits: ReadonlyArray<{ kind: string }> | undefined,
+): string | undefined {
+  if (!tag || edits?.some((event) => event.kind === 'design' || event.kind === 'clearDesign'))
+    return undefined;
+  return tag.designImageId.slice(0, 50) || undefined;
 }
 
 /** CO_SET_NEW.ORD_TAG_STK_LESS, 'Y' or 'N' (MsOrdTagLessInStk, MS_OPNCOMP.cs:996, :1200-1203). */
@@ -123,7 +164,7 @@ export async function pickOrderTagTx(
     );
   const vchSrno = Number(stock[0]!.srno);
   const [bar] = await tx.$queryRawUnsafe(
-    `SELECT btrim(coalesce("TBL_CODE"::text,'')) tbl FROM "BAR_DETL"
+    `SELECT btrim(coalesce("TBL_CODE"::text,'')) tbl,btrim(coalesce("DESIGN_IMG_ID"::text,'')) img FROM "BAR_DETL"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND btrim("TAG_NO"::text)=$4 AND "VCH_SRNO"=$5
       LIMIT 1 FOR UPDATE`,
     scope.tenantId,
@@ -132,7 +173,12 @@ export async function pickOrderTagTx(
     tagNo,
     vchSrno,
   );
-  return { tagNo: tagNo.slice(0, 15), vchSrno, tblCode: String(bar?.tbl ?? '') };
+  return {
+    tagNo: tagNo.slice(0, 15),
+    vchSrno,
+    tblCode: String(bar?.tbl ?? ''),
+    designImageId: String(bar?.img ?? ''),
+  };
 }
 
 /**
@@ -175,6 +221,7 @@ const TAG_JOIN = `b.tenant_id=t.tenant_id AND b."CO_CODE"=t."CO_CODE" AND b."TAG
  * (:7596); a web line imported or saved without it must not blank BAR_DETL / MAIN_STOCK.TBL_CODE.
  */
 const HAS_COUNTER = `btrim(coalesce(t."TBL_CODE"::text,''))<>''`;
+const HAS_OLD_COUNTER = `btrim(coalesce(t."OLD_TBL_CODE"::text,''))<>''`;
 
 /** TR_SALE_ORD.cs:9552-9556. */
 export async function reserveOrderTagsTx(tx: Tx, scope: OrderTagScope, voucherNo: string) {
@@ -196,7 +243,10 @@ export async function reserveOrderTagsTx(tx: Tx, scope: OrderTagScope, voucherNo
   );
 }
 
-/** TR_SALE_ORD.cs:9702-9706; run before the order's own rows are deleted. */
+/**
+ * TR_SALE_ORD.cs:9702-9706; run before the order's own rows are deleted. The desktop line always has its tag's old
+ * counter (:7597); a web line saved or imported without one leaves the tag where it is, as HAS_COUNTER does on the save.
+ */
 export async function releaseOrderTagsTx(tx: Tx, scope: OrderTagScope, voucherNo: string) {
   const p = params(scope, voucherNo);
   const lineOf = `t.tenant_id=$1 AND t."CO_CODE"=$2 AND t."LC_CODE"=$3 AND t."CO_YEAR"=$4 AND t."CO_BOOK"=$5 AND t."VCH_NO"=$6`;
@@ -207,11 +257,11 @@ export async function releaseOrderTagsTx(tx: Tx, scope: OrderTagScope, voucherNo
     ...p,
   );
   await tx.$executeRawUnsafe(
-    `UPDATE "BAR_DETL" b SET "TBL_CODE"=t."OLD_TBL_CODE" FROM "SL_ORD_DETL" t WHERE ${TAG_JOIN} AND ${lineOf}`,
+    `UPDATE "BAR_DETL" b SET "TBL_CODE"=t."OLD_TBL_CODE" FROM "SL_ORD_DETL" t WHERE ${TAG_JOIN} AND ${lineOf} AND ${HAS_OLD_COUNTER}`,
     ...p,
   );
   await tx.$executeRawUnsafe(
-    `UPDATE "MAIN_STOCK" b SET "TBL_CODE"=t."OLD_TBL_CODE" FROM "SL_ORD_DETL" t WHERE ${TAG_JOIN} AND ${lineOf} AND b."ITM_SIGN"='+'`,
+    `UPDATE "MAIN_STOCK" b SET "TBL_CODE"=t."OLD_TBL_CODE" FROM "SL_ORD_DETL" t WHERE ${TAG_JOIN} AND ${lineOf} AND b."ITM_SIGN"='+' AND ${HAS_OLD_COUNTER}`,
     ...p,
   );
 }

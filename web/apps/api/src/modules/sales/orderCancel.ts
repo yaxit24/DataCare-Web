@@ -43,6 +43,7 @@ import {
   type OrderTagKey,
   type OrderTagRow,
 } from './orderCancelTags.js';
+import { keptOrderTags, savedCancelTx } from './orderCancelDeletedOrder.js';
 
 /**
  * Order Cancel (desktop TR_SL_ORD_ADJ, book family `ORDER CANCEL`, MDI_FORM.cs:8628-8639): one voucher cancels the
@@ -349,6 +350,7 @@ async function checkRowsTx(
   tx: any,
   scope: VoucherScope,
   shaped: Array<OrderCancelRow & { paidAmt: number }>,
+  savedOrders: readonly PendingOrder[] = [],
 ): Promise<CheckedRow[]> {
   const orders = await ordersWithAdvanceTx(
     tx,
@@ -359,12 +361,13 @@ async function checkRowsTx(
   const checked: CheckedRow[] = [];
   for (const [i, row] of shaped.entries()) {
     const label = `Row ${i + 1} (order ${row.ordNo})`;
-    const named = orders.filter(
-      (o) =>
-        o.ordNo === row.ordNo &&
-        (!row.ordYear || o.ordYear === row.ordYear) &&
-        (!row.ordBook || o.ordBook === row.ordBook),
-    );
+    const isNamed = (o: PendingOrder) =>
+      o.ordNo === row.ordNo &&
+      (!row.ordYear || o.ordYear === row.ordYear) &&
+      (!row.ordBook || o.ordBook === row.ordBook);
+    // An edited voucher keeps a row whose order was deleted since (orderCancelDeletedOrder.ts).
+    const live = orders.filter(isNamed);
+    const named = live.length ? live : savedOrders.filter(isNamed);
     if (!named.length) throw new OrderCancelValidationError(`${label}: sales order not found.`);
     const open = named.filter((o) => o.openAmt > TOLERANCE);
     if (named.length > 1 && open.length !== 1)
@@ -569,8 +572,9 @@ async function writeOrderCancelTx(
   input: OrderCancelInput,
   shaped: Array<OrderCancelRow & { paidAmt: number }>,
   identity: VoucherIdentity,
-  isNew = false,
+  saved?: { orders: PendingOrder[]; deletedTags: OrderTagRow[] },
 ): Promise<{ vchNo: number }> {
+  const isNew = !saved;
   const book = await configuredBookTx(tx, scope);
   requireBookFamily(book, 'ORDER CANCEL', 'order cancel');
   // TR_SL_ORD_ADJ.cs:3440-3445: a blank employee is refused when the company makes it mandatory.
@@ -581,7 +585,7 @@ async function writeOrderCancelTx(
       companyTypes: (await loadSaveGuardFactsTx(tx, scope)).companyTypes,
       isNew: true,
     });
-  const rows = await checkRowsTx(tx, scope, shaped);
+  const rows = await checkRowsTx(tx, scope, shaped, saved?.orders);
   const kasarTotal = rows.reduce((sum, r) => sum + r.kasarAmt, 0);
   // The kasar account is slot 2 of the cancel book; unconfigured is refused, never replaced by a literal.
   const kasarAc = kasarTotal ? await kasarAccountTx(tx, scope, undefined, '', kasarTotal) : '';
@@ -658,14 +662,15 @@ async function writeOrderCancelTx(
   // G123: the rows of the tag grid the screen sends, each read again from its order line; save writes only those.
   let tags: OrderTagRow[];
   if (input.tags) {
-    const grid = await orderTagsOfGridTx(tx, scope, input.tags);
+    const kept = keptOrderTags(input.tags, saved?.deletedTags ?? []);
+    const grid = await orderTagsOfGridTx(tx, scope, kept.live);
     if ('duplicate' in grid) throw new OrderCancelValidationError('Duplicate Tag No');
     if ('missing' in grid)
       throw new OrderCancelValidationError(
         `tag ${grid.missing.tagNo || '(blank)'} of order ${grid.missing.ordNo} is no longer held by its order`,
       );
-    tags = grid.rows;
-  } else tags = await reservedOrderTagsTx(tx, scope, orders);
+    tags = [...grid.rows, ...kept.deleted].sort((a, b) => a.srNo - b.srNo);
+  } else tags = [...(await reservedOrderTagsTx(tx, scope, orders)), ...(saved?.deletedTags ?? [])];
   await writeOrderCancelTagsTx(
     tx,
     {
@@ -704,7 +709,6 @@ export async function postOrderCancel(
       input,
       shaped,
       await createFinanceIdentityTx(tx, scope, vchDate, input.mainUser),
-      true,
     ),
   );
 }
@@ -845,6 +849,7 @@ export async function editOrderCancel(
       requested: date,
       check: true,
     });
+    const saved = await savedCancelTx(tx, scope, identity.voucherNo);
     // The orders' tags go back to "held by the order" before the rebuild picks them up again.
     await markOrderTagsTx(tx, scope, identity.voucherNo, 'N');
     await replaceWriteSetTx(
@@ -854,7 +859,7 @@ export async function editOrderCancel(
       identity.hiddenVoucherNo,
       ORDER_CANCEL_WRITE_TABLES,
     );
-    return writeOrderCancelTx(tx, scope, input, shaped, identity);
+    return writeOrderCancelTx(tx, scope, input, shaped, identity, saved);
   });
 }
 

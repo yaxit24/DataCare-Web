@@ -42,3 +42,10 @@ export const REPLAY_COLUMNS = {
   designImageId: 'DESIGN_IMG_ID',
   labourType: 'LBR_TYPE',
 } as const;
+/** The amounts and the Tax% typed in the row, and the item's rate type: replayed when the journal carries them. */
+export const REPLAY_AMOUNTS = {
+  itemAmount: 'ITM_AMT',
+  lineTotalAmount: 'TOT_AMT',
+  mrp: 'ITM_MRP',
+  taxPct: 'TAX_PRC',
+} as const;

@@ -41,7 +41,7 @@ export async function cleanupSalesOrderDesign(sql) {
   await sql(`DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"='SDF1CUS'`);
 }
 
-export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41' } = {}) {
+export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook = 'S41' }) {
   const checks = [];
   const errors = [];
   const onError = (error) => errors.push(error.message);
@@ -87,6 +87,19 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
       const isOpen = await details().evaluate((el) => el.open);
       if (!isOpen) await details().locator('summary').click();
     }
+  };
+  /** A stone's typed ItAmt is its NetAmt and the row's OthAmt; without Con% it takes no weight (:5088-5166). */
+  const stoneTotals = async () => {
+    const net = await page.getByLabel('Net weight item 1', { exact: true }).inputValue();
+    await details().getByLabel('ItAmt row 1', { exact: true }).press('Tab');
+    await value('NetAmt row 1', '3.25');
+    await value('Other amount item 1', '3.25');
+    await value('Net weight item 1', net);
+    assert.equal(
+      await details().getByLabel('PcsWt row 1', { exact: true }).count(),
+      0,
+      'The order stone grid has no PcsWt column (TR_SALE_ORD.cs:4614-4686)',
+    );
   };
   const writeResponse = (method) =>
     page.waitForResponse(
@@ -150,9 +163,9 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     await details().getByLabel('Wastage %', { exact: true }).fill('1');
     await details().locator('table tbody tr').first().locator('input').first().fill('STF1');
     await details().getByLabel('Pcs row 1', { exact: true }).fill('2');
-    await details().getByLabel('PcsWt row 1', { exact: true }).fill('0.125');
     await details().getByLabel('Weight row 1', { exact: true }).fill('0.25');
     await details().getByLabel('ItAmt row 1', { exact: true }).fill('3.25');
+    await stoneTotals();
     await open();
     assert.equal(await dialog().locator('tbody tr').count(), 2);
     assert.equal(await dialog().getByText('WRONG-PRODUCT', { exact: true }).count(), 0);
@@ -215,8 +228,9 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     await value('Labour %', '5.56');
     await value('Size item 1', '12');
     await value('Karigar', 'K01');
-    await value('PcsWt row 1', '0.125');
+    await value('Weight row 1', '0.25');
     await value('ItAmt row 1', '3.25');
+    await value('Other amount item 1', '3.25');
     assert.equal(errors.length, 0, errors.join('\n'));
     checks.push(
       'Selection preserves invalid unrelated draft and components while copying only source-defined new-row cells',
@@ -255,6 +269,16 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
       ),
     );
     const voucherNo = String((await created.json()).vchNo);
+    // The piece weight is not a column of the order's stone grid (TR_SALE_ORD.cs:4614-4686), but an imported order has
+    // one (IT_PCS_WT); the edit below must keep it.
+    assert.equal(
+      await sql(
+        `UPDATE "SL_ORD_IDTL" SET "IT_PCS_WT"=0.125 WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND btrim("VCH_NO"::text)=$3`,
+        coBook,
+        voucherNo.padStart(5, '0'),
+      ),
+      1,
+    );
     const saved = await load(voucherNo);
     assert.equal(Number(saved.lines[0].touch), 88.88);
     assert.equal(Number(saved.lines[0].grossWt), 10);
@@ -280,7 +304,7 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     );
     await value('Size item 1', '14');
     await value('Karigar', 'K02');
-    await value('PcsWt row 1', '0.125');
+    await value('Weight row 1', '0.25');
     await value('Design Image', '');
     await noSelectedPhoto();
     const put = writeResponse('PUT');
@@ -315,6 +339,11 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
         `Saved E selection preserves ${field}`,
       );
     assert.deepEqual(reopened.lines[0].components, saved.lines[0].components);
+    assert.equal(
+      Number(reopened.lines[0].components[0].pcsWt),
+      0.125,
+      'The stored piece weight survives an edit made on a grid that does not show it',
+    );
     assert.equal(reopened.lines[0].designImageId, '');
     await page.getByTestId('sales-order-image-empty').waitFor();
     assert.equal(await page.getByTestId('sales-order-image-preview').count(), 0);
@@ -351,9 +380,9 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     await openDetails();
     await details().locator('table tbody tr').first().locator('input').first().fill('STF1');
     await details().getByLabel('Pcs row 1', { exact: true }).fill('2');
-    await details().getByLabel('PcsWt row 1', { exact: true }).fill('0.125');
     await details().getByLabel('Weight row 1', { exact: true }).fill('0.25');
     await details().getByLabel('ItAmt row 1', { exact: true }).fill('3.25');
+    await stoneTotals();
     await open();
     await use('A', 17).click();
     await page.getByRole('img', { name: 'Design SAME-F1 from F1 ALBUM A', exact: true }).waitFor();
@@ -378,7 +407,12 @@ export async function exerciseSalesOrderDesign(page, { checkpoint, coBook = 'S41
     assert.equal(Number(blankLine.grossWt), 4, 'Source gross777.777 is never copied');
     assert.equal(Number(blankLine.netWt), 3);
     assert.equal(blankLine.components.length, 1);
-    for (const field of ['isrNo', 'itCode', 'pcs', 'pcsWt', 'grossWt', 'amount']) {
+    assert.equal(
+      Number(blankLine.components[0].pcsWt),
+      0,
+      'A stone typed in the order has no piece weight',
+    );
+    for (const field of ['isrNo', 'itCode', 'pcs', 'grossWt', 'amount', 'netAmount']) {
       assert.deepEqual(
         String(blankLine.components[0][field] ?? ''),
         String(blankRequest.components[0][field] ?? ''),
