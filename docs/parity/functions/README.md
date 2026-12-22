@@ -64,6 +64,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tag Cancel](tag-cancel.md) | 58 | 2 | 11 | 4 | 0 | 4 | 79 |
 | [Tag Opening](tag-opening.md) | 48 | 7 | 13 | 17 | 0 | 6 | 91 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
-| **Total** | 1953 | 290 | 424 | 302 | 9 | 332 | 3310 |
+| [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
+| **Total** | 1965 | 296 | 428 | 303 | 9 | 336 | 3337 |
 
 <!-- totals:end -->
