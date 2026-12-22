@@ -668,6 +668,28 @@ export function withoutHiddenCells(
 }
 
 /**
+ * B265: the issue line of a picked tag under the company's hidden cells and CO_SET.SL_ROW_CHANGE (`rowChange`: it is 'Y').
+ * - Not 'Y': the walked row (`withoutHiddenCells`).
+ * - 'Y' on the last row (`last`): the desktop adds a row and moves the cursor to its TagNo (TR_WH_SALE.cs:11004-11021), so
+ *   this one keeps the tag's cells; a row with an Mrp is still priced at it (:9823-9845).
+ * - 'Y' on an earlier row: walked as with 'N'. The server walks no tag line of such a company, so the hidden Mrp is
+ *   blanked here, with the item amount it priced held until the row is edited (col 83, :9641).
+ */
+export function pickedTagLine(
+  line: VoucherLine,
+  walk: { hidden: ReadonlySet<string>; rowChange: boolean; last: boolean },
+  settings: WholesaleSettings,
+): VoucherLine {
+  if (walk.rowChange && walk.last) return withoutHiddenCells(line, new Set(), settings);
+  const walked = withoutHiddenCells(line, walk.hidden, settings);
+  const mrp = n(walked.mrp);
+  if (!walk.rowChange || !settings.line.mrpPricing || !walk.hidden.has('MRP') || mrp === 0)
+    return walked;
+  const out = { ...walked, mrp: '', storedItemAmount: String(mrp) };
+  return { ...out, storedItemAmountKey: itemAmountKey(out) };
+}
+
+/**
  * A tag chosen from `/lookup/available-tags` fills the row as TR_WH_SALE does (:10641-10736): weights, ghat %,
  * touch, wastage and the stored fine; counter, design, size, hallmark, karigar and product; labour basis, rate
  * and amount; other charges; item rate, rate type, MRP and cost (`KR_COST` → TagCost, col 58). The tag's labour

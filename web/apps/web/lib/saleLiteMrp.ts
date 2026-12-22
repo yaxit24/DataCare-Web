@@ -1,6 +1,14 @@
 import type { RoundingPolicy, SaleGridLabourCells } from '@datacare/core';
-import { saleLiteMrpRow, saleLiteWalkedBlanks, saleMrpHidden } from '@datacare/core';
+import {
+  hiddenColumnSet,
+  saleKeepsHiddenMrp,
+  saleLiteMrpRow,
+  saleLiteWalkedBlanks,
+  saleMrpHidden,
+  saleMrpRowTotals,
+} from '@datacare/core';
 import { editSaleGridRow } from './lineRecalc';
+import { applySaleTagScan, type SaleScanRow, type SaleTagScanCells } from './saleTagScan';
 
 /**
  * B157: the Sales row of a picked MRP tag on a company that hides the Mrp cell (COL_MAST 'SALES' Mrp `YES_NO = 'N'`, the
@@ -117,4 +125,88 @@ export function walkSaleLiteHiddenCells<
     else next = { ...next, [key]: '' };
   }
   return fineAgain ? { ...next, fineWt: '' } : next;
+}
+
+/** What the tag pick needs of the company (GET /sales/entry-helps). */
+export interface SaleRowWalk {
+  hidden: ReadonlySet<string>;
+  edition: string | null;
+  /** CO_SET.SL_ROW_CHANGE is 'Y'. */
+  rowChange: boolean;
+}
+
+/** The same as the answer carries it. */
+export interface SaleRowSetup {
+  hiddenColumns?: string[];
+  edition?: string | null;
+  rowChange?: boolean;
+}
+
+export const saleRowWalk = (setup: SaleRowSetup): SaleRowWalk => ({
+  hidden: hiddenColumnSet(setup.hiddenColumns ?? []),
+  edition: setup.edition ?? null,
+  rowChange: setup.rowChange === true,
+});
+
+const FILLED_CELLS = ['tagNo', 'itCode', 'grossWt', 'netWt', 'rate', 'mrp'] as const;
+
+/**
+ * B265, TR_SALE.cs:12716-12733: under SL_ROW_CHANGE 'Y' a tag picked on the last row ends in a new row with the cursor in
+ * its TagNo, and the picked row is not walked. The web grid can hold spare blank rows, so a row with only blank rows
+ * below it is the last one.
+ */
+export function saleTagOpensRow(
+  rows: readonly object[],
+  index: number,
+  rowChange: boolean,
+): boolean {
+  return (
+    rowChange &&
+    rows
+      .slice(index + 1)
+      .every((row) => FILLED_CELLS.every((key) => !String((row as any)[key] ?? '').trim()))
+  );
+}
+
+/**
+ * The rows after a tag scan filled row `index`: that row as the Enter walk leaves it (its hidden cells blank, a hidden
+ * MRP in the labour), or, when `opensRow`, with the tag's own cells and a blank row under it.
+ */
+export function saleRowsWithTag<T extends SaleLiteMrpRow & SaleScanRow>(
+  rows: T[],
+  index: number,
+  scan: SaleTagScanCells,
+  walk: SaleRowWalk & { opensRow: boolean; blank: () => T; policy?: RoundingPolicy },
+): T[] {
+  const { hidden, edition, policy } = walk;
+  const next = rows.map((row, i) => {
+    if (i !== index) return row;
+    const filled = applySaleTagScan(row, scan, policy);
+    return {
+      ...(walk.opensRow
+        ? filled
+        : walkSaleLiteMrpRow(walkSaleLiteHiddenCells(filled, hidden, policy, edition), hidden)),
+      // U209: the tag's own stone rows show in the stone grid (TR_SALE.cs:12683-12712).
+      stones: scan.stones ?? [],
+      stonesFromTag: true,
+      stonesEdited: false,
+    };
+  });
+  return walk.opensRow && index === rows.length - 1 ? [...next, walk.blank()] : next;
+}
+
+/**
+ * B265: Tot Amt and Net Amt of a row that keeps its hidden Mrp (core `saleMrpRowTotals`), or null for any other row. Its
+ * rate, amounts and labour are blank whatever the cells hold, as the server saves them.
+ */
+export function saleKeptMrpTotals(
+  row: { tagNo: string; mrp?: string; discountPct?: string; taxPct?: string },
+  walk: SaleRowWalk,
+  policy: RoundingPolicy,
+): { totAmt: number; netAmt: number } | null {
+  if (!saleKeepsHiddenMrp(walk.hidden, walk.rowChange, row)) return null;
+  return saleMrpRowTotals(
+    { mrp: n(row.mrp), discountPct: n(row.discountPct), taxPct: n(row.taxPct) },
+    policy,
+  );
 }

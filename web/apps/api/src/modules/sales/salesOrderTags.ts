@@ -156,6 +156,18 @@ export function orderLineTagStockLess(a: {
   return cell === 'Y' && tag !== '' && tag !== 'N' ? 'Y' : 'N';
 }
 
+/**
+ * B264: a line that takes its tag out of stock (TAG_STK_LESS 'Y' with a tag) is saved as issued and tagged
+ * (DESIGN_ISU and TAG_GEN 'Y', TR_SALE_ORD.cs:9270-9278), whatever its grid cells hold.
+ */
+export function markReservedOrderLines(rows: ReadonlyArray<Record<string, unknown>>): void {
+  for (const row of rows) {
+    const tag = String(row.TAG_NO ?? '').trim();
+    if (String(row.TAG_STK_LESS ?? '').trim() === 'Y' && tag !== '' && tag !== 'N')
+      Object.assign(row, { DESIGN_ISU: 'Y', TAG_GEN: 'Y' });
+  }
+}
+
 const TAG_JOIN = `b.tenant_id=t.tenant_id AND b."CO_CODE"=t."CO_CODE" AND b."TAG_NO"=t."TAG_NO" AND b."VCH_SRNO"=t."VCH_SRNO"`;
 
 /**

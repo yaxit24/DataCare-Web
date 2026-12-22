@@ -4,6 +4,7 @@ import {
   lineTotalDesktop,
   saleGhatWeight,
   saleLineTaxNet,
+  saleMrpRowTotals,
   type RoundingPolicy,
 } from '@datacare/core';
 import { SaleValidationError, type SaleLineInput } from './sales.js';
@@ -135,6 +136,12 @@ export function saleLineTotals<P extends { net: number; metal: number; labour: n
 ): { totAmt: number; calc: P } {
   const num = (v: number | null | undefined): number => Number(v ?? 0);
   const ownTax = num(line.taxPct);
+  if (line.mrpPriced) {
+    // B265: the MRP branch of CommPassTotal (TR_SALE.cs:11109-11165 NextDm).
+    const row = { mrp: num(line.mrp), discountPct: num(line.discountPct), taxPct: ownTax };
+    const { totAmt, netAmt } = saleMrpRowTotals(row, policy);
+    return { totAmt, calc: { ...parts, metal: 0, labour: 0, net: netAmt } };
+  }
   const partsTotal = lineTotalDesktop({
     itemAmount: parts.metal,
     labourAmount: parts.labour,

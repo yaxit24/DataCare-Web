@@ -716,20 +716,29 @@ db('remaining five order session commands on isolated PostgreSQL', () => {
       expect(await physical()).toEqual(before);
     }
   });
-  it.each(families)('%s cancel preserves the existing issued-state refusal', async (family) => {
-    await create(family);
-    await sql(
-      'UPDATE "SL_ORD_DETL" SET "DESIGN_ISU"=\'Y\' WHERE tenant_id=$1 AND "CO_BOOK"=$2',
-      tenantId,
-      bookOf(family),
-    );
-    const version = (await read(family)).version as string,
-      before = await physical();
-    await expect(cancel(family, runtime, version)).rejects.toMatchObject({
-      name: 'SaleValidationError',
-    });
-    expect(await physical()).toEqual(before);
-  });
+  it.each(families)(
+    '%s cancel of an issued order: the Tour Order refuses, the Sales Order deletes as on the desktop (B264, TR_SALE_ORD.cs:9654-9746)',
+    async (family) => {
+      await create(family);
+      await sql(
+        'UPDATE "SL_ORD_DETL" SET "DESIGN_ISU"=\'Y\' WHERE tenant_id=$1 AND "CO_BOOK"=$2',
+        tenantId,
+        bookOf(family),
+      );
+      const version = (await read(family)).version as string,
+        before = await physical();
+      if (family === 'tour') {
+        await expect(cancel(family, runtime, version)).rejects.toMatchObject({
+          name: 'SaleValidationError',
+        });
+        expect(await physical()).toEqual(before);
+        return;
+      }
+      expect(await cancel(family, runtime, version)).toEqual({ cancelled: true });
+      for (const table of ['SL_ORD_DATA', 'SL_ORD_DETL', 'AC_DATA', 'ROJ_MEL_DATA'] as const)
+        expect(await raw(table, bookOf(family)), table).toEqual([]);
+    },
+  );
   it.each(families)(
     '%s cancel validates the persisted date against the existing period gate',
     async (family) => {

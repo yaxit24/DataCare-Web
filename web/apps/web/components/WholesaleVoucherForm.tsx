@@ -15,6 +15,7 @@ import {
   formatKasar,
   isActiveLine,
   lineFromTag,
+  pickedTagLine,
   lineWithItem,
   money,
   previewVoucher,
@@ -25,7 +26,6 @@ import {
   weight,
   wholesaleSettings,
   withRollup,
-  withoutHiddenCells,
   ISSUE_HIDDEN_CELLS,
   ISSUE_KEPT_HIDDEN_CELLS,
   type GridPreview,
@@ -292,12 +292,17 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const [issueHidden, setIssueHidden] = useState<ReadonlySet<string>>(() => new Set());
   const issueHiddenRef = useRef(issueHidden);
   issueHiddenRef.current = issueHidden;
+  const rowChange = useRef(false); // B265: CO_SET.SL_ROW_CHANGE is 'Y'
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   // The latest rows, for the tag resolver that runs after an await.
   const latest = useRef(voucher);
+  // B265: the issue row whose TagNo takes the cursor once a picked tag has opened it.
+  const tagRowToFocus = useRef<number | null>(null);
   useEffect(() => {
     latest.current = voucher;
+    if (tagRowToFocus.current != null) focusTag(tagRowToFocus.current);
+    tagRowToFocus.current = null;
   }, [voucher]);
 
   const preview = useMemo(() => previewVoucher(voucher, settings), [voucher, settings]);
@@ -313,8 +318,25 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     setError,
     setStatus,
     clear: () => reset(),
-    walk: (line) => withoutHiddenCells(line, issueHiddenRef.current, settingsRef.current),
+    walk: (line, index) => {
+      const last = opensRow(index);
+      if (last) tagRowToFocus.current = index + 1;
+      return walkedTag(line, last);
+    },
   });
+  // B265: under SL_ROW_CHANGE 'Y' a tag on the last row opens a new row instead (lib/wholesaleVoucher.ts pickedTagLine).
+  const opensRow = (index: number) =>
+    rowChange.current && !latest.current.issued.slice(index + 1).some(isActiveLine);
+  const focusTag = (index: number) =>
+    document
+      .querySelector<HTMLElement>(`input[aria-label="TagNo Issue line ${index + 1}"]`)
+      ?.focus();
+  const walkedTag = (line: VoucherLine, last: boolean) =>
+    pickedTagLine(
+      line,
+      { hidden: issueHiddenRef.current, rowChange: rowChange.current, last },
+      settingsRef.current,
+    );
   // TR_WH_SALE.cs:12176: the form opens with the cursor in Voucher No.
   const voucherNoRef = useRef<HTMLInputElement>(null);
   // U237: the header's Enter order — Date → Item Type → West % → Bill No → Party (the designer TabIndex).
@@ -341,11 +363,14 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   useEffect(() => {
     if (!fresh) return;
     let cancelled = false;
-    void get<{ employee: { empCode: string } | null; issueHiddenColumns?: string[] }>(
-      `${cfg.endpoint}/entry-helps`,
-    )
+    void get<{
+      employee: { empCode: string } | null;
+      issueHiddenColumns?: string[];
+      rowChange?: boolean;
+    }>(`${cfg.endpoint}/entry-helps`)
       .then((answer) => {
         // The column setup is the company's, whatever voucher is open by now.
+        rowChange.current = answer?.rowChange === true;
         if (Array.isArray(answer?.issueHiddenColumns))
           setIssueHidden(new Set(answer.issueHiddenColumns.map((name) => name.toUpperCase())));
         // A default, never an override: the operator may have typed a code while the answer was on its way.
@@ -410,14 +435,10 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     return true;
   };
   // B248, B148: a hidden cell is blank on the walked desktop row (:8423-8449), with the desktop's effect on the amounts.
-  const tagLine = (row: LookupRow, line: VoucherLine) =>
-    withoutHiddenCells(
-      lineFromTag(row, line, latest.current.header.westPct),
-      issueHiddenRef.current,
-      settingsRef.current,
-    );
-  const pickTag = (index: number, row: LookupRow) =>
-    updateLine('issue', index, (line) => tagLine(row, line));
+  const tagLine = (row: LookupRow, line: VoucherLine, last: boolean) =>
+    walkedTag(lineFromTag(row, line, latest.current.header.westPct), last);
+  const pickTag = (index: number, row: LookupRow, last: boolean) =>
+    updateLine('issue', index, (line) => tagLine(row, line, last));
   const pickItem = (side: Side, index: number, row: LookupRow) =>
     updateLine(side, index, (line) => lineWithItem(line, row));
 
@@ -440,8 +461,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             .toUpperCase() === typed.toUpperCase(),
       );
       if (exact.length !== 1) return;
+      const last = opensRow(index);
       updateLine('issue', index, (current) =>
-        current.explicit || current.tagNo.trim() !== typed ? current : tagLine(exact[0]!, current),
+        current.explicit || current.tagNo.trim() !== typed
+          ? current
+          : tagLine(exact[0]!, current, last),
       );
     } catch {
       // The save resolves the tag server-side and reports a tag that is not in stock.
@@ -687,11 +711,13 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
                 // U258: the filled row swaps its ItCode box for a read-only one; the focus moves on to the next cell of the
                 // row after that render (TR_WH_SALE TEXT_ENTRY_KeyDown), not from the box that is about to be replaced.
                 const box = document.activeElement as HTMLElement | null;
-                flushSync(() => pickTag(index, row));
+                const last = opensRow(index);
+                flushSync(() => pickTag(index, row, last));
                 const tag = document.querySelector<HTMLElement>(
                   `input[aria-label="TagNo ${where}"]`,
                 );
-                if (box && box.getAttribute('aria-label') === `TagNo ${where}` && tag)
+                if (last) focusTag(index + 1);
+                else if (box && box.getAttribute('aria-label') === `TagNo ${where}` && tag)
                   focusNext(tag);
               }}
               placeholder="tag… (F1)"

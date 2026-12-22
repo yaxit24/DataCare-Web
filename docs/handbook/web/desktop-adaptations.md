@@ -2107,6 +2107,25 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   Counter and a shown RtWith kept. Two differences remain: the web Sales grid still shows its Touch% column (the desktop
   hides it; a typed touch is blanked on save), and the web SL_DETL has no FIX_WEST_PRC column, so col 16 (saved 0 on the
   desktop) is not stored.
+- **SL_ROW_CHANGE decides whether a tag row is walked (B265).** The hidden-cell blanking above (B248, B157) is the desktop's
+  Enter walk, and `CO_SET.SL_ROW_CHANGE` switches it off for a picked tag: the setting is read for the open company
+  (`MS_OPNCOMP.cs:673`), a blank one is 'N' (`:749-751`), and only an exact 'Y' counts. With 'Y' a tag picked on the grid's
+  last row ends in a new row with the cursor in its TagNo (`TR_SALE.cs:12716-12733`, `TR_WH_SALE.cs:11004-11021`), so the
+  picked row keeps every hidden cell of the tag (labour type, rate and amount, touch, ghat, Mrp). A tag picked on an earlier
+  row, and a row without a tag, are walked as with 'N'. The web screens do the same (`GET .../entry-helps` `rowChange`) and
+  the API leaves the tag lines of such a company as they come (`saleRowChange.ts`). A Sales row that keeps a hidden Mrp is
+  priced at it (Tot Amt = Mrp, no rate, item amount, labour or other amount, NextDm `:11109-11165`). Differences: the web grid
+  can hold spare blank rows, so a row with only blank rows below it counts as the last; and an API caller that sends a tag
+  line under 'Y' is taken as the last-row case. New companies have 'N', as the installer's.
+- **A used Sales Order is edited and deleted (B262, B264).** The desktop save (`TR_SALE_ORD.cs:8925-9650`) checks nothing, and
+  the delete (`:9663-9692`) refuses only a reserved tag that is already sold; neither reads TAG_SALE, TAG_GEN, DESIGN_ISU or
+  the sale's SL_ORD_ADJ `-` row. The web does the same: an edit keeps the flags and the `-` row, a delete leaves the `-` row
+  behind, and each writes its audit entry as before. The desktop sale edit writes back the order rows it loaded without
+  looking the order up (`TR_SALE.cs:14568-14590`, `:15506-15560`), so the web sale edit keeps the sale's own saved order row,
+  for no more than it held, when the order is gone. A line added to a saved order takes the previous row's OLD_SRNO + 1
+  (`TR_SALE_ORD.cs:5543-5550`). Tour Order keeps the web's refusal.
+- **Long tag numbers on labels are shrunk (U283).** A tag number too wide for the label's tag box is printed in a smaller
+  size so that all of it shows; the desktop's Crystal field has a fixed size and would clip it.
 - **Approval Isu tag rate from the rate master (B249).** `TR_APR_ISU.cs:5073-5111` prices a picked tag from RATE_MAST:
   the voucher date's row of the item's group, else the rate view loaded at login (`DC_Main.RtView`, `MS_OPNCOMP.cs:1373-1392`).
   The web reads both in `GET /tour/tag-rate` with the rate view as the business day's rows, as Sales' tag scan does; the

@@ -157,6 +157,13 @@ export default function CompanyPage() {
       setBusy(false);
     }
   };
+  // The boxes are disabled while `busy`, so the cursor goes in with the render that frees them.
+  const nameAfterClear = useRef(false);
+  useEffect(() => {
+    if (busy || !nameAfterClear.current) return;
+    nameAfterClear.current = false;
+    focusField('CO_NAME');
+  }, [busy]);
   const setLock = (iso: string) => {
     lockTyped.current = iso;
     setLockDate(iso);
@@ -358,9 +365,11 @@ export default function CompanyPage() {
         busy={busy}
         // BtnCancel_Click = CLEAR_DATA (MS_COMPANY.cs:6641-6650): back to a blank new company with the next code.
         onCancel={() =>
+          // U292: CLEAR_DATA ends on Co Name (tCoName.Focus(), :5704), which takes the cursor once the form is free again.
           act(async () => {
             startNew(await load());
             setMessage('');
+            nameAfterClear.current = true;
           })
         }
         onDelete={() =>
