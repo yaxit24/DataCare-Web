@@ -31,6 +31,7 @@ import {
   type WholesaleLineResult,
   type WholesaleLineSettings,
 } from '@datacare/core';
+import { savedFigure } from './savedFigure';
 import { settleAnchor, type SettleAnchor } from './wholesaleSettle';
 import { companyFlag, companySetting, type CompanySettingValues } from './companySettings';
 
@@ -1255,21 +1256,9 @@ export function detailFromSaved(row: Row): DetailRow {
   };
 }
 
-/**
- * A figure of a reopened row as DISPLAY_DATA writes it, "0.000" for weights and "0.00" for the rest (NextDm
- * TR_WH_SALE.cs:12443-12541, receive grid :12624-12661); 0 stays an empty cell.
- */
-const savedFigure =
-  (decimals: number) =>
-  (value: unknown): string => {
-    const text = cell(value);
-    const figure = Number(text);
-    return text === '' || !Number.isFinite(figure) || figure === 0
-      ? ''
-      : round(figure, decimals).toFixed(decimals);
-  };
-const savedWeight = savedFigure(3);
-const savedMoney = savedFigure(2);
+/** The cells of a reopened row, "0.000" for weights and "0.00" for the rest (NextDm TR_WH_SALE.cs:12443-12541, :12624-12661). */
+const savedWeight = (value: unknown): string => savedFigure(cell(value), 3);
+const savedMoney = (value: unknown): string => savedFigure(cell(value), 2);
 
 export function lineFromSaved(row: Row, side: 'issue' | 'receive'): VoucherLine {
   const tag = cell(row.tagNo);

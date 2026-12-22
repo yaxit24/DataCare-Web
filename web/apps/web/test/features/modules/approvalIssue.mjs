@@ -257,6 +257,103 @@ export const approvalIssue = {
       },
     ),
     C(
+      'tag.typed-before-the-rate-answer',
+      'T03',
+      'mutation',
+      "TR_APR_ISU.cs:5073-5111, :5172-5194: the desktop has the tag's rate and the party's stone rates before the operator can type, so what is typed before a late answer stands. Stone 1 with a typed weight .3 takes the party's 410: .3 x 410 = 123; stone 2 keeps its typed rate 600: .25 x 600 = 150; ItRate keeps the typed 6500, not the rate master's 7042.",
+      async (ctx) => {
+        const rated = await seedRatedApprovalTag(ctx, 'AIT', businessToday());
+        const party = [TENANT, PARTIES.local.code, 'DIAE1'];
+        try {
+          await seedApprovalStone(ctx, rated);
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "BAR_IDTL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE",
+               "TAG_NO","VCH_SRNO","IT_CODE","IT_TYPE","IT_PCS","IT_GWT","IT_RATE_TYPE","IT_RATE","IT_AMT","IT_NET_AMT")
+             SELECT tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO"+1,"VCH_DATE",
+                    "TAG_NO","VCH_SRNO","IT_CODE","IT_TYPE",1,.25,'W',5000,1250,1250
+               FROM "BAR_IDTL" WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+            TENANT,
+            rated.tag,
+          );
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "TOUCH_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_IT_CODE","AC_RATE") VALUES ($1,'01','01',$2,$3,410)`,
+            ...party,
+          );
+          const { page } = await openApproval(ctx);
+          await page.setViewportSize({ width: 1366, height: 768 });
+          let release;
+          const typed = new Promise((resolve) => (release = resolve));
+          await page.route('**/api/tour/tag-rate?*', async (route) => {
+            await typed;
+            await route.continue();
+          });
+          const answered = page.waitForResponse((r) => isApi(r, 'GET', '/tour/tag-rate'));
+          await fillIssue(page, rated.tag, 'typed before the answer');
+          const type = async (name, value) => {
+            await label(page, name).fill(value);
+            await label(page, name).press('Tab');
+          };
+          await type('ItRate line 1', '6500');
+          await type('Weight row 1', '0.3');
+          await type('Rate row 2', '600');
+          release();
+          await (await answered).finished();
+          const read = async (name) => Number(await label(page, name).inputValue());
+          for (let i = 0; i < 50 && (await read('Rate row 1')) !== 410; i++)
+            await page.waitForTimeout(100);
+          const shown = {};
+          for (const name of [
+            'Weight row 1',
+            'Rate row 1',
+            'ItAmt row 1',
+            'Weight row 2',
+            'Rate row 2',
+            'ItAmt row 2',
+            'ItRate line 1',
+            'OthAmt line 1',
+          ])
+            shown[name] = await read(name);
+          await ctx.shot(page, 'typed-before-the-answer');
+          // OthAmt: 123 + 25 labour + 150.
+          const expected = {
+            'Weight row 1': 0.3,
+            'Rate row 1': 410,
+            'ItAmt row 1': 123,
+            'Weight row 2': 0.25,
+            'Rate row 2': 600,
+            'ItAmt row 2': 150,
+            'ItRate line 1': 6500,
+            'OthAmt line 1': 298,
+          };
+          assert.deepEqual(shown, expected);
+          const response = await saveApproval(page);
+          assert.equal(response.status(), 201, await response.text());
+          const no = String((await response.json()).voucherNo);
+          const stones = await ctx.rows(
+            `SELECT "IT_GWT"::float8 weight,"IT_RATE"::float8 rate,"IT_AMT"::float8 amount FROM "APR_IDTL"
+              WHERE tenant_id=$1 AND "CO_BOOK"='TUR' AND "VCH_NO"=$2 ORDER BY "ISR_NO"`,
+            no,
+          );
+          assert.deepEqual(stones, [
+            { weight: 0.3, rate: 410, amount: 123 },
+            { weight: 0.25, rate: 600, amount: 150 },
+          ]);
+          return {
+            observation: `issue ${no}: ${JSON.stringify(shown)}`,
+            expected,
+            database: { stones },
+            downstream: await tagState(ctx, rated.tag),
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "TOUCH_MAST" WHERE tenant_id=$1 AND "AC_CODE"=$2 AND "AC_IT_CODE"=$3`,
+            ...party,
+          );
+          await rated.cleanup();
+        }
+      },
+    ),
+    C(
       'refusal.unknown-stone-item',
       'T04',
       'refusal',

@@ -966,4 +966,13 @@ describe('V17-01: a reopened Wh Sales row', () => {
     expect(state.issued[0]).toMatchObject(shown);
     expect(state.received[0]).toMatchObject(shown);
   });
+
+  it('keeps a figure stored with more decimals, so a save without a change writes it back', () => {
+    const row = { itCode: 'GR22', pcs: 1, grossWt: 5, netWt: 5, touch: 91.666, silverFine: 1.234 };
+    const state = voucherFromSaved({ lines: [row], receivedLines: [row] } as never);
+    for (const line of [state.issued[0]!, state.received[0]!]) {
+      expect(line).toMatchObject({ grossWt: '5.000', touch: '91.666', silverFine: '1.234' });
+      expect([Number(line.touch), Number(line.silverFine)]).toEqual([91.666, 1.234]);
+    }
+  });
 });

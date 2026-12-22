@@ -20,6 +20,8 @@ import {
   approvalKarigarLess,
   approvalStoneInput,
   approvalTagStones,
+  repriceTagStones,
+  stonesOtherAmount,
   workApprovalStone,
 } from '../lib/approvalStones';
 import { gridColumns, type GridColumnSetup } from '../lib/gridColumnSetup';
@@ -628,24 +630,37 @@ export function ApprovalGrid({
     // B249: the desktop checks the rate master with the row's Mrp and RATE_TYPE as they were before the pick
     // (cols 30 and 58 are written after it, TR_APR_ISU.cs:5113, :5132), then works ItAmt / NetAmt from the rate. The
     // party's own stone rates (TOUCH_MAST) come in the same answer and price the stones again (:5172-5194).
+    // The desktop has both answers before the operator can type, so what was typed while they were on the way stands.
     const prior = lines[row];
     if (priceTag && prior && picked && picked !== 'N') {
       const vchSrno = String(value.VCH_SRNO ?? '');
+      const filled = lineFromTag(prior, value);
+      const pickedOther = Number(applyApprovalStones(filled, stones).otherAmount || 0);
       void priceTag({ tagNo: picked, vchSrno }, { rateType: prior.rateType, mrp: prior.mrp })
         .then((answer) => {
           if (!answer) return;
-          const own = answer.stoneRates && tagStones.length ? answer.stoneRates : null;
-          const priced = own ? approvalTagStones(tagStones, own) : null;
-          if (!answer.fill && !priced) return;
           const same = (line: ApprovalLine | undefined) =>
             line?.tagNo === picked && line.vchSrno === vchSrno;
-          if (priced && same(latest.current[row])) sub.setRowsFor(row, priced);
+          if (!same(latest.current[row])) return;
+          const now =
+            freshStones.current?.line === row
+              ? freshStones.current.rows
+              : latestSub.current.rowsFor(row);
+          const priced = answer.stoneRates
+            ? repriceTagStones(now, stones, answer.stoneRates)
+            : undefined;
+          if (!answer.fill && !priced) return;
+          if (priced) sub.setRowsFor(row, priced);
           change(row, (line) => {
             if (!same(line)) return line;
-            let next = line;
-            if (answer.fill)
-              next = { ...next, rate: answer.rate == null ? '' : String(answer.rate) };
-            if (priced) next = applyApprovalStones(next, priced);
+            const next = { ...line };
+            if (answer.fill && line.rate === filled.rate)
+              next.rate = answer.rate == null ? '' : String(answer.rate);
+            const other = priced ? stonesOtherAmount(priced) : 0;
+            const typedOther = ![pickedOther, stonesOtherAmount(now)].includes(
+              Number(line.otherAmount || 0),
+            );
+            if (other !== 0 && !typedOther) next.otherAmount = other.toFixed(2);
             return work(next, line);
           });
         })
@@ -657,6 +672,8 @@ export function ApprovalGrid({
   };
   const latest = useRef(lines);
   latest.current = lines;
+  const latestSub = useRef(sub);
+  latestSub.current = sub;
   /**
    * U285: after a tag on the last row the desktop adds a row and puts the cursor in its TagNo (TR_APR_ISU.cs:5208-5223);
    * on an earlier row it walks on to the next cell (`break`, then MSG.Col += 1, :5340-5342).

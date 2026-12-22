@@ -223,6 +223,10 @@ describe('TOP-043: amounts, cost, margin and MRP (:6859-7018)', () => {
     });
     // The save sends the same figures.
     expect(lineInput(saved)).toMatchObject({ grossWt: 5, netWt: 5, touch: 92, mrp: 500 });
+    // A figure stored with more decimals than the format goes back as it was.
+    expect(lineInput(fromSaved({ itCode: 'GR22', touch: 91.666 }))).toMatchObject({
+      touch: 91.666,
+    });
   });
 });
 

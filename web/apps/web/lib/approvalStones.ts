@@ -102,6 +102,42 @@ export function approvalTagStones(
 }
 
 /**
+ * The stones of a picked tag when the party's own rates arrive. The desktop reads them before the operator can type
+ * (:5172-5194), so whatever was typed meanwhile stands: a stone of the pick (known by its number) whose item and rate are
+ * still the pick's gets the party's rate and is worked from its cells as they are now; every other stone and cell stays.
+ * `undefined` when no stone takes a rate.
+ */
+export function repriceTagStones(
+  current: readonly SubDetailRow[],
+  picked: readonly SubDetailRow[],
+  rates: Readonly<Record<string, number>>,
+): SubDetailRow[] | undefined {
+  let priced = false;
+  const same = (stone: SubDetailRow, tag: SubDetailRow, fields: readonly SubDetailField[]) =>
+    fields.every((field) => (stone[field] ?? '') === (tag[field] ?? ''));
+  const rows = current.map((stone) => {
+    const tag = stone.isrNo
+      ? picked.find((from) => from.isrNo === stone.isrNo && same(stone, from, ['itCode', 'rate']))
+      : undefined;
+    const own = tag && rates[String(tag.itCode ?? '').trim()];
+    if (!tag || own === undefined) return stone;
+    priced = true;
+    // An untouched stone is worked as the pick works it, a typed one as its left cell does.
+    if (same(stone, tag, APPROVAL_STONE_COLUMNS)) return approvalTagStones([stone], rates)[0]!;
+    const { amount, netAmount } = workApprovalStone({ ...stone, rate: cell(own) });
+    return { ...stone, rate: cell(own), amount, netAmount };
+  });
+  return priced ? rows : undefined;
+}
+
+/** OthAmt as the row's stones give it (:2979-2988); 0 when they give none. */
+export const stonesOtherAmount = (stones: readonly SubDetailRow[]): number =>
+  round(
+    stones.reduce((sum, stone) => sum + n(stone.netAmount), 0),
+    2,
+  );
+
+/**
  * The karigar less weight (col 43) of a row read back or taken from an issue: the desktop does not save the cell
  * (:6158-6240) and fills it only from the row's stones when the cursor enters the row (:7018-7022), so a row without
  * karigar stone weight has none, whatever its tag had.

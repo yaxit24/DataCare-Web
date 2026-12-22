@@ -1,9 +1,9 @@
-import { round } from '@datacare/core';
 import {
   stoneRowFromApi,
   subDetailInputs,
   type SubDetailRow,
 } from '../../../../components/SubDetailGrid';
+import { savedFigure } from '../../../../lib/savedFigure';
 import { withStoneHistory } from './tagOpeningGrid';
 import type { TagColumnView } from './tagOpeningColumns';
 
@@ -359,11 +359,11 @@ export function fromSaved(saved: Record<string, unknown>): Line {
     (line as unknown as Record<string, string>)[key] =
       typeof value !== 'number'
         ? String(value)
-        : value === 0
-          ? ''
-          : decimals === undefined
-            ? String(value)
-            : round(value, decimals).toFixed(decimals);
+        : decimals !== undefined
+          ? savedFigure(value, decimals)
+          : value === 0
+            ? ''
+            : String(value);
   }
   line.vchSrno = Number(saved.vchSrno ?? 0) || undefined;
   line.lbrCodeApplied = line.lbrCode;
