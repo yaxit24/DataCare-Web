@@ -35,12 +35,13 @@ const SOURCES: Record<
     extra: ['AC_GST_TYPE', 'AC_CITY', 'AC_MOBILE', 'AC_STATE'],
   },
   // The item help is itemHelpTx.
-  // OTH_RATE and CON_PRC: the Sales stone grid's ItCode defaults (TR_SALE.cs:8270-8281).
+  // OTH_RATE and CON_PRC: the Sales stone grid's ItCode defaults (TR_SALE.cs:8270-8281). TAG_TYPE and PR_CODE: the Sales
+  // Return clears a tag of another product (TR_SALE_RTN.cs:4137-4179).
   items: {
     table: 'ITEM_MAST',
     code: 'IT_CODE',
     name: 'IT_NAME',
-    extra: ['IT_TYPE', 'RATE_TYPE', 'OTH_RATE', 'CON_PRC'],
+    extra: ['IT_TYPE', 'RATE_TYPE', 'OTH_RATE', 'CON_PRC', 'TAG_TYPE', 'PR_CODE'],
   },
   // MS_ITEM.cs:3410 (GrNameL, GrCodeL, TypeL, TradTypeL; ORDER BY GR_NAME).
   groups: {
@@ -239,16 +240,21 @@ async function partyHelpTx(
 
 /**
  * The voucher grids' item help (TEXT_ENTRY_KeyDown, TR_PURC.cs:10463-10471): ItemNameL, ItCodeL and GroupL, the item's
- * group name, of every item of the company by name. The rows also carry the type-ahead's fields.
+ * group name, of every item of the company by name. The rows also carry the type-ahead's fields. The items a Sales Return
+ * hands out without a tag leave out BULK_SALE 'N' (`form: 'return-given'`, TR_SALE_RTN.cs:8338-8357).
  */
-async function itemHelpTx(tx: any, coCode: string): Promise<Record<string, unknown>[]> {
+async function itemHelpTx(
+  tx: any,
+  coCode: string,
+  form?: string,
+): Promise<Record<string, unknown>[]> {
   const rows: any[] = await tx.$queryRawUnsafe(
-    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",
+    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",i."TAG_TYPE",i."PR_CODE",
             (SELECT g."GR_NAME" FROM "GROUP_MAST" g
               WHERE g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
               ORDER BY g.row_id LIMIT 1) AS "GR_NAME"
        FROM "ITEM_MAST" i
-      WHERE i."CO_CODE"=$1
+      WHERE i."CO_CODE"=$1${form === 'return-given' ? ` AND i."BULK_SALE"<>'N'` : ''}
       ORDER BY i."IT_NAME",i."IT_CODE"`,
     coCode,
   );
@@ -257,6 +263,8 @@ async function itemHelpTx(tx: any, coCode: string): Promise<Record<string, unkno
     name: r.IT_NAME,
     IT_TYPE: r.IT_TYPE,
     RATE_TYPE: r.RATE_TYPE,
+    TAG_TYPE: r.TAG_TYPE,
+    PR_CODE: r.PR_CODE,
     group: text(r.GR_NAME),
   }));
 }
@@ -608,7 +616,9 @@ export async function lookup(
       }),
     );
   if (help && entity === 'items')
-    return withTxBudget(prisma, tenantId, 'read', (tx: any) => itemHelpTx(tx, coCode));
+    return withTxBudget(prisma, tenantId, 'read', (tx: any) =>
+      itemHelpTx(tx, coCode, options.form),
+    );
   const n = help ? 'ALL' : (lookupRowLimit(limit) ?? 'ALL');
   const order = (help ? (s.help ?? [s.code]) : [s.code]).map(q).join(',');
   const t = `%${(term || '').trim()}%`;

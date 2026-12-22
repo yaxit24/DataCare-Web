@@ -1,27 +1,46 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { get, post, put, del, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
-import {
-  billNoForSave,
-  derivedCellsToClear,
-  editedLinePayload,
-  savedLineCells,
-} from '../../../../lib/saleReturnEdit';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { companyFlag, companySetting, useCompanySettings } from '../../../../lib/companySettings';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
 import { HelpDialog } from '../../../../components/HelpDialog';
-import type { HelpColumn } from '../../../../lib/msHelp';
 import { VoucherList } from '../../../../components/VoucherList';
-import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
-import { useGridKeyboard } from '../../../../components/GridKeyboard';
-import { SaleReturnSavedPanel } from '../../../../components/SaleReturnSavedPanel';
+import { SaleReturnTenders, type ReturnTender } from '../../../../components/SaleReturnTenders';
+import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import {
-  saleReturnAmountType,
-  saleReturnLinePreview,
-} from '../../../../lib/salesReturnCalculation';
+  focusReceivedCell,
+  SaleReturnReceivedGrid,
+} from '../../../../components/SaleReturnReceivedGrid';
+import {
+  BILL_LINE_HELP_COLUMNS,
+  billLineHelpRow,
+  SALE_BILL_HELP_COLUMNS,
+  saleBillHelpRow,
+  type BillLineHelpRow,
+  type SaleBillRow,
+} from '../../../../lib/saleReturnBills';
+import {
+  blankReceivedLine,
+  importedLine,
+  leaveReceivedCell,
+  pickedBillLine,
+  receivedLinePayload,
+  returnLabourCode,
+  savedReceivedLine,
+  type ReceivedLine,
+} from '../../../../lib/saleReturnReceived';
+import { tenderOutstanding } from '../../../../components/TenderPanel';
+import type { GridColumnSetup } from '../../../../lib/gridColumnSetup';
+import { balanceLabel } from '../../../../lib/acBalance';
+import { estimateBankLocked } from '../../../../lib/saleEntryRules';
+import { useMasterName } from '../../../../lib/useMasterName';
+import { weekdayOf } from '../../../../lib/contraKeys';
+import { saleReturnRowSaved, type SaleReturnGridRules } from '@datacare/core';
+import { SaleReturnSavedPanel } from '../../../../components/SaleReturnSavedPanel';
+import { saleReturnAmountType } from '../../../../lib/salesReturnCalculation';
 import {
   blankIssuedLine,
   issuedLineCounts,
@@ -33,11 +52,6 @@ import {
 } from '../../../../lib/saleReturnIssued';
 import { SaleReturnIssuedGrid } from '../../../../components/SaleReturnIssuedGrid';
 import { SaleReturnSettlementGrid } from '../../../../components/SaleReturnSettlementGrid';
-import {
-  ExtendedBodyCells,
-  ExtendedHeaderCells,
-  GridModeToggle,
-} from '../../../../components/ExtendedGrid';
 import { openDocument } from '../../../../lib/openDocument';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
@@ -58,289 +72,17 @@ const NO_PRINT_RIGHTS = 'You Have No Print Rights.....'; // TR_SALE_RTN.cs:15174
 const returnPrintUrl = (coBook: string, coYear: string, vchNo: string, copy?: string) =>
   `/api/sales-returns/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&format=html${copy ? `&copy=${copy}` : ''}`;
 
-interface Line {
-  itCode: string;
-  tagNo: string;
-  pcs: string;
-  grossWt: string;
-  netWt: string;
-  touch: string;
-  rate: string;
-  making: string;
-  ghtWt: string;
-  westPct: string;
-  fineWt: string;
-  metalAmount: string;
-  labourPct: string;
-  labourFixed: string;
-  otherAmount: string;
-  huid: string;
-  designNo: string;
-  itmSize: string;
-  tblCode: string;
-  mrp: string;
-  ghtPct: string;
-  itemLot: string;
-  remark: string;
-  discountPct: string;
-  /** G115: column 26 LDiscAmt; LDisc% recomputes it from the labour (TR_SALE_RTN.cs:5022-5025). */
-  discountAmount: string;
-  rateWith: string;
-  rateType: string;
-  tagCost: string;
-  tagLabourPct: string;
-  tagLabourRate: string;
-  tagLabourAmount: string;
-  tagOtherAmount: string;
-  karigarName: string;
-  employeeCode: string;
-  prCode: string;
-  designImageId: string;
-  hallmarkId2: string;
-  hallmarkId3: string;
-  hallmarkId4: string;
-  hallmarkIdWt: string;
-  hallmarkId2Wt: string;
-  hallmarkId3Wt: string;
-  hallmarkId4Wt: string;
-  /** B222: the LType of an imported or reopened line (G/N/K/P); blank = Making/g on net weight ('per_gram'). */
-  labourCode: string;
-  /** WP-27: the stored input of a reopened line; the grid's cells overlay it on save. */
-  saved?: Record<string, unknown>;
+const NO_RIGHTS = 'You Have No Rights.....'; // TR_SALE_RTN.cs:12188-12207, :14946-14950
+const n = (v: unknown) => Number(v || 0);
+/** The parties whose name is typed: 00045 (TR_SALE_RTN.cs:16335-16343), WALKIN in a company the web provisioned. */
+const typedName = (acCode: string) => ['00045', 'WALKIN'].includes(acCode.trim().toUpperCase());
+/** The form turns letters into capitals and drops the apostrophe (KeyPress, TR_SALE_RTN.cs:10451-10462). */
+const typed = (value: string) => value.toUpperCase().replaceAll("'", '');
+
+function failure(e: unknown, fallback: string): string {
+  if (!(e instanceof ApiError)) return fallback;
+  return e.status === 403 ? NO_RIGHTS : e.body?.message || e.body?.error || fallback;
 }
-const extendedLineFields: Array<[keyof Line, string]> = [
-  ['ghtWt', 'GhtWt'],
-  ['westPct', 'West%'],
-  ['fineWt', 'Fine'],
-  ['metalAmount', 'ItAmt'],
-  ['labourPct', 'Lbr%'],
-  ['labourFixed', 'LbrFix'],
-  ['otherAmount', 'OthAmt'],
-  ['huid', 'HmId'],
-  ['designNo', 'Design'],
-  ['itmSize', 'Size'],
-  ['tblCode', 'Counter'],
-  ['mrp', 'RtnMrp'],
-  ['ghtPct', 'Ght%'],
-  ['itemLot', 'ItmLot'],
-  ['remark', 'Remark'],
-  ['discountPct', 'LDisc%'],
-  ['discountAmount', 'LDiscAmt'],
-  ['rateWith', 'RtWith'],
-  ['rateType', 'RateType'],
-  ['tagCost', 'TagCost'],
-  // Desktop TR_SALE_RTN MSG_PR tag-labour columns (c29-c32); the writer stores TAG_LBR_*/TAG_OTH_AMT.
-  ['tagLabourPct', 'Tag%'],
-  ['tagLabourRate', 'TagLRate'],
-  ['tagLabourAmount', 'TagLAmt'],
-  ['tagOtherAmount', 'TagOtAmt'],
-  ['karigarName', 'KrCode'],
-  ['employeeCode', 'EmpCod'],
-  ['prCode', 'PrCost'],
-  ['designImageId', 'Image'],
-  ['hallmarkId2', 'HmId2'],
-  ['hallmarkId3', 'HmId3'],
-  ['hallmarkId4', 'HmId4'],
-  ['hallmarkIdWt', 'HmIdWt'],
-  ['hallmarkId2Wt', 'HmId2Wt'],
-  ['hallmarkId3Wt', 'HmId3Wt'],
-  ['hallmarkId4Wt', 'HmId4Wt'],
-];
-
-const NUMERIC_EXTENDED = new Set<string>([
-  'ghtWt',
-  'westPct',
-  'fineWt',
-  'metalAmount',
-  'labourPct',
-  'labourFixed',
-  'otherAmount',
-  'mrp',
-  'ghtPct',
-  'discountPct',
-  'discountAmount',
-  'tagCost',
-  'tagLabourPct',
-  'tagLabourRate',
-  'tagLabourAmount',
-  'tagOtherAmount',
-  'hallmarkIdWt',
-  'hallmarkId2Wt',
-  'hallmarkId3Wt',
-  'hallmarkId4Wt',
-]);
-
-const blank = (): Line => ({
-  itCode: '', // desktop grids start empty; a demo default posts to the wrong item
-  tagNo: '',
-  pcs: '1',
-  grossWt: '',
-  netWt: '',
-  touch: '',
-  rate: '',
-  making: '',
-  ghtWt: '',
-  westPct: '',
-  fineWt: '',
-  metalAmount: '',
-  labourPct: '',
-  labourFixed: '',
-  otherAmount: '',
-  huid: '',
-  designNo: '',
-  itmSize: '',
-  tblCode: '',
-  mrp: '',
-  ghtPct: '',
-  itemLot: '',
-  remark: '',
-  discountPct: '',
-  discountAmount: '',
-  rateWith: '',
-  rateType: '',
-  tagCost: '',
-  tagLabourPct: '',
-  tagLabourRate: '',
-  tagLabourAmount: '',
-  tagOtherAmount: '',
-  karigarName: '',
-  employeeCode: '',
-  prCode: '',
-  designImageId: '',
-  hallmarkId2: '',
-  hallmarkId3: '',
-  hallmarkId4: '',
-  hallmarkIdWt: '',
-  hallmarkId2Wt: '',
-  hallmarkId3Wt: '',
-  hallmarkId4Wt: '',
-  labourCode: '',
-});
-/** The keys the grid owns (WP-27 edit: everything else of a reopened line is carried from `saved`). */
-const GRID_KEYS = [
-  'itCode',
-  'tagNo',
-  'pcs',
-  'grossWt',
-  'netWt',
-  'touch',
-  'rate',
-  ...extendedLineFields.map(([key]) => key as string),
-];
-const n = (v: string) => Number(v || 0);
-const LABOUR_CODES = ['G', 'N', 'K', 'P'];
-
-/**
- * B222: a sold line as tIsuNo_KeyDown copies it into the Receive grid (TR_SALE_RTN.cs:16562-16641): the item name as the
- * line's remark (column 3, saved as ITM_REMARK), counter, design, size, hallmark id, weights, the karigar touch, wastage
- * and fine (:16584-16594), the sold amounts, the labour type and rate (also the tag labour columns 31-33), MRP, tag cost,
- * rate type, product and karigar. Its item type is also its tag type (column 54, :16626). The grid re-prices the line
- * when a weight, touch or rate is edited, as the desktop does (derivedCellsToClear).
- */
-function importedLine(l: any): Line {
-  const cell = (value: unknown) =>
-    value == null || value === '' || Number(value) === 0 ? '' : String(value);
-  const text = (value: unknown) => String(value ?? '').trim();
-  const code = text(l.labourCode).toUpperCase();
-  const itType = text(l.itType);
-  return {
-    ...blank(),
-    itCode: text(l.IT_CODE),
-    // An imported line keeps the sold line's tag, 'N' for loose stock (TR_SALE_RTN.cs:3917, :10436): a blank cell
-    // would make it a new tag (B214).
-    tagNo: text(l.TAG_NO) || 'N',
-    pcs: String(l.pcs || 1),
-    grossWt: cell(l.grossWt),
-    netWt: cell(l.netWt),
-    touch: cell(l.karigarTouch),
-    westPct: cell(l.karigarWestPct),
-    fineWt: cell(l.karigarFine),
-    ghtWt: cell(l.ghtWt),
-    ghtPct: cell(l.ghtPct),
-    rate: cell(l.rate),
-    metalAmount: cell(l.metalAmount),
-    making: cell(l.labourRate),
-    labourCode: LABOUR_CODES.includes(code) ? code : '',
-    labourPct: cell(l.labourPct),
-    otherAmount: cell(l.otherAmount),
-    tagLabourRate: cell(l.labourRate),
-    tagLabourAmount: cell(l.labourAmount),
-    tagOtherAmount: cell(l.otherAmount),
-    remark: text(l.itemName),
-    tblCode: text(l.tblCode),
-    designNo: text(l.designNo),
-    itmSize: text(l.itmSize),
-    huid: text(l.huid),
-    mrp: cell(l.mrp),
-    // G115: the sold line's LDisc% / LDiscAmt (TR_SALE_RTN.cs:16603-16604).
-    discountPct: cell(l.discountPct),
-    discountAmount: cell(l.discountAmount),
-    tagCost: cell(l.tagCost),
-    rateType: text(l.rateType),
-    prCode: text(l.prCode),
-    karigarName: text(l.karigarName),
-    designImageId: text(l.designImageId),
-    // Columns the grid has no cell for ride with the line, as a reopened line's stored input does.
-    saved: {
-      otherWt: Number(l.otherWt || 0),
-      oldSrNo: Number(l.OLD_SRNO || l.SR_NO || 0) || undefined,
-      itType: itType || undefined,
-      tagType: itType || undefined,
-      style: text(l.style) || undefined,
-    },
-  };
-}
-
-/**
- * B261: the Receive grid's F1 pick of one line of the original bill (NextDm TR_SALE_RTN.cs:3872-3960). It copies the sold
- * SL_DETL line as the Import does (importedLine), except that the touch, wastage and fine are the sale's own ITM_TOUCH /
- * ITM_WEST_PRC / ITM_FINE (columns 16-18, :3920-3926), not the karigar columns the whole-bill Import takes.
- */
-function pickedBillLine(l: any): Line {
-  const cell = (value: unknown) =>
-    value == null || value === '' || Number(value) === 0 ? '' : String(value);
-  return {
-    ...importedLine(l),
-    touch: cell(l.touch),
-    westPct: cell(l.westPct),
-    fineWt: cell(l.fine),
-  };
-}
-
-/** One row of the bill-line help: SL_DETL lines of the bill whose tag is on no return of it (TR_SALE_RTN.cs:3876). */
-interface BillLineHelpRow extends Record<string, unknown> {
-  tagNo: string;
-  itName: string;
-  grossWt: string;
-  netWt: string;
-  rate: string;
-  labourRate: string;
-  itCode: string;
-  vchSrno: string;
-  line: any;
-}
-/** The help's columns: TagNoL 100, ItNameL 170, ItmGwtW 100, ItmNwtW 100, RateR 110, LbrRateR 100, ItCodeL / VchSrnoM hidden (:3878-3886). */
-const BILL_LINE_HELP_COLUMNS: HelpColumn[] = [
-  { key: 'tagNo', name: 'TagNoL', width: 100 },
-  { key: 'itName', name: 'ItNameL', width: 170 },
-  { key: 'grossWt', name: 'ItmGwtW', width: 100 },
-  { key: 'netWt', name: 'ItmNwtW', width: 100 },
-  { key: 'rate', name: 'RateR', width: 110 },
-  { key: 'labourRate', name: 'LbrRateR', width: 100 },
-  { key: 'itCode', name: 'ItCodeL', width: 0 },
-  { key: 'vchSrno', name: 'VchSrnoM', width: 0 },
-];
-const billLineHelpRow = (l: any): BillLineHelpRow => ({
-  tagNo: String(l.TAG_NO ?? '').trim(),
-  itName: String(l.itemName ?? '').trim(),
-  grossWt: Number(l.grossWt || 0).toFixed(3),
-  netWt: Number(l.netWt || 0).toFixed(3),
-  rate: Number(l.rate || 0).toFixed(2),
-  labourRate: Number(l.labourRate || 0).toFixed(2),
-  itCode: String(l.IT_CODE ?? '').trim(),
-  vchSrno: String(l.VCH_SRNO ?? '').trim(),
-  line: l,
-});
 
 export default function SaleReturnPage() {
   const [mode, setMode] = useState<'new' | 'saved'>('new');
@@ -379,54 +121,55 @@ export default function SaleReturnPage() {
 
 function LegacySaleReturnForm() {
   const router = useRouter();
-  const { coYear, lcCode } = useBusinessScope();
+  const { coCode, coYear, lcCode } = useBusinessScope();
+  const scopeQuery = new URLSearchParams({ coCode, lcCode, coYear }).toString();
   const roundingPolicy = useRoundingPolicy();
   // G11: per-gram labour is on (net + ghat) unless the company sets LBR_WITH_GHT='N' (blank default Y).
   const companySettings = useCompanySettings();
   const labourWithGhat = companyFlag(companySettings, 'LBR_WITH_GHT', 'Y');
   const amountType = saleReturnAmountType(companySetting(companySettings, 'SL_AMT_TYPE'));
   // CO_SET.LBR_TYPE: the LType a new row of the items-given grid starts with (G202).
-  const companyLabourCode = ((code) => (['G', 'N', 'K', 'P'].includes(code) ? code : ''))(
-    String(companySetting(companySettings, 'LBR_TYPE') ?? '')
-      .trim()
-      .toUpperCase(),
-  );
+  const companyLabourCode = returnLabourCode(companySetting(companySettings, 'LBR_TYPE'));
+  // The defaults of both grids and the employee of the user (TR_SALE_RTN.cs:3734-3748, :5930-5945, :9978-9980).
+  const [entry, setEntry] = useState<{
+    employee: { empCode: string; empName: string } | null;
+    givenColumns: GridColumnSetup[];
+    receivedColumns: GridColumnSetup[];
+  }>({ employee: null, givenColumns: [], receivedColumns: [] });
+  const [setupRead, setSetupRead] = useState(false);
+  const rules: SaleReturnGridRules = {
+    amountType,
+    fineShown: !entry.receivedColumns.some((c) => c.hidden && c.name.toUpperCase() === 'FINE'),
+    labourWithGhat,
+    labourRateFromAmount: companyFlag(companySettings, 'LBR_RATE_GEN', 'N'),
+    policy: roundingPolicy,
+  };
   const [coBook, setCoBook] = useState('');
   const [acCode, setAcCode] = useState('');
   const [acName, setAcName] = useState('');
+  const [bookTypes, setBookTypes] = useState<Record<string, string>>({}); // BOOK_DATA.BOOK_TYPE by book
   const [billNo, setBillNo] = useState('');
   const [interState, setInterState] = useState(false);
   // The original sale's book, chosen from the configured SALES books (G05). It used to be a free-text box
   // defaulting to the literal 'SAL', which a desktop-shaped company does not have.
   const [origBook, setOrigBook] = useState('');
-  const [tender, setTender] = useState<Tender>({});
-  const [lines, setLines] = useState<Line[]>([blank()]);
+  const [origYear, setOrigYear] = useState(coYear);
+  const [description, setDescription] = useState('');
+  const [tender, setTender] = useState<ReturnTender>({});
+  const newLine = () => blankReceivedLine(companyLabourCode);
+  const [lines, setLines] = useState<ReceivedLine[]>(() => [blankReceivedLine()]);
   // G202: the items handed out on the same voucher (the desktop's top grid), netted against the returned lines.
   const [issued, setIssued] = useState<IssuedLine[]>(() => [blankIssuedLine()]);
-  const [fullGrid, setFullGrid] = useState(false);
-  // Desktop grids are keyboard-driven: arrows move between cells, Enter advances and
-  // appends a row at the end, Ctrl/Cmd+D removes one (TR_SALE.cs:12250-12320).
-  const handleGridKey = useGridKeyboard({
-    rowCount: lines.length,
-    onAppendRow: () => setLines((rows) => [...rows, blank()]),
-    onRemoveRow: (row) => {
-      setLines((rows) =>
-        rows.length === 1 ? [blank()] : rows.filter((_, index) => index !== row),
-      );
-      return true;
-    },
-    onEscape: () => {},
-  });
   const [result, setResult] = useState<any>(null);
   // TR_SALE_RTN.cs:2647 "Employee" (tEmpCode), stored as EMP_CODE (:12877).
   const [empCode, setEmpCode] = useState('');
+  const empName = useMasterName('employees', empCode);
   // WP-27: a saved return opened into this form is saved back as an edit (PUT with its version).
   const [openVch, setOpenVch] = useState('');
   const [savedVch, setSavedVch] = useState<number | undefined>();
   const [editing, setEditing] = useState<{
     vchNo: string;
     version: string;
-    billNo?: string;
   } | null>(null);
   // TR_SALE_RTN.cs:2345 "Vch Date"; CLEAR_DATA sets it to today (:9969, B40) and a reopened return keeps its stored
   // date (:10104, :12607).
@@ -434,9 +177,15 @@ function LegacySaleReturnForm() {
   const [err, setErr] = useState('');
   const printGate = usePrintGate('Sales/Sales Return', setErr); // TR_SALE_RTN.cs:15045-15052
   const [busy, setBusy] = useState(false);
+  // LOpAmt of the party, and the stored time of a reopened voucher, before which it is read.
+  const [opening, setOpening] = useState(0);
+  const [savedTime, setSavedTime] = useState('');
+  const [typedTax, setTypedTax] = useState<{ text: string; net: number; pct: number } | null>(null);
   // U20: the Print Menu shown after a save, for the voucher just saved.
   const [printMenu, setPrintMenu] = useState<string | null>(null);
   const partyField = useRef<HTMLDivElement>(null);
+  const employeeField = useRef<HTMLDivElement>(null);
+  const saveBar = useRef<HTMLDivElement>(null);
   // B211: a new return opens with GST code 10 only on a tax-invoice book, else with no tax (TR_SALE_RTN.cs:10017-10031);
   // the operator picks a tax by name from the list (:16195-16256). The code travels with the rate (B113).
   const tax = useSaleTax({ coBook, coYear, lcCode }, !editing, setErr, '/sales-returns/taxes');
@@ -444,47 +193,77 @@ function LegacySaleReturnForm() {
   // B38: Vch No holds the book's next number as its value, on open and after every save (CLEAR_DATA, TR_SALE_RTN.cs:9955-9990).
   const next = useSaleNextNumber(coBook, editing?.vchNo ?? '', savedVch, setOpenVch, 'SL_DATA');
 
+  // EMP_AS_USER: a new voucher opens with the logged-in user's employee (:9978-9980).
+  const ownEmployee = companyFlag(companySettings, 'EMP_AS_USER', 'N')
+    ? (entry.employee?.empCode ?? '')
+    : '';
+  useEffect(() => {
+    if (!coYear) return;
+    get<typeof entry>(`/sales-returns/entry-helps?${scopeQuery}`)
+      .then((answer) => {
+        setEntry(answer);
+        setSetupRead(true);
+      })
+      .catch((e) => setErr(failure(e, 'the grid setup could not be read; open the form again')));
+  }, [coYear, scopeQuery]);
+  useEffect(() => {
+    if (!setupRead || !companySettings || editing) return;
+    setEmpCode((code) => code || ownEmployee);
+    // The untouched first row takes the company's LType once the settings are read.
+    setLines((rows) =>
+      rows.length === 1 && !rows[0]!.itCode && !rows[0]!.netAmount
+        ? [{ ...rows[0]!, labourCode: companyLabourCode || 'G' }]
+        : rows,
+    );
+    // Once, when the settings arrive; resetForm does it for the vouchers after.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setupRead, companySettings]);
+
   /** TR_SALE_RTN CLEAR_DATA (:9955-9990): a blank new voucher dated today; the selected books stay. */
   function resetForm() {
     setAcCode('');
     setAcName('');
     setBillNo('');
+    setOrigYear(coYear);
+    setDescription('');
     tax.reset();
     setInterState(false);
     setTender({});
-    setLines([blank()]);
+    setLines([newLine()]);
     setIssued([blankIssuedLine()]);
-    setEmpCode('');
+    setEmpCode(ownEmployee);
     next.reset('');
     setEditing(null);
     setVchDate(today());
+    setSavedTime('');
+    setTypedTax(null);
   }
-
-  // A changed weight or rate drops a reopened line's stored amount/fine so the server re-prices it (WP-27).
-  const setLine = (i: number, k: keyof Line, v: string) =>
-    setLines((ls) =>
-      ls.map((l, j) =>
-        j === i
-          ? {
-              ...l,
-              ...Object.fromEntries(derivedCellsToClear(k).map((key) => [key, ''])),
-              [k]: v,
-            }
-          : l,
-      ),
-    );
 
   // B261: the F1 help over the bill's unreturned lines, for one row of the Receive grid.
   const [billHelp, setBillHelp] = useState<{ row: number; rows: BillLineHelpRow[] } | null>(null);
+  const [bills, setBills] = useState<SaleBillRow[] | null>(null);
+  const billPath = (bill = { vchNo: billNo.trim(), coBook: origBook, year: origYear }) =>
+    `/sales-returns/import?vchNo=${encodeURIComponent(bill.vchNo)}&coBook=${encodeURIComponent(bill.coBook)}&billYear=${encodeURIComponent(bill.year)}`;
+  const billField = useRef<HTMLInputElement>(null);
+  /** BtnIsuNo_Click (:16585-16604): the sales bills of every year; the pick gives the number, year and book. */
+  async function openBillHelp() {
+    try {
+      setBills(
+        (await get<{ rows: SaleBillRow[] }>(`/sales-returns/bills?${scopeQuery}`)).rows.map(
+          saleBillHelpRow,
+        ),
+      );
+    } catch (e) {
+      setErr(failure(e, 'the sale bills could not be read'));
+    }
+  }
   /** The lines of the original bill not yet on a return of it (`remaining`, TR_SALE_RTN.cs:3876). */
   async function unreturnedBillLines(): Promise<any[]> {
-    const d: any = await get(
-      `/sales-returns/import?vchNo=${encodeURIComponent(billNo.trim())}&coBook=${encodeURIComponent(origBook)}&remaining=1`,
-    );
+    const d: any = await get(`${billPath()}&remaining=1`);
     return d.lines || [];
   }
   const fillRowFromBill = (row: number, sold: any) =>
-    setLines((ls) => ls.map((x, j) => (j === row ? pickedBillLine(sold) : x)));
+    setLines((ls) => ls.map((x, j) => (j === row ? pickedBillLine(sold, rules) : x)));
   /**
    * B261, TR_SALE_RTN.cs:3872-3874: F1 in the item column (column 1) of the Receive grid, with the bill chosen and the cell
    * blank, lists the bill's unreturned lines; a pick fills the row from its sale line (:3901-3966). Elsewhere F1 is the
@@ -495,11 +274,7 @@ function LegacySaleReturnForm() {
     try {
       setBillHelp({ row, rows: (await unreturnedBillLines()).map(billLineHelpRow) });
     } catch (e) {
-      setErr(
-        e instanceof ApiError
-          ? e.body?.message || e.body?.error || 'bill lines could not be read'
-          : 'bill lines could not be read',
-      );
+      setErr(failure(e, 'bill lines could not be read'));
     }
   }
   /**
@@ -525,19 +300,20 @@ function LegacySaleReturnForm() {
       }
     }
     setLines((ls) =>
-      ls.map((x, j) =>
-        j === row
-          ? {
-              ...x,
-              tagNo: String(r.code),
-              itCode: String(r.name || x.itCode),
-              netWt: String(r.ITM_NWT ?? x.netWt),
-              grossWt: String(r.ITM_GWT ?? x.grossWt),
-              touch: String(r.ITM_TOUCH ?? x.touch),
-              rate: String(r.ITM_RATE ?? x.rate),
-            }
-          : x,
-      ),
+      ls.map((x, j) => {
+        if (j !== row) return x;
+        const cell = (value: unknown, now: string) => (value == null ? now : String(value));
+        const at: ReceivedLine = {
+          ...x,
+          tagNo: String(r.code),
+          itCode: String(r.name || x.itCode),
+          tagItem: String(r.name || x.itCode).trim(),
+          grossWt: cell(r.ITM_GWT, x.grossWt),
+          netWt: cell(r.ITM_NWT, x.netWt),
+          touch: cell(r.ITM_TOUCH, x.touch),
+        };
+        return leaveReceivedCell(at, 'rate', cell(r.ITM_RATE, x.rate), rules);
+      }),
     );
   }
 
@@ -551,21 +327,32 @@ function LegacySaleReturnForm() {
     }
     setErr('');
     try {
-      const d: any = await get(
-        `/sales-returns/import?vchNo=${encodeURIComponent(billNo.trim())}&coBook=${encodeURIComponent(origBook)}${remaining ? '&remaining=1' : ''}`,
-      );
+      const d: any = await get(`${billPath()}${remaining ? '&remaining=1' : ''}`);
       setAcCode(d.acCode || '');
       setAcName(d.acName || '');
       // B211: the import keeps the voucher's tax (tIsuNo_KeyDown, TR_SALE_RTN.cs:16521-16709).
       setInterState(!!d.interState);
-      const ls: Line[] = (d.lines || []).map((l: any) => importedLine(l));
-      setLines(ls.length ? ls : [blank()]);
+      const ls: ReceivedLine[] = (d.lines || []).map(importedLine);
+      setLines(ls.length ? ls : [newLine()]);
     } catch (e) {
-      setErr(
-        e instanceof ApiError
-          ? e.body?.message || e.body?.error || 'import failed'
-          : 'import failed',
-      );
+      setErr(failure(e, 'import failed'));
+      const reason = failure(e, '');
+      if (reason === 'original bill not found')
+        void openBillHelp(); // :16422-16425
+      else if (reason.startsWith('This Sales Bill Is All ready Import'))
+        await partyOfReturnedBill();
+    }
+  }
+  /** :16413-16416: a bill already returned still gives its party, and the cursor goes to the party box. */
+  async function partyOfReturnedBill() {
+    try {
+      const d: any = await get(`${billPath()}&remaining=1`);
+      setAcCode(d.acCode || '');
+      setAcName(d.acName || '');
+      setInterState(!!d.interState);
+      partyField.current?.querySelector('input')?.focus();
+    } catch {
+      // The import's own message stands.
     }
   }
 
@@ -594,7 +381,15 @@ function LegacySaleReturnForm() {
       setAcName(d.acName || '');
       setEmpCode(d.empCode || '');
       setVchDate(d.vchDate || '');
+      setSavedTime(d.vchTime || '');
+      setTypedTax(
+        n(d.taxRatePct) !== 0
+          ? { text: String(d.totals?.tax ?? 0), net: n(d.settlementNet), pct: n(d.taxRatePct) }
+          : null,
+      );
       setBillNo(d.origVchNo || '');
+      setOrigYear(d.origYear || coYear);
+      setDescription(d.description || '');
       // A free-standing return has no original book; keep the selector's own choice.
       if (d.origBook) setOrigBook(d.origBook);
       tax.load({ taxCode: d.taxCode, taxRatePct: d.taxRatePct });
@@ -606,35 +401,30 @@ function LegacySaleReturnForm() {
         upiAmt: d.upiAmt || '',
         kasar: d.kasar || '',
         bankAc: d.bankAc || '',
+        cardAc: d.cardAc || '',
+        chequeNo: d.chequeNo || '',
       });
-      const ls: Line[] = (d.lines || []).map((saved: Record<string, unknown>) => {
-        // B222: a G or K line comes back with its LType and rate (saleReturnReopen.ts), shown in Making/g.
-        const code = String(saved.labourType ?? '');
-        return {
-          ...blank(),
-          ...savedLineCells(saved, GRID_KEYS),
-          ...(LABOUR_CODES.includes(code)
-            ? { making: String(saved.labourRate ?? ''), labourCode: code }
-            : {}),
-          saved,
-        };
-      });
-      setLines(ls.length ? ls : [blank()]);
+      const ls: ReceivedLine[] = (d.lines || []).map(savedReceivedLine);
+      setLines(ls.length ? ls : [newLine()]);
       // G202: the items given, reloaded into the top grid with their stored amounts (DISPLAY_DATA).
       const given: IssuedLine[] = (d.issuedLines || []).map(issuedLineFromSaved);
       setIssued(given.length ? given : [blankIssuedLine()]);
       setEditing({
         vchNo: String(d.voucherNo),
         version: String(d.version),
-        billNo: d.billNo,
       });
       setOpenVch(String(d.voucherNo));
       return true;
     } catch (e) {
       setEditing(null);
-      setErr(
-        e instanceof ApiError ? e.body?.message || e.body?.error || 'open failed' : 'open failed',
-      );
+      const reason = failure(e, 'open failed');
+      // DISPLAY_DATA finds no voucher: a new entry, cursor in the date (:10429-10432). The web gives it the next number.
+      if (reason.startsWith('sales return voucher not found')) {
+        resetForm();
+        numberKeys.dateRef.current?.focus();
+        return true;
+      }
+      setErr(reason);
       return false;
     }
   }
@@ -649,9 +439,7 @@ function LegacySaleReturnForm() {
     fresh: resetForm,
   });
 
-  const calc = (line: Line) =>
-    saleReturnLinePreview(line, roundingPolicy, amountType, labourWithGhat);
-  const lineNet = lines.reduce((sum, line) => sum + calc(line).net, 0);
+  const lineNet = lines.reduce((sum, line) => sum + n(line.netAmount), 0);
   // G202: a new row of the items-given grid starts with the company's LType (CO_SET.LBR_TYPE).
   const issuedLines = issued.map((line) =>
     line.labourCode ? line : { ...line, labourCode: companyLabourCode },
@@ -660,24 +448,54 @@ function LegacySaleReturnForm() {
     issuedLinePreview(line, roundingPolicy, amountType, labourWithGhat),
   );
   // BILL_TOTAL (TR_SALE_RTN.cs:16381-16429): the two grids netted into Payment or Received, the writer's function.
-  const settlement = settlementPreview(
-    {
-      issuedNet: issuedLines.reduce(
-        (sum, line, index) => sum + (issuedLineCounts(line) ? issuedPreviews[index]!.net : 0),
-        0,
-      ),
-      returnedNet: lineNet,
-      taxRatePct: n(tax.pct),
-      interState,
-    },
-    roundingPolicy,
+  const totals = {
+    issuedNet: issuedLines.reduce(
+      (sum, line, index) => sum + (issuedLineCounts(line) ? issuedPreviews[index]!.net : 0),
+      0,
+    ),
+    returnedNet: lineNet,
+    taxRatePct: n(tax.pct),
+    interState,
+  };
+  const worked = settlementPreview(totals, roundingPolicy);
+  // The Sale Tax cell typed over (:15888-15894) stands until the net or the rate changes (OldNetAmt, OldTaxPrc).
+  const taxAmount =
+    worked.side === 'payment' &&
+    typedTax &&
+    typedTax.net === worked.net &&
+    typedTax.pct === n(tax.pct)
+      ? typedTax.text
+      : undefined;
+  const settlement =
+    taxAmount === undefined
+      ? worked
+      : settlementPreview({ ...totals, taxAmount: n(taxAmount) }, roundingPolicy);
+
+  const locked = estimateBankLocked(
+    companyFlag(companySettings, 'ESTMATE_BANK_LOCK', 'N'),
+    bookTypes[coBook],
   );
+  const outstanding = tenderOutstanding(settlement.total, tender);
+  const focusGiven = () =>
+    document
+      .querySelector<HTMLInputElement>('[data-testid="sale-return-issued"] tbody input')
+      ?.focus();
+  const focusEmployee = () => employeeField.current?.querySelector('input')?.focus();
+  const focusTenders = () =>
+    document
+      .querySelector<HTMLInputElement>('[data-testid="sale-return-tenders"] input:not([readonly])')
+      ?.focus();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr('');
     setResult(null);
     setPrintMenu(null);
+    if (!openVch.trim()) {
+      setErr('Please Insert VchNo and try'); // :12210-12222
+      document.getElementById('sale-return-vch-no')?.focus();
+      return;
+    }
     // B40: the desktop date box always holds a date (CLEAR_DATA :9969); a cleared or half-typed box is refused with
     // SetDate's own text (DC_Main.cs:1561-1683) instead of saving under another day.
     if (!vchDate) {
@@ -693,12 +511,16 @@ function LegacySaleReturnForm() {
         acCode,
         empCode: empCode.trim() || undefined,
         acName: acName || undefined,
-        billNo: billNoForSave(editing?.billNo, billNo),
         vchDate,
         origVchNo: billNo || undefined,
         origBook: billNo ? origBook || undefined : undefined,
+        origYear: billNo ? origYear.trim() || undefined : undefined,
+        description: description.trim() || undefined,
+        chequeNo: tender.chequeNo?.trim() || undefined,
+        cardAc: tender.cardAc || undefined,
         taxRatePct: Number(tax.pct || 0),
         taxCode: tax.code || undefined,
+        taxAmount: taxAmount === undefined ? undefined : n(taxAmount),
         interState,
         cashAmt: Number(tender.cashAmt || 0),
         chequeAmt: Number(tender.chequeAmt || 0),
@@ -708,37 +530,16 @@ function LegacySaleReturnForm() {
         cashAc: tender.cashAc || undefined,
         bankAc: tender.bankAc || undefined,
         kasarAc: tender.kasarAc || undefined,
+        // :14255-14260: a row is saved with an item and a weight or an amount.
         lines: lines
-          .filter((l) => l.itCode && (l.netWt || l.rate))
-          .map((l) =>
-            editedLinePayload(
-              l.saved,
-              {
-                itCode: l.itCode,
-                tagNo: l.tagNo || undefined,
-                pcs: n(l.pcs),
-                grossWt: n(l.grossWt),
-                netWt: n(l.netWt),
-                touch: n(l.touch),
-                rate: n(l.rate),
-                // B222: an imported or reopened line keeps its LType; a typed one is Making/g on net weight.
-                ...(l.making
-                  ? { labourType: l.labourCode || 'per_gram', labourRate: n(l.making) }
-                  : {}),
-                // P7: writer-verified extended columns; a blank cell is OMITTED, never sent as 0.
-                ...Object.fromEntries(
-                  extendedLineFields
-                    .map(([key]) => [
-                      key,
-                      String((l as unknown as Record<string, unknown>)[key] ?? '').trim(),
-                    ])
-                    .filter(([, v]) => v !== '')
-                    .map(([key, v]) => [key, NUMERIC_EXTENDED.has(key as string) ? Number(v) : v]),
-                ),
-              },
-              GRID_KEYS,
-            ),
-          ),
+          .filter((l) =>
+            saleReturnRowSaved({
+              itCode: l.itCode,
+              netWt: n(l.netWt),
+              netAmount: n(l.netAmount),
+            }),
+          )
+          .map(receivedLinePayload),
         // G202: the items handed out on the same voucher (SL_DETL, ENTRY_TYPE 'C').
         issuedLines: issuedLines.flatMap((line, index) =>
           issuedLineCounts(line) ? [issuedLinePayload(line, issuedPreviews[index]!)] : [],
@@ -759,7 +560,7 @@ function LegacySaleReturnForm() {
       if (printGate.canPrint) setPrintMenu(String(saved.vchNo));
       else setErr(NO_PRINT_RIGHTS);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
+      setErr(failure(e, 'failed'));
     } finally {
       setBusy(false);
     }
@@ -779,7 +580,7 @@ function LegacySaleReturnForm() {
       window.alert('Delete Success.');
       document.getElementById('sale-return-vch-no')?.focus();
     } catch (e) {
-      setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
+      setErr(failure(e, 'failed'));
     } finally {
       setBusy(false);
     }
@@ -827,6 +628,11 @@ function LegacySaleReturnForm() {
                 onChange={setCoBook}
                 preferred="SRT"
                 mainBooks={['SALES RETURNE']}
+                onBooks={(books) =>
+                  setBookTypes(
+                    Object.fromEntries(books.map((b) => [b.CO_BOOK, String(b.BOOK_TYPE ?? '')])),
+                  )
+                }
               />
             </div>
             <div className="field">
@@ -867,8 +673,11 @@ function LegacySaleReturnForm() {
                 // mVchDate_KeyDown: Enter runs SetDate and moves to the party code (TR_SALE_RTN.cs:15530-15541).
                 onAdvance={() => partyField.current?.querySelector('input')?.focus()}
               />
+              <small className="muted" data-testid="sale-return-day">
+                {vchDate ? weekdayOf(vchDate) : ''}
+              </small>
             </div>
-            <div className="field">
+            <div className="field" ref={employeeField}>
               <label>Employee</label>
               {/* tEmpCode_KeyDown (TR_SALE_RTN.cs:15750): the employee help opens on a blank or unknown code (B141). */}
               <LookupPicker
@@ -878,6 +687,9 @@ function LegacySaleReturnForm() {
                 onChange={setEmpCode}
                 required
               />
+              <small className="muted" data-testid="sale-return-employee-name">
+                {empName}
+              </small>
             </div>
             <div className="field" ref={partyField}>
               <label>Party (AC_CODE)</label>
@@ -893,10 +705,31 @@ function LegacySaleReturnForm() {
                   if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
                 }}
               />
+              {/* LOpAmt: the balance before this voucher (:15590-15605, :10119-10148). */}
+              <AcBalanceLabel
+                acCode={acCode}
+                date={vchDate}
+                time={savedTime}
+                unit="amount"
+                onBalance={setOpening}
+              />
             </div>
             <div className="field">
               <label>Customer Name</label>
-              <input value={acName} onChange={(e) => setAcName(e.target.value)} />
+              {/* :16335-16385: typed for the walk-in party only; its Enter asks for a new address. */}
+              <input
+                aria-label="Customer Name"
+                value={acName}
+                readOnly={!typedName(acCode)}
+                onChange={(e) => setAcName(typed(e.target.value))}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || !typedName(acCode)) return;
+                  if (window.confirm('Creat New Addres ?')) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  focusGiven();
+                }}
+              />
             </div>
             <div className="field">
               <label>Orig Book</label>
@@ -910,15 +743,40 @@ function LegacySaleReturnForm() {
               />
             </div>
             {/* Two buttons (Import, Import remaining) need room beside the bill number. */}
-            <div className="field" style={{ minWidth: 280 }}>
+            <div className="field" style={{ minWidth: 340 }}>
               <label>Orig Bill No</label>
               {/* The input shrinks so Import stays inside this field; at its default width it spilled
                   under the next field (Tax %), which then took the click (G192). */}
               <div style={{ display: 'flex', gap: 4, minWidth: 0 }}>
                 <input
+                  ref={billField}
+                  aria-label="Orig Bill No"
                   value={billNo}
-                  onChange={(e) => setBillNo(e.target.value)}
+                  onChange={(e) => setBillNo(typed(e.target.value))}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'F1' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    void openBillHelp();
+                  }}
                   style={{ flex: 1, minWidth: 0 }}
+                />
+                <button
+                  type="button"
+                  className="ghost"
+                  aria-label="Sale bill help"
+                  title="List the sales bills (F1)"
+                  onClick={() => void openBillHelp()}
+                  style={{ flex: 'none' }}
+                >
+                  ...
+                </button>
+                <input
+                  aria-label="Orig Bill Year"
+                  value={origYear}
+                  maxLength={9}
+                  onChange={(e) => setOrigYear(e.target.value)}
+                  style={{ flex: 'none', width: 78 }}
                 />
                 <button
                   type="button"
@@ -962,179 +820,111 @@ function LegacySaleReturnForm() {
           previews={issuedPreviews}
           onChange={setIssued}
           companyLabourCode={companyLabourCode}
+          amountType={amountType}
+          vchDate={vchDate}
+          scopeQuery={scopeQuery}
+          setup={entry.givenColumns}
+          onEscape={() => void focusReceivedCell(0, 'itCode')}
         />
 
-        <div className="panel">
+        <div className="panel desk-return">
           <h2>Returned Items</h2>
-          <GridModeToggle
-            full={fullGrid}
-            setFull={setFullGrid}
-            extendedCount={extendedLineFields.length}
-            testId="sale-return-grid-mode"
-          />
-          {/* U02: MSG_PR (TR_SALE_RTN.cs:2676, 1159x86), the Receive Item grid, scrolls in its own box. */}
-          <div className="desk-items short">
-            <table className="grid" onKeyDown={handleGridKey}>
-              <thead>
-                <tr>
-                  <th>Item</th>
-                  <th>Tag</th>
-                  <th className="num">Pcs</th>
-                  <th className="num">Gross</th>
-                  <th className="num">Net Wt</th>
-                  <th className="num">Touch%</th>
-                  <th className="num">Rate</th>
-                  <th className="num">Making/g</th>
-                  <th className="num">Fine</th>
-                  <th className="num">Amount</th>
-                  <ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((l, i) => {
-                  const c = calc(l);
-                  return (
-                    <tr key={i}>
-                      <td
-                        onKeyDown={(e) => {
-                          // B261 (TR_SALE_RTN.cs:3872-3874): F1 on a blank item cell with the bill chosen lists its lines.
-                          if (e.key !== 'F1' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
-                            return;
-                          if (!origBook || !billNo.trim() || l.itCode.trim()) return;
-                          e.preventDefault();
-                          e.stopPropagation();
-                          void openBillLineHelp(i);
-                        }}
-                      >
-                        <LookupPicker
-                          entity="items"
-                          ariaLabel={`Item row ${i + 1}`}
-                          value={l.itCode}
-                          onChange={(v) => setLine(i, 'itCode', v)}
-                          style={{ width: 80 }}
-                        />
-                      </td>
-                      <td>
-                        {/* B214: a blank Tag makes a new tag at save (NewTagNo, TR_SALE_RTN.cs:4596-4722); N keeps it loose. */}
-                        <LookupPicker
-                          entity="tags"
-                          value={l.tagNo}
-                          onChange={(v) => setLine(i, 'tagNo', v)}
-                          placeholder="new tag"
-                          ariaLabel={`Tag row ${i + 1}`}
-                          style={{ width: 110 }}
-                          onPick={(r) => void tagPicked(i, r)}
-                        />
-                      </td>
-                      <td className="num">
-                        <input
-                          style={{ width: 44, textAlign: 'right' }}
-                          value={l.pcs}
-                          onChange={(e) => setLine(i, 'pcs', e.target.value)}
-                        />
-                      </td>
-                      <td className="num">
-                        <input
-                          style={{ width: 64, textAlign: 'right' }}
-                          value={l.grossWt}
-                          onChange={(e) => setLine(i, 'grossWt', e.target.value)}
-                        />
-                      </td>
-                      <td className="num">
-                        <input
-                          style={{ width: 64, textAlign: 'right' }}
-                          value={l.netWt}
-                          onChange={(e) => setLine(i, 'netWt', e.target.value)}
-                        />
-                      </td>
-                      <td className="num">
-                        <input
-                          style={{ width: 56, textAlign: 'right' }}
-                          value={l.touch}
-                          onChange={(e) => setLine(i, 'touch', e.target.value)}
-                        />
-                      </td>
-                      <td className="num">
-                        <input
-                          style={{ width: 72, textAlign: 'right' }}
-                          value={l.rate}
-                          onChange={(e) => setLine(i, 'rate', e.target.value)}
-                        />
-                      </td>
-                      <td className="num">
-                        <input
-                          style={{ width: 64, textAlign: 'right' }}
-                          value={l.making}
-                          onChange={(e) => setLine(i, 'making', e.target.value)}
-                        />
-                      </td>
-                      <td className="num">{c.fine.toLocaleString('en-IN')}</td>
-                      <td className="num">{c.net.toLocaleString('en-IN')}</td>
-                      <ExtendedBodyCells
-                        full={fullGrid}
-                        fields={extendedLineFields}
-                        // G115: LDiscAmt shows the amount CommPassTotal_Pr derives from LDisc% (TR_SALE_RTN.cs:5022-5025).
-                        line={c.discount ? { ...l, discountAmount: String(c.discount) } : l}
-                        row={i}
-                        baseColumns={10}
-                        setValue={(row, key, value) => setLine(row, key, value)}
-                      />
-                      <td>
-                        <button
-                          type="button"
-                          className="danger"
-                          onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
-                        >
-                          ×
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <ActionBar
-            lead={
-              <>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() => setLines((ls) => [...ls, blank()])}
-                >
-                  + Add line
-                </button>
-                <span className="muted" style={{ marginRight: 16 }}>
-                  {settlement.side === 'payment' ? 'Payment' : 'Received'} ₹
-                  {settlement.net.toLocaleString('en-IN')} · Tax ₹
-                  {settlement.tax.toLocaleString('en-IN')} ·{' '}
-                  <b>Total ₹{settlement.total.toLocaleString('en-IN')}</b>
-                </span>
-              </>
-            }
-            busy={busy}
-            saving={busy}
-            onPrint={() => {
-              if (!editing) return;
-              if (printGate.canPrint) setPrintMenu(editing.vchNo);
-              else setErr(NO_PRINT_RIGHTS);
+          <SaleReturnReceivedGrid
+            lines={lines}
+            setLines={setLines}
+            rules={rules}
+            newLine={newLine}
+            setup={entry.receivedColumns}
+            onBillLineHelp={(row) => {
+              if (!origBook || !billNo.trim()) return false;
+              void openBillLineHelp(row);
+              return true;
             }}
-            onCancel={resetForm}
-            onDelete={() => void removeLoadedReturn()}
-            onExit={() => router.back()}
+            onTagPicked={(row, tag) => void tagPicked(row, tag)}
+            onEscape={focusTenders}
           />
+          {/* TR_SALE_RTN.cs:12784 VCH_DESC; Enter goes to Save (:15669-15672). */}
+          <div className="field">
+            <label htmlFor="sale-return-narration">Narration</label>
+            <input
+              id="sale-return-narration"
+              value={description}
+              maxLength={100}
+              onChange={(e) => setDescription(typed(e.target.value))}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                e.stopPropagation();
+                saveBar.current?.querySelector<HTMLButtonElement>('[data-save-mnemonic]')?.focus();
+              }}
+            />
+          </div>
+          <div ref={saveBar}>
+            <ActionBar
+              lead={
+                <>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => setLines((ls) => [...ls, newLine()])}
+                  >
+                    + Add line
+                  </button>
+                  <span className="muted" style={{ marginRight: 16 }}>
+                    {settlement.side === 'payment' ? 'Payment' : 'Received'} ₹
+                    {settlement.net.toLocaleString('en-IN')} · Tax ₹
+                    {settlement.tax.toLocaleString('en-IN')} ·{' '}
+                    <b>Total ₹{settlement.total.toLocaleString('en-IN')}</b>
+                  </span>
+                </>
+              }
+              busy={busy}
+              saving={busy}
+              onPrint={() => {
+                // Nothing is saved to print yet; the desktop opens its Print Menu on an empty voucher.
+                if (!editing) {
+                  setErr('Save the return first, or open a saved one to print it.');
+                  return;
+                }
+                if (printGate.canPrint) setPrintMenu(editing.vchNo);
+                else setErr(NO_PRINT_RIGHTS);
+              }}
+              onCancel={resetForm}
+              onDelete={() => void removeLoadedReturn()}
+              onExit={() => router.back()}
+            />
+          </div>
         </div>
       </form>
 
       {/* U02: the desktop footer, the tenders left of the Payment / Received grid (MSG2_TOTAL 541x185, :2671). */}
       <div className="desk-split wide-right">
-        <SaleReturnSettlementGrid settlement={settlement} tender={tender} />
+        <SaleReturnSettlementGrid
+          settlement={settlement}
+          tender={tender}
+          closing={
+            // LClAmt (:16306-16330): the opening plus what the shop still owes, less what the customer still owes.
+            balanceLabel(
+              Math.round(
+                (opening + (settlement.side === 'payment' ? outstanding : -outstanding)) * 100,
+              ) / 100,
+              'amount',
+            )
+          }
+        />
         {/* The tenders go to the active column of the totals grid (BILL_TOTAL clears the other, :16408-16429). */}
-        <TenderPanel
+        <SaleReturnTenders
           total={settlement.total}
           value={tender}
           onChange={setTender}
+          locked={locked}
+          taxAmount={taxAmount ?? (worked.tax ? worked.tax.toFixed(2) : '')}
+          onTaxAmount={
+            worked.side === 'payment' && n(tax.pct) !== 0
+              ? (text) => setTypedTax({ text, net: worked.net, pct: n(tax.pct) })
+              : undefined
+          }
+          onDone={focusEmployee}
           title={
             settlement.side === 'payment'
               ? 'Payment: refund to the customer now (blank = full credit note)'
@@ -1160,6 +950,27 @@ function LegacySaleReturnForm() {
             const at = billHelp.row;
             setBillHelp(null);
             document.querySelector<HTMLInputElement>(`[aria-label="Item row ${at + 1}"]`)?.focus();
+          }}
+        />
+      )}
+
+      {bills && (
+        <HelpDialog
+          label="Sale bill help"
+          testId="sale-return-bill-help"
+          columns={SALE_BILL_HELP_COLUMNS}
+          rows={bills}
+          rowKey={(row) => `${row.coBook}/${row.year}/${row.vchNo}`}
+          onPick={(row) => {
+            setBills(null);
+            setBillNo(String(row.vchNo).trim());
+            setOrigYear(String(row.year).trim());
+            setOrigBook(String(row.coBook).trim());
+            billField.current?.focus();
+          }}
+          onClose={() => {
+            setBills(null);
+            billField.current?.focus();
           }}
         />
       )}

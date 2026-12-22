@@ -10,6 +10,12 @@ import {
 } from '../modules/sales/salesReturn.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
 import { saleReturnTaxesTx } from '../modules/sales/saleReturnTax.js';
+import {
+  returnBillsTx,
+  saleReturnEntryHelpsTx,
+  tagDayRateTx,
+} from '../modules/sales/saleReturnHelps.js';
+import { tagStonesTx } from '../modules/sales/saleReturnStones.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
 
 /**
@@ -34,9 +40,14 @@ export function registerSaleReturnVoucherRoutes(
     billNo: b.billNo,
     origVchNo: b.origVchNo,
     origBook: b.origBook,
+    origYear: b.origYear,
+    description: b.description,
+    chequeNo: b.chequeNo,
+    cardAc: b.cardAc,
     vchDate: b.vchDate,
     discountAmount: b.discountAmount,
     taxRatePct: b.taxRatePct,
+    taxAmount: b.taxAmount,
     taxCode: b.taxCode,
     interState: !!b.interState,
     cashAmt: amount(b.cashAmt),
@@ -77,10 +88,62 @@ export function registerSaleReturnVoucherRoutes(
         scope,
         origVchNo: qs.vchNo,
         origBook: scope.coBook,
+        // The bill's year from the bill help; not the session year (`coYear`).
+        origYear: qs.billYear,
         remaining: qs.remaining === '1' || qs.remaining === 'true',
       }),
     );
   });
+  // The form's opening reads: the user's employee (TR_SALE_RTN.cs:9978-9980) and both grids' column setups.
+  app.get('/sales-returns/entry-helps', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const scope = scopeOf(req);
+    return run(reply, 200, () =>
+      withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
+        saleReturnEntryHelpsTx(tx, scope, mainUserOf(req)),
+      ),
+    );
+  });
+  // BtnIsuNo_Click (TR_SALE_RTN.cs:16585-16604): the sales bills of every year.
+  app.get('/sales-returns/bills', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const scope = scopeOf(req);
+    return run(reply, 200, () =>
+      withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => ({
+        rows: await returnBillsTx(tx, scope),
+      })),
+    );
+  });
+  // The stones (TR_SALE_RTN.cs:9058-9195) and the day rate (:8855-8943) of a tag picked in the top grid.
+  app.get(
+    '/sales-returns/tag-stones',
+    {
+      ...(auth as any),
+      schema: {
+        querystring: {
+          type: 'object',
+          required: ['tagNo', 'vchSrno', 'vchDate'],
+          properties: {
+            tagNo: { type: 'string', minLength: 1, maxLength: 20 },
+            vchSrno: { type: 'number' },
+            vchDate: { type: 'string', format: 'date' },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!guard(req, reply, 'view')) return;
+      const scope = scopeOf(req);
+      const q = req.query as { tagNo: string; vchSrno: number; vchDate: string };
+      const tag = { tagNo: q.tagNo.trim(), vchSrno: Number(q.vchSrno), vchDate: q.vchDate };
+      return run(reply, 200, () =>
+        withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => ({
+          stones: await tagStonesTx(tx, scope, tag.tagNo, tag.vchSrno),
+          rate: await tagDayRateTx(tx, scope, tag),
+        })),
+      );
+    },
+  );
   // B211: the return's tax list and the code a new voucher opens with: GST code '10' on a tax-invoice book, none on
   // any other (TR_SALE_RTN.cs:10017-10031). The Sales Invoice's `GET /sales/taxes` shape, so the screen shares its field.
   app.get(

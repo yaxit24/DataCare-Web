@@ -652,6 +652,61 @@ button.danger {
 .desk-form .panel.desk-flow > h2 {
   margin: 0;
 }
+/* Sales Return (U02): TR_SALE_RTN keeps two item grids, their stone grids and the totals in one 1309x607 form
+   (InitializeComponent, NextDm :2518-2722). The captions, buttons and the narration share a line; each stone grid scrolls
+   in its own box (MSG_IDTL 934x68). Placement only; the DOM (tab) order is kept. */
+.desk-form .panel.desk-return {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 12px;
+}
+.desk-form .panel.desk-return > * {
+  order: 2;
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.desk-form .panel.desk-return > h2,
+.desk-form .panel.desk-return > .toolbar,
+.desk-form .panel.desk-return > .field {
+  order: 1;
+  flex: 0 0 auto;
+  margin: 0 !important;
+}
+.desk-form .panel.desk-return > .desk-parts {
+  display: contents;
+}
+.desk-form .panel.desk-return > .desk-parts > * {
+  order: 2;
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.desk-form .panel.desk-return > .desk-parts > button {
+  order: 1;
+  flex: 0 0 auto;
+  margin: 0 !important;
+}
+.desk-form .panel.desk-return > .field input {
+  width: 330px;
+}
+.desk-form .desk-stones {
+  max-height: 68px;
+  overflow: auto;
+}
+.desk-form .desk-stones > .panel {
+  padding: 0 !important;
+  margin: 0;
+  border: 0;
+}
+.desk-form .panel.desk-return-totals table.grid th,
+.desk-form .panel.desk-return-totals table.grid td {
+  padding: 0 4px;
+  line-height: 16px;
+}
+.desk-form .panel.desk-return-totals {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
 .desk-form .panel.desk-flow caption {
   caption-side: left;
   font-size: 12px;
