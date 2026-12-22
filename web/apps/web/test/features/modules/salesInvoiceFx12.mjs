@@ -136,6 +136,24 @@ export function salesInvoiceFx12Cases(h) {
         await box(page, 'Gross line 1').focus();
         await enter(page, 'Gross line 1', 'Stone ItCode 1');
         await enter(page, 'Stone ItCode 1', 'Net Wt line 1');
+        // SAL-041: an arrow at the edge of the text, or on the selected text, moves the cell.
+        await page.keyboard.press('ArrowLeft');
+        await becomes(page, () => focused(page), 'Ls Wt line 1');
+        await page.keyboard.press('ArrowRight');
+        await becomes(page, () => focused(page), 'Net Wt line 1');
+        // SAL-026/027, :9193-9242.
+        const limit = (name) => box(page, name).evaluate((el) => el.maxLength);
+        assert.deepEqual([await limit('Tag line 1'), await limit('Item line 1')], [15, 5]);
+        assert.deepEqual([await limit('Pcs line 1'), await limit('Gross line 1')], [8, 10]);
+        // SAL-048/050: the button asks too, and a new bill also says to save (:11832, :11881).
+        const seen = dialogs(page);
+        await page
+          .locator('table.grid')
+          .first()
+          .getByRole('button', { name: '×', exact: true })
+          .click();
+        await page.getByText('Please Save This Voucher Then Effect....', { exact: true }).waitFor();
+        assert.deepEqual(seen, ['This Row Record will Removed permantley ?']);
         return {
           observation: 'ItCode and Pcs locked, Ctrl+I opened Pcs; GrWt > Stone ItCode > NetWt',
           expected: 'the same',
@@ -187,6 +205,8 @@ export function salesInvoiceFx12Cases(h) {
             await box(page, cell('NetAmt')).fill('55000');
             await enter(page, cell('NetAmt'), 'Exchange 2 ItCode');
             assert.equal(Number(await value(page, cell('Rate'))), 6004.37);
+            await page.keyboard.press('ArrowUp'); // SAL-190
+            await becomes(page, () => focused(page), cell('ItCode'));
             await enter(page, 'Exchange 2 ItCode', 'sales-cash');
             await ctx.shot(page, 'sales-old-gold-grid');
             const vchNo = await saved(page);
@@ -245,6 +265,7 @@ export function salesInvoiceFx12Cases(h) {
         await accounts.getByText(PARTIES.bank.code, { exact: true }).dblclick();
         await accounts.waitFor({ state: 'detached' });
         assert.equal(await value(page, code), PARTIES.bank.code);
+        assert.equal(await box(page, 'UPI Amt line 1').evaluate((el) => el.maxLength), 10); // SAL-144
         await enter(page, code, 'UPI Name line 1');
         assert.equal(await value(page, 'UPI Name line 1'), PARTIES.bank.name);
         await enter(page, 'UPI Name line 1', 'UPI Type line 1');
@@ -321,7 +342,23 @@ export function salesInvoiceFx12Cases(h) {
             assert.equal(Number(await value(page, `Order Amt line ${i + 1}`)), adv);
             await enter(page, `Order Amt line ${i + 1}`, `Order No line ${i + 2}`);
           }
+          await box(page, 'Order No line 3').press('ArrowRight'); // SAL-163
+          await becomes(page, () => focused(page), 'Order Book line 3');
           await enter(page, 'Order No line 3', 'sales-cash');
+          // SAL-151 to 153: the credit note grid has the same keys.
+          await page.getByRole('button', { name: '+ Credit note', exact: true }).click();
+          assert.equal(
+            await box(page, 'Credit Note Amt line 1').evaluate((el) => el.maxLength),
+            10,
+          );
+          await enter(page, 'Credit Note Amt line 1', 'Credit Note No line 2');
+          await page.keyboard.press('ArrowUp');
+          await becomes(page, () => focused(page), 'Credit Note No line 1');
+          await enter(page, 'Credit Note No line 1', 'sales-cash');
+          for (const line of [2, 1])
+            await page
+              .getByRole('button', { name: `Remove credit note line ${line}`, exact: true })
+              .click();
           const vchNo = await saved(page);
           const rows = await ctx.rows(
             `SELECT btrim("ORD_DBCD") book,btrim("ORD_NO") no,"ORD_AMT"::float amt FROM "SL_ORD_ADJ"

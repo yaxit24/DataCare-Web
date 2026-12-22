@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applySaleTagScan, type SaleScanRow } from '../lib/saleTagScan';
+import { saleRowsWithTag } from '../lib/saleLiteMrp';
 import { saleGridRowLabour } from '../lib/lineRecalc';
 
 /**
@@ -129,5 +130,20 @@ describe('applySaleTagScan', () => {
   it('changes nothing for a tag that was not found', () => {
     const before = row();
     expect(applySaleTagScan(before, { found: false, tagNo: 'X' })).toBe(before);
+  });
+
+  it("takes the tag's ghat weight; it goes only when the row walk crosses a hidden GhtWt (TR_SALE.cs:12399-12402, :9143-9154)", () => {
+    const tag = { ...scan, ghtPct: 0, ghtWt: 0.5, stones: [] };
+    const pick = (hidden: string[], opensRow: boolean) =>
+      (
+        saleRowsWithTag([row() as any], 0, tag, {
+          ...{ hidden: new Set(hidden), edition: 'L', rowChange: opensRow, upiTypes: [] },
+          ...{ opensRow, blank: row as any },
+        })[0] as any
+      ).ghtWt;
+    expect(pick([], false)).toBe('0.5');
+    expect(pick(['GHT%', 'GHTWT'], false)).toBe('');
+    // SL_ROW_CHANGE 'Y' opens a new row, so the picked one is not walked (:12716-12733).
+    expect(pick(['GHT%', 'GHTWT'], true)).toBe('0.5');
   });
 });

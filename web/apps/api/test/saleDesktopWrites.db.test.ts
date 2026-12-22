@@ -906,7 +906,7 @@ databaseDescribe('sale writes what the desktop writes', () => {
    * SAL-558. The desktop fills the cash party's Cash itself, total - old metal - advance - kasar - UPI
    * (TR_SALE.cs:19140-19148), and the save writes total - advance - kasar when that cell is blank (:15079), although
    * the whole bill was paid by UPI: the money is booked twice. The web keeps the cash that was taken
-   * (docs/handbook/web/desktop-adaptations.md, "The cash party's Cash").
+   * (docs/handbook/web/desktop-adaptations.md, "Cash of a cash-party bill paid by UPI").
    */
   it("SAL-558: the cash party's bill paid wholly by UPI on a tax book stores no cash", async () => {
     // Independently: net 10,760 and 3% tax 322.80 = 11,082.80.
