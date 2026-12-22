@@ -379,6 +379,7 @@ const TABLES =
           dayRate: 7234.5,
           stockGrossWt: 2.5,
           stockNetWt: 2.4,
+          tagType: '',
         },
       },
       goldRate: 7100,

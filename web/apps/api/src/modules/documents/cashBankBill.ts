@@ -11,7 +11,7 @@ import { docShell, esc, money, num, rupeesInWords } from './docChrome.js';
  *   passes: CUSTOMER COPY / ACCOUNT COPY, TR_CASH.cs:3288-3300); Vch Date and Vch No, and Chq No when the row has one
  *   (the whole group header repeats per receipt, so Chq No sits with its own receipt);
  * - "Party Name :" CASH_DATA.AC_NAME with `@AcAdd1`, `@AcAdd2`, `@AcMobile` of its AC_MAST row, and "Amt Bal :"
- *   `@OpAmt` with `@OpAmtCrDr` (> 0 Cr, else Dr);
+ *   `@OpAmt` with `@OpAmtCrDr` (> 0 Cr, else Dr), a debit with its minus: the file has no Abs (`-500.00 Dr`, Win(2));
  * - "Rs :" CASH_DATA.REC_AMT and `@WordRuppes` = 'Ruppes : ' + ucase(ToWords(REC_AMT, 0)) when it is not 0;
  * - "Net Due Amount :" `@ClAmt` with `@CrDrType` (< 0 Dr, else Cr) and "Vch Desc :" CASH_DATA.IT_DESC;
  * - the page footer `@for`, 'Party signature.' and 'signature.'.
@@ -57,13 +57,13 @@ export function cashBankBillHtml(rows: any[], ctx: CashBankBillCtx = {}): string
           ? `<tr><td colspan="2"><b>Chq No :</b> ${esc(r.CHQ_NO)}</td></tr>`
           : '') +
         `<tr><td style="width:62%"><b>Party Name :</b> ${esc(r.AC_NAME ?? '')}</td>` +
-        `<td><b>Amt Bal :</b> ${money(Math.abs(op))} ${op > 0 ? 'Cr' : 'Dr'}</td></tr>` +
+        `<td><b>Amt Bal :</b> ${money(op)} ${op > 0 ? 'Cr' : 'Dr'}</td></tr>` +
         `<tr><td colspan="2">${esc(join(p.AC_ADD1, p.AC_ADD2))}</td></tr>` +
         `<tr><td colspan="2">${esc(join(p.AC_ADD3, p.AC_CITY))}</td></tr>` +
         `<tr><td colspan="2">${esc(mobile)}</td></tr>` +
         `<tr><td colspan="2" style="text-align:center"><b>Rs :</b> ${money(amount)}</td></tr>` +
         (words ? `<tr><td colspan="2">${esc(words)}</td></tr>` : '') +
-        `<tr><td colspan="2"><b>Net Due Amount :</b> ${money(Math.abs(cl))} ${cl < 0 ? 'Dr' : 'Cr'}</td></tr>` +
+        `<tr><td colspan="2"><b>Net Due Amount :</b> ${money(cl)} ${cl < 0 ? 'Dr' : 'Cr'}</td></tr>` +
         `<tr><td colspan="2"><b>Vch Desc :</b> ${esc(r.IT_DESC ?? '')}</td></tr>` +
         `</tbody></table></section>`
       );

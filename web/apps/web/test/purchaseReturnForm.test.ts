@@ -14,6 +14,7 @@ import {
   skippedRows,
   tagPickLabour,
   typeCell,
+  walkHiddenReturnCells,
   type Line,
   type TextKey,
 } from '../lib/purchaseReturnForm';
@@ -351,6 +352,21 @@ describe('a tag picked on Purchase Rtn (TR_KR_ISU.cs:3405-3465)', () => {
     expect(marked('P', 'P').rateType).toBe('P');
     expect(marked('K', 'G').rateType).toBe('K');
   });
+  it('blanks a hidden GhtWt as the Enter walk does, and labour on the net weight follows (PRT-257, :3677-3700)', () => {
+    const line = pickTag(
+      blank(),
+      { ...tag, BAG_WT: 0.5, LBR_TYPE: 'N', KR_LBR_RATE: 100, KR_LBR_AMT: 1020 },
+      settings,
+    );
+    // (10 + 0.2) x 100 = 1,020 before the walk, 10 x 100 = 1,000 after it. The fine of the tag stays: with a purity it is
+    // worked out only when net, touch or west% changes (:3895-3927). BagWt stands after NetAmt, where the walk ends.
+    expect(line).toMatchObject({ ghtWt: '0.200', labourAmount: '1020.00', fineWt: '9.250' });
+    const walked = walkHiddenReturnCells(line, new Set(['GHTWT', 'BAGWT']), settings);
+    expect(walked).toMatchObject({ labourAmount: '1000.00', fineWt: '9.250', bagWt: '0.500' });
+    expect(Number(walked.ghtWt)).toBe(0);
+    expect(walkHiddenReturnCells(line, new Set(['BAGWT']), settings)).toBe(line);
+  });
+
   it('PRT-078, 094: a new touch moves the fine, a new L Rate the labour', () => {
     const line = pickTag(blank(), tag, settings);
     // (10 + 0.2) x 91% = 9.282; gross 10.5 x 120 = 1,260.

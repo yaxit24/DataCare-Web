@@ -291,7 +291,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       // TR_CASH DISPLAY_DATA refills the grid from every CASH_DATA row (TR_CASH.cs:2742-2834).
       const rows: any[] = Array.isArray(d.lines) ? d.lines : [];
       setMulti(rows.length > 1);
-      const grid = linesFromVoucher(rows);
+      const savedDate = toIsoDate(d.vchDate ?? todayLocal());
+      const grid = linesFromVoucher(rows, d.mode === 'bank' ? savedDate : '');
       if (grid.length) setMlines(grid);
       setActiveRow(0);
       // DISPLAY_DATA shows row 1's party balance in LOpAmt (TR_CASH.cs:2786-2804).
@@ -314,7 +315,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       setNarration(String(rows[0]?.itDesc ?? d.description ?? ''));
       setKasar(amountCell(String(d.kasar ?? '')));
       setEmpCode(String(d.empCode ?? ''));
-      setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
+      setVchDate(savedDate);
       // DISPLAY_DATA shows the clock the voucher was saved with (TR_CASH.cs:2763).
       entry.show(String(d.vchTime ?? ''));
       numberBox.show(vchNo);
@@ -611,6 +612,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               <div className="field">
                 <label>Party (AC_CODE)</label>
                 <PartyPicker
+                  newAccountGroup="" // TR_CASH.cs:2254-2260
                   value={partyAc}
                   onChange={setPartyAc}
                   ariaLabel="Party account"

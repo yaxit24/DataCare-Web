@@ -97,7 +97,17 @@
         "web/apps/api/src/modules/purchase/linkedSale.ts",
         "web/apps/web/components/PurchaseEntryForm.tsx",
         "web/apps/api/src/modules/purchase/purchaseBookRules.ts",
-        "web/apps/web/components/PurchaseVoucherHelps.tsx"
+        "web/apps/web/components/PurchaseVoucherHelps.tsx",
+        "web/apps/web/components/VoucherHelp.tsx",
+        "web/apps/api/src/modules/vouchers/voucherHelp.ts",
+        "web/apps/web/components/ContraStepButtons.tsx",
+        "web/apps/web/components/PurchaseTagGrid.tsx",
+        "web/apps/web/components/PurchaseTagStones.tsx",
+        "web/apps/api/src/modules/purchase/purchaseTagStones.ts",
+        "web/apps/api/src/modules/purchase/purchaseTagGrid.ts",
+        "web/packages/core/src/purchaseTagStone.ts",
+        "web/apps/web/components/VoucherPrintMenuButton.tsx",
+        "web/apps/api/src/modules/masters/itemDesignHelp.ts"
       ]
     },
     "usersRights": {
@@ -145,7 +155,10 @@
         "web/apps/web/lib/saleReturnIssued.ts",
         "web/apps/web/components/SaleReturnIssuedGrid.tsx",
         "web/apps/web/components/SaleReturnSettlementGrid.tsx",
-        "web/packages/core/src/saleReturnTotals.ts"
+        "web/packages/core/src/saleReturnTotals.ts",
+        "web/apps/web/components/RowPicture.tsx",
+        "web/apps/api/src/modules/images/rowPicture.ts",
+        "web/apps/web/components/VoucherDayTime.tsx"
       ]
     },
     "companyOpen": {
@@ -160,7 +173,8 @@
         "web/apps/api/src/modules/purchase/purchaseReturnLifecycle.ts",
         "web/packages/core/src/purchaseReturnAmount.ts",
         "web/apps/api/src/modules/purchase/purchaseBookRules.ts",
-        "web/apps/web/components/PurchaseVoucherHelps.tsx"
+        "web/apps/web/components/PurchaseVoucherHelps.tsx",
+        "web/apps/web/components/PurchaseReturnGrid.tsx"
       ]
     },
     "cashBank": {
@@ -252,7 +266,12 @@
         "web/apps/api/src/modules/sales/orderLifecyclePolicy.ts",
         "web/apps/web/components/SalesOrderUpiGrid.tsx",
         "web/apps/web/components/SalesOrderOldMetalGrid.tsx",
-        "web/apps/web/lib/salesOrderOldMetal.ts"
+        "web/apps/web/lib/salesOrderOldMetal.ts",
+        "web/apps/web/components/VoucherHelp.tsx",
+        "web/apps/web/components/VoucherDayTime.tsx",
+        "web/apps/api/src/modules/sales/salesOrderDefaults.ts",
+        "web/apps/web/lib/salesOrderEntry.ts",
+        "web/apps/api/src/modules/documents/documentCopies.ts"
       ]
     },
     "orderCancel": {
@@ -323,7 +342,8 @@
         "web/apps/web/app/(app)/txn/tag-opening/useStoneHandOff.ts",
         "web/apps/api/src/modules/stock/stockVoucherLifecycle.ts",
         "web/apps/api/src/modules/stock/tagOpeningLinks.ts",
-        "web/packages/core/src/tagKarigar.ts"
+        "web/packages/core/src/tagKarigar.ts",
+        "web/apps/api/src/modules/images/tagImages.ts"
       ]
     },
     "dailyRate": {
@@ -357,7 +377,7 @@
     "employeeMaster": {
       "covers": [
         "web/apps/web/app/(app)/masters/employees/page.tsx",
-        "web/apps/web/app/(app)/masters/employees/NewAccountDialog.tsx",
+        "web/apps/web/components/NewAccountDialog.tsx",
         "web/apps/web/app/(app)/masters/refusal.ts",
         "web/apps/web/app/(app)/masters/MasterBanner.tsx",
         "web/apps/api/src/modules/masters/employeeMaster.ts",
@@ -470,7 +490,12 @@
         "web/apps/api/src/modules/sales/wholesaleLineDefaults.ts",
         "web/apps/web/components/WholesaleLinks.tsx",
         "web/apps/web/components/WholesaleLinkHelp.tsx",
-        "web/apps/web/lib/wholesaleLinks.ts"
+        "web/apps/web/lib/wholesaleLinks.ts",
+        "web/apps/web/components/RowPicture.tsx",
+        "web/apps/api/src/modules/images/rowPicture.ts",
+        "web/apps/web/components/WholesaleRowInfo.tsx",
+        "web/apps/web/components/EmployeeName.tsx",
+        "web/apps/web/lib/wholesaleColumns.ts"
       ]
     },
     "dataImport": {
@@ -706,7 +731,8 @@
         "web/apps/web/components/PartyBalance.tsx",
         "web/apps/web/lib/partyBalanceText.ts",
         "web/apps/web/lib/dataChanged.ts",
-        "web/apps/web/lib/initialFocus.ts"
+        "web/apps/web/lib/initialFocus.ts",
+        "web/apps/web/components/NewAccountDialog.tsx"
       ]
     },
     "cashBankReport": {

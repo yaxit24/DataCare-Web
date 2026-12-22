@@ -380,6 +380,20 @@ export function pickTag(
   return calculated(next, null, settings);
 }
 
+/**
+ * PRT-257: the Enter walk over a picked tag's row blanks a hidden GhtWt cell and the row is worked out again
+ * (MSG_PR_EnterCell, TR_KR_ISU.cs:3677-3700; the installer hides it, COL_MAST 'PURC RETURN'), as on Sales and Wh Sales.
+ * The hidden BagWt stands after NetAmt, where the walk ends (:3598-3631), so it is kept.
+ */
+export function walkHiddenReturnCells(
+  line: Line,
+  hidden: ReadonlySet<string>,
+  settings: PurchaseReturnRowSettings,
+): Line {
+  if (!hidden.has('GHTWT') || !num(line.ghtWt)) return line;
+  return leaveCell(typeCell(line, 'ghtWt', '', settings), settings);
+}
+
 /** An editor line for a line of `GET /purchase-returns/:vchNo`, remembering exactly what was loaded. */
 export function lineFromView(view: Record<string, unknown>): Line {
   const line = blank();

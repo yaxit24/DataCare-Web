@@ -89,6 +89,23 @@ const SYSTEM_ACCOUNTS: {
       APP_TRFR: 'N',
     },
   },
+  // V16-04: the installer's cash purchase party, under its own code: the desktop tells it by the code alone (books 037 and
+  // 038 start with it, its name is typed, its bill is paid in full in cash; TR_PURC.cs:11590-11604, :15087-15090, :15271),
+  // and its new company copies it (MS_YEAR.cs:1560). Migration 20261222150000_cash_purchase_account adds it to older ones.
+  {
+    code: '00050',
+    name: 'CASH PURCHASE A/C',
+    gr: '05',
+    gstType: 'L',
+    columns: {
+      AC_SHORT: '',
+      AC_MAIN_GR: '1',
+      AC_TYPE: 'A',
+      DATA_TRFR: 'N',
+      VISIT_TRAN: 'AC',
+      APP_TRFR: 'N',
+    },
+  },
   { code: 'SALES', name: 'SALES A/C', gr: '25' },
   { code: 'PURCHASE', name: 'PURCHASE A/C', gr: '30' },
   { code: 'GST', name: 'GST OUTPUT (PAYABLE)', gr: '12' },

@@ -42,6 +42,7 @@ export function HelpDialog<T extends Record<string, unknown>>({
   rowKey,
   testId,
   initialText = '',
+  startAtLast = false,
   onF1,
 }: {
   /** The dialog's accessible name ("Party help"). */
@@ -59,6 +60,8 @@ export function HelpDialog<T extends Record<string, unknown>>({
    * TextChanged searches the first column at once): the Sales Party Name mobile search.
    */
   initialText?: string;
+  /** HelpSelect = 0 (MS_HELP.cs:1243-1258): the last row is current on opening, e.g. the newest voucher of a book. */
+  startAtLast?: boolean;
   /** F1 in the help (MS_HELP_KeyDown, MS_HELP.cs:2240-2253: MsCreat, the help closes and the screen opens its master). */
   onF1?: () => void;
 }) {
@@ -83,7 +86,7 @@ export function HelpDialog<T extends Record<string, unknown>>({
 
   useEffect(() => {
     setShown(rows);
-    setCurrent(0);
+    setCurrent(startAtLast ? Math.max(0, rows.length - 1) : 0);
     setText('');
     if (initialText) search(initialText.toUpperCase(), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the opening text applies to the rows it opened with

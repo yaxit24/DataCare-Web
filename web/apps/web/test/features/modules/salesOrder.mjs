@@ -1,3 +1,5 @@
+import { salesOrderOpeningCases } from './salesOrderOpeningCases.mjs';
+import { checkVoucherHelp } from './voucherHelpShared.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -203,6 +205,12 @@ async function enterOrder(
   // operator may (TR_SALE_ORD.cs:11054-11059 offers the tax list).
   if (tax != null) await page.locator('#sales-order-tax').fill(tax);
   if (customer) await pickCustomer(page, customer);
+  else {
+    // A new order opens on the counter party (CLEAR_DATA, TR_SALE_ORD.cs:8447); '' is the operator emptying the box.
+    const party = page.getByLabel('Customer account', { exact: true });
+    await party.fill('');
+    await party.press('Escape');
+  }
   for (const [i, line] of lines.entries()) {
     if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
     await fillLine(page, i + 1, line);
@@ -986,7 +994,7 @@ export const salesOrder = {
         await enterOrder(page, { customer: '' });
         const { response, blocked } = await trySave(page);
         // The screen's own check answers before any request (tourOrderPayload), with the desktop's text.
-        assert.equal(response, null, `no request is sent (${blocked ?? ''})`);
+        assert.equal(response?.status() ?? null, null, `no request is sent (${blocked ?? ''})`);
         await page.getByText('Please Insert Party and try', { exact: true }).first().waitFor();
         assert.equal(await page.getByText('Customer is required').count(), 0);
         assert.deepEqual(await counts(ctx), before, 'nothing written');
@@ -1894,9 +1902,13 @@ export const salesOrder = {
           .getByText(`Editing order #${vchNo}`, { exact: true })
           .waitFor({ state: 'detached' });
         await number.press('F1');
-        const list = page.locator('button[data-voucher-load]').first();
-        await list.waitFor();
-        await loadOrder(page, vchNo);
+        // The orders whose advance is still open (BtnF1_Click, TR_SALE_ORD.cs:10054-10066).
+        await checkVoucherHelp(page, {
+          heads: ['VchNo', 'VchDate', 'PartyName', 'VchDesc', 'User', 'OrdAmt', 'AdjAmt'],
+          newest: vchNo,
+          pick: vchNo,
+        });
+        await page.getByText(`Editing order #${vchNo}`, { exact: true }).waitFor();
         await page.getByLabel('Order date', { exact: true }).press('F1');
         const dialog = page.getByRole('dialog', { name: 'User Request' });
         await dialog.waitFor();
@@ -3606,5 +3618,6 @@ export const salesOrder = {
         }
       },
     ),
+    ...salesOrderOpeningCases({ C, openOrder, createOrder, loadOrder }),
   ],
 };

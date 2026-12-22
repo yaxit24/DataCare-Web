@@ -17,7 +17,7 @@ Desktop form `RP_ALL.cs` opened with the caption "Purchase Report" (`MDI_FORM.cs
 | RPU-008 | Cancel, Exit, Esc, Alt letters | RP_ALL.cs:7140-7206 | `apps/web/app/(app)/reports/purchase-report/page.tsx:59-75`; `apps/web/app/(app)/reports/purchase-report/page.tsx:237-260` | SAME | apps/web/test/features/modules/purchaseReport.mjs (keyboard.mnemonics) | - |
 | RPU-009 | Print button does nothing | RP_ALL.cs:7199-7202 | `apps/web/app/(app)/reports/purchase-report/page.tsx:226-236` | WEB-CHANGE | - | desktop-adaptations.md "Purchase Rpt buttons (U106)": the web's Print opens the last run as PDF. |
 | RPU-010 | View right | MDI_FORM.cs:8818 | `apps/api/src/routes/purchaseReport.ts:20-60` | SAME | apps/api/test/purchaseReport.db.test.ts (refuses a user without the Purchase Rpt right, and exports only with Print) | - |
-| RPU-011 | Printing asks no right | RP_ALL.cs:7878-7938 | `apps/api/src/routes/purchaseReport.ts:20-60` | DIFFERENT | - | The desktop's seven buttons open the printable report with the menu right alone. On the web the report shows, but Print, CSV and Excel need the Print right. Pinned by {td} (exports only with Print). |
+| RPU-011 | Printing asks no right | RP_ALL.cs:7878-7938 | `apps/api/src/routes/purchaseReport.ts:20-60` | WEB-CHANGE | - | Decided: on the web Print and every export keep needing the Print right. desktop-adaptations.md "Remaining voucher and report rules (WP-FX13)". |
 
 ## Reports
 

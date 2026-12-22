@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   deliveryDateIso,
+  isOrderCounter,
+  openingDetails,
+  openingHeader,
   deliveryDateMayLeave,
   deliveryDateShown,
   deliveryDateText,
@@ -80,5 +83,28 @@ describe('Sales Order entry (WP-T3B)', () => {
       row.orderEdits.find((event) => event.kind === 'field' && event.field === 'labourType'),
     ).toEqual({ kind: 'field', field: 'labourType', value: 'G' });
     expect(newRowDefaults(blank(2), '').labourType).toBe('');
+  });
+
+  it('SOR-015, 018, 023: a new order opens with the counter party and the own employee, and keeps what is typed', () => {
+    const opening = {
+      party: { code: 'ORDADV', name: 'ORDER ADVANCE' },
+      employee: { empCode: '007', empName: 'Asha' },
+      bankLocked: true,
+    };
+    expect(openingHeader({ acCode: '', acName: '', city: 'X' }, opening)).toEqual({
+      acCode: 'ORDADV',
+      acName: 'ORDER ADVANCE',
+      city: 'X',
+    });
+    expect(openingHeader({ acCode: 'P1', acName: 'PARTY' }, opening).acCode).toBe('P1');
+    expect(openingHeader({ acCode: '', acName: '' }, undefined).acCode).toBe('');
+    expect(openingDetails({ empCode: '' }, opening).empCode).toBe('007');
+    expect(openingDetails({ empCode: '003' }, opening).empCode).toBe('003');
+    expect([' ordadv', '00020', 'P1', null].map(isOrderCounter)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
   });
 });

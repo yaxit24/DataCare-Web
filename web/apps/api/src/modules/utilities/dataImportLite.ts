@@ -110,7 +110,7 @@ export const skippedTotal = (skipped: SkippedOpening[]): number =>
 /**
  * Installer account code (the desktop's fixed chart 00001-00100, kept by Lite_AcMast's `AC_CODE >= '00101'` delete) to
  * the web account of the same role. From seedCompany.ts SYSTEM_ACCOUNTS (its comment names CASH 00001, CAPITAL 00002,
- * CARD 00040, LBRINC 00041, WALKIN 00045, LBREXP 00056, KASAR 00057, INTINC 00061, BANK 00075, DISCOUNT 00076, OTHCHRG 00077,
+ * CARD 00040, LBRINC 00041, WALKIN 00045, 00050 itself, LBREXP 00056, KASAR 00057, INTINC 00061, BANK 00075, DISCOUNT 00076, OTHCHRG 00077,
  * CARDCOMM 00078, HMEXP 00096, HMCHRG 00097, FINEKSR 00098, ORDADV 00020) and desktopTemplateMasters.ts DESKTOP_ACCOUNT_ROLES
  * (00003-00012), and 00013 TDS A/C -> TDS. 00042 KASAR AVAK A/C (kasar income, group 41) has no web account of the
  * same role: its balance is skipped and must be acknowledged (SkippedOpening).
@@ -133,6 +133,7 @@ export const INSTALLER_ACCOUNTS: Readonly<Record<string, string>> = {
   '00040': 'CARD', // CARD A/C, group 19 SUNDRY D/R - CARDS: the Sales card account (TR_SALE.cs:18630; B246)
   '00041': 'LBRINC',
   '00045': 'WALKIN',
+  '00050': '00050', // CASH PURCHASE A/C keeps its code: the purchase screens know the party by it
   '00056': 'LBREXP',
   '00057': 'KASAR',
   '00061': 'INTINC',
