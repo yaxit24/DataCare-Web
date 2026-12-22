@@ -378,4 +378,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261222150000_cash_purchase_account',
     checksum: '6122fafc3ffbce099ea66dcace49c0f52dfd59c52251248bd849192924c434b0',
   },
+  {
+    // The Lite template's Purchase and Purchase Rtn books a company lacks, with the Debit Note 348 (MS_YEAR.cs:1563-1566).
+    name: '20261222170000_lite_purchase_books',
+    checksum: '9028ba4053649e061dcc7de45224abf3ccaa0334d523742c47044016816ed932',
+  },
 ];

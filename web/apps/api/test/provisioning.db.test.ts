@@ -94,7 +94,8 @@ d('company provisioning produces a postable company', () => {
     // + BRC/BPY, the BANK REC / BANK PAY books (B106): 40.
     // + 041/042/043/044, the template's tax and URD purchase books (G104), and 032 / 346, the Lite Estimate and Credit
     // Note (G201): 46.
-    expect(rows.length).toBe(46);
+    // + 035 to 039, 049 and 348, the installer's other purchase books (WP-FX15): 53.
+    expect(rows.length).toBe(53);
     // Three legs per book (1 = control/sales, 2 = cash/bank, 3 = round-off), except the cash books.
     // RCT, PAY and ORC (order cancel, N233) carry the cash-book layout, 1 = cash and 2 = kasar: Ac_Ledr.cs:567-581 joins
     // BOOK_DETL SR_NO 1 and SR_NO 2 for legs 01-08. Their slot 2 used to be CASH, which would have posted
@@ -114,7 +115,8 @@ d('company provisioning produces a postable company', () => {
                 // and slot 5, the template's discount account (MS_UPDATE.cs:25022, :30221, N240);
                 // SALES adds slot 4, the order advance a sale adjusts (Ac_Rojmel.cs:96, N198), and slot 5, the
                 // discount pair's account (Ac_Ledr.cs:155-157); the Estimate 032 follows the sale book's five slots (G201).
-                ['PR', 'TPR', 'SL', '032', '041', '042', '043', '044'].includes(book)
+                ['PR', 'TPR', 'SL', '032', '041', '042', '043', '044'].includes(book) ||
+                  /^03[5-9]$/.test(book)
                 ? 5
                 : // LBR (labour) carries SR_NO 1 (metal), SR_NO 6 (labour income, G115) and the template's
                   // 8 to 11 (MS_UPDATE.cs:23749-23761, N240).
@@ -395,7 +397,8 @@ d('company provisioning produces a postable company', () => {
     // 153: the BANK REC / BANK PAY books, slots 1 bank, 2 kasar and 3 bank charges each (B106, B117; Ac_Ledr.cs:585-610).
     // 181: the tax and URD purchase books 041-044, five purchase slots each (G104), and the Estimate 032 (five slots, as
     // SL) and the Credit Note 346 (three, as SRT) of G201.
-    expect(await count('BOOK_DETL')).toBe(181);
+    // 212: the installer's purchase books 035 to 039 (five slots each), 049 and 348 (three each), WP-FX15.
+    expect(await count('BOOK_DETL')).toBe(212);
   });
 
   /**
