@@ -84,7 +84,9 @@ export function salesInvoiceFx15Cases(h) {
 
         const noteUrl = `/api/sales-returns/${noteNo}?coBook=SRT`;
         const { version } = await (await page.request.get(noteUrl)).json();
-        const gone = await page.request.delete(noteUrl, { data: { expectedVersion: version } });
+        const gone = await page.request.delete(
+          `${noteUrl}&expectedVersion=${encodeURIComponent(version)}`,
+        );
         assert.equal(gone.status(), 200, await gone.text());
         const deleted = await remove();
         assert.equal(deleted.status(), 200, await deleted.text());
