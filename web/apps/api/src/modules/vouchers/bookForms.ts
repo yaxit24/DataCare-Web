@@ -62,7 +62,11 @@ export const MAIN_BOOK_FORMS: Readonly<Record<string, readonly string[]>> = {
   'PURC RETURN': ['Purchase/Purchase Return'],
   PURCHASE: ['Purchase/Hallmark Purchase', 'Purchase/Purchase Invoice', 'Purchase/Purchase Return'],
   'RATE CUT': ['Cash / Bank/Rate Cut (price fixing)'],
-  RECEIPT: ['Cash / Bank/Bank Received', 'Cash / Bank/Cash Received', 'Cash / Bank/Multi-Party Receipt'],
+  RECEIPT: [
+    'Cash / Bank/Bank Received',
+    'Cash / Bank/Cash Received',
+    'Cash / Bank/Multi-Party Receipt',
+  ],
   'REM ENTRY': ['Utilities/Reminder Entry'],
   SALES: ['Sales/Sales Invoice', 'Sales/Sales Return'],
   'SALES ORDER': ['Sales/Order Cancel', 'Sales/Sales Order'],

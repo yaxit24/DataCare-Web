@@ -36,11 +36,7 @@ import {
   parseCheckKind,
   tagStockCheck,
 } from '../modules/reports/tagStockChecks.js';
-import {
-  adjustCheck,
-  readjustTag,
-  type AdjustCheck,
-} from '../modules/reports/tagStockAdjust.js';
+import { adjustCheck, readjustTag, type AdjustCheck } from '../modules/reports/tagStockAdjust.js';
 import { gridSortOf, sortedReport } from '../modules/reports/gridSortQuery.js';
 import { formatDesktopDate } from '@datacare/core';
 import {
