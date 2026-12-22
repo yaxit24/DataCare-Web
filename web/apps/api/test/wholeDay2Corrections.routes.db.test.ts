@@ -11,6 +11,8 @@ import {
   bill3,
   creditNoteBody,
   creditNoteEntry,
+  dropOldGold,
+  enterBill1,
   orderBody,
   orderCancelBody,
   orderCancelEntry,
@@ -194,9 +196,9 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
 
   it('credit note and bill 1 deleted, then both entered again', async () => {
     await gone('346/00001', '/sales-returns/00001', 'coBook=346');
+    dropOldGold(books);
     await gone('SL/00001', '/sales/00001', SALE);
-    const no = await save('/sales', bill1.body());
-    books.set(`SL/${no}`, bill1.entry());
+    const no = await enterBill1(shop, books);
     await books.check('bill 1 entered again');
     const note = await save('/sales-returns', { ...creditNoteBody(), origVchNo: no });
     const [tag] = await shop.rows(
@@ -214,7 +216,6 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
       (key) => books.entries.get(key)!.sale?.net === 35500,
     )!;
     const no = bill.split('/')[1]!;
-    const entry = books.get(`SL/${no}`);
     const r = await shop.remove(`/sales/${no}`, SALE);
     expect(r.status, JSON.stringify(r)).toBe(200);
     const twice = await shop.ok('GET', '/reports/tag-stock?tab=stock&itType=G');
@@ -222,11 +223,11 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
     const note = [...books.entries.keys()].find((key) => key.includes(' 346/'))!.split('/')[1]!;
     const back = await shop.remove(`/sales-returns/${note}`, 'coBook=346');
     expect(back.status, JSON.stringify(back)).toBe(200);
+    dropOldGold(books);
     books.drop(`SL/${no}`);
     books.drop(`346/${note}`);
     await books.check('both deleted');
-    const again = await save('/sales', bill1.body());
-    books.set(`SL/${again}`, entry);
+    await enterBill1(shop, books);
     await books.check('bill 1 entered once more');
   });
 
