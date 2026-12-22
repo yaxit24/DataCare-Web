@@ -1042,7 +1042,7 @@ only when the code is not found, blank included, then fills the box from the ope
   `CO_SET.HELP_SERCH` (blank = `S`, `MS_OPNCOMP.cs:787-790`) in `web/apps/web/lib/msHelp.ts`: `S` keeps the rows whose current
   L/M column starts with the text (`:1778`), `M` those containing it (`:1887`), W columns a weight range of +0.3, other
   columns `>= Val(text)`; `W` and `A` only move the current row. The `Like '%x%'` branch at `:1672-1720` runs only after
-  F1 in one registration's sale screen (`F1Search`, `TR_SALE.cs:17353`, `HM285NEKU`), so it is not ported. A filter
+  F1 in one registration's sale screen (`F1Search`, `TR_SALE.cs:17353`, `XX000XXXX`), so it is not ported. A filter
   that matches nothing leaves the grid as it was (`Count <= 0`). The Party master's, the Address master's
   (`MS_ADD_MAST.cs:3748-3771`, `:4558-4580`) and Tag Print's helps (`UT_TAG_PRINT.cs:4132-4188`, `:5238-5269`,
   `:5439-5574`) use it with their calls' columns and widths. It is modal, as `ShowDialog` is (`TR_PURC.cs:14657`): no
@@ -1182,13 +1182,13 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Tag scan rate (B35).** The desktop prices a no-MRP tag from the day's RATE_MAST row of the item's group, falling back
   to the rate view loaded at login (`TR_SALE.cs:12545-12579`, `MS_OPNCOMP.cs:1366-1386`). The web reads both from
   RATE_MAST in `GET /sales/tag-scan`: the voucher date's row, else today's row (the rate view is today's rows). Only
-  VK142NEVK copies BAR_DETL.ITM_RATE (`:12541-12544`), a single-customer branch the web does not port.
+  XX000XXXX copies BAR_DETL.ITM_RATE (`:12541-12544`), a single-customer branch the web does not port.
 - **Party amount limit (B13).** `TR_SALE.cs:14920-14966` runs only in the A and E editions (`MsSoftType`,
   `MDI_FORM.cs:11157-11193`); a Lite company (`MS_OPNCOMP.cs:612-652`) never sees it. No difference: the web runs it only when
   the deployment's `APP_EDITION` is A or E, and the ledger balance sums AC_DATA of every year up to the voucher date, as
   the desktop's query has no CO_YEAR filter (`:14937`).
-- **Lbr% minimum (B14).** `TR_SALE.cs:13113-13130` shows the message and then keeps the typed percentage (only VS055NEVS
-  and VS182NEBU keep the cell open). The web shows the same text when the Lbr% cell is left and keeps the value.
+- **Lbr% minimum (B14).** `TR_SALE.cs:13113-13130` shows the message and then keeps the typed percentage (only XX000XXXX
+  and XX000XXXX keep the cell open). The web shows the same text when the Lbr% cell is left and keeps the value.
 - **Sale line TOT_AMT (B25).** The current source writes grid column 35 (`TR_SALE.cs:15436`), which CommPassTotal sets to
   item + labour + other − discount (`:11548`, `:11559`) whenever the line's own Tax% (column 36) is 0. Only a line with
   its own Tax% treats column 35 as the tax-inclusive figure (`:11614`). The 2024-25 rows, where TOT_AMT is 1.03 × the
@@ -1462,8 +1462,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
   the stones of the current row. Its arithmetic is the desktop's CommPassTotal_Idtl (`TR_TAG_OPBL.cs:4704-4957`,
   `@datacare/core` `tagStoneRow` / `tagStoneTotals`), run when a stone cell is left, after a stone row is removed and
   when the tag's LsWt or KrOthWt is left; the COL_MAST TAG_IDTL rows decide its column-dependent branches as on the
-  desktop. One deliberate difference: the registration-only branches (MotiPs / MotiWt for DM119NEDG, `:4711-4721`;
-  VK289NEPH, `:4839-4842`) are not ported.
+  desktop. One deliberate difference: the registration-only branches (MotiPs / MotiWt for XX000XXXX, `:4711-4721`;
+  XX000XXXX, `:4839-4842`) are not ported.
 - **Auto save / row print.** With TAG_VCH_AUTO_SAVE the desktop's TempSave keeps a temporary copy of the voucher after
   each row (`TR_TAG_OPBL.cs:9108-9111`); the web saves the voucher itself (a saved voucher is the web's recovery copy),
   and TAG_AUTO_PRINT prints that row's label from the saved voucher.
@@ -1923,7 +1923,7 @@ B.AC_STATE = C.STATE_NAME`). The desktop's installer ships `STATE_MAST` filled (
   blank tag cell (TR_PURC_HM.cs:5733-5736, NewTagNo :5824-5900). The web numbers the same rows at save with NewTagNo's
   default path (purchaseTagNumber.ts: PR_CODE + TAG_TYPE + location + the next BAR_DETL.TAG_SRNO, or SRNO_MAST for a
   company type other than blank/'P'; 4 digits with VB_IMPORT 'Y'), so the number shows after the save, not while
-  typing. Not ported: the KJ005NEKJ registration's NewYearTagGen (:5830-5835, one licence) and the TAG_RPT gap reuse
+  typing. Not ported: the XX000XXXX registration's NewYearTagGen (:5830-5835, one licence) and the TAG_RPT gap reuse
   RepitTagNo (:5836-5840, :5903+), which refills numbers freed in TAG_SET; with TAG_RPT 'Y' the web still takes the
   next serial.
 - **Random tag numbers (B06, not ported).** TR_PURC's NewTagNo (the plain form's tag grid, TR_PURC.cs:11177-11209) gives
@@ -2152,7 +2152,7 @@ for the same content in a web layout. What the web does and where it differs:
   - The item name falls back to the item code and the HSN to the group's HSN; the file prints ITEM_MAST.IT_NAME and
     ITEM_MAST.HSN_CODE only.
   - Not built: KrRecVch / KrRecVchGst (Karigar Receive, edition B), OldItmSaleVch (Old Item Sales, edition S), and the
-    registration-specific `PurcBill<book>` file of one client (`SSRegSrNo = HM249NEHP`, `TR_PURC.cs:14056`).
+    registration-specific `PurcBill<book>` file of one client (`SSRegSrNo = XX000XXXX`, `TR_PURC.cs:14056`).
 - **Approval Isu / Rtn row arithmetic and save (WP-V3F: B215, U224).** The row calculation (`CommPassTotal`,
   `TR_APR_ISU.cs:3724-4314`) runs in the grid as each cell changes (`web/apps/web/lib/approvalRow.ts`) instead of when the cell is
   left, so a typed value shows its worked columns at once; the result is the same. A row with no Rate or no Labour rate
@@ -2166,7 +2166,7 @@ for the same content in a web layout. What the web does and where it differs:
   (`:11290-11816`, core `saleLineTotalsStep`) runs when a cell is LEFT, as on the desktop, because a taxed row moves money
   out of the labour each time it runs; between leaves the row previews it. Not ported: the MRP branch (column 30
   non-zero prices the row from its MRP and clears rate, labour and Oth Amt, `:11270-11288`) and the per-registration
-  branches (`HM285NEKU`, `AK023NPAK`); an MRP row keeps its cells as given. A labour amount the step wrote is sent as that
+  branches (`XX000XXXX`, `XX000XXXX`); an MRP row keeps its cells as given. A labour amount the step wrote is sent as that
   amount with its derived rate beside it (the desktop's column 27 against its tracker 77); a later labour-cell or
   weight edit prices it from the rate again (`:10448`, `:11135`).
 - **Sale line GST columns (WP-T3G: U25).** The Sale writes SL_DETL `ITM_CGST_AMT` / `ITM_SGST_AMT` / `ITM_IGST_AMT` as
@@ -2189,7 +2189,7 @@ for the same content in a web layout. What the web does and where it differs:
   `UNION ALL` joined to the voucher grid (`ledgerSummSql.ts`: one row per book, number and entry time, the Date being the
   entry date, `:7716`, `:7914`) and stages nothing (the unscoped `DELETE FROM FINE_DATA` at `:8440` and `:8665` is not
   ported). The sources are read for the voucher's own year, because the web keeps every year in one database. The
-  `MsMfgType = "J"` rows (ISR 12-15, `:8571`) and the `HM396NEHM` OUTWORD / INWORD rows (ISR 17-18, `:8604`) are not
+  `MsMfgType = "J"` rows (ISR 12-15, `:8571`) and the `XX000XXXX` OUTWORD / INWORD rows (ISR 17-18, `:8604`) are not
   ported, as for the Gold print. The Silver summary stops on an empty location (`:8667`) as the Silver print does.
   The Crystal null default is assumed for `{ITEM_MAST.IT_TYPE} <> 'G'` of `JmUdFineSlHz`: a row with no item (the money
   legs) is kept. Gold balances are formatted at two decimals (`:8607`), Silver at three when `SILVER_THREE_DIGIT` is Y,

@@ -4550,7 +4550,7 @@
         "web/apps/web/test/oldGoldRow.test.ts",
         "web/apps/api/test/sales.lifecycle.db.test.ts"
       ],
-      "statusNote": "The desktop derives cUrConWt from Con% and the fine (TR_SALE.cs:7911-7942); the web valued the exchange row on the client-posted conversionWt, so the stored CON_WT and amount depended on client arithmetic. Added @datacare/core oldGoldConversionWeight (Con%>100 -> round(fine*Con%/100,3); 0<Con%<=100 -> round(fine/Con%*100-fine,3)+fine; Con%=0 -> supplied weight), used by valueOldGoldLine/oldGoldBasisWeight so the sale writer stores the derived CON_WT and the sale/sales-quotation previews (oldGoldRowAmount) show it; the KJ001NEKJ per-install branch stays waived. Verified: core vectors per branch (oldGold.test.ts), web preview test (oldGoldRow.test.ts), and a DB assertion in sales.lifecycle.db.test.ts (Con% 92, tampered conversionWt 0.1 -> stored CON_WT 4.207 derived); full API+DB 313 files/3477, web unit 646, core 1772. The N95 size budget caught the +2 lines in sales.ts; its ceiling was raised to 2809 as a reviewed baseline diff."
+      "statusNote": "The desktop derives cUrConWt from Con% and the fine (TR_SALE.cs:7911-7942); the web valued the exchange row on the client-posted conversionWt, so the stored CON_WT and amount depended on client arithmetic. Added @datacare/core oldGoldConversionWeight (Con%>100 -> round(fine*Con%/100,3); 0<Con%<=100 -> round(fine/Con%*100-fine,3)+fine; Con%=0 -> supplied weight), used by valueOldGoldLine/oldGoldBasisWeight so the sale writer stores the derived CON_WT and the sale/sales-quotation previews (oldGoldRowAmount) show it; the XX000XXXX per-install branch stays waived. Verified: core vectors per branch (oldGold.test.ts), web preview test (oldGoldRow.test.ts), and a DB assertion in sales.lifecycle.db.test.ts (Con% 92, tampered conversionWt 0.1 -> stored CON_WT 4.207 derived); full API+DB 313 files/3477, web unit 646, core 1772. The N95 size budget caught the +2 lines in sales.ts; its ceiling was raised to 2809 as a reviewed baseline diff."
     },
     {
       "id": "N97",
@@ -7880,7 +7880,7 @@
         "web/apps/api/test/lineComponentRounding.db.test.ts",
         "web/apps/web/test/features/modules/salesInvoice.mjs"
       ],
-      "statusNote": "IMPLEMENTED, not accepted. Desktop oracle sales-line: KNOWN_MISMATCHES empty (the eight labour.pct.* entries removed and passing). sales-invoice module 34 applicable, 32 passed, 0 failed, 2 blocked (both pre-existing, unrelated); new case formula.percentage-labour passes. sales-return 25 of 26 (1 blocked, pre-existing; new case config.all-rof-remove-keeps-whole-rupees). gst-report, group-master and item-master expectations moved to whole-rupee lines and pass. Not modelled: the registration-serial branches (DM035NPDM, HM199NEPK). Desktop match 0% beyond the oracle vectors."
+      "statusNote": "IMPLEMENTED, not accepted. Desktop oracle sales-line: KNOWN_MISMATCHES empty (the eight labour.pct.* entries removed and passing). sales-invoice module 34 applicable, 32 passed, 0 failed, 2 blocked (both pre-existing, unrelated); new case formula.percentage-labour passes. sales-return 25 of 26 (1 blocked, pre-existing; new case config.all-rof-remove-keeps-whole-rupees). gst-report, group-master and item-master expectations moved to whole-rupee lines and pass. Not modelled: the registration-serial branches (XX000XXXX, XX000XXXX). Desktop match 0% beyond the oracle vectors."
     },
     {
       "id": "N236",
@@ -8369,7 +8369,7 @@
         "web/apps/web/test/features/modules/orderReportRp.mjs",
         "orchestration/work/WP-14/verify.md"
       ],
-      "statusNote": "IMPLEMENTED, not accepted. order-report browser module 25 of 25 applicable cases pass on a fresh local build (2026-11-23); pending-set, writes-nothing and sentinels are DB-layer cases in rpAllOrder.db.test.ts. The web Sales Order's '+' SL_ORD_ADJ row (#262, merged) is checked by the lifecycle and journey cases. Open: Making Panding/Summ print stored DESIGN_ISU = 'N' lines because the desktop's fully-adjusted write runs only for registration HM310NEPK (RP_ALL.cs:10925), owner question against decision D2. Desktop match 0%."
+      "statusNote": "IMPLEMENTED, not accepted. order-report browser module 25 of 25 applicable cases pass on a fresh local build (2026-11-23); pending-set, writes-nothing and sentinels are DB-layer cases in rpAllOrder.db.test.ts. The web Sales Order's '+' SL_ORD_ADJ row (#262, merged) is checked by the lifecycle and journey cases. Open: Making Panding/Summ print stored DESIGN_ISU = 'N' lines because the desktop's fully-adjusted write runs only for registration XX000XXXX (RP_ALL.cs:10925), owner question against decision D2. Desktop match 0%."
     },
     {
       "id": "N253",
