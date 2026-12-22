@@ -563,8 +563,17 @@ const shopDay = (instant = new Date()): string =>
   });
 
   it('the files hold the columns of the grids, hidden ones included (RP_LEDR.cs:3568-3960; RLD-071)', async () => {
-    const heads = async (q: string) =>
-      (await get(`/reports/account-ledger/export.csv?${q}`)).body.split('\n')[0]!.split(',');
+    // The captions of the sheet: its first row's cells, read from the shared strings.
+    const heads = async (q: string) => {
+      const res = await get(`/reports/account-ledger/export.xlsx?${q}`);
+      expect(res.statusCode, res.body).toBe(200);
+      const files = unzipSync(new Uint8Array(res.rawPayload));
+      const strings = [
+        ...strFromU8(files['xl/sharedStrings.xml']!).matchAll(/<si>.*?<t[^>]*>([^<]*)<\/t>/gs),
+      ].map((m) => m[1]!);
+      const first = /<row [^>]*>(.*?)<\/row>/s.exec(strFromU8(files['xl/worksheets/sheet1.xml']!))!;
+      return [...first[1]!.matchAll(/<v>(\d+)<\/v>/g)].map((m) => strings[Number(m[1])]);
+    };
     expect(await heads('view=summary')).toEqual(
       expect.arrayContaining(['Address', 'City', 'Khata No', 'Ref By']),
     );

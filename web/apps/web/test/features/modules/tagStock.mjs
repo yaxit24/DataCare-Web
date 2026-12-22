@@ -570,7 +570,7 @@ const tagStockCases = [
       assert.equal(url.searchParams.get('tab'), 'out');
       // The late In answer did not replace Out: the grid is the one a plain Out Tag run shows.
       const shown = tagsOf(await readGrid(page));
-      await runMode(page, 'out');
+      await runMode(page, 'Out Tag', 'out');
       assert.deepEqual(shown, tagsOf(await readGrid(page)));
       // A failed answer that lands late shows no error over the newer report, and the buttons go on working.
       let failed = false;

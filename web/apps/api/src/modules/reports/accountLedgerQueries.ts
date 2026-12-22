@@ -459,16 +459,20 @@ export async function voucherSummaryDataset(
   const lines = withOpening(opening, base);
   // DGV_VCH_FILL adds "Party Name" and hides it (RP_LEDR.cs:7759-7760): a Voucher Summary row has no party, so neither
   // the grid nor the CSV, Excel and PDF built from the row keys list the column (U234). Ledger Detail keeps it (:6932).
-  // Its balances carry no sign, the CrDr column says the side (`Math.Abs`, RP_LEDR.cs:7926, :7943, :7960); Ledger Detail
-  // keeps the sign (:7122).
+  // The voucher rows' balances carry no sign, the CrDr column says the side (`Math.Abs`, RP_LEDR.cs:7926, :7943, :7960); the
+  // Op Balance row (:7853, :7871) and Ledger Detail (:7122) keep it.
   const rows = runningBalances(NO_OPENING, lines)
     .map(toDetailRow)
-    .map(({ party: _party, ...row }) => ({
-      ...row,
-      balAmt: Math.abs(row.balAmt),
-      balGold: Math.abs(row.balGold),
-      balSilver: Math.abs(row.balSilver),
-    }));
+    .map(({ party: _party, ...row }, i) =>
+      i < lines.length - base.length
+        ? row
+        : {
+            ...row,
+            balAmt: Math.abs(row.balAmt),
+            balGold: Math.abs(row.balGold),
+            balSilver: Math.abs(row.balSilver),
+          },
+    );
   return { ...finishDrill('voucher-summary', q, account, opening, lines, rows), billColumn };
 }
 

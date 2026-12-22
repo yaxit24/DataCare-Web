@@ -215,7 +215,7 @@ const YEAR = '2026-2027';
     try {
       for (const [book, main, menu, path] of cases as Array<[string, string, string, string]>) {
         await exec(
-          `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK") VALUES ($1,'01','01',$2,$2,$3)`,
+          `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK") VALUES ($1,'01','01',$2::text,$2::text,$3)`,
           tenantId,
           book,
           main,

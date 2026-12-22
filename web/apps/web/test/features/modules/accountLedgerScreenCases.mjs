@@ -565,7 +565,8 @@ export const screenCases = [
           '',
           '',
           '40.00',
-          // The Voucher Summary row Bal is signed too (RP_LEDR.cs:7122 {{[8, R].Value = num2 - num}}; U142).
+          // The Op Balance row's balance keeps its sign (RP_LEDR.cs:7853 {{[8, R].Value = num2 - num}}; U142); the voucher
+          // rows below have none (:7926 Math.Abs; RLD-040).
           '-40.00',
           'Dr',
         ]);
@@ -600,7 +601,7 @@ export const screenCases = [
       withCase(ctx, async () => {
         await seedAlpha(ctx);
         await seedAccount(ctx, 'Z800', 'ZZ THETA', {
-          gr: 'CREDITOR',
+          gr: '20',
           city: 'SURAT',
           area: 'WARD2',
           state: 'MH',
@@ -645,7 +646,7 @@ export const screenCases = [
         // Ac Group, Khata and Ref by: a pick of the help or list runs the summary, and so does Enter in the emptied box
         // (RP_LEDR.cs:8139-8226, :9277-9317, :9509-9550; RLD-018 to RLD-020).
         for (const [label, value, param] of [
-          ['Ac Group', 'CREDITOR', 'accountGroup'],
+          ['Ac Group', '20', 'accountGroup'],
           ['Khata', '20', 'khataNo'],
           ['Ref by', 'Z100', 'refAccount'],
         ]) {
@@ -1051,7 +1052,6 @@ export const screenCases = [
           await page.keyboard.press('Escape');
           await page.getByTestId('ledger-summary-grid').waitFor();
           await page.locator('#al-khata').fill('Z8');
-          await page.keyboard.press('Escape');
           await page.locator('#al-city').fill('SURAT');
           await button(page, 'Cancel').click();
           await page.getByTestId('ledger-summary-grid').waitFor();

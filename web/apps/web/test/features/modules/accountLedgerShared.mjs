@@ -205,12 +205,15 @@ const literally = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '
  * The Ledger Report's zoom into a voucher an entry screen saved (G110): Ledger Detail of `account` on the form's own
  * dates (From = the year opening, To = today, RP_LEDR.cs:4595-4596), then a double click on the row of `book`/`vchNo`
  * (DGV_DETL_DoubleClick, RP_LEDR.cs:11120), which opens the voucher's entry screen. The row is told apart by its Book
- * cell (AC_DATA.BOOK_NAME, read from the voucher's own leg) and its Vch No. Returns the address that opened.
+ * cell (the name of the leg's book, BOOK_DATA.BOOK_NAME, RP_LEDR.cs:6889) and its Vch No. Returns the address that opened.
  */
 export async function zoomFromLedger(ctx, page, { account, book, vchNo }) {
   const [leg] = await ctx.rows(
-    `SELECT max("BOOK_NAME") AS name FROM "AC_DATA"
-      WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "AC_CODE"=$4`,
+    `SELECT max(coalesce(b."BOOK_NAME", d."BOOK_NAME")) AS name
+       FROM "AC_DATA" d
+       LEFT JOIN "BOOK_DATA" b ON b.tenant_id=d.tenant_id AND b."CO_CODE"=d."CO_CODE" AND b."LC_CODE"=d."LC_CODE"
+        AND b."CO_BOOK"=d."CO_BOOK"
+      WHERE d.tenant_id=$1 AND d."CO_BOOK"=$2 AND d."VCH_NO"=$3 AND d."AC_CODE"=$4`,
     book,
     vchNo,
     account,
