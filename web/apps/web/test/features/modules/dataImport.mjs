@@ -886,6 +886,11 @@ export const dataImport = {
       'UT_IMPORT.cs:3422-3430 Esc closes the form; Lite Soft is a button (Enter presses it)',
       async (ctx) => {
         const { page } = await ctx.session();
+        // Playwright starts to catch the file chooser some time after it is asked to. Asked together with the key, it
+        // came too late in 27 of 40 forced runs: Enter had clicked the button and the file box, and the headless browser
+        // had cancelled the chooser. So it listens before the screen opens.
+        const opened = page.waitForEvent('filechooser', { timeout: 60_000 });
+        opened.catch(() => {});
         await openScreen(page);
         const liteSoft = page.getByRole('button', { name: 'Lite Soft', exact: true });
         // The heading is server-rendered; Enter pressed before React hydrates the button is a plain no-op (no
@@ -900,10 +905,8 @@ export const dataImport = {
         });
         await liteSoft.focus();
         await page.waitForFunction(() => document.activeElement?.textContent === 'Lite Soft');
-        const [chooser] = await Promise.all([
-          page.waitForEvent('filechooser'),
-          page.keyboard.press('Enter'),
-        ]);
+        await page.keyboard.press('Enter');
+        const chooser = await opened;
         assert.equal(chooser.isMultiple(), false);
         const esc = await escLeavesWithNoFocus(page, {
           heading: 'Old Software Import',

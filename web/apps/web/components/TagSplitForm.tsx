@@ -302,11 +302,17 @@ export function TagSplitForm() {
     setVoucherNo((next ?? listing)?.nextVoucherNo ?? '');
   }
 
+  const bookShown = useRef('');
   useEffect(() => {
-    setLoaded(null);
-    setParents([blankParent()]);
-    setChildren([blankChild(settings)]);
-    setHeader(blankHeader());
+    // The first book only arrives late (the desktop has it before the form shows): what was typed meanwhile stays.
+    const firstBook = bookShown.current === '';
+    bookShown.current = coBook;
+    if (!firstBook) {
+      setLoaded(null);
+      setParents([blankParent()]);
+      setChildren([blankChild(settings)]);
+      setHeader(blankHeader());
+    }
     setError('');
     setStatus('');
     // A number the operator typed (or a voucher opened) while the list was still on its way is theirs: the late

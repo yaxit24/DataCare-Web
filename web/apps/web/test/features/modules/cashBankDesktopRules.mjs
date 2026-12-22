@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { hold } from './holdAnswers.mjs';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { zoomFromLedger, zoomedVoucherShown } from './accountLedgerShared.mjs';
 import {
@@ -303,6 +304,10 @@ export const desktopRuleCases = [
     async (ctx) => {
       const { page } = await small(ctx);
       await openForm(page, '/txn/receipt');
+      // The box is blank until the book's next number is read; the case is about a number that was shown.
+      await page.waitForFunction(
+        () => document.querySelector('input[aria-label="Voucher No"]')?.value,
+      );
       const shown = await box(page, 'Voucher No').inputValue();
       const other = await page.context().newPage();
       const taken = await enter(other, {
@@ -328,6 +333,40 @@ export const desktopRuleCases = [
         database: { rows: await cashRows(ctx, RECEIPT_BOOK, vchNo) },
         downstream: { taken },
       };
+    },
+  ),
+  C(
+    'create.saved-before-the-number-is-read',
+    'T05',
+    'mutation',
+    'TR_CASH.cs:2674-2683, :2962-2973: the notice names a number that was shown and not given; the web shows none until it is read, so a save before that takes its number without the notice (CRC-109)',
+    async (ctx) => {
+      const { page } = await small(ctx);
+      const number = await hold(page, (url) => url.pathname === '/api/vouchers/neighbour');
+      try {
+        await openForm(page, '/txn/receipt');
+        await number.asked;
+        const no = box(page, 'Voucher No');
+        assert.equal(await no.inputValue(), '');
+        assert.equal(await no.getAttribute('placeholder'), '', 'no number the save may not get');
+        await pickParty(page, PARTIES.local.code);
+        await box(page, 'Amount').fill('66');
+        const response = await save(page, 'Save');
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        await page.getByText(`Saved — Voucher #${Number(vchNo)}`).waitFor();
+        await number.release();
+        assert.equal(await page.getByText(/Current Voucher No has been changd/).count(), 0);
+        assert.equal(await no.inputValue(), String(Number(vchNo) + 1).padStart(5, '0'));
+        return {
+          observation: `receipt ${vchNo} saved before the number was shown; the box then shows the next one`,
+          expected: 'the saved number, no notice',
+          database: { rows: await cashRows(ctx, RECEIPT_BOOK, vchNo) },
+          downstream: { vchNo },
+        };
+      } finally {
+        await number.stop();
+      }
     },
   ),
 ];
