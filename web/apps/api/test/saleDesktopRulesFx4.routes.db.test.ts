@@ -360,6 +360,22 @@ const LINE = {
       expect(edited.statusCode, edited.body).toBe(200);
       expect(await remarks()).toEqual([]);
     });
+    it('a narration left behind under a reused number is replaced by the new bill (Ac_Tax.cs:534)', async () => {
+      const next = String(Number(await save()) + 1).padStart(5, '0');
+      await exec(
+        `INSERT INTO "REMARK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_REMARK")
+         VALUES ($1,'01','01',$2,'SL',$3,0,'OLD BILL')`,
+        YEAR,
+        next,
+      );
+      expect(await save({ description: 'NEW BILL' })).toBe(next);
+      expect(
+        await rows(
+          `SELECT "VCH_REMARK" remark FROM "REMARK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
+          next,
+        ),
+      ).toEqual([{ remark: 'NEW BILL' }]);
+    });
     it('SAL-057, 088: a gold book takes no silver item, typed or tagged (:12234, :12659)', async () => {
       await exec(`UPDATE "BOOK_DATA" SET "ITM_TYPE"='G' WHERE tenant_id=$1 AND "CO_BOOK"='SL'`);
       try {

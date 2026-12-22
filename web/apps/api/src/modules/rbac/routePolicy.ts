@@ -11,6 +11,7 @@ import { CRYSTAL_PRINT_ROUTES } from './routePolicyCrystalPrints.js';
 import { SALES_INVOICE_ROUTES } from './routePolicySales.js';
 import { EXTRA_FORM_ROUTES } from './routePolicyTables.js';
 import { BACKUP_POLICY } from './routePolicyBackup.js';
+import { SALES_ORDER_ROUTES } from './salesOrderRoutes.js';
 
 export type RouteAction = 'read' | 'create' | 'update' | 'delete' | 'print';
 export type RoutePolicyKind = 'public' | 'system' | 'form';
@@ -256,20 +257,7 @@ route('Sales/Sales Return', [
   'DELETE /sales-returns/:vchNo',
   'GET /sales/credit-note',
 ]);
-route('Sales/Sales Order', [
-  'GET /sales-orders/configuration',
-  'GET /sales-orders/designs',
-  'GET /sales-orders/design-image',
-  'PUT /sales-orders/:vchNo',
-  'GET /sales-orders/:vchNo/image',
-  'POST /sales-orders/:vchNo/image',
-  'DELETE /sales-orders/:vchNo/image',
-  'POST /sales-orders',
-  'GET /sales-orders',
-  'GET /sales-orders/:vchNo',
-  'DELETE /sales-orders/:vchNo',
-  'GET /sales/order-confirmation',
-]);
+route('Sales/Sales Order', SALES_ORDER_ROUTES);
 route('Karigar/Tour Order', [
   'GET /tour-orders/:vchNo/image',
   'POST /tour-orders/:vchNo/image',

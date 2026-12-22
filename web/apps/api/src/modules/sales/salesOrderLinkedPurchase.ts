@@ -1,3 +1,4 @@
+import { round } from '@datacare/core';
 import {
   deleteLinkedPurchasesForSaleTx,
   findLinkedPurchasesTx,
@@ -99,9 +100,11 @@ export async function applyOrderLinkedPurchasesTx(
   },
   tender: OrderTender,
   voucherNo: string,
-  isEdit: boolean,
+  previousHeader: Record<string, unknown> | undefined,
 ): Promise<void> {
-  const linked = input.linkedHook ? await input.linkedHook(tx, voucherNo, isEdit) : undefined;
+  const linked = input.linkedHook
+    ? await input.linkedHook(tx, voucherNo, !!previousHeader)
+    : undefined;
   tender.linkedOld = linked
     ? {
         goldAmt: linked.goldAmt,
@@ -117,7 +120,8 @@ export async function applyOrderLinkedPurchasesTx(
     input.oldSilverAmount,
     input.oldSilverFine,
   ].some((value) => Number(value ?? 0) !== 0);
-  if (!tender.oldMetal.length && (tender.oldMetalSent || !typed)) return;
+  const saved = savedOldMetal(previousHeader);
+  if (!tender.oldMetal.length && !saved && (tender.oldMetalSent || !typed)) return;
   const [book]: Array<{ t: unknown }> = await tx.$queryRawUnsafe(
     `SELECT "BOOK_TYPE" t FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4
         AND coalesce(nullif(btrim("CUR_USE"::text),''),'Y') <> 'N' ORDER BY row_id LIMIT 1`,
@@ -129,9 +133,33 @@ export async function applyOrderLinkedPurchasesTx(
   if (
     String(book?.t ?? '')
       .trim()
-      .toUpperCase() === 'T'
+      .toUpperCase() !== 'T'
   )
+    return;
+  // The saved amounts, or none, on an edit without rows: BILL_TOTAL leaves a T book's cells alone.
+  if (saved && !tender.oldMetal.length) {
+    tender.linkedOld = saved;
+    return;
+  }
+  if (tender.oldMetal.length || (typed && !tender.oldMetalSent))
     throw new SaleValidationError(T_BOOK_OLD_METAL);
+}
+
+/**
+ * The Old Gold / Old Silver cells of a saved order as its reopen fills them (NextDm TR_SALE_ORD.cs:8559-8569). On a T
+ * book BILL_TOTAL does not sum them again (:11302-11333), so an order whose URD purchase is gone keeps its amounts and
+ * its advance when it is saved again. OLD_GL holds the rate-cut fine too (:9143), which the save adds back.
+ */
+function savedOldMetal(header: Record<string, unknown> | undefined): OrderTender['linkedOld'] {
+  if (!header) return undefined;
+  const cell = (column: string) => Number(header[column] ?? 0) || 0;
+  const cells = {
+    goldAmt: cell('OLD_GL_AMT'),
+    goldWt: Math.max(0, round(cell('OLD_GL') - cell('RCUT_FINE'), 3)),
+    silverAmt: cell('OLD_SL_AMT'),
+    silverWt: cell('OLD_SL'),
+  };
+  return Object.values(cells).some((value) => value !== 0) ? cells : undefined;
 }
 
 /** The order input detached for a session command: cloned, with its linked-purchase hook (a function) kept. */

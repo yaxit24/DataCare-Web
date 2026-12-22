@@ -244,6 +244,9 @@ const BY_PATH: Record<string, Spec> = {
   // AcCodeL 100, GrNameL 250 (the account group's AC_GR_NAME).
   '/sales/settlement-accounts?form=sale&kind=card': SETTLEMENT_ACCOUNT,
   '/sales/settlement-accounts?form=sale&kind=bank': SETTLEMENT_ACCOUNT,
+  // TR_SALE_ORD.cs:10930-10966: the order's cheque (row 4) and card (row 5) account help, the same columns.
+  '/sales-orders/settlement-accounts?kind=card': SETTLEMENT_ACCOUNT,
+  '/sales-orders/settlement-accounts?kind=bank': SETTLEMENT_ACCOUNT,
 };
 
 export interface LookupHelp<T> {
