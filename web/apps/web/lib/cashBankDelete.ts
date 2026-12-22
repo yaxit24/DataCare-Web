@@ -10,10 +10,16 @@ import type { VoucherIdentity } from '../components/VoucherList';
  * the voucher's USER_DELETE flag, as DISPLAY_DATA loads them, :2765-2766); the right is the session's USER_SET.FRM_DELETE
  * for the form (`UserDelete`, :2384). The route decides again on the request: this only says the desktop's words first.
  */
-export function useCashBankDelete(kind: 'receipt' | 'payment', endpoint: string, book: string) {
-  const { canDelete } = useFormRights(
+export const useCashBankDelete = (kind: 'receipt' | 'payment', endpoint: string, book: string) =>
+  useVoucherDelete(
     kind === 'receipt' ? 'Cash / Bank/Receipt' : 'Cash / Bank/Payment',
+    endpoint,
+    book,
   );
+
+/** The same order on any form whose delete reads these three facts; Contra Entry: TR_CONTRA.cs:2951-2959. */
+export function useVoucherDelete(form: string, endpoint: string, book: string) {
+  const { canDelete } = useFormRights(form);
 
   /** What a delete shows for a voucher whose facts are known, or null when it may go on to the question. */
   const refusal = (voucher: { lockDate: string; vchDate: string; userDelete: boolean }) =>

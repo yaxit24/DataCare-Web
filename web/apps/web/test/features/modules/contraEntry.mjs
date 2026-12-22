@@ -28,6 +28,7 @@ import {
 } from './contraEntryShared.mjs';
 import { directionCases } from './contraEntryDirection.mjs';
 import { keyCases } from './contraEntryKeys.mjs';
+import { formCases } from './contraEntryForm.mjs';
 import { zoomCases } from './contraEntryZoom.mjs';
 import { CONTRA_ENTRY_INPUTS } from './contraEntryInputs.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
@@ -44,8 +45,8 @@ import { fillVoucherNo } from './voucherBox.mjs';
  * - Save refuses unequal totals with "You Cant Save This Voucher Becouse Cr Value and Dr Value is not same...."
  *   (TR_CONTRA.cs:2694); delete asks "Are You Sure To Delete This Voucher now?" (:2959).
  * - Contra_Ledr inserts those legs only WHERE B.MAIN_BOOK = 'CONTRA' AND B.BOOK_INOUT = 'O' (Ac_Ledr.cs:842, :844),
- *   while Contra_Rojmel (Ac_Rojmel.cs:336-340) has no BOOK_INOUT condition (B108). The catalogue's CON is seeded inward,
- *   as the desktop's own default Contra book is (MS_UPDATE.cs:19789), so every case runs under the direction it names:
+ *   while Contra_Rojmel (Ac_Rojmel.cs:336-340) has no BOOK_INOUT condition (B108). The seeded CON is outward,
+ *   as the installer's book in use, 017 Contra Entry (CON-066); every case still runs under the direction it names:
  *   the cases that read the ledger run on an outward book, the B108 cases on an inward one.
  * - TR_CONTRA_KeyPress (TR_CONTRA.cs:2621-2633) upper-cases every typed key and swallows the apostrophe (U107).
  */
@@ -195,7 +196,10 @@ export const contraEntry = {
         // loadFromList waits for the save to finish (it prints and reloads the list) and opens the list; a click made the
         // moment the save returns can land while the screen is still busy and leave the list closed.
         await loadFromList(page, vchNo);
-        assert.equal(await page.getByLabel('Amount row 2', { exact: true }).inputValue(), '1200');
+        assert.equal(
+          await page.getByLabel('Amount row 2', { exact: true }).inputValue(),
+          '1200.00',
+        );
         await page.getByLabel('Amount row 1', { exact: true }).fill('1500');
         await page.getByLabel('Amount row 2', { exact: true }).fill('1500');
         const updated = await save(page, `Update #${vchNo}`);
@@ -1202,7 +1206,10 @@ export const contraEntry = {
         assert.equal(await mine.count(), 3);
         await mine.first().getByRole('button', { name: 'Load' }).click();
         await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
-        assert.equal(await page.getByLabel('Amount row 1', { exact: true }).inputValue(), '3000.5');
+        assert.equal(
+          await page.getByLabel('Amount row 1', { exact: true }).inputValue(),
+          '3000.50',
+        );
         return {
           observation: `voucher ${vchNo}: 3 list lines, Load reopened it`,
           expected: 'desktop F1 shape',
@@ -1338,5 +1345,6 @@ export const contraEntry = {
     ...directionCases,
     ...keyCases,
     ...zoomCases,
+    ...formCases,
   ].map(withDirection),
 };

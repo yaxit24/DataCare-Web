@@ -415,7 +415,8 @@ export async function lookupAvailableTags(
                 coalesce(b."ITM_RATE",0)::float8 AS "ITM_RATE",coalesce(b."ITM_MRP",0)::float8 AS "ITM_MRP",
                 coalesce(b."KR_COST",0)::float8 AS "KR_COST",b."HM_ID",
                 coalesce(b."HM_ID_WT",0)::float8 AS "HM_ID_WT",
-                b."RATE_TYPE",coalesce(i."IT_TYPE",b."IT_TYPE") AS "IT_TYPE",'BAR_DETL' AS source,
+                b."RATE_TYPE",i."RATE_TYPE" AS "ITEM_RATE_TYPE",coalesce(i."IT_TYPE",b."IT_TYPE") AS "IT_TYPE",
+                'BAR_DETL' AS source,
                 b.row_id AS sort_key
            FROM "BAR_DETL" b
            LEFT JOIN "ITEM_MAST" i
@@ -437,7 +438,7 @@ export async function lookupAvailableTags(
                 coalesce(s."LBR_AMT",0)::float8 AS "LBR_AMT",coalesce(s."OTH_AMT",0)::float8 AS "OTH_AMT",
                 0::float8 AS "ITM_RATE",coalesce(s."ITM_MRP",0)::float8 AS "ITM_MRP",
                 0::float8 AS "KR_COST",NULL::text AS "HM_ID",0::float8 AS "HM_ID_WT",NULL::text AS "RATE_TYPE",
-                s."IT_TYPE",'TAG_STOCK' AS source,0::bigint AS sort_key
+                NULL::text AS "ITEM_RATE_TYPE",s."IT_TYPE",'TAG_STOCK' AS source,0::bigint AS sort_key
            FROM "TAG_STOCK" s
           WHERE s.tenant_id=$1 AND s."CO_CODE"=$2 AND ($3::text='' OR s."LC_CODE"=$3)
             AND s."TAG_NO"::text ILIKE $4

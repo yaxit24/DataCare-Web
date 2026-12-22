@@ -720,16 +720,40 @@ double-clicked (`:4663-4666`), stays out of the web.
   only when the net amount changes, or when a tax row is picked (`:15226-15299`); typing only the discount keeps the
   tax, and a reopened voucher keeps its stored tax (`:12151`). The screen sends that Tax Amt and the writer saves it
   (core `billTotals` takes it as `taxAmount`; Sales never sends one). No difference.
-- **Tagged Purchase Rtn (B218).** The tag help lists tags in stock (`TR_KR_ISU.cs:3318-3330`); Purc Bill is optional, and
-  a tag returned without it is taken from stock. The pick fills the row from the tag's karigar columns, as the PURC
+- **Tagged Purchase Rtn (B218).** The tag help lists tags in stock (`TR_KR_ISU.cs:3318-3330`); Purc Bill is optional,
+  and a tag returned without it is taken from stock. The pick fills the row from the tag's karigar columns, as the PURC
   RETURN branch does (`:3398-3431`): Oth Wt, Net, Touch, West %, Fine, Oth Amt from KR_*, L Type from LBR_TYPE, L Rate
-  and L Amt from KR_LBR_RATE / KR_LBR_AMT, and the counter (`:3408`); the rate is left to the operator. L Type, L Amt and
-  Oth Amt are in the row's extra fields. The stock-out row copies the counter, stock date, labour rate, wastage,
-  design, size and ghat % of the line (Purc_Rtn_Stk, `Ac_Stock.cs:331`).
-- **Purchase Rtn card account (B42).** TR_KR_ISU keeps the card's own account in `PR_DATA.CARD_AC` (row 6 of the totals
-  grid, `:5082`), which Purc_Rtn_Ledr legs 18/19 and Purc_Rtn_Rojmel row 07 read (`Ac_Ledr.cs:540-542`,
-  `Ac_Rojmel.cs:785`). The web screen has one bank field for cheque and card, so the writer stores it as `CARD_AC` when
-  a card amount is typed (an API caller may send `cardAc`); the legs are then the desktop's.
+  and L Amt from KR_LBR_RATE / KR_LBR_AMT, and the counter (`:3408`); ItAmt is KR_COST or ITM_MRP when the tag has an
+  MRP, else ITM_AMT (`:3433-3446`), and the rate is left to the operator. The stock-out row copies the counter, stock
+  date, labour rate, wastage, design, size and ghat % of the line (Purc_Rtn_Stk, `Ac_Stock.cs:331`).
+- **Purchase Rtn card account (B42).** The totals panel has the card's own account, as row 6 of the totals grid
+  (`TR_KR_ISU.cs:5023`, `:6289-6305`), stored in `PR_DATA.CARD_AC`, which Purc_Rtn_Ledr legs 18/19 and Purc_Rtn_Rojmel
+  row 07 read. An API request that sends a card amount with only `bankAc` still stores that account as `CARD_AC`.
+
+### Purchase Rtn screen (PRT rows of `docs/parity/functions/purchase-return.md`)
+
+- **Row figures.** Each cell is worked out as it is typed by core `purchaseReturnRowTotal` (CommPassTotal,
+  `TR_KR_ISU.cs:3850-4075`), and the save stores the cells as they stand. The desktop also works a typed ItAmt or NetAmt
+  back when the cursor only walks through the cell; the web does it when the cell is typed, so walking a row never moves
+  a rounded rate.
+- **Rate type of a tag.** The desktop's tag carries its item's rate type (`TR_PURC.cs:10208`, `:13010`) and the return
+  prices by it (`TR_KR_ISU.cs:3462`). A tag of a web purchase holds the marker P or A of that writer instead, so for those
+  two letters the return takes the item's rate type.
+- **Refusals the desktop does not have (safer).** A return with no line is refused (PRT-141: the desktop saves nothing,
+  or empties a reopened voucher). A cheque or card amount without its account is refused (PRT-146: the desktop posts a
+  leg with a blank account). An item group without a purchase account is refused on every book (PRT-147: the desktop
+  drops the purchase leg on an A book). An edit is refused when the stored date is locked, not only the date on the
+  screen (PRT-212).
+- **Voucher number.** The server gives the number at the save; the double click that lets the desktop operator type an
+  own number for a new voucher (PRT-225, `:5629-5631`) is not offered, because two operators could take the same one.
+  When the number shown was taken meanwhile the screen says so with the desktop's text.
+- **Per-voucher edit right (PRT-235).** `USER_UPDATE` 'Y' on one voucher (`:4926`) is set only by an Enterprise screen;
+  the Lite web does not read it on a return.
+- **New account (PRT-009).** The desktop opens Account Master from the party help (`:5832-5850`); the web has a "New
+  account" link beside the supplier that opens Account Master in a new tab, so the bill being typed is kept.
+- **Web extras.** Inter-state shows what the supplier's GST type gives and cannot be typed; "+ Add line", the row's
+  delete button and the "All columns" switch are web additions, and a row that is not saved (no item, or no weight and
+  no amount, `:5090`) is named after the save, where the desktop leaves it out without a word.
 
 ### Purchase entry figures (per-function ledger, Purchase)
 
@@ -851,10 +875,22 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
 - **Ledger legs follow the book's direction.** `Contra_Ledr` inserts the AC_DATA legs of a Contra voucher only for a
   book that is `MAIN_BOOK` `CONTRA` with `BOOK_INOUT` `O` (`Ac_Ledr.cs:842`, `:844`), and the Fine Jv legs only for a
   `FINE JV` book with `I` (`:846`, `:848`); `Contra_Rojmel` (`Ac_Rojmel.cs:336-344`) and `Vch_Remark` have no such
-  condition. The web does the same on every save, edit and Data Refresh check. This is not an adaptation, it is
-  recorded because it surprises: the desktop's own default Contra book ("Contra Entry 1", `MS_UPDATE.cs:19789`) is
-  inward, and so is the web's seeded `CON`, so a Contra saved there reaches the day book and the print but not the
-  ledger until the book is set to Outword in Books.
+  condition. The web does the same on every save, edit and Data Refresh check. The installer's Contra book in use is
+  `017 Contra Entry`, `BOOK_INOUT` `O`, and the web's seeded `CON` is outward too, so a cash deposit into the bank moves
+  both balances. The inward `214 Contra Entry 1` is created not in use (`CUR_USE` `N`, `MS_UPDATE.cs:19237`). `CON` was
+  seeded inward until 22 Dec 2026: migration `20261222110000_contra_book_outward` turns that book outward and posts the
+  legs its saved vouchers never got. A balance already carried to a later year does not contain them; run Balance
+  Transfer again for such a year. An imported desktop book keeps its own direction.
+- **Row 1 side changed after rows exist.** The desktop leaves the later rows as they are until the totals fail on Save
+  (`TR_CONTRA.cs:1526-1545`); on Contra, as on Fine Jv, the web turns the later rows with it, so a balanced grid stays
+  balanced (CON-023).
+- **Unknown employee.** The desktop stores any typed employee code (`TR_CONTRA.cs:2803`); the web refuses a code that is
+  not in the Employee master (CON-046).
+- **Unused voucher number.** Enter on a number no voucher has goes on to the date as a new entry (`:2599-2602`). The server
+  numbers the save, so when the number is not the one shown the screen says the desktop's "Current Voucher No has been
+  changd New Voucher No is ..." (`:2713-2724`) with the saved line, not before it.
+- **After-save print.** The desktop opens the Print Menu after a save (`:2902`, `:3005`); the web shows the report in the page
+  at once, and Print opens the menu with Original, Duplicate and Triplicate (`:3070-3088`), printed as one document.
 - **F1 help.** The desktop's help window (`TR_CONTRA.cs:3135-3156`) is a panel under the form, as on every web voucher
   screen: one line per voucher, account and description with the summed CrFine and DrFine (CrAmt and DrAmt on Contra),
   Up and Down move between the lines and Load opens the voucher. Three differences, all deliberate:

@@ -17,18 +17,23 @@ export function useVoucherPrint(base: string, coBook: string) {
     setDoc('');
     setNote('');
   };
-  async function print(vchNo: string) {
+  /** `copies`: the ticked MS_PRINT boxes, "O", "D" and "T"; none shows the report with its own caption. */
+  async function print(vchNo: string, copies = '') {
     clear();
     try {
       const { blob } = await getDownload(
-        `${base}/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`,
+        `${base}/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html${copies ? `&copies=${copies}` : ''}`,
       );
       setDoc(await blob.text());
     } catch (e) {
       setNote(e instanceof ApiError && e.status === 403 ? PRINT_DENIED : 'print failed');
     }
   }
-  return { doc, note, print, clear };
+  const deny = () => {
+    setDoc('');
+    setNote(PRINT_DENIED);
+  };
+  return { doc, note, print, clear, deny };
 }
 
 /** The refusal or the preview of a voucher print (`useVoucherPrint`), under the form. */

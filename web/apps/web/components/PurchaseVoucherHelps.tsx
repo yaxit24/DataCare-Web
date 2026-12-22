@@ -18,7 +18,7 @@ const errorText = (error: unknown): string =>
  * screen's API (`/purchases` or `/purchase-returns`). `fresh` changes each time the screen starts a new voucher.
  */
 export function useProposedEmployee(
-  basePath: '/purchases' | '/purchase-returns',
+  basePath: '/purchases' | '/purchase-returns' | '/contra',
   fresh: unknown,
   apply: (empCode: string, empName: string) => void,
 ): void {
