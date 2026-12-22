@@ -112,6 +112,9 @@ const LINE = {
     runtime = new PrismaClient();
     await wipe();
     await seedCompany(runtime, tenantId, '01');
+    // A new company has the installer's Debit Note 348 (WP-FX15); this file brings its own.
+    for (const table of ['BOOK_DETL', 'BOOK_DATA'])
+      await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='348'`, tenantId);
     await exec(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR")
        VALUES ($1,'01','01','SUPP01','Return Supplier','L','40')`,

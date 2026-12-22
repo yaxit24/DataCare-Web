@@ -411,7 +411,8 @@ route('Transaction/Stock In', [
   'PUT /stock/in/:vchNo',
   'DELETE /stock/in/:vchNo',
 ]);
-route('Cash / Bank/Receipt', [
+// The four Cash/Bank menus: the book in the request decides between the cash and the bank right (cashBankRights.ts).
+route('Cash / Bank/Cash Received', [
   'POST /receipts',
   'GET /receipts/list',
   'GET /receipts/entry-state',
@@ -429,7 +430,7 @@ route('Cash / Bank/Multi-Party Receipt', [
   'PUT /receipts/batch/:vchNo',
   'DELETE /receipts/batch/:vchNo',
 ]);
-route('Cash / Bank/Payment', [
+route('Cash / Bank/Cash Payment', [
   'POST /payments',
   'GET /payments/list',
   'GET /payments/entry-state',
@@ -1263,6 +1264,7 @@ const PRINT_ROUTES = new Set<string>([
 ]);
 
 const UPDATE_POST_ROUTES = new Set([
+  'POST /reports/tag-stock/adjust', // BtnAdjust and F1 of RP_TAG rewrite saved voucher lines
   'POST /sales/print-files/default',
   'POST /wholesale-sales/print-files/default',
   'POST /rate-cut/print-files/default',

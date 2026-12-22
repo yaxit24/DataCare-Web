@@ -28,6 +28,7 @@ const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const now = new Date();
 const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
 const YEAR = `${startYear}-${startYear + 1}`;
+const NEXT = `${startYear + 1}-${startYear + 2}`;
 const FROM = '2024-04-01';
 const TO = '2024-06-30';
 
@@ -103,6 +104,38 @@ const TO = '2024-06-30';
       net,
     );
 
+  const purchase = async (
+    book: string,
+    vch: string,
+    date: string,
+    net: number,
+    lbr: number,
+    oth: number,
+    party = 'Z700',
+  ) => {
+    await exec(
+      `INSERT INTO "PR_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","NET_AMT","TOT_AMT") VALUES($1,'01','01',$2,$3,$4,$5::date,$7,$6,$6)`,
+      tenantId,
+      YEAR,
+      book,
+      vch,
+      date,
+      net,
+      party,
+    );
+    await exec(
+      `INSERT INTO "PR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","VCH_TYPE","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT","ITM_FINE","LBR_AMT","OTH_AMT","NET_AMT") VALUES($1,'01','01',$2,$3,$4,1,$5::date,'PUR','GRNG',2,10,9,8,$6,$7,$8)`,
+      tenantId,
+      YEAR,
+      book,
+      vch,
+      date,
+      lbr,
+      oth,
+      net,
+    );
+  };
+
   beforeAll(async () => {
     assertIsolatedTestDatabase();
     owner = new PrismaClient({ datasources: { db: { url: process.env.MIGRATE_DATABASE_URL } } });
@@ -148,37 +181,6 @@ const TO = '2024-06-30';
         inout,
       );
     }
-    const purchase = async (
-      book: string,
-      vch: string,
-      date: string,
-      net: number,
-      lbr: number,
-      oth: number,
-      party = 'Z700',
-    ) => {
-      await exec(
-        `INSERT INTO "PR_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","NET_AMT","TOT_AMT") VALUES($1,'01','01',$2,$3,$4,$5::date,$7,$6,$6)`,
-        tenantId,
-        YEAR,
-        book,
-        vch,
-        date,
-        net,
-        party,
-      );
-      await exec(
-        `INSERT INTO "PR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","VCH_TYPE","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT","ITM_FINE","LBR_AMT","OTH_AMT","NET_AMT") VALUES($1,'01','01',$2,$3,$4,1,$5::date,'PUR','GRNG',2,10,9,8,$6,$7,$8)`,
-        tenantId,
-        YEAR,
-        book,
-        vch,
-        date,
-        lbr,
-        oth,
-        net,
-      );
-    };
     await exec(
       `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","BOOK_INOUT","DATA_TYPE") VALUES($1,'01','01','993','ZZ BLANK FLAG','ZZ BLANK FLAG','','A')`,
       tenantId,
@@ -283,6 +285,48 @@ const TO = '2024-06-30';
       amount: 150,
     });
     expect(b.title).toBe('Party Purchase Report From 01/04/2024 To 30/06/2024');
+  });
+
+  it('typed dates that reach into a later year bring no row of that year (WP-FX15)', async () => {
+    // On the desktop that year is another database (MS_YEAR.cs:1403-1406).
+    const prints = async () => {
+      const out: Record<string, unknown> = {};
+      for (const [work, name] of [
+        ...[
+          ['R', 'in-out'],
+          ['R', 'ac-purc'],
+          ['W', 'in-out'],
+          ['W', 'ac-purc'],
+        ],
+        ...[
+          ['R', 'jama-udhar'],
+          ['R', 'gold-fine'],
+        ],
+      ]) {
+        await setWork(work!);
+        const url = `/reports/account-ledger/${name}?acCode=Z700&fromDate=${FROM}&toDate=2025-06-30`;
+        const res = await get(url);
+        expect(res.statusCode, `${name}: ${res.body}`).toBe(200);
+        out[`${work} ${name}`] = res.json();
+      }
+      return out;
+    };
+    const before = await prints();
+    await leg('Z700', 'Z701', '2025-05-10', 0, 777);
+    await stock('+', '2025-05-11', 'PU', '00901', 77, 77, 777);
+    await stock('-', '2025-05-12', 'SL', '00902', 78, 78, 778);
+    await purchase('991', '00903', '2025-05-13', 777, 0, 0);
+    for (const table of ['AC_DATA', 'MAIN_STOCK', 'PR_DATA', 'PR_DETL'])
+      await exec(
+        `UPDATE "${table}" SET "CO_YEAR"=$2 WHERE tenant_id=$1 AND "VCH_DATE">='2025-04-01'`,
+        tenantId,
+        NEXT,
+      );
+    const after = await prints();
+    for (const table of ['AC_DATA', 'MAIN_STOCK', 'PR_DATA', 'PR_DETL'])
+      await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_YEAR"=$2`, tenantId, NEXT);
+    await setWork('R');
+    expect(after).toEqual(before);
   });
 
   it('exports: PDF and Excel answer for both prints', async () => {

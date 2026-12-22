@@ -1,4 +1,5 @@
 import { round, toIsoDate } from '@datacare/core';
+import { upToYear } from '../shared/sessionYear.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { num, txt, type LedgerScope } from './accountLedgerShared.js';
 import {
@@ -225,7 +226,7 @@ async function stockRows(
   sign: '+' | '-',
   skipBook: string,
 ): Promise<InOutRow[]> {
-  const params: unknown[] = [s.coCode, q.acCode, sign, skipBook];
+  const params: unknown[] = [s.coCode, q.acCode, sign, skipBook, s.coYear ?? ''];
   const where = outer(s, q, params, {
     date: 'a."VCH_DATE"',
     lc: 'a."LC_CODE"',
@@ -241,7 +242,8 @@ async function stockRows(
        FROM "MAIN_STOCK" a
        LEFT JOIN "ITEM_MAST" b ON b."CO_CODE"=a."CO_CODE" AND b."IT_CODE"=a."IT_CODE"
        LEFT JOIN "BOOK_DATA" c ON c."CO_CODE"=a."CO_CODE" AND c."LC_CODE"=a."LC_CODE" AND c."CO_BOOK"=a."CO_BOOK"
-      WHERE a."CO_CODE"=$1 AND a."AC_CODE"=$2 AND a."ITM_SIGN"=$3 AND a."CO_BOOK" <> $4 AND ${where}`,
+      WHERE a."CO_CODE"=$1 AND a."AC_CODE"=$2 AND a."ITM_SIGN"=$3 AND a."CO_BOOK" <> $4
+        AND ${upToYear('a', '$5')} AND ${where}`,
     ...params,
   );
   return raw
@@ -256,7 +258,7 @@ async function stockRows(
 /** Retail Ac Purc: PR_DATA with its PR_DETL lines and the book's In/Out flag (AcPurcRpt). */
 async function purchaseRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise<InOutRow[]> {
   // The account box is optional here: a blank one prints every party (RP_LEDR.cs:10527).
-  const params: unknown[] = [s.coCode, q.acCode];
+  const params: unknown[] = [s.coCode, q.acCode, s.coYear ?? ''];
   const where = outer(s, q, params, {
     date: 'h."VCH_DATE"',
     lc: 'h."LC_CODE"',
@@ -273,7 +275,8 @@ async function purchaseRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise
                        AND d."CO_BOOK"=h."CO_BOOK" AND d."VCH_NO"=h."VCH_NO"
        LEFT JOIN "ITEM_MAST" b ON b."CO_CODE"=d."CO_CODE" AND b."IT_CODE"=d."IT_CODE"
        LEFT JOIN "BOOK_DATA" c ON c."CO_CODE"=h."CO_CODE" AND c."LC_CODE"=h."LC_CODE" AND c."CO_BOOK"=h."CO_BOOK"
-      WHERE h."CO_CODE"=$1 AND ($2::text='' OR h."AC_CODE"=$2) AND ${where}`,
+      WHERE h."CO_CODE"=$1 AND ($2::text='' OR h."AC_CODE"=$2)
+        AND ${upToYear('h', '$3')} AND ${where}`,
     ...params,
   );
   return raw
@@ -286,7 +289,7 @@ async function purchaseRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise
 
 /** Retail In Out: the FINE_DATA rows, sorted date, voucher, counter account, item/touch/west (LedrInOut groups). */
 async function ledgerRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise<InOutRow[]> {
-  const params: unknown[] = [s.coCode, q.acCode];
+  const params: unknown[] = [s.coCode, q.acCode, s.coYear ?? ''];
   const where = outer(s, q, params, {
     date: 'f.vch_date',
     lc: 'f.lc_code',

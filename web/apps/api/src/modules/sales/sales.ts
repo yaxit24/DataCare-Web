@@ -62,6 +62,7 @@ import {
   type SaleEntryRights,
 } from './saleEntryGuards.js';
 import { resolveSaleItemMastersTx } from './saleItemMasters.js';
+import { assertNoLinkedReturnTx, linkedReturnGuardTx } from '../shared/linkedReturns.js';
 import {
   assertSaleItemCodes,
   assertSaleSaveChecksTx,
@@ -2413,6 +2414,8 @@ export async function editSale(
     const savedCreditNotes = await savedCreditNoteRowsTx(tx, saleParams(scope, voucherNo));
     const savedLines = await storedSaleLinesTx(tx, saleParams(scope, voucherNo));
     assertSaleRowsKept(savedLines, lines.length, input.entryRights);
+    const ref = { ...scope, voucherNo };
+    (await linkedReturnGuardTx(tx, 'sale', ref, SaleValidationError))(lines);
     const legacyRestores = await releaseSaleReferencesTx(tx, scope, voucherNo);
     // TR_SALE.cs:15167-15172 replaces the write set and TEMP_BOOK_DATA without DELETE_DATA.
     await deleteVoucherWriteSetTx(tx, {
@@ -2478,6 +2481,7 @@ export async function deleteSale(prisma: any, input: DeleteSaleInput): Promise<{
         lines: [{ CO_CODE: input.scope.coCode, VCH_DATE: header.VCH_DATE }],
       },
     });
+    await assertNoLinkedReturnTx(tx, 'sale', { ...scope, voucherNo }, SaleValidationError);
     // TR_SALE.cs:16159-16175: the linked URD purchases go with the sale, by the exact SL_BILL_* key and the full
     // purchase delete path, in this transaction and after the sale header lock above.
     await deleteLinkedPurchasesForSaleTx(

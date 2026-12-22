@@ -35,7 +35,11 @@ export interface Shop {
   close: () => Promise<void>;
 }
 
-export async function openShop(tenantId: string, clock: string): Promise<Shop> {
+export async function openShop(
+  tenantId: string,
+  clock: string,
+  edition: 'L' | 'E' = 'L',
+): Promise<Shop> {
   assertIsolatedTestDatabase();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(clock));
@@ -67,7 +71,7 @@ export async function openShop(tenantId: string, clock: string): Promise<Shop> {
     prisma: runtime,
     secret: SECRET,
     secureCookies: false,
-    edition: { code: 'L', beta: false },
+    edition: { code: edition, beta: false },
   });
   let cookie = '';
   const shop: Shop = {

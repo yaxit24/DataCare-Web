@@ -163,14 +163,16 @@ export const NAV: NavGroup[] = [
   {
     label: 'Cash / Bank',
     items: [
-      { label: 'Receipt', href: '/txn/receipt', ready: true },
+      { label: 'Cash Received', href: '/txn/receipt', ready: true },
+      { label: 'Bank Received', href: '/txn/receipt?mode=BANK', ready: true },
       { label: 'Multi-Party Receipt', href: '/txn/batch-receipt', ready: true },
-      { label: 'Payment', href: '/txn/payment', ready: true },
+      { label: 'Cash Payment', href: '/txn/payment', ready: true },
+      { label: 'Bank Payment', href: '/txn/payment?mode=BANK', ready: true },
       {
         label: 'Cheque Print',
         href: '/txn/cheque-print',
         ready: true,
-        form: 'Cash / Bank/Payment',
+        form: 'Cash / Bank/Bank Payment',
       },
       { label: 'Contra', href: '/txn/contra', ready: true },
       { label: 'Journal Voucher', href: '/txn/journal', ready: true },
