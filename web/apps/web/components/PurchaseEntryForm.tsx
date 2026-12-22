@@ -59,6 +59,7 @@ export const purchaseExtendedLineFields: Array<[keyof PurchaseLine, string, stri
   ['mrp', 'MRP', 'MRP'],
   ['commissionPct', 'Comm %', 'COM%'],
   ['commissionAmount', 'Comm Amt', 'COMAMT'],
+  ['rateType', 'Rate Type', ''], // the item's RATE_TYPE, hidden on the desktop
   ['fineCutPcs', 'Fine-cut Pcs', ''],
   ['fineCutGrossWt', 'Fine-cut Gross', ''],
   ['fineCutNetWt', 'Fine-cut Net', ''],

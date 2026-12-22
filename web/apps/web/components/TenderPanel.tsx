@@ -50,8 +50,9 @@ export function TenderPanel({
   bankLocked?: boolean;
 }) {
   const set = (k: keyof Tender, v: string) => onChange({ ...value, [k]: v });
-  const paid = tenderPaid(value);
-  const os = tenderOutstanding(total, value);
+  const settled = cashRow == null ? value : { ...value, cashAmt: cashRow };
+  const paid = tenderPaid(settled);
+  const os = tenderOutstanding(total, settled);
   const num = (k: keyof Tender, fixed?: string, locked = false) => (
     <input
       value={fixed ?? (value[k] as string) ?? ''}

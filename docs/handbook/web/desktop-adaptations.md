@@ -692,8 +692,7 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Item row and L Type (U220, B205).** The row follows TR_PURC's mSG_PR in its Enter order (`TR_PURC.cs:6540-6970`):
   Item, Tag, Pcs, Gross, Oth Wt, Net Wt, Touch%, West %, Rate, L Type, L Rate, L Amt, Oth Amt; Fine and Amount are
   computed and are not stops. Typing Gross, Oth Wt, Bag Wt or Loss Wt sets Net Wt = Gross - (Oth + Bag + Loss)
-  (`:7245-7303`); the desktop also subtracts the stone weight (column 15), which the web row does not (the stone sub-grid
-  is a separate panel). A new row's L Type is CO_SET.LBR_TYPE, blank -> G (`:6506`; `MS_OPNCOMP.cs:733-735`), and L Amt
+  (`:7245-7303`). The stones of a line reach its Oth Wt and Oth Amt (`:5942-5960`). A new row's L Type is CO_SET.LBR_TYPE, blank -> G (`:6506`; `MS_OPNCOMP.cs:733-735`), and L Amt
   is Math.Round(basis x L Rate, 0) on G gross, N net + ghat, K (net + ghat) / 1000, P pieces (`:7449-7463`). The
   Hallmark Purchase, Purchase Quotation and Consignment Purchase screens still send the web's per-gram mode (N).
 - **Totals (U220).** The desktop's totals panel sits beside the grid; the web shows the same rows (Net Amt, Disc Amt, the
@@ -731,6 +730,24 @@ double-clicked (`:4663-4666`), stays out of the web.
   grid, `:5082`), which Purc_Rtn_Ledr legs 18/19 and Purc_Rtn_Rojmel row 07 read (`Ac_Ledr.cs:540-542`,
   `Ac_Rojmel.cs:785`). The web screen has one bank field for cheque and card, so the writer stores it as `CARD_AC` when
   a card amount is typed (an API caller may send `cardAc`); the legs are then the desktop's.
+
+### Purchase entry figures (per-function ledger, Purchase)
+
+- **Figures while typing.** TR_PURC works a row out when a cell is left (LeaveCell, `TR_PURC.cs:7045-7400`). The web
+  runs the same calculation on every key, from the row as it stood when the cell was entered, so the end result is the
+  desktop's and the totals are live. The day's fine rates and the item's defaults come over the network; a first item
+  that answers after a rate was typed prices that rate again.
+- **A sold tag on an edited purchase.** TR_PURC does not look at the sale when it saves an edit (`:12390-13380`). The web
+  now saves the edit too, but the sold tag must keep its number, item, pieces and weights: the sale took exactly those
+  out of stock. Otherwise it is refused, naming the tag.
+- **Row without an item.** The desktop saves a row whose net weight plus net amount is not zero (`:12683`). The web asks
+  for the item of such a row instead of saving a line without one.
+- **TDS code without an account.** Purc_Ledr joins TAX_MAST for leg 15 (`Ac_Ledr.cs:436-438`) and posts nothing when the
+  code has no TAX_AC, which leaves the voucher unbalanced. The web refuses the save and names the code, as it does for TCS.
+- **Column Setup.** Hidden and renamed columns of COL_MAST `PURC_AC` (`:6266-6290`) apply to the main view. WthStk always
+  shows, because its default N keeps a line out of stock (B260). Hidden columns stay reachable under All columns.
+- **Narration in REMARK_DATA.** `Ac_Tax.Vch_Remark` runs after the commit (`:13280`); the web writes the row in the same
+  transaction as the voucher.
 
 ### Purchase tag grid (WP-T1G, G200)
 

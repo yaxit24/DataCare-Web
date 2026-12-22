@@ -18,6 +18,8 @@ export interface PurchaseItemInfo {
     /** IT_TOUCH and IT_WEST; a zero leaves the cell as it is (:6604-6624). */
     touch: number;
     west: number;
+    /** IT_LBR_RATE, which a new tag row takes into an empty LbrRate (:10228-10240). */
+    labourRate: number;
     /** F1 on an empty Rate cell: the item group's rate of the bill's date (:6438-6469); 0 = none. */
     dayRate: number;
     /** nitGwt and nItNwt: the item's stock at this location and year up to the bill's date (:6757-6776). */
@@ -70,6 +72,7 @@ export async function purchaseItemInfo(
     const [row] = await tx.$queryRawUnsafe(
       `SELECT btrim(i."IT_CODE"::text) code, i."IT_NAME" name, i."IT_TYPE" type, i."PR_CODE" pr, i."RATE_TYPE" rate_type,
               coalesce(i."IT_TOUCH",0)::float8 touch, coalesce(i."IT_WEST",0)::float8 west,
+              coalesce(i."IT_LBR_RATE",0)::float8 labour,
               (SELECT r."GR_RATE"::float8 FROM "RATE_MAST" r
                 WHERE r.tenant_id=i.tenant_id AND r."CO_CODE"=i."CO_CODE" AND r."LC_CODE"=$3 AND r."VCH_DATE"=$4::date
                   AND r."GR_CODE"=i."GR_CODE" ORDER BY r."SR_NO" LIMIT 1) gr_rate
@@ -118,6 +121,7 @@ export async function purchaseItemInfo(
         rateType,
         touch: formatCell2(num(row.touch)),
         west: formatCell2(num(row.west)),
+        labourRate: formatCell2(num(row.labour)),
         dayRate,
         stockGrossWt: formatCell(round(num(stock?.gross), 6), 3),
         stockNetWt: formatCell(round(num(stock?.net), 6), 3),

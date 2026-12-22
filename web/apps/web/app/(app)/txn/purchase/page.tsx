@@ -433,12 +433,18 @@ function PlainPurchasePage() {
       proposeParty(code);
     }
   }
-  /** A party with TDS brings code 25 on a tax book, new bills only (TR_PURC.cs:14302-14318). */
-  async function proposeTds(code: string) {
-    if (!tdsOn || loadedVchNo || !isTaxBook || ['043', '044'].includes(coBook.trim())) return;
-    const answer = await get<{ party: { withTds: boolean } | null }>(
+  /**
+   * What a picked party brings: its short name as KrCod of the first tag row (TR_PURC.cs:14296-14299), and code 25 when
+   * it has TDS, on a new bill of a tax book (:14302-14318).
+   */
+  async function takeParty(code: string) {
+    if (!code || code === PURCHASE_CASH_PARTY) return;
+    const answer = await get<{ party: { acShort: string; withTds: boolean } | null }>(
       `/purchases/item-info?date=${encodeURIComponent(vchDate)}&acCode=${encodeURIComponent(code)}`,
     ).catch(() => null);
+    const short = answer?.party?.acShort;
+    if (short) setTagRows((rs) => rs.map((r, i) => (i === 0 ? { ...r, krCode: short } : r)));
+    if (!tdsOn || loadedVchNo || !isTaxBook || ['043', '044'].includes(coBook.trim())) return;
     const row = taxCodesRef.current.find((t) => t.code === '25');
     if (!answer?.party?.withTds || !row) return;
     setTdsCode(row.code);
@@ -833,7 +839,7 @@ function PlainPurchasePage() {
                                 ?.focus(),
                         );
                       setAcName(String(r.name || ''));
-                      void proposeTds(String(r.code ?? ''));
+                      void takeParty(String(r.code ?? ''));
                       if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
                     }}
                   />
@@ -913,6 +919,7 @@ function PlainPurchasePage() {
                 currentLine={tagLine}
                 lineItem={(line) => lines[line]?.itCode ?? ''}
                 defaultLType={pricing.defaultLType}
+                vchDate={vchDate}
                 onEscape={() =>
                   document.querySelector<HTMLInputElement>('input[aria-label="Disc Amt"]')?.focus()
                 }

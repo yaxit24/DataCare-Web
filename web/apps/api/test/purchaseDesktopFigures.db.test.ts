@@ -160,9 +160,9 @@ const TABLES =
     });
     expect(
       await rows(
-        `SELECT "IT_TYPE" t,"ITM_SIGN" sign,"ITM_PCS"::float pcs,"ITM_GWT"::float gwt FROM "MAIN_STOCK" WHERE tenant_id=$1`,
+        `SELECT "IT_CODE" it,"ITM_SIGN" sign,"ITM_PCS"::float pcs,"ITM_GWT"::float gwt FROM "MAIN_STOCK" WHERE tenant_id=$1`,
       ),
-    ).toEqual([{ t: 'O', sign: '+', pcs: 5, gwt: 2 }]);
+    ).toEqual([{ it: 'DIAM', sign: '+', pcs: 5, gwt: 2 }]);
     balanced(await legs(saved.vchNo));
   });
 
@@ -346,7 +346,7 @@ const TABLES =
     expect(await purchaseItemInfo(runtime, scope, { itCode: 'gold', date: DAY })).toEqual({
       item: {
         ...{ itCode: 'GOLD', itName: 'Gold Chain', itType: 'G', prCode: 'CH', rateType: 'G' },
-        ...{ touch: 91.6, west: 2, dayRate: 7234.5, stockGrossWt: 2.5, stockNetWt: 2.4 },
+        ...{ touch: 91.6, west: 2, labourRate: 0, dayRate: 7234.5, stockGrossWt: 2.5, stockNetWt: 2.4 },
       },
       goldRate: 7100,
       silverRate: 82.5,
