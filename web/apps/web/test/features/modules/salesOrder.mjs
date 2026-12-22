@@ -2970,7 +2970,11 @@ export const salesOrder = {
           await dialog.waitFor();
           // Inputs of the purchase grid: Item 0, Tag 1, WthStk 2 (B260), Pcs 3, Gross 4, Oth Wt 5, Net Wt 6, Touch % 7, West % 8, Rate 9.
           const cell = (column) =>
-            dialog.locator('table.grid tbody tr').first().locator('input').nth(column);
+            dialog
+              .locator('table.grid tbody tr')
+              .first()
+              .locator('input')
+              .nth(column === 0 ? 0 : column + 1); // input 1 is the item's name (TR_PURC.cs:6596-6599)
           await cell(0).fill(ITEMS.gold.code);
           await cell(0).press('Escape');
           for (const [column, value] of [

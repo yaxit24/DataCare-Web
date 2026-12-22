@@ -602,7 +602,11 @@ export const hallmarkSale = {
           const dialog = page.getByRole('dialog', { name: 'Old Gold purchase' });
           await dialog.waitFor();
           const cell = (column) =>
-            dialog.locator('table.grid tbody tr').first().locator('input').nth(column);
+            dialog
+              .locator('table.grid tbody tr')
+              .first()
+              .locator('input')
+              .nth(column === 0 ? 0 : column + 1); // input 1 is the item's name (TR_PURC.cs:6596-6599)
           await cell(0).fill(ITEMS.gold.code);
           await cell(0).press('Escape');
           for (const [column, value] of [
@@ -659,7 +663,11 @@ export const hallmarkSale = {
             const page = await newBill(ctx);
             const dialog = page.getByRole('dialog', { name: 'Old Silver purchase' });
             const cell = (column) =>
-              dialog.locator('table.grid tbody tr').first().locator('input').nth(column);
+              dialog
+                .locator('table.grid tbody tr')
+                .first()
+                .locator('input')
+                .nth(column === 0 ? 0 : column + 1); // input 1 is the item's name (TR_PURC.cs:6596-6599)
             await page.getByRole('button', { name: 'Old Silver purchase…', exact: true }).click();
             await dialog.waitFor();
             await cell(0).fill(ITEMS.silver.code);
