@@ -2658,6 +2658,8 @@ The function ledgers in `docs/parity/functions` name each row. Everything not li
   greyed out.
 - **Select Book of the Sales Report (RSL-014).** Taking the tick off hides the list on the desktop but keeps the chosen books in
   force without a word; on the web it takes the filter off.
+- **Stones of a purchase tag.** `MSG_IDTL` is always on the desktop form. The web shows it once the tag row has an item, so an
+  empty form and a bill without tags fit 1366x768.
 - **Voucher list of a form (F1).** Purchase, Purchase Rtn, Sales Order, Sales Return and Wh Sales open the desktop's help over
   the book. The Recent vouchers panel under the form is the web's own and stays.
 - **Order counter party.** The desktop opens a new Sales Order on 00020; a company made on the web has the same party as

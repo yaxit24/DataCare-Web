@@ -668,21 +668,24 @@ export function PurchaseTagGrid({
           </tfoot>
         </table>
       </div>
-      <PurchaseTagStones
-        rows={rows[active]?.stones ?? []}
-        columns={stoneColumns}
-        tagType={rows[active]?.tagType ?? ''}
-        parentLabel={`tag ${rows[active]?.tagNo || `row ${active + 1}`}`}
-        onRows={(stones, cells) =>
-          patch(active, (r) => ({
-            ...{ ...r, stones, ...cells },
-            // NetWt = GrWt - LsWt when the stones set LsWt (TR_PURC.cs:8297-8301).
-            ...(cells?.lessWt !== undefined ? { netWt: '' } : {}),
-          }))
-        }
-        onBack={() => focusCell(shown('LsWt') ? 'LsWt' : 'NetWt', active)}
-        onRemoved={() => window.alert('Record is Deleted....')}
-      />
+      {/* A row without an item has no stones: the grid takes its place on the form once the tag is entered. */}
+      {(rows[active]?.itCode.trim() || !!rows[active]?.stones?.length) && (
+        <PurchaseTagStones
+          rows={rows[active]?.stones ?? []}
+          columns={stoneColumns}
+          tagType={rows[active]?.tagType ?? ''}
+          parentLabel={`tag ${rows[active]?.tagNo || `row ${active + 1}`}`}
+          onRows={(stones, cells) =>
+            patch(active, (r) => ({
+              ...{ ...r, stones, ...cells },
+              // NetWt = GrWt - LsWt when the stones set LsWt (TR_PURC.cs:8297-8301).
+              ...(cells?.lessWt !== undefined ? { netWt: '' } : {}),
+            }))
+          }
+          onBack={() => focusCell(shown('LsWt') ? 'LsWt' : 'NetWt', active)}
+          onRemoved={() => window.alert('Record is Deleted....')}
+        />
+      )}
     </div>
   );
 }
