@@ -102,55 +102,55 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 
 | Menu | SAME | WEB-CHANGE | DIFFERENT | MISSING | ASK-WIN | NOT-PROVEN | Rows |
 |---|---|---|---|---|---|---|---|
-| [Address](address.md) | 23 | 4 | 0 | 0 | 1 | 0 | 28 |
-| [Approval Isu](approval-isu.md) | 76 | 11 | 0 | 1 | 0 | 6 | 94 |
+| [Address](address.md) | 23 | 3 | 1 | 0 | 1 | 0 | 28 |
+| [Approval Isu](approval-isu.md) | 76 | 9 | 2 | 1 | 0 | 6 | 94 |
 | [Approval Rpt](approval-rpt.md) | 27 | 1 | 0 | 0 | 0 | 0 | 28 |
-| [Approval Rtn](approval-rtn.md) | 36 | 6 | 0 | 0 | 0 | 2 | 44 |
+| [Approval Rtn](approval-rtn.md) | 36 | 3 | 3 | 0 | 0 | 2 | 44 |
 | [AutoItem](auto-item.md) | 17 | 2 | 1 | 0 | 0 | 0 | 20 |
-| [Balance TrFr](balance-trfr.md) | 30 | 15 | 0 | 0 | 0 | 0 | 45 |
-| [Bank Payment](bank-payment.md) | 107 | 25 | 1 | 0 | 0 | 8 | 141 |
-| [Bank Received](bank-received.md) | 104 | 24 | 1 | 0 | 0 | 8 | 137 |
-| [Books](books.md) | 40 | 8 | 0 | 0 | 0 | 0 | 48 |
-| [Cash Bank](cash-bank.md) | 25 | 3 | 0 | 0 | 0 | 0 | 28 |
-| [Cash Payment](cash-payment.md) | 93 | 22 | 1 | 0 | 0 | 8 | 124 |
-| [Cash Received](cash-received.md) | 96 | 22 | 1 | 0 | 0 | 8 | 127 |
-| [Company](company.md) | 34 | 11 | 0 | 0 | 0 | 0 | 45 |
-| [Contra Entry](contra-entry.md) | 75 | 19 | 0 | 0 | 0 | 5 | 99 |
-| [Daily Rate](daily-rate.md) | 33 | 4 | 0 | 0 | 0 | 1 | 38 |
+| [Balance TrFr](balance-trfr.md) | 30 | 13 | 2 | 0 | 0 | 0 | 45 |
+| [Bank Payment](bank-payment.md) | 107 | 15 | 11 | 0 | 0 | 8 | 141 |
+| [Bank Received](bank-received.md) | 104 | 14 | 11 | 0 | 0 | 8 | 137 |
+| [Books](books.md) | 40 | 7 | 1 | 0 | 0 | 0 | 48 |
+| [Cash Bank](cash-bank.md) | 25 | 2 | 1 | 0 | 0 | 0 | 28 |
+| [Cash Payment](cash-payment.md) | 93 | 13 | 10 | 0 | 0 | 8 | 124 |
+| [Cash Received](cash-received.md) | 96 | 13 | 10 | 0 | 0 | 8 | 127 |
+| [Company](company.md) | 34 | 9 | 2 | 0 | 0 | 0 | 45 |
+| [Contra Entry](contra-entry.md) | 75 | 12 | 7 | 0 | 0 | 5 | 99 |
+| [Daily Rate](daily-rate.md) | 33 | 2 | 2 | 0 | 0 | 1 | 38 |
 | [Data Backup](data-backup.md) | 7 | 7 | 0 | 1 | 0 | 0 | 15 |
-| [Data Import](data-import.md) | 16 | 11 | 1 | 0 | 0 | 1 | 29 |
-| [Data Refresh](data-refresh.md) | 16 | 26 | 2 | 0 | 0 | 2 | 46 |
+| [Data Import](data-import.md) | 16 | 8 | 4 | 0 | 0 | 1 | 29 |
+| [Data Refresh](data-refresh.md) | 16 | 23 | 5 | 0 | 0 | 2 | 46 |
 | [Employee](employee.md) | 19 | 3 | 1 | 0 | 1 | 0 | 24 |
-| [Fine Jv Entry](fine-jv-entry.md) | 72 | 15 | 1 | 0 | 0 | 4 | 92 |
-| [Group](group.md) | 22 | 3 | 2 | 0 | 1 | 0 | 28 |
-| [Gst Report](gst-report.md) | 33 | 7 | 0 | 0 | 0 | 1 | 41 |
-| [HuId Report](huid-report.md) | 29 | 2 | 1 | 0 | 0 | 0 | 32 |
-| [Item Opening](item-opening.md) | 31 | 8 | 0 | 0 | 0 | 2 | 41 |
+| [Fine Jv Entry](fine-jv-entry.md) | 72 | 9 | 7 | 0 | 0 | 4 | 92 |
+| [Group](group.md) | 22 | 2 | 3 | 0 | 1 | 0 | 28 |
+| [Gst Report](gst-report.md) | 33 | 3 | 4 | 0 | 0 | 1 | 41 |
+| [HuId Report](huid-report.md) | 29 | 1 | 2 | 0 | 0 | 0 | 32 |
+| [Item Opening](item-opening.md) | 31 | 7 | 1 | 0 | 0 | 2 | 41 |
 | [Item](item.md) | 36 | 2 | 0 | 1 | 0 | 0 | 39 |
-| [Ledger Report](ledger-report.md) | 67 | 3 | 0 | 0 | 0 | 1 | 71 |
-| [Only Tag Entry](only-tag-entry.md) | 15 | 1 | 0 | 0 | 0 | 0 | 16 |
-| [Order Cancel](order-cancel.md) | 55 | 10 | 0 | 0 | 0 | 1 | 66 |
-| [Order Report](order-report.md) | 26 | 2 | 1 | 0 | 0 | 0 | 29 |
-| [Party Opening](party-opening.md) | 40 | 10 | 0 | 0 | 0 | 1 | 51 |
+| [Ledger Report](ledger-report.md) | 67 | 1 | 2 | 0 | 0 | 1 | 71 |
+| [Only Tag Entry](only-tag-entry.md) | 15 | 0 | 1 | 0 | 0 | 0 | 16 |
+| [Order Cancel](order-cancel.md) | 55 | 7 | 3 | 0 | 0 | 1 | 66 |
+| [Order Report](order-report.md) | 26 | 0 | 3 | 0 | 0 | 0 | 29 |
+| [Party Opening](party-opening.md) | 40 | 6 | 4 | 0 | 0 | 1 | 51 |
 | [Party](party.md) | 50 | 5 | 2 | 1 | 1 | 0 | 59 |
 | [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
-| [Purchase Rtn](purchase-return.md) | 196 | 15 | 0 | 0 | 0 | 48 | 259 |
-| [Purchase Rpt](purchase-rpt.md) | 26 | 3 | 1 | 0 | 0 | 0 | 30 |
-| [Purchase](purchase.md) | 182 | 29 | 3 | 12 | 0 | 65 | 291 |
-| [Sales Order](sales-order.md) | 208 | 16 | 11 | 3 | 0 | 36 | 274 |
-| [Sales Report](sales-report.md) | 50 | 8 | 0 | 0 | 0 | 0 | 58 |
-| [Sales Return](sales-return.md) | 207 | 32 | 3 | 5 | 1 | 33 | 281 |
-| [Sales](sales.md) | 353 | 41 | 23 | 33 | 1 | 49 | 500 |
-| [Stock Adjust](stock-adjust.md) | 40 | 5 | 1 | 0 | 0 | 0 | 46 |
-| [Stock Report](stock-report.md) | 78 | 5 | 0 | 0 | 0 | 1 | 84 |
-| [Tag Cancel](tag-cancel.md) | 66 | 9 | 0 | 0 | 0 | 4 | 79 |
-| [Tag Opening](tag-opening.md) | 77 | 8 | 2 | 1 | 0 | 3 | 91 |
-| [Tag Print](tag-print.md) | 31 | 11 | 0 | 0 | 1 | 0 | 43 |
-| [Tag Stock](tag-stock.md) | 39 | 2 | 3 | 4 | 0 | 1 | 49 |
+| [Purchase Rtn](purchase-return.md) | 196 | 13 | 2 | 0 | 0 | 48 | 259 |
+| [Purchase Rpt](purchase-rpt.md) | 26 | 2 | 2 | 0 | 0 | 0 | 30 |
+| [Purchase](purchase.md) | 182 | 23 | 9 | 12 | 0 | 65 | 291 |
+| [Sales Order](sales-order.md) | 208 | 7 | 20 | 3 | 0 | 36 | 274 |
+| [Sales Report](sales-report.md) | 50 | 6 | 2 | 0 | 0 | 0 | 58 |
+| [Sales Return](sales-return.md) | 207 | 20 | 15 | 5 | 1 | 33 | 281 |
+| [Sales](sales.md) | 353 | 28 | 36 | 33 | 1 | 49 | 500 |
+| [Stock Adjust](stock-adjust.md) | 40 | 3 | 3 | 0 | 0 | 0 | 46 |
+| [Stock Report](stock-report.md) | 78 | 3 | 2 | 0 | 0 | 1 | 84 |
+| [Tag Cancel](tag-cancel.md) | 66 | 5 | 4 | 0 | 0 | 4 | 79 |
+| [Tag Opening](tag-opening.md) | 77 | 6 | 4 | 1 | 0 | 3 | 91 |
+| [Tag Print](tag-print.md) | 31 | 7 | 4 | 0 | 1 | 0 | 43 |
+| [Tag Stock](tag-stock.md) | 39 | 1 | 4 | 4 | 0 | 1 | 49 |
 | [Tax](tax.md) | 20 | 2 | 0 | 0 | 1 | 0 | 23 |
-| [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
-| [Wh Sales](wh-sales.md) | 304 | 30 | 15 | 10 | 0 | 57 | 416 |
-| [Year Create](year-create.md) | 14 | 10 | 0 | 0 | 0 | 3 | 27 |
-| **Total** | 3272 | 527 | 79 | 72 | 8 | 359 | 4317 |
+| [User Create](user-create.md) | 18 | 7 | 2 | 0 | 0 | 0 | 27 |
+| [Wh Sales](wh-sales.md) | 304 | 21 | 24 | 10 | 0 | 57 | 416 |
+| [Year Create](year-create.md) | 14 | 9 | 1 | 0 | 0 | 3 | 27 |
+| **Total** | 3272 | 366 | 240 | 72 | 8 | 359 | 4317 |
 
 <!-- totals:end -->
