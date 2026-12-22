@@ -82,12 +82,19 @@ export const LABOUR_INPUTS = new Set([
 ]);
 
 type LabourCell =
-  'lbrCode' | 'lbrCodeApplied' | 'lbrType' | 'lbrRate' | 'lbrAmt' | 'lbrPct' | 'westPct' | 'mrp';
+  | 'lbrCode'
+  | 'lbrCodeApplied'
+  | 'lbrType'
+  | 'lbrRate'
+  | 'lbrAmt'
+  | 'lbrPct'
+  | 'westPct'
+  | 'ghtPct'
+  | 'mrp';
 
 /**
  * The cells a labour code found in LBR_MAST fills (TR_TAG_OPBL.cs:8993-9062, Enter on the LCode cell). A code that
- * differs from the one the row's cells were last filled from first clears LbrRate, LbrAmt, Lbr%, West% and Mrp (and
- * Ght%, which the web keeps no cell for). The desktop compares the typed code with the cell's own (:9023); the web box
+ * differs from the one the row's cells were last filled from first clears LbrRate, LbrAmt, Lbr%, West%, Ght% and Mrp. The desktop compares the typed code with the cell's own (:9023); the web box
  * holds the typed text, so the row remembers the code it filled from in `lbrCodeApplied`. Then the first two characters
  * of the code's category (LBR_CATG, MS_LBR_TYPE.cs:1158-1164) name the cell its value (LBR_VAL, "0.00") goes to:
  * 01 LbrRate, 02 Lbr%, 03 LbrAmt, 04 West%, 05 Ght%, 06 type K with LbrRate, 07 Mrp. The row is then worked out
@@ -101,6 +108,7 @@ export function labourCodeCells(
     lbrAmt: string;
     lbrPct: string;
     westPct: string;
+    ghtPct: string;
     mrp: string;
     pcs: string;
     grossWt: string;
@@ -119,6 +127,7 @@ export function labourCodeCells(
     lbrAmt: line.lbrAmt,
     lbrPct: line.lbrPct,
     westPct: line.westPct,
+    ghtPct: line.ghtPct,
     mrp: line.mrp,
   };
   if (line.lbrCodeApplied !== pick.code) {
@@ -126,6 +135,7 @@ export function labourCodeCells(
     next.lbrAmt = '';
     next.lbrPct = '';
     next.westPct = '';
+    next.ghtPct = '';
     next.mrp = '';
   }
   switch (pick.category.trim().slice(0, 2)) {
@@ -141,6 +151,9 @@ export function labourCodeCells(
     case '04':
       next.westPct = value;
       break;
+    case '05':
+      next.ghtPct = value;
+      break;
     case '06':
       next.lbrType = 'K';
       next.lbrRate = value;
@@ -149,7 +162,6 @@ export function labourCodeCells(
       next.mrp = value;
       break;
     default:
-      // 05 is the labour master's Ght%, which this screen has no cell for.
       break;
   }
   const amount = labourAmount({ ...line, ...next }, lbrWithGht);
@@ -178,29 +190,6 @@ export function labourPickCells(
     ),
     fineWt: '',
   };
-}
-
-/**
- * The item master's proposals for a row whose item was just chosen (TR_TAG_OPBL.cs:8168-8236): the labour type (P for
- * a piece-rated item, else the company's CO_SET.LBR_TYPE), and the master's labour rate, labour %, touch and wastage
- * into cells the operator left blank, formatted "0.00".
- */
-export function itemProposals(
-  line: { lbrType: string; lbrRate: string; lbrPct: string; touch: string; westPct: string },
-  item: { lbrRate: number; lbrPct: number; touch: number; westPct: number; rateType?: string },
-  companyLbrType: string,
-): Partial<Record<'lbrType' | 'lbrRate' | 'lbrPct' | 'touch' | 'westPct', string>> {
-  const out: Partial<Record<'lbrType' | 'lbrRate' | 'lbrPct' | 'touch' | 'westPct', string>> = {
-    lbrType: (item.rateType ?? '').toUpperCase() === 'P' ? 'P' : companyLbrType,
-  };
-  const fill = (key: 'lbrRate' | 'lbrPct' | 'touch' | 'westPct', value: number) => {
-    if (value !== 0 && v(line[key]) === 0) out[key] = round(value, 2).toFixed(2);
-  };
-  fill('lbrRate', item.lbrRate);
-  fill('lbrPct', item.lbrPct);
-  fill('touch', item.touch);
-  fill('westPct', item.westPct);
-  return out;
 }
 
 /**

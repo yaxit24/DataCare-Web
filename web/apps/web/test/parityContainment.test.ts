@@ -77,7 +77,9 @@ describe('WP-01 operator containment', () => {
     expect(text).toContain('onClick={loadVoucher}');
     expect(text).toContain('onCancel={newVoucher}');
     // HUIDs must stay text; a Number() coercion here silently dropped every id containing a letter.
-    expect(text).toContain('hallmarkId2: line.hallmarkId2?.trim() || undefined');
+    expect(source('app/(app)/txn/tag-opening/tagOpeningLine.ts')).toContain(
+      'hallmarkId2: line.hallmarkId2?.trim() || undefined',
+    );
   });
 
   it('mounts the released TR_TAG_CAN form, with no containment left, on both tag pages', () => {

@@ -1,4 +1,6 @@
 import type { VoucherScope } from '../vouchers/numbering.js';
+import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
+import { tagRowSoldMessage } from './tagOpeningLinks.js';
 
 /**
  * B124: the tag numbers Tag Opening / Only Tag Entry generates, as TR_TAG_OPBL does.
@@ -14,6 +16,10 @@ import type { VoucherScope } from '../vouchers/numbering.js';
  * MsLastYearTagSires and the company-type SRNO_MAST read of :9690-9693) are not part of the Lite defaults, so a company
  * of another type reads BAR_DETL the same way (desktop-adaptations.md).
  */
+
+/** TOP-024: the item of a saved tag moves only within its group (NextDm TR_TAG_OPBL.cs:8019, :8048). */
+export const TAG_ITEM_GROUP_CHANGE =
+  'You Cant Change ItCode In Edit Mode Please Tag Transfer And Generate New Tag...';
 
 export interface TagItem {
   itType: string;
@@ -52,8 +58,54 @@ export async function tagItemsTx(
   );
 }
 
+/** What a generated number starts with: product, tag type and location, no location for '00' (:9778-9785). */
+export const tagNoHead = (scope: VoucherScope, item: Pick<TagItem, 'prCode' | 'tagType'>): string =>
+  `${item.prCode}${item.tagType}${text(scope.lcCode) !== '00' ? String(Number(scope.lcCode) || '') : ''}`;
+
+/** Whether a tag of the location already has the number. */
+async function tagNoUsedTx(tx: any, scope: VoucherScope, tagNo: string): Promise<boolean> {
+  const used: unknown[] = await tx.$queryRawUnsafe(
+    `SELECT 1 FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "TAG_NO"=$4 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    tagNo,
+  );
+  return used.length > 0;
+}
+
 /** The serials this save has already handed out, by product and tag type (the grid rows above, :9760-9776). */
 export type TakenSerials = Map<string, number>;
+
+const composeTagNo = (head: string, serial: number): string =>
+  `${head}${String(serial).padStart(5, '0')}`.slice(0, 15);
+
+/**
+ * The next serial of a product and tag type after the highest saved one and `above`, the highest a grid row already has
+ * (:9696, :9750-9776). A number another scheme (a purchase tag, an import) already used would make a second tag with the
+ * same number; the next free serial is taken instead.
+ */
+export async function nextFreeSerialTx(
+  tx: any,
+  scope: VoucherScope,
+  item: Pick<TagItem, 'prCode' | 'tagType'>,
+  above = 0,
+  head: string = tagNoHead(scope, item),
+): Promise<number> {
+  const rows: Array<{ max: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT max(coalesce("TAG_SRNO",0))::float AS max FROM "BAR_DETL"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
+        AND coalesce("PR_CODE",'')=$4 AND coalesce("TAG_TYPE",'')=$5`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    item.prCode,
+    item.tagType,
+  );
+  let serial = Math.max(n(rows[0]?.max), above) + 1;
+  while (await tagNoUsedTx(tx, scope, composeTagNo(head, serial))) serial += 1;
+  return serial;
+}
 
 /** The next tag number and serial for an item (:9696-9785). */
 export async function nextOpeningTagNoTx(
@@ -73,66 +125,10 @@ export async function nextOpeningTagNoTx(
     'SELECT pg_advisory_xact_lock(hashtext($1))',
     `tag-serial|${scope.tenantId}|${scope.coCode}|${scope.lcCode}|${key}`,
   );
-  const rows: Array<{ max: unknown }> = await tx.$queryRawUnsafe(
-    `SELECT max(coalesce("TAG_SRNO",0))::float AS max FROM "BAR_DETL"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
-        AND coalesce("PR_CODE",'')=$4 AND coalesce("TAG_TYPE",'')=$5`,
-    scope.tenantId,
-    scope.coCode,
-    scope.lcCode,
-    item.prCode,
-    item.tagType,
-  );
-  let serial = Math.max(n(rows[0]?.max), taken.get(key) ?? 0) + 1;
-  const location = text(scope.lcCode) !== '00' ? String(Number(scope.lcCode) || '') : '';
-  const head = prefix ?? `${item.prCode}${item.tagType}${location}`;
-  const compose = (value: number) => `${head}${String(value).padStart(5, '0')}`.slice(0, 15);
-  // A number another scheme (a purchase tag, an import) already used would make a second tag with the same
-  // number; the next free serial is taken instead.
-  for (;;) {
-    const used: unknown[] = await tx.$queryRawUnsafe(
-      `SELECT 1 FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "TAG_NO"=$4 LIMIT 1`,
-      scope.tenantId,
-      scope.coCode,
-      scope.lcCode,
-      compose(serial),
-    );
-    if (!used.length) break;
-    serial += 1;
-  }
+  const head = prefix ?? tagNoHead(scope, item);
+  const serial = await nextFreeSerialTx(tx, scope, item, taken.get(key) ?? 0, head);
   taken.set(key, serial);
-  return { tagNo: compose(serial), tagSrno: serial };
-}
-
-/**
- * The identity columns of each saved tag of a voucher. Reopening loads them into grid columns 61, 63, 65 and 66
- * (TR_TAG_OPBL.cs:10528-10534), so a row saved again keeps them; choosing another item replaces them from ITEM_MAST
- * (:8153-8157).
- */
-export type PersistedTagIdentity = TagItem & { itCode: string; tagSrno: number };
-
-export async function persistedTagIdentitiesTx(
-  tx: any,
-  params: unknown[],
-): Promise<Map<string, PersistedTagIdentity>> {
-  const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT "TAG_NO","IT_CODE","IT_TYPE","TAG_SRNO","PR_CODE","TAG_TYPE","RATE_TYPE" FROM "BAR_DETL"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`,
-    ...params,
-  );
-  return new Map(
-    rows.map((row) => [
-      text(row.TAG_NO),
-      {
-        itCode: text(row.IT_CODE),
-        itType: text(row.IT_TYPE),
-        tagSrno: n(row.TAG_SRNO),
-        prCode: text(row.PR_CODE),
-        tagType: text(row.TAG_TYPE),
-        rateType: text(row.RATE_TYPE),
-      },
-    ]),
-  );
+  return { tagNo: composeTagNo(head, serial), tagSrno: serial };
 }
 
 /** The identity columns a tag row writes (:11066-11070). */
@@ -145,30 +141,48 @@ export function tagIdentityColumns(identity: TagItem & { tagSrno: number }) {
   };
 }
 
+/** The number, tag id and identity columns of one tag row, and the row it had when it was saved before. */
+export type TagRowIdentity = { tagNo: string; vchSrno: number } & TagItem & {
+    tagSrno: number;
+    saved?: Record<string, unknown>;
+  };
+
+/** The five digits a generated number ends in, when `tagNo` is one of `head`; 0 otherwise. */
+const serialAfter = (tagNo: string, head: string): number =>
+  tagNo.startsWith(head) && /^\d{5,}$/.test(tagNo.slice(head.length))
+    ? Number(tagNo.slice(head.length))
+    : 0;
+
 /**
- * The identity of every tag row of a save: a saved row keeps its number, tag id and identity columns unless its
- * item changed (:10528-10534, :8153-8157); a new row takes the web's tag id (VCH_SRNO, from the location counter,
- * numbering.ts) and, when its number is blank, the desktop's generated number and serial.
+ * The identity of every tag row of a save.
+ *
+ * - A saved row (by its number, or by its tag id once the number was cleared) keeps its number, tag id and identity
+ *   columns (:10528-10534).
+ * - Its item may change only within the same first two characters (TOP-024, NextDm :8015-8041, :8046-8053). When the new
+ *   item has another PR_CODE or TAG_TYPE the number and serial are cleared and made again under the same tag id
+ *   (:8080-8086); otherwise both stay.
+ * - A new row takes the web's tag id (VCH_SRNO, from the location counter, numbering.ts). Its number is the generated
+ *   one: blank, or the number the screen showed when the item was entered (TOP-026, `tagNoProposed`), which gives way to
+ *   the next free one when another voucher took it meanwhile. A typed number another tag of the location has is refused
+ *   (TOP-029): the desktop's cell takes no typing, so it can never save one.
  */
 export async function tagIdentitiesTx(
   tx: any,
   scope: VoucherScope,
-  lines: Array<{ itCode: string; tagNo?: string }>,
-  ctx: {
-    persistedTagSrnos?: Map<string, number>;
-    persistedTagIdentities?: Map<string, PersistedTagIdentity>;
-  },
+  lines: Array<{ itCode: string; tagNo?: string; vchSrno?: number; tagNoProposed?: boolean }>,
+  savedRows: Array<Record<string, unknown>>,
   nextTagId: () => Promise<{ srno: number }>,
-): Promise<Array<{ tagNo: string; vchSrno: number } & TagItem & { tagSrno: number }>> {
+  fail: (message: string) => Error,
+): Promise<TagRowIdentity[]> {
   const items = await tagItemsTx(
     tx,
     scope,
     lines.map((line) => text(line.itCode)),
   );
-  const taken: TakenSerials = new Map();
-  const out: Array<{ tagNo: string; vchSrno: number } & TagItem & { tagSrno: number }> = [];
-  for (const line of lines) {
-    if (!text(line.itCode)) throw new Error('tag opening item is required');
+  const byNo = new Map(savedRows.map((row) => [text(row.TAG_NO), row]));
+  const byId = new Map(savedRows.map((row) => [n(row.VCH_SRNO), row]));
+  const rows = lines.map((line) => {
+    if (!text(line.itCode)) throw fail('tag opening item is required');
     const item = items.get(text(line.itCode)) ?? {
       itType: '',
       prCode: '',
@@ -176,21 +190,73 @@ export async function tagIdentitiesTx(
       rateType: '',
     };
     const tagNo = text(line.tagNo);
-    const persistedSrno = ctx.persistedTagSrnos?.get(tagNo);
-    const kept = ctx.persistedTagIdentities?.get(tagNo);
-    const identity = kept && kept.itCode === text(line.itCode) ? kept : { ...item, tagSrno: 0 };
-    if (persistedSrno != null && persistedSrno > 0 && tagNo) {
-      out.push({ ...identity, tagNo, vchSrno: persistedSrno });
+    const saved = tagNo ? byNo.get(tagNo) : n(line.vchSrno) ? byId.get(n(line.vchSrno)) : undefined;
+    return { line, item, tagNo, saved, head: tagNoHead(scope, item) };
+  });
+  const taken: TakenSerials = new Map();
+  for (const { line, item, tagNo, saved, head } of rows)
+    if (!saved && line.tagNoProposed) {
+      const key = `${item.prCode}|${item.tagType}`;
+      taken.set(key, Math.max(taken.get(key) ?? 0, serialAfter(tagNo, head)));
+    }
+  const out: TagRowIdentity[] = [];
+  for (const { line, item, tagNo, saved, head } of rows) {
+    if (saved) {
+      const itCode = text(saved.IT_CODE);
+      if (itCode.slice(0, 2) !== text(line.itCode).slice(0, 2)) throw fail(TAG_ITEM_GROUP_CHANGE);
+      const same = itCode === text(line.itCode);
+      const identity = same
+        ? {
+            itType: text(saved.IT_TYPE),
+            prCode: text(saved.PR_CODE),
+            tagType: text(saved.TAG_TYPE),
+            rateType: text(saved.RATE_TYPE),
+          }
+        : item;
+      const renumber =
+        !tagNo ||
+        (!same && (item.prCode !== text(saved.PR_CODE) || item.tagType !== text(saved.TAG_TYPE)));
+      const vchSrno = n(saved.VCH_SRNO) || (await nextTagId()).srno;
+      if (!renumber) {
+        out.push({ ...identity, tagNo, vchSrno, tagSrno: n(saved.TAG_SRNO), saved });
+        continue;
+      }
+      await assertTagNotIssuedTx(tx, scope, saved, fail);
+      out.push({
+        ...identity,
+        ...(await nextOpeningTagNoTx(tx, scope, item, taken)),
+        vchSrno,
+        saved,
+      });
       continue;
     }
-    const allocated = await nextTagId();
-    const generated = tagNo ? null : await nextOpeningTagNoTx(tx, scope, item, taken);
-    out.push({
-      ...identity,
-      tagNo: generated?.tagNo ?? tagNo,
-      vchSrno: allocated.srno,
-      tagSrno: generated?.tagSrno ?? identity.tagSrno,
-    });
+    const { srno: vchSrno } = await nextTagId();
+    const used = tagNo && (await tagNoUsedTx(tx, scope, tagNo));
+    if (used && !line.tagNoProposed) throw fail(DESKTOP_MESSAGES.TAG_DUPLICATE);
+    out.push(
+      tagNo && !used
+        ? { ...item, tagNo, vchSrno, tagSrno: line.tagNoProposed ? serialAfter(tagNo, head) : 0 }
+        : { ...item, ...(await nextOpeningTagNoTx(tx, scope, item, taken)), vchSrno },
+    );
   }
   return out;
+}
+
+/** A tag another voucher issued keeps its number: the issue row names it (the check of Ctrl+D, :7675-7682). */
+async function assertTagNotIssuedTx(
+  tx: any,
+  scope: VoucherScope,
+  saved: Record<string, unknown>,
+  fail: (message: string) => Error,
+): Promise<void> {
+  const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT "CO_BOOK","VCH_NO" FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
+        AND "TAG_NO"=$4 AND coalesce("VCH_SRNO",0)=$5::numeric AND "ITM_SIGN"='-' ORDER BY row_id LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    text(saved.TAG_NO),
+    n(saved.VCH_SRNO),
+  );
+  if (rows.length) throw fail(tagRowSoldMessage(text(rows[0]!.CO_BOOK), text(rows[0]!.VCH_NO)));
 }

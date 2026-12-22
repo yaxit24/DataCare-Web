@@ -229,6 +229,7 @@ import {
   tagOpeningSetDefaultLabelFile,
   tagOpeningSetup,
 } from '../modules/stock/tagOpeningPrint.js';
+import { tagOpeningEntryFacts } from '../modules/stock/tagOpeningHelps.js';
 import { registerTagOpeningRoutes } from './tagOpening.js';
 import { registerVoucherNavigationRoutes } from './voucherNavigation.js';
 import { getContra } from '../modules/finance/contra.js';
@@ -4761,7 +4762,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       loginName: sess(req).sub,
     });
     return run(reply, 200, () =>
-      tagOpeningSetup(prisma, s, isAdmin).then((setup) => ({ ...setup, isAdmin })),
+      Promise.all([
+        tagOpeningSetup(prisma, s, isAdmin),
+        tagOpeningEntryFacts(prisma, s, sess(req).sub),
+      ]).then(([setup, facts]) => ({ ...setup, ...facts, isAdmin })),
     );
   });
   app.post('/stock/tag-opening', auth, async (req, reply) => {

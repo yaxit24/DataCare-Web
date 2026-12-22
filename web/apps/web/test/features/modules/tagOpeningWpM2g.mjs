@@ -8,7 +8,8 @@ import { TENANT } from '../harness.mjs';
  *   C4-tag-opening.md section 2): ItCode -> TagNo -> Counter -> Design -> Size -> Pcs -> GrWt, which hands over to the
  *   stone grid (:8909-8990, Enter on an empty stone ItCode or Esc returns to LsWt, :4331-4340, :11440-11463) -> LsWt ->
  *   NetWt -> LCode -> Touch -> Fine -> Lbr% -> LType -> LbrRate -> LbrAmt -> OthAmt -> Mrp, then the next row at ItCode.
- *   HuId (col 11) is a desktop column the web has no field for; Fine is worked out, so it is no stop.
+ *   HuId stands after Size, PrCost before Mrp and KrCod after it, as the installer's column setup shows them; Fine is
+ *   worked out, so it is no stop. Enter on a blank Counter opens its help (:8748-8771), so the walk types one.
  * - A column the company hides in its column setup (COL_MAST BOOK_NAME 'TAG_DETL', YES_NO 'N') is not in the grid and
  *   one it renames shows its new caption (:5385-5400).
  * - A new row's L Type is the company setting CO_SET.LBR_TYPE, G when blank (CommPassAdd :5555, the item pick :8174).
@@ -70,7 +71,7 @@ export function tagOpeningWpM2gCases(h) {
       'wpm2g.enter-order-from-item-code',
       'T17',
       'read-only',
-      'TR_TAG_OPBL.cs:5060-5230 and :7606-10250: from ItCode the cursor visits TagNo, Counter, Design, Size, Pcs, GrWt, the stone grid, LsWt, NetWt, LCode, Touch, Lbr%, LType, LbrRate, LbrAmt, OthAmt, Mrp and then the next row at ItCode, on Tag Opening and on Only Tag Entry',
+      'TR_TAG_OPBL.cs:5060-5230 and :7606-10250: from ItCode the cursor visits TagNo, Counter, Design, Size, HuId, Pcs, GrWt, the stone grid, LsWt, NetWt, LCode, Touch, Lbr%, LType, LbrRate, LbrAmt, OthAmt, PrCost, Mrp, KrCod and then the next row at ItCode, on Tag Opening and on Only Tag Entry',
       async (ctx) => {
         const { page } = await ctx.session();
         await at1366(page);
@@ -79,6 +80,7 @@ export function tagOpeningWpM2gCases(h) {
           'Tag opening tblCode row 1',
           'Tag opening designNo row 1',
           'Tag opening itmSize row 1',
+          'Tag opening hallmarkId row 1',
           'Tag opening pcs row 1',
           'Tag opening grossWt row 1',
           'ItCode row 1',
@@ -91,7 +93,9 @@ export function tagOpeningWpM2gCases(h) {
           'Tag opening lbrRate row 1',
           'Tag opening lbrAmt row 1',
           'Tag opening othAmt row 1',
+          'Tag opening karigarCost row 1',
           'Tag opening mrp row 1',
+          'Tag opening karigarName row 1',
           'Item code row 2',
         ];
         const walks = {};
@@ -106,8 +110,9 @@ export function tagOpeningWpM2gCases(h) {
           // [typed into the cell the cursor is on, the cell the cursor reaches on Enter]
           for (const [typed, expected] of [
             [null, 'Tag opening tblCode row 1'],
-            [null, 'Tag opening designNo row 1'],
+            ['001', 'Tag opening designNo row 1'],
             [null, 'Tag opening itmSize row 1'],
+            [null, 'Tag opening hallmarkId row 1'],
             [null, 'Tag opening pcs row 1'],
             [null, 'Tag opening grossWt row 1'],
             ['5.25', 'ItCode row 1'],
@@ -120,7 +125,9 @@ export function tagOpeningWpM2gCases(h) {
             [null, 'Tag opening lbrRate row 1'],
             ['450', 'Tag opening lbrAmt row 1'],
             [null, 'Tag opening othAmt row 1'],
+            [null, 'Tag opening karigarCost row 1'],
             [null, 'Tag opening mrp row 1'],
+            [null, 'Tag opening karigarName row 1'],
             [null, 'Item code row 2'],
           ])
             seen.push(await step(page, typed, expected));
@@ -275,6 +282,7 @@ export function tagOpeningWpM2gCases(h) {
           'Ctr',
           'Design',
           'Size',
+          'HuId',
           'Pcs',
           'Gross',
           'Ls Wt',
@@ -287,7 +295,9 @@ export function tagOpeningWpM2gCases(h) {
           'LbrRate',
           'LbrAmt',
           'OthAmt',
+          'PrCost',
           'MRP',
+          'KrCod',
           '',
         ]);
         // With every column showing, the widest the row gets, the grid sits inside the work area without scrolling sideways.
@@ -335,6 +345,7 @@ export function tagOpeningWpM2gCases(h) {
             'Ctr',
             'Design',
             'Size',
+            'HuId',
             'Pcs',
             'Gross',
             'Ls Wt',
@@ -344,7 +355,9 @@ export function tagOpeningWpM2gCases(h) {
             'LbrRate',
             'LbrAmt',
             'OthAmt',
+            'PrCost',
             'Sale Mrp',
+            'KrCod',
             '',
           ]);
           for (const hidden of ['touch', 'lbrPct'])
@@ -363,6 +376,7 @@ export function tagOpeningWpM2gCases(h) {
             'Tag opening lbrRate row 1',
             'Tag opening lbrAmt row 1',
             'Tag opening othAmt row 1',
+            'Tag opening karigarCost row 1',
             'Tag opening mrp row 1',
           ])
             seen.push(await step(page, null, expected));
@@ -372,6 +386,7 @@ export function tagOpeningWpM2gCases(h) {
             'Tag opening lbrRate row 1',
             'Tag opening lbrAmt row 1',
             'Tag opening othAmt row 1',
+            'Tag opening karigarCost row 1',
             'Tag opening mrp row 1',
           ]);
           await ctx.shot(page, 'column-setup');
@@ -388,7 +403,7 @@ export function tagOpeningWpM2gCases(h) {
       'wpm2g.full-grid-continues-the-row',
       'T17',
       'read-only',
-      'TR_TAG_OPBL.cs:5060-5230: the columns the main row does not show (the karigar block, hallmark ids, order and manufacturing links) follow Mrp in the Full grid; LCode, LType and LbrAmt are in the main row and no longer repeat there',
+      'TR_TAG_OPBL.cs:5060-5230: the columns the main row does not show (the karigar block, hallmark ids, order and manufacturing links) follow the last of its cells in the Full grid; LCode, LType and LbrAmt are in the main row and no longer repeat there',
       async (ctx) => {
         const { page } = await ctx.session();
         await at1366(page);
@@ -413,10 +428,18 @@ export function tagOpeningWpM2gCases(h) {
           'Lbr Type row 1': 0,
           'Lbr Amt row 1': 0,
         });
-        // Enter on Mrp goes on to the first extra column, and the walk ends on a new row's Item cell.
-        await grid(page, 'mrp', 1).focus();
-        const after = await step(page, null, 'KrOthWt row 1');
-        assert.equal(after, 'KrOthWt row 1');
+        // Enter on KrCod goes on to the first extra column, and the walk ends on a new row's Item cell.
+        await grid(page, 'karigarName', 1).focus();
+        const first = await page
+          .getByTestId('tag-opening-grid')
+          .locator('tr')
+          .first()
+          .locator(
+            'input[aria-label="Tag opening karigarName row 1"] >> xpath=ancestor::td/following-sibling::td[1]//input',
+          )
+          .getAttribute('aria-label');
+        const after = await step(page, null, first);
+        assert.equal(after, first);
         const last = await page
           .locator('[data-testid="tag-opening-grid"] tr')
           .first()
@@ -428,8 +451,8 @@ export function tagOpeningWpM2gCases(h) {
         const next = await step(page, null, 'Item code row 2');
         assert.equal(next, 'Item code row 2');
         return {
-          observation: `Mrp > ${after}; ${last} > ${next}; labour boxes ${JSON.stringify(counts)}`,
-          expected: { afterMrp: 'KrOthWt row 1', afterLast: 'Item code row 2' },
+          observation: `KrCod > ${after}; ${last} > ${next}; labour boxes ${JSON.stringify(counts)}`,
+          expected: { afterKrCod: first, afterLast: 'Item code row 2' },
         };
       },
     ),

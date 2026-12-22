@@ -76,6 +76,8 @@ export interface TagOpeningColumnSetting {
   newName: string;
   /** COL_MAST.YES_NO — 'N' hides the column (TR_TAG_OPBL.cs:5398). */
   visible: boolean;
+  /** COL_MAST.COL_RPT — 'Y' carries the cell of the row above into a new row (CommPassAdd, NextDm :5510-5530). */
+  repeat: boolean;
 }
 
 export interface TagOpeningSetup {
@@ -151,7 +153,7 @@ async function columnSettingsTx(
   book: 'TAG_DETL' | 'TAG_IDTL',
 ): Promise<TagOpeningColumnSetting[]> {
   const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT "COL_NAME","COL_NEW_NAME","YES_NO" FROM "COL_MAST"
+    `SELECT "COL_NAME","COL_NEW_NAME","YES_NO","COL_RPT" FROM "COL_MAST"
        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "BOOK_NAME"=$3
        ORDER BY row_id`,
     scope.tenantId,
@@ -162,6 +164,7 @@ async function columnSettingsTx(
     name: text(row.COL_NAME),
     newName: text(row.COL_NEW_NAME),
     visible: text(row.YES_NO).toUpperCase() !== 'N',
+    repeat: text(row.COL_RPT).toUpperCase() === 'Y',
   }));
 }
 

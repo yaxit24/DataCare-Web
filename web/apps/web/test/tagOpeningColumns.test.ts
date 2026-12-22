@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cellCount,
   LABOUR_CODE_LOCKS,
+  moreFields,
   TAG_COLUMNS,
   visibleTagColumns,
 } from '../app/(app)/txn/tag-opening/tagOpeningColumns';
@@ -9,30 +10,57 @@ import { labourCodeCells, labourPickCells } from '../app/(app)/txn/tag-opening/t
 
 /**
  * Tag Opening / Only Tag Entry main row (U227). The expected values come from the desktop, not from the web:
- * the column indexes of MSG_CLEAR (TR_TAG_OPBL.cs:5075-5300), the company column setup (:5385-5400) and the LCode cell
+ * the column indexes of MSG_CLEAR (NextDm TR_TAG_OPBL.cs:4982-5187), the company column setup (:5385-5400) and the LCode cell
  * (:8993-9062).
  */
 
 /** MSG column index of each caption the web shows, from MSG_CLEAR: mSG[n] widths and mSG[0, n] captions. */
 const DESKTOP_COLUMN: Record<string, number> = {
   ItCode: 3,
+  OrdNo: 4,
   TagNo: 5,
   Counter: 6,
   Design: 7,
+  Style: 8,
+  Color: 9,
   Size: 10,
+  HuId: 11,
+  BagWt: 12,
   Pcs: 13,
   GrWt: 14,
   LsWt: 15,
   NetWt: 16,
+  KrOthWt: 17,
+  KrNwt: 18,
+  'KrGht%': 19,
+  KrGht: 20,
+  KrTouch: 21,
+  'KrWst%': 22,
+  KrFine: 23,
   LCode: 24,
+  'Ght%': 25,
+  GhtWt: 26,
   Touch: 27,
+  'West%': 28,
   Fine: 29,
   'Lbr%': 30,
   LType: 31,
   LbrRate: 32,
   LbrAmt: 33,
   OthAmt: 34,
+  KrLRate: 35,
+  KrLAmt: 36,
+  KrOthAmt: 37,
+  ItRate: 43,
+  ItAmt: 44,
+  PrCost: 45,
+  TagCost: 46,
+  MMargin: 47,
+  MainMrp: 48,
+  Margin: 49,
   Mrp: 50,
+  Remark: 52,
+  KrCod: 53,
 };
 
 describe('Tag Opening main row: the desktop columns in the desktop order', () => {
@@ -42,7 +70,7 @@ describe('Tag Opening main row: the desktop columns in the desktop order', () =>
       .map(([name]) => name);
     expect(TAG_COLUMNS.map((column) => column.desktopName)).toEqual(desktopOrder);
     expect(TAG_COLUMNS[0]?.key).toBe('itCode');
-    expect(TAG_COLUMNS[1]?.key).toBe('tagNo');
+    expect(TAG_COLUMNS[2]?.key).toBe('tagNo');
   });
 
   it('numbers the cells that take the cursor, leaving Fine out', () => {
@@ -53,6 +81,7 @@ describe('Tag Opening main row: the desktop columns in the desktop order', () =>
       'Ctr',
       'Design',
       'Size',
+      'HuId',
       'Pcs',
       'Gross',
       'Ls Wt',
@@ -65,12 +94,14 @@ describe('Tag Opening main row: the desktop columns in the desktop order', () =>
       'LbrRate',
       'LbrAmt',
       'OthAmt',
+      'PrCost',
       'MRP',
+      'KrCod',
     ]);
     expect(columns.map((column) => column.cell)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -1, 11, 12, 13, 14, 15, 16,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, -1, 12, 13, 14, 15, 16, 17, 18, 19,
     ]);
-    expect(cellCount(columns)).toBe(17);
+    expect(cellCount(columns)).toBe(20);
   });
 });
 
@@ -89,6 +120,7 @@ describe('Tag Opening main row: the company column setup (TR_TAG_OPBL.cs:5385-54
       'tblCode',
       'designNo',
       'itmSize',
+      'hallmarkId',
       'pcs',
       'grossWt',
       'lessWt',
@@ -98,12 +130,14 @@ describe('Tag Opening main row: the company column setup (TR_TAG_OPBL.cs:5385-54
       'lbrRate',
       'lbrAmt',
       'othAmt',
+      'karigarCost',
       'mrp',
+      'karigarName',
     ]);
     expect(columns.map((column) => column.cell)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
     ]);
-    expect(cellCount(columns)).toBe(15);
+    expect(cellCount(columns)).toBe(18);
   });
 
   it("shows the company's own caption for a renamed column and keeps the web's for a blank one", () => {
@@ -123,8 +157,31 @@ describe('Tag Opening main row: the company column setup (TR_TAG_OPBL.cs:5385-54
     expect(columns[0]?.cell).toBe(0);
   });
 
-  it('treats a column the company has no row for as shown', () => {
-    expect(visibleTagColumns([setting('Remark', false)])).toHaveLength(TAG_COLUMNS.length);
+  it("without a row, shows a column the installer's setup shows and keeps one it hides in the more fields", () => {
+    const shown = visibleTagColumns([]);
+    expect(shown.map((column) => column.desktopName)).not.toContain('Remark');
+    const fields = [
+      ['remark', 'Remark', 'Remark'],
+      ['karigarName', 'Karigar Name', 'KrCod'],
+      ['westPct', 'West Pct', 'West%'],
+      ['sfNo', 'Sf No'],
+    ] as const;
+    expect(moreFields(fields, shown, []).map(([key]) => key)).toEqual([
+      'remark',
+      'westPct',
+      'sfNo',
+    ]);
+  });
+
+  it('TOP-017: a column the company shows is in the row, one it hides is nowhere', () => {
+    const settings = [setting('Remark', true, 'Note'), setting('West%', false)];
+    const shown = visibleTagColumns(settings);
+    expect(shown.find((column) => column.key === 'remark')?.caption).toBe('Note');
+    const fields = [
+      ['remark', 'Remark', 'Remark'],
+      ['westPct', 'West Pct', 'West%'],
+    ] as const;
+    expect(moreFields(fields, shown, settings)).toEqual([]);
   });
 });
 
@@ -137,6 +194,7 @@ describe('Tag Opening LCode: a labour code found in LBR_MAST (TR_TAG_OPBL.cs:899
     lbrAmt: '',
     lbrPct: '',
     westPct: '',
+    ghtPct: '',
     mrp: '',
     pcs: '1',
     grossWt: '5.250',
@@ -179,7 +237,7 @@ describe('Tag Opening LCode: a labour code found in LBR_MAST (TR_TAG_OPBL.cs:899
     });
   });
 
-  it('05 - GHAT % WISE has no cell on this screen and fills nothing but the code', () => {
+  it('05 - GHAT % WISE gives Ght% (NextDm :8920-8922)', () => {
     expect(labourCodeCells(row, pick('05 - GHAT % WISE', 2), true)).toEqual({
       lbrCode: 'Z1',
       lbrCodeApplied: 'Z1',
@@ -188,6 +246,7 @@ describe('Tag Opening LCode: a labour code found in LBR_MAST (TR_TAG_OPBL.cs:899
       lbrAmt: '',
       lbrPct: '',
       westPct: '',
+      ghtPct: '2.00',
       mrp: '',
     });
   });
@@ -228,7 +287,13 @@ describe('Tag Opening LCode: a labour code found in LBR_MAST (TR_TAG_OPBL.cs:899
     expect(cells).toMatchObject({ lbrRate: '450.00', lbrAmt: '2362.00', fineWt: '' });
   });
 
-  it('locks the four cells the labour master gives while a code stands', () => {
-    expect([...LABOUR_CODE_LOCKS].sort()).toEqual(['lbrAmt', 'lbrPct', 'lbrRate', 'mrp']);
+  it('locks the five cells the labour master gives while a code stands', () => {
+    expect([...LABOUR_CODE_LOCKS].sort()).toEqual([
+      'lbrAmt',
+      'lbrPct',
+      'lbrRate',
+      'mrp',
+      'westPct',
+    ]);
   });
 });

@@ -9,6 +9,8 @@ import { deleteSrnoMastTagRowsTx } from './srnoMastTags.js';
 export interface TagOpeningLine {
   tagNo?: string;
   vchSrno?: number;
+  /** The number is the one the screen generated when the item was entered (TOP-026), not typed. */
+  tagNoProposed?: boolean;
   itCode: string;
   pcs?: number;
   grossWt?: number;
@@ -41,6 +43,12 @@ export interface TagOpeningLine {
   // Retail pricing — mSG 47/48.
   mainMarginPct?: number;
   mainMrp?: number;
+  // HuId, BagWt, Ght%, ItAmt and Remark — mSG 11, 12, 25, 44, 52 (TOP-072).
+  hallmarkId?: string;
+  bagWt?: number;
+  ghtPct?: number;
+  itmAmt?: number;
+  remark?: string;
   // Hallmark identifiers and weights — mSG 82-88.
   hallmarkId2?: string;
   hallmarkId3?: string;
@@ -148,6 +156,8 @@ export const TAG_OPENING_VERSION_TABLES = [
   'BAR_DETL',
   'BAR_IDTL',
   'MAIN_STOCK',
+  'LOT_DETL',
+  'DM_DATA',
 ] as const;
 
 export function tagOpeningVersionTx(tx: any, scope: VoucherScope, voucherNo: string) {
@@ -232,17 +242,6 @@ export async function deleteTagOpeningOwnedRows(
       n(row.VCH_SRNO),
     );
   }
-  // TR_TAG_OPBL.cs:11427: the voucher's lot links go with the rest of the set.
-  await tx.$executeRawUnsafe(
-    `DELETE FROM "LOT_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
-       AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`,
-    scope.tenantId,
-    scope.coCode,
-    scope.lcCode,
-    scope.coYear,
-    scope.coBook,
-    voucherNo,
-  );
 }
 
 const n = (value: unknown): number => (value == null || value === '' ? 0 : Number(value));
