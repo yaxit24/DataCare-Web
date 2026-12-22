@@ -565,6 +565,12 @@ export const keyboardCases = [
           await page.keyboard.press(key);
           assert.equal(await inGrid(page), true, `${key} from the search box focuses the grid`);
         }
+        // NextDm RP_STOCK.cs:3997-4000: from any control (the form previews the keys).
+        for (const from of [FIELD.to, FIELD.item, FIELD.tag]) {
+          await page.locator(from).focus();
+          await page.keyboard.press('ArrowDown');
+          assert.equal(await inGrid(page), true, `Down from ${from} focuses the grid`);
+        }
         await page.keyboard.press('Escape');
         await page.waitForURL((url) => url.pathname === '/dashboard');
         return {

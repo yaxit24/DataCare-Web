@@ -842,15 +842,28 @@ export const outputCases = [
           'header + the grid rows (the Total row included)',
         );
         const names = rows[0].map((c) => c.v);
+        // U150: every column of the grid, the hidden ones included (NextDm RP_STOCK.cs:3279-3297, :4715-4819).
         assert.deepEqual(
-          [names[0], names[1], ...names.slice(3)],
+          names.filter((n) => heads.includes(n)),
           heads,
-          'header row = the visible captions',
+          'the visible captions, in order',
+        );
+        assert.deepEqual(
+          names.filter((n) => !heads.includes(n)),
+          ['Code', 'ItType', 'TuOPcs', 'TuOWt', 'TuInPcs', 'TuInWt', 'TPanPcs', 'TPanWt'],
+          'the hidden columns',
+        );
+        assert.deepEqual(
+          rows.at(-2),
+          [{ t: 'n', v: grid.length - 1 }],
+          'the empty line: SrNo only',
         );
         const a = rows.find((r) => r.some((c) => c.v === A.name));
         assert.ok(a, 'item A row');
+        assert.equal(a[1].v, A.code, 'the hidden Code');
         const nums = a.filter((c) => c.t === 'n').map((c) => c.v);
-        assert.deepEqual(nums.slice(-2), [14, 138], 'closing is numeric 14 / 138');
+        // SrNo, then OpPcs .. ClWt; the four hidden transfer figures follow.
+        assert.deepEqual(nums.slice(11, 13), [14, 138], 'closing is numeric 14 / 138');
         assert.ok(
           rows.at(-1).some((c) => c.v === 'Total :'),
           'the Total row is present',
@@ -860,9 +873,16 @@ export const outputCases = [
             .at(-1)
             .filter((c) => c.t === 'n')
             .map((c) => c.v)
-            .slice(-2),
-          [130, 1253],
+            .slice(11),
+          [130, 1253, 1, 10, 1, 10, 0, 0],
+          'closing, the hidden transfer pairs, and 0 / 0 for TPanPcs / TPanWt',
         );
+        // While the name search filters the grid, Excel writes the filtered rows (NextDm RP_STOCK.cs:3813-3889).
+        await page.locator(FIELD.search).fill('RING');
+        const found = xlsxRows(await downloadOf(page, 'Excel'));
+        assert.equal(found.length, 2, 'captions and the one matching row');
+        assert.ok(found[0].some((c) => c.v === 'OutPcs'));
+        assert.deepEqual([found[1][0].v, found[1][1].v], [A.code, A.name], 'no serial number');
         return {
           observation: `${rows.length} rows; header = captions; A closing numeric 14 / 138; Total row 130 / 1253`,
           expected: { total: '130 / 1253' },
@@ -881,33 +901,50 @@ export const outputCases = [
         await openScreen(page, { filters: { item: A.code } });
         await run(page);
         const m = await drill(page, A.name, 'inward-pcs');
-        const csv = (await downloadOf(page, 'Excel')).toString('utf8').replace(/^\uFEFF/, '');
-        const lines = csv
-          .split(/\r?\n/)
-          .map((l, i) =>
-            i === 0 ? l.split(',') : l.split('","').map((c) => c.replace(/^"|"$/g, '')),
-          );
-        assert.equal(lines[0][1], 'Vchtype', JSON.stringify(lines));
-        assert.equal(
-          lines.length,
-          m.rows.length + 2,
-          `header + rows + Total ${JSON.stringify(lines)}`,
-        );
+        const lines = xlsxRows(await downloadOf(page, 'Excel')).map((l) => l.map((c) => c.v));
+        // U150: Book, BooKName, ItCode and AcCode are hidden on the grid and written (NextDm RP_STOCK.cs:3081-3148).
+        assert.deepEqual(lines[0], [
+          'SrNo',
+          'Vchtype',
+          'Party Name',
+          'VchNo',
+          'VchDate',
+          'TagNo',
+          'ItName',
+          'Pcs',
+          'GrWt',
+          'NetWt',
+          'Fine',
+          'Sign',
+          'Book',
+          'BooKName',
+          'ItCode',
+          'AcCode',
+        ]);
+        assert.equal(lines.length, m.rows.length + 3, `captions, rows, empty line, Total`);
+        const n = m.rows.length;
+        assert.deepEqual(lines.at(-2), [n + 1]);
         const total = lines.at(-1);
-        assert.deepEqual(total.slice(7, 11), m.total.slice(2, 6));
-        assert.deepEqual(
-          lines.slice(1, -1).map((l) => [l[3], l[5], l[9]]),
-          m.rows.map((r) => [r[M.vch], r[M.tag], r[M.nwt]]),
-        );
+        assert.deepEqual(total.slice(0, 2), [n + 2, 'Total :']);
+        const shown = (t) => Number(String(t).replace(/,/g, '') || 0);
+        assert.deepEqual(total.slice(2, 6), m.total.slice(2, 6).map(shown));
+        lines.slice(1, -2).forEach((l, i) => {
+          for (const at of [M.vch, M.tag, M.nwt])
+            if (m.rows[i][at])
+              assert.ok(
+                l.map(String).includes(String(at === M.nwt ? shown(m.rows[i][at]) : m.rows[i][at])),
+              );
+          assert.ok(l.includes(A.code), 'the hidden ItCode');
+        });
         assert.equal(
           await gridOf(page).count(),
           0,
           'the movement grid, not the summary, is on screen',
         );
         return {
-          observation: `movement file: ${m.rows.length} rows + Total ${total.slice(7, 11)} equal the grid`,
+          observation: `movement file: ${m.rows.length} rows + Total ${total.slice(2, 6)} equal the grid`,
           expected: { total: m.total.slice(2, 6) },
-          output: csv,
+          output: { rows: lines.length },
         };
       }),
   ),
@@ -948,14 +985,14 @@ export const outputCases = [
           );
           assert.equal(await gridOf(page).locator('tbody tr[data-row]').count(), 603);
           const rows = xlsxRows(await downloadOf(page, 'Excel'));
-          assert.equal(rows.length, 1 + 603 + 1, 'every row is exported');
+          assert.equal(rows.length, 1 + 603 + 2, 'every row, the empty line and the total');
           assert.deepEqual(
             rows
               .at(-1)
               .filter((c) => c.t === 'n')
               .map((c) => c.v)
-              .slice(0, 2),
-            [718, 1726],
+              .slice(0, 3),
+            [605, 718, 1726],
           );
         } finally {
           await data.exec(

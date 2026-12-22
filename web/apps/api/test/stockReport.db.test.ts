@@ -991,6 +991,20 @@ const W3 = { from: D(10), to: D(14) };
         expect((await get('viewer', csvUrl.replace('export.csv', 'export.xlsx'))).statusCode).toBe(
           403,
         );
+        // U150: the Excel button writes the drill-down on screen, with its own hidden columns; the same right.
+        const drill = `/reports/stock-report/export.xlsx?${qs({ dimension: 'item', fromDate: W1.from, toDate: W1.to, grid: 'movements', key: ITEMS.A.code, rowType: 'G', column: 'closing' })}`;
+        const moves = await get('printer', drill);
+        expect(moves.statusCode, moves.body).toBe(200);
+        expect(moves.headers['content-disposition']).toContain('stock-report-movements');
+        expect((await get('viewer', drill)).statusCode).toBe(403);
+        const listed = await movements('item', W1, ITEMS.A.code, 'G', 'closing');
+        expect(listed.rows.length).toBeGreaterThan(0);
+        expect(listed.rows.every((r: any) => r.itCode === ITEMS.A.code)).toBe(true);
+        const named = await get(
+          'printer',
+          `${csvUrl.replace('export.csv', 'export.xlsx')}&name=GOLD`,
+        );
+        expect(named.statusCode, named.body).toBe(200);
       });
       it('Print: each dimension prints its Crystal template from MAIN_STOCK with the template formulas (RP_STOCK.cs:4015-4246, G112)', async () => {
         const html = async (dimension: string) => {

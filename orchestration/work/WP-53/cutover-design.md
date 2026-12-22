@@ -1,6 +1,7 @@
 # WP-53 design: customer cutover from a desktop company, with reconciliation
 
-Status: design, 2026-11-23. Worktree `orchwt/specs-batch` at `101fe4be`. Priority P0, size L, depends on Phases 1-3
+Status: design of 2026-11-23, corrected on 2026-12-22 against the code at `732cd171` when S0 and S1 were built (the
+corrections are listed in §9; line numbers of web files were refreshed with them). Priority P0, size L, depends on Phases 1-3
 (docs/parity/LITE-MASTER-PLAN.md:495). Pass criterion in the plan: "A desktop company imported into a tenant
 reconciles exactly: trial balance, party balances (money, gold fine, silver fine), stock by item and tag count, open
 orders and approvals" (docs/parity/LITE-MASTER-PLAN.md:552).
@@ -19,13 +20,13 @@ narrows them to the Lite edition, fixes the decisions they leave open, and gives
 
 | Piece | Where | State |
 |---|---|---|
-| Loader `cutover.mjs` | apps/api/integration/cutover.mjs (576 lines) | Dry run works. **Load is blocked** by the containment rule `production-cutover-load` (packages/core/containment.mjs:96-102), which names its exit gate: "signed ownership manifest, completeness-failing validation, two-company/two-year isolation, and two clean shadow loads". |
+| Loader `cutover.mjs` | apps/api/integration/cutover.mjs (576 lines) | Dry run works. **Load is blocked** by the containment rule `production-cutover-load` (packages/core/containment.mjs:117-123), which names its exit gate: "signed ownership manifest, completeness-failing validation, two-company/two-year isolation, and two clean shadow loads". |
 | Runbook for the loader | project-memory/parity/CUTOVER-RUNBOOK.md | Describes the loader only. "No real multi-year source database has been migrated with this tool" (:7). |
 | Older runbook | docs/runbooks/migration.md | Points at `unified/tools/etl_mssql_to_pg.py` (95 lines, pure coercion core) and says imported users log in with their **plaintext** desktop password (:37). This design reverses that (§3.6). |
-| Desktop schema baseline | project-memory/parity/DESKTOP-REAL-SCHEMA.json, project-memory/catalogs/realdb-schema-full.json | 145 tables of a real `Next24.mdf` (structure only, backup date 2025-04-21). **NextMain is not captured** (no `USER_SET`, `MENU_DATA`, `TILE_DATA`, `AC_MAST_SRNO` in it). |
-| Desktop data on this machine | unified/database/backups/*.BAK, *.mdf | Git LFS pointers of 132-133 bytes, no data. Port 1433 closed. No aggregate query was possible; every count below is from source code, not from data. |
-| Web schema | packages/db/prisma/schema.prisma (175 models) | Desktop-shaped (decision D15), superset of the 145 tables (project-memory/parity/DB-PARITY-REPORT.md §B). |
-| Run-record model to copy | `DataRepairRun` (packages/db/prisma/schema.prisma:7201-7223) | Preview hash, counts, operator, backup reference: the right shape for a `cutover_run` table. |
+| Desktop schema baseline | project-memory/parity/DESKTOP-REAL-SCHEMA.json, project-memory/catalogs/realdb-schema-full.json | 145 tables of a real `Next24.mdf` (structure only, backup date 2025-04-21); the second file adds types, primary keys and one more table, `TAG_DATA`. **It is older than the current desktop**: the desktop's own updater adds columns and tables it lacks (web/migration/datacare-next/v1/desktop-updates.json). **NextMain is not captured** (no `USER_SET`, `MENU_DATA`, `TILE_DATA`, `AC_MAST_SRNO` in it). |
+| Desktop data | unified/database/backups/*.BAK, *.mdf (Git LFS) | The files are real when LFS is fetched: `Next23.BAK`, `Next24.BAK`, `Next24.mdf`, `Next25.mdf`, `NextMain.BAK`, `NextImage.mdf`. The Mac has no SQL Server, so every count below is still from source code; S0 on the Windows machine gives the first counts from data. |
+| Web schema | packages/db/prisma/schema.prisma (179 models) | Desktop-shaped (decision D15). It has every table and column of the April 2025 baseline, but **not** 121 columns the current desktop adds to itself, 68 of them in tables this import carries (`noWebHome` in the manifest, §2.5). |
+| Run-record model to copy | `DataRepairRun` (packages/db/prisma/schema.prisma:7240-7266) | Preview hash, counts, operator, backup reference: the right shape for a `cutover_run` table. |
 
 Defects of `cutover.mjs` that this design removes (most are already listed by G63 in document 11 §, line 109):
 
@@ -149,7 +150,7 @@ specific names, so two shops or two runs never share a database.
 | `MENU_DATA`, `TILE_DATA` (NextMain) | **not imported** | The web's menu catalogue and edition table own menus (WP-55, `generate-edition-table.mjs`). |
 
 The company is created by the **import itself**, not by `seedCompany`. `seedCompany` inserts literal system accounts
-(`WALKIN`, `CASH`, `BANK`, `SALES`, ... apps/api/src/modules/ops/seedCompany.ts:14-55); on a real chart these are
+(`WALKIN`, `CASH`, `BANK`, `SALES`, ... apps/api/src/modules/ops/seedCompany.ts:56-155); on a real chart these are
 foreign codes that would appear in every party list. The posting engine refuses literal fallbacks and resolves accounts
 from `BOOK_DETL` slots (apps/api/src/modules/shared/postingAccounts.ts:1-30), so an imported company posts correctly
 only if `BOOK_DATA`/`BOOK_DETL` come from the desktop. A post-load step (S6) adds only web-only rows that have no
@@ -160,18 +161,20 @@ desktop source, listed explicitly, and never the literal chart.
 **Money and weight (the core risk).** The desktop stores amounts and weights as `float` (53 bits): `AC_DATA.CR_AMT`,
 `DR_AMT`, `FINE_WT`, and 1 921 float columns in all (realdb-schema-full.json). The web stores most of them as
 `numeric(18,2)` money and `numeric(14,3)` weight (schema.prisma:29-33 for `AC_DATA`), but not all
-(`OP_DATA.OP_AMT` is `Float`, schema.prisma:4437). Rules:
+(`OP_DATA.OP_AMT` is `Float`, schema.prisma:4451). Rules:
 
 1. Canonical per-row value = the 17-digit text from extraction, parsed as `numeric(38,10)`, then cast to the target
    column's type. Postgres rounds a numeric cast half away from zero; the reconciliation's desktop side uses the same
    rounding (`ROUND(CAST(x AS decimal(38,10)), 2)` in T-SQL is also half away from zero), so both sides round the same
    value the same way.
 2. For a `double precision` web column the 17-digit text is loaded unrounded (lossless).
-3. The validator counts **sub-paise rows** per column: rows where `|x − round(x, 2)| > 1e-9` for money columns
-   (`> 1e-9` against 3 decimals for weights). If the count is zero, per-row rounding loses nothing and every total is
+3. The validator counts **sub-paise rows** per column: rows where `|x − round(x, d)| > 1e-9 + |x| · 1e-15`, with `d` the
+   web column's own scale. The second term is needed because a double above about 8 million cannot hold two decimals
+   closer than 1e-9; without it every large correct amount is counted. If the count is zero, per-row rounding loses nothing and every total is
    identical. If it is not zero, rounding each row can move a total by up to n × 0.005. The run then **fails** with the
    list of (table, column, rows, maximum residue, effect on each affected account's total) and needs owner decision
    Q4. We never silently round.
+   `CONVERT(varchar(32), x, 3)` (§2.1) needs SQL Server 2016 or later; staging on 2022 has it, a shop's own server may not.
 4. Integers (`ITM_PCS`, `SR_NO` int) exact; a float `SR_NO` with a fraction fails the validator.
 
 **Text, collation and encoding.**
@@ -199,8 +202,9 @@ shop's wall clock with no zone: load into `timestamp without time zone` unchange
 {{Strings.Format((object)DC_Main.MOp_dt.AddDays(-1.0), "MM/dd/yyyy")}}); they are carried as is.
 
 **Secrets (never extracted).** The extractor's SELECT list replaces these columns with `NULL`, so the value never
-leaves SQL Server: `LOGIN_MAST.LOGIN_PWD` (plaintext, varchar 15), `CO_MAST.URL_PWD`, `CO_MAST.URL_ID` and every
-credential column of `E_MAST`/`CO_SET_NEW` the manifest marks `confidential` (e-invoice/GSP, SMS, WhatsApp). These go
+leaves SQL Server: `LOGIN_MAST.LOGIN_PWD` (plaintext, varchar 15), `CO_MAST.URL_PWD`, `.URL_ID`, `.MAIL_API`,
+`BOOK_IDTL.SVR_PWD`, the credential columns of `E_MAST` and `CO_SET_NEW.WAPP_API`, `.WAPP_API_ID` (`secretColumns` in
+the manifest). These go
 through the existing credential onboarding (project-memory/parity/CREDENTIAL-ONBOARDING.md). Same policy as the
 backup decision OD-4/D37 (no secret in a portable artifact).
 
@@ -208,7 +212,7 @@ backup decision OD-4/D37 (no secret in a portable artifact).
 Windows paths: carried as data, then flagged in the post-load checklist for the operator to set on the web.
 
 **Web-only columns** (exist in the web, not in the source: `tenant_id`, `row_id`, `LOGIN_ACTIVE`,
-`PASSWORD_RESET_REQUIRED`, `PASSWORD_CHANGED_AT`, the 20 `TAG_DATA` extras, ...): `tenant_id` from the run, `row_id`
+`PASSWORD_RESET_REQUIRED`, `PASSWORD_CHANGED_AT`, `DATA_TYPE_ALLOW`, ...; the manifest's `webOnly` lists): `tenant_id` from the run, `row_id`
 from its sequence, everything else from its column default unless the manifest names a derivation.
 
 ### 2.4 Year-end consistency: what a year database contains
@@ -233,7 +237,7 @@ Web facts: the web is one database for all years. A carried opening is an `AC_DA
 `BOOK_NAME 'BAL TRFR'`, counted by year-scoped readers and excluded by cross-year readers; a hand-keyed opening
 (`TR_AC_OPBL` or `OPENING`) is real history and visible to both (apps/api/src/modules/shared/carriedOpening.ts:1-22).
 The tag availability check sums `MAIN_STOCK` across **all years** with no `CO_YEAR` filter
-(apps/api/src/modules/stock/stock.ts:103-125).
+(apps/api/src/modules/stock/stock.ts:104-126).
 
 Consequences, and the decision:
 
@@ -259,11 +263,35 @@ Consequences, and the decision:
    is run read-only and must show an empty write-set; a non-empty one is reported (it means a derived table and its
    documents disagree, in the desktop as well).
 
+### 2.5 What S1 found when the manifest was checked against today's schemas
+
+The manifest (web/migration/datacare-next/v1/ownership-manifest.json) and its test hold the exact lists; this is what
+S2 to S4 must handle:
+
+- **Columns with no web home.** None in the April 2025 baseline. In a shop on a current desktop build, 68 columns of
+  25 carried tables, for example `PR_DETL` line tax (`TAX_CODE`, `TAX_FREE_AMT`, `ITM_CGST_AMT`, ...),
+  `SL_DATA`/`PR_DATA` second tax (`OTH_TAX_*`), `RE_TRFR`, `ITEM_MAST.ITM_FIX_WEST_PRC`. S0 counts the rows that say
+  something in each; the import stops when one does (`no-web-home-empty`), and the web gets the column first.
+- **Tables the baseline lacks.** `REMARK_DATA` (second narration, written by the Lite cash, bank and contra screens) and
+  `AC_IMAGE` exist in every updated shop and are in the manifest. `COMM_DATA`, `FAN_*`, `MFG_ASMBL_DETL` and
+  `DG_GOLD_DATA` must be empty.
+- **Type changes.** 83 columns of carried tables change type: line and serial numbers (`SR_NO`, `ISR_NO`) `int` to
+  double, pieces (`ITM_PCS`) `int` to numeric, and dates kept as text in the web (`YEAR_MAST.OP_DATE`,
+  `AC_MAST.BR_DATE`, `CO_SET.LOCK_DATE`, `MAIN_STOCK.STK_DATE`, ...). S3 must write the text form the web readers expect.
+- **Narrower columns.** `ITM_STYLE` is 50 characters on the desktop and 20 in the web in `APR_DETL`, `BAR_CAN_DETL`,
+  `INOUT_DETL`, `RATE_CUT_ISU` and `SL_DETL_RTN`.
+- **Rates.** Every rate the web stores with two decimals (`CONV_MAST`, `ITM_RATE`, `LBR_RATE`, ...) is also a rounding
+  risk, not only money and weight. S0 counts each float column at the web column's own scale.
+- **Different unique keys.** `RATE_MAST` (web key without `CO_YEAR`), `CO_MAST` (without `CO_NAME`), `UPI_DATA` (with
+  `ISR_NO`), `BANK_RECONCILE` (web key only) and `SRNO_MAST` (one counter row with a blank `TAG_NO` per company and
+  location).
+
 ---
 
 ## 3. What to carry
 
-The manifest (S1) lists every one of the 145 + NextMain tables with one disposition. For a **Lite** company:
+The manifest (S1) lists every one of the 145 + NextMain tables, and the tables the desktop updater adds, with one
+disposition; where this section and the manifest differ, the manifest is right. For a **Lite** company:
 
 ### 3.1 Masters (carry all rows of the company)
 
@@ -271,7 +299,8 @@ The manifest (S1) lists every one of the 145 + NextMain tables with one disposit
 `AC_MAST`, `ADD_MAST`, `AC_MAST_SRNO`, `ITEM_MAST`, `ITM_WT_MAST`, `ITM_CITY`, `PRODUCT_MAST`, `DESIGN_MAST`/`_DETL`/
 `_IDTL`, `DM_MAST`, `DM_SIZE`, `MODEL_MAST`, `TOUCH_MAST`, `LBR_MAST`, `TAX_MAST`, `STATE_MAST`, `COUNTRY_MAST`,
 `EMP_MAST`, `COL_MAST`, `CONV_MAST`, `WEIGHT_MAST`, `POINT_MAST`, `MSG_MAST`, `PRINT_MAST`, `TABLE_MAST`, `TAG_SET`,
-`BOOK_DATA`, `BOOK_DETL`, `BOOK_IDTL`, `SRNO_MAST`. All `AC_MAST` rows, not only those with a balance (history rows
+`BOOK_DATA`, `BOOK_DETL`, `BOOK_IDTL`, `SRNO_MAST`, `RATE_MAST`, `USER_MAST` (column captions), `E_MAST` (secrets
+nulled) and `MFG_MAST` (20 reference rows in the installer's company). All `AC_MAST` rows, not only those with a balance (history rows
 reference them).
 
 ### 3.2 Vouchers: full live year, not "open items only"
@@ -280,11 +309,12 @@ Carry **every voucher of the live year** (header, detail, stone detail, ledger a
 `SL_DETL_RTN`, `SL_PR_DETL`, `CASH_DATA`, `CONTRA_DATA`, `CARD_DATA`, `UPI_DATA`, `BANK_RECONCILE`, `TAX_DATA`,
 `BILL_OS_DATA`, `AC_DATA`, `MAIN_STOCK`, `BAR_*`, `BAR_CAN_*`, `APR_*`, `SL_ORD_*`, `SL_ORD_ADJ`, `INOUT_*`, `RATE_CUT_*`,
 `CUT_*`, `LOT_DETL`, `ITM_LOT_DETL`, `VP_ADJ_DATA`, `LDR_ADJ_DATA`, `LOCT_AMT`, `ROJMEL_BAL`, `ROJ_MEL_DATA`,
-`DELETE_DATA` (the desktop's deletion audit), `TEMP_BOOK_DATA`, `USER_DATA`, `REM_DATA`.
+`DELETE_DATA` (the desktop's deletion audit), `TEMP_BOOK_DATA`, `USER_DATA`, `REM_DATA`, `REMARK_DATA`, and `DM_DATA` (stone
+stock: Lite sales, purchase, tag and approval saves write it for items with `OTH_DETL_POSTING = 'Y'`).
 
 Why not only open items: the operator must be able to reprint and return a bill sold last month, GSTR-1/3B for the
 months already filed must be re-runnable, Sales Return needs the original sale, and voucher numbering continues from
-`MAX(VCH_NO)+1` of the header table (apps/api/src/modules/vouchers/numbering.ts:141, :158-163), which requires the
+`MAX(VCH_NO)+1` of the header table (apps/api/src/modules/vouchers/numbering.ts:150, :167-172), which requires the
 year's headers.
 
 ### 3.3 Opening balances
@@ -297,8 +327,8 @@ closing(N) = opening(N+1) is the shop's existing state, checked once by R9 when 
 ### 3.4 Tag stock
 
 `BAR_DATA`/`BAR_DETL`/`BAR_IDTL` + `MAIN_STOCK` + `SRNO_MAST`. The web finds a sellable tag from `BAR_DETL` plus the
-signed `MAIN_STOCK` balance (stock.ts:100-125); the web-only `TAG_STOCK` is left empty (N78 disposition "rebuild from
-migrated facts"; `existsTx` falls back to `BAR_DETL`, stock.ts:128-135). `TAG_SUM_DATA` is rebuilt. `IMAGE_DATA` and
+signed `MAIN_STOCK` balance (stock.ts:101-126); the web-only `TAG_STOCK` is left empty (N78 disposition "rebuild from
+migrated facts"; `existsTx` falls back to `BAR_DETL`, stock.ts:129-136). `TAG_SUM_DATA` is rebuilt. `IMAGE_DATA` and
 `NextImage` pictures: optional (Q7), into `EntityImage` with SHA-256 per image.
 
 ### 3.5 Outstanding, rates, orders, approvals
@@ -309,7 +339,7 @@ rate; history is needed for reprints). Open orders and approvals are already ins
 ### 3.6 Users and rights: passwords are not carried
 
 - `LOGIN_MAST` (NextMain) is carried with `LOGIN_PWD = NULL`, `PASSWORD_RESET_REQUIRED = 'Y'`, `LOGIN_ACTIVE = 'Y'`.
-  The web login refuses a row without a password (apps/api/src/modules/auth/sessionContextLogin.ts:61-67, :113
+  The web login refuses a row without a password (apps/api/src/modules/auth/sessionContextLogin.ts:62-68, :114
   {{if (rows.length !== 1 || !rows[0]?.LOGIN_PWD) return null;}}), so no imported account can log in until it is set.
 - Why not carry the plaintext and rehash at first login, as `verifyWithMigration` allows
   (apps/api/src/modules/auth/password.ts:22-36) and docs/runbooks/migration.md:37 says: the plaintext would sit in the
@@ -320,18 +350,20 @@ rate; history is needed for reprints). Open orders and approvals are already ins
   Argon2id hash of a random 16-character one-time password with `PASSWORD_RESET_REQUIRED='Y'`, and gives it to the
   shop owner by phone (never e-mail/WhatsApp text); (2) the owner logs in, is forced to change it (existing flow,
   apps/api/src/modules/auth/passwordAccount.ts:33); (3) the owner sets each staff password in User Create (WP-06, the
-  desktop flow). Desktop `LOGIN_CATG` and `USER_UPDATE/DELETE/PRINT` are carried.
+  desktop flow). Desktop `LOGIN_CATG` is carried. `USER_UPDATE/DELETE/PRINT` are not in the
+  captured `LOGIN_MAST`; they take the web default unless the NextMain capture shows them.
 - Rights: `USER_SET` (NextMain). For a Lite tenant rights are hidden and seeded all `Y` (OD-3/D36), so the post-load
-  step regenerates `USER_SET` for the catalogue the way User Create does (apps/api/src/modules/rbac/userMaster.ts:116-
-  140) instead of mapping desktop menu captions. For a later Premium cutover, a caption-to-menu mapping table is
+  step regenerates `USER_SET` for the catalogue the way User Create does (apps/api/src/modules/rbac/userMaster.ts:119-
+  143) instead of mapping desktop menu captions. For a later Premium cutover, a caption-to-menu mapping table is
   needed (out of scope).
 
 ### 3.7 Not carried
 
 `MENU_DATA`, `TILE_DATA` (web catalogue). Report staging tables `FINE_DATA`, `LEDR_AC_DATA`, `REPORT_DATA`,
 `TAG_PRINT_DATA`, `TAG_STOCK_PRINT`, `TEMP_ADD`, `TEMP_AD_DATA`, `WEB_DATA` (regenerated, N78). `HDD_MAST` (licence
-fingerprint; archive only). **Premium-only families** (`DHRN_*`, `AD_*`, `POINT_DATA`/`POINT_MEMB`, `MFG_*`, `KR_*`,
-`LBR_*`, `MLT_*`, `REP_*`, `DM_DATA`, `DM_KR_DATA`, `EMP_DATA`, `BUL_DATA`, `PAY_*`, `CRNT_DATA`, `E_DATA`): for a Lite
+fingerprint; archive only). **Premium-only families** (`DHRN_*`, `AD_*`, `POINT_DATA`/`POINT_MEMB`, `MFG_*` except
+`MFG_MAST`, `KR_*`, `LBR_*` except `LBR_MAST`, `MLT_*`, `REP_*`, `DM_KR_DATA`, `EMP_DATA`, `BUL_DATA`, `PAY_*`, `CRNT_DATA`,
+`E_DATA`, `TAG_DATA`, `USER_REQUEST`, `COMM_DATA`, `FAN_*`, `DG_GOLD_DATA`): for a Lite
 import the validator requires **zero rows** in scope; any row stops the run with "this company has data in a menu the
 Lite edition does not have" (a former Premium install), and the owner decides.
 
@@ -365,8 +397,8 @@ count (§2.3) is 0.
 For each table and scope: row count; the set of business keys (manifest `keys`, for example `AC_DATA.LEDR_KEY`,
 `BAR_DETL (CO_BOOK, VCH_NO, SR_NO)`) compared as a sorted hash and, on mismatch, the first 20 differing keys (keys only,
 no amounts); for each numeric column `sum`, `min`, `max`, count of NULL; for each text column count of NULL, count of
-empty, `md5(string_agg(col, '|' ORDER BY key))`. Plus duplicate keys in the source (the desktop has no primary keys; the
-web has `@@unique([tenantId, LEDR_KEY])` on `AC_DATA`, schema.prisma:45, so a duplicate `LEDR_KEY` would fail the load).
+empty, `md5(string_agg(col, '|' ORDER BY key))`. Plus duplicate keys in the source (127 of the 146 captured tables have a primary key,
+which ignores case and trailing blanks; 19 have none, for example `ADD_MAST`, `BANK_RECONCILE` and `SRNO_MAST`; the web has `@@unique([tenantId, LEDR_KEY])` on `AC_DATA`, schema.prisma:45, so a duplicate `LEDR_KEY` would fail the load).
 A source duplicate is a data-quality finding (§5.2), not a silent drop.
 
 ### 4.3 L2/L3 figures
@@ -386,15 +418,15 @@ SELECT CO_CODE, LC_CODE, CO_YEAR, AC_CODE, COUNT(*) AS n,
 
 Plus the formula-free twin `GROUP BY AC_CODE, IT_TYPE, SIGN` of `SUM(DR_AMT), SUM(CR_AMT), SUM(FINE_WT)` (does not depend
 on any sign convention), and the grand totals Σdr = Σcr checked on both sides (a desktop imbalance is reported, not
-fixed). L3: `trialBalance()` (apps/api/src/modules/accounting/accounting.ts:101-110) per account equals the L2 row.
+fixed). L3: `trialBalance()` (apps/api/src/modules/accounting/accounting.ts:106-115) per account equals the L2 row.
 
 **R2 Party outstanding** (money, gold, silver per party and `DATA_TYPE`), with the desktop's own query
 (BtmSchm.cs:2786 {{format(Sum(A.CR_AMT-A.DR_AMT),'0.00') as Amount}}, parties `AC_MAIN_GR < '3'`, `VCH_DATE <= @d`) run
 in T-SQL and its Postgres translation; L3: `accountBalances()` and `outstandingReport()`
-(apps/api/src/modules/reports/reports.ts:297, :727) and the voucher screens' party balance
+(apps/api/src/modules/reports/reports.ts:304, :739) and the voucher screens' party balance
 (`desktopAccountBalance`, apps/api/src/modules/shared/desktopAccountBalance.ts). **Bill-wise outstanding** from
 `BILL_OS_DATA`: per `(AC_CODE, BILL_LC, BILL_YRCD, BILL_DBCD, BILL_NO)`
-`Σ M(BILL_AMT) − M(REC_AMT) − M(KASAR_AMT)` and the gold/silver twins; L3 `billOutstanding()` (reports.ts:422).
+`Σ M(BILL_AMT) − M(REC_AMT) − M(KASAR_AMT)` and the gold/silver twins; L3 `billOutstanding()` (reports.ts:429).
 
 **R3 Stock by item** (untagged and tagged separately), the desktop's closing-stock query (BtmSchm.cs:2933
 {{SUM(iif(ITM_SIGN = '+', ITM_PCS, -ITM_PCS)) AS ClPcs,SUM(iif(ITM_SIGN = '+',ITM_NWT,-ITM_NWT)) AS ClWt}}, gross
@@ -405,7 +437,7 @@ twin, fine) grouped by `(CO_CODE, LC_CODE, IT_CODE, tagged = TAG_NO NOT IN ('N',
 positive (BtmSchm.cs:2358), compared **as a set** (count, sorted-key hash, first differing keys), plus per item: tag
 count, Σ `ITM_PCS`, Σ W(`ITM_GWT`), Σ W(`ITM_NWT`), Σ W(`ITM_FINE`) from the tag's `BAR_DETL` row. L3: the Tag Stock
 report (apps/api/src/modules/reports/tagStock.ts, desktop `RP_TAG`) totals, and for every tag in the set the web's
-availability check returns exactly one instance (stock.ts:100-125). Also `checkTagInvariants()`
+availability check returns exactly one instance (stock.ts:101-126). Also `checkTagInvariants()`
 (apps/api/src/modules/stock/tagInvariants.ts:87) must report no violation that the desktop data does not also have.
 
 **R5 Cash and bank, day by day.** For each cash and bank account (the accounts in slot 1 of the CASH and BANK books'
@@ -416,13 +448,14 @@ and Rojmel (desktop `RP_CASH_BANK`, `RP_ROJMEL`).
 **R6 GST per month.** From `TAX_DATA`: per `(CO_CODE, LC_CODE, month(VCH_DATE), BOOK_NAME, TRAN_TYPE, TAX_TYPE,
 TAX_PRC)` count, Σ M(`NET_AMT`), Σ M(`TAX_AMT`), Σ M(`DISC_AMT`), Σ M(`TOT_AMT`), Σ M(`TAX_FREE_AMT`); from `SL_DATA`
 and `PR_DATA` headers per month Σ M(`CGST_TAX`), M(`SGST_TAX`), M(`IGST_TAX`), M(`TOT_AMT`). L3: the GST report per
-month (apps/api/src/modules/reports/gstReport.ts, desktop `RP_GST`) and `gstr3b()` (reports.ts:465).
+month (apps/api/src/modules/reports/gstReport.ts, desktop `RP_GST`) and `gstr3b()` (reports.ts:474).
 
 **R7 Last voucher number per book.** For each `(CO_CODE, LC_CODE, CO_YEAR, CO_BOOK)` of `BOOK_DATA`: `MAX(VCH_NO)` in
-the book's header table (`BOOK_TBL_NAME`). L3: `nextVoucherNoTx()` (numbering.ts:163) called inside a transaction that is
-rolled back returns desktop max + 1 for every book. Tag serial: `SRNO_MAST.TAG_SRNO` per `(CO_CODE, LC_CODE)` equal, and
-not lower than the highest serial in `BAR_DETL.TAG_NO` (otherwise the next tag printed in the web would duplicate a
-label; numbering.ts:177-215).
+the book's header table (`BOOK_TBL_NAME`). L3: `nextVoucherNoTx()` (numbering.ts:172) called inside a transaction that is
+rolled back returns desktop max + 1 for every book. Tag serial: the desktop writes one `SRNO_MAST` row per tag, the
+web also keeps one counter row with a blank `TAG_NO`; that counter must equal the highest desktop `TAG_SRNO` per
+`(CO_CODE, LC_CODE)` and not be lower than the highest serial in `BAR_DETL.TAG_NO` (otherwise the next tag printed in the web would duplicate a
+label; numbering.ts:180-240).
 
 **R8 Open orders and approvals** (the gate's last item). Orders open at `@d` with the Balance TrFr rule
 (BtmSchm.cs:3024 {{HAVING SUM(CASE WHEN B.ORD_SIGN = '+' THEN B.ORD_AMT ELSE - B.ORD_AMT END) + SUM(CASE WHEN B.ORD_SIGN = '+' THEN B.ORD_GOLD ELSE - B.ORD_GOLD END)}}
@@ -457,7 +490,7 @@ difference is a data-quality finding for the shop, not an import failure.
 
 ### 5.1 Why the "final delta" is a full re-import
 
-The desktop tables have no primary keys, no row versions and no change timestamps, and deletions are physical
+The desktop tables have no row versions and no change timestamps (and 19 have no primary key), and deletions are physical
 (`DELETE_DATA` is an audit copy, not a tombstone the loader can trust). A row-level delta would have to guess. A Lite
 year imports in minutes, so the final step **re-extracts the final backup completely into a new run** and promotes
 it; the "delta" is a **report** (rows added, changed, removed per table since dry run 2, from the two staging snapshots)
@@ -535,7 +568,7 @@ because staging tables have no `tenant_id`. The schema is dropped after sign-off
 
 **Audit trail.**
 
-- New table `cutover_run` (migration in S4, modelled on `DataRepairRun`, schema.prisma:7201-7223, with a `tenant_id` and
+- New table `cutover_run` (migration in S4, modelled on `DataRepairRun`, schema.prisma:7240-7266, with a `tenant_id` and
   forced RLS like every tenant table): `run_id`, `tenant_id`, `co_code`, `mode` (`dry-run`/`final`), `state`
   (`extracted`→`validated`→`promoted`→`reconciled`|`failed`|`rolled-back`), `source_files` (names + SHA-256),
   `manifest_sha256`, `pipeline_git_sha`, `schema_migrations_head`, `counts` (per table), `reconciliation` (verdicts and
@@ -550,7 +583,7 @@ encrypted at rest and in transit, staging host only, access by named engineers, 
 never selects secret columns (§2.3), so no secret reaches Postgres, logs or reports. Live mode (format C) uses a
 `db_datareader` login created for the purpose and removed after.
 
-**Containment.** `production-cutover-load` stays until S10 meets its gate (packages/core/containment.mjs:96-102):
+**Containment.** `production-cutover-load` stays until S10 meets its gate (packages/core/containment.mjs:117-123):
 signed manifest (S1), fail-closed validator (S3), two-company/two-year isolation test (S9 fixture), two clean shadow
 loads (rehearsals A and B, N79 step 7). Lifting it is a reviewed code change, as the registry requires.
 
@@ -563,8 +596,8 @@ All new code under `web/tools/cutover/` (Node, ESM, same toolchain as `apps/api/
 
 | # | Slice | Content | Size | Risk | Depends |
 |---|---|---|---|---|---|
-| S0 | Inventory (aggregate-only profiler) | `cutover inventory --db`: per table and `(CO_CODE, LC_CODE, CO_YEAR)` row counts, sub-paise counts per float column, duplicate keys after `upper(rtrim)`, max text length vs web width, Premium-family rows, collation, `1900-01-01` counts. Captures the **NextMain** schema into `project-memory/parity/DESKTOP-REAL-SCHEMA-NEXTMAIN.json`. Prints aggregates only. | S | Low | — |
-| S1 | Ownership manifest v1 (Lite) | `web/migration/datacare-next/v1/ownership-manifest.json` (path from N78): every table of the 145 + NextMain with source database, disposition (§3), scope columns, keys, secret columns, transforms, validators, Lite rule (must-be-empty). Test: exact coverage of the baseline, no duplicates. | M | Low | S0 (NextMain list) |
+| S0 | Inventory (aggregate-only profiler) | `cutover inventory --db`: per table and `(CO_CODE, LC_CODE, CO_YEAR)` row counts, sub-paise counts per float column, duplicate keys after `upper(rtrim)`, max text length vs web width, Premium-family rows, collation, `1900-01-01` counts. Captures the **NextMain** schema into `project-memory/parity/DESKTOP-REAL-SCHEMA-NEXTMAIN.json`. Prints aggregates only. **Built 2026-12-22**; how to run it: §7.1. | S | Low | — |
+| S1 | Ownership manifest v1 (Lite) | `web/migration/datacare-next/v1/ownership-manifest.json` (path from N78): every table of the 145 + NextMain with source database, disposition (§3), scope columns, keys, secret columns, transforms, validators, Lite rule (must-be-empty). Test: exact coverage of the baseline, no duplicates. **Built 2026-12-22**; NextMain columns wait for S0. | M | Low | S0 (NextMain list) |
 | S9 | Synthetic desktop fixture | T-SQL script that creates `NextMain` + `Next24` + `Next25` from the real schema with synthetic rows: 2 companies, 2 years, carried openings/tags/orders/approvals, sub-paise floats, trailing-space and case-duplicate codes, `1900-01-01` dates, a stale derived row, Premium rows in a "former Premium" variant. Runs in the CI `mssql/server:2022` service. Gives the isolation test of the containment gate. | M | Medium (fixture fidelity) | S1 |
 | S2 | Extractor | Restore helper (`RESTORE ... WITH MOVE` under run names), text-exact scoped SELECT (§2.1), chunk table with SHA-256, absent ≠ empty, read-only connection. | M | Medium | S1, S9 |
 | S3 | Transforms + fail-closed validator | Numeric canonicalization, key `rtrim` + collision check, dates, secret nulling, widths, web-only defaults; validator failure modes each with a test (N78 step 3). Golden files per transform. | M | **High** (money precision) | S2 |
@@ -579,6 +612,27 @@ All new code under `web/tools/cutover/` (Node, ESM, same toolchain as `apps/api/
 Order: S0 → S1 → S9 → S2 → S3 → S4 → (S5, S6, S7 in parallel) → S8 → S10. S11 only if the owner asks for history.
 Estimated 9-11 PRs before S10. The first slice that touches production code paths is S7 (auth); S4 adds one
 migration.
+
+### 7.1 Running the inventory (S0) on Windows
+
+Needs Node 24, this repository after `pnpm install` in `web/`, and a **restored copy** of the shop's databases, never the
+shop's live server. The tool sends only `SELECT` statements and asks for a read-only session. In PowerShell, in `web/`:
+
+```powershell
+$env:CUTOVER_SOURCE_HOST = '.\SQLEXPRESS'      # integrated Windows login, the default
+node tools/cutover/inventory.mjs inventory --db=NextMain_copy --local-dir=D:\cutover-local\main
+node tools/cutover/inventory.mjs inventory --db=Next24_copy --local-dir=D:\cutover-local\y24
+```
+
+For a SQL login set `CUTOVER_SOURCE_AUTH=sql`, `CUTOVER_SOURCE_USER` and `CUTOVER_SOURCE_PASSWORD` (optional:
+`CUTOVER_SOURCE_PORT`, `CUTOVER_SOURCE_ENCRYPT`, `CUTOVER_SOURCE_TRUST_SERVER_CERTIFICATE`). The database must be named; each
+run needs a new folder outside any repository.
+
+- `inventory-report.json` (also printed) is the only file to share. It holds totals, names from our own schema files, and
+  `C1`/`L1`/`Y1` in ascending code order within that database.
+- `LOCAL-ONLY-unknown-names.json` has the table and column names we do not know; the report only counts them.
+- `LOCAL-ONLY-nextmain-schema.json` (NextMain run) is the structure for
+  project-memory/parity/DESKTOP-REAL-SCHEMA-NEXTMAIN.json. A person reads it first, because it includes unknown names.
 
 ---
 
@@ -602,19 +656,43 @@ migration.
 
 ---
 
+## 9. Corrections of 2026-12-22
+
+| Point in the November text | What the code and the data files say now | Where corrected |
+|---|---|---|
+| The backups are LFS pointers without data | Real files once LFS is fetched, `NextMain.BAK` included | §0 |
+| The web schema is a superset of the desktop | True for the April 2025 baseline only; 121 later desktop columns have no web home, 68 in carried tables | §0, §2.5 |
+| The baseline is the whole desktop schema | The updater adds tables too; `REMARK_DATA` is written by Lite screens and was missing from the carry list | §2.5, §3.2 |
+| `DM_DATA` is Premium-only and must be empty | Lite sales, purchase, tag and approval saves write it; it is carried | §3.2, §3.7 |
+| `MFG_*` must be empty | The installer's company already has 20 `MFG_MAST` rows, so a shop that started from it would have been refused | §3.1, §3.7 |
+| `E_MAST`, `USER_MAST`, `USER_REQUEST`, `TAG_DATA` have no disposition | Assigned in the manifest | §3.1, §3.7 |
+| The desktop tables have no primary keys | 127 of 146 have one | §4.2, §5.1 |
+| Rounding test `> 1e-9` | False alarms on correct amounts above about 8 million | §2.3 |
+| `SRNO_MAST` has one counter row per location | The desktop has one row per tag; the web has both kinds (B235) | §4.3 R7 |
+| `CO_MAST.MAIL_API`, `BOOK_IDTL.SVR_PWD`, `CO_SET_NEW.WAPP_API*` not named as secrets | Named, as in the web backup policy | §2.3 |
+| `USER_UPDATE/DELETE/PRINT` are carried | Not in the captured `LOGIN_MAST` | §3.6 |
+| 175 web models, line numbers | 179 models; citations refreshed | §0 and throughout |
+
+Still true and still open: the plaintext branch of `verifyWithMigration` (S7), the `SIGN = 'C'` test in `yearEnd.ts:126`
+(§4.1), and the containment of `production-cutover-load`. New since November and usable in S4: the web's Reset Company,
+which archives every deleted row under a `data_repair_run` (docs/handbook/web/desktop-adaptations.md); it is not a
+replacement for the scoped rollback of §5.3.
+
+---
+
 ## Appendix: key evidence used
 
 - Year/main database model: DC_Main.cs:968-972, :1003-1054; MS_OPNCOMP.cs:566-598; MS_YEAR.cs:1366-1384; UT_BKP.cs:1215-1248.
 - Carry forward: BtmSchm.cs:2358, :2378, :2786, :2801, :2933, :3024, :3048, :4123-4124, :4154, :4388;
   orchestration/work/WP-23/study.md (sections A-E, lifecycle, open questions 4-5).
 - Opening ledger/stock legs: Ac_Ledr.cs:9-25; Ac_Stock.cs:11-34; MS_UPDATE.cs:2452, :32669.
-- Web: apps/api/integration/cutover.mjs; packages/core/containment.mjs:96-102; packages/db/src/tenant.ts:23-49;
+- Web: apps/api/integration/cutover.mjs; packages/core/containment.mjs:117-123; packages/db/src/tenant.ts:23-49;
   packages/db/setup_roles.sql; packages/db/prisma/rls.sql:39-63;
   packages/db/prisma/migrations/20261122100000_legacy_year_end_openings_carried/migration.sql;
   apps/api/src/modules/shared/carriedOpening.ts; apps/api/src/modules/shared/postingAccounts.ts;
-  apps/api/src/modules/ops/seedCompany.ts:14-55, :649; apps/api/src/modules/vouchers/numbering.ts:141-215;
-  apps/api/src/modules/stock/stock.ts:100-135; apps/api/src/modules/auth/password.ts:22-36;
-  apps/api/src/modules/auth/sessionContextLogin.ts:61-113; schema.prisma:12-48, :3786-3809, :4426-4437, :7201-7223.
+  apps/api/src/modules/ops/seedCompany.ts:56-155, :838; apps/api/src/modules/vouchers/numbering.ts:150-240;
+  apps/api/src/modules/stock/stock.ts:101-136; apps/api/src/modules/auth/password.ts:22-36;
+  apps/api/src/modules/auth/sessionContextLogin.ts:62-114; schema.prisma:12-48, :3786-3809, :4440-4451, :7201-7223.
 - Plans: docs/parity/LITE-MASTER-PLAN.md:111-123 (OD-1..OD-8), :495, :527-529, :552;
   docs/master-parity-plan-2026-09-29/11-audit-implementation-plan-2026-10-01.md:109, :984-1040;
   docs/master-parity-plan-2026-09-29/14-phase2-saas-plan.md:124-127.

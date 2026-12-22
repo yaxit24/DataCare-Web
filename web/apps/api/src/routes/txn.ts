@@ -1077,6 +1077,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       try {
         await authorizeForm(prisma, {
           tenantId: s.tenantId,
+          coCode: s.coCode,
           lcCode: s.lcCode,
           principal,
           form,
@@ -2274,6 +2275,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
           try {
             await authorizeForm(prisma, {
               tenantId: s.tenantId,
+              coCode: s.coCode,
               lcCode: s.lcCode,
               principal,
               form: family === 'SALES ORDER' ? 'Sales/Sales Order' : 'Karigar/Tour Order',
@@ -4860,6 +4862,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         labelSkip: b.labelSkip,
         labelFile: b.labelFile,
         srNo: b.srNo,
+        printer: { x: b.printer?.x, y: b.printer?.y, dpi: b.printer?.dpi },
       });
       return reply.code(200).type('text/html; charset=utf-8').send(out.html);
     } catch (e: any) {

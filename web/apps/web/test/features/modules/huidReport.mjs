@@ -1,6 +1,7 @@
 import { huidResidualCases } from './huidReportResiduals.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
-import { huidUser } from './huidSeed.mjs';
+import { HUID_LC, cleanHuid, huidUser, seedHuid } from './huidSeed.mjs';
+import { OWN_COMPANY_RIGHTS, ownCompanyRights } from './companyRights.mjs';
 import { filterCases } from './huidReportFilters.mjs';
 import { outputCases } from './huidReportOutput.mjs';
 import { huidJourneyCases } from './huidReportJourney.mjs';
@@ -134,6 +135,30 @@ const blockedCases = [
   ),
 ];
 
+const rightsCase = {
+  id: 'huid-report.rights.own-company-rows',
+  group: 'T11',
+  kind: 'refusal',
+  source: OWN_COMPANY_RIGHTS,
+  applicable: true,
+  requiredEvidence: ['browser', 'expected', 'database'],
+  run: async (ctx) => {
+    await seedHuid(ctx);
+    try {
+      return await ownCompanyRights(ctx, {
+        login: as(USERS.clerk.user),
+        lc: HUID_LC,
+        main: 'Reports',
+        sub: 'HuId Report',
+        // No href: the menu entry is keyed 'HUID Report' and the right 'HuId Report', so only an admin sees the link.
+        probe: '/api/reports/huid/export.csv?view=in&from=2026-04-05&to=2026-06-30',
+      });
+    } finally {
+      await cleanHuid(ctx);
+    }
+  },
+};
+
 export const huidReport = {
   feature: 'huid-report',
   title: 'Report → HuId Report (RP_HUID)',
@@ -146,6 +171,7 @@ export const huidReport = {
     'web/apps/web/test/features/modules/huidReportJourney.mjs',
     'web/apps/web/test/features/modules/huidReportResiduals.mjs',
     'web/apps/web/test/features/modules/huidSeed.mjs',
+    'web/apps/web/test/features/modules/companyRights.mjs',
   ],
   fixtureManifest: { base: 'huidSeed.mjs seedHuid per case; cleanHuid after each case' },
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
@@ -154,6 +180,7 @@ export const huidReport = {
     ...outputCases,
     ...huidJourneyCases,
     ...huidResidualCases,
+    rightsCase,
     ...blockedCases.filter(
       (c) => ![...huidResidualCases, ...huidJourneyCases].some((r) => r.id === c.id),
     ),

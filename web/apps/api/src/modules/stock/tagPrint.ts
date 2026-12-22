@@ -3,7 +3,9 @@ import { decimalCellText } from '@datacare/core';
 import { insertRowTx } from '../posting/posting.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
-import { SUB_LINE_TWIPS, TAG_LABEL_LAYOUTS, pt, type TagLabelObject } from './tagLabelLayouts.js';
+import { CODE39 } from './tagLabelFit.js';
+
+export { renderTagLabels } from './tagLabelSheet.js';
 
 /**
  * Tag Print (desktop tag-label reprint): list in-stock barcoded tags (BAR_DETL, not sold) and render a
@@ -314,7 +316,7 @@ export interface PrintableTag {
   grCode?: string;
   /** The SubTagPrint lines (`IT_CODE / totext(IT_AMT,0)`), read from BAR_IDTL by the file's link. */
   subLines?: string[];
-  /** The QR picture (QrPrint10 only), an inline SVG of the tag number. */
+  /** The QR picture (QrPrint10 only), an SVG of the tag number that fills the square it is placed in (`tagQrSvg`). */
   qrSvg?: string;
 }
 
@@ -461,59 +463,11 @@ export async function listPrintableTags(
   });
 }
 
-const esc = (s: unknown): string =>
+export const esc = (s: unknown): string =>
   String(s ?? '').replace(
     /[&<>"]/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string,
   );
-
-/** Code39 element patterns (9 elements/char: bar,space,… ; 'w'=wide 'n'=narrow). Scannable by any reader. */
-const CODE39: Record<string, string> = {
-  '0': 'nnnwwnwnn',
-  '1': 'wnnwnnnnw',
-  '2': 'nnwwnnnnw',
-  '3': 'wnwwnnnnn',
-  '4': 'nnnwwnnnw',
-  '5': 'wnnwwnnnn',
-  '6': 'nnwwwnnnn',
-  '7': 'nnnwnnwnw',
-  '8': 'wnnwnnwnn',
-  '9': 'nnwwnnwnn',
-  A: 'wnnnnwnnw',
-  B: 'nnwnnwnnw',
-  C: 'wnwnnwnnn',
-  D: 'nnnnwwnnw',
-  E: 'wnnnwwnnn',
-  F: 'nnwnwwnnn',
-  G: 'nnnnnwwnw',
-  H: 'wnnnnwwnn',
-  I: 'nnwnnwwnn',
-  J: 'nnnnwwwnn',
-  K: 'wnnnnnnww',
-  L: 'nnwnnnnww',
-  M: 'wnwnnnnwn',
-  N: 'nnnnwnnww',
-  O: 'wnnnwnnwn',
-  P: 'nnwnwnnwn',
-  Q: 'nnnnnnwww',
-  R: 'wnnnnnwwn',
-  S: 'nnwnnnwwn',
-  T: 'nnnnwnwwn',
-  U: 'wwnnnnnnw',
-  V: 'nwwnnnnnw',
-  W: 'wwwnnnnnn',
-  X: 'nwnnwnnnw',
-  Y: 'wwnnwnnnn',
-  Z: 'nwwnwnnnn',
-  '-': 'nwnnnnwnw',
-  '.': 'wwnnnnwnn',
-  ' ': 'nwwnnnwnn',
-  '*': 'nwnnwnwnn',
-  $: 'nwnwnwnnn',
-  '/': 'nwnwnnnwn',
-  '+': 'nwnnnwnwn',
-  '%': 'nnnwnwnwn',
-};
 
 /** Render a scannable Code39 barcode for `data` as inline SVG (no dependency). */
 export function code39Svg(data: string, opts: { height?: number; narrow?: number } = {}): string {
@@ -539,132 +493,6 @@ export function code39Svg(data: string, opts: { height?: number; narrow?: number
     x += N; // inter-character narrow gap
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${x}" height="${H}" viewBox="0 0 ${x} ${H}" fill="#000" preserveAspectRatio="none" style="width:100%;height:${H}px">${rects.join('')}</svg>`;
-}
-
-/**
- * Arial Bold advance widths in 1/1000 em (the Helvetica-Bold AFM, whose metrics Arial copies), for the characters a
- * tag number holds; anything else counts as the widest digit-like 611.
- */
-const ARIAL_BOLD: Record<string, number> = {
-  ...Object.fromEntries([...'0123456789'].map((d) => [d, 556])),
-  ...Object.fromEntries(
-    [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c, i) => [
-      c,
-      [
-        722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722,
-        667, 611, 722, 667, 944, 667, 667, 611,
-      ][i]!,
-    ]),
-  ),
-  '-': 333,
-  '/': 278,
-  '.': 278,
-  ' ': 278,
-};
-/**
- * U283 (Win(2) workflow W1-02): the tag number's font size on the label. The Crystal object keeps its size (BarPrint10.xml
- * Field5: 960 twips = 48 pt, Arial 9 bold) and every number that fits prints at that size, as on the desktop
- * (`ORG00014`, 8 characters, 45 pt: `WF-1-8-desk.png`). A longer number (a location 01 number such as `ORG100034`, 9
- * characters, 50.5 pt) is set just small enough to fit the box, so the counter staff read the whole number instead of
- * `ORG10003` with the last digit cut; the box itself does not move.
- */
-export function tagNoFontSize(tagNo: string, o: TagLabelObject): number | undefined {
-  if (!o.size) return o.size;
-  const em = [...tagNo].reduce((sum, ch) => sum + (ARIAL_BOLD[ch.toUpperCase()] ?? 611), 0) / 1000;
-  const room = (o.width / 20) * 0.97; // twips to points, a little room for the renderer's rounding
-  if (em * o.size <= room) return o.size;
-  return Math.floor((room / em) * 10) / 10;
-}
-
-/**
- * Render a print-ready HTML sheet of jewellery tag labels in the layout of the chosen Crystal file (QrPrint10,
- * BarPrint10, BarPrint13, GhatTagPrnt; `tagLabelFile`). G29: every object sits at the Crystal file's position and
- * size, in its font size and weight (`TAG_LABEL_LAYOUTS`, from extraction_output/rpt_xml/<file>.xml), one label per
- * Detail section down an A4 page with the file's margins, and each object's suppress condition applies. None of the
- * files places the hallmark id or (with a non-zero width) the item code, so neither is printed.
- */
-export function renderTagLabels(tags: PrintableTag[], labelSkip = 0, file?: string): string {
-  const layout = tagLabelFile(file);
-  const place = TAG_LABEL_LAYOUTS[layout.name] ?? TAG_LABEL_LAYOUTS.BarPrint10!;
-  const labelStyle = `style="height:${pt(place.height)}"`;
-  // Blank stickers before the first real label, so a part-used sheet can be reused. Eleven TR_* forms plus
-  // UT_TAG_PRINT expose this as `nLableSkip`; the desktop stages placeholder rows with IT_CODE='00'
-  // (TR_TAG_OPBL.cs:11485-11492). The count uses .NET banker's rounding, so 2.5 skips 2, not 3.
-  const skip = Math.max(0, roundHalfEven(Number(labelSkip) || 0, 0));
-  const blanks = Array.from(
-    { length: skip },
-    () => `<div class="lbl blank" aria-hidden="true" ${labelStyle}></div>`,
-  ).join('');
-  const box = (o: TagLabelObject, size = o.size) =>
-    `style="top:${pt(o.top)};left:${pt(o.left)};width:${pt(o.width)};height:${pt(o.height)}` +
-    (size ? `;font-size:${size}pt;font-weight:${o.bold ? 700 : 400}` : '') +
-    (size ? `;text-align:${o.align ?? 'left'}` : '') +
-    '"';
-  const cells = tags
-    .map((t) => {
-      const lines = tagLabelLines(t);
-      const suppressed = (o: TagLabelObject) =>
-        (o.suppress === 'nwt' && !(Number(t.netWt) || 0)) ||
-        (o.suppress === 'pcs' && !(Number(t.pcs) || 0)) ||
-        (o.suppress === 'tag' && !t.tagNo);
-      const content = (o: TagLabelObject): string => {
-        switch (o.field) {
-          case 'tagNo':
-            return esc(t.tagNo);
-          case 'gross':
-            return esc(lines.gross);
-          case 'net':
-            return esc(lines.net);
-          case 'less':
-            return esc(lines.less);
-          case 'labour':
-            return esc(lines.labour);
-          case 'krName':
-            return esc(t.krName ?? '');
-          case 'shopName':
-            return esc(t.shopName ?? '');
-          case 'grCode':
-            return esc(t.grCode ?? '');
-          // `*TAG_NO*` in the 3-of-9 font is the bars themselves; the text stays in the markup, not on the label.
-          case 'barcode':
-            return `${code39Svg(t.tagNo, { height: Math.round(o.height / 15) })}<span class="bctext">${esc(lines.barcodeText)}</span>`;
-          case 'qr':
-            return t.qrSvg ? `<div class="qr" data-qr="${esc(t.tagNo)}">${t.qrSvg}</div>` : '';
-          case 'sub':
-            return (t.subLines ?? [])
-              .map((l) => `<div class="sl" style="height:${pt(SUB_LINE_TWIPS)}">${esc(l)}</div>`)
-              .join('');
-        }
-      };
-      const objects = place.objects
-        .filter((o) => !suppressed(o))
-        .map(
-          (o) =>
-            `<div class="o ${o.field}" ${box(o, o.field === 'tagNo' ? tagNoFontSize(t.tagNo, o) : o.size)}>${content(o)}</div>`,
-        )
-        .join('');
-      return `<div class="lbl" data-file="${esc(layout.name)}" ${labelStyle}>${objects}</div>`;
-    })
-    .join('');
-  const [mt, mr, mb, ml] = place.margins;
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Tag Labels (${tags.length})</title>
-    <style>
-      *{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}
-      @page{size:A4;margin:${pt(mt)} ${pt(mr)} ${pt(mb)} ${pt(ml)}}
-      body{margin:0}
-      .sheet{display:flex;flex-direction:column}
-      .lbl{position:relative;width:100%;overflow:hidden;break-inside:avoid}
-      .o{position:absolute;overflow:hidden;white-space:nowrap;line-height:1.15}
-      .o svg{display:block}
-      .sl{font-size:6pt;line-height:7.5pt}
-      .qr,.qr svg{width:100%;height:100%}
-      .bctext{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-      @media screen{body{margin:${pt(mt)} ${pt(mr)} 0 ${pt(ml)}}.lbl{outline:1px dashed #bbb}}
-      @media print{.noprint{display:none}}
-    </style></head><body>
-    <div class="noprint" style="margin-bottom:8px"><button onclick="window.print()">Print</button> ${tags.length} label(s)</div>
-    <div class="sheet">${blanks}${cells || (skip ? '' : '<i>no tags</i>')}</div>
-    </body></html>`;
 }
 
 export interface RojmelPrintRow {

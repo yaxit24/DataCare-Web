@@ -837,7 +837,7 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
   condition. The web does the same on every save, edit and Data Refresh check. The installer's Contra book in use is
   `017 Contra Entry`, `BOOK_INOUT` `O`, and the web's seeded `CON` is outward too, so a cash deposit into the bank moves
   both balances. The inward `214 Contra Entry 1` is created not in use (`CUR_USE` `N`, `MS_UPDATE.cs:19237`). `CON` was
-  seeded inward until 22 Dec 2026: migration `20261222100000_contra_book_outward` turns that book outward and posts the
+  seeded inward until 22 Dec 2026: migration `20261222110000_contra_book_outward` turns that book outward and posts the
   legs its saved vouchers never got. A balance already carried to a later year does not contain them; run Balance
   Transfer again for such a year. An imported desktop book keeps its own direction.
 - **Row 1 side changed after rows exist.** The desktop leaves the later rows as they are until the totals fail on Save
@@ -1836,11 +1836,25 @@ for the same content in a web layout. What the web does and where it differs:
 - **Tag labels (G29).** Each of QrPrint10, BarPrint10, BarPrint13 and GhatTagPrnt places its objects at the
   positions, sizes and font sizes of its Detail section, one label per section on the file's A4 margins
   (`extraction_output/rpt_xml/<file>.xml`; `tagLabelLayouts.ts`), with each object's suppress condition. Crystal's
-  twips print as points (20 twips = 1 pt). The barcode is drawn as a Code 39 SVG filling the `{@TagNo}` box instead
-  of the "Free 3 of 9 Extended" font. BarPrint13's `Text1` is a literal holding the shop name of the client the file was
+  twips print as points (20 twips = 1 pt). Each file sorts its own labels as its `<SortFields>` say (TAG_NO; BarPrint13
+  SR_NO, then TAG_NO, so there its Lable Skip rows, numbered 1..n, stand between the tags as on the desktop), and a
+  label grows when the sub-report has more lines than fit (`EnableCanGrow`). BarPrint13's `Text1` is a literal holding the shop name of the client the file was
   made for (`BarPrint13.xml:380`, "SUVARN LAXMI JEW"); the web serves every company, so that slot prints the company's own
   name (`CO_MAST.CO_NAME`), like the shop-name field of the other three files. Acceptance on a physical label printer
   waits for K03.
+- **Tag label barcode, QR and long texts (G29, WP-P5).** The barcode is not the "Free 3 of 9 Extended" font (copyright
+  Matthew Welch; not shipped): its Code 39 bars are drawn, centred in the `{@TagNo}` box, on whole dots of a 203 or
+  300 dpi printer. The font at 17 pt has a module of 0.407 pt, 1.15 dots at 203 dpi, and bars that fall between dots did
+  not read back from a 203 dpi page. The QR keeps the desktop's error correction Q and 4-module quiet zone
+  (`UT_TAG_PRINT.cs:5165-5168`), also on whole dots. A text longer than its box is set smaller, down to 3.5 pt, instead
+  of cut, and the karigar code and shop name start after the tag number or QR they would print over; a text that fits
+  and is clear keeps the file's size and place. The file's margins are inside the page and the browser's are 0, so the
+  print dialog's margins, date and title cannot reach the labels.
+- **Label printer setup (web addition, WP-P5).** Tag Print has a closed "Label printer setup" below the desktop's
+  grid: a Test Label, a position adjustment in mm (default 0, the file's own position) and the printer's dpi, kept in
+  this browser and used by Tag Print, Tag Opening and Only Tag Entry. Reason: the desktop printed through the Windows
+  driver, where the shop set the offset and the driver knew the resolution; a browser gives a page neither. See
+  [label-printer-setup.md](label-printer-setup.md).
 - **Sale bill settlement and balances (G106).** The web sale bill is SalesBillA4Gst, the file TR_SALE prints for a T book
   (`web/apps/api/report-specs/SalesBillA4Gst.spec.json`, `extraction_output/rpt_xml/SalesBillA4Gst.xml`). Below the totals
   it has the footer sections Section25-34, each hidden when its own `SL_DATA` column is 0: Cash `@Cashamt`
@@ -2192,3 +2206,36 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   grid that went stale while open cannot release a tag twice (`web/apps/api/src/modules/sales/orderCancelTags.ts`
   `orderTagsOfGridTx`). The desktop writes the grid cells as they stand (`TR_SL_ORD_ADJ.cs:3610-3652`). Only the TagNo cell
   is editable; the other cells follow the picked order line, as the help pick fills them (`:2000-2015`).
+
+## Rights per company and master columns (WP-SEC1)
+
+- **Form rights belong to one company.** The desktop writes every `USER_SET` row with the literal company `'01'`
+  (`MS_USER.cs:2012-2036`, `:2431`) and reads it by location and user name only (`MDI_FORM.cs:7041`). The web keeps every
+  company in one table, writes the session company and reads, replaces and checks rights within it
+  (`web/apps/api/src/modules/rbac/authorization.ts`, `formRights.ts`). Migration `20261222100000_user_rights_per_company`
+  gives each active login that has no rights of its own in its company a copy of the ones it was using there. Run the same
+  statement again after loading `USER_SET` rows from a desktop database: it adds only what is missing.
+- **Master saves name their own columns.** `POST`/`PUT /masters/:name` accept the master's keys, required columns and form
+  fields by their exact names and answer 400 `unknown-columns` to any other key. A CSV import leaves out the read-only
+  columns an export carries and says so.
+- **Stored credentials are write-only.** A master list answers `<COLUMN>_IS_SET` instead of an integration password or key;
+  a save with the box left blank keeps the stored one, a typed value replaces it.
+## Mac audit: Stock Report and Tag Stock lows (WP-A5, U150, U153)
+
+- **Stock Report G / I / P (U150, coordinator decision).** The desktop form previews every key (`KeyPreview`, NextDm
+  `RP_STOCK.cs:2797`, `:3942-3978`), so a G, I or P typed in a code box both lands in the box and runs Group, Item or
+  Product. The web runs them only when the focus is outside the text boxes and drop-downs, which take the letter. Up and
+  Down go to the summary grid from every control (`:3997-4000`) except a drop-down, where they choose the option.
+- **Stock Report Excel (U150).** The columns, the hidden ones included, the empty line, the serial numbers and the
+  captions are the desktop grid's (`:3232-3297`; `web/apps/api/src/modules/reports/stockReport/excel.ts`), downloaded as a
+  file instead of opened in Excel. Voucher number and date are text cells (dd/MM/yyyy), where Excel automation would
+  convert the text itself. A result with no row writes the captions only; on the desktop the captions are there only when
+  an earlier run on the same form left its columns.
+- **Tag Stock bottom bar (U153).** The desktop's seven buttons stand in its order (`RP_TAG.cs:2230-2335`); the web's own CSV
+  and Checks stand before them. Counter is not shown in Tag Summ, whose rows carry no tag and no counter for the
+  counter templates to group; the desktop leaves the button there.
+- **tag Wt Change (U153, coordinator decision: copy the desktop).** `BtnTagWtChange_Click` (`RP_TAG.cs:10188-10241`) prints
+  `TagWtChangSplit.rpt` over the `LBR_ISU_DETL` lines of the book `TAG WT CHANGE`. No Lite menu writes that book and the web
+  has no `LBR_ISU_DETL` table, so the web prints the page with its title, captions and GRAND TOTAL and no line, without a
+  query. The company heading is printed as on the other Tag Stock pages. It needs the Print right, as every web print does;
+  the desktop button tests none.

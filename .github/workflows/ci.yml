@@ -137,6 +137,13 @@ jobs:
         working-directory: web
         run: pnpm register:check
 
+      # WP-53 S0/S1: the inventory prints totals only, and the ownership manifest matches both schemas exactly. A new
+      # or changed Prisma column of a desktop table must be reflected in the manifest.
+      - name: 'Gate: cutover inventory leaks nothing and the ownership manifest is complete'
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        working-directory: web
+        run: pnpm cutover:test
+
       # N171: the edition table (packages/core/src/editionTable.ts) is generated from the desktop MENU_DATA editions,
       # the menu catalog and the reviewed overrides; every navigation route, page and rights form must be classified.
       - name: 'Gate: edition table is current and every route and form is classified'

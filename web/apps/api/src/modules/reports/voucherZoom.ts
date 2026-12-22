@@ -185,6 +185,7 @@ export function voucherZoomAuthorizer(prisma: any, session: (req: any) => any) {
     try {
       await authorizeForm(prisma, {
         tenantId: s.tenantId,
+        coCode: s.coCode,
         lcCode: s.lcCode,
         principal,
         form,

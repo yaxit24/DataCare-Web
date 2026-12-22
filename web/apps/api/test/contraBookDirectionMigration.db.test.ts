@@ -6,7 +6,7 @@ import { postContra } from '../src/modules/finance/contra.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
- * CON-066, migration 20261222100000_contra_book_outward, run against a company provisioned the OLD way (CON inward).
+ * CON-066, migration 20261222110000_contra_book_outward, run against a company provisioned the OLD way (CON inward).
  *
  * Contra_Ledr (Ac_Ledr.cs:842, :844) posts AC_DATA only for BOOK_INOUT 'O'. The installer's contra book in use, 017
  * Contra Entry, is 'O' (desktop-template/BOOK_DATA.json); CON was seeded 'I' as the unused 214. The migration must leave
@@ -21,7 +21,7 @@ const YEAR = `${startYear}-${startYear + 1}`;
 const DAY = `${startYear}-06-15`;
 const sql = readFileSync(
   new URL(
-    '../../../packages/db/prisma/migrations/20261222100000_contra_book_outward/migration.sql',
+    '../../../packages/db/prisma/migrations/20261222110000_contra_book_outward/migration.sql',
     import.meta.url,
   ),
   'utf8',

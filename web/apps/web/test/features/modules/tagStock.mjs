@@ -152,6 +152,24 @@ const tagStockCases = [
         ['Excel', 'Print', 'Cancel', 'Exit'].map((n) => keyOf[n]),
         ['E', 'P', 'C', 'X'],
       );
+      // U153: PnlBotam in the desktop order with its letters (NextDm RP_TAG.cs:2230-2335, C7-tag-summ-desk.png).
+      assert.deepEqual(buttons.slice(-7), [
+        ['tag Wt Change', ''],
+        ['Summ', 'S'],
+        ['Print', 'P'],
+        ['Counter', ''],
+        ['Excel', 'E'],
+        ['Cancel', 'C'],
+        ['Exit', 'X'],
+      ]);
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const at = [];
+      for (const [name] of buttons.slice(-7))
+        at.push(await page.getByRole('button', { name, exact: true }).boundingBox());
+      at.forEach((box, i) => {
+        assert.ok(box.x >= 0 && box.x + box.width <= 1366 && box.y + box.height <= 768);
+        if (i) assert.ok(box.y > at[i - 1].y || box.x > at[i - 1].x, 'left to right');
+      });
       const labels = await page.evaluate(() =>
         [...document.querySelectorAll('[data-tag-stock-filters] label')].map((l) =>
           l.textContent.trim(),
@@ -173,6 +191,19 @@ const tagStockCases = [
       await page.getByRole('button', { name: 'Apr Pending', exact: true }).focus();
       const second = await tabOf(() => page.keyboard.press('Alt+a'));
       assert.deepEqual([first, second], ['apr', 'all']);
+      // Alt+S from From is Stock Tag; from Stock Tag it is Summ, which asks its question.
+      await page.getByLabel('From', { exact: true }).focus();
+      assert.equal(await tabOf(() => page.keyboard.press('Alt+s')), 'stock');
+      page.removeAllListeners('dialog');
+      await page.getByRole('button', { name: 'Stock Tag', exact: true }).focus();
+      const [question] = await Promise.all([
+        page.waitForEvent('dialog').then(async (d) => {
+          await d.dismiss();
+          return d.message();
+        }),
+        page.keyboard.press('Alt+s'),
+      ]);
+      assert.equal(question, 'Product Wise Group Report');
       return {
         observation: `defaults and captions as the desktop form; buttons ${JSON.stringify(buttons)}; labels ${labels.join(', ')}; Alt+A ${first} then ${second}`,
         expected: 'From = To = today; Tag Wise; six mode buttons',
@@ -1068,6 +1099,56 @@ const tagStockCases = [
       };
     },
   ),
+  C(
+    'output.tag-wt-change-empty',
+    'T16',
+    'output',
+    "U153: NextDm RP_TAG.cs:10188-10241 BtnTagWtChange_Click prints TagWtChangSplit.rpt over the LBR_ISU_DETL lines of the book 'TAG WT CHANGE', which no Lite menu writes: title, captions and GRAND TOTAL with no line, for the form's dates and with no report run",
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await openScreen(page);
+      await setDates(page, iso(4, 1), iso(5, 31));
+      const [popup] = await Promise.all([
+        page.waitForEvent('popup'),
+        page.getByRole('button', { name: 'tag Wt Change', exact: true }).click(),
+      ]);
+      await popup.waitForURL(/kind=wt-change/);
+      await popup.getByTestId('print-title').waitFor();
+      const doc = await popup.evaluate(() => ({
+        template: document.body.dataset.template,
+        title: document.querySelector('[data-testid="print-title"]').textContent,
+        heads: [...document.querySelectorAll('thead th')].map((th) => th.textContent),
+        rows: [...document.querySelectorAll('tbody tr')].map((tr) =>
+          [...tr.querySelectorAll('td')].map((td) => td.textContent),
+        ),
+      }));
+      await popup.close();
+      assert.equal(doc.template, 'TagWtChangSplit');
+      assert.equal(
+        doc.title,
+        `Tag Weight Change Report From ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`,
+      );
+      assert.deepEqual(doc.heads, [
+        'VchType',
+        'VchNo',
+        'Date',
+        'Tag No',
+        'Item Name',
+        'OldGwt',
+        'Old  Nwt',
+        'OldGwt',
+        'Old  Nwt',
+        'NetDiff',
+      ]);
+      assert.deepEqual(doc.rows, [['GRAND TOTAL :', '', '', '', '', '']]);
+      return {
+        observation: `${doc.title}: captions and an empty GRAND TOTAL line`,
+        expected: 'the empty TagWtChangSplit page',
+        output: Buffer.from([doc.title, ...doc.rows.map((r) => r.join(','))].join('\n')),
+      };
+    },
+  ),
   ...counterCheckCases,
   ...summCases,
   C(
@@ -1094,7 +1175,7 @@ const tagStockCases = [
         const popups = [];
         page.on('popup', (popup) => popups.push(popup));
         const refused = [];
-        for (const name of ['Excel', 'CSV', 'Print', 'Summ']) {
+        for (const name of ['Excel', 'CSV', 'Print', 'Summ', 'tag Wt Change']) {
           await page.getByRole('button', { name, exact: true }).click();
           await page
             .locator('.msg[role="alert"]')
