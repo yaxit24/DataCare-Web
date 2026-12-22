@@ -196,8 +196,19 @@ export async function linesWithoutOthAmtTx(
 export function wholesaleItemStock(
   prisma: any,
   scope: Pick<VoucherScope, 'tenantId' | 'coCode' | 'lcCode' | 'coYear'>,
-  query: { stockOf?: string; tagged?: string; lot?: string; upTo?: string },
-): Promise<{ stock: { pcs: number; grossWt: number; netWt: number } | null }> {
+  query: {
+    stockOf?: string;
+    tagged?: string;
+    lot?: string;
+    upTo?: string;
+    tagNo?: string;
+    vchSrno?: string;
+  },
+): Promise<{
+  stock: { pcs: number; grossWt: number; netWt: number } | null;
+  /** The ITM_REMARK of the row's tag, sent when the caller names one (`lblItem`, :10728-10734, :13925-13929; WHS-039). */
+  tagRemark?: string;
+}> {
   const upTo = t(query.upTo).slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(upTo)) return Promise.resolve({ stock: null });
   const signed = (column: string) =>
@@ -218,8 +229,22 @@ export function wholesaleItemStock(
       t(query.lot).trim(),
     );
     const row = rows[0];
-    if (!row || !n(row.rows)) return { stock: null };
+    const tagNo = t(query.tagNo).trim();
+    const tags: Row[] = tagNo
+      ? await tx.$queryRawUnsafe(
+          `SELECT "ITM_REMARK" AS remark FROM "BAR_DETL"
+            WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "TAG_NO"=$4 AND "VCH_SRNO"=$5::numeric LIMIT 1`,
+          scope.tenantId,
+          scope.coCode,
+          scope.lcCode,
+          tagNo,
+          n(query.vchSrno),
+        )
+      : [];
+    const remark = tagNo ? { tagRemark: t(tags[0]?.remark).trim() } : {};
+    if (!row || !n(row.rows)) return { stock: null, ...remark };
     return {
+      ...remark,
       stock: {
         pcs: n(row.pcs),
         grossWt: round(n(row.gross), 2),

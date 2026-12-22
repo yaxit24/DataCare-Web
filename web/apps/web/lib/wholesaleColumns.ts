@@ -223,6 +223,8 @@ export function shownColumns(columns: Column[], setup: readonly GridSetupRow[]):
   });
 }
 
+/** The issue row's Tax% has no width on TR_WH_SALE (:8160-8162; WHS-125), and Wh Sales takes no tax from it. */
+export const TOUR_SALE_ONLY = new Set(['Tax%']);
 /** Tour Sales is its own form without these two (TR_TOUR_SALE). */
 export const WH_SALE_ONLY = new Set([
   'PsWt',

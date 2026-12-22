@@ -541,6 +541,7 @@ export default function ContraPage() {
                     <td>
                       <LookupPicker
                         entity="accounts"
+                        newAccountGroup="" // TR_CONTRA.cs:1957-1963: the group is the operator's
                         value={r.acCode}
                         onChange={(v) => setRow(i, { acCode: v })}
                         onPick={(picked) => setRow(i, { acName: String(picked.name || '') })}

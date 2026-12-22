@@ -79,8 +79,9 @@ d('company provisioning produces a postable company', () => {
     // sales-other, purchase-old-silver and purchase-other accounts (OTHSALE, OLDSLVPR, OTHPURC), plus TDS (the
     // sale's TDS pair 13/14, Ac_Ledr.cs:112-114), plus BANKCHRG (the bank books' slot 3, Ac_Ledr.cs:597, :609; B117), plus
     // HMEXP (00096 HALLMARK EXP A/C, the purchase's hallmark charge, Ac_Ledr.cs:440, MS_UPDATE.cs:19646; G48), plus CARD
-    // (00040 CARD A/C, group 19, the Sales card account, TR_SALE.cs:18630; B246).
-    expect(await count('AC_MAST')).toBe(37);
+    // (00040 CARD A/C, group 19, the Sales card account, TR_SALE.cs:18630; B246), plus 00050 CASH PURCHASE A/C, which the desktop's
+    // new company copies from the installer chart (MS_YEAR.cs:1560) and the purchase knows by its code (TR_PURC.cs:11590).
+    expect(await count('AC_MAST')).toBe(38);
   });
 
   it('creates every book with its posting legs', async () => {

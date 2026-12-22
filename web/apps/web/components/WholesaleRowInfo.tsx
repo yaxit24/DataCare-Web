@@ -4,8 +4,8 @@ import { get } from '../lib/api';
 import type { VoucherLine } from '../lib/wholesaleVoucher';
 
 /**
- * The two labels over the grid for the row the cursor is on: the item's name with the tag's further HUIDs (`lblItem`,
- * TR_WH_SALE.cs:13925-13943) and its stock up to the voucher date (`lblItStock`, :11368-11422).
+ * The two labels over the grid for the row the cursor is on: the tag's remark when it has one, else the item's name with the
+ * tag's further HUIDs (`lblItem`, TR_WH_SALE.cs:13925-13943) and its stock up to the voucher date (`lblItStock`, :11368-11422).
  */
 export function WholesaleRowInfo({
   endpoint,
@@ -21,25 +21,31 @@ export function WholesaleRowInfo({
   testId: string;
 }) {
   const [stock, setStock] = useState('');
+  const [remark, setRemark] = useState('');
   const item = line?.itCode.trim() ?? '';
   const tagged = !received && !!line?.tagNo.trim() && line.tagNo.trim().toUpperCase() !== 'N';
   const lot = received || tagged ? '' : (line?.itemLot.trim() ?? '');
+  const tagNo = tagged ? line!.tagNo.trim() : '';
+  const serial = tagged ? line!.vchSrno.trim() : '';
   useEffect(() => {
     setStock('');
+    setRemark('');
     if (!item || !date) return;
     let live = true;
     const query = new URLSearchParams({
       stockOf: item,
       upTo: date,
-      ...(tagged ? { tagged: '1' } : {}),
+      ...(tagNo ? { tagged: '1', tagNo, vchSrno: serial } : {}),
       ...(lot ? { lot } : {}),
     });
     // A code still being typed is not looked up at every key.
     const timer = setTimeout(() => {
-      get<{ stock: { pcs: number; grossWt: number; netWt: number } | null }>(
-        `${endpoint}/entry-helps?${query}`,
-      )
-        .then(({ stock: found }) => {
+      get<{
+        stock: { pcs: number; grossWt: number; netWt: number } | null;
+        tagRemark?: string;
+      }>(`${endpoint}/entry-helps?${query}`)
+        .then(({ stock: found, tagRemark }) => {
+          if (live) setRemark(tagRemark ?? '');
           if (live && found)
             setStock(
               `P = ${found.pcs}  G = ${found.grossWt.toFixed(2)}  N = ${found.netWt.toFixed(2)}`,
@@ -51,7 +57,7 @@ export function WholesaleRowInfo({
       live = false;
       clearTimeout(timer);
     };
-  }, [endpoint, item, tagged, lot, date]);
+  }, [endpoint, item, tagNo, serial, lot, date]);
   if (!item) return null;
   const huids = [line?.hallmarkId2, line?.hallmarkId3, line?.hallmarkId4]
     .map((id, i) => (id?.trim() ? `Hu${i + 2} : ${id.trim()}` : ''))
@@ -59,7 +65,9 @@ export function WholesaleRowInfo({
   return (
     <span className="muted" style={{ fontSize: 12 }}>
       <span data-testid={`${testId}-row-item`}>
-        {['Itm : ' + (line?.itemName || item), ...huids].join('  ')}
+        {remark
+          ? `Tag Remark : ${remark}`
+          : ['Itm : ' + (line?.itemName || item), ...huids].join('  ')}
       </span>
       {' · '}
       <span data-testid={`${testId}-row-stock`}>{stock || 'Itm Stk :'}</span>

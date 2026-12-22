@@ -69,8 +69,8 @@ export async function run(page, dimension = 'Item') {
   ]);
   assert.equal(response.status(), 200, await response.text());
   await gridOf(page).waitFor();
-  // The dimension buttons are disabled while a run is in flight; enabled again means the grid is the new answer.
-  await page.waitForFunction(() => document.querySelector('main button.ghost')?.disabled === false);
+  // The buttons stay usable while a report loads (the desktop queues the key); the screen is busy until the answer is on it.
+  await page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'));
 }
 
 export const gridRow = (page, name) =>

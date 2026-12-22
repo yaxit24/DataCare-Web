@@ -1077,6 +1077,7 @@ async function writePurchaseTx(
     ? [purchaseBarDataRow(barHead)]
     : purchaseBarDataRows(barDetl.length > 0, computed, barHead);
   barDetl.push(...(tagGrid.barDetl as typeof barDetl));
+  const barStones = [...barIdtl, ...tagGrid.stones];
 
   // Preserve the tender helper's component-by-component rounding for stored BILL_OS.
   const tender = noLedger
@@ -1291,7 +1292,10 @@ async function writePurchaseTx(
       );
 
   const itemLots = purchaseItemLotRows(detl); // TR_PURC.cs:13145-13214
-  const diamonds = await purchaseDiamondRowsTx(tx, input.scope, actualMainBook, detl); // Ac_Stock.cs:755
+  const diamonds = [
+    ...(await purchaseDiamondRowsTx(tx, input.scope, actualMainBook, detl)), // Ac_Stock.cs:755
+    ...tagGrid.diamonds, // :757
+  ];
   await postVoucherTx(tx, tenantId, {
     ...posting,
     writes: [
@@ -1303,7 +1307,7 @@ async function writePurchaseTx(
       ...(prIdtl.length ? [{ table: 'PR_IDTL', rows: prIdtl }] : []),
       ...(barData.length ? [{ table: 'BAR_DATA', rows: barData }] : []),
       ...(barDetl.length ? [{ table: 'BAR_DETL', rows: barDetl }] : []),
-      ...(barIdtl.length ? [{ table: 'BAR_IDTL', rows: barIdtl }] : []),
+      ...(barStones.length ? [{ table: 'BAR_IDTL', rows: barStones }] : []),
       ...(mainStock.length && !noLedger ? [{ table: 'MAIN_STOCK', rows: mainStock }] : []),
       // No BILL_OS_DATA: the purchase save never writes it (TR_PURC.cs:12773-13688 BtnSave_Click, and none of
       // Purc_Ledr, Purc_Rojmel, Purc_GST or Purc_Stk). The supplier's unpaid amount is PR_DATA.BILL_OS; BILL_OS_DATA
@@ -1908,6 +1912,10 @@ export async function getPurchaseTx(
     `SELECT * FROM "PR_IDTL" ${where} ORDER BY "SR_NO","ISR_NO"`,
     ...params,
   );
+  const tagStones: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT * FROM "BAR_IDTL" ${where} ORDER BY "SR_NO","ISR_NO"`,
+    ...params,
+  );
   const stonesBySrNo = new Map<number, Array<Record<string, unknown>>>();
   for (const row of stoneRows) {
     const list = stonesBySrNo.get(num(row.SR_NO)) ?? [];
@@ -1922,7 +1930,7 @@ export async function getPurchaseTx(
     tagUsedInSale: await purchaseTagUsedInSaleTx(tx, purchaseParams(scope, voucherNo)), // U286
     lines: withTagGrid(
       details.map((row) => purchaseLineView(row, stonesBySrNo.get(stoneKey(row)) ?? [])),
-      (await purchaseMainBookTx(tx, scope)) === 'TAG PURCHASE' ? [] : [details, tags],
+      (await purchaseMainBookTx(tx, scope)) === 'TAG PURCHASE' ? [] : [details, tags, tagStones],
     ),
     tags: tags.map(purchaseTagView),
     version: await purchaseVersionTx(tx, scope, voucherNo), // N51: sent back as expectedVersion

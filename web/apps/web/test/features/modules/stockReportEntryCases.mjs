@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pressWhileLoading } from './pressWhileLoading.mjs';
 import { pickHelpRow } from './codeHelpShared.mjs';
 import { addDays, businessToday } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
@@ -650,6 +651,38 @@ export const keyboardCases = [
         return {
           observation: `keyboard-only run (dates, search, Item Type, I, grid, drill, Esc, Esc) at ${seen.join(' and ')}`,
           expected: { sizes: seen },
+        };
+      }),
+  ),
+  C(
+    'keyboard.pressed-while-loading',
+    'T17',
+    'read-only',
+    'RP_STOCK.cs:5139-6088 each button queries in its click handler and no button is switched off, so a second key pressed while a report loads runs too; the last one pressed is on the screen and prints',
+    async (ctx) =>
+      onData(ctx, async () => {
+        const { page } = await ctx.session();
+        await openScreen(page);
+        const { url, early } = await pressWhileLoading(
+          page,
+          '/reports/stock-report',
+          () => page.keyboard.press('Alt+i'),
+          () => page.keyboard.press('Alt+p'),
+        );
+        assert.equal(early.searchParams.get('dimension'), 'item');
+        assert.equal(url.searchParams.get('dimension'), 'product');
+        const shown = await rowNames(page);
+        await run(page, 'Product');
+        assert.deepEqual(
+          shown,
+          await rowNames(page),
+          'the late Item answer did not replace Product',
+        );
+        await run(page, 'Item');
+        assert.notDeepEqual(shown, await rowNames(page), 'Item and Product list different rows');
+        return {
+          observation: `Alt+I held, Alt+P pressed meanwhile: Product ran and stayed (${shown.join(', ')})`,
+          expected: { requests: ['item', 'product'], shown: 'product' },
         };
       }),
   ),

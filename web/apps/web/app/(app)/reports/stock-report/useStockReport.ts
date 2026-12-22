@@ -73,6 +73,21 @@ export function useStockReport() {
   const current = useRef<Filters>(EMPTY_FILTERS);
   /** The filters of the run on screen. */
   const ran = useRef<{ filters: Filters; dimension: Dimension } | null>(null);
+  /**
+   * The latest question, a run or a drill-down. The desktop queries in the button's click handler, so a key pressed
+   * meanwhile waits and runs after it (RP_STOCK.cs:5139-6088); here the newer one runs at once and an answer to an older
+   * one is dropped. The buttons therefore stay usable while a report loads.
+   */
+  const seq = useRef(0);
+  const drilling = useRef(false);
+  const cancelDrill = useCallback(() => {
+    if (drilling.current) {
+      drilling.current = false;
+      seq.current++;
+      setBusy(false);
+    }
+    setMovements(null);
+  }, []);
 
   const setFilters = useCallback((patch: Partial<Filters>) => {
     setFiltersState((prev) => ({ ...prev, ...patch }));
@@ -110,6 +125,8 @@ export function useStockReport() {
 
   const run = useCallback(
     async (dimension: Dimension) => {
+      const ticket = ++seq.current;
+      drilling.current = false;
       setBusy(true);
       setError('');
       setMessage('');
@@ -117,12 +134,13 @@ export function useStockReport() {
       try {
         const snapshot = { ...filters };
         const res = await get<StockResult>(`${BASE}?${queryOf(snapshot, dimension).toString()}`);
+        if (ticket !== seq.current) return;
         ran.current = { filters: snapshot, dimension };
         setResult(res);
       } catch (e) {
-        setError(messageOf(e));
+        if (ticket === seq.current) setError(messageOf(e));
       } finally {
-        setBusy(false);
+        if (ticket === seq.current) setBusy(false);
       }
     },
     [filters],
@@ -131,6 +149,8 @@ export function useStockReport() {
   const drill = useCallback(async (row: StockRow, column: Column) => {
     const r = ran.current;
     if (!r) return;
+    const ticket = ++seq.current;
+    drilling.current = true;
     setBusy(true);
     setError('');
     try {
@@ -139,15 +159,19 @@ export function useStockReport() {
       q.set('rowType', row.itType);
       q.set('column', column);
       const data = await get<MovementResult>(`${BASE}/movements?${q.toString()}`);
+      if (ticket !== seq.current) return;
       setMovements({ title: `${row.name} ${column}`, data, row, column });
     } catch (e) {
-      setError(messageOf(e));
+      if (ticket === seq.current) setError(messageOf(e));
     } finally {
-      setBusy(false);
+      if (ticket === seq.current) {
+        drilling.current = false;
+        setBusy(false);
+      }
     }
   }, []);
 
-  const back = useCallback(() => setMovements(null), []);
+  const back = cancelDrill;
 
   /** Double click on a movement row: the screen to open, or the desktop's refusal (RP_STOCK.cs:5218-5263). */
   const zoom = useCallback(async (row: MovementRow): Promise<ZoomAnswer | null> => {
@@ -179,9 +203,9 @@ export function useStockReport() {
   const setGross = useCallback(
     (gross: boolean) => {
       setFilters({ gross });
-      setMovements(null);
+      cancelDrill();
     },
-    [setFilters],
+    [cancelDrill, setFilters],
   );
 
   /**
@@ -190,6 +214,9 @@ export function useStockReport() {
    * box are not TextBoxes and keep their values (U150).
    */
   const clear = useCallback(async () => {
+    seq.current++;
+    drilling.current = false;
+    setBusy(false);
     setResult(null);
     setMovements(null);
     setError('');

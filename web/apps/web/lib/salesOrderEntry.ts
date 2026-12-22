@@ -167,3 +167,40 @@ export const hiddenOrderColumns = (columns: readonly OrderColumn[]): Set<string>
   new Set(columns.filter((column) => column.hidden).map((column) => column.name));
 export const orderColumnCaption = (columns: readonly OrderColumn[], name: string): string =>
   columns.find((column) => column.name === name)?.caption ?? name;
+
+/** What a new order's header opens with beside the tax (`GET /sales-orders/configuration`, CLEAR_DATA :8441-8494). */
+export interface OrderOpening {
+  party: { code: string; name: string } | null;
+  employee: { empCode: string; empName: string } | null;
+  bankLocked: boolean;
+}
+
+/** The order counter party 00020 (TR_SALE_ORD.cs:10499, :11715), ORDADV in a company the web provisioned. */
+export const isOrderCounter = (code: unknown): boolean =>
+  ['00020', 'ORDADV'].includes(
+    String(code ?? '')
+      .trim()
+      .toUpperCase(),
+  );
+/** TR_SALE_ORD.cs:11717, word for word. */
+export const NEW_ADDRESS_QUESTION = 'Creat New Addres ?';
+
+/** SOR-015: the counter party in a party box that is still empty. */
+export function openingHeader<T extends { acCode: string; acName: string }>(
+  header: T,
+  opening: OrderOpening | undefined,
+): T {
+  const party = opening?.party;
+  return party && !header.acCode.trim()
+    ? { ...header, acCode: party.code, acName: header.acName || party.name }
+    : header;
+}
+
+/** SOR-023: the user's own employee in an Employee box that is still empty. */
+export function openingDetails(
+  header: Record<string, string>,
+  opening: OrderOpening | undefined,
+): Record<string, string> {
+  const own = opening?.employee?.empCode;
+  return own && !header.empCode ? { ...header, empCode: own } : header;
+}

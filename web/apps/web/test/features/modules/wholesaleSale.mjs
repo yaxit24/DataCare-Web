@@ -1,3 +1,5 @@
+import { wholesaleRowCase } from './rowPictureCases.mjs';
+import { checkVoucherHelp } from './voucherHelpShared.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
@@ -2966,9 +2968,22 @@ export const wholesaleSale = {
         seen.push('Enter: focus on the date');
         await box.focus();
         await page.keyboard.press('F1');
-        await page.waitForFunction(() => document.activeElement?.hasAttribute('data-voucher-load'));
-        await page.keyboard.press('ArrowDown');
-        await page.keyboard.press('Enter');
+        await checkVoucherHelp(page, {
+          heads: [
+            'VchNo',
+            'VchDate',
+            'PartyName',
+            'RefNo',
+            'VchDesc',
+            'User',
+            'FineCr',
+            'FineDr',
+            'CrAmt',
+            'DrAmt',
+          ],
+          newest: second,
+          pick: first,
+        });
         await expectLoaded(first, 'F1 list');
         return {
           observation: seen.join('; '),
@@ -3978,6 +3993,7 @@ export const wholesaleSale = {
       },
     ),
     ...linkCases,
+    wholesaleRowCase({ C, open, seedTag }),
     ...partyCases({ C, open, seedTag, sell, voucherOf, load, header }),
     ...headerCases({ C, open, seedTag, sell, voucherOf }),
     ...cellCases({ C, open, seedTag, sell, save, voucherOf, load, legs, day: DAY }),

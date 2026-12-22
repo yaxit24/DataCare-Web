@@ -392,7 +392,7 @@ async function orderLabourConfigurationTx(tx: any, scope: VoucherScope) {
   return { labourIncludesGhat: flag !== 'N', labourRateDecimals: decimals };
 }
 
-export async function getSalesOrderConfiguration(prisma: any, scope: VoucherScope) {
+export async function getSalesOrderConfiguration(prisma: any, scope: VoucherScope, user = '') {
   completeOrderScope(scope);
   return withTxBudget(prisma, scope.tenantId, SNAPSHOT_READ, async (tx: any) => {
     await resolveOrderBookTx(tx, scope, requestedMode('SALES ORDER'));
@@ -400,7 +400,7 @@ export async function getSalesOrderConfiguration(prisma: any, scope: VoucherScop
       ...(await orderLabourConfigurationTx(tx, scope)),
       ...(await salesOrderFiscalConfigurationTx(tx, scope)),
       itemAmountType: await pricing.salesOrderAmountTypeTx(tx, scope), // N196: the preview's basis
-      ...(await pricing.salesOrderEntryDefaultsTx(tx, scope)), // B210 tax row, U222 LType
+      ...(await pricing.salesOrderEntryDefaultsTx(tx, scope, user)), // B210 tax row, U222 LType, SOR-015 party
       ...(await salesOrderColumnsTx(tx, scope)),
       upiTypes: await usedUpiTypesTx(tx, scope.tenantId),
     };

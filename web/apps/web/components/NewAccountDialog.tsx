@@ -1,31 +1,48 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { get, post, ApiError } from '../../../../lib/api';
+import { get, post, ApiError } from '../lib/api';
+import { voucherMnemonicOf } from '../lib/voucherMnemonics';
 
 /**
- * "Create an account" from the Employee account help (G32, Q13: a modal).
+ * "Create an account" from an account help (G32, Q13: a modal).
  *
- * Desktop: F1 in the account help (MS_HELP.cs:2240-2253) sets MsCreat; MS_EMP then opens the Party master with the
- * account group 10 (MS_EMP.cs:1659-1665, `MsGrCode = "10"`), and when the Party master is saved, MS_EMP_Activated copies
- * the new account's code and name into the Employee boxes (:1178-1190). The web does the same in a modal: the new
- * account is saved through the Party master's own create route (all its rules and messages apply), with group 10 and
- * the next free code, and its code and name come back to the Employee screen.
+ * Desktop: F1 in the account help (MS_HELP.cs:2240-2253) sets MsCreat; the form then opens the Party master with its
+ * account group in `MsGrCode` (Employee and Purchase Rtn 10, MS_EMP.cs:1659-1665, TR_KR_ISU.cs:5832; Purchase 05,
+ * TR_PURC.cs:14245-14267; Sales Order, Sales Return and Wh Sales 20, TR_SALE_ORD.cs:10452, TR_SALE_RTN.cs:15566,
+ * TR_WH_SALE.cs:14555; the cash, bank and contra grids none), and when the Party master is saved the form's Activated
+ * copies the new account's code and name into its boxes (MS_EMP.cs:1178-1190, TR_PURC.cs:13744-13757). The web does the
+ * same in a modal, so the voucher being typed stays: the new account is saved through the Party master's own create
+ * route (all its rules, rights and messages apply) with the next free code.
  */
 type Created = { code: string; name: string };
 
 export function NewAccountDialog({
+  group = '',
   onCreated,
   onClose,
 }: {
+  /** The account group the desktop form hands over; the box can be typed over, as tAcGrCode can. */
+  group?: string;
   onCreated: (account: Created) => void;
   onClose: () => void;
 }) {
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
+  const [groupCode, setGroupCode] = useState(group);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const nameBox = useRef<HTMLInputElement>(null);
   useEffect(() => nameBox.current?.focus(), []);
+  // A window of its own on the desktop: the voucher behind it must not take Alt+P/S/C/D/X (see HelpDialog).
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!voucherMnemonicOf(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 
   async function save() {
     setError('');
@@ -35,7 +52,7 @@ export function NewAccountDialog({
       const saved = await post<Created>('/masters/party-master', {
         code: listing.nextCode,
         name: name.trim().toUpperCase().replace(/'/g, ''),
-        group: '10', // MS_EMP.cs:1659-1665
+        group: groupCode.trim(),
         mobile: mobile.trim(),
       });
       onCreated({ code: saved.code, name: saved.name });
@@ -67,9 +84,10 @@ export function NewAccountDialog({
         zIndex: 100,
       }}
       onKeyDown={(e) => {
+        // Modal: no key reaches the box or the grid behind it.
+        e.stopPropagation();
         if (e.key === 'Escape') {
           e.preventDefault();
-          e.stopPropagation();
           onClose();
         } else if (e.key === 'Enter' && !busy && (e.target as HTMLElement).tagName === 'INPUT') {
           e.preventDefault();
@@ -103,8 +121,14 @@ export function NewAccountDialog({
             onChange={(e) => setMobile(e.target.value)}
           />
         </div>
-        <div className="muted" style={{ margin: '6px 0' }}>
-          Account Group 10, as the desktop opens the Party master from this help.
+        <div className="field">
+          <label htmlFor="new-account-group">Account Group</label>
+          <input
+            id="new-account-group"
+            value={groupCode}
+            maxLength={2}
+            onChange={(e) => setGroupCode(e.target.value)}
+          />
         </div>
         <div className="toolbar">
           <button type="button" className="primary" onClick={() => void save()} disabled={busy}>
