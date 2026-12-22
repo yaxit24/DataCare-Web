@@ -26,8 +26,8 @@ years in one database and only adds the year.
 | YCR-010 | New year row: company, year, dates, start month, old method, user | MS_YEAR.cs:1183-1230 | `apps/api/src/modules/masters/year.ts:173-188` | SAME | apps/web/test/features/modules/yearCreate.mjs (field.explicit-dates-route, create-reopen-duplicate) | - |
 | YCR-011 | Alternate-year code is the year and start month | MS_YEAR.cs:1187-1193 | `apps/api/src/modules/masters/year.ts:140-141` | SAME | apps/web/test/features/modules/yearCreate.mjs (config.alternate-year-code) | - |
 | YCR-012 | A year that exists is written again with the typed dates: "Year Is Already Exist...Now ReOpen Sofware..." | MS_YEAR.cs:1171-1201; MS_YEAR.cs:1391-1395 | `apps/api/src/modules/masters/year.ts:149-171` | SAME | apps/web/test/features/modules/yearCreate.mjs (edit.existing-year-rewrites-dates) | - |
-| YCR-013 | "You Have No Rights....." without the Edit right on a year that exists | MS_YEAR.cs:1147-1151 | `apps/api/src/modules/masters/year.ts:150`; `apps/api/src/routes/txn.ts:6274-6296` | SAME | apps/web/test/features/modules/yearCreate.mjs (edit.existing-year-rewrites-dates) | - |
-| YCR-014 | A new year without the Add right | MS_YEAR.cs:1140-1151 | `apps/api/src/routes/txn.ts:6275` | DIFFERENT | - | The desktop asks no right for a new year, the web refuses. |
+| YCR-013 | "You Have No Rights....." without the Edit right on a year that exists | MS_YEAR.cs:1147-1151 | `apps/api/src/modules/masters/year.ts:150`; `apps/api/src/routes/txn.ts:6276-6298` | SAME | apps/web/test/features/modules/yearCreate.mjs (edit.existing-year-rewrites-dates) | - |
+| YCR-014 | A new year without the Add right | MS_YEAR.cs:1140-1151 | `apps/api/src/routes/txn.ts:6277` | DIFFERENT | - | The desktop asks no right for a new year, the web refuses. |
 | YCR-015 | "New Year are Created...Now ReOpen Sofware..." | MS_YEAR.cs:1369; MS_YEAR.cs:1388 | `apps/web/app/(app)/masters/year-create/page.tsx:361-380` | SAME | apps/web/test/features/modules/yearCreate.mjs (create-reopen-duplicate) | - |
 | YCR-016 | The program closes after the message | MS_YEAR.cs:1395-1400 | `apps/web/app/(app)/masters/year-create/page.tsx:223-236` | WEB-CHANGE | - | desktop-adaptations.md "Year Create session": a "Switch to" button. |
 | YCR-017 | New database with all masters, no vouchers | MS_YEAR.cs:1231-1388; MS_YEAR.cs:1403-1503 | `apps/api/src/modules/masters/year.ts:173-194` | WEB-CHANGE | - | desktop-adaptations.md "Year change (WP-P9)": one database; masters are shared, vouchers of other years are not shown in the new year. No balance is carried until Balance TrFr runs. |
@@ -42,7 +42,7 @@ years in one database and only adds the year.
 
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
-| YCR-024 | Print: rights question, prints nothing | MS_YEAR.cs:961-968 | `apps/web/app/(app)/masters/year-create/page.tsx:382-387`; `apps/api/src/routes/txn.ts:6269` | SAME | apps/web/test/features/modules/yearCreate.mjs (year-create.print-right-no-output) | - |
+| YCR-024 | Print: rights question, prints nothing | MS_YEAR.cs:961-968 | `apps/web/app/(app)/masters/year-create/page.tsx:382-387`; `apps/api/src/routes/txn.ts:6271` | SAME | apps/web/test/features/modules/yearCreate.mjs (year-create.print-right-no-output) | - |
 | YCR-025 | Cancel puts the opening values back | MS_YEAR.cs:993-1055 | `apps/web/app/(app)/masters/year-create/page.tsx:150-164` | SAME | apps/web/test/features/modules/yearCreateBar.mjs (bar.cancel-restores-defaults) | - |
 | YCR-026 | Exit | MS_YEAR.cs:922-925 | `apps/web/app/(app)/masters/year-create/page.tsx:390-391` | SAME | apps/web/test/features/modules/yearCreateBar.mjs (bar.exit-leaves) | - |
 | YCR-027 | Delete | MS_YEAR.cs:970-991 | - | WEB-CHANGE | - | desktop-adaptations.md "Year Create Delete": it deletes a login, not a year. |

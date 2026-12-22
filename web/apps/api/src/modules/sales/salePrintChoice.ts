@@ -83,9 +83,16 @@ export async function salePrintFiles(
    * company the list is the one built-in file for the main book, selected.
    */
   fallbackFile?: (mainBook: string) => string,
-): Promise<{ files: string[]; selected: string; fromCompany: string }> {
+): Promise<{ files: string[]; selected: string; fromCompany: string; duplicate: boolean }> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const book = await bookTypeTx(tx, scope);
+    // MS_PRINT ticks Duplicate when CO_SET.DUP_PRINT is 'Y' (TR_SALE.cs:16256-16258).
+    const setting: any[] = await tx.$queryRawUnsafe(
+      `SELECT "DUP_PRINT" AS dup FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+    );
+    const duplicate = String(setting[0]?.dup ?? '').trim() === 'Y';
     let fromCompany = scope.coCode;
     let rows: any[] = await tx.$queryRawUnsafe(
       FILES_SQL,
@@ -106,11 +113,11 @@ export async function salePrintFiles(
     }
     if (!rows.length && fallbackFile) {
       const file = fallbackFile(book.mainBook);
-      return { files: ['', file], selected: file, fromCompany: '' };
+      return { files: ['', file], selected: file, fromCompany: '', duplicate };
     }
     const files = rows.map((r) => String(r.f ?? '').trim());
     const selected = String(rows.find((r) => String(r.s).trim() === 'Y')?.f ?? '').trim();
-    return { files: ['', ...files], selected, fromCompany };
+    return { files: ['', ...files], selected, fromCompany, duplicate };
   });
 }
 

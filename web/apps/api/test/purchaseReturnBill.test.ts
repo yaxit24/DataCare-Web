@@ -105,6 +105,7 @@ describe('PRT-249, 250, 252: a tax Purchase Return prints PrRtnBillGst', () => {
   it('prints Amount, Other Charg and Taxable Value so the row adds up, with the name alone', () => {
     const html = print();
     expect(html).toContain('<th>Amount</th><th>Other Charg</th><th>Taxable Value</th>');
+    expect(html).toContain('<tr><td>Net Amount :</td>'); // PrRtnBillGst's caption of NET_AMT
     expect(html).toContain('<td>GOLD CHAIN</td>');
     expect(html).toContain(
       '<td class="r">55,000.00</td><td class="r">1,250.00</td><td class="r">56,250.00</td>',

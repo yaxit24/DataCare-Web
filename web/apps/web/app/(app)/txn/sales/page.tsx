@@ -17,11 +17,12 @@ import {
 } from './saleLine';
 import { useSaleDiscountPct } from '../../../../lib/useSaleDiscountPct';
 import { SaleTotalsTiles } from './SaleTotalsTiles';
+import { useSalePrint } from './useSalePrint';
 import { useWalkInCashSwap } from './useWalkInCashSwap';
 import { saleTotalsHandlers } from './saleTotalsHandlers';
 import { useRouter } from 'next/navigation';
-import { del, get, getDownload, ApiError } from '../../../../lib/api';
-import { useFormRights, usePrintGate } from '../../../../lib/formRights';
+import { del, get, ApiError } from '../../../../lib/api';
+import { useFormRights } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { SavedOverForm } from '../../../../components/SavedOverForm';
@@ -44,6 +45,7 @@ import {
 import { withLessFromNet, withTypedItemAmount } from '../../../../lib/saleLineEdit';
 import type { SaleTagScanCells } from '../../../../lib/saleTagScan';
 import {
+  blankMrpPricedCells,
   saleKeptMrpTotals,
   type SaleRowSetup,
   saleRowWalk,
@@ -255,7 +257,6 @@ export default function SalesEntryPage() {
   const taxRatePct = tax.pct;
   const [typedTax, setTypedTax] = useState<HeldSaleTax | null>(null);
   const orderAdvance = useOrderAdvanceConfirm(); // owner decision 3B
-  const printGate = usePrintGate('Sales/Sales Invoice', setErr); // TR_SALE.cs:16248-16254
   const { canDelete } = useFormRights('Sales/Sales Invoice');
   // Ctrl+D (TR_SALE.cs:11827-11870): any row of an old bill needs the delete right; its row goes when the bill is saved.
   function removeRow(row: number): boolean {
@@ -269,7 +270,9 @@ export default function SalesEntryPage() {
     return true;
   }
   const [busy, setBusy] = useState(false);
-  const [printDoc, setPrintDoc] = useState(''); // B122: the saved bill's print (BtnPrint_Click)
+  // B122: Print and the saved bill's print (BtnPrint_Click), useSalePrint.tsx.
+  const billPrint = useSalePrint({ coBook, coYear, lcCode, loadedVchNo }, setErr);
+  const { printGate, printDoc, setPrintDoc } = billPrint;
   const cashRef = useRef<HTMLInputElement>(null);
   const creditParty = useRef('WALKIN');
   const partyFieldRef = useRef<HTMLDivElement>(null);
@@ -309,7 +312,7 @@ export default function SalesEntryPage() {
     const net = derivedNetWt(next, String(k));
     if (net !== undefined && net !== next.netWt)
       next = wp26.keepFine(editSaleGridRow(next, 'netWt', net, roundingPolicy), 'netWt');
-    return next;
+    return blankMrpPricedCells(next, rowWalk.hidden);
   };
   const setLine = (i: number, k: keyof Line, v: string) =>
     setLines((ls) => ls.map((l, j) => (j === i ? editLine(l, k, v) : l)));
@@ -488,16 +491,16 @@ export default function SalesEntryPage() {
     },
     saleCashParty(acCode) && oldGoldVal > totalPrev,
   );
+  // The cash party pays in full: Cash fills with what the other tenders leave (docs/handbook/web/desktop-adaptations.md).
   const cashInput = {
+    otherTenders: n(cardAmt) + n(chequeAmt) + n(schemeAmount) + n(currentAdjustmentAmount),
     ...{ total: totalPrev, advance: n(ordAmt), kasar: kasarAmt, upi: n(upiAmt) },
     digits: companyFlag(companySettings, 'ALL_ROF_REMOVE', 'N') ? 2 : 0,
   } as const;
-  // The cash party pays in full: Cash fills with what the other tenders leave (docs/handbook/web/desktop-adaptations.md).
-  const otherTenders = n(cardAmt) + n(chequeAmt) + n(schemeAmount) + n(currentAdjustmentAmount);
   const walkInCash =
     linked.walkInCash(cashInput) ??
     (saleCashParty(acCode) && !headerExtra.rateUnfix
-      ? walkInCashFigures({ ...cashInput, oldAmount: oldGoldVal, otherTenders })
+      ? walkInCashFigures({ ...cashInput, oldAmount: oldGoldVal })
       : null);
   // TR_SALE.cs:19125-19150: the walk-in cash is the desktop's own figure; what the operator had comes back after.
   // A reopened sale's stored cash is grossed up by the old metal, so it comes back blank rather than restored.
@@ -689,23 +692,6 @@ export default function SalesEntryPage() {
     fresh: newSale,
   });
 
-  /** BtnPrint_Click after a save: needs the print right ("You Have No Print Rights....."). */
-  async function printSaved(vchNo: string) {
-    setPrintDoc('');
-    if (!printGate.canPrint) {
-      setErr('You Have No Print Rights.....');
-      return;
-    }
-    try {
-      const { blob } = await getDownload(
-        `/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(vchNo)}&format=html&copy=O`,
-      );
-      setPrintDoc(await blob.text());
-    } catch {
-      setPrintDoc('');
-    }
-  }
-
   async function removeLoadedSale() {
     // U119, TR_SALE.cs:16299-16392: the desktop's Yes/No, then "Delete Success." and CLEAR_DATA, Voucher No focused.
     if (!loadedVchNo || !window.confirm('Are You Sure To Delete This Voucher now?')) return;
@@ -891,7 +877,7 @@ export default function SalesEntryPage() {
       // The box holds the next number at once; the book is read again and refreshes it (lib/useSaleNextNumber).
       next.clear(saved.vchNo);
       setResult(saved);
-      void printSaved(String(saved.vchNo).padStart(5, '0'));
+      void billPrint.printSaved(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
     } finally {
@@ -922,12 +908,7 @@ export default function SalesEntryPage() {
           // U253: Print, Save, Cancel, Delete, Exit (TR_SALE.cs:4877-4936); Cancel is CLEAR_DATA, Delete needs a loaded bill.
           onCancel={newSale}
           onDelete={() => void removeLoadedSale()}
-          onPrint={() => {
-            if (!loadedVchNo) return;
-            printGate.open(
-              `/api/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(loadedVchNo)}&format=html&copy=O`,
-            );
-          }}
+          onPrint={billPrint.print}
         />
         <div className="panel desk-top">
           <div className="row">
@@ -1232,7 +1213,7 @@ export default function SalesEntryPage() {
                 }
               }}
             />
-            <SalePrintChoice coBook={coBook} coYear={coYear} lcCode={lcCode} vchNo={loadedVchNo} />
+            <SalePrintChoice {...{ coBook, coYear, lcCode }} onSetup={billPrint.onSetup} />
           </div>
           <div className="panel desk-right">
             <SaleTotalsTiles
@@ -1362,6 +1343,7 @@ export default function SalesEntryPage() {
       </form>
 
       {err && <div className="msg err">{err}</div>}
+      {billPrint.menu}
       {/* U02 (Win(2) round 4): the saved note and the saved bill's print open over the form, as the desktop's print
           window does after the save (BtnPrint_Click, TR_SALE.cs:16263-16264), so they never push the form below the
           window; Close takes them away. */}
@@ -1446,9 +1428,7 @@ export default function SalesEntryPage() {
         deleteBase="/sales"
         onLoad={(_vchNo, identity) => void openSale(identity)}
         openKey={numberKeys.listKey}
-        printHref={(v) =>
-          `/api/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(v)}&format=html&copy=O`
-        }
+        printHref={billPrint.href}
         reloadKey={result?.vchNo}
         canPrint={printGate.canPrint}
       />

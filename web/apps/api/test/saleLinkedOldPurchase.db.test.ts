@@ -412,6 +412,42 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     expect(await count('PR_DATA', '043')).toBe(1);
   });
 
+  it.each([
+    ['old metal below the cash', 1000],
+    ['old metal above the cash', 'most'],
+  ] as const)(
+    'cash party 00045 paying a part by card (%s): the card comes off the cash, so nothing is booked twice',
+    async (_name, part) => {
+      const probe = await create(walkIn({ cashAmt: 1 }));
+      const total = (await header(probe.vchNo)).tot;
+      const cardAmt = part === 'most' ? Math.round(total) - 3000 - 100 : part;
+      const cash = Math.round(total - 3000 - cardAmt);
+      const card = { cardAmt, cardAc: 'BANK' };
+      // TR_SALE.cs:19140-19148 leaves the card in the cash (Round(TOT − old)), which books money never received.
+      await expect(
+        create(walkIn({ ...card, cashAmt: Math.round(total - 3000) }), {
+          gold: goldPurchase(3000) as any,
+        }),
+      ).rejects.toThrow(`the cash must be ${cash.toFixed(2)} and cash paid 0.00`);
+      const saved = await create(walkIn({ ...card, cashAmt: cash }), {
+        gold: goldPurchase(3000) as any,
+      });
+      const h = await header(saved.vchNo);
+      expect(Math.abs(h.os)).toBeLessThan(1);
+      expect(Math.abs(h.cash - (total - cardAmt))).toBeLessThan(1);
+      const [pr] = await purchases('043');
+      // The cash book holds the cash the customer paid, and the card stands beside it once.
+      const net = (await cashOf('SL', fmt(saved.vchNo))) + (await cashOf('043', String(pr.VCH_NO)));
+      expect(Math.abs(net - cash)).toBeLessThan(1);
+      const party = await rows(
+        `SELECT coalesce(sum(coalesce("DR_AMT",0)-coalesce("CR_AMT",0)),0)::float n FROM "AC_DATA"
+          WHERE tenant_id=$T AND "CO_BOOK"='SL' AND "VCH_NO"=$1 AND btrim("AC_CODE")='00045'`,
+        fmt(saved.vchNo),
+      );
+      expect(Math.abs(party[0].n)).toBeLessThan(1);
+    },
+  );
+
   it('an edit without linkedOldPurchase is refused when the party or date no longer match the purchase', async () => {
     const saved = await create(sale({ cashAmt: 1000 }), { gold: goldPurchase() as any });
     const [pr] = await purchases('043');

@@ -1,10 +1,10 @@
 import type { RoundingPolicy, SaleGridLabourCells } from '@datacare/core';
 import {
   hiddenColumnSet,
-  saleKeepsHiddenMrp,
   saleLiteMrpRow,
   saleLiteWalkedBlanks,
   saleMrpHidden,
+  saleMrpPricesRow,
   saleMrpRowTotals,
 } from '@datacare/core';
 import { editSaleGridRow } from './lineRecalc';
@@ -189,7 +189,10 @@ export function saleRowsWithTag<T extends SaleLiteMrpRow & SaleScanRow>(
     return {
       ...(walk.opensRow
         ? filled
-        : walkSaleLiteMrpRow(walkSaleLiteHiddenCells(filled, hidden, policy, edition), hidden)),
+        : blankMrpPricedCells(
+            walkSaleLiteMrpRow(walkSaleLiteHiddenCells(filled, hidden, policy, edition), hidden),
+            hidden,
+          )),
       // U209: the tag's own stone rows show in the stone grid (TR_SALE.cs:12683-12712).
       stones: scan.stones ?? [],
       stonesFromTag: true,
@@ -200,17 +203,48 @@ export function saleRowsWithTag<T extends SaleLiteMrpRow & SaleScanRow>(
 }
 
 /**
- * B265: Tot Amt and Net Amt of a row that keeps its hidden Mrp (core `saleMrpRowTotals`), or null for any other row. Its
+ * B265: Tot Amt and Net Amt of a row its Mrp prices (core `saleMrpPricesRow`, `saleMrpRowTotals`), or null for any other row. Its
  * rate, amounts and labour are blank whatever the cells hold, as the server saves them.
  */
 export function saleKeptMrpTotals(
-  row: { tagNo: string; mrp?: string; discountPct?: string; taxPct?: string },
+  row: {
+    tagNo: string;
+    isuNo?: string;
+    ordNo?: string;
+    mrp?: string;
+    discountPct?: string;
+    taxPct?: string;
+  },
   walk: SaleRowWalk,
   policy: RoundingPolicy,
 ): { totAmt: number; netAmt: number } | null {
-  if (!saleKeepsHiddenMrp(walk.hidden, walk.rowChange, row)) return null;
+  if (!saleMrpPricesRow(walk.hidden, walk.rowChange, row)) return null;
   return saleMrpRowTotals(
     { mrp: n(row.mrp), discountPct: n(row.discountPct), taxPct: n(row.taxPct) },
     policy,
   );
+}
+
+/**
+ * TR_SALE.cs:11146-11165: on a company that shows the Mrp cell, a row with a Mrp has its ItRate, ItAmt, LbrAmt, LbrRate
+ * and OthAmt cells blanked by every `CommPassTotal`, a figure just typed in one of them included.
+ */
+export function blankMrpPricedCells<T extends SaleLiteMrpRow>(
+  row: T,
+  hidden: ReadonlySet<string>,
+): T {
+  if (saleMrpHidden(hidden) || !saleMrpPricesRow(hidden, false, row as object)) return row;
+  return {
+    ...row,
+    rate: '',
+    metalAmount: '',
+    making: '',
+    lbrAmt: '',
+    lbrHeld: undefined,
+    othAmt: '',
+    otherAmount: '',
+    labourType: undefined,
+    labourRate: undefined,
+    labourFixed: undefined,
+  };
 }

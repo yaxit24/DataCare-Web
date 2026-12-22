@@ -113,6 +113,13 @@ export function useOldMetalTodayRates(vchDate: string) {
   return rates;
 }
 
+/** What the print box holds: the file, the HuId Print box and CO_SET.DUP_PRINT. */
+export interface SalePrintSetup {
+  file: string;
+  huid: boolean;
+  duplicate: boolean;
+}
+
 /**
  * The print-file choice (decision D6): the sale book's `PRINT_MAST` list with its default, "Set" to make the chosen
  * file the default, the HUID box, and Print (TR_SALE.cs:13933, :16482-16507, :20618-20625).
@@ -121,16 +128,21 @@ export function SalePrintChoice({
   coBook,
   coYear,
   lcCode,
-  vchNo,
+  vchNo = '',
+  onSetup,
 }: {
   coBook: string;
   coYear: string;
   lcCode: string;
-  vchNo: string;
+  vchNo?: string;
+  /** The form's own Print button uses the choice, so the box has none (TR_SALE.cs:16296-16315). */
+  onSetup?: (setup: SalePrintSetup) => void;
 }) {
   const [files, setFiles] = useState<string[]>(['']);
   const [file, setFile] = useState('');
   const [huid, setHuid] = useState(false);
+  const [duplicate, setDuplicate] = useState(false);
+  useEffect(() => onSetup?.({ file, huid, duplicate }), [onSetup, file, huid, duplicate]);
   const [note, setNote] = useState('');
   const printGate = usePrintGate('Sales/Sales Invoice', setNote); // TR_SALE.cs:16248-16254
   const scope = `coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&lcCode=${encodeURIComponent(lcCode)}`;
@@ -140,6 +152,7 @@ export function SalePrintChoice({
       .then((r) => {
         setFiles(r.files ?? ['']);
         setFile(r.selected ?? '');
+        setDuplicate(r.duplicate === true);
       })
       .catch(() => setFiles(['']));
   }, [scope, coBook]);
@@ -177,17 +190,19 @@ export function SalePrintChoice({
         />{' '}
         HUID
       </label>
-      <button
-        type="button"
-        disabled={!vchNo}
-        onClick={() =>
-          printGate.open(
-            `/api/sales/${encodeURIComponent(vchNo)}/print?${scope}&file=${encodeURIComponent(file)}&huid=${huid ? 1 : 0}&format=html&copy=O`,
-          )
-        }
-      >
-        Print file
-      </button>
+      {!onSetup && (
+        <button
+          type="button"
+          disabled={!vchNo}
+          onClick={() =>
+            printGate.open(
+              `/api/sales/${encodeURIComponent(vchNo)}/print?${scope}&file=${encodeURIComponent(file)}&huid=${huid ? 1 : 0}&format=html&copy=O`,
+            )
+          }
+        >
+          Print file
+        </button>
+      )}
       {note && (
         <span role="status" className="muted">
           {note}

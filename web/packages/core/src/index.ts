@@ -429,6 +429,7 @@ export {
   saleLiteMrpRow,
   rowChangeSkipsWalk,
   saleKeepsHiddenMrp,
+  saleMrpPricesRow,
   saleLiteWalkedBlanks,
   saleMrpRowTotals,
   saleLiteWalksHiddenCells,

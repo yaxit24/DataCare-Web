@@ -262,7 +262,7 @@ const DAY = `${startYear}-06-15`;
     expect(await header(vchNo)).toMatchObject({ net: 12000, tax: 360, tot: 12360 });
   });
 
-  it('a company that shows the Mrp cell keeps the row as it came (the desktop gates the walk on COL_MAST)', async () => {
+  it('a company that shows the Mrp cell bills the row at its Mrp, the rate and amounts blank (TR_SALE.cs:11109-11165)', async () => {
     await showMrp('Y');
     try {
       const answer = await inject('GET', '/sales/entry-helps');
@@ -271,9 +271,17 @@ const DAY = `${startYear}-06-15`;
       const vchNo = await sell([
         tagLine('ORG00013', serial, 25000, { rate: 6000, labourType: 'fixed', labourFixed: 500 }),
       ]);
-      // Unchanged web pricing: 5 g x 6000 = 30000 item amount, the 500 labour, ITM_MRP kept.
+      // Not 5 g x 6000 + 500 labour = 30500: CommPassTotal sets Tot Amt to the Mrp and blanks cells 22, 23, 26, 27, 29.
       expect(await detail(vchNo)).toEqual([
-        expect.objectContaining({ rate: 6000, amt: 30000, lamt: 500, mrp: 25000, net: 30500 }),
+        expect.objectContaining({ rate: 0, amt: 0, lamt: 0, oth: 0, mrp: 25000, net: 25000 }),
+      ]);
+      expect(await header(vchNo)).toMatchObject({ net: 25000, tax: 750, tot: 25750 });
+      // A typed Mrp on a row without a tag, LDisc% 10: 25000 - 2500 = 22500.
+      const loose = await sell([
+        { itCode: 'ORGM', grossWt: 5, netWt: 5, rate: 6000, mrp: 25000, discountPct: 10 },
+      ]);
+      expect(await detail(loose)).toEqual([
+        expect.objectContaining({ rate: 0, amt: 0, lamt: 0, mrp: 25000, tot: 22500, net: 22500 }),
       ]);
     } finally {
       await showMrp('N');

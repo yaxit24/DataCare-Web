@@ -1547,12 +1547,13 @@ async function writeSaleTx(
       ? 0
       : round2s(grandWithTcs - paidNow - kasar - orderAdjust - creditNoteAdjust + cashPaidAmt);
   // TR_SALE.cs:19125-19150: with linked old metal the 00045 cash is the desktop's own figure, refused otherwise.
+  const otherTenders = round2s(cardAmt + chequeAmt + schemeAmt + creditNoteAdjust);
   const cashRefusal =
     linked &&
     linkedCashPartyRefusal({
       ...{ bookType: saleBookTypes.bookType, acCode: input.acCode, cashAmt, cashPaid: cashPaidAmt },
       ...{ oldAmt: round2s(num(linked.goldAmt) + num(linked.silverAmt)), total: grandWithTcs },
-      ...{ advance: orderAdjust, kasar, upi: upiAmt, digits: linked.cashDigits },
+      ...{ advance: orderAdjust, kasar, upi: upiAmt, digits: linked.cashDigits, otherTenders },
     });
   if (cashRefusal) throw new SaleValidationError(cashRefusal);
   // TR_SALE.cs:15071-15080: on a T book the cash party 00045 stores (and Sales_Ledr posts) CASH_AMT grossed up by the
@@ -1566,6 +1567,7 @@ async function writeSaleTx(
         total: grandWithTcs,
         advance: orderAdjust,
         kasar,
+        otherTenders: round2s(otherTenders + upiAmt),
       })
     : cashAmt;
   if (!isSalesQuotation && postedCash !== 0 && cashAmt === 0)

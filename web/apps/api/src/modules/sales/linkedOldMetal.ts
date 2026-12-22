@@ -1,4 +1,4 @@
-import { dotNetRoundDouble, round } from '@datacare/core';
+import { dotNetRoundDouble, round, walkInCashFigures } from '@datacare/core';
 
 /**
  * What the sale writer takes from its linked old-gold (URD) purchases (owner decision 2B). Kept apart from
@@ -41,7 +41,8 @@ export type LinkedSaleHook = (
  * SL_DATA.CASH_AMT on a sale with linked old metal (TR_SALE.cs:15067-15084). A non-T book, or a T book with a
  * named party, stores the typed cash. A T book with the cash party 00045 stores the cash grossed up by the old
  * amounts, rounded to the rupee (.NET Math.Round, half to even), when the old amounts are below the cash; otherwise
- * the bill total less the order advance and kasar. Sales_Ledr's cash pair posts this CASH_AMT (Ac_Ledr.cs cash legs
+ * the bill total less the order advance and kasar (the web also less the other tenders, which the desktop books twice:
+ * desktop-adaptations.md, "Cash party's Cash"). Sales_Ledr's cash pair posts this CASH_AMT (Ac_Ledr.cs cash legs
  * `A.CASH_AMT <> 0`), so the party's credit covers the old metal the purchase books against 00050.
  */
 export function linkedSaleCashAmount(p: {
@@ -52,10 +53,12 @@ export function linkedSaleCashAmount(p: {
   total: number;
   advance: number;
   kasar: number;
+  /** Card, cheque, UPI, scheme and credit notes: received outside the cash, so never booked as cash. */
+  otherTenders?: number;
 }): number {
   if (p.bookType !== 'T' || String(p.acCode).trim() !== '00045') return p.cashAmt;
   if (p.oldAmt < p.cashAmt) return dotNetRoundDouble(p.cashAmt + p.oldAmt, 0);
-  return round(p.total - p.advance - p.kasar, 2);
+  return round(p.total - p.advance - p.kasar - (p.otherTenders ?? 0), 2);
 }
 
 /**
@@ -74,13 +77,13 @@ export function linkedCashPartyRefusal(p: {
   advance: number;
   kasar: number;
   upi: number;
+  /** Card, cheque, scheme and credit notes (`walkInCashFigures` in core). */
+  otherTenders?: number;
   digits: 0 | 2;
 }): string | null {
   if (p.bookType !== 'T' || String(p.acCode).trim() !== '00045') return null;
-  const r = (v: number) => (p.digits === 2 ? round(v, 2) : dotNetRoundDouble(v, 0));
   const over = p.oldAmt > p.total;
-  const cash = over ? 0 : r(p.total - p.oldAmt - p.advance - p.kasar - p.upi);
-  const paid = over ? r(p.oldAmt - p.total) : 0;
+  const { cash, paid } = walkInCashFigures({ ...p, oldAmount: p.oldAmt });
   if (round(p.cashAmt, 2) === cash && round(p.cashPaid, 2) === paid) return null;
   return over
     ? `On a cash sale (00045) the old metal ${p.oldAmt.toFixed(2)} is above the bill ${p.total.toFixed(2)}: cash must be 0.00 and cash paid ${paid.toFixed(2)}`

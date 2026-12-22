@@ -2470,7 +2470,14 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Cash party's Cash.** For the cash party (`00045`, on a web company `WALKIN`) Cash is `Round(Tot Amt - old metal - advance
   - kasar - UPI, 0)`, written again over a typed one (`TR_SALE.cs:19125-19148`; `web/packages/core/src/saleBill.ts`
   `walkInCashFigures`). The desktop leaves a cheque, card, scheme or credit-note amount in that figure, so a card payment
-  would be booked as cash too; the web takes them off. The linked URD purchase keeps its own desktop figure.
+  would be booked as cash too; the web takes them off. Measured on the desktop (issue #480, question 17): a bill on
+  `00045` with a part card payment posts the full total as cash and the card on top, so the party ends in credit and the
+  cash book holds money that was never received. The architect decided on 22 Dec that the web does not copy it. The same
+  holds for a T-book bill with a linked URD purchase: its Cash, and the `CASH_AMT` it stores grossed up by the old metal,
+  are less the card, cheque, scheme and credit-note amounts (`web/apps/api/src/modules/sales/linkedOldMetal.ts`). The
+  bill print takes the same amounts and UPI off its "Cash Amount" row, where the file's `@Cashamt` leaves them in; a bill
+  moved over from the desktop with a card on `00045` therefore prints the cash less the card. Such a bill saved on the web
+  before this keeps its stored figures until it is saved again.
 - **Credit notes of a return book without a type.** The desktop help lists the returns of books whose `BOOK_TYPE` is the sale
   book's (F for an estimate, `TR_SALE.cs:6529-6540`). The web's own Sales Return book `SRT` was provisioned without a type
   while its Sales book is a T book, so a return book without a type offers its notes to every sale book. The server looks
