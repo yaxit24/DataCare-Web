@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { seedApprovalTag } from './approvalHelpers.mjs';
+import { deleteSale } from './inventoryFlows.mjs';
 
 /**
  * The Sales rows of docs/parity/functions/sales.md closed by WP-FX12: the item row (SAL-012, 024 to 030, 040, 195, 202),
@@ -44,6 +45,12 @@ export function salesInvoiceFx12Cases(h) {
     const response = await h.save(page);
     assert.equal(response.status(), 201, await response.text());
     return String((await response.json()).vchNo).padStart(5, '0');
+  };
+  /** The bills of these cases go again, so the modules after this one find the loose gold stock they count on. */
+  const remove = async (page, vchNo) => {
+    page.removeAllListeners('dialog');
+    page.on('dialog', (dialog) => void dialog.accept());
+    await deleteSale(page, vchNo);
   };
   const dialogs = (page) => {
     const seen = [];
@@ -108,6 +115,7 @@ export function salesInvoiceFx12Cases(h) {
           vchNo,
         );
         assert.deepEqual(line, { rate: 6000, amt: 60000, nwt: 10, net: 62375 });
+        await remove(page, vchNo);
         return {
           observation: `Total row ${JSON.stringify(row)}; saved ${JSON.stringify(line)}`,
           expected: { rate: 6000, amt: 60000, net: 62375 },
@@ -232,6 +240,7 @@ export function salesInvoiceFx12Cases(h) {
               'This Row Record will Removed permantley ?',
               'Record Is Deleted....',
             ]);
+            await remove(page, vchNo);
             return {
               observation: `saved ${JSON.stringify(rows)}; Ctrl+D said ${JSON.stringify(seen)}`,
               expected: { rate: 6004.37, net: 55000 },
@@ -299,6 +308,7 @@ export function salesInvoiceFx12Cases(h) {
           vchNo,
         );
         assert.deepEqual(rows, [{ ac: PARTIES.bank.code, type: 'NEWTYPE12', amt: 1500 }]);
+        await remove(page, vchNo);
         return {
           observation: `UPI rows ${JSON.stringify(rows)}`,
           expected: { amt: 1500 },
@@ -369,6 +379,7 @@ export function salesInvoiceFx12Cases(h) {
             rows.map((r) => [r.book, r.no, r.amt]),
             orders,
           );
+          await remove(page, vchNo);
           return {
             observation: `SL_ORD_ADJ ${JSON.stringify(rows)}`,
             expected: { adv: 5000 },
@@ -438,6 +449,8 @@ export function salesInvoiceFx12Cases(h) {
           // Rate 6,000: net 62,375 x 3% = 1,871.25.
           await box(page, 'Rate line 1').fill('6000');
           await becomes(page, () => tax.inputValue(), '1871.25');
+          await remove(page, second);
+          await remove(page, vchNo);
           return {
             observation: `Balance Due 4,767.27 on the screen; saved ${JSON.stringify(stored)}`,
             expected: { os: 4767.27, days: 15 },

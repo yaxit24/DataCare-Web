@@ -406,8 +406,22 @@ export function stockEntryTimeRoutesSuite(
         book: 'SL',
         area: 'sales',
         sources: extra.oldGold ? ['SL_DETL', 'SL_PR_DETL'] : ['SL_DETL'],
-        create: async (vchDate = DAY) =>
-          no5((await ok(201, call('POST', '/sales', saleBody({ vchDate, ...extra })))).vchNo),
+        // New in-bill old gold needs a book that is not T (TR_SALE.cs:18843-18847); a stored bill keeps its rows.
+        create: async (vchDate = DAY) => {
+          const bookType = (type: string) =>
+            exec(
+              `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_BOOK"='SL'`,
+              type,
+            );
+          if (extra.oldGold) await bookType('M');
+          try {
+            return no5(
+              (await ok(201, call('POST', '/sales', saleBody({ vchDate, ...extra })))).vchNo,
+            );
+          } finally {
+            if (extra.oldGold) await bookType('T');
+          }
+        },
         reopen: (vchNo) =>
           ok(200, call('GET', `/sales/${vchNo}?coBook=SL&coYear=${YEAR}&lcCode=${LC}`)),
         save: async (vchNo, view, vchDate) =>

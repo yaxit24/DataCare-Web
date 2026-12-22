@@ -1322,8 +1322,16 @@ export const tagOpening = {
         const tagCell = page.locator('[data-grid-row="0"][data-grid-column="1"] input').first();
         await tagCell.fill(tagNo);
         await tagCell.locator('xpath=..').getByText(tagNo, { exact: true }).first().waitFor();
-        await tagCell.press('Enter');
-        await page.locator('[data-grid-row="0"][data-grid-column="2"] input').first().fill('1');
+        await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === '/api/sales/tag-scan'),
+          tagCell.press('Enter'),
+        ]);
+        // The scan fills Pcs, which a tagged row locks (SAL-029, TR_SALE.cs:9244-9246).
+        await page.waitForFunction(
+          () =>
+            document.querySelector('[data-grid-row="0"][data-grid-column="2"] input')?.value ===
+            '1',
+        );
         await page.locator('[data-grid-row="0"][data-grid-column="6"] input').first().fill('6000');
         const [sale] = await Promise.all([
           page.waitForResponse(

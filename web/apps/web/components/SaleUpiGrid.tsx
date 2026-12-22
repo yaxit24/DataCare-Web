@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { get } from '../lib/api';
 import type { HelpColumn } from '../lib/msHelp';
 import { useRowGrid } from '../lib/rowGridKeys';
@@ -55,7 +56,9 @@ export function SaleUpiGrid({
   const set = (i: number, patch: Partial<UpiRow>) =>
     onChange((now) => now.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const addRow = () =>
-    onChange((now) => [...now, { acCode: '', acName: '', type: '', upiId: '', amount: '' }]);
+    flushSync(() =>
+      onChange((now) => [...now, { acCode: '', acName: '', type: '', upiId: '', amount: '' }]),
+    );
   /** The AC_MAST name of the row's code (:6962-6963); false when the code is no account. */
   const fillName = async (i: number): Promise<boolean> => {
     const code = latest.current[i]?.acCode.trim() ?? '';

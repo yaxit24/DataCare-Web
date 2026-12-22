@@ -20,18 +20,13 @@ export function useRowGrid(name: string) {
   const gridCell = (row: number, column: number) => ({
     'data-row-cell': `${name}-${row}-${column}`,
   });
+  /** The cell must be drawn: a grid adds its row under `flushSync`, so no later move takes the cursor from the operator. */
   const focusCell = (row: number, column: number) => {
-    let tries = 0;
-    const go = () => {
-      const input = root.current?.querySelector<HTMLInputElement>(
-        `[data-row-cell="${name}-${row}-${column}"] input`,
-      );
-      if (input) {
-        input.focus();
-        input.select();
-      } else if (tries++ < 10) window.requestAnimationFrame(go); // a new row is drawn on the next frame
-    };
-    go();
+    const input = root.current?.querySelector<HTMLInputElement>(
+      `[data-row-cell="${name}-${row}-${column}"] input`,
+    );
+    input?.focus();
+    input?.select();
   };
   const onKeyDownCapture = (event: KeyboardEvent<HTMLElement>, on: RowGridActions) => {
     const target = event.target as HTMLElement;

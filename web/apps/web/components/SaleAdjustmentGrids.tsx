@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { get, ApiError } from '../lib/api';
 import { useRowGrid } from '../lib/rowGridKeys';
 import {
@@ -32,7 +33,7 @@ export function SaleCreditNoteGrid({
   const grid = useRowGrid('crnt');
   const set = (i: number, patch: Partial<CreditNoteRow>) =>
     onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const addRow = () => onChange([...rows, { crntNo: '', amount: '', rest: {} }]);
+  const addRow = () => flushSync(() => onChange([...rows, { crntNo: '', amount: '', rest: {} }]));
   const onEnter = (i: number, column: number): boolean | void => {
     if (column === 1) {
       if (rows[i]!.crntNo.trim()) return false; // the lookup resolves the number
@@ -128,7 +129,9 @@ export function SaleOrderGrid({
     return !duplicate;
   };
   const addRow = () =>
-    onChange([...latest.current, { ordNo: '', ordBook: '', amount: '', rest: {} }]);
+    flushSync(() =>
+      onChange([...latest.current, { ordNo: '', ordBook: '', amount: '', rest: {} }]),
+    );
   const pending = async (): Promise<PendingOrder[]> => {
     try {
       return await get<PendingOrder[]>('/sales/pending-orders');

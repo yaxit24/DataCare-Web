@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { get } from '../lib/api';
 import { atTextEnd, atTextStart } from '../lib/gridCaret';
 import { oldGoldRowAmount } from '../lib/lineRecalc';
@@ -81,20 +82,15 @@ export function SaleOldGoldGrid({
   const setOg = (i: number, k: keyof OgRow, v: string) =>
     change(i, (r) => editOldGoldRow(r, k, v, todayRates));
   const focusCell = (row: number, key: Column['key']) => {
-    let tries = 0;
-    const go = () => {
-      const input = table.current?.querySelector<HTMLInputElement>(
-        `[data-og-row="${row}"][data-og-key="${key}"] input`,
-      );
-      if (input) {
-        input.focus();
-        input.select();
-      } else if (tries++ < 10) window.requestAnimationFrame(go);
-    };
-    go();
+    const input = table.current?.querySelector<HTMLInputElement>(
+      `[data-og-row="${row}"][data-og-key="${key}"] input`,
+    );
+    input?.focus();
+    input?.select();
   };
+  /** The new row is drawn before the cursor goes to it: a later move would take the cursor from a cell entered meanwhile. */
   const addRow = () => {
-    setOgRows((rs) => [...rs, ogBlank()]);
+    flushSync(() => setOgRows((rs) => [...rs, ogBlank()]));
     focusCell(ogRows.length, 'itCode');
   };
   /** Ctrl+D asks, then clears the row (:7467-7481); an empty row is not saved. */
