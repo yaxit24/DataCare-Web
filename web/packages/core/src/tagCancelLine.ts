@@ -326,9 +326,19 @@ export function tagCancelRecompute(
  * - labour = pcs × labour rate when there is a labour rate; net = item amount + labour when that is non-zero.
  * Cells the formula does not reach keep their value, as the grid does.
  */
-export function tagCancelStone(input: TagCancelStoneCells): TagCancelStoneCells {
+export function tagCancelStone(
+  input: TagCancelStoneCells,
+  options: {
+    /**
+     * TR_APR_ISU's stone grid (`CommPassTotal_Idtl`, TR_APR_ISU.cs:2902-2951) is this routine without the first line: a
+     * Weight fills an empty KrWt, but a KrWt never fills the Weight.
+     */
+    weightFromKarigar?: boolean;
+  } = {},
+): TagCancelStoneCells {
   const s: TagCancelStoneCells = { ...input };
-  if (n(s.karigarWt) !== 0 && n(s.grossWt) === 0) s.grossWt = f3(n(s.karigarWt));
+  if (options.weightFromKarigar !== false && n(s.karigarWt) !== 0 && n(s.grossWt) === 0)
+    s.grossWt = f3(n(s.karigarWt));
   if (n(s.grossWt) !== 0 && n(s.karigarWt) === 0) s.karigarWt = f3(n(s.grossWt));
   s.conWt = n(s.grossWt) !== 0 && n(s.conPct) !== 0 ? f3(n(s.grossWt) * n(s.conPct)) : 0;
   s.karigarConWt = n(s.karigarWt) !== 0 && n(s.conPct) !== 0 ? f3(n(s.karigarWt) * n(s.conPct)) : 0;

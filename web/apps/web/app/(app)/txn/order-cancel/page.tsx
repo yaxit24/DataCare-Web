@@ -33,9 +33,34 @@ import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { OrderCancelF1List, type F1Row } from '../../../../components/OrderCancelF1List';
 import { todayLocal } from '../../../../lib/localDate';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { resolveGridKey } from '../../../../components/GridKeyboard';
+import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
+import { useVoucherDelete } from '../../../../lib/cashBankDelete';
+import { DELETE_QUESTION } from '../../../../lib/cashBankEntry';
+import { companyFlag, useCompanySettings } from '../../../../lib/companySettings';
+import { usePrintGate } from '../../../../lib/formRights';
+import { atTextEnd, atTextStart } from '../../../../lib/gridCaret';
+import { renumberNotice } from '../../../../lib/voucherRenumber';
+import { closeZoomed, openedByZoom } from '../../../../lib/voucherZoom';
 
 /** Desktop "Order Cancel" opens TR_SL_ORD_ADJ with `CurBookHelp('ORDER CANCEL')` (MDI_FORM.cs:8628-8639). */
 const ORDER_CANCEL_MAIN_BOOKS = ['ORDER CANCEL'];
+
+/** The desktop form's name in the user rights (MDI_FORM.cs:8628-8639). */
+const FORM = 'Order Cancel';
+/** The cells of a grid row in the order the arrow keys walk them (MSG columns 1-10). */
+const COLUMNS = [
+  'ord',
+  'ac',
+  'name',
+  'desc',
+  'ordamt',
+  'adj',
+  'kasar',
+  'paid',
+  'paidac',
+  'paidname',
+];
 
 const weekday = (iso: string) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long' }) : '';
@@ -59,6 +84,9 @@ const errorText = (e: unknown, fallback: string) =>
  * (:2447); a new row's PaiidAc is the book's cash account (:2255-2263). The tag grid below lists the tags the picked
  * orders hold; Save puts them back in stock.
  */
+/** `emptied`: an opened voucher was saved with every row taken off and is deleted. */
+type SaveAnswer = { vchNo: number; emptied?: boolean };
+
 export default function OrderCancelPage() {
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
@@ -67,7 +95,11 @@ export default function OrderCancelPage() {
   const [vchTime, setVchTime] = useState(clock());
   const [empCode, setEmpCode] = useState('');
   const [empName, setEmpName] = useState('');
-  const [defaults, setDefaults] = useState({ paidAc: '', paidAcName: '' });
+  const [defaults, setDefaults] = useState<{
+    paidAc: string;
+    paidAcName: string;
+    employee?: { empCode: string; empName: string } | null;
+  }>({ paidAc: '', paidAcName: '' });
   const blankRow = useCallback(
     (): Row => ({
       ordNo: '',
@@ -99,7 +131,16 @@ export default function OrderCancelPage() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [openedTotal, setOpenedTotal] = useState(0);
+  // What Delete checks before it asks (:3733-3741), and the hidden number (lblBook_DoubleClick, :4146-4149).
+  const [saved, setSaved] = useState({ lockDate: '', userDelete: false, hiddenNo: '' });
+  const [showHidden, setShowHidden] = useState(false);
+  const [printMenu, setPrintMenu] = useState('');
+  const deletes = useVoucherDelete(FORM, '/order-cancel', coBook);
+  const printGate = usePrintGate(FORM, setErr);
+  const companyValues = useCompanySettings();
   const grid = useRef<HTMLTableSectionElement | null>(null);
+  const loadedRef = useRef('');
+  loadedRef.current = loadedVch;
   // N52: one Idempotency-Key per draft, so a replayed save answers the first one instead of refunding twice.
   const command = useIdempotencyKey();
 
@@ -111,12 +152,21 @@ export default function OrderCancelPage() {
     paid: r2(rows.reduce((s, r) => s + paidOf(r), 0)),
   };
   const filled = rows.filter((r) => r.ordNo.trim());
-  const canSave = !!coBook && filled.length > 0;
+  // Tags alone are a voucher too (:3589-3671), and an opened voucher saved with nothing left is deleted (:3506-3671).
+  const canSave =
+    !!coBook && (filled.length > 0 || tags.some((t) => !isBlankTag(t)) || !!loadedVch);
 
   useEffect(() => {
     if (!coBook) return;
-    get<{ paidAc: string; paidAcName: string }>(`/order-cancel/defaults?${bookQuery}`)
-      .then(setDefaults)
+    get<typeof defaults>(`/order-cancel/defaults?${bookQuery}`)
+      .then((d) => {
+        setDefaults(d);
+        // EMP_AS_USER (:3152-3156): a new voucher opens with the user's own employee.
+        if (d.employee && !loadedRef.current) {
+          setEmpCode((code) => code || d.employee!.empCode);
+          setEmpName((name) => name || d.employee!.empName);
+        }
+      })
       .catch(() => setDefaults({ paidAc: '', paidAcName: '' }));
   }, [coBook, bookQuery]);
   useEffect(() => {
@@ -147,6 +197,14 @@ export default function OrderCancelPage() {
   const setRow = (i: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
+  /** The cursor in Vch No with the number selected; an open print choice keeps it until it closes (:3683). */
+  const focusNumber = () => {
+    if (document.querySelector('[role="dialog"]')) return;
+    const box = document.getElementById('order-cancel-vch-no') as HTMLInputElement | null;
+    box?.focus();
+    box?.select();
+  };
+
   function resetForm() {
     setLoadedVch('');
     setVersion('');
@@ -157,18 +215,15 @@ export default function OrderCancelPage() {
     setVchTime(clock());
     setActiveRow(0);
     setF1(null);
-    setEmpCode('');
-    setEmpName('');
+    setEmpCode(defaults.employee?.empCode ?? '');
+    setEmpName(defaults.employee?.empName ?? '');
+    setShowHidden(false);
     setHelpRow(null);
     setErr('');
     setOpenedTotal(0);
     // CLEAR_DATA ends in tVchNo.Focus() (TR_SL_ORD_ADJ.cs:3181): after a save, Delete or New the cursor is in Vch No; the
     // next number is selected when it lands (useSaleNextNumber).
-    requestAnimationFrame(() => {
-      const box = document.getElementById('order-cancel-vch-no') as HTMLInputElement | null;
-      box?.focus();
-      box?.select();
-    });
+    requestAnimationFrame(focusNumber);
   }
 
   async function openHelp(i: number) {
@@ -241,6 +296,25 @@ export default function OrderCancelPage() {
       void openHelp(i);
       return;
     }
+    if (e.key.startsWith('Arrow')) {
+      // :2777-2842: the arrows walk the cells; inside a text the caret goes to its end first.
+      const move = resolveGridKey({
+        key: e.key,
+        row: i,
+        column: COLUMNS.indexOf(column),
+        rowCount: rows.length,
+        columnCount: COLUMNS.length,
+        ctrlKey: e.ctrlKey,
+        altKey: e.altKey,
+        shiftKey: e.shiftKey,
+        atHorizontalStart: atTextStart(e.target),
+        atHorizontalEnd: atTextEnd(e.target),
+      });
+      if (move.type !== 'move') return;
+      e.preventDefault();
+      focusCell(move.row, COLUMNS[move.column]!);
+      return;
+    }
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const row = rows[i]!;
@@ -270,6 +344,11 @@ export default function OrderCancelPage() {
       setLoadedVch(no);
       setVoucherLookup(no);
       setVersion(String(d.version ?? ''));
+      setSaved({
+        lockDate: String(d.lockDate ?? ''),
+        userDelete: d.userDelete === true,
+        hiddenNo: String(d.hiddenVoucherNo ?? ''),
+      });
       const loaded: Row[] = (d.rows ?? []).map((r: any) => ({
         ordNo: String(r.ordNo ?? ''),
         ordYear: String(r.ordYear ?? ''),
@@ -343,6 +422,8 @@ export default function OrderCancelPage() {
           ordNo: r.ordNo.trim(),
           ...(r.ordYear ? { ordYear: r.ordYear } : {}),
           ...(r.ordBook ? { ordBook: r.ordBook } : {}),
+          // What the operator saw as open: an AdjAmt above it is taken only while that still holds.
+          ...(r.acCode ? { ordAmt: r2(r.ordAmt) } : {}),
           adjAmt: r2(n(r.adjAmt)),
           kasarAmt: r2(n(r.kasarAmt)),
           paidAmt: paidOf(r),
@@ -361,15 +442,30 @@ export default function OrderCancelPage() {
             srNo: t.srNo,
           })),
       };
-      const saved = loadedVch
-        ? await put<{ vchNo: number }>(`/order-cancel/${encodeURIComponent(loadedVch)}`, body)
-        : await postCommand<{ vchNo: number }>('/order-cancel', body, command.key);
+      const answer = loadedVch
+        ? await put<SaveAnswer>(`/order-cancel/${encodeURIComponent(loadedVch)}`, body)
+        : await postCommand<SaveAnswer>('/order-cancel', body, command.key);
       if (!loadedVch) command.renew();
-      const no = String(saved.vchNo).padStart(5, '0');
+      const no = String(answer.vchNo).padStart(5, '0');
+      // Opened from a report, the form closes after the save (:3672-3677).
+      if (openedByZoom()) return closeZoomed(router);
+      const renumbered = loadedVch ? null : renumberNotice(voucherLookup, no, 'changed');
+      const tagsOnly = !filled.length;
       resetForm();
-      next.clear(saved.vchNo);
+      next.clear(answer.vchNo);
+      if (answer.emptied) {
+        setNotice(`Order Cancel #${answer.vchNo} was saved without rows and is deleted.`);
+        return;
+      }
+      setNotice(
+        `${loadedVch ? 'Updated' : 'Posted'} — Order Cancel #${answer.vchNo}${renumbered ? `. ${renumbered}` : ''}`,
+      );
+      // OrderCancelVch prints the order rows (:3812); a voucher of tags alone has nothing to print.
+      if (tagsOnly) return;
       setSavedVch(no);
-      setNotice(`${loadedVch ? 'Updated' : 'Posted'} — Order Cancel #${saved.vchNo}`);
+      // BtnPrint_Click after the save (:3683, :3794-3848).
+      if (printGate.canPrint) setPrintMenu(no);
+      else setErr('You Have No Print Rights.....');
     } catch (e) {
       setErr(errorText(e, 'failed'));
     } finally {
@@ -378,8 +474,11 @@ export default function OrderCancelPage() {
   }
 
   async function removeVoucher() {
-    // BtnDelete_Click (:3741, :3753).
-    if (!loadedVch || !window.confirm('Are You Sure To Delete This Voucher now?')) return;
+    // BtnDelete_Click: the lock date and the right first (:3733-3741), then the question, then the result (:3753).
+    if (!loadedVch) return;
+    const refused = deletes.refusal({ ...saved, vchDate });
+    if (refused) return setErr(refused);
+    if (!window.confirm(DELETE_QUESTION)) return;
     setBusy(true);
     setErr('');
     try {
@@ -389,18 +488,26 @@ export default function OrderCancelPage() {
       resetForm();
       setNotice('Delete Success.');
     } catch (e) {
-      setErr(errorText(e, 'delete failed'));
+      setErr(deletes.errorText(e));
     } finally {
       setBusy(false);
     }
   }
 
-  /** TR_SL_ORD_ADJ_KeyDown (:3758-3790): Esc closes the form when the totals are what it opened with. */
+  /**
+   * TR_SL_ORD_ADJ_KeyDown (:3758-3790): Esc goes from the order grid to the last row of the tag grid, from there to
+   * Employee, and closes the form when the totals are what it opened with.
+   */
   function onScreenKeyDown(event: ScreenKeyEvent) {
     if (event.defaultPrevented || event.key !== 'Escape') return;
     const target = event.target as HTMLElement;
     if (target.closest?.('[data-lookup-open="true"]')) return;
     if (target.closest?.('[data-cell]')) {
+      event.preventDefault();
+      document.getElementById(`order-cancel-tag-${tags.length}`)?.focus();
+      return;
+    }
+    if (target.id?.startsWith('order-cancel-tag-')) {
       event.preventDefault();
       document.getElementById('order-cancel-emp')?.querySelector('input')?.focus();
       return;
@@ -416,7 +523,10 @@ export default function OrderCancelPage() {
 
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
-      <h1>Order Cancel</h1>
+      <h1 onDoubleClick={() => setShowHidden(true)}>Order Cancel</h1>
+      {showHidden && saved.hiddenNo && loadedVch && (
+        <span className="muted">Hidden No {saved.hiddenNo}</span>
+      )}
       <form onSubmit={submit}>
         <div className="panel">
           <div className="row">
@@ -592,7 +702,9 @@ export default function OrderCancelPage() {
             saving={busy}
             saveDisabled={!canSave}
             saveLabel={loadedVch ? `Update #${loadedVch}` : 'Save'}
-            onPrint={loadedVch ? () => openDocument(printHref(loadedVch)) : undefined}
+            onPrint={
+              loadedVch && filled.length ? () => openDocument(printHref(loadedVch)) : undefined
+            }
             onCancel={resetForm}
             onDelete={loadedVch ? () => void removeVoucher() : undefined}
             onExit={() => router.back()}
@@ -617,6 +729,18 @@ export default function OrderCancelPage() {
             </>
           )}
         </div>
+      )}
+      {printMenu && (
+        <SaleReturnPrintMenu
+          duplicate={companyFlag(companyValues, 'DUP_PRINT', 'N')}
+          onPrint={(copy) =>
+            printGate.open(`${printHref(printMenu)}${copy ? `&copy=${copy}` : ''}`)
+          }
+          onExit={() => {
+            setPrintMenu('');
+            requestAnimationFrame(focusNumber);
+          }}
+        />
       )}
       {f1 && <OrderCancelF1List rows={f1} onLoad={(vchNo) => void loadVoucher(vchNo)} />}
       {coBook && (

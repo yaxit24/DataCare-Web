@@ -14,6 +14,9 @@ export const APPROVAL_ISSUE_ROUTES = [
   'GET /tour/image',
   // B249: the tag pick's ItRate from the rate master (TR_APR_ISU.cs:5073-5111).
   'GET /tour/tag-rate',
+  // The grids' column setup and the user's employee (:3287-3311, :5754-5758), and F1 in the Design cell (:4403-4473).
+  'GET /tour/entry-helps',
+  'GET /tour/design-help',
 ] as const;
 
 export const APPROVAL_RETURN_ROUTES = [
@@ -31,6 +34,8 @@ export const APPROVAL_RETURN_ROUTES = [
   'GET /tour/return/pending-tags',
   'POST /tour/return/excel',
   'GET /tour/return/image',
+  'GET /tour/return/entry-helps',
+  'GET /tour/return/design-help',
 ] as const;
 
 /** AprBill needs the selected menu's print right (TR_APR_ISU.cs:6712-6717), and so does btnExel (:8197-8199). */

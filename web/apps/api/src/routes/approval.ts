@@ -20,6 +20,7 @@ import {
   approvalVoucherList,
   pendingApprovalIssues,
 } from '../modules/tour/approvalHelp.js';
+import { approvalDesignHelp, approvalEntryHelps } from '../modules/tour/approvalEntry.js';
 import { readApprovalTagRate } from '../modules/tour/approvalTagRate.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
 import { formatVoucherNo, type VoucherScope } from '../modules/vouchers/numbering.js';
@@ -59,7 +60,8 @@ const STONE_SCHEMA = {
   required: ['itCode'],
   properties: {
     isrNo: STABLE_SERIAL,
-    itCode: { type: 'string', minLength: 1, maxLength: 5 },
+    // An empty item is refused by the save, which names its line (approvalTypes.ts).
+    itCode: text(5),
     dmCode: text(8),
     dmName: text(50),
     dmSize: text(20),
@@ -100,7 +102,10 @@ const LINE_SCHEMA = {
     oldSrNo: STABLE_SERIAL,
     origSrNo: STABLE_SERIAL,
     vchSrno: SERIAL,
-    itCode: { type: 'string', minLength: 1, maxLength: 5 },
+    // An empty item is refused by the save, which names its line (approvalTypes.ts).
+    itCode: text(5),
+    // The saved voucher's row carries its item's name; a request may echo it, the save ignores it.
+    itName: text(150),
     tagNo: text(15),
     pcs: PCS,
     grossWt: WEIGHT,
@@ -171,7 +176,8 @@ const COMMON_PROPERTIES = {
   empCode: { type: 'string', maxLength: 3 },
   vchDesc: { type: 'string', maxLength: 255 },
   expectedVersion: { type: 'string', pattern: '^[0-9a-f]{64}$' },
-  lines: { type: 'array', minItems: 1, maxItems: 200, items: LINE_SCHEMA },
+  // No lines: an opened voucher saved with every row taken off (TR_APR_ISU.cs:6101-6142); a new voucher refuses them.
+  lines: { type: 'array', minItems: 0, maxItems: 200, items: LINE_SCHEMA },
 } as const;
 const ISSUE_SCHEMA = {
   type: 'object',
@@ -246,6 +252,7 @@ const TAG_RATE_QUERY = {
     vchDate: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
     rateType: { type: 'string', maxLength: 1 },
     rowMrp: { type: 'string', pattern: '^-?[0-9]{0,12}(\\.[0-9]{0,4})?$' },
+    partyAc: { type: 'string', maxLength: 8 },
   },
 } as const;
 const IMAGE_QUERY = {
@@ -269,6 +276,12 @@ const EXPORT_SCHEMA = {
     coBook: { type: 'string', minLength: 1, maxLength: 3 },
     lines: { type: 'array', minItems: 0, maxItems: 200, items: LINE_SCHEMA },
   },
+} as const;
+const DESIGN_QUERY = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['coBook', 'itCode'],
+  properties: { ...BOOK_QUERY.properties, itCode: { type: 'string', maxLength: 5 } },
 } as const;
 const DELETE_QUERY = {
   type: 'object',
@@ -396,7 +409,9 @@ export function registerApprovalRoutes(app: FastifyInstance, h: ApprovalRouteHel
   });
   app.put('/tour/:vchNo', bodyRoute(auth, ISSUE_SCHEMA), async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
-    return run(reply, 200, () => editTour(prisma, issueInput(req), no(req)));
+    return run(reply, 200, () =>
+      editTour(prisma, { ...issueInput(req), mainUser: mainUserOf(req) }, no(req)),
+    );
   });
   app.delete('/tour/:vchNo', paramRoute(auth, DELETE_QUERY), async (req, reply) => {
     if (!guard(req, reply, 'delete')) return;
@@ -426,7 +441,9 @@ export function registerApprovalRoutes(app: FastifyInstance, h: ApprovalRouteHel
   });
   app.put('/tour/return/:vchNo', bodyRoute(auth, RETURN_SCHEMA), async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
-    return run(reply, 200, () => editTourReturn(prisma, returnInput(req), no(req)));
+    return run(reply, 200, () =>
+      editTourReturn(prisma, { ...returnInput(req), mainUser: mainUserOf(req) }, no(req)),
+    );
   });
   app.delete('/tour/return/:vchNo', paramRoute(auth, DELETE_QUERY), async (req, reply) => {
     if (!guard(req, reply, 'delete')) return;
@@ -473,6 +490,25 @@ export function registerApprovalRoutes(app: FastifyInstance, h: ApprovalRouteHel
   app.get('/tour/:vchNo/print', paramRoute(auth, PRINT_QUERY), print('issue'));
   app.get('/tour/return/:vchNo/print', paramRoute(auth, PRINT_QUERY), print('return'));
 
+  // The grids' column setup and the user's employee (TR_APR_ISU.cs:2505-2523, :3287-3311, :5754-5758), and F1 in the
+  // Design cell (:4403-4473), for each menu under its own right.
+  const entryHelps = (kind: 'issue' | 'return') => (req: FastifyRequest, reply: FastifyReply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => approvalEntryHelps(prisma, scopeOf(req), kind, mainUserOf(req)));
+  };
+  const designHelp = (kind: 'issue' | 'return') => (req: FastifyRequest, reply: FastifyReply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () =>
+      approvalDesignHelp(prisma, scopeOf(req), kind, String((req.query as any).itCode ?? '')),
+    );
+  };
+  const bookQuery = { ...auth, schema: { querystring: BOOK_QUERY } };
+  const designQuery = { ...auth, schema: { querystring: DESIGN_QUERY } };
+  app.get('/tour/entry-helps', bookQuery, entryHelps('issue'));
+  app.get('/tour/return/entry-helps', bookQuery, entryHelps('return'));
+  app.get('/tour/design-help', designQuery, designHelp('issue'));
+  app.get('/tour/return/design-help', designQuery, designHelp('return'));
+
   // B249: the ItRate a tag pick takes from the rate master (TR_APR_ISU.cs:5073-5111, approvalTagRate.ts).
   app.get(
     '/tour/tag-rate',
@@ -487,6 +523,7 @@ export function registerApprovalRoutes(app: FastifyInstance, h: ApprovalRouteHel
           vchDate: q.vchDate ?? '',
           rateType: q.rateType,
           rowMrp: q.rowMrp,
+          partyAc: q.partyAc,
         }),
       );
     },

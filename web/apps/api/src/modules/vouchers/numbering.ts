@@ -98,6 +98,9 @@ async function numberingTables(tx: any, s: VoucherScope): Promise<string[]> {
     if (mainBooks[0] === 'STOCK ADJUST' && !tables.includes('MAIN_STOCK')) {
       tables.push('MAIN_STOCK');
     }
+    // An Order Cancel voucher of tags alone has no SL_ORD_ADJ row, so the desktop's next number reads APR_DETL too
+    // (CLEAR_DATA, TR_SL_ORD_ADJ.cs: MAX(VCH_NO) over SL_ORD_ADJ UNION ALL APR_DETL).
+    if (mainBooks[0] === 'ORDER CANCEL' && !tables.includes('APR_DETL')) tables.push('APR_DETL');
     // Every cash and bank book is numbered from CASH_DATA (TR_CASH.cs:2674, :2968; MS_UPDATE.cs:7821). Payments the
     // web saved in PAY_DATA before they moved there keep their numbers occupied.
     if (CASH_BOOK_FAMILIES.has(mainBooks[0] ?? '')) {

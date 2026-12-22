@@ -402,6 +402,8 @@ export interface SubDetailGridProps {
   confirmRemove?: (proceed: () => void) => void;
   /** A row picked in a coded cell's list or help, for a form whose item fills other cells (TR_PURC.cs:5589-5601). */
   onCodePick?: (rowIndex: number, field: SubDetailField, picked: LookupRow) => void;
+  /** The company's own headers of the grid's columns (COL_MAST COL_NEW_NAME); the cells keep their desktop names. */
+  titles?: Partial<Record<SubDetailField, string>>;
   /** Test-id prefix for the grid's inputs. */
   testId?: string;
 }
@@ -417,6 +419,7 @@ export default function SubDetailGrid({
   onRowRemoved,
   confirmRemove,
   onCodePick,
+  titles,
   testId,
 }: SubDetailGridProps) {
   const remove = (index: number) => {
@@ -456,7 +459,7 @@ export default function SubDetailGrid({
                 className={SUB_DETAIL_COLUMNS[field].numeric ? 'num' : undefined}
                 style={{ width: SUB_DETAIL_COLUMNS[field].width }}
               >
-                {SUB_DETAIL_COLUMNS[field].label}
+                {titles?.[field] ?? SUB_DETAIL_COLUMNS[field].label}
               </th>
             ))}
             <th />
