@@ -1302,15 +1302,15 @@ export const sharedLookup = {
         await box.press('F1');
         const help = page.getByTestId('lookup-help');
         await help.waitFor();
-        const titles = (await help.getByRole('columnheader').allTextContents()).map((h) =>
-          h.replace(/[^A-Za-z]/g, ''),
-        );
-        assert.deepEqual(titles, ['AcName', 'AcCode']);
         const [{ n }] = await ctx.rows(
           `SELECT count(*)::int n FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND btrim("AC_GR") IN ('02','22','03','23')`,
         );
         assert(n > 0, 'the company has bank accounts');
         await helpCount(page, n);
+        const titles = (await help.getByRole('columnheader').allTextContents()).map((h) =>
+          h.replace(/[^A-Za-z]/g, ''),
+        );
+        assert.deepEqual(titles, ['AcName', 'AcCode']);
         return { observation: `${n} accounts: ${titles.join(',')}`, expected: { rows: n } };
       },
     ),
