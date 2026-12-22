@@ -446,3 +446,4 @@ export {
   walkInCashFigures,
   type WalkInCashInput,
 } from './saleBill.js';
+export { nextGridSort, sortGridRows, type GridSort } from './gridSort.js';

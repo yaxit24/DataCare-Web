@@ -1263,6 +1263,7 @@ const PRINT_ROUTES = new Set<string>([
 ]);
 
 const UPDATE_POST_ROUTES = new Set([
+  'POST /reports/tag-stock/adjust', // BtnAdjust and F1 of RP_TAG rewrite saved voucher lines
   'POST /sales/print-files/default',
   'POST /wholesale-sales/print-files/default',
   'POST /rate-cut/print-files/default',

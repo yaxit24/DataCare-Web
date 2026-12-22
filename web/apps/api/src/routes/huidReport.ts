@@ -14,6 +14,7 @@ import {
   pcsText,
   type HuidTagReport,
 } from '../modules/reports/huidTagReport.js';
+import { gridSortOf, sortedReport } from '../modules/reports/gridSortQuery.js';
 import { toCsv } from '../modules/reports/reportCsv.js';
 import { renderXlsx, type XlsxColumn, type XlsxSheet } from '../modules/reports/xlsx.js';
 
@@ -62,6 +63,9 @@ export interface HuidReportRouteHelpers {
 }
 
 const HUID_FORM = 'Reports/HuId Report';
+
+/** The number columns of the list: the ones with a footer and the tag id. */
+const huidNumeric = (c: { key: string; total: boolean }): boolean => c.total || c.key === 'tagId';
 
 /** Column metadata so exported codes/dates stay text and weights keep their three-decimal scale. */
 function xlsxColumnsOf(result: HuidTagReport): XlsxColumn[] {
@@ -232,10 +236,20 @@ export function registerHuidReportRoutes(app: FastifyInstance, h: HuidReportRout
     // neither); the report must not run silently unscoped, so a missing one is a client error.
     if (!s.lcCode || !s.coYear)
       throw new HuidTagReportValidationError('session scope is incomplete');
-    return huidTagReport(
+    const report = await huidTagReport(
       prisma,
       { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode, coYear: s.coYear },
       q,
+    );
+    // A click on a column heading (RP_HUID.cs:2019-2120); the print sorts by its template (printResultOf).
+    const asked = (req.query ?? {}) as Record<string, unknown>;
+    const order = gridSortOf(asked.sort, asked.dir, report.columns);
+    if (order === undefined)
+      throw new HuidTagReportValidationError('sort must be a column of the list');
+    return sortedReport(
+      report,
+      order,
+      report.columns.some((c) => c.key === order?.key && huidNumeric(c)),
     );
   };
 
