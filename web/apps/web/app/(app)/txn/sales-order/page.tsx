@@ -47,6 +47,8 @@ import {
   type OrderTaxes,
 } from '../../../../lib/salesOrderEntry';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { VoucherHelp } from '../../../../components/VoucherHelp';
+import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { VoucherList } from '../../../../components/VoucherList';
 import { UserRequestDialog } from '../../../../components/UserRequestDialog';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
@@ -690,6 +692,8 @@ export default function SalesOrderPage() {
   // U14: the number box's F1 list, Up / Down and Enter (TR_SALE_ORD.cs:10295-10298, BtnF1_Click :10089-10117).
   const refNoRef = useRef<HTMLInputElement>(null);
   const customerWrap = useRef<HTMLDivElement>(null);
+  const numberRef = useRef<HTMLInputElement>(null);
+  const [allKey, setAllKey] = useState(0);
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_ORD_DATA',
     book: coBook,
@@ -866,6 +870,7 @@ export default function SalesOrderPage() {
               id="sales-order-number"
               data-testid="sales-order-image-lookup"
               data-initial-focus
+              ref={numberRef}
               value={voucherLookup}
               onChange={(event) => next.type(event.target.value)}
               onKeyDown={numberKeys.onKeyDown}
@@ -881,6 +886,16 @@ export default function SalesOrderPage() {
             disabled={busy || !coBook || !voucherLookup.trim()}
           >
             Load order
+          </button>
+          <ContraStepButtons numberBox={numberRef} disabled={busy} list />
+          <button
+            type="button"
+            className="ghost"
+            title="Every order (F1 lists the open advances)"
+            disabled={busy || !coBook}
+            onClick={() => setAllKey((count) => count + 1)}
+          >
+            All
           </button>
         </div>
         {selected && (
@@ -956,6 +971,7 @@ export default function SalesOrderPage() {
                 <PartyPicker
                   advanceOnPick={false}
                   ariaLabel="Customer account"
+                  newAccountGroup="20" // TR_SALE_ORD.cs:10452-10458
                   value={f.acCode}
                   onChange={(v) => set('acCode', v)}
                   // B212, TR_SALE_ORD.cs:10505-10509: a code typed and entered is looked up, and a changed code
@@ -1229,11 +1245,25 @@ export default function SalesOrderPage() {
           />
         </SavedOverForm>
       )}
+      {/* BtnF1 lists the orders whose advance is still open, BtnAll every order (TR_SALE_ORD.cs:10054, :11673). */}
+      {(['order', 'order-all'] as const).map((layout) => (
+        <VoucherHelp
+          key={layout}
+          layout={layout}
+          table="SL_ORD_DATA"
+          book={coBook}
+          openKey={layout === 'order' ? numberKeys.listKey : allKey}
+          onOpen={(vchNo) =>
+            void openOrder(vchNo).then(() => numberKeys.dateRef.current?.focus())
+          }
+          onClose={() => numberRef.current?.focus()}
+          onError={(text) => setMsg({ kind: 'err', text })}
+        />
+      ))}
       <VoucherList
         table="SL_ORD_DATA"
         book={coBook}
         onLoad={(vchNo) => void openOrder(vchNo)}
-        openKey={numberKeys.listKey}
         printHref={printHref}
         reloadKey={orders.length}
       />

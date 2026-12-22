@@ -57,6 +57,8 @@ import { useVoucherZoom } from '../../../../lib/voucherZoom';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { VoucherHelp } from '../../../../components/VoucherHelp';
+import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
 import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
 import { ActionBar } from '../../../../components/ActionBar';
@@ -431,6 +433,7 @@ function LegacySaleReturnForm() {
 
   // U14: the voucher number box's F1 (list), Up (next), Down (previous) and Enter (open), as tVchNo_KeyDown
   // (TR_SALE_RTN.cs:15485-15510, BtnF1_Click :15297, BtnLast_Click :15575, BtnFirst_Click :15546).
+  const numberRef = useRef<HTMLInputElement>(null);
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_DATA',
     book: coBook,
@@ -645,6 +648,7 @@ function LegacySaleReturnForm() {
               <div style={{ display: 'flex', gap: 4, minWidth: 0 }}>
                 <input
                   id="sale-return-vch-no"
+                  ref={numberRef}
                   aria-label="Vch No"
                   value={openVch}
                   onChange={(e) => next.type(e.target.value)}
@@ -659,6 +663,7 @@ function LegacySaleReturnForm() {
                 >
                   Open
                 </button>
+                <ContraStepButtons numberBox={numberRef} list />
               </div>
               <VoucherNumberNote note={numberKeys.note} />
             </div>
@@ -696,6 +701,7 @@ function LegacySaleReturnForm() {
               {/* tAcCode_KeyDown (TR_SALE_RTN.cs:15651-15748): a code AC_MAST does not have, blank included, opens the party help (B141). */}
               <LookupPicker
                 entity="accounts"
+                newAccountGroup="20" // TR_SALE_RTN.cs:15566-15572
                 value={acCode}
                 onChange={setAcCode}
                 resolveTypedCode
@@ -975,6 +981,17 @@ function LegacySaleReturnForm() {
         />
       )}
 
+      <VoucherHelp
+        layout="sales-return"
+        table="SL_DATA"
+        book={coBook}
+        openKey={numberKeys.listKey}
+        onOpen={(vchNo) =>
+          void openSaved(vchNo).then((ok) => ok && numberKeys.dateRef.current?.focus())
+        }
+        onClose={() => numberRef.current?.focus()}
+        onError={setErr}
+      />
       <VoucherList
         table="SL_DATA"
         book={coBook}
@@ -984,7 +1001,6 @@ function LegacySaleReturnForm() {
           setOpenVch(v);
           void openSaved(v).then((ok) => ok && numberKeys.dateRef.current?.focus());
         }}
-        openKey={numberKeys.listKey}
         reloadKey={result?.vchNo}
         canPrint={printGate.canPrint}
       />

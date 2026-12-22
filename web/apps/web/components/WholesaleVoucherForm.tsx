@@ -80,6 +80,8 @@ import { GridModeToggle } from './ExtendedGrid';
 import { useGridKeyboard } from './GridKeyboard';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import { openDocument } from '../lib/openDocument';
+import { VoucherHelp } from './VoucherHelp';
+import { ContraStepButtons } from './ContraStepButtons';
 import { VoucherList } from './VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { useWholesaleLinks, WholesaleLinkFields } from './WholesaleLinks';
@@ -1033,6 +1035,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               >
                 Load
               </button>
+              <ContraStepButtons numberBox={voucherNoRef} disabled={busy} list />
               <VoucherNumberNote note={numberKeys.note} />
             </div>
           </div>
@@ -1152,6 +1155,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             <LookupPicker
               id={id('party')}
               entity="accounts"
+              newAccountGroup="20" // TR_WH_SALE.cs:14555-14561
               value={h.acCode}
               onChange={(value) => setHeader('acCode', value)}
               onPick={pickParty}
@@ -1384,11 +1388,21 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           />
         </SavedOverForm>
       ) : null}
+      <VoucherHelp
+        layout="wholesale"
+        table="RATE_CUT_DATA"
+        book={coBook}
+        openKey={numberKeys.listKey}
+        onOpen={(vchNo) =>
+          void openFromKeys(vchNo).then((ok) => ok && numberKeys.dateRef.current?.focus())
+        }
+        onClose={() => voucherNoRef.current?.focus()}
+        onError={setError}
+      />
       <VoucherList
         table="RATE_CUT_DATA"
         book={coBook}
         onLoad={(vchNo) => void openFromKeys(vchNo)}
-        openKey={numberKeys.listKey}
         printHref={
           workflow !== 'tour-sale' && rights.canPrint
             ? (vchNo) =>

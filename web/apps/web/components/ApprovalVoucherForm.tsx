@@ -528,6 +528,7 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
                 {/* tAcCode_KeyDown (TR_APR_ISU.cs:7355-7451): a code AC_MAST does not have, blank included, opens the party help (B141). */}
                 <LookupPicker
                   entity="accounts"
+                  newAccountGroup="" // TR_APR_ISU.cs:7402-7412: no group from Approval Isu and Rtn
                   value={partyAc}
                   onChange={setPartyAc}
                   onPick={(row) => setPartyName(String(row.name || ''))}

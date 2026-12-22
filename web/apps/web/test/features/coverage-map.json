@@ -357,7 +357,7 @@
     "employeeMaster": {
       "covers": [
         "web/apps/web/app/(app)/masters/employees/page.tsx",
-        "web/apps/web/app/(app)/masters/employees/NewAccountDialog.tsx",
+        "web/apps/web/components/NewAccountDialog.tsx",
         "web/apps/web/app/(app)/masters/refusal.ts",
         "web/apps/web/app/(app)/masters/MasterBanner.tsx",
         "web/apps/api/src/modules/masters/employeeMaster.ts",

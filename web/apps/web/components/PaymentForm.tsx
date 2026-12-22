@@ -609,6 +609,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               <div className="field">
                 <label>Party (AC_CODE)</label>
                 <PartyPicker
+                  newAccountGroup="" // TR_CASH.cs:2254-2260
                   value={partyAc}
                   onChange={setPartyAc}
                   ariaLabel="Party account"

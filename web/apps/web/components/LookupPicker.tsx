@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, get } from '../lib/api';
 import { focusNext } from './focus';
+import { NewAccountDialog } from './NewAccountDialog';
 import { HelpDialog } from './HelpDialog';
 import {
   exactCodeRow,
@@ -76,6 +77,11 @@ export interface LookupPickerProps {
    * right after the Card / Cheque amount, TR_SALE.cs:18618-18650) raises this number after focusing the box.
    */
   openHelpSignal?: number;
+  /**
+   * F1 in the help makes a new account (MsCreat, MS_HELP.cs:2240-2253) in this account group; '' leaves the group to the
+   * operator. Without it F1 in the help does nothing.
+   */
+  newAccountGroup?: string;
 }
 
 /**
@@ -109,6 +115,7 @@ export function LookupPicker({
   readOnly = false,
   required = false,
   openHelpSignal = 0,
+  newAccountGroup,
 }: LookupPickerProps) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<LookupRow[]>([]);
@@ -117,6 +124,8 @@ export function LookupPicker({
   const [alignRight, setAlignRight] = useState(false);
   /** U125: the open help (MS_HELP) and its rows. */
   const [help, setHelp] = useState<LookupHelp<LookupRow> | null>(null);
+  /** The help's F1: the new-account window is up. */
+  const [creating, setCreating] = useState(false);
   /** U125, T1: the help or an Enter's lookup could not be read; shown until a help opens, typing, Esc or leaving. */
   const [lookupError, setLookupError] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -401,6 +410,27 @@ export function LookupPicker({
     endHelp(true);
   }
   /**
+   * The new account is saved: its code and name are in the box and the cursor is back in it (the forms' Activated, e.g.
+   * TR_PURC.cs:13744-13757). The screen gets the whole lookup row, so its GST type fills what a pick of it would.
+   */
+  async function takeNewAccount(account: { code: string; name: string }): Promise<void> {
+    setCreating(false);
+    picked.current = account.code;
+    pickedFrom.current = String(value ?? '').trim();
+    onChange(account.code);
+    giveCursorBack();
+    let row: LookupRow = account;
+    try {
+      const found = ((await get(
+        `/lookup/${entity}?q=${encodeURIComponent(account.code)}&limit=20`,
+      )) || []) as LookupRow[];
+      row = exactCodeRow(found, account.code) ?? account;
+    } catch {
+      // The account is saved; without the row the code and name stand.
+    }
+    if (picked.current === account.code) (onHelpPick ?? onPick)?.(row);
+  }
+  /**
    * B127: Enter on a blank optional box moves on, as the desktop's SendKeys {tab} does (UT_TAG_PRINT.cs:5477-5480;
    * TR_PURC.cs:10925-10930 for a grid cell). The form (KeyboardNav), the grid or the screen usually moves the cursor;
    * a box outside a form on a screen without an Enter handler of its own moves it itself.
@@ -648,6 +678,26 @@ export function LookupPicker({
             rowKey={(row) => String(row.code)}
             onPick={pickFromHelp}
             onClose={() => endHelp(true)}
+            onF1={
+              newAccountGroup === undefined
+                ? undefined
+                : () => {
+                    endHelp(false);
+                    setCreating(true);
+                  }
+            }
+          />
+        </div>
+      )}
+      {creating && (
+        <div onClick={(e) => e.preventDefault()}>
+          <NewAccountDialog
+            group={newAccountGroup}
+            onCreated={(account) => void takeNewAccount(account)}
+            onClose={() => {
+              setCreating(false);
+              giveCursorBack();
+            }}
           />
         </div>
       )}

@@ -24,6 +24,8 @@ import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
 import { VoucherChrome } from '../../../../components/VoucherChrome';
 import { VoucherList } from '../../../../components/VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { VoucherHelp } from '../../../../components/VoucherHelp';
+import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { EntityImagePanel } from '../../../../components/EntityImagePanel';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
@@ -561,6 +563,7 @@ function PlainPurchasePage() {
   const next = useSaleNextNumber(coBook, loadedVchNo, savedVch, setVoucherLookup, 'PR_DATA');
 
   // N172 (G179): the voucher number box's F1, Up, Down and Enter (tVchNo_KeyDown, TR_PURC.cs:14407-14432).
+  const numberRef = useRef<HTMLInputElement>(null);
   const numberKeys = useVoucherNumberKeys({
     table: 'PR_DATA',
     book: coBook,
@@ -772,12 +775,14 @@ function PlainPurchasePage() {
               <div className="field">
                 <label>Voucher No</label>
                 <input
+                  ref={numberRef}
                   aria-label="Voucher No"
                   value={voucherLookup}
                   onChange={(e) => next.type(e.target.value)}
                   onKeyDown={numberKeys.onKeyDown}
                 />
               </div>
+              <ContraStepButtons numberBox={numberRef} disabled={busy} list />
               <button type="button" className="ghost" disabled={busy} onClick={loadPurchase}>
                 Load
               </button>
@@ -819,6 +824,8 @@ function PlainPurchasePage() {
                   <label>Supplier (AC_CODE)</label>
                   <PartyPicker
                     value={acCode}
+                    // TR_PURC.cs:14245-14267: the books 043 and 044 make a customer, every other one a supplier.
+                    newAccountGroup={['043', '044'].includes(coBook) ? '20' : '05'}
                     onChange={setAcCode}
                     resolveTypedCode
                     advanceOnPick={false}
@@ -1255,12 +1262,22 @@ function PlainPurchasePage() {
           />
         </div>
       )}
+      <VoucherHelp
+        layout="purchase"
+        table="PR_DATA"
+        book={coBook}
+        openKey={numberKeys.listKey}
+        onOpen={(vchNo) =>
+          void openPurchase(vchNo).then((ok) => ok && numberKeys.dateRef.current?.focus())
+        }
+        onClose={() => numberRef.current?.focus()}
+        onError={setErr}
+      />
       <VoucherList
         table="PR_DATA"
         book={coBook}
         deleteBase={loadedView?.linkedSale ? undefined : '/purchases'}
         onLoad={(_vchNo, identity) => void openPurchase(identity.vchNo, identity.coBook)}
-        openKey={numberKeys.listKey}
         printHref={(v) =>
           `/api/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(v)}&format=html`
         }

@@ -130,6 +130,7 @@ export function OrderCancelGridRow({
       <td data-cell={`paidac-${i}`} onKeyDown={(e) => onCellKey(e, i, 'paidac')}>
         <LookupPicker
           entity="accounts"
+          newAccountGroup="" // TR_SL_ORD_ADJ.cs:2713-2719
           value={r.paidAc}
           onChange={(code) => setRow(i, { paidAc: code, paidAcName: '' })}
           onPick={(picked) => setRow(i, { paidAcName: String(picked.name || '') })}
