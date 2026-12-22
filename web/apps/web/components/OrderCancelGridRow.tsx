@@ -62,7 +62,7 @@ export function OrderCancelGridRow({
           onChange={(e) => setRow(i, { ordNo: e.target.value })}
           onKeyDown={(e) => onCellKey(e, i, 'ord')}
           placeholder="F1"
-          style={{ width: 80 }}
+          style={{ width: 62 }}
         />
       </td>
       <td
@@ -84,13 +84,18 @@ export function OrderCancelGridRow({
             if (!acAsked.current) return;
             acAsked.current = false;
             if (String(picked.code) !== '00020') setRow(i, { acName: String(picked.name || '') });
+            // Enter has moved on to Ac Name: its new text is selected, so typing replaces it.
+            requestAnimationFrame(() => {
+              const at = document.activeElement;
+              if (at instanceof HTMLInputElement && at.dataset.cell === `name-${i}`) at.select();
+            });
           }}
           ariaLabel={`AcCode row ${i + 1}`}
           placeholder=" "
           maxLength={8}
           resolveTypedCode
           required
-          style={{ width: 80 }}
+          style={{ width: 74 }}
         />
       </td>
       <td>
@@ -101,6 +106,7 @@ export function OrderCancelGridRow({
           maxLength={50}
           onChange={(e) => setRow(i, { acName: e.target.value })}
           onKeyDown={(e) => onCellKey(e, i, 'name')}
+          style={{ width: 116 }}
         />
       </td>
       <td>
@@ -111,6 +117,7 @@ export function OrderCancelGridRow({
           maxLength={150}
           onChange={(e) => setRow(i, { itDesc: e.target.value })}
           onKeyDown={(e) => onCellKey(e, i, 'desc')}
+          style={{ width: 104 }}
         />
       </td>
       <td className="num">
@@ -123,7 +130,7 @@ export function OrderCancelGridRow({
           onChange={(e) => setRow(i, { ordAmt: e.target.value })}
           onBlur={() => r.ordAmt && setRow(i, { ordAmt: f2(n(r.ordAmt)) })}
           onKeyDown={(e) => onCellKey(e, i, 'ordamt')}
-          style={{ width: 90, textAlign: 'right' }}
+          style={{ width: 84, textAlign: 'right' }}
         />
       </td>
       <td className="num">
@@ -136,7 +143,7 @@ export function OrderCancelGridRow({
           onChange={(e) => setRow(i, { adjAmt: e.target.value })}
           onBlur={() => r.adjAmt && setRow(i, { adjAmt: f2(n(r.adjAmt)) })}
           onKeyDown={(e) => onCellKey(e, i, 'adj')}
-          style={{ width: 100, textAlign: 'right' }}
+          style={{ width: 84, textAlign: 'right' }}
         />
       </td>
       <td className="num">
@@ -149,7 +156,7 @@ export function OrderCancelGridRow({
           onChange={(e) => setRow(i, { kasarAmt: e.target.value })}
           onBlur={() => r.kasarAmt && setRow(i, { kasarAmt: f2(n(r.kasarAmt)) })}
           onKeyDown={(e) => onCellKey(e, i, 'kasar')}
-          style={{ width: 100, textAlign: 'right' }}
+          style={{ width: 84, textAlign: 'right' }}
         />
       </td>
       <td className="num">
@@ -162,7 +169,7 @@ export function OrderCancelGridRow({
           onChange={(e) => setPaidTyped(e.target.value)}
           onBlur={() => setPaidTyped(null)}
           onKeyDown={(e) => onCellKey(e, i, 'paid')}
-          style={{ width: 90, textAlign: 'right' }}
+          style={{ width: 84, textAlign: 'right' }}
         />
       </td>
       <td data-cell={`paidac-${i}`} onKeyDown={(e) => onCellKey(e, i, 'paidac')}>
@@ -175,7 +182,7 @@ export function OrderCancelGridRow({
           ariaLabel={`PaiidAc row ${i + 1}`}
           placeholder="account…"
           advanceOnPick={false}
-          style={{ width: 130 }}
+          style={{ width: 76 }}
         />
       </td>
       <td>
@@ -186,6 +193,7 @@ export function OrderCancelGridRow({
           maxLength={50}
           onChange={(e) => setRow(i, { paidAcName: e.target.value })}
           onKeyDown={(e) => onCellKey(e, i, 'paidname')}
+          style={{ width: 92 }}
         />
       </td>
     </tr>

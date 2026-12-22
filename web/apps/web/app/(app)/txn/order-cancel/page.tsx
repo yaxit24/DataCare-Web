@@ -3,6 +3,7 @@ import { toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
 import { openDocument } from '../../../../lib/openDocument';
+import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
@@ -249,30 +250,33 @@ export default function OrderCancelPage() {
 
   function pickOrder(order: PendingOrder) {
     const i = helpRow ?? 0;
-    // :2542-2560: OrdAmt, AdjAmt and (when blank) PaidAmt take the advance still open.
-    setRows((rs) =>
-      rs.map((r, j) =>
-        j === i
-          ? {
-              ...r,
-              ordNo: order.ordNo,
-              ordYear: order.ordYear,
-              ordBook: order.ordBook,
-              acCode: order.acCode,
-              acName: order.acName,
-              ordAmt: f2(order.openAmt),
-              openAmt: order.openAmt,
-              adjAmt: f2(order.openAmt),
-              kasarAmt: r.kasarAmt || '0.00',
-            }
-          : r,
-      ),
-    );
-    setTags((ts) => {
-      const others = ts.filter((t) => !isTagOf(t, order));
-      return [...others, ...order.tags].map((t, k) => ({ ...t, srNo: k + 1 }));
+    // Drawn at once, so that the cursor finds the party's code in its cell and a typed one replaces it.
+    flushSync(() => {
+      // :2542-2560: OrdAmt, AdjAmt and (when blank) PaidAmt take the advance still open.
+      setRows((rs) =>
+        rs.map((r, j) =>
+          j === i
+            ? {
+                ...r,
+                ordNo: order.ordNo,
+                ordYear: order.ordYear,
+                ordBook: order.ordBook,
+                acCode: order.acCode,
+                acName: order.acName,
+                ordAmt: f2(order.openAmt),
+                openAmt: order.openAmt,
+                adjAmt: f2(order.openAmt),
+                kasarAmt: r.kasarAmt || '0.00',
+              }
+            : r,
+        ),
+      );
+      setTags((ts) => {
+        const others = ts.filter((t) => !isTagOf(t, order));
+        return [...others, ...order.tags].map((t, k) => ({ ...t, srNo: k + 1 }));
+      });
+      setHelpRow(null);
     });
-    setHelpRow(null);
     // Case 1 of TEXT_ENTRY_KeyDown breaks to Col + 1 (TR_SL_ORD_ADJ.cs:2774-2779): the cursor goes on to AcCode.
     focusCell(i, 'ac');
   }
@@ -453,14 +457,24 @@ export default function OrderCancelPage() {
         // G123: the tag grid as it stands; Save writes only these rows (TR_SL_ORD_ADJ.cs:3610-3652).
         tags: tags.filter((t) => !isBlankTag(t)).map(tagBody),
       };
-      const answer = await advance.save((ack) =>
-        loadedVch
-          ? put<SaveAnswer>(`/order-cancel/${encodeURIComponent(loadedVch)}`, { ...body, ...ack })
-          : postCommand<SaveAnswer>('/order-cancel', { ...body, ...ack }, command.key),
-      );
+      let askedOrder = '';
+      const answer = await advance.save(async (ack) => {
+        try {
+          return loadedVch
+            ? await put<SaveAnswer>(`/order-cancel/${encodeURIComponent(loadedVch)}`, {
+                ...body,
+                ...ack,
+              })
+            : await postCommand<SaveAnswer>('/order-cancel', { ...body, ...ack }, command.key);
+        } catch (e) {
+          if (e instanceof ApiError) askedOrder = String(e.body?.details?.rows?.[0]?.ordNo ?? '');
+          throw e;
+        }
+      });
       if (!answer) {
         // No: nothing is saved and the cursor is on the account that is not the order's.
-        setTimeout(() => focusCell(activeRow, 'ac'), 0);
+        const asked = rows.findIndex((r) => Number(r.ordNo) === Number(askedOrder));
+        setTimeout(() => focusCell(Math.max(asked, 0), 'ac'), 0);
         return;
       }
       if (!loadedVch) command.renew();

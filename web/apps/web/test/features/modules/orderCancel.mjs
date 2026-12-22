@@ -1808,7 +1808,6 @@ export const orderCancel = {
         await at('AcCode row 1');
         await enter(OTHER.code, 'Ac Name row 1');
         assert.equal(await label(page, 'Ac Name row 1').inputValue(), OTHER.name);
-        await label(page, 'Ac Name row 1').evaluate((el) => el.select());
         await enter('TYPED PARTY NAME', 'It Desc row 1');
         await enter('', 'OrdAmt row 1');
         await enter('650', 'AdjAmt row 1');
@@ -1830,9 +1829,7 @@ export const orderCancel = {
         await page.keyboard.press('Enter');
         await ask.waitFor({ state: 'detached' });
         assert.deepEqual(await counts(ctx), before);
-        await page.waitForFunction(() =>
-          document.activeElement?.getAttribute('aria-label')?.startsWith('AcCode row'),
-        );
+        await at('AcCode row 1');
         await page.keyboard.press('Alt+s');
         await ask.waitFor();
         await page.keyboard.press('Shift+Tab');

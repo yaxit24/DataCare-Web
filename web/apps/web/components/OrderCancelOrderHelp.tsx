@@ -480,7 +480,7 @@ export function OrderCancelTagGrid({
                   aria-label={`TagNo ${i + 1}`}
                   value={typed[i] ?? t.tagNo}
                   maxLength={15}
-                  style={{ width: 110 }}
+                  style={{ width: 100 }}
                   onChange={(e) => setTyped((m) => ({ ...m, [i]: e.target.value.toUpperCase() }))}
                   // A tag typed on a row without an order line goes to the server, which asks for the help's pick.
                   // Beside an order line the text gives way to the tag Save will write.
@@ -522,7 +522,7 @@ export function OrderCancelTagGrid({
                   aria-label={`ItName ${i + 1}`}
                   value={t.itName}
                   readOnly
-                  style={{ width: 150 }}
+                  style={{ width: 134 }}
                 />
               </td>
               <td {...cell(i, 'counter')}>
