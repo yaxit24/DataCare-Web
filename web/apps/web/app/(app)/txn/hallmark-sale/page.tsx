@@ -128,6 +128,7 @@ export default function HallmarkSalePage() {
       discountAmount: n(header.discountAmount),
       taxRatePct: n(tax.pct),
       interState: header.interState,
+      exactTaxable: true, // TR_SALE.cs:18967, TR_SALE_HM.cs:13829
     },
     roundingPolicy,
   );

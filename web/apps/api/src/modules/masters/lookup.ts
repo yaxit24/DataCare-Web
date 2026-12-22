@@ -252,8 +252,8 @@ async function partyHelpTx(
 /**
  * The voucher grids' item help (TEXT_ENTRY_KeyDown, TR_PURC.cs:10463-10471): ItemNameL, ItCodeL and GroupL, the item's
  * group name, of every item of the company by name. The rows also carry the type-ahead's fields. A book of one metal lists
- * its own items (`itType`), and the Sales item row leaves out BULK_SALE 'N' (`form: 'sale'`, TR_SALE.cs:12659-12663), as do
- * the items a Sales Return hands out without a tag (`form: 'return-given'`, TR_SALE_RTN.cs:8338-8357).
+ * its own items (`itType`). The Sales item row (`form: 'sale'`, TR_SALE.cs:12659-12663) and the items a Sales Return hands
+ * out without a tag (`form: 'return-given'`, TR_SALE_RTN.cs:8338-8357) leave out BULK_SALE 'N'.
  */
 async function itemHelpTx(
   tx: any,
@@ -261,7 +261,7 @@ async function itemHelpTx(
   itType = '',
   form?: string,
 ): Promise<Record<string, unknown>[]> {
-  const loose =
+  const bulkOnly =
     form === 'sale'
       ? ` AND i."BULK_SALE" IS DISTINCT FROM 'N'`
       : form === 'return-given'
@@ -274,7 +274,7 @@ async function itemHelpTx(
               WHERE g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
               ORDER BY g.row_id LIMIT 1) AS "GR_NAME"
        FROM "ITEM_MAST" i
-      WHERE i."CO_CODE"=$1 AND ($2='' OR $2='A' OR i."IT_TYPE"=$2)${loose}
+      WHERE i."CO_CODE"=$1 AND ($2='' OR $2='A' OR i."IT_TYPE"=$2)${bulkOnly}
       ORDER BY i."IT_NAME",i."IT_CODE"`,
     coCode,
     itType,
@@ -680,12 +680,12 @@ export async function lookup(
       params.push(itType);
       typeClause = `"IT_TYPE"=$${params.length} AND `;
     }
+    if (entity === 'items' && options.form === 'sale')
+      typeClause += `"BULK_SALE" IS DISTINCT FROM 'N' AND `;
     if (options.acGroups?.length && s.table === 'AC_MAST') {
       params.push([...options.acGroups]);
       typeClause += `btrim("AC_GR"::text)=ANY($${params.length}::text[]) AND `;
     }
-    if (entity === 'items' && options.form === 'sale')
-      typeClause += `"BULK_SALE" IS DISTINCT FROM 'N' AND `;
     const typed = text(term);
     const exact = !help && typed !== '';
     if (exact) params.push(typed);

@@ -19,7 +19,7 @@ import { EntityImagePanel } from '../../../../components/EntityImagePanel';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import SubDetailGrid, { stoneRowFromApi, useSubDetail } from '../../../../components/SubDetailGrid';
 import { companyFlag, useCompanySettings } from '../../../../lib/companySettings';
-import { fineFor, labourCharge, billTotals, lineNet as lineNetAmount } from '@datacare/core';
+import { fineFor, labourCharge, purchaseBill, lineNet as lineNetAmount } from '@datacare/core';
 import { todayLocal } from '../../../../lib/localDate';
 import { openDocument } from '../../../../lib/openDocument';
 
@@ -260,13 +260,22 @@ export default function PurchaseQuotationPage() {
     const other = Number(l.otherAmount ?? 0) || 0;
     return { fine, metal, mk, net: lineNetAmount({ metal, labour: mk, other }) };
   };
-  const lineNet = lines.reduce((s, l) => s + calc(l).net, 0);
-  const previewTotals = billTotals(
+  // The writer's own bill (BILL_TOTAL, TR_PURC.cs:15060-15095): Disc % and Tcs show what is stored.
+  const billLines = lines.map((l) => {
+    const { net, mk } = calc(l);
+    const lineTotal = n(l.mrp ?? '') || net + n(l.commissionAmount ?? '');
+    return {
+      net: lineTotal,
+      labour: mk,
+      otherAmount: Number(l.otherAmount) || 0,
+      otherRate: n(l.otherRate ?? ''),
+    };
+  });
+  const previewTotals = purchaseBill(
     {
-      lineNetTotal: lineNet,
-      discountAmount: n(discountAmount),
-      taxRatePct: n(taxRatePct),
-      interState,
+      ...{ lines: billLines, taxRatePct: n(taxRatePct), interState, tcsPct: n(tcsPct) },
+      ...{ discountPct: n(discountPct), discountAmount: n(discountAmount) },
+      tcsAmount: tcsAmount ? n(tcsAmount) : undefined,
     },
     roundingPolicy,
   );

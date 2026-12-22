@@ -1446,7 +1446,9 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   // POST, GET, PUT and DELETE /sales live in routes/saleVoucher.ts (version token N51, linked URD purchase 2B), with
   // the Apr No import and POST /tour/:vchNo/bill (TR_SALE.cs:20008-20050).
   const purchaseInputOf = (req: FastifyRequest, b: Record<string, any>) => purchaseInput(req, b);
-  registerSaleVoucherRoutes(app, { ...extraRouteHelpers, saleInput, purchaseInputOf, sess });
+  registerSaleVoucherRoutes(app, {
+    ...{ ...extraRouteHelpers, saleInput, purchaseInputOf, sess, formCapabilities },
+  });
   const orderLink = salesOrderLinkRoutes({ prisma, body, purchaseInputOf, sess }); // G06
   // G125 (Stage E): the retail Tax Invoice print (desktop SaleBillA4Gst.rpt). Every sale needs a
   // printable bill; builds the shared GST-bill HTML and renders it to PDF (or returns raw HTML).
