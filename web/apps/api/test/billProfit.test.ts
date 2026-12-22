@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { billProfit, lineProfit } from '../src/modules/sales/billProfit.js';
+import { billProfit, billProfitEdition, lineProfit } from '../src/modules/sales/billProfit.js';
 
 /**
  * Bill-profit golden vectors.
@@ -115,5 +115,13 @@ describe('bill profit — voucher', () => {
   it('GV-PROFIT-BILL-004: lines with an unknown cost contribute nothing', () => {
     const r = billProfit([{ totAmt: 99999 }, lines[0]!], 7000, { billProfitEnabled: true });
     expect(r.total).toBeCloseTo(1200, 2);
+  });
+});
+
+describe('SAL-525: the edition that shows it', () => {
+  it('is Enterprise only (TR_SALE.cs:19157); without a configured edition every one', () => {
+    expect(['L', 'S', 'A', 'E', undefined].map((e) => billProfitEdition(e))).toEqual([
+      ...[false, false, false, true, true],
+    ]);
   });
 });

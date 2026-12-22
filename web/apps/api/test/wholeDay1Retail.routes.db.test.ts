@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openShop, type Shop } from './support/wholeDay.js';
 import { DayBooks } from './support/wholeDayBooks.js';
 import {
@@ -34,5 +34,18 @@ const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
   it.each(names)('%s', async (name) => {
     await steps.find((step) => step.name === name)!.run();
     await books.check(name);
+  });
+
+  it('a reopened bill shows the balance before it, a party box the balance of now', async () => {
+    // MsAcBal before the bill's own date and time (TR_SALE.cs:14274): the opening of CUST1, not the bill in it.
+    const { vchDate, vchTime } = await shop.ok('GET', '/sales/00002?coBook=SL');
+    const asOf = `${String(vchDate).slice(0, 10)} ${vchTime}`;
+    // MsAcBal counts credit up (DC_Main.cs:1463).
+    expect((await shop.ok('GET', `/party/CUST1/balance?asOf=${asOf}`)).amount).toBe(-25000);
+    const now = await shop.ok('GET', '/party/CUST1/balance');
+    expect((now.sign === 'Dr' ? 1 : -1) * now.amount).toBeCloseTo(
+      books.balances().money.get('CUST1')!,
+      2,
+    );
   });
 });

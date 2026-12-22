@@ -60,3 +60,19 @@ export function useRowGrid(name: string) {
   };
   return { root, gridCell, focusCell, onKeyDownCapture };
 }
+
+/**
+ * A key of the totals that opens a tender grid (TR_SALE.cs:18319-18337): the cursor goes to its last row's first cell. A
+ * grid without a row gets one through its own add button, `data-add-row={name}`.
+ */
+export function openRowGrid(name: string): void {
+  const last = () =>
+    [
+      ...document.querySelectorAll<HTMLInputElement>(
+        `[data-row-cell^="${name}-"][data-row-cell$="-1"] input`,
+      ),
+    ].pop();
+  if (!last()) document.querySelector<HTMLButtonElement>(`[data-add-row="${name}"]`)?.click();
+  last()?.focus();
+  last()?.select();
+}

@@ -1888,7 +1888,7 @@ export async function writeRateCut(
         if (input.ksrFineCr === undefined) ksrFineCr = num(prior?.KSR_FINE_CR);
         await assertDetailsSent(tx, { tenantId, ...key }, issuedInput, input);
       }
-      const restores = quotation ? [] : await releaseRateCutTagsTx(tx, tenantId, key);
+      const restores = quotation ? [] : await releaseRateCutTagsTx(tx, tenantId, key, issuedInput);
       // TR_WH_SALE.cs:13571-13577 on the voucher being replaced: its order and approval links are given back.
       if (links) await releaseWholesaleLinksTx(tx, tenantId, key, links, 'edit', issuedInput);
       if (!quotation) await applyBookingDrawDownTx(tx, tenantId, key, -1);

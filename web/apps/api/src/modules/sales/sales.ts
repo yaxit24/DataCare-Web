@@ -4,6 +4,7 @@ import { effectiveLabourRate, legacyLabourModeFor } from '../shared/labourDeskto
 import {
   averageTouchByItemTx,
   billProfit,
+  billProfitEdition,
   billProfitEnabledTx,
   todaySaleRateTx,
 } from './billProfit.js';
@@ -61,6 +62,7 @@ import {
   type SaleEntryRights,
 } from './saleEntryGuards.js';
 import { resolveSaleItemMastersTx } from './saleItemMasters.js';
+import { assertNoLinkedReturnTx, linkedReturnGuardTx } from '../shared/linkedReturns.js';
 import {
   assertSaleItemCodes,
   assertSaleSaveChecksTx,
@@ -87,6 +89,7 @@ import { getSale } from './saleRead.js';
 import { saleKarigarNetWt } from './saleKarigarWeight.js';
 import { isWalkInAccount } from '../masters/walkInParty.js';
 import { saleStockFactsTx, saleStockSet } from './saleStockRows.js';
+import { issueLoosePiecesTx, saleLineTag } from './saleLoosePieces.js';
 export { getSale };
 import { fineWt } from '../shared/fine.js';
 import {
@@ -673,7 +676,7 @@ async function writeSaleTx(
   }
   // B157: a Sales row on a Lite company saves as the walked desktop row: its hidden cells blank and a hidden MRP in
   // the labour (saleLiteMrp.ts). Hallmark Sale (TR_SALE_HM) and Sales Quotation are not walked here.
-  lines = lines.map(({ mrpPriced: _sent, ...line }) => line); // only the walk sets it (B265)
+  lines = lines.map(({ mrpPriced: _sent, ...line }) => saleLineTag(line)); // only the walk sets it (B265)
   if (!isSalesQuotation && !input.hallmarkForm)
     lines = await walkLiteMrpLinesTx(tx, input.scope, lines, input.edition);
   const approvalSources = isSalesQuotation
@@ -1053,6 +1056,11 @@ async function writeSaleTx(
     );
   }
 
+  // SAL-060: a loose piece picked by N keeps its serial (:15231, :15283).
+  const looseSerials = isSalesQuotation
+    ? new Map<number, number>()
+    : await issueLoosePiecesTx(tx, input.scope, lines, ctx.isEdit === true);
+
   /**
    * `NEGATIVE_STK_SALE` — refuse a sale that would drive loose stock below zero (P4).
    *
@@ -1149,7 +1157,7 @@ async function writeSaleTx(
       IT_CODE: c.in.itCode,
       IT_TYPE: metalByItem[String(c.in.itCode ?? '').trim()] ?? c.in.metal ?? '',
       TAG_NO: c.in.tagNo ?? 'N',
-      VCH_SRNO: issuedTags.get(idx)?.VCH_SRNO ?? 0,
+      VCH_SRNO: issuedTags.get(idx)?.VCH_SRNO ?? looseSerials.get(idx) ?? 0,
       ITM_LOT: c.in.itemLot ?? '',
       DESIGN_NO: c.in.designNo ?? '',
       ITM_STYLE: c.in.style ?? '',
@@ -1362,7 +1370,7 @@ async function writeSaleTx(
       SR_NO: li + 1,
       TAG_NO: c.in.tagNo ?? '',
       // :15589, MSG column 52; a carried row keeps its own.
-      VCH_SRNO: num(issuedTags.get(li)?.VCH_SRNO ?? c.in.vchSrno ?? 0),
+      VCH_SRNO: num(issuedTags.get(li)?.VCH_SRNO ?? looseSerials.get(li) ?? c.in.vchSrno ?? 0),
       // :15598: every row the save writes carries the user; a carried row keeps its own.
       MAIN_USER: ctx.mainUser,
     };
@@ -2025,7 +2033,7 @@ async function writeSaleTx(
   // rate and each item's average touch, both read server-side — a client-supplied cost would let the margin
   // be dictated by the request.
   let profit: SaleResult['billProfit'];
-  if (await billProfitEnabledTx(tx, input.scope)) {
+  if (billProfitEdition(input.edition) && (await billProfitEnabledTx(tx, input.scope))) {
     const saleRate = await todaySaleRateTx(tx, input.scope, vchDate);
     const touches = await averageTouchByItemTx(
       tx,
@@ -2406,6 +2414,8 @@ export async function editSale(
     const savedCreditNotes = await savedCreditNoteRowsTx(tx, saleParams(scope, voucherNo));
     const savedLines = await storedSaleLinesTx(tx, saleParams(scope, voucherNo));
     assertSaleRowsKept(savedLines, lines.length, input.entryRights);
+    const ref = { ...scope, voucherNo };
+    (await linkedReturnGuardTx(tx, 'sale', ref, SaleValidationError))(lines);
     const legacyRestores = await releaseSaleReferencesTx(tx, scope, voucherNo);
     // TR_SALE.cs:15167-15172 replaces the write set and TEMP_BOOK_DATA without DELETE_DATA.
     await deleteVoucherWriteSetTx(tx, {
@@ -2471,6 +2481,7 @@ export async function deleteSale(prisma: any, input: DeleteSaleInput): Promise<{
         lines: [{ CO_CODE: input.scope.coCode, VCH_DATE: header.VCH_DATE }],
       },
     });
+    await assertNoLinkedReturnTx(tx, 'sale', { ...scope, voucherNo }, SaleValidationError);
     // TR_SALE.cs:16159-16175: the linked URD purchases go with the sale, by the exact SL_BILL_* key and the full
     // purchase delete path, in this transaction and after the sale header lock above.
     await deleteLinkedPurchasesForSaleTx(

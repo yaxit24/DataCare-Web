@@ -334,26 +334,53 @@ const TRADING = new Set(['SALES', 'PURCHASE', 'KASAR', 'OLDGOLD', 'SLVSALE']);
     books.to = DAY2;
   };
 
+  /**
+   * The balance bar of the voucher screens: MsAcBal reads the open year's database (DC_Main.cs:1463 CO_YEAR = MCo_year), for
+   * a new voucher up to its date and for the pickers without a date the whole year.
+   */
+  const barShowsTheYear = async () => {
+    const { money } = books.balances();
+    for (const ac of ['CUST1', 'CUST2', 'SUPP1', 'CASH']) {
+      const owed = money.get(ac) ?? 0;
+      const bar = await shop.ok('GET', `/party/${ac}/balance`);
+      expect((bar.sign === 'Dr' ? 1 : -1) * bar.amount, `${ac} ${shop.year}`).toBeCloseTo(owed, 2);
+      const voucher = await shop.ok('GET', `/party/${ac}/balance?asOf=${books.to} 23:59:59`);
+      expect(voucher.amount, `${ac} ${shop.year} on a voucher`).toBeCloseTo(-owed, 2);
+    }
+  };
+
+  it('the balance bar of the new year counts what was carried once', async () => {
+    await barShowsTheYear();
+  });
+
   it('the old year still reads as it closed', async () => {
     await openOldYear();
-    await books.check('the old year afterwards', ['trialBalance', 'trialBalanceTotal']);
+    await books.check('the old year afterwards');
+    await barShowsTheYear();
   });
 
   // DAY-001. The desktop's account list sums the legs of the open year's own database (RP_LEDR.cs:6416-6426;
-  // MS_YEAR.cs:1403-1406), so a closed year opened later still shows its closing balances. The web reads every year for
-  // the balance-sheet accounts, later ones included, but the open year alone for the others
-  // (accountLedgerShared.ts:364-376): cash, parties and GST of the closed year move with the new year's vouchers and the
-  // list no longer balances (here 74400 out, the new year's net sales).
-  it.fails('DAY-001: the account list of a closed year keeps its closing balances', async () => {
+  // MS_YEAR.cs:1403-1406), so a closed year opened later still shows its closing balances and balances to zero.
+  it('DAY-001: the account list of a closed year keeps its closing balances', async () => {
     const { actual, expected } = await books.trialBalance();
     expect(actual).toEqual(expected);
+    expect(actual.total).toBe(0);
+  });
+
+  it('an old bill whose piece came back in the new year is not deleted', async () => {
+    const r = await shop.remove('/sales/00003', `coBook=SL&coYear=${YEAR}&lcCode=01`);
+    expect([r.status, r.message]).toEqual([
+      400,
+      'This bill cannot be deleted: its goods came back on Credit Note 00001 (book 346) of 01/04/2026. Delete that voucher first.',
+    ]);
+    await books.check('after the refusal');
   });
 
   it('a receipt of the old year deleted: the new year follows with the next Balance TrFr', async () => {
     const r = await shop.remove('/receipts/00001', 'coBook=BKR');
     expect(r.status, JSON.stringify(r)).toBe(200);
     books.drop('BKR/00001');
-    await books.check('the old year without the receipt', ['trialBalance', 'trialBalanceTotal']);
+    await books.check('the old year without the receipt');
     for (const button of BUTTONS)
       await shop.ok('POST', `/balance-transfer/${button}`, { toYear: NEXT });
     const opening = books.carry((ac) => !TRADING.has(ac));

@@ -173,7 +173,7 @@ export class DayBooks {
   }
 
   /** The whole state after a step. One comparison, so a failure shows every figure that is out at once. */
-  async check(step: string, known: string[] = []) {
+  async check(step: string) {
     const expected: Json = {};
     const actual: Json = {};
     await this.checkLedgerRows(expected, actual);
@@ -183,12 +183,6 @@ export class DayBooks {
     await this.checkStockReports(expected, actual);
     await this.checkTagReports(expected, actual);
     await this.checkRegisters(expected, actual);
-    // Figures with a known failure of their own (`it.fails`, DAY-nnn) are left to that test.
-    for (const figure of known) {
-      expect(actual).toHaveProperty(figure);
-      delete actual[figure];
-      delete expected[figure];
-    }
     expect(actual, step).toEqual(expected);
   }
 
@@ -241,7 +235,7 @@ export class DayBooks {
     );
   }
 
-  /** The trial balance alone, for a known failure. */
+  /** The trial balance alone. */
   async trialBalance(): Promise<{ actual: Json; expected: Json }> {
     const actual: Json = {};
     const expected: Json = {};
@@ -545,6 +539,7 @@ export class DayBooks {
     expected.gstB2cs = sum(of('+', 'S'), (g) => g[2] - (g[4] ?? 0));
     const notes = await shop.ok('GET', `/reports/gst-report?view=gstr1&section=CDNUR&${range}`);
     actual.gstNotes = n(notes.totals.taxableValue);
-    expected.gstNotes = sum(of('-', 'S'), (g) => g[2]);
+    // Sales returns and purchase returns alike: BOOK_NAME IN ['SALES RETURNE','PURC RETURN'] (RP_GST.cs:2040).
+    expected.gstNotes = sum([...of('-', 'S'), ...of('+', 'P')], (g) => g[2]);
   }
 }

@@ -198,8 +198,8 @@ async function printRows(
   q: FinePrintQuery,
   kind: FinePrintKind,
 ): Promise<FinePrintRow[]> {
-  const params: unknown[] = [s.coCode, q.acCode, q.fromDate, q.toDate];
-  let where = `f.vch_date >= $3::date AND f.vch_date <= $4::date`;
+  const params: unknown[] = [s.coCode, q.acCode, s.coYear ?? '', q.fromDate, q.toDate];
+  let where = `f.vch_date >= $4::date AND f.vch_date <= $5::date`;
   if (s.lcCode) {
     params.push(s.lcCode);
     where += ` AND f.lc_code=$${params.length}`;

@@ -22,4 +22,14 @@ export const SALES_INVOICE_ROUTES: readonly string[] = [
   ...['GET /sales/tag-scan', 'GET /sales/min-labour', 'GET /sales/pending-orders'],
   // The cells a chosen item fills (TR_SALE.cs:12700-12790) and the credit-note help (:6529-6559).
   ...['GET /sales/entry-helps', 'GET /sales/item-pick', 'GET /sales/credit-notes'],
+  // WP-FX14 (routes/saleHelps.ts): loose pieces (TR_SALE.cs:12234), order tags and rates (:11891, :12069), the item's
+  // stock (:13043), the bill lists of Voucher No (:16534, :16874), the opening balance (:14274) and the PAN box (:20367).
+  ...['GET /sales/loose-pieces', 'GET /sales/order-tags', 'GET /sales/order-rates'],
+  ...[
+    'GET /sales/item-stock',
+    'GET /sales/row-image',
+    'GET /sales/bills',
+    'GET /sales/opening-balance',
+  ],
+  'POST /sales/party-pan',
 ];

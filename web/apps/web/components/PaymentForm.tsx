@@ -547,7 +547,9 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         <CashBankBookBalance book={entry.book} />
       </div>
       <RateTicker />
-      {!multi && <PartyBalance acCode={partyAc} />}
+      {!multi && (
+        <PartyBalance acCode={partyAc} date={vchDate} time={loadedVch ? entry.time : ''} />
+      )}
       <form className="panel" onSubmit={submit} onKeyDown={formKey}>
         <div className="row">
           <div className="field">
