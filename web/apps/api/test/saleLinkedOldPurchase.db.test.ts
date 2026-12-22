@@ -125,8 +125,7 @@ async function seedLinked(owner: PrismaClient, runtime: PrismaClient, tenant: st
     await tx.$executeRawUnsafe(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR")
        VALUES ($1,$2,$3,'OGCUST','Synthetic Old Gold Buyer','L','20'),
-              ($1,$2,$3,'00045','SYNTHETIC CASH SALES','L','20'),
-              ($1,$2,$3,'00050','SYNTHETIC CASH PURCHASE','L','20')`,
+              ($1,$2,$3,'00045','SYNTHETIC CASH SALES','L','20')`,
       tenant,
       CO,
       LC,

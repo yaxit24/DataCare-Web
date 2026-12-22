@@ -53,6 +53,7 @@ import {
   RATE_OPTIONS,
   RECEIVE_BASE,
   RECEIVE_EXTENDED,
+  TOUR_SALE_ONLY,
   WH_SALE_ONLY,
   columnName,
   columnTitle,
@@ -67,6 +68,8 @@ import { CommitCell } from './CommitCell';
 import { WholesaleSettlement } from './WholesaleSettlement';
 import { WholesalePartyBalance } from './WholesalePartyBalance';
 import { WholesaleRowInfo } from './WholesaleRowInfo';
+import { RowPicture } from './RowPicture';
+import { EmployeeName } from './EmployeeName';
 import { weekdayOf } from '../lib/contraKeys';
 import { BookSelect } from './BookSelect';
 import { flushSync } from 'react-dom';
@@ -80,6 +83,8 @@ import { GridModeToggle } from './ExtendedGrid';
 import { useGridKeyboard } from './GridKeyboard';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import { openDocument } from '../lib/openDocument';
+import { VoucherHelp } from './VoucherHelp';
+import { ContraStepButtons } from './ContraStepButtons';
 import { VoucherList } from './VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { useWholesaleLinks, WholesaleLinkFields } from './WholesaleLinks';
@@ -937,7 +942,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     ).filter(
       (column) =>
         (column.kind !== 'detail' || residual) &&
-        (workflow !== 'tour-sale' || side !== 'issue' || !WH_SALE_ONLY.has(columnName(column))),
+        (side !== 'issue' ||
+          !(workflow === 'tour-sale' ? WH_SALE_ONLY : TOUR_SALE_ONLY).has(columnName(column))),
     );
     const results = view.lines;
     const sum = (pick: (line: VoucherLine, result: WholesaleLineResult) => number) =>
@@ -1033,6 +1039,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               >
                 Load
               </button>
+              <ContraStepButtons numberBox={voucherNoRef} disabled={busy} list />
               <VoucherNumberNote note={numberKeys.note} />
             </div>
           </div>
@@ -1152,6 +1159,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             <LookupPicker
               id={id('party')}
               entity="accounts"
+              newAccountGroup="20" // TR_WH_SALE.cs:14555-14561
               value={h.acCode}
               onChange={(value) => setHeader('acCode', value)}
               onPick={pickParty}
@@ -1211,6 +1219,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               ariaLabel="Employee"
               required
             />
+            <EmployeeName code={h.empCode} />
           </div>
           <div className="field" style={{ flex: 2 }}>
             <label htmlFor={id('vch-desc')}>Vch Desc</label>
@@ -1384,11 +1393,31 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           />
         </SavedOverForm>
       ) : null}
+      {workflow !== 'tour-sale' && cursorRow?.side === 'issue' ? (
+        <RowPicture
+          endpoint={`${cfg.endpoint}/entry-helps`}
+          tagNo={voucher.issued[cursorRow.index]?.tagNo ?? ''}
+          vchSrno={voucher.issued[cursorRow.index]?.vchSrno ?? ''}
+          designNo={voucher.issued[cursorRow.index]?.designNo ?? ''}
+          designImageId={voucher.issued[cursorRow.index]?.designImgId ?? ''}
+          testId={id('row-picture')}
+        />
+      ) : null}
+      <VoucherHelp
+        layout="wholesale"
+        table="RATE_CUT_DATA"
+        book={coBook}
+        openKey={numberKeys.listKey}
+        onOpen={(vchNo) =>
+          void openFromKeys(vchNo).then((ok) => ok && numberKeys.dateRef.current?.focus())
+        }
+        onClose={() => voucherNoRef.current?.focus()}
+        onError={setError}
+      />
       <VoucherList
         table="RATE_CUT_DATA"
         book={coBook}
         onLoad={(vchNo) => void openFromKeys(vchNo)}
-        openKey={numberKeys.listKey}
         printHref={
           workflow !== 'tour-sale' && rights.canPrint
             ? (vchNo) =>

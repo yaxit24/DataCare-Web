@@ -206,6 +206,17 @@ const TOUR_URL = '/tour-orders/confirmation';
       headers: { cookie },
     });
     expect(invalidCopy.statusCode).toBe(400);
+    // The Print Menu's ticked copies, a sheet each (TR_SALE_ORD.cs:9899-9917).
+    const copies = await app.inject({
+      method: 'GET',
+      url: `${TOUR_URL}?coBook=Z09&vchNo=1&format=html&copies=OT`,
+      headers: { cookie },
+    });
+    expect(copies.statusCode, copies.body).toBe(200);
+    expect(copies.body.match(/<article class="order-page"/g)).toHaveLength(2);
+    expect(copies.body).toContain('ORIGINAL FOR RECIPIENT');
+    expect(copies.body).toContain('TRIPLICATE FOR TRANSPORTER');
+    expect(copies.body).not.toContain('DUPLICATE FOR SUPPLIER');
     await owner.$executeRawUnsafe(
       'INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","ORD_IMG_PRINT") VALUES($1,\'01\',\'Y\')',
       tenantId,

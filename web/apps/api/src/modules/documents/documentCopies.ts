@@ -8,7 +8,9 @@ export function joinDocumentCopies(documents: string[]): string {
   if (!first) return '';
   if (!rest.length) return first;
   const pageOf = (html: string) => {
-    const start = html.indexOf('<div class="page">');
+    const page = html.indexOf('<div class="page">');
+    // A Crystal order layout is a run of <article class="order-page"> sheets (orderReportLayout.ts).
+    const start = page >= 0 ? page : html.indexOf('<article class="order-page"');
     const end = html.lastIndexOf('</body>');
     return start >= 0 && end > start ? html.slice(start, end) : '';
   };

@@ -26,6 +26,7 @@ const BALANCE_SHEET = [
   'CAPITAL',
   'ORDADV',
   'WALKIN',
+  '00050', // CASH PURCHASE A/C: group 05, main group 1 (installer AC_MAST.json; V16-04)
   'DHRN',
   'BRANCH',
   'BULLION',

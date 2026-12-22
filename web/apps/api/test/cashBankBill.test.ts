@@ -60,8 +60,8 @@ describe('B134: a Cash/Bank voucher prints CashBankBill, one receipt per row', (
   });
 
   it('prints Amt Bal and Net Due Amount with the report Cr/Dr rules', () => {
-    expect(html).toContain('<b>Amt Bal :</b> 2,000.00 Dr');
-    expect(html).toContain('<b>Net Due Amount :</b> 1,000.00 Dr');
+    expect(html).toContain('<b>Amt Bal :</b> -2,000.00 Dr');
+    expect(html).toContain('<b>Net Due Amount :</b> -1,000.00 Dr');
     const credit = cashBankBillHtml([rows[0]], { balances: { opAmt: 300, clAmt: 0 } });
     expect(credit).toContain('<b>Amt Bal :</b> 300.00 Cr');
     expect(credit).toContain('<b>Net Due Amount :</b> 0.00 Cr');

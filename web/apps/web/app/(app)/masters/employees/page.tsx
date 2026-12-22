@@ -6,7 +6,7 @@ import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
-import { NewAccountDialog } from './NewAccountDialog';
+import { NewAccountDialog } from '../../../../components/NewAccountDialog';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { MasterBanner } from '../MasterBanner';
 
@@ -479,6 +479,7 @@ export default function EmployeeMasterPage() {
               </button>
               {creating && (
                 <NewAccountDialog
+                  group="10"
                   onClose={() => {
                     setCreating(false);
                     accountBox.current?.querySelector('input')?.focus();

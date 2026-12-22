@@ -3,6 +3,7 @@ import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, USERS } from '../fixtures/catalogue.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
+import { tagCancelRaceCases } from './tagCancelRaceCases.mjs';
 import { openVoucherHelp } from './voucherBox.mjs';
 
 /**
@@ -2137,5 +2138,6 @@ export const tagCancel = {
         };
       },
     ),
+    ...tagCancelRaceCases({ C, open, seedTag, pickTag }),
   ],
 };

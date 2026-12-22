@@ -7,7 +7,7 @@ import {
   useRoundingPolicy,
   useEditionCode,
 } from '../../../../components/BusinessScope';
-import { companyFlag, useCompanySettings } from '../../../../lib/companySettings';
+import { companyFlag, useCompanySettingsState } from '../../../../lib/companySettings';
 import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
 import {
   EmployeeField,
@@ -41,6 +41,7 @@ import {
 } from '../../../../components/PurchaseReturnHeader';
 import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { VoucherHelp } from '../../../../components/VoucherHelp';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import {
   blank,
@@ -98,7 +99,8 @@ const weekday = (iso: string): string =>
 
 export default function PurchaseReturnPage() {
   const router = useRouter();
-  const companySettings = useCompanySettings();
+  const settingsState = useCompanySettingsState();
+  const companySettings = settingsState.values;
   const { coYear, lcCode } = useBusinessScope();
   const roundingPolicy = useRoundingPolicy();
   const [coBook, setCoBook] = useState('');
@@ -188,6 +190,7 @@ export default function PurchaseReturnPage() {
 
   function chooseBook(code: string) {
     setCoBook(code);
+    setBooksRead((read) => ({ ...read, own: true }));
     if (!loadedVchNo) proposeTax(code);
   }
 
@@ -232,6 +235,7 @@ export default function PurchaseReturnPage() {
   const next = useSaleNextNumber(coBook, loadedVchNo, savedVchNo, setVoucherLookup, 'PR_DATA');
 
   function newReturn() {
+    waiting.current = null;
     next.reset('');
     setLoadedVchNo('');
     setLoadedVersion('');
@@ -372,6 +376,23 @@ export default function PurchaseReturnPage() {
       setBusy(false);
     }
   }
+
+  // The form opens before its two books and the settings are read; the desktop has them first. Enter, F1 or Import pressed
+  // meanwhile waits for them: without the original book an Enter opened the help over the number just typed.
+  const [booksRead, setBooksRead] = useState({ own: false, original: false });
+  const ready = booksRead.own && booksRead.original && settingsState.status !== 'loading';
+  const waiting = useRef<'bills' | 'import' | null>(null);
+  function askPurchase(what: 'bills' | 'import') {
+    if (!ready) waiting.current = what;
+    else void (what === 'bills' ? openBills() : importPurchase());
+  }
+  useEffect(() => {
+    const what = waiting.current;
+    if (!ready || !what) return;
+    waiting.current = null;
+    askPurchase(what);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
 
   // Import the original purchase (desktop tConsiNo_KeyDown, TR_KR_ISU.cs:6879-6987): the supplier is taken from it at
   // once (:6903-6909); only after "All Item In This Voucher Import?" is answered Yes are its lines put in the grid
@@ -536,6 +557,7 @@ export default function PurchaseReturnPage() {
                 onChange={chooseBook}
                 onBooks={(rows) => {
                   booksRef.current = rows;
+                  setBooksRead((read) => ({ ...read, own: true }));
                 }}
                 mainBooks={['PURC RETURN']}
                 preferred="PRT"
@@ -550,7 +572,7 @@ export default function PurchaseReturnPage() {
                 onChange={(e) => next.type(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
               />
-              <ContraStepButtons numberBox={numberRef} disabled={busy} />
+              <ContraStepButtons numberBox={numberRef} disabled={busy} list />
               <VoucherNumberNote note={numberKeys.note} />
             </div>
             <button
@@ -609,6 +631,7 @@ export default function PurchaseReturnPage() {
               <LookupPicker
                 entity="accounts"
                 ariaLabel="Supplier account"
+                newAccountGroup="10" // TR_KR_ISU.cs:5832-5835
                 value={acCode}
                 onChange={setAcCode}
                 resolveTypedCode
@@ -627,10 +650,6 @@ export default function PurchaseReturnPage() {
                   if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
                 }}
               />
-              {/* tAcCode_KeyDown offers a new account from the help (:5832-5850); it opens beside the bill here. */}
-              <a href="/masters/accounts" target="_blank" rel="noreferrer" tabIndex={-1}>
-                New account
-              </a>
             </div>
             <div className="field">
               <label>Supplier Name</label>
@@ -675,7 +694,11 @@ export default function PurchaseReturnPage() {
               <label>Orig Purchase Book</label>
               <BookSelect
                 value={origBook}
-                onChange={setOrigBook}
+                onChange={(code) => {
+                  setOrigBook(code);
+                  setBooksRead((read) => ({ ...read, original: true }));
+                }}
+                onBooks={() => setBooksRead((read) => ({ ...read, original: true }))}
                 mainBooks={ORIGINAL_PURCHASE_BOOKS}
                 required={false}
               />
@@ -691,7 +714,7 @@ export default function PurchaseReturnPage() {
                   // btnConsiNo's help on F1, tConsiNo_KeyDown on Enter (:6772-6830).
                   if (e.key !== 'F1' && e.key !== 'Enter') return;
                   e.preventDefault();
-                  void (e.key === 'F1' ? openBills() : importPurchase());
+                  askPurchase(e.key === 'F1' ? 'bills' : 'import');
                 }}
                 placeholder="00001"
                 style={{ width: 90 }}
@@ -699,7 +722,12 @@ export default function PurchaseReturnPage() {
             </div>
             {/* U105: the Import button sits beside the field, not inside its box, so the next field cannot paint
                 over it at 1366x768 (TR_KR_ISU.cs:4479-4484 keeps tConsiNo and btnConsiNo apart). */}
-            <button type="button" className="ghost" disabled={busy} onClick={importPurchase}>
+            <button
+              type="button"
+              className="ghost"
+              disabled={busy}
+              onClick={() => askPurchase('import')}
+            >
               Import
             </button>
             <div className="field">
@@ -855,6 +883,17 @@ export default function PurchaseReturnPage() {
           />
         </div>
       )}
+      <VoucherHelp
+        layout="purchase-return"
+        table="PR_DATA"
+        book={coBook}
+        openKey={numberKeys.listKey}
+        onOpen={(vchNo) =>
+          void loadReturn(vchNo, true).then((ok) => ok && numberKeys.dateRef.current?.focus())
+        }
+        onClose={() => numberRef.current?.focus()}
+        onError={setErr}
+      />
       <VoucherList
         table="PR_DATA"
         book={coBook}
@@ -867,7 +906,6 @@ export default function PurchaseReturnPage() {
           void loadReturn(v);
         }}
         reloadKey={result?.vchNo}
-        openKey={numberKeys.listKey}
       />
       {/* Desktop BtnImgS / BtnImgC / BtnImgD photograph the tag on the current grid row. */}
       <EntityImagePanel
