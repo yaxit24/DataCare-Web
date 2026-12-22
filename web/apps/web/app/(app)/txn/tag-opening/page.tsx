@@ -52,6 +52,7 @@ import { ActionBar } from '../../../../components/ActionBar';
 import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
 import { useFormRights } from '../../../../lib/formRights';
 import { companyFlag, useCompanySettings } from '../../../../lib/companySettings';
+import { readLabelPrinter } from '../../../../lib/labelPrinter';
 
 /** The stone grid's shown columns in the desktop's order (MSG_IDTL, TR_TAG_OPBL.cs:3995-4145; outside MsSoftType 'E'
  *  Lite hides ItName, DmCode to DmSfNo, MotiPs / MotiWt and ConWt / KrConWt, :4000, :4026-4058, :4146-4149). COL_MAST TAG_IDTL rows with YES_NO 'N' hide
@@ -974,7 +975,7 @@ export default function TagOpeningPage() {
     try {
       const rendered = await post<any>(
         `/stock/tag-opening/${encodeURIComponent(vchNo)}/print?${scopeQuery}`,
-        { labelSkip, labelFile, srNo },
+        { labelSkip, labelFile, srNo, printer: readLabelPrinter() },
       );
       const html = typeof rendered === 'string' ? rendered : String(rendered?.error ?? '');
       const previewUrl = URL.createObjectURL(new Blob([html], { type: 'text/html' }));

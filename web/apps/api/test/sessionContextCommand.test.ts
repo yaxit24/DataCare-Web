@@ -406,6 +406,7 @@ describe.each([false, true])('form Tx extraction wrapper=%s', (wrapped) => {
     const db = scripted([{ match: 'FROM "USER_SET"', rows: [fixture.row] }], READ_BUDGET);
     const input = {
       tenantId: identity.tenantId,
+      coCode: '01',
       lcCode: '01',
       principal,
       form: 'Sales/Sales Order',
@@ -418,6 +419,7 @@ describe.each([false, true])('form Tx extraction wrapper=%s', (wrapped) => {
     expect(db.transaction).toHaveBeenCalledTimes(wrapped ? 1 : 0);
     expect(db.query.mock.calls[0]?.[1]).toBe('01');
     expect(db.query.mock.calls[0]?.[2]).toBe('operator');
+    expect(db.query.mock.calls[0]?.[3]).toBe('01');
   });
 });
 
@@ -428,6 +430,7 @@ describe('public form wrapper preserves administrator short circuits', () => {
     expect(
       await authorizeForm(db.prisma, {
         tenantId: identity.tenantId,
+        coCode: '01',
         lcCode: '01',
         principal: admin,
         form: 'Sales/Sales Order',
@@ -442,6 +445,7 @@ describe('public form wrapper preserves administrator short circuits', () => {
     await expect(
       authorizeForm(db.prisma, {
         tenantId: identity.tenantId,
+        coCode: '01',
         lcCode: '01',
         principal,
         form: 'Sales/Sales Order',
@@ -454,6 +458,7 @@ describe('public form wrapper preserves administrator short circuits', () => {
   it('missing form row refuses; ordered first row remains authoritative', async () => {
     const input = {
       tenantId: identity.tenantId,
+      coCode: '01',
       lcCode: '01',
       principal,
       form: 'Sales/Sales Order',

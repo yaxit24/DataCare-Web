@@ -151,13 +151,7 @@ export function registerUserMasterRoutes(app: FastifyInstance, h: UserRouteHelpe
   app.get('/admin/users/:loginName/form-rights', auth, async (req, reply) => {
     if (liteRefused(reply)) return;
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () =>
-      getUserFormRights(
-        prisma,
-        { tenantId: sessionOf(req).tenantId, lcCode: sessionOf(req).lcCode },
-        nameParam(req),
-      ),
-    );
+    return run(reply, 200, () => getUserFormRights(prisma, scope(req), nameParam(req)));
   });
   app.post('/admin/users/:loginName/form-rights', auth, async (req, reply) => {
     if (liteRefused(reply)) return;

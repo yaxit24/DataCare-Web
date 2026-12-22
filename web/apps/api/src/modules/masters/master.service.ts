@@ -7,6 +7,8 @@ import {
   listColumnSettings,
 } from './columnSettings.js';
 import { tableColumnTypesTx } from '../shared/schemaCatalog.js';
+import { looksSecret } from '../ops/backupTenantConfigPolicy.js';
+import { GENERATED_FORM_FIELDS } from './generated-formfields.js';
 
 /** Declarative config for a master table (Req 8). Column names are consistent across the
  * denormalized schema, so referential guards match referencing tables by the same key columns. */
@@ -24,6 +26,7 @@ export interface FormField {
   entity?: string; // for type 'lookup' — LookupPicker /lookup/:entity source
   fill?: { col: string; from: string }[]; // on lookup pick, copy row[from] → form[col] (e.g. AC_GR → AC_MAIN_GR)
   group?: string; // logical section/tab for the New/Edit form (General/Address/Tax & GST/…)
+  secret?: boolean; // write-only: a list answers `<col>_IS_SET`, and a blank save keeps the stored value
 }
 export interface MasterConfig {
   table: string;
@@ -124,6 +127,14 @@ export class DedicatedWriterError extends Error {
   }
 }
 
+/** A save that names something other than the master's own columns, by their exact names. */
+export class UnknownColumnsError extends Error {
+  constructor(public columns: string[]) {
+    super('unknown columns: ' + columns.join(', '));
+    this.name = 'UnknownColumnsError';
+  }
+}
+
 export class ValidationError extends Error {
   constructor(
     public missing: string[],
@@ -207,7 +218,11 @@ function dbErrorDetail(e: unknown): string {
   return (m?.[1] ?? 'invalid-data').replace(/^ERROR:\s*/, '').trim();
 }
 
-const q = (id: string): string => '"' + id.replace(/[^A-Za-z0-9_]/g, '') + '"';
+/** Quote an identifier. Every name comes from a config or the allowlist; any other spelling is refused, never altered. */
+const q = (id: string): string => {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(id)) throw new UnknownColumnsError([id]);
+  return `"${id}"`;
+};
 
 // ---- pure builders (Tier-1 testable, no DB) ----
 /** Apply the config's non-presence column rules, reporting the desktop's own wording. */
@@ -239,7 +254,6 @@ const configuredColumns = (config: MasterConfig): Set<string> =>
     ...(config.formFields ?? []).map((field) => field.col),
   ]);
 
-/** Force denormalized business-scope columns to the authenticated context. */
 /** Key columns the server fills from the active business scope, never typed by the operator. */
 const SCOPE_COLUMNS = new Set(['CO_CODE', 'LC_CODE', 'CO_YEAR']);
 
@@ -287,9 +301,40 @@ export function resolveFormFields(
     seen.add(f.col);
     out.push(f);
   }
-  return out;
+  return out.map((f) => (looksSecret(cfg.table, f.col) ? { ...f, secret: true } : f));
 }
 
+/** Row identity and provenance a caller may echo back; the server sets them itself and never reads them from a body. */
+const SERVER_COLUMNS = new Set(['tenant_id', 'tenantId', 'MAIN_USER']);
+
+/** The columns a create or update of this master may name: its keys, required columns and form fields. */
+export function writableColumns(config: MasterConfig): Set<string> {
+  const columns = configuredColumns(config);
+  for (const field of resolveFormFields(config, GENERATED_FORM_FIELDS[config.table]) ?? [])
+    columns.add(field.col);
+  if (config.writeLocation) columns.add('LC_CODE');
+  return columns;
+}
+
+/**
+ * Refuse a body key that is not exactly one of the master's columns, and drop a credential left blank: the list never
+ * shows the stored one, so a blank box means "keep it".
+ */
+function acceptMasterBody(
+  config: MasterConfig,
+  source: Record<string, unknown>,
+): Record<string, unknown> {
+  const writable = writableColumns(config);
+  const unknown = Object.keys(source).filter((c) => !writable.has(c) && !SERVER_COLUMNS.has(c));
+  if (unknown.length) throw new UnknownColumnsError(unknown);
+  return Object.fromEntries(
+    Object.entries(source).filter(
+      ([column, value]) => !looksSecret(config.table, column) || String(value ?? '').trim() !== '',
+    ),
+  );
+}
+
+/** Force denormalized business-scope columns to the authenticated context. */
 export function bindMasterScope(
   config: MasterConfig,
   scope: MasterScope,
@@ -459,7 +504,7 @@ export async function createMaster(
 ): Promise<{ created: true }> {
   if (config.table === 'COL_MAST') return createColumnSetting(prisma, scope, source);
   if (config.dedicatedWriter) throw new DedicatedWriterError(config.dedicatedWriter);
-  const data = bindMasterScope(config, scope, source);
+  const data = bindMasterScope(config, scope, acceptMasterBody(config, source));
   const missing = findMissingRequired(config, data);
   if (missing.length) throw new ValidationError(missing, desktopMessageFor(config, missing));
   assertColumnRules(config, data);
@@ -495,7 +540,7 @@ export async function updateMaster(
 ): Promise<{ updated: true }> {
   if (config.table === 'COL_MAST') return updateColumnSetting(prisma, scope, source);
   if (config.dedicatedWriter) throw new DedicatedWriterError(config.dedicatedWriter);
-  const data = bindMasterScope(config, scope, source);
+  const data = bindMasterScope(config, scope, acceptMasterBody(config, source));
   // The key columns must be present to identify the row.
   const missingKey = config.keyColumns.filter((k) => {
     const v = data[k];
@@ -562,6 +607,7 @@ const jsonSafe = (rows: Record<string, unknown>[]): Record<string, unknown>[] =>
     ),
   );
 
+/** The records of a master. A credential column is never read: `<COLUMN>_IS_SET` says whether one is saved. */
 export async function listMaster(
   prisma: any,
   scope: MasterScope,
@@ -575,11 +621,17 @@ export async function listMaster(
     prisma,
     scope.tenantId,
     'read',
-    (tx: any) =>
-      tx.$queryRawUnsafe(
-        `SELECT * FROM ${q(config.table)}${where.sql} LIMIT ${n}`,
+    async (tx: any) => {
+      const columns = [...(await tableColumnTypesTx(tx, config.table)).keys()].map((column) =>
+        looksSecret(config.table, column)
+          ? `coalesce(btrim(${q(column)}::text),'')<>'' AS ${q(`${column}_IS_SET`)}`
+          : q(column),
+      );
+      return tx.$queryRawUnsafe(
+        `SELECT ${columns.join(',')} FROM ${q(config.table)}${where.sql} LIMIT ${n}`,
         ...where.params,
-      ),
+      );
+    },
   );
   return jsonSafe(rows);
 }
@@ -719,26 +771,58 @@ export const ITEM_MAST_CONFIG: MasterConfig = {
   ],
 };
 
+/** The columns an exported CSV carries that a save does not accept; an import leaves them out, by exact name. */
+async function exportOnly(
+  prisma: any,
+  scope: MasterScope,
+  config: MasterConfig,
+): Promise<Set<string>> {
+  if (config.dedicatedWriter) return new Set();
+  const writable = writableColumns(config);
+  const all = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
+    tableColumnTypesTx(tx, config.table),
+  );
+  return new Set(
+    [...all.keys()]
+      .flatMap((c) => (looksSecret(config.table, c) ? [`${c}_IS_SET`] : [c]))
+      .filter((c) => !writable.has(c)),
+  );
+}
+
 /** Bulk import master rows (CSV) — each row is its own tx via createMaster, so failures are isolated.
- *  Returns counts + the first 20 per-row errors. Desktop UT_IMPORT. */
+ *  Returns counts + the first 20 per-row errors, and the read-only columns that were left out. Desktop UT_IMPORT. */
 export async function importMaster(
   prisma: any,
   scope: MasterScope,
   config: MasterConfig,
   rows: Record<string, unknown>[],
   actor: { user?: string } = {},
-): Promise<{ created: number; failed: number; errors: { row: number; error: string }[] }> {
+): Promise<{
+  created: number;
+  failed: number;
+  errors: { row: number; error: string }[];
+  ignoredColumns?: string[];
+}> {
   let created = 0;
   let failed = 0;
   const errors: { row: number; error: string }[] = [];
+  const readOnly =
+    config.table === 'COL_MAST' ? new Set<string>() : await exportOnly(prisma, scope, config);
+  const ignored = new Set<string>();
   for (let i = 0; i < rows.length; i++) {
+    for (const column of Object.keys(rows[i] ?? {}))
+      if (readOnly.has(column) && column !== 'tenant_id' && column !== 'row_id')
+        ignored.add(column);
     try {
-      await createMaster(prisma, scope, config, rows[i] ?? {}, actor);
+      const row = Object.fromEntries(
+        Object.entries(rows[i] ?? {}).filter(([column]) => !readOnly.has(column)),
+      );
+      await createMaster(prisma, scope, config, row, actor);
       created++;
     } catch (e) {
       failed++;
       const msg =
-        e instanceof ColumnSettingsError
+        e instanceof ColumnSettingsError || e instanceof UnknownColumnsError
           ? e.message
           : e instanceof ValidationError
             ? 'missing: ' + e.missing.join(',')
@@ -752,5 +836,5 @@ export async function importMaster(
       if (errors.length < 20) errors.push({ row: i + 1, error: msg });
     }
   }
-  return { created, failed, errors };
+  return { created, failed, errors, ...(ignored.size ? { ignoredColumns: [...ignored] } : {}) };
 }
