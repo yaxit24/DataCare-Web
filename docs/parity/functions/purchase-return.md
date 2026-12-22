@@ -157,7 +157,7 @@ Desktop form `TR_KR_ISU` opened with a book whose `MAIN_BOOK` is `PURC RETURN` (
 
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
-| PRT-132 | Licence expired: "You Cant Save New Entry Because Your lIcence Has been Expired..." | `TR_KR_ISU.cs:4896-4899` | `apps/api/src/modules/shared/saveGuards.ts:22-33` | NOT-PROVEN | - | No licence check in the return writer; the web is not licensed per PC. |
+| PRT-132 | Licence expired: "You Cant Save New Entry Because Your lIcence Has been Expired..." | `TR_KR_ISU.cs:4896-4899` | `apps/api/src/modules/shared/saveGuards.ts:22-33` | WEB-CHANGE | - | Recorded in desktop-adaptations "Licence and registration" and plan decision D5; the return writer has no licence check. |
 | PRT-133 | Employee mandatory: "Please Select Employee Code and Try......" | `TR_KR_ISU.cs:4901-4905` | `apps/api/src/modules/purchase/purchaseReturn.ts:278-282`, `apps/api/src/modules/shared/saveGuards.ts:23` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:424-444` | - |
 | PRT-134 | Company type B refused on a new voucher | `TR_KR_ISU.cs:4907-4911` | `apps/api/src/modules/purchase/purchaseReturn.ts:278-282`, `apps/api/src/modules/shared/saveGuards.ts:26` | SAME | `apps/api/test/saveGuards.routes.db.test.ts:249-258` | - |
 | PRT-135 | Voucher date outside the year | `TR_KR_ISU.cs:4914-4918` | `apps/api/src/modules/purchase/purchaseReturn.ts:278-282`, `apps/api/src/modules/purchase/purchaseReturnLifecycle.ts:226-230` | SAME | `apps/api/test/purchaseReturnEdit.routes.db.test.ts:586-593` | - |
