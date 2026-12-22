@@ -47,6 +47,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Balance TrFr](balance-trfr.md) | 27 | 10 | 3 | 4 | 0 | 1 | 45 |
 | [Bank Payment](bank-payment.md) | 89 | 21 | 19 | 3 | 0 | 9 | 141 |
 | [Bank Received](bank-received.md) | 87 | 20 | 19 | 2 | 0 | 9 | 137 |
+| [Books](books.md) | 38 | 5 | 5 | 0 | 0 | 0 | 48 |
 | [Cash Payment](cash-payment.md) | 77 | 19 | 17 | 2 | 0 | 9 | 124 |
 | [Cash Received](cash-received.md) | 79 | 19 | 18 | 2 | 0 | 9 | 127 |
 | [Company](company.md) | 27 | 5 | 10 | 2 | 0 | 1 | 45 |
@@ -66,6 +67,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tag Opening](tag-opening.md) | 48 | 7 | 13 | 17 | 0 | 6 | 91 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 1992 | 301 | 438 | 305 | 9 | 337 | 3382 |
+| **Total** | 2030 | 306 | 443 | 305 | 9 | 337 | 3430 |
 
 <!-- totals:end -->
