@@ -368,6 +368,7 @@ route('Purchase/Purchase Invoice', [
   'POST /purchases/:vchNo/delete-stray-link',
   'GET /purchases/invoice',
   'GET /purchases/entry-helps',
+  'GET /purchases/item-info',
   'GET /purchases/next-tag-no',
 ]);
 route('Purchase/Consignment Purchase', [

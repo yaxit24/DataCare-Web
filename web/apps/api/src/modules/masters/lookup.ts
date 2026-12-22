@@ -157,6 +157,8 @@ export function lookupRowLimit(limit: unknown, max = 50, fallback = 20): number 
 }
 
 export interface LookupOptions {
+  /** Account groups (AC_GR) a box is limited to: the Cheque and Card rows of a purchase (TR_PURC.cs:14748-14784). */
+  acGroups?: readonly string[];
   lcCode?: string;
   coYear?: string;
   acCode?: string;
@@ -241,16 +243,21 @@ async function partyHelpTx(
  * The voucher grids' item help (TEXT_ENTRY_KeyDown, TR_PURC.cs:10463-10471): ItemNameL, ItCodeL and GroupL, the item's
  * group name, of every item of the company by name. The rows also carry the type-ahead's fields.
  */
-async function itemHelpTx(tx: any, coCode: string): Promise<Record<string, unknown>[]> {
+async function itemHelpTx(
+  tx: any,
+  coCode: string,
+  itType = '',
+): Promise<Record<string, unknown>[]> {
   const rows: any[] = await tx.$queryRawUnsafe(
     `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",
             (SELECT g."GR_NAME" FROM "GROUP_MAST" g
               WHERE g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
               ORDER BY g.row_id LIMIT 1) AS "GR_NAME"
        FROM "ITEM_MAST" i
-      WHERE i."CO_CODE"=$1
+      WHERE i."CO_CODE"=$1 AND ($2='' OR $2='A' OR i."IT_TYPE"=$2)
       ORDER BY i."IT_NAME",i."IT_CODE"`,
     coCode,
+    itType,
   );
   return rows.map((r) => ({
     code: r.IT_CODE,
@@ -599,7 +606,7 @@ export async function lookup(
   const s = SOURCES[entity];
   if (!s) return [];
   const help = options.help === true;
-  if (help && (entity === 'accounts' || entity === 'customers'))
+  if (help && (entity === 'accounts' || entity === 'customers') && !options.acGroups?.length)
     return withTxBudget(prisma, tenantId, 'read', (tx: any) =>
       partyHelpTx(tx, coCode, text(options.lcCode), {
         form: options.form,
@@ -607,9 +614,13 @@ export async function lookup(
       }),
     );
   if (help && entity === 'items')
-    return withTxBudget(prisma, tenantId, 'read', (tx: any) => itemHelpTx(tx, coCode));
+    return withTxBudget(prisma, tenantId, 'read', (tx: any) =>
+      itemHelpTx(tx, coCode, text(options.itType)),
+    );
   const n = help ? 'ALL' : (lookupRowLimit(limit) ?? 'ALL');
-  const order = (help ? (s.help ?? [s.code]) : [s.code]).map(q).join(',');
+  const order = (help ? (s.help ?? [options.acGroups?.length ? s.name : s.code]) : [s.code])
+    .map(q)
+    .join(',');
   const t = `%${(term || '').trim()}%`;
   const cols = [s.code, s.name, ...(s.extra ?? [])].filter((c, i, a) => a.indexOf(c) === i);
   const sel = cols.map((c) => `${q(c)}`).join(',');
@@ -632,13 +643,24 @@ export async function lookup(
     // B140: the row whose code is the typed text leads the type-ahead, as the desktop's `AC_CODE = <typed>` lookup comes
     // before any list (TR_PURC.cs:14628-14630): a code that merely contains the text sorts after it, and the exact code is
     // inside the first rows however many others match. The help keeps its own order (the desktop query's ORDER BY).
+    // A book of one metal offers its own items only (FormItmType, TR_PURC.cs:6560-6564).
+    const itType = entity === 'items' ? text(options.itType) : '';
+    let typeClause = '';
+    if (itType && itType !== 'A') {
+      params.push(itType);
+      typeClause = `"IT_TYPE"=$${params.length} AND `;
+    }
+    if (options.acGroups?.length && s.table === 'AC_MAST') {
+      params.push([...options.acGroups]);
+      typeClause += `btrim("AC_GR"::text)=ANY($${params.length}::text[]) AND `;
+    }
     const typed = text(term);
     const exact = !help && typed !== '';
     if (exact) params.push(typed);
     const exactFlag = exact
       ? `, (upper(btrim(${q(s.code)}::text)) = upper(btrim($${params.length}::text))) AS "__exact"`
       : '';
-    const query = `SELECT DISTINCT ${sel}${exactFlag} FROM ${q(s.table)} WHERE ${coClause}(${q(s.code)}::text ILIKE $1 OR ${q(s.name)}::text ILIKE $2)`;
+    const query = `SELECT DISTINCT ${sel}${exactFlag} FROM ${q(s.table)} WHERE ${coClause}${typeClause}(${q(s.code)}::text ILIKE $1 OR ${q(s.name)}::text ILIKE $2)`;
     const rows: Record<string, unknown>[] = await tx.$queryRawUnsafe(
       exact
         ? `SELECT ${sel} FROM (${query}) found ORDER BY "__exact" DESC, ${order} LIMIT ${n}`
