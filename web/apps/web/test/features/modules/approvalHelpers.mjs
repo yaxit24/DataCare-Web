@@ -280,6 +280,7 @@ export async function issueLoosePiece(ctx, gross, typed) {
   await help.waitFor({ timeout: 8000 });
   await help
     .locator('tr[data-row]')
+    .filter({ has: page.getByText('N', { exact: true }) })
     .filter({ has: page.getByText(new RegExp(`^${gross}\\.?0*$`)) })
     .first()
     .dblclick();

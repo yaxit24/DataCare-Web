@@ -3244,8 +3244,9 @@ export const wholesaleSale = {
         );
         assert.deepEqual(line, { oth: 0.5, nwt: 4.5, amt: 1263 });
         await load(page, vchNo);
-        await value(page, 'OthWt Issue line 1', '0.5');
-        await value(page, 'NetWt Issue line 1', '4.5');
+        // V17-01: the desktop reopens the weights as "0.000" (DISPLAY_DATA, NextDm TR_WH_SALE.cs:12445-12463).
+        await value(page, 'OthWt Issue line 1', '0.500');
+        await value(page, 'NetWt Issue line 1', '4.500');
         return {
           observation: 'line OthWt 0.5, NetWt 4.5, OthAmt 1263 stored and shown',
           expected: line,
