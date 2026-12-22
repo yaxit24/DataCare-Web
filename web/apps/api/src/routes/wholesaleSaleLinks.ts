@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { getWholesaleQuotation } from '../modules/sales/rateCut.js';
 import { wholesaleEntryHelps } from '../modules/sales/wholesaleEntryHelps.js';
+import { wholesaleTagPick } from '../modules/sales/wholesaleTagPick.js';
 import {
   assertWholesaleQuotationBook,
   quotationApprovalIssuedTag,
@@ -39,21 +40,27 @@ export function registerWholesaleLinkRoutes(
   const { prisma, auth, guard, scopeOf, run, body, mainUserOf } = helpers;
   const query = (req: FastifyRequest) => req.query as Record<string, string | undefined>;
 
+  // With `acCode` the same read answers what a pick needs: the party's stone rates and, with `tagNo`, the tag's stones as the
+  // pick loads them (TR_WH_SALE.cs:10862-10985, :14677-14689).
+  const formHelps = (req: FastifyRequest): Promise<unknown> =>
+    query(req).acCode !== undefined
+      ? wholesaleTagPick(prisma, scopeOf(req), query(req))
+      : wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req));
   // B219: the Employee a new voucher proposes (TR_WH_SALE.cs:12013-12020, :12146-12150), read once on open.
   app.get('/wholesale-sales/entry-helps', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
+    return run(reply, 200, () => formHelps(req));
   });
   // WP-W1: Rate Cut and Wh Quotation are TR_WH_SALE on their own books (MDI_FORM.cs:8112, :8242), so the same
   // CLEAR_DATA; Tour Sales (TR_TOUR_SALE.cs:9926-9934) has "001" / mandatory blank and no employee-as-user.
   // Each is under its own form's right (routePolicyWholesale.ts).
   app.get('/rate-cut/entry-helps', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
+    return run(reply, 200, () => formHelps(req));
   });
   app.get('/wholesale-quotations/entry-helps', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
+    return run(reply, 200, () => formHelps(req));
   });
   app.get('/tour-sales/entry-helps', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;

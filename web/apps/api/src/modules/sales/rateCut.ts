@@ -52,6 +52,14 @@ import { businessNow, voucherDate } from '../shared/businessClock.js';
 import { assertSavedRateCutTx, persistedHeaderTx } from './rateCutHeader.js';
 import { asStored, krNet } from './wholesaleLineCells.js';
 import * as wc from './wholesaleCarriedCells.js';
+import { linesWithoutOthAmtTx } from './wholesaleTagPick.js';
+import * as wt from './wholesaleSilver.js';
+import {
+  ISSUE_COLUMNS,
+  RECEIVE_COLUMNS,
+  storedIssueLine,
+  storedReceiveLine,
+} from './wholesaleStoredLines.js';
 import { buildStockRows } from './rateCutStock.js';
 import {
   insertRowTx,
@@ -496,6 +504,8 @@ export interface RateCutPay {
   cardAc?: string;
   kasar?: number;
   billOs?: number;
+  /** The band's Order Amt cell, information only (SL_ADV_AMT / PR_ADV_AMT, TR_WH_SALE.cs:12974, :12987). */
+  advance?: number;
   taxPct?: number;
   taxCode?: string;
 }
@@ -536,6 +546,7 @@ export interface RateCutInput {
   hdVchNo?: string;
   empCode?: string;
   vchDesc?: string;
+  crDays?: number; // nCrDays (TR_WH_SALE.cs:12999)
   lines: RateCutLine[];
   /** Receive/purchase-side material grid, persisted to RATE_CUT_REC. */
   receivedLines?: RateCutLine[];
@@ -656,6 +667,7 @@ export function computeLine(
       westPct: l.westPct,
       lessWt: l.lessWt,
       hallmarkFine: hasValue(l.hallmarkFine) ? Number(l.hallmarkFine) : undefined,
+      fixWestPct: l.fixWestPct,
       lessTouch: hasValue(l.lessTouch) ? Number(l.lessTouch) : undefined,
       fine: l.fine,
       rate: l.rate,
@@ -838,6 +850,9 @@ export interface RateCutPostingFigures {
   /** Fine kasar (legs 27/28 and 33/34). */
   ksrFineDr?: number;
   ksrFineCr?: number;
+  /** Silver on the lines of the TR_WH_SALE form: SILVER_FINE_DR / SILVER_FINE_CR (legs 07 and 14). */
+  silverFineDr?: number;
+  silverFineCr?: number;
 }
 
 interface LedgerCtx {
@@ -894,8 +909,7 @@ const money2 = (n: unknown): number => round(num(n), 2);
  * A slot is looked up only when a leg that uses it fires; a missing slot refuses the voucher, because the
  * desktop's `INSERT … JOIN BOOK_DETL` would silently drop the leg and leave the voucher unbalanced.
  *
- * Deferred (contract "Open items"): 07/14 silver fine on a gold voucher, 53/54
- * interest fine, 55/56 tax, 57-60 silver amounts, 61-64 TDS and 65-68 amount-only vouchers.
+ * Deferred (contract "Open items"): 53/54 interest fine, 55/56 tax, 57-60 silver amounts, 61-64 TDS and 65-68 amount-only vouchers.
  */
 export function buildRateCutLedger(key: VoucherKey, ctx: LedgerCtx): LedgerLine[] {
   const f = ctx.figures;
@@ -1000,6 +1014,8 @@ export function buildRateCutLedger(key: VoucherKey, ctx: LedgerCtx): LedgerLine[
       FINE_WT: round3(f.drFine),
     });
   }
+
+  for (const row of wt.silverLegs(f, P, slot)) leg(row.legType, row);
 
   // ---- labour and other charges (15-22) --------------------------------------------------------------
   if (f.slLbrAmt !== 0) pair(15, 16, slot('lbrAc'), 'DR', f.slLbrAmt);
@@ -1271,6 +1287,7 @@ function buildHeader(ctx: HeaderCtx): Record<string, unknown> {
     CARD_AC: p.cardAc ?? rp.cardAc ?? null,
     EMP_CODE: input.empCode ?? null,
     VCH_DESC: input.vchDesc ?? null,
+    ...wt.headerExtras(input, figures),
     // Party contact block the desktop copies onto the voucher so a reprint shows the address as it was at
     // the time, not as the master reads today. ADD1..3, CITY and MOBILE are varchar(255) here.
     ADD1: txt(input.add1, 255),
@@ -1335,7 +1352,7 @@ function buildLineRows(
       // The karigar columns track NET WEIGHT, not fine: measured `KR_NET_WT == ITM_NWT` and `KR_FINE == ITM_NWT`
       // on 19 of 20 rows (the exception a weightless line).
       KR_NET_WT: krNet(l, c.netWt),
-      ...wc.cellColumns(l, krNet(l, c.netWt)), // B146: KR_FINE, KR_TOUCH, KR_WEST_PRC, BAG_WT, LBR_PRC
+      ...wc.cellColumns(l, krNet(l, c.netWt)), // the cells no arithmetic sets
       BOOK_NAME: cls.bookName,
       AC_CODE: input.acCode,
       TAG_NO: isTagged(l.tagNo) ? String(l.tagNo).trim() : 'N',
@@ -1406,8 +1423,6 @@ function buildLineRows(
        */
       FINE_CUT_NWT: 0,
       FINE_CUT_GWT: 0,
-      /** 'N' on 20 of 20 captured lines, as on a purchase line. */
-      DESIGN_IMG_ID: 'N',
       /** The header's employee, carried onto every line — 20 of 20. */
       EMP_CODE: input.empCode ?? null,
       /**
@@ -1502,6 +1517,8 @@ function buildReceivedLineRows(
       IT_CODE: l.itCode ?? null,
       ITM_REMARK: txt(l.itemName, 50),
       TBL_CODE: txt(l.tblCode, 3),
+      ...(l.bagWt != null ? { BAG_WT: num(l.bagWt) } : {}), // :13261
+      ...(l.lbrPrc != null ? { LBR_PRC: num(l.lbrPrc) } : {}), // :13272
       TAG_NO: 'N',
       DESIGN_NO: txt(l.designNo, 15),
       LOT_NO: txt(l.lotNo, 15),
@@ -1615,7 +1632,8 @@ export async function readRateCut(
               "SL_BILL_OS","PR_FINE","PR_ITM_AMT","PR_LBR_AMT","PR_OTH_AMT","PR_TAX_AMT",
               "PR_NET_AMT","PR_TOT_AMT","PR_CASH_AMT","PR_CHQ_AMT","PR_CARD_AMT","PR_KASAR_AMT",
               "PR_BILL_OS","TAX_CODE","TAX_PRC","BANK_AC","CHQ_NO","CARD_AC","EMP_CODE","VCH_DESC",
-              "ADD1","ADD2","ADD3","CITY","MOBILE","BANK_NAME"
+              "ADD1","ADD2","ADD3","CITY","MOBILE","BANK_NAME","CR_DAYS","SL_ADV_AMT","PR_ADV_AMT",
+              to_char("VCH_TIME",'HH24:MI:SS') AS "VCH_CLOCK"
          FROM "RATE_CUT_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`,
       scope.tenantId,
@@ -1636,16 +1654,7 @@ export async function readRateCut(
      * shape unreadable.
      */
     const lines: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT "SR_NO","VCH_SRNO","IT_CODE","ITM_REMARK","TAG_NO","DESIGN_NO","LOT_NO",
-              "ITM_LOT","ITM_PCS","ITM_GWT","BAG_WT","LBR_PRC","KR_TOUCH","KR_WEST_PRC","KR_FINE",
-              "ITM_OTH_WT","ITM_NWT","ITM_GHT_WT","ITM_TOUCH","ITM_WEST_PRC",
-              "LESS_TOUCH","LESS_WT","ITM_OTH_RATE","ITM_OTH_FINE",
-              "LBR_TYPE","LBR_RATE","LBR_AMT","OTH_AMT","ITM_RATE","ITM_FINE",
-              "ITM_AMT","ITM_MRP","TOT_AMT","TAX_PRC","NET_AMT","RATE_TYPE",
-              "CONV_RATE","CONV_PRC","TAG_COST","TAG_GWT","TAG_NWT",
-              "PR_CODE","ADJ_WT","MCX_RATE","HM_FINE","SILVER_FINE","ISU_YRCD",
-              "ISU_DBCD","ISU_NO","ISU_SRNO","ISU_LC_CODE",
-              "TBL_CODE","ITM_SIZE","HM_ID","HM_ID_WT","KR_NAME","OLD_SRNO","KR_NET_WT"
+      `SELECT ${ISSUE_COLUMNS}
          FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
       scope.tenantId,
@@ -1656,16 +1665,7 @@ export async function readRateCut(
       key.VCH_NO,
     );
     const receivedLines: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT "SR_NO","VCH_SRNO","IT_CODE","ITM_REMARK","TAG_NO","DESIGN_NO","LOT_NO",
-              "ITM_LOT","ITM_PCS","ITM_GWT",
-              "ITM_OTH_WT","ITM_NWT","ITM_GHT_WT","ITM_TOUCH","ITM_WEST_PRC",
-              "LESS_TOUCH","LESS_WT",
-              "LBR_TYPE","LBR_RATE","LBR_AMT","OTH_AMT","ITM_RATE","ITM_FINE",
-              "ITM_OTH_RATE","ITM_OTH_FINE",
-              "ITM_AMT","ITM_MRP","TOT_AMT","TAX_PRC","NET_AMT","RATE_TYPE",
-              "CONV_RATE","CONV_PRC","TAG_COST","TAG_NWT",
-              "PR_CODE","ADJ_WT","MCX_RATE","SILVER_FINE","ISU_YRCD","ISU_DBCD",
-              "ISU_NO","ISU_SRNO","ISU_LC_CODE"
+      `SELECT ${RECEIVE_COLUMNS}
          FROM "RATE_CUT_REC" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
       scope.tenantId,
@@ -1726,7 +1726,10 @@ export async function readRateCut(
       city: t(h.CITY),
       mobile: t(h.MOBILE),
       bankName: t(h.BANK_NAME),
+      crDays: n(h.CR_DAYS),
+      vchTime: t(h.VCH_CLOCK),
       pay: {
+        advance: n(h.SL_ADV_AMT),
         cash: n(h.SL_CASH_AMT),
         chq: n(h.SL_CHQ_AMT),
         card: n(h.SL_CARD_AMT),
@@ -1737,6 +1740,7 @@ export async function readRateCut(
         cardAc: t(h.CARD_AC),
       },
       receivedPay: {
+        advance: n(h.PR_ADV_AMT),
         cash: n(h.PR_CASH_AMT),
         chq: n(h.PR_CHQ_AMT),
         card: n(h.PR_CARD_AMT),
@@ -1749,108 +1753,9 @@ export async function readRateCut(
       lines: lines.map((l) => ({
         ...(extra ? storedLineDetails(extra.details, l) : {}),
         ...wc.storedCells(l, options.bookGuard),
-        srNo: n(l.SR_NO),
-        vchSrno: n(l.VCH_SRNO),
-        itCode: t(l.IT_CODE),
-        itemName: t(l.ITM_REMARK),
-        tagNo: t(l.TAG_NO),
-        tblCode: t(l.TBL_CODE),
-        itemSize: t(l.ITM_SIZE),
-        hallmarkId: t(l.HM_ID),
-        hallmarkIdWt: n(l.HM_ID_WT),
-        karigarName: t(l.KR_NAME),
-        designNo: t(l.DESIGN_NO),
-        lotNo: t(l.LOT_NO),
-        itemLot: t(l.ITM_LOT),
-        pcs: n(l.ITM_PCS),
-        grossWt: n(l.ITM_GWT),
-        othWt: n(l.ITM_OTH_WT),
-        netWt: n(l.ITM_NWT),
-        ghtWt: n(l.ITM_GHT_WT),
-        touch: n(l.ITM_TOUCH),
-        westPct: n(l.ITM_WEST_PRC),
-        lessTouch: n(l.LESS_TOUCH),
-        lessWt: n(l.LESS_WT),
-        lbrType: t(l.LBR_TYPE),
-        lbrRate: n(l.LBR_RATE),
-        lbrAmt: n(l.LBR_AMT),
-        othAmt: n(l.OTH_AMT),
-        otherRate: n(l.ITM_OTH_RATE),
-        otherFine: n(l.ITM_OTH_FINE),
-        rate: n(l.ITM_RATE),
-        fine: n(l.ITM_FINE),
-        amount: n(l.ITM_AMT),
-        mrp: n(l.ITM_MRP),
-        totalAmount: n(l.TOT_AMT),
-        taxPct: n(l.TAX_PRC),
-        netAmount: n(l.NET_AMT),
-        rateType: t(l.RATE_TYPE),
-        convRate: n(l.CONV_RATE),
-        convPct: n(l.CONV_PRC),
-        tagCost: n(l.TAG_COST),
-        tagGrossWt: n(l.TAG_GWT),
-        tagNetWt: n(l.TAG_NWT),
-        prCode: t(l.PR_CODE),
-        adjustWt: n(l.ADJ_WT),
-        mcxRate: n(l.MCX_RATE),
-        hallmarkFine: n(l.HM_FINE),
-        silverFine: n(l.SILVER_FINE),
-        issueLcCode: t(l.ISU_LC_CODE),
-        isuRef: {
-          yrcd: t(l.ISU_YRCD),
-          dbcd: t(l.ISU_DBCD),
-          no: t(l.ISU_NO),
-          srno: n(l.ISU_SRNO),
-        },
+        ...storedIssueLine(l),
       })),
-      receivedLines: receivedLines.map((l) => ({
-        srNo: n(l.SR_NO),
-        vchSrno: n(l.VCH_SRNO),
-        itCode: t(l.IT_CODE),
-        itemName: t(l.ITM_REMARK),
-        tagNo: t(l.TAG_NO),
-        designNo: t(l.DESIGN_NO),
-        lotNo: t(l.LOT_NO),
-        itemLot: t(l.ITM_LOT),
-        pcs: n(l.ITM_PCS),
-        grossWt: n(l.ITM_GWT),
-        othWt: n(l.ITM_OTH_WT),
-        netWt: n(l.ITM_NWT),
-        ghtWt: n(l.ITM_GHT_WT),
-        touch: n(l.ITM_TOUCH),
-        westPct: n(l.ITM_WEST_PRC),
-        lessTouch: n(l.LESS_TOUCH),
-        lessWt: n(l.LESS_WT),
-        lbrType: t(l.LBR_TYPE),
-        lbrRate: n(l.LBR_RATE),
-        lbrAmt: n(l.LBR_AMT),
-        othAmt: n(l.OTH_AMT),
-        otherRate: n(l.ITM_OTH_RATE),
-        otherFine: n(l.ITM_OTH_FINE),
-        rate: n(l.ITM_RATE),
-        fine: n(l.ITM_FINE),
-        amount: n(l.ITM_AMT),
-        mrp: n(l.ITM_MRP),
-        totalAmount: n(l.TOT_AMT),
-        taxPct: n(l.TAX_PRC),
-        netAmount: n(l.NET_AMT),
-        rateType: t(l.RATE_TYPE),
-        convRate: n(l.CONV_RATE),
-        convPct: n(l.CONV_PRC),
-        tagCost: n(l.TAG_COST),
-        tagNetWt: n(l.TAG_NWT),
-        prCode: t(l.PR_CODE),
-        adjustWt: n(l.ADJ_WT),
-        mcxRate: n(l.MCX_RATE),
-        silverFine: n(l.SILVER_FINE),
-        issueLcCode: t(l.ISU_LC_CODE),
-        isuRef: {
-          yrcd: t(l.ISU_YRCD),
-          dbcd: t(l.ISU_DBCD),
-          no: t(l.ISU_NO),
-          srno: n(l.ISU_SRNO),
-        },
-      })),
+      receivedLines: receivedLines.map(storedReceiveLine),
     };
   });
 }
@@ -1878,8 +1783,8 @@ export async function writeRateCut(
 ): Promise<RateCutResult> {
   const customer = (input.acCode ?? '').toString().trim();
   if (!customer) throw new RateCutValidationError('Please Insert Party and try');
-  const issuedInput = input.lines ?? [];
-  const receivedInput = input.receivedLines ?? [];
+  const issuedInput = wc.savedRows(input.lines ?? [], options.bookGuard);
+  const receivedInput = wc.savedRows(input.receivedLines ?? [], options.bookGuard);
   /**
    * A HEADER-ONLY rate cut is a real voucher: all 25 rate cuts on Live24 book 064 have no detail rows at all and
    * carry the cut entirely in `DR_FINE`/`CR_FINE` × `FINE_RATE`. `Wh_Sales_Ledr` posts them from the header
@@ -1962,7 +1867,7 @@ export async function writeRateCut(
     let persistedClock: string | undefined;
     let persistedUser: string | undefined;
     let hiddenVoucherNo = '';
-    let carried: { billNo?: unknown; empCode?: unknown } = {};
+    let carried: Record<string, unknown> = {};
     if (options.vchNo != null) {
       const prior = await persistedHeaderTx(tx, tenantId, key);
       persistedClock = prior?.VCH_CLOCK ? String(prior.VCH_CLOCK) : undefined;
@@ -1977,7 +1882,7 @@ export async function writeRateCut(
       );
       // An unchanged reopen+save keeps what the body leaves out: the stored date, bill no, employee and kasar.
       if (!input.vchDate && prior?.VCH_DATE) vchDate = new Date(prior.VCH_DATE as any);
-      carried = { billNo: prior?.BILL_NO, empCode: prior?.EMP_CODE };
+      carried = { ...wt.carriedExtras(prior), billNo: prior?.BILL_NO, empCode: prior?.EMP_CODE };
       if (residual) {
         if (input.ksrFineDr === undefined) ksrFineDr = num(prior?.KSR_FINE_DR);
         if (input.ksrFineCr === undefined) ksrFineCr = num(prior?.KSR_FINE_CR);
@@ -2025,6 +1930,7 @@ export async function writeRateCut(
     const party = await readPartyTx(tx, tenantId, key.CO_CODE, key.LC_CODE, customer);
     const voucherInput: RateCutInput = {
       ...input,
+      ...wt.withCarriedExtras(input, carried),
       hdVchNo: hiddenVoucherNo,
       billNo: input.billNo ?? (carried.billNo as string | undefined) ?? undefined,
       empCode: input.empCode ?? (carried.empCode as string | undefined) ?? undefined,
@@ -2048,6 +1954,9 @@ export async function writeRateCut(
     const tags = movesStock
       ? await reserveIssuedTagsTx(tx, key, issuedInput, approvalTags)
       : issuedInput.map(() => undefined);
+    const noOthAmt = wc.whSaleForm(options.bookGuard)
+      ? await linesWithoutOthAmtTx(tx, tenantId, key, issuedInput, tags)
+      : new Set<number>();
     const items = await readItemsTx(tx, tenantId, key.CO_CODE, [
       ...issuedInput.map((line) => String(line.itCode ?? '')),
       ...tags.map((tag) => String(tag?.IT_CODE ?? '')),
@@ -2070,7 +1979,8 @@ export async function writeRateCut(
     const lineScope = { tenantId, coCode: key.CO_CODE, bookGuard: options.bookGuard };
     const issueDefaults = await wld.issueLineDefaultsTx(tx, lineScope, itAmt);
     const effective: EffectiveLine[] = issuedInput.map((rawLine, index) => {
-      const line = detailPlan ? detailPlan.patch(rawLine, index) : rawLine;
+      const sent = noOthAmt.has(index) ? { ...rawLine, othAmt: 0 } : rawLine;
+      const line = detailPlan ? detailPlan.patch(sent, index) : sent;
       const tag = tags[index];
       const itCode = String(tag?.IT_CODE ?? line.itCode ?? '').trim();
       return {
@@ -2141,8 +2051,11 @@ export async function writeRateCut(
       prKasarAmt: money2(rp.kasar),
       ksrFineDr,
       ksrFineCr,
+      ...wt.silverFigures(options.bookGuard, issuedLines, receivedLines),
     };
     const postsSomething = [
+      figures.silverFineDr,
+      figures.silverFineCr,
       figures.slFine,
       figures.prFine,
       totals.totalNet,

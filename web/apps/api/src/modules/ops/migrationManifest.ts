@@ -353,4 +353,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261222100000_user_rights_per_company',
     checksum: '41f58e394a49fb49728c8eebf224a810768f1783e61940692fc8a4ab59449fae',
   },
+  {
+    // WHS-305: the Wh Sales issue grid's FixWst% (TR_WH_SALE.cs:13081, Ac_Image.cs:8711).
+    name: '20261222110000_rate_cut_isu_fix_west_prc',
+    checksum: '72d6fdeb68003acb78150522c0470d6b5fd5a45809e423474352a19360a4ef20',
+  },
 ];

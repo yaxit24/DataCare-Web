@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   wholesaleBand,
   wholesaleGridTotals,
+  wholesaleGrossFromPieces,
   wholesaleIssueLine,
+  wholesaleLessWeight,
+  wholesaleRateFromAmount,
   wholesaleReceiveLine,
   type WholesaleLineSettings,
 } from '../src/wholesaleLine.js';
@@ -333,5 +336,44 @@ describe('MRP pricing and a kept item amount (B148, NextDm TR_WH_SALE.cs:9641, :
         lite,
       ),
     ).toMatchObject({ fine: 5.06, itemAmount: 30966, netAmount: 31466 });
+  });
+});
+
+describe('cells typed over the row (WHS-092, 102, 107, 113)', () => {
+  it('GrWt = Pcs × PsWt while both are filled (NextDm TR_WH_SALE.cs:9156-9160)', () => {
+    expect(wholesaleGrossFromPieces(12, 2.125)).toBe(25.5);
+    expect(wholesaleGrossFromPieces(0, 2.125)).toBeNull();
+    expect(wholesaleGrossFromPieces(12, 0)).toBeNull();
+  });
+
+  it('LessWt = NetWt × LTouch / 100 while LTouch is filled (:9302-9306)', () => {
+    expect(wholesaleLessWeight(10, 2.5)).toBe(0.25);
+    expect(wholesaleLessWeight(10, 0)).toBeNull();
+  });
+
+  it('a filled FixWst% takes the place of West% once the row has a purity (:9358, :9406, :9454)', () => {
+    // 10 × (92 + 3) / 100 = 9.500, not 10 × (92 + 5) / 100 = 9.700
+    expect(
+      wholesaleIssueLine({ netWt: 10, touch: 92, westPct: 5, fixWestPct: 3 }, desktop).fine,
+    ).toBe(9.5);
+    // no Touch and no West%: the fine is the net weight whatever FixWst% says
+    expect(wholesaleIssueLine({ netWt: 10, fixWestPct: 3 }, desktop).fine).toBe(10);
+  });
+
+  it('a typed ItAmt works its rate back by the rate type (:9690-9738)', () => {
+    const row = { rate: 6000, pcs: 4, fine: 9.2 };
+    // 55000 / 9.2 = 5978.2608…; × 10 = 59782.608…; × 1000 = 5978260.869…; 55000 / 4 = 13750
+    expect(wholesaleRateFromAmount(55000, { ...row, rateType: 'G' }, 2)).toBe(5978.26);
+    expect(wholesaleRateFromAmount(55000, { ...row, rateType: '1' }, 2)).toBe(59782.61);
+    expect(wholesaleRateFromAmount(55000, { ...row, rateType: 'K' }, 0)).toBe(5978261);
+    expect(wholesaleRateFromAmount(55000, { ...row, rateType: 'P' }, 2)).toBe(13750);
+    // a row without a rate keeps none: only the amount stands
+    expect(wholesaleRateFromAmount(55000, { ...row, rate: 0 }, 2)).toBe(0);
+  });
+
+  it('a typed ItAmt stands on a received line too', () => {
+    expect(
+      wholesaleReceiveLine({ netWt: 10, touch: 92, rate: 5978.26, itemAmount: 55000 }, desktop),
+    ).toMatchObject({ fine: 9.2, itemAmount: 55000, netAmount: 55000 });
   });
 });

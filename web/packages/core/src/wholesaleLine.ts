@@ -13,8 +13,9 @@ import { round, roundHalfEven } from './money.js';
  * `Math.Round(x, n)` is half-to-even. Each expression keeps the desktop's operand order, because in double
  * arithmetic `fine * (rate / 10)` and `fine * rate / 10` can differ in the last bit — which decides a midpoint.
  *
- * Deliberately not modelled (recorded in the X16 contract): the fixed wastage column (FixWst%, col 22), the
- * header wastage override (`nWestPrc`), pieces × piece-weight gross (col 7) and bag weight.
+ * Deliberately not modelled (recorded in the X16 contract): the header wastage override (`nWestPrc`) and bag weight.
+ * Pieces × piece weight (`wholesaleGrossFromPieces`) and the less weight of a less touch (`wholesaleLessWeight`) are
+ * steps of the grid that write another typed cell, so the caller applies them to the line before the arithmetic.
  *
  * MRP pricing (B148): the Lite build (NextDm TR_WH_SALE.cs:9823-9845) prices a row with an Mrp (col 40) at it on
  * every registration but one (`SSRegSrNo <> "HM190NEKU" Or cboItemTyp.SelectedIndex = 2`): LbrAmt and OthAmt blank,
@@ -49,6 +50,11 @@ export interface WholesaleLineInput {
   ghtWt?: number;
   touch?: number;
   westPct?: number;
+  /**
+   * Issue grid col 22, FixWst%: a fixed wastage used in place of `westPct`, once the row has a purity of its own
+   * (NextDm TR_WH_SALE.cs:9358, :9406, :9454). Saved as RATE_CUT_ISU.FIX_WEST_PRC (:13081).
+   */
+  fixWestPct?: number;
   /** Issue grid: LESS_WT comes off the fine and HM_FINE is added to it (cols 24 and 25). */
   lessWt?: number;
   hallmarkFine?: number;
@@ -191,12 +197,42 @@ function weightsOf(input: WholesaleLineInput) {
   return { pcs, grossWt, netWt, ghtWt };
 }
 
+/** GrWt = Pcs × PsWt while both are filled, whatever GrWt held (NextDm TR_WH_SALE.cs:9156-9160); null leaves GrWt alone. */
+export function wholesaleGrossFromPieces(pcs: number, pieceWt: number): number | null {
+  return n(pcs) !== 0 && n(pieceWt) !== 0 ? format3(n(pcs) * n(pieceWt)) : null;
+}
+
+/** LessWt = NetWt × LTouch / 100 while LTouch is filled (NextDm TR_WH_SALE.cs:9302-9306); null leaves LessWt alone. */
+export function wholesaleLessWeight(netWt: number, lessTouch: number): number | null {
+  return n(lessTouch) !== 0 ? format3((n(netWt) * n(lessTouch)) / 100) : null;
+}
+
+/**
+ * The rate worked back from an item amount typed over a priced row: col 32 → 31, `Math.Round(amount / (pieces | fine [× 10
+ * | × 1000]), MsItmRateRof)` shown "0.00" (NextDm TR_WH_SALE.cs:9690-9738). The typed amount stands (col 83 takes the
+ * new rate), so amount and rate need not multiply out. A row without a rate, or with nothing to price, keeps its rate.
+ */
+export function wholesaleRateFromAmount(
+  amount: number,
+  row: { rate: number; rateType?: string; pcs: number; fine: number },
+  places: number,
+): number {
+  const { rate, pcs, fine } = row;
+  if (n(rate) === 0 || n(fine) + n(pcs) === 0) return n(rate);
+  const kind = code(row.rateType);
+  const base = kind === 'P' ? n(pcs) : n(fine);
+  if (base === 0) return n(rate);
+  const factor = kind === '1' ? 10 : kind === 'K' ? 1000 : 1;
+  return format2(roundHalfEven((n(amount) / base) * factor, places));
+}
+
 /**
  * One ISSUED line (RATE_CUT_ISU).
  *
  * Fine (col 26), TR_WH_SALE.cs:9436-9660:
  * - touch + wastage = 0: net + ghat − less weight + hallmark fine;
- * - otherwise (net + ghat) × (touch + wastage) / 100 − less weight + hallmark fine;
+ * - otherwise (net + ghat) × (touch + wastage) / 100 − less weight + hallmark fine, the wastage being the fixed one
+ *   (col 22) when it is filled;
  * - a weightless line with a purity keeps its fine at 0 unless a hallmark fine is entered.
  */
 export function wholesaleIssueLine(
@@ -205,12 +241,15 @@ export function wholesaleIssueLine(
 ): WholesaleLineResult {
   const weights = weightsOf(input);
   const { pcs, netWt, ghtWt } = weights;
-  const pct = n(input.touch) + n(input.westPct);
+  const fixWest = n(input.fixWestPct);
+  // Touch + West% decides whether the row has a purity at all; only then does FixWst% take the place of West%.
+  const typedPct = n(input.touch) + n(input.westPct);
+  const pct = typedPct !== 0 && fixWest !== 0 ? n(input.touch) + fixWest : typedPct;
   const lessWt = n(input.lessWt);
   const hallmarkFine = n(input.hallmarkFine);
   let fine: number;
   if (input.fine != null && hallmarkFine === 0) fine = format3(n(input.fine));
-  else if (pct === 0) fine = format3(netWt + ghtWt - lessWt + hallmarkFine);
+  else if (typedPct === 0) fine = format3(netWt + ghtWt - lessWt + hallmarkFine);
   else if (netWt === 0 && hallmarkFine === 0) fine = 0;
   else fine = format3(((netWt + ghtWt) * pct) / 100 - lessWt + hallmarkFine);
 
@@ -281,7 +320,11 @@ export function wholesaleReceiveLine(
 
   const rateType = code(input.rateType);
   const rate = lineRate(input);
-  const itemAmount = itemAmountOf(rateType, pcs, fine, rate);
+  // An item amount typed over the row stands beside the rate worked back from it (col 21).
+  const itemAmount =
+    input.itemAmount != null
+      ? format2(n(input.itemAmount))
+      : itemAmountOf(rateType, pcs, fine, rate);
   const labourAmount = labourAmountOf(input, weights, settings);
   const otherAmount = format2(n(input.othAmt));
   const otherFine = otherFineOf(input, rateType, otherAmount);
