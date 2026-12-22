@@ -37,6 +37,8 @@ export interface Entry {
    */
   paise?: number;
   fine?: FineLeg[];
+  /** Money rows of the day book (ROJ_MEL_DATA), for the vouchers that name them: account, contra, debit less credit. */
+  dayBook?: Leg[];
   stock?: Move[];
   /** Stock the new year opens with. The web keeps it as the old year's rows, not as copies (Balance TrFr). */
   carried?: Move[];
@@ -176,6 +178,7 @@ export class DayBooks {
     const actual: Json = {};
     await this.checkLedgerRows(expected, actual);
     await this.checkLedgerReports(expected, actual);
+    await this.checkDayBook(expected, actual);
     await this.checkStockRows(expected, actual);
     await this.checkStockReports(expected, actual);
     await this.checkTagReports(expected, actual);
@@ -210,6 +213,25 @@ export class DayBooks {
     actual.vouchersOutOfBalance = plain(off);
     expected.vouchersOutOfBalance = Object.fromEntries(
       [...this.entries].filter(([, e]) => e.paise).map(([key, e]) => [`${key} money`, e.paise]),
+    );
+  }
+
+  /** Day-book rows of the vouchers that name theirs, and of vouchers that are gone (none may stay). */
+  private async checkDayBook(expected: Json, actual: Json) {
+    const rows = await this.shop.rows(
+      `SELECT "CO_YEAR"||' '||"CO_BOOK"||'/'||"VCH_NO" AS key,"AC_CODE" AS ac,"LD_CODE" AS contra,
+              ("DR_AMT"-"CR_AMT")::float8 AS amount
+         FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "DR_AMT"<>"CR_AMT"`,
+    );
+    const unnamed = (key: string) => {
+      const entry = this.entries.get(key);
+      return entry && !entry.dayBook;
+    };
+    actual.dayBook = sorted(
+      rows.filter((r) => !unnamed(r.key)).map((r) => [r.key, r.ac, r.contra, n(r.amount)]),
+    );
+    expected.dayBook = sorted(
+      [...this.entries].flatMap(([key, e]) => (e.dayBook ?? []).map((row) => [key, ...row])),
     );
   }
 
