@@ -1,3 +1,4 @@
+import { runWithoutCashLimit } from './inventoryFlows.mjs';
 import assert from 'node:assert/strict';
 import { assertGridAligned } from './gridAlignment.mjs';
 import { businessToday, dmy } from '../fixtures/businessClock.mjs';
@@ -2051,3 +2052,6 @@ export const approvalReportRp = {
     ),
   ],
 };
+
+// The test customer's earlier cash is over the limit by now, and Sales refuses its next bill (TR_SALE.cs:14811-14822).
+runWithoutCashLimit(approvalReportRp.cases, ['approval-report.journey.sale-consume-reverse']);

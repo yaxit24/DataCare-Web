@@ -178,7 +178,7 @@ const LINE = {
         );
         // Another party, the cash party and a total exactly on the limit pass.
         await save();
-        await save({ acCode: '00045', acName: 'CASH' });
+        await save({ acCode: 'WALKIN', acName: 'WALK-IN', cashAmt: 6000 });
         await limit(6000);
         await save(customer);
         // LedrCash takes the bill's own cash off (DC_Main.cs:2146-2151): the bill itself can be saved again.

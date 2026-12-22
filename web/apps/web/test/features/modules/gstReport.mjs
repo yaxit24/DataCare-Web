@@ -1,3 +1,4 @@
+import { runWithoutCashLimit } from './inventoryFlows.mjs';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
@@ -2390,3 +2391,16 @@ export const gstReport = {
     ),
   ],
 };
+
+// The test customer's earlier cash is over the limit by now, and Sales refuses its next bill (TR_SALE.cs:14811-14822).
+runWithoutCashLimit(gstReport.cases, [
+  'gst-report.wp-t3g.sale-line-gst-readers',
+  'gst-report.formula.hsn-fnv-midpoint',
+  'gst-report.failure.query-or-render-no-write',
+  'gst-report.failure.export-sentinels-intact',
+  'gst-report.output.gstr1-crystal-pdf',
+  'gst-report.output.gstr2-crystal-pdf',
+  'gst-report.output.gstr3-crystal-pdf',
+  'gst-report.journey.sales-purchases-returns-reconcile',
+  'gst-report.formula.gstr3b-every-row',
+]);

@@ -1,3 +1,4 @@
+import { runWithoutCashLimit, withCashLimit } from './inventoryFlows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -379,8 +380,8 @@ export const hallmarkSale = {
       'refusal.cash-limit',
       'T06',
       'refusal',
-      'TR_SALE.cs:14978-14988 (shared writer): cash on a party above CO_SET.CASH_LIMIT (blank = 200,000) refuses the save with the desktop text; the cash party 00045 is exempt',
-      async (ctx) => {
+      'TR_SALE.cs:14978-14988 (shared writer): cash on a party above CO_SET.CASH_LIMIT (200,000 here) refuses the save with the desktop text; the cash party 00045 is exempt',
+      async (ctx) => withCashLimit(ctx, 200000, async () => {
         const party = await ensureParty(ctx, { code: 'E2EHML', name: 'E2E HALLMARK CASH LIMIT' });
         const page = await newBill(ctx, undefined, party.code);
         await label(page, 'Cash Amt').fill('200001');
@@ -402,7 +403,7 @@ export const hallmarkSale = {
           expected: 'the desktop cash-limit text and nothing written',
           database: { before, after },
         };
-      },
+      }),
     ),
     C(
       'settlement.cheque-card-upi-kasar-saved',
@@ -1465,3 +1466,6 @@ function reviewCases() {
     ),
   ];
 }
+
+// The test customer's earlier cash is over the limit by now, and Sales refuses its next bill (TR_SALE.cs:14811-14822).
+runWithoutCashLimit(hallmarkSale.cases, ['hallmark-sale.approval.import-closes-issue-line']);
