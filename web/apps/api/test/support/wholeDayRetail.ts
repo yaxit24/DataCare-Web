@@ -37,7 +37,7 @@ export function saleEntry(
     legs: [
       [party, 'SALES', bill.net + bill.tax], // 01, :62
       ['SALES', party, -bill.net], // 07, :90
-      ['GST', party, -bill.tax], // 09, :94
+      ...(bill.tax ? [['GST', party, -bill.tax] as Leg] : []), // 09, :94
       ...pair(paid.card, 'BANK'), // 17/18, :120-122
       ...pair(paid.oldGold, 'OLDGOLD'), // 23/24, :135-137
       ...pair(paid.cash, 'CASH'), // 25/26, :139-141
@@ -73,9 +73,13 @@ export const bill1 = {
         huid: 'HUIDT1',
       },
     ],
-    oldGold: [
-      { itCode: 'OG', netWt: 2, grossWt: 2, touch: 80, rate: 6000, amount: 9600, metal: 'G' },
-    ],
+    // SL is a tax-invoice book: its Old Gold row opens Gold URD Purchase 043 (TR_SALE.cs:18756-18842).
+    linkedOldPurchase: {
+      gold: {
+        taxRatePct: 0,
+        lines: [{ itCode: 'OG', netWt: 2, grossWt: 2, touch: 80, rate: 6000 }],
+      },
+    },
     cashAmt: 5000,
     cardAmt: 3000,
     cardAc: 'BANK',
@@ -83,18 +87,53 @@ export const bill1 = {
     upiRows: [{ acCode: 'BANK', upiId: 'U1', amount: 2000 }],
     ...extra,
   }),
-  entry: () =>
-    saleEntry(
+  entry: (): Entry => ({
+    ...saleEntry(
       'CUST2',
       { net: 35500, tax: 1065 },
       [
         // The Lite grid hides Touch, West and Ghat, so the fine sold is the net weight (TR_SALE.cs:10576-10587).
         ['ORG', 'DAY1', 3, '-', 1, 5.5, 5, 5, 'S'],
-        ['OG', 'N', 0, '+', 0, 2, 2, 1.6, 'P'], // Ac_Stock.cs:110
       ],
-      { cash: 5000, card: 3000, upi: 2000, oldGold: 9600 },
+      { cash: 5000, card: 3000, upi: 2000 },
     ),
+    // Sales_Rojmel 02, 03, 05, 17, 24 (Ac_Rojmel.cs:49-106). Outstanding 36565 - 9600 - 5000 - 3000 - 2000 = 16965.
+    dayBook: [
+      ['SALES', 'CUST2', -35500],
+      ['CUST2', 'SALES', 16965],
+      ['GST', 'CUST2', -1065],
+      ['BANK', 'CUST2', 3000],
+      ['BANK', 'CUST2', 2000],
+    ],
+  }),
+  /**
+   * The old gold as its own purchase: Purc_Ledr 01 and 10 with slot 1 of book 043 (Ac_Ledr.cs:377, :419). URD, so without
+   * tax and tax code (TR_PURC.cs:11657), and without a code no TAX_DATA row (Ac_Tax.cs:113, C.SR_NO = 0).
+   */
+  oldGold: (): Entry => ({
+    legs: [
+      ['CUST2', 'OLDGOLD', -9600],
+      ['OLDGOLD', 'CUST2', 9600],
+    ],
+    stock: [['OG', 'N', 0, '+', 0, 2, 2, 1.6, 'P']], // Purc_Stk, Ac_Stock.cs:131
+    purchase: { net: 9600, tax: 0, total: 9600 },
+    // Purc_Rojmel 02 (Ac_Rojmel.cs:124); the party's row 13 is only for a purchase without a sale (:156).
+    dayBook: [['OLDGOLD', 'CUST2', 9600]],
+  }),
 };
+/** Saves bill 1 with its old gold purchase and enters both; gives the bill's number. */
+export async function enterBill1(shop: Shop, books: DayBooks): Promise<string> {
+  const r = await shop.ok('POST', '/sales', bill1.body());
+  const no = String(r.vchNo).padStart(5, '0');
+  books.set(`SL/${no}`, bill1.entry());
+  books.set(`043/${String(r.linkedOldPurchases[0].vchNo).padStart(5, '0')}`, bill1.oldGold());
+  return no;
+}
+/** The linked purchase goes with the bill (TR_SALE.cs:16159-16175). */
+export function dropOldGold(books: DayBooks) {
+  for (const key of [...books.entries.keys()])
+    if (key.includes(' 043/')) books.drop(key.split(' ')[1]!);
+}
 
 /** Bill 2: 8 g loose x 6600 = 52800, GST 1584, against order 1 with its advance of 20000, 30000 cash, 4384 on credit. */
 export const bill2 = {
@@ -329,8 +368,7 @@ export function retailDay(shop: Shop, books: DayBooks): Step[] {
     {
       name: 'Sale of a tag with old gold, cash, card, UPI and the rest on credit',
       run: async () => {
-        expect(vch(await shop.ok('POST', '/sales', bill1.body()))).toBe('00001');
-        books.set('SL/00001', bill1.entry());
+        expect(await enterBill1(shop, books)).toBe('00001');
       },
     },
     {
@@ -636,6 +674,7 @@ export const orderCancelEntry = (): Entry => ({
 
 /** Vouchers whose figures do not come out whole: a rounded total, a typed round-off, a discount, a cheque, IGST and an order paid in gold. */
 export function unevenDay(shop: Shop, books: DayBooks): Step[] {
+  const vch = (r: Json) => String(r.vchNo).padStart(5, '0');
   return [
     {
       name: 'Interstate purchase whose total is rounded to the rupee',
@@ -741,6 +780,60 @@ export function unevenDay(shop: Shop, books: DayBooks): Step[] {
           gst: ['S', '+', 22108, 660.24, 100],
           advance: [[`${YEAR} SOR/00003`, -5800]],
         });
+      },
+    },
+    {
+      name: 'Estimate to the cash customer with old gold in the bill, card and cash',
+      run: async () => {
+        // Type M: the old gold is a row of the bill itself (TR_SALE.cs:18843-18847, :19098-19123).
+        const r = await shop.ok('POST', '/sales', {
+          coBook: '032',
+          acCode: 'WALKIN',
+          vchDate: DAY1,
+          taxRatePct: 0,
+          interState: false,
+          lines: [{ itCode: 'ORG', pcs: 1, grossWt: 2, netWt: 2, rate: 6600 }],
+          oldGold: [
+            {
+              itCode: 'OG',
+              netWt: 1,
+              grossWt: 1,
+              touch: 80,
+              rate: 6000,
+              amount: 4800,
+              metal: 'G',
+            },
+          ],
+          cardAmt: 3000,
+          cardAc: 'BANK',
+          cashAmt: 5400,
+        });
+        // 2 x 6600 = 13200; 0.8 fine x 6000 = 4800; the card comes off the cash too (desktop-adaptations.md, Cash
+        // party's Cash): 13200 - 4800 - 3000 = 5400. An estimate has no GST row (Ac_Tax.cs:92 is for type T).
+        const entry = saleEntry(
+          'WALKIN',
+          { net: 13200, tax: 0 },
+          [
+            ['ORG', 'N', 0, '-', 1, 2, 2, 2, 'S'],
+            ['OG', 'N', 0, '+', 0, 1, 1, 0.8, 'P'], // Ac_Stock.cs:110
+          ],
+          { cash: 5400, card: 3000, oldGold: 4800 },
+        );
+        books.set(`032/${vch(r)}`, {
+          ...entry,
+          gst: undefined,
+          // Sales_Rojmel 02, 17, 21 (Ac_Rojmel.cs:49, :92, :100); nothing is outstanding.
+          dayBook: [
+            ['SALES', 'WALKIN', -13200],
+            ['BANK', 'WALKIN', 3000],
+            ['OLDGOLD', 'WALKIN', 4800],
+          ],
+        });
+        const taxed = await shop.rows(
+          `SELECT DISTINCT btrim("CO_BOOK") AS book FROM "TAX_DATA" WHERE tenant_id=$1 ORDER BY 1`,
+        );
+        // Neither the estimate nor the URD purchase of bill 1 is in the GST register.
+        expect(taxed.map((t) => t.book)).toEqual(['346', 'PR', 'SL']);
       },
     },
   ];
