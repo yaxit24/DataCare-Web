@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { ApiError, get } from '../../../../lib/api';
 import type { HelpColumn } from '../../../../lib/msHelp';
 import { HelpDialog } from '../../../../components/HelpDialog';
@@ -67,11 +68,11 @@ export function useSaleRowHelps(bill: {
   onError: (message: string) => void;
 }) {
   const [help, setHelp] = useState<{ kind: Kind; row: number; rows: Row[] } | null>(null);
-  const focus = (row: number, column: number) =>
-    window.requestAnimationFrame(() => {
-      cell(row, column)?.focus();
-      cell(row, column)?.select();
-    });
+  // At once, on drawn cells (`flushSync` below): a move on a later frame takes the cursor from an operator who went on.
+  const focus = (row: number, column: number) => {
+    cell(row, column)?.focus();
+    cell(row, column)?.select();
+  };
   const read = async (path: string): Promise<Row[] | null> => {
     try {
       return await get<Row[]>(path);
@@ -161,13 +162,15 @@ export function useSaleRowHelps(bill: {
         rows={help.rows}
         rowKey={(r) => text(r.tagNo ?? r.orderNo)}
         onClose={() => {
-          setHelp(null);
+          flushSync(() => setHelp(null));
           focus(help.row, HELPS[help.kind].at);
         }}
         onPick={(picked) => {
-          setHelp(null);
+          flushSync(() => {
+            setHelp(null);
+            if (help.kind === 'orderRates') takeRate(help.row, picked);
+          });
           if (help.kind !== 'orderRates') return void fill(help.row, picked);
-          takeRate(help.row, picked);
           focus(help.row, SALE_GRID_COLUMN.rate);
         }}
       />

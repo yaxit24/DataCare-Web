@@ -120,7 +120,12 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
   };
   /** An account picked in a row's help: on to the row's number, else the next row (:18421-18424, :18943). */
   const settled = (row: number) => () => {
-    window.requestAnimationFrame(() => enter({ row, column: 1 }));
+    const from = document.activeElement;
+    window.requestAnimationFrame(() => {
+      const active = document.activeElement;
+      // An operator who has moved on keeps the cursor.
+      if (!active || active === document.body || active === from) enter({ row, column: 1 });
+    });
   };
   /** The key of an amount that opens something first; true when it did (:18660-18677, :18756-18842). */
   const opens = ({ row, column }: TotalsCellAt): boolean => {
