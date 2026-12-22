@@ -69,7 +69,7 @@ const TYPE_B = 'You Cant Save This Voucher Becouse This Company Type is B......'
     query(
       `SELECT (SELECT count(*)::int FROM "CASH_DATA" WHERE tenant_id=$1) cash,
               (SELECT count(*)::int FROM "AC_DATA" WHERE tenant_id=$1) legs,
-              (SELECT count(*)::int FROM "ROJ_MEL_DATA" WHERE tenant_id=$1) day`,
+              (SELECT count(*)::int FROM "ROJ_MEL_DATA" WHERE tenant_id=$1) AS day_rows`,
       tenantId,
     );
   /** [row and leg number, account, contra, Dr, Cr]. */
