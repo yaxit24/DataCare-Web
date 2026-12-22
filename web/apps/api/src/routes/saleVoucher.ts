@@ -23,6 +23,7 @@ import { saleTaxesTx } from '../modules/shared/taxPolicy.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
 import { employeeForUserTx } from '../modules/purchase/purchaseBookRules.js';
 import { readSalesHiddenColumnsTx } from '../modules/sales/saleLiteMrp.js';
+import { readRowChangeTx } from '../modules/sales/saleRowChange.js';
 import {
   hallmarkSettlementAccounts,
   settlementKind,
@@ -226,6 +227,8 @@ export function registerSaleVoucherRoutes(
         employee: await employeeForUserTx(tx, scope, mainUserOf(req)),
         // B157: the Sales grid columns the company hides (COL_MAST 'SALES', TR_SALE.cs:8963-8979 NextDm).
         hiddenColumns: [...(await readSalesHiddenColumnsTx(tx, scope.tenantId, scope.coCode))],
+        // B265: CO_SET.SL_ROW_CHANGE 'Y' (TR_SALE.cs:12716-12733): a tag on the last row opens a new row, not walked.
+        rowChange: await readRowChangeTx(tx, scope),
         // The deployment's edition (APP_EDITION), which gates the Lite walk of the hidden cells (issue #480 D2).
         edition: (app as any).editionPolicy?.code ?? null,
       })),

@@ -400,7 +400,10 @@ export * from './tagStone.js';
 export {
   hiddenColumnSet,
   saleLiteMrpRow,
+  rowChangeSkipsWalk,
+  saleKeepsHiddenMrp,
   saleLiteWalkedBlanks,
+  saleMrpRowTotals,
   saleLiteWalksHiddenCells,
   saleMrpHidden,
   SALE_MRP_CELL,

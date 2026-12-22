@@ -66,6 +66,7 @@ import { oldMetalHeaderTotals } from '@datacare/core';
 import {
   checkSaleOrdersTx,
   resolveSaleTenders,
+  savedSaleOrderRowsTx,
   saleTenderWrites,
   settleEditedHeader,
   stoneRowsFor,
@@ -200,6 +201,7 @@ export interface SaleLineInput {
   lessWt?: number; // SL_DETL.ITM_OTH_WT (loss/other weight)
   tblCode?: string; // SL_DETL.TBL_CODE (counter)
   mrp?: number; // SL_DETL.ITM_MRP
+  mrpPriced?: boolean; // B265: set by saleLiteMrp.ts, never by the request
   bagWt?: number;
   tagGrossWt?: number;
   tagNetWt?: number;
@@ -516,6 +518,8 @@ interface WriteSaleContext {
   editingUser?: string | null;
   /** Old Gold / Old Silver of the linked URD purchases, read back from the stored purchases (linkedOldPurchaseSale.ts). */
   linkedOldMetal?: LinkedOldMetal;
+  /** The edited sale's own order-advance rows, read before they are replaced (B264). */
+  savedOrders?: Awaited<ReturnType<typeof savedSaleOrderRowsTx>>;
 }
 
 export function completeSaleScope(
@@ -649,6 +653,7 @@ async function writeSaleTx(
   }
   // B157: a Sales row on a Lite company saves as the walked desktop row: its hidden cells blank and a hidden MRP in
   // the labour (saleLiteMrp.ts). Hallmark Sale (TR_SALE_HM) and Sales Quotation are not walked here.
+  lines = lines.map(({ mrpPriced: _sent, ...line }) => line); // only the walk sets it (B265)
   if (!isSalesQuotation && !input.hallmarkForm)
     lines = await walkLiteMrpLinesTx(tx, input.scope, lines, input.edition);
   const approvalSources = isSalesQuotation
@@ -1524,6 +1529,7 @@ async function writeSaleTx(
           acCode: input.acCode,
           acName: text(header.AC_NAME),
           ack: input.orderAdvanceAck,
+          saved: ctx.savedOrders,
           audit: {
             tenantId: input.scope.tenantId,
             key,
@@ -2384,6 +2390,7 @@ export async function editSale(
     const hiddenVoucherNo = formatVoucherNo(text(persisted.HD_VCH_NO));
     // A cleared bank leg keeps its clearing across the rewrite (saleBankClearing.ts).
     const clearedLegs = await clearedSaleLegsTx(tx, scope.tenantId, keyOf(scope, voucherNo));
+    const savedOrders = await savedSaleOrderRowsTx(tx, saleParams(scope, voucherNo));
     const legacyRestores = await releaseSaleReferencesTx(tx, scope, voucherNo);
     // TR_SALE.cs:15167-15172 replaces the write set and TEMP_BOOK_DATA without DELETE_DATA.
     await deleteVoucherWriteSetTx(tx, {
@@ -2405,6 +2412,7 @@ export async function editSale(
       persistedHeader: priorHeaderRow,
       editingUser: input.mainUser ?? null,
       linkedOldMetal: linked,
+      savedOrders,
     });
     await restoreSaleClearingTx(tx, scope.tenantId, keyOf(scope, voucherNo), clearedLegs);
     // N51: the screen keeps the new version for its next save or delete.

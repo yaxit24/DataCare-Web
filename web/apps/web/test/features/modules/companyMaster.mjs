@@ -1121,7 +1121,7 @@ export const companyMaster = {
       'cancel.pending',
       'T10',
       'read-only',
-      'MS_COMPANY.cs:6641-6650 BtnCancel_Click = CLEAR_DATA (:5633-5700): the unsaved change is dropped and the form is a blank new company with the next code (U273)',
+      'MS_COMPANY.cs:6641-6650 BtnCancel_Click = CLEAR_DATA (:5633-5700): the unsaved change is dropped and the form is a blank new company with the next code (U273), the cursor in Co Name (tCoName.Focus(), :5704; U292)',
       async (ctx) => {
         const { page } = await ctx.session();
         await open(page);
@@ -1137,9 +1137,15 @@ export const companyMaster = {
         assert.equal(await page.getByLabel('Co Name', { exact: true }).inputValue(), '');
         assert.equal(await page.getByLabel('Co Name', { exact: true }).isEditable(), true);
         assert.deepEqual(await company01(ctx), before, 'Cancel wrote nothing');
+        // U292: the cursor is back in Co Name, so the next company can be typed at once.
+        await page.waitForFunction(() => document.activeElement?.id === 'company-CO_NAME', null, {
+          timeout: 5000,
+        });
+        await page.keyboard.type('U292');
+        assert.equal(await page.getByLabel('Co Name', { exact: true }).inputValue(), 'U292');
         return {
-          observation: `Cancel discarded the change and cleared to new company ${next}`,
-          expected: { code: next, name: '' },
+          observation: `Cancel discarded the change and cleared to new company ${next}, cursor in Co Name`,
+          expected: { code: next, name: '', focus: 'company-CO_NAME' },
         };
       },
     ),

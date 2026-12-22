@@ -597,11 +597,8 @@ export default function SalesOrderPage() {
         scope: scopeQuery,
         version: document.version,
         original: document,
-        blocked:
-          document.editBlockedReason ||
-          (document.lines?.some((line: any) => line.consumed)
-            ? 'This order has already been issued, tagged or delivered.'
-            : undefined),
+        // B264: an issued, tagged, sold or adjusted order saves and deletes as on the desktop (TR_SALE_ORD.cs:8925, :9654).
+        blocked: document.editBlockedReason,
       });
       setVoucherLookup(document.voucherNo);
       // G06: the linked purchases come back with the order (GET linkedOldPurchases, the reopen view).

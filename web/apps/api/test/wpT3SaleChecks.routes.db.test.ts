@@ -919,12 +919,18 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     );
     // The template's EMP_AS_USER is 'N': nothing is proposed, the screen keeps 001 (:14103-14108).
     // `edition` is the deployment's, this app's A (issue #480 D2: it gates the Lite walk of the hidden cells).
-    expect(await helps()).toEqual({ employee: null, hiddenColumns, edition: 'A' });
+    expect(await helps()).toEqual({
+      employee: null,
+      hiddenColumns,
+      rowChange: false, // B265: the installer's SL_ROW_CHANGE is 'N' (MS_OPNCOMP.cs:673)
+      edition: 'A',
+    });
     await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`, tenantId);
     try {
       expect(await helps()).toEqual({
         employee: { empCode: '007', empName: 'COUNTER STAFF' },
         hiddenColumns,
+        rowChange: false,
         edition: 'A',
       });
     } finally {
