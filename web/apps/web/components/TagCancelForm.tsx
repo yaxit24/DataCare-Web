@@ -983,6 +983,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               placeholder="lot… (F1)"
               ariaLabel={`${column.label} ${where}`}
               style={{ minWidth: column.width }}
+              // MSG_EnterCell cols 2 and 3 (TR_TAG_CAN.cs:2969-2987): the lots of a saved voucher are read-only.
+              readOnly={!!loaded}
             />
           </td>
         );

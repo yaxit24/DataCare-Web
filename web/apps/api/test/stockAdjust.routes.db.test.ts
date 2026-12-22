@@ -232,14 +232,12 @@ const SRNO = 100312000011;
     expect(await writeSet()).toEqual(empty);
   });
 
-  it('refuses a line without + or - with the desktop text, writing nothing', async () => {
-    for (const itmSign of [undefined, '', 'X', '*']) {
+  it('refuses a Sign that is neither + nor - with the desktop text, writing nothing', async () => {
+    for (const itmSign of ['X', '*']) {
       const response = await request('adjuster', 'POST', '/stock/stock-adjust', {
         coBook: 'SAJ',
         vchDate: DAY,
-        lines: [
-          { itCode: 'SAL22', ...(itmSign === undefined ? {} : { itmSign }), grossWt: 2, netWt: 2 },
-        ],
+        lines: [{ itCode: 'SAL22', itmSign, grossWt: 2, netWt: 2 }],
       });
       expect(response.statusCode, response.body).toBe(400);
       expect(response.json().message).toBe('Please Insert Item Sign + or - then Try');
@@ -262,6 +260,63 @@ const SRNO = 100312000011;
     expect(hiddenLot.json().message).toBe('row 1: TagLot is shown only with Purchase LOT');
     expect(await writeSet()).toEqual(empty);
     expect(await balance(TAG)).toBe(1);
+  });
+
+  it('STA-015: a line whose Sign is blank is saved blank and counted as going out', async () => {
+    // TR_TAG_CAN.cs:5138-5141 saves the Sign cell as it is; Ac_Stock.cs:53 posts
+    // CASE WHEN ITM_SIGN='+' THEN 'I' ELSE 'O' END with the blank sign beside it. Only Enter in the cell asks for a sign.
+    const created = await request('adjuster', 'POST', '/stock/stock-adjust', {
+      coBook: 'SAJ',
+      vchDate: DAY,
+      lines: [
+        { itCode: 'SAL22', grossWt: 3, netWt: 2.5 },
+        { tagNo: TAG, itmSign: '' },
+      ],
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const { voucherNo } = created.json();
+    const signs = async () => ({
+      register: await query(
+        `SELECT "TAG_NO" tag,"ITM_SIGN" sign FROM "BAR_CAN_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='SAJ' ORDER BY "SR_NO"`,
+        tenantId,
+      ),
+      stock: await query(
+        `SELECT "TAG_NO" tag,"TR_TYPE" tr,"ITM_SIGN" sign,"ITM_NWT"::float nwt FROM "MAIN_STOCK"
+          WHERE tenant_id=$1 AND "CO_BOOK"='SAJ' ORDER BY "SR_NO"`,
+        tenantId,
+      ),
+    });
+    const out = {
+      register: [
+        { tag: 'N', sign: '' },
+        { tag: TAG, sign: '' },
+      ],
+      stock: [
+        { tag: 'N', tr: 'O', sign: '', nwt: 2.5 },
+        { tag: TAG, tr: 'O', sign: '', nwt: 8.2 },
+      ],
+    };
+    expect(await signs()).toEqual(out);
+    expect(await balance(TAG)).toBe(0);
+    expect(await looseWeight('SAL22')).toBe(-2.5);
+    // Reopened and saved again it stays blank; the delete brings the tag back.
+    const opened = await request('adjuster', 'GET', `/stock/stock-adjust/${voucherNo}?coBook=SAJ`);
+    expect(opened.json().lines.map((line: { itmSign: string }) => line.itmSign)).toEqual(['', '']);
+    const again = await request('adjuster', 'PUT', `/stock/stock-adjust/${voucherNo}?coBook=SAJ`, {
+      coBook: 'SAJ',
+      vchDate: DAY,
+      lines: opened.json().lines,
+    });
+    expect(again.statusCode, again.body).toBe(200);
+    expect(await signs()).toEqual(out);
+    const removed = await request(
+      'adjuster',
+      'DELETE',
+      `/stock/stock-adjust/${voucherNo}?coBook=SAJ`,
+    );
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(await balance(TAG)).toBe(1);
+    expect(await writeSet()).toEqual(empty);
   });
 
   it('runs the whole lifecycle: signed register, I/O stock rows, the tag lot, reopen, edit, print, delete', async () => {

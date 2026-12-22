@@ -715,9 +715,11 @@ export function applyLineInput(options: {
 
   let cells: Cells = { ...base };
   if (mode === 'adjust') {
-    // TEXT_ENTRY_KeyDown col 8 (TR_TAG_CAN.cs:4259-4263): a Stock Adjust line needs `+` or `-`.
+    // TEXT_ENTRY_KeyDown col 8 (TR_TAG_CAN.cs:4259-4263) asks for `+` or `-` on Enter only: the save writes the cell as
+    // it is (:5138-5141), and Tag_Can_Stk counts every sign that is not `+` as going out (Ac_Stock.cs:53). A line whose
+    // Sign was passed with the mouse is therefore saved blank and goes out (STA-015).
     const sign = String(input.itmSign ?? base.itmSign ?? '').trim();
-    if (sign !== '+' && sign !== '-') {
+    if (sign !== '' && sign !== '+' && sign !== '-') {
       throw new TagCancelValidationError(DESKTOP_MESSAGES.ITEM_SIGN_REQUIRED);
     }
     cells.itmSign = sign;
@@ -968,9 +970,9 @@ export function stockRows(
     VCH_SRNO: d.VCH_SRNO,
     TBL_CODE: d.TBL_CODE,
     // `CASE WHEN A.ITM_SIGN = '+' THEN 'I' ELSE 'O' END, A.ITM_SIGN` (Ac_Stock.cs:53): only a Stock Adjust
-    // line can be `+`.
+    // line can be `+`, or blank (STA-015).
     TR_TYPE: dbText(d.ITM_SIGN) === '+' ? 'I' : 'O',
-    ITM_SIGN: dbText(d.ITM_SIGN) === '+' ? '+' : '-',
+    ITM_SIGN: dbText(d.ITM_SIGN),
     ITM_RATE: d.ITM_RATE,
     ITM_AMT: d.ITM_AMT,
     LBR_RATE: d.LBR_RATE,
