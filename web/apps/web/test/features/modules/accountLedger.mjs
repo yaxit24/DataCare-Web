@@ -808,7 +808,14 @@ export const accountLedger = {
           await openScreen(page);
           await page.locator('#al-from').fill(PRINT_FROM);
           await page.locator('#al-to').fill(PRINT_TO);
-          await button(page, 'Run').click();
+          // The account is in the first list too, which runs with the default dates: wait for this run's own answer.
+          await Promise.all([
+            page.waitForResponse(
+              (r) => r.url().includes('view=summary') && r.url().includes(`fromDate=${PRINT_FROM}`),
+            ),
+            button(page, 'Run').click(),
+          ]);
+          await page.waitForTimeout(200);
           await page.locator('table.grid tbody tr', { hasText: 'ZZ PRINT' }).first().waitFor();
           // the document opens in a new window; its request carries the print's query
           const documentRequest = page
