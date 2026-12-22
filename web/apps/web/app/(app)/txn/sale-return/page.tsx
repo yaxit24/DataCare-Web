@@ -140,7 +140,7 @@ function LegacySaleReturnForm() {
     amountType,
     fineShown: !entry.receivedColumns.some((c) => c.hidden && c.name.toUpperCase() === 'FINE'),
     labourWithGhat,
-    labourRateFromAmount: false,
+    labourRateFromAmount: companyFlag(companySettings, 'LBR_RATE_GEN', 'N'),
     policy: roundingPolicy,
   };
   const [coBook, setCoBook] = useState('');
@@ -179,6 +179,7 @@ function LegacySaleReturnForm() {
   // LOpAmt of the party, and the stored time of a reopened voucher, before which it is read.
   const [opening, setOpening] = useState(0);
   const [savedTime, setSavedTime] = useState('');
+  const [typedTax, setTypedTax] = useState<{ text: string; net: number; pct: number } | null>(null);
   // U20: the Print Menu shown after a save, for the voucher just saved.
   const [printMenu, setPrintMenu] = useState<string | null>(null);
   const partyField = useRef<HTMLDivElement>(null);
@@ -233,6 +234,7 @@ function LegacySaleReturnForm() {
     setEditing(null);
     setVchDate(today());
     setSavedTime('');
+    setTypedTax(null);
   }
 
   // B261: the F1 help over the bill's unreturned lines, for one row of the Receive grid.
@@ -375,6 +377,11 @@ function LegacySaleReturnForm() {
       setEmpCode(d.empCode || '');
       setVchDate(d.vchDate || '');
       setSavedTime(d.vchTime || '');
+      setTypedTax(
+        n(d.taxRatePct) !== 0
+          ? { text: String(d.totals?.tax ?? 0), net: n(d.settlementNet), pct: n(d.taxRatePct) }
+          : null,
+      );
       setBillNo(d.origVchNo || '');
       setOrigYear(d.origYear || coYear);
       setDescription(d.description || '');
@@ -436,18 +443,28 @@ function LegacySaleReturnForm() {
     issuedLinePreview(line, roundingPolicy, amountType, labourWithGhat),
   );
   // BILL_TOTAL (TR_SALE_RTN.cs:16381-16429): the two grids netted into Payment or Received, the writer's function.
-  const settlement = settlementPreview(
-    {
-      issuedNet: issuedLines.reduce(
-        (sum, line, index) => sum + (issuedLineCounts(line) ? issuedPreviews[index]!.net : 0),
-        0,
-      ),
-      returnedNet: lineNet,
-      taxRatePct: n(tax.pct),
-      interState,
-    },
-    roundingPolicy,
-  );
+  const totals = {
+    issuedNet: issuedLines.reduce(
+      (sum, line, index) => sum + (issuedLineCounts(line) ? issuedPreviews[index]!.net : 0),
+      0,
+    ),
+    returnedNet: lineNet,
+    taxRatePct: n(tax.pct),
+    interState,
+  };
+  const worked = settlementPreview(totals, roundingPolicy);
+  // The Sale Tax cell typed over (:15888-15894) stands until the net or the rate changes (OldNetAmt, OldTaxPrc).
+  const taxAmount =
+    worked.side === 'payment' &&
+    typedTax &&
+    typedTax.net === worked.net &&
+    typedTax.pct === n(tax.pct)
+      ? typedTax.text
+      : undefined;
+  const settlement =
+    taxAmount === undefined
+      ? worked
+      : settlementPreview({ ...totals, taxAmount: n(taxAmount) }, roundingPolicy);
 
   const locked = estimateBankLocked(
     companyFlag(companySettings, 'ESTMATE_BANK_LOCK', 'N'),
@@ -498,6 +515,7 @@ function LegacySaleReturnForm() {
         cardAc: tender.cardAc || undefined,
         taxRatePct: Number(tax.pct || 0),
         taxCode: tax.code || undefined,
+        taxAmount: taxAmount === undefined ? undefined : n(taxAmount),
         interState,
         cashAmt: Number(tender.cashAmt || 0),
         chequeAmt: Number(tender.chequeAmt || 0),
@@ -894,6 +912,12 @@ function LegacySaleReturnForm() {
           value={tender}
           onChange={setTender}
           locked={locked}
+          taxAmount={taxAmount ?? (worked.tax ? worked.tax.toFixed(2) : '')}
+          onTaxAmount={
+            worked.side === 'payment' && n(tax.pct) !== 0
+              ? (text) => setTypedTax({ text, net: worked.net, pct: n(tax.pct) })
+              : undefined
+          }
           onDone={focusEmployee}
           title={
             settlement.side === 'payment'

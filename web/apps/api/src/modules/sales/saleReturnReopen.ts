@@ -212,6 +212,8 @@ export function savedReturnHeader(h: Record<string, unknown>): Record<string, un
     upiAmt: num(h.UPI_AMT),
     kasar: amounts.kasar,
     bankAc: optionalText(h.BANK_AC),
+    // MSG2_TOTAL [1,3]: what the two grids leave for the shop to pay, which the stored tax stands on.
+    settlementNet: Math.max(0, num(h.RTN_NET_AMT) - num(h.NET_AMT)),
     totals: { net: amounts.net, tax: num(h.TAX_AMT), total: amounts.total },
   };
 }

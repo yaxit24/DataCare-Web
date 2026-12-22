@@ -11,9 +11,13 @@ const val = (value: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/** One stone row's derived cells. */
-export function recalcReturnStone(row: SaleStone): SaleStone {
+/**
+ * One stone row's derived cells. `entered` is the row when the cursor came to the cell being typed: the desktop works the
+ * row out once, on leaving the cell, so a KrWt that was 0 then follows the whole typed Gwt, not its first digit.
+ */
+export function recalcReturnStone(row: SaleStone, entered: SaleStone = {}): SaleStone {
   const next: SaleStone = { ...row };
+  if (val(entered.KR_WT) === 0 && val(next.IT_GWT) !== val(entered.IT_GWT)) next.KR_WT = 0;
   // KrWt and Gwt fill each other while one is 0.
   if (val(next.KR_WT) !== 0 && val(next.IT_GWT) === 0) next.IT_GWT = formatCell(val(next.KR_WT), 3);
   if (val(next.IT_GWT) !== 0 && val(next.KR_WT) === 0) next.KR_WT = formatCell(val(next.IT_GWT), 3);

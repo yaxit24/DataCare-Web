@@ -103,6 +103,8 @@ export interface SaleReturnInput {
   origYear?: string;
   /** SL_DATA.VCH_DESC, the narration box (TR_SALE_RTN.cs:12784). */
   description?: string;
+  /** The Sale Tax amount typed over the worked-out one (:15888-15894). */
+  taxAmount?: number;
   /** SL_DATA.CHQ_NO (:12724). */
   chequeNo?: string;
   /** SL_DATA.CARD_AC, the card's own bank account; the bank account when absent. */
@@ -492,6 +494,7 @@ export async function createSaleReturn(
         returnedLineNet: computed.reduce((sum, line) => sum + line.calc.net, 0),
         taxRatePct: input.taxRatePct,
         interState: taxPolicy.interState,
+        taxAmount: typedTax(input),
       },
       returnRoundingPolicy,
     );
@@ -950,6 +953,17 @@ async function returnTenderAccountsTx(
 }
 
 /** A BOOK_DETL slot's account, or null when the book has no such slot. */
+/** The typed Sale Tax cell (:15888-15894); it needs the voucher's tax, whose account its legs post to. */
+function typedTax(input: SaleReturnInput): number | undefined {
+  if (input.taxAmount == null) return undefined;
+  const tax = Number(input.taxAmount);
+  if (!Number.isFinite(tax) || tax < 0)
+    throw new SaleValidationError('taxAmount must be a number, 0 or more');
+  if (tax !== 0 && !num(input.taxRatePct))
+    throw new SaleValidationError('choose the tax before typing its amount');
+  return tax;
+}
+
 async function optionalBookAccountTx(
   tx: any,
   scope: VoucherScope,

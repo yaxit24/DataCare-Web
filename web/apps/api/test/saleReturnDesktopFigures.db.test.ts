@@ -77,7 +77,7 @@ const DEAR: SaleReturnLineInput = {
   grossWt: 4,
   netWt: 4,
   rate: 4888.5,
-  labourType: 'G',
+  labourType: 'G' as SaleReturnLineInput['labourType'],
   labourFixed: 450,
 };
 /** 5 pcs, 0.5 g, 3,000 a gram: 1,500; 0.1 g off the net weight. */
@@ -259,6 +259,8 @@ databaseDescribe('Sales Return: desktop labour, MRP, stones, bill and narration 
        "ITM_MRP"::float mrp,"TOT_AMT"::float tot,"TAX_PRC"::float tax,"NET_AMT"::float net`,
       '"SR_NO"',
     );
+  const versionOf = async (vchNo: string) =>
+    String((await getSaleReturn(runtime, scope('SRT'), vchNo)).version);
   const count = async (table: string) =>
     (
       await rows<{ n: number }>(`SELECT count(*)::int n FROM "${table}" WHERE tenant_id=$1`, TENANT)
@@ -319,7 +321,7 @@ databaseDescribe('Sales Return: desktop labour, MRP, stones, bill and narration 
           netWt: 5,
           rate: 0,
           metalAmount: 0,
-          labourType: 'G',
+          labourType: 'G' as SaleReturnLineInput['labourType'],
           labourRate: 0,
           labourFixed: 25000,
           lineTotal: 25000,
@@ -466,7 +468,7 @@ databaseDescribe('Sales Return: desktop labour, MRP, stones, bill and narration 
       ]);
       expect(open.issuedLines[0].stones).toMatchObject([{ IT_CODE: 'STN', IT_RATE: 3000 }]);
       const before = [await stones('BAR_IDTL', vchNo), await stones('SL_IDTL', vchNo)];
-      const same = await editSaleReturn(
+      await editSaleReturn(
         runtime,
         input({ issuedLines: open.issuedLines }),
         open.lines,
@@ -480,7 +482,7 @@ databaseDescribe('Sales Return: desktop labour, MRP, stones, bill and narration 
         input({ issuedLines: open.issuedLines }),
         [{ ...open.lines[0], stones: [] }],
         vchNo,
-        same.version!,
+        await versionOf(vchNo),
       );
       expect(await stones('BAR_IDTL', vchNo)).toEqual([]);
       expect(await diamonds(vchNo)).toEqual([moved[0]]);
@@ -556,15 +558,33 @@ databaseDescribe('Sales Return: desktop labour, MRP, stones, bill and narration 
       ).toContain('RETURN FOR SIZE');
       const open: any = await getSaleReturn(runtime, scope('SRT'), vchNo);
       expect(open).toMatchObject(header);
-      const kept = await editSaleReturn(runtime, input(header), open.lines, vchNo, open.version);
+      await editSaleReturn(runtime, input(header), open.lines, vchNo, open.version);
       expect(await stored()).toEqual({ d: 'RETURN FOR SIZE', q: '004512', card: 'CARDAC' });
       expect(await remark()).toHaveLength(1);
       await deleteSaleReturn(runtime, {
         scope: scope('SRT'),
         vchNo,
-        expectedVersion: kept.version!,
+        expectedVersion: await versionOf(vchNo),
       });
       expect(await count('REMARK_DATA')).toBe(0);
+    });
+
+    it('SRT-136: the tax amount typed over is saved with halves for SGST and CGST (:15888-15894, :12753-12757)', async () => {
+      // 12,900 x 3% = 387; typed 386.98: total round(13,286.98) = 13,287, halves 193.49.
+      const taxed = { scope: scope('CRN'), taxRatePct: 3, taxCode: '10', taxAmount: 386.98 };
+      const saved = await createSaleReturn(runtime, input(taxed), [LOOSE_X]);
+      const [h] = await ofVoucher(
+        'SL_DATA',
+        'CRN',
+        voucher(saved.vchNo),
+        `"TAX_AMT"::float tax,"CGST_TAX"::float cgst,"SGST_TAX"::float sgst,"RTN_TOT_AMT"::float tot`,
+      );
+      expect(h).toEqual({ tax: 386.98, cgst: 193.49, sgst: 193.49, tot: 13287 });
+      const open: any = await getSaleReturn(runtime, scope('CRN'), voucher(saved.vchNo));
+      expect(open).toMatchObject({ settlementNet: 12900, totals: { tax: 386.98 } });
+      await expect(createSaleReturn(runtime, input({ taxAmount: 5 }), [LOOSE_X])).rejects.toThrow(
+        'choose the tax before typing its amount',
+      );
     });
 
     it('SRT-195, 199, 200: TagMrp, the employee of the voucher and the issue flags are on the row and its tag', async () => {

@@ -342,7 +342,13 @@ export function issuedLineFromSaved(saved: Record<string, unknown>): IssuedLine 
 
 /** BILL_TOTAL for the screen: the same function the writer posts (core saleReturnSettlement). */
 export function settlementPreview(
-  input: { issuedNet: number; returnedNet: number; taxRatePct: number; interState: boolean },
+  input: {
+    issuedNet: number;
+    returnedNet: number;
+    taxRatePct: number;
+    interState: boolean;
+    taxAmount?: number;
+  },
   policy: RoundingPolicy,
 ): SaleReturnSettlement {
   return saleReturnSettlement(
@@ -351,6 +357,7 @@ export function settlementPreview(
       returnedLineNet: input.returnedNet,
       taxRatePct: input.taxRatePct,
       interState: input.interState,
+      taxAmount: input.taxAmount,
     },
     salesReturnRoundingPolicy(policy),
   );

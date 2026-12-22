@@ -47,6 +47,7 @@ export function registerSaleReturnVoucherRoutes(
     vchDate: b.vchDate,
     discountAmount: b.discountAmount,
     taxRatePct: b.taxRatePct,
+    taxAmount: b.taxAmount,
     taxCode: b.taxCode,
     interState: !!b.interState,
     cashAmt: amount(b.cashAmt),

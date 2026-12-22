@@ -965,10 +965,448 @@ export const salesReturn = {
     ),
 
     C(
+      'grid.received-desktop',
+      'T01',
+      'read-only',
+      'SRT-037, 038, 039, 041-051, 090: the Receive Item grid has the columns of MSG_PR_CLEAR in the desktop order (TR_SALE_RTN.cs:3575-3697), without the ones COL_MAST "SALES RETURNE" hides and with its new captions (:3734-3748); weights show 3 decimals, money 2 (:4540-4587); a Total row (:5084-5117)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const setup = (name, caption, shown) =>
+          ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","YES_NO") VALUES($1,'01','SALES RETURNE',$2,$3,$4)`,
+            TENANT,
+            name,
+            caption,
+            shown,
+          );
+        try {
+          for (const name of ['LCode', 'Style', 'Ght%', 'GhtWt', 'Touch', 'West%', 'Fine'])
+            await setup(name, name, 'N');
+          await setup('KrCode', 'Karigar', 'Y');
+          await openReturn(page);
+          await grid(page).getByRole('columnheader', { name: 'Karigar', exact: true }).waitFor();
+          const headers = (await grid(page).locator('thead th').allInnerTexts()).map((t) =>
+            t.trim(),
+          );
+          const expected =
+            'Sr RecCode TagNo Receive_Item Counter Design Size HmId Pcs GrWt OthWt NetWt Rate ItAmt Lbr% Ltype LRate LAmt LDisc% LDiscAmt OthAmt RtnMrp Tag% TagLRate TagLAmt TagOtAmt TagCost TagMrp TotAmt TaxPrc NetAmt Karigar'
+              .split(' ')
+              .map((t) => t.replace('_', ' '));
+          assert.deepEqual(headers.slice(0, -1), expected);
+          await cell(page, 0, 'Item').fill(ITEMS.gold.code);
+          await cell(page, 0, 'Item').press('Escape');
+          for (const [label, value] of [
+            ['GrWt', '2'],
+            ['Rate', '6000'],
+            ['LRate', '450'],
+          ])
+            await cell(page, 0, label).fill(value);
+          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          await cell(page, 1, 'Item').fill(ITEMS.gold.code);
+          await cell(page, 1, 'Item').press('Escape');
+          await cell(page, 1, 'GrWt').fill('1.5');
+          await cell(page, 1, 'Pcs').focus();
+          const shown = [];
+          for (const label of ['GrWt', 'NetWt', 'Rate', 'ItAmt', 'Ltype', 'LAmt', 'NetAmt'])
+            shown.push(await cell(page, 0, label).inputValue());
+          // NetWt follows GrWt (:4849-4851); LType G; 12,000 + 900 = 12,900.
+          assert.deepEqual(shown, [
+            '2.000',
+            '2.000',
+            '6000.00',
+            '12000.00',
+            'G',
+            '900.00',
+            '12900.00',
+          ]);
+          const total = page.getByTestId('sale-return-received-total');
+          const sums = [];
+          for (const key of ['pcs', 'grossWt', 'netWt', 'metalAmount', 'labourAmount', 'netAmount'])
+            sums.push(await total.locator(`[data-total="${key}"]`).innerText());
+          assert.deepEqual(sums, ['2', '3.500', '3.500', '12000.00', '900.00', '12900.00']);
+          await ctx.shot(page, 'received-grid-1366');
+          return { observation: `${headers.join(' ')}; totals ${sums.join(' / ')}`, expected };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "BOOK_NAME"='SALES RETURNE'`,
+            TENANT,
+          );
+        }
+      },
+    ),
+
+    C(
+      'line.labour-amount-and-mrp',
+      'T07',
+      'mutation',
+      'SRT-107, 108, 112, 172: a typed LAmt without a rate stays (TR_SALE_RTN.cs:4919-4943) and RtnMrp is the price of its line (:4974-4990): 25,000 + 9,999 = 34,999, both rows saved',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openReturn(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, { item: ITEMS.gold.code, gross: '5.5' });
+        await cell(page, 0, 'LAmt').fill('25000');
+        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await fillLine(page, 1, { item: ITEMS.gold.code });
+        await cell(page, 1, 'RtnMrp').fill('9999');
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const saved = await ctx.rows(
+          `SELECT "LBR_AMT"::float lbr,"ITM_MRP"::float mrp,"TOT_AMT"::float tot,"NET_AMT"::float net
+             FROM "SL_DETL_RTN" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          vchNo,
+        );
+        assert.deepEqual(saved, [
+          { lbr: 25000, mrp: 0, tot: 25000, net: 25000 },
+          { lbr: 0, mrp: 9999, tot: 9999, net: 9999 },
+        ]);
+        const legs = await ledger(ctx, vchNo);
+        assert.equal(credit(legs, PARTIES.local.code), 34999);
+        assert.ok(balanced(legs));
+        await openSaved(page, vchNo);
+        assert.equal(await cell(page, 0, 'LAmt').inputValue(), '25000.00');
+        assert.equal(await cell(page, 1, 'NetAmt').inputValue(), '9999.00');
+        return {
+          observation: `return ${vchNo}: ${JSON.stringify(saved)}, party credited 34,999`,
+          expected: { net: [25000, 9999], credit: 34999 },
+          database: { saved, legs },
+          downstream: { partyCredit: 34999 },
+        };
+      },
+    ),
+
+    C(
+      'stones.received',
+      'T07',
+      'mutation',
+      'SRT-058-069, 206, 208: Enter on GrWt goes to the stones of the row (TR_SALE_RTN.cs:4312-4324), GrWt 0 is refused; 5 pcs, 0.5 g, Con 0.2, rate 3,000 is OthWt 0.100 and OthAmt 1,500 (:3414-3489); saved to BAR_IDTL (:13604-13774), reopened and removed with the voucher',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openReturn(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, { item: ITEMS.gold.code });
+        const gross = cell(page, 0, 'GrWt');
+        await gross.focus();
+        await gross.press('Enter');
+        const focused = () =>
+          page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+        assert.equal(await focused(), 'GrWt row 1', 'GrWt 0 is refused');
+        await gross.fill('10');
+        await cell(page, 0, 'Rate').fill('1000');
+        await gross.press('Enter');
+        assert.equal(await focused(), 'Stone ItCode 1');
+        const stones = page.getByTestId('sale-return-received-stones');
+        const stone = (label, row = 1) =>
+          stones.getByLabel(`Stone ${label} ${row}`, { exact: true });
+        await stone('ItCode').fill(ITEMS.gold.code);
+        await stone('ItCode').press('Escape');
+        for (const [label, value] of [
+          ['Pcs', '5'],
+          ['Weight', '0.5'],
+          ['Con%', '0.2'],
+          ['Rate', '3000'],
+        ]) {
+          await stone(label).focus();
+          await stone(label).pressSequentially(value);
+        }
+        assert.equal(await stone('NetAmt').inputValue(), '1500');
+        const row = [];
+        for (const label of ['OthWt', 'NetWt', 'ItAmt', 'OthAmt', 'NetAmt'])
+          row.push(await cell(page, 0, label).inputValue());
+        // 10 - 0.1 = 9.9 g x 1,000 = 9,900; + 1,500 = 11,400.
+        assert.deepEqual(row, ['0.100', '9.900', '9900.00', '1500.00', '11400.00']);
+        await stone('ItCode', 2).focus();
+        await stone('ItCode', 2).press('Enter');
+        assert.equal(await focused(), 'NetWt row 1', 'a blank stone leaves the grid');
+        await ctx.shot(page, 'stones-1366');
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const saved = () =>
+          ctx.rows(
+            `SELECT "IT_CODE" it,"IT_PCS"::float pcs,"IT_GWT"::float wt,"KR_WT"::float kr,"IT_CON_WT"::float con,"IT_NET_AMT"::float net
+               FROM "BAR_IDTL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+        const rows = await saved();
+        assert.deepEqual(rows, [
+          { it: ITEMS.gold.code, pcs: 5, wt: 0.5, kr: 0.5, con: 0.1, net: 1500 },
+        ]);
+        await openSaved(page, vchNo);
+        assert.equal(await stone('Pcs').inputValue(), '5');
+        await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+        await page.getByText(`Editing return #${Number(vchNo)}`).waitFor({ state: 'detached' });
+        assert.deepEqual(await saved(), []);
+        return {
+          observation: `return ${vchNo}: row ${row.join(' / ')}, stone ${JSON.stringify(rows)}; gone after Delete`,
+          expected: { row: ['0.100', '9.900', '9900.00', '1500.00', '11400.00'] },
+          database: { rows },
+          downstream: { afterDelete: 0 },
+        };
+      },
+    ),
+
+    C(
+      'import.bill-help-and-last-year',
+      'T04',
+      'mutation',
+      'SRT-024, 025, 026, 168, 169: the bill help lists the sales bills of every year with VchNo, VchDate, PartyName, Book and BillAmt (TR_SALE_RTN.cs:16585-16604); a pick gives number, year and book; an unknown number opens it (:16422-16425); a bill already returned fills the party (:16413-16416)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const start = fiscalYearStart();
+        const last = `${Number(String(start).slice(0, 4)) - 1}-${String(start).slice(0, 4)}`;
+        const lastDay = `${String(start).slice(0, 4)}-02-10`;
+        const key = [TENANT, last];
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","VCH_TIME","AC_CODE","AC_NAME","TOT_AMT")
+           SELECT $1,'01',"LC_CODE",$2,'SL','00077',$3::date,$3::timestamp,$4,$5,4321 FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SL' LIMIT 1`,
+          ...key,
+          lastDay,
+          PARTIES.local.code,
+          PARTIES.local.name,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "SL_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","SR_NO","OLD_SRNO","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT","ITM_NWT","LBR_TYPE","LBR_AMT","NET_AMT","TOT_AMT","AC_CODE")
+           SELECT $1,'01',"LC_CODE",$2,'SL','00077',$3::date,1,1,$5,'N',1,1,5.5,5,'G',4321,4321,4321,$4 FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SL' LIMIT 1`,
+          ...key,
+          lastDay,
+          PARTIES.local.code,
+          ITEMS.gold.code,
+        );
+        try {
+          await openReturn(page);
+          const bill = page.getByLabel('Orig Bill No', { exact: true });
+          await page
+            .getByRole('combobox', { name: 'Configured book', exact: true })
+            .nth(1)
+            .selectOption('SL');
+          await bill.fill('99999');
+          await page.getByRole('button', { name: 'Import', exact: true }).click();
+          const help = page.getByRole('dialog', { name: 'Sale bill help', exact: true });
+          await help.waitFor();
+          await page.keyboard.press('Escape');
+          await help.waitFor({ state: 'detached' });
+          await bill.press('F1');
+          await help.waitFor();
+          const row = page
+            .getByTestId('sale-return-bill-help')
+            .locator(`tr[data-code="SL/${last}/00077"]`);
+          const text = await row.innerText();
+          for (const shown of [
+            '00077',
+            `10/02/${lastDay.slice(0, 4)}`,
+            PARTIES.local.name,
+            '4321.00',
+          ])
+            assert.ok(text.includes(shown), `${text} shows ${shown}`);
+          await ctx.shot(page, 'bill-help-1366');
+          await row.dblclick();
+          await help.waitFor({ state: 'detached' });
+          assert.equal(await page.getByLabel('Orig Bill Year', { exact: true }).inputValue(), last);
+          await page.getByRole('button', { name: 'Import', exact: true }).click();
+          await page.waitForFunction(
+            () => document.querySelector('[aria-label="NetAmt row 1"]')?.value === '4321.00',
+          );
+          assert.equal(await cell(page, 0, 'LAmt').inputValue(), '4321.00');
+          const response = await saveReturn(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [head] = await ctx.rows(
+            `SELECT "ISU_YRCD" yr,"ISU_NO" no,"RTN_NET_AMT"::float net FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(head, { yr: last, no: '00077', net: 4321 });
+          // The same bill again: refused, with its party.
+          await openReturn(page);
+          await bill.press('F1');
+          await row.dblclick();
+          await help.waitFor({ state: 'detached' });
+          await page.getByRole('button', { name: 'Import', exact: true }).click();
+          await page.locator('.msg.err', { hasText: 'All ready Import' }).waitFor();
+          await page.waitForFunction(
+            (code) =>
+              document.querySelector('input[placeholder="search accounts… (F1)"]')?.value === code,
+            PARTIES.local.code,
+          );
+          return {
+            observation: `bill 00077 of ${last} picked, returned as ${vchNo}; a second import is refused with the party filled`,
+            expected: { yr: last, no: '00077', net: 4321 },
+            database: { head },
+            downstream: { credited: 4321 },
+          };
+        } finally {
+          for (const table of ['SL_DATA', 'SL_DETL'])
+            await ctx.owner.$executeRawUnsafe(
+              `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_YEAR"=$2 AND "VCH_NO"='00077'`,
+              ...key,
+            );
+        }
+      },
+    ),
+
+    C(
+      'header.narration-cheque-party',
+      'T07',
+      'mutation',
+      'SRT-014, 015, 017, 020, 022, 023, 032, 145, 183, 186, 236: narration in capitals, Enter to Save (TR_SALE_RTN.cs:15669-15672, :10451-10462), saved to VCH_DESC (:12784) and REMARK_DATA; cheque number to CHQ_NO (:12724); the party name is typed for the walk-in party only (:16335-16343); LOpAmt and LClAmt (:15590-15605, :16306-16330); the employee name (:15657)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openReturn(page);
+        await pickParty(page, PARTIES.local.code);
+        await page.waitForFunction(
+          () => document.querySelector('[aria-label="Customer Name"]')?.value !== '',
+        );
+        assert.equal(
+          await page.getByLabel('Customer Name', { exact: true }).evaluate((el) => el.readOnly),
+          true,
+        );
+        await fillLine(page, 0, LINE_X);
+        const amount = async (label) => {
+          const text = await page.getByLabel(label, { exact: true }).innerText();
+          const [value, side] = text.split(' : ');
+          return Number(value || 0) * (side === 'Dr Amt' ? -1 : 1);
+        };
+        await page.waitForTimeout(800);
+        const opening = await amount('Account balance');
+        assert.equal(
+          Math.round((await amount('Closing balance')) * 100) / 100,
+          Math.round((opening + 12900) * 100) / 100,
+        );
+        const narration = page.getByLabel('Narration', { exact: true });
+        await narration.pressSequentially("return for size's");
+        assert.equal(await narration.inputValue(), 'RETURN FOR SIZES');
+        await page.getByLabel('Cheque No', { exact: true }).fill('004512');
+        await narration.press('Enter');
+        assert.equal(await page.evaluate(() => document.activeElement?.dataset.mnemonic), 'save');
+        await ctx.shot(page, 'header-1366');
+        const response = await saveReturn(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [head] = await ctx.rows(
+          `SELECT "VCH_DESC" d,"CHQ_NO" q,"BILL_NO" bill,(SELECT count(*)::int FROM "REMARK_DATA" r WHERE r.tenant_id=$1 AND r."CO_BOOK"='${BOOK}' AND r."VCH_NO"=$2) remarks
+             FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(head, { d: 'RETURN FOR SIZES', q: '004512', bill: '', remarks: 1 });
+        await openSaved(page, vchNo);
+        assert.equal(await narration.inputValue(), 'RETURN FOR SIZES');
+        assert.equal(await page.getByLabel('Cheque No', { exact: true }).inputValue(), '004512');
+        const print = await page.request.get(
+          `/api/sales-returns/${vchNo}/print?coBook=${BOOK}&format=html`,
+        );
+        assert.ok((await print.text()).includes('RETURN FOR SIZES'), 'the credit note prints it');
+        return {
+          observation: `return ${vchNo}: ${JSON.stringify(head)}; opening ${opening}, closing opening + 12,900`,
+          expected: { d: 'RETURN FOR SIZES', q: '004512', bill: '', remarks: 1 },
+          database: { head },
+          downstream: { printed: true },
+        };
+      },
+    ),
+
+    C(
+      'given.tag-pick-and-keys',
+      'T17',
+      'read-only',
+      'SRT-070, 071, 074, 080, 085, 125: a tag twice is "Duplicate Tag No" at once (TR_SALE_RTN.cs:8641-8646); item and pieces of a tag row are locked (:6111-6153); a typed ItAmt gives back the ItRate (:6751-6795); Ctrl+D asks first (:3837-3840, :7988-7989); Esc steps grid, grid, totals, employee (:14984-15040)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const tag = await seedApprovalTag(ctx, 'SRG');
+        const said = [];
+        page.on('dialog', (dialog) => said.push(dialog.message()));
+        await openReturn(page);
+        const pickTag = async (row) => {
+          const box = given(page, 'TagNo', row);
+          await box.fill(tag.tag);
+          await box.locator('xpath=..').getByText(tag.tag, { exact: false }).first().waitFor();
+          await box.press('Enter');
+        };
+        await pickTag(0);
+        await page.waitForFunction(
+          () => document.querySelector('[aria-label="ItCode given row 1"]')?.value !== '',
+        );
+        for (const label of ['ItCode', 'Pcs'])
+          assert.equal(await given(page, label).evaluate((el) => el.readOnly), true, label);
+        const net = Number(await given(page, 'NetWt').inputValue());
+        await given(page, 'ItAmt').fill('60000');
+        const rate = await given(page, 'ItRate').inputValue();
+        assert.equal(Number(rate), Math.round(60000 / net));
+        await page.getByRole('button', { name: '+ Add item given', exact: true }).click();
+        await pickTag(1);
+        for (let i = 0; i < 50 && !said.length; i++) await page.waitForTimeout(100);
+        assert.deepEqual(said, ['Duplicate Tag No']);
+        assert.equal(await given(page, 'TagNo', 1).inputValue(), '');
+        await given(page, 'ItName', 1).press('Control+d');
+        await given(page, 'ItName', 1).waitFor({ state: 'detached' });
+        await cell(page, 0, 'Receive Item').fill('X');
+        await cell(page, 0, 'Receive Item').press('Control+d');
+        assert.deepEqual(said.slice(1), Array(2).fill('This Row Record will Removed permantley ?'));
+        assert.equal(await cell(page, 0, 'Receive Item').inputValue(), '');
+        const focused = () =>
+          page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+        const steps = [];
+        await given(page, 'ItName').focus();
+        for (let i = 0; i < 3; i++) {
+          await page.keyboard.press('Escape');
+          steps.push(await focused());
+        }
+        assert.deepEqual(steps, ['Item row 1', 'Cheque Amt', 'Employee']);
+        return {
+          observation: `ItAmt 60,000 over ${net} g gave rate ${rate}; said ${JSON.stringify(said)}; Esc went ${steps.join(', ')}`,
+          expected: { steps: ['Item row 1', 'Cheque Amt', 'Employee'] },
+        };
+      },
+    ),
+
+    C(
+      'refusal.defaulter-on-exchange',
+      'T04',
+      'refusal',
+      'SRT-154: a party in the defaulter list cannot be left owing on an exchange (TR_SALE_RTN.cs:12035-12050; DC_Main.cs:2246-2256)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const flag = (value) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "AC_MAST" SET "DEFAULTER_AC"=$2 WHERE tenant_id=$1 AND "AC_CODE"=$3`,
+            TENANT,
+            value,
+            PARTIES.local.code,
+          );
+        await flag('Y');
+        try {
+          await openReturn(page);
+          await pickParty(page, PARTIES.local.code);
+          await fillGiven(page, 0, GIVEN_DEAR);
+          await fillLine(page, 0, LINE_X);
+          const before = await counts(ctx);
+          const response = await saveReturn(page);
+          assert.equal(response.status(), 400, await response.text());
+          const text = await page.locator('.msg.err').innerText();
+          assert.match(text, /defaulter/i);
+          assert.deepEqual(await counts(ctx), before);
+          return {
+            observation: `refused: "${text}"`,
+            expected: 'the defaulter message, nothing written',
+            database: { before, after: before },
+          };
+        } finally {
+          await flag(null);
+        }
+      },
+    ),
+
+    C(
       'formula.net-basis',
       'T03',
       'read-only',
-      'TR_SALE_RTN.cs:4914-4931, 4955, 4985: SL_AMT_TYPE=N prices the returned line on (net + ghat) × rate in whole rupees, 61,234, and a new row\'s labour on the gross weight, 2,434 (:3777-3797, :4913-4914): 63,668',
+      "TR_SALE_RTN.cs:4914-4931, 4955, 4985: SL_AMT_TYPE=N prices the returned line on (net + ghat) × rate in whole rupees, 61,234, and a new row's labour on the gross weight, 2,434 (:3777-3797, :4913-4914): 63,668",
       async (ctx) => {
         const { page } = await ctx.session();
         await openReturn(page);
@@ -2114,8 +2552,7 @@ export const salesReturn = {
         await tagCell.locator('xpath=..').getByText(one.tag, { exact: false }).first().waitFor();
         await tagCell.press('Enter');
         await page.waitForFunction(
-          () =>
-            document.querySelector('[aria-label="Rate row 2"]')?.value === '5888.00',
+          () => document.querySelector('[aria-label="Rate row 2"]')?.value === '5888.00',
           null,
           { timeout: 10_000 },
         );
@@ -2216,8 +2653,7 @@ export const salesReturn = {
         await field(page, 'Vch No').fill(vchNo);
         await field(page, 'Vch No').press('Enter');
         await page.waitForFunction(
-          () =>
-            document.querySelector('[aria-label="NetWt row 1"]')?.value === '10.000',
+          () => document.querySelector('[aria-label="NetWt row 1"]')?.value === '10.000',
           null,
           { timeout: 10_000 },
         );

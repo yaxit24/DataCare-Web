@@ -1,5 +1,5 @@
 'use client';
-import type { KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent } from 'react';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import {
   recalcSaleStone,
@@ -60,13 +60,15 @@ export function SaleStoneGrid({
   onExit: () => void;
   /** Another form's grid on the same columns: its own test id, row arithmetic and name. */
   testId?: string;
-  recalc?: (row: SaleStone) => SaleStone;
+  /** `entered` is the row as it was when the cursor came to its cell. */
+  recalc?: (row: SaleStone, entered?: SaleStone) => SaleStone;
   label?: string;
 }) {
   const rows: SaleStone[] = [...stones, {}];
+  const entered = useRef<SaleStone>({});
   const edit = (i: number, next: SaleStone) => {
     const list = [...stones];
-    list[i] = recalc(next);
+    list[i] = recalc(next, entered.current);
     onChange(list);
   };
   const handleKey = (event: KeyboardEvent<HTMLElement>) => {
@@ -120,6 +122,9 @@ export function SaleStoneGrid({
                   key={c.key}
                   data-stone-row={i}
                   data-stone-cell={c.key}
+                  onFocusCapture={() => {
+                    entered.current = s;
+                  }}
                   className={NUMERIC.has(c.key) ? 'num' : undefined}
                 >
                   {c.key === 'IT_CODE' ? (

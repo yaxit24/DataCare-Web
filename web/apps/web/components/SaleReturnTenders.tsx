@@ -24,6 +24,8 @@ export function SaleReturnTenders({
   onChange,
   title,
   locked,
+  taxAmount,
+  onTaxAmount,
   onDone,
 }: {
   total: number;
@@ -32,6 +34,9 @@ export function SaleReturnTenders({
   title: string;
   /** ESTMATE_BANK_LOCK on a book that is not a tax invoice: cheque and card are read-only (:15881-15904). */
   locked: boolean;
+  /** The Sale Tax cell; typed only in the Payment column of a taxed return (:15888-15894). */
+  taxAmount: string;
+  onTaxAmount?: (text: string) => void;
   /** Enter in Kasar and Esc leave the boxes for the employee. */
   onDone: () => void;
 }) {
@@ -103,6 +108,17 @@ export function SaleReturnTenders({
         Settlement <span className="muted">— {title}</span>
       </h2>
       <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
+        <div className="field">
+          <label>Tax Amt</label>
+          <input
+            aria-label="Tax Amt"
+            value={taxAmount}
+            readOnly={!onTaxAmount}
+            onChange={(event) => onTaxAmount?.(event.target.value)}
+            style={{ width: 80, textAlign: 'right' }}
+            inputMode="decimal"
+          />
+        </div>
         {amount('chequeAmt', 'Cheque Amt', (event) => toAccount(event, 'bankAc', value.chequeAmt))}
         {account('bankAc', 'Bank A/c', 'bank')}
         <div className="field">

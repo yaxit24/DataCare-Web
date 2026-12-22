@@ -158,6 +158,15 @@ describe('Sales Return received line', () => {
     expect(receivedLinePayload(line).stones).toHaveLength(1);
   });
 
+  it('KrWt takes the whole typed weight and keeps a value it already had (:3414-3425)', () => {
+    const typed = ['1', '1.', '1.5'].reduce(
+      (row, text) => recalcReturnStone({ ...row, IT_GWT: text }, {}),
+      {} as Record<string, unknown>,
+    );
+    expect(typed).toMatchObject({ KR_WT: 1.5, IT_GWT: '1.5' });
+    expect(recalcReturnStone({ ...typed, IT_GWT: '2' }, typed).KR_WT).toBe(1.5);
+  });
+
   it('a stone priced by pieces, and labour by pieces only (:3440-3475)', () => {
     expect(
       recalcReturnStone({
