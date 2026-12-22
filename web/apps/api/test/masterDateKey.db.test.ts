@@ -13,16 +13,14 @@ import {
   updateMaster,
 } from '../src/modules/masters/master.service.js';
 
-const databaseDescribe =
-  process.env.RUN_DB_INTEGRITY_TESTS === '1' ? describe : describe.skip;
+const databaseDescribe = process.env.RUN_DB_INTEGRITY_TESTS === '1' ? describe : describe.skip;
 const TENANT = 'wpp9-date-key';
 const scope = { tenantId: TENANT, coCode: '01', lcCode: '01' };
 const owner = new PrismaClient({
   datasources: { db: { url: process.env.MIGRATE_DATABASE_URL ?? process.env.DATABASE_URL ?? '' } },
 });
 const runtime = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL ?? '' } } });
-const clean = () =>
-  owner.$executeRawUnsafe(`DELETE FROM "RATE_MAST" WHERE tenant_id=$1`, TENANT);
+const clean = () => owner.$executeRawUnsafe(`DELETE FROM "RATE_MAST" WHERE tenant_id=$1`, TENANT);
 const stored = () =>
   owner.$queryRawUnsafe(
     `SELECT "VCH_DATE"::text d,"SR_NO"::int sr,"GR_RATE"::float8 rate FROM "RATE_MAST" WHERE tenant_id=$1 ORDER BY 1,2`,
@@ -33,9 +31,11 @@ const listed = async (day: string) => {
   const rows = JSON.parse(
     JSON.stringify(await listMaster(runtime, scope, RATE_MAST_CONFIG)),
   ) as Record<string, unknown>[];
-  const { tenant_id: _t, row_id: _r, ...row } = rows.find((r) =>
-    String(r.VCH_DATE).startsWith(day),
-  )!;
+  const {
+    tenant_id: _t,
+    row_id: _r,
+    ...row
+  } = rows.find((r) => String(r.VCH_DATE).startsWith(day))!;
   return row;
 };
 const D1 = '2026-04-01';

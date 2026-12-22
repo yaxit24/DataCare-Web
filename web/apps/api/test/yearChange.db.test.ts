@@ -217,7 +217,11 @@ databaseDescribe('year change: money, gold and silver over two years', () => {
       // The party balance reads every year: the carried rows must not count the history a second time.
       const all = await partyBalance(runtime, { tenantId: TENANT, coCode: CO }, ac);
       expect(
-        { amount: all.sign === 'Cr' ? all.amount : -all.amount, gold: all.gold, silver: all.silver },
+        {
+          amount: all.sign === 'Cr' ? all.amount : -all.amount,
+          gold: all.gold,
+          silver: all.silver,
+        },
         `${ac} party balance`,
       ).toEqual(figures);
       expect(await voucherBalance(to, ac, openDay), `${ac} opens ${to} on a voucher`).toEqual(
