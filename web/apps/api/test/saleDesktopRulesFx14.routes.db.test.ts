@@ -291,7 +291,10 @@ const LINE = {
   });
 
   it("SAL-101: the row's picture, a tag's own or the design's (:16666-16767)", async () => {
-    const png = Buffer.from('iVBORw0KGgo=', 'base64');
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    );
     for (const [type, key, instance, imageType] of [
       ['TAG', 'OT1', 71, 'T'],
       ['DESIGN', 'DG1', 0, 'D'],

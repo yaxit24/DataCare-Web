@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { useUpperCaseTyping } from '../../../../lib/upperCaseTyping';
 
@@ -21,22 +21,36 @@ export function useSaleEscape({
   close: () => void;
 }) {
   const now = sum(figures.filter((f) => f !== 0));
-  const [opened, setOpened] = useState({ voucher: '', figures: '' });
-  const latest = useRef(now);
-  latest.current = now;
-  useLayoutEffect(() => {
-    setOpened({ voucher, figures: voucher ? latest.current : '' });
-  }, [voucher]);
+  // An opened bill's figures settle over a few draws (its tax, its accounts); they are the bill's own until the operator
+  // acts in the form.
+  const opened = useRef({ voucher: '', figures: '' });
+  const untouched = useRef(false);
+  if (opened.current.voucher !== voucher) {
+    opened.current = { voucher, figures: '' };
+    untouched.current = voucher !== '';
+  }
+  if (untouched.current) opened.current.figures = now;
   const onKeyDown = (event: ScreenKeyEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.getAttribute('aria-expanded') === 'true') return;
     if (document.querySelector('[role="dialog"], [data-lookup-open]')) return;
-    if (opened.voucher !== voucher || opened.figures !== now) return;
+    if (opened.current.figures !== now) return;
     event.preventDefault();
     close();
   };
   const ref = useScreenEscape<HTMLDivElement>(onKeyDown);
   useUpperCaseTyping(ref);
+  useEffect(() => {
+    const form = ref.current;
+    // A key that only moves the cursor is no act; Enter may take a help's row, a chord may remove one.
+    const touch = (event: Event) => {
+      const key = event as KeyboardEvent;
+      if (event.type !== 'keydown' || key.key === 'Enter' || key.ctrlKey) untouched.current = false;
+    };
+    const acts = ['input', 'pointerdown', 'keydown'] as const;
+    acts.forEach((act) => form?.addEventListener(act, touch, true));
+    return () => acts.forEach((act) => form?.removeEventListener(act, touch, true));
+  }, [ref]);
   return { ref, onKeyDown };
 }

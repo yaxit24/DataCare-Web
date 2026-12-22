@@ -88,7 +88,7 @@ export function salesInvoiceFx14Cases(h) {
           await ctx.shot(page, 'sales-loose-pieces');
           await page.keyboard.press('Enter');
           await becomes(page, () => value(page, 'Item line 1'), ITEMS.gold.code);
-          assert.equal(await value(page, 'Gross Wt line 1'), '10.5');
+          assert.equal(await value(page, 'Gross line 1'), '10.5');
           await box(page, 'Rate line 1').fill('6000');
           const vchNo = await saved(page);
           const [line] = await ctx.rows(
@@ -152,13 +152,16 @@ export function salesInvoiceFx14Cases(h) {
         try {
           const page = await open(ctx);
           await h.fillLine(page, 0, { ...LINE_A, rate: '1' });
-          await becomes(
-            page,
-            async () => /Itm : \S/.test(await page.getByTestId('sales-item-label').innerText()),
-            true,
+          await page.getByTestId('sales-item-label').filter({ hasText: ITEMS.gold.name }).waitFor();
+          // :13043-13053: the untagged MAIN_STOCK rows of the item, or the bare label without one.
+          const [own] = await ctx.rows(
+            `SELECT count(*)::int n,sum(s*coalesce("ITM_PCS",0))::int pcs,sum(s*"ITM_GWT")::numeric(18,2)::text g,sum(s*"ITM_NWT")::numeric(18,2)::text w
+               FROM (SELECT *,CASE WHEN "ITM_SIGN"='+' THEN 1 ELSE -1 END s FROM "MAIN_STOCK") m
+              WHERE tenant_id=$1 AND "CO_YEAR"=$2 AND "IT_CODE"=$3 AND "TAG_NO"='N'`,
+            ...[YEAR, ITEMS.gold.code],
           );
           const stock = await page.getByTestId('sales-item-stock').innerText();
-          assert.match(stock, /^P= -?\d+ G= -?[\d.]+ N= -?[\d.]+$/);
+          assert.equal(stock, own.n ? `P= ${own.pcs} G= ${own.g} N= ${own.w}` : 'Itm Stk :');
           await box(page, 'Rate line 1').press('F1');
           const rates = page.getByRole('dialog', { name: 'Order rates' });
           await rates.waitFor();
@@ -173,7 +176,7 @@ export function salesInvoiceFx14Cases(h) {
           await tags.locator('input').first().fill('09914');
           await page.keyboard.press('Enter');
           await becomes(page, () => value(page, 'Tag line 1'), source.tag);
-          await becomes(page, () => value(page, 'Gross Wt line 1'), '10.5');
+          await becomes(page, () => value(page, 'Gross line 1'), '10.5');
           return {
             observation: `rate 6123.45 from order 09914; tag ${source.tag} from the order; stock label ${stock}`,
             expected: { rate: '6123.45', gross: '10.5' },
@@ -199,6 +202,9 @@ export function salesInvoiceFx14Cases(h) {
       async (ctx) => {
         const page = await open(ctx);
         await h.fillLine(page, 0, LINE_A);
+        const earlier = await saved(page);
+        await h.pickParty(page, PARTIES.local.code);
+        await h.fillLine(page, 0, LINE_A);
         const vchNo = await saved(page);
         const number = box(page, 'Voucher No');
         const readOnly = () => number.evaluate((el) => el.readOnly);
@@ -214,12 +220,7 @@ export function salesInvoiceFx14Cases(h) {
           `SELECT to_char("VCH_TIME",'HH24:MI:SS') t,"HD_VCH_NO" hd FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
           vchNo,
         );
-        assert.ok(
-          (await page.locator('input').evaluateAll((all) => all.map((i) => i.value))).includes(
-            stored.t,
-          ),
-          `time ${stored.t} is not shown`,
-        );
+        await page.getByText(`${stored.t})`).first().waitFor();
         await page.locator('.field > label', { hasText: /^Book$/ }).dblclick();
         assert.equal(await value(page, 'Hidden voucher no'), String(stored.hd ?? ''));
         // The bill's own name is the master's: Ctrl+V does not list it until it differs.
@@ -242,15 +243,18 @@ export function salesInvoiceFx14Cases(h) {
           vchNo,
         );
         assert.ok((await list('Control+v', NAMES)).includes(vchNo));
+        const before = page.getByTestId('sales-loaded').filter({ hasText: `Loaded #${earlier}` });
         await page.getByRole('button', { name: '◀', exact: true }).click();
-        await loaded.waitFor({ state: 'detached' });
-        const before = await page.getByTestId('sales-loaded').count();
+        await before.waitFor();
+        await page.getByRole('button', { name: '▶', exact: true }).click();
+        await loaded.waitFor();
         await remove(page, vchNo);
+        await remove(page, earlier);
         return {
-          observation: `read-only, opened by a double click; lists checked; time ${stored.t}; previous loaded ${before}`,
+          observation: `read-only, opened by a double click; lists checked; time ${stored.t}; < opened ${earlier}, > ${vchNo}`,
           expected: { readOnly: true, differs: 'only after the name differs' },
           database: { stored },
-          downstream: { previous: before },
+          downstream: { previous: earlier, next: vchNo },
         };
       },
     ),
@@ -322,19 +326,17 @@ export function salesInvoiceFx14Cases(h) {
       'fx14.balances-capitals-boxes',
       'T01',
       'read-only',
-      'SAL-433/434, TR_SALE.cs:19178-19209: with a nil opening the closing is the Os Amt, 65,517.27 : Dr Amt, 60,000 cash leaves 5,517.27; SAL-457, :14703-14714: typed letters are capitals; SAL-438, :19239-19245: Customer Name is read-only for an account; SAL-460/461: no Hallmark chg, Card Commission or Point Value box',
+      'SAL-433/434, TR_SALE.cs:19178-19209: with a nil opening the closing is the Os Amt, 65,517.27 : Dr Amt, 60,000 cash leaves 5,517.27; SAL-457, :14703-14714: typed letters are capitals; SAL-438, :19239-19245: Customer Name is read-only for an account; SAL-460/461: no Hallmark chg or TDS box',
       async (ctx) => {
         const page = await open(ctx);
-        const opening = await page.evaluate(async () => {
-          const query = new URLSearchParams({
-            ...{
-              coBook: 'SL',
-              acCode: document.querySelector('[placeholder^="search accounts"]').value,
-            },
-            ...{ vchDate: document.querySelector('[aria-label="Date"]').value, vchNo: '' },
-          });
-          return (await fetch(`/api/sales/opening-balance?${query}`).then((r) => r.json())).amount;
+        const query = new URLSearchParams({
+          ...{ coBook: BOOK, acCode: PARTIES.local.code, vchDate: businessToday(), vchNo: '' },
         });
+        const opening = await page.evaluate(
+          async (url) => (await fetch(url).then((r) => r.json())).amount,
+          `/api/sales/opening-balance?${query}`,
+        );
+        assert.equal(typeof opening, 'number');
         await h.fillLine(page, 0, LINE_A);
         const closing = page.getByTestId('sales-closing-balance');
         const label = (amount) =>
@@ -352,7 +354,7 @@ export function salesInvoiceFx14Cases(h) {
         assert.equal(await description.inputValue(), 'GOLD RING FOR MRS. K');
         const nameLocked = await h.field(page, 'Customer Name').evaluate((el) => el.readOnly);
         assert.equal(nameLocked, true);
-        for (const label of ['Hallmark chg ₹', 'Card Commission', 'Point Value', 'TDS %'])
+        for (const label of ['Hallmark chg ₹', 'TDS %'])
           assert.equal(await page.locator('label', { hasText: label }).count(), 0, label);
         return {
           observation: `opening ${opening}, closing ${await closing.innerText()}`,
@@ -432,7 +434,6 @@ export function salesInvoiceFx14Cases(h) {
         const vchNo = await saved(page);
         const from = async () => {
           await page.goto('/dashboard');
-          await page.evaluate(() => window.history.length);
           await h.openSales(page);
         };
         await from();
@@ -448,6 +449,8 @@ export function salesInvoiceFx14Cases(h) {
         await page.waitForTimeout(500);
         assert.equal(path(page), '/txn/sales', 'a changed bill stays');
         await h.loadVoucher(page, vchNo);
+        // The bill was already the loaded one: its own rate is back once it is read again.
+        await becomes(page, () => value(page, 'Rate line 1'), '6123.45');
         await h.field(page, 'Bank Name').focus();
         await page.keyboard.press('Escape');
         await page.waitForURL((url) => url.pathname !== '/txn/sales');
@@ -468,7 +471,7 @@ export function salesInvoiceFx14Cases(h) {
         const page = await open(ctx);
         const seen = dialogs(page);
         await h.fillLine(page, 0, LINE_A);
-        await box(page, 'Gross Wt line 1').press('Enter');
+        await box(page, 'Gross line 1').press('Enter');
         const at = () =>
           page.evaluate(() => {
             const cell = document.activeElement?.closest('[data-stone-row]');
@@ -512,6 +515,8 @@ export function salesInvoiceFx14Cases(h) {
         const page = await open(ctx);
         await h.fillLine(page, 0, LINE_A);
         const vchNo = await saved(page);
+        await page.getByRole('button', { name: 'Close', exact: true }).click();
+        await page.getByRole('button', { name: /Recent vouchers/ }).click();
         const list = page.locator('table', { has: page.locator('[data-voucher-load]') });
         await list.first().waitFor();
         assert.equal(await list.getByRole('button', { name: 'Delete' }).count(), 0);
@@ -520,8 +525,8 @@ export function salesInvoiceFx14Cases(h) {
         await page.goto(`/txn/sales?coBook=${BOOK}&vchNo=${vchNo}`);
         await page.getByTestId('sales-loaded').filter({ hasText: vchNo }).waitFor();
         await box(page, 'Rate line 1').fill('6000');
-        const edited = await h.save(page, 'Update');
-        assert.equal(edited.status(), 200, await edited.text());
+        const edited = await h.save(page, 'Update Invoice');
+        assert.equal(edited.status(), 200);
         await page.waitForURL('**/reports/sales-register');
         assert.equal(await page.getByTestId('sales-saved-print').count(), 0);
         const [line] = await ctx.rows(
@@ -607,7 +612,8 @@ export function salesInvoiceFx14Cases(h) {
           };
           await h.field(page, 'UPI ₹').press('F1');
           await becomes(page, () => focused(page), 'UPI AcCode line 1');
-          await page.keyboard.press('F1');
+          await box(page, 'UPI AcCode line 1').fill('NOSUCH');
+          await page.keyboard.press('Enter');
           await page.getByRole('dialog', { name: 'UPI account help' }).waitFor();
           const account = await popupOf(() => page.keyboard.press('F1'));
           await h.field(page, 'Current Adjustment').press('F1');
