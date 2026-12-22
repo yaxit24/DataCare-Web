@@ -124,6 +124,26 @@ export function spreadOrderAdvance(
 }
 
 /**
+ * OLD_SRNO (grid col 47), the serial a sale, a purchase tag or an issue names the line by. A saved line keeps its own.
+ * A new line takes its row number on a new order and one more than the row above it on a saved one (CommPassAdd,
+ * TR_SALE_ORD.cs:5543-5550), so a line added after another was removed never takes a serial already in use.
+ */
+export function orderOldSerials(
+  lines: ReadonlyArray<{ oldSrNo?: number }>,
+  previous: (index: number) => Record<string, any> | undefined,
+  saved: boolean,
+): number[] {
+  const out: number[] = [];
+  for (const [index, line] of lines.entries())
+    out.push(
+      line.oldSrNo ??
+        previous(index)?.OLD_SRNO ??
+        (saved && index ? num(out[index - 1]) + 1 : index + 1),
+    );
+  return out;
+}
+
+/**
  * B220: the order's Mobile. A changed party code fills tMobile from AC_MAST.AC_MOBILE (tAcCode_KeyDown,
  * TR_SALE_ORD.cs:10508-10510) and the save stores `MOBILE = tMobile.Text` (:9161). A new order whose Mobile is blank
  * takes the account's, as the screen does; so does an edit that changes the party (the screen refills the box when

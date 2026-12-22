@@ -8,7 +8,7 @@ import {
   getSalesOrder,
 } from '../src/modules/sales/salesOrder.js';
 import { listPendingOrders } from '../src/modules/sales/orderCancel.js';
-import { createSale, deleteSale, getSale } from '../src/modules/sales/sales.js';
+import { createSale, deleteSale, editSale, getSale } from '../src/modules/sales/sales.js';
 
 /**
  * The Sales Order's own '+' SL_ORD_ADJ advance row (TR_SALE_ORD.cs:9475-9516; same shape as the opening carry-forward,
@@ -431,6 +431,185 @@ run('Sales Order advance row in SL_ORD_ADJ', () => {
       ),
     ).toEqual([{ book: 'S95', sr: 0, cr: CASH }]);
     // The sale still loads and deletes afterwards, taking its '-' row with it.
+    const saved = (await getSale(runtime, saleScope, sale.vchNo)) as any;
+    await deleteSale(runtime, {
+      scope: saleScope,
+      vchNo: sale.vchNo,
+      expectedVersion: saved.version,
+    });
+    expect(await adjRows()).toEqual([]);
+  });
+
+  /** A sale of the order's line 1 that uses the whole advance (TR_SALE.cs:15695-15727, :15936). */
+  const saleOfOrder = () =>
+    createSale(
+      runtime,
+      {
+        scope: saleScope,
+        mainUser: 'clerk',
+        acCode: 'PARTY',
+        acName: 'Saved customer',
+        vchDate: '2024-07-20',
+        taxRatePct: 0,
+        interState: false,
+        orders: [{ ordNo: '00001', ordBook: 'S95', ordYear: YEAR, amount: CASH }],
+      } as any,
+      [
+        {
+          itCode: 'LOOSE',
+          pcs: 1,
+          grossWt: 5,
+          netWt: 5,
+          touch: 91.6,
+          metalAmount: 5000,
+          ordNo: '00001',
+          ordDbcd: 'S95',
+          ordYrcd: YEAR,
+          ordSrno: 1,
+        },
+      ] as any,
+    );
+  const flags = () =>
+    query(
+      `SELECT "SR_NO"::int sr,"OLD_SRNO"::int old,btrim("TAG_SALE") sale,btrim("TAG_GEN") gen,btrim("DESIGN_ISU") isu
+         FROM "SL_ORD_DETL" WHERE tenant_id=$1 ORDER BY "SR_NO"`,
+      tenantId,
+    );
+  const booked = (table: string, book: string) =>
+    query(
+      `SELECT to_jsonb(t) - 'row_id' - 'ENTRY_TIME' - 'VCH_TIME' r FROM "${table}" t
+        WHERE tenant_id=$1 AND "CO_BOOK"=$2 ORDER BY (to_jsonb(t) - 'row_id')::text`,
+      tenantId,
+      book,
+    );
+  const resave = async (extra: Record<string, unknown> = {}) => {
+    const doc = await loaded();
+    return editSalesOrder(
+      runtime,
+      { ...doc, scope, expectedVersion: doc.version, mainUser: 'clerk', ...extra } as any,
+      1,
+    );
+  };
+
+  it.each(['TAG_SALE', 'TAG_GEN', 'DESIGN_ISU'])(
+    'B264: a Sales Order whose line has %s Y deletes, with its audit row (TR_SALE_ORD.cs:9654-9746)',
+    async (flag) => {
+      await createSalesOrder(runtime, input() as any);
+      await sql(`UPDATE "SL_ORD_DETL" SET "${flag}"='Y' WHERE tenant_id=$1`, tenantId);
+      const doc = await loaded();
+      await cancelSalesOrder(runtime, { scope, vchNo: 1, expectedVersion: doc.version });
+      for (const table of [
+        'SL_ORD_DATA',
+        'SL_ORD_DETL',
+        'SL_ORD_IDTL',
+        'SL_ORD_ADJ',
+        'AC_DATA',
+        'ROJ_MEL_DATA',
+        'MAIN_STOCK',
+        'TEMP_BOOK_DATA',
+      ])
+        expect(await booked(table, 'S95'), table).toEqual([]);
+      expect(
+        await query(
+          `SELECT btrim("CO_BOOK") book,btrim("VCH_NO") vch,"VCH_VAL_CR"::float cr FROM "DELETE_DATA" WHERE tenant_id=$1`,
+          tenantId,
+        ),
+      ).toEqual([{ book: 'S95', vch: '00001', cr: CASH }]);
+    },
+  );
+
+  it('B264: an order sold and adjusted by a sale saves again with no message; flags, the - row and the sale stay (TR_SALE_ORD.cs:8925-9593)', async () => {
+    await createSalesOrder(runtime, input() as any);
+    await sql(
+      `UPDATE "SL_ORD_DETL" SET "DESIGN_ISU"='Y',"TAG_GEN"='Y' WHERE tenant_id=$1`,
+      tenantId,
+    );
+    const sale = await saleOfOrder();
+    expect(await flags()).toEqual([{ sr: 1, old: 1, sale: 'Y', gen: 'Y', isu: 'Y' }]);
+    const orderBooks = [await booked('AC_DATA', 'S95'), await booked('ROJ_MEL_DATA', 'S95')];
+    const saleBooks = [
+      await booked('AC_DATA', 'SAL'),
+      await booked('MAIN_STOCK', 'SAL'),
+      await booked('SL_ORD_ADJ', 'SAL'),
+    ];
+    // Unchanged: the ledger and day book are rebuilt equal.
+    await resave();
+    expect([await booked('AC_DATA', 'S95'), await booked('ROJ_MEL_DATA', 'S95')]).toEqual(
+      orderBooks,
+    );
+    expect(await flags()).toEqual([{ sr: 1, old: 1, sale: 'Y', gen: 'Y', isu: 'Y' }]);
+    // A changed advance rewrites only the order's own '+' row and ledger.
+    await resave({ advanceAmount: 1500 });
+    const adj = await adjRows();
+    expect(adj.map((row) => [row.book, row.sign, row.amt])).toEqual([
+      ['S95', '+', 1500],
+      ['SAL', '-', CASH],
+    ]);
+    expect(await desktopPending()).toEqual({ pending: 500, adjusted: CASH });
+    const legs = (await booked('AC_DATA', 'S95')).map(({ r }) => [
+      Number(r.DR_AMT),
+      Number(r.CR_AMT),
+    ]);
+    expect(legs.reduce((sum, [dr, cr]) => sum + dr! - cr!, 0)).toBe(0);
+    expect(Math.max(...legs.map(([dr]) => dr!))).toBe(1500);
+    expect([
+      await booked('AC_DATA', 'SAL'),
+      await booked('MAIN_STOCK', 'SAL'),
+      await booked('SL_ORD_ADJ', 'SAL'),
+    ]).toEqual(saleBooks);
+    // Deleting the sale afterwards takes its '-' row and unmarks the line (TR_SALE.cs:16138, :16158).
+    const saved = (await getSale(runtime, saleScope, sale.vchNo)) as any;
+    await deleteSale(runtime, {
+      scope: saleScope,
+      vchNo: sale.vchNo,
+      expectedVersion: saved.version,
+    });
+    expect(await flags()).toEqual([{ sr: 1, old: 1, sale: 'N', gen: 'Y', isu: 'Y' }]);
+    expect(await desktopPending()).toEqual({ pending: 1500, adjusted: 0 });
+  });
+
+  it('B264: a line added to a saved order takes the serial after the row above it, never one in use (TR_SALE_ORD.cs:5543-5550)', async () => {
+    const line = (input().lines as any[])[0];
+    await createSalesOrder(runtime, input({ lines: [line, { ...line, srNo: 2 }] }) as any);
+    const doc = await loaded();
+    // Line 1 is removed and a new line added: the kept line is serial 2, so the new one is 3.
+    await resave({ lines: [doc.lines[1], { ...line, srNo: 3 }] });
+    expect((await flags()).map((row) => [row.sr, row.old])).toEqual([
+      [2, 2],
+      [3, 3],
+    ]);
+  });
+
+  it('B264: a sale still saves and deletes after its order was deleted, keeping its - row (TR_SALE.cs:14568-14590, :15506-15560)', async () => {
+    await createSalesOrder(runtime, input() as any);
+    const sale = await saleOfOrder();
+    const doc = await loaded();
+    await cancelSalesOrder(runtime, { scope, vchNo: 1, expectedVersion: doc.version });
+    const before = [await booked('AC_DATA', 'SAL'), await booked('SL_ORD_ADJ', 'SAL')];
+    const edit = async (amount: number) => {
+      const saved = (await getSale(runtime, saleScope, sale.vchNo)) as any;
+      return editSale(
+        runtime,
+        {
+          scope: saleScope,
+          mainUser: 'clerk',
+          acCode: 'PARTY',
+          acName: 'Saved customer',
+          vchDate: '2024-07-20',
+          taxRatePct: 0,
+          interState: false,
+          orders: saved.orders.map((row: any) => ({ ...row, amount })),
+        } as any,
+        saved.lines,
+        sale.vchNo,
+        saved.version,
+      );
+    };
+    await edit(CASH);
+    expect([await booked('AC_DATA', 'SAL'), await booked('SL_ORD_ADJ', 'SAL')]).toEqual(before);
+    // More than the row held has no order to come from.
+    await expect(edit(CASH + 1)).rejects.toThrow(/sales order #00001 not found/);
+    expect([await booked('AC_DATA', 'SAL'), await booked('SL_ORD_ADJ', 'SAL')]).toEqual(before);
     const saved = (await getSale(runtime, saleScope, sale.vchNo)) as any;
     await deleteSale(runtime, {
       scope: saleScope,
