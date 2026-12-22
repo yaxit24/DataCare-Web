@@ -49,12 +49,6 @@ const COLUMNS: readonly Column[] = [
 ];
 const TEXT = new Set<Column['key']>(['itCode', 'description', 'rateType']);
 
-/**
- * The Sales Invoice's in-bill Old Gold / Silver exchange grid (desktop MSG_OLD → SL_PR_DETL, TR_SALE.cs:7336-7929,
- * :18843-18847), used on every sale book except a tax-invoice (T) book, whose Old Gold / Silver rows open the linked URD
- * purchase. Con% and ConWt are hidden, as the installer's OLD_GL_REC columns are (:7403-7412), unless a stored row has
- * them. Enter walks the row and adds the next one after NetAmt; Enter on a blank ItCode leaves the grid (`onLeave`).
- */
 /** The totals' Old Gold / Old Silver amount on an estimate opens this grid on its first row (TR_SALE.cs:18838-18842). */
 export function openOldGoldGrid(): boolean {
   const first = () =>
@@ -64,6 +58,12 @@ export function openOldGoldGrid(): boolean {
   return !!first();
 }
 
+/**
+ * The Sales Invoice's in-bill Old Gold / Silver exchange grid (desktop MSG_OLD → SL_PR_DETL, TR_SALE.cs:7336-7929,
+ * :18843-18847), used on every sale book except a tax-invoice (T) book, whose Old Gold / Silver rows open the linked URD
+ * purchase. Con% and ConWt are hidden, as the installer's OLD_GL_REC columns are (:7403-7412), unless a stored row has
+ * them. Enter walks the row and adds the next one after NetAmt; Enter on a blank ItCode leaves the grid (`onLeave`).
+ */
 export function SaleOldGoldGrid({
   rows: ogRows,
   setRows: setOgRows,

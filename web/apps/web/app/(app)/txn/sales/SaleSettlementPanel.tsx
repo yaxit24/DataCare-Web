@@ -53,6 +53,8 @@ export interface SaleSettlementProps {
   bankName: Box;
   crDays: Box;
   description: Box;
+  /** The rest of the bill's boxes, folded, on the panel's last line. */
+  children?: ReactNode;
 }
 
 const UPGRADE =
@@ -169,7 +171,7 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
   };
 
   const field = (label: string, [value, set]: Box, max: number, extra: object = {}) => (
-    <div className="field">
+    <div className={`field${max === 10 || max === 3 ? ' short' : max > 12 ? ' long' : ''}`}>
       <label>{label}</label>
       <input value={value} maxLength={max} onChange={(e) => set(e.target.value)} {...extra} />
     </div>
@@ -187,19 +189,21 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
     );
   };
   return (
-    <div className="panel" ref={root} onKeyDown={onKeyDown}>
-      <h2>Settlement</h2>
+    <div className="panel desk-settle" ref={root} onKeyDown={onKeyDown}>
       <div className="row">
+        <h2>Settlement</h2>
         <Cells row={1} columns="1,2,3">
-          <span
-            data-totals-label
-            tabIndex={-1}
-            aria-label="Discount row"
-            style={{ fontSize: 12, cursor: 'default' }}
-          >
-            Discount
-          </span>
-          {field('Discount %', p.discountPct, 10)}
+          <div className="field short">
+            {/* The row's name, a cell of its own on the desktop: the arrows reach it and F1 answers there. */}
+            <label data-totals-label tabIndex={-1}>
+              Discount %
+            </label>
+            <input
+              value={p.discountPct[0]}
+              maxLength={10}
+              onChange={(e) => p.discountPct[1](e.target.value)}
+            />
+          </div>
           {field('Discount ₹', p.discountAmount, 12)}
         </Cells>
         <Cells row={2} columns="1,2,3">
@@ -207,7 +211,7 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
           {field('Tax ₹', p.taxAmount, 12, { inputMode: 'decimal' })}
         </Cells>
         <Cells row={3} columns="1,2">
-          {field('TCS Code', p.tcsCode, 50)}
+          {field('TCS Code', p.tcsCode, 50, { style: { width: 44 } })}
           {field('TCS %', p.tcsPct, 10)}
         </Cells>
         {p.tds && (
@@ -230,7 +234,7 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
           />
         </Cells>
         <Cells row={6} columns="2">
-          {field('Cheque No', p.chequeNo, 10)}
+          {field('Cheque No', p.chequeNo, 10, { style: { width: 72 } })}
         </Cells>
         <Cells row={7} columns="3,1">
           <SaleSettlementAmount
@@ -293,6 +297,7 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
         <Cells row={EMPLOYEE_ROW + 3} columns="3">
           {field('Description', p.description, 250)}
         </Cells>
+        {p.children}
       </div>
     </div>
   );

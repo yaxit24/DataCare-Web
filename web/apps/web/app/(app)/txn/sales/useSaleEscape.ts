@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import { PINNED_ATTRIBUTE } from '../../../../components/ShellMessage';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { useUpperCaseTyping } from '../../../../lib/upperCaseTyping';
 
@@ -25,13 +26,15 @@ export function useSaleEscape({
   // acts in the form.
   const opened = useRef({ voucher: '', figures: '' });
   const untouched = useRef(false);
+  /** A refusal pinned over the form when the key came (components/ShellMessage): Esc is its answer, as on a MsgBox. */
+  const refusal = useRef(false);
   if (opened.current.voucher !== voucher) {
     opened.current = { voucher, figures: '' };
     untouched.current = voucher !== '';
   }
   if (untouched.current) opened.current.figures = now;
   const onKeyDown = (event: ScreenKeyEvent) => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || refusal.current) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.getAttribute('aria-expanded') === 'true') return;
     if (document.querySelector('[role="dialog"], [data-lookup-open]')) return;
@@ -50,7 +53,15 @@ export function useSaleEscape({
     };
     const acts = ['input', 'pointerdown', 'keydown'] as const;
     acts.forEach((act) => form?.addEventListener(act, touch, true));
-    return () => acts.forEach((act) => form?.removeEventListener(act, touch, true));
+    // On the window: the message lets go at the document, before the form sees the key.
+    const note = () => {
+      refusal.current = !!document.querySelector(`[${PINNED_ATTRIBUTE}]`);
+    };
+    window.addEventListener('keydown', note, true);
+    return () => {
+      acts.forEach((act) => form?.removeEventListener(act, touch, true));
+      window.removeEventListener('keydown', note, true);
+    };
   }, [ref]);
   return { ref, onKeyDown };
 }

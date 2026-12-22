@@ -79,6 +79,8 @@ export function SaleVoucherNo({
         <input
           ref={inputRef}
           aria-label="Voucher No"
+          // The cursor opens here although the box is locked (CurActCtrl = tVchNo, TR_SALE.cs:13989).
+          data-initial-focus
           value={value}
           readOnly={!unlocked}
           onDoubleClick={() => setUnlocked(true)}

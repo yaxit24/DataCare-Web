@@ -1172,9 +1172,7 @@ export default function SalesEntryPage() {
               bankName={[bankName, setBankName]}
               crDays={[crDays, setCrDays]}
               description={[description, setDescription]}
-            />
-
-            <div className="panel">
+            >
               <details>
                 <summary>Settlement and invoice fields</summary>
                 <div className="row" style={{ marginTop: 10 }}>
@@ -1217,7 +1215,7 @@ export default function SalesEntryPage() {
                   </div>
                 </div>
               </details>
-            </div>
+            </SaleSettlementPanel>
 
             {/* A T book takes old metal through the linked purchase only; rows moved over by a transfer stay visible. */}
             {(!taxInvoiceBook || ogRows.length > 0) && (

@@ -79,7 +79,7 @@ export function SaleSettlementAmount({
           // opens the help, and the save refuses a code that is no account (:15034-15045).
           resolveTypedCode
           openHelpSignal={helpSignal}
-          style={{ width: 90 }}
+          style={{ width: 72 }}
         />
         {name && account ? <small data-testid={`sales-${kind}-account-name`}>{name}</small> : null}
       </div>

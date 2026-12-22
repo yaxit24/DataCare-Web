@@ -1939,7 +1939,7 @@ export const salesInvoice = {
           .filter((u) => /\/api\/sales\/opening-balance/.test(u));
         assert.ok(prefetches <= 2, `${prefetches} route prefetches on opening the screen`);
         assert.equal(balances.length, 1, `balance requests while typing: ${balances.join(', ')}`);
-        assert.ok(balances[0].includes(`/party/${PARTIES.local.code}/balance`), balances[0]);
+        assert.ok(balances[0].includes(`acCode=${PARTIES.local.code}&`), balances[0]);
         return {
           observation: `${prefetches} route prefetches on opening; ${balances.length} balance request while typing ${PARTIES.local.code}`,
           expected: 'at most 2 prefetches; 1 balance request, for the typed code',

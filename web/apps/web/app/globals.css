@@ -473,6 +473,14 @@ button.danger {
   flex: 0 0 auto;
   min-width: 0;
 }
+/* Its caption, 28 boxes and folded rest on six lines, so the form fits 1366x768 (U02). */
+.desk-form .desk-settle > .row {
+  gap: 1px 8px;
+  align-items: center;
+}
+.desk-form .desk-settle > .row > details[open] {
+  flex: 0 0 100%;
+}
 .desk-form .field {
   flex-direction: row;
   align-items: center;
@@ -493,6 +501,18 @@ button.danger {
 }
 .desk-form .field input:not([type='checkbox']):not([type='radio']) {
   width: 92px;
+}
+.desk-form .desk-settle > .row > .desk-totals-row .field input {
+  width: 72px;
+}
+.desk-form .desk-settle > .row > [data-totals-row='8'] .field input {
+  width: 64px;
+}
+.desk-form .desk-settle > .row > .desk-totals-row .field.short input {
+  width: 40px;
+}
+.desk-form .desk-settle > .row > .desk-totals-row .field.long input {
+  width: 100px;
 }
 .desk-form button.ghost,
 .desk-form button.danger {
