@@ -491,7 +491,7 @@ export default function BooksPage() {
           {box('resetBook', 'ReSet Book', 5, 65, {
             onKeyDown: enterTo(() => refs.vchSeries.current?.focus()),
           })}
-          {box('vchSeries', 'Vch Serice', 15, 65, {
+          {box('vchSeries', 'Vch Serice', 2, 65, {
             // tVchSer_KeyDown (NextDm MS_BOOK.cs:3017-3027): Enter enters the slot grid only when it has rows
             // (MSG.Rows > 1); with no slot rows it does nothing and the cursor stays (Win2 U274).
             onKeyDown: enterTo(() => {

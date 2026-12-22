@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { get, loadPageSession, ApiError, PageContextError } from '../../lib/api';
 import type { BrowserSessionContext } from '../../lib/pageContext';
+import { markCompanyOpened } from '../../components/DailyRateFirst';
 import { useOperationLease } from '../../components/useOperationLease';
 import {
   createPendingContextSelection,
@@ -166,6 +167,7 @@ export default function SelectPage() {
       setPending(saved);
       await submitPendingContextSelection(saved, { isCurrent });
       if (!isCurrent()) return;
+      markCompanyOpened();
       window.location.assign('/dashboard');
     } catch (error) {
       if (!isCurrent()) return;

@@ -8,6 +8,7 @@ import { useBusinessScope } from '../../../../components/BusinessScope';
 import { RateTicker } from '../../../../components/RateTicker';
 import { DAILY_RATE_CHANGED } from '../../../../components/DailyRateLabels';
 import { LookupPicker } from '../../../../components/LookupPicker';
+import { openedForToday } from '../../../../components/DailyRateFirst';
 import { nextRateBox, type RateBox } from '../../../../lib/dailyRateKeys';
 import { useRouter } from 'next/navigation';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
@@ -173,8 +174,8 @@ export default function DailyRatePage() {
   /**
    * MS_RATE.cs:2007-2016: after "Data Are Saved." the desktop runs CLEAR_DATA (:1728-1749): every text box blank
    * (rates, employee), the grid cleared (MSG_CLEAR), Vch Date back to the system date, the old rates zero, a new
-   * entry, and the cursor in Vch Date. (It closes the form instead when MsDailyRateGen is set; the web has no such
-   * setting, because that flag is only raised by the desktop's company-opening wizard, MS_OPNCOMP.cs:1377.)
+   * entry, and the cursor in Vch Date. The form that opened by itself for today's rate closes instead (:2008-2012,
+   * components/DailyRateFirst.tsx).
    */
   function clearData() {
     shown.current = '';
@@ -261,6 +262,7 @@ export default function DailyRatePage() {
       // MS_RATE.cs:2007: the desktop's own text, character for character.
       setMsg({ kind: 'ok', text: 'Data Are Saved.' });
       window.dispatchEvent(new Event(DAILY_RATE_CHANGED));
+      if (openedForToday()) return router.replace('/dashboard');
       clearData();
     } catch (err) {
       setMsg({ kind: 'err', text: saveFailureText(err) });
@@ -275,9 +277,10 @@ export default function DailyRatePage() {
     setBusy(true);
     try {
       await del(`/daily-rate?date=${encodeURIComponent(date)}`);
-      setMsg({ kind: 'ok', text: 'Deleted.' });
+      // MS_RATE.cs:2107: only CLEAR_DATA, no message.
+      setMsg(null);
       window.dispatchEvent(new Event(DAILY_RATE_CHANGED));
-      await load(date);
+      clearData();
     } catch (err) {
       setMsg({ kind: 'err', text: errText(err, 'delete failed') });
     } finally {
@@ -300,6 +303,7 @@ export default function DailyRatePage() {
         id={`daily-rate-${key}`}
         value={header[key]}
         inputMode="decimal"
+        maxLength={6} // MS_RATE.cs:1148, :1165, :1254-1311
         onChange={(e) => setH(key, e.target.value)}
         onKeyDown={enter(key)}
         readOnly={loading}
@@ -531,21 +535,15 @@ export default function DailyRatePage() {
           saving={busy}
           saveRef={saveButton}
           saveDisabled={loading || !rows.length}
-          onPrint={
-            exists
-              ? () => {
-                  // BtnPrint_Click (MS_RATE.cs:1834-1841): without the Print right only the message.
-                  if (!canPrint) setMsg({ kind: 'err', text: NO_PRINT_RIGHTS });
-                  else
-                    openDocument(
-                      `/api/daily-rate/print?date=${encodeURIComponent(date)}&format=html`,
-                    );
-                }
-              : undefined
-          }
+          onPrint={() => {
+            // BtnPrint_Click (MS_RATE.cs:1834-1865): without the Print right only the message; no rate is asked for.
+            if (!canPrint) setMsg({ kind: 'err', text: NO_PRINT_RIGHTS });
+            else openDocument(`/api/daily-rate/print?date=${encodeURIComponent(date)}&format=html`);
+          }}
           onCancel={() => {
-            setDate(todayLocal());
-            void load(todayLocal());
+            // BtnCancel_Click = CLEAR_DATA (MS_RATE.cs:2116-2119): empty until the date is left.
+            setMsg(null);
+            clearData();
           }}
           onDelete={exists ? () => void removeDay() : undefined}
           onExit={() => router.back()}

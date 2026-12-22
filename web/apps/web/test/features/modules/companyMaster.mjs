@@ -6,6 +6,7 @@ import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { companyResetCases } from './companyMasterReset.mjs';
 import { companyLockDateCases } from './companyMasterLock.mjs'; // Lock Date, incl. no edit while it is saving (U123)
 import { companyMetalRateCases } from './companyMasterMetalRates.mjs'; // a master with a date key (WP-P9)
+import { companyBoxCases } from './companyMasterBox.mjs'; // list keys, box checks, state list, clear after save
 import { companyExitCases } from './companyMasterExit.mjs'; // Exit and Alt+X (U246)
 import { companyGenericMasterCases } from './companyMasterGeneric.mjs'; // the generic master screen's saves
 
@@ -481,6 +482,8 @@ export const companyMaster = {
     'web/apps/web/components/CompanyResetPanel.tsx',
     'web/apps/web/test/features/modules/companyMasterReset.mjs',
     'web/apps/web/test/features/modules/companyMasterExit.mjs',
+    'web/apps/web/test/features/modules/companyMasterBox.mjs',
+    'web/apps/web/lib/companyTaken.ts',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
@@ -855,6 +858,8 @@ export const companyMaster = {
         // Lite lets only code 01 through (MS_COMPANY.cs:6054-6057), so 01 is the one code a new entry can repeat.
         await page.locator('#company-code').fill('01');
         await page.getByLabel('Co Name', { exact: true }).fill('DUPLICATE CODE TRY');
+        // The box says it on leaving (MS_COMPANY.cs:5877-5897); the save refuses it too.
+        await shownMessage(page, text);
         const response = await saveIdentity(page);
         assert.equal(response.status(), 409, await response.text());
         await shownMessage(page, text);
@@ -989,7 +994,7 @@ export const companyMaster = {
       'gst-length-discrepancy',
       'T06',
       'refusal',
-      'MS_COMPANY identity controls permit a wider GST value while schema.prisma CO_GST_NO is varchar(15)',
+      'MS_COMPANY identity controls permit a wider GST value; the column holds 15 (MS_UPDATE.cs:32386 and schema.prisma)',
       'Blocked pending an accepted decision on the recorded 16–30 character UI/schema discrepancy.',
     ),
     C(
@@ -1873,6 +1878,7 @@ export const companyMaster = {
     ...companyResetCases,
     ...companyLockDateCases,
     ...companyExitCases,
+    ...companyBoxCases,
     ...companyMetalRateCases,
     ...companyGenericMasterCases,
   ],

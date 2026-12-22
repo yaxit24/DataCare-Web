@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { get } from '../../../lib/api';
 import { useBusinessScope } from '../../../components/BusinessScope';
+import { DailyRateFirst } from '../../../components/DailyRateFirst';
 import { DailyRateLabels } from '../../../components/DailyRateLabels';
 
 export default function Dashboard() {
@@ -24,6 +25,7 @@ export default function Dashboard() {
       <h1>
         Dashboard <span className="muted">FY {coYear}</span>
       </h1>
+      <DailyRateFirst />
       <DailyRateLabels />
       <div className="tiles">
         <div className="tile">
