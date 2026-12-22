@@ -3304,6 +3304,40 @@ export const purchaseInvoice = {
         };
       },
     ),
+    C(
+      'desk.total-cell-click-and-type',
+      'T17',
+      'read-only',
+      'TR_PURC.cs:14636-14652: Tax Amt is typed over in the totals; a mouse click on it selects the old figure, so the keys that follow replace it, and a second click only places the cursor',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_G);
+        const tax = page.getByTestId('purchase-total-tax');
+        const shows = (want) =>
+          page.waitForFunction(
+            (text) => document.querySelector('[data-testid="purchase-total-tax"]')?.value === text,
+            want,
+          );
+        const selected = () => tax.evaluate((el) => el.selectionEnd - el.selectionStart);
+        await shows('3,415.08');
+        await tax.click();
+        const plain = await tax.inputValue();
+        assert.equal(await selected(), plain.length, 'the click selects the whole figure');
+        await page.keyboard.type('3415');
+        assert.equal(await tax.inputValue(), '3415', 'the keys replace the old figure');
+        await tax.click();
+        assert.equal(await selected(), 0, 'a second click places the cursor');
+        await page.getByLabel('Disc Amt', { exact: true }).focus();
+        await shows('3,415.00');
+        return {
+          observation: `Tax Amt ${plain} selected by the click, typed over with 3415, shown as 3,415.00`,
+          expected: { typed: '3415', shown: '3,415.00' },
+        };
+      },
+    ),
     ...purchaseLeftoverCases(C, purchaseInvoiceSetup),
     ...purchaseDesktopEntryCases(C, purchaseInvoiceSetup),
   ],

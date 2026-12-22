@@ -250,11 +250,10 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     await details();
     await page.getByLabel('Other amount item 1', { exact: true }).fill('10');
     await specs().getByLabel('HUID', { exact: true }).focus();
+    // The new total gives the labour its rate, 77.37 / 3 = 25.79 (TR_SALE_ORD.cs:6886-6967), and that rate gives whole
+    // rupees at the next cell, 77 (:6822-6878), with the rate 77 / 3 = 25.67. The metal amount stays 100.
     await page.waitForFunction(
-      () =>
-        document.querySelector(
-          'form[aria-label="Sales Order editor"] table.grid tbody tr td:nth-child(18)',
-        )?.textContent === '187.37',
+      () => Number(document.querySelector('[aria-label="Total amount item 1"]')?.value) === 187,
     );
     await save('PUT');
     const adjusted = await load('00001');
@@ -264,8 +263,9 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
       'unrelated amount edit retains imported NULL fine',
     );
     assert.equal(Number(adjusted.lines[0].itemAmount), 100);
-    assert.equal(Number(adjusted.lines[0].labourAmount), 77.37);
-    assert.equal(Number(adjusted.lines[0].lineNetAmount), 187.37);
+    assert.equal(Number(adjusted.lines[0].labourAmount), 77);
+    assert.equal(Number(adjusted.lines[0].labourRate), 25.67);
+    assert.equal(Number(adjusted.lines[0].lineNetAmount), 187);
     await details();
     await checkpoint?.('sales-order-imported-manual', page);
     await page.getByLabel('Order number', { exact: true }).fill('99999');
