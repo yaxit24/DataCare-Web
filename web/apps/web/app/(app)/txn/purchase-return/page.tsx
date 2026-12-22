@@ -7,7 +7,7 @@ import {
   useRoundingPolicy,
   useEditionCode,
 } from '../../../../components/BusinessScope';
-import { companyFlag, useCompanySettings } from '../../../../lib/companySettings';
+import { companyFlag, useCompanySettingsState } from '../../../../lib/companySettings';
 import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
 import {
   EmployeeField,
@@ -99,7 +99,8 @@ const weekday = (iso: string): string =>
 
 export default function PurchaseReturnPage() {
   const router = useRouter();
-  const companySettings = useCompanySettings();
+  const settingsState = useCompanySettingsState();
+  const companySettings = settingsState.values;
   const { coYear, lcCode } = useBusinessScope();
   const roundingPolicy = useRoundingPolicy();
   const [coBook, setCoBook] = useState('');
@@ -189,6 +190,7 @@ export default function PurchaseReturnPage() {
 
   function chooseBook(code: string) {
     setCoBook(code);
+    setBooksRead((read) => ({ ...read, own: true }));
     if (!loadedVchNo) proposeTax(code);
   }
 
@@ -233,6 +235,7 @@ export default function PurchaseReturnPage() {
   const next = useSaleNextNumber(coBook, loadedVchNo, savedVchNo, setVoucherLookup, 'PR_DATA');
 
   function newReturn() {
+    waiting.current = null;
     next.reset('');
     setLoadedVchNo('');
     setLoadedVersion('');
@@ -378,6 +381,22 @@ export default function PurchaseReturnPage() {
   // once (:6903-6909); only after "All Item In This Voucher Import?" is answered Yes are its lines put in the grid
   // with their tag instances (:6910-6981). The tax row is the return book's own, so it is not copied.
   // A number the help does not know opens it (:6826-6830).
+  // The form opens before its two books and the settings are read; the desktop has them first. Enter, F1 or Import pressed
+  // meanwhile waits for them: without the original book an Enter opened the help over the number just typed.
+  const [booksRead, setBooksRead] = useState({ own: false, original: false });
+  const ready = booksRead.own && booksRead.original && settingsState.status !== 'loading';
+  const waiting = useRef<'bills' | 'import' | null>(null);
+  function askPurchase(what: 'bills' | 'import') {
+    if (!ready) waiting.current = what;
+    else void (what === 'bills' ? openBills() : importPurchase());
+  }
+  useEffect(() => {
+    const what = waiting.current;
+    if (!ready || !what) return;
+    waiting.current = null;
+    askPurchase(what);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
   async function openBills() {
     setErr('');
     try {
@@ -537,6 +556,7 @@ export default function PurchaseReturnPage() {
                 onChange={chooseBook}
                 onBooks={(rows) => {
                   booksRef.current = rows;
+                  setBooksRead((read) => ({ ...read, own: true }));
                 }}
                 mainBooks={['PURC RETURN']}
                 preferred="PRT"
@@ -673,7 +693,11 @@ export default function PurchaseReturnPage() {
               <label>Orig Purchase Book</label>
               <BookSelect
                 value={origBook}
-                onChange={setOrigBook}
+                onChange={(code) => {
+                  setOrigBook(code);
+                  setBooksRead((read) => ({ ...read, original: true }));
+                }}
+                onBooks={() => setBooksRead((read) => ({ ...read, original: true }))}
                 mainBooks={ORIGINAL_PURCHASE_BOOKS}
                 required={false}
               />
@@ -689,7 +713,7 @@ export default function PurchaseReturnPage() {
                   // btnConsiNo's help on F1, tConsiNo_KeyDown on Enter (:6772-6830).
                   if (e.key !== 'F1' && e.key !== 'Enter') return;
                   e.preventDefault();
-                  void (e.key === 'F1' ? openBills() : importPurchase());
+                  askPurchase(e.key === 'F1' ? 'bills' : 'import');
                 }}
                 placeholder="00001"
                 style={{ width: 90 }}
@@ -697,7 +721,12 @@ export default function PurchaseReturnPage() {
             </div>
             {/* U105: the Import button sits beside the field, not inside its box, so the next field cannot paint
                 over it at 1366x768 (TR_KR_ISU.cs:4479-4484 keeps tConsiNo and btnConsiNo apart). */}
-            <button type="button" className="ghost" disabled={busy} onClick={importPurchase}>
+            <button
+              type="button"
+              className="ghost"
+              disabled={busy}
+              onClick={() => askPurchase('import')}
+            >
               Import
             </button>
             <div className="field">

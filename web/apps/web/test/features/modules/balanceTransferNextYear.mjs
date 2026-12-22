@@ -279,6 +279,8 @@ export const nextYearCases = [
             ),
             type.press('Enter'),
           ]);
+          // The answer's headers are here before its rows are drawn: the grid is read once the screen says it is loaded.
+          await page.getByTestId('item-opening-loaded').waitFor();
           // The type's items are listed in GR_CODE, IT_CODE order; find the carried one.
           let at = 0;
           for (let r = 1; r <= 40; r++) {
