@@ -294,10 +294,23 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       return;
     }
     filling.current.add(index);
+    const before = latest.current[index]?.tagNo.trim();
+    let retyped = false;
     try {
       const query = new URLSearchParams({ coBook, tagNo: wanted });
       if (vchSrno) query.set('vchSrno', String(vchSrno));
       const source = await get<TagSourceView>(`${cfg.endpoint}/source?${query}`);
+      // The operator typed another number in the cell while this one was read: theirs stays and is looked up instead.
+      const now = latest.current[index]?.tagNo.trim();
+      if (now !== before && now !== wanted) {
+        retyped = true;
+        return;
+      }
+      // The same number on another row may have been filled while this one was read (TR_TAG_CAN.cs:3907-3915).
+      if (duplicateTag(latest.current, index, wanted)) {
+        setError('Duplicate Tag No');
+        return;
+      }
       const after = latest.current[index + 1];
       const wasLast = !after || !isActiveRow(after);
       // The filled rows are also kept in `latest` at once, so a save waiting on this fill writes them (V11-02).
@@ -317,14 +330,20 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       setError(message(caught, 'tag lookup failed'));
     } finally {
       filling.current.delete(index);
+      const cell = document.querySelector(`input[aria-label="TagNo line ${index + 1}"]`);
+      if (retyped && document.activeElement !== cell) track(resolveTypedTag(index));
     }
   }
 
+  // The typed numbers being looked up, by row: leaving the cell twice asks once, so one help opens for one number.
+  const resolving = useRef(new Map<number, string>());
   /** A number typed without choosing from the list resolves on leaving the cell when it names one live instance. */
   async function resolveTypedTag(index: number, onSave = false) {
     const row = latest.current[index];
     if (filling.current.has(index) || !row || !unresolvedTag(row)) return;
     const typed = row.tagNo.trim();
+    if (resolving.current.get(index) === typed) return;
+    resolving.current.set(index, typed);
     try {
       const found = await get<LookupRow[]>(
         `/lookup/available-tags?q=${encodeURIComponent(typed)}&limit=10`,
@@ -356,10 +375,12 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         setTagHelp({ index, rows: exact });
       } else {
         // U231, TR_TAG_CAN.cs:3866-3935: a typed tag with no stock opens the modal stocked-tag help, no message.
-        await openTagHelp(index);
+        await openTagHelp(index, typed);
       }
     } catch (caught) {
       setError(message(caught, 'tag lookup failed'));
+    } finally {
+      if (resolving.current.get(index) === typed) resolving.current.delete(index);
     }
   }
 
@@ -371,9 +392,11 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     }, 0);
 
   /** The stocked-tag help (MS_HELP over every tag in stock, :3877-3905), opened by an unknown typed tag. */
-  async function openTagHelp(index: number) {
+  async function openTagHelp(index: number, typed: string) {
     try {
       const rows = (await get<LookupRow[]>('/lookup/available-tags?q=&help=Y')) ?? [];
+      // Another number was typed while the rows were on their way: a help for the old one would take its keys.
+      if (latest.current[index]?.tagNo.trim() !== typed) return;
       setTagHelp({ index, rows });
     } catch (caught) {
       setError(message(caught, 'tag lookup failed'));
@@ -477,12 +500,18 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     setVoucherNo((next ?? listing)?.nextVoucherNo ?? '');
   }
 
+  const bookShown = useRef('');
   useEffect(() => {
-    // CLEAR_DATA on a new book: the next number is MAX(VCH_NO) + 1 of the book.
-    setLoaded(null);
-    setRows([blankRow(settings, mode)]);
-    setHeader(blankHeader());
-    setActive(0);
+    // CLEAR_DATA on a new book: the next number is MAX(VCH_NO) + 1 of the book. The first book only arrives late (the
+    // desktop has it before the form shows), so it keeps what was typed while it was on its way.
+    const firstBook = bookShown.current === '';
+    bookShown.current = coBook;
+    if (!firstBook) {
+      setLoaded(null);
+      setRows([blankRow(settings, mode)]);
+      setHeader(blankHeader());
+      setActive(0);
+    }
     setError('');
     setStatus('');
     // A number the operator typed (or a voucher opened) while the list was still on its way is theirs: the late
@@ -686,7 +715,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       router.back();
     } else if ((event.target as HTMLElement).closest?.('table')) {
       event.preventDefault();
-      focusCell('Employee');
+      // At once, not on a timer: a cursor moved later leaves the cell the operator has gone back to and typed in.
+      document.querySelector<HTMLInputElement>('input[aria-label="Employee"]')?.focus();
     }
   };
   const screenRef = useScreenEscape<HTMLDivElement>(onScreenKeyDown);

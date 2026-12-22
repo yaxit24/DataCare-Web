@@ -556,7 +556,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               value={voucherLookup}
               onChange={(e) => numberBox.type(e.target.value)}
               onKeyDown={numberKeys.onKeyDown}
-              placeholder={nextNo || '00001'}
+              // Blank until the number is read: a grey 00001 would name a number the voucher does not get.
+              placeholder={nextNo}
               style={{ width: 90 }}
             />
             <VoucherNumberNote note={numberKeys.note} />
