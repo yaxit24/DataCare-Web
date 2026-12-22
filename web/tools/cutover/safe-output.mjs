@@ -1,0 +1,103 @@
+/**
+ * What keeps a shop's data out of the inventory's output, which is posted in a public repository.
+ *
+ *  - Every value read from SQL Server passes `toCount` (a whole number or nothing) or is a catalog name.
+ *  - A catalog name is printed only when our own schema files already contain it; others are only counted.
+ *  - Company, location and year codes become C1, L1, Y1.
+ *  - `assertTotalsOnly` checks the finished report again: a string that is not in the fixed vocabulary stops it.
+ *  - Errors carry a fixed text and at most SQL Server's error number, never the driver's message, which can quote a
+ *    value, a login or a server name.
+ */
+
+const MESSAGES = {
+  usage:
+    'usage: node tools/cutover/inventory.mjs inventory --db=<database name> --local-dir=<new folder outside any repository>',
+  'argument-not-allowed':
+    'an argument was not recognised (it is not repeated here). Connection details are read from environment variables only.',
+  'database-not-named': 'name the database to read with --db=<database name>; there is no default',
+  'system-database': 'the named database is a SQL Server system database',
+  'database-name-invalid': 'the database name has characters this tool does not accept',
+  'local-dir-missing': 'give --local-dir=<folder> for the files that must stay on this machine',
+  'local-dir-in-repository':
+    'the --local-dir folder is inside a git repository; choose one outside',
+  'local-dir-has-results': 'the --local-dir folder already has inventory files; give a new folder',
+  'local-dir-not-writable': 'the --local-dir folder could not be created or written',
+  'environment-incomplete':
+    'set CUTOVER_SOURCE_HOST, and for a SQL login CUTOVER_SOURCE_AUTH=sql with CUTOVER_SOURCE_USER and CUTOVER_SOURCE_PASSWORD',
+  'environment-invalid': 'a CUTOVER_SOURCE_* variable has a value this tool does not accept',
+  'windows-login-needs-windows':
+    'the integrated Windows login works on Windows only; set CUTOVER_SOURCE_AUTH=sql elsewhere',
+  'driver-missing': 'the mssql package is not installed; run pnpm install in web/',
+  'connection-failed': 'SQL Server did not accept the connection',
+  'query-failed': 'SQL Server refused a query',
+  'statement-not-read-only': 'internal check: a statement that is not a plain SELECT was refused',
+  'result-not-a-count':
+    'internal check: a query result that should be a count is not one; nothing was printed',
+  'report-not-totals-only':
+    'internal check: the report holds something that is not a total or a known name; nothing was printed',
+  unexpected:
+    'the inventory stopped on an unexpected error; its text is withheld because it could quote data',
+};
+
+export class InventoryError extends Error {
+  /** `details` may hold only `table` (a known name) and `sqlError` (SQL Server's error number). */
+  constructor(code, details = {}) {
+    const known = Object.hasOwn(MESSAGES, code) ? code : 'unexpected';
+    const table = typeof details.table === 'string' ? ` [table ${details.table}]` : '';
+    const number = Number.isSafeInteger(details.sqlError) ? ` [SQL error ${details.sqlError}]` : '';
+    super(`${known}: ${MESSAGES[known]}${table}${number}`);
+    this.name = 'InventoryError';
+    this.code = known;
+    this.stack = `${this.name}: ${this.message}`;
+  }
+}
+
+/** SQL Server's error number from any driver error, and nothing else of it. */
+export function sqlErrorNumber(error) {
+  const number = error?.number ?? error?.originalError?.info?.number;
+  return Number.isSafeInteger(number) ? number : undefined;
+}
+
+/** A COUNT, MAX(DATALENGTH) or catalog number. Drivers return bigint as a string. */
+export function toCount(value) {
+  if (value === null || value === undefined) return 0;
+  const number =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^\d{1,15}$/.test(value)
+        ? Number(value)
+        : NaN;
+  if (!Number.isSafeInteger(number) || number < 0) throw new InventoryError('result-not-a-count');
+  return number;
+}
+
+/** C1, C2 ... in ascending order of the codes, compared the way SQL Server compares them. */
+export function createLabels(prefix, codes) {
+  const normal = (code) =>
+    String(code ?? '')
+      .trimEnd()
+      .toUpperCase();
+  const ordered = [...new Set(codes.map(normal))].filter(Boolean).sort();
+  const labels = new Map(ordered.map((code, index) => [code, `${prefix}${index + 1}`]));
+  return (code) => labels.get(normal(code)) ?? `${prefix}-blank`;
+}
+
+const LABEL = /^[CLY](\d{1,4}|-blank)$/;
+
+/** Throws unless every key and string of the report is in the vocabulary and every other value is a plain number. */
+export function assertTotalsOnly(value, vocabulary) {
+  if (typeof value === 'number' ? Number.isSafeInteger(value) : typeof value === 'boolean') return;
+  if (typeof value === 'string') {
+    if (vocabulary.has(value) || LABEL.test(value)) return;
+  } else if (Array.isArray(value)) {
+    for (const item of value) assertTotalsOnly(item, vocabulary);
+    return;
+  } else if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      assertTotalsOnly(key, vocabulary);
+      assertTotalsOnly(item, vocabulary);
+    }
+    return;
+  }
+  throw new InventoryError('report-not-totals-only');
+}
