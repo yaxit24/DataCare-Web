@@ -249,9 +249,9 @@ export default function SalesEntryPage() {
   const orderAdvance = useOrderAdvanceConfirm(); // owner decision 3B
   const printGate = usePrintGate('Sales/Sales Invoice', setErr); // TR_SALE.cs:16248-16254
   const { canDelete } = useFormRights('Sales/Sales Invoice');
-  // Ctrl+D (TR_SALE.cs:11827-11870): an old bill's rows need the delete right; its row goes when the bill is saved.
+  // Ctrl+D (TR_SALE.cs:11827-11870): any row of an old bill needs the delete right; its row goes when the bill is saved.
   function removeRow(row: number): boolean {
-    if (loadedVchNo && lines[row]?.savedRow && !canDelete) {
+    if (loadedVchNo && !canDelete) {
       window.alert('You Have No Rights.....');
       return false;
     }

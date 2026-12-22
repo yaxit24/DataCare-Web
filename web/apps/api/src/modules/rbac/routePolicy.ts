@@ -239,9 +239,8 @@ route('Sales/Sales Invoice', [
   // WP-T3: the tag scan (TR_SALE.cs:12487-12640), Lbr% minimum (:13113-13130), Ord No help (:7293-7356) and the
   // EMP_AS_USER employee of a new bill (G108, :14110-14114).
   ...['GET /sales/tag-scan', 'GET /sales/min-labour', 'GET /sales/pending-orders'],
-  'GET /sales/entry-helps',
   // The cells a chosen item fills (TR_SALE.cs:12700-12790) and the credit-note help (:6529-6559).
-  ...['GET /sales/item-pick', 'GET /sales/credit-notes'],
+  ...['GET /sales/entry-helps', 'GET /sales/item-pick', 'GET /sales/credit-notes'],
 ]);
 route('Sales/Sales Quotation', [
   'POST /sales-quotations',
