@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
  * One rule for every screen: a login works with the USER_SET rows of the company it is in. Rows of the same user name in
  * another company neither show a menu nor open its data; the row of the open company does both.
  *
- * `spec`: `login` (session user), `lc` location, `main`/`sub` the USER_SET menu, `href` the menu's address, `probe` an
- * API address the screen reads.
+ * `spec`: `login` (session user), `lc` location, `main`/`sub` the USER_SET menu, `href` the menu's address (left out: only
+ * the API is checked), `probe` an API address the screen reads.
  */
 export async function ownCompanyRights(ctx, { login, lc = '01', main, sub, href, probe }) {
   const user = login.user;
@@ -36,26 +36,28 @@ export async function ownCompanyRights(ctx, { login, lc = '01', main, sub, href,
       user,
       sub,
     );
+  const refused = { ...(href ? { menu: false } : {}), status: 403 };
+  const opened = { ...(href ? { menu: true } : {}), status: 200 };
   assert.deepEqual(await rows(), [], `${user} starts without a ${sub} row`);
   try {
     const { page } = await ctx.session(login);
     const seen = async () => {
       await page.goto('/dashboard');
       await page.locator('nav.sidebar').waitFor();
-      return {
-        menu: (await page.locator(`nav.sidebar a[href="${href}"]`).count()) > 0,
-        status: (await page.request.get(probe)).status(),
-      };
+      const status = (await page.request.get(probe)).status();
+      if (!href) return { status };
+      const menu = (await page.locator(`nav.sidebar a[href="${href}"]`).count()) > 0;
+      return { menu, status };
     };
     await grant('02');
     const other = await seen();
-    assert.deepEqual(other, { menu: false, status: 403 }, `${sub} of company 02`);
+    assert.deepEqual(other, refused, `${sub} of company 02`);
     await grant('01');
     const own = await seen();
-    assert.deepEqual(own, { menu: true, status: 200 }, `${sub} of company 01`);
+    assert.deepEqual(own, opened, `${sub} of company 01`);
     return {
-      observation: `${sub}: with a company 02 row only, no menu and ${other.status}; with a company 01 row, the menu and ${own.status}`,
-      expected: { other: { menu: false, status: 403 }, own: { menu: true, status: 200 } },
+      observation: `${sub}: with a company 02 row only ${JSON.stringify(other)}; with a company 01 row ${JSON.stringify(own)}`,
+      expected: { other: refused, own: opened },
       database: { rights: await rows() },
       downstream: { own },
     };

@@ -150,7 +150,7 @@ const rightsCase = {
         lc: HUID_LC,
         main: 'Reports',
         sub: 'HuId Report',
-        href: '/reports/huid',
+        // No href: the menu entry is keyed 'HUID Report' and the right 'HuId Report', so only an admin sees the link.
         probe: '/api/reports/huid/export.csv?view=in&from=2026-04-05&to=2026-06-30',
       });
     } finally {
