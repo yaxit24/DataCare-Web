@@ -1546,6 +1546,12 @@ export const orderCancel = {
           [row.ord, row.adj, row.kasar, row.paid, row.desc],
           [ordNo, 777, 7, 770, 'KEYBOARD CANCEL'],
         );
+        // The print choice opens over the cleared form (:3681-3683); Esc closes it.
+        const menu = page.getByRole('dialog', { name: 'Print Menu' });
+        await menu.waitFor();
+        await page.waitForFunction(() => document.activeElement?.closest('[role="dialog"]'));
+        await page.keyboard.press('Escape');
+        await menu.waitFor({ state: 'detached' });
         // U263: CLEAR_DATA ends in tVchNo.Focus() (TR_SL_ORD_ADJ.cs:3181): the cursor is in Vch No with the next number.
         await page.waitForFunction(
           (taken) => {

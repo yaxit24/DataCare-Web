@@ -1993,8 +1993,14 @@ export const tagCancel = {
         const input = page.getByLabel('TagNo line 1', { exact: true });
         await input.fill('ZZZ999');
         await input.press('Enter');
-        const help = page.getByRole('dialog', { name: 'TagNo help', exact: true });
+        const help = page.getByRole('dialog', { name: /^TagNo.* help$/ });
         await help.waitFor();
+        await page.waitForTimeout(500);
+        assert.equal(
+          await page.getByRole('dialog').count(),
+          1,
+          'one help, not two over each other',
+        );
         assert.equal(await page.getByText('not available for issue').count(), 0, 'no message');
         await page.keyboard.type(t.tag);
         await Promise.all([

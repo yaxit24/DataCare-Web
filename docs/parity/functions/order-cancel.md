@@ -15,7 +15,7 @@ tags those orders held back into stock.
 | ORC-005 | Arrow up and down, `>` and `<` step through the vouchers, "Last Record..." | TR_SL_ORD_ADJ.cs:3951-3977; TR_SL_ORD_ADJ.cs:4015-4074 | `apps/web/app/(app)/txn/order-cancel/page.tsx:310-318` | SAME | WIN2-QA-2.md row "Order Cancel" (reopen with `<`) | - |
 | ORC-006 | F1 in the date of a saved voucher asks for an edit permission | TR_SL_ORD_ADJ.cs:3985-4000 | - | WEB-CHANGE | - | desktop-adaptations.md "User request on F1 (U14)" and D33: only Enterprise grants the request. |
 | ORC-007 | Employee help by code, name beside it | TR_SL_ORD_ADJ.cs:4098-4133 | `apps/web/app/(app)/txn/order-cancel/page.tsx:554-575` | SAME | WIN2-QA-2.md row "Order Cancel" | - |
-| ORC-008 | Employee filled with the logged-in user's employee when EMP_AS_USER is Y | TR_SL_ORD_ADJ.cs:3152-3156 | `apps/web/app/(app)/txn/order-cancel/page.tsx:161` | SAME | apps/web/test/features/modules/orderCancel.mjs (keys.arrows-esc-delete-and-print-menu) | - |
+| ORC-008 | Employee filled with the logged-in user's employee when EMP_AS_USER is Y | TR_SL_ORD_ADJ.cs:3152-3156 | `apps/web/app/(app)/txn/order-cancel/page.tsx:164-168` | SAME | apps/web/test/features/modules/orderCancel.mjs (keys.arrows-esc-delete-and-print-menu) | - |
 | ORC-009 | Balance of the row's customer before the voucher, Cr or Dr | TR_SL_ORD_ADJ.cs:2671-2686; TR_SL_ORD_ADJ.cs:3916-3943 | `apps/web/app/(app)/txn/order-cancel/page.tsx:471-478` | SAME | apps/web/test/features/modules/orderCancel.mjs (balance.label-before-voucher-time) | desktop-adaptations.md "Account balance label". |
 | ORC-010 | Hidden number shown on double click of the book name | TR_SL_ORD_ADJ.cs:4146-4149 | `apps/web/app/(app)/txn/order-cancel/page.tsx:526` | SAME | apps/web/test/features/modules/orderCancel.mjs (keys.arrows-esc-delete-and-print-menu) | - |
 
@@ -37,8 +37,8 @@ tags those orders held back into stock.
 | ORC-022 | PaiidAc starts at cash on hand, another account from the help | TR_SL_ORD_ADJ.cs:2255-2263; TR_SL_ORD_ADJ.cs:2694-2730 | `apps/api/src/modules/sales/orderCancel.ts:252-275`; `apps/web/components/OrderCancelGridRow.tsx:130-141` | SAME | apps/web/test/features/modules/orderCancel.mjs (children.two-orders-cash-and-bank) | The web takes the cash account of the book (slot 1), the desktop always 00001. |
 | ORC-023 | New account from the PaiidAc help (create key) | TR_SL_ORD_ADJ.cs:2713-2719; TR_SL_ORD_ADJ.cs:3873-3880 | `apps/web/components/OrderCancelGridRow.tsx:130-141` | NOT-PROVEN | - | No case creates an account from this cell. |
 | ORC-024 | Enter walks every cell, then the next row | TR_SL_ORD_ADJ.cs:2739-2766 | `apps/web/app/(app)/txn/order-cancel/page.tsx:227-261` | SAME | apps/web/test/features/modules/orderCancel.mjs (keyboard.reference-workflow); WIN2-VERIFY-5.md row U263 | - |
-| ORC-025 | Arrow keys move between cells | TR_SL_ORD_ADJ.cs:2777-2842 | `apps/web/app/(app)/txn/order-cancel/page.tsx:293-311` | SAME | apps/web/test/features/modules/orderCancel.mjs (keys.arrows-esc-delete-and-print-menu) | - |
-| ORC-026 | Ctrl+D on an order row | TR_SL_ORD_ADJ.cs:2481-2848 | `apps/web/app/(app)/txn/order-cancel/page.tsx:218-237` | WEB-CHANGE | - | desktop-adaptations.md "Approval, Order Cancel and Tag Cancel rows (WP-FX9)": Ctrl+D also works in the order grid, after the question. |
+| ORC-025 | Arrow keys move between cells | TR_SL_ORD_ADJ.cs:2777-2842 | `apps/web/app/(app)/txn/order-cancel/page.tsx:299-318` | SAME | apps/web/test/features/modules/orderCancel.mjs (keys.arrows-esc-delete-and-print-menu) | - |
+| ORC-026 | Ctrl+D on an order row | TR_SL_ORD_ADJ.cs:2481-2848 | `apps/web/app/(app)/txn/order-cancel/page.tsx:289-293` | WEB-CHANGE | - | desktop-adaptations.md "Approval, Order Cancel and Tag Cancel rows (WP-FX9)": Ctrl+D also works in the order grid, after the question. |
 
 ## Tag grid
 

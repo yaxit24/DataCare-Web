@@ -197,6 +197,14 @@ export default function OrderCancelPage() {
   const setRow = (i: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
+  /** The cursor in Vch No with the number selected; an open print choice keeps it until it closes (:3683). */
+  const focusNumber = () => {
+    if (document.querySelector('[role="dialog"]')) return;
+    const box = document.getElementById('order-cancel-vch-no') as HTMLInputElement | null;
+    box?.focus();
+    box?.select();
+  };
+
   function resetForm() {
     setLoadedVch('');
     setVersion('');
@@ -215,11 +223,7 @@ export default function OrderCancelPage() {
     setOpenedTotal(0);
     // CLEAR_DATA ends in tVchNo.Focus() (TR_SL_ORD_ADJ.cs:3181): after a save, Delete or New the cursor is in Vch No; the
     // next number is selected when it lands (useSaleNextNumber).
-    requestAnimationFrame(() => {
-      const box = document.getElementById('order-cancel-vch-no') as HTMLInputElement | null;
-      box?.focus();
-      box?.select();
-    });
+    requestAnimationFrame(focusNumber);
   }
 
   async function openHelp(i: number) {
@@ -734,7 +738,7 @@ export default function OrderCancelPage() {
           }
           onExit={() => {
             setPrintMenu('');
-            document.getElementById('order-cancel-vch-no')?.focus();
+            requestAnimationFrame(focusNumber);
           }}
         />
       )}
