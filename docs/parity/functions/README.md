@@ -69,8 +69,10 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Stock Adjust](stock-adjust.md) | 32 | 2 | 9 | 3 | 0 | 0 | 46 |
 | [Tag Cancel](tag-cancel.md) | 58 | 2 | 11 | 4 | 0 | 4 | 79 |
 | [Tag Opening](tag-opening.md) | 48 | 7 | 13 | 17 | 0 | 6 | 91 |
+| [Tag Print](tag-print.md) | 21 | 7 | 13 | 1 | 1 | 0 | 43 |
+| [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2092 | 339 | 467 | 310 | 9 | 341 | 3558 |
+| **Total** | 2131 | 354 | 481 | 311 | 10 | 341 | 3628 |
 
 <!-- totals:end -->
