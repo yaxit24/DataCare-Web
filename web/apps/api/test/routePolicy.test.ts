@@ -260,8 +260,9 @@ describe('route policy registry', () => {
     // (TR_APR_ISU.cs:3287-3311, :5754-5758, :4403-4473), each menu under its own right: 952 + 4 = 956.
     // The Main button of the Ledger Report's vouchers (RP_LEDR.cs:11648): GET main-ac-summ/export.pdf: 956 + 1 = 957.
     // The Tag Opening Exel button (TR_TAG_OPBL.cs:12633-12981; TOP-087): POST /stock/tag-opening/excel: 957 + 1 = 958.
-    expect(routes).toHaveLength(958);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(958);
+    // Tag Stock's Adjust and F1 in TagNo (RP_TAG.cs:9746-9857, :10669-10692): POST /reports/tag-stock/adjust: 958 + 1 = 959.
+    expect(routes).toHaveLength(959);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(959);
 
     const policies = routes.map((route) => ({
       ...route,

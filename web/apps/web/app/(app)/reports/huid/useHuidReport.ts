@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { nextGridSort, sortGridRows, type GridSort } from '@datacare/core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, get, getDownload } from '../../../../lib/api';
 import type { HuidFilters, HuidResult, HuidView } from './types';
 
@@ -12,7 +13,10 @@ import type { HuidFilters, HuidResult, HuidView } from './types';
 export interface UseHuidReport {
   filters: HuidFilters;
   setFilters: (patch: Partial<HuidFilters>) => void;
+  /** The report in the order of the clicked column heading. */
   result: HuidResult | null;
+  sort: GridSort | null;
+  sortBy: (key: string) => void;
   busy: boolean;
   error: string;
   /** A quiet status line (an empty result), never an alert: the desktop shows no message for one. */
@@ -103,6 +107,7 @@ export function useHuidReport(
 ): UseHuidReport {
   const [filters, setFiltersState] = useState<HuidFilters>(() => initialFilters());
   const [result, setResult] = useState<HuidResult | null>(null);
+  const [sort, setSort] = useState<GridSort | null>(null);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -144,12 +149,14 @@ export function useHuidReport(
       setError('');
       setStatus('');
       const query = buildQuery(view, f, products, groups);
+      const newView = view !== ranView.current;
       const ticket = ++seq.current;
       setBusy(true);
       try {
         const data = await get<HuidResult>(`/reports/huid?${query}`);
         if (ticket !== seq.current) return; // a newer request superseded this one
         setResult(data);
+        if (newView) setSort(null);
         ranView.current = view;
         setRanQuery(query);
         if (data.rows.length === 0) setStatus('No records for the selected filters.');
@@ -195,7 +202,8 @@ export function useHuidReport(
   const exportFile = useCallback(
     async (ext: 'xlsx' | 'pdf'): Promise<void> => {
       if (!ranQuery) return;
-      const path = `/reports/huid/export.${ext}?${ranQuery}`;
+      const order = ext === 'xlsx' && sort ? `&sort=${sort.key}&dir=${sort.dir}` : '';
+      const path = `/reports/huid/export.${ext}?${ranQuery}${order}`;
       try {
         await getDownload(path);
       } catch (e) {
@@ -216,7 +224,7 @@ export function useHuidReport(
       anchor.click();
       anchor.remove();
     },
-    [ranQuery],
+    [ranQuery, sort],
   );
 
   const print = useCallback(() => {
@@ -237,6 +245,7 @@ export function useHuidReport(
     const today = todayIso();
     setFiltersState((f) => ({ ...f, fromDate: today, toDate: today, tagNo: '', acCode: '' }));
     setResult(null);
+    setSort(null);
     ranView.current = null;
     setRanQuery(null);
     setError('');
@@ -244,10 +253,21 @@ export function useHuidReport(
     setBusy(false);
   }, []);
 
+  const shown = useMemo(() => {
+    if (!result || !sort) return result;
+    const column = result.columns.find((c) => c.key === sort.key);
+    return {
+      ...result,
+      rows: sortGridRows(result.rows, sort, !!column?.total || sort.key === 'tagId'),
+    };
+  }, [result, sort]);
+
   return {
     filters,
     setFilters,
-    result,
+    result: shown,
+    sort,
+    sortBy: (key) => setSort((current) => nextGridSort(current, key)),
     busy,
     error,
     status,

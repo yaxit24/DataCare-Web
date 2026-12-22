@@ -87,13 +87,14 @@ describe('Ledger Report zoom table', () => {
     };
     // RP_LEDR.cs:10746 CASH REC, :10753 CASH PAY, :10760 BANK REC and :10767 BANK PAY all open TR_CASH. The web serves
     // the four desktop menus on two screens: Bank Received / Bank Payment are the same screens in bank mode
-    // (lib/financeBooks.ts, MDI_FORM.cs:8052-8099), and each screen's right covers both of its menus (formCatalog).
-    const receipt = { path: '/txn/receipt', query: {}, form: 'Cash / Bank/Receipt' };
-    const payment = { path: '/txn/payment', query: {}, form: 'Cash / Bank/Payment' };
+    // (lib/financeBooks.ts, MDI_FORM.cs:8052-8099), each menu with its own right (MDI_FORM.cs:13963, :13992, :15882, :15911).
+    const receipt = { path: '/txn/receipt', query: {}, form: 'Cash / Bank/Cash Received' };
+    const payment = { path: '/txn/payment', query: {}, form: 'Cash / Bank/Cash Payment' };
     expect(family('CASH REC')).toEqual(receipt);
     expect(family('CASH PAY')).toEqual(payment);
-    expect(family('BANK REC')).toEqual({ ...receipt, query: { mode: 'BANK' } });
-    expect(family('BANK PAY')).toEqual({ ...payment, query: { mode: 'BANK' } });
+    const bank = { query: { mode: 'BANK' } };
+    expect(family('BANK REC')).toEqual({ ...receipt, ...bank, form: 'Cash / Bank/Bank Received' });
+    expect(family('BANK PAY')).toEqual({ ...payment, ...bank, form: 'Cash / Bank/Bank Payment' });
     // The receipt and payment books a new web company gets (seedCompany RCT / PAY) carry the MAIN_BOOK names
     // RECEIPT / PAYMENT; they are TR_CASH books too (lib/financeBooks.ts), so a Cash Received row of such a company opens.
     expect(family('RECEIPT')).toEqual(receipt);

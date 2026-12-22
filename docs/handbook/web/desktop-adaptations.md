@@ -1720,9 +1720,20 @@ The Receive Item grid has the desktop's columns, arithmetic and stones (core `sa
   (engineering-standards section 8), so Print, Summ and Counter all need it, as Print and Summ have since WP-15: a user
   without the Print right cannot print the Counter, which the desktop would let through.
 - _Checks._ Zero Tag Id (`:10169-10185`) and Tag Less 2 Time (`:3154-3262`) sit in the desktop's difference panel, which
-  a double click on the bottom panel reveals (`:9650-9660`); the web has a Checks button. Both are lists: the panel's
-  repair button and its other check boxes are not part of this work. A row that fits both arms of the Zero Tag Id
-  query is listed twice and counted twice in the footer, as the desktop's UNION ALL does (`:10180`).
+  a double click on the bottom panel reveals (`:9650-9660`); the web has a Checks button, with the panel's other checks
+  since WP-FX16 (`:9875-10110`). "Present Sl And Stock Both" is not offered: its click only clears the other boxes and
+  lists nothing (`:9859-9869`). A row that fits both arms of the Zero Tag Id query is listed twice and counted twice in
+  the footer, as the desktop's UNION ALL does (`:10180`). Tag Wt And Sl Wt Diff, and Duplicat Tag over the Stock or Mrp
+  list, compare the tags of the list on screen, as the desktop does.
+- _Tag Stock repairs (WP-FX16)._ Adjust (`:9746-9857`) and F1 in TagNo (`:10669-10692`) change stored vouchers. The
+  desktop gives every wrong row the tag id of the last entry it reads, reads no company year, and deletes the line of a
+  Tag Cancel voucher whose tag has no entry; two entries of one number, or a line of another year, then get a wrong id.
+  The web changes a row only when one entry can be the right one, changes the voucher line and its stock row together,
+  and lists every tag it left with the reason. No line is deleted. Adjust asks once before it starts and names the number of tags;
+  both need the form's Edit right, which the desktop does not test.
+- _Sort by a column heading (WP-FX16)._ Tag Stock and HuId Report sort by a click, ascending then descending; the Excel and
+  CSV files follow the screen, and Print keeps its template's own order, as Crystal does. The rest of the DevExpress
+  grid (dragging, filtering and grouping columns) is not offered.
 
 **Stock Report (`RP_STOCK`).**
 

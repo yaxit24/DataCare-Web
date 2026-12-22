@@ -398,22 +398,6 @@ export default function PurchaseReturnPage() {
   // once (:6903-6909); only after "All Item In This Voucher Import?" is answered Yes are its lines put in the grid
   // with their tag instances (:6910-6981). The tax row is the return book's own, so it is not copied.
   // A number the help does not know opens it (:6826-6830).
-  // The form opens before its two books and the settings are read; the desktop has them first. Enter, F1 or Import pressed
-  // meanwhile waits for them: without the original book an Enter opened the help over the number just typed.
-  const [booksRead, setBooksRead] = useState({ own: false, original: false });
-  const ready = booksRead.own && booksRead.original && settingsState.status !== 'loading';
-  const waiting = useRef<'bills' | 'import' | null>(null);
-  function askPurchase(what: 'bills' | 'import') {
-    if (!ready) waiting.current = what;
-    else void (what === 'bills' ? openBills() : importPurchase());
-  }
-  useEffect(() => {
-    const what = waiting.current;
-    if (!ready || !what) return;
-    waiting.current = null;
-    askPurchase(what);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
   async function openBills() {
     setErr('');
     try {

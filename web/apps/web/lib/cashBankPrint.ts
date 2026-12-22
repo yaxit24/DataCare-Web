@@ -8,7 +8,8 @@ import { openDocument } from './openDocument';
  * TR_CASH.cs:3262, :3330-3348), the voucher's cheques (ChqPrint<book>, :3641-3697) and the in-page print TR_CASH starts straight after every save
  * (BtnPrint_Click, TR_CASH.cs:3098-3104; G101).
  */
-export function useCashBankPrint(kind: 'receipt' | 'payment') {
+/** `form`: the menu's own right (core cashBankRight.ts). */
+export function useCashBankPrint(kind: 'receipt' | 'payment', form: string) {
   /** The voucher the Print Menu is open for. */
   const [menu, setMenu] = useState<{ book: string; vch: string } | null>(null);
   const [printDoc, setPrintDoc] = useState('');
@@ -39,7 +40,6 @@ export function useCashBankPrint(kind: 'receipt' | 'payment') {
   /** BtnPrint_Click: the print right first, then MS_PRINT (TR_CASH.cs:3251-3266). */
   async function openMenu(book: string, vch: string) {
     setPrintNote('');
-    const form = kind === 'receipt' ? 'Cash / Bank/Receipt' : 'Cash / Bank/Payment';
     if (await fetchCanPrint(form)) setMenu({ book, vch });
     else setPrintNote('You Have No Print Rights.....');
   }

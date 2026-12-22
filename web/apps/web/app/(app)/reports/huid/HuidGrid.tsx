@@ -1,6 +1,7 @@
 'use client';
 import { forwardRef } from 'react';
-import { formatDesktopDate } from '@datacare/core';
+import { formatDesktopDate, type GridSort } from '@datacare/core';
+import { ariaSort, sortMark } from '../tag-stock/TagStockGrid';
 import { HUID_TOTAL_KEYS, type HuidResult, type HuidRow } from './types';
 
 /**
@@ -41,8 +42,11 @@ export const HuidGrid = forwardRef<
     result: HuidResult | null;
     /** Double click on a row: the desktop opens the row's voucher (RP_HUID.cs:2252 DGV_DoubleClick). */
     onOpen?: (row: HuidRow) => void;
+    sort: GridSort | null;
+    /** A click on a column heading sorts by it, as the desktop grid does (RP_HUID.cs:2019-2120 leaves it on). */
+    onSort: (key: string) => void;
   }
->(function HuidGrid({ result, onOpen }, ref) {
+>(function HuidGrid({ result, onOpen, sort, onSort }, ref) {
   const visible = (result?.columns ?? []).filter((column) => !column.hidden);
   const rows = result?.rows ?? [];
   return (
@@ -62,7 +66,10 @@ export const HuidGrid = forwardRef<
               <th
                 role="columnheader"
                 key={column.key}
+                aria-sort={ariaSort(sort, column.key)}
+                onClick={() => onSort(column.key)}
                 style={{
+                  cursor: 'pointer',
                   textAlign: column.total || column.key === 'qty' ? 'right' : 'left',
                   position: 'sticky',
                   top: 0,
@@ -73,6 +80,7 @@ export const HuidGrid = forwardRef<
                 }}
               >
                 {column.header}
+                {sortMark(sort, column.key)}
               </th>
             ))}
           </tr>

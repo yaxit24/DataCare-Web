@@ -378,4 +378,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261222150000_cash_purchase_account',
     checksum: '6122fafc3ffbce099ea66dcace49c0f52dfd59c52251248bd849192924c434b0',
   },
+  {
+    // CPY-116, CRC-119, BPY-132, BRC-129: one right for each Cash/Bank menu; today's shared right is copied to both.
+    name: '20261222180000_cash_bank_menu_rights',
+    checksum: '002b181139a85616516cdfbd1158230b91557a8fd0d80a79f029850e5f459335',
+  },
 ];

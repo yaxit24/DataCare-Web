@@ -169,7 +169,7 @@ Desktop form `TR_CASH.cs` on the BANK PAY book; web screen `/txn/payment?mode=BA
 | BPY-129 | Cheque button on Alt+H | TR_CASH.cs:1476 | apps/web/components/CashBankSaved.tsx:34-42 | SAME | apps/web/test/features/modules/cashBankDesktopRules.mjs (entry.payee-follows-the-last-row) | Browser access key H (Alt+H, on a Mac Control+Option+H). |
 | BPY-130 | Recent vouchers list with Load, Print and Delete (web addition) | TR_CASH.cs:3396-3423 | apps/web/components/PaymentForm.tsx:751-761 | WEB-CHANGE | apps/web/test/features/modules/cashBank.mjs (reopen.recent-list); apps/web/test/features/modules/cashBankDelete.mjs | desktop-adaptations.md "Delete (U122)": a web extra beside the F1 list; its Delete runs the same checks. |
 | BPY-131 | Rights read per user and location: view, new, edit, delete, print | TR_CASH.cs:2378-2385 | apps/api/src/routes/txn.ts:938-946 | SAME | apps/web/test/features/modules/cashBank.mjs (rights.clerk-no-receipt); apps/api/test/voucherRightOverride.routes.db.test.ts | - |
-| BPY-132 | A right of its own for this menu | MDI_FORM.cs:15911; TR_CASH.cs:2378 | apps/api/src/modules/rbac/formCatalog.ts:359-360 | DIFFERENT | - | One web right covers the cash and the bank menu of the same direction, so a user cannot be given Bank Payment alone. Affects shops that separate cash and bank work. |
+| BPY-132 | A right of its own for this menu | MDI_FORM.cs:15911; TR_CASH.cs:2378 | `apps/api/src/modules/rbac/cashBankRights.ts:20`; `packages/core/src/cashBankRight.ts:1`; `apps/web/lib/liteMenus.ts:57` | SAME | apps/api/test/cashBankMenuRights.db.test.ts | The book of the request decides between the cash and the bank right. Migration 20261222180000 copied the shared right to both menus, so saved users keep their access. |
 
 ## Print and share
 

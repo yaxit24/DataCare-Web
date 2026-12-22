@@ -22,7 +22,7 @@ describe('cheque print rendering', () => {
 
   it('keeps cheque printing under Payment print rights', () => {
     expect(routePolicyFor('GET', '/finance/cheque-print')).toMatchObject({
-      form: 'Cash / Bank/Payment',
+      form: 'Cash / Bank/Cash Payment',
       action: 'print',
     });
   });

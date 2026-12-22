@@ -269,7 +269,7 @@ export const desktopRuleCases = [
       // Receipts may be viewed and edited, not deleted.
       await ctx.owner.$executeRawUnsafe(
         `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
-         VALUES ($1,'01','01',$2,'Cash / Bank','Receipt','Y','Y','N','N')`,
+         VALUES ($1,'01','01',$2,'Cash / Bank','Cash Received','Y','Y','N','N')`,
         ctx.tenantId,
         USERS.printViewer.user,
       );
@@ -285,7 +285,7 @@ export const desktopRuleCases = [
       assert.deepEqual(said, ['You Have No Rights.....']);
       assert.equal(await box(viewer.page, 'Line 1 amount').inputValue(), '63.00');
       await ctx.owner.$executeRawUnsafe(
-        `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Receipt'`,
+        `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Cash Received'`,
         ctx.tenantId,
         USERS.printViewer.user,
       );

@@ -10,9 +10,7 @@ export interface GridSort {
 }
 
 export function nextGridSort(current: GridSort | null, key: string): GridSort {
-  return current?.key === key && current.dir === 'asc'
-    ? { key, dir: 'desc' }
-    : { key, dir: 'asc' };
+  return current?.key === key && current.dir === 'asc' ? { key, dir: 'desc' } : { key, dir: 'asc' };
 }
 
 const blank = (value: unknown): boolean =>

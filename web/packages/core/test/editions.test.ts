@@ -40,7 +40,7 @@ describe('Standard edition availability', () => {
     for (const form of [
       'Sales/Sales Invoice',
       'Purchase/Purchase Invoice',
-      'Cash / Bank/Receipt',
+      'Cash / Bank/Cash Received',
       'Masters/Items',
       'Reports/Sales Register',
       'Utilities/Users & Rights',

@@ -1,11 +1,12 @@
 'use client';
+import { nextGridSort, sortGridRows, type GridSort } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyEvent } from 'react';
 import { ApiError, get } from '../../../../lib/api';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { isoToDesktop, parseDesktopDate } from './dateText';
-import { TagStockGrid } from './TagStockGrid';
+import { isNumber, TagStockGrid } from './TagStockGrid';
 import { codeHelp } from '../../../../components/CodeHelp';
 import { CodeBox } from '../stock-report/CodeBox';
 import {
@@ -35,16 +36,28 @@ import { todayLocal } from '../../../../lib/localDate';
  * tag Wt Change prints TagWtChangSplit for From..To, a page with no line in Lite (:10188-10241).
  * Print and Summ open the print window (RP_TAG.cs:8578, :8755); its layout is the web's table, not the Crystal template.
  * Counter asks "'Yes' Then Counter Wise Summ Report?" and prints the rows grouped by counter and product (:3254-3330).
- * Checks opens the two data checks of the desktop's difference panel (:2923-2941), Zero Tag Id and Tag Less 2 Time.
+ * Checks opens the data checks of the desktop's difference panel (:2827-2941) and Adjust (:9746), which repairs only what
+ * is provably wrong; F1 in TagNo repairs one tag (:10669). A click on a column heading sorts the list and its files.
  * A double click on a Tag row opens its voucher (RP_TAG.cs:8917); Apr can add the other detail items (:4221).
  * There is no Location box: the desktop shows it only with MsLcBoxShow (RP_TAG.cs:3311, :3701), which is set for the
  * multi-location edition E at the head office (MS_OPNCOMP.cs:1417-1428), so Lite reports its own location (U128).
  */
-/** The check boxes of the difference panel (RP_TAG.cs:2827 chkZeroId "Zero Tag Id", :2837 chkDoubelTag "Tag Less 2 Time"). */
+/**
+ * The check boxes of the difference panel (RP_TAG.cs:2827-2941), with their captions. "Present Sl And Stock Both" is not
+ * offered: its click only clears the other boxes and lists nothing (:9859-9869).
+ */
 const CHECKS: Array<{ kind: TagStockCheckKind; label: string }> = [
+  { kind: 'tag-id-diff', label: 'Tag Less But Tag Id Diff' },
+  { kind: 'wt-diff', label: 'Tag Wt And Sl Wt Diff' },
+  { kind: 'item-diff', label: 'Tag Sam But It Code Diff' },
+  { kind: 'pcs-diff', label: 'Tag Pcs And Sl Pcs Diff' },
+  { kind: 'duplicate', label: 'Duplicat Tag' },
+  { kind: 'tag-not-in-detail', label: 'Tag Not In BarDetail' },
   { kind: 'zero-tag-id', label: 'Zero Tag Id' },
   { kind: 'tag-less-twice', label: 'Tag Less 2 Time' },
 ];
+/** The checks BtnAdjust_Click repairs (RP_TAG.cs:9746-9857). */
+const REPAIRED: readonly TagStockCheckKind[] = ['tag-id-diff', 'tag-not-in-detail'];
 
 /**
  * The mode buttons in the desktop's order In, Out, Stock, Mrp, Apr Pending (then All Tag), with their captions'
@@ -67,6 +80,7 @@ export default function TagStockPage() {
   const t = useTagStock();
   const { filters, setFilters, report, check, error } = t;
   const [selected, setSelected] = useState(0);
+  const [checkSort, setCheckSort] = useState<GridSort | null>(null);
   const [checksOpen, setChecksOpen] = useState(false);
   const [activeCheck, setActiveCheck] = useState<TagStockCheckKind | ''>('');
   const [sizes, setSizes] = useState<string[]>([]);
@@ -94,16 +108,31 @@ export default function TagStockPage() {
     if (focusFrom > 0) fromRef.current?.focus();
   }, [focusFrom]);
 
+  const { sort } = t;
   const rows = useMemo(() => {
     if (!report) return [];
     const q = filters.search.trim().toUpperCase();
-    if (!q || report.view !== 'tag') return report.rows;
-    return report.rows.filter((r) =>
-      String(r.tagNo ?? '')
-        .toUpperCase()
-        .includes(q),
-    );
-  }, [report, filters.search]);
+    const found =
+      !q || report.view !== 'tag'
+        ? report.rows
+        : report.rows.filter((r) =>
+            String(r.tagNo ?? '')
+              .toUpperCase()
+              .includes(q),
+          );
+    return sortGridRows(found, sort, isNumber(report.columns.find((c) => c.key === sort?.key)));
+  }, [report, filters.search, sort]);
+  const checkRows = useMemo(
+    () =>
+      check
+        ? sortGridRows(
+            check.rows,
+            checkSort,
+            isNumber(check.columns.find((c) => c.key === checkSort?.key)),
+          )
+        : [],
+    [check, checkSort],
+  );
 
   const go = (tab: TagStockTab, view: TagStockView = 'tag') => {
     setSelected(0);
@@ -125,8 +154,9 @@ export default function TagStockPage() {
     if (!row || summ || report?.view !== 'tag') return;
     // A tag carried from an earlier year: the desktop's copy sits in book 000, which opens nothing (RP_TAG.cs:8924).
     if (row.carried) return;
-    const book = String(row.book ?? '');
-    const vchNo = String(row.vchNo ?? '');
+    await openVoucher(String(row.book ?? ''), String(row.vchNo ?? ''));
+  };
+  const openVoucher = async (book: string, vchNo: string) => {
     if (!book || !vchNo) return;
     try {
       const target = await get<{ path: string; query: Record<string, string> }>(
@@ -152,8 +182,32 @@ export default function TagStockPage() {
   /** BtnDelete_Click (RP_TAG.cs:3254-3330): Yes prints CntrTagSumRpt, No CntrTagStkRpt. */
   const counterPrint = () =>
     void t.exportAs(window.confirm(COUNTER_QUESTION) ? 'counter-summ' : 'counter', filters.search);
+  /** The double click in a check's list (RP_TAG.cs:10246-10300 for Tag Less 2 Time); an item-wise opening has no screen. */
+  const zoomCheck = async (index: number) => {
+    const row = checkRows[index];
+    const vchNo = String(row?.vchNo ?? '');
+    if (!vchNo) return;
+    if (vchNo.length < 3)
+      return t.setError('This Is a Item Wise Opening Stock Voucher You Cant Zoom ....');
+    await openVoucher(String(row?.book ?? ''), vchNo);
+  };
+  /** BtnAdjust_Click (RP_TAG.cs:9746-9857). The desktop starts at once; the web asks first and names what it left. */
+  const adjustCheck = async () => {
+    if (!activeCheck || !REPAIRED.includes(activeCheck) || !check) return;
+    if (!window.confirm(`Adjust ${check.rows.length} Tag Now?`)) return;
+    const done = await t.adjust({ check: activeCheck });
+    if (done) window.alert('Tag Adjust Ok Please First Data Refresh And Check......');
+  };
+  /** F1 in TagNo (RP_TAG.cs:10669-10692). */
+  const readjustTag = async () => {
+    const tagNo = filters.tagNo.trim();
+    if (!tagNo || !window.confirm('Re Adjust This Tag...')) return;
+    if (await t.adjust({ tagNo })) window.alert('Tag Is Adjust...');
+  };
   /** chkZeroId / chkDoubelTag (RP_TAG.cs:10165, :9638): one check at a time; clearing the box shows the report again. */
   const toggleCheck = (kind: TagStockCheckKind, on: boolean) => {
+    setSelected(0);
+    setCheckSort(null);
     if (on) {
       setActiveCheck(kind);
       void t.runCheck(kind);
@@ -332,6 +386,7 @@ export default function TagStockPage() {
               value={filters.tagNo}
               onChange={(v) => setFilters({ tagNo: v.toUpperCase().replace(/'/g, '') })}
               onKnown={() => go('all')}
+              onF1={() => void readjustTag()}
             />,
           )}
         </div>
@@ -404,6 +459,14 @@ export default function TagStockPage() {
                 {c.label}
               </label>
             ))}
+            <button
+              type="button"
+              className="ghost"
+              disabled={!check || !activeCheck || !REPAIRED.includes(activeCheck)}
+              onClick={() => void adjustCheck()}
+            >
+              Adjust
+            </button>
           </div>
         )}
         <div className="row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
@@ -469,12 +532,25 @@ export default function TagStockPage() {
           {error}
         </div>
       )}
+      {t.adjusted && (
+        <div className="msg" role="status" data-testid="tag-stock-adjusted">
+          <div>Adjusted: {t.adjusted.changed.length}</div>
+          {t.adjusted.left.map((l) => (
+            <div key={`${l.book}-${l.vchNo}-${l.tagNo}`}>
+              Tag {l.tagNo} ({l.book} {l.vchNo}) left as it is: {l.reason}
+            </div>
+          ))}
+        </div>
+      )}
       {check && (
         <TagStockGrid
           columns={check.columns}
-          rows={check.rows}
+          rows={checkRows}
           selected={selected}
           onSelect={setSelected}
+          onOpen={zoomCheck}
+          sort={checkSort}
+          onSort={(key) => setCheckSort((current) => nextGridSort(current, key))}
           gridRef={grid}
           testId="tag-stock-check-grid"
         />
@@ -486,6 +562,8 @@ export default function TagStockPage() {
           selected={selected}
           onSelect={setSelected}
           onOpen={zoom}
+          sort={sort}
+          onSort={t.sortBy}
           gridRef={grid}
         />
       )}

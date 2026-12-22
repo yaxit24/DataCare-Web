@@ -2,6 +2,7 @@ import { round, sumRounded } from '@datacare/core';
 import { withTxBudget, type TxBudgetPrisma } from '../shared/txBudget.js';
 import { tagStockColumns, type TagStockColumn } from './tagStockColumns.js';
 import {
+  TAG_STOCK_TABS,
   TagStockValidationError,
   tagStockReport,
   type TagStockFilters,
@@ -76,7 +77,7 @@ export const checksQuerySchema = {
       check: { type: 'string', enum: [...TAG_STOCK_CHECKS] },
       prCode: { type: 'string', minLength: 1, maxLength: 40 },
       dataType: { type: 'string', enum: ['A', 'B', 'C'] },
-      tab: { type: 'string', enum: ['out', 'stock', 'mrp'] },
+      tab: { type: 'string', enum: [...TAG_STOCK_TABS] },
       bookCode: { type: 'string', minLength: 1, maxLength: 40 },
       search: { type: 'string', minLength: 1, maxLength: 40 },
       ...Object.fromEntries(
