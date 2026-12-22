@@ -1,3 +1,5 @@
+import { formatCell2, saleLineTaxNet } from './saleLine.js';
+
 /**
  * B157: a Sales row picked from a tag with an MRP on a company that hides the Sales grid's Mrp cell (the Lite edition).
  *
@@ -158,4 +160,47 @@ export function saleLiteWalkedBlanks(
   // worked out again from the walked row.
   const fineAgain = hidden.has('FINE');
   return { blanks: blanks as SaleLiteHiddenCellsInput, fineAgain };
+}
+
+/**
+ * B265: CO_SET.SL_ROW_CHANGE, the company's "new row after a tag" setting. The desktop reads it for the open company
+ * (MS_OPNCOMP.cs:673), takes a blank one as 'N' (:749-751) and compares it with an exact "Y" on the tag pick of Sales
+ * (TR_SALE.cs:12716-12733) and Wh Sales (TR_WH_SALE.cs:11004-11021): after the pick's own CommPassTotal, a tag on the
+ * grid's LAST row then adds a row and puts the cursor in its TagNo, so the picked row is never walked and keeps every
+ * hidden cell the tag filled. With any other value, or on an earlier row, the cursor steps through the row and blanks
+ * them; a row without a tag is always walked.
+ */
+export function rowChangeSkipsWalk(slRowChange: unknown): boolean {
+  return slRowChange === 'Y';
+}
+
+/** B265: whether a Sales row keeps a hidden Mrp (col 30): a tag picked in the grid under SL_ROW_CHANGE 'Y'. */
+export function saleKeepsHiddenMrp(
+  hidden: ReadonlySet<string>,
+  rowChange: boolean,
+  line: { tagNo?: string; isuNo?: unknown; ordNo?: unknown; mrp?: unknown },
+): boolean {
+  return (
+    rowChange &&
+    saleMrpHidden(hidden) &&
+    !!line.tagNo &&
+    !line.isuNo &&
+    !line.ordNo &&
+    num(Number(line.mrp || 0)) !== 0
+  );
+}
+
+/**
+ * The totals of a row that keeps its Mrp: the MRP branch of every `CommPassTotal` (TR_SALE.cs:11109-11165 NextDm) makes
+ * Tot Amt the Mrp, less `Math.Round(Mrp x LDisc% / 100, MsLbrRof)` when the row has an LDisc%, takes a line Tax% out of
+ * Net Amt, and blanks ItRate, ItAmt, LbrAmt, LbrRate and OthAmt. Lbr% and Mrp stay.
+ */
+export function saleMrpRowTotals(
+  line: { mrp: number; discountPct: number; taxPct: number },
+  policy: { roundLabourRate(value: number): number; allRoundingRemoved?: boolean },
+): { totAmt: number; netAmt: number } {
+  const discount =
+    line.discountPct !== 0 ? policy.roundLabourRate((line.mrp * line.discountPct) / 100) : 0;
+  const totAmt = formatCell2(line.mrp - discount);
+  return { totAmt, netAmt: saleLineTaxNet(totAmt, line.taxPct, !!policy.allRoundingRemoved) };
 }

@@ -1758,6 +1758,101 @@ export const wholesaleSale = {
       },
     ),
     C(
+      'b265.row-change-keeps-tag-labour',
+      'T03',
+      'mutation',
+      "B265, TR_WH_SALE.cs:11004-11021: under CO_SET.SL_ROW_CHANGE 'Y' a tag picked on the last issue row keeps the hidden labour cells (LType N, LbrRate 100, LbrAmt 550) and the cursor goes to the next row's TagNo; a tag picked again on an earlier row is walked as with 'N' (no labour; a hidden Mrp prices the row and saves 0)",
+      async (ctx) => {
+        for (const name of ['Lbr%', 'LType', 'LbrRate', 'LbrAmt', 'Mrp'])
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_RPT","COL_NEW_NAME","YES_NO")
+             VALUES ($1::text,'01','WH_ISU',$2::text,'N',$2::text,'N')`,
+            ctx.tenantId,
+            name,
+          );
+        const [was] = await ctx.rows(
+          `SELECT "SL_ROW_CHANGE" v FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        const setRowChange = (value) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "CO_SET" SET "SL_ROW_CHANGE"=$2::text WHERE tenant_id=$1::text AND "CO_CODE"='01'`,
+            ctx.tenantId,
+            value,
+          );
+        await setRowChange('Y');
+        try {
+          const first = await seedTag(ctx, { net: 5.5, touch: 92, lbrRate: 100 });
+          const kept = await seedTag(ctx, { net: 5.5, touch: 92, lbrRate: 100 });
+          const again = await seedTag(ctx, { net: 5.5, touch: 92, lbrRate: 100, mrp: 25000 });
+          const { page } = await open(ctx);
+          await page.setViewportSize({ width: 1366, height: 768 });
+          const issue = page.getByRole('table', { name: 'Issue lines' });
+          for (
+            let i = 0;
+            i < 50 && (await issue.getByRole('columnheader', { name: 'LbrAmt' }).count());
+            i++
+          )
+            await page.waitForTimeout(100);
+          const cursorIn = (row) =>
+            page.waitForFunction(
+              (label) => document.activeElement?.getAttribute('aria-label') === label,
+              `TagNo Issue line ${row}`,
+            );
+          const response = await sell(page, {
+            tag: first.tag,
+            cash: 5000,
+            before: async () => {
+              await page.getByLabel('ItRate Issue line 1', { exact: true }).fill('6000');
+              await value(page, 'NetAmt Issue line 1', '30910.00');
+              await pick(page, 'TagNo Issue line 2', kept.tag);
+              await cursorIn(3);
+              await page.getByLabel('ItRate Issue line 2', { exact: true }).fill('6000');
+              await value(page, 'NetAmt Issue line 2', '30910.00');
+              // Row 1 is no longer the last filled row: the tag picked again there is walked.
+              await pick(page, 'TagNo Issue line 1', again.tag);
+              await value(page, 'NetAmt Issue line 1', '25000.00');
+              await text(page, 'wholesale-sale-received-net', '55910.00');
+              await ctx.shot(page, 'b265-wh-row-change-y');
+            },
+          });
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = await voucherOf(response);
+          const saved = await ctx.rows(
+            `SELECT btrim("TAG_NO") tag,btrim(coalesce("LBR_TYPE",'')) ltype,"LBR_RATE"::float8 lrate,"LBR_AMT"::float8 lamt,
+                    "ITM_AMT"::float8 amt,"ITM_MRP"::float8 mrp,"NET_AMT"::float8 net
+               FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+            vchNo,
+          );
+          assert.deepEqual(saved, [
+            { tag: again.tag, ltype: '', lrate: 0, lamt: 0, amt: 25000, mrp: 0, net: 25000 },
+            { tag: kept.tag, ltype: 'N', lrate: 100, lamt: 550, amt: 30360, mrp: 0, net: 30910 },
+          ]);
+          const head = await header(ctx, vchNo);
+          assert.deepEqual([head.lbr, head.net, head.os], [550, 55910, 50910]);
+          const ledger = await legs(ctx, vchNo);
+          assert.deepEqual(
+            ledger.filter(([leg]) => leg === '15' || leg === '16').map((l) => l.slice(0, 4)),
+            [
+              ['15', PARTIES.local.code, 550, 0],
+              ['16', 'LBRINC', 0, 550],
+            ],
+          );
+          return {
+            observation: `voucher ${vchNo}: ${JSON.stringify(saved)}; labour ${head.lbr}, net ${head.net}`,
+            expected: { labour: 550, net: 55910, os: 50910 },
+            database: { head, saved, ledger },
+            downstream: { tagBalance: await tagBalance(ctx, kept.tag) },
+          };
+        } finally {
+          await setRowChange(was?.v ?? null);
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "COL_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "BOOK_NAME"='WH_ISU'`,
+            ctx.tenantId,
+          );
+        }
+      },
+    ),
+    C(
       'b148.lite-hidden-cells-mrp-tag',
       'T03',
       'mutation',

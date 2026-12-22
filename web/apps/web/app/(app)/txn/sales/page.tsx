@@ -7,6 +7,7 @@ import {
   GridModeToggle,
 } from '../../../../components/ExtendedGrid';
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { Line } from './saleLine';
 import { SaleTotalsTiles } from './SaleTotalsTiles';
 import { useWalkInCashSwap } from './useWalkInCashSwap';
@@ -33,11 +34,14 @@ import {
   saleGridRowLabour,
   saleRowBasis,
 } from '../../../../lib/lineRecalc';
-import { applySaleTagScan, type SaleTagScanCells } from '../../../../lib/saleTagScan';
+import type { SaleTagScanCells } from '../../../../lib/saleTagScan';
 import {
+  saleKeptMrpTotals,
+  type SaleRowSetup,
+  saleRowWalk,
+  saleRowsWithTag,
   saleShownLineFields,
-  walkSaleLiteHiddenCells,
-  walkSaleLiteMrpRow,
+  saleTagOpensRow,
 } from '../../../../lib/saleLiteMrp';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { SaleSettlementAmount } from '../../../../components/SaleSettlementAmount';
@@ -48,7 +52,7 @@ import {
   SALE_GRID_COLUMN,
   SaleItemsGrid,
 } from '../../../../components/SaleItemsGrid';
-import { billTotals, hiddenColumnSet, lineNet as lineNetAmount } from '@datacare/core';
+import { billTotals, lineNet as lineNetAmount } from '@datacare/core';
 import {
   oldGoldBody,
   oldGoldValue,
@@ -319,22 +323,21 @@ export default function SalesEntryPage() {
   // EMP_AS_USER it is the logged-in user's employee (EMP_MAST.USER_NAME, MS_OPNCOMP.cs:1438-1446), blank without one.
   const empAsUser = companyFlag(companySettings, 'EMP_AS_USER', 'N');
   const [userEmp, setUserEmp] = useState<string | null>(null);
-  const [salesHidden, setSalesHidden] = useState<ReadonlySet<string>>(new Set()); // B157: COL_MAST 'SALES'
-  const [salesEdition, setSalesEdition] = useState<string | null>(null); // B157 D2: APP_EDITION
+  // B157, B265: COL_MAST 'SALES', APP_EDITION, SL_ROW_CHANGE
+  const [rowWalk, setRowWalk] = useState(saleRowWalk({}));
   useEffect(() => {
-    get<{
-      employee: { empCode: string } | null;
-      hiddenColumns?: string[];
-      edition?: string | null;
-    }>('/sales/entry-helps')
+    get<{ employee: { empCode: string } | null } & SaleRowSetup>('/sales/entry-helps')
       .then((r) => {
         setUserEmp(r.employee?.empCode ?? '');
-        setSalesHidden(hiddenColumnSet(r.hiddenColumns ?? []));
-        setSalesEdition(r.edition ?? null);
+        setRowWalk(saleRowWalk(r));
       })
       .catch(() => setUserEmp(''));
   }, []);
-  const extendedLineFields = saleShownLineFields(allExtendedLineFields, salesHidden, salesEdition);
+  const extendedLineFields = saleShownLineFields(
+    allExtendedLineFields,
+    rowWalk.hidden,
+    rowWalk.edition,
+  );
   const defaultEmpCode = empAsUser
     ? (userEmp ?? '')
     : companyFlag(companySettings, 'EMP_CODE_MANDATORY', 'N')
@@ -442,27 +445,11 @@ export default function SalesEntryPage() {
       const scan = await get<SaleTagScanCells>(
         `/sales/tag-scan?tagNo=${encodeURIComponent(tagNo)}${serial}&vchDate=${encodeURIComponent(vchDate)}`,
       );
-      // U209: the tag's own stone rows show in the stone grid (TR_SALE.cs:12683-12712).
-      setLines((ls) =>
-        ls.map((x, j) =>
-          j === i
-            ? {
-                ...walkSaleLiteMrpRow(
-                  walkSaleLiteHiddenCells(
-                    applySaleTagScan(x, scan, roundingPolicy),
-                    salesHidden,
-                    roundingPolicy,
-                    salesEdition,
-                  ),
-                  salesHidden,
-                ),
-                stones: (scan.stones ?? []) as SaleStone[],
-                stonesFromTag: true,
-                stonesEdited: false,
-              }
-            : x,
-        ),
-      );
+      // B265: under SL_ROW_CHANGE 'Y' a tag on the last row opens a new row, cursor in its TagNo (TR_SALE.cs:12716-12733).
+      const opensRow = saleTagOpensRow(lines, i, rowWalk.rowChange);
+      const walk = { ...rowWalk, opensRow, blank, policy: roundingPolicy };
+      flushSync(() => setLines((ls) => saleRowsWithTag(ls, i, scan, walk)));
+      if (opensRow) focusSaleGridCell(i + 1, SALE_GRID_COLUMN.tagNo);
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
     }
@@ -511,6 +498,17 @@ export default function SalesEntryPage() {
     };
     // U209: cells 35 / 37; the bill totals column 37 (TR_SALE.cs:19192), the parts on a row without its own Tax%.
     const totals = saleLineTotalsView(l, preview, totalsContext(l));
+    const mrp = saleKeptMrpTotals(l, rowWalk, roundingPolicy); // B265: a kept hidden Mrp prices the row
+    if (mrp)
+      return {
+        fine: r.fineWt,
+        metal: 0,
+        mk: 0,
+        labour: 0,
+        net: mrp.netAmt,
+        tot: mrp.totAmt,
+        preview,
+      };
     return {
       fine: r.fineWt,
       metal: r.metalAmount,
