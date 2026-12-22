@@ -1078,8 +1078,8 @@ export const approvalReportRp = {
             .locator('tbody tr[data-code]')
             .evaluateAll((all) => all.map((tr) => tr.cells[0].textContent));
           assert.deepEqual(
-            (await help.locator('thead th').allInnerTexts()).map((t) => t.trim()),
-            ['Book Name', 'Book'],
+            (await help.locator('thead th').allTextContents()).map((t) => t.trim()),
+            ['BookName', 'Book'],
           );
           assert.deepEqual(
             names,

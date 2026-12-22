@@ -136,6 +136,14 @@ const BY_ENTITY: Record<string, Spec> = {
       ['ITM_MRP', 'MrpR', 110],
     ],
   },
+  // RP_ALL.cs:7411-7416 (ORDER BY PR_CODE).
+  'report-products': {
+    title: 'Product',
+    columns: [
+      ['name', 'ProdNameL', 300],
+      ['code', 'CodeL', 100],
+    ],
+  },
   // RP_ALL.cs:7627-7633.
   locations: {
     title: 'lc Code',

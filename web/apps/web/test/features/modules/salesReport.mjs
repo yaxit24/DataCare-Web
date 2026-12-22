@@ -518,7 +518,7 @@ const exercises = {
         const help = await checkHelp(
           page,
           field(page, 'Party Code'),
-          ['Name', 'Ac Code', 'Group Name', 'Address', 'City', 'Phone', 'Mobile'],
+          ['AcName', 'AcCode', 'Group', 'Area', 'Address', 'City', 'Mobile'],
           67,
         );
         assert.ok(help.rows > 60);

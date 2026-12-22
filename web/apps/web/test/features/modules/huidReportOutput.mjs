@@ -224,8 +224,8 @@ export const outputCases = [
       await noMessage(page);
       // RP_HUID.cs:2235-2241: the columns of the tag help.
       assert.deepEqual(
-        (await page.getByRole('dialog').locator('thead th').allInnerTexts()).map((t) => t.trim()),
-        ['Tag No', 'It Name', 'It Code'],
+        (await page.getByRole('dialog').locator('thead th').allTextContents()).map((t) => t.trim()),
+        ['TagNo', 'ItName', 'ItCode'],
       );
       await pickHelpRow(page, 'TG-001');
       await page.getByRole('dialog').waitFor({ state: 'hidden' });

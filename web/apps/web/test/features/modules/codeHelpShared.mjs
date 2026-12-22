@@ -25,7 +25,7 @@ export async function readHelp(page) {
   const dialog = page.locator('[role="dialog"][data-lookup-open]');
   await dialog.waitFor();
   assert.equal(await dialog.getByLabel('Help search', { exact: true }).count(), 1, 'a search box');
-  const heads = (await dialog.locator('thead th').allInnerTexts()).map((t) => t.trim());
+  const heads = (await dialog.locator('thead th').allTextContents()).map((t) => t.trim());
   const rows = Number(await dialog.locator('tbody').getAttribute('data-rows'));
   const codes = await dialog
     .locator('tbody tr[data-code]')

@@ -68,6 +68,9 @@ async function openPlain(page) {
   await ready(page);
 }
 
+/** The party help of RP_STOCK.cs:6101. */
+const PARTY_HEADS = ['AcName', 'AcCode', 'Group', 'Area', 'Address', 'City', 'Mobile'];
+
 export const entryCases = [
   C(
     'formula.dimension-item-lot',
@@ -316,13 +319,13 @@ export const entryCases = [
         const { page } = await ctx.session();
         await openScreen(page);
         const boxes = [
-          ['product', 'ZA', 'Z', 'ZA'],
-          ['group', 'ZGA', 'ZG', 'ZGA'],
-          ['item', A.code, 'ZRN', A.code],
-          ['design', 'D1', 'D', 'D1'],
-          ['account', data.SUP.code, 'ZSUP', data.SUP.code],
+          ['product', 'ZA', 'Z', 'ZA', 2, ['PrName', 'PrCode']],
+          ['group', 'ZGA', 'ZG', 'ZGA', 3, ['GrName', 'GrCode', 'Type', 'TradType']],
+          ['item', A.code, 'ZRN', A.code, 6, ['ItName', 'ItCode', 'Type', 'GrCode']],
+          ['design', 'D1', 'D', 'D1', 15, ['Design', 'ItName', 'ItCode', 'Type']],
+          ['account', data.SUP.code, 'ZSUP', data.SUP.code, 15, PARTY_HEADS],
         ];
-        for (const [key, known, unknown, pick] of boxes) {
+        for (const [key, known, unknown, pick, length, heads] of boxes) {
           const selector = FIELD[key];
           await enterCode(page, selector, known);
           await page.waitForTimeout(250);
@@ -331,6 +334,14 @@ export const entryCases = [
           if (key === 'account') await gridOf(page).waitFor();
           await enterCode(page, selector, unknown);
           await help(page).waitFor();
+          assert.deepEqual(
+            (
+              await page.locator('[role="dialog"][data-lookup-open] thead th').allTextContents()
+            ).map((t) => t.trim()),
+            heads,
+            `${key}: the columns of the help`,
+          );
+          assert.equal(await page.locator(selector).getAttribute('maxlength'), String(length));
           await pickHelpRow(page, pick);
           assert.equal(
             await page.locator(selector).inputValue(),

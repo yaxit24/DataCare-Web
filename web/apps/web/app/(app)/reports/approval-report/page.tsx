@@ -47,7 +47,7 @@ function Mnemonic({ text, at }: { text: string; at: number }) {
 const HELPS = {
   locations: codeHelp('locations'),
   books: codeHelp('books'),
-  products: codeHelp('products', { order: ['code'] }),
+  products: codeHelp('products', { spec: 'report-products', order: ['code'] }),
   groups: codeHelp('groups'),
   accounts: codeHelp('accounts'),
 };

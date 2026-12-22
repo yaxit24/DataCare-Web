@@ -1484,7 +1484,7 @@ export const orderReportRp = {
             await checkHelp(
               page,
               party,
-              ['Name', 'Ac Code', 'Group Name', 'Address', 'City', 'Phone', 'Mobile'],
+              ['AcName', 'AcCode', 'Group', 'Area', 'Address', 'City', 'Mobile'],
               66,
             );
           } finally {
