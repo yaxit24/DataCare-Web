@@ -1,8 +1,10 @@
 import type { KeyboardEvent } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { blankBill, recalc } from '../app/(app)/txn/ac-opbl/bills';
 import { resolveGridKey } from '../components/GridKeyboard';
 import {
   billGridKeyDown,
+  emptyCellRefusal,
   leavesGridForHeads,
   OPENING_AMOUNT_ID,
   VCH_NO_COLUMN,
@@ -128,5 +130,26 @@ describe('Party Opening bill grid: the table key handler', () => {
       expect(shared).toHaveBeenCalledOnce();
       expect(amount.focus).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('Party Opening bill rows', () => {
+  it('does not let Enter leave ItType or Cr/Dr empty (TR_AC_OPBL.cs:3061-3073)', () => {
+    expect(emptyCellRefusal('itType', '')).toBe(
+      'Please insert ItmType  G = Gold S = Silver Or A = Amount and try',
+    );
+    expect(emptyCellRefusal('sign', ' ')).toBe('Please Enter C or D and Try Again...');
+    expect(emptyCellRefusal('itType', 'G')).toBeNull();
+    expect(emptyCellRefusal('billNo', '')).toBeNull();
+  });
+  it('starts a row without ItType and Cr/Dr, and the next one with the ItType above (:1841-1851)', () => {
+    expect(blankBill()).toMatchObject({ itType: '', sign: '' });
+    expect(blankBill('2026-04-01', 'S')).toMatchObject({ itType: 'S', sign: '' });
+  });
+  it('works the fine out again when a figure is left (:1783-1880): 10.000 x (90 + 2) / 100 = 9.200', () => {
+    const typed = { ...blankBill('', 'G'), netWt: '10', touch: '90', wastage: '2', goldFine: '5' };
+    expect(Number(recalc(typed, 'goldFine').goldFine)).toBe(5);
+    expect(Number(recalc(typed, 'goldFine', true).goldFine)).toBe(9.2);
+    expect(recalc({ ...typed, itType: 'A' }, 'goldFine', true).goldFine).toBe('5');
   });
 });

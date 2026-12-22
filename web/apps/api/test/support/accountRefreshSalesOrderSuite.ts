@@ -5,13 +5,14 @@ import {
   accountCheck,
   ACCOUNT_REFRESH_VERIFIED,
 } from '../../src/modules/utilities/accountRefresh.js';
-import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { proveAccountRepair } from './accountRefreshApply.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
 /**
  * Sales Order account check (Order_Ledr Ac_Ledr.cs:28-58, Order_Rojmel Ac_Rojmel.cs:9-26, both order books): orders
  * saved through the writer check clean, the one-sided rate-cut leg 11 included (D16); damaged postings differ; what
- * the stored rows cannot settle is unverified; apply is refused while the family is preview-only. No replay claim.
+ * the stored rows cannot settle is unverified; a repair touches only the orders that differ.
  */
 export function salesOrderRefreshSuite(tenant: string) {
   const run = process.env.RUN_DB_INTEGRITY_TESTS === '1';
@@ -191,26 +192,22 @@ export function salesOrderRefreshSuite(tenant: string) {
       expect(v?.tables.map((t) => t.table)).toEqual([table]);
     });
 
-    it('detects a changed amount and refuses apply for this preview-only family', async () => {
-      await order('SOR');
-      await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
-      expect((await check()).vouchers[0]?.status).toBe('differs');
-      expect(ACCOUNT_REFRESH_VERIFIED.has('sales-order')).toBe(false);
-      const p = await previewRepair(runtime, 'data-refresh-account-sales-order', scope, 'test');
-      const before = await query(
-        `SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`,
-      );
-      await expect(
-        applyRepair(runtime, 'data-refresh-account-sales-order', scope, {
-          previewHash: p.previewHash,
-          operator: 'test',
-          confirmation: 'data-refresh-account-sales-order 01',
-          reason: 'must refuse',
-        } as any),
-      ).rejects.toMatchObject({ code: 'preview-only' });
-      expect(
-        await query(`SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`),
-      ).toEqual(before);
+    it('leaves right orders alone and repairs damaged ledger and day-book rows (D11: 38 of 42 real orders match)', async () => {
+      await order('SOR', { chequeAmount: 500, bankAc: 'BANK1', chequeNo: '1' });
+      await order('SOI', { oldMetalRows: [gold], rateCutRate: 6000, rateCutFine: 0.3 });
+      expect(ACCOUNT_REFRESH_VERIFIED.has('sales-order')).toBe(true);
+      await proveAccountRepair({
+        runtime,
+        owner,
+        scope,
+        family: 'sales-order',
+        damage: async () => {
+          await exec(
+            `UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "CO_BOOK"='SOR' AND "DR_AMT">0`,
+          );
+          await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SOI'`);
+        },
+      });
     });
 
     it('a dropped one-sided rate-cut leg is reported', async () => {
@@ -254,14 +251,15 @@ export function salesOrderRefreshSuite(tenant: string) {
       expect((await all()).map((v) => v.status)).toEqual(['match']);
     });
 
-    it('an order dated before the opening date expects no ledger and no day book (Ac_Ledr.cs:30-57)', async () => {
+    it('an order dated before the opening date (Order_Ledr selects none, Ac_Ledr.cs:30-57) keeps its postings', async () => {
       await order('SOR', { chequeAmount: 500, bankAc: 'BANK1', chequeNo: '1' });
       await exec(`UPDATE "YEAR_MAST" SET "OP_DATE"='2024-08-01' WHERE tenant_id=$1`);
       const [v] = (await check()).vouchers;
-      expect(v?.status).toBe('differs');
-      expect(v?.tables.every((t) => t.onlyExpected.length === 0 && t.onlyStored.length > 0)).toBe(
-        true,
-      );
+      // The desktop's rebuild would drop them; the web never does (desktop-adaptations.md, Data Refresh).
+      expect([v?.status, v?.reason]).toEqual([
+        'unverified',
+        expect.stringContaining('dated before the year opens'),
+      ]);
       await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1`);
       await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
       expect((await all()).map((v) => v.status)).toEqual(['match']);

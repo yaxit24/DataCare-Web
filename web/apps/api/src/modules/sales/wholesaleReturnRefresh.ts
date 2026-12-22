@@ -361,6 +361,7 @@ export async function deriveWholesaleReturnPostingsTx(
   return {
     ledger: { table: 'AC_DATA', lines: ledger },
     writes: rojmel.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmel }] : [],
+    beforeOpening: !dayBook,
     configurationFingerprint: createHash('sha256')
       .update(JSON.stringify({ slots: [...slotRows.entries()], opening, tradeFine }))
       .digest('hex'),

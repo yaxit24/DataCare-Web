@@ -85,7 +85,7 @@ export function registerCompanyIdentityRoutes(
   app.get('/company-identity/states', auth as any, async (req) =>
     withTxBudget(prisma, scopeOf(req).tenantId, 'read', (tx: any) =>
       tx.$queryRawUnsafe(
-        'SELECT "STATE_CODE","STATE_NAME" FROM "STATE_MAST" WHERE tenant_id=$1 ORDER BY "STATE_NAME"',
+        'SELECT "STATE_CODE","STATE_NAME","STATE_SHORT" FROM "STATE_MAST" WHERE tenant_id=$1 ORDER BY "STATE_NAME"',
         scopeOf(req).tenantId,
       ),
     ),

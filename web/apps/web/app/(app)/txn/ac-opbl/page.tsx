@@ -5,8 +5,10 @@ import { del, get, postCommand, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { PartyBalance } from '../../../../components/PartyBalance';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
-import { useFormRights } from '../../../../lib/formRights';
-import { OPENING_AMOUNT_ID } from './billGridKeys';
+import { fetchCanDelete, useFormRights } from '../../../../lib/formRights';
+import type { GridColumnSetup } from '../../../../lib/gridColumnSetup';
+import { OPENING_AMOUNT_ID, emptyCellRefusal } from './billGridKeys';
+import { HeadBox } from './HeadBox';
 import { BillGrid } from './BillGrid';
 import {
   BILL_COLUMNS,
@@ -75,6 +77,8 @@ interface OpeningList {
   totalDr: number;
   /** The day before the year's opening date: the first bill row's VchDate on a clean screen (:1656, :1847). */
   billDate: string | null;
+  /** The bill grid's column setup (COL_MAST AC_OPBL). */
+  columns?: GridColumnSetup[];
 }
 
 const EMPTY: Form = { amount: '', sign: 'C', gold: '', goldSign: 'C', silver: '', silverSign: 'C' };
@@ -93,6 +97,7 @@ const asForm = (o: Opening): Form =>
         silverSign: o.silverSign,
       }
     : EMPTY;
+const SELECT_ACCOUNT = 'Please Select Account Details.'; // TR_AC_OPBL.cs:2824-2827
 const NO_RIGHTS = 'You Have No Rights.....'; // TR_AC_OPBL.cs:2649, :2864
 const NO_PRINT_RIGHTS = 'You Have No Print Rights.....'; // TR_AC_OPBL.cs:2631-2634
 const messageOf = (e: unknown) =>
@@ -217,6 +222,11 @@ export default function PartyOpeningPage() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
+    // The desktop reaches Save only past Enter on these cells (TEXT_ENTRY_KeyDown, :3061-3073).
+    for (const b of filledBills) {
+      const refusal = emptyCellRefusal('itType', b.itType) ?? emptyCellRefusal('sign', b.sign);
+      if (refusal) return setMsg({ kind: 'err', text: refusal });
+    }
     setBusy(true);
     try {
       const saved = await postCommand<Opening>(
@@ -256,6 +266,10 @@ export default function PartyOpeningPage() {
   }
 
   async function remove() {
+    // BtnDelete_Click (:2820-2828): the right, then the party, then the question.
+    if (!(await fetchCanDelete('Cash / Bank/Account Opening Bal')))
+      return setMsg({ kind: 'err', text: NO_RIGHTS });
+    if (!acCode.trim()) return setMsg({ kind: 'err', text: SELECT_ACCOUNT });
     if (!window.confirm(DELETE_CONFIRM)) return;
     setMsg(null);
     setBusy(true);
@@ -318,6 +332,8 @@ export default function PartyOpeningPage() {
         billDate={billDate}
         totals={totals}
         boxRef={billsBox}
+        columnSetup={list?.columns ?? []}
+        refuse={(text) => setMsg({ kind: 'err', text })}
       />
       <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
         <form
@@ -334,13 +350,13 @@ export default function PartyOpeningPage() {
           <div className="row">
             <div className="field">
               <label htmlFor={OPENING_AMOUNT_ID}>Opening Amount</label>
-              <input
+              <HeadBox
                 id={OPENING_AMOUNT_ID}
-                inputMode="decimal"
-                value={filledBills.length ? fixed(Math.abs(totals.amount), 2) : form.amount}
-                readOnly={filledBills.length > 0}
-                onChange={(e) => set('amount', e.target.value)}
-                style={{ textAlign: 'right' }}
+                places={2}
+                value={fromBills ? fixed(Math.abs(totals.amount), 2) : form.amount}
+                readOnly={fromBills}
+                onChange={(v) => set('amount', v)}
+                next="Opening Amount Cr or Dr"
               />
             </div>
             <div className="field">
@@ -357,13 +373,13 @@ export default function PartyOpeningPage() {
           <div className="row">
             <div className="field">
               <label htmlFor="opening-gold">Opening Gold Fine</label>
-              <input
+              <HeadBox
                 id="opening-gold"
-                inputMode="decimal"
-                value={filledBills.length ? fixed(Math.abs(totals.goldFine), 3) : form.gold}
-                readOnly={filledBills.length > 0}
-                onChange={(e) => set('gold', e.target.value)}
-                style={{ textAlign: 'right' }}
+                places={3}
+                value={fromBills ? fixed(Math.abs(totals.goldFine), 3) : form.gold}
+                readOnly={fromBills}
+                onChange={(v) => set('gold', v)}
+                next="Opening Gold Fine Cr or Dr"
               />
             </div>
             <div className="field">
@@ -380,13 +396,13 @@ export default function PartyOpeningPage() {
           <div className="row">
             <div className="field">
               <label htmlFor="opening-silver">Opening Silver Fine</label>
-              <input
+              <HeadBox
                 id="opening-silver"
-                inputMode="decimal"
-                value={filledBills.length ? fixed(Math.abs(totals.silverFine), 3) : form.silver}
-                readOnly={filledBills.length > 0}
-                onChange={(e) => set('silver', e.target.value)}
-                style={{ textAlign: 'right' }}
+                places={3}
+                value={fromBills ? fixed(Math.abs(totals.silverFine), 3) : form.silver}
+                readOnly={fromBills}
+                onChange={(v) => set('silver', v)}
+                next="Opening Silver Fine Cr or Dr"
               />
             </div>
             <div className="field">
@@ -408,9 +424,11 @@ export default function PartyOpeningPage() {
             onPrint={() => {
               if (!canPrint) setMsg({ kind: 'err', text: NO_PRINT_RIGHTS });
             }}
-            onCancel={() => clear()}
+            onCancel={() => {
+              setMsg(null);
+              clear();
+            }}
             onDelete={() => void remove()}
-            deleteDisabled={!loaded?.exists}
             onExit={() => router.back()}
           />
         </form>

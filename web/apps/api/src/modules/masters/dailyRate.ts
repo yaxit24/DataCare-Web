@@ -459,7 +459,7 @@ export async function dailyRateReportHtml(prisma: any, scope: DailyRateScope, ra
       s.lcCode,
       date,
     );
-    if (!rows.length) throw new DailyRateNotFoundError(date);
+    // A day without rates prints the report with its heading only (MS_RATE.cs:1837-1865 asks for no row).
     const company: Array<{ name: string }> = await tx.$queryRawUnsafe(
       `SELECT coalesce("CO_NAME",'') name FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
       s.tenantId,

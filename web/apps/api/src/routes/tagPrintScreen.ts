@@ -86,9 +86,9 @@ export function registerTagPrintScreenRoutes(
   });
   app.get('/stock/tag-print-screen/tag', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, async () => ({
-      row: await tagPrintTag(prisma, scope(req), q(req, 'tagNo')),
-    }));
+    return run(reply, 200, () =>
+      tagPrintTag(prisma, scope(req), q(req, 'tagNo'), q(req, 'vchSrno')),
+    );
   });
   app.get('/stock/tag-print-screen/tags', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
@@ -99,7 +99,9 @@ export function registerTagPrintScreenRoutes(
     const kind = String((req.params as any).kind ?? '');
     if (kind !== 'groups' && kind !== 'products')
       return reply.code(400).send({ error: 'invalid-data', message: `unknown lookup ${kind}` });
-    return run(reply, 200, async () => ({ rows: await tagPrintLookups(prisma, scope(req), kind) }));
+    return run(reply, 200, async () => ({
+      rows: await tagPrintLookups(prisma, scope(req), kind, q(req, 'itemType')),
+    }));
   });
   app.post('/stock/tag-print-screen/hm-update', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;

@@ -42,22 +42,25 @@ interface RunResult {
   message: string;
 }
 
-/** The Lite buttons in the desktop tab order; `confirm` where the desktop asks its YesNo question first. */
-const DATASETS: ReadonlyArray<{ key: string; label: string; confirm: boolean }> = [
+/**
+ * The Lite buttons in the desktop tab order; `confirm` where the desktop asks its YesNo question first; `step` is the
+ * caption lblBook takes while the dataset runs (BtmSchm.cs:2714, :2858, :2254, :2948, :3974, :4609, :4820, :5248).
+ */
+const DATASETS: ReadonlyArray<{ key: string; label: string; confirm: boolean; step: string }> = [
   // BtnAcBalence.Text = "Ac Balence" (NextDm BtmSchm.cs:1334), the desktop's spelling.
-  { key: 'ac-balance', label: 'Ac Balence', confirm: true },
-  { key: 'item-stock', label: 'Item Stock', confirm: true },
-  { key: 'tag-stock', label: 'Tag Stock', confirm: true },
-  { key: 'sales-order', label: 'Sales Order', confirm: true },
-  { key: 'approval', label: 'Approval', confirm: true },
+  { key: 'ac-balance', label: 'Ac Balence', confirm: true, step: 'Party Opning' },
+  { key: 'item-stock', label: 'Item Stock', confirm: true, step: 'Item Opning' },
+  { key: 'tag-stock', label: 'Tag Stock', confirm: true, step: 'Tag Transfer' },
+  { key: 'sales-order', label: 'Sales Order', confirm: true, step: 'Sales Order' },
+  { key: 'approval', label: 'Approval', confirm: true, step: 'Approvel Isu' },
   // btnBillOs_Click (BtmSchm.cs:4651-4671) runs at once; the web counts the bills still owed and writes nothing (G207).
-  { key: 'bill-os', label: 'Bill Os Trfr', confirm: false },
+  { key: 'bill-os', label: 'Bill Os Trfr', confirm: false, step: 'Bill Wise Os' },
   // BtnBillOrnaIsu_Click (:4987-5012): shown for every company (the designer never hides it, :1664-1672; Load only shows it
   // for OS_BILL_ORNA_ISU 'N', :2081-2084), no question, no message box; it counts the bills whose ornament is not yet
   // issued and writes nothing (G208).
-  { key: 'bill-orna-isu', label: 'Bill Orna Isu', confirm: false },
+  { key: 'bill-orna-isu', label: 'Bill Orna Isu', confirm: false, step: 'Orna Isu Panding' },
   // btnLotTrfr_Click (:5415-5419) runs at once; the web counts the lots with pieces left and writes nothing (G209).
-  { key: 'item-lot', label: 'Item Lot Trfr', confirm: false },
+  { key: 'item-lot', label: 'Item Lot Trfr', confirm: false, step: 'Lot Transfer' },
 ];
 
 const errText = (e: unknown): string =>
@@ -124,12 +127,18 @@ export default function BalanceTransferPage() {
   const screenRef = useScreenEscape<HTMLDivElement>(onScreenKeyDown);
 
   const disabled = !ctx || busy !== null;
+  const running = DATASETS.find((d) => d.key === busy);
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown} data-testid="balance-transfer-screen">
       <h1>Balance TrFr</h1>
       {msg && (
         <div className={`msg ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}>
           {msg.text}
+        </div>
+      )}
+      {running && (
+        <div className="panel" role="status">
+          {running.step} <progress aria-label={`${running.step} progress`} />
         </div>
       )}
       <div className="panel">

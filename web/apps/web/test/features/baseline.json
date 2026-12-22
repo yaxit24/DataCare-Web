@@ -13,7 +13,7 @@
     {
       "case": "data-refresh.journey.account-full-builder",
       "gap": "X27/P11-01",
-      "reason": "The desktop Account rebuild (about 120 Ac_Ledr/Ac_Rojmel/Ac_Tax builders) needs a re-posting engine the web does not have; D-REF-3 keeps Account preview-only. Owner question recorded in KIRO-REPORT.md."
+      "reason": "Each Account family is checked and repaired by its own operation; four families are check only until a real year has shown their vouchers (D11), so the whole button cannot be applied in one journey."
     }
   ],
   "books": []
