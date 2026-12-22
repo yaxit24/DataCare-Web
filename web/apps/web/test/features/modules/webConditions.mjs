@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
+import { switchYear } from '../harness.mjs';
 import { as, contraRows, counts, fillRow, label, openContra } from './contraEntryShared.mjs';
 
 /**
@@ -289,6 +291,51 @@ const cases = [
       assert.deepEqual(database.rows, []);
       assert.equal(await amountShown(second.page), 688, 'what the second user typed stays');
       return { observation: `the second user read "${text}"`, expected: { rows: 0 }, database };
+    },
+  ),
+  C(
+    'tabs.the-other-tab-opened-another-year',
+    'T12',
+    'refusal',
+    "condition 6: a voucher typed in one tab is not saved into the year the user's other tab has opened since",
+    async (ctx) => {
+      const start = fiscalYearStart();
+      const year = `${start + 1}-${start + 2}`;
+      const { page, context } = await ctx.session(as(USERS.admin.user, 'web-conditions-tabs'));
+      await ctx.owner.$executeRawUnsafe(
+        `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,'01',$2,$3,$4::date)`,
+        ctx.tenantId,
+        year,
+        `${start + 1}-04-01`,
+        `${start + 2}-03-31`,
+      );
+      try {
+        await draft(page, 733);
+        const before = await counts(ctx);
+        const other = await context.newPage();
+        other.on('dialog', (dialog) => void dialog.accept());
+        await other.goto('/dashboard');
+        await switchYear(other, year);
+        await page.bringToFront();
+        await saveButton(page).click();
+        const banner = page.getByTestId('context-stale-banner');
+        await banner.waitFor();
+        await ctx.shot(page, 'other-year');
+        const database = await added(ctx, before);
+        assert.deepEqual(database, { vouchers: 0, legs: 0 });
+        assert.equal(await amountShown(page), 733, 'the entry stays to be copied');
+        return {
+          observation: `the first tab was told: ${(await banner.innerText()).split('\n')[0]}`,
+          expected: { vouchers: 0, legs: 0 },
+          database,
+        };
+      } finally {
+        await ctx.owner.$executeRawUnsafe(
+          `DELETE FROM "YEAR_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_YEAR"=$2`,
+          ctx.tenantId,
+          year,
+        );
+      }
     },
   ),
   C(
