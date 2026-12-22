@@ -49,9 +49,9 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 7 | Company | Data Backup | :3523 | `UT_BKP` | [data-backup.md](data-backup.md) |
 | 8 | Master | Party | :3547 | - | not yet: plain master |
 | 9 | Master | Address | :3551 | - | not yet: plain master |
-| 10 | Master | Product | :3555 | - | not yet: plain master |
-| 11 | Master | Group | :3559 | - | not yet: plain master |
-| 12 | Master | Item | :3563 | - | not yet: plain master |
+| 10 | Master | Product | :3555 | `MS_PRODUCT.cs` | [product.md](product.md) |
+| 11 | Master | Group | :3559 | `MS_GROUP.cs` | [group.md](group.md) |
+| 12 | Master | Item | :3563 | `MS_ITEM.cs` | [item.md](item.md) |
 | 13 | Master | AutoItem | :3567 | - | not yet: plain master |
 | 14 | Master | Employee | :3571 | - | not yet: plain master |
 | 15 | Master | Tax | :3575 | - | not yet: plain master |
@@ -90,7 +90,7 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 48 | ExtraTran | Approval Rtn | :4478 | `TR_APR_ISU` | [approval-rtn.md](approval-rtn.md) |
 | 49 | ExtraTran | Fine Jv Entry | :4486 | `TR_CONTRA` | [fine-jv-entry.md](fine-jv-entry.md) |
 
-41 menus have a ledger; 8 do not (8 plain masters, 0 reports).
+44 menus have a ledger; 5 do not (5 plain masters, 0 reports).
 
 ## Totals
 
@@ -119,14 +119,17 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Data Import](data-import.md) | 16 | 11 | 1 | 0 | 0 | 1 | 29 |
 | [Data Refresh](data-refresh.md) | 12 | 14 | 15 | 3 | 0 | 2 | 46 |
 | [Fine Jv Entry](fine-jv-entry.md) | 57 | 13 | 11 | 4 | 0 | 7 | 92 |
+| [Group](group.md) | 22 | 3 | 2 | 0 | 1 | 0 | 28 |
 | [Gst Report](gst-report.md) | 32 | 5 | 1 | 1 | 1 | 1 | 41 |
 | [HuId Report](huid-report.md) | 25 | 1 | 6 | 0 | 0 | 0 | 32 |
 | [Item Opening](item-opening.md) | 31 | 7 | 1 | 0 | 0 | 2 | 41 |
+| [Item](item.md) | 36 | 2 | 0 | 1 | 0 | 0 | 39 |
 | [Ledger Report](ledger-report.md) | 51 | 3 | 12 | 5 | 0 | 0 | 71 |
 | [Only Tag Entry](only-tag-entry.md) | 8 | 1 | 2 | 4 | 0 | 1 | 16 |
 | [Order Cancel](order-cancel.md) | 40 | 4 | 13 | 5 | 0 | 4 | 66 |
 | [Order Report](order-report.md) | 24 | 0 | 5 | 0 | 0 | 0 | 29 |
 | [Party Opening](party-opening.md) | 34 | 6 | 9 | 1 | 0 | 1 | 51 |
+| [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
 | [Purchase Rtn](purchase-return.md) | 190 | 15 | 1 | 1 | 1 | 49 | 257 |
 | [Purchase Rpt](purchase-rpt.md) | 26 | 2 | 2 | 0 | 0 | 0 | 30 |
 | [Purchase](purchase.md) | 104 | 27 | 51 | 60 | 2 | 46 | 290 |
@@ -143,6 +146,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2487 | 381 | 533 | 322 | 11 | 344 | 4078 |
+| **Total** | 2558 | 387 | 535 | 323 | 12 | 344 | 4159 |
 
 <!-- totals:end -->
