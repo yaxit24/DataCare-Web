@@ -92,9 +92,12 @@ const groups: Record<string, readonly string[]> = {
   ExtraTran: ['Old Item Sales'],
   Karigar: ['Tour Order'],
   'Cash / Bank': [
-    'Receipt',
+    // TR_CASH behind four menus, each with its own right (MDI_FORM.cs:13963, :13992, :15882, :15911; cashBankRights.ts).
+    'Cash Received',
+    'Bank Received',
     'Multi-Party Receipt',
-    'Payment',
+    'Cash Payment',
+    'Bank Payment',
     'Contra',
     'Journal Voucher',
     'Account Opening Bal',
@@ -356,8 +359,6 @@ const aliases: Record<string, readonly string[]> = {
   'Manufacturing/Setting Rec': ['Setting Rec', 'MFG STNG REC'],
   'Transaction/E CrntNote': ['E CrntNote', 'E Credit Note', 'E CRNT', 'TR_SL_EBILL'],
   'Transaction/E Invoice': ['E Invoice', 'E INVOICE', 'TR_SL_EBILL'],
-  'Cash / Bank/Receipt': ['Cash Received', 'Bank Received'],
-  'Cash / Bank/Payment': ['Cash Payment', 'Bank Payment'],
   // Desktop MENU_DATA SM_NAME is 'Contra Entry' (MDI_FORM.cs:8100 `case "Contra Entry"`), so that is
   // the USER_SET right a migrated user holds.
   'Cash / Bank/Contra': ['Contra Entry'],

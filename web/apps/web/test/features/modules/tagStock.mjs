@@ -38,6 +38,7 @@ import {
   purge,
   resetMasters,
 } from './tagStockShared.mjs';
+import { repairCases } from './tagStockRepairCases.mjs';
 import { counterCheckCases } from './tagStockCounterChecksCases.mjs';
 import { summCases } from './tagStockSummCases.mjs';
 
@@ -1194,6 +1195,7 @@ const tagStockCases = [
     },
   ),
   ...counterCheckCases,
+  ...repairCases,
   ...summCases,
   C(
     'rights.print-user',
@@ -1669,6 +1671,8 @@ export const tagStock = {
     'web/apps/api/src/modules/reports/tagStock.ts',
     'web/apps/api/src/modules/reports/tagStockColumns.ts',
     'web/apps/api/src/modules/reports/tagStockChecks.ts',
+    'web/apps/api/src/modules/reports/tagStockCheckSql.ts',
+    'web/apps/api/src/modules/reports/tagStockAdjust.ts',
     'web/apps/api/src/modules/reports/tagStockCounterPrint.ts',
     'web/apps/api/src/modules/reports/tagStockSql.ts',
     'web/apps/api/src/modules/reports/tagStockPrint.ts',
@@ -1680,6 +1684,7 @@ export const tagStock = {
     'web/apps/web/test/features/modules/tagStockShared.mjs',
     'web/apps/web/test/features/modules/tagStockCounterChecksCases.mjs',
     'web/apps/web/test/features/modules/tagStockSummCases.mjs',
+    'web/apps/web/test/features/modules/tagStockRepairCases.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {

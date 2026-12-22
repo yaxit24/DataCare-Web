@@ -1,10 +1,12 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, get, getDownload } from '../../../../lib/api';
+import { nextGridSort, type GridSort } from '@datacare/core';
+import { ApiError, get, getDownload, post } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
 import { todayLocal } from '../../../../lib/localDate';
 import { isoToDesktop, parseDesktopDate } from './dateText';
 import type {
+  TagStockAdjusted,
   TagStockCheck,
   TagStockCheckKind,
   TagStockFilters,
@@ -48,6 +50,9 @@ export function useTagStock() {
   /** The result of the data check ticked in the difference panel; it shows instead of the report grid. */
   const [check, setCheck] = useState<TagStockCheck | null>(null);
   const [checkBusy, setCheckBusy] = useState(false);
+  /** The clicked column heading of the report grid; a new list starts in the report's own order. */
+  const [sort, setSort] = useState<GridSort | null>(null);
+  const [adjusted, setAdjusted] = useState<TagStockAdjusted | null>(null);
   const seq = useRef(0);
   /** The latest check request: an answer to an older one, or to one cleared since, is dropped like a stale report. */
   const checkSeq = useRef(0);
@@ -134,6 +139,7 @@ export function useTagStock() {
         }
         if (ticket !== seq.current) return;
         setReport(data);
+        setSort(null);
         ran.current = query;
       } catch (e) {
         if (ticket !== seq.current) return;
@@ -154,6 +160,7 @@ export function useTagStock() {
     seq.current++;
     ran.current = null;
     setReport(null);
+    setSort(null);
     setError('');
     setBusy(false);
   }, []);
@@ -163,6 +170,7 @@ export function useTagStock() {
     checkSeq.current++;
     setCheckBusy(false);
     setCheck(null);
+    setAdjusted(null);
   }, []);
 
   /**
@@ -213,14 +221,19 @@ export function useTagStock() {
       if (!ran.current) return;
       const q = new URLSearchParams(ran.current);
       if (search.trim()) q.set('search', search.trim());
+      const file = ext === 'csv' || ext === 'xlsx';
+      if (file && sort) {
+        q.set('sort', sort.key);
+        q.set('dir', sort.dir);
+      }
       let path = `/reports/tag-stock.${ext}?${q.toString()}`;
-      if (ext !== 'csv' && ext !== 'xlsx') {
+      if (!file) {
         if (ext !== 'print') q.set('kind', ext);
         path = `/reports/tag-stock/print?${q.toString()}`;
       }
       await openChecked(path);
     },
-    [openChecked],
+    [openChecked, sort],
   );
 
   /** "tag Wt Change" (BtnTagWtChange_Click, NextDm RP_TAG.cs:10188-10241): prints for the form's dates, run or not (U153). */
@@ -234,13 +247,20 @@ export function useTagStock() {
   }, [filters.from, filters.to, openChecked]);
 
   /**
-   * Zero Tag Id / Tag Less 2 Time (RP_TAG.cs:10169-10185, :3154-3262): the check lists its own grid, built by the
-   * server; the Product selector narrows the first. Nothing is repaired.
+   * The checks of the difference panel (RP_TAG.cs:3154-3262, :9875-10185): each lists its own grid, built by the server.
+   * The weight check, and Duplicat Tag over the Stock or Mrp list, read the list on screen, so they get its query.
    */
   const runCheck = useCallback(
     async (kind: TagStockCheckKind) => {
       setError('');
-      const q = new URLSearchParams({ check: kind });
+      setAdjusted(null);
+      const list = new URLSearchParams(ran.current ?? '');
+      const reads = { 'wt-diff': ['out'], duplicate: ['stock', 'mrp'] }[kind as string] ?? [];
+      const overList = list.get('view') === 'tag' && reads.includes(list.get('tab') ?? '');
+      const q = overList ? list : new URLSearchParams();
+      q.delete('view');
+      if (overList && filters.search.trim()) q.set('search', filters.search.trim());
+      q.set('check', kind);
       if (filters.prCode.trim()) q.set('prCode', filters.prCode.trim());
       const ticket = ++checkSeq.current;
       setCheckBusy(true);
@@ -258,10 +278,36 @@ export function useTagStock() {
         if (ticket === checkSeq.current) setCheckBusy(false);
       }
     },
-    [filters.prCode],
+    [filters.prCode, filters.search],
   );
 
+  /** Adjust and F1 in TagNo (RP_TAG.cs:9746-9857, :10669-10692). null when it was refused; the message is shown. */
+  const adjust = useCallback(async (what: { check: TagStockCheckKind } | { tagNo: string }) => {
+    setError('');
+    setCheckBusy(true);
+    try {
+      const done = await post<TagStockAdjusted>('/reports/tag-stock/adjust', what);
+      setAdjusted(done);
+      return done;
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.status === 403
+          ? 'You Have No Rights...'
+          : e instanceof ApiError
+            ? (e.body?.message ?? e.body?.error ?? e.message)
+            : 'failed',
+      );
+      return null;
+    } finally {
+      setCheckBusy(false);
+    }
+  }, []);
+
   return {
+    sort,
+    sortBy: (key: string) => setSort((current) => nextGridSort(current, key)),
+    adjusted,
+    adjust,
     filters,
     setFilters,
     report,

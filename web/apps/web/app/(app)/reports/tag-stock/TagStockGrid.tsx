@@ -1,5 +1,5 @@
 'use client';
-import { formatDesktopDate } from '@datacare/core';
+import { formatDesktopDate, type GridSort } from '@datacare/core';
 import type { RefObject } from 'react';
 import type { TagStockColumn, TagStockRow } from './types';
 
@@ -30,12 +30,23 @@ export function footerTotals(
   return out;
 }
 
+export const isNumber = (c: TagStockColumn | undefined): boolean =>
+  c?.kind === 'int' || c?.kind === 'wt' || c?.kind === 'amt';
+
+/** The arrow of the sorted column. */
+export const sortMark = (sort: GridSort | null | undefined, key: string): string =>
+  sort?.key === key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : '';
+export const ariaSort = (sort: GridSort | null | undefined, key: string) =>
+  sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined;
+
 export function TagStockGrid({
   columns,
   rows,
   selected,
   onSelect,
   onOpen,
+  sort,
+  onSort,
   gridRef,
   testId = 'tag-stock-grid',
 }: {
@@ -45,12 +56,15 @@ export function TagStockGrid({
   onSelect: (i: number) => void;
   /** Double click on a row: the desktop opens the row's voucher (RP_TAG.cs:8917). */
   onOpen?: (i: number) => void;
+  sort?: GridSort | null;
+  /** A click on a column heading sorts by it (RP_TAG.cs:2430-2437 leaves the grid's sorting on). */
+  onSort: (key: string) => void;
   gridRef: RefObject<HTMLDivElement | null>;
   /** The data checks show their own grid under another id, so a case reads the right one. */
   testId?: string;
 }) {
   const totals = footerTotals(columns, rows);
-  const num = (c: TagStockColumn) => c.kind === 'int' || c.kind === 'wt' || c.kind === 'amt';
+  const num = isNumber;
   return (
     <div
       className="panel"
@@ -63,8 +77,15 @@ export function TagStockGrid({
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key} className={num(c) ? 'num' : undefined}>
+              <th
+                key={c.key}
+                className={num(c) ? 'num' : undefined}
+                aria-sort={ariaSort(sort, c.key)}
+                style={{ cursor: 'pointer' }}
+                onClick={() => onSort(c.key)}
+              >
                 {c.header}
+                {sortMark(sort, c.key)}
               </th>
             ))}
           </tr>

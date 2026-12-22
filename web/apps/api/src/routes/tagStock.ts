@@ -36,6 +36,8 @@ import {
   parseCheckKind,
   tagStockCheck,
 } from '../modules/reports/tagStockChecks.js';
+import { adjustCheck, readjustTag, type AdjustCheck } from '../modules/reports/tagStockAdjust.js';
+import { gridSortOf, sortedReport } from '../modules/reports/gridSortQuery.js';
 import { formatDesktopDate } from '@datacare/core';
 import {
   buildSummPrint,
@@ -56,8 +58,10 @@ import {
  *                                 summ-item, the Summ print (BtnSumm_Click), as an HTML page; kind=counter-summ or
  *                                 counter is the Counter print (BtnDelete_Click, CntrTagSumRpt / CntrTagStkRpt);
  *                                 kind=wt-change is "tag Wt Change" (TagWtChangSplit), which has no line in Lite
- *   GET /reports/tag-stock/checks List right: check=zero-tag-id or check=tag-less-twice, the two data checks of the
- *                                 desktop form's difference panel (RP_TAG.cs:10169, :3154)
+ *                                 The list, its CSV and its Excel file take sort=<column>&dir=asc|desc, a click on a
+ *                                 column heading; Print groups and sorts by its template, as Crystal does
+ *   GET /reports/tag-stock/checks List right: the data checks of the desktop form's difference panel
+ *   POST /reports/tag-stock/adjust Edit right: the panel's Adjust (check=) and F1 in TagNo (tagNo=)
  */
 export interface TagStockRouteHelpers {
   prisma: any;
@@ -78,6 +82,21 @@ export interface TagStockRouteHelpers {
   /** Whether the user may open the form (the voucher zoom checks the target menu's View right). */
   mayRead: (req: FastifyRequest, form: string) => Promise<boolean>;
 }
+
+const NUMBER_KINDS: ReadonlySet<string> = new Set(['int', 'wt', 'amt']);
+
+/** One repair: a check of the difference panel, or the tag of the TagNo box. */
+const adjustBodySchema = {
+  body: {
+    type: 'object',
+    additionalProperties: false,
+    oneOf: [{ required: ['check'] }, { required: ['tagNo'] }],
+    properties: {
+      check: { type: 'string', enum: ['tag-id-diff', 'tag-not-in-detail'] },
+      tagNo: { type: 'string', minLength: 1, maxLength: 15, pattern: '\\S' },
+    },
+  },
+} as const;
 
 const xlsxColumn = (c: TagStockColumn): XlsxColumn => ({
   header: c.header,
@@ -107,7 +126,8 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
 
   const resolve = async (req: FastifyRequest): Promise<TagStockReport> => {
     const s = scopeOf(req);
-    const { tab, filters } = parseTagStockQuery((req.query ?? {}) as Record<string, unknown>);
+    const { sort, dir, ...query } = (req.query ?? {}) as Record<string, unknown>;
+    const { tab, filters } = parseTagStockQuery(query);
     // MsDesignHelp = CO_SET_NEW.DESIGN_HELP, Y sorts by design number (RP_TAG.cs:3989-3996; MS_OPNCOMP.cs:978).
     const set: Array<{ help: string | null }> = await withTxBudget(
       prisma,
@@ -121,12 +141,19 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
         ),
     );
     if (set[0]?.help?.trim() === 'Y') filters.designHelp = true;
-    return tagStockReport(
+    const report = await tagStockReport(
       prisma,
       s.tenantId,
       { CO_CODE: s.coCode, LC_CODE: s.lcCode, CO_YEAR: s.coYear },
       tab,
       filters,
+    );
+    const order = gridSortOf(sort, dir, report.columns);
+    if (order === undefined) throw new TagStockValidationError('sort must be a column of the list');
+    return sortedReport(
+      report,
+      order,
+      report.columns.some((c) => c.key === order?.key && NUMBER_KINDS.has(c.kind)),
     );
   };
   const fail = (reply: FastifyReply, error: unknown): boolean => {
@@ -210,7 +237,7 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
         const { check, ...rest } = (req.query ?? {}) as Record<string, unknown>;
         const kind = parseCheckKind(check);
         const s = scopeOf(req);
-        const { filters } = parseTagStockQuery(rest);
+        const { tab, filters } = parseTagStockQuery(rest);
         return reply.send(
           await tagStockCheck(
             prisma,
@@ -218,12 +245,31 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
             { CO_CODE: s.coCode, LC_CODE: s.lcCode, CO_YEAR: s.coYear },
             kind,
             filters,
+            rest.tab ? tab : undefined,
           ),
         );
       } catch (error) {
         if (fail(reply, error)) return reply;
         throw error;
       }
+    },
+  );
+
+  // BtnAdjust_Click (RP_TAG.cs:9746-9857) and F1 in TagNo (:10669-10692). The desktop checks no right here; a change
+  // of saved vouchers needs the form's Edit right on the web (routePolicy.ts).
+  app.post(
+    '/reports/tag-stock/adjust',
+    { ...auth, schema: adjustBodySchema } as any,
+    async (req, reply) => {
+      if (!guard(req, reply, 'update')) return;
+      const body = req.body as { check?: AdjustCheck; tagNo?: string };
+      const s = scopeOf(req);
+      const at = { coCode: s.coCode, lcCode: s.lcCode };
+      return reply.send(
+        body.check
+          ? await adjustCheck(prisma, s.tenantId, at, body.check)
+          : await readjustTag(prisma, s.tenantId, at, String(body.tagNo).trim().toUpperCase()),
+      );
     },
   );
 

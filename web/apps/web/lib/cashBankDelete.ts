@@ -8,16 +8,9 @@ import type { VoucherIdentity } from '../components/VoucherList';
  * The Cash/Bank Delete in the desktop's order (TR_CASH.cs:3207-3215): the Lock Date, then the delete right, and only then
  * "Are You Sure To Delete This Voucher now?". The loaded voucher's own facts come from the voucher read (the Lock Date and
  * the voucher's USER_DELETE flag, as DISPLAY_DATA loads them, :2765-2766); the right is the session's USER_SET.FRM_DELETE
- * for the form (`UserDelete`, :2384). The route decides again on the request: this only says the desktop's words first.
- */
-export const useCashBankDelete = (kind: 'receipt' | 'payment', endpoint: string, book: string) =>
-  useVoucherDelete(
-    kind === 'receipt' ? 'Cash / Bank/Receipt' : 'Cash / Bank/Payment',
-    endpoint,
-    book,
-  );
-
-/** The same order on any form whose delete reads these three facts; Contra Entry: TR_CONTRA.cs:2951-2959. */
+ * for the form (`UserDelete`, :2384), each of the four menus under its own. The route decides again on the request: this only says the desktop's words first.
+ *
+ * On any form whose delete reads these three facts; Contra Entry: TR_CONTRA.cs:2951-2959. */
 export function useVoucherDelete(form: string, endpoint: string, book: string) {
   const { canDelete } = useFormRights(form);
 

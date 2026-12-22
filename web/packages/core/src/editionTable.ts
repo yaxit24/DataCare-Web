@@ -263,9 +263,13 @@ export const ROUTE_EDITION: Readonly<Record<string, EditionTier>> = Object.freez
 
 export const FORM_EDITION: Readonly<Record<string, EditionTier>> = Object.freeze({
   'Cash / Bank/Account Opening Bal': 'L',
+  'Cash / Bank/Bank Payment': 'L',
+  'Cash / Bank/Bank Received': 'L',
   'Cash / Bank/Bank Reconciliation': 'S',
   'Cash / Bank/Bill-to-Bill Settle': 'S',
   'Cash / Bank/Card / UPI Receipt': 'P',
+  'Cash / Bank/Cash Payment': 'L',
+  'Cash / Bank/Cash Received': 'L',
   'Cash / Bank/Contra': 'L',
   'Cash / Bank/Daily Rate': 'L',
   'Cash / Bank/Digital Gold Book': 'E',
@@ -275,9 +279,7 @@ export const FORM_EDITION: Readonly<Record<string, EditionTier>> = Object.freeze
   'Cash / Bank/Ledger Adjustment': 'A',
   'Cash / Bank/Location Amount Transfer': 'E',
   'Cash / Bank/Multi-Party Receipt': 'L',
-  'Cash / Bank/Payment': 'L',
   'Cash / Bank/Rate Cut (price fixing)': 'B',
-  'Cash / Bank/Receipt': 'L',
   'Cash / Bank/Reminders': 'B',
   'Cash / Bank/VP Adjustment': 'S',
   'Company/Balance TrFr': 'L',

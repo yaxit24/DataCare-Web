@@ -147,7 +147,13 @@ const CHARGES_AC = 'BCHG';
       LOGIN,
       await hashPassword(PASSWORD),
     );
-    for (const subMenu of ['Cash Received', 'Cash Payment', 'Multi-Party Receipt']) {
+    for (const subMenu of [
+      'Cash Received',
+      'Cash Payment',
+      'Bank Received',
+      'Bank Payment',
+      'Multi-Party Receipt',
+    ]) {
       await exec(
         `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
          VALUES($1,'01','01',$2,'Transaction',$3,'Y','Y','Y','Y')`,

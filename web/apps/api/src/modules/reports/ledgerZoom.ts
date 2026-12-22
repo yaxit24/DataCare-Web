@@ -37,15 +37,15 @@ export const LEDGER_ZOOM_TARGETS: Readonly<Record<string, ZoomTarget>> = {
   // :10931-10936 (TR_TAG_CAN in its transfer mode)
   'TAG TRFR': { path: '/txn/tag-transfer', query: {}, form: 'Inventory/Tag Transfer' },
   // :10746-10773: the four TR_CASH books. Bank Received and Bank Payment are the receipt and payment screens in bank
-  // mode (lib/financeBooks.ts, MDI_FORM.cs:8052-8099); each screen's right covers both of its menus (formCatalog).
-  'CASH REC': { path: '/txn/receipt', query: {}, form: 'Cash / Bank/Receipt' },
-  'CASH PAY': { path: '/txn/payment', query: {}, form: 'Cash / Bank/Payment' },
-  'BANK REC': { path: '/txn/receipt', query: { mode: 'BANK' }, form: 'Cash / Bank/Receipt' },
-  'BANK PAY': { path: '/txn/payment', query: { mode: 'BANK' }, form: 'Cash / Bank/Payment' },
+  // mode (lib/financeBooks.ts, MDI_FORM.cs:8052-8099); each menu has its own right (cashBankRights.ts).
+  'CASH REC': { path: '/txn/receipt', query: {}, form: 'Cash / Bank/Cash Received' },
+  'CASH PAY': { path: '/txn/payment', query: {}, form: 'Cash / Bank/Cash Payment' },
+  'BANK REC': { path: '/txn/receipt', query: { mode: 'BANK' }, form: 'Cash / Bank/Bank Received' },
+  'BANK PAY': { path: '/txn/payment', query: { mode: 'BANK' }, form: 'Cash / Bank/Bank Payment' },
   // The receipt and payment books a new web company gets (seedCompany RCT / PAY) are TR_CASH books under the MAIN_BOOK
   // names RECEIPT / PAYMENT (lib/financeBooks.ts), so their rows open the same screens.
-  RECEIPT: { path: '/txn/receipt', query: {}, form: 'Cash / Bank/Receipt' },
-  PAYMENT: { path: '/txn/payment', query: {}, form: 'Cash / Bank/Payment' },
+  RECEIPT: { path: '/txn/receipt', query: {}, form: 'Cash / Bank/Cash Received' },
+  PAYMENT: { path: '/txn/payment', query: {}, form: 'Cash / Bank/Cash Payment' },
   // :10781-10787
   CONTRA: { path: '/txn/contra', query: {}, form: 'Cash / Bank/Contra' },
   // :10774-10780: TR_WH_SALE opens both; the web serves the two scopes on their own pages and rights (Rate Cut is
