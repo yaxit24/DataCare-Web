@@ -855,7 +855,8 @@ export function purchaseReturnInputFromBody(
     acCode: String(b.acCode ?? ''),
     acName: textOf(b.acName),
     billNo: textOf(b.billNo),
-    origVchNo: b.origVchNo as string | number | undefined,
+    // A read answers '' for a return without an original; it means none on the way back too.
+    origVchNo: b.origVchNo === '' ? undefined : (b.origVchNo as string | number | undefined),
     origBook: textOf(b.origBook),
     origYear: textOf(b.origYear),
     vchDate: textOf(b.vchDate),

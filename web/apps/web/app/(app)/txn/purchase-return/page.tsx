@@ -589,7 +589,7 @@ export default function PurchaseReturnPage() {
               <label>Bill No</label>
               <input
                 ref={billNoRef}
-                maxLength={30}
+                maxLength={20}
                 value={billNo}
                 onChange={(e) => setBillNo(e.target.value)}
                 onKeyDown={(e) => {

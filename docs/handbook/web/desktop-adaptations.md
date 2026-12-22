@@ -724,13 +724,34 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Tagged Purchase Rtn (B218).** The tag help lists tags in stock (`TR_KR_ISU.cs:3318-3330`); Purc Bill is optional, and
   a tag returned without it is taken from stock. The pick fills the row from the tag's karigar columns, as the PURC
   RETURN branch does (`:3398-3431`): Oth Wt, Net, Touch, West %, Fine, Oth Amt from KR_*, L Type from LBR_TYPE, L Rate
-  and L Amt from KR_LBR_RATE / KR_LBR_AMT, and the counter (`:3408`); the rate is left to the operator. L Type, L Amt and
-  Oth Amt are in the row's extra fields. The stock-out row copies the counter, stock date, labour rate, wastage,
+  and L Amt from KR_LBR_RATE / KR_LBR_AMT, and the counter (`:3408`); ItAmt is KR_COST or
+  ITM_MRP when the tag has an MRP, else ITM_AMT (`:3433-3446`), and the rate is left to the operator. The stock-out row copies the counter, stock date, labour rate, wastage,
   design, size and ghat % of the line (Purc_Rtn_Stk, `Ac_Stock.cs:331`).
-- **Purchase Rtn card account (B42).** TR_KR_ISU keeps the card's own account in `PR_DATA.CARD_AC` (row 6 of the totals
-  grid, `:5082`), which Purc_Rtn_Ledr legs 18/19 and Purc_Rtn_Rojmel row 07 read (`Ac_Ledr.cs:540-542`,
-  `Ac_Rojmel.cs:785`). The web screen has one bank field for cheque and card, so the writer stores it as `CARD_AC` when
-  a card amount is typed (an API caller may send `cardAc`); the legs are then the desktop's.
+- **Purchase Rtn card account (B42).** The totals panel has the card's own account, as row 6 of the totals grid
+  (`TR_KR_ISU.cs:5023`, `:6289-6305`), stored in `PR_DATA.CARD_AC`, which Purc_Rtn_Ledr legs 18/19 and Purc_Rtn_Rojmel
+  row 07 read. An API request that sends a card amount with only `bankAc` still stores that account as `CARD_AC`.
+
+### Purchase Rtn screen (PRT rows of `docs/parity/functions/purchase-return.md`)
+
+- **Row figures.** Each cell is worked out as it is typed by core `purchaseReturnRowTotal` (CommPassTotal,
+  `TR_KR_ISU.cs:3850-4075`), and the save stores the cells as they stand. The desktop also works a typed ItAmt or NetAmt
+  back when the cursor only walks through the cell; the web does it when the cell is typed, so walking a row never moves
+  a rounded rate.
+- **Refusals the desktop does not have (safer).** A return with no line is refused (PRT-141: the desktop saves nothing,
+  or empties a reopened voucher). A cheque or card amount without its account is refused (PRT-146: the desktop posts a
+  leg with a blank account). An item group without a purchase account is refused on every book (PRT-147: the desktop
+  drops the purchase leg on an A book). An edit is refused when the stored date is locked, not only the date on the
+  screen (PRT-212).
+- **Voucher number.** The server gives the number at the save; the double click that lets the desktop operator type an
+  own number for a new voucher (PRT-225, `:5629-5631`) is not offered, because two operators could take the same one.
+  When the number shown was taken meanwhile the screen says so with the desktop's text.
+- **Per-voucher edit right (PRT-235).** `USER_UPDATE` 'Y' on one voucher (`:4926`) is set only by an Enterprise screen;
+  the Lite web does not read it on a return.
+- **New account (PRT-009).** The desktop opens Account Master from the party help (`:5832-5850`); the web has a "New
+  account" link beside the supplier that opens Account Master in a new tab, so the bill being typed is kept.
+- **Web extras.** Inter-state shows what the supplier's GST type gives and cannot be typed; "+ Add line", the row's
+  delete button and the "All columns" switch are web additions, and a row that is not saved (no item, or no weight and
+  no amount, `:5090`) is named after the save, where the desktop leaves it out without a word.
 
 ### Purchase tag grid (WP-T1G, G200)
 
