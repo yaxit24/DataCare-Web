@@ -51,7 +51,7 @@ const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenan
 
 /**
  * The module's own customer. The feature shards run several modules against one company, and the shared sale writer
- * applies the party's cumulative cash limit (CO_SET.CASH_LIMIT, 200,000 in the fixture company; TR_SALE.cs:14978-14988): the earlier
+ * applies the party's cumulative cash limit (CO_SET.CASH_LIMIT, blank = 200,000; TR_SALE.cs:14978-14988): the earlier
  * modules' cash on the catalogue party would refuse these bills. Same group and GST type as the catalogue party.
  */
 const HM_PARTY = { code: 'E2EHMS', name: 'E2E HALLMARK CUSTOMER' };
@@ -379,7 +379,7 @@ export const hallmarkSale = {
       'refusal.cash-limit',
       'T06',
       'refusal',
-      'TR_SALE.cs:14978-14988 (shared writer): cash on a party above CO_SET.CASH_LIMIT (200,000 in the fixture company) refuses the save with the desktop text; the cash party 00045 is exempt',
+      'TR_SALE.cs:14978-14988 (shared writer): cash on a party above CO_SET.CASH_LIMIT (blank = 200,000) refuses the save with the desktop text; the cash party 00045 is exempt',
       async (ctx) => {
         const party = await ensureParty(ctx, { code: 'E2EHML', name: 'E2E HALLMARK CASH LIMIT' });
         const page = await newBill(ctx, undefined, party.code);

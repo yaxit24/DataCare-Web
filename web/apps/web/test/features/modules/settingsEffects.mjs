@@ -190,7 +190,7 @@ export const settingsEffects = {
           // Accepted: does every later sale still work?
           const { response: sale } = await sell(page);
           saleAfter = sale.status();
-          await mustSet(page, 'CO_SET.CASH_LIMIT', '200000');
+          await mustSet(page, 'CO_SET.CASH_LIMIT', '');
         }
         assert(
           refused,
@@ -357,7 +357,7 @@ export const settingsEffects = {
             database: { before, after: before },
           };
         } finally {
-          await mustSet(page, 'CO_SET.CASH_LIMIT', '200000');
+          await mustSet(page, 'CO_SET.CASH_LIMIT', '');
         }
       },
     ),

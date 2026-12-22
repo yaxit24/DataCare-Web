@@ -343,6 +343,9 @@ export const cashBank = {
           ]);
           assert.equal(saved.status(), 200, await saved.text());
         };
+        const [own] = await ctx.rows(
+          `SELECT coalesce("CASH_LIMIT"::text,'') v FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
         await setLimit(String(limit));
         try {
           await openForm(page, '/txn/receipt');
@@ -366,7 +369,7 @@ export const cashBank = {
             database: { cashRowsBefore: before[0].n, cashRowsAfter: after[0].n },
           };
         } finally {
-          await setLimit('200000');
+          await setLimit(own.v);
         }
       },
     ),
