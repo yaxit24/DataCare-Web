@@ -308,6 +308,9 @@ export {
   wholesaleReceiveLine,
   wholesaleGridTotals,
   wholesaleBand,
+  wholesaleGrossFromPieces,
+  wholesaleLessWeight,
+  wholesaleRateFromAmount,
 } from './wholesaleLine.js';
 export {
   commPassTotalIdtl,

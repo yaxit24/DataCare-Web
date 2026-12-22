@@ -122,6 +122,7 @@ export function rateCutBillHtml(
   const side = (amount: number) => (amount > 0 ? 'Dr' : amount < 0 ? 'Cr' : 'Dr');
   const fineSide = (fine: number) => (fine > 0 ? 'Cr' : 'Dr');
   const b = context.balances;
+  const silverWt = (value: unknown) => Number(value ?? 0).toFixed(b?.silverDigits ?? 3);
   const balance = (label: string, value: number, format: (x: unknown) => string, s: string) =>
     `<tr><td>${esc(label)}</td><td class="r">${format(Math.abs(value))}</td><td>${s}</td></tr>`;
   const body = `<div style="display:flex;justify-content:space-between">
@@ -157,8 +158,8 @@ export function rateCutBillHtml(
         ${balance('Closing Bal :', b.closing.amount, money, side(b.closing.amount))}
         ${balance('OppningGold :', b.opening.gold, wt, fineSide(b.opening.gold))}
         ${balance('Closing Gold :', b.closing.gold, wt, fineSide(b.closing.gold))}
-        ${balance('Oppning Silver :', b.opening.silver, wt, fineSide(b.opening.silver))}
-        ${balance('Closing Silver :', b.closing.silver, wt, fineSide(b.closing.silver))}
+        ${balance('Oppning Silver :', b.opening.silver, silverWt, fineSide(b.opening.silver))}
+        ${balance('Closing Silver :', b.closing.silver, silverWt, fineSide(b.closing.silver))}
       </tbody></table>`
         : ''
     }

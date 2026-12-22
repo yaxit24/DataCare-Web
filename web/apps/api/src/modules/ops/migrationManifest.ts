@@ -359,6 +359,11 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     checksum: '7f969f8ea8013147e895bf017e5e075b5121f9f04112c6c941d5d3dac41f7bbd',
   },
   {
+    // WHS-305: the Wh Sales issue grid's FixWst% (TR_WH_SALE.cs:13081, Ac_Image.cs:8711).
+    name: '20261222120000_rate_cut_isu_fix_west_prc',
+    checksum: '72d6fdeb68003acb78150522c0470d6b5fd5a45809e423474352a19360a4ef20',
+  },
+  {
     // CRC-088, CPY-085: the day book's cash row names the party in AC_CODE (Ac_Rojmel.cs:181, :187).
     name: '20261222130000_cash_day_book_party',
     checksum: '745b2db99258731607f0e418a4a09eba145736c324268004a699afe316c9a806',

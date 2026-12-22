@@ -1,0 +1,264 @@
+import type { WholesaleLineResult } from '@datacare/core';
+import type { GridColumnSetup } from './gridColumnSetup';
+import { money, type LineField, type VoucherLine } from './wholesaleVoucher';
+
+/**
+ * The columns of the Wh Sales grids and the company's setup of them (COL_MAST `WH_ISU`, TR_WH_SALE.cs:8228-8245, and
+ * `WH_REC`, :6260-6275): a column with YES_NO 'N' is not shown, any other takes its COL_NEW_NAME as the header, and
+ * COL_RPT 'Y' starts a new row with the value of the row above (:8375-8390, :6330-6342).
+ */
+export type Side = 'issue' | 'receive';
+
+export type Column =
+  | { kind: 'index' }
+  | { kind: 'tag' }
+  | { kind: 'item' }
+  | { kind: 'input'; field: LineField; label: string; width?: number; text?: boolean }
+  | {
+      kind: 'computed';
+      label: string;
+      testId: string;
+      value: (result: WholesaleLineResult) => string;
+    }
+  /** A worked-out figure that may be typed over; the typed one is taken on leaving the cell. */
+  | { kind: 'fine' | 'itemAmount' }
+  | { kind: 'rate'; label: string }
+  | { kind: 'rateType' }
+  | { kind: 'lbrType'; label: string }
+  | { kind: 'labour'; label: string }
+  | { kind: 'otherFine' }
+  | { kind: 'ghat' }
+  | { kind: 'detail' }
+  | { kind: 'remove' };
+
+const num = (field: LineField, label: string, width = 78): Column => ({
+  kind: 'input',
+  field,
+  label,
+  width,
+});
+const txt = (field: LineField, label: string, width = 96): Column => ({
+  kind: 'input',
+  field,
+  label,
+  width,
+  text: true,
+});
+const fineCell: Column = { kind: 'fine' };
+const itemAmountCell: Column = { kind: 'itemAmount' };
+const netAmountCell: Column = {
+  kind: 'computed',
+  label: 'NetAmt',
+  testId: 'net-amount',
+  value: (r) => money(r.netAmount),
+};
+
+/** Issue grid `MSG`, in the desktop's column order (TR_WH_SALE.cs:7987-8182). */
+export const ISSUE_BASE: Column[] = [
+  { kind: 'index' },
+  { kind: 'tag' },
+  { kind: 'item' },
+  num('pcs', 'Pcs', 56),
+  num('pieceWt', 'PsWt', 64),
+  num('grossWt', 'GrWt'),
+  num('othWt', 'OthWt'),
+  num('netWt', 'NetWt'),
+  num('touch', 'Touch', 64),
+  num('westPct', 'West%', 64),
+  num('fixWestPct', 'FixWst%', 64),
+  fineCell,
+  { kind: 'rate', label: 'ItRate' },
+  { kind: 'rateType' },
+  itemAmountCell,
+  { kind: 'lbrType', label: 'LType' },
+  num('lbrRate', 'LbrRate'),
+  { kind: 'labour', label: 'LbrAmt' },
+  num('othAmt', 'OthAmt'),
+  netAmountCell,
+  { kind: 'detail' },
+];
+export const ISSUE_EXTENDED: Column[] = [
+  txt('itemName', 'ItName', 140),
+  txt('itemLot', 'ItmLot'),
+  txt('lotNo', 'LotNo'),
+  txt('tblCode', 'Counter', 64),
+  txt('designNo', 'Design'),
+  txt('itemSize', 'Size', 56),
+  txt('hallmarkId', 'HuId'),
+  txt('karigarName', 'KrName', 64),
+  txt('prCode', 'PrCode', 64),
+  txt('itemStyle', 'Style', 72),
+  txt('itemColor', 'Color', 72),
+  num('bagWt', 'BagWt', 64),
+  num('bagTot', 'BagTot', 64),
+  num('ghtPct', 'Ght%', 64),
+  { kind: 'ghat' },
+  num('lessTouch', 'LTouch', 64),
+  num('lessWt', 'LessWt'),
+  num('hallmarkFine', 'HmFine'),
+  num('lbrPrc', 'Lbr%', 64),
+  num('convRate', 'ConRate'),
+  num('convPct', 'Con%', 64),
+  num('otherRate', 'ORate'),
+  { kind: 'otherFine' },
+  num('mrp', 'Mrp'),
+  num('tagCost', 'TagCost'),
+  num('taxPct', 'Tax%', 56),
+  num('silverFine', 'SlvrFine'),
+  num('tagGrossWt', 'TagGwt'),
+  num('tagNetWt', 'TagNwt'),
+  num('mcxRate', 'McxRate'),
+  num('adjustWt', 'AdjWt'),
+  txt('issueLcCode', 'IsuLc', 48),
+  txt('issueYear', 'IsuYear'),
+  txt('issueBook', 'IsuBook', 64),
+  txt('issueNo', 'OrdNo', 72),
+  num('issueSrno', 'IsuSr', 56),
+];
+
+/** Receive grid `MSG_PR` (TR_WH_SALE.cs:6154-6253): no tags, and the ghat is a typed weight. */
+export const RECEIVE_BASE: Column[] = [
+  { kind: 'index' },
+  { kind: 'item' },
+  num('pcs', 'Pcs', 56),
+  num('grossWt', 'GrWt'),
+  num('othWt', 'OthWt'),
+  num('netWt', 'NetWt'),
+  num('ghtWt', 'GhtWt'),
+  num('touch', 'Touch', 64),
+  num('westPct', 'West%', 64),
+  num('lessTouch', 'LTouch', 64),
+  fineCell,
+  { kind: 'rate', label: 'Rate' },
+  { kind: 'rateType' },
+  itemAmountCell,
+  { kind: 'lbrType', label: 'Ltype' },
+  num('lbrRate', 'LRate'),
+  { kind: 'labour', label: 'LAmt' },
+  num('othAmt', 'OthAmt'),
+  netAmountCell,
+];
+export const RECEIVE_EXTENDED: Column[] = [
+  txt('itemName', 'ItName', 140),
+  txt('itemLot', 'ItmLot'),
+  txt('lotNo', 'LotNo'),
+  txt('tblCode', 'Counter', 64),
+  txt('designNo', 'Design'),
+  num('bagWt', 'BagWt', 64),
+  num('pieceWt', 'PsWt', 64),
+  num('lbrPrc', 'Lbr%', 64),
+  txt('prCode', 'PrCode', 64),
+  num('convRate', 'ConRate'),
+  num('convPct', 'Con%', 64),
+  num('otherRate', 'ORate'),
+  { kind: 'otherFine' },
+  num('mrp', 'Mrp'),
+  num('taxPct', 'TaxPrc', 56),
+  num('silverFine', 'SlvFine'),
+  num('tagCost', 'TagCost'),
+  num('tagNetWt', 'TagNwt'),
+  num('mcxRate', 'McxRate'),
+  num('adjustWt', 'AdjWt'),
+  txt('issueLcCode', 'IsuLc', 48),
+  txt('issueYear', 'IsuYear'),
+  txt('issueBook', 'IsuBook', 64),
+  txt('issueNo', 'IsuNo', 72),
+  num('issueSrno', 'IsuSr', 56),
+];
+
+export const LABOUR_OPTIONS: Array<[string, string]> = [
+  ['', '—'],
+  ['G', 'Gross'],
+  ['N', 'Net'],
+  ['K', 'Kg'],
+  ['P', 'Pcs'],
+];
+export const RATE_OPTIONS: Array<[string, string]> = [
+  ['', 'Item'],
+  ['G', '1 g'],
+  ['1', '10 g'],
+  ['K', 'Kg'],
+  ['P', 'Pc'],
+];
+
+/** The desktop's name of a column, by which COL_MAST knows it. */
+export function columnName(column: Column): string {
+  switch (column.kind) {
+    case 'index':
+      return 'Sr';
+    case 'tag':
+      return 'TagNo';
+    case 'item':
+      return 'ItCode';
+    case 'fine':
+      return 'Fine';
+    case 'itemAmount':
+      return 'ItAmt';
+    case 'rateType':
+      return 'Per';
+    case 'otherFine':
+      return 'OFine';
+    case 'ghat':
+      return 'GhtWt';
+    case 'detail':
+      return 'Detail';
+    case 'remove':
+      return '';
+    default:
+      return column.label;
+  }
+}
+
+export interface GridSetupRow extends GridColumnSetup {
+  repeat: boolean;
+}
+
+/** The web's own cells, which COL_MAST does not know. */
+const ALWAYS = new Set(['SR', 'PER', 'DETAIL', '']);
+
+export function shownColumns(columns: Column[], setup: readonly GridSetupRow[]): Column[] {
+  return columns.filter((column) => {
+    const name = columnName(column).toUpperCase();
+    return ALWAYS.has(name) || !setup.find((row) => row.name === name)?.hidden;
+  });
+}
+
+/** Tour Sales is its own form without these two (TR_TOUR_SALE). */
+export const WH_SALE_ONLY = new Set([
+  'PsWt',
+  'FixWst%',
+  'Style',
+  'Color',
+  'BagWt',
+  'BagTot',
+  'LTouch',
+  'Lbr%',
+]);
+
+export function columnTitle(column: Column, setup: readonly GridSetupRow[]): string {
+  const name = columnName(column);
+  return setup.find((row) => row.name === name.toUpperCase())?.caption || name;
+}
+
+const FIELD_OF_KIND: Partial<Record<Column['kind'], LineField>> = {
+  tag: 'tagNo',
+  item: 'itCode',
+  rate: 'rate',
+  lbrType: 'lbrType',
+  labour: 'lbrAmt',
+  otherFine: 'otherFine',
+  ghat: 'ghtWt',
+};
+
+/** The cells a new row takes from the row above. */
+export function repeatedFields(
+  columns: Column[],
+  setup: readonly GridSetupRow[],
+): Array<keyof VoucherLine> {
+  const names = new Set(setup.filter((row) => row.repeat && !row.hidden).map((row) => row.name));
+  return columns.flatMap((column) => {
+    if (!names.has(columnName(column).toUpperCase())) return [];
+    const field = column.kind === 'input' ? column.field : FIELD_OF_KIND[column.kind];
+    return field ? [field] : [];
+  });
+}
