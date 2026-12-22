@@ -89,6 +89,8 @@ export function lineFromTag(
     hallmarkId4Wt: cell(row.HM_ID4_WT),
     pickedItCode: cell(row.IT_CODE),
     ghtPct: cell(row.ITM_GHT_PRC),
+    // A ghat weight without a percent (:10655-10656); the tag's fine counts it.
+    ghtWt: n(cell(row.ITM_GHT_PRC)) === 0 && Number(row.ITM_GHT_WT) ? cell(row.ITM_GHT_WT) : '',
     touch: cell(row.ITM_TOUCH),
     westPct: cell(row.ITM_WEST_PRC),
     // An unrecognised basis is left to the company's, as the server's tag defaults leave it.
@@ -115,6 +117,11 @@ export function lineFromTag(
     line.westPct = headerWest;
     line.storedFine = '';
     line.storedFineKey = '';
+    // :10690 leaves the ghat out of that fine, and it stands until a weight or purity moves.
+    if (n(line.ghtPct) !== 0 || n(line.ghtWt) !== 0) {
+      line.storedFine = String(round((n(line.netWt) * (n(line.touch) + n(headerWest))) / 100, 3));
+      line.storedFineKey = fineKey(line, 'issue');
+    }
   }
   return line;
 }

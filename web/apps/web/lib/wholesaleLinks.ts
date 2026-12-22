@@ -105,7 +105,7 @@ export function withIssueRef(line: VoucherLine, ref: IssueRef): VoucherLine {
  * stones (:10113-10148) under the row's own col 62.
  */
 export function lineFromApproval(row: Row): VoucherLine {
-  return withIssueRef(lineFromTag(row), {
+  return withIssueRef(lineFromTag({ ...row, ITM_GHT_WT: 0 }), {
     year: String(row.isuYear ?? ''),
     book: String(row.isuBook ?? ''),
     no: String(row.isuNo ?? ''),

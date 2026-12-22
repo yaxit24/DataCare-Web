@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { commitSettleField, setSettleField, type SettleField } from '../lib/wholesaleSettle';
 import {
   itemRatePlaces,
+  lineFromTag,
   lineWithItem,
   spareLine,
   withTypedFine,
@@ -25,6 +26,7 @@ import {
   previewVoucher,
   voucherFromSaved,
   wholesaleSettings,
+  withoutHiddenCells,
   type VoucherState,
 } from '../lib/wholesaleVoucher';
 
@@ -150,6 +152,35 @@ describe('cells typed on the grid', () => {
     expect([itemRatePlaces('2', false), itemRatePlaces(5, false), itemRatePlaces(0, true)]).toEqual(
       [2, 0, 2],
     );
+  });
+});
+
+describe('V15-01: a tag with a ghat weight and no percent (TR_WH_SALE.cs:10653-10692)', () => {
+  const tag = {
+    code: 'T1',
+    IT_CODE: 'LR916',
+    ITM_GWT: 10,
+    ITM_NWT: 9.4,
+    ITM_GHT_PRC: 0,
+    ITM_GHT_WT: 0.1,
+    ITM_TOUCH: 92,
+    ITM_FINE: 8.74,
+    source: 'BAR_DETL',
+  };
+  it('keeps the tag fine while GhtWt shows, and drops both when the walk blanks it', () => {
+    const line = lineFromTag(tag);
+    expect(linePayload(line, 'issue')).toMatchObject({ ghtWt: 0.1, fine: 8.74 });
+    const walked = withoutHiddenCells(line, new Set(['GHT%', 'GHTWT']), settings);
+    const sent = linePayload(walked, 'issue');
+    expect(sent).toMatchObject({ ghtPct: 0 });
+    expect([sent.ghtWt, sent.fine]).toEqual([undefined, undefined]);
+    const view = previewVoucher({ ...opened(), issued: [walked] }, settings);
+    // 9.4 × 92 / 100
+    expect(view.issued.lines[0]!.fine).toBe(8.648);
+  });
+  it('a header West % leaves the ghat out of the fine (:10690)', () => {
+    // 9.4 × (92 + 1) / 100
+    expect(linePayload(lineFromTag(tag, blankLine(), '1'), 'issue').fine).toBe(8.742);
   });
 });
 

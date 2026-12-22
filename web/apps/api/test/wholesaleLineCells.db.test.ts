@@ -325,9 +325,7 @@ const DAY = `${startYear}-06-15`;
           tagNo: 'CELL0004',
           grossWt: 10,
           touch: 92,
-          details: [
-            { itCode: 'RUBY', pcs: 3, grossWt: 0.5, conPct: 100, rateType: 'P', rate: 100 },
-          ],
+          details: [{ itCode: 'RUBY', pcs: 3, grossWt: 0.5, conPct: 1, rateType: 'P', rate: 100 }],
         },
       ],
     });
@@ -354,6 +352,51 @@ const DAY = `${startYear}-06-15`;
       expectedVersion: view.version,
     });
     expect([200, 400]).toContain(cleared.status);
+  });
+
+  it('V15-01: a tag whose hidden GhtWt is walked blank has its fine worked out again without it (:8418, :9336-9373)', async () => {
+    const hide = (yes: string) =>
+      exec(
+        `UPDATE "COL_MAST" SET "YES_NO"=$2 WHERE tenant_id=$1 AND "BOOK_NAME"='WH_ISU' AND "COL_NAME" IN ('Ght%','GhtWt')`,
+        tenantId,
+        yes,
+      );
+    // The tag's fine counts its ghat weight: (9.4 + 0.1) × 92 / 100 = 8.740.
+    const cells = { ITM_GHT_PRC: 0, ITM_GHT_WT: 0.1, ITM_FINE: 8.74 };
+    const saved = async (no: string) => {
+      const [line] = await query(
+        `SELECT "ITM_GHT_WT"::float8 ght,"ITM_FINE"::float8 fine FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+        no,
+      );
+      const [stock] = await query(
+        `SELECT "ITM_FINE"::float8 fine FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+        no,
+      );
+      const [head] = await query(
+        `SELECT "SL_FINE"::float8 fine FROM "RATE_CUT_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+        no,
+      );
+      const party = await query(
+        `SELECT "FINE_WT"::float8 fine FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2 AND "AC_CODE"='WHCUST' AND coalesce("FINE_WT",0)<>0`,
+        no,
+      );
+      return { ...line, stock: stock.fine, head: head.fine, party: party.map((row) => row.fine) };
+    };
+    await tag('CELL0005', cells, []);
+    const rows = (await call('GET', '/lookup/available-tags?q=CELL0005')).body;
+    expect(rows[0]).toMatchObject({ ITM_GHT_WT: 0.1, ITM_FINE: 8.74 });
+    // Shown: the row keeps the ghat and the tag's fine.
+    const shown = await saved(await save({ lines: [{ tagNo: 'CELL0005' }] }));
+    expect(shown).toEqual({ ght: 0.1, fine: 8.74, stock: 8.74, head: 8.74, party: [8.74] });
+    await hide('N');
+    try {
+      await tag('CELL0006', cells, []);
+      // 9.4 × 92 / 100 = 8.648, on the row, in stock, on the header and in the party's ledger.
+      const walked = await saved(await save({ lines: [{ tagNo: 'CELL0006' }] }));
+      expect(walked).toEqual({ ght: 0, fine: 8.648, stock: 8.648, head: 8.648, party: [8.648] });
+    } finally {
+      await hide('Y');
+    }
   });
 
   it('WHS-327, 328: received metal keeps its counter, BagWt and Lbr%', async () => {
