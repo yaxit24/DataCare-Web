@@ -21,6 +21,7 @@ import {
   fillIssue,
   isApi,
   issueLoosePiece,
+  karigarRows,
   label,
   openApproval,
   pick,
@@ -227,6 +228,33 @@ export const approvalReturn = {
           expected: { stock: [5, 7.5], received: 'Y' },
           database: { source },
           downstream: { stock },
+        };
+      },
+    ),
+    C(
+      'karigar.loose-piece-and-partial-return',
+      'T07',
+      'mutation',
+      'V17-02: KrNwt = GrWt - the karigar less weight, a cell of its own (NextDm TR_APR_ISU.cs:3975, :4071-4078, col 43 from KR_OTH_WT :5121), KrFine = KrNwt with no karigar touch (:4144-4155). A loose piece of 5 whose tag row has no karigar weight, issued at 6, saves 6 / 6; 4 of it taken back saves 4 / 4.',
+      async (ctx) => {
+        const issue = await issueLoosePiece(ctx, 5, '6');
+        const issued = await karigarRows(ctx, ISSUE_BOOK, issue.voucherNo);
+        assert.deepEqual(issued, [[6, 6, 6]], 'issue: GrWt, KrNwt, KrFine');
+        const page = await prepareReturn(ctx, issue);
+        await label(page, 'GrWt line 1').fill('4');
+        await label(page, 'GrWt line 1').press('Tab');
+        const response = await saveApproval(page, 'return');
+        assert.equal(response.status(), 201, await response.text());
+        const no = String((await response.json()).voucherNo);
+        const returned = await karigarRows(ctx, RETURN_BOOK, no);
+        assert.deepEqual(returned, [[4, 4, 4]], 'return: GrWt, KrNwt, KrFine');
+        const source = await approvalRows(ctx, ISSUE_BOOK, issue.voucherNo);
+        assert.equal(source[0].received, 'Y');
+        return {
+          observation: `issue ${issue.voucherNo} saved 6 / 6 / 6, return ${no} 4 / 4 / 4`,
+          expected: { issued: [6, 6, 6], returned: [4, 4, 4] },
+          database: { issued, returned },
+          downstream: { stock: await approvalStock(ctx, RETURN_BOOK, no) },
         };
       },
     ),
@@ -1077,7 +1105,28 @@ export const approvalReturn = {
           issue.tag,
         );
         assert.equal(Number(await label(page, 'NetWt line 1').inputValue()), 10);
-        return { observation: `picked ${issue.tag} from the help`, expected: 'row filled' };
+        // V17-03: the pick leaves the cursor in TagNo (TEXT_ENTRY.Focus, NextDm TR_APR_ISU.cs:4803); Enter there goes on
+        // to TagNo of a new row (:4924-4937).
+        const cursorOn = (name) =>
+          page.waitForFunction(
+            (want) => document.activeElement?.getAttribute('aria-label') === want,
+            name,
+            { timeout: 5000 },
+          );
+        await cursorOn('TagNo line 1');
+        await page.keyboard.press('Enter');
+        await cursorOn('TagNo line 2');
+        assert.equal(await label(page, 'TagNo line 1').inputValue(), issue.tag);
+        // Closed without a pick, the help gives the cursor back too.
+        await page.keyboard.type('NOSUCHTAG');
+        await page.keyboard.press('Enter');
+        await help.waitFor();
+        await page.keyboard.press('Escape');
+        await cursorOn('TagNo line 2');
+        return {
+          observation: `picked ${issue.tag} from the help; the cursor stayed in TagNo and Enter went to line 2`,
+          expected: 'row filled, cursor in TagNo, then TagNo of the next row',
+        };
       },
     ),
     C(

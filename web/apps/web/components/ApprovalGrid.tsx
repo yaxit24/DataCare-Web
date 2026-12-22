@@ -17,6 +17,7 @@ import {
 import {
   APPROVAL_STONE_COLUMNS,
   applyApprovalStones,
+  approvalKarigarLess,
   approvalStoneInput,
   approvalTagStones,
   workApprovalStone,
@@ -84,6 +85,8 @@ export interface ApprovalLine {
   netAmount: string;
   itType: string;
   karigarNetWt: string;
+  /** The karigar less weight (col 43, no width): KrNwt = GrWt - it; worked with, never saved nor sent. */
+  karigarLessWt: string;
   karigarTouch: string;
   karigarWestPct: string;
   karigarFine: string;
@@ -152,6 +155,7 @@ export const blankApprovalLine = (): ApprovalLine => ({
   netAmount: '',
   itType: '',
   karigarNetWt: '',
+  karigarLessWt: '',
   karigarTouch: '',
   karigarWestPct: '',
   karigarFine: '',
@@ -168,7 +172,7 @@ export const blankApprovalLine = (): ApprovalLine => ({
   reopened: '',
 });
 
-const SCREEN_ONLY = new Set<keyof ApprovalLine>(['itName', 'reopened']);
+const SCREEN_ONLY = new Set<keyof ApprovalLine>(['itName', 'reopened', 'karigarLessWt']);
 const fields = Object.keys(blankApprovalLine()) as Array<keyof ApprovalLine>;
 export function approvalLineFromApi(raw: Record<string, unknown>): ApprovalLine {
   const line = blankApprovalLine();
@@ -177,6 +181,7 @@ export function approvalLineFromApi(raw: Record<string, unknown>): ApprovalLine 
     if (value != null && (String(value) !== '0' || field === 'pcs')) line[field] = String(value);
   }
   if (!line.pcs) line.pcs = '0';
+  line.karigarLessWt = approvalKarigarLess(raw.stones);
   // An empty TagNo cell is saved as N with VCH_SRNO 0 and shows empty again; a loose piece picked from the help (N with
   // its id, U225, TR_APR_ISU.cs:6192-6201) shows N, so a re-save keeps its id.
   if (line.tagNo === 'N' && !line.vchSrno) line.tagNo = '';
@@ -336,7 +341,7 @@ export interface ApprovalTagRate {
 }
 
 /** A row filled from the tag the TagNo help or a scan found (TR_APR_ISU.cs:5073-5132). */
-function lineFromTag(line: ApprovalLine, value: Record<string, unknown>): ApprovalLine {
+export function lineFromTag(line: ApprovalLine, value: Record<string, unknown>): ApprovalLine {
   return {
     ...line,
     tagNo: String(value.code ?? ''),
@@ -387,6 +392,8 @@ function lineFromTag(line: ApprovalLine, value: Record<string, unknown>): Approv
       }),
     ),
     karigarNetWt: String(value.KR_NET_WT ?? line.karigarNetWt),
+    // "0.00", as the desktop writes the cell (:5121).
+    karigarLessWt: String(round(Number(value.KR_OTH_WT ?? 0) || 0, 2)),
     karigarTouch: String(value.KR_TOUCH ?? line.karigarTouch),
     karigarWestPct: String(value.KR_WEST_PRC ?? line.karigarWestPct),
     karigarFine: String(value.KR_FINE ?? line.karigarFine),
@@ -428,7 +435,7 @@ const DESIGN_COLUMNS: Array<ApprovalHelpColumn<ApprovalDesignRow>> = [
 ];
 
 /** Puts the cursor in a cell by its name, once it is drawn. */
-function focusCell(name: string): boolean {
+export function focusCell(name: string): boolean {
   const box = document.querySelector<HTMLInputElement>(`[aria-label="${name}"]`);
   if (!box) return false;
   box.focus();

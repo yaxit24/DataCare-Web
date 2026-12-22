@@ -320,6 +320,59 @@ export const cellCases = ({
       },
     ),
     C(
+      'layout.long-party-balance',
+      'T17',
+      'read-only',
+      'V17-04: the balances of the party stand over the grid (LOpAmt 961,223, NextDm TR_WH_SALE.cs:5434), clear of the Party caption (Label1 245,65, :4982); with a long line at 1366x768 it covers no caption, box or button',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        const balance = '**/api/party/*/balance*';
+        await page.route(balance, (route) =>
+          route.fulfill({ json: { amount: -123456789.55, gold: 12345.678, silver: 0 } }),
+        );
+        try {
+          await pick(page, 'Party', PARTIES.local.code);
+          await page.getByTestId('wholesale-sale-closing-fine').waitFor();
+          await ctx.shot(page, 'fx17-long-party-balance');
+          const covered = await page.evaluate(() => {
+            const line = document.querySelector(
+              '[data-testid="wholesale-sale-closing-fine"]',
+            ).parentElement;
+            const range = document.createRange();
+            range.selectNodeContents(line);
+            const a = range.getBoundingClientRect();
+            const others = [
+              ...document.querySelectorAll(
+                'main label, main input, main select, main button, main h2',
+              ),
+            ]
+              .filter((el) => !el.contains(line) || el.matches('label'))
+              .map((el) => {
+                if (!el.matches('label')) return [el, el.getBoundingClientRect()];
+                const own = document.createRange();
+                own.selectNodeContents(el.contains(line) ? el.firstChild : el);
+                return [el, own.getBoundingClientRect()];
+              });
+            const hits = others
+              .filter(
+                ([, b]) =>
+                  b.width > 0 &&
+                  a.left < b.right - 1 &&
+                  b.left < a.right - 1 &&
+                  a.top < b.bottom - 1 &&
+                  b.top < a.bottom - 1,
+              )
+              .map(([el]) => el.getAttribute('aria-label') || el.textContent.trim().slice(0, 30));
+            return { hits, inside: a.right <= window.innerWidth };
+          });
+          assert.deepEqual(covered, { hits: [], inside: true });
+          return { observation: 'the long balance line covers nothing', expected: covered };
+        } finally {
+          await page.unroute(balance);
+        }
+      },
+    ),
+    C(
       'keyboard.row-delete-asks',
       'T17',
       'read-only',

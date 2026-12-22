@@ -22,6 +22,7 @@ import {
   fillDate,
   fillIssue,
   isApi,
+  karigarRows,
   label,
   openApproval,
   pick,
@@ -390,6 +391,43 @@ export const approvalIssue = {
           expected: 'BAR fields and APR_IDTL persisted',
           database: { stones },
           downstream: await tagState(ctx, tag.tag),
+        };
+      },
+    ),
+    C(
+      'karigar.tag-less-weight-and-stones',
+      'T03',
+      'mutation',
+      'V17-02: the tag brings its karigar less weight (KR_OTH_WT, NextDm TR_APR_ISU.cs:5121) and KrNwt = GrWt - it (:4071-4078); karigar stone weight stands over it (:7018-7022). Tag 10.5 with .5 (KR_NET_WT not filled) at 11 gives 10.5; with a stone of .48 it gives 10.52. KrFine = KrNwt x (KrTouch + KrWst%) / 100: 10.52 x 92 / 100 = 9.678.',
+      async (ctx) => {
+        const saved = [];
+        for (const stone of [false, true]) {
+          const tag = await seedApprovalTag(ctx, 'AIK');
+          if (stone) await seedApprovalStone(ctx, tag);
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "BAR_DETL" SET "KR_OTH_WT"=.5,"KR_NET_WT"=0 WHERE tenant_id=$1 AND "TAG_NO"=$2 AND "VCH_SRNO"=$3`,
+            TENANT,
+            tag.tag,
+            tag.serial,
+          );
+          const { page } = await openApproval(ctx);
+          await fillIssue(page, tag.tag, 'karigar weight');
+          await label(page, 'GrWt line 1').fill('11');
+          await label(page, 'GrWt line 1').press('Tab');
+          const response = await saveApproval(page);
+          assert.equal(response.status(), 201, await response.text());
+          const no = String((await response.json()).voucherNo);
+          saved.push(...(await karigarRows(ctx, ISSUE_BOOK, no)));
+        }
+        assert.deepEqual(saved, [
+          [11, 10.5, 10.5],
+          [11, 10.52, 9.678],
+        ]);
+        return {
+          observation: `GrWt / KrNwt / KrFine: ${saved.map((row) => row.join(' / ')).join('; ')}`,
+          expected: '11 / 10.5 / 10.5; 11 / 10.52 / 9.678',
+          database: { saved },
+          downstream: { rows: saved.length },
         };
       },
     ),

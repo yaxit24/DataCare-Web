@@ -1255,6 +1255,22 @@ export function detailFromSaved(row: Row): DetailRow {
   };
 }
 
+/**
+ * A figure of a reopened row as DISPLAY_DATA writes it, "0.000" for weights and "0.00" for the rest (NextDm
+ * TR_WH_SALE.cs:12443-12541, receive grid :12624-12661); 0 stays an empty cell.
+ */
+const savedFigure =
+  (decimals: number) =>
+  (value: unknown): string => {
+    const text = cell(value);
+    const figure = Number(text);
+    return text === '' || !Number.isFinite(figure) || figure === 0
+      ? ''
+      : round(figure, decimals).toFixed(decimals);
+  };
+const savedWeight = savedFigure(3);
+const savedMoney = savedFigure(2);
+
 export function lineFromSaved(row: Row, side: 'issue' | 'receive'): VoucherLine {
   const tag = cell(row.tagNo);
   const ref = (row.isuRef ?? {}) as Row;
@@ -1270,50 +1286,50 @@ export function lineFromSaved(row: Row, side: 'issue' | 'receive'): VoucherLine 
     designNo: cell(row.designNo),
     itemSize: cell(row.itemSize),
     hallmarkId: cell(row.hallmarkId),
-    hallmarkIdWt: cell(row.hallmarkIdWt),
+    hallmarkIdWt: savedWeight(row.hallmarkIdWt),
     karigarName: cell(row.karigarName),
     prCode: cell(row.prCode),
     lotNo: cell(row.lotNo),
     itemLot: cell(row.itemLot),
     pcs: cell(row.pcs),
-    grossWt: cell(row.grossWt),
-    othWt: cell(row.othWt),
-    netWt: cell(row.netWt),
+    grossWt: savedWeight(row.grossWt),
+    othWt: savedWeight(row.othWt),
+    netWt: savedWeight(row.netWt),
     // RATE_CUT_ISU / RATE_CUT_REC keep the ghat as a weight only (desktop reopen fills col 19, :12478).
-    ghtWt: cell(row.ghtWt),
-    touch: cell(row.touch),
-    westPct: cell(row.westPct),
-    lessTouch: cell(row.lessTouch),
-    lessWt: cell(row.lessWt),
-    fixWestPct: cell(row.fixWestPct),
+    ghtWt: savedWeight(row.ghtWt),
+    touch: savedMoney(row.touch),
+    westPct: savedMoney(row.westPct),
+    lessTouch: savedMoney(row.lessTouch),
+    lessWt: savedWeight(row.lessWt),
+    fixWestPct: savedMoney(row.fixWestPct),
     itemStyle: cell(row.itemStyle),
     itemColor: cell(row.itemColor),
     designImgId: cell(row.designImgId),
     hallmarkId2: cell(row.hallmarkId2),
-    hallmarkId2Wt: cell(row.hallmarkId2Wt),
+    hallmarkId2Wt: savedWeight(row.hallmarkId2Wt),
     hallmarkId3: cell(row.hallmarkId3),
-    hallmarkId3Wt: cell(row.hallmarkId3Wt),
+    hallmarkId3Wt: savedWeight(row.hallmarkId3Wt),
     hallmarkId4: cell(row.hallmarkId4),
-    hallmarkId4Wt: cell(row.hallmarkId4Wt),
+    hallmarkId4Wt: savedWeight(row.hallmarkId4Wt),
     pickedItCode: cell(row.itCode),
-    hallmarkFine: cell(row.hallmarkFine),
-    convRate: cell(row.convRate),
-    convPct: cell(row.convPct),
-    rate: cell(row.rate),
+    hallmarkFine: savedWeight(row.hallmarkFine),
+    convRate: savedMoney(row.convRate),
+    convPct: savedMoney(row.convPct),
+    rate: savedMoney(row.rate),
     rateType: RATE_TYPES.has(rateType) ? rateType : '',
     lbrType: LABOUR_TYPES.has(labourType) ? labourType : '',
     lbrTypeFromCompany: false,
-    lbrRate: cell(row.lbrRate),
-    lbrAmt: cell(row.lbrAmt),
-    othAmt: cell(row.othAmt),
-    otherRate: cell(row.otherRate),
-    otherFine: cell(row.otherFine),
-    mrp: cell(row.mrp),
-    taxPct: cell(row.taxPct),
-    tagCost: cell(row.tagCost),
-    tagGrossWt: cell(row.tagGrossWt),
-    tagNetWt: cell(row.tagNetWt),
-    silverFine: cell(row.silverFine),
+    lbrRate: savedMoney(row.lbrRate),
+    lbrAmt: savedMoney(row.lbrAmt),
+    othAmt: savedMoney(row.othAmt),
+    otherRate: savedMoney(row.otherRate),
+    otherFine: savedWeight(row.otherFine),
+    mrp: savedMoney(row.mrp),
+    taxPct: savedMoney(row.taxPct),
+    tagCost: savedMoney(row.tagCost),
+    tagGrossWt: savedWeight(row.tagGrossWt),
+    tagNetWt: savedWeight(row.tagNetWt),
+    silverFine: savedMoney(row.silverFine),
     mcxRate: cell(row.mcxRate),
     adjustWt: cell(row.adjustWt),
     issueLcCode: cell(row.issueLcCode),

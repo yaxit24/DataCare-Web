@@ -7,6 +7,7 @@ import {
   approvalLineFromApi,
   approvalStonesFromApi,
   blankApprovalLine,
+  focusCell,
   focusNextTagNo,
   type ApprovalLine,
 } from './ApprovalGrid';
@@ -96,6 +97,8 @@ export function useApprovalReturnSource({
   const [dialog, setDialog] = useState<ReactNode>(null);
   const isuBox = useRef<HTMLInputElement>(null);
   const close = () => setDialog(null);
+  /** The line last picked from the tag help: Enter in its TagNo goes on with it instead of searching again. */
+  const helpPick = useRef<SourceLine | null>(null);
 
   const reset = () => {
     setIsuNo('');
@@ -177,6 +180,25 @@ export function useApprovalReturnSource({
     line.isuYrcd === source.isuYrcd &&
     Number(line.isuSrNo || line.origSrNo) === Number(source.isuSrNo);
 
+  /** The cursor back in the TagNo cell once the help is gone (TEXT_ENTRY.Focus, :4803). */
+  const backToTagNo = (row: number) => {
+    window.requestAnimationFrame(() => focusCell(`TagNo line ${row + 1}`));
+  };
+
+  /**
+   * U285: a tag on the last row goes on to TagNo of a new row (NextDm TR_APR_ISU.cs:4924-4937); on an earlier row the
+   * cursor walks on in the row, whose cells are open on a return too.
+   */
+  function goOn(row: number) {
+    if (row !== lines.length - 1) {
+      focusCell(`ItCode line ${row + 1}`);
+      return;
+    }
+    setLines((current) => [...current, blankApprovalLine()]);
+    sub.appendLine();
+    focusNextTagNo(row);
+  }
+
   function fill(row: number, source: SourceLine) {
     const taken = lines.some(
       (line, index) =>
@@ -190,15 +212,10 @@ export function useApprovalReturnSource({
       return false;
     }
     const filled = approvalLineFromApi(source);
-    const last = row === lines.length - 1;
-    setLines((current) => {
-      const next = current.map((line, index) =>
-        index === row ? { ...filled, oldSrNo: line.oldSrNo } : line,
-      );
-      return last ? [...next, blankApprovalLine()] : next;
-    });
+    setLines((current) =>
+      current.map((line, index) => (index === row ? { ...filled, oldSrNo: line.oldSrNo } : line)),
+    );
     sub.setRowsFor(row, approvalStonesFromApi(source));
-    if (last) sub.appendLine();
     setStatus(null);
     return true;
   }
@@ -207,6 +224,13 @@ export function useApprovalReturnSource({
     try {
       const query = new URLSearchParams({ coBook, partyAc });
       const typed = tag.trim();
+      const picked = helpPick.current;
+      const current = lines[row];
+      if (picked && current && typed === picked.tagNo && sameSource(current, picked)) {
+        helpPick.current = null;
+        goOn(row);
+        return;
+      }
       if (typed) {
         query.set('tagNo', typed);
         if (isuNo.trim() && isuBook) {
@@ -216,15 +240,7 @@ export function useApprovalReturnSource({
         }
         const found = await get<SourceLine[]>(`/tour/return/pending-tags?${query.toString()}`);
         if (found[0]) {
-          // U285: a tag found on the last row goes on to the next row's TagNo (NextDm TR_APR_ISU.cs:4724-4735,
-          // :4924-4937); on an earlier row the cursor walks on in the row, whose cells are open on a return too.
-          const last = row === lines.length - 1;
-          if (!fill(row, found[0])) return;
-          if (last) focusNextTagNo(row);
-          else
-            document
-              .querySelector<HTMLInputElement>(`[aria-label="ItCode line ${row + 1}"]`)
-              ?.focus();
+          if (fill(row, found[0])) goOn(row);
           return;
         }
       }
@@ -237,10 +253,15 @@ export function useApprovalReturnSource({
           testId="approval-return-tag-help"
           rows={help}
           rowKey={(r) => [r.isuNo, r.isuSrNo].join('/')}
-          onClose={close}
-          onPick={(line) => {
+          onClose={() => {
             close();
-            fill(row, line);
+            backToTagNo(row);
+          }}
+          onPick={(line) => {
+            // The pick fills the row and leaves the cursor in its TagNo; Enter there goes on (:4786-4804).
+            close();
+            helpPick.current = fill(row, line) ? line : null;
+            backToTagNo(row);
           }}
           columns={[
             ...(designFirst ? [designColumn, tagColumn] : [tagColumn, designColumn]),

@@ -941,3 +941,29 @@ describe('hidden Lite cells after the Enter walk (B148, TR_WH_SALE.cs:8423-8449 
     expect(net(earlier)).toMatchObject({ itemAmount: 25000, labourAmount: 0, netAmount: 25000 });
   });
 });
+
+describe('V17-01: a reopened Wh Sales row', () => {
+  it('shows the decimals DISPLAY_DATA writes (NextDm TR_WH_SALE.cs:12445-12512, :12624-12661)', () => {
+    const row = {
+      itCode: 'GR22',
+      pcs: 1,
+      grossWt: 5.5,
+      othWt: 0.5,
+      netWt: 5,
+      touch: 92,
+      rate: 6000,
+    };
+    const shown = {
+      pcs: '1',
+      grossWt: '5.500',
+      othWt: '0.500',
+      netWt: '5.000',
+      touch: '92.00',
+      westPct: '',
+      rate: '6000.00',
+    };
+    const state = voucherFromSaved({ lines: [row], receivedLines: [row] } as never);
+    expect(state.issued[0]).toMatchObject(shown);
+    expect(state.received[0]).toMatchObject(shown);
+  });
+});

@@ -1,3 +1,4 @@
+import { round } from '@datacare/core';
 import {
   stoneRowFromApi,
   subDetailInputs,
@@ -297,15 +298,72 @@ export const blank = (lbrType = ''): Line => ({
   marginApplied: '',
   mainMarginApplied: '',
 });
-/** A saved row as the grid shows it: text as stored, numbers as typed text, zero as blank (the desktop's empty cell). */
+/** The decimals DISPLAY_DATA gives the cells of a reopened row (NextDm TR_TAG_OPBL.cs:10292-10379); Pcs shows as stored. */
+const SAVED_DECIMALS: Partial<Record<keyof Line, 2 | 3>> = {
+  bagWt: 3,
+  grossWt: 3,
+  lessWt: 3,
+  netWt: 3,
+  karigarOthWt: 3,
+  karigarNetWt: 3,
+  karigarGhtPct: 2,
+  karigarGhtWt: 3,
+  karigarTouch: 2,
+  karigarWestPct: 2,
+  karigarFine: 3,
+  ghtPct: 2,
+  ghtWt: 3,
+  touch: 2,
+  westPct: 2,
+  fineWt: 3,
+  lbrPct: 2,
+  lbrRate: 2,
+  lbrAmt: 2,
+  othAmt: 2,
+  karigarLbrRate: 2,
+  karigarLbrAmt: 2,
+  karigarOthAmt: 2,
+  karigarCost: 2,
+  karigarOthRate: 2,
+  karigarOthFine: 3,
+  karigarTotFine: 3,
+  karigarGwtTouch: 2,
+  rate: 2,
+  itmAmt: 2,
+  tagCost: 2,
+  mainMarginPct: 2,
+  mainMrp: 2,
+  itmMargin: 2,
+  mrp: 2,
+  hallmarkIdWt: 3,
+  hallmarkId2Wt: 3,
+  hallmarkId3Wt: 3,
+  hallmarkId4Wt: 3,
+  jdtJdtWt: 3,
+  jdtGhtWt: 3,
+  jdtKunWt: 3,
+  jdtKunTouch: 2,
+  jdtKunNet: 3,
+  jdtWaxWt: 3,
+  karigarWaxWt: 3,
+};
+
+/** A saved row as the grid shows it: text as stored, numbers with the desktop's decimals, zero as blank. */
 export function fromSaved(saved: Record<string, unknown>): Line {
   const line = blank();
   for (const key of Object.keys(line) as Array<keyof Line>) {
     if (key === 'vchSrno' || key === 'stones' || key === 'tagNoProposed') continue;
     const value = saved[key];
     if (value === undefined || value === null) continue;
+    const decimals = SAVED_DECIMALS[key];
     (line as unknown as Record<string, string>)[key] =
-      typeof value === 'number' ? (value === 0 ? '' : String(value)) : String(value);
+      typeof value !== 'number'
+        ? String(value)
+        : value === 0
+          ? ''
+          : decimals === undefined
+            ? String(value)
+            : round(value, decimals).toFixed(decimals);
   }
   line.vchSrno = Number(saved.vchSrno ?? 0) || undefined;
   line.lbrCodeApplied = line.lbrCode;

@@ -245,8 +245,9 @@ export async function createIssue(ctx, tag, description = 'browser approval', se
 /**
  * U225: a loose piece in stock as a Sales Return's loose line leaves it (BAR_DETL + MAIN_STOCK TAG_NO N with its own id,
  * TR_SALE_RTN.cs:13895-13979), then issued on approval by picking its N row in the TagNo help (TR_APR_ISU.cs:4949-4963).
+ * `typed` changes its GrWt before the save.
  */
-export async function issueLoosePiece(ctx, gross) {
+export async function issueLoosePiece(ctx, gross, typed) {
   await ensureApprovalFixture(ctx);
   const id = 880000000 + (Date.now() % 10000000);
   for (const table of ['BAR_DETL', 'MAIN_STOCK'])
@@ -279,10 +280,14 @@ export async function issueLoosePiece(ctx, gross) {
   await help.waitFor({ timeout: 8000 });
   await help
     .locator('tr[data-row]')
-    .filter({ hasText: String(gross) })
+    .filter({ has: page.getByText(new RegExp(`^${gross}\\.?0*$`)) })
     .first()
     .dblclick();
   await help.waitFor({ state: 'detached' });
+  if (typed) {
+    await label(page, 'GrWt line 1').fill(typed);
+    await label(page, 'GrWt line 1').press('Tab');
+  }
   const response = await saveApproval(page, 'issue');
   assert.equal(response.status(), 201, await response.text());
   const result = await response.json();
@@ -538,3 +543,13 @@ export const saleApprovalRows = async (ctx, vchNo) => ({
     vchNo,
   ),
 });
+
+/** The karigar weight and fine of a voucher's rows, by SR_NO. */
+export const karigarRows = async (ctx, book, voucherNo) =>
+  (
+    await ctx.rows(
+      `SELECT "ITM_GWT"::float8 gross,"KR_NET_WT"::float8 net,"KR_FINE"::float8 fine FROM "APR_DETL"
+        WHERE tenant_id=$1 AND "CO_BOOK"='${book}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+      voucherNo,
+    )
+  ).map((row) => [row.gross, row.net, row.fine]);
