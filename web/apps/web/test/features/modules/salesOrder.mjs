@@ -2069,6 +2069,80 @@ export const salesOrder = {
     ),
 
     C(
+      'delete.adjusted-order',
+      'T10',
+      'mutation',
+      "B262: an order a sale already adjusted deletes as on the Lite desktop: TR_SALE_ORD.cs:9684-9690 refuses only a sold reserved tag, asks 'Are You Sure To Delete This Voucher now?' (:9696), removes the order, its AC_DATA and its own '+' SL_ORD_ADJ row and says 'Delete Success.'; the sale's '-' row stays",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const party0 = await balance(ctx, PARTIES.local.code);
+        const vchNo = await createOrder(ctx, page, { advance: ADVANCE });
+        const [key] = await ctx.rows(
+          `SELECT btrim("LC_CODE") lc,btrim("CO_YEAR") yr FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        // The sale's use of the advance: a '-' row under the sale's own key with the order's key in ORD_* (TR_SALE.cs:15695-15727).
+        const SALE_BOOK = 'B62';
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "SL_ORD_ADJ"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","AC_CODE",
+              "ORD_NO","ORD_LC","ORD_YRCD","ORD_DBCD","ORD_SIGN","ORD_AMT","ENTRY_TYPE")
+           VALUES($1,'01',$2,$3,'${SALE_BOOK}',$4,1,$5::date,$6,$4,$2,$3,'${BOOK}','-',$7,'S')`,
+          ctx.tenantId,
+          key.lc,
+          key.yr,
+          vchNo,
+          businessToday(),
+          PARTIES.local.code,
+          ADVANCE,
+        );
+        const adj = () =>
+          ctx.rows(
+            `SELECT btrim("CO_BOOK") book,"ORD_SIGN" sign,"ORD_AMT"::float amt FROM "SL_ORD_ADJ"
+              WHERE tenant_id=$1 AND btrim("ORD_DBCD")='${BOOK}' AND btrim("ORD_NO")=$2 ORDER BY "ORD_SIGN"`,
+            vchNo,
+          );
+        try {
+          assert.deepEqual(await adj(), [
+            { book: BOOK, sign: '+', amt: ADVANCE },
+            { book: SALE_BOOK, sign: '-', amt: ADVANCE },
+          ]);
+          await loadOrder(page, vchNo);
+          const seen = [];
+          page.removeAllListeners('dialog');
+          page.on('dialog', (dialog) => {
+            seen.push(dialog.message());
+            void dialog.accept();
+          });
+          const removed = await deleteLoaded(page, vchNo);
+          assert.equal(removed.status(), 200, await removed.text());
+          assert.deepEqual(seen, ['Are You Sure To Delete This Voucher now?']);
+          await page.getByText('Delete Success.', { exact: true }).waitFor();
+          assert.deepEqual(
+            [await header(ctx, vchNo), await lines(ctx, vchNo), await ledger(ctx, vchNo)],
+            [[], [], []],
+          );
+          const left = await adj();
+          assert.deepEqual(left, [{ book: SALE_BOOK, sign: '-', amt: ADVANCE }]);
+          // The advance leaves the party with the order (desktop 107,769 Cr case, WIN2-WORKFLOW-2 W2-01).
+          assert.equal(round2((await balance(ctx, PARTIES.local.code)) - party0), 0);
+          return {
+            observation: `order ${vchNo} adjusted by a sale: asked "${seen[0]}", deleted, 'Delete Success.'; SL_ORD_ADJ left ${JSON.stringify(left)}`,
+            expected: { dialogs: ['Are You Sure To Delete This Voucher now?'], left: 1 },
+            database: { left },
+            downstream: { partyDelta: 0 },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='${SALE_BOOK}' AND "VCH_NO"=$2`,
+            ctx.tenantId,
+            vchNo,
+          );
+        }
+      },
+    ),
+
+    C(
       'rights.clerk-no-order',
       'T11',
       'refusal',
@@ -2894,17 +2968,17 @@ export const salesOrder = {
           await page.getByRole('button', { name: 'Old Gold purchase…', exact: true }).click();
           const dialog = page.getByRole('dialog', { name: 'Old Gold purchase' });
           await dialog.waitFor();
-          // Inputs of the purchase grid: Item 0, Tag 1, Pcs 2, Gross 3, Oth Wt 4, Net Wt 5, Touch % 6, West % 7, Rate 8.
+          // Inputs of the purchase grid: Item 0, Tag 1, WthStk 2 (B260), Pcs 3, Gross 4, Oth Wt 5, Net Wt 6, Touch % 7, West % 8, Rate 9.
           const cell = (column) =>
             dialog.locator('table.grid tbody tr').first().locator('input').nth(column);
           await cell(0).fill(ITEMS.gold.code);
           await cell(0).press('Escape');
           for (const [column, value] of [
-            [2, '1'],
-            [3, '2.1'],
-            [4, '0.1'],
-            [6, '90'],
-            [8, '5000'],
+            [3, '1'],
+            [4, '2.1'],
+            [5, '0.1'],
+            [7, '90'],
+            [9, '5000'],
           ])
             await cell(column).fill(value);
           await dialog.getByRole('button', { name: 'Done', exact: true }).click();

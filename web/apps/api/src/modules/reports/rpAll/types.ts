@@ -47,7 +47,20 @@ export interface RpAllColumn {
    * Defaults to the caption.
    */
   slot?: string;
+  /**
+   * What a printed zero shows in each kind of band, where the template's field format does not print `0.00`
+   * (U270): Crystal's "show zero values as" format is per field and the extracted .rpt XML does not record it, so the
+   * values come from the Lite desktop prints (WIN2-QA-3 Q5-02). `row` = detail rows, `header` = a group band that
+   * prints its sums in the header, `footer` = a group footer's sums, `grand` = the report footer. A band left out
+   * prints the number.
+   */
+  zeroText?: Readonly<Partial<Record<RpAllBand, string>>>;
+  /** A date column the template prints dd/MM/yy (SalesItem `01/12/23`, WIN2-QA-3 Q5-02) instead of dd/MM/yyyy. */
+  shortYear?: boolean;
 }
+
+/** The band a printed value sits in (see `RpAllColumn.zeroText`). */
+export type RpAllBand = 'row' | 'header' | 'footer' | 'grand';
 
 export interface RpAllGroupLevel {
   /** Record key the template groups on (Crystal `Group ConditionField`). */
@@ -68,6 +81,12 @@ export interface RpAllGroupLevel {
   captionFromLabel?: boolean;
   /** The group header section is suppressed (Crystal EnableSuppress): no band line precedes the rows. */
   headerSuppressed?: boolean;
+  /**
+   * The header band prints its label fields in their own columns, under the column captions, instead of as one
+   * label text (OrdAdvAdj @OrdGroup header: VCH_NO, VCH_DATE, AC_NAME under Order No / Order Date / Name, U269).
+   * The engine then records the formatted cells on the group and leaves its label blank.
+   */
+  labelInColumns?: boolean;
   /** Map raw key values to a printed label (Crystal formula such as @ItemType). */
   labelMap?: Readonly<Record<string, string>>;
   labelDefault?: string;
@@ -139,6 +158,8 @@ export interface RpAllGroup {
   totals: Record<string, number>;
   /** Footer caption of this band when its level prints the label in the footer (`captionFromLabel`). */
   caption?: string;
+  /** Formatted label fields of a `labelInColumns` band, by column key. */
+  cells?: Record<string, string>;
 }
 
 export interface RpAllEngineResult {

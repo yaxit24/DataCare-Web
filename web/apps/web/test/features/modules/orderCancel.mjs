@@ -1596,9 +1596,21 @@ export const orderCancel = {
         await page.keyboard.press('Escape');
         await help.waitFor({ state: 'detached' });
         assert.equal(await tag2.inputValue(), '');
+        // HelpClose returns the cursor to the cell it opened from (:1984-1987); the screen moves it on the next frame,
+        // so wait for it before moving to row 1, or that frame takes focus back to the blank row and Ctrl+D lands there.
+        const onTag2 = () => tag2.evaluate((el) => el === document.activeElement);
+        for (let i = 0; i < 50 && !(await onTag2()); i++) await page.waitForTimeout(100);
+        assert.ok(await onTag2(), 'Escape on the help puts the cursor back in TagNo 2');
         // Blank the row again and save: no tag row is written and the order keeps holding its tag.
         await tag1.focus();
         await page.keyboard.press('Control+d');
+        // The prompt is accepted asynchronously and the notice from the first Ctrl+D is still showing, so wait for the
+        // second prompt and the blanked cell before Save; otherwise Save can go before the row is blanked.
+        const prompts = () => asked.filter((m) => m.startsWith('This Row Record')).length;
+        for (let i = 0; i < 80 && (prompts() < 2 || (await tag1.inputValue()) !== ''); i++)
+          await page.waitForTimeout(100);
+        assert.equal(prompts(), 2, asked.join(' | '));
+        assert.equal(await tag1.inputValue(), '');
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');

@@ -713,6 +713,52 @@ const wholesaleStateFitCases = [
       };
     },
   ),
+  C(
+    'chrome.fits-1366x768.wholesale-status-line',
+    'T17',
+    'mutation',
+    'U287 (Win(2) round 6, V13-01). TR_WH_SALE.cs:13427, :13438-13439 (NextDm): the form never grows after a save or a load; at 1366x768 the green Saved / Loaded line sits in the fixed action bar, so the work area scrolls not even 2 px (it read 726/724) after Save, after Close and after Load, and the line is whole in the window',
+    async (ctx) => {
+      const t = await seedWholesaleTag(ctx, { net: 5, touch: 92 });
+      const { page } = await openWholesale(ctx);
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await settle(page);
+      const exact = async () => (await chromeFacts(page)).vScroll;
+      const before = await exact();
+      const response = await sellWholesale(page, { tag: t.tag, cash: 1000 });
+      assert.equal(response.status(), 201, await response.text());
+      const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+      const status = page.getByTestId('wholesale-sale-status');
+      await status.filter({ hasText: `Saved voucher ${vchNo}` }).waitFor();
+      await page.getByTestId('wholesale-sale-saved-print').waitFor({ timeout: 15000 });
+      await settle(page);
+      const saved = await exact();
+      const lineBox = await status.boundingBox();
+      const lineWhole = Boolean(lineBox && lineBox.y >= 0 && lineBox.y + lineBox.height <= 768);
+      await ctx.shot(page, 'fits-wholesale-status-saved');
+      await page.getByTestId('wholesale-sale-saved-close').click();
+      await page.getByTestId('wholesale-sale-saved').waitFor({ state: 'detached' });
+      await settle(page);
+      const closed = await exact();
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await fillVoucherNo(page, String(Number(vchNo)));
+      await page.getByLabel('Voucher No', { exact: true }).press('Enter');
+      await status.filter({ hasText: `Loaded voucher ${vchNo}` }).waitFor();
+      await settle(page);
+      const loaded = await exact();
+      await ctx.shot(page, 'fits-wholesale-status-loaded');
+      const observation = `scroll before ${before}; after Save ${saved}; line whole ${lineWhole}; after Close ${closed}; after Load ${loaded}`;
+      const expected =
+        'scroll before 0; after Save 0; line whole true; after Close 0; after Load 0';
+      assert.equal(observation, expected, await blockHeights(page));
+      return {
+        observation,
+        expected,
+        database: { head: await wholesaleHeader(ctx, vchNo) },
+        downstream: { vchNo },
+      };
+    },
+  ),
 ];
 /** U253, U254: the desktop's five-button bar (TR_SALE.cs:4877-4936) on Sales, Purchase and Sales Return at 1366x768. */
 const DESKTOP_BAR_SCREENS = [

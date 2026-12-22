@@ -147,6 +147,13 @@ try {
   await page.getByRole('heading', { name: /^Dashboard FY/ }).waitFor();
 
   assert.equal((await page.getByTestId('edition').textContent())?.trim(), 'Lite');
+  // U276: Data Import is listed only after Ctrl+O (NextDm MDI_FORM.cs:11707-11710, :12432-12436).
+  assert(
+    !(await navHrefs(page)).includes('/utilities/data-import'),
+    'Data Import hidden until Ctrl+O',
+  );
+  await page.keyboard.press('Control+o');
+  await page.locator('nav a[href="/utilities/data-import"]').waitFor();
   const liteNav = await navHrefs(page);
   for (const href of [
     '/txn/sales',

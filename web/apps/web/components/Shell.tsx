@@ -90,6 +90,30 @@ export default function Shell({
   const operationBusy = useRef(false);
   const { beginOperation } = useOperationLease(pathname);
   const [pending, setPending] = useState<PendingContextSelection | null>(null);
+  // U276: Ctrl+O lists the Data Import menu (NextDm MDI_FORM.cs:12432-12436) until the operator leaves for another
+  // screen, the web's counterpart of the desktop rebuilding the Other tab (:11707-11710). A screen that owns Ctrl+O
+  // (Company's Co Type unlock) handles the key first and keeps it.
+  const [ctrlORevealed, setCtrlORevealed] = useState(false);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        !event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey ||
+        event.metaKey
+      )
+        return;
+      if (event.key.toLowerCase() !== 'o') return;
+      event.preventDefault();
+      setCtrlORevealed(true);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+  useEffect(() => {
+    if (!pathname?.startsWith('/utilities/data-import')) setCtrlORevealed(false);
+  }, [pathname]);
   const [selectionError, setSelectionError] = useState('');
   useEffect(() => {
     // Shell survives client navigation. Release the departed route's local UI lock;
@@ -289,10 +313,11 @@ export default function Shell({
                   {editionMenus.groups.map((g) => {
                     // Only explicit null (server-verified admin) means show all; [] hides every form.
                     const allowed = session.allowedForms;
+                    const listed = g.items.filter((it) => !it.hiddenUntilCtrlO || ctrlORevealed);
                     const items =
                       allowed === null
-                        ? g.items
-                        : g.items.filter((it) =>
+                        ? listed
+                        : listed.filter((it) =>
                             allowed.includes(it.form ?? `${g.label}/${it.label}`),
                           );
                     if (!items.length) return null;

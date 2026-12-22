@@ -1,3 +1,4 @@
+import { bandCell, type RpAllBand } from '../../../../lib/rpAllBandCell';
 import { labelRow } from '../../../../lib/rpAllLabel';
 import { formatCell, type OrderResult, type OrderRowLevel } from './types';
 
@@ -16,11 +17,16 @@ type DisplayLine = {
 function buildLines(report: OrderResult): DisplayLine[] {
   const lines: DisplayLine[] = [];
   const subtotalOf = new Map(report.groupLevels.map((level, depth) => [depth, level]));
-  const totalLine = (label: string, totals: Record<string, number>): DisplayLine => {
-    const cells: Record<string, string> = {};
+  const totalLine = (
+    label: string,
+    totals: Record<string, number>,
+    band: RpAllBand = 'footer',
+    labelCells: Record<string, string> = {},
+  ): DisplayLine => {
+    const cells: Record<string, string> = { ...labelCells };
     for (const column of report.columns)
       if (totals[column.key] !== undefined)
-        cells[column.key] = formatCell(column.kind, totals[column.key] ?? null);
+        cells[column.key] = bandCell(column, totals[column.key] ?? null, band, formatCell);
     return { kind: 'subtotal', label, cells };
   };
   let rowIndex = 0;
@@ -34,7 +40,7 @@ function buildLines(report: OrderResult): DisplayLine[] {
       const cells: Record<string, string> = {};
       for (const column of report.columns)
         if (column.level === row.level)
-          cells[column.key] = formatCell(column.kind, row.cells[column.key] ?? null);
+          cells[column.key] = bandCell(column, row.cells[column.key] ?? null, 'row', formatCell);
       lines.push({ kind: 'row', level: row.level, cells });
       rowIndex += 1;
     }
@@ -45,7 +51,9 @@ function buildLines(report: OrderResult): DisplayLine[] {
     if (!level) continue;
     const isLeaf = group.depth === report.groupLevels.length - 1;
     const label = `${'  '.repeat(group.depth)}${group.label}`;
-    if (level.subtotal === 'header') lines.push(totalLine(label, group.totals));
+    // An OrdAdvAdj order band prints its number, date and name in their own columns (U269, group.cells).
+    if (level.subtotal === 'header')
+      lines.push(totalLine(label, group.totals, 'header', group.cells ?? {}));
     else lines.push({ kind: 'band', label, cells: {} });
     if (isLeaf) {
       flush(pathKey(group.groupPath));
@@ -106,7 +114,9 @@ export function OrderReportGrid({ report }: { report: OrderResult }) {
               {labelRow(
                 lines.length ? (report.grandTotalCaption ?? 'Total') : '',
                 report.columns.map((column) =>
-                  column.total ? formatCell(column.kind, report.totals[column.key] ?? 0) : '',
+                  column.total
+                    ? bandCell(column, report.totals[column.key] ?? 0, 'grand', formatCell)
+                    : '',
                 ),
               ).map((value, cell) => (
                 <td key={report.columns[cell]!.key}>{value}</td>

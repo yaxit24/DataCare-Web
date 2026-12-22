@@ -1,3 +1,4 @@
+import { bandCell, type RpAllBand } from '../../../../lib/rpAllBandCell';
 import { labelRow } from '../../../../lib/rpAllLabel';
 import { formatCell, type ApprovalResult, type ApprovalRowLevel } from './types';
 
@@ -16,11 +17,15 @@ type DisplayLine = {
 function buildLines(report: ApprovalResult): DisplayLine[] {
   const lines: DisplayLine[] = [];
   const subtotalOf = new Map(report.groupLevels.map((level, depth) => [depth, level]));
-  const totalLine = (label: string, totals: Record<string, number>): DisplayLine => {
+  const totalLine = (
+    label: string,
+    totals: Record<string, number>,
+    band: RpAllBand = 'footer',
+  ): DisplayLine => {
     const cells: Record<string, string> = {};
     for (const column of report.columns)
       if (totals[column.key] !== undefined)
-        cells[column.key] = formatCell(column.kind, totals[column.key] ?? null);
+        cells[column.key] = bandCell(column, totals[column.key] ?? null, band, formatCell);
     return { kind: 'subtotal', label, cells };
   };
   let rowIndex = 0;
@@ -34,7 +39,7 @@ function buildLines(report: ApprovalResult): DisplayLine[] {
       const cells: Record<string, string> = {};
       for (const column of report.columns)
         if (column.level === row.level)
-          cells[column.key] = formatCell(column.kind, row.cells[column.key] ?? null);
+          cells[column.key] = bandCell(column, row.cells[column.key] ?? null, 'row', formatCell);
       lines.push({ kind: 'row', level: row.level, cells });
       rowIndex += 1;
     }
@@ -47,7 +52,7 @@ function buildLines(report: ApprovalResult): DisplayLine[] {
     const level = { ...declared, subtotal: group.subtotal ?? declared.subtotal };
     const isLeaf = group.depth === report.groupLevels.length - 1;
     const label = `${'  '.repeat(group.depth)}${group.label}`;
-    if (level.subtotal === 'header') lines.push(totalLine(label, group.totals));
+    if (level.subtotal === 'header') lines.push(totalLine(label, group.totals, 'header'));
     else if (!level.headerSuppressed) lines.push({ kind: 'band', label, cells: {} });
     if (isLeaf) {
       flush(pathKey(group.groupPath));
@@ -112,7 +117,9 @@ export function ApprovalReportGrid({ report }: { report: ApprovalResult }) {
               {labelRow(
                 lines.length ? (report.grandTotalCaption ?? 'Total') : '',
                 report.columns.map((column) =>
-                  column.total ? formatCell(column.kind, report.totals[column.key] ?? 0) : '',
+                  column.total
+                    ? bandCell(column, report.totals[column.key] ?? 0, 'grand', formatCell)
+                    : '',
                 ),
               ).map((value, cell) => (
                 <td key={report.columns[cell]!.key}>{value}</td>

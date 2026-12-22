@@ -283,14 +283,15 @@ const tagStockCases = [
         Math.round((today - stk) / 86400000),
         'Day = system date - stock date',
       );
+      // U271: the captions split the alias into words, as the desktop grid prints them (WIN2-QA-3 Q5-03).
       assert.deepEqual(grid.heads.slice(0, 8), [
-        'LcCode',
-        'VchTyp',
-        'VchNo',
-        'VchDate',
+        'Lc Code',
+        'Vch Typ',
+        'Vch No',
+        'Vch Date',
         'Day',
-        'TagNo',
-        'ItCode',
+        'Tag No',
+        'It Code',
         'Counter',
       ]);
       return {
@@ -939,7 +940,7 @@ const tagStockCases = [
     'output.print-window',
     'T16',
     'output',
-    'RP_TAG.cs:8578-8754 BtnPrint_Click and :8755-8897 BtnSumm_Click: the print window is titled "Tag Wise Stock As on Date " + From + " To " + To (:8696, :8626-8635; the "Branch - <location> " prefix only with the Location box, :8625, which Lite does not show) and is the TagStkRpt layout (G121, rpt_xml/TagStkRpt.xml): captions TagNo, Design, Size, Item Name, Tag Pcs, Item Pcs, Gross  Wt, Net  Wt, one line per tag of the grid, and the report "TOTAL :" of Item Pcs, Gross and Net equal to the grid footer; Summ asks "Product Wise Group Report" and prints TagStkSummRpt (Yes) or TagStkItemSumRpt (No)',
+    'RP_TAG.cs:8578-8754 BtnPrint_Click and :8755-8897 BtnSumm_Click: the print window is titled "Tag Wise Stock As on Date " + To (U290: the CRYSTAL_RPT O branch, NextDm RP_TAG.cs:8690-8694; the "Branch - <location> " prefix only with the Location box, :8625, which Lite does not show) and is the TagStkRpt layout (G121, rpt_xml/TagStkRpt.xml): captions TagNo, Design, Size, Item Name, Tag Pcs, Item Pcs, Gross  Wt, Net  Wt, one line per tag of the grid, and the report "TOTAL :" of Item Pcs, Gross and Net equal to the grid footer; Summ asks "Product Wise Group Report" and prints TagStkSummRpt (Yes) or TagStkItemSumRpt (No)',
     async (ctx) => {
       const { page } = await ctx.session();
       const seed = await seedB(ctx);
@@ -981,10 +982,7 @@ const tagStockCases = [
           ...new Set([...document.querySelectorAll('tr[data-row]')].map((tr) => tr.dataset.row)),
         ],
       }));
-      assert.equal(
-        printed.title,
-        `Tag Wise Stock As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`,
-      );
+      assert.equal(printed.title, `Tag Wise Stock As on Date ${ui(iso(5, 31))}`);
       assert.equal(printed.template, 'TagStkRpt');
       assert.deepEqual(printed.heads, [
         'TagNo',

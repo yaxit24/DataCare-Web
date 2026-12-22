@@ -1474,6 +1474,13 @@ entry on a T book while the bill has a tax. The deliberate differences:
   built: a repeated tag number when the company setting MsTagRpt is 'Y' (RepitTagNo, `:4668-4670`), the SRNO_MAST
   serial of SRNO_MAST when the company has a CO_TYPE (`:4672-4678`) and the four-digit serial of an imported data set
   (MsVbImport, `:4690`). The Lite run on Win(2) (046/00003) gave ORG00001, as the web does.
+- **One line of the bill, F1 or a typed tag (B261).** As on the desktop, F1 in the blank item cell of the Returned Items
+  grid with the original bill chosen lists the bill's lines whose tag is on no return of it, with TagNo, ItName, gross,
+  net, rate and labour rate, and the pick fills the row from its sale line, with the sale's own touch, wastage and fine
+  (NextDm `TR_SALE_RTN.cs:3872-3966`). The web's Tag cell is a type-ahead over the tags (a web extension that fills the
+  weights from the tag master); with the bill chosen, a tag that is an unreturned line of that bill fills from the sale
+  line the same way, so a typed sold tag is never taken back at rate 0 (WIN2-WORKFLOW-1 W1-05). The list is the
+  `remaining` answer of the existing Import route (`GET /sales-returns/import?remaining=1`), no new route.
 - **A saved return is edited in its form.** The desktop edits a saved return by reopening it into the one form and
   saving it again, which deletes and rewrites every row, the tags and the items given included (`TR_SALE_RTN.cs:12500`,
   `:13014-13022`); the web form's Open and save does the same (`PUT /sales-returns/:vchNo`). The web's Saved
@@ -2027,7 +2034,8 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   it (cases `voucher-shell.chrome.fits-1366x768.wholesale-after-save`, `wholesale-sale.u281.print-over-form-closes`).
 - **Year Create "Create Year" and Print on the shared bar (WP-S5, U04).** The desktop bar is Print, Save, Cancel, Delete, Exit
   (`MS_YEAR.cs:592-657`). The web's Save is captioned "Create Year" and sits in the shared bar with Print, Cancel and Exit
-  (Alt+P/S/C/X); Delete is not offered (see "Year Create Delete"). Company has New and Edit as lead buttons of the same bar.
+  (Alt+P/S/C/X); Delete is not offered (see "Year Create Delete"). Company has New and Edit as lead buttons of the same bar;
+  it opens, as the desktop does, on a blank new company (see "Company opens on a new company").
 - **Rate Unfixed only for UAE (WP-S5).** `chkRateUnFix` is invisible in the designer and shown only when `MCo_SName = "UAE"`
   (`TR_PURC_HM.cs:3703`, `:6941-6944`); the Purchase screen asks `GET /purchases/entry-helps` (`rateUnfixOffered`, from
   `CO_MAST.CO_SNAME`) and draws the box only then. A stored `RATE_UNFIX = 'Y'` still travels with the voucher.
@@ -2069,10 +2077,49 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   API blanks them on every issue line it saves for those books (`wholesaleHiddenCells.ts`). A desktop operator who saved a
   row without walking past ItAmt could keep the tag's labour; the web never does. A company that shows the cells keeps the
   tag's labour.
+- **Sales: a Lite MRP tag prices into the labour (B157).** TR_SALE hides the Sales grid's Mrp cell when COL_MAST
+  `SALES` Mrp says `YES_NO = 'N'` (`MSG_CLEAR`, `TR_SALE.cs:8963-8979` of the NextDm Lite build; the installer company also
+  hides Lbr%, LDisc% and LDiscAmt). A picked tag's Mrp (`:12481`) makes every CommPassTotal take the MRP branch (TotAmt =
+  Mrp, ItRate / ItAmt / LbrAmt / LbrRate / OthAmt blank, `:11109-11165`); the Enter walk then blanks the hidden Mrp
+  (`MSG_EnterCell`, `:9148-9154`) and the TotAmt leave puts the total in LbrAmt (`:11245-11252`), so the bill saves
+  LBR_AMT = MRP, ITM_AMT 0, ITM_MRP 0 (Win(2)'s live Lite test, 25,000). The web has no cell-by-cell walk, so it applies the
+  end state: the Sales screen leaves Mrp out of the row fields and shows the walked row on the tag pick
+  (`GET /sales/entry-helps` `hiddenColumns`), and the API saves every grid tag line of a Sales book that way
+  (`saleLiteMrp.ts`; approval and order-tag imports and reopened rows are not walked). A desktop operator who saved right
+  after the pick, without walking past Mrp, would keep ITM_MRP with LBR_AMT 0; the web never does. A company that shows
+  Mrp keeps the web's pricing as before. The same walk blanks every other hidden cell it crosses (cols 2-11 and 14-36 but
+  4, 6, 8: `MSG_EnterCell` fires at each step, `:9143-9173`; Win(2) D2): the API saves every Sales grid line of a Lite
+  deployment with the hidden Style, Bag, Ght%, GhtWt, Touch and West% blank and Fine = NetWt + GhtWt (`:10753-10760`),
+  Counter and a shown RtWith kept. Two differences remain: the web Sales grid still shows its Touch% column (the desktop
+  hides it; a typed touch is blanked on save), and the web SL_DETL has no FIX_WEST_PRC column, so col 16 (saved 0 on the
+  desktop) is not stored.
 - **Approval Isu tag rate from the rate master (B249).** `TR_APR_ISU.cs:5073-5111` prices a picked tag from RATE_MAST:
   the voucher date's row of the item's group, else the rate view loaded at login (`DC_Main.RtView`, `MS_OPNCOMP.cs:1373-1392`).
   The web reads both in `GET /tour/tag-rate` with the rate view as the business day's rows, as Sales' tag scan does; the
   screen asks after the pick and works ItAmt / NetAmt from the answer.
+- **Company opens on a new company (U273).** As on the desktop, Load ends with `BtnCancel_Click` = `CLEAR_DATA` and the
+  cursor in Co Name (NextDm `MS_COMPANY.cs:5627-5628`, `:5633-5700`): add mode, the next Co Code (highest code + 1, two
+  digits), every box blank, Report Hader Company, Work Type Retail, Metal Type Gold; Cancel clears to the same state
+  (`:6641-6650`). The web keeps its New/Edit lead buttons (U04): a company of the list opens in view (the desktop's
+  double-click, `:6294-6299`, makes it editable at once) and Edit unlocks it. Lite still refuses to save a second company.
+- **Balance TrFr with no later year (U275).** The desktop says "There Are Not Found New Year Please Creat New Year And
+  Try...." on activation (NextDm `BtmSchm.cs:2033-2066`) and leaves every button live; the web does the same, with the
+  focus on "Ac Balence" (`:1334`, the desktop spelling). A button still asks its question; Yes then repeats the message
+  and sends nothing, where the desktop would run its statements against a year database that does not exist (Ac
+  Balence would first `UPDATE AC_MAST ... AC_MAIN_GR`). Nothing is written without a Transfer Year.
+- **Data Import behind Ctrl+O (U276).** The desktop hides Other → Data Import each time it builds the tab and shows it on
+  Ctrl+O (NextDm `MDI_FORM.cs:11707-11710`, `:12432-12436`). The web sidebar lists it after Ctrl+O and hides it again
+  when the operator leaves for another screen (the web has no tab to rebuild); a screen that owns Ctrl+O (Company's Co
+  Type unlock) keeps the key.
+- **User Create data types (U278).** The desktop form has no data-type controls (`MS_USER.cs` InitializeComponent
+  `:780-1298`, NextDm the same). Coordinator decision 21 Dec 2026: the Lite edition (code L) shows none, and a Lite user
+  is saved with the defaults (all types, default All); the other editions keep the per-user Data types A / B / All and
+  Default data type of the owner decision of 25 Nov 2026.
+- **Dash for zero on four RP_ALL prints (U270).** Crystal's per-field "show zero values as" is not in the extracted .rpt
+  XML, so the fields come from the Lite desktop prints (WIN2-QA-3 Q5-02): Purc Reg CASH / CARD / Kasar, Order Advance
+  Card / Chq / OldGold / Old Silver, Sales Item Wise Other and MRP (and Bill Date dd/MM/yy), Approval InOut Panding print
+  `-` (MRP rows nothing) where the desktop does (`zeroText` on the RP_ALL column). Totals whose zero the screens do not
+  show keep their number.
 - **Ledger Report drill-down Bill column and Ledger Date (G118, B149).** The desktop fills the Bill / BillNo cell from a
   DataView over PR_DATA, KR_DATA, MFG_DATA, SL_DATA, RATE_CUT_DATA filtered by book and voucher number only
   (`RP_LEDR.cs:6891`, `:7098-7104`, `:7915-7919`), inside one year's database; the web keeps every year in one database,

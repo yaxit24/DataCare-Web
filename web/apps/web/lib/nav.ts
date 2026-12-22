@@ -7,6 +7,12 @@ export interface NavItem {
   ready?: boolean;
   /** Optional canonical rights form when the menu label is a shortcut to another form's action. */
   form?: string;
+  /**
+   * Left out of the sidebar until Ctrl+O, and again after leaving for another screen: the desktop hides Other → Data
+   * Import each time it builds the tab (NextDm MDI_FORM.cs:11707-11710) and shows it on Ctrl+O (:12432-12436), so a
+   * one-shot import of old software stays away from daily operators (U276).
+   */
+  hiddenUntilCtrlO?: boolean;
 }
 export interface NavGroup {
   label: string;
@@ -377,7 +383,7 @@ export const NAV: NavGroup[] = [
       { label: 'Import / Export', href: '/masters/accounts', ready: true },
       { label: 'Data Export', href: '/utilities/data-export', ready: true },
       { label: 'Estimate Reset', href: '/utilities/estimate-reset', ready: true },
-      { label: 'Data Import', href: '/utilities/data-import', ready: true },
+      { label: 'Data Import', href: '/utilities/data-import', ready: true, hiddenUntilCtrlO: true },
       { label: 'Data Refresh', href: '/utilities/data-refresh', ready: true },
       { label: 'Data Repair', href: '/utilities/data-repair', ready: true },
       { label: 'Provision Company', href: '/admin/provision', ready: true },

@@ -91,11 +91,35 @@ const representativeDependentRows = async (ctx) => ({
   years: await rows(ctx, 'YEAR_MAST'),
   settings: await rows(ctx, 'CO_SET'),
 });
-// The page draws an empty form first and fills it when GET /company-identity/<code> answers, so a field is read
-// only once the current company (01) is displayed. A label that exists is not enough: the input is in the DOM
-// before its value is set.
-const recordShown = (page) =>
-  page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
+// The page draws an empty form first. U273: once the Company view right is answered it opens on a blank new company
+// with the next code (CLEAR_DATA, NextDm MS_COMPANY.cs:5627-5628, :5633-5700), as the desktop does; a case that works
+// on company 01 opens it from the list (MSG_DoubleClick, :6294-6299) and reads a field only once 01 is displayed.
+async function recordShown(page) {
+  await page.waitForFunction(() =>
+    /^\d+$/.test(document.querySelector('#company-code')?.value ?? ''),
+  );
+  if ((await page.locator('#company-code').inputValue()) === '01') return;
+  await page.getByTestId('company-list').locator('tr[data-code="01"]').click();
+  await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
+}
+/** Cancel = CLEAR_DATA (MS_COMPANY.cs:6641-6650): wait until the list is read again and the blank new company shows. */
+async function cancelToNew(page) {
+  await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/context/companies',
+    ),
+    page.getByRole('button', { name: 'Cancel', exact: true }).click(),
+  ]);
+  await page.waitForFunction(() => {
+    const code = document.querySelector('#company-code')?.value ?? '';
+    return (
+      /^\d+$/.test(code) &&
+      code !== '01' &&
+      document.querySelector('#company-CO_NAME')?.value === ''
+    );
+  });
+}
 // A login without the Company FRM_VIEW right never opens the form on the desktop (MDI_FORM.cs:7032-7049 shows
 // "You Have No Rights....." and returns), so the web page stays blank with that message while the list still loads.
 async function open(page, { noRights = false } = {}) {
@@ -210,6 +234,13 @@ const company01 = async (ctx) =>
       `SELECT ${IDENTITY_KEYS.map((key) => '"' + key + '"').join(',')} FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
     )
   )[0];
+/** CLEAR_DATA's next Co Code: the highest CO_MAST code plus one, two digits (NextDm MS_COMPANY.cs:5685-5699). */
+const nextCompanyCode = async (ctx) => {
+  const [row] = await ctx.rows(
+    `SELECT coalesce(max("CO_CODE"::int),0) + 1 AS n FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE" ~ '^[0-9]+$'`,
+  );
+  return String(row.n).padStart(2, '0');
+};
 /** Run a case that edits company 01 and always put its identity back, even when an assertion fails. */
 async function keepCompany01(ctx, run) {
   const original = await company01(ctx);
@@ -422,8 +453,8 @@ async function createOnScreen(page, { source = '', importAll = true } = {}) {
     if (!importAll) await box.uncheck();
   }
   await page.locator('#company-year').fill(NEW_COMPANY.year);
-  await page.locator('#company-opening').fill('2026-04-01');
-  await page.locator('#company-closing').fill('2027-03-31');
+  await page.locator('#company-opening').fill('01/04/2026');
+  await page.locator('#company-closing').fill('31/03/2027');
   const response = await saveIdentity(page);
   assert.equal(response.status(), 200, await response.text());
   await shownMessage(page, 'Data Are Saved.');
@@ -476,7 +507,45 @@ export const companyMaster = {
         await page.waitForFunction(() => document.activeElement?.id === 'company-CO_NAME', null, {
           timeout: 8000,
         });
-        return { observation: 'Company opened in Name', expected: 'company-CO_NAME focused' };
+        // U273 (WIN2-QA-3 Q6B-01, Q-company-1-desk.png): Load ends with BtnCancel_Click = CLEAR_DATA (NextDm
+        // MS_COMPANY.cs:5627-5628, :5633-5700): add mode, the next Co Code, every box blank, Report Hader Company, Work
+        // Type Retail, Metal Type Gold, Co Type disabled.
+        const next = await nextCompanyCode(ctx);
+        await page.waitForFunction(
+          (code) => document.querySelector('#company-code')?.value === code,
+          next,
+        );
+        const shown = await page.evaluate(() => ({
+          name: document.querySelector('#company-CO_NAME')?.value,
+          city: document.querySelector('#company-CO_CITY')?.value,
+          report: document.querySelector('#company-REP_ADD_TYPE')?.value,
+          work: document.querySelector('#company-WORK_TYPE')?.value,
+          metal: document.querySelector('#company-METAL_TYPE')?.value,
+          coTypeDisabled: document.querySelector('#company-CO_TYPE')?.disabled,
+          focus: document.activeElement?.id,
+        }));
+        assert.deepEqual(shown, {
+          name: '',
+          city: '',
+          report: 'C',
+          work: 'R',
+          metal: 'G',
+          coTypeDisabled: true,
+          focus: 'company-CO_NAME',
+        });
+        assert.equal(await page.getByLabel('Co Name', { exact: true }).isEditable(), true);
+        assert.equal(
+          await page.getByRole('button', { name: 'Edit', exact: true }).isDisabled(),
+          true,
+        );
+        // Enter on the blank Co Name stays with the desktop text (tCoName_KeyDown, :6522-6526).
+        await page.keyboard.press('Enter');
+        await page.getByText('Please Insert Co Name ...', { exact: true }).waitFor();
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'company-CO_NAME');
+        return {
+          observation: `Company opened in add mode: code ${next}, blank boxes, Retail / Gold, cursor in Name`,
+          expected: { code: next, ...shown },
+        };
       },
     ),
     C(
@@ -523,8 +592,10 @@ export const companyMaster = {
           await page.getByRole('button', { name: 'New', exact: true }).click();
           for (const label of ['Co Name', 'Address1', 'State', 'City', 'Gst No', 'Pan No'])
             assert.equal(await page.getByLabel(label, { exact: true }).isEditable(), true);
-          // Lite cannot save a second company. Exercise New, then edit the default company's identity.
-          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+          // Lite cannot save a second company. Exercise New, then edit the default company's identity. Cancel clears
+          // to a new company (CLEAR_DATA, U273), so company 01 is opened from the list first.
+          await cancelToNew(page);
+          await recordShown(page);
           await page.getByRole('button', { name: 'Edit', exact: true }).click();
           const values = {
             'Co Name': 'IDENTITY ROUND TRIP',
@@ -1043,20 +1114,32 @@ export const companyMaster = {
         };
       },
     ),
-    C('cancel.pending', 'T10', 'read-only', 'MS_COMPANY.cs:6791-6822', async (ctx) => {
-      const { page } = await ctx.session();
-      await open(page);
-      await page.getByRole('button', { name: 'Edit', exact: true }).click();
-      const name = await page.getByLabel('Co Name', { exact: true }).inputValue();
-      await page.getByLabel('Co Name', { exact: true }).fill('CANCELLED CHANGE');
-      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await page.waitForFunction(
-        (value) => document.querySelector('#company-CO_NAME')?.value === value,
-        name,
-      );
-      assert.equal(await page.getByLabel('Co Name', { exact: true }).isEditable(), false);
-      return { observation: 'Cancel discarded unsaved identity', expected: { name } };
-    }),
+    C(
+      'cancel.pending',
+      'T10',
+      'read-only',
+      'MS_COMPANY.cs:6641-6650 BtnCancel_Click = CLEAR_DATA (:5633-5700): the unsaved change is dropped and the form is a blank new company with the next code (U273)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await open(page);
+        const before = await company01(ctx);
+        await page.getByRole('button', { name: 'Edit', exact: true }).click();
+        await page.getByLabel('Co Name', { exact: true }).fill('CANCELLED CHANGE');
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+        const next = await nextCompanyCode(ctx);
+        await page.waitForFunction(
+          (code) => document.querySelector('#company-code')?.value === code,
+          next,
+        );
+        assert.equal(await page.getByLabel('Co Name', { exact: true }).inputValue(), '');
+        assert.equal(await page.getByLabel('Co Name', { exact: true }).isEditable(), true);
+        assert.deepEqual(await company01(ctx), before, 'Cancel wrote nothing');
+        return {
+          observation: `Cancel discarded the change and cleared to new company ${next}`,
+          expected: { code: next, name: '' },
+        };
+      },
+    ),
     C(
       'delete.safe-decision.blocked',
       'T10',
@@ -1665,11 +1748,8 @@ export const companyMaster = {
             );
             await reset.getByRole('button', { name: 'Close', exact: true }).click();
             assert.equal(await page.getByRole('dialog').count(), 0);
-            await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-            await page.waitForFunction(
-              (name) => document.querySelector('#company-CO_NAME')?.value === name,
-              before.CO_NAME ?? '',
-            );
+            // Cancel drops the edit and clears to a new company (CLEAR_DATA, U273).
+            await cancelToNew(page);
 
             // New: Code → With Old Company Master → blank Name refused → Name → With Old → Address 1; RTGS No → the
             // Year Create boxes → Save.
@@ -1705,8 +1785,7 @@ export const companyMaster = {
               'Year Create: Closing Date',
               '-: Save',
             ]);
-            await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-            await recordShown(page);
+            await cancelToNew(page);
             const after = await company01(ctx);
             assert.deepEqual(after, before, 'no key wrote company 01');
             return {

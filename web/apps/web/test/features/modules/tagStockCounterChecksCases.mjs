@@ -86,7 +86,7 @@ export const counterCheckCases = [
     'output.counter-print',
     'T16',
     'output',
-    'RP_TAG.cs:3254-3330 BtnDelete_Click (caption Counter, :2336): after "\'Yes\' Then Counter Wise Summ Report?" Yes prints CntrTagSumRpt, No CntrTagStkRpt, titled "Counter Wise Tag Stock As on Date " + From + " To " + To; the rows of the grid, grouped by counter (TABLE_NAME), product (PR_NAME) and item, with Tag Pcs (1 per tag), Item Pcs, Gross Wt, Net Wt and the item, product, counter and report totals (G56); the layout is that of extraction_output/rpt_xml/CntrTagStkRpt.xml and CntrTagSumRpt.xml',
+    'RP_TAG.cs:3254-3330 BtnDelete_Click (caption Counter, :2336): after "\'Yes\' Then Counter Wise Summ Report?" Yes prints CntrTagSumRpt, No CntrTagStkRpt, titled "Counter Wise Tag Stock As on Date " + To (U290: the CRYSTAL_RPT O branch, NextDm RP_TAG.cs:3279-3286); the rows of the grid, grouped by counter (TABLE_NAME), product (PR_NAME) and item, with Tag Pcs (1 per tag), Item Pcs, Gross Wt, Net Wt and the item, product, counter and report totals (G56); the layout is that of extraction_output/rpt_xml/CntrTagStkRpt.xml and CntrTagSumRpt.xml',
     async (ctx) => {
       const { page } = await ctx.session();
       const seed = await seedB(ctx);
@@ -137,7 +137,7 @@ export const counterCheckCases = [
           await popup.close();
           return { doc, questions };
         };
-        const title = `Counter Wise Tag Stock As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`;
+        const title = `Counter Wise Tag Stock As on Date ${ui(iso(5, 31))}`;
         // No: the detail print.
         const detail = await answer(false);
         assert.deepEqual(detail.questions, ["'Yes' Then Counter Wise Summ Report?"]);
@@ -308,21 +308,21 @@ export const counterCheckCases = [
         const grid = page.getByTestId('tag-stock-check-grid');
         await grid.waitFor();
         const heads = await grid.locator('thead th').allInnerTexts();
-        assert.ok(heads.includes('TagNo') && heads.includes('TagId'));
+        assert.ok(heads.includes('Tag No') && heads.includes('Tag Id'));
         const rows = await grid
           .locator('tbody tr')
           .evaluateAll((trs) =>
             trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())),
           );
-        const mine = rows.filter((r) => r[heads.indexOf('TagNo')] === zero);
+        const mine = rows.filter((r) => r[heads.indexOf('Tag No')] === zero);
         assert.equal(mine.length, 1, 'the id-0 row of the case is listed once');
-        assert.equal(mine[0][heads.indexOf('TagId')], '0');
-        const twice = rows.filter((r) => r[heads.indexOf('TagNo')] === overlap);
+        assert.equal(mine[0][heads.indexOf('Tag Id')], '0');
+        const twice = rows.filter((r) => r[heads.indexOf('Tag No')] === overlap);
         assert.equal(twice.length, 2, 'a row that fits both arms of the UNION ALL is listed twice');
         assert.deepEqual(twice[0], twice[1], 'the two lines are the same row');
         // The tag with a real id is not on the list.
         assert.ok(
-          rows.every((r) => r[heads.indexOf('TagNo')] !== seed.tags[0].tag),
+          rows.every((r) => r[heads.indexOf('Tag No')] !== seed.tags[0].tag),
           'a tag with an id is not listed',
         );
         // The report grid is replaced while the check shows, and comes back when the box is cleared.

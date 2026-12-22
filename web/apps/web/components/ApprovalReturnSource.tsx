@@ -7,6 +7,7 @@ import {
   approvalLineFromApi,
   approvalStonesFromApi,
   blankApprovalLine,
+  focusNextTagNo,
   type ApprovalLine,
 } from './ApprovalGrid';
 import { ApprovalHelpDialog } from './ApprovalHelpDialog';
@@ -172,7 +173,7 @@ export function useApprovalReturnSource({
     );
     if (taken) {
       setStatus({ kind: 'err', text: DUPLICATE_TAG });
-      return;
+      return false;
     }
     const filled = approvalLineFromApi(source);
     const last = row === lines.length - 1;
@@ -185,6 +186,7 @@ export function useApprovalReturnSource({
     sub.setRowsFor(row, approvalStonesFromApi(source));
     if (last) sub.appendLine();
     setStatus(null);
+    return true;
   }
 
   async function scanTag(row: number, tag: string) {
@@ -200,7 +202,9 @@ export function useApprovalReturnSource({
         }
         const found = await get<SourceLine[]>(`/tour/return/pending-tags?${query.toString()}`);
         if (found[0]) {
-          fill(row, found[0]);
+          // U285: a tag found goes on to the next row's TagNo (NextDm TR_APR_ISU.cs:4724-4735, :4924-4937); the row's
+          // other cells are read-only on a return, so an earlier row's walk ends there too.
+          if (fill(row, found[0])) focusNextTagNo(row);
           return;
         }
       }

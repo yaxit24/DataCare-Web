@@ -107,8 +107,11 @@ async function withThrowaway(ctx, run) {
 async function openCompany(page, code) {
   await page.goto('/masters/companies');
   await page.getByRole('heading', { name: 'Company', exact: true }).waitFor();
-  await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
-  if (code === '01') return;
+  // U273: the form opens on a blank new company with the next code (MS_COMPANY.cs:5627-5628, CLEAR_DATA); the company to
+  // reset is opened from the list.
+  await page.waitForFunction(() =>
+    /^\d+$/.test(document.querySelector('#company-code')?.value ?? ''),
+  );
   await page.getByTestId('company-list').locator(`tr[data-code="${code}"]`).click();
   await page.waitForFunction((c) => document.querySelector('#company-code')?.value === c, code);
 }

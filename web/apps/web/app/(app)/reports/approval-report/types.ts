@@ -1,4 +1,5 @@
 import { DESKTOP_DATE_MASK, desktopSetDate, round } from '@datacare/core';
+import type { RpAllBandFormat } from '../../../../lib/rpAllBandCell';
 
 /**
  * Web-side shape of the RP_ALL Approval result (`GET /reports/approval-report`).
@@ -17,6 +18,9 @@ export interface ApprovalColumn {
   kind: ApprovalColumnKind;
   level: ApprovalRowLevel;
   total?: boolean;
+  /** Per-band text of a printed zero and the dd/MM/yy date format (U270, api rpAll/types.ts). */
+  zeroText?: RpAllBandFormat['zeroText'];
+  shortYear?: boolean;
 }
 
 export interface ApprovalRow {

@@ -125,6 +125,9 @@ const fileOf = (y, mutate) => {
 async function openScreen(page, throughMenu = true) {
   if (throughMenu) {
     await page.goto('/dashboard');
+    // U276: the menu is listed only after Ctrl+O (NextDm MDI_FORM.cs:11707-11710, :12432-12436).
+    await page.locator('nav.sidebar a').first().waitFor();
+    await page.keyboard.press('Control+o');
     await page.getByRole('link', { name: 'Data Import', exact: true }).click();
   } else await page.goto('/utilities/data-import');
   await page.getByRole('heading', { name: 'Old Software Import', exact: true }).waitFor();
@@ -254,6 +257,41 @@ export const dataImport = {
           observation:
             'Other → Data Import opens "Old Software Import" with Lite Soft focused and no other importer',
           expected: { heading: 'Old Software Import', buttons: ['Lite Soft'] },
+        };
+      },
+    ),
+    C(
+      'entry.menu-hidden-until-ctrl-o',
+      'T01',
+      'read-only',
+      'U276 (WIN2-QA-3 Q6B-04, Q-import-1/2/3-desk.png): every build of the Other tab hides Data Import (NextDm MDI_FORM.cs:11707-11710), Ctrl+O shows it (:12432-12436), and rebuilding the tab hides it again; the web hides it again once the operator leaves for another screen',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/dashboard');
+        const link = page
+          .locator('nav.sidebar')
+          .getByRole('link', { name: 'Data Import', exact: true });
+        await page.locator('nav.sidebar a').first().waitFor();
+        assert.equal(await link.count(), 0, 'hidden on open');
+        await page.keyboard.press('Control+o');
+        await link.waitFor();
+        await link.click();
+        await page.getByRole('heading', { name: 'Old Software Import', exact: true }).waitFor();
+        assert.equal(await link.count(), 1, 'still listed on its own screen');
+        // Another screen: hidden again.
+        await page.locator('nav.sidebar').getByRole('link').first().click();
+        await page.waitForURL((url) => !url.pathname.startsWith('/utilities/data-import'));
+        await page.waitForFunction(
+          () =>
+            ![...document.querySelectorAll('nav.sidebar a')].some(
+              (a) => a.textContent?.trim() === 'Data Import',
+            ),
+        );
+        return {
+          observation:
+            'Data Import hidden on open, listed after Ctrl+O, hidden again after leaving',
+          expected: { onOpen: 0, afterCtrlO: 1, afterLeaving: 0 },
         };
       },
     ),

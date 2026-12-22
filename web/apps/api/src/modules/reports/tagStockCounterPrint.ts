@@ -7,7 +7,8 @@ import { counterNameRows } from './tagStockSql.js';
  * The Counter print of Report -> Tag Stock (desktop RP_TAG `BtnDelete_Click`, caption "Counter", :2336, :3254-3330).
  *
  * The desktop asks "'Yes' Then Counter Wise Summ Report?" (:3266): Yes prints the CntrTagSumRpt template, No
- * CntrTagStkRpt (:3279, :3293), titled "Counter Wise Tag Stock As on Date " + From + " To " + To (:3269, :3315).
+ * CntrTagStkRpt (:3279, :3293), titled "Counter Wise Tag Stock As on Date " + To (U290: the CRYSTAL_RPT 'O' branch,
+ * NextDm RP_TAG.cs:3279-3286; the 'N' branch's From-To title, :3259-3270, is not the running Lite desktop's).
  * Both read TAG_STOCK_PRINT, which `Stk_Insert` (:8523) refills from the rows of the grid on screen, so the print
  * is of the rows the last mode button listed.
  *

@@ -98,7 +98,7 @@ export const summCases = [
         await popup.close();
         return { doc, questions };
       };
-      const title = `Tag Wise Stock Summary As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`;
+      const title = `Tag Wise Stock Summary As on Date ${ui(iso(5, 31))}`;
       const heads = [
         'TagNo',
         'Design',
@@ -264,10 +264,7 @@ export const summCases = [
       assert.deepEqual(dialogs, [], 'Summ in Tag Summ asks nothing');
       for (const doc of [printed, summ]) {
         assert.equal(doc.template, 'TagItmSumm');
-        assert.equal(
-          doc.title,
-          `Tag Wise Stock Summary As on Date ${ui(iso(4, 1))} To ${ui(iso(5, 31))}`,
-        );
+        assert.equal(doc.title, `Tag Wise Stock Summary As on Date ${ui(iso(5, 31))}`);
         assert.deepEqual(doc.heads, ['Code', 'Name', 'Tag Pcs', 'Item Pcs', 'Gross Wt', 'Net Wt']);
       }
       const items = printed.lines.filter((l) => l[0] === 'item');

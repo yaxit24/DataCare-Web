@@ -396,3 +396,14 @@ export type {
   SaleLineTotalsResult,
 } from './saleLine.js';
 export * from './tagStone.js';
+export {
+  hiddenColumnSet,
+  saleLiteMrpRow,
+  saleLiteWalkedBlanks,
+  saleLiteWalksHiddenCells,
+  saleMrpHidden,
+  SALE_MRP_CELL,
+  type SaleLiteHiddenCellsInput,
+  type SaleLiteMrpInput,
+  type SaleLiteMrpResult,
+} from './saleLiteMrp.js';

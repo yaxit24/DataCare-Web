@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import type { RpAllBandFormat } from '../../../../lib/rpAllBandCell';
 
 /**
  * Web-side shape of the RP_ALL Sales result (`GET /reports/sales-report`).
@@ -30,6 +31,9 @@ export interface SalesColumn {
   kind: SalesColumnKind;
   level: SalesRowLevel;
   total?: boolean;
+  /** Per-band text of a printed zero and the dd/MM/yy date format (U270, api rpAll/types.ts). */
+  zeroText?: RpAllBandFormat['zeroText'];
+  shortYear?: boolean;
 }
 
 export interface SalesRow {

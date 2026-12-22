@@ -1,4 +1,5 @@
 import { round } from '@datacare/core';
+import type { RpAllBandFormat } from '../../../../lib/rpAllBandCell';
 
 /**
  * Web-side shape of the RP_ALL Order result (`GET /reports/order-report`).
@@ -17,6 +18,8 @@ export interface OrderColumn {
   kind: OrderColumnKind;
   level: OrderRowLevel;
   total?: boolean;
+  /** Per-band text of a printed zero (U270, api rpAll/types.ts). */
+  zeroText?: RpAllBandFormat['zeroText'];
 }
 
 export interface OrderRow {
@@ -33,6 +36,8 @@ export interface OrderGroup {
   groupPath: string[];
   rowCount: number;
   totals: Record<string, number>;
+  /** The label fields of a band that prints them in their own columns (OrdAdvAdj, U269). */
+  cells?: Record<string, string>;
 }
 
 export interface OrderResult {

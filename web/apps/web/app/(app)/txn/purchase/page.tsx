@@ -60,6 +60,8 @@ const editableString = (v: unknown) => (v == null ? '' : String(v));
 /** TR_PURC.cs:13859, :13897. */
 const DELETE_QUESTION = 'Are You Sure To Delete This Voucher now?';
 const DELETE_DONE = 'Delete Success.';
+/** U286: TR_PURC's refusal for a voucher whose tag is in a sale, shown before the Yes/No (NextDm TR_PURC.cs:13438-13442). */
+const DELETE_TAG_SOLD = 'You Cant Delete This Voucher Because  Tag Use in Sales Transection....';
 
 /**
  * WP-28 (D1, D2): the one `Purchase` entry opens the layout the company setting chooses, as the desktop does:
@@ -408,6 +410,11 @@ function PlainPurchasePage() {
 
   async function removeLoadedPurchase() {
     if (!loadedVchNo) return;
+    // U286: the sold-tag check comes first, with no Yes/No (NextDm TR_PURC.cs:13434-13442); the API repeats it under lock.
+    if (loadedView?.tagUsedInSale) {
+      setErr(DELETE_TAG_SOLD);
+      return;
+    }
     // TR_PURC.cs:13849-13856: a sale-linked purchase is refused with the "You Cant Delete This Voucher Becouse ..." box
     // before "Are You Sure To Delete This Voucher now?" is asked; the API answers with that text.
     if (!loadedView?.linkedSale && !window.confirm(DELETE_QUESTION)) return;

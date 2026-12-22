@@ -19,6 +19,15 @@ export interface TagStockColumn {
   total?: boolean;
 }
 
+/**
+ * The caption the desktop grid prints for a SELECT alias (U271): the DevExpress grid splits a camel-case field name
+ * into words, so `VchTyp` shows as `Vch Typ`, `NetWt` as `Net Wt`, `LcCode` as `Lc Code`; an all-lowercase tail stays
+ * whole (`Grwt`, `Lbrprc`). Evidence: Tag Stock In Tag / Stock Tag and the HuId grid on the Lite desktop
+ * (WIN2-QA-3 Q5-03, `Q-tag-in-tag2-after-desk.png`, `C7-huid-stocktag-year-desk.png`). Screen, CSV, Excel and the
+ * grid print all read this header.
+ */
+export const gridCaption = (alias: string): string => alias.replace(/([a-z])([A-Z])/g, '$1 $2');
+
 const c = (
   key: string,
   header: string,
@@ -26,7 +35,7 @@ const c = (
   total = false,
 ): TagStockColumn => ({
   key,
-  header,
+  header: gridCaption(header),
   kind,
   ...(total ? { total } : {}),
 });

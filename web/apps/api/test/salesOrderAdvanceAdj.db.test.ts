@@ -384,4 +384,59 @@ run('Sales Order advance row in SL_ORD_ADJ', () => {
       ['00001', CASH],
     ]);
   });
+  it('B262: an order a sale adjusted deletes as on the desktop; the sale keeps its - row (TR_SALE_ORD.cs:9684-9745)', async () => {
+    await createSalesOrder(runtime, input() as any);
+    const sale = await createSale(
+      runtime,
+      {
+        scope: saleScope,
+        mainUser: 'clerk',
+        acCode: 'PARTY',
+        acName: 'Saved customer',
+        vchDate: '2024-07-20',
+        taxRatePct: 0,
+        interState: false,
+        orderRef: { ordNo: 1, ordBook: 'S95', adjustAmt: CASH },
+      } as any,
+      [{ itCode: 'LOOSE', pcs: 1, grossWt: 5, netWt: 5, touch: 91.6, metalAmount: 5000 }] as any,
+    );
+    const ledger = (book: string) =>
+      query(
+        `SELECT btrim("AC_CODE") ac,"DR_AMT"::float dr,"CR_AMT"::float cr FROM "AC_DATA"
+          WHERE tenant_id=$1 AND "CO_BOOK"=$2 ORDER BY "AC_CODE"`,
+        tenantId,
+        book,
+      );
+    const saleLedger = await ledger('SAL');
+    expect(await ledger('S95')).not.toEqual([]);
+    const doc = await loaded();
+    await cancelSalesOrder(runtime, { scope, vchNo: 1, expectedVersion: doc.version });
+    // The order, its ledger and day-book rows and its own '+' row are gone (:9733-9739).
+    for (const table of ['SL_ORD_DATA', 'SL_ORD_DETL', 'AC_DATA', 'ROJ_MEL_DATA'])
+      expect(
+        await query(
+          `SELECT 1 FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='S95' AND "VCH_NO"='00001'`,
+          tenantId,
+        ),
+      ).toEqual([]);
+    // The sale's '-' row and its books stay: the delete keys on the order's own CO_BOOK/VCH_NO (:9737).
+    const left = await adjRows();
+    expect(left.map((row) => [row.book, row.sign, row.amt])).toEqual([['SAL', '-', CASH]]);
+    expect(await ledger('SAL')).toEqual(saleLedger);
+    // One DELETE_DATA row for the order (:9697), VCH_VAL_CR the advance.
+    expect(
+      await query(
+        `SELECT btrim("CO_BOOK") book,"SR_NO"::int sr,"VCH_VAL_CR"::float cr FROM "DELETE_DATA" WHERE tenant_id=$1`,
+        tenantId,
+      ),
+    ).toEqual([{ book: 'S95', sr: 0, cr: CASH }]);
+    // The sale still loads and deletes afterwards, taking its '-' row with it.
+    const saved = (await getSale(runtime, saleScope, sale.vchNo)) as any;
+    await deleteSale(runtime, {
+      scope: saleScope,
+      vchNo: sale.vchNo,
+      expectedVersion: saved.version,
+    });
+    expect(await adjRows()).toEqual([]);
+  });
 });

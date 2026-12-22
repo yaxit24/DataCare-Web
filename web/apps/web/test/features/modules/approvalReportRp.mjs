@@ -494,6 +494,13 @@ const focusIs = (page, label) =>
   );
 const focused = (page) =>
   page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+/** The read-only name box beside a code box (RP_ALL.cs tLcName / tBookName / tItName / tAcName; U272). */
+const nameShown = (page, label, name) =>
+  page.waitForFunction(
+    ([box, wanted]) => document.querySelector(`input[data-lookup-name="${box}"]`)?.value === wanted,
+    [label, name],
+    { timeout: 8000 },
+  );
 
 const rowsOf = (body) => body.rows.map((row) => row.cells);
 const rowByTag = (body, tag) => rowsOf(body).find((cells) => cells.tagNo === tag);
@@ -1061,7 +1068,7 @@ export const approvalReportRp = {
           await book.fill(BOOK);
           await book.press('Enter');
           await focusIs(page, 'Pr Code');
-          await page.locator('[data-lookup-name="Book"]').getByText('APPROVAL ISU E2E').waitFor();
+          await nameShown(page, 'Book', 'APPROVAL ISU E2E');
           await book.fill('ZZQ');
           await book.press('Enter');
           const help = page.getByRole('dialog', { name: 'Book help' });
@@ -1110,7 +1117,7 @@ export const approvalReportRp = {
           await product.fill('Q1');
           await product.press('Enter');
           await focusIs(page, 'Gr Code');
-          await page.locator('[data-lookup-name="Pr Code"]').getByText('APR PRODUCT ONE').waitFor();
+          await nameShown(page, 'Pr Code', 'APR PRODUCT ONE');
           // An item code is not a product code (RP_ALL.cs:7477 matches PR_CODE, not IT_CODE).
           await product.fill('AI1');
           await product.press('Enter');
@@ -1203,10 +1210,7 @@ export const approvalReportRp = {
           await party.fill('AP2');
           await party.press('Enter');
           await focusIs(page, 'Cust Name');
-          await page
-            .locator('[data-lookup-name="Party Code"]')
-            .getByText('APR PARTY TWO')
-            .waitFor();
+          await nameShown(page, 'Party Code', 'APR PARTY TWO');
           await page.waitForTimeout(500);
           assert.equal(await help.count(), 0, 'no stale help over the newer selection');
           assert.equal(await party.inputValue(), 'AP2');
@@ -1268,9 +1272,30 @@ export const approvalReportRp = {
               net: 0,
             }),
           );
-          await runMode(page, 'inout', { Book: BOOK });
+          const inoutRun = await runMode(page, 'inout', { Book: BOOK });
           const grid = await readGrid(page);
           const bands = grid.rows.map((row) => row[0]);
+          // U270 (Q-appr-approval-inout-viewer-desk.png): a zero Panding prints "-" in the lines (and the tag and Party
+          // Total footers, unit test rpAllZeroFormat.test.ts), "0" in the product band.
+          const pandingAt = grid.headers.indexOf('Panding');
+          const lineKinds = await page
+            .locator('table.grid tbody tr')
+            .evaluateAll((trs) => trs.map((tr) => tr.className));
+          const zeroLines = inoutRun.body.rows.filter(
+            (row) => row.level === 'line' && Number(row.cells.pendingPcs ?? 0) === 0,
+          );
+          grid.rows.forEach((cells, i) => {
+            const value = cells[pandingAt];
+            if (lineKinds[i].includes('rp-row'))
+              assert.notEqual(value, '0', `no bare 0 in a line: ${cells.join(' | ')}`);
+          });
+          if (zeroLines.length)
+            assert(
+              grid.rows.some(
+                (cells, i) => lineKinds[i].includes('rp-row') && cells[pandingAt] === '-',
+              ),
+              'a zero Panding line prints "-"',
+            );
           const dmy = (iso) => iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
           assert(bands.includes(`AV1 ${dmy(D(10))} AT1 APR GOLD ITEM`), bands.join(' | '));
           // A NULL tag prints a blank Tag No in its footer line (the web groups NULL with blank, D19-style rule).

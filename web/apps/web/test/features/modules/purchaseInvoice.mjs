@@ -129,17 +129,19 @@ const cell = (page, row, n) =>
 const COL = Object.freeze({
   item: 1,
   tag: 2,
-  pcs: 3,
-  gross: 4,
-  othWt: 5,
-  net: 6,
-  touch: 7,
-  west: 8,
-  rate: 9,
-  lType: 10,
-  lRate: 11,
-  lAmt: 12,
-  othAmt: 13,
+  // B260: WthStk (mSG_PR col 7, NextDm TR_PURC.cs:6104) sits between Tag and Pcs.
+  withStock: 3,
+  pcs: 4,
+  gross: 5,
+  othWt: 6,
+  net: 7,
+  touch: 8,
+  west: 9,
+  rate: 10,
+  lType: 11,
+  lRate: 12,
+  lAmt: 13,
+  othAmt: 14,
 });
 
 async function openPurchase(page) {
@@ -173,9 +175,13 @@ async function fillLine(page, row, line) {
     [COL.rate, line.rate],
     [COL.lType, line.lType],
     [COL.lRate, line.making],
+    // B260: a new row starts WthStk N (NextDm TR_PURC.cs:6325-6334); a loose lot that should stock is typed Y.
+    [COL.withStock, line.withStock],
   ])
     if (value !== undefined) await cell(page, row, n).fill(value);
 }
+/** A loose line the operator stocks: WthStk typed Y (B260; Purc_Stk moves only 'Y', Ac_Stock.cs:140). */
+const stocked = (line) => ({ ...line, withStock: 'Y' });
 async function save(page, label = 'Save') {
   const [response] = await Promise.all([
     page.waitForResponse(
@@ -644,7 +650,7 @@ export const purchaseInvoice = {
         assert.equal(await page.locator('[data-testid="lookup-help"]').count(), 0, 'no help');
         return {
           observation:
-            'blank supplier and ItCode opened their helps and picked nothing; blank TagNo moved on to Pcs',
+            'blank supplier and ItCode opened their helps and picked nothing; blank TagNo moved on to WthStk',
           expected: { supplier: 'Party help', item: 'Item help', tag: 'next cell, blank' },
         };
       },
@@ -907,7 +913,7 @@ export const purchaseInvoice = {
           const { page } = await ctx.session();
           await openPurchase(page);
           await pickSupplier(page, PARTIES.local.code);
-          await fillLine(page, 0, LINE_ROUND);
+          await fillLine(page, 0, stocked(LINE_ROUND));
           const row = grid(page).locator('tbody tr').first();
           await row.filter({ hasText: '9.16' }).waitFor();
           await row.filter({ hasText: /58,466/ }).waitFor();
@@ -1080,7 +1086,7 @@ export const purchaseInvoice = {
       async (ctx) => {
         const { page } = await ctx.session();
         const before = await sentinelSnapshot(ctx.owner);
-        const vchNo = await createOne(ctx, page);
+        const vchNo = await createOne(ctx, page, { line: stocked(LINE_G) });
         const [h] = await header(ctx, vchNo);
         const l = await lines(ctx, vchNo);
         const g = await ledger(ctx, vchNo);
@@ -2263,7 +2269,7 @@ export const purchaseInvoice = {
             )
           )[0].n;
         const before = await stockOf();
-        const vchNo = await createOne(ctx, page);
+        const vchNo = await createOne(ctx, page, { line: stocked(LINE_G) });
         const after = await stockOf();
         assert.equal(Math.round((after - before) * 1000) / 1000, 20);
         const reg = await registerRow(page, vchNo);
@@ -2301,7 +2307,7 @@ export const purchaseInvoice = {
           const before = await counts(ctx);
           await openPurchase(page);
           await pickSupplier(page, PARTIES.local.code);
-          await fillLine(page, 0, { ...LINE_G, gross: '8', net: '7.777' });
+          await fillLine(page, 0, stocked({ ...LINE_G, gross: '8', net: '7.777' }));
           const response = await save(page);
           assert.ok(response.status() >= 400, `the save failed: ${response.status()}`);
           assert.deepEqual(await counts(ctx), before);
@@ -3063,6 +3069,164 @@ export const purchaseInvoice = {
             downstream: { reopenedAndUpdated: again.tags.length === 2 },
           };
         } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "ITEM_MAST" SET "PR_CODE"=$3,"TAG_TYPE"=$4 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+            ctx.tenantId,
+            item,
+            before?.pr ?? null,
+            before?.tt ?? null,
+          );
+        }
+      },
+    ),
+    C(
+      'wp-w1.with-stock-new-row-n',
+      'T04',
+      'mutation',
+      "B260: a new purchase row shows WthStk N after ItName (NextDm TR_PURC.cs:6104, :6325-6334); an untagged line saved N writes PR_DETL WITH_STOCK N and no MAIN_STOCK row (Purc_Stk moves only 'Y', Ac_Stock.cs:140); typing Y stocks the loose line",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const saved = async (typed) => {
+          await openPurchase(page);
+          await pickSupplier(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_G);
+          const wthStk = page.getByLabel('WthStk row 1', { exact: true });
+          assert.equal(await wthStk.inputValue(), 'N', 'a new row starts N');
+          if (typed) await wthStk.fill(typed);
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [detail] = await ctx.rows(
+            `SELECT btrim("WITH_STOCK") ws FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          return { vchNo, withStock: detail?.ws, stock: await stock(ctx, vchNo) };
+        };
+        const untouched = await saved();
+        assert.equal(untouched.withStock, 'N');
+        assert.deepEqual(untouched.stock, [], 'an N line writes no MAIN_STOCK row');
+        const typedY = await saved('y');
+        assert.equal(typedY.withStock, 'Y');
+        assert.deepEqual(typedY.stock, [{ it: LINE_G.item, sign: '+', nwt: 20 }]);
+        await loadVoucher(page, untouched.vchNo);
+        assert.equal(await page.getByLabel('WthStk row 1', { exact: true }).inputValue(), 'N');
+        return {
+          observation: `voucher ${untouched.vchNo}: WthStk N, ${untouched.stock.length} stock rows; voucher ${typedY.vchNo}: Y, ${typedY.stock.length} row`,
+          expected: {
+            untouched: { withStock: 'N', stockRows: 0 },
+            typedY: { withStock: 'Y', stockRows: 1 },
+          },
+          database: { untouched, typedY },
+          downstream: { reopenedShowsN: true },
+        };
+      },
+    ),
+    C(
+      'wp-w1.delete-sold-tag-refused-at-once',
+      'T13',
+      'refusal',
+      "U286: Delete of a purchase whose tag is in a sale refuses at once with 'You Cant Delete This Voucher Because  Tag Use in Sales Transection....' and no Yes/No (NextDm TR_PURC.cs:13434-13442 runs before the confirm at :13450); nothing is deleted",
+      async (ctx) => {
+        const item = ITEMS.gold.code;
+        const [before] = await ctx.rows(
+          `SELECT "PR_CODE" pr,"TAG_TYPE" tt FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          item,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "ITEM_MAST" SET "PR_CODE"='GL',"TAG_TYPE"='T' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          ctx.tenantId,
+          item,
+        );
+        let soldTag = null;
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openPurchase(page);
+          await pickSupplier(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_G);
+          await cell(page, 0, COL.othAmt).focus();
+          await cell(page, 0, COL.othAmt).press('Escape');
+          const tags = page.getByTestId('purchase-tag-grid');
+          const tagCell = (label, row) =>
+            tags.getByLabel(`Tag ${label} row ${row}`, { exact: true });
+          await tagCell('ItCode', 1).waitFor();
+          await tagCell('ItCode', 1).fill(item);
+          await tagCell('ItCode', 1).press('Escape');
+          await tagCell('TagNo', 1).focus();
+          for (let i = 0; i < 50 && (await tagCell('TagNo', 1).inputValue()) === ''; i++)
+            await page.waitForTimeout(100);
+          await tagCell('Counter', 1).fill('001');
+          await tagCell('Counter', 1).press('Escape');
+          await tagCell('GrWt', 1).fill('10');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [tag] = await ctx.rows(
+            `SELECT btrim("TAG_NO") tag,"VCH_SRNO" srno,btrim("LC_CODE") lc,btrim("CO_YEAR") yr FROM "BAR_DETL"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.ok(tag?.tag, 'the purchase wrote its tag');
+          // The tag's sale: a MAIN_STOCK '-' row of another voucher (TR_PURC.cs:13434 reads ITM_SIGN '-').
+          soldTag = tag.tag;
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE",
+                "IT_CODE","TAG_NO","VCH_SRNO","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT")
+             SELECT $1::text,'01',$2::text,$3::text,'U86',$4::text,1,1,"VCH_DATE",$5::text,$6::text,$7::numeric,'-',1,10,10
+               FROM "PR_DATA" WHERE tenant_id=$1::text AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$4::text`,
+            ctx.tenantId,
+            tag.lc,
+            tag.yr,
+            vchNo,
+            item,
+            tag.tag,
+            tag.srno,
+          );
+          await page.getByRole('button', { name: 'Cancel', exact: true }).first().click();
+          await loadVoucher(page, vchNo);
+          const questions = [];
+          page.removeAllListeners('dialog');
+          page.on('dialog', (dialog) => {
+            questions.push(dialog.message());
+            void dialog.dismiss();
+          });
+          const deletes = [];
+          page.on('request', (r) => {
+            if (r.method() === 'DELETE' && /\/api\/purchases\//.test(r.url()))
+              deletes.push(r.url());
+          });
+          await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+          await page
+            .locator('.msg.err')
+            .filter({
+              hasText:
+                /^You Cant Delete This Voucher Because\s+Tag Use in Sales Transection\.\.\.\.$/,
+            })
+            .waitFor();
+          const text = await page
+            .locator('.msg.err')
+            .first()
+            .evaluate((el) => el.textContent);
+          assert.equal(
+            text,
+            'You Cant Delete This Voucher Because  Tag Use in Sales Transection....',
+          );
+          assert.deepEqual(questions, [], 'no Yes/No before the refusal');
+          assert.deepEqual(deletes, [], 'nothing is sent');
+          assert.equal((await header(ctx, vchNo)).length, 1, 'the voucher stays');
+          return {
+            observation: `voucher ${vchNo} (tag ${tag.tag} sold): refused at once, no dialog, no DELETE`,
+            expected: { dialogs: [], refusal: text },
+            database: { kept: true },
+          };
+        } finally {
+          if (soldTag)
+            await ctx.owner.$executeRawUnsafe(
+              `DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='U86' AND "TAG_NO"=$2`,
+              ctx.tenantId,
+              soldTag,
+            );
           await ctx.owner.$executeRawUnsafe(
             `UPDATE "ITEM_MAST" SET "PR_CODE"=$3,"TAG_TYPE"=$4 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
             ctx.tenantId,

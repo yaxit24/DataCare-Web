@@ -7,7 +7,7 @@ import { escapeHtml } from './render.js';
  * The desktop copies the grid into TAG_STOCK_PRINT and hands it to a Crystal template. The web builds the same page
  * from the report object the grid shows, so the window, the grid and the exports cannot disagree and nothing is staged
  * in a shared table (the desktop deletes and refills TAG_STOCK_PRINT for every run). It carries the title the desktop
- * passes as RptTitel (MsCrystalRptType 'N': the text, From, " To " and To, :8626-8635) and the sections, groups,
+ * passes as RptTitel and the sections, groups,
  * captions and totals of the template (TagStkRpt / TagItmSumm below, G121 / G122). The Crystal positions and fonts are
  * not reproduced. The 'N' path of the summary-view Print names RptName "TagStkRpt" over summary rows (:8546-8565), which
  * have no TagNo and so would print an empty page; the 'O' path and both paths of Summ print TagItmSumm, which the web
@@ -19,6 +19,11 @@ import { escapeHtml } from './render.js';
  * - Summ: "Tag Wise Stock Summary As on Date " (:8757 text), after "Product Wise Group Report" Yes template
  *   TagStkSummRpt (:8847), No TagStkItemSumRpt (:8851).
  * "Branch - <location> " is put before the title when a location is chosen and the location box is shown (:8625).
+ *
+ * U290: the title is the text and the To date only, as the CO_SET_NEW.CRYSTAL_RPT 'O' branch builds it
+ * (`RptTitel = '<text>' + To`, NextDm RP_TAG.cs:8585-8589, :8690-8694, :8766-8770, :8836-8840). 'O' is the running Lite
+ * desktop's setting and a blank one becomes 'O' at login (MS_OPNCOMP.cs:1283-1286); the 'N' branch's From-To title
+ * (:8563-8573) is the one the web printed before (WIN2-VERIFY-7 V13-04). The templates are the O branch's too.
  */
 export type TagStockPrintKind = 'print' | 'summ-product' | 'summ-item';
 
@@ -44,7 +49,7 @@ export function tagStockPrintTitle(input: {
   const dated = (iso?: string) => (iso ? formatDesktopDate(iso) : '');
   const branch = input.lcCode ? `Branch - ${input.lcCode} ` : '';
   return {
-    title: `${branch}${summary ? TAG_STOCK_SUMMARY_TITLE : TAG_STOCK_TITLE}${dated(input.fromDate)} To ${dated(input.toDate)}`,
+    title: `${branch}${summary ? TAG_STOCK_SUMMARY_TITLE : TAG_STOCK_TITLE}${dated(input.toDate)}`,
     template,
   };
 }

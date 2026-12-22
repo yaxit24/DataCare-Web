@@ -390,7 +390,7 @@ async function typeItem(cell, code) {
  * 5 oth wt, 6 net, 7 touch, 8 west %, 9 rate; the Purchase Return grid (TR_KR_ISU): 1 item, 2 tag, 3 pcs, 4 gross,
  * 5 net, 6 touch, 7 rate, 8 making/g.
  */
-const PURCHASE_COLS = { pcs: 3, gross: 4, net: 6, touch: 7, rate: 9 };
+const PURCHASE_COLS = { pcs: 4, gross: 5, net: 7, touch: 8, rate: 10 }; // B260: WthStk is column 3
 const RETURN_COLS = { pcs: 3, gross: 4, net: 5, touch: 6, rate: 7 };
 const lineGrid = (page) =>
   page.locator('[data-testid="purchase-line-grid"], table:has(th:text-is("Making/g"))').first();
@@ -410,6 +410,9 @@ export const fillLine = async (page, row, l) => {
     [cols.net, l.net],
     [cols.touch, l.touch],
     [cols.rate, l.rate],
+    // B260: a new purchase row starts WthStk N (NextDm TR_PURC.cs:6325-6334); these loose lots are stocked, so the
+    // operator types Y (Purc_Stk moves only 'Y', Ac_Stock.cs:140). A tagged line stocks through its tag.
+    [purchase && !l.tag ? 3 : 0, purchase && !l.tag ? (l.withStock ?? 'Y') : undefined],
   ])
     if (value !== undefined) await lineCell(page, row, n).fill(value);
 };
