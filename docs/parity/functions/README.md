@@ -50,10 +50,11 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Books](books.md) | 38 | 5 | 5 | 0 | 0 | 0 | 48 |
 | [Cash Payment](cash-payment.md) | 77 | 19 | 17 | 2 | 0 | 9 | 124 |
 | [Cash Received](cash-received.md) | 79 | 19 | 18 | 2 | 0 | 9 | 127 |
-| [Company](company.md) | 27 | 5 | 10 | 2 | 0 | 1 | 45 |
+| [Company](company.md) | 27 | 6 | 9 | 2 | 0 | 1 | 45 |
 | [Contra Entry](contra-entry.md) | 74 | 19 | 0 | 0 | 0 | 6 | 99 |
 | [Daily Rate](daily-rate.md) | 27 | 0 | 9 | 1 | 0 | 1 | 38 |
 | [Data Backup](data-backup.md) | 7 | 7 | 0 | 1 | 0 | 0 | 15 |
+| [Data Import](data-import.md) | 16 | 11 | 1 | 0 | 0 | 1 | 29 |
 | [Data Refresh](data-refresh.md) | 12 | 14 | 15 | 3 | 0 | 2 | 46 |
 | [Fine Jv Entry](fine-jv-entry.md) | 57 | 13 | 11 | 4 | 0 | 7 | 92 |
 | [Item Opening](item-opening.md) | 31 | 6 | 2 | 0 | 0 | 2 | 41 |
@@ -70,6 +71,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tag Opening](tag-opening.md) | 48 | 7 | 13 | 17 | 0 | 6 | 91 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2076 | 327 | 467 | 310 | 9 | 340 | 3529 |
+| **Total** | 2092 | 339 | 467 | 310 | 9 | 341 | 3558 |
 
 <!-- totals:end -->
