@@ -38,46 +38,35 @@
  * money rows.
  */
 
-/** Row-type code embedded in LEDR_KEY at offset 22 (1-based), from the real key distribution. */
+/**
+ * The sale's row-type codes in LEDR_KEY (offset 22, 1-based), as the current source writes them (Ac_Rojmel.cs:49-106;
+ * SAL-608). The 2024-25 data of an older build numbers the same rows 01, 02, 03, 04 and 11 to 19; as for Purchase (B255),
+ * the current source is the authority. The code only orders the rows of one voucher; no report or refresh reads it.
+ *
+ * The settlement accounts come from `BOOK_DETL`, a per-book account SLOT table: `SR_NO` 1 sale, 2 cash, 3 kasar,
+ * 4 advance, 5 discount, 6 labour income, 7 cash purchase, 8 scheme bonus.
+ */
 export const ROJMEL_ROW_TYPE = {
-  /** Item/detail line — carries a right-aligned line number suffix. 1862 real rows. */
-  ITEM: '01',
-  /** The party leg. 544 real rows. */
-  PARTY: '02',
-  /** The tax leg. 283 real rows. */
-  TAX: '04',
-  /** TCS, Ac_Rojmel.cs:58 '06' at the tax row's offset (:56 '05' -> '04'); no captured sale has one. */
-  TCS: '05',
-  /**
-   * Settlement and adjustment rows, each identified by matching real amounts against `SL_DATA` columns
-   * across the sale books:
-   *   `11` cheque    — 17/17 rows equal `CHQ_AMT`
-   *   `13` kasar     — 100/100 rows equal `KASAR_AMT`
-   *   `14` advance   — 23/23 rows equal `ADV_AMT`, on the book's advance account
-   *   `16` old gold  — `SL_PR_DETL` lines, carrying weight, `IT_DESC` 'OLD GOLD'
-   *
-   * The accounts come from `BOOK_DETL`, which is a per-book account SLOT table — `SR_NO` 1 sale,
-   * 2 cash, 3 kasar, 4 advance, 5 discount, 6 labour income, 7 cash purchase, 8 scheme bonus. That is
-   * what the account literals in `Ac_Rojmel.cs` are selecting.
-   */
-  CHEQUE: '11',
-  KASAR: '13',
-  ADVANCE: '14',
-  OLD_METAL: '16',
-  /**
-   * Party CREDIT (BILL_OS < 0, Ac_Rojmel.cs:54): the data's code, 1 real row (a sale with a negative outstanding). The
-   * rows below have no real row: their codes apply the constant offset the data shows from the source
-   * from cheque on (:90 '16' -> '11', :94 '18' -> '13', :96 '19' -> '14', :100 '21' -> '16'), so card
-   * :92 '17' -> '12', discount :98 '20' -> '15', card adjusted :104 '23' -> '18', UPI :106 '24' -> '19'.
-   * Round-off keeps its earlier source reading '22' (:102); zero of 190 real sales carry one.
-   */
-  PARTY_CREDIT: '03',
-  CARD: '12',
-  DISCOUNT: '15',
-  CARD_ADJUSTED: '18',
-  UPI: '19',
-  ROUND_OFF: '22',
+  /** Item line, with the right-aligned line number suffix (:49). */
+  ITEM: '02',
+  /** The party leg of an outstanding bill (:52), and its credit when BILL_OS is negative (:54). */
+  PARTY: '03',
+  PARTY_CREDIT: '04',
+  TAX: '05', // :56
+  TCS: '06', // :58
+  CHEQUE: '16', // :90
+  CARD: '17', // :92
+  KASAR: '18', // :94
+  ADVANCE: '19', // :96
+  DISCOUNT: '20', // :98
+  OLD_METAL: '21', // :100, with the SL_PR_DETL line number
+  ROUND_OFF: '22', // :102
+  CARD_ADJUSTED: '23', // :104
+  UPI: '24', // :106, with the UPI row number
 } as const;
+
+/** Journal and money vouchers: one row per side of a line, credit 01 and debit 02 (contra book 017, scheme book 074). */
+const ROJMEL_JOURNAL_ROW_TYPE = { CREDIT: '01', DEBIT: '02' } as const;
 
 /**
  * Inward codes still used by `buildSaleRojmel(..., outward = false)` (the sales return). The PURCHASE day book has
@@ -359,7 +348,7 @@ export function buildMoneyRojmel(
     rows.push({
       ...blank(
         ctx,
-        rojmelLedrKey(ctx.scope, ctx.coBook, ctx.vchNo, ROJMEL_ROW_TYPE.ITEM, l.lineNo),
+        rojmelLedrKey(ctx.scope, ctx.coBook, ctx.vchNo, ROJMEL_JOURNAL_ROW_TYPE.CREDIT, l.lineNo),
       ),
       AC_CODE: l.controlAc,
       LD_CODE: l.receiptAc,
@@ -369,7 +358,7 @@ export function buildMoneyRojmel(
       rows.push({
         ...blank(
           ctx,
-          rojmelLedrKey(ctx.scope, ctx.coBook, ctx.vchNo, ROJMEL_ROW_TYPE.PARTY, l.lineNo),
+          rojmelLedrKey(ctx.scope, ctx.coBook, ctx.vchNo, ROJMEL_JOURNAL_ROW_TYPE.DEBIT, l.lineNo),
         ),
         AC_CODE: l.receiptAc,
         LD_CODE: l.controlAc,
@@ -473,7 +462,7 @@ export function buildSaleRojmel(
       /**
        * On an INWARD voucher the money row books no weight-purity at all.
        *
-       * Measured across the captured purchase day book: the money row (type `01`) has `ITM_FINE`, `ITM_TOUCH` and
+       * Measured across the captured purchase day book: the money row has `ITM_FINE`, `ITM_TOUCH` and
        * `ITM_WEST` zero on every row, while the metal row (type `14`) is the one that carries them. Gross, net and
        * pieces DO appear on both. Writing purity on both rows double-counted it — the fine weight would be read
        * twice from one purchase.
@@ -498,7 +487,7 @@ export function buildSaleRojmel(
   // 42 with BILL_OS <> 0, all 42 do. A fully settled bill leaves no receivable for a day book to show,
   // so writing one unconditionally overstated the day's debtors.
   // Ac_Rojmel.cs:52/54: the contra is BOOK_DETL slot 1 (`partyAccount`), not the first line's group account; a
-  // credit is the data's type 03 (seen on a real sale with a negative outstanding).
+  // credit has its own code (:54).
   const revenueAc = legs.partyAccount ?? lines.find((l) => l.revenueAc)?.revenueAc ?? '';
   const outstanding = legs.partyAmount;
   if (outstanding) {
@@ -1242,7 +1231,7 @@ export function buildJournalRojmel(
             ctx.scope,
             ctx.coBook,
             ctx.vchNo,
-            l.drAmt > 0 ? ROJMEL_ROW_TYPE.PARTY : ROJMEL_ROW_TYPE.ITEM,
+            l.drAmt > 0 ? ROJMEL_JOURNAL_ROW_TYPE.DEBIT : ROJMEL_JOURNAL_ROW_TYPE.CREDIT,
             l.lineNo,
           ),
         ),

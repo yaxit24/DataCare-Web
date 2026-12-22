@@ -416,7 +416,8 @@ export function salesInvoiceWpT3fCases(h) {
         await master.close();
         // Another party: the name box is not a free name, digits open nothing.
         await h.pickParty(page, PARTIES.local.code);
-        await name.fill('');
+        // SAL-438, tAcName_GotFocus (TR_SALE.cs:19239-19245): the box is read-only for it.
+        assert.equal(await name.evaluate((el) => el.readOnly), true);
         await name.focus();
         await page.keyboard.type('93');
         await page.waitForTimeout(500);
