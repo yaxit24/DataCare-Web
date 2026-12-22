@@ -16,6 +16,8 @@ const blankZero = (value: unknown, format: (x: unknown) => string): string =>
 export interface WholesaleBalances {
   opening: { amount: number; gold: number; silver: number };
   closing: { amount: number; gold: number; silver: number };
+  /** Decimals of the silver lines: 3 when the company sets SILVER_THREE_DIGIT, else 2 (TR_WH_SALE.cs:13777-13778). */
+  silverDigits?: 2 | 3;
 }
 
 /** The stored RATE_CUT_DATA band the bill prints (column names as the report reads them). */
@@ -186,14 +188,15 @@ export function wholesaleSaleBillHtml(
         n(band.SL_BILL_OS),
       ]).replace('<tr>', '<tr class="grand">')}
     </tbody></table>`;
+  const silverWt = (value: unknown) => n(value).toFixed(context.balances?.silverDigits ?? 3);
   const balances = context.balances
     ? `<table class="tot"><tbody>
         ${balanceRow('Oppning Bal :', context.balances.opening.amount, money, amountSide)}
         ${balanceRow('Closing Bal :', context.balances.closing.amount, money, amountSide)}
         ${balanceRow('OppningGold :', context.balances.opening.gold, wt, fineSide)}
         ${balanceRow('Closing Gold :', context.balances.closing.gold, wt, fineSide)}
-        ${balanceRow('Oppning Silver :', context.balances.opening.silver, wt, fineSide)}
-        ${balanceRow('Closing Silver :', context.balances.closing.silver, wt, fineSide)}
+        ${balanceRow('Oppning Silver :', context.balances.opening.silver, silverWt, fineSide)}
+        ${balanceRow('Closing Silver :', context.balances.closing.silver, silverWt, fineSide)}
       </tbody></table>`
     : '';
   const body =

@@ -1,6 +1,7 @@
 import { companyLabourType, type ItemInfo } from './rateCutMasters.js';
 import type { LineMath, RateCutBookGuard, RateCutLine } from './rateCut.js';
 import { readRowChangeTx } from './saleRowChange.js';
+import { whSaleForm, withTagCells } from './wholesaleCarriedCells.js';
 import { readWhIsuHiddenColumnsTx, walkHiddenIssueCells } from './wholesaleHiddenCells.js';
 
 const num = (v: unknown): number => (v == null || v === '' ? 0 : Number(v));
@@ -35,6 +36,10 @@ export function withDesktopDefaults(
     }
     if (line.pcs == null && tag.ITM_PCS != null) out.pcs = num(tag.ITM_PCS);
     if (line.ghtPct == null && tag.ITM_GHT_PRC != null) out.ghtPct = num(tag.ITM_GHT_PRC);
+    // A tag may carry a ghat weight without a percent (:10655-10656). Its fine counts that weight, so the walk that blanks
+    // a hidden GhtWt must see it (`walkHiddenIssueCells`).
+    if (line.ghtPct == null && line.ghtWt == null && !num(tag.ITM_GHT_PRC) && num(tag.ITM_GHT_WT))
+      out.ghtWt = num(tag.ITM_GHT_WT);
     if (line.touch == null && tag.ITM_TOUCH != null) out.touch = num(tag.ITM_TOUCH);
     if (line.westPct == null && tag.ITM_WEST_PRC != null) out.westPct = num(tag.ITM_WEST_PRC);
     // The tag's stored fine stands while the operator changes neither weight nor purity (:10697).
@@ -105,12 +110,9 @@ export async function issueLineDefaultsTx(
     item: ItemInfo | undefined,
   ) => RateCutLine
 > {
-  const hidden =
-    bookGuard === 'wholesale-sale' ||
-    bookGuard === 'rate-cut' ||
-    bookGuard === 'wholesale-quotation'
-      ? await readWhIsuHiddenColumnsTx(tx, tenantId, coCode)
-      : new Set<string>();
+  const hidden = whSaleForm(bookGuard)
+    ? await readWhIsuHiddenColumnsTx(tx, tenantId, coCode)
+    : new Set<string>();
   // B265: under SL_ROW_CHANGE 'Y' a picked tag opens a new row (TR_WH_SALE.cs:11004-11021), so a tag line keeps its cells;
   // the screen blanks them itself on a tag picked again on an earlier row.
   const rowChange = hidden.size > 0 && (await readRowChangeTx(tx, { tenantId, coCode }));
@@ -118,7 +120,8 @@ export async function issueLineDefaultsTx(
   // :16997, the quotation import :17709, or the reopened voucher, :12448) fills the grid without the Enter walk, so
   // its hidden cells keep their values (the approval's ghat weight, :16721-16725 of the NextDm build).
   return (line, tag, item) => {
-    const filled = withDesktopDefaults(line, 'issue', tag, item);
+    const plain = withDesktopDefaults(line, 'issue', tag, item);
+    const filled = whSaleForm(bookGuard) ? withTagCells(line, plain, tag) : plain;
     return line.detailsCopied || (rowChange && tag)
       ? filled
       : walkHiddenIssueCells(filled, hidden, itemAmountOf);

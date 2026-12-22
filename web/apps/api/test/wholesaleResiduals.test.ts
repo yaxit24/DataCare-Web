@@ -276,13 +276,14 @@ describe('planWholesaleDetails', () => {
     expect(plan.patch(lines[0], 0)).toMatchObject({ othWt: 0.5, netWt: 4.5, othAmt: 1263 });
     expect(plan.rows.get(1)![0]).toMatchObject({ netAmt: 763, itType: 'G' });
   });
-  it('refuses negatives and rows on a tagged line; kasar is 3 places', async () => {
+  // TR_WH_SALE.cs:7109-7277, :11264-11286: the item-detail grid opens on a tagged row too, so its rows are typed rows.
+  it('refuses negatives and typed rows without the line weight; kasar is 3 places', async () => {
     await expect(planWholesaleDetails(tx, 't', '01', [{ details: [{ pcs: -1 }] }])).rejects.toThrow(
       /negative/,
     );
     await expect(
       planWholesaleDetails(tx, 't', '01', [{ tagNo: 'T1', details: [{ pcs: 1 }] }]),
-    ).rejects.toThrow(/tagged line/);
+    ).rejects.toThrow(/names tag T1: send its gross weight/);
     expect(kasarFine('0.12345', 'k')).toBe(0.123);
     expect(() => kasarFine(-1, 'k')).toThrow(/negative/);
   });
