@@ -1,7 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   exportCsv,
-  exportTable,
   stockDefaults,
   stockMovements,
   stockSummary,
@@ -24,7 +23,8 @@ import {
   type PdfRenderer,
 } from '../modules/reports/render.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
-import { renderXlsx } from '../modules/reports/xlsx.js';
+import { renderXlsx, type XlsxSheet } from '../modules/reports/xlsx.js';
+import { movementSheet, summarySheet } from '../modules/reports/stockReport/excel.js';
 import { authorizeForm, FormForbiddenError } from '../modules/rbac/authorization.js';
 
 /**
@@ -34,7 +34,7 @@ import { authorizeForm, FormForbiddenError } from '../modules/rbac/authorization
  *   GET /reports/stock-report             dimension=item|product|group|design|safe|counter|trading|size + filters
  *   GET /reports/stock-report/movements   the movements behind one summary cell (double click, RP_STOCK.cs:2816)
  *   GET /reports/stock-report/export.csv  the summary as shown, with the "Total :" row   (Print right)
- *   GET /reports/stock-report/export.xlsx the same as Excel                                (Print right)
+ *   GET /reports/stock-report/export.xlsx the grid on screen as Excel, hidden columns too   (Print right)
  *   GET /reports/stock-report/export.pdf  the same as a printed document                   (Print right)
  *
  * Company, location and year come from the session; the query may only narrow them. The Tag Stock report
@@ -273,26 +273,19 @@ export function registerStockReportRoutes(app: FastifyInstance, h: StockReportRo
           .header('content-disposition', `attachment; filename="${out.fileName}"`)
           .send(out.buffer);
       }
-      const result = await stockSummary(prisma, session(req), query(req));
-      const table = exportTable(result);
-      const keys = table.header.map((_, i) => `c${i}`);
-      const out = await renderXlsx(
-        [
-          {
-            name: 'Stock Report',
-            columns: table.header.map((header, i) => ({
-              header,
-              key: keys[i]!,
-              // The desktop writes numeric grid values as numbers rounded to three decimals (RP_STOCK.cs:3306).
-              type: i === 1 || i === 2 ? ('text' as const) : ('number' as const),
-              format: header.endsWith('Wt') ? '0.000' : '0',
-              width: i === 1 ? 28 : 12,
-            })),
-            rows: table.lines.map((line) => Object.fromEntries(line.map((v, i) => [keys[i]!, v]))),
-          },
-        ],
-        fileName(result.dimension, result.fromDate, result.toDate),
-      );
+      // `grid=movements` is the drill-down on screen (BtnExit "&Back", :3247-3277), else the summary with its name search.
+      const { grid, name, ...rest } = query(req);
+      let sheet: XlsxSheet;
+      let file: string;
+      if (grid === 'movements') {
+        sheet = movementSheet(await stockMovements(prisma, session(req), rest));
+        file = 'stock-report-movements';
+      } else {
+        const result = await stockSummary(prisma, session(req), rest);
+        sheet = summarySheet(result, String(name ?? ''));
+        file = fileName(result.dimension, result.fromDate, result.toDate);
+      }
+      const out = await renderXlsx([sheet], file);
       return reply
         .header('content-type', out.contentType)
         .header('content-disposition', `attachment; filename="${out.fileName}"`)

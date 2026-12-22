@@ -30,7 +30,8 @@ import { todayLocal } from '../../../../lib/localDate';
  * history. Footer sums cover every row of the report (the API has no row cap) and follow the search box.
  * Keys: Escape closes (RP_TAG.cs:3865), Down/Up on a selector moves to the grid (:3871), Enter in a date moves on
  * after the date mask check (DC_Main.cs:1641), Alt+letter runs the button whose caption carries it (&In Tag, &Out Tag,
- * &Stock Tag, &Mrp Tag, &Apr Pending, &All Tag, &Excel, &Print, &Cancel, E&xit; NextDm RP_TAG.cs:2257-2605, U153).
+ * &Stock Tag, &Mrp Tag, &Apr Pending, &All Tag, &Summ, &Print, &Excel, &Cancel, E&xit; NextDm RP_TAG.cs:2257-2605, U153).
+ * tag Wt Change prints TagWtChangSplit for From..To, a page with no line in Lite (:10188-10241).
  * Print and Summ open the print window (RP_TAG.cs:8578, :8755); its layout is the web's table, not the Crystal template.
  * Counter asks "'Yes' Then Counter Wise Summ Report?" and prints the rows grouped by counter and product (:3254-3330).
  * Checks opens the two data checks of the desktop's difference panel (:2923-2941), Zero Tag Id and Tag Less 2 Time.
@@ -191,6 +192,15 @@ export default function TagStockPage() {
       exit();
     }
   };
+  const bar: Array<{ caption: string; run: () => void }> = [
+    { caption: 'tag Wt Change', run: () => void t.printWtChange() },
+    { caption: '&Summ', run: summPrint },
+    { caption: '&Print', run: () => void t.exportAs('print', filters.search) },
+    ...(summ ? [] : [{ caption: 'Counter', run: counterPrint }]),
+    { caption: '&Excel', run: () => void t.exportAs('xlsx', filters.search) },
+    { caption: '&Cancel', run: cancel },
+    { caption: 'E&xit', run: exit },
+  ];
   const screenRef = useScreenEscape<HTMLDivElement>(onScreenKey);
   const onKeyDown = (e: ReactKeyEvent<HTMLDivElement>) => {
     onScreenKey(e);
@@ -342,14 +352,9 @@ export default function TagStockPage() {
           >
             {summ ? 'Product Stk' : <MnemonicCaption caption="&All Tag" />}
           </button>
-          <button
-            type="button"
-            className="ghost"
-            onClick={() => void t.exportAs('xlsx', filters.search)}
-            {...mnemonicProps('&Excel')}
-          >
-            <MnemonicCaption caption="&Excel" />
-          </button>
+          <span className="spacer" />
+          {/* CSV and Checks are the web's own; the bottom bar follows them in the desktop's order (PnlBotam, NextDm
+              RP_TAG.cs:2230-2335, C7-tag-summ-desk.png): tag Wt Change, Summ, Print, Counter, Excel, Cancel, Exit (U153). */}
           <button
             type="button"
             className="ghost"
@@ -360,33 +365,22 @@ export default function TagStockPage() {
           <button
             type="button"
             className="ghost"
-            onClick={() => void t.exportAs('print', filters.search)}
-            {...mnemonicProps('&Print')}
-          >
-            Print
-          </button>
-          <button type="button" className="ghost" onClick={summPrint}>
-            Summ
-          </button>
-          {!summ && (
-            <button type="button" className="ghost" onClick={counterPrint}>
-              Counter
-            </button>
-          )}
-          <button
-            type="button"
-            className="ghost"
             aria-expanded={checksOpen}
             onClick={() => setChecksOpen((open) => !open)}
           >
             Checks
           </button>
-          <button type="button" className="ghost" onClick={cancel} {...mnemonicProps('&Cancel')}>
-            <MnemonicCaption caption="&Cancel" />
-          </button>
-          <button type="button" className="ghost" onClick={exit} {...mnemonicProps('E&xit')}>
-            <MnemonicCaption caption="E&xit" />
-          </button>
+          {bar.map(({ caption, run }) => (
+            <button
+              key={caption}
+              type="button"
+              className="ghost"
+              onClick={run}
+              {...mnemonicProps(caption)}
+            >
+              <MnemonicCaption caption={caption} />
+            </button>
+          ))}
         </div>
         {checksOpen && (
           <div
