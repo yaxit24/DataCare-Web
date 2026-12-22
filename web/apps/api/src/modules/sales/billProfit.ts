@@ -202,6 +202,10 @@ export async function averageTouchByItemTx(
   return out;
 }
 
+/** SAL-525, TR_SALE.cs:19157: the bill's profit box is worked out in Enterprise only. No configured edition: every one. */
+export const billProfitEdition = (edition: string | undefined): boolean =>
+  edition === undefined || edition === 'E';
+
 /**
  * Is the margin shown for this company?
  *

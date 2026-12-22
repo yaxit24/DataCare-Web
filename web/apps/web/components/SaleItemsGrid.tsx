@@ -231,6 +231,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   columnCount,
   onAppendRow,
   onKeyDown,
+  onKeyDownCapture,
 }: {
   lines: T[];
   calc: (line: T) => { fine: number; metal: number; labour: number; net: number; tot: number };
@@ -262,6 +263,8 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onAppendRow: () => void;
   /** Everything but Enter / Left / Right (Up, Down, Esc, Ctrl+D): the shared grid keyboard. */
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+  /** The form's helps on a cell's key (N or F1 in Tag, F1 in Rate), before the cell's own. */
+  onKeyDownCapture?: (event: KeyboardEvent<HTMLElement>) => void;
 }) {
   const walk = saleGridWalk(columnCount);
   // SAL-030: Ctrl+I opens the locked cell the cursor is in, until it is left (TR_SALE.cs:11814-11822).
@@ -388,6 +391,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
       <tbody
         data-testid="sales-items-grid"
         onKeyDown={handleKey}
+        onKeyDownCapture={onKeyDownCapture}
         onFocus={(e) => {
           const row = (e.target as HTMLElement).closest<HTMLElement>('[data-grid-row]');
           if (row) onRowFocus(Number(row.dataset.gridRow));

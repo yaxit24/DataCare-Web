@@ -627,25 +627,26 @@ databaseDescribe('sale writes what the desktop writes', () => {
       sale.vchNo,
     );
     const shape = day.map((r) => [r.t, r.ac, r.ld, r.nm]);
+    // Row codes: Ac_Rojmel.cs:49-106 (SAL-608).
     expect(shape).toEqual(
       expect.arrayContaining([
-        ['01', 'SALEAC', 'CUST', 'Synthetic Customer'], // :49
-        ['02', 'CUST', 'CTRL', 'Synthetic Customer'], // :52 slot 1
-        ['11', 'BANKAC', 'CUST', ''], // :90
-        ['12', 'CARDAC', 'CUST', ''], // :92
-        ['19', 'UPIAC', 'CUST', ''], // :106
-        ['15', 'DISCAC', 'CUST', 'DISC - Synthetic Customer'], // :98 slot 5
-        ['13', 'KASAR', 'CUST', 'KSR - Synthetic Customer'], // :94 slot 3
-        ['16', 'OGPURC', 'CUST', 'OLD PURC - Synthetic Customer'], // :100 D.PURC_AC, E.AC_NAME
+        ['02', 'SALEAC', 'CUST', 'Synthetic Customer'], // :49
+        ['03', 'CUST', 'CTRL', 'Synthetic Customer'], // :52 slot 1
+        ['16', 'BANKAC', 'CUST', ''], // :90
+        ['17', 'CARDAC', 'CUST', ''], // :92
+        ['24', 'UPIAC', 'CUST', ''], // :106
+        ['20', 'DISCAC', 'CUST', 'DISC - Synthetic Customer'], // :98 slot 5
+        ['18', 'KASAR', 'CUST', 'KSR - Synthetic Customer'], // :94 slot 3
+        ['21', 'OGPURC', 'CUST', 'OLD PURC - Synthetic Customer'], // :100 D.PURC_AC, E.AC_NAME
       ]),
     );
-    const tax = day.find((r) => r.t === '04');
+    const tax = day.find((r) => r.t === '05');
     expect(tax).toMatchObject({ nm: '', ds: 'TEST NARRATION' }); // :56
-    expect(day.find((r) => r.t === '13')).toMatchObject({ dr: 12, cr: 0 });
-    expect(day.find((r) => r.t === '16')).toMatchObject({ ds: 'OLD SILVER', dr: 6000 });
+    expect(day.find((r) => r.t === '18')).toMatchObject({ dr: 12, cr: 0 });
+    expect(day.find((r) => r.t === '21')).toMatchObject({ ds: 'OLD SILVER', dr: 6000 });
     // Every money row but old metal carries VCH_DESC.
     expect(
-      day.filter((r) => !['01', '16'].includes(r.t)).every((r) => r.ds === 'TEST NARRATION'),
+      day.filter((r) => !['02', '21'].includes(r.t)).every((r) => r.ds === 'TEST NARRATION'),
     ).toBe(true);
   }, 30_000);
 
@@ -768,7 +769,8 @@ databaseDescribe('sale writes what the desktop writes', () => {
         WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0')`,
       sale.vchNo,
     );
-    expect(day.map((r) => r.t)).not.toContain('03');
+    expect(day.map((r) => r.t)).not.toContain('03'); // :52
+    expect(day.map((r) => r.t)).not.toContain('04'); // :54
   }, 30_000);
 
   /** Oracle C3: an order number recurs each year; the sale's row names the year (TR_SALE.cs:7295). */
@@ -896,7 +898,7 @@ databaseDescribe('sale writes what the desktop writes', () => {
     expect(
       await rows(
         `SELECT btrim("AC_CODE") ac, "AC_NAME" name, btrim("LD_CODE") ld, "DR_AMT"::float dr, "CR_AMT"::float cr
-           FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=$2 AND substr("LEDR_KEY",22,2)='05'`,
+           FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=$2 AND substr("LEDR_KEY",22,2)='06'`,
         vch,
       ),
     ).toEqual([{ ac: 'TCSLED', name: 'TCS Collected', ld: 'CUST', dr: 0, cr: 12 }]);

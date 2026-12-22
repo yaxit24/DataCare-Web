@@ -155,7 +155,7 @@ export function SaleUpiGrid({
           ))}
         </tbody>
       </table>
-      <button type="button" className="ghost" onClick={addRow}>
+      <button type="button" className="ghost" data-add-row="upi" onClick={addRow}>
         + UPI row
       </button>
       {help?.kind === 'account' && (
@@ -164,6 +164,11 @@ export function SaleUpiGrid({
           columns={ACCOUNT_HELP}
           rows={help.rows}
           rowKey={(r) => r.code}
+          // SAL-134, TR_SALE.cs:6945-6951: F1 in the help opens the Account master beside the bill.
+          onF1={() => {
+            close(1);
+            window.open('/masters/party', '_blank');
+          }}
           onPick={(r) => {
             set(help.row, { acCode: r.code, acName: r.name });
             close(1);
