@@ -1,0 +1,77 @@
+# Web conditions
+
+The desktop runs on one computer, on its own database. The web has a line that can drop, a browser with a Back button,
+a login that can end, and more than one user on the same company. This page says what holds under each of these
+conditions, for every Lite menu that writes data, and where the rule lives.
+
+## The rules, and where they are
+
+| Condition | Rule | Code |
+| --------- | ---- | ---- |
+| Save or Delete pressed twice | The second press joins the first request; one request leaves the browser. A different entry sent while the first is under way is refused with a message | `web/apps/web/lib/saveCommand.ts` |
+| The request or its answer is lost | The entry stays on the screen. The next Save sends the same `Idempotency-Key`; the server answers a request it already carried out from its receipt | `web/apps/web/lib/saveCommand.ts`, `web/apps/api/src/modules/shared/idempotency.ts` |
+| The entry is changed after a lost answer | The server names the voucher that was saved; nothing is written until Save is pressed once more | `web/apps/api/src/modules/shared/idempotency.ts` |
+| Which writes carry a key | One table for the browser and the server | `web/packages/core/src/guardedCommands.ts` |
+| The login ended | The entry stays. After signing in again in another tab, to the same company, year and data type, Save goes through; to another one it is refused | `web/apps/web/lib/api.ts` |
+| Two users on one record | A change or a delete carries the version that was read; the second one gets `409` and a message | `web/apps/api/src/modules/vouchers/version.ts` |
+| Two users on one tag, advance or number | Locks inside the voucher's transaction; the second is refused, or gets the next number | `web/apps/api/src/modules/vouchers/numbering.ts` and each writer |
+| Two tabs on different companies or years | Each request names the company its page was opened for; a page whose login moved to another company stops | `web/apps/web/lib/pageContext.ts` |
+| The database refuses, or the server stops | One transaction for each command, the receipt included | `web/apps/api/src/modules/shared/idempotencyContext.ts` |
+| Back, reload, close | The first Back stays and says so in a line, the second leaves; for reload and close the browser asks. The program's own keys (Esc, F-keys, menu) are not held up | `web/apps/web/components/UnsavedEntryGuard.tsx` |
+
+## Menu against condition
+
+`key`: the write carries an Idempotency-Key. `version`: a stale change or delete is refused. `lock`: two at the same moment
+run one after the other. `same`: doing it twice gives the same result. The columns "Lost login" and "Back, reload, close"
+hold for every screen through the shared code above and are not repeated.
+
+| Menu | Twice / lost answer | Two users, one record | Two users, one source | Database refuses |
+| ---- | ------------------- | --------------------- | --------------------- | ---------------- |
+| Sales | key | version | tag, order advance, number: lock | nothing left |
+| Wh Sales | key | version | tag, number: lock | nothing left |
+| Sales Order | key | version | number: lock | nothing left |
+| Sales Return | key | version | number: lock | nothing left |
+| Purchase | key | version | number: lock | nothing left |
+| Purchase Rtn | key | version | tag, number: lock | nothing left |
+| Approval Isu | key | version | tag, number: lock | nothing left |
+| Approval Rtn | key | version | issue line, number: lock | nothing left |
+| Fine Jv Entry | key | version | number: lock | nothing left |
+| Cash Received, Bank Received | key | version | number: lock | nothing left |
+| Cash Payment, Bank Payment | key | version | number: lock | nothing left |
+| Contra Entry | key | version | number: lock | nothing left |
+| Order Cancel | key | version | advance, number: lock | nothing left |
+| Tag Opening, Only Tag Entry | key | version | number: lock | nothing left |
+| Tag Cancel | key | version | tag, number: lock | nothing left |
+| Stock Adjust | key | version | tag, number: lock | nothing left |
+| Item Opening | key | version | one sheet for each metal | nothing left |
+| Party Opening | key | version | one opening for each party | nothing left |
+| Daily Rate | key | version | one day for each location | nothing left |
+| Party, Address, Item, Group, Product, Tax, Employee, Books | key | version | code: refused if taken | one transaction |
+| Data Import | key | not applicable | lock | one transaction |
+| Company | same | version | lock | one transaction |
+| Auto Item | same | not applicable | lock | one transaction |
+| Users | same; a second create is refused | the last save stays | lock | one transaction |
+| Balance Transfer | same (the target is written again) | not applicable | lock | one transaction |
+| Data Refresh | same (an applied check is answered again) | refused if the data moved since the check | lock on each voucher | one transaction |
+| Year Create | same: the year is written again, as the desktop does | the last save stays | lock | one transaction |
+
+## Tests
+
+- `web/apps/api/test/webConditions.routes.db.test.ts`: every voucher menu over its own route, for double saves, lost
+  answers, two users, two numbers and a database that refuses each written table in turn; tags, advances, masters and
+  openings; an account refresh beside a save.
+- `web/apps/web/test/saveCommand.test.ts`: the browser's side (joining, keys, versions, messages, sign-in, Back).
+- `web/apps/web/test/features/modules/webConditions.mjs`: the same on a real screen, with the line cut in the browser.
+- `web/apps/api/test/idempotencyRoutePolicy.test.ts`: which writes must carry a key.
+
+A new voucher or master gets its create, change and delete in `guardedCommands.ts` and a row in
+`webConditions.routes.db.test.ts`.
+
+## Open points
+
+- Users and Year Create: two administrators who change the same user or year at once are not told; the last save stays.
+- The browsers' lock that lets one tab at a time renew the login works on `https` and `localhost` only. On a plain
+  `http` address two tabs that renew at the same moment can both be signed out; the entry stays and can be saved after
+  signing in again.
+- The voucher number box and the search boxes do not count as an entry, so Back leaves at once after typing there.
+- A page that is reloaded or closed after a lost answer has lost its key: look for the voucher in the list first.

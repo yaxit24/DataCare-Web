@@ -102,7 +102,9 @@ export const tagCancelRaceCases = ({ C, open, seedTag, pickTag }) => [
     async (ctx) => {
       const { tag } = await seedTag(ctx);
       const page = await open(ctx);
-      const source = await hold(page, (url) => url.pathname === '/api/stock/tag-cancel/source');
+      const source = await hold(page, (url) => url.pathname === '/api/stock/tag-cancel/source', {
+        inOrder: true,
+      });
       try {
         for (const line of [1, 2]) {
           const cell = page.getByLabel(`TagNo line ${line}`, { exact: true });

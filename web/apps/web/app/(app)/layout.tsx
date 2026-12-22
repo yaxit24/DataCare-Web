@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   loadPageSession,
@@ -12,6 +12,8 @@ import Shell, { type Session } from '../../components/Shell';
 import { BusinessScopeProvider } from '../../components/BusinessScope';
 import { KeyboardNav } from '../../components/KeyboardNav';
 import { GlobalFormKeys } from '../../components/GlobalFormKeys';
+import { UnsavedEntryGuard } from '../../components/UnsavedEntryGuard';
+import { clearUnsavedEntry } from '../../lib/unsavedEntry';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -53,13 +55,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     };
   }, [router]);
 
+  // After a new sign-in the page goes on in the new session (lib/api.ts); the company switch must name that one.
+  const live = useMemo(
+    () =>
+      session && contextState.context ? { ...session, context: contextState.context } : session,
+    [session, contextState.context],
+  );
+
   if (state === 'loading')
     return (
       <div className="login-wrap">
         <div className="muted">Loading…</div>
       </div>
     );
-  if (state === 'error' || !session || !session.coYear)
+  if (state === 'error' || !session || !live || !session.coYear)
     return (
       <div className="login-wrap">
         <div className="msg err" role="alert">
@@ -77,17 +86,25 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       editionCode={session.edition?.code ?? null}
       features={session.features}
     >
-      <Shell session={session} contextStale={contextState.status === 'stale'}>
+      <Shell session={live} contextStale={contextState.status === 'stale'}>
         {contextState.status === 'stale' && (
           <div className="msg err" role="alert" data-testid="context-stale-banner">
             <p>{contextState.message}</p>
-            <button onClick={() => window.location.reload()}>
+            <button
+              onClick={() => {
+                clearUnsavedEntry();
+                window.location.reload();
+              }}
+            >
               Reload after copying unsaved work
             </button>
           </div>
         )}
         <KeyboardNav />
         <GlobalFormKeys />
+        <Suspense fallback={null}>
+          <UnsavedEntryGuard />
+        </Suspense>
         {children}
       </Shell>
     </BusinessScopeProvider>

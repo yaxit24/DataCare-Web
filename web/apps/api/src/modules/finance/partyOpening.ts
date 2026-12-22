@@ -1,5 +1,6 @@
 import { openingDataType, rowDataTypeSql } from '../auth/dataTypePolicy.js';
 import { round, sumRounded, toIsoDate } from '@datacare/core';
+import { versionOf, VoucherVersionConflictError } from '../vouchers/version.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessNow } from '../shared/businessClock.js';
 import { insertRowTx } from '../posting/posting.js';
@@ -69,6 +70,8 @@ export interface PartyOpening extends PartyOpeningHeads {
   bills: Required<PartyOpeningBillLine>[];
   /** A new bill row's default date: the day before the year opens (CommPassAdd, :1843-1854). */
   billDate: string | null;
+  /** Sent back as `expectedVersion` by the save and the delete; only a read carries it. */
+  version?: string;
 }
 
 /** One row of the bill-wise grid (MSG columns 1-18, TR_AC_OPBL.cs:1562-1675) as OP_DETL stores it. */
@@ -107,6 +110,8 @@ export interface SavePartyOpeningInput {
   silverSign?: string;
   /** The bill-wise grid. Absent keeps the party's OP_DETL rows; an empty list removes them. */
   bills?: PartyOpeningBillLine[];
+  /** The version the opening was read with; absent from an older page. */
+  expectedVersion?: string;
 }
 
 /** A Cr/Dr sign as the desktop stores it. '+' and '-' are the older web spelling of Cr and Dr for metal. */
@@ -589,6 +594,7 @@ export async function savePartyOpening(
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx: any) => {
     const acName = await partyNameTx(tx, input.scope.coCode, acCode, true);
     if (acName === null) throw new PartyOpeningValidationError(`party ${acCode} does not exist`);
+    await assertOpenedVersionTx(tx, input.scope, acCode, input.expectedVersion);
     await refuseCarriedOpeningTx(tx, input.scope, acCode);
     await writePartyOpeningTx(tx, input.scope, acCode, heads, input.mainUser ?? 'system', bills);
     return {
@@ -653,6 +659,35 @@ async function billDateTx(tx: any, scope: PartyOpeningScope): Promise<string | n
   }
 }
 
+/** The party's OP_DATA heads as they are stored, or undefined. */
+async function headsRowTx(tx: any, scope: PartyOpeningScope, acCode: string): Promise<any> {
+  const { coCode, lcCode, coYear } = scopeOf(scope);
+  const rows: any[] = await tx.$queryRawUnsafe(
+    `SELECT coalesce("OP_AMT",0)::float amt, "OP_SIGN" osg, coalesce("FINE_BAL",0)::float g, "FINE_SIGN" gsg,
+            coalesce("SL_FINE_BAL",0)::float s, "SL_FINE_SIGN" ssg
+       FROM "OP_DATA" WHERE ${opDataWhere} AND ${TYPE_IS_5} LIMIT 1`,
+    coCode,
+    lcCode,
+    coYear,
+    acCode,
+    openingDataType(scope.dataType),
+  );
+  return rows[0];
+}
+
+/** After the party's lock (partyNameTx): refuse a save or a delete of an opening that changed since it was read. */
+async function assertOpenedVersionTx(
+  tx: any,
+  scope: PartyOpeningScope,
+  acCode: string,
+  expectedVersion: string | undefined,
+): Promise<void> {
+  if (expectedVersion === undefined) return;
+  const r = await headsRowTx(tx, scope, acCode);
+  const now = versionOf({ heads: r ? [r] : [], bills: await billsTx(tx, scope, acCode) });
+  if (now !== expectedVersion) throw new VoucherVersionConflictError('opening');
+}
+
 /** Read one party's opening (the reload at TR_AC_OPBL.cs:2534-2546). */
 export async function getPartyOpening(
   prisma: any,
@@ -663,18 +698,9 @@ export async function getPartyOpening(
   const { coCode, lcCode, coYear } = scopeOf(scope);
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const acName = await partyNameTx(tx, coCode, acCode, false);
-    const rows: any[] = await tx.$queryRawUnsafe(
-      `SELECT coalesce("OP_AMT",0)::float amt, "OP_SIGN" osg, coalesce("FINE_BAL",0)::float g, "FINE_SIGN" gsg,
-              coalesce("SL_FINE_BAL",0)::float s, "SL_FINE_SIGN" ssg
-         FROM "OP_DATA" WHERE ${opDataWhere} AND ${TYPE_IS_5} LIMIT 1`,
-      coCode,
-      lcCode,
-      coYear,
-      acCode,
-      openingDataType(scope.dataType),
-    );
-    const r = rows[0];
+    const r = await headsRowTx(tx, scope, acCode);
     const bills = await billsTx(tx, scope, acCode);
+    const version = versionOf({ heads: r ? [r] : [], bills });
     const billDate = await billDateTx(tx, scope);
     if (!r)
       return {
@@ -683,6 +709,7 @@ export async function getPartyOpening(
         exists: false,
         bills,
         billDate,
+        version,
         amount: 0,
         sign: 'C',
         gold: 0,
@@ -697,6 +724,7 @@ export async function getPartyOpening(
       exists: true,
       bills,
       billDate,
+      version,
       amount: round(Number(r.amt), 2),
       sign: stored(r.osg),
       gold: round(Number(r.g), 3),
@@ -782,12 +810,14 @@ export async function deletePartyOpening(
   scope: PartyOpeningScope,
   acCodeRaw: string,
   deleteUser: string,
+  expectedVersion?: string,
 ): Promise<{ deleted: boolean }> {
   const acCode = String(acCodeRaw ?? '').trim();
   if (!acCode) throw new PartyOpeningValidationError(DESKTOP_MESSAGES.OPENING_ACCOUNT_REQUIRED);
   const { coCode, lcCode, coYear } = scopeOf(scope);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     await partyNameTx(tx, coCode, acCode, true);
+    await assertOpenedVersionTx(tx, scope, acCode, expectedVersion);
     await refuseCarriedOpeningTx(tx, scope, acCode);
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT a."VCH_NO" vch, a."MAIN_USER" mu, m."AC_NAME" nm,

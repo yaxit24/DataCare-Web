@@ -54,10 +54,10 @@ const LITE_MENUS: ReadonlyArray<
   ['Transaction', 'Sales', '/txn/sales', 'Sales/Sales Invoice'],
   ['Transaction', 'Sales Return', '/txn/sale-return', 'Sales/Sales Return'],
   ['Transaction', 'Wh Sales', '/txn/wholesale-sale', 'Sales/Wholesale Sale'],
-  ['Transaction', 'Cash Received', '/txn/receipt', 'Cash / Bank/Receipt'],
-  ['Transaction', 'Cash Payment', '/txn/payment', 'Cash / Bank/Payment'],
-  ['Transaction', 'Bank Received', '/txn/receipt?mode=BANK', 'Cash / Bank/Receipt'],
-  ['Transaction', 'Bank Payment', '/txn/payment?mode=BANK', 'Cash / Bank/Payment'],
+  ['Transaction', 'Cash Received', '/txn/receipt', 'Cash / Bank/Cash Received'],
+  ['Transaction', 'Cash Payment', '/txn/payment', 'Cash / Bank/Cash Payment'],
+  ['Transaction', 'Bank Received', '/txn/receipt?mode=BANK', 'Cash / Bank/Bank Received'],
+  ['Transaction', 'Bank Payment', '/txn/payment?mode=BANK', 'Cash / Bank/Bank Payment'],
   ['Transaction', 'Contra Entry', '/txn/contra', 'Cash / Bank/Contra'],
 ];
 

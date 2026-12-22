@@ -201,12 +201,16 @@ databaseDescribe('Balance TrFr through the real readers', () => {
     expect(await trial(TO)).toMatchObject({ P1: -2499.25, X5: 2499.25 });
     // Trial balance across years: history only, nothing carried counted again.
     expect(await trial()).toMatchObject({ P1: -2499.25, X5: 2499.25 });
-    // Party Opening of N+1 and the cross-year party balance.
+    // Party Opening of N+1, and the balance bar of each year (WP-FX15: the open year only, as MsAcBal).
     expect(await getPartyOpening(runtime, scopeN1, 'P1')).toMatchObject({
       amount: 3499.25,
       sign: 'C',
     });
     expect(await partyBalance(runtime, scopeN, 'P1')).toMatchObject({
+      amount: 3499.25,
+      sign: 'Cr',
+    });
+    expect(await partyBalance(runtime, scopeN1, 'P1')).toMatchObject({
       amount: 2499.25,
       sign: 'Cr',
     });

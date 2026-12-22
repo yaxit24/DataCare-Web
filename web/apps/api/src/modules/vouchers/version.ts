@@ -34,9 +34,9 @@ export const versionKeyOf = (
 
 export class VoucherVersionConflictError extends Error {
   readonly code = 'voucher-version-conflict';
-  constructor() {
+  constructor(what = 'voucher') {
     super(
-      'This voucher was changed by someone else after you opened it. Reload it before saving or deleting.',
+      `This ${what} was changed by someone else after you opened it. Reload it before saving or deleting.`,
     );
     this.name = 'VoucherVersionConflictError';
   }
@@ -110,6 +110,17 @@ export async function voucherVersionTx(
   key: VersionedVoucherKey,
 ): Promise<string> {
   return versionOf(await writeSetStateTx(tx, tables, key));
+}
+
+/**
+ * The version a request sends, in its body or its query, or undefined. The writers that learned it later than their
+ * pages (Cash/Bank, Tag Cancel, Stock Adjust, Party Opening, Daily Rate) refuse a stale one and accept none.
+ */
+export function sentVersion(body: unknown, query: unknown): string | undefined {
+  const raw =
+    (body as { expectedVersion?: unknown } | null | undefined)?.expectedVersion ??
+    (query as { expectedVersion?: unknown } | null | undefined)?.expectedVersion;
+  return raw == null || raw === '' ? undefined : requiredVersion(raw);
 }
 
 /**

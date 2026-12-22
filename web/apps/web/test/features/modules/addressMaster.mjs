@@ -1043,7 +1043,7 @@ export const addressMaster = {
       'retry.replayed-save',
       'T13',
       'mutation',
-      "A replayed edit carries a spent version and is refused (409); a replayed new address has the same code, so it replaces the same row (BtnSave_Click's DELETE + INSERT) and no second row appears",
+      'The same edit sent again after a lost answer gets the first answer (web-conditions.md); a replayed new address gets its first answer too, and no second row appears',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedAddress(ctx, '019901', 'E2E RETRY');
@@ -1054,8 +1054,10 @@ export const addressMaster = {
           const first = await save(page);
           assert.equal(first.status(), 200);
           await saved(page);
-          const replayEdit = (await page.request.fetch(first.request())).status();
-          assert.equal(replayEdit, 409);
+          const resent = await page.request.fetch(first.request());
+          const replayEdit = resent.status();
+          assert.equal(replayEdit, 200, await resent.text());
+          assert.equal(resent.headers()['idempotency-replayed'], 'true');
           await setCode(page, '019902');
           await fill(page, { name: 'e2e retry new' });
           const created = await save(page);
@@ -1067,7 +1069,7 @@ export const addressMaster = {
           assert.equal(rows.length, 1);
           return {
             observation: `replayed edit ${replayEdit}; replayed create ${replayCreate}; one row`,
-            expected: 'the edit replay refused, one row',
+            expected: 'the edit replay answered from its receipt, one row',
             database: { rows },
             downstream: { replayEdit, replayCreate },
           };

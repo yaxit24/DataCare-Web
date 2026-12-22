@@ -560,8 +560,11 @@ const SILVER_FULL = { ...SILVER, hmIdAmount: 40, itmColor: 'WHT' };
         (await call('GET', `/context/books?family=${family}`)).json() as Array<{ CO_BOOK: string }>
       ).map((b) => b.CO_BOOK);
     // G104: seedCompany adds the template's 041-044 PURCHASE books; by name: Gold Purchase Tax, Gold URD Purchase,
-    // Purchase, Silver Purchase Tax, Silver URD Purchase.
-    expect(await list('purchase')).toEqual(['041', '043', 'PR', '042', '044']);
+    // Purchase, Silver Purchase Tax, Silver URD Purchase. WP-FX15 adds the installer's 035 to 039: Gold Purchase, Old Gold
+    // Purchase, Old Silver Purchase, Other Purchase, Silver purchase.
+    expect(await list('purchase')).toEqual([
+      ...['035', '041', '043', '037', '038', '039', 'PR', '042', '044', '036'],
+    ]);
     expect(await list('tag-purchase')).toEqual(['TPR']);
     const sales = await list('sales');
     expect(sales).toContain('SL');

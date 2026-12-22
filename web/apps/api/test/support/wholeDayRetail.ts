@@ -108,7 +108,7 @@ export const bill1 = {
   }),
   /**
    * The old gold as its own purchase: Purc_Ledr 01 and 10 with slot 1 of book 043 (Ac_Ledr.cs:377, :419). URD, so without
-   * tax and tax code (TR_PURC.cs:11657), and without a code no TAX_DATA row (Ac_Tax.cs:113, C.SR_NO = 0).
+   * tax and tax code (TR_PURC.cs:11657), and without a code no TAX_DATA row (Ac_Tax.cs:122-126, C.SR_NO 1 to 3).
    */
   oldGold: (): Entry => ({
     legs: [
@@ -240,6 +240,29 @@ export const purchase1 = {
     gst: ['P', '-', 388400, 11652],
   }),
 };
+
+/** 10 g of the loose line of purchase 1 go back with their GST. */
+export const debitNoteBody = () => ({
+  coBook: '348',
+  acCode: 'SUPP1',
+  vchDate: DAY1,
+  origVchNo: '00001',
+  origBook: 'PR',
+  origYear: YEAR,
+  ...TAX,
+  lines: [{ itCode: 'ORG', pcs: 1, grossWt: 10, netWt: 10, touch: 92, rate: 6000 }],
+});
+/** 10 g x 92 = 9.2 fine x 6000 = 55200, GST 1656, total 56856. */
+export const debitNoteEntry = (): Entry => ({
+  legs: [
+    ['SUPP1', 'PURCHASE', 56856], // Purc_Rtn_Ledr 01, Ac_Ledr.cs:485
+    ['PURCHASE', 'SUPP1', -55200], // 11, :522
+    ['GSTINPUT', 'SUPP1', -1656], // 15, :534
+  ],
+  stock: [['ORG', 'N', 0, '-', 1, 10, 10, 9.2, 'O']], // Ac_Stock.cs:322
+  purchase: { net: 55200, tax: 1656, total: 56856 },
+  gst: ['P', '+', 55200, 1656], // Purc_Rtn_GST, Ac_Tax.cs:241
+});
 
 const cancel = {
   party: (ac: string, contra: string, amount: number): Leg[] => [
@@ -446,6 +469,21 @@ export function retailDay(shop: Shop, books: DayBooks): Step[] {
           stock: [['ORG', 'ORG100002', 2, '-', 1, 10, 10, 10, 'O']], // Ac_Stock.cs:322
           purchase: { net: 60000, tax: 0, total: 60000 },
         });
+      },
+    },
+    {
+      name: 'Purchase Return with GST as a Debit Note, its book put in use first',
+      run: async () => {
+        // The installer's Debit Note book is out of use (MS_UPDATE.cs:27493): the operator sets Cur In Use in Books.
+        const book = await shop.ok('GET', '/masters/books-master/348');
+        expect(book).toMatchObject({ name: 'Debit Note', bookType: 'T', curUse: 'N' });
+        await shop.ok('PUT', '/masters/books-master/348', {
+          ...book,
+          curUse: 'Y',
+          expectedVersion: book.version,
+        });
+        await shop.ok('POST', '/purchase-returns', debitNoteBody());
+        books.set('348/00001', debitNoteEntry());
       },
     },
     {
@@ -833,7 +871,7 @@ export function unevenDay(shop: Shop, books: DayBooks): Step[] {
           `SELECT DISTINCT btrim("CO_BOOK") AS book FROM "TAX_DATA" WHERE tenant_id=$1 ORDER BY 1`,
         );
         // Neither the estimate nor the URD purchase of bill 1 is in the GST register.
-        expect(taxed.map((t) => t.book)).toEqual(['346', 'PR', 'SL']);
+        expect(taxed.map((t) => t.book)).toEqual(['346', '348', 'PR', 'SL']);
       },
     },
   ];

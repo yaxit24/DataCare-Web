@@ -491,6 +491,39 @@ export const filterCases = [
     'RP_HUID.cs:1790 {{DC_Main.RsQry += "ORDER BY C.TAG_NO";}}',
     (ctx) => showing(ctx, WINDOW, 'In Tag', GOLD_WINDOW),
   ),
+  C(
+    'huid-report.grid.click-on-a-heading-sorts',
+    'T02',
+    'RP_HUID.cs:2019-2120: the grid sorts by the clicked column, ascending, then descending; the Excel file follows the screen',
+    (ctx) =>
+      withCase(ctx, async () => {
+        const { page } = await ctx.session();
+        await open(page);
+        await setFilters(page, WINDOW);
+        const { rows, columns } = await runView(page, 'In Tag');
+        const weight = columns.find((c) => c.key === 'grwt');
+        const heading = page.getByRole('columnheader', { name: new RegExp(`^${weight.header}`) });
+        const byWeight = GOLD_WINDOW.map((tag) => rows.find((r) => r.tagNo === tag))
+          .sort((a, b) => Number(a.grwt) - Number(b.grwt))
+          .map((r) => r.tagNo);
+        await heading.click();
+        await expectTags(page, byWeight);
+        await heading.click();
+        assert.equal(await heading.getAttribute('aria-sort'), 'descending');
+        const down = await readTags(page);
+        const weightOf = (tag) => Number(rows.find((r) => r.tagNo === tag).grwt);
+        assert.deepEqual(down.map(weightOf), byWeight.map(weightOf).reverse());
+        const [file] = await Promise.all([
+          page.waitForRequest((r) => /\/api\/reports\/huid\/export\.xlsx/.test(r.url())),
+          button(page, 'Excel').click(),
+        ]);
+        const csv = await (
+          await page.request.get(file.url().replace('export.xlsx', 'export.csv'))
+        ).text();
+        assert.deepEqual([...new Set(csv.match(/TG-\d{3}/g))], down, 'the file has the same order');
+        return { observation: `down: ${down.join(', ')}`, expected: { up: byWeight } };
+      }),
+  ),
 
   // T03 Formula sequence (totals and the stock sum)
   C(

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { outsideCommand } from './modules/shared/idempotencyContext.js';
 import { utilityRefusalText } from './modules/rbac/utilityRefusal.js';
 import { registerDataTypeRoute } from './routes/dataType.js';
@@ -70,6 +71,7 @@ import {
   PrincipalUnavailableError,
   type Principal,
 } from './modules/rbac/authorization.js';
+import { formsRequired } from './modules/rbac/cashBankRights.js';
 import { voucherRightFlag } from './modules/shared/saveGuards.js';
 import {
   isRouteAuthorizedMarker,
@@ -256,7 +258,15 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         .code(error.statusCode)
         .send({ error: error.code, message: error.message, ...error.details });
     }
-    return reply.send(error);
+    const status = Number((error as { statusCode?: unknown }).statusCode ?? 500);
+    if (status < 500) return reply.send(error);
+    // A fault of the server: its own words (SQL, a stack) belong in the log, not on a cashier's screen.
+    req.log.error({ err: error }, 'request failed');
+    return reply.code(status).send({
+      statusCode: status,
+      error: 'Internal Server Error',
+      message: 'The server could not finish this. Try again; report it if it happens again.',
+    });
   });
 
   // The audit row is written before the reply leaves, not after it: onResponse runs once the client already has the
@@ -567,6 +577,38 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     );
   };
 
+  /** One of the forms must grant the policy's action (cashBankRights.ts gives a route more than one). */
+  const authorizeAnyForm = async (
+    req: FastifyRequest,
+    policy: RoutePolicy,
+    forms: readonly string[],
+    principal: Principal,
+  ): Promise<void> => {
+    const s = (req as RequestState).session!;
+    let refusal: unknown;
+    for (const form of forms)
+      try {
+        await authorizeForm(prisma, {
+          tenantId: s.tenantId,
+          coCode: s.coCode,
+          lcCode: s.lcCode,
+          principal,
+          form,
+          action: policy.action!,
+          adminOnly: policy.adminOnly,
+        });
+        return;
+      } catch (error) {
+        // G22 / X02: TR_SALE.cs:15070 (save) and :16310 (delete), the same in every voucher form: a user without
+        // the form's Edit / Delete right may still save or delete a voucher whose own USER_UPDATE / USER_DELETE
+        // is 'Y'. The form itself must still be open to the user (View).
+        if (!(error instanceof FormForbiddenError)) throw error;
+        if (await voucherOverrideAllows(req, policy, form, principal)) return;
+        refusal ??= error;
+      }
+    throw refusal;
+  };
+
   app.addHook('preHandler', async (req: FastifyRequest, reply: FastifyReply) => {
     const policy = (req.routeOptions.config as any)?.authorizationPolicy as RoutePolicy | undefined;
     if (!policy) {
@@ -625,26 +667,11 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
             .code(403)
             .send({ error: 'forbidden', form: 'unresolved', action: policy.action });
         }
-        try {
-          await authorizeForm(prisma, {
-            tenantId: s.tenantId,
-            coCode: s.coCode,
-            lcCode: s.lcCode,
-            principal,
-            form,
-            action: policy.action!,
-            adminOnly: policy.adminOnly,
-          });
-        } catch (error) {
-          // G22 / X02: TR_SALE.cs:15070 (save) and :16310 (delete), the same in every voucher form: a user without
-          // the form's Edit / Delete right may still save or delete a voucher whose own USER_UPDATE / USER_DELETE
-          // is 'Y'. The form itself must still be open to the user (View).
-          if (
-            !(error instanceof FormForbiddenError) ||
-            !(await voucherOverrideAllows(req, policy, form, principal))
-          )
-            throw error;
-        }
+        const { params, query, body } = req;
+        const required = principal.isAdmin
+          ? [[form]]
+          : await formsRequired(prisma, s, { routeUrl, params, query, body }, form);
+        for (const anyOf of required) await authorizeAnyForm(req, policy, anyOf, principal);
       }
       if (policy.kind === 'form' || policy.businessScope)
         await assertBooksMatchSessionType(prisma, s as any, booksOfRequest(req));
@@ -856,6 +883,8 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       ...dataTypes,
       features: { ...dataTypes.features, cashBankCardUpi },
       user: s.sub,
+      // Which shop this is, without naming it: a page that goes on after a new sign-in checks that it is the same one.
+      tenantKey: createHash('sha256').update(`tenant|${s.tenantId}`).digest('hex').slice(0, 16),
       context: contextDescriptor({
         sessionId: s.sid,
         contextEpoch: s.contextEpoch,

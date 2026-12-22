@@ -1010,7 +1010,7 @@ export const dailyRate = {
       'concurrency.two-operators-same-day',
       'T12',
       'mutation',
-      'MS_RATE.cs:1867-1947 deletes and rewrites the day with no version check, so two operators saving one day leave exactly one complete set of rows (the last writer wins), never a mixture or duplicates',
+      'MS_RATE.cs:1867-1947 deletes and rewrites the day with no version check, so two operators saving one day leave one complete set of rows. Web (docs/handbook/web/web-conditions.md, two users): the second is refused with a message, its typing stays',
       async (ctx) => {
         const date = nextDay();
         const a = await open(ctx, date);
@@ -1029,11 +1029,20 @@ export const dailyRate = {
         );
         const [first, other] = await Promise.all([save(a), save(b)]);
         const statuses = [first.status(), other.status()];
-        assert.ok(
-          statuses.every((s) => s === 201 || s === 409),
+        assert.deepEqual(
+          [...statuses].sort(),
+          [201, 409],
           `statuses ${statuses}: ${(await first.text()).slice(0, 160)} | ${(await other.text()).slice(0, 160)}`,
         );
-        assert.ok(statuses.includes(201));
+        const loser = other.status() === 409 ? b : a;
+        await loser
+          .getByText(/changed by someone else after you opened it/)
+          .first()
+          .waitFor();
+        assert.equal(
+          Number(await label(loser, 'Gold Rate 10gm').inputValue()),
+          loser === b ? 73000 : 72000,
+        );
         const rows = await savedRows(ctx, date);
         assert.deepEqual(
           rows.map((r) => r.gr),

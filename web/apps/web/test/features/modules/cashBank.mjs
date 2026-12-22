@@ -881,6 +881,47 @@ export const cashBank = {
       },
     ),
     C(
+      'concurrency.stale-change-and-delete',
+      'T12',
+      'refusal',
+      'docs/handbook/web/web-conditions.md, two users: a receipt another user changed after it was opened here is neither overwritten nor deleted; the message says so and what was typed stays',
+      async (ctx) => {
+        const first = await ctx.session(as(USERS.admin.user, 'operator-1'));
+        const vchNo = await receipt(first.page, 1200);
+        const second = await ctx.session(as(USERS.admin.user, 'operator-2'));
+        await openForm(second.page, '/txn/receipt');
+        for (const { page } of [first, second]) {
+          await loadReceipt(page, vchNo);
+          await page.waitForFunction(
+            () => document.querySelector('input[aria-label="Amount"]')?.value === '1200.00',
+          );
+        }
+        await first.page.getByLabel('Amount', { exact: true }).fill('1500');
+        assert.equal((await save(first.page, `Update #${vchNo}`)).status(), 200);
+        const saved = await legs(ctx, RECEIPT_BOOK, vchNo);
+        await second.page.getByLabel('Amount', { exact: true }).fill('1600');
+        const late = await save(second.page, `Update #${vchNo}`);
+        assert.equal(late.status(), 409, await late.text());
+        await second.page
+          .getByText(/changed by someone else after you opened it/)
+          .first()
+          .waitFor();
+        assert.equal(
+          Number(await second.page.getByLabel('Amount', { exact: true }).inputValue()),
+          1600,
+        );
+        const gone = (await deleteLoaded(second.page, vchNo)).response;
+        assert.equal(gone.status(), 409, await gone.text());
+        const after = await legs(ctx, RECEIPT_BOOK, vchNo);
+        assert.deepEqual(after, saved);
+        return {
+          observation: `the late change and the late delete of ${vchNo} answered 409; 1,500 stays`,
+          expected: { change: 409, delete: 409, amount: 1500 },
+          database: { legs: after },
+        };
+      },
+    ),
+    C(
       'retry.double-click',
       'T13',
       'mutation',

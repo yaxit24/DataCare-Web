@@ -360,23 +360,6 @@ export function commitSalesOrderLabour(
     ],
   };
 }
-/** What a saved order's advance put on the party's ledger; an advance turned into fine leaves no money there. */
-export function savedOrderAdvance(document: Record<string, any>): number {
-  if (Number(document.rateCutRate)) return 0;
-  return round(
-    [
-      'advanceAmount',
-      'chequeAmount',
-      'cardAmount',
-      'upiAmount',
-      'oldGoldAmount',
-      'oldSilverAmount',
-      'schemeAmount',
-    ].reduce((sum, field) => sum + (Number(document[field]) || 0), 0),
-    2,
-  );
-}
-
 /** The operator's calendar day, not yesterday's UTC date before 05:30 in India. */
 export function localOrderDate(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;

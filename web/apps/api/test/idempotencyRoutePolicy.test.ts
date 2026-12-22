@@ -2,20 +2,21 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { GUARDED_COMMANDS, guardedCommandFor } from '@datacare/core';
 import { buildApp } from '../src/app.js';
 import { routePolicyFor } from '../src/modules/rbac/routePolicy.js';
 import {
   canonicalJson,
-  IDEMPOTENT_CREATE_ROUTES,
   idempotencyGuardedRoutes,
   parseIdempotencyKey,
   requestSha256,
 } from '../src/modules/shared/idempotency.js';
 
 /**
- * N52 (G29, D18; LITE-MASTER-PLAN WP-04): the voucher create routes that must carry the Idempotency-Key guard, and
- * the pages that must send the key. Restated here on purpose, independently of IDEMPOTENT_CREATE_ROUTES: removing a
- * route from that list, renaming its path, or a page dropping the header fails this file.
+ * N52 (G29, D18; LITE-MASTER-PLAN WP-04; web-conditions.md): the writes that must carry the Idempotency-Key guard, and
+ * the pages that keep a key of their own. Restated here on purpose, independently of GUARDED_COMMANDS: removing a route
+ * from that table, renaming its path, or a page dropping its key fails this file. Every other page's guarded write gets
+ * its key from lib/api.ts (apps/web/test/saveCommand.test.ts).
  *
  * Every other voucher create route (a POST whose policy is a create right on a non-master, non-utility form) is
  * listed in NOT_YET_GUARDED, the WP-04 follow-up queue. A new voucher create route must be added to one of the two,
@@ -24,7 +25,7 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const web = resolve(here, '../../web');
 
-const GUARDED: Record<string, { page: string; sends: RegExp }> = {
+const PAGE_KEYS: Record<string, { page: string; sends: RegExp }> = {
   'POST /sales': {
     page: 'components/OrderAdvanceConfirm.tsx',
     sends: /postCommand<[^>]*>\(\s*'\/sales',\s*\{[^}]*\},\s*key\s*\)/,
@@ -95,20 +96,54 @@ const GUARDED: Record<string, { page: string; sends: RegExp }> = {
   },
 };
 
+/** Create, change and delete of every Lite voucher and master, and the two sheets saved as a whole. */
+const family = (create: string, one = create, param = 'vchNo') => [
+  `POST ${create}`,
+  `PUT ${one}/:${param}`,
+  `DELETE ${one}/:${param}`,
+];
+const GUARDED = [
+  ...[
+    '/sales',
+    '/wholesale-sales',
+    '/sales-orders',
+    '/sales-returns',
+    '/purchases',
+    '/purchase-returns',
+    '/tour/return',
+    '/fine-jv',
+    '/contra',
+    '/receipts',
+    '/receipts/multi',
+    '/payments',
+    '/payments/multi',
+    '/order-cancel',
+    '/stock/stock-adjust',
+    '/stock/tag-cancel',
+    '/stock/tag-opening',
+  ].flatMap((url) => family(url)),
+  ...family('/tour/issue', '/tour'),
+  ...['party', 'address', 'item', 'group', 'product', 'tax', 'employee', 'books'].flatMap((name) =>
+    family(`/masters/${name}-master`, undefined, 'code'),
+  ),
+  'PUT /stock/item-opening/type/:type',
+  'DELETE /stock/item-opening/type/:type',
+  'POST /ac-opbl',
+  'DELETE /ac-opbl/:acCode',
+  'POST /daily-rate',
+  'DELETE /daily-rate',
+  'POST /utilities/data-import/lite/apply',
+];
+
 /** WP-04 follow-ups, in the plan's order first (Contra, Sales, Sales Order, ... Tag Cancel), then the rest. */
 const NOT_YET_GUARDED = [
-  'POST /contra',
   // Naturally idempotent: it inserts a balance group's pair once and updates it on every later run (OpStk_Val).
   'POST /ac-opbl/contra-opening',
-  'POST /sales-returns',
-  'POST /purchases',
-  'POST /purchase-returns',
   'POST /bill-to-bill/settle',
   'POST /bullion-sales',
   'POST /bullion/booking',
   'POST /card-receipts',
   'POST /consignment-purchases',
-  'POST /daily-rate',
   'POST /dhrn/interest',
   'POST /dhrn/issue',
   'POST /dhrn/receipt',
@@ -215,7 +250,7 @@ function voucherCreateRoutes(): string[] {
         policy.action === 'create' &&
         // A utility that writes business data in one command (Data Import) is listed in GUARDED by name.
         (!/^(Masters\/|Utilities\/|@master$)/.test(String(policy.form)) ||
-          `POST ${match[3]}` in GUARDED) &&
+          GUARDED.includes(`POST ${match[3]}`)) &&
         !REPLAY_SAFE.has(`POST ${match[3]}`)
       )
         found.add(`POST ${match[3]}`);
@@ -225,28 +260,45 @@ function voucherCreateRoutes(): string[] {
 }
 
 describe('N52 Idempotency-Key route policy', () => {
-  it('guards exactly the listed voucher creates, and every other voucher create is queued', () => {
-    const declared = IDEMPOTENT_CREATE_ROUTES.map((route) => `${route.method} ${route.url}`).sort();
-    expect(declared).toEqual(Object.keys(GUARDED).sort());
+  it('guards exactly the listed writes, and every other voucher create is queued', () => {
+    const declared = GUARDED_COMMANDS.map((route) => `${route.method} ${route.url}`).sort();
+    expect(declared).toEqual([...GUARDED].sort());
     const creates = voucherCreateRoutes();
-    for (const route of Object.keys(GUARDED)) expect(creates).toContain(route);
-    expect(NOT_YET_GUARDED.filter((route) => route in GUARDED)).toEqual([]);
-    expect(creates.filter((route) => !(route in GUARDED)).sort()).toEqual(
+    for (const route of GUARDED.filter((entry) => entry.startsWith('POST ')))
+      expect(creates).toContain(route);
+    expect(NOT_YET_GUARDED.filter((route) => GUARDED.includes(route))).toEqual([]);
+    expect(creates.filter((route) => !GUARDED.includes(route)).sort()).toEqual(
       [...NOT_YET_GUARDED].sort(),
     );
+  });
+
+  it('knows a request by its address: a literal path before a parameter, any query, no other route', () => {
+    const urlOf = (method: string, path: string) => guardedCommandFor(method, path)?.url;
+    expect(urlOf('PUT', '/tour/return/00001?coBook=TRR')).toBe('/tour/return/:vchNo');
+    expect(urlOf('PUT', '/tour/00001')).toBe('/tour/:vchNo');
+    expect(urlOf('delete', '/receipts/multi/00001')).toBe('/receipts/multi/:vchNo');
+    expect(urlOf('POST', '/sales-orders?coBook=SOR')).toBe('/sales-orders');
+    for (const [method, path] of [
+      ['GET', '/sales/00001'],
+      ['POST', '/sales/print-files/default'],
+      ['PUT', '/sales/'],
+      ['POST', '/tour/00001/bill'],
+      ['POST', '/masters/party-master/P1/photo'],
+    ] as const)
+      expect(urlOf(method, path), `${method} ${path}`).toBeUndefined();
   });
 
   it('wraps every guarded route as the app registers it', async () => {
     const app = await buildApp({ prisma: {} as never, secret: 'idempotency-policy-test-secret' });
     try {
       await app.ready();
-      expect([...idempotencyGuardedRoutes(app)].sort()).toEqual(Object.keys(GUARDED).sort());
+      expect([...idempotencyGuardedRoutes(app)].sort()).toEqual([...GUARDED].sort());
     } finally {
       await app.close();
     }
   });
 
-  it.each(Object.entries(GUARDED))('the page behind %s sends the draft key', (_route, sender) => {
+  it.each(Object.entries(PAGE_KEYS))('the page behind %s sends the draft key', (_route, sender) => {
     const source = readFileSync(resolve(web, sender.page), 'utf8');
     expect(source).toMatch(/useIdempotencyKey\(\)/);
     expect(source).toMatch(sender.sends);
@@ -285,6 +337,8 @@ describe('N52 Idempotency-Key route policy', () => {
       { coYear: '2025-2026' },
       { route: '/payments' },
       { body: { amount: 11, partyAc: 'C1' } },
+      { params: { vchNo: '00001' } },
+      { query: { coBook: 'RCT' } },
     ])
       expect(requestSha256({ ...base, ...changed })).not.toBe(hash);
   });

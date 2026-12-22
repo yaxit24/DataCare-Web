@@ -260,7 +260,11 @@ import { registerTagStockRoutes } from './tagStock.js';
 import { registerDataImportRoutes } from './dataImport.js';
 import { registerBackupRestoreRoutes } from './backupRestore.js';
 import { registerApprovalRoutes } from './approval.js';
-import { VoucherVersionConflictError, requiredVersion } from '../modules/vouchers/version.js';
+import {
+  VoucherVersionConflictError,
+  requiredVersion,
+  sentVersion,
+} from '../modules/vouchers/version.js';
 import { listYears, createYear, carryForwardOpenings } from '../modules/masters/year.js';
 import { reminders } from '../modules/finance/reminders.js';
 import { getPartyPhoto, setPartyPhoto, familyMembers } from '../modules/masters/party.js';
@@ -2677,7 +2681,11 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.put('/receipts/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
     return run(reply, 200, () =>
-      editReceipt(prisma, receiptInput(req, body(req)), (req.params as any).vchNo),
+      editReceipt(
+        prisma,
+        { ...receiptInput(req, body(req)), expectedVersion: sentVersion(req.body, req.query) },
+        (req.params as any).vchNo,
+      ),
     );
   });
   const paymentInput = (req: FastifyRequest, b: Record<string, any>) => ({
@@ -2703,7 +2711,11 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.put('/payments/:vchNo', auth, async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
     return run(reply, 200, () =>
-      editPayment(prisma, paymentInput(req, body(req)), (req.params as any).vchNo),
+      editPayment(
+        prisma,
+        { ...paymentInput(req, body(req)), expectedVersion: sentVersion(req.body, req.query) },
+        (req.params as any).vchNo,
+      ),
     );
   });
   app.post('/receipts/multi', auth, async (req, reply) => {
@@ -2733,6 +2745,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         scope: scopeOf(req),
         vchNo: (req.params as any).vchNo,
         deleteUser: sess(req).sub,
+        expectedVersion: sentVersion(req.body, req.query),
       }),
     );
   });
@@ -2745,6 +2758,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         scope: scopeOf(req),
         vchNo: (req.params as any).vchNo,
         deleteUser: sess(req).sub,
+        expectedVersion: sentVersion(req.body, req.query),
         book: body(req).book,
       }),
     );
@@ -2776,6 +2790,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         scope: scopeOf(req),
         vchNo: (req.params as any).vchNo,
         deleteUser: sess(req).sub,
+        expectedVersion: sentVersion(req.body, req.query),
       }),
     );
   });
@@ -2790,6 +2805,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         scope: scopeOf(req),
         vchNo: (req.params as any).vchNo,
         deleteUser: sess(req).sub,
+        expectedVersion: sentVersion(req.body, req.query),
       }),
     );
   });
@@ -5041,13 +5057,25 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     update: async (req: FastifyRequest, reply: FastifyReply) => {
       if (!guard(req, reply, 'update')) return;
       return run(reply, 200, () =>
-        saveTagCancel(prisma, mode, tagCancelInput(req), (req.params as any).vchNo),
+        saveTagCancel(
+          prisma,
+          mode,
+          { ...tagCancelInput(req), expectedVersion: sentVersion(req.body, req.query) },
+          (req.params as any).vchNo,
+        ),
       );
     },
     remove: async (req: FastifyRequest, reply: FastifyReply) => {
       if (!guard(req, reply, 'delete')) return;
       return run(reply, 200, () =>
-        deleteTagCancel(prisma, mode, scopeOf(req), (req.params as any).vchNo, sess(req).sub),
+        deleteTagCancel(
+          prisma,
+          mode,
+          scopeOf(req),
+          (req.params as any).vchNo,
+          sess(req).sub,
+          sentVersion(req.body, req.query),
+        ),
       );
     },
   });

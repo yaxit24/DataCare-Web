@@ -1,4 +1,5 @@
 'use client';
+import { clearUnsavedEntry } from '../lib/unsavedEntry';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { holdRefreshForReload, post } from '../lib/api';
 export const DataTypesFeature = createContext(true);
@@ -22,6 +23,7 @@ export function DataTypeBadge({ type, allowed = [] }: { type?: string; allowed?:
     holdRefreshForReload(true);
     try {
       await post('/auth/data-type', { type: next });
+      clearUnsavedEntry();
       window.location.reload();
     } catch (e) {
       holdRefreshForReload(false);

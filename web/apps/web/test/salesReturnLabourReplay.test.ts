@@ -621,6 +621,10 @@ describe('separate labour preview protocol, without client arithmetic', () => {
     const { state, prefix } = labourFixture();
     const first = returnLabourAppendRequest(state, token('d'), prefix, labour());
     expect(returnLabourFailure(new TypeError('Failed to fetch')).needsReload).toBe(false);
+    expect(returnLabourFailure(new ApiError('x', 503, { error: 'no-answer' })).needsReload).toBe(
+      false,
+    );
+    expect(returnLabourFailure(new ApiError('x', 503, { error: 'busy' })).needsReload).toBe(true);
     expect(returnLabourAppendRequest(state, token('d'), prefix, labour())).toEqual(first);
     expect(returnLabourFailure(new ApiError('stale', 409, {})).needsReload).toBe(true);
     expect(
