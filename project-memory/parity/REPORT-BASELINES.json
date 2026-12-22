@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04",
+  "generatedAt": "2026-12-22",
   "proves": "Each high-severity Crystal layout renders, binds and positions reproducibly; any engine or spec change alters the checksum.",
   "doesNotProve": "Pixel equality with desktop output. That requires the desktop runtime and is tracked as G5.",
   "reports": [
@@ -1359,8 +1359,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 24242,
-      "sha256": "4d2170ac02612637293437782473f6d6906cc8569eab2d0c5b443769cedb8d5b"
+      "htmlBytes": 24256,
+      "sha256": "5f0d7ce82a9733a01b4b5682bcffe72dd27a25500e4efa3cbda31e9e949f342f"
     },
     {
       "report": "OrderBill",
@@ -1368,8 +1368,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 23472,
-      "sha256": "feb5cbd510becf90c36698d477cf8077b06b77f25aac0b2cb8db8c7bfa25d892"
+      "htmlBytes": 23486,
+      "sha256": "8a6deb02455b61ae39567a0687f8d72ec30e51296a1890f8fae63e254820a9e8"
     },
     {
       "report": "OrderCancelVch",
@@ -2178,8 +2178,8 @@
       "areas": 9,
       "sections": 16,
       "objects": 93,
-      "htmlBytes": 24244,
-      "sha256": "c1b090bd8181afc8096b4a27d58b7aacd3317b1953eecbe638457d6613676e93"
+      "htmlBytes": 24258,
+      "sha256": "05b0940d929c108931250dd02617aa4d122adffd1a82329ccd6fc4e863e22e80"
     },
     {
       "report": "TourOrdVch",
@@ -2187,8 +2187,8 @@
       "areas": 9,
       "sections": 15,
       "objects": 92,
-      "htmlBytes": 22695,
-      "sha256": "f7f7c37c0fbb517e5a304df4c18cd2726823a081d72e5029d4aeb59e25c08bed"
+      "htmlBytes": 22709,
+      "sha256": "5cb010da8d492b7c0e24c440c1488ac108361f426b798e032e09e1a7a630433c"
     },
     {
       "report": "UserDtlRpt",

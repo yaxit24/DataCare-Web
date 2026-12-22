@@ -1,3 +1,5 @@
+import { salesOrderOpeningCases } from './salesOrderOpeningCases.mjs';
+import { checkVoucherHelp } from './voucherHelpShared.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -1894,9 +1896,13 @@ export const salesOrder = {
           .getByText(`Editing order #${vchNo}`, { exact: true })
           .waitFor({ state: 'detached' });
         await number.press('F1');
-        const list = page.locator('button[data-voucher-load]').first();
-        await list.waitFor();
-        await loadOrder(page, vchNo);
+        // The orders whose advance is still open (BtnF1_Click, TR_SALE_ORD.cs:10054-10066).
+        await checkVoucherHelp(page, {
+          heads: ['VchNo', 'VchDate', 'PartyName', 'VchDesc', 'User', 'OrdAmt', 'AdjAmt'],
+          newest: vchNo,
+          pick: vchNo,
+        });
+        await page.getByText(`Editing order #${vchNo}`, { exact: true }).waitFor();
         await page.getByLabel('Order date', { exact: true }).press('F1');
         const dialog = page.getByRole('dialog', { name: 'User Request' });
         await dialog.waitFor();
@@ -3606,5 +3612,6 @@ export const salesOrder = {
         }
       },
     ),
+    ...salesOrderOpeningCases({ C, openOrder, createOrder, loadOrder }),
   ],
 };

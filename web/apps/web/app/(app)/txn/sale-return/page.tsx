@@ -37,7 +37,6 @@ import type { GridColumnSetup } from '../../../../lib/gridColumnSetup';
 import { balanceLabel } from '../../../../lib/acBalance';
 import { estimateBankLocked } from '../../../../lib/saleEntryRules';
 import { useMasterName } from '../../../../lib/useMasterName';
-import { weekdayOf } from '../../../../lib/contraKeys';
 import { saleReturnRowSaved, type SaleReturnGridRules } from '@datacare/core';
 import { SaleReturnSavedPanel } from '../../../../components/SaleReturnSavedPanel';
 import { saleReturnAmountType } from '../../../../lib/salesReturnCalculation';
@@ -55,6 +54,7 @@ import { SaleReturnSettlementGrid } from '../../../../components/SaleReturnSettl
 import { openDocument } from '../../../../lib/openDocument';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
+import { VoucherDayTime } from '../../../../components/VoucherDayTime';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { VoucherHelp } from '../../../../components/VoucherHelp';
@@ -678,9 +678,12 @@ function LegacySaleReturnForm() {
                 // mVchDate_KeyDown: Enter runs SetDate and moves to the party code (TR_SALE_RTN.cs:15530-15541).
                 onAdvance={() => partyField.current?.querySelector('input')?.focus()}
               />
-              <small className="muted" data-testid="sale-return-day">
-                {vchDate ? weekdayOf(vchDate) : ''}
-              </small>
+              <VoucherDayTime
+                date={vchDate}
+                savedTime={savedTime}
+                voucher={savedTime}
+                testId="sale-return"
+              />
             </div>
             <div className="field" ref={employeeField}>
               <label>Employee</label>

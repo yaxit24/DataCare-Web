@@ -802,8 +802,8 @@ double-clicked (`:4663-4666`), stays out of the web.
   When the number shown was taken meanwhile the screen says so with the desktop's text.
 - **Per-voucher edit right (PRT-235).** `USER_UPDATE` 'Y' on one voucher (`:4926`) is set only by an Enterprise screen;
   the Lite web does not read it on a return.
-- **New account (PRT-009).** The desktop opens Account Master from the party help (`:5832-5850`); the web has a "New
-  account" link beside the supplier that opens Account Master in a new tab, so the bill being typed is kept.
+- **New account (PRT-009).** The desktop opens Account Master from the party help (`:5832-5850`); F1 in
+  the web's help opens a small New Account window over the bill, which is kept, and saves through Account Master's rules.
 - **Web extras.** Inter-state shows what the supplier's GST type gives and cannot be typed; "+ Add line", the row's
   delete button and the "All columns" switch are web additions, and a row that is not saved (no item, or no weight and
   no amount, `:5090`) is named after the save, where the desktop leaves it out without a word.
@@ -840,9 +840,9 @@ double-clicked (`:4663-4666`), stays out of the web.
   PrCost, Mrp, Image, KrCod. The hidden ones are saved 0, as their blank cells are, so fine = net weight and KR_FINE =
   the row's Fine (the Lite desktop saved KR_FINE 10 / 5.5, C2 spec). Image is not saved (no BAR_DETL column; the
   desktop opens the image capture). EMP_CODE has no BAR_DETL column in the web schema.
-- **Not built.** The tag stone grid (MSG_IDTL -> BAR_IDTL), the HuId weight boxes (HM_ID2..4 and weights), order-linked
-  tag rows (ORD_*), the per-row Ctrl+D delete of a stored tag before saving (TR_PURC.cs:10160-10210: the web deletes
-  the row from the grid and the save rewrites the voucher), and the edit-mode ItCode lock of a tag row (:10470-10480).
+- **Not built.** The HuId weight boxes (HM_ID2..4 and weights), order-linked tag rows (ORD_*, hidden in the Lite template)
+  and the per-row Ctrl+D delete of a stored tag before saving (TR_PURC.cs:10160-10210: the web deletes the row from the
+  grid and the save rewrites the voucher).
   VCH_SRNO follows the web's one counter per location, as for Tag Opening.
 - **SRNO_MAST per tag (B235).** Each saved grid tag gets the desktop's SRNO_MAST row (CO_CODE, LC_CODE, TAG_SRNO, VCH_SRNO,
   TAG_NO, IT_CODE), the row of the same TAG_SRNO + TAG_NO deleted first (NextDm `TR_PURC.cs:13052-13055`), and a voucher
@@ -2515,3 +2515,23 @@ The function ledgers in `docs/parity/functions` name each row. Everything not li
   (ORC-053). The desktop overwrites the rows or the link, and the tag stays blocked.
 - **`RE_TRFR` (ORC-046, TCN-059).** The web tables have no such column; only the branch transfer reads it, which Lite does not have.
 - **Hidden number on Tag Cancel (TCN-013).** Hidden number, user and time of an opened voucher are shown without the double click.
+
+## Remaining voucher and report rules (WP-FX13)
+
+- **A purchase tag that is already sold (PUR-189).** Measured on the desktop: an edit of the purchase may give the sold tag
+  another weight, and the difference stays as stock that does not exist. The web keeps the number, item, pieces and
+  weights of a sold tag and refuses the save that changes them (`purchaseDesktopRows.ts`).
+- **Returns in Gstr 3 (RGS-040).** Measured on the Lite desktop: a sales or purchase return writes no `TAX_DATA`, so Gstr 3
+  leaves it out and shows more tax than is due. The web writes the rows and counts a sales return with the inward and a
+  purchase return with the outward supplies (`gstPrintFigures.ts`).
+- **Print right on reports (ROR-028, RPU-011).** The desktop buttons of Order Report and Purchase Rpt open the printable
+  report with the menu right alone. On the web the report shows with the menu right; Print and every export need the
+  Print right, as on the other reports.
+- **Item Type of the Order Report (ROR-010).** The desktop lets the operator open a list that has no effect; the web shows it
+  greyed out.
+- **Select Book of the Sales Report (RSL-014).** Taking the tick off hides the list on the desktop but keeps the chosen books in
+  force without a word; on the web it takes the filter off.
+- **Voucher list of a form (F1).** Purchase, Purchase Rtn, Sales Order, Sales Return and Wh Sales open the desktop's help over
+  the book. The Recent vouchers panel under the form is the web's own and stays.
+- **Order counter party.** The desktop opens a new Sales Order on 00020; a company made on the web has the same party as
+  `ORDADV`. Both are taken as the counter party, for the question about the address and for the cash limit.

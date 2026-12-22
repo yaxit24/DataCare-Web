@@ -58,6 +58,8 @@ export interface PurchaseTagRow {
   rateType?: string;
   /** The item's TAG_TYPE ([53]): a tag of type A takes its stones' own rate (TR_PURC.cs:7867). */
   tagType?: string;
+  /** The item a stored tag was saved with. */
+  savedItem?: string;
   /** The item code whose defaults the row has. */
   itemFor?: string;
   /** The labour code the row's cells were filled from; while one stands, LbrRate, LbrAmt and Mrp are read-only. */
@@ -145,6 +147,15 @@ export function withLabourCode(row: PurchaseTagRow, found: TagLabourCode): Purch
   }
 }
 
+/** TR_PURC.cs:10185, word for word. */
+export const TAG_ITEM_LOCKED =
+  'You Cant Change ItCode In Edit Mode Please Tag Transfer And Generate New Tag...';
+/** A stored tag keeps its item; a code that starts with the same two letters is let through (TR_PURC.cs:10181-10191). */
+export const tagItemLocked = (row: PurchaseTagRow): boolean =>
+  !!row.vchSrno &&
+  !!row.savedItem &&
+  row.itCode.trim().slice(0, 2) !== row.savedItem.trim().slice(0, 2);
+
 /** A design picked in the help brings its size and karigar, and a non-zero labour rate (TR_PURC.cs:9957-9983). */
 export function withDesign(row: PurchaseTagRow, picked: LookupRow): PurchaseTagRow {
   const next = {
@@ -162,6 +173,7 @@ export function tagRowsFromView(lines: any[], defaultLType: string): PurchaseTag
     (line.tags ?? []).map((t: any): PurchaseTagRow => ({
       line: i,
       itCode: s(t.itCode),
+      savedItem: s(t.itCode),
       tagNo: s(t.tagNo),
       tagSrno: Number(t.tagSrno ?? 0) || undefined,
       vchSrno: Number(t.vchSrno ?? 0) || undefined,
@@ -511,6 +523,11 @@ export function PurchaseTagGrid({
                 <td className="num">{i + 1}</td>
                 <td
                   onBlur={() => {
+                    if (tagItemLocked(r)) {
+                      window.alert(TAG_ITEM_LOCKED);
+                      set(i, 'itCode', r.savedItem!);
+                      return;
+                    }
                     void fillTagNo(i);
                     void takeItem(i);
                   }}

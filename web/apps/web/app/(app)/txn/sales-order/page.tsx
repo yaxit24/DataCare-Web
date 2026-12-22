@@ -84,6 +84,7 @@ import {
   SalesOrderDesignPicker,
   SalesOrderDesignPreview,
 } from '../../../../components/SalesOrderDesignPicker';
+import { VoucherDayTime } from '../../../../components/VoucherDayTime';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 
 const NO_COLUMNS: OrderColumn[] = [];
@@ -962,6 +963,12 @@ export default function SalesOrderPage() {
                 onAdvance={() => refNoRef.current?.focus()}
               />
             </div>
+            <VoucherDayTime
+              date={editorCurrent ? f.vchDate : ''}
+              savedTime={String(selected?.original.vchTime ?? '')}
+              voucher={selected?.voucherNo ?? ''}
+              testId="sales-order"
+            />
           </div>
           <div className="field">
             {/* tBillNo: Ref No sits between the date and the party, Enter is {TAB} (TR_SALE_ORD.cs:3293-3301, :11403-11411). */}
