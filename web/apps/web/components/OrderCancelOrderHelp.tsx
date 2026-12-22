@@ -236,9 +236,9 @@ const NUMBER_CELLS: ReadonlyArray<
   readonly [field: NumberField, label: string, maxLength: number, digits: number, width: number]
 > = [
   ['pcs', 'Pcs', 8, 0, 50],
-  ['gwt', 'GrWt', 10, 3, 76],
+  ['gwt', 'GrWt', 10, 3, 72],
   ['othWt', 'LsWt', 10, 3, 70],
-  ['nwt', 'NetWt', 10, 3, 76],
+  ['nwt', 'NetWt', 10, 3, 72],
   ['mrp', 'Mrp', 10, 2, 84],
 ];
 
@@ -497,7 +497,7 @@ export function OrderCancelTagGrid({
                   value={t.ordNo}
                   readOnly={isLinked(t)}
                   maxLength={10}
-                  style={{ width: 70 }}
+                  style={{ width: 60 }}
                   onChange={(e) => patch(i, () => ({ ordNo: e.target.value }))}
                 />
               </td>
@@ -544,7 +544,7 @@ export function OrderCancelTagGrid({
                   aria-label={`Design ${i + 1}`}
                   value={t.designNo}
                   maxLength={20}
-                  style={{ width: 90 }}
+                  style={{ width: 78 }}
                   onChange={(e) => patch(i, () => ({ designNo: e.target.value }))}
                 />
               </td>
