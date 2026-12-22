@@ -748,16 +748,16 @@ export const taxMaster = {
           const direct = [];
           for (const [payload, text] of [
             [
-              { code: '15', name: 'NEW', account: 'ZZZZ' },
-              'account ZZZZ of the tax is not in the account master',
+              { code: '15', name: 'NEW', account: 'ZZZZZZZZZZZ' },
+              'account of the tax must be at most 10 characters',
             ],
             [
               {
                 code: '15',
                 name: 'NEW',
-                components: [{ taxType: 'SGST', account: 'NOPE', pct: '1' }],
+                components: [{ taxType: 'SGST', account: 'NOPENOPENOP', pct: '1' }],
               },
-              'account NOPE of row 1 is not in the account master',
+              'account of row 1 must be at most 10 characters',
             ],
             [{ code: '151', name: 'NEW' }, 'tax code must be 1 or 2 characters'],
             [{ code: '15', name: 'N'.repeat(41) }, 'tax name must be at most 40 characters'],

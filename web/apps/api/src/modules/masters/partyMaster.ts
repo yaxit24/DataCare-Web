@@ -19,8 +19,8 @@ import { requiredVersion, versionOf } from '../vouchers/version.js';
  * - The list (MS_ACCT_Load :5944-5958, refilled after Save and Delete): with BRANCH_ALL_AC_SHOW every account of the
  *   company ordered by location and code; at a location other than 00 the company's codes below 100 and the location's
  *   codes from 200, ordered by code; at location 00 the location's accounts ordered by their first two characters,
- *   length and code. The search box keeps the names that contain the text or the mobiles that start with it
- *   (Text1_TextChanged :6647-6690); typing the name of a new entry keeps the names that start with it (:7280-7470).
+ *   length and code. The search box keeps the names or the mobiles that start with the text
+ *   (Text1_TextChanged :6664); typing the name of a new entry keeps the names that start with it (:7280-7470).
  * - CLEAR_DATA (:6134-6355) offers the next code (nextPartyCodeTx) with the cursor in the name; Ctrl+E unlocks the code.
  * - DISPLAY_DATA (:6356-6587) reads the code of the location (of the company with BRANCH_ALL_AC_SHOW; a row of another
  *   location says "This Ac Code Is Branch With : <lc> You Cant Change..."), the group's name, the reference's name and
@@ -32,6 +32,8 @@ import { requiredVersion, versionOf } from '../vouchers/version.js';
  *   as the type's first letter and a date box that is not a date as NULL; a new entry with an opening writes OP_DATA
  *   (book 000, voucher 00000, DATA_TRFR 'Y') and its ledger legs (Ac_Ledr.AcOp_Ledr); the AC_MAST_SRNO row is replaced.
  *   Leaving the name refuses a name another listed code has (tAcName_Validating :7624-7648).
+ * - Ctrl+E on an opened party and another code: the row of the typed code is deleted (there is none) and one inserted, so
+ *   Save writes a copy and the opened party stays (:6745-6751, :7760-7857; `copyOf`, MPA-015).
  * - BtnDelete_Click (:7963-8025): the delete right; a blank code; a code with AC_DATA rows outside the opening voucher is
  *   in use; a software default account is refused; the AC_MAST_SRNO, AC_MAST, OP_DATA and AC_DATA (book 000 of the year)
  *   rows go.
@@ -178,6 +180,8 @@ export interface PartySaveInput {
   values: PartyValues;
   opening?: PartyOpeningInput;
   expectedVersion?: unknown;
+  /** An opened party saved under another code (Ctrl+E): the code it was opened with; `expectedVersion` is its version. */
+  copyOf?: unknown;
 }
 
 const text = (value: unknown): string => String(value ?? '').trim();
@@ -617,14 +621,27 @@ export async function saveParty(
     if (problem) throw new PartyMasterValidationError(problem);
     if (!code || !row.AC_NAME || !row.AC_GR)
       throw new PartyMasterValidationError(PARTY_MESSAGES.DETAIL_REQUIRED);
-    if (expected && (await partyVersionTx(tx, scope, code)) !== expected)
+    const source = input.entryMode === 'E' ? typed(input.copyOf) || code : code;
+    const copying = source !== code;
+    if (expected && (await partyVersionTx(tx, scope, source)) !== expected)
       throw new PartyVersionConflictError();
+    if (copying) {
+      const [taken] = await tx.$queryRawUnsafe(
+        `SELECT "AC_NAME" AS name FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "AC_CODE"=$4 LIMIT 1`,
+        tenantId,
+        coCode,
+        lcCode,
+        code,
+      );
+      // The desktop would delete that party and write the copy in its place; the web keeps it.
+      if (taken) throw new PartyMasterValidationError(partyCodeTakenMessage(text(taken.name)));
+    }
     const existing: any[] = await tx.$queryRawUnsafe(
       `SELECT "MAIN_USER" FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "AC_CODE"=$4 ORDER BY row_id`,
       tenantId,
       coCode,
       lcCode,
-      code,
+      source,
     );
     // An opened party that another operator deleted meanwhile is not brought back.
     if (input.entryMode === 'E' && !existing.length) throw new PartyVersionConflictError();
@@ -646,7 +663,11 @@ export async function saveParty(
     }
     // tAcName_Validating: a name another listed code has is refused.
     const namesake = (await partyListTx(tx, scope, rules.allBranch)).find(
-      (r) => r.name.toUpperCase() === row.AC_NAME && r.code !== code,
+      (r) =>
+        r.name.toUpperCase() === row.AC_NAME &&
+        r.code !== code &&
+        // The copy of a party has its name (the desktop checks the name only when its box is left, :7624-7648).
+        !(copying && r.code === source),
     );
     if (namesake) throw new PartyMasterValidationError(partyNameTakenMessage(namesake.code));
     // The group's main group (tAcGrCode_KeyDown :7064 fills tAcMainGr from AC_GROUP).
@@ -1227,6 +1248,6 @@ export function filterPartyList(
   const t = typed(term);
   if (!t) return [...rows];
   return mode === 'search'
-    ? rows.filter((r) => r.name.toUpperCase().includes(t) || r.mobile.startsWith(t))
+    ? rows.filter((r) => r.name.toUpperCase().startsWith(t) || r.mobile.startsWith(t))
     : rows.filter((r) => r.name.toUpperCase().startsWith(t));
 }

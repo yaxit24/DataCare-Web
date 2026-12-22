@@ -741,8 +741,8 @@ export const employeeMaster = {
         const direct = [];
         for (const [payload, text] of [
           [
-            { code: '003', name: 'NEW HAND', account: 'ZZZZZ' },
-            'account ZZZZZ is not in the account master',
+            { code: '003', name: 'NEW HAND', account: 'ZZZZZZZZZZZ' },
+            'employee account must be at most 10 characters',
           ],
           [
             { code: '003', name: 'NEW HAND', user: 'nobody' },

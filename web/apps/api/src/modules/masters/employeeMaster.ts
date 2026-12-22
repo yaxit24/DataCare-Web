@@ -211,7 +211,10 @@ export async function saveEmployee(
     throw new EmployeeMasterValidationError(`employee code must be 1 to 3 characters`);
   if (name.length > 40)
     throw new EmployeeMasterValidationError(`employee name must be at most 40 characters`);
+  // Stored as it stands in the box, in the account master or not (MS_EMP.cs:1502; MEM-014), as the Group master (B137).
   const account = typed(input.account);
+  if (account.length > 10)
+    throw new EmployeeMasterValidationError('employee account must be at most 10 characters');
   // cboUser is a drop-down list of login names (DropDownStyle 2), so the stored name is the listed one as it is.
   const listedUser = text(input.user);
   const expected = input.entryMode === 'E' ? requiredVersion(input.expectedVersion) : null;
@@ -252,16 +255,6 @@ export async function saveEmployee(
       );
       if (!login || listedUser.length > 15)
         throw new EmployeeMasterValidationError(`user ${listedUser} is not in the user list`);
-    }
-    if (account) {
-      const [found] = await tx.$queryRawUnsafe(
-        `SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 LIMIT 1`,
-        input.scope.tenantId,
-        input.scope.coCode,
-        account,
-      );
-      if (!found)
-        throw new EmployeeMasterValidationError(`account ${account} is not in the account master`);
     }
     await tx.$executeRawUnsafe(
       `DELETE FROM "EMP_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "EMP_CODE"=$3`,
