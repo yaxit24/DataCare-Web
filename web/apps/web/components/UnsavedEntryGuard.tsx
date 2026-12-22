@@ -8,6 +8,7 @@ import {
   createBackGuard,
   hasUnsavedEntry,
   holdsEntry,
+  isEntryBox,
 } from '../lib/unsavedEntry';
 
 /**
@@ -22,14 +23,23 @@ export function UnsavedEntryGuard() {
   const guard = useRef<ReturnType<typeof createBackGuard> | null>(null);
 
   useEffect(() => {
-    const back = createBackGuard(window.history, () => setWarning(true));
+    const back = createBackGuard(
+      window.history,
+      () => setWarning(true),
+      History.prototype.pushState.bind(window.history),
+    );
     guard.current = back;
     const typed = (event: Event) => {
       if (!event.isTrusted || !holdsEntry(path.current)) return;
+      if (event.target instanceof Element && !isEntryBox(event.target.getAttribute('aria-label')))
+        return;
       setWarning(false);
       back.typed(window.location.href);
     };
-    const moved = (event: PopStateEvent) => back.moved(event.state);
+    // Before the router: it has nothing to do when only the copy of this address goes away.
+    const moved = (event: PopStateEvent) => {
+      if (back.moved(event.state)) event.stopImmediatePropagation();
+    };
     const leaving = (event: BeforeUnloadEvent) => {
       if (hasUnsavedEntry()) event.preventDefault();
     };
@@ -38,11 +48,11 @@ export function UnsavedEntryGuard() {
       setWarning(false);
     });
     document.addEventListener('input', typed, true);
-    window.addEventListener('popstate', moved);
+    window.addEventListener('popstate', moved, true);
     window.addEventListener('beforeunload', leaving);
     return () => {
       document.removeEventListener('input', typed, true);
-      window.removeEventListener('popstate', moved);
+      window.removeEventListener('popstate', moved, true);
       window.removeEventListener('beforeunload', leaving);
       saved();
       back.dispose();

@@ -385,7 +385,9 @@ const cases = [
       await page.waitForFunction(
         () => document.querySelector('#daily-rate-goldRate')?.readOnly === false,
       );
-      await box.fill('71000');
+      await box.focus();
+      await page.keyboard.type('71000');
+      assert.equal(await box.inputValue(), '71000', 'the first key typed after opening is kept');
       await page.keyboard.press('Escape');
       await page.waitForURL(/\/dashboard/);
       return { observation: 'Escape closed the screen at once', expected: { left: true } };

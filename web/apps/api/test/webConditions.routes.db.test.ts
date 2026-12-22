@@ -82,7 +82,21 @@ interface Menu {
     );
     second = await shop.signIn('second');
   }, 90_000);
-  afterAll(async () => shop?.close());
+  afterAll(async () => {
+    // Backup records may only be removed by a test's own clean-up.
+    await shop?.owner.$transaction([
+      shop.owner.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge"='on'`),
+      shop.owner.$executeRawUnsafe(
+        `DELETE FROM "company_backup_run" WHERE tenant_id=$1`,
+        shop.tenantId,
+      ),
+      shop.owner.$executeRawUnsafe(
+        `DELETE FROM "data_repair_run" WHERE tenant_id=$1`,
+        shop.tenantId,
+      ),
+    ]);
+    await shop?.close();
+  });
 
   const TAX = { taxRatePct: 3, taxCode: '10', interState: false };
   const cash = (coBook: string, partyAc: string, mode: string) => () => ({

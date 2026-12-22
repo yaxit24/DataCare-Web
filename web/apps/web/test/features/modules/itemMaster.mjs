@@ -1539,7 +1539,7 @@ export const itemMaster = {
       'retry.replayed-save',
       'T13',
       'mutation',
-      'A replayed edit carries a spent version and is refused (409); a replayed new item has the same code and name, so it rewrites the same row and no second row appears',
+      'The same edit sent again after a lost answer gets the first answer (web-conditions.md); a replayed new item gets its first answer too, and no second row appears',
       async (ctx) =>
         withMasters(ctx, async () => {
           await seedItem(ctx, 'IMIMG', 'E2E RETRY RING');
@@ -1550,8 +1550,10 @@ export const itemMaster = {
           const first = await save(page);
           assert.equal(first.status(), 200);
           await saved(page);
-          const replayEdit = (await page.request.fetch(first.request())).status();
-          assert.equal(replayEdit, 409);
+          const resent = await page.request.fetch(first.request());
+          const replayEdit = resent.status();
+          assert.equal(replayEdit, 200, await resent.text());
+          assert.equal(resent.headers()['idempotency-replayed'], 'true');
           await choose(page, 'IN', 'IMG');
           await page.waitForFunction(() => document.querySelector('#item-code')?.value === 'INIMG');
           const created = await save(page);
@@ -1565,7 +1567,7 @@ export const itemMaster = {
           assert.equal(count[0].n, 1);
           return {
             observation: `replayed edit ${replayEdit}; replayed create ${replayCreate}; one INIMG row`,
-            expected: 'the edit replay refused, one row',
+            expected: 'the edit replay answered from its receipt, one row',
             database: { count: count[0].n, disc: (await itemRow(ctx, 'IMIMG')).disc },
             downstream: { replayEdit, replayCreate },
           };

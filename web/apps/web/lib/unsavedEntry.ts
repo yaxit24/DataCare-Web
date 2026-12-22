@@ -17,6 +17,11 @@ export const clearUnsavedEntry = (): void => {
   unsaved = false;
 };
 
+/** Boxes that only look something up: a voucher number to open, a search over a list. */
+const LOOKS_UP = /^(voucher no|vch no|search\b)/i;
+export const isEntryBox = (label: string | null | undefined): boolean =>
+  !LOOKS_UP.test((label ?? '').trim());
+
 /** The part of `window.history` the Back guard uses. */
 export interface BackHistory {
   state: unknown;
@@ -32,8 +37,15 @@ const marked = (state: unknown) => (state as Record<string, unknown> | null)?.[M
  * The browser's Back on an unsaved entry. When typing starts, the page's own address is put on the history once more, so
  * the first Back only takes that copy away: the screen and the entry stay and `warn` says what a second Back does. The
  * program's own way out (Esc, Exit: `history.back()`) goes over the copy, as before.
+ *
+ * `push` is the browser's own pushState. The one on `window.history` is the router's, which renders the page again for
+ * every entry and thereby lost what had just been typed.
  */
-export function createBackGuard(history: BackHistory, warn: () => void) {
+export function createBackGuard(
+  history: BackHistory,
+  warn: () => void,
+  push: BackHistory['pushState'] = history.pushState.bind(history),
+) {
   const back = history.back.bind(history);
   let onTop = false;
   history.back = () => {
@@ -48,20 +60,22 @@ export function createBackGuard(history: BackHistory, warn: () => void) {
     typed(url: string): void {
       markUnsavedEntry();
       if (onTop) return;
-      history.pushState({ [MARK]: true }, '', url);
+      // The router's own state goes along: it reads it when the browser comes back to this address.
+      push({ ...(history.state as object | null), [MARK]: true }, '', url);
       onTop = true;
     },
-    /** The browser moved in its history; `state` is where it is now. */
-    moved(state: unknown): void {
+    /** The browser moved in its history; `state` is where it is now. True when the page stays as it is. */
+    moved(state: unknown): boolean {
       if (onTop) {
         onTop = false;
         // Nothing to lose any more: the copy was only in the way.
         if (hasUnsavedEntry()) warn();
         else back();
-        return;
+        return true;
       }
       // Back from a later screen reached the copy: go on to the screen itself.
       if (marked(state)) back();
+      return false;
     },
     /** Another screen opened on top. */
     left(): void {

@@ -73,4 +73,5 @@ A new voucher or master gets its create, change and delete in `guardedCommands.t
 - The browsers' lock that lets one tab at a time renew the login works on `https` and `localhost` only. On a plain
   `http` address two tabs that renew at the same moment can both be signed out; the entry stays and can be saved after
   signing in again.
+- The voucher number box and the search boxes do not count as an entry, so Back leaves at once after typing there.
 - A page that is reloaded or closed after a lost answer has lost its key: look for the voucher in the list first.

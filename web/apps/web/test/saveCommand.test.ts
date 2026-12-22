@@ -4,6 +4,7 @@ import {
   createBackGuard,
   hasUnsavedEntry,
   holdsEntry,
+  isEntryBox,
   clearUnsavedEntry,
 } from '../lib/unsavedEntry';
 
@@ -275,5 +276,12 @@ describe('the browser Back on an unsaved entry', () => {
     expect(
       ['/txn/sales', '/masters/party', '/reports/ledger', '/dashboard'].map(holdsEntry),
     ).toEqual([true, true, false, false]);
+    expect(['Amount', null, 'Voucher No', 'Vch No', 'Search records'].map(isEntryBox)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 });

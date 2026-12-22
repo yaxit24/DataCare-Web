@@ -1285,7 +1285,7 @@ export const employeeMaster = {
       'retry.replayed-save',
       'T13',
       'mutation',
-      "A replayed edit carries a spent version and is refused (409); a replayed new entry has the same code and name, so it replaces the row with the same values (BtnSave_Click's DELETE + INSERT) and no second employee appears",
+      'The same edit sent again after a lost answer gets the first answer (web-conditions.md); a replayed new entry gets its first answer too, and no second employee appears',
       async (ctx) => {
         await resetEmployees(ctx, [
           { code: '001', name: 'COUNTER' },
@@ -1298,8 +1298,10 @@ export const employeeMaster = {
         const first = await save(page);
         assert.equal(first.status(), 200, await first.text());
         await saved(page);
-        const replayEdit = (await page.request.fetch(first.request())).status();
-        assert.equal(replayEdit, 409);
+        const resent = await page.request.fetch(first.request());
+        const replayEdit = resent.status();
+        assert.equal(replayEdit, 200, await resent.text());
+        assert.equal(resent.headers()['idempotency-replayed'], 'true');
         await label(page, 'Employee Name').fill('E2E RETRY');
         const created = await save(page);
         assert.equal(created.status(), 201, await created.text());
@@ -1317,7 +1319,7 @@ export const employeeMaster = {
         );
         return {
           observation: `replayed edit ${replayEdit}; replayed create ${replayCreate}; ${rows.length} employees`,
-          expected: 'one row per employee; the edit replay refused',
+          expected: 'one row per employee; the edit replay answered from its receipt',
           database: { rows },
           downstream: { replayEdit, replayCreate },
         };
