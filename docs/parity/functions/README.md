@@ -48,13 +48,13 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 6 | Company | Data Refresh | :3519 | `MS_UPDATE` | [data-refresh.md](data-refresh.md) |
 | 7 | Company | Data Backup | :3523 | `UT_BKP` | [data-backup.md](data-backup.md) |
 | 8 | Master | Party | :3547 | - | not yet: plain master |
-| 9 | Master | Address | :3551 | - | not yet: plain master |
+| 9 | Master | Address | :3551 | `MS_ADD_MAST.cs` | [address.md](address.md) |
 | 10 | Master | Product | :3555 | `MS_PRODUCT.cs` | [product.md](product.md) |
 | 11 | Master | Group | :3559 | `MS_GROUP.cs` | [group.md](group.md) |
 | 12 | Master | Item | :3563 | `MS_ITEM.cs` | [item.md](item.md) |
-| 13 | Master | AutoItem | :3567 | - | not yet: plain master |
-| 14 | Master | Employee | :3571 | - | not yet: plain master |
-| 15 | Master | Tax | :3575 | - | not yet: plain master |
+| 13 | Master | AutoItem | :3567 | `MS_AUTO_ITEM.cs` | [auto-item.md](auto-item.md) |
+| 14 | Master | Employee | :3571 | `MS_EMP.cs` | [employee.md](employee.md) |
+| 15 | Master | Tax | :3575 | `MS_TAX.cs` | [tax.md](tax.md) |
 | 16 | Master | Party Opening | :3579 | `TR_AC_OPBL` | [party-opening.md](party-opening.md) |
 | 17 | Master | Item Opening | :3583 | `TR_ITM_OPBL` | [item-opening.md](item-opening.md) |
 | 18 | Master | Tag Opening | :3587 | `TR_TAG_OPBL` | [tag-opening.md](tag-opening.md) |
@@ -90,7 +90,7 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 48 | ExtraTran | Approval Rtn | :4478 | `TR_APR_ISU` | [approval-rtn.md](approval-rtn.md) |
 | 49 | ExtraTran | Fine Jv Entry | :4486 | `TR_CONTRA` | [fine-jv-entry.md](fine-jv-entry.md) |
 
-44 menus have a ledger; 5 do not (5 plain masters, 0 reports).
+48 menus have a ledger; 1 do not (1 plain masters, 0 reports).
 
 ## Totals
 
@@ -102,9 +102,11 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 
 | Menu | SAME | WEB-CHANGE | DIFFERENT | MISSING | ASK-WIN | NOT-PROVEN | Rows |
 |---|---|---|---|---|---|---|---|
+| [Address](address.md) | 23 | 4 | 0 | 0 | 1 | 0 | 28 |
 | [Approval Isu](approval-isu.md) | 51 | 2 | 19 | 14 | 0 | 8 | 94 |
 | [Approval Rpt](approval-rpt.md) | 24 | 1 | 3 | 0 | 0 | 0 | 28 |
 | [Approval Rtn](approval-rtn.md) | 28 | 1 | 8 | 6 | 0 | 1 | 44 |
+| [AutoItem](auto-item.md) | 17 | 2 | 1 | 0 | 0 | 0 | 20 |
 | [Balance TrFr](balance-trfr.md) | 27 | 10 | 3 | 4 | 0 | 1 | 45 |
 | [Bank Payment](bank-payment.md) | 89 | 21 | 19 | 3 | 0 | 9 | 141 |
 | [Bank Received](bank-received.md) | 87 | 20 | 19 | 2 | 0 | 9 | 137 |
@@ -118,6 +120,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Data Backup](data-backup.md) | 7 | 7 | 0 | 1 | 0 | 0 | 15 |
 | [Data Import](data-import.md) | 16 | 11 | 1 | 0 | 0 | 1 | 29 |
 | [Data Refresh](data-refresh.md) | 12 | 14 | 15 | 3 | 0 | 2 | 46 |
+| [Employee](employee.md) | 18 | 3 | 2 | 0 | 1 | 0 | 24 |
 | [Fine Jv Entry](fine-jv-entry.md) | 57 | 13 | 11 | 4 | 0 | 7 | 92 |
 | [Group](group.md) | 22 | 3 | 2 | 0 | 1 | 0 | 28 |
 | [Gst Report](gst-report.md) | 32 | 5 | 1 | 1 | 1 | 1 | 41 |
@@ -143,9 +146,10 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tag Opening](tag-opening.md) | 48 | 7 | 13 | 17 | 0 | 6 | 91 |
 | [Tag Print](tag-print.md) | 21 | 7 | 13 | 1 | 1 | 0 | 43 |
 | [Tag Stock](tag-stock.md) | 37 | 2 | 5 | 4 | 0 | 1 | 49 |
+| [Tax](tax.md) | 19 | 1 | 2 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2558 | 387 | 535 | 323 | 12 | 344 | 4159 |
+| **Total** | 2635 | 397 | 540 | 323 | 15 | 344 | 4254 |
 
 <!-- totals:end -->
