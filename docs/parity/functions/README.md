@@ -51,6 +51,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Contra Entry](contra-entry.md) | 74 | 19 | 0 | 0 | 0 | 6 | 99 |
 | [Fine Jv Entry](fine-jv-entry.md) | 57 | 13 | 11 | 4 | 0 | 7 | 92 |
 | [Item Opening](item-opening.md) | 31 | 6 | 2 | 0 | 0 | 2 | 41 |
+| [Only Tag Entry](only-tag-entry.md) | 8 | 1 | 2 | 4 | 0 | 1 | 16 |
 | [Order Cancel](order-cancel.md) | 40 | 4 | 13 | 5 | 0 | 4 | 66 |
 | [Party Opening](party-opening.md) | 35 | 5 | 9 | 1 | 0 | 1 | 51 |
 | [Purchase Rtn](purchase-return.md) | 190 | 15 | 1 | 1 | 1 | 49 | 257 |
@@ -60,7 +61,8 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Sales](sales.md) | 271 | 27 | 84 | 66 | 2 | 50 | 500 |
 | [Stock Adjust](stock-adjust.md) | 32 | 2 | 9 | 3 | 0 | 0 | 46 |
 | [Tag Cancel](tag-cancel.md) | 58 | 2 | 11 | 4 | 0 | 4 | 79 |
+| [Tag Opening](tag-opening.md) | 48 | 7 | 13 | 17 | 0 | 6 | 91 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
-| **Total** | 1870 | 272 | 406 | 277 | 9 | 324 | 3158 |
+| **Total** | 1926 | 280 | 421 | 298 | 9 | 331 | 3265 |
 
 <!-- totals:end -->
