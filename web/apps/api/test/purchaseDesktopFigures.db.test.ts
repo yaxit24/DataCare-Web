@@ -262,6 +262,25 @@ const TABLES =
       expect(await count(table, saved.vchNo), table).toBe(0);
   });
 
+  it('a loose line in stock: counter, design, ghat %, the cost of a per-piece item, less the fine-cut part', async () => {
+    await createPurchase(runtime, input({}) as any, [
+      {
+        ...{ itCode: 'DIAM', metal: 'O', pcs: 5, grossWt: 2, netWt: 2, withStock: 'Y' },
+        ...{ metalAmount: 5000, labourAmount: 1000, tblCode: 'C1', designNo: 'D9', ghtPct: 1.5 },
+        ...{ fineCutPcs: 1, fineCutGrossWt: 0.5, fineCutNetWt: 0.4, fineCutFine: 0.3 },
+      },
+    ]);
+    // Purc_Stk's first insert (Ac_Stock.cs:131): KR_COST = NET_AMT when A.RATE_TYPE = 'P', weights less FINE_CUT_*.
+    expect(
+      await rows(
+        `SELECT btrim("TBL_CODE") tbl,btrim("DESIGN_NO") design,"GHT_PRC"::float ght,"KR_COST"::float cost,"NET_AMT"::float net,
+                "ITM_PCS"::float pcs,"ITM_GWT"::float gwt,"ITM_NWT"::float nwt FROM "MAIN_STOCK" WHERE tenant_id=$1`,
+      ),
+    ).toEqual([
+      { tbl: 'C1', design: 'D9', ght: 1.5, cost: 6000, net: 6000, pcs: 4, gwt: 1.5, nwt: 1.6 },
+    ]);
+  });
+
   it('TDS comes off what the supplier is owed and posts its own pair of legs', async () => {
     await exec(`UPDATE "CO_SET_NEW" SET "PR_TDS_TAX"='Y' WHERE tenant_id=$1`, T);
     const saved = await createPurchase(
@@ -346,7 +365,14 @@ const TABLES =
     expect(await purchaseItemInfo(runtime, scope, { itCode: 'gold', date: DAY })).toEqual({
       item: {
         ...{ itCode: 'GOLD', itName: 'Gold Chain', itType: 'G', prCode: 'CH', rateType: 'G' },
-        ...{ touch: 91.6, west: 2, labourRate: 0, dayRate: 7234.5, stockGrossWt: 2.5, stockNetWt: 2.4 },
+        ...{
+          touch: 91.6,
+          west: 2,
+          labourRate: 0,
+          dayRate: 7234.5,
+          stockGrossWt: 2.5,
+          stockNetWt: 2.4,
+        },
       },
       goldRate: 7100,
       silverRate: 82.5,

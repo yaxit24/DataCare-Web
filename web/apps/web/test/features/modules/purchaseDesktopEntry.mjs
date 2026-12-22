@@ -169,5 +169,61 @@ export function purchaseDesktopEntryCases(C, s) {
         };
       },
     ),
+    C(
+      'desk.totals-and-guards',
+      'T04',
+      'read-only',
+      'TR_PURC.cs:7501-7553, :8680-8727 the total rows; :6692-6696, :10338-10343 Enter does not pass a zero gross weight; :6757-6781 the item stock; :8885-8898 TagNo is read-only; :14636-14652 Tcs Amt is typed; :5488-5513 a stone removal asks',
+      async (ctx) => {
+        const page = await desk(ctx);
+        await pickSupplier(page, PARTIES.local.code);
+        const at = (label) =>
+          page.waitForFunction(
+            (want) => document.activeElement?.getAttribute('aria-label') === want,
+            label,
+          );
+        // Item typed, gross weight blank: Enter stays in the cell.
+        await cell(page, 0, COL.item).fill(ITEMS.gold.code);
+        await cell(page, 0, COL.item).press('Escape');
+        await cell(page, 0, COL.gross).focus();
+        const stock = page.getByTestId('purchase-item-stock');
+        await stock.filter({ hasText: `Item Wt ${ITEMS.gold.code}:` }).waitFor();
+        await page.keyboard.press('Enter');
+        const cellOf = () => page.evaluate(() => document.activeElement?.getAttribute('data-cell'));
+        assert.equal(await cellOf(), 'grossWt', 'Enter does not pass a zero weight');
+        await fillLine(page, 0, LINE_G);
+        const totals = page.getByTestId('purchase-line-totals');
+        await totals.filter({ hasText: '20.500' }).filter({ hasText: '113836.00' }).waitFor();
+        await page.getByTestId('purchase-total-tcs').fill('12');
+        await page.getByTestId('purchase-total-amt').filter({ hasText: '1,17,263.08' }).waitFor();
+        // The tag grid.
+        await page.getByLabel('Tag ItCode row 1', { exact: true }).fill(ITEMS.gold.code);
+        await page.getByLabel('Tag ItCode row 1', { exact: true }).press('Escape');
+        const gross = page.getByLabel('Tag GrWt row 1', { exact: true });
+        await gross.focus();
+        await page.keyboard.press('Enter');
+        await at('Tag GrWt row 1');
+        const tagNo = page.getByLabel('Tag TagNo row 1', { exact: true });
+        assert.equal(await tagNo.getAttribute('readonly'), '', 'TagNo is not typed');
+        await gross.fill('5.25');
+        await page.getByLabel('Tag LsWt row 1', { exact: true }).fill('0.25');
+        await page
+          .getByTestId('purchase-tag-totals')
+          .filter({ hasText: '5.250' })
+          .filter({ hasText: '5.000' })
+          .waitFor();
+        const asked = [];
+        page.on('dialog', (dialog) => asked.push(dialog.message()));
+        await page.getByLabel('Pcs row 1', { exact: true }).fill('2');
+        await page.getByLabel('Remove stone row 1', { exact: true }).click();
+        assert.deepEqual(asked, ['This Row Record will Removed permantley ?']);
+        await ctx.shot(page, 'totals-and-guards');
+        return {
+          observation:
+            'total rows, zero-weight guards, item stock, typed Tcs Amt and the stone question',
+          expected: { total: '1,17,263.08', tagNet: '5.000' },
+        };
+      },
+    ),
   ];
 }
