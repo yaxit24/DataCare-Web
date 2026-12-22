@@ -428,7 +428,7 @@ export default function OrderCancelPage() {
     setSavedVch('');
     setBusy(true);
     try {
-      const body = {
+      const draft = {
         coBook,
         coYear,
         lcCode,
@@ -458,14 +458,13 @@ export default function OrderCancelPage() {
         tags: tags.filter((t) => !isBlankTag(t)).map(tagBody),
       };
       let askedOrder = '';
+      const send = (body: typeof draft) =>
+        loadedVch
+          ? put<SaveAnswer>(`/order-cancel/${encodeURIComponent(loadedVch)}`, body)
+          : postCommand<SaveAnswer>('/order-cancel', body, command.key);
       const answer = await advance.save(async (ack) => {
         try {
-          return loadedVch
-            ? await put<SaveAnswer>(`/order-cancel/${encodeURIComponent(loadedVch)}`, {
-                ...body,
-                ...ack,
-              })
-            : await postCommand<SaveAnswer>('/order-cancel', { ...body, ...ack }, command.key);
+          return await send({ ...draft, ...ack });
         } catch (e) {
           if (e instanceof ApiError) askedOrder = String(e.body?.details?.rows?.[0]?.ordNo ?? '');
           throw e;
