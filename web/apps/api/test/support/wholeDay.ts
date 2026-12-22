@@ -9,7 +9,7 @@ import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 export type Json = Record<string, any>;
 export const no5 = (value: unknown) => String(value).padStart(5, '0');
 
-const PASSWORD = 'Whole-Day-Shop!2026';
+export const PASSWORD = 'Whole-Day-Shop!2026';
 const SECRET = 'whole-day-shop-route-test-signing-secret-over-32-chars';
 const LOGIN = 'dayshop';
 
@@ -23,7 +23,10 @@ export interface Shop {
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     url: string,
     payload?: unknown,
+    headers?: Record<string, string>,
   ) => Promise<Json>;
+  /** Signs a login in and gives its cookie, for a second user beside the shop's own. */
+  signIn: (loginName: string) => Promise<string>;
   ok: (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown) => Promise<Json>;
   /** Opens a voucher for its version and deletes it, as the screens' Delete button does. */
   remove: (url: string, query: string) => Promise<Json>;
@@ -73,14 +76,27 @@ export async function openShop(tenantId: string, clock: string): Promise<Shop> {
     year: '',
     exec,
     rows,
-    call: async (method, url, payload) => {
+    signIn: async (loginName) => {
+      const r = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        headers: { 'x-tenant-id': tenantId },
+        payload: { coCode: '01', lcCode: '01', coYear: shop.year, loginName, password: PASSWORD },
+      });
+      expect(r.statusCode, r.body).toBe(200);
+      const set = r.headers['set-cookie'];
+      return (Array.isArray(set) ? set : [set ?? ''])
+        .map((part) => part.split(';', 1)[0])
+        .join('; ');
+    },
+    call: async (method, url, payload, headers = {}) => {
       const r = await app.inject({
         method,
         url,
-        headers: { cookie },
+        headers: { cookie, ...headers },
         ...(payload === undefined ? {} : { payload: payload as never }),
       });
-      return { status: r.statusCode, body: r.body, json: r.json.bind(r) };
+      return { status: r.statusCode, body: r.body, json: r.json.bind(r), headers: r.headers };
     },
     ok: async (method, url, payload) => {
       const r = await shop.call(method, url, payload);
@@ -100,18 +116,8 @@ export async function openShop(tenantId: string, clock: string): Promise<Shop> {
     },
     setClock: (iso) => void vi.setSystemTime(new Date(iso)),
     openYear: async (year) => {
-      const r = await app.inject({
-        method: 'POST',
-        url: '/auth/login',
-        headers: { 'x-tenant-id': tenantId },
-        payload: { coCode: '01', lcCode: '01', coYear: year, loginName: LOGIN, password: PASSWORD },
-      });
-      expect(r.statusCode, r.body).toBe(200);
-      const set = r.headers['set-cookie'];
-      cookie = (Array.isArray(set) ? set : [set ?? ''])
-        .map((part) => part.split(';', 1)[0])
-        .join('; ');
       shop.year = year;
+      cookie = await shop.signIn(LOGIN);
     },
     close: async () => {
       await app.close();

@@ -829,10 +829,10 @@ export const partyOpening = {
       },
     ),
     C(
-      'concurrency.last-save-wins',
+      'concurrency.stale-save-refused',
       'T12',
       'mutation',
-      'WP-35 cases.md; TR_AC_OPBL.cs:2694, :2710 replace the party opening; last save wins.',
+      'TR_AC_OPBL.cs:2694, :2710 replace the party opening whoever saved it before (one computer). Web (docs/handbook/web/web-conditions.md, two users): the second save is refused with a message, and after the party is read again it is saved',
       async (ctx) => {
         const { page: a } = await ctx.session();
         const { page: b } = await ctx.session(as(USERS.admin.user, 'wp35-party-second'));
@@ -844,6 +844,20 @@ export const partyOpening = {
           await fillHeads(a, { amount: '777' });
           await fillHeads(b, { amount: '888' });
           assert.equal((await save(a)).status(), 200);
+          const late = await save(b);
+          assert.equal(late.status(), 409, await late.text());
+          await b
+            .getByText(/changed by someone else after you opened it/)
+            .first()
+            .waitFor();
+          const kept = await opData(ctx);
+          assert.deepEqual(
+            kept.map((r) => [r.vch, r.amt, r.osg]),
+            [['00000', 777, 'C']],
+          );
+          await openScreen(b);
+          await pickParty(b, PARTY.code);
+          await fillHeads(b, { amount: '888' });
           assert.equal((await save(b)).status(), 200);
           const rows = await opData(ctx),
             posted = await legs(ctx);
@@ -853,8 +867,8 @@ export const partyOpening = {
           assert.equal(rows[0].osg, 'C');
           assert.deepEqual(legShape(posted), [['01', 0, 888, 'A', '', 0]]);
           return {
-            observation: 'Later save replaces the opening and its one amount leg',
-            expected: 888,
+            observation: 'the late save was refused; read again and saved, it replaced the opening',
+            expected: { first: 777, afterReading: 888 },
             database: rows,
             downstream: posted,
           };

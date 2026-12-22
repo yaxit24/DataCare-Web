@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { outsideCommand } from './modules/shared/idempotencyContext.js';
 import { utilityRefusalText } from './modules/rbac/utilityRefusal.js';
 import { registerDataTypeRoute } from './routes/dataType.js';
@@ -256,7 +257,15 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         .code(error.statusCode)
         .send({ error: error.code, message: error.message, ...error.details });
     }
-    return reply.send(error);
+    const status = Number((error as { statusCode?: unknown }).statusCode ?? 500);
+    if (status < 500) return reply.send(error);
+    // A fault of the server: its own words (SQL, a stack) belong in the log, not on a cashier's screen.
+    req.log.error({ err: error }, 'request failed');
+    return reply.code(status).send({
+      statusCode: status,
+      error: 'Internal Server Error',
+      message: 'The server could not finish this. Try again; report it if it happens again.',
+    });
   });
 
   // The audit row is written before the reply leaves, not after it: onResponse runs once the client already has the
@@ -856,6 +865,8 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       ...dataTypes,
       features: { ...dataTypes.features, cashBankCardUpi },
       user: s.sub,
+      // Which shop this is, without naming it: a page that goes on after a new sign-in checks that it is the same one.
+      tenantKey: createHash('sha256').update(`tenant|${s.tenantId}`).digest('hex').slice(0, 16),
       context: contextDescriptor({
         sessionId: s.sid,
         contextEpoch: s.contextEpoch,

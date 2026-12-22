@@ -1180,6 +1180,44 @@ export const tagCancel = {
       },
     ),
     C(
+      'concurrency.stale-delete',
+      'T12',
+      'refusal',
+      'docs/handbook/web/web-conditions.md, two users: a voucher another user changed after it was opened here is not deleted; its tags stay cancelled and the message says why',
+      async (ctx) => {
+        const one = await seedTag(ctx);
+        const two = await seedTag(ctx);
+        const { page, voucherNo } = await create(ctx, [one]);
+        await reopen(page, voucherNo);
+        const other = await open(ctx, as(USERS.admin.user, `${USERS.admin.user}#2`));
+        await reopen(other, voucherNo);
+        await pickTag(other, 2, two.tag);
+        const changed = await save(other, 'PUT');
+        assert.equal(changed.status(), 200, await changed.text());
+        const before = await cancelRows(ctx, voucherNo);
+        assert.equal(before.length, 2);
+        const [refused] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              r.request().method() === 'DELETE' &&
+              new URL(r.url()).pathname === `/api/stock/tag-cancel/${voucherNo}`,
+          ),
+          page.getByTestId('tag-cancel-delete').click(),
+        ]);
+        assert.equal(refused.status(), 409, await refused.text());
+        await page
+          .getByText(/changed by someone else after you opened it/)
+          .first()
+          .waitFor();
+        assert.deepEqual(await cancelRows(ctx, voucherNo), before);
+        return {
+          observation: `the late delete of ${voucherNo} answered 409; both tags stay cancelled`,
+          expected: { status: 409, lines: 2 },
+          database: { lines: before },
+        };
+      },
+    ),
+    C(
       'retry.replayed-save',
       'T13',
       'mutation',

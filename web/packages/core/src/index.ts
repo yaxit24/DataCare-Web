@@ -445,3 +445,4 @@ export {
   walkInCashFigures,
   type WalkInCashInput,
 } from './saleBill.js';
+export { GUARDED_COMMANDS, guardedCommandFor, type GuardedCommand } from './guardedCommands.js';

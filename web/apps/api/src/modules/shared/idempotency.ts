@@ -6,22 +6,25 @@ import type {
   onSendHookHandler,
   RouteHandlerMethod,
 } from 'fastify';
+import { GUARDED_COMMANDS } from '@datacare/core';
 import { withTxBudget, type TxBudgetPrisma } from './txBudget.js';
 import { runWithCommand, type IdempotentCommand } from './idempotencyContext.js';
 
 /**
- * Idempotent voucher creates (N52, G29, decision D18; LITE-MASTER-PLAN WP-04).
+ * Idempotent saves and deletes (N52, G29, decision D18; LITE-MASTER-PLAN WP-04).
  *
- * A voucher page sends `Idempotency-Key: <uuid>` with its create, made when the form opens and renewed after a
- * successful save. For a guarded route the API keeps one receipt per (tenant, key) in `api_command_receipt`,
- * written in the voucher's own transaction (`idempotencyContext.ts`, hooked into `withTxBudget`):
+ * The web client sends `Idempotency-Key: <uuid>` with every write of `GUARDED_COMMANDS` (`@datacare/core`), and the
+ * same key again when the same Save is pressed after an answer that never came. For a guarded route the API keeps one
+ * receipt per (tenant, key) in `api_command_receipt`, written in the voucher's own transaction
+ * (`idempotencyContext.ts`, hooked into `withTxBudget`):
  *
  *  - the same key with the same request answers the stored status and body again, with
  *    `Idempotency-Replayed: true`, and writes nothing;
- *  - the same key with a different request (another body, user, company, location, year or route) answers
- *    `409 idempotency-key-reused` (the error taxonomy in docs/handbook/web/engineering-standards.md §3 and D18);
+ *  - the same key with a different request (another body, user, company, location, year or address) answers
+ *    `409 idempotency-key-reused`, which tells the same user what the earlier request saved (the error taxonomy in docs/handbook/web/engineering-standards.md §3 and D18);
  *  - a request without the header behaves as before, so an older page keeps working; the route-policy test
  *    (`test/idempotencyRoutePolicy.test.ts`) requires the pages of guarded routes to send it;
+ *  - a request that was refused after a committed step keeps no receipt, so it can never be answered as saved;
  *  - a failed save rolls its receipt back with the voucher, so a corrected retry with the same key is a new save.
  *
  * Receipts expire after the retention (D18: 30 days unless the finance owner sets another;
@@ -30,72 +33,6 @@ import { runWithCommand, type IdempotentCommand } from './idempotencyContext.js'
  *
  * The desktop has no equivalent: its Save is a local button press, never a retried HTTP request.
  */
-export interface IdempotentRoute {
-  readonly method: 'POST';
-  /** The literal route path, exactly as registered. */
-  readonly url: string;
-  /** The status the route answers on success. */
-  readonly status: number;
-  /** The desktop menu(s) the route serves. */
-  readonly menus: readonly string[];
-}
-
-/** Every voucher create guarded so far. Literal paths: the route-policy test matches them to registrations. */
-export const IDEMPOTENT_CREATE_ROUTES: readonly IdempotentRoute[] = Object.freeze([
-  // Owner decision 2B: the retail sale writes its linked URD purchase in the same transaction; a replayed save must
-  // not post a second sale or a second purchase.
-  { method: 'POST', url: '/sales', status: 201, menus: ['Transaction/Sales'] },
-  { method: 'POST', url: '/wholesale-sales', status: 201, menus: ['Transaction/Wh Sales'] },
-  { method: 'POST', url: '/sales-orders', status: 201, menus: ['Transaction/Sales Order'] },
-  { method: 'POST', url: '/tour/issue', status: 201, menus: ['Transaction/Approval Isu'] },
-  { method: 'POST', url: '/tour/return', status: 201, menus: ['Transaction/Approval Rtn'] },
-  { method: 'POST', url: '/stock/stock-adjust', status: 201, menus: ['Other/Stock Adjust'] },
-  { method: 'POST', url: '/stock/tag-cancel', status: 201, menus: ['Other/Tag Cancel'] },
-  {
-    method: 'POST',
-    url: '/receipts',
-    status: 201,
-    menus: ['Transaction/Cash Received', 'Transaction/Bank Received'],
-  },
-  {
-    method: 'POST',
-    url: '/receipts/multi',
-    status: 201,
-    menus: ['Transaction/Cash Received', 'Transaction/Bank Received'],
-  },
-  {
-    method: 'POST',
-    url: '/payments',
-    status: 201,
-    menus: ['Transaction/Cash Payment', 'Transaction/Bank Payment'],
-  },
-  {
-    method: 'POST',
-    url: '/payments/multi',
-    status: 201,
-    menus: ['Transaction/Cash Payment', 'Transaction/Bank Payment'],
-  },
-  // WP-02: Order Cancel (TR_SL_ORD_ADJ) refunds an advance; a replayed save must not refund it twice.
-  { method: 'POST', url: '/order-cancel', status: 201, menus: ['Other/Order Cancel'] },
-  { method: 'POST', url: '/fine-jv', status: 201, menus: ['Transaction/Fine Jv Entry'] },
-  { method: 'POST', url: '/ac-opbl', status: 200, menus: ['Transaction/Party Opening'] },
-  // WP-32: Tag Opening / Only Tag Entry (TR_TAG_OPBL) rewrites BAR_DATA/BAR_DETL/BAR_IDTL/MAIN_STOCK;
-  // a replayed create must not write the voucher's tags twice (D18).
-  {
-    method: 'POST',
-    url: '/stock/tag-opening',
-    status: 201,
-    menus: ['Master/Tag Opening', 'Transaction/Only Tag Entry'],
-  },
-  // Other → Data Import (UT_IMPORT Lite Soft): a retried import answers the first result instead of importing twice.
-  {
-    method: 'POST',
-    url: '/utilities/data-import/lite/apply',
-    status: 200,
-    menus: ['Other/Data Import'],
-  },
-]);
-
 export const IDEMPOTENCY_KEY_HEADER = 'idempotency-key';
 export const IDEMPOTENCY_REPLAYED_HEADER = 'Idempotency-Replayed';
 const DEFAULT_RETENTION_HOURS = 30 * 24;
@@ -144,9 +81,15 @@ export interface CommandIdentity {
   readonly lcCode: string;
   readonly coYear?: string;
   readonly body: unknown;
+  /** The route's parameters and query: a change of voucher 5 is not a change of voucher 6. */
+  readonly params?: unknown;
+  readonly query?: unknown;
 }
 
-/** sha256 of the request as the server will execute it: route, signed-in user, session scope and body. */
+const filled = (value: unknown): boolean =>
+  value !== null && typeof value === 'object' && Object.keys(value).length > 0;
+
+/** sha256 of the request as the server will execute it: address, signed-in user, session scope and body. */
 export function requestSha256(identity: CommandIdentity): string {
   return createHash('sha256')
     .update(
@@ -156,12 +99,16 @@ export function requestSha256(identity: CommandIdentity): string {
         actor: identity.actor,
         scope: [identity.coCode, identity.lcCode, identity.coYear ?? ''],
         body: identity.body ?? null,
+        ...(filled(identity.params) ? { params: identity.params } : {}),
+        ...(filled(identity.query) ? { query: identity.query } : {}),
       }),
     )
     .digest('hex');
 }
 
 interface StoredReceipt {
+  route: string;
+  actor: string;
   request_sha256: string;
   response_status: number;
   response_body: string | null;
@@ -177,7 +124,7 @@ async function readReceipt(
     'read',
     (tx) =>
       tx.$queryRaw<StoredReceipt[]>`
-      SELECT request_sha256, response_status, response_body::text AS response_body
+      SELECT route, actor, request_sha256, response_status, response_body::text AS response_body
         FROM "api_command_receipt"
        WHERE tenant_id = ${command.tenantId} AND idempotency_key = ${command.key}
          AND expires_at > now()`,
@@ -185,10 +132,36 @@ async function readReceipt(
   return rows[0];
 }
 
-const KEY_REUSED = {
-  error: 'idempotency-key-reused',
-  message: 'This Idempotency-Key was already used for a different request; nothing was saved.',
-};
+/** The voucher number an earlier answer carries, as the screens show it. */
+function savedVoucherNo(body: string | null): string {
+  try {
+    const saved = JSON.parse(body ?? 'null') as { voucherNo?: unknown; vchNo?: unknown } | null;
+    const no = String(saved?.voucherNo ?? saved?.vchNo ?? '').trim();
+    return /^\d{1,5}$/.test(no) ? no.padStart(5, '0') : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The key belongs to an earlier request that was saved, and this one is different: the user pressed Save, the answer
+ * was lost, the entry was changed and Save was pressed again. The user who sent the earlier one is told what it saved.
+ */
+function keyReused(command: IdempotentCommand, stored: StoredReceipt) {
+  const own =
+    stored.actor === command.actor &&
+    stored.route === command.route &&
+    stored.response_body !== null;
+  const vchNo = own && command.method === 'POST' ? savedVoucherNo(stored.response_body) : '';
+  const message = !own
+    ? 'This Save was already used for something else. Nothing was saved now. Press Save again.'
+    : command.method !== 'POST'
+      ? 'Your earlier change had already reached the server and is saved. What you changed after it is NOT saved. Open it again and make the later change there.'
+      : vchNo
+        ? `Your earlier Save had already reached the server: it is voucher ${vchNo}. What you changed after it is NOT saved. Open voucher ${vchNo} to change it. Press Save again only if this is one more voucher.`
+        : 'Your earlier Save had already reached the server and is saved. What you changed after it is NOT saved. Open it again and make the later change there.';
+  return { error: 'idempotency-key-reused', message, ...(vchNo ? { saved: { vchNo } } : {}) };
+}
 
 /** The stored answer for a key: the original response, or 409 when the key belongs to another request. */
 function storedAnswer(
@@ -196,7 +169,7 @@ function storedAnswer(
   stored: StoredReceipt,
 ): { status: number; body: string; replayed: boolean } {
   if (stored.request_sha256 !== command.requestSha256 || stored.response_body === null)
-    return { status: 409, body: JSON.stringify(KEY_REUSED), replayed: false };
+    return { status: 409, body: JSON.stringify(keyReused(command, stored)), replayed: false };
   return { status: stored.response_status, body: stored.response_body, replayed: true };
 }
 
@@ -229,6 +202,22 @@ export interface IdempotencyDependencies {
   authorized(req: FastifyRequest): boolean;
 }
 
+/**
+ * What a change or a delete is about: one voucher or master of one company, location and year. Books are left out (the
+ * address does not always name one), so two books' vouchers of one number wait for each other, which is harmless.
+ */
+function targetOf(
+  url: string,
+  params: unknown,
+  session: { coCode: string; lcCode: string; coYear?: string },
+): string {
+  const values = Object.values((params ?? {}) as Record<string, unknown>).map((value) =>
+    String(value).replace(/^0+(?=\d)/, ''),
+  );
+  const family = url.replace(/\/multi(?=\/|$)/, '').replace(/\/:[^/]+/g, '');
+  return [family, session.coCode, session.lcCode, session.coYear ?? '', ...values].join('|');
+}
+
 const guardedByApp = new WeakMap<FastifyInstance, Set<string>>();
 
 /** `METHOD /path` of every route this app wrapped with the guard (read by the route-policy test). */
@@ -237,7 +226,7 @@ export function idempotencyGuardedRoutes(app: FastifyInstance): ReadonlySet<stri
 }
 
 /**
- * Wrap every route of `IDEMPOTENT_CREATE_ROUTES` as it is registered. Call before the routes are registered and
+ * Wrap every route of `GUARDED_COMMANDS` as it is registered. Call before the routes are registered and
  * after the authentication preHandler is added, so the guard runs after authentication, scope and rights.
  */
 export function registerIdempotency(
@@ -245,12 +234,14 @@ export function registerIdempotency(
   prisma: TxBudgetPrisma,
   deps: IdempotencyDependencies,
 ): void {
-  const specs = new Map(
-    IDEMPOTENT_CREATE_ROUTES.map((spec) => [`${spec.method} ${spec.url}`, spec]),
-  );
+  const specs = new Map(GUARDED_COMMANDS.map((spec) => [`${spec.method} ${spec.url}`, spec]));
   const guarded = new Set<string>();
   guardedByApp.set(app, guarded);
   const pending = new WeakMap<FastifyRequest, IdempotentCommand>();
+  // The guarded requests this process is answering. A second one with the same key waits for the first one's answer to be
+  // stored as it was sent: the receipt of a committed save holds the writer's result until the route has shaped it.
+  const answering = new Map<string, Promise<void>>();
+  const answered = new WeakMap<FastifyRequest, () => void>();
   const lastPurge = new Map<string, number>();
 
   const purgeIfDue = async (req: FastifyRequest, tenantId: string) => {
@@ -267,6 +258,13 @@ export function registerIdempotency(
   // Runs before the response leaves. Closes the command, so the audit write after it can never claim; answers a
   // duplicate that lost the race from the winner's receipt; and keeps the stored body equal to what was sent.
   const onSend: onSendHookHandler = async (req, reply, payload) => {
+    try {
+      return await finish(req, reply, payload);
+    } finally {
+      answered.get(req)?.();
+    }
+  };
+  const finish = async (req: FastifyRequest, reply: FastifyReply, payload: unknown) => {
     const command = pending.get(req);
     if (!command) return payload;
     pending.delete(req);
@@ -278,6 +276,19 @@ export function registerIdempotency(
       if (answer.replayed) reply.header(IDEMPOTENCY_REPLAYED_HEADER, 'true');
       reply.code(answer.status).type('application/json; charset=utf-8');
       return answer.body;
+    }
+    if (command.committed && reply.statusCode >= 400 && reply.statusCode < 500) {
+      // Refused after a step had committed: the next press of Save must run, not be told that it was saved.
+      await withTxBudget(
+        prisma,
+        command.tenantId,
+        'voucher',
+        (tx) =>
+          tx.$executeRaw`
+          DELETE FROM "api_command_receipt"
+           WHERE tenant_id = ${command.tenantId} AND idempotency_key = ${command.key}`,
+      );
+      return payload;
     }
     if (
       command.committed &&
@@ -306,7 +317,7 @@ export function registerIdempotency(
     const spec = methods.map((method) => specs.get(`${method} ${routeOptions.url}`)).find(Boolean);
     if (!spec) return;
     const original = routeOptions.handler as RouteHandlerMethod;
-    const handler = async function idempotentCreate(
+    const handler = async function idempotentCommand(
       this: FastifyInstance,
       req: FastifyRequest,
       reply: FastifyReply,
@@ -334,7 +345,10 @@ export function registerIdempotency(
           lcCode: session.lcCode,
           coYear: session.coYear,
           body: req.body,
+          params: req.params,
+          query: req.query,
         }),
+        ...(spec.method === 'POST' ? {} : { target: targetOf(spec.url, req.params, session) }),
         actor: session.sub,
         status: spec.status,
         retentionHours: idempotencyRetentionHours(),
@@ -343,6 +357,21 @@ export function registerIdempotency(
         conflict: false,
         closed: false,
       };
+      const address = `${session.tenantId}|${key}`;
+      for (let first; (first = answering.get(address));) await first;
+      let handled = false;
+      let release!: () => void;
+      const done = new Promise<void>((resolve) => (release = resolve));
+      const settle = () => {
+        if (answering.get(address) === done) answering.delete(address);
+        release();
+      };
+      answering.set(address, done);
+      answered.set(req, settle);
+      // An answer that never reaches onSend (another hook failed) must not hold the key.
+      reply.raw.once('close', () => {
+        if (handled) settle();
+      });
       await purgeIfDue(req, session.tenantId);
       const stored = await readReceipt(prisma, command);
       if (stored) return send(reply, storedAnswer(command, stored));
@@ -360,6 +389,8 @@ export function registerIdempotency(
         throw error;
       } finally {
         command.closed = true;
+        handled = true;
+        if (reply.raw.destroyed) settle();
       }
     };
     routeOptions.handler = handler;

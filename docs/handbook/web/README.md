@@ -133,14 +133,14 @@ ratcheted (G22, N48).
 - Visible numbers: full-scope advisory lock and `MAX(VCH_NO)+1`; hidden numbers have their own lock
   (`web/apps/api/src/modules/vouchers/numbering.ts`).
 - Lock date and fiscal year are checked inside the transaction (`web/apps/api/src/modules/vouchers/lifecycle.ts`).
-- Idempotency keys for financial creates (D18, N52): a page sends `Idempotency-Key` with a create; the API writes a
-  receipt row (`api_command_receipt`) in the voucher's own transaction, replays the stored response for the same key
-  and request, answers `409 idempotency-key-reused` for the same key with another request, and purges receipts
-  after the retention (`web/apps/api/src/modules/shared/idempotency.ts`). Guarded so far: Stock Adjust, Tag Cancel and the
-  four Cash/Bank menus (`POST /stock/stock-adjust`, `/stock/tag-cancel`, `/receipts`, `/receipts/multi`, `/payments`,
-  `/payments/multi`); the other voucher creates are queued in `web/apps/api/test/idempotencyRoutePolicy.test.ts`.
-- Still missing on most vouchers: version tokens for edit and delete (D17, N51) and the Idempotency-Key guard on the
-  queued creates (N52).
+- Idempotency keys (D18, N52): the browser sends an `Idempotency-Key` with every create, change and delete listed in
+  `web/packages/core/src/guardedCommands.ts`; the API writes a receipt row (`api_command_receipt`) in the command's own
+  transaction, replays the stored response for the same key and request, answers `409 idempotency-key-reused` for the
+  same key with another request, and purges receipts after the retention
+  (`web/apps/api/src/modules/shared/idempotency.ts`). All Lite vouchers and masters are listed; other creates are
+  queued in `web/apps/api/test/idempotencyRoutePolicy.test.ts`.
+- Version tokens for change and delete (D17, N51): `web/apps/api/src/modules/vouchers/version.ts`.
+- What holds for each menu under double clicks, a lost line, two users and a lost login: [web-conditions.md](web-conditions.md).
 
 ## 9. Frontend
 

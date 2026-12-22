@@ -191,6 +191,18 @@ export function createPageContextGuard() {
       stale('server-context-stale', null);
       throw new PageContextError('context-stale', state.message ?? undefined);
     },
+    /** The same user signed in again for the same company, location and year: the page goes on in the new session. */
+    continueWith(ticket: PageContextTicket, context: BrowserSessionContext): PageContextState {
+      assertCurrent(ticket);
+      return publish({
+        status: 'ready',
+        revision: state.revision + 1,
+        context,
+        observed: null,
+        reason: null,
+        message: null,
+      });
+    },
     /** An uncertain selection freezes this page without claiming a new server identity. */
     pauseForSelection(): void {
       stale('context-selection-unconfirmed', null, selectionMessage);

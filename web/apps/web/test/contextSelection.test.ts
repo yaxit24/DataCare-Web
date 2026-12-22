@@ -332,7 +332,7 @@ describe('pending company selection recovery (controlled storage/fetch; no real 
     const bytes = memory.get(key);
     fetcher.mockRejectedValueOnce(new TypeError('uncertain-network-result'));
     await expect(subject.submitPendingContextSelection(pending)).rejects.toThrow(
-      'uncertain-network-result',
+      'No answer from the server',
     );
     expect(memory.get(key)).toBe(bytes);
     expect(fetcher).toHaveBeenCalledTimes(1);
