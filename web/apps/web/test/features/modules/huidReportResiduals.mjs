@@ -191,8 +191,13 @@ export const huidResidualCases = [
           '/api/reports/huid?view=in&from=2026-04-05&to=2026-06-30',
         );
         assert.equal(res.status(), 403);
-        await page.goto('/dashboard');
-        await page.locator('nav a').first().waitFor();
+        // This user has no other right at the location, so the session answer, not another menu, says the page is drawn.
+        await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me' && r.ok()),
+          page.goto('/dashboard'),
+        ]);
+        await page.locator('main.content').waitFor();
+        await page.waitForLoadState('networkidle');
         assert.equal(await menu.count(), 0);
         return {
           observation: 'View Y shows the menu and lists 10 rows; View N hides it and refuses read',
