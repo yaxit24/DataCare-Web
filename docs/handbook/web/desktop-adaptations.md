@@ -2195,6 +2195,19 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   `orderTagsOfGridTx`). The desktop writes the grid cells as they stand (`TR_SL_ORD_ADJ.cs:3610-3652`). Only the TagNo cell
   is editable; the other cells follow the picked order line, as the help pick fills them (`:2000-2015`).
 
+## Rights per company and master columns (WP-SEC1)
+
+- **Form rights belong to one company.** The desktop writes every `USER_SET` row with the literal company `'01'`
+  (`MS_USER.cs:2012-2036`, `:2431`) and reads it by location and user name only (`MDI_FORM.cs:7041`). The web keeps every
+  company in one table, writes the session company and reads, replaces and checks rights within it
+  (`web/apps/api/src/modules/rbac/authorization.ts`, `formRights.ts`). Migration `20261222100000_user_rights_per_company`
+  gives each active login that has no rights of its own in its company a copy of the ones it was using there. Run the same
+  statement again after loading `USER_SET` rows from a desktop database: it adds only what is missing.
+- **Master saves name their own columns.** `POST`/`PUT /masters/:name` accept the master's keys, required columns and form
+  fields by their exact names and answer 400 `unknown-columns` to any other key. A CSV import leaves out the read-only
+  columns an export carries and says so.
+- **Stored credentials are write-only.** A master list answers `<COLUMN>_IS_SET` instead of an integration password or key;
+  a save with the box left blank keeps the stored one, a typed value replaces it.
 ## Mac audit: Stock Report and Tag Stock lows (WP-A5, U150, U153)
 
 - **Stock Report G / I / P (U150, coordinator decision).** The desktop form previews every key (`KeyPreview`, NextDm

@@ -115,6 +115,7 @@
     "companyMaster": {
       "covers": [
         "web/apps/web/app/(app)/masters/companies/page.tsx",
+        "web/apps/web/app/(app)/masters/[name]/page.tsx",
         "web/apps/api/src/modules/masters/configs.ts",
         "web/apps/api/src/modules/masters/master.service.ts",
         "web/apps/api/src/modules/auth/businessScope.ts",
