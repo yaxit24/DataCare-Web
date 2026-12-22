@@ -28,6 +28,7 @@ const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const now = new Date();
 const startYear = now.getMonth() + 1 >= 4 ? now.getFullYear() : now.getFullYear() - 1;
 const YEAR = `${startYear}-${startYear + 1}`;
+const NEXT = `${startYear + 1}-${startYear + 2}`;
 const FROM = '2024-04-01';
 const TO = '2024-06-30';
 
@@ -317,12 +318,13 @@ const TO = '2024-06-30';
     await purchase('991', '00903', '2025-05-13', 777, 0, 0);
     for (const table of ['AC_DATA', 'MAIN_STOCK', 'PR_DATA', 'PR_DETL'])
       await exec(
-        `UPDATE "${table}" SET "CO_YEAR"='2025-2026' WHERE tenant_id=$1 AND "VCH_DATE">='2025-04-01'`,
+        `UPDATE "${table}" SET "CO_YEAR"=$2 WHERE tenant_id=$1 AND "VCH_DATE">='2025-04-01'`,
         tenantId,
+        NEXT,
       );
     const after = await prints();
     for (const table of ['AC_DATA', 'MAIN_STOCK', 'PR_DATA', 'PR_DETL'])
-      await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_YEAR"='2025-2026'`, tenantId);
+      await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_YEAR"=$2`, tenantId, NEXT);
     await setWork('R');
     expect(after).toEqual(before);
   });
