@@ -657,10 +657,18 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
       return tag === 'N' ? '' : tag;
     };
     for (const [srNo, previous] of previousLines) {
-      if (tagIdentity(previous.TAG_NO) && !parentNumbers.includes(srNo))
+      if (!tagIdentity(previous.TAG_NO) || parentNumbers.includes(srNo)) continue;
+      if (!salesOrderForm)
         throw new SaleValidationError(
           'A tagged order item cannot be removed in this editor; its stock allocation must be resolved first.',
         );
+      // SOR-079, SOR-081: Ctrl+D on a saved tagged row (NextDm TR_SALE_ORD.cs:7239-7247).
+      await orderTags.releaseRemovedOrderTagTx(
+        tx,
+        input.scope as CompleteOrderScope,
+        text(lifecycle!.previousHeader!.VCH_NO),
+        { tag: tagIdentity(previous.TAG_NO), srno: n(previous.VCH_SRNO) },
+      );
     }
     const newTags = new Map<number, orderTags.PickedOrderTag>();
     const tagStockLessSetting = salesOrderForm

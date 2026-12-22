@@ -5,8 +5,8 @@
  *   TAG_STK_LESS 'Y' and TAG_NO <> 'N'); BAR_DETL.TBL_CODE and MAIN_STOCK.TBL_CODE ('+' rows) take the line's TBL_CODE.
  * - Delete (:9680-9693 refusal, :9702-9706 release): refused when the tag is already in SL_DETL, matched by TAG_NO and
  *   VCH_SRNO; otherwise the ORD_* columns are cleared and both TBL_CODEs return to the line's OLD_TBL_CODE.
- * The web edit cannot add, remove or swap a tag (salesOrder.ts refuses tag identity transitions), so an edit only
- * repeats the save statements for the tags it keeps.
+ * - A saved tagged row can be removed (:7239-7247, releaseRemovedOrderTagTx) and another tag added as a new row; the tag
+ *   cell of a saved row itself cannot change (salesOrder.ts).
  */
 import { SaleValidationError } from './sales.js';
 
@@ -44,21 +44,50 @@ export async function orderReservedTagsTx(tx: Tx, scope: OrderTagScope, voucherN
 
 /** TR_SALE_ORD.cs:9684-9693: refuse the delete when a reserved tag already appears in SL_DETL. */
 export async function assertOrderTagsNotSoldTx(tx: Tx, scope: OrderTagScope, voucherNo: string) {
-  for (const row of await orderReservedTagsTx(tx, scope, voucherNo)) {
-    const [sold] = await tx.$queryRawUnsafe(
-      `SELECT "CO_BOOK","VCH_NO","SR_NO" FROM "SL_DETL"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND btrim("TAG_NO"::text)=$4 AND "VCH_SRNO"=$5 LIMIT 1`,
-      scope.tenantId,
-      scope.coCode,
-      scope.lcCode,
-      row.tag,
-      row.srno,
+  for (const row of await orderReservedTagsTx(tx, scope, voucherNo))
+    await assertTagNotSoldTx(tx, scope, row);
+}
+
+async function assertTagNotSoldTx(
+  tx: Tx,
+  scope: OrderTagScope,
+  row: { tag: string; srno: unknown },
+): Promise<void> {
+  const [sold] = await tx.$queryRawUnsafe(
+    `SELECT "CO_BOOK","VCH_NO","SR_NO" FROM "SL_DETL"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND btrim("TAG_NO"::text)=$4 AND "VCH_SRNO"=$5 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    row.tag,
+    row.srno,
+  );
+  if (sold)
+    throw new SaleValidationError(
+      `You Cant Delete This Order Because  This Tag ${row.tag} Sales With  Book =  ${String(sold.CO_BOOK).trim()} And Vch No = ${String(sold.VCH_NO).trim()} And Sr No = ${sold.SR_NO} ... `,
     );
-    if (sold)
-      throw new SaleValidationError(
-        `You Cant Delete This Order Because  This Tag ${row.tag} Sales With  Book =  ${String(sold.CO_BOOK).trim()} And Vch No = ${String(sold.VCH_NO).trim()} And Sr No = ${sold.SR_NO} ... `,
-      );
-  }
+}
+
+/**
+ * A saved tagged row the operator removed (TR_SALE_ORD.cs:7239-7247): refused when the tag is in SL_DETL, held or not;
+ * otherwise the tag's order link is cleared. Its counter stays, as on the desktop. The web does it with the save, and
+ * only while the link is this order's.
+ */
+export async function releaseRemovedOrderTagTx(
+  tx: Tx,
+  scope: OrderTagScope,
+  voucherNo: string,
+  row: { tag: string; srno: number },
+): Promise<void> {
+  await assertTagNotSoldTx(tx, scope, row);
+  await tx.$executeRawUnsafe(
+    `UPDATE "BAR_DETL" SET "ORD_NO"='',"ORD_YRCD"='',"ORD_DBCD"='',"ORD_SRNO"=0
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "ORD_YRCD"=$4 AND "ORD_DBCD"=$5 AND btrim("ORD_NO"::text)=$6
+        AND btrim("TAG_NO"::text)=$7 AND "VCH_SRNO"=$8`,
+    ...params(scope, voucherNo.trim()),
+    row.tag,
+    row.srno,
+  );
 }
 
 /** The tag a new order line's Tag cell takes, with the BAR_DETL figures the save copies. */

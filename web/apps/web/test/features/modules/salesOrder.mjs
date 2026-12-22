@@ -3387,7 +3387,7 @@ export const salesOrder = {
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const [row] = await ctx.rows(
-          `SELECT d."ITM_LESS_WT"::float less,d."ITM_NWT"::float net,d."OTH_AMT"::float other,d."NET_AMT"::float total,
+          `SELECT d."ITM_OTH_WT"::float less,d."ITM_NWT"::float net,d."OTH_AMT"::float other,d."NET_AMT"::float total,
                   i."IT_CON_WT"::float con,i."IT_NET_AMT"::float stone
              FROM "SL_ORD_DETL" d JOIN "SL_ORD_IDTL" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."CO_BOOK"=d."CO_BOOK" AND i."VCH_NO"=d."VCH_NO" AND i."SR_NO"=d."SR_NO"
             WHERE d.tenant_id=$1 AND d."CO_BOOK"='${BOOK}' AND d."VCH_NO"=$2`,

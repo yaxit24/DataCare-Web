@@ -476,17 +476,48 @@ run('Sales Order on an I book follows the desktop', () => {
       ).toEqual([{ n: 0 }]);
     });
 
-    it('the web edit cannot remove or swap a saved tag (no desktop tag-selection screen), so nothing is released', async () => {
+    // SOR-079, SOR-081. This test pinned a web-only refusal; the desktop's Ctrl+D frees the tag (NextDm
+    // TR_SALE_ORD.cs:7239-7247) unless it is already in SL_DETL.
+    it('an edit that removes a saved tagged row frees its tag; a sold tag refuses it', async () => {
       await seedTagged();
       const doc = (await getSalesOrder(runtime, scope, 1)) as any;
-      await expect(
+      const without = (d: any) =>
         editSalesOrder(
           runtime,
-          { ...doc, scope, expectedVersion: doc.version, mainUser: 'clerk', lines: [] } as any,
+          { ...d, scope, expectedVersion: d.version, mainUser: 'clerk', lines: [] } as any,
           1,
+        );
+      // Hold the tag first, as an unchanged save does.
+      await editSalesOrder(
+        runtime,
+        { ...doc, scope, expectedVersion: doc.version, mainUser: 'clerk' } as any,
+        1,
+      );
+      expect((await bar())[0]).toMatchObject({ tbl: '002', ord: '00001' });
+      const [line] = await query(
+        `SELECT btrim("TAG_NO") tag,"VCH_SRNO" srno FROM "SL_ORD_DETL" WHERE tenant_id=$1`,
+        tenantId,
+      );
+      await sql(
+        `INSERT INTO "SL_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","TAG_NO","VCH_SRNO") VALUES($1,'01','01','2024-2025','001','00009',1,$2,$3)`,
+        tenantId,
+        line.tag,
+        line.srno,
+      );
+      const held = (await getSalesOrder(runtime, scope, 1)) as any;
+      await expect(without(held)).rejects.toThrow(/You Cant Delete This Order Because {2}This Tag/);
+      expect((await bar())[0]).toMatchObject({ tbl: '002', ord: '00001' });
+      await sql(`DELETE FROM "SL_DETL" WHERE tenant_id=$1`, tenantId);
+      await without(held);
+      // The order link goes; the counter stays where the order put it, and the stock '-' row goes with the line.
+      expect((await bar())[0]).toMatchObject({ tbl: '002', ord: '' });
+      expect(
+        await query(
+          `SELECT (SELECT count(*)::int FROM "SL_ORD_DETL" WHERE tenant_id=$1) lines,
+                  (SELECT count(*)::int FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "ITM_SIGN"='-') issued`,
+          tenantId,
         ),
-      ).rejects.toThrow();
-      expect((await bar())[0]).toMatchObject({ tbl: '001', ord: '' });
+      ).toEqual([{ lines: 0, issued: 0 }]);
     });
     it('an edit that omits oldTblCode keeps the saved OLD_TBL_CODE, so a later delete still restores TBL_CODE', async () => {
       await seedTagged();
