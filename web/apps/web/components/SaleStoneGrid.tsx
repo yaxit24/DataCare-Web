@@ -21,8 +21,12 @@ const cellControl = (root: HTMLElement | null, row: number, key: string) =>
     ?.querySelector<HTMLElement>(`[data-stone-row="${row}"][data-stone-cell="${key}"]`)
     ?.querySelector<HTMLInputElement>(EDITABLE) ?? null;
 
-export function focusSaleStoneCell(row: number, key: SaleStoneCell = 'IT_CODE'): boolean {
-  const el = cellControl(document.querySelector('[data-testid="sales-stone-grid"]'), row, key);
+export function focusSaleStoneCell(
+  row: number,
+  key: SaleStoneCell = 'IT_CODE',
+  testId = 'sales-stone-grid',
+): boolean {
+  const el = cellControl(document.querySelector(`[data-testid="${testId}"]`), row, key);
   if (!el) return false;
   el.focus();
   el.select();
@@ -44,6 +48,9 @@ export function SaleStoneGrid({
   stones,
   onChange,
   onExit,
+  testId = 'sales-stone-grid',
+  recalc = recalcSaleStone,
+  label = `Stones line ${line}`,
 }: {
   /** The item row's number (1-based), shown in the caption. */
   line: number;
@@ -51,13 +58,17 @@ export function SaleStoneGrid({
   onChange: (stones: SaleStone[]) => void;
   /** A blank ItCode Enter: back to the item row's Net Wt. */
   onExit: () => void;
+  /** Another form's grid on the same columns: its own test id, row arithmetic and name. */
+  testId?: string;
+  /** `entered` is the row as it was when the cursor came to its cell. */
+  recalc?: (row: SaleStone, entered?: SaleStone) => SaleStone;
+  label?: string;
 }) {
   const rows: SaleStone[] = [...stones, {}];
-  // KrWt takes the weight when the Weight cell is left with KrWt 0 (:8559-8562), not at its first digit.
-  const krWtOnEntry = useRef<unknown>(0);
+  const entered = useRef<SaleStone>({});
   const edit = (i: number, next: SaleStone) => {
     const list = [...stones];
-    list[i] = recalcSaleStone(next);
+    list[i] = recalc(next, entered.current);
     onChange(list);
   };
   const handleKey = (event: KeyboardEvent<HTMLElement>) => {
@@ -91,7 +102,7 @@ export function SaleStoneGrid({
   };
   return (
     <div className="panel" style={{ padding: 6 }}>
-      <table className="grid" aria-label={`Stones line ${line}`}>
+      <table className="grid" aria-label={label}>
         <thead>
           <tr>
             <th>Sr</th>
@@ -102,7 +113,7 @@ export function SaleStoneGrid({
             ))}
           </tr>
         </thead>
-        <tbody data-testid="sales-stone-grid" onKeyDown={handleKey}>
+        <tbody data-testid={testId} onKeyDown={handleKey}>
           {rows.map((s, i) => (
             <tr key={i}>
               <td>{i + 1}</td>
@@ -111,6 +122,9 @@ export function SaleStoneGrid({
                   key={c.key}
                   data-stone-row={i}
                   data-stone-cell={c.key}
+                  onFocusCapture={() => {
+                    entered.current = s;
+                  }}
                   className={NUMERIC.has(c.key) ? 'num' : undefined}
                 >
                   {c.key === 'IT_CODE' ? (
@@ -127,7 +141,7 @@ export function SaleStoneGrid({
                         edit(i, saleStoneItem(s, r, i >= stones.length - 1));
                         window.requestAnimationFrame(() => {
                           const root = document.querySelector<HTMLElement>(
-                            '[data-testid="sales-stone-grid"]',
+                            `[data-testid="${testId}"]`,
                           );
                           const el = cellControl(root, i, 'IT_NAME');
                           el?.focus();
@@ -147,11 +161,9 @@ export function SaleStoneGrid({
                         width: c.key === 'IT_NAME' ? 140 : c.key === 'IT_RATE_TYPE' ? 30 : 70,
                         textAlign: NUMERIC.has(c.key) ? 'right' : undefined,
                       }}
-                      onFocus={() => (krWtOnEntry.current = s.KR_WT ?? 0)}
                       onChange={(e) =>
                         edit(i, {
                           ...s,
-                          ...(c.key === 'IT_GWT' ? { KR_WT: krWtOnEntry.current } : {}),
                           [c.key]:
                             c.key === 'IT_RATE_TYPE'
                               ? e.target.value.toUpperCase()

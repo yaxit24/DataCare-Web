@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fillReturnLine } from './returnGrid.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
@@ -387,8 +388,7 @@ async function typeItem(cell, code) {
 }
 /**
  * A purchase-style grid cell. The Purchase screen's row follows TR_PURC (U220): 1 item, 2 tag, 3 pcs, 4 gross,
- * 5 oth wt, 6 net, 7 touch, 8 west %, 9 rate; the Purchase Return grid (TR_KR_ISU): 1 item, 2 tag, 3 pcs, 4 gross,
- * 5 net, 6 touch, 7 rate, 8 making/g.
+ * 5 oth wt, 6 net, 7 touch, 8 west %, 9 rate. The Purchase Return grid is returnGrid.mjs.
  */
 const PURCHASE_COLS = { pcs: 4, gross: 5, net: 7, touch: 8, rate: 10 }; // B260: WthStk is column 3
 const RETURN_COLS = { pcs: 3, gross: 4, net: 5, touch: 6, rate: 7 };
@@ -484,13 +484,8 @@ export async function saveSalesReturn(page, { date, sale }) {
     page.waitForResponse((r) => new URL(r.url()).pathname === '/api/sales-returns/import'),
     page.getByRole('button', { name: 'Import', exact: true }).click(),
   ]);
-  // The Returned Items grid (Making/g); the Items Given grid comes first on the screen (G202).
-  await page.waitForFunction(
-    () =>
-      [...document.querySelectorAll('table.grid')]
-        .find((table) => table.textContent.includes('Making/g'))
-        ?.querySelector('tbody tr td:nth-child(2) input')?.value,
-  );
+  // The Receive Item grid's tag cell.
+  await page.waitForFunction(() => document.querySelector('[aria-label="Tag row 1"]')?.value);
   // The Vch Date box is the typed dd/MM/yyyy DesktopDateInput (WP-T2, B40), like the voucher shell's date.
   await field(page, 'Vch Date').fill(date.split('-').reverse().join('/'));
   const [response] = await Promise.all([
@@ -510,7 +505,7 @@ export async function savePurchaseReturn(page, { date, supplier = SUP.code, line
   await waitBook(page, 'PRT');
   await pickAccount(page, supplier, page.getByLabel('Supplier account', { exact: true }));
   await field(page, 'Date').fill(date);
-  await fillLine(page, 0, line);
+  await fillReturnLine(page, 0, line);
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>

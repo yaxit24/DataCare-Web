@@ -251,9 +251,11 @@ describe('route policy registry', () => {
     // 932 + 1 = 933.
     // WP-A1 (U136) adds the Tag Stock opening It Type GET /reports/tag-stock/defaults (RP_TAG.cs:3584): 933 + 1 = 934.
     // G117 / G120 add the Ledger Report Print layouts AcSummLdr and AcLedger (data, PDF, Excel each) and the Stock Report InOut print's Excel (GET /reports/stock-report/item-ledger.xlsx): 935 (main, with G123's order-tags help) + 7 = 942.
-    // WP-FX4 adds the Sales item pick and credit-note help, GET /sales/item-pick and GET /sales/credit-notes: 942 + 2 = 944.
-    expect(routes).toHaveLength(944);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(944);
+    // The Sales Return's opening reads, sale bill help and tag stones: GET /sales-returns/entry-helps, /bills, /tag-stones
+    // (TR_SALE_RTN.cs:9978-9980, :16585-16604, :9058-9195): 945 (main) + 3 = 948.
+    // WP-FX4 adds the Sales item pick and credit-note help, GET /sales/item-pick and GET /sales/credit-notes: 948 + 2 = 950.
+    expect(routes).toHaveLength(950);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(950);
 
     const policies = routes.map((route) => ({
       ...route,

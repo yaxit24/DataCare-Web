@@ -227,6 +227,7 @@ export * from './saleReturnSaveGuards.js';
 export * from './saleReturnFinancialEffects.js';
 export * from './saleReturnTotals.js';
 export * from './saleReturnLineDiscount.js';
+export * from './saleReturnGrid.js';
 export {
   calculateEBillLine,
   calculateEBillTotals,
@@ -275,6 +276,15 @@ export type {
   PurchaseDesktopLabourType,
 } from './purchaseAmount.js';
 export { purchaseReturnAmountBasis, purchaseReturnRoundingPolicy } from './purchaseReturnAmount.js';
+export {
+  emptyPurchaseReturnShadow,
+  purchaseReturnItemAmount,
+  purchaseReturnLabourAmount,
+  purchaseReturnRowTotal,
+  type PurchaseReturnRow,
+  type PurchaseReturnRowSettings,
+  type PurchaseReturnRowShadow,
+} from './purchaseReturnRow.js';
 export { salesOrderItemWeight, salesOrderItemAmount, salesOrderBill } from './salesOrderAmount.js';
 export type { SalesOrderAmountLine, SalesOrderBill } from './salesOrderAmount.js';
 export { rateFactor, settleMoneyMetal, settlementBalance } from './settlement.js';

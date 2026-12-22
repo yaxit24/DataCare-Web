@@ -164,6 +164,34 @@ const LINE = {
         before,
       );
     });
+    it('CASH_LIMIT is tested on every save, with or without cash on the bill (:14811-14822)', async () => {
+      const customer = { acCode: 'CUST02', acName: 'SECOND CUSTOMER' };
+      const limit = (value: number | null) =>
+        exec(`UPDATE "CO_SET" SET "CASH_LIMIT"=$2::text::float8 WHERE tenant_id=$1`, value);
+      try {
+        await limit(0);
+        const paid = await save({ ...customer, cashAmt: 6000 });
+        // The party's earlier cash of 6,000 is over 5,000: a bill without cash is refused too.
+        await limit(5000);
+        expect(await refused(customer)).toBe(
+          'Cash Recieved Limit Amount = 5000 \r\nOld Ledr Value Is 6000 \r\nAnd Total Cash Amount Is 6000 You Can Not Receive More Then Cash Limit ...',
+        );
+        // Another party, the cash party and a total exactly on the limit pass.
+        await save();
+        await save({ acCode: '00045', acName: 'CASH' });
+        await limit(6000);
+        await save(customer);
+        // LedrCash takes the bill's own cash off (DC_Main.cs:2146-2151): the bill itself can be saved again.
+        const view = await reopen(paid);
+        const again = await call('PUT', `/sales/${paid}`, {
+          ...bill({ ...customer, cashAmt: 6000 }),
+          expectedVersion: view.version,
+        });
+        expect(again.statusCode, again.body).toBe(200);
+      } finally {
+        await limit(null);
+      }
+    });
     it('SAL-578: neither cash party gets an outstanding row (:15736)', async () => {
       const walkIn = await save({ acCode: 'WALKIN', acName: 'WALK-IN' });
       expect(await count('BILL_OS_DATA', walkIn)).toBe(0);

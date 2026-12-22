@@ -3,6 +3,7 @@ import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { holdAdvisoryLock } from '../harness.mjs';
 import { changedTables, tenantFingerprint } from '../faults.mjs';
+import { withoutCashLimit } from './inventoryFlows.mjs';
 
 /**
  * Feature: Company → Data Refresh (desktop MS_UPDATE).
@@ -588,8 +589,7 @@ async function accountFamilyLifecycle(ctx, family, after) {
   const spec = ACCOUNT_FAMILIES[family];
   const operation = `data-refresh-account-${family}`;
   // B108: Contra_Ledr posts a Contra book's ledger legs only when BOOK_INOUT is 'O' (Ac_Ledr.cs:842, :844). The Contra
-  // family damages and repairs those legs (and its undo puts them back), and the catalogue's CON is seeded inward, so
-  // the book is made outward first.
+  // family damages and repairs those legs (and its undo puts them back), so the case names the direction it needs.
   if (family === 'contra')
     await exec(
       ctx,
@@ -2365,7 +2365,9 @@ export const dataRefresh = {
       'mutation',
       'G45: SaleReturn_Ledr Ac_Ledr.cs:1321-1396; SaleReturn_RojMel Ac_Rojmel.cs:584-616; Sales_Rtn_GST Ac_Tax.cs:179-204; check only until a real-year replay (D11)',
       async (ctx) => {
-        const result = await accountFamilyLifecycle(ctx, 'sales-return');
+        const result = await withoutCashLimit(ctx, () =>
+          accountFamilyLifecycle(ctx, 'sales-return'),
+        );
         return {
           observation: `Sales Return SRT/${result.vchNo}: the check showed the damaged DR_AMT; Apply was unavailable and a direct apply was refused`,
           expected: result.first.diffs,

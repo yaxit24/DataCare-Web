@@ -41,9 +41,13 @@ function fmt(x: number, places: number): number {
   return x < 0 ? -r : r;
 }
 
-/** CommPassTotal_Idtl (TR_SALE.cs:8556-8606): one row's derived cells. */
-export function recalcSaleStone(row: SaleStone): SaleStone {
+/**
+ * CommPassTotal_Idtl (TR_SALE.cs:8556-8606): one row's derived cells. `entered` is the row when the cursor came to its
+ * cell: KrWt takes the weight when the Weight cell is left with KrWt 0, not at its first digit.
+ */
+export function recalcSaleStone(row: SaleStone, entered: SaleStone = row): SaleStone {
   const next: SaleStone = { ...row };
+  if (val(entered.KR_WT) === 0 && val(next.IT_GWT) !== val(entered.IT_GWT)) next.KR_WT = 0;
   const pcs = val(next.IT_PCS);
   const wt = val(next.IT_GWT);
   const con = val(next.IT_CON_PRC);

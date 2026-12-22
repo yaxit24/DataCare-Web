@@ -5,6 +5,8 @@ import { rollbackMatrix } from '../faults.mjs';
 import { purchaseInvoiceSetup } from './purchaseInvoice.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
+import { purchaseReturnFormCases } from './purchaseReturnForm.mjs';
+import { fillReturnLine, returnCell, returnGrid } from './returnGrid.mjs';
 
 /**
  * Feature: Purchase → Purchase Return (desktop TR_KR_ISU in PURC RETURN mode, MDI_FORM.cs:7893-7917). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -82,12 +84,9 @@ const field = (page, label) =>
     })
     .locator('input,select')
     .first();
-const grid = (page) =>
-  page.locator('table', { has: page.locator('th', { hasText: 'Making/g' }) }).first();
-const cell = (page, row, n) =>
-  grid(page).locator('tbody tr').nth(row).locator(`td:nth-child(${n}) input`).first();
-const cellText = (page, row, n) =>
-  grid(page).locator('tbody tr').nth(row).locator(`td:nth-child(${n})`);
+const cell = returnCell;
+const grid = returnGrid;
+const billTotal = (page) => page.getByTestId('purchase-return-total');
 
 async function openReturn(page, { original = false } = {}) {
   await page.goto('/txn/purchase-return');
@@ -137,20 +136,7 @@ async function pickSupplier(page, code) {
   await input.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
   await input.press('Enter');
 }
-async function fillLine(page, row, line) {
-  // Columns: 1 item, 2 tag, 3 pcs, 4 gross, 5 net, 6 touch, 7 rate, 8 making/g, 9 fine, 10 amount.
-  await cell(page, row, 1).fill(line.item);
-  await cell(page, row, 1).press('Escape');
-  for (const [n, value] of [
-    [3, line.pcs],
-    [4, line.gross],
-    [5, line.net],
-    [6, line.touch],
-    [7, line.rate],
-    [8, line.making],
-  ])
-    if (value !== undefined) await cell(page, row, n).fill(value);
-}
+const fillLine = fillReturnLine;
 async function save(page, label = 'Save') {
   const [response] = await Promise.all([
     page.waitForResponse(
@@ -332,7 +318,13 @@ export const purchaseReturnSetup = Object.freeze({
   BOOK,
   LINE_W,
   EXPECT_W,
+  LINE_SV,
+  PURCHASE_BOOK,
+  field,
+  cell,
+  billTotal,
   openReturn,
+  purchaseOne,
   pickSupplier,
   fillLine,
   save,
@@ -370,6 +362,13 @@ export const purchaseReturn = {
   inputs: [
     'web/apps/web/app/(app)/txn/purchase-return/page.tsx',
     'web/apps/web/lib/purchaseReturnForm.ts',
+    'web/apps/web/components/PurchaseReturnGrid.tsx',
+    'web/apps/web/components/PurchaseReturnTotals.tsx',
+    'web/apps/web/components/PurchaseReturnHeader.tsx',
+    'web/packages/core/src/purchaseReturnRow.ts',
+    'web/apps/api/src/modules/purchase/purchaseReturnHelps.ts',
+    'web/apps/web/test/features/modules/returnGrid.mjs',
+    'web/apps/web/test/features/modules/purchaseReturnForm.mjs',
     'web/apps/api/src/modules/purchase/purchaseReturn.ts',
     'web/apps/api/src/modules/purchase/purchaseReturnPosting.ts',
     'web/apps/api/src/modules/purchase/purchaseReturnLifecycle.ts',
@@ -456,7 +455,7 @@ export const purchaseReturn = {
         for (let i = 0; i < 50 && (await field(page, 'Tax %').inputValue()) !== '3'; i++)
           await page.waitForTimeout(100);
         const tax = await field(page, 'Tax %').inputValue();
-        const item = await cell(page, 0, 1).inputValue();
+        const item = await cell(page, 0, 'ItCode').inputValue();
         assert.deepEqual([tax, item], ['3', '']);
         return {
           observation: `book ${BOOK}, tax ${tax}, first line empty`,
@@ -476,13 +475,10 @@ export const purchaseReturn = {
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_P);
         await page.waitForTimeout(400);
-        const amount = (await cellText(page, 0, 10).innerText()).trim();
-        const total = await page
-          .getByText(/^Total ₹/)
-          .first()
-          .innerText();
-        assert.equal(amount, '58,466', `line amount shows ${amount}`);
-        assert.match(total, /Total ₹60,220$/, `bill shows ${total}`);
+        const amount = await cell(page, 0, 'NetAmt').inputValue();
+        const total = await billTotal(page).innerText();
+        assert.equal(amount, '58466.00', `line amount shows ${amount}`);
+        assert.equal(total, '60220.00', `bill shows ${total}`);
         return { observation: `line ${amount}; ${total}`, expected: EXPECT_P };
       },
       { expected: EXPECT_P },
@@ -705,19 +701,19 @@ export const purchaseReturn = {
         );
         await openReturn(page, { original: false });
         await pickSupplier(page, PARTIES.local.code);
-        const tag = cell(page, 0, 2);
+        const tag = cell(page, 0, 'TagNo');
         await tag.fill('PRT218');
         await tag.locator('xpath=..').getByText('PRT218', { exact: true }).first().click();
         await page.waitForFunction(
-          (el) => el && el.value === '40',
-          await cell(page, 0, 8).elementHandle(),
+          (el) => el && el.value === '40.00',
+          await cell(page, 0, 'LRate').elementHandle(),
         );
         assert.deepEqual(
-          [await cell(page, 0, 5).inputValue(), await cell(page, 0, 6).inputValue()],
-          ['4.5', '90'],
+          [await cell(page, 0, 'NetWt').inputValue(), await cell(page, 0, 'Touch').inputValue()],
+          ['4.500', '90.00'],
           'Net and Touch are the tag KR_NET_WT and KR_TOUCH',
         );
-        await cell(page, 0, 7).fill('1500');
+        await cell(page, 0, 'Rate').fill('1500');
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -767,7 +763,7 @@ export const purchaseReturn = {
       'wp-p3.tag-grid-tag-labour',
       'T04',
       'mutation',
-      'B232, TR_KR_ISU.cs:3398-3459 (NextDm :3430-3431, :3457-3458); TR_PURC.cs:12994-12998: a tag made by the Purchase tag grid keeps its labour in LBR_TYPE / LBR_RATE / LBR_AMT (KR_LBR_RATE 0); picked on a return the row shows L Type G, Making/g 100 and L Amt 550 without typing, as the Lite desktop showed for ORG00004 (r2-pr-row-desk.png), and PR_DETL saves LBR_RATE 100, LBR_AMT 550',
+      'B232, TR_KR_ISU.cs:3398-3459 (NextDm :3430-3431, :3457-3458); TR_PURC.cs:12994-12998: a tag made by the Purchase tag grid keeps its labour in LBR_TYPE / LBR_RATE / LBR_AMT (KR_LBR_RATE 0); picked on a return the row shows L Type G, LRate 100 and L Amt 550 without typing, as the Lite desktop showed for ORG00004 (r2-pr-row-desk.png), and PR_DETL saves LBR_RATE 100, LBR_AMT 550',
       async (ctx) => {
         // An ORG-style item: the grid numbers its tags PR_CODE + TAG_TYPE + location + serial (TR_PURC.cs:11296-11300).
         const item = ITEMS.gold.code;
@@ -829,15 +825,15 @@ export const purchaseReturn = {
 
           await openReturn(page, { original: false });
           await pickSupplier(page, PARTIES.local.code);
-          const tag = cell(page, 0, 2);
+          const tag = cell(page, 0, 'TagNo');
           await tag.fill(tagNo);
           await tag.locator('xpath=..').getByText(tagNo, { exact: true }).first().click();
           await page.waitForFunction(
-            (el) => el && el.value === '100',
-            await cell(page, 0, 8).elementHandle(),
+            (el) => el && el.value === '100.00',
+            await cell(page, 0, 'LRate').elementHandle(),
           );
-          const making = await cell(page, 0, 8).inputValue();
-          await cell(page, 0, 7).fill('6000');
+          const making = await cell(page, 0, 'LRate').inputValue();
+          await cell(page, 0, 'Rate').fill('6000');
           const response = await save(page);
           assert.equal(response.status(), 201, await response.text());
           const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -865,8 +861,8 @@ export const purchaseReturn = {
           );
           assert.deepEqual(out, { sign: '-', gwt: 5.5 }, 'the tag leaves stock');
           return {
-            observation: `purchase tag ${tagNo} (LBR_RATE 100, KR_LBR_RATE 0) picked on return ${vchNo}: Making/g ${making} without typing; PR_DETL LBR_RATE ${d.lr}, LBR_AMT ${d.lbr}, TOT ${d.tot}; stock out ${out.gwt}`,
-            expected: { making: '100', ...expected },
+            observation: `purchase tag ${tagNo} (LBR_RATE 100, KR_LBR_RATE 0) picked on return ${vchNo}: LRate ${making} without typing; PR_DETL LBR_RATE ${d.lr}, LBR_AMT ${d.lbr}, TOT ${d.tot}; stock out ${out.gwt}`,
+            expected: { making: '100.00', ...expected },
             database: { tag: made, line: d, stock: out },
             downstream: { stockOut: 1 },
           };
@@ -898,9 +894,9 @@ export const purchaseReturn = {
         await page.getByRole('button', { name: 'Import', exact: true }).click();
         await page.waitForTimeout(1500);
         const supplier = await page.getByLabel('Supplier account', { exact: true }).inputValue();
-        const item = await cell(page, 0, 1).inputValue();
-        const net = await cell(page, 0, 5).inputValue();
-        assert.deepEqual([supplier, item, net], [PARTIES.local.code, ITEMS.gold.code, '5']);
+        const item = await cell(page, 0, 'ItCode').inputValue();
+        const net = await cell(page, 0, 'NetWt').inputValue();
+        assert.deepEqual([supplier, item, net], [PARTIES.local.code, ITEMS.gold.code, '5.000']);
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -1001,12 +997,19 @@ export const purchaseReturn = {
         const { page } = await ctx.session();
         const before = await counts(ctx);
         await openReturn(page);
-        await pickSupplier(page, PARTIES.local.code);
-        await fillLine(page, 0, LINE_W);
-        await page.locator('.field', { hasText: 'UPI Amt' }).locator('input').fill('100');
-        const response = await save(page);
+        // The totals panel has no UPI box (:5991-6102), and a request that carries one is refused.
+        assert.equal(await page.locator('form').getByText('UPI').count(), 0);
+        const response = await page.request.post('/api/purchase-returns', {
+          data: {
+            coBook: BOOK,
+            acCode: PARTIES.local.code,
+            taxRatePct: 0,
+            upiAmt: 100,
+            lines: [{ itCode: ITEMS.gold.code, grossWt: 5, netWt: 5, touch: 80, rate: 1500 }],
+          },
+        });
         assert.equal(response.status(), 400, await response.text());
-        await page.getByText('a purchase return has no UPI tender', { exact: false }).waitFor();
+        assert.match(await response.text(), /a purchase return has no UPI tender/);
         assert.deepEqual(await counts(ctx), before);
         return {
           observation: 'UPI refused with its reason',
@@ -1027,9 +1030,9 @@ export const purchaseReturn = {
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadReturn(page, vchNo);
         const supplier = await page.getByLabel('Supplier account', { exact: true }).inputValue();
-        const net = await cell(page, 0, 5).inputValue();
-        const making = await cell(page, 0, 8).inputValue();
-        assert.deepEqual([supplier, net, making], [PARTIES.local.code, '5', '40']);
+        const net = await cell(page, 0, 'NetWt').inputValue();
+        const making = await cell(page, 0, 'LRate').inputValue();
+        assert.deepEqual([supplier, net, making], [PARTIES.local.code, '5.000', '40.00']);
         return {
           observation: `voucher ${vchNo} reloaded: ${supplier}, net ${net}, making ${making}`,
           expected: 'hydrated',
@@ -1073,14 +1076,17 @@ export const purchaseReturn = {
         await loadReturn(page, vchNo);
         await page.waitForLoadState('networkidle');
         const afterSave = await field(page, 'Orig Purchase Book').inputValue();
-        await cell(page, 0, 4).fill('10');
-        await cell(page, 0, 5).fill('10');
+        // Gross 10 makes net 10 (:3864), fine 8 and labour 400; the item amount waits for the rate (:3943-3960).
+        await cell(page, 0, 'GrWt').fill('10');
+        const held = await cell(page, 0, 'ItAmt').inputValue();
+        assert.deepEqual([await cell(page, 0, 'NetWt').inputValue(), held], ['10.000', '6000.00']);
+        await cell(page, 0, 'Rate').fill('1600');
         const edited = await save(page, `Update #${vchNo}`);
         assert.equal(edited.status(), 200, await edited.text());
         const [after] = await header(ctx, vchNo);
         const [l] = await lines(ctx, vchNo);
-        // fine 8, metal 12,000, labour 400 -> 12,400; 3% 372 -> 12,772 (whole rupees either way).
-        assert.deepEqual([l.fine, l.amt, l.lbr, after.tot], [8, 12000, 400, 12772]);
+        // fine 8 x 1,600 = 12,800, labour 400 -> 13,200; 3% 396 -> 13,596.
+        assert.deepEqual([l.fine, l.amt, l.lbr, after.tot], [8, 12800, 400, 13596]);
         assert.deepEqual(
           [after.VCH_NO, after.HD_VCH_NO, after.mu],
           [before.VCH_NO, before.HD_VCH_NO, before.mu],
@@ -1088,7 +1094,7 @@ export const purchaseReturn = {
         assert(balanced(await ledger(ctx, vchNo)));
         return {
           observation: `voucher ${vchNo}: unchanged save 200 with Orig Purchase Book '${afterSave}'; edit → total ${after.tot}`,
-          expected: { total: 12772, identityKept: true },
+          expected: { total: 13596, identityKept: true },
           database: { before, after, line: l },
           downstream: { balanced: true },
         };
@@ -1415,59 +1421,60 @@ export const purchaseReturn = {
       'keyboard.enter-walk',
       'T17',
       'mutation',
-      'G96: Enter advances one editable cell (TR_KR_ISU.cs:3699), walks past read-only cells (:3743) and, on the last row, adds a row at column 1 (:3680-3683)',
+      'G96: Enter goes through the desktop columns in their order (TR_KR_ISU.cs:3699, :2952-3120), stays on a gross weight of 0 (:3603-3609) and, on the last row, adds a row at column 1 (:3680-3683)',
       async (ctx) => {
         const { page } = await ctx.session();
         const before = await counts(ctx);
         await openReturn(page);
         await pickSupplier(page, PARTIES.local.code);
-        const at = async (row, n) =>
-          page.evaluate(
-            ([r, c]) => {
-              const input = document.activeElement;
-              const td = input?.closest('td');
-              const tr = td?.closest('tr');
-              const rows = Array.from(tr?.parentElement?.children ?? []);
-              return (
-                rows.indexOf(tr) === r && Array.from(tr.children).indexOf(td) === c - 1 && !!input
-              );
-            },
-            [row, n],
-          );
-        // An appended row mounts only after React commits, and GridKeyboard focuses it on a later animation frame,
-        // so the append checks wait (bounded) for focus to arrive rather than reading it in the same tick.
-        const reaches = async (row, n) => {
+        const active = () =>
+          page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+        // An appended row mounts only after React commits, and GridKeyboard focuses it on a later animation frame, so
+        // the checks wait (bounded) for focus to arrive.
+        const reaches = async (label) => {
           for (let i = 0; i < 40; i++) {
-            if (await at(row, n)) return true;
+            if ((await active()) === label) return true;
             await page.waitForTimeout(50);
           }
           return false;
         };
-        await cell(page, 0, 1).fill(LINE_W.item);
-        await cell(page, 0, 1).press('Escape');
-        await cell(page, 0, 1).focus();
-        // Item, Tag, Pcs, Gross, Net Wt, Touch%, Rate, Making/g are columns 1-8.
-        for (const [n, value] of [
-          [2, undefined],
-          [3, LINE_W.pcs],
-          [4, LINE_W.gross],
-          [5, LINE_W.net],
-          [6, LINE_W.touch],
-          [7, LINE_W.rate],
-          [8, LINE_W.making],
-        ]) {
+        const values = {
+          ItCode: LINE_W.item,
+          Pcs: LINE_W.pcs,
+          GrWt: LINE_W.gross,
+          Touch: LINE_W.touch,
+          Rate: LINE_W.rate,
+          Ltype: 'N',
+          LRate: LINE_W.making,
+        };
+        // The company's shown columns in the desktop's order (:2952-3120); each Enter goes to the next one.
+        const shown = await grid(page)
+          .locator('tbody tr')
+          .first()
+          .locator('input')
+          .evaluateAll((inputs) =>
+            inputs.map((i) => i.getAttribute('aria-label').split(' line')[0]),
+          );
+        assert.deepEqual(shown.slice(0, 3), ['TagNo', 'ItCode', 'ItName']);
+        await cell(page, 0, 'TagNo').focus();
+        for (const column of shown) {
+          assert(await reaches(`${column} line 1`), `Enter reached ${column}: ${await active()}`);
+          if (values[column] !== undefined) await page.keyboard.type(values[column]);
+          if (column === 'GrWt') {
+            // :3603-3609: a gross weight of 0 keeps the cursor in the cell.
+            await cell(page, 0, 'GrWt').fill('0');
+            await page.keyboard.press('Enter');
+            assert.equal(await active(), 'GrWt line 1', 'gross 0 stays');
+            await cell(page, 0, 'GrWt').fill(LINE_W.gross);
+          }
           await page.keyboard.press('Enter');
-          assert(await at(0, n), `Enter moved to row 1 column ${n}`);
-          if (value !== undefined) await page.keyboard.type(value);
         }
-        // Fine, Amount and the delete button are not stops: Enter on Making/g appends row 2 at Item.
-        await page.keyboard.press('Enter');
+        assert(await reaches('TagNo line 2'), 'the last cell appends row 2 at TagNo');
         assert.equal(await grid(page).locator('tbody tr').count(), 2, 'a second row was added');
-        assert(await reaches(1, 1), 'focus is on row 2 Item');
-        // A middle row: Enter from row 1 Making/g goes to row 2 Item and adds no row.
-        await cell(page, 0, 8).focus();
+        // A middle row: Enter from its last cell goes to row 2 and adds no row.
+        await cell(page, 0, shown.at(-1)).focus();
         await page.keyboard.press('Enter');
-        assert(await at(1, 1), 'Enter on a middle row goes to the next row Item');
+        assert(await reaches('TagNo line 2'), 'Enter on a middle row goes to the next row');
         assert.equal(await grid(page).locator('tbody tr').count(), 2, 'no third row');
         const [response] = await Promise.all([
           page.waitForResponse(
@@ -1488,7 +1495,8 @@ export const purchaseReturn = {
           'only the typed line is persisted; the empty appended row is not',
         );
         return {
-          observation: 'Enter walked Item to Making/g, appended row 2, and Alt+S saved one line',
+          observation:
+            'Enter walked TagNo to the last cell, appended row 2, and Alt+S saved one line',
           expected: 'editable stops only; append after the last row',
           database: { saved },
           downstream: { created: 1 },
@@ -1675,7 +1683,7 @@ export const purchaseReturn = {
         page.on('dialog', (dialog) => questions.push(dialog.message()));
         await button.click();
         await page.waitForFunction(
-          () => document.querySelector('table.grid tbody tr td:nth-child(5) input')?.value === '5',
+          () => document.querySelector('input[aria-label="NetWt line 1"]')?.value === '5.000',
           null,
           { timeout: 5000 },
         );
@@ -1956,5 +1964,6 @@ export const purchaseReturn = {
         }
       },
     ),
+    ...purchaseReturnFormCases(C, () => purchaseReturnSetup),
   ],
 };

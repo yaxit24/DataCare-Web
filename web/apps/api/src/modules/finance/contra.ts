@@ -38,6 +38,8 @@ import type { FinanceResult } from './cashBank.js';
 import { captureClearingTx, dropClearingTx, restoreClearingTx } from './contraClearing.js';
 import { contraLedger, contraPostsLedger } from './contraLedger.js';
 import { entryVoucherTime } from './contraEntryClock.js';
+import { deleteFactsTx } from './cashBankLock.js';
+import { employeeForUserTx } from '../purchase/purchaseBookRules.js';
 
 /**
  * Contra Entry (desktop TR_CONTRA).
@@ -491,7 +493,7 @@ export async function getContra(
     requireBookFamily(await configuredBookTx(tx, scope), 'CONTRA', 'contra');
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT "VCH_NO","VCH_DATE"::text,"HD_VCH_NO","MAIN_USER","EMP_CODE","SR_NO","LDR_TYPE","CRDR_TYPE","AC_CODE","AC_NAME",
-              "LD_CODE","DR_AMT","CR_AMT","IT_DESC",
+              "LD_CODE","DR_AMT","CR_AMT","IT_DESC","USER_DELETE",
               to_char("VCH_TIME",'HH24:MI:SS') AS vch_time
          FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
           AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
@@ -521,9 +523,17 @@ export async function getContra(
       amount: two ? lines[0]!.amount : 0,
       // D7: sent back as expectedVersion by the edit and the delete.
       version: await voucherVersionTx(tx, CONTRA_WRITE_TABLES, versionKeyOf(scope, voucherNo)),
+      // What the screen checks before it asks to delete (TR_CONTRA.cs:2951-2957).
+      ...(await deleteFactsTx(tx, scope, rows)),
     };
   });
 }
+
+/** CLEAR_DATA's Employee box: the user's own employee when Employee as User is on (TR_CONTRA.cs:2388-2391). */
+export const contraEntryHelps = (prisma: any, scope: VoucherScope, user: string) =>
+  withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => ({
+    employee: await employeeForUserTx(tx, scope, user),
+  }));
 
 export async function editContra(
   prisma: any,

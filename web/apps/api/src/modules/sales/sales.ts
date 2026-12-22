@@ -89,7 +89,11 @@ import { isWalkInAccount } from '../masters/walkInParty.js';
 import { saleStockFactsTx, saleStockSet } from './saleStockRows.js';
 export { getSale };
 import { fineWt } from '../shared/fine.js';
-import { resolveBookAccountTx, resolveBookPolicyTx } from '../shared/bookPolicy.js';
+import {
+  optionalBookAccountTx,
+  resolveBookAccountTx,
+  resolveBookPolicyTx,
+} from '../shared/bookPolicy.js';
 import {
   assertCounterCodes,
   assertHallmarkWeights,
@@ -941,10 +945,16 @@ async function writeSaleTx(
       await resolveBookAccountTx(tx, input.scope, bookPolicy, 2),
     );
   }
-  // DC_Main.cs:2149-2165 + TR_SALE.cs:14978-14988: cumulative party cash strictly above
-  // CASH_LIMIT blocks save; the cash party is exempt and limit 0 disables the gate.
-  if (!isSalesQuotation && round2s(num(input.cashAmt)) > 0 && !isWalkInAccount(input.acCode)) {
-    const priorCash = await partyCashReceivedTx(tx, input.scope, input.acCode, cashAc);
+  // DC_Main.cs:2137-2152 LedrCash + TR_SALE.cs:14811-14822: on every save, with or without cash on this bill, the party's
+  // cumulative cash strictly above CASH_LIMIT refuses; the cash party is exempt and limit 0 disables the gate.
+  if (!isSalesQuotation && behavior.cashLimit > 0 && !isWalkInAccount(input.acCode)) {
+    const limitAc =
+      round2s(num(input.cashAmt)) !== 0
+        ? cashAc
+        : await optionalBookAccountTx(tx, input.scope, bookPolicy, 2);
+    const priorCash = limitAc
+      ? await partyCashReceivedTx(tx, input.scope, input.acCode, limitAc)
+      : 0;
     if (
       tenderThresholdDecision({
         cashAmount: num(input.cashAmt),

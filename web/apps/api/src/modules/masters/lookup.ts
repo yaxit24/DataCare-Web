@@ -35,12 +35,13 @@ const SOURCES: Record<
     extra: ['AC_GST_TYPE', 'AC_CITY', 'AC_MOBILE', 'AC_STATE'],
   },
   // The item help is itemHelpTx.
-  // OTH_RATE and CON_PRC: the Sales stone grid's ItCode defaults (TR_SALE.cs:8270-8281).
+  // OTH_RATE and CON_PRC: the Sales stone grid's ItCode defaults (TR_SALE.cs:8270-8281). TAG_TYPE and PR_CODE: the Sales
+  // Return clears a tag of another product (TR_SALE_RTN.cs:4137-4179).
   items: {
     table: 'ITEM_MAST',
     code: 'IT_CODE',
     name: 'IT_NAME',
-    extra: ['IT_TYPE', 'RATE_TYPE', 'OTH_RATE', 'CON_PRC'],
+    extra: ['IT_TYPE', 'RATE_TYPE', 'OTH_RATE', 'CON_PRC', 'TAG_TYPE', 'PR_CODE'],
   },
   // MS_ITEM.cs:3410 (GrNameL, GrCodeL, TypeL, TradTypeL; ORDER BY GR_NAME).
   groups: {
@@ -240,7 +241,8 @@ async function partyHelpTx(
 /**
  * The voucher grids' item help (TEXT_ENTRY_KeyDown, TR_PURC.cs:10463-10471): ItemNameL, ItCodeL and GroupL, the item's
  * group name, of every item of the company by name. The rows also carry the type-ahead's fields. A book of one metal lists
- * its own items (`itType`), and the Sales item row leaves out BULK_SALE 'N' (`form: 'sale'`, TR_SALE.cs:12659-12663).
+ * its own items (`itType`). The Sales item row (`form: 'sale'`, TR_SALE.cs:12659-12663) and the items a Sales Return hands
+ * out without a tag (`form: 'return-given'`, TR_SALE_RTN.cs:8338-8357) leave out BULK_SALE 'N'.
  */
 async function itemHelpTx(
   tx: any,
@@ -248,13 +250,19 @@ async function itemHelpTx(
   itType = '',
   form?: string,
 ): Promise<Record<string, unknown>[]> {
+  const bulkOnly =
+    form === 'sale'
+      ? ` AND i."BULK_SALE" IS DISTINCT FROM 'N'`
+      : form === 'return-given'
+        ? ` AND i."BULK_SALE"<>'N'`
+        : '';
   const rows: any[] = await tx.$queryRawUnsafe(
-    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",i."OTH_RATE",i."CON_PRC",
+    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",i."OTH_RATE",i."CON_PRC",i."TAG_TYPE",i."PR_CODE",
             (SELECT g."GR_NAME" FROM "GROUP_MAST" g
               WHERE g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
               ORDER BY g.row_id LIMIT 1) AS "GR_NAME"
        FROM "ITEM_MAST" i
-      WHERE i."CO_CODE"=$1 AND ($2='' OR $2='A' OR i."IT_TYPE"=$2)${form === 'sale' ? ` AND i."BULK_SALE" IS DISTINCT FROM 'N'` : ''}
+      WHERE i."CO_CODE"=$1 AND ($2='' OR $2='A' OR i."IT_TYPE"=$2)${bulkOnly}
       ORDER BY i."IT_NAME",i."IT_CODE"`,
     coCode,
     itType,
@@ -266,6 +274,8 @@ async function itemHelpTx(
     RATE_TYPE: r.RATE_TYPE,
     OTH_RATE: r.OTH_RATE,
     CON_PRC: r.CON_PRC,
+    TAG_TYPE: r.TAG_TYPE,
+    PR_CODE: r.PR_CODE,
     group: text(r.GR_NAME),
   }));
 }
@@ -417,7 +427,8 @@ export async function lookupAvailableTags(
                 coalesce(b."ITM_RATE",0)::float8 AS "ITM_RATE",coalesce(b."ITM_MRP",0)::float8 AS "ITM_MRP",
                 coalesce(b."KR_COST",0)::float8 AS "KR_COST",b."HM_ID",
                 coalesce(b."HM_ID_WT",0)::float8 AS "HM_ID_WT",
-                b."RATE_TYPE",coalesce(i."IT_TYPE",b."IT_TYPE") AS "IT_TYPE",'BAR_DETL' AS source,
+                b."RATE_TYPE",i."RATE_TYPE" AS "ITEM_RATE_TYPE",coalesce(i."IT_TYPE",b."IT_TYPE") AS "IT_TYPE",
+                'BAR_DETL' AS source,
                 b.row_id AS sort_key
            FROM "BAR_DETL" b
            LEFT JOIN "ITEM_MAST" i
@@ -439,7 +450,7 @@ export async function lookupAvailableTags(
                 coalesce(s."LBR_AMT",0)::float8 AS "LBR_AMT",coalesce(s."OTH_AMT",0)::float8 AS "OTH_AMT",
                 0::float8 AS "ITM_RATE",coalesce(s."ITM_MRP",0)::float8 AS "ITM_MRP",
                 0::float8 AS "KR_COST",NULL::text AS "HM_ID",0::float8 AS "HM_ID_WT",NULL::text AS "RATE_TYPE",
-                s."IT_TYPE",'TAG_STOCK' AS source,0::bigint AS sort_key
+                NULL::text AS "ITEM_RATE_TYPE",s."IT_TYPE",'TAG_STOCK' AS source,0::bigint AS sort_key
            FROM "TAG_STOCK" s
           WHERE s.tenant_id=$1 AND s."CO_CODE"=$2 AND ($3::text='' OR s."LC_CODE"=$3)
             AND s."TAG_NO"::text ILIKE $4
