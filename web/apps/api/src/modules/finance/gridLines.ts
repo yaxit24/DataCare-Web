@@ -32,5 +32,12 @@ export function gridLinesToSave(
   }
   const lines = withAccount.filter((l) => round(num(l.amount) + num(l.kasar), 2) !== 0);
   if (!lines.length) throw new FinanceValidationError(emptyMessage);
+  // The grid's own row numbers (CASH_DATA.SR_NO): every line carries one, rising, or none does.
+  if (lines.some((l) => l.srNo !== undefined)) {
+    const numbers = lines.map((l) => Number(l.srNo));
+    if (numbers.some((n, i) => !Number.isInteger(n) || n < 1 || (i > 0 && n <= numbers[i - 1]!)))
+      throw new FinanceValidationError('row numbers must be whole numbers from 1, in rising order');
+    return lines.map((l, i) => ({ ...l, srNo: numbers[i]! }));
+  }
   return lines;
 }

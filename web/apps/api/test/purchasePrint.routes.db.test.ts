@@ -149,7 +149,8 @@ const DAY = `${startYear}-06-15`;
   it('PurcBillA4 carries OpAmt / ClAmt and the gold balance from AC_DATA before and after the voucher', async () => {
     const plain = await get('/purchases/invoice?coBook=PNT&vchNo=1&format=html');
     // before 12:00: 500 Dr (Sum(CR - DR) = -500) and 1.250 Cr; up to 12:00: 5,800 Cr and 0.750 Cr.
-    expect(plain.body).toContain('500.00 Dr');
+    // The signed number with its own Cr / Dr field (PurcBillA4 @OpAmt, @OpAmtCrDr; PUR-285).
+    expect(plain.body).toContain('-500.00 Dr');
     expect(plain.body).toContain('5,800.00 Cr');
     expect(plain.body).toContain('1.250 Cr');
     expect(plain.body).toContain('0.750 Cr');

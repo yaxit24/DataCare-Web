@@ -162,7 +162,7 @@ d('WP-26 Sales Invoice residuals (database)', () => {
         CO,
       );
       await tx.$executeRawUnsafe(
-        `UPDATE "CO_SET" SET "TAX_ROF"=NULL,"LBR_ROF"=NULL,"ITM_RATE_ROF"=NULL,"CASH_LIMIT"=NULL WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+        `UPDATE "CO_SET" SET "TAX_ROF"=NULL,"LBR_ROF"=NULL,"ITM_RATE_ROF"=NULL,"CASH_LIMIT"=200000 WHERE tenant_id=$1 AND "CO_CODE"=$2`,
         tenantId,
         CO,
       );
