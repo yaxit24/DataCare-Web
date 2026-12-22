@@ -28,12 +28,13 @@ export function silverFigures(
 
 /**
  * Legs 07 and 14 (Ac_Ledr.cs:633, :653): the party's silver, minus for silver issued against the silver purchase account
- * (BOOK_DETL 9) and plus for silver received against the silver sale account (BOOK_DETL 8). Metal only, one side.
+ * (BOOK_DETL 9) and plus for silver received against the silver sale account (BOOK_DETL 8). Metal only, one side. The desktop
+ * joins the book's account row, so a book without that account posts no leg; it does not refuse the save.
  */
 export function silverLegs(
   figures: Figures,
   party: string,
-  slot: (field: 'silverPurcAc' | 'silverSaleAc') => string,
+  slot: (field: 'silverPurcAc' | 'silverSaleAc') => string | undefined,
 ): Array<{ legType: number } & Record<string, unknown>> {
   const leg = (legType: number, account: string, SIGN: '+' | '-', fine: number) => ({
     legType,
@@ -45,9 +46,11 @@ export function silverLegs(
   });
   const dr = n(figures.silverFineDr);
   const cr = n(figures.silverFineCr);
+  const purchase = slot('silverPurcAc')?.trim();
+  const sale = slot('silverSaleAc')?.trim();
   return [
-    ...(dr ? [leg(7, slot('silverPurcAc'), '-', dr)] : []),
-    ...(cr ? [leg(14, slot('silverSaleAc'), '+', cr)] : []),
+    ...(dr && purchase ? [leg(7, purchase, '-', dr)] : []),
+    ...(cr && sale ? [leg(14, sale, '+', cr)] : []),
   ];
 }
 

@@ -1,5 +1,12 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from 'react';
 import type { WholesaleLineResult } from '@datacare/core';
 import { ApiError, del, get, getDownload, post, postCommand, put } from '../lib/api';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
@@ -11,12 +18,7 @@ import {
   blankLine,
   blankVoucher,
   editLine,
-  fineRateCaption,
-  formatKasar,
   isActiveLine,
-  lineFromTag,
-  pickedTagLine,
-  lineWithItem,
   money,
   previewVoucher,
   seededWestPct,
@@ -26,17 +28,44 @@ import {
   weight,
   wholesaleSettings,
   withRollup,
-  ISSUE_HIDDEN_CELLS,
-  ISSUE_KEPT_HIDDEN_CELLS,
+  detailFromSaved,
   type GridPreview,
   type LineField,
   type SavedVoucher,
   type VoucherHeader,
   type VoucherLine,
   type VoucherState,
-  type VoucherTender,
   type WholesaleWorkflow,
 } from '../lib/wholesaleVoucher';
+import {
+  itemRatePlaces,
+  lineFromTag,
+  lineWithItem,
+  pickedTagLine,
+  spareLine,
+  withTypedFine,
+  withTypedItemAmount,
+} from '../lib/wholesalePicks';
+import {
+  ISSUE_BASE,
+  ISSUE_EXTENDED,
+  LABOUR_OPTIONS,
+  RATE_OPTIONS,
+  RECEIVE_BASE,
+  RECEIVE_EXTENDED,
+  WH_SALE_ONLY,
+  columnName,
+  columnTitle,
+  repeatedFields,
+  shownColumns,
+  type Column,
+  type GridSetupRow,
+  type Side,
+} from '../lib/wholesaleColumns';
+import { companyFlag, companySetting } from '../lib/companySettings';
+import { CommitCell } from './CommitCell';
+import { WholesaleSettlement } from './WholesaleSettlement';
+import { WholesalePartyBalance } from './WholesalePartyBalance';
 import { BookSelect } from './BookSelect';
 import { flushSync } from 'react-dom';
 import { focusNext } from './focus';
@@ -66,176 +95,25 @@ import { useSaleNextNumber } from '../lib/useSaleNextNumber';
  * (TR_WH_SALE.cs:14904-14914). Every computed cell is the `@datacare/core` arithmetic the API posts with.
  */
 
-type Side = 'issue' | 'receive';
-
-type Column =
-  | { kind: 'index' }
-  | { kind: 'tag' }
-  | { kind: 'item' }
-  | { kind: 'input'; field: LineField; label: string; width?: number; text?: boolean }
-  | {
-      kind: 'computed';
-      label: string;
-      testId: string;
-      value: (result: WholesaleLineResult) => string;
-    }
-  | { kind: 'rate'; label: string }
-  | { kind: 'rateType' }
-  | { kind: 'lbrType'; label: string }
-  | { kind: 'labour'; label: string }
-  | { kind: 'otherFine' }
-  | { kind: 'ghat' }
-  | { kind: 'detail' }
-  | { kind: 'remove' };
-
-const num = (field: LineField, label: string, width = 78): Column => ({
-  kind: 'input',
-  field,
-  label,
-  width,
-});
-const txt = (field: LineField, label: string, width = 96): Column => ({
-  kind: 'input',
-  field,
-  label,
-  width,
-  text: true,
-});
-const fineCell: Column = {
-  kind: 'computed',
-  label: 'Fine',
-  testId: 'fine',
-  value: (r) => weight(r.fine),
+interface GridSetups {
+  issue: GridSetupRow[];
+  receive: GridSetupRow[];
+  detail: GridSetupRow[];
+}
+const NO_SETUP: GridSetups = { issue: [], receive: [], detail: [] };
+/** `entry-helps?acCode=&tagNo=`: what a party or a tag brings (apps/api wholesaleTagPick.ts). */
+interface TagPick {
+  partyRates: Record<string, number>;
+  crDays: number;
+  details: Array<Record<string, unknown>>;
+  clearsOthAmt: boolean;
+}
+/** The desktop's cell lengths (TR_WH_SALE.cs:8455-8600); the other numbers take 10. */
+const CELL_LENGTH: Partial<Record<LineField, number>> = {
+  designNo: 20,
+  hallmarkId: 10,
+  issueNo: 10,
 };
-const itemAmountCell: Column = {
-  kind: 'computed',
-  label: 'ItAmt',
-  testId: 'item-amount',
-  value: (r) => money(r.itemAmount),
-};
-const netAmountCell: Column = {
-  kind: 'computed',
-  label: 'NetAmt',
-  testId: 'net-amount',
-  value: (r) => money(r.netAmount),
-};
-
-/** Issue grid `MSG`, in the desktop's column order (TR_WH_SALE.cs:7987-8182). */
-const ISSUE_BASE: Column[] = [
-  { kind: 'index' },
-  { kind: 'tag' },
-  { kind: 'item' },
-  num('pcs', 'Pcs', 56),
-  num('grossWt', 'GrWt'),
-  num('othWt', 'OthWt'),
-  num('netWt', 'NetWt'),
-  num('touch', 'Touch', 64),
-  num('westPct', 'West%', 64),
-  fineCell,
-  { kind: 'rate', label: 'ItRate' },
-  { kind: 'rateType' },
-  itemAmountCell,
-  { kind: 'lbrType', label: 'LType' },
-  num('lbrRate', 'LbrRate'),
-  { kind: 'labour', label: 'LbrAmt' },
-  num('othAmt', 'OthAmt'),
-  netAmountCell,
-  { kind: 'detail' },
-];
-const ISSUE_EXTENDED: Column[] = [
-  txt('itemName', 'ItName', 140),
-  txt('itemLot', 'ItmLot'),
-  txt('lotNo', 'LotNo'),
-  txt('tblCode', 'Counter', 64),
-  txt('designNo', 'Design'),
-  txt('itemSize', 'Size', 56),
-  txt('hallmarkId', 'HuId'),
-  txt('karigarName', 'KrName', 64),
-  txt('prCode', 'PrCode', 64),
-  num('ghtPct', 'Ght%', 64),
-  { kind: 'ghat' },
-  num('lessWt', 'LessWt'),
-  num('hallmarkFine', 'HmFine'),
-  num('convRate', 'ConRate'),
-  num('convPct', 'Con%', 64),
-  num('otherRate', 'ORate'),
-  { kind: 'otherFine' },
-  num('mrp', 'Mrp'),
-  num('tagCost', 'TagCost'),
-  num('taxPct', 'Tax%', 56),
-  num('silverFine', 'SlvrFine'),
-  num('tagGrossWt', 'TagGwt'),
-  num('tagNetWt', 'TagNwt'),
-  num('mcxRate', 'McxRate'),
-  num('adjustWt', 'AdjWt'),
-  txt('issueLcCode', 'IsuLc', 48),
-  txt('issueYear', 'IsuYear'),
-  txt('issueBook', 'IsuBook', 64),
-  txt('issueNo', 'OrdNo', 72),
-  num('issueSrno', 'IsuSr', 56),
-];
-
-/** Receive grid `MSG_PR` (TR_WH_SALE.cs:6154-6253): no tags, and the ghat is a typed weight. */
-const RECEIVE_BASE: Column[] = [
-  { kind: 'index' },
-  { kind: 'item' },
-  num('pcs', 'Pcs', 56),
-  num('grossWt', 'GrWt'),
-  num('othWt', 'OthWt'),
-  num('netWt', 'NetWt'),
-  num('ghtWt', 'GhtWt'),
-  num('touch', 'Touch', 64),
-  num('westPct', 'West%', 64),
-  num('lessTouch', 'LTouch', 64),
-  fineCell,
-  { kind: 'rate', label: 'Rate' },
-  { kind: 'rateType' },
-  itemAmountCell,
-  { kind: 'lbrType', label: 'Ltype' },
-  num('lbrRate', 'LRate'),
-  { kind: 'labour', label: 'LAmt' },
-  num('othAmt', 'OthAmt'),
-  netAmountCell,
-];
-const RECEIVE_EXTENDED: Column[] = [
-  txt('itemName', 'ItName', 140),
-  txt('itemLot', 'ItmLot'),
-  txt('lotNo', 'LotNo'),
-  txt('designNo', 'Design'),
-  txt('prCode', 'PrCode', 64),
-  num('convRate', 'ConRate'),
-  num('convPct', 'Con%', 64),
-  num('otherRate', 'ORate'),
-  { kind: 'otherFine' },
-  num('mrp', 'Mrp'),
-  num('taxPct', 'TaxPrc', 56),
-  num('silverFine', 'SlvFine'),
-  num('tagCost', 'TagCost'),
-  num('tagNetWt', 'TagNwt'),
-  num('mcxRate', 'McxRate'),
-  num('adjustWt', 'AdjWt'),
-  txt('issueLcCode', 'IsuLc', 48),
-  txt('issueYear', 'IsuYear'),
-  txt('issueBook', 'IsuBook', 64),
-  txt('issueNo', 'IsuNo', 72),
-  num('issueSrno', 'IsuSr', 56),
-];
-
-const LABOUR_OPTIONS: Array<[string, string]> = [
-  ['', '—'],
-  ['G', 'Gross'],
-  ['N', 'Net'],
-  ['K', 'Kg'],
-  ['P', 'Pcs'],
-];
-const RATE_OPTIONS: Array<[string, string]> = [
-  ['', 'Item'],
-  ['G', '1 g'],
-  ['1', '10 g'],
-  ['K', 'Kg'],
-  ['P', 'Pc'],
-];
-
 const filled = (value: string) => value.trim() !== '';
 const nonZero = (value: string) => Number(value.trim() || 0) !== 0;
 const computedStyle: CSSProperties = {
@@ -267,6 +145,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     // B148: TR_WH_SALE prices a row with an Mrp at it (NextDm :9823-9845); Tour Sales is its own form.
     return workflow === 'tour-sale' ? base : { ...base, line: { ...base.line, mrpPricing: true } };
   }, [companyValues, workflow]);
+  /** `MsItmRateRof` (MS_OPNCOMP.cs): CO_SET.ITM_RATE_ROF, 0 when it is out of range. */
+  const ratePlaces = itemRatePlaces(
+    companySetting(companyValues, 'ITM_RATE_ROF'),
+    companyFlag(companyValues, 'ALL_ROF_REMOVE'),
+  );
   const [coBook, setCoBook] = useState('');
   const [voucher, setVoucher] = useState<VoucherState>(() => blankVoucher());
   const [voucherNo, setVoucherNo] = useState('');
@@ -292,6 +175,13 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const [issueHidden, setIssueHidden] = useState<ReadonlySet<string>>(() => new Set());
   const issueHiddenRef = useRef(issueHidden);
   issueHiddenRef.current = issueHidden;
+  /** The company's setup of the three grids (COL_MAST) and the item type it opens on, from the entry helps. */
+  const [gridSetup, setGridSetup] = useState<GridSetups>(NO_SETUP);
+  const setupRef = useRef(gridSetup);
+  setupRef.current = gridSetup;
+  const companyItemType = useRef<'G' | 'S'>('G');
+  /** The party's own stone rates (TOUCH_MAST.AC_RATE), for the Detail panel. */
+  const [partyRates, setPartyRates] = useState<Record<string, number>>({});
   const rowChange = useRef(false); // B265: CO_SET.SL_ROW_CHANGE is 'Y'
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -318,6 +208,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     setError,
     setStatus,
     clear: () => reset(),
+    picked: (index, line) => void readTagStones(index, line),
     walk: (line, index) => {
       const last = opensRow(index);
       if (last) tagRowToFocus.current = index + 1;
@@ -367,12 +258,26 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       employee: { empCode: string } | null;
       issueHiddenColumns?: string[];
       rowChange?: boolean;
+      columns?: GridSetups;
+      itemType?: 'G' | 'S';
     }>(`${cfg.endpoint}/entry-helps`)
       .then((answer) => {
         // The column setup is the company's, whatever voucher is open by now.
         rowChange.current = answer?.rowChange === true;
         if (Array.isArray(answer?.issueHiddenColumns))
           setIssueHidden(new Set(answer.issueHiddenColumns.map((name) => name.toUpperCase())));
+        if (answer?.columns) setGridSetup(answer.columns);
+        // The Item Type a new voucher opens on (CLEAR_DATA, TR_WH_SALE.cs:12102-12108), until a line or the box is used.
+        if (answer?.itemType) {
+          const before = companyItemType.current;
+          const itType = (companyItemType.current = answer.itemType);
+          if (!cancelled)
+            setVoucher((v) =>
+              v.header.itType === before && !v.issued.some(isActiveLine)
+                ? { ...v, header: { ...v.header, itType } }
+                : v,
+            );
+        }
         // A default, never an override: the operator may have typed a code while the answer was on its way.
         if (cancelled || !answer?.employee) return;
         setVoucher((v) =>
@@ -386,37 +291,47 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       cancelled = true;
     };
   }, [fresh, freshKey, cfg.endpoint]);
-  const { band, settlement } = preview;
   const h = voucher.header;
   const id = (name: string) => `${cfg.testId}-${name}`;
 
   // ---- state updates ---------------------------------------------------------------------------
   const setHeader = (field: keyof VoucherHeader, value: string) =>
     setVoucher((v) => ({ ...v, header: { ...v.header, [field]: value } }));
-  const setTender = (
-    column: 'receivedTender' | 'paymentTender',
-    row: keyof VoucherTender,
-    value: string,
-  ) => setVoucher((v) => ({ ...v, [column]: { ...v[column], [row]: value } }));
   const linesKey = (side: Side) => (side === 'issue' ? 'issued' : 'received');
-  /** A spare issue row takes the header West % (CommPassAdd, TR_WH_SALE.cs:8372-8374); a receive row takes nothing (:6320-6326). */
-  const spareLine = (side: Side, header: VoucherHeader): VoucherLine =>
-    side === 'issue' ? { ...blankLine(), westPct: seededWestPct(header.westPct) } : blankLine();
+  /** The bag weight of a silver company comes off the net: as OthWt, or as BagTot where that column shows (:9196-9222). */
+  const bagInto = () =>
+    companyItemType.current !== 'S' || workflow === 'tour-sale' || !isShown('issue', 'BAGWT')
+      ? null
+      : isShown('issue', 'BAGTOT')
+        ? ('bagTot' as const)
+        : ('othWt' as const);
+  const isShown = (side: Side, name: string) =>
+    !setupRef.current[side].find((row) => row.name === name)?.hidden;
+  /** A spare issue row takes the header West % (CommPassAdd, TR_WH_SALE.cs:8372-8374) and either grid's repeated columns. */
+  const newRow = (side: Side, v: VoucherState): VoucherLine =>
+    spareLine(
+      v[linesKey(side)].at(-1),
+      repeatedFields(
+        side === 'issue'
+          ? [...ISSUE_BASE, ...ISSUE_EXTENDED]
+          : [...RECEIVE_BASE, ...RECEIVE_EXTENDED],
+        setupRef.current[side],
+      ),
+      side === 'issue' ? seededWestPct(v.header.westPct) : '',
+    );
   const updateLine = (side: Side, index: number, change: (line: VoucherLine) => VoucherLine) =>
     setVoucher((v) => {
       const key = linesKey(side);
       const lines = v[key].map((line, i) => (i === index ? change(line) : line));
+      const next = { ...v, [key]: lines };
       // The desktop grid always keeps a spare row under the last one typed.
-      if (isActiveLine(lines[lines.length - 1]!)) lines.push(spareLine(side, v.header));
-      return { ...v, [key]: lines };
+      if (isActiveLine(lines[lines.length - 1]!)) lines.push(newRow(side, next));
+      return next;
     });
   const setLine = (side: Side, index: number, field: LineField, value: string) =>
-    updateLine(side, index, (line) => editLine(line, field, value));
+    updateLine(side, index, (line) => editLine(line, field, value, { side, bagInto: bagInto() }));
   const appendLine = (side: Side) =>
-    setVoucher((v) => ({
-      ...v,
-      [linesKey(side)]: [...v[linesKey(side)], spareLine(side, v.header)],
-    }));
+    setVoucher((v) => ({ ...v, [linesKey(side)]: [...v[linesKey(side)], newRow(side, v)] }));
   const mayDeleteRow = () => {
     // TR_WH_SALE.cs:6389,7326,10224: the delete right applies in edit mode.
     if (workflow === 'wholesale-sale' && loadedVoucherNo && !rights.canDelete) {
@@ -427,6 +342,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   };
   const removeLine = (side: Side, index: number): boolean => {
     if (!mayDeleteRow()) return false;
+    // TR_WH_SALE.cs:10161-10275 (receive :6380-6405): the question comes on both grids; a row nobody typed in just goes.
+    const row = latest.current[linesKey(side)][index];
+    if (row && isActiveLine(row) && !window.confirm('This Row Record will Removed permantley ?'))
+      return false;
+    setDetailLine(null);
     setVoucher((v) => {
       const key = linesKey(side);
       const lines = v[key].filter((_, i) => i !== index);
@@ -437,10 +357,76 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   // B248, B148: a hidden cell is blank on the walked desktop row (:8423-8449), with the desktop's effect on the amounts.
   const tagLine = (row: LookupRow, line: VoucherLine, last: boolean) =>
     walkedTag(lineFromTag(row, line, latest.current.header.westPct), last);
-  const pickTag = (index: number, row: LookupRow, last: boolean) =>
-    updateLine('issue', index, (line) => tagLine(row, line, last));
+  const pickTag = (index: number, row: LookupRow, last: boolean) => {
+    if (refusedAsDuplicate(index, String(row.code ?? ''))) return;
+    const picked = tagLine(row, latest.current.issued[index] ?? blankLine(), last);
+    updateLine('issue', index, () => picked);
+    void readTagStones(index, picked);
+  };
+  /** TR_WH_SALE.cs:9990-9998: a tag already on another row is refused and the cell is emptied. */
+  const refusedAsDuplicate = (index: number, tagNo: string): boolean => {
+    const typed = tagNo.trim().toUpperCase();
+    const clash =
+      typed !== '' &&
+      typed !== 'N' &&
+      latest.current.issued.some((l, i) => i !== index && l.tagNo.trim().toUpperCase() === typed);
+    if (!clash) return false;
+    setError('Duplicate Tag No');
+    updateLine('issue', index, (line) => ({ ...line, tagNo: '' }));
+    return true;
+  };
+  /**
+   * The stones the pick loads with the tag (:10862-10985). They are shown under Detail and stay the server's until someone
+   * types over them; a tag whose only stone is marked to go loses its OthAmt (:10943-10946).
+   */
+  async function readTagStones(index: number, picked: VoucherLine) {
+    const tagNo = picked.tagNo.trim();
+    if (!residual || !tagNo || picked.detailsCopied) return;
+    const query = new URLSearchParams({
+      acCode: latest.current.header.acCode.trim(),
+      tagNo,
+      vchSrno: picked.vchSrno,
+    });
+    try {
+      const answer = await get<TagPick>(`${cfg.endpoint}/entry-helps?${query}`);
+      if (!answer?.details?.length) return;
+      updateLine('issue', index, (line) =>
+        line.tagNo.trim() !== tagNo || line.details.length
+          ? line
+          : {
+              ...line,
+              details: answer.details.map(detailFromSaved),
+              ...(answer.clearsOthAmt ? { othAmt: '' } : {}),
+            },
+      );
+    } catch {
+      // The save reads the tag's stones itself.
+    }
+  }
+  /** The party, and on a new voucher its AC_CR_DAYS in Cr Days (TR_WH_SALE.cs:14578-14583). */
+  const pickParty = (row: LookupRow) => {
+    const code = String(row.code ?? '');
+    const another = code !== party.oldCode();
+    party.onPick(row);
+    if (!another || loadedVoucherNo || workflow === 'tour-sale') return;
+    void get<TagPick>(`${cfg.endpoint}/entry-helps?acCode=${encodeURIComponent(code)}`)
+      .then((answer) =>
+        setVoucher((v) =>
+          v.header.acCode.trim() === code.trim()
+            ? { ...v, header: { ...v.header, crDays: String(answer?.crDays || 0) } }
+            : v,
+        ),
+      )
+      .catch(() => {});
+  };
   const pickItem = (side: Side, index: number, row: LookupRow) =>
-    updateLine(side, index, (line) => lineWithItem(line, row));
+    updateLine(side, index, (line) =>
+      lineWithItem(line, row, {
+        side,
+        last: !latest.current[linesKey(side)].slice(index + 1).some(isActiveLine),
+        shown: (name) => workflow !== 'tour-sale' && isShown(side, name),
+      }),
+    );
 
   /**
    * A tag number typed without choosing from the list resolves on leaving the cell, as the desktop resolves it on
@@ -449,7 +435,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   async function resolveTypedTag(index: number) {
     const line = latest.current.issued[index];
     const typed = line?.tagNo.trim() ?? '';
-    if (!line || !typed || line.explicit) return;
+    if (!line || !typed || typed.toUpperCase() === 'N' || line.explicit) return;
+    if (refusedAsDuplicate(index, typed)) return;
     try {
       const rows = await get<LookupRow[]>(
         `/lookup/available-tags?q=${encodeURIComponent(typed)}&limit=5`,
@@ -461,12 +448,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             .toUpperCase() === typed.toUpperCase(),
       );
       if (exact.length !== 1) return;
-      const last = opensRow(index);
-      updateLine('issue', index, (current) =>
-        current.explicit || current.tagNo.trim() !== typed
-          ? current
-          : tagLine(exact[0]!, current, last),
-      );
+      const current = latest.current.issued[index];
+      if (!current || current.explicit || current.tagNo.trim() !== typed) return;
+      const picked = tagLine(exact[0]!, current, opensRow(index));
+      updateLine('issue', index, () => picked);
+      void readTagStones(index, picked);
     } catch {
       // The save resolves the tag server-side and reports a tag that is not in stock.
     }
@@ -476,7 +462,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   function reset() {
     command.renew();
     setFreshKey((key) => key + 1);
-    setVoucher(blankVoucher());
+    const blank = blankVoucher();
+    setVoucher({ ...blank, header: { ...blank.header, itType: companyItemType.current } });
     party.setOldCode('');
     setDetailLine(null);
     closePrint(); // U281: Cancel closes the saved voucher's print over the form
@@ -648,6 +635,43 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     onEscape: () => setError(''),
   });
 
+  /**
+   * Enter on GrWt (TR_WH_SALE.cs:11259-11286): a zero weight keeps the cursor there unless the item is priced by the piece;
+   * any other goes into the item-detail grid, whose blank ItCode comes back to the row (:7408).
+   */
+  function grossEnter(event: KeyboardEvent<HTMLInputElement>, side: Side, index: number) {
+    if (side !== 'issue' || workflow === 'tour-sale') return;
+    const line = latest.current.issued[index];
+    if (!line || !isActiveLine(line)) return;
+    const zero = !nonZero(event.currentTarget.value);
+    if (zero && line.rateType !== 'P') {
+      event.preventDefault();
+      event.currentTarget.select();
+      return;
+    }
+    if (!residual) return;
+    event.preventDefault();
+    openDetail(index);
+  }
+  function openDetail(index: number) {
+    setDetailLine(index);
+    const acCode = latest.current.header.acCode.trim();
+    if (!acCode) return setPartyRates({});
+    void get<TagPick>(`${cfg.endpoint}/entry-helps?acCode=${encodeURIComponent(acCode)}`)
+      .then((answer) => setPartyRates(answer?.partyRates ?? {}))
+      .catch(() => {});
+  }
+  /** Back from the item-detail grid: the cell after GrWt of its row (:7408-7416). */
+  function closeDetail(returns: boolean) {
+    const index = detailLine;
+    setDetailLine(null);
+    if (index == null || !returns) return;
+    const cell = document.querySelector<HTMLElement>(
+      `input[aria-label="GrWt Issue line ${index + 1}"]`,
+    );
+    if (cell) focusNext(cell);
+  }
+
   function renderCell(
     column: Column,
     side: Side,
@@ -675,10 +699,13 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           aria-label={`${label} ${where}`}
           value={line[field]}
           inputMode={text ? undefined : 'decimal'}
+          maxLength={CELL_LENGTH[field] ?? (text ? undefined : 10)}
           onChange={(event) => setLine(side, index, field, event.target.value)}
           onKeyDown={(event) => {
-            // F1 on Touch / West % / Lbr Rate: the party-item default (TR_WH_SALE.cs:10345-10382).
-            if (event.key !== 'F1' || side !== 'issue' || !links.enabled) return;
+            if (field === 'grossWt' && event.key === 'Enter')
+              return void grossEnter(event, side, index);
+            // F1 on Touch / West % / Lbr Rate: the party-item default (TR_WH_SALE.cs:10345-10382, receive :6410-6443).
+            if (event.key !== 'F1' || !links.enabled) return;
             event.preventDefault();
             void links.touchMaster(field, line);
           }}
@@ -704,6 +731,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           >
             <LookupPicker
               entity="available-tags"
+              searchPath={`/lookup/available-tags?itType=${h.itType}`}
               value={line.tagNo}
               onChange={(value) => setLine('issue', index, 'tagNo', value)}
               advanceOnPick={false}
@@ -745,6 +773,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           <td key={position}>
             <LookupPicker
               entity="items"
+              // The item help lists the voucher's item type; the issue row leaves out items kept from bulk sale (:11088).
+              searchPath={`/lookup/items?${side === 'issue' ? 'form=sale&' : ''}itType=${h.itType}`}
               value={line.itCode}
               onChange={(value) => setLine(side, index, 'itCode', value)}
               onPick={(row) => pickItem(side, index, row)}
@@ -755,9 +785,53 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           </td>
         );
       case 'input':
+        if (column.field === 'tblCode')
+          // Counter with its help and check against the counter master (:11234-11258).
+          return (
+            <td key={position}>
+              <LookupPicker
+                entity="counters"
+                value={line.tblCode}
+                onChange={(value) => setLine(side, index, 'tblCode', value)}
+                resolveTypedCode
+                placeholder="counter… (F1)"
+                ariaLabel={`Counter ${where}`}
+                style={{ width: column.width }}
+              />
+            </td>
+          );
         return typed(column.field, column.label, column.width, column.text);
       case 'computed':
         return computed(column.label, result ? column.value(result) : '', column.testId);
+      case 'fine':
+      case 'itemAmount': {
+        const isFine = column.kind === 'fine';
+        const name = isFine ? 'Fine' : 'ItAmt';
+        const testId = isFine ? 'fine' : 'item-amount';
+        const shown = result ? (isFine ? weight(result.fine) : money(result.itemAmount)) : '';
+        // SL_NWT_LOCK and ITM_FINE_LOCK 'Y' make the fine read-only (TR_WH_SALE.cs:8601-8608, :6776-6783).
+        const locked =
+          isFine &&
+          (companyFlag(companyValues, 'SL_NWT_LOCK') ||
+            companyFlag(companyValues, 'ITM_FINE_LOCK'));
+        if (!result || locked) return computed(name, shown, testId);
+        return (
+          <td key={position} className="num">
+            <CommitCell
+              ariaLabel={`${name} ${where}`}
+              testId={id(`${side}-${testId}-${index}`)}
+              value={shown}
+              onCommit={(text) =>
+                updateLine(side, index, (current) =>
+                  isFine
+                    ? withTypedFine(current, text, side, result)
+                    : withTypedItemAmount(current, text, side, result, settings, ratePlaces),
+                )
+              }
+            />
+          </td>
+        );
+      }
       case 'rate':
         // A line conversion decides the rate (cols 29/30 → 31).
         return nonZero(line.convRate)
@@ -809,21 +883,18 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           ? computed('GhtWt', result ? weight(result.ghtWt) : '', 'ghat')
           : typed('ghtWt', 'GhtWt');
       case 'detail': {
-        // Loose lines only: a tagged line takes its stones from the tag (wholesaleDetailRows.ts).
-        const tagged = filled(line.tagNo) && line.tagNo.trim().toUpperCase() !== 'N';
+        // The item-detail grid of the row, a tagged row's stones included (:7109-7277).
         return (
           <td key={position}>
-            {tagged ? null : (
-              <button
-                type="button"
-                className="ghost"
-                aria-label={`Item detail ${where}`}
-                aria-expanded={detailLine === index}
-                onClick={() => setDetailLine(detailLine === index ? null : index)}
-              >
-                Detail{line.details.length ? ` (${line.details.length})` : ''}
-              </button>
-            )}
+            <button
+              type="button"
+              className="ghost"
+              aria-label={`Item detail ${where}`}
+              aria-expanded={detailLine === index}
+              onClick={() => (detailLine === index ? setDetailLine(null) : openDetail(index))}
+            >
+              Detail{line.details.length ? ` (${line.details.length})` : ''}
+            </button>
           </td>
         );
       }
@@ -843,64 +914,27 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     }
   }
 
-  const header = (column: Column, position: number) => {
-    const label =
-      column.kind === 'index'
-        ? 'Sr'
-        : column.kind === 'tag'
-          ? 'TagNo'
-          : column.kind === 'item'
-            ? 'ItCode'
-            : column.kind === 'rateType'
-              ? 'Per'
-              : column.kind === 'otherFine'
-                ? 'OFine'
-                : column.kind === 'ghat'
-                  ? 'GhtWt'
-                  : column.kind === 'detail'
-                    ? 'Detail'
-                    : column.kind === 'remove'
-                      ? ''
-                      : column.label;
+  const header = (side: Side) => (column: Column, position: number) => {
     const numeric = column.kind === 'input' ? !column.text : column.kind !== 'index';
     return (
       <th key={position} scope="col" className={numeric ? 'num' : undefined}>
-        {label}
+        {columnTitle(column, gridSetup[side])}
       </th>
     );
   };
 
-  // B248, B148: an issue cell the company hides is not in the grid (TR_WH_SALE.cs:8237-8240, width 0).
-  const hiddenIssueCell = (column: Column) => {
-    const cells: Record<string, string> = { ...ISSUE_HIDDEN_CELLS, ...ISSUE_KEPT_HIDDEN_CELLS };
-    const name =
-      column.kind === 'input'
-        ? cells[column.field]
-        : column.kind === 'lbrType'
-          ? ISSUE_HIDDEN_CELLS.lbrType
-          : column.kind === 'labour'
-            ? ISSUE_HIDDEN_CELLS.lbrAmt
-            : column.kind === 'ghat'
-              ? ISSUE_HIDDEN_CELLS.ghtWt
-              : column.kind === 'otherFine'
-                ? ISSUE_HIDDEN_CELLS.otherFine
-                : undefined;
-    return name != null && issueHidden.has(name);
-  };
-
   function grid(side: Side, lines: VoucherLine[], view: GridPreview, full: boolean) {
-    const columns = [
-      ...(side === 'issue' ? ISSUE_BASE : RECEIVE_BASE).filter(
-        (column) =>
-          (column.kind !== 'detail' || residual) && (side !== 'issue' || !hiddenIssueCell(column)),
-      ),
-      ...(full
-        ? side === 'issue'
-          ? ISSUE_EXTENDED.filter((column) => !hiddenIssueCell(column))
-          : RECEIVE_EXTENDED
-        : []),
-      { kind: 'remove' } as Column,
-    ];
+    const offered =
+      side === 'issue' ? [ISSUE_BASE, ISSUE_EXTENDED] : [RECEIVE_BASE, RECEIVE_EXTENDED];
+    // B248, B129: the columns the company hides are not in the grid (:8237-8240; receive :6266-6274).
+    const columns = shownColumns(
+      [...offered[0]!, ...(full ? offered[1]! : []), { kind: 'remove' }],
+      gridSetup[side],
+    ).filter(
+      (column) =>
+        (column.kind !== 'detail' || residual) &&
+        (workflow !== 'tour-sale' || side !== 'issue' || !WH_SALE_ONLY.has(columnName(column))),
+    );
     const results = view.lines;
     const sum = (pick: (line: VoucherLine, result: WholesaleLineResult) => number) =>
       lines.reduce((total, line, i) => (results[i] ? total + pick(line, results[i]!) : total), 0);
@@ -920,7 +954,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             onKeyDown={side === 'issue' ? issueKeys : receiveKeys}
           >
             <thead>
-              <tr>{columns.map(header)}</tr>
+              <tr>{columns.map(header(side))}</tr>
             </thead>
             <tbody>
               {lines.map((line, index) => (
@@ -946,126 +980,6 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       </>
     );
   }
-
-  // ---- settlement ------------------------------------------------------------------------------
-  const settleField = (
-    field:
-      | 'fineRate'
-      | 'convRate'
-      | 'convPct'
-      | 'settleDrAmt'
-      | 'settleCrAmt'
-      | 'settleDrFine'
-      | 'settleCrFine',
-    label: string,
-    derived?: number,
-    format: (x: number) => string = money,
-  ) => (
-    <div className="field">
-      <label htmlFor={id(field)}>{label}</label>
-      <input
-        id={id(field)}
-        inputMode="decimal"
-        value={h[field]}
-        placeholder={derived ? format(derived) : ''}
-        onChange={(event) => setHeader(field, event.target.value)}
-      />
-      {!filled(h[field]) && derived ? (
-        <span className="muted" data-testid={id(`derived-${field}`)} style={{ fontSize: 11 }}>
-          = {format(derived)} (derived)
-        </span>
-      ) : null}
-    </div>
-  );
-
-  /** The fine kasar boxes (nFineKsrDr / nFineKsrCr, TR_WH_SALE.cs:5256-5271): Enter formats "0.000" and goes on. */
-  const ksrField = (field: 'ksrFineDr' | 'ksrFineCr', label: string) => (
-    <div className="field">
-      <label htmlFor={id(field)}>{label}</label>
-      <input
-        id={id(field)}
-        inputMode="decimal"
-        maxLength={10}
-        value={h[field]}
-        style={{ textAlign: 'right', background: '#f0fff0' }}
-        onChange={(event) => setHeader(field, event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter') return;
-          event.preventDefault();
-          setHeader(field, formatKasar(event.currentTarget.value));
-          focusNext(event.currentTarget);
-        }}
-      />
-    </div>
-  );
-
-  const readout = (label: string, value: string, testId: string) => (
-    <div className="field">
-      <label>{label}</label>
-      <output
-        aria-label={label}
-        data-testid={id(testId)}
-        style={{ ...computedStyle, width: 'auto', padding: '6px 8px', borderRadius: 4 }}
-      >
-        {value}
-      </output>
-    </div>
-  );
-
-  const tenderRow = (row: keyof VoucherTender, label: string) => (
-    <tr>
-      <th scope="row">{label}</th>
-      {(['paymentTender', 'receivedTender'] as const).map((column) => (
-        <td key={column} className="num">
-          <input
-            aria-label={`${column === 'paymentTender' ? 'Payment' : 'Received'} ${label}`}
-            inputMode="decimal"
-            value={voucher[column][row]}
-            onChange={(event) => setTender(column, row, event.target.value)}
-            style={{ width: 120, textAlign: 'right' }}
-          />
-        </td>
-      ))}
-      <td>
-        {row === 'cheque' ? (
-          <div className="row" style={{ gap: 8 }}>
-            <LookupPicker
-              entity="accounts"
-              value={voucher.bankAc}
-              onChange={(value) => setVoucher((v) => ({ ...v, bankAc: value }))}
-              placeholder="bank a/c… (F1)"
-              ariaLabel="Bank A/c"
-              style={{ minWidth: 160 }}
-            />
-            <input
-              aria-label="Cheque No"
-              placeholder="cheque no"
-              value={voucher.chqNo}
-              onChange={(event) => setVoucher((v) => ({ ...v, chqNo: event.target.value }))}
-              style={{ width: 120 }}
-            />
-          </div>
-        ) : row === 'card' ? (
-          <LookupPicker
-            entity="accounts"
-            value={voucher.cardAc}
-            onChange={(value) => setVoucher((v) => ({ ...v, cardAc: value }))}
-            placeholder="card a/c… (F1)"
-            ariaLabel="Card A/c"
-            style={{ minWidth: 160 }}
-          />
-        ) : null}
-      </td>
-    </tr>
-  );
-
-  const bandValue = (label: string, value: number, testId: string) => (
-    <td className="num">
-      <output aria-label={label} data-testid={id(testId)}>
-        {money(value)}
-      </output>
-    </td>
-  );
 
   return (
     <div className="desk-form">
@@ -1198,14 +1112,23 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         </div>
         <div className="row">
           <div className="field" style={{ flex: 2 }}>
-            <label>Party</label>
+            <label>
+              Party{' '}
+              <WholesalePartyBalance
+                acCode={h.acCode}
+                date={h.vchDate}
+                time={voucher.vchTime}
+                band={preview.band}
+                id={id}
+              />
+            </label>
             {/* tAcCode_KeyDown (TR_WH_SALE.cs:14559-14719): a code AC_MAST does not have, blank included, opens the party help (B141). */}
             <LookupPicker
               id={id('party')}
               entity="accounts"
               value={h.acCode}
               onChange={(value) => setHeader('acCode', value)}
-              onPick={party.onPick}
+              onPick={pickParty}
               advanceOnPick={false}
               resolveTypedCode
               required
@@ -1268,8 +1191,34 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               id={id('vch-desc')}
               value={h.vchDesc}
               onChange={(event) => setHeader('vchDesc', event.target.value)}
+              onKeyDown={(event) => {
+                // Enter on Vch Desc goes to Save (tVchDesc_KeyDown, TR_WH_SALE.cs:14795-14803).
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                document.querySelector<HTMLElement>('[data-mnemonic="save"]')?.focus();
+              }}
             />
           </div>
+          {workflow === 'tour-sale' ? null : (
+            <div className="field">
+              <label htmlFor={id('cr-days')}>Cr Days</label>
+              <input
+                id={id('cr-days')}
+                inputMode="numeric"
+                maxLength={3}
+                value={h.crDays}
+                onChange={(event) => setHeader('crDays', event.target.value)}
+                onKeyDown={(event) => {
+                  // nCrDays_KeyDown (TR_WH_SALE.cs:16072-16080): "0", then the next box.
+                  if (event.key !== 'Enter') return;
+                  event.preventDefault();
+                  setHeader('crDays', String(Math.trunc(Number(event.currentTarget.value) || 0)));
+                  focusNext(event.currentTarget);
+                }}
+                style={{ width: 56, textAlign: 'center' }}
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -1292,10 +1241,12 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             onChange={(rows) =>
               updateLine('issue', detailLine, (line) =>
                 // An edited row is a typed row again: the server recomputes and rolls up (CommPassTotal_Idtl).
-                withRollup({ ...line, details: rows, detailsCopied: false }),
+                withRollup({ ...line, details: rows, detailsCopied: false, detailsTyped: true }),
               )
             }
-            onClose={() => setDetailLine(null)}
+            onClose={() => closeDetail(true)}
+            columns={gridSetup.detail}
+            itemRates={partyRates}
           />
         ) : null}
       </div>
@@ -1313,78 +1264,17 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         {grid('receive', voucher.received, preview.received, fullReceive)}
       </div>
 
-      {/* As on the desktop form, the rate-cut fields sit beside the settlement band (MSG2_TOTAL at 633,398). */}
-      <div className="row desk-footer" style={{ alignItems: 'flex-start' }}>
-        <div className="panel" style={{ flex: '1 1 460px' }}>
-          <h2 style={{ marginTop: 0 }}>Rate cut</h2>
-          {/*
-            The desktop's two columns (TR_WH_SALE.cs:5217-5539): each money field sits beside the metal it
-            settles — Ac Amt Dr with Ac Fine Cr, Ac Amt Cr with Ac Fine Dr. Ksr Fine Dr/Cr (Wh Sales)
-            follow Ac Fine Dr and are added into Tot Fine Dr/Cr.
-          */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(150px, 1fr))',
-              gap: '0 12px',
-            }}
-          >
-            {readout('Tot Fine Cr', weight(band.totFineCr), 'tot-fine-cr')}
-            {readout('Tot Fine Dr', weight(band.totFineDr), 'tot-fine-dr')}
-            {settleField('settleDrAmt', 'Ac Amt Dr', settlement.drAmt)}
-            {settleField('settleCrFine', 'Ac Fine Cr', settlement.crFine, weight)}
-            {settleField('settleCrAmt', 'Ac Amt Cr', settlement.crAmt)}
-            {settleField('settleDrFine', 'Ac Fine Dr', settlement.drFine, weight)}
-            {residual ? ksrField('ksrFineDr', 'Ksr Fine Dr') : null}
-            {residual ? ksrField('ksrFineCr', 'Ksr Fine Cr') : null}
-            {settleField('convPct', 'Conv %')}
-            {settleField('convRate', 'Convrt Rate')}
-            {readout('Os Fine', weight(band.osFine), 'os-fine')}
-            {settleField('fineRate', fineRateCaption(settings.ratePar), settlement.fineRate)}
-          </div>
-        </div>
-
-        <div className="panel" style={{ flex: '0 1 auto' }}>
-          <table className="grid" aria-label="Settlement" style={{ width: 'auto' }}>
-            <thead>
-              <tr>
-                <th />
-                <th scope="col" className="num">
-                  Payment
-                </th>
-                <th scope="col" className="num">
-                  Received
-                </th>
-                <th scope="col">Account</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">Net Amt</th>
-                {bandValue('Payment Net Amt', band.paymentNet, 'payment-net')}
-                {bandValue('Received Net Amt', band.receivedNet, 'received-net')}
-                <td />
-              </tr>
-              {tenderRow('cheque', 'Cheque Amt')}
-              {tenderRow('card', 'Card Amt')}
-              {tenderRow('cash', 'Cash Amt')}
-              {tenderRow('kasar', 'Kasar Amt')}
-              <tr className="totals">
-                <th scope="row">Os Amt</th>
-                {bandValue('Payment Os Amt', band.paymentOs, 'payment-os')}
-                {bandValue('Received Os Amt', band.receivedOs, 'received-os')}
-                <td />
-              </tr>
-            </tbody>
-          </table>
-          <p>
-            Diff Amount{' '}
-            <b data-testid={id('diff-amount')}>
-              {band.diffSide ? `${money(band.diffAmount)}  ${band.diffSide}` : '.'}
-            </b>
-          </p>
-        </div>
-      </div>
+      <WholesaleSettlement
+        id={id}
+        voucher={voucher}
+        setVoucher={setVoucher}
+        preview={preview}
+        settings={settings}
+        kasarBoxes={residual}
+        onLast={() =>
+          document.querySelector<HTMLInputElement>('input[aria-label="Employee"]')?.focus()
+        }
+      />
 
       {error ? (
         <p className="msg err" role="alert">

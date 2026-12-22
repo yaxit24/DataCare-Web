@@ -1,8 +1,8 @@
+import { lineFromTag } from './wholesalePicks';
 import {
   blankLine,
   detailFromSaved,
   fineKey,
-  lineFromTag,
   type LineField,
   type VoucherLine,
 } from './wholesaleVoucher';
@@ -124,6 +124,8 @@ export function lineFromApprovalImport(row: Row): VoucherLine {
   const details = Array.isArray(row.details) ? (row.details as Row[]) : [];
   const imported: VoucherLine = {
     ...line,
+    // The import takes the approval's own OthWt; only a picked tag works it out from its two weights.
+    othWt: row.ITM_OTH_WT == null ? line.othWt : String(Number(row.ITM_OTH_WT) || ''),
     ghtPct: '',
     ghtWt: row.ITM_GHT_WT == null ? '' : String(row.ITM_GHT_WT),
     oldSrNo: Number(row.oldSrNo ?? 0) > 0 ? String(row.oldSrNo) : '',

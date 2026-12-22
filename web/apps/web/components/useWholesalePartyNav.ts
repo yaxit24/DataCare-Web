@@ -59,5 +59,6 @@ export function useWholesalePartyNav(
   const setOldCode = (code: string) => {
     oldAcCode.current = code;
   };
-  return { issueTable, onPick, onNameKeyDown, setOldCode };
+  const oldCode = () => oldAcCode.current;
+  return { issueTable, onPick, onNameKeyDown, setOldCode, oldCode };
 }

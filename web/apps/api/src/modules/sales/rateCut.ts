@@ -1015,7 +1015,7 @@ export function buildRateCutLedger(key: VoucherKey, ctx: LedgerCtx): LedgerLine[
     });
   }
 
-  for (const row of wt.silverLegs(f, P, slot)) leg(row.legType, row);
+  for (const row of wt.silverLegs(f, P, (field) => ctx.accounts[field])) leg(row.legType, row);
 
   // ---- labour and other charges (15-22) --------------------------------------------------------------
   if (f.slLbrAmt !== 0) pair(15, 16, slot('lbrAc'), 'DR', f.slLbrAmt);

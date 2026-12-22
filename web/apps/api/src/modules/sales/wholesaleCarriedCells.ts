@@ -66,10 +66,10 @@ export function cellColumns(line: CopiedLineFields, krNetWt: number): Row {
     KR_TOUCH: n(l.krTouch),
     KR_WEST_PRC: n(l.krWestPct),
     DESIGN_IMG_ID: text(l.designImgId, 50) || 'N',
+    FIX_WEST_PRC: n(l.fixWestPct),
   };
   if (l.bagWt != null) out.BAG_WT = n(l.bagWt);
   if (l.lbrPrc != null) out.LBR_PRC = n(l.lbrPrc);
-  if (l.fixWestPct != null) out.FIX_WEST_PRC = n(l.fixWestPct);
   if (l.itemStyle) out.ITM_STYLE = text(l.itemStyle, 20);
   if (l.itemColor) out.ITM_COLOR = text(l.itemColor, 15);
   for (const i of HUIDS) {

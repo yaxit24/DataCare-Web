@@ -97,14 +97,28 @@ export function wholesaleTagPick(
   prisma: any,
   scope: Pick<VoucherScope, 'tenantId' | 'coCode' | 'lcCode'>,
   query: { acCode?: string; tagNo?: string; vchSrno?: string },
-): Promise<{ partyRates: Record<string, number>; details: Row[]; clearsOthAmt: boolean }> {
+): Promise<{
+  partyRates: Record<string, number>;
+  /** AC_CR_DAYS, which a new voucher takes with the party (TR_WH_SALE.cs:14580-14583). */
+  crDays: number;
+  details: Row[];
+  clearsOthAmt: boolean;
+}> {
   const acCode = t(query.acCode).trim();
   const tagNo = t(query.tagNo).trim();
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const partyRates = Object.fromEntries(
       await partyItemRatesTx(tx, scope.tenantId, scope.coCode, acCode),
     );
-    if (!tagNo) return { partyRates, details: [], clearsOthAmt: false };
+    const party: Row[] = await tx.$queryRawUnsafe(
+      `SELECT "AC_CR_DAYS"::float8 AS days FROM "AC_MAST"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+      acCode,
+    );
+    const crDays = n(party[0]?.days);
+    if (!tagNo) return { partyRates, crDays, details: [], clearsOthAmt: false };
     const { stones, clearsOthAmt } = await pickedTagStonesTx(tx, scope.tenantId, {
       coCode: scope.coCode,
       lcCode: scope.lcCode,
@@ -141,7 +155,7 @@ export function wholesaleTagPick(
       netAmt: n(s.IT_NET_AMT),
       itType: text(s.IT_TYPE),
     }));
-    return { partyRates, details, clearsOthAmt };
+    return { partyRates, crDays, details, clearsOthAmt };
   });
 }
 

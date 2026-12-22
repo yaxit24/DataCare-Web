@@ -469,7 +469,7 @@ export async function lookupAvailableTags(
       .map((row) => text(row.sort_key));
     const richRows: Record<string, unknown>[] = sourceIds.length
       ? await tx.$queryRawUnsafe(
-          `SELECT b.row_id::text source_id,b."LOT_NO",b."ITM_COLOR",
+          `SELECT b.row_id::text source_id,b."LOT_NO",b."ITM_COLOR",b."ITM_STYLE",
                   coalesce(b."TAG_COST",0)::float8 "TAG_COST",b."HM_ID",b."HM_ID2",b."HM_ID3",b."HM_ID4",
                   coalesce(b."HM_ID_WT",0)::float8 "HM_ID_WT",coalesce(b."HM_ID2_WT",0)::float8 "HM_ID2_WT",
                   coalesce(b."HM_ID3_WT",0)::float8 "HM_ID3_WT",coalesce(b."HM_ID4_WT",0)::float8 "HM_ID4_WT",

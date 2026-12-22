@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { detailWeightFromKr, detailWeightFromPieces } from '@datacare/core';
 import {
   blankDetail,
@@ -10,6 +10,7 @@ import {
   type DetailField,
   type DetailRow,
 } from '../lib/wholesaleVoucher';
+import type { GridColumnSetup } from '../lib/gridColumnSetup';
 import { focusNext } from './focus';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 
@@ -19,13 +20,14 @@ import { LookupPicker, type LookupRow } from './LookupPicker';
  * KrLs% Weight = KrWt x KrLs% / 100 (:7511); Enter in NetAmt of the last row adds a row (:7522); a blank ItCode
  * returns to the issue row (:7408); Esc closes the panel back to the issue grid (:13625); Ctrl+D asks
  * "This Row Record will Removed permantley ?" before removing the row (:7331); the arrow keys select the cell's text
- * (:17251). Every figure after the typed cells is `commPassTotalIdtl`, the function the server stores with.
+ * (:17251). The company's `TAG_IDTL` setup hides and renames columns (:7254-7270). Every figure after the typed cells is `commPassTotalIdtl`, the function the server stores with.
  */
-const COLUMNS: Array<{ field: DetailField; label: string; width: number; text?: boolean }> = [
+const ALL_COLUMNS: Array<{ field: DetailField; label: string; width: number; text?: boolean }> = [
   { field: 'itCode', label: 'ItCode', width: 80, text: true },
   { field: 'dmCode', label: 'DmCode', width: 80, text: true },
   { field: 'dmColor', label: 'DmColor', width: 72, text: true },
   { field: 'dmSize', label: 'DmSize', width: 64, text: true },
+  { field: 'dmSfNo', label: 'DmSfNo', width: 80, text: true },
   { field: 'pcs', label: 'Pcs', width: 56 },
   { field: 'pcsWt', label: 'PcsWt', width: 70 },
   { field: 'krWt', label: 'KrWt', width: 70 },
@@ -40,21 +42,54 @@ const COLUMNS: Array<{ field: DetailField; label: string; width: number; text?: 
   { field: 'netAmt', label: 'NetAmt', width: 84 },
 ];
 
+const isBlank = (row: DetailRow): boolean => Object.values(row).every((value) => value === '');
+
+const COMPUTED_ID: Record<string, string> = {
+  ConWt: 'con-wt',
+  ItAmt: 'it-amt',
+  DiscAmt: 'disc-amt',
+  LbrAmt: 'lbr-amt',
+};
+
 export function WholesaleDetailPanel({
   mayDelete,
   lineNo,
   rows,
-  onChange,
+  onChange: store,
   onClose,
+  columns = [],
+  itemRates = {},
 }: {
   mayDelete?: () => boolean;
   lineNo: number;
   rows: DetailRow[];
   onChange: (rows: DetailRow[]) => void;
   onClose: () => void;
+  /** COL_MAST `TAG_IDTL` of the company. */
+  columns?: readonly GridColumnSetup[];
+  /** The party's own rates by item (TOUCH_MAST.AC_RATE). */
+  itemRates?: Readonly<Record<string, number>>;
 }) {
   const table = useRef<HTMLTableElement>(null);
-  const visible = rows.length ? rows : [blankDetail()];
+  // The grid always ends in a blank row, where it opens (:7522, :11264-11286); that row is no detail row of the line.
+  const trimmed = (list: DetailRow[]) =>
+    list.slice(0, list.findLastIndex((row) => !isBlank(row)) + 1);
+  const visible = [...trimmed(rows), blankDetail()];
+  const onChange = (list: DetailRow[]) => store(trimmed(list));
+  const setup = (label: string) => columns.find((row) => row.name === label.toUpperCase());
+  const COLUMNS = ALL_COLUMNS.filter((column) => !setup(column.label)?.hidden);
+  const title = (label: string) => setup(label)?.caption || label;
+  const COMPUTED = ['ConWt', 'ItAmt', 'DiscAmt', 'LbrAmt'].filter((name) => !setup(name)?.hidden);
+  // The grid opens with the cursor in the last row's ItCode (:11264-11286).
+  useEffect(() => {
+    const first = table.current?.querySelector<HTMLInputElement>(
+      `tr[data-detail-row="${visible.length - 1}"] input`,
+    );
+    first?.focus();
+    first?.select();
+    // Only when the panel opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lineNo]);
 
   const set = (index: number, change: Partial<DetailRow>) =>
     onChange(visible.map((row, i) => (i === index ? { ...row, ...change } : row)));
@@ -125,14 +160,29 @@ export function WholesaleDetailPanel({
     if (!focusNext(event.currentTarget, table.current ?? undefined)) event.currentTarget.blur();
   };
 
-  const pickItem = (index: number, row: LookupRow) =>
+  /**
+   * The item brings its name and type; an empty Rate takes the party's own rate for it, and on the last row the item's
+   * OTH_RATE, as an empty Con% takes its CON_PRC (:7429-7458).
+   */
+  const pickItem = (index: number, row: LookupRow) => {
+    const current = visible[index]!;
+    const itCode = String(row.code ?? '').trim();
+    const last = visible.slice(index + 1).every(isBlank);
+    const rate =
+      Number(current.rate || 0) ||
+      Number(itemRates[itCode] ?? 0) ||
+      (last ? Number(row.OTH_RATE ?? 0) : 0);
+    const conPct = Number(current.conPct || 0) || (last ? Number(row.CON_PRC ?? 0) : 0);
     set(index, {
-      itCode: String(row.code ?? ''),
+      itCode,
       itemName: String(row.name ?? ''),
       itType: String(row.IT_TYPE ?? '')
         .trim()
         .toUpperCase(),
+      rate: rate ? money(rate) : current.rate,
+      conPct: conPct ? money(conPct) : current.conPct,
     });
+  };
   const pickDiamond = (index: number, row: LookupRow) => {
     const current = visible[index]!;
     set(index, {
@@ -172,23 +222,21 @@ export function WholesaleDetailPanel({
           <thead>
             <tr>
               <th scope="col">Sr</th>
-              {COLUMNS.map((c) => (
+              {COLUMNS.flatMap((c) => [
                 <th key={c.field} scope="col" className={c.text ? undefined : 'num'}>
-                  {c.label}
+                  {title(c.label)}
+                </th>,
+                c.field === 'itCode' ? (
+                  <th key="itemName" scope="col">
+                    {title('ItName')}
+                  </th>
+                ) : null,
+              ])}
+              {COMPUTED.map((name) => (
+                <th key={name} scope="col" className="num">
+                  {title(name)}
                 </th>
               ))}
-              <th scope="col" className="num">
-                ConWt
-              </th>
-              <th scope="col" className="num">
-                ItAmt
-              </th>
-              <th scope="col" className="num">
-                DiscAmt
-              </th>
-              <th scope="col" className="num">
-                LbrAmt
-              </th>
             </tr>
           </thead>
           <tbody>
@@ -197,7 +245,7 @@ export function WholesaleDetailPanel({
               return (
                 <tr key={index} data-detail-row={index}>
                   <td>{index + 1}</td>
-                  {COLUMNS.map((c) => (
+                  {COLUMNS.flatMap((c) => [
                     <td key={c.field} className={c.text ? undefined : 'num'}>
                       {c.field === 'itCode' ? (
                         <LookupPicker
@@ -232,20 +280,30 @@ export function WholesaleDetailPanel({
                           style={{ width: c.width, textAlign: c.text ? 'left' : 'right' }}
                         />
                       )}
+                    </td>,
+                    c.field === 'itCode' ? (
+                      <td key="itemName" data-testid={`detail-item-name-${index}`}>
+                        {row.itemName}
+                      </td>
+                    ) : null,
+                  ])}
+                  {COMPUTED.map((name) => (
+                    <td
+                      key={name}
+                      className="num"
+                      data-testid={`detail-${COMPUTED_ID[name]}-${index}`}
+                    >
+                      {name === 'ConWt'
+                        ? weight(result.conWt)
+                        : money(
+                            name === 'ItAmt'
+                              ? result.itAmt
+                              : name === 'DiscAmt'
+                                ? result.discAmt
+                                : result.lbrAmt,
+                          )}
                     </td>
                   ))}
-                  <td className="num" data-testid={`detail-con-wt-${index}`}>
-                    {weight(result.conWt)}
-                  </td>
-                  <td className="num" data-testid={`detail-it-amt-${index}`}>
-                    {money(result.itAmt)}
-                  </td>
-                  <td className="num" data-testid={`detail-disc-amt-${index}`}>
-                    {money(result.discAmt)}
-                  </td>
-                  <td className="num" data-testid={`detail-lbr-amt-${index}`}>
-                    {money(result.lbrAmt)}
-                  </td>
                 </tr>
               );
             })}

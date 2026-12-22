@@ -212,6 +212,17 @@ const BY_PATH: Record<string, Spec> = {
   '/reports/cash-book/books': BY_ENTITY.books!,
   // TR_SALE.cs:17695-17740 (B142).
   [SALE_PARTY_PATH]: SALE_PARTY,
+  // The Wh Sales item and tag boxes: the voucher's own item type (TR_WH_SALE.cs:9905-9935, :11056-11088).
+  '/lookup/items': BY_ENTITY.items!,
+  '/lookup/available-tags': BY_ENTITY['available-tags']!,
+  // The settlement account boxes limited to their account groups (TR_WH_SALE.cs:16211-16275): AcNameL 400, AcCodeL 100.
+  '/lookup/accounts': {
+    title: 'Account',
+    columns: [
+      ['name', 'AcNameL', 400],
+      ['code', 'AcCodeL', 100],
+    ],
+  },
   // B246: the Sales totals grid's cheque (row 6) and card (row 7) account help, TR_SALE.cs:18624-18640: AcNameL 400,
   // AcCodeL 100, GrNameL 250 (the account group's AC_GR_NAME).
   '/sales/settlement-accounts?form=sale&kind=card': SETTLEMENT_ACCOUNT,
