@@ -1,7 +1,8 @@
 import { round, toIsoDate, contraTyped } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessDate, voucherDate } from '../shared/businessClock.js';
-import { DEFAULT_CASH_LIMIT, resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
+import { PAN_CASH_THRESHOLD, resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
+import { assertNotCompanyTypeB, loadSaveGuardFactsTx } from '../shared/saveGuards.js';
 import { requirePostingAccount, resolveBookSlotAccountTx } from '../shared/postingAccounts.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import {
@@ -34,8 +35,6 @@ import { readLegacyPaymentTx } from './cashBankLegacy.js';
 import { entryVoucherTime } from './contraEntryClock.js';
 
 export { FinanceValidationError };
-
-export { DEFAULT_CASH_LIMIT } from '../shared/settingsBehavior.js';
 
 export type PayMode = 'cash' | 'cheque' | 'card' | 'upi' | 'bank';
 export type CashDirection = 'receipt' | 'payment';
@@ -187,7 +186,7 @@ export function assertCashLimit(
   mode: PayMode,
   amount: number,
   pan: string | undefined,
-  limit = DEFAULT_CASH_LIMIT,
+  limit = PAN_CASH_THRESHOLD,
 ): void {
   if (mode === 'cash' && amount > limit && !(pan && pan.trim())) {
     throw new FinanceValidationError(`PAN required for cash transaction over ${limit}`);
@@ -231,7 +230,7 @@ export async function partyCashReceivedTx(
 export function assertCashReceiptCeiling(
   amount: number,
   priorCash: number,
-  limit = DEFAULT_CASH_LIMIT,
+  limit: number,
   partyName = '',
 ): void {
   const total = round2(amount + priorCash);
@@ -309,6 +308,11 @@ export interface ReceiptPaymentLine {
   clrDate?: Date | string;
   chqPrintName?: string;
   bankName?: string;
+  /**
+   * CASH_DATA.SR_NO, the row's own number in the grid (TR_CASH.cs:3034). A row the operator blanked or left empty is not
+   * saved and the rows below it keep their numbers, so the saved numbers may have gaps. Omitted: 1, 2, 3 in order.
+   */
+  srNo?: number;
 }
 export interface ReceiptPaymentLinesInput {
   scope: VoucherScope;
@@ -368,6 +372,8 @@ interface CashWrite {
   direction: CashDirection;
   mode: PayMode;
   identity: VoucherIdentity;
+  /** EntryMode 'A': the voucher is new, not an edit. */
+  isNew: boolean;
   lines: ReceiptPaymentLine[];
   bankAc?: string;
   kasarAc?: string;
@@ -410,6 +416,12 @@ async function writeCashVoucherTx(w: CashWrite): Promise<FinanceResult & { total
       `the ${mode.toUpperCase()} mode is not enabled for this company; use CASH, BANK or CHEQUE`,
     );
   const empCode = await financeEmployeeTx(tx, scope, w.empCode);
+  // TR_CASH.cs:2928-2932 (Q12): a new voucher is refused in a company of type B; an edit is not.
+  if (w.isNew)
+    assertNotCompanyTypeB({
+      companyTypes: (await loadSaveGuardFactsTx(tx, scope)).companyTypes,
+      isNew: true,
+    });
   await assertFinanceVoucherDateTx(tx, scope, identity.voucherDate);
   // The book first: a receipt must land in a receipt book, a payment in a payment book, matching the mode.
   const book = await financeBookTx(tx, scope, direction, mode);
@@ -429,7 +441,7 @@ async function writeCashVoucherTx(w: CashWrite): Promise<FinanceResult & { total
   }
   const vchDate = identity.voucherDate;
   const rows: CashGridRow[] = w.lines.map((line, index) => ({
-    srNo: index + 1,
+    srNo: line.srNo ?? index + 1,
     partyAc: text(line.partyAc),
     partyName: clip(line.partyName, 50),
     recAmt: round2(numv(line.amount)),
@@ -562,8 +574,16 @@ async function postCash(
   lifecycle?: FinanceWriteContext,
 ): Promise<FinanceResult> {
   if (!input.partyAc) throw new FinanceValidationError('party account is required');
-  if (!(input.amount > 0)) throw new FinanceValidationError('amount must be positive');
   const mode = String(input.mode || 'cash').toLowerCase() as PayMode;
+  // TR_CASH.cs:3014 saves a row whose Amount + Kasar is not zero, so a balance written off with no money moving is a
+  // voucher. A card or UPI receipt (a web mode) records the money that moved, so it needs an Amount.
+  const [amount, kasar] = [round2(numv(input.amount)), round2(numv(input.kasar))];
+  if (!(amount >= 0) || (amount === 0 && (!(kasar > 0) || mode === 'card' || mode === 'upi')))
+    throw new FinanceValidationError('amount must be positive');
+  if (!(kasar >= 0))
+    throw new FinanceValidationError(
+      `amount and kasar cannot be negative (account ${input.partyAc})`,
+    );
   const scope = completeFinanceScope(input.scope);
   const vchDate = voucherDate(input.vchDate);
   // U204: a create stores the clock its form opened with (an edit keeps the saved one, TR_CASH.cs:2763, :3048).
@@ -577,6 +597,7 @@ async function postCash(
       direction,
       mode,
       identity,
+      isNew: !lifecycle,
       lines: [
         {
           partyAc: input.partyAc,
@@ -721,6 +742,7 @@ async function postCashLines(
       direction,
       mode,
       identity: voucherTime ? { ...created, voucherTime } : created,
+      isNew: true,
       lines,
       bankAc: input.bankAc,
       kasarAc: input.kasarAc,
@@ -945,6 +967,7 @@ async function editCashLines(
       direction,
       mode,
       identity,
+      isNew: false,
       lines,
       bankAc: input.bankAc,
       kasarAc: input.kasarAc,

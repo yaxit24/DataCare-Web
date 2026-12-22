@@ -1,43 +1,22 @@
 'use client';
 import Link from 'next/link';
 import { openDocument } from '../lib/openDocument';
-import { PRINT_COPIES, type CashBankPrint, type PrintCopy } from '../lib/cashBankPrint';
-
-/** The print dialog's copy label: Plain, CUSTOMER COPY or ACCOUNT COPY (TR_CASH.cs:3283-3300). */
-export function PrintCopySelect({
-  value,
-  onChange,
-}: {
-  value: PrintCopy;
-  onChange: (copy: PrintCopy) => void;
-}) {
-  return (
-    <label className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      Print copy
-      <select
-        aria-label="Print copy"
-        value={value}
-        onChange={(e) => onChange(e.target.value as (typeof PRINT_COPIES)[number])}
-      >
-        <option value="">Plain</option>
-        <option value="CUSTOMER COPY">Customer copy</option>
-        <option value="ACCOUNT COPY">Account copy</option>
-      </select>
-    </label>
-  );
-}
+import type { CashBankPrint } from '../lib/cashBankPrint';
 
 /** The voucher print link and, for a bank payment, its cheques (ChqPrint<book>, TR_CASH.cs:3641-3697). */
 export function PrintButtons({
   book,
   vch,
   voucherLabel,
+  menu = false,
   cheques,
   print,
 }: {
   book: string;
   vch: string;
   voucherLabel: string;
+  /** The form's Print button: MS_PRINT with its copies. Without it the button shows the report at once. */
+  menu?: boolean;
   cheques: boolean;
   print: CashBankPrint;
 }) {
@@ -46,7 +25,9 @@ export function PrintButtons({
       <button
         type="button"
         className="ghost"
-        onClick={() => openDocument(print.voucherHref(book, vch))}
+        onClick={() =>
+          menu ? void print.openMenu(book, vch) : openDocument(print.voucherHref(book, vch))
+        }
       >
         {voucherLabel}
       </button>
@@ -54,6 +35,7 @@ export function PrintButtons({
         <button
           type="button"
           className="ghost"
+          accessKey="h" // C&hq Print (TR_CASH.cs:1476)
           onClick={() => openDocument(print.chequesHref(book, vch))}
         >
           Print Cheques
@@ -71,7 +53,7 @@ export function CashBankSaved({
   chequeLink,
   print,
 }: {
-  res: { vchNo: number; total?: number; coBook: string } | null;
+  res: { vchNo: number; total?: number; coBook: string; notice?: string } | null;
   title: string;
   cheques: boolean;
   /** The Cheque Print page for the cheque just saved, when the screen is in the cheque mode. */
@@ -86,6 +68,7 @@ export function CashBankSaved({
             Saved — Voucher #{res.vchNo}
             {res.total != null ? ` · total ₹${Number(res.total).toLocaleString('en-IN')}` : ''}
           </div>
+          {res.notice && <div className="msg">{res.notice}</div>}
           <div className="toolbar" style={{ marginTop: 6 }}>
             <PrintButtons
               book={res.coBook}

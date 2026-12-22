@@ -1,7 +1,8 @@
 import { saleAmountBasis } from '@datacare/core';
 import type { VoucherScope } from '../vouchers/numbering.js';
 
-export const DEFAULT_CASH_LIMIT = 200000;
+/** The amount above which cash asks for a PAN when a caller names no limit; not CO_SET.CASH_LIMIT, whose blank is 0. */
+export const PAN_CASH_THRESHOLD = 200000;
 export const DEFAULT_PAN_CARD_VAL = 200000;
 export const DEFAULT_INT_YEAR_DAYS = 360;
 /** Blank OZ_CON_VAL retains the web's pre-setting troy-ounce constant byte-for-byte. */
@@ -275,7 +276,10 @@ function ounceConversion(value: unknown): number {
  * MS_OPNCOMP.cs:777-779 INT_YEAR_DAYS 0 -> 360; :785-787 INT_DAY blank -> "1";
  * :809-811 LOAN_INT_TYPE blank -> "M"; :841-843 DHIRN_COMPOUND blank -> "Y";
  * :857-859 PAN_CARD_VAL 0 -> 200000; :905-911 LAST_DAY_LOCK blank -> "N" and negative
- * CASH_LIMIT -> 0. CASH_LIMIT remains 200000 when blank to preserve the pre-setting web behaviour.
+ * CASH_LIMIT -> 0. A blank CASH_LIMIT is 0 too, and 0 is no limit: the column is `FLOAT NOT NULL DEFAULT 0` and a null one
+ * is set to 0 (Ac_Image.cs:7715, :7719), the settings form stores `Val(text)` (UT_SETTING_MAIN.cs:9171), and every form
+ * asks `MsCashLimit > 0` before it checks (TR_CASH.cs:2913, TR_SALE.cs:14811, TR_SALE_ORD.cs:8967, TR_SL_EBILL.cs:7147,
+ * TR_SL_PR_ITEM.cs:6367, TR_SALE_RTN.cs:12054, TR_SALE_LBR.cs:8837, TR_TOUR_ORD.cs:7147, TR_BILL_TO.cs:4709).
  * The batch-2 settings: MS_OPNCOMP.cs:765-767 maps blank FINE_STK_TYPE to F (but
  * RP_STOCK_FINE.cs:2963-2977 accepts only A/N/G); :837-839 maps PURC_WITH_LBR to Y; :929-935 maps
  * ALL_ROF_REMOVE to N and zero OZ_CON_VAL to 31.1035.
@@ -289,7 +293,7 @@ function ounceConversion(value: unknown): number {
  */
 export function resolveSettingsBehavior(values: Record<string, unknown>): SettingsBehavior {
   return {
-    cashLimit: finiteNumber(values.CASH_LIMIT, 'CASH_LIMIT', DEFAULT_CASH_LIMIT, {
+    cashLimit: finiteNumber(values.CASH_LIMIT, 'CASH_LIMIT', 0, {
       negativeToZero: true,
       // 0 = no cash ceiling. Every real installation ships 0; see finiteNumber for the evidence.
       zeroDisables: true,
