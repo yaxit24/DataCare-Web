@@ -338,12 +338,20 @@ export function buildInsert(
   return { sql, params: [tenantId, ...cols.map((c) => data[c])] };
 }
 
+/** A date key as a list answers it (JSON of a DATE column) is midnight UTC of its day; the column's text is the day. */
+const keyValue = (v: unknown): unknown => {
+  const text = v instanceof Date ? v.toISOString() : v;
+  return typeof text === 'string' && /^\d{4}-\d{2}-\d{2}T00:00:00(\.0+)?Z$/.test(text)
+    ? text.slice(0, 10)
+    : v;
+};
+
 export function buildKeyWhere(
   config: MasterConfig,
   key: Record<string, unknown>,
 ): { where: string; params: unknown[] } {
   const where = config.keyColumns.map((k, i) => `${q(k)}::text=$${i + 1}::text`).join(' AND ');
-  return { where, params: config.keyColumns.map((k) => key[k]) };
+  return { where, params: config.keyColumns.map((k) => keyValue(key[k])) };
 }
 
 /** UPDATE the non-key columns present in `data` for the row identified by the key columns (Req 8.4).

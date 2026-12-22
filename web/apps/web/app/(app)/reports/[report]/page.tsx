@@ -53,7 +53,7 @@ const TITLES: Record<string, string> = {
   'sales-by-party': 'Sales by Party',
   'sales-by-item': 'Sales by Item',
   'monthly-sales': 'Monthly Sales',
-  huid: 'HUID Report',
+  huid: 'HuId Report',
   'item-weight-levels': 'Item Stock Level',
   'bill-profit': 'Bill Wise Profit',
   'physical-stock-verify': 'Physical Stock Verify',

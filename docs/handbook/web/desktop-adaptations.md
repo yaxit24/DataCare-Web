@@ -2180,3 +2180,20 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   grid that went stale while open cannot release a tag twice (`web/apps/api/src/modules/sales/orderCancelTags.ts`
   `orderTagsOfGridTx`). The desktop writes the grid cells as they stand (`TR_SL_ORD_ADJ.cs:3610-3652`). Only the TagNo cell
   is editable; the other cells follow the picked order line, as the help pick fills them (`:2000-2015`).
+
+## Year change (WP-P9)
+
+- **The desktop's year change is two menus.** Year Create restores a backup of the previous year's database and deletes
+  every dated row from it, so it carries no balance (`MS_YEAR.cs:1361-1397`, `DeleteOldYear_Data` `:1403`); Balance TrFr
+  then carries accounts of main group below `3` and the stock, orders and approvals still open (`BtmSchm.cs:2724-2812`).
+  Sales, purchase, income and expense accounts start the new year at zero.
+- **Year-End Close and `POST /years/carry-forward` are not in Lite.** No desktop edition has such a menu; `Ac_Final.cs`, whose
+  closing they read, runs only from Final Reports (Standard). `/utilities/year-end` is therefore classified Standard
+  (`docs/handbook/web-route-editions.json`), the carry-forward route has the same right, and Lite answers both with
+  `edition-unavailable`. Both take only the company's own years and only the year after the closing one.
+- **Fine sign of the carried legs.** The accounts Year-End Close adds (those Balance TrFr leaves out) are summed and written
+  like the desktop's opening legs (`Ac_Ledr.cs:9-28 AcOp_Ledr`): SIGN blank on money, `+` on credit fine, `-` on debit
+  fine, one row per metal and data type, dated the day before the year opens (`web/apps/api/src/modules/ops/yearEnd.ts`).
+- **An old-year voucher changed after the carry.** On both sides the carried rows stay until Balance TrFr runs again. The web's
+  Ledger Report and party balance read every year, so they follow the change at once; the balance on a voucher screen
+  and Party Opening follow after the next Balance TrFr. The desktop's follow only then, everywhere.

@@ -7,8 +7,8 @@ import { useBusinessScope } from '../../../../components/BusinessScope';
  * Year-End Close (Phase 12 / UT) — desktop Ac_Final.cs parity.
  *
  * Preview computes each account's closing balance (ΣDr − ΣCr) for the From Year plus the net
- * closing-stock fine (read-only, POST /year-end/preview). Carry-forward writes one opening leg
- * (VCH_TYPE 'ACOP', CO_BOOK '000') per account into the To Year (POST /year-end/close); it is
+ * closing-stock fine (read-only, POST /year-end/preview). Carry-forward writes each account's opening legs
+ * (VCH_TYPE 'ACOP', CO_BOOK '000') into the To Year (POST /year-end/close); it is
  * idempotent (replaces any prior opening) and guarded by a confirm. Scope (company / year /
  * location) is taken from the session on the server — the page only sends the From / To years.
  */
@@ -18,8 +18,10 @@ interface AccountClosing {
   dr: number;
   cr: number;
   balance: number;
-  fineWt: number;
-  itType: string;
+  dataType: string;
+  /** Net fine per metal by the ledger sign: above zero is Cr, below is Dr. */
+  gold: number;
+  silver: number;
   sign: 'D' | 'C';
 }
 
@@ -44,7 +46,7 @@ const inr = (n: number): string =>
   (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const wt = (n: number): string =>
   (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-const metalOf = (t: string): string => (t === 'G' ? 'Gold' : t === 'S' ? 'Silver' : '—');
+const fine = (n: number): string => (n ? `${wt(Math.abs(n))} ${n > 0 ? 'Cr' : 'Dr'}` : '—');
 const drCr = (bal: number): string => `${inr(Math.abs(bal))} ${bal >= 0 ? 'Dr' : 'Cr'}`;
 const nextYear = (y: string): string => {
   const n = Number(y);
@@ -86,7 +88,7 @@ export default function YearEndPage() {
     }
     const ok = window.confirm(
       `Carry forward closing balances from ${fromYear} into ${toYear}?\n\n` +
-        `This writes one opening leg (VCH_TYPE ACOP, book 000) per account into ${toYear} and ` +
+        `This writes each account's opening (VCH_TYPE ACOP, book 000) into ${toYear} and ` +
         `REPLACES any existing ${toYear} opening. Safe to re-run.`,
     );
     if (!ok) return;
@@ -184,20 +186,20 @@ export default function YearEndPage() {
                   <th className="num">Credit</th>
                   <th className="num">Balance</th>
                   <th>Opens</th>
-                  <th className="num">Fine Wt</th>
-                  <th>Metal</th>
+                  <th className="num">Gold Fine</th>
+                  <th className="num">Silver Fine</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((c) => (
-                  <tr key={c.acCode}>
+                  <tr key={`${c.acCode}|${c.dataType}`}>
                     <td>{c.acCode}</td>
                     <td className="num">{inr(c.dr)}</td>
                     <td className="num">{inr(c.cr)}</td>
                     <td className="num">{drCr(c.balance)}</td>
                     <td>{c.sign === 'D' ? 'Dr' : 'Cr'}</td>
-                    <td className="num">{c.fineWt ? wt(Math.abs(c.fineWt)) : '—'}</td>
-                    <td>{metalOf(c.itType)}</td>
+                    <td className="num">{fine(c.gold)}</td>
+                    <td className="num">{fine(c.silver)}</td>
                   </tr>
                 ))}
               </tbody>

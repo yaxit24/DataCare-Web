@@ -97,7 +97,8 @@ function FieldInput({
   return (
     <input
       type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
-      value={value}
+      // A listed date is an ISO timestamp; the date box takes the day.
+      value={f.type === 'date' ? value.slice(0, 10) : value}
       disabled={disabled}
       onChange={(e) => setValues({ [f.col]: e.target.value })}
     />

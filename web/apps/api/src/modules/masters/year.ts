@@ -7,7 +7,7 @@ import { carryOpeningsTx } from '../ops/yearEnd.js';
 /**
  * Financial-year master (desktop "Year Create", `MS_YEAR`): create a company year (YEAR_MAST: OP_DATE opening,
  * CL_DATE closing, YEAR_MONTH start month). First-year provisioning copies masters;
- * balances are carried separately by Year-End Close. Additive; RLS-scoped.
+ * balances are carried separately by Balance TrFr. Additive; RLS-scoped.
  *
  * CL_DATE is the year's last day, not a "closed" flag: `MS_YEAR.cs:1035-1040` fills 01/04/yyyy and 31/03/yyyy+1
  * from the year code and `:1196`/`:1224` save it as entered. Every voucher writer bounds its date by OP_DATE and
@@ -198,8 +198,8 @@ export async function createYear(
 /**
  * Year Create's Carry Forward. It runs the single carried-opening writer of WP-23 (ops/yearEnd.ts carryOpeningsTx: the
  * Balance TrFr party carry for parties, Year-End Close's writer for the other accounts; architect, 2026-11-22, owner
- * may override), so Year Create, Year-End Close and Balance TrFr never write two openings for one account. Changed here
- * only to route through that writer (WP-22 owns the rest of this file).
+ * may override), so Year Create, Year-End Close and Balance TrFr never write two openings for one account. No
+ * desktop form does this and no screen calls it: the route has Year-End Close's right, which Lite does not have.
  */
 export async function carryForwardOpenings(
   prisma: any,
