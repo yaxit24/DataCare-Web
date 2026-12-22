@@ -527,6 +527,8 @@ export async function exerciseSalesReturnSaved(
       const url = new URL(request.url());
       for (const key of ['coCode', 'lcCode', 'coYear'])
         assert.equal(url.searchParams.get(key), scope[key]);
+      // The entry form's setup read (the user's employee, COL_MAST) belongs to the company, not to a book.
+      if (url.pathname === '/api/sales-returns/entry-helps') continue;
       assert(['R61', 'R62'].includes(url.searchParams.get('coBook')));
       assert(
         ['GET', 'PUT'].includes(request.method()),
