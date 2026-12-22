@@ -101,8 +101,10 @@ export function SaleReturnReceivedGrid({
     change(row, () => leaveReceivedCell(before, key, text, rules));
   };
   const append = () => setLines((rows) => [...rows, newLine()]);
-  const remove = (row: number) =>
+  const remove = (row: number) => {
+    setDraft(null);
     setLines((rows) => (rows.length === 1 ? [newLine()] : rows.filter((_, i) => i !== row)));
+  };
   const gridKeys = useGridKeyboard({
     rowCount: lines.length,
     onAppendRow: append,

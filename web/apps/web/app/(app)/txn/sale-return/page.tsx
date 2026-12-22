@@ -303,6 +303,7 @@ function LegacySaleReturnForm() {
           ...x,
           tagNo: String(r.code),
           itCode: String(r.name || x.itCode),
+          tagItem: String(r.name || x.itCode).trim(),
           grossWt: cell(r.ITM_GWT, x.grossWt),
           netWt: cell(r.ITM_NWT, x.netWt),
           touch: cell(r.ITM_TOUCH, x.touch),

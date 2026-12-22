@@ -56,6 +56,8 @@ export interface ReceivedLine {
   rateType: string;
   itType: string;
   tagType: string;
+  /** The item the TagNo cell belongs to. */
+  tagItem?: string;
   prCode: string;
   designImageId: string;
   itemLot: string;
@@ -74,7 +76,7 @@ export interface ReceivedLine {
   saved?: Record<string, unknown>;
 }
 
-export type ReceivedKey = Exclude<keyof ReceivedLine, 'seen' | 'stones' | 'saved'>;
+export type ReceivedKey = Exclude<keyof ReceivedLine, 'seen' | 'stones' | 'saved' | 'tagItem'>;
 
 export interface ReceivedColumn {
   key: ReceivedKey;
@@ -291,6 +293,7 @@ export function importedLine(l: Record<string, any>): ReceivedLine {
     ...blankReceivedLine(),
     ...cellsOf(l),
     itCode: text(l.IT_CODE),
+    tagItem: text(l.IT_CODE),
     // An imported line keeps the sold line's tag, 'N' for loose stock (:3917, :10436): a blank cell would make it a new
     // tag (B214).
     tagNo: text(l.TAG_NO) || 'N',
@@ -344,6 +347,7 @@ export function savedReceivedLine(saved: Record<string, unknown>): ReceivedLine 
     labourRate: receivedFigure('labourRate', saved.storedLabourRate),
     itType: text(saved.itType),
     tagType: text(saved.tagType),
+    tagItem: text(saved.itCode),
     totalAmount: receivedFigure('totalAmount', saved.totalAmount || saved.netAmount),
     stones: (saved.stones as SaleStone[] | undefined) ?? [],
     saved,
@@ -353,7 +357,8 @@ export function savedReceivedLine(saved: Record<string, unknown>): ReceivedLine 
 
 /**
  * An item chosen in the RecCode cell (:4137-4179): its name, type, tag type, rate type and product. A tag of another
- * product or tag type is cleared, so the save numbers a new one (NewTagNo).
+ * product or tag type is cleared, so the save numbers a new one (NewTagNo). The help also answers when the cursor leaves
+ * the cell of a row whose item did not change; that keeps its tag.
  */
 export function itemChosen(line: ReceivedLine, item: Record<string, unknown>): ReceivedLine {
   const next: ReceivedLine = {
@@ -366,8 +371,9 @@ export function itemChosen(line: ReceivedLine, item: Record<string, unknown>): R
   if (!('PR_CODE' in item) || !('TAG_TYPE' in item)) return next;
   const prCode = text(item.PR_CODE);
   const tagType = text(item.TAG_TYPE);
+  if (line.tagNo && line.tagItem === next.itCode) return next;
   const otherTag = prCode !== line.prCode || tagType !== line.tagType;
-  return { ...next, prCode, tagType, tagNo: otherTag ? '' : line.tagNo };
+  return { ...next, prCode, tagType, tagItem: next.itCode, tagNo: otherTag ? '' : line.tagNo };
 }
 
 /** Input the writer reads from the cells below, so a stored copy of it must not ride along. */

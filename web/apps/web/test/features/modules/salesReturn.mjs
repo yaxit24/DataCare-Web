@@ -1103,7 +1103,10 @@ export const salesReturn = {
         const stone = (label, row = 1) =>
           stones.getByLabel(`Stone ${label} ${row}`, { exact: true });
         await stone('ItCode').fill(ITEMS.gold.code);
-        await stone('ItCode').press('Escape');
+        await stone('ItCode').press('Enter');
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Stone ItName 1',
+        );
         for (const [label, value] of [
           ['Pcs', '5'],
           ['Weight', '0.5'],
@@ -1164,7 +1167,7 @@ export const salesReturn = {
         const key = [TENANT, last];
         await ctx.owner.$executeRawUnsafe(
           `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","VCH_TIME","AC_CODE","AC_NAME","TOT_AMT")
-           SELECT $1,'01',"LC_CODE",$2,'SL','00077',$3::date,$3::timestamp,$4,$5,4321 FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SL' LIMIT 1`,
+           SELECT $1::text,'01',"LC_CODE",$2::text,'SL','00077',$3::text::date,$3::text::timestamp,$4::text,$5::text,4321 FROM "BOOK_DATA" WHERE tenant_id=$1::text AND "CO_BOOK"='SL' LIMIT 1`,
           ...key,
           lastDay,
           PARTIES.local.code,
@@ -1172,7 +1175,7 @@ export const salesReturn = {
         );
         await ctx.owner.$executeRawUnsafe(
           `INSERT INTO "SL_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","SR_NO","OLD_SRNO","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT","ITM_NWT","LBR_TYPE","LBR_AMT","NET_AMT","TOT_AMT","AC_CODE")
-           SELECT $1,'01',"LC_CODE",$2,'SL','00077',$3::date,1,1,$5,'N',1,1,5.5,5,'G',4321,4321,4321,$4 FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SL' LIMIT 1`,
+           SELECT $1::text,'01',"LC_CODE",$2::text,'SL','00077',$3::text::date,1,1,$5::text,'N',1,1,5.5,5,'G',4321,4321,4321,$4::text FROM "BOOK_DATA" WHERE tenant_id=$1::text AND "CO_BOOK"='SL' LIMIT 1`,
           ...key,
           lastDay,
           PARTIES.local.code,
@@ -1521,8 +1524,9 @@ export const salesReturn = {
         await page.waitForTimeout(1500);
         const party = await page.getByPlaceholder('search accounts… (F1)').first().inputValue();
         const item = await cell(page, 0, 'Item').inputValue();
+        // The cell format of the weights is 0.000 (MSG_PR_FORMAT, TR_SALE_RTN.cs:4540-4587).
         const net = await cell(page, 0, 'NetWt').inputValue();
-        assert.deepEqual([party, item, net], [PARTIES.local.code, ITEMS.gold.code, '10']);
+        assert.deepEqual([party, item, net], [PARTIES.local.code, ITEMS.gold.code, '10.000']);
         const response = await saveReturn(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -1542,7 +1546,7 @@ export const salesReturn = {
           expected: {
             party: PARTIES.local.code,
             item: ITEMS.gold.code,
-            net: '10',
+            net: '10.000',
             saved: 201,
             tag: 'N',
           },
@@ -1556,7 +1560,7 @@ export const salesReturn = {
         expected: {
           party: PARTIES.local.code,
           item: ITEMS.gold.code,
-          net: '10',
+          net: '10.000',
           saved: 201,
           tagOfLooseLine: 'N (no tag)',
         },

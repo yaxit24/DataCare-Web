@@ -129,6 +129,14 @@ describe('Sales Return received line', () => {
     );
   });
 
+  it('a picked bill line keeps its tag when its own item is resolved again (B261)', () => {
+    const sold = importedLine({ IT_CODE: 'GLD22', TAG_NO: 'SRP000004', itType: 'O', net: 60080 });
+    const gold = { code: 'GLD22', name: 'GOLD', IT_TYPE: 'O', TAG_TYPE: 'G', PR_CODE: 'GO' };
+    expect(itemChosen(sold, gold).tagNo).toBe('SRP000004');
+    const other = itemChosen({ ...sold, itCode: 'SLV' }, { ...gold, code: 'SLV', PR_CODE: 'SI' });
+    expect(other.tagNo).toBe('');
+  });
+
   it('stones go to OthWt and OthAmt and lower the net (:3414-3489)', () => {
     // 5 pcs, 0.500 g x 0.2 = 0.100 to take off; 0.500 x 3000 = 1500.
     const stone = recalcReturnStone({
