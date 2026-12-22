@@ -637,6 +637,8 @@ d('Tag Stock report (RP_TAG) selections, stock state and totals', () => {
     // sits in book 000, which BOOK_DATA does not hold, RP_TAG.cs:8924); rows of this year are not marked.
     const carriedRows = stockReport.rows.filter((r: any) => r.carried === true);
     expect(carriedRows.map((r: any) => r.tagNo)).toEqual(['AY1']);
+    // It keeps its first voucher and stock date (Rtl_BarData copies STK_DATE, BtmSchm.cs:2301).
+    expect(carriedRows[0]).toMatchObject({ vchNo: '00501', vchDate: '2025-06-05' });
     expect(stockReport.rows.some((r: any) => r.tagNo !== 'AY1' && r.carried === undefined)).toBe(
       true,
     );

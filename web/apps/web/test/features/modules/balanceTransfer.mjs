@@ -191,6 +191,34 @@ export const balanceTransfer = {
       },
     ),
     C(
+      'entry.step-caption-while-running',
+      'T01',
+      'read-only',
+      'BtmSchm.cs:4609 lblBook "Bill Wise Os" and ProgressBar1 while the dataset runs',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        return withNextYears(ctx, page, 1, async () => {
+          await openScreen(page);
+          let release;
+          const held = new Promise((resolve) => (release = resolve));
+          await page.route('**/api/balance-transfer/bill-os', async (route) => {
+            await held;
+            await route.continue();
+          });
+          await button(page, 'Bill Os Trfr').click();
+          const bar = page.getByRole('progressbar', { name: 'Bill Wise Os progress' });
+          await bar.waitFor();
+          release();
+          await page.getByText('Process Are Complete....', { exact: true }).waitFor();
+          assert.equal(await bar.count(), 0);
+          return {
+            observation: 'Bill Wise Os with a progress bar while it ran, gone after the message',
+            expected: 'Bill Wise Os',
+          };
+        });
+      },
+    ),
+    C(
       'invalid.no-next-year-message',
       'T06',
       'refusal',
