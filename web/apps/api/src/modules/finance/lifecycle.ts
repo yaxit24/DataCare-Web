@@ -49,13 +49,11 @@ export const FINANCE_EMPLOYEE_REQUIRED_MESSAGE = 'Please Select Employee Code an
  * TR_CASH's employee box (tEmpCode): with CO_SET.EMP_CODE_MANDATORY = 'Y' (DC_Main.MsEmpCodeMendetry) a blank
  * employee is refused (TR_CASH.cs:2907-2911, before the cash limit, year and lock checks); a typed code must be a
  * company employee (the box is filled from the EMP_MAST help, :3608-3623). Returns the code the row stores.
- * `asTyped` (Order Cancel, ORC-041) stores a code the master does not have, as TR_SL_ORD_ADJ.cs:3568 does.
  */
 export async function financeEmployeeTx(
   tx: any,
   scope: VoucherScope,
   raw: unknown,
-  asTyped = false,
 ): Promise<string> {
   const code = text(raw);
   const settings: Array<{ mandatory: unknown }> = await tx.$queryRawUnsafe(
@@ -65,7 +63,7 @@ export async function financeEmployeeTx(
   );
   if (!code && text(settings[0]?.mandatory).toUpperCase() === 'Y')
     throw new FinanceLifecycleValidationError(FINANCE_EMPLOYEE_REQUIRED_MESSAGE);
-  if (!code || asTyped) return code;
+  if (!code) return '';
   const found: unknown[] = await tx.$queryRawUnsafe(
     `SELECT 1 FROM "EMP_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "EMP_CODE"=$3 LIMIT 1`,
     scope.tenantId,

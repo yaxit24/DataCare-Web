@@ -699,7 +699,7 @@ async function writeOrderCancelTx(
   requireBookFamily(book, 'ORDER CANCEL', 'order cancel');
   // TR_SL_ORD_ADJ.cs:3440-3445: a blank employee is refused when the company makes it mandatory.
   // :3568 stores the code as typed; a code the master does not have is looked up for its name only (:3201-3206).
-  const empCode = await financeEmployeeTx(tx, scope, input.empCode, true);
+  const empCode = text(input.empCode) || (await financeEmployeeTx(tx, scope, ''));
   // TR_SL_ORD_ADJ.cs:3447-3451: company type B refuses a new voucher (EntryMode A), right after the employee check.
   if (!saved)
     assertNotCompanyTypeB({
