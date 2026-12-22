@@ -453,6 +453,35 @@ const DAY = `${startYear}-06-15`;
     expect([await count('RATE_CUT_ISU'), await count('RATE_CUT_REC')]).toEqual([1, 0]);
   });
 
+  it('WHS-038: the stock label counts loose metal for a loose row and everything for a tagged one (:11368-11422)', async () => {
+    const stock = async (query: string) =>
+      (await call('GET', `/wholesale-sales/entry-helps?stockOf=SPYL&${query}`)).body.stock;
+    expect(await stock(`upTo=${DAY}`)).toBeNull();
+    for (const [srNo, day, tagNo, sign, pcs, gross, net] of [
+      [1, `${startYear}-05-01`, 'N', '+', 10, 100, 98],
+      [2, `${startYear}-05-02`, 'N', '-', 3, 30.5, 30],
+      [3, `${startYear}-05-02`, 'SP1', '+', 1, 12, 11.5],
+      [4, `${startYear}-07-01`, 'N', '+', 5, 50, 50],
+    ])
+      await exec(
+        `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE",
+           "IT_CODE","TAG_NO","TR_TYPE","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT")
+         VALUES ($1,'01','01',$2,'PR','00009',$3::float8,1,$4::date,'SPYL',$5,'P',$6,$7::float8,$8::float8,$9::float8)`,
+        tenantId,
+        YEAR,
+        srNo,
+        day,
+        tagNo,
+        sign,
+        pcs,
+        gross,
+        net,
+      );
+    // To 15 June: 100 − 30.5 loose; with the tag 12 more. The July row is after the voucher.
+    expect(await stock(`upTo=${DAY}`)).toEqual({ pcs: 7, grossWt: 69.5, netWt: 68 });
+    expect(await stock(`upTo=${DAY}&tagged=1`)).toEqual({ pcs: 8, grossWt: 81.5, netWt: 79.5 });
+  });
+
   it("WHS-014, 059, 076: a silver company opens on Silver, and item and tag helps list the voucher's type", async () => {
     const helps = async () => (await call('GET', '/wholesale-sales/entry-helps')).body;
     expect((await helps()).itemType).toBe('G');

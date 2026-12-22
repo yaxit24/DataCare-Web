@@ -158,6 +158,26 @@ export const cellCases = ({
       },
     ),
     C(
+      'lookup.unknown-tag-opens-the-help',
+      'T17',
+      'read-only',
+      'WHS-060, 062: Enter on a tag number that is not in stock opens the tag help, with Tag, Design, Item, Code, GrWt, NetWt and Mrp (TR_WH_SALE.cs:10498-10521)',
+      async (ctx) => {
+        await seedTag(ctx);
+        const { page } = await open(ctx);
+        const tag = cell(page, 'TagNo Issue line 1');
+        await tag.fill('NOSUCHTAG');
+        await tag.press('Enter');
+        const help = page.getByRole('dialog');
+        await help.waitFor();
+        const titles = (await help.getByRole('columnheader').allTextContents()).map((h) =>
+          h.replace(/[^A-Za-z]/g, ''),
+        );
+        assert.deepEqual(titles, ['TagNo', 'DesignNo', 'ItName', 'ItCode', 'GrWt', 'NetWt', 'Mrp']);
+        return { observation: titles.join(','), expected: { help: true, columns: 7 } };
+      },
+    ),
+    C(
       'keyboard.gross-weight-enter',
       'T17',
       'read-only',
