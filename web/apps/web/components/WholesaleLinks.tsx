@@ -62,8 +62,20 @@ export function useWholesaleLinks(options: {
    * `pickedTagLine`). The bulk approval and quotation imports are not walked: they fill the grid and leave it.
    */
   walk?: (line: VoucherLine, index: number) => VoucherLine;
+  /** After a tag landed on the row: its stones are read for the Detail panel. */
+  picked?: (index: number, line: VoucherLine) => void;
 }) {
-  const { enabled, coBook, latest, setVoucher, setError, setStatus, clear, walk } = options;
+  const {
+    enabled,
+    coBook,
+    latest,
+    setVoucher,
+    setError,
+    setStatus,
+    clear,
+    walk,
+    picked: onPicked,
+  } = options;
   const [help, setHelp] = useState<HelpState | null>(null);
   const [issue, setIssue] = useState<IssueVoucher>({ no: '', year: '', book: '' });
   const [quotation, setQuotation] = useState<{ coBook: string; vchNo: string } | null>(null);
@@ -85,6 +97,7 @@ export function useWholesaleLinks(options: {
       if (isActiveLine(issued[issued.length - 1]!)) issued.push(blankLine());
       return { ...v, issued };
     });
+    onPicked?.(index, line);
   };
 
   async function approvalLines(no: IssueVoucher) {

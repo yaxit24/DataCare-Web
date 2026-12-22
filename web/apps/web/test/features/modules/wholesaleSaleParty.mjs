@@ -144,6 +144,11 @@ export const partyCases = ({ C, open: openScreen, seedTag, sell, voucherOf, load
         // Back in the name box (the desktop's cursor never rests there for a named party; a click puts it there).
         const name = page.getByLabel('Party name', { exact: true });
         await name.click();
+        assert.equal(
+          await name.isEditable(),
+          false,
+          'only the walk-in name is typed (:15740-15752)',
+        );
         await name.press('Enter');
         const focused = await focusedControl(page, 'TagNo Issue line 1');
         return { observation: `focused ${focused}`, expected: { focus: 'TagNo Issue line 1' } };
@@ -159,6 +164,8 @@ export const partyCases = ({ C, open: openScreen, seedTag, sell, voucherOf, load
         const { page } = await open(ctx);
         const response = await sell(page, {
           tag: t.tag,
+          // Only the walk-in's name can be typed (tAcName_GotFocus, TR_WH_SALE.cs:15740-15752, WHS-029).
+          party: 'WALKIN',
           cutFine: t.fine,
           cash: 59540,
           // The bill names its customer differently from the master (a counter bill's typed name).
@@ -171,7 +178,7 @@ export const partyCases = ({ C, open: openScreen, seedTag, sell, voucherOf, load
         const party = page.getByLabel('Party', { exact: true });
         await party.click();
         await party.press('Enter');
-        await focusedControl(page, 'TagNo Issue line 1');
+        await focusedControl(page, 'wholesale-sale-party-name');
         // The code is resolved on Enter: give an overwrite the time it would take, then read the name once.
         await page.waitForTimeout(800);
         const kept = await page.getByLabel('Party name', { exact: true }).inputValue();

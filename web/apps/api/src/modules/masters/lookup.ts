@@ -42,7 +42,16 @@ const SOURCES: Record<
     table: 'ITEM_MAST',
     code: 'IT_CODE',
     name: 'IT_NAME',
-    extra: ['IT_TYPE', 'RATE_TYPE', 'OTH_RATE', 'CON_PRC', 'TAG_TYPE', 'PR_CODE'],
+    extra: [
+      'IT_TYPE',
+      'RATE_TYPE',
+      'OTH_RATE',
+      'CON_PRC',
+      'IT_LBR_RATE',
+      'IT_BAG_WT',
+      'TAG_TYPE',
+      'PR_CODE',
+    ],
   },
   // MS_ITEM.cs:3410 (GrNameL, GrCodeL, TypeL, TradTypeL; ORDER BY GR_NAME).
   groups: {
@@ -260,7 +269,8 @@ async function itemHelpTx(
         ? ` AND i."BULK_SALE"<>'N'`
         : '';
   const rows: any[] = await tx.$queryRawUnsafe(
-    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",i."OTH_RATE",i."CON_PRC",i."TAG_TYPE",i."PR_CODE",
+    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",i."OTH_RATE",i."CON_PRC",i."IT_LBR_RATE",i."IT_BAG_WT",
+            i."TAG_TYPE",i."PR_CODE",
             (SELECT g."GR_NAME" FROM "GROUP_MAST" g
               WHERE g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
               ORDER BY g.row_id LIMIT 1) AS "GR_NAME"
@@ -277,6 +287,8 @@ async function itemHelpTx(
     RATE_TYPE: r.RATE_TYPE,
     OTH_RATE: r.OTH_RATE,
     CON_PRC: r.CON_PRC,
+    IT_LBR_RATE: r.IT_LBR_RATE,
+    IT_BAG_WT: r.IT_BAG_WT,
     TAG_TYPE: r.TAG_TYPE,
     PR_CODE: r.PR_CODE,
     group: text(r.GR_NAME),
@@ -421,7 +433,7 @@ export async function lookupAvailableTags(
                 b."TAG_NO",coalesce(b."VCH_SRNO",0)::float8 AS "VCH_SRNO",b."IT_CODE",i."IT_NAME",
                 coalesce(b."ITM_PCS",0)::float8 AS "ITM_PCS",coalesce(b."ITM_GWT",0)::float8 AS "ITM_GWT",
                 coalesce(b."ITM_OTH_WT",0)::float8 AS "ITM_OTH_WT",coalesce(b."ITM_NWT",0)::float8 AS "ITM_NWT",
-                coalesce(b."ITM_GHT_PRC",0)::float8 AS "ITM_GHT_PRC",
+                coalesce(b."ITM_GHT_PRC",0)::float8 AS "ITM_GHT_PRC",coalesce(b."ITM_GHT_WT",0)::float8 AS "ITM_GHT_WT",
                 coalesce(b."ITM_TOUCH",0)::float8 AS "ITM_TOUCH",
                 coalesce(b."ITM_WEST_PRC",0)::float8 AS "ITM_WEST_PRC",
                 coalesce(b."ITM_FINE",0)::float8 AS "ITM_FINE",b."TBL_CODE",b."DESIGN_NO",b."ITM_SIZE",
@@ -446,7 +458,7 @@ export async function lookupAvailableTags(
          SELECT s."TAG_NO",coalesce(s."VCH_SRNO",0)::float8 AS "VCH_SRNO",NULL::text AS "IT_CODE",
                 NULL::text AS "IT_NAME",coalesce(s."ITM_PCS",0)::float8 AS "ITM_PCS",
                 coalesce(s."ITM_GWT",0)::float8 AS "ITM_GWT",0::float8 AS "ITM_OTH_WT",
-                coalesce(s."ITM_NWT",0)::float8 AS "ITM_NWT",0::float8 AS "ITM_GHT_PRC",
+                coalesce(s."ITM_NWT",0)::float8 AS "ITM_NWT",0::float8 AS "ITM_GHT_PRC",0::float8 AS "ITM_GHT_WT",
                 0::float8 AS "ITM_TOUCH",0::float8 AS "ITM_WEST_PRC",0::float8 AS "ITM_FINE",
                 NULL::text AS "TBL_CODE",s."DESIGN_NO",s."ITM_SIZE",NULL::text AS "KR_NAME",s."PR_CODE",
                 s."LBR_TYPE",coalesce(s."LBR_RATE",0)::float8 AS "LBR_RATE",
@@ -479,7 +491,7 @@ export async function lookupAvailableTags(
       .map((row) => text(row.sort_key));
     const richRows: Record<string, unknown>[] = sourceIds.length
       ? await tx.$queryRawUnsafe(
-          `SELECT b.row_id::text source_id,b."LOT_NO",b."ITM_COLOR",
+          `SELECT b.row_id::text source_id,b."LOT_NO",b."ITM_COLOR",b."ITM_STYLE",
                   coalesce(b."TAG_COST",0)::float8 "TAG_COST",b."HM_ID",b."HM_ID2",b."HM_ID3",b."HM_ID4",
                   coalesce(b."HM_ID_WT",0)::float8 "HM_ID_WT",coalesce(b."HM_ID2_WT",0)::float8 "HM_ID2_WT",
                   coalesce(b."HM_ID3_WT",0)::float8 "HM_ID3_WT",coalesce(b."HM_ID4_WT",0)::float8 "HM_ID4_WT",

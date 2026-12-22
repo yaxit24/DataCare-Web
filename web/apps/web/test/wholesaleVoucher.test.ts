@@ -12,9 +12,6 @@ import {
   fineRateCaption,
   formatKasar,
   isActiveLine,
-  lineFromTag,
-  pickedTagLine,
-  lineWithItem,
   linePayload,
   previewVoucher,
   seededWestPct,
@@ -28,6 +25,7 @@ import {
   type VoucherLine,
   type VoucherState,
 } from '../lib/wholesaleVoucher';
+import { lineFromTag, lineWithItem, pickedTagLine } from '../lib/wholesalePicks';
 import { approvalImportLines, lineFromApproval } from '../lib/wholesaleLinks';
 
 /**
@@ -341,8 +339,8 @@ describe('payload: what the screen sends is what it shows', () => {
   it('labels the band as the desktop does: Received is SL_* (pay), Payment is PR_* (receivedPay)', () => {
     const state: VoucherState = {
       ...withLines([typed({ itCode: 'LR916', netWt: '10', touch: '91.6', rate: '6000' })]),
-      receivedTender: { cheque: '1000', card: '', cash: '3517', kasar: '0.25' },
-      paymentTender: { cheque: '', card: '', cash: '100', kasar: '' },
+      receivedTender: { cheque: '1000', card: '', advance: '', cash: '3517', kasar: '0.25' },
+      paymentTender: { cheque: '', card: '', advance: '', cash: '100', kasar: '' },
       bankAc: '00012',
       chqNo: '445566',
       cardAc: '',
@@ -388,7 +386,7 @@ describe('preview: the API test’s desktop figures, reproduced on screen', () =
   it('V2 034/5: 24.000 received and 0.541 cut at 6500 derive Ac Amt Dr 3517, settled in cash', () => {
     const state: VoucherState = {
       ...withLines([], [typed({ itCode: '999', grossWt: '24', touch: '100' })]),
-      receivedTender: { cheque: '', card: '', cash: '3517', kasar: '' },
+      receivedTender: { cheque: '', card: '', advance: '', cash: '3517', kasar: '' },
     };
     state.header = { ...state.header, fineRate: '6500', settleCrFine: '0.541' };
     const { settlement, band, received } = previewVoucher(state, desktop);
@@ -606,7 +604,15 @@ describe('WP-30: fine kasar and the item-detail rows', () => {
     expect(
       (linePayload({ ...blankLine(), itCode: 'PLN', explicit: true }, 'issue') as any).details,
     ).toEqual([]);
-    expect((linePayload({ ...line, tagNo: 'T1' }, 'issue') as any).details).toBeUndefined();
+    // A tag's own rows are only shown; typed over, they are the line's (TR_WH_SALE.cs:7744-7959, :11264-11286).
+    const tagged = { ...line, tagNo: 'T1' };
+    expect((linePayload(tagged, 'issue') as any).details).toBeUndefined();
+    expect((linePayload({ ...tagged, detailsTyped: true }, 'issue') as any).details).toHaveLength(
+      1,
+    );
+    expect(
+      (linePayload({ ...tagged, details: [], detailsTyped: true }, 'issue') as any).details,
+    ).toEqual([]);
   });
 
   it('reopen puts the stored rows, the kasar and the version back on screen', () => {
@@ -696,7 +702,7 @@ describe('WP-30: fine kasar and the item-detail rows', () => {
         krFine: 9.457,
       });
       // The API answers the five hidden or shown (the import walks no row); a row without a value (null) sends nothing,
-      // so the server keeps its default.
+      // so the server keeps its default. BagWt and Lbr% are cells of the grid: blank saves Val("") = 0 (:13095, :13111).
       const [hidden] = approvalImportLines([
         {
           ...approvalLine,
@@ -708,7 +714,7 @@ describe('WP-30: fine kasar and the item-detail rows', () => {
         },
       ]);
       const sent = linePayload(hidden!, 'issue') as Record<string, unknown>;
-      expect([sent.bagWt, sent.lbrPrc, sent.krTouch]).toEqual([undefined, undefined, 92.35]);
+      expect([sent.bagWt, sent.lbrPrc, sent.krTouch]).toEqual([0, 0, 92.35]);
       // DISPLAY_DATA (:12467, :12515-12520) puts them back; an unchanged save sends them again.
       const reopened = voucherFromSaved({
         lines: [

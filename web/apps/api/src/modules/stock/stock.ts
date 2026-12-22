@@ -103,11 +103,12 @@ async function availableBarTags(tx: any, key: TagKey): Promise<Record<string, un
     // BAR_DETL row of that instance (:10633), which is what `DISTINCT ON … ORDER BY row_id` keeps.
     `SELECT DISTINCT ON (coalesce(b."VCH_SRNO",0),coalesce(b."IT_CODE"::text,''))
             b."CO_CODE",b."LC_CODE",b."TAG_NO",b."VCH_SRNO",b."IT_CODE",
-            b."ITM_PCS",b."ITM_GWT",b."ITM_OTH_WT",b."ITM_NWT",b."ITM_GHT_PRC",b."ITM_TOUCH",
+            b."ITM_PCS",b."ITM_GWT",b."ITM_OTH_WT",b."ITM_NWT",b."ITM_GHT_PRC",b."ITM_GHT_WT",b."ITM_TOUCH",
             b."ITM_WEST_PRC",b."ITM_FINE",b."TBL_CODE",b."KR_NET_WT",b."KR_TOUCH",b."KR_FINE",
             b."DESIGN_NO",b."ITM_SIZE",b."HM_ID",b."HM_ID_WT",b."KR_NAME",b."PR_CODE",
             b."LBR_TYPE",b."LBR_RATE",b."LBR_AMT",b."OTH_AMT",b."ITM_RATE",b."ITM_MRP",
-            b."KR_COST",b."RATE_TYPE"
+            b."KR_COST",b."RATE_TYPE",b."ITM_STYLE",b."ITM_COLOR",b."BAG_WT",b."LBR_PRC",b."DESIGN_IMG_ID",
+            b."HM_ID2",b."HM_ID2_WT",b."HM_ID3",b."HM_ID3_WT",b."HM_ID4",b."HM_ID4_WT"
        FROM "BAR_DETL" b
       WHERE ${filters.join(' AND ')}
         AND coalesce((

@@ -5,6 +5,7 @@ import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.m
 import { pick, value } from '../fixtures/pickers.mjs';
 import { partyCases } from './wholesaleSaleParty.mjs';
 import { headerCases } from './wholesaleSaleHeader.mjs';
+import { cellCases } from './wholesaleSaleCells.mjs';
 import { zoomCases } from './wholesaleSaleZoom.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
@@ -3037,7 +3038,7 @@ export const wholesaleSale = {
       'entry.detail-grid-defaults',
       'T01',
       'read-only',
-      'MSG_IDTL is hidden until an issue line asks for it and carries the desktop captions (TR_WH_SALE.cs:4899-4903, :7115-7286); a tagged line has none',
+      'MSG_IDTL is hidden until an issue line asks for it and carries the desktop captions (TR_WH_SALE.cs:4899-4903, :7115-7286)',
       async (ctx) => {
         const { page } = await open(ctx);
         const button = page.getByRole('button', { name: 'Item detail Issue line 1', exact: true });
@@ -3979,6 +3980,7 @@ export const wholesaleSale = {
     ...linkCases,
     ...partyCases({ C, open, seedTag, sell, voucherOf, load, header }),
     ...headerCases({ C, open, seedTag, sell, voucherOf }),
+    ...cellCases({ C, open, seedTag, sell, save, voucherOf, load, legs, day: DAY }),
     ...zoomCases({ C, open, seedTag, sell, voucherOf, BOOK }),
   ],
 };

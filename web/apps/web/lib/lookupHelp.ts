@@ -235,6 +235,14 @@ const BY_PATH: Record<string, Spec> = {
   },
   // TR_SALE.cs:17695-17740 (B142).
   [SALE_PARTY_PATH]: SALE_PARTY,
+  // The settlement account boxes limited to their account groups (TR_WH_SALE.cs:16211-16275): AcNameL 400, AcCodeL 100.
+  '/lookup/accounts': {
+    title: 'Account',
+    columns: [
+      ['name', 'AcNameL', 400],
+      ['code', 'AcCodeL', 100],
+    ],
+  },
   // TR_SALE_RTN.cs:8338-8357: the voucher item help without the BULK_SALE 'N' items.
   '/lookup/items?form=return-given': BY_ENTITY.items!,
   // TR_SALE_RTN.cs:16011-16035: the Sales Return's cheque and card accounts.
