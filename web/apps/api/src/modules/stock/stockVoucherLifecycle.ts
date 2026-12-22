@@ -1,6 +1,13 @@
 import { round, toIsoDate } from '@datacare/core';
 import { assertTagOpeningSaveTx } from '../shared/saveGuards.js';
-import { tagKarigarLineColumns } from './tagKarigarLine.js';
+import { postTagOpeningExtrasTx } from './tagOpeningPostings.js';
+import {
+  isWrittenTagLine,
+  savedTagRowsTx,
+  tagOpeningLineView,
+  tagOpeningRows,
+  type SavedTagRow,
+} from './tagOpeningRows.js';
 import {
   afterTagOpeningSaveTx,
   auditDeletedVoucherTx,
@@ -18,16 +25,12 @@ import {
   deleteTagOpeningOwnedRows,
   TAG_OPENING_VERSION_TABLES,
   tagOpeningVersionTx,
-  withLotKarigarFill,
 } from './tagOpeningLifecycle.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
-import { readTagStonesTx, tagStoneItemCodes, tagStoneRows } from './tagOpeningStones.js';
-import {
-  persistedTagIdentitiesTx,
-  tagIdentitiesTx,
-  tagIdentityColumns,
-  type PersistedTagIdentity,
-} from './tagOpeningNumbers.js';
+import { readTagStonesTx, tagStoneItemCodes } from './tagOpeningStones.js';
+import { tagIdentitiesTx } from './tagOpeningNumbers.js';
+import { lotSourceTx, tagsIssuedTx } from './tagOpeningHelps.js';
+import { deleteFactsTx } from '../finance/cashBankLock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessToday } from '../shared/businessClock.js';
 import { assertPeriodOpen, insertRowTx, postVoucherTx } from '../posting/posting.js';
@@ -109,7 +112,14 @@ export interface ItemLotInput {
 type CompleteScope = VoucherScope & { coYear: string; coBook: string };
 type Kind = 'tag-opening' | 'item-opening' | 'item-lot';
 /** The configured book: its name, its short name (VCH_TYPE) and its desktop family (BOOK_DATA.MAIN_BOOK). */
-type BookPolicy = { bookName: string; vchType: string; mainBook: string };
+type BookPolicy = {
+  bookName: string;
+  vchType: string;
+  mainBook: string;
+  /** BOOK_DATA.BOOK_INOUT and DATA_TYPE, which the stock item's out row and the lot rows carry. */
+  inOut: string;
+  dataType: string;
+};
 /** Only Tag Entry (MDI_FORM.cs:8574-8584 CurBookHelp("TAG GEN")): tags made out of a loose stock item. */
 const TAG_GEN = 'TAG GEN';
 type WriteContext = {
@@ -117,8 +127,11 @@ type WriteContext = {
   hiddenVoucherNo: string;
   mainUser: string;
   persistedClock?: unknown;
-  persistedTagSrnos?: Map<string, number>;
-  persistedTagIdentities?: Map<string, PersistedTagIdentity>;
+  /** The tag rows an edit replaces: each written row starts from the one it had (TOP-072). */
+  savedTagRows?: SavedTagRow[];
+  /** BAR_DATA columns the form does not own, or that keep their saved value (LOT_NO, DATA_TRFR, the renumber links). */
+  headerCarry?: Record<string, unknown>;
+  lotNo?: string;
   /** BAR_DATA.EMP_CODE / VCH_DESC (TR_TAG_OPBL.cs:10893-10894): the employee box and the narration. */
   empCode?: string;
   vchDesc?: string;
@@ -166,7 +179,7 @@ function params(scope: CompleteScope, voucherNo: string): unknown[] {
 async function resolveBookTx(tx: any, scope: CompleteScope, kind: Kind): Promise<BookPolicy> {
   const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `WITH candidates AS (
-       SELECT "BOOK_NAME","BOOK_SNAME","MAIN_BOOK",row_id,
+       SELECT "BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","DATA_TYPE",row_id,
               CASE WHEN "LC_CODE"=$4 THEN 0 ELSE 1 END AS priority
          FROM "BOOK_DATA"
         WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "CO_BOOK"=$3
@@ -191,6 +204,8 @@ async function resolveBookTx(tx: any, scope: CompleteScope, kind: Kind): Promise
     bookName: text(row.BOOK_NAME),
     vchType: text(row.BOOK_SNAME) || scope.coBook,
     mainBook: text(row.MAIN_BOOK).toUpperCase(),
+    inOut: text(row.BOOK_INOUT).toUpperCase() || 'I',
+    dataType: text(row.DATA_TYPE) || 'A',
   };
 }
 
@@ -233,7 +248,17 @@ async function headerTx(
       table: 'BAR_DATA',
       scope,
       voucherNo,
-      extraColumns: ['STK_IT_CODE', 'AC_CODE', 'EMP_CODE', 'VCH_DESC'],
+      extraColumns: [
+        'STK_IT_CODE',
+        'AC_CODE',
+        'EMP_CODE',
+        'VCH_DESC',
+        'LOT_NO',
+        'CUST_AC',
+        'OLD_VCH_NO',
+        'NEW_VCH_NO',
+        'DATA_TRFR',
+      ],
     });
   } catch (error) {
     if (error instanceof Error && error.name === 'PersistedVoucherNotFoundError') {
@@ -269,7 +294,9 @@ async function insertIdentityTx(
   date: Date,
   input: { stockItCode?: string; acCode?: string },
   ctx: WriteContext,
-): Promise<void> {
+): Promise<Date> {
+  // One time for the header and every row, as the desktop's mTime box (NextDm TR_TAG_OPBL.cs:10695, :10890).
+  const stamp = voucherTimestamp(date, ctx.persistedClock);
   // Desktop hidden numbering is TEMP_BOOK_DATA MAX(VCH_NO)+1 by company/location/book, without year:
   // TR_TAG_OPBL.cs:10360-10370 and TR_ITM_LOT.cs:3552-3562.
   await insertRowTx(tx, 'TEMP_BOOK_DATA', scope.tenantId, {
@@ -284,7 +311,7 @@ async function insertIdentityTx(
   await insertRowTx(tx, 'BAR_DATA', scope.tenantId, {
     ...voucherKey(scope, ctx.voucherNo),
     VCH_DATE: date,
-    VCH_TIME: voucherTimestamp(date, ctx.persistedClock),
+    VCH_TIME: stamp,
     STK_IT_CODE: text(input.stockItCode) || null,
     AC_CODE: text(input.acCode) || null,
     EMP_CODE: ctx.empCode || null,
@@ -295,7 +322,10 @@ async function insertIdentityTx(
     DATA_TRFR: 'N',
     USER_UPDATE: 'N',
     USER_DELETE: 'N',
+    ...ctx.headerCarry,
+    ...(ctx.lotNo === undefined ? {} : { LOT_NO: ctx.lotNo.slice(0, 15) }),
   });
+  return stamp;
 }
 
 async function assertTagOpeningUnconsumedTx(
@@ -504,14 +534,6 @@ function itemLotBalanceLines(lines: ItemLotLine[], voucherNo: string): BalanceLi
   }));
 }
 
-/**
- * The tag's counter code. The desktop counter cell (mSG column 6) is a 3-character entry box
- * (TR_TAG_OPBL.cs:5712-5714, TEXT_ENTRY.MaxLength = 3) whose text BtnSave_Click writes as is (:10957), so
- * the code never exceeds BAR_DETL.TBL_CODE varchar(3); a line without one takes the grid's '001'.
- */
-const counterOf = (line: TagOpeningLine): string =>
-  line.tblCode == null ? '001' : text(line.tblCode).slice(0, 3);
-
 async function writeTagOpeningTx(
   tx: any,
   input: TagOpeningInput,
@@ -545,8 +567,13 @@ async function writeTagOpeningTx(
   assertMfgLinksUnique(input.lines, (m) => new StockVoucherValidationError(m)); // :8196; a tag typed twice is :8450
   if (duplicateTag) throw new StockVoucherValidationError(DESKTOP_MESSAGES.TAG_DUPLICATE);
   // B124: product, tag type, rate type and the product/type serial (TR_TAG_OPBL.cs:8153-8157, :9696-9785).
-  const identities = await tagIdentitiesTx(tx, scope, input.lines, ctx, () =>
-    nextTagNoTx(tx, scope),
+  const identities = await tagIdentitiesTx(
+    tx,
+    scope,
+    input.lines,
+    ctx.savedTagRows ?? [],
+    () => nextTagNoTx(tx, scope),
+    stockError,
   );
   const duplicate = identities.find(
     (identity, index) =>
@@ -562,205 +589,29 @@ async function writeTagOpeningTx(
   const stockItCode = tagGen ? text(input.stockItCode) : '';
   if (tagGen && !stockItCode)
     throw new StockVoucherValidationError(DESKTOP_MESSAGES.TAG_GEN_STOCK_ITEM_REQUIRED);
-  await insertIdentityTx(tx, scope, policy, date, { stockItCode }, ctx);
-  const stamp = voucherTimestamp(date, ctx.persistedClock);
-  const fineOf = (line: TagOpeningLine): number =>
-    line.fineWt != null ? n(line.fineWt) : fineFor('tagOpening', line);
-  // The karigar weight block as BtnSave_Click writes it (TR_TAG_OPBL.cs:10975-11022, N204).
-  // The lot header's karigar fill runs before the block is worked out (TR_TAG_OPBL.cs:10990-10996); it
-  // changes only karigar values, one filled line per input line.
-  const karigar = withLotKarigarFill(input).map((line) =>
-    tagKarigarLineColumns(line, fineOf(line)),
-  );
-  const details = lines.map((line, index) => ({
-    ...key,
-    SR_NO: index + 1,
-    OLD_SRNO: index + 1,
-    VCH_DATE: date,
-    STK_DATE: date.toISOString().slice(0, 10),
-    VCH_TIME: stamp,
-    VCH_TYPE: policy.vchType,
-    BOOK_NAME: policy.bookName.slice(0, 20),
-    INOUT_TYPE: 'I',
-    ENTRY_TYPE: 'O',
-    TBL_CODE: counterOf(line), // mSG[i,6] :10957, a 3-character cell (:5712-5714)
-    TAG_NO: identities[index]!.tagNo,
-    VCH_SRNO: identities[index]!.vchSrno,
-    IT_CODE: text(line.itCode),
-    IT_TYPE: types.get(text(line.itCode)) || null,
-    ...tagIdentityColumns(identities[index]!),
-    ITM_PCS: n(line.pcs),
-    ITM_GWT: n(line.grossWt),
-    ITM_NWT: n(line.netWt),
-    ITM_TOUCH: n(line.touch),
-    ITM_GHT_WT: n(line.ghtWt),
-    ITM_WEST_PRC: n(line.westPct),
-    ITM_FINE: fineOf(line),
-    ITM_RATE: n(line.rate),
-    ITM_MRP: n(line.mrp),
-    DESIGN_NO: text(line.designNo) || null,
-    ITM_SIZE: text(line.itmSize) || null,
-    ITM_OTH_WT: n(line.lessWt),
-    LBR_PRC: n(line.lbrPct),
-    LBR_TYPE: text(line.lbrType) || null,
-    LBR_RATE: n(line.lbrRate),
-    LBR_AMT: n(line.lbrAmt),
-    OTH_AMT: n(line.othAmt),
-    TAG_COST: n(line.tagCost),
-    HD_VCH_NO: ctx.hiddenVoucherNo,
-    MAIN_USER: ctx.mainUser || null,
-    DATA_TRFR: 'N',
-    DATA_TYPE: 'A',
-    // Desktop BAR_DETL columns from the tag grid (TR_TAG_OPBL.cs:9294-9400, 10925-11130).
-    // A blank grid cell persists as '' / 0 on the desktop, so the same defaults apply here.
-    ITM_STYLE: text(line.itmStyle).slice(0, 20) || null, // mSG[L,8]  :9317
-    ITM_COLOR: text(line.itmColor).slice(0, 15) || null, // mSG[i,9]  :10967
-    ITM_MARGIN: n(line.itmMargin), // mSG[L,49] :9348
-    LBR_CODE: text(line.lbrCode).slice(0, 4) || null, // mSG[i,24] :11028
-    SL_TYPE: text(line.slType).slice(0, 1) || null, // mSG[i,38] :11038
-    EMP_ISU: text(line.empIsu).slice(0, 1) || null, // mSG[i,100]:11111
-    DESIGN_IMG_ID: text(line.designImageId).slice(0, 50) || null, // mSG[i,101]:11112
-    MAIN_MARGIN_PRC: n(line.mainMarginPct), // mSG[i,47] :11060
-    MAIN_MRP: n(line.mainMrp), // mSG[i,48] :11061
-    HM_ID2: text(line.hallmarkId2).slice(0, 10) || null, // mSG[L,82] :9376
-    HM_ID3: text(line.hallmarkId3).slice(0, 10) || null, // mSG[L,83] :9377
-    HM_ID4: text(line.hallmarkId4).slice(0, 10) || null, // mSG[L,84] :9378
-    HM_ID_WT: n(line.hallmarkIdWt), // mSG[L,85] :9379
-    HM_ID2_WT: n(line.hallmarkId2Wt), // mSG[L,86] :9380
-    HM_ID3_WT: n(line.hallmarkId3Wt), // mSG[L,87] :9381
-    HM_ID4_WT: n(line.hallmarkId4Wt), // mSG[L,88] :9382
-    ...karigar[index]!.detail, // mSG 17-23 :10975-11022
-    KR_LBR_RATE: n(line.karigarLbrRate), // mSG[L,35] :9341
-    KR_LBR_AMT: n(line.karigarLbrAmt), // mSG[L,36] :9342
-    KR_OTH_AMT: n(line.karigarOthAmt), // mSG[L,37] :9343
-    KR_OTH_RATE: n(line.karigarOthRate), // mSG[i,39] :11039
-    KR_OTH_FINE: n(line.karigarOthFine), // mSG[i,40] :11040
-    KR_TOT_FINE: n(line.karigarTotFine), // mSG[i,41] :11041
-    KR_GWT_TOUCH: n(line.karigarGwtTouch), // mSG[i,42] :11042
-    KR_COST: n(line.karigarCost), // mSG[L,45] :9344
-    KR_NAME: text(line.karigarName).slice(0, 5) || null, // mSG[L,53] :9351
-    KR_WAX_WT: n(line.karigarWaxWt), // mSG[i,60] :11110
-    JDT_JDT_WT: n(line.jdtJdtWt), // mSG[i,54] :11104
-    JDT_GHT_WT: n(line.jdtGhtWt), // mSG[i,55] :11105
-    JDT_KUN_WT: n(line.jdtKunWt), // mSG[i,56] :11106
-    JDT_KUN_TOUCH: n(line.jdtKunTouch), // mSG[i,57] :11107
-    JDT_KUN_NET: n(line.jdtKunNet), // mSG[i,58] :11108
-    JDT_WAX_WT: n(line.jdtWaxWt), // mSG[i,59] :11109
-    ORD_NO: text(line.ordNo).slice(0, 10) || null, // mSG[i,4]  :11097
-    ORD_SRNO: n(line.ordSrno), // mSG[i,90] :11098
-    ORD_YRCD: text(line.ordYrcd).slice(0, 9) || null, // mSG[i,91] :11099
-    ORD_DBCD: text(line.ordDbcd).slice(0, 3) || null, // mSG[i,92] :11100
-    ORD_AC: text(line.ordAc).slice(0, 10) || null, // mSG[i,94] :11101
-    ORD_LC_CODE: text(line.ordLcCode).slice(0, 2) || null, // mSG[i,95] :11102
-    SF_NO: text(line.sfNo).slice(0, 15) || null, // mSG[i,97] :11103
-    MFG_NO: text(line.mfgNo).slice(0, 10) || null, // mSG[i,2]  :11116
-    MFG_YRCD: text(line.mfgYrcd).slice(0, 10) || null, // mSG[i,103]:11123
-    MFG_DBCD: text(line.mfgDbcd).slice(0, 3) || null, // mSG[i,104]:11124
-    MFG_SRNO: n(line.mfgSrno), // mSG[i,106]:11125
-  }));
-  // B112 / G103: BAR_IDTL holds only the operator's stone/component rows (MSG_IDTL), one per row with a non-zero Pcs,
-  // Weight, KrWt or NetAmt (TR_TAG_OPBL.cs:11188-11287), ISR_NO counting from 1 under each tag; a blank grid writes
-  // none. The tag's own item is never copied into it.
-  const itemDetails = tagStoneRows(
-    lines,
-    {
-      ...key,
-      VCH_DATE: date,
-      VCH_TYPE: policy.vchType,
-      BOOK_NAME: policy.bookName.slice(0, 20),
-      INOUT_TYPE: 'I',
-      ENTRY_TYPE: 'O',
-    },
-    identities,
-    types,
-    ctx.mainUser,
-  );
-  // The stock rows of Ac_Stock.Tag_Opbl_Stk (Ac_Stock.cs:22-36): an opening book's tag is a purchase-in ('P', VCH_TYPE
-  // 'TAGOP', BOOK_NAME 'TAG OPBL'); an Only Tag Entry tag is an issue-in ('I', the book's short name and family), and
-  // the stock item it was made from goes out once, by the voucher's totals ('O', '-', TAG_NO 'N'). A tag row's quantity
-  // is always 1, and the row carries the tag's karigar weight block (Ac_Stock.cs:28), karigar costing and design.
-  const sum = (pick: (line: TagOpeningLine) => number) =>
-    lines.reduce((total, line) => total + pick(line), 0);
-  const tagStock = lines.map((line, index) => ({
-    ...key,
-    SR_NO: index + 1,
-    VCH_DATE: date,
-    STK_DATE: date.toISOString().slice(0, 10),
-    VCH_TYPE: tagGen ? policy.vchType : 'TAGOP',
-    BOOK_NAME: tagGen ? TAG_GEN : 'TAG OPBL',
-    AC_CODE: '',
-    TBL_CODE: counterOf(line),
-    IT_CODE: text(line.itCode),
-    TAG_NO: identities[index]!.tagNo,
-    VCH_SRNO: identities[index]!.vchSrno,
-    TR_TYPE: tagGen ? 'I' : 'P',
-    ITM_SIGN: '+',
-    ITM_QTY: 1,
-    ITM_PCS: n(line.pcs) || 1,
-    ITM_GWT: n(line.grossWt),
-    ITM_NWT: n(line.netWt),
-    ITM_TOUCH: n(line.touch),
-    ITM_WEST: n(line.westPct),
-    ITM_FINE: fineOf(line),
-    ITM_RATE: n(line.rate),
-    LBR_RATE: n(line.lbrRate),
-    LBR_AMT: n(line.lbrAmt),
-    OTH_AMT: n(line.othAmt),
-    ITM_MRP: n(line.mrp),
-    NET_AMT: 0,
-    ...karigar[index]!.stock,
-    KR_LBR_AMT: n(line.karigarLbrAmt),
-    KR_OTH_AMT: n(line.karigarOthAmt),
-    KR_COST: n(line.karigarCost),
-    ENTRY_TIME: stamp,
-    MAIN_USER: ctx.mainUser || null,
-    DATA_TYPE: 'A',
-    DESIGN_NO: text(line.designNo),
-    ITM_SIZE: text(line.itmSize),
-  }));
-  const relief = tagGen
-    ? [
-        {
-          ...key,
-          SR_NO: 0,
-          VCH_DATE: date,
-          STK_DATE: date.toISOString().slice(0, 10),
-          VCH_TYPE: policy.vchType,
-          BOOK_NAME: TAG_GEN,
-          AC_CODE: '',
-          IT_CODE: stockItCode,
-          TAG_NO: 'N',
-          VCH_SRNO: 0,
-          TR_TYPE: 'O',
-          ITM_SIGN: '-',
-          ITM_QTY: 1,
-          ITM_PCS: sum((line) => n(line.pcs) || 1),
-          ITM_GWT: round(
-            sum((line) => n(line.grossWt)),
-            3,
-          ),
-          ITM_NWT: round(
-            sum((line) => n(line.netWt)),
-            3,
-          ),
-          ITM_FINE: round(
-            sum((line) => fineOf(line)),
-            3,
-          ),
-          ENTRY_TIME: stamp,
-          MAIN_USER: ctx.mainUser || null,
-          DATA_TYPE: 'A',
-        },
-      ]
-    : [];
+  const stamp = await insertIdentityTx(tx, scope, policy, date, { stockItCode }, ctx);
+  const { details, itemDetails, stock } = tagOpeningRows({ ...input, lines }, identities, types, {
+    key,
+    date,
+    stamp,
+    voucherType: policy.vchType,
+    mainBook: policy.mainBook || policy.bookName,
+    bookDataType: policy.dataType,
+    hiddenVoucherNo: ctx.hiddenVoucherNo,
+    mainUser: ctx.mainUser,
+    lotNo: ctx.lotNo ?? '',
+    stockItCode,
+    tagGen,
+  });
   await postVoucherTx(tx, scope.tenantId, {
     ledger: { table: 'AC_DATA', lines: [] },
     writes: [
       { table: 'BAR_DETL', rows: details },
       { table: 'BAR_IDTL', rows: itemDetails },
-      { table: 'MAIN_STOCK', rows: [...tagStock, ...relief] },
+      { table: 'MAIN_STOCK', rows: stock },
     ],
   });
+  await postTagOpeningExtrasTx(tx, scope, ctx.voucherNo, policy);
   await afterTagOpeningSaveTx(tx, scope, ctx.voucherNo, details); // B235 SRNO_MAST, :11312 TAG_GEN
   return {
     vchNo: Number(ctx.voucherNo),
@@ -958,9 +809,16 @@ async function createContextTx(
   };
 }
 
-export async function tagOpening(prisma: any, input: TagOpeningInput) {
-  completeScope(input.scope);
-  const scope = input.scope;
+/** TOP-068: the rows the save writes; an item with no weight, labour, other amount or MRP makes no tag. */
+const writtenLines = (input: TagOpeningInput): TagOpeningInput => ({
+  ...input,
+  lines: (input.lines ?? []).filter(isWrittenTagLine),
+});
+
+export async function tagOpening(prisma: any, request: TagOpeningInput) {
+  completeScope(request.scope);
+  const input = writtenLines(request);
+  const scope = request.scope;
   const requested = businessDate(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const policy = await resolveBookTx(tx, scope, 'tag-opening');
@@ -981,6 +839,7 @@ export async function tagOpening(prisma: any, input: TagOpeningInput) {
     const result = await writeTagOpeningTx(tx, input, policy, requested.date, {
       ...context,
       voucherNo: typed.voucherNo,
+      lotNo: text(input.lotNo),
       ...header,
     });
     // N51 (D17): the token a reopen hands back for PUT/DELETE as expectedVersion.
@@ -1047,7 +906,7 @@ async function getHeaderAndRows(
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     await resolveBookTx(tx, scope, kind);
     const headers: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME","HD_VCH_NO","MAIN_USER","STK_IT_CODE","AC_CODE","EMP_CODE","VCH_DESC"
+      `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME","HD_VCH_NO","MAIN_USER","STK_IT_CODE","AC_CODE","EMP_CODE","VCH_DESC","LOT_NO","USER_DELETE"
          FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
           AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`,
       ...params(scope, voucherNo),
@@ -1086,33 +945,22 @@ export async function getTagOpening(
     requestedVoucherNo,
     'tag-opening',
     'BAR_DETL',
-    // P0-06: this list must stay SYMMETRICAL with the fields `writeTagOpeningTx` accepts.
-    //
-    // It previously selected 22 of the 65 line fields the create path writes. Because `editTagOpening`
-    // deletes the whole write set and rebuilds it from its input, reopening a tag and saving it unchanged
-    // silently WIPED the other 43 — every hallmark id and weight, the whole karigar cost block, the JDT
-    // weights, and the order and manufacturing links. Nothing failed; the columns simply came back empty.
-    //
-    // The round-trip is asserted in `tagOpeningRoundTrip.db.test.ts`, which fails if this list and the
-    // writer ever drift apart again.
-    '"SR_NO","TAG_NO","VCH_SRNO","IT_CODE","TBL_CODE","DESIGN_NO","ITM_SIZE","ITM_PCS","ITM_GWT",' +
-      '"ITM_OTH_WT","ITM_NWT","ITM_GHT_WT","ITM_TOUCH","ITM_WEST_PRC","ITM_FINE","ITM_RATE","ITM_MRP",' +
-      '"LBR_PRC","LBR_TYPE","LBR_RATE","LBR_AMT","OTH_AMT","TAG_COST",' +
-      '"ITM_STYLE","ITM_COLOR","ITM_MARGIN","LBR_CODE","SL_TYPE","EMP_ISU","DESIGN_IMG_ID",' +
-      '"MAIN_MARGIN_PRC","MAIN_MRP",' +
-      '"HM_ID2","HM_ID3","HM_ID4","HM_ID_WT","HM_ID2_WT","HM_ID3_WT","HM_ID4_WT",' +
-      '"KR_OTH_WT","KR_NET_WT","KR_GHT_PRC","KR_GHT_WT","KR_TOUCH","KR_WEST_PRC","KR_FINE",' +
-      '"KR_LBR_RATE","KR_LBR_AMT","KR_OTH_AMT","KR_OTH_RATE","KR_OTH_FINE","KR_TOT_FINE",' +
-      '"KR_GWT_TOUCH","KR_COST","KR_NAME","KR_WAX_WT",' +
-      '"JDT_JDT_WT","JDT_GHT_WT","JDT_KUN_WT","JDT_KUN_TOUCH","JDT_KUN_NET","JDT_WAX_WT",' +
-      '"ORD_NO","ORD_SRNO","ORD_YRCD","ORD_DBCD","ORD_AC","ORD_LC_CODE","SF_NO",' +
-      '"MFG_NO","MFG_YRCD","MFG_DBCD","MFG_SRNO"',
+    '*',
     // N51 (D17): the write set's token, handed back for PUT/DELETE as expectedVersion.
     TAG_OPENING_VERSION_TABLES,
   );
-  // G103: the stone rows of each tag, read back with the voucher so an unchanged save keeps them.
-  const stones = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
-    readTagStonesTx(tx, params(scope as CompleteScope, voucherNo)),
+  // G103: the stone rows of each tag, read back with the voucher so an unchanged save keeps them; and what Delete checks
+  // before it asks, and the lot's touch (TOP-083, OTE-008).
+  const { stones, ...read } = await withTxBudget(
+    prisma,
+    scope.tenantId,
+    'read',
+    async (tx: any) => ({
+      stones: await readTagStonesTx(tx, params(scope as CompleteScope, voucherNo)),
+      ...(await deleteFactsTx(tx, scope, [header])),
+      sold: await tagsIssuedTx(tx, params(scope as CompleteScope, voucherNo)),
+      lotSource: await lotSourceTx(tx, scope, text(header.LOT_NO)),
+    }),
   );
   return {
     voucherNo,
@@ -1123,85 +971,12 @@ export async function getTagOpening(
     stockItCode: text(header.STK_IT_CODE),
     empCode: text(header.EMP_CODE),
     vchDesc: text(header.VCH_DESC),
+    lotNo: text(header.LOT_NO),
+    ...read,
     lines: rows.map((row) => ({
-      srNo: n(row.SR_NO),
-      stones: stones.get(n(row.SR_NO)) ?? [],
-      tagNo: text(row.TAG_NO),
-      vchSrno: n(row.VCH_SRNO),
-      itCode: text(row.IT_CODE),
-      tblCode: text(row.TBL_CODE),
-      designNo: text(row.DESIGN_NO),
-      itmSize: text(row.ITM_SIZE),
-      pcs: n(row.ITM_PCS),
-      grossWt: n(row.ITM_GWT),
-      lessWt: n(row.ITM_OTH_WT),
-      netWt: n(row.ITM_NWT),
-      ghtWt: n(row.ITM_GHT_WT),
-      touch: n(row.ITM_TOUCH),
-      westPct: n(row.ITM_WEST_PRC),
-      fineWt: n(row.ITM_FINE),
-      rate: n(row.ITM_RATE),
-      mrp: n(row.ITM_MRP),
-      lbrPct: n(row.LBR_PRC),
-      lbrType: text(row.LBR_TYPE),
-      lbrRate: n(row.LBR_RATE),
-      lbrAmt: n(row.LBR_AMT),
-      othAmt: n(row.OTH_AMT),
-      tagCost: n(row.TAG_COST),
-      // The rich desktop grid, restored. Order follows the writer so the two can be read side by side.
-      itmStyle: text(row.ITM_STYLE),
-      itmColor: text(row.ITM_COLOR),
-      itmMargin: n(row.ITM_MARGIN),
-      lbrCode: text(row.LBR_CODE),
-      slType: text(row.SL_TYPE),
-      empIsu: text(row.EMP_ISU),
-      designImageId: text(row.DESIGN_IMG_ID),
-      mainMarginPct: n(row.MAIN_MARGIN_PRC),
-      mainMrp: n(row.MAIN_MRP),
-      // Hallmark ids are TEXT on both sides. The desktop's HUID is alphanumeric, so reading them as numbers
-      // would corrupt every id containing a letter — P0-06 records the page doing exactly that.
-      hallmarkId2: text(row.HM_ID2),
-      hallmarkId3: text(row.HM_ID3),
-      hallmarkId4: text(row.HM_ID4),
-      hallmarkIdWt: n(row.HM_ID_WT),
-      hallmarkId2Wt: n(row.HM_ID2_WT),
-      hallmarkId3Wt: n(row.HM_ID3_WT),
-      hallmarkId4Wt: n(row.HM_ID4_WT),
-      // The grid reloads the karigar block into mSG 17-23 (TR_TAG_OPBL.cs:10478-10491).
-      karigarOthWt: n(row.KR_OTH_WT),
-      karigarNetWt: n(row.KR_NET_WT),
-      karigarGhtPct: n(row.KR_GHT_PRC),
-      karigarGhtWt: n(row.KR_GHT_WT),
-      karigarTouch: n(row.KR_TOUCH),
-      karigarWestPct: n(row.KR_WEST_PRC),
-      karigarFine: n(row.KR_FINE),
-      karigarLbrRate: n(row.KR_LBR_RATE),
-      karigarLbrAmt: n(row.KR_LBR_AMT),
-      karigarOthAmt: n(row.KR_OTH_AMT),
-      karigarOthRate: n(row.KR_OTH_RATE),
-      karigarOthFine: n(row.KR_OTH_FINE),
-      karigarTotFine: n(row.KR_TOT_FINE),
-      karigarGwtTouch: n(row.KR_GWT_TOUCH),
-      karigarCost: n(row.KR_COST),
-      karigarName: text(row.KR_NAME),
-      karigarWaxWt: n(row.KR_WAX_WT),
-      jdtJdtWt: n(row.JDT_JDT_WT),
-      jdtGhtWt: n(row.JDT_GHT_WT),
-      jdtKunWt: n(row.JDT_KUN_WT),
-      jdtKunTouch: n(row.JDT_KUN_TOUCH),
-      jdtKunNet: n(row.JDT_KUN_NET),
-      jdtWaxWt: n(row.JDT_WAX_WT),
-      ordNo: text(row.ORD_NO),
-      ordSrno: n(row.ORD_SRNO),
-      ordYrcd: text(row.ORD_YRCD),
-      ordDbcd: text(row.ORD_DBCD),
-      ordAc: text(row.ORD_AC),
-      ordLcCode: text(row.ORD_LC_CODE),
-      sfNo: text(row.SF_NO),
-      mfgNo: text(row.MFG_NO),
-      mfgYrcd: text(row.MFG_YRCD),
-      mfgDbcd: text(row.MFG_DBCD),
-      mfgSrno: n(row.MFG_SRNO),
+      ...tagOpeningLineView(row),
+      // The stone rows hang on the tag's OLD_SRNO (Ac_Stock.cs:730), which a deleted row makes differ from SR_NO.
+      stones: stones.get(n(row.OLD_SRNO) || n(row.SR_NO)) ?? [],
     })),
   };
 }
@@ -1303,13 +1078,14 @@ async function editContextTx(
 
 export async function editTagOpening(
   prisma: any,
-  input: TagOpeningInput,
+  request: TagOpeningInput,
   requestedVoucherNo: number | string,
   /** N51 (D17): the `version` the operator read; a stale one is `409 voucher-version-conflict`. */
   expectedVersion?: string,
 ) {
-  completeScope(input.scope);
-  const scope = input.scope;
+  completeScope(request.scope);
+  const input = writtenLines(request);
+  const scope = request.scope;
   const voucherNo = formatVoucherNo(requestedVoucherNo);
   const requested = businessDate(input.vchDate);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
@@ -1321,7 +1097,16 @@ export async function editTagOpening(
       date: requested.date,
       noEmployeeField: true,
     });
+    const persisted = await headerTx(tx, scope, voucherNo, 'tag-opening');
     const ctx = await editContextTx(tx, scope, voucherNo, 'tag-opening', requested);
+    ctx.lotNo = text(input.lotNo === undefined ? persisted.LOT_NO : input.lotNo);
+    // The carried opening keeps its transfer mark (book '000', NextDm TR_TAG_OPBL.cs:10698-10717; TOP-081).
+    ctx.headerCarry = {
+      CUST_AC: persisted.CUST_AC,
+      OLD_VCH_NO: persisted.OLD_VCH_NO,
+      NEW_VCH_NO: persisted.NEW_VCH_NO,
+      ...(scope.coBook === '000' ? { DATA_TRFR: text(persisted.DATA_TRFR) || 'N' } : {}),
+    };
     // N51 (D17): refuse a stale token after the header lock, before the write set is replaced.
     await assertTagOpeningVersionTx(tx, scope, voucherNo, expectedVersion ?? '');
     // TR_TAG_OPBL.cs:10793-10806 applies to the edit save exactly as to the create.
@@ -1329,8 +1114,13 @@ export async function editTagOpening(
     // Desktop blocks only the removal of a tag row whose tag a later voucher consumed (TR_TAG_OPBL.cs:7675-7682);
     // a kept tag is rewritten with the voucher (:10852-10866).
     const keep = new Set(input.lines.map((line) => text(line.tagNo)).filter(Boolean));
-    ctx.persistedTagIdentities = await persistedTagIdentitiesTx(tx, params(scope, voucherNo));
-    ctx.persistedTagSrnos = await assertTagOpeningUnconsumedTx(
+    ctx.savedTagRows = await savedTagRowsTx(tx, params(scope, voucherNo));
+    // A row whose number was cleared for another item of its group is the same tag, not a removed one.
+    for (const line of input.lines)
+      if (!text(line.tagNo) && n(line.vchSrno))
+        for (const row of ctx.savedTagRows)
+          if (n(row.VCH_SRNO) === n(line.vchSrno)) keep.add(text(row.TAG_NO));
+    await assertTagOpeningUnconsumedTx(
       tx,
       scope,
       voucherNo,
@@ -1342,7 +1132,7 @@ export async function editTagOpening(
     await deleteVoucherWriteSetTx(tx, {
       // Desktop edit rewrites the full set and TEMP_BOOK_DATA without DELETE_DATA:
       // TR_TAG_OPBL.cs:10852-10866; DELETE_DATA appears only in BtnDelete at 11391.
-      tables: ['BAR_IDTL', 'BAR_DETL', 'MAIN_STOCK', 'BAR_DATA'],
+      tables: ['BAR_IDTL', 'BAR_DETL', 'MAIN_STOCK', 'BAR_DATA', 'LOT_DETL', 'DM_DATA'],
       key: { scope, voucherNo },
       tempBook: { voucherNo: ctx.hiddenVoucherNo },
     });
@@ -1447,7 +1237,7 @@ export async function deleteTagOpening(
     await setOrderTagGenTx(tx, scope, voucherNo, 'N');
     await deleteTagOpeningOwnedRows(tx, scope, voucherNo, rows);
     await deleteVoucherWriteSetTx(tx, {
-      tables: ['BAR_IDTL', 'BAR_DETL', 'MAIN_STOCK', 'BAR_DATA'],
+      tables: ['BAR_IDTL', 'BAR_DETL', 'MAIN_STOCK', 'BAR_DATA', 'LOT_DETL', 'DM_DATA'],
       key: { scope, voucherNo },
       tempBook: { voucherNo: formatVoucherNo(text(persisted.HD_VCH_NO)) },
     });

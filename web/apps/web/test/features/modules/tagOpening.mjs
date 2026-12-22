@@ -5,6 +5,7 @@ import { changedTables, rollbackMatrix, tenantFingerprint, withWriteFault } from
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
 import { tagOpeningWpM2Cases } from './tagOpeningWpM2.mjs';
+import { tagOpeningDesktopCases } from './tagOpeningDesktop.mjs';
 import { tagOpeningWpM2gCases } from './tagOpeningWpM2g.mjs';
 
 /**
@@ -93,6 +94,7 @@ async function fillTag(page, row, t) {
     lessWt: t.less,
     netWt: t.net,
     touch: t.touch,
+    karigarCost: t.cost,
   };
   for (const [field, value] of Object.entries(fields))
     if (value !== undefined) await grid(page, field, row).fill(value);
@@ -161,6 +163,25 @@ async function removeVoucher(page, vchNo, { tagGen = false } = {}) {
   ]);
   return response;
 }
+/**
+ * A Delete the desktop refuses before its question (NextDm TR_TAG_OPBL.cs:11171-11194): the screen says the text and sends
+ * nothing; the server refuses the same delete when it is asked directly.
+ */
+async function refusedDelete(page, vchNo, text) {
+  await reopen(page, vchNo);
+  let sent = 0;
+  const count = (request) => (sent += request.method() === 'DELETE' ? 1 : 0);
+  page.on('request', count);
+  await deleteButton(page).click();
+  await page.getByText(text, { exact: true }).first().waitFor();
+  page.off('request', count);
+  assert.equal(sent, 0, 'the screen refuses before it asks');
+  const read = await page.request.get(`/api/stock/tag-opening/${vchNo}?coBook=${OPEN_BOOK}`);
+  const { version } = await read.json();
+  return page.request.delete(
+    `/api/stock/tag-opening/${vchNo}?coBook=${OPEN_BOOK}&expectedVersion=${encodeURIComponent(version)}`,
+  );
+}
 const detl = (ctx, book, vchNo) =>
   ctx.rows(
     `SELECT "TAG_NO" tag, "IT_CODE" it, "TBL_CODE" ctr, coalesce("ITM_GWT",0)::float gwt, coalesce("ITM_NWT",0)::float nwt,
@@ -211,6 +232,24 @@ const wpM2gCases = tagOpeningWpM2gCases({
   GOLD,
 });
 
+// The function ledger docs/parity/functions/tag-opening.md and only-tag-entry.md.
+const desktopCases = tagOpeningDesktopCases({
+  C,
+  as,
+  openScreen,
+  pick,
+  grid,
+  fillTag,
+  save,
+  reopen,
+  removeVoucher,
+  deleteButton,
+  pad,
+  OPEN_BOOK,
+  TAG_GEN_BOOK,
+  GOLD,
+});
+
 export const tagOpening = {
   feature: 'tag-opening',
   title: 'Master → Tag Opening and Other → Only Tag Entry (TR_TAG_OPBL)',
@@ -221,6 +260,12 @@ export const tagOpening = {
     'web/apps/web/test/features/modules/tagOpening.mjs',
     'web/apps/web/test/features/modules/tagOpeningWpM2.mjs',
     'web/apps/web/test/features/modules/tagOpeningWpM2g.mjs',
+    'web/apps/web/test/features/modules/tagOpeningDesktop.mjs',
+    'web/apps/web/app/(app)/txn/tag-opening/tagOpeningWork.ts',
+    'web/apps/web/app/(app)/txn/tag-opening/tagOpeningLine.ts',
+    'web/apps/api/src/modules/stock/tagOpeningRows.ts',
+    'web/apps/api/src/modules/stock/tagOpeningPostings.ts',
+    'web/apps/api/src/modules/stock/tagOpeningHelps.ts',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
@@ -440,46 +485,69 @@ export const tagOpening = {
       'formula.lot-blank-touch',
       'T03',
       'mutation',
-      'TR_TAG_OPBL.cs:10990-10996: a source-A row with blank KrTouch takes the lot touch/wastage and formats lot-derived KrFine to two decimals',
+      'TR_TAG_OPBL.cs:10990-10996: a source-A row with blank KrTouch takes the lot touch/wastage and formats lot-derived KrFine to two decimals; the lot box is only on Only Tag Entry with PURC_LOT Y (:10133-10136), so a Tag Opening row without a lot stays without',
       async (ctx) => {
         const observations = [];
-        for (const tagGen of [false, true]) {
-          const { page } = await ctx.session(
-            as(USERS.admin.user, `lot-${tagGen ? 'taggen' : 'opstk'}`),
+        const [had] = await ctx.rows(
+          `SELECT "PURC_LOT" was FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        assert.ok(had, 'the fixture company has a CO_SET_NEW row');
+        const purchaseLot = (value) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "CO_SET_NEW" SET "PURC_LOT"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            TENANT,
+            value,
           );
-          await openScreen(page, { tagGen });
-          if (tagGen) await pick(page, 'Stock Item Code', GOLD);
-          await page.getByLabel('Lot No', { exact: true }).fill('L32');
-          await page.getByLabel('Lot Touch', { exact: true }).fill('92');
-          await page.getByLabel('Lot Wastage %', { exact: true }).fill('1.5');
-          await fillTag(page, 1, {
-            gross: '10.5',
-            less: '0.5',
-            net: '10',
-            extra: { KrOthWt: '0.5', KrTouch: '' },
-          });
-          const response = await save(page);
-          const body = await response.json();
-          assert.equal(response.status(), 201, JSON.stringify(body));
-          const vchNo = pad(body.vchNo);
-          const book = tagGen ? TAG_GEN_BOOK : OPEN_BOOK;
-          try {
-            const [detail] = await ctx.rows(
-              `SELECT coalesce("KR_NET_WT",0)::float net, coalesce("KR_TOUCH",0)::float touch,
+        try {
+          await purchaseLot('Y');
+          for (const tagGen of [false, true]) {
+            const { page } = await ctx.session(
+              as(USERS.admin.user, `lot-${tagGen ? 'taggen' : 'opstk'}`),
+            );
+            await openScreen(page, { tagGen });
+            if (tagGen) {
+              await pick(page, 'Stock Item Code', GOLD);
+              await page.getByLabel('Lot No', { exact: true }).fill('L32');
+            }
+            await page.getByLabel('Lot Touch', { exact: true }).fill('92');
+            await page.getByLabel('Lot Wastage %', { exact: true }).fill('1.5');
+            await fillTag(page, 1, {
+              gross: '10.5',
+              less: '0.5',
+              net: '10',
+              extra: { KrOthWt: '0.5', KrTouch: '' },
+            });
+            const response = await save(page);
+            const body = await response.json();
+            assert.equal(response.status(), 201, JSON.stringify(body));
+            const vchNo = pad(body.vchNo);
+            const book = tagGen ? TAG_GEN_BOOK : OPEN_BOOK;
+            try {
+              const [detail] = await ctx.rows(
+                `SELECT coalesce("KR_NET_WT",0)::float net, coalesce("KR_TOUCH",0)::float touch,
                       coalesce("KR_WEST_PRC",0)::float west, coalesce("KR_FINE",0)::float fine
                  FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
-              book,
-              vchNo,
-            );
-            assert.deepEqual(detail, { net: 10, touch: 92, west: 1.5, fine: 9.35 });
-            observations.push({ book, detail });
-          } finally {
-            await removeVoucher(page, vchNo, { tagGen });
+                book,
+                vchNo,
+              );
+              assert.deepEqual(
+                detail,
+                tagGen
+                  ? { net: 10, touch: 92, west: 1.5, fine: 9.35 }
+                  : { net: 10, touch: 0, west: 0, fine: 10 },
+              );
+              observations.push({ book, detail });
+            } finally {
+              await removeVoucher(page, vchNo, { tagGen });
+            }
           }
+        } finally {
+          await purchaseLot(had.was);
         }
         return {
           observation: JSON.stringify(observations),
-          expected: 'both OPSTK and TAG GEN persist 10 / 92 / 1.5 / 9.35',
+          expected:
+            'TAG GEN with a lot persists 10 / 92 / 1.5 / 9.35, OPSTK without one 10 / 0 / 0 / 10',
           database: observations,
           downstream: { modes: 2 },
         };
@@ -663,11 +731,11 @@ export const tagOpening = {
         const vchNo = pad(body.vchNo);
         try {
           const [d] = await detl(ctx, OPEN_BOOK, vchNo);
-          assert.deepEqual(cells, { counter: '001', gross: '10.5' });
-          assert.deepEqual([d.it, d.ctr, d.gwt], [GOLD, '001', 10.5]);
+          assert.deepEqual(cells, { counter: '', gross: '10.5' });
+          assert.deepEqual([d.it, (d.ctr ?? '').trim(), d.gwt], [GOLD, '', 10.5]);
           return {
             observation: `cells ${JSON.stringify(cells)}; saved ${JSON.stringify(d)}`,
-            expected: 'counter 001, gross 10.5',
+            expected: 'no counter (a new row has none, CommPassAdd :5480-5507), gross 10.5',
             database: { detail: d },
             downstream: { counter: d.ctr },
           };
@@ -829,7 +897,8 @@ export const tagOpening = {
             gross: '10.5',
             net: '10',
             touch: '91.6',
-            extra: { 'Hallmark Id2': 'HUID2A9Z', 'Karigar Cost': '1200' },
+            cost: '1200',
+            extra: { 'Hallmark Id2': 'HUID2A9Z' },
           },
         ]);
         try {
@@ -859,10 +928,7 @@ export const tagOpening = {
             await page.getByLabel('Hallmark Id2 row 1', { exact: true }).inputValue(),
             'HUID2A9Z',
           );
-          assert.equal(
-            await page.getByLabel('Karigar Cost row 1', { exact: true }).inputValue(),
-            '1200',
-          );
+          assert.equal(await grid(page, 'karigarCost', 1).inputValue(), '1200');
           const response = await save(page);
           assert.equal(response.status(), 200, await response.text());
           const after = await detl(ctx, OPEN_BOOK, saved.vchNo);
@@ -976,9 +1042,8 @@ export const tagOpening = {
           const update = await save(page);
           assert.equal(update.status(), 403);
           await page.getByText('You Have No Rights.....', { exact: true }).waitFor();
-          const remove = await removeVoucher(page, saved.vchNo);
+          const remove = await refusedDelete(page, saved.vchNo, 'You Have No Rights.....');
           assert.equal(remove.status(), 403);
-          await page.getByText('You Have No Rights.....', { exact: true }).first().waitFor();
           const print = await page.request.post(
             `/api/stock/tag-opening/${saved.vchNo}/print?coBook=${OPEN_BOOK}`,
             { data: {} },
@@ -1222,7 +1287,9 @@ export const tagOpening = {
       'RP_TAG: an opened tag is in the Tag-Stock report until it is sold or deleted',
       async (ctx) => {
         const { page } = await ctx.session();
-        const saved = await enter(page, [{ gross: '10.5', net: '10', touch: '91.6' }]);
+        const saved = await enter(page, [
+          { counter: '001', gross: '10.5', net: '10', touch: '91.6' },
+        ]);
         try {
           await page.goto('/reports/tag-stock');
           await page.getByRole('heading', { name: 'Tag Stock', exact: true }).waitFor();
@@ -1338,13 +1405,10 @@ export const tagOpening = {
           tagNo,
         );
         assert.equal(sold.length, 1, 'the sale took the tag out of stock');
-        const refused = await removeVoucher(page, saved.vchNo);
+        const soldText = 'You Cant Delete This Voucher Because  Tag Use in Sales Transection....';
+        const refused = await refusedDelete(page, saved.vchNo, soldText);
         assert.equal(refused.status(), 400);
-        await page
-          .getByText('You Cant Delete This Voucher Because  Tag Use in Sales Transection....', {
-            exact: true,
-          })
-          .waitFor();
+        assert.ok((await refused.text()).includes(soldText));
         const still = await stock(ctx, OPEN_BOOK, saved.vchNo);
         assert.equal(still.length, 1);
         // Delete the sale through Sales Invoice; the tag is back in stock and the opening can go.
@@ -1530,5 +1594,6 @@ export const tagOpening = {
     ),
     ...wpM2Cases,
     ...wpM2gCases,
+    ...desktopCases,
   ],
 };

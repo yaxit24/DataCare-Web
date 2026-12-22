@@ -545,7 +545,11 @@ databaseDescribe('database-backed finance voucher lifecycles', () => {
       await expect(
         engine.edit(runtime, engine.input(scope, 'attacker', true), second.vchNo),
       ).rejects.toBeInstanceOf(PeriodLockValidationError);
-      expect(await engine.get(runtime, scope, second.vchNo)).toEqual(lockedBefore);
+      // Fine Jv's read carries the lock date for the form's Delete: it is the date just set, and nothing else moved.
+      const lockedAfter = await engine.get(runtime, scope, second.vchNo);
+      expect(lockedAfter).toEqual(
+        'lockDate' in lockedBefore ? { ...lockedBefore, lockDate: DAY } : lockedBefore,
+      );
       expect(await state(engine, '00009', '00042')).toEqual(lockedStateBefore);
 
       await owner.$executeRawUnsafe(

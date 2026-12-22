@@ -1,33 +1,60 @@
 /**
  * The Tag Opening / Only Tag Entry grid's main row: the desktop's columns, in the desktop's order, with the company's
- * own column setup applied (TR_TAG_OPBL MSG_CLEAR, :5060-5230 and :5385-5400).
+ * own column setup applied (TR_TAG_OPBL MSG_CLEAR, NextDm :4982-5187 and :5293-5306).
  *
  * The desktop grid (`MSG`) holds every column of the form; a company hides one by a COL_MAST row (BOOK_NAME 'TAG_DETL',
  * COL_NAME the column's caption, YES_NO 'N') and renames one through COL_NEW_NAME. The cursor visits the columns left to
- * right and skips a hidden one (MSG_EnterCell, :5657-5675). The web shows the desktop columns it has a field for, in the
- * desktop's order; the columns it keeps in the "more fields" panel and the Full grid (karigar block, hallmark ids,
- * order and manufacturing links) are not in this row. HuId (col 11) has no field on the web yet.
+ * right and skips a hidden one (MSG_EnterCell, :5567-5590). The web shows every desktop column the company shows
+ * (TOP-014, 016, 017). A column the installer's setup hides (`setupOnly`) shows only when the company has a row for it that
+ * says so; without a row it is in the "more fields" panel and the Full grid. Image (col 51) is the tag image panel.
  */
 /** The line field a main-row cell edits (a key of the page's line); `fine` is worked out from the row and has no input. */
 export type TagColumnKey =
   | 'itCode'
+  | 'ordNo'
   | 'tagNo'
   | 'tblCode'
   | 'designNo'
+  | 'itmStyle'
+  | 'itmColor'
   | 'itmSize'
+  | 'hallmarkId'
+  | 'bagWt'
   | 'pcs'
   | 'grossWt'
   | 'lessWt'
   | 'netWt'
+  | 'karigarOthWt'
+  | 'karigarNetWt'
+  | 'karigarGhtPct'
+  | 'karigarGhtWt'
+  | 'karigarTouch'
+  | 'karigarWestPct'
+  | 'karigarFine'
   | 'lbrCode'
+  | 'ghtPct'
+  | 'ghtWt'
   | 'touch'
+  | 'westPct'
   | 'fine'
   | 'lbrPct'
   | 'lbrType'
   | 'lbrRate'
   | 'lbrAmt'
   | 'othAmt'
-  | 'mrp';
+  | 'karigarLbrRate'
+  | 'karigarLbrAmt'
+  | 'karigarOthAmt'
+  | 'rate'
+  | 'itmAmt'
+  | 'karigarCost'
+  | 'tagCost'
+  | 'mainMarginPct'
+  | 'mainMrp'
+  | 'itmMargin'
+  | 'mrp'
+  | 'remark'
+  | 'karigarName';
 
 /** One cell column: its field, captions and box. */
 export interface TagColumn {
@@ -40,35 +67,59 @@ export interface TagColumn {
   width: number;
   /** A number cell (right aligned). */
   numeric: boolean;
-  /**
-   * The cell the desktop works the row out in when it is left (MSG_LeaveCell -> CommPassTotal, :5849): the web reads the
-   * scale on the net weight, remembers the row for the image and stone panels, and fills the karigar block there. The
-   * labour cells and the amounts work the row out as they change instead.
-   */
-  tracksRow: boolean;
+  /** Hidden by the installer's column setup: shown only for a company whose COL_MAST row says so. */
+  setupOnly: boolean;
 }
 
-/** Desktop column order: 3 ItCode, 5 TagNo, 6 Counter, 7 Design, 10 Size, 13 Pcs, 14 GrWt, 15 LsWt, 16 NetWt, 24 LCode,
- *  27 Touch, 29 Fine, 30 Lbr%, 31 LType, 32 LbrRate, 33 LbrAmt, 34 OthAmt, 50 Mrp (:5075-5300). */
+/** Desktop column order (:4982-5187): 3 ItCode, 4 OrdNo, 5 TagNo, 6 Counter, 7 Design, 8 Style, 9 Color, 10 Size, 11 HuId,
+ *  12 BagWt, 13 Pcs to 16 NetWt, 17 KrOthWt to 23 KrFine, 24 LCode, 25 Ght% to 34 OthAmt, 35 KrLRate to 37 KrOthAmt,
+ *  43 ItRate to 50 Mrp, 52 Remark, 53 KrCod. */
 export const TAG_COLUMNS: readonly TagColumn[] = [
-  col('itCode', 'Item', 'ItCode', 80, false, false),
-  col('tagNo', 'Tag No', 'TagNo', 90, false, false),
-  col('tblCode', 'Ctr', 'Counter', 40, false, true),
-  col('designNo', 'Design', 'Design', 64, false, true),
-  col('itmSize', 'Size', 'Size', 48, false, true),
-  col('pcs', 'Pcs', 'Pcs', 40, true, true),
-  col('grossWt', 'Gross', 'GrWt', 60, true, true),
-  col('lessWt', 'Ls Wt', 'LsWt', 50, true, true),
-  col('netWt', 'Net', 'NetWt', 60, true, true),
-  col('lbrCode', 'LCode', 'LCode', 46, false, false),
-  col('touch', 'Touch%', 'Touch', 52, true, true),
-  col('fine', 'Fine', 'Fine', 0, true, false),
-  col('lbrPct', 'Lbr%', 'Lbr%', 44, true, false),
-  col('lbrType', 'LType', 'LType', 28, false, false),
-  col('lbrRate', 'LbrRate', 'LbrRate', 56, true, false),
-  col('lbrAmt', 'LbrAmt', 'LbrAmt', 64, true, false),
-  col('othAmt', 'OthAmt', 'OthAmt', 56, true, false),
-  col('mrp', 'MRP', 'Mrp', 64, true, false),
+  col('itCode', 'Item', 'ItCode', 72, false),
+  col('ordNo', 'OrdNo', 'OrdNo', 56, false, true),
+  col('tagNo', 'Tag No', 'TagNo', 74, false),
+  col('tblCode', 'Ctr', 'Counter', 32, false),
+  col('designNo', 'Design', 'Design', 50, false),
+  col('itmStyle', 'Style', 'Style', 60, false, true),
+  col('itmColor', 'Color', 'Color', 56, false, true),
+  col('itmSize', 'Size', 'Size', 36, false),
+  col('hallmarkId', 'HuId', 'HuId', 54, false),
+  col('bagWt', 'BagWt', 'BagWt', 50, true, true),
+  col('pcs', 'Pcs', 'Pcs', 32, true),
+  col('grossWt', 'Gross', 'GrWt', 52, true),
+  col('lessWt', 'Ls Wt', 'LsWt', 44, true),
+  col('netWt', 'Net', 'NetWt', 52, true),
+  col('karigarOthWt', 'KrOthWt', 'KrOthWt', 54, true, true),
+  col('karigarNetWt', 'KrNwt', 'KrNwt', 56, true, true),
+  col('karigarGhtPct', 'KrGht%', 'KrGht%', 48, true, true),
+  col('karigarGhtWt', 'KrGht', 'KrGht', 50, true, true),
+  col('karigarTouch', 'KrTouch', 'KrTouch', 50, true, true),
+  col('karigarWestPct', 'KrWst%', 'KrWst%', 46, true, true),
+  col('karigarFine', 'KrFine', 'KrFine', 56, true, true),
+  col('lbrCode', 'LCode', 'LCode', 38, false),
+  col('ghtPct', 'Ght%', 'Ght%', 44, true, true),
+  col('ghtWt', 'GhtWt', 'GhtWt', 50, true, true),
+  col('touch', 'Touch%', 'Touch', 46, true),
+  col('westPct', 'West%', 'West%', 46, true, true),
+  col('fine', 'Fine', 'Fine', 0, true),
+  col('lbrPct', 'Lbr%', 'Lbr%', 40, true),
+  col('lbrType', 'LType', 'LType', 24, false),
+  col('lbrRate', 'LbrRate', 'LbrRate', 52, true),
+  col('lbrAmt', 'LbrAmt', 'LbrAmt', 54, true),
+  col('othAmt', 'OthAmt', 'OthAmt', 46, true),
+  col('karigarLbrRate', 'KrLRate', 'KrLRate', 54, true, true),
+  col('karigarLbrAmt', 'KrLAmt', 'KrLAmt', 58, true, true),
+  col('karigarOthAmt', 'KrOthAmt', 'KrOthAmt', 58, true, true),
+  col('rate', 'ItRate', 'ItRate', 58, true, true),
+  col('itmAmt', 'ItAmt', 'ItAmt', 64, true, true),
+  col('karigarCost', 'PrCost', 'PrCost', 52, true),
+  col('tagCost', 'TagCost', 'TagCost', 64, true, true),
+  col('mainMarginPct', 'MMargin', 'MMargin', 50, true, true),
+  col('mainMrp', 'MainMrp', 'MainMrp', 64, true, true),
+  col('itmMargin', 'Margin', 'Margin', 50, true, true),
+  col('mrp', 'MRP', 'Mrp', 56, true),
+  col('remark', 'Remark', 'Remark', 120, false, true),
+  col('karigarName', 'KrCod', 'KrCod', 38, false),
 ];
 
 function col(
@@ -77,9 +128,9 @@ function col(
   desktopName: string,
   width: number,
   numeric: boolean,
-  tracksRow: boolean,
+  setupOnly = false,
 ): TagColumn {
-  return { key, header, desktopName, width, numeric, tracksRow };
+  return { key, header, desktopName, width, numeric, setupOnly };
 }
 
 /** One COL_MAST row of the grid (the setup route returns them: modules/stock/tagOpeningPrint.ts). */
@@ -87,6 +138,8 @@ export interface ColumnSetting {
   name: string;
   newName: string;
   visible: boolean;
+  /** COL_RPT 'Y': a new row takes the cell of the row above (CommPassAdd, NextDm :5510-5530). */
+  repeat?: boolean;
 }
 
 export interface TagColumnView extends TagColumn {
@@ -94,6 +147,8 @@ export interface TagColumnView extends TagColumn {
   caption: string;
   /** The cell's place in the Enter order (its `data-grid-column`); -1 for the Fine cell, which takes no cursor. */
   cell: number;
+  /** The cell comes down into a new row (COL_RPT, TOP-020). */
+  repeat: boolean;
 }
 
 /**
@@ -104,11 +159,13 @@ export function visibleTagColumns(settings: readonly ColumnSetting[]): TagColumn
   const byName = new Map(settings.map((setting) => [setting.name, setting] as const));
   let cell = 0;
   return TAG_COLUMNS.filter(
-    (column) => column.key === 'itCode' || byName.get(column.desktopName)?.visible !== false,
+    (column) =>
+      column.key === 'itCode' || (byName.get(column.desktopName)?.visible ?? !column.setupOnly),
   ).map((column) => ({
     ...column,
     caption: byName.get(column.desktopName)?.newName || column.header,
     cell: column.key === 'fine' ? -1 : cell++,
+    repeat: byName.get(column.desktopName)?.repeat === true,
   }));
 }
 
@@ -118,11 +175,30 @@ export const cellCount = (columns: readonly TagColumnView[]): number =>
 
 /**
  * With a labour code on the row the desktop makes these cells read-only: Lbr%, LbrRate, LbrAmt and Mrp are the labour
- * master's to give (MSG_EnterCell, :5754-5764; West% too, which the web keeps in the more fields).
+ * master's to give (MSG_EnterCell, :5754-5764).
  */
 export const LABOUR_CODE_LOCKS: ReadonlySet<TagColumnKey> = new Set([
+  'westPct',
   'lbrPct',
   'lbrRate',
   'lbrAmt',
   'mrp',
 ]);
+
+/**
+ * The fields the main row does not show, for the "more fields" panel and the Full grid: a field whose desktop column the
+ * company hides (YES_NO 'N') is nowhere, as on the desktop; one without a column, or without a row for it, is here.
+ */
+export function moreFields<K extends string>(
+  fields: ReadonlyArray<readonly [K, string, string?]>,
+  shown: readonly TagColumnView[],
+  settings: readonly ColumnSetting[],
+): Array<readonly [K, string, string]> {
+  const inRow = new Set<string>(shown.map((column) => column.key));
+  const byName = new Map(settings.map((setting) => [setting.name, setting] as const));
+  return fields
+    .filter(
+      ([key, label, column]) => !inRow.has(key) && byName.get(column ?? label)?.visible !== false,
+    )
+    .map(([key, label, column]) => [key, byName.get(column ?? label)?.newName || label, label]);
+}

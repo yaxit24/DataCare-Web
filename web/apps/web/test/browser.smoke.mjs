@@ -1022,6 +1022,7 @@ try {
     'Tag opening tblCode row 1',
     'Tag opening designNo row 1',
     'Tag opening itmSize row 1',
+    'Tag opening hallmarkId row 1',
     'Tag opening pcs row 1',
     'Tag opening grossWt row 1',
     'Tag opening lessWt row 1',
@@ -1033,7 +1034,9 @@ try {
     'Tag opening lbrRate row 1',
     'Tag opening lbrAmt row 1',
     'Tag opening othAmt row 1',
+    'Tag opening karigarCost row 1',
     'Tag opening mrp row 1',
+    'Tag opening karigarName row 1',
     'Remove tag row 1',
   ])
     await page.getByLabel(label).waitFor();
@@ -1045,19 +1048,17 @@ try {
       .evaluate((element) => element === document.activeElement),
     true,
   );
-  await page.getByLabel('Tag opening mrp row 1').press('Enter');
+  // KrCod is the last cell of the row (TR_TAG_OPBL.cs:5187): Enter on it adds the next one.
+  await page.getByLabel('Tag opening karigarName row 1').press('Enter');
   await page.getByLabel('Tag no row 2').waitFor();
   page.once('dialog', (dialog) => dialog.accept());
   await page.keyboard.press('Control+d');
   await page.getByLabel('Tag no row 2').waitFor({ state: 'detached' });
+  // Esc closes a form with nothing entered (TR_TAG_OPBL_KeyDown, TR_TAG_OPBL.cs:11247-11250); a changed one goes to the
+  // employee box, covered by the tag-opening feature module (desktop.exel-and-esc).
   await page.getByLabel('Tag opening pcs row 1').focus();
   await page.keyboard.press('Escape');
-  assert.equal(
-    await page
-      .getByRole('button', { name: 'Save', exact: true })
-      .evaluate((element) => element === document.activeElement),
-    true,
-  );
+  await page.waitForURL((url) => url.pathname === '/');
 
   // Item Opening is the desktop TR_ITM_OPBL grid: Enter on the metal type lists the type's items and starts on row 1,
   // Rtype; Enter moves one cell right; Enter on the last row's NetAmt adds a row at its ItCode; Enter on an empty ItCode

@@ -121,14 +121,14 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Data Import](data-import.md) | 16 | 11 | 1 | 0 | 0 | 1 | 29 |
 | [Data Refresh](data-refresh.md) | 12 | 14 | 15 | 3 | 0 | 2 | 46 |
 | [Employee](employee.md) | 19 | 3 | 1 | 0 | 1 | 0 | 24 |
-| [Fine Jv Entry](fine-jv-entry.md) | 57 | 13 | 11 | 4 | 0 | 7 | 92 |
+| [Fine Jv Entry](fine-jv-entry.md) | 72 | 15 | 1 | 0 | 0 | 4 | 92 |
 | [Group](group.md) | 22 | 3 | 2 | 0 | 1 | 0 | 28 |
 | [Gst Report](gst-report.md) | 33 | 6 | 0 | 0 | 1 | 1 | 41 |
 | [HuId Report](huid-report.md) | 29 | 2 | 1 | 0 | 0 | 0 | 32 |
 | [Item Opening](item-opening.md) | 31 | 7 | 1 | 0 | 0 | 2 | 41 |
 | [Item](item.md) | 36 | 2 | 0 | 1 | 0 | 0 | 39 |
 | [Ledger Report](ledger-report.md) | 67 | 3 | 0 | 0 | 0 | 1 | 71 |
-| [Only Tag Entry](only-tag-entry.md) | 8 | 1 | 2 | 4 | 0 | 1 | 16 |
+| [Only Tag Entry](only-tag-entry.md) | 15 | 1 | 0 | 0 | 0 | 0 | 16 |
 | [Order Cancel](order-cancel.md) | 54 | 10 | 0 | 0 | 0 | 2 | 66 |
 | [Order Report](order-report.md) | 26 | 0 | 3 | 0 | 0 | 0 | 29 |
 | [Party Opening](party-opening.md) | 34 | 6 | 9 | 1 | 0 | 1 | 51 |
@@ -141,16 +141,16 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Sales Report](sales-report.md) | 50 | 7 | 1 | 0 | 0 | 0 | 58 |
 | [Sales Return](sales-return.md) | 201 | 32 | 6 | 7 | 2 | 33 | 281 |
 | [Sales](sales.md) | 300 | 28 | 63 | 58 | 2 | 49 | 500 |
-| [Stock Adjust](stock-adjust.md) | 38 | 5 | 3 | 0 | 0 | 0 | 46 |
+| [Stock Adjust](stock-adjust.md) | 40 | 5 | 1 | 0 | 0 | 0 | 46 |
 | [Stock Report](stock-report.md) | 78 | 5 | 0 | 0 | 0 | 1 | 84 |
 | [Tag Cancel](tag-cancel.md) | 66 | 9 | 0 | 0 | 0 | 4 | 79 |
-| [Tag Opening](tag-opening.md) | 48 | 7 | 13 | 17 | 0 | 6 | 91 |
+| [Tag Opening](tag-opening.md) | 77 | 8 | 2 | 1 | 0 | 3 | 91 |
 | [Tag Print](tag-print.md) | 21 | 7 | 13 | 1 | 1 | 0 | 43 |
 | [Tag Stock](tag-stock.md) | 39 | 2 | 3 | 4 | 0 | 1 | 49 |
 | [Tax](tax.md) | 20 | 1 | 1 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 297 | 30 | 19 | 13 | 0 | 57 | 416 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 3077 | 464 | 234 | 154 | 11 | 377 | 4317 |
+| **Total** | 3130 | 467 | 209 | 130 | 11 | 370 | 4317 |
 
 <!-- totals:end -->
