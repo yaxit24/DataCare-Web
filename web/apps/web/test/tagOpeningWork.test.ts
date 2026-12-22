@@ -113,7 +113,8 @@ describe('the fine and the weights', () => {
   it('a cell that is no weight leaves a hidden touch and the saved fine as they are', () => {
     const saved = fromSaved({ itCode: 'GR22', vchSrno: 7, netWt: 10, touch: 91.6, fineWt: 9.16 });
     const edited = type(saved, [['itmSize', '18']], hidden);
-    expect(edited.touch).toBe('91.6');
+    // ITM_TOUCH reopens as "0.00" (NextDm TR_TAG_OPBL.cs:10317).
+    expect(edited.touch).toBe('91.60');
     expect(rowFine(edited)).toBe(9.16);
   });
 
@@ -188,7 +189,44 @@ describe('TOP-043: amounts, cost, margin and MRP (:6859-7018)', () => {
       itmMargin: 10,
       mrp: 1500,
     });
-    expect(leaveCell(saved, shown).mrp).toBe('1500');
+    // ITM_MRP reopens as "0.00" (NextDm TR_TAG_OPBL.cs:10346).
+    expect(leaveCell(saved, shown).mrp).toBe('1500.00');
+  });
+
+  it('V17-01: a reopened row shows the decimals of the desktop, 0 as an empty cell', () => {
+    // DISPLAY_DATA, NextDm TR_TAG_OPBL.cs:10293-10346: weights and fine "0.000", purity, labour and prices "0.00".
+    const saved = fromSaved({
+      itCode: 'GR22',
+      vchSrno: 7,
+      pcs: 1,
+      grossWt: 5,
+      lessWt: 0,
+      netWt: 5,
+      touch: 92,
+      fineWt: 4.6,
+      lbrRate: 500,
+      lbrAmt: 2500,
+      mrp: 500,
+      hallmarkIdWt: 5,
+    });
+    expect(saved).toMatchObject({
+      pcs: '1',
+      grossWt: '5.000',
+      lessWt: '',
+      netWt: '5.000',
+      touch: '92.00',
+      fineWt: '4.600',
+      lbrRate: '500.00',
+      lbrAmt: '2500.00',
+      mrp: '500.00',
+      hallmarkIdWt: '5.000',
+    });
+    // The save sends the same figures.
+    expect(lineInput(saved)).toMatchObject({ grossWt: 5, netWt: 5, touch: 92, mrp: 500 });
+    // A figure stored with more decimals than the format goes back as it was.
+    expect(lineInput(fromSaved({ itCode: 'GR22', touch: 91.666 }))).toMatchObject({
+      touch: 91.666,
+    });
   });
 });
 

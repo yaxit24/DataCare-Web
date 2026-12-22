@@ -1145,16 +1145,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         </div>
         <div className="row">
           <div className="field" style={{ flex: 2 }}>
-            <label>
-              Party{' '}
-              <WholesalePartyBalance
-                acCode={h.acCode}
-                date={h.vchDate}
-                time={voucher.vchTime}
-                band={preview.band}
-                id={id}
-              />
-            </label>
+            <label htmlFor={id('party')}>Party</label>
             {/* tAcCode_KeyDown (TR_WH_SALE.cs:14559-14719): a code AC_MAST does not have, blank included, opens the party help (B141). */}
             <LookupPicker
               id={id('party')}
@@ -1261,6 +1252,14 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       <div className="panel">
         <div className="toolbar" style={{ justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0 }}>Issue</h2>
+          {/* V17-04: over the grid, where the desktop has LOpAmt (TR_WH_SALE.cs:5434), so a long line has room. */}
+          <WholesalePartyBalance
+            acCode={h.acCode}
+            date={h.vchDate}
+            time={voucher.vchTime}
+            band={preview.band}
+            id={id}
+          />
           {rowInfo('issue')}
           <GridModeToggle
             full={fullIssue}

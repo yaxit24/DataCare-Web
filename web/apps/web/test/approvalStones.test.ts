@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { blankApprovalLine } from '../components/ApprovalGrid';
 import { DEFAULT_APPROVAL_ROW_SETTINGS, workApprovalRow } from '../lib/approvalRow';
-import { applyApprovalStones, approvalTagStones, workApprovalStone } from '../lib/approvalStones';
+import {
+  applyApprovalStones,
+  approvalTagStones,
+  repriceTagStones,
+  workApprovalStone,
+} from '../lib/approvalStones';
 
 /** Figures worked by hand from TR_APR_ISU.cs CommPassTotal_Idtl (:2902-2988) and MSG_RowColChange (:6985-7028). */
 describe('Approval Isu stones', () => {
@@ -86,5 +91,45 @@ describe('Approval Isu stones', () => {
     );
     expect(dia).toMatchObject({ rate: '410', amount: '515', netAmount: '560' });
     expect(ruby).toMatchObject({ rate: '402', amount: '502', netAmount: '502' });
+  });
+});
+
+describe("the party's stone rates arriving after the pick (:5172-5194)", () => {
+  const tag = (isrNo: string) => ({
+    isrNo,
+    itCode: 'DIA',
+    grossWt: '0.25',
+    rateType: 'W',
+    rate: '5000',
+    amount: '1250',
+    lbrAmount: '25',
+    netAmount: '1275',
+  });
+  const picked = [tag('1'), tag('2'), tag('3')];
+
+  it('prices an untouched stone as the pick does, and nothing without a rate', () => {
+    expect(repriceTagStones(picked, picked, { DIA: 410 })?.[0]).toMatchObject({
+      rate: '410',
+      amount: '102',
+      netAmount: '127',
+    });
+    expect(repriceTagStones(picked, picked, { OTHER: 410 })).toBeUndefined();
+  });
+
+  it('keeps a typed weight, a typed rate, a removed and an added stone', () => {
+    const typedWeight = { ...tag('1'), grossWt: '0.3' };
+    const typedRate = { ...tag('3'), rate: '600' };
+    const added = { itCode: 'DIA', grossWt: '1', rate: '5000' };
+    const rows = repriceTagStones([typedWeight, typedRate, added], picked, { DIA: 410 });
+    expect(rows).toHaveLength(3);
+    // 0.3 x 410 = 123; + 25 labour = 148.
+    expect(rows?.[0]).toMatchObject({
+      grossWt: '0.3',
+      rate: '410',
+      amount: '123',
+      netAmount: '148',
+    });
+    expect(rows?.[1]).toBe(typedRate);
+    expect(rows?.[2]).toBe(added);
   });
 });

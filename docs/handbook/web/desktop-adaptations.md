@@ -2685,6 +2685,13 @@ Where the web differs on purpose:
 - **Daily Rate: refused values (DRT-021, DRT-028).** The web refuses an employee code that does not exist and a negative rate; the
   desktop saves both (`MS_RATE.cs:1771-1778`, `:1904-1923`).
 
+## Reopened figures with more decimals (WP-FX17)
+
+- **Tag Opening, Only Tag Entry and Wh Sales.** A reopened row shows weights as `0.000` and purity, rates and amounts as
+  `0.00`, as the desktop does (`TR_TAG_OPBL.cs:10292-10379`, `TR_WH_SALE.cs:12443-12541`). A figure stored with more
+  decimals (a touch of 91.666, a silver fine of 1.234) shows them all, and a save without a change writes it back. The
+  desktop shortens the cell and saves the shortened figure, which loses weight; the web does not copy that.
+
 ## Approval, Order Cancel and Tag Cancel rows (WP-FX9)
 
 The function ledgers in `docs/parity/functions` name each row. Everything not listed here follows the desktop.

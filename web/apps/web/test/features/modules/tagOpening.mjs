@@ -928,7 +928,11 @@ export const tagOpening = {
             await page.getByLabel('Hallmark Id2 row 1', { exact: true }).inputValue(),
             'HUID2A9Z',
           );
-          assert.equal(await grid(page, 'karigarCost', 1).inputValue(), '1200');
+          // V17-01: DISPLAY_DATA writes weights as "0.000", purity and amounts as "0.00" (NextDm TR_TAG_OPBL.cs:10294-10346).
+          assert.equal(await grid(page, 'karigarCost', 1).inputValue(), '1200.00');
+          assert.equal(await grid(page, 'grossWt', 1).inputValue(), '10.500');
+          assert.equal(await grid(page, 'netWt', 1).inputValue(), '10.000');
+          assert.equal(await grid(page, 'touch', 1).inputValue(), '91.60');
           const response = await save(page);
           assert.equal(response.status(), 200, await response.text());
           const after = await detl(ctx, OPEN_BOOK, saved.vchNo);
