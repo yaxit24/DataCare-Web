@@ -1692,6 +1692,41 @@ export const gstReport = {
       'RP_GST.cs:1491-1503 reads caption-keyed USER_SET; GST Report desktop rights are ----PL and List protects data APIs',
       { directApiStatus: 403, right: 'List', database: 'unchanged', leakedRows: 0 },
     ),
+    C(
+      'rights.menu-follows-caption',
+      'T11',
+      'read-only',
+      'MDI_FORM.cs:7034 the USER_SET row is named by the menu caption Gst Report; its View right shows the menu to a user who is not an administrator',
+      async (ctx) => {
+        const user = USERS.clerk.user;
+        const drop = () =>
+          ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Gst Report'`,
+            ctx.tenantId,
+            user,
+          );
+        await drop();
+        try {
+          const { page } = await ctx.session(as(user, 'gst-menu'));
+          const menu = page.locator('nav a[href="/reports/gst-report"]');
+          await page.goto('/dashboard');
+          await page.locator('nav a').first().waitFor();
+          const without = await menu.count();
+          await ctx.owner.$executeRawUnsafe(
+            `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+             VALUES ($1,'01','01',$2,'Report','Gst Report','Y','N','N','N')`,
+            ctx.tenantId,
+            user,
+          );
+          await page.goto('/dashboard');
+          await menu.waitFor();
+          assert.equal(without, 0);
+          return { observation: 'no right: no menu; View right: the menu', expected: '0 then 1' };
+        } finally {
+          await drop();
+        }
+      },
+    ),
     desiredCase(
       'rights.print-denied-direct-api',
       'T11',
