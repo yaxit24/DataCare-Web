@@ -11,7 +11,8 @@ import { openDocument } from '../../../../lib/openDocument';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { BookPicker, type BookRow } from './BookPicker';
 import { ListField } from './ListField';
-import { LookupField, focusControl, type HelpRow } from './LookupField';
+import { LookupField, focusControl, type HelpRow } from '../../../../components/ReportLookupField';
+import { codeHelp } from '../../../../components/CodeHelp';
 import { SalesButtons } from './SalesButtons';
 import { mnemonicProps, useReportMnemonics } from '../../../../components/MnemonicCaption';
 import { SalesReportGrid, openPrintPreview } from './SalesReportGrid';
@@ -45,6 +46,15 @@ const options = (rows: Array<{ code: unknown; name?: unknown }>, join = false): 
       .filter((text) => text && text !== '-'),
   ),
 ];
+
+/** The helps of the code boxes; Pr Code's is by code (RP_ALL.cs:7411). */
+const HELPS = {
+  locations: codeHelp('locations'),
+  books: codeHelp('books'),
+  products: codeHelp('products', { order: ['code'] }),
+  groups: codeHelp('groups'),
+  accounts: codeHelp('accounts'),
+};
 
 export default function SalesReportPage() {
   const router = useRouter();
@@ -222,6 +232,7 @@ export default function SalesReportPage() {
             </div>
             <LookupField
               label="lc Code"
+              help={HELPS.locations}
               value={filters.lcCode}
               disabled={lcCode !== '00'}
               maxLength={8}
@@ -231,6 +242,7 @@ export default function SalesReportPage() {
             />
             <LookupField
               label="Book"
+              help={HELPS.books}
               value={filters.bookCode}
               maxLength={8}
               onChange={(value) => setFilters({ bookCode: value })}
@@ -239,6 +251,7 @@ export default function SalesReportPage() {
             />
             <LookupField
               label="Pr Code"
+              help={HELPS.products}
               value={filters.prCode}
               maxLength={10}
               onChange={(value) => setFilters({ prCode: value })}
@@ -248,6 +261,7 @@ export default function SalesReportPage() {
             />
             <LookupField
               label="Gr Code"
+              help={HELPS.groups}
               value={filters.grCode}
               maxLength={10}
               onChange={(value) => setFilters({ grCode: value })}
@@ -257,6 +271,7 @@ export default function SalesReportPage() {
             />
             <LookupField
               label="Party Code"
+              help={HELPS.accounts}
               value={filters.partyCode}
               maxLength={8}
               onChange={(value) => setFilters({ partyCode: value })}
@@ -332,7 +347,6 @@ export default function SalesReportPage() {
             />
           )}
           <SalesButtons
-            busy={report.busy}
             onRun={(button, element) => {
               lastButton.current = element;
               start(button);

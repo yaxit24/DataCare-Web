@@ -118,6 +118,7 @@ export function useTagStock() {
       setBusy(true);
       try {
         let data = await get<TagStockReport>(`/reports/tag-stock?${query}`);
+        if (ticket !== seq.current) return; // another button was pressed: no question for this answer
         // RP_TAG.cs:4204: the "Tour Outword Stock Show....?" prompt appears only when employee issues exist.
         if (tab === 'apr' && data.hasEmpIssue && window.confirm('Tour Outword Stock Show....?')) {
           query = queryFor(tab, view, { aprKind: 'employee' }) ?? query;

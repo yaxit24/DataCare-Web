@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { pressWhileLoading } from './pressWhileLoading.mjs';
+import { pickHelpRow } from './codeHelpShared.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
@@ -517,9 +519,10 @@ const tagStockCases = [
       await box.fill(`NOSUCH${RUN}`);
       await box.press('Enter');
       await help.waitFor();
-      await box.fill('');
+      await page.keyboard.press('Escape');
       await help.waitFor({ state: 'detached' });
       // Blank: the help opens too.
+      await box.fill('');
       await box.press('Enter');
       await help.waitFor();
       await page.keyboard.press('Escape');
@@ -528,10 +531,7 @@ const tagStockCases = [
       const tag = seed.byN['2'].tag;
       await box.fill(tag.slice(0, -1));
       await box.press('Enter');
-      await help
-        .getByRole('option', { name: new RegExp(`^${tag}\\b`) })
-        .first()
-        .click();
+      await pickHelpRow(page, tag);
       assert.equal(await box.inputValue(), tag);
       assert.deepEqual(calls, [], 'no report ran from the help');
       // Found: Enter runs All Tag with the tag.
@@ -546,6 +546,50 @@ const tagStockCases = [
       return {
         observation: `unknown and blank TagNo opened the help; picking ${tag} filled the box; Enter on it ran All (${grid.rows.length} rows)`,
         expected: 'found runs All, not found or blank opens the help',
+      };
+    },
+  ),
+  C(
+    'keyboard.mode-key-while-loading',
+    'T17',
+    'read-only',
+    'The six buttons run their query in the click handler (RP_TAG.cs:3754-4290: no background worker, no button switched off), so a key pressed while a report loads is kept and runs after it',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const seed = await seedB(ctx);
+      await openScreen(page);
+      await setDates(page, iso(4, 1), iso(5, 31));
+      await filterRows(page, seed.prefix);
+      const { url, early } = await pressWhileLoading(
+        page,
+        '/reports/tag-stock',
+        () => page.keyboard.press('Alt+i'),
+        () => page.keyboard.press('Alt+o'),
+      );
+      assert.equal(early.searchParams.get('tab'), 'in');
+      assert.equal(url.searchParams.get('tab'), 'out');
+      // The late In answer did not replace Out: the grid is the one a plain Out Tag run shows.
+      const shown = tagsOf(await readGrid(page));
+      await runMode(page, 'out');
+      assert.deepEqual(shown, tagsOf(await readGrid(page)));
+      // A failed answer that lands late shows no error over the newer report, and the buttons go on working.
+      let failed = false;
+      await page.route('**/api/reports/tag-stock?*tab=in*', async (route) => {
+        await page.waitForResponse((r) => r.url().includes('tab=out'));
+        failed = true;
+        await route.fulfill({ status: 400, json: { error: 'late', message: 'LATE FAILURE' } });
+      });
+      const lateAnswer = page.waitForResponse((r) => r.url().includes('tab=in'));
+      await page.keyboard.press('Alt+i');
+      await page.keyboard.press('Alt+o');
+      await lateAnswer;
+      await page.unroute('**/api/reports/tag-stock?*tab=in*');
+      assert.equal(failed, true);
+      assert.equal(await page.getByText('LATE FAILURE').count(), 0);
+      assert.deepEqual(tagsOf(await readGrid(page)), shown);
+      return {
+        observation: `Alt+I held, Alt+O pressed meanwhile: Out Tag ran and stayed (${shown.length} tags); a late failure of In showed nothing`,
+        expected: { requests: ['in', 'out'], shown: 'out' },
       };
     },
   ),

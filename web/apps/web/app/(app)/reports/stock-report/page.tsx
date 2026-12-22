@@ -6,6 +6,7 @@ import {
   DesktopDateInput,
   type DesktopDateInputHandle,
 } from '../../../../components/DesktopDateInput';
+import { codeHelp } from '../../../../components/CodeHelp';
 import { CodeBox } from './CodeBox';
 import {
   MnemonicCaption,
@@ -43,12 +44,26 @@ const TEXT_FILTERS: Array<[keyof Filters, string, string]> = [
  * The code boxes that open a help on Enter (RP_STOCK.cs:5721-6179); TagNo has none. The Design help lists the designs of
  * MAIN_STOCK with their items, not a master (U149, NextDm RP_STOCK.cs:6167-6199).
  */
-const HELP_ENTITY: Partial<Record<keyof Filters, string>> = {
-  prCode: 'products',
-  grCode: 'groups',
-  itCode: 'items',
-  designNo: 'stock-designs',
-  acCode: 'accounts',
+const HELP_ENTITY: Partial<
+  Record<keyof Filters, { entity: string; help: ReturnType<typeof codeHelp> }>
+> = {
+  prCode: { entity: 'products', help: codeHelp('products') },
+  grCode: { entity: 'groups', help: codeHelp('groups') },
+  itCode: {
+    entity: 'items',
+    help: codeHelp('items', { spec: 'stock-items', order: ['IT_TYPE', 'name'] }),
+  },
+  designNo: { entity: 'stock-designs', help: codeHelp('stock-designs') },
+  acCode: { entity: 'accounts', help: codeHelp('accounts') },
+};
+/** The boxes' MaxLength (RP_STOCK.cs:2591, :2607, :2667, :2718, :2734, :2750). */
+const MAX_LENGTH: Partial<Record<keyof Filters, number>> = {
+  grCode: 3,
+  prCode: 2,
+  itCode: 6,
+  tagNo: 15,
+  acCode: 15,
+  designNo: 15,
 };
 /** U147: the buttons' captions with their access letters (NextDm RP_STOCK.cs:1964-2542, :2706). */
 const DIMENSION_CAPTION: Record<Dimension, string> = {
@@ -71,6 +86,8 @@ export default function StockReportPage() {
   const fromDate = useRef<DesktopDateInputHandle>(null);
   const toDate = useRef<DesktopDateInputHandle>(null);
   const [search, setSearch] = useState('');
+  /** The text the rows are narrowed by: a new run shows every row and leaves the text in the box (RP_STOCK.cs:4822). */
+  const [found, setFound] = useState('');
   const [picker, setPicker] = useState<PickerItem[] | null>(null);
   const gridRef = useRef<HTMLTableElement | null>(null);
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -81,13 +98,13 @@ export default function StockReportPage() {
 
   const rows = useMemo(() => {
     if (!result) return [];
-    const needle = search.trim().toLowerCase();
+    const needle = found.trim().toLowerCase();
     return needle ? result.rows.filter((r) => r.name.toLowerCase().includes(needle)) : result.rows;
-  }, [result, search]);
+  }, [result, found]);
 
   const runDimension = (d: Dimension) => {
     setExitCaption('&Exit');
-    setSearch('');
+    setFound('');
     void s.run(d);
     buttons.current[d]?.focus();
   };
@@ -137,10 +154,12 @@ export default function StockReportPage() {
   }, []);
 
   const print = async () => {
-    // The Print right is checked first (RP_STOCK.cs:4024); the document is then built from the same query as the grid.
-    const blob = await s.exportFile('csv');
-    const url = s.printUrl();
-    if (blob && url) openDocument(url);
+    // The Print right is checked first (RP_STOCK.cs:4024); the document is then built from the boxes as they stand.
+    const from = fromDate.current?.commit();
+    const to = from && toDate.current?.commit();
+    if (!from || !to) return;
+    const url = s.printUrl({ fromDate: from, toDate: to });
+    if (await s.exportFile('csv')) openDocument(url);
   };
   const excel = async () => {
     // The grid on screen (RP_STOCK.cs:3247-3297): the movements while a drill-down is open, else the summary as searched.
@@ -153,8 +172,8 @@ export default function StockReportPage() {
             rowType: movements.row.itType,
             column: movements.column,
           }
-        : search.trim()
-          ? { name: search.trim() }
+        : found.trim()
+          ? { name: found.trim() }
           : {},
     );
     if (!blob) return;
@@ -249,7 +268,10 @@ export default function StockReportPage() {
               placeholder="Advance Search"
               // A drill-down disables the search box until Back (RP_STOCK.cs:2832, :3983).
               disabled={movements !== null}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setFound(e.target.value);
+              }}
             />
           </div>
           <div className="field">
@@ -321,7 +343,8 @@ export default function StockReportPage() {
               ) : HELP_ENTITY[key] ? (
                 <CodeBox
                   id={id}
-                  entity={HELP_ENTITY[key]}
+                  {...HELP_ENTITY[key]}
+                  maxLength={MAX_LENGTH[key]}
                   value={String(filters[key])}
                   onChange={(v) => setFilters({ [key]: v })}
                   blankIsKnown={key === 'acCode'}
@@ -332,6 +355,7 @@ export default function StockReportPage() {
                   id={id}
                   data-sr-field
                   value={String(filters[key])}
+                  maxLength={MAX_LENGTH[key]}
                   style={{ width: 110 }}
                   onChange={(e) => setFilters({ [key]: e.target.value.toUpperCase() })}
                 />
@@ -423,7 +447,7 @@ export default function StockReportPage() {
             rows={rows}
             onDrill={s.drill}
             gridRef={gridRef}
-            searching={search.trim() !== ''}
+            searching={found.trim() !== ''}
           />
         </>
       )}

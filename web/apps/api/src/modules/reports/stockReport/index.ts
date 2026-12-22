@@ -390,10 +390,14 @@ const ZOOM_TARGETS: Record<string, { path: string; form: string; mode?: string }
   'STOCK ADJUST': { path: '/txn/stock-adjust', form: 'Inventory/Stock Adjust' }, // RP_STOCK.cs:5288
   'APR ISU': { path: '/txn/tour', form: 'Sales/Tour / Approval Sale' }, // RP_STOCK.cs:5295
   'APR RTN': { path: '/txn/tour-return', form: 'Sales/Approval Return' }, // RP_STOCK.cs:5302
+  'SALES ORDER': { path: '/txn/sales-order', form: 'Sales/Sales Order' }, // RP_STOCK.cs:5309
   SALES: { path: '/txn/sales', form: 'Sales/Sales Invoice' }, // RP_STOCK.cs:5316
   PURCHASE: { path: '/txn/purchase', form: 'Purchase/Purchase Invoice' }, // RP_STOCK.cs:5333
   'PURC RETURN': { path: '/txn/purchase-return', form: 'Purchase/Purchase Return' }, // RP_STOCK.cs:5350
   'SALES RETURNE': { path: '/txn/sale-return', form: 'Sales/Sales Return' }, // RP_STOCK.cs:5423
+  // RP_STOCK.cs:5376: TR_WH_SALE opens both; the web has a screen for each (ledgerZoom.ts).
+  'WH SALES': { path: '/txn/wholesale-sale', form: 'Sales/Wholesale Sale' },
+  'RATE CUT': { path: '/txn/rate-cut', form: 'Cash / Bank/Rate Cut (price fixing)' },
 };
 export const ZOOM_NO_RIGHTS = 'You Have No Rights...'; // RP_STOCK.cs:5248 (three dots)
 export const ZOOM_ITEM_OPENING = 'This Is a Item Wise Opening Stock Voucher You Cant Zoom ....'; // RP_STOCK.cs:5263

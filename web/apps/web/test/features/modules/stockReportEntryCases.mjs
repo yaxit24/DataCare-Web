@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pickHelpRow } from './codeHelpShared.mjs';
 import { addDays, businessToday } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import * as data from './stockReportData.mjs';
@@ -330,10 +331,7 @@ export const entryCases = [
           if (key === 'account') await gridOf(page).waitFor();
           await enterCode(page, selector, unknown);
           await help(page).waitFor();
-          await help(page)
-            .getByRole('option', { name: new RegExp(`^${pick}\\b`) })
-            .first()
-            .click();
+          await pickHelpRow(page, pick);
           assert.equal(
             await page.locator(selector).inputValue(),
             pick,
@@ -352,7 +350,9 @@ export const entryCases = [
         try {
           await enterCode(page, FIELD.design, 'ZMAST9');
           await help(page).waitFor();
-          designHelp = (await help(page).getByRole('option').allInnerTexts()).map((t) => t.trim());
+          designHelp = (await help(page).locator('tr[data-code]').allInnerTexts()).map((t) =>
+            t.trim(),
+          );
           assert.ok(
             designHelp.every((t) => !t.startsWith('ZMAST9')),
             `a master-only design is not in the help: ${designHelp}`,

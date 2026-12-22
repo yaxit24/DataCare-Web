@@ -530,6 +530,11 @@ export const dataCases = [
           1,
           'clearing refills the grid with its Total row',
         );
+        // RST-019: another button shows every row again and leaves the text in the box (RP_STOCK.cs:4822).
+        await page.locator(FIELD.search).fill('RING');
+        await run(page, 'Item');
+        assert.equal(await count(), 3);
+        assert.equal(await page.locator(FIELD.search).inputValue(), 'RING');
         return {
           observation:
             'RING -> 1 row (no Total), ZZZ -> 0, apostrophe -> 0, cleared -> 3 rows and the Total row',
@@ -1271,6 +1276,19 @@ export const dataCases = [
         url.searchParams.set('format', 'html');
         const html = await (await page.request.get(url.toString())).text();
         assert.ok(html.includes('Item Wise Stock From Date'), 'the ItemStkRpt title');
+        // RST-071: after a run, a To typed without a new run is the To of the print (RP_STOCK.cs:4024-4034).
+        await run(page);
+        await page.locator(FIELD.to).fill(data.W1[0]);
+        const second = page
+          .context()
+          .waitForEvent('request', (r) => /export\.pdf/.test(r.url()), { timeout: 15_000 });
+        const [again] = await Promise.all([
+          page.waitForEvent('popup'),
+          button(page, 'Print').click(),
+        ]);
+        const later = new URL((await second).url()).searchParams;
+        await again.close();
+        assert.deepEqual([later.get('fromDate'), later.get('toDate')], [data.W1[0], data.W1[0]]);
         const [download] = await Promise.all([
           page.waitForEvent('download'),
           button(page, 'Excel').click(),

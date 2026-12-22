@@ -216,15 +216,16 @@ export function useStockReport() {
   const ranFilters = useCallback(() => ran.current?.filters ?? null, []);
 
   /**
-   * The printed document of the run on screen: the same query, as a PDF (RP_STOCK.cs:4020). With no run StkType is blank
-   * and BtnPrint_Click's `default` prints ItemStkRpt "Item Wise Stock From Date" over the form as it stands (U148,
-   * NextDm RP_STOCK.cs:4012-4034).
+   * The printed document: the button run last (StkType) over the boxes as they stand now, whether or not the grid was run
+   * again (BtnPrint_Click builds its selection and title from the boxes, NextDm RP_STOCK.cs:4107-4155, :4180). With no run
+   * StkType is blank and its `default` prints ItemStkRpt "Item Wise Stock From Date" (U148, :4012-4034). `dates` are the
+   * two dates as the date boxes accepted them. Excel writes the grid, so it repeats the run on screen.
    */
   const target = (): { filters: Filters; dimension: Dimension } =>
     ran.current ?? { filters: current.current, dimension: 'item' };
-  const printUrl = useCallback((): string | null => {
-    const r = target();
-    return `/api${BASE}/export.pdf?${queryOf(r.filters, r.dimension).toString()}`;
+  const printUrl = useCallback((dates: Pick<Filters, 'fromDate' | 'toDate'>): string => {
+    const boxes = { ...current.current, ...dates };
+    return `/api${BASE}/export.pdf?${queryOf(boxes, target().dimension).toString()}`;
   }, []);
 
   /**

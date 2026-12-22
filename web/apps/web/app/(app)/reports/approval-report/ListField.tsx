@@ -1,6 +1,6 @@
 'use client';
 import { focusNext } from '../../../../components/focus';
-import { desktopText } from './LookupField';
+import { desktopText } from '../../../../components/ReportLookupField';
 
 /** The City/Area editable combos: the distinct AC_MAST values as choices, typed text accepted (RP_ALL.cs:7087, :7121). */
 export function ListField({

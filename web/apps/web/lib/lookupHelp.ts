@@ -136,6 +136,93 @@ const BY_ENTITY: Record<string, Spec> = {
       ['ITM_MRP', 'MrpR', 110],
     ],
   },
+  // RP_ALL.cs:7627-7633.
+  locations: {
+    title: 'lc Code',
+    columns: [
+      ['code', 'CodeL', 70],
+      ['name', 'NameL', 280],
+      ['LC_ADD1', 'AddressL', 300],
+      ['LC_CITY', 'CityL', 250],
+    ],
+  },
+  // RP_ALL.cs:9623-9628 (the name is the value of the box).
+  'order-customers': {
+    title: 'Cust Name',
+    columns: [
+      ['code', 'CustomerNameL', 300],
+      ['name', 'AcCodel', 100],
+    ],
+  },
+  // RP_STOCK.cs:6148-6156 (ORDER BY IT_TYPE, IT_NAME).
+  'stock-items': {
+    title: 'Item',
+    columns: [
+      ['name', 'ItNameL', 300],
+      ['code', 'ItCodeL', 100],
+      ['IT_TYPE', 'TypeL', 100],
+      ['GR_CODE', 'GrCodeL', 100],
+    ],
+  },
+  // RP_STOCK.cs:6182-6190.
+  'stock-designs': {
+    title: 'Design',
+    columns: [
+      ['code', 'DesignL', 150],
+      ['name', 'ItNameL', 250],
+      ['IT_CODE', 'ItCodeL', 100],
+      ['IT_TYPE', 'TypeL', 90],
+    ],
+  },
+  // RP_TAG.cs:10713-10726.
+  'stock-tags': {
+    title: 'Tag',
+    columns: [
+      ['code', 'TagNoL', 110],
+      ['DESIGN_NO', 'DesignL', 120],
+      ['name', 'ItNameL', 300],
+      ['IT_CODE', 'ItCodeL', 100],
+    ],
+  },
+  // RP_HUID.cs:2235-2241, the same tags.
+  'huid-tags': {
+    title: 'Tag',
+    columns: [
+      ['code', 'TagNoL', 120],
+      ['name', 'ItNameL', 300],
+      ['IT_CODE', 'ItCodeL', 100],
+    ],
+  },
+  // RP_LEDR.cs:8153-8158 (GrL has no width, so it is hidden).
+  'ac-groups': {
+    title: 'Ac Group',
+    columns: [
+      ['code', 'GrCode', 100],
+      ['name', 'AcGroupL', 300],
+      ['AC_SUB_GR', 'MainGroupL', 300],
+    ],
+  },
+  // RP_LEDR.cs:9291-9296.
+  'ledger-khata': {
+    title: 'Khata',
+    columns: [
+      ['code', 'KhataNoL', 100],
+      ['name', 'PartyNameL', 300],
+      ['address', 'AddressL', 250],
+      ['AC_CITY', 'CityL', 170],
+    ],
+  },
+  // RP_LEDR.cs:9523-9529.
+  'ledger-refs': {
+    title: 'Ref by',
+    columns: [
+      ['name', 'AcNameL', 300],
+      ['code', 'AcCodeL', 100],
+      ['AC_CITY', 'CityL', 220],
+      ['address', 'AddressL', 280],
+      ['AC_MOBILE', 'MobileL', 120],
+    ],
+  },
   // UT_TAG_PRINT.cs:5454-5458.
   books: {
     title: 'Book',

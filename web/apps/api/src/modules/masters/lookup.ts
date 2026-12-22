@@ -51,11 +51,22 @@ const SOURCES: Record<
     extra: ['GR_TYPE', 'TRAD_TYPE'],
     help: ['GR_NAME'],
   },
-  'ac-groups': { table: 'AC_GROUP', code: 'AC_GR', name: 'AC_GR_NAME', extra: ['AC_MAIN_GR'] },
+  // RP_LEDR.cs:8153 (AC_GR as GrCode, AC_GR_NAME As AcGroupL, AC_SUB_GR AS MainGroupL; ORDER BY AC_GR).
+  'ac-groups': {
+    table: 'AC_GROUP',
+    code: 'AC_GR',
+    name: 'AC_GR_NAME',
+    extra: ['AC_MAIN_GR', 'AC_SUB_GR'],
+  },
   // MS_ITEM.cs:3094 (ORDER BY PR_NAME).
   products: { table: 'PRODUCT_MAST', code: 'PR_CODE', name: 'PR_NAME', help: ['PR_NAME'] },
   // Purchase Rpt's lc Code help (RP_ALL.cs:7680-7717 reads LOCT_MAST).
-  locations: { table: 'LOCT_MAST', code: 'LC_CODE', name: 'LC_NAME' },
+  locations: {
+    table: 'LOCT_MAST',
+    code: 'LC_CODE',
+    name: 'LC_NAME',
+    extra: ['LC_ADD1', 'LC_CITY'],
+  },
   // TR_CASH.cs:3612 (ORDER BY EMP_NAME).
   employees: { table: 'EMP_MAST', code: 'EMP_CODE', name: 'EMP_NAME', help: ['EMP_NAME'] },
   // The labour code of Item Stock Limits (MS_STK_LIMIT.cs:1326-1335: LbrCodeL, CategoryL, LbrValueR by category, code).
@@ -259,7 +270,7 @@ async function itemHelpTx(
         ? ` AND i."BULK_SALE"<>'N'`
         : '';
   const rows: any[] = await tx.$queryRawUnsafe(
-    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",i."OTH_RATE",i."CON_PRC",i."TAG_TYPE",i."PR_CODE",
+    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",i."OTH_RATE",i."CON_PRC",i."TAG_TYPE",i."PR_CODE",i."GR_CODE",
             (SELECT g."GR_NAME" FROM "GROUP_MAST" g
               WHERE g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
               ORDER BY g.row_id LIMIT 1) AS "GR_NAME"
@@ -278,6 +289,7 @@ async function itemHelpTx(
     CON_PRC: r.CON_PRC,
     TAG_TYPE: r.TAG_TYPE,
     PR_CODE: r.PR_CODE,
+    GR_CODE: r.GR_CODE,
     group: text(r.GR_NAME),
   }));
 }

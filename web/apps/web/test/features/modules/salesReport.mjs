@@ -1,7 +1,9 @@
 import { businessToday } from '../fixtures/businessClock.mjs';
+import { checkHelp, pickHelpRow } from './codeHelpShared.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 
 import assert from 'node:assert/strict';
+import { pressWhileLoading } from './pressWhileLoading.mjs';
 import { inflateRawSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import { salesScreen } from './salesInvoice.mjs';
@@ -475,7 +477,7 @@ const exercises = {
         assert.equal(await dialog.isVisible(), false);
         await field(page, label).fill(value);
         await field(page, label).press('Enter');
-        if (await dialog.isVisible()) await dialog.getByText(value, { exact: true }).click();
+        if (await dialog.isVisible()) await pickHelpRow(page, value);
         assert.equal(await field(page, label).inputValue(), value);
       }
       await field(page, 'Pr Code').fill('WP11 UNKNOWN');
@@ -512,6 +514,14 @@ const exercises = {
         );
         assert.equal(await field(page, 'Party Code').inputValue(), exact);
         assert.equal(await page.getByRole('dialog').count(), 0, 'the help did not open');
+        // RSL-008: the help holds every party (66 more here), with the seven columns of RP_ALL.cs:7316-7340.
+        const help = await checkHelp(
+          page,
+          field(page, 'Party Code'),
+          ['Name', 'Ac Code', 'Group Name', 'Address', 'City', 'Phone', 'Mobile'],
+          67,
+        );
+        assert.ok(help.rows > 60);
       } finally {
         await ctx.rows(
           `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE" LIKE '%'||$2 RETURNING 1`,
@@ -656,6 +666,27 @@ const exercises = {
   async 'keyboard.selector-run-flow'(ctx) {
     const { page } = await ctx.session();
     await openReport(page);
+    // RSL-015: Cancel blanks the text boxes and dates and keeps the lists' choice (RP_ALL.cs:7140-7158).
+    await field(page, 'Item Type').selectOption({ index: 1 });
+    const kept = await field(page, 'Item Type').inputValue();
+    await field(page, 'Book').fill('SL');
+    await button(page, 'Cancel').click();
+    assert.equal(await field(page, 'Book').inputValue(), '');
+    assert.equal(await field(page, 'Item Type').inputValue(), kept);
+    await field(page, 'Item Type').selectOption('');
+    // A button pressed while a report loads is kept: each handler opens its report in the click (RP_ALL.cs:7556-7760).
+    const kind = async () => (await page.locator('main').innerText()).toUpperCase();
+    const { body } = await pressWhileLoading(
+      page,
+      ROUTE,
+      () => button(page, 'Counter Sales').click(),
+      () => button(page, 'Group Sales').click(),
+    );
+    assert.equal(body.mode, 'group');
+    assert.ok(
+      (await kind()).includes(body.title.toUpperCase()),
+      `the last press is shown: ${body.title}`,
+    );
     // Enter on an empty Pr Code jumps straight to City (RP_ALL.cs:7505 {{((Control)cboCity).Focus();}}); Gr Code and Party
     // Code send {tab} (:9291, :7427), so they are walked from their own boxes. lc Code is disabled for a location user.
     const walk = async (flow) => {

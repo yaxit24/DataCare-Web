@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkHelp, pickHelpRow } from './codeHelpShared.mjs';
 import { assertGridAligned } from './gridAlignment.mjs';
 import { addDays, businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
@@ -1479,6 +1480,13 @@ export const orderReportRp = {
             );
             assert.equal(await party.inputValue(), exact);
             assert.equal(await page.getByRole('dialog').count(), 0, 'the help did not open');
+            // ROR-006: every party, not the first fifty, with the columns of RP_ALL.cs:7316-7340.
+            await checkHelp(
+              page,
+              party,
+              ['Name', 'Ac Code', 'Group Name', 'Address', 'City', 'Phone', 'Mobile'],
+              66,
+            );
           } finally {
             await ctx.rows(
               `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE" LIKE '%'||$2 RETURNING 1`,
@@ -1525,10 +1533,7 @@ export const orderReportRp = {
           await page.keyboard.press('Escape');
           assert.equal(await input.inputValue(), 'NO SUCH NAME');
           await input.press('Enter');
-          await page
-            .getByRole('dialog')
-            .getByRole('button', { name: /BETA TRADERS/ })
-            .click();
+          await pickHelpRow(page, 'BETA TRADERS');
           assert.equal(await input.inputValue(), 'BETA TRADERS', 'picking writes the name');
           await focusIs(page, 'Cust Name'); // the focus returns after the help (RP_ALL.cs:9693)
           await input.fill('');

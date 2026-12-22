@@ -6,6 +6,7 @@ import { LookupPicker } from '../../../../components/LookupPicker';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { isoToDesktop, parseDesktopDate } from './dateText';
 import { TagStockGrid } from './TagStockGrid';
+import { codeHelp } from '../../../../components/CodeHelp';
 import { CodeBox } from '../stock-report/CodeBox';
 import {
   MnemonicCaption,
@@ -58,10 +59,13 @@ const MODES: Array<{ tab: TagStockTab; caption: string }> = [
   { tab: 'apr', caption: '&Apr Pending' },
 ];
 
+/** The TagNo help (RP_TAG.cs:10713-10726). */
+const TAG_HELP = codeHelp('stock-tags');
+
 export default function TagStockPage() {
   const router = useRouter();
   const t = useTagStock();
-  const { filters, setFilters, report, check, error, busy } = t;
+  const { filters, setFilters, report, check, error } = t;
   const [selected, setSelected] = useState(0);
   const [checksOpen, setChecksOpen] = useState(false);
   const [activeCheck, setActiveCheck] = useState<TagStockCheckKind | ''>('');
@@ -323,6 +327,8 @@ export default function TagStockPage() {
             <CodeBox
               id="ts-tagno"
               entity="stock-tags"
+              help={TAG_HELP}
+              maxLength={15}
               value={filters.tagNo}
               onChange={(v) => setFilters({ tagNo: v.toUpperCase().replace(/'/g, '') })}
               onKnown={() => go('all')}
@@ -330,13 +336,14 @@ export default function TagStockPage() {
           )}
         </div>
         <div className="row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+          {/* Not disabled while a report loads: the desktop runs each query in its click handler, so a key or click pressed
+              meanwhile waits in the queue and runs. Here it runs at once and the last one pressed wins (useTagStock). */}
           {MODES.map((m) => (
             <button
               key={m.tab}
               type="button"
               className="ghost"
               onClick={() => go(m.tab)}
-              disabled={busy}
               {...mnemonicProps(m.caption)}
             >
               <MnemonicCaption caption={m.caption} />
@@ -347,7 +354,6 @@ export default function TagStockPage() {
             type="button"
             className="ghost"
             onClick={sixth}
-            disabled={busy}
             {...(summ ? {} : mnemonicProps('&All Tag'))}
           >
             {summ ? 'Product Stk' : <MnemonicCaption caption="&All Tag" />}
