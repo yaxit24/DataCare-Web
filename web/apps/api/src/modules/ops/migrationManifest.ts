@@ -363,4 +363,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261222130000_cash_day_book_party',
     checksum: '745b2db99258731607f0e418a4a09eba145736c324268004a699afe316c9a806',
   },
+  {
+    // A purchased tag carries its item's rate type (TR_PURC_HM.cs:8264); the web wrote P, or A for a typed amount.
+    name: '20261222140000_purchase_tag_rate_type',
+    checksum: '186482179a634ae2db01ad44c8f8b56e83404f8b013cc085b00ef9187039d0bf',
+  },
 ];

@@ -757,9 +757,11 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Import of several lines (PRT-104).** The desktop calculates only the current grid row for each line it copies
   (`TR_KR_ISU.cs:6900`, `:3850-3913`), so every line after the first saves NET_AMT 0 and the voucher total is too low
   (measured, WIN2 D4). Not copied: every imported line has its NetAmt and counts in the total.
-- **Rate type of a tag.** The desktop's tag carries its item's rate type (`TR_PURC.cs:10208`, `:13010`) and the return
-  prices by it (`TR_KR_ISU.cs:3462`). A tag of a web purchase holds the marker P or A of that writer instead, so for those
-  two letters the return takes the item's rate type.
+- **Rate type of a tag.** A purchased tag carries its item's rate type G, 1, K or P (`TR_PURC_HM.cs:5282`, `:8264`;
+  `TR_PURC.cs:10208`, `:13010`) and the return prices by it (`TR_KR_ISU.cs:3462`). The web wrote the marker P or A
+  until 22 Dec 2026. Migration `20261222140000_purchase_tag_rate_type` corrects a tag where the marker is certain (A, or P
+  on a tag whose own purchase line says G, 1 or K); for a tag it leaves, the return takes the item's rate type when the
+  tag says P or A. Vouchers that copied the marker from a tag are not rewritten.
 - **Refusals the desktop does not have (safer).** A return with no line is refused (PRT-141: the desktop saves nothing,
   or empties a reopened voucher). A cheque or card amount without its account is refused (PRT-146: the desktop posts a
   leg with a blank account). An item group without a purchase account is refused on every book (PRT-147: the desktop
