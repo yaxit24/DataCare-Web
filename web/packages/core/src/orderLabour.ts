@@ -26,7 +26,8 @@ export interface OrderLabourState {
   labourAmount: number;
 }
 
-function base(state: OrderLabourState, policy: OrderLabourPolicy): Decimal {
+/** The weight or pieces the labour rate applies to. */
+export function orderLabourBase(state: OrderLabourState, policy: OrderLabourPolicy): Decimal {
   switch (state.labourType) {
     case 'P':
       return new Decimal(state.pcs);
@@ -43,11 +44,11 @@ function base(state: OrderLabourState, policy: OrderLabourPolicy): Decimal {
 
 /** TR_SALE_ORD:6835–6874: labour amount has hardcoded whole-rupee half-even rounding. */
 export function orderLabourAmount(state: OrderLabourState, policy: OrderLabourPolicy): number {
-  const value = base(state, policy).times(state.labourRate);
+  const value = orderLabourBase(state, policy).times(state.labourRate);
   return roundHalfEven(state.labourType === 'K' ? value.div(1000) : value, 0);
 }
 
-function rateCell(value: Decimal, policy: OrderLabourPolicy): number {
+export function orderLabourRateCell(value: Decimal, policy: OrderLabourPolicy): number {
   if (!Number.isInteger(policy.rateDecimals) || policy.rateDecimals < 0 || policy.rateDecimals > 3)
     throw new Error('Order labour rate precision must be between 0 and 3');
   // The desktop formats the Math.Round result into a two-decimal editable cell.
@@ -71,22 +72,40 @@ export function orderLabourTransition(
   if (action === 'amount') {
     if (next.labourAmount === previous.labourAmount) return out;
     if (next.labourAmount !== 0 && next.labourRate !== 0) {
-      const divisor = base(next, policy);
+      const divisor = orderLabourBase(next, policy);
       if (divisor.isZero()) throw new Error('Cannot derive order labour rate from a zero basis');
       let value = new Decimal(next.labourAmount).div(divisor);
       // Literal source :6784 and :6955. This is deliberately NOT the algebraic inverse of the
       // K rate-to-amount branch. Independent executable desktop confirmation remains required.
       if (next.labourType === 'K') value = value.div(1000);
-      out.labourRate = rateCell(value, policy);
+      out.labourRate = orderLabourRateCell(value, policy);
     }
     return out;
   }
   if (action === 'percentage') {
     if (next.labourPct === previous.labourPct || next.itemRate === 0) return out;
-    out.labourRate = rateCell(new Decimal(next.itemRate).times(next.labourPct).div(100), policy);
+    out.labourRate = orderLabourRateCell(
+      new Decimal(next.itemRate).times(next.labourPct).div(100),
+      policy,
+    );
   }
   if (out.labourRate !== previous.labourRate) out.labourAmount = orderLabourAmount(out, policy);
   return out;
+}
+
+/** Whether a committed labour edit from a request has the shape the replay reads. */
+export function isOrderLabourEdit(edit: OrderLabourEdit | undefined): edit is OrderLabourEdit {
+  return (
+    !!edit &&
+    ['rate', 'percentage', 'amount'].includes(edit.action) &&
+    Number.isFinite(edit.value) &&
+    !!edit.basis &&
+    typeof edit.basis.labourType === 'string' &&
+    edit.basis.labourType.length <= 1 &&
+    ['pcs', 'grossWt', 'netWt', 'ghatWt', 'itemRate'].every((key) =>
+      Number.isFinite((edit.basis as any)[key]),
+    )
+  );
 }
 
 /** Replay committed edits from the server-owned prior rate/amount, not a client baseline. */
@@ -99,18 +118,7 @@ export function orderLabourReplay(
     throw new Error('Order labour edits must contain at most 256 committed cells');
   let current = previous;
   for (const edit of edits) {
-    if (
-      !edit ||
-      !['rate', 'percentage', 'amount'].includes(edit.action) ||
-      !Number.isFinite(edit.value) ||
-      !edit.basis ||
-      typeof edit.basis.labourType !== 'string' ||
-      edit.basis.labourType.length > 1 ||
-      !['pcs', 'grossWt', 'netWt', 'ghatWt', 'itemRate'].every((key) =>
-        Number.isFinite((edit.basis as any)[key]),
-      )
-    )
-      throw new Error('Invalid committed order labour edit');
+    if (!isOrderLabourEdit(edit)) throw new Error('Invalid committed order labour edit');
     const action = edit.action as OrderLabourAction;
     const field = { rate: 'labourRate', percentage: 'labourPct', amount: 'labourAmount' }[action];
     const next = {

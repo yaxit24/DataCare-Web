@@ -67,6 +67,18 @@ export interface PickedOrderTag {
   vchSrno: number;
   /** BAR_DETL.TBL_CODE: the line's counter (mSG col 3) and its OLD_TBL_CODE (col 69), :7596-7597. */
   tblCode: string;
+  /** BAR_DETL.DESIGN_IMG_ID, the row's image number (col 71, :7689). */
+  designImageId: string;
+}
+
+/** A picked tag's image number, unless the row's design was then chosen or cleared on the screen. */
+export function pickedTagImage(
+  tag: PickedOrderTag | undefined,
+  edits: ReadonlyArray<{ kind: string }> | undefined,
+): string | undefined {
+  if (!tag || edits?.some((event) => event.kind === 'design' || event.kind === 'clearDesign'))
+    return undefined;
+  return tag.designImageId.slice(0, 50) || undefined;
 }
 
 /** CO_SET_NEW.ORD_TAG_STK_LESS, 'Y' or 'N' (MsOrdTagLessInStk, MS_OPNCOMP.cs:996, :1200-1203). */
@@ -123,7 +135,7 @@ export async function pickOrderTagTx(
     );
   const vchSrno = Number(stock[0]!.srno);
   const [bar] = await tx.$queryRawUnsafe(
-    `SELECT btrim(coalesce("TBL_CODE"::text,'')) tbl FROM "BAR_DETL"
+    `SELECT btrim(coalesce("TBL_CODE"::text,'')) tbl,btrim(coalesce("DESIGN_IMG_ID"::text,'')) img FROM "BAR_DETL"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND btrim("TAG_NO"::text)=$4 AND "VCH_SRNO"=$5
       LIMIT 1 FOR UPDATE`,
     scope.tenantId,
@@ -132,7 +144,12 @@ export async function pickOrderTagTx(
     tagNo,
     vchSrno,
   );
-  return { tagNo: tagNo.slice(0, 15), vchSrno, tblCode: String(bar?.tbl ?? '') };
+  return {
+    tagNo: tagNo.slice(0, 15),
+    vchSrno,
+    tblCode: String(bar?.tbl ?? ''),
+    designImageId: String(bar?.img ?? ''),
+  };
 }
 
 /**
@@ -175,6 +192,7 @@ const TAG_JOIN = `b.tenant_id=t.tenant_id AND b."CO_CODE"=t."CO_CODE" AND b."TAG
  * (:7596); a web line imported or saved without it must not blank BAR_DETL / MAIN_STOCK.TBL_CODE.
  */
 const HAS_COUNTER = `btrim(coalesce(t."TBL_CODE"::text,''))<>''`;
+const HAS_OLD_COUNTER = `btrim(coalesce(t."OLD_TBL_CODE"::text,''))<>''`;
 
 /** TR_SALE_ORD.cs:9552-9556. */
 export async function reserveOrderTagsTx(tx: Tx, scope: OrderTagScope, voucherNo: string) {
@@ -196,7 +214,10 @@ export async function reserveOrderTagsTx(tx: Tx, scope: OrderTagScope, voucherNo
   );
 }
 
-/** TR_SALE_ORD.cs:9702-9706; run before the order's own rows are deleted. */
+/**
+ * TR_SALE_ORD.cs:9702-9706; run before the order's own rows are deleted. The desktop line always has its tag's old
+ * counter (:7597); a web line saved or imported without one leaves the tag where it is, as HAS_COUNTER does on the save.
+ */
 export async function releaseOrderTagsTx(tx: Tx, scope: OrderTagScope, voucherNo: string) {
   const p = params(scope, voucherNo);
   const lineOf = `t.tenant_id=$1 AND t."CO_CODE"=$2 AND t."LC_CODE"=$3 AND t."CO_YEAR"=$4 AND t."CO_BOOK"=$5 AND t."VCH_NO"=$6`;
@@ -207,11 +228,11 @@ export async function releaseOrderTagsTx(tx: Tx, scope: OrderTagScope, voucherNo
     ...p,
   );
   await tx.$executeRawUnsafe(
-    `UPDATE "BAR_DETL" b SET "TBL_CODE"=t."OLD_TBL_CODE" FROM "SL_ORD_DETL" t WHERE ${TAG_JOIN} AND ${lineOf}`,
+    `UPDATE "BAR_DETL" b SET "TBL_CODE"=t."OLD_TBL_CODE" FROM "SL_ORD_DETL" t WHERE ${TAG_JOIN} AND ${lineOf} AND ${HAS_OLD_COUNTER}`,
     ...p,
   );
   await tx.$executeRawUnsafe(
-    `UPDATE "MAIN_STOCK" b SET "TBL_CODE"=t."OLD_TBL_CODE" FROM "SL_ORD_DETL" t WHERE ${TAG_JOIN} AND ${lineOf} AND b."ITM_SIGN"='+'`,
+    `UPDATE "MAIN_STOCK" b SET "TBL_CODE"=t."OLD_TBL_CODE" FROM "SL_ORD_DETL" t WHERE ${TAG_JOIN} AND ${lineOf} AND b."ITM_SIGN"='+' AND ${HAS_OLD_COUNTER}`,
     ...p,
   );
 }

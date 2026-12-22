@@ -9,7 +9,7 @@ import {
   getDailyRate,
   saveDailyRate,
 } from '../modules/masters/dailyRate.js';
-import { fetchRate } from '../modules/masters/rate.js';
+import { fetchRate, itemDayRate } from '../modules/masters/rate.js';
 import { sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 
 /** Daily Rate (desktop MS_RATE) routes, extracted from `txn.ts` so its size ceiling keeps falling. */
@@ -101,6 +101,13 @@ export function registerDailyRateRoutes(app: FastifyInstance, h: DailyRateRouteH
   app.get('/rate', auth, async (req) => {
     const scope = readScope(req);
     const query = (req.query as Record<string, unknown>) || {};
+    // F1 on an order's rate cell: that day's rate of the item's group for a gram, no other day's (rate.ts).
+    if (query.itCode) {
+      const date = String(query.date ?? '');
+      return /^\d{4}-\d{2}-\d{2}$/.test(date)
+        ? itemDayRate(prisma, scope, String(query.itCode), date)
+        : { rate: 0 };
+    }
     return fetchRate(
       prisma,
       scope.tenantId,

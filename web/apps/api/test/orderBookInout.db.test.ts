@@ -560,7 +560,10 @@ run('Sales Order on an I book follows the desktop', () => {
       ]);
     });
 
-    it('a tagged line that is not TAG_STK_LESS Y keeps the old delete refusal', async () => {
+    // SOR-239: BtnDelete_Click refuses only a held tag (col 70 'Y') already in SL_DETL (NextDm TR_SALE_ORD.cs:9680-9694),
+    // so with the default ORD_TAG_STK_LESS 'N' the order is deleted and the tag goes back to its old counter
+    // (:9705-9706). BAR_DETL.ORD_* belongs to held lines only (:9702-9704).
+    it('a tagged line that is not TAG_STK_LESS Y is deleted and gives the tag its counter back', async () => {
       await seedTagged();
       await exec(`UPDATE "SL_ORD_DETL" SET "TAG_STK_LESS"='N' WHERE tenant_id=$1`, tenantId);
       await exec(`DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "ITM_SIGN"='-'`, tenantId);
@@ -572,10 +575,31 @@ run('Sales Order on an I book follows the desktop', () => {
           deleteUser: 'clerk',
           expectedVersion: doc.version,
         }),
-      ).rejects.toThrow(/tagged order cannot be deleted/);
-      expect(
-        await query(`SELECT count(*)::int n FROM "SL_ORD_DATA" WHERE tenant_id=$1`, tenantId),
-      ).toEqual([{ n: 1 }]);
+      ).resolves.toEqual({ cancelled: true });
+      for (const table of ['SL_ORD_DATA', 'SL_ORD_DETL', 'SL_ORD_ADJ', 'AC_DATA', 'ROJ_MEL_DATA'])
+        expect(
+          await query(`SELECT count(*)::int n FROM "${table}" WHERE tenant_id=$1`, tenantId),
+          table,
+        ).toEqual([{ n: 0 }]);
+      expect((await bar())[0]).toMatchObject({ tbl: '001' });
+      expect(await stockTbl()).toEqual(['001']);
+    });
+
+    it('a line saved without its old counter leaves the tag on its counter when the order is deleted', async () => {
+      await seedTagged();
+      await exec(
+        `UPDATE "SL_ORD_DETL" SET "TAG_STK_LESS"='N',"OLD_TBL_CODE"=NULL WHERE tenant_id=$1`,
+        tenantId,
+      );
+      await exec(`UPDATE "BAR_DETL" SET "TBL_CODE"='002' WHERE tenant_id=$1`, tenantId);
+      const doc = (await getSalesOrder(runtime, scope, 1)) as any;
+      await cancelSalesOrder(runtime, {
+        scope,
+        vchNo: 1,
+        deleteUser: 'clerk',
+        expectedVersion: doc.version,
+      });
+      expect((await bar())[0]).toMatchObject({ tbl: '002' });
     });
 
     it('a tagged Tour Order keeps the old delete refusal and no BAR_DETL write', async () => {

@@ -152,7 +152,14 @@ describe('Sales Order complete editor lifecycle values', () => {
       salesOrderPayload(editor.f, editor.header, editor.rows, stored.version, stored).lines[0]
         .components,
     ).toEqual([]);
+    // A row without its code is saved while it has an amount (NextDm TR_SALE_ORD.cs:9190); one with nothing left is
+    // not dropped silently.
     editor.rows[0]!.itCode = '';
+    const kept = salesOrderPayload(editor.f, editor.header, editor.rows, stored.version, stored);
+    expect(kept.lines).toHaveLength(1);
+    expect(kept.lines[0].itCode).toBe('');
+    for (const field of ['mrp', 'grossWt', 'labourAmount', 'otherAmount', 'lineNetAmount'] as const)
+      editor.rows[0]![field] = '';
     expect(() =>
       salesOrderPayload(editor.f, editor.header, editor.rows, stored.version, stored),
     ).toThrow('remove its row explicitly');
@@ -230,12 +237,14 @@ describe('Sales Order labour and Design selection chronology', () => {
       policy,
     );
     expect(row.labourAmount).toBe('117');
-    // The rate branch intentionally leaves hidden cache85 at0 until the next trigger.
-    expect(row.labourCache.labourAmount).toBe(0);
+    // The total took the labour up, so the rate follows the whole-rupee amount: 117 / 3.123 (TR_SALE_ORD.cs:6886-6967,
+    // SOR-120).
+    expect(row.labourRate).toBe('37.46');
+    expect(row.lineCache.labourAmount).toBe(117);
     previous = row;
     row = commitSalesOrderLabour(previous, setSalesOrderCell(row, 'ghtWt', '0.1'), 'ghtWt', policy);
     expect(row.labourAmount).toBe('117');
-    expect(row.labourCache.labourAmount).toBe(117);
+    expect(row.lineCache.labourAmount).toBe(117);
     expect(row.labourEdits[0]!.basis.ghatWt).toBe(0);
     const result = salesOrderPayload({ ...blankOrderHeader(), acCode: 'TOURAC' }, {}, [row]);
     expect(result.lines[0].orderEdits.slice(-2)).toEqual([
@@ -268,7 +277,7 @@ describe('Sales Order labour and Design selection chronology', () => {
       lineNetAmount: before.net,
     });
     expect(row.components).toBe(children);
-    expect(row.labourCache).toEqual({ labourRate: 0, labourAmount: 0, labourPct: 0 });
+    expect(row.lineCache).toMatchObject({ labourRate: 0, labourAmount: 0, labourPct: 0 });
     // Focusing and leaving the now-visible touch cell is a calculation trigger even
     // though its displayed value has not changed since F1 copied it.
     row = commitSalesOrderLabour(row, row, 'touch', policy);
@@ -288,7 +297,7 @@ describe('Sales Order labour and Design selection chronology', () => {
     const selected = selectSalesOrderDesign(draft, option, true);
     expect(selected.grossWt).toBe('invalid weight');
     expect(selected.lineNetAmount).toBe(original.lineNetAmount);
-    expect(selected.labourCache).toEqual(original.labourCache);
+    expect(selected.lineCache).toEqual(original.lineCache);
     expect(() =>
       salesOrderPayload({ ...blankOrderHeader(), acCode: 'TOURAC' }, {}, [selected]),
     ).toThrow('grossWt must be a valid number');
@@ -307,11 +316,14 @@ describe('Sales Order labour and Design selection chronology', () => {
     );
     expect(changed.fineWeight).toBe('0.014');
     expect(changed.itemAmount).toBe('100.00');
-    expect(changed.lineNetAmount).toBe('187.37');
+    // 77.37 / 3 pieces gives the rate 25.79; the next leaves price 3 x 25.79 in whole rupees (77) and take the rate of
+    // that, 25.67: 77 + 10 + 100 (TR_SALE_ORD.cs:6886-6967, :6822-6878; SOR-120).
+    expect([changed.labourRate, changed.labourAmount]).toEqual(['25.67', '77']);
+    expect(changed.lineNetAmount).toBe('187');
     const reselected = selectSalesOrderDesign(changed, option, true);
     const unrelated = commitSalesOrderLabour(reselected, reselected, 'pcs', policy);
     expect(unrelated.itemAmount).toBe('100.00');
-    expect(unrelated.lineNetAmount).toBe('187.37');
+    expect(unrelated.lineNetAmount).toBe('187');
     const repriced = commitSalesOrderLabour(
       unrelated,
       setSalesOrderCell(unrelated, 'touch', '92'),
@@ -377,7 +389,7 @@ describe('Sales Order labour and Design selection chronology', () => {
 
 // N196 (G205): with the company's SL_AMT_TYPE in the policy, the preview prices the metal like TR_SALE_ORD
 // (TR_SALE_ORD.cs:6571-6672): net + ghat for N, fine for F, in whole rupees. Without it (the Tour Order) the
-// previous fine-weight, two-decimal preview stays.
+// previous fine-weight, two-decimal preview stays (lib/tourOrderForm.ts).
 describe('Sales Order preview on the company amount basis (N196)', () => {
   const enter = (amountType?: string) => {
     const pricing = amountType ? { ...policy, itemAmountType: amountType } : policy;
@@ -404,8 +416,8 @@ describe('Sales Order preview on the company amount basis (N196)', () => {
   it('prices the fine weight 9.16 g as 56,091 on SL_AMT_TYPE F', () => {
     expect(enter('F').itemAmount).toBe('56091');
   });
-  it('keeps the fine-weight two-decimal preview when no amount basis is given', () => {
-    expect(enter().itemAmount).toBe('56090.8');
+  it('prices on N when no amount basis is given, as the desktop reads a blank SL_AMT_TYPE', () => {
+    expect(enter().itemAmount).toBe('61234');
   });
 });
 
@@ -441,5 +453,76 @@ describe('Sales Order cheque and card tenders (N197)', () => {
         setSalesOrderCell(blank(1), 'itCode', 'GLD22'),
       ]),
     ).toThrow('Cheque Amt must be a valid number');
+  });
+});
+
+describe('Sales Order row amounts typed by the operator', () => {
+  const priced = { ...policy, itemAmountType: 'N' };
+  const leave = (row: ReturnType<typeof blank>, field: any, value: string) =>
+    commitSalesOrderLabour(row, setSalesOrderCell(row, field, value), field, priced);
+  const line = () => {
+    let row = setSalesOrderCell(blank(1), 'itCode', 'GLD22');
+    for (const [field, value] of [
+      ['grossWt', '10'],
+      ['netWt', '10'],
+    ])
+      row = leave(row, field, value!);
+    return row;
+  };
+  it('a typed ItAmt gives the blank rate: 60,000 / 10 g = 6,000 (SOR-066, TR_SALE_ORD.cs:6680-6728)', () => {
+    const row = leave(line(), 'itemAmount', '60000');
+    expect([row.rate, row.itemAmount, row.lineNetAmount]).toEqual(['6000', '60000', '60000']);
+    expect(row.orderEdits.at(-1)).toEqual({ kind: 'field', field: 'itemAmount', value: 60000 });
+  });
+  it('a typed TotAmt leaves the difference as labour (SOR-074, :6886-6967)', () => {
+    const row = leave(leave(line(), 'rate', '6000'), 'lineTotalAmount', '62500');
+    expect([row.labourAmount, row.lineTotalAmount, row.lineNetAmount]).toEqual([
+      '2500',
+      '62500',
+      '62500',
+    ]);
+  });
+  it('a line Tax% is taken out of the total and the labour gives way (SOR-124, :7012-7097)', () => {
+    // 60,000 metal + 1,800 labour = 61,800; 61,800 / 103 x 100 = 60,000, so the labour is 0.
+    const row = leave(
+      leave(leave(line(), 'rate', '6000'), 'lineTotalAmount', '61800'),
+      'taxPct',
+      '3',
+    );
+    expect([row.lineTotalAmount, row.lineNetAmount, row.labourAmount]).toEqual([
+      '61800',
+      '60000',
+      '0',
+    ]);
+    const [sent] = salesOrderPayload({ ...blankOrderHeader(), acCode: 'TOURAC' }, {}, [row])
+      .lines as any[];
+    expect(sent.taxPct).toBe(3);
+  });
+  it('sends an amount without an item code and leaves out an empty row (SOR-179, :9190)', () => {
+    const amountOnly = leave(blank(1), 'otherAmount', '250');
+    const payload = salesOrderPayload({ ...blankOrderHeader(), acCode: 'TOURAC' }, {}, [
+      amountOnly,
+      blank(2),
+    ]);
+    expect(payload.lines).toHaveLength(1);
+    expect((payload.lines as any[])[0]).toMatchObject({ itCode: '', otherAmount: 250 });
+  });
+  it('accepts an advance with no item (SOR-176, :9089)', () => {
+    const payload = salesOrderPayload(
+      { ...blankOrderHeader(), acCode: 'TOURAC', advanceAmount: '5000' },
+      {},
+      [blank(1)],
+    );
+    expect(payload).toMatchObject({ lines: [], advanceAmount: 5000 });
+  });
+  it('cells filled in one go reach the journal as drafts before the leave that prices them', () => {
+    let row = setSalesOrderCell(blank(1), 'netWt', '2');
+    row = setSalesOrderCell(row, 'rateType', 'P');
+    row = leave(row, 'rate', '100');
+    expect(row.orderEdits.slice(-3)).toEqual([
+      { kind: 'field', field: 'netWt', value: 2, draft: true },
+      { kind: 'field', field: 'rateType', value: 'P', draft: true },
+      { kind: 'field', field: 'rate', value: 100 },
+    ]);
   });
 });

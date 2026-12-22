@@ -65,7 +65,12 @@ export {
   oldMetalTodayRates,
   oldMetalTouchFromAmount,
 } from './oldMetalGrid.js';
-export { orderLabourAmount, orderLabourTransition, orderLabourReplay } from './orderLabour.js';
+export {
+  orderLabourAmount,
+  orderLabourTransition,
+  orderLabourReplay,
+  isOrderLabourEdit,
+} from './orderLabour.js';
 export type {
   OrderLabourState,
   OrderLabourPolicy,
@@ -274,9 +279,16 @@ export type {
   PurchaseLineAmounts,
   PurchaseDesktopLabourType,
 } from './purchaseAmount.js';
+export * from './stoneGrid.js';
 export { purchaseReturnAmountBasis, purchaseReturnRoundingPolicy } from './purchaseReturnAmount.js';
 export { salesOrderItemWeight, salesOrderItemAmount, salesOrderBill } from './salesOrderAmount.js';
 export type { SalesOrderAmountLine, SalesOrderBill } from './salesOrderAmount.js';
+export { salesOrderLineCache, salesOrderLinePass } from './salesOrderLine.js';
+export type {
+  SalesOrderLineCache,
+  SalesOrderLineCells,
+  SalesOrderLinePolicy,
+} from './salesOrderLine.js';
 export { rateFactor, settleMoneyMetal, settlementBalance } from './settlement.js';
 export type { RateBasis, SettlementInput, SettlementResult } from './settlement.js';
 export {

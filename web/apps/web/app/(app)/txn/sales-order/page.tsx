@@ -3,17 +3,14 @@ import { formatDesktopDate } from '@datacare/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
-import { openDocument } from '../../../../lib/openDocument';
-import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
+import { get, getDownload, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
-import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
+import { PartyPicker } from '../../../../components/LookupPicker';
 import { BookSelect } from '../../../../components/BookSelect';
 import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
 import { userRequestOffered } from '../../../../lib/userRequestGate';
-import SubDetailGrid, {
-  SUB_DETAIL_COLUMNS,
-  type SubDetailField,
-} from '../../../../components/SubDetailGrid';
+import { SalesOrderItemGrid } from '../../../../components/SalesOrderItemGrid';
+import { SalesOrderStones } from '../../../../components/SalesOrderStones';
 import {
   blank,
   blankOrderHeader,
@@ -23,8 +20,9 @@ import {
   salesOrderPayload,
   salesOrderQuery,
   setSalesOrderCell,
-  commitSalesOrderLabour,
   salesOrderLineNet,
+  salesOrderRowKept,
+  savedOrderAdvance,
   selectSalesOrderDesign,
   readonlyRowFields,
   readonlyHeaderFields,
@@ -39,10 +37,12 @@ import { oldMetalGridTotals, type OldMetalRow } from '../../../../lib/salesOrder
 import { OrderImagePanel } from '../../../../components/OrderImagePanel';
 import { useLinkedOldPurchase } from '../../../../components/LinkedOldPurchaseModal';
 import { SalesOrderTotals } from '../../../../components/SalesOrderTotals';
-import { SalesOrderDeliveryCell } from '../../../../components/SalesOrderDeliveryCell';
 import {
   newRowDefaults,
+  hiddenOrderColumns,
+  parseOrderColumns,
   parseOrderTaxes,
+  type OrderColumn,
   type OrderTax,
   type OrderTaxes,
 } from '../../../../lib/salesOrderEntry';
@@ -57,6 +57,15 @@ import {
   orderDuplicateTag,
   priceOrderTagRow,
 } from '../../../../lib/salesOrderTagScan';
+import {
+  applyOrderStoneTotals,
+  leaveSalesOrderCell,
+  walkHiddenOrderCells,
+} from '../../../../lib/salesOrderRowCalc';
+import { orderDayRate } from '../../../../lib/orderDayRate';
+import { PartyBalance } from '../../../../components/PartyBalance';
+import { SavedOverForm } from '../../../../components/SavedOverForm';
+import { usePrintGate } from '../../../../lib/formRights';
 import type { SaleTagScanCells } from '../../../../lib/saleTagScan';
 import {
   SalesOrderDesignPicker,
@@ -64,6 +73,7 @@ import {
 } from '../../../../components/SalesOrderDesignPicker';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 
+const NO_COLUMNS: OrderColumn[] = [];
 const r2 = (x: number) => round(x, 2);
 /** The row cells the grid shows (U222); the specifications section shows the others. */
 const gridRowFields = new Set<string>([
@@ -105,6 +115,9 @@ export default function SalesOrderPage() {
     scope: string;
     taxes: OrderTaxes | null;
     labourType: string;
+    /** COL_MAST SALE_ORDER and TAG_IDTL: captions and hidden columns of the two grids. */
+    columns: OrderColumn[];
+    stoneColumns: OrderColumn[];
   } | null>(null);
   const entryDefaultsRef = useRef(entryDefaults);
   entryDefaultsRef.current = entryDefaults;
@@ -158,14 +171,7 @@ export default function SalesOrderPage() {
   const handleGridKey = useGridKeyboard({
     rowCount: rows.length,
     onAppendRow: appendRow,
-    onRemoveRow: (row) => {
-      setRows((current) =>
-        current.length === 1
-          ? [newRow(++parentSequence.current)]
-          : current.filter((_, index) => index !== row),
-      );
-      return true;
-    },
+    onRemoveRow: (row) => removeRow(row),
     // U222: Esc leaves the grid for the totals panel, first stop the Tax row (C1-08).
     onEscape: () => taxSelect.current?.focus(),
   });
@@ -249,6 +255,9 @@ export default function SalesOrderPage() {
   );
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // BtnPrint_Click after every save (TR_SALE_ORD.cs:9634-9640), over the form as on Sales and Purchase (B122).
+  const [printDoc, setPrintDoc] = useState('');
+  const printGate = usePrintGate('Sales/Sales Order', (text) => setMsg({ kind: 'err', text }));
   const set = (k: keyof typeof f, v: string) => {
     headerDirty.current.add(k);
     setF((x) => ({ ...x, [k]: v }));
@@ -256,6 +265,13 @@ export default function SalesOrderPage() {
   const setRow = (i: number, k: keyof Row, v: string) =>
     setRows((rs) => rs.map((r, j) => (j === i ? setSalesOrderCell(r, k, v) : r)));
   const priorLabourCell = useRef<Record<string, Row>>({});
+  const itemColumns = (entryDefaults?.scope === scopeQuery && entryDefaults.columns) || NO_COLUMNS;
+  const stoneColumns =
+    (entryDefaults?.scope === scopeQuery && entryDefaults.stoneColumns) || NO_COLUMNS;
+  /** The party's balance (LOpAmt, TR_SALE_ORD.cs:10480-10491), credit positive; it holds a saved order's own advance. */
+  const [partyCredit, setPartyCredit] = useState<number | null>(null);
+  const savedAdvance =
+    selected && selected.original.acCode === f.acCode ? savedOrderAdvance(selected.original) : 0;
   const orderTaxes = entryDefaults?.scope === scopeQuery ? entryDefaults.taxes : null;
   /** B210: a tax picked from the list sets its rate and its code (TR_SALE_ORD.cs:11023-11026). */
   const setTax = (tax: OrderTax) => {
@@ -290,6 +306,8 @@ export default function SalesOrderPage() {
   const linkedRef = useRef(linked);
   linkedRef.current = linked;
   /** The settlement amounts of the order details that join the advance in Tot Adv Amt (:11368). */
+  /** An order saved with old-metal amounts and no linked purchase left keeps them (salesOrderLinkedPurchase.ts). */
+  const savedMetalKept = !!selected && !selected.original.linkedOldPurchases?.length;
   const otherAdvance = (() => {
     const metal = oldMetalRows.length ? oldMetalGridTotals(oldMetalRows) : null;
     const amount = (key: string) => Number(header[key]) || 0;
@@ -297,7 +315,7 @@ export default function SalesOrderPage() {
       amount('chequeAmount') +
         amount('cardAmount') +
         (upiRows.length ? upiTotal(upiRows) : amount('upiAmount')) +
-        (taxInvoiceBook
+        (taxInvoiceBook && (linked.amount !== 0 || !savedMetalKept)
           ? linked.amount
           : metal
             ? metal.goldAmount + metal.silverAmount
@@ -326,17 +344,19 @@ export default function SalesOrderPage() {
     const row = rowsRef.current[index];
     if (row) priorLabourCell.current[row.clientKey] = row;
   };
-  const commitLabour = (index: number, field: keyof Row) => {
+  /** A cell leave: the row is worked out with its weights (lib/salesOrderRowCalc.ts). */
+  const commitLabour = (index: number, field: keyof Row, next?: EventTarget | null) => {
     if (!labourPolicy || labourPolicy.scope !== scopeQuery) return;
     try {
       const row = rowsRef.current[index];
       if (!row) return;
       const previous = priorLabourCell.current[row.clientKey] ?? row;
-      setRows((current) => {
-        const changed = commitSalesOrderLabour(previous, current[index]!, field, labourPolicy);
-        priorLabourCell.current[row.clientKey] = changed;
-        return current.map((row, i) => (i === index ? changed : row));
-      });
+      const toNet =
+        next instanceof HTMLElement &&
+        next.getAttribute('aria-label') === `Net weight item ${index + 1}`;
+      const changed = leaveSalesOrderCell(previous, row, field, labourPolicy, toNet);
+      priorLabourCell.current[row.clientKey] = changed;
+      setRows((current) => current.map((line, i) => (i === index ? changed : line)));
     } catch (error) {
       setMsg({
         kind: 'err',
@@ -344,30 +364,49 @@ export default function SalesOrderPage() {
       });
     }
   };
-
-  /**
-   * GrWt / LsWt leave: NetWt = GrWt - LsWt (TR_SALE_ORD.cs:6328), then the row is priced on the new net. Leaving
-   * straight into the NetWt cell to type it leaves the cell to the operator.
-   */
-  const commitWeight = (index: number, field: keyof Row, next?: EventTarget | null) => {
-    commitLabour(index, field);
-    const row = rowsRef.current[index];
-    if (!row || (!row.grossWt.trim() && !row.lessWt.trim())) return;
-    // A cell that is not a number stays a draft (refused on save); it never rewrites NetWt.
-    if (![row.grossWt, row.lessWt].every((cell) => Number.isFinite(Number(cell || 0)))) return;
-    if (
-      next instanceof HTMLElement &&
-      next.getAttribute('aria-label') === `Net weight item ${index + 1}`
-    )
-      return;
-    const net = (round((Number(row.grossWt) || 0) - (Number(row.lessWt) || 0), 3) || 0).toFixed(3);
-    if (Number(net) === Number(row.netWt) && row.netWt.trim()) return;
-    priorLabourCell.current[row.clientKey] = row;
-    setRows((current) =>
-      current.map((line, i) => (i === index ? setSalesOrderCell(line, 'netWt', net) : line)),
-    );
-    commitLabour(index, 'netWt');
+  /** The stones of a row changed: its LsWt, NetWt and OthAmt follow (TR_SALE_ORD.cs:5142-5166). */
+  const setStones = (index: number, change: (row: Row) => Row, totals: boolean) => {
+    try {
+      const row = rowsRef.current[index];
+      if (!row) return;
+      let next = change(row);
+      if (totals && labourPolicy?.scope === scopeQuery)
+        next = applyOrderStoneTotals(next, labourPolicy);
+      priorLabourCell.current[row.clientKey] = next;
+      setRows((current) => current.map((line, i) => (i === index ? next : line)));
+    } catch (error) {
+      setMsg({ kind: 'err', text: errorText(error) });
+    }
   };
+  /** GrWt Enter goes to the row's stone grid (:7889-7899); a blank ItCode there comes back to LsWt (:4830-4840). */
+  const openStones = (index: number) => {
+    const panel = document.getElementById(`sales-order-stones-${index}`);
+    if (panel instanceof HTMLDetailsElement) panel.open = true;
+    const codes = panel?.querySelectorAll<HTMLInputElement>('input[aria-label^="ItCode row"]');
+    codes?.[codes.length - 1]?.focus();
+  };
+  /** ItRate F1 on a blank rate: the day's rate of the item's group for a gram (:7374-7394). */
+  const dayRate = async (index: number) => {
+    const row = rowsRef.current[index];
+    if (!row || Number(row.rate)) return;
+    const rate = await orderDayRate(row.itCode, f.vchDate);
+    if (rate == null) window.alert('Please Insert Rate In Rate Master...and Try....');
+    else setRow(index, 'rate', rate);
+  };
+  const savedRow = (row: Row) =>
+    !!selected?.original?.lines?.some((line: any) => String(line.srNo) === row.srNo);
+  /** Ctrl+D or the row's button (:7235-7291). */
+  const removeRow = (index: number) => {
+    if (!window.confirm('This Row Record will Removed permantley ?')) return false;
+    setRows((current) =>
+      current.length === 1
+        ? [newRow(++parentSequence.current)]
+        : current.filter((_, i) => i !== index),
+    );
+    setMsg({ kind: 'ok', text: 'Please Save This Voucher Then Effect....' });
+    return true;
+  };
+
   /** U248: a picked tag fills its row from GET /sales/tag-scan (TR_SALE_ORD.cs:7490-7690), then the row is priced. */
   const scanTag = async (index: number, picked: Record<string, unknown>) => {
     const tagNo = String(picked.code ?? picked.TAG_NO ?? '');
@@ -386,7 +425,12 @@ export default function SalesOrderPage() {
       priorLabourCell.current[before.clientKey] = before;
       let next = applyOrderTagScan(before, scan);
       if (labourPolicy && labourPolicy.scope === scopeQuery)
-        next = priceOrderTagRow(before, next, labourPolicy);
+        next = walkHiddenOrderCells(
+          priceOrderTagRow(before, next, labourPolicy),
+          hiddenOrderColumns(itemColumns),
+          labourPolicy,
+        );
+      childSequences.current.set(before.clientKey, next.components.length);
       setRows((current) => current.map((row, i) => (i === index ? next : row)));
     } catch (error) {
       setMsg({
@@ -406,11 +450,13 @@ export default function SalesOrderPage() {
     };
     copy('itType', item.IT_TYPE);
     copy('rateType', item.RATE_TYPE);
+    commitLabour(index, 'rateType');
   };
 
   // The next-number hook is declared below this callback; its reset is read through a ref.
   const resetNextNumber = useRef<(value: string) => void>(() => undefined);
   const resetForm = useCallback(() => {
+    setPrintDoc('');
     documentRequest.current += 1;
     linkedRef.current.reset();
     setEditorScope(scopeQuery);
@@ -439,12 +485,12 @@ export default function SalesOrderPage() {
       return 0;
     } // Invalid transient input is rejected when the form is submitted.
   };
-  const total = r2(rows.reduce((sum, row) => sum + (row.itCode.trim() ? lineNet(row) : 0), 0));
+  const total = r2(rows.reduce((sum, row) => sum + (salesOrderRowKept(row) ? lineNet(row) : 0), 0));
   /** The grid's Total row (TR_SALE_ORD.cs footer: Pcs, GrWt, LsWt, NetWt, ItAmt, LbrAmt, OthAmt, TotAmt). */
   const gridTotals = rows.reduce(
     (sum, row) => {
       const value = (text: string) => Number(text) || 0;
-      if (!row.itCode.trim()) return sum;
+      if (!salesOrderRowKept(row)) return sum;
       return {
         pcs: sum.pcs + value(row.pcs),
         gross: sum.gross + value(row.grossWt),
@@ -453,9 +499,10 @@ export default function SalesOrderPage() {
         metal: sum.metal + value(row.itemAmount),
         labour: sum.labour + value(row.labourAmount),
         other: sum.other + value(row.otherAmount),
+        gridTotal: sum.gridTotal + value(row.lineTotalAmount),
       };
     },
-    { pcs: 0, gross: 0, less: 0, net: 0, metal: 0, labour: 0, other: 0 },
+    { pcs: 0, gross: 0, less: 0, net: 0, metal: 0, labour: 0, other: 0, gridTotal: 0 },
   );
 
   const load = useCallback(async () => {
@@ -491,6 +538,8 @@ export default function SalesOrderPage() {
         fiscalClosingDate?: string;
         taxes?: unknown;
         labourType?: string;
+        columns?: unknown;
+        stoneColumns?: unknown;
       }>(`/sales-orders/configuration?${scopeQuery}`)
         .then((configuration) => {
           if (cancelled || request !== policyRequest.current || scopeRef.current !== scopeQuery)
@@ -499,6 +548,8 @@ export default function SalesOrderPage() {
             scope: scopeQuery,
             taxes: parseOrderTaxes(configuration.taxes),
             labourType: String(configuration.labourType ?? ''),
+            columns: parseOrderColumns(configuration.columns),
+            stoneColumns: parseOrderColumns(configuration.stoneColumns),
           };
           entryDefaultsRef.current = defaults;
           setEntryDefaults(defaults);
@@ -509,12 +560,11 @@ export default function SalesOrderPage() {
               setF((current) => ({ ...current, taxRatePct: String(opening.pct) }));
               setHeader((current) => ({ ...current, taxCode: opening.code }));
             }
-            if (defaults.labourType)
-              setRows((current) =>
-                current.map((row) =>
-                  row.dirtyFields.length ? row : newRowDefaults(row, defaults.labourType),
-                ),
-              );
+            setRows((current) =>
+              current.map((row) =>
+                row.dirtyFields.length ? row : newRowDefaults(row, defaults.labourType),
+              ),
+            );
           }
           setLabourPolicy({
             scope: scopeQuery,
@@ -581,6 +631,8 @@ export default function SalesOrderPage() {
         scope: scopeQuery,
         includesGhat: document.labourIncludesGhat,
         rateDecimals: document.labourRateDecimals,
+        itemAmountType:
+          labourPolicy?.scope === scopeQuery ? labourPolicy.itemAmountType : undefined,
         fiscalOpeningDate:
           labourPolicy?.scope === scopeQuery ? labourPolicy.fiscalOpeningDate : undefined,
         fiscalClosingDate:
@@ -718,11 +770,23 @@ export default function SalesOrderPage() {
         kind: 'ok',
         text: `Sales order #${result.vchNo} ${selected ? 'updated' : 'saved'} — total ₹${Number(result.total).toLocaleString('en-IN')}`,
       });
+      void printSaved(String(result.vchNo));
       await load();
     } catch (error) {
       if (scopeRef.current === scopeQuery) setMsg({ kind: 'err', text: errorText(error) });
     } finally {
       if (scopeRef.current === scopeQuery) setBusy(false);
+    }
+  }
+  /** Without the print right the saved note stays and nothing opens. */
+  async function printSaved(vchNo: string) {
+    setPrintDoc('');
+    if (!printGate.canPrint) return;
+    try {
+      const { blob } = await getDownload(printHref(vchNo).replace(/^\/api/, ''));
+      if (scopeRef.current === scopeQuery) setPrintDoc(await blob.text());
+    } catch {
+      setPrintDoc('');
     }
   }
 
@@ -892,217 +956,37 @@ export default function SalesOrderPage() {
                 />
               </div>
             </div>
+            <PartyBalance acCode={f.acCode} onBalance={setPartyCredit} />
           </div>
 
           <div className="panel">
             <h2>Sales Order Items</h2>
-            {/* U222: the desktop grid's columns in its Enter order (TR_SALE_ORD.cs:7894-7900, l-so-grid-desk.png). */}
-            {/* U02: the item grid (TR_SALE_ORD MSG) scrolls in its own box. */}
-            <div className="desk-items">
-              <table className="grid" onKeyDown={handleGridKey}>
-                <thead>
-                  <tr>
-                    <th>TagNo</th>
-                    <th>ItCode</th>
-                    <th>Design</th>
-                    <th>Size</th>
-                    <th>Remark</th>
-                    <th className="num">Pcs</th>
-                    <th className="num">GrWt</th>
-                    <th className="num">LsWt</th>
-                    <th className="num">NetWt</th>
-                    <th>RtFix</th>
-                    <th className="num">ItRate</th>
-                    <th className="num">ItAmt</th>
-                    <th>LType</th>
-                    <th className="num">LbrRate</th>
-                    <th className="num">LbrAmt</th>
-                    <th className="num">OthAmt</th>
-                    <th>DelDate</th>
-                    <th className="num">TotAmt</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(editorCurrent ? rows : []).map((r, i) => {
-                    const numberCell = (
-                      field: keyof Row,
-                      label: string,
-                      width: number,
-                      leave: (
-                        index: number,
-                        key: keyof Row,
-                        next?: EventTarget | null,
-                      ) => void = commitLabour,
-                    ) => (
-                      <td className="num">
-                        <input
-                          aria-label={`${label} item ${i + 1}`}
-                          inputMode="decimal"
-                          onFocus={() => focusLabour(i)}
-                          onBlur={(event) => leave(i, field, event.relatedTarget)}
-                          value={String(r[field] ?? '')}
-                          onChange={(e) => setRow(i, field, e.target.value)}
-                          style={{ width, textAlign: 'right' }}
-                        />
-                      </td>
-                    );
-                    const flagCell = (field: 'rateFix' | 'labourType', label: string) => (
-                      <td>
-                        <input
-                          aria-label={`${label} item ${i + 1}`}
-                          maxLength={1}
-                          value={r[field]}
-                          onChange={(e) => setRow(i, field, e.target.value.toUpperCase())}
-                          style={{ width: 34, textAlign: 'center' }}
-                        />
-                      </td>
-                    );
-                    return (
-                      <tr key={r.clientKey} onFocus={() => setImageRow(i)}>
-                        <td>
-                          {/* U248: the TagNo cell comes first (TR_SALE_ORD.cs:7490-7690); a saved row's tag is its identity. */}
-                          <LookupPicker
-                            entity="available-tags"
-                            ariaLabel={`Tag item ${i + 1}`}
-                            value={r.tagNo}
-                            onChange={(v) =>
-                              setRows((rs) =>
-                                rs.map((row, j) => (j === i ? { ...row, tagNo: v } : row)),
-                              )
-                            }
-                            onPick={(picked) => void scanTag(i, picked)}
-                            readOnly={
-                              !!selected?.original?.lines?.some(
-                                (l: any) => String(l.srNo) === r.srNo,
-                              )
-                            }
-                            resolveTypedCode
-                            style={{ width: 100 }}
-                          />
-                        </td>
-                        <td>
-                          <LookupPicker
-                            entity="items"
-                            ariaLabel={`Item code ${i + 1}`}
-                            value={r.itCode}
-                            onChange={(v) => setRow(i, 'itCode', v)}
-                            onPick={(item) => itemPicked(i, item)}
-                            style={{ width: 90 }}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            aria-label={`Design item ${i + 1}`}
-                            ref={(element) => {
-                              if (element) designInputRefs.current.set(r.clientKey, element);
-                              else designInputRefs.current.delete(r.clientKey);
-                            }}
-                            onKeyDown={(event) => {
-                              if (event.key === 'F1') {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                openDesign(i);
-                              }
-                            }}
-                            value={r.designNo}
-                            onChange={(e) => setRow(i, 'designNo', e.target.value)}
-                            style={{ width: 70 }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => openDesign(i)}
-                            disabled={!r.itCode}
-                            aria-label={`Choose design item ${i + 1}`}
-                            title="Choose design (F1)"
-                          >
-                            …
-                          </button>
-                        </td>
-                        <td>
-                          <input
-                            aria-label={`Size item ${i + 1}`}
-                            value={r.itmSize}
-                            onChange={(e) => setRow(i, 'itmSize', e.target.value)}
-                            style={{ width: 50 }}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            aria-label={`Remark item ${i + 1}`}
-                            value={r.remark}
-                            onChange={(e) => setRow(i, 'remark', e.target.value)}
-                            style={{ width: 100 }}
-                          />
-                        </td>
-                        {numberCell('pcs', 'Pieces', 44)}
-                        {numberCell('grossWt', 'Gross weight', 64, commitWeight)}
-                        {numberCell('lessWt', 'Less weight', 56, commitWeight)}
-                        {numberCell('netWt', 'Net weight', 64)}
-                        {flagCell('rateFix', 'Rate fix')}
-                        {numberCell('rate', 'Rate', 70)}
-                        <td className="num" aria-label={`Item amount item ${i + 1}`}>
-                          {r.itCode.trim() && previewReady ? money(Number(r.itemAmount) || 0) : '—'}
-                        </td>
-                        {flagCell('labourType', 'Labour type')}
-                        {numberCell('labourRate', 'Labour rate', 60)}
-                        {numberCell('labourAmount', 'Labour amount', 70)}
-                        {numberCell('otherAmount', 'Other amount', 60)}
-                        <td>
-                          <SalesOrderDeliveryCell
-                            label={`Delivery date item ${i + 1}`}
-                            value={r.orderDeliveryDate}
-                            onChange={(iso) => setRow(i, 'orderDeliveryDate', iso)}
-                          />
-                        </td>
-                        <td className="num" aria-label={`Total amount item ${i + 1}`}>
-                          {r.itCode.trim() && previewReady ? money(lineNet(r)) : '—'}
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="danger"
-                            aria-label={`Remove item ${i + 1}`}
-                            onClick={() =>
-                              setRows((rs) =>
-                                rs.length > 1
-                                  ? rs.filter((_, j) => j !== i)
-                                  : [newRow(++parentSequence.current)],
-                              )
-                            }
-                          >
-                            ×
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td colSpan={4} style={{ textAlign: 'right', fontWeight: 600 }}>
-                      Total :
-                    </td>
-                    <td className="num">{gridTotals.pcs}</td>
-                    <td className="num">{gridTotals.gross.toFixed(3)}</td>
-                    <td className="num">{gridTotals.less.toFixed(3)}</td>
-                    <td className="num">{gridTotals.net.toFixed(3)}</td>
-                    <td></td>
-                    <td></td>
-                    <td className="num">{money(gridTotals.metal)}</td>
-                    <td></td>
-                    <td></td>
-                    <td className="num">{money(gridTotals.labour)}</td>
-                    <td className="num">{money(gridTotals.other)}</td>
-                    <td></td>
-                    <td className="num">
-                      <b>{previewReady ? money(total) : 'Calculated on save'}</b>
-                    </td>
-                    <td></td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+            <SalesOrderItemGrid
+              rows={editorCurrent ? rows : []}
+              columns={itemColumns}
+              ready={previewReady}
+              total={total}
+              totals={gridTotals}
+              savedRow={savedRow}
+              onKeyDown={handleGridKey}
+              onRowFocus={setImageRow}
+              onCell={setRow}
+              onFocusCell={focusLabour}
+              onLeave={commitLabour}
+              onTagText={(i, tagNo) =>
+                setRows((rs) => rs.map((row, j) => (j === i ? { ...row, tagNo } : row)))
+              }
+              onTagPick={(i, picked) => void scanTag(i, picked)}
+              onItemPick={itemPicked}
+              onDayRate={(i) => void dayRate(i)}
+              onStones={openStones}
+              designRef={(row, element) => {
+                if (element) designInputRefs.current.set(row.clientKey, element);
+                else designInputRefs.current.delete(row.clientKey);
+              }}
+              onDesign={openDesign}
+              onRemove={removeRow}
+            />
             <SalesOrderTotals
               taxes={orderTaxes}
               taxCode={header.taxCode ?? ''}
@@ -1116,20 +1000,28 @@ export default function SalesOrderPage() {
               onTaxPct={setTaxPct}
               onAdvance={(amount) => set('advanceAmount', amount)}
               advanceRef={advanceRef}
+              hasItems={total !== 0}
+              rateCut={{ rate: header.rateCutRate ?? '', fine: header.rateCutFine ?? '' }}
+              onRateCut={(rateCutRate, rateCutFine) => {
+                headerDirty.current.add('rateCutRate').add('rateCutFine');
+                setHeader((current) => ({ ...current, rateCutRate, rateCutFine }));
+              }}
+              opening={partyCredit == null ? null : r2(partyCredit - savedAdvance)}
             />
             {linked.node}
             <details style={{ marginTop: 8 }}>
               <summary>Order details</summary>
               <p className="muted">
-                Read-only values are saved settlement values, shown for reference: rate-cut and
-                allocations are not taken here. Scheme Amt joins the advance. UPI Amt is the total
-                of the UPI rows below, and Old Gold / Old Silver Amt and Fine are the totals of the
-                old metal rows.
+                Read-only values are saved settlement values, shown for reference: allocations are
+                not taken here. Scheme Amt joins the advance. UPI Amt is the total of the UPI rows
+                below, and Old Gold / Old Silver Amt and Fine are the totals of the old metal rows.
               </p>
               <div className="row">
                 {[...extendedHeaderFields, ...salesOrderTenderFields]
                   // B210: the tax code is the Tax row of the totals panel.
-                  .filter(([key]) => key !== 'taxCode' && key !== 'billNo')
+                  .filter(
+                    ([key]) => !['taxCode', 'billNo', 'rateCutRate', 'rateCutFine'].includes(key),
+                  )
                   .map(([key, label]) => (
                     <div className="field" key={key}>
                       <label htmlFor={`sales-header-${key}`}>
@@ -1196,6 +1088,7 @@ export default function SalesOrderPage() {
             {(editorCurrent ? rows : []).map((row, index) => (
               <details
                 key={row.clientKey}
+                id={`sales-order-stones-${index}`}
                 style={{ marginTop: 8 }}
                 onFocusCapture={() => setImageRow(index)}
               >
@@ -1253,50 +1146,16 @@ export default function SalesOrderPage() {
                       </div>
                     ))}
                 </div>
-                <SubDetailGrid
-                  rows={row.components}
-                  onRowsChange={(components) =>
-                    setRows((current) =>
-                      current.map((line, i) => {
-                        if (i !== index) return line;
-                        const componentDirty = { ...line.componentDirty };
-                        const next = components.map((cell) => {
-                          const child = cell as Row['components'][number];
-                          if (child.isrNo) {
-                            const previous = line.components.find(
-                              (saved) => saved.isrNo === child.isrNo,
-                            );
-                            const dirty = Object.keys(SUB_DETAIL_COLUMNS).filter(
-                              (key) =>
-                                String((previous as any)?.[key] ?? '') !==
-                                String((child as any)[key] ?? ''),
-                            );
-                            componentDirty[child.isrNo] = [
-                              ...new Set([...(componentDirty[child.isrNo] ?? []), ...dirty]),
-                            ];
-                            return child;
-                          }
-                          if (
-                            !Object.keys(SUB_DETAIL_COLUMNS).some((key) =>
-                              String((child as any)[key] ?? '').trim(),
-                            )
-                          )
-                            return child;
-                          const no = (childSequences.current.get(line.clientKey) ?? 0) + 1;
-                          childSequences.current.set(line.clientKey, no);
-                          return { ...child, isrNo: String(no) };
-                        });
-                        return { ...line, components: next, componentDirty };
-                      }),
-                    )
-                  }
-                  columns={
-                    Object.keys(SUB_DETAIL_COLUMNS).filter(
-                      (field) =>
-                        !['rtnPcs', 'rtnWt', 'brokPcs', 'brokWt', 'oldItmIsu'].includes(field),
-                    ) as SubDetailField[]
-                  }
-                  parentLabel={`item ${index + 1}`}
+                <SalesOrderStones
+                  row={row}
+                  index={index}
+                  columns={stoneColumns}
+                  nextSerial={() => {
+                    const no = (childSequences.current.get(row.clientKey) ?? 0) + 1;
+                    childSequences.current.set(row.clientKey, no);
+                    return String(no);
+                  }}
+                  onChange={(change, totals) => setStones(index, change, totals)}
                 />
               </details>
             ))}
@@ -1313,7 +1172,7 @@ export default function SalesOrderPage() {
           saving={busy}
           saveDisabled={!coBook || !previewReady || !!selected?.blocked || !editorCurrent}
           saveLabel={selected ? 'Update' : 'Save'}
-          onPrint={selected ? () => openDocument(printHref(selected.voucherNo)) : undefined}
+          onPrint={selected ? () => printGate.open(printHref(selected.voucherNo)) : undefined}
           onCancel={() => {
             resetForm();
             setMsg(null);
@@ -1323,6 +1182,16 @@ export default function SalesOrderPage() {
         />
       </form>
 
+      {printDoc && (
+        <SavedOverForm testId="sales-order-saved" onClose={() => setPrintDoc('')}>
+          <iframe
+            title="Sales Order print"
+            data-testid="sales-order-saved-print"
+            srcDoc={printDoc}
+            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
+          />
+        </SavedOverForm>
+      )}
       <VoucherList
         table="SL_ORD_DATA"
         book={coBook}

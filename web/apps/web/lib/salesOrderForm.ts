@@ -11,24 +11,24 @@ import {
 import { SUB_DETAIL_COLUMNS } from '../components/SubDetailGrid';
 import {
   applySalesOrderDesignSelection,
-  fineFor,
   round,
-  orderLabourWithCache,
-  type OrderLabourState,
-  type OrderLabourCache,
+  salesOrderLineCache,
+  salesOrderLinePass,
+  type SalesOrderLineCache,
+  type SalesOrderLineCells,
   clearSalesOrderDesignSelection,
   type OrderLabourEdit,
   type OrderLabourPolicy,
   type SalesOrderDesignSourceRef,
   type SalesOrderDesignOption,
-  salesOrderItemAmount,
 } from '@datacare/core';
 import { hydrateOldMetal, oldMetalPayload, type OldMetalRow } from './salesOrderOldMetal';
 
 export { extendedHeaderFields, extendedRowFields };
 export const salesOrderQuery = tourOrderQuery;
 export type SalesOrderJournalEvent =
-  | { kind: 'field'; field: string; value: string | number }
+  /** `draft`: a cell filled but not left yet; the server takes the value without working the row out. */
+  | { kind: 'field'; field: string; value: string | number; draft?: true }
   | { kind: 'labour'; edit: OrderLabourEdit }
   | { kind: 'design'; source: SalesOrderDesignSourceRef }
   | { kind: 'clearDesign' };
@@ -37,20 +37,10 @@ export type Row = OrderRow & {
   orderEdits: SalesOrderJournalEvent[];
   dirtyFields: string[];
   componentDirty: Record<string, string[]>;
-  labourCache: OrderLabourCache;
-  calculationBasis: Pick<
-    OrderRow,
-    | 'netWt'
-    | 'ghtWt'
-    | 'touch'
-    | 'westPct'
-    | 'rate'
-    | 'labourAmount'
-    | 'otherAmount'
-    | 'grossWt'
-    | 'pcs'
-    | 'rateType'
-  >;
+  /** Tax% (grid column 28), the tax inside the line's total. */
+  taxPct: string;
+  /** What the last calculation of the row worked with (core salesOrderLine.ts). */
+  lineCache: SalesOrderLineCache;
   draftFields: string[];
   calculationPending: boolean;
   fineWeight: string;
@@ -67,7 +57,13 @@ const numericJournalFields = new Set([
   'netWt',
   'ghtWt',
   'rate',
+  'itemAmount',
+  'lineTotalAmount',
+  'mrp',
+  'taxPct',
 ]);
+/** The cells the row grid formats to two decimals on their leave (MSG_LeaveCell). */
+const twoDecimalFields = new Set(['itemAmount', 'lineTotalAmount', 'mrp', 'taxPct']);
 const journalFields = new Set([
   'itCode',
   'designNo',
@@ -100,8 +96,6 @@ export const readonlyHeaderFields = new Set([
   'oldGoldAmount',
   'oldSilverFine',
   'oldSilverAmount',
-  'rateCutRate',
-  'rateCutFine',
   'rateCutAmount',
   'adjustGold',
   'adjustSilver',
@@ -136,6 +130,28 @@ export function upiTotal(rows: readonly UpiRow[]): number {
     2,
   );
 }
+const zeroCells: SalesOrderLineCells = {
+  labourType: '',
+  rateType: '',
+  pcs: 0,
+  grossWt: 0,
+  netWt: 0,
+  ghatWt: 0,
+  touch: 0,
+  westPct: 0,
+  fineWt: 0,
+  rate: 0,
+  itemAmount: 0,
+  labourPct: 0,
+  labourRate: 0,
+  labourAmount: 0,
+  otherAmount: 0,
+  mrp: 0,
+  taxPct: 0,
+  totalAmount: 0,
+  netAmount: 0,
+};
+const BLANK_CACHE: SalesOrderLineCache = salesOrderLineCache(zeroCells);
 export const blank = (srNo?: number): Row => ({
   ...blankTourRow(),
   // TR_SALE_ORD:5558 uses N for a new row with no selected master image.
@@ -145,30 +161,21 @@ export const blank = (srNo?: number): Row => ({
   lineNetAmount: '0',
   lineTotalAmount: '0',
   fineWeight: '0',
-  labourCache: { labourRate: 0, labourAmount: 0, labourPct: 0 },
-  calculationBasis: {
-    netWt: '',
-    ghtWt: '',
-    touch: '',
-    westPct: '',
-    rate: '',
-    labourAmount: '0',
-    otherAmount: '',
-    grossWt: '',
-    pcs: '',
-    rateType: '',
-  },
+  taxPct: '',
+  lineCache: BLANK_CACHE,
   draftFields: [],
   calculationPending: false,
   srNo: srNo == null ? undefined : String(srNo),
   clientKey: `sales-row-${++nextClientKey}`,
   dirtyFields: [],
   componentDirty: {},
-  orderEdits: [...journalFields].map((field) => ({
-    kind: 'field',
-    field,
-    value: field === 'designImageId' ? 'N' : numericJournalFields.has(field) ? 0 : '',
-  })),
+  orderEdits: [...journalFields]
+    .filter((field) => !twoDecimalFields.has(field))
+    .map((field) => ({
+      kind: 'field',
+      field,
+      value: field === 'designImageId' ? 'N' : numericJournalFields.has(field) ? 0 : '',
+    })),
 });
 
 const triggerFields = new Set([
@@ -180,24 +187,65 @@ const triggerFields = new Set([
   'touch',
   'westPct',
   'otherAmount',
+  'rateType',
+  ...twoDecimalFields,
 ]);
 function numeric(value: unknown, label: string): number {
   const number = value == null || value === '' ? 0 : Number(value);
   if (!Number.isFinite(number)) throw new Error(`${label} must be a valid number`);
   return number;
 }
-function labourState(row: Row): OrderLabourState {
+function lineCells(row: Row): SalesOrderLineCells {
   return {
-    labourType: row.labourType,
+    labourType: String(row.labourType ?? '').trim(),
+    rateType: String(row.rateType ?? '').trim(),
     pcs: numeric(row.pcs, 'pcs'),
     grossWt: numeric(row.grossWt, 'grossWt'),
     netWt: numeric(row.netWt, 'netWt'),
     ghatWt: numeric(row.ghtWt, 'ghtWt'),
-    itemRate: numeric(row.rate, 'rate'),
+    touch: numeric(row.touch, 'touch'),
+    westPct: numeric(row.westPct, 'westPct'),
+    fineWt: numeric(row.fineWeight, 'Fine weight'),
+    rate: numeric(row.rate, 'rate'),
+    itemAmount: numeric(row.itemAmount, 'Metal amount'),
     labourPct: numeric(row.labourPct, 'labourPct'),
     labourRate: numeric(row.labourRate, 'labourRate'),
     labourAmount: numeric(row.labourAmount, 'labourAmount'),
+    otherAmount: numeric(row.otherAmount, 'otherAmount'),
+    mrp: numeric(row.mrp, 'mrp'),
+    taxPct: numeric(row.taxPct, 'taxPct'),
+    totalAmount: numeric(row.lineTotalAmount, 'Total amount'),
+    netAmount: numeric(row.lineNetAmount, 'Saved line amount'),
   };
+}
+/** The row field each worked-out cell goes back to. */
+const calculatedFields = {
+  fineWt: 'fineWeight',
+  rate: 'rate',
+  itemAmount: 'itemAmount',
+  labourPct: 'labourPct',
+  labourRate: 'labourRate',
+  labourAmount: 'labourAmount',
+  otherAmount: 'otherAmount',
+  totalAmount: 'lineTotalAmount',
+  netAmount: 'lineNetAmount',
+} as const satisfies Partial<Record<keyof SalesOrderLineCells, keyof Row>>;
+
+/**
+ * A row the save keeps: an item code, or an amount in Mrp + GrWt + LbrAmt + OthAmt + NetAmt (TR_SALE_ORD.cs:9190). The
+ * other rows are left out, as the desktop leaves them.
+ */
+export function salesOrderRowKept(row: Row): boolean {
+  const amount = (value: unknown) => Number(value) || 0;
+  return (
+    !!row.itCode.trim() ||
+    amount(row.mrp) +
+      amount(row.grossWt) +
+      amount(row.labourAmount) +
+      amount(row.otherAmount) +
+      amount(row.lineNetAmount) !==
+      0
+  );
 }
 export function salesOrderLineNet(row: Row, _policy?: OrderLabourPolicy): number {
   return numeric(row.lineNetAmount, 'Saved line amount');
@@ -236,6 +284,10 @@ export function selectSalesOrderDesign(
     orderEdits: [...row.orderEdits, { kind: 'design', source: option.source }],
   };
 }
+/**
+ * The leave of one cell (CommPassTotal, core salesOrderLine.ts). The journal event carries the committed value; cells
+ * that were filled but not left go before it as drafts, so the server works with the same row.
+ */
 export function commitSalesOrderLabour(
   previous: Row,
   row: Row,
@@ -251,85 +303,23 @@ export function commitSalesOrderLabour(
   if (!action && !triggerFields.has(field)) return row;
   if (!row.calculationPending && !row.draftFields.includes(field) && previous[field] === row[field])
     return row;
-  const normalized = action
-    ? { ...row, [field]: String(round(numeric(row[field], String(field)), 2)) }
-    : row;
-  const visible = labourState(normalized);
-  const result = orderLabourWithCache(visible, row.labourCache, policy);
-  // F1 leaves this basis unchanged too. Imported cached metal/net values survive
-  // unrelated triggers, while a later copied Touch/West trigger correctly reprices.
-  // N196 (G205): on the Sales Order the metal also depends on the gross weight (SL_AMT_TYPE G), the pieces (rate
-  // type P) and the rate type itself.
-  const pricedOnGross = String(policy.itemAmountType ?? '').toUpperCase() === 'G';
-  const pricedOnPieces =
-    String(normalized.rateType ?? '')
-      .trim()
-      .toUpperCase() === 'P';
-  const metalKeys = [
-    'netWt',
-    'ghtWt',
-    'touch',
-    'westPct',
-    'rate',
-    ...(policy.itemAmountType && pricedOnGross ? (['grossWt'] as const) : []),
-    ...(policy.itemAmountType && pricedOnPieces ? (['pcs'] as const) : []),
-  ] as const;
-  const sameMetal =
-    metalKeys.every(
-      (key) => numeric(normalized[key], key) === numeric(row.calculationBasis[key], key),
-    ) &&
-    (!policy.itemAmountType ||
-      String(normalized.rateType ?? '')
-        .trim()
-        .toUpperCase() ===
-        String(row.calculationBasis.rateType ?? '')
-          .trim()
-          .toUpperCase());
-  const fineWeight = sameMetal
-    ? row.fineWeight
-    : String(
-        fineFor('salesOrder', {
-          netWt: visible.netWt,
-          ghtWt: visible.ghatWt,
-          touch: numeric(row.touch, 'touch'),
-          westPct: numeric(row.westPct, 'westPct'),
-        }),
-      );
-  const metal = sameMetal
-    ? row.itemAmount
-    : policy.itemAmountType
-      ? String(
-          salesOrderItemAmount(
-            {
-              pcs: visible.pcs,
-              grossWt: visible.grossWt,
-              netWt: visible.netWt,
-              ghtWt: visible.ghatWt,
-              touch: numeric(row.touch, 'touch'),
-              westPct: numeric(row.westPct, 'westPct'),
-            },
-            policy.itemAmountType,
-            visible.itemRate,
-            normalized.rateType,
-          ),
-        )
-      : String(round(numeric(fineWeight, 'Fine weight') * visible.itemRate, 2));
-  const sameTotal =
-    sameMetal &&
-    result.state.labourAmount ===
-      numeric(row.calculationBasis.labourAmount, 'Previous labour amount') &&
-    numeric(row.otherAmount, 'otherAmount') ===
-      numeric(row.calculationBasis.otherAmount, 'Previous other amount');
-  const net = sameTotal
-    ? row.lineNetAmount
-    : String(
-        round(
-          numeric(metal, 'Metal amount') +
-            result.state.labourAmount +
-            numeric(row.otherAmount, 'otherAmount'),
-          2,
-        ),
-      );
+  const normalized =
+    action || (twoDecimalFields.has(field) && String(row[field] ?? '') !== '')
+      ? { ...row, [field]: String(round(numeric(row[field], String(field)), 2)) }
+      : row;
+  const visible = lineCells(normalized);
+  const result = salesOrderLinePass(visible, row.lineCache, policy);
+  const calculated: Partial<
+    Record<(typeof calculatedFields)[keyof typeof calculatedFields], string>
+  > = {};
+  for (const [cell, target] of Object.entries(calculatedFields) as Array<
+    [keyof typeof calculatedFields, (typeof calculatedFields)[keyof typeof calculatedFields]]
+  >)
+    // An unchanged figure keeps the saved text, with its decimals.
+    if (result.cells[cell] !== visible[cell]) calculated[target] = String(result.cells[cell]);
+  const drafts = row.draftFields.filter(
+    (key) => key !== field && (numericJournalFields.has(key) || key === 'rateType'),
+  );
   const edit: OrderLabourEdit | undefined = action
     ? {
         action,
@@ -340,43 +330,53 @@ export function commitSalesOrderLabour(
           grossWt: visible.grossWt,
           netWt: visible.netWt,
           ghatWt: visible.ghatWt,
-          itemRate: visible.itemRate,
+          itemRate: visible.rate,
         },
       }
     : undefined;
   return {
     ...normalized,
-    labourRate: String(result.state.labourRate),
-    labourPct: String(result.state.labourPct),
-    labourAmount: String(result.state.labourAmount),
-    labourCache: result.cache,
-    fineWeight,
-    itemAmount: metal,
-    lineNetAmount: net,
-    lineTotalAmount: sameTotal ? row.lineTotalAmount : '',
-    calculationBasis: {
-      netWt: row.netWt,
-      ghtWt: row.ghtWt,
-      touch: row.touch,
-      westPct: row.westPct,
-      rate: row.rate,
-      labourAmount: String(result.state.labourAmount),
-      otherAmount: row.otherAmount,
-      grossWt: row.grossWt,
-      pcs: row.pcs,
-      rateType: row.rateType,
-    },
+    ...calculated,
+    lineCache: result.cache,
     calculationPending: false,
-    draftFields: row.draftFields.filter((key) => key !== field),
+    draftFields: row.draftFields.filter((key) => key !== field && !drafts.includes(key)),
     labourEdits: edit ? [...row.labourEdits, edit] : row.labourEdits,
     orderEdits: [
       ...row.orderEdits,
+      ...drafts.map((key): SalesOrderJournalEvent => ({
+        kind: 'field',
+        field: key,
+        value: key === 'rateType' ? visible.rateType : numeric(row[key as keyof Row], key),
+        draft: true,
+      })),
       edit
         ? { kind: 'labour', edit }
-        : { kind: 'field', field, value: numeric(row[field], String(field)) },
+        : {
+            kind: 'field',
+            field,
+            value:
+              field === 'rateType' ? visible.rateType : numeric(normalized[field], String(field)),
+          },
     ],
   };
 }
+/** What a saved order's advance put on the party's ledger; an advance turned into fine leaves no money there. */
+export function savedOrderAdvance(document: Record<string, any>): number {
+  if (Number(document.rateCutRate)) return 0;
+  return round(
+    [
+      'advanceAmount',
+      'chequeAmount',
+      'cardAmount',
+      'upiAmount',
+      'oldGoldAmount',
+      'oldSilverAmount',
+      'schemeAmount',
+    ].reduce((sum, field) => sum + (Number(document[field]) || 0), 0),
+    2,
+  );
+}
+
 /** The operator's calendar day, not yesterday's UTC date before 05:30 in India. */
 export function localOrderDate(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -402,27 +402,17 @@ export function hydrateSalesOrder(document: Record<string, any>) {
     orderEdits: [],
     draftFields: [],
     calculationPending: false,
-    calculationBasis: {
-      netWt: row.netWt,
-      ghtWt: row.ghtWt,
-      touch: row.touch,
-      westPct: row.westPct,
-      rate: row.rate,
-      labourAmount: row.labourAmount,
-      otherAmount: row.otherAmount,
-      grossWt: row.grossWt,
-      pcs: row.pcs,
-      rateType: row.rateType,
-    },
     fineWeight: String(
       document.lines?.find((line: any) => String(line.srNo) === row.srNo)?.fineWeight ?? '',
     ),
-    labourCache: {
-      labourRate: numeric(row.labourRate, 'Saved labour rate'),
-      labourAmount: numeric(row.labourAmount, 'Saved labour amount'),
-      labourPct: numeric(row.labourPct, 'Saved labour percentage'),
-    },
+    taxPct: '',
+    lineCache: BLANK_CACHE,
   }));
+  for (const row of rows) {
+    const saved = document.lines?.find((line: any) => String(line.srNo) === row.srNo);
+    row.taxPct = String(saved?.taxPct ?? '');
+    row.lineCache = salesOrderLineCache(lineCells(row));
+  }
   const header = { ...hydrated.header };
   for (const [field] of salesOrderTenderFields)
     header[field] = Number(document[field] ?? 0) ? String(document[field]) : '';
@@ -484,12 +474,14 @@ export function salesOrderPayload(
   // A saved parent with a cleared item code is an invalid edit, not an implicit row deletion.
   for (const row of rows)
     if (
-      !row.itCode.trim() &&
+      !salesOrderRowKept(row) &&
       row.srNo &&
       original?.lines?.some((line: any) => String(line.srNo) === row.srNo)
     )
       throw new Error('Restore the saved item code or remove its row explicitly');
-  const calculated = tourOrderPayload(f, header, rows, expectedVersion);
+  const calculated = tourOrderPayload(f, header, rows, expectedVersion, undefined, {
+    keepRow: (row) => salesOrderRowKept(row as Row),
+  });
   for (const [field, label] of salesOrderTenderFields) {
     const raw = String(header[field] ?? '').trim();
     if (raw && !Number.isFinite(Number(raw))) throw new Error(`${label} must be a valid number`);
@@ -514,10 +506,16 @@ export function salesOrderPayload(
   calculated.oldMetalRows = oldMetalPayload(oldMetalRows);
   for (const field of ['oldGoldFine', 'oldGoldAmount', 'oldSilverFine', 'oldSilverAmount'])
     delete calculated[field];
-  const keptRows = rows.filter((row) => row.itCode.trim());
+  const keptRows = rows.filter(salesOrderRowKept);
   for (const [index, line] of (calculated.lines as Record<string, any>[]).entries()) {
     const row = keptRows[index]!;
-    line.dirtyFields = row.dirtyFields;
+    line.itCode = row.itCode.trim();
+    const taxPct = row.taxPct.trim();
+    if (taxPct && !Number.isFinite(Number(taxPct)))
+      throw new Error(`Item ${index + 1}: taxPct must be a valid number`);
+    line.taxPct = taxPct ? Number(taxPct) : undefined;
+    // The worked-out amounts are the server's own; the journal carries the typed ones.
+    line.dirtyFields = row.dirtyFields.filter((field) => !readonlyLine.has(field));
     for (const child of line.components)
       child.dirtyFields = row.componentDirty[String(child.isrNo)] ?? [];
     if (row.orderEdits.length) {
@@ -539,7 +537,7 @@ export function salesOrderPayload(
       // Empty source cells are actual selection results. Omission would let a writer
       // retain an old linked image or substitute new-row N instead of the selected blank.
       for (const field of textIntent) line[field] = String(row[field as keyof Row] ?? '');
-      line.dirtyFields = [...new Set([...row.dirtyFields, ...textIntent])];
+      line.dirtyFields = [...new Set([...line.dirtyFields, ...textIntent])];
       line.orderEdits = row.orderEdits;
       delete line.labourEdits;
       delete line.labourAction;
@@ -558,7 +556,7 @@ export function salesOrderPayload(
     )
       result[key] = original[key];
   }
-  const kept = rows.filter((row) => row.itCode.trim());
+  const kept = rows.filter(salesOrderRowKept);
   result.lines = (calculated.lines as Record<string, any>[]).map((line, index) => {
     const row = kept[index]!;
     const prior = original.lines?.find((saved: any) => String(saved.srNo) === row.srNo);
@@ -567,7 +565,7 @@ export function salesOrderPayload(
       ...Object.fromEntries(Object.entries(prior).filter(([key]) => !readonlyLine.has(key))),
       ...line,
     };
-    for (const key of Object.keys(blankTourRow()))
+    for (const key of [...Object.keys(blankTourRow()), 'taxPct'])
       if (
         !readonlyLine.has(key) &&
         !['labourEdits', 'labourAction'].includes(key) &&
@@ -594,5 +592,8 @@ export function salesOrderPayload(
     });
     return out;
   });
+  // The saved net is an old total: with no amount left on the rows it must not come back (TR_SALE_ORD.cs:9089-9104).
+  if (!kept.some((row) => numeric(row.lineNetAmount, 'Saved line amount') !== 0))
+    delete result.netAmount;
   return result;
 }

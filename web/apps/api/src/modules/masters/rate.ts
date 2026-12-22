@@ -1,7 +1,33 @@
-import { toIsoDate } from '@datacare/core';
+import { roundHalfEven, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 
 const NN = (c: string): string => `coalesce(NULLIF(${c}::text,'')::numeric,0)`;
+
+/**
+ * RATE_MAST.GR_RATE of one day for the item's group at the operator's location, for a gram in whole rupees: the F1 of a
+ * rate cell (NextDm TR_SALE_ORD.cs:7374-7394 and :4065-4084, Math.Round(GR_RATE / 10, 0)). 0 when the day has none.
+ */
+export async function itemDayRate(
+  prisma: any,
+  scope: { tenantId: string; coCode: string; lcCode: string },
+  itCode: string,
+  vchDate: string,
+): Promise<{ rate: number }> {
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const rows: Array<{ rate: unknown }> = await tx.$queryRawUnsafe(
+      `SELECT ${NN('a."GR_RATE"')} AS rate FROM "RATE_MAST" a
+         JOIN "ITEM_MAST" b ON b.tenant_id=a.tenant_id AND b."CO_CODE"=a."CO_CODE" AND b."GR_CODE"=a."GR_CODE"
+        WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."VCH_DATE"::date=$4::date AND b."IT_CODE"=$5
+        ORDER BY a."SR_NO" LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      vchDate,
+      itCode,
+    );
+    return { rate: roundHalfEven(Number(rows[0]?.rate ?? 0) / 10, 0) };
+  });
+}
 
 /** Latest metal rate for a group on/before a date (RATE_MAST) — drives rate auto-fill on sale/purchase
  *  lines, mirroring the desktop's rate lookup. Falls back to the most recent rate if none on/before. */

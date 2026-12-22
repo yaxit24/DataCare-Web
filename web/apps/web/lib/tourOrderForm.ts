@@ -367,10 +367,12 @@ export function tourOrderPayload(
   rows: Row[],
   expectedVersion?: string,
   original?: Record<string, any>,
+  /** The Sales Order's own rule for the rows it saves, and an order with no row at all (TR_SALE_ORD.cs:9089, :9190). */
+  salesOrder?: { keepRow: (row: Row) => boolean },
 ) {
   if (!f.acCode.trim()) throw new Error('Please Insert Party and try');
   const lines = rows
-    .filter((row) => row.itCode.trim())
+    .filter((row) => (salesOrder ? salesOrder.keepRow(row) : row.itCode.trim()))
     .map((row, index) => {
       const line: Record<string, unknown> = {};
       for (const field of Object.keys(blank()) as Array<keyof Row>) {
@@ -406,7 +408,7 @@ export function tourOrderPayload(
         });
       return line;
     });
-  if (!lines.length) throw new Error('Enter at least one item line');
+  if (!lines.length && !salesOrder) throw new Error('Enter at least one item line');
   const result: Record<string, unknown> = {
     ...f,
     acCode: f.acCode.trim(),

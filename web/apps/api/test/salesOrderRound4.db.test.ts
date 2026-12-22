@@ -751,13 +751,15 @@ run('Sales ordinary saved state and ordered design source replay', () => {
     );
     const doc = await loaded(),
       before = await snapshot();
-    await expect(
-      cancelSalesOrder(runtime, { scope: scope(), vchNo: 1, expectedVersion: doc.version }),
-    ).rejects.toThrow(/tagged order/);
     await expect(editSalesOrder(runtime, { ...replacement(doc), lines: [] }, 1)).rejects.toThrow(
       /tagged order item/,
     );
     expect(await snapshot()).toEqual(before);
+    // SOR-239: the whole order is deleted; BtnDelete_Click refuses only a held tag that was sold (NextDm
+    // TR_SALE_ORD.cs:9680-9694).
+    await expect(
+      cancelSalesOrder(runtime, { scope: scope(), vchNo: 1, expectedVersion: doc.version }),
+    ).resolves.toEqual({ cancelled: true });
   });
 
   // Desktop: the advance contra is BOOK_DETL slot 1 joined by the SELECT (Ac_Ledr.cs:30-40, Ac_Rojmel.cs:11-21); the form's
