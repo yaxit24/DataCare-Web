@@ -26,9 +26,19 @@ const REPORT_FORM_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = 
   ],
 ];
 
+/** The helps of the Purchase Rtn (TR_KR_ISU.cs:6582-6830) and Contra (TR_CONTRA.cs) forms. */
+const VOUCHER_HELP_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
+  [
+    'Purchase/Purchase Return',
+    ['GET /purchase-returns/purchase-bills', 'GET /purchase-returns/item-stock'],
+  ],
+  ['Cash / Bank/Contra', ['GET /contra/entry-helps']],
+];
+
 export const EXTRA_FORM_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
   ...WHOLESALE_FORM_ROUTES,
   ...REPORT_FORM_ROUTES,
+  ...VOUCHER_HELP_ROUTES,
   // WP-R3: the Cash Bank report (B02) and the Gst Report with its statutory prints (G57).
   ...GST_CASH_BANK_FORM_ROUTES,
   // G117 / G120: the Ledger Report AcSummLdr and AcLedger prints, the Stock Report InOut Excel.

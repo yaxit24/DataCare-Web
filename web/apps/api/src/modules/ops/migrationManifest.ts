@@ -354,6 +354,11 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     checksum: '41f58e394a49fb49728c8eebf224a810768f1783e61940692fc8a4ab59449fae',
   },
   {
+    // CON-066: the web contra book CON is outward as the installer's 017, and its saved vouchers get their ledger legs.
+    name: '20261222110000_contra_book_outward',
+    checksum: '7f969f8ea8013147e895bf017e5e075b5121f9f04112c6c941d5d3dac41f7bbd',
+  },
+  {
     // WHS-305: the Wh Sales issue grid's FixWst% (TR_WH_SALE.cs:13081, Ac_Image.cs:8711).
     name: '20261222120000_rate_cut_isu_fix_west_prc',
     checksum: '72d6fdeb68003acb78150522c0470d6b5fd5a45809e423474352a19360a4ef20',
