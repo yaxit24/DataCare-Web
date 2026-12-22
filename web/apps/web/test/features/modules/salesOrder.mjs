@@ -436,7 +436,7 @@ const round2 = (n) => Math.round(n * 100) / 100;
 
 /**
  * TR_SALE_ORD.cs:8967-8974 refuses an order before it writes anything once the party's cash of the whole year
- * (DC_Main.LedrCash, DC_Main.cs:2149-2165) plus the order's cash passes CO_SET.CASH_LIMIT (blank = 200,000,
+ * (DC_Main.LedrCash, DC_Main.cs:2149-2165) plus the order's cash passes CO_SET.CASH_LIMIT (200,000 in the fixture company,
  * settingsBehavior.ts). The run's one company is shared, and the modules that run before this one in a combined run
  * (Sales Invoice, Sales Return, Cash/Bank) take most of that from the fixture party, so the orders here, which take
  * 64,200 more, were refused part-way through the module ("Old Ledr Value Is 198655.04"), the fault-injection case

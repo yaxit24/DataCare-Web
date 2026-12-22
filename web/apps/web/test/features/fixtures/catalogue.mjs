@@ -99,10 +99,10 @@ export async function seedCatalogue(stack, { password }) {
   // a blank as 2: MS_OPNCOMP.cs:991 ToInteger.) settingsEffects sets it explicitly where it matters.
   await sql(`UPDATE "CO_SET_NEW" SET "TOT_AMT_ROF"=NULL WHERE tenant_id=$1 AND "CO_CODE"='01'`);
   // Likewise the installer CO_SET (MS_YEAR.cs:1568: TAX_ROF 2, LBR_ROF 0, ITM_RATE_ROF 0, CASH_LIMIT 0, LBR_TYPE G): the matrices'
-  // figures were measured with these blank (2 decimals throughout, the 200,000 cash limit), so the fixture company
-  // leaves them blank on purpose.
+  // figures were measured with 2 decimals throughout and a 200,000 cash limit, so the fixture company leaves the
+  // decimals blank and sets the limit on purpose (a blank limit is the desktop's 0, no limit: Ac_Image.cs:7719).
   await sql(
-    `UPDATE "CO_SET" SET "TAX_ROF"=NULL,"LBR_ROF"=NULL,"ITM_RATE_ROF"=NULL,"CASH_LIMIT"=NULL,"LBR_TYPE"=NULL WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+    `UPDATE "CO_SET" SET "TAX_ROF"=NULL,"LBR_ROF"=NULL,"ITM_RATE_ROF"=NULL,"CASH_LIMIT"=200000,"LBR_TYPE"=NULL WHERE tenant_id=$1 AND "CO_CODE"='01'`,
   );
   // G201 (WP-C1G): seedCompany provisions the Lite Estimate 032 and Credit Note 346 beside the web's SL and SRT. With them
   // the Sales book box and the Sales Return original-bill box offer two books and preselect none (BookSelect takes a book
