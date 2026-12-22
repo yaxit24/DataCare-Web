@@ -1,9 +1,11 @@
 // A server that answers late: the desktop reads synchronously, so a key pressed or a value typed while an answer is on
 // its way must still count.
 /** Hold every request `match` accepts until `release` is called. */
-export async function hold(page, match) {
+/** `inOrder`: the held answers reach the page in the order they were asked, one after the other. */
+export async function hold(page, match, { inOrder = false } = {}) {
   let release;
   const gate = new Promise((resolve) => (release = resolve));
+  let turn = gate;
   let count = 0;
   let first;
   const asked = new Promise((resolve) => (first = resolve));
@@ -11,8 +13,12 @@ export async function hold(page, match) {
   await page.route(accept, async (route) => {
     count += 1;
     first();
-    await gate;
-    return route.continue().catch(() => {});
+    if (!inOrder) {
+      await gate;
+      return route.continue().catch(() => {});
+    }
+    turn = turn.then(async () => route.fulfill({ response: await route.fetch() })).catch(() => {});
+    return turn;
   });
   return {
     asked,

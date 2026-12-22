@@ -885,6 +885,53 @@ export const stockAdjust = {
       },
     ),
     C(
+      'concurrency.stale-change-and-delete',
+      'T12',
+      'refusal',
+      'docs/handbook/web/web-conditions.md, two users: a voucher another user changed after it was opened here is neither overwritten nor deleted, its stock stays and the message says why',
+      async (ctx) => {
+        const { page, voucherNo } = await createMixed(ctx);
+        await reopen(page, voucherNo);
+        const other = (await open(ctx, as(USERS.admin.user, `${USERS.admin.user}#2`))).page;
+        await reopen(other, voucherNo);
+        await cell(other, 'GrWt', 1).fill('12.5');
+        await cell(other, 'GrWt', 1).press('Enter');
+        const changed = await save(other, 'PUT');
+        assert.equal(changed.status(), 200, await changed.text());
+        const before = {
+          rows: await adjRows(ctx, voucherNo),
+          stock: await adjStock(ctx, voucherNo),
+        };
+        await cell(page, 'GrWt', 1).fill('20.5');
+        await cell(page, 'GrWt', 1).press('Enter');
+        const late = await save(page, 'PUT');
+        assert.equal(late.status(), 409, await late.text());
+        await page
+          .getByText(/changed by someone else after you opened it/)
+          .first()
+          .waitFor();
+        const [gone] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              r.request().method() === 'DELETE' &&
+              new URL(r.url()).pathname === `${API}/${voucherNo}`,
+          ),
+          page.getByTestId('stock-adjust-delete').click(),
+        ]);
+        assert.equal(gone.status(), 409, await gone.text());
+        const after = {
+          rows: await adjRows(ctx, voucherNo),
+          stock: await adjStock(ctx, voucherNo),
+        };
+        assert.deepEqual(after, before);
+        return {
+          observation: `the late change and the late delete of ${voucherNo} answered 409; its stock stays`,
+          expected: { change: 409, delete: 409 },
+          database: after,
+        };
+      },
+    ),
+    C(
       'concurrency.tag-adjust-stale-delete',
       'T12',
       'refusal',

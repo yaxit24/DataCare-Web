@@ -668,7 +668,11 @@ describe.runIf(RUN)('WP-32 tag opening residual HTTP contracts', () => {
             labelFile: 'A32',
           });
           expect(result.statusCode, result.body).toBe(500);
-          expect(result.body).toContain('wp32 injected fault');
+          // The database's own words stay in the server's log.
+          expect(result.body).not.toContain('wp32 injected fault');
+          expect(result.json().message).toBe(
+            'The server could not finish this. Try again; report it if it happens again.',
+          );
           await unchanged(before, TENANT, tables);
         } finally {
           await removeFault('TAG_PRINT_DATA');

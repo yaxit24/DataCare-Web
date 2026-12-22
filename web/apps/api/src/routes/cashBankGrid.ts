@@ -12,6 +12,7 @@ import { financeVoucherData, financeVoucherHtml } from '../modules/finance/finan
 import { cashBankBillHtml } from '../modules/documents/cashBankBill.js';
 import { joinDocumentCopies, requestedCopies } from '../modules/documents/documentCopies.js';
 import { sendVoucherDocument } from '../modules/documents/voucherPrint.js';
+import { sentVersion } from '../modules/vouchers/version.js';
 import { cashBankF1List } from '../modules/finance/cashBankList.js';
 import { cashBankEntryState } from '../modules/finance/cashBankEntryState.js';
 import type { VoucherDocumentScope } from '../modules/documents/voucherDocument.js';
@@ -46,6 +47,7 @@ export function registerCashBankGridRoutes(
       mainUser: mainUserOf(req),
       chqPrintName: b.chqPrintName,
       bankName: b.bankName,
+      expectedVersion: sentVersion(req.body, req.query),
       lines: b.lines ?? [],
     };
   };

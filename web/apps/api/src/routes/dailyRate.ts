@@ -10,6 +10,11 @@ import {
   saveDailyRate,
 } from '../modules/masters/dailyRate.js';
 import { fetchRate, fineRatesOn, itemDayRate } from '../modules/masters/rate.js';
+import {
+  sentVersion,
+  VoucherVersionConflictError,
+  VoucherVersionValidationError,
+} from '../modules/vouchers/version.js';
 import { sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 
 /** Daily Rate (desktop MS_RATE) routes, extracted from `txn.ts` so its size ceiling keeps falling. */
@@ -65,6 +70,7 @@ const BODY_SCHEMA = {
     silverOzRate: RATE,
     empCode: { type: 'string', maxLength: 3 },
     rows: { type: 'array', maxItems: 500, items: ROW_SCHEMA },
+    expectedVersion: { type: 'string', maxLength: 64 },
   },
 } as const;
 const BODY_KEYS = new Set(Object.keys(BODY_SCHEMA.properties));
@@ -166,6 +172,7 @@ export function registerDailyRateRoutes(app: FastifyInstance, h: DailyRateRouteH
           empCode: b.empCode,
           mainUser: mainUserOf(req),
           rows: b.rows,
+          expectedVersion: sentVersion(b, undefined),
         });
       });
     },
@@ -173,8 +180,21 @@ export function registerDailyRateRoutes(app: FastifyInstance, h: DailyRateRouteH
   app.delete('/daily-rate', auth, async (req, reply) => {
     if (!guard(req, reply, 'delete')) return;
     try {
-      return reply.code(200).send(await deleteDailyRate(prisma, readScope(req), dateOf(req)));
+      return reply
+        .code(200)
+        .send(
+          await deleteDailyRate(
+            prisma,
+            readScope(req),
+            dateOf(req),
+            sentVersion(undefined, req.query),
+          ),
+        );
     } catch (error) {
+      if (error instanceof VoucherVersionConflictError)
+        return reply.code(409).send({ error: error.code, message: error.message });
+      if (error instanceof VoucherVersionValidationError)
+        return reply.code(400).send({ error: error.name, message: error.message });
       if (error instanceof Error && error.name === 'DailyRateValidationError')
         return reply.code(400).send({ error: error.name, message: error.message });
       return notFound(reply, error);

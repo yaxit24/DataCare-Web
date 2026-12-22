@@ -8,6 +8,7 @@ import {
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessNow, businessToday } from '../shared/businessClock.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
+import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import {
   assertFiscalDateTx,
   nextHiddenVoucherNoTx,
@@ -101,6 +102,8 @@ export interface TagCancelInput {
   vchDesc?: string;
   /** The acting user; an edit keeps the voucher's own. */
   mainUser?: string;
+  /** The version the voucher was opened with (its GET's `version`); absent for a create and from an older page. */
+  expectedVersion?: string;
   lines: TagCancelLineInput[];
 }
 
@@ -146,6 +149,8 @@ export interface TagCancelLineView extends Omit<TagCancelRowCells, 'krOthWt' | '
 }
 
 export interface TagCancelVoucherView {
+  /** Sent back as `expectedVersion` by the change and the delete. */
+  version: string;
   mode: TagCancelMode;
   book: { code: string; name: string; shortName: string; mainBook: string };
   vchNo: number;
@@ -654,6 +659,17 @@ const hasContent = (line: TagCancelLineInput): boolean =>
   ) ||
   (Array.isArray(line?.stones) && line.stones.length > 0);
 
+/** After the header lock: refuse a change or a delete of a voucher that is no longer the one the user opened. */
+async function assertOpenedVersionTx(
+  tx: any,
+  scope: CompleteScope,
+  voucherNo: string,
+  expectedVersion: string | undefined,
+): Promise<void> {
+  if (expectedVersion !== undefined)
+    await assertVoucherVersionTx(tx, WRITE_SET, versionKeyOf(scope, voucherNo), expectedVersion);
+}
+
 async function saveTx(
   tx: any,
   mode: TagCancelMode,
@@ -695,6 +711,7 @@ async function saveTx(
     const gone = await deleteTx(tx, mode, scope, formatVoucherNo(requestedVoucherNo), {
       user: String(input.mainUser ?? ''),
       book,
+      expectedVersion: input.expectedVersion,
     });
     return {
       vchNo: gone.vchNo,
@@ -746,6 +763,7 @@ async function saveTx(
       }
       throw error;
     }
+    await assertOpenedVersionTx(tx, scope, voucherNo, input.expectedVersion);
     // Web hardening: the saved date and the new date must both be open, so an edit cannot move a voucher out of a
     // locked period (the desktop checks the date on screen).
     await assertOpenTx(tx, scope, new Date(`${isoOf(persisted.VCH_DATE)}T00:00:00.000Z`));
@@ -1151,6 +1169,7 @@ export async function getTagCancel(
       ...(await deleteFactsTx(tx, scope, [header])),
       lines: views,
       totals: tagCancelTotals(views),
+      version: await voucherVersionTx(tx, WRITE_SET, versionKeyOf(scope, voucherNo)),
     };
   });
 }
@@ -1294,6 +1313,7 @@ export async function deleteTagCancel(
   scopeInput: VoucherScope,
   vchNoInput: string | number,
   deleteUser?: string,
+  expectedVersion?: string,
 ): Promise<{ reversed: true; vchNo: number; lines: number; restoredTags: number }> {
   const scope = completeScope(scopeInput);
   const voucherNo = formatVoucherNo(vchNoInput);
@@ -1301,6 +1321,7 @@ export async function deleteTagCancel(
     deleteTx(tx, mode, scope, voucherNo, {
       user: String(deleteUser ?? ''),
       book: await resolveBookTx(tx, scope, mode),
+      expectedVersion,
     }),
   );
 }
@@ -1310,7 +1331,11 @@ async function deleteTx(
   mode: TagCancelMode,
   scope: CompleteScope,
   voucherNo: string,
-  { user, book }: { user: string; book: TagCancelBookPolicy },
+  {
+    user,
+    book,
+    expectedVersion,
+  }: { user: string; book: TagCancelBookPolicy; expectedVersion?: string },
 ): Promise<{ reversed: true; vchNo: number; lines: number; restoredTags: number }> {
   let persisted: Record<string, unknown>;
   try {
@@ -1326,6 +1351,7 @@ async function deleteTx(
     }
     throw error;
   }
+  await assertOpenedVersionTx(tx, scope, voucherNo, expectedVersion);
   const savedDate = isoOf(persisted.VCH_DATE);
   await assertOpenTx(tx, scope, new Date(`${savedDate}T00:00:00.000Z`));
   await assertFiscalDateTx(tx, scope, savedDate);

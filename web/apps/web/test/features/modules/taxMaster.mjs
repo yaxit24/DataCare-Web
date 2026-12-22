@@ -1158,7 +1158,7 @@ export const taxMaster = {
       'retry.replayed-save',
       'T13',
       'mutation',
-      "A replayed edit carries a spent version and is refused (409); a replayed new code has the same code and name, so it rewrites the same rows (BtnSave_Click's DELETE + INSERT) and no second header appears",
+      'The same edit sent again after a lost answer gets the first answer (web-conditions.md); a replayed new code gets its first answer too, and no second header appears',
       async (ctx) =>
         withAccounts(ctx, async () => {
           await seedCode(ctx, '17', 'LEVY 4%', 4, [
@@ -1171,8 +1171,10 @@ export const taxMaster = {
           const first = await save(page);
           assert.equal(first.status(), 200, await first.text());
           await saved(page);
-          const replayEdit = (await page.request.fetch(first.request())).status();
-          assert.equal(replayEdit, 409);
+          const resent = await page.request.fetch(first.request());
+          const replayEdit = resent.status();
+          assert.equal(replayEdit, 200, await resent.text());
+          assert.equal(resent.headers()['idempotency-replayed'], 'true');
           await fillHeader(page, { code: '18', name: 'RETRY 6.5%', pct: '6.5' });
           const created = await save(page);
           assert.equal(created.status(), 201, await created.text());
@@ -1190,7 +1192,7 @@ export const taxMaster = {
           assert.equal(rows['18'].length, 1, 'one header after the replay');
           return {
             observation: `replayed edit ${replayEdit}; replayed create ${replayCreate}; 18 has ${rows['18'].length} row`,
-            expected: 'the edit replay refused, one header for 18',
+            expected: 'the edit replay answered from its receipt, one header for 18',
             database: { rows },
             downstream: { replayEdit, replayCreate },
           };

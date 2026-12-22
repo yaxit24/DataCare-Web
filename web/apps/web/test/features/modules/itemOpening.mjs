@@ -882,7 +882,7 @@ export const itemOpening = {
       'retry.replayed-save',
       'T13',
       'mutation',
-      "A save replaces the type's rows; the same request sent again carries a spent version and is refused, so a lost acknowledgement cannot double the opening",
+      "A save replaces the type's rows; the same request sent again after a lost answer gets the first answer (web-conditions.md), so it cannot double the opening",
       async (ctx) => {
         const { page } = await ctx.session();
         try {
@@ -891,8 +891,10 @@ export const itemOpening = {
           await enterCell(page, 'GrWt', 1, '10.5');
           const first = await save(page);
           assert.equal(first.status(), 200, await first.text());
-          const replay = (await page.request.fetch(first.request())).status();
-          assert.equal(replay, 409);
+          const resent = await page.request.fetch(first.request());
+          const replay = resent.status();
+          assert.equal(replay, 200);
+          assert.equal(resent.headers()['idempotency-replayed'], 'true');
           const rows = await opbl(ctx, 'G');
           const posted = await stock(ctx, 'G');
           assert.deepEqual([rows.length, posted.length], [1, 1]);
@@ -918,7 +920,10 @@ export const itemOpening = {
         try {
           const before = await tenantFingerprint(ctx);
           await saveType(page, 'G', { Pcs: '1', GrWt: '5' });
-          const tables = changedTables(before, await tenantFingerprint(ctx));
+          // The receipt row of the save (idempotency.ts) belongs to the command, not to the opening.
+          const tables = changedTables(before, await tenantFingerprint(ctx)).filter(
+            (t) => t !== 'api_command_receipt',
+          );
           assert.ok(tables.includes('ITM_OPBL') && tables.includes('MAIN_STOCK'));
           assert.ok(
             tables.every((t) => ['ITM_OPBL', 'MAIN_STOCK', 'DM_DATA', 'BAR_DATA'].includes(t)),
@@ -957,7 +962,9 @@ export const itemOpening = {
         try {
           const initial = await tenantFingerprint(ctx);
           await saveType(page, 'G', { Pcs: '1', GrWt: '5' });
-          const tables = changedTables(initial, await tenantFingerprint(ctx));
+          const tables = changedTables(initial, await tenantFingerprint(ctx)).filter(
+            (t) => t !== 'api_command_receipt',
+          );
           assert.ok(tables.includes('ITM_OPBL') && tables.includes('MAIN_STOCK'));
           const before = await tenantFingerprint(ctx);
           for (const table of tables)

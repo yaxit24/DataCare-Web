@@ -9,6 +9,7 @@ import {
   savePartyOpening,
   type OpeningBalanceType,
 } from '../modules/finance/partyOpening.js';
+import { sentVersion } from '../modules/vouchers/version.js';
 import { postOpeningContra } from '../modules/finance/partyOpeningContra.js';
 
 /** The rights row of the screen (routePolicy 'Cash / Bank/Account Opening Bal', desktop SUB_MENU 'Party Opening'). */
@@ -86,6 +87,7 @@ export function registerPartyOpeningRoutes(
         ...headsOf(b),
         // The bill-wise grid; absent keeps the party's OP_DETL rows (the Party master's inline opening).
         bills: Array.isArray(b.bills) ? b.bills : undefined,
+        expectedVersion: sentVersion(b, undefined),
       }),
     );
   });
@@ -117,7 +119,13 @@ export function registerPartyOpeningRoutes(
   app.delete('/ac-opbl/:acCode', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'delete')) return;
     const out = await run(reply, 200, () =>
-      deletePartyOpening(prisma, scope(req), acCodeOf(req), mainUserOf(req)),
+      deletePartyOpening(
+        prisma,
+        scope(req),
+        acCodeOf(req),
+        mainUserOf(req),
+        sentVersion(undefined, req.query),
+      ),
     );
     return out;
   });

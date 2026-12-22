@@ -1445,7 +1445,7 @@ export const partyMaster = {
       'retry.replayed-save',
       'T13',
       'mutation',
-      "A replayed edit carries a spent version and is refused (409); a replayed new party finds its code taken, would take the next code (:7740-7760), and is refused because its name is now another code's (tAcName_Validating) — no second party appears",
+      'The same edit sent again after a lost answer gets the first answer (web-conditions.md); a replayed new party gets its first answer too; no second party appears',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedParty(ctx, '199901', 'E2EP RETRY');
@@ -1456,23 +1456,22 @@ export const partyMaster = {
           const first = await save(page);
           assert.equal(first.status(), 200);
           await saved(page);
-          const replayEdit = (await page.request.fetch(first.request())).status();
-          assert.equal(replayEdit, 409);
+          const resent = await page.request.fetch(first.request());
+          const replayEdit = resent.status();
+          assert.equal(replayEdit, 200, await resent.text());
+          assert.equal(resent.headers()['idempotency-replayed'], 'true');
           await fill(page, { 'Ac Name': 'e2ep retry new', 'Ac Group': GROUP.code });
           const created = await save(page);
           assert.equal(created.status(), 201);
           await saved(page);
           const replay = await page.request.fetch(created.request());
-          assert.equal(replay.status(), 400);
-          assert.match(
-            (await replay.json()).message,
-            /^This Ac Name already Exist in {2}'\d+' {2}Ac Code/,
-          );
+          assert.equal(replay.status(), 201);
+          assert.equal(replay.headers()['idempotency-replayed'], 'true');
           const codes = await partyByName(ctx, 'E2EP RETRY NEW');
           assert.equal(codes.length, 1);
           return {
             observation: `replayed edit ${replayEdit}; replayed create ${replay.status()}; one party ${codes[0]}`,
-            expected: 'both replays refused, one row',
+            expected: 'both replays answered from their receipts, one row',
             database: { codes },
             downstream: { replayEdit, replayCreate: replay.status() },
           };

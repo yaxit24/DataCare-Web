@@ -29,6 +29,7 @@ import {
 import { CASH_BANK_CARD_UPI, tenantFeatureEnabledTx } from '../rbac/tenantFeatures.js';
 import { tenderThresholdDecision } from './tender.js';
 import { FinanceValidationError, gridLinesToSave } from './gridLines.js';
+import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import { cashBankPostInput, type CashGridRow, type CashLayout } from './cashBankLegs.js';
 import { deleteFactsTx } from './cashBankLock.js';
 import { readLegacyPaymentTx } from './cashBankLegacy.js';
@@ -328,6 +329,8 @@ export interface ReceiptPaymentLinesInput {
   /** Chq Ac Name and Bank Name boxes applied to every line that does not carry its own. */
   chqPrintName?: string;
   bankName?: string;
+  /** The version the voucher was opened with (its GET's `version`); absent for a create and from an older page. */
+  expectedVersion?: string;
   lines: ReceiptPaymentLine[];
 }
 
@@ -351,6 +354,8 @@ interface CashVoucherFields {
   clrDate?: Date | string;
   chqPrintName?: string;
   bankName?: string;
+  /** The version the voucher was opened with (its GET's `version`); absent for a create and from an older page. */
+  expectedVersion?: string;
 }
 
 export interface ReceiptInput extends CashVoucherFields {
@@ -804,6 +809,27 @@ async function cashReTransferredTx(
   return text(first?.r) === 'Y' || text(first?.d) === 'Y' ? 'Y' : 'N';
 }
 
+/** The tables whose rows make a voucher's version, by the table that holds its header. */
+const versionTables = (table: 'CASH_DATA' | 'PAY_DATA') =>
+  table === 'CASH_DATA' ? CASH_WRITE_TABLES : LEGACY_WRITE_TABLES;
+
+/** After the header lock: refuse a change or a delete of a voucher that is no longer the one the user opened. */
+const assertOpenedVersionTx = async (
+  tx: any,
+  table: 'CASH_DATA' | 'PAY_DATA',
+  scope: VoucherScope,
+  voucherNo: string,
+  expectedVersion: string | undefined,
+) =>
+  expectedVersion === undefined
+    ? undefined
+    : assertVoucherVersionTx(
+        tx,
+        versionTables(table),
+        versionKeyOf(scope, voucherNo),
+        expectedVersion,
+      );
+
 /** Which header table holds a voucher: CASH_DATA, or (a payment only) the legacy PAY_DATA. */
 async function headerTableTx(
   tx: any,
@@ -862,6 +888,7 @@ async function editCash(
           ? 'Cannot edit this legacy payment: it has no hidden voucher number. Its saved payment lines must be migrated before editing.'
           : undefined,
     });
+    await assertOpenedVersionTx(tx, table, scope, voucherNo, input.expectedVersion);
     const reTrfr = table === 'CASH_DATA' ? await cashReTransferredTx(tx, scope, voucherNo) : 'N';
     let merged = input;
     if (table === 'CASH_DATA') {
@@ -953,6 +980,7 @@ async function editCashLines(
       requestedVoucherNo,
       requestedDate,
     });
+    await assertOpenedVersionTx(tx, table, scope, voucherNo, input.expectedVersion);
     const reTrfr = await cashReTransferredTx(tx, scope, identity.voucherNo);
     await replaceWriteSetTx(
       tx,
@@ -1000,7 +1028,13 @@ export async function editPaymentLines(
 async function deleteCash(
   prisma: any,
   direction: CashDirection,
-  input: { scope: VoucherScope; vchNo: number | string; deleteUser?: string; book?: unknown },
+  input: {
+    scope: VoucherScope;
+    vchNo: number | string;
+    deleteUser?: string;
+    book?: unknown;
+    expectedVersion?: string;
+  },
 ): Promise<{ reversed: true }> {
   const scope = completeFinanceScope(input.scope);
   const voucherNo = formatVoucherNo(input.vchNo);
@@ -1026,6 +1060,7 @@ async function deleteCash(
         requestedDate: businessDate(),
         extraColumns: ['INOUT_TYPE'],
       });
+      await assertOpenedVersionTx(tx, table, scope, voucherNo, input.expectedVersion);
       header = edit.persisted;
       hiddenVoucherNo = edit.identity.hiddenVoucherNo;
       const lineRows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
@@ -1083,6 +1118,7 @@ async function deleteCash(
         scope.coBook,
         voucherNo,
       );
+      await assertOpenedVersionTx(tx, table, scope, voucherNo, input.expectedVersion);
       // Older payments have no hidden number (it is what an edit needs), but they can still be deleted.
       header = { VCH_NO: voucherNo, ...head[0] };
       hiddenVoucherNo = text(head[0]?.HD_VCH_NO);
@@ -1132,7 +1168,13 @@ async function deleteCash(
 
 export async function deleteReceipt(
   prisma: any,
-  input: { scope: VoucherScope; vchNo: number | string; deleteUser?: string; book?: unknown },
+  input: {
+    scope: VoucherScope;
+    vchNo: number | string;
+    deleteUser?: string;
+    book?: unknown;
+    expectedVersion?: string;
+  },
 ): Promise<{ reversed: true }> {
   return deleteCash(prisma, 'receipt', input);
 }
@@ -1140,7 +1182,13 @@ export async function deleteReceipt(
 /** Delete a payment voucher, whichever table holds it (CASH_DATA, or the legacy PAY_DATA). */
 export async function deletePayment(
   prisma: any,
-  input: { scope: VoucherScope; vchNo: number | string; deleteUser?: string; book?: unknown },
+  input: {
+    scope: VoucherScope;
+    vchNo: number | string;
+    deleteUser?: string;
+    book?: unknown;
+    expectedVersion?: string;
+  },
 ): Promise<{ reversed: true }> {
   return deleteCash(prisma, 'payment', input);
 }
@@ -1230,7 +1278,15 @@ async function readCash(
     if (!rows.length) {
       if (direction === 'payment') {
         const legacy = await readLegacyPaymentTx(tx, scope, voucherNo);
-        if (legacy) return legacy;
+        if (legacy)
+          return {
+            ...legacy,
+            version: await voucherVersionTx(
+              tx,
+              versionTables('PAY_DATA'),
+              versionKeyOf(scope, voucherNo),
+            ),
+          };
       }
       throw new FinanceValidationError(`${direction} voucher not found: ${voucherNo}`);
     }
@@ -1316,6 +1372,11 @@ async function readCash(
       description: text(h.IT_DESC),
       bookName: text(h.BOOK_NAME),
       ...(await deleteFactsTx(tx, scope, rows)),
+      version: await voucherVersionTx(
+        tx,
+        versionTables('CASH_DATA'),
+        versionKeyOf(scope, voucherNo),
+      ),
     };
   });
 }

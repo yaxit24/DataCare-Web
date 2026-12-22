@@ -23,6 +23,8 @@ export interface IdempotentCommand {
   readonly route: string;
   readonly requestSha256: string;
   readonly actor: string;
+  /** The voucher or master a change or a delete is about; absent for a create. */
+  readonly target?: string;
   /** The status the route answers on success; the replay answers the same. */
   readonly status: number;
   readonly retentionHours: number;
@@ -114,6 +116,11 @@ export async function claimCommandTx(tx: Tx, command: IdempotentCommand): Promis
     command.conflict = true;
     throw new IdempotencyKeyClaimedError();
   }
+  // Two users on one voucher take turns from here on. A change deletes and writes the voucher's rows again, so a second
+  // user waiting on the old header row (FOR UPDATE) would find it gone and be told that the voucher does not exist.
+  // Waiting here, before anything is read, the second one finds the new rows and its version check says what happened.
+  if (command.target !== undefined)
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`edit|${command.tenantId}|${command.target}`}, 0))`;
 }
 
 /** Store the response body in the claiming transaction, just before it commits. */

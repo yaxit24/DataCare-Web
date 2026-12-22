@@ -544,7 +544,9 @@ export function validateReturnLabourRecovery(
   if (!sameReturnLabourValue(details.recovery, prefix)) fail();
 }
 export function returnLabourFailure(error: unknown, reading = false) {
-  const status = error instanceof ApiError ? error.status : undefined;
+  // A preview without an answer changed nothing: the same request can go again.
+  const answered = error instanceof ApiError && error.body?.error !== 'no-answer';
+  const status = answered ? error.status : undefined;
   const omittedRecovery =
     error instanceof ApiError &&
     error.status === 422 &&

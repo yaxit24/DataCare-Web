@@ -54,6 +54,7 @@ interface Opening {
   silverSign: CrDr;
   bills: BillRow[];
   billDate: string | null;
+  version?: string;
 }
 interface Form {
   amount: string;
@@ -233,6 +234,10 @@ export default function PartyOpeningPage() {
         '/ac-opbl',
         {
           acCode: acCode.trim(),
+          // The opening this screen read: one that someone else changed since is not overwritten.
+          ...(loaded?.version && loaded.acCode === acCode.trim()
+            ? { expectedVersion: loaded.version }
+            : {}),
           amount: form.amount,
           sign: form.sign,
           gold: form.gold,
@@ -274,7 +279,10 @@ export default function PartyOpeningPage() {
     setMsg(null);
     setBusy(true);
     try {
-      await del(`/ac-opbl/${encodeURIComponent(acCode.trim())}`);
+      const opened = loaded?.acCode === acCode.trim() ? (loaded.version ?? '') : '';
+      await del(
+        `/ac-opbl/${encodeURIComponent(acCode.trim())}?expectedVersion=${encodeURIComponent(opened)}`,
+      );
       clear();
       setMsg({ kind: 'ok', text: DELETED });
       await loadList(balanceType);
