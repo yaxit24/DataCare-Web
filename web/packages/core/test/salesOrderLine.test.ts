@@ -105,10 +105,27 @@ describe('Sales Order row (CommPassTotal)', () => {
     });
   });
 
-  it('SOR-121 waits for Windows: LType K keeps the typed rate', () => {
-    expect(
-      row([{ labourType: 'K', grossWt: 1000, netWt: 1000 }, { labourRate: 500 }]),
-    ).toMatchObject({ labourAmount: 500, labourRate: 500, totalAmount: 500 });
+  it('SOR-121: LType K keeps the rate per 1000 g, which the desktop turns into 0', () => {
+    const kilo = { labourType: 'K', grossWt: 1000, netWt: 1000 };
+    expect(row([kilo, { labourRate: 500 }])).toMatchObject({
+      labourAmount: 500,
+      labourRate: 500,
+      totalAmount: 500,
+    });
+    // The whole-rupee amount (2 for 1.5) does not move a typed rate.
+    expect(row([{ ...kilo, grossWt: 3, netWt: 3 }, { labourRate: 500 }])).toMatchObject({
+      labourAmount: 2,
+      labourRate: 500,
+    });
+    // A typed LbrAmt or TotAmt gives the rate of that amount.
+    expect(row([kilo, { labourRate: 500 }, { labourAmount: 600 }])).toMatchObject({
+      labourRate: 600,
+      totalAmount: 600,
+    });
+    expect(row([kilo, { labourRate: 500 }, { totalAmount: 700 }])).toMatchObject({
+      labourAmount: 700,
+      labourRate: 700,
+    });
   });
 
   it('SOR-124: Tax% is taken out of the total and the labour gives way (:7012-7117)', () => {

@@ -1234,9 +1234,13 @@ entry on a T book while the bill has a tax. The deliberate differences:
   works the row out on the screen and again on the server from the same sequence of cell leaves, as `CommPassTotal`
   does (`TR_SALE_ORD.cs:6305-7156`): a typed ItAmt gives a blank rate, a typed TotAmt moves the labour, Mrp is the total,
   Tax% is inside the total. It differs in four places. A reopened row whose cells did not change keeps its saved
-  figures. A typed OthAmt also moves the total of a row with a Tax%. The LType K rate is not worked out from the total
-  (SOR-121: the source divides by 1000 twice; asked on the real desktop). Lbr% is shown again only on a row with a
-  Tax% (SOR-125). The Enter walk that blanks hidden columns (`:5593-5622`) runs when a tag is picked.
+  figures. A typed OthAmt also moves the total of a row with a Tax%. The LType K rate is kept
+  (next entry). Lbr% is shown again only on a row with a Tax% (SOR-125). The Enter walk that blanks hidden columns
+  (`:5593-5622`) runs when a tag is picked.
+- **Sales Order labour per kilogram (SOR-121).** Enter on LbrAmt of an LType K row turns LbrRate into 0.00 on the
+  desktop, and the order saves LBR_RATE 0 with LBR_AMT 500 (`TR_SALE_ORD.cs:6783`, `:6950-6967`: it divides by 1000
+  where the amount, `:6866`, needs it multiplied; measured live, Win(2) D4, order 020/00004). The web does not copy
+  this: a typed rate stays, a typed LbrAmt or TotAmt gives labour / weight x 1000, and the amount is the same.
 - **Sales Order tagged rows (SOR-052, SOR-079, SOR-081).** Removing a saved tagged row frees the tag with the save, and
   only while the tag's order link is this order's; the desktop clears the link at Ctrl+D, before the save, and whoever
   holds it. A tag in SL_DETL is refused with the desktop's text at the save. The tag cell of a saved row stays read

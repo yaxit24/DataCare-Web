@@ -24,8 +24,9 @@ import { salesOrderItemAmount, salesOrderItemWeight } from './salesOrderAmount.j
  * - An unchanged row is not worked out: imported amounts stay as saved until a cell of the row changes.
  * - A typed OthAmt also moves the total of a row that has a Tax%. On the desktop it does not (:7135-7164 runs only with a
  *   blank Tax%), so the charge would be missing from NetAmt.
- * - LType K: the rate is not worked out again from the total. The source divides by 1000 twice there (:6950-6967), which
- *   would turn the rate into 0; that waits for a live check (SOR-121).
+ * - LType K: the rate stays per 1000 g. The desktop divides by 1000 where it should multiply (:6783, :6950-6967) and
+ *   saves LBR_RATE 0 with the same LBR_AMT (measured live, SOR-121); here a typed rate stays, and a typed LbrAmt or
+ *   TotAmt gives labour / weight x 1000.
  * - Lbr% is not shown again from the labour rate without a Tax% (:7120-7156; SOR-125).
  */
 export interface SalesOrderLineCells {
@@ -99,11 +100,12 @@ function labourState(c: SalesOrderLineCells): OrderLabourState {
 const sum = (...values: number[]): number =>
   Decimal.sum(...values.map((value) => new Decimal(value))).toNumber();
 
-/** The desktop divides by a zero weight into a cell Val() reads as 0. */
-function labourRateOf(c: SalesOrderLineCells, policy: SalesOrderLinePolicy, scale = 1): number {
+/** LbrRate of the row's LbrAmt, per 1000 g for K. The desktop divides by a zero weight into a cell Val() reads as 0. */
+function labourRateOf(c: SalesOrderLineCells, policy: SalesOrderLinePolicy): number {
   const divisor = orderLabourBase(labourState(c), policy);
   if (divisor.isZero()) return 0;
-  return orderLabourRateCell(new Decimal(c.labourAmount).div(divisor).div(scale), policy);
+  const rate = new Decimal(c.labourAmount).div(divisor).times(c.labourType === 'K' ? 1000 : 1);
+  return orderLabourRateCell(rate, policy);
 }
 
 /** The metal's inputs: pieces count only for rate type P, the gross weight only for SL_AMT_TYPE G. */
@@ -200,7 +202,7 @@ function onePass(
     k.labourAmount = c.labourAmount;
     changed = true;
     if (c.labourAmount !== 0 && c.labourRate !== 0) {
-      c.labourRate = labourRateOf(c, policy, c.labourType === 'K' ? 1000 : 1);
+      c.labourRate = labourRateOf(c, policy);
       k.labourRate = c.labourRate;
     }
     total();
@@ -228,9 +230,12 @@ function onePass(
   if (c.totalAmount !== k.totalAmount) {
     k.totalAmount = c.totalAmount;
     changed = true;
+    const before = c.labourAmount;
     c.labourAmount = Math.max(0, sum(c.totalAmount, -c.otherAmount, -c.itemAmount));
-    if (c.labourType === 'K') k.labourAmount = c.labourAmount;
-    else if (c.labourAmount !== 0 && c.labourRate !== 0) c.labourRate = labourRateOf(c, policy);
+    const kilo = c.labourType === 'K';
+    if (c.labourAmount !== 0 && c.labourRate !== 0 && !(kilo && c.labourAmount === before))
+      c.labourRate = labourRateOf(c, policy);
+    if (kilo) Object.assign(k, { labourAmount: c.labourAmount, labourRate: c.labourRate });
   }
   if (c.mrp !== k.mrp || c.taxPct !== k.taxPct) changed = true;
   k.mrp = c.mrp;
