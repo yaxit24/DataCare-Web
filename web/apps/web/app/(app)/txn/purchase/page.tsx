@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { PurchaseSaleLink, PurchaseEntryFields } from '../../../../components/PurchaseSaleLink';
 import { useRouter } from 'next/navigation';
+import { purchaseCashPartyCash, purchaseGridTotals, PURCHASE_CASH_PARTY } from '@datacare/core';
 import { del, get, getDownload, post, put, ApiError } from '../../../../lib/api';
-import { usePrintGate } from '../../../../lib/formRights';
+import { useFormRights, usePrintGate } from '../../../../lib/formRights';
 import { VoucherPrintMenuButton } from '../../../../components/VoucherPrintMenuButton';
 import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
 import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
@@ -26,14 +27,26 @@ import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { EntityImagePanel } from '../../../../components/EntityImagePanel';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
-import SubDetailGrid, { stoneRowFromApi, useSubDetail } from '../../../../components/SubDetailGrid';
+import { stoneRowFromApi, useSubDetail } from '../../../../components/SubDetailGrid';
+import {
+  capitalsAndNoApostrophe,
+  PurchaseBalances,
+  PurchaseStoneGrid,
+} from '../../../../components/PurchasePanels';
+import { useSaleWalkInAddress } from '../../../../components/SaleNewAddress';
+import { applyStoneTotals } from '../../../../lib/purchaseGridLine';
 import { companyFlag, useCompanySettingsState } from '../../../../lib/companySettings';
 import {
   blankPurchaseLine as blank,
   PurchaseLineDetails,
   PurchaseLineGrid,
   PurchaseTotalsPanel,
+  purchaseDayRates,
+  purchaseLineCounts,
   purchaseLineFromView,
+  purchaseLineWithoutItem,
+  REMOVE_ROW_QUESTION,
+  type PurchaseColumnSetup,
   purchaseLinesBody,
   usePurchasePricing,
   type PurchaseLine as Line,
@@ -54,12 +67,18 @@ import { openDocument } from '../../../../lib/openDocument';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 
-const n = (v: string) => Number(v || 0);
+const n = (v: string | number) => Number(v || 0);
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
 const editableString = (v: unknown) => (v == null ? '' : String(v));
 /** TR_PURC.cs:13859, :13897. */
 const DELETE_QUESTION = 'Are You Sure To Delete This Voucher now?';
 const DELETE_DONE = 'Delete Success.';
+/** The party a cash purchase is booked on, and its name (TR_PURC.cs:11590-11604). */
+const CASH_PARTY_NAME = 'CASH PURCHASE A/C';
+/** TR_PURC.cs:14860-14862 and :14922-14924: the tax master codes the TCS and the TDS help list. */
+const isTcsCode = (code: string) => code === '20';
+const isTdsCode = (code: string) =>
+  !['01', '02', '10', '11', '12', '13', '14', '20'].includes(code);
 /** U286: TR_PURC's refusal for a voucher whose tag is in a sale, shown before the Yes/No (NextDm TR_PURC.cs:13438-13442). */
 const DELETE_TAG_SOLD = 'You Cant Delete This Voucher Because  Tag Use in Sales Transection....';
 
@@ -101,7 +120,25 @@ function PlainPurchasePage() {
   const [interState, setInterState] = useState(false);
   const [urd, setUrd] = useState(false);
   const [lines, setLines] = useState<Line[]>([blank()]);
-  const pricing = usePurchasePricing();
+  const [books, setBooks] = useState<ScopeBook[]>([]);
+  const book = books.find((b) => b.CO_BOOK === coBook);
+  const itmType = String(book?.ITM_TYPE ?? '').trim();
+  const isTaxBook =
+    String(book?.BOOK_TYPE ?? '')
+      .trim()
+      .toUpperCase() === 'T';
+  // The day's fine rates, which RTyp N works touch and fine back from (TR_PURC.cs:7372-7390).
+  const [dayRates, setDayRates] = useState({ goldRate: 0, silverRate: 0 });
+  useEffect(() => {
+    let live = true;
+    purchaseDayRates(vchDate)
+      .then((r) => live && setDayRates({ goldRate: r.goldRate, silverRate: r.silverRate }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [vchDate]);
+  const pricing = usePurchasePricing({ book: coBook, ...dayRates });
   const { settingsState, settingsReady, tdsOn } = pricing;
   // G200: the tag grid (TR_PURC MSG), one list for the voucher; each row belongs to the item line it was typed after.
   const [tagRows, setTagRows] = useState<PurchaseTagRow[]>(() => [blankTagRow(0, '')]);
@@ -141,6 +178,7 @@ function PlainPurchasePage() {
       stones.appendLine();
     },
     onRemoveRow: (row) => {
+      if (!mayRemoveRow() || !window.confirm(REMOVE_ROW_QUESTION)) return false;
       setLines((rows) =>
         rows.length === 1 ? [blank()] : rows.filter((_, index) => index !== row),
       );
@@ -190,9 +228,15 @@ function PlainPurchasePage() {
   const [rateUnfix, setRateUnfix] = useState(false);
   // chkRateUnFix is Visible = false in the designer and shown only for a UAE company (TR_PURC_HM.cs:3703, :6941-6944).
   const [rateUnfixOffered, setRateUnfixOffered] = useState(false);
+  const [columns, setColumns] = useState<PurchaseColumnSetup>({}); // COL_MAST PURC_AC (TR_PURC.cs:6266-6290)
   useEffect(() => {
-    void get<{ rateUnfixOffered?: boolean }>('/purchases/entry-helps')
-      .then((helps) => setRateUnfixOffered(!!helps.rateUnfixOffered))
+    void get<{ rateUnfixOffered?: boolean; columns?: PurchaseColumnSetup }>(
+      '/purchases/entry-helps',
+    )
+      .then((helps) => {
+        setRateUnfixOffered(!!helps.rateUnfixOffered);
+        setColumns(helps.columns ?? {});
+      })
       .catch(() => setRateUnfixOffered(false));
   }, []);
   const [busy, setBusy] = useState(false);
@@ -203,29 +247,109 @@ function PlainPurchasePage() {
   const setLine = pricing.lineSetter(setLines);
   const supplierRef = useRef<HTMLDivElement>(null);
   const supplierNameRef = useRef<HTMLInputElement>(null);
-  const billInput = { lines, discountAmount, taxRatePct, interState, tcsPct, roundOff };
+  const { canDelete } = useFormRights('Purchase/Purchase Invoice');
+  /** Ctrl+D on a saved bill needs the delete right (TR_PURC.cs:6398-6403, :5490-5495). */
+  function mayRemoveRow(): boolean {
+    if (!loadedVchNo || canDelete) return true;
+    setErr('You Have No Rights.....');
+    return false;
+  }
+  const cashParty = acCode.trim() === PURCHASE_CASH_PARTY;
+  const toFirstItem = () =>
+    setTimeout(() =>
+      document
+        .querySelector<HTMLInputElement>(
+          '[data-testid="purchase-line-grid"] tbody tr:first-child td:first-child input',
+        )
+        ?.focus(),
+    );
+  // "Creat New Addres ?" after a seller's typed name (tAcName_KeyDown, TR_PURC.cs:15267-15310).
+  const walkIn = useSaleWalkInAddress(
+    { address1, address2, address3, city, mobile },
+    {
+      address1: setAddress1,
+      address2: setAddress2,
+      address3: setAddress3,
+      city: setCity,
+      mobile: setMobile,
+    },
+    toFirstItem,
+  );
+  const billInput = {
+    lines,
+    discountPct,
+    discountAmount,
+    taxRatePct,
+    interState,
+    tcsPct,
+    roundOff,
+    tdsPct,
+    tdsAmount,
+  };
   /**
    * B217, TR_PURC BILL_TOTAL (:15477-15490): Tax Amt is computed again only when the net amount changed
    * (`OldNetAmt != Net`). Typing only the discount keeps the tax; picking a tax row clears OldNetAmt (:15226-15299) and
    * a reopened voucher starts from its stored net and tax (:12151). `taxHold` is that OldNetAmt with its tax.
    */
-  const [taxHold, setTaxHold] = useState<{ net: number; tax: number; rate?: string } | null>(null);
+  const [taxHold, setTaxHold] = useState<{
+    net: number;
+    tax: number;
+    tcs: number;
+    rate?: string;
+    tcsRate?: string;
+  } | null>(null);
   const liveBill = pricing.bill(billInput);
   // A different tax rate (a tax row picked, a new book's proposal) is a new tax row: computed again.
-  const heldTax =
+  const held =
     taxHold &&
     taxHold.net === liveBill.lineNet &&
-    (taxHold.rate == null || taxHold.rate === taxRatePct)
-      ? taxHold.tax
-      : undefined;
-  const billPreview =
-    heldTax == null ? liveBill : pricing.bill({ ...billInput, taxAmount: heldTax });
+    (taxHold.rate == null || taxHold.rate === taxRatePct) &&
+    (taxHold.tcsRate == null || taxHold.tcsRate === tcsPct)
+      ? taxHold
+      : null;
+  const billPreview = held
+    ? pricing.bill({ ...billInput, taxAmount: held.tax, tcsAmount: held.tcs })
+    : liveBill;
   useEffect(() => {
-    if (!settingsReady) return;
-    if (heldTax == null)
-      setTaxHold({ net: liveBill.lineNet, tax: liveBill.taxPrev, rate: taxRatePct });
-  }, [settingsReady, heldTax, liveBill.lineNet, liveBill.taxPrev, taxRatePct]);
+    if (!settingsReady || held) return;
+    setTaxHold({
+      net: liveBill.lineNet,
+      tax: liveBill.taxPrev,
+      tcs: liveBill.tcsAmount,
+      rate: taxRatePct,
+      tcsRate: tcsPct,
+    });
+  }, [
+    settingsReady,
+    held,
+    liveBill.lineNet,
+    liveBill.taxPrev,
+    liveBill.tcsAmount,
+    taxRatePct,
+    tcsPct,
+  ]);
+  /** Tax Amt or Tcs Amt typed over (TR_PURC.cs:14636-14652): kept until the net or a rate changes. */
+  const typeTotal = (key: 'tax' | 'tcs', value: number) =>
+    setTaxHold({
+      net: liveBill.lineNet,
+      tax: billPreview.taxPrev,
+      tcs: billPreview.tcsAmount,
+      rate: taxRatePct,
+      tcsRate: tcsPct,
+      [key]: value,
+    });
   const { tcsAmount, rofAmt, totalPrev } = billPreview;
+  // A cash party's bill is paid in cash by itself (TR_PURC.cs:15087-15090).
+  const cashPaid = cashParty
+    ? purchaseCashPartyCash(billPreview, n(tender.kasar ?? ''))
+    : n(tender.cashAmt ?? '');
+  const outstanding =
+    totalPrev -
+    cashPaid -
+    n(tender.chequeAmt ?? '') -
+    n(tender.cardAmt ?? '') -
+    n(tender.upiAmt ?? '') -
+    n(tender.kasar ?? '');
 
   function newPurchase() {
     setLoadedVchNo('');
@@ -238,8 +362,19 @@ function PlainPurchasePage() {
     setVchDate(todayLocal());
     setAcCode('');
     setAcName('');
+    proposeParty(coBook);
     setBillNo('');
     proposeTax(coBook);
+    // CLEAR_DATA empties the whole footer (TR_PURC.cs:11511-11727): nothing of the last bill reaches the next supplier's.
+    for (const clear of [
+      ...[setAddress1, setAddress2, setAddress3, setCity, setMobile],
+      ...[setBankName, setChequeNo, setCardAc, setTcsCode, setTcsPct],
+      ...[setTdsCode, setTdsPct, setTdsAmount, setSaleBillNo, setSaleBillBook],
+      ...[setPurchaseAc, setTaxAc, setRoundAc, setCreditDays, setDiscountPct],
+    ])
+      clear('');
+    setRateUnfix(false);
+    walkIn.reset();
     setDiscountAmount('');
     setInterState(false);
     setUrd(false);
@@ -274,9 +409,47 @@ function PlainPurchasePage() {
     if (!loadedVchNo && taxCodes.length && coBook) proposeTax(coBook);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taxCodes]);
+  /** The party a new bill starts with: 00050 on books 037 and 038, or on any under CASH_PURC_AC Y (TR_PURC.cs:11590-11604). */
+  function proposeParty(code: string) {
+    if (
+      !['037', '038'].includes(code.trim()) &&
+      !companyFlag(settingsState.values, 'CASH_PURC_AC', 'N')
+    )
+      return;
+    setAcCode(PURCHASE_CASH_PARTY);
+    setAcName(CASH_PARTY_NAME);
+  }
+  useEffect(() => {
+    if (settingsReady && coBook && !loadedVchNo && !acCode) proposeParty(coBook);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsReady]);
   function chooseBook(code: string) {
     setCoBook(code);
-    if (!loadedVchNo) proposeTax(code);
+    if (loadedVchNo) return;
+    proposeTax(code);
+    if (!acCode.trim() || cashParty) {
+      setAcCode('');
+      setAcName('');
+      proposeParty(code);
+    }
+  }
+  /**
+   * What a picked party brings: its short name as KrCod of the first tag row (TR_PURC.cs:14296-14299), and code 25 when
+   * it has TDS, on a new bill of a tax book (:14302-14318).
+   */
+  async function takeParty(code: string) {
+    if (!code || code === PURCHASE_CASH_PARTY) return;
+    const answer = await get<{ party: { acShort: string; withTds: boolean } | null }>(
+      `/purchases/item-info?date=${encodeURIComponent(vchDate)}&acCode=${encodeURIComponent(code)}`,
+    ).catch(() => null);
+    const short = answer?.party?.acShort;
+    if (short) setTagRows((rs) => rs.map((r, i) => (i === 0 ? { ...r, krCode: short } : r)));
+    if (!tdsOn || loadedVchNo || !isTaxBook || ['043', '044'].includes(coBook.trim())) return;
+    const row = taxCodesRef.current.find((t) => t.code === '25');
+    if (!answer?.party?.withTds || !row) return;
+    setTdsCode(row.code);
+    setTdsPct(String(row.pct));
+    setTdsAmount('');
   }
 
   useProposedEmployee('/purchases', freshKey, (code, name) => {
@@ -349,8 +522,11 @@ function PlainPurchasePage() {
       setTaxHold({
         net: Number(view.netAmount ?? 0),
         tax: Number(view.taxAmount ?? 0),
+        tcs: Number(view.tcsAmount ?? 0),
         rate: str(view.taxRatePct) || '0',
+        tcsRate: str(view.tcsPct),
       });
+      walkIn.reset();
       setUrd(!!view.urd);
       setTender({
         cashAmt: str(view.cashAmt),
@@ -461,6 +637,11 @@ function PlainPurchasePage() {
       );
       return;
     }
+    const orphan = lines.findIndex(purchaseLineWithoutItem);
+    if (orphan >= 0) {
+      setErr(`Item row ${orphan + 1} has figures but no item. Enter its item or remove the row.`);
+      return;
+    }
     setErr('');
     setResult(null);
     setBusy(true);
@@ -495,7 +676,7 @@ function PlainPurchasePage() {
         tcsAmount,
         tdsPct: tdsPct ? n(tdsPct) : undefined,
         roundOffAmount: rofAmt !== 0 ? rofAmt : undefined,
-        tdsAmount: tdsAmount ? n(tdsAmount) : undefined,
+        tdsAmount: tdsOn ? billPreview.tds : tdsAmount ? n(tdsAmount) : undefined,
         // B243: this is TR_PURC (PURC_WITH_HMTAX N, MDI_FORM.cs:7866-7890), which has no hallmark charge, hallmark GST
         // or Hm Tax code (written only by TR_PURC_HM.cs:7853-7856). The keys stay so a stored value is not carried back.
         hmAmount: undefined,
@@ -509,19 +690,19 @@ function PlainPurchasePage() {
         urd,
         taxRatePct: Number(taxRatePct),
         interState,
-        discountAmount: discountAmount ? Number(discountAmount) : undefined,
+        discountAmount: billPreview.discount || undefined,
         // B217: the Tax Amt the totals band shows.
         taxAmount: billPreview.taxPrev,
         lines: purchaseLinesBody(lines, stones.inputsFor, (i) =>
           tagsBodyFor(
             regroupTagRows(
               tagRows,
-              lines.flatMap((l, j) => (l.itCode && (l.netWt || l.rate) ? [j] : [])),
+              lines.flatMap((l, j) => (purchaseLineCounts(l) ? [j] : [])),
             ),
             i,
           ),
         ),
-        cashAmt: Number(tender.cashAmt || 0),
+        cashAmt: cashPaid,
         chequeAmt: Number(tender.chequeAmt || 0),
         cardAmt: Number(tender.cardAmt || 0),
         upiAmt: Number(tender.upiAmt || 0),
@@ -551,8 +732,9 @@ function PlainPurchasePage() {
   }
 
   return (
-    <div className="desk-form">
+    <div className="desk-form" onInputCapture={capitalsAndNoApostrophe}>
       <FormKeyHints actions={formKeys} />
+      {walkIn.question}
       <PurchaseSaleLink
         view={loadedView}
         book={coBook}
@@ -567,6 +749,8 @@ function PlainPurchasePage() {
             vchNo={loadedVchNo ? Number(loadedVchNo) : null}
             date={vchDate}
             onDateChange={setVchDate}
+            showTime={!!loadedView?.vchTime}
+            storedTime={String(loadedView?.vchTime ?? '')}
             dateInputRef={numberKeys.dateRef}
             refNo={billNo}
             onRefNoChange={setBillNo}
@@ -612,6 +796,7 @@ function PlainPurchasePage() {
                   onChange={chooseBook}
                   onBooks={(rows) => {
                     booksRef.current = rows;
+                    setBooks(rows);
                   }}
                   preferred="PUR"
                   family="purchase"
@@ -654,6 +839,7 @@ function PlainPurchasePage() {
                                 ?.focus(),
                         );
                       setAcName(String(r.name || ''));
+                      void takeParty(String(r.code ?? ''));
                       if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
                     }}
                   />
@@ -664,7 +850,15 @@ function PlainPurchasePage() {
                     ref={supplierNameRef}
                     aria-label="Supplier Name"
                     value={acName}
+                    // Only a cash seller's name is typed (TR_PURC.cs:15273-15277).
+                    readOnly={!cashParty}
                     onChange={(e) => setAcName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      walkIn.ask();
+                    }}
                   />
                 </div>
                 <EmployeeField
@@ -677,6 +871,15 @@ function PlainPurchasePage() {
                 />
                 <NarrationField basePath="/purchases" value={vchDesc} onChange={setVchDesc} />
               </div>
+              <PurchaseBalances
+                acCode={acCode}
+                date={vchDate}
+                time={loadedVchNo ? String(loadedView?.vchTime ?? '') : ''}
+                outstanding={outstanding}
+                fine={purchaseGridTotals(lines.map((l) => l.grid)).accountFine}
+                itmType={itmType}
+              />
+              {walkIn.panel}
             </div>
             <div
               className="panel desk-cols"
@@ -699,10 +902,16 @@ function PlainPurchasePage() {
                 testId="purchase-grid-mode"
                 onGridKey={handleGridKey}
                 onRemoveLine={(i) => {
-                  setLines((ls) => ls.filter((_, j) => j !== i));
+                  if (!mayRemoveRow() || !window.confirm(REMOVE_ROW_QUESTION)) return;
+                  setLines((ls) => (ls.length === 1 ? [blank()] : ls.filter((_, j) => j !== i)));
                   stones.removeLine(i);
                   setTagRows((rs) => tagRowsAfterLineRemoved(rs, i));
                 }}
+                vchDate={vchDate}
+                itmType={itmType}
+                book={coBook}
+                columns={columns}
+                lotLocked={!!loadedVchNo}
               />
               <PurchaseTagGrid
                 rows={tagRows}
@@ -710,6 +919,7 @@ function PlainPurchasePage() {
                 currentLine={tagLine}
                 lineItem={(line) => lines[line]?.itCode ?? ''}
                 defaultLType={pricing.defaultLType}
+                vchDate={vchDate}
                 onEscape={() =>
                   document.querySelector<HTMLInputElement>('input[aria-label="Disc Amt"]')?.focus()
                 }
@@ -717,8 +927,12 @@ function PlainPurchasePage() {
               <PurchaseTotalsPanel
                 bill={billPreview}
                 ready={settingsReady}
+                discountPct={discountPct}
+                onDiscountPctChange={setDiscountPct}
                 discountAmount={discountAmount}
                 onDiscountChange={setDiscountAmount}
+                onTaxTyped={(value) => typeTotal('tax', value)}
+                onTcsTyped={(value) => typeTotal('tcs', value)}
                 taxRatePct={taxRatePct}
                 taxField={
                   <TaxCodeField
@@ -734,7 +948,7 @@ function PlainPurchasePage() {
                 }
                 roundOff={roundOff}
                 onRoundOffChange={setRoundOff}
-                roundOffTyped={!tdsOn}
+                tds={tdsOn ? { amount: tdsAmount, onChange: setTdsAmount } : null}
               />
               {/* Sub-detail for the line the operator last touched, mirroring the desktop's
               RowColChange filtering (TR_SALE.cs:16791-16876). A line selector is offered because
@@ -759,10 +973,18 @@ function PlainPurchasePage() {
                   <span className="muted">{stones.totalRows} stone row(s) on this voucher</span>
                 </div>
               </div>
-              <SubDetailGrid
+              <PurchaseStoneGrid
                 rows={stones.rowsFor(stones.activeLine)}
-                onRowsChange={(rows) => stones.setRowsFor(stones.activeLine, rows)}
+                onRows={(rows) => stones.setRowsFor(stones.activeLine, rows)}
+                onTotals={(totals) =>
+                  setLines((ls) =>
+                    ls.map((l, j) =>
+                      j === stones.activeLine ? applyStoneTotals(l, totals, pricing.policy) : l,
+                    ),
+                  )
+                }
                 parentLabel={`item line ${stones.activeLine + 1}`}
+                canRemove={mayRemoveRow}
               />
               {/* U02: the toggles and + Add line share one line, as the desktop's footer has no rows for them. */}
               <div className="desk-line">
@@ -831,16 +1053,55 @@ function PlainPurchasePage() {
                       <input value={chequeNo} onChange={(e) => setChequeNo(e.target.value)} />
                     </div>
                     <div className="field">
-                      <label>Card A/c</label>
-                      <input value={cardAc} onChange={(e) => setCardAc(e.target.value)} />
-                    </div>
-                    <div className="field">
                       <label>TCS Code</label>
-                      <input value={tcsCode} onChange={(e) => setTcsCode(e.target.value)} />
+                      <select
+                        aria-label="TCS Code"
+                        value={tcsCode}
+                        onChange={(e) => {
+                          const row = taxCodes.find((t) => t.code === e.target.value);
+                          setTcsCode(e.target.value);
+                          setTcsPct(row ? String(row.pct) : '');
+                        }}
+                      >
+                        <option value="">(none)</option>
+                        {tcsCode &&
+                          !taxCodes.some((t) => isTcsCode(t.code) && t.code === tcsCode) && (
+                            <option value={tcsCode}>{tcsCode}</option>
+                          )}
+                        {taxCodes
+                          .filter((t) => isTcsCode(t.code))
+                          .map((t) => (
+                            <option key={t.code} value={t.code}>
+                              {t.code} {t.name} ({t.pct}%)
+                            </option>
+                          ))}
+                      </select>
                     </div>
                     <div className="field">
                       <label>TDS Code</label>
-                      <input value={tdsCode} onChange={(e) => setTdsCode(e.target.value)} />
+                      <select
+                        aria-label="TDS Code"
+                        value={tdsCode}
+                        onChange={(e) => {
+                          const row = taxCodes.find((t) => t.code === e.target.value);
+                          setTdsCode(e.target.value);
+                          setTdsPct(row ? String(row.pct) : '');
+                          setTdsAmount('');
+                        }}
+                      >
+                        <option value="">(none)</option>
+                        {tdsCode &&
+                          !taxCodes.some((t) => isTdsCode(t.code) && t.code === tdsCode) && (
+                            <option value={tdsCode}>{tdsCode}</option>
+                          )}
+                        {taxCodes
+                          .filter((t) => isTdsCode(t.code))
+                          .map((t) => (
+                            <option key={t.code} value={t.code}>
+                              {t.code} {t.name} ({t.pct}%)
+                            </option>
+                          ))}
+                      </select>
                     </div>
                     <div className="field">
                       <label>Sale Bill No</label>
@@ -870,20 +1131,18 @@ function PlainPurchasePage() {
                       <input value={creditDays} onChange={(e) => setCreditDays(e.target.value)} />
                     </div>
                     <div className="field">
-                      <label>Disc %</label>
-                      <input value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} />
-                    </div>
-                    <div className="field">
                       <label>TCS %</label>
                       <input value={tcsPct} onChange={(e) => setTcsPct(e.target.value)} />
                     </div>
                     <div className="field">
-                      <label>TCS Amt</label>
-                      <input value={tcsAmount} readOnly />
-                    </div>
-                    <div className="field">
                       <label>TDS %</label>
-                      <input value={tdsPct} onChange={(e) => setTdsPct(e.target.value)} />
+                      <input
+                        value={tdsPct}
+                        onChange={(e) => {
+                          setTdsPct(e.target.value);
+                          setTdsAmount(''); // worked out again when its % changes (TR_PURC.cs:15074-15080)
+                        }}
+                      />
                     </div>
                     <div className="field">
                       <label>TDS Amt</label>
@@ -891,12 +1150,21 @@ function PlainPurchasePage() {
                     </div>
                   </div>
                 </details>
-                <PurchaseLineDetails lines={lines} fullGrid={fullGrid} setLine={setLine} />
+                <PurchaseLineDetails
+                  lines={lines}
+                  fullGrid={fullGrid}
+                  setLine={setLine}
+                  columns={columns}
+                  lotLocked={!!loadedVchNo}
+                />
                 <div className="toolbar" style={{ marginTop: 10 }}>
                   <button
                     type="button"
                     className="ghost"
-                    onClick={() => setLines((ls) => [...ls, blank()])}
+                    onClick={() => {
+                      setLines((ls) => [...ls, blank()]);
+                      stones.appendLine();
+                    }}
                   >
                     + Add line
                   </button>
@@ -918,6 +1186,17 @@ function PlainPurchasePage() {
                   value={tender}
                   onChange={setTender}
                   title="pay the supplier now (blank = full on credit)"
+                  cashRow={cashParty ? cashPaid.toFixed(2) : undefined}
+                  // The Cheque row's bank and the Card row's account, each with its own groups (TR_PURC.cs:14748-14784).
+                  bankPath="/lookup/accounts?acGroups=02,22,03,23"
+                  card={{
+                    value: cardAc,
+                    onChange: setCardAc,
+                    path: '/lookup/accounts?acGroups=19,22,23',
+                  }}
+                  bankLocked={
+                    !isTaxBook && companyFlag(settingsState.values, 'ESTMATE_BANK_LOCK', 'N')
+                  }
                 />
               )}
             </div>

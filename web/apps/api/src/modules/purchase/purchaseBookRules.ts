@@ -310,11 +310,32 @@ export function purchaseEntryHelps(
   taxes: Array<{ code: string; name: string; pct: number }>;
   /** The Rate UnFix box shows only for a UAE company (TR_PURC_HM.cs:3703 Visible = false, :6941-6944 Visible = true). */
   rateUnfixOffered: boolean;
+  /** Column Setup of the Purchase item grid, COL_MAST BOOK_NAME 'PURC_AC' (TR_PURC.cs:6266-6290), by upper-cased name. */
+  columns: Record<string, { caption: string; shown: boolean }>;
 }> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => ({
     employee: await employeeForUserTx(tx, scope, user),
     narrations: await purchaseNarrationsTx(tx, scope),
     taxes: await purchaseTaxCodesTx(tx, scope),
     rateUnfixOffered: await companyIsUaeTx(tx, scope),
+    columns: await purchaseColumnSetupTx(tx, scope),
   }));
+}
+
+async function purchaseColumnSetupTx(
+  tx: any,
+  scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
+): Promise<Record<string, { caption: string; shown: boolean }>> {
+  const rows: Array<{ name: unknown; caption: unknown; shown: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "COL_NAME" name,"COL_NEW_NAME" caption,"YES_NO" shown FROM "COL_MAST"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND upper(btrim("BOOK_NAME"))='PURC_AC'`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  return Object.fromEntries(
+    rows.map((r) => [
+      text(r.name).toUpperCase(),
+      { caption: text(r.caption), shown: text(r.shown).toUpperCase() !== 'N' },
+    ]),
+  );
 }

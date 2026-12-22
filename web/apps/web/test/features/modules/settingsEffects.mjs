@@ -366,9 +366,9 @@ export const settingsEffects = {
       'effect.pan-limit',
       'T15',
       'refusal',
-      'PAN_CARD_VAL (TR_SALE.cs:15111-15128): bill value at or above the limit needs the party PAN; WALKIN has none, E2ELOC has one',
+      'PAN_CARD_VAL (TR_SALE.cs:14944-14963): Net before tax at or above the limit on a tax book asks the cash party for a named account (:14946-14952) and a named party for its PAN; E2ELOC has one',
       async (ctx) => {
-        // 20 g line: metal 20 × 6,123.45 = 1,22,469; making 20 × 237.5 = 4,750; net 1,27,219; total 1,31,035.57 > 1,00,000.
+        // 20 g line: metal 20 × 6,123.45 = 1,22,469; making 20 × 237.5 = 4,750; net 1,27,219 > 1,00,000.
         const big = { ...S.LINE_A, gross: '20.5', net: '20' };
         const { page } = await ctx.session();
         await mustSet(page, 'CO_SET.PAN_CARD_VAL', '100000');
@@ -380,7 +380,8 @@ export const settingsEffects = {
             `WALKIN answered ${walkin.response.status()}`,
           );
           const message = await page.locator('.msg.err').innerText();
-          assert.match(message, /PanNo/i);
+          // SAL-544: WALKIN is the web's 00045, so it gets the cash party's own text.
+          assert.match(message, /Please Select Party Account Because Bill Value > 100000/);
           assert.equal(await salesCount(ctx), before);
           const withPan = await sell(page, { party: PARTIES.local.code, line: big });
           assert.equal(
@@ -390,7 +391,7 @@ export const settingsEffects = {
           );
           return {
             observation: `WALKIN refused "${message.slice(0, 100)}"; E2ELOC saved ${withPan.vchNo}`,
-            expected: 'blank PAN refused, PAN party allowed',
+            expected: 'cash party refused, PAN party allowed',
             database: { before, after: await salesCount(ctx) },
           };
         } finally {

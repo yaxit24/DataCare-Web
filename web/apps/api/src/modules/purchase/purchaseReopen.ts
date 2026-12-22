@@ -67,7 +67,7 @@ export function purchaseLineView(
     srNo: num(row.SR_NO),
     itCode: text(row.IT_CODE),
     itemName: text(row.ITEM_NAME),
-    metal: text(row.IT_TYPE) === 'S' ? 'S' : 'G',
+    metal: ['S', 'O'].includes(text(row.IT_TYPE)) ? text(row.IT_TYPE) : 'G',
     tagNo: text(row.TAG_NO) === 'N' ? '' : text(row.TAG_NO),
     vchSrno: num(row.VCH_SRNO),
     pcs: num(row.ITM_PCS),
@@ -98,6 +98,9 @@ export function purchaseLineView(
     tblCode: text(row.TBL_CODE),
     itDesc: text(row.IT_DESC),
     bagWt: num(row.BAG_WT),
+    // Column 10 is bag weight x pieces (TR_PURC.cs:7049-7056); the web schema has no BAG_TOT, so it is worked out.
+    bagTot: round(num(row.BAG_WT) * num(row.ITM_PCS), 3),
+    totalAmount: num(row.TOT_AMT),
     lessWt: num(row.ITM_OTH_WT),
     mrp: num(row.ITM_MRP),
     otherRate: num(row.ITM_OTH_RATE),
@@ -144,6 +147,8 @@ export function purchaseHeaderView(
     mainUser: text(h.MAIN_USER),
     // The STORED date, from the text cast: an edit sends it back and never defaults to today.
     vchDate: toIsoDate(h.VCH_DATE_TEXT),
+    // mTime beside the date (TR_PURC.cs:4200); the balance before the bill is read at it.
+    vchTime: text(h.VCH_TIME_TEXT),
     // As typed: the writer stores BILL_NO without trimming, so the reader must not trim it either.
     billNo: String(h.BILL_NO ?? ''),
     saleBillNo: text(h.SL_BILL_NO),
