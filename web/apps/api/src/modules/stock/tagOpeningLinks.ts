@@ -4,6 +4,7 @@ import { withTxBudget } from '../shared/txBudget.js';
 import { businessNow } from '../shared/businessClock.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 import { writeBarTagSerialsTx } from './srnoMastTags.js';
+import { nextFreeSerialTx, tagNoHead } from './tagOpeningNumbers.js';
 
 /**
  * Tag Opening / Only Tag Entry: the pieces of TR_TAG_OPBL around the tag rows that are not the stock write itself
@@ -198,8 +199,17 @@ export interface TagOpeningItemView {
    *  proposal is 0 and the saved tag keeps LBR_PRC 0 (:9207 writes the cell). */
   lbrRate: number;
   lbrPct: number;
+  /** IT_TOUCH and IT_WEST, 0 while the grid hides the Touch or West% column (TOP-023, see `tagOpeningStockItem`). */
   touch: number;
   westPct: number;
+  /** ITEM_MAST RATE_TYPE, PR_CODE and TAG_TYPE (grid columns 63, 66, 65) and IT_BAG_WT (:8058-8065). */
+  rateType: string;
+  prCode: string;
+  tagType: string;
+  bagWt: number;
+  /** What the item's next tag number starts with, and the serial it takes when the grid has none yet (TOP-026). */
+  tagHead: string;
+  nextSerial: number;
 }
 
 /**
@@ -208,6 +218,11 @@ export interface TagOpeningItemView {
  * An unknown code answers null (the desktop opens the item help instead). The grid's item cell reads the same view for
  * the master's labour rate, labour %, touch and wastage, which fill the row's blank cells (TR_TAG_OPBL.cs:8183-8236);
  * the labour % only when the company's column setup shows the Lbr% column (B250, see `lbrPct`).
+ *
+ * TOP-023: the pick writes IT_TOUCH and IT_WEST into the grid whether their columns show or not (NextDm :8104-8127), but
+ * the cursor empties a hidden cell it passes (MSG_EnterCell, :5567-5590), so with Touch and West% hidden (the
+ * installer's setup) the fine is worked out without them and is the net weight (:6550-6557). The proposal is therefore 0
+ * for a hidden column.
  */
 export async function tagOpeningStockItem(
   prisma: any,
@@ -218,7 +233,8 @@ export async function tagOpeningStockItem(
     const code = text(query.itCode);
     if (!code) return null;
     const items: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT "IT_NAME","IT_LBR_RATE","LBR_PRC","IT_TOUCH","IT_WEST" FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=$3 LIMIT 1`,
+      `SELECT "IT_NAME","IT_LBR_RATE","LBR_PRC","IT_TOUCH","IT_WEST","RATE_TYPE","PR_CODE","TAG_TYPE","IT_BAG_WT"
+         FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=$3 LIMIT 1`,
       scope.tenantId,
       scope.coCode,
       code,
@@ -241,13 +257,17 @@ export async function tagOpeningStockItem(
     const sum = sums[0] ?? {};
     // B250: the Lbr% cell takes the item's LBR_PRC only when its column is shown (NextDm TR_TAG_OPBL.cs:8089); the
     // COL_MAST loop hides a column whose TAG_DETL row says YES_NO 'N' (:5293-5306), and a missing row leaves it shown.
-    const lbrPctColumn: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT "YES_NO" FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "BOOK_NAME"='TAG_DETL' AND "COL_NAME"='Lbr%'
-        ORDER BY row_id LIMIT 1`,
+    const setup: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT "COL_NAME","YES_NO" FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "BOOK_NAME"='TAG_DETL'
+          AND "COL_NAME" IN ('Lbr%','Touch','West%') ORDER BY row_id DESC`,
       scope.tenantId,
       scope.coCode,
     );
-    const lbrPctShown = text(lbrPctColumn[0]?.YES_NO).toUpperCase() !== 'N';
+    const hidden = new Map(
+      setup.map((row) => [text(row.COL_NAME), text(row.YES_NO).toUpperCase() === 'N']),
+    );
+    const proposed = (column: string, value: unknown) => (hidden.get(column) ? 0 : n(value));
+    const item = { prCode: text(items[0]!.PR_CODE), tagType: text(items[0]!.TAG_TYPE) };
     return {
       itCode: code,
       itName: text(items[0]!.IT_NAME),
@@ -255,9 +275,14 @@ export async function tagOpeningStockItem(
       grossWt: round(n(sum.gwt), 3),
       netWt: round(n(sum.nwt), 3),
       lbrRate: n(items[0]!.IT_LBR_RATE),
-      lbrPct: lbrPctShown ? n(items[0]!.LBR_PRC) : 0,
-      touch: n(items[0]!.IT_TOUCH),
-      westPct: n(items[0]!.IT_WEST),
+      lbrPct: proposed('Lbr%', items[0]!.LBR_PRC),
+      touch: proposed('Touch', items[0]!.IT_TOUCH),
+      westPct: proposed('West%', items[0]!.IT_WEST),
+      rateType: text(items[0]!.RATE_TYPE),
+      ...item,
+      bagWt: n(items[0]!.IT_BAG_WT),
+      tagHead: tagNoHead(scope, item),
+      nextSerial: await nextFreeSerialTx(tx, scope, item),
     };
   });
 }

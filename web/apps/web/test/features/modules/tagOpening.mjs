@@ -5,6 +5,7 @@ import { changedTables, rollbackMatrix, tenantFingerprint, withWriteFault } from
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
 import { tagOpeningWpM2Cases } from './tagOpeningWpM2.mjs';
+import { tagOpeningDesktopCases } from './tagOpeningDesktop.mjs';
 import { tagOpeningWpM2gCases } from './tagOpeningWpM2g.mjs';
 
 /**
@@ -93,6 +94,7 @@ async function fillTag(page, row, t) {
     lessWt: t.less,
     netWt: t.net,
     touch: t.touch,
+    karigarCost: t.cost,
   };
   for (const [field, value] of Object.entries(fields))
     if (value !== undefined) await grid(page, field, row).fill(value);
@@ -211,6 +213,24 @@ const wpM2gCases = tagOpeningWpM2gCases({
   GOLD,
 });
 
+// The function ledger docs/parity/functions/tag-opening.md and only-tag-entry.md.
+const desktopCases = tagOpeningDesktopCases({
+  C,
+  as,
+  openScreen,
+  pick,
+  grid,
+  fillTag,
+  save,
+  reopen,
+  removeVoucher,
+  deleteButton,
+  pad,
+  OPEN_BOOK,
+  TAG_GEN_BOOK,
+  GOLD,
+});
+
 export const tagOpening = {
   feature: 'tag-opening',
   title: 'Master → Tag Opening and Other → Only Tag Entry (TR_TAG_OPBL)',
@@ -221,6 +241,12 @@ export const tagOpening = {
     'web/apps/web/test/features/modules/tagOpening.mjs',
     'web/apps/web/test/features/modules/tagOpeningWpM2.mjs',
     'web/apps/web/test/features/modules/tagOpeningWpM2g.mjs',
+    'web/apps/web/test/features/modules/tagOpeningDesktop.mjs',
+    'web/apps/web/app/(app)/txn/tag-opening/tagOpeningWork.ts',
+    'web/apps/web/app/(app)/txn/tag-opening/tagOpeningLine.ts',
+    'web/apps/api/src/modules/stock/tagOpeningRows.ts',
+    'web/apps/api/src/modules/stock/tagOpeningPostings.ts',
+    'web/apps/api/src/modules/stock/tagOpeningHelps.ts',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
@@ -449,7 +475,6 @@ export const tagOpening = {
           );
           await openScreen(page, { tagGen });
           if (tagGen) await pick(page, 'Stock Item Code', GOLD);
-          await page.getByLabel('Lot No', { exact: true }).fill('L32');
           await page.getByLabel('Lot Touch', { exact: true }).fill('92');
           await page.getByLabel('Lot Wastage %', { exact: true }).fill('1.5');
           await fillTag(page, 1, {
@@ -663,11 +688,11 @@ export const tagOpening = {
         const vchNo = pad(body.vchNo);
         try {
           const [d] = await detl(ctx, OPEN_BOOK, vchNo);
-          assert.deepEqual(cells, { counter: '001', gross: '10.5' });
-          assert.deepEqual([d.it, d.ctr, d.gwt], [GOLD, '001', 10.5]);
+          assert.deepEqual(cells, { counter: '', gross: '10.5' });
+          assert.deepEqual([d.it, (d.ctr ?? '').trim(), d.gwt], [GOLD, '', 10.5]);
           return {
             observation: `cells ${JSON.stringify(cells)}; saved ${JSON.stringify(d)}`,
-            expected: 'counter 001, gross 10.5',
+            expected: 'no counter (a new row has none, CommPassAdd :5480-5507), gross 10.5',
             database: { detail: d },
             downstream: { counter: d.ctr },
           };
@@ -829,7 +854,8 @@ export const tagOpening = {
             gross: '10.5',
             net: '10',
             touch: '91.6',
-            extra: { 'Hallmark Id2': 'HUID2A9Z', 'Karigar Cost': '1200' },
+            cost: '1200',
+            extra: { 'Hallmark Id2': 'HUID2A9Z' },
           },
         ]);
         try {
@@ -859,10 +885,7 @@ export const tagOpening = {
             await page.getByLabel('Hallmark Id2 row 1', { exact: true }).inputValue(),
             'HUID2A9Z',
           );
-          assert.equal(
-            await page.getByLabel('Karigar Cost row 1', { exact: true }).inputValue(),
-            '1200',
-          );
+          assert.equal(await grid(page, 'karigarCost', 1).inputValue(), '1200');
           const response = await save(page);
           assert.equal(response.status(), 200, await response.text());
           const after = await detl(ctx, OPEN_BOOK, saved.vchNo);
@@ -1530,5 +1553,6 @@ export const tagOpening = {
     ),
     ...wpM2Cases,
     ...wpM2gCases,
+    ...desktopCases,
   ],
 };

@@ -381,9 +381,12 @@ export function tagOpeningWpM2Cases(h) {
           const focused = await page.evaluate(() =>
             document.activeElement?.getAttribute('aria-label'),
           );
-          assert.equal(focused, 'Lot No');
+          assert.equal(focused, 'Lot Touch');
           assert.equal(posted, 0);
-          return { observation: `focus ${focused}, ${posted} saves`, expected: 'Lot No, no save' };
+          return {
+            observation: `focus ${focused}, ${posted} saves`,
+            expected: 'Lot Touch, no save',
+          };
         } finally {
           page.off('request', onRequest);
         }

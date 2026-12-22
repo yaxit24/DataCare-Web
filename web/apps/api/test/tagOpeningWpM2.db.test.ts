@@ -341,6 +341,13 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
       lbrPct: 0,
       touch: 91.6,
       westPct: 2,
+      // The item's number parts, bag weight and next serial (TOP-026): no PR_CODE or TAG_TYPE here, location 01.
+      rateType: '',
+      prCode: '',
+      tagType: '',
+      bagWt: 0,
+      tagHead: '1',
+      nextSerial: 1,
     });
     expect(
       await tagOpeningStockItem(runtime, scopeOf('TGN'), { itCode: 'NOPE', vchDate: DAY }),

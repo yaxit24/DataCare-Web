@@ -25,27 +25,44 @@ import { useBusinessScope } from '../../../../components/BusinessScope';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { ParityContainmentFieldset } from '../../../../components/ParityContainmentNotice';
 import { parityContainmentMessage, parityContainmentRule } from '@datacare/core/containment';
-import { fineFor, tagKarigarBlock } from '@datacare/core';
 import { todayLocal } from '../../../../lib/localDate';
-import { useVoucherZoom } from '../../../../lib/voucherZoom';
+import { closeZoomed, openedByZoom, useVoucherZoom } from '../../../../lib/voucherZoom';
 import SubDetailGrid, {
   blankSubDetailRow,
-  stoneRowFromApi,
-  subDetailInputs,
   type SubDetailField,
   type SubDetailRow,
 } from '../../../../components/SubDetailGrid';
+import { labourAmount, labourPickCells, weight3, applyStones } from './tagOpeningGrid';
 import {
-  itemProposals,
-  LABOUR_INPUTS,
-  labourAmount,
-  labourPickCells,
-  netAfterEdit,
-  weight3,
-  applyStones,
-  withStoneHistory,
-} from './tagOpeningGrid';
-import { cellCount, visibleTagColumns, type ColumnSetting } from './tagOpeningColumns';
+  cellCount,
+  moreFields,
+  TAG_COLUMNS,
+  visibleTagColumns,
+  type ColumnSetting,
+} from './tagOpeningColumns';
+import {
+  blank,
+  extendedLineFields,
+  fromSaved,
+  lineInput,
+  newRow,
+  type Line,
+} from './tagOpeningLine';
+import {
+  columnTotal,
+  editCell,
+  ITEM_GROUP_CHANGE,
+  leaveCell,
+  leavesGroup,
+  rowFine,
+  withItem,
+  type ItemFacts,
+  type WorkContext,
+} from './tagOpeningWork';
+import { CELL_HELPS, withHelpPick, type CellHelpKind, type HelpRow } from './tagCellHelp';
+import { HelpDialog } from '../../../../components/HelpDialog';
+import { gridArrow } from '../../../../lib/gridArrow';
+import { deleteRefusal } from '../../../../lib/cashBankEntry';
 import { tagStoneColumns } from '@datacare/core';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { ActionBar } from '../../../../components/ActionBar';
@@ -103,11 +120,20 @@ const DEFAULT_SET = 'Tag Print Report Default Set';
 /** TR_TAG_OPBL.cs:10801 — the counter rule's refusal; the row's counter cell takes focus, as MSG.Col = 6 does. */
 const COUNTER_REQUIRED = 'Please Insert Counter Code and Try Because It is Mandatory...';
 /** The extended fields a non-admin never sees when USER_KR_TOUCH_HIDE is Y (TR_TAG_OPBL.cs:5156-5172). */
-const KARIGAR_HIDDEN_FIELDS = new Set<keyof Line>([
-  'karigarTouch',
-  'karigarWestPct',
-  'karigarFine',
-]);
+const KARIGAR_COLUMNS = ['KrTouch', 'KrWst%', 'KrFine'];
+/** Delete of a voucher one of whose tags went out (BtnDelete_Click, NextDm TR_TAG_OPBL.cs:11183-11192). */
+const DELETE_SOLD = 'You Cant Delete This Voucher Because  Tag Use in Sales Transection....';
+/** What Delete checks before it asks, as the voucher read answers it. */
+const NO_FACTS = { lockDate: '', userDelete: false, sold: false };
+interface LotView {
+  lotNo: string;
+  itCode: string;
+  itName: string;
+  pcs: number;
+  grossWt: number;
+  netWt: number;
+  source: { touch: number; westPct: number; karigar: string } | null;
+}
 interface Setup {
   labelFiles: string[];
   defaultLabelFile: string;
@@ -119,6 +145,10 @@ interface Setup {
   lbrWithGht: boolean;
   metalType: 'G' | 'S';
   columns: Record<'TAG_DETL' | 'TAG_IDTL', ColumnSetting[]>;
+  /** CO_SET_NEW.PURC_LOT: Only Tag Entry has a lot box (:10133-10136). */
+  purchaseLot: boolean;
+  /** The user's own employee when Employee as User is on (CLEAR_DATA, :10164-10168). */
+  employee: { empCode: string; empName: string } | null;
 }
 interface SavedOpening {
   vchNo: number;
@@ -127,260 +157,7 @@ interface SavedOpening {
   version: string;
   notice?: string;
 }
-interface Line {
-  tagNo: string;
-  vchSrno?: number;
-  itCode: string;
-  tblCode: string;
-  designNo: string;
-  itmSize: string;
-  pcs: string;
-  grossWt: string;
-  lessWt: string;
-  netWt: string;
-  touch: string;
-  lbrPct: string;
-  lbrRate: string;
-  othAmt: string;
-  rate: string;
-  mrp: string;
-  // Desktop tag-grid columns (TR_TAG_OPBL mSG): item attributes, retail pricing, hallmark,
-  // karigar costing, jadtar weights and the order/manufacturing links.
-  designImageId: string;
-  empIsu: string;
-  fineWt: string;
-  ghtWt: string;
-  hallmarkId2: string;
-  hallmarkId2Wt: string;
-  hallmarkId3: string;
-  hallmarkId3Wt: string;
-  hallmarkId4: string;
-  hallmarkId4Wt: string;
-  hallmarkIdWt: string;
-  itmColor: string;
-  itmMargin: string;
-  itmStyle: string;
-  jdtGhtWt: string;
-  jdtJdtWt: string;
-  jdtKunNet: string;
-  jdtKunTouch: string;
-  jdtKunWt: string;
-  jdtWaxWt: string;
-  // The karigar weight block, desktop columns 17-23 (N204).
-  karigarOthWt: string;
-  karigarNetWt: string;
-  karigarGhtPct: string;
-  karigarGhtWt: string;
-  karigarTouch: string;
-  karigarWestPct: string;
-  karigarFine: string;
-  karigarCost: string;
-  karigarGwtTouch: string;
-  karigarLbrAmt: string;
-  karigarLbrRate: string;
-  karigarName: string;
-  karigarOthAmt: string;
-  karigarOthFine: string;
-  karigarOthRate: string;
-  karigarTotFine: string;
-  karigarWaxWt: string;
-  lbrAmt: string;
-  lbrCode: string;
-  /** The labour code the row's labour cells were last filled from (not saved): see labourCodeCells. */
-  lbrCodeApplied: string;
-  lbrType: string;
-  mainMarginPct: string;
-  mainMrp: string;
-  mfgDbcd: string;
-  mfgNo: string;
-  mfgSrno: string;
-  mfgYrcd: string;
-  ordAc: string;
-  ordDbcd: string;
-  ordLcCode: string;
-  ordNo: string;
-  ordSrno: string;
-  ordYrcd: string;
-  sfNo: string;
-  slType: string;
-  tagCost: string;
-  westPct: string;
-  /** G103: the tag's stone/component rows (MSG_IDTL, TR_TAG_OPBL.cs:3303-3308). */
-  stones?: SubDetailRow[];
-}
-const extendedLineFields: Array<[keyof Line, string]> = [
-  // TR_TAG_OPBL columns 17-23 follow NetWt on the desktop grid, with these headers (TR_TAG_OPBL.cs:5146-5172).
-  ['karigarOthWt', 'KrOthWt'],
-  ['karigarNetWt', 'KrNwt'],
-  ['karigarGhtPct', 'KrGht%'],
-  ['karigarGhtWt', 'KrGht'],
-  ['karigarTouch', 'KrTouch'],
-  ['karigarWestPct', 'KrWst%'],
-  ['karigarFine', 'KrFine'],
-  ['designImageId', 'Design Image Id'],
-  ['empIsu', 'Emp Isu'],
-  ['fineWt', 'Fine Wt'],
-  ['ghtWt', 'Ght Wt'],
-  ['hallmarkId2', 'Hallmark Id2'],
-  ['hallmarkId2Wt', 'Hallmark Id2 Wt'],
-  ['hallmarkId3', 'Hallmark Id3'],
-  ['hallmarkId3Wt', 'Hallmark Id3 Wt'],
-  ['hallmarkId4', 'Hallmark Id4'],
-  ['hallmarkId4Wt', 'Hallmark Id4 Wt'],
-  ['hallmarkIdWt', 'Hallmark Id Wt'],
-  ['itmColor', 'Itm Color'],
-  ['itmMargin', 'Itm Margin'],
-  ['itmStyle', 'Itm Style'],
-  ['jdtGhtWt', 'Jdt Ght Wt'],
-  ['jdtJdtWt', 'Jdt Jdt Wt'],
-  ['jdtKunNet', 'Jdt Kun Net'],
-  ['jdtKunTouch', 'Jdt Kun Touch'],
-  ['jdtKunWt', 'Jdt Kun Wt'],
-  ['jdtWaxWt', 'Jdt Wax Wt'],
-  ['karigarCost', 'Karigar Cost'],
-  ['karigarGwtTouch', 'Karigar Gwt Touch'],
-  ['karigarLbrAmt', 'Karigar Lbr Amt'],
-  ['karigarLbrRate', 'Karigar Lbr Rate'],
-  ['karigarName', 'Karigar Name'],
-  ['karigarOthAmt', 'Karigar Oth Amt'],
-  ['karigarOthFine', 'Karigar Oth Fine'],
-  ['karigarOthRate', 'Karigar Oth Rate'],
-  ['karigarTotFine', 'Karigar Tot Fine'],
-  ['karigarWaxWt', 'Karigar Wax Wt'],
-  ['mainMarginPct', 'Main Margin Pct'],
-  ['mainMrp', 'Main Mrp'],
-  ['mfgDbcd', 'Mfg Dbcd'],
-  ['mfgNo', 'Mfg No'],
-  ['mfgSrno', 'Mfg Srno'],
-  ['mfgYrcd', 'Mfg Yrcd'],
-  ['ordAc', 'Ord Ac'],
-  ['ordDbcd', 'Ord Dbcd'],
-  ['ordLcCode', 'Ord Lc Code'],
-  ['ordNo', 'Ord No'],
-  ['ordSrno', 'Ord Srno'],
-  ['ordYrcd', 'Ord Yrcd'],
-  ['sfNo', 'Sf No'],
-  ['slType', 'Sl Type'],
-  ['tagCost', 'Tag Cost'],
-  ['westPct', 'West Pct'],
-];
-/** A new row: L Type is the company's labour type (CommPassAdd, TR_TAG_OPBL.cs:5555); a row made before the setup is read
- *  has none yet and takes it once it arrives. */
-const blank = (lbrType = ''): Line => ({
-  tagNo: '',
-  itCode: '',
-  tblCode: '001',
-  designNo: '',
-  itmSize: '',
-  pcs: '1',
-  grossWt: '',
-  lessWt: '',
-  netWt: '',
-  touch: '',
-  lbrPct: '',
-  lbrRate: '',
-  othAmt: '',
-  rate: '',
-  mrp: '',
-  designImageId: '',
-  empIsu: '',
-  fineWt: '',
-  ghtWt: '',
-  hallmarkId2: '',
-  hallmarkId2Wt: '',
-  hallmarkId3: '',
-  hallmarkId3Wt: '',
-  hallmarkId4: '',
-  hallmarkId4Wt: '',
-  hallmarkIdWt: '',
-  itmColor: '',
-  itmMargin: '',
-  itmStyle: '',
-  jdtGhtWt: '',
-  jdtJdtWt: '',
-  jdtKunNet: '',
-  jdtKunTouch: '',
-  jdtKunWt: '',
-  jdtWaxWt: '',
-  karigarOthWt: '',
-  karigarNetWt: '',
-  karigarGhtPct: '',
-  karigarGhtWt: '',
-  karigarTouch: '',
-  karigarWestPct: '',
-  karigarFine: '',
-  karigarCost: '',
-  karigarGwtTouch: '',
-  karigarLbrAmt: '',
-  karigarLbrRate: '',
-  karigarName: '',
-  karigarOthAmt: '',
-  karigarOthFine: '',
-  karigarOthRate: '',
-  karigarTotFine: '',
-  karigarWaxWt: '',
-  lbrAmt: '',
-  lbrCode: '',
-  lbrCodeApplied: '',
-  lbrType,
-  mainMarginPct: '',
-  mainMrp: '',
-  mfgDbcd: '',
-  mfgNo: '',
-  mfgSrno: '',
-  mfgYrcd: '',
-  ordAc: '',
-  ordDbcd: '',
-  ordLcCode: '',
-  ordNo: '',
-  ordSrno: '',
-  ordYrcd: '',
-  sfNo: '',
-  slType: '',
-  tagCost: '',
-  westPct: '',
-});
-/** A saved row as the grid shows it: text as stored, numbers as typed text, zero as blank (the desktop's empty cell). */
-function fromSaved(saved: Record<string, unknown>): Line {
-  const line = blank();
-  for (const key of Object.keys(line) as Array<keyof Line>) {
-    if (key === 'vchSrno' || key === 'stones') continue;
-    const value = saved[key];
-    if (value === undefined || value === null) continue;
-    (line as unknown as Record<string, string>)[key] =
-      typeof value === 'number' ? (value === 0 ? '' : String(value)) : String(value);
-  }
-  line.vchSrno = Number(saved.vchSrno ?? 0) || undefined;
-  line.lbrCodeApplied = line.lbrCode;
-  line.stones = Array.isArray(saved.stones)
-    ? (saved.stones as Array<Record<string, unknown>>).map((row) =>
-        withStoneHistory(stoneRowFromApi(row)),
-      )
-    : [];
-  if (!line.tblCode) line.tblCode = '001';
-  return line;
-}
 const n = (v: string) => Number(v || 0);
-/** The cells the Fine column is worked out from. TR_TAG_OPBL.cs:6527-6594 recomputes the Fine column whenever one of
- *  them changes, so a fine reloaded with the voucher (or typed in Fine Wt) gives way to the formula once they change. */
-const FINE_INPUTS = new Set<keyof Line>([
-  'grossWt',
-  'lessWt',
-  'netWt',
-  'touch',
-  'ghtWt',
-  'westPct',
-]);
-/** CommPassTotal recomputes KrFine when KrTouch, KrWst% or KrGht changes (TR_TAG_OPBL.cs:6749, :6771, :6815), and when
- *  KrNwt changes (:6712), which a change of gross, net or KrOthWt can cause. */
-const KARIGAR_FINE_INPUTS = new Set<keyof Line>([
-  'karigarNetWt',
-  'karigarTouch',
-  'karigarWestPct',
-  'karigarGhtWt',
-]);
-const karigarNet = (line: Line) => tagKarigarBlock(line).karigarNetWt;
-const r3 = (x: number) => Math.round((x + 1e-9) * 1000) / 1000;
 const currentDate = () => todayLocal();
 const gridCell = (row: number, column: number) => ({
   'data-grid-row': row,
@@ -416,8 +193,19 @@ export default function TagOpeningPage() {
     netWt: number;
   } | null>(null);
   const [lotNo, setLotNo] = useState('');
+  /** What stands beside the stock item: its balance (null), the lot's balance, or only its name. */
+  const [stockShown, setStockShown] = useState<LotView | 'name' | null>(null);
+  const [facts, setFacts] = useState(NO_FACTS);
+  const [help, setHelp] = useState<{ kind: CellHelpKind; row: number; rows: HelpRow[] } | null>(
+    null,
+  );
+  const [counters, setCounters] = useState<HelpRow[]>([]);
+  /** Item names by code, for the line under the grid (lblItem, :8155). */
+  const [itemNames, setItemNames] = useState<Record<string, string>>({});
   const [lotTouch, setLotTouch] = useState('');
   const [lotWestPrc, setLotWestPrc] = useState('');
+  const loadedRef = useRef('');
+  loadedRef.current = loadedVchNo;
   const [setup, setSetup] = useState<Setup | null>(null);
   const [labelFile, setLabelFile] = useState('');
   const [labelSkip, setLabelSkip] = useState('0');
@@ -426,7 +214,7 @@ export default function TagOpeningPage() {
   // MS_PRINT (:11330). The label report prints once, whichever copies are ticked.
   const [printMenu, setPrintMenu] = useState<string | null>(null);
   const printedFor = useRef('');
-  const { canPrint } = useFormRights('Inventory/Tag Opening');
+  const { canPrint, canDelete } = useFormRights('Inventory/Tag Opening');
   const companyValues = useCompanySettings();
   // The menu decides the book family: Tag Opening lists OPSTK books, Only Tag Entry (?mode=TAG GEN) TAG GEN books.
   const [tagGen, setTagGen] = useState(false);
@@ -436,9 +224,8 @@ export default function TagOpeningPage() {
   const [notice, setNotice] = useState('');
   const command = useIdempotencyKey();
   const submitRef = useRef<HTMLButtonElement>(null);
-  // Desktop parity: TR_TAG_OPBL reads the scale only while the NET WEIGHT cell is current
-  // (`if (MSG.Col != 14) continue;`), so the row that owns focus is tracked and a reading is discarded
-  // when no net-weight cell is focused. Nothing is ever written from a stale or unfocused reading.
+  // TOP-037: the desktop reads the scale only while the gross weight cell is current (`if (MSG.Col != 14) continue;`, column
+  // 14 is GrWt), so the row that owns the cursor is tracked and a reading is discarded elsewhere.
   const [scaleRow, setScaleRow] = useState<number | null>(null);
   // The desktop's image buttons act on the CURRENT grid row (TR_TAG_OPBL.cs:11941-12190), so the row that
   // last held focus owns the photograph. It sticks after blur so clicking the panel's own buttons does not
@@ -446,28 +233,50 @@ export default function TagOpeningPage() {
   const [imageRow, setImageRow] = useState(0);
   const scale = useScaleCapture((text) => {
     if (scaleRow == null) return;
-    setLine(scaleRow, 'netWt', text);
+    setLine(scaleRow, 'grossWt', text);
   });
 
   // Desktop parity: TR_TAG_OPBL's grid types every tag attribute inline.
   const [fullGrid, setFullGrid] = useState(false);
-  const configuredExtendedFields = useMemo(() => {
-    const settings = new Map(
-      (setup?.columns?.TAG_DETL ?? []).map((column) => [column.name, column] as const),
-    );
-    return extendedLineFields
-      .filter(([key, label]) => {
-        if (setup?.hideKarigarTouch && KARIGAR_HIDDEN_FIELDS.has(key)) return false;
-        return settings.get(label)?.visible !== false;
-      })
-      .map(([key, label]) => [key, settings.get(label)?.newName || label, label] as const);
+  // MsUserKrTouchHide takes the karigar touch columns away from a non-admin (TR_TAG_OPBL.cs:5156-5172).
+  const columnSettings = useMemo(() => {
+    const settings = setup?.columns?.TAG_DETL ?? [];
+    if (!setup?.hideKarigarTouch) return settings;
+    return [
+      ...settings.filter((column) => !KARIGAR_COLUMNS.includes(column.name)),
+      ...KARIGAR_COLUMNS.map((name) => ({ name, newName: name, visible: false })),
+    ];
   }, [setup]);
   // U227: the main row's columns as the company shows them, in the desktop's order (TR_TAG_OPBL.cs:5060-5230, :5385-5400).
-  const columns = useMemo(() => visibleTagColumns(setup?.columns?.TAG_DETL ?? []), [setup]);
+  const columns = useMemo(() => visibleTagColumns(columnSettings), [columnSettings]);
+  const configuredExtendedFields = useMemo(
+    () => moreFields(extendedLineFields, columns, columnSettings),
+    [columns, columnSettings],
+  );
+  const work = useMemo<WorkContext>(() => {
+    const hides = (name: string) =>
+      columnSettings.some((column) => column.name === name && !column.visible);
+    return {
+      lbrWithGht: setup?.lbrWithGht ?? true,
+      hiddenPurity: [
+        ...(hides('Touch') ? (['touch'] as const) : []),
+        ...(hides('West%') ? (['westPct'] as const) : []),
+      ],
+      mainMrpShown: columns.some((column) => column.key === 'mainMrp'),
+    };
+  }, [setup, columns, columnSettings]);
   const baseColumns = cellCount(columns);
   const cellOf = (key: string) => columns.find((column) => column.key === key)?.cell ?? -1;
-  // A new row takes the company's labour type (CommPassAdd, TR_TAG_OPBL.cs:5555), G when its setting is blank.
-  const fresh = () => blank(setup?.lbrType || 'G');
+  // A new row (CommPassAdd, :5452-5530): the company's labour type, the lot's touch, and the marked cells of the row above.
+  const fresh = (above?: Line) =>
+    newRow(setup?.lbrType || 'G', above, columns, { touch: lotTouch, westPct: lotWestPrc });
+  // Enter after the last cell also puts the item of the row above in the new row's item box (:5504-5508).
+  const appendRow = (withItemOfRowAbove: boolean) =>
+    setLines((current) => {
+      const above = current[current.length - 1];
+      const row = fresh(above);
+      return [...current, withItemOfRowAbove && above ? { ...row, itCode: above.itCode } : row];
+    });
   // U227: Enter on GrWt hands the cursor to the stone grid and Esc gives it back (TR_TAG_OPBL.cs:8909-8990, :11440-11463).
   const { stoneRef, enterStoneGrid, onStoneKeyDown } = useStoneHandOff({
     imageRow,
@@ -479,12 +288,13 @@ export default function TagOpeningPage() {
   const handleGridKey = useGridKeyboard({
     rowCount: lines.length,
     columnCount: extendedGridColumnCount(fullGrid, baseColumns, configuredExtendedFields.length),
-    onAppendRow: () => setLines((current) => [...current, fresh()]),
+    onAppendRow: () => appendRow(true),
     onRemoveRow: (row) => {
       void removeTagRow(row);
       return false;
     },
-    onEscape: () => submitRef.current?.focus(),
+    // Esc in the grid goes to the employee box (TR_TAG_OPBL_KeyDown, :11248-11256).
+    onEscape: () => leaveForm() || focusLabel('Employee Code'),
   });
   // U18: Enter on the last cell of the last row saves the voucher when the settings say so (MsTagVchAutoSave,
   // TempSave) and prints that row's label (MsTagRowAutoPrint, TagLastRowPrint): TR_TAG_OPBL.cs:9105-9114.
@@ -522,52 +332,71 @@ export default function TagOpeningPage() {
       }
     }
     handleGridKey(event);
+    gridArrow(event); // TOP-049: the arrows go from cell to cell (:7876-7984).
   };
-  const setLine = (i: number, k: keyof Line, v: string) =>
-    setLines((ls) =>
-      ls.map((l, j) => {
-        if (j !== i) return l;
-        const next = { ...l, [k]: v, ...(FINE_INPUTS.has(k) ? { fineWt: '' } : {}) };
-        // B33: NetWt = GrWt - LsWt (TR_TAG_OPBL.cs:6520-6546) and the labour amount by type (:6918-6962).
-        const net = netAfterEdit(k, next);
-        if (net !== undefined) next.netWt = net;
-        if (LABOUR_INPUTS.has(k)) {
-          const amount = labourAmount(next, setup?.lbrWithGht ?? true);
-          if (amount !== undefined) next.lbrAmt = amount;
-        }
-        return KARIGAR_FINE_INPUTS.has(k) || karigarNet(next) !== karigarNet(l)
-          ? { ...next, karigarFine: '' }
-          : next;
-      }),
-    );
-  // B33: choosing the item proposes its master's labour type, labour rate, labour %, touch and wastage
-  // (TR_TAG_OPBL.cs:8168-8236) into the row's blank cells.
-  async function proposeFromItem(i: number, code: string, row: Record<string, unknown>) {
-    if (!code) return;
+  /** TOP-085: Esc closes the form while the grid is as it was opened (:11247-11250); true when it did. */
+  const openedLines = useRef('');
+  function leaveForm(): boolean {
+    const now = lines.filter((line) => line.itCode.trim()).map(lineInput);
+    if (now.length && JSON.stringify(now) !== openedLines.current) return false;
+    router.push('/');
+    return true;
+  }
+  /** Exel (BtnExel_Click, :12633-12981; TOP-087): the grid as it stands, every column with its caption. */
+  async function exportSheet() {
     try {
-      const item = await get<{
-        lbrRate: number;
-        lbrPct: number;
-        touch: number;
-        westPct: number;
-      } | null>(`/stock/tag-opening/items?${scopeQuery}&itCode=${encodeURIComponent(code)}`);
+      const value = (line: Line, key: (typeof TAG_COLUMNS)[number]['key'], numeric: boolean) => {
+        const text = key === 'fine' ? weight3(rowFine(line)) : String(line[key] ?? '');
+        return numeric && text.trim() ? Number(text) : text;
+      };
+      const sheet = await post<{ fileName: string; contentType: string; data: string }>(
+        '/stock/tag-opening/excel',
+        {
+          headers: ['SrNo', ...TAG_COLUMNS.map((column) => column.desktopName)],
+          rows: lines
+            .filter((line) => line.itCode.trim())
+            .map((line, i) => [
+              i + 1,
+              ...TAG_COLUMNS.map((column) => value(line, column.key, column.numeric)),
+            ]),
+        },
+      );
+      const bytes = Uint8Array.from(atob(sheet.data), (char) => char.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: sheet.contentType }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = sheet.fileName;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setErr(errorText(error));
+    }
+  }
+  const updateLine = (i: number, change: (line: Line, lines: Line[]) => Line) =>
+    setLines((ls) => ls.map((l, j) => (j === i ? change(l, ls) : l)));
+  const setLine = (i: number, k: keyof Line, v: string) =>
+    updateLine(i, (l) => editCell(l, k, v, work));
+  const itemFacts = (code: string) =>
+    get<ItemFacts | null>(
+      `/stock/tag-opening/items?${scopeQuery}&itCode=${encodeURIComponent(code)}`,
+    );
+  // B33, TOP-024, TOP-026: the item entered in a row (TR_TAG_OPBL.cs:8015-8140): a saved tag stays in its item group; a new
+  // one takes its number at once and the master's labour, touch and wastage in its blank cells.
+  async function takeItem(i: number, code: string) {
+    if (!code) return;
+    const line = lines[i];
+    if (line && leavesGroup(line, code)) {
+      updateLine(i, (l) => ({ ...l, itCode: l.savedItCode }));
+      setErr(ITEM_GROUP_CHANGE);
+      focusLabel(`Item code row ${i + 1}`);
+      return;
+    }
+    try {
+      const item = await itemFacts(code);
       if (!item) return;
-      setLines((ls) =>
-        ls.map((l, j) => {
-          if (j !== i) return l;
-          const next = {
-            ...l,
-            ...itemProposals(
-              l,
-              { ...item, rateType: String(row.RATE_TYPE ?? row.rateType ?? '') },
-              setup?.lbrType || 'G',
-            ),
-          };
-          const amount = labourAmount(next, setup?.lbrWithGht ?? true);
-          return amount !== undefined
-            ? { ...next, lbrAmt: amount, fineWt: '' }
-            : { ...next, fineWt: '' };
-        }),
+      setItemNames((names) => ({ ...names, [item.itCode]: item.itName }));
+      updateLine(i, (l, all) =>
+        l.itCode === item.itCode ? withItem(all, i, item, setup?.lbrType || 'G', columns, work) : l,
       );
     } catch {
       // The proposal is a convenience; a failed read leaves the row as typed.
@@ -604,36 +433,15 @@ export default function TagOpeningPage() {
     setLines((ls) =>
       ls.map((l, j) => (j === i ? withStones(stones ? { ...l, stones } : l, index) : l)),
     );
-  // Leaving a cell runs CommPassTotal's karigar block (TR_TAG_OPBL.cs:6679-6826): KrNwt and KrFine are filled in.
-  // Leaving LsWt or KrOthWt first lets the stone totals stand over them (:5917-5921).
-  const leaveKarigar = (i: number, field?: keyof Line) =>
-    setLines((ls) =>
-      ls.map((current, j) => {
-        if (j !== i) return current;
-        const l =
-          (field === 'lessWt' || field === 'karigarOthWt') && current.stones?.length
-            ? withStones(current, 0)
-            : current;
-        const block = tagKarigarBlock(l);
-        const cell = (current: string, worked: number) =>
-          worked === 0 && !current.trim() ? current : worked.toFixed(3);
-        const karigarNetWt = cell(l.karigarNetWt, block.karigarNetWt);
-        const karigarFine = cell(l.karigarFine, block.karigarFine);
-        return karigarNetWt === l.karigarNetWt && karigarFine === l.karigarFine
-          ? l
-          : { ...l, karigarNetWt, karigarFine };
-      }),
+  // Leaving a cell works the row out (CommPassTotal, TR_TAG_OPBL.cs:6290-7040). Leaving LsWt or KrOthWt first lets the
+  // stone totals stand over them (:5917-5921).
+  const leaveRow = (i: number, field?: keyof Line) =>
+    updateLine(i, (l) =>
+      leaveCell(
+        (field === 'lessWt' || field === 'karigarOthWt') && l.stones?.length ? withStones(l, 0) : l,
+        work,
+      ),
     );
-  // The Fine column shows what will be saved: the stored or typed fine while it stands, else the formula.
-  const fine = (l: Line) =>
-    l.fineWt.trim()
-      ? n(l.fineWt)
-      : fineFor('tagOpening', {
-          netWt: n(l.netWt),
-          touch: n(l.touch),
-          ghtWt: n(l.ghtWt),
-          westPct: n(l.westPct),
-        });
   const scopeQuery = `coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&lcCode=${encodeURIComponent(lcCode)}`;
   // B18: Ctrl+D / × on a row (TR_TAG_OPBL.cs:7671-7730): the desktop asks first, then, for a saved tag, refuses an
   // operator without the delete right ("You Have No Rights.....") and a tag another voucher issued; otherwise the row
@@ -668,6 +476,7 @@ export default function TagOpeningPage() {
       .then((value) => {
         if (!live) return;
         setSetup(value);
+        setEmpCode((code) => code || (loadedRef.current ? '' : (value.employee?.empCode ?? '')));
         // The rows nobody has touched yet take the company's labour type, as a new row does (:5555).
         setLines((ls) =>
           ls.map((l) =>
@@ -683,6 +492,106 @@ export default function TagOpeningPage() {
       live = false;
     };
   }, [coBook, coYear, lcCode, scopeQuery]);
+  // The counters of the location: Enter on a code that is not one of them opens their help (:8748-8771).
+  useEffect(() => {
+    if (!coBook) return;
+    let live = true;
+    get<HelpRow[]>(`/stock/tag-opening/items?${scopeQuery}&kind=counter`)
+      .then((found) => live && setCounters(found))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [coBook, scopeQuery]);
+  // TOP-012: the name of the item under the cursor, also for a voucher read back.
+  const currentItem = lines[imageRow]?.itCode ?? '';
+  useEffect(() => {
+    if (!currentItem || itemNames[currentItem] !== undefined || !coBook) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      itemFacts(currentItem)
+        .then((item) => {
+          if (live) setItemNames((names) => ({ ...names, [currentItem]: item?.itName ?? '' }));
+        })
+        .catch(() => {});
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentItem, coBook, scopeQuery]);
+  /** Opens a cell's help (MS_HELP) over its rows. */
+  async function openCellHelp(kind: CellHelpKind, row: number) {
+    try {
+      const itCode = encodeURIComponent(lines[row]?.itCode ?? '');
+      setHelp({
+        kind,
+        row,
+        rows: await get<HelpRow[]>(
+          `/stock/tag-opening/items?${scopeQuery}&kind=${kind}&itCode=${itCode}`,
+        ),
+      });
+    } catch (error) {
+      setErr(errorText(error));
+    }
+  }
+  function endCellHelp(picked?: HelpRow) {
+    if (!help) return;
+    const { kind, row } = help;
+    setHelp(null);
+    if (picked && kind === 'lot') {
+      // :13028-13035: the lot, its stock item and its balance; the next Enter brings its touch.
+      setLotNo(String(picked.code));
+      setStockItCode(String(picked.itCode));
+    } else if (picked) updateLine(row, (l) => withHelpPick(l, kind, picked, work));
+    const cell = { counter: 'tblCode', karigar: 'karigarName', design: 'designNo', order: 'ordNo' };
+    setTimeout(
+      () => focusLabel(kind === 'lot' ? 'Lot No' : `Tag opening ${cell[kind]} row ${row + 1}`),
+      0,
+    );
+  }
+  /** Enter in the lot box (tLotNo_KeyDown, :12983-13082; TOP-011, OTE-008). */
+  async function enterLot() {
+    if (!lotNo.trim()) return focusLabel('Lot Touch');
+    try {
+      const lot = await get<LotView | null>(
+        `/stock/tag-opening/items?${scopeQuery}&lot=${encodeURIComponent(lotNo.trim())}`,
+      );
+      if (!lot) return void openCellHelp('lot', 0);
+      setStockItem({
+        itName: lot.itName || (stockItem?.itName ?? ''),
+        pcs: lot.pcs,
+        grossWt: lot.grossWt,
+        netWt: lot.netWt,
+      });
+      if (!lot.itCode) return;
+      setStockShown(lot);
+      setStockItCode(lot.itCode);
+      if (lot.source) {
+        const touch = lot.source.touch.toFixed(2);
+        const west = lot.source.westPct.toFixed(2);
+        const { karigar } = lot.source;
+        setLotTouch(touch);
+        setLotWestPrc(west);
+        // Row 1 of a new voucher takes them with the karigar's short name (:13057-13062).
+        updateLine(0, (l) =>
+          l.vchSrno
+            ? l
+            : {
+                ...l,
+                karigarTouch: touch,
+                karigarWestPct: west,
+                karigarFine: '',
+                karigarName: karigar,
+              },
+        );
+      }
+      focusFirstItemCode();
+    } catch (error) {
+      setErr(errorText(error));
+    }
+  }
   // U17: tItName, nPcs, nitGwt and nItNwt follow the stock item code (TR_TAG_OPBL.cs:12384-12432).
   useEffect(() => {
     const code = stockItCode.trim();
@@ -700,10 +609,22 @@ export default function TagOpeningPage() {
       live = false;
     };
   }, [tagGen, stockItCode, vchDate, coBook, coYear, lcCode, scopeQuery]);
+  const balance =
+    stockShown === 'name'
+      ? null
+      : stockShown && stockShown.itCode === stockItCode.trim()
+        ? stockShown
+        : stockItem;
   const errorText = (error: unknown) =>
     error instanceof ApiError
       ? error.body?.detail || error.body?.message || error.body?.error || error.message
       : 'failed';
+
+  const focusLabel = (label: string) => {
+    const box = document.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
+    box?.focus();
+    box?.select?.();
+  };
 
   /** U284: grid row 1 ItCode, where an accepted Stock Item Code sends the cursor (NextDm TR_TAG_OPBL.cs:12212-12221). */
   const focusFirstItemCode = () =>
@@ -714,9 +635,13 @@ export default function TagOpeningPage() {
     setVersion('');
     next.reset('');
     setVchDate(currentDate());
-    setLines([fresh()]);
+    setLines([blank(setup?.lbrType || 'G')]);
+    setFacts(NO_FACTS);
+    setImageRow(0);
     setStockItCode('');
-    setEmpCode('');
+    setStockShown(null);
+    // CLEAR_DATA fills the user's own employee again (:10164-10168; TOP-009).
+    setEmpCode(setup?.employee?.empCode ?? '');
     setVchDesc('');
     setLotNo('');
     setLotTouch('');
@@ -742,10 +667,25 @@ export default function TagOpeningPage() {
       setStockItCode(String(view.stockItCode ?? ''));
       setEmpCode(String(view.empCode ?? ''));
       setVchDesc(String(view.vchDesc ?? ''));
+      setFacts({
+        lockDate: String(view.lockDate ?? ''),
+        userDelete: view.userDelete === true,
+        sold: view.sold === true,
+      });
+      // :10211-10218: the lot, and the touch and wastage it was received with.
+      setLotNo(String(view.lotNo ?? ''));
+      // Beside a saved voucher the stock item shows by name alone (:10219-10225; OTE-007).
+      setStockShown('name');
+      setLotTouch(view.lotSource ? Number(view.lotSource.touch).toFixed(2) : '');
+      setLotWestPrc(view.lotSource ? Number(view.lotSource.westPct).toFixed(2) : '');
       // Every field the API returns goes back into the row (G214): copying only the 15 visible columns made an
       // unchanged save blank the other 50 (hallmark ids, karigar costing, JDT weights, order and mfg links).
       const loaded = (view.lines ?? []).map((line: any): Line => fromSaved(line));
-      setLines(loaded.length ? loaded : [fresh()]);
+      openedLines.current = JSON.stringify(
+        loaded.filter((line: Line) => line.itCode.trim()).map(lineInput),
+      );
+      setLines(loaded.length ? loaded : [blank(setup?.lbrType || 'G')]);
+      setImageRow(0);
       setRes(null);
       return true;
     } catch (error) {
@@ -781,7 +721,12 @@ export default function TagOpeningPage() {
   });
 
   async function removeVoucher() {
-    if (!loadedVchNo || !window.confirm(DELETE_CONFIRM)) return;
+    if (!loadedVchNo) return;
+    // TOP-083: the Lock Date, the right and a sold tag are said before the question (:11171-11194).
+    const refused =
+      deleteRefusal({ ...facts, vchDate, canDelete }) ?? (facts.sold ? DELETE_SOLD : null);
+    if (refused) return setErr(refused);
+    if (!window.confirm(DELETE_CONFIRM)) return;
     setBusy(true);
     setErr('');
     try {
@@ -817,97 +762,15 @@ export default function TagOpeningPage() {
         vchNo: loadedVchNo ? undefined : voucherLookup.trim() || undefined,
         empCode: empCode.trim() || undefined,
         vchDesc: vchDesc.trim() || undefined,
-        lotNo: lotNo.trim() || undefined,
+        // Sent blank too: a lot left out keeps the voucher's (OTE-013).
+        lotNo: lotNo.trim(),
         lotTouch: n(lotTouch),
         lotWestPrc: n(lotWestPrc),
         coBook: coBook || undefined,
         coYear,
         lcCode,
         vchDate,
-        lines: lines
-          .filter((line) => line.itCode)
-          .map((line) => ({
-            tagNo: line.tagNo || undefined,
-            vchSrno: line.vchSrno,
-            itCode: line.itCode,
-            tblCode: line.tblCode || undefined,
-            designNo: line.designNo || undefined,
-            itmSize: line.itmSize || undefined,
-            designImageId: line.designImageId || undefined,
-            empIsu: line.empIsu || undefined,
-            fineWt: Number(line.fineWt || 0) || undefined,
-            ghtWt: Number(line.ghtWt || 0) || undefined,
-            // P0-06/WP-08: HUIDs are ALPHANUMERIC and the contract types them as strings
-            // (stockVoucherLifecycle.ts:61-63; the writer stores text(...).slice(0, 10) at :647).
-            // This page sent Number(...), so any id containing a letter became NaN and was then
-            // dropped by `|| undefined` — the id was silently lost on every save. The *_WT fields
-            // beside these ARE numeric, so their coercion is correct and is left alone.
-            hallmarkId2: line.hallmarkId2?.trim() || undefined,
-            hallmarkId2Wt: Number(line.hallmarkId2Wt || 0) || undefined,
-            hallmarkId3: line.hallmarkId3?.trim() || undefined,
-            hallmarkId3Wt: Number(line.hallmarkId3Wt || 0) || undefined,
-            hallmarkId4: line.hallmarkId4?.trim() || undefined,
-            hallmarkId4Wt: Number(line.hallmarkId4Wt || 0) || undefined,
-            hallmarkIdWt: Number(line.hallmarkIdWt || 0) || undefined,
-            itmColor: line.itmColor || undefined,
-            itmMargin: Number(line.itmMargin || 0) || undefined,
-            itmStyle: line.itmStyle || undefined,
-            jdtGhtWt: Number(line.jdtGhtWt || 0) || undefined,
-            jdtJdtWt: Number(line.jdtJdtWt || 0) || undefined,
-            jdtKunNet: Number(line.jdtKunNet || 0) || undefined,
-            jdtKunTouch: Number(line.jdtKunTouch || 0) || undefined,
-            jdtKunWt: Number(line.jdtKunWt || 0) || undefined,
-            jdtWaxWt: Number(line.jdtWaxWt || 0) || undefined,
-            karigarOthWt: Number(line.karigarOthWt || 0) || undefined,
-            karigarNetWt: Number(line.karigarNetWt || 0) || undefined,
-            karigarGhtPct: Number(line.karigarGhtPct || 0) || undefined,
-            karigarGhtWt: Number(line.karigarGhtWt || 0) || undefined,
-            karigarTouch: Number(line.karigarTouch || 0) || undefined,
-            karigarWestPct: Number(line.karigarWestPct || 0) || undefined,
-            karigarFine: Number(line.karigarFine || 0) || undefined,
-            karigarCost: Number(line.karigarCost || 0) || undefined,
-            karigarGwtTouch: Number(line.karigarGwtTouch || 0) || undefined,
-            karigarLbrAmt: Number(line.karigarLbrAmt || 0) || undefined,
-            karigarLbrRate: Number(line.karigarLbrRate || 0) || undefined,
-            karigarName: line.karigarName || undefined,
-            karigarOthAmt: Number(line.karigarOthAmt || 0) || undefined,
-            karigarOthFine: Number(line.karigarOthFine || 0) || undefined,
-            karigarOthRate: Number(line.karigarOthRate || 0) || undefined,
-            karigarTotFine: Number(line.karigarTotFine || 0) || undefined,
-            karigarWaxWt: Number(line.karigarWaxWt || 0) || undefined,
-            lbrAmt: Number(line.lbrAmt || 0) || undefined,
-            lbrCode: line.lbrCode || undefined,
-            lbrType: line.lbrType || undefined,
-            mainMarginPct: Number(line.mainMarginPct || 0) || undefined,
-            mainMrp: Number(line.mainMrp || 0) || undefined,
-            mfgDbcd: line.mfgDbcd || undefined,
-            mfgNo: line.mfgNo || undefined,
-            mfgSrno: Number(line.mfgSrno || 0) || undefined,
-            mfgYrcd: line.mfgYrcd || undefined,
-            ordAc: line.ordAc || undefined,
-            ordDbcd: line.ordDbcd || undefined,
-            ordLcCode: line.ordLcCode || undefined,
-            ordNo: line.ordNo || undefined,
-            ordSrno: Number(line.ordSrno || 0) || undefined,
-            ordYrcd: line.ordYrcd || undefined,
-            sfNo: line.sfNo || undefined,
-            sourceType: 'A',
-            slType: line.slType || undefined,
-            tagCost: Number(line.tagCost || 0) || undefined,
-            westPct: Number(line.westPct || 0) || undefined,
-            stones: subDetailInputs(line.stones ?? []),
-
-            pcs: n(line.pcs),
-            grossWt: n(line.grossWt),
-            lessWt: n(line.lessWt),
-            netWt: n(line.netWt),
-            touch: n(line.touch),
-            lbrPct: n(line.lbrPct),
-            lbrRate: n(line.lbrRate),
-            othAmt: n(line.othAmt),
-            rate: n(line.rate),
-            mrp: n(line.mrp),
-          })),
+        lines: lines.filter((line) => line.itCode).map(lineInput),
       };
       const saved = loadedVchNo
         ? await put<SavedOpening>(`/stock/tag-opening/${encodeURIComponent(loadedVchNo)}`, body)
@@ -915,6 +778,11 @@ export default function TagOpeningPage() {
       const savedNo = String(saved.vchNo).padStart(5, '0');
       if (!loadedVchNo) command.renew();
       if (after === 'clear') {
+        // TOP-078: a voucher a report opened closes with its save (:11129-11134).
+        if (openedByZoom()) {
+          closeZoomed(router);
+          return saved;
+        }
         // U265: CLEAR_DATA (next Vch No, the date back to today, an empty grid), then BtnPrint_Click for the saved voucher
         // (TR_TAG_OPBL.cs:11133-11138). The web names the saved voucher and its tag numbers under the form (B34).
         newVoucher();
@@ -1016,7 +884,13 @@ export default function TagOpeningPage() {
           }}
         />
       )}
-      <form onSubmit={submit}>
+      <form
+        onSubmit={submit}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !event.defaultPrevented && leaveForm())
+            event.preventDefault();
+        }}
+      >
         <div className="panel">
           <div className="row">
             <div className="field">
@@ -1067,7 +941,10 @@ export default function TagOpeningPage() {
                     searchPath={`/stock/tag-opening/items?${scopeQuery}&itType=${itemType}`}
                     ariaLabel="Stock Item Code"
                     value={stockItCode}
-                    onChange={setStockItCode}
+                    onChange={(code) => {
+                      setStockShown(null);
+                      setStockItCode(code);
+                    }}
                     onPick={() => focusFirstItemCode()}
                     onHelpPick={() => {}}
                     advanceOnPick={false}
@@ -1079,8 +956,9 @@ export default function TagOpeningPage() {
                   <div className="field" data-testid="tag-opening-stock-item">
                     <label>Stock Item</label>
                     <span>
-                      {stockItem.itName} · Pcs {stockItem.pcs} · Gross{' '}
-                      {stockItem.grossWt.toFixed(3)} · Net {stockItem.netWt.toFixed(3)}
+                      {stockItem.itName}
+                      {balance &&
+                        ` · Pcs ${balance.pcs} · Gross ${balance.grossWt.toFixed(3)} · Net ${balance.netWt.toFixed(3)}`}
                     </span>
                   </div>
                 )}
@@ -1132,7 +1010,9 @@ export default function TagOpeningPage() {
                   if (e.key !== 'Enter') return;
                   e.preventDefault();
                   e.stopPropagation();
-                  document.querySelector<HTMLInputElement>('[aria-label="Lot No"]')?.focus();
+                  focusLabel(
+                    document.querySelector('[aria-label="Lot No"]') ? 'Lot No' : 'Employee Code',
+                  );
                 }}
               >
                 <BookSelect
@@ -1143,26 +1023,47 @@ export default function TagOpeningPage() {
                 />
               </span>
             </div>
-            <div className="field">
-              <label>Lot No</label>
-              <input aria-label="Lot No" value={lotNo} onChange={(e) => setLotNo(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Lot Touch</label>
-              <input
-                aria-label="Lot Touch"
-                value={lotTouch}
-                onChange={(e) => setLotTouch(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label>Lot Wastage %</label>
-              <input
-                aria-label="Lot Wastage %"
-                value={lotWestPrc}
-                onChange={(e) => setLotWestPrc(e.target.value)}
-              />
-            </div>
+            {/* TOP-010: the lot box is Only Tag Entry's, for a company that keeps purchase lots (:10133-10136); its touch
+                and wastage stand on both menus unless the karigar touch is hidden from the user (:9955-9966). */}
+            {tagGen && setup?.purchaseLot && (
+              <div className="field">
+                <label>Lot No</label>
+                <input
+                  aria-label="Lot No"
+                  value={lotNo}
+                  maxLength={15}
+                  onChange={(e) => setLotNo(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+                    if (e.key !== 'Enter' && e.key !== 'F1') return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.key === 'F1') void openCellHelp('lot', 0);
+                    else void enterLot();
+                  }}
+                />
+              </div>
+            )}
+            {!setup?.hideKarigarTouch && (
+              <>
+                <div className="field">
+                  <label>Lot Touch</label>
+                  <input
+                    aria-label="Lot Touch"
+                    value={lotTouch}
+                    onChange={(e) => setLotTouch(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label>Lot Wastage %</label>
+                  <input
+                    aria-label="Lot Wastage %"
+                    value={lotWestPrc}
+                    onChange={(e) => setLotWestPrc(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
           </div>
           <div className="row">
             <div className="field">
@@ -1286,25 +1187,27 @@ export default function TagOpeningPage() {
                     columns={columns}
                     line={line}
                     row={i}
-                    fine={weight3(fine(line))}
+                    fine={weight3(rowFine(line))}
                     itemSearchPath={`/stock/tag-opening/items?${scopeQuery}&itType=${itemType}`}
                     gridCell={gridCell}
                     onChange={(key, value) => setLine(i, key, value)}
-                    onItemPick={(picked) =>
-                      void proposeFromItem(i, String(picked.code ?? ''), picked)
-                    }
+                    onItemPick={(picked) => void takeItem(i, String(picked.code ?? ''))}
                     onLabourPick={(picked) => pickLabourCode(i, picked)}
                     onFocusCell={(key) => {
-                      // TR_TAG_OPBL reads the scale only while the net-weight cell is current; the image and stone
+                      // TR_TAG_OPBL reads the scale only while the gross-weight cell is current; the image and stone
                       // panels follow the row the cursor is on.
-                      if (key === 'netWt') setScaleRow(i);
+                      if (key === 'grossWt') setScaleRow(i);
                       setImageRow(i);
                     }}
                     onBlurCell={(key) => {
-                      if (key === 'netWt')
+                      if (key === 'grossWt')
                         setScaleRow((current) => (current === i ? null : current));
-                      leaveKarigar(i, key);
+                      leaveRow(i, key);
                     }}
+                    onHelp={(kind) => void openCellHelp(kind, i)}
+                    knownCounter={(code) =>
+                      !counters.length || counters.some((counter) => counter.code === code.trim())
+                    }
                   />
                   <ExtendedBodyCells
                     full={fullGrid}
@@ -1313,7 +1216,7 @@ export default function TagOpeningPage() {
                     row={i}
                     baseColumns={baseColumns}
                     setValue={(row, key, value) => setLine(row, key, value)}
-                    onLeave={(row, key) => leaveKarigar(row, key)}
+                    onLeave={(row, key) => leaveRow(row, key)}
                     cellProps={gridCell}
                   />
                   <td>
@@ -1329,7 +1232,23 @@ export default function TagOpeningPage() {
                 </tr>
               ))}
             </tbody>
+            {/* TOP-052: MSG_TOT, the total line under the grid (:5406-5448). */}
+            <tfoot data-testid="tag-opening-totals">
+              <tr>
+                {columns.map((column) => (
+                  <td key={column.key} className={column.numeric ? 'num' : undefined}>
+                    {column.key === 'itCode' ? 'Total :' : columnTotal(lines, column.key)}
+                  </td>
+                ))}
+                {fullGrid && <td colSpan={configuredExtendedFields.length} />}
+                <td></td>
+              </tr>
+            </tfoot>
           </table>
+          {/* TOP-012: lblItem, the item name of the current row (:8155). */}
+          <div className="muted" data-testid="tag-opening-item-name">
+            {itemNames[currentItem] ? `${itemNames[currentItem]} : It Name` : ''}
+          </div>
 
           {/* G103: the stone/component grid of the current tag row (MSG_IDTL, TR_TAG_OPBL.cs:3303-3308), saved to
               BAR_IDTL; rows with no Pcs, Weight, KrWt or NetAmt are not written (:11206). */}
@@ -1371,7 +1290,7 @@ export default function TagOpeningPage() {
                       aria-label={`${aria} row ${index + 1}`}
                       value={String(line[key] ?? '')}
                       onChange={(e) => setLine(index, key, e.target.value)}
-                      onBlur={() => leaveKarigar(index, key)}
+                      onBlur={() => leaveRow(index, key)}
                     />
                   </div>
                 ))}
@@ -1380,13 +1299,20 @@ export default function TagOpeningPage() {
           ))}
           <ActionBar
             lead={
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => setLines((current) => [...current, fresh()])}
-              >
-                + Add tag
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() =>
+                    canPrint ? void exportSheet() : setErr('You Have No Print Rights.....')
+                  }
+                >
+                  Exel
+                </button>
+                <button type="button" className="ghost" onClick={() => appendRow(false)}>
+                  + Add tag
+                </button>
+              </>
             }
             busy={busy}
             saving={busy}
@@ -1397,6 +1323,16 @@ export default function TagOpeningPage() {
           />
         </fieldset>
       </form>
+      {help && (
+        <HelpDialog<HelpRow>
+          label={CELL_HELPS[help.kind].label}
+          columns={CELL_HELPS[help.kind].columns}
+          rows={help.rows}
+          rowKey={(row) => String(row.code)}
+          onPick={(row) => endCellHelp(row)}
+          onClose={() => endCellHelp()}
+        />
+      )}
       {err && (
         <div className="msg err" role="alert">
           {err}

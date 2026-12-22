@@ -561,6 +561,7 @@ route('Inventory/Tag Opening', [
   'GET /stock/tag-opening/:vchNo/tag-use', // B18: TR_TAG_OPBL.cs:7671-7682
   'POST /stock/tag-opening/:vchNo/print',
   'POST /stock/tag-opening/default-file',
+  'POST /stock/tag-opening/excel', // TR_TAG_OPBL.cs:12633-12981
 ]);
 route('Masters/Design Book', [
   'GET /masters/design-book/calculation-config',
@@ -1287,8 +1288,8 @@ const PRINT_ROUTES = new Set<string>([
   // TR_TAG_CAN.cs:5390-5393: TagCanBill needs print rights.
   'GET /stock/tag-cancel/:vchNo/print',
   'GET /stock/stock-adjust/:vchNo/print',
-  // TR_TAG_OPBL.cs:11477-11479: the tag-opening label print needs the print right.
-  'POST /stock/tag-opening/:vchNo/print',
+  'POST /stock/tag-opening/:vchNo/print', // The label print and Exel (TR_TAG_OPBL.cs:11477-11479, :12647).
+  'POST /stock/tag-opening/excel',
   ...APPROVAL_PRINT_ROUTES,
 ]);
 
