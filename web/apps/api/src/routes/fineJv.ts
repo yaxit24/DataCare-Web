@@ -7,6 +7,8 @@ import {
   getFineJv,
   postFineJv,
 } from '../modules/finance/fineJv.js';
+import { contraEntryHelps } from '../modules/finance/contra.js';
+import { joinDocumentCopies, requestedCopies } from '../modules/documents/documentCopies.js';
 import { fineJvF1List } from '../modules/finance/fineJvList.js';
 import {
   ENTRY_CLOCK_PATTERN,
@@ -48,7 +50,8 @@ const FINE_JV_LINE_SCHEMA = {
     acName: { type: 'string', maxLength: 50 },
     // CONTRA_DATA.IT_DESC is varchar(150).
     itDesc: { type: 'string', maxLength: 150 },
-    fine: { type: 'number', exclusiveMinimum: 0 },
+    // A negative fine is refused by the module with its row number (FJV-052); a blank cell (0) is a row not saved.
+    fine: { type: 'number' },
   },
 } as const;
 
@@ -155,7 +158,12 @@ export function registerFineJvRoutes(app: FastifyInstance, h: FineJvRouteHelpers
   // mTime of a blank form (TR_CONTRA.cs:2367-2368): the shop's clock now, which a create sends back as `vchTime`.
   app.get('/fine-jv/clock', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, async () => entryClock());
+    // With it the user's own employee when Employee as User is on, the box CLEAR_DATA fills beside the clock
+    // (TR_CONTRA.cs:2388-2391; FJV-016).
+    return run(reply, 200, async () => ({
+      ...entryClock(),
+      ...(await contraEntryHelps(prisma, scopeOf(req), mainUserOf(req))),
+    }));
   });
   // TR_CONTRA.BtnF1_Click in FINE JV mode (TR_CONTRA.cs:3135-3156): the registered literal path must come before
   // /fine-jv/:vchNo. Company, location and year are the session's; the query names the book and the page.
@@ -182,8 +190,8 @@ export function registerFineJvRoutes(app: FastifyInstance, h: FineJvRouteHelpers
   app.get('/fine-jv/:vchNo/print', auth, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;
     const q = req.query as any;
-    const copyLabel = standardDocumentCopy(q.copy, reply);
-    if (copyLabel === null) return reply;
+    const copies = requestedCopies(q, (raw) => standardDocumentCopy(raw, reply));
+    if (!copies) return reply;
     const rawNo = (req.params as any).vchNo;
     let voucherNo: string;
     try {
@@ -208,11 +216,14 @@ export function registerFineJvRoutes(app: FastifyInstance, h: FineJvRouteHelpers
       return reply
         .code(404)
         .send({ error: 'fine-jv-not-found', message: `fine-jv voucher not found: ${voucherNo}` });
-    return sendVoucherDocument(
-      reply,
-      fineJvVoucherHtml(data.rows, { company: data.company, copy: copyLabel, bookName }),
-      { format: q.format, filename: `fine-jv-${scope.vchNo}` },
+    // TR_CONTRA.cs:3070-3088: one copy per ticked box, each with its InVoiceType.
+    const html = joinDocumentCopies(
+      copies.map((copy) => fineJvVoucherHtml(data.rows, { company: data.company, copy, bookName })),
     );
+    return sendVoucherDocument(reply, html, {
+      format: q.format,
+      filename: `fine-jv-${scope.vchNo}`,
+    });
   });
   app.put('/fine-jv/:vchNo', fineJvBodyRoute(auth, true), async (req, reply) => {
     if (!guard(req, reply, 'update')) return;
