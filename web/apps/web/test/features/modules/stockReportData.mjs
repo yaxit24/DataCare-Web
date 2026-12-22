@@ -485,10 +485,7 @@ export async function saveSalesReturn(page, { date, sale }) {
     page.getByRole('button', { name: 'Import', exact: true }).click(),
   ]);
   // The Receive Item grid's tag cell.
-  await page.waitForFunction(
-    () =>
-      document.querySelector('[aria-label="Tag row 1"]')?.value,
-  );
+  await page.waitForFunction(() => document.querySelector('[aria-label="Tag row 1"]')?.value);
   // The Vch Date box is the typed dd/MM/yyyy DesktopDateInput (WP-T2, B40), like the voucher shell's date.
   await field(page, 'Vch Date').fill(date.split('-').reverse().join('/'));
   const [response] = await Promise.all([
