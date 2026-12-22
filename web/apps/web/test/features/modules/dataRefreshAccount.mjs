@@ -237,11 +237,21 @@ export const accountCases = ({ C, exec, as, openScreen, checkFamily, isApi, apiP
         assert.equal(typed, 'A');
         await undo('Book Types');
         assert.equal(await type(), '');
+        const runs = await ctx.rows(
+          `SELECT DISTINCT ON (operation_id) operation_id op, state FROM "data_repair_run"
+            WHERE tenant_id=$1 AND operation_id IN ('data-refresh-remarks','data-refresh-book-type')
+            ORDER BY operation_id, row_id DESC`,
+        );
+        assert.deepEqual(runs, [
+          { op: 'data-refresh-book-type', state: 'undone' },
+          { op: 'data-refresh-remarks', state: 'undone' },
+        ]);
         return {
           observation:
             'Remarks wrote the narration of the voucher that had none in the ledger, Book Types gave the book the type A, and each undo put the earlier state back',
           expected: { remark: 'DRF narration', type: 'A' },
           database: { written, typed },
+          downstream: { runs },
         };
       } finally {
         await cleanup();

@@ -12,7 +12,10 @@ const C = (id, group, kind, source, run) => ({
   kind,
   source,
   applicable: true,
-  requiredEvidence: ['browser', 'expected', 'database'],
+  requiredEvidence:
+    kind === 'mutation'
+      ? ['browser', 'expected', 'database', 'downstream']
+      : ['browser', 'expected', 'database'],
   run,
 });
 const OTHER = { code: '77', name: 'BOX E2E COMPANY' };
@@ -175,6 +178,7 @@ export const companyBoxCases = [
     'mutation',
     'MS_COMPANY.cs:6063-6072 CLEAR_DATA after the save: an empty form with the next code, the cursor in Co Name (:5704)',
     async (ctx) => {
+      const before = await identity(ctx);
       const { page } = await ctx.session();
       await openForm(page);
       const next = await page.locator('#company-code').inputValue();
@@ -186,11 +190,19 @@ export const companyBoxCases = [
       assert.equal(await page.locator('#company-code').inputValue(), next);
       assert.equal(await value(page, 'Co Name'), '');
       const database = await identity(ctx);
+      assert.deepEqual(
+        database.map((r) => [r.row.CO_CODE, r.row.CO_NAME]),
+        before.map((r) => [r.row.CO_CODE, r.row.CO_NAME]),
+      );
+      // The empty form is a new one: the saved company opens again with what it had.
+      await openFirst(page);
+      const reopened = await value(page, 'Co Name');
+      assert.equal(reopened, before.find((r) => r.row.CO_CODE === '01').row.CO_NAME);
       return {
         observation: `empty form, code ${next}`,
         expected: 'a new company',
         database,
-        downstream: { nextCode: next, form: 'empty' },
+        downstream: { reopened },
       };
     },
   ),
