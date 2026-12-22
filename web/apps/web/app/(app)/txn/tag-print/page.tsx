@@ -7,6 +7,8 @@ import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEsca
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import { ActionBar } from '../../../../components/ActionBar';
+import { LabelPrinterSetup } from '../../../../components/LabelPrinterSetup';
+import { labelSheetUrl, readLabelPrinter } from '../../../../lib/labelPrinter';
 import type { HelpColumn } from '../../../../lib/msHelp';
 
 /**
@@ -29,6 +31,9 @@ import type { HelpColumn } from '../../../../lib/msHelp';
  * Print file Name holds the empty item first (:4936) and, with no file marked, stays empty (:4954); Print sends the chosen
  * file and the sheet follows that file's layout (QrPrint10, BarPrint10, BarPrint13, GhatTagPrnt; :5209); Set says
  * "Tag Print Report Default Set" (:5653).
+ *
+ * Below the desktop's controls, Label printer setup (web addition): this browser's label position, printer dpi and a Test
+ * Label.
  *
  * Deliberate differences: Print shows the web's HTML label sheet (one layout per Crystal label file, the SubTagPrint lines
  * from BAR_DETL's BAR_IDTL) and the QR picture is generated into it; a
@@ -617,7 +622,7 @@ export default function TagPrintPage() {
       file,
       tags,
     });
-    openDocument(`/api/stock/tag-print-screen/labels?file=${encodeURIComponent(file)}`);
+    openDocument(labelSheetUrl(file, readLabelPrinter()));
   }
   /** BtnPrint_Click (:5122-5226). */
   async function print() {
@@ -1040,6 +1045,7 @@ export default function TagPrintPage() {
         }}
         onExit={closeScreen}
       />
+      <LabelPrinterSetup file={file} canPrint={rights?.canPrint ?? false} />
       <FormKeyHints actions={formKeys} />
     </div>
   );

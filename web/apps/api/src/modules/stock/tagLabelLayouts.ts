@@ -23,7 +23,7 @@ export type TagLabelField =
   | 'grCode' // {ITEM_MAST.GR_CODE}
   | 'barcode' // {@TagNo} '*'+TAG_NO+'*' in the "Free 3 of 9 Extended" font
   | 'qr' // the QR picture (BlobFieldObject)
-  | 'sub'; // the SubTagPrint.rpt sub-report, one 150-twip line per BAR_IDTL row, Arial 6
+  | 'sub'; // the SubTagPrint.rpt sub-report, one 172-twip line per BAR_IDTL row, Arial 6
 
 export interface TagLabelObject {
   field: TagLabelField;
@@ -41,6 +41,8 @@ export interface TagLabelObject {
 export interface TagLabelLayout {
   /** Detail section height: one label. */
   height: number;
+  /** The record sort of the file (`<SortFields>`, ascending), whatever order the rows were staged in. */
+  sort: ReadonlyArray<'SR_NO' | 'TAG_NO'>;
   /** PageMargins top, right, bottom, left (twips). */
   margins: [number, number, number, number];
   objects: TagLabelObject[];
@@ -70,11 +72,13 @@ const BAR10: TagLabelObject[] = [
 ];
 
 export const TAG_LABEL_LAYOUTS: Record<string, TagLabelLayout> = {
-  BarPrint10: { height: 780, margins: [475, 2304, 6768, 3168], objects: BAR10 },
-  GhatTagPrnt: { height: 780, margins: [475, 2304, 6768, 3168], objects: BAR10 },
+  BarPrint10: { height: 780, sort: ['TAG_NO'], margins: [475, 2304, 6768, 3168], objects: BAR10 },
+  GhatTagPrnt: { height: 780, sort: ['TAG_NO'], margins: [475, 2304, 6768, 3168], objects: BAR10 },
   // BarPrint13.xml (Detail 630 twips): no sub-report, no labour or karigar line; the L. line and the shop name.
   BarPrint13: {
     height: 630,
+    // BarPrint13.xml:201-202: SR_NO, then TAG_NO.
+    sort: ['SR_NO', 'TAG_NO'],
     margins: [101, 2304, 6768, 2448],
     objects: [
       {
@@ -127,6 +131,7 @@ export const TAG_LABEL_LAYOUTS: Record<string, TagLabelLayout> = {
   // QrPrint10.xml (Detail 998 twips): the QR picture instead of the barcode.
   QrPrint10: {
     height: 998,
+    sort: ['TAG_NO'],
     margins: [475, 2304, 6768, 3168],
     objects: [
       { field: 'tagNo', top: 25, left: 55, width: 960, height: 226, size: 9, bold: true },
@@ -152,8 +157,16 @@ export const TAG_LABEL_LAYOUTS: Record<string, TagLabelLayout> = {
   },
 };
 
-/** SubTagPrint.rpt's detail line: 150 twips high, Arial 6 (BarPrint10.xml:127-133). */
-export const SUB_LINE_TWIPS = 150;
+/**
+ * SubTagPrint.rpt's Detail section: 172 twips a line (BarPrint10.xml:127, GhatTagPrnt.xml:128, QrPrint10.xml:145), its
+ * one field `@OtherDetl` 720 twips wide and 150 high, Arial 6 (BarPrint10.xml:133). The sub-report object can grow
+ * (EnableCanGrow="True"), so every line prints and a label with more lines than it has room for gets taller.
+ */
+export const SUB_LINE_TWIPS = 172;
+export const SUB_FIELD_TWIPS = 720;
 
 /** Twips to CSS points. */
 export const pt = (twips: number): string => `${twips / 20}pt`;
+
+/** A4 in twips, as the files' PageContent plus margins add up (475 + 9,596 + 6,768 = 16,839). */
+export const PAGE_HEIGHT_TWIPS = 16839;

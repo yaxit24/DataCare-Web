@@ -88,6 +88,7 @@ import {
   deleteMaster,
   listMaster,
   importMaster,
+  UnknownColumnsError,
   ValidationError,
   DedicatedWriterError,
   DuplicateKeyError,
@@ -541,6 +542,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     try {
       await authorizeForm(prisma, {
         tenantId: scope.tenantId,
+        coCode: scope.coCode,
         lcCode: scope.lcCode,
         principal,
         form,
@@ -626,6 +628,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         try {
           await authorizeForm(prisma, {
             tenantId: s.tenantId,
+            coCode: s.coCode,
             lcCode: s.lcCode,
             principal,
             form,
@@ -838,7 +841,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     const principal = principalOf(req);
     const allowedForms = await resolveAllowedForms(
       prisma,
-      { tenantId: s.tenantId, lcCode: s.lcCode },
+      { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode },
       s.sub,
       principal.isAdmin,
     );
@@ -872,7 +875,11 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       allowedForms,
       formActions: principal.isAdmin
         ? null
-        : await resolveFormActions(prisma, { tenantId: s.tenantId, lcCode: s.lcCode }, s.sub),
+        : await resolveFormActions(
+            prisma,
+            { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode },
+            s.sub,
+          ),
       edition: editionDescriptor(opts.edition),
     };
   });
@@ -1064,6 +1071,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
             try {
               await authorizeForm(prisma, {
                 tenantId: scope.tenantId,
+                coCode: scope.coCode,
                 lcCode: scope.lcCode!,
                 principal: principalOf(req),
                 form: 'Masters/Styles / Columns',
@@ -1112,6 +1120,8 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
           return reply.code(e.statusCode).send({ error: e.code, message: e.message });
         if (e instanceof DedicatedWriterError)
           return reply.code(400).send({ error: e.code, message: e.message });
+        if (e instanceof UnknownColumnsError)
+          return reply.code(400).send({ error: 'unknown-columns', columns: e.columns });
         if (e instanceof ValidationError)
           return reply.code(400).send({ error: 'missing-required', missing: e.missing });
         if (e instanceof DuplicateKeyError)
@@ -1144,6 +1154,8 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
           return reply.code(e.statusCode).send({ error: e.code, message: e.message });
         if (e instanceof DedicatedWriterError)
           return reply.code(400).send({ error: e.code, message: e.message });
+        if (e instanceof UnknownColumnsError)
+          return reply.code(400).send({ error: 'unknown-columns', columns: e.columns });
         if (e instanceof ValidationError)
           return reply.code(400).send({ error: 'missing-required', missing: e.missing });
         if (e instanceof NotFoundError) return reply.code(404).send({ error: 'not-found' });
