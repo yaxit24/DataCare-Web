@@ -247,7 +247,9 @@ async function openDetails(page) {
   if (!(await summary.locator('..').evaluate((element) => element.open))) await summary.click();
 }
 /** U02: the recent-orders list is shown on demand (a toggle under the form); open it before reading a row. */
+/** The order just saved prints over the form (:9634-9640); the operator closes it before using the list under it. */
 async function openRecentOrders(page) {
+  await page.getByTestId('sales-order-saved-close').click();
   const list = page.locator('details.panel', {
     has: page.getByRole('heading', { name: 'Recent Sales Orders' }),
   });
