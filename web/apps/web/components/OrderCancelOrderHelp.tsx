@@ -323,6 +323,12 @@ export function OrderCancelTagGrid({
       el?.select();
     });
   const focusTag = (i: number) => focusCell(i, 'tag');
+  const forgetTyped = (i: number) =>
+    setTyped((t) => {
+      const rest = { ...t };
+      delete rest[i];
+      return rest;
+    });
   /** Cells typed into a row; the entry row becomes a row of the voucher once it holds something. */
   const patch = (i: number, cells: (row: OrderTag) => Partial<OrderTag>) =>
     onChange((ts) => {
@@ -372,11 +378,7 @@ export function OrderCancelTagGrid({
     );
     // The entry row stays out of the saved list until it holds an order line.
     onChange(next.filter((r, j) => j < next.length - 1 || !isBlankTag(r)));
-    setTyped((t) => {
-      const rest = { ...t };
-      delete rest[i];
-      return rest;
-    });
+    forgetTyped(i);
     setHelp(null);
     focusTag(i + 1);
   }
@@ -390,7 +392,7 @@ export function OrderCancelTagGrid({
       if (isBlankTag(row) && i === rows.length - 1) return;
       if (!window.confirm('This Row Record will Removed permantley ?')) return;
       onChange((ts) => ts.map((t, j) => (j === i ? blankTag(t.srNo) : t)));
-      setTyped((t) => ({ ...t, [i]: '' }));
+      forgetTyped(i);
       onMessage('Please Save This Voucher Then Effect....');
       return;
     }
@@ -481,11 +483,12 @@ export function OrderCancelTagGrid({
                   style={{ width: 110 }}
                   onChange={(e) => setTyped((m) => ({ ...m, [i]: e.target.value.toUpperCase() }))}
                   // A tag typed on a row without an order line goes to the server, which asks for the help's pick.
-                  onBlur={() =>
-                    typed[i] !== undefined &&
-                    !isLinked(t) &&
-                    patch(i, () => ({ tagNo: typed[i]!.trim() }))
-                  }
+                  // Beside an order line the text gives way to the tag Save will write.
+                  onBlur={() => {
+                    if (typed[i] === undefined) return;
+                    if (!isLinked(t)) patch(i, () => ({ tagNo: typed[i]!.trim() }));
+                    forgetTyped(i);
+                  }}
                 />
               </td>
               <td {...cell(i, 'ord')}>

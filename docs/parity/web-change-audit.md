@@ -104,7 +104,7 @@ Packages OW1 to OW3 need the owner's answer before anything is built.
 |---|---|---:|---|---|
 | W1 | Money, tax and tenders | 8 | 8 / 0 / 0 | PUR-177; SOR-140, 152; SRT-106, 130, 182, 220; WHS-018 |
 | W2 | Vouchers the operator cannot save, and stock | 6 | 6 / 0 / 0 | ART-042; IOP-032; POP-043; SRT-097, 170; SAL-059 |
-| W3 | Order Cancel: cells that can be typed | 2 | 2 / 0 / 0 | ORC-017, 032 |
+| W3 | Order Cancel: cells that can be typed (done, with ORC-041 of W4) | 2 | 2 / 0 / 0 | ORC-017, 032 |
 | W4 | Values the web refuses and the desktop saves | 25 | 11 / 14 / 0 | BPY-075, 076, 066; BRC-073, 074, 064; CPY-065, 056; CRC-068, 058; CON-055, 046; FJV-052, 050; SAL-549; WHS-223, 261; AIS-059; DRT-021, 028; ORC-041; STA-037, 038; TCN-053, 055 |
 | W5 | Cash and Bank form | 16 | 0 / 16 / 0 | BPY-002, 003, 036, 063; BRC-002, 003, 035, 061; CPY-002, 003, 036, 053; CRC-002, 003, 036, 055 |
 | W6 | Voucher number, Day box and Employee as User | 20 | 0 / 13 / 7 | BPY-005, 017, 014; BRC-005, 017, 014; CPY-005, 017, 014; CRC-005, 017, 014; CON-003, 009; FJV-003, 009; PRT-226; PUR-005; SAL-032; TCN-013 |
@@ -548,13 +548,13 @@ for D rows; the ledger row has the sources of the others.
 | ID | Class | Reason | Desktop | Web | Effect | Size | Package |
 |---|---|---|---|---|---|---|---|
 | ORC-006 | N | Not reachable: the box only files a request (`UT_USER_REQUEST.cs:382-398`), and only the Enterprise menu lists and grants requests (`MDI_FORM.cs:11249-11254`, `RP_REMINDER.cs:4488`). In Lite a filed request can never have an effect. | | | | | |
-| ORC-017 | D | Desktop lets AcCode, Ac Name, OrdAmt, PaidAmt and Paid Ac Name be typed over and saves them (`TR_SL_ORD_ADJ.cs:2286-2360`, `:3526-3541`). Web only stops there. | `TR_SL_ORD_ADJ.cs:2286-2360` | `apps/web/components/OrderCancelGridRow.tsx:60-75` | 1 | M | W3 |
+| ORC-017 | D | **Done (WP-W3).** The desktop does not keep a typed PaidAmt or Paid Ac Name (`:2385`, `:2447`, `:3553`), and neither does the web. As audited: Desktop lets AcCode, Ac Name, OrdAmt, PaidAmt and Paid Ac Name be typed over and saves them (`TR_SL_ORD_ADJ.cs:2286-2360`, `:3526-3541`). Web only stops there. | `TR_SL_ORD_ADJ.cs:2286-2360` | `apps/web/components/OrderCancelGridRow.tsx:60-75` | 1 | M | W3 |
 | ORC-026 | C | The desktop has no key to take an order row off. Ctrl+D does it on the web after the usual question; the other keys are unchanged. | | | | | |
 | ORC-029 | B | Desktop fills the tags of the second order from row 1 again (`TR_SL_ORD_ADJ.cs:2587-2611`), over those of the first: its tags stay held and out of stock. | | | | | |
-| ORC-032 | D | Desktop lets item, counter, design, pieces, weights and Mrp of a tag row be typed, with help (`TR_SL_ORD_ADJ.cs:2047-2107`), and saves a row without a tag as loose stock (`:3598`, `:3617-3619`). Web lets only TagNo be typed, so loose goods of an order cannot be given back. | `TR_SL_ORD_ADJ.cs:2047-2107` | `apps/web/components/OrderCancelOrderHelp.tsx:327-336` | 1 | M | W3 |
+| ORC-032 | D | **Done (WP-W3).** The last sentence was wrong: a loose row changes no stock on the desktop either (`Ac_Stock.cs:597-607`), because an order line without a tag never left it (`TR_SALE_ORD.cs:9267-9287`). As audited: Desktop lets item, counter, design, pieces, weights and Mrp of a tag row be typed, with help (`TR_SL_ORD_ADJ.cs:2047-2107`), and saves a row without a tag as loose stock (`:3598`, `:3617-3619`). Web lets only TagNo be typed, so loose goods of an order cannot be given back. | `TR_SL_ORD_ADJ.cs:2047-2107` | `apps/web/components/OrderCancelOrderHelp.tsx:327-336` | 1 | M | W3 |
 | ORC-034 | A | The PC licence (`MsSoftNoUse`, trial date) belongs to one Windows PC. The owner also decided not to port the refusals (D5, LITE-FINISH-PLAN section 3). | | | | | |
 | ORC-039 | B | The desktop compares only the date now on the form with the Lock Date, so a voucher can be moved out of a locked period: the figures of a closed period change without a trace. | | | | | |
-| ORC-041 | D | Desktop save (`TR_SL_ORD_ADJ.cs:3568`) stores the code as typed; the web refuses the save. No loss could be named: the name is only looked up for display. It would be settled by an employee report that drops such a voucher. | `TR_SL_ORD_ADJ.cs:3568` | `apps/api/src/modules/finance/lifecycle.ts:68` | 2 | S | W4 |
+| ORC-041 | D | **Done (WP-W3).** No report drops such a voucher. As audited: Desktop save (`TR_SL_ORD_ADJ.cs:3568`) stores the code as typed; the web refuses the save. No loss could be named: the name is only looked up for display. It would be settled by an employee report that drops such a voucher. | `TR_SL_ORD_ADJ.cs:3568` | `apps/api/src/modules/finance/lifecycle.ts:68` | 2 | S | W4 |
 | ORC-046 | N | Not reachable: `RE_TRFR` is read only by the branch transfer, which has no Lite menu. | | | | | |
 | ORC-053 | B | Desktop overwrites the order line of a reopened tag row with the letter E (`TR_SL_ORD_ADJ.cs:3372`), so the next save finds order line 0 (`:3643`) and the order stays open for a released tag. | | | | | |
 
