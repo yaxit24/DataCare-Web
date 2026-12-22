@@ -276,7 +276,9 @@ export const purchaseReturnFormCases = (C, setup) => {
           menu.getByRole('button', { name: 'Print', exact: true }).click(),
         ]);
         assert.match(printed.url(), /copies=OD/);
-        const html = await printed.text();
+        // The page read this answer as a blob, so the case reads the same address again.
+        const html = await (await page.request.get(printed.url())).text();
+        assert.match(html, /ORIGINAL FOR RECIPIENT/i);
         assert.match(html, /DUPLICATE/i);
         await ctx.shot(page, 'purchase-return-keys');
         return {

@@ -336,6 +336,15 @@ describe('a tag picked on Purchase Rtn (TR_KR_ISU.cs:3405-3465)', () => {
       '7000.00',
     );
   });
+  it('PRT-080: a web purchase marker P or A is not a rate type; the item decides (TR_PURC.cs:10208, :13010)', () => {
+    const marked = (RATE_TYPE: string, ITEM_RATE_TYPE: string) =>
+      type(pickTag(blank(), { ...tag, RATE_TYPE, ITEM_RATE_TYPE }, settings), 'rate', '1500');
+    // Fine 9.25 x 1500; the same per 10 g; one piece x 1500 only for an item priced per piece.
+    expect(marked('P', 'G')).toMatchObject({ rateType: 'G', metalAmount: '13875.00' });
+    expect(marked('A', '1')).toMatchObject({ rateType: '1', metalAmount: '1388.00' });
+    expect(marked('P', 'P').rateType).toBe('P');
+    expect(marked('K', 'G').rateType).toBe('K');
+  });
   it('PRT-078, 094: a new touch moves the fine, a new L Rate the labour', () => {
     const line = pickTag(blank(), tag, settings);
     // (10 + 0.2) x 91% = 9.282; gross 10.5 x 120 = 1,260.

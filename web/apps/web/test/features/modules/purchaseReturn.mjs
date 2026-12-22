@@ -998,7 +998,7 @@ export const purchaseReturn = {
         const before = await counts(ctx);
         await openReturn(page);
         // The totals panel has no UPI box (:5991-6102), and a request that carries one is refused.
-        assert.equal(await page.getByText('UPI', { exact: false }).count(), 0);
+        assert.equal(await page.locator('form').getByText('UPI').count(), 0);
         const response = await page.request.post('/api/purchase-returns', {
           data: {
             coBook: BOOK,

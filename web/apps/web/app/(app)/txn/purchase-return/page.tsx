@@ -269,6 +269,7 @@ export default function PurchaseReturnPage() {
     }
     if (next.isNext(requested.trim())) return true; // Load on the book's next number is the new entry (B38)
     setErr('');
+    setNote('');
     setBusy(true);
     try {
       const view = await get<any>(

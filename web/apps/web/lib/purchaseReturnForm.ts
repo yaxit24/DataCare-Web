@@ -325,6 +325,18 @@ export function tagPickLabour(tag: Record<string, unknown>): {
  * A tag picked on the row (:3405-3465): the karigar weights, touch, fine, labour and other amount, the tag's own rate and
  * item type, and ItAmt from KR_COST, else ITM_MRP, when the tag has an MRP, else from ITM_AMT. The rate stays empty.
  */
+/**
+ * The RATE_TYPE of a tag pick (TR_KR_ISU.cs:3462). The desktop's tag carries its item's rate type (TR_PURC.cs:10208,
+ * :13010); a tag of a web purchase carries that writer's marker instead, A for a typed amount and P for any other. Those
+ * two are read from the item, so a gram tag is never priced per piece.
+ */
+export function tagRateType(tag: Record<string, unknown>): string {
+  const own = text(tag.RATE_TYPE);
+  return (own === 'P' || own === 'A') && tag.ITEM_RATE_TYPE !== undefined
+    ? text(tag.ITEM_RATE_TYPE)
+    : own;
+}
+
 export function pickTag(
   line: Line,
   tag: Record<string, unknown>,
@@ -355,7 +367,7 @@ export function pickTag(
     lType: text(tag.LBR_TYPE).slice(0, 1),
     ...tagPickLabour(tag),
     otherAmount: fixed('otherAmount', tag.KR_OTH_AMT),
-    rateType: text(tag.RATE_TYPE),
+    rateType: tagRateType(tag),
     metal: text(tag.IT_TYPE),
     shadow: {
       ...current.shadow,
