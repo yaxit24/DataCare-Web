@@ -1,3 +1,4 @@
+import { approvalOfYearSql } from '../../shared/carriedOpenRows.js';
 import type { ApprovalMode } from './approvalLayouts.js';
 import { APPROVAL_BOOK_FAMILIES, APPROVAL_RESOLVED_STATUSES } from './approvalLayouts.js';
 import type { SqlQuery } from './salesQuery.js';
@@ -65,8 +66,9 @@ export function buildApprovalQuery(args: ApprovalQueryArgs): SqlQuery {
 
   // tLcCode starts as the session location and is locked outside head office (RP_ALL.cs:6660-6671).
   if (args.scope.lcCode) where.push(`a."LC_CODE"::text=${bind(args.scope.lcCode)}`);
-  // D4: the one-database web keeps the session-year scope that the desktop gets from its per-year database.
-  if (args.scope.coYear) where.push(`a."CO_YEAR"::text=${bind(args.scope.coYear)}`);
+  // The desktop asks no year (RP_ALL.cs:8152): its database holds the year's lines and those of earlier years still out,
+  // which Balance Transfer copies with their old CO_YEAR (BtmSchm.cs:3963-3969). D4's per-year scope, with the carry.
+  if (args.scope.coYear) where.push(approvalOfYearSql('a', bind(args.scope.coYear)));
 
   // Every approval button requires APR ISU (RP_ALL.cs:8153, 8228, 8303); the provisioned legacy family is
   // accepted as an explicit, recorded compatibility (D6), not as a desktop rule.
