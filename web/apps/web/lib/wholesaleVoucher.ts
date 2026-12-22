@@ -20,7 +20,9 @@ import {
   toIsoDate,
   wholesaleBand,
   wholesaleGridTotals,
+  wholesaleGrossFromPieces,
   wholesaleIssueLine,
+  wholesaleLessWeight,
   wholesaleReceiveLine,
   type SettlementResult,
   type WholesaleBand,
@@ -29,6 +31,7 @@ import {
   type WholesaleLineResult,
   type WholesaleLineSettings,
 } from '@datacare/core';
+import { settleAnchor, type SettleAnchor } from './wholesaleSettle';
 import { companyFlag, companySetting, type CompanySettingValues } from './companySettings';
 
 export type WholesaleWorkflow = 'wholesale-sale' | 'rate-cut' | 'wholesale-quotation' | 'tour-sale';
@@ -171,6 +174,27 @@ export interface VoucherLine {
   krTouch: string;
   krWestPct: string;
   krFine: string;
+  /** Col 14 PsWt: not saved; Pcs × PsWt is the GrWt (:9156-9160). Col 13 BagTot is not saved either; it only leaves NetWt. */
+  pieceWt: string;
+  bagTot: string;
+  fixWestPct: string;
+  /** Cols 7, 8 and 88: filled by the tag, saved with the row (TR_WH_SALE.cs:13076-13100). */
+  itemStyle: string;
+  itemColor: string;
+  designImgId: string;
+  /** HuId 2-4 with their weights, as the tag or the stored line brought them. */
+  hallmarkId2: string;
+  hallmarkId2Wt: string;
+  hallmarkId3: string;
+  hallmarkId3Wt: string;
+  hallmarkId4: string;
+  hallmarkId4Wt: string;
+  /** Col 96: the item whose master values the row holds; the same code entered again fills nothing (:11092-11096). */
+  pickedItCode: string;
+  /** Somebody changed the rows in the panel. A tag's own rows are only shown until then: the save reads them itself. */
+  detailsTyped: boolean;
+  /** A new row nobody has typed in; it may already hold the columns the company repeats (COL_RPT, :8375-8390). */
+  spare?: boolean;
 }
 
 /** One `MSG_IDTL` row as typed (strings, so a blank stays distinguishable from 0). */
@@ -246,11 +270,12 @@ export type LineField = Exclude<
   | 'detailsCopied'
   | 'oldSrNo'
   | 'krNetWt'
-  | 'bagWt'
-  | 'lbrPrc'
   | 'krTouch'
   | 'krWestPct'
   | 'krFine'
+  | 'pickedItCode'
+  | 'detailsTyped'
+  | 'spare'
 >;
 
 export const blankLine = (): VoucherLine => ({
@@ -316,6 +341,20 @@ export const blankLine = (): VoucherLine => ({
   krTouch: '',
   krWestPct: '',
   krFine: '',
+  pieceWt: '',
+  bagTot: '',
+  fixWestPct: '',
+  itemStyle: '',
+  itemColor: '',
+  designImgId: '',
+  hallmarkId2: '',
+  hallmarkId2Wt: '',
+  hallmarkId3: '',
+  hallmarkId3Wt: '',
+  hallmarkId4: '',
+  hallmarkId4Wt: '',
+  pickedItCode: '',
+  detailsTyped: false,
 });
 
 export interface VoucherHeader {
@@ -330,6 +369,8 @@ export interface VoucherHeader {
   city: string;
   empCode: string;
   vchDesc: string;
+  /** `nCrDays`: the party's AC_CR_DAYS on a new voucher (TR_WH_SALE.cs:14623), then as typed. */
+  crDays: string;
   /** `cboItemTyp` Gold / Silver (the header IT_TYPE). */
   itType: 'G' | 'S';
   /** `nFineRate`, `nConvRate`, `nConvPrc`: the rate the fine is cut at. */
@@ -353,8 +394,9 @@ export interface VoucherHeader {
   ksrFineCr: string;
 }
 
-/** One column of the settlement band: rows Cheque, Card, Cash and Kasar. */
+/** One column of the settlement band: rows Cheque, Card, Order (information only, SL/PR_ADV_AMT), Cash and Kasar. */
 export interface VoucherTender {
+  advance: string;
   cheque: string;
   card: string;
   cash: string;
@@ -362,6 +404,10 @@ export interface VoucherTender {
 }
 
 export interface VoucherState {
+  /** The rate-cut boxes as last entered or loaded (lib/wholesaleSettle.ts). */
+  settle: SettleAnchor;
+  /** The saved voucher's own time, for the balance before it; '' on a new voucher. */
+  vchTime: string;
   header: VoucherHeader;
   issued: VoucherLine[];
   received: VoucherLine[];
@@ -383,36 +429,47 @@ export function todayLocal(now = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-const blankTender = (): VoucherTender => ({ cheque: '', card: '', cash: '', kasar: '' });
+const blankTender = (): VoucherTender => ({
+  cheque: '',
+  card: '',
+  advance: '',
+  cash: '',
+  kasar: '',
+});
+
+const blankHeader = (vchDate: string): VoucherHeader => ({
+  vchDate,
+  billNo: '',
+  acCode: '',
+  acName: '',
+  mobile: '',
+  add1: '',
+  add2: '',
+  add3: '',
+  city: '',
+  // The Employee a new voucher proposes comes from the entry helps (B219), as the desktop's CLEAR_DATA fills
+  // tEmpCode from the company settings (TR_WH_SALE.cs:12013-12020, :12146-12150).
+  empCode: '',
+  vchDesc: '',
+  crDays: '',
+  itType: 'G',
+  fineRate: '',
+  convRate: '',
+  // Conv % "99.50" is the desktop's own default for every new voucher (TR_WH_SALE.cs:12013).
+  convPct: '99.50',
+  westPct: '',
+  settleDrAmt: '',
+  settleCrAmt: '',
+  settleDrFine: '',
+  settleCrFine: '',
+  ksrFineDr: '',
+  ksrFineCr: '',
+});
 
 export const blankVoucher = (vchDate = todayLocal()): VoucherState => ({
-  header: {
-    vchDate,
-    billNo: '',
-    acCode: '',
-    acName: '',
-    mobile: '',
-    add1: '',
-    add2: '',
-    add3: '',
-    city: '',
-    // The Employee a new voucher proposes comes from the entry helps (B219), as the desktop's CLEAR_DATA fills
-    // tEmpCode from the company settings (TR_WH_SALE.cs:12013-12020, :12146-12150).
-    empCode: '',
-    vchDesc: '',
-    itType: 'G',
-    fineRate: '',
-    convRate: '',
-    // Conv % "99.50" is the desktop's own default for every new voucher (TR_WH_SALE.cs:12013).
-    convPct: '99.50',
-    westPct: '',
-    settleDrAmt: '',
-    settleCrAmt: '',
-    settleDrFine: '',
-    settleCrFine: '',
-    ksrFineDr: '',
-    ksrFineCr: '',
-  },
+  header: blankHeader(vchDate),
+  settle: settleAnchor(blankHeader(vchDate)),
+  vchTime: '',
   issued: [blankLine()],
   received: [blankLine()],
   receivedTender: blankTender(),
@@ -466,11 +523,11 @@ export function fineRateCaption(ratePar: WholesaleSettings['ratePar']): string {
 // CELL CASCADES (the desktop recomputes a dependent cell when its source changes)
 // ────────────────────────────────────────────────────────────────────────────
 
-const n = (value: string | undefined): number => {
+export const n = (value: string | undefined): number => {
   const x = Number(String(value ?? '').trim() || 0);
   return Number.isFinite(x) ? x : 0;
 };
-const filled = (value: string | undefined): boolean => String(value ?? '').trim() !== '';
+export const filled = (value: string | undefined): boolean => String(value ?? '').trim() !== '';
 const digits3 = (x: number): string => String(round(x, 3));
 
 /**
@@ -487,6 +544,7 @@ export function fineKey(line: VoucherLine, side: 'issue' | 'receive'): string {
     line.ghtWt,
     line.touch,
     line.westPct,
+    side === 'issue' ? line.fixWestPct : '',
     side === 'issue' ? line.lessWt : line.lessTouch,
   ]
     .map((value) => String(value ?? '').trim())
@@ -498,18 +556,45 @@ export function fineKey(line: VoucherLine, side: 'issue' | 'receive'): string {
  * - gross or other weight → net = gross − other (`CommPassTotal` col 17, TR_WH_SALE.cs:9190; receive col 10);
  * - a ghat % replaces a typed ghat weight and the reverse (col 19 = col 17 × col 18 / 100);
  * - choosing a labour basis ends the company default;
+ * - Pcs × PsWt is the gross while both are filled (:9156-9160), and LTouch gives the issue row's LessWt (:9302-9306);
+ * - under a silver company (`bagInto`) BagWt × Pcs is the OthWt, or the BagTot where that column shows (:9196-9222);
  * - retyping a picked tag's number starts the line afresh, since its figures belonged to the old tag.
  */
-export function editLine(line: VoucherLine, field: LineField, value: string): VoucherLine {
+export function editLine(
+  line: VoucherLine,
+  field: LineField,
+  value: string,
+  row: { side: 'issue' | 'receive'; bagInto?: 'othWt' | 'bagTot' | null } = { side: 'issue' },
+): VoucherLine {
   if (field === 'tagNo' && line.explicit && value.trim() !== line.tagNo.trim()) {
     // The row keeps its col 62; the new tag brings its own stones (:10113-10148 replace the row's DtIdtl rows).
     return { ...blankLine(), tagNo: value, oldSrNo: line.oldSrNo };
   }
   const next: VoucherLine = { ...line, [field]: value };
-  if (field === 'grossWt') next.krNetWt = '';
-  if (field === 'grossWt' || field === 'othWt') {
+  delete next.spare;
+  const gross =
+    field === 'pcs' || field === 'pieceWt'
+      ? wholesaleGrossFromPieces(n(next.pcs), n(next.pieceWt))
+      : null;
+  if (gross != null) next.grossWt = digits3(gross);
+  const grossMoved = field === 'grossWt' || gross != null;
+  if (grossMoved) next.krNetWt = '';
+  const bag =
+    row.bagInto &&
+    (field === 'bagWt' || field === 'pcs' || grossMoved) &&
+    n(next.bagWt) !== 0 &&
+    n(next.grossWt) !== 0;
+  if (bag) next[row.bagInto!] = digits3(n(next.bagWt) * n(next.pcs));
+  const netMoved = grossMoved || bag || field === 'othWt';
+  if (netMoved) {
     next.netWt =
-      filled(next.grossWt) || filled(next.othWt) ? digits3(n(next.grossWt) - n(next.othWt)) : '';
+      filled(next.grossWt) || filled(next.othWt)
+        ? digits3(n(next.grossWt) - (n(next.othWt) + n(next.bagTot)))
+        : '';
+  }
+  if (row.side === 'issue' && (netMoved || ['netWt', 'lessTouch', 'lessWt'].includes(field))) {
+    const less = wholesaleLessWeight(n(next.netWt), n(next.lessTouch));
+    if (less != null && n(next.netWt) !== 0) next.lessWt = digits3(less);
   }
   if (field === 'ghtPct' && filled(value)) next.ghtWt = '';
   if (field === 'ghtWt' && filled(value)) next.ghtPct = '';
@@ -519,6 +604,7 @@ export function editLine(line: VoucherLine, field: LineField, value: string): Vo
 
 /** A row that carries something to post. Blank rows are the grid's spare lines and are not sent. */
 export function isActiveLine(line: VoucherLine): boolean {
+  if (line.spare) return false;
   if (filled(line.tagNo) || filled(line.itCode)) return true;
   return [line.pcs, line.grossWt, line.netWt, line.rate, line.lbrAmt, line.othAmt].some(
     (value) => n(value) !== 0,
@@ -529,15 +615,15 @@ export function isActiveLine(line: VoucherLine): boolean {
 // PICKS
 // ────────────────────────────────────────────────────────────────────────────
 
-type Row = Record<string, unknown>;
-const cell = (value: unknown): string => {
+export type Row = Record<string, unknown>;
+export const cell = (value: unknown): string => {
   if (value == null) return '';
   if (typeof value === 'number') return value === 0 ? '' : String(value);
   return String(value).trim();
 };
-const LABOUR_TYPES = new Set(['', 'G', 'N', 'K', 'P']);
-const RATE_TYPES = new Set(['G', '1', 'K', 'P']);
-const codeOf = (value: unknown): string =>
+export const LABOUR_TYPES = new Set(['', 'G', 'N', 'K', 'P']);
+export const RATE_TYPES = new Set(['G', '1', 'K', 'P']);
+export const codeOf = (value: unknown): string =>
   String(value ?? '')
     .trim()
     .toUpperCase();
@@ -595,6 +681,11 @@ export const ISSUE_HIDDEN_CELLS = {
   silverFine: 'SLVRFINE',
   convRate: 'CONRATE',
   convPct: 'CON%',
+  itemStyle: 'STYLE',
+  itemColor: 'COLOR',
+  bagWt: 'BAGWT',
+  fixWestPct: 'FIXWST%',
+  lbrPrc: 'LBR%',
   lbrType: 'LTYPE',
   lbrRate: 'LBRRATE',
   lbrAmt: 'LBRAMT',
@@ -614,9 +705,9 @@ export const ISSUE_KEPT_HIDDEN_CELLS = {
  * The cells an item amount depends on. The grid keeps ItAmt while ItRate is unchanged (col 83, TR_WH_SALE.cs:9641);
  * a change of weight or purity resets col 83 too (:9190-9310), and an Mrp prices the row afresh (:9823-9845).
  */
-export function itemAmountKey(line: VoucherLine): string {
+export function itemAmountKey(line: VoucherLine, side: 'issue' | 'receive' = 'issue'): string {
   return [
-    fineKey(line, 'issue'),
+    fineKey(line, side),
     line.pcs,
     line.rate,
     line.rateType,
@@ -667,105 +758,6 @@ export function withoutHiddenCells(
   return out;
 }
 
-/**
- * B265: the issue line of a picked tag under the company's hidden cells and CO_SET.SL_ROW_CHANGE (`rowChange`: it is 'Y').
- * - Not 'Y': the walked row (`withoutHiddenCells`).
- * - 'Y' on the last row (`last`): the desktop adds a row and moves the cursor to its TagNo (TR_WH_SALE.cs:11004-11021), so
- *   this one keeps the tag's cells; a row with an Mrp is still priced at it (:9823-9845).
- * - 'Y' on an earlier row: walked as with 'N'. The server walks no tag line of such a company, so the hidden Mrp is
- *   blanked here, with the item amount it priced held until the row is edited (col 83, :9641).
- */
-export function pickedTagLine(
-  line: VoucherLine,
-  walk: { hidden: ReadonlySet<string>; rowChange: boolean; last: boolean },
-  settings: WholesaleSettings,
-): VoucherLine {
-  if (walk.rowChange && walk.last) return withoutHiddenCells(line, new Set(), settings);
-  const walked = withoutHiddenCells(line, walk.hidden, settings);
-  const mrp = n(walked.mrp);
-  if (!walk.rowChange || !settings.line.mrpPricing || !walk.hidden.has('MRP') || mrp === 0)
-    return walked;
-  const out = { ...walked, mrp: '', storedItemAmount: String(mrp) };
-  return { ...out, storedItemAmountKey: itemAmountKey(out) };
-}
-
-/**
- * A tag chosen from `/lookup/available-tags` fills the row as TR_WH_SALE does (:10641-10736): weights, ghat %,
- * touch, wastage and the stored fine; counter, design, size, hallmark, karigar and product; labour basis, rate
- * and amount; other charges; item rate, rate type, MRP and cost (`KR_COST` → TagCost, col 58). The tag's labour
- * basis replaces the company default, blank included (Next23 034/4 saves ''). A non-zero header West %
- * (`nWestPrc`) overwrites the tag's own West % and the row's fine is the recomputed one — the desktop drops the
- * tag's stored fine there (:10686-10692, TR_TOUR_SALE.cs:8916-8926).
- */
-export function lineFromTag(
-  row: Row,
-  previous: VoucherLine = blankLine(),
-  headerWestPct = '',
-): VoucherLine {
-  const labourType = codeOf(row.LBR_TYPE);
-  const rateType = codeOf(row.RATE_TYPE);
-  const line: VoucherLine = {
-    ...blankLine(),
-    // Receive-side links and col 62 of the row the operator started are kept; everything else comes from the tag.
-    issueLcCode: previous.issueLcCode,
-    oldSrNo: previous.oldSrNo,
-    tagNo: cell(row.code ?? row.TAG_NO),
-    vchSrno: row.VCH_SRNO == null ? '' : String(row.VCH_SRNO),
-    itCode: cell(row.IT_CODE),
-    itemName: cell(row.IT_NAME),
-    tblCode: cell(row.TBL_CODE),
-    designNo: cell(row.DESIGN_NO),
-    itemSize: cell(row.ITM_SIZE),
-    hallmarkId: cell(row.HM_ID),
-    hallmarkIdWt: cell(row.HM_ID_WT),
-    karigarName: cell(row.KR_NAME),
-    prCode: cell(row.PR_CODE),
-    pcs: cell(row.ITM_PCS),
-    grossWt: cell(row.ITM_GWT),
-    othWt: cell(row.ITM_OTH_WT),
-    netWt: cell(row.ITM_NWT),
-    ghtPct: cell(row.ITM_GHT_PRC),
-    touch: cell(row.ITM_TOUCH),
-    westPct: cell(row.ITM_WEST_PRC),
-    // An unrecognised basis is left to the company's, as the server's tag defaults leave it.
-    lbrType: LABOUR_TYPES.has(labourType) ? labourType : '',
-    lbrTypeFromCompany: !LABOUR_TYPES.has(labourType),
-    lbrRate: cell(row.LBR_RATE),
-    lbrAmt: cell(row.LBR_AMT),
-    othAmt: cell(row.OTH_AMT),
-    rate: cell(row.ITM_RATE),
-    rateType: RATE_TYPES.has(rateType) ? rateType : '',
-    mrp: cell(row.ITM_MRP),
-    tagCost: cell(row.KR_COST),
-    explicit: true,
-  };
-  // A BAR_DETL tag carries its fine; a web-created tag (TAG_STOCK only) has none and is computed.
-  if (String(row.source ?? '') !== 'TAG_STOCK' && row.ITM_FINE != null) {
-    line.storedFine = String(row.ITM_FINE);
-    line.storedFineKey = fineKey(line, 'issue');
-  }
-  // A header West % that is not zero overwrites the tag's own and the stored fine no longer applies: the row's
-  // fine is the recomputed net × (touch + West %) / 100 (TR_WH_SALE.cs:10686-10692).
-  const headerWest = seededWestPct(headerWestPct);
-  if (headerWest) {
-    line.westPct = headerWest;
-    line.storedFine = '';
-    line.storedFineKey = '';
-  }
-  return line;
-}
-
-/** An item chosen from `/lookup/items` brings its name and rate type (TR_WH_SALE.cs:11109-11116). */
-export function lineWithItem(line: VoucherLine, row: Row): VoucherLine {
-  const rateType = codeOf(row.RATE_TYPE);
-  return {
-    ...line,
-    itCode: cell(row.code ?? row.IT_CODE),
-    itemName: cell(row.name ?? row.IT_NAME) || line.itemName,
-    rateType: RATE_TYPES.has(rateType) ? rateType : line.rateType,
-  };
-}
-
 // ────────────────────────────────────────────────────────────────────────────
 // PAYLOAD (the API's RateCutLine / RateCutInput)
 // ────────────────────────────────────────────────────────────────────────────
@@ -791,6 +783,12 @@ const TEXT_FIELDS = [
   'lotNo',
   'itemLot',
   'issueLcCode',
+  'itemStyle',
+  'itemColor',
+  'designImgId',
+  'hallmarkId2',
+  'hallmarkId3',
+  'hallmarkId4',
 ] as const;
 
 /** Numbers where 0 and "not given" mean the same to the grid arithmetic. */
@@ -820,17 +818,31 @@ const NUMBER_FIELDS = [
   'silverFine',
   'mcxRate',
   'adjustWt',
+  'fixWestPct',
+  'hallmarkId2Wt',
+  'hallmarkId3Wt',
+  'hallmarkId4Wt',
 ] as const;
 
-/** Fields the receive grid does not have (no tags, no hallmark fine, no counter/size/hallmark id/karigar). */
+/** Fields the receive grid does not have (no tags, no hallmark fine or id, no size, style, colour or karigar). */
 const ISSUE_ONLY = new Set<string>([
   'hallmarkFine',
   'hallmarkIdWt',
-  'tblCode',
   'itemSize',
   'hallmarkId',
   'karigarName',
   'tagGrossWt',
+  'itemStyle',
+  'itemColor',
+  'designImgId',
+  'fixWestPct',
+  'hallmarkId2',
+  'hallmarkId2Wt',
+  'hallmarkId3',
+  'hallmarkId3Wt',
+  'hallmarkId4',
+  'hallmarkId4Wt',
+  'lessWt',
 ]);
 
 /**
@@ -861,11 +873,7 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
   if (filled(line.storedFine) && line.storedFineKey === fineKey(line, side)) {
     out.fine = n(line.storedFine);
   }
-  if (
-    side === 'issue' &&
-    filled(line.storedItemAmount) &&
-    line.storedItemAmountKey === itemAmountKey(line)
-  ) {
+  if (filled(line.storedItemAmount) && line.storedItemAmountKey === itemAmountKey(line, side)) {
     (out as Record<string, unknown>).itemAmount = n(line.storedItemAmount);
   }
   if (!line.lbrTypeFromCompany) out.lbrType = line.lbrType.trim().toUpperCase();
@@ -875,6 +883,11 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
     if (tagNo && tagNo.toUpperCase() !== 'N') {
       out.tagNo = tagNo;
       if (filled(line.vchSrno) && n(line.vchSrno) !== 0) out.vchSrno = n(line.vchSrno);
+      // Rows typed over the tag's stones, none left included; a tag's own rows are the server's (wholesaleTagStones.ts).
+      if (line.detailsTyped)
+        (out as Record<string, unknown>).details = writtenDetailRows(line.details).map(
+          detailPayload,
+        );
     } else if (line.details.length > 0 || line.explicit) {
       // A reopened loose line always sends its rows (an empty list removes them): the server refuses silence.
       (out as Record<string, unknown>).details = writtenDetailRows(line.details).map(detailPayload);
@@ -890,6 +903,10 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
     for (const field of CARRIED_CELLS)
       if (filled(line[field])) (out as Record<string, unknown>)[field] = n(line[field]);
   }
+  // BagWt and Lbr% are typed cells of both grids (cols 11 and 33; 5 and 22).
+  for (const field of ['bagWt', 'lbrPrc'] as const)
+    if (filled(line[field])) (out as Record<string, unknown>)[field] = n(line[field]);
+    else if (line.explicit) (out as Record<string, unknown>)[field] = 0;
   if ([line.issueYear, line.issueBook, line.issueNo, line.issueSrno].some(filled)) {
     out.isuRef = {
       yrcd: line.issueYear.trim() || undefined,
@@ -901,8 +918,8 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
   return out;
 }
 
-/** B146: the issue cells only the Approval import and the reopen fill (cols 11, 33, 50, 51, 52). */
-const CARRIED_CELLS = ['bagWt', 'lbrPrc', 'krTouch', 'krWestPct', 'krFine'] as const;
+/** B146: the issue cells only the Approval import and the reopen fill (cols 50, 51, 52). */
+const CARRIED_CELLS = ['krTouch', 'krWestPct', 'krFine'] as const;
 
 const amount = (value: string): number | undefined => (filled(value) ? n(value) : undefined);
 
@@ -932,6 +949,10 @@ export function computeDetail(row: DetailRow) {
     itType: row.itType,
   });
 }
+
+/** The rows of a tagged line are the tag's own, already in the line's figures: they roll nothing into it. */
+const showsTagStones = (line: VoucherLine): boolean =>
+  !['', 'N'].includes(line.tagNo.trim().toUpperCase()) && !line.detailsTyped;
 
 /** The rows the save will keep: pieces, weight, tag weight or net amount non-zero (:13175-13190). */
 export const writtenDetailRows = (rows: DetailRow[]): DetailRow[] =>
@@ -1004,6 +1025,7 @@ export function voucherPayload(
     cash: amount(t.cash),
     chq: amount(t.cheque),
     card: amount(t.card),
+    advance: amount(t.advance),
     kasar: amount(t.kasar),
   });
   return {
@@ -1021,6 +1043,7 @@ export function voucherPayload(
     city: text(h.city),
     empCode: text(h.empCode),
     vchDesc: text(h.vchDesc),
+    crDays: amount(h.crDays),
     itType: h.itType,
     fineRate: amount(h.fineRate),
     convRate: amount(h.convRate),
@@ -1066,6 +1089,7 @@ export function lineInput(payload: LinePayload, settings: WholesaleSettings): Wh
     ghtWt: optional(p.ghtWt),
     touch: optional(p.touch),
     westPct: optional(p.westPct),
+    fixWestPct: optional(p.fixWestPct),
     lessWt: optional(p.lessWt),
     hallmarkFine: optional(p.hallmarkFine),
     lessTouch: optional(p.lessTouch),
@@ -1103,7 +1127,10 @@ export function previewGrid(
     const payload: Record<string, unknown> = { ...linePayload(line, side) };
     // The detail rows roll into the line as the server does: OthWt (col 16), NetWt (17) and OthAmt (37). Copied
     // rows came with the line's own figures and roll nothing (B144).
-    const rows = side === 'issue' && !line.detailsCopied ? writtenDetailRows(line.details) : [];
+    const rows =
+      side === 'issue' && !line.detailsCopied && !showsTagStones(line)
+        ? writtenDetailRows(line.details)
+        : [];
     if (rows.length) {
       const up = rollupWholesaleDetails(rows.map(computeDetail), n(line.grossWt));
       if (up.othWt != null) Object.assign(payload, { othWt: up.othWt, netWt: up.netWt });
@@ -1174,6 +1201,8 @@ export interface SavedVoucher {
   city?: string;
   empCode?: string;
   vchDesc?: string;
+  crDays?: number;
+  vchTime?: string;
   itType?: string;
   fineRate?: number;
   convRate?: number;
@@ -1256,6 +1285,17 @@ export function lineFromSaved(row: Row, side: 'issue' | 'receive'): VoucherLine 
     westPct: cell(row.westPct),
     lessTouch: cell(row.lessTouch),
     lessWt: cell(row.lessWt),
+    fixWestPct: cell(row.fixWestPct),
+    itemStyle: cell(row.itemStyle),
+    itemColor: cell(row.itemColor),
+    designImgId: cell(row.designImgId),
+    hallmarkId2: cell(row.hallmarkId2),
+    hallmarkId2Wt: cell(row.hallmarkId2Wt),
+    hallmarkId3: cell(row.hallmarkId3),
+    hallmarkId3Wt: cell(row.hallmarkId3Wt),
+    hallmarkId4: cell(row.hallmarkId4),
+    hallmarkId4Wt: cell(row.hallmarkId4Wt),
+    pickedItCode: cell(row.itCode),
     hallmarkFine: cell(row.hallmarkFine),
     convRate: cell(row.convRate),
     convPct: cell(row.convPct),
@@ -1291,8 +1331,8 @@ export function lineFromSaved(row: Row, side: 'issue' | 'receive'): VoucherLine 
     oldSrNo: side === 'issue' && Number(row.oldSrNo) > 0 ? String(row.oldSrNo) : '',
     krNetWt: side === 'issue' && row.krNetWt != null ? String(row.krNetWt) : '',
     // B146: DISPLAY_DATA puts cols 11, 33 and 50-52 back (:12467, :12515-12520); the save writes them back.
-    bagWt: side === 'issue' && row.bagWt != null ? String(row.bagWt) : '',
-    lbrPrc: side === 'issue' && row.lbrPrc != null ? String(row.lbrPrc) : '',
+    bagWt: cell(row.bagWt),
+    lbrPrc: cell(row.lbrPrc),
     krTouch: side === 'issue' && row.krTouch != null ? String(row.krTouch) : '',
     krWestPct: side === 'issue' && row.krWestPct != null ? String(row.krWestPct) : '',
     krFine: side === 'issue' && row.krFine != null ? String(row.krFine) : '',
@@ -1301,9 +1341,10 @@ export function lineFromSaved(row: Row, side: 'issue' | 'receive'): VoucherLine 
   // B148: DISPLAY_DATA puts ITM_AMT back in col 32 with col 83 = ITM_RATE (TR_WH_SALE.cs:12506-12508), so the row
   // keeps its stored item amount until its rate (or weight, purity, Mrp) changes: an Mrp-priced row of a company that
   // hides Mrp saved ITM_MRP 0 and keeps ItAmt = the Mrp.
-  if (side === 'issue' && row.amount != null) {
+  // A receive row keeps the amount only while it has no rate (core `wholesaleReceiveLine`).
+  if (row.amount != null) {
     line.storedItemAmount = String(row.amount);
-    line.storedItemAmountKey = itemAmountKey(line);
+    line.storedItemAmountKey = itemAmountKey(line, side);
   }
   return line;
 }
@@ -1313,37 +1354,42 @@ export function voucherFromSaved(view: SavedVoucher): VoucherState {
   const tender = (pay: Row | undefined): VoucherTender => ({
     cheque: cell(pay?.chq),
     card: cell(pay?.card),
+    advance: cell(pay?.advance),
     cash: cell(pay?.cash),
     kasar: cell(pay?.kasar),
   });
   const issued = (view.lines ?? []).map((row) => lineFromSaved(row, 'issue'));
   const received = (view.receivedLines ?? []).map((row) => lineFromSaved(row, 'receive'));
+  const header: VoucherHeader = {
+    vchDate: toIsoDate(view.vchDate) || todayLocal(),
+    billNo: text(view.billNo),
+    acCode: text(view.acCode),
+    acName: text(view.acName),
+    mobile: text(view.mobile),
+    add1: text(view.add1),
+    add2: text(view.add2),
+    add3: text(view.add3),
+    city: text(view.city),
+    empCode: text(view.empCode),
+    vchDesc: text(view.vchDesc),
+    crDays: cell(view.crDays),
+    itType: view.itType === 'S' ? 'S' : 'G',
+    fineRate: cell(view.fineRate),
+    convRate: cell(view.convRate),
+    convPct: cell(view.convPct),
+    // The header West % is never saved, so a reopened voucher shows none (no nWestPrc fill in DISPLAY_DATA).
+    westPct: '',
+    settleDrAmt: cell(view.settleDrAmt),
+    settleCrAmt: cell(view.settleCrAmt),
+    settleDrFine: cell(view.settleDrFine),
+    settleCrFine: cell(view.settleCrFine),
+    ksrFineDr: view.ksrFineDr ? formatKasar(String(view.ksrFineDr)) : '',
+    ksrFineCr: view.ksrFineCr ? formatKasar(String(view.ksrFineCr)) : '',
+  };
   return {
-    header: {
-      vchDate: toIsoDate(view.vchDate) || todayLocal(),
-      billNo: text(view.billNo),
-      acCode: text(view.acCode),
-      acName: text(view.acName),
-      mobile: text(view.mobile),
-      add1: text(view.add1),
-      add2: text(view.add2),
-      add3: text(view.add3),
-      city: text(view.city),
-      empCode: text(view.empCode),
-      vchDesc: text(view.vchDesc),
-      itType: view.itType === 'S' ? 'S' : 'G',
-      fineRate: cell(view.fineRate),
-      convRate: cell(view.convRate),
-      convPct: cell(view.convPct),
-      // The header West % is never saved, so a reopened voucher shows none (no nWestPrc fill in DISPLAY_DATA).
-      westPct: '',
-      settleDrAmt: cell(view.settleDrAmt),
-      settleCrAmt: cell(view.settleCrAmt),
-      settleDrFine: cell(view.settleDrFine),
-      settleCrFine: cell(view.settleCrFine),
-      ksrFineDr: view.ksrFineDr ? formatKasar(String(view.ksrFineDr)) : '',
-      ksrFineCr: view.ksrFineCr ? formatKasar(String(view.ksrFineCr)) : '',
-    },
+    header,
+    settle: settleAnchor(header),
+    vchTime: text(view.vchTime),
     // A spare row after the saved ones, as the desktop grid always leaves one.
     issued: [...issued, blankLine()],
     received: [...received, blankLine()],

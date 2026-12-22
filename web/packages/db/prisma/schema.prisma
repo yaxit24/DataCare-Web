@@ -5065,6 +5065,7 @@ model RATE_CUT_ISU {
   ITM_GHT_WT    Decimal?  @db.Decimal(14, 3)
   ITM_TOUCH     Decimal?  @db.Decimal(14, 3)
   ITM_WEST_PRC  Decimal?  @db.Decimal(9, 4)
+  FIX_WEST_PRC  Decimal?  @db.Decimal(9, 4)
   ITM_FINE      Decimal?  @db.Decimal(14, 3)
   LBR_PRC       Decimal?  @db.Decimal(9, 4)
   LBR_RATE      Decimal?  @db.Decimal(18, 2)

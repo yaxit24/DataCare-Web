@@ -15,6 +15,9 @@ import { round, roundHalfEven } from './money.js';
  * -------------------------------------
  *  1. explicit rate:   convRate and convPct both set -> `Math.Round(convRate / convPct * 100, 2)`
  *                      convRate alone                -> convRate
+ *                      This step is the one that is NOT guarded: `BILL_TOTAL` writes `nFineRate` from the
+ *                      conversion every time it runs (`TR_WH_SALE.cs:15372-15379`), over a rate that is
+ *                      already there, so a changed conversion always reaches the rate.
  *  2. rate from money+metal, ONLY when the rate is still zero:
  *                      drAmt & crFine -> `drAmt * F / crFine`   (3 dp)
  *                      crAmt & drFine -> `crAmt * F / drFine`   (3 dp)
@@ -36,8 +39,8 @@ import { round, roundHalfEven } from './money.js';
  *    half-away-from-zero at three decimals and applies NO `Math.Round`.
  * Using one rounding mode throughout would disagree with the desktop on exact midpoints.
  *
- * "Only when still zero" is the crux: an operator-entered figure is never overwritten. Every derivation is
- * guarded, exactly as the desktop guards it.
+ * "Only when still zero" is the crux of steps 2 to 4: an operator-entered figure is never overwritten. Each
+ * of those derivations is guarded, exactly as the desktop guards it.
  */
 
 export type RateBasis = 'G' | 'T' | 'K';
@@ -47,7 +50,7 @@ export interface SettlementInput {
   convRate?: number;
   /** `nConvPrc` — conversion percentage (purity), e.g. 91.6. */
   convPct?: number;
-  /** `nFineRate` — supplied directly; when non-zero it wins over every derivation. */
+  /** `nFineRate` — supplied directly; it stands unless a conversion rate is given (step 1). */
   fineRate?: number;
   /** `nAcDrAmt` / `nAcCrAmt` — money legs. */
   drAmt?: number;
@@ -98,14 +101,11 @@ export function settleMoneyMetal(input: SettlementInput): SettlementResult {
   const convPct = n(input.convPct);
 
   // 1. Explicit conversion (TR_TOUR_SALE.cs:12999-13006). Math.Round -> banker's rounding at 2 dp.
-  if (fineRate === 0) {
-    if (convRate !== 0 && convPct !== 0) {
-      fineRate = roundHalfEven((convRate / convPct) * 100, 2);
-      derived.push('fineRate');
-    } else if (convRate !== 0) {
-      fineRate = roundHalfEven(convRate, 2);
-      derived.push('fineRate');
-    }
+  //    Not guarded by the rate being zero: the desktop writes it over whatever rate the box holds.
+  if (convRate !== 0) {
+    fineRate =
+      convPct !== 0 ? roundHalfEven((convRate / convPct) * 100, 2) : roundHalfEven(convRate, 2);
+    derived.push('fineRate');
   }
 
   // 2. Rate back-calculated from a money/metal pair (:13007-13047). Format "0.000" -> half-up at 3 dp.

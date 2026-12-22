@@ -35,9 +35,18 @@ describe('settlement rate derivation', () => {
     expect(settleMoneyMetal({ convRate: 7000 }).fineRate).toBeCloseTo(7000, 2);
   });
 
-  it('GV-SETTLE-RATE-003: a supplied rate is never overwritten', () => {
-    // Every derivation is guarded by `if fineRate == 0`, so an operator-entered rate always wins.
+  it('GV-SETTLE-RATE-003: a conversion rate always writes the fine rate, over one already there', () => {
+    // TR_WH_SALE.cs:15372-15379, TR_TOUR_SALE.cs:12999-13006: the two conversion branches test only the
+    // conversion boxes. `nFineRate` is not looked at, unlike every later branch, which tests it for zero.
+    // This vector pinned the opposite (5000 kept), which no desktop line does.
     const r = settleMoneyMetal({ fineRate: 5000, convRate: 6400, convPct: 91.6 });
+    expect(r.fineRate).toBe(6986.9);
+    expect(r.derived).toContain('fineRate');
+  });
+
+  it('GV-SETTLE-RATE-003b: without a conversion a supplied rate stands', () => {
+    // :13007-13047 each test `nFineRate = 0` first.
+    const r = settleMoneyMetal({ fineRate: 5000, convPct: 99.5, drAmt: 70000, crFine: 10 });
     expect(r.fineRate).toBe(5000);
     expect(r.derived).not.toContain('fineRate');
   });

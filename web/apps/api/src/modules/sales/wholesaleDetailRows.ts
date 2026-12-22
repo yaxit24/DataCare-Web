@@ -13,7 +13,9 @@ import {
  * the stored rows back for the reopen.
  *
  * The hosted service refuses a negative or non-numeric figure (the desktop has no check; a web request is not a
- * keyboard) and a typed row on a line that names a tag, whose stones come from the tag (`wholesaleTagStones.ts`).
+ * keyboard). A line that names a tag and sends no rows takes its stones from the tag (`wholesaleTagStones.ts`); rows typed
+ * over them (the item-detail grid opens on a tagged row too, TR_WH_SALE.cs:7109-7277, :11264-11286) roll into the line as a
+ * loose line's do.
  * Rows copied from a source document (`detailsCopied`: the Approval or quotation import, or the reopen) travel with
  * any line, tagged or loose, and are written as they came (B144).
  */
@@ -202,6 +204,19 @@ export interface CopiedLineFields {
   krTouch?: number;
   krWestPct?: number;
   krFine?: number;
+  /** Col 22 FixWst%, saved as FIX_WEST_PRC (:13081): used in place of West% in the fine (core `wholesaleIssueLine`). */
+  fixWestPct?: number;
+  /** Cols 7 Style and 8 Color, saved as ITM_STYLE and ITM_COLOR (:13067-13068). A tag brings its own (:10624). */
+  itemStyle?: string;
+  itemColor?: string;
+  /** The tag's other hallmark ids and weights and its picture id (:10719-10726), saved at :13119-13126. */
+  hallmarkId2?: string;
+  hallmarkId3?: string;
+  hallmarkId4?: string;
+  hallmarkId2Wt?: number;
+  hallmarkId3Wt?: number;
+  hallmarkId4Wt?: number;
+  designImgId?: string;
 }
 
 /**
@@ -254,9 +269,9 @@ export async function planWholesaleDetails(
     if (!Array.isArray(line.details))
       throw new WholesaleDetailValidationError(`line ${i + 1}: details must be an array`);
     const copied = line.detailsCopied === true;
-    if (line.details.length && isTagged(line.tagNo) && !copied)
+    if (line.details.length && isTagged(line.tagNo) && !copied && line.grossWt == null)
       throw new WholesaleDetailValidationError(
-        `line ${i + 1} names tag ${String(line.tagNo).trim()}: a tagged line takes its stones from the tag, not from typed detail rows`,
+        `line ${i + 1} names tag ${String(line.tagNo).trim()}: send its gross weight with its typed detail rows`,
       );
     const computed: ComputedDetail[] = [];
     for (const [k, raw] of line.details.entries()) {
@@ -453,10 +468,11 @@ export async function assertNoDetailDeletion(
   },
   lines: any[],
 ): Promise<void> {
-  const stored: Array<{ sr: number; count: number }> = await tx.$queryRawUnsafe(
-    `SELECT "SR_NO"::int AS sr, count(*)::int AS count FROM "SL_IDTL"
-     WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6
-       AND coalesce("TAG_NO",'') IN ('','N') GROUP BY "SR_NO"`,
+  const stored: Array<{ sr: number; count: number; tagged: boolean }> = await tx.$queryRawUnsafe(
+    `SELECT "SR_NO"::int AS sr, count(*)::int AS count, bool_or(coalesce("TAG_NO",'') NOT IN ('','N')) AS tagged
+       FROM "SL_IDTL"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6
+      GROUP BY "SR_NO"`,
     key.tenantId,
     key.CO_CODE,
     key.LC_CODE,
@@ -467,8 +483,14 @@ export async function assertNoDetailDeletion(
   const plan = await planWholesaleDetails(tx, key.tenantId, key.CO_CODE, lines);
   // Stored rows hang off the line's OLD_SRNO; the plan keys them by the line's position.
   const serials = lineOldSrNos(lines, true);
-  const sent = (sr: number) => plan.rows.get(serials.indexOf(sr) + 1) ?? [];
-  if (stored.some((row) => writtenDetails(sent(row.sr)).length < row.count))
+  const sent = (sr: number) => plan.rows.get(serials.indexOf(sr) + 1);
+  // A tagged line that sends no rows keeps its tag's stones; one that sends rows may not send fewer.
+  if (
+    stored.some((row) => {
+      const rows = sent(row.sr);
+      return rows ? writtenDetails(rows).length < row.count : !row.tagged;
+    })
+  )
     throw new WholesaleDetailValidationError('You Have No Rights.....');
 }
 

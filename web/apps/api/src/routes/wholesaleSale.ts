@@ -1,15 +1,13 @@
-import { notCarriedOpening } from '../modules/shared/carriedOpening.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { round } from '@datacare/core';
 import { formatVoucherNo, type VoucherScope } from '../modules/vouchers/numbering.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 import { getRateCut, getWholesaleSale } from '../modules/sales/rateCut.js';
 import { rateCutBillHtml, wholesaleBillSummHtml } from '../modules/sales/wholesaleBillLayouts.js';
 import {
   wholesaleSaleBillHtml,
-  type WholesaleBalances,
   type WholesaleBillBand,
 } from '../modules/sales/wholesaleSaleBill.js';
+import { wholesaleBalancesTx } from '../modules/sales/wholesaleBalances.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
 import { setSalePrintDefault } from '../modules/sales/salePrintChoice.js';
 import { joinDocumentCopies } from '../modules/documents/documentCopies.js';
@@ -28,7 +26,7 @@ import {
  * book. Kept out of `txn.ts`, whose size ceiling only tightens.
  */
 export interface WholesaleSaleRouteHelpers extends WholesaleLinkRouteHelpers {
-  readScope: (req: FastifyRequest) => VoucherScope;
+  readScope: (req: FastifyRequest) => VoucherScope & { dataType?: string };
   standardDocumentCopy: (raw: unknown, reply: FastifyReply) => string | null | undefined;
 }
 
@@ -57,12 +55,6 @@ const BAND_COLUMNS = [
   'PR_BILL_OS',
   'SL_BILL_OS',
 ] as const;
-
-/** Money (Dr − Cr), gold and silver fine of a party, over the whole ledger or over one voucher's legs. */
-const BALANCE_SQL = `SELECT coalesce(sum(coalesce("DR_AMT",0) - coalesce("CR_AMT",0)),0)::float8 AS amount,
-    coalesce(sum(CASE WHEN "IT_TYPE"='G' THEN (CASE WHEN "SIGN"='-' THEN -1 ELSE 1 END)*coalesce("FINE_WT",0) ELSE 0 END),0)::float8 AS gold,
-    coalesce(sum(CASE WHEN "IT_TYPE"='S' THEN (CASE WHEN "SIGN"='-' THEN -1 ELSE 1 END)*coalesce("FINE_WT",0) ELSE 0 END),0)::float8 AS silver
-  FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 AND ${notCarriedOpening()}`;
 
 export function registerWholesaleSaleRoutes(
   app: FastifyInstance,
@@ -156,37 +148,13 @@ export function registerWholesaleSaleRoutes(
           String(voucher.acCode ?? ''),
           scope.lcCode,
         );
-        // @OpAmt / @ClAmt and the gold and silver lines: the party's ledger without and with this voucher's legs.
-        const [closing] = await tx.$queryRawUnsafe(
-          BALANCE_SQL,
-          scope.tenantId,
-          scope.coCode,
-          String(voucher.acCode ?? ''),
-        );
-        const [own] = await tx.$queryRawUnsafe(
-          `${BALANCE_SQL} AND "LC_CODE"=$4 AND "CO_YEAR"=$5 AND "CO_BOOK"=$6 AND "VCH_NO"=$7`,
-          scope.tenantId,
-          scope.coCode,
-          String(voucher.acCode ?? ''),
-          scope.lcCode,
-          scope.coYear,
-          scope.coBook,
+        // OpAmt / ClAmt and the gold and silver lines: the ledger before, and up to, the voucher's own time.
+        const balances = await wholesaleBalancesTx(
+          tx,
+          { ...scope, dataType: readScope(req).dataType },
           voucherNo,
+          String(voucher.acCode ?? ''),
         );
-        const r2 = (x: number) => round(x, 2);
-        const r3 = (x: number) => round(x, 3);
-        const balances: WholesaleBalances = {
-          closing: {
-            amount: r2(closing.amount),
-            gold: r3(closing.gold),
-            silver: r3(closing.silver),
-          },
-          opening: {
-            amount: r2(closing.amount - own.amount),
-            gold: r3(closing.gold - own.gold),
-            silver: r3(closing.silver - own.silver),
-          },
-        };
         // WhSalesBillSumm groups by ITEM_MAST.IT_TYPE.
         const codes = [...(voucher.lines ?? []), ...(voucher.receivedLines ?? [])].map((l: any) =>
           String(l.itCode ?? ''),

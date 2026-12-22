@@ -1228,6 +1228,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     // Wh Sales (WP-30): fine kasar and the version token of an edit.
     ksrFineDr: b.ksrFineDr,
     ksrFineCr: b.ksrFineCr,
+    crDays: b.crDays,
     expectedVersion: b.expectedVersion,
     // Wh Sales "Q": the quotation a new bill was imported from (TR_WH_SALE.cs:13360-13365).
     quotation: b.quotation,
