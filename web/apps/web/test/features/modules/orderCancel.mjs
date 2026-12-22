@@ -116,7 +116,8 @@ async function createOrder(page, { customer = CUSTOMER.code, advance = 0, upi, c
       .filter({
         has: page.locator('summary', { hasText: `Item 1 specifications and components` }),
       });
-    if (!(await specs.evaluate((el) => el.open))) await specs.locator('summary').click();
+    for (let i = 0; i < 5 && !(await specs.evaluate((el) => el.open)); i += 1)
+      await specs.locator('summary').click();
   }
   // The new row's LType is MsLbrType (CO_SET.LBR_TYPE blank = 'G', TR_SALE_ORD.cs:5542); these figures were measured
   // on net-weight labour, so the operator types N in the LType cell (U222/B221).
@@ -1066,8 +1067,20 @@ export const orderCancel = {
             [KASAR, 0, 40],
           ],
         );
+        // The voucher goes too: the next order takes the freed number, and its advance would count as cancelled.
+        await load(page, vchNo);
+        const asked = dialogs(page);
+        const [gone] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && pathOf(r) === `/api/order-cancel/${vchNo}`,
+          ),
+          page.getByRole('button', { name: 'Delete', exact: true }).click(),
+        ]);
+        assert.equal(gone.status(), 200, await gone.text());
+        assert.deepEqual(asked, ['Are You Sure To Delete This Voucher now?']);
+        assert.deepEqual(await adjRows(ctx, vchNo), []);
         return {
-          observation: `order ${ordNo} deleted; voucher ${vchNo} edited to kasar 40, paid 860`,
+          observation: `order ${ordNo} deleted; voucher ${vchNo} edited to kasar 40, paid 860, then deleted`,
           expected: { kasar: 40, paid: 860 },
           database: { row, legs },
           downstream: { order: ordNo },
