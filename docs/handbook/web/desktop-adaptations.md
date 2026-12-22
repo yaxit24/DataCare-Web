@@ -1358,7 +1358,7 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Other Purchase, type F), 049 Purches Return Silver and 348 Debit Note (type T, Purchase Rtn with GST). Migration
   `20261222170000_lite_purchase_books` gives existing companies what they lack and changes no book that is there. The
   installer keeps 348 out of use (`MS_UPDATE.cs:27493`) and without accounts; the web keeps it out of use too and gives it the
-  accounts of PRT, so setting Cur In Use to Yes in Books is enough. Purchase and Purchase Rtn still open on PUR and PRT.
+  accounts of PRT, so setting Cur In Use to Yes in Books is enough. Purchase Rtn still opens on PRT.
 
 ### Sales leftovers (WP-T3F)
 

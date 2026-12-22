@@ -49,7 +49,7 @@ export function salesInvoiceFx15Cases(h) {
           `SELECT "CO_YEAR" AS year FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
           vchNo,
         );
-        const note = await page.request.post('/api/sales-returns?coBook=346', {
+        const note = await page.request.post('/api/sales-returns?coBook=SRT', {
           data: {
             ...{ acCode: PARTIES.local.code, vchDate: businessToday(), taxRatePct: 3 },
             ...{ interState: false, origVchNo: vchNo, origBook: BOOK, origYear: year },
@@ -78,11 +78,11 @@ export function salesInvoiceFx15Cases(h) {
         const [d, m, y] = businessToday().split('-').reverse();
         assert.equal(
           message,
-          `This bill cannot be deleted: its goods came back on Credit Note ${noteNo} (book 346) of ${d}/${m}/${y}. Delete that voucher first.`,
+          `This bill cannot be deleted: its goods came back on Sales Return ${noteNo} (book SRT) of ${d}/${m}/${y}. Delete that voucher first.`,
         );
         await page.getByText(message, { exact: false }).first().waitFor();
 
-        const gone = await page.request.delete(`/api/sales-returns/${noteNo}?coBook=346`);
+        const gone = await page.request.delete(`/api/sales-returns/${noteNo}?coBook=SRT`);
         assert.equal(gone.status(), 200, await gone.text());
         const deleted = await remove();
         assert.equal(deleted.status(), 200, await deleted.text());
