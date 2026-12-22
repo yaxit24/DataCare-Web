@@ -294,7 +294,7 @@ export function tagOpeningDesktopCases(h) {
       'TR_TAG_OPBL.cs:10133-10136 shows the lot box, :12983-13082 Enter in it, :11121-11123 with Ac_Stock.cs:623-628 the lot-out row, :10211-10225 the reopen (OTE-007, 008, 013, 014, TOP-010)',
       async (ctx) => {
         const { page } = await small(ctx);
-        const [{ was }] = await ctx.rows(
+        const [had] = await ctx.rows(
           `SELECT "PURC_LOT" was FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
         );
         const set = (value) =>
@@ -303,6 +303,7 @@ export function tagOpeningDesktopCases(h) {
             `UPDATE "CO_SET_NEW" SET "PURC_LOT"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
             value,
           );
+        if (!had) await sql(ctx, `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE") VALUES ($1,'01')`);
         const lotBox = page.getByLabel('Lot No', { exact: true });
         const [year] = await ctx.rows(
           `SELECT "CO_YEAR" y, max("VCH_DATE")::text d FROM "BAR_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' GROUP BY 1 ORDER BY 1 DESC LIMIT 1`,
@@ -360,7 +361,8 @@ export function tagOpeningDesktopCases(h) {
           };
         } finally {
           if (vchNo) await removeVoucher(page, vchNo, { tagGen: true });
-          await set(was);
+          if (had) await set(had.was);
+          else await sql(ctx, `DELETE FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`);
           await sql(ctx, `DELETE FROM "LOT_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='QLT'`);
         }
       },
@@ -472,6 +474,37 @@ export function tagOpeningDesktopCases(h) {
           expected: 'BtnExel_Click and TR_TAG_OPBL_KeyDown',
           output: bytes,
         };
+      },
+    ),
+    C(
+      'desktop.zoom-save-closes',
+      'T09',
+      'mutation',
+      'TR_TAG_OPBL.cs:11129-11134: a save of a voucher that a report opened closes the form (TOP-078)',
+      async (ctx) => {
+        const { page } = await small(ctx);
+        await openScreen(page);
+        await fillTag(page, 1, { gross: '5', net: '5', touch: '91.6' });
+        const { vchNo } = await saved(page);
+        try {
+          await page.goto('/reports/tag-stock');
+          await page.goto(`/txn/tag-opening?vchNo=${vchNo}&coBook=${OPEN_BOOK}`);
+          await page.getByTestId('tag-opening-loaded').waitFor();
+          await grid(page, 'itmSize', 1).fill('17');
+          const response = await save(page);
+          assert.ok(response.ok(), await response.text());
+          await page.waitForURL((url) => url.pathname === '/reports/tag-stock');
+          const [{ row }] = await detail(ctx, OPEN_BOOK, vchNo);
+          assert.equal(row.ITM_SIZE, '17');
+          return {
+            observation: `voucher ${vchNo} saved from the zoom; back on the report`,
+            expected: '/reports/tag-stock',
+            database: { size: row.ITM_SIZE },
+            downstream: { url: page.url() },
+          };
+        } finally {
+          await removeVoucher(page, vchNo);
+        }
       },
     ),
   ];

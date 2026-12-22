@@ -1299,8 +1299,7 @@ const UPDATE_POST_ROUTES = new Set([
   'POST /rate-cut/print-files/default',
   'POST /stock/tag-print-screen/hm-update',
   'POST /stock/tag-print-screen/default-file',
-  // TR_TAG_OPBL.cs:12345-12364: Set rewrites PRINT_MAST, the same update right UT_TAG_PRINT's Set needs.
-  'POST /stock/tag-opening/default-file',
+  'POST /stock/tag-opening/default-file', // Set rewrites PRINT_MAST, as UT_TAG_PRINT's (TR_TAG_OPBL.cs:12345).
   'POST /masters/item-master/:code/tag-values',
   'POST /masters/auto-item',
   'POST /stock/tag-image',

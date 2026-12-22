@@ -950,6 +950,11 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
   The web keeps its small chip under the Contra grid ("Dr must equal Cr" / "Balanced ✓") as an early warning that the
   desktop does not have, accepted (U217), but only while an amount exists: an empty form and the form after a save or
   Cancel show nothing.
+- **Negative fine (FJV-052).** The desktop saves a negative fine when both totals agree, as a leg with the opposite meaning
+  (`TR_CONTRA.cs:2765`, `:2787-2788`). The web refuses it and names the row ("fine-jv line 1 needs a positive fine"), as
+  Contra refuses a negative amount; the row is never left out without a word.
+- **Saved date behind the lock (FJV-071).** The desktop tests the new date only (`TR_CONTRA.cs:2686-2690`); the web also
+  refuses when the saved date of the voucher is locked.
 
 ## Lookup and help (WP-X2, WP-X2F)
 
@@ -1390,13 +1395,16 @@ entry on a T book while the bill has a tax. The deliberate differences:
 ### Main row, Enter order and L Type (WP-M2G, U227)
 
 - **Column order.** The grid's main row follows the desktop's column order (`MSG_CLEAR`, `TR_TAG_OPBL.cs:5060-5230`):
-  Item, Tag No, Ctr, Design, Size, Pcs, Gross, Ls Wt, Net, LCode, Touch%, Fine, Lbr%, LType, LbrRate, LbrAmt, OthAmt,
-  MRP, and Enter walks it in that order, from the item cell, to a new row's item cell after MRP. The company's column
+  Item, Tag No, Ctr, Design, Size, HuId, Pcs, Gross, Ls Wt, Net, LCode, Touch%, Fine, Lbr%, LType, LbrRate, LbrAmt,
+  OthAmt, PrCost, MRP, KrCod, and Enter walks it in that order, from the item cell, to a new row's item cell after the
+  last one. The other columns (OrdNo, Style, Color, BagWt, the karigar weights, Ght%, GhtWt, West%, ItRate, ItAmt, TagCost,
+  the margins, MainMrp, Remark) stand at their desktop place when the company's setup shows them. The company's column
   setup (`COL_MAST`, BOOK_NAME `TAG_DETL`) hides a column whose YES_NO is N and renames one by COL_NEW_NAME
   (`:5385-5400`); the Enter order skips a hidden cell (`MSG_EnterCell`, `:5657-5675`), and the Item cell is never hidden.
-  The columns the main row has no cell for stay in the "desktop fields" panel and the Full grid. Differences: the
-  desktop's HuId column (`:5128`, BAR_DETL.HM_ID) has no field on the web, so it is not in the row; Fine is worked out
-  and takes no cursor; Tag No can be typed, where the desktop's cell is read-only (`:5712`).
+  A column without a setup row that the installer hides stays in the "more fields" panel and the Full grid; one the
+  company's setup hides is in neither, as on the desktop. Differences: Fine is worked out and takes no cursor; Tag No can
+  be typed, where the desktop's cell is read-only (`:5712`), and a typed number that another tag has is refused with
+  "Duplicate Tag No"; the picture has its own panel, so the Image cell is no stop.
 - **L Type.** A new row starts with the company's labour type, `CO_SET.LBR_TYPE`, `G` when it is blank
   (`CommPassAdd`, `:5555`; the item pick, `:8174`), and an item pick sets `P` for a piece-rated item. A row made before
   the company setup arrives takes it when it does. A reopened voucher keeps the type it was saved with, blank included.
@@ -1405,15 +1413,25 @@ entry on a T book while the bill has a tax. The deliberate differences:
   does this only for a gross weight other than zero. The desktop also stays on a zero gross for an item that is not
   piece-rated, and hands over from a zero gross for one that is; the web moves on to the next cell in both cases.
 - **Labour code (LCode).** A code found in the labour master fills the cell its category names and works the row out
-  (`:8993-9062`): 01 LbrRate, 02 Lbr%, 03 LbrAmt, 04 West%, 06 type K with LbrRate, 07 Mrp. Category 05 (Ght%) fills
-  nothing, because the web has no Ght% cell. With a code on the row Lbr%, LbrRate, LbrAmt and Mrp take no typing
-  (`MSG_EnterCell`, `:5754-5764`; the desktop locks West% too, which the web keeps in the desktop fields), and, as on the
-  desktop, they remain stops of the Enter walk. A code that is being typed does not lock them until it is picked.
+  (`:8993-9062`): 01 LbrRate, 02 Lbr%, 03 LbrAmt, 04 West%, 05 Ght%, 06 type K with LbrRate, 07 Mrp. With a code on the row
+  West%, Lbr%, LbrRate, LbrAmt and Mrp take no typing (`MSG_EnterCell`, `:5754-5764`), and, as on the desktop, they
+  remain stops of the Enter walk. A code that is being typed does not lock them until it is picked.
 - **Item help.** Enter on an item cell that holds no known code opens the item help over the Item Type's items by name,
   ItemName, ItCode and Group (`:8101-8118`), the voucher grids' help; the type-ahead under the box stays a short list by
   code.
 - **Save.** The button is named `Save` before and after the first save, as the desktop's (`BtnSave`); it was "Load
   Opening Stock" and "Update Opening".
+- **Item of a saved tag.** It changes only within its group, the first two characters of the code (NextDm
+  `TR_TAG_OPBL.cs:8015-8053`). The desktop's F1 help says the refusal once and then takes the picked item all the same
+  (`:8024-8036`); the web refuses it there too. A tag that another voucher issued keeps its number.
+- **Ghat weight in the fine.** The fine always counts GhtWt. The desktop leaves the fine as it was when Ght% changes
+  after Touch was left, until a weight or touch cell is left again.
+- **Saved date behind the lock (TOP-065).** The desktop looks at the date on the screen only (`:10583-10587`), so a voucher
+  of a locked month can be moved out of it; the web also refuses when the saved date is locked, as on every other voucher.
+- **Delete and stone stock.** The desktop's delete leaves the voucher's `DM_DATA` rows behind until Data Refresh rebuilds
+  them (`:11220-11234`); the web removes them with the voucher.
+- **Esc (TOP-085).** Esc closes the form while its rows are as they were opened. The desktop compares the totals of the grid
+  only (`:11247-11250`), so there an item without a weight is lost; the web counts it as a change.
 
 ## Tag Cancel, Stock Adjust and Tag Opening follow-up (WP-M2F)
 

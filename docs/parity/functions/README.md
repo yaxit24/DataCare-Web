@@ -116,9 +116,9 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Data Backup](data-backup.md) | 7 | 7 | 0 | 1 | 0 | 0 | 15 |
 | [Data Import](data-import.md) | 16 | 11 | 1 | 0 | 0 | 1 | 29 |
 | [Data Refresh](data-refresh.md) | 12 | 14 | 15 | 3 | 0 | 2 | 46 |
-| [Fine Jv Entry](fine-jv-entry.md) | 57 | 13 | 11 | 4 | 0 | 7 | 92 |
+| [Fine Jv Entry](fine-jv-entry.md) | 72 | 15 | 1 | 0 | 0 | 4 | 92 |
 | [Item Opening](item-opening.md) | 31 | 7 | 1 | 0 | 0 | 2 | 41 |
-| [Only Tag Entry](only-tag-entry.md) | 8 | 1 | 2 | 4 | 0 | 1 | 16 |
+| [Only Tag Entry](only-tag-entry.md) | 15 | 1 | 0 | 0 | 0 | 0 | 16 |
 | [Order Cancel](order-cancel.md) | 40 | 4 | 13 | 5 | 0 | 4 | 66 |
 | [Party Opening](party-opening.md) | 34 | 6 | 9 | 1 | 0 | 1 | 51 |
 | [Purchase Rtn](purchase-return.md) | 190 | 15 | 1 | 1 | 1 | 49 | 257 |
@@ -126,13 +126,13 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Sales Order](sales-order.md) | 142 | 14 | 53 | 31 | 1 | 33 | 274 |
 | [Sales Return](sales-return.md) | 201 | 32 | 6 | 7 | 2 | 33 | 281 |
 | [Sales](sales.md) | 271 | 27 | 84 | 66 | 2 | 50 | 500 |
-| [Stock Adjust](stock-adjust.md) | 32 | 2 | 9 | 3 | 0 | 0 | 46 |
+| [Stock Adjust](stock-adjust.md) | 34 | 2 | 7 | 3 | 0 | 0 | 46 |
 | [Tag Cancel](tag-cancel.md) | 56 | 2 | 13 | 4 | 0 | 4 | 79 |
-| [Tag Opening](tag-opening.md) | 48 | 7 | 13 | 17 | 0 | 6 | 91 |
+| [Tag Opening](tag-opening.md) | 77 | 8 | 2 | 1 | 0 | 3 | 91 |
 | [Tag Print](tag-print.md) | 21 | 7 | 13 | 1 | 1 | 0 | 43 |
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2126 | 356 | 484 | 311 | 10 | 341 | 3628 |
+| **Total** | 2179 | 359 | 459 | 287 | 10 | 334 | 3628 |
 
 <!-- totals:end -->

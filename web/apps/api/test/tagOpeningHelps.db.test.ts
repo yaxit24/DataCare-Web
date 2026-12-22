@@ -5,9 +5,9 @@ import { tagOpeningStockItem } from '../src/modules/stock/tagOpeningLinks.js';
 import { tagOpeningSetup } from '../src/modules/stock/tagOpeningPrint.js';
 import {
   deleteTagOpening,
+  editTagOpening,
   getTagOpening,
   tagOpening,
-  updateTagOpening,
 } from '../src/modules/stock/stockVoucherLifecycle.js';
 
 /**
@@ -387,11 +387,11 @@ describe.skipIf(!RUN)('Tag Opening: what the grid asks for', () => {
       });
     await save('OLD-77');
     await expect(save('OLD-77')).rejects.toThrow('Duplicate Tag No');
-    const [{ n }] = (await owner.$queryRawUnsafe(
+    const saved = (await owner.$queryRawUnsafe(
       `SELECT count(*)::int n FROM "BAR_DETL" WHERE tenant_id=$1`,
       TENANT,
     )) as Array<{ n: number }>;
-    expect(n).toBe(1);
+    expect(saved).toEqual([{ n: 1 }]);
   });
 
   it('TOP-061 / TOP-081: company type B refuses a new voucher only; an edit keeps the carried mark of the header and writes N in the rows (:10565-10570, :10698-10717, :10891)', async () => {
@@ -408,13 +408,16 @@ describe.skipIf(!RUN)('Tag Opening: what the grid asks for', () => {
     );
     const view = (await getTagOpening(runtime, top, vchNo)) as Record<string, any>;
     const { tagNo, vchSrno } = view.lines[0];
-    await updateTagOpening(runtime, {
-      scope: top,
+    await editTagOpening(
+      runtime,
+      {
+        scope: top,
+        vchDate: '2024-06-01',
+        lines: [{ ...lines[0], tagNo, vchSrno, itmSize: '16' }],
+      } as Parameters<typeof editTagOpening>[1],
       vchNo,
-      expectedVersion: view.version,
-      vchDate: '2024-06-01',
-      lines: [{ ...lines[0], tagNo, vchSrno, itmSize: '16' }],
-    });
+      view.version,
+    );
     const marks = await owner.$queryRawUnsafe(
       `SELECT h."DATA_TRFR" head, d."DATA_TRFR" row, d."ITM_SIZE" size FROM "BAR_DATA" h
          JOIN "BAR_DETL" d ON d.tenant_id=h.tenant_id AND d."CO_BOOK"=h."CO_BOOK" AND d."VCH_NO"=h."VCH_NO"
