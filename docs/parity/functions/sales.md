@@ -2,7 +2,7 @@
 
 Desktop form `TR_SALE` (book family SALES, NextDm Lite). Web screen `/txn/sales` (`apps/web/app/(app)/txn/sales/page.tsx`); routes `POST /sales`, `PUT /sales/:vchNo`, `GET /sales/:vchNo`, `GET /sales/tag-scan`, `GET /sales/pending-orders`, `GET /sales/min-labour`, `GET /sales/settlement-accounts`, `GET /lookup/available-tags`, `GET /lookup/items`, `GET /rate`.
 
-Part A (SAL-001 to SAL-399): the item, stone, UPI, credit note, order and old gold grids, their keys and help lists, the tag scan, and the row, stone and old gold calculation (`TR_SALE.cs` 6306-13073, 16564-16832, 20521-20640). Part B has the form load, header, totals grid, save, edit, delete, numbering and print.
+SAL-001 to SAL-399 are the item, stone, UPI, credit note, order and old gold grids, their keys and help lists, the tag scan, and the row calculation. SAL-400 onwards are the header, totals grid, save, edit, delete, numbering and print, with the posting routines `Ac_Ledr.Sales_Ledr`, `Ac_Rojmel.Sales_Rojmel`, `Ac_Tax.Sales_GST` and `Vch_Remark`, `Ac_Stock.Sale_Stk` and `Dm_Sale_Detl`. No Lite menu opens the Setting forms, so company settings are read at their installer value; an imported company can carry others.
 
 ## Grids: item grid columns and cells
 
@@ -64,7 +64,7 @@ Part A (SAL-001 to SAL-399): the item, stone, UPI, credit note, order and old go
 | SAL-049 | Ctrl+D gives an approval line back at once (APR_DETL, BAR_DETL) | `TR_SALE.cs:11834-11842` | `apps/api/src/modules/sales/sales.ts:2256-2283` | DIFFERENT | - | The web gives it back in the save. After the save the state is the same; before it the web is safer. |
 | SAL-050 | "x" button removes the row without a question | `TR_SALE.cs:11832` | `apps/web/components/SaleItemsGrid.tsx:458`, `apps/web/app/(app)/txn/sales/page.tsx:1317` | DIFFERENT | - | The desktop never removes a row without asking. |
 | SAL-051 | "+ Add line" button | `TR_SALE.cs:12994-13001` | `apps/web/app/(app)/txn/sales/page.tsx:1383-1389` | NOT-PROVEN | - | Extra on the web beside the Enter path. |
-| SAL-052 | Esc in the grid | `TR_SALE.cs:11813-11830` | `apps/web/app/(app)/txn/sales/page.tsx:387`, `apps/web/components/GridKeyboard.tsx:47` | NOT-PROVEN | - | The web goes to Cash. Desktop form keys are part B. |
+| SAL-052 | Esc in the grid | `TR_SALE.cs:11813-11830` | `apps/web/app/(app)/txn/sales/page.tsx:387`, `apps/web/components/GridKeyboard.tsx:47` | NOT-PROVEN | - | The web goes to Cash. Form-level Esc rows are under Numbering, rights and navigation. |
 
 ## Grids: tag scan and tag help
 
@@ -275,6 +275,332 @@ Part A (SAL-001 to SAL-399): the item, stone, UPI, credit note, order and old go
 | SAL-220 | Every change updates the bill totals | `TR_SALE.cs:11739` | `apps/web/app/(app)/txn/sales/page.tsx:484-523` | SAME | `apps/web/test/features/modules/salesInvoiceWpT3.mjs` | - |
 | SAL-221 | Row change recalculates the row | `TR_SALE.cs:16649` | `apps/web/app/(app)/txn/sales/page.tsx:484-523` | NOT-PROVEN | - | The web calculates on every key. |
 
+## Open and header
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| SAL-400 | Open the form from the menu (book family SALES) | TR_SALE.cs:13073-13836 | apps/web/app/(app)/txn/sales/page.tsx:1022-1037 | SAME | apps/web/test/features/modules/salesInvoice.mjs entry.defaults | The web offers only SALES books. |
+| SAL-401 | View, add, edit, delete and print rights read at open | TR_SALE.cs:13160-13167 | apps/api/src/routes/saleVoucher.ts:269-295 | SAME | apps/web/test/features/modules/salesInvoice.mjs rights.clerk-cannot-delete, rights.print-needs-frm-print | Refused by the server on each call. |
+| SAL-402 | First focus on Voucher No | TR_SALE.cs:14066-14069 | apps/web/app/(app)/txn/sales/page.tsx:1003-1012 | SAME | apps/web/test/features/modules/voucherShell.mjs initial-focus-1366 | - |
+| SAL-403 | Voucher No shows the next number of the book | TR_SALE.cs:14044-14055 | apps/web/app/(app)/txn/sales/page.tsx:742-746 | SAME | apps/web/test/features/modules/salesInvoiceWpT3.mjs next-voucher-number | - |
+| SAL-404 | Voucher No is locked until a double click | TR_SALE.cs:16832-16834 | apps/web/app/(app)/txn/sales/page.tsx:1004-1011 | DIFFERENT | - | The web box can always be typed in; the server still gives the real number, so only the feel differs. Looks. |
+| SAL-405 | Voucher No Enter opens the bill | TR_SALE.cs:16866-16868 | apps/web/lib/voucherNumberKeys.ts:33-40 | SAME | apps/web/test/features/modules/salesInvoice.mjs keyboard.voucher-number-keys | - |
+| SAL-406 | Voucher No Enter on a number that does not exist starts a new bill on the date | TR_SALE.cs:14681-14684 | apps/web/app/(app)/txn/sales/page.tsx:751-753 | NOT-PROVEN | - | The hook has the new-bill path; no test opened covers a missing number on Sales. |
+| SAL-407 | Voucher No F1 opens the bill list | TR_SALE.cs:16525-16559 | apps/web/app/(app)/txn/sales/page.tsx:1478-1489 | SAME | apps/web/test/features/modules/salesInvoice.mjs keyboard.voucher-number-keys | Only the key; the list columns are the next row. |
+| SAL-408 | Bill list columns: No, Date, Ref, Party, Desc, Ref By, User, Bill Amt | TR_SALE.cs:16525-16559 | apps/web/components/VoucherList.tsx:60-135 | DIFFERENT | - | The web list shows only No, Date, Party and Total. Ref, description, employee and user are missing. |
+| SAL-409 | Bill list holds every bill of the book and year | TR_SALE.cs:16525-16559 | apps/api/src/modules/vouchers/list.ts:95-160 | DIFFERENT | - | The web list is the recent bills only, with no search in it, so an old bill cannot be found by party there. |
+| SAL-410 | Voucher No Up and Down walk the bills | TR_SALE.cs:16937-16994 | apps/web/lib/voucherNumberKeys.ts:27-34 | SAME | apps/web/test/features/modules/salesInvoice.mjs keyboard.voucher-number-keys | The web walks past any gap; the desktop gives up after 10 empty numbers. |
+| SAL-411 | Buttons < and > beside the number | TR_SALE.cs:16937-16994 | apps/web/app/(app)/txn/sales/page.tsx:978-999 | MISSING | - | The shared bar has the two steps but Sales does not pass them, so they are not drawn. Only the arrow keys work. |
+| SAL-412 | Message "Last Record..." past the last bill | TR_SALE.cs:16966-16994 | apps/web/app/(app)/txn/sales/page.tsx:1016 | NOT-PROVEN | - | The key hook prints a note; the text on Sales was not seen in a test. |
+| SAL-413 | Voucher No Ctrl+V lists bills whose party name differs from the master | TR_SALE.cs:16870-16898 | - | MISSING | - | No such list on the web. A checking aid only. |
+| SAL-414 | Hidden serial number shown by a double click on the book name | TR_SALE.cs:17721-17724 | - | MISSING | - | The number is stored but the web never shows it. Looks. |
+| SAL-415 | Date opens as today | TR_SALE.cs:13840-13850 | apps/web/app/(app)/txn/sales/page.tsx:592 | SAME | apps/web/test/features/modules/salesInvoice.mjs entry.defaults | - |
+| SAL-416 | Date Enter checks the date and moves on | TR_SALE.cs:16924-16932 | apps/web/components/VoucherChrome.tsx:195-215 | SAME | apps/web/test/features/modules/voucherShell.mjs date-enter.from-voucher-no | The web goes on to Ref No. |
+| SAL-417 | Date must be inside the year at Enter | TR_SALE.cs:16924-16929 | apps/web/components/VoucherChrome.tsx:195-215 | NOT-PROVEN | - | The shared date box holds the year rule; the test opened checks the save, not the box on Sales. |
+| SAL-418 | Date Enter reads the day's fine rates | TR_SALE.cs:16929-16932 | apps/web/components/SaleResidualPanel.tsx:250-268 | NOT-PROVEN | - | The web reads the rates when the date changes. |
+| SAL-419 | Date F1 on a saved bill opens User Request | TR_SALE.cs:16916-16922 | - | WEB-CHANGE | - | Recorded in desktop-adaptations.md, "User request from the order date (U14)": Lite cannot save a request, so F1 does nothing. |
+| SAL-420 | Day name beside the date | TR_SALE.cs:14088 | apps/web/components/VoucherChrome.tsx:195-215 | NOT-PROVEN | - | No test on Sales. |
+| SAL-421 | Time box beside the date | TR_SALE.cs:14089 | apps/web/app/(app)/txn/sales/page.tsx:978-999 | MISSING | - | Sales does not turn on the time box of the shared bar. The time is stored but never shown. Looks. |
+| SAL-422 | Ref No (BILL_NO), blank until typed | TR_SALE.cs:15029 | apps/web/app/(app)/txn/sales/page.tsx:984-985 | SAME | apps/api/test/sales.lifecycle.db.test.ts full header columns | - |
+| SAL-423 | Party opens as the cash party 00045 | TR_SALE.cs:13986-13988 | apps/web/app/(app)/txn/sales/page.tsx:594 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, "Wh Sales Party" and WP-T3F: WALKIN holds the role of 00045. |
+| SAL-424 | Party code Enter takes an exact code | TR_SALE.cs:17465-17473 | apps/web/app/(app)/txn/sales/page.tsx:1048-1080 | SAME | apps/web/test/features/modules/salesInvoice.mjs lookup.code-enter-at-once | - |
+| SAL-425 | Party Enter on a blank or unknown code opens the party help | TR_SALE.cs:17475-17535 | apps/web/app/(app)/txn/sales/page.tsx:1048-1080 | SAME | apps/web/test/features/modules/salesInvoice.mjs lookup.blank-party-opens-help, lookup.unknown-party-opens-help | - |
+| SAL-426 | F1 inside the party help makes a new account | TR_SALE.cs:17508-17512 | apps/web/app/(app)/txn/sales/page.tsx:1048-1080 | NOT-PROVEN | - | The shared picker can make an account; no Sales test opened covers it. |
+| SAL-427 | Party F1 on a new bill opens the mobile-entry import list (book 033) | TR_SALE.cs:17190-17462 | - | MISSING | - | On the web F1 opens the party help. The import of bills typed in the phone app is absent. |
+| SAL-428 | Party pick fills name, address, city and mobile | TR_SALE.cs:17535-17556 | apps/web/app/(app)/txn/sales/page.tsx:1072-1077 | NOT-PROVEN | - | No test opened asserts all five boxes after a pick. |
+| SAL-429 | Party pick sets local or inter-state tax | TR_SALE.cs:17535-17556 | apps/web/app/(app)/txn/sales/page.tsx:1078 | SAME | apps/web/test/features/modules/salesInvoice.mjs create.interstate-igst | - |
+| SAL-430 | Party pick fills Cr Days from the account | TR_SALE.cs:17553 | apps/web/app/(app)/txn/sales/page.tsx:1055-1079 | DIFFERENT | - | The web leaves CR Days blank although Party master holds AC_CR_DAYS. The due date is lost unless typed. |
+| SAL-431 | Party pick reads the party's TCS sales so far | TR_SALE.cs:17556-17566 | apps/web/app/(app)/txn/sales/page.tsx:1055-1079 | MISSING | - | Needed for the automatic TCS, which is also missing (see Calculation). |
+| SAL-432 | Opening balance label of the party | TR_SALE.cs:17569-17590 | apps/web/app/(app)/txn/sales/page.tsx:975 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, "Party balance banner". |
+| SAL-433 | Closing balance label that moves as the bill is typed | TR_SALE.cs:19178-19209 | apps/web/app/(app)/txn/sales/page.tsx:975 | MISSING | - | The banner shows the ledger balance only. The balance after this bill is not shown while typing. |
+| SAL-434 | Opening balance on a reopened bill is before that bill | TR_SALE.cs:14274-14327 | apps/web/components/PartyBalance.tsx:24-76 | DIFFERENT | - | The web banner shows today's balance with the bill already in it. |
+| SAL-435 | After the party the cursor goes to the first Tag cell | TR_SALE.cs:17606-17614 | apps/web/app/(app)/txn/sales/page.tsx:1059-1071 | SAME | apps/web/test/features/modules/salesInvoiceWpT3.mjs party-enter-and-delete | - |
+| SAL-436 | Cash parties 00045, 00040, 00100 go to the name first | TR_SALE.cs:17606-17610 | apps/web/app/(app)/txn/sales/page.tsx:1063-1065 | SAME | apps/web/test/features/modules/salesInvoiceWpT3f.mjs walk-in-new-address | - |
+| SAL-437 | Customer name typed freely for a cash party | TR_SALE.cs:19235-19245 | apps/web/app/(app)/txn/sales/page.tsx:1088-1104 | SAME | apps/web/test/features/modules/salesInvoiceWpT3f.mjs walk-in-new-address | - |
+| SAL-438 | Customer name is locked for a normal party | TR_SALE.cs:19235-19245 | apps/web/app/(app)/txn/sales/page.tsx:1090-1103 | DIFFERENT | - | The web lets the name of a ledger party be typed over on the bill. Print name then differs from the master. |
+| SAL-439 | Name Enter asks "Creat New Addres ?" | TR_SALE.cs:19299-19362 | apps/web/app/(app)/txn/sales/page.tsx:1096-1102 | SAME | apps/web/test/features/modules/salesInvoiceWpT3f.mjs walk-in-new-address | - |
+| SAL-440 | Mobile number typed in the name box finds the party | TR_SALE.cs:19249-19296 | apps/web/app/(app)/txn/sales/page.tsx:1106 | SAME | apps/web/test/features/modules/salesInvoiceWpT3f.mjs party-name-help-and-mobile-search | - |
+| SAL-441 | Approval number "A" help | TR_SALE.cs:20327-20352 | apps/web/app/(app)/txn/sales/page.tsx:1082-1087 | SAME | apps/api/test/wpT3SaleChecks.routes.db.test.ts approval import at line 600 | - |
+| SAL-442 | Approval number import fills party and rows | TR_SALE.cs:19434-20321 | apps/web/components/SaleApprovalImport.tsx:95-127 | SAME | apps/web/test/features/modules/salesInvoiceResiduals.mjs source.approval-no-import | - |
+| SAL-443 | Employee opens as 001 | TR_SALE.cs:13949-13955 | apps/web/app/(app)/txn/sales/page.tsx:612 | SAME | apps/web/test/features/modules/salesInvoice.mjs entry.defaults | - |
+| SAL-444 | Employee Enter with a wrong or blank code opens the help | TR_SALE.cs:17648-17689 | apps/web/app/(app)/txn/sales/page.tsx:1196-1202 | NOT-PROVEN | - | The box is marked required; the Sales walk on a wrong code was not seen in a test. |
+| SAL-445 | After Employee the cursor goes to Bank Name | TR_SALE.cs:17648-17689 | apps/web/app/(app)/txn/sales/page.tsx:1193-1203 | DIFFERENT | - | On the web Bank Name is inside a closed panel, so the end-of-bill key walk stops at Employee. |
+| SAL-446 | Cr Days box | TR_SALE.cs:20357-20362 | apps/web/app/(app)/txn/sales/page.tsx:1185-1192 | SAME | apps/api/test/sales.lifecycle.db.test.ts full header columns (CR_DAYS) | - |
+| SAL-447 | Bank Name box | TR_SALE.cs:15101 | apps/web/app/(app)/txn/sales/page.tsx:1218 | SAME | apps/api/test/sales.lifecycle.db.test.ts full header columns (BANK_NAME) | - |
+| SAL-448 | Description box is saved | TR_SALE.cs:15148 | apps/web/app/(app)/txn/sales/page.tsx:1230 | SAME | apps/api/test/sales.lifecycle.db.test.ts full header columns (VCH_DESC) | - |
+| SAL-449 | Description Enter goes to Save | TR_SALE.cs:17693-17716 | apps/web/app/(app)/txn/sales/page.tsx:1234-1237 | NOT-PROVEN | - | A plain web box; Enter submits the form in a browser but no test was seen. |
+| SAL-450 | Description, Bank Name and address are always in view | TR_SALE.cs:4780-6274 | apps/web/app/(app)/txn/sales/page.tsx:1207-1252 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, layout U02: the panel "Settlement and invoice fields". |
+| SAL-451 | PAN box appears after the PAN refusal and saves to the party | TR_SALE.cs:20367-20378 | - | MISSING | - | The user must leave the bill, open Party master, add the PAN and come back. |
+| SAL-452 | Print file box with the book's files | TR_SALE.cs:13780-13817 | apps/web/components/SaleResidualPanel.tsx:303-312 | SAME | apps/web/test/features/modules/salesInvoiceResiduals.mjs entry.print-file-list-and-default | - |
+| SAL-453 | Set makes the chosen print file the default | TR_SALE.cs:20382-20390 | apps/web/components/SaleResidualPanel.tsx:314-324 | SAME | apps/api/test/salesInvoiceResiduals.db.test.ts Set at line 875 | - |
+| SAL-454 | Double click on the form adds a new print file name | TR_SALE.cs:20393-20416 | - | MISSING | - | A new report file has no meaning until the web has a template for it. Looks. |
+| SAL-455 | HuId Prn tick | TR_SALE.cs:16296-16304 | apps/web/components/SaleResidualPanel.tsx:325-333 | SAME | apps/api/test/saleResiduals.test.ts template choice at line 15 | - |
+| SAL-456 | Picture click opens it large | TR_SALE.cs:16998-17013 | - | MISSING | - | The Sales page shows no picture at all (SAL-101). Looks. |
+| SAL-457 | Letters turn to capitals as typed | TR_SALE.cs:14703-14714 | apps/web/app/(app)/txn/sales/page.tsx:1090-1103 | DIFFERENT | - | The web keeps small letters, so the same name can be stored in two forms. |
+| SAL-458 | Apostrophe cannot be typed | TR_SALE.cs:14712-14714 | apps/web/app/(app)/txn/sales/page.tsx:1090-1103 | DIFFERENT | - | The web takes it safely. This is a better result; no change needed. |
+| SAL-459 | Text of a box is selected on arrow keys | TR_SALE.cs:20717-20777 | apps/web/app/(app)/txn/sales/page.tsx:1130-1204 | NOT-PROVEN | - | No test found for the totals boxes. |
+| SAL-460 | Extra box Hallmark chg | TR_SALE.cs:15131-15134 | apps/web/app/(app)/txn/sales/page.tsx:1165-1168 | DIFFERENT | - | Desktop Sales always stores 0. The web adds the charge to the bill, a function the desktop screen does not have. |
+| SAL-461 | Extra boxes TDS Code, TDS %, Card Commission and Point Value | TR_SALE.cs:15049-15054 | apps/web/app/(app)/txn/sales/page.tsx:1211-1240 | DIFFERENT | - | In Lite the desktop hides or ignores these. The web shows them in the panel. Looks. |
+| SAL-462 | Extra panel Posting accounts and flags | TR_SALE.cs:4780-6274 | apps/web/app/(app)/txn/sales/page.tsx:1351-1360 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, layout U02: a web-only panel behind a toggle. |
+| SAL-463 | Inter-state can be changed by hand | TR_SALE.cs:15109-15122 | apps/web/app/(app)/txn/sales/page.tsx:1112-1121 | DIFFERENT | - | The desktop takes it from the party only. A wrong choice on the web moves tax between IGST and CGST plus SGST. |
+| SAL-464 | Save button caption | TR_SALE.cs:4877-4936 | apps/web/app/(app)/txn/sales/page.tsx:986-988 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, "One Save (U102)". |
+| SAL-465 | Buttons Print, Save, Cancel, Delete, Exit with Alt keys | TR_SALE.cs:4877-4936 | apps/web/app/(app)/txn/sales/page.tsx:978-999 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, "Action bar". |
+| SAL-466 | Cancel clears to a new bill | TR_SALE.cs:16438-16443 | apps/web/app/(app)/txn/sales/page.tsx:991 | SAME | apps/web/test/features/modules/salesInvoice.mjs edit.unchanged-save-no-op | The case presses Cancel and starts again from an empty bill. |
+| SAL-467 | Exit closes the form | TR_SALE.cs:17025-17035 | apps/web/app/(app)/txn/sales/page.tsx:989 | SAME | apps/web/test/features/modules/voucherShell.mjs alt-mnemonic-exit | - |
+| SAL-468 | Coming back to an open form refreshes the linked entry | TR_SALE.cs:16446-16521 | apps/web/app/(app)/txn/sales/page.tsx:547-555 | NOT-PROVEN | - | The old gold purchase is a dialog on the web, so no return step exists. |
+
+## Totals grid
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| SAL-469 | Old Gold and Old Silver rows on a T book open the purchase entry | TR_SALE.cs:18756-18834 | apps/web/app/(app)/txn/sales/page.tsx:549-555 | WEB-CHANGE | - | Recorded as owner decision 2B: the linked URD purchase dialog. |
+| SAL-470 | Old Gold row on a non-tax book opens the old metal grid | TR_SALE.cs:18838-18842 | apps/web/app/(app)/txn/sales/page.tsx:1256-1258 | SAME | apps/web/test/features/modules/salesInvoiceLinkedOld.mjs non-t-book-keeps-exchange-grid | - |
+| SAL-471 | Order advance row opens the order grid | TR_SALE.cs:18660-18677 | apps/web/components/SaleResidualPanel.tsx:209-246 | SAME | apps/web/test/features/modules/salesInvoiceResiduals.mjs field.order-advance-route | - |
+| SAL-472 | Credit note cell F1 opens the credit note grid | TR_SALE.cs:18329-18337 | apps/web/components/SaleResidualPanel.tsx:174-208 | SAME | apps/web/test/features/modules/salesInvoiceResiduals.mjs field.credit-note-route | The grid is always in view on the web, so F1 is not needed. |
+| SAL-473 | UPI cell F1 opens the UPI grid | TR_SALE.cs:18319-18327 | apps/web/components/SaleResidualPanel.tsx:126-173 | SAME | apps/web/test/features/modules/salesInvoiceResiduals.mjs tender.upi-total-is-sum-of-rows | The grid is always in view on the web. |
+| SAL-474 | Card amount Enter opens the card account help | TR_SALE.cs:18700-18755 | apps/web/components/SaleSettlementAmount.tsx:44-51 | SAME | apps/web/test/features/modules/salesInvoiceWpT3.mjs card-account-help | - |
+| SAL-475 | Cheque amount Enter opens the bank account help | TR_SALE.cs:18678-18699 | apps/web/components/SaleSettlementAmount.tsx:44-51 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, "Card / cheque account (U210)". |
+| SAL-476 | Account list of card and cheque by group | TR_SALE.cs:18383-18423 | apps/web/components/SaleSettlementAmount.tsx:56-71 | SAME | apps/api/test/wpT3SaleChecks.routes.db.test.ts account help at line 361 | - |
+| SAL-477 | Scheme amount Enter opens the scheme account help (group 04) | TR_SALE.cs:18857-18871 | apps/web/app/(app)/txn/sales/page.tsx:1222-1223 | MISSING | - | The web has a plain code box with no list and no name, inside a closed panel. |
+| SAL-478 | Tax name help | TR_SALE.cs:18425-18487 | apps/web/app/(app)/txn/sales/page.tsx:1107 | SAME | apps/web/test/features/modules/salesInvoice.mjs tax.second-master-same-rate | - |
+| SAL-479 | Blank tax on a non-tax book becomes TAX FREE, 0, code 00 | TR_SALE.cs:18475-18480 | apps/web/components/SaleTaxField.tsx:84-92 | DIFFERENT | - | When the user presses Enter through a blank tax, the desktop stores 00. The web stores a blank code. Looks, unless a report groups by code. |
+| SAL-480 | TCS name help (codes 20 and 00) | TR_SALE.cs:18489-18553 | apps/web/app/(app)/txn/sales/page.tsx:1213 | MISSING | - | The web has a plain TCS Code box and a separate TCS % box with no list. A code can be left out or mistyped. |
+| SAL-481 | Cheque No cell | TR_SALE.cs:18004-18010 | apps/web/app/(app)/txn/sales/page.tsx:1217 | SAME | apps/api/test/sales.lifecycle.db.test.ts full header columns (CHQ_NO) | - |
+| SAL-482 | Enter walk down the totals rows | TR_SALE.cs:18629-18659 | apps/web/app/(app)/txn/sales/page.tsx:1130-1204 | DIFFERENT | - | The desktop goes Cheque, Card, Order, Old Gold, Old Silver, Scheme, Cash, Cash Paid, Kasar. The web order is Cash, Card, UPI, Cheque, then others, and four of them sit in a closed panel. |
+| SAL-483 | Kasar Enter goes to Employee | TR_SALE.cs:18850-18856 | apps/web/app/(app)/txn/sales/page.tsx:1173-1176 | NOT-PROVEN | - | No test found. |
+| SAL-484 | Arrow keys move between the totals cells | TR_SALE.cs:18351-18374 | apps/web/app/(app)/txn/sales/page.tsx:1130-1204 | MISSING | - | The web boxes move by Tab only. |
+| SAL-485 | F1 on the Discount label shows the upgrade message | TR_SALE.cs:18053-18282 | - | MISSING | - | In Lite the desktop only says the function needs a higher edition. Looks. |
+| SAL-486 | Double click unlocks the old gold and old silver weight | TR_SALE.cs:18030-18038 | - | MISSING | - | On the web the weights come from the exchange rows only. |
+| SAL-487 | Net, Total and Os Amt cannot be typed | TR_SALE.cs:17966-17968 | apps/web/app/(app)/txn/sales/page.tsx:1276-1293 | SAME | apps/api/test/sales.lifecycle.db.test.ts whole-rupee totals at line 960 | Shown as tiles; the server works them out. |
+| SAL-488 | Length limits 50, 10 and 12 characters in the totals cells | TR_SALE.cs:17899-17980 | apps/web/app/(app)/txn/sales/page.tsx:1130-1240 | DIFFERENT | - | The web boxes have no length limit. Looks. |
+
+## Calculation: bill
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| SAL-489 | Net Amt is the sum of rows, rounded to the company's setting | TR_SALE.cs:18957 | packages/core/src/calc.ts:285-321 | SAME | apps/api/test/sales.lifecycle.db.test.ts whole-rupee totals at line 960 | - |
+| SAL-490 | Discount % works out the discount from the labour total | TR_SALE.cs:18958-18960 | apps/web/app/(app)/txn/sales/page.tsx:1212 | DIFFERENT | - | On the web the % is only stored. Typing 10 changes nothing until the rupees are typed too, so the customer is overcharged. |
+| SAL-491 | Discount typed in rupees | TR_SALE.cs:18014-18016 | apps/web/app/(app)/txn/sales/page.tsx:1108-1111 | SAME | apps/web/test/features/modules/salesInvoice.mjs create.discount | - |
+| SAL-492 | Discount % overwrites a typed discount | TR_SALE.cs:18958-18960 | apps/web/app/(app)/txn/sales/page.tsx:811 | DIFFERENT | - | The web can save a % and an amount that do not agree. |
+| SAL-493 | Tax = (Net less Discount) x tax % | TR_SALE.cs:18962-18967 | packages/core/src/calc.ts:285-321 | SAME | apps/web/test/features/modules/salesInvoice.mjs create.discount | For whole-rupee figures. |
+| SAL-494 | Base of the tax is not rounded first | TR_SALE.cs:18967 | packages/core/src/calc.ts:285-321 | DIFFERENT | - | The web rounds Net less Discount to a whole rupee before the tax. A paise discount moves the tax by up to 2 paise at 3 percent. |
+| SAL-495 | Tax is rounded to the company's tax decimals | TR_SALE.cs:18967 | packages/core/src/calc.ts:285-321 | SAME | apps/api/test/sales.lifecycle.db.test.ts TAX_ROF at line 1437 | - |
+| SAL-496 | Tax % typed over keeps the tax code | TR_SALE.cs:18004-18006 | apps/web/components/SaleTaxField.tsx:16-33 | SAME | apps/api/test/saleTaxByCode.routes.db.test.ts line 229 | - |
+| SAL-497 | A typed tax amount is kept | TR_SALE.cs:18962-18967 | apps/web/app/(app)/txn/sales/page.tsx:1281 | MISSING | - | On the desktop the tax rupees can be typed and stay until net or % changes. On the web the tax is a tile and cannot be typed. |
+| SAL-498 | TCS from the typed % | TR_SALE.cs:19014-19023 | apps/api/src/modules/sales/sales.ts:810-815 | DIFFERENT | - | The desktop rounds TCS to a whole rupee; the web keeps paise. Bill total and TCS ledger can differ by up to 50 paise. |
+| SAL-499 | TCS % on a new bill of a named party under 50 lakh | TR_SALE.cs:18969-19012 | apps/api/src/modules/sales/sales.ts:810-815 | DIFFERENT | - | The desktop works out no TCS there; the web charges it whenever a % is typed. |
+| SAL-500 | TCS rupees typed by hand | TR_SALE.cs:18014-18016 | apps/web/app/(app)/txn/sales/page.tsx:1169-1172 | MISSING | - | The web shows only the %; the amount cannot be typed. |
+| SAL-501 | Automatic TCS when the party's sales pass 50 lakh on a T book | TR_SALE.cs:18969-19005 | apps/api/src/modules/sales/sales.ts:810-815 | MISSING | - | The desktop fills it by itself if tax code 20 exists. The web Sales never does, so TCS can go uncollected. |
+| SAL-502 | Round-off row typed by the user | TR_SALE.cs:19047 | apps/web/app/(app)/txn/sales/page.tsx:1216 | SAME | apps/web/test/features/modules/salesInvoice.mjs create.typed-round-off | - |
+| SAL-503 | Total = net + tax + TCS + round-off less discount | TR_SALE.cs:19045-19047 | apps/api/src/modules/sales/sales.ts:835-839 | SAME | apps/api/test/saleDesktopWrites.db.test.ts zero and round-off block at line 1057 | - |
+| SAL-504 | Order advance total from its rows | TR_SALE.cs:19079-19087 | apps/web/app/(app)/txn/sales/page.tsx:1267-1270 | SAME | apps/web/test/features/modules/salesInvoiceResiduals.mjs field.order-advance-route | - |
+| SAL-505 | Credit note total from its rows | TR_SALE.cs:19089-19095 | apps/web/app/(app)/txn/sales/page.tsx:1266 | SAME | apps/web/test/features/modules/salesInvoiceResiduals.mjs field.credit-note-route | - |
+| SAL-506 | Old metal total from the grid | TR_SALE.cs:19098-19122 | apps/api/src/modules/sales/sales.ts:1395-1403 | SAME | apps/api/test/salesInvoiceResiduals.db.test.ts old metal split at line 500 | - |
+| SAL-507 | Cash party: Cash fills by itself with what is left to pay | TR_SALE.cs:19140-19148 | apps/web/app/(app)/txn/sales/page.tsx:569-580 | DIFFERENT | - | The web does it only with a linked old gold purchase. On a plain walk-in bill Cash stays blank and the bill is saved as unpaid. The desktop figure does not take off Cheque or Card. |
+| SAL-508 | Cash party: old gold above the bill sets Cash Paid and clears Cash | TR_SALE.cs:19127-19138 | apps/api/src/modules/sales/sales.ts:1547-1554 | SAME | apps/api/test/saleLinkedOldPurchase.db.test.ts walk-in cash at line 357 | With the linked purchase. |
+| SAL-509 | Same, with the old metal grid on a non-tax book | TR_SALE.cs:19127-19138 | apps/web/app/(app)/txn/sales/page.tsx:569-580 | DIFFERENT | - | The web sets Os Amt to 0 but leaves Cash Paid blank, so the money given back is not booked. |
+| SAL-510 | Cash party: auto cash is a whole rupee | TR_SALE.cs:19146-19148 | apps/web/app/(app)/txn/sales/page.tsx:569-572 | SAME | apps/web/test/features/modules/salesInvoiceLinkedOld.mjs walk-in-cash-prefill | With the linked purchase. |
+| SAL-511 | Os Amt of a named party | TR_SALE.cs:19155 | apps/api/src/modules/sales/sales.ts:1542-1545 | SAME | apps/api/test/saleDesktopWrites.db.test.ts BILL_OS block at line 521 | - |
+| SAL-512 | Cash party Os Amt | TR_SALE.cs:19150 | apps/api/src/modules/sales/sales.ts:1542-1545 | SAME | apps/api/test/saleDesktopWrites.db.test.ts B254 at line 739 | - |
+| SAL-513 | Os Amt shown on the screen before saving | TR_SALE.cs:19155 | apps/web/app/(app)/txn/sales/page.tsx:567-568 | DIFFERENT | - | The web tile leaves out Scheme and Cash Paid, so the figure on screen differs from the one saved. |
+| SAL-514 | Labour total saved on the bill | TR_SALE.cs:15056 | apps/api/src/modules/sales/sales.ts:1433 | SAME | apps/api/test/saleDesktopWrites.db.test.ts LBR_AMT at line 236 | - |
+| SAL-515 | Tax split: half and half, or all IGST | TR_SALE.cs:15110-15122 | apps/api/src/modules/sales/sales.ts:1422-1424 | SAME | apps/web/test/features/modules/salesInvoice.mjs create.interstate-igst | - |
+| SAL-516 | Bill tax and discount spread over the rows | TR_SALE.cs:15964-16019 | apps/api/src/modules/sales/sales.ts:1115-1283 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, "GST register with a bill discount (B128)": the web spreads inside the save. |
+
+## Totals and settlement
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| SAL-517 | Card and cheque boxes | TR_SALE.cs:15059-15060 | apps/web/app/(app)/txn/sales/page.tsx:1141-1164 | SAME | apps/api/test/saleDesktopWrites.db.test.ts legs at line 521 | - |
+| SAL-518 | UPI total is the sum of its rows | TR_SALE.cs:15086 | apps/web/app/(app)/txn/sales/page.tsx:1265 | SAME | apps/web/test/features/modules/salesInvoiceResiduals.mjs tender.upi-total-is-sum-of-rows | - |
+| SAL-519 | UPI amount without rows is refused | TR_SALE.cs:15670-15698 | apps/api/src/modules/sales/sales.ts:1600-1603 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 894 | On the desktop the cell is locked, so it cannot happen. |
+| SAL-520 | Cash Paid back | TR_SALE.cs:15087 | apps/web/app/(app)/txn/sales/page.tsx:1220 | SAME | apps/api/test/saleDesktopWrites.db.test.ts legs at line 521 | - |
+| SAL-521 | Kasar | TR_SALE.cs:15088 | apps/web/app/(app)/txn/sales/page.tsx:1173-1176 | SAME | apps/api/test/saleDesktopWrites.db.test.ts legs at line 248 | - |
+| SAL-522 | Scheme amount lowers the outstanding | TR_SALE.cs:19155 | apps/api/src/modules/sales/sales.ts:1508-1510 | SAME | apps/web/test/features/modules/salesInvoice.mjs settlement.scheme-legs-and-outstanding | - |
+| SAL-523 | Order advance of another party asks first | TR_SALE.cs:18660-18677 | apps/web/app/(app)/txn/sales/page.tsx:1260 | WEB-CHANGE | - | Recorded as owner decision 3B: allowed with a confirmation. |
+| SAL-524 | Rounding of the bill is not posted by itself | TR_SALE.cs:19045-19047 | apps/api/src/modules/sales/sales.ts:1003-1021 | WEB-CHANGE | - | Recorded as owner decision 1B. |
+| SAL-525 | Bill profit figure | TR_SALE.cs:19157-19176 | apps/api/src/modules/sales/sales.ts:2006-2047 | DIFFERENT | - | The desktop shows it in Enterprise only. The web can return it in Lite when its setting is on. Looks. |
+| SAL-526 | Totals grid labels and layout | TR_SALE.cs:17726-17875 | apps/web/app/(app)/txn/sales/page.tsx:1275-1293 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, layout U02: tiles at the right. |
+
+## Validation
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| SAL-527 | "Please Select Item Code In Row n and Try......" | TR_SALE.cs:14848-14851 | apps/api/src/modules/sales/sales.ts:617 | SAME | apps/web/test/features/modules/salesInvoice.mjs refusal.blank-item-code | - |
+| SAL-528 | Tag row with no tag serial: found on a new bill, refused on an edit | TR_SALE.cs:14827-14844 | apps/api/src/modules/sales/sales.ts:1042-1051 | DIFFERENT | - | The web refuses with its own words when the exact tag is not in stock. Result is safe; the text differs. |
+| SAL-529 | "Please Select Bank Account And Try Because Chq Rec Amt <> 0......" | TR_SALE.cs:14867-14871 | apps/api/src/modules/sales/sales.ts:973-975 | SAME | apps/web/test/features/modules/salesInvoice.mjs refusal.cheque-without-bank | - |
+| SAL-530 | "Please Select Card Bank Account And Try Because Card Amt <> 0......" | TR_SALE.cs:14873-14877 | apps/api/src/modules/sales/sales.ts:976-982 | SAME | apps/api/test/wpT3SaleChecks.routes.db.test.ts account code refusal at line 844 | - |
+| SAL-531 | "You Cant Save This Voucher Becouse This Company Type is B......" | TR_SALE.cs:14879-14883 | apps/api/src/modules/sales/sales.ts:992-997 | SAME | apps/api/test/saveGuards.routes.db.test.ts line 260 | - |
+| SAL-532 | "You Cant Save Entry Because Voucher Date Not In Current Year..." | TR_SALE.cs:14891-14895 | apps/api/src/modules/sales/sales.ts:992-997 | SAME | apps/api/test/saveGuards.routes.db.test.ts line 260 | - |
+| SAL-533 | Lock date refusal with the date in the text | TR_SALE.cs:14897-14901 | apps/api/src/modules/posting/posting.ts:374-385 | SAME | apps/api/test/periodLockMessage.test.ts | - |
+| SAL-534 | Lock date also checks the bill's old date on an edit | TR_SALE.cs:14897-14901 | apps/api/src/modules/sales/sales.ts:2369-2382 | DIFFERENT | - | The desktop checks only the new date, so a locked bill can be moved out there. The web refuses both, which is safer. |
+| SAL-535 | "You Have No Rights....." on an edit | TR_SALE.cs:14903-14907 | apps/api/src/routes/saleVoucher.ts:269-283 | NOT-PROVEN | - | The server guards the edit; no Sales test opened asserts the clerk's edit refusal. |
+| SAL-536 | A single bill opened for editing by the owner (USER_UPDATE) | TR_SALE.cs:14903 | apps/api/src/routes/saleVoucher.ts:269-283 | NOT-PROVEN | - | The general rule is tested in voucherRightOverride for other forms, not for Sales. |
+| SAL-537 | "Please Insert Party and try" | TR_SALE.cs:14909-14914 | apps/api/src/modules/sales/sales.ts:618 | SAME | apps/web/test/features/modules/voucherShell.mjs refusal.sales-no-party | - |
+| SAL-538 | "Please Insert VchNo and try" | TR_SALE.cs:14916-14920 | apps/api/src/modules/sales/sales.ts:2064 | NOT-PROVEN | - | Cannot happen on the web: the server gives the number. |
+| SAL-539 | Empty bill: "Please Insert Item Value Nat Amount = 0 and try" | TR_SALE.cs:14923-14927 | apps/api/src/modules/sales/sales.ts:619-620 | SAME | apps/web/test/features/modules/salesInvoice.mjs refusal.no-lines | - |
+| SAL-540 | Bill with rows but Net Amt 0 | TR_SALE.cs:14923-14927 | apps/api/src/modules/sales/sales.ts:856-866 | DIFFERENT | - | The desktop refuses it. The web refuses only when there are no rows, so a tag with rate 0 leaves stock on a bill of 0. |
+| SAL-541 | Discount of the whole bill | TR_SALE.cs:14923-14927 | apps/api/src/modules/sales/sales.ts:856-866 | DIFFERENT | - | The desktop saves it, as Net is not 0. The web refuses with its own text. Rare. |
+| SAL-542 | PAN needed at 2 lakh: figure tested | TR_SALE.cs:14944 | apps/api/src/modules/sales/sales.ts:884-893 | DIFFERENT | - | The desktop tests Net Amt before tax; the web tests the bill total. A bill of 1.95 lakh plus 3 percent is stopped on the web only. |
+| SAL-543 | PAN needed: books tested | TR_SALE.cs:14944 | apps/api/src/modules/sales/sales.ts:884-893 | DIFFERENT | - | The desktop tests tax books only. The web also stops estimate books. |
+| SAL-544 | PAN message for the cash party | TR_SALE.cs:14946-14952 | apps/api/src/modules/sales/sales.ts:894-898 | DIFFERENT | - | The web tests code 00045 only. For WALKIN it shows the "Insert Party PanNo" text, which cannot be satisfied sensibly. |
+| SAL-545 | PAN message for a named party without PAN | TR_SALE.cs:14954-14962 | apps/api/src/modules/sales/sales.ts:899-915 | NOT-PROVEN | - | The limit rule is tested in settingsBehavior; the Sales text was not seen in a test. |
+| SAL-546 | Number taken by another user: message with the new number | TR_SALE.cs:14966-14977 | apps/api/src/modules/sales/sales.ts:2063-2066 | DIFFERENT | - | The web gives the next free number without a message. The number is safe; the user may have told the customer another one. |
+| SAL-547 | Hidden number taken by another user | TR_SALE.cs:14980-14988 | apps/api/src/modules/sales/sales.ts:2065-2066 | SAME | apps/api/test/sales.lifecycle.db.test.ts full header columns (HD_VCH_NO) | - |
+| SAL-548 | Same order chosen twice | TR_SALE.cs:15506-15560 | apps/api/src/modules/sales/saleResiduals.ts:145-157 | SAME | apps/api/test/salesInvoiceResiduals.db.test.ts duplicate order at line 457 | - |
+| SAL-549 | Negative UPI, credit note or order amount | TR_SALE.cs:15670-15748 | apps/api/src/modules/sales/saleResiduals.ts:108-117 | DIFFERENT | - | The desktop has no such check. The web refuses it; this protects the outstanding. |
+| SAL-550 | Loose stock below zero | TR_SALE.cs:14804-15000 | apps/api/src/modules/sales/sales.ts:1069-1108 | DIFFERENT | - | The desktop checks when the row is typed, not at save. The web checks at save with its own words. The row check is with the item grid. |
+| SAL-551 | Another user changed the bill since it was opened | TR_SALE.cs:14992-15000 | apps/api/src/modules/sales/sales.ts:2356 | WEB-CHANGE | - | Recorded in the voucher version work (N51, D17): the web refuses a stale save. |
+| SAL-552 | Two refusals at once: order of the checks | TR_SALE.cs:14804-14988 | apps/api/src/modules/sales/sales.ts:612-1026 | NOT-PROVEN | - | Item code comes first on both sides; the full order was not tested. |
+| SAL-553 | Focus after a refusal | TR_SALE.cs:14909-14914 | apps/web/app/(app)/txn/sales/page.tsx:963-967 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, "Save refusals (U100)". |
+
+## Save writes
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| SAL-554 | TEMP_BOOK_DATA row with the hidden number | TR_SALE.cs:15005-15017 | apps/api/src/modules/sales/sales.ts:1788-1795 | SAME | apps/api/test/sales.lifecycle.db.test.ts lines 1005-1070 | - |
+| SAL-555 | SL_DATA key, dates, party, ref | TR_SALE.cs:15022-15032 | apps/api/src/modules/sales/sales.ts:1405-1414 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-556 | SL_DATA net, discount, tax, TCS, round-off | TR_SALE.cs:15033-15054 | apps/api/src/modules/sales/sales.ts:1415-1431 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-557 | SL_DATA total and tenders | TR_SALE.cs:15058-15088 | apps/api/src/modules/sales/sales.ts:1637-1654 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-558 | SL_DATA CASH_AMT on a tax book for the cash party, no old gold | TR_SALE.cs:15071-15080 | apps/api/src/modules/sales/sales.ts:1555-1567 | DIFFERENT | - | The desktop stores total less advance and kasar even if Cash is blank. The web stores what was typed, so a blank Cash is saved as 0. |
+| SAL-559 | SL_DATA CASH_AMT on a tax book for the cash party, linked old gold | TR_SALE.cs:15071-15080 | apps/api/src/modules/sales/sales.ts:1555-1567 | SAME | apps/api/test/saleLinkedOldPurchase.db.test.ts line 357 | - |
+| SAL-560 | SL_DATA CASH_AMT for other parties and books | TR_SALE.cs:15067-15084 | apps/api/src/modules/sales/sales.ts:1638 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-561 | SL_DATA BILL_OS | TR_SALE.cs:15089 | apps/api/src/modules/sales/sales.ts:1645 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 521 | - |
+| SAL-562 | SL_DATA old gold and silver weights and amounts | TR_SALE.cs:15064-15091 | apps/api/src/modules/sales/sales.ts:1400-1403 | SAME | apps/api/test/salesInvoiceResiduals.db.test.ts line 500 | - |
+| SAL-563 | SL_DATA card, bank, cheque no, scheme account | TR_SALE.cs:15092-15095 | apps/api/src/modules/sales/sales.ts:1441-1447 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-564 | SL_DATA address, city, mobile, Cr Days | TR_SALE.cs:15103-15108 | apps/api/src/modules/sales/sales.ts:1449-1454 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-565 | SL_DATA IGST, SGST, CGST and GST type | TR_SALE.cs:15109-15129 | apps/api/src/modules/sales/sales.ts:1419-1424 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-566 | SL_DATA hallmark columns are 0 | TR_SALE.cs:15131-15134 | apps/api/src/modules/sales/sales.ts:1455-1458 | DIFFERENT | - | The web can fill them from its extra hallmark box. |
+| SAL-567 | SL_DATA approval number, employee, description | TR_SALE.cs:15143-15148 | apps/api/src/modules/sales/sales.ts:1465-1470 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-568 | SL_DATA ORNA_ISU is W | TR_SALE.cs:15149-15162 | apps/api/src/modules/sales/sales.ts:1471 | NOT-PROVEN | - | The web follows the same setting; its default was not seen asserted. |
+| SAL-569 | SL_DATA RE_TRFR on an edit of a transferred bill | TR_SALE.cs:15165-15172 | apps/api/src/modules/sales/saleResiduals.ts:485-504 | SAME | apps/api/test/salesInvoiceResiduals.db.test.ts line 286 | - |
+| SAL-570 | SL_DATA voucher time | TR_SALE.cs:15164 | apps/api/src/modules/sales/sales.ts:1412 | SAME | apps/api/test/sales.lifecycle.db.test.ts edit keeps identity at line 783 | - |
+| SAL-571 | SL_DATA user and flags | TR_SALE.cs:15174-15190 | apps/api/src/modules/sales/sales.ts:1472-1487 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-572 | SL_DETL rows | TR_SALE.cs:15195-15317 | apps/api/src/modules/sales/sales.ts:1115-1283 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | Row figures are under Calculation: item row. |
+| SAL-573 | SL_DETL IT_TAX_AMT and IT_DISC_AMT | TR_SALE.cs:15964-16019 | apps/api/src/modules/sales/sales.ts:1115-1283 | SAME | apps/api/test/wpT3SaleChecks.routes.db.test.ts line 548 | - |
+| SAL-574 | SL_IDTL stone rows | TR_SALE.cs:15372-15448 | apps/api/src/modules/sales/sales.ts:1293-1370 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 348 | - |
+| SAL-575 | SL_PR_DETL old metal rows | TR_SALE.cs:15452-15501 | apps/api/src/modules/sales/sales.ts:1659-1707 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-576 | SL_ORD_ADJ order advance rows | TR_SALE.cs:15506-15560 | apps/api/src/modules/sales/saleResiduals.ts:280-360 | SAME | apps/api/test/salesInvoiceResiduals.db.test.ts line 405 | - |
+| SAL-577 | BILL_OS_DATA row of a named party | TR_SALE.cs:15562-15608 | apps/api/src/modules/sales/sales.ts:1723-1762 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-578 | BILL_OS_DATA for the walk-in party | TR_SALE.cs:15562 | apps/api/src/modules/sales/sales.ts:1954-1958 | DIFFERENT | - | The desktop writes none for 00045. The web tests 00045 only, so WALKIN gets a row and shows in outstanding lists. |
+| SAL-579 | BILL_OS_DATA when an edit changes the party to 00045 | TR_SALE.cs:15562-15564 | apps/api/src/modules/sales/sales.ts:2151-2153 | DIFFERENT | - | The desktop leaves the old party's row behind. The web removes it, which is right. |
+| SAL-580 | UPI_DATA rows | TR_SALE.cs:15670-15698 | apps/api/src/modules/sales/saleResiduals.ts:280-360 | SAME | apps/api/test/salesInvoiceResiduals.db.test.ts line 302 | - |
+| SAL-581 | CRNT_DATA rows | TR_SALE.cs:15702-15748 | apps/api/src/modules/sales/saleResiduals.ts:280-360 | SAME | apps/api/test/salesInvoiceResiduals.db.test.ts line 376 | - |
+| SAL-582 | PR_DATA link of the old gold purchase | TR_SALE.cs:15840-15850 | apps/api/src/modules/sales/linkedOldPurchaseSale.ts:295-425 | SAME | apps/api/test/saleLinkedOldPurchase.db.test.ts line 239 | - |
+| SAL-583 | Order row marked sold (TAG_SALE Y) | TR_SALE.cs:15936-15937 | apps/api/src/modules/sales/approvalSaleReferences.ts:183-250 | NOT-PROVEN | - | The web does the same update; no test opened asserts it after a Sales save. |
+| SAL-584 | Approval row marked returned (ISU_REC Y) | TR_SALE.cs:15938-15939 | apps/api/src/modules/sales/approvalSaleReferences.ts:183-250 | SAME | apps/api/test/approvalLifecycle.routes.db.test.ts line 1387 | - |
+| SAL-585 | Tag taken off approval (APR_ISU N) | TR_SALE.cs:15940-15941 | apps/api/src/modules/sales/approvalSaleReferences.ts:183-250 | SAME | apps/api/test/approvalLifecycle.routes.db.test.ts line 1387 | - |
+| SAL-586 | Ledger: party for the bill (01) | Ac_Ledr.cs:64-88 | apps/api/src/modules/sales/saleLedger.ts:163-182 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 248 | - |
+| SAL-587 | Ledger: sale income by row (07) | Ac_Ledr.cs:90-91 | apps/api/src/modules/sales/saleLedger.ts:186-200 | SAME | apps/api/test/sales.lifecycle.db.test.ts footprint at line 1200 | - |
+| SAL-588 | Ledger: sale income as one line (08) | Ac_Ledr.cs:92-93 | apps/api/src/modules/sales/saleLedger.ts:186-200 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 503 | - |
+| SAL-589 | Ledger: tax (09) | Ac_Ledr.cs:94-95 | apps/api/src/modules/sales/saleLedger.ts:201-210 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 248 | - |
+| SAL-590 | Ledger: TCS (10) | Ac_Ledr.cs:96-97 | apps/api/src/modules/sales/saleLedger.ts:211-220 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 848 | - |
+| SAL-591 | Ledger: cheque (15 and 16) | Ac_Ledr.cs:116-119 | apps/api/src/modules/sales/saleLedger.ts:293 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 521 | - |
+| SAL-592 | Ledger: card (17 and 18) | Ac_Ledr.cs:120-123 | apps/api/src/modules/sales/saleLedger.ts:294 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 521 | - |
+| SAL-593 | Ledger: scheme (19 and 20) | Ac_Ledr.cs:124-129 | apps/api/src/modules/sales/saleLedger.ts:295-296 | SAME | apps/web/test/features/modules/salesInvoice.mjs settlement.scheme-legs-and-outstanding | - |
+| SAL-594 | Ledger: order advance (21 and 22) | Ac_Ledr.cs:131-134 | apps/api/src/modules/sales/saleLedger.ts:297-302 | SAME | apps/api/test/salesOrderAdvanceConfirm.db.test.ts line 310 | - |
+| SAL-595 | Ledger: old metal (23 and 24) | Ac_Ledr.cs:135-138 | apps/api/src/modules/sales/saleLedger.ts:303-314 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 521 | - |
+| SAL-596 | Ledger: cash (25 and 26) | Ac_Ledr.cs:139-142 | apps/api/src/modules/sales/saleLedger.ts:315 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 248 | - |
+| SAL-597 | Ledger: cash paid back, non-tax book (27 and 28) | Ac_Ledr.cs:143-146 | apps/api/src/modules/sales/saleLedger.ts:316-323 | NOT-PROVEN | - | The code is there; the test read covers 29 and 30 only. |
+| SAL-598 | Ledger: cash paid back, tax book (29 and 30) | Ac_Ledr.cs:147-150 | apps/api/src/modules/sales/saleLedger.ts:316-323 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 521 | - |
+| SAL-599 | Ledger: kasar (31 and 32) | Ac_Ledr.cs:151-154 | apps/api/src/modules/sales/saleLedger.ts:324 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 248 | - |
+| SAL-600 | Ledger: discount (33 and 34) | Ac_Ledr.cs:155-158 | apps/api/src/modules/sales/saleLedger.ts:325-330 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 521 | - |
+| SAL-601 | Ledger: round-off (35) | Ac_Ledr.cs:159-160 | apps/api/src/modules/sales/saleLedger.ts:221-233 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 1057 | - |
+| SAL-602 | Ledger: UPI (36 and 37) | Ac_Ledr.cs:161-164 | apps/api/src/modules/sales/saleLedger.ts:288-300 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 848 | - |
+| SAL-603 | Day book: item rows | Ac_Rojmel.cs:49-51 | apps/api/src/modules/shared/rojmel.ts:490-556 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 591 | - |
+| SAL-604 | Day book: party row for what is unpaid | Ac_Rojmel.cs:52-55 | apps/api/src/modules/shared/rojmel.ts:490-556 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 677 | - |
+| SAL-605 | Day book: tax row | Ac_Rojmel.cs:56-57 | apps/api/src/modules/shared/rojmel.ts:490-556 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 591 | - |
+| SAL-606 | Day book: TCS row | Ac_Rojmel.cs:58-59 | apps/api/src/modules/shared/rojmel.ts:490-556 | MISSING | - | A bill with TCS has no TCS row in the web day book, so that bill does not add up there. The ledger is right. |
+| SAL-607 | Day book: cheque, card, UPI, kasar, advance, discount, old metal, round-off rows | Ac_Rojmel.cs:90-106 | apps/api/src/modules/shared/rojmel.ts:490-556 | SAME | apps/api/test/saleDesktopWrites.db.test.ts lines 591 and 1057 | - |
+| SAL-608 | Day book: codes inside the row key | Ac_Rojmel.cs:49-106 | apps/api/src/modules/shared/rojmel.ts:42-97 | DIFFERENT | - | The web uses the codes found in 2024-25 data of an older build. Only the order of rows can change. Looks. |
+| SAL-609 | TAX_DATA GST register, tax books only | Ac_Tax.cs:90-103 | apps/api/src/modules/sales/sales.ts:1709-1722 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 286 | - |
+| SAL-610 | MAIN_STOCK sale rows (3) | Ac_Stock.cs:112-113 | apps/api/src/modules/sales/saleStockRows.ts:39-95 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 301 | - |
+| SAL-611 | MAIN_STOCK old metal rows (4) | Ac_Stock.cs:110-111 | apps/api/src/modules/sales/saleStockRows.ts:97-150 | SAME | apps/api/test/saleDesktopWrites.db.test.ts line 521 | - |
+| SAL-612 | MAIN_STOCK approval give-back rows (5) | Ac_Stock.cs:112-114 | apps/api/src/modules/sales/saleStockRows.ts:220-232 | SAME | apps/api/test/approvalLifecycle.routes.db.test.ts line 1497 | - |
+| SAL-613 | MAIN_STOCK for a company of type P | Ac_Stock.cs:92-108 | apps/api/src/modules/sales/saleStockRows.ts:153-185 | SAME | apps/api/test/wpT3SaleChecks.routes.db.test.ts line 577 | - |
+| SAL-614 | DM_DATA rows for stones whose item posts to diamond stock | Ac_Stock.cs:771-776 | apps/api/src/modules/sales/sales.ts:1947-1978 | MISSING | - | The web writes no DM_DATA on a sale. Stones sold stay in the diamond stock if the item has Oth Detl Posting ticked, a Lite setting. |
+| SAL-615 | REMARK_DATA row with the description | Ac_Tax.cs:534-790 | apps/api/src/modules/sales/sales.ts:1947-1978 | MISSING | - | The web writes none, so the Ledger Report shows no remark for a sale. Cash and Bank had the same fault, fixed as B105. |
+| SAL-616 | REMARK_DATA of an imported bill after an edit | Ac_Tax.cs:665-722 | apps/api/src/modules/sales/sales.ts:2150-2153 | DIFFERENT | - | The web edit keeps the old remark, so the report shows the old description. |
+| SAL-617 | DM_DATA of an imported bill after an edit | TR_SALE.cs:15954-15956 | apps/api/src/modules/sales/sales.ts:2150-2153 | DIFFERENT | - | The web edit keeps the old stone rows even if the stones changed. |
+| SAL-618 | Source entry of a phone-app bill is deleted | TR_SALE.cs:15957-15960 | - | MISSING | - | Goes with the missing mobile import. |
+| SAL-619 | TOUCH_MAST party touch saved on a sale | TR_SALE.cs:14992-15963 | apps/api/src/modules/sales/sales.ts:1983-2004 | NOT-PROVEN | - | The desktop Sales form does not do it here; the web does only when its setting is on. Default in Lite was not seen asserted. |
+| SAL-620 | Everything is saved or nothing is | TR_SALE.cs:14999-15962 | apps/api/src/modules/sales/sales.ts:2061-2083 | SAME | apps/api/test/sales.lifecycle.db.test.ts roll back case near line 930 | - |
+| SAL-621 | Remark and tax spread run after the commit | TR_SALE.cs:15963-16019 | apps/api/src/modules/sales/sales.ts:1940-1979 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, B128: one transaction on the web. |
+| SAL-622 | After saving the form clears | TR_SALE.cs:16060-16089 | apps/web/app/(app)/txn/sales/page.tsx:956-960 | SAME | apps/web/test/features/modules/salesInvoiceWpT3.mjs save-clears-and-prints | - |
+| SAL-623 | After saving the bill prints | TR_SALE.cs:16060-16089 | apps/web/app/(app)/txn/sales/page.tsx:962 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, "After the save (B122)". |
+| SAL-624 | Bill opened from a report: save closes the form without printing | TR_SALE.cs:16054-16058 | apps/web/app/(app)/txn/sales/page.tsx:956-962 | DIFFERENT | - | The web clears to a new bill and shows the print. The user must go back to the report alone. |
+| SAL-690 | Row saved when it has an item and a gross, labour, net or MRP figure | TR_SALE.cs:15206 | apps/web/app/(app)/txn/sales/page.tsx:868 | DIFFERENT | - | The web sends a line with an item only when it has a net weight or a rate, so a line with only a labour or other amount is dropped from the bill without a message. |
+
+## Edit and delete
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| SAL-625 | Reopen header boxes | TR_SALE.cs:14083-14120 | apps/api/src/modules/sales/saleRead.ts:110-163 | SAME | apps/web/test/features/modules/salesInvoice.mjs reopen.round-trip | - |
+| SAL-626 | Reopen totals and tenders | TR_SALE.cs:14096-14273 | apps/api/src/modules/sales/saleRead.ts:121-175 | SAME | apps/web/test/features/modules/salesInvoice.mjs reopen.round-trip | - |
+| SAL-627 | Reopen item rows | TR_SALE.cs:14341-14471 | apps/api/src/modules/sales/saleRead.ts:195-265 | SAME | apps/web/test/features/modules/salesInvoice.mjs reopen.round-trip | - |
+| SAL-628 | Reopen stones, old metal, order, UPI and credit note rows | TR_SALE.cs:14472-14680 | apps/api/src/modules/sales/saleResiduals.ts:507-560 | SAME | apps/api/test/salesInvoiceResiduals.db.test.ts lines 231-405 | - |
+| SAL-629 | Reopen keeps the tax code | TR_SALE.cs:14100-14103 | apps/api/src/modules/sales/saleRead.ts:118-119 | SAME | apps/api/test/salesInvoiceResiduals.db.test.ts line 798 | - |
+| SAL-630 | Reopen of a named party's Inter-state flag | TR_SALE.cs:14095 | apps/api/src/modules/sales/saleRead.ts:120 | NOT-PROVEN | - | The web reads IGST or the stored type; an old bill with a blank type opens as inter-state. |
+| SAL-631 | Save with no change leaves the bill as it was | TR_SALE.cs:14992-15962 | apps/api/src/modules/sales/saleResiduals.ts:485-504 | SAME | apps/web/test/features/modules/salesInvoice.mjs edit.unchanged-save-no-op | - |
+| SAL-632 | Edit replaces the bill and its postings | TR_SALE.cs:15000-15956 | apps/api/src/modules/sales/sales.ts:2386-2408 | SAME | apps/web/test/features/modules/salesInvoice.mjs edit.change-rate | - |
+| SAL-633 | Edit keeps the number, hidden number, first user and time | TR_SALE.cs:14885-14887 | apps/api/src/modules/sales/sales.ts:2399-2408 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 783 | - |
+| SAL-634 | Edit frees the old tags and takes the new ones | TR_SALE.cs:15951-15953 | apps/api/src/modules/sales/sales.ts:2199-2291 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 783 | - |
+| SAL-635 | Edit frees the order line of a removed row | TR_SALE.cs:15936-15937 | apps/api/src/modules/sales/sales.ts:2263-2289 | DIFFERENT | - | The desktop save only sets TAG_SALE to Y, and Ctrl+D does not clear it, so the order line stays sold. The web frees it, which is right. |
+| SAL-636 | Edit writes a USER_DATA change log | TR_SALE.cs:16022-16052 | apps/api/src/modules/sales/sales.ts:1797-1817 | DIFFERENT | - | The desktop does it in Enterprise only. The web logs in every edition. No harm. |
+| SAL-637 | Delete asks first | TR_SALE.cs:16130-16132 | apps/web/app/(app)/txn/sales/page.tsx:773-775 | SAME | apps/web/test/features/modules/salesInvoice.mjs delete.reverses | - |
+| SAL-638 | Delete refused by lock date | TR_SALE.cs:16120-16123 | apps/api/src/modules/sales/sales.ts:2443-2448 | NOT-PROVEN | - | Same check as the edit; the Sales test read covers the edit. |
+| SAL-639 | Delete rights message | TR_SALE.cs:16124-16128 | apps/api/src/routes/saleVoucher.ts:284-295 | SAME | apps/web/test/features/modules/salesInvoice.mjs rights.clerk-cannot-delete | - |
+| SAL-640 | Delete log header row (DELETE_DATA) | TR_SALE.cs:16134-16135 | apps/api/src/modules/sales/sales.ts:2496-2514 | SAME | apps/api/test/sales.lifecycle.db.test.ts lines 1005-1070 | - |
+| SAL-641 | Delete log row per item | TR_SALE.cs:16136-16137 | apps/api/src/modules/sales/sales.ts:2515-2527 | SAME | apps/api/test/sales.lifecycle.db.test.ts lines 1005-1070 | - |
+| SAL-642 | Delete frees order, approval and tag flags | TR_SALE.cs:16138-16145 | apps/api/src/modules/sales/sales.ts:2470 | SAME | apps/api/test/approvalLifecycle.routes.db.test.ts line 2154 | Approval and tag; the order flag is in the same routine. |
+| SAL-643 | Delete removes ledger, day book, tax, stock, outstanding | TR_SALE.cs:16146-16158 | apps/api/src/modules/sales/sales.ts:2471 | SAME | apps/web/test/features/modules/salesInvoice.mjs delete.reverses | - |
+| SAL-644 | Delete removes UPI, credit note, order advance, stone, old metal rows | TR_SALE.cs:16146-16200 | apps/api/src/modules/sales/sales.ts:2471 | SAME | apps/api/test/salesInvoiceResiduals.db.test.ts line 769 | - |
+| SAL-645 | Delete removes REMARK, DM, LOT and POINT rows | TR_SALE.cs:16146-16158 | apps/api/src/modules/sales/sales.ts:2130-2149 | NOT-PROVEN | - | The tables are in the list; no test puts rows there first. |
+| SAL-646 | Delete removes the hidden number | TR_SALE.cs:16147 | apps/api/src/modules/sales/sales.ts:2472-2480 | SAME | apps/api/test/sales.lifecycle.db.test.ts lines 1005-1070 | - |
+| SAL-647 | Delete removes the linked old gold purchase | TR_SALE.cs:16159-16176 | apps/api/src/modules/sales/sales.ts:2449-2462 | SAME | apps/api/test/saleLinkedOldPurchase.db.test.ts line 667 | - |
+| SAL-648 | Delete removes linked card receipts (CARD_DATA by bill) | TR_SALE.cs:16179-16186 | apps/api/src/modules/sales/sales.ts:2471 | DIFFERENT | - | The web deletes only rows under the sale's own number. Lite cannot make such receipts; only imported data is touched. |
+| SAL-649 | Delete removes linked member adjustments (AD_ADJ by bill) | TR_SALE.cs:16188-16195 | apps/api/src/modules/sales/sales.ts:2471 | DIFFERENT | - | As above, imported data only. |
+| SAL-650 | "Delete Success." and a cleared form | TR_SALE.cs:16201-16202 | apps/web/app/(app)/txn/sales/page.tsx:782-784 | SAME | apps/web/test/features/modules/salesInvoiceWpT3.mjs party-enter-and-delete | - |
+| SAL-651 | Delete from the bill list | TR_SALE.cs:16113-16202 | apps/web/components/VoucherList.tsx:110-135 | DIFFERENT | - | A second delete button with its own question. The desktop list has none. |
+
+## Numbering, rights and navigation
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| SAL-652 | Next number is the highest plus one, per company, place, year and book | TR_SALE.cs:14044-14052 | apps/api/src/modules/vouchers/numbering.ts:160-200 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-653 | Hidden number runs on across years | TR_SALE.cs:14056-14064 | apps/api/src/modules/sales/sales.ts:2065-2066 | SAME | apps/api/test/sales.lifecycle.db.test.ts line 514 | - |
+| SAL-654 | Number of a deleted last bill is used again | TR_SALE.cs:14044-14052 | apps/api/src/modules/vouchers/numbering.ts:60-70 | NOT-PROVEN | - | Same rule in the code; no Sales test seen. |
+| SAL-655 | Esc in the item grid goes to the totals | TR_SALE.cs:16215-16225 | apps/web/app/(app)/txn/sales/page.tsx:388 | DIFFERENT | - | The desktop lands on the Discount amount; the web lands on Cash. |
+| SAL-656 | Esc in the stone grid goes back to the item row | TR_SALE.cs:16227-16233 | apps/web/app/(app)/txn/sales/page.tsx:1343 | NOT-PROVEN | - | No test read covers it. |
+| SAL-657 | Esc in the totals goes to Employee | TR_SALE.cs:16235-16239 | apps/web/app/(app)/txn/sales/page.tsx:1130-1204 | MISSING | - | Esc does nothing in the web settlement boxes. |
+| SAL-658 | Esc elsewhere closes the form if nothing changed | TR_SALE.cs:16241-16243 | apps/web/app/(app)/txn/sales/page.tsx:970-999 | MISSING | - | Sales does not use the shared Esc hook that other web screens use. Exit is by Alt+X or the button. |
+| SAL-659 | Alt+S saves | TR_SALE.cs:4877-4936 | apps/web/app/(app)/txn/sales/page.tsx:978-999 | SAME | apps/web/test/features/modules/salesInvoice.mjs keyboard.alt-s-saves | - |
+| SAL-660 | Double click on Description | TR_SALE.cs:21265-21270 | apps/web/app/(app)/txn/sales/page.tsx:978-999 | NOT-PROVEN | - | It only makes Save usable again after a save attempt. The web Save is off only while a save runs. |
+| SAL-661 | Open a bill from a report row | TR_SALE.cs:13073-13836 | apps/web/app/(app)/txn/sales/page.tsx:642-651 | NOT-PROVEN | - | The link is handled; the Sales page test was not seen. |
+| SAL-662 | Bill opened from a report ignores the user's current book | TR_SALE.cs:13718-13740 | apps/web/app/(app)/txn/sales/page.tsx:663-669 | NOT-PROVEN | - | The page switches to the bill's book; no test seen. |
+
+## Print and share
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| SAL-663 | Print right message "You Have No Print Rights....." | TR_SALE.cs:16251-16254 | apps/web/app/(app)/txn/sales/page.tsx:757-762 | SAME | apps/web/test/features/modules/salesInvoice.mjs rights.print-needs-frm-print | - |
+| SAL-664 | Print of the loaded bill | TR_SALE.cs:16249-16380 | apps/web/app/(app)/txn/sales/page.tsx:993-998 | SAME | apps/web/test/features/modules/salesInvoice.mjs print.pdf | - |
+| SAL-665 | Print with no bill loaded | TR_SALE.cs:16249-16260 | apps/web/app/(app)/txn/sales/page.tsx:994 | DIFFERENT | - | The desktop prints the bill just saved. The web button does nothing and says nothing; the saved bill shows in the panel instead. |
+| SAL-666 | Printer and copies window (MS_PRINT) | TR_SALE.cs:16260-16295 | apps/web/app/(app)/txn/sales/page.tsx:993-998 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, "After the save (B122)": a local printer matter. |
+| SAL-667 | HUID print | TR_SALE.cs:16296-16304 | apps/web/components/SaleResidualPanel.tsx:325-346 | SAME | apps/api/test/saleResiduals.test.ts line 15 | The layout itself was not compared. |
+| SAL-668 | Chosen print file prints | TR_SALE.cs:16306-16315 | apps/web/components/SaleResidualPanel.tsx:334-346 | SAME | apps/web/test/features/modules/salesInvoiceResiduals.mjs print.template-chosen-file | By its own Print file button. |
+| SAL-669 | Main Print button uses the chosen print file | TR_SALE.cs:16306-16315 | apps/web/app/(app)/txn/sales/page.tsx:993-998 | DIFFERENT | - | The web bar prints the standard invoice whatever file is chosen. Only the second button uses the choice. |
+| SAL-670 | Print after a save uses the chosen print file | TR_SALE.cs:16088-16089 | apps/web/app/(app)/txn/sales/page.tsx:757-771 | DIFFERENT | - | The web always shows the standard invoice after a save. |
+| SAL-671 | Opening and closing balance on the print | TR_SALE.cs:16317-16320 | apps/api/src/modules/sales/salePrintChoice.ts:150-183 | SAME | apps/web/test/features/modules/salesInvoicePrint.mjs print.settlement-and-balances | - |
+| SAL-672 | ORIGINAL, DUPLICATE and TRIPLICATE copies | TR_SALE.cs:16352-16370 | apps/web/app/(app)/txn/sales/page.tsx:993-998 | DIFFERENT | - | The desktop prints the copies asked for in one go. The Sales page always sends the original; the server can do the others but no button asks for them. |
+| SAL-673 | Print preview | TR_SALE.cs:16373-16376 | apps/web/app/(app)/txn/sales/page.tsx:1448-1476 | SAME | apps/web/test/features/modules/salesInvoice.mjs u02.saved-panel-over-the-form | - |
+| SAL-674 | Discount and HSN on the print | TR_SALE.cs:16306-16375 | apps/api/src/modules/sales/invoice.ts:1-131 | SAME | apps/web/test/features/modules/salesInvoicePrint.mjs print.hsn-after-discount | - |
+| SAL-675 | Date on the print | TR_SALE.cs:16306-16375 | apps/api/src/modules/sales/invoice.ts:1-131 | SAME | apps/web/test/features/modules/salesInvoice.mjs print.date-with-year | - |
+| SAL-676 | Invoice layout against the desktop report file | TR_SALE.cs:16306-16375 | apps/api/src/modules/sales/invoice.ts:1-131 | ASK-WIN | - | On the Lite desktop save one tax bill with a discount, UPI and old gold, print each file in the box, and save as PDF. Read every heading, column, total line and balance line. |
+| SAL-677 | WhatsApp | TR_SALE.cs:15887-15904 | apps/web/components/VoucherList.tsx:60-135 | WEB-CHANGE | - | Recorded in desktop-adaptations.md, X03 and D6: the desktop send is off in Lite; the web offers a share link. |
+
 ## Unreachable in Lite
 
-Part A: 1 Sales Quotation branch (`SL QUOT`); 33 lines that test the registration number (`SSRegSrNo`); 8 lines that test another edition (`MsSoftType` A or E: item discount dates, profit figures); cells hidden in every Lite company or by the installer (Lot, Counter, Style, employee, OrdNo column help, Lbr% with its item default and the minimum labour message, line discount, member commission, diamond and labour columns of the stone grid); and branches of company settings that no Lite screen writes, where only the installer value counts (`SL_ROW_CHANGE`, `LBR_RATE_GEN`, `SL_AMT_TYPE`, `LBR_WITH_GHT`, `CO_STK_MERGE`, `ALL_ROF_REMOVE`, `NEGATIVE_STK_SALE`, `SL_NWT_LOCK`, `DESIGN_HELP`, `SL_MRP_TAX_REVERC`, `ITM_WITH_LOT_STK`, bag weight for a metal type S company).
+Grids and row calculation: 1 Sales Quotation branch (`SL QUOT`); 33 lines that test the registration number (`SSRegSrNo`); 8 lines that test another edition (`MsSoftType` A or E: item discount dates, profit figures); cells hidden in every Lite company or by the installer (Lot, Counter, Style, employee, OrdNo column help, Lbr% with its item default and the minimum labour message, line discount, member commission, diamond and labour columns of the stone grid); and branches of company settings that no Lite screen writes, where only the installer value counts (`SL_ROW_CHANGE`, `LBR_RATE_GEN`, `SL_AMT_TYPE`, `LBR_WITH_GHT`, `CO_STK_MERGE`, `ALL_ROF_REMOVE`, `NEGATIVE_STK_SALE`, `SL_NWT_LOCK`, `DESIGN_HELP`, `SL_MRP_TAX_REVERC`, `ITM_WITH_LOT_STK`, bag weight for a metal type S company).
+
+Everything else: 5 Sales Quotation (SL QUOT) tests and BtnQuot; about 62 lines with a customer serial compare; about 36 lines with an edition test other than Lite (points, member commission, transfer, rate unfix, bill profit, account picture, USER_DATA log, ornament tick, description help); 1 UAE branch; and branches behind settings no Lite screen can write (TDS row, card commission adjust and card receipts, cash limit, tag weight difference stock rows 7 and 8, order tag stock row 6, bill images, SMS and automatic WhatsApp, duplicate print, compulsory employee, employee as user, tax and bank lock on estimates, bill rounding removal).
