@@ -135,6 +135,14 @@ export async function sessionYearOpening(ctx, page) {
 export const FROM_2024 = '2024-04-01';
 export const TO_2024 = '2024-04-30';
 
+/** A date as the boxes show it (dd/MM/yyyy). */
+export const desk = (iso) => iso.split('-').reverse().join('/');
+/** Wait until the From box holds a date: the defaults are in. */
+export const datesIn = (page) =>
+  page.waitForFunction(() =>
+    /^\d\d\/\d\d\/\d{4}$/.test(document.querySelector('#al-from')?.value ?? ''),
+  );
+
 /** Fill the two date boxes (they open on the year opening and today, RP_LEDR.cs:4595-4596). */
 export async function setDates(page, from, to) {
   await page.locator('#al-from').fill(from);

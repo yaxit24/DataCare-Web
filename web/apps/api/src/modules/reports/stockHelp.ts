@@ -10,12 +10,22 @@ import { withTxBudget } from '../shared/txBudget.js';
  *   stock-tags     Tag Stock TagNo (NextDm RP_TAG.cs:10697-10735 tTagNo_KeyDown): Enter looks the tag up in BAR_DETL of
  *                  the company and session location; a tag not found (blank included) opens the help `A.TAG_NO AS
  *                  TagNoL, A.DESIGN_NO As DesignL, B.IT_NAME As ItNameL, A.IT_CODE as ItCodeL ... ORDER BY A.TAG_NO` (U152).
+ *   ledger-khata   Ledger Report Khata (NextDm RP_LEDR.cs:9277-9317 tKhataNo_KeyDown): a number no account has opens
+ *                  `AC_KHATA_NO as KhataNoL, AC_NAME As PartyNameL, AC_ADD1 As AddressL, AC_CITY As CityL ... ORDER BY
+ *                  AC_KHATA_NO` of the company (RLD-019).
+ *   ledger-refs    Ledger Report Ref by (RP_LEDR.cs:9509-9550 tRefAc_KeyDown): the accounts that are the reference of an
+ *                  account of the location, `B.AC_NAME, A.AC_REF_CODE, B.AC_CITY, B.AC_ADD1, B.AC_MOBILE` by name (RLD-020).
  *
  * The desktop reads one year's database; here the session year's rows (MAIN_STOCK), or the tag rows up to it (BAR_DETL,
  * where a carried tag keeps the row of the year it was made). The row whose code is the typed text comes first, so an
  * exact code is always inside the rows a type-ahead asks for.
  */
-export const STOCK_HELP_ENTITIES = ['stock-designs', 'stock-tags'] as const;
+export const STOCK_HELP_ENTITIES = [
+  'stock-designs',
+  'stock-tags',
+  'ledger-khata',
+  'ledger-refs',
+] as const;
 export type StockHelpEntity = (typeof STOCK_HELP_ENTITIES)[number];
 
 export function isStockHelpEntity(entity: string): entity is StockHelpEntity {
@@ -55,6 +65,40 @@ export async function stockHelp(
         name: r.name ?? '',
         IT_CODE: r.itCode ?? '',
         IT_TYPE: r.itType ?? '',
+      }));
+    }
+    if (entity === 'ledger-khata' || entity === 'ledger-refs') {
+      const refs = entity === 'ledger-refs';
+      // LEFT JOIN of the desktop: a reference whose account is gone stays listed, without a name.
+      const rows: any[] = await tx.$queryRawUnsafe(
+        refs
+          ? `SELECT a."AC_REF_CODE" AS code, b."AC_NAME" AS name, b."AC_CITY" AS city, b."AC_ADD1" AS address,
+                    b."AC_MOBILE" AS mobile
+               FROM "AC_MAST" a
+               LEFT JOIN "AC_MAST" b
+                 ON b."CO_CODE"=a."CO_CODE" AND b."LC_CODE"=a."LC_CODE" AND b."AC_CODE"=a."AC_REF_CODE"
+              WHERE a."CO_CODE"=$1 AND a."LC_CODE"=$4 AND COALESCE(a."AC_REF_CODE",'')<>''
+                AND (a."AC_REF_CODE" ILIKE $2 OR b."AC_NAME" ILIKE $2)
+              GROUP BY b."AC_NAME", a."AC_REF_CODE", b."AC_CITY", b."AC_ADD1", b."AC_MOBILE"
+              ORDER BY (upper(a."AC_REF_CODE")=upper($3)) DESC, b."AC_NAME", a."AC_REF_CODE"
+              LIMIT ${n}`
+          : `SELECT a."AC_KHATA_NO" AS code, a."AC_NAME" AS name, a."AC_CITY" AS city, a."AC_ADD1" AS address
+               FROM "AC_MAST" a
+              WHERE a."CO_CODE"=$1 AND COALESCE(a."AC_KHATA_NO",'')<>''
+                AND (a."AC_KHATA_NO" ILIKE $2 OR a."AC_NAME" ILIKE $2)
+              ORDER BY (upper(a."AC_KHATA_NO")=upper($3)) DESC, a."AC_KHATA_NO", a."AC_NAME"
+              LIMIT ${n}`,
+        coCode,
+        `%${typed}%`,
+        typed,
+        ...(refs ? [String(options.lcCode ?? '')] : []),
+      );
+      return rows.map((r) => ({
+        code: r.code,
+        name: r.name ?? '',
+        address: r.address ?? '',
+        AC_CITY: r.city ?? '',
+        ...(refs ? { AC_MOBILE: r.mobile ?? '' } : {}),
       }));
     }
     const rows: any[] = await tx.$queryRawUnsafe(

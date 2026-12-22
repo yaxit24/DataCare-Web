@@ -17,6 +17,7 @@ import {
   type AcLedgerResult,
   type AcSummLdrResult,
 } from '../modules/reports/ledgerAcPrints.js';
+import { mainAcSummHtml, mainAcSummPrint } from '../modules/reports/ledgerMainAcPrint.js';
 import { parseFinePrintQuery } from '../modules/reports/ledgerFinePrints.js';
 import {
   PlaywrightPdfRenderer,
@@ -32,6 +33,7 @@ import type { AccountLedgerRouteHelpers } from './accountLedger.js';
  * /export.pdf (format=html returns the page unrendered) and /export.xlsx:
  *   GET /reports/account-ledger/ac-summ-ldr  the summary grid as AcSummLdr; takes the screen's query
  *   GET /reports/account-ledger/ac-ledger    a drill-down's Print answered No: AcLedger (acCode, fromDate, toDate)
+ *   GET /reports/account-ledger/main-ac-summ a drill-down's Main button: the accounts of one Main Account (:11648-11718)
  * The desktop refuses the Print button without the print right ("You Have No Print Rights.....", :6101), so the
  * exports are print routes (routePolicy.ts).
  */
@@ -72,12 +74,16 @@ export async function ledgerPrintHtml(
 ): Promise<string | null> {
   if (result.view === 'summary') return acSummLdrHtml(await resolveAcSummLdr(prisma, s, query));
   if ((result.view === 'detail' || result.view === 'voucher-summary') && result.account) {
-    const q = parseFinePrintQuery('jama-udhar', {
-      acCode: result.account.acCode,
-      fromDate: result.period.fromDate ?? query.fromDate,
-      toDate: result.period.toDate ?? query.toDate,
-      dataType: query.dataType,
-    });
+    const q = parseFinePrintQuery(
+      'jama-udhar',
+      {
+        acCode: result.account.acCode,
+        fromDate: result.period.fromDate ?? query.fromDate,
+        toDate: result.period.toDate ?? query.toDate,
+        dataType: query.dataType,
+      },
+      true,
+    );
     return acLedgerHtml(await acLedgerPrint(prisma, s, q));
   }
   return null;
@@ -167,11 +173,22 @@ export function registerLedgerAcPrintRoutes(
       acLedgerPrint(
         prisma,
         readScope(req),
-        parseFinePrintQuery('jama-udhar', (req.query ?? {}) as Record<string, unknown>),
+        parseFinePrintQuery('jama-udhar', (req.query ?? {}) as Record<string, unknown>, true),
       ),
     acLedgerHtml,
     acLedgerSheet,
   );
+  // Main asks no print right on the desktop (BtnCancel_Click, :11648): a View route.
+  app.get('/reports/account-ledger/main-ac-summ/export.pdf', auth as any, async (req, reply) => {
+    try {
+      const query = { ...((req.query ?? {}) as Record<string, unknown>), view: 'detail' };
+      const r = await mainAcSummPrint(prisma, readScope(req), parseAccountLedgerQuery(query));
+      return await sendPrintPdf(req, reply, mainAcSummHtml(r), 'main-ac-summ', h.pdfRenderer);
+    } catch (error) {
+      if (fail(reply, error)) return reply;
+      throw error;
+    }
+  });
   app.get('/reports/account-ledger/ac-summ-ldr', auth as any, summ.data);
   app.get('/reports/account-ledger/ac-summ-ldr/export.pdf', auth as any, summ.pdf);
   app.get('/reports/account-ledger/ac-summ-ldr/export.xlsx', auth as any, summ.xlsx);

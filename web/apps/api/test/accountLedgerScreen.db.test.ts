@@ -510,6 +510,70 @@ const shopDay = (instant = new Date()): string =>
     ]);
   });
 
+  it('Book shows the name of the book, not its family (B.BOOK_NAME, RP_LEDR.cs:6889, :7716)', async () => {
+    // Two sales books of one shop: AC_DATA keeps the family SALES for both, BOOK_DATA the two names.
+    await seedAccount('A970', 'NU');
+    for (const [code, name] of [
+      ['S1', 'RETAIL BILL'],
+      ['S2', 'ESTIMATE BILL'],
+    ])
+      await exec(
+        `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK") VALUES($1,'01','01',$2,$3,'SALES')`,
+        tenantId,
+        code,
+        name,
+      );
+    const at9 = { date: '2026-10-05', entry: '2026-10-05 09:00:00' };
+    await seedLeg('A970', { ...at9, book: 'S1', vchNo: '00001', dr: 700 });
+    await seedLeg('A970', { ...at9, book: 'S2', vchNo: '00002', cr: 200 });
+    for (const view of ['detail', 'voucher-summary']) {
+      const res = await get(
+        `/reports/account-ledger?view=${view}&acCode=A970&fromDate=2026-10-01&toDate=2026-10-31&coYear=${YEAR}`,
+      );
+      expect(res.statusCode, res.body).toBe(200);
+      // One entry time, so the name of the book sorts the lines (ORDER BY ENTRY_TIME, BOOK_NAME, VCH_NO).
+      expect(
+        res.json().rows.map((r: any) => [r.bookName, r.balAmt, r.amtSide]),
+        view,
+      ).toEqual([
+        ['ESTIMATE BILL', 200, 'Cr'],
+        // 200 - 700 = 500 Dr. Ledger Detail keeps the sign (:7122), Voucher Summary writes Math.Abs (:7926).
+        ['RETAIL BILL', view === 'detail' ? -500 : 500, 'Dr'],
+      ]);
+      // From after To: the opening line only, no refusal (:6887-6889).
+      const back = await get(
+        `/reports/account-ledger?view=${view}&acCode=A970&fromDate=2026-10-31&toDate=2026-10-01&coYear=${YEAR}`,
+      );
+      expect(back.statusCode, back.body).toBe(200);
+      expect(back.json().rows).toHaveLength(1);
+      expect(back.json().rows[0]).toMatchObject({ isOpening: true, drAmt: 500, amtSide: 'Dr' });
+    }
+  });
+
+  it('the Khata and Ref by helps list what the boxes filter by, every row (RP_LEDR.cs:9277-9317, :9509-9550)', async () => {
+    const help = async (entity: string) => (await get(`/lookup/${entity}?q=&help=Y`)).json();
+    const khata = await help('ledger-khata');
+    // Every account with a Khata number, by the number: 10 (the default master) before 11 and 20.
+    expect(khata.map((r: any) => r.code)).toEqual([...khata.map((r: any) => r.code)].sort());
+    expect(khata.at(-1)).toMatchObject({ code: '20', name: 'THETA', AC_CITY: 'SURAT' });
+    // Only THETA has a reference, ALPHA: the help lists ALPHA alone, not every account.
+    expect(await help('ledger-refs')).toEqual([
+      { code: 'A100', name: 'ALPHA', address: '', AC_CITY: 'RAJKOT', AC_MOBILE: '9000000001' },
+    ]);
+  });
+
+  it('the files hold the columns of the grids, hidden ones included (RP_LEDR.cs:3568-3960; RLD-071)', async () => {
+    const heads = async (q: string) =>
+      (await get(`/reports/account-ledger/export.csv?${q}`)).body.split('\n')[0]!.split(',');
+    expect(await heads('view=summary')).toEqual(
+      expect.arrayContaining(['Address', 'City', 'Khata No', 'Ref By']),
+    );
+    const detail = await heads('view=detail&acCode=A100&fromDate=2024-04-01&toDate=2024-04-30');
+    expect(detail).toContain('Bill');
+    // Money, gold and silver each have their Cr/Dr side.
+    expect(detail.filter((h) => h === 'Cr/Dr')).toHaveLength(3);
+  });
+
   it('defaults: From is the session year opening, To is today in the shop (RP_LEDR.cs:4595-4596, U07)', async () => {
     // Read with the clock frozen: 10:30 on 1 December 2026 in India.
     const d = await at(TODAY, () => accountLedgerDefaults(runtime, SCOPE));
@@ -524,6 +588,19 @@ const shopDay = (instant = new Date()): string =>
       areas: ['WARD1', 'WARD2'],
       states: ['GJ', 'MH'],
     });
+    // Report Total Show (CO_SET_NEW.RPT_TOT_SHOW): Y stands the list on its last line (RP_LEDR.cs:5039; RLD-051).
+    expect(d.lastLine).toBe(false);
+    const show = (value: string | null) =>
+      owner.$executeRawUnsafe(
+        `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","RPT_TOT_SHOW") VALUES($1,$2,$3)
+         ON CONFLICT (tenant_id,"CO_CODE") DO UPDATE SET "RPT_TOT_SHOW"=EXCLUDED."RPT_TOT_SHOW"`,
+        SCOPE.tenantId,
+        SCOPE.coCode,
+        value,
+      );
+    await show('Y');
+    expect((await accountLedgerDefaults(runtime, SCOPE)).lastLine).toBe(true);
+    await show(null);
     // 00:53 in India is still the previous day in UTC: the shop's day is already 1 December (B37).
     const late = await at(JUST_AFTER_MIDNIGHT, () => accountLedgerDefaults(runtime, SCOPE));
     expect(late.toDate).toBe('2026-12-01');

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, downloadPdf, ApiError } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
+import { NO_SEARCH, type LedgerSearch } from './ledgerSearch';
 import type {
   AccountLedgerResult,
   AccountLedgerView,
@@ -43,6 +44,11 @@ export interface UseAccountLedger {
   zoomAddress: (row: DetailRow) => Promise<string | null>;
   /** CLEAR_DATA (RP_LEDR.cs:4601-4650, Cancel): every selector back to its default and the grids cleared. */
   cancel: () => void;
+  /** The search box typed in last; Print, Excel and CSV write the rows it leaves (RP_LEDR.cs:6129-6163, :3876-3900). */
+  found: LedgerSearch;
+  setFound: (search: LedgerSearch) => void;
+  /** Main of a drill-down: the accounts of its Main Account, as a print (BtnCancel_Click, RP_LEDR.cs:11648-11718). */
+  mainPrint: () => Promise<void>;
   print: () => void;
   excel: () => void;
   csv: () => void;
@@ -138,6 +144,11 @@ export function zoomAddressOf(target: LedgerZoomTarget): string {
   return `${target.path}?${q.toString()}`;
 }
 
+/** The search in force as query fields: only the summary grid has the boxes. */
+function searchTail(view: AccountLedgerView | undefined, found: LedgerSearch): string {
+  return view === 'summary' && found.search ? `&${new URLSearchParams({ ...found })}` : '';
+}
+
 /** A view that needs an account before it can run (RP_LEDR detail/voucher drill-down). */
 function needsAccount(view: AccountLedgerView): boolean {
   return view === 'detail' || view === 'voucher-summary';
@@ -151,6 +162,7 @@ export function useAccountLedger(): UseAccountLedger {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [ranQuery, setRanQuery] = useState<string | null>(null);
+  const [found, setFound] = useState<LedgerSearch>(NO_SEARCH);
   const seq = useRef(0);
 
   const filtersRef = useRef(filters);
@@ -298,6 +310,7 @@ export function useAccountLedger(): UseAccountLedger {
     setFiltersState(f);
     setResult(null);
     setRanQuery(null);
+    setFound(NO_SEARCH);
     setError('');
     setMessage('');
     setBusy(false);
@@ -307,11 +320,12 @@ export function useAccountLedger(): UseAccountLedger {
   const exportPath = useCallback(
     (ext: 'xlsx' | 'csv' | 'pdf'): string | null => {
       if (!ranQuery) return null;
-      return `/reports/account-ledger/export.${ext}?${ranQuery}`;
+      return `/reports/account-ledger/export.${ext}?${ranQuery}${searchTail(result?.view, found)}`;
     },
-    [ranQuery],
+    [ranQuery, result, found],
   );
 
+  // The prints of a drill-down take the period in the boxes, run or not (RP_LEDR.cs:6231-6239, :8327-8343).
   const print = useCallback(() => {
     // BtnPrint inside a drill-down asks "Hz Repor With Gold and Silver...." (RP_LEDR.cs:6226); Yes prints AcWithWtSumm
     // ("Vch Summ" ticked) or AcWithWtGold, No the plain ledger.
@@ -319,8 +333,8 @@ export function useAccountLedger(): UseAccountLedger {
     if (result && acCode && (result.view === 'detail' || result.view === 'voucher-summary')) {
       if (window.confirm(WITH_WT_QUESTION)) {
         const p = new URLSearchParams({ acCode });
-        const fromDate = result.period.fromDate || filters.fromDate;
-        const toDate = result.period.toDate || filters.toDate;
+        const fromDate = filters.fromDate || result.period.fromDate;
+        const toDate = filters.toDate || result.period.toDate;
         if (fromDate) p.set('fromDate', fromDate);
         if (toDate) p.set('toDate', toDate);
         if (filters.vchSummary) p.set('vchSumm', 'Y');
@@ -340,20 +354,21 @@ export function useAccountLedger(): UseAccountLedger {
     // and AcSummLdr over the summary grid (:6123-6214), G117.
     if (result && acCode && (result.view === 'detail' || result.view === 'voucher-summary')) {
       const p = new URLSearchParams({ acCode });
-      const fromDate = result.period.fromDate || filters.fromDate;
-      const toDate = result.period.toDate || filters.toDate;
+      const fromDate = filters.fromDate || result.period.fromDate;
+      const toDate = filters.toDate || result.period.toDate;
       if (fromDate) p.set('fromDate', fromDate);
       if (toDate) p.set('toDate', toDate);
       openDocument(`/api/reports/account-ledger/ac-ledger/export.pdf?${p}`);
       return;
     }
     if (result?.view === 'summary' && ranQuery) {
-      openDocument(`/api/reports/account-ledger/ac-summ-ldr/export.pdf?${ranQuery}`);
+      const tail = searchTail('summary', found);
+      openDocument(`/api/reports/account-ledger/ac-summ-ldr/export.pdf?${ranQuery}${tail}`);
       return;
     }
     const path = exportPath('pdf');
     if (path) openDocument(`/api${path}`);
-  }, [exportPath, ranQuery, result, filters.fromDate, filters.toDate, filters.vchSummary]);
+  }, [exportPath, ranQuery, result, found, filters.fromDate, filters.toDate, filters.vchSummary]);
 
   const excel = useCallback(() => {
     const path = exportPath('xlsx');
@@ -377,8 +392,8 @@ export function useAccountLedger(): UseAccountLedger {
         return;
       setError('');
       const p = new URLSearchParams({ acCode });
-      const fromDate = result.period.fromDate || filters.fromDate;
-      const toDate = result.period.toDate || filters.toDate;
+      const fromDate = filters.fromDate || result.period.fromDate;
+      const toDate = filters.toDate || result.period.toDate;
       if (fromDate) p.set('fromDate', fromDate);
       if (toDate) p.set('toDate', toDate);
       // "Vch Summ" ticked: Gold and Silver walk the voucher grid (Gold_Summ :8252, Silver_Summ :8896)
@@ -399,7 +414,34 @@ export function useAccountLedger(): UseAccountLedger {
     [result, filters.fromDate, filters.toDate, filters.vchSummary],
   );
 
+  const mainPrint = useCallback(async () => {
+    const acCode = result?.account?.acCode;
+    if (!acCode) return;
+    setError('');
+    const p = new URLSearchParams({ acCode });
+    const toDate = filters.toDate || result?.period.toDate;
+    for (const [name, value] of [
+      ['toDate', toDate],
+      ['refAccount', filters.refAccount],
+      ['city', filters.city],
+      ['area', filters.area],
+      ['state', filters.state],
+    ] as const)
+      if (value?.trim()) p.set(name, value.trim());
+    try {
+      await downloadPdf(
+        `/reports/account-ledger/main-ac-summ/export.pdf?${p}`,
+        `ledger-main-account-${acCode}`,
+      );
+    } catch (e) {
+      setError(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
+    }
+  }, [result, filters]);
+
   return {
+    found,
+    setFound,
+    mainPrint,
     filters,
     setFilters,
     defaults,

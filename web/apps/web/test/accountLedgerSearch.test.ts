@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  filterSummaryAny,
-  filterSummaryRows,
-  narrowSummary,
-} from '../app/(app)/reports/account-ledger/ledgerSearch';
+import { narrowSummary } from '../app/(app)/reports/account-ledger/ledgerSearch';
 import type { SummaryRow } from '../app/(app)/reports/account-ledger/types';
 
 /**
@@ -37,6 +33,10 @@ const ROWS = [
   row(6, null, '9822200003'),
 ];
 
+const filterSummaryRows = (rows: SummaryRow[], search: string) =>
+  narrowSummary(rows, { searchIn: 'name', search });
+const filterSummaryAny = (rows: SummaryRow[], search: string) =>
+  narrowSummary(rows, { searchIn: 'any', search });
 const names = (rows: SummaryRow[]) => rows.map((r) => r.acName);
 
 describe('Ledger Report summary search', () => {
@@ -83,12 +83,6 @@ describe('Ledger Report summary search', () => {
     expect(filterSummaryAny(ROWS, '')).toEqual(ROWS);
     expect(filterSummaryAny(ROWS, '%')).toEqual([]);
     expect(filterSummaryAny(ROWS, '.*')).toEqual([]);
-  });
-
-  it('with both boxes filled a row has to pass both', () => {
-    expect(names(narrowSummary(ROWS, 'C', '98111'))).toEqual(['C5 RAMESH']);
-    expect(narrowSummary(ROWS, 'C1', '98111')).toEqual([]);
-    expect(narrowSummary(ROWS, '', '')).toEqual(ROWS);
   });
 
   it('keeps the original Sr numbers and the row order (the filtered row of the desktop screenshot stays number 2)', () => {

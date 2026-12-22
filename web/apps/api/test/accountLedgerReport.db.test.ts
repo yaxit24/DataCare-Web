@@ -272,8 +272,8 @@ const YEAR = `${startYear}-${startYear + 1}`;
     expect(row.crAmt).toBe(10);
     expect(row.drGold).toBe(0.5);
     expect(row.crGold).toBe(0.1);
-    // running money = 10 - 50 = -40 (signed); the side is Dr. The grid shows the absolute value.
-    expect(row.balAmt).toBe(-40);
+    // 10 - 50 = 40 Dr: the Voucher Summary writes Math.Abs of the balance and its side (RP_LEDR.cs:7926), no sign.
+    expect(row.balAmt).toBe(40);
     expect(row.amtSide).toBe('Dr');
     // U115: the first remark by SR_NO only, never every remark joined (RP_LEDR.cs:6894, :7178-7181).
     expect(row.remark).toBe('first note');

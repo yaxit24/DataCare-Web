@@ -1,11 +1,16 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from 'react';
-import { useEditionCode } from '../../../../components/BusinessScope';
+import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
+import {
+  DesktopDateInput,
+  type DesktopDateInputHandle,
+} from '../../../../components/DesktopDateInput';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useAccountLedger, type FinePrintKind } from './useAccountLedger';
 import { AccountLedgerGrid } from './AccountLedgerGrid';
-import type { AccountLedgerView, DetailRow } from './types';
+import { narrowSummary, type LedgerSearch } from './ledgerSearch';
+import type { AccountLedgerView, DetailRow, SummaryRow } from './types';
 
 /**
  * Account Ledger report — the desktop RP_LEDR screen (Lite "Ledger Report" menu). A dedicated static route
@@ -69,6 +74,7 @@ const tight = { marginBottom: 4 } as const;
 
 export default function AccountLedgerPage() {
   const router = useRouter();
+  const { coYear } = useBusinessScope();
   const l = useAccountLedger();
   const { filters, setFilters, result, error, busy, message, defaults } = l;
   const needsAccount = filters.view === 'detail' || filters.view === 'voucher-summary';
@@ -83,8 +89,25 @@ export default function AccountLedgerPage() {
 
   // The Search box (tSearch, RP_LEDR.cs:5682-5778) holds the cursor whenever the summary has just been shown: on
   // open (:4597 CurActCtrl = tSearch), after Cancel and after Esc from a drill-down (G203).
-  const [search, setSearch] = useState('');
-  const [anySearch, setAnySearch] = useState('');
+  // Each box keeps its own text; the one typed in last decides the rows (ledgerSearch.ts).
+  const [typed, setTyped] = useState<Record<LedgerSearch['searchIn'], string>>({
+    name: '',
+    any: '',
+  });
+  const type = (searchIn: LedgerSearch['searchIn'], search: string) => {
+    setTyped((t) => ({ ...t, [searchIn]: search }));
+    l.setFound({ searchIn, search });
+    setCursor(null);
+  };
+  /** DGV_RowEnter (RP_LEDR.cs:9322-9430): the account under the cursor, the first of the list until it moves. */
+  const [cursor, setCursor] = useState<SummaryRow | null>(null);
+  useEffect(() => setCursor(null), [result]);
+  const underCursor =
+    result?.view === 'summary'
+      ? (cursor ?? narrowSummary(result.rows as SummaryRow[], l.found)[0] ?? null)
+      : null;
+  const from = useRef<DesktopDateInputHandle>(null);
+  const to = useRef<DesktopDateInputHandle>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const focusSearch = useRef(true);
   useEffect(() => {
@@ -92,7 +115,12 @@ export default function AccountLedgerPage() {
       focusSearch.current = false;
       searchRef.current?.focus();
     }
-  }, [result]);
+    // Report Total Show = Y: the list stands on its last line (RP_LEDR.cs:5039, :7255-7260, :8052-8057).
+    if (defaults?.lastLine && result && result.view !== 'ageing')
+      [...document.querySelectorAll('[data-testid^="ledger-"][data-testid$="-grid"] tbody tr')]
+        .at(-1)
+        ?.scrollIntoView({ block: 'nearest' });
+  }, [result, defaults?.lastLine]);
   /** :6076-6093: Up and Down move from a search box into the grid. Enter does nothing there (no KeyDown on tSearch). */
   const onSearchKey = (e: ReactKeyEvent<HTMLInputElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -108,16 +136,30 @@ export default function AccountLedgerPage() {
   // Esc (desktop RP_LEDR.cs:5998-6095): from a drill-down return to the account summary; from the summary
   // leave the screen. A document listener so it works regardless of which control holds focus, matching the
   // desktop form-level key handler. A ref keeps the latest result/run without re-binding the listener.
-  const escState = useRef({ result, run: l.run, back: router.back, finePrint: l.finePrint });
-  escState.current = { result, run: l.run, back: router.back, finePrint: l.finePrint };
+  const latest = {
+    result,
+    run: l.run,
+    back: router.back,
+    finePrint: l.finePrint,
+    main: l.mainPrint,
+  };
+  const escState = useRef(latest);
+  escState.current = latest;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Alt+G / Alt+S / Alt+J: the desktop caption hot keys of the drill-down prints.
-      if (e.altKey && !e.ctrlKey && !e.metaKey && escState.current.result?.view === 'detail') {
+      // Alt+G / Alt+S / Alt+J and Alt+M: the desktop caption hot keys, in both drill-downs (RP_LEDR.cs:2425-2481).
+      const view = escState.current.result?.view;
+      if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (view === 'detail' || view === 'voucher-summary')
+      ) {
         const hit = FINE_PRINTS.find((f) => f.key === e.code);
-        if (hit) {
+        if (hit || e.code === 'KeyM') {
           e.preventDefault();
-          void escState.current.finePrint(hit.kind);
+          if (hit) void escState.current.finePrint(hit.kind);
+          else void escState.current.main();
           return;
         }
       }
@@ -135,7 +177,7 @@ export default function AccountLedgerPage() {
       }
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       // A lookup/dialog open marks itself; let it handle its own Esc first.
-      if (document.querySelector('[data-lookup-open]')) return;
+      if (document.querySelector('[data-lookup-open], [role="alertdialog"]')) return;
       const { result: r, run, back } = escState.current;
       if (r && (r.view === 'detail' || r.view === 'voucher-summary')) {
         e.preventDefault();
@@ -162,6 +204,16 @@ export default function AccountLedgerPage() {
       void l.run();
     }
   };
+
+  /** Enter in an emptied Ac Group, Khata or Ref by box runs the list (tAcGrCode_KeyDown, RP_LEDR.cs:8178-8181). */
+  const emptyRuns = (value: string) => ({
+    onKeyDownCapture: (e: ReactKeyEvent<HTMLElement>) => {
+      if (e.key !== 'Enter' || value.trim() || document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void l.run();
+    },
+  });
 
   const textSelector = (
     label: string,
@@ -192,6 +244,19 @@ export default function AccountLedgerPage() {
     </div>
   );
 
+  /** City and Area: a value of the list picked runs the summary (cboCity_DropDownClosed, RP_LEDR.cs:10614-10622). */
+  const combo = (key: 'city' | 'area', value: string, list: string[] = []) =>
+    value === '' || list.some((v) => v.toUpperCase() === value)
+      ? void l.run({ [key]: value })
+      : setFilters({ [key]: value });
+
+  /** Run: both dates are completed and checked first. */
+  const runDates = () => {
+    const fromDate = from.current?.commit();
+    const toDate = fromDate && to.current?.commit();
+    if (fromDate && toDate) void l.run({ fromDate, toDate });
+  };
+
   const check = (label: string, checked: boolean, onChange: (v: boolean) => void, id: string) => (
     <div className="field" style={{ ...tight, alignSelf: 'end', flex: '0 0 auto', minWidth: 0 }}>
       <label htmlFor={id} style={{ textTransform: 'none', fontSize: 12, color: 'inherit' }}>
@@ -220,8 +285,8 @@ export default function AccountLedgerPage() {
                 type="text"
                 autoComplete="off"
                 placeholder="Search Record"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                value={typed.name}
+                onChange={(e) => type('name', e.target.value)}
                 onKeyDown={onSearchKey}
                 style={{ width: 200 }}
               />
@@ -233,11 +298,25 @@ export default function AccountLedgerPage() {
                 type="text"
                 autoComplete="off"
                 placeholder="Ac Or Mobile Search"
-                value={anySearch}
-                onChange={(e) => setAnySearch(e.target.value)}
+                value={typed.any}
+                onChange={(e) => type('any', e.target.value)}
                 onKeyDown={onSearchKey}
                 style={{ width: 200 }}
               />
+            </div>
+            {/* lblAdd1 = address - city, lblMobile = mobile  KhataNo - khata (RP_LEDR.cs:9379-9425). */}
+            <div style={{ alignSelf: 'end', marginBottom: 8 }} data-testid="ledger-cursor">
+              {underCursor && (
+                <>
+                  <span>{`${underCursor.address ?? ''} - ${underCursor.city ?? ''}`}</span>
+                  {'  '}
+                  <span>
+                    {`${underCursor.mobile ?? ''}${
+                      underCursor.khataNo ? `  KhataNo - ${underCursor.khataNo}` : ''
+                    }`}
+                  </span>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -270,25 +349,28 @@ export default function AccountLedgerPage() {
               onPick={(r) => setFilters({ acCode: String(r.code) })}
             />
           </div>
+          {/* mFromDt_KeyDown and mToDt_KeyDown (RP_LEDR.cs:9465-9493): Enter completes a short date; From goes to To, To
+              runs. */}
           <div className="field" style={tight}>
-            <label htmlFor="al-from">From</label>
-            <input
+            <DesktopDateInput
               id="al-from"
-              type="date"
+              label="From"
+              ref={from}
               value={filters.fromDate}
-              onChange={(e) => setFilters({ fromDate: e.target.value })}
+              coYear={coYear}
+              onChange={(iso) => setFilters({ fromDate: iso })}
+              onAdvance={() => to.current?.focus()}
             />
           </div>
           <div className="field" style={tight}>
-            <label htmlFor="al-to">To</label>
-            <input
+            <DesktopDateInput
               id="al-to"
-              type="date"
+              label="To"
+              ref={to}
               value={filters.toDate}
-              onChange={(e) => setFilters({ toDate: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void l.run();
-              }}
+              coYear={coYear}
+              onChange={(iso) => setFilters({ toDate: iso })}
+              onAdvance={runDates}
             />
           </div>
           {filters.view === 'ageing' && (
@@ -308,8 +390,8 @@ export default function AccountLedgerPage() {
             <button
               type="button"
               className="primary"
-              onClick={() => void l.run()}
-              disabled={busy || l.defaultsState !== 'ready'}
+              onClick={runDates}
+              disabled={l.defaultsState !== 'ready'}
             >
               {busy ? 'Running…' : 'Run'}
             </button>
@@ -320,8 +402,7 @@ export default function AccountLedgerPage() {
               className="ghost"
               onClick={() => {
                 // CLEAR_DATA (RP_LEDR.cs:4601-4650): the search is cleared and the cursor goes back to it.
-                setSearch('');
-                setAnySearch('');
+                setTyped({ name: '', any: '' });
                 focusSearch.current = true;
                 l.cancel();
               }}
@@ -352,7 +433,7 @@ export default function AccountLedgerPage() {
               'City',
               'al-city',
               filters.city,
-              (v) => setFilters({ city: v }),
+              (v) => combo('city', v, defaults?.cities),
               110,
               defaults?.cities,
             )}
@@ -360,7 +441,7 @@ export default function AccountLedgerPage() {
               'Area',
               'al-area',
               filters.area,
-              (v) => setFilters({ area: v }),
+              (v) => combo('area', v, defaults?.areas),
               110,
               defaults?.areas,
             )}
@@ -372,32 +453,51 @@ export default function AccountLedgerPage() {
               90,
               defaults?.states,
             )}
-            <div className="field" style={{ ...tight, flex: '0 0 auto', width: 150 }}>
+            <div
+              className="field"
+              style={{ ...tight, flex: '0 0 auto', width: 150 }}
+              {...emptyRuns(filters.accountGroup)}
+            >
               <label>Ac Group</label>
               <LookupPicker
                 entity="ac-groups"
                 ariaLabel="Ac Group"
                 value={filters.accountGroup}
                 onChange={(v) => setFilters({ accountGroup: v })}
-                onPick={(r) => setFilters({ accountGroup: String(r.code) })}
+                onPick={(r) => void l.run({ accountGroup: String(r.code) })}
                 advanceOnPick={false}
               />
             </div>
-            {textSelector(
-              'Khata',
-              'al-khata',
-              filters.khataNo,
-              (v) => setFilters({ khataNo: v }),
-              70,
-            )}
-            <div className="field" style={{ ...tight, flex: '0 0 auto', width: 150 }}>
-              <label>Ref by</label>
+            <div
+              className="field"
+              style={{ ...tight, flex: '0 0 auto', width: 90 }}
+              {...emptyRuns(filters.khataNo)}
+            >
+              <label htmlFor="al-khata">Khata</label>
               <LookupPicker
-                entity="accounts"
+                id="al-khata"
+                entity="ledger-khata"
+                ariaLabel="Khata"
+                value={filters.khataNo}
+                onChange={(v) => setFilters({ khataNo: v })}
+                onPick={(r) => void l.run({ khataNo: String(r.code) })}
+                advanceOnPick={false}
+              />
+            </div>
+            <div
+              className="field"
+              style={{ ...tight, flex: '0 0 auto', width: 150 }}
+              {...emptyRuns(filters.refAccount)}
+            >
+              <label>Ref by</label>
+              {/* The help only fills this box; the next Enter runs (tRefAc_KeyDown, RP_LEDR.cs:9533-9543). */}
+              <LookupPicker
+                entity="ledger-refs"
                 ariaLabel="Ref by"
                 value={filters.refAccount}
                 onChange={(v) => setFilters({ refAccount: v })}
-                onPick={(r) => setFilters({ refAccount: String(r.code) })}
+                onPick={(r) => void l.run({ refAccount: String(r.code) })}
+                onHelpPick={(r) => setFilters({ refAccount: String(r.code) })}
                 advanceOnPick={false}
               />
             </div>
@@ -467,6 +567,34 @@ export default function AccountLedgerPage() {
                   {f.kind === 'in-out' && defaults?.workType === 'W' ? 'Ac Sale' : f.label}
                 </button>
               ))}
+            {drilled && (
+              <>
+                {/* BtnCancel reads "&Main" in a drill-down (RP_LEDR.cs:6644, :11648-11718). */}
+                <button
+                  type="button"
+                  className="ghost"
+                  aria-keyshortcuts="Alt+M"
+                  data-testid="ledger-main"
+                  onClick={() => void l.mainPrint()}
+                >
+                  Main
+                </button>
+                {/* BtnF1_Click (:9451-9458): the Party master on this account. */}
+                <button
+                  type="button"
+                  className="ghost"
+                  data-testid="ledger-party"
+                  title="Party master of this account"
+                  onClick={() =>
+                    router.push(
+                      `/masters/party?code=${encodeURIComponent(result.account?.acCode ?? '')}`,
+                    )
+                  }
+                >
+                  F1
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -526,8 +654,8 @@ export default function AccountLedgerPage() {
         <div className="panel" style={{ overflow: 'auto', padding: 10 }}>
           <AccountLedgerGrid
             result={result}
-            search={search}
-            anySearch={anySearch}
+            found={l.found}
+            onRow={setCursor}
             hideGold={inDrill && hideGold}
             silverWt3={defaults?.silverWt3 === true}
             onOpenAccount={(ac) => void l.openVoucherDetail(ac)}

@@ -187,13 +187,17 @@ describe('account ledger — query parsing (fail closed)', () => {
       AccountLedgerValidationError,
     );
     expect(() =>
+      parseAccountLedgerQuery({ view: 'ageing', fromDate: '2024-05-01', toDate: '2024-04-01' }),
+    ).toThrow(AccountLedgerValidationError);
+    // A drill-down takes them: the desktop shows the opening line and no voucher (RP_LEDR.cs:6887-6889).
+    expect(
       parseAccountLedgerQuery({
         view: 'detail',
         acCode: 'A100',
         fromDate: '2024-05-01',
         toDate: '2024-04-01',
       }),
-    ).toThrow(AccountLedgerValidationError);
+    ).toMatchObject({ fromDate: '2024-05-01', toDate: '2024-04-01' });
     expect(() => parseAccountLedgerQuery({ dataType: 'Z' })).toThrow(AccountLedgerValidationError);
     expect(() => parseAccountLedgerQuery({ view: 'ageing', fineType: 'X' })).toThrow(
       AccountLedgerValidationError,
