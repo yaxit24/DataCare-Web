@@ -900,9 +900,20 @@ d('Data Refresh Account check-and-repair (Cash/Bank)', () => {
         `SELECT to_jsonb(r) r FROM "REMARK_DATA" r WHERE tenant_id=$1 ORDER BY "CO_BOOK","VCH_NO","SR_NO"`,
         T,
       );
+    const saved = await remarks();
+    expect(saved.length).toBeGreaterThan(2);
+    // Every receipt and payment of TR_CASH saved its remark. Batch Receipt, another screen, saves none, and
+    // Vch_Remark goes by the book, so the refresh adds it; nothing else is written.
+    const batch = foreign.find((f) => f.label === 'batch')!;
+    const clean = await previewRepair(runtime, id, scope(), OPERATOR);
+    expect(clean.samples).toEqual([
+      `Voucher RCT/${batch.vchNo}: the ledger shows no remark, the voucher has one.`,
+    ]);
+    await followUp(id);
     const written = await remarks();
-    expect(written.length).toBeGreaterThan(2);
-    // Every receipt and payment above went through the writer: nothing to write again.
+    expect(written.filter((x: any) => x.r.VCH_NO !== batch.vchNo || x.r.CO_BOOK !== 'RCT')).toEqual(
+      saved,
+    );
     expect((await previewRepair(runtime, id, scope(), OPERATOR)).diffs).toEqual([]);
 
     // One lost, one with another text, one that no voucher has (listed nowhere, never deleted).

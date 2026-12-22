@@ -247,7 +247,7 @@ registerRepair({
   title: 'Voucher remarks',
   description:
     'Writes the remark of each voucher of the year again where the ledger shows none or another one. Undo puts the earlier remarks back.',
-  desktopSource: 'MS_UPDATE.cs:2354-2379, Ac_Tax.cs:534-760',
+  desktopSource: 'MS_UPDATE.cs:2354-2379',
   risk: 'medium',
   applyAvailable: true,
   completionText: 'Account Refersh Process Complete.',
