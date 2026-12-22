@@ -191,6 +191,20 @@ export function saleKeepsHiddenMrp(
 }
 
 /**
+ * Whether a Sales row's Mrp cell holds a figure when `CommPassTotal` prices it, so the row is billed at its Mrp
+ * (TR_SALE.cs:11109-11165): any row typed or picked in the grid of a company that shows the Mrp cell, and the row that
+ * keeps a hidden one (`saleKeepsHiddenMrp`). A row filled in one go from an approval or an order keeps its saved cells.
+ */
+export function saleMrpPricesRow(
+  hidden: ReadonlySet<string>,
+  rowChange: boolean,
+  line: { tagNo?: string; isuNo?: unknown; ordNo?: unknown; mrp?: unknown },
+): boolean {
+  if (saleMrpHidden(hidden)) return saleKeepsHiddenMrp(hidden, rowChange, line);
+  return !line.isuNo && !line.ordNo && num(Number(line.mrp || 0)) !== 0;
+}
+
+/**
  * The totals of a row that keeps its Mrp: the MRP branch of every `CommPassTotal` (TR_SALE.cs:11109-11165 NextDm) makes
  * Tot Amt the Mrp, less `Math.Round(Mrp x LDisc% / 100, MsLbrRof)` when the row has an LDisc%, takes a line Tax% out of
  * Net Amt, and blanks ItRate, ItAmt, LbrAmt, LbrRate and OthAmt. Lbr% and Mrp stay.

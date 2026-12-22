@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ApiError, get } from '../lib/api';
 import {
+  blankedSaleTaxCode,
   blankSaleTaxOffered,
   NO_SALE_TAX,
   openingSaleTax,
@@ -96,9 +97,10 @@ export function useSaleTax(
     pct,
     /** The answered book is a tax invoice (BOOK_TYPE 'T'); false while there is no answer. */
     taxInvoice: taxes?.taxInvoice ?? false,
-    /** A tax picked by name: its rate and its code (TR_SALE.cs:18681-18683); the blank entry is no tax. */
-    pick(next: string) {
+    /** A tax picked by name: its rate and its code (TR_SALE.cs:18681-18683); the blank entry is TAX FREE. */
+    pick(picked: string) {
       touched.current = true;
+      const next = picked || blankedSaleTaxCode(taxes);
       setCode(next);
       const head = rows.find((row) => row.code === next);
       if (head) setPct(String(head.pct));
@@ -139,7 +141,15 @@ export function SaleTaxField({ tax }: { tax: SaleTax }) {
     <>
       <div className="field">
         <label>Tax</label>
-        <select aria-label="Tax" value={tax.code} onChange={(e) => tax.pick(e.target.value)}>
+        <select
+          aria-label="Tax"
+          value={tax.code}
+          onChange={(e) => tax.pick(e.target.value)}
+          // Enter through an empty tax takes TAX FREE too (TR_SALE.cs:18475-18480).
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !tax.code && !tax.taxInvoice) tax.pick('');
+          }}
+        >
           {blankSaleTaxOffered(tax.taxInvoice, tax.code) && <option value="" />}
           {tax.code && !listed && <option value={tax.code}>{tax.code}</option>}
           {tax.rows.map((row) => (

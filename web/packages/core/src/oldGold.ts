@@ -121,7 +121,8 @@ export function oldGoldRateFromAmount(input: OldGoldValuationInput): number {
 /**
  * Resolve the (rate, amount) pair the way the desktop's two entry flows do.
  *
- * A supplied rate wins, because that is the common flow and it is what the desktop recomputes the amount from.
+ * A supplied rate wins, because that is the common flow and it is what the desktop recomputes the amount from, unless
+ * it is the amount's own rate (below).
  * Only when no rate is given but an amount is does the rate get back-calculated.
  */
 export function resolveOldGoldValuation(input: OldGoldValuationInput): {
@@ -129,6 +130,10 @@ export function resolveOldGoldValuation(input: OldGoldValuationInput): {
   amount: number;
 } {
   if (n(input.rate) !== 0) {
+    // SAL-182: a typed NetAmt sets the rate (cell "0.00") and stands as typed (TR_SALE.cs:7799-7810, :7896-7906), so a
+    // sent pair whose rate is the one its amount gives keeps the amount: 25,000 on 3.87 g is 6,459.95 a gram.
+    if (n(input.amount) !== 0 && oldGoldRateFromAmount(input) === n(input.rate))
+      return { rate: n(input.rate), amount: n(input.amount) };
     return { rate: n(input.rate), amount: oldGoldAmountFromRate(input) };
   }
   if (n(input.amount) !== 0) {

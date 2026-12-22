@@ -1,4 +1,5 @@
 'use client';
+import { hiddenColumnSet } from '@datacare/core';
 import {
   useState,
   type Dispatch,
@@ -20,6 +21,7 @@ import {
   editIssuedLine,
   issuedLineFromTag,
   ROW_REMOVE_QUESTION,
+  walkIssuedMrp,
   type IssuedLine,
   type IssuedPreview,
 } from '../lib/saleReturnIssued';
@@ -131,11 +133,12 @@ export function SaleReturnIssuedGrid({
   });
   /** A stock tag on the row: its data (:8861-9097), then its stones (:9058-9195) and the day rate (:8855-8943). */
   const pickTag = async (row: number, tag: LookupRow) => {
-    const line = issuedLineFromTag(
-      lines[row]!,
-      tag as unknown as Record<string, unknown>,
-      companyLabourCode,
+    const line = walkIssuedMrp(
+      issuedLineFromTag(lines[row]!, tag as unknown as Record<string, unknown>, companyLabourCode),
+      hiddenColumnSet(setup.filter((column) => column.hidden).map((column) => column.name)),
     );
+    // A row priced by its MRP takes no day rate: its ItRate is blank (:6962).
+    const priced = num(line.mrp) !== 0 || num(line.labourAmount) !== 0;
     if (saleDuplicateTag(lines, row, line.tagNo)) {
       window.alert('Duplicate Tag No'); // :8641-8646, :9228-9230
       set(row, { ...lines[row]!, tagNo: '', vchSrno: '' });
@@ -154,7 +157,7 @@ export function SaleReturnIssuedGrid({
             : {
                 ...current,
                 stones: more.stones,
-                rate: current.rate || (more.rate ? String(more.rate) : ''),
+                rate: current.rate || (more.rate && !priced ? String(more.rate) : ''),
               },
         ),
       );

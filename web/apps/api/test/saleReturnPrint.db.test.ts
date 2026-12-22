@@ -218,7 +218,7 @@ databaseDescribe('Sales Return credit note of a taxed return (writer to print)',
     const { html } = await save(0, 65517);
     expect(html).toContain(EXPECTED_HSN_ROW);
     // The summary of the footer keeps the desktop's order: the net, then the tax heads and the total.
-    expect(html).toContain('<td>Taxable Value</td><td class="r">63,609.00</td>');
+    expect(html).toContain('<td>Net Amount :</td><td class="r">63,609.00</td>');
     expect(html).not.toContain('<td>Discount</td>');
     expect(html).toContain('<td class="r">₹ 65,517.00</td>');
     // The returned line prints at its own net.

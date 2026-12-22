@@ -428,6 +428,7 @@ const LINE = {
       // No rate saved today: the login loaded no rate view and the rate is left alone.
       expect(await pick('GLD01', DAY)).toEqual({
         ...{ found: true, itCode: 'GLD01', rateType: 'G', labourRate: 250, labourPct: 8 },
+        oldMetalRate: 0, // SAL-180: no group rate on the bill date
       });
       await exec(
         `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
@@ -437,6 +438,9 @@ const LINE = {
       );
       // The bill date's rate first: 65,432.10 / 10 = 6,543.21; else today's 71,234.56 / 10 = 7,123.46.
       expect((await pick('GLD01', DAY)).rate).toBe(6543.21);
+      // SAL-180, F1 in the old-gold Rate (:7485-7504): the bill date's rate only, 65,432.10 / 10 to the rupee.
+      expect((await pick('GLD01', DAY)).oldMetalRate).toBe(6543);
+      expect((await pick('GLD01', `${startYear}-04-16`)).oldMetalRate).toBe(0);
       expect((await pick('GLD01', `${startYear}-04-16`)).rate).toBe(7123.46);
       // K: x 10 at no decimals.
       expect((await pick('SLV01', DAY)).rate).toBe(654321);

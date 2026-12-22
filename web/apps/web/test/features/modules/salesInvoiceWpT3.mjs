@@ -551,7 +551,7 @@ export function salesInvoiceWpT3Cases(h) {
       'wp-t3.item-row-enter-order',
       'T17',
       'read-only',
-      'U209, TR_SALE.cs:11896-13173 (TEXT_ENTRY_KeyDown): a tag-less line walks Tag, Item, the Print Name box (:12968, :19656-19665), Design, Size, HuId, Pcs, Gross, the stone grid (:13104-13112; a blank ItCode Enter returns to Net Wt, :8243-8251), Net Wt, Rate, L Type, Lbr Rate, Lbr Amt, Oth Amt, Tot Amt, Tax%, Net Amt (columns 35-37, :13138), then the next row; an Ls Wt edit sets Net Wt = Gross - Ls Wt (:10440, :10482); the headers read in that order',
+      'U209, TR_SALE.cs:11896-13173 (TEXT_ENTRY_KeyDown): a tag-less line walks Tag, Item, the Print Name box (:12968, :19656-19665), Design, Size, HuId, Pcs, Gross, the stone grid (:13104-13112; a blank ItCode Enter returns to Net Wt, :8243-8251), Net Wt, Rate, Amount (column 23, :12982-12986), L Type, Lbr Rate, Lbr Amt, Oth Amt, Tot Amt, Tax%, Net Amt (columns 35-37, :13138), then the next row; an Ls Wt edit sets Net Wt = Gross - Ls Wt (:10440, :10482); the headers read in that order',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -592,6 +592,7 @@ export function salesInvoiceWpT3Cases(h) {
         await page.getByLabel('Net Wt line 1', { exact: true }).focus();
         await step(); // Net Wt
         await step('6000'); // Rate
+        await step(); // Amount
         await step(); // LType
         await step('450'); // Making/g
         await step(); // LbrAmt
@@ -611,6 +612,7 @@ export function salesInvoiceWpT3Cases(h) {
           'Stone ItCode 1',
           'Net Wt line 1',
           'Rate line 1',
+          'Amount line 1',
           'LType line 1',
           'Making/g line 1',
           'LbrAmt line 1',
@@ -627,7 +629,8 @@ export function salesInvoiceWpT3Cases(h) {
           .locator('xpath=..')
           .locator('thead th')
           .allInnerTexts();
-        assert.deepEqual(headers.slice(0, 17), [
+        assert.deepEqual(headers.slice(0, 18), [
+          'Sr', // MSG column 0 (TR_SALE.cs:9063)
           'Tag',
           'Item',
           'Design',
@@ -647,7 +650,7 @@ export function salesInvoiceWpT3Cases(h) {
           'Lbr%',
         ]);
         // U209: Tot Amt, Tax% and Net Amt follow (compact grid: no full-grid cells between).
-        assert.deepEqual(headers.slice(17, 20), ['Tot Amt', 'Tax%', 'Net Amt']);
+        assert.deepEqual(headers.slice(18, 21), ['Tot Amt', 'Tax%', 'Net Amt']);
         await ctx.shot(page, 'sales-item-enter-order');
         return {
           observation: `focus path ${path.join(' > ')}; Net Wt ${net}`,

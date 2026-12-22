@@ -33,7 +33,7 @@ describe('B116: the HSN summary prints the taxable value after the bill discount
       '<td>7113</td><td>89,000.00</td><td>1,335.00</td><td>1,335.00</td><td>2,670.00</td>',
     );
     // The totals keep the desktop's order: the value before discount, then the discount.
-    expect(html).toContain('<td>Taxable Value</td><td class="r">90,000.00</td>');
+    expect(html).toContain('<td>Net Amount :</td><td class="r">90,000.00</td>');
     expect(html).toContain('<td>Discount</td><td class="r">-1,000.00</td>');
   });
 
@@ -237,6 +237,24 @@ describe('G106: the sale bill prints SalesBillA4Gst settlement rows and the open
     expect(html).not.toContain('UPI Amount');
   });
 
+  it('prints the name, address and number of the bill (SalesBillA4Gst Name, @AcAdd1, @AcMobile, @RefNo)', () => {
+    const party = { AC_NAME: 'CASH SALES A/C', AC_ADD1: 'Shop', AC_CITY: 'Surat', AC_MOBILE: '1' };
+    const lines = [{ IT_CODE: 'RING', ITM_AMT: 50000, HSN_CODE: '7113' }];
+    const typed = { ...sale, BILL_NO: 'B-7', AC_NAME: 'Synthetic Buyer', ADD1: 'Ring Road' };
+    const blank = { ...sale, BILL_NO: '', AC_NAME: 'Synthetic Buyer', ADD1: '' };
+    for (const render of [invoiceHtml, salesBillHtml]) {
+      const own = render({ ...typed, CITY: 'Vapi', MOBILE: '2' }, lines, { company: CO, party });
+      expect(own).not.toContain('CASH SALES A/C');
+      expect(own).not.toContain('Shop');
+      for (const text of ['Synthetic Buyer', 'Ring Road', 'Vapi', 'Mob: 2', '00002 / Ref No : B-7'])
+        expect(own).toContain(text);
+      const master = render(blank, lines, { company: CO, party });
+      for (const text of ['Synthetic Buyer', 'Shop', 'Surat', 'Mob: 1'])
+        expect(master).toContain(text);
+      expect(master).toMatch(/Invoice No<\/td><td>00002</);
+    }
+  });
+
   it('prints every remaining row the layout has: Silver, Scheme and Cash Paid when not 0', () => {
     const rows = saleSettlementRows({ ...sale, OLD_SL_AMT: 700, SCHM_AMT: 800, CASH_PAID: 900 });
     expect(rows).toEqual([
@@ -263,13 +281,35 @@ describe('G106: the sale bill prints SalesBillA4Gst settlement rows and the open
     ]);
   });
 
-  it('the counter cash party 00045 shows the bill less advance, old gold, old silver and kasar as cash', () => {
-    // @Cashamt (SalesBillA4Gst): 51,500 − ADV_AMT 5,000 − 6,000 − 0 − 500 = 40,000. HzGst's formula, without ADV_AMT,
-    // would print 45,000 beside the Advance row and the tender lines would add up wrong.
-    const rows = saleSettlementRows({ ...sale, AC_CODE: '00045', CASH_AMT: 1 });
-    expect(rows).toContainEqual(['Cash Amount :', '40,000.00']);
-    expect(rows).not.toContainEqual(['Cash Amount :', '45,000.00']);
-  });
+  it.each(['00045', 'WALKIN'])(
+    'the cash party %s shows the bill less advance, old gold, old silver and kasar as cash',
+    (AC_CODE) => {
+      // @Cashamt (SalesBillA4Gst): 51,500 − ADV_AMT 5,000 − 6,000 − 0 − 500 = 40,000. HzGst's formula, without
+      // ADV_AMT, would print 45,000 beside the Advance row and the tender lines would add up wrong.
+      const cashOnly = { ...sale, AC_CODE, CASH_AMT: 1, CARD_AMT: 0, UPI_AMT: 0, CHQ_AMT: 0 };
+      expect(saleSettlementRows(cashOnly)).toContainEqual(['Cash Amount :', '40,000.00']);
+      // With card 20,000, UPI 2,000 and cheque 3,000 the cash taken is 15,000; the file's formula would print 40,000
+      // beside them. The web takes the tenders off (desktop-adaptations.md, "Cash party's Cash").
+      expect(saleSettlementRows({ ...sale, AC_CODE, CASH_AMT: 1 })).toContainEqual([
+        'Cash Amount :',
+        '15,000.00',
+      ]);
+    },
+  );
+
+  it.each(['00045', 'WALKIN'])(
+    'the cash party %s prints no opening or closing balance',
+    (AC_CODE) => {
+      const balances = { opAmt: -1000, clAmt: -6000 };
+      const lines = [{ IT_CODE: 'RING', ITM_AMT: 50000, HSN_CODE: '7113' }];
+      const ctx = { company: CO, balances, a4gstFooter: true };
+      for (const html of [
+        invoiceHtml({ ...sale, AC_CODE }, lines, ctx),
+        salesBillHtml({ ...sale, AC_CODE }, lines, ctx),
+      ])
+        expect(html).not.toContain('Ledger Opening Bal :');
+    },
+  );
 
   it('a Cash section with CASH_AMT = 0 is suppressed, even for 00045 (the condition reads the column)', () => {
     const captions = saleSettlementRows({ ...sale, AC_CODE: '00045', CASH_AMT: 0 }).map(
@@ -285,7 +325,9 @@ describe('G106: the sale bill prints SalesBillA4Gst settlement rows and the open
 
   it('balances print as amount and Cr/Dr: positive (credit) Cr, otherwise Dr', () => {
     expect(balanceText(1234.5)).toBe('1,234.50 Cr');
-    expect(balanceText(-40000)).toBe('40,000.00 Dr');
+    // Neither Abs nor a number format on @OpAmt: the desktop printed "-500.00 Dr" (issue #480, question 22).
+    expect(balanceText(-500)).toBe('-500.00 Dr');
+    expect(balanceText(-40000)).toBe('-40,000.00 Dr');
     expect(balanceText(0)).toBe('0.00 Dr');
   });
 
@@ -307,8 +349,8 @@ describe('G106: the sale bill prints SalesBillA4Gst settlement rows and the open
       expect(html).toContain('Ref By :');
       // Page header (Section1): beside the invoice number and date, before the line table.
       const header = html.slice(0, html.indexOf('<table class="items">'));
-      expect(header).toContain('<td class="k">Ledger Opening Bal :</td><td>1,000.00 Dr</td>');
-      expect(header).toContain('<td class="k">Ledger Closing Bal :</td><td>6,000.00 Dr</td>');
+      expect(header).toContain('<td class="k">Ledger Opening Bal :</td><td>-1,000.00 Dr</td>');
+      expect(header).toContain('<td class="k">Ledger Closing Bal :</td><td>-6,000.00 Dr</td>');
       expect(html).not.toContain('<td>Ledger Opening Bal :</td>');
     }
   });

@@ -116,7 +116,9 @@ export async function sellTag(page, tag, { rate = '6000', party = PARTIES.local.
     tagCell.press('Enter'),
   ]);
   await page.waitForTimeout(200);
-  await page.locator('[data-grid-row="0"][data-grid-column="2"] input').first().fill('1');
+  // Pcs of a tagged row is read-only (SAL-029, TR_SALE.cs:9244-9246): the scan filled it.
+  const pcs = page.locator('[data-grid-row="0"][data-grid-column="2"] input').first();
+  assert.deepEqual([await pcs.inputValue(), await pcs.evaluate((el) => el.readOnly)], ['1', true]);
   await page.locator('[data-grid-row="0"][data-grid-column="6"] input').first().fill(rate);
   const [sale] = await Promise.all([
     page.waitForResponse((r) => isApi(r, 'POST', (p) => p === '/api/sales')),

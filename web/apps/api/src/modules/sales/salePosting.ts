@@ -100,6 +100,8 @@ export interface SalePostingFacts {
     roundAc: string;
     tdsAc: string;
     tcsAc: string;
+    /** AC_MAST.AC_NAME of `tcsAc`, on the day-book row (Ac_Rojmel.cs:58). */
+    tcsName?: string;
     hmChargeAc: string;
     discountAc: string;
     cashAc: string;
@@ -350,6 +352,7 @@ export function salePostingRows(f: SalePostingFacts): {
     {
       taxAc: a.taxAc,
       taxAmount: f.totals.tax,
+      tcs: { account: a.tcsAc, name: a.tcsName ?? '', amount: f.tcs },
       partyAmount: f.billOS,
       partyAccount: a.controlAc,
       // Ac_Rojmel.Sales_Rojmel guards each of these with `AND <column> <> 0`, so a sale settled wholly in

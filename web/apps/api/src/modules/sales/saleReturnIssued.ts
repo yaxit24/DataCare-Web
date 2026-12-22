@@ -1,7 +1,9 @@
+import { saleLiteMrpRow } from '@datacare/core';
 import { resolveLiveTagIdentityTx } from '../stock/stock.js';
 import type { TagItem } from '../stock/tagOpeningNumbers.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 import { SaleValidationError, type SaleLineInput } from './sales.js';
+import { readSalesHiddenColumnsTx } from './saleLiteMrp.js';
 import { SALE_RETURN_MESSAGES } from './saleReturnSaveChecks.js';
 
 /**
@@ -26,6 +28,42 @@ const tagged = (line: SaleLineInput): boolean => {
   const tag = text(line.tagNo);
   return tag !== '' && tag.toUpperCase() !== 'N';
 };
+
+/**
+ * SRT-131: a tag with an MRP given on a company that hides the grid's Mrp column (COL_MAST 'SALES', TR_SALE_RTN.cs:5930-
+ * 5945; the Lite installer hides it). CommPassTotal puts the MRP in NetAmt and blanks ItRate, ItAmt, LbrRate, LbrAmt and
+ * OthAmt (:6951-6978); the Enter walk then blanks the hidden Mrp cell (:6061-6090) and leaving NetAmt gives the whole of
+ * it to the labour (:6982-6989). Windows measured SL_DETL ITM_MRP 0, LBR_TYPE G, LBR_RATE 0, LBR_AMT = NET_AMT = the MRP.
+ */
+export async function walkIssuedMrpTx(
+  tx: any,
+  scope: { tenantId: string; coCode: string },
+  lines: SaleLineInput[],
+): Promise<SaleLineInput[]> {
+  if (!lines.some((line) => tagged(line) && n(line.mrp) !== 0)) return lines;
+  const hidden = await readSalesHiddenColumnsTx(tx, scope.tenantId, scope.coCode);
+  return lines.map((line) => {
+    const walked = tagged(line)
+      ? saleLiteMrpRow(hidden, {
+          mrp: n(line.mrp),
+          taxPct: 0,
+          discountPct: 0,
+          discountAmount: 0,
+        })
+      : null;
+    if (!walked) return line;
+    return {
+      ...line,
+      mrp: 0,
+      rate: 0,
+      metalAmount: 0,
+      otherAmount: 0,
+      labourFixed: walked.labourAmount,
+      labourRate: 0,
+      labourPct: 0,
+    };
+  });
+}
 
 /**
  * The stock tag of each tagged item given, by index: a live tag of the location (in stock now), taken under the tag's

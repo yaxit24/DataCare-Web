@@ -9,6 +9,8 @@ import {
 } from '../documents/docChrome.js';
 import {
   saleBalanceMeta,
+  saleBillParty,
+  saleInvoiceNo,
   saleSettlementHtml,
   type SaleBalances,
 } from '../documents/saleSettlement.js';
@@ -94,7 +96,7 @@ export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): st
   const p = ctx.party ?? {};
   const vchDate = formatDesktopDate(h.VCH_DATE); // N56 (D19): dd/MM/yyyy, always with the year
   const meta: DocMeta[] = [
-    { k: 'Invoice No', v: String(h.BILL_NO ?? h.VCH_NO ?? '') },
+    { k: 'Invoice No', v: saleInvoiceNo(h) },
     { k: 'Date', v: vchDate },
     { k: 'Book / Vch', v: `${h.CO_BOOK ?? ''} / ${h.VCH_NO ?? ''}` },
   ];
@@ -110,14 +112,7 @@ export function invoiceHtml(header: any, lines: any[], ctx: InvoiceCtx = {}): st
     fallbackName: ctx.fallbackName,
     billTo: {
       cap: 'Bill To',
-      name: p.AC_NAME ?? h.AC_NAME ?? h.AC_CODE,
-      addr: [
-        p.AC_ADD1,
-        p.AC_ADD2,
-        p.AC_ADD3,
-        [p.AC_CITY, p.AC_PIN].filter(Boolean).join(' '),
-        p.AC_MOBILE && `Mob: ${p.AC_MOBILE}`,
-      ].filter(Boolean),
+      ...saleBillParty(h, p),
       gstin: p.AC_GSTNO,
       state: p.AC_STATE,
     },

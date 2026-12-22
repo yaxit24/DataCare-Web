@@ -2471,7 +2471,14 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Cash party's Cash.** For the cash party (`00045`, on a web company `WALKIN`) Cash is `Round(Tot Amt - old metal - advance
   - kasar - UPI, 0)`, written again over a typed one (`TR_SALE.cs:19125-19148`; `web/packages/core/src/saleBill.ts`
   `walkInCashFigures`). The desktop leaves a cheque, card, scheme or credit-note amount in that figure, so a card payment
-  would be booked as cash too; the web takes them off. The linked URD purchase keeps its own desktop figure.
+  would be booked as cash too; the web takes them off. Measured on the desktop (issue #480, question 17): a bill on
+  `00045` with a part card payment posts the full total as cash and the card on top, so the party ends in credit and the
+  cash book holds money that was never received. The architect decided on 22 Dec that the web does not copy it. The same
+  holds for a T-book bill with a linked URD purchase: its Cash, and the `CASH_AMT` it stores grossed up by the old metal,
+  are less the card, cheque, scheme and credit-note amounts (`web/apps/api/src/modules/sales/linkedOldMetal.ts`). The
+  bill print takes the same amounts and UPI off its "Cash Amount" row, where the file's `@Cashamt` leaves them in; a bill
+  moved over from the desktop with a card on `00045` therefore prints the cash less the card. Such a bill saved on the web
+  before this keeps its stored figures until it is saved again.
 - **Credit notes of a return book without a type.** The desktop help lists the returns of books whose `BOOK_TYPE` is the sale
   book's (F for an estimate, `TR_SALE.cs:6529-6540`). The web's own Sales Return book `SRT` was provisioned without a type
   while its Sales book is a T book, so a return book without a type offers its notes to every sale book. The server looks
@@ -2482,6 +2489,35 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Item type of the sale book.** The desktop checks it in the grid's cells only; the web checks it again in the save. A line
   that comes from an order or an approval, or that the stored bill already has, is not checked, as the desktop fills those
   rows without the cell's lookup.
+
+## Sales: where the web is safer (WP-FX12)
+
+- **Rate from a typed item amount (SAL-202).** The desktop writes `amount / weight + ghat weight` into ItRate
+  (`TR_SALE.cs:10858`), which adds grams to rupees, while the row is priced `(NetWt + GhtWt) x rate` (`:10799`). The web
+  divides by NetWt + GhtWt (`web/packages/core/src/saleItemRate.ts`). Without a ghat weight both give the same rate.
+- **Cash of a cash-party bill paid by UPI (SAL-558).** The save writes total less advance and kasar when Cash is blank
+  (`TR_SALE.cs:15071-15080`) although the whole bill was paid by UPI, so the money is booked twice. The web stores the
+  cash that was taken.
+- **Old gold rows of F and R books.** `TR_SALE.cs:18843-18847` counts the in-bill rows only for book type M. On T the web
+  refuses them unless the stored bill has them (use the linked URD Purchase); on F and R, which Lite does not have, it
+  counts them rather than losing them from the bill.
+- **Discount of the whole bill (SAL-541).** The desktop saves it and posts the item credits without the party's debit
+  (`Ac_Ledr.cs:64`, `:90`), an unbalanced voucher. The web refuses it.
+- **Tag without a serial on an edit (SAL-528).** The desktop looks it up on a new bill and refuses it on an edit
+  (`TR_SALE.cs:14827-14844`). The web refuses any tag that is not in stock, with its own words.
+- **Lock date on an edit (SAL-534).** The desktop checks the new date only (`TR_SALE.cs:14897`), so a bill can be moved out
+  of a locked period. The web checks the old date too.
+- **Negative UPI, credit note or order rows (SAL-549)** are refused; they would raise the outstanding.
+- **Loose stock below zero (SAL-550)** is checked again in the save, not only when the row is typed.
+- **Approval line of a removed row (SAL-049).** The desktop frees it at once, before the bill is saved
+  (`TR_SALE.cs:11834-11842`); a bill that is then left unsaved keeps a line that is free. The web frees it in the save.
+- **Outstanding row when an edit moves the bill to the cash party (SAL-579)** is removed; the desktop leaves the old
+  party's (`TR_SALE.cs:15562-15564`).
+- **Order line of a removed row (SAL-635)** is freed; the desktop leaves it sold (`TR_SALE.cs:15936`).
+- **Deleting a bill (SAL-648, SAL-649).** The desktop also deletes card and member receipts of the bill
+  (`TR_SALE.cs:16179-16195`). No Lite screen writes them; the web leaves imported ones alone.
+- **Change log of an edit (SAL-636)** is written in every edition, not in Enterprise only. **An apostrophe (SAL-458)** can
+  be typed.
 
 ## Data Refresh and Balance TrFr (WP-FX11)
 

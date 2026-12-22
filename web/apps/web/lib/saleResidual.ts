@@ -1,4 +1,9 @@
-import { oldMetalRateTypeError, oldMetalTouchFromAmount, valueOldGoldLine } from '@datacare/core';
+import {
+  round,
+  oldMetalRateTypeError,
+  oldMetalTouchFromAmount,
+  valueOldGoldLine,
+} from '@datacare/core';
 
 /**
  * WP-26 (N243, G255): what the Sales Invoice screen carries beyond its own fields so a reopened voucher saves back
@@ -143,6 +148,51 @@ export const duplicateOrderMessage = (rows: OrderRow[], index: number): string |
   )
     ? 'Duplicate Order No'
     : null;
+
+/** The open order a typed number names: in the row's own book, or the only open order of that number. */
+export function pendingOrderOf<T extends { ordNo: string; ordBook: string }>(
+  orders: readonly T[],
+  typed: string,
+  book: string,
+): T | undefined {
+  const no = typed.trim();
+  if (!no) return undefined;
+  const same = orders.filter(
+    (o) =>
+      (!book || o.ordBook === book) &&
+      (o.ordNo === no || (/^\d+$/.test(no) && Number(o.ordNo) === Number(no))),
+  );
+  return same.length === 1 ? same[0] : undefined;
+}
+
+/** TR_SALE.cs:6965-6993: a UpiType is known when a saved bill or another row of this one has it. */
+export const upiTypeKnown = (
+  rows: readonly UpiRow[],
+  index: number,
+  used: readonly string[],
+): boolean => {
+  const same = (type: string) =>
+    type.trim().toUpperCase() === (rows[index]?.type ?? '').trim().toUpperCase();
+  return used.some(same) || rows.some((r, i) => i !== index && same(r.type));
+};
+
+/** Os Amt on the screen, as the save stores it (TR_SALE.cs:19155; the cash party's 0 of :19125-19138). */
+export function saleOutstanding(
+  bill: {
+    total: number;
+    paid: number;
+    scheme: number;
+    kasar: number;
+    orderAdvance: number;
+    creditNote: number;
+    cashPaid: number;
+  },
+  cashPartyOldMetalAbove: boolean,
+): number {
+  if (cashPartyOldMetalAbove) return 0;
+  const left = bill.total - bill.paid - bill.scheme - bill.kasar - bill.orderAdvance;
+  return round(left - bill.creditNote + bill.cashPaid, 2);
+}
 
 /** TR_SALE.cs:7667-7669 on the old-metal rate type cell. */
 export const oldMetalRateTypeMessage = (value: string) => oldMetalRateTypeError(value);

@@ -1454,8 +1454,9 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   app.get('/sales/:vchNo/print', auth, async (req, reply) => {
     if (!guard(req, reply, 'print')) return; // TR_SALE.cs:16437-16439 print right
     const q = req.query as any;
-    const copyLabel = standardDocumentCopy(q.copy, reply);
-    if (copyLabel === null) return reply;
+    // One copy per ticked MS_PRINT box, in one document (TR_SALE.cs:16352-16370).
+    const copies = requestedCopies(q, (raw) => standardDocumentCopy(raw, reply));
+    if (!copies) return reply;
     const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
     if (!scope) return reply;
     await getSale(prisma, scope, scope.vchNo);
@@ -1471,13 +1472,14 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       'X-Print-Template',
       `${choice.template}; file=${choice.file}${choice.isDefault ? '; default' : ''}`,
     );
-    const html = salesBillHtml(data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy: copyLabel,
-      title: choice.title,
-      balances: data.balances,
-    });
+    const html = joinDocumentCopies(
+      copies.map((copy) =>
+        salesBillHtml(data.header, data.lines, {
+          ...{ company: data.company, party: data.party, copy },
+          ...{ title: choice.title, balances: data.balances },
+        }),
+      ),
+    );
     return sendVoucherDocument(reply, html, { format: q.format, filename: `sale-${scope.vchNo}` });
   });
 

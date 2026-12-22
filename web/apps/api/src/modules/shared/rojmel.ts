@@ -46,6 +46,8 @@ export const ROJMEL_ROW_TYPE = {
   PARTY: '02',
   /** The tax leg. 283 real rows. */
   TAX: '04',
+  /** TCS, Ac_Rojmel.cs:58 '06' at the tax row's offset (:56 '05' -> '04'); no captured sale has one. */
+  TCS: '05',
   /**
    * Settlement and adjustment rows, each identified by matching real amounts against `SL_DATA` columns
    * across the sale books:
@@ -391,6 +393,8 @@ export function buildSaleRojmel(
   legs: {
     taxAc?: string;
     taxAmount?: number;
+    /** The bill's TCS: its account, that account's name and TCS_AMT (Ac_Rojmel.cs:58-59). */
+    tcs?: { account: string; name: string; amount: number };
     partyAmount: number;
     partyAccount?: string;
     /**
@@ -525,6 +529,16 @@ export function buildSaleRojmel(
       DR_AMT: outward ? 0 : legs.taxAmount,
     });
   }
+
+  if (outward && legs.tcs?.amount)
+    rows.push({
+      ...blank(ctx, rojmelLedrKey(ctx.scope, ctx.coBook, ctx.vchNo, ROJMEL_ROW_TYPE.TCS)),
+      AC_CODE: legs.tcs.account,
+      AC_NAME: legs.tcs.name,
+      IT_DESC: ctx.voucherDescription ?? '',
+      LD_CODE: ctx.partyCode,
+      CR_AMT: legs.tcs.amount,
+    });
 
   // Settlement and adjustment rows. All are DEBITS on an outward voucher: money or metal coming in
   // against the bill reduces what the party owes (card-adjusted names the party in AC_CODE, :104).

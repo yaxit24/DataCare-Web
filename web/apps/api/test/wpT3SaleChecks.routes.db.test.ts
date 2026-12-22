@@ -179,9 +179,9 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
   it('B35/B36: a scanned tag without MRP takes the group rate / 10 and carries its labour and karigar net', async () => {
     await exec(
       `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","TAG_NO","VCH_SRNO","IT_CODE","ITM_PCS","ITM_GWT","ITM_OTH_WT",
-          "ITM_NWT","ITM_TOUCH","LBR_PRC","LBR_TYPE","LBR_RATE","LBR_AMT","OTH_AMT","ITM_MRP","ITM_RATE","KR_NET_WT","KR_GHT_WT")
-       VALUES ($1,'01','01','RNG000001',7,'GLD01',1,5.25,0,5,91.6,0,'N',450,0,25,0,0,4.8,0.15),
-              ($1,'01','01','MRP000001',8,'GLD01',1,3,0,3,91.6,0,'',0,0,0,12500,0,3,0)`,
+          "ITM_NWT","ITM_TOUCH","LBR_PRC","LBR_TYPE","LBR_RATE","LBR_AMT","OTH_AMT","ITM_MRP","ITM_RATE","KR_NET_WT","KR_GHT_WT","ITM_GHT_WT")
+       VALUES ($1,'01','01','RNG000001',7,'GLD01',1,5.25,0,5,91.6,0,'N',450,0,25,0,0,4.8,0.15,0.5),
+              ($1,'01','01','MRP000001',8,'GLD01',1,3,0,3,91.6,0,'',0,0,0,12500,0,3,0,0)`,
       tenantId,
     );
     const scan = (tag: string, serial: number, date = DAY) =>
@@ -190,6 +190,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     const none = await scan('RNG000001', 7);
     expect(none.statusCode, none.body).toBe(200);
     expect(none.json().rate).toBeUndefined();
+    expect(none.json().ghtWt).toBe(0.5); // the tag's ITM_GHT_WT (TR_SALE.cs:12401)
     await exec(
       `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
        VALUES ($1,'01','01',$2::date,1,'E1',71000)`,
@@ -924,6 +925,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       hiddenColumns,
       rowChange: false, // B265: the installer's SL_ROW_CHANGE is 'N' (MS_OPNCOMP.cs:673)
       edition: 'A',
+      upiTypes: [], // SAL-135: the UPI types saved so far (TR_SALE.cs:6983), none here
     });
     await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`, tenantId);
     try {
@@ -932,6 +934,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
         hiddenColumns,
         rowChange: false,
         edition: 'A',
+        upiTypes: [],
       });
     } finally {
       await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`, tenantId);

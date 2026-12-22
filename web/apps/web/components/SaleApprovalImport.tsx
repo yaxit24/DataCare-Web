@@ -114,7 +114,7 @@ export function SaleApprovalImport<T>({
       if (!got.found) return openHelp();
       party.setAcCode(got.acCode);
       party.setAcName(got.acName);
-      if (got.acGstType) party.setInterState(got.acGstType !== 'L');
+      party.setInterState(got.acGstType === 'I'); // the save's own rule
       if (!window.confirm('All Approval Tag In This Voucher Import?')) return;
       onLines(
         got.lines.map(

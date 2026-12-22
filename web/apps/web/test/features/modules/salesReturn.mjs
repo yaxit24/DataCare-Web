@@ -1369,6 +1369,48 @@ export const salesReturn = {
     ),
 
     C(
+      'given.hidden-mrp-tag',
+      'T17',
+      'read-only',
+      'SRT-131, TR_SALE_RTN.cs:6061-6090, :6951-6991: with the Mrp column hidden (COL_MAST SALES) a picked tag of MRP 25,000 ends with LbrAmt 25,000 and blank ItRate, LbrRate and ItAmt',
+      async (ctx) => {
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_RPT","COL_NEW_NAME","YES_NO")
+           VALUES ($1::text,'01','SALES','Mrp','N','Mrp','N')`,
+          ctx.tenantId,
+        );
+        try {
+          const { tag } = await seedApprovalTag(ctx, 'SRM');
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "BAR_DETL" SET "ITM_MRP"=25000 WHERE tenant_id=$1::text AND "TAG_NO"=$2::text`,
+            ctx.tenantId,
+            tag,
+          );
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openReturn(page);
+          const box = given(page, 'TagNo');
+          await box.fill(tag);
+          await box.locator('xpath=..').getByText(tag, { exact: false }).first().waitFor();
+          await box.press('Enter');
+          await page.waitForFunction(
+            () => document.querySelector('[aria-label="ItCode given row 1"]')?.value !== '',
+          );
+          const row = {};
+          for (const label of ['LbrAmt', 'ItRate', 'LbrRate', 'ItAmt'])
+            row[label] = Number(await given(page, label).inputValue());
+          assert.deepEqual(row, { LbrAmt: 25000, ItRate: 0, LbrRate: 0, ItAmt: 0 });
+          return { observation: JSON.stringify(row), expected: { LbrAmt: 25000 } };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "COL_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "BOOK_NAME"='SALES'`,
+            ctx.tenantId,
+          );
+        }
+      },
+    ),
+
+    C(
       'refusal.defaulter-on-exchange',
       'T04',
       'refusal',

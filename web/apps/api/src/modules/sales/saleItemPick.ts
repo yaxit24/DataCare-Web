@@ -1,4 +1,4 @@
-import { toIsoDate } from '@datacare/core';
+import { roundHalfEven, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessToday } from '../shared/businessClock.js';
 import { SaleValidationError } from './sales.js';
@@ -23,6 +23,8 @@ export interface SaleItemPick {
   rate?: number | null;
   labourRate: number;
   labourPct: number;
+  /** SAL-180, F1 in the old-gold grid's Rate: Math.Round(GR_RATE of the bill date / 10, 0), 0 without one (:7485-7504). */
+  oldMetalRate?: number;
 }
 
 export async function saleItemPick(
@@ -68,6 +70,7 @@ export async function saleItemPick(
       rate: tagScanRate(rateType, 0, loaded, rateOn(vchDate), rateOn(today)),
       labourRate: num(item.lbr_rate),
       labourPct: num(item.lbr_prc),
+      oldMetalRate: roundHalfEven(Math.max(num(rateOn(vchDate)), 0) / 10, 0),
     };
   });
 }

@@ -26,13 +26,10 @@ export function salesInvoicePrintCases(h) {
     await h.loadVoucher(page, vchNo);
     const request = page
       .context()
-      .waitForEvent('request', (r) => /\/api\/sales\/invoice\?.*format=html/.test(r.url()), {
+      .waitForEvent('request', (r) => /\/api\/sales\/\d+\/print\?.*format=html/.test(r.url()), {
         timeout: 15_000,
       });
-    const [popup] = await Promise.all([
-      page.waitForEvent('popup'),
-      page.getByRole('button', { name: 'Print', exact: true }).click(),
-    ]);
+    const popup = await h.printFromMenu(page);
     const response = await page.request.get((await request).url());
     assert.equal(response.status(), 200, await response.text());
     const html = await response.text();
@@ -107,7 +104,7 @@ export function salesInvoicePrintCases(h) {
           vchNo,
         );
         const html = await printed(page, vchNo);
-        const crDr = (v) => `${money(Math.abs(v))} ${v > 0 ? 'Cr' : 'Dr'}`;
+        const crDr = (v) => `${money(v)} ${v > 0 ? 'Cr' : 'Dr'}`;
         const round2 = (v) => Math.round(v * 100) / 100;
         const expected = {
           cash: money(bill.cash),
@@ -150,6 +147,62 @@ export function salesInvoicePrintCases(h) {
           expected,
           output: Buffer.from(html),
         };
+      },
+    ),
+    C(
+      'print.menu-copies-and-chosen-file',
+      'T16',
+      'output',
+      'SAL-665, SAL-669, SAL-670, SAL-672, TR_SALE.cs:16249-16370: Print opens the Print Menu for the loaded bill, or with none loaded for the bill just saved, and prints the chosen file once per ticked copy; the print after the save uses the chosen file as well',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const [book] = await ctx.rows(
+          `SELECT btrim("MAIN_BOOK"::text) m, btrim(coalesce("BOOK_TYPE"::text,'')) t FROM "BOOK_DATA"
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}' LIMIT 1`,
+        );
+        await ctx.rows(
+          `INSERT INTO "PRINT_MAST"(tenant_id,"CO_CODE","PRINT_TYPE","BOOK_TYPE","PRINT_FILE","PRINT_SET_A")
+           VALUES ($1,'01',$2,$3,'SalesBillA4','Y'),($1,'01',$2,$3,'SalesBillGst','N')`,
+          book.m,
+          book.t,
+        );
+        try {
+          await h.openSales(page);
+          const file = page.getByLabel('Print file', { exact: true });
+          await file.locator('option', { hasText: 'SalesBillGst' }).waitFor({ state: 'attached' });
+          await file.selectOption('SalesBillGst');
+          await h.pickParty(page, PARTIES.local.code);
+          await h.fillLine(page, 0, LINE_A);
+          const afterSave = page.waitForResponse((r) => /\/api\/sales\/\d+\/print\?/.test(r.url()));
+          const vchNo = await saveNew(page);
+          const shown = (await afterSave).headers()['x-print-template'];
+          assert.equal(shown, 'tax-invoice; file=SalesBillGst', 'the print after the save');
+          await page
+            .getByTestId('sales-saved')
+            .getByRole('button', { name: 'Close', exact: true })
+            .click();
+          assert.equal(await page.getByTestId('sales-loaded').count(), 0, 'no bill is loaded');
+          const request = page
+            .context()
+            .waitForEvent('request', (r) => /\/api\/sales\/\d+\/print\?/.test(r.url()));
+          const popup = await h.printFromMenu(page, ['Duplicate']);
+          const url = (await request).url();
+          await popup.close();
+          assert.ok(url.includes(`/api/sales/${vchNo}/print?`), `the bill just saved: ${url}`);
+          const response = await page.request.get(url);
+          assert.equal(response.headers()['x-print-template'], 'tax-invoice; file=SalesBillGst');
+          const html = await response.text();
+          assert.ok(html.includes('ORIGINAL FOR'), 'original');
+          assert.ok(html.includes('DUPLICATE FOR'), 'duplicate');
+          assert.ok(!html.includes('TRIPLICATE FOR'), 'triplicate is not ticked');
+          return {
+            observation: `voucher ${vchNo}: ${shown}; the menu printed ${url}`,
+            expected: 'the chosen file, original and duplicate in one document',
+            output: Buffer.from(html),
+          };
+        } finally {
+          await ctx.rows(`DELETE FROM "PRINT_MAST" WHERE tenant_id=$1`);
+        }
       },
     ),
     C(

@@ -3,6 +3,7 @@ import {
   hiddenColumnSet,
   rowChangeSkipsWalk,
   saleKeepsHiddenMrp,
+  saleMrpPricesRow,
   saleLiteMrpRow,
   saleLiteWalkedBlanks,
   saleLiteWalksHiddenCells,
@@ -107,6 +108,16 @@ describe('SL_ROW_CHANGE (B265, TR_SALE.cs:12716-12733)', () => {
     expect(saleKeepsHiddenMrp(lite, true, { ...line, tagNo: '' })).toBe(false);
     expect(saleKeepsHiddenMrp(lite, true, { ...line, isuNo: '00001' })).toBe(false);
     expect(saleKeepsHiddenMrp(lite, true, { ...line, mrp: '' })).toBe(false);
+  });
+  it('a shown Mrp prices every grid row that has one (TR_SALE.cs:11109-11165), not an imported row', () => {
+    const shown = hiddenColumnSet(['Lbr%']);
+    expect(saleMrpPricesRow(shown, false, { tagNo: '', mrp: 25000 })).toBe(true);
+    expect(saleMrpPricesRow(shown, false, { tagNo: 'T1', mrp: '25000' })).toBe(true);
+    expect(saleMrpPricesRow(shown, false, { tagNo: 'T1', mrp: '' })).toBe(false);
+    expect(saleMrpPricesRow(shown, false, { tagNo: 'T1', mrp: 25000, isuNo: '00001' })).toBe(false);
+    expect(saleMrpPricesRow(shown, false, { tagNo: 'T1', mrp: 25000, ordNo: '00001' })).toBe(false);
+    expect(saleMrpPricesRow(lite, false, { tagNo: 'T1', mrp: 25000 })).toBe(false);
+    expect(saleMrpPricesRow(lite, true, { tagNo: 'T1', mrp: 25000 })).toBe(true);
   });
   it('the kept Mrp is the total; LDisc% and a line Tax% come out of it (:11109-11165)', () => {
     const policy = { roundLabourRate: (v: number) => Math.round(v * 100) / 100 };

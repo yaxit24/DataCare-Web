@@ -338,6 +338,82 @@ databaseDescribe('Sales Return: desktop labour, MRP, stones, bill and narration 
       expect(party).toEqual({ cr: 25000 });
     });
 
+    it('SRT-131: a tag with an MRP given on a company that hides Mrp is saved as labour (:6951-6991), and reopens so', async () => {
+      await sql(
+        `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","YES_NO") VALUES ($1,$2,'SALES','Mrp','Mrp','N')`,
+        TENANT,
+        CO,
+      );
+      await sql(
+        `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","ITM_GWT","ITM_NWT","ITM_FINE","PR_CODE","RATE_TYPE","EMP_ISU","ITM_MRP")
+         VALUES ($1,$2,$3,$4,'TOP','00009',1,$5::date,'ORG','ORG00009',99,1,4,4,4,'OR','G','N',25000)`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        DAY,
+      );
+      await sql(
+        `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT")
+         VALUES ($1,$2,$3,$4,'TOP','00009',1,$5::date,'ORG','ORG00009',99,'+',1,4,4)`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        DAY,
+      );
+      const tagLine: SaleReturnLineInput = {
+        itCode: 'ORG',
+        tagNo: 'ORG00009',
+        pcs: 1,
+        grossWt: 4,
+        netWt: 4,
+        rate: 6000,
+        otherAmount: 40,
+        labourType: 'G' as SaleReturnLineInput['labourType'],
+        mrp: 25000,
+      };
+      // A typed row was never walked over a filled Mrp cell: it stays an MRP row.
+      const saved = await createSaleReturn(
+        runtime,
+        input({ issuedLines: [tagLine, { ...tagLine, tagNo: '', mrp: 9000 }] }),
+        [],
+      );
+      const vchNo = voucher(saved.vchNo);
+      const given = () =>
+        ofVoucher(
+          'SL_DETL',
+          'SRT',
+          vchNo,
+          `"ITM_MRP"::float mrp,"ITM_RATE"::float rate,"ITM_AMT"::float amt,"LBR_TYPE" type,"LBR_PRC"::float prc,
+           "LBR_RATE"::float lrate,"LBR_AMT"::float lbr,"OTH_AMT"::float oth,"NET_AMT"::float net`,
+          '"SR_NO"',
+        );
+      const walked = {
+        mrp: 0,
+        rate: 0,
+        amt: 0,
+        type: 'G',
+        prc: 0,
+        lrate: 0,
+        lbr: 25000,
+        oth: 0,
+        net: 25000,
+      };
+      expect(await given()).toMatchObject([walked, { mrp: 9000, lbr: 0, net: 9000 }]);
+      expect(saved.totals.issuedNet).toBe(34000);
+      const reopened: any = await getSaleReturn(runtime, scope('SRT'), vchNo);
+      expect(reopened.issuedLines[0]).toMatchObject({ mrp: 0, labourFixed: 25000 });
+      await editSaleReturn(
+        runtime,
+        { ...input(), ...reopened, scope: scope('SRT'), mainUser: 'editor' },
+        reopened.lines,
+        vchNo,
+        reopened.version,
+      );
+      expect(await given()).toMatchObject([walked, { mrp: 9000, lbr: 0, net: 9000 }]);
+    });
+
     it('SRT-154: a defaulter cannot be left owing on an exchange (:12035-12050); paid in full it saves', async () => {
       await sql(`UPDATE "AC_MAST" SET "DEFAULTER_AC"='Y' WHERE tenant_id=$1`, TENANT);
       // 20,004 given, 12,900 back: 7,104 to receive.

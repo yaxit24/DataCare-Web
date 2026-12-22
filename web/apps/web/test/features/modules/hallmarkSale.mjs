@@ -754,6 +754,15 @@ export const hallmarkSale = {
         const { page } = await ctx.session();
         await openHallmark(page);
         // 2 g at 90 touch: fine 1.800 × 5,000 = 9,000 (Math.Round, TR_SALE.cs CommPassTotal_Old).
+        // The bill is written while the book is an estimate (M) one, as a T book takes no in-bill old metal
+        // (TR_SALE.cs:18843-18847, :19098-19123); the book is T when it is reopened.
+        const bookType = (type) =>
+          exec(
+            ctx,
+            `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
+            type,
+          );
+        await bookType('M');
         const created = await page.request.post('/api/sales', {
           headers: { 'idempotency-key': `hm-t-exchange-${Date.now()}` },
           data: {
@@ -775,6 +784,7 @@ export const hallmarkSale = {
             ],
           },
         });
+        await bookType('T');
         assert.equal(created.status(), 201, await created.text());
         const vchNo = String((await created.json()).vchNo).padStart(5, '0');
         const saved = await header(ctx, vchNo);
