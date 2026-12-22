@@ -58,7 +58,12 @@ import {
   buildSaleReturnStock,
   type SaleReturnPostingFacts,
 } from './saleReturnPosting.js';
-import { issuedDetailRow, issuedLineCounts, issuedTagsTx } from './saleReturnIssued.js';
+import {
+  issuedDetailRow,
+  issuedLineCounts,
+  issuedTagsTx,
+  walkIssuedMrpTx,
+} from './saleReturnIssued.js';
 import { withReturnLabour } from './saleReturnLabour.js';
 import {
   priceReturnedLine,
@@ -316,10 +321,11 @@ export async function createSaleReturn(
   if (input.issuedLines != null && !Array.isArray(input.issuedLines))
     throw new SaleValidationError('issuedLines must be a list of lines');
   // The top grid's save loop keeps a row with an item and an MRP, or with a weight or other amount (:14789).
-  const issued = (input.issuedLines ?? []).filter(issuedLineCounts);
+  const sent = (input.issuedLines ?? []).filter(issuedLineCounts);
   const tenantId = input.scope.tenantId;
 
   const run = async (tx: any): Promise<SaleReturnResult> => {
+    const issued = await walkIssuedMrpTx(tx, input.scope, sent);
     // WP-27 (N242): the desktop's save refusals, in its order: the employee first, then the two that need the bill total
     // (below), then the rest, all before anything is written.
     await assertSaleReturnEmployeeTx(tx, input.scope, input.empCode);

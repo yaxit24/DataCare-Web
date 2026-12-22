@@ -3,6 +3,7 @@ import {
   round,
   roundHalfEven,
   saleItemAmountWhole,
+  saleLiteMrpRow,
   saleReturnIssuedAmountBasis,
   saleReturnLabourAmount,
   saleReturnLabourRateFor,
@@ -199,6 +200,33 @@ export function issuedLineFromTag(
   };
 }
 
+/**
+ * SRT-131: the picked tag's MRP on a company that hides the Mrp column (COL_MAST 'SALES'), as the Enter walk leaves it:
+ * the MRP is the row's labour amount without a rate, and ItRate, ItAmt, OthAmt and Mrp are blank
+ * (TR_SALE_RTN.cs:6951-6991, :6061-6090). The API saves the same row (walkIssuedMrpTx).
+ */
+export function walkIssuedMrp(line: IssuedLine, hidden: ReadonlySet<string>): IssuedLine {
+  const walked = line.tagNo.trim()
+    ? saleLiteMrpRow(hidden, {
+        mrp: num(line.mrp),
+        taxPct: 0,
+        discountPct: 0,
+        discountAmount: 0,
+      })
+    : null;
+  if (!walked) return line;
+  return {
+    ...line,
+    mrp: '',
+    rate: '',
+    metalAmount: '',
+    otherAmount: '',
+    // The 0 keeps the rate at 0: the desktop gives a rate back only to a row that had one (:7026).
+    labourRate: '0',
+    labourAmount: String(walked.labourAmount),
+  };
+}
+
 export interface IssuedPreview {
   metal: number;
   labour: number;
@@ -330,7 +358,8 @@ export function issuedLineFromSaved(saved: Record<string, unknown>): IssuedLine 
     // DISPLAY_DATA reloads the stored amounts into the grid: they stand until a cell that prices them is edited.
     metalAmount: cell(saved.metalAmount),
     labourCode: ['G', 'N', 'K', 'P'].includes(txt(saved.labourType)) ? txt(saved.labourType) : '',
-    labourRate: cell(saved.labourRate),
+    // An amount stored without a rate (SRT-131) reopens at rate 0, so an unchanged save keeps LBR_RATE 0.
+    labourRate: cell(saved.labourRate) || (cell(saved.labourFixed) ? '0' : ''),
     labourAmount: cell(saved.labourFixed),
     otherAmount: cell(saved.otherAmount),
     mrp: cell(saved.mrp),
