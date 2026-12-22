@@ -10,7 +10,7 @@ import {
   focusNextTagNo,
   type ApprovalLine,
 } from './ApprovalGrid';
-import { ApprovalHelpDialog } from './ApprovalHelpDialog';
+import { ApprovalHelpDialog, type ApprovalHelpColumn } from './ApprovalHelpDialog';
 import type { useSubDetail } from './SubDetailGrid';
 
 /** The desktop prompt after an issue is chosen in Isu No (tIsuNo_KeyDown, TR_APR_ISU.cs:7630). */
@@ -43,6 +43,17 @@ type SourceLine = Record<string, unknown> & {
   isuSrNo: number;
 };
 
+const tagColumn: ApprovalHelpColumn<SourceLine> = {
+  key: 'tag',
+  label: 'Tag No',
+  value: (r) => r.tagNo,
+};
+const designColumn: ApprovalHelpColumn<SourceLine> = {
+  key: 'design',
+  label: 'Design No',
+  value: (r) => String(r.designNo ?? ''),
+};
+
 const messageOf = (error: unknown) =>
   error instanceof ApiError
     ? String(error.body?.message ?? error.body?.error ?? error.message)
@@ -66,6 +77,7 @@ export function useApprovalReturnSource({
   sub,
   setStatus,
   focusParty,
+  designFirst,
 }: {
   coBook: string;
   partyAc: string;
@@ -75,6 +87,8 @@ export function useApprovalReturnSource({
   sub: ReturnType<typeof useSubDetail>;
   setStatus: (status: { kind: 'ok' | 'err'; text: string } | null) => void;
   focusParty: () => void;
+  /** CO_SET_NEW.DESIGN_HELP = Y: the tag help shows, and searches, the design first (TR_APR_ISU.cs:4754-4757). */
+  designFirst: boolean;
 }) {
   const [isuNo, setIsuNo] = useState('');
   const [isuYear, setIsuYear] = useState('');
@@ -202,9 +216,15 @@ export function useApprovalReturnSource({
         }
         const found = await get<SourceLine[]>(`/tour/return/pending-tags?${query.toString()}`);
         if (found[0]) {
-          // U285: a tag found goes on to the next row's TagNo (NextDm TR_APR_ISU.cs:4724-4735, :4924-4937); the row's
-          // other cells are read-only on a return, so an earlier row's walk ends there too.
-          if (fill(row, found[0])) focusNextTagNo(row);
+          // U285: a tag found on the last row goes on to the next row's TagNo (NextDm TR_APR_ISU.cs:4724-4735,
+          // :4924-4937); on an earlier row the cursor walks on in the row, whose cells are open on a return too.
+          const last = row === lines.length - 1;
+          if (!fill(row, found[0])) return;
+          if (last) focusNextTagNo(row);
+          else
+            document
+              .querySelector<HTMLInputElement>(`[aria-label="ItCode line ${row + 1}"]`)
+              ?.focus();
           return;
         }
       }
@@ -223,8 +243,7 @@ export function useApprovalReturnSource({
             fill(row, line);
           }}
           columns={[
-            { key: 'tag', label: 'Tag No', value: (r) => r.tagNo },
-            { key: 'design', label: 'Design No', value: (r) => String(r.designNo ?? '') },
+            ...(designFirst ? [designColumn, tagColumn] : [tagColumn, designColumn]),
             { key: 'name', label: 'It Name', value: (r) => String(r.itName ?? '') },
             { key: 'code', label: 'It Code', value: (r) => r.itCode },
             {

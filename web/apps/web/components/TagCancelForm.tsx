@@ -45,6 +45,16 @@ import {
   type TagSourceView,
   type VoucherHeaderDraft,
 } from '../lib/tagCancelVoucher';
+import {
+  CANCEL_COLUMNS,
+  ITEM_SIGN_REQUIRED,
+  STONE_COLUMNS,
+  TRANSFER_COLUMNS,
+  adjustColumns,
+  applyColumnSettings,
+  type ColumnSetting,
+  type GridColumn,
+} from '../lib/tagCancelColumns';
 import { BookSelect } from './BookSelect';
 import { focusNext } from './focus';
 import { useBusinessScope } from './BusinessScope';
@@ -56,133 +66,18 @@ import { HelpDialog } from './HelpDialog';
 import { lookupHelp } from '../lib/lookupHelp';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import { SaleReturnPrintMenu } from './SaleReturnPrintMenu';
-import SubDetailGrid, { type SubDetailField, type SubDetailRow } from './SubDetailGrid';
-import { useVoucherZoom } from '../lib/voucherZoom';
+import SubDetailGrid, { type SubDetailRow } from './SubDetailGrid';
+import { closeZoomed, openedByZoom, useVoucherZoom } from '../lib/voucherZoom';
+import { useVoucherDelete } from '../lib/cashBankDelete';
+import { DELETE_QUESTION } from '../lib/cashBankEntry';
+import { gridColumns, type GridColumnSetup } from '../lib/gridColumnSetup';
+import { useScreenEscape, type ScreenKeyEvent } from '../lib/screenEscape';
 import { DesktopDateInput } from './DesktopDateInput';
 
 /**
  * TR_TAG_CAN — Tag Cancel and Tag Transfer on one form (contract K15), as the desktop opens one form from both
  * menus. The pure half — rows, cell events, payload, reopen — is `lib/tagCancelVoucher.ts`.
  */
-
-type ColumnKind =
-  | 'index'
-  | 'tag'
-  | 'item'
-  | 'text'
-  | 'number'
-  | 'display'
-  | 'transferItem'
-  | 'transferName'
-  | 'sign'
-  | 'lot';
-
-interface GridColumn {
-  /** The desktop's original caption: the `COL_NAME` of the company column setup (TR_TAG_CAN.cs:2717) and the cell names. */
-  label: string;
-  /** The header text: the company's own caption (`COL_NEW_NAME`, :2726) when the setup row exists, else `label`. */
-  caption?: string;
-  kind: ColumnKind;
-  field?: keyof GridRow;
-  width?: number;
-  maxLength?: number;
-  /** `MSG_EnterCell` makes this cell read-only once the row holds a tag (cols 4/5/10/28). */
-  tagLocked?: boolean;
-}
-
-/** The Tag Cancel grid's visible columns, in the desktop order (`MSG_CLEAR`, TR_TAG_CAN.cs:2426-2640). */
-const CANCEL_COLUMNS: readonly GridColumn[] = [
-  { label: 'Sr', kind: 'index', width: 28 },
-  { label: 'TagNo', kind: 'tag', field: 'tagNo', width: 108 },
-  { label: 'ItCode', kind: 'item', field: 'itCode', width: 80, tagLocked: true },
-  { label: 'Counter', kind: 'text', field: 'tblCode', width: 48, maxLength: 3, tagLocked: true },
-  { label: 'Design', kind: 'text', field: 'designNo', width: 84, maxLength: 20 },
-  { label: 'Size', kind: 'text', field: 'itmSize', width: 48, maxLength: 20 },
-  { label: 'BagWt', kind: 'number', field: 'bagWt', width: 64 },
-  { label: 'Pcs', kind: 'number', field: 'pcs', width: 40, tagLocked: true },
-  { label: 'GrWt', kind: 'number', field: 'grossWt', width: 72 },
-  { label: 'LsWt', kind: 'number', field: 'lessWt', width: 64 },
-  { label: 'NetWt', kind: 'number', field: 'netWt', width: 72 },
-  { label: 'Ght%', kind: 'display', field: 'ghtPct', width: 48 },
-  { label: 'GhtWt', kind: 'number', field: 'ghtWt', width: 64 },
-  { label: 'Touch', kind: 'number', field: 'touch', width: 60 },
-  { label: 'West%', kind: 'number', field: 'westPct', width: 60 },
-  { label: 'Fine', kind: 'number', field: 'fine', width: 72 },
-  { label: 'LbrRate', kind: 'number', field: 'lbrRate', width: 64 },
-  { label: 'LbrAmt', kind: 'number', field: 'lbrAmt', width: 72 },
-  { label: 'OthAmt', kind: 'number', field: 'othAmt', width: 72 },
-  { label: 'Mrp', kind: 'number', field: 'mrp', width: 80 },
-  { label: 'KrCode', kind: 'text', field: 'krName', width: 48, maxLength: 5, tagLocked: true },
-];
-
-/** The Tag Transfer grid: no ghat, labour, other amount, MRP or karigar; the transfer item instead (:2566-2600). */
-const TRANSFER_COLUMNS: readonly GridColumn[] = [
-  ...CANCEL_COLUMNS.filter((column) =>
-    [
-      'Sr',
-      'TagNo',
-      'ItCode',
-      'Counter',
-      'Design',
-      'Size',
-      'BagWt',
-      'Pcs',
-      'GrWt',
-      'LsWt',
-      'NetWt',
-      'Touch',
-      'West%',
-      'Fine',
-    ].includes(column.label),
-  ),
-  { label: 'TrfrItm', kind: 'transferItem', field: 'trfrItCode', width: 96 },
-  { label: 'TrfrItmName', kind: 'transferName', field: 'trfrItName', width: 150 },
-];
-
-/**
- * The Stock Adjust grid (MSG_CLEAR, TR_TAG_CAN.cs:2514-2566): the Tag Cancel columns without LbrRate, LbrAmt and
- * OthAmt, with Sign after Size; TagLot and ItmLot after TagNo only with Purchase LOT / Item With LOT Stock
- * (:2514-2540, widths 1100).
- */
-function adjustColumns(lots: { tagLot: boolean; itemLot: boolean }): readonly GridColumn[] {
-  return CANCEL_COLUMNS.filter(
-    (column) => !['LbrRate', 'LbrAmt', 'OthAmt'].includes(column.label),
-  ).flatMap((column): GridColumn[] => {
-    if (column.label === 'Size') {
-      return [column, { label: 'Sign', kind: 'sign', field: 'itmSign', width: 48 }];
-    }
-    if (column.label === 'TagNo') {
-      return [
-        column,
-        ...(lots.tagLot
-          ? [{ label: 'TagLot', kind: 'lot' as const, field: 'lotNo' as const, width: 66 }]
-          : []),
-        ...(lots.itemLot
-          ? [{ label: 'ItmLot', kind: 'lot' as const, field: 'itmLot' as const, width: 66 }]
-          : []),
-      ];
-    }
-    return [column];
-  });
-}
-
-/** TEXT_ENTRY_KeyDown col 8 (TR_TAG_CAN.cs:4259-4263). */
-const ITEM_SIGN_REQUIRED = 'Please Insert Item Sign + or - then Try';
-
-/** The stone grid's visible columns (`MSG_IDTL`, TR_TAG_CAN.cs:1865-1953; ItName is shown beside the picker). */
-const STONE_COLUMNS: readonly SubDetailField[] = [
-  'itCode',
-  'pcs',
-  'grossWt',
-  'karigarWt',
-  'conPct',
-  'rateType',
-  'rate',
-  'amount',
-  'lbrRate',
-  'lbrAmount',
-  'netAmount',
-];
 
 /** The voucher help's columns (BtnF1_Click, TR_TAG_CAN.cs:5475-5490): VchNoL 100, VchDateL 120, PartyNameL 300, VchDescL 250, UserL 125. */
 const VOUCHER_HELP_COLUMNS = [
@@ -219,37 +114,16 @@ interface SavedVoucherView {
   empCode: string;
   empName: string;
   vchDesc: string;
+  lockDate: string;
+  userDelete: boolean;
   lines: Array<Record<string, unknown>>;
-}
-
-/** One COL_MAST row of `TAG_CAN_DETL` (modules/stock/tagCancel.ts). */
-interface ColumnSetting {
-  name: string;
-  newName: string;
-  visible: boolean;
-}
-
-/**
- * U230: the grid the desktop draws. MSG_CLEAR builds every column and then, for each one, reads the company column setup
- * (`BOOK_NAME = 'TAG_CAN_DETL' AND COL_NAME = <caption>`): `YES_NO = 'N'` makes the width 0, so Enter never stops there,
- * and `COL_NEW_NAME` replaces the caption, an empty one blanking it as on the desktop (TR_TAG_CAN.cs:2710-2728). A company with no row for a column shows it.
- */
-export function applyColumnSettings(
-  base: readonly GridColumn[],
-  settings: readonly ColumnSetting[],
-): GridColumn[] {
-  const byName = new Map(settings.map((setting) => [setting.name, setting] as const));
-  return base
-    .filter((column) => byName.get(column.label)?.visible !== false)
-    .map((column) => {
-      // The desktop assigns COL_NEW_NAME whenever the setup row exists, an empty one included (:2726).
-      const setting = byName.get(column.label);
-      return setting ? { ...column, caption: setting.newName } : column;
-    });
 }
 
 interface VoucherListing {
   columns?: ColumnSetting[];
+  stoneColumns?: GridColumnSetup[];
+  /** The user's own employee of a new voucher, when EMP_AS_USER is Y (TR_TAG_CAN.cs:4706-4710). */
+  employee?: { empCode: string; empName: string } | null;
   nextVoucherNo: string;
   vouchers: Array<{
     vchNo: string;
@@ -260,6 +134,9 @@ interface VoucherListing {
     lines: number;
   }>;
 }
+
+/** `emptied`: an opened voucher was saved with every row taken off and is deleted. */
+type SaveAnswer = { vchNo: number; voucherNo: string; emptied?: boolean };
 
 export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const cfg = TAG_CANCEL_MODES[mode];
@@ -290,6 +167,17 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       ),
     [mode, settings.tagLot, settings.itemLot, listing?.columns],
   );
+  const stoneColumns = useMemo(
+    () => gridColumns(STONE_COLUMNS, listing?.stoneColumns ?? []),
+    [listing?.stoneColumns],
+  );
+  const stoneTitles = useMemo(
+    () =>
+      Object.fromEntries(
+        stoneColumns.filter((c) => c.title !== c.caption).map((c) => [c.field, c.title]),
+      ),
+    [stoneColumns],
+  );
   // N52: one key per draft; a retried save of the same draft replays instead of posting twice.
   const command = useIdempotencyKey();
   const [header, setHeader] = useState<VoucherHeaderDraft>(() => blankHeader());
@@ -304,14 +192,14 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const [counterHelp, setCounterHelp] = useState<{ index: number; rows: LookupRow[] } | null>(null);
   /** U229: the saved voucher's number while the print choice (MS_PRINT) is up (BtnPrint_Click, :5386-5440). */
   const [printMenu, setPrintMenu] = useState<string | null>(null);
-  const printGate = usePrintGate(
+  const rightsForm =
     mode === 'adjust'
       ? 'Inventory/Stock Adjust'
       : mode === 'transfer'
         ? 'Inventory/Tag Transfer'
-        : 'Inventory/Tag Cancel',
-    (text) => setError(text),
-  );
+        : 'Inventory/Tag Cancel';
+  const printGate = usePrintGate(rightsForm, (text) => setError(text));
+  const deletes = useVoucherDelete(rightsForm, cfg.endpoint, coBook);
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -329,6 +217,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     `/api${cfg.endpoint}/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html${copy ? `&copy=${copy}` : ''}`;
   const current = rows[Math.min(active, rows.length - 1)];
   const totals = useMemo(() => gridTotals(rows), [rows]);
+  /** OldValTot / NewValTot (TR_TAG_CAN.cs:2807, :4898): GrWt + NetWt + Mrp + OthAmt + LbrAmt, now and when it opened. */
+  const valueTotal = totals.grossWt + totals.netWt + totals.mrp + totals.othAmt + totals.lbrAmt;
+  const openedTotal = useRef(0);
+  const markOpened = useRef(false);
+  useEffect(() => {
+    if (!markOpened.current) return;
+    markOpened.current = false;
+    openedTotal.current = valueTotal;
+  });
   // CommPassAdd runs after the company is open, so a new loose row always carries the company labour basis. Rows
   // created before `/settings` answered take it now; tag rows and reopened rows keep their own.
   useEffect(() => {
@@ -361,6 +258,11 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     onRemoveRow: removeRow,
     onEscape: () => setError(''),
   });
+  /** Esc in the grid belongs to the screen (:5364-5382); the grid's own Esc would swallow it. */
+  const onGridKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape') setError('');
+    else gridKeys(event);
+  };
 
   // ---- tag entry (TR_TAG_CAN.cs:3859-4090) ----------------------------------------------------------
   // Rows whose tag fill is in flight. Picking from the list also moves focus out of the cell, and the typed-number
@@ -450,7 +352,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         // The save names the row itself (the desktop's save-time check, TR_TAG_CAN.cs:5000-5003).
         return;
       } else if (exact.length > 1) {
-        setError(`Tag ${typed} has ${exact.length} live instances; pick one from the list (F1)`);
+        // TR_TAG_CAN.cs:3939-3970: a number that is in stock more than once opens the list of its own instances.
+        setTagHelp({ index, rows: exact });
       } else {
         // U231, TR_TAG_CAN.cs:3866-3935: a typed tag with no stock opens the modal stocked-tag help, no message.
         await openTagHelp(index);
@@ -559,8 +462,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     [cfg.endpoint, cfg.title],
   );
 
+  /** A new voucher's header: the user's own employee when the company asks for it (:4706-4710). */
+  const newHeader = (view?: VoucherListing | null): VoucherHeaderDraft => ({
+    ...blankHeader(),
+    ...(view?.employee ?? {}),
+  });
+
   function clearScreen(next?: VoucherListing | null) {
-    setHeader(blankHeader());
+    setHeader(newHeader(next ?? listing));
+    openedTotal.current = 0;
     setRows([blankRow(settings, mode)]);
     setLoaded(null);
     setActive(0);
@@ -578,8 +488,11 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     // A number the operator typed (or a voucher opened) while the list was still on its way is theirs: the late
     // next-number answer must not replace it.
     const touched = numberTouched.current;
+    openedTotal.current = 0;
     void refreshListing(coBook).then((view) => {
       if (numberTouched.current === touched) setVoucherNo(view?.nextVoucherNo ?? '');
+      if (numberTouched.current === touched && view?.employee)
+        setHeader((h) => (h.empCode ? h : { ...h, ...(view.employee as Partial<typeof h>) }));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coBook]);
@@ -605,6 +518,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       ),
     );
     setActive(0);
+    markOpened.current = true;
     return view;
   }
 
@@ -634,7 +548,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     const numbers = (listing?.vouchers ?? []).map((voucher) => voucher.vchNo);
     const target = neighbourVoucher(numbers, loaded?.voucherNo ?? voucherNo, direction);
     if (!target) {
-      setStatus(direction === 'next' ? 'Last Record...' : 'First Record...');
+      // The desktop says nothing at the first voucher (TR_TAG_CAN.cs:5726-5783).
+      setStatus(direction === 'next' ? 'Last Record...' : '');
       return;
     }
     await load(target);
@@ -693,19 +608,22 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       // when that is not the number shown, the desktop's save-time notice says so (TR_TAG_CAN.cs:5046 {{New Voucher No: }}).
       const shown = loaded ? '' : voucherNo;
       const result = loaded
-        ? await put<{ vchNo: number; voucherNo: string }>(
-            `${cfg.endpoint}/${encodeURIComponent(loaded.voucherNo)}`,
-            body,
-          )
-        : await postCommand<{ vchNo: number; voucherNo: string }>(cfg.endpoint, body, command.key);
+        ? await put<SaveAnswer>(`${cfg.endpoint}/${encodeURIComponent(loaded.voucherNo)}`, body)
+        : await postCommand<SaveAnswer>(cfg.endpoint, body, command.key);
       if (!loaded) command.renew();
       const saved = result.voucherNo ?? String(result.vchNo).padStart(5, '0');
       const notice = renumberNotice(shown, saved, 'tag-cancel');
       // U229, BtnSave_Click (TR_TAG_CAN.cs:5296-5306): after a save or an update the desktop clears the form to the next
       // voucher (CLEAR_DATA: next Vch No, date back to today, empty grid) and opens the print choice (BtnPrint_Click,
       // :5386-5440). It shows no message; the web names the saved voucher at the top of the form, where it is seen.
+      // Opened from a report, the form closes instead (:5298-5302).
+      if (openedByZoom()) return closeZoomed(router);
       const view = await refreshListing(coBook);
       clearScreen(view);
+      if (result.emptied) {
+        setStatus(`Voucher ${saved} was saved without rows and is deleted`);
+        return;
+      }
       setStatus(notice ?? `${verb} voucher ${saved}`);
       // The Save button is at the foot of the page; the saved line and the print choice are at the top, so bring them
       // into view once they are drawn (U229: seen at 1366x768).
@@ -729,7 +647,15 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   }
 
   async function remove() {
-    if (!loaded || !window.confirm('Are You Sure To Delete This Voucher now?')) return;
+    if (!loaded) return;
+    // The lock date and the right come before the question (TR_TAG_CAN.cs:5338-5345); the route decides again.
+    const refused = deletes.refusal({
+      lockDate: loaded.lockDate,
+      vchDate: header.vchDate,
+      userDelete: loaded.userDelete,
+    });
+    if (refused) return setError(refused);
+    if (!window.confirm(DELETE_QUESTION)) return;
     setBusy(true);
     setError('');
     try {
@@ -741,14 +667,29 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       clearScreen(view);
       setStatus(`Delete Success. Voucher ${deleted}`);
     } catch (caught) {
-      setError(message(caught, `${cfg.title} delete failed`));
+      setError(deletes.errorText(caught));
     } finally {
       setBusy(false);
     }
   }
 
   const hasLines = rows.some((row) => row.fromTag || row.itCode.trim());
-  const canSave = !!coBook && hasLines && !busy;
+  // An opened voucher whose rows were all taken off can be saved: that deletes it (TR_TAG_CAN.cs:5050-5096).
+  const canSave = !!coBook && (hasLines || !!loaded) && !busy;
+
+  /** TR_TAG_CAN_KeyDown (:5364-5382): Esc closes a form whose totals did not change; else it leaves the grid for Employee. */
+  const onScreenKeyDown = (event: ScreenKeyEvent) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.ctrlKey) return;
+    if (document.querySelector('[role="dialog"],[data-lookup-open],dialog[open]')) return;
+    if (valueTotal === openedTotal.current) {
+      event.preventDefault();
+      router.back();
+    } else if ((event.target as HTMLElement).closest?.('table')) {
+      event.preventDefault();
+      focusCell('Employee');
+    }
+  };
+  const screenRef = useScreenEscape<HTMLDivElement>(onScreenKeyDown);
 
   // ---- cells ---------------------------------------------------------------------------------------
   /**
@@ -787,7 +728,17 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         return (
           <td
             key={position}
-            onBlur={() => track(resolveTypedTag(index))}
+            // The box itself was left, for another control: the picker's own help is inside this cell, and a second help
+            // over it would take the cursor back and forth without end.
+            onBlur={(event) => {
+              const inside = event.currentTarget.querySelector('input');
+              if (
+                (event.target as Node) !== inside ||
+                event.currentTarget.contains(event.relatedTarget)
+              )
+                return;
+              track(resolveTypedTag(index));
+            }}
             // TR_TAG_CAN.cs:3866: a Stock Adjust line may have no tag; Enter on a blank tag moves to ItCode.
             onKeyDownCapture={(event) => {
               // U266: a typed tag left with Enter moves the cursor on once it is filled (fillTag).
@@ -903,6 +854,18 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               inputMode="decimal"
               onChange={(event) => updateRow(index, (r) => setCell(r, cell, event.target.value))}
               onFocus={() => setActive(index)}
+              onKeyDown={(event) => {
+                // TEXT_ENTRY_KeyDown col 11 (TR_TAG_CAN.cs:4265-4279): GrWt must not be 0, and Enter goes to the last row of
+                // the stone grid. A line without a tag has no stones here, so it goes on to LsWt.
+                if (cell !== 'grossWt' || event.key !== 'Enter') return;
+                if (!(Number(event.currentTarget.value) || 0)) {
+                  event.preventDefault();
+                  event.currentTarget.select();
+                } else if (row.fromTag) {
+                  event.preventDefault();
+                  focusCell(`ItCode row ${Math.max(1, row.stones.length)}`);
+                }
+              }}
               onBlur={() => {
                 if (locked) return;
                 updateRow(index, (r) => commitCell(r, cell, settings));
@@ -1016,6 +979,19 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     }
   }
 
+  /** Enter on an empty stone ItCode goes back to the line, to the cell after GrWt (TEXT_IDTL_KeyDown, TR_TAG_CAN.cs:2061-2069). */
+  const onStoneKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const box = event.target as HTMLElement;
+    if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.shiftKey) return;
+    if (!(box instanceof HTMLInputElement) || box.value.trim()) return;
+    if (!box.getAttribute('aria-label')?.startsWith('ItCode row ')) return;
+    const next = columns[columns.findIndex((column) => column.label === 'GrWt') + 1];
+    if (!next) return;
+    event.preventDefault();
+    event.stopPropagation();
+    focusCell(`${next.label} line ${Math.min(active, rows.length - 1) + 1}`);
+  };
+
   const totalCell = (column: GridColumn): string => {
     switch (column.field) {
       case 'pcs':
@@ -1052,7 +1028,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const activeIndex = Math.min(active, rows.length - 1);
 
   return (
-    <div data-testid={id('form')}>
+    <div data-testid={id('form')} ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>{cfg.title}</h1>
       {/* U231, U229: the refusal and the saved line sit under the title, where they are seen at 1366x768 (the desktop
           shows a refusal as a MsgBox in front of the form). */}
@@ -1250,7 +1226,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       </div>
 
       <div className="panel" style={{ overflow: 'auto' }}>
-        <table className="grid dense" onKeyDown={gridKeys} data-testid={id('grid')}>
+        <table className="grid dense" onKeyDown={onGridKeyDown} data-testid={id('grid')}>
           <thead>
             <tr>
               {columns.map((column) => (
@@ -1303,7 +1279,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       {/* The stone grid needs ~1100px for its 11 columns; the photograph sits beside it where the screen allows and
           wraps below it otherwise, so the stones never scroll sideways to make room for the picture. */}
       <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <div style={{ flex: '1 1 1100px', minWidth: 0 }}>
+        <div style={{ flex: '1 1 1100px', minWidth: 0 }} onKeyDownCapture={onStoneKeyDown}>
           <SubDetailGrid
             rows={stoneRows.length ? stoneRows : [{}]}
             onRowsChange={(stones) =>
@@ -1325,7 +1301,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               setStoneDone(true);
             }}
             onCellCommit={(stoneIndex) => updateRow(activeIndex, (r) => commitStone(r, stoneIndex))}
-            columns={STONE_COLUMNS}
+            columns={stoneColumns.map((c) => c.field)}
+            titles={stoneTitles}
             parentLabel={`line ${activeIndex + 1}${current?.tagNo ? ` — ${current.tagNo}` : ''}`}
             disabled={!current?.fromTag}
             testId={id('stone')}

@@ -395,9 +395,15 @@ describe('stones (CommPassTotal_Idtl)', () => {
   });
 });
 
+/** The form with the columns of its grids, which live beside it. */
+const formSource = () =>
+  ['components/TagCancelForm.tsx', 'lib/tagCancelColumns.ts']
+    .map((path) => readFileSync(join(process.cwd(), path), 'utf8'))
+    .join('\n');
+
 describe('payload', () => {
   it('sends every editable column of both grids (no dead cell)', () => {
-    const form = readFileSync(join(process.cwd(), 'components/TagCancelForm.tsx'), 'utf8');
+    const form = formSource();
     const editable = [
       ...form.matchAll(
         /\{ label: '[^']+', kind: '(?:tag|item|text|number|transferItem)', field: '(\w+)'/g,
@@ -503,7 +509,7 @@ describe('the grid around the rows', () => {
       endpoint: '/stock/tag-transfer',
       mainBook: 'TAG TRFR',
     });
-    const form = readFileSync(join(process.cwd(), 'components/TagCancelForm.tsx'), 'utf8');
+    const form = formSource();
     // The desktop grids' visible columns, in order (MSG_CLEAR).
     for (const label of [
       'TagNo',

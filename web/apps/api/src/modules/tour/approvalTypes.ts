@@ -110,6 +110,8 @@ export interface TourIssueLine {
   discountAmount?: number;
   netAmount?: number;
   itType?: string;
+  /** ITEM_MAST.IT_NAME, read for the row name line; never saved. */
+  itName?: string;
   karigarNetWt?: number;
   karigarTouch?: number;
   karigarWestPct?: number;
@@ -153,6 +155,8 @@ export interface TourIssueResult {
   voucherNo: string;
   fine: number;
   version: string;
+  /** An opened voucher saved with every row taken off: its rows are gone and nothing was written back. */
+  emptied?: true;
 }
 export interface TourReturnResult extends TourIssueResult {
   closedLines: number;
@@ -273,11 +277,22 @@ export function allocateApprovalStableIds(lines: TourIssueLine[]): TourIssueLine
   });
 }
 
+/**
+ * The rows the desktop save writes (TR_APR_ISU.cs:6156): an item with an Mrp, or a gross weight, labour or other amount.
+ * It passes over every other row without a word.
+ */
+export const approvalLineSaved = (line: TourIssueLine): boolean =>
+  (text(line.itCode) !== '' && num(line.mrp) !== 0) ||
+  num(line.grossWt) + num(line.labourAmount) + num(line.otherAmount) !== 0;
+
 export function normalizeApprovalLines(raw: unknown): TourIssueLine[] {
   if (!Array.isArray(raw)) throw new TourValidationError('approval requires item lines');
-  const normalizedRows = raw.map((line: TourIssueLine, index) => {
+  raw.forEach((line: TourIssueLine, index) => {
     if (!line || typeof line !== 'object')
       throw new TourValidationError(`approval line ${index + 1} is invalid`);
+  });
+  const normalizedRows = raw.flatMap((line: TourIssueLine, index) => {
+    if (!approvalLineSaved(line)) return [];
     assertWestPct(line.westPct);
     const itCode = text(line.itCode).slice(0, 5);
     if (!itCode) throw new TourValidationError(`approval line ${index + 1} needs an item`);
@@ -315,17 +330,7 @@ export function normalizeApprovalLines(raw: unknown): TourIssueLine[] {
           })
         : [],
     };
-    // TR_APR_ISU.cs:6155-6157 inserts only MRP lines or rows with gross/labour/other value.
-    if (
-      !num(normalized.mrp) &&
-      !num(normalized.grossWt) &&
-      !num(normalized.labourAmount) &&
-      !num(normalized.otherAmount)
-    )
-      throw new TourValidationError(
-        `approval line ${index + 1} needs MRP, gross weight, labour amount, or other amount`,
-      );
-    return normalized;
+    return [normalized];
   });
   if (!normalizedRows.length) throw new TourValidationError('at least one line item is required');
   const rows = allocateApprovalStableIds(normalizedRows);
