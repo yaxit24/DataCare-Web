@@ -60,6 +60,29 @@ export interface AccountLedgerQuery {
    * is after the year's opening, else the opening date (RP_LEDR.cs:6691-6724, B149).
    */
   drill?: boolean;
+  /**
+   * The summary's search box in force, for Print, Excel and CSV: the desktop writes the rows left in the grid
+   * (RP_LEDR.cs:6129-6163, :3876-3900). `name`: Search, AC_NAME starts with the text (:5711); `any`: Ac Or Mobile Search,
+   * the text anywhere in the name or the mobile (:5808). Taken as typed, whatever the case.
+   */
+  search?: string;
+  searchIn?: 'name' | 'any';
+}
+
+/** The summary rows a search box leaves in the grid (see AccountLedgerQuery.search). */
+export function searchSummaryRows<T extends { acName: string | null; mobile: string | null }>(
+  rows: T[],
+  search: string | undefined,
+  searchIn: 'name' | 'any' | undefined,
+): T[] {
+  if (!search) return rows;
+  const needle = search.toLowerCase();
+  const name = (r: T) => (r.acName ?? '').toLowerCase();
+  return searchIn === 'any'
+    ? rows.filter(
+        (r) => name(r).includes(needle) || (r.mobile ?? '').toLowerCase().includes(needle),
+      )
+    : rows.filter((r) => name(r).startsWith(needle));
 }
 
 export interface MetalTriple {
@@ -73,6 +96,8 @@ export interface SummaryRow {
   acCode: string;
   acName: string | null;
   mobile: string | null;
+  /** AC_ADD1, shown above the list for the account under the cursor (RP_LEDR.cs:9322-9430). */
+  address?: string | null;
   drAmt: number;
   crAmt: number;
   drGold: number;
@@ -372,6 +397,17 @@ export const REMARK_JOIN = `
      ORDER BY rk."SR_NO"
      LIMIT 1
   ) rem ON true`;
+
+/** The name of the row's own book (`B.BOOK_NAME` of BOOK_DATA, RP_LEDR.cs:6889, :7716), not the family AC_DATA keeps. */
+export const BOOK_JOIN = `
+  LEFT JOIN LATERAL (
+    SELECT bk0."BOOK_NAME" AS name
+      FROM "BOOK_DATA" bk0
+     WHERE bk0."CO_CODE"=d."CO_CODE" AND bk0."LC_CODE"=d."LC_CODE" AND bk0."CO_BOOK"=d."CO_BOOK"
+     ORDER BY bk0.row_id
+     LIMIT 1
+  ) bk ON true`;
+export const BOOK_NAME = `max(coalesce(bk.name,d."BOOK_NAME"))`;
 
 /** The balance each column family starts from when the Op Balance row carries the opening instead. */
 export const NO_OPENING: MetalTriple = { amount: 0, goldFine: 0, silverFine: 0 };

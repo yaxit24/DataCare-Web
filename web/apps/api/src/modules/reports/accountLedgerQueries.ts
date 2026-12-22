@@ -1,6 +1,8 @@
 import { round, toIsoDate } from '@datacare/core';
 import {
   AMT,
+  BOOK_JOIN,
+  BOOK_NAME,
   WT,
   AccountNotFoundError,
   AccountLedgerValidationError,
@@ -16,6 +18,7 @@ import {
   r2,
   r3,
   runningBalances,
+  searchSummaryRows,
   sideOf,
   splitSigned,
   summaryIsZero,
@@ -95,6 +98,7 @@ export async function summaryDataset(
     SELECT d."AC_CODE" AS "AC_CODE",
            max(m."AC_NAME") AS "AC_NAME",
            max(m."AC_MOBILE") AS "AC_MOBILE",
+           max(m."AC_ADD1") AS "AC_ADD1",
            max(m."AC_REF_NAME") AS "AC_REF_NAME",
            max(m."AC_CITY") AS "AC_CITY",
            max(m."AC_KHATA_NO") AS "AC_KHATA_NO",
@@ -113,6 +117,7 @@ export async function summaryDataset(
       acCode: String(r.AC_CODE ?? ''),
       acName: txt(r.AC_NAME),
       mobile: txt(r.AC_MOBILE),
+      address: txt(r.AC_ADD1),
       refBy: txt(r.AC_REF_NAME),
       city: txt(r.AC_CITY),
       khataNo: txt(r.AC_KHATA_NO),
@@ -127,7 +132,7 @@ export async function summaryDataset(
       (a, b) => (a.acName ?? '').localeCompare(b.acName ?? '') || a.acCode.localeCompare(b.acCode),
     );
 
-  const rows: SummaryRow[] = mapped.map((r, i) => {
+  const listed: SummaryRow[] = mapped.map((r, i) => {
     const a = splitSigned(r.money, AMT);
     const g = splitSigned(r.gold, WT);
     const sv = splitSigned(r.silver, WT);
@@ -136,6 +141,7 @@ export async function summaryDataset(
       acCode: r.acCode,
       acName: r.acName,
       mobile: r.mobile,
+      address: r.address,
       drAmt: a.dr,
       crAmt: a.cr,
       drGold: g.dr,
@@ -147,6 +153,7 @@ export async function summaryDataset(
       khataNo: r.khataNo,
     };
   });
+  const rows = searchSummaryRows(listed, q.search, q.searchIn);
 
   const totals = {
     drAmt: r2(rows.reduce((t, r) => t + r.drAmt, 0)),
@@ -344,7 +351,7 @@ export async function detailDataset(
   // Net each desktop detail key, then split (RP_LEDR.cs:6888). The key is book/voucher/ledger-key; a web
   // LEDR_KEY is unique so each row is its own key. Stable order: entry time, book name, voucher, book, key.
   const sql = `
-    SELECT d."CO_BOOK" AS book, max(d."BOOK_NAME") AS book_name, d."VCH_NO" AS vch_no,
+    SELECT d."CO_BOOK" AS book, ${BOOK_NAME} AS book_name, d."VCH_NO" AS vch_no,
            max(d."VCH_TYPE") AS vch_type, min(d."VCH_DATE")::text AS vch_date,
            max(d."ENTRY_TIME") AS entry_time, d."LEDR_KEY" AS ledr_key, max(d."CO_YEAR") AS co_year,
            max(coalesce(NULLIF(d."LDR_NAME",''), lm."AC_NAME")) AS party,
@@ -352,10 +359,11 @@ export async function detailDataset(
            max(rem.remark) AS remark
       FROM "AC_DATA" d
       LEFT JOIN "AC_MAST" lm ON lm."CO_CODE"=d."CO_CODE" AND lm."AC_CODE"=d."LD_CODE"
+      ${BOOK_JOIN}
       ${REMARK_JOIN}
      WHERE ${scope} AND d."AC_CODE"=$${acIdx}${period}
      GROUP BY d."CO_BOOK", d."VCH_NO", d."LEDR_KEY"
-     ORDER BY max(d."ENTRY_TIME") NULLS FIRST, max(d."BOOK_NAME"), d."VCH_NO", d."CO_BOOK", d."LEDR_KEY"`;
+     ORDER BY max(d."ENTRY_TIME") NULLS FIRST, ${BOOK_NAME}, d."VCH_NO", d."CO_BOOK", d."LEDR_KEY"`;
   const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(sql, ...params);
 
   const lines0 = raw.map((r) => {
@@ -409,7 +417,7 @@ export async function voucherSummaryDataset(
   // the desktop opens one year's database, this report reads every year of one, so the same book and number in
   // another year is another voucher, never merged into this one and never given its remark.
   const sql = `
-    SELECT d."CO_BOOK" AS book, max(d."BOOK_NAME") AS book_name, d."VCH_NO" AS vch_no,
+    SELECT d."CO_BOOK" AS book, ${BOOK_NAME} AS book_name, d."VCH_NO" AS vch_no,
            max(d."VCH_TYPE") AS vch_type, min(d."VCH_DATE")::text AS vch_date,
            d."ENTRY_TIME" AS entry_time, d."CO_YEAR" AS co_year,
            coalesce(sum(coalesce(d."DR_AMT",0)),0) AS dr,
@@ -420,10 +428,11 @@ export async function voucherSummaryDataset(
            coalesce(sum(CASE WHEN d."IT_TYPE"='S' AND d."SIGN"='+' THEN coalesce(d."FINE_WT",0) ELSE 0 END),0) AS cr_silver,
            max(rem.remark) AS remark
       FROM "AC_DATA" d
+      ${BOOK_JOIN}
       ${REMARK_JOIN}
      WHERE ${scope} AND d."AC_CODE"=$${acIdx}${period}
      GROUP BY d."CO_YEAR", d."CO_BOOK", d."VCH_NO", d."ENTRY_TIME"
-     ORDER BY d."ENTRY_TIME" NULLS FIRST, max(d."BOOK_NAME"), d."VCH_NO", d."CO_BOOK", d."CO_YEAR"`;
+     ORDER BY d."ENTRY_TIME" NULLS FIRST, ${BOOK_NAME}, d."VCH_NO", d."CO_BOOK", d."CO_YEAR"`;
   const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(sql, ...params);
 
   const lines0 = raw.map((r) => ({
@@ -450,9 +459,20 @@ export async function voucherSummaryDataset(
   const lines = withOpening(opening, base);
   // DGV_VCH_FILL adds "Party Name" and hides it (RP_LEDR.cs:7759-7760): a Voucher Summary row has no party, so neither
   // the grid nor the CSV, Excel and PDF built from the row keys list the column (U234). Ledger Detail keeps it (:6932).
+  // The voucher rows' balances carry no sign, the CrDr column says the side (`Math.Abs`, RP_LEDR.cs:7926, :7943, :7960); the
+  // Op Balance row (:7853, :7871) and Ledger Detail (:7122) keep it.
   const rows = runningBalances(NO_OPENING, lines)
     .map(toDetailRow)
-    .map(({ party: _party, ...row }) => row);
+    .map(({ party: _party, ...row }, i) =>
+      i < lines.length - base.length
+        ? row
+        : {
+            ...row,
+            balAmt: Math.abs(row.balAmt),
+            balGold: Math.abs(row.balGold),
+            balSilver: Math.abs(row.balSilver),
+          },
+    );
   return { ...finishDrill('voucher-summary', q, account, opening, lines, rows), billColumn };
 }
 

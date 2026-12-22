@@ -578,6 +578,22 @@ const W3 = { from: D(10), to: D(14) };
       if (runtime) await runtime.$disconnect();
     });
 
+    it('an item with an empty name in the master has an empty name (B.IT_NAME, RP_STOCK.cs:4370; RST-033)', async () => {
+      const name = (value: string) =>
+        exec(
+          `UPDATE "ITEM_MAST" SET "IT_NAME"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"='GRNG'`,
+          TENANT,
+          value,
+        );
+      await name('');
+      try {
+        const rows = (await summary('item', W1)).rows as any[];
+        expect(rows.find((r) => r.code === 'GRNG')?.name).toBe('');
+      } finally {
+        await name('GOLD RING 22K');
+      }
+    });
+
     it('Item dimension, W1: every column is the signed MAIN_STOCK sum (cases section 1 worked table)', async () => {
       const body = await summary('item', W1);
       const exp = expected('item', MOVES, W1.from, W1.to);
@@ -1408,6 +1424,33 @@ const W3 = { from: D(10), to: D(14) };
             TENANT,
           );
         }
+        // Wh Sales, Rate Cut and Sales Order open their own screens (RP_STOCK.cs:5309, :5376-5382; RST-060).
+        for (const [book, main, menu, path] of [
+          ['WZ1', 'WH SALES', 'Wholesale Sale', '/txn/wholesale-sale'],
+          ['WZ2', 'RATE CUT', 'Rate Cut (price fixing)', '/txn/rate-cut'],
+          ['WZ3', 'SALES ORDER', 'Sales Order', '/txn/sales-order'],
+        ]) {
+          await exec(
+            `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","CUR_USE") VALUES($1,'01','01',$2::text,$2::text,$3,'Y')`,
+            TENANT,
+            book,
+            main,
+          );
+          expect((await zoom('printer', book!, 'M20')).message).toBe('You Have No Rights...');
+          await exec(
+            `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+             VALUES($1,'01','01','printer','Sales',$2,'Y','N','N','N')`,
+            TENANT,
+            menu,
+          );
+          expect(await zoom('printer', book!, 'M20')).toMatchObject({ action: 'open', path });
+          await exec(
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"='printer' AND "SUB_MENU"=$2`,
+            TENANT,
+            menu,
+          );
+          await exec(`DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2`, TENANT, book);
+        }
         // The Tag Transfer book has no Lite screen.
         expect(await zoom('printer', 'TRF', 'M12')).toEqual({ action: 'none' });
         // No View right on the Stock Report: the route itself is refused.
@@ -1496,7 +1539,10 @@ const W3 = { from: D(10), to: D(14) };
           );
           const body = await summary('safe', W1, { itemType: 'G' });
           const byLot = Object.fromEntries(body.rows.map((r: any) => [r.code, r]));
-          expect(Object.keys(byLot).sort()).toEqual(['', 'LOT-A']);
+          // The desktop's Item Lot query leaves out the rows without a lot (`A.ITM_LOT <> ''`, RP_STOCK.cs:4421), so the
+          // Total is the stock in lots: 40.000.
+          expect(Object.keys(byLot)).toEqual(['LOT-A']);
+          expect(body.totals.clWt).toBe(40);
           // M09 (4 pcs / 40.000 net) is the only lot-bearing movement.
           expect([
             byLot['LOT-A'].prPcs,

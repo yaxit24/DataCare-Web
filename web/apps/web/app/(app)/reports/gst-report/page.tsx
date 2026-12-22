@@ -170,25 +170,14 @@ export default function GstReportPage() {
             type="button"
             id="gst-run-gstr1"
             className="primary"
-            disabled={report.busyView !== null}
             onClick={() => runView('gstr1')}
           >
             {report.busyView === 'gstr1' ? 'Running…' : 'Gstr 1'}
           </button>
-          <button
-            type="button"
-            className="ghost"
-            disabled={report.busyView !== null}
-            onClick={() => runView('gstr2')}
-          >
+          <button type="button" className="ghost" onClick={() => runView('gstr2')}>
             {report.busyView === 'gstr2' ? 'Running…' : 'Gstr 2'}
           </button>
-          <button
-            type="button"
-            className="ghost"
-            disabled={report.busyView !== null}
-            onClick={() => runView('gstr3b')}
-          >
+          <button type="button" className="ghost" onClick={() => runView('gstr3b')}>
             {report.busyView === 'gstr3b' ? 'Running…' : 'Gstr 3'}
           </button>
           {PRINTS.map(([doc, label]) => (
@@ -223,6 +212,16 @@ export default function GstReportPage() {
             onClick={() => void report.pdf()}
           >
             Download PDF
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => {
+              report.clear();
+              fromDate.current?.focus();
+            }}
+          >
+            Cancel
           </button>
           <button type="button" className="ghost" onClick={() => router.back()}>
             Exit

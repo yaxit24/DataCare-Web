@@ -6,10 +6,8 @@ import { SALES_BUTTONS, type SalesButton } from './types';
  * access letter is underlined; Alt+letter is the page's report mnemonic handler (components/MnemonicCaption.tsx).
  */
 export function SalesButtons({
-  busy,
   onRun,
 }: {
-  busy: boolean;
   onRun: (button: SalesButton, element: HTMLButtonElement) => void;
 }) {
   return (
@@ -20,7 +18,6 @@ export function SalesButtons({
           type="button"
           className="ghost"
           {...mnemonicProps(button.caption)}
-          disabled={busy}
           onClick={(event) => onRun(button, event.currentTarget)}
         >
           <MnemonicCaption caption={button.caption} />

@@ -537,6 +537,38 @@ export const cashBankReport = {
         }),
     ),
     C(
+      'output.print-uses-the-date-boxes',
+      'T16',
+      'output',
+      'RCB-025: BtnPrint_Click reads mFromDt and mToDt as they stand (RP_CASH_BANK.cs:3461-3520), not the dates of the last run',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedCashBox(ctx);
+          const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
+          await runCashBox(page);
+          await page.locator('#cb-to').fill('2024-04-12');
+          const request = page
+            .context()
+            .waitForEvent('request', (r) => /cash-book.*(pdf|print)/.test(r.url()), {
+              timeout: 15_000,
+            });
+          const [popup] = await Promise.all([
+            page.waitForEvent('popup'),
+            page.locator('[data-mnemonic="print"]').click(),
+          ]);
+          const url = (await request).url();
+          await popup.close();
+          assert.equal(new URL(url).searchParams.get('toDate'), '2024-04-12');
+          const answer = await page.request.get(url);
+          assert.equal(answer.status(), 200);
+          return {
+            observation: `To changed to 12/04/2024 without a run: the print asked ${new URL(url).search}`,
+            expected: { toDate: '2024-04-12' },
+            output: await answer.body(),
+          };
+        }),
+    ),
+    C(
       'grid.opening-only-has-no-total',
       'T03',
       'read-only',

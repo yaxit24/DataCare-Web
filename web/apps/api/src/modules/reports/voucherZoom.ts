@@ -1,5 +1,6 @@
 import { loadPrincipal, authorizeForm, FormForbiddenError } from '../rbac/authorization.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import { LEDGER_ZOOM_TARGETS } from './ledgerZoom.js';
 
 /**
  * Voucher zoom from a report row (desktop RP_TAG.cs:8917-9140 DGV_DoubleClick, RP_HUID.cs DGV_DoubleClick).
@@ -46,6 +47,18 @@ const TARGETS: Readonly<Record<string, ZoomTarget>> = {
   'APR RTN': { path: '/txn/tour-return', query: {}, form: 'Sales/Approval Return' },
   SALES: { path: '/txn/sales', query: {}, form: 'Sales/Sales Invoice' },
   'SALES RETURNE': { path: '/txn/sale-return', query: {}, form: 'Sales/Sales Return' },
+  // RP_TAG.cs:8945-9058 and RP_HUID.cs:2318-2438: the same screens the Ledger Report opens (ledgerZoom.ts). TAG WT CHANGE
+  // and LABOUR WORK have no web screen and are not in Lite.
+  ...Object.fromEntries(
+    [
+      'SALES ORDER',
+      'PURC RETURN',
+      'WH SALES',
+      'RATE CUT',
+      'KARIGAR ISSUE',
+      'KARIGAR RECEIPT',
+    ].flatMap((book) => (LEDGER_ZOOM_TARGETS[book] ? [[book, LEDGER_ZOOM_TARGETS[book]]] : [])),
+  ),
 };
 
 export const zoomQuerySchema = {

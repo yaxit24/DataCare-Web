@@ -673,8 +673,12 @@ export const partyMaster = {
           assert.equal(await label(page, 'Main Group').inputValue(), GROUP.main);
           await page.keyboard.press('Enter');
           await waitFocus(page, 'Ac Type');
+          // MPA-003: `AC_NAME Like 'x%' OR AC_MOBILE Like 'x%'` (MS_ACCT.cs:6664): a word inside the name finds nothing.
           await label(page, 'Search name or mobile').fill('ALPHA');
           let shown = (await listed(page)).map((r) => r[0]).filter((c) => c.startsWith('1999'));
+          assert.deepEqual(shown, []);
+          await label(page, 'Search name or mobile').fill('E2EP AL');
+          shown = (await listed(page)).map((r) => r[0]);
           assert.deepEqual(shown, ['199902']);
           await label(page, 'Search name or mobile').fill('97000');
           shown = (await listed(page)).map((r) => r[0]);
@@ -1131,6 +1135,47 @@ export const partyMaster = {
             expected: 'one AC_MAST and one AC_MAST_SRNO row, the next number',
             database: { before, after },
             downstream: { nextCode },
+          };
+        }),
+    ),
+    C(
+      'create.copy-of-party',
+      'T07',
+      'mutation',
+      'MPA-015: Ctrl+E on an opened party, another code and Save writes a second party with the same boxes; the opened one stays (MS_ACCT.cs:6735-6745, :7760-7857)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await seedParty(ctx, '199901', 'E2EP COPY', { mobile: '9800000002', city: 'NAVSARI' });
+          await seedParty(ctx, '199902', 'E2EP TAKEN');
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          await openParty(page, '199901');
+          const [before] = await partyRows(ctx, '199901');
+          // A code another party has: refused, nothing written.
+          await setCode(page, '199902');
+          await button(page, 'Save').click();
+          await page.getByText('already Exist', { exact: false }).first().waitFor();
+          assert.equal((await partyRows(ctx, '199902'))[0].name, 'E2EP TAKEN');
+          await page.locator('#party-code').fill('199903');
+          assert.ok((await save(page)).ok());
+          await saved(page);
+          const [copy] = await partyRows(ctx, '199903');
+          assert.deepEqual(
+            [copy.name, copy.mobile, copy.city, copy.grp],
+            [before.name, before.mobile, before.city, before.grp],
+          );
+          const [after] = await partyRows(ctx, '199901');
+          assert.deepEqual(after, before, 'the opened party is unchanged');
+          // The next voucher's party help offers both.
+          const help = await page.request.get('/api/lookup/accounts?q=E2EP%20COPY&limit=20');
+          const offered = (await help.json()).map((row) => row.code).sort();
+          assert.deepEqual(offered, ['199901', '199903']);
+          return {
+            observation: '199901 opened, Ctrl+E, 199902 refused, 199903 saved as its copy',
+            expected: { codes: ['199901', '199903'] },
+            database: { before: [before], after: [after, copy] },
+            downstream: { bothOffered: offered },
           };
         }),
     ),

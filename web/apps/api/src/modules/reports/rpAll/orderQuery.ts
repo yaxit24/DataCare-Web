@@ -1,3 +1,4 @@
+import { orderOfYearSql } from '../../shared/carriedOpenRows.js';
 import type { RpAllFilters, RpAllSessionScope } from './filters.js';
 import { bookTypePredicate } from './dataType.js';
 import type { OrderFilterKey, OrderQueryShape } from './orderLayouts.js';
@@ -114,11 +115,16 @@ const lineJoin = `LEFT JOIN "SL_ORD_DETL" l ON l."CO_CODE" = d."CO_CODE" AND l."
      LEFT JOIN "ITEM_MAST" im ON im."CO_CODE" = l."CO_CODE" AND im."IT_CODE" = l."IT_CODE"`;
 // OrdAdvAdj.xml TableLink: SL_ORD_DATA (CO_CODE, VCH_NO, LC_CODE, CO_YEAR, CO_BOOK)
 //   → SL_ORD_ADJ (CO_CODE, ORD_NO, ORD_LC, ORD_YRCD, ORD_DBCD).
-const adjustByOrderJoin = `LEFT JOIN "SL_ORD_ADJ" a ON a."CO_CODE" = d."CO_CODE" AND a."ORD_NO" = d."VCH_NO"
-       AND a."ORD_LC" = d."LC_CODE" AND a."ORD_YRCD" = d."CO_YEAR" AND a."ORD_DBCD" = d."CO_BOOK"`;
+// `until` leaves out the adjustments of years after the open one, which are in a later database on the desktop.
+const adjustByOrderJoin = (
+  until: string,
+) => `LEFT JOIN "SL_ORD_ADJ" a ON a."CO_CODE" = d."CO_CODE" AND a."ORD_NO" = d."VCH_NO"
+       AND a."ORD_LC" = d."LC_CODE" AND a."ORD_YRCD" = d."CO_YEAR" AND a."ORD_DBCD" = d."CO_BOOK"${until}`;
 // OrdAdjBillWise.xml TableLink: the same without the location (SL_ORD_DATA.LC_CODE is not linked).
-const adjustByOrderNoLcJoin = `LEFT JOIN "SL_ORD_ADJ" a ON a."CO_CODE" = d."CO_CODE" AND a."ORD_NO" = d."VCH_NO"
-       AND a."ORD_YRCD" = d."CO_YEAR" AND a."ORD_DBCD" = d."CO_BOOK"`;
+const adjustByOrderNoLcJoin = (
+  until: string,
+) => `LEFT JOIN "SL_ORD_ADJ" a ON a."CO_CODE" = d."CO_CODE" AND a."ORD_NO" = d."VCH_NO"
+       AND a."ORD_YRCD" = d."CO_YEAR" AND a."ORD_DBCD" = d."CO_BOOK"${until}`;
 // OrdAdjBillWise.xml TableLink: SL_ORD_ADJ (5 own keys) → SL_DATA (5 keys).
 const billOfAdjustmentJoin = `LEFT JOIN "SL_DATA" s ON s."CO_CODE" = a."CO_CODE" AND s."LC_CODE" = a."LC_CODE"
        AND s."CO_YEAR" = a."CO_YEAR" AND s."CO_BOOK" = a."CO_BOOK" AND s."VCH_NO" = a."VCH_NO"`;
@@ -136,6 +142,8 @@ export function buildOrderQuery(input: OrderQueryArgs): SqlQuery {
   };
   const has = (key: OrderFilterKey) => applied.has(key) && filters[key] !== undefined;
 
+  const until = () => (scope.coYear ? ` AND a."CO_YEAR" <= ${p(scope.coYear)}` : '');
+
   const columns: [string, string][] = [];
   const joins: string[] = [];
   const from = '"SL_ORD_DATA" d';
@@ -151,7 +159,7 @@ export function buildOrderQuery(input: OrderQueryArgs): SqlQuery {
       ['billPartyName', 'ac."AC_NAME"'],
     );
     joins.push(
-      adjustByOrderNoLcJoin,
+      adjustByOrderNoLcJoin(until()),
       billOfAdjustmentJoin,
       masterJoin('ac', 's."CO_CODE"', 's."AC_CODE"', 's."LC_CODE"'),
     );
@@ -164,7 +172,7 @@ export function buildOrderQuery(input: OrderQueryArgs): SqlQuery {
       orderBy += ', l."SR_NO"';
     } else if (shape.kind === 'adjust') {
       columns.push(...ADJUSTMENT_COLUMNS);
-      joins.push(adjustByOrderJoin);
+      joins.push(adjustByOrderJoin(until()));
       orderBy += ', a."CO_YEAR", a."VCH_DATE", a."CO_BOOK", a."VCH_NO", a."SR_NO"';
     }
   }
@@ -176,6 +184,9 @@ export function buildOrderQuery(input: OrderQueryArgs): SqlQuery {
     `d."VCH_DATE"::date >= ${p(filters.fromDate, '::date')}`,
     `d."VCH_DATE"::date <= ${p(filters.toDate, '::date')}`,
   ];
+  // The desktop asks no year: its database holds the year's orders and those of earlier years whose advance was still open,
+  // copied with their old CO_YEAR (Rtl_Order, BtmSchm.cs:2937-3145). A finished order of an earlier year is not in it.
+  if (scope.coYear) where.push(orderOfYearSql('d', p(scope.coYear)));
   // Every handler appends its location/book/party/name clause on its base table when the box is not empty
   // (RP_ALL.cs:8383 {{CurFormula = CurFormula + " And {SL_ORD_DATA.LC_CODE} = '" + tLcCode.Text + "'";}}).
   if (applied.has('lcCode') && filters.lcCode !== null && filters.lcCode !== undefined)

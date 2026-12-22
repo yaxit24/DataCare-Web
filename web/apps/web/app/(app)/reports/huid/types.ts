@@ -95,4 +95,5 @@ export interface HuidFilters {
 export interface HelpRow {
   code: string;
   name: string;
+  [k: string]: unknown;
 }

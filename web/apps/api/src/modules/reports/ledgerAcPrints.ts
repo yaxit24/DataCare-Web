@@ -125,12 +125,12 @@ export function acLedgerFigures(r: AcLedgerResult): CashBankPrintFigures {
 
 const f2 = (v: number): string => round(v, 2).toFixed(2);
 const f3 = (v: number): string => round(v, 3).toFixed(3);
-const td = (v: string, cls = '', colspan = 0): string =>
+export const td = (v: string, cls = '', colspan = 0): string =>
   `<td${cls ? ` class="${cls}"` : ''}${colspan ? ` colspan="${colspan}"` : ''}>${esc(v)}</td>`;
 const num2 = (v: string): string => td(v, 'num');
-const tr = (kind: string, cells: string, cls = ''): string =>
+export const tr = (kind: string, cells: string, cls = ''): string =>
   `<tr data-row="${kind}"${cls ? ` class="${cls}"` : ''}>${cells}</tr>`;
-const PAGE_NO = '<style>@page{@top-right{content:counter(page);font:10px Arial}}</style>';
+export const PAGE_NO = '<style>@page{@top-right{content:counter(page);font:10px Arial}}</style>';
 
 /**
  * U289: AcLedger.rpt places every column at a fixed x (extraction_output/rpt_xml/AcLedger.xml, twips from the left margin):
@@ -290,8 +290,8 @@ export interface AcSummLdrResult {
 }
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-const sumsOf = (lines: readonly AcSummLdrRow[]): AcSummLdrSums => {
-  const s = (g: (l: AcSummLdrRow) => number, dp: number) =>
+export const sumsOf = (lines: readonly AcSummLdrSums[]): AcSummLdrSums => {
+  const s = (g: (l: AcSummLdrSums) => number, dp: number) =>
     round(
       lines.reduce((t, l) => t + g(l), 0),
       dp,
@@ -381,7 +381,7 @@ export async function acSummLdrPrint(
   });
 }
 
-const sixCells = (s: AcSummLdrSums): string =>
+export const sixCells = (s: AcSummLdrSums): string =>
   num2(f2(s.drAmt)) +
   num2(f2(s.crAmt)) +
   num2(f3(s.drGold)) +
@@ -389,10 +389,12 @@ const sixCells = (s: AcSummLdrSums): string =>
   num2(f3(s.drSilver)) +
   num2(f3(s.crSilver));
 
+// prettier-ignore
+export const SUMM_HEAD = ['Ac Name', 'Debit Rs', 'Credit Rs', 'G Dr Wt', 'G Cr Wt', 'Sl Dr Wt', 'Sl Cr Wt']
+  .map((h, i) => `<th${i >= 1 ? ' class="num"' : ''}>${esc(h)}</th>`)
+  .join('');
+
 export function acSummLdrHtml(r: AcSummLdrResult): string {
-  const head = ['Ac Name', 'Debit Rs', 'Credit Rs', 'G Dr Wt', 'G Cr Wt', 'Sl Dr Wt', 'Sl Cr Wt']
-    .map((h, i) => `<th${i >= 1 ? ' class="num"' : ''}>${esc(h)}</th>`)
-    .join('');
   const out: string[] = [];
   for (const g of r.groups) {
     // Section4: AC_GR and AC_GR_NAME
@@ -405,7 +407,7 @@ export function acSummLdrHtml(r: AcSummLdrResult): string {
     r.title,
     r.report,
     r.company,
-    `${PAGE_NO}<table data-table="AcSummLdr"><thead><tr>${head}</tr></thead><tbody>${out.join('')}</tbody></table>`,
+    `${PAGE_NO}<table data-table="AcSummLdr"><thead><tr>${SUMM_HEAD}</tr></thead><tbody>${out.join('')}</tbody></table>`,
     false,
   );
 }

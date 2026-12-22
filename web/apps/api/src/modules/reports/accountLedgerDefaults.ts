@@ -5,6 +5,7 @@ import {
   selectCompanyWorkType,
   selectDistinctMasterValues,
   selectLedgerSummarySetting,
+  selectReportTotalShow,
   selectSilverThreeDigit,
   selectYearOpening,
 } from './accountLedgerDefaultsSql.js';
@@ -36,6 +37,8 @@ export interface AccountLedgerDefaults {
    * CO_SET_NEW.SILVER_THREE_DIGIT = Y: the summary's silver columns read N3, else N2 (RP_LEDR.cs:5252, :5420-5424; U145).
    */
   silverWt3: boolean;
+  /** CO_SET_NEW.RPT_TOT_SHOW = Y: a list opens on its last line (MsRptTotShow, RP_LEDR.cs:5039, :7255-7260, :8052-8057). */
+  lastLine: boolean;
 }
 
 /**
@@ -70,6 +73,7 @@ export async function accountLedgerDefaults(
       areas: await selectDistinctMasterValues(tx, company, 'areas'),
       states: await selectDistinctMasterValues(tx, company, 'states'),
       silverWt3: (await selectSilverThreeDigit(tx, company)) === 'Y',
+      lastLine: (await selectReportTotalShow(tx, company)) === 'Y',
     };
   });
 }

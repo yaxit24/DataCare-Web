@@ -8,7 +8,13 @@ import { openDocument } from '../../../../lib/openDocument';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { ApprovalReportGrid } from './ApprovalReportGrid';
 import { ListField } from './ListField';
-import { LookupField, desktopText, focusControl, type HelpRow } from './LookupField';
+import {
+  LookupField,
+  desktopText,
+  focusControl,
+  type HelpRow,
+} from '../../../../components/ReportLookupField';
+import { codeHelp } from '../../../../components/CodeHelp';
 import { ITEM_TYPES, setDate, type ApprovalReportMode } from './types';
 import { approvalQuery, useApprovalReport } from './useApprovalReport';
 
@@ -36,6 +42,15 @@ function Mnemonic({ text, at }: { text: string; at: number }) {
     </>
   );
 }
+
+/** The helps of the code boxes; Pr Code's is by code (RP_ALL.cs:7411). */
+const HELPS = {
+  locations: codeHelp('locations'),
+  books: codeHelp('location-books', { spec: 'books', order: ['name'] }),
+  products: codeHelp('products', { spec: 'report-products', order: ['code'] }),
+  groups: codeHelp('groups'),
+  accounts: codeHelp('accounts'),
+};
 
 export default function ApprovalReportPage() {
   const router = useRouter();
@@ -90,9 +105,11 @@ export default function ApprovalReportPage() {
     focusNext(input);
   };
 
-  // Book help lists the company's books ordered by BOOK_NAME (RP_ALL.cs:7303 {{ORDER BY A.BOOK_NAME}}).
+  // The books of the location ordered by BOOK_NAME (RP_ALL.cs:7303 {{ORDER BY A.BOOK_NAME}}).
   const loadBooks = useCallback(async (term: string) => {
-    const rows = await get<HelpRow[]>(`/lookup/books?q=${encodeURIComponent(term)}&limit=50`);
+    const rows = await get<HelpRow[]>(
+      `/lookup/location-books?q=${encodeURIComponent(term)}&limit=50`,
+    );
     return [...rows].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? '')));
   }, []);
   const loadAccounts = useCallback(
@@ -183,6 +200,7 @@ export default function ApprovalReportPage() {
             </div>
             <LookupField
               label="lc Code"
+              help={HELPS.locations}
               value={filters.lcCode}
               disabled={lcCode !== '00'}
               onChange={(value) => setFilters({ lcCode: value })}
@@ -192,6 +210,7 @@ export default function ApprovalReportPage() {
             />
             <LookupField
               label="Book"
+              help={HELPS.books}
               value={filters.bookCode}
               onChange={(value) => setFilters({ bookCode: value })}
               load={loadBooks}
@@ -200,15 +219,17 @@ export default function ApprovalReportPage() {
             />
             <LookupField
               label="Pr Code"
+              help={HELPS.products}
               value={filters.prCode}
               onChange={(value) => setFilters({ prCode: value })}
               load={loadProducts}
               maxLength={8}
               focusAfter="Gr Code"
-              blankFocus="City"
+              focusEmpty="City"
             />
             <LookupField
               label="Gr Code"
+              help={HELPS.groups}
               value={filters.grCode}
               onChange={(value) => setFilters({ grCode: value })}
               load={loadGroups}
@@ -218,6 +239,7 @@ export default function ApprovalReportPage() {
             />
             <LookupField
               label="Party Code"
+              help={HELPS.accounts}
               value={filters.partyCode}
               onChange={(value) => setFilters({ partyCode: value })}
               load={loadAccounts}
@@ -281,7 +303,6 @@ export default function ApprovalReportPage() {
                 type="button"
                 className="ghost"
                 aria-label={button.caption}
-                disabled={report.busy}
                 onClick={() => void runMode(button.mode)}
               >
                 <Mnemonic text={button.caption} at={0} />
