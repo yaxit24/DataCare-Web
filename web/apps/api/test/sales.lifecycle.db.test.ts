@@ -394,7 +394,8 @@ databaseDescribe('database-backed sales voucher lifecycle', () => {
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE")
        VALUES ($1,$2,$3,'CUST','Lifecycle Customer','L'),
               -- The cheque and card accounts: the totals grid takes only AC_MAST codes (B228, TR_SALE.cs:18618-18650).
-              ($1,$2,$3,'BANK','Lifecycle Bank','L'),($1,$2,$3,'CARD','Lifecycle Card','L')`,
+              ($1,$2,$3,'BANK','Lifecycle Bank','L'),($1,$2,$3,'CARD','Lifecycle Card','L'),
+              ($1,$2,$3,'UPI','Lifecycle UPI','L')`, // so does the UPI grid (TR_SALE.cs:6914-6963)
       TENANT,
       CO,
       LC,

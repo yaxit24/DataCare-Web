@@ -8,6 +8,8 @@ export interface OldGoldCells {
   conversionPct: string;
   conversionWt: string;
   rateType: string;
+  /** A typed NetAmt (SAL-182): it stands while the rate is the one it gives. */
+  amount?: string;
 }
 
 /**
@@ -24,6 +26,7 @@ export function oldGoldRowAmount(row: OldGoldCells): number {
     netWt: Number(row.netWt || 0),
     touch: Number(row.touch || 0),
     rate: Number(row.rate || 0),
+    amount: Number(row.amount || 0),
     conversionPct: Number(row.conversionPct || 0),
     conversionWt: Number(row.conversionWt || 0),
     rateType: row.rateType || undefined,

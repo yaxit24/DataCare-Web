@@ -113,6 +113,7 @@ import { tenderThresholdDecision } from '../finance/tender.js';
 import type { LineLeg } from '../posting/lineLegs.js';
 import { clearedSaleLegsTx, restoreSaleClearingTx } from './saleBankClearing.js';
 import { SALE_LEG, buildSaleLedger, saleRoundingBound, saleRoundingResidue } from './saleLedger.js';
+import { saleTaxAccountTx, typedSaleTax } from './saleTaxAccounts.js';
 import { saleHallmarkTx } from './saleHallmark.js';
 import { buildSaleFineLedger, salePostingRows } from './salePosting.js';
 
@@ -269,6 +270,7 @@ export interface SaleInput extends SaleResidualInput {
   discountAmount?: number;
   discountPct?: number;
   taxRatePct: number;
+  taxAmount?: number; // SAL-497: the tax rupees typed over (TR_SALE.cs:18962-18967)
   taxCode?: string;
   interState: boolean; // checked against server-derived AC_MAST.AC_GST_TYPE; never authoritative
   rateUnfix?: boolean; // SL_DATA.RATE_UNFIX; suppresses normal money legs and posts desktop fine leg 38
@@ -801,8 +803,9 @@ async function writeSaleTx(
     ) ??
     undefined;
   const { taxRatePct } = input;
+  const taxAmount = typedSaleTax(input.taxAmount, taxRatePct);
   const totals = billTotals(
-    { lineNetTotal, discountAmount, taxRatePct, interState, exactTaxable: true }, // TR_SALE.cs:18967
+    { lineNetTotal, discountAmount, taxRatePct, taxAmount, interState, exactTaxable: true }, // TR_SALE.cs:18967
     roundingPolicy,
   );
   // TR_SALE.cs:14923-14927 (TR_SALE_HM.cs:10962). An unfixed bill is priced later here, so its Net is 0 by design.
@@ -877,21 +880,10 @@ async function writeSaleTx(
   const billGross =
     totals.net + totals.tax + hmAmt + hmTax + tcs + roundOffAmt - tdsAmt - totals.discount;
   const grandWithTcs = roundingPolicy.roundBillTotal(billGross);
-  // TDS posts to the TDS code's parent-row tax account (Ac_Ledr.cs:112-114 join TAX_MAST `D.SR_NO = 0` on
-  // `A.TDS_CODE`). A web-provisioned company leaves TAX_AC unset (seedCompany.ts TAXES), so an unset or absent one
-  // falls back to the provisioned TDS ledger, as TCS and the tax leg fall back to theirs.
-  let tdsAc = 'TDS';
-  if (!isSalesQuotation && tdsAmt !== 0 && text(input.tdsCode)) {
-    const rows: Array<{ ac: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT "TAX_AC" ac FROM "TAX_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "TAX_CODE"::text=$3::text
-          AND coalesce("SR_NO",0)=0
-        ORDER BY row_id LIMIT 1`,
-      tenantId,
-      input.scope.coCode,
-      text(input.tdsCode),
-    );
-    tdsAc = text(rows[0]?.ac) || 'TDS';
-  }
+  const tdsAc =
+    !isSalesQuotation && tdsAmt !== 0
+      ? (await saleTaxAccountTx(tx, input.scope, input.tdsCode, 'TDS')).ac
+      : 'TDS';
 
   // A 100% discount leaves TOT_AMT 0 with priced items: Sales_Ledr then skips the party leg (Ac_Ledr.cs:64
   // `A.TOT_AMT <> 0`) but still credits the lines (:90) and tax (:94), an unbalanced voucher the web refuses.
@@ -904,20 +896,10 @@ async function writeSaleTx(
     throw new SaleValidationError(
       'the bill total is zero but its items are priced (a discount of the whole bill): reduce the discount',
     );
-  // TCS posts to the TCS code's parent-row tax account (Ac_Ledr.cs:96 `D.TAX_AC`, `D.SR_NO = 0`, on `A.TCS_CODE`). A web-provisioned company
-  // leaves TAX_AC unset (seedCompany.ts TAXES), so an unset or absent one falls back to the provisioned TCS ledger,
-  // as the sale tax leg falls back to GST (fallbackTaxAc above).
-  let tcsAc = 'TCS';
-  if (!isSalesQuotation && tcs !== 0 && text(input.tcsCode)) {
-    const rows: Array<{ ac: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT "TAX_AC" ac FROM "TAX_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "TAX_CODE"::text=$3::text
-        AND coalesce("SR_NO",0)=0 ORDER BY row_id LIMIT 1`,
-      tenantId,
-      input.scope.coCode,
-      text(input.tcsCode),
-    );
-    tcsAc = text(rows[0]?.ac) || 'TCS';
-  }
+  const tcsAccount =
+    !isSalesQuotation && tcs !== 0
+      ? await saleTaxAccountTx(tx, input.scope, input.tcsCode, 'TCS')
+      : null;
 
   await assertSalePanTx(tx, input.scope, {
     ...{ acCode: input.acCode, net: totals.net, panCardVal: behavior.panCardVal },
@@ -1003,6 +985,11 @@ async function writeSaleTx(
         message: DESKTOP_MESSAGES.CHEQUE_WITHOUT_BANK,
       },
       { amount: input.cardAmt, acCode: input.cardAc, message: DESKTOP_MESSAGES.CARD_WITHOUT_BANK },
+      // The UPI grid takes only an AC_MAST code (TR_SALE.cs:6914-6963).
+      ...(input.upiRows ?? []).map((row, i) => ({
+        ...{ amount: row.amount, acCode: row.acCode },
+        message: `UPI row ${i + 1}: ${row.acCode} is not an account`,
+      })),
     ]);
   // X01 / G09: TR_SALE.cs:15046-15063, company type B on a new bill and the date inside the year.
   if (!isSalesQuotation)
@@ -1918,7 +1905,8 @@ async function writeSaleTx(
       taxAc,
       roundAc,
       tdsAc,
-      tcsAc,
+      tcsAc: tcsAccount?.ac ?? 'TCS',
+      tcsName: tcsAccount?.name ?? '',
       hmChargeAc: input.hmChargeAc ?? 'HMCHRG',
       discountAc,
       cashAc,

@@ -1,114 +1,227 @@
 'use client';
 
-import type { Dispatch, SetStateAction } from 'react';
+import {
+  useRef,
+  useState,
+  type Dispatch,
+  type KeyboardEvent,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
+import { get } from '../lib/api';
+import { atTextEnd, atTextStart } from '../lib/gridCaret';
 import { oldGoldRowAmount } from '../lib/lineRecalc';
-import { r2 } from '../lib/saleBillTotal';
 import * as wp26 from '../lib/saleResidual';
+import {
+  editOldGoldRow,
+  ogBlank,
+  oldGoldItemPicked,
+  oldGoldRowFine,
+  typeOldGoldAmount,
+  type OgRow,
+} from '../lib/saleOldGold';
+import { LookupPicker } from './LookupPicker';
 import type { useOldMetalTodayRates } from './SaleResidualPanel';
 
+export { ogRowsFromView, oldGoldBody, oldGoldValue, type OgRow } from '../lib/saleOldGold';
+
+/** Ctrl+D in the desktop's words (TR_SALE.cs:7469, :7481). */
+const REMOVE_QUESTION = 'This Row Record will Removed permantley ?';
+const REMOVED = 'Record Is Deleted....';
+
+type Column = { key: keyof OgRow | 'fine'; title: string; width: number; max: number };
+/** MSG_OLD_CLEAR's columns with their MaxLength (:7336-7412, :7709-7742); Fine is worked out. */
+const COLUMNS: readonly Column[] = [
+  { key: 'itCode', title: 'ItCode', width: 70, max: 5 },
+  { key: 'description', title: 'ItName', width: 130, max: 50 },
+  { key: 'pcs', title: 'Pcs', width: 40, max: 6 },
+  { key: 'grossWt', title: 'GrWt', width: 64, max: 10 },
+  { key: 'otherWt', title: 'LsWt', width: 56, max: 10 },
+  { key: 'netWt', title: 'NetWt', width: 64, max: 10 },
+  { key: 'touch', title: 'Touch', width: 52, max: 10 },
+  { key: 'fine', title: 'Fine', width: 60, max: 10 },
+  { key: 'conversionPct', title: 'Con%', width: 52, max: 10 },
+  { key: 'conversionWt', title: 'ConWt', width: 60, max: 10 },
+  { key: 'rate', title: 'Rate', width: 72, max: 10 },
+  { key: 'rateType', title: 'RTyp', width: 34, max: 1 },
+  { key: 'amount', title: 'NetAmt', width: 84, max: 10 },
+];
+const TEXT = new Set<Column['key']>(['itCode', 'description', 'rateType']);
+
 /**
- * The Sales Invoice's in-bill Old Gold / Silver exchange grid (desktop MSG_OLD → SL_PR_DETL, TR_SALE.cs:18843-18847),
- * used on every sale book except a tax-invoice (T) book, whose Old Gold / Silver rows open the linked URD purchase.
+ * The Sales Invoice's in-bill Old Gold / Silver exchange grid (desktop MSG_OLD → SL_PR_DETL, TR_SALE.cs:7336-7929,
+ * :18843-18847), used on every sale book except a tax-invoice (T) book, whose Old Gold / Silver rows open the linked URD
+ * purchase. Con% and ConWt are hidden, as the installer's OLD_GL_REC columns are (:7403-7412), unless a stored row has
+ * them. Enter walks the row and adds the next one after NetAmt; Enter on a blank ItCode leaves the grid (`onLeave`).
  */
-export interface OgRow {
-  metal: 'G' | 'S';
-  itCode: string;
-  pcs: string;
-  grossWt: string;
-  netWt: string;
-  touch: string;
-  rate: string;
-  description: string;
-  otherWt: string;
-  conversionPct: string;
-  conversionWt: string;
-  rateType: string;
-  amount?: string;
-  itType?: string;
-  prCost?: number; // WP-26: typed amount, stored type and PR_COST
-}
-const ogBlank = (): OgRow => ({
-  metal: 'G',
-  itCode: 'OG',
-  pcs: '',
-  grossWt: '',
-  netWt: '',
-  touch: '',
-  rate: '',
-  description: '',
-  otherWt: '',
-  conversionPct: '',
-  conversionWt: '',
-  rateType: '',
-});
-const n = (v: string) => Number(v || 0);
-const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
-const ogAmt = (o: OgRow) => oldGoldRowAmount(o); // the writer's own valuation (G83)
-
-/** The exchange rows' total, as the writer values them. */
-export const oldGoldValue = (rows: OgRow[]) => r2(rows.reduce((s, o) => s + ogAmt(o), 0));
-
-/** GET /sales/:vchNo `oldGold[]` as grid rows. */
-export const ogRowsFromView = (view: { oldGold?: any[] }): OgRow[] =>
-  (view.oldGold ?? []).map((row: any) => ({
-    metal: row.metal === 'S' ? 'S' : 'G',
-    itCode: String(row.itCode ?? ''),
-    pcs: str(row.pcs),
-    grossWt: str(row.grossWt),
-    netWt: str(row.netWt),
-    touch: str(row.touch),
-    rate: str(row.rate),
-    description: String(row.description ?? ''),
-    otherWt: str(row.otherWt),
-    conversionPct: str(row.conversionPct),
-    conversionWt: str(row.conversionWt),
-    rateType: String(row.rateType ?? ''),
-    itType: String(row.itType ?? ''),
-    prCost: Number(row.prCost ?? 0),
-  }));
-
-/** The request's `oldGold[]`: rows with an amount. */
-export const oldGoldBody = (rows: OgRow[]) =>
-  rows
-    .filter((o) => ogAmt(o) > 0)
-    .map((o) => ({
-      itCode: o.itCode || (o.metal === 'S' ? 'OS' : 'OG'),
-      pcs: n(o.pcs),
-      grossWt: n(o.grossWt),
-      netWt: n(o.netWt),
-      touch: n(o.touch),
-      metal: o.metal,
-      description: o.description || undefined,
-      rate: n(o.rate),
-      otherWt: n(o.otherWt),
-      conversionPct: n(o.conversionPct),
-      conversionWt: n(o.conversionWt),
-      rateType: o.rateType || undefined,
-      amount: ogAmt(o),
-      itType: o.itType || undefined,
-      prCost: o.prCost || undefined,
-    }));
-
 export function SaleOldGoldGrid({
   rows: ogRows,
   setRows: setOgRows,
   todayRates,
+  vchDate,
+  onLeave,
 }: {
   rows: OgRow[];
   setRows: Dispatch<SetStateAction<OgRow[]>>;
   todayRates: ReturnType<typeof useOldMetalTodayRates>;
+  /** The bill date, whose group rate F1 puts in an empty Rate (:7485-7504). */
+  vchDate?: string;
+  onLeave?: () => void;
 }) {
-  const setOg = (i: number, k: keyof OgRow, v: string) =>
-    setOgRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
-  const numInput = (o: OgRow, i: number, k: keyof OgRow, width: number) => (
-    <td className="num">
-      <input
-        value={String(o[k] ?? '')}
-        onChange={(e) => setOg(i, k, e.target.value)}
-        style={{ width, textAlign: 'right' }}
-      />
-    </td>
+  const table = useRef<HTMLTableElement>(null);
+  /** The NetAmt cell while it is typed in: its text, and the rate and touch the row had. */
+  const [typing, setTyping] = useState<{ row: number; text: string } | null>(null);
+  const before = useRef({ rate: '', touch: '' });
+  const converted = ogRows.some((o) => Number(o.conversionPct) || Number(o.conversionWt));
+  const columns = COLUMNS.filter(
+    (c) => converted || (c.key !== 'conversionPct' && c.key !== 'conversionWt'),
   );
+  const change = (i: number, next: (row: OgRow) => OgRow) =>
+    setOgRows((rs) => rs.map((r, j) => (j === i ? next(r) : r)));
+  const setOg = (i: number, k: keyof OgRow, v: string) =>
+    change(i, (r) => editOldGoldRow(r, k, v, todayRates));
+  const focusCell = (row: number, key: Column['key']) => {
+    let tries = 0;
+    const go = () => {
+      const input = table.current?.querySelector<HTMLInputElement>(
+        `[data-og-row="${row}"][data-og-key="${key}"] input`,
+      );
+      if (input) {
+        input.focus();
+        input.select();
+      } else if (tries++ < 10) window.requestAnimationFrame(go);
+    };
+    go();
+  };
+  const addRow = () => {
+    setOgRows((rs) => [...rs, ogBlank()]);
+    focusCell(ogRows.length, 'itCode');
+  };
+  /** Ctrl+D asks, then clears the row (:7467-7481); an empty row is not saved. */
+  const removeRow = (i: number) => {
+    if (!window.confirm(REMOVE_QUESTION)) return;
+    setOgRows((rs) => (rs.length > 1 ? rs.filter((_, j) => j !== i) : []));
+    window.alert(REMOVED);
+  };
+  const dayRate = async (i: number) => {
+    const itCode = ogRows[i]?.itCode.trim();
+    if (!vchDate || !itCode) return;
+    const day = await get<{ oldMetalRate?: number }>(
+      `/sales/item-pick?itCode=${encodeURIComponent(itCode)}&vchDate=${encodeURIComponent(vchDate)}`,
+    ).catch(() => null);
+    const rate = day?.oldMetalRate ? day.oldMetalRate.toFixed(2) : '';
+    change(i, (r) =>
+      r.itCode.trim() === itCode && !Number(r.rate)
+        ? editOldGoldRow(r, 'rate', rate, todayRates)
+        : r,
+    );
+  };
+  const walk = columns.map((c) => c.key).filter((key) => key !== 'fine') as Array<keyof OgRow>;
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    const at = target.closest<HTMLElement>('[data-og-row]');
+    if (!at || event.altKey || event.shiftKey || event.metaKey) return;
+    const row = Number(at.dataset.ogRow);
+    const key = at.dataset.ogKey as Column['key'];
+    if (event.ctrlKey) {
+      if (event.key.toLowerCase() !== 'd') return;
+      event.preventDefault();
+      event.stopPropagation();
+      removeRow(row);
+      return;
+    }
+    if (event.key === 'F1' && key === 'rate') {
+      event.preventDefault();
+      if (!Number(ogRows[row]?.rate)) void dayRate(row);
+      return;
+    }
+    // The item lookup owns its keys while its list is open or it looks a code up.
+    if (event.defaultPrevented || target.getAttribute('aria-expanded') === 'true') return;
+    const step = walk.indexOf(key as keyof OgRow);
+    const go = (toRow: number, toKey: Column['key'] | undefined) => {
+      event.preventDefault();
+      if (toKey && toRow >= 0 && toRow < ogRows.length) focusCell(toRow, toKey);
+    };
+    if (event.key === 'ArrowLeft' && atTextStart(target)) go(row, walk[step - 1]);
+    else if (event.key === 'ArrowRight' && atTextEnd(target)) go(row, walk[step + 1]);
+    else if (event.key === 'ArrowUp') go(row - 1, key);
+    else if (event.key === 'ArrowDown') go(row + 1, key);
+    else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (key === 'itCode' && !ogRows[row]?.itCode.trim()) return onLeave?.();
+      if (key === 'rateType' && !typeAccepted(target as HTMLInputElement)) return;
+      if (key !== 'amount') return focusCell(row, walk[step + 1]!);
+      if (row < ogRows.length - 1) focusCell(row + 1, 'itCode');
+      else addRow();
+    }
+  };
+  /** Any other RTyp than N or F is refused and the cursor stays (:7596-7600). */
+  const typeAccepted = (input: HTMLInputElement): boolean => {
+    const refusal = wp26.oldMetalRateTypeMessage(input.value);
+    if (!refusal) return true;
+    window.alert(refusal);
+    input.focus();
+    return false;
+  };
+  const cell = (o: OgRow, i: number, c: Column): ReactNode => {
+    const label = `Exchange ${i + 1} ${c.title}`;
+    if (c.key === 'fine')
+      return <span data-testid={`old-gold-fine-${i}`}>{oldGoldRowFine(o).toFixed(3)}</span>;
+    if (c.key === 'itCode')
+      return (
+        <LookupPicker
+          entity="items"
+          ariaLabel={label}
+          value={o.itCode}
+          style={{ width: c.width }}
+          resolveTypedCode
+          advanceOnPick={false}
+          onChange={(v) => setOg(i, 'itCode', v)}
+          onPick={(item) => {
+            change(i, (r) => oldGoldItemPicked(r, item));
+            const active = document.activeElement;
+            if (active?.closest(`[data-og-row="${i}"][data-og-key="itCode"]`))
+              focusCell(i, 'description');
+          }}
+        />
+      );
+    const amount = c.key === 'amount';
+    const worked = oldGoldRowAmount(o);
+    const shown = amount
+      ? typing?.row === i
+        ? typing.text
+        : worked
+          ? worked.toFixed(2)
+          : ''
+      : String(o[c.key as keyof OgRow] ?? '');
+    return (
+      <input
+        aria-label={label}
+        data-testid={amount ? `old-gold-amount-${i}` : undefined}
+        value={shown}
+        maxLength={c.max}
+        style={{ width: c.width, textAlign: TEXT.has(c.key) ? 'left' : 'right' }}
+        inputMode={TEXT.has(c.key) ? undefined : 'decimal'}
+        onFocus={() => {
+          if (amount) before.current = { rate: o.rate, touch: o.touch };
+        }}
+        onChange={(e) => {
+          const text = e.target.value;
+          if (!amount) return setOg(i, c.key as keyof OgRow, text);
+          setTyping({ row: i, text });
+          change(i, (r) => typeOldGoldAmount(r, text, before.current, todayRates));
+        }}
+        onBlur={(e) => {
+          if (amount) setTyping(null);
+          if (
+            c.key === 'rateType' &&
+            !(e.relatedTarget as HTMLElement | null)?.closest('[data-og-remove]')
+          )
+            typeAccepted(e.target);
+        }}
+      />
+    );
+  };
   return (
     // U02: `desk-og` sets the caption, the Add button and the grid on as few lines as the desktop's 73 px MSG_OLD
     // (TR_SALE.cs InitializeComponent, 710x73 at 12,381); an empty exchange is one line, no empty grid.
@@ -118,48 +231,39 @@ export function SaleOldGoldGrid({
       </h2>
       {ogRows.length === 0 && <span className="muted">No exchange (optional).</span>}
       {ogRows.length > 0 && (
-        <table className="grid">
+        <table className="grid" ref={table} aria-label="Old gold and silver" onKeyDown={onKeyDown}>
           <thead>
             <tr>
-              <th>Metal</th>
-              <th>Item</th>
-              <th className="num">Pcs</th>
-              <th className="num">Gross</th>
-              <th className="num">Net</th>
-              <th className="num">Touch%</th>
-              <th className="num">Rate</th>
-              <th className="num">Amount</th>
+              <th className="num">Sr</th>
+              {columns.map((c) => (
+                <th key={c.key} className={TEXT.has(c.key) ? undefined : 'num'}>
+                  {c.title}
+                </th>
+              ))}
               <th></th>
             </tr>
           </thead>
           <tbody>
             {ogRows.map((o, i) => (
               <tr key={i}>
-                <td>
-                  <select value={o.metal} onChange={(e) => setOg(i, 'metal', e.target.value)}>
-                    <option value="G">Gold</option>
-                    <option value="S">Silver</option>
-                  </select>
-                </td>
-                <td>
-                  <input
-                    value={o.itCode}
-                    maxLength={5}
-                    onChange={(e) => setOg(i, 'itCode', e.target.value)}
-                    style={{ width: 70 }}
-                  />
-                </td>
-                {numInput(o, i, 'pcs', 48)}
-                {numInput(o, i, 'grossWt', 70)}
-                {numInput(o, i, 'netWt', 70)}
-                {numInput(o, i, 'touch', 56)}
-                {numInput(o, i, 'rate', 76)}
-                <td className="num">{ogAmt(o).toLocaleString('en-IN')}</td>
+                <td className="num">{i + 1}</td>
+                {columns.map((c) => (
+                  <td
+                    key={c.key}
+                    data-og-row={i}
+                    data-og-key={c.key}
+                    className={TEXT.has(c.key) ? undefined : 'num'}
+                  >
+                    {cell(o, i, c)}
+                  </td>
+                ))}
                 <td>
                   <button
                     type="button"
                     className="danger"
-                    onClick={() => setOgRows((rs) => rs.filter((_, j) => j !== i))}
+                    data-og-remove
+                    aria-label={`Remove exchange ${i + 1}`}
+                    onClick={() => removeRow(i)}
                   >
                     ×
                   </button>
@@ -170,49 +274,10 @@ export function SaleOldGoldGrid({
         </table>
       )}
       <div className="toolbar" style={{ marginTop: 8 }}>
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => setOgRows((rs) => [...rs, ogBlank()])}
-        >
+        <button type="button" className="ghost" onClick={addRow}>
           + Add exchange
         </button>
       </div>
-      {ogRows.map((row, index) => (
-        <details key={`old-metal-${index}`} style={{ marginTop: 8 }}>
-          <summary>Exchange row {index + 1}, more fields</summary>
-          <div className="row">
-            {[
-              ['Description', 'description'],
-              ['Other Wt', 'otherWt'],
-              ['Conversion %', 'conversionPct'],
-              ['Conversion Wt', 'conversionWt'],
-              ['Rate Type', 'rateType'],
-              ['Amount', 'amount'],
-            ].map(([label, key]) => (
-              <div className="field" key={key}>
-                <label>{label}</label>
-                <input
-                  aria-label={`Exchange ${index + 1} ${label}`}
-                  value={String(row[key as keyof OgRow] ?? '')}
-                  onChange={(e) => setOg(index, key as keyof OgRow, e.target.value)}
-                  onBlur={(e) => {
-                    const refusal =
-                      key === 'rateType' && wp26.oldMetalRateTypeMessage(e.target.value);
-                    if (refusal) return void (window.alert(refusal), e.target.focus()); // TR_SALE.cs:7669
-                    if (key === 'amount')
-                      setOgRows((rs) =>
-                        rs.map((r, j) =>
-                          j === index ? wp26.applyOldMetalAmount(r, todayRates) : r,
-                        ),
-                      );
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-        </details>
-      ))}
     </div>
   );
 }

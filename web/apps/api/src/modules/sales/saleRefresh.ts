@@ -6,6 +6,7 @@ import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
 import { resolveRoundingPolicyTx } from '../shared/roundingPolicyLoader.js';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { salePostInput, type SalePostingFacts } from './salePosting.js';
+import { saleTaxAccountTx } from './saleTaxAccounts.js';
 import { SALE_LEG, saleRoundingBound, saleRoundingResidue } from './saleLedger.js';
 
 type Row = Record<string, any>;
@@ -218,18 +219,9 @@ export async function deriveSalePostingsTx(
       'configuration drift or older shape: stored bill total disagrees with rounding policy',
     );
 
-  const parentAc = async (code: unknown, fallback: string): Promise<string | null> => {
-    const rows: Row[] = await tx.$queryRawUnsafe(
-      `SELECT "TAX_AC" FROM "TAX_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "TAX_CODE"::text=$3::text AND coalesce("SR_NO",0)=0`,
-      scope.tenantId,
-      scope.coCode,
-      text(code),
-    );
-    return rows.length > 1 ? null : text(rows[0]?.TAX_AC) || fallback;
-  };
-  const tdsAc = tdsAmt && text(h.TDS_CODE) ? await parentAc(h.TDS_CODE, 'TDS') : 'TDS';
-  const tcsAc = tcs && text(h.TCS_CODE) ? await parentAc(h.TCS_CODE, 'TCS') : 'TCS';
-  if (tdsAc == null || tcsAc == null)
+  const tds = tdsAmt ? await saleTaxAccountTx(tx, scope, h.TDS_CODE, 'TDS') : null;
+  const tcsAccount = tcs ? await saleTaxAccountTx(tx, scope, h.TCS_CODE, 'TCS') : null;
+  if ((tds?.parents ?? 0) > 1 || (tcsAccount?.parents ?? 0) > 1)
     return refuse('configuration drift: duplicate TDS/TCS parent');
 
   const kasar = num(h.KASAR_AMT),
@@ -320,8 +312,9 @@ export async function deriveSalePostingsTx(
       controlAc,
       taxAc,
       roundAc: slot3,
-      tdsAc,
-      tcsAc,
+      tdsAc: tds?.ac ?? '',
+      tcsAc: tcsAccount?.ac ?? '',
+      tcsName: tcsAccount?.name ?? '',
       hmChargeAc,
       discountAc,
       cashAc: slot2,

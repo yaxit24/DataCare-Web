@@ -982,6 +982,14 @@ d('Sale with a linked old-gold purchase through HTTP: rights, idempotency, read'
     expect(removed.json()).toEqual({ reversed: true });
   });
 
+  it('refuses in-bill exchange rows on a T book with no linked purchase (TR_SALE.cs:18843-18847, :19098-19123)', async () => {
+    const exchange = [{ metal: 'G', itCode: 'OG', netWt: 1, touch: 100, rate: 5000 }];
+    const { linkedOldPurchase: _none, ...plain } = body({ oldGold: exchange }) as any;
+    const response = await post('og2both', plain);
+    expect(response.statusCode, response.body).toBe(400);
+    expect(response.json().message).toMatch(/taken through the linked URD purchase/);
+  });
+
   it('refuses a non-T book with 400', async () => {
     const response = await post('og2both', body({ coBook: 'EST' }));
     expect(response.statusCode, response.body).toBe(400);

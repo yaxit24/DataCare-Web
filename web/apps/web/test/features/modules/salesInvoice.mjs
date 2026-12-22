@@ -31,6 +31,7 @@ import { salesInvoiceWpT3fCases } from './salesInvoiceWpT3f.mjs';
 import { salesInvoiceWpT3gCases } from './salesInvoiceWpT3g.mjs';
 import { salesInvoiceLiteMrpCases } from './salesInvoiceLiteMrp.mjs';
 import { salesInvoiceFx4Cases } from './salesInvoiceFx4.mjs';
+import { salesInvoiceFx12Cases } from './salesInvoiceFx12.mjs';
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -1081,7 +1082,8 @@ export const salesInvoice = {
         const { page } = await ctx.session();
         await openSales(page);
         await pickParty(page, PARTIES.interState.code);
-        await field(page, 'Inter-state').selectOption('y');
+        // The split is the party's own type (TR_SALE.cs:15109-15122), shown and not chosen.
+        assert.equal(await field(page, 'Inter-state').inputValue(), 'Yes (IGST)');
         await fillLine(page, 0, LINE_A);
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
@@ -2249,6 +2251,10 @@ export const salesInvoice = {
     // B157: a Lite MRP tag prices into the labour, the hidden Mrp cell blank (TR_SALE.cs NextDm).
     ...salesInvoiceLiteMrpCases({ C, BOOK, openSales, pickParty, save, cell }),
     ...salesInvoiceFx4Cases({
+      ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
+      ...{ save, field, cell, loadVoucher },
+    }),
+    ...salesInvoiceFx12Cases({
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher },
     }),

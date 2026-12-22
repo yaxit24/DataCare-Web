@@ -114,7 +114,10 @@ databaseDescribe('sale writes what the desktop writes', () => {
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE")
        VALUES ($1,$2,$3,'CUST','Synthetic Customer','L'),($1,$2,$3,'00045','Counter Cash','L'),
               -- The cheque and card accounts: the totals grid takes only AC_MAST codes (B228, TR_SALE.cs:18618-18650).
-              ($1,$2,$3,'BANKAC','Synthetic Bank','L'),($1,$2,$3,'CARDAC','Synthetic Card','L')`,
+              ($1,$2,$3,'BANKAC','Synthetic Bank','L'),($1,$2,$3,'CARDAC','Synthetic Card','L'),
+              -- So does the UPI grid (:6914-6963); TCSLED names the day book's TCS row (Ac_Rojmel.cs:58).
+              ($1,$2,$3,'UPIAC','Synthetic UPI','L'),($1,$2,$3,'UPIA','Synthetic UPI A','L'),
+              ($1,$2,$3,'UPIB','Synthetic UPI B','L'),($1,$2,$3,'TCSLED','TCS Collected','L')`,
       CO,
       LC,
     );
@@ -889,6 +892,71 @@ databaseDescribe('sale writes what the desktop writes', () => {
         ['10', 'TCSLED', 0, 12],
       ]),
     );
+    // SAL-606, Ac_Rojmel.cs:58-59: the day book has its own TCS row, credited, with the account's AC_MAST name.
+    expect(
+      await rows(
+        `SELECT btrim("AC_CODE") ac, "AC_NAME" name, btrim("LD_CODE") ld, "DR_AMT"::float dr, "CR_AMT"::float cr
+           FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=$2 AND substr("LEDR_KEY",22,2)='05'`,
+        vch,
+      ),
+    ).toEqual([{ ac: 'TCSLED', name: 'TCS Collected', ld: 'CUST', dr: 0, cr: 12 }]);
+  }, 30_000);
+
+  /**
+   * SAL-558. The desktop fills the cash party's Cash itself, total - old metal - advance - kasar - UPI
+   * (TR_SALE.cs:19140-19148), and the save writes total - advance - kasar when that cell is blank (:15079), although
+   * the whole bill was paid by UPI: the money is booked twice. The web keeps the cash that was taken
+   * (docs/handbook/web/desktop-adaptations.md, "The cash party's Cash").
+   */
+  it("SAL-558: the cash party's bill paid wholly by UPI on a tax book stores no cash", async () => {
+    // Independently: net 10,760 and 3% tax 322.80 = 11,082.80.
+    const sale = await createSale(
+      runtime,
+      saleInput('TX', { acCode: '00045', upiRows: [{ acCode: 'UPIA', amount: 11082.8 }] }),
+      [looseLine()],
+    );
+    const [h] = await rows(
+      `SELECT "TOT_AMT"::float tot,"CASH_AMT"::float cash,"UPI_AMT"::float upi,"BILL_OS"::float os
+         FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0')`,
+      sale.vchNo,
+    );
+    expect(h).toEqual({ tot: 11082.8, cash: 0, upi: 11082.8, os: 0 });
+  }, 30_000);
+
+  it('SAL-497: a typed tax amount is stored, split and posted as typed, and an edit keeps it (TR_SALE.cs:18962-18967)', async () => {
+    const tax = async (vchNo: number) =>
+      (
+        await rows(
+          `SELECT "TAX_PRC"::float pct,"TAX_AMT"::float tax,"CGST_TAX"::float cgst,"SGST_TAX"::float sgst,"TOT_AMT"::float tot
+             FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0')`,
+          vchNo,
+        )
+      )[0];
+    // Net 10,760 x 3% = 322.80, typed over as 323: 161.50 + 161.50, total 11,083.
+    const input = saleInput('TX', { taxAmount: 323 });
+    const sale = await createSale(runtime, input, [looseLine()]);
+    const typed = { pct: 3, tax: 323, cgst: 161.5, sgst: 161.5, tot: 11083 };
+    expect(await tax(sale.vchNo)).toEqual(typed);
+    const taxLegs = (await ledger('TX', sale.vchNo)).filter((l) => l.AC_CODE === 'GSTLED');
+    expect(taxLegs.map((l) => Number(l.cr))).toEqual([323]);
+    const view: any = await getSale(runtime, scopeOf('TX'), sale.vchNo);
+    expect(view.totals.tax).toBe(323);
+    await editSale(runtime, input, [looseLine()], sale.vchNo, view.version);
+    expect(await tax(sale.vchNo)).toEqual(typed);
+    await expect(
+      createSale(runtime, saleInput('TX', { taxAmount: 5, taxRatePct: 0, taxCode: undefined }), [
+        looseLine(),
+      ]),
+    ).rejects.toThrow('choose the tax before typing its amount');
+  }, 30_000);
+
+  it('SAL-133: a UPI row on a code that is no account is refused before anything is written (TR_SALE.cs:6914-6963)', async () => {
+    await expect(
+      createSale(runtime, saleInput('TX', { upiRows: [{ acCode: 'NOACC', amount: 100 }] }), [
+        looseLine(),
+      ]),
+    ).rejects.toThrow('UPI row 1: NOACC is not an account');
+    expect(await rows(`SELECT 1 FROM "SL_DATA" WHERE tenant_id=$1`)).toEqual([]);
   }, 30_000);
 
   it('refuses a UPI amount without UPI rows and a zero bill with priced items; TCS falls back to its ledger', async () => {

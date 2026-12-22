@@ -497,6 +497,32 @@ export function purchaseViewCheck(
   };
 }
 
+/**
+ * A tax-invoice (T) book never opens the in-bill grid MSG_OLD: its Old Gold / Old Silver amounts come only from the
+ * linked URD purchase (TR_SALE.cs:18843-18847; BILL_TOTAL adds MSG_OLD on book type M only, :19098-19123). With no
+ * linked purchase a T sale refuses exchange rows, unless the stored bill has its own (moved over by a voucher transfer).
+ */
+async function assertNoTaxBookOldMetalTx(
+  tx: any,
+  input: SaleInput,
+  saleVoucherNo: string,
+): Promise<void> {
+  const typed = (input.oldGold ?? []).some((g) => num(g.netWt) !== 0 || num(g.amount) !== 0);
+  const scope = input.scope as VoucherScope & { coYear: string; coBook: string };
+  if (!typed || (await saleBookTypeTx(tx, scope)) !== 'T') return;
+  const stored: unknown[] = await tx.$queryRawUnsafe(
+    `SELECT 1 FROM "SL_PR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
+        AND "CO_BOOK"=$5 AND "VCH_NO"=$6 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    saleVoucherNo,
+  );
+  if (!stored.length) assertNoInBillOldMetal(input);
+}
+
 /** The route's one call: parse `linkedOldPurchase` and build the hook with the session's Purchase right check. */
 export function linkedSaleHookFor(
   input: SaleInput,
@@ -504,9 +530,14 @@ export function linkedSaleHookFor(
   purchaseInput: (body: Record<string, any>) => Record<string, any>,
   session: Parameters<typeof purchaseRightCheck>[0],
 ): LinkedSaleHook {
-  return linkedOldPurchaseHook(
+  const hook = linkedOldPurchaseHook(
     input,
     linkedOldPurchaseRequest(raw, purchaseInput),
     purchaseRightCheck(session),
   );
+  return async (tx, saleVoucherNo, isEdit) => {
+    const linked = await hook(tx, saleVoucherNo, isEdit);
+    if (!linked) await assertNoTaxBookOldMetalTx(tx, input, saleVoucherNo);
+    return linked;
+  };
 }

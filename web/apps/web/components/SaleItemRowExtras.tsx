@@ -89,6 +89,14 @@ export function useSaleItemRow<L extends RowLine>(
         printNameRef.current?.select();
       });
     },
+    /** SAL-028: Enter on a tagged row's locked item code goes to the Print Name box too (:12968). */
+    printNameEntered(i: number) {
+      setActiveRow(i);
+      window.requestAnimationFrame(() => {
+        printNameRef.current?.focus();
+        printNameRef.current?.select();
+      });
+    },
     /** Gross Enter: the stone grid's blank row (:13104-13112). */
     grossEntered(i: number) {
       setActiveRow(i);

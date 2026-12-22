@@ -72,3 +72,10 @@ export function openingSaleTax(taxes: SaleTaxes | null): SaleTaxValue {
 export function blankSaleTaxOffered(taxInvoice: boolean, code: string): boolean {
   return !taxInvoice || !code;
 }
+
+/**
+ * The code an empty tax name leaves (TR_SALE.cs:18475-18480, TR_SALE_RTN.cs:16095-16096): on a non-T book TAX FREE, code
+ * 00, when the company has that master; on a T book, or without it, no code.
+ */
+export const blankedSaleTaxCode = (taxes: SaleTaxes | null): string =>
+  taxes && !taxes.taxInvoice && taxes.rows.some((row) => row.code === '00') ? '00' : '';

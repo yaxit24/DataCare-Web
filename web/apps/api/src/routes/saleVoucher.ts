@@ -25,6 +25,7 @@ import { saleTaxesTx } from '../modules/shared/taxPolicy.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
 import { employeeForUserTx } from '../modules/purchase/purchaseBookRules.js';
 import { readSalesHiddenColumnsTx } from '../modules/sales/saleLiteMrp.js';
+import { usedUpiTypesTx } from '../modules/sales/salesOrderColumns.js';
 import { readRowChangeTx } from '../modules/sales/saleRowChange.js';
 import {
   hallmarkSettlementAccounts,
@@ -60,6 +61,7 @@ export function registerSaleVoucherRoutes(
   // B13: the deployment's edition decides the desktop's MsSoftType-gated refusals (saleSaveChecks.ts).
   const saleInput = (req: FastifyRequest, b: Record<string, any>) => ({
     ...h.saleInput(req, b),
+    taxAmount: b.taxAmount,
     edition: (app as any).editionPolicy?.code ?? undefined,
   });
   // `run` answers the domain errors and rethrows the rest; the linked purchase's missing right is a 403.
@@ -269,6 +271,8 @@ export function registerSaleVoucherRoutes(
         hiddenColumns: [...(await readSalesHiddenColumnsTx(tx, scope.tenantId, scope.coCode))],
         // B265: CO_SET.SL_ROW_CHANGE 'Y' (TR_SALE.cs:12716-12733): a tag on the last row opens a new row, not walked.
         rowChange: await readRowChangeTx(tx, scope),
+        // The UpiType help and check (TR_SALE.cs:6965-6993): the types used before.
+        upiTypes: await usedUpiTypesTx(tx, scope.tenantId),
         // The deployment's edition (APP_EDITION), which gates the Lite walk of the hidden cells (issue #480 D2).
         edition: (app as any).editionPolicy?.code ?? null,
       })),

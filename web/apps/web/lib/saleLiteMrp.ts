@@ -133,6 +133,8 @@ export interface SaleRowWalk {
   edition: string | null;
   /** CO_SET.SL_ROW_CHANGE is 'Y'. */
   rowChange: boolean;
+  /** The UPI types used before, for the UPI grid (TR_SALE.cs:6983). */
+  upiTypes: readonly string[];
 }
 
 /** The same as the answer carries it. */
@@ -140,12 +142,14 @@ export interface SaleRowSetup {
   hiddenColumns?: string[];
   edition?: string | null;
   rowChange?: boolean;
+  upiTypes?: string[];
 }
 
 export const saleRowWalk = (setup: SaleRowSetup): SaleRowWalk => ({
   hidden: hiddenColumnSet(setup.hiddenColumns ?? []),
   edition: setup.edition ?? null,
   rowChange: setup.rowChange === true,
+  upiTypes: setup.upiTypes ?? [],
 });
 
 const FILLED_CELLS = ['tagNo', 'itCode', 'grossWt', 'netWt', 'rate', 'mrp'] as const;
