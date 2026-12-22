@@ -377,6 +377,23 @@ export default function PurchaseReturnPage() {
     }
   }
 
+  // The form opens before its two books and the settings are read; the desktop has them first. Enter, F1 or Import pressed
+  // meanwhile waits for them: without the original book an Enter opened the help over the number just typed.
+  const [booksRead, setBooksRead] = useState({ own: false, original: false });
+  const ready = booksRead.own && booksRead.original && settingsState.status !== 'loading';
+  const waiting = useRef<'bills' | 'import' | null>(null);
+  function askPurchase(what: 'bills' | 'import') {
+    if (!ready) waiting.current = what;
+    else void (what === 'bills' ? openBills() : importPurchase());
+  }
+  useEffect(() => {
+    const what = waiting.current;
+    if (!ready || !what) return;
+    waiting.current = null;
+    askPurchase(what);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
   // Import the original purchase (desktop tConsiNo_KeyDown, TR_KR_ISU.cs:6879-6987): the supplier is taken from it at
   // once (:6903-6909); only after "All Item In This Voucher Import?" is answered Yes are its lines put in the grid
   // with their tag instances (:6910-6981). The tax row is the return book's own, so it is not copied.
