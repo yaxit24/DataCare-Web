@@ -24,26 +24,31 @@ export const WH_ISU_BOOK = 'WH_ISU';
 
 /**
  * The hidden cells the walk passes that the web line carries, by COL_MAST name (the grid captions, :8060-8120), in
- * column order. Of the other cells it blanks, Color (8, ITM_COLOR), BagTot (13) and NetFine (27, shown only) have no
- * field on the web line; BagWt (11) and Lbr% (33) are filled only by the bulk approval import and the reopen
- * (wholesaleCarriedCells.ts, B146), which are not walked, so a row entered in the grid never has them. Counter, Design
- * and Size (5, 6, 9) keep their value (:8426). Cells past NetAmt (PrCost, col 56) are never reached.
+ * column order. Of the other cells it blanks, BagTot (13), PsWt (14) and NetFine (27) have no field on the web line: they
+ * are not saved. Counter, Design and Size (5, 6, 9) keep their value (:8426). Cells past NetAmt (PrCost, col 56) are never reached.
  */
 const CELL_FIELDS: ReadonlyArray<readonly [string, keyof RateCutLine]> = [
+  ['STYLE', 'itemStyle'], // col 7
+  ['COLOR', 'itemColor'], // col 8
+  ['BAGWT', 'bagWt'], // col 11
   ['GHT%', 'ghtPct'], // col 18
   ['GHTWT', 'ghtWt'], // col 19
+  ['FIXWST%', 'fixWestPct'], // col 22
   ['LTOUCH', 'lessTouch'], // col 23
   ['LESSWT', 'lessWt'], // col 24
   ['HMFINE', 'hallmarkFine'], // col 25
   ['SLVRFINE', 'silverFine'], // col 28
   ['CONRATE', 'convRate'], // col 29
   ['CON%', 'convPct'], // col 30
+  ['LBR%', 'lbrPrc'], // col 33
   ['LTYPE', 'lbrType'], // col 34
   ['LBRRATE', 'lbrRate'], // col 35
   ['LBRAMT', 'lbrAmt'], // col 36
   ['ORATE', 'otherRate'], // col 38
   ['OFINE', 'otherFine'], // col 39
 ];
+
+const TEXT_CELLS = new Set<string>(['itemStyle', 'itemColor', 'lbrType']);
 
 /**
  * Every WH_ISU cell the Enter walk passes, by COL_MAST name and grid column (captions :8060-8120): cols 2-40 but 5, 6
@@ -143,7 +148,7 @@ export function walkHiddenIssueCells(
   if (!hidden.size) return line;
   const out: Record<string, unknown> = { ...line };
   for (const [name, field] of CELL_FIELDS) {
-    if (blankedByWalk(hidden, name)) out[field] = field === 'lbrType' ? '' : 0;
+    if (blankedByWalk(hidden, name)) out[field] = TEXT_CELLS.has(field) ? '' : 0;
   }
   const hadGhat = num(line.ghtPct) !== 0 || num(line.ghtWt) !== 0;
   const hasGhat = num(out.ghtPct) !== 0 || num(out.ghtWt) !== 0;

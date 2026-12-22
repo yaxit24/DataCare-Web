@@ -11,10 +11,12 @@
  * A loose line has no tag instance and so no stones; its hand-typed item-detail rows (WP-30, `wholesaleDetailRows.ts`)
  * are written the same way, TAG_NO 'N' and VCH_SRNO 0 from the line, and projected into DM_DATA by the same rule
  * (the tag cell of the DM_DATA select is 'N' where SL_IDTL holds an empty tag, Ac_Stock.cs:857). Rows copied with a
- * line from the Approval or quotation import or the reopen (B144) are written as they came, under the line's tag.
+ * line from the Approval or quotation import or the reopen (B144) are written as they came, under the line's tag, and so
+ * are the rows of a tag opened and changed in the item-detail grid (:7109-7277, :7744-7959).
  * Every row's SR_NO is the line's OLD_SRNO (`MSG[row, 62]`, :13199-13205).
  */
 import { writtenDetails, type ComputedDetail } from './wholesaleDetailRows.js';
+import { pickedTagStonesTx } from './wholesaleTagPick.js';
 type Row = Record<string, unknown>;
 
 /** The main books whose vouchers Dm_Wh_Tour_Sale_Detl projects (`B.MAIN_BOOK IN ('WH SALES','TOUR SALES')`). */
@@ -157,15 +159,14 @@ export async function buildWholesaleStoneRows(
       continue;
     }
     if (instance === 0) continue;
-    const stones: Row[] = await tx.$queryRawUnsafe(
-      `SELECT * FROM "BAR_IDTL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "TAG_NO"=$4 AND "VCH_SRNO"=$5
-        ORDER BY "ISR_NO","row_id"`,
-      tenantId,
-      line.CO_CODE,
-      line.LC_CODE,
-      tag,
-      instance,
-    );
+    // KrWt, KrLs%, the party's rate and the marked items as the pick loads them (wholesaleTagPick.ts).
+    const { stones } = await pickedTagStonesTx(tx, tenantId, {
+      coCode: String(line.CO_CODE),
+      lcCode: String(line.LC_CODE),
+      tagNo: tag,
+      vchSrno: instance,
+      acCode: String(line.AC_CODE ?? ''),
+    });
     let isrNo = 0;
     for (const stone of stones) {
       if (n(stone.IT_PCS) + n(stone.IT_GWT) + n(stone.KR_WT) + n(stone.IT_NET_AMT) === 0) continue;
@@ -187,7 +188,7 @@ export async function buildWholesaleStoneRows(
         TAG_NO: tag,
         VCH_SRNO: instance,
         ISR_NO: isrNo,
-        IT_CODE: stone.IT_CODE ?? line.IT_CODE,
+        IT_CODE: t(stone.IT_CODE),
         DM_CODE: t(stone.DM_CODE),
         DM_NAME: t(stone.DM_NAME),
         DM_COLOR: t(stone.DM_COLOR),
@@ -197,7 +198,7 @@ export async function buildWholesaleStoneRows(
         DM_SFNO: t(stone.DM_SFNO),
         IT_PCS: n(stone.IT_PCS),
         IT_PCS_WT: 0,
-        KR_LESS_PRC: 0,
+        KR_LESS_PRC: n(stone.KR_LESS_PRC),
         IT_GWT: n(stone.IT_GWT),
         KR_WT: n(stone.KR_WT),
         IT_CON_PRC: n(stone.IT_CON_PRC),
@@ -214,9 +215,10 @@ export async function buildWholesaleStoneRows(
         IT_TYPE: t(stone.IT_TYPE),
         MAIN_USER: voucher.mainUser,
       });
-      const itCode = String(stone.IT_CODE ?? line.IT_CODE ?? '');
+      const itCode = t(stone.IT_CODE);
       if (
         DM_DATA_BOOKS.has(voucher.mainBook) &&
+        itCode &&
         (await postsDetail(String(line.CO_CODE), itCode))
       ) {
         dmData.push({

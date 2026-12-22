@@ -19,6 +19,13 @@ import { readWhIsuHiddenColumnsTx } from './wholesaleHiddenCells.js';
  * The Conv % half of the defaults is screen state (blankVoucher's "99.50", TR_WH_SALE.cs:12013) and is tested in
  * apps/web; this read is the employee only, resolved server-side because the user's employee is.
  */
+export interface ColumnSetup {
+  name: string;
+  caption: string;
+  hidden: boolean;
+  repeat: boolean;
+}
+
 export interface WholesaleEntryHelps {
   employee: { empCode: string; empName: string } | null;
   /**
@@ -27,6 +34,10 @@ export interface WholesaleEntryHelps {
    * the line, as the desktop's Enter path does (wholesaleHiddenCells.ts). Tour Sales is its own form: none.
    */
   issueHiddenColumns: string[];
+  /** The company's column setup of the three grids: hidden, renamed (COL_NEW_NAME) and repeated (COL_RPT 'Y') columns. */
+  columns: { issue: ColumnSetup[]; receive: ColumnSetup[]; detail: ColumnSetup[] };
+  /** The Item Type a new voucher opens on: Gold for METAL_TYPE 'G' or blank, else Silver (TR_WH_SALE.cs:12102-12108). */
+  itemType: 'G' | 'S';
   /** B265: CO_SET.SL_ROW_CHANGE 'Y' (TR_WH_SALE.cs:11004-11021): a tag on the last issue row opens a new row, not walked. */
   rowChange: boolean;
 }
@@ -47,9 +58,54 @@ export function wholesaleEntryHelps(
     return {
       employee: await entryEmployee(tx, scope, user, options),
       issueHiddenColumns,
+      columns:
+        options.issueColumns === false
+          ? { issue: [], receive: [], detail: [] }
+          : await columnSetupTx(tx, scope),
+      itemType: await companyItemTypeTx(tx, scope),
       rowChange: options.issueColumns !== false && (await readRowChangeTx(tx, scope)),
     };
   });
+}
+
+/**
+ * COL_MAST of the three grids: `WH_ISU` (TR_WH_SALE.cs:8228-8245), `WH_REC` (:6260-6312) and `TAG_IDTL` (:7254-7270).
+ * `YES_NO = 'N'` gives a column no width; any other row shows its COL_NEW_NAME; COL_RPT 'Y' starts a new row with the value
+ * of the row above (:8375-8390, :6330-6342).
+ */
+async function columnSetupTx(
+  tx: any,
+  scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
+): Promise<WholesaleEntryHelps['columns']> {
+  const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT upper(btrim("BOOK_NAME")) AS grid,"COL_NAME","COL_NEW_NAME","COL_RPT","YES_NO" FROM "COL_MAST"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND upper(btrim("BOOK_NAME"))=ANY($3::text[]) ORDER BY row_id`,
+    scope.tenantId,
+    scope.coCode,
+    ['WH_ISU', 'WH_REC', 'TAG_IDTL'],
+  );
+  const of = (grid: string): ColumnSetup[] =>
+    rows
+      .filter((row) => row.grid === grid)
+      .map((row) => ({
+        name: text(row.COL_NAME).toUpperCase(),
+        caption: text(row.COL_NEW_NAME),
+        hidden: text(row.YES_NO).toUpperCase() === 'N',
+        repeat: text(row.COL_RPT).toUpperCase() === 'Y',
+      }));
+  return { issue: of('WH_ISU'), receive: of('WH_REC'), detail: of('TAG_IDTL') };
+}
+
+async function companyItemTypeTx(
+  tx: any,
+  scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
+): Promise<'G' | 'S'> {
+  const rows: Array<{ metal: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "METAL_TYPE" AS metal FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  return ['', 'G'].includes(text(rows[0]?.metal).toUpperCase()) ? 'G' : 'S';
 }
 
 async function entryEmployee(

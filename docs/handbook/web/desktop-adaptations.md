@@ -2256,6 +2256,15 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   opens the shared Print Menu; Print or View opens the saved voucher's labels once, whichever copies are ticked. The saved
   voucher number and its tag numbers are named under the form (B34), since the cleared grid no longer shows them. The row
   auto-save (U18, `TempSave`) keeps the voucher open, as before.
+- **Wh Sales, safer answers (WP-FX6).** Where the desktop accepts or drops something without a word, the web says so and
+  saves nothing: a receive row with a weight or value but no item (`TR_WH_SALE.cs:13240` leaves it out), a form with
+  nothing in it (`:12914` clears it), a negative stone figure (`:7744-7959`) or fine kasar (`:15985-16005`), and a leg
+  whose account the book does not have (`Ac_Ledr.cs:613-779` leaves it out, and the voucher does not balance). The two
+  silver legs 07 and 14 are the exception: a book without the silver accounts posts none, as on the desktop. The
+  question of the approval import (`:16558`) opens with the cursor on No; a browser's question opens on OK.
+- **Wh Sales row stock and closing balance (WP-FX6).** `ItmStk` (`TR_WH_SALE.cs:11368-11422`) shows the first lot of the
+  item when a row names a lot; the web counts the lot named. The closing balance of an opened voucher is read fresh; the
+  desktop goes on from the figures it read when the voucher was opened.
 - **Wh Sales hidden labour cells are blank (B248).** TR_WH_SALE hides each issue-grid column whose COL_MAST
   `WH_ISU` row says `YES_NO = 'N'` (`MSG_CLEAR`, `TR_WH_SALE.cs:8228-8245` of the NextDm Lite build; the installer company
   hides Lbr%, LType, LbrRate and LbrAmt) and `MSG_EnterCell` blanks every hidden cell the Enter path walks over
