@@ -1278,7 +1278,7 @@ export const salesOrder = {
       'create.rate-cut-fine-in-old-gl',
       'T06',
       'mutation',
-      'TR_SALE_ORD.cs:9143 and TR_TOUR_ORD.cs:7313: the saved OLD_GL is MSG2_TOTAL[6,2] (old gold fine) plus MSG2_TOTAL[9,2] (RCUT_FINE). An order with typed old gold and a rate-cut fine saves OLD_GL = old gold + RCUT_FINE; with no old-metal grid rows it opens for editing and an unchanged save keeps OLD_GL, as the desktop reloads the typed totals (:10148-10160)',
+      'TR_SALE_ORD.cs:9143 and TR_TOUR_ORD.cs:7313: the saved OLD_GL is MSG2_TOTAL[6,2] (old gold fine) plus MSG2_TOTAL[9,2] (RCUT_FINE). An order with typed old gold and a rate-cut fine saves OLD_GL = old gold + RCUT_FINE; with no old-metal grid rows it opens for editing, and a save sums the empty grid on a book that is not T (BILL_TOTAL :11310-11333), so OLD_GL is then the rate-cut fine alone',
       async (ctx) => {
         const { page } = await ctx.session();
         await enterOrder(page, { advance: 0 });
@@ -1311,15 +1311,15 @@ export const salesOrder = {
           { gl: 2.833, fine: 0.833, rate: 6000 },
           'OLD_GL = old gold + RCUT_FINE',
         );
-        // Reopen and save unchanged: the desktop edits such an order and keeps its typed totals.
+        // Reopen and save: the desktop edits such an order; its totals come from the grid, which has no row.
         await loadOrder(page, vchNo);
         const updated = await save(page, 'Update');
         assert.equal(updated.status(), 200, await updated.text());
         const [after] = await rows();
-        assert.deepEqual(after, saved, 'the unchanged edit kept the stored fine');
+        assert.deepEqual(after, { gl: 0.833, fine: 0.833, rate: 6000 });
         return {
-          observation: `order ${vchNo}: OLD_GL ${saved.gl} = 2 + ${saved.fine}; the same after an unchanged edit`,
-          expected: { oldGl: 2.833, rcutFine: 0.833 },
+          observation: `order ${vchNo}: OLD_GL ${saved.gl} = 2 + ${saved.fine}; ${after.gl} after an edit without old-metal rows`,
+          expected: { oldGl: 2.833, rcutFine: 0.833, afterEdit: 0.833 },
           database: { header: saved, afterEdit: after },
           downstream: { oldGl: after.gl },
         };
@@ -3219,7 +3219,7 @@ export const salesOrder = {
         ].map((value) => value !== null);
         const barcode = () =>
           ctx.rows(
-            `SELECT btrim(coalesce("TBL_CODE"::text,'')) tbl,btrim(coalesce("ORD_VCH_NO"::text,'')) ord,btrim(coalesce("EMP_ISU"::text,'')) isu
+            `SELECT btrim(coalesce("TBL_CODE"::text,'')) tbl,btrim(coalesce("ORD_NO"::text,'')) ord,btrim(coalesce("EMP_ISU"::text,'')) isu
                FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO"=$2 AND "VCH_SRNO"=$3`,
             tag,
             serial,
@@ -3444,7 +3444,7 @@ export const salesOrder = {
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const [h] = await ctx.rows(
-          `SELECT "ADV_AMT"::float adv,"RCUT_RATE"::float rate,"RCUT_FINE"::float fine,
+          `SELECT "ADV_AMT"::float adv,"RCUT_AMT"::float cut,"RCUT_RATE"::float rate,"RCUT_FINE"::float fine,
                   (SELECT count(*)::int FROM "SL_ORD_DETL" d WHERE d.tenant_id=h.tenant_id AND d."CO_BOOK"=h."CO_BOOK" AND d."VCH_NO"=h."VCH_NO") lines
              FROM "SL_ORD_DATA" h WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
           vchNo,
@@ -3457,7 +3457,8 @@ export const salesOrder = {
             moved: 5000,
             worked: '0.833',
             pending: '',
-            h: { adv: 5000, rate: 6000, fine: 0.835, lines: 0 },
+            // A rate cut files the advance as RCUT_AMT (:9124-9133).
+            h: { adv: 0, cut: 5000, rate: 6000, fine: 0.835, lines: 0 },
             reopened: [6000, 0.835],
           },
         );

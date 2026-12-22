@@ -338,7 +338,7 @@ run('Sales Order typed amounts, line tax and saved rows', () => {
 
   it('the configuration lists the UPI types used before (:3898)', async () => {
     await sql(
-      `INSERT INTO "UPI_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","UPI_TYPE") VALUES($1,'01','01','2024-2025','ZZZ','00001',1,'PHONEPE'),($1,'01','01','2024-2025','ZZZ','00001',2,'GPAY'),($1,'01','01','2024-2025','ZZZ','00002',1,'GPAY'),($1,'01','01','2024-2025','ZZZ','00003',1,'')`,
+      `INSERT INTO "UPI_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","UPI_TYPE") VALUES($1,'01','01','2024-2025','ZZZ','00001',1,1,'PHONEPE'),($1,'01','01','2024-2025','ZZZ','00001',2,1,'GPAY'),($1,'01','01','2024-2025','ZZZ','00002',1,1,'GPAY'),($1,'01','01','2024-2025','ZZZ','00003',1,1,'')`,
       tenantId,
     );
     expect((await getSalesOrderConfiguration(runtime, scope)).upiTypes).toEqual([

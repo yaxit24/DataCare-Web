@@ -2075,7 +2075,7 @@ export const dailyRate = {
         await resetWorld(ctx, true);
         const today = todayLocal();
         const page = await saveDay(ctx, AT_00, today);
-        const ITEM = 'E2ER22';
+        const ITEM = 'ER22';
         await ctx.owner.$executeRawUnsafe(
           `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","UNIT_NAME") VALUES ($1,'01',$2,'RATE ITEM','G','R22','GMS')`,
           ctx.tenantId,

@@ -24,6 +24,7 @@ run('Sales ordinary saved state and ordered design source replay', () => {
   });
   const tables = [
     'DELETE_DATA',
+    'SL_DETL',
     'ROJ_MEL_DATA',
     'AC_DATA',
     'SL_ORD_IDTL',
@@ -743,7 +744,9 @@ run('Sales ordinary saved state and ordered design source replay', () => {
       });
     },
   );
-  it('contains tag-removal transitions while allowing unchanged saved tag ownership', async () => {
+  // SOR-079, SOR-081: the desktop removes a saved tagged row unless its tag is sold (NextDm TR_SALE_ORD.cs:7239-7247);
+  // this test pinned a web-only refusal.
+  it('removes a saved tagged row unless its tag is sold, and deletes the tagged order', async () => {
     await createSalesOrder(runtime, input());
     await sql(
       `UPDATE "SL_ORD_DETL" SET "TAG_NO"='SAVED-TAG',"VCH_SRNO"=7 WHERE tenant_id=$1`,
@@ -751,14 +754,25 @@ run('Sales ordinary saved state and ordered design source replay', () => {
     );
     const doc = await loaded(),
       before = await snapshot();
+    await sql(
+      `INSERT INTO "SL_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","TAG_NO","VCH_SRNO") VALUES($1,'01','01','2024-2025','001','00009',1,'SAVED-TAG',7)`,
+      tenantId,
+    );
     await expect(editSalesOrder(runtime, { ...replacement(doc), lines: [] }, 1)).rejects.toThrow(
-      /tagged order item/,
+      /This Tag SAVED-TAG Sales With/,
     );
     expect(await snapshot()).toEqual(before);
+    await sql(`DELETE FROM "SL_DETL" WHERE tenant_id=$1`, tenantId);
+    await editSalesOrder(runtime, { ...replacement(doc), lines: [] }, 1);
+    expect((await snapshot()).SL_ORD_DETL).toEqual([]);
     // SOR-239: the whole order is deleted; BtnDelete_Click refuses only a held tag that was sold (NextDm
     // TR_SALE_ORD.cs:9680-9694).
     await expect(
-      cancelSalesOrder(runtime, { scope: scope(), vchNo: 1, expectedVersion: doc.version }),
+      cancelSalesOrder(runtime, {
+        scope: scope(),
+        vchNo: 1,
+        expectedVersion: (await loaded()).version,
+      }),
     ).resolves.toEqual({ cancelled: true });
   });
 

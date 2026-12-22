@@ -320,11 +320,14 @@ export default function SalesOrderPage() {
       amount('chequeAmount') +
         amount('cardAmount') +
         (upiRows.length ? upiTotal(upiRows) : amount('upiAmount')) +
-        (taxInvoiceBook && (linked.amount !== 0 || !savedMetalKept)
-          ? linked.amount
-          : metal
+        (taxInvoiceBook
+          ? linked.amount !== 0 || !savedMetalKept
+            ? linked.amount
+            : amount('oldGoldAmount') + amount('oldSilverAmount')
+          : // Any other book sums the grid, an empty one too (BILL_TOTAL, :11310-11333), as the save does.
+            metal
             ? metal.goldAmount + metal.silverAmount
-            : amount('oldGoldAmount') + amount('oldSilverAmount')) +
+            : 0) +
         amount('schemeAmount'),
     );
   })();
@@ -1062,7 +1065,7 @@ export default function SalesOrderPage() {
                           value={
                             key === 'upiAmount' && upiRows.length
                               ? String(upiTotal(upiRows) || '')
-                              : oldMetalRows.length && key in oldMetalTotalFields
+                              : !taxInvoiceBook && key in oldMetalTotalFields
                                 ? String(
                                     oldMetalGridTotals(oldMetalRows)[
                                       oldMetalTotalFields[key as keyof typeof oldMetalTotalFields]

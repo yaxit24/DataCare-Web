@@ -1186,8 +1186,9 @@ entry on a T book while the bill has a tax. The deliberate differences:
   weight as OLD_GL_AMT / OLD_GL, OLD_SL_AMT / OLD_SL and counts them in ADV_AMT; the in-bill old metal grid is not
   offered on a T book. An edit that does not resend the purchase keeps it while its party and date still match the
   order; deleting the order deletes its linked purchases (`:9708-9716`). An order with linked purchases is editable
-  (their amounts are rebuilt from the purchases); an order saved with old-metal amounts and no rows or purchase is
-  editable too and keeps its amounts, as the desktop reloads the typed totals. The
+  (their amounts are rebuilt from the purchases); an order saved with old-metal amounts and no
+  rows or purchase is editable too: a T book keeps the amounts, any other book sums the empty grid at the save, as
+  `BILL_TOTAL` does (`:11310-11333`). The
   order and its linked purchases are read in one transaction. Without a linked purchase a T order refuses in-bill
   old metal rows and a typed old gold / silver amount or weight (the desktop never opens MSG_OLD on a T book,
   `:11226-11232`). The order delete removes the purchases without checking the Purchase delete right, as the desktop's
