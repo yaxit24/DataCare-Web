@@ -7934,12 +7934,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       }),
     );
   });
-  app.post('/year-end/preview', auth, async (req) =>
-    yearEndPreview(prisma, {
-      scope: scopeOf(req) as any,
-      fromYear: body(req).fromYear ?? sess(req).coYear,
-    }),
-  );
+  app.post('/year-end/preview', auth, async (req, reply) => {
+    const fromYear = body(req).fromYear ?? sess(req).coYear;
+    return run(reply, 200, () => yearEndPreview(prisma, { scope: scopeOf(req) as any, fromYear }));
+  });
   app.post('/year-end/close', auth, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
     const b = body(req);
