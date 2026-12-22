@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { getWholesaleQuotation } from '../modules/sales/rateCut.js';
 import { wholesaleEntryHelps } from '../modules/sales/wholesaleEntryHelps.js';
-import { wholesaleTagPick } from '../modules/sales/wholesaleTagPick.js';
+import { wholesaleItemStock, wholesaleTagPick } from '../modules/sales/wholesaleTagPick.js';
 import {
   assertWholesaleQuotationBook,
   quotationApprovalIssuedTag,
@@ -42,10 +42,13 @@ export function registerWholesaleLinkRoutes(
 
   // With `acCode` the same read answers what a pick needs: the party's stone rates and, with `tagNo`, the tag's stones as the
   // pick loads them (TR_WH_SALE.cs:10862-10985, :14677-14689).
+  // `stockOf` answers the stock label of a row's item (:11368-11422).
   const formHelps = (req: FastifyRequest): Promise<unknown> =>
-    query(req).acCode !== undefined
-      ? wholesaleTagPick(prisma, scopeOf(req), query(req))
-      : wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req));
+    query(req).stockOf
+      ? wholesaleItemStock(prisma, scopeOf(req), query(req))
+      : query(req).acCode !== undefined
+        ? wholesaleTagPick(prisma, scopeOf(req), query(req))
+        : wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req));
   // B219: the Employee a new voucher proposes (TR_WH_SALE.cs:12013-12020, :12146-12150), read once on open.
   app.get('/wholesale-sales/entry-helps', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;

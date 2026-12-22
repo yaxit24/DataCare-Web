@@ -188,3 +188,43 @@ export async function linesWithoutOthAmtTx(
     open.filter((i) => marked.has(`${t(tags[i]!.TAG_NO).trim()}|${n(tags[i]!.VCH_SRNO)}`)),
   );
 }
+
+/**
+ * The stock beside the grid for the row's item (`ItmStk`, TR_WH_SALE.cs:11368-11422): pieces, gross and net of the session
+ * year up to the voucher date. A loose or received row counts loose metal only (TAG_NO 'N'); a tagged row counts everything.
+ */
+export function wholesaleItemStock(
+  prisma: any,
+  scope: Pick<VoucherScope, 'tenantId' | 'coCode' | 'lcCode' | 'coYear'>,
+  query: { stockOf?: string; tagged?: string; lot?: string; upTo?: string },
+): Promise<{ stock: { pcs: number; grossWt: number; netWt: number } | null }> {
+  const upTo = t(query.upTo).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(upTo)) return Promise.resolve({ stock: null });
+  const signed = (column: string) =>
+    `sum(CASE WHEN "ITM_SIGN"='+' THEN coalesce("${column}",0) ELSE -coalesce("${column}",0) END)::float8`;
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const rows: Row[] = await tx.$queryRawUnsafe(
+      `SELECT count(*)::int AS rows,${signed('ITM_PCS')} AS pcs,${signed('ITM_GWT')} AS gross,${signed('ITM_NWT')} AS net
+         FROM "MAIN_STOCK"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "IT_CODE"=$5 AND "VCH_DATE"::date<=$6::date
+          AND ($7::boolean OR "TAG_NO"='N') AND ($8::text='' OR "ITM_LOT"::text=$8::text)`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      scope.coYear,
+      t(query.stockOf).trim(),
+      upTo,
+      query.tagged === '1',
+      t(query.lot).trim(),
+    );
+    const row = rows[0];
+    if (!row || !n(row.rows)) return { stock: null };
+    return {
+      stock: {
+        pcs: n(row.pcs),
+        grossWt: round(n(row.gross), 2),
+        netWt: round(n(row.net), 2),
+      },
+    };
+  });
+}

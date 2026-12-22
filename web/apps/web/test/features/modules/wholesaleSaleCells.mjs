@@ -1,0 +1,493 @@
+import assert from 'node:assert/strict';
+import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
+import { pick, value } from '../fixtures/pickers.mjs';
+
+/**
+ * Feature: Transaction → Wh Sales, the cells of the two grids, the item detail of a tag and the rate-cut boxes of a
+ * reopened voucher (WP-FX6, docs/parity/functions/wh-sales.md). All citations are lines of the NextDm TR_WH_SALE.cs.
+ */
+const cell = (page, name) => page.getByLabel(name, { exact: true });
+const focused = (page) =>
+  page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+async function focusOn(page, name) {
+  for (let i = 0; i < 40 && (await focused(page)) !== name; i++) await page.waitForTimeout(100);
+  assert.equal(await focused(page), name, `the cursor is on ${name}`);
+}
+async function testText(page, id, expected) {
+  const node = page.getByTestId(id);
+  const now = async () => (await node.count()) && ((await node.first().textContent()) ?? '').trim();
+  for (let i = 0; i < 50 && (await now()) !== expected; i++) await page.waitForTimeout(100);
+  assert.equal(await now(), expected, id);
+}
+/** Record every question and answer it with `accept`; returns the messages and a way back to the harness's handler. */
+function answering(page, accept) {
+  const asked = [];
+  page.removeAllListeners('dialog');
+  page.on('dialog', (dialog) => {
+    asked.push(dialog.message());
+    void (accept ? dialog.accept() : dialog.dismiss());
+  });
+  return {
+    asked,
+    restore() {
+      page.removeAllListeners('dialog');
+      page.on('dialog', (dialog) => void dialog.accept());
+    },
+  };
+}
+const ROW_QUESTION = 'This Row Record will Removed permantley ?';
+
+export const cellCases = ({
+  C,
+  open: openScreen,
+  seedTag,
+  sell,
+  save,
+  voucherOf,
+  load,
+  legs,
+  day,
+}) => {
+  /** The screen at 1366x768, the size every Lite screen must work at (plan §1). */
+  const open = async (ctx) => {
+    const opened = await openScreen(ctx);
+    await opened.page.setViewportSize({ width: 1366, height: 768 });
+    return opened;
+  };
+  const one = async (ctx, sql, vchNo) => (await ctx.rows(sql, vchNo))[0];
+  /** A column setup for this case only: the fixture company starts without COL_MAST rows. */
+  const withColumns = async (ctx, rows, run) => {
+    for (const [book, name, caption, shown] of rows)
+      await ctx.owner.$executeRawUnsafe(
+        `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_RPT","COL_NEW_NAME","YES_NO")
+         VALUES ($1::text,'01',$2::text,$3::text,'N',$4::text,$5::text)`,
+        ctx.tenantId,
+        book,
+        name,
+        caption,
+        shown,
+      );
+    try {
+      return await run();
+    } finally {
+      await ctx.owner.$executeRawUnsafe(
+        `DELETE FROM "COL_MAST" WHERE tenant_id=$1::text AND "CO_CODE"='01' AND "BOOK_NAME" IN ('WH_ISU','WH_REC','TAG_IDTL')`,
+        ctx.tenantId,
+      );
+    }
+  };
+  return [
+    C(
+      'edit.changed-amount-works-the-rate-out-again',
+      'T04',
+      'mutation',
+      'WHS-228, 232: a changed Ac Amt Dr of an opened voucher clears the rate, which is worked out again from the pair (TR_WH_SALE.cs:15853-15883): 60000 / 9.160 = 6550.22, so amount, fine and rate agree in the header and on ledger leg 01',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const { page } = await open(ctx);
+        const sale = await sell(page, { tag: t.tag, cutFine: t.fine, cash: 59540 });
+        assert.equal(sale.status(), 201, await sale.text());
+        const no = await voucherOf(sale);
+        await load(page, no);
+        const amount = cell(page, 'Ac Amt Dr');
+        await amount.fill('60000');
+        await amount.press('Enter');
+        assert.equal(await amount.inputValue(), '60000.00', 'Enter writes the box as 0.00');
+        await ctx.shot(page, 'fx6-rate-cut-changed');
+        const updated = await save(page);
+        assert.equal(updated.status(), 200, await updated.text());
+        const head = await one(
+          ctx,
+          `SELECT "DR_AMT"::float8 amt,"CR_FINE"::float8 fine,"FINE_RATE"::float8 rate FROM "RATE_CUT_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+          no,
+        );
+        assert.deepEqual(head, { amt: 60000, fine: 9.16, rate: 6550.22 });
+        const cut = (await legs(ctx, no)).find(([leg]) => leg === '01');
+        assert.deepEqual([cut[2], cut[5], cut[6]], [60000, 9.16, 6550.22]);
+        return {
+          observation: `voucher ${no}: Ac Amt Dr 60000 against 9.160 gives the rate 6550.22`,
+          expected: { amt: 60000, fine: 9.16, rate: 6550.22 },
+          database: { head },
+          downstream: { leg01: cut },
+        };
+      },
+    ),
+    C(
+      'lookup.item-and-tag-lists-follow-item-type',
+      'T17',
+      'read-only',
+      'WHS-059, 060, 076: the item and tag helps list the voucher’s Item Type (TR_WH_SALE.cs:10569, :11088-11096), so a silver item or tag is not offered on a gold voucher',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const { page } = await open(ctx);
+        const offered = async (label, path, code) => {
+          const [answer] = await Promise.all([
+            page.waitForResponse((r) => r.url().includes(path) && r.url().includes(code)),
+            cell(page, label).fill(code),
+          ]);
+          const codes = (await answer.json()).map((row) => String(row.code).trim());
+          await cell(page, label).fill('');
+          return codes.includes(code);
+        };
+        const seen = {
+          goldItemOnGold: await offered('ItCode Issue line 1', '/lookup/items', ITEMS.gold.code),
+          silverItemOnGold: await offered(
+            'ItCode Issue line 1',
+            '/lookup/items',
+            ITEMS.silver.code,
+          ),
+          goldTagOnGold: await offered('TagNo Issue line 1', '/lookup/available-tags', t.tag),
+        };
+        await cell(page, 'Item Type').selectOption('S');
+        seen.silverItemOnSilver = await offered(
+          'ItCode Issue line 1',
+          '/lookup/items',
+          ITEMS.silver.code,
+        );
+        seen.goldTagOnSilver = await offered('TagNo Issue line 1', '/lookup/available-tags', t.tag);
+        const expected = {
+          goldItemOnGold: true,
+          silverItemOnGold: false,
+          goldTagOnGold: true,
+          silverItemOnSilver: true,
+          goldTagOnSilver: false,
+        };
+        assert.deepEqual(seen, expected);
+        return { observation: JSON.stringify(seen), expected };
+      },
+    ),
+    C(
+      'keyboard.gross-weight-enter',
+      'T17',
+      'read-only',
+      'WHS-038, 039, 092, 094, 095, 102, 193: Pcs × PsWt is the GrWt (:9156-9190); Enter on an empty GrWt stays, any other opens the item detail, whose blank ItCode returns to the row (:11259-11286, :7408); FixWst% takes the place of West% in the fine: 25.5 × (92 + 3) / 100 = 24.225',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        await pick(page, 'ItCode Issue line 1', ITEMS.gold.code);
+        const gross = cell(page, 'GrWt Issue line 1');
+        await gross.focus();
+        await gross.press('Enter');
+        await focusOn(page, 'GrWt Issue line 1');
+        await cell(page, 'Pcs Issue line 1').fill('12');
+        await cell(page, 'PsWt Issue line 1').fill('2.125');
+        await value(page, 'GrWt Issue line 1', '25.5');
+        // The labels of the cursor's row (:13925-13943, :11368-11422): loose stock of the item, 500 g opened (WHS-038, 039).
+        await testText(page, 'wholesale-sale-row-item', `Itm : ${ITEMS.gold.name}`);
+        const stock = page.getByTestId('wholesale-sale-row-stock');
+        for (let i = 0; i < 50 && !/^P = /.test((await stock.textContent()) ?? ''); i++)
+          await page.waitForTimeout(100);
+        assert.match(
+          (await stock.textContent()) ?? '',
+          /^P = -?[\d.]+ {2}G = -?\d+\.\d\d {2}N = -?\d+\.\d\d$/,
+        );
+        await cell(page, 'Touch Issue line 1').fill('92');
+        await cell(page, 'West% Issue line 1').fill('5');
+        await value(page, 'Fine Issue line 1', '24.735');
+        await cell(page, 'FixWst% Issue line 1').fill('3');
+        await value(page, 'Fine Issue line 1', '24.225');
+        await gross.press('Enter');
+        await focusOn(page, 'ItCode detail 1');
+        await ctx.shot(page, 'fx6-detail-after-gross');
+        await page.keyboard.press('Enter');
+        for (let i = 0; i < 40 && (await focused(page)) === 'ItCode detail 1'; i++)
+          await page.waitForTimeout(100);
+        const back = await focused(page);
+        assert.match(back, /Issue line 1$/, `the cursor is back on the row, at ${back}`);
+        assert.notEqual(back, 'GrWt Issue line 1');
+        return {
+          observation: `PsWt gave 25.5; detail opened by Enter; back at ${back}`,
+          expected: { gross: '25.5', west: '24.735', fixed: '24.225' },
+        };
+      },
+    ),
+    C(
+      'field.typed-amount-and-fine',
+      'T02',
+      'mutation',
+      'WHS-107, 113: a typed ItAmt stands and the rate is worked back, 55000 / 9.200 = 5978.26 (TR_WH_SALE.cs:9690-9738); a typed Fine stands (:9436-9532)',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        await cell(page, 'Date').fill(day);
+        await pick(page, 'Party', PARTIES.local.code);
+        await pick(page, 'ItCode Issue line 1', ITEMS.gold.code);
+        await cell(page, 'GrWt Issue line 1').fill('10');
+        await cell(page, 'Touch Issue line 1').fill('92');
+        await cell(page, 'ItRate Issue line 1').fill('6000');
+        const amount = cell(page, 'ItAmt Issue line 1');
+        await value(page, 'ItAmt Issue line 1', '55200.00');
+        await amount.fill('55000');
+        await amount.press('Tab');
+        await value(page, 'ItRate Issue line 1', '5978.26');
+        await value(page, 'ItAmt Issue line 1', '55000.00');
+        await pick(page, 'ItCode Issue line 2', ITEMS.gold.code);
+        await cell(page, 'GrWt Issue line 2').fill('10');
+        await cell(page, 'Touch Issue line 2').fill('92');
+        await cell(page, 'Fine Issue line 2').fill('9.25');
+        await cell(page, 'Fine Issue line 2').press('Tab');
+        await value(page, 'Fine Issue line 2', '9.250');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const no = await voucherOf(response);
+        const rows = await ctx.rows(
+          `SELECT "ITM_RATE"::float8 rate,"ITM_AMT"::float8 amt,"ITM_FINE"::float8 fine FROM "RATE_CUT_ISU"
+            WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          no,
+        );
+        assert.deepEqual(rows, [
+          { rate: 5978.26, amt: 55000, fine: 9.2 },
+          { rate: 0, amt: 0, fine: 9.25 },
+        ]);
+        await load(page, no);
+        await value(page, 'ItAmt Issue line 1', '55000.00');
+        await value(page, 'Fine Issue line 2', '9.250');
+        return {
+          observation: `voucher ${no}: ${JSON.stringify(rows)}, the same on reopen`,
+          expected: { amount: 55000, rate: 5978.26, fine: 9.25 },
+          database: { rows },
+          downstream: { ledger: await legs(ctx, no) },
+        };
+      },
+    ),
+    C(
+      'children.stones-of-a-tag-changed',
+      'T05',
+      'mutation',
+      'WHS-064, 146, 148: a tag brings its stones to Item detail (TR_WH_SALE.cs:10862-10985), where they may be changed; the changed rows are saved with the tag. The same tag on another row is "Duplicate Tag No" (:9990-9998)',
+      async (ctx) => {
+        const t = await seedTag(ctx, { stones: [['RD', 4, 0.2, 100, 500]], othAmt: 500 });
+        const { page } = await open(ctx);
+        await cell(page, 'Date').fill(day);
+        await pick(page, 'Party', PARTIES.local.code);
+        await pick(page, 'TagNo Issue line 1', t.tag);
+        await value(page, 'OthAmt Issue line 1', '500');
+        await pick(page, 'TagNo Issue line 2', t.tag);
+        await page.getByRole('alert').getByText('Duplicate Tag No').waitFor();
+        await value(page, 'TagNo Issue line 2', '');
+        await page.getByRole('button', { name: 'Item detail Issue line 1', exact: true }).click();
+        await value(page, 'NetAmt detail 1', '500.00');
+        await cell(page, 'Rate detail 1').fill('150');
+        await cell(page, 'P/W detail 1').fill('P');
+        await cell(page, 'NetAmt detail 1').fill('');
+        await cell(page, 'NetAmt detail 1').press('Enter');
+        // 4 pieces × 150
+        await value(page, 'NetAmt detail 1', '600.00');
+        await ctx.shot(page, 'fx6-tag-stones-changed');
+        await focusOn(page, 'ItCode detail 2');
+        await page.keyboard.press('Escape');
+        await value(page, 'OthAmt Issue line 1', '600');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const no = await voucherOf(response);
+        const stones = await ctx.rows(
+          `SELECT "TAG_NO" tag,"DM_CODE" dm,"IT_PCS"::float8 pcs,"IT_RATE"::float8 rate,"IT_NET_AMT"::float8 net FROM "SL_IDTL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+          no,
+        );
+        assert.deepEqual(stones, [{ tag: t.tag, dm: 'RD', pcs: 4, rate: 150, net: 600 }]);
+        const line = await one(
+          ctx,
+          `SELECT "TAG_NO" tag,"OTH_AMT"::float8 oth FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+          no,
+        );
+        assert.deepEqual(line, { tag: t.tag, oth: 600 });
+        return {
+          observation: `voucher ${no}: the stone of ${t.tag} billed at 600 in place of 500`,
+          expected: { net: 600, othAmt: 600 },
+          database: { stones, line },
+          downstream: { ledger: await legs(ctx, no) },
+        };
+      },
+    ),
+    C(
+      'keyboard.row-delete-asks',
+      'T17',
+      'read-only',
+      'WHS-139, 185: Ctrl+D asks "This Row Record will Removed permantley ?" on the issue and the receive grid (TR_WH_SALE.cs:10161-10275, :6380-6405); No keeps the row',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        await pick(page, 'ItCode Issue line 1', ITEMS.gold.code);
+        await pick(page, 'ItCode Receive line 1', ITEMS.gold.code);
+        const no = answering(page, false);
+        try {
+          for (const side of ['Issue', 'Receive']) {
+            await cell(page, `GrWt ${side} line 1`).press('Control+d');
+            await value(page, `ItCode ${side} line 1`, ITEMS.gold.code);
+          }
+          assert.deepEqual(no.asked, [ROW_QUESTION, ROW_QUESTION]);
+        } finally {
+          no.restore();
+        }
+        const yes = answering(page, true);
+        try {
+          for (const side of ['Issue', 'Receive']) {
+            await cell(page, `GrWt ${side} line 1`).press('Control+d');
+            await value(page, `ItCode ${side} line 1`, '');
+          }
+          assert.deepEqual(yes.asked, [ROW_QUESTION, ROW_QUESTION]);
+        } finally {
+          yes.restore();
+        }
+        return { observation: 'asked twice; No kept, Yes removed', expected: { asked: 2 } };
+      },
+    ),
+    C(
+      'field.credit-days-order-amount-and-counter',
+      'T02',
+      'mutation',
+      'WHS-011, 024 to 026, 037, 163, 240, 281, 287, 327: a new party fills Cr Days (TR_WH_SALE.cs:14580-14583) and shows its balances (:14640-14676, :15690-15740); Cr Days, Order Amt and the received metal’s counter are saved and come back',
+      async (ctx) => {
+        const days = (n) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "AC_MAST" SET "AC_CR_DAYS"=$2::float8 WHERE tenant_id=$1::text AND "AC_CODE"=$3::text`,
+            ctx.tenantId,
+            n,
+            PARTIES.local.code,
+          );
+        await days(30);
+        try {
+          const { page } = await open(ctx);
+          await cell(page, 'Date').fill(day);
+          await pick(page, 'Party', PARTIES.local.code);
+          await value(page, 'Cr Days', '30');
+          await testText(
+            page,
+            'wholesale-sale-weekday',
+            new Date(`${day}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long' }),
+          );
+          await page.getByTestId('wholesale-sale-closing-amount').waitFor();
+          const before = await page.getByTestId('wholesale-sale-opening-fine').textContent();
+          await cell(page, 'Cr Days').fill('45');
+          await pick(page, 'ItCode Receive line 1', ITEMS.gold.code);
+          await cell(page, 'GrWt Receive line 1').fill('5');
+          await cell(page, 'Touch Receive line 1').fill('100');
+          const full = page.getByTestId('wholesale-sale-receive-grid-mode');
+          if (!(await cell(page, 'Counter Receive line 1').count())) await full.first().click();
+          await pick(page, 'Counter Receive line 1', '001');
+          await cell(page, 'Received Order Amt').fill('700');
+          await ctx.shot(page, 'fx6-balances-cr-days');
+          const after = await page.getByTestId('wholesale-sale-closing-fine').textContent();
+          assert.notEqual(after, before, 'the closing gold takes this voucher in');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const no = await voucherOf(response);
+          const head = await one(
+            ctx,
+            `SELECT "CR_DAYS"::float8 days,"SL_ADV_AMT"::float8 sl,"SL_BILL_OS"::float8 os FROM "RATE_CUT_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+            no,
+          );
+          // Order Amt is information only: it is in no total (:14904-14914).
+          assert.deepEqual(head, { days: 45, sl: 700, os: 0 });
+          const received = await one(
+            ctx,
+            `SELECT "TBL_CODE" counter FROM "RATE_CUT_REC" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+            no,
+          );
+          assert.deepEqual(received, { counter: '001' });
+          await load(page, no);
+          await value(page, 'Cr Days', '45');
+          assert.equal(Number(await cell(page, 'Received Order Amt').inputValue()), 700);
+          return {
+            observation: `voucher ${no}: Cr Days 45, Order Amt 700, counter 001; closing gold ${after}`,
+            expected: { days: 45, order: 700, counter: '001' },
+            database: { head, received },
+            downstream: { ledger: await legs(ctx, no) },
+          };
+        } finally {
+          await days(0);
+        }
+      },
+    ),
+    C(
+      'keyboard.settlement-enter-path',
+      'T17',
+      'read-only',
+      'WHS-036, 234, 235, 243: Enter writes a rate-cut box as 0.00 and goes on, from the rate to the payment grid (TR_WH_SALE.cs:16044-16064), down its column and on to Employee (:16240-16275); Enter on Vch Desc goes to Save (:14795-14803)',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        const amount = cell(page, 'Ac Amt Dr');
+        await amount.fill('1000');
+        await amount.press('Enter');
+        await value(page, 'Ac Amt Dr', '1000.00');
+        const rate = cell(page, '1gm Rate');
+        await rate.fill('6500');
+        await rate.press('Enter');
+        await value(page, '1gm Rate', '6500.00');
+        const walked = [];
+        await page.waitForFunction(() =>
+          document.activeElement?.getAttribute('aria-label')?.endsWith('Cheque Amt'),
+        );
+        for (let i = 0; i < 6; i++) {
+          walked.push(await focused(page));
+          await page.keyboard.press('Enter');
+        }
+        const side = walked[0].split(' ')[0];
+        assert.deepEqual(walked, [
+          `${side} Cheque Amt`,
+          `${side} Card Amt`,
+          `${side} Order Amt`,
+          `${side} Cash Amt`,
+          `${side} Kasar Amt`,
+          'Employee',
+        ]);
+        await cell(page, 'Vch Desc').press('Enter');
+        const onSave = await page.evaluate(
+          () => document.activeElement?.getAttribute('data-mnemonic') ?? '',
+        );
+        assert.equal(onSave, 'save');
+        return { observation: walked.join(' > '), expected: { last: 'Employee', desc: 'Save' } };
+      },
+    ),
+    C(
+      'config.columns-of-the-company',
+      'T18',
+      'read-only',
+      'WHS-129, 130, 158, 183: COL_MAST WH_ISU, WH_REC and TAG_IDTL hide and rename columns of the issue, receive and detail grids (TR_WH_SALE.cs:8228-8245, :6266-6274, :7254-7270)',
+      async (ctx) =>
+        withColumns(
+          ctx,
+          [
+            ['WH_ISU', 'Touch', 'Purity', 'Y'],
+            ['WH_ISU', 'West%', 'West%', 'N'],
+            ['WH_REC', 'GhtWt', 'GhtWt', 'N'],
+            ['WH_REC', 'LbrAmt', 'LbrAmt', 'N'],
+            ['TAG_IDTL', 'Disc%', 'Disc%', 'N'],
+            ['TAG_IDTL', 'Con%', 'Less%', 'Y'],
+          ],
+          async () => {
+            const { page } = await open(ctx);
+            const issue = page.getByRole('table', { name: 'Issue lines' });
+            await issue.getByRole('columnheader', { name: 'Purity', exact: true }).waitFor();
+            await page.getByTestId('wholesale-sale-receive-grid-mode').first().click();
+            const titles = async (table) =>
+              (await table.getByRole('columnheader').allTextContents()).map((h) => h.trim());
+            const issued = await titles(issue);
+            const received = await titles(page.getByRole('table', { name: 'Receive lines' }));
+            await page
+              .getByRole('button', { name: 'Item detail Issue line 1', exact: true })
+              .click();
+            const detail = await titles(
+              page.getByRole('table', { name: 'Item detail rows of issue line 1' }),
+            );
+            await ctx.shot(page, 'fx6-company-columns');
+            assert(!issued.includes('West%') && !issued.includes('Touch'), issued.join(' | '));
+            assert(
+              received.includes('Touch') &&
+                !received.includes('GhtWt') &&
+                !received.includes('LbrAmt'),
+              received.join(' | '),
+            );
+            assert(
+              detail.includes('Less%') && !detail.includes('Con%') && !detail.includes('Disc%'),
+              detail.join(' | '),
+            );
+            return {
+              observation: `issue ${issued.length}, receive ${received.length}, detail ${detail.length} columns`,
+              expected: { renamed: ['Purity', 'Less%'], hidden: ['West%', 'GhtWt', 'Disc%'] },
+            };
+          },
+        ),
+    ),
+  ];
+};

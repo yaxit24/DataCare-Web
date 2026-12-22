@@ -1,5 +1,6 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { Dispatch, KeyboardEvent, SetStateAction } from 'react';
+import { get } from '../lib/api';
 import type { VoucherState } from '../lib/wholesaleVoucher';
 import type { LookupRow } from './LookupPicker';
 
@@ -28,7 +29,10 @@ export function useWholesalePartyNav(
     cell?.focus();
     cell?.select();
   };
+  /** The account the lookup last marked as the walk-in (the server holds its codes). */
+  const [walkIn, setWalkIn] = useState('');
   const onPick = (row: LookupRow) => {
+    if (row.isWalkIn === true) setWalkIn(String(row.code ?? '').trim());
     // Choosing another party fills its name and mobile (TR_WH_SALE.cs:14618-14623); the party the voucher already
     // holds keeps what it stored, so a reopened bill is not renamed by passing through the box.
     const code = String(row.code ?? '');
@@ -56,9 +60,25 @@ export function useWholesalePartyNav(
     event.preventDefault();
     focusIssueLine();
   };
+  /** The party of an opened voucher; its name may be typed when the lookup marks it as the walk-in. */
   const setOldCode = (code: string) => {
     oldAcCode.current = code;
+    if (!code.trim()) return;
+    void get<LookupRow[]>(`/lookup/accounts?q=${encodeURIComponent(code.trim())}&limit=5`)
+      .then((rows) => {
+        const row = (rows ?? []).find((r) => String(r.code ?? '').trim() === code.trim());
+        if (row?.isWalkIn === true) setWalkIn(code.trim());
+      })
+      .catch(() => {});
   };
   const oldCode = () => oldAcCode.current;
-  return { issueTable, onPick, onNameKeyDown, setOldCode, oldCode };
+  /**
+   * The name of an account other than the walk-in 00045 cannot be typed (`tAcName_GotFocus`, TR_WH_SALE.cs:15740-15752);
+   * Tour Sales has its own form.
+   */
+  const nameLocked = (acCode: string): boolean => {
+    const code = acCode.trim();
+    return testId !== 'tour-sale' && !!code && code !== walkIn;
+  };
+  return { issueTable, nameLocked, onPick, onNameKeyDown, setOldCode, oldCode };
 }

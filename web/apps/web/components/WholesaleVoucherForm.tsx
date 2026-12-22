@@ -66,6 +66,8 @@ import { companyFlag, companySetting } from '../lib/companySettings';
 import { CommitCell } from './CommitCell';
 import { WholesaleSettlement } from './WholesaleSettlement';
 import { WholesalePartyBalance } from './WholesalePartyBalance';
+import { WholesaleRowInfo } from './WholesaleRowInfo';
+import { weekdayOf } from '../lib/contraKeys';
 import { BookSelect } from './BookSelect';
 import { flushSync } from 'react-dom';
 import { focusNext } from './focus';
@@ -182,6 +184,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const companyItemType = useRef<'G' | 'S'>('G');
   /** The party's own stone rates (TOUCH_MAST.AC_RATE), for the Detail panel. */
   const [partyRates, setPartyRates] = useState<Record<string, number>>({});
+  /** The grid row the cursor is on or was last on: its item and stock show over the grid. */
+  const [cursorRow, setCursorRow] = useState<{ side: Side; index: number } | null>(null);
   const rowChange = useRef(false); // B265: CO_SET.SL_ROW_CHANGE is 'Y'
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -946,6 +950,12 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         <div
           className="desk-items short"
           style={{ overflowX: 'auto', paddingBottom: 180, marginBottom: -172 }}
+          onFocusCapture={(event) => {
+            const row = (event.target as HTMLElement).closest('tr');
+            const index = row ? [...(row.parentElement?.children ?? [])].indexOf(row) : -1;
+            if (index >= 0 && (cursorRow?.side !== side || cursorRow.index !== index))
+              setCursorRow({ side, index });
+          }}
         >
           <table
             ref={side === 'issue' ? party.issueTable : undefined}
@@ -980,6 +990,17 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       </>
     );
   }
+
+  const rowInfo = (side: Side) =>
+    workflow !== 'tour-sale' && cursorRow?.side === side ? (
+      <WholesaleRowInfo
+        endpoint={cfg.endpoint}
+        line={voucher[linesKey(side)][cursorRow.index]}
+        received={side === 'receive'}
+        date={h.vchDate}
+        testId={cfg.testId}
+      />
+    ) : null;
 
   return (
     <div className="desk-form">
@@ -1026,6 +1047,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               onChange={(iso) => setHeader('vchDate', iso)}
               onAdvance={() => itemTypeRef.current?.focus()}
             />
+            {workflow === 'tour-sale' ? null : (
+              <span className="muted" data-testid={id('weekday')} style={{ fontSize: 11 }}>
+                {weekdayOf(h.vchDate)}
+              </span>
+            )}
           </div>
           <div className="field">
             <label htmlFor={id('item-type')}>Item Type</label>
@@ -1141,6 +1167,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             <input
               id={id('party-name')}
               value={h.acName}
+              readOnly={party.nameLocked(h.acCode)}
               onChange={(event) => setHeader('acName', event.target.value)}
               onKeyDown={party.onNameKeyDown}
             />
@@ -1225,6 +1252,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       <div className="panel">
         <div className="toolbar" style={{ justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0 }}>Issue</h2>
+          {rowInfo('issue')}
           <GridModeToggle
             full={fullIssue}
             setFull={setFullIssue}
@@ -1254,6 +1282,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       <div className="panel">
         <div className="toolbar" style={{ justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0 }}>Receive</h2>
+          {rowInfo('receive')}
           <GridModeToggle
             full={fullReceive}
             setFull={setFullReceive}

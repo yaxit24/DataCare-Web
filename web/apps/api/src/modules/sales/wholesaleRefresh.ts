@@ -38,13 +38,11 @@ export const WHOLESALE_REFRESH_VERSION_TABLES = [
 ] as const;
 
 /**
- * Header columns of legs the web writer does not build (rateCut.ts buildRateCutLedger "Deferred"): 07/14 silver fine on
- * a gold voucher, 53/54 interest fine (dormant, D9), 55/56 bullion tax, 57-60 silver amounts and 61-64 TDS. A voucher
+ * Header columns of legs the web writer does not build (rateCut.ts buildRateCutLedger "Deferred"): 53/54
+ * interest fine (dormant, D9), 55/56 bullion tax, 57-60 silver amounts and 61-64 TDS. A voucher
  * that carries any of them is unverified: the web has no posting to compare it with.
  */
 const NOT_BUILT = [
-  'SILVER_FINE_DR',
-  'SILVER_FINE_CR',
   'INT_FINE',
   'SL_TAX_AMT',
   'PR_TAX_AMT',
@@ -135,6 +133,8 @@ export async function deriveWholesalePostingsTx(
     'PR_KASAR_AMT',
     'KSR_FINE_DR',
     'KSR_FINE_CR',
+    'SILVER_FINE_DR',
+    'SILVER_FINE_CR',
     'SL_BILL_OS',
     'PR_BILL_OS',
     ...NOT_BUILT,
@@ -184,6 +184,8 @@ export async function deriveWholesalePostingsTx(
     prKasarAmt: num(h.PR_KASAR_AMT),
     ksrFineDr: num(h.KSR_FINE_DR),
     ksrFineCr: num(h.KSR_FINE_CR),
+    silverFineDr: num(h.SILVER_FINE_DR),
+    silverFineCr: num(h.SILVER_FINE_CR),
   };
   const accounts = await resolveBookAccounts(
     tx,
