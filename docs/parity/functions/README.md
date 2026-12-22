@@ -150,7 +150,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tax](tax.md) | 20 | 1 | 1 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 297 | 30 | 19 | 13 | 0 | 57 | 416 |
-| [Year Create](year-create.md) | 14 | 9 | 0 | 0 | 0 | 4 | 27 |
-| **Total** | 3170 | 508 | 143 | 117 | 11 | 368 | 4317 |
+| [Year Create](year-create.md) | 14 | 10 | 0 | 0 | 0 | 3 | 27 |
+| **Total** | 3170 | 509 | 143 | 117 | 11 | 367 | 4317 |
 
 <!-- totals:end -->

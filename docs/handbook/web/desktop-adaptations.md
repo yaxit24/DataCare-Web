@@ -2521,6 +2521,11 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **No backup files (YCR-018).** The desktop builds the new year's database from a backup it makes of the open one
   (`MS_YEAR.cs:1326-1332`). The web adds one year row to its one database and changes no voucher, stock or balance, so there is
   nothing to restore; Data Backup stays the way to save a copy.
+- **No year is ever cleared (YCR-017, YCR-019).** The desktop takes a data file of the target year that is already there as it
+  is, and then deletes the rows of every other year, of all companies, from about 90 tables, and all bank reconciliation
+  dates (`MS_YEAR.cs:1308-1336`, `:1403-1503`). In the web's one database that would lose those years, so it is not copied: a new
+  year adds one year row; a year that exists, also one with vouchers, keeps all its data and only its own dates are
+  written, with the Edit right.
 - **Codes and dates that cannot work (YCR-021, YCR-022).** The desktop saves an empty year code and any two dates
   (`MS_YEAR.cs:1140-1201`). Every voucher is bounded by these dates, so the web refuses an empty or longer code and a closing date
   before the opening, and fills an empty date from the code.
