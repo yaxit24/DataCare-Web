@@ -1308,7 +1308,7 @@ export const groupMaster = {
       'retry.replayed-save',
       'T13',
       'mutation',
-      "A replayed edit carries a spent version and is refused (409); a replayed new group has the same code and name, so it rewrites the same row (BtnSave_Click's code check passes on the same name) and no second row appears",
+      'The same edit sent again after a lost answer gets the first answer (web-conditions.md); a replayed new group gets its first answer too, and no second row appears',
       async (ctx) =>
         withMasters(ctx, async () => {
           await seedGroup(ctx, 'GM1', 'GM GOLD ORNAMENT');
@@ -1319,8 +1319,10 @@ export const groupMaster = {
           const first = await save(page);
           assert.equal(first.status(), 200, await first.text());
           await saved(page);
-          const replayEdit = (await page.request.fetch(first.request())).status();
-          assert.equal(replayEdit, 409);
+          const resent = await page.request.fetch(first.request());
+          const replayEdit = resent.status();
+          assert.equal(replayEdit, 200, await resent.text());
+          assert.equal(resent.headers()['idempotency-replayed'], 'true');
           await fillFields(page, { ...GOLD, code: 'GM3', name: 'GM RETRY GROUP' });
           const created = await save(page);
           assert.equal(created.status(), 201, await created.text());
@@ -1332,7 +1334,7 @@ export const groupMaster = {
           assert.equal(rows.GM3.length, 1, 'one row after the replay');
           return {
             observation: `replayed edit ${replayEdit}; replayed create ${replayCreate}; GM3 has ${rows.GM3.length} row`,
-            expected: 'the edit replay refused, one row for GM3',
+            expected: 'the edit replay answered from its receipt, one row for GM3',
             database: { rows },
             downstream: { replayEdit, replayCreate },
           };

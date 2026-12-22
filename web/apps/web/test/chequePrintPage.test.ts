@@ -25,7 +25,7 @@ describe('cheque print page wiring', () => {
     const payment = read('components/PaymentForm.tsx');
     expect(nav).toContain("label: 'Cheque Print'");
     expect(nav).toContain("href: '/txn/cheque-print'");
-    expect(nav).toContain("form: 'Cash / Bank/Payment'");
+    expect(nav).toContain("form: 'Cash / Bank/Bank Payment'");
     expect(shell).toContain('allowed.includes(it.form ?? `${g.label}/${it.label}`)');
     expect(payment).toContain('Chq Ac Name');
     expect(payment).toContain('/txn/cheque-print?payee=');

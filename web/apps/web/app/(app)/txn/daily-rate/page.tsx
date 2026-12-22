@@ -95,6 +95,8 @@ export default function DailyRatePage() {
   const [empName, setEmpName] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
   const [exists, setExists] = useState(false);
+  /** The version of the day that was read: a day someone else changed since is not overwritten. */
+  const [version, setVersion] = useState('');
   const [foreign, setForeign] = useState(false);
   const [days, setDays] = useState<Day[] | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -147,6 +149,7 @@ export default function DailyRatePage() {
       setEmpCode(r.empCode || '');
       setEmpName(r.empName || '');
       setExists(!!r.exists);
+      setVersion(r.version ?? '');
       setForeign(!!r.foreignRates);
       setRows(r.groups ?? []);
     } catch (e) {
@@ -188,6 +191,7 @@ export default function DailyRatePage() {
     setEmpName('');
     setRows([]);
     setExists(false);
+    setVersion('');
     setDays(null);
     setDate(today);
     dateInput.current?.focus();
@@ -250,6 +254,7 @@ export default function DailyRatePage() {
             }
           : {}),
         empCode: empCode.trim(),
+        ...(version ? { expectedVersion: version } : {}),
         rows: rows.map((r) => ({
           grCode: r.grCode,
           touch: r.touch,
@@ -276,7 +281,9 @@ export default function DailyRatePage() {
     if (!window.confirm('Are You Sure To Delete This Day Rate?')) return;
     setBusy(true);
     try {
-      await del(`/daily-rate?date=${encodeURIComponent(date)}`);
+      await del(
+        `/daily-rate?date=${encodeURIComponent(date)}&expectedVersion=${encodeURIComponent(version)}`,
+      );
       // MS_RATE.cs:2107: only CLEAR_DATA, no message.
       setMsg(null);
       window.dispatchEvent(new Event(DAILY_RATE_CHANGED));

@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 13 — `PARITY_TEST_PORT=55730`, `PARITY_API_PORT=55731`, `PARITY_WEB_PORT=55732`, `PARITY_TEST_PROJECT=wp-m2` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/stock/*`, their pages |
-| Closes | B18, U13 (tag), U17, U18, U21, G34, G35, B20, B33, B34, U29, B112, U110, G103, B123, B124, U227, U228, U229, U230, U231, U233, B234, U265, B250, U284 |
+| Closes | B18, U13 (tag), U17, U18, U21, G34, G35, B20, B33, B34, U29, B112, U110, G103, B123, B124, U227, U228, U229, U230, U231, U233, B234, U265, B250, U284, U300 |
 
 ## Context (read once)
 
@@ -50,6 +50,7 @@ source of truth — if they differ, the plan wins.
 |  [x] U265 | *(PR #503, 21 Dec: Vch Date Enter goes to It Type then grid ItCode (TabIndex per TR_TAG_OPBL.cs:12561-12597; Win(2) screenshot shows It Type, not Lot); Save clears to the next number and opens the print copies (:11133-11138); tag-opening cases.)* **Tag Opening / Only Tag Entry: Enter in the Date box is dead; after Save the voucher stays loaded** (final QA Q4-01, Q4-02): desktop Vch No > Vch Date > Lot > grid ItCode (TR_TAG_OPBL.cs:11928-11935); `tag-opening/page.tsx:1030-1038` renders `DesktopDateInput` without `onAdvance`. After Save the desktop clears to the next voucher and opens the Original / Duplicate / Triplicate print choice; the web keeps `Loaded #00012`. | [WIN2-QA-2 Q4-01, Q4-02](compare/findings/WIN2-QA-2.md), `Q-tagop-date-desk.png`, `Q-tagop-save-desk.png`, `Q-tagop-5-web.png` *(Win(2) round 5: PASS: Enter Vch No > Date > It Type > ItCode; after Save the next number and the Print Menu.)* | S | WP-M2 |
 |  [x] B250 | *(PR #500, 21 Dec: Tag Opening proposes the item's LBR_PRC only when the COL_MAST TAG_DETL 'Lbr%' column is shown (NextDm TR_TAG_OPBL.cs:8089-8101, :5293-5306); Lite hides it, so a gram-labour tag saves LBR_PRC 0 / G / 450 / 4500; tagOpeningWpM2.db.test.ts, tag-opening B250 case.)* **Tag Opening writes the item's Labour % into BAR_DETL.LBR_PRC on a gram-labour tag** (final QA Q4-03): desktop BAR_DETL LBR_PRC 0, LBR_TYPE G, LBR_RATE 450, LBR_AMT 4500; web LBR_PRC 8.0000 with the same type, rate and amount. Reports or re-pricing that read LBR_PRC would treat the tag as 8% rated. | [WIN2-QA-2 Q4-03](compare/findings/WIN2-QA-2.md) *(Win(2) round 5: PASS: gram-labour tag BAR_DETL LBR_PRC 0, G, 450, 4500 = desktop.)* | S | WP-M2 |
 |  [x] U284 | *(WP-W2, 21 Dec: Enter on an accepted Stock Item Code goes to `Item code row 1` (NextDm TR_TAG_OPBL.cs:12176-12236: MSG.Col = 2, MSG.Row = 1); a help pick leaves the cursor in the box (:12200). Browser `tag-opening.u284.stock-item-enter-to-grid`.)* **Only Tag Entry: Enter on an accepted Stock Item Code goes back to Voucher No** (workflow W1-03): desktop goes to grid row 1 ItCode; web loops to Voucher No. | [WIN2-WORKFLOW-1 W1-03](compare/findings/WIN2-WORKFLOW-1.md) *(Win(2) round 7: PASS.)* | S | WP-M2 |
+|  [ ] U300 | **Tag Opening / Only Tag Entry (and Wh Sales NetWt) reopen numbers without their decimals (5 / 500 for 5.000 / 500.00)** (V17-01): `TR_TAG_OPBL.cs:10473`. | [WIN2-VERIFY-11 V17-01](compare/findings/WIN2-VERIFY-11.md) | S | WP-M2 |
 
 Shared items: `U13`: only the messages of your screens.
 

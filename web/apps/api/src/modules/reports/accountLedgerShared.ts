@@ -367,11 +367,13 @@ export function acDataScope(
   // (AC_MAIN_GR < '3', BtmSchm.cs:2768-2786) and a new year's database holds that year's AC_DATA alone (MS_YEAR.cs:1403-1406),
   // so of an income or expense account only the session year counts; a party keeps its history. A row of no year
   // (legacy data) is kept, as before. The party set is read once and hashed, not tested row by row.
+  // DAY-001: that history ends with the session year. A later year is another database on the desktop, so a closed
+  // year shows its closing balances. CO_YEAR is 'yyyy-yyyy', so text order is year order.
   if (s.coYear) {
     params.push(s.coYear);
     parts.push(
       `(${alias}."CO_YEAR"=$${params.length} OR NULLIF(btrim(${alias}."CO_YEAR"),'') IS NULL` +
-        ` OR ${alias}."AC_CODE" IN (${partyAccountCodesSql(`$${coIdx}`)}))`,
+        ` OR (${alias}."CO_YEAR"<$${params.length} AND ${alias}."AC_CODE" IN (${partyAccountCodesSql(`$${coIdx}`)})))`,
     );
   }
   // DATA_TYPE: the desktop omits the filter only for type 'C' (RP_LEDR.cs:6408). Otherwise filter exactly.

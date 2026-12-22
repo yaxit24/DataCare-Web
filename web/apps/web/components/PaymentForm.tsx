@@ -1,5 +1,5 @@
 'use client';
-import { cashGridTotals, toIsoDate } from '@datacare/core';
+import { cashBankForms, cashGridTotals, toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from './ActionBar';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -30,7 +30,7 @@ import { renumberNotice } from '../lib/voucherRenumber';
 import { ContraClockBoxes } from './ContraClock';
 import { ContraStepButtons } from './ContraStepButtons';
 import { useCashBankPrint } from '../lib/cashBankPrint';
-import { useCashBankDelete } from '../lib/cashBankDelete';
+import { useVoucherDelete } from '../lib/cashBankDelete';
 import { useCashBankEntryState } from '../lib/cashBankEntryState';
 import { useNextVoucherNo } from '../lib/cashBankNextNumber';
 import { useVoucherNoBox } from '../lib/voucherNoBox';
@@ -145,7 +145,12 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   } | null>(null);
   const [f1, setF1] = useState<CashBankF1Row[] | null>(null);
   // G101: TR_CASH prints the voucher straight after every save (TR_CASH.cs:3098-3104); the print shows in the page.
-  const print = useCashBankPrint(kind);
+  const selectedMain = String(books.find((b) => b.CO_BOOK === coBook)?.MAIN_BOOK ?? '')
+    .trim()
+    .toUpperCase();
+  // The right of the open menu: Cash Received, Bank Received, Cash Payment or Bank Payment (TR_CASH.cs:2378).
+  const menuForm = cashBankForms(kind, selectedMain, mode)[0]!;
+  const print = useCashBankPrint(kind, menuForm);
   const settings = useCompanySettings();
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -178,7 +183,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   // Lock Date, and the voucher's own USER_DELETE = 'Y' (DISPLAY_DATA's UsDelete, :2765) that stands in for the right.
   const [lockDate, setLockDate] = useState('');
   const [userDelete, setUserDelete] = useState(false);
-  const deletion = useCashBankDelete(kind, ep, coBook);
+  const deletion = useVoucherDelete(menuForm, ep, coBook);
   // tHdVchNo, the voucher's hidden number, which a double click on the title shows (TR_CASH.cs:3626-3628).
   const [hiddenNo, setHiddenNo] = useState('');
   const [showHidden, setShowHidden] = useState(false);
@@ -466,9 +471,6 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   // B106: the desktop menu opens its own CASH/BANK book (MDI_FORM.cs:8052-8099) and posts to its slot 1
   // (Ac_Ledr.cs:565-610). A configured desktop book is chosen before the web's generic RECEIPT/PAYMENT book, and
   // only the generic book asks which bank account the money moves through.
-  const selectedMain = String(books.find((b) => b.CO_BOOK === coBook)?.MAIN_BOOK ?? '')
-    .trim()
-    .toUpperCase();
   const desktopBook = !['', 'RECEIPT', 'PAYMENT'].includes(selectedMain);
   const bankNeeded = mode !== 'cash' && !desktopBook;
   // One party in the bank layout: Chq No, Clearing Dt, Charges and the Chq Ac Name and Bank Name boxes (TR_CASH.cs:1754-1772).
@@ -545,7 +547,9 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         <CashBankBookBalance book={entry.book} />
       </div>
       <RateTicker />
-      {!multi && <PartyBalance acCode={partyAc} />}
+      {!multi && (
+        <PartyBalance acCode={partyAc} date={vchDate} time={loadedVch ? entry.time : ''} />
+      )}
       <form className="panel" onSubmit={submit} onKeyDown={formKey}>
         <div className="row">
           <div className="field">

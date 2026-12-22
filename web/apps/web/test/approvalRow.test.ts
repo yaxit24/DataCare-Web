@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { approvalDiscountAmount, blankApprovalLine } from '../components/ApprovalGrid';
+import {
+  approvalDiscountAmount,
+  approvalLineFromApi,
+  approvalLineInput,
+  blankApprovalLine,
+  lineFromTag,
+  type ApprovalLine,
+} from '../components/ApprovalGrid';
 import { DEFAULT_APPROVAL_ROW_SETTINGS, workApprovalRow } from '../lib/approvalRow';
+import { applyApprovalStones } from '../lib/approvalStones';
 
 /**
  * Approval Isu row arithmetic (B215). Expected values come from the desktop, TR_APR_ISU.cs CommPassTotal
@@ -69,5 +77,84 @@ describe('approvalDiscountAmount', () => {
   });
   it('discounts the labour amount when Mrp is 0 (:3936-3941)', () => {
     expect(approvalDiscountAmount({ ...base, discountPct: '10', labourAmount: '500' })).toBe(50);
+  });
+});
+
+/**
+ * V17-02: KrNwt = GrWt - the karigar less weight, which is a cell of its own (col 43; NextDm TR_APR_ISU.cs:3975,
+ * :4071-4078, :2973-2974, :5121), never the old gross less the old KrNwt.
+ */
+describe('the karigar weight of an approval row', () => {
+  const gross = (line: ApprovalLine, grossWt: string) =>
+    workApprovalRow({ ...line, grossWt }, line, DEFAULT_APPROVAL_ROW_SETTINGS);
+  /** fillTag of the grid: the tag's cells, its stones, then CommPassTotal. */
+  const picked = (value: Record<string, unknown>, stones: Array<Record<string, string>> = []) => {
+    const filled = lineFromTag(blankApprovalLine(), value);
+    return workApprovalRow(
+      applyApprovalStones(filled, stones),
+      filled,
+      DEFAULT_APPROVAL_ROW_SETTINGS,
+    );
+  };
+
+  it('a loose piece that comes with KrNwt 0: 5 g changed to 6 g gives 6.000, not 1.000', () => {
+    const loose = picked({ code: 'N', IT_CODE: 'ORG', ITM_GWT: 5, ITM_NWT: 5, KR_NET_WT: 0 });
+    expect(gross(loose, '6')).toMatchObject({ karigarNetWt: '6', karigarFine: '6' });
+  });
+
+  it('a row typed by hand has its gross as KrNwt and KrFine', () => {
+    const typed = { ...blankApprovalLine(), itCode: 'ORG' };
+    expect(gross(typed, '6')).toMatchObject({ karigarNetWt: '6', karigarFine: '6' });
+  });
+
+  it('a partial return of 4 g gives 4.000 whatever KrNwt the issue saved', () => {
+    for (const karigarNetWt of [0, 1, 6]) {
+      const issue = approvalLineFromApi({ itCode: 'ORG', grossWt: 6, netWt: 6, karigarNetWt });
+      expect(gross(issue, '4')).toMatchObject({ karigarNetWt: '4', karigarFine: '4' });
+    }
+  });
+
+  it('a tag with KR_OTH_WT 0.250 keeps it: 5.000 gives 4.750, 6.000 gives 5.750 and its fine', () => {
+    const tag = picked({
+      code: 'T1',
+      IT_CODE: 'GR22',
+      ITM_GWT: 5,
+      ITM_NWT: 5,
+      KR_NET_WT: 4.75,
+      KR_OTH_WT: 0.25,
+      KR_TOUCH: 92,
+    });
+    expect(tag).toMatchObject({ karigarNetWt: '4.75', karigarFine: '4.37' });
+    // 5.750 x 92 / 100 = 5.290.
+    expect(gross(tag, '6')).toMatchObject({ karigarNetWt: '5.75', karigarFine: '5.29' });
+  });
+
+  it('karigar stones become the less weight, over the one of the tag (:7018-7022)', () => {
+    const tag = picked(
+      { code: 'T2', IT_CODE: 'GR22', ITM_GWT: 10, ITM_NWT: 9.7, KR_NET_WT: 0, KR_OTH_WT: 0.25 },
+      [{ itCode: 'DIA01', conWt: '0.3', karigarConWt: '0.2' }],
+    );
+    expect(tag).toMatchObject({ karigarNetWt: '9.8', karigarFine: '9.8' });
+    expect(gross(tag, '11')).toMatchObject({ karigarNetWt: '10.8', karigarFine: '10.8' });
+  });
+
+  it('a reopened row has only its stones to take off: the cell is not saved (:5871-5961)', () => {
+    const saved = { itCode: 'GR22', tagNo: 'T1', grossWt: 5, netWt: 5, karigarNetWt: 4.75 };
+    expect(gross(approvalLineFromApi(saved), '6').karigarNetWt).toBe('6');
+    const withStones = approvalLineFromApi({ ...saved, stones: [{ karigarConWt: 0.25 }] });
+    expect(gross(withStones, '6').karigarNetWt).toBe('5.75');
+    expect(approvalLineInput(withStones)).not.toHaveProperty('karigarLessWt');
+  });
+
+  it('a KrNwt that is 0 and does not move leaves the karigar fine of the row', () => {
+    const line = {
+      ...blankApprovalLine(),
+      grossWt: '5',
+      netWt: '5',
+      karigarTouch: '92',
+      karigarFine: '4.6',
+    };
+    const priced = workApprovalRow({ ...line, rate: '100' }, line, DEFAULT_APPROVAL_ROW_SETTINGS);
+    expect(priced.karigarFine).toBe('4.6');
   });
 });

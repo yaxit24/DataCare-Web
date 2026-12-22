@@ -21,6 +21,7 @@ export function CodeBox({
   maxLength,
   onChange,
   onKnown,
+  onF1,
   blankIsKnown = false,
 }: {
   id: string;
@@ -32,6 +33,8 @@ export function CodeBox({
   onChange: (code: string) => void;
   /** Runs after Enter on a known code (and on a blank one when `blankIsKnown`). */
   onKnown?: () => void;
+  /** F1 in the box, where the desktop form has one. */
+  onF1?: () => void;
   /** tAcCode_KeyDown treats a blank box like a known code (it runs the Item summary). */
   blankIsKnown?: boolean;
 }) {
@@ -88,6 +91,12 @@ export function CodeBox({
           onChange(e.target.value.toUpperCase());
         }}
         onKeyDown={(e) => {
+          if (e.key === 'F1' && onF1) {
+            e.preventDefault();
+            e.stopPropagation();
+            onF1();
+            return;
+          }
           if (e.key !== 'Enter') return;
           e.preventDefault();
           void enter();

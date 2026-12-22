@@ -2110,6 +2110,10 @@ export const wholesaleSale = {
         const before = await writeSet(ctx, vchNo);
         await load(page, vchNo);
         await value(page, 'TagNo Issue line 1', t.tag);
+        // V17-01: DISPLAY_DATA writes the weights as "0.000" and the purity as "0.00" (NextDm TR_WH_SALE.cs:12445-12463).
+        await value(page, 'GrWt Issue line 1', '10.000');
+        await value(page, 'NetWt Issue line 1', '10.000');
+        await value(page, 'Touch Issue line 1', '91.60');
         await text(page, 'wholesale-sale-received-os', '9500.00');
         const response = await save(page);
         assert.equal(response.status(), 200, await response.text());
@@ -3240,8 +3244,9 @@ export const wholesaleSale = {
         );
         assert.deepEqual(line, { oth: 0.5, nwt: 4.5, amt: 1263 });
         await load(page, vchNo);
-        await value(page, 'OthWt Issue line 1', '0.5');
-        await value(page, 'NetWt Issue line 1', '4.5');
+        // V17-01: the desktop reopens the weights as "0.000" (DISPLAY_DATA, NextDm TR_WH_SALE.cs:12445-12463).
+        await value(page, 'OthWt Issue line 1', '0.500');
+        await value(page, 'NetWt Issue line 1', '4.500');
         return {
           observation: 'line OthWt 0.5, NetWt 4.5, OthAmt 1263 stored and shown',
           expected: line,

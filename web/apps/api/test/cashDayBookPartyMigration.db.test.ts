@@ -3,6 +3,8 @@ import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { postPayment, postReceipt } from '../src/modules/finance/cashBank.js';
+import { cashBankReport } from '../src/modules/reports/cashBankReport.js';
+import { cashBankPrintData } from '../src/modules/reports/cashBankPrintData.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
@@ -45,6 +47,15 @@ const preflight = /DO \$preflight\$[\s\S]*?\n\$preflight\$;/.exec(sql)![0].repla
       `SELECT to_jsonb(r) j FROM "ROJ_MEL_DATA" r WHERE tenant_id=$1 ORDER BY "CO_BOOK","LEDR_KEY"`,
       tenantId,
     );
+
+  const reports = async () => {
+    const scope = { tenantId, coCode: '01', lcCode: '01', coYear: YEAR };
+    const period = { fromDate: DAY, toDate: DAY };
+    return [
+      await cashBankReport(runtime, scope as any, { ...period, partyCode: 'CASH' } as any),
+      await cashBankPrintData(runtime, scope as any, { ...period, partyCode: 'CASH' } as any),
+    ] as any[];
+  };
 
   beforeAll(async () => {
     assertIsolatedTestDatabase();
@@ -90,6 +101,8 @@ const preflight = /DO \$preflight\$[\s\S]*?\n\$preflight\$;/.exec(sql)![0].repla
 
   it('turns the two old cash rows into what a save writes now, and nothing else', async () => {
     const wanted = await dayBook();
+    const shown = await reports();
+    expect(shown[0]!.rows.length).toBeGreaterThan(0);
     // 3 rows for each cash voucher, 4 for each bank voucher.
     expect(wanted).toHaveLength(14);
     expect(await run()).toBe(0);
@@ -100,6 +113,9 @@ const preflight = /DO \$preflight\$[\s\S]*?\n\$preflight\$;/.exec(sql)![0].repla
       tenantId,
     );
     expect(old).toBe(2);
+    // Older desktop builds stored the rows this way too, so an imported shop brings them: the Cash Bank report, its zoom
+    // keys and its print read AC_DATA and the voucher, never these two codes.
+    expect(await reports()).toEqual(shown);
     expect(await run()).toBe(2);
     expect(await dayBook()).toEqual(wanted);
     expect(await run()).toBe(0);

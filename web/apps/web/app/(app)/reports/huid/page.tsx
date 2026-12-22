@@ -73,6 +73,7 @@ export default function HuidReportPage() {
       else if (!(e instanceof ApiError && e.status === 404)) setZoomError('failed');
     }
   };
+  const { sort, sortBy } = report;
   const { filters, setFilters, result, error, status, run, searchAgain, print, excel, cancel } =
     report;
   const fromDate = useRef<DesktopDateInputHandle>(null);
@@ -335,7 +336,7 @@ export default function HuidReportPage() {
         )}
 
         <div className="panel" style={{ marginTop: 8, overflow: 'auto' }}>
-          <HuidGrid ref={grid} result={result} onOpen={zoom} />
+          <HuidGrid ref={grid} result={result} onOpen={zoom} sort={sort} onSort={sortBy} />
         </div>
 
         <div className="row" style={{ marginTop: 8 }}>

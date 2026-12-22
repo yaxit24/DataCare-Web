@@ -77,11 +77,10 @@ export function workApprovalRow(
 
   // Net = Gr - Ls when Gross changed (:3955-3992) or both are set (:3993-4000).
   if (grossChanged || (less !== 0 && gross !== 0)) line.netWt = text(gross - less, 3);
-  // KrNwt = GrWt - KrLs (:3979); KrLs is what the tag already took off the karigar weight.
-  if (grossChanged && !isBlank(next.karigarNetWt)) {
-    const krLess = isBlank(previous.grossWt) ? 0 : n(previous.grossWt) - n(previous.karigarNetWt);
-    line.karigarNetWt = text(gross - krLess, 3);
-  }
+  // KrNwt = GrWt - the karigar less weight, a cell of its own (col 43): when Gross changed (:3975) or both are set
+  // (:4071-4078). It is never what the row's KrNwt lacks to the gross: a loose piece can come with KrNwt 0.
+  const krLess = n(line.karigarLessWt);
+  if (grossChanged || (krLess !== 0 && gross !== 0)) line.karigarNetWt = text(gross - krLess, 3);
 
   const net = n(line.netWt);
   const ght = n(line.ghtWt);
@@ -93,12 +92,14 @@ export function workApprovalRow(
     n(line.westPct) !== n(previous.westPct);
   if (purity === 0 || fineInputsChanged || isBlank(line.fineWt))
     line.fineWt = text(purity === 0 ? net + ght : net !== 0 ? ((net + ght) * purity) / 100 : 0, 3);
-  // KrFine (:4100-4159).
-  if (!isBlank(line.karigarNetWt)) {
-    const krPurity = n(line.karigarTouch) + n(line.karigarWestPct);
-    const krNet = n(line.karigarNetWt);
-    line.karigarFine = text(krPurity !== 0 ? (krNet * krPurity) / 100 : krNet, 3);
-  }
+  // KrFine (:4082-4159): KrNwt by the karigar's purity, KrNwt itself without one; a KrNwt of 0 that did not move
+  // leaves the figure of the row.
+  const krPurity = n(line.karigarTouch) + n(line.karigarWestPct);
+  const krNet = n(line.karigarNetWt);
+  if (krPurity === 0) {
+    if (krNet !== n(line.karigarFine)) line.karigarFine = text(krNet, 3);
+  } else if (krNet !== 0) line.karigarFine = text((krNet * krPurity) / 100, 3);
+  else if (n(previous.karigarNetWt) !== 0) line.karigarFine = '0';
 
   // ItAmt by RATE_TYPE (:4163-4196), only for a row with Rate and Fine: P pieces, 1 per 10 g, K per kg, anything else per gram; Math.Round(x, 0).
   const rate = n(line.rate);

@@ -8,8 +8,21 @@ export interface TagStockColumn {
   total?: boolean;
 }
 export type TagStockRow = Record<string, string | number | null> & { tagNo?: string };
-/** The two data checks of the difference panel (RP_TAG.cs:10169 Zero Tag Id, :3154 Tag Less 2 Time). */
-export type TagStockCheckKind = 'zero-tag-id' | 'tag-less-twice';
+/** The data checks of the difference panel (RP_TAG.cs:2827-2941). */
+export type TagStockCheckKind =
+  | 'zero-tag-id'
+  | 'tag-less-twice'
+  | 'tag-id-diff'
+  | 'wt-diff'
+  | 'item-diff'
+  | 'pcs-diff'
+  | 'duplicate'
+  | 'tag-not-in-detail';
+/** What Adjust, or F1 in TagNo, changed; `left` names the tags whose right entry is not known. */
+export interface TagStockAdjusted {
+  changed: Array<{ tagNo: string; book: string; vchNo: string }>;
+  left: Array<{ tagNo: string; book: string; vchNo: string; reason: string }>;
+}
 export interface TagStockCheck {
   check: TagStockCheckKind;
   columns: TagStockColumn[];

@@ -1,5 +1,6 @@
 import { formatDesktopDate, toIsoDate } from '@datacare/core';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
+import { versionOf, VoucherVersionConflictError } from '../vouchers/version.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { esc, money } from '../documents/docChrome.js';
 
@@ -57,6 +58,8 @@ export interface DailyRateInput {
   /** The signed-in user; kept only for a new day (CLEAR_DATA sets MainUser, DISPLAY_DATA reloads it). */
   mainUser?: string;
   rows: DailyRateRowInput[];
+  /** The version the day was read with; absent from an older page. */
+  expectedVersion?: string;
 }
 
 type Group = {
@@ -134,6 +137,16 @@ async function savedDayTx(tx: any, s: Complete, date: string): Promise<Array<Rec
   );
 }
 
+/** Saves and deletes of one location's day run one after the other. */
+const dayLockKey = (s: Complete, lcCode: string, date: string): string =>
+  `daily-rate|${s.tenantId}|${s.coCode}|${lcCode}|${date}`;
+
+/** Under the day's lock: refuse a save or a delete of a day whose rates changed since they were read. */
+function assertOpenedVersion(saved: unknown[], expectedVersion: string | undefined): void {
+  if (expectedVersion !== undefined && versionOf({ saved }) !== expectedVersion)
+    throw new VoucherVersionConflictError('daily rate');
+}
+
 export async function getDailyRate(prisma: any, scope: DailyRateScope, rawDate: string) {
   const s = complete(scope);
   const date = isoDay(rawDate);
@@ -158,6 +171,8 @@ export async function getDailyRate(prisma: any, scope: DailyRateScope, rawDate: 
     return {
       date,
       exists: saved.length > 0,
+      /** Sent back as `expectedVersion` by the save and the delete. */
+      version: versionOf({ saved }),
       goldRate: Number(head?.gold ?? 0),
       silverRate: Number(head?.silver ?? 0),
       prGoldRate: Number(head?.prgold ?? 0),
@@ -309,13 +324,12 @@ export async function saveDailyRate(prisma: any, input: DailyRateInput) {
   const empCode = text(input.empCode);
   return withTxBudget(prisma, s.tenantId, 'voucher', async (tx: any) => {
     // The desktop deletes the day and inserts it again with no lock, so a second operator saving the same new day hits
-    // the RATE_MAST primary key. Saves of one day run one after the other instead; the last writer's rates stay.
+    // the RATE_MAST primary key. Saves of one day run one after the other instead; a save of a day
+    // that changed after it was read is refused below (expectedVersion).
     // A location-00 save may also replace every other location's copy of the day, so it takes the locks of all of
     // those days too, in one sorted order, which keeps it from deadlocking with a local save of any of them.
     const otherLocations = s.lcCode === '00' ? await otherLocationCodesTx(tx, s) : [];
-    const lockKeys = [s.lcCode, ...otherLocations]
-      .map((lc) => `daily-rate|${s.tenantId}|${s.coCode}|${lc}|${date}`)
-      .sort();
+    const lockKeys = [s.lcCode, ...otherLocations].map((lc) => dayLockKey(s, lc, date)).sort();
     for (const key of lockKeys)
       await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', key);
     const groups = await gridGroupsTx(tx, s);
@@ -333,6 +347,7 @@ export async function saveDailyRate(prisma: any, input: DailyRateInput) {
       if (!found.length) throw new DailyRateValidationError(`employee not found: ${empCode}`);
     }
     const saved = await savedDayTx(tx, s, date);
+    assertOpenedVersion(saved, input.expectedVersion);
     const mainUser = text(saved[0]?.mainuser) || text(input.mainUser) || null;
     await tx.$executeRawUnsafe(
       `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "VCH_DATE"=$5::date`,
@@ -398,10 +413,21 @@ export async function saveDailyRate(prisma: any, input: DailyRateInput) {
 }
 
 /** BtnDelete_Click (MS_RATE.cs:2095-2109): CO_CODE, LC_CODE and VCH_DATE. */
-export async function deleteDailyRate(prisma: any, scope: DailyRateScope, rawDate: string) {
+export async function deleteDailyRate(
+  prisma: any,
+  scope: DailyRateScope,
+  rawDate: string,
+  expectedVersion?: string,
+) {
   const s = complete(scope);
   const date = isoDay(rawDate);
   return withTxBudget(prisma, s.tenantId, 'voucher', async (tx: any) => {
+    await tx.$executeRawUnsafe(
+      'SELECT pg_advisory_xact_lock(hashtext($1))',
+      dayLockKey(s, s.lcCode, date),
+    );
+    if (expectedVersion !== undefined)
+      assertOpenedVersion(await savedDayTx(tx, s, date), expectedVersion);
     const deleted: number = await tx.$executeRawUnsafe(
       `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "VCH_DATE"=$4::date`,
       s.tenantId,

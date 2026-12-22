@@ -20,9 +20,9 @@ const REPORT_FORM_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = 
     ],
   ],
   [
-    // Zero Tag Id and Tag Less 2 Time, the two data checks of the form's difference panel (RP_TAG.cs:10169, :3154).
+    // The data checks of the form's difference panel and its repairs (RP_TAG.cs:9746-10185, :10669-10692).
     'Reports/Tag-Stock Report',
-    ['GET /reports/tag-stock/checks'],
+    ['GET /reports/tag-stock/checks', 'POST /reports/tag-stock/adjust'],
   ],
 ];
 

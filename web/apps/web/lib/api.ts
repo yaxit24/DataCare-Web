@@ -3,23 +3,37 @@
 import {
   createPageContextGuard,
   pageContextHeaders,
+  parseBrowserSessionContext,
   PageContextError,
   type PageContextTicket,
 } from './pageContext';
 import { notifyDataChanged } from './dataChanged';
+import { createOpenedVersions } from './openedVersions';
+import { noAnswerMessage, withPlainMessage, type FailedRequest } from './plainErrors';
+import { createSaveLedger, guardedAddress, SaveUnderWayError } from './saveCommand';
+import { oneRefreshAtATime } from './refreshLock';
 export { PageContextError } from './pageContext';
 export type { BrowserSessionContext, PageContextState, PageContextTicket } from './pageContext';
 
 export type Json = Record<string, any>;
+
+/** Refusals whose `message` is the text to show everywhere, also where a screen shows only the error's own text. */
+const PLAIN = [
+  'company-busy',
+  'transaction-timeout',
+  'no-answer',
+  'server-error',
+  'save-under-way',
+  'sign-in-elsewhere',
+  'idempotency-key-reused',
+];
 
 export class ApiError extends Error {
   status: number;
   body: any;
   constructor(message: string, status: number, body: any) {
     super(
-      ['company-busy', 'transaction-timeout'].includes(body?.error) &&
-        typeof body?.message === 'string' &&
-        body.message.trim()
+      PLAIN.includes(body?.error) && typeof body?.message === 'string' && body.message.trim()
         ? body.message
         : message,
     );
@@ -40,8 +54,79 @@ export const assertPageContextTicket = page.assertCurrent;
 /** Call only when the operator explicitly navigates away/discards the old page. */
 export const resetPageContextForNavigation = page.resetForNavigation;
 
+/** Who works on this page, from its own `/me`: a new sign-in continues the page only for the same one. */
+let worker: string | null = null;
+const workerOf = (me: any): string | null =>
+  typeof me?.user === 'string' && typeof me?.tenantKey === 'string'
+    ? JSON.stringify([me.tenantKey, me.user, me.dataType ?? ''])
+    : null;
+/** The ticket that replaced an older one after a new sign-in, so a request sent with the old one can go again. */
+let continued: { from: number; to: PageContextTicket } | null = null;
+let continuing: { from: number; done: Promise<PageContextTicket | null> } | null = null;
+
+const signInElsewhere = () =>
+  new ApiError('sign-in-elsewhere', 409, {
+    error: 'sign-in-elsewhere',
+    message:
+      'You are signed in again, but for another company, year or user. Nothing was saved. Choose the same company and year in the other tab, then press Save again here.',
+  });
+
+/**
+ * The login ended while a voucher was being entered, and the user signed in again in another tab. The server now refuses
+ * this page's old session; when the new one belongs to the same user, company, location, year and data type, the page goes
+ * on with it and the entry can be saved. Null when the page's context really changed (it is frozen, as before).
+ */
+async function continueAfterSignIn(ticket: PageContextTicket): Promise<PageContextTicket | null> {
+  const old = ticket.context;
+  if (!old || !worker) return null;
+  if (continuing?.from === ticket.revision) return continuing.done;
+  const done = (async () => {
+    const readMe = () => fetch('/api/me', { credentials: 'include' });
+    let response = await readMe();
+    if (response.status === 401) {
+      await oneRefreshAtATime(() =>
+        fetch('/api/auth/refresh', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+        }),
+      );
+      response = await readMe();
+    }
+    if (!response.ok) return null;
+    const me = await readBody(response);
+    page.assertCurrent(ticket);
+    const next = parseBrowserSessionContext(me?.context);
+    // The same session with another epoch is a company change made in another tab: the page stays frozen.
+    if (!next || next.sessionId === old.sessionId) return null;
+    if (
+      workerOf(me) !== worker ||
+      next.coCode !== old.coCode ||
+      next.lcCode !== old.lcCode ||
+      next.coYear !== old.coYear
+    )
+      throw signInElsewhere();
+    page.continueWith(ticket, next);
+    const to = page.capture();
+    continued = { from: ticket.revision, to };
+    return to;
+  })();
+  const flight = { from: ticket.revision, done };
+  continuing = flight;
+  const finish = () => {
+    if (continuing === flight) continuing = null;
+  };
+  void done.then(finish, finish);
+  return done;
+}
+
 interface RefreshResult {
   ok: boolean;
+  /** The refresh itself had no answer: the user is not signed out, the line is down. */
+  noAnswer?: boolean;
+  /** The page went on with a new sign-in's session. */
+  continuedTicket?: PageContextTicket;
   /** Only unbound /me bootstrap can use a newly established ticket. */
   bootstrapTicket?: PageContextTicket;
 }
@@ -93,24 +178,30 @@ async function refreshAccess(ticket: PageContextTicket): Promise<RefreshResult> 
   if (refreshInFlight?.ticket.revision === ticket.revision) return refreshInFlight.promise;
   const promise = (async (): Promise<RefreshResult> => {
     try {
-      const response = await fetch('/api/auth/refresh', {
-        method: 'POST',
-        credentials: 'include',
-        headers: headersFor({}, ticket),
-        body: '{}',
-      });
+      const response = await oneRefreshAtATime(() =>
+        fetch('/api/auth/refresh', {
+          method: 'POST',
+          credentials: 'include',
+          headers: headersFor({}, ticket),
+          body: '{}',
+        }),
+      );
       const body = await readBody(response);
       page.assertCurrent(ticket);
       if (!response.ok) {
-        if (response.status === 409 && body?.error === 'context-stale') page.reject(ticket);
+        if (response.status === 409 && body?.error === 'context-stale') {
+          const next = await continueAfterSignIn(ticket);
+          if (next) return { ok: true, continuedTicket: next };
+          page.reject(ticket);
+        }
         return { ok: false };
       }
       const next = observeContext(body);
       return { ok: true, ...(ticket.context === null ? { bootstrapTicket: next } : {}) };
     } catch (error) {
-      if (error instanceof PageContextError) throw error;
+      if (error instanceof PageContextError || error instanceof ApiError) throw error;
       page.assertCurrent(ticket);
-      return { ok: false };
+      return { ok: false, noAnswer: true };
     }
   })();
   const flight = { ticket, promise };
@@ -128,6 +219,8 @@ async function call<T = any>(
   retry = true,
   captured?: PageContextTicket | null,
 ): Promise<T> {
+  const method = (opts.method ?? 'GET').toUpperCase();
+  const request: FailedRequest = { method, guarded: guardedAddress(method, path) !== null };
   const ticket =
     captured === undefined ? (isExplicitAuthControl(path) ? null : page.capture()) : captured;
   if (ticket) page.assertCurrent(ticket);
@@ -142,11 +235,17 @@ async function call<T = any>(
     body = await readBody(res);
   } catch (error) {
     if (ticket) page.assertCurrent(ticket);
-    throw error;
+    throw noAnswer(request);
   }
+  const stale = ticket && res.status === 409 && body?.error === 'context-stale';
+  if (stale && continued?.from === ticket.revision) return call<T>(path, opts, retry, continued.to);
   if (ticket) page.assertCurrent(ticket);
   if (!res.ok) {
-    if (ticket && res.status === 409 && body?.error === 'context-stale') page.reject(ticket);
+    if (stale) {
+      const next = await continueAfterSignIn(ticket);
+      if (next) return call<T>(path, opts, retry, next);
+      page.reject(ticket);
+    }
     const refreshable =
       retry &&
       ticket !== null &&
@@ -154,6 +253,8 @@ async function call<T = any>(
       !['/auth/login', '/auth/refresh', '/auth/logout'].includes(routeOf(path) ?? '');
     if (refreshable && ticket) {
       const refreshed = await refreshAccess(ticket);
+      if (refreshed.continuedTicket) return call<T>(path, opts, false, refreshed.continuedTicket);
+      if (refreshed.noAnswer) throw noAnswer(request);
       if (refreshed.ok) {
         // The only new-identity retry is a still-unbound, read-only /me bootstrap.
         // Other requests retain their original ticket and exact body bytes.
@@ -165,13 +266,64 @@ async function call<T = any>(
         return call<T>(path, opts, false, next);
       }
     }
-    throw new ApiError(body?.error || res.statusText, res.status, body);
+    const told =
+      isExplicitAuthControl(path) && res.status < 500
+        ? body
+        : withPlainMessage(res.status, body, request);
+    throw new ApiError(told?.error || res.statusText, res.status, told);
   }
+  if (ticket && routeOf(path) === '/me') worker = workerOf(body) ?? worker;
   if (ticket && ['/me', '/auth/refresh'].includes(routeOf(path) ?? '')) observeContext(body);
   // U30: a successful write tells the read-only displays (the party balance banner) to read again.
-  if ((opts.method ?? 'GET').toUpperCase() !== 'GET') notifyDataChanged();
+  if (method !== 'GET') notifyDataChanged();
+  else openedVersions.opened(path, body);
   // /context/select is an intentional transition; its caller owns explicit navigation.
   return body as T;
+}
+
+/** Status 503, as every other answer that leaves the outcome open. */
+const noAnswer = (request: FailedRequest) =>
+  new ApiError('no-answer', 503, { error: 'no-answer', message: noAnswerMessage(request) });
+
+const openedVersions = createOpenedVersions();
+const saves = createSaveLedger();
+/** The operator left the screen: its unfinished Saves are over, a new screen starts with new keys. */
+export const leaveSaves = () => saves.reset();
+
+/** Every write: a guarded one carries its key, waits for its own first press, and is sent again under the same key. */
+function write<T>(method: string, path: string, body?: Json, pageKey?: string): Promise<T> {
+  const sent = method === 'POST' ? body : openedVersions.bodyFor(path, body);
+  const text = JSON.stringify(sent ?? {});
+  const send = (key?: string) =>
+    call<T>(path, {
+      method,
+      body: text,
+      ...(key === undefined ? {} : { headers: { 'idempotency-key': key } }),
+    });
+  const address = guardedAddress(method, path);
+  if (!address) return send(pageKey);
+  return saves
+    .run<T>(
+      address,
+      `${path}\n${text}`,
+      send,
+      (error) => error instanceof ApiError && error.body?.error === 'idempotency-key-reused',
+      pageKey,
+    )
+    .then(
+      (answer) => {
+        openedVersions.written(path, sent);
+        return answer;
+      },
+      (error: unknown) => {
+        if (error instanceof SaveUnderWayError)
+          throw new ApiError('save-under-way', 409, {
+            error: 'save-under-way',
+            message: error.message,
+          });
+        throw error;
+      },
+    );
 }
 
 export const get = <T = any>(p: string) => call<T>(p);
@@ -190,22 +342,15 @@ export async function loadPageSession<T = any>(): Promise<T> {
   }
 }
 
-export const post = <T = any>(p: string, b?: Json) =>
-  call<T>(p, { method: 'POST', body: JSON.stringify(b ?? {}) });
+export const post = <T = any>(p: string, b?: Json) => write<T>('POST', p, b);
 /**
  * A voucher create carrying the draft's Idempotency-Key (lib/idempotencyKey.ts). The token-refresh retry above
  * resends the same headers, so it cannot post twice either.
  */
 export const postCommand = <T = any>(p: string, b: Json, idempotencyKey: string) =>
-  call<T>(p, {
-    method: 'POST',
-    body: JSON.stringify(b),
-    headers: { 'idempotency-key': idempotencyKey },
-  });
-export const put = <T = any>(p: string, b?: Json) =>
-  call<T>(p, { method: 'PUT', body: JSON.stringify(b ?? {}) });
-export const del = <T = any>(p: string, b?: Json) =>
-  call<T>(p, { method: 'DELETE', body: JSON.stringify(b ?? {}) });
+  write<T>('POST', p, b, idempotencyKey);
+export const put = <T = any>(p: string, b?: Json) => write<T>('PUT', p, b);
+export const del = <T = any>(p: string, b?: Json) => write<T>('DELETE', p, b);
 
 /** A context-safe binary response and its server-suggested, path-safe filename. */
 export interface BinaryDownload {

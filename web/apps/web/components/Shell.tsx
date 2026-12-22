@@ -10,6 +10,7 @@ import { editionNav, navItemForm } from '../lib/editionNav';
 import { get, post } from '../lib/api';
 import type { BrowserSessionContext } from '../lib/pageContext';
 import { routeAvailability, type EditionCode, type RoundingFlagValues } from '@datacare/core';
+import { clearUnsavedEntry } from '../lib/unsavedEntry';
 import { useOperationLease } from './useOperationLease';
 import {
   createPendingContextSelection,
@@ -200,6 +201,7 @@ export default function Shell({
       setPending(saved);
       await submitPendingContextSelection(saved, { isCurrent });
       if (!isCurrent()) return;
+      clearUnsavedEntry();
       window.location.reload();
     } catch (error) {
       if (!isCurrent()) return;
@@ -218,7 +220,10 @@ export default function Shell({
     operationBusy.current = true;
     setSwitching(true);
     await post('/auth/logout').catch(() => {});
-    if (isCurrent()) window.location.assign('/login');
+    if (isCurrent()) {
+      clearUnsavedEntry();
+      window.location.assign('/login');
+    }
   }
 
   return (
@@ -385,7 +390,8 @@ export default function Shell({
                         'Company selection will close this page. Copy any unsaved work first. Continue?',
                       )
                     )
-                      window.location.assign('/select');
+                      clearUnsavedEntry();
+                    window.location.assign('/select');
                   }}
                 >
                   Check company change

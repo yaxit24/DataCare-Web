@@ -345,6 +345,8 @@ export const outputCases = [
       await setWindow(page);
       await absentFromViews(page, 'TG-009', ['In Tag', 'Out Tag']);
       await runView(page, 'Stock Tag');
+      // The answer is here before its rows are drawn.
+      await page.locator('[data-col="tagNo"]').filter({ hasText: 'TG-009' }).first().waitFor();
       const tags = await readTags(page);
       assert.equal(tags.filter((tag) => tag === 'TG-009').length, 1, 'Stock lists TG-009 once');
       return {

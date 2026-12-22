@@ -1,4 +1,4 @@
-import { roundHalfEven, tagCancelStone, tagCancelStoneEffect } from '@datacare/core';
+import { round, roundHalfEven, tagCancelStone, tagCancelStoneEffect } from '@datacare/core';
 import type { ApprovalLine } from '../components/ApprovalGrid';
 import type { SubDetailField, SubDetailRow } from '../components/SubDetailGrid';
 
@@ -101,13 +101,63 @@ export function approvalTagStones(
   });
 }
 
-/** The karigar less weight a row carries (col 43): what its KrNwt lacks to the gross; it is not saved (:6158-6240). */
-const karigarLess = (line: ApprovalLine): number =>
-  line.karigarNetWt.trim() === '' ? 0 : n(line.grossWt) - n(line.karigarNetWt);
+/**
+ * The stones of a picked tag when the party's own rates arrive. The desktop reads them before the operator can type
+ * (:5172-5194), so whatever was typed meanwhile stands: a stone of the pick (known by its number) whose item and rate are
+ * still the pick's gets the party's rate and is worked from its cells as they are now; every other stone and cell stays.
+ * `undefined` when no stone takes a rate.
+ */
+export function repriceTagStones(
+  current: readonly SubDetailRow[],
+  picked: readonly SubDetailRow[],
+  rates: Readonly<Record<string, number>>,
+): SubDetailRow[] | undefined {
+  let priced = false;
+  const same = (stone: SubDetailRow, tag: SubDetailRow, fields: readonly SubDetailField[]) =>
+    fields.every((field) => (stone[field] ?? '') === (tag[field] ?? ''));
+  const rows = current.map((stone) => {
+    const tag = stone.isrNo
+      ? picked.find((from) => from.isrNo === stone.isrNo && same(stone, from, ['itCode', 'rate']))
+      : undefined;
+    const own = tag && rates[String(tag.itCode ?? '').trim()];
+    if (!tag || own === undefined) return stone;
+    priced = true;
+    // An untouched stone is worked as the pick works it, a typed one as its left cell does.
+    if (same(stone, tag, APPROVAL_STONE_COLUMNS)) return approvalTagStones([stone], rates)[0]!;
+    const { amount, netAmount } = workApprovalStone({ ...stone, rate: cell(own) });
+    return { ...stone, rate: cell(own), amount, netAmount };
+  });
+  return priced ? rows : undefined;
+}
+
+/** OthAmt as the row's stones give it (:2979-2988); 0 when they give none. */
+export const stonesOtherAmount = (stones: readonly SubDetailRow[]): number =>
+  round(
+    stones.reduce((sum, stone) => sum + n(stone.netAmount), 0),
+    2,
+  );
+
+/**
+ * The karigar less weight (col 43) of a row read back or taken from an issue: the desktop does not save the cell
+ * (:6158-6240) and fills it only from the row's stones when the cursor enters the row (:7018-7022), so a row without
+ * karigar stone weight has none, whatever its tag had.
+ */
+export function approvalKarigarLess(stones: unknown): string {
+  if (!Array.isArray(stones)) return '';
+  return cell(
+    round(
+      stones.reduce(
+        (sum: number, stone: { karigarConWt?: unknown }) => sum + n(stone.karigarConWt),
+        0,
+      ),
+      3,
+    ),
+  );
+}
 
 /**
  * The row after its stones were worked (:2954-2988): a conversion weight that is not 0 becomes LsWt with NetWt = GrWt -
- * LsWt, a karigar one sets KrNwt, and a net amount that is not 0 becomes OthAmt. A sum of 0 leaves the cells as they are,
+ * LsWt, a karigar one becomes the karigar less weight (col 43) with KrNwt = GrWt - it, and a net amount that is not 0 becomes OthAmt. A sum of 0 leaves the cells as they are,
  * so taking the last stone off keeps the row's figures, as on the desktop.
  */
 export function applyApprovalStones(
@@ -121,7 +171,7 @@ export function applyApprovalStones(
       grossWt: n(line.grossWt),
       lessWt: n(line.lessWt),
       netWt: n(line.netWt),
-      krOthWt: karigarLess(line),
+      krOthWt: n(line.karigarLessWt),
       krNetWt: n(line.karigarNetWt),
       othAmt: n(line.otherAmount),
     },
@@ -132,8 +182,10 @@ export function applyApprovalStones(
     next.lessWt = String(effect.lessWt);
     next.netWt = String(effect.netWt);
   }
-  if (cells.reduce((sum, stone) => sum + stone.karigarConWt, 0) !== 0)
+  if (cells.reduce((sum, stone) => sum + stone.karigarConWt, 0) !== 0) {
+    next.karigarLessWt = String(effect.krOthWt);
     next.karigarNetWt = String(effect.krNetWt);
+  }
   if (only !== 'weights' && cells.reduce((sum, stone) => sum + stone.netAmount, 0) !== 0)
     next.otherAmount = effect.othAmt.toFixed(2);
   return next;

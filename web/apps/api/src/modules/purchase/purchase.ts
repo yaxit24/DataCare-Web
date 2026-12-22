@@ -96,6 +96,11 @@ import {
   type BillTotals,
 } from '@datacare/core';
 import { assertNoPlainPurchaseHallmark, PurchaseValidationError } from './purchaseValidation.js';
+import {
+  assertNoLinkedReturnTx,
+  linkedReturnGuardTx,
+  voucherStockLinesTx,
+} from '../shared/linkedReturns.js';
 import { assertCommonSaveGuardsTx } from '../shared/saveGuards.js';
 import {
   bookWritesGstRegisterTx,
@@ -2237,6 +2242,8 @@ export async function editPurchaseTx(
     }),
     lines,
   );
+  const ref = { ...scope, voucherNo };
+  const keepReturned = await linkedReturnGuardTx(tx, 'purchase', ref, PurchaseValidationError);
   const hiddenVoucherNo = formatVoucherNo(text(persisted.HD_VCH_NO));
   await releasePurchaseReferencesTx(tx, scope, voucherNo);
   // The stored sale link is kept as stored; a request can neither add, change nor drop it.
@@ -2286,6 +2293,7 @@ export async function editPurchaseTx(
     persistedLines: new Map(priorLines.map((row) => [num(row.SR_NO), row])),
     persistedTags: new Map(priorTags.map((row) => [num(row.SR_NO), row])),
   });
+  keepReturned(await voucherStockLinesTx(tx, 'purchase', ref));
   if (isConsignmentPurchase) {
     await applyConsignmentPurchaseAdjustmentsTx(tx, scope, voucherNo, 1);
   }
@@ -2344,6 +2352,7 @@ export async function deletePurchaseTx(
     ...purchaseParams(scope, voucherNo),
   );
   await assertPurchaseTagsUnconsumedTx(tx, scope, voucherNo, 'deleted');
+  await assertNoLinkedReturnTx(tx, 'purchase', { ...scope, voucherNo }, PurchaseValidationError);
   await deleteVoucherTagSerialsTx(tx, scope, voucherNo, deleteMainBook); // B235: NextDm TR_PURC.cs:13462
   await releasePurchaseReferencesTx(tx, scope, voucherNo);
   if (isConsignmentPurchase) {

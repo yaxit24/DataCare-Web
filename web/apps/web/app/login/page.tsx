@@ -30,7 +30,7 @@ export default function LoginPage() {
       window.location.assign(result.forcedReset ? '/password-change' : '/select');
     } catch (e) {
       if (!isCurrent()) return;
-      const m = e instanceof ApiError ? e.body?.error || e.message : 'login failed';
+      const m = e instanceof ApiError ? e.message : 'login failed';
       setErr(m === 'invalid-credentials' ? 'Invalid company / user / password' : m);
     } finally {
       if (isCurrent()) {

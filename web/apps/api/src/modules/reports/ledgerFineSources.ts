@@ -1,4 +1,5 @@
 import { notCarriedOpening } from '../shared/carriedOpening.js';
+import { upToYear } from '../shared/sessionYear.js';
 
 /**
  * The row sources of the Ledger Report Gold and Silver prints (WP-20). The desktop fills FINE_DATA with one INSERT
@@ -14,7 +15,7 @@ import { notCarriedOpening } from '../shared/carriedOpening.js';
  * RP_LEDR.cs:8310 {{if (Operators.CompareString(DC_Main.SSRegSrNo, "HM396NEHM", false) == 0)}}).
  *
  * Numeric conditions read a missing value as 0, the desktop column default.
- * Placeholders: $1 company, $2 account. Every source returns the same columns in the same order.
+ * Placeholders: $1 company, $2 account, $3 session year ('' for every year). Every source returns the same columns in the same order.
  */
 
 interface Cols {
@@ -63,7 +64,7 @@ const ITEM = (a: string, col = 'IT_CODE') =>
   `LEFT JOIN "ITEM_MAST" b ON b."CO_CODE"=${a}."CO_CODE" AND b."IT_CODE"=${a}."${col}"`;
 const BOOK = (a: string, alias = 'c') =>
   `LEFT JOIN "BOOK_DATA" ${alias} ON ${alias}."CO_CODE"=${a}."CO_CODE" AND ${alias}."LC_CODE"=${a}."LC_CODE" AND ${alias}."CO_BOOK"=${a}."CO_BOOK"`;
-const OWN = (a: string) => `${a}."CO_CODE"=$1 AND ${a}."AC_CODE"=$2`;
+const OWN = (a: string) => `${a}."CO_CODE"=$1 AND ${a}."AC_CODE"=$2 AND ${upToYear(a, '$3')}`;
 
 /** A detail line of a voucher table, keeping a zero-amount line's fine (RP_LEDR.cs:8256 {{CASE WHEN ITM_AMT = 0 THEN ITM_FINE ELSE 0 END}}). */
 function detailLine(sec: number, table: string, mainBook: string, itType: 'G' | 'S'): string {
