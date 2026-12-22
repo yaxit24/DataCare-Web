@@ -12,6 +12,7 @@ import {
   deletePurchase,
   openTags,
   returnTag,
+  withoutCashLimit,
   sellTag,
 } from './inventoryFlows.mjs';
 
@@ -241,7 +242,7 @@ export const huidJourneyCases = [
       try {
         await makeTags(ctx, page, life);
         life.sale = await sellTag(page, TAGS[0]);
-        life.returned = await returnTag(page, life.sale);
+        life.returned = await withoutCashLimit(ctx, () => returnTag(page, life.sale));
         await openReport(page);
         const inView = await readView(page, 'In Tag');
         const out = await readView(page, 'Out Tag');

@@ -35,12 +35,22 @@ const SOURCES: Record<
     extra: ['AC_GST_TYPE', 'AC_CITY', 'AC_MOBILE', 'AC_STATE'],
   },
   // The item help is itemHelpTx.
-  // OTH_RATE and CON_PRC: the Sales stone grid's ItCode defaults (TR_SALE.cs:8270-8281).
+  // OTH_RATE and CON_PRC: the Sales stone grid's ItCode defaults (TR_SALE.cs:8270-8281). TAG_TYPE and PR_CODE: the Sales
+  // Return clears a tag of another product (TR_SALE_RTN.cs:4137-4179).
   items: {
     table: 'ITEM_MAST',
     code: 'IT_CODE',
     name: 'IT_NAME',
-    extra: ['IT_TYPE', 'RATE_TYPE', 'OTH_RATE', 'CON_PRC', 'IT_LBR_RATE', 'IT_BAG_WT'],
+    extra: [
+      'IT_TYPE',
+      'RATE_TYPE',
+      'OTH_RATE',
+      'CON_PRC',
+      'IT_LBR_RATE',
+      'IT_BAG_WT',
+      'TAG_TYPE',
+      'PR_CODE',
+    ],
   },
   // MS_ITEM.cs:3410 (GrNameL, GrCodeL, TypeL, TradTypeL; ORDER BY GR_NAME).
   groups: {
@@ -242,7 +252,8 @@ async function partyHelpTx(
 /**
  * The voucher grids' item help (TEXT_ENTRY_KeyDown, TR_PURC.cs:10463-10471): ItemNameL, ItCodeL and GroupL, the item's
  * group name, of every item of the company by name. The rows also carry the type-ahead's fields. A book of one metal lists
- * its own items (`itType`), and the Sales item row leaves out BULK_SALE 'N' (`form: 'sale'`, TR_SALE.cs:12659-12663).
+ * its own items (`itType`), and the Sales item row leaves out BULK_SALE 'N' (`form: 'sale'`, TR_SALE.cs:12659-12663), as do
+ * the items a Sales Return hands out without a tag (`form: 'return-given'`, TR_SALE_RTN.cs:8338-8357).
  */
 async function itemHelpTx(
   tx: any,
@@ -250,13 +261,20 @@ async function itemHelpTx(
   itType = '',
   form?: string,
 ): Promise<Record<string, unknown>[]> {
+  const loose =
+    form === 'sale'
+      ? ` AND i."BULK_SALE" IS DISTINCT FROM 'N'`
+      : form === 'return-given'
+        ? ` AND i."BULK_SALE"<>'N'`
+        : '';
   const rows: any[] = await tx.$queryRawUnsafe(
     `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",i."OTH_RATE",i."CON_PRC",i."IT_LBR_RATE",i."IT_BAG_WT",
+            i."TAG_TYPE",i."PR_CODE",
             (SELECT g."GR_NAME" FROM "GROUP_MAST" g
               WHERE g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
               ORDER BY g.row_id LIMIT 1) AS "GR_NAME"
        FROM "ITEM_MAST" i
-      WHERE i."CO_CODE"=$1 AND ($2='' OR $2='A' OR i."IT_TYPE"=$2)${form === 'sale' ? ` AND i."BULK_SALE" IS DISTINCT FROM 'N'` : ''}
+      WHERE i."CO_CODE"=$1 AND ($2='' OR $2='A' OR i."IT_TYPE"=$2)${loose}
       ORDER BY i."IT_NAME",i."IT_CODE"`,
     coCode,
     itType,
@@ -270,6 +288,8 @@ async function itemHelpTx(
     CON_PRC: r.CON_PRC,
     IT_LBR_RATE: r.IT_LBR_RATE,
     IT_BAG_WT: r.IT_BAG_WT,
+    TAG_TYPE: r.TAG_TYPE,
+    PR_CODE: r.PR_CODE,
     group: text(r.GR_NAME),
   }));
 }

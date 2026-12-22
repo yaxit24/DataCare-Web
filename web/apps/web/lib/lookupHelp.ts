@@ -223,6 +223,11 @@ const BY_PATH: Record<string, Spec> = {
       ['code', 'AcCodeL', 100],
     ],
   },
+  // TR_SALE_RTN.cs:8338-8357: the voucher item help without the BULK_SALE 'N' items.
+  '/lookup/items?form=return-given': BY_ENTITY.items!,
+  // TR_SALE_RTN.cs:16011-16035: the Sales Return's cheque and card accounts.
+  '/sales/settlement-accounts?form=hallmark&kind=bank': SETTLEMENT_ACCOUNT,
+  '/sales/settlement-accounts?form=hallmark&kind=card': SETTLEMENT_ACCOUNT,
   // B246: the Sales totals grid's cheque (row 6) and card (row 7) account help, TR_SALE.cs:18624-18640: AcNameL 400,
   // AcCodeL 100, GrNameL 250 (the account group's AC_GR_NAME).
   '/sales/settlement-accounts?form=sale&kind=card': SETTLEMENT_ACCOUNT,

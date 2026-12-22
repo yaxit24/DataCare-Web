@@ -8,8 +8,8 @@ Order (D31, D32): every Lite menu works end to end like the desktop first, then 
 |---|---:|---:|---:|---:|
 | Lite (first, D32) | 49 | 44 | 43 | 0 |
 | Basic (added by Basic) | 29 | 2 | 2 | 0 |
-| Standard (added by Standard) | 36 | 2 | 2 | 0 |
-| **Standard total** | **114** | **48** | **47** | **0** |
+| Standard (added by Standard) | 36 | 3 | 3 | 0 |
+| **Standard total** | **114** | **49** | **48** | **0** |
 
 ## Lite — 49 menus (first, D32)
 
@@ -104,7 +104,7 @@ Order (D31, D32): every Lite menu works end to end like the desktop first, then 
 | Tab | Menu | Web routes | Catalog | Feature module | State | Open gaps |
 |---|---|---|---|---|---|---|
 | Company | Setting Main | `/settings` | PARTIAL | settings-effects | module green | — |
-| ExtraTran | Old Item Sales | `/txn/old-item-sales` | PARTIAL | — | no module | — |
+| ExtraTran | Old Item Sales | `/txn/old-item-sales` | PARTIAL | old-item-sales | module green | — |
 | ExtraTran | Bill Wise Rec | `/txn/bill-to-bill` | PARTIAL | — | no module | — |
 | ExtraTran | Vp Parcel | `/txn/vp-parcel` | PARTIAL | — | no module | — |
 | ExtraTran | Vp Adjust | `/txn/vp-adjustment` | PARTIAL | — | no module | — |
