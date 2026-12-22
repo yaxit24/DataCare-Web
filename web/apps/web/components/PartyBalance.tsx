@@ -21,7 +21,14 @@ const TONE = { dr: '#f87171', cr: '#34d399', nil: undefined } as const;
 const weight = (x: number) =>
   Number(x || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
-export function PartyBalance({ acCode }: { acCode: string }) {
+export function PartyBalance({
+  acCode,
+  onBalance,
+}: {
+  acCode: string;
+  /** The money balance, credit positive, for a form that works on it; null without a party. Keep it stable. */
+  onBalance?: (credit: number | null) => void;
+}) {
   const [b, setB] = useState<Bal | null>(null);
   /** U30: bumped when the screen saves something, so the balance is read again (lib/dataChanged.ts). */
   const [changes, setChanges] = useState(0);
@@ -48,6 +55,9 @@ export function PartyBalance({ acCode }: { acCode: string }) {
       clearTimeout(timer);
     };
   }, [acCode, changes]);
+  useEffect(() => {
+    onBalance?.(b ? (b.sign === 'Cr' ? 1 : -1) * Math.abs(b.amount) : null);
+  }, [b, onBalance]);
   if (!b) return null;
   const money = partyBalanceText(b.amount, b.sign);
   return (

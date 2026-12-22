@@ -6,7 +6,8 @@
  * (TR_PURC.cs:13280); the web writes the row with the voucher. Modes 1 to 3 (one row per detail line) are the cash,
  * contra and journal writers' own.
  *
- * The caller's write set must hold REMARK_DATA, so an edit and a delete remove the row first, as :534 does.
+ * The voucher's old rows go first (:534). That also covers a new voucher whose number has a row left behind, as in a
+ * database brought over from the desktop. A caller's write set still holds REMARK_DATA, so a delete removes the row.
  */
 import type { VoucherScope } from '../vouchers/numbering.js';
 
@@ -18,6 +19,15 @@ export async function voucherRemarkWritesTx(
   header: Record<string, unknown>,
   mainBook: string,
 ): Promise<Array<{ table: string; rows: Record<string, unknown>[] }>> {
+  await tx.$queryRawUnsafe(
+    `DELETE FROM "REMARK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND btrim("VCH_NO")=$6`,
+    scope.tenantId,
+    scope.coCode,
+    text(header.LC_CODE),
+    text(header.CO_YEAR),
+    text(header.CO_BOOK),
+    text(header.VCH_NO),
+  );
   if (!text(header.VCH_DESC)) return [];
   const names: Array<{ name: string | null }> = await tx.$queryRawUnsafe(
     `SELECT "AC_NAME" AS name FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3

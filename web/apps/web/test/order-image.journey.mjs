@@ -116,7 +116,7 @@ export async function exerciseOrderImages(page, options = {}) {
     else {
       page.once('dialog', (dialog) => {
         assert.equal(dialog.type(), 'confirm');
-        assert.equal(dialog.message(), 'Are you sure you want to delete this image?');
+        assert.equal(dialog.message(), 'Are You Sure To Delete This Image now?');
         void dialog.accept();
       });
       await page.getByTestId(`${name}-delete`).click();
@@ -158,7 +158,7 @@ export async function exerciseOrderImages(page, options = {}) {
     let cancelPromptShown = false;
     page.once('dialog', (dialog) => {
       assert.equal(dialog.type(), 'confirm');
-      assert.equal(dialog.message(), 'Are you sure you want to delete this image?');
+      assert.equal(dialog.message(), 'Are You Sure To Delete This Image now?');
       cancelPromptShown = true;
       void dialog.dismiss();
     });

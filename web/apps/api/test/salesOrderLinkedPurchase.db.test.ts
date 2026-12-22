@@ -267,6 +267,36 @@ d('Sales Order linked URD purchase on a T order book (G06)', () => {
     });
   });
 
+  // SOR-239: BILL_TOTAL leaves a T book's Old Gold / Old Silver cells as the reopen filled them (NextDm
+  // TR_SALE_ORD.cs:11302-11333 sums them only on an F book), so without its purchase the order keeps 20,000 and 1,000 cash.
+  it('an order whose linked purchase is gone is edited with its saved old gold, and deleted', async () => {
+    const saved = await createSalesOrder(
+      prisma,
+      withLink(order(), { gold: goldPurchase() as any }),
+    );
+    const was = await header(saved.vchNo);
+    await owner.$executeRawUnsafe(
+      `DELETE FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='043'`,
+      TENANT,
+    );
+    const read = await getSalesOrder(prisma, scopeOf('OBK'), saved.vchNo);
+    expect(read.editBlockedReason).toBeUndefined();
+    await editSalesOrder(
+      prisma,
+      withLink({ ...order('OBK', { oldMetalRows: [] }), expectedVersion: read.version }),
+      saved.vchNo,
+    );
+    expect(await header(saved.vchNo)).toEqual(was);
+    const again = await getSalesOrder(prisma, scopeOf('OBK'), saved.vchNo);
+    await cancelSalesOrder(prisma, {
+      scope: scopeOf('OBK'),
+      vchNo: saved.vchNo,
+      expectedVersion: again.version,
+      deleteUser: 'g06clerk',
+    } as any);
+    expect(await count('SL_ORD_DATA', 'OBK')).toBe(0);
+  });
+
   it('deleting the order deletes its linked purchases (TR_SALE_ORD.cs:9708-9716)', async () => {
     const saved = await createSalesOrder(
       prisma,

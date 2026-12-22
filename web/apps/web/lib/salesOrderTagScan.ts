@@ -1,5 +1,10 @@
 import type { OrderLabourPolicy } from '@datacare/core';
 import { commitSalesOrderLabour, setSalesOrderCell, type Row } from './salesOrderForm';
+import {
+  SUB_DETAIL_COLUMNS,
+  type SubDetailField,
+  type SubDetailRow,
+} from '../components/SubDetailGrid';
 import type { SaleTagScanCells } from './saleTagScan';
 
 /**
@@ -11,6 +16,36 @@ import type { SaleTagScanCells } from './saleTagScan';
 const cell = (value: unknown): string =>
   value == null || Number(value) === 0 ? '' : String(value);
 const text = (value: unknown): string => String(value ?? '');
+
+const STONE_CELLS: Partial<Record<SubDetailField, string>> = {
+  itCode: 'IT_CODE',
+  dmCode: 'DM_CODE',
+  dmName: 'DM_NAME',
+  dmSize: 'DM_SIZE',
+  dmSfNo: 'DM_SFNO',
+  pcs: 'IT_PCS',
+  grossWt: 'IT_GWT',
+  karigarWt: 'KR_WT',
+  conPct: 'IT_CON_PRC',
+  rateType: 'IT_RATE_TYPE',
+  rate: 'IT_RATE',
+  amount: 'IT_AMT',
+  lbrRate: 'IT_LBR_RATE',
+  lbrAmount: 'IT_LBR_AMT',
+  netAmount: 'IT_NET_AMT',
+  conWt: 'IT_CON_WT',
+  karigarConWt: 'KR_CON_WT',
+  itType: 'IT_TYPE',
+};
+const tagStoneRow = (stone: Record<string, unknown>): SubDetailRow =>
+  Object.fromEntries(
+    Object.entries(STONE_CELLS).map(([field, column]) => [
+      field,
+      SUB_DETAIL_COLUMNS[field as SubDetailField].numeric
+        ? cell(stone[column])
+        : text(stone[column]),
+    ]),
+  );
 
 export function applyOrderTagScan(row: Row, scan: SaleTagScanCells): Row {
   if (!scan.found) return row;
@@ -37,6 +72,7 @@ export function applyOrderTagScan(row: Row, scan: SaleTagScanCells): Row {
     ['mrp', cell(scan.mrp)],
     ['rateType', text(scan.rateType)],
     ['rate', cell(scan.itmRate)],
+    ['itemAmount', cell(scan.itmAmount)],
     ['karigarName', text(scan.karigarName)],
     ['karigarNetWt', cell(scan.karigarNetWt)],
     ['karigarTouch', cell(scan.karigarTouch)],
@@ -55,8 +91,18 @@ export function applyOrderTagScan(row: Row, scan: SaleTagScanCells): Row {
   ];
   let next = row;
   for (const [field, value] of cells) next = setSalesOrderCell(next, field, value);
-  // TagNo is the row's identity, not a committed cell: it is not in the order's dirty-field list.
-  return { ...next, tagNo: scan.tagNo, calculationPending: true };
+  // TagNo and the image number are the tag's own, not committed cells: the server copies the image from the tag.
+  // The tag's stones replace the row's (TR_SALE_ORD.cs:7703-7745).
+  return {
+    ...next,
+    tagNo: scan.tagNo,
+    components: (scan.stones ?? []).map((stone, index) => ({
+      ...tagStoneRow(stone),
+      isrNo: String(index + 1),
+    })),
+    componentDirty: {},
+    calculationPending: true,
+  };
 }
 
 /** The same tag twice in one order is "Duplicate Tag No" (TR_SALE_ORD.cs:7538-7545). */
@@ -66,30 +112,13 @@ export function orderDuplicateTag(rows: readonly Row[], index: number, tagNo: st
 }
 
 /**
- * The leave of every cell the tag filled (the desktop's cell-leave calculation runs for each, :6328-7164): the weights and
- * rate first, then the one labour cell the tag carries (Lbr% else rate else amount), so the row is priced and the edit
- * journal the server replays matches the cells.
+ * The tag fills its cells in one go and CommPassTotal runs once (TR_SALE_ORD.cs:7748), so the row is worked out on one
+ * leave: the filled cells go into the journal as drafts and the rate type's leave prices them.
  */
 export function priceOrderTagRow(
   before: Row,
   filled: Row,
   policy: OrderLabourPolicy & { itemAmountType?: string },
 ): Row {
-  const fields: Array<keyof Row> = [
-    'pcs',
-    'grossWt',
-    'netWt',
-    'ghtWt',
-    'touch',
-    'westPct',
-    'rate',
-    'otherAmount',
-  ];
-  const labour = (['labourPct', 'labourRate', 'labourAmount'] as const).find(
-    (field) => Number(filled[field] || 0) !== 0,
-  );
-  if (labour) fields.push(labour);
-  let row = filled;
-  for (const field of fields) row = commitSalesOrderLabour(before, row, field, policy);
-  return row;
+  return commitSalesOrderLabour(before, filled, 'rateType', policy);
 }

@@ -381,15 +381,22 @@ run('Sales Order old gold and old silver', () => {
     expect(await header()).toEqual({ cash: 0, adv: 2000, glAmt: 2000, slAmt: 0, gl: 9.16, sl: 0 });
   });
 
-  it('blocks the edit of an order that carries old metal amounts but no rows (the desktop T book path)', async () => {
+  // NextDm TR_SALE_ORD.cs:11302-11333: on an ordinary book BILL_TOTAL blanks the Old Gold / Old Silver cells and sums
+  // them again from the grid, at the reopen (:8866) and at every change. Amounts without rows become 0 on the next save.
+  it('an order with old metal amounts but no rows is saved and deleted; the save sums the empty grid', async () => {
     await createSalesOrder(runtime, input() as any);
-    await sql(`UPDATE "SL_ORD_DATA" SET "OLD_GL_AMT"=1500,"OLD_GL"=5 WHERE tenant_id=$1`, tenantId);
-    const doc = await loaded();
-    expect(doc.editBlockedReason).toMatch(/metal, settlement or stock allocations/);
-    await expect(editSalesOrder(runtime, replacement(doc) as any, 1)).rejects.toThrow(
-      /metal, settlement or stock allocations/,
+    await sql(
+      `UPDATE "SL_ORD_DATA" SET "OLD_GL_AMT"=1500,"OLD_GL"=5,"ADV_AMT"=2500 WHERE tenant_id=$1`,
+      tenantId,
     );
-    expect((await header()).glAmt).toBe(1500);
+    const doc = await loaded();
+    expect(doc.editBlockedReason).toBeUndefined();
+    await editSalesOrder(runtime, replacement(doc) as any, 1);
+    expect(await header()).toEqual({ cash: 1000, adv: 1000, glAmt: 0, slAmt: 0, gl: 0, sl: 0 });
+
+    await sql(`UPDATE "SL_ORD_DATA" SET "OLD_GL_AMT"=1500,"OLD_GL"=5 WHERE tenant_id=$1`, tenantId);
+    await cancelSalesOrder(runtime, { scope, vchNo: 1, expectedVersion: (await loaded()).version });
+    expect(await counts()).toEqual({ ord: 0, detl: 0, ac: 0, roj: 0 });
   });
 
   it('ignores old metal totals typed into the request: the grid decides', async () => {

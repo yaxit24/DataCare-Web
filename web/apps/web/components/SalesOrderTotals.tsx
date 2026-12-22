@@ -1,6 +1,7 @@
 'use client';
 
-import { type Ref } from 'react';
+import { round } from '@datacare/core';
+import { useRef, type Ref } from 'react';
 import {
   orderBillPreview,
   orderTaxChoices,
@@ -14,7 +15,7 @@ const money = (value: number) =>
   value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** The Save button of the order form (the shared `data-save-mnemonic`). */
-function focusSave(from: HTMLElement) {
+export function focusSave(from: HTMLElement) {
   from.closest('form')?.querySelector<HTMLButtonElement>('[data-save-mnemonic]')?.focus();
 }
 
@@ -39,6 +40,10 @@ export function SalesOrderTotals({
   onTaxPct,
   onAdvance,
   advanceRef,
+  hasItems,
+  rateCut,
+  onRateCut,
+  opening,
 }: {
   taxes: OrderTaxes | null;
   taxCode: string;
@@ -53,12 +58,32 @@ export function SalesOrderTotals({
   onTaxPct: (pct: string) => void;
   onAdvance: (amount: string) => void;
   advanceRef?: Ref<HTMLInputElement>;
+  /** The order's lines came to an amount (row 0 of the grid); Panding stays blank without it (:11334-11336). */
+  hasItems: boolean;
+  /** Row 9: the advance turned into fine gold at a rate, RCUT_RATE and RCUT_FINE (:10911-10927). */
+  rateCut: { rate: string; fine: string };
+  onRateCut: (rate: string, fine: string) => void;
+  /** The party's balance without this order's own advance, credit positive; null while no party is picked. */
+  opening: number | null;
 }) {
+  const rateLeft = useRef<string | null>(null);
   const rows = orderTaxChoices(taxes);
   const shown = shownOrderTax(taxes, taxCode, taxPct);
   const value = shown ? orderTaxKey(shown) : taxCode ? `${taxCode}|?` : '';
   const bill = orderBillPreview(lineNet, taxPct);
   const totalAdvance = (Number(advance) || 0) + otherAdvance;
+  // LClAmt (:11338-11362): the opening balance and the advance.
+  const closing = opening == null ? null : opening + totalAdvance;
+  /** Leaving the rate: fine = advance / rate to 3 decimals, blank when either is 0. */
+  const leaveRate = (typed: string) => {
+    const rate = Number(typed) || 0;
+    // Only a changed rate: the fine beside it can be typed, and a later advance leaves it (:10911-10927).
+    if (rateLeft.current === typed) return;
+    onRateCut(
+      rate ? rate.toFixed(2) : '',
+      rate && totalAdvance ? round(totalAdvance / rate, 3).toFixed(3) : '',
+    );
+  };
   const next = (event: React.KeyboardEvent<HTMLElement>, id: string) => {
     if (event.key !== 'Enter') return;
     event.preventDefault();
@@ -130,13 +155,49 @@ export function SalesOrderTotals({
           />
         </div>
         <div className="field">
+          <label htmlFor="sales-order-ratecut-rate">Tot Adv Rate</label>
+          <input
+            id="sales-order-ratecut-rate"
+            inputMode="decimal"
+            value={rateCut.rate}
+            style={{ width: 80, textAlign: 'right' }}
+            onFocus={(event) => {
+              rateLeft.current = event.target.value;
+            }}
+            onChange={(event) => onRateCut(event.target.value, rateCut.fine)}
+            onBlur={(event) => leaveRate(event.target.value)}
+            onKeyDown={(event) => next(event, 'sales-order-ratecut-fine')}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="sales-order-ratecut-fine">Fine</label>
+          <input
+            id="sales-order-ratecut-fine"
+            inputMode="decimal"
+            value={rateCut.fine}
+            style={{ width: 80, textAlign: 'right' }}
+            onChange={(event) => onRateCut(rateCut.rate, event.target.value)}
+            onKeyDown={(event) => next(event, 'sales-order-save-focus')}
+          />
+        </div>
+        <div className="field">
           <label>Tot Adv Amt</label>
           <output aria-label="Tot Adv Amt">{money(totalAdvance)}</output>
         </div>
         <div className="field">
           <label>Panding Amt</label>
-          <output aria-label="Panding Amt">{ready ? money(bill.total - totalAdvance) : '—'}</output>
+          <output aria-label="Panding Amt">
+            {ready ? (hasItems ? money(bill.total - totalAdvance) : '') : '—'}
+          </output>
         </div>
+        {closing != null && (
+          <div className="field">
+            <label>Closing balance</label>
+            <output aria-label="Closing balance">
+              {closing ? `${money(Math.abs(closing))} : ${closing > 0 ? 'Cr' : 'Dr'} Amt` : ': Amt'}
+            </output>
+          </div>
+        )}
       </div>
     </div>
   );

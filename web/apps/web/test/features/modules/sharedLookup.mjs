@@ -1346,5 +1346,72 @@ export const sharedLookup = {
         reason,
       ),
     ),
+    C(
+      'help.sales-order-settlement-accounts',
+      'T17',
+      'read-only',
+      'NextDm TR_SALE_ORD.cs:10930-10966: the order cheque account help lists groups 02, 22, 03, 23 and the card account help 19, 22, 23, with the columns AcName, AcCode, GrName; the balance strip of the party is under the customer (:10480-10491)',
+      async (ctx) => {
+        const ACCOUNTS = [
+          ['199971', 'E2EX CHEQUE ONLY', '02'],
+          ['199972', 'E2EX CARD ONLY', '19'],
+          ['199973', 'E2EX BOTH', '22'],
+          ['199974', 'E2EX NEITHER', '20'],
+        ];
+        const clean = () =>
+          exec(
+            ctx,
+            `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" IN ('199971','199972','199973','199974')`,
+          );
+        await clean();
+        for (const [code, name, group] of ACCOUNTS)
+          await exec(
+            ctx,
+            `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GR","AC_MAIN_GR","AC_TYPE",
+               "MAIN_USER","DATA_TRFR","VISIT_TRAN") VALUES ($1,'01','01',$2,$3,$4,'A','A','DESKUSER','N','AC')`,
+            code,
+            name,
+            group,
+          );
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await page.goto('/txn/sales-order');
+          const party = page.getByLabel('Customer account', { exact: true });
+          await party.fill(PARTIES.local.code);
+          await party
+            .locator('xpath=..')
+            .getByText(PARTIES.local.code, { exact: true })
+            .first()
+            .waitFor();
+          await party.press('Enter');
+          await page.getByLabel('Closing balance', { exact: true }).waitFor();
+          await page.getByText('Order details', { exact: true }).click();
+          const listOf = async (name) => {
+            await page.getByLabel(name, { exact: true }).press('F1');
+            await page.locator('[data-testid="lookup-help"]').waitFor();
+            const headers = (
+              await page.getByRole('dialog').locator('thead th').allInnerTexts()
+            ).map((text) => text.trim());
+            const rows = await helpRows(page).allInnerTexts();
+            await page.keyboard.press('Escape');
+            await page.locator('[data-testid="lookup-help"]').waitFor({ state: 'detached' });
+            const codes = ACCOUNTS.filter(([code]) => rows.some((row) => row.includes(code)));
+            return { headers, codes: codes.map(([, title]) => title) };
+          };
+          const cheque = await listOf('Bank A/c');
+          const card = await listOf('Card A/c');
+          assert.deepEqual(cheque.codes, ['E2EX CHEQUE ONLY', 'E2EX BOTH']);
+          assert.deepEqual(card.codes, ['E2EX CARD ONLY', 'E2EX BOTH']);
+          assert.equal(cheque.headers.length, 3, cheque.headers.join(' '));
+          return {
+            observation: `cheque ${cheque.codes.join(', ')}; card ${card.codes.join(', ')}; columns ${cheque.headers.join(', ')}`,
+            expected: 'groups 02 22 03 23 and 19 22 23',
+          };
+        } finally {
+          await clean();
+        }
+      },
+    ),
   ],
 };
