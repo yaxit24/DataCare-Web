@@ -39,3 +39,13 @@ export function useVoucherZoom({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, book]);
 }
+
+/** The desktop's FormVchNo: this screen was opened by a report's zoom, which named the voucher in the address. */
+export const openedByZoom = (): boolean =>
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('vchNo');
+
+/** The form's Close after such a save (TR_CONTRA.cs:2891-2895): back to the report that opened it. */
+export function closeZoomed(router: { back(): void; push(href: string): void }): void {
+  if (window.history.length > 1) router.back();
+  else router.push('/');
+}

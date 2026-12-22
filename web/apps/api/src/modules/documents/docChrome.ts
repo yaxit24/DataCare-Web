@@ -263,8 +263,9 @@ function allocateHeaderTaxToHsn(
 export function gstBillBody(
   header: any,
   lines: any[],
-  opts: { sale?: boolean; hideLineOther?: boolean } = {},
+  opts: { sale?: boolean; returned?: boolean; hideLineOther?: boolean } = {},
 ): string {
+  if (opts.returned) return returnBillBody(header, lines);
   if (opts.sale) return saleBillBody(header, lines, opts.hideLineOther === true);
   const h = header;
   let sPcs = 0,
@@ -312,10 +313,49 @@ export function gstBillBody(
   return itemsTable + billLowerHtml(h, hsn);
 }
 
+/**
+ * The purchase return's GST bill, PrRtnBillGst (web/apps/api/report-specs/PrRtnBillGst.spec.json): the sale bill's columns
+ * with the item name alone as Product (`@ItemName`), Other Charg = LBR_AMT + OTH_AMT and Taxable Value = NET_AMT, then under
+ * the total the amounts paid (`@Cashamt`, Card, Chq with `@DrownBank`, Kasar, each left out at 0), Bill Outstanding and
+ * Vch Desc.
+ */
+function returnBillBody(h: any, lines: any[]): string {
+  const paid: Array<[string, unknown, number]> = [
+    [
+      'Cash Amount',
+      h.AC_CODE === '00050' ? num(h.TOT_AMT) - num(h.KASAR_AMT) : h.CASH_AMT,
+      num(h.CASH_AMT),
+    ],
+    ['Card Amount', h.CARD_AMT, num(h.CARD_AMT)],
+    ['Chq Amount', h.CHQ_AMT, num(h.CHQ_AMT)],
+    ['Kasar Amount', h.KASAR_AMT, num(h.KASAR_AMT)],
+    ['Bill Outstanding', h.BILL_OS, 1],
+  ];
+  const chequeNo = String(h.CHQ_NO ?? '').trim();
+  const bank = String(h.BANK_NAME ?? '').trim() + (chequeNo ? ` Chq No : ${chequeNo}` : '');
+  return (
+    saleBillBody(
+      h,
+      lines.map((l) => ({ ...l, TAG_NO: '' })),
+      false,
+      paid
+        .filter(([, , shown]) => shown !== 0)
+        .map(
+          ([label, amount]) =>
+            `<tr><td>${esc(label)}</td><td class="r">${money(amount as any)}</td></tr>`,
+        )
+        .join(''),
+    ) +
+    (num(h.CHQ_AMT) !== 0 && bank.trim() ? `<div>${esc(bank.trim())}</div>` : '') +
+    `<div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div>`
+  );
+}
+
 /** The HSN summary, the totals and the amount in words, shared by the purchase and sale bodies. */
 function billLowerHtml(
   h: any,
   hsn: Record<string, { taxable: number; cgst: number; sgst: number; igst: number }>,
+  afterTotal = '',
 ): string {
   const inter = num(h.IGST_TAX) > 0;
   allocateHeaderDiscountToHsn(hsn, h);
@@ -350,6 +390,7 @@ function billLowerHtml(
   if (num(h.TCS_AMT) > 0) t.push(`<tr><td>TCS</td><td class="r">${money(h.TCS_AMT)}</td></tr>`);
   if (num(h.ROF_AMT)) t.push(`<tr><td>Round Off</td><td class="r">${money(h.ROF_AMT)}</td></tr>`);
   t.push(`<tr class="grand"><td>Grand Total</td><td class="r">₹ ${money(h.TOT_AMT)}</td></tr>`);
+  if (afterTotal) t.push(afterTotal);
   return (
     `<div class="lower">${hsnTable}<div class="tot"><table>${t.join('')}</table></div></div>` +
     `<div class="words"><b>Amount in words:</b> ${esc(rupeesInWords(num(h.TOT_AMT)))} only.</div>`
@@ -363,7 +404,7 @@ function billLowerHtml(
  * Other Charg (`@OtherCharg` = LBR_AMT + OTH_AMT) and Taxable Value (SL_DETL.NET_AMT), with the totals of Pcs, the
  * weights, Amount and Other Charg (Section7). The web prints the item code when the item has no name.
  */
-function saleBillBody(h: any, lines: any[], hideLineOther = false): string {
+function saleBillBody(h: any, lines: any[], hideLineOther = false, afterTotal = ''): string {
   /**
    * SalesBillA4Gst Section5 (Detail): one row per SL_IDTL record under its line, the stone's name under Product and its
    * Pcs, Gr Wt., Rate and Amount under the same columns; the other columns stay empty. The totals row adds the lines only.
@@ -424,7 +465,7 @@ function saleBillBody(h: any, lines: any[], hideLineOther = false): string {
       <th>SNo</th><th style="width:30%">Product</th><th>HSN Code</th><th>Pcs</th><th>Gr Wt.</th><th>Net Wt</th><th>Rate</th><th>Amount</th><th>Other Charg</th><th>Taxable Value</th>
     </tr></thead><tbody>${rows || '<tr><td colspan="10" class="c">No line items</td></tr>'}</tbody>
     <tfoot><tr><td class="c" colspan="3">Total</td><td class="r">${sPcs || ''}</td><td class="r">${wt(sGwt)}</td><td class="r">${wt(sNwt)}</td><td></td><td class="r">${money(sAmt)}</td><td class="r">${money(sOther)}</td><td class="r">${money(sTaxable)}</td></tr></tfoot></table>`;
-  return itemsTable + billLowerHtml(h, hsn);
+  return itemsTable + billLowerHtml(h, hsn, afterTotal);
 }
 
 /**

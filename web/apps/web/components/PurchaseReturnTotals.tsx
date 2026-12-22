@@ -1,0 +1,176 @@
+'use client';
+import { TaxCodeField, type TaxCodeRow } from './PurchaseVoucherHelps';
+import { billOutstanding, discountOfLabour } from '../lib/purchaseReturnForm';
+
+/** An account of the cheque's or the card's help (TR_KR_ISU.cs:6283-6289). */
+export interface ReturnAccountOption {
+  code: string;
+  name: string;
+  groupName: string;
+}
+
+/** The typed cells of the totals grid (MSG2_TOTAL, :5991-6102). */
+export interface ReturnTotals {
+  discountPct: string;
+  discountAmount: string;
+  taxCode: string;
+  taxRatePct: string;
+  roundOff: string;
+  chequeAc: string;
+  chequeNo: string;
+  chequeAmt: string;
+  cardAc: string;
+  cardAmt: string;
+  cashAmt: string;
+  kasar: string;
+}
+
+export const blankReturnTotals = (): ReturnTotals => ({
+  discountPct: '',
+  discountAmount: '',
+  taxCode: '',
+  taxRatePct: '0',
+  roundOff: '',
+  chequeAc: '',
+  chequeNo: '',
+  chequeAmt: '',
+  cardAc: '',
+  cardAmt: '',
+  cashAmt: '',
+  kasar: '',
+});
+
+const n = (value: string) => Number(value) || 0;
+
+/** Disc Amt: worked out of the total labour when a percent is typed, else as typed (:6452-6454). */
+export const returnDiscount = (totals: ReturnTotals, labour: number): string =>
+  n(totals.discountPct) !== 0
+    ? discountOfLabour(labour, n(totals.discountPct))
+    : totals.discountAmount;
+
+export const returnOutstanding = (totals: ReturnTotals, total: number): number =>
+  billOutstanding(
+    total,
+    n(totals.chequeAmt),
+    n(totals.cardAmt),
+    n(totals.cashAmt),
+    n(totals.kasar),
+  );
+
+/** The totals grid of Purchase Return (BILL_TOTAL, :6440-6458) in the desktop's row order. */
+export function PurchaseReturnTotals({
+  value,
+  onChange,
+  labour,
+  bill,
+  taxCodes,
+  chequeAccounts,
+  cardAccounts,
+}: {
+  value: ReturnTotals;
+  onChange: (next: ReturnTotals) => void;
+  /** Total L Amt, the base of the discount percent. */
+  labour: number;
+  bill: { net: number; tax: number; total: number };
+  taxCodes: TaxCodeRow[];
+  chequeAccounts: readonly ReturnAccountOption[];
+  cardAccounts: readonly ReturnAccountOption[];
+}) {
+  const set = (patch: Partial<ReturnTotals>) => onChange({ ...value, ...patch });
+  // All totals are blank while the net is 0 (:6460-6465).
+  const show = (amount: number) => (bill.net === 0 ? '' : amount.toFixed(2));
+  const amount = (key: keyof ReturnTotals, label: string, maxLength = 12) => (
+    <div className="field">
+      <label>{label}</label>
+      <input
+        aria-label={label}
+        inputMode="decimal"
+        maxLength={maxLength}
+        style={{ width: 96, textAlign: 'right' }}
+        value={value[key]}
+        onChange={(event) => set({ [key]: event.target.value })}
+      />
+    </div>
+  );
+  const account = (
+    key: 'chequeAc' | 'cardAc',
+    label: string,
+    options: readonly ReturnAccountOption[],
+  ) => (
+    <div className="field">
+      <label>{label}</label>
+      <select
+        aria-label={label}
+        value={value[key]}
+        onChange={(event) => set({ [key]: event.target.value })}
+      >
+        <option value=""></option>
+        {value[key] && !options.some((o) => o.code === value[key]) && (
+          <option value={value[key]}>{value[key]}</option>
+        )}
+        {options.map((o) => (
+          <option key={o.code} value={o.code}>
+            {o.name} · {o.code}
+            {o.groupName ? ` · ${o.groupName}` : ''}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+  const figure = (label: string, text: string, testId: string) => (
+    <div className="field">
+      <label>{label}</label>
+      <output data-testid={testId} style={{ minWidth: 84, textAlign: 'right', fontWeight: 700 }}>
+        {text}
+      </output>
+    </div>
+  );
+  return (
+    <div className="panel" data-testid="purchase-return-totals">
+      <div className="row">
+        {figure('Net Amt', show(bill.net), 'purchase-return-net')}
+        {amount('discountPct', 'Disc %', 10)}
+        <div className="field">
+          <label>Disc Amt</label>
+          <input
+            aria-label="Disc Amt"
+            inputMode="decimal"
+            maxLength={12}
+            style={{ width: 96, textAlign: 'right' }}
+            value={returnDiscount(value, labour)}
+            readOnly={n(value.discountPct) !== 0}
+            onChange={(event) => set({ discountAmount: event.target.value })}
+          />
+        </div>
+        <TaxCodeField
+          rows={taxCodes}
+          code={value.taxCode}
+          onChange={(code, pct) =>
+            set({ taxCode: code, taxRatePct: pct == null ? value.taxRatePct : pct })
+          }
+        />
+        <div className="field">
+          <label>Tax %</label>
+          <input aria-label="Tax %" value={value.taxRatePct} readOnly tabIndex={-1} />
+        </div>
+        {figure('Tax Amt', show(bill.tax), 'purchase-return-tax')}
+        {amount('roundOff', 'Rof Amt')}
+        {figure('Total Amt', show(bill.total), 'purchase-return-total')}
+      </div>
+      <div className="row">
+        {amount('chequeAmt', 'Cheque Amt')}
+        {account('chequeAc', 'Cheque A/c', chequeAccounts)}
+        {amount('chequeNo', 'Cheque No', 10)}
+        {amount('cardAmt', 'Card Amt')}
+        {account('cardAc', 'Card A/c', cardAccounts)}
+        {amount('cashAmt', 'Cash Amt')}
+        {amount('kasar', 'Kasar Amt')}
+        {figure(
+          'Os Amt',
+          show(returnOutstanding(value, bill.total)),
+          'purchase-return-outstanding',
+        )}
+      </div>
+    </div>
+  );
+}

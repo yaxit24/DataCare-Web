@@ -186,15 +186,16 @@ const tenant = 'prtn-ledr-b42';
       expect(l.bn).toBe('PURC RETURN');
     }
     expect(h.hd).not.toBe('00000');
+    // PRT-151: a blank Ref No is stored blank (TR_KR_ISU.cs:5004), and the legs copy A.BILL_NO.
     expect(by('01')).toMatchObject({
-      bill: '00001',
+      bill: '',
       party: 'SUP',
       ldr: 'Typed Supplier',
       it: 'A',
       sign: '',
     });
     expect(by(`${STR(1)}10`)).toMatchObject({ bill: '', party: '', ldr: '' });
-    expect(by('14')).toMatchObject({ bill: '00001', party: '' });
+    expect(by('14')).toMatchObject({ bill: '', party: '' });
     expect(by('16')).toMatchObject({ party: 'SUP' });
     expect(by('21')).toMatchObject({ ldr: 'Typed Supplier', party: '' });
     expect(by(`${STR(3)}26`)).toMatchObject({

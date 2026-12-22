@@ -73,7 +73,7 @@ d('Data Refresh Account check-and-repair (Contra, Fine Jv)', () => {
     await seedCompany(runtime, tenant, CO);
     await withTenant(owner, tenant, async (tx: any) => {
       // B108: Contra_Ledr posts a Contra book's ledger legs only when BOOK_INOUT is 'O' (Ac_Ledr.cs:842, :844), and
-      // these cases repair those legs; seedCompany's CON is inward, so the fixture makes it outward.
+      // these cases repair those legs; the fixture states the direction it needs.
       await tx.$executeRawUnsafe(
         `UPDATE "BOOK_DATA" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"='CON'`,
         tenant,
