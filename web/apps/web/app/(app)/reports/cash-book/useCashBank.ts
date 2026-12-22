@@ -66,7 +66,7 @@ export function useCashBank() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  /** The filters of the last answered run: Print and Excel repeat them, so every output agrees with the grid. */
+  /** The filters of the last answered run: Excel and CSV write the grid, so they repeat them. */
   const ran = useRef<CashBankFilters | null>(null);
   const sequence = useRef(0);
   const current = useRef(filters);
@@ -114,8 +114,10 @@ export function useCashBank() {
   /** Cancel (BtnCancel_Click :3592 calls CLEAR_DATA): back to the start state. */
   const reset = useCallback(() => run({}, true), [run]);
 
-  const print = useCallback(() => {
-    if (ran.current) openDocument(`/api${BASE}/print?${cashBankQuery(ran.current)}`);
+  /** Print reads the boxes as they stand, not the grid (BtnPrint_Click, RP_CASH_BANK.cs:3541-3571). */
+  const print = useCallback((dates: Pick<CashBankFilters, 'fromDate' | 'toDate'>) => {
+    if (ran.current)
+      openDocument(`/api${BASE}/print?${cashBankQuery({ ...current.current, ...dates })}`);
   }, []);
 
   /** Excel and CSV read the Print right first: a refusal shows the desktop text and no file is written. */

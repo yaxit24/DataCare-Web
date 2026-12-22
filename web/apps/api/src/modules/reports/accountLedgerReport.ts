@@ -101,7 +101,8 @@ export function parseAccountLedgerQuery(q: Record<string, unknown>): AccountLedg
   // A drill (a double click on a summary row) replaces From with the Ledger Date or the year opening (RP_LEDR.cs:6691-6724),
   // so the typed From is not checked against To there.
   const drill = bool(q.drill) && (view === 'detail' || view === 'voucher-summary');
-  if (view !== 'summary' && !drill && fromDate && toDate && fromDate > toDate)
+  // A drill-down with From after To shows the opening line and no voucher (its query finds none, RP_LEDR.cs:6887-6889).
+  if (view === 'ageing' && fromDate && toDate && fromDate > toDate)
     throw new AccountLedgerValidationError('fromDate must not be after toDate');
 
   const dataType = str(q.dataType);
@@ -112,6 +113,8 @@ export function parseAccountLedgerQuery(q: Record<string, unknown>): AccountLedg
   const fineType = rawFine ? (rawFine.toUpperCase() as FineType) : undefined;
   if (fineType && fineType !== 'G' && fineType !== 'S')
     throw new AccountLedgerValidationError('fineType must be G or S');
+
+  const searchIn = str(q.searchIn) === 'any' ? 'any' : 'name';
 
   return {
     view,
@@ -131,6 +134,7 @@ export function parseAccountLedgerQuery(q: Record<string, unknown>): AccountLedg
     fineType: view === 'ageing' ? (fineType ?? 'G') : fineType,
     halfMonth: bool(q.halfMonth),
     ...(drill ? { drill: true } : {}),
+    ...(q.search ? { search: String(q.search).slice(0, 60), searchIn } : {}),
   };
 }
 

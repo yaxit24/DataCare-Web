@@ -10,7 +10,8 @@ import {
   useReportMnemonics,
 } from '../../../../components/MnemonicCaption';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
-import { LookupField, focusControl, type HelpRow } from './LookupField';
+import { LookupField, focusControl, type HelpRow } from '../../../../components/ReportLookupField';
+import { codeHelp } from '../../../../components/CodeHelp';
 import { ListField } from './ListField';
 import { OrderReportGrid } from './OrderReportGrid';
 import { type OrderReportMode } from './types';
@@ -48,6 +49,16 @@ const ITEM_TYPES = [
   'Other',
   'Platinum',
 ];
+
+/** The helps of the code boxes; Pr Code's is by code (RP_ALL.cs:7411). */
+const HELPS = {
+  locations: codeHelp('locations'),
+  books: codeHelp('location-books', { spec: 'books', order: ['name'] }),
+  products: codeHelp('products', { spec: 'report-products', order: ['code'] }),
+  groups: codeHelp('groups'),
+  accounts: codeHelp('accounts'),
+  customers: codeHelp('order-customers'),
+};
 
 export default function OrderReportPage() {
   const router = useRouter();
@@ -113,7 +124,8 @@ export default function OrderReportPage() {
     };
 
   const loadBooks = useCallback(
-    (term: string) => get<HelpRow[]>(`/lookup/books?q=${encodeURIComponent(term)}&limit=20`),
+    (term: string) =>
+      get<HelpRow[]>(`/lookup/location-books?q=${encodeURIComponent(term)}&limit=20`),
     [],
   );
   const loadProducts = useCallback(
@@ -201,6 +213,7 @@ export default function OrderReportPage() {
             </div>
             <LookupField
               label="lc Code"
+              help={HELPS.locations}
               value={filters.lcCode}
               disabled={lcCode !== '00'}
               onChange={(value) => setFilters({ lcCode: value })}
@@ -210,6 +223,7 @@ export default function OrderReportPage() {
             />
             <LookupField
               label="Book"
+              help={HELPS.books}
               value={filters.bookCode}
               onChange={(value) => setFilters({ bookCode: value })}
               load={loadBooks}
@@ -220,6 +234,7 @@ export default function OrderReportPage() {
                 panel), with their helps; the Order handlers do not read them (:8380-8403). Book Enter tabs on to Pr Code. */}
             <LookupField
               label="Pr Code"
+              help={HELPS.products}
               value={filters.prCode}
               onChange={(value) => setFilters({ prCode: value })}
               load={loadProducts}
@@ -229,6 +244,7 @@ export default function OrderReportPage() {
             />
             <LookupField
               label="Gr Code"
+              help={HELPS.groups}
               value={filters.grCode}
               onChange={(value) => setFilters({ grCode: value })}
               load={loadGroups}
@@ -238,6 +254,7 @@ export default function OrderReportPage() {
             />
             <LookupField
               label="Party Code"
+              help={HELPS.accounts}
               value={filters.partyCode}
               onChange={(value) => setFilters({ partyCode: value })}
               load={loadAccounts}
@@ -246,6 +263,7 @@ export default function OrderReportPage() {
             />
             <LookupField
               label="Cust Name"
+              help={HELPS.customers}
               value={filters.custName}
               onChange={(value) => setFilters({ custName: value })}
               load={loadCustomers}
@@ -296,7 +314,6 @@ export default function OrderReportPage() {
                     className="ghost"
                     {...mnemonicProps(button.caption)}
                     ref={button.mode === 'summary' ? summaryButton : undefined}
-                    disabled={report.busy}
                     onClick={() => {
                       if (button.mode === 'summary') {
                         const built = orderQuery('summary', filters, false, lcCode);

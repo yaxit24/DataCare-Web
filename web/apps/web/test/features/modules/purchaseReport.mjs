@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pressWhileLoading } from './pressWhileLoading.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { isoOfBox } from './dateBox.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -854,6 +855,29 @@ export const purchaseReport = {
           observation: `grid and three exports contain the two-voucher register; ${JSON.stringify(outputs)}`,
           expected: { vouchers, totals: TOTAL_TWO },
           output: outputs,
+        };
+      },
+    ),
+    C(
+      'keyboard.report-button-while-loading',
+      'T17',
+      'read-only',
+      'RP_ALL.cs:7946-8187: the seven buttons build and open their report in the click handler; a second press is kept',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openReport(page);
+        const { body } = await pressWhileLoading(
+          page,
+          API,
+          () => modeButton(page, 'report').click(),
+          () => modeButton(page, 'register').click(),
+        );
+        assert.equal(body.mode, 'register');
+        assert.equal(await modeButton(page, 'register').getAttribute('aria-pressed'), 'true');
+        assert.equal(await modeButton(page, 'report').getAttribute('aria-pressed'), 'false');
+        return {
+          observation: 'Purc Report held, Purc Reg pressed meanwhile: Purc Reg is on the screen',
+          expected: { shown: 'register' },
         };
       },
     ),

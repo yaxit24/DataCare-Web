@@ -98,6 +98,7 @@ function columnsFor(view: AccountLedgerView): XlsxColumn[] {
       text('Sr', 'srNo', 6),
       text('Account', 'acCode', 12),
       text('Name', 'acName', 28),
+      text('Address', 'address', 28),
       text('Mobile', 'mobile', 14),
       money('Dr Amt', 'drAmt'),
       money('Cr Amt', 'crAmt'),
@@ -105,6 +106,10 @@ function columnsFor(view: AccountLedgerView): XlsxColumn[] {
       wt('Cr Gold', 'crGold'),
       wt('Dr Silver', 'drSilver'),
       wt('Cr Silver', 'crSilver'),
+      // Hidden in the grid, written to the file: the desktop's Excel loops over every column (RP_LEDR.cs:3568-3960).
+      text('Ref By', 'refBy', 20),
+      text('City', 'city', 16),
+      text('Khata No', 'khataNo', 10),
     ];
   if (view === 'ageing')
     return [
@@ -129,6 +134,7 @@ function columnsFor(view: AccountLedgerView): XlsxColumn[] {
     text('Book', 'bookName', 16),
     text('Vch No', 'vchNo', 10),
     text('Date', 'date', 12),
+    text('Bill', 'billNo', 12),
     ...(view === 'detail' ? [text('Party', 'party', 28)] : []),
     money('Cr Amt', 'crAmt'),
     money('Dr Amt', 'drAmt'),
@@ -137,9 +143,11 @@ function columnsFor(view: AccountLedgerView): XlsxColumn[] {
     wt('Cr Gold', 'crGold'),
     wt('Dr Gold', 'drGold'),
     wt('Bal Gold', 'balGold'),
+    text('Cr/Dr', 'goldSide', 8),
     wt('Cr Silver', 'crSilver'),
     wt('Dr Silver', 'drSilver'),
     wt('Bal Silver', 'balSilver'),
+    text('Cr/Dr', 'silverSide', 8),
     text('Remark', 'remark', 24),
   ];
 }

@@ -6,6 +6,7 @@ import {
   DesktopDateInput,
   type DesktopDateInputHandle,
 } from '../../../../components/DesktopDateInput';
+import { codeHelp } from '../../../../components/CodeHelp';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { ApiError, get } from '../../../../lib/api';
 import { HuidGrid } from './HuidGrid';
@@ -26,9 +27,11 @@ import { HUID_VIEWS, type HelpRow, type HuidFilters, type HuidRow, type HuidView
  * nothing (:1369-1371) and is not ported. Alt plus the caption mnemonic runs each (the `&` captions,
  * :1121/:1177/:1149/:1049/:1036/:1023/:996).
  */
-// The desktop help grid lists every row (RP_HUID.cs:2689-2729); the open list asks for the API's 50-row cap.
 const lookup = (entity: string) => (term: string) =>
-  get<HelpRow[]>(`/lookup/${entity}?q=${encodeURIComponent(term)}&limit=${term ? 20 : 50}`);
+  get<HelpRow[]>(`/lookup/${entity}?q=${encodeURIComponent(term)}&limit=20`);
+/** The TagNo help (every tag of the location, RP_HUID.cs:2235-2241) and the party help (:2697-2707). */
+const TAG_HELP = codeHelp('stock-tags', { spec: 'huid-tags' });
+const PARTY_HELP = codeHelp('accounts');
 
 /** The desktop caption mnemonics: the letter the `&` marks, for the Alt shortcuts. */
 function mnemonic(caption: string, letter: string) {
@@ -70,19 +73,8 @@ export default function HuidReportPage() {
       else if (!(e instanceof ApiError && e.status === 404)) setZoomError('failed');
     }
   };
-  const {
-    filters,
-    setFilters,
-    result,
-    busy,
-    error,
-    status,
-    run,
-    searchAgain,
-    print,
-    excel,
-    cancel,
-  } = report;
+  const { filters, setFilters, result, error, status, run, searchAgain, print, excel, cancel } =
+    report;
   const fromDate = useRef<DesktopDateInputHandle>(null);
   const toDate = useRef<DesktopDateInputHandle>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -285,7 +277,8 @@ export default function HuidReportPage() {
               value={filters.tagNo}
               maxLength={15}
               onChange={setTagNo}
-              load={lookup('tags')}
+              load={lookup('stock-tags')}
+              help={TAG_HELP}
             />
           </div>
           <div className="row" style={{ marginTop: 8 }}>
@@ -294,7 +287,6 @@ export default function HuidReportPage() {
                 type="button"
                 key={button.view}
                 className="ghost"
-                disabled={busy}
                 aria-keyshortcuts={`Alt+${button.caption[0]}`}
                 onClick={() => startView(button.view)}
               >
@@ -326,6 +318,7 @@ export default function HuidReportPage() {
               selectAllOnResolve
               onChange={setAcCode}
               load={lookup('accounts')}
+              help={PARTY_HELP}
             />
           </div>
         </div>

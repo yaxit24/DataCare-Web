@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pickHelpRow } from './codeHelpShared.mjs';
 import { addDays, businessToday } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import * as data from './stockReportData.mjs';
@@ -67,6 +68,9 @@ async function openPlain(page) {
   await ready(page);
 }
 
+/** The party help of RP_STOCK.cs:6101. */
+const PARTY_HEADS = ['AcName', 'AcCode', 'Group', 'Area', 'Address', 'City', 'Mobile'];
+
 export const entryCases = [
   C(
     'formula.dimension-item-lot',
@@ -90,7 +94,8 @@ export const entryCases = [
           await openScreen(page, { itemType: 'G' });
           assert.equal(await button(page, 'Safe').count(), 0, 'the Safe button is renamed');
           await run(page, 'Item Lot');
-          assert.deepEqual(await rowNames(page), ['', 'ZLOT1']);
+          // Rows without a lot are left out (`A.ITM_LOT <> ''`, RP_STOCK.cs:4421; RST-030).
+          assert.deepEqual(await rowNames(page), ['ZLOT1']);
           const lot = await gridOf(page)
             .locator('tbody tr[data-row]', { hasText: 'ZLOT1' })
             .locator('td')
@@ -124,8 +129,8 @@ export const entryCases = [
         }
         return {
           observation:
-            'ITM_WITH_LOT_STK Y: the Safe button reads Item Lot, rows are the lots (blank, ZLOT1), the drill-down column is Itm Lot',
-          expected: { lots: ['', 'ZLOT1'] },
+            'ITM_WITH_LOT_STK Y: the Safe button reads Item Lot, rows are the lots (ZLOT1; no blank one), the drill-down column is Itm Lot',
+          expected: { lots: ['ZLOT1'] },
         };
       }),
   ),
@@ -315,13 +320,13 @@ export const entryCases = [
         const { page } = await ctx.session();
         await openScreen(page);
         const boxes = [
-          ['product', 'ZA', 'Z', 'ZA'],
-          ['group', 'ZGA', 'ZG', 'ZGA'],
-          ['item', A.code, 'ZRN', A.code],
-          ['design', 'D1', 'D', 'D1'],
-          ['account', data.SUP.code, 'ZSUP', data.SUP.code],
+          ['product', 'ZA', 'Z', 'ZA', 2, ['PrName', 'PrCode']],
+          ['group', 'ZGA', 'ZG', 'ZGA', 3, ['GrName', 'GrCode', 'Type', 'TradType']],
+          ['item', A.code, 'ZRN', A.code, 6, ['ItName', 'ItCode', 'Type', 'GrCode']],
+          ['design', 'D1', 'D', 'D1', 15, ['Design', 'ItName', 'ItCode', 'Type']],
+          ['account', data.SUP.code, 'ZSUP', data.SUP.code, 15, PARTY_HEADS],
         ];
-        for (const [key, known, unknown, pick] of boxes) {
+        for (const [key, known, unknown, pick, length, heads] of boxes) {
           const selector = FIELD[key];
           await enterCode(page, selector, known);
           await page.waitForTimeout(250);
@@ -330,10 +335,15 @@ export const entryCases = [
           if (key === 'account') await gridOf(page).waitFor();
           await enterCode(page, selector, unknown);
           await help(page).waitFor();
-          await help(page)
-            .getByRole('option', { name: new RegExp(`^${pick}\\b`) })
-            .first()
-            .click();
+          assert.deepEqual(
+            (
+              await page.locator('[role="dialog"][data-lookup-open] thead th').allTextContents()
+            ).map((t) => t.trim()),
+            heads,
+            `${key}: the columns of the help`,
+          );
+          assert.equal(await page.locator(selector).getAttribute('maxlength'), String(length));
+          await pickHelpRow(page, pick);
           assert.equal(
             await page.locator(selector).inputValue(),
             pick,
@@ -352,7 +362,9 @@ export const entryCases = [
         try {
           await enterCode(page, FIELD.design, 'ZMAST9');
           await help(page).waitFor();
-          designHelp = (await help(page).getByRole('option').allInnerTexts()).map((t) => t.trim());
+          designHelp = (await help(page).locator('tr[data-code]').allInnerTexts()).map((t) =>
+            t.trim(),
+          );
           assert.ok(
             designHelp.every((t) => !t.startsWith('ZMAST9')),
             `a master-only design is not in the help: ${designHelp}`,
@@ -387,23 +399,23 @@ export const entryCases = [
         await run(page);
         const before = await gridOf(page).locator('tbody tr').count();
         // The first lookup answers late; the operator types again before it arrives.
-        await page.route('**/api/lookup/products?q=ZQA*', async (route) => {
+        await page.route('**/api/lookup/products?q=ZQ*', async (route) => {
           await new Promise((resolve) => setTimeout(resolve, 1200));
           await route.continue();
         });
         const box = page.locator(FIELD.product);
-        await box.fill('ZQA');
+        await box.fill('ZQ');
         await box.press('Enter');
         await box.fill('ZA');
         await page.waitForTimeout(1800);
         assert.equal(await help(page).count(), 0, 'the late answer opened nothing');
         assert.equal(await box.inputValue(), 'ZA');
-        await page.unroute('**/api/lookup/products?q=ZQA*');
-        await enterCode(page, FIELD.product, 'ZQQ');
+        await page.unroute('**/api/lookup/products?q=ZQ*');
+        await enterCode(page, FIELD.product, 'ZX');
         await help(page).waitFor();
         await page.keyboard.press('Escape');
         await help(page).waitFor({ state: 'detached' });
-        assert.equal(await box.inputValue(), 'ZQQ', 'Esc leaves the box as typed');
+        assert.equal(await box.inputValue(), 'ZX', 'Esc leaves the box as typed');
         assert.equal(
           await gridOf(page).locator('tbody tr').count(),
           before,
@@ -412,7 +424,7 @@ export const entryCases = [
         return {
           observation:
             'a delayed first answer opened no list after the next keystroke; Esc closed the help, the box and the grid stayed',
-          expected: { box: 'ZQQ' },
+          expected: { box: 'ZX' },
         };
       }),
   ),

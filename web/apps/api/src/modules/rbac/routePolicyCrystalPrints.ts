@@ -16,6 +16,8 @@ export const CRYSTAL_PRINT_FORM_ROUTES: ReadonlyArray<readonly [string, readonly
       'GET /reports/account-ledger/ac-summ-ldr/export.pdf',
       'GET /reports/account-ledger/ac-summ-ldr/export.xlsx',
       'GET /reports/account-ledger/ac-ledger',
+      // The Main button asks no right (BtnCancel_Click, RP_LEDR.cs:11648), so it is a View route.
+      'GET /reports/account-ledger/main-ac-summ/export.pdf',
       'GET /reports/account-ledger/ac-ledger/export.pdf',
       'GET /reports/account-ledger/ac-ledger/export.xlsx',
     ],

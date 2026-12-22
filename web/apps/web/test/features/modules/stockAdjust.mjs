@@ -565,26 +565,59 @@ export const stockAdjust = {
       'required.sign-refusals',
       'T06',
       'refusal',
-      'TEXT_ENTRY_KeyDown col 8 (TR_TAG_CAN.cs:4259-4263): Enter on a Sign that is not + or - says "Please Insert Item Sign + or - then Try"; the save refuses a line without one; nothing written',
+      'TEXT_ENTRY_KeyDown col 8 (TR_TAG_CAN.cs:4259-4263): Enter on a Sign that is not + or - says "Please Insert Item Sign + or - then Try" and keeps the cursor; a save with another letter in it is refused; nothing written',
       async (ctx) => {
         const before = await vouchers(ctx);
         const { page } = await open(ctx);
         await looseLine(page, 1, { gross: 3 });
         const sign = cell(page, 'Sign', 1);
-        await sign.fill('x');
+        await sign.fill('');
         await sign.press('Enter');
         await alert(page, SIGN_REQUIRED);
         assert.equal(await focusedLabel(page), 'Sign line 1');
-        await sign.fill('');
+        await sign.fill('x');
         const response = await save(page);
         assert.equal(response.status(), 400, await response.text());
         assert.equal((await response.json()).message, SIGN_REQUIRED);
         await alert(page, SIGN_REQUIRED);
         assert.equal(await vouchers(ctx), before);
         return {
-          observation: 'the Enter refusal kept the cursor; the save without a sign was refused',
+          observation: 'the Enter refusal kept the cursor; the save with x was refused',
           expected: SIGN_REQUIRED,
           database: { vouchers: before },
+        };
+      },
+    ),
+    C(
+      'create.blank-sign-goes-out',
+      'T07',
+      'mutation',
+      'TR_TAG_CAN.cs:5138-5141 writes the Sign cell as it is, and Tag_Can_Stk (Ac_Stock.cs:53) counts every sign but + as going out: a line whose Sign was passed with the mouse is saved blank and leaves stock (STA-015)',
+      async (ctx) => {
+        const before = await looseNet(ctx, ITEMS.gold.code);
+        const { page } = await open(ctx);
+        await looseLine(page, 1, { gross: 3 });
+        await cell(page, 'Sign', 1).fill('');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const { voucherNo } = await response.json();
+        const lines = await adjRows(ctx, voucherNo);
+        const stock = await adjStock(ctx, voucherNo);
+        assert.deepEqual(
+          lines.map((l) => [l.it, l.sign, l.nwt]),
+          [[ITEMS.gold.code, '', 3]],
+        );
+        assert.deepEqual(
+          stock.map((r) => [r.tr, r.sign, r.nwt]),
+          [['O', '', 3]],
+        );
+        const after = await looseNet(ctx, ITEMS.gold.code);
+        assert.equal(Math.round((after - before) * 1000) / 1000, -3);
+        return {
+          observation: `voucher ${voucherNo}: 3 g with a blank Sign left stock`,
+          expected: 'ITM_SIGN blank, TR_TYPE O',
+          database: { lines, stock },
+          downstream: { looseDelta: -3 },
         };
       },
     ),
@@ -1166,6 +1199,11 @@ export const stockAdjust = {
           assert.deepEqual(lots, [
             { lot, it: ITEMS.gold.code, sign: '-', et: 'L', vt: 'STADJ', nwt: 6.2 },
           ]);
+          // MSG_EnterCell cols 2 and 3 (TR_TAG_CAN.cs:2969-2987): the lots of a saved voucher are read-only (STA-021).
+          await page.keyboard.press('Escape');
+          await reopen(page, voucherNo);
+          assert.equal(await cell(page, 'TagLot', 1).inputValue(), lot);
+          assert.equal(await cell(page, 'TagLot', 1).isEditable(), false);
           const help = await (
             await page.request.get(`${API}/lots?kind=tag&q=${lot}&coBook=${BOOK}`)
           ).json();

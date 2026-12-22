@@ -14,7 +14,8 @@ const text = (value: unknown): string => String(value ?? '').trim();
 export function tagStoneRows(
   lines: TagOpeningLine[],
   base: Record<string, unknown>,
-  identities: Array<{ tagNo: string; vchSrno: number }>,
+  /** `srNo` is the tag's OLD_SRNO, which the stone rows carry. */
+  identities: Array<{ tagNo: string; vchSrno: number; srNo: number }>,
   types: Map<string, string>,
   mainUser: string,
 ): Array<Record<string, unknown>> {
@@ -30,7 +31,7 @@ export function tagStoneRows(
       )
       .map((stone, stoneIndex) => ({
         ...base,
-        SR_NO: index + 1,
+        SR_NO: identities[index]!.srNo,
         ISR_NO: stoneIndex + 1,
         TAG_NO: identities[index]!.tagNo,
         VCH_SRNO: identities[index]!.vchSrno,

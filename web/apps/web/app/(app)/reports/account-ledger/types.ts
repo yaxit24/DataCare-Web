@@ -13,6 +13,7 @@ export interface SummaryRow {
   acCode: string;
   acName: string | null;
   mobile: string | null;
+  address?: string | null;
   drAmt: number;
   crAmt: number;
   drGold: number;
@@ -136,6 +137,8 @@ export interface LedgerDefaults {
   states: string[];
   /** CO_SET_NEW.SILVER_THREE_DIGIT = Y: the summary's silver columns read N3, else N2. */
   silverWt3?: boolean;
+  /** CO_SET_NEW.RPT_TOT_SHOW = Y: a list opens on its last line. */
+  lastLine?: boolean;
 }
 
 /** `GET /reports/account-ledger/zoom`: the screen that opens a row's voucher (RP_LEDR.cs:10624-11119). */

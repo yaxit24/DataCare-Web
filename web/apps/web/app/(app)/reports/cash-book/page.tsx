@@ -94,6 +94,12 @@ export default function CashBankReportPage() {
     partyBox.current?.querySelector('input')?.focus();
   };
 
+  const print = () => {
+    const from = fromDate.current?.commit();
+    const to = from && toDate.current?.commit();
+    if (from && to) cash.print({ fromDate: from, toDate: to });
+  };
+
   return (
     <div>
       <h1>Cash Bank</h1>
@@ -224,7 +230,7 @@ export default function CashBankReportPage() {
             className="ghost"
             data-mnemonic="print"
             disabled={!result}
-            onClick={cash.print}
+            onClick={print}
           >
             <u>P</u>rint
           </button>

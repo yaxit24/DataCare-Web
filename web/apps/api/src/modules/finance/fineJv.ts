@@ -44,6 +44,7 @@ import {
   type VoucherIdentity,
 } from './lifecycle.js';
 import { reTransferredTx } from './contra.js';
+import { deleteFactsTx } from './cashBankLock.js';
 import { entryVoucherTime } from './contraEntryClock.js';
 
 /**
@@ -563,7 +564,7 @@ async function sourceRowsTx(
 ): Promise<SourceRow[]> {
   return tx.$queryRawUnsafe(
     `SELECT "SR_NO","VCH_NO","VCH_DATE"::text,"VCH_TIME","HD_VCH_NO","MAIN_USER","CRDR_TYPE","LDR_TYPE",
-            "AC_CODE","AC_NAME","LD_CODE","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC","EMP_CODE",
+            "AC_CODE","AC_NAME","LD_CODE","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC","EMP_CODE","USER_DELETE",
             to_char("VCH_TIME",'HH24:MI:SS') AS vch_time
        FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
          AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"${lock ? ' FOR UPDATE' : ''}`,
@@ -640,6 +641,18 @@ export function fineJvRowOneFine(rows: SourceRow[]): { cr: number; dr: number } 
   };
 }
 
+/** tEmpName of a reopened voucher (TR_CONTRA.cs:2439-2445; FJV-014); blank for a code the master no longer has. */
+async function employeeNameTx(tx: any, scope: VoucherScope, code: string): Promise<string> {
+  if (!code) return '';
+  const rows: Array<{ name: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "EMP_NAME" AS name FROM "EMP_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text AND "EMP_CODE"=$3 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    code,
+  );
+  return text(rows[0]?.name);
+}
+
 export async function getFineJv(p: any, s: VoucherScope, x: number | string) {
   completeFinanceScope(s);
   const no = formatVoucherNo(x);
@@ -661,6 +674,9 @@ export async function getFineJv(p: any, s: VoucherScope, x: number | string) {
       bookName: book.name,
       lines: fineJvGridOfRows(rows, no),
       rowOneFine: fineJvRowOneFine(rows),
+      empName: await employeeNameTx(tx, s, text(header.EMP_CODE)),
+      // What the screen checks before it asks to delete (TR_CONTRA.cs:2951-2957; FJV-073).
+      ...(await deleteFactsTx(tx, s, rows)),
     };
   });
 }

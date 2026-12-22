@@ -1,5 +1,6 @@
 import { round } from '@datacare/core';
 import { dataTypeSql } from '../reports/reportDataType.js';
+import { APPROVAL_CLOSERS, approvalCloserSql } from '../shared/carriedOpenRows.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { BalanceTransferScope } from './balanceTransfer.js';
 
@@ -125,21 +126,17 @@ export interface OpenApprovalLine {
  */
 export function openApprovalLines(prisma: any, scope: SelectionScope): Promise<OpenApprovalLine[]> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
-    const closer = (table: string, alias: string, books: string) =>
-      `SELECT 1 FROM "${table}" ${alias} WHERE ${alias}."CO_CODE"=a."CO_CODE" AND ${alias}."LC_CODE"=a."LC_CODE"
-          AND ${alias}."BOOK_NAME" IN (${books}) AND coalesce(${alias}."ISU_NO",'') <> ''
-          AND ${alias}."ISU_YRCD"=a."CO_YEAR" AND ${alias}."ISU_DBCD"=a."CO_BOOK" AND ${alias}."ISU_NO"=a."VCH_NO"
-          AND ${alias}."ISU_SRNO"::numeric = NULLIF(a."OLD_SRNO"::text,'')::numeric
-          AND ${alias}."VCH_DATE" <= $3::date`;
+    const open = APPROVAL_CLOSERS.map(
+      ([table, books]) =>
+        `AND NOT EXISTS (${approvalCloserSql(table, books, 'a', (r) => `${r}."VCH_DATE" <= $3::date`)})`,
+    ).join('\n          ');
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT a."CO_YEAR" yr, a."CO_BOOK" book, a."VCH_NO" no, a."SR_NO"::float sr, coalesce(a."TAG_NO",'') tag
          FROM "APR_DETL" a
          JOIN "BOOK_DATA" k ON k."CO_CODE"=a."CO_CODE" AND k."LC_CODE"=a."LC_CODE" AND k."CO_BOOK"=a."CO_BOOK"
         WHERE a."CO_CODE"=$1 AND a."LC_CODE"=$2 AND k."MAIN_BOOK"='APR ISU'
           AND a."CO_YEAR" <= $4 AND a."VCH_DATE" <= $3::date
-          AND NOT EXISTS (${closer('APR_DETL', 'r', `'APR RTN'`)})
-          AND NOT EXISTS (${closer('SL_DETL', 's', `'SALES'`)})
-          AND NOT EXISTS (${closer('RATE_CUT_ISU', 'w', `'WH SALES','RATE CUT'`)})
+          ${open}
         ORDER BY a."CO_YEAR", a."CO_BOOK", a."VCH_NO", a."SR_NO"`,
       scope.coCode,
       lcOf(scope),
