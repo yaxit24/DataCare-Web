@@ -1,0 +1,125 @@
+import { PrismaClient } from '@datacare/db';
+import type { FastifyInstance } from 'fastify';
+import { expect, vi } from 'vitest';
+import { buildApp } from '../../src/app.js';
+import { hashPassword } from '../../src/modules/auth/password.js';
+import { seedCompany } from '../../src/modules/ops/seedCompany.js';
+import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
+
+export type Json = Record<string, any>;
+export const no5 = (value: unknown) => String(value).padStart(5, '0');
+
+const PASSWORD = 'Whole-Day-Shop!2026';
+const SECRET = 'whole-day-shop-route-test-signing-secret-over-32-chars';
+const LOGIN = 'dayshop';
+
+export interface Shop {
+  tenantId: string;
+  owner: PrismaClient;
+  year: string;
+  exec: (sql: string, ...params: unknown[]) => Promise<number>;
+  rows: <T = Json>(sql: string, ...params: unknown[]) => Promise<T[]>;
+  call: (
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    url: string,
+    payload?: unknown,
+  ) => Promise<Json>;
+  ok: (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown) => Promise<Json>;
+  /** Opens a voucher for its version and deletes it, as the screens' Delete button does. */
+  remove: (url: string, query: string) => Promise<Json>;
+  setClock: (iso: string) => void;
+  openYear: (year: string) => Promise<void>;
+  close: () => Promise<void>;
+}
+
+export async function openShop(tenantId: string, clock: string): Promise<Shop> {
+  assertIsolatedTestDatabase();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(clock));
+  const owner = new PrismaClient({
+    datasources: { db: { url: process.env.MIGRATE_DATABASE_URL ?? '' } },
+  });
+  const runtime = new PrismaClient();
+  const exec = (sql: string, ...params: unknown[]) =>
+    owner.$executeRawUnsafe(sql, tenantId, ...params);
+  const rows = <T = Json>(sql: string, ...params: unknown[]) =>
+    owner.$queryRawUnsafe(sql, tenantId, ...params) as Promise<T[]>;
+  const wipe = async () => {
+    const tables: Array<{ table_name: string }> = await owner.$queryRawUnsafe(
+      `SELECT DISTINCT table_name FROM information_schema.columns
+        WHERE table_schema='public' AND column_name='tenant_id'`,
+    );
+    for (const { table_name } of tables)
+      await exec(`DELETE FROM "${table_name}" WHERE tenant_id=$1`);
+  };
+  await wipe();
+  await seedCompany(runtime, tenantId, '01', { coName: 'Whole Day', lcCode: '01' });
+  await exec(
+    `INSERT INTO "LOGIN_MAST"(tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED")
+     VALUES ($1,'01',$2,$3,'ADMIN','Y','Y','Y','N')`,
+    LOGIN,
+    await hashPassword(PASSWORD),
+  );
+  const app: FastifyInstance = await buildApp({
+    prisma: runtime,
+    secret: SECRET,
+    secureCookies: false,
+    edition: { code: 'L', beta: false },
+  });
+  let cookie = '';
+  const shop: Shop = {
+    tenantId,
+    owner,
+    year: '',
+    exec,
+    rows,
+    call: async (method, url, payload) => {
+      const r = await app.inject({
+        method,
+        url,
+        headers: { cookie },
+        ...(payload === undefined ? {} : { payload: payload as never }),
+      });
+      return { status: r.statusCode, body: r.body, json: r.json.bind(r) };
+    },
+    ok: async (method, url, payload) => {
+      const r = await shop.call(method, url, payload);
+      expect([200, 201], `${method} ${url}: ${r.body}`).toContain(r.status);
+      return JSON.parse(r.body || '{}') as Json;
+    },
+    remove: async (url, query) => {
+      const view = await shop.ok('GET', `${url}?${query}`);
+      const expectedVersion = view.version as string | undefined;
+      const book = new URLSearchParams(query).get('coBook') ?? undefined;
+      const r = await shop.call(
+        'DELETE',
+        `${url}?${query}${expectedVersion ? `&expectedVersion=${expectedVersion}` : ''}`,
+        { expectedVersion, book },
+      );
+      return { status: r.status, ...(JSON.parse(r.body || '{}') as Json) };
+    },
+    setClock: (iso) => void vi.setSystemTime(new Date(iso)),
+    openYear: async (year) => {
+      const r = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        headers: { 'x-tenant-id': tenantId },
+        payload: { coCode: '01', lcCode: '01', coYear: year, loginName: LOGIN, password: PASSWORD },
+      });
+      expect(r.statusCode, r.body).toBe(200);
+      const set = r.headers['set-cookie'];
+      cookie = (Array.isArray(set) ? set : [set ?? ''])
+        .map((part) => part.split(';', 1)[0])
+        .join('; ');
+      shop.year = year;
+    },
+    close: async () => {
+      await app.close();
+      await wipe();
+      await runtime.$disconnect();
+      await owner.$disconnect();
+      vi.useRealTimers();
+    },
+  };
+  return shop;
+}

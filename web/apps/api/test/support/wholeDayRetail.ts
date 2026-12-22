@@ -1,0 +1,747 @@
+import { expect } from 'vitest';
+import type { DayBooks, Entry, Leg, Move } from './wholeDayBooks.js';
+import type { Json, Shop } from './wholeDay.js';
+
+/**
+ * Day 1 of the shop: one retail day over the Lite menus, on 30 March 2026. Every figure is worked out here from the
+ * desktop's rules (NextDm sources, named beside each voucher), not taken from the program under test.
+ *
+ * The shop rounds item amounts to the rupee (TR_SALE.cs:10788-10799), so all bills below come out whole and no round-off
+ * leg is due. Gold is 72000 (24k), ornaments 6600 a gram; purchases are priced on fine (CO_SET.PR_AMT_TYPE F).
+ */
+export const DAY1 = '2026-03-30';
+export const YEAR = '2025-2026';
+export const PERIOD1 = { from: '2025-04-01', to: DAY1 };
+const TAX = { taxRatePct: 3, taxCode: '10', interState: false };
+
+export interface Step {
+  name: string;
+  run: () => Promise<void>;
+}
+
+/** Sales_Ledr (Ac_Ledr.cs:61-169) and Sale_Stk (Ac_Stock.cs:108-114) of a bill in book SL. */
+export function saleEntry(
+  party: string,
+  bill: { net: number; tax: number },
+  stock: Move[],
+  paid: { cash?: number; card?: number; upi?: number; oldGold?: number } = {},
+): Entry {
+  const pair = (amount: number | undefined, book: string): Leg[] =>
+    amount
+      ? [
+          [party, book, -amount],
+          [book, party, amount],
+        ]
+      : [];
+  return {
+    legs: [
+      [party, 'SALES', bill.net + bill.tax], // 01, :62
+      ['SALES', party, -bill.net], // 07, :90
+      ['GST', party, -bill.tax], // 09, :94
+      ...pair(paid.card, 'BANK'), // 17/18, :120-122
+      ...pair(paid.oldGold, 'OLDGOLD'), // 23/24, :135-137
+      ...pair(paid.cash, 'CASH'), // 25/26, :139-141
+      ...pair(paid.upi, 'BANK'), // 36/37, :161-163
+    ],
+    stock,
+    sale: { ...bill, total: bill.net + bill.tax },
+    gst: ['S', '+', bill.net, bill.tax], // Sales_GST, Ac_Tax.cs:92
+  };
+}
+
+/** The tag cells the Sales grid fills on a scan (TR_SALE.cs:12390-12410); Lite leaves the hidden touch blank (:9148-9172). */
+const TAG = {
+  DAY1: { tagNo: 'DAY1', vchSrno: 3, pcs: 1, grossWt: 5.5, netWt: 5 },
+  DAY2: { tagNo: 'DAY2', vchSrno: 4, pcs: 1, grossWt: 6.5, netWt: 6 },
+  DAY3: { tagNo: 'DAY3', vchSrno: 5, pcs: 1, grossWt: 7.5, netWt: 7 },
+};
+
+/** Bill 1: tag DAY1, 5 g x 6600 + 5 g x 500 labour = 35500, GST 1065; old gold 2 g at 80 = 1.6 fine x 6000 = 9600. */
+export const bill1 = {
+  body: (extra: Json = {}) => ({
+    coBook: 'SL',
+    acCode: 'CUST2',
+    vchDate: DAY1,
+    ...TAX,
+    lines: [
+      {
+        itCode: 'ORG',
+        ...TAG.DAY1,
+        rate: 6600,
+        labourType: 'per_gram',
+        labourRate: 500,
+        huid: 'HUIDT1',
+      },
+    ],
+    oldGold: [
+      { itCode: 'OG', netWt: 2, grossWt: 2, touch: 80, rate: 6000, amount: 9600, metal: 'G' },
+    ],
+    cashAmt: 5000,
+    cardAmt: 3000,
+    cardAc: 'BANK',
+    upiAmt: 2000,
+    upiRows: [{ acCode: 'BANK', upiId: 'U1', amount: 2000 }],
+    ...extra,
+  }),
+  entry: () =>
+    saleEntry(
+      'CUST2',
+      { net: 35500, tax: 1065 },
+      [
+        // The Lite grid hides Touch, West and Ghat, so the fine sold is the net weight (TR_SALE.cs:10576-10587).
+        ['ORG', 'DAY1', 3, '-', 1, 5.5, 5, 5, 'S'],
+        ['OG', 'N', 0, '+', 0, 2, 2, 1.6, 'P'], // Ac_Stock.cs:110
+      ],
+      { cash: 5000, card: 3000, upi: 2000, oldGold: 9600 },
+    ),
+};
+
+/** Bill 2: 8 g loose x 6600 = 52800, GST 1584, against order 1 with its advance of 20000, 30000 cash, 4384 on credit. */
+export const bill2 = {
+  body: (extra: Json = {}) => ({
+    coBook: 'SL',
+    acCode: 'CUST1',
+    vchDate: DAY1,
+    ...TAX,
+    lines: [{ itCode: 'ORG', pcs: 1, grossWt: 8, netWt: 8, rate: 6600 }],
+    orders: [{ ordNo: '00001', ordBook: 'SOR', amount: 20000 }],
+    cashAmt: 30000,
+    ...extra,
+  }),
+  entry: (): Entry => ({
+    // The order's advance is on the party already: legs 21/22 are for account 00020 only (Ac_Ledr.cs:131-133).
+    ...saleEntry('CUST1', { net: 52800, tax: 1584 }, [['ORG', 'N', 0, '-', 1, 8, 8, 8, 'S']], {
+      cash: 30000,
+    }),
+    advance: [[`${YEAR} SOR/00001`, -20000]],
+  }),
+};
+
+/** Bill 3: tag DAY3 out on approval 1, 7 g x 6600 = 46200, GST 1386, all on credit. */
+export const bill3 = {
+  body: (extra: Json = {}) => ({
+    coBook: 'SL',
+    acCode: 'CUST2',
+    vchDate: DAY1,
+    ...TAX,
+    issueNo: '00001',
+    issueYear: YEAR,
+    issueBook: 'TUR',
+    lines: [
+      {
+        itCode: 'ORG',
+        ...TAG.DAY3,
+        rate: 6600,
+        huid: 'HUIDT3',
+        isuNo: '00001',
+        isuYrcd: YEAR,
+        isuDbcd: 'TUR',
+        isuSrno: 2,
+      },
+    ],
+    ...extra,
+  }),
+  entry: (): Entry => ({
+    ...saleEntry('CUST2', { net: 46200, tax: 1386 }, [
+      ['ORG', 'DAY3', 5, '-', 1, 7.5, 7, 7, 'S'],
+      // The piece comes back from the approval and is sold in one voucher (Ac_Stock.cs:112).
+      ['ORG', 'DAY3', 5, '+', 1, 7.5, 7, 7, 'I'],
+    ]),
+    approvalBack: ['DAY3'],
+  }),
+};
+
+export const purchase1 = {
+  body: (extra: Json = {}) => ({
+    coBook: 'PR',
+    vchDate: DAY1,
+    acCode: 'SUPP1',
+    billNo: 'B-1',
+    ...TAX,
+    cashAmt: 10000,
+    lines: [
+      {
+        itCode: 'ORG',
+        pcs: 2,
+        grossWt: 20.5,
+        netWt: 20,
+        touch: 92,
+        rate: 6000,
+        labourType: 'per_gram',
+        labourRate: 100,
+        withStock: 'N',
+        tags: [
+          { pcs: 1, grossWt: 10.5, netWt: 10, huid: 'HUIDP1' },
+          { pcs: 1, grossWt: 10, netWt: 10, huid: 'HUIDP2' },
+        ],
+      },
+      { itCode: 'ORG', pcs: 5, grossWt: 50, netWt: 50, touch: 92, rate: 6000, withStock: 'Y' },
+    ],
+    ...extra,
+  }),
+  // 20 g x 92 = 18.4 fine x 6000 = 110400 + 20 g x 100 = 112400; 50 g x 92 = 46 x 6000 = 276000 (TR_PURC.cs:7167-7192).
+  // Net 388400, GST 11652, total 400052.
+  entry: (): Entry => ({
+    legs: [
+      ['SUPP1', 'PURCHASE', -400052], // 01, Ac_Ledr.cs:377
+      ['PURCHASE', 'SUPP1', 112400], // 08 for each line, :410
+      ['PURCHASE', 'SUPP1', 276000],
+      ['GSTINPUT', 'SUPP1', 11652], // 12, :431
+      ['SUPP1', 'CASH', 10000], // 22/23, :452-454
+      ['CASH', 'SUPP1', -10000],
+    ],
+    stock: [
+      // The line with stock Y goes in loose (Ac_Stock.cs:131), the other as its tags (:133), whose hidden touch is
+      // blank on Lite: fine = net (desktop-adaptations.md, Purchase tag grid).
+      ['ORG', 'N', 0, '+', 5, 50, 50, 46, 'P'],
+      ['ORG', 'ORG100001', 1, '+', 1, 10.5, 10, 10, 'P'],
+      ['ORG', 'ORG100002', 2, '+', 1, 10, 10, 10, 'P'],
+    ],
+    purchase: { net: 388400, tax: 11652, total: 400052 },
+    gst: ['P', '-', 388400, 11652],
+  }),
+};
+
+const cancel = {
+  party: (ac: string, contra: string, amount: number): Leg[] => [
+    [ac, contra, amount],
+    [contra, ac, -amount],
+  ],
+};
+
+export async function addParties(shop: Shop) {
+  await shop.exec(
+    `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR")
+     VALUES ($1,'01','01','CUST1','Retail One','L','20'),($1,'01','01','CUST2','Retail Two','L','20'),
+            ($1,'01','01','SUPP1','Supplier One','L','05'),($1,'01','01','WHOL1','Wholesaler','L','20'),
+            ($1,'01','01','CAPTL','Capital','L','01')`,
+  );
+}
+
+/** The steps of the day in order. Each writes its voucher through the API and enters what it must leave. */
+export function retailDay(shop: Shop, books: DayBooks): Step[] {
+  const vch = (r: Json) => String(r.vchNo ?? r.voucherNo).padStart(5, '0');
+  const openings: [string, number][] = [
+    ['CASH', 200000],
+    ['BANK', 500000],
+    ['CUST1', 25000],
+    ['SUPP1', -100000],
+    ['CAPTL', -625000],
+  ];
+  const itemOpening = async (type: 'G' | 'S', row: Json) => {
+    const sheet = await shop.ok('GET', `/stock/item-opening/type/${type}`);
+    await shop.ok('PUT', `/stock/item-opening/type/${type}`, {
+      expectedVersion: sheet.version,
+      rows: [row],
+    });
+  };
+  return [
+    {
+      name: 'Party Opening: cash, bank, a customer, a supplier and the capital',
+      run: async () => {
+        for (const [acCode, amount] of openings)
+          await shop.ok('POST', '/ac-opbl', {
+            acCode,
+            amount: Math.abs(amount),
+            sign: amount > 0 ? 'D' : 'C',
+          });
+        // AcOp_Ledr (Ac_Ledr.cs:9-15): one leg for each account, contra 00000.
+        books.set('000/00000', { legs: openings.map(([ac, amount]) => [ac, '00000', amount]) });
+      },
+    },
+    {
+      name: 'Item Opening: 100 g gold and 500 g silver ornaments; the rate of the day',
+      run: async () => {
+        await itemOpening('G', {
+          itCode: 'ORG',
+          pcs: 10,
+          grossWt: 105,
+          netWt: 100,
+          touch: 92,
+          fineWt: 92,
+        });
+        await itemOpening('S', {
+          itCode: 'ORS',
+          pcs: 10,
+          grossWt: 500,
+          netWt: 500,
+          touch: 80,
+          fineWt: 400,
+        });
+        await shop.ok('POST', '/daily-rate', {
+          date: DAY1,
+          goldRate: 72000,
+          silverRate: 900,
+          rows: [{ grCode: 'GO', rate: 66000 }],
+        });
+        // Itm_Opbl_Stk (Ac_Stock.cs:15).
+        books.set('000/G', { stock: [['ORG', 'N', 0, '+', 10, 105, 100, 92, 'P']] });
+        books.set('000/S', { stock: [['ORS', 'N', 0, '+', 10, 500, 500, 400, 'P']] });
+      },
+    },
+    {
+      name: 'Purchase with GST, part cash: one line as two tags, one loose',
+      run: async () => {
+        expect(vch(await shop.ok('POST', '/purchases', purchase1.body()))).toBe('00001');
+        books.set('PR/00001', purchase1.entry());
+      },
+    },
+    {
+      name: 'Tag Opening of four tags',
+      run: async () => {
+        const weights = [5, 6, 7, 8];
+        await shop.ok('POST', '/stock/tag-opening', {
+          coBook: 'TOP',
+          vchDate: DAY1,
+          lines: weights.map((netWt, i) => ({
+            tagNo: `DAY${i + 1}`,
+            itCode: 'ORG',
+            pcs: 1,
+            grossWt: netWt + 0.5,
+            netWt,
+            lessWt: 0.5,
+            touch: 92,
+            hallmarkId: `HUIDT${i + 1}`,
+          })),
+        });
+        // Fine = net x 92 % (TR_TAG_OPBL.cs:6480-6568); Tag_Opbl_Stk (Ac_Stock.cs:28).
+        books.set('TOP/00001', {
+          stock: [
+            ['ORG', 'DAY1', 3, '+', 1, 5.5, 5, 4.6, 'P'],
+            ['ORG', 'DAY2', 4, '+', 1, 6.5, 6, 5.52, 'P'],
+            ['ORG', 'DAY3', 5, '+', 1, 7.5, 7, 6.44, 'P'],
+            ['ORG', 'DAY4', 6, '+', 1, 8.5, 8, 7.36, 'P'],
+          ],
+        });
+      },
+    },
+    {
+      name: 'Sales Order of 8 g with an advance of 20000 in cash',
+      run: async () => {
+        await shop.ok(
+          'POST',
+          '/sales-orders?coBook=SOR',
+          orderBody('CUST1', 'Retail One', 8, 20000),
+        );
+        books.set('SOR/00001', orderEntry('SOR/00001', 'CUST1', 20000));
+      },
+    },
+    {
+      name: 'Sale of a tag with old gold, cash, card, UPI and the rest on credit',
+      run: async () => {
+        expect(vch(await shop.ok('POST', '/sales', bill1.body()))).toBe('00001');
+        books.set('SL/00001', bill1.entry());
+      },
+    },
+    {
+      name: 'Sale of loose goods against the order',
+      run: async () => {
+        expect(vch(await shop.ok('POST', '/sales', bill2.body()))).toBe('00002');
+        books.set('SL/00002', bill2.entry());
+      },
+    },
+    {
+      name: 'Approval Isu of two tags',
+      run: async () => {
+        await shop.ok('POST', '/tour/issue', approvalBody());
+        books.set('TUR/00001', {
+          // Apr_Isu_Stk (Ac_Stock.cs:66).
+          stock: [
+            ['ORG', 'DAY2', 4, '-', 1, 6.5, 6, 5.52, 'O'],
+            ['ORG', 'DAY3', 5, '-', 1, 7.5, 7, 6.44, 'O'],
+          ],
+          approvalOut: ['DAY2', 'DAY3'],
+        });
+      },
+    },
+    {
+      name: 'Approval Rtn of one of them',
+      run: async () => {
+        await shop.ok('POST', '/tour/return', approvalReturnBody());
+        books.set('TRR/00001', approvalReturnEntry());
+      },
+    },
+    {
+      name: 'Sale of the tag still out on approval',
+      run: async () => {
+        expect(vch(await shop.ok('POST', '/sales', bill3.body()))).toBe('00003');
+        books.set('SL/00003', bill3.entry());
+      },
+    },
+    {
+      name: 'Sales Return of bill 1 as a Credit Note',
+      run: async () => {
+        await shop.ok('POST', '/sales-returns', creditNoteBody());
+        books.set('346/00001', creditNoteEntry(7));
+      },
+    },
+    {
+      name: 'Purchase Return of a purchased tag',
+      run: async () => {
+        await shop.ok('POST', '/purchase-returns', {
+          coBook: 'PRT',
+          acCode: 'SUPP1',
+          vchDate: DAY1,
+          origVchNo: '00001',
+          origBook: 'PR',
+          origYear: YEAR,
+          // The return book is no tax book (type F), so the form proposes no tax (TR_KR_ISU.cs:4505).
+          taxRatePct: 0,
+          interState: false,
+          lines: [
+            // The pick takes net, touch and fine from the tag's karigar columns (TR_KR_ISU.cs:3420-3427): 10 g, 0, 10.
+            {
+              itCode: 'ORG',
+              tagNo: 'ORG100002',
+              vchSrno: 2,
+              pcs: 1,
+              grossWt: 10,
+              netWt: 10,
+              touch: 0,
+              rate: 6000,
+            },
+          ],
+        });
+        books.set('PRT/00001', {
+          // Purc_Rtn_Ledr 01 and 11 (Ac_Ledr.cs:485, :522): 10 fine x 6000 (TR_KR_ISU.cs:3956-3958).
+          legs: cancel.party('SUPP1', 'PURCHASE', 60000),
+          stock: [['ORG', 'ORG100002', 2, '-', 1, 10, 10, 10, 'O']], // Ac_Stock.cs:322
+          purchase: { net: 60000, tax: 0, total: 60000 },
+        });
+      },
+    },
+    {
+      name: 'Cash Received 5000 with a kasar of 10',
+      run: async () => {
+        await shop.ok('POST', '/receipts', {
+          coBook: 'RCT',
+          partyAc: 'CUST2',
+          amount: 5000,
+          kasar: 10,
+          mode: 'cash',
+          vchDate: DAY1,
+        });
+        // Cash_Ledr 01-04 (Ac_Ledr.cs:567-573).
+        books.set('RCT/00001', {
+          legs: [...cancel.party('CASH', 'CUST2', 5000), ...cancel.party('KASAR', 'CUST2', 10)],
+        });
+      },
+    },
+    {
+      name: 'Bank Received 7000 by cheque',
+      run: async () => {
+        await shop.ok('POST', '/receipts', {
+          coBook: 'BKR',
+          partyAc: 'CUST2',
+          amount: 7000,
+          mode: 'bank',
+          bankAc: 'BANK',
+          chqNo: '1001',
+          vchDate: DAY1,
+        });
+        books.set('BKR/00001', { legs: cancel.party('BANK', 'CUST2', 7000) }); // Bank_Ledr 01/02, :585-590
+      },
+    },
+    {
+      name: 'Cash Payment 4000',
+      run: async () => {
+        await shop.ok('POST', '/payments', {
+          coBook: 'PAY',
+          partyAc: 'SUPP1',
+          amount: 4000,
+          mode: 'cash',
+          vchDate: DAY1,
+        });
+        books.set('PAY/00001', { legs: cancel.party('SUPP1', 'CASH', 4000) }); // Cash_Ledr 05/06, :575-577
+      },
+    },
+    {
+      name: 'Bank Payment 50000',
+      run: async () => {
+        await shop.ok('POST', '/payments', {
+          coBook: 'BKP',
+          partyAc: 'SUPP1',
+          amount: 50000,
+          mode: 'bank',
+          bankAc: 'BANK',
+          chqNo: '2001',
+          vchDate: DAY1,
+        });
+        books.set('BKP/00001', { legs: cancel.party('SUPP1', 'BANK', 50000) }); // Bank_Ledr 07/08, :600-602
+      },
+    },
+    {
+      name: 'Contra: 15000 cash to the bank',
+      run: async () => {
+        await shop.ok('POST', '/contra', {
+          coBook: 'CON',
+          vchDate: DAY1,
+          lines: [
+            { crdr: 'CR', acCode: 'CASH', amount: 15000 },
+            { crdr: 'DR', acCode: 'BANK', amount: 15000 },
+          ],
+        });
+        books.set('CON/00001', { legs: cancel.party('BANK', 'CASH', 15000) }); // Contra_Ledr 01/02, :840-843
+      },
+    },
+    {
+      name: 'A second Sales Order, advance 3000',
+      run: async () => {
+        await shop.ok(
+          'POST',
+          '/sales-orders?coBook=SOR',
+          orderBody('CUST2', 'Retail Two', 4, 3000),
+        );
+        books.set('SOR/00002', orderEntry('SOR/00002', 'CUST2', 3000));
+      },
+    },
+    {
+      name: 'Order Cancel of it: 2800 paid back, 200 kept',
+      run: async () => {
+        await shop.ok('POST', '/order-cancel', orderCancelBody());
+        books.set('ORC/00001', orderCancelEntry());
+      },
+    },
+    {
+      name: 'Tag Cancel of a tag in stock',
+      run: async () => {
+        await shop.ok('POST', '/stock/tag-cancel', {
+          coBook: 'TGC',
+          vchDate: DAY1,
+          lines: [{ tagNo: 'DAY4' }],
+        });
+        books.set('TGC/00001', { stock: [['ORG', 'DAY4', 6, '-', 1, 8.5, 8, 7.36, 'O']] }); // Ac_Stock.cs:54
+      },
+    },
+  ];
+}
+
+export const orderBody = (
+  acCode: string,
+  acName: string,
+  weight: number,
+  advanceAmount: number,
+) => ({
+  acCode,
+  acName,
+  vchDate: DAY1,
+  ...TAX,
+  advanceAmount,
+  lines: [
+    {
+      itCode: 'ORG',
+      pcs: 1,
+      grossWt: weight,
+      netWt: weight,
+      touch: 92,
+      rate: 6600,
+      components: [],
+    },
+  ],
+});
+/** Order_Ledr 01/02 (Ac_Ledr.cs:28-32): the advance is on the party. An order moves no goods (Ac_Stock.cs:86-88). */
+export const orderEntry = (key: string, party: string, advance: number): Entry => ({
+  legs: cancel.party('CASH', party, advance),
+  order: { advance },
+  advance: [[`${YEAR} ${key}`, advance]],
+});
+
+const tagKarigar = (net: number, fine: number) => ({
+  touch: 92,
+  fineWt: fine,
+  karigarNetWt: net,
+  karigarTouch: 92,
+  karigarFine: fine,
+});
+/** The tag pick fills the row and its karigar cells from the tag (TR_APR_ISU.cs:4840-4862). */
+export const approvalBody = () => ({
+  coBook: 'TUR',
+  vchDate: DAY1,
+  partyAc: 'CUST2',
+  empCode: '001',
+  lines: [
+    { itCode: 'ORG', ...TAG.DAY2, ...tagKarigar(6, 5.52) },
+    { itCode: 'ORG', ...TAG.DAY3, ...tagKarigar(7, 6.44) },
+  ],
+});
+export const approvalReturnBody = () => ({
+  coBook: 'TRR',
+  origBook: 'TUR',
+  origYear: YEAR,
+  origVchNo: '00001',
+  vchDate: DAY1,
+  partyAc: 'CUST2',
+  empCode: '001',
+  lines: [{ origSrNo: 1, itCode: 'ORG', ...TAG.DAY2, ...tagKarigar(6, 5.52) }],
+});
+export const approvalReturnEntry = (): Entry => ({
+  stock: [['ORG', 'DAY2', 4, '+', 1, 6.5, 6, 5.52, 'I']], // Apr_Rtn_Stk, Ac_Stock.cs:76
+  approvalBack: ['DAY2'],
+});
+
+/** The bill import gives the returned row the sold line's karigar touch and fine (TR_SALE_RTN.cs:16464-16470). */
+export const creditNoteBody = () => ({
+  coBook: '346',
+  acCode: 'CUST2',
+  vchDate: DAY1,
+  origVchNo: '00001',
+  origBook: 'SL',
+  origYear: YEAR,
+  ...TAX,
+  lines: [
+    {
+      itCode: 'ORG',
+      ...TAG.DAY1,
+      oldSrNo: 1,
+      touch: 92,
+      fineWt: 4.6,
+      rate: 6600,
+      labourType: 'per_gram',
+      labourRate: 500,
+      huid: 'HUIDT1',
+    },
+  ],
+});
+/** The tag comes back under an id of its own (TR_SALE_RTN.cs:3801, :16644). */
+export const creditNoteEntry = (serial: number): Entry => ({
+  legs: [
+    ...cancel.party('SALES', 'CUST2', 35500), // SaleReturn_Ledr 01/02, Ac_Ledr.cs:1322-1330
+    ...cancel.party('GST', 'CUST2', 1065), // 12/13
+  ],
+  stock: [['ORG', 'DAY1', serial, '+', 1, 5.5, 5, 4.6, 'I']], // Ac_Stock.cs:238
+  saleReturn: { net: 35500, tax: 1065, total: 36565 },
+  gst: ['S', '-', 35500, 1065], // Sales_Rtn_GST, Ac_Tax.cs:191-195
+});
+
+export const orderCancelBody = () => ({
+  coBook: 'ORC',
+  vchDate: DAY1,
+  rows: [
+    {
+      ordNo: '00002',
+      ordBook: 'SOR',
+      ordYear: YEAR,
+      adjAmt: 3000,
+      kasarAmt: 200,
+      paidAmt: 2800,
+      paidAc: 'CASH',
+    },
+  ],
+});
+/** Order_Adj_Ledr 01-04 (Ac_Ledr.cs:928-936). */
+export const orderCancelEntry = (): Entry => ({
+  legs: [...cancel.party('CUST2', 'CASH', 2800), ...cancel.party('CUST2', 'KASAR', 200)],
+  advance: [[`${YEAR} SOR/00002`, -3000]],
+});
+
+/** Vouchers whose figures do not come out whole: a rounded total, a typed round-off, a discount, a cheque, IGST and an order paid in gold. */
+export function unevenDay(shop: Shop, books: DayBooks): Step[] {
+  return [
+    {
+      name: 'Interstate purchase whose total is rounded to the rupee',
+      run: async () => {
+        await shop.exec(
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR")
+           VALUES ($1,'01','01','SUPP2','Supplier Two','I','05')`,
+        );
+        await shop.ok('POST', '/purchases', {
+          coBook: 'PR',
+          vchDate: DAY1,
+          acCode: 'SUPP2',
+          billNo: 'B-2',
+          ...TAX,
+          interState: true,
+          lines: [
+            {
+              itCode: 'ORG',
+              pcs: 3,
+              grossWt: 10.5,
+              netWt: 10.5,
+              touch: 91.6,
+              rate: 6111,
+              withStock: 'Y',
+            },
+          ],
+        });
+        // 10.5 x 91.6 = 9.618 fine x 6111 = 58775.60 -> 58776 (TR_PURC.cs:7167-7192); IGST 1763.28; 60539.28 -> 60539.
+        books.set('PR/00002', {
+          legs: [
+            ['SUPP2', 'PURCHASE', -60539],
+            ['PURCHASE', 'SUPP2', 58776],
+            ['GSTINPUT', 'SUPP2', 1763.28],
+          ],
+          paise: 0.28, // no leg 26: nothing was typed as round-off (Ac_Ledr.cs:460)
+          stock: [['ORG', 'N', 0, '+', 3, 10.5, 10.5, 9.618, 'P']],
+          purchase: { net: 58776, tax: 1763.28, total: 60539 },
+          gst: ['P', '-', 58776, 1763.28],
+        });
+      },
+    },
+    {
+      name: 'Sales Order paid in with old gold and cash',
+      run: async () => {
+        await shop.ok('POST', '/sales-orders?coBook=SOR', {
+          ...orderBody('CUST1', 'Retail One', 3, 1000),
+          oldMetalRows: [
+            {
+              itCode: 'OG',
+              metal: 'G',
+              grossWt: 1,
+              netWt: 1,
+              touch: 80,
+              fineWt: 0.8,
+              rate: 6000,
+              amount: 4800,
+            },
+          ],
+        });
+        books.set('SOR/00003', {
+          legs: [
+            ...cancel.party('CASH', 'CUST1', 1000),
+            ...cancel.party('OLDGOLD', 'CUST1', 4800), // 07/08, Ac_Ledr.cs:36-40
+          ],
+          stock: [['OG', 'N', 0, '+', 0, 1, 1, 0.8, 'P']], // Order_Stk, Ac_Stock.cs:86
+          order: { advance: 5800 },
+          advance: [[`${YEAR} SOR/00003`, 5800]],
+        });
+      },
+    },
+    {
+      name: 'Sale on that order with a discount, a cheque and a typed round-off',
+      run: async () => {
+        await shop.ok('POST', '/sales', {
+          coBook: 'SL',
+          acCode: 'CUST1',
+          vchDate: DAY1,
+          ...TAX,
+          discountAmount: 100,
+          roundOffAmount: -0.24,
+          lines: [{ itCode: 'ORG', pcs: 1, grossWt: 3.4, netWt: 3.333, rate: 6633 }],
+          orders: [{ ordNo: '00003', ordBook: 'SOR', amount: 5800 }],
+          chequeAmt: 10000,
+          bankAc: 'BANK',
+          chqNo: '3001',
+          cashAmt: 6868,
+        });
+        // 3.333 x 6633 = 22107.79 -> 22108; less 100 = 22008, GST 660.24; 22668.24 - 0.24 = 22668, of which the order pays 5800.
+        const entry = saleEntry('CUST1', { net: 22108, tax: 660.24 }, [
+          ['ORG', 'N', 0, '-', 1, 3.4, 3.333, 3.333, 'S'],
+        ]);
+        books.set('SL/00004', {
+          ...entry,
+          legs: [
+            ['CUST1', 'SALES', 22768], // 01: total and discount
+            ...entry.legs!.slice(1),
+            ...cancel.party('BANK', 'CUST1', 10000), // 15/16, Ac_Ledr.cs:116-118
+            ...cancel.party('CASH', 'CUST1', 6868),
+            ...cancel.party('DISCOUNT', 'CUST1', 100), // 33/34
+            ['DISCOUNT', 'CUST1', 0.24], // 35, :159: a negative ROF_AMT is a debit of book slot 5
+          ],
+          sale: { net: 22108, tax: 660.24, total: 22668 },
+          gst: ['S', '+', 22108, 660.24, 100],
+          advance: [[`${YEAR} SOR/00003`, -5800]],
+        });
+      },
+    },
+  ];
+}
