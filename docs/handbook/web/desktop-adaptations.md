@@ -2199,3 +2199,23 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   grid that went stale while open cannot release a tag twice (`web/apps/api/src/modules/sales/orderCancelTags.ts`
   `orderTagsOfGridTx`). The desktop writes the grid cells as they stand (`TR_SL_ORD_ADJ.cs:3610-3652`). Only the TagNo cell
   is editable; the other cells follow the picked order line, as the help pick fills them (`:2000-2015`).
+
+## Mac audit: Stock Report and Tag Stock lows (WP-A5, U150, U153)
+
+- **Stock Report G / I / P (U150, coordinator decision).** The desktop form previews every key (`KeyPreview`, NextDm
+  `RP_STOCK.cs:2797`, `:3942-3978`), so a G, I or P typed in a code box both lands in the box and runs Group, Item or
+  Product. The web runs them only when the focus is outside the text boxes and drop-downs, which take the letter. Up and
+  Down go to the summary grid from every control (`:3997-4000`) except a drop-down, where they choose the option.
+- **Stock Report Excel (U150).** The columns, the hidden ones included, the empty line, the serial numbers and the
+  captions are the desktop grid's (`:3232-3297`; `web/apps/api/src/modules/reports/stockReport/excel.ts`), downloaded as a
+  file instead of opened in Excel. Voucher number and date are text cells (dd/MM/yyyy), where Excel automation would
+  convert the text itself. A result with no row writes the captions only; on the desktop the captions are there only when
+  an earlier run on the same form left its columns.
+- **Tag Stock bottom bar (U153).** The desktop's seven buttons stand in its order (`RP_TAG.cs:2230-2335`); the web's own CSV
+  and Checks stand before them. Counter is not shown in Tag Summ, whose rows carry no tag and no counter for the
+  counter templates to group; the desktop leaves the button there.
+- **tag Wt Change (U153, coordinator decision: copy the desktop).** `BtnTagWtChange_Click` (`RP_TAG.cs:10188-10241`) prints
+  `TagWtChangSplit.rpt` over the `LBR_ISU_DETL` lines of the book `TAG WT CHANGE`. No Lite menu writes that book and the web
+  has no `LBR_ISU_DETL` table, so the web prints the page with its title, captions and GRAND TOTAL and no line, without a
+  query. The company heading is printed as on the other Tag Stock pages. It needs the Print right, as every web print does;
+  the desktop button tests none.

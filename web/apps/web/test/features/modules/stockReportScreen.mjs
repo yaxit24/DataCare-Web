@@ -113,10 +113,12 @@ export async function movements(page) {
   const table = movementsOf(page);
   await table.waitFor();
   const rows = [];
-  for (const row of await table.locator('tbody tr:not([data-total])').all())
+  for (const row of await table.locator('tbody tr:not([data-total]):not([data-blank])').all())
     rows.push(await cellsOf(row));
   const total = table.locator('tbody tr[data-total]');
-  return { rows, total: (await total.count()) ? await cellsOf(total) : null };
+  // "Total :" stands under Party Name (U150); the cases read [SrNo, "Total :", Pcs, GrWt, NetWt, Fine, Sign].
+  const t = (await total.count()) ? await cellsOf(total) : null;
+  return { rows, total: t && [t[0], t[2], ...t.slice(4)] };
 }
 /** Movement cell indexes: SrNo, Vchtype, Party, VchNo, VchDate, TagNo, ItName, Pcs, GrWt, NetWt, Fine, Sign. */
 export const M = {

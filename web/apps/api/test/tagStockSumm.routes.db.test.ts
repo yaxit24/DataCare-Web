@@ -406,4 +406,16 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
     expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '7', '10', '66.000', '63.890']]);
     expect((await get('summlist', `/reports/tag-stock/print?${stock}`)).statusCode).toBe(403);
   });
+
+  it('tag Wt Change is the TagWtChangSplit page with no line, for the dates alone (RP_TAG.cs:10188-10241, U153)', async () => {
+    const url = '/reports/tag-stock/print?kind=wt-change&fromDate=2026-04-01&toDate=2026-05-31';
+    const res = await get('summprint', url);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.body).toContain('data-template="TagWtChangSplit"');
+    expect(res.body).toContain('Tag Weight Change Report From 01/04/2026 To 31/05/2026');
+    expect(kindsOf(res.body)).toEqual(['grand-total']);
+    expect(rowsOf(res.body, 'grand-total')).toEqual([['GRAND TOTAL :', '', '', '', '', '']]);
+    expect((await get('summlist', url)).statusCode).toBe(403);
+    expect((await get('summprint', url.replace('2026-04-01', 'x'))).statusCode).toBe(400);
+  });
 });
