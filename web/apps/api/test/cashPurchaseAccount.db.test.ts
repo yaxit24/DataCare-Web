@@ -135,6 +135,7 @@ const migrationInsert = (() => {
           acCode: '00050',
           acName: 'RAMESH SONI',
           taxRatePct: 0,
+          interState: false,
           vchDate: `${y}-06-15`,
           userId: 'T',
         },

@@ -1930,9 +1930,7 @@ export async function getPurchaseTx(
     tagUsedInSale: await purchaseTagUsedInSaleTx(tx, purchaseParams(scope, voucherNo)), // U286
     lines: withTagGrid(
       details.map((row) => purchaseLineView(row, stonesBySrNo.get(stoneKey(row)) ?? [])),
-      (await purchaseMainBookTx(tx, scope)) === 'TAG PURCHASE'
-        ? []
-        : [details, tags, tagStones],
+      (await purchaseMainBookTx(tx, scope)) === 'TAG PURCHASE' ? [] : [details, tags, tagStones],
     ),
     tags: tags.map(purchaseTagView),
     version: await purchaseVersionTx(tx, scope, voucherNo), // N51: sent back as expectedVersion

@@ -673,7 +673,11 @@ export const keyboardCases = [
         assert.equal(url.searchParams.get('dimension'), 'product');
         const shown = await rowNames(page);
         await run(page, 'Product');
-        assert.deepEqual(shown, await rowNames(page), 'the late Item answer did not replace Product');
+        assert.deepEqual(
+          shown,
+          await rowNames(page),
+          'the late Item answer did not replace Product',
+        );
         await run(page, 'Item');
         assert.notDeepEqual(shown, await rowNames(page), 'Item and Product list different rows');
         return {

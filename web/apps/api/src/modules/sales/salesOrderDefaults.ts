@@ -1,3 +1,6 @@
+import { ORDER_COUNTER_ACCOUNTS } from '../masters/walkInParty.js';
+import { employeeForUserTx } from '../purchase/purchaseBookRules.js';
+import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
 import { companyLabourType } from './rateCutMasters.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 
@@ -82,6 +85,38 @@ export async function salesOrderTaxesTx(tx: any, scope: VoucherScope): Promise<S
   };
 }
 
+/** What the header of a new order opens with, beside the tax (CLEAR_DATA, TR_SALE_ORD.cs:8441-8494). */
+export interface SalesOrderOpening {
+  /** The order counter party 00020 as the company holds it (:8447; SOR-015), null when it has none. */
+  party: { code: string; name: string } | null;
+  /** The signed-in user's employee under CO_SET_NEW.EMP_AS_USER 'Y' (:8491-8494; SOR-023). */
+  employee: { empCode: string; empName: string } | null;
+  /** ESTMATE_BANK_LOCK 'Y' on a book that is not a tax invoice: Cheque and Card take nothing (:10780-10784; SOR-162). */
+  bankLocked: boolean;
+}
+
+async function salesOrderOpeningTx(
+  tx: any,
+  scope: VoucherScope,
+  taxInvoice: boolean,
+  user: string,
+): Promise<SalesOrderOpening> {
+  const [party]: Array<{ code: unknown; name: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "AC_CODE" AS code,"AC_NAME" AS name FROM "AC_MAST"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND btrim("AC_CODE")=ANY($3::text[])
+      ORDER BY "AC_CODE",row_id LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    [...ORDER_COUNTER_ACCOUNTS],
+  );
+  const { estimateBankLocked } = await resolveSettingsBehaviorTx(tx, scope);
+  return {
+    party: party ? { code: trimmed(party.code), name: trimmed(party.name) } : null,
+    employee: user ? await employeeForUserTx(tx, scope, user) : null,
+    bankLocked: estimateBankLocked && !taxInvoice,
+  };
+}
+
 /**
  * What a new Sales Order row and the totals grid open with (`GET /sales-orders/configuration`): the tax row (B210) and
  * the company labour type `MsLbrType` (CO_SET.LBR_TYPE, blank read as 'G', MS_OPNCOMP.cs:664, :733-735), which
@@ -90,14 +125,17 @@ export async function salesOrderTaxesTx(tx: any, scope: VoucherScope): Promise<S
 export async function salesOrderEntryDefaultsTx(
   tx: any,
   scope: VoucherScope,
-): Promise<{ taxes: SalesOrderTaxes; labourType: string }> {
+  user = '',
+): Promise<{ taxes: SalesOrderTaxes; labourType: string; opening: SalesOrderOpening }> {
   const [settings]: Array<{ lbr_type: unknown }> = await tx.$queryRawUnsafe(
     `SELECT "LBR_TYPE" AS lbr_type FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
     scope.tenantId,
     scope.coCode,
   );
+  const taxes = await salesOrderTaxesTx(tx, scope);
   return {
-    taxes: await salesOrderTaxesTx(tx, scope),
+    taxes,
     labourType: companyLabourType(settings?.lbr_type),
+    opening: await salesOrderOpeningTx(tx, scope, taxes.taxInvoice, user),
   };
 }

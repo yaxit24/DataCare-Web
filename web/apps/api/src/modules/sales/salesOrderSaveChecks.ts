@@ -1,3 +1,4 @@
+import { isOrderCounterAccount } from '../masters/walkInParty.js';
 import { round } from '@datacare/core';
 import type { VoucherScope } from '../vouchers/numbering.js';
 import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
@@ -103,7 +104,7 @@ export async function orderEditDatesTx(
     });
 }
 /**
- * G07, TR_SALE_ORD.cs:8967-8974: with CO_SET.CASH_LIMIT > 0, a party other than 00020 may not have received more cash
+ * G07, TR_SALE_ORD.cs:8967-8974: with CO_SET.CASH_LIMIT > 0, a party other than 00020 (ORDADV on a web company) may not have received more cash
  * than the limit once this order's cash (MSG2_TOTAL[3,3], zero included) is added: a party already over the limit is
  * refused even on an order without cash, as the desktop compares the sum whatever the order's cash. The prior cash is DC_Main.LedrCash
  * (DC_Main.cs:2149-2165): Σ AC_DATA.CR_AMT of the party against the cash account (here the book's BOOK_DETL slot 1,
@@ -115,7 +116,7 @@ export async function assertOrderCashLimitTx(
   scope: VoucherScope,
   input: { coBook: string; acCode: string; cash: number },
 ): Promise<void> {
-  if (input.acCode === '00020') return;
+  if (isOrderCounterAccount(input.acCode)) return;
   const { cashLimit } = await resolveSettingsBehaviorTx(tx, {
     tenantId: scope.tenantId,
     coCode: scope.coCode,

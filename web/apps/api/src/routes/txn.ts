@@ -1911,7 +1911,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     return input;
   };
   app.get('/sales-orders/configuration', auth, async (req, reply) =>
-    run(reply, 200, () => getSalesOrderConfiguration(prisma, scopeOf(req))),
+    run(reply, 200, () => getSalesOrderConfiguration(prisma, scopeOf(req), sess(req).sub)),
   );
   app.get('/sales-orders/designs', auth, async (req, reply) =>
     run(reply, 200, () => {
@@ -2197,24 +2197,41 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         : 'OrderVch';
       const spec = loadReportSpec(name);
       if (!spec) return reply.code(503).send({ error: 'order-report-spec-unavailable' });
-      if (q.copy != null && !Object.hasOwn(ORDER_REPORT_COPIES, String(q.copy))) {
-        return reply
+      // `copies` ("ODT") is one sheet per ticked box of the Print Menu, `copy` a single one (TR_SALE_ORD.cs:9899-9917).
+      const copies = requestedCopies(q, (raw) => {
+        if (raw == null || Object.hasOwn(ORDER_REPORT_COPIES, String(raw))) return raw as string;
+        reply
           .code(400)
           .send({ error: 'OrderDocumentValidationError', message: 'Invalid order document copy.' });
-      }
-      let bound: Awaited<ReturnType<typeof bindReport>>;
+        return null;
+      });
+      if (!copies) return reply;
+      const sheets: string[] = [];
       try {
-        bound = await bindReport(prisma, spec, {
-          tenantId: s.tenantId,
-          coCode: s.coCode,
-          lcCode: s.lcCode,
-          coYear: s.coYear,
-          coBook: String(s.coBook),
-          vchNo: String(q.vchNo),
-          orderDataType: sess(req).dataType,
-          orderFamily: family,
-          copy: q.copy as OrderReportCopy | undefined,
-        });
+        for (const copy of copies) {
+          const bound = await bindReport(prisma, spec, {
+            tenantId: s.tenantId,
+            coCode: s.coCode,
+            lcCode: s.lcCode,
+            coYear: s.coYear,
+            coBook: String(s.coBook),
+            vchNo: String(q.vchNo),
+            orderDataType: sess(req).dataType,
+            orderFamily: family,
+            copy: copy as OrderReportCopy | undefined,
+          });
+          if (!bound) return reply.code(404).send({ error: 'order-not-found' });
+          sheets.push(
+            renderReportLayout(spec, {
+              header: bound.header,
+              detailRows: bound.detailRows,
+              parentChild: bound.parentChild,
+              subreports: bound.subreports,
+              company: bound.company,
+              orderImages: bound.orderImages,
+            }),
+          );
+        }
       } catch (error) {
         if (error instanceof UnsupportedReportBindingError) {
           return reply
@@ -2228,26 +2245,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         }
         throw error;
       }
-      if (!bound) return reply.code(404).send({ error: 'order-not-found' });
-      let html: string;
-      try {
-        html = renderReportLayout(spec, {
-          header: bound.header,
-          detailRows: bound.detailRows,
-          parentChild: bound.parentChild,
-          subreports: bound.subreports,
-          company: bound.company,
-          orderImages: bound.orderImages,
-        });
-      } catch (error) {
-        if (error instanceof UnsupportedReportBindingError) {
-          return reply
-            .code(422)
-            .send({ error: error.code, report: error.report, reason: error.reason });
-        }
-        throw error;
-      }
-      return sendVoucherDocument(reply, html, {
+      return sendVoucherDocument(reply, joinDocumentCopies(sheets), {
         format: q.format,
         filename: `order-${q.vchNo ?? ''}`,
         preferCSSPageSize: true,

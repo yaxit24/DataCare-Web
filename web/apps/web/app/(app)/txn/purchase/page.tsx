@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { purchaseCashPartyCash, purchaseGridTotals, PURCHASE_CASH_PARTY } from '@datacare/core';
 import { del, get, getDownload, post, put, ApiError } from '../../../../lib/api';
 import { useFormRights, usePrintGate } from '../../../../lib/formRights';
+import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import { VoucherPrintMenuButton } from '../../../../components/VoucherPrintMenuButton';
 import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
 import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
@@ -235,18 +236,22 @@ function PlainPurchasePage() {
   useEffect(() => {
     void get<{
       rateUnfixOffered?: boolean;
+      duplicatePrint?: boolean;
       columns?: PurchaseColumnSetup;
       tagColumns?: PurchaseColumnSetup;
       tagStoneColumns?: PurchaseColumnSetup;
     }>('/purchases/entry-helps')
       .then((helps) => {
         setRateUnfixOffered(!!helps.rateUnfixOffered);
+        setDuplicateCopy(!!helps.duplicatePrint);
         setColumns(helps.columns ?? {});
         setTagSetup({ tags: helps.tagColumns ?? {}, stones: helps.tagStoneColumns ?? {} });
       })
       .catch(() => setRateUnfixOffered(false));
   }, []);
   const [busy, setBusy] = useState(false);
+  const [printMenu, setPrintMenu] = useState(false);
+  const [duplicateCopy, setDuplicateCopy] = useState(false); // CO_SET.DUP_PRINT
   const [printDoc, setPrintDoc] = useState(''); // B122: the saved bill's print (BtnPrint_Click)
 
   // Desktop parity: TR_PURC's item grid exposes the operator-typed fields as columns.
@@ -617,6 +622,8 @@ function PlainPurchasePage() {
     }
   }
 
+  const billPath = (vchNo: string) =>
+    `/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(vchNo)}&format=html`;
   async function printSaved(vchNo: string) {
     setPrintDoc('');
     // BtnPrint_Click: "You Have No Print Rights....." without FRM_PRINT (TR_PURC.cs:13954-13957).
@@ -625,9 +632,7 @@ function PlainPurchasePage() {
       return;
     }
     try {
-      const { blob } = await getDownload(
-        `/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(vchNo)}&format=html`,
-      );
+      const { blob } = await getDownload(billPath(vchNo));
       setPrintDoc(await blob.text());
     } catch {
       setPrintDoc('');
@@ -772,7 +777,10 @@ function PlainPurchasePage() {
             onDelete={() => void removeLoadedPurchase()}
             onExit={() => router.back()}
             onPrint={() => {
-              if (loadedVchNo) void printSaved(loadedVchNo);
+              // BtnPrint_Click: the print right, then the Print Menu (TR_PURC.cs:13541-13554; PUR-278).
+              if (!loadedVchNo) return;
+              if (printGate.canPrint) setPrintMenu(true);
+              else setErr('You Have No Print Rights.....');
             }}
           />
           <div className="panel">
@@ -1241,7 +1249,7 @@ function PlainPurchasePage() {
           <div className="toolbar">
             <VoucherPrintMenuButton
               label="View Purchase Bill"
-              documentUrl={`/api/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}&format=html`}
+              documentUrl={`/api${billPath(String(result.vchNo))}`}
               canPrint={printGate.canPrint}
               onDenied={setErr}
               duplicateHelpsPath="/purchases/entry-helps"
@@ -1258,6 +1266,13 @@ function PlainPurchasePage() {
             </div>
           )}
         </div>
+      )}
+      {printMenu && loadedVchNo && (
+        <PrintMenu
+          duplicate={duplicateCopy}
+          onPrint={(copies) => openDocument(`/api${billPath(loadedVchNo)}&copies=${copies}`)}
+          onExit={() => setPrintMenu(false)}
+        />
       )}
       {printDoc && (
         <div className="panel">
@@ -1285,9 +1300,7 @@ function PlainPurchasePage() {
         book={coBook}
         deleteBase={loadedView?.linkedSale ? undefined : '/purchases'}
         onLoad={(_vchNo, identity) => void openPurchase(identity.vchNo, identity.coBook)}
-        printHref={(v) =>
-          `/api/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(v)}&format=html`
-        }
+        printHref={(v) => `/api${billPath(v)}`}
         reloadKey={result?.vchNo}
         canPrint={printGate.canPrint}
       />

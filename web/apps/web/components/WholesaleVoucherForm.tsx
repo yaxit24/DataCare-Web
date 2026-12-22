@@ -53,6 +53,7 @@ import {
   RATE_OPTIONS,
   RECEIVE_BASE,
   RECEIVE_EXTENDED,
+  TOUR_SALE_ONLY,
   WH_SALE_ONLY,
   columnName,
   columnTitle,
@@ -67,6 +68,8 @@ import { CommitCell } from './CommitCell';
 import { WholesaleSettlement } from './WholesaleSettlement';
 import { WholesalePartyBalance } from './WholesalePartyBalance';
 import { WholesaleRowInfo } from './WholesaleRowInfo';
+import { RowPicture } from './RowPicture';
+import { EmployeeName } from './EmployeeName';
 import { weekdayOf } from '../lib/contraKeys';
 import { BookSelect } from './BookSelect';
 import { flushSync } from 'react-dom';
@@ -939,7 +942,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     ).filter(
       (column) =>
         (column.kind !== 'detail' || residual) &&
-        (workflow !== 'tour-sale' || side !== 'issue' || !WH_SALE_ONLY.has(columnName(column))),
+        (side !== 'issue' ||
+          !(workflow === 'tour-sale' ? WH_SALE_ONLY : TOUR_SALE_ONLY).has(columnName(column))),
     );
     const results = view.lines;
     const sum = (pick: (line: VoucherLine, result: WholesaleLineResult) => number) =>
@@ -1215,6 +1219,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               ariaLabel="Employee"
               required
             />
+            <EmployeeName code={h.empCode} />
           </div>
           <div className="field" style={{ flex: 2 }}>
             <label htmlFor={id('vch-desc')}>Vch Desc</label>
@@ -1387,6 +1392,16 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
           />
         </SavedOverForm>
+      ) : null}
+      {workflow !== 'tour-sale' && cursorRow?.side === 'issue' ? (
+        <RowPicture
+          endpoint={`${cfg.endpoint}/entry-helps`}
+          tagNo={voucher.issued[cursorRow.index]?.tagNo ?? ''}
+          vchSrno={voucher.issued[cursorRow.index]?.vchSrno ?? ''}
+          designNo={voucher.issued[cursorRow.index]?.designNo ?? ''}
+          designImageId={voucher.issued[cursorRow.index]?.designImgId ?? ''}
+          testId={id('row-picture')}
+        />
       ) : null}
       <VoucherHelp
         layout="wholesale"

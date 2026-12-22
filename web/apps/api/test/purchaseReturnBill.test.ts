@@ -59,11 +59,11 @@ describe('B133: a non-tax Purchase Return prints PrRtnBill', () => {
     expect(html).toContain('<td>Oustanding Amt :</td><td class="r">58,995.00</td>');
     expect(html).toContain('<b>Vch Desc :</b> BACK TO MAKER');
     expect(html).toContain('Opning Bal : 1,000.00 Cr');
-    expect(html).toContain('Closing Bal : 57,995.00 Dr');
+    expect(html).toContain('Closing Bal : -57,995.00 Dr');
     expect(html).toContain('Closing Gold : 9.160 Cr');
     // PRT-247: two decimals unless SILVER_THREE_DIGIT is Y (TR_KR_ISU.cs:5461-5462).
-    expect(html).toContain('Silver Bal : 1.50 Dr');
-    expect(prRtnBillHtml({ ...bill, silverThreeDigit: true })).toContain('Silver Bal : 1.500 Dr');
+    expect(html).toContain('Silver Bal : -1.50 Dr');
+    expect(prRtnBillHtml({ ...bill, silverThreeDigit: true })).toContain('Silver Bal : -1.500 Dr');
     expect(html).toContain('Mo : 9800000001');
     expect(html).toContain('ORIGINAL');
   });

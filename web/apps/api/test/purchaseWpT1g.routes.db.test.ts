@@ -500,6 +500,23 @@ const TAGGED = {
     expect(edited.statusCode, edited.body).toBe(200);
     expect(await tagSerials()).toEqual(expected);
     expect(await counters()).toEqual([{ t: start!.t + 2 }]);
+    // PUR-260: the photographs of the two tags. The delete removes the one of the tag still on the voucher.
+    for (const [tagNo, id] of ids) {
+      await exec(
+        `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE","IMAGE_TYPE","MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES")
+         VALUES ($1,'01','01','TAG',$2,$3,'T','image/png',1,decode('00','hex'))`,
+        tenantId,
+        tagNo,
+        Number(id),
+      );
+      await exec(
+        `INSERT INTO "TAG_IMAGE_DATA"(tenant_id,"CO_CODE","LC_CODE","TAG_NO","VCH_SRNO","IMAGE_TYPE")
+         VALUES ($1,'01','01',$2,$3,'T')`,
+        tenantId,
+        tagNo,
+        Number(id),
+      );
+    }
     // Delete: :13462 removes each tag of the voucher by VCH_SRNO + TAG_NO; the counter stays.
     const version = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json().version;
     const removed = await call(
@@ -509,6 +526,12 @@ const TAGGED = {
     expect(removed.statusCode, removed.body).toBe(200);
     expect(await tagSerials()).toEqual([expected[1]]);
     expect(await counters()).toEqual([{ t: start!.t + 2 }]);
+    expect(
+      await query(`SELECT "ENTITY_KEY" t FROM "ENTITY_IMAGE" WHERE tenant_id=$1`, tenantId),
+    ).toEqual([{ t: 'ORG100005' }]);
+    expect(
+      await query(`SELECT "TAG_NO" t FROM "TAG_IMAGE_DATA" WHERE tenant_id=$1`, tenantId),
+    ).toEqual([{ t: 'ORG100005' }]);
   });
 
   it('B235 follow-up: a TAG PURCHASE line writes its SRNO_MAST row only when the line is rewritten; delete keeps it (NextDm TR_PURC_HM.cs:8195-8197, :8324-8327)', async () => {
