@@ -115,11 +115,14 @@ export function WholesalePrintBar({
 export function PrintMenu({
   duplicate,
   onPrint,
+  onView,
   onExit,
 }: {
   duplicate: boolean;
   /** The ticked copies as letters, O, D and T in that order ("OD"). */
   onPrint: (copies: string) => void;
+  /** &View when the form shows the report without a copy caption (TR_CONTRA.cs:3089-3096); default: the Original. */
+  onView?: () => void;
   onExit: () => void;
 }) {
   const [copies, setCopies] = useState({ O: true, D: duplicate, T: false });
@@ -173,7 +176,8 @@ export function PrintMenu({
           type="button"
           accessKey="v"
           onClick={() => {
-            onPrint('O');
+            if (onView) onView();
+            else onPrint('O');
             onExit();
           }}
         >

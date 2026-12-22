@@ -426,7 +426,8 @@ const splitAudit = (diff: TenantDiff) => {
       origBook: 'PR',
       origYear: YEAR,
     });
-    expect(view.lines[0]).toMatchObject({ tagNo: 'TGR1', vchSrno: 1, labourType: 'per_gram' });
+    // PRT-205, 207: the stored LBR_TYPE itself, so G, K and blank come back as they are (TR_KR_ISU.cs:4784, :5140).
+    expect(view.lines[0]).toMatchObject({ tagNo: 'TGR1', vchSrno: 1, labourType: 'N' });
     expect(view.lines[1]).toMatchObject({
       tagNo: '',
       // B230: the item pick fills IT_TYPE from ITEM_MAST (TR_KR_ISU.cs:3625), so a line sent without one stores G.

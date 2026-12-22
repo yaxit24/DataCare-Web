@@ -281,6 +281,15 @@ export type {
 } from './purchaseAmount.js';
 export * from './stoneGrid.js';
 export { purchaseReturnAmountBasis, purchaseReturnRoundingPolicy } from './purchaseReturnAmount.js';
+export {
+  emptyPurchaseReturnShadow,
+  purchaseReturnItemAmount,
+  purchaseReturnLabourAmount,
+  purchaseReturnRowTotal,
+  type PurchaseReturnRow,
+  type PurchaseReturnRowSettings,
+  type PurchaseReturnRowShadow,
+} from './purchaseReturnRow.js';
 export { salesOrderItemWeight, salesOrderItemAmount, salesOrderBill } from './salesOrderAmount.js';
 export type { SalesOrderAmountLine, SalesOrderBill } from './salesOrderAmount.js';
 export { salesOrderLineCache, salesOrderLinePass } from './salesOrderLine.js';

@@ -18,3 +18,27 @@ export function joinDocumentCopies(documents: string[]): string {
   const end = first.lastIndexOf('</body>');
   return end >= 0 ? first.slice(0, end) + extra + first.slice(end) : first + extra;
 }
+
+/**
+ * The `InVoiceType` captions a print request asks for: `copies` ("OD") is one letter per ticked MS_PRINT box, `copy` a
+ * single one, and neither is the report's own caption (`undefined`). `label` answers a letter it does not know with a
+ * 400 and `null`; the whole request is then answered and this is `null` too.
+ */
+export function requestedCopies(
+  query: unknown,
+  label: (raw: unknown) => string | null | undefined,
+): Array<string | undefined> | null {
+  const q = (query ?? {}) as Record<string, unknown>;
+  const letters = String(q.copies ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z]/g, '')
+    .split('')
+    .filter((letter, at, all) => all.indexOf(letter) === at);
+  const labels: Array<string | undefined> = [];
+  for (const letter of letters.length ? letters : [q.copy]) {
+    const text = label(letter);
+    if (text === null) return null;
+    labels.push(text);
+  }
+  return labels;
+}

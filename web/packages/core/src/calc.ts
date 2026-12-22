@@ -269,6 +269,11 @@ export interface BillInput {
    * save writes the grid's value. Absent, the tax is derived from net - discount as before (Sales never passes it).
    */
   taxAmount?: DecimalJs.Value;
+  /**
+   * The Purchase Return totals grid taxes net less discount as it stands and rounds only the tax and the total
+   * (TR_KR_ISU BILL_TOTAL, Lite TR_KR_ISU.cs:6456-6457). Absent, the base is rounded first, as the other forms do.
+   */
+  exactTaxable?: boolean;
 }
 
 export interface BillTotals {
@@ -293,7 +298,8 @@ export function billTotals(i: BillInput, policy?: MoneyRoundingPolicy): BillTota
   // behavior, including its nearest-whole final total.
   const net = policy ? D(policy.roundBillTotal(rawNet.toNumber())) : rawNet;
   const taxableRaw = net.minus(discount);
-  const taxable = policy ? D(policy.roundBillTotal(taxableRaw.toNumber())) : taxableRaw;
+  const taxable =
+    policy && !i.exactTaxable ? D(policy.roundBillTotal(taxableRaw.toNumber())) : taxableRaw;
   const taxRaw = i.taxAmount != null ? D(i.taxAmount) : taxable.times(i.taxRatePct).div(100);
   const tax = policy ? D(policy.roundTaxAmount(taxRaw.toNumber())) : taxRaw;
   const split = gstSplit(tax, i.interState, policy);

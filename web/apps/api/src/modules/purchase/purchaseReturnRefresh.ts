@@ -135,15 +135,17 @@ export async function derivePurchaseReturnPostingsTx(
   // The writer's totals: billTotals over the stored line nets with the return rounding policy.
   const rounding = await resolveRoundingPolicyTx(tx, scope);
   const lineNetTotal = details.reduce((sum, d) => sum + num(d.NET_AMT), 0);
-  const totals = billTotals(
-    {
-      lineNetTotal,
-      discountAmount: num(h.DISC_AMT),
-      taxRatePct: num(h.TAX_PRC),
-      interState,
-    },
-    purchaseReturnRoundingPolicy(rounding),
-  );
+  const totalsOf = (exactTaxable: boolean) =>
+    billTotals(
+      {
+        lineNetTotal,
+        discountAmount: num(h.DISC_AMT),
+        taxRatePct: num(h.TAX_PRC),
+        interState,
+        exactTaxable,
+      },
+      purchaseReturnRoundingPolicy(rounding),
+    );
   const stored = {
     net: num(h.NET_AMT),
     discount: num(h.DISC_AMT),
@@ -153,7 +155,11 @@ export async function derivePurchaseReturnPostingsTx(
     igst: num(h.IGST_TAX),
     total: num(h.TOT_AMT),
   };
-  if (Object.entries(stored).some(([k, v]) => r2(totals[k as keyof typeof stored]) !== r2(v)))
+  // A return saved before PRT-115 rounded the taxable amount to whole rupees; its stored totals stay as they are.
+  const totals = [totalsOf(true), totalsOf(false)].find((t) =>
+    Object.entries(stored).every(([k, v]) => r2(t[k as keyof typeof stored]) === r2(v)),
+  );
+  if (!totals)
     return refuse(
       'configuration drift or older shape: stored totals disagree with the stored lines under the rounding policy',
     );
@@ -243,8 +249,12 @@ export async function derivePurchaseReturnPostingsTx(
   };
   const ledger = buildPurchaseReturnLedger(facts);
   const rojmel = buildPurchaseReturnDayBook(facts);
+  // As the writer: rows for every NET_AMT <> 0 on a T book whose tax code has component rows (Ac_Tax.cs:242-246).
+  const hasComponents = (interState ? [3] : [1, 2]).some((n) => taxPolicy.components.has(n));
   const taxRows =
-    totals.tax !== 0
+    text(b!.BOOK_TYPE).toUpperCase() === 'T' &&
+    totals.net !== 0 &&
+    (totals.tax !== 0 || hasComponents)
       ? gstTaxRows(
           {
             ...key,
