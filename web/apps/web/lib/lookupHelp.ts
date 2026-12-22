@@ -39,6 +39,14 @@ const PARTY: Spec = {
  */
 export const SALE_PARTY_PATH = '/lookup/accounts?form=sale';
 /**
+ * The Sales item row's item and tag boxes: the book's own item type only ('A' = all, FormItmType), and no BULK_SALE 'N' item
+ * on a row without a tag (TR_SALE.cs:12234-12249, :12659-12663).
+ */
+export const saleItemPath = (itmType: string | undefined): string =>
+  `/lookup/items?form=sale&itType=${encodeURIComponent(itmType || 'A')}`;
+export const saleTagPath = (itmType: string | undefined): string =>
+  `/lookup/available-tags?itType=${encodeURIComponent(itmType || 'A')}`;
+/**
  * U225: the Approval Isu TagNo help (TR_APR_ISU.cs:4949-4963): the in-stock tags and, as its query has no
  * TAG_NO <> 'N', the loose pieces in stock as TagNo N, sorted by TAG_NO with the tags.
  */
@@ -210,6 +218,21 @@ const BY_PATH: Record<string, Spec> = {
   // loan accounts) and :4693-4702 (BookNameL 300, BookL 100).
   '/reports/cash-book/accounts': BY_ENTITY.accounts!,
   '/reports/cash-book/books': BY_ENTITY.books!,
+  // The Sales item row's boxes (saleItemPath, saleTagPath): the same columns whatever the book's item type.
+  '/lookup/items': BY_ENTITY.items!,
+  '/lookup/available-tags': BY_ENTITY['available-tags']!,
+  // TR_SALE.cs:6529-6552: the open sales returns of the bill's party.
+  '/sales/credit-notes': {
+    title: 'Credit note',
+    columns: [
+      ['name', 'PartyNameL', 320],
+      ['acCode', 'AcCodeL', 100],
+      ['code', 'VchNoT', 95],
+      ['vchDate', 'OrderDtL', 130],
+      ['amount', 'CrntAmtR', 115],
+      ['adjusted', 'AdjAmtR', 115],
+    ],
+  },
   // TR_SALE.cs:17695-17740 (B142).
   [SALE_PARTY_PATH]: SALE_PARTY,
   // B246: the Sales totals grid's cheque (row 6) and card (row 7) account help, TR_SALE.cs:18624-18640: AcNameL 400,

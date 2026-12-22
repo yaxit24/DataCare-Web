@@ -167,16 +167,56 @@ export function commitSaleLineTotals<T extends SaleLineTotalsRow>(
   };
 }
 
+/**
+ * A reopened line keeps its stored LbrAmt beside its LbrRate: the desktop loads 26 and 27 with their trackers 76 and 77
+ * (TR_SALE.cs:14394-14400), so nothing is priced again until the rate, the LType or a weight changes. Bills made on the
+ * desktop hold amounts that are not rate x basis (a typed LbrAmt, 0 included); they are held as they stand.
+ */
+export function holdStoredLabour<T extends SaleLineTotalsRow>(
+  row: T,
+  stored: number | null | undefined,
+  p: SaleLinePreview,
+): T {
+  if (row.lbrHeld || n(row.making) === 0 || n(stored) === p.labour) return row;
+  return { ...row, lbrHeld: true, lbrAmt: String(n(stored)) };
+}
+
+/**
+ * LbrAmt typed beside an LbrRate stands (:9421-9424; only the rate, the LType or a weight prices it again). With
+ * LBR_RATE_GEN 'Y' the rate follows it: Round(LbrAmt / basis, LBR_ROF) (:11139-11186).
+ */
+export function holdTypedLabour<T extends SaleLineTotalsRow>(
+  row: T,
+  p: SaleLinePreview,
+  ctx: SaleLineTotalsContext,
+): T {
+  if (n(row.making) === 0) return row;
+  if (!String(row.lbrAmt ?? '').trim()) return { ...row, lbrHeld: false };
+  const net = p.netWt + p.ghtWt;
+  const basis =
+    ctx.lbrType === 'P'
+      ? n(row.pcs)
+      : ctx.lbrType === 'N'
+        ? ctx.labourWithGhat
+          ? net
+          : p.netWt
+        : ctx.lbrType === 'K'
+          ? net / 1000
+          : n(row.grossWt);
+  const amount = n(row.lbrAmt);
+  if (!ctx.labourRateGeneration || amount === 0 || basis <= 0) return { ...row, lbrHeld: true };
+  const rate = ctx.policy.roundLabourRate(amount / basis);
+  return { ...row, lbrHeld: true, making: cellText(rate) };
+}
+
 /** The keys whose edit prices the labour from the rate again (column 76 reset or a new rate, TR_SALE.cs:10448, :11135). */
 export const LABOUR_REPRICE_KEYS = new Set([
   'making',
   'lbrPct',
   'lbrType',
-  'lbrAmt',
   'grossWt',
   'lessWt',
   'netWt',
-  'pcs',
   'ghtWt',
   'ghtPct',
 ]);

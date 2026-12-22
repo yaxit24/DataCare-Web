@@ -410,3 +410,9 @@ export {
   type SaleLiteMrpInput,
   type SaleLiteMrpResult,
 } from './saleLiteMrp.js';
+export {
+  saleDiscountFromPct,
+  salePanRequired,
+  walkInCashFigures,
+  type WalkInCashInput,
+} from './saleBill.js';

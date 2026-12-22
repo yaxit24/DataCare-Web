@@ -1,5 +1,5 @@
 'use client';
-import type { KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent } from 'react';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import {
   recalcSaleStone,
@@ -53,6 +53,8 @@ export function SaleStoneGrid({
   onExit: () => void;
 }) {
   const rows: SaleStone[] = [...stones, {}];
+  // KrWt takes the weight when the Weight cell is left with KrWt 0 (:8559-8562), not at its first digit.
+  const krWtOnEntry = useRef<unknown>(0);
   const edit = (i: number, next: SaleStone) => {
     const list = [...stones];
     list[i] = recalcSaleStone(next);
@@ -145,9 +147,11 @@ export function SaleStoneGrid({
                         width: c.key === 'IT_NAME' ? 140 : c.key === 'IT_RATE_TYPE' ? 30 : 70,
                         textAlign: NUMERIC.has(c.key) ? 'right' : undefined,
                       }}
+                      onFocus={() => (krWtOnEntry.current = s.KR_WT ?? 0)}
                       onChange={(e) =>
                         edit(i, {
                           ...s,
+                          ...(c.key === 'IT_GWT' ? { KR_WT: krWtOnEntry.current } : {}),
                           [c.key]:
                             c.key === 'IT_RATE_TYPE'
                               ? e.target.value.toUpperCase()

@@ -3,9 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { oldMetalTodayRates } from '@datacare/core';
 import { get, post, ApiError } from '../lib/api';
 import { openDocument } from '../lib/openDocument';
+import { LookupPicker } from './LookupPicker';
 import { usePrintGate } from '../lib/formRights';
 import {
   duplicateOrderMessage,
+  creditNotePath,
+  creditNotePicked,
   sumRows,
   type CreditNoteRow,
   type OrderRow,
@@ -23,9 +26,12 @@ const SAVE_TO_EFFECT = 'Please Save This Voucher Then Effect....'; // TR_SALE.cs
 
 export function SaleResidualPanel({
   value,
+  notes,
   onChange,
 }: {
   value: SaleResidual;
+  /** The bill whose party's open sales returns the credit-note help lists (TR_SALE.cs:6529-6559). */
+  notes: { acCode: string; coBook: string; vchNo: string };
   onChange: (next: SaleResidual, totals: { upi: number; credit: number; advance: number }) => void;
 }) {
   const [upiTypeAdd, setUpiTypeAdd] = useState(false);
@@ -176,7 +182,21 @@ export function SaleResidualPanel({
         <tbody>
           {value.creditNotes.map((r, i) => (
             <tr key={`crnt-${i}`}>
-              {cell(`Credit Note No line ${i + 1}`, r.crntNo, (x) => setCredit(i, { crntNo: x }))}
+              <td>
+                <LookupPicker
+                  entity="credit-notes"
+                  searchPath={creditNotePath(notes)}
+                  ariaLabel={`Credit Note No line ${i + 1}`}
+                  value={r.crntNo}
+                  required
+                  resolveTypedCode
+                  // Another number is another note: its stored key goes with the old one.
+                  onChange={(crntNo) =>
+                    setCredit(i, crntNo === r.crntNo ? { crntNo } : { crntNo, rest: {} })
+                  }
+                  onPick={(note) => setCredit(i, creditNotePicked(note, r))}
+                />
+              </td>
               {cell(`Credit Note Amt line ${i + 1}`, r.amount, (x) => setCredit(i, { amount: x }))}
               <td>
                 <button

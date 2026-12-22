@@ -8,18 +8,25 @@ import {
 } from '../../../../components/ExtendedGrid';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { Line } from './saleLine';
+import {
+  allExtendedLineFields,
+  blank,
+  extendedHeaderFields,
+  saleLinesToSave,
+  type Line,
+} from './saleLine';
+import { useSaleDiscountPct } from '../../../../lib/useSaleDiscountPct';
 import { SaleTotalsTiles } from './SaleTotalsTiles';
 import { useWalkInCashSwap } from './useWalkInCashSwap';
 import { saleTotalsHandlers } from './saleTotalsHandlers';
 import { useRouter } from 'next/navigation';
 import { del, get, getDownload, ApiError } from '../../../../lib/api';
-import { usePrintGate } from '../../../../lib/formRights';
+import { useFormRights, usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { SavedOverForm } from '../../../../components/SavedOverForm';
 import { LookupPicker, PartyPicker } from '../../../../components/LookupPicker';
-import { SALE_PARTY_PATH } from '../../../../lib/lookupHelp';
+import { SALE_PARTY_PATH, saleItemPath, saleTagPath } from '../../../../lib/lookupHelp';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { RateTicker } from '../../../../components/RateTicker';
 import { PartyBalance } from '../../../../components/PartyBalance';
@@ -52,7 +59,7 @@ import {
   SALE_GRID_COLUMN,
   SaleItemsGrid,
 } from '../../../../components/SaleItemsGrid';
-import { billTotals, lineNet as lineNetAmount } from '@datacare/core';
+import { billTotals, lineNet as lineNetAmount, walkInCashFigures } from '@datacare/core';
 import {
   oldGoldBody,
   oldGoldValue,
@@ -84,11 +91,14 @@ import { useSaleNameHelp } from '../../../../components/SaleNameHelp';
 import { saleStonesForSave, type SaleStone } from '../../../../lib/saleStones';
 import {
   estimateBankLocked,
+  saleCashParty,
   saleFreeNameAccount,
   saleDuplicateTag,
 } from '../../../../lib/saleEntryRules';
 import {
   commitSaleLineTotals,
+  holdStoredLabour,
+  holdTypedLabour,
   LABOUR_REPRICE_KEYS,
   saleLineTotalsBody,
   saleLineTotalsView,
@@ -114,137 +124,8 @@ interface Totals {
   roundOff: number;
   total: number;
 }
-const blank = (): Line => ({
-  otherWt: '',
-  itCode: '', // desktop grids start empty; a demo default posts to the wrong item
-  tagNo: '',
-  pcs: '1',
-  grossWt: '',
-  netWt: '',
-  touch: '',
-  rate: '',
-  making: '',
-  designNo: '',
-  itmSize: '',
-  lessWt: '',
-  lbrPct: '',
-  lbrType: '',
-  lbrAmt: '',
-  othAmt: '',
-  bagWt: '',
-  westPct: '',
-  ghtWt: '',
-  fineWt: '',
-  labourPct: '',
-  tblCode: '',
-  huid: '',
-  mrp: '',
-  otherAmount: '',
-  discountAmount: '',
-  metalAmount: '',
-  metal: '',
-  tagGrossWt: '',
-  tagNetWt: '',
-  ghtPct: '',
-  style: '',
-  itemLot: '',
-  remark: '',
-  discountPct: '',
-  ghatAmount: '',
-  rateWith: '',
-  rateType: '',
-  tagCost: '',
-  karigarNetWt: '',
-  karigarTouch: '',
-  karigarWestPct: '',
-  karigarFine: '',
-  karigarName: '',
-  employeeCode: '',
-  prCode: '',
-  orderTagStockAdd: '',
-  designImageId: '',
-  hallmarkId2: '',
-  hallmarkId3: '',
-  hallmarkId4: '',
-  hallmarkIdWt: '',
-  hallmarkId2Wt: '',
-  hallmarkId3Wt: '',
-  hallmarkId4Wt: '',
-});
 const n = (v: string) => Number(v || 0);
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
-/**
- * P7 dead cells removed, found by scripts/check-dead-cells.mjs.
- *
- * Nine columns were rendered here that the sales writer never reads, so every value an operator typed
- * into them was silently discarded — and the depth metric counted all nine as parity. Five have NO
- * SL_DETL COLUMN AT ALL despite the interface carrying a column comment (ITM_MARGIN, TAG_LBR_PRC,
- * TAG_LBR_RATE, TAG_LBR_AMT, TAG_OTH_AMT), verified against information_schema. `tagSrNo` and
- * `tagType` are server-assigned, `margin` is deliberately server-derived (sales.ts:1866 notes a
- * client-supplied cost would let the margin be manipulated), and `dataTransfer` and
- * `lineDiscountAmount` are read by nothing.
- *
- * The same nine were removed from hallmark-sale earlier; this page was never re-checked, which is why
- * the audit is now a script rather than a habit.
- */
-/** TR_SALE:8976/8978 hides the saved ordinal and item-type cells.
- * OLD_SRNO and IT_TYPE remain server-owned; expose neither as a discarded operator edit.
- * The supported metal input below still undergoes the server's ITEM_MAST validation. */
-const allExtendedLineFields: Array<[keyof Line, string]> = [
-  ['otherWt', 'Other Wt'],
-
-  ['bagWt', 'Bag Wt'],
-  ['tagGrossWt', 'Tag Gross Wt'],
-  ['tagNetWt', 'Tag Net Wt'],
-  ['ghtPct', 'Ghat %'],
-  ['style', 'Style'],
-  ['itemLot', 'Item Lot'],
-  ['remark', 'Remark'],
-  ['discountPct', 'Line Disc %'],
-  ['ghatAmount', 'Ghat Amt'],
-  ['rateWith', 'Rate With'],
-  ['rateType', 'Rate Type'],
-  ['tagCost', 'Tag Cost'],
-  ['karigarNetWt', 'Karigar Net Wt'],
-  ['karigarTouch', 'Karigar Touch'],
-  ['karigarWestPct', 'Karigar West %'],
-  ['karigarFine', 'Karigar Fine'],
-  ['karigarName', 'Karigar'],
-  ['employeeCode', 'Line Employee'],
-  ['prCode', 'PR Code'],
-  ['orderTagStockAdd', 'Order Tag Stock Add'],
-  ['designImageId', 'Design Image ID'],
-  ['hallmarkId2', 'Hallmark ID 2'],
-  ['hallmarkId3', 'Hallmark ID 3'],
-  ['hallmarkId4', 'Hallmark ID 4'],
-  ['hallmarkIdWt', 'Hallmark ID Wt'],
-  ['hallmarkId2Wt', 'Hallmark ID 2 Wt'],
-  ['hallmarkId3Wt', 'Hallmark ID 3 Wt'],
-  ['hallmarkId4Wt', 'Hallmark ID 4 Wt'],
-  ['westPct', 'Wastage %'],
-  ['ghtWt', 'Ghat Wt'],
-  ['fineWt', 'Fine Wt (override)'],
-  ['labourPct', 'Labour % (alt)'],
-  ['tblCode', 'Counter'],
-  ['mrp', 'MRP'],
-  ['otherAmount', 'Other Amt (alt)'],
-  ['discountAmount', 'Disc Amt (alt)'],
-  ['metalAmount', 'Metal Amt (override)'],
-  ['metal', 'Metal (G/S)'],
-];
-const extendedHeaderFields: Array<[string, string]> = [
-  ['cashAc', 'Cash Ac'],
-  ['hmChargeAc', 'Hm Charge Ac'],
-  ['hmTaxPct', 'Hm Tax Pct'],
-  ['kasarAc', 'Kasar Ac'],
-  ['oldGoldAc', 'Old Gold Ac'],
-  ['rateUnfix', 'Rate Unfix'],
-  ['roundAc', 'Round Ac'],
-  ['salesAc', 'Sales Ac'],
-  ['taxAc', 'Tax Ac'],
-  ['tcsAc', 'Tcs Ac'],
-  ['tcsAmount', 'Tcs Amount'],
-];
 const gridCell = (row: number, column: number) => ({
   'data-grid-row': row,
   'data-grid-column': column,
@@ -259,6 +140,7 @@ export default function SalesEntryPage() {
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));
   const [coBook, setCoBook] = useState('');
   const [bookTypes, setBookTypes] = useState<Record<string, string>>({}); // BOOK_DATA.BOOK_TYPE by book
+  const [itemTypes, setItemTypes] = useState<Record<string, string>>({}); // BOOK_DATA.ITM_TYPE by book
   const [vchDate, setVchDate] = useState(() => todayLocal());
   const [refNo, setRefNo] = useState('');
   const [acCode, setAcCode] = useState('WALKIN');
@@ -366,6 +248,18 @@ export default function SalesEntryPage() {
   const taxRatePct = tax.pct;
   const orderAdvance = useOrderAdvanceConfirm(); // owner decision 3B
   const printGate = usePrintGate('Sales/Sales Invoice', setErr); // TR_SALE.cs:16248-16254
+  const { canDelete } = useFormRights('Sales/Sales Invoice');
+  // Ctrl+D (TR_SALE.cs:11827-11870): an old bill's rows need the delete right; its row goes when the bill is saved.
+  function removeRow(row: number): boolean {
+    if (loadedVchNo && lines[row]?.savedRow && !canDelete) {
+      window.alert('You Have No Rights.....');
+      return false;
+    }
+    if (!window.confirm('This Row Record will Removed permantley ?')) return false;
+    setLines((ls) => (ls.length === 1 ? [blank()] : ls.filter((_, j) => j !== row)));
+    if (loadedVchNo) setErr('Please Save This Voucher Then Effect....');
+    return true;
+  }
   const [busy, setBusy] = useState(false);
   const [printDoc, setPrintDoc] = useState(''); // B122: the saved bill's print (BtnPrint_Click)
   const cashRef = useRef<HTMLInputElement>(null);
@@ -381,13 +275,7 @@ export default function SalesEntryPage() {
     rowCount: lines.length,
     columnCount: extendedGridColumnCount(fullGrid, baseItemColumns, extendedLineFields.length),
     onAppendRow: () => setLines((current) => [...current, blank()]),
-    onRemoveRow: (row) => {
-      if (!window.confirm('Remove this item row?')) return false;
-      setLines((current) =>
-        current.length === 1 ? [blank()] : current.filter((_, index) => index !== row),
-      );
-      return true;
-    },
+    onRemoveRow: (row) => removeRow(row),
     onEscape: () => cashRef.current?.focus(),
   });
 
@@ -399,6 +287,7 @@ export default function SalesEntryPage() {
     // :11135); a held amount from the Tot Amt / Tax% step is dropped (lib/saleLineTotals.ts).
     if (next.lbrHeld && (LABOUR_REPRICE_KEYS.has(String(k)) || next.making !== l.making))
       next = { ...next, lbrHeld: false, lbrAmt: '' };
+    if (k === 'lbrAmt') next = holdTypedLabour(next, calc(next).preview, totalsContext(next));
     // U209, TR_SALE.cs:10440, :10482: a Gross or Ls Wt edit sets Net Wt = Gross - Ls Wt.
     const net = derivedNetWt(next, String(k));
     if (net !== undefined && net !== next.netWt)
@@ -409,7 +298,9 @@ export default function SalesEntryPage() {
     setLines((ls) => ls.map((l, j) => (j === i ? editLine(l, k, v) : l)));
 
   // U209: the Print Name box and the stone grid of the row the cursor is on (components/SaleItemRowExtras).
-  const row = useSaleItemRow(lines, setLines, editLine);
+  const row = useSaleItemRow(lines, setLines, editLine, {
+    ...{ vchDate, onError: setErr, lbrPctShown: !rowWalk.hidden.has('LBR%') },
+  });
   // U240: the "Creat New Addres ?" question and the address panel (PanelAdd, TR_SALE.cs:5263-5279).
   const walkIn = useSaleWalkInAddress(
     { address1, address2, address3, city, mobile },
@@ -535,12 +426,15 @@ export default function SalesEntryPage() {
   // G102: the item portion previews with the same arithmetic and company rounding policy the server posts.
   const itemTotals = billTotals(
     {
-      lineNetTotal: lineNet,
-      discountAmount: n(discountAmount),
-      taxRatePct: n(taxRatePct),
-      interState,
+      ...{ lineNetTotal: lineNet, discountAmount: n(discountAmount), interState },
+      ...{ taxRatePct: n(taxRatePct), exactTaxable: true }, // TR_SALE.cs:18967
     },
     roundingPolicy,
+  );
+  const labourTotal = lines.reduce((sum, l) => sum + calc(l).labour, 0);
+  const pctDiscount = useSaleDiscountPct(
+    { pct: discountPct, labourTotal, amount: discountAmount },
+    setDiscountAmount,
   );
   const taxable = itemTotals.taxable;
   const taxPrev = itemTotals.tax;
@@ -564,10 +458,17 @@ export default function SalesEntryPage() {
   const kasarAmt = n(kasar);
   const paid = r2(n(cashAmt) + n(cardAmt) + n(upiAmt) + n(chequeAmt) + oldGoldVal);
   const balanceDue = r2(totalPrev - paid - kasarAmt - n(ordAmt) - n(currentAdjustmentAmount)); // TR_SALE.cs:19390
-  const walkInCash = linked.walkInCash({
+  const cashInput = {
     ...{ total: totalPrev, advance: n(ordAmt), kasar: kasarAmt, upi: n(upiAmt) },
     digits: companyFlag(companySettings, 'ALL_ROF_REMOVE', 'N') ? 2 : 0,
-  });
+  } as const;
+  // The cash party pays in full: Cash fills with what the other tenders leave (docs/handbook/web/desktop-adaptations.md).
+  const otherTenders = n(cardAmt) + n(chequeAmt) + n(schemeAmount) + n(currentAdjustmentAmount);
+  const walkInCash =
+    linked.walkInCash(cashInput) ??
+    (saleCashParty(acCode) && !headerExtra.rateUnfix
+      ? walkInCashFigures({ ...cashInput, oldAmount: oldGoldVal, otherTenders })
+      : null);
   // TR_SALE.cs:19125-19150: the walk-in cash is the desktop's own figure; what the operator had comes back after.
   // A reopened sale's stored cash is grossed up by the old metal, so it comes back blank rather than restored.
   const { cashBefore, reopened } = useWalkInCashSwap(walkInCash, loadedVersion, {
@@ -724,9 +625,12 @@ export default function SalesEntryPage() {
       linked.load(view); // owner decision 2B: the linked URD purchases
       cashBefore.current = null;
       reopened.current = true;
-      const loadedLines = ((view.lines ?? []).map(wp26.saleLineFromView) as Line[]).map((l) =>
-        settleSaleLineTotals(l, calc(l).preview),
-      );
+      pctDiscount.loaded();
+      const loadedLines = ((view.lines ?? []) as Array<{ labourAmount?: number }>).map((stored) => {
+        const cells = { ...wp26.saleLineFromView(stored), savedRow: true } as Line;
+        const l = holdStoredLabour(cells, stored.labourAmount, calc(cells).preview);
+        return settleSaleLineTotals(l, calc(l).preview);
+      });
       setLines(loadedLines.length ? loadedLines : [blank()]);
       return true;
     } catch (e) {
@@ -805,7 +709,8 @@ export default function SalesEntryPage() {
         billNo: refNo || undefined,
         taxRatePct: Number(taxRatePct),
         interState,
-        discountAmount: discountAmount ? Number(discountAmount) : undefined,
+        // With a Disc% the amount goes as the screen shows it, 0 included: the server works out only one left out.
+        discountAmount: discountAmount || n(discountPct) ? n(discountAmount) : undefined,
         discountPct: discountPct ? n(discountPct) : undefined,
         tcsCode: tcsCode || undefined,
         tdsCode: tdsCode || undefined,
@@ -828,7 +733,7 @@ export default function SalesEntryPage() {
         chequeNo: chequeNo || undefined,
         bankName: bankName || undefined,
         cardCommissionAmount: cardCommissionAmount ? n(cardCommissionAmount) : undefined,
-        cashPaid: cashPaid ? n(cashPaid) : undefined,
+        cashPaid: (walkInCash ? walkInCash.paid : n(cashPaid)) || undefined,
         currentAdjustmentAmount: currentAdjustmentAmount ? n(currentAdjustmentAmount) : undefined,
         schemeAc: schemeAc || undefined,
         schemeAmount: schemeAmount ? n(schemeAmount) : undefined,
@@ -841,7 +746,7 @@ export default function SalesEntryPage() {
         ...apr.body(),
         description: description || undefined,
         ornamentIssued,
-        cashAmt: cashAmt ? n(cashAmt) : undefined,
+        cashAmt: (walkInCash ? walkInCash.cash : n(cashAmt)) || undefined,
         cardAmt: cardAmt ? n(cardAmt) : undefined,
         upiAmt: upiAmt ? n(upiAmt) : undefined,
         chequeAmt: chequeAmt ? n(chequeAmt) : undefined,
@@ -860,87 +765,81 @@ export default function SalesEntryPage() {
         tcsAc: headerExtra.tcsAc || undefined,
         tcsAmount: headerExtra.tcsAmount || undefined,
         ...wp26.saleResidualBody(residual),
-        lines: lines
-          // TR_SALE.cs:14848: a row with a weight, rate or MRP and no item code goes to the server, which refuses it with
-          // "Please Select Item Code In Row N and Try......"; an empty row is the grid's spare.
-          .filter((l) => (l.itCode ? l.netWt || l.rate : l.grossWt || l.netWt || l.rate || l.mrp))
-          .map((l) => ({
-            // U209: an edited stone grid goes as typed; a scanned tag's own rows the writer reads from BAR_IDTL.
-            stones: l.stonesEdited
-              ? saleStonesForSave(l.stones, l.vchSrno)
-              : l.stonesFromTag
-                ? undefined
-                : l.stones,
-            // An emptied grid writes no stones, not the tag's own (TR_SALE.cs:15546-15600).
-            stonesTyped: l.stonesEdited || undefined,
-            itCode: l.itCode,
-            tagNo: l.tagNo || undefined,
-            vchSrno: l.vchSrno,
-            pcs: n(l.pcs),
-            grossWt: n(l.grossWt),
-            netWt: n(l.netWt),
-            touch: n(l.touch),
-            rate: n(l.rate),
-            designNo: l.designNo || undefined,
-            itmSize: l.itmSize || undefined,
-            lessWt: n(l.lessWt) || undefined,
-            labourPct: n(l.lbrPct) || undefined,
-            otherAmount: n(l.othAmt) || undefined,
-            bagWt: n(l.bagWt) || undefined,
-            tagGrossWt: n(l.tagGrossWt) || undefined,
-            tagNetWt: n(l.tagNetWt) || undefined,
-            ghtPct: n(l.ghtPct) || undefined,
-            style: l.style || undefined,
-            itemLot: l.itemLot || undefined,
-            remark: l.remark || undefined,
-            discountPct: n(l.discountPct) || undefined,
-            discountAmount: n(l.discountAmount) || undefined,
-            ghatAmount: n(l.ghatAmount) || undefined,
-            // TR_SALE.cs:9161: a new line takes SL_AMT_TYPE as the company was opened (D4).
-            rateWith:
-              l.rateWith ||
-              String(companySetting(companySettings, 'SL_AMT_TYPE') ?? '') ||
-              undefined,
-            rateType: l.rateType || undefined,
-            tagCost: n(l.tagCost) || undefined,
-            karigarNetWt: wp26.cell(l.karigarNetWt),
-            karigarTouch: wp26.cell(l.karigarTouch),
-            karigarWestPct: wp26.cell(l.karigarWestPct),
-            karigarFine: wp26.cell(l.karigarFine),
-            karigarName: l.karigarName || undefined,
-            employeeCode: l.employeeCode || undefined,
-            prCode: l.prCode || undefined,
-            orderTagStockAdd: l.orderTagStockAdd || undefined,
-            designImageId: l.designImageId || undefined,
-            hallmarkId2: l.hallmarkId2 || undefined,
-            hallmarkId3: l.hallmarkId3 || undefined,
-            hallmarkId4: l.hallmarkId4 || undefined,
-            hallmarkIdWt: n(l.hallmarkIdWt) || undefined,
-            hallmarkId2Wt: n(l.hallmarkId2Wt) || undefined,
-            hallmarkId3Wt: n(l.hallmarkId3Wt) || undefined,
-            hallmarkId4Wt: n(l.hallmarkId4Wt) || undefined,
-            // Ordinary sale other weight; return-only identifiers are not this writer's inputs.
-            otherWt: n(l.otherWt) || undefined,
-            ordNo: l.ordNo,
-            ordYrcd: l.ordYrcd,
-            ordDbcd: l.ordDbcd,
-            ordSrno: l.ordSrno,
-            isuNo: l.isuNo,
-            isuYrcd: l.isuYrcd,
-            isuDbcd: l.isuDbcd,
-            isuSrno: l.isuSrno,
-            // Desktop item-grid columns added to the detail panel; sent so they persist.
-            westPct: n(l.westPct) || undefined,
-            ghtWt: n(l.ghtWt) || undefined,
-            fineWt: wp26.cell(l.fineWt),
-            tblCode: l.tblCode || undefined,
-            huid: l.huid || undefined,
-            mrp: n(l.mrp) || undefined,
-            metalAmount: wp26.cell(l.metalAmount),
-            metal: l.metal === 'S' ? ('S' as const) : l.metal === 'G' ? ('G' as const) : undefined,
-            ...saleGridRowLabour(l, companyLabourType),
-            ...saleLineTotalsBody(l, calc(l).preview, totalsContext(l)),
-          })),
+        lines: saleLinesToSave(lines, calc).map((l) => ({
+          // U209: an edited stone grid goes as typed; a scanned tag's own rows the writer reads from BAR_IDTL.
+          stones: l.stonesEdited
+            ? saleStonesForSave(l.stones, l.vchSrno)
+            : l.stonesFromTag
+              ? undefined
+              : l.stones,
+          // An emptied grid writes no stones, not the tag's own (TR_SALE.cs:15546-15600).
+          stonesTyped: l.stonesEdited || undefined,
+          itCode: l.itCode,
+          tagNo: l.tagNo || undefined,
+          vchSrno: l.vchSrno,
+          pcs: n(l.pcs),
+          grossWt: n(l.grossWt),
+          netWt: n(l.netWt),
+          touch: n(l.touch),
+          rate: n(l.rate),
+          designNo: l.designNo || undefined,
+          itmSize: l.itmSize || undefined,
+          lessWt: n(l.lessWt) || undefined,
+          labourPct: n(l.lbrPct) || undefined,
+          otherAmount: n(l.othAmt) || undefined,
+          bagWt: n(l.bagWt) || undefined,
+          tagGrossWt: n(l.tagGrossWt) || undefined,
+          tagNetWt: n(l.tagNetWt) || undefined,
+          ghtPct: n(l.ghtPct) || undefined,
+          style: l.style || undefined,
+          itemLot: l.itemLot || undefined,
+          remark: l.remark || undefined,
+          discountPct: n(l.discountPct) || undefined,
+          discountAmount: n(l.discountAmount) || undefined,
+          ghatAmount: n(l.ghatAmount) || undefined,
+          // TR_SALE.cs:9161: a new line takes SL_AMT_TYPE as the company was opened (D4).
+          rateWith:
+            l.rateWith || String(companySetting(companySettings, 'SL_AMT_TYPE') ?? '') || undefined,
+          rateType: l.rateType || undefined,
+          tagCost: n(l.tagCost) || undefined,
+          karigarNetWt: wp26.cell(l.karigarNetWt),
+          karigarTouch: wp26.cell(l.karigarTouch),
+          karigarWestPct: wp26.cell(l.karigarWestPct),
+          karigarFine: wp26.cell(l.karigarFine),
+          karigarName: l.karigarName || undefined,
+          employeeCode: l.employeeCode || undefined,
+          prCode: l.prCode || undefined,
+          orderTagStockAdd: l.orderTagStockAdd || undefined,
+          designImageId: l.designImageId || undefined,
+          hallmarkId2: l.hallmarkId2 || undefined,
+          hallmarkId3: l.hallmarkId3 || undefined,
+          hallmarkId4: l.hallmarkId4 || undefined,
+          hallmarkIdWt: n(l.hallmarkIdWt) || undefined,
+          hallmarkId2Wt: n(l.hallmarkId2Wt) || undefined,
+          hallmarkId3Wt: n(l.hallmarkId3Wt) || undefined,
+          hallmarkId4Wt: n(l.hallmarkId4Wt) || undefined,
+          // Ordinary sale other weight; return-only identifiers are not this writer's inputs.
+          otherWt: n(l.otherWt) || undefined,
+          ordNo: l.ordNo,
+          ordYrcd: l.ordYrcd,
+          ordDbcd: l.ordDbcd,
+          ordSrno: l.ordSrno,
+          isuNo: l.isuNo,
+          isuYrcd: l.isuYrcd,
+          isuDbcd: l.isuDbcd,
+          isuSrno: l.isuSrno,
+          // Desktop item-grid columns added to the detail panel; sent so they persist.
+          westPct: n(l.westPct) || undefined,
+          ghtWt: n(l.ghtWt) || undefined,
+          fineWt: wp26.cell(l.fineWt),
+          tblCode: l.tblCode || undefined,
+          huid: l.huid || undefined,
+          mrp: n(l.mrp) || undefined,
+          metalAmount: wp26.cell(l.metalAmount),
+          metal: l.metal === 'S' ? ('S' as const) : l.metal === 'G' ? ('G' as const) : undefined,
+          ...saleGridRowLabour(l, companyLabourType),
+          ...saleLineTotalsBody(l, calc(l).preview, totalsContext(l)),
+        })),
       };
       type Saved = {
         vchNo: number;
@@ -1026,11 +925,12 @@ export default function SalesEntryPage() {
                 onChange={setCoBook}
                 preferred="SAL"
                 mainBooks={SALE_MAIN_BOOKS}
-                onBooks={(books) =>
-                  setBookTypes(
-                    Object.fromEntries(books.map((b) => [b.CO_BOOK, String(b.BOOK_TYPE ?? '')])),
-                  )
-                }
+                onBooks={(books) => {
+                  const by = (key: 'BOOK_TYPE' | 'ITM_TYPE') =>
+                    Object.fromEntries(books.map((b) => [b.CO_BOOK, String(b[key] ?? '').trim()]));
+                  setBookTypes(by('BOOK_TYPE'));
+                  setItemTypes(by('ITM_TYPE'));
+                }}
               />
             </div>
             <div className="field">
@@ -1258,6 +1158,7 @@ export default function SalesEntryPage() {
             {orderAdvance.node}
             <SaleResidualPanel
               value={residual}
+              notes={{ acCode, coBook, vchNo: loadedVchNo }}
               onChange={(next, t) => {
                 setResidual(next);
                 if (next.upiRows.length) setUpiAmt(String(t.upi));
@@ -1312,9 +1213,11 @@ export default function SalesEntryPage() {
               setLine={(i, key, value) => setLine(i, key, value)}
               onTotalsDraft={totalsDraft}
               onCellLeave={leaveTotalsCell}
-              onRemove={(i) => setLines((ls) => ls.filter((_, j) => j !== i))}
+              onRemove={removeRow}
               onTagPick={(i, r) => void scanTag(i, r)}
               onItemPick={row.itemPicked}
+              itemPath={saleItemPath(itemTypes[coBook])}
+              tagPath={saleTagPath(itemTypes[coBook])}
               onGrossEnter={row.grossEntered}
               onRowFocus={row.setActiveRow}
               onLbrPctBlur={(l) => void warnMinLabour(l)}

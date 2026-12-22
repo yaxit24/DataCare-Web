@@ -235,6 +235,8 @@ route('Sales/Sales Invoice', [
   // EMP_AS_USER employee of a new bill (G108, :14110-14114).
   ...['GET /sales/tag-scan', 'GET /sales/min-labour', 'GET /sales/pending-orders'],
   'GET /sales/entry-helps',
+  // The cells a chosen item fills (TR_SALE.cs:12700-12790) and the credit-note help (:6529-6559).
+  ...['GET /sales/item-pick', 'GET /sales/credit-notes'],
 ]);
 route('Sales/Sales Quotation', [
   'POST /sales-quotations',

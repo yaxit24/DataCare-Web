@@ -208,6 +208,8 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onRemove,
   onTagPick,
   onItemPick,
+  itemPath,
+  tagPath,
   onGrossEnter,
   onRowFocus,
   onLbrPctBlur,
@@ -230,6 +232,9 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onTagPick: (row: number, picked: LookupRow) => void;
   /** U209: an item looked up in the Item cell (Enter or a pick); the page fills Print Name and moves to it. */
   onItemPick: (row: number, picked: LookupRow) => void;
+  /** The boxes' own lookups, narrowed to the book's item type (lib/lookupHelp saleItemPath, saleTagPath). */
+  itemPath?: string;
+  tagPath?: string;
   /** U209: Gross Enter with a weight, the stone sub-grid of that row. */
   onGrossEnter: (row: number) => void;
   /** The row the cursor is in (the Print Name box and the stone grid follow it). */
@@ -371,6 +376,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
               <td {...cell(i, 'tagNo')}>
                 <LookupPicker
                   entity="available-tags"
+                  searchPath={tagPath}
                   ariaLabel={`Tag line ${i + 1}`}
                   value={l.tagNo}
                   onChange={(v) => setLine(i, 'tagNo', v)}
@@ -384,6 +390,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
               <td {...cell(i, 'itCode')}>
                 <LookupPicker
                   entity="items"
+                  searchPath={itemPath}
                   ariaLabel={`Item line ${i + 1}`}
                   value={l.itCode}
                   onChange={(v) => setLine(i, 'itCode', v)}

@@ -46,9 +46,20 @@ import {
   percentageLabourRate,
   roundSaleLineAmount,
   dotNetRoundDouble,
+  saleDiscountFromPct,
   type LabourBasisRule,
 } from '@datacare/core';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
+import { voucherRemarkWritesTx } from '../shared/voucherRemark.js';
+import { saleDiamondRowsTx } from './saleDiamondRows.js';
+import { resolveSaleCreditNotesTx, savedCreditNoteRowsTx } from './saleCreditNotes.js';
+import {
+  assertSaleItemTypesTx,
+  assertSalePanTx,
+  assertSaleRowsKept,
+  storedSaleLinesTx,
+  type SaleEntryRights,
+} from './saleEntryGuards.js';
 import { resolveSaleItemMastersTx } from './saleItemMasters.js';
 import {
   assertSaleItemCodes,
@@ -246,6 +257,7 @@ export interface SaleLineInput {
 export interface SaleInput extends SaleResidualInput {
   scope: VoucherScope; // tenantId, coCode, lcCode, coYear, coBook
   mainUser?: string; // authenticated user; persisted and preserved by edit
+  entryRights?: SaleEntryRights; // the sale routes' own: the checks of a typed bill (saleEntryGuards.ts)
   acCode: string; // customer account (required)
   acName?: string;
   billNo?: string;
@@ -520,6 +532,8 @@ interface WriteSaleContext {
   linkedOldMetal?: LinkedOldMetal;
   /** The edited sale's own order-advance rows, read before they are replaced (B264). */
   savedOrders?: Awaited<ReturnType<typeof savedSaleOrderRowsTx>>;
+  savedCreditNotes?: Awaited<ReturnType<typeof savedCreditNoteRowsTx>>;
+  savedLines?: Awaited<ReturnType<typeof storedSaleLinesTx>>;
 }
 
 export function completeSaleScope(
@@ -761,8 +775,10 @@ async function writeSaleTx(
     const { totAmt, calc } = saleLineTotals(rounded, parts, roundingPolicy);
     const basis = saleLineBasisQuantity(rounded, lbrType, behavior.labourIncludesGhat);
     // LBR_RATE_GEN = Y: LBR_RATE = LBR_AMT / basis (TR_SALE.cs:11139-11186). Not yet for a percentage line (G247).
+    // An amount held beside its own rate keeps both: a loaded row is priced again only by an edit (:14394-14400).
+    const held = rounded.labourType === 'fixed' && num(rounded.labourRate) !== 0;
     const generated =
-      rounded.labourType === 'percentage'
+      rounded.labourType === 'percentage' || held
         ? null
         : generatedLabourRate(calc.labour, basis, behavior.labourRateGeneration);
     return {
@@ -772,15 +788,22 @@ async function writeSaleTx(
     };
   });
   const lineNetTotal = computed.reduce((s, c) => s + c.calc.net, 0);
+  // Disc% without an amount is worked out on the labour total (TR_SALE.cs:18958-18960); an amount sent is the grid's.
+  const discountAmount =
+    input.discountAmount ??
+    saleDiscountFromPct(
+      computed.reduce((s, c) => s + c.calc.labour, 0),
+      num(input.discountPct),
+    ) ??
+    undefined;
+  const { taxRatePct } = input;
   const totals = billTotals(
-    {
-      lineNetTotal,
-      discountAmount: input.discountAmount,
-      taxRatePct: input.taxRatePct,
-      interState: interState,
-    },
+    { lineNetTotal, discountAmount, taxRatePct, interState, exactTaxable: true }, // TR_SALE.cs:18967
     roundingPolicy,
   );
+  // TR_SALE.cs:14923-14927 (TR_SALE_HM.cs:10962). An unfixed bill is priced later here, so its Net is 0 by design.
+  if (totals.net === 0 && !input.rateUnfix)
+    throw new SaleValidationError('Please Insert Item Value Nat Amount  = 0 and try');
 
   const { saleAcByItem, metalByItem, nameByItem, masterByItem } = await resolveSaleItemMastersTx(
     tx,
@@ -801,6 +824,14 @@ async function writeSaleTx(
    */
   const saleBookTypes = await saleBookTypesTx(tx, input.scope as CompleteSaleScope);
   const linePathBook = saleBookTypes.itmType === 'A';
+  if (input.entryRights)
+    await assertSaleItemTypesTx(
+      tx,
+      input.scope,
+      saleBookTypes.itmType,
+      lines,
+      ctx.savedLines ?? [],
+    );
   const incomeLegs: LineLeg[] | undefined = linePathBook
     ? lineAccounts.map((l, i) => ({ ac: l.ac, amount: l.net, srNo: i + 1 }))
     : undefined;
@@ -884,41 +915,10 @@ async function writeSaleTx(
     tcsAc = text(rows[0]?.ac) || 'TCS';
   }
 
-  // TR_SALE.cs:15111-15128: taxable sale bill value >= PAN_CARD_VAL blocks save for the generic
-  // cash party (00045), or when the selected party's persisted AC_MAST.AC_PANNO is blank.
-  if (
-    !isSalesQuotation &&
-    tenderThresholdDecision({
-      cashAmount: num(input.cashAmt),
-      priorCash: 0,
-      billValue: grandWithTcs,
-      cashLimit: behavior.cashLimit,
-      panCardVal: behavior.panCardVal,
-    }).panRequired
-  ) {
-    if (String(input.acCode) === '00045') {
-      throw new SaleValidationError(
-        `Please Select Party Account Because Bill Value > ${behavior.panCardVal}`,
-      );
-    }
-    const parties: Array<{ pan: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT "AC_PANNO" AS pan FROM "AC_MAST"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "AC_CODE"::text=$4::text
-        ORDER BY row_id`,
-      tenantId,
-      input.scope.coCode,
-      input.scope.lcCode,
-      String(input.acCode),
-    );
-    if (parties.length !== 1) {
-      throw new SaleValidationError(`party PAN configuration is ambiguous: ${input.acCode}`);
-    }
-    if (!String(parties[0]?.pan ?? '').trim()) {
-      throw new SaleValidationError(
-        `Please Insert Party PanNo in Party mast...BIll Value > ${behavior.panCardVal}`,
-      );
-    }
-  }
+  await assertSalePanTx(tx, input.scope, {
+    ...{ acCode: input.acCode, net: totals.net, panCardVal: behavior.panCardVal },
+    ...{ bookType: saleBookTypes.bookType, quotation: isSalesQuotation },
+  });
 
   const validateConfiguredAccount = (
     label: string,
@@ -942,8 +942,8 @@ async function writeSaleTx(
     );
   }
   // DC_Main.cs:2149-2165 + TR_SALE.cs:14978-14988: cumulative party cash strictly above
-  // CASH_LIMIT blocks save; the generic cash party 00045 is exempt and limit 0 disables the gate.
-  if (!isSalesQuotation && round2s(num(input.cashAmt)) > 0 && input.acCode !== '00045') {
+  // CASH_LIMIT blocks save; the cash party is exempt and limit 0 disables the gate.
+  if (!isSalesQuotation && round2s(num(input.cashAmt)) > 0 && !isWalkInAccount(input.acCode)) {
     const priorCash = await partyCashReceivedTx(tx, input.scope, input.acCode, cashAc);
     if (
       tenderThresholdDecision({
@@ -1573,7 +1573,16 @@ async function writeSaleTx(
     : cashAmt;
   if (!isSalesQuotation && postedCash !== 0 && cashAmt === 0)
     cashAc = await resolveBookAccountTx(tx, input.scope, bookPolicy, 2);
-  // TR_SALE.cs:14920-14966, :6602-6664, :7069-7078: defaulter, amount limit, credit notes, UPI id (saleSaveChecks.ts).
+  // TR_SALE.cs:14920-14966, :7069-7078: defaulter, amount limit, UPI id (saleSaveChecks.ts).
+  // The rows as stored: full key of this party's sales return (saleCreditNotes.ts).
+  const creditNotes = isSalesQuotation
+    ? (input.creditNotes ?? [])
+    : await resolveSaleCreditNotesTx(tx, input.scope, input.creditNotes ?? [], {
+        ...{ acCode: input.acCode, bookType: saleBookTypes.bookType, saved: ctx.savedCreditNotes },
+        own: ctx.isEdit
+          ? { coYear: key.CO_YEAR, coBook: key.CO_BOOK, vchNo: key.VCH_NO }
+          : undefined,
+      });
   if (!isSalesQuotation)
     await assertSaleSaveChecksTx(tx, input, {
       isEdit: ctx.isEdit,
@@ -1723,7 +1732,7 @@ async function writeSaleTx(
    * The book the web provisions (seedCompany SL) carries 'T' like the desktop's; migration
    * 20261126120000_web_sales_book_type gave it to the companies provisioned before.
    */
-  const saleBookType = (await saleBookTypesTx(tx, input.scope as CompleteSaleScope)).bookType;
+  const saleBookType = saleBookTypes.bookType;
   const writesTaxRegister =
     saleBookType === 'T' && key.CO_BOOK !== '099' && key.CO_BOOK !== '199' && totals.net !== 0;
   const osRow = {
@@ -1942,6 +1951,7 @@ async function writeSaleTx(
     },
   });
   assertVoucherBalanced(ledger, roundingResidue);
+  const diamondRows = await saleDiamondRowsTx(tx, input.scope, idtl, detailRows);
 
   await postVoucherTx(tx, tenantId, {
     ledger: { table: 'AC_DATA', lines: ledger },
@@ -1957,9 +1967,9 @@ async function writeSaleTx(
       ...(mainStock.length ? [{ table: 'MAIN_STOCK', rows: mainStock }] : []),
       ...(oldGoldDetl.length ? [{ table: 'SL_PR_DETL', rows: oldGoldDetl }] : []),
       ...(writesTaxRegister && taxRows.length ? [{ table: 'TAX_DATA', rows: taxRows }] : []),
-      // The receivable row is written for a named customer only: not for the counter-cash party 00045 and not for
+      // The receivable row is written for a named customer only: not for the cash party (00045 or WALKIN) and not for
       // a zero bill (TR_SALE.cs:15736 `tAcCode <> '00045'`, :15744 `MSG2_TOTAL[5,3] <> 0`).
-      ...(input.acCode !== '00045' && grandWithTcs !== 0
+      ...(!isWalkInAccount(input.acCode) && grandWithTcs !== 0
         ? [{ table: 'BILL_OS_DATA', rows: [osRow] }]
         : []),
       ...(rojmelRows.length ? [{ table: 'ROJ_MEL_DATA', rows: rojmelRows }] : []),
@@ -1978,9 +1988,11 @@ async function writeSaleTx(
           mainUser: ctx.mainUser,
         },
         input.upiRows ?? [],
-        input.creditNotes ?? [],
+        creditNotes,
         orderRows,
       ),
+      ...(diamondRows.length ? [{ table: 'DM_DATA', rows: diamondRows }] : []),
+      ...(await voucherRemarkWritesTx(tx, input.scope, header, actualMainBook)), // :15963 Vch_Remark
     ],
   });
 
@@ -2153,9 +2165,9 @@ export const SALE_WRITE_TABLES = [
   'AD_ADJ',
   'SL_ORD_ADJ',
 ] as const;
-/** WP-26 (study gap 2): an edit deletes only what the writer rewrites; POINT_DATA, CARD_DATA, DM_DATA, ... survive. */
+/** WP-26 (study gap 2): an edit deletes only what the writer rewrites; POINT_DATA, CARD_DATA, LOT_DETL, ... survive. */
 const SALE_REWRITE_TABLES = SALE_WRITE_TABLES.filter(
-  (t) => !['POINT_DATA', 'CARD_DATA', 'DM_DATA', 'LOT_DETL', 'REMARK_DATA', 'AD_ADJ'].includes(t),
+  (t) => !['POINT_DATA', 'CARD_DATA', 'LOT_DETL', 'AD_ADJ'].includes(t),
 );
 /** N51 (D17): refuse a stale copy; call it after the header lock. A missing token never matches. */
 const assertSaleVersionTx = (tx: any, scope: VoucherScope, vchNo: string, expected?: string) =>
@@ -2391,6 +2403,9 @@ export async function editSale(
     // A cleared bank leg keeps its clearing across the rewrite (saleBankClearing.ts).
     const clearedLegs = await clearedSaleLegsTx(tx, scope.tenantId, keyOf(scope, voucherNo));
     const savedOrders = await savedSaleOrderRowsTx(tx, saleParams(scope, voucherNo));
+    const savedCreditNotes = await savedCreditNoteRowsTx(tx, saleParams(scope, voucherNo));
+    const savedLines = await storedSaleLinesTx(tx, saleParams(scope, voucherNo));
+    assertSaleRowsKept(savedLines, lines.length, input.entryRights);
     const legacyRestores = await releaseSaleReferencesTx(tx, scope, voucherNo);
     // TR_SALE.cs:15167-15172 replaces the write set and TEMP_BOOK_DATA without DELETE_DATA.
     await deleteVoucherWriteSetTx(tx, {
@@ -2413,6 +2428,8 @@ export async function editSale(
       editingUser: input.mainUser ?? null,
       linkedOldMetal: linked,
       savedOrders,
+      savedCreditNotes,
+      savedLines,
     });
     await restoreSaleClearingTx(tx, scope.tenantId, keyOf(scope, voucherNo), clearedLegs);
     // N51: the screen keeps the new version for its next save or delete.

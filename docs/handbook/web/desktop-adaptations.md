@@ -2246,3 +2246,20 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   has no `LBR_ISU_DETL` table, so the web prints the page with its title, captions and GRAND TOTAL and no line, without a
   query. The company heading is printed as on the other Tag Stock pages. It needs the Print right, as every web print does;
   the desktop button tests none.
+
+## Sales: cash party, credit notes, item type (WP-FX4)
+
+- **Cash party's Cash.** For the cash party (`00045`, on a web company `WALKIN`) Cash is `Round(Tot Amt - old metal - advance
+  - kasar - UPI, 0)`, written again over a typed one (`TR_SALE.cs:19125-19148`; `web/packages/core/src/saleBill.ts`
+  `walkInCashFigures`). The desktop leaves a cheque, card, scheme or credit-note amount in that figure, so a card payment
+  would be booked as cash too; the web takes them off. The linked URD purchase keeps its own desktop figure.
+- **Credit notes of a return book without a type.** The desktop help lists the returns of books whose `BOOK_TYPE` is the sale
+  book's (F for an estimate, `TR_SALE.cs:6529-6540`). The web's own Sales Return book `SRT` was provisioned without a type
+  while its Sales book is a T book, so a return book without a type offers its notes to every sale book. The server looks
+  each note up again under a lock and stores the key it found, never the request's
+  (`web/apps/api/src/modules/sales/saleCreditNotes.ts`).
+- **Credit-note rows saved with a blank year and book.** They count as used on the return of the same number and location of
+  the bill's own party; an edit of the bill writes the key. A row whose return is gone stays for no more than it held.
+- **Item type of the sale book.** The desktop checks it in the grid's cells only; the web checks it again in the save. A line
+  that comes from an order or an approval, or that the stored bill already has, is not checked, as the desktop fills those
+  rows without the cell's lookup.
