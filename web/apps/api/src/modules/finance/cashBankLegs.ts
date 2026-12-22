@@ -366,17 +366,18 @@ interface RowSpec {
 
 /**
  * Cash_Rojmel (Ac_Rojmel.cs:179-193): the cash book has one row for the cash movement and a pair for the kasar.
- * The cash row names the cash account in AC_CODE and the party in LD_CODE: that is how every row of books 001 and
- * 002 is stored (measured: 56/56 and 175/175 in Next24M), where the SQL text lists them the other way round.
+ * The cash row names the party in AC_CODE and the cash account in LD_CODE, `A.AC_CODE,B.AC_CODE` in the Lite build
+ * (:181, :187) and in the vouchers the Lite lab saved. The rows of an older desktop build (Next24M) and those the web
+ * wrote until 22 Dec 2026 hold the two the other way round; no Lite report reads the codes of this row.
  */
 const CASH_ROWS: Record<CashDirection, RowSpec[]> = {
   receipt: [
-    { type: '01', when: 'rec', ac: 'settle', ld: 'party', side: 'CR', name: 'party' },
+    { type: '01', when: 'rec', ac: 'party', ld: 'settle', side: 'CR', name: 'party' },
     { type: '02', when: 'kasar', ac: 'party', ld: 'kasar', side: 'CR', name: 'kasar' },
     { type: '03', when: 'kasar', ac: 'kasar', ld: 'party', side: 'DR', name: 'kasar' },
   ],
   payment: [
-    { type: '04', when: 'rec', ac: 'settle', ld: 'party', side: 'DR', name: 'party' },
+    { type: '04', when: 'rec', ac: 'party', ld: 'settle', side: 'DR', name: 'party' },
     { type: '05', when: 'kasar', ac: 'party', ld: 'kasar', side: 'DR', name: 'kasar' },
     { type: '06', when: 'kasar', ac: 'kasar', ld: 'party', side: 'CR', name: 'kasar' },
   ],

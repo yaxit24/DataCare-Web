@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DELETE_QUESTION,
   DELETE_RIGHTS_MESSAGE,
+  amountCell,
   buildSingleBody,
   deleteRefusal,
   gridLinesBody,
@@ -237,6 +238,16 @@ describe('buildSingleBody (U117, B118)', () => {
   });
 });
 
+describe('amountCell (TR_CASH.cs:1979-1983)', () => {
+  it.each([
+    ['1500', '1500.00'],
+    ['15x', '15.00'],
+    ['', '0.00'],
+    ['abc', '0.00'],
+    ['12.345', '12.35'],
+  ])('redraws %s as %s', (typed, drawn) => expect(amountCell(typed)).toBe(drawn));
+});
+
 describe('gridLinesBody', () => {
   const row = {
     partyAc: ' C1 ',
@@ -268,6 +279,20 @@ describe('gridLinesBody', () => {
     expect(lines[0]).not.toHaveProperty('chqNo');
   });
 
+  it('sends each row with its number in the grid, which a blanked row above does not change (TR_CASH.cs:3034)', () => {
+    const blank = { ...row, partyAc: '', amount: '', itDesc: '' };
+    expect(gridLinesBody([row, blank, { ...row, partyAc: 'C3' }], false)).toMatchObject([
+      { srNo: 1, partyAc: 'C1' },
+      { srNo: 3, partyAc: 'C3' },
+    ]);
+  });
+
+  it('reads an amount as Val does: the leading number, 2 decimals (TR_CASH.cs:3041-3043)', () => {
+    expect(gridLinesBody([{ ...row, amount: '15x', kasar: 'abc' }], false)).toMatchObject([
+      { amount: 15, kasar: undefined },
+    ]);
+  });
+
   it('carries the bank cells of every row in the bank layout', () => {
     expect(gridLinesBody([row], true)[0]).toMatchObject({
       chqNo: '9',
@@ -280,7 +305,8 @@ describe('gridLinesBody', () => {
 });
 
 describe('linesFromVoucher (TR_CASH DISPLAY_DATA, TR_CASH.cs:2742-2834)', () => {
-  it('turns every saved row into grid cells; an absent charge or kasar is an empty cell', () => {
+  // Format(Val(...), "0.00") for all three amounts (TR_CASH.cs:2812-2814); this test pinned bare numbers before.
+  it('turns every saved row into grid cells, the amounts as "0.00"', () => {
     expect(
       linesFromVoucher([
         {
@@ -301,24 +327,24 @@ describe('linesFromVoucher (TR_CASH DISPLAY_DATA, TR_CASH.cs:2742-2834)', () => 
       {
         partyAc: 'C1',
         partyName: 'ONE',
-        amount: '1000',
-        kasar: '',
+        amount: '1000.00',
+        kasar: '0.00',
         itDesc: 'a',
         chqNo: '123456',
         clrDate: '2026-06-20',
-        charges: '18',
+        charges: '18.00',
         chqPrintName: 'PAYEE',
         bankName: 'HDFC',
       },
       {
         partyAc: 'C2',
         partyName: 'TWO',
-        amount: '5',
-        kasar: '2',
+        amount: '5.00',
+        kasar: '2.00',
         itDesc: '',
         chqNo: '',
         clrDate: '',
-        charges: '',
+        charges: '0.00',
         chqPrintName: '',
         bankName: '',
       },

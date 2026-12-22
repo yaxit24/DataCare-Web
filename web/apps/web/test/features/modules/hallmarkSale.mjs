@@ -52,7 +52,7 @@ const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenan
 
 /**
  * The module's own customer. The feature shards run several modules against one company, and the shared sale writer
- * applies the party's cumulative cash limit (CO_SET.CASH_LIMIT, blank = 200,000; TR_SALE.cs:14978-14988): the earlier
+ * applies the party's cumulative cash limit (CO_SET.CASH_LIMIT; TR_SALE.cs:14978-14988): the earlier
  * modules' cash on the catalogue party would refuse these bills. Same group and GST type as the catalogue party.
  */
 const HM_PARTY = { code: 'E2EHMS', name: 'E2E HALLMARK CUSTOMER' };

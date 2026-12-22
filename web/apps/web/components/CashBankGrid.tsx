@@ -4,6 +4,7 @@ import { PartyPicker } from './LookupPicker';
 import { DesktopDateInput } from './DesktopDateInput';
 import { useBusinessScope } from './BusinessScope';
 import { amountEnterStays, cashBankTyped } from '../lib/cashBankEntry';
+import { CashAmountInput } from './CashAmountInput';
 import { plainEnter } from '../lib/contraKeys';
 import { AcBalanceLabel } from './AcBalanceLabel';
 
@@ -61,7 +62,8 @@ function goTo(label: string) {
 export function CashBankGrid({
   lines,
   setLines,
-  newLine,
+  payee,
+  onBlankRow,
   bank,
   totals,
   activeRow,
@@ -74,8 +76,10 @@ export function CashBankGrid({
 }: {
   lines: MLine[];
   setLines: (update: (rows: MLine[]) => MLine[]) => void;
-  /** A blank row as CommPassAdd makes one: the Clearing Dt cell already holds the voucher date (U241). */
-  newLine: () => MLine;
+  /** The Chq Ac Name of the last row after its party is picked (TR_CASH.cs:2297-2300, `payeeAfterPick`). */
+  payee: (accountName: string, current: string) => string;
+  /** Ctrl+D and the row's button: blank the row in place (TR_CASH.cs:2104-2126). */
+  onBlankRow: (row: number) => void;
   /** The bank book layout: Chq No, Clearing Dt and Charges columns, and the Chq Ac Name / Bank Name boxes. */
   bank: boolean;
   totals: { amount: string; kasar: string };
@@ -131,14 +135,16 @@ export function CashBankGrid({
                           ? {
                               ...x,
                               partyName: name,
-                              // TR_CASH.cs:2299 fills the Chq Ac Name box with the account name.
-                              chqPrintName: x.chqPrintName.trim() ? x.chqPrintName : name,
+                              // TR_CASH.cs:2297-2300: only the last row's pick names the payee, and only in a BANK PAY book.
+                              chqPrintName:
+                                i === ls.length - 1 ? payee(name, x.chqPrintName) : x.chqPrintName,
                             }
                           : x,
                       ),
                     );
                   }}
                   ariaLabel={`Line ${i + 1} party`}
+                  resolveTypedCode
                   style={{ width: 120 }}
                 />
               </td>
@@ -150,6 +156,7 @@ export function CashBankGrid({
                 <input
                   aria-label={`Line ${i + 1} remark`}
                   value={l.itDesc}
+                  maxLength={240}
                   onChange={(e) => set(i, 'itDesc', cashBankTyped(e.target.value))}
                   // tItDesc_KeyDown (TR_CASH.cs:3757-3779): a bank book goes on to the Bank Name box under the grid.
                   onKeyDown={(e) => {
@@ -186,42 +193,41 @@ export function CashBankGrid({
                 </td>
               )}
               <td className="num">
-                <input
-                  aria-label={`Line ${i + 1} amount`}
+                <CashAmountInput
+                  label={`Line ${i + 1} amount`}
                   value={l.amount}
-                  onChange={(e) => set(i, 'amount', e.target.value)}
+                  onChange={(v) => set(i, 'amount', v)}
                   // TEXT_ENTRY_KeyDown column 5 (TR_CASH.cs:2305-2310): Enter on an Amount of zero keeps the cursor in the cell.
                   onKeyDown={(e) => {
                     if (plainEnter(e) && amountEnterStays(l.amount)) e.preventDefault();
                   }}
-                  style={{ width: 90, textAlign: 'right' }}
+                  width={90}
                 />
               </td>
               {bank && (
                 <td className="num">
-                  <input
-                    aria-label={`Line ${i + 1} charges`}
+                  <CashAmountInput
+                    label={`Line ${i + 1} charges`}
                     value={l.charges}
-                    onChange={(e) => set(i, 'charges', e.target.value)}
-                    style={{ width: 70, textAlign: 'right' }}
+                    onChange={(v) => set(i, 'charges', v)}
+                    width={70}
                   />
                 </td>
               )}
               <td className="num">
-                <input
-                  aria-label={`Line ${i + 1} kasar`}
+                <CashAmountInput
+                  label={`Line ${i + 1} kasar`}
                   value={l.kasar}
-                  onChange={(e) => set(i, 'kasar', e.target.value)}
-                  style={{ width: 70, textAlign: 'right' }}
+                  onChange={(v) => set(i, 'kasar', v)}
+                  width={70}
                 />
               </td>
               <td>
                 <button
                   type="button"
                   className="danger"
-                  onClick={() =>
-                    setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [newLine()]))
-                  }
+                  aria-label={`Blank line ${i + 1}`}
+                  onClick={() => onBlankRow(i)}
                 >
                   ×
                 </button>

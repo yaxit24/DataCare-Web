@@ -49,10 +49,13 @@ describe('settings loader accepts real installation values', () => {
     expect(resolveSettingsBehavior({ CASH_LIMIT: '0' }).cashLimit).toBe(0);
   });
 
-  it('a BLANK CASH_LIMIT still falls back to the documented default, not to 0', () => {
-    // Blank and explicit-zero are different states and must stay different: blank means "not configured".
-    expect(resolveSettingsBehavior({ CASH_LIMIT: '' }).cashLimit).toBe(200_000);
-    expect(resolveSettingsBehavior({ CASH_LIMIT: null }).cashLimit).toBe(200_000);
+  it('a BLANK CASH_LIMIT is 0, no ceiling, as on the desktop', () => {
+    // Ac_Image.cs:7715 `CASH_LIMIT FLOAT Not NULL Default 0`, :7719 `Set CASH_LIMIT = 0 WHERE CASH_LIMIT Is NULL`, and
+    // the settings form stores Val(text) (UT_SETTING_MAIN.cs:9171). This test pinned 200,000 before.
+    expect(resolveSettingsBehavior({ CASH_LIMIT: '' }).cashLimit).toBe(0);
+    expect(resolveSettingsBehavior({ CASH_LIMIT: null }).cashLimit).toBe(0);
+    // MS_OPNCOMP.cs:921-923: a negative limit is 0 too.
+    expect(resolveSettingsBehavior({ CASH_LIMIT: -5 }).cashLimit).toBe(0);
   });
 
   it("FINE_STK_TYPE='F' loads, and behaves as the persisted-fine mode", () => {

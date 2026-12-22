@@ -177,10 +177,10 @@ export const bankEntryCases = [
           {
             cheque: '987654',
             clearing: clr,
-            charges: '18.5',
+            charges: '18.50',
             payee: 'E2E PAYER',
             bank: 'E2E BANK ONE',
-            amount: '2500',
+            amount: '2500.00',
           },
         );
         // Saved again as it stands, nothing changes (T08).
@@ -452,7 +452,7 @@ export const bankEntryCases = [
       const vchNo = String((await created.json()).vchNo).padStart(5, '0');
 
       await loadReceipt(page, vchNo);
-      assert.equal(await page.getByLabel('Line 2 amount', { exact: true }).inputValue(), '120');
+      assert.equal(await page.getByLabel('Line 2 amount', { exact: true }).inputValue(), '120.00');
       await page.getByLabel('Line 1 amount', { exact: true }).fill('215');
       const updated = await save(page, `Update #${vchNo}`);
       assert.equal(updated.status(), 200, await updated.text());

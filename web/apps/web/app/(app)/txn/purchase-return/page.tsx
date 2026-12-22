@@ -400,6 +400,8 @@ export default function PurchaseReturnPage() {
       setAcCode(String(view.acCode ?? ''));
       setAcName(String(view.acName ?? ''));
       setInterState(!!view.interState);
+      // Yes or No, the cursor ends in the party code (:6909, :6914; V15-02). The boxes are disabled until this ends.
+      setTimeout(() => supplierWrap.current?.querySelector('input')?.focus());
       if (!window.confirm(IMPORT_QUESTION)) return;
       // Ref No stays as typed (:6808-6909).
       const imported = linesFromPurchase(view.lines ?? [], settings);

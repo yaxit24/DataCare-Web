@@ -112,6 +112,10 @@ describe('something entered (U203)', () => {
 
   it('is false for blank boxes and cells, spaces included', () => {
     expect(entryHasText(boxes, [line, { ...line }])).toBe(false);
+    // The 0.00 an amount cell is redrawn with when the cursor passes it (TR_CASH.cs:1979-1983) is not an entry.
+    const passed = { ...line, amount: '0.00', charges: '0.00', kasar: '0.00' };
+    expect(entryHasText({ ...boxes, amount: '0.00' }, [passed])).toBe(false);
+    expect(entryHasText(boxes, [{ ...passed, kasar: '0.01' }])).toBe(true);
   });
 
   it('is true once a box of the one party holds text, a remark typed alone included', () => {
