@@ -11,6 +11,7 @@ import {
   deleteMaster,
   listMaster,
   updateMaster,
+  writableColumns,
 } from '../src/modules/masters/master.service.js';
 
 const databaseDescribe = process.env.RUN_DB_INTEGRITY_TESTS === '1' ? describe : describe.skip;
@@ -26,17 +27,14 @@ const stored = () =>
     `SELECT "VCH_DATE"::text d,"SR_NO"::int sr,"GR_RATE"::float8 rate FROM "RATE_MAST" WHERE tenant_id=$1 ORDER BY 1,2`,
     TENANT,
   );
-/** The row as the browser holds it: the list went through JSON. */
+/** The row as the screen sends it: the list went through JSON, and Update keeps the keys and the form's own columns. */
 const listed = async (day: string) => {
   const rows = JSON.parse(
     JSON.stringify(await listMaster(runtime, scope, RATE_MAST_CONFIG)),
   ) as Record<string, unknown>[];
-  const {
-    tenant_id: _t,
-    row_id: _r,
-    ...row
-  } = rows.find((r) => String(r.VCH_DATE).startsWith(day))!;
-  return row;
+  const own = writableColumns(RATE_MAST_CONFIG);
+  const row = rows.find((r) => String(r.VCH_DATE).startsWith(day))!;
+  return Object.fromEntries(Object.entries(row).filter(([column]) => own.has(column)));
 };
 const D1 = '2026-04-01';
 const D2 = '2026-04-02';
