@@ -227,6 +227,7 @@ Desktop form `TR_WH_SALE` opened with a book of family `WH SALES`. Web screen `/
 | WHS-209 | Detail row: weight, ConWt, ItAmt, discount, labour, net | `TR_WH_SALE.cs:7750-7813` | `packages/core/src/wholesaleDetail.ts:81-147` | SAME | `packages/core/test/wholesaleDetail.test.ts:12-66` | - |
 | WHS-210 | Detail roll-up: OthWt, NetWt, OthAmt of the line | `TR_WH_SALE.cs:7844-7880` | `packages/core/src/wholesaleDetail.ts:180-204` | SAME | `packages/core/test/wholesaleDetail.test.ts:68-88`, `apps/api/test/wholesaleSaleResiduals.db.test.ts:206-283` | - |
 | WHS-211 | Detail roll-up: unpriced silver stones into SlvrFine | `TR_WH_SALE.cs:7822-7842` | `packages/core/src/wholesaleDetail.ts:180-204` | SAME | `packages/core/test/wholesaleDetail.test.ts:90-93` | - |
+| WHS-416 | Fine of a tag whose hidden GhtWt the row walk blanks | `TR_WH_SALE.cs:8418-8430`, `TR_WH_SALE.cs:9336-9373`, `TR_WH_SALE.cs:10655-10656` | `apps/web/lib/wholesalePicks.ts:93`, `apps/api/src/modules/sales/wholesaleLineDefaults.ts:42`, `apps/api/src/modules/sales/wholesaleHiddenCells.ts:155` | SAME | `apps/api/test/wholesaleLineCells.db.test.ts:357` | V15-01, measured on the live desktop: the fine is worked out again without the ghat. The web did not read the tag's ghat weight and kept its fine. |
 
 ## Totals and settlement
 
