@@ -19,14 +19,11 @@ import {
   orderLabourAmount,
   orderLabourTransition,
   orderLabourReplay,
-  orderLabourWithCache,
   round,
   toIsoDate,
   type OrderLabourEdit,
   type OrderLabourAction,
   type OrderLabourState,
-  applySalesOrderDesignSelection,
-  clearSalesOrderDesignSelection,
   type SalesOrderDesignEvent,
 } from '@datacare/core';
 import { SaleValidationError } from './sales.js';
@@ -36,7 +33,10 @@ import * as tenders from './salesOrderTender.js';
 import * as oldMetal from './salesOrderOldMetal.js';
 import { orderEditDatesTx, assertOrderSaveTx, orderAcNameTx } from './salesOrderSaveChecks.js';
 import * as rateCut from './salesOrderRateCutPosting.js';
-import { REPLAY_COLUMNS, REPLAY_NUMBERS, REPLAY_TEXT } from './salesOrderReplayColumns.js';
+import { replaySalesOrderLineTx, taxedOrderLine } from './salesOrderLineReplay.js';
+import { salesOrderColumnsTx, usedUpiTypesTx, savedRateFix } from './salesOrderColumns.js';
+import { voucherRemarkWritesTx } from '../shared/voucherRemark.js';
+import { clearOrderRemarkTx } from './salesOrderRemark.js';
 import * as lineDefaults from './salesOrderLineDefaults.js';
 import * as linkedOrder from './salesOrderLinkedPurchase.js';
 import type { LinkedSaleHook } from './linkedOldMetal.js';
@@ -45,7 +45,6 @@ import * as orderTags from './salesOrderTags.js';
 import { orderPostingRowsTx } from './salesOrderPostingRows.js';
 export { orderTenderRequest } from './salesOrderTender.js';
 import { fineWt } from '../shared/fine.js';
-import { resolveSalesOrderDesignTx } from './orderDesignSelection.js';
 import { resolveBookSlotAccountTx } from '../shared/postingAccounts.js';
 import { kasarAccountTx } from '../finance/finance.js';
 import { MONEY_ADVANCE_SQL } from './orderCancel.js';
@@ -134,7 +133,7 @@ export interface SalesOrderInput {
 
 export type SalesOrderEdit =
   | SalesOrderDesignEvent
-  | { kind: 'field'; field: string; value: string | number }
+  | { kind: 'field'; field: string; value: string | number; draft?: boolean }
   | { kind: 'labour'; edit: OrderLabourEdit };
 
 /** A sales-order line (weight-based, like a sale line). */
@@ -175,6 +174,7 @@ export interface SalesOrderLine {
   labourRate?: number; // mSG[i,22] :9232
   otherAmount?: number; // mSG[i,24] :9234
   mrp?: number; // mSG[i,25] :9249
+  taxPct?: number; // mSG[i,28] :9252, the tax inside the line's total
   orderDeliveryDate?: Date | string; // mSG[i,26] :9290
   karigarNetWt?: number; // mSG[i,32] :9254
   karigarTouch?: number; // mSG[i,35] :9255
@@ -401,6 +401,8 @@ export async function getSalesOrderConfiguration(prisma: any, scope: VoucherScop
       ...(await salesOrderFiscalConfigurationTx(tx, scope)),
       itemAmountType: await pricing.salesOrderAmountTypeTx(tx, scope), // N196: the preview's basis
       ...(await pricing.salesOrderEntryDefaultsTx(tx, scope)), // B210 tax row, U222 LType
+      ...(await salesOrderColumnsTx(tx, scope)),
+      upiTypes: await usedUpiTypesTx(tx, scope.tenantId),
     };
   });
 }
@@ -430,7 +432,6 @@ function calculateOrderLine(
   line: SalesOrderLine,
   prior: Record<string, any> | undefined,
   policy: pricing.OrderPricingPolicy,
-  exactLabour?: OrderLabourState,
 ) {
   const previous = persistedLabour(prior);
   const oldMakingBase = previous.netWt + (policy.includesGhat ? previous.ghatWt : 0);
@@ -466,9 +467,7 @@ function calculateOrderLine(
   // the locked persisted values; changing only a remark, component or basis retains manual labour.
   let labour = { ...next, labourAmount: previous.labourAmount };
   try {
-    if (exactLabour) {
-      labour = { ...exactLabour };
-    } else if (line.labourEdits?.length) {
+    if (line.labourEdits?.length) {
       const replayed = orderLabourReplay(previous, line.labourEdits, policy);
       for (const key of ['labourRate', 'labourPct', 'labourAmount'] as const)
         if (n(line[key]) !== replayed[key])
@@ -539,179 +538,6 @@ function calculateOrderLine(
         }
       : {},
   };
-}
-
-async function replaySalesOrderLineTx(
-  tx: any,
-  scope: VoucherScope,
-  line: SalesOrderLine,
-  prior: Record<string, any> | undefined,
-  policy: pricing.OrderPricingPolicy,
-) {
-  const edits = line.orderEdits;
-  if (!edits) return calculateOrderLine(line, prior, policy);
-  if (!Array.isArray(edits) || edits.length > 512 || line.labourEdits?.length || line.labourAction)
-    throw new SaleValidationError(
-      'Submit one ordered Sales Order journal with at most 512 committed events.',
-    );
-  let current: SalesOrderLine = {
-    itCode: '',
-    designImageId: prior ? text(prior.DESIGN_IMG_ID) : 'N',
-  };
-  for (const field of REPLAY_NUMBERS) current[field] = n(prior?.[REPLAY_COLUMNS[field]]);
-  for (const field of REPLAY_TEXT)
-    if (field !== 'designImageId') current[field] = text(prior?.[REPLAY_COLUMNS[field]]);
-  let cached = {
-    fine: n(prior?.ITM_FINE),
-    metal: n(prior?.ITM_AMT),
-    making: n(prior?.LBR_AMT),
-    labourRate: n(prior?.LBR_RATE),
-    labourPct: n(prior?.LBR_PRC),
-    net: n(prior?.NET_AMT),
-    total: n(prior?.TOT_AMT),
-    preservedAmounts: prior
-      ? {
-          ITM_FINE: prior.ITM_FINE,
-          ITM_AMT: prior.ITM_AMT,
-          NET_AMT: prior.NET_AMT,
-          TOT_AMT: prior.TOT_AMT,
-        }
-      : ({} as Record<string, any>),
-  };
-  let triggerCache = {
-    labourRate: n(prior?.LBR_RATE),
-    labourPct: n(prior?.LBR_PRC),
-    labourAmount: n(prior?.LBR_AMT),
-  };
-  const rowOf = (state: SalesOrderLine) => ({
-    ...Object.fromEntries(
-      Object.entries(REPLAY_COLUMNS).map(([field, column]) => [column, (state as any)[field]]),
-    ),
-    ITM_FINE: cached.fine,
-    ITM_AMT: cached.metal,
-    NET_AMT: cached.net,
-    TOT_AMT: cached.total,
-  });
-  let calculationBaseline = rowOf(current);
-  const selectedTextFields = new Set<'designNo' | 'itmSize' | 'karigarName' | 'designImageId'>();
-  const trigger = (_previous: Record<string, any>) => {
-    try {
-      const result = orderLabourWithCache(persistedLabour(rowOf(current)), triggerCache, policy);
-      triggerCache = result.cache;
-      current = {
-        ...current,
-        labourRate: result.state.labourRate,
-        labourPct: result.state.labourPct,
-        labourAmount: result.state.labourAmount,
-      };
-      cached = calculateOrderLine(current, calculationBaseline, policy, result.state);
-      calculationBaseline = rowOf(current);
-    } catch (error) {
-      throw new SaleValidationError(
-        error instanceof Error ? error.message : 'Invalid order calculation trigger.',
-      );
-    }
-  };
-  for (const event of edits) {
-    if (!event || typeof event !== 'object')
-      throw new SaleValidationError('Invalid Sales Order edit event.');
-    if (event.kind === 'design') {
-      const selected = await resolveSalesOrderDesignTx(tx, scope, {
-        itCode: current.itCode,
-        source: event.source,
-      });
-      try {
-        current = applySalesOrderDesignSelection(current, selected, { existing: !!prior });
-      } catch (error) {
-        throw new SaleValidationError(
-          error instanceof Error ? error.message : 'Invalid selected design values.',
-        );
-      }
-      // TR_SALE_ORD:7341–7364 copies cells only. Save9244–9250 copies the cached totals.
-      for (const field of ['designNo', 'itmSize', 'karigarName', 'designImageId'] as const)
-        selectedTextFields.add(field);
-      cached = {
-        ...cached,
-        labourRate: n(current.labourRate),
-        labourPct: n(current.labourPct),
-      };
-    } else if (event.kind === 'clearDesign') {
-      current = clearSalesOrderDesignSelection(current);
-      selectedTextFields.add('designNo');
-      selectedTextFields.add('designImageId');
-    } else if (event.kind === 'field') {
-      const numeric = (REPLAY_NUMBERS as readonly string[]).includes(event.field);
-      if (!numeric && !(REPLAY_TEXT as readonly string[]).includes(event.field))
-        throw new SaleValidationError(`Unsupported Sales Order committed field: ${event.field}`);
-      if (
-        (numeric && (typeof event.value !== 'number' || !Number.isFinite(event.value))) ||
-        (!numeric && typeof event.value !== 'string')
-      )
-        throw new SaleValidationError('Invalid Sales Order committed field value.');
-      if (
-        event.field === 'designImageId' &&
-        event.value !== 'N' &&
-        event.value !== current.designImageId
-      )
-        throw new SaleValidationError('Choose a saved design to change its linked image identity.');
-      const previous = rowOf(current);
-      current = { ...current, [event.field]: event.value };
-      if (
-        ['pcs', 'grossWt', 'netWt', 'ghtWt', 'rate', 'touch', 'westPct', 'otherAmount'].includes(
-          event.field,
-        )
-      ) {
-        trigger(previous);
-      } else
-        cached = {
-          ...cached,
-          making: n(current.labourAmount),
-          labourRate: n(current.labourRate),
-          labourPct: n(current.labourPct),
-        };
-    } else if (event.kind === 'labour') {
-      const previous = rowOf(current);
-      try {
-        orderLabourReplay(persistedLabour(previous), [event.edit], policy);
-      } catch (error) {
-        throw new SaleValidationError(
-          error instanceof Error ? error.message : 'Invalid order labour event.',
-        );
-      }
-      const basis = event.edit.basis;
-      const field = { rate: 'labourRate', percentage: 'labourPct', amount: 'labourAmount' }[
-        event.edit.action
-      ];
-      current = {
-        ...current,
-        pcs: basis.pcs,
-        grossWt: basis.grossWt,
-        netWt: basis.netWt,
-        ghtWt: basis.ghatWt,
-        rate: basis.itemRate,
-        labourType: basis.labourType,
-        [field]: round(event.edit.value, 2),
-      };
-      trigger(previous);
-    } else throw new SaleValidationError('Invalid Sales Order edit event kind.');
-  }
-  for (const field of REPLAY_NUMBERS)
-    if (n(line[field]) !== n(current[field]))
-      throw new SaleValidationError(
-        `Sales Order ${field} does not match its committed edits; reload and retry.`,
-      );
-  for (const field of REPLAY_TEXT)
-    if (text(line[field]) !== text(current[field]))
-      throw new SaleValidationError(
-        `Sales Order ${field} does not match its committed edits; reload and retry.`,
-      );
-  // Blank source cells are actual copied values, not omitted input. Final server replay is
-  // authoritative even when an older serializer omitted an empty text cell. Later text commits
-  // already changed current, so this does not reapply Design defaults after a manual edit.
-  const selectedText = Object.fromEntries(
-    [...selectedTextFields].map((field) => [field, current[field]]),
-  );
-  return { ...cached, in: { ...line, ...selectedText } };
 }
 
 type OrderWriteContext = {
@@ -831,10 +657,18 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
       return tag === 'N' ? '' : tag;
     };
     for (const [srNo, previous] of previousLines) {
-      if (tagIdentity(previous.TAG_NO) && !parentNumbers.includes(srNo))
+      if (!tagIdentity(previous.TAG_NO) || parentNumbers.includes(srNo)) continue;
+      if (!salesOrderForm)
         throw new SaleValidationError(
           'A tagged order item cannot be removed in this editor; its stock allocation must be resolved first.',
         );
+      // SOR-079, SOR-081: Ctrl+D on a saved tagged row (NextDm TR_SALE_ORD.cs:7239-7247).
+      await orderTags.releaseRemovedOrderTagTx(
+        tx,
+        input.scope as CompleteOrderScope,
+        text(lifecycle!.previousHeader!.VCH_NO),
+        { tag: tagIdentity(previous.TAG_NO), srno: n(previous.VCH_SRNO) },
+      );
     }
     const newTags = new Map<number, orderTags.PickedOrderTag>();
     const tagStockLessSetting = salesOrderForm
@@ -880,21 +714,21 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
     for (const [index, line] of orderLines.entries()) {
       if (line.orderEdits && mode.mainBook !== 'SALES ORDER')
         throw new SaleValidationError('Design selection replay belongs to the Sales Order form.');
+      const prior = previousLines.get(parentNumbers[index]!);
       computed.push(
-        await replaySalesOrderLineTx(
-          tx,
-          input.scope,
-          line,
-          previousLines.get(parentNumbers[index]!),
-          policy,
-        ),
+        line.orderEdits
+          ? await replaySalesOrderLineTx(tx, input.scope, line, prior, policy)
+          : salesOrderForm
+            ? taxedOrderLine(calculateOrderLine(line, prior, policy), prior, policy)
+            : calculateOrderLine(line, prior, policy),
       );
     }
     const linesNet = round2(computed.reduce((s, c) => s + c.net, 0));
-    // No refusal of a zero amount (the saves check no amount, TR_SALE_ORD.cs:8925-9047, TR_TOUR_ORD.cs:7140-7230);
-    // a negative one is refused, as the grid cells take none.
-    const baseNet = linesNet > 0 ? linesNet : Number(input.netAmount || 0);
-    if (Number(input.netAmount ?? 0) < 0 || linesNet < 0)
+    // No refusal of an amount (the saves check none, TR_SALE_ORD.cs:8925-9104, TR_TOUR_ORD.cs:7140-7230); the Tour Order's
+    // web form still refuses a negative one.
+    const baseNet =
+      linesNet > 0 || (salesOrderForm && linesNet < 0) ? linesNet : Number(input.netAmount || 0);
+    if (!salesOrderForm && (Number(input.netAmount ?? 0) < 0 || linesNet < 0))
       throw new SaleValidationError('The order amount cannot be negative.');
     let totals = pricing.orderTotals(policy, {
       lineNetTotal: baseNet,
@@ -934,7 +768,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         input,
         tender,
         formatVoucherNo(no),
-        !!lifecycle,
+        lifecycle?.previousHeader,
       );
     const vchDate = voucherTimestamp(
       requestedDate,
@@ -979,7 +813,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         ORDER_PARENT_FIELDS,
         (line.orderEdits ?? []).flatMap((event) =>
           event.kind === 'field'
-            ? [ORDER_PARENT_FIELDS[event.field]!]
+            ? [ORDER_PARENT_FIELDS[event.field] ?? 'ITM_AMT', 'TOT_AMT', 'NET_AMT']
             : event.kind === 'labour'
               ? ['LBR_RATE', 'LBR_PRC', 'LBR_AMT', 'ITM_FINE', 'ITM_AMT', 'NET_AMT', 'TOT_AMT']
               : event.kind === 'design'
@@ -1070,6 +904,9 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
       headerFields,
       headerDirty,
     );
+    const { columns } = salesOrderForm
+      ? await salesOrderColumnsTx(tx, input.scope)
+      : { columns: [] };
     const oldSerials = lineDefaults.orderOldSerials(
       orderLines,
       (index) => previousLines.get(parentNumbers[index]!),
@@ -1082,7 +919,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
           ...key,
           SR_NO: parentNumbers[i]!,
           VCH_DATE: vchDate,
-          IT_CODE: c.in.itCode,
+          IT_CODE: c.in.itCode ?? '', // blank on a row kept for its amount alone (:9190)
           DESIGN_NO: c.in.designNo ?? null,
           ITM_PCS: N(c.in.pcs),
           ITM_GWT: N(c.in.grossWt),
@@ -1116,13 +953,21 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
           ITM_GHT_PRC: N(c.in.ghtPct), // mSG[i,12] :9225
           ITM_GHT_WT: N(c.in.ghtWt), // mSG[i,13] :9226
           ITM_WEST_PRC: N(c.in.westPct), // mSG[i,15] :9228
-          RATE_FIX: txt(c.in.rateFix, 1), // mSG[i,17] :9237
+          RATE_FIX: savedRateFix(columns, c.in.rateFix, N(c.in.rate)), // mSG[i,17] :9235-9245
           LBR_PRC: c.labourPct, // mSG[i,20] :9230
           LBR_TYPE: txt(c.in.labourType, 1), // mSG[i,21] :9231
           LBR_RATE: c.labourRate, // mSG[i,22] :9232
           OTH_AMT: round2(N(c.in.otherAmount)), // mSG[i,24] :9234
           ITM_MRP: N(c.in.mrp), // mSG[i,25] :9249
-          ORD_DEL_DATE: orderDate(c.in.orderDeliveryDate, 'orderDeliveryDate') ?? null, // :9290
+          // mSG[i,28] :9252; the Tour Order's web form has no such cell and keeps the saved one.
+          ...(salesOrderForm
+            ? { TAX_PRC: N(c.in.taxPct ?? previousLines.get(parentNumbers[i]!)?.TAX_PRC) }
+            : {}),
+          // :9288-9294: the row's date, else the header's on a Sales Order.
+          ORD_DEL_DATE:
+            orderDate(c.in.orderDeliveryDate, 'orderDeliveryDate') ??
+            (salesOrderForm ? header.DEL_DATE : null) ??
+            null,
           KR_NET_WT: N(c.in.karigarNetWt), // mSG[i,32] :9254
           KR_TOUCH: N(c.in.karigarTouch), // mSG[i,35] :9255
           KR_WEST_PRC: N(c.in.karigarWestPct), // mSG[i,36] :9256
@@ -1151,13 +996,14 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
             setting: tagStockLessSetting,
           }),
           DESIGN_IMG_ID:
-            c.in.designImageId === undefined
+            orderTags.pickedTagImage(newTags.get(i), c.in.orderEdits) ??
+            (c.in.designImageId === undefined
               ? previousLines.has(parentNumbers[i]!)
                 ? previousLines.get(parentNumbers[i]!)!.DESIGN_IMG_ID
                 : 'N'
               : c.in.designImageId === null
                 ? null
-                : String(c.in.designImageId).trim().slice(0, 50), // copied blank :7362 differs from new-row N :5558.
+                : String(c.in.designImageId).trim().slice(0, 50)), // copied blank :7362 differs from new-row N :5558.
           HM_ID: txt(c.in.huid, 10), // mSG[i,72] :9298
           HM_ID2: txt(c.in.hallmarkId2, 10), // mSG[i,73] :9299
           HM_ID3: txt(c.in.hallmarkId3, 10), // mSG[i,74] :9300
@@ -1296,6 +1142,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
       hdVchNo,
       mainUser,
     });
+    if (salesOrderForm) await clearOrderRemarkTx(tx, input.scope, key.VCH_NO);
     await postVoucherTx(tx, tenantId, {
       skipPeriodLock: lockWaived,
       ledger: { table: 'AC_DATA', lines: ledger },
@@ -1309,6 +1156,10 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         ...oldMetalWrites,
         // Ac_Stock.Order_Stk after the save (TR_SALE_ORD.cs:9564-9566, TR_TOUR_ORD.cs:7615-7617).
         ...orderStockWrites(key, book, oldMetalWrites[0]?.rows ?? [], detl),
+        // Ac_Tax.Vch_Remark(book, vch, 0), TR_SALE_ORD.cs:9567; TR_TOUR_ORD makes no such call.
+        ...(salesOrderForm
+          ? await voucherRemarkWritesTx(tx, input.scope, header, book.mainBook)
+          : []),
       ],
     });
     // Order_Stk is followed by the tag reservation on BAR_DETL/MAIN_STOCK (TR_SALE_ORD.cs:9552-9556).
@@ -1578,6 +1429,7 @@ export async function getSalesOrder(
         lineTotalAmount: n(r.TOT_AMT),
         otherAmount: n(r.OTH_AMT),
         mrp: n(r.ITM_MRP),
+        ...(salesOrderForm ? { taxPct: n(r.TAX_PRC) } : {}),
         orderDeliveryDate: dateText(r.ORD_DEL_DATE),
         karigarNetWt: n(r.KR_NET_WT),
         karigarTouch: n(r.KR_TOUCH),
@@ -1895,16 +1747,14 @@ async function runSalesOrderCancelTx(
     ],
   });
   const state = await assertOrderVersionTx(tx, scope, voucherNo, input.expectedVersion);
-  const blocked = unsupportedOrderEdit(state, input.orderMainBook !== 'TOUR ORDER');
-  if (blocked) throw new SaleValidationError(blocked);
-  const taggedRow = (row: Record<string, unknown>) => text(row.TAG_NO) && text(row.TAG_NO) !== 'N';
   const salesOrderForm = input.orderMainBook !== 'TOUR ORDER';
-  // Only a Sales Order line that reserved its tag (TAG_STK_LESS 'Y') is released by the desktop delete
-  // (TR_SALE_ORD.cs:9684-9706); any other tagged line still needs its stock resolved first.
+  const blocked = unsupportedOrderEdit(state, salesOrderForm);
+  if (blocked) throw new SaleValidationError(blocked);
+  // SOR-239: BtnDelete_Click refuses only a held tag that is already sold (NextDm TR_SALE_ORD.cs:9680-9694). A line whose
+  // tag was not held (TAG_STK_LESS 'N', the default) goes with the order, its tag back on its old counter (:9705-9706).
   if (
-    state.SL_ORD_DETL.some(
-      (row) => taggedRow(row) && !(salesOrderForm && text(row.TAG_STK_LESS) === 'Y'),
-    )
+    !salesOrderForm &&
+    state.SL_ORD_DETL.some((row) => text(row.TAG_NO) && text(row.TAG_NO) !== 'N')
   )
     throw new SaleValidationError(
       'A tagged order cannot be deleted in this editor; its stock allocation must be resolved first.',
@@ -1926,6 +1776,7 @@ async function runSalesOrderCancelTx(
     await linkedOrder.deleteOrderLinkedPurchasesTx(tx, scope, voucherNo, input.deleteUser); // G06
   if (salesOrderForm) await orderTags.releaseOrderTagsTx(tx, scope, voucherNo);
   await reverseVoucherTx(tx, tenantId, { tables: [...ORDER_WRITE_TABLES], key });
+  if (salesOrderForm) await clearOrderRemarkTx(tx, scope, voucherNo);
   await tx.$executeRawUnsafe(
     `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,
     tenantId,

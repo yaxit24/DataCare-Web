@@ -6,7 +6,12 @@ import type { MLine } from '../components/CashBankGrid';
  * own (`test/cashBankEntry.test.ts`, `test/cashBankWin2.test.ts`).
  */
 
-const nn = (v: string) => Number(v || 0);
+/**
+ * An amount cell when the cursor leaves it: `Format(Val(text), "0.00")` (MSG_LeaveCell, TR_CASH.cs:1979-1983). `Val` reads the
+ * leading number, so "15x" is 15.00 and a blank cell 0.00. Save reads the same figure (:3041-3043).
+ */
+export const amountCell = (text: string): string => round(vbVal(text), 2).toFixed(2);
+const nn = (text: string): number => round(vbVal(text), 2);
 
 /**
  * U211: `TR_CASH_KeyPress` (TR_CASH.cs:2862-2875; the form has KeyPreview, :1719) sees every key typed on the form. It
@@ -57,7 +62,7 @@ export function escapeAction(at: {
   return at.entered ? 'employee' : 'close';
 }
 
-/** The company cash limit the API falls back to (DEFAULT_CASH_LIMIT in settingsBehavior.ts); the form does not read the company's own. */
+/** The cash amount above which the web-only PAN box is an Enter stop. It is not the company's cash limit (CO_SET.CASH_LIMIT), which the server checks. */
 export const PAN_CASH_LIMIT = 200000;
 
 /**
@@ -69,19 +74,23 @@ export function kasarEnterTarget(at: {
   amount: string;
   pan: string;
 }): 'pan' | 'save' {
-  const over = at.mode === 'cash' && Number(at.amount) > PAN_CASH_LIMIT;
+  const over = at.mode === 'cash' && vbVal(at.amount) > PAN_CASH_LIMIT;
   return over && at.pan.trim() === '' ? 'pan' : 'save';
 }
 
 /**
  * Something is typed on the entry: in a box of the one party (`SingleEntry` and Employee) or in a cell of the grid. A
- * Clearing Dt that still holds the voucher date is the default the screen put there (U241), not typed text.
+ * Clearing Dt that still holds the voucher date is the default the screen put there (U241), not typed text, and so is the
+ * 0.00 an amount cell shows once the cursor has passed it.
  */
+const AMOUNT_CELLS = ['amount', 'charges', 'kasar'];
 export function entryHasText(single: object, lines: MLine[], vchDate = ''): boolean {
   const typed = (cells: object) =>
     Object.entries(cells).some(
       ([key, v]) =>
-        String(v).trim() !== '' && !(key === 'clrDate' && vchDate !== '' && String(v) === vchDate),
+        String(v).trim() !== '' &&
+        !(key === 'clrDate' && vchDate !== '' && String(v) === vchDate) &&
+        !(AMOUNT_CELLS.includes(key) && String(v) === '0.00'),
     );
   return typed(single) || lines.some(typed);
 }
@@ -130,6 +139,9 @@ export function payeeAfterPick(
 
 /** TR_CASH.cs:3211-3213, the delete right's refusal. */
 export const DELETE_RIGHTS_MESSAGE = 'You Have No Rights.....';
+/** TR_CASH.cs:2113, what Ctrl+D asks before it blanks a grid row, and :2124, what it says after. */
+export const BLANK_ROW_QUESTION = 'This Row Record will Removed permantley ?';
+export const BLANK_ROW_DONE = 'Please Save This Voucher Then Effect....';
 /** TR_CASH.cs:3215, the question a delete that passed both checks asks. */
 export const DELETE_QUESTION = 'Are You Sure To Delete This Voucher now?';
 /** TR_CASH.cs:3224, what a delete that went through says before the screen clears (U213). */
@@ -166,15 +178,20 @@ export function numberAfterSave(saved: { vchNo: number; edited: boolean }, shown
   return saved.edited ? shown : String(saved.vchNo + 1).padStart(5, '0');
 }
 
-/** The grid lines a multi-line save sends: rows with an account and an Amount or Kasar (TR_CASH.cs:3014, :3028-3045). */
+/**
+ * The grid lines a multi-line save sends: rows with an account and an Amount or Kasar (TR_CASH.cs:3014, :3028-3045), each
+ * with its own number in the grid, which a blanked row above it does not change (`SR_NO = Val(grid column 0)`, :3034).
+ */
 export function gridLinesBody(lines: MLine[], bankLayout: boolean) {
   return lines
+    .map((l, i) => ({ ...l, srNo: i + 1 }))
     .filter((l) => l.partyAc.trim() && nn(l.amount) + nn(l.kasar) !== 0)
     .map((l) => ({
+      srNo: l.srNo,
       partyAc: l.partyAc.trim(),
       partyName: l.partyName || undefined,
       amount: nn(l.amount),
-      kasar: l.kasar ? nn(l.kasar) : undefined,
+      kasar: nn(l.kasar) || undefined,
       itDesc: l.itDesc || undefined,
       // The bank grid's own cells. An edit replaces the grid, so every cell goes back.
       ...(bankLayout
@@ -231,11 +248,11 @@ export function buildSingleBody(
     vchTime: head.vchTime || undefined,
     partyAc: e.partyAc,
     partyName: e.partyName || undefined,
-    amount: Number(e.amount),
+    amount: nn(e.amount),
     mode,
     bankAc: head.bankAc || undefined,
     pan: e.pan || undefined,
-    kasar: e.kasar ? Number(e.kasar) : undefined,
+    kasar: nn(e.kasar) || undefined,
     empCode: head.empCode || undefined,
     itDesc: e.narration,
     ...(hasBankCells(mode)
@@ -267,17 +284,17 @@ export function buildSingleBody(
   };
 }
 
-/** TR_CASH DISPLAY_DATA refills the grid from every CASH_DATA row (TR_CASH.cs:2742-2834). */
+/** TR_CASH DISPLAY_DATA refills the grid from every CASH_DATA row, the amounts as "0.00" (TR_CASH.cs:2742-2834, :2812-2814). */
 export function linesFromVoucher(rows: Array<Record<string, unknown>>): MLine[] {
   return rows.map((l) => ({
     partyAc: String(l.partyAc ?? ''),
     partyName: String(l.partyName ?? ''),
-    amount: String(l.amount ?? ''),
-    kasar: Number(l.kasar ?? 0) ? String(l.kasar) : '',
+    amount: amountCell(String(l.amount ?? '')),
+    kasar: amountCell(String(l.kasar ?? '')),
     itDesc: String(l.itDesc ?? ''),
     chqNo: String(l.chqNo ?? ''),
     clrDate: l.clrDate ? toIsoDate(l.clrDate) : '',
-    charges: Number(l.bankCharges ?? 0) ? String(l.bankCharges) : '',
+    charges: amountCell(String(l.bankCharges ?? '')),
     chqPrintName: String(l.chqPrintName ?? ''),
     bankName: String(l.bankName ?? ''),
   }));

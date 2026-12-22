@@ -602,9 +602,11 @@ double-clicked (`:4663-4666`), stays out of the web.
   `ChqPrint<book>.RPT`, one cheque per CASH_DATA row (payee CHQ_PRINT_NAME, REC_AMT, upper-case words, VCH_DATE).
   The web shows **Print Cheques** on any payment in the bank layout and prints a web cheque slip (D8). A row with a zero
   amount prints no cheque, a row saved without a Chq Ac Name prints the account name, and the slip says "A/c Payee Only".
-- **Copy labels.** The desktop's print dialog can print both CUSTOMER COPY and ACCOUNT COPY in one go
-  (`TR_CASH.cs:3283-3300`); the web picks one label per print ("Plain" prints no label, as before).
-- **Clearing Dt** is a native date box in the grid; empty saves the voucher date as the desktop does.
+- **Copy labels.** The Print button opens the Print Menu and prints one copy per ticked box, ORIGINAL FOR RECIPIENT,
+  DUPLICATE FOR SUPPLIER and TRIPLICATE FOR TRANSPORTER (`TR_CASH.cs:3330-3348`), the path a Lite shop runs, as
+  `CO_SET.CRYSTAL_RPT` is empty there. The other path's CUSTOMER COPY and ACCOUNT COPY (`:3283-3300`) have no button; the
+  print route still accepts them.
+- **Clearing Dt** empty saves the voucher date as the desktop does.
 - **Bank books (B106).** A web-provisioned company now gets the desktop's BANK REC and BANK PAY books (BKR, BKP; slot 1
   BANK, slot 2 KASAR, slot 3 BANKCHRG since B117; BOOK_TBL_NAME CASH_DATA, MS_UPDATE.cs:7821), and the Bank Received /
   Bank Payment menus pick them. A desktop CASH or BANK book always settles to its slot 1, as Cash_Ledr / Bank_Ledr do (Ac_Ledr.cs:565-610); the
@@ -615,6 +617,22 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
   the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
   print/preview choice and printer settings are a local-printer mechanic (plan §1).
+
+## Cash/Bank rules of the function ledger (WP-FX7)
+
+- **Refused where the desktop stores.** An employee code that is not in the master (`TR_CASH.cs:2907-2910` stores what was
+  typed), a negative Amount, Kasar or Charges (`:3014`, `:3041-3043` store and post it negative), and a Kasar or Charges
+  whose account is missing or is the settlement account itself (`Ac_Ledr.cs:571-574` posts one leg, or both to one account).
+  Each would leave a wrong or unbalanced ledger, so the web says why and writes nothing.
+- **Voucher number.** Enter on an unused number starts a new entry (`TR_CASH.cs:2838-2843`), but the server gives the number
+  at the save, so a typed number is not kept. When the voucher got another number than the one shown, the saved line says
+  "Current Voucher No has been changd New Voucher No is ..." (`:2962-2973`).
+- **Kasar-only voucher.** The one-party form saves a voucher with Kasar and no Amount (`:3014`); it posts the kasar pair
+  alone. The web's card and UPI receipts still need an Amount.
+- **Blank cash limit.** `CO_SET.CASH_LIMIT` empty is 0, and 0 is no limit (`Ac_Image.cs:7715`, `:7719`; `TR_CASH.cs:2913`),
+  on every form that reads it. The web used 200,000 for an empty setting before.
+- **One right for the cash and the bank menu.** The web form catalogue has one entry for each direction; the desktop
+  has four. This is not settled: rows CRC-119, CPY-116, BRC-129 and BPY-132 stay open.
 
 ## Cash/Bank follow-up: bank charges slot, one party in the bank layout, after a save, Delete (WP-V1F)
 
@@ -640,8 +658,8 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Payee (B118).** Picking the account of the last row of a BANK PAY voucher sets Chq Ac Name to the account name every
   time (`TR_CASH.cs:2297-2300`); BANK REC and the cash books leave the box alone. The one-party form shows one row, which
   is that last row also when the voucher was read back (`DISPLAY_DATA` ends with `Rows -= 1`, `:2782-2826`), so a change
-  of party on a saved cheque names its new payee. In the multi-line grid a pick still fills the payee only when its box is
-  empty, in every book (`CashBankGrid.tsx`; not changed here).
+  of party on a saved cheque names its new payee. The multi-line grid does the same for its last row; the pick on another row
+  leaves that row's payee alone, as the desktop does.
 - **After every save (B118, U116).** `CLEAR_DATA` runs after every successful save, a new voucher or an edit (`TR_CASH.cs:
 3092-3103`): every box blank (`:2609-2619`), the voucher date back to the system date (`:2623`), Employee blank
   (`:2669-2673`), no voucher open, and the next number in Voucher No with the cursor in it (`:2674-2683`, `:2738`). The web
@@ -736,9 +754,14 @@ double-clicked (`:4663-4666`), stays out of the web.
   `TR_KR_ISU.cs:3850-4075`), and the save stores the cells as they stand. The desktop also works a typed ItAmt or NetAmt
   back when the cursor only walks through the cell; the web does it when the cell is typed, so walking a row never moves
   a rounded rate.
-- **Rate type of a tag.** The desktop's tag carries its item's rate type (`TR_PURC.cs:10208`, `:13010`) and the return
-  prices by it (`TR_KR_ISU.cs:3462`). A tag of a web purchase holds the marker P or A of that writer instead, so for those
-  two letters the return takes the item's rate type.
+- **Import of several lines (PRT-104).** The desktop calculates only the current grid row for each line it copies
+  (`TR_KR_ISU.cs:6900`, `:3850-3913`), so every line after the first saves NET_AMT 0 and the voucher total is too low
+  (measured, WIN2 D4). Not copied: every imported line has its NetAmt and counts in the total.
+- **Rate type of a tag.** A purchased tag carries its item's rate type G, 1, K or P (`TR_PURC_HM.cs:5282`, `:8264`;
+  `TR_PURC.cs:10208`, `:13010`) and the return prices by it (`TR_KR_ISU.cs:3462`). The web wrote the marker P or A
+  until 22 Dec 2026. Migration `20261222140000_purchase_tag_rate_type` corrects a tag where the marker is certain (A, or P
+  on a tag whose own purchase line says G, 1 or K); for a tag it leaves, the return takes the item's rate type when the
+  tag says P or A. Vouchers that copied the marker from a tag are not rewritten.
 - **Refusals the desktop does not have (safer).** A return with no line is refused (PRT-141: the desktop saves nothing,
   or empties a reopened voucher). A cheque or card amount without its account is refused (PRT-146: the desktop posts a
   leg with a blank account). An item group without a purchase account is refused on every book (PRT-147: the desktop
@@ -1221,7 +1244,7 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Sales Order grid and totals (U222, U239).** The row's cells follow the Lite grid's Enter order (ItCode, Design,
   Size, Remark, Pcs, GrWt, LsWt, NetWt, RtFix, ItRate, ItAmt, LType, LbrRate, LbrAmt, OthAmt, DelDate, TotAmt;
   `TR_SALE_ORD.cs:7894-7900`). The desktop's Remark is a box under the grid visited after Size; the web keeps it as the
-  row's cell in that place. DelDate takes dd/MM/yyyy and Enter stays in it until it holds a whole calendar date (the
+  row's cell in that place. TotAmt and Tax% follow it (`:7906-7924`). DelDate takes dd/MM/yyyy and Enter stays in it until it holds a whole calendar date (the
   desktop's ten characters, `:7900-7905`; the web also refuses a non-date it could not save). Touch and the other
   hidden desktop columns sit in the line's specifications. Leaving GrWt straight into NetWt leaves NetWt to the
   operator; otherwise GrWt / LsWt fill NetWt = GrWt - LsWt (`:6328`). Esc goes to the totals panel (Net Amt, Tax,
@@ -1239,12 +1262,32 @@ entry on a T book while the bill has a tax. The deliberate differences:
   weight as OLD_GL_AMT / OLD_GL, OLD_SL_AMT / OLD_SL and counts them in ADV_AMT; the in-bill old metal grid is not
   offered on a T book. An edit that does not resend the purchase keeps it while its party and date still match the
   order; deleting the order deletes its linked purchases (`:9708-9716`). An order with linked purchases is editable
-  (their amounts are rebuilt from the purchases), where old metal without grid rows otherwise blocks an edit. The
+  (their amounts are rebuilt from the purchases); an order saved with old-metal amounts and no
+  rows or purchase is editable too: a T book keeps the amounts, any other book sums the empty grid at the save, as
+  `BILL_TOTAL` does (`:11310-11333`). The
   order and its linked purchases are read in one transaction. Without a linked purchase a T order refuses in-bill
   old metal rows and a typed old gold / silver amount or weight (the desktop never opens MSG_OLD on a T book,
   `:11226-11232`). The order delete removes the purchases without checking the Purchase delete right, as the desktop's
   raw delete and the Sales delete do; an edit that drops a metal does check it. As on Sales, the hallmark-tax purchase
   form (TR_PURC_HM when MsPurcWithHmTax = 'Y', `:11177-11185`) is not ported: the linked purchase is always TR_PURC's.
+- **Sales Order row arithmetic (SOR-066, SOR-074, SOR-120 to SOR-133).** One pass (`web/packages/core/src/salesOrderLine.ts`)
+  works the row out on the screen and again on the server from the same sequence of cell leaves, as `CommPassTotal`
+  does (`TR_SALE_ORD.cs:6305-7156`): a typed ItAmt gives a blank rate, a typed TotAmt moves the labour, Mrp is the total,
+  Tax% is inside the total. It differs in four places. A reopened row whose cells did not change keeps its saved
+  figures. A typed OthAmt also moves the total of a row with a Tax%. The LType K rate is kept
+  (next entry). Lbr% is shown again only on a row with a Tax% (SOR-125). The Enter walk that blanks hidden columns
+  (`:5593-5622`) runs when a tag is picked.
+- **Sales Order labour per kilogram (SOR-121).** Enter on LbrAmt of an LType K row turns LbrRate into 0.00 on the
+  desktop, and the order saves LBR_RATE 0 with LBR_AMT 500 (`TR_SALE_ORD.cs:6783`, `:6950-6967`: it divides by 1000
+  where the amount, `:6866`, needs it multiplied; measured live, Win(2) D4, order 020/00004). The web does not copy
+  this: a typed rate stays, a typed LbrAmt or TotAmt gives labour / weight x 1000, and the amount is the same.
+- **Sales Order tagged rows (SOR-052, SOR-079, SOR-081).** Removing a saved tagged row frees the tag with the save, and
+  only while the tag's order link is this order's; the desktop clears the link at Ctrl+D, before the save, and whoever
+  holds it. A tag in SL_DETL is refused with the desktop's text at the save. The tag cell of a saved row stays read
+  only: remove the row and add the new tag.
+- **Sales Order narration row (SOR-209).** REMARK_DATA is written with the order and removed with it (`:9567`, `:9726`),
+  in the same transaction; a row left behind by an order deleted earlier on the web is replaced when its number is used
+  again.
 - **Sales Order advance spread and mobile (B220).** Every save sets ORD_REC_AMT = ROUND(line NET_AMT x ADV_AMT /
   NET_AMT, 2) (`TR_SALE_ORD.cs:9568-9593`, Tour Order `TR_TOUR_ORD.cs:7618-7645`), so an edit of the advance re-spreads
   it, rounding half to even as `Math.Round` on the decimal columns does (0.625 -> 0.62). The party pick fills Mobile
@@ -2029,10 +2072,11 @@ for the same content in a web layout. What the web does and where it differs:
   prints one document per ticked Print Menu copy (`copies=OD`). Differences, all recorded:
   - The plain file always reads ORIGINAL, as the desktop's `@InVoiceTipe` formula does; the Gst file ledger balances
     are not printed (`@OsPrint = 'N'`), as on the desktop.
-  - Closing balance: in PRINT mode `BtnPrint_Click` overwrites the `Cr[1]` slot that held `ClAmt = ...` with
-    `InVoiceType = ...` (`TR_PURC.cs:14084-14104`), which on the Crystal control would leave `@ClAmt` at its default 0. This is a likely desktop defect, unverified without Crystal; the web prints the real closing balance.
-  - Balances print as an absolute value with Cr/Dr; the desktop passes signed numbers and the Crystal number format is
-    not in the extraction, so "-500.00 Dr" on the desktop is unproven. Silver prints with 3 decimals (the desktop
+  - Closing balance (PUR-284): in PRINT mode the desktop overwrites the `Cr[1]` slot that held `ClAmt = ...` with
+    `InVoiceType = ...` (`TR_PURC.cs:13613`, `:13658`), so a bill sent straight to the printer shows 0.00 (measured, WIN2
+    D4). Not copied: the web prints the real closing balance.
+  - Balances print as the desktop passes them (PUR-285, WIN2 D4): the signed Sum(CR - DR), then Cr above zero and Dr
+    otherwise, as "-500.00 Dr" (`DC_Main.cs:1451-1466`). The number format of the Crystal field was not seen. Silver prints with 3 decimals (the desktop
     formats 0.00 unless `MsSilverWt3Digit = Y`). `MsAcBal`'s DATA_TYPE filter is not applied (a Lite company is 'C').
   - The item name falls back to the item code and the HSN to the group's HSN; the file prints ITEM_MAST.IT_NAME and
     ITEM_MAST.HSN_CODE only.

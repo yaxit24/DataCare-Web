@@ -77,6 +77,22 @@ export function deriveOldMetal(row: OldMetalRow): DerivedOldMetal {
   return { netWt, fine, rate, amount };
 }
 
+/**
+ * Touch of a net-wise row on item OG or OS, from its amount and the day's fine rate (TR_SALE_ORD.cs:4486-4498): amount /
+ * fine rate / net x 100, 2 decimals. Runs when a cell of the row is left; every other row stays as typed.
+ */
+export function leaveOldMetalRow(
+  row: OldMetalRow,
+  fineRates: { gold: number; silver: number },
+): OldMetalRow {
+  const code = row.itCode.trim().toUpperCase();
+  const fineRate = code === 'OG' ? fineRates.gold : code === 'OS' ? fineRates.silver : 0;
+  if (row.rateType !== 'N' || !fineRate) return row;
+  const { netWt, amount } = deriveOldMetal(row);
+  if (!netWt || !amount) return row;
+  return { ...row, touch: round((amount / fineRate / netWt) * 100, 2).toFixed(2) };
+}
+
 /** A row the order saves: an item code and a net weight or an amount (`TR_SALE_ORD.cs:9429-9431`). */
 export const countsOldMetal = (row: OldMetalRow): boolean => {
   const d = deriveOldMetal(row);

@@ -615,7 +615,11 @@ try {
   }
   await seedSalesOrder(sql);
   await seedSalesOrderDesign(sql);
-  result.salesOrderDesign = await exerciseSalesOrderDesign(page, { checkpoint, coBook: 'S41' });
+  result.salesOrderDesign = await exerciseSalesOrderDesign(page, {
+    sql,
+    checkpoint,
+    coBook: 'S41',
+  });
   result.salesOrder = await exerciseSalesOrder(page, { checkpoint });
   await seedOrderImageJourney(sql);
   result.orderImages = await exerciseOrderImages(page, { checkpoint });

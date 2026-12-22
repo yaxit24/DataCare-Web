@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tenderThresholdDecision } from '../src/modules/finance/tender.js';
 import {
-  DEFAULT_CASH_LIMIT,
   DEFAULT_INT_YEAR_DAYS,
   DEFAULT_OUNCE_CONVERSION,
   DEFAULT_PAN_CARD_VAL,
@@ -68,7 +67,8 @@ const blank = () =>
 describe('CO_SET behavior defaults', () => {
   it('keeps today’s behavior for every blank/absent requested setting', () => {
     expect(blank()).toEqual({
-      cashLimit: DEFAULT_CASH_LIMIT,
+      // Ac_Image.cs:7719 sets a null CASH_LIMIT to 0, and 0 is no limit (TR_CASH.cs:2913 `MsCashLimit > 0.0`).
+      cashLimit: 0,
       panCardVal: DEFAULT_PAN_CARD_VAL,
       lastDayLock: false,
       intYearDays: DEFAULT_INT_YEAR_DAYS,

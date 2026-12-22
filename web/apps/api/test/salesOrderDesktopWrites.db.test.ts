@@ -380,13 +380,11 @@ run('Sales Order desktop writes', () => {
     expect(await bill()).toBe('');
   });
 
-  it('refuses a negative order amount and saves a zero one', async () => {
-    await expect(
-      createSalesOrder(runtime, input({ lines: [], netAmount: -5 }) as any),
-    ).rejects.toThrow('cannot be negative');
-    await expect(
-      createSalesOrder(runtime, input({ lines: [line({ rate: -10 })] }) as any),
-    ).rejects.toThrow('cannot be negative');
+  // The desktop's save looks at no amount's sign: it asks only for a total or an advance other than 0
+  // (NextDm TR_SALE_ORD.cs:9089), so a negative order is stored. This test pinned a web-only refusal.
+  it('saves a negative order amount and a zero one', async () => {
+    const negative = await createSalesOrder(runtime, input({ lines: [], netAmount: -5 }) as any);
+    expect(negative.total).toBe(-5);
     const r = await createSalesOrder(runtime, input({ lines: [], netAmount: 0 }) as any);
     expect(r.total).toBe(0);
   });

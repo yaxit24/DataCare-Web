@@ -1,6 +1,13 @@
 'use client';
 import { LookupPicker } from './LookupPicker';
-import { blankOldMetalRow, deriveOldMetal, type OldMetalRow } from '../lib/salesOrderOldMetal';
+import { useEffect, useState } from 'react';
+import {
+  blankOldMetalRow,
+  deriveOldMetal,
+  leaveOldMetalRow,
+  type OldMetalRow,
+} from '../lib/salesOrderOldMetal';
+import { orderDayRate, orderFineRates, type FineRates } from '../lib/orderDayRate';
 
 const fixed = (value: number, dp: number) => (value ? value.toFixed(dp) : '');
 
@@ -15,11 +22,34 @@ export function SalesOrderOldMetalGrid({
   rows,
   onChange,
   disabled,
+  vchDate,
 }: {
   rows: OldMetalRow[];
   onChange: (update: (rows: OldMetalRow[]) => OldMetalRow[]) => void;
   disabled?: boolean;
+  /** The order date, whose rates F1 on Rate and the net-wise touch use. */
+  vchDate: string;
 }) {
+  const [fineRates, setFineRates] = useState<FineRates>({ gold: 0, silver: 0 });
+  useEffect(() => {
+    let current = true;
+    if (vchDate) void orderFineRates(vchDate).then((rates) => current && setFineRates(rates));
+    return () => {
+      current = false;
+    };
+  }, [vchDate]);
+  /** F1 on a blank Rate: the day's group rate for a gram, whole rupee; blank when the day has none (:4065-4084). */
+  const dayRate = async (row: OldMetalRow) => {
+    if (deriveOldMetal(row).rate) return;
+    const rate = await orderDayRate(row.itCode, vchDate);
+    set(row.key, { rate: rate ?? '', source: 'rate' });
+  };
+  /** Ctrl+D or the row's button (:4090-4104). */
+  const remove = (key: string) => {
+    if (!window.confirm('This Row Record will Removed permantley ?')) return;
+    onChange((current) => current.filter((row) => row.key !== key));
+    window.alert('Record is Deleted....');
+  };
   const set = (key: string, patch: Partial<OldMetalRow>) =>
     onChange((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   const input = (
@@ -66,7 +96,29 @@ export function SalesOrderOldMetalGrid({
               const d = deriveOldMetal(row);
               const touched = Number(row.touch) > 0;
               return (
-                <tr key={row.key}>
+                <tr
+                  key={row.key}
+                  onBlur={() =>
+                    onChange((current) =>
+                      current.map((line) =>
+                        line.key === row.key ? leaveOldMetalRow(line, fineRates) : line,
+                      ),
+                    )
+                  }
+                  onKeyDown={(event) => {
+                    if (event.ctrlKey && event.key.toLowerCase() === 'd') {
+                      event.preventDefault();
+                      remove(row.key);
+                    } else if (
+                      event.key === 'F1' &&
+                      (event.target as HTMLElement).getAttribute('aria-label') ===
+                        `Old metal rate line ${index + 1}`
+                    ) {
+                      event.preventDefault();
+                      void dayRate(row);
+                    }
+                  }}
+                >
                   <td>{index + 1}</td>
                   <td>
                     <LookupPicker
@@ -170,9 +222,7 @@ export function SalesOrderOldMetalGrid({
                       className="danger"
                       aria-label={`Remove old metal line ${index + 1}`}
                       disabled={disabled}
-                      onClick={() =>
-                        onChange((current) => current.filter((r) => r.key !== row.key))
-                      }
+                      onClick={() => remove(row.key)}
                     >
                       ×
                     </button>

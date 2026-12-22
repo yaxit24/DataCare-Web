@@ -66,8 +66,9 @@ export interface SaleTagScan {
   touch: number;
   westPct: number;
   rateType: string;
-  /** The tag's own BAR_DETL.ITM_RATE and ITM_OTH_WT: the Sales Order's tag cell copies them as saved (TR_SALE_ORD.cs:7560-7590, :7606). */
+  /** The tag's own BAR_DETL.ITM_RATE, ITM_AMT and ITM_OTH_WT: the Sales Order's tag cell copies them as saved (TR_SALE_ORD.cs:7560-7590, :7606). */
   itmRate: number;
+  itmAmount: number;
   tagLessWt: number;
   /** Column 22: see `tagScanRate`. */
   rate: number | null | undefined;
@@ -129,7 +130,8 @@ export async function saleTagScan(
               i."RATE_TYPE" rate_type,a."TBL_CODE",a."DESIGN_NO",a."ITM_STYLE",a."ITM_SIZE",a."HM_ID",
               coalesce(a."BAG_WT",0)::float8 bag_wt,coalesce(a."ITM_PCS",0)::float8 pcs,
               coalesce(a."ITM_GWT",0)::float8 gwt,coalesce(a."ITM_OTH_WT",0)::float8 oth_wt,
-              coalesce(a."ITM_NWT",0)::float8 nwt,coalesce(a."ITM_RATE",0)::float8 itm_rate,coalesce(a."ITM_GHT_PRC",0)::float8 ght_prc,
+              coalesce(a."ITM_NWT",0)::float8 nwt,coalesce(a."ITM_RATE",0)::float8 itm_rate,
+              coalesce(a."ITM_AMT",0)::float8 itm_amt,coalesce(a."ITM_GHT_PRC",0)::float8 ght_prc,
               coalesce(a."ITM_GHT_WT",0)::float8 ght_wt,coalesce(a."ITM_TOUCH",0)::float8 touch,
               coalesce(a."ITM_WEST_PRC",0)::float8 west,coalesce(a."LBR_PRC",0)::float8 lbr_prc,a."LBR_TYPE",
               coalesce(a."LBR_RATE",0)::float8 lbr_rate,coalesce(a."LBR_AMT",0)::float8 lbr_amt,
@@ -226,6 +228,7 @@ export async function saleTagScan(
       westPct: num(tag.west),
       rateType: text(tag.rate_type),
       itmRate: num(tag.itm_rate),
+      itmAmount: num(tag.itm_amt),
       tagLessWt: num(tag.oth_wt),
       rate: tagScanRate(
         text(tag.rate_type),

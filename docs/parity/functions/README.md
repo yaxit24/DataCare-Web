@@ -108,12 +108,12 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Approval Rtn](approval-rtn.md) | 28 | 1 | 8 | 6 | 0 | 1 | 44 |
 | [AutoItem](auto-item.md) | 17 | 2 | 1 | 0 | 0 | 0 | 20 |
 | [Balance TrFr](balance-trfr.md) | 27 | 10 | 3 | 4 | 0 | 1 | 45 |
-| [Bank Payment](bank-payment.md) | 89 | 21 | 19 | 3 | 0 | 9 | 141 |
-| [Bank Received](bank-received.md) | 87 | 20 | 19 | 2 | 0 | 9 | 137 |
+| [Bank Payment](bank-payment.md) | 106 | 25 | 1 | 0 | 0 | 9 | 141 |
+| [Bank Received](bank-received.md) | 103 | 24 | 1 | 0 | 0 | 9 | 137 |
 | [Books](books.md) | 38 | 5 | 5 | 0 | 0 | 0 | 48 |
 | [Cash Bank](cash-bank.md) | 24 | 3 | 1 | 0 | 0 | 0 | 28 |
-| [Cash Payment](cash-payment.md) | 77 | 19 | 17 | 2 | 0 | 9 | 124 |
-| [Cash Received](cash-received.md) | 79 | 19 | 18 | 2 | 0 | 9 | 127 |
+| [Cash Payment](cash-payment.md) | 92 | 22 | 1 | 0 | 0 | 9 | 124 |
+| [Cash Received](cash-received.md) | 95 | 22 | 1 | 0 | 0 | 9 | 127 |
 | [Company](company.md) | 27 | 6 | 9 | 2 | 0 | 1 | 45 |
 | [Contra Entry](contra-entry.md) | 74 | 19 | 0 | 0 | 0 | 6 | 99 |
 | [Daily Rate](daily-rate.md) | 27 | 0 | 9 | 1 | 0 | 1 | 38 |
@@ -134,10 +134,10 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Party Opening](party-opening.md) | 34 | 6 | 9 | 1 | 0 | 1 | 51 |
 | [Party](party.md) | 48 | 3 | 5 | 2 | 1 | 0 | 59 |
 | [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
-| [Purchase Rtn](purchase-return.md) | 190 | 15 | 1 | 1 | 1 | 49 | 257 |
+| [Purchase Rtn](purchase-return.md) | 192 | 16 | 1 | 1 | 0 | 49 | 259 |
 | [Purchase Rpt](purchase-rpt.md) | 26 | 2 | 2 | 0 | 0 | 0 | 30 |
-| [Purchase](purchase.md) | 167 | 28 | 8 | 20 | 2 | 65 | 290 |
-| [Sales Order](sales-order.md) | 142 | 14 | 53 | 31 | 1 | 33 | 274 |
+| [Purchase](purchase.md) | 169 | 29 | 8 | 20 | 0 | 65 | 291 |
+| [Sales Order](sales-order.md) | 196 | 16 | 17 | 9 | 0 | 36 | 274 |
 | [Sales Report](sales-report.md) | 48 | 4 | 6 | 0 | 0 | 0 | 58 |
 | [Sales Return](sales-return.md) | 201 | 32 | 6 | 7 | 2 | 33 | 281 |
 | [Sales](sales.md) | 300 | 28 | 63 | 58 | 2 | 49 | 500 |
@@ -151,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 297 | 30 | 19 | 13 | 0 | 57 | 416 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2850 | 408 | 442 | 224 | 15 | 375 | 4314 |
+| **Total** | 2972 | 426 | 337 | 193 | 11 | 378 | 4317 |
 
 <!-- totals:end -->

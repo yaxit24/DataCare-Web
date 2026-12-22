@@ -28,6 +28,7 @@ import { win2Cases } from './cashBankWin2.mjs';
 import { isoOfBox } from './dateBox.mjs';
 import { win2KeyCases } from './cashBankWin2Keys.mjs';
 import { finalQa2Cases } from './cashBankFinalQa2.mjs';
+import { desktopRuleCases } from './cashBankDesktopRules.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
@@ -280,7 +281,8 @@ export const cashBank = {
         await loadReceipt(page, vchNo);
         const amount = page.getByLabel('Amount', { exact: true });
         await page.waitForFunction(
-          () => document.querySelector('input[aria-label="Amount"]')?.value === '1200',
+          // "0.00" (TR_CASH.cs:2812).
+          () => document.querySelector('input[aria-label="Amount"]')?.value === '1200.00',
         );
         await amount.fill('1500');
         const updated = await save(page, `Update #${vchNo}`);
@@ -341,6 +343,9 @@ export const cashBank = {
           ]);
           assert.equal(saved.status(), 200, await saved.text());
         };
+        const [own] = await ctx.rows(
+          `SELECT coalesce("CASH_LIMIT"::text,'') v FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
         await setLimit(String(limit));
         try {
           await openForm(page, '/txn/receipt');
@@ -364,7 +369,7 @@ export const cashBank = {
             database: { cashRowsBefore: before[0].n, cashRowsAfter: after[0].n },
           };
         } finally {
-          await setLimit('');
+          await setLimit(own.v);
         }
       },
     ),
@@ -1236,15 +1241,19 @@ export const cashBank = {
             await partyBalance(ctx, PARTIES.interState.code),
           ];
           await loadReceipt(page, vchNo);
-          assert.equal(await page.getByLabel('Line 1 amount', { exact: true }).inputValue(), '600');
+          assert.equal(
+            await page.getByLabel('Line 1 amount', { exact: true }).inputValue(),
+            '600.00',
+          );
           assert.equal(
             await page.getByLabel('Line 2 remark', { exact: true }).inputValue(),
             'SECOND',
           );
-          // Edit: line 1 600 -> 650, drop line 2, add line 2 for the local party 125.
+          // Edit: line 1 600 -> 650, blank line 2, enter in its place the local party 125.
           await page.getByLabel('Line 1 amount', { exact: true }).fill('650');
-          await page.getByRole('button', { name: '×' }).nth(1).click();
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          // × blanks the row in place after the question (TR_CASH.cs:2111-2124); the next entry goes into it.
+          await page.getByRole('button', { name: 'Blank line 2', exact: true }).click();
+          assert.equal(await page.getByLabel('Line 2 amount', { exact: true }).inputValue(), '');
           await fillLine(2, PARTIES.local.code, '125', 'THIRD');
           assert.equal(
             (await page.getByLabel('Total amount', { exact: true }).innerText()).trim(),
@@ -1348,7 +1357,7 @@ export const cashBank = {
       'entry.bank-grid-cells-cheques-and-copies',
       'T02',
       'mutation',
-      'TR_CASH bank grid (TR_CASH.cs:1754-1772): Chq No, Clearing Dt, Amount, Charges, Kasar, Remark per row, plus the Chq Ac Name and Bank Name boxes (:3699-3736); Bank_Ledr payment legs 07/08 and the charges legs 11/12 (Ac_Ledr.cs:585-610); btnChqPrint prints ChqPrint<book>, one cheque per CASH_DATA row (:3641-3697); the print dialog labels the copy CUSTOMER COPY / ACCOUNT COPY (:3283-3300)',
+      'TR_CASH bank grid (TR_CASH.cs:1754-1772): Chq No, Clearing Dt, Amount, Charges, Kasar, Remark per row, plus the Chq Ac Name and Bank Name boxes (:3699-3736); Bank_Ledr payment legs 07/08 and the charges legs 11/12 (Ac_Ledr.cs:585-610); btnChqPrint prints ChqPrint<book>, one cheque per CASH_DATA row (:3641-3697); the Print Menu prints a copy per ticked box with its caption (:3330-3348)',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -1469,15 +1478,15 @@ export const cashBank = {
           );
           assert.equal(
             await page.getByLabel('Line 1 charges', { exact: true }).inputValue(),
-            '12.5',
+            '12.50',
           );
-          const fetchPopup = async (button, pattern) => {
+          const fetchPopup = async (button, pattern, within = page) => {
             const req = page
               .context()
               .waitForEvent('request', (r) => pattern.test(r.url()), { timeout: 15_000 });
             const [popup] = await Promise.all([
               page.waitForEvent('popup'),
-              page.getByRole('button', { name: button, exact: true }).click(),
+              within.getByRole('button', { name: button, exact: true }).click(),
             ]);
             const url = (await req).url();
             const res = await page.request.get(url);
@@ -1494,13 +1503,22 @@ export const cashBank = {
             'Chq: 100202',
           ])
             assert.ok(cheques.html.includes(text), `the cheques show ${text}`);
-          await page.getByLabel('Print copy', { exact: true }).selectOption('ACCOUNT COPY');
-          const copy = await fetchPopup('Print Voucher', /\/api\/finance\/payment-voucher\?/);
-          assert.ok(/copy=ACCOUNT(%20|\+| )COPY/.test(copy.url), copy.url);
-          assert.ok(copy.html.includes('ACCOUNT COPY'), 'the print carries its copy label');
-          assert.ok(!copy.html.includes('CUSTOMER COPY'));
+          await page.getByRole('button', { name: 'Print Voucher', exact: true }).click();
+          const menu = page.getByRole('dialog', { name: 'Print Menu' });
+          await menu.getByLabel('Original', { exact: true }).check();
+          await menu.getByLabel('Duplicate', { exact: true }).uncheck();
+          await menu.getByLabel('Triplicate', { exact: true }).check();
+          const copy = await fetchPopup('Print', /\/api\/finance\/payment-voucher\?/, menu);
+          assert.ok(copy.url.endsWith('&copies=OT'), copy.url);
+          assert.ok(
+            copy.html.indexOf('ORIGINAL FOR RECIPIENT') > 0 &&
+              copy.html.indexOf('ORIGINAL FOR RECIPIENT') <
+                copy.html.indexOf('TRIPLICATE FOR TRANSPORTER'),
+            'one copy per ticked box, each with its caption',
+          );
+          assert.ok(!copy.html.includes('DUPLICATE FOR SUPPLIER'));
           return {
-            observation: `voucher ${vchNo}: 2 rows, ${ledger.length} legs, 2 cheques, ACCOUNT COPY print`,
+            observation: `voucher ${vchNo}: 2 rows, ${ledger.length} legs, 2 cheques, original and triplicate print`,
             expected: 'bank grid cells saved, reopened, printed',
             database: { rows, ledger },
             downstream: { cheques: 2 },
@@ -1517,5 +1535,6 @@ export const cashBank = {
     ...win2Cases,
     ...win2KeyCases,
     ...finalQa2Cases,
+    ...desktopRuleCases,
   ],
 };

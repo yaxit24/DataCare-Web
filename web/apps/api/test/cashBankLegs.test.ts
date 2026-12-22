@@ -201,7 +201,8 @@ describe('Cash_Rojmel / Bank_Rojmel (Ac_Rojmel.cs:181-217)', () => {
       row({ recAmt: 60000, kasar: 771, itDesc: 'march dues' }),
     ]);
     expect(rojmel(rows)).toEqual([
-      ['011', SETTLE, PARTY, 0, 60000, 'SAMPLE PARTY', 'march dues'],
+      // Ac_Rojmel.cs:181 A.AC_CODE,B.AC_CODE,REC_AMT,0,A.AC_NAME: the party, then the book's cash account.
+      ['011', PARTY, SETTLE, 0, 60000, 'SAMPLE PARTY', 'march dues'],
       ['021', PARTY, KASAR, 0, 771, 'KSR - SAMPLE PARTY', 'march dues'],
       ['031', KASAR, PARTY, 771, 0, 'KSR - SAMPLE PARTY', 'march dues'],
     ]);
@@ -215,7 +216,8 @@ describe('Cash_Rojmel / Bank_Rojmel (Ac_Rojmel.cs:181-217)', () => {
       row({ recAmt: 730, kasar: 3 }),
     ]);
     expect(rojmel(rows).map((r) => r.slice(0, 5))).toEqual([
-      ['041', SETTLE, PARTY, 730, 0],
+      // Ac_Rojmel.cs:187 A.AC_CODE,B.AC_CODE,0,REC_AMT
+      ['041', PARTY, SETTLE, 730, 0],
       ['051', PARTY, KASAR, 3, 0],
       ['061', KASAR, PARTY, 0, 3],
     ]);

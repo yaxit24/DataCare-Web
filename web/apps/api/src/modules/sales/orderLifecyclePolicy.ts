@@ -71,6 +71,7 @@ export const ORDER_PARENT_FIELDS: Record<string, string> = {
   labourRate: 'LBR_RATE',
   otherAmount: 'OTH_AMT',
   mrp: 'ITM_MRP',
+  taxPct: 'TAX_PRC',
   orderDeliveryDate: 'ORD_DEL_DATE',
   karigarNetWt: 'KR_NET_WT',
   karigarTouch: 'KR_TOUCH',
@@ -337,41 +338,29 @@ export function preserveOrderRow(
 }
 
 /**
- * Why a saved order cannot be edited or deleted here: a settlement (SL_ORD_ADJ) or a stock allocation (MAIN_STOCK). The
- * cash, cheque and card tenders (N197) and, on a Sales Order, the UPI rows and the old metal rows (G206) are edited on
- * the screen, so they do not block. A Tour Order takes neither grid, so its UPI_DATA and SL_PR_DETL still block.
- * The order's own '+' SL_ORD_ADJ row is the advance the screen itself rewrites on every save (TR_SALE_ORD.cs:9475-9516,
- * TR_TOUR_ORD.cs:7560-7600), not a settlement, so it does not block either.
+ * Why a saved Tour Order cannot be edited or deleted here: it takes neither the UPI nor the old metal grid, so a saved
+ * settlement (SL_ORD_ADJ, UPI_DATA, SL_PR_DETL) or stock row (MAIN_STOCK) cannot be rebuilt by its editor. The order's
+ * own '+' SL_ORD_ADJ row is the advance every save rewrites (TR_TOUR_ORD.cs:7560-7600), and an 'I' book's old metal
+ * stock rows are rebuilt too (salesOrderStock.ts), so neither blocks.
+ *
+ * A Sales Order is never refused for them (SOR-239): BtnSave_Click deletes and rewrites the order's own rows
+ * (NextDm TR_SALE_ORD.cs:9100-9566) and the delete removes them (:9696-9736), neither checking what they are. Old metal
+ * amounts saved without grid rows follow the desktop's reopen: BILL_TOTAL sums them again from the grid on an ordinary
+ * book (0 without rows, :11302-11333) and leaves them as saved on a 'T' book (salesOrderLinkedPurchase.ts).
  */
 export function unsupportedOrderEdit(
   state: Readonly<Record<string, readonly unknown[] | undefined>>,
   salesOrder: boolean,
 ): string | undefined {
-  const blocking = ['SL_ORD_ADJ', 'MAIN_STOCK', ...(salesOrder ? [] : ['SL_PR_DETL', 'UPI_DATA'])];
-  const blocked =
-    'This order has metal, settlement or stock allocations that must be resolved before editing.';
-  const rowsOf = (table: string) =>
-    table === 'SL_ORD_ADJ'
-      ? (state[table] ?? []).filter(
-          (row) => String((row as Record<string, unknown>).ORD_SIGN ?? '').trim() !== '+',
-        )
-      : table === 'MAIN_STOCK'
-        ? // The old metal '+' rows of an 'I' book are rebuilt by the save (Order_Stk, salesOrderStock.ts).
-          (state[table] ?? []).filter(
-            (row) => !isRebuiltOrderStockRow(row as Record<string, unknown>),
-          )
-        : (state[table] ?? []);
-  if (blocking.some((table) => rowsOf(table).length)) return blocked;
-  // Old metal amounts without grid rows (the desktop's 'T' book types them and opens an URD purchase) cannot be
-  // rebuilt from the grid, so an edit would zero them. The typed rate-cut fine is echoed by an edit, and the
-  // saved OLD_GL folds it in (TR_SALE_ORD.cs:9143), so only an OLD_GL that differs from RCUT_FINE blocks. Less
-  // than RCUT_FINE means a row written before OLD_GL included it: its typed old gold cannot be recovered either.
-  const header = (state.SL_ORD_DATA?.[0] ?? {}) as Record<string, unknown>;
-  const metal =
-    Math.round((Number(header.OLD_GL ?? 0) - Number(header.RCUT_FINE ?? 0)) * 1000) !== 0 ||
-    ['OLD_GL_AMT', 'OLD_SL', 'OLD_SL_AMT'].some((c) => Number(header[c] ?? 0));
-  // G06: on a T book the amounts are the linked URD purchases', which the save rebuilds (salesOrderLinkedPurchase.ts).
-  if (salesOrder && metal && !state.SL_PR_DETL?.length && !state.LINKED_PURCHASE?.length)
-    return blocked;
+  if (salesOrder) return undefined;
+  const left = (table: string, rebuilt: (row: Record<string, unknown>) => boolean) =>
+    (state[table] ?? []).some((row) => !rebuilt(row as Record<string, unknown>));
+  if (
+    left('SL_ORD_ADJ', (row) => String(row.ORD_SIGN ?? '').trim() === '+') ||
+    left('MAIN_STOCK', isRebuiltOrderStockRow) ||
+    left('SL_PR_DETL', () => false) ||
+    left('UPI_DATA', () => false)
+  )
+    return 'This order has metal, settlement or stock allocations that must be resolved before editing.';
   return undefined;
 }
