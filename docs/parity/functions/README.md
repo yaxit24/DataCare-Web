@@ -42,6 +42,8 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 
 | Menu | SAME | WEB-CHANGE | DIFFERENT | MISSING | ASK-WIN | NOT-PROVEN | Rows |
 |---|---|---|---|---|---|---|---|
+| [Approval Isu](approval-isu.md) | 53 | 2 | 17 | 14 | 0 | 8 | 94 |
+| [Approval Rtn](approval-rtn.md) | 28 | 1 | 8 | 6 | 0 | 1 | 44 |
 | [Bank Payment](bank-payment.md) | 89 | 21 | 19 | 3 | 0 | 9 | 141 |
 | [Bank Received](bank-received.md) | 87 | 20 | 19 | 2 | 0 | 9 | 137 |
 | [Cash Payment](cash-payment.md) | 77 | 19 | 17 | 2 | 0 | 9 | 124 |
@@ -58,6 +60,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Stock Adjust](stock-adjust.md) | 32 | 2 | 9 | 3 | 0 | 0 | 46 |
 | [Tag Cancel](tag-cancel.md) | 58 | 2 | 11 | 4 | 0 | 4 | 79 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
-| **Total** | 1749 | 265 | 368 | 252 | 9 | 311 | 2954 |
+| **Total** | 1830 | 268 | 393 | 272 | 9 | 320 | 3092 |
 
 <!-- totals:end -->
