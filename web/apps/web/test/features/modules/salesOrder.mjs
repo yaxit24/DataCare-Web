@@ -3421,6 +3421,10 @@ export const salesOrder = {
         await pickCustomer(page, PARTIES.local.code);
         const closing = page.getByLabel('Closing balance', { exact: true });
         await closing.waitFor();
+        // Neither an item nor an advance: no order is written (:9089).
+        const empty = await trySave(page);
+        assert.equal(empty.response, null);
+        await page.getByText('Enter at least one item line', { exact: true }).waitFor();
         const signed = async () => {
           const [amount, side] = (await closing.innerText()).split(':').map((part) => part.trim());
           return (Number(amount.replace(/,/g, '')) || 0) * (side?.startsWith('Dr') ? -1 : 1);
