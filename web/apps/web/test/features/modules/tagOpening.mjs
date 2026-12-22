@@ -544,6 +544,51 @@ export const tagOpening = {
       },
     ),
     C(
+      'settings.label-printer-setup',
+      'T15',
+      'mutation',
+      "Web addition (desktop-adaptations.md, Label printer setup): the label position and dpi kept in this browser on Tag Print also apply to Tag Opening's labels (BtnPrint_Click, TR_TAG_OPBL.cs:11477-11551)",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const saved = await enter(page, [{ gross: '10', net: '10', touch: '92' }]);
+        const printed = async () => {
+          await reopen(page, saved.vchNo);
+          const [response] = await Promise.all([
+            page.waitForResponse((r) =>
+              isApi(r, 'POST', `/stock/tag-opening/${saved.vchNo}/print`),
+            ),
+            page
+              .context()
+              .waitForEvent('page', { timeout: 8000 })
+              .then((p) => p.close())
+              .catch(() => {}),
+            page.getByRole('button', { name: 'Print', exact: true }).click(),
+          ]);
+          assert.equal(response.status(), 200);
+          const html = await response.text();
+          return Number(/class="page" style="padding:([\d.]+)pt/.exec(html)?.[1]);
+        };
+        try {
+          const plain = await printed();
+          await page.evaluate(() =>
+            localStorage.setItem('datacare.labelPrinter', '{"x":0,"y":2,"dpi":300}'),
+          );
+          const moved = await printed();
+          const observation = `labels moved down ${((moved - plain) / (72 / 25.4)).toFixed(1)} mm`;
+          assert.equal(observation, 'labels moved down 2.0 mm');
+          return {
+            observation,
+            expected: 'labels moved down 2.0 mm',
+            database: { voucher: saved.vchNo },
+            downstream: { plain, moved },
+          };
+        } finally {
+          await page.evaluate(() => localStorage.removeItem('datacare.labelPrinter'));
+          await removeVoucher(page, saved.vchNo);
+        }
+      },
+    ),
+    C(
       'lookup.item-enter',
       'T04',
       'mutation',

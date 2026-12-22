@@ -26,7 +26,7 @@ export const NAV: NavGroup[] = [
       { label: 'Balance TrFr', href: '/company/balance-transfer', ready: true },
       // Desktop Company → User Create (MS_USER); the rights form keeps its name, so existing USER_SET rows still apply.
       { label: 'User Create', href: '/admin/users', ready: true, form: 'Utilities/Users & Rights' },
-      { label: 'Data Backup', href: '/backup', ready: true },
+      { label: 'Data Backup', href: '/backup', ready: true, form: 'Utilities/Backup' },
     ],
   },
   {
@@ -355,7 +355,7 @@ export const NAV: NavGroup[] = [
       { label: 'Mfg Ledger', href: '/reports/mfg-ledger', ready: true },
       { label: 'Physical Stock Verify', href: '/reports/physical-stock-verify', ready: true },
       { label: 'Bill Wise Profit', href: '/reports/bill-profit', ready: true },
-      { label: 'HUID Report', href: '/reports/huid', ready: true },
+      { label: 'HuId Report', href: '/reports/huid', ready: true },
       { label: 'Last Visit', href: '/reports/last-visit', ready: true },
       { label: 'Address Print', href: '/reports/address-print', ready: true },
       { label: 'Entry Check', href: '/reports/entry-check', ready: true },

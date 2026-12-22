@@ -16,19 +16,34 @@ const pcs = (n: number): string =>
 /** Zero shows blank in every figure column (RP_STOCK.cs:3790). */
 const blankZero = (n: number, f: (v: number) => string): string => (Number(n) === 0 ? '' : f(n));
 
+/** The empty line over "Total :": two AddNew rows, both numbered by the serial loop (RP_STOCK.cs:4989-5040, :3156-3219), U150. */
+function BlankRow({ serial, cells }: { serial: number; cells: number }) {
+  return (
+    <tr data-blank="1">
+      <td>{serial}</td>
+      {Array.from({ length: cells }, (_, i) => (
+        <td key={i} />
+      ))}
+    </tr>
+  );
+}
+
 export function SummaryGrid({
   result,
   rows,
   onDrill,
   gridRef,
-  showTotal = true,
+  searching = false,
 }: {
   result: StockResult;
   rows: StockRow[];
   onDrill: (row: StockRow, column: Column) => void;
   gridRef: React.RefObject<HTMLTableElement | null>;
-  /** The "Total :" row exists only on the full grid: a name search binds the filtered rows as they are (RP_STOCK.cs:3837-3905). */
-  showTotal?: boolean;
+  /**
+   * A name search binds the filtered rows as they are (NextDm RP_STOCK.cs:3813-3889): no serial numbers, no empty line and no
+   * "Total :" row, and the outward pair reads OutPcs / OutWt.
+   */
+  searching?: boolean;
 }) {
   const t = result.totals;
   return (
@@ -40,10 +55,10 @@ export function SummaryGrid({
             <th>Item Name</th>
             {DRILL_COLUMNS.flatMap((c) => [
               <th key={`${c.column}p`} className="num">
-                {c.caption[0]}
+                {searching ? (c.searchCaption ?? c.caption)[0] : c.caption[0]}
               </th>,
               <th key={`${c.column}w`} className="num">
-                {c.caption[1]}
+                {searching ? (c.searchCaption ?? c.caption)[1] : c.caption[1]}
               </th>,
             ])}
           </tr>
@@ -51,7 +66,7 @@ export function SummaryGrid({
         <tbody>
           {rows.map((r, i) => (
             <tr key={`${r.code}|${r.itType}`} data-row={r.code}>
-              <td>{i + 1}</td>
+              <td>{searching ? '' : i + 1}</td>
               <td>{r.name}</td>
               {DRILL_COLUMNS.flatMap((c) => [
                 <td
@@ -81,9 +96,12 @@ export function SummaryGrid({
               ])}
             </tr>
           ))}
-          {showTotal && result.rows.length > 0 && (
+          {!searching && result.rows.length > 0 && (
+            <BlankRow serial={rows.length + 1} cells={1 + DRILL_COLUMNS.length * 2} />
+          )}
+          {!searching && result.rows.length > 0 && (
             <tr data-total="1" style={{ fontWeight: 600 }}>
-              <td />
+              <td>{rows.length + 2}</td>
               <td>Total :</td>
               {DRILL_COLUMNS.flatMap((c) => [
                 <td key={`${c.column}p`} className="num" data-col={`${c.column}-pcs`}>
@@ -141,21 +159,26 @@ export function MovementGrid({
               <td>{formatDesktopDate(r.vchDate)}</td>
               <td>{lotCaption ? (r.itLot ?? '') : (r.tagNo ?? '')}</td>
               <td>{r.itName}</td>
-              <td className="num">{pcs(r.pcs)}</td>
-              <td className="num">{wt(r.gwt)}</td>
-              <td className="num">{wt(r.nwt)}</td>
-              <td className="num">{wt(r.fine)}</td>
+              {/* DGV_VCH_CellFormatting: a zero in Pcs, GrWt, NetWt and Fine shows blank (RP_STOCK.cs:5062-5112), U150. */}
+              <td className="num">{blankZero(r.pcs, pcs)}</td>
+              <td className="num">{blankZero(r.gwt, wt)}</td>
+              <td className="num">{blankZero(r.nwt, wt)}</td>
+              <td className="num">{blankZero(r.fine, wt)}</td>
               <td>{r.sign}</td>
             </tr>
           ))}
+          {data.rows.length > 0 && <BlankRow serial={data.rows.length + 1} cells={11} />}
           {data.rows.length > 0 && (
             <tr data-total="1" style={{ fontWeight: 600 }}>
+              <td>{data.rows.length + 2}</td>
+              {/* "Total :" stands in Party Name (RP_STOCK.cs:3219). */}
               <td />
-              <td colSpan={6}>Total :</td>
-              <td className="num">{pcs(t.pcs)}</td>
-              <td className="num">{wt(t.gwt)}</td>
-              <td className="num">{wt(t.nwt)}</td>
-              <td className="num">{wt(t.fine)}</td>
+              <td>Total :</td>
+              <td colSpan={4} />
+              <td className="num">{blankZero(t.pcs, pcs)}</td>
+              <td className="num">{blankZero(t.gwt, wt)}</td>
+              <td className="num">{blankZero(t.nwt, wt)}</td>
+              <td className="num">{blankZero(t.fine, wt)}</td>
               <td />
             </tr>
           )}

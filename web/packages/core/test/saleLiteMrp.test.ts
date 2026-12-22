@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   hiddenColumnSet,
+  rowChangeSkipsWalk,
+  saleKeepsHiddenMrp,
   saleLiteMrpRow,
   saleLiteWalkedBlanks,
   saleLiteWalksHiddenCells,
   saleMrpHidden,
+  saleMrpRowTotals,
 } from '../src/saleLiteMrp.js';
 
 /**
@@ -81,5 +84,37 @@ describe('saleLiteWalkedBlanks (issue #480 D2)', () => {
     });
     // Touch hidden, Fine shown: a sent Fine is typed after the walk and stays.
     expect(saleLiteWalkedBlanks(hiddenColumnSet(['Touch']), 'L').fineAgain).toBe(false);
+  });
+});
+
+describe('SL_ROW_CHANGE (B265, TR_SALE.cs:12716-12733)', () => {
+  it("only an exact 'Y' skips the walk (MS_OPNCOMP.cs:749-751 makes a blank one 'N')", () => {
+    expect(['Y', 'N', '', null, undefined, 'y', '11'].map(rowChangeSkipsWalk)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+  it('a hidden Mrp stays only on a tag picked in the grid under Y', () => {
+    const line = { tagNo: 'T1', mrp: 25000 };
+    expect(saleKeepsHiddenMrp(lite, true, line)).toBe(true);
+    expect(saleKeepsHiddenMrp(lite, false, line)).toBe(false);
+    expect(saleKeepsHiddenMrp(hiddenColumnSet(['Lbr%']), true, line)).toBe(false);
+    expect(saleKeepsHiddenMrp(lite, true, { ...line, tagNo: '' })).toBe(false);
+    expect(saleKeepsHiddenMrp(lite, true, { ...line, isuNo: '00001' })).toBe(false);
+    expect(saleKeepsHiddenMrp(lite, true, { ...line, mrp: '' })).toBe(false);
+  });
+  it('the kept Mrp is the total; LDisc% and a line Tax% come out of it (:11109-11165)', () => {
+    const policy = { roundLabourRate: (v: number) => Math.round(v * 100) / 100 };
+    const totals = (discountPct: number, taxPct: number) =>
+      saleMrpRowTotals({ mrp: 25000, discountPct, taxPct }, policy);
+    expect(totals(0, 0)).toEqual({ totAmt: 25000, netAmt: 25000 });
+    expect(totals(10, 0)).toEqual({ totAmt: 22500, netAmt: 22500 });
+    // 25000 / 103 x 100 = 24271.84, whole rupees.
+    expect(totals(0, 3)).toEqual({ totAmt: 25000, netAmt: 24272 });
   });
 });

@@ -403,9 +403,9 @@
    "reason": "UT_USER_REQUEST; MDI_FORM.cs:11249-11254 shows it only in Enterprise, for administrators."
   },
   "/utilities/year-end": {
-   "edition": "L",
-   "menu": "Company/Balance TrFr",
-   "reason": "Year-end close of Balance TrFr."
+   "edition": "S",
+   "menu": "Report/Final Reports",
+   "reason": "No desktop menu: the year change is Year Create and Balance TrFr. The closing reads Ac_Final.cs, which only the Final Reports menu (Standard) runs."
   }
  },
  "forms": {
@@ -428,11 +428,6 @@
    "edition": "B",
    "menu": "ExtraTran/Other Expenses",
    "reason": "Earlier name of the Other Expenses rights form (TR_OTH_PURC, Basic)."
-  },
-  "Reports/HuId Report": {
-   "edition": "L",
-   "menu": "Report/HuId Report",
-   "reason": "RP_HUID, the HuId Report menu (Lite)."
   },
   "Reports/ItStk Level": {
    "edition": "E",
@@ -463,11 +458,6 @@
    "edition": "B",
    "menu": "Report/Tag Estmate",
    "reason": "The Tag Estmate menu (Basic)."
-  },
-  "Utilities/Backup": {
-   "edition": "L",
-   "menu": "Company/Data Backup",
-   "reason": "Retained admin-only API-policy alias for the Lite Data Backup route while G225 exact Print-right authorization remains open."
   },
   "Utilities/Customer Entry": {
    "edition": "A",

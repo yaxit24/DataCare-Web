@@ -181,6 +181,24 @@ export function useTagStock() {
     clearGrid();
   }, [clearCheck, clearGrid]);
 
+  /** Ask for the document first, then open it: a user without the print right sees the desktop text. */
+  const openChecked = useCallback(async (path: string): Promise<void> => {
+    try {
+      await getDownload(path);
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.status === 403
+          ? NO_PRINT_RIGHTS
+          : e instanceof ApiError
+            ? (e.body?.message ?? e.body?.error ?? e.message)
+            : 'failed',
+      );
+      return;
+    }
+    setError('');
+    openDocument(`/api${path}`);
+  }, []);
+
   /**
    * Excel and CSV download the file; Print and Summ open the print window. Each first asks for the document, so a user
    * without the print right sees the desktop text (RP_TAG.cs:3257-3260 BtnSave_Click) instead of a window holding a
@@ -199,23 +217,20 @@ export function useTagStock() {
         if (ext !== 'print') q.set('kind', ext);
         path = `/reports/tag-stock/print?${q.toString()}`;
       }
-      try {
-        await getDownload(path);
-      } catch (e) {
-        setError(
-          e instanceof ApiError && e.status === 403
-            ? NO_PRINT_RIGHTS
-            : e instanceof ApiError
-              ? (e.body?.message ?? e.body?.error ?? e.message)
-              : 'failed',
-        );
-        return;
-      }
-      setError('');
-      openDocument(`/api${path}`);
+      await openChecked(path);
     },
-    [],
+    [openChecked],
   );
+
+  /** "tag Wt Change" (BtnTagWtChange_Click, NextDm RP_TAG.cs:10188-10241): prints for the form's dates, run or not (U153). */
+  const printWtChange = useCallback(async (): Promise<void> => {
+    const from = parseDesktopDate(filters.from);
+    const to = parseDesktopDate(filters.to);
+    if ('error' in from) return setError(from.error);
+    if ('error' in to) return setError(to.error);
+    const q = new URLSearchParams({ kind: 'wt-change', fromDate: from.iso, toDate: to.iso });
+    await openChecked(`/reports/tag-stock/print?${q.toString()}`);
+  }, [filters.from, filters.to, openChecked]);
 
   /**
    * Zero Tag Id / Tag Less 2 Time (RP_TAG.cs:10169-10185, :3154-3262): the check lists its own grid, built by the
@@ -259,5 +274,6 @@ export function useTagStock() {
     clearGrid,
     reset,
     exportAs,
+    printWtChange,
   };
 }

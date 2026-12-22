@@ -115,6 +115,7 @@
     "companyMaster": {
       "covers": [
         "web/apps/web/app/(app)/masters/companies/page.tsx",
+        "web/apps/web/app/(app)/masters/[name]/page.tsx",
         "web/apps/api/src/modules/masters/configs.ts",
         "web/apps/api/src/modules/masters/master.service.ts",
         "web/apps/api/src/modules/auth/businessScope.ts",
@@ -594,6 +595,10 @@
         "web/apps/web/app/(app)/txn/tag-print/page.tsx",
         "web/apps/api/src/modules/stock/tagPrintScreen.ts",
         "web/apps/api/src/modules/stock/tagPrint.ts",
+        "web/apps/api/src/modules/stock/tagLabelSheet.ts",
+        "web/apps/api/src/modules/stock/tagLabelFit.ts",
+        "web/apps/web/components/LabelPrinterSetup.tsx",
+        "web/apps/web/lib/labelPrinter.ts",
         "web/apps/api/src/routes/tagPrintScreen.ts"
       ]
     },

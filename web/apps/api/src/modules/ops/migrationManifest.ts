@@ -348,4 +348,14 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261221120000_seeded_book_series',
     checksum: 'e45e25e90b26e45d90b0d4ad17e087c92ecfc1a99b33c303c45429f7c87b8313',
   },
+  {
+    // USER_SET rights are read per company; desktop rows name company '01' for every user (MS_USER.cs:2012-2036).
+    name: '20261222100000_user_rights_per_company',
+    checksum: '41f58e394a49fb49728c8eebf224a810768f1783e61940692fc8a4ab59449fae',
+  },
+  {
+    // CON-066: the web contra book CON is outward as the installer's 017, and its saved vouchers get their ledger legs.
+    name: '20261222110000_contra_book_outward',
+    checksum: '7f969f8ea8013147e895bf017e5e075b5121f9f04112c6c941d5d3dac41f7bbd',
+  },
 ];

@@ -414,6 +414,13 @@ run('Sales Order on an I book follows the desktop', () => {
       );
       expect(await bar()).toEqual([reserved, untouchedOtherCompany]);
       expect(await stockTbl()).toEqual(['002']);
+      // B264: a reserving line is saved as issued and tagged (TR_SALE_ORD.cs:9270-9278).
+      expect(
+        await query(
+          `SELECT "DESIGN_ISU" isu,"TAG_GEN" gen FROM "SL_ORD_DETL" WHERE tenant_id=$1`,
+          tenantId,
+        ),
+      ).toEqual([{ isu: 'Y', gen: 'Y' }]);
     });
 
     it('delete releases the tag: ORD_* cleared and TBL_CODE restored from OLD_TBL_CODE', async () => {

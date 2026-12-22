@@ -649,7 +649,9 @@ const BOOKS: {
     table: 'MFG_DATA',
   },
   { book: 'JV', name: 'Journal', mainBook: 'JOURNAL', inout: 'I', acCode: 'KASAR' },
-  { book: 'CON', name: 'Contra', mainBook: 'CONTRA', inout: 'I', acCode: 'CASH' },
+  // CON-066: outward, as the installer's book in use, 017 Contra Entry (BOOK_DATA.json: BOOK_INOUT 'O', CUR_USE 'Y').
+  // Contra_Ledr posts AC_DATA only for BOOK_INOUT 'O' (Ac_Ledr.cs:842, :844); the inward 214 Contra Entry 1 is CUR_USE 'N'.
+  { book: 'CON', name: 'Contra', mainBook: 'CONTRA', inout: 'O', acCode: 'CASH' },
   // Fine JV (desktop Fine Jv Entry, MDI_FORM.cs:8360 CurBookHelp('FINE JV')): a pure metal-weight transfer
   // between two parties (CONTRA_DATA + balanced AC_DATA fine legs; no money, no book slots). Without this
   // book the Fine JV screen has no book to select on a provisioned company (N138).

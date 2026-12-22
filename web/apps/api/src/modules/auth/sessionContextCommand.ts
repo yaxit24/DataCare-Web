@@ -347,6 +347,7 @@ export async function withSessionContextCommand<T>(
       const authorization = Object.freeze(
         await authorizeFormTx(tx, {
           tenantId: context.tenantId,
+          coCode: context.coCode,
           lcCode: context.lcCode,
           principal,
           form: policy.form,

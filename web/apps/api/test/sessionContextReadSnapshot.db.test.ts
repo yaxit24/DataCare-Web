@@ -463,6 +463,21 @@ db('session read snapshot schedules on isolated PostgreSQL', () => {
       tenantId,
       sid,
     );
+    // The operator's company 01 rights do not reach a session in company 02; its own rows there do.
+    await expect(
+      withSessionContextReadSnapshot(
+        runtime,
+        { ...identity, coCode: '02' },
+        { ...policy, scope: { ...policy.scope, coCode: '02' } },
+        async () => undefined,
+      ),
+    ).rejects.toMatchObject({ code: 'forbidden', statusCode: 403 });
+    await sql(
+      `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT")
+       SELECT tenant_id,'02',"LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT" FROM "USER_SET"
+        WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+      tenantId,
+    );
     const before = await snapshot();
     await withSessionContextReadSnapshot(
       runtime,

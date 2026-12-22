@@ -20,7 +20,7 @@ const yn = (b: unknown): string => (b ? 'Y' : 'N');
 
 export async function getUserFormRights(
   prisma: any,
-  scope: { tenantId: string; lcCode: string },
+  scope: { tenantId: string; coCode: string; lcCode: string },
   userName: string,
 ): Promise<FormRight[]> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
@@ -28,10 +28,11 @@ export async function getUserFormRights(
       `SELECT "MAIN_MENU" mm, "SUB_MENU" sm, "FRM_VIEW" v, "FRM_EDIT" e,
               "FRM_DELETE" d, "FRM_PRINT" p
          FROM "USER_SET"
-        WHERE "LC_CODE"=$1 AND "USER_NAME"=$2
+        WHERE "LC_CODE"=$1 AND "USER_NAME"=$2 AND "CO_CODE"=$3
         ORDER BY "MAIN_SRNO", "SUB_SRNO", "row_id"`,
       scope.lcCode,
       userName,
+      scope.coCode,
     );
     return rows.map((r) => ({
       mainMenu: String(r.mm ?? ''),
@@ -67,7 +68,7 @@ const resolveCatalogEntry = (row: FormRightInput): FormCatalogEntry | undefined 
 };
 
 /**
- * Replace rights only for the selected location. Empty rows intentionally mean no form access for a
+ * Replace rights only for the session company and the selected location. Empty rows intentionally mean no form access for a
  * non-admin; it no longer doubles as an implicit full-access grant.
  */
 export async function setUserFormRights(
@@ -90,9 +91,10 @@ export async function setUserFormRights(
     );
     if (!users.length) throw new FormRightsValidationError([`unknown-user:${userName}`]);
     await tx.$executeRawUnsafe(
-      `DELETE FROM "USER_SET" WHERE "LC_CODE"=$1 AND "USER_NAME"=$2`,
+      `DELETE FROM "USER_SET" WHERE "LC_CODE"=$1 AND "USER_NAME"=$2 AND "CO_CODE"=$3`,
       scope.lcCode,
       userName,
+      scope.coCode,
     );
     let i = 0;
     for (const r of clean) {
@@ -127,7 +129,7 @@ export async function setUserFormRights(
  */
 export async function resolveAllowedForms(
   prisma: any,
-  scope: { tenantId: string; lcCode: string },
+  scope: { tenantId: string; coCode: string; lcCode: string },
   userName: string,
   isAdmin: boolean,
 ): Promise<string[] | null> {
@@ -150,15 +152,16 @@ export async function resolveAllowedForms(
 /** Session action rights, with the same first-row rule as authorizeFormTx (TR_WH_SALE.cs:11516-11519). */
 export async function resolveFormActions(
   prisma: any,
-  scope: { tenantId: string; lcCode: string },
+  scope: { tenantId: string; coCode: string; lcCode: string },
   userName: string,
 ): Promise<Record<string, { canDelete: boolean; canPrint: boolean }>> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const rows = await tx.$queryRawUnsafe(
       `SELECT "SUB_MENU" sm, "FRM_VIEW" v, "FRM_DELETE" d, "FRM_PRINT" p
-       FROM "USER_SET" WHERE "LC_CODE"=$1 AND "USER_NAME"=$2 ORDER BY row_id`,
+       FROM "USER_SET" WHERE "LC_CODE"=$1 AND "USER_NAME"=$2 AND "CO_CODE"=$3 ORDER BY row_id`,
       scope.lcCode,
       userName,
+      scope.coCode,
     );
     const actions: Record<string, { canDelete: boolean; canPrint: boolean }> = {};
     const granted = (value: unknown) =>

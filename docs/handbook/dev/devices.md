@@ -12,7 +12,7 @@ useful reference for the device **protocols** themselves.
 |---|---|---|---|---|
 | Weighing scale | `web/apps/web/components/ScaleCapture.tsx` → `web/apps/api/src/modules/integrations/scaleProtocol.ts`, `deviceBridge.ts` | USB serial (often a CH340 USB-serial adapter) | Chromium WebSerial | `TR_TAG_OPBL.cs:7499-7590` |
 | Barcode / QR scanner | the active grid's tag field (keyboard-wedge) | USB HID (acts as a keyboard) | any | tag entry on sale/purchase/tag forms |
-| Label / tag printer | `web/apps/api/src/modules/integrations/barcode.ts` (Code39, QR) → the tag-print document | USB or network printer, via the OS print dialog | any | `UT_TAG_PRINT.cs`, `PRINT_MAST` |
+| Label / tag printer | `web/apps/api/src/modules/stock/tagLabelSheet.ts` → the tag-print document | USB or network printer, via the OS print dialog | any | `UT_TAG_PRINT.cs`, `PRINT_MAST` |
 | Camera (item/tag photo) | `web/apps/web/components/CameraCapture.tsx` | built-in or USB webcam | Chromium `getUserMedia` | `UT_WEB_CAM.cs`, `Ac_Image.cs` |
 | Document printer (invoices, reports) | the report engine renders a PDF; the browser prints it | any printer, via the OS print dialog | any | `MS_PRINT.cs`, Crystal templates |
 
@@ -46,12 +46,14 @@ supports and shows it to the operator.
 
 ## Label / tag printer
 
-- **How it is triggered.** Tag Print selects tags and the server renders the label (Code39 and QR via `barcode.ts`)
-  into a print document; the browser prints it through the OS. The desktop chose the layout from `PRINT_MAST`;
-  template, size and font parity is tracked under N25/N73.
+- **How it is triggered.** Tag Print selects tags and the server renders the labels in the layout of the chosen
+  `PRINT_MAST` file (`tagLabelLayouts.ts`, `tagLabelSheet.ts`), with the barcode and QR on whole printer dots
+  (`tagLabelFit.ts`); the browser prints the page through the OS.
+- **How it is tested.** `web/apps/api/test/tagLabelPdf.test.ts` prints each layout to PDF, turns the page into 203 and
+  300 dpi dots and reads the codes back with ZXing. A physical printer is still to be accepted (G29, K03).
 - **Connect to a laptop.** Install the printer in the OS (USB or network) so it appears in the print dialog. For
-  dedicated label printers (for example thermal/Zebra), install the vendor driver and set the label size in the OS
-  print preferences. Print a test label from the screen and check alignment.
+  dedicated label printers (for example thermal/Zebra), follow
+  [label-printer-setup.md](../web/label-printer-setup.md): driver, print settings, Test Label, adjustment, checklist.
 
 ## Camera (item and tag photos)
 

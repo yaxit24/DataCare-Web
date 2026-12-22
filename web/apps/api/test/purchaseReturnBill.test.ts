@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { prRtnBillHtml } from '../src/modules/documents/purchaseReturnBill.js';
+import { purchaseBillHtml } from '../src/modules/purchase/purchaseBill.js';
 
 /**
  * B133 (WP-P1): PrRtnBill (web/apps/api/report-specs/PrRtnBill.spec.json). Values worked by hand: one line 10.000 g net,
  * touch 91.6, fine 9.160, rate 6,200 = 62,000; receive = cash 2,000 + card 0 + chq 1,000 = 3,000.
  */
 describe('B133: a non-tax Purchase Return prints PrRtnBill', () => {
-  const html = prRtnBillHtml({
+  const bill = {
     header: {
       VCH_NO: '00004',
       VCH_DATE: '2026-07-15',
@@ -39,7 +40,8 @@ describe('B133: a non-tax Purchase Return prints PrRtnBill', () => {
     party: { AC_ADD1: 'A1', AC_ADD2: 'A2', AC_CITY: 'SURAT', AC_MOBILE: '9800000001' },
     bookName: 'PURC RETURN',
     balances: { opAmt: 1000, clAmt: -57995, opGold: 0, clGold: 9.16, opSilver: 0, clSilver: -1.5 },
-  });
+  };
+  const html = prRtnBillHtml(bill);
 
   it('prints the PrRtnBill columns in order with the line values and totals', () => {
     expect(html).toContain('<title>PURC RETURN</title>');
@@ -59,8 +61,67 @@ describe('B133: a non-tax Purchase Return prints PrRtnBill', () => {
     expect(html).toContain('Opning Bal : 1,000.00 Cr');
     expect(html).toContain('Closing Bal : 57,995.00 Dr');
     expect(html).toContain('Closing Gold : 9.160 Cr');
-    expect(html).toContain('Silver Bal : 1.500 Dr');
+    // PRT-247: two decimals unless SILVER_THREE_DIGIT is Y (TR_KR_ISU.cs:5461-5462).
+    expect(html).toContain('Silver Bal : 1.50 Dr');
+    expect(prRtnBillHtml({ ...bill, silverThreeDigit: true })).toContain('Silver Bal : 1.500 Dr');
     expect(html).toContain('Mo : 9800000001');
     expect(html).toContain('ORIGINAL');
+  });
+});
+
+describe('PRT-249, 250, 252: a tax Purchase Return prints PrRtnBillGst', () => {
+  // Item 55,000 + labour 1,000 + other 250 = 56,250; tax 3% 1,687.50, total 57,938 after rounding.
+  const line = {
+    SR_NO: 1,
+    TAG_NO: 'T1',
+    IT_CODE: 'GLD',
+    IT_NAME: 'GOLD CHAIN',
+    HSN_CODE: '7113',
+    ITM_AMT: 55000,
+    LBR_AMT: 1000,
+    OTH_AMT: 250,
+    NET_AMT: 56250,
+  };
+  const head = {
+    AC_CODE: '00100',
+    VCH_NO: '00004',
+    VCH_DATE: '2026-07-15',
+    NET_AMT: 56250,
+    CGST_TAX: 843.75,
+    SGST_TAX: 843.75,
+    TOT_AMT: 57938,
+    CASH_AMT: 2000,
+    CARD_AMT: 0,
+    CHQ_AMT: 5000,
+    CHQ_NO: '123456',
+    BANK_NAME: 'CITY BANK',
+    KASAR_AMT: 38,
+    BILL_OS: 50900,
+    VCH_DESC: 'BACK TO MAKER',
+  };
+  const print = (patch = {}) =>
+    purchaseBillHtml({ ...head, ...patch }, [line], { title: 'Purchase Return', returned: true });
+
+  it('prints Amount, Other Charg and Taxable Value so the row adds up, with the name alone', () => {
+    const html = print();
+    expect(html).toContain('<th>Amount</th><th>Other Charg</th><th>Taxable Value</th>');
+    expect(html).toContain('<td>GOLD CHAIN</td>');
+    expect(html).toContain(
+      '<td class="r">55,000.00</td><td class="r">1,250.00</td><td class="r">56,250.00</td>',
+    );
+  });
+  it('prints the payments that are not 0, the outstanding amount and the narration', () => {
+    const html = print();
+    expect(html).toContain('<td>Cash Amount</td><td class="r">2,000.00</td>');
+    expect(html).not.toContain('Card Amount');
+    expect(html).toContain('<td>Chq Amount</td><td class="r">5,000.00</td>');
+    expect(html).toContain('CITY BANK Chq No : 123456');
+    expect(html).toContain('<td>Kasar Amount</td><td class="r">38.00</td>');
+    expect(html).toContain('<td>Bill Outstanding</td><td class="r">50,900.00</td>');
+    expect(html).toContain('<b>Vch Desc :</b> BACK TO MAKER');
+    // @Cashamt: the walk-in's cash is the total less kasar.
+    expect(print({ AC_CODE: '00050' })).toContain(
+      '<td>Cash Amount</td><td class="r">57,900.00</td>',
+    );
   });
 });

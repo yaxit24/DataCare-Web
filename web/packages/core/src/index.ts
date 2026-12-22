@@ -275,6 +275,15 @@ export type {
   PurchaseDesktopLabourType,
 } from './purchaseAmount.js';
 export { purchaseReturnAmountBasis, purchaseReturnRoundingPolicy } from './purchaseReturnAmount.js';
+export {
+  emptyPurchaseReturnShadow,
+  purchaseReturnItemAmount,
+  purchaseReturnLabourAmount,
+  purchaseReturnRowTotal,
+  type PurchaseReturnRow,
+  type PurchaseReturnRowSettings,
+  type PurchaseReturnRowShadow,
+} from './purchaseReturnRow.js';
 export { salesOrderItemWeight, salesOrderItemAmount, salesOrderBill } from './salesOrderAmount.js';
 export type { SalesOrderAmountLine, SalesOrderBill } from './salesOrderAmount.js';
 export { rateFactor, settleMoneyMetal, settlementBalance } from './settlement.js';
@@ -399,7 +408,10 @@ export * from './tagStone.js';
 export {
   hiddenColumnSet,
   saleLiteMrpRow,
+  rowChangeSkipsWalk,
+  saleKeepsHiddenMrp,
   saleLiteWalkedBlanks,
+  saleMrpRowTotals,
   saleLiteWalksHiddenCells,
   saleMrpHidden,
   SALE_MRP_CELL,

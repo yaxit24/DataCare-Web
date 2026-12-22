@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { TAG_LABEL_LAYOUTS } from '../src/modules/stock/tagLabelLayouts.js';
 import { renderTagLabels, type PrintableTag } from '../src/modules/stock/tagPrint.js';
+import { labelOrder } from '../src/modules/stock/tagPrintScreen.js';
 
 /**
  * G29 (WP-P1): the web tag labels place every field where the Crystal file does. The expected positions are read
@@ -104,7 +105,10 @@ describe('G29 tag label positions follow the Crystal files', () => {
     expect(html).toContain(
       'style="top:1pt;left:2pt;width:48pt;height:11.3pt;font-size:9pt;font-weight:700;text-align:left"',
     );
-    expect(html).toMatch(/@page\{size:A4;margin:23\.75pt 115\.2pt 338\.4pt 158\.4pt\}/);
+    // The file's margins (top 475, left 3168 twips) are inside the page, and the browser's own margins are 0, so the
+    // print dialog's Margins choice cannot move the labels.
+    expect(html).toContain('@page{size:A4;margin:0}');
+    expect(html).toContain('<div class="page" style="padding:23.75pt 0 0 158.4pt">');
     // One label is the 780-twip Detail section.
     expect(html).toContain('class="lbl" data-file="BarPrint10" style="height:39pt"');
     // The item code (0 twips wide) is not printed.
@@ -166,9 +170,50 @@ describe('G29 tag label positions follow the Crystal files', () => {
     expect(nine).toContain('class="o tagNo" style="top:1pt;left:2pt;width:48pt;height:11.3pt;');
   });
 
-  it('prints the sub-report lines 150 twips apart, Arial 6', () => {
+  it('prints the sub-report lines one SubTagPrint Detail section (172 twips) apart, Arial 6', () => {
     const html = renderTagLabels([tag()], 0, 'GhatTagPrnt');
-    expect(html).toContain('<div class="sl" style="height:7.5pt">GLD1 / 1235</div>');
-    expect(html).toContain('<div class="sl" style="height:7.5pt">GLD2 / 99</div>');
+    expect(xmlOf('GhatTagPrnt')).toContain('<Section Height="172" Kind="Detail"');
+    expect(html).toContain('<div class="sl" style="height:8.6pt">GLD1 / 1235</div>');
+    expect(html).toContain('<div class="sl" style="height:8.6pt">GLD2 / 99</div>');
+  });
+
+  it('a label with more stone lines than fit grows, as the sub-report can grow (EnableCanGrow)', () => {
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `ST${i} / 10`);
+    const height = (n: number, file: string) =>
+      Number(
+        /class="lbl"[^>]*height:([\d.]+)pt/.exec(
+          renderTagLabels([tag({ subLines: lines(n) })], 0, file),
+        )?.[1],
+      );
+    // BarPrint10: 240 + 3 x 172 = 756 of 780 twips fits; 4 lines need 928 twips.
+    expect([2, 3, 4].map((n) => height(n, 'BarPrint10'))).toEqual([39, 39, 46.4]);
+    // QrPrint10: 240 + 4 x 172 = 928 of 998 fits; 5 lines need 1100.
+    expect([4, 5].map((n) => height(n, 'QrPrint10'))).toEqual([49.9, 55]);
+    // Every line is printed.
+    expect(renderTagLabels([tag({ subLines: lines(4) })], 0, 'BarPrint10')).toContain('ST3 / 10');
+  });
+
+  it("prints in each file's own record order", () => {
+    for (const file of ['BarPrint10', 'BarPrint13', 'QrPrint10', 'GhatTagPrnt']) {
+      const xml = xmlOf(file);
+      const main = xml.slice(Math.max(xml.indexOf('</SubReports>'), xml.indexOf('<SubReports />')));
+      const desk = [
+        ...main.matchAll(/<SortField Field="\{TAG_PRINT_DATA\.(\w+)\}" SortDirection="(\w+)"/g),
+      ];
+      expect(desk.every((m) => m[2] === 'AscendingOrder')).toBe(true);
+      expect(TAG_LABEL_LAYOUTS[file]!.sort).toEqual(desk.map((m) => m[1]));
+    }
+    const rows = [
+      { TAG_NO: 'B2', SR_NO: 1 },
+      { TAG_NO: 'A1', SR_NO: 2 },
+      { TAG_NO: null, SR_NO: 1 },
+      { TAG_NO: null, SR_NO: 2 },
+    ];
+    const order = (file: string) =>
+      [...rows]
+        .sort(labelOrder(TAG_LABEL_LAYOUTS[file]!.sort))
+        .map((r) => r.TAG_NO ?? `blank ${r.SR_NO}`);
+    expect(order('BarPrint10')).toEqual(['blank 1', 'blank 2', 'A1', 'B2']);
+    expect(order('BarPrint13')).toEqual(['blank 1', 'B2', 'blank 2', 'A1']);
   });
 });

@@ -80,6 +80,9 @@ export interface MovementRow {
   tagNo: string | null;
   itLot: string | null;
   itName: string;
+  /** Hidden grid columns ItCode and AcCode, which the Excel button writes (NextDm RP_STOCK.cs:3081-3148, U150). */
+  itCode: string;
+  acCode: string;
   pcs: number;
   gwt: number;
   nwt: number;
@@ -196,6 +199,8 @@ export async function stockMovements(
       tagNo: (r.tagNo as string | null) ?? null,
       itLot: (r.itLot as string | null) ?? null,
       itName: String(r.itName ?? ''),
+      itCode: String(r.itCode ?? ''),
+      acCode: String(r.acCode ?? ''),
       pcs: r3(r.pcs),
       gwt: r3(r.gwt),
       nwt: r3(r.nwt),
@@ -325,7 +330,7 @@ export async function stockDefaults(prisma: any, session: StockSession): Promise
   });
 }
 
-/** Visible grid columns of the export (the Excel button writes the visible grid, RP_STOCK.cs:3232-3340). */
+/** Columns of the CSV route, a web addition with the shown columns; the Excel button's grid is excel.ts. */
 const EXPORT_COLUMNS: Array<[string, FigureKey | null]> = [
   ['OpPcs', 'opPcs'],
   ['OpWt', 'opWt'],

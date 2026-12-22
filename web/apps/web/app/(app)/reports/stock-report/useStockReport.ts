@@ -57,6 +57,7 @@ export function useStockReport() {
     title: string;
     data: MovementResult;
     row: StockRow;
+    column: Column;
   } | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -138,7 +139,7 @@ export function useStockReport() {
       q.set('rowType', row.itType);
       q.set('column', column);
       const data = await get<MovementResult>(`${BASE}/movements?${q.toString()}`);
-      setMovements({ title: `${row.name} ${column}`, data, row });
+      setMovements({ title: `${row.name} ${column}`, data, row, column });
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -226,22 +227,30 @@ export function useStockReport() {
     return `/api${BASE}/export.pdf?${queryOf(r.filters, r.dimension).toString()}`;
   }, []);
 
-  /** Print and Excel need the Print right: the API answers 403 and the screen shows the desktop text. */
-  const exportFile = useCallback(async (kind: 'csv' | 'xlsx'): Promise<Blob | null> => {
-    const r = target();
-    setMessage('');
-    try {
-      // Excel with no run writes the empty grid: "Sheet 1 content" in A1 (U148, RP_STOCK.cs:3232-3245).
-      const query =
-        kind === 'xlsx' && !ran.current ? 'blank=1' : queryOf(r.filters, r.dimension).toString();
-      const file = await getDownload(`${BASE}/export.${kind}?${query}`);
-      return file.blob;
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 403) setMessage(NO_PRINT_RIGHTS);
-      else setError(messageOf(e));
-      return null;
-    }
-  }, []);
+  /**
+   * Print and Excel need the Print right: the API answers 403 and the screen shows the desktop text. `grid` names the grid
+   * the Excel button writes (RP_STOCK.cs:3247-3297): the open drill-down's cell, or the text of the name search.
+   */
+  const exportFile = useCallback(
+    async (kind: 'csv' | 'xlsx', grid: Record<string, string> = {}): Promise<Blob | null> => {
+      const r = target();
+      setMessage('');
+      try {
+        // Excel with no run writes the empty grid: "Sheet 1 content" in A1 (U148, RP_STOCK.cs:3232-3245).
+        const query = queryOf(r.filters, r.dimension);
+        for (const [name, value] of Object.entries(grid)) query.set(name, value);
+        const file = await getDownload(
+          `${BASE}/export.${kind}?${kind === 'xlsx' && !ran.current ? 'blank=1' : query.toString()}`,
+        );
+        return file.blob;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 403) setMessage(NO_PRINT_RIGHTS);
+        else setError(messageOf(e));
+        return null;
+      }
+    },
+    [],
+  );
 
   return {
     filters,

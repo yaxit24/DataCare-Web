@@ -1,0 +1,2219 @@
+{
+  "kind": "datacare.ownership-manifest/1",
+  "edition": "L",
+  "design": "orchestration/work/WP-53/cutover-design.md",
+  "sources": {
+    "baseline": "project-memory/parity/DESKTOP-REAL-SCHEMA.json",
+    "types": "project-memory/catalogs/realdb-schema-full.json",
+    "desktopUpdates": "web/migration/datacare-next/v1/desktop-updates.json",
+    "nextMain": "awaiting-s0-capture",
+    "web": "web/packages/db/prisma/schema.prisma"
+  },
+  "dispositions": {
+    "carry": "Load every row of the company as it is, through the column transforms.",
+    "carry-without-secrets": "As carry; the secretColumns are never selected from SQL Server and load as NULL.",
+    "rebuild": "Not read; written by the post-load step (S6).",
+    "regenerate": "Report staging; the web makes its own when a report runs.",
+    "optional-images": "Pictures, a separate step after go-live (Q7).",
+    "archive-only": "Stays in the source backup.",
+    "not-carried": "Configuration the web owns, or a feature Lite does not have whose default rows are expected.",
+    "must-be-empty": "Not a Lite table: any row in scope stops the run for an owner decision."
+  },
+  "rules": {
+    "tenant": "tenant_id is the run's tenant, row_id comes from its sequence, and every other webOnly column takes its web default.",
+    "identity": "CO_CODE, LC_CODE and CO_YEAR load unchanged; CO_YEAR is never remapped.",
+    "keys": "Key text is right-trimmed; two keys equal after upper(rtrim()) stop the run.",
+    "text": "Other text is kept byte for byte; NULL, blank and zero stay distinct.",
+    "numbers": "float is read as 17-digit text; a numeric web column rounds to its scale and a changed value stops the run (Q4); a double loads unrounded.",
+    "dates": "date and datetime load as the shop's wall clock; 1900-01-01 is kept and counted."
+  },
+  "nextMainTables": [
+    "AC_MAST_SRNO",
+    "CO_MAST",
+    "LOCT_MAST",
+    "LOGIN_MAST",
+    "MENU_DATA",
+    "TILE_DATA",
+    "USER_SET",
+    "YEAR_MAST"
+  ],
+  "tables": [
+    {
+      "table": "AC_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "derived",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["LEDR_KEY"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "AC_GROUP",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "AC_GR"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "AC_IMAGE",
+      "sourceDatabase": "year",
+      "schema": "desktop-update",
+      "disposition": "optional-images",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": [],
+      "keysNote": "see desktop-updates.json",
+      "validators": [],
+      "note": "Party pictures; optional like IMAGE_DATA (Q7). Newer than the baseline."
+    },
+    {
+      "table": "AC_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": ["CO_CODE", "AC_CODE"],
+      "typeChanges": {
+        "BR_DATE": "date->text",
+        "AN_DATE": "date->text",
+        "LAST_DATE": "date->text",
+        "LAST_VISIT": "date->text"
+      },
+      "webOnly": ["AC_PARSON"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "AC_MAST_SRNO",
+      "sourceDatabase": "main",
+      "schema": "nextmain-only",
+      "nextMainSchema": "awaiting-s0-capture",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": [],
+      "keysNote": "awaiting-s0-capture",
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "ADD_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "typeChanges": { "BR_DATE": "date->text", "AN_DATE": "date->text" },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "AD_ADJ",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "noWebHome": ["RE_TRFR"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "AD_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "noWebHome": ["RE_TRFR"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "AD_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "SCHM_CODE"],
+      "noWebHome": ["BANK_AC"],
+      "validators": ["zero-rows"],
+      "note": "Scheme master, a Pro menu."
+    },
+    {
+      "table": "AD_MEMB",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": ["CO_CODE", "LC_CODE", "SCHM_CODE", "MEMB_CODE"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "AD_OS",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "noWebHome": ["UPI_NAME"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "APR_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "APR_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "OLD_SRNO": "integer->Float",
+        "ITM_PCS": "integer->Decimal",
+        "ORNA_REC_DATE": "date->text"
+      },
+      "narrower": { "ITM_STYLE": [50, 20] },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "APR_IDTL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "ISR_NO": "integer->Float",
+        "IT_PCS": "integer->Decimal"
+      },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "BAL_GR",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "TRAD_TYPE"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "BANK_RECONCILE",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "webUnique": [["LEDR_KEY"]],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "web-unique"
+      ],
+      "note": "The desktop has no key; the web requires a unique LEDR_KEY."
+    },
+    {
+      "table": "BAR_CAN_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "noWebHome": ["RE_TRFR"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "BAR_CAN_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "OLD_SRNO": "integer->Float",
+        "ITM_PCS": "integer->Decimal"
+      },
+      "narrower": { "ITM_STYLE": [50, 20] },
+      "noWebHome": ["MRP_MARGIN", "OLD_MRP"],
+      "webOnly": ["IT_DESC", "TAG_NWT"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "BAR_CAN_IDTL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "ISR_NO": "integer->Float",
+        "IT_PCS": "integer->Decimal"
+      },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "BAR_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "noWebHome": ["RE_TRFR"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "BAR_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "OLD_SRNO": "integer->Float",
+        "STK_DATE": "date->text",
+        "ITM_PCS": "integer->Decimal",
+        "ORD_SRNO": "integer->Float"
+      },
+      "noWebHome": ["EMP_CODE"],
+      "webOnly": ["ITM_WEST"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "BAR_IDTL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "ISR_NO": "integer->Float",
+        "IT_PCS": "integer->Decimal"
+      },
+      "noWebHome": ["HD_VCH_NO"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "BILL_OS_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "BOOK_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_BOOK"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "BOOK_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_BOOK", "SR_NO"],
+      "typeChanges": { "SR_NO": "integer->Float" },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "BOOK_IDTL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry-without-secrets",
+      "family": "master",
+      "scope": [],
+      "keys": ["MAIN_BOOK", "SR_NO"],
+      "secretColumns": ["SVR_PWD"],
+      "typeChanges": { "SR_NO": "integer->Float" },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "BUL_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "CARD_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "CASH_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": { "SR_NO": "integer->Float" },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "COL_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "BOOK_NAME", "COL_NAME"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "COMM_DATA",
+      "sourceDatabase": "year",
+      "schema": "desktop-update",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "see desktop-updates.json",
+      "webUnique": [["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"]],
+      "noWebHome": ["AC_AREA", "AC_CITY", "COM_GHT", "ITM_TOUCH", "IT_CODE", "MEMB_AC_CODE"],
+      "validators": ["zero-rows"],
+      "note": "TR_SALE writes it only for one registration number; newer than the baseline."
+    },
+    {
+      "table": "CONTRA_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "CONV_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "CON_CODE"],
+      "typeChanges": { "RATE_DATE": "datetime->text" },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "COUNTRY_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": [],
+      "keys": ["CON_CODE"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "CO_MAST",
+      "sourceDatabase": "main",
+      "alsoInYearDatabase": true,
+      "schema": "baseline",
+      "nextMainSchema": "awaiting-s0-capture",
+      "disposition": "carry-without-secrets",
+      "family": "master",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": ["CO_CODE", "CO_NAME"],
+      "webUnique": [["CO_CODE"]],
+      "secretColumns": ["MAIL_API", "URL_ID", "URL_PWD"],
+      "noWebHome": ["RTGS_TYPE"],
+      "webOnly": ["RAZOR_PAY_LIVE", "deleted_at"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "web-unique",
+        "no-web-home-empty"
+      ],
+      "note": "The desktop key includes CO_NAME; the web key is CO_CODE alone."
+    },
+    {
+      "table": "CO_SET",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE"],
+      "typeChanges": { "LOCK_DATE": "date->text" },
+      "webOnly": ["COUNTRY_ID", "MFG_ONE_FORM"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "CO_SET_NEW",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry-without-secrets",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE"],
+      "secretColumns": ["WAPP_API", "WAPP_API_ID"],
+      "noWebHome": [
+        "CRYSTAL_RPT",
+        "PRINT_ZOOM",
+        "RENDOM_TAG",
+        "RENDOM_WITH_PRCODE",
+        "WAPP_API",
+        "WAPP_API_ID",
+        "WAPP_API_MOBILE"
+      ],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "CRNT_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "CUT_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "noWebHome": ["DISC_AMT", "DISC_PRC"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "CUT_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "noWebHome": ["ITM_NWT", "ITM_TOUCH"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "CUT_STK_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "DELETE_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "DESIGN_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "BOOK_NAME", "PR_CODE", "SR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "DESIGN_IDTL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "BOOK_NAME", "PR_CODE", "SR_NO", "ISR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "DESIGN_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "DESIGN_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "DG_GOLD_DATA",
+      "sourceDatabase": "year",
+      "schema": "desktop-update",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "see desktop-updates.json",
+      "webUnique": [["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"]],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "DG_GOLD_MAST",
+      "sourceDatabase": "year",
+      "schema": "desktop-update",
+      "disposition": "not-carried",
+      "scope": ["CO_CODE"],
+      "keys": [],
+      "keysNote": "see desktop-updates.json",
+      "webUnique": [["CO_CODE", "COUNTRY_CODE"]],
+      "secretColumns": ["API_KEY"],
+      "validators": [],
+      "note": "The desktop updater inserts a default row, so rows are expected; digital gold is not in Lite."
+    },
+    {
+      "table": "DHRN_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "DHRN_ISU_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "DHRN_ISU_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "DHRN_REC_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "DHRN_REC_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "noWebHome": ["PACKET_RE_ISU"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "DM_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "derived",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [
+        "CO_CODE",
+        "LC_CODE",
+        "CO_YEAR",
+        "CO_BOOK",
+        "VCH_NO",
+        "MAIN_SRNO",
+        "SR_NO",
+        "ISR_NO"
+      ],
+      "webOnly": ["DATA_TYPE"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900"
+      ],
+      "note": "Stone stock. Lite Sales, Purchase, Tag Opening, Item Opening, Approval, Tag Cancel and Stock Check saves write it for items with OTH_DETL_POSTING = Y (Ac_Stock.cs Dm_*_Detl), so it is not a Premium table."
+    },
+    {
+      "table": "DM_KR_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [
+        "CO_CODE",
+        "LC_CODE",
+        "CO_YEAR",
+        "CO_BOOK",
+        "VCH_NO",
+        "MAIN_SRNO",
+        "SR_NO",
+        "ISR_NO"
+      ],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "DM_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "DM_CODE"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "DM_SIZE",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "IT_CODE", "DM_SIZE"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "EMP_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "EMP_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "EMP_CODE"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "E_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "noWebHome": ["QR_LINK"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "E_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry-without-secrets",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE"],
+      "secretColumns": [
+        "ASP_ID",
+        "ASP_PWD",
+        "CLIENT_ID",
+        "CLIENT_SECRET",
+        "E_LOGIN_PWD",
+        "E_LOGIN_USER"
+      ],
+      "noWebHome": ["CLIENT_ID", "CLIENT_SECRET", "UAT_CODE"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ],
+      "note": "E-invoice provider settings without credentials."
+    },
+    {
+      "table": "FAN_AC_MAST",
+      "sourceDatabase": "year",
+      "schema": "desktop-update",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE"],
+      "keys": [],
+      "keysNote": "see desktop-updates.json",
+      "webUnique": [["CO_CODE", "FAN_CO_CODE"]],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "FAN_DATA",
+      "sourceDatabase": "year",
+      "schema": "desktop-update",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "see desktop-updates.json",
+      "webUnique": [["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"]],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "FAN_DETL",
+      "sourceDatabase": "year",
+      "schema": "desktop-update",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "see desktop-updates.json",
+      "webUnique": [["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"]],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "FAN_IDTL",
+      "sourceDatabase": "year",
+      "schema": "desktop-update",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "see desktop-updates.json",
+      "webUnique": [["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"]],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "FINE_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "regenerate",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": []
+    },
+    {
+      "table": "GROUP_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "GR_CODE"],
+      "noWebHome": ["ADD_TOUCH"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "HDD_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "archive-only",
+      "scope": [],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": [],
+      "note": "Machine licence reference; kept with the source backup only."
+    },
+    {
+      "table": "IMAGE_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "optional-images",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": [],
+      "note": "Optional, after go-live (owner question Q7)."
+    },
+    {
+      "table": "INOUT_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "INOUT_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "narrower": { "ITM_STYLE": [50, 20] },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "INOUT_IDTL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "ITEM_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "IT_CODE"],
+      "noWebHome": ["ITM_FIX_GHT_PRC", "ITM_FIX_WEST_PRC"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "ITM_CITY",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "ITM_CITY"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "ITM_LOT_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "ITM_OPBL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "opening",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "IT_CODE", "VCH_NO", "DATA_TYPE"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "ITM_PCS": "integer->Decimal",
+        "ADD_DATE": "datetime->text"
+      },
+      "webOnly": ["CARRIED_FROM"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "ITM_WT_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "IT_CODE", "SR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "KR_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "typeChanges": { "CR_DAYS": "integer->Float" },
+      "noWebHome": ["OTH_TAX_AMT", "OTH_TAX_CODE", "OTH_TAX_PRC", "RE_TRFR"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "KR_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "OLD_SRNO": "integer->Float",
+        "ITM_PCS": "integer->Decimal"
+      },
+      "noWebHome": ["BAG_TOT", "DISC_AMT", "KUNDAN_FINE", "KUNDAN_TOUCH", "KUNDAN_WT", "RATE_WITH"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "KR_IDTL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "ISR_NO": "integer->Float",
+        "IT_PCS": "integer->Decimal"
+      },
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "LBR_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "noWebHome": [
+        "CONV_PRC",
+        "CONV_RATE",
+        "OTH_DR_AMT",
+        "OTH_TAX_AMT",
+        "OTH_TAX_CODE",
+        "OTH_TAX_PRC"
+      ],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "LBR_ISU_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": { "IT_LBR_TAX": "float->String", "IT_TAX_AMT": "float->String" },
+      "noWebHome": ["KR_GWT_TOUCH", "KR_OTH_FINE", "KR_OTH_RATE", "KR_TOT_FINE", "SL_TYPE"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "LBR_ISU_IDTL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Decimal",
+        "ISR_NO": "integer->Decimal",
+        "IT_PCS": "integer->Decimal"
+      },
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "LBR_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "LBR_CODE"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "LBR_REC_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "noWebHome": ["KR_GWT_TOUCH", "KR_OTH_FINE", "KR_OTH_RATE", "KR_TOT_FINE", "SL_TYPE"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "LDR_ADJ_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "LEDR_AC_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "regenerate",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "typeChanges": { "VCH_DT": "date->text" },
+      "validators": []
+    },
+    {
+      "table": "LOCT_AMT",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "LOCT_MAST",
+      "sourceDatabase": "main",
+      "alsoInYearDatabase": true,
+      "schema": "baseline",
+      "nextMainSchema": "awaiting-s0-capture",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": ["CO_CODE", "LC_CODE"],
+      "typeChanges": { "TRY_DATE": "date->text" },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "LOGIN_MAST",
+      "sourceDatabase": "main",
+      "alsoInYearDatabase": true,
+      "schema": "baseline",
+      "nextMainSchema": "awaiting-s0-capture",
+      "disposition": "carry-without-secrets",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "LOGIN_NAME"],
+      "secretColumns": ["LOGIN_PWD"],
+      "webOnly": [
+        "DATA_TYPE_ALLOW",
+        "DATA_TYPE_DEFAULT",
+        "DEACTIVATED_AT",
+        "DEACTIVATED_BY",
+        "FAILED_LOGIN_COUNT",
+        "LOGIN_ACTIVE",
+        "LOGIN_BLOCKED_UNTIL",
+        "PASSWORD_CHANGED_AT",
+        "PASSWORD_RESET_REQUIRED",
+        "USER_DELETE",
+        "USER_PRINT",
+        "USER_UPDATE"
+      ],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900"
+      ],
+      "note": "Loaded with no password and PASSWORD_RESET_REQUIRED = Y (S7)."
+    },
+    {
+      "table": "LOT_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "MAIN_STOCK",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "derived",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"],
+      "typeChanges": {
+        "ITM_DISC": "float->String",
+        "SR_NO": "integer->Float",
+        "ISR_NO": "integer->Float",
+        "ITM_QTY": "integer->Decimal",
+        "ITM_PCS": "integer->Decimal",
+        "STK_DATE": "date->text"
+      },
+      "webOnly": ["GRID_SCROLL"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "MENU_DATA",
+      "sourceDatabase": "main",
+      "schema": "nextmain-only",
+      "nextMainSchema": "awaiting-s0-capture",
+      "disposition": "not-carried",
+      "scope": [],
+      "keys": [],
+      "keysNote": "awaiting-s0-capture",
+      "validators": [],
+      "note": "The web menu catalogue owns menus."
+    },
+    {
+      "table": "MFG_ASMBL_DETL",
+      "sourceDatabase": "year",
+      "schema": "desktop-update",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "see desktop-updates.json",
+      "webUnique": [["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"]],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "MFG_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "MFG_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "narrower": { "CHOL_IT_CODE": [6, 5] },
+      "noWebHome": [
+        "ITM_LOT_AC_CODE",
+        "ORD_GWT",
+        "ORD_NWT",
+        "ORD_OTH_WT",
+        "ORD_PCS",
+        "REC_DBCD",
+        "REC_NO",
+        "REC_SRNO",
+        "REC_YRCD"
+      ],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "MFG_IDTL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "MFG_ISU_REC",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"],
+      "noWebHome": ["REC_DBCD", "REC_NO", "REC_SRNO", "REC_YRCD"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "MFG_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "SM_MAIN_CODE"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900"
+      ],
+      "note": "Reference rows: the installer's company has 20 (apps/api/test/fixtures/desktop-template/MFG_MAST.json), so it cannot be must-be-empty."
+    },
+    {
+      "table": "MLT_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "MLT_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "ENTRY_TYPE", "SR_NO"],
+      "narrower": { "RTN_IT_CODE": [6, 5] },
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "MODEL_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "MODEL_NAME"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "MSG_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "MSG_TYPE", "MSG_TYPING"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "OP_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "opening",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "AC_CODE", "DATA_TYPE"],
+      "typeChanges": { "ADD_DATE": "datetime->text" },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "OP_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "opening",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "typeChanges": { "CR_DAYS": "integer->Decimal" },
+      "webOnly": ["DATA_TYPE"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "OP_LDR",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "opening",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "PAY_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "PAY_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "POINT_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["zero-rows"],
+      "note": "Written by Sales only for a point member; see POINT_MEMB."
+    },
+    {
+      "table": "POINT_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "POINT_CODE", "SR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "POINT_MEMB",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "POINT_CODE", "MEMB_CODE"],
+      "validators": ["zero-rows"],
+      "note": "The Lite Sales screen can add a member when a point scheme is set (TR_SALE.cs chkPointMemb_Click); the scheme masters are Enterprise menus, so a row still stops the run."
+    },
+    {
+      "table": "PRINT_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "PRINT_TYPE", "PRINT_FILE", "BOOK_TYPE"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "PRODUCT_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "PR_CODE"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "PR_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "typeChanges": { "CR_DAYS": "integer->Float" },
+      "noWebHome": ["OTH_TAX_AMT", "OTH_TAX_CODE", "OTH_TAX_PRC", "RE_TRFR", "ZERO_RATED_AMT"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "PR_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "OLD_SRNO": "integer->Float",
+        "ITM_PCS": "integer->Decimal"
+      },
+      "noWebHome": [
+        "BAG_TOT",
+        "DISC_AMT",
+        "GRAND_TOTAL",
+        "ITM_CGST_AMT",
+        "ITM_IGST_AMT",
+        "ITM_REMARK",
+        "ITM_SGST_AMT",
+        "IT_TAX_AMT",
+        "KUNDAN_FINE",
+        "KUNDAN_TOUCH",
+        "KUNDAN_WT",
+        "RATE_WITH",
+        "TAXABL_RATE",
+        "TAX_CODE",
+        "TAX_FREE_AMT",
+        "TAX_RVRS",
+        "TAX_TYPE"
+      ],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "PR_IDTL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "ISR_NO": "integer->Float",
+        "IT_PCS": "integer->Decimal"
+      },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "RATE_CUT_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "typeChanges": { "CR_DAYS": "integer->Float" },
+      "noWebHome": ["RE_TRFR"],
+      "webOnly": ["INT_OS_FINE"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "RATE_CUT_ISU",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "OLD_SRNO": "integer->Float",
+        "ITM_PCS": "integer->Decimal"
+      },
+      "narrower": { "ITM_STYLE": [50, 20] },
+      "noWebHome": ["FIX_WEST_PRC"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "RATE_CUT_ISU_REC",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "typeChanges": {
+        "FIX_WEST_PRC": "float->String",
+        "SR_NO": "integer->Float",
+        "ITM_PCS": "integer->Decimal"
+      },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "RATE_CUT_REC",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "OLD_SRNO": "integer->Float",
+        "ITM_PCS": "integer->Decimal"
+      },
+      "noWebHome": ["ITM_STYLE"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "RATE_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "VCH_DATE", "SR_NO"],
+      "webUnique": [["CO_CODE", "LC_CODE", "VCH_DATE", "SR_NO"]],
+      "webOnly": ["GR_NAME"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "web-unique"
+      ],
+      "note": "The web key has no CO_YEAR: a day present under two years would collide."
+    },
+    {
+      "table": "REMARK_DATA",
+      "sourceDatabase": "year",
+      "schema": "desktop-update",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "see desktop-updates.json",
+      "webUnique": [["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"]],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "web-unique"
+      ],
+      "note": "Second narration line of cash, bank and contra vouchers. Created by the desktop updater (Ac_Image.cs:8149); newer than the baseline."
+    },
+    {
+      "table": "REM_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "REPORT_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "regenerate",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": []
+    },
+    {
+      "table": "REP_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "noWebHome": ["CON_ISU_REC", "RE_TRFR"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "REP_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["zero-rows"]
+    },
+    {
+      "table": "ROJMEL_BAL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": ["CO_CODE", "LC_CODE", "VCH_DATE"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "ROJ_MEL_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "derived",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["LEDR_KEY"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "SL_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "typeChanges": { "ZERO_RATED_AMT": "float->String", "CR_DAYS": "integer->Float" },
+      "noWebHome": [
+        "OTH_TAX_AMT",
+        "OTH_TAX_CODE",
+        "OTH_TAX_PRC",
+        "RTN_MEMB_COM_PRC",
+        "RTN_MEMB_COM_VAL"
+      ],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "SL_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "OLD_SRNO": "integer->Float",
+        "ITM_PCS": "integer->Decimal"
+      },
+      "noWebHome": ["AC_MEMB_COM_PRC", "AC_MEMB_COM_VAL", "FIX_WEST_PRC"],
+      "webOnly": ["IT_LBR_TAX", "POINT_VAL"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "SL_DETL_RTN",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "narrower": { "ITM_STYLE": [50, 20] },
+      "noWebHome": ["AC_MEMB_COM_PRC", "AC_MEMB_COM_VAL", "IT_TAX_AMT", "RATE_WITH"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "SL_IDTL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "ISR_NO": "integer->Float",
+        "IT_PCS": "integer->Decimal"
+      },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "SL_ORD_ADJ",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "noWebHome": ["RE_TRFR"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "SL_ORD_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "typeChanges": { "DEL_DATE": "date->text", "FUN_DATE": "date->text" },
+      "noWebHome": ["RE_TRFR"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "SL_ORD_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "OLD_SRNO": "integer->Float",
+        "ITM_PCS": "integer->Decimal",
+        "ORD_DEL_DATE": "date->text"
+      },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "SL_ORD_IDTL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"],
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "ISR_NO": "integer->Float",
+        "IT_PCS": "integer->Decimal"
+      },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "SL_PR_DETL",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": { "SR_NO": "integer->Float", "ITM_PCS": "integer->Decimal" },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "SRNO_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900"
+      ],
+      "note": "The web keeps one counter row per company and location with a blank TAG_NO (unique index uq_srno_mast_counter) beside the per-tag rows; S3 must produce exactly one."
+    },
+    {
+      "table": "STATE_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": [],
+      "keys": ["STATE_CODE", "STATE_SHORT"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "TABLE_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": ["CO_CODE", "LC_CODE", "TABLE_CODE"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "TAG_DATA",
+      "sourceDatabase": "year",
+      "schema": "catalogue-only",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "PR_CODE", "TAG_NO"],
+      "validators": ["zero-rows"],
+      "note": "Only in the typed catalogue of the same database, not in the 145; written by the AI transfer utility."
+    },
+    {
+      "table": "TAG_PRINT_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "regenerate",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "typeChanges": {
+        "SR_NO": "integer->Float",
+        "OLD_SRNO": "integer->Float",
+        "STK_DATE": "date->text",
+        "ITM_PCS": "integer->Decimal"
+      },
+      "validators": []
+    },
+    {
+      "table": "TAG_SET",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": ["CO_CODE", "LC_CODE", "TAG_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "TAG_STOCK_PRINT",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "regenerate",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": []
+    },
+    {
+      "table": "TAG_SUM_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "rebuild",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": [],
+      "note": "Rebuilt after load (S6)."
+    },
+    {
+      "table": "TAX_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "derived",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "typeChanges": { "ZERO_RATED_AMT": "float->String" },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "TAX_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE"],
+      "keys": ["CO_CODE", "TAX_CODE", "SR_NO"],
+      "typeChanges": { "SR_NO": "integer->Float" },
+      "noWebHome": ["INPUT_TAX_AC"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "TEMP_ADD",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "regenerate",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": []
+    },
+    {
+      "table": "TEMP_AD_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "regenerate",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": []
+    },
+    {
+      "table": "TEMP_BOOK_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_BOOK", "VCH_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "TILE_DATA",
+      "sourceDatabase": "main",
+      "schema": "nextmain-only",
+      "nextMainSchema": "awaiting-s0-capture",
+      "disposition": "not-carried",
+      "scope": [],
+      "keys": [],
+      "keysNote": "awaiting-s0-capture",
+      "webUnique": [["SM_MAIN_NAME"]],
+      "validators": [],
+      "note": "The web menu catalogue owns menus."
+    },
+    {
+      "table": "TOUCH_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE", "LC_CODE"],
+      "keys": ["CO_CODE", "LC_CODE", "AC_CODE", "AC_IT_CODE"],
+      "noWebHome": ["AC_MEMB_COM_PRC", "EMP_COM_PRC"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "UPI_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "webUnique": [["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO", "ISR_NO"]],
+      "noWebHome": ["NEW_VCH_NO", "OLD_VCH_NO"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900",
+        "web-unique",
+        "no-web-home-empty"
+      ]
+    },
+    {
+      "table": "USER_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "USER_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": [],
+      "keys": ["TBL_COL_NAME", "COL_NAME"],
+      "validators": [
+        "known-columns",
+        "key-collision",
+        "key-trim",
+        "rounding",
+        "width",
+        "date-1900"
+      ],
+      "note": "Column captions, not users."
+    },
+    {
+      "table": "USER_REQUEST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "must-be-empty",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO"],
+      "validators": ["zero-rows"],
+      "note": "Edit requests of an Enterprise form (UT_USER_REQUEST)."
+    },
+    {
+      "table": "USER_SET",
+      "sourceDatabase": "main",
+      "schema": "nextmain-only",
+      "nextMainSchema": "awaiting-s0-capture",
+      "disposition": "rebuild",
+      "scope": ["LC_CODE"],
+      "keys": [],
+      "keysNote": "awaiting-s0-capture",
+      "validators": [],
+      "note": "Lite rights are written as all Y by the post-load step (S6), not mapped from desktop captions."
+    },
+    {
+      "table": "VP_ADJ_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "voucher",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "WEB_DATA",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "regenerate",
+      "scope": ["CO_CODE", "LC_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "LC_CODE", "CO_YEAR", "CO_BOOK", "VCH_NO", "SR_NO"],
+      "validators": []
+    },
+    {
+      "table": "WEIGHT_MAST",
+      "sourceDatabase": "year",
+      "schema": "baseline",
+      "disposition": "carry",
+      "family": "master",
+      "scope": [],
+      "keys": [],
+      "keysNote": "desktop has no key",
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    },
+    {
+      "table": "YEAR_MAST",
+      "sourceDatabase": "main",
+      "alsoInYearDatabase": true,
+      "schema": "baseline",
+      "nextMainSchema": "awaiting-s0-capture",
+      "disposition": "carry",
+      "family": "master",
+      "scope": ["CO_CODE", "CO_YEAR"],
+      "keys": ["CO_CODE", "CO_YEAR"],
+      "typeChanges": { "OP_DATE": "datetime->text" },
+      "validators": ["known-columns", "key-collision", "key-trim", "rounding", "width", "date-1900"]
+    }
+  ]
+}

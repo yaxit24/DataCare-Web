@@ -229,6 +229,7 @@ export function movementsQuery(
   const text = `SELECT bd."BOOK_SNAME" AS "vchType", bd."MAIN_BOOK" AS "mainBook", a."CO_BOOK" AS "coBook",
   COALESCE(ac."AC_NAME", '') AS "partyName", a."VCH_NO" AS "vchNo", to_char(a."VCH_DATE", 'YYYY-MM-DD') AS "vchDate",
   a."TAG_NO" AS "tagNo", a."ITM_LOT" AS "itLot", COALESCE(b."IT_NAME", '') AS "itName",
+  a."IT_CODE" AS "itCode", a."AC_CODE" AS "acCode",
   COALESCE(a."ITM_PCS", 0)::float8 AS pcs, COALESCE(a."ITM_GWT", 0)::float8 AS gwt, COALESCE(a."ITM_NWT", 0)::float8 AS nwt,
   (CASE WHEN a."ITM_SIGN" = '+' THEN COALESCE(a."KR_FINE", 0) ELSE COALESCE(a."ITM_FINE", 0) END)::float8 AS fine,
   CASE WHEN a."ITM_SIGN" = '+' THEN '+' ELSE '-' END AS sign

@@ -17,6 +17,8 @@ import {
   tagItmSummHtml,
   tagStkRptHtml,
   tagStockPrintTitle,
+  tagWtChangeHtml,
+  wtChangeCoAdd,
   type TagItmSummRow,
   type TagStkRptRow,
   type TagStockPrintKind,
@@ -52,7 +54,8 @@ import {
  *   GET /reports/tag-stock.xlsx   Print right
  *   GET /reports/tag-stock/print  Print right: the Print window (BtnPrint_Click) and, with kind=summ-product or
  *                                 summ-item, the Summ print (BtnSumm_Click), as an HTML page; kind=counter-summ or
- *                                 counter is the Counter print (BtnDelete_Click, CntrTagSumRpt / CntrTagStkRpt)
+ *                                 counter is the Counter print (BtnDelete_Click, CntrTagSumRpt / CntrTagStkRpt);
+ *                                 kind=wt-change is "tag Wt Change" (TagWtChangSplit), which has no line in Lite
  *   GET /reports/tag-stock/checks List right: check=zero-tag-id or check=tag-less-twice, the two data checks of the
  *                                 desktop form's difference panel (RP_TAG.cs:10169, :3154)
  */
@@ -87,15 +90,19 @@ const xlsxColumn = (c: TagStockColumn): XlsxColumn => ({
 export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHelpers): void {
   const { prisma, auth, guard, scopeOf, companyName, mayRead } = h;
   /** @CoAdd of the Crystal pages: CO_ADD1 " " CO_ADD2 " " CO_ADD3 " " CO_CITY " Ph-" CO_PHONE. */
-  const coAdd = (tenantId: string, coCode: string): Promise<string> =>
+  const coAdd = (
+    tenantId: string,
+    coCode: string,
+    line: (c: Record<string, string | null>) => string = tagCoAdd,
+  ): Promise<string> =>
     withTxBudget(prisma, tenantId, 'read', async (tx: any) => {
       const rows: Array<Record<string, string | null>> = await tx.$queryRawUnsafe(
-        `SELECT "CO_ADD1" AS add1, "CO_ADD2" AS add2, "CO_ADD3" AS add3, "CO_CITY" AS city, "CO_PHONE" AS phone
+        `SELECT "CO_ADD1" AS add1, "CO_ADD2" AS add2, "CO_ADD3" AS add3, "CO_CITY" AS city, "CO_PHONE" AS phone, "CO_PIN" AS pin
            FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
         tenantId,
         coCode,
       );
-      return tagCoAdd(rows[0] ?? {});
+      return line(rows[0] ?? {});
     });
 
   const resolve = async (req: FastifyRequest): Promise<TagStockReport> => {
@@ -218,6 +225,20 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
     if (!guard(req, reply, 'print')) return;
     try {
       const { kind: kindRaw, ...query } = (req.query ?? {}) as Record<string, unknown>;
+      if (kindRaw === 'wt-change') {
+        // BtnTagWtChange_Click (RP_TAG.cs:10188-10241) reads the form's dates; it needs no report on screen (U153).
+        const s = scopeOf(req);
+        const { filters } = parseTagStockQuery({ ...query, tab: 'in', view: 'tag' });
+        const dated = (iso?: string) => (iso ? formatDesktopDate(iso) : '');
+        return reply.type('text/html; charset=utf-8').send(
+          tagWtChangeHtml({
+            company: await companyName(req),
+            address: await coAdd(s.tenantId, s.coCode, wtChangeCoAdd),
+            fromDate: dated(filters.fromDate),
+            toDate: dated(filters.toDate),
+          }),
+        );
+      }
       if (kindRaw === 'counter' || kindRaw === 'counter-summ') {
         // BtnDelete_Click (RP_TAG.cs:3254-3330): the rows of the last mode, grouped by counter, product and item.
         const summary = kindRaw === 'counter-summ';
