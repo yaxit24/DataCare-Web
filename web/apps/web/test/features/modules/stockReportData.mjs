@@ -484,12 +484,10 @@ export async function saveSalesReturn(page, { date, sale }) {
     page.waitForResponse((r) => new URL(r.url()).pathname === '/api/sales-returns/import'),
     page.getByRole('button', { name: 'Import', exact: true }).click(),
   ]);
-  // The Returned Items grid (Making/g); the Items Given grid comes first on the screen (G202).
+  // The Receive Item grid's tag cell.
   await page.waitForFunction(
     () =>
-      [...document.querySelectorAll('table.grid')]
-        .find((table) => table.textContent.includes('Making/g'))
-        ?.querySelector('tbody tr td:nth-child(2) input')?.value,
+      document.querySelector('[aria-label="Tag row 1"]')?.value,
   );
   // The Vch Date box is the typed dd/MM/yyyy DesktopDateInput (WP-T2, B40), like the voucher shell's date.
   await field(page, 'Vch Date').fill(date.split('-').reverse().join('/'));

@@ -1,5 +1,7 @@
 import {
+  formatCell,
   round,
+  roundHalfEven,
   saleItemAmountWhole,
   saleReturnIssuedAmountBasis,
   saleReturnLabourAmount,
@@ -9,6 +11,11 @@ import {
   type RoundingPolicy,
   type SaleReturnSettlement,
 } from '@datacare/core';
+import { returnStonesForSave, returnStoneTotals } from './saleReturnStones';
+import type { SaleStone } from './saleStones';
+
+/** The question of Ctrl+D in both grids (TR_SALE_RTN.cs:3837-3840, :7988-7989), in the desktop's words. */
+export const ROW_REMOVE_QUESTION = 'This Row Record will Removed permantley ?';
 
 /**
  * G202: the Sales Return's top grid, the items handed out on the same voucher (TR_SALE_RTN MSG: TagNo, ItCode, ItName,
@@ -43,6 +50,8 @@ export interface IssuedLine {
   mrp: string;
   /** Hidden tag columns a picked tag carries (counter, karigar, product, types, cost). */
   extra: Record<string, unknown>;
+  /** The row's stones (MSG_IDTL, saved to SL_IDTL). */
+  stones: SaleStone[];
   /** A reopened row's stored input (GET /sales-returns/:vchNo `issuedLines`); the grid's cells overlay it on save. */
   saved?: Record<string, unknown>;
 }
@@ -70,6 +79,7 @@ export const blankIssuedLine = (labourCode = ''): IssuedLine => ({
   otherAmount: '',
   mrp: '',
   extra: {},
+  stones: [],
 });
 
 const num = (value: unknown): number => Number(value || 0) || 0;
@@ -80,9 +90,14 @@ const w3 = (value: number): string => (value ? String(round(value, 3)) : '');
  * One cell edit, as CommPassTotal reacts to it (TR_SALE_RTN.cs:6668-6698, :6829-6869, :7060-7144): GrWt or OthWt
  * gives NetWt = GrWt - OthWt; a weight or rate edit drops a typed ItAmt; a typed ItAmt or LbrAmt stays as typed (the
  * rate is derived from it in the preview); an edit of the labour inputs drops a typed LbrAmt; an MRP clears the rate and
- * labour (the line is its MRP).
+ * labour (the line is its MRP). A typed ItAmt gives back the ItRate (:6751-6795).
  */
-export function editIssuedLine(line: IssuedLine, key: keyof IssuedLine, value: string): IssuedLine {
+export function editIssuedLine(
+  line: IssuedLine,
+  key: keyof IssuedLine,
+  value: string,
+  amountType = 'N',
+): IssuedLine {
   const next: IssuedLine = { ...line, [key]: value };
   if (key === 'grossWt' || key === 'otherWt') {
     const gross = num(key === 'grossWt' ? value : line.grossWt);
@@ -94,6 +109,7 @@ export function editIssuedLine(line: IssuedLine, key: keyof IssuedLine, value: s
     next.labourAmount = '';
   // A typed LbrAmt gives its rate back (:7104-7144), so the rate is derived again.
   if (key === 'labourAmount') next.labourRate = '';
+  if (key === 'metalAmount') next.rate = issuedRateFor(next, amountType) ?? next.rate;
   if (key === 'mrp' && num(value) !== 0) {
     next.rate = '';
     next.metalAmount = '';
@@ -101,6 +117,40 @@ export function editIssuedLine(line: IssuedLine, key: keyof IssuedLine, value: s
     next.labourAmount = '';
     next.otherAmount = '';
   }
+  return next;
+}
+
+/**
+ * The ItRate a typed ItAmt gives back, whole rupees (:6751-6795): by pieces for P, else over the weight (gross when
+ * SL_AMT_TYPE is G) with ghat, x 10 for a rate per 10 g and x 1000 per kg. The per-gram branch adds the ghat weight to
+ * the quotient, as the desktop's expression does. `undefined` when there is nothing to divide by.
+ */
+function issuedRateFor(line: IssuedLine, amountType: string): string | undefined {
+  const amount = num(line.metalAmount);
+  if (amount === 0) return undefined;
+  const weight = num(amountType === 'G' ? line.grossWt : line.netWt);
+  const ghat = num(line.ghtWt);
+  const over = (quantity: number, factor: number, extra = 0) =>
+    quantity === 0 ? undefined : String(roundHalfEven((amount / quantity) * factor + extra, 0));
+  switch (txt(line.extra.rateType ?? line.saved?.rateType)) {
+    case 'P':
+      return over(num(line.pcs), 1);
+    case '1':
+      return over(weight + ghat, 10);
+    case 'K':
+      return over(weight + ghat, 1000);
+    default:
+      return over(weight, 1, ghat);
+  }
+}
+
+/** The stones of the row put in it: OthWt and NetWt, and OthAmt, when their sums are not 0 (:5700-5717). */
+export function applyIssuedStones(line: IssuedLine, stones: SaleStone[]): IssuedLine {
+  const totals = returnStoneTotals(stones, line.grossWt);
+  let next: IssuedLine = { ...line, stones };
+  if (totals.otherWt !== undefined)
+    next = editIssuedLine(next, 'otherWt', String(formatCell(totals.otherWt, 3)));
+  if (totals.otherAmount !== undefined) next = { ...next, otherAmount: String(totals.otherAmount) };
   return next;
 }
 
@@ -137,6 +187,7 @@ export function issuedLineFromTag(
     labourAmount: '',
     otherAmount: value('OTH_AMT'),
     mrp: value('ITM_MRP'),
+    stones: [],
     extra: {
       tblCode: txt(tag.TBL_CODE) || undefined,
       karigarName: txt(tag.KR_NAME) || undefined,
@@ -223,7 +274,7 @@ export function issuedLinePayload(
         ].includes(key),
     ),
   );
-  const cleaned = Object.fromEntries(
+  const cleaned: Record<string, unknown> = Object.fromEntries(
     Object.entries({
       ...kept,
       ...line.extra,
@@ -253,7 +304,7 @@ export function issuedLinePayload(
       mrp: optional(line.mrp),
     }).filter(([, value]) => value !== undefined),
   );
-  return cleaned;
+  return { ...cleaned, stones: returnStonesForSave(line.stones) };
 }
 
 /** A reopened item given (GET /sales-returns/:vchNo `issuedLines`) back into the grid; the rest rides in `saved`. */
@@ -284,6 +335,7 @@ export function issuedLineFromSaved(saved: Record<string, unknown>): IssuedLine 
     otherAmount: cell(saved.otherAmount),
     mrp: cell(saved.mrp),
     extra: {},
+    stones: (saved.stones as SaleStone[] | undefined) ?? [],
     saved,
   };
 }

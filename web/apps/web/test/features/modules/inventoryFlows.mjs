@@ -223,9 +223,7 @@ export async function returnTag(page, saleVchNo, { book = 'SL' } = {}) {
   try {
     await page.waitForFunction(
       () => {
-        const box = [...document.querySelectorAll('table')]
-          .find((t) => t.textContent.includes('Making/g'))
-          ?.querySelector('tbody tr td:nth-child(2) input');
+        const box = document.querySelector('[aria-label="Tag row 1"]');
         return box && box.value;
       },
       undefined,

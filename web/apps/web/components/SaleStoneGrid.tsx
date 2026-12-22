@@ -21,8 +21,12 @@ const cellControl = (root: HTMLElement | null, row: number, key: string) =>
     ?.querySelector<HTMLElement>(`[data-stone-row="${row}"][data-stone-cell="${key}"]`)
     ?.querySelector<HTMLInputElement>(EDITABLE) ?? null;
 
-export function focusSaleStoneCell(row: number, key: SaleStoneCell = 'IT_CODE'): boolean {
-  const el = cellControl(document.querySelector('[data-testid="sales-stone-grid"]'), row, key);
+export function focusSaleStoneCell(
+  row: number,
+  key: SaleStoneCell = 'IT_CODE',
+  testId = 'sales-stone-grid',
+): boolean {
+  const el = cellControl(document.querySelector(`[data-testid="${testId}"]`), row, key);
   if (!el) return false;
   el.focus();
   el.select();
@@ -44,6 +48,9 @@ export function SaleStoneGrid({
   stones,
   onChange,
   onExit,
+  testId = 'sales-stone-grid',
+  recalc = recalcSaleStone,
+  label = `Stones line ${line}`,
 }: {
   /** The item row's number (1-based), shown in the caption. */
   line: number;
@@ -51,11 +58,15 @@ export function SaleStoneGrid({
   onChange: (stones: SaleStone[]) => void;
   /** A blank ItCode Enter: back to the item row's Net Wt. */
   onExit: () => void;
+  /** Another form's grid on the same columns: its own test id, row arithmetic and name. */
+  testId?: string;
+  recalc?: (row: SaleStone) => SaleStone;
+  label?: string;
 }) {
   const rows: SaleStone[] = [...stones, {}];
   const edit = (i: number, next: SaleStone) => {
     const list = [...stones];
-    list[i] = recalcSaleStone(next);
+    list[i] = recalc(next);
     onChange(list);
   };
   const handleKey = (event: KeyboardEvent<HTMLElement>) => {
@@ -89,7 +100,7 @@ export function SaleStoneGrid({
   };
   return (
     <div className="panel" style={{ padding: 6 }}>
-      <table className="grid" aria-label={`Stones line ${line}`}>
+      <table className="grid" aria-label={label}>
         <thead>
           <tr>
             <th>Sr</th>
@@ -100,7 +111,7 @@ export function SaleStoneGrid({
             ))}
           </tr>
         </thead>
-        <tbody data-testid="sales-stone-grid" onKeyDown={handleKey}>
+        <tbody data-testid={testId} onKeyDown={handleKey}>
           {rows.map((s, i) => (
             <tr key={i}>
               <td>{i + 1}</td>
@@ -125,7 +136,7 @@ export function SaleStoneGrid({
                         edit(i, saleStoneItem(s, r, i >= stones.length - 1));
                         window.requestAnimationFrame(() => {
                           const root = document.querySelector<HTMLElement>(
-                            '[data-testid="sales-stone-grid"]',
+                            `[data-testid="${testId}"]`,
                           );
                           const el = cellControl(root, i, 'IT_NAME');
                           el?.focus();

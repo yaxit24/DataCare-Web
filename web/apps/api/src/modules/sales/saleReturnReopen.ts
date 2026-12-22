@@ -115,7 +115,15 @@ export function savedReturnLine(
   return {
     srNo: num(row.SR_NO),
     vchSrno: num(row.VCH_SRNO),
+    // Columns 35 and 37, for the screen (it sends them back as lineTotal and lineNet).
+    totalAmount: num(row.TOT_AMT),
     netAmount: num(row.NET_AMT),
+    // The stored LAmt and LCode beside the labour input below.
+    labourAmount: num(row.LBR_AMT),
+    storedLabourCode: text(row.LBR_TYPE),
+    storedLabourRate: num(row.LBR_RATE),
+    lbrCode: optionalText(row.LBR_CODE),
+    tagMrp: optionalNum(row.TAG_MRP),
     itCode: text(row.IT_CODE),
     // B214: a blank tag on a save means "make a new tag", so a loose line comes back as the desktop's 'N'.
     tagNo: tagNo || 'N',
@@ -182,11 +190,16 @@ export function savedReturnHeader(h: Record<string, unknown>): Record<string, un
     hiddenVoucherNo: text(h.HD_VCH_NO),
     mainUser: text(h.MAIN_USER),
     vchDate: toIsoDate(h.VCH_DATE),
+    vchTime: text(h.VCH_CLOCK),
     billNo: optionalText(h.BILL_NO),
     acCode: text(h.AC_CODE),
     acName: optionalText(h.AC_NAME),
     origVchNo: optionalText(h.ISU_NO),
     origBook: optionalText(h.ISU_DBCD),
+    origYear: optionalText(h.ISU_YRCD),
+    description: optionalText(h.VCH_DESC),
+    chequeNo: optionalText(h.CHQ_NO),
+    cardAc: optionalText(h.CARD_AC),
     empCode: optionalText(h.EMP_CODE),
     discountAmount: num(h.DISC_AMT),
     taxCode: optionalText(h.TAX_CODE),

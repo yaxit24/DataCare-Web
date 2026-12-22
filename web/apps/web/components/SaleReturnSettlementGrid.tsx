@@ -1,5 +1,6 @@
 'use client';
 import type { SaleReturnSettlement } from '@datacare/core';
+import type { BalanceLabel } from '../lib/acBalance';
 import type { Tender } from './TenderPanel';
 
 /**
@@ -16,9 +17,12 @@ const money = (value: number) =>
 export function SaleReturnSettlementGrid({
   settlement,
   tender,
+  closing,
 }: {
   settlement: SaleReturnSettlement;
   tender: Tender;
+  /** LClAmt, the party's balance with this voucher (TR_SALE_RTN.cs:16306-16330). */
+  closing: BalanceLabel;
 }) {
   const paid =
     n(tender.chequeAmt) +
@@ -55,6 +59,9 @@ export function SaleReturnSettlementGrid({
           </div>
           <div className="muted" data-testid="sale-return-side">
             {money(difference)} : {payment ? 'Cr Amt' : 'Dr Amt'}
+          </div>
+          <div aria-label="Closing balance" data-tone={closing.tone} style={{ fontWeight: 600 }}>
+            {closing.text}
           </div>
         </div>
         <table className="grid" aria-label="Payment and Received" style={{ minWidth: 380 }}>
