@@ -76,8 +76,8 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 34 | Other | Stock Adjust | :3889 | `TR_TAG_CAN` | [stock-adjust.md](stock-adjust.md) |
 | 35 | Other | Order Cancel | :3893 | `TR_SL_ORD_ADJ` | [order-cancel.md](order-cancel.md) |
 | 36 | Other | Data Import | :3925 | `UT_IMPORT` | [data-import.md](data-import.md) |
-| 37 | Report | Ledger Report | :3977 | - | not yet: report |
-| 38 | Report | Stock Report | :3981 | - | not yet: report |
+| 37 | Report | Ledger Report | :3977 | `RP_LEDR` | [ledger-report.md](ledger-report.md) |
+| 38 | Report | Stock Report | :3981 | `RP_STOCK` | [stock-report.md](stock-report.md) |
 | 39 | Report | Tag Stock | :3985 | - | not yet: report |
 | 40 | Report | Sales Report | :3989 | - | not yet: report |
 | 41 | Report | Purchase Rpt | :3993 | - | not yet: report |
@@ -90,7 +90,7 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 48 | ExtraTran | Approval Rtn | :4478 | `TR_APR_ISU` | [approval-rtn.md](approval-rtn.md) |
 | 49 | ExtraTran | Fine Jv Entry | :4486 | `TR_CONTRA` | [fine-jv-entry.md](fine-jv-entry.md) |
 
-31 menus have a ledger; 18 do not (8 plain masters, 10 reports).
+33 menus have a ledger; 16 do not (8 plain masters, 8 reports).
 
 ## Totals
 
@@ -118,6 +118,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Data Refresh](data-refresh.md) | 12 | 14 | 15 | 3 | 0 | 2 | 46 |
 | [Fine Jv Entry](fine-jv-entry.md) | 57 | 13 | 11 | 4 | 0 | 7 | 92 |
 | [Item Opening](item-opening.md) | 31 | 7 | 1 | 0 | 0 | 2 | 41 |
+| [Ledger Report](ledger-report.md) | 51 | 3 | 12 | 5 | 0 | 0 | 71 |
 | [Only Tag Entry](only-tag-entry.md) | 8 | 1 | 2 | 4 | 0 | 1 | 16 |
 | [Order Cancel](order-cancel.md) | 40 | 4 | 13 | 5 | 0 | 4 | 66 |
 | [Party Opening](party-opening.md) | 34 | 6 | 9 | 1 | 0 | 1 | 51 |
@@ -127,12 +128,13 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Sales Return](sales-return.md) | 201 | 32 | 6 | 7 | 2 | 33 | 281 |
 | [Sales](sales.md) | 271 | 27 | 84 | 66 | 2 | 50 | 500 |
 | [Stock Adjust](stock-adjust.md) | 32 | 2 | 9 | 3 | 0 | 0 | 46 |
+| [Stock Report](stock-report.md) | 70 | 4 | 8 | 1 | 0 | 1 | 84 |
 | [Tag Cancel](tag-cancel.md) | 56 | 2 | 13 | 4 | 0 | 4 | 79 |
 | [Tag Opening](tag-opening.md) | 48 | 7 | 13 | 17 | 0 | 6 | 91 |
 | [Tag Print](tag-print.md) | 21 | 7 | 13 | 1 | 1 | 0 | 43 |
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2126 | 356 | 484 | 311 | 10 | 341 | 3628 |
+| **Total** | 2247 | 363 | 504 | 317 | 10 | 342 | 3783 |
 
 <!-- totals:end -->
