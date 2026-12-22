@@ -1,5 +1,6 @@
 'use client';
 import { useRef, type KeyboardEvent } from 'react';
+import { atTextEnd, atTextStart } from '../lib/gridCaret';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import {
   recalcSaleStone,
@@ -51,6 +52,7 @@ export function SaleStoneGrid({
   testId = 'sales-stone-grid',
   recalc = recalcSaleStone,
   label = `Stones line ${line}`,
+  onEscape,
 }: {
   /** The item row's number (1-based), shown in the caption. */
   line: number;
@@ -63,6 +65,11 @@ export function SaleStoneGrid({
   /** `entered` is the row as it was when the cursor came to its cell. */
   recalc?: (row: SaleStone, entered?: SaleStone) => SaleStone;
   label?: string;
+  /**
+   * The Sales form's own keys and lengths (SAL-113 to 115, SAL-655): Esc goes back to the item row (TR_SALE.cs:16227-16233),
+   * Ctrl+D removes the row (:8125-8150), the arrows move the cell (:8156-8189).
+   */
+  onEscape?: () => void;
 }) {
   const rows: SaleStone[] = [...stones, {}];
   const entered = useRef<SaleStone>({});
@@ -71,7 +78,54 @@ export function SaleStoneGrid({
     list[i] = recalc(next, entered.current);
     onChange(list);
   };
+  /** True when the key was one of the Sales form's own. */
+  const formKey = (event: KeyboardEvent<HTMLElement>): boolean => {
+    const target = event.target as HTMLElement;
+    const at = target.closest<HTMLElement>('[data-stone-row]');
+    if (!onEscape || !at || event.defaultPrevented || event.altKey || event.metaKey) return false;
+    if (event.shiftKey || target.closest('[role="dialog"]')) return false;
+    if (target.getAttribute('aria-expanded') === 'true') return false; // its open list owns the keys
+    const row = Number(at.dataset.stoneRow);
+    const take = () => {
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    };
+    if (event.ctrlKey) {
+      if (event.key.toLowerCase() !== 'd') return false;
+      take();
+      if (row < stones.length && window.confirm('This Row Record will Removed permantley ?')) {
+        onChange(stones.filter((_, i) => i !== row));
+        window.alert('Record is Deleted....');
+      }
+      return true;
+    }
+    if (event.key === 'Escape') {
+      onEscape();
+      return take();
+    }
+    const order = SALE_STONE_CELLS.map((c) => c.key as string);
+    const column = order.indexOf(String(at.dataset.stoneCell));
+    const move = (toRow: number, toColumn: number) => {
+      const el = cellControl(event.currentTarget, toRow, order[toColumn] ?? '');
+      el?.focus();
+      el?.select();
+      return take();
+    };
+    if (event.key === 'ArrowLeft' && atTextStart(target)) return move(row, column - 1);
+    if (event.key === 'ArrowRight' && atTextEnd(target)) return move(row, column + 1);
+    if (event.key === 'ArrowUp') return move(row - 1, column);
+    if (event.key === 'ArrowDown') return move(row + 1, column);
+    return false;
+  };
+  /** MSG_IDTL_EnterCell (TR_SALE.cs:8379-8431): the code 5, the name 50, Pcs 6, P/W 1, every other figure 10. */
+  const maxLength = (key: string): number | undefined => {
+    if (key === 'IT_RATE_TYPE') return 1;
+    if (!onEscape) return undefined;
+    return key === 'IT_NAME' ? 50 : key === 'IT_PCS' ? 6 : 10;
+  };
   const handleKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (formKey(event)) return;
     if (event.key !== 'Enter' || event.defaultPrevented) return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const at = (event.target as HTMLElement).closest<HTMLElement>('[data-stone-row]');
@@ -132,6 +186,7 @@ export function SaleStoneGrid({
                       entity="items"
                       ariaLabel={`Stone ItCode ${i + 1}`}
                       value={shown(s.IT_CODE)}
+                      maxLength={onEscape ? 5 : undefined}
                       onChange={(v) => {
                         if (v !== shown(s.IT_CODE)) edit(i, { ...s, IT_CODE: v });
                       }}
@@ -156,7 +211,7 @@ export function SaleStoneGrid({
                     <input
                       aria-label={`Stone ${c.label} ${i + 1}`}
                       value={shown(s[c.key])}
-                      maxLength={c.key === 'IT_RATE_TYPE' ? 1 : undefined}
+                      maxLength={maxLength(c.key)}
                       style={{
                         width: c.key === 'IT_NAME' ? 140 : c.key === 'IT_RATE_TYPE' ? 30 : 70,
                         textAlign: NUMERIC.has(c.key) ? 'right' : undefined,

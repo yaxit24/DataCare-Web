@@ -1357,6 +1357,19 @@ export const KNOWN_BUILD_DIFFERENCES = [
       'purchase day-book row codes: older-build data (03 tax, 04 TCS, 08 party, 09 cheque, 11 kasar, 14 metal), ' +
       'source 06 / 07 / 13 / 14 / 16 / 20 (Ac_Rojmel.cs:136-173, B255)',
   },
+  // SAL-608: the sale day book likewise.
+  {
+    family: 'SALES',
+    table: 'ROJ_MEL_DATA',
+    pairs: (missing, extra) =>
+      sameRows(
+        missing.map((r) => keyRole(rowKeyValue(r), SALE_DAY_BOOK_ROLES.desktop)),
+        extra.map((r) => keyRole(rowKeyValue(r), SALE_DAY_BOOK_ROLES.web)),
+      ),
+    note:
+      'sale day-book row codes: older-build data (01 item, 02 party, 04 tax, 11 cheque, 13 kasar, 16 old metal), ' +
+      'source 02 / 03 / 05 / 16 / 18 / 21 (Ac_Rojmel.cs:49-106, SAL-608)',
+  },
 ];
 
 /** Whether two lists hold the same rows, compared through `as` (an undefined value never matches). */
@@ -1465,6 +1478,38 @@ const PURCHASE_DAY_BOOK_ROLES = {
   web: {
     plain: { '06': 'tax', '07': 'tcs', 13: 'party', 14: 'cheque', 15: 'card', 16: 'kasar' },
     line: { '01': 'item', '02': 'item', 20: 'metal', 21: 'silver' },
+  },
+};
+
+/** SAL-608: sale day-book codes, older-build data (measured) and source (Ac_Rojmel.cs:49-106); the web writes these. */
+const SALE_DAY_BOOK_ROLES = {
+  desktop: {
+    plain: {
+      ...{
+        '02': 'party',
+        '03': 'party.credit',
+        '04': 'tax',
+        '05': 'tcs',
+        11: 'cheque',
+        12: 'card',
+      },
+      ...{ 13: 'kasar', 14: 'advance', 15: 'discount', 18: 'card.adjusted' },
+    },
+    line: { '01': 'item', 16: 'oldmetal', 19: 'upi' },
+  },
+  web: {
+    plain: {
+      ...{
+        '03': 'party',
+        '04': 'party.credit',
+        '05': 'tax',
+        '06': 'tcs',
+        16: 'cheque',
+        17: 'card',
+      },
+      ...{ 18: 'kasar', 19: 'advance', 20: 'discount', 23: 'card.adjusted' },
+    },
+    line: { '02': 'item', 21: 'oldmetal', 24: 'upi' },
   },
 };
 
@@ -1578,6 +1623,12 @@ function fieldBuildDifferenceOf({ family, table, column, desktop, web, rowKey })
   }
   // B259: a purchase day-book row that pairs on its content but carries the older build's code (08 party -> 13,
   // 11 kasar -> 16, 14 metal -> 20, ...) differs only in LEDR_KEY; listed when both codes name the same role and line.
+  if (family === 'SALES' && table === 'ROJ_MEL_DATA' && column === 'LEDR_KEY') {
+    const before = keyRole(desktop, SALE_DAY_BOOK_ROLES.desktop);
+    return before && before === keyRole(web, SALE_DAY_BOOK_ROLES.web)
+      ? `sale day-book LEDR_KEY renumbered, same role ${before.replace(/#$/, '')} (Ac_Rojmel.cs:49-106, SAL-608)`
+      : undefined;
+  }
   if (family === 'PURCHASE' && table === 'ROJ_MEL_DATA' && column === 'LEDR_KEY') {
     const before = keyRole(desktop, PURCHASE_DAY_BOOK_ROLES.desktop);
     return before && before === keyRole(web, PURCHASE_DAY_BOOK_ROLES.web)
@@ -1689,7 +1740,7 @@ export function buildDifferenceOf(difference) {
   const { family, table, column, desktop, web } = difference;
   const field = fieldBuildDifferenceOf(difference);
   if (field) return field;
-  if (family !== 'SALES') return knownBuildDifferenceOf(difference);
+  if (family !== 'SALES' || table === 'ROJ_MEL_DATA') return knownBuildDifferenceOf(difference);
   if (table === 'AC_DATA' && column === 'LEDR_KEY') {
     const before = saleKeyRole(desktop, 'desktop');
     return before && before === saleKeyRole(web, 'web')

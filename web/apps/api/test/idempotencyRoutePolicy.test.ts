@@ -230,6 +230,8 @@ const REPLAY_SAFE = new Set([
   'POST /balance-transfer/item-lot',
   // Wh Sales F1 touch master (TR_WH_SALE.cs:10345-10382): an upsert of one TOUCH_MAST cell; a replay writes the same row.
   'POST /wholesale-sales/touch',
+  // Sales' PAN box (SAL-451, TR_SALE.cs:20367-20378): fills a blank AC_PANNO only, so a replay writes nothing.
+  'POST /sales/party-pan',
 ]);
 
 function voucherCreateRoutes(): string[] {

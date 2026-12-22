@@ -42,23 +42,24 @@ const lines = [
   { lineNo: 2, revenueAc: '00004', amount: 428, metal: 'S' as const, pcs: 1, grossWt: 4.6 },
 ];
 
+// The layout is the real data's; the sale's type codes are the current source's (Ac_Rojmel.cs:49-106, SAL-608).
 describe('LEDR_KEY layout (decoded from real keys)', () => {
   it('reproduces the real item key exactly, line number right-aligned in 10', () => {
-    // Real: '01002024-20250270000101         1'
+    // The older build's data has '01' here; Ac_Rojmel.cs:49 writes '02' + STR(SR_NO).
     expect(rojmelLedrKey(ctx.scope, '027', '00001', ROJMEL_ROW_TYPE.ITEM, 1)).toBe(
-      '01002024-20250270000101         1',
+      '01002024-20250270000102         1',
     );
     expect(rojmelLedrKey(ctx.scope, '027', '00001', ROJMEL_ROW_TYPE.ITEM, 2)).toBe(
-      '01002024-20250270000101         2',
+      '01002024-20250270000102         2',
     );
   });
 
   it('reproduces the real party and tax keys, which carry no line suffix', () => {
     expect(rojmelLedrKey(ctx.scope, '027', '00001', ROJMEL_ROW_TYPE.PARTY)).toBe(
-      '01002024-20250270000102',
+      '01002024-20250270000103',
     );
     expect(rojmelLedrKey(ctx.scope, '027', '00001', ROJMEL_ROW_TYPE.TAX)).toBe(
-      '01002024-20250270000104',
+      '01002024-20250270000105',
     );
   });
 
@@ -204,7 +205,7 @@ describe('a sale projects to the desktop’s four Rojmel rows', () => {
      * was asserting the emission ORDER, which the day book does not depend on: rows are identified by `LEDR_KEY`.
      */
     const typeOf = (r: { LEDR_KEY: string }) => r.LEDR_KEY.slice(21, 23);
-    const money = purchase.find((r) => typeOf(r) === '01')!;
+    const money = purchase.find((r) => typeOf(r) === '02')!;
     expect(money.DR_AMT).toBe(1087);
     expect(money.CR_AMT).toBe(0);
     // One metal row per line, and it books weight rather than money.
@@ -422,13 +423,13 @@ describe('settlement rows appear only when their amount is non-zero', () => {
       ],
     });
     const byType = new Map(rows.map((r) => [String(r.LEDR_KEY).slice(21, 23), r]));
-    expect(byType.get('11')!.AC_CODE).toBe('BANK'); // cheque
-    expect(byType.get('11')!.DR_AMT).toBe(400);
-    expect(byType.get('13')!.DR_AMT).toBe(10); // kasar
-    expect(byType.get('14')!.AC_CODE).toBe('00020'); // advance, the book's slot-4 account
-    expect(byType.get('14')!.DR_AMT).toBe(150);
+    expect(byType.get('16')!.AC_CODE).toBe('BANK'); // cheque
+    expect(byType.get('16')!.DR_AMT).toBe(400);
+    expect(byType.get('18')!.DR_AMT).toBe(10); // kasar
+    expect(byType.get('19')!.AC_CODE).toBe('00020'); // advance, the book's slot-4 account
+    expect(byType.get('19')!.DR_AMT).toBe(150);
     // All are debits on an outward voucher: money in against the bill reduces what the party owes.
-    for (const t of ['11', '13', '14']) expect(byType.get(t)!.CR_AMT).toBe(0);
+    for (const t of ['16', '18', '19']) expect(byType.get(t)!.CR_AMT).toBe(0);
   });
 
   it('an old-metal row keeps its weight even though IT_TYPE is a money row', () => {
@@ -452,7 +453,7 @@ describe('settlement rows appear only when their amount is non-zero', () => {
         },
       ],
     });
-    const old = rows.find((r) => String(r.LEDR_KEY).slice(21, 23) === '16')!;
+    const old = rows.find((r) => String(r.LEDR_KEY).slice(21, 23) === '21')!;
     expect(old.IT_TYPE).toBe('A'); // not a metal sale
     expect(old.ITM_GWT).toBe(0.15); // but it carries the weight
     expect(old.ITM_TOUCH).toBe(75);

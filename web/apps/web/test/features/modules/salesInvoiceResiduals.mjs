@@ -586,19 +586,18 @@ export function salesInvoiceResidualCases(h) {
           await page.getByRole('button', { name: '+ Add exchange', exact: true }).click();
           const seen = dialogs(page);
           const type = exchangeCell(page, 0, 'RTyp');
-          for (const value of ['X', 'n']) {
-            await type.fill(value);
-            await type.blur();
-          }
+          await type.fill('X');
+          await type.blur();
+          // SAL-457, TR_SALE.cs:14703-14714 (KeyPreview): a typed 'n' is the capital the cell accepts.
+          await type.fill('n');
+          await type.blur();
+          assert.equal(await type.inputValue(), 'N');
           await type.fill('F');
           await type.blur();
-          assert.deepEqual(seen, [
-            'Please Slelect Rate type = N - Net Wise Or F - Fine Wise',
-            'Please Slelect Rate type = N - Net Wise Or F - Fine Wise',
-          ]);
+          assert.deepEqual(seen, ['Please Slelect Rate type = N - Net Wise Or F - Fine Wise']);
           return {
             observation: `messages ${seen.length}`,
-            expected: 'X and n refused, F accepted',
+            expected: 'X refused, n typed as N, F accepted',
             database: { unchanged: true },
           };
         }),

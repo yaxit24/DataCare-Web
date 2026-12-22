@@ -985,12 +985,15 @@ try {
 
   await pieces.focus();
   await page.keyboard.press('Escape');
-  const cash = page.getByTestId('sales-cash');
-  await expectFocused(cash, 'cash');
+  // SAL-655, TR_SALE.cs:16215-16225: Esc in the item grid goes to the Discount amount of the totals.
+  const discount = page.locator('.field', { hasText: 'Discount ₹' }).locator('input');
+  await expectFocused(discount, 'discount amount');
   await page.keyboard.press('Control+Enter');
   await page.getByText('Saved — Voucher #1').waitFor();
 
   // Desktop TR_SALE lifecycle: open the saved voucher by number, edit it in place, then delete it.
+  // SAL-404, TR_SALE.cs:16834: a double click unlocks the number box.
+  await page.getByLabel('Voucher No').dblclick();
   await page.getByLabel('Voucher No').fill('00001');
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page.getByTestId('sales-loaded').waitFor();
@@ -1003,6 +1006,7 @@ try {
   // B38 / B122: the desktop clears the form after every save, an edit included (CLEAR_DATA, TR_SALE.cs:16262-16263),
   // so the voucher is opened again before it is deleted.
   await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });
+  await page.getByLabel('Voucher No').dblclick();
   await page.getByLabel('Voucher No').fill('00001');
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page.getByTestId('sales-loaded').waitFor();

@@ -49,6 +49,15 @@ const COLUMNS: readonly Column[] = [
 ];
 const TEXT = new Set<Column['key']>(['itCode', 'description', 'rateType']);
 
+/** The totals' Old Gold / Old Silver amount on an estimate opens this grid on its first row (TR_SALE.cs:18838-18842). */
+export function openOldGoldGrid(): boolean {
+  const first = () =>
+    document.querySelector<HTMLInputElement>('[data-og-row="0"][data-og-key="itCode"] input');
+  if (!first()) document.querySelector<HTMLButtonElement>('[data-add-row="old"]')?.click();
+  first()?.focus();
+  return !!first();
+}
+
 /**
  * The Sales Invoice's in-bill Old Gold / Silver exchange grid (desktop MSG_OLD → SL_PR_DETL, TR_SALE.cs:7336-7929,
  * :18843-18847), used on every sale book except a tax-invoice (T) book, whose Old Gold / Silver rows open the linked URD
@@ -270,7 +279,7 @@ export function SaleOldGoldGrid({
         </table>
       )}
       <div className="toolbar" style={{ marginTop: 8 }}>
-        <button type="button" className="ghost" onClick={addRow}>
+        <button type="button" className="ghost" data-add-row="old" onClick={addRow}>
           + Add exchange
         </button>
       </div>
