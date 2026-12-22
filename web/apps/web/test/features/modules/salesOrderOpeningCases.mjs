@@ -35,6 +35,8 @@ export const salesOrderOpeningCases = ({ C, openOrder, createOrder, loadOrder })
       let answer = true;
       page.removeAllListeners('dialog');
       page.on('dialog', (dialog) => {
+        // The browser's own question about leaving an unsaved entry is not one of the program's.
+        if (dialog.type() === 'beforeunload') return void dialog.accept();
         asked.push(dialog.message());
         void (answer ? dialog.accept() : dialog.dismiss());
       });
