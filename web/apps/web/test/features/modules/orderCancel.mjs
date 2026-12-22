@@ -1026,6 +1026,55 @@ export const orderCancel = {
       },
     ),
     C(
+      'edit.after-the-order-is-deleted',
+      'T09',
+      'mutation',
+      'SOR-239: the Sales Order delete leaves the Order Cancel row behind (TR_SALE_ORD.cs:9697-9727), and the Order Cancel save (TR_SL_ORD_ADJ.cs:3504-3680) never reads the order again, so the voucher still opens and edits; it cannot take more than it held.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const ordNo = await createOrder(page, { advance: 900 });
+        const vchNo = await create(page, [{ ordNo, kasar: 0 }]);
+        await page.goto('/txn/sales-order');
+        await page.waitForFunction(() => {
+          const input = document.querySelector('[aria-label="Labour rate item 1"]');
+          return input && !input.matches(':disabled');
+        });
+        await label(page, 'Order number').fill(ordNo);
+        await page.getByRole('button', { name: 'Load order', exact: true }).click();
+        await page.getByText(`Editing order #${ordNo}`, { exact: true }).waitFor();
+        const [deleted] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && pathOf(r) === `/api/sales-orders/${ordNo}`,
+          ),
+          page.getByRole('button', { name: 'Delete', exact: true }).click(),
+        ]);
+        assert.equal(deleted.status(), 200, await deleted.text());
+        await openCancel(page);
+        await load(page, vchNo);
+        await setAmount(page, 'KsarAmt', 1, 40);
+        const response = await save(page, 'PUT');
+        assert.equal(response.status(), 200, await response.text());
+        const [row] = await adjRows(ctx, vchNo);
+        const legs = await ledger(ctx, vchNo);
+        assert.deepEqual([row.ord, row.adj, row.kasar, row.paid], [ordNo, 900, 40, 860]);
+        assert.deepEqual(
+          legs.map((l) => [l.ac, l.dr, l.cr]),
+          [
+            [CUSTOMER.code, 860, 0],
+            [CASH, 0, 860],
+            [CUSTOMER.code, 40, 0],
+            [KASAR, 0, 40],
+          ],
+        );
+        return {
+          observation: `order ${ordNo} deleted; voucher ${vchNo} edited to kasar 40, paid 860`,
+          expected: { kasar: 40, paid: 860 },
+          database: { row, legs },
+          downstream: { order: ordNo },
+        };
+      },
+    ),
+    C(
       'delete.order-pending-again',
       'T10',
       'mutation',

@@ -2066,5 +2066,46 @@ export const dailyRate = {
         };
       },
     ),
+    C(
+      'downstream.order-rate-cells',
+      'T18',
+      'mutation',
+      'NextDm TR_SALE_ORD.cs:7374-7394, :4065-4084 and :4505-4595: F1 on an order rate cell reads the saved day of the item group for a gram, whole rupee, and no other day; the old-metal rows read the fine rates of the last day on or before the date, for a gram.',
+      async (ctx) => {
+        await resetWorld(ctx, true);
+        const today = todayLocal();
+        const page = await saveDay(ctx, AT_00, today);
+        const ITEM = 'E2ER22';
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","UNIT_NAME") VALUES ($1,'01',$2,'RATE ITEM','G','R22','GMS')`,
+          ctx.tenantId,
+          ITEM,
+        );
+        try {
+          const read = async (query) => (await page.request.get(`/api/rate?${query}`)).json();
+          const [r22] = (await savedRows(ctx, today)).filter((row) =>
+            Object.values(row).includes('R22'),
+          );
+          const day = await read(`itCode=${ITEM}&date=${today}`);
+          const before = await read(`itCode=${ITEM}&date=2001-01-01`);
+          const fine = await read(`fine=Y&date=${today}`);
+          assert.deepEqual(day, { rate: 6403 }, '64,031 / 10 in whole rupees');
+          assert.deepEqual(before, { rate: 0 });
+          assert.deepEqual(fine, { gold: 7200, silver: 85 });
+          return {
+            observation: `day ${JSON.stringify(day)}, other day ${JSON.stringify(before)}, fine ${JSON.stringify(fine)}`,
+            expected: { rate: 6403, gold: 7200, silver: 85 },
+            database: { r22 },
+            downstream: { rate: day.rate },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"=$2`,
+            ctx.tenantId,
+            ITEM,
+          );
+        }
+      },
+    ),
   ],
 };

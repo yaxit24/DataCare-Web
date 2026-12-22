@@ -498,7 +498,7 @@ run('Sales Order on an I book follows the desktop', () => {
         `SELECT btrim("TAG_NO") tag,"VCH_SRNO" srno FROM "SL_ORD_DETL" WHERE tenant_id=$1`,
         tenantId,
       );
-      await sql(
+      await exec(
         `INSERT INTO "SL_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","TAG_NO","VCH_SRNO") VALUES($1,'01','01','2024-2025','001','00009',1,$2,$3)`,
         tenantId,
         line.tag,
@@ -507,7 +507,7 @@ run('Sales Order on an I book follows the desktop', () => {
       const held = (await getSalesOrder(runtime, scope, 1)) as any;
       await expect(without(held)).rejects.toThrow(/You Cant Delete This Order Because {2}This Tag/);
       expect((await bar())[0]).toMatchObject({ tbl: '002', ord: '00001' });
-      await sql(`DELETE FROM "SL_DETL" WHERE tenant_id=$1`, tenantId);
+      await exec(`DELETE FROM "SL_DETL" WHERE tenant_id=$1`, tenantId);
       await without(held);
       // The order link goes; the counter stays where the order put it, and the stock '-' row goes with the line.
       expect((await bar())[0]).toMatchObject({ tbl: '002', ord: '' });

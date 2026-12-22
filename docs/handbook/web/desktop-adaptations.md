@@ -1193,7 +1193,7 @@ entry on a T book while the bill has a tax. The deliberate differences:
   `:11226-11232`). The order delete removes the purchases without checking the Purchase delete right, as the desktop's
   raw delete and the Sales delete do; an edit that drops a metal does check it. As on Sales, the hallmark-tax purchase
   form (TR_PURC_HM when MsPurcWithHmTax = 'Y', `:11177-11185`) is not ported: the linked purchase is always TR_PURC's.
-- **Sales Order row arithmetic (SOR-066, SOR-074, SOR-120 to SOR-133).** One pass (`packages/core/src/salesOrderLine.ts`)
+- **Sales Order row arithmetic (SOR-066, SOR-074, SOR-120 to SOR-133).** One pass (`web/packages/core/src/salesOrderLine.ts`)
   works the row out on the screen and again on the server from the same sequence of cell leaves, as `CommPassTotal`
   does (`TR_SALE_ORD.cs:6305-7156`): a typed ItAmt gives a blank rate, a typed TotAmt moves the labour, Mrp is the total,
   Tax% is inside the total. It differs in four places. A reopened row whose cells did not change keeps its saved
