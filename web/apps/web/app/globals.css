@@ -701,7 +701,11 @@ button.danger {
 .desk-form .panel.desk-return-totals table.grid th,
 .desk-form .panel.desk-return-totals table.grid td {
   padding: 0 4px;
-  line-height: 17px;
+  line-height: 16px;
+}
+.desk-form .panel.desk-return-totals {
+  padding-top: 1px;
+  padding-bottom: 1px;
 }
 .desk-form .panel.desk-flow caption {
   caption-side: left;
