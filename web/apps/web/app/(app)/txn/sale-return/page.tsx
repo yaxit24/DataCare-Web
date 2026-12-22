@@ -121,7 +121,8 @@ export default function SaleReturnPage() {
 
 function LegacySaleReturnForm() {
   const router = useRouter();
-  const { coYear, lcCode } = useBusinessScope();
+  const { coCode, coYear, lcCode } = useBusinessScope();
+  const scopeQuery = new URLSearchParams({ coCode, lcCode, coYear }).toString();
   const roundingPolicy = useRoundingPolicy();
   // G11: per-gram labour is on (net + ghat) unless the company sets LBR_WITH_GHT='N' (blank default Y).
   const companySettings = useCompanySettings();
@@ -197,13 +198,14 @@ function LegacySaleReturnForm() {
     ? (entry.employee?.empCode ?? '')
     : '';
   useEffect(() => {
-    get<typeof entry>('/sales-returns/entry-helps')
+    if (!coYear) return;
+    get<typeof entry>(`/sales-returns/entry-helps?${scopeQuery}`)
       .then((answer) => {
         setEntry(answer);
         setSetupRead(true);
       })
       .catch((e) => setErr(failure(e, 'the grid setup could not be read; open the form again')));
-  }, []);
+  }, [coYear, scopeQuery]);
   useEffect(() => {
     if (!setupRead || !companySettings || editing) return;
     setEmpCode((code) => code || ownEmployee);
@@ -247,7 +249,9 @@ function LegacySaleReturnForm() {
   async function openBillHelp() {
     try {
       setBills(
-        (await get<{ rows: SaleBillRow[] }>('/sales-returns/bills')).rows.map(saleBillHelpRow),
+        (await get<{ rows: SaleBillRow[] }>(`/sales-returns/bills?${scopeQuery}`)).rows.map(
+          saleBillHelpRow,
+        ),
       );
     } catch (e) {
       setErr(failure(e, 'the sale bills could not be read'));
@@ -818,11 +822,12 @@ function LegacySaleReturnForm() {
           companyLabourCode={companyLabourCode}
           amountType={amountType}
           vchDate={vchDate}
+          scopeQuery={scopeQuery}
           setup={entry.givenColumns}
           onEscape={() => void focusReceivedCell(0, 'itCode')}
         />
 
-        <div className="panel">
+        <div className="panel desk-return">
           <h2>Returned Items</h2>
           <SaleReturnReceivedGrid
             lines={lines}
@@ -839,7 +844,7 @@ function LegacySaleReturnForm() {
             onEscape={focusTenders}
           />
           {/* TR_SALE_RTN.cs:12784 VCH_DESC; Enter goes to Save (:15669-15672). */}
-          <div className="field" style={{ maxWidth: 520 }}>
+          <div className="field">
             <label htmlFor="sale-return-narration">Narration</label>
             <input
               id="sale-return-narration"

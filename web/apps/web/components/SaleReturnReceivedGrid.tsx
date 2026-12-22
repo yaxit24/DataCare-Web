@@ -201,7 +201,7 @@ export function SaleReturnReceivedGrid({
       lines.reduce((sum, line) => sum + (Number(line[key]) || 0), 0),
     );
   return (
-    <div data-testid="sale-return-received">
+    <div className="desk-parts" data-testid="sale-return-received">
       <GridModeToggle
         full={full}
         setFull={setFull}
@@ -284,15 +284,17 @@ export function SaleReturnReceivedGrid({
         </table>
       </div>
       {lines[at] && (
-        <SaleStoneGrid
-          line={at + 1}
-          label={`Received stones line ${at + 1}`}
-          testId={RECEIVED_STONES}
-          recalc={recalcReturnStone}
-          stones={lines[at].stones}
-          onChange={(stones) => change(at, (now) => applyReceivedStones(now, stones, rules))}
-          onExit={() => void focusReceivedCell(at, 'netWt')}
-        />
+        <div className="desk-stones">
+          <SaleStoneGrid
+            line={at + 1}
+            label={`Received stones line ${at + 1}`}
+            testId={RECEIVED_STONES}
+            recalc={recalcReturnStone}
+            stones={lines[at].stones}
+            onChange={(stones) => change(at, (now) => applyReceivedStones(now, stones, rules))}
+            onExit={() => void focusReceivedCell(at, 'netWt')}
+          />
+        </div>
       )}
     </div>
   );

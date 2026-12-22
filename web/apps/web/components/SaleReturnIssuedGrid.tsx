@@ -88,6 +88,7 @@ export function SaleReturnIssuedGrid({
   companyLabourCode,
   amountType,
   vchDate,
+  scopeQuery,
   setup,
   onEscape,
 }: {
@@ -100,6 +101,8 @@ export function SaleReturnIssuedGrid({
   amountType: string;
   /** The voucher date, whose RATE_MAST rate prices a tag without one (:8855-8943). */
   vchDate: string;
+  /** The company, location and year of the voucher. */
+  scopeQuery: string;
   /** COL_MAST 'SALES' (:5930-5945). */
   setup: readonly GridColumnSetup[];
   /** Esc goes to the received grid (:14984-15000). */
@@ -141,7 +144,7 @@ export function SaleReturnIssuedGrid({
     set(row, line);
     try {
       const more: { stones: SaleStone[]; rate: number | null } = await get(
-        `/sales-returns/tag-stones?tagNo=${encodeURIComponent(line.tagNo)}&vchSrno=${Number(line.vchSrno || 0)}&vchDate=${encodeURIComponent(vchDate)}`,
+        `/sales-returns/tag-stones?tagNo=${encodeURIComponent(line.tagNo)}&vchSrno=${Number(line.vchSrno || 0)}&vchDate=${encodeURIComponent(vchDate)}&${scopeQuery}`,
       );
       onChange((now) =>
         now.map((current, index) =>
@@ -314,7 +317,7 @@ export function SaleReturnIssuedGrid({
   };
   const at = Math.min(active, lines.length - 1);
   return (
-    <div className="panel" style={{ overflow: 'auto' }} data-testid="sale-return-issued">
+    <div className="panel desk-return" data-testid="sale-return-issued">
       <h2>
         Items Given{' '}
         <span className="muted">— new items handed out on this voucher (Ac Dr Amt)</span>
@@ -386,23 +389,25 @@ export function SaleReturnIssuedGrid({
         </table>
       </div>
       {lines[at] && (
-        <SaleStoneGrid
-          line={at + 1}
-          label={`Given stones line ${at + 1}`}
-          testId={GIVEN_STONES}
-          recalc={recalcReturnStone}
-          stones={lines[at].stones}
-          onChange={(stones) => set(at, applyIssuedStones(lines[at]!, stones))}
-          onExit={() =>
-            document
-              .querySelector<HTMLInputElement>(
-                `[data-given-row="${at}"] [data-given-cell="netWt"] input`,
-              )
-              ?.focus()
-          }
-        />
+        <div className="desk-stones">
+          <SaleStoneGrid
+            line={at + 1}
+            label={`Given stones line ${at + 1}`}
+            testId={GIVEN_STONES}
+            recalc={recalcReturnStone}
+            stones={lines[at].stones}
+            onChange={(stones) => set(at, applyIssuedStones(lines[at]!, stones))}
+            onExit={() =>
+              document
+                .querySelector<HTMLInputElement>(
+                  `[data-given-row="${at}"] [data-given-cell="netWt"] input`,
+                )
+                ?.focus()
+            }
+          />
+        </div>
       )}
-      <div className="toolbar" style={{ marginTop: 6 }}>
+      <div className="toolbar">
         <button
           type="button"
           className="ghost"

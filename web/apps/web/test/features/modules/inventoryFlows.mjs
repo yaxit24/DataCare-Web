@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
+import { TENANT } from '../harness.mjs';
 import { createIssue } from './approvalHelpers.mjs';
 import { openVoucherHelp } from './voucherBox.mjs';
 
@@ -202,6 +203,28 @@ async function openReturn(page) {
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true }).first();
   for (let i = 0; i < 50 && (await book.inputValue()) !== 'SRT'; i++)
     await page.waitForTimeout(100);
+}
+/**
+ * Run with CO_SET.CASH_LIMIT 0, which turns the check off, then put the limit back. A Sales Return is refused for a party
+ * whose earlier cash is over the limit, whatever its own cash (NextDm TR_SALE_RTN.cs:12054-12080: Cash Amt + LedrCash >
+ * MsCashLimit; DC_Main.cs:2137-2152), and the sales of the modules before leave the test customer far over it.
+ */
+export async function withoutCashLimit(ctx, run) {
+  const [row] = await ctx.rows(
+    `SELECT "CASH_LIMIT"::float n FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01' LIMIT 1`,
+  );
+  const set = (value) =>
+    ctx.owner.$executeRawUnsafe(
+      `UPDATE "CO_SET" SET "CASH_LIMIT"=$2::text::double precision WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+      TENANT,
+      value == null ? null : String(value),
+    );
+  await set(0);
+  try {
+    return await run();
+  } finally {
+    await set(row?.n);
+  }
 }
 /**
  * Return a sold tag: the sale's bill is imported (Orig Book, Orig Bill No, Import: TR_SALE_RTN.cs:3917 copies the sold
