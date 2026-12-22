@@ -7,7 +7,7 @@ import {
   getSalesOrder,
   getSalesOrderConfiguration,
 } from '../src/modules/sales/salesOrder.js';
-import { itemDayRate } from '../src/modules/masters/rate.js';
+import { fineRatesOn, itemDayRate } from '../src/modules/masters/rate.js';
 
 /**
  * The Sales Order row the operator types (NextDm TR_SALE_ORD.cs CommPassTotal, :6305-7156) and what the save keeps of
@@ -41,6 +41,7 @@ run('Sales Order typed amounts, line tax and saved rows', () => {
     'BOOK_DATA',
     'COL_MAST',
     'RATE_MAST',
+    'UPI_DATA',
     'ITEM_MAST',
     'AC_MAST',
     'CO_SET',
@@ -320,5 +321,29 @@ run('Sales Order typed amounts, line tax and saved rows', () => {
     );
     expect(await itemDayRate(runtime, scope, 'GL', '2024-07-10')).toEqual({ rate: 6123 });
     expect(await itemDayRate(runtime, scope, 'GL', '2024-07-11')).toEqual({ rate: 0 });
+  });
+
+  it('the old-metal fine rates are for a gram, from the last day on or before the date (:4505-4595)', async () => {
+    await sql(
+      `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","VCH_DATE","SR_NO","GR_CODE","FINE_GL_RATE","FINE_SL_RATE") VALUES($1,'01','01','2024-2025','2024-07-01',1,'G1',72505,91234),($1,'01','01','2024-2025','2024-07-01',2,'G2',1,1)`,
+      tenantId,
+    );
+    // 72,505 / 10 = 7,250.5 and 91,234 / 1,000 = 91.234.
+    expect(await fineRatesOn(runtime, scope, '2024-07-10')).toEqual({
+      gold: 7250.5,
+      silver: 91.23,
+    });
+    expect(await fineRatesOn(runtime, scope, '2024-06-30')).toEqual({ gold: 0, silver: 0 });
+  });
+
+  it('the configuration lists the UPI types used before (:3898)', async () => {
+    await sql(
+      `INSERT INTO "UPI_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","UPI_TYPE") VALUES($1,'01','01','2024-2025','ZZZ','00001',1,'PHONEPE'),($1,'01','01','2024-2025','ZZZ','00001',2,'GPAY'),($1,'01','01','2024-2025','ZZZ','00002',1,'GPAY'),($1,'01','01','2024-2025','ZZZ','00003',1,'')`,
+      tenantId,
+    );
+    expect((await getSalesOrderConfiguration(runtime, scope)).upiTypes).toEqual([
+      'GPAY',
+      'PHONEPE',
+    ]);
   });
 });

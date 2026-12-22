@@ -15,7 +15,7 @@ const money = (value: number) =>
   value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** The Save button of the order form (the shared `data-save-mnemonic`). */
-function focusSave(from: HTMLElement) {
+export function focusSave(from: HTMLElement) {
   from.closest('form')?.querySelector<HTMLButtonElement>('[data-save-mnemonic]')?.focus();
 }
 

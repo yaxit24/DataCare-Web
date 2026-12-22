@@ -276,6 +276,7 @@ route('Sales/Sales Return', [
 route('Sales/Sales Order', [
   'GET /sales-orders/configuration',
   'GET /sales-orders/designs',
+  'GET /sales-orders/settlement-accounts', // SOR-146, SOR-148: TR_SALE_ORD.cs:10930-10966
   'GET /sales-orders/design-image',
   'PUT /sales-orders/:vchNo',
   'GET /sales-orders/:vchNo/image',

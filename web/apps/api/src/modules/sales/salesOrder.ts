@@ -34,7 +34,7 @@ import * as oldMetal from './salesOrderOldMetal.js';
 import { orderEditDatesTx, assertOrderSaveTx, orderAcNameTx } from './salesOrderSaveChecks.js';
 import * as rateCut from './salesOrderRateCutPosting.js';
 import { replaySalesOrderLineTx, taxedOrderLine } from './salesOrderLineReplay.js';
-import { salesOrderColumnsTx, savedRateFix } from './salesOrderColumns.js';
+import { salesOrderColumnsTx, usedUpiTypesTx, savedRateFix } from './salesOrderColumns.js';
 import { voucherRemarkWritesTx } from '../shared/voucherRemark.js';
 import { clearOrderRemarkTx } from './salesOrderRemark.js';
 import * as lineDefaults from './salesOrderLineDefaults.js';
@@ -402,6 +402,7 @@ export async function getSalesOrderConfiguration(prisma: any, scope: VoucherScop
       itemAmountType: await pricing.salesOrderAmountTypeTx(tx, scope), // N196: the preview's basis
       ...(await pricing.salesOrderEntryDefaultsTx(tx, scope)), // B210 tax row, U222 LType
       ...(await salesOrderColumnsTx(tx, scope)),
+      upiTypes: await usedUpiTypesTx(tx, scope.tenantId),
     };
   });
 }

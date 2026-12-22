@@ -9,7 +9,7 @@ import {
   getDailyRate,
   saveDailyRate,
 } from '../modules/masters/dailyRate.js';
-import { fetchRate, itemDayRate } from '../modules/masters/rate.js';
+import { fetchRate, fineRatesOn, itemDayRate } from '../modules/masters/rate.js';
 import { sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 
 /** Daily Rate (desktop MS_RATE) routes, extracted from `txn.ts` so its size ceiling keeps falling. */
@@ -107,6 +107,13 @@ export function registerDailyRateRoutes(app: FastifyInstance, h: DailyRateRouteH
       return /^\d{4}-\d{2}-\d{2}$/.test(date)
         ? itemDayRate(prisma, scope, String(query.itCode), date)
         : { rate: 0 };
+    }
+    // The fine gold and silver rates an order's old-metal rows use (rate.ts).
+    if (query.fine === 'Y') {
+      const date = String(query.date ?? '');
+      return /^\d{4}-\d{2}-\d{2}$/.test(date)
+        ? fineRatesOn(prisma, scope, date)
+        : { gold: 0, silver: 0 };
     }
     return fetchRate(
       prisma,

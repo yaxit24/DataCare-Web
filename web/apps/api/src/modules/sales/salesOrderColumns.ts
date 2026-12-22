@@ -37,6 +37,16 @@ export async function salesOrderColumnsTx(
   return { columns: of('SALE_ORDER'), stoneColumns: of('TAG_IDTL') };
 }
 
+/** The UPI types used before, which the UPI grid's type cell lists (:3898: SELECT DISTINCT UPI_TYPE FROM UPI_DATA). */
+export async function usedUpiTypesTx(tx: any, tenantId: string): Promise<string[]> {
+  const rows: Array<{ type: string }> = await tx.$queryRawUnsafe(
+    `SELECT DISTINCT btrim("UPI_TYPE") AS type FROM "UPI_DATA"
+      WHERE tenant_id=$1 AND btrim(coalesce("UPI_TYPE",''))<>'' ORDER BY 1`,
+    tenantId,
+  );
+  return rows.map((row) => row.type);
+}
+
 /**
  * RATE_FIX as the save writes it (:9235-9245): the RtFix cell while the column is shown; with the column hidden, 'Y' on
  * a row with a rate and 'N' on one without.

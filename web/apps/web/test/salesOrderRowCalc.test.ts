@@ -7,6 +7,7 @@ import {
   pickOrderStone,
   walkHiddenOrderCells,
 } from '../lib/salesOrderRowCalc';
+import { blankOldMetalRow, deriveOldMetal, leaveOldMetalRow } from '../lib/salesOrderOldMetal';
 import { newRowDefaults } from '../lib/salesOrderEntry';
 import { applyOrderTagScan, priceOrderTagRow } from '../lib/salesOrderTagScan';
 
@@ -145,5 +146,26 @@ describe('Sales Order tag row', () => {
       labourAmount: '25000',
       lineNetAmount: '25000',
     });
+  });
+});
+
+describe('Old metal touch from the fine rate (SOR-136, TR_SALE_ORD.cs:4486-4498)', () => {
+  const row = {
+    ...blankOldMetalRow(),
+    itCode: 'OG',
+    grossWt: '10',
+    rateType: 'N' as const,
+    rate: '6600',
+    source: 'rate' as const,
+  };
+  it('66,000 / 7,200 / 10 x 100 = 91.67 and fine 9.167 on a net-wise OG row', () => {
+    const left = leaveOldMetalRow(row, { gold: 7200, silver: 90 });
+    expect(left.touch).toBe('91.67');
+    expect(deriveOldMetal(left)).toMatchObject({ fine: 9.167, amount: 66000 });
+  });
+  it('leaves fine-wise rows, other items and a day without a rate as typed', () => {
+    expect(leaveOldMetalRow({ ...row, rateType: 'F' }, { gold: 7200, silver: 90 }).touch).toBe('');
+    expect(leaveOldMetalRow({ ...row, itCode: 'GLD' }, { gold: 7200, silver: 90 }).touch).toBe('');
+    expect(leaveOldMetalRow(row, { gold: 0, silver: 90 }).touch).toBe('');
   });
 });

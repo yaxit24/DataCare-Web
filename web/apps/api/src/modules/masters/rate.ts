@@ -1,4 +1,4 @@
-import { roundHalfEven, toIsoDate } from '@datacare/core';
+import { round, roundHalfEven, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 
 const NN = (c: string): string => `coalesce(NULLIF(${c}::text,'')::numeric,0)`;
@@ -26,6 +26,32 @@ export async function itemDayRate(
       itCode,
     );
     return { rate: roundHalfEven(Number(rows[0]?.rate ?? 0) / 10, 0) };
+  });
+}
+
+/**
+ * TodayFineRate (NextDm TR_SALE_ORD.cs:4505-4595): the fine gold rate for a gram (FINE_GL_RATE / 10) and the fine silver
+ * rate for a gram (FINE_SL_RATE / 1000) of the last day on or before the date, 2 decimals; 0 without one.
+ */
+export async function fineRatesOn(
+  prisma: any,
+  scope: { tenantId: string; coCode: string; lcCode: string },
+  date: string,
+): Promise<{ gold: number; silver: number }> {
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const rows: Array<{ gold: unknown; silver: unknown }> = await tx.$queryRawUnsafe(
+      `SELECT ${NN('"FINE_GL_RATE"')} AS gold,${NN('"FINE_SL_RATE"')} AS silver FROM "RATE_MAST"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "VCH_DATE"::date<=$4::date AND "SR_NO"=1
+        ORDER BY "VCH_DATE" DESC LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      date,
+    );
+    return {
+      gold: round(Number(rows[0]?.gold ?? 0) / 10, 2),
+      silver: round(Number(rows[0]?.silver ?? 0) / 1000, 2),
+    };
   });
 }
 

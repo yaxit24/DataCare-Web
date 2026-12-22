@@ -183,6 +183,20 @@ export function registerSaleVoucherRoutes(
       });
     },
   );
+  // The Sales Order totals grid's Cheque / Card account help: the same groups as Hallmark Sale's (NextDm
+  // TR_SALE_ORD.cs:10930-10966, 02 22 03 23 and 19 22 23), under the order's own right.
+  app.get('/sales-orders/settlement-accounts', auth as any, async (req, reply) => {
+    const q = (req.query as { kind?: string; q?: string; limit?: string }) ?? {};
+    return run(reply, 200, () =>
+      hallmarkSettlementAccounts(
+        prisma,
+        scopeOf(req),
+        settlementKind(q.kind),
+        String(q.q ?? '').slice(0, 50),
+        Number(q.limit ?? 20),
+      ),
+    );
+  });
   // TR_SALE.cs:20562-20590 "A" (Approval Help): the open APR ISU vouchers of the session location.
   app.get('/sales/approval-help', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;

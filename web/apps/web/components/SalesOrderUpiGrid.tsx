@@ -11,16 +11,39 @@ export function SalesOrderUpiGrid({
   rows,
   onChange,
   disabled,
+  types,
 }: {
   rows: UpiRow[];
   onChange: (update: (rows: UpiRow[]) => UpiRow[]) => void;
   disabled?: boolean;
+  /** The UPI types used before, listed in the type cell (:3898). */
+  types: readonly string[];
 }) {
+  /** Ctrl+D or the row's button (:3749-3764). */
+  const remove = (key: string) => {
+    if (!window.confirm('This Row Record will Removed permantley ?')) return;
+    onChange((current) => current.filter((row) => row.key !== key));
+    window.alert('Please Save This Voucher Then Effect....');
+  };
+  /** Enter on an amount goes to the next row, a new one after the last (:3925-3942). */
+  const nextRow = (index: number) => {
+    if (index === rows.length - 1) onChange((current) => [...current, blankUpiRow()]);
+    setTimeout(() =>
+      document
+        .querySelector<HTMLInputElement>(`input[aria-label="UPI AcCode line ${index + 2}"]`)
+        ?.focus(),
+    );
+  };
   const set = (key: string, patch: Partial<UpiRow>) =>
     onChange((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   return (
     <fieldset style={{ marginTop: 8 }}>
       <legend>UPI</legend>
+      <datalist id="sales-order-upi-types">
+        {types.map((type) => (
+          <option key={type} value={type} />
+        ))}
+      </datalist>
       {rows.length > 0 && (
         <table>
           <thead>
@@ -36,7 +59,14 @@ export function SalesOrderUpiGrid({
           </thead>
           <tbody>
             {rows.map((row, index) => (
-              <tr key={row.key}>
+              <tr
+                key={row.key}
+                onKeyDown={(event) => {
+                  if (!event.ctrlKey || event.key.toLowerCase() !== 'd') return;
+                  event.preventDefault();
+                  remove(row.key);
+                }}
+              >
                 <td>{index + 1}</td>
                 <td>
                   <LookupPicker
@@ -61,6 +91,7 @@ export function SalesOrderUpiGrid({
                 <td>
                   <input
                     aria-label={`UPI Type line ${index + 1}`}
+                    list="sales-order-upi-types"
                     value={row.upiType}
                     maxLength={25}
                     disabled={disabled}
@@ -83,6 +114,11 @@ export function SalesOrderUpiGrid({
                     value={row.amount}
                     disabled={disabled}
                     onChange={(e) => set(row.key, { amount: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault();
+                      if (Number(row.amount)) nextRow(index);
+                    }}
                     style={{ width: 100, textAlign: 'right' }}
                   />
                 </td>
@@ -92,7 +128,7 @@ export function SalesOrderUpiGrid({
                     className="danger"
                     aria-label={`Remove UPI line ${index + 1}`}
                     disabled={disabled}
-                    onClick={() => onChange((current) => current.filter((r) => r.key !== row.key))}
+                    onClick={() => remove(row.key)}
                   >
                     ×
                   </button>

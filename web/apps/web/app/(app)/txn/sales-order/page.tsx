@@ -36,7 +36,7 @@ import { SalesOrderOldMetalGrid } from '../../../../components/SalesOrderOldMeta
 import { oldMetalGridTotals, type OldMetalRow } from '../../../../lib/salesOrderOldMetal';
 import { OrderImagePanel } from '../../../../components/OrderImagePanel';
 import { useLinkedOldPurchase } from '../../../../components/LinkedOldPurchaseModal';
-import { SalesOrderTotals } from '../../../../components/SalesOrderTotals';
+import { SalesOrderTotals, focusSave } from '../../../../components/SalesOrderTotals';
 import {
   newRowDefaults,
   hiddenOrderColumns,
@@ -64,6 +64,10 @@ import {
 } from '../../../../lib/salesOrderRowCalc';
 import { orderDayRate } from '../../../../lib/orderDayRate';
 import { PartyBalance } from '../../../../components/PartyBalance';
+import {
+  SalesOrderHeaderField,
+  isSalesOrderHeaderField,
+} from '../../../../components/SalesOrderHeaderField';
 import { SavedOverForm } from '../../../../components/SavedOverForm';
 import { usePrintGate } from '../../../../lib/formRights';
 import type { SaleTagScanCells } from '../../../../lib/saleTagScan';
@@ -118,6 +122,7 @@ export default function SalesOrderPage() {
     /** COL_MAST SALE_ORDER and TAG_IDTL: captions and hidden columns of the two grids. */
     columns: OrderColumn[];
     stoneColumns: OrderColumn[];
+    upiTypes: string[];
   } | null>(null);
   const entryDefaultsRef = useRef(entryDefaults);
   entryDefaultsRef.current = entryDefaults;
@@ -305,9 +310,9 @@ export default function SalesOrderPage() {
   );
   const linkedRef = useRef(linked);
   linkedRef.current = linked;
-  /** The settlement amounts of the order details that join the advance in Tot Adv Amt (:11368). */
   /** An order saved with old-metal amounts and no linked purchase left keeps them (salesOrderLinkedPurchase.ts). */
   const savedMetalKept = !!selected && !selected.original.linkedOldPurchases?.length;
+  /** The settlement amounts of the order details that join the advance in Tot Adv Amt (:11368). */
   const otherAdvance = (() => {
     const metal = oldMetalRows.length ? oldMetalGridTotals(oldMetalRows) : null;
     const amount = (key: string) => Number(header[key]) || 0;
@@ -339,6 +344,10 @@ export default function SalesOrderPage() {
       )?.focus();
     headerDirty.current.add('mobile');
     setHeader((current) => ({ ...current, mobile: String(row.AC_MOBILE ?? '').trim() }));
+  };
+  const setHeaderField = (key: string, value: string) => {
+    headerDirty.current.add(key);
+    setHeader((current) => ({ ...current, [key]: value }));
   };
   const focusLabour = (index: number) => {
     const row = rowsRef.current[index];
@@ -540,6 +549,7 @@ export default function SalesOrderPage() {
         labourType?: string;
         columns?: unknown;
         stoneColumns?: unknown;
+        upiTypes?: string[];
       }>(`/sales-orders/configuration?${scopeQuery}`)
         .then((configuration) => {
           if (cancelled || request !== policyRequest.current || scopeRef.current !== scopeQuery)
@@ -550,6 +560,7 @@ export default function SalesOrderPage() {
             labourType: String(configuration.labourType ?? ''),
             columns: parseOrderColumns(configuration.columns),
             stoneColumns: parseOrderColumns(configuration.stoneColumns),
+            upiTypes: configuration.upiTypes ?? [],
           };
           entryDefaultsRef.current = defaults;
           setEntryDefaults(defaults);
@@ -1033,54 +1044,74 @@ export default function SalesOrderPage() {
                           </span>
                         )}
                       </label>
-                      <input
-                        id={`sales-header-${key}`}
-                        value={
-                          key === 'upiAmount' && upiRows.length
-                            ? String(upiTotal(upiRows) || '')
-                            : oldMetalRows.length && key in oldMetalTotalFields
-                              ? String(
-                                  oldMetalGridTotals(oldMetalRows)[
-                                    oldMetalTotalFields[key as keyof typeof oldMetalTotalFields]
-                                  ] || '',
-                                )
-                              : (header[key] ?? '')
-                        }
-                        readOnly={readonlyHeaderFields.has(key)}
-                        style={
-                          readonlyHeaderFields.has(key)
-                            ? {
-                                backgroundColor: '#eef2f6',
-                                color: '#374151',
-                                borderStyle: 'dashed',
-                                cursor: 'default',
-                              }
-                            : undefined
-                        }
-                        aria-description={
-                          key === 'netAmount'
-                            ? 'Saved calculated amount; update the item values to change the order.'
-                            : key === 'upiAmount'
-                              ? 'Total of the UPI rows below'
-                              : key in oldMetalTotalFields
-                                ? 'Total of the old metal rows below'
-                                : readonlyHeaderFields.has(key)
-                                  ? 'Saved value; settlement workflow is not available here'
-                                  : undefined
-                        }
-                        onChange={(e) => {
-                          headerDirty.current.add(key);
-                          setHeader((h) => ({ ...h, [key]: e.target.value }));
-                        }}
-                      />
+                      {isSalesOrderHeaderField(key) ? (
+                        <SalesOrderHeaderField
+                          id={`sales-header-${key}`}
+                          field={key}
+                          label={label}
+                          value={String(header[key] ?? '')}
+                          coYear={scope.coYear}
+                          onChange={(value) => setHeaderField(key, value)}
+                        />
+                      ) : (
+                        <input
+                          id={`sales-header-${key}`}
+                          value={
+                            key === 'upiAmount' && upiRows.length
+                              ? String(upiTotal(upiRows) || '')
+                              : oldMetalRows.length && key in oldMetalTotalFields
+                                ? String(
+                                    oldMetalGridTotals(oldMetalRows)[
+                                      oldMetalTotalFields[key as keyof typeof oldMetalTotalFields]
+                                    ] || '',
+                                  )
+                                : (header[key] ?? '')
+                          }
+                          readOnly={readonlyHeaderFields.has(key)}
+                          style={
+                            readonlyHeaderFields.has(key)
+                              ? {
+                                  backgroundColor: '#eef2f6',
+                                  color: '#374151',
+                                  borderStyle: 'dashed',
+                                  cursor: 'default',
+                                }
+                              : undefined
+                          }
+                          aria-description={
+                            key === 'netAmount'
+                              ? 'Saved calculated amount; update the item values to change the order.'
+                              : key === 'upiAmount'
+                                ? 'Total of the UPI rows below'
+                                : key in oldMetalTotalFields
+                                  ? 'Total of the old metal rows below'
+                                  : readonlyHeaderFields.has(key)
+                                    ? 'Saved value; settlement workflow is not available here'
+                                    : undefined
+                          }
+                          onChange={(e) => setHeaderField(key, e.target.value)}
+                          onKeyDown={(e) => {
+                            // Enter in the description goes to Save (:10547-10557).
+                            if (key !== 'vchDesc' || e.key !== 'Enter') return;
+                            e.preventDefault();
+                            focusSave(e.currentTarget);
+                          }}
+                        />
+                      )}
                     </div>
                   ))}
               </div>
-              <SalesOrderUpiGrid rows={upiRows} onChange={setUpiRows} disabled={busy} />
+              <SalesOrderUpiGrid
+                rows={upiRows}
+                onChange={setUpiRows}
+                disabled={busy}
+                types={entryDefaults?.upiTypes ?? []}
+              />
               {!taxInvoiceBook && (
                 <SalesOrderOldMetalGrid
                   rows={oldMetalRows}
                   onChange={setOldMetalRows}
+                  vchDate={f.vchDate}
                   disabled={busy}
                 />
               )}
