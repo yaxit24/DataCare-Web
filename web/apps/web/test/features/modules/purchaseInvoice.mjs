@@ -2743,9 +2743,22 @@ export const purchaseInvoice = {
       'wp-t1.tag-cell-and-bar-data',
       'T04',
       'mutation',
-      'B39 + B06: the Tag cell takes a typed number and offers no list of existing tags (TR_PURC.cs:9302-9304, the tag is created by the purchase); the save writes the tag and its BAR_DATA header (:13297-13329)',
+      "B39 + B06: the Tag cell takes a typed number and offers no list of existing tags (TR_PURC.cs:9302-9304, the tag is created by the purchase); the save writes the tag and its BAR_DATA header (:13297-13329), the tag with its item's rate type (:10208, :13010)",
       async (ctx) => {
         const { page } = await ctx.session();
+        // Ten gram: the tag must not say P, per piece, to the form that sells it.
+        const itemRateType = (value) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "ITEM_MAST" SET "RATE_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$3`,
+            ctx.tenantId,
+            value,
+            LINE_G.item,
+          );
+        const [own] = await ctx.rows(
+          `SELECT "RATE_TYPE" rt FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          LINE_G.item,
+        );
+        await itemRateType('1');
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         const tag = cell(page, 0, 2);
@@ -2762,7 +2775,7 @@ export const purchaseInvoice = {
         await tag.fill(tagNo);
         await fillLine(page, 0, LINE_G);
         assert.equal(await cell(page, 0, 1).inputValue(), LINE_G.item, 'the line item is kept');
-        const response = await save(page);
+        const response = await save(page).finally(() => itemRateType(own.rt));
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const bar = await ctx.rows(
@@ -2771,11 +2784,11 @@ export const purchaseInvoice = {
           vchNo,
         );
         const tags = await ctx.rows(
-          `SELECT btrim("TAG_NO"::text) tag FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          `SELECT btrim("TAG_NO"::text) tag,btrim("RATE_TYPE"::text) rt FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
           vchNo,
         );
         assert.deepEqual(bar, [{ stk: '', trfr: 'N', mu: USERS.admin.user }]);
-        assert.deepEqual(tags, [{ tag: tagNo }]);
+        assert.deepEqual(tags, [{ tag: tagNo, rt: '1' }]);
         return {
           observation: `tag cell offered ${offered} rows; voucher ${vchNo} tag ${tagNo}, BAR_DATA ${JSON.stringify(bar)}`,
           expected: { offered: 0, barData: 1, tag: tagNo },
