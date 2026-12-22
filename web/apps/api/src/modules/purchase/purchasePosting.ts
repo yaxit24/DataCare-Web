@@ -12,6 +12,7 @@ import type { ResolvedTaxPolicy } from '../shared/taxPolicy.js';
 import { buildPurchaseRojmel, type PurchaseRojmelOptions } from '../shared/purchaseRojmel.js';
 import { purchaseExpenseSplit } from '../shared/settingsBehavior.js';
 import { rojmelMetalFor } from '../shared/rojmel.js';
+import { purchaseDetailCharges, requirePurchaseTds } from './purchaseDesktopRows.js';
 import { PurchaseValidationError } from './purchaseValidation.js';
 type VoucherKey = {
   CO_CODE: string;
@@ -206,7 +207,7 @@ export function buildPurchaseFineLedger(p: {
   purcAcByItem?: Record<string, string>;
   lines: Array<{
     itCode: string;
-    metal?: 'G' | 'S';
+    metal?: string; // IT_TYPE: G, S or O
     fine: number;
     metalAmount: number;
     otherFineWt?: number;
@@ -272,6 +273,7 @@ export function buildPurchaseFineLedger(p: {
  *   09 slot 1 Dr NET_AMT                                           (:414, ITM_TYPE <> 'A', PURC_WITH_LBR 'Y')
  *   10 slot 1 Dr NET_AMT - (LBR_AMT + OTH_AMT), 11 slot 4 Dr LBR_AMT + OTH_AMT   (:419, :421, PURC_WITH_LBR 'N')
  *   12 D.TAX_AC Dr TAX_AMT (:431), 13 D.TAX_AC Dr TCS_AMT (:434)
+ *   14 party Dr / 15 D.TAX_AC Cr TDS_AMT (:436, :438)
  *   16 00096 Dr HM_AMT (:440), 17 D.TAX_AC Dr HM_TAX_AMT (:442)
  *   18 party Dr / 19 BANK_AC Cr CHQ_AMT   (:444, :446)
  *   20 party Dr / 21 CARD_AC Cr CARD_AMT  (:448, :450)
@@ -290,6 +292,8 @@ export const PURC_LEG = {
   labour: 11,
   tax: 12,
   tcs: 13,
+  tdsParty: 14,
+  tds: 15,
   hallmark: 16,
   hallmarkTax: 17,
   chequeParty: 18,
@@ -339,7 +343,7 @@ export function purchaseSettlementLegs(
     amount: number,
     account: () => string,
   ): void => {
-    if (!(amount > 0)) return;
+    if (amount === 0) return; // any amount but zero, a negative one too (`<> 0`, Ac_Ledr.cs:444-458)
     const ac = account();
     out.push({
       ...base,
@@ -419,6 +423,8 @@ export interface PurchasePostingSettings {
   hmChargeAc?: string;
   /** Writer-only fallback when the supplier master has no name; PR_DATA does not retain it. */
   partyName?: string;
+  /** AC_MAST.AC_NAME, which the metal day-book rows show (Ac_Rojmel.cs:173); a cash bill's typed name differs. */
+  partyMasterName?: string;
   labourAc?: string;
   linePathBook: boolean;
   withLabour: boolean;
@@ -460,7 +466,7 @@ export function purchasePostInput(
   };
   const acCode = text(h.AC_CODE);
   const supplierName = text(h.AC_NAME);
-  const taxable = s.roundBillTotal(num(h.NET_AMT) - num(h.DISC_AMT));
+  const taxable = round2(num(h.NET_AMT) - num(h.DISC_AMT));
   // B207: Purc_Ledr debits the purchase accounts with NET_AMT before the bill discount (Ac_Ledr.cs:410-421) and posts
   // the discount as its own pair against the book's slot 5 (:462-464).
   const discountAmt = round2(num(h.DISC_AMT));
@@ -472,19 +478,19 @@ export function purchasePostInput(
   const tax = num(h.TAX_AMT);
   const rof = num(h.ROF_AMT);
   const gross = taxable + tax + tcs + rof;
-  const billWithTcs = s.roundBillTotal(gross);
+  // Row 5 is rounded after the TDS and TOT_AMT adds it back (TR_PURC.cs:15081, :12594).
+  const tds = num(h.TDS_AMT);
+  const billWithTcs = round2(s.roundBillTotal(round(gross - tds, 4)) + tds);
   // With a discount the debits carry NET_AMT and the credits TOT + DISC, so the residue is measured on that pair.
   const posted = discountAmt ? expenseBase - discountAmt + tax + tcs + rof : gross;
   const residue: DesktopRoundingResidue = {
     amount: billWithTcs === 0 ? 0 : roundHalfEven(posted - billWithTcs, 3),
     bound: 0.5 * 10 ** -s.billTotalDecimals,
   };
-  // PR_DETL.NET_AMT includes commission; the writer's posting net does not. Use component totals,
-  // matching purchaseLineAmounts' two-decimal net, without re-running its rate/labour calculation.
-  const net = (d: Record<string, unknown>) =>
-    round(num(d.ITM_AMT) + num(d.LBR_AMT) + num(d.OTH_AMT), 2);
-  const splits = details.map((d) =>
-    purchaseExpenseSplit(net(d), num(d.LBR_AMT), num(d.OTH_AMT), s.linePathBook || s.withLabour),
+  // The line legs post A.NET_AMT (Ac_Ledr.cs:410), commission or Mrp included (purchaseDetailCharges).
+  const charges = details.map(purchaseDetailCharges);
+  const splits = charges.map((c) =>
+    purchaseExpenseSplit(c.net, c.labour, c.other, s.linePathBook || s.withLabour),
   );
   const labourOther = round2(splits.reduce((n, d) => n + d.labourOther, 0));
   const expenseLegs = s.linePathBook
@@ -568,6 +574,19 @@ export function purchasePostInput(
       SIGN: 'C',
     });
   }
+  // 14 party Dr / 15 the TDS code's TAX_AC Cr TDS_AMT (Ac_Ledr.cs:436-438).
+  if (tds !== 0) {
+    const tdsAc = s.rojmelOptions.tdsAccount ?? '';
+    requirePurchaseTds(tds, text(h.TDS_CODE), tdsAc);
+    const pair = { ...base, LD_CODE: tdsAc, DR_AMT: tds, CR_AMT: 0, SIGN: 'D' };
+    ledger.push(
+      { ...pair, legType: PURC_LEG.tdsParty, AC_CODE: acCode } as LedgerLine,
+      {
+        ...{ ...pair, legType: PURC_LEG.tds, AC_CODE: tdsAc, LD_CODE: acCode },
+        ...{ DR_AMT: 0, CR_AMT: tds, SIGN: 'C' },
+      } as LedgerLine,
+    );
+  }
   assertVoucherBalanced(ledger, residue);
   ledger.push(
     ...purchaseSettlementLegs(
@@ -596,7 +615,7 @@ export function purchasePostInput(
       purcAcByItem: s.purcAcByItem,
       lines: details.map((d) => ({
         itCode: text(d.IT_CODE),
-        metal: text(d.IT_TYPE) as 'G' | 'S',
+        metal: text(d.IT_TYPE),
         fine: num(d.ITM_FINE),
         metalAmount: num(d.ITM_AMT),
         otherFineWt: num(d.ITM_OTH_FINE),
@@ -632,15 +651,24 @@ export function purchasePostInput(
     TAX_CODE: s.taxPolicy.taxCode,
   };
   const interState = text(h.AC_GST_TYPE) === 'I';
+  // Purc_GST has no tax test: a bill with a net amount gets its rows, with zero tax too, when the tax code has the
+  // component rows the insert joins (Ac_Tax.cs:122-126, C.SR_NO 1 / 2 / 3). The installer's code 00 has none.
+  const components = s.taxPolicy.components;
+  const joined = interState ? components.has(3) : components.has(1) && components.has(2);
   const taxRows: Record<string, unknown>[] =
-    tax && s.gstRegister !== false
+    (tax || (joined && num(h.NET_AMT) !== 0)) && s.gstRegister !== false
       ? gstTaxRows(taxBase, s.taxPolicy, {
           interState,
           ratePct: num(h.TAX_PRC),
           igst: num(h.IGST_TAX),
           sgst: num(h.SGST_TAX),
           cgst: num(h.CGST_TAX),
-        })
+        }).map((row) =>
+          // Row 1 alone leaves the other amount out of TOT_AMT (:122 against :124, :126).
+          row.SR_NO === 1
+            ? { ...row, TOT_AMT: round2(billWithTcs - num(h.OTH_AMT) - num(h.OTH_TAX_AMT)) }
+            : row,
+        )
       : [];
   if (hmAmt > 0 && hmTax > 0 && s.gstRegister !== false) {
     const cgst = s.roundTaxAmount(hmTax / 2);
@@ -667,12 +695,12 @@ export function purchasePostInput(
       partyName: s.partyName ?? supplierName,
       partyCode: acCode,
       voucherDescription: text(h.VCH_DESC),
-      partyMasterName: supplierName,
+      partyMasterName: s.partyMasterName ?? supplierName,
     },
-    details.map((d) => ({
+    details.map((d, i) => ({
       lineNo: num(d.SR_NO),
       revenueAc: s.purcAcByItem[text(d.IT_CODE)] ?? s.purchaseAc,
-      amount: net(d),
+      amount: charges[i]!.net,
       itemCode: text(d.IT_CODE),
       itemName: s.itemNameByItem[text(d.IT_CODE)] ?? '',
       metal: rojmelMetalFor(text(d.IT_TYPE)),
@@ -689,7 +717,7 @@ export function purchasePostInput(
       labourRate: num(d.LBR_RATE),
       labourAmount: num(d.LBR_AMT),
       otherAmount: num(d.OTH_AMT),
-      netAmount: net(d),
+      netAmount: charges[i]!.net,
     })),
     h,
     s.rojmelOptions,

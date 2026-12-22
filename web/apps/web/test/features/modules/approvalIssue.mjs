@@ -1,4 +1,3 @@
-import { runWithoutCashLimit } from './inventoryFlows.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -1460,6 +1459,3 @@ async function ensureViewerRight(ctx) {
     USERS.printViewer.user,
   );
 }
-
-// The test customer's earlier cash is over the limit by now, and Sales refuses its next bill (TR_SALE.cs:14811-14822).
-runWithoutCashLimit(approvalIssue.cases, ['approval-issue.downstream-sale']);

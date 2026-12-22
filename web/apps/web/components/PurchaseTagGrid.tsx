@@ -1,6 +1,6 @@
 'use client';
 
-import type { Dispatch, SetStateAction } from 'react';
+import type { Dispatch, KeyboardEvent, SetStateAction } from 'react';
 import { dotNetRoundDouble, round } from '@datacare/core';
 import { get } from '../lib/api';
 import { useGridKeyboard } from './GridKeyboard';
@@ -41,6 +41,10 @@ export interface PurchaseTagRow {
   mrp: string;
   image: string;
   krCode: string;
+  /** The item's RATE_TYPE, once the row's item was read. */
+  rateType?: string;
+  /** The item code whose defaults the row has. */
+  itemFor?: string;
 }
 
 const n = (v: string) => Number(v || 0) || 0;
@@ -196,6 +200,7 @@ export function PurchaseTagGrid({
   lineItem,
   defaultLType,
   onEscape,
+  vchDate,
 }: {
   rows: PurchaseTagRow[];
   setRows: Dispatch<SetStateAction<PurchaseTagRow[]>>;
@@ -205,6 +210,8 @@ export function PurchaseTagGrid({
   lineItem: (line: number) => string;
   defaultLType: string;
   onEscape: () => void;
+  /** The bill's date, which the item is read at. */
+  vchDate: string;
 }) {
   const set = (i: number, key: keyof PurchaseTagRow, value: string) =>
     setRows((rs) =>
@@ -246,6 +253,30 @@ export function PurchaseTagGrid({
       // The number is given at save when the preview cannot be read (purchaseTagGrid.ts numbers a blank TagNo).
     }
   }
+  /** A new row takes the item's labour rate into an empty LbrRate, and LType P for a per-piece item (:10215-10240). */
+  async function takeItem(i: number) {
+    const row = rows[i];
+    const itCode = row?.itCode.trim() ?? '';
+    if (!row || !itCode || row.itemFor === itCode) return;
+    try {
+      const { item } = await get<{ item: { rateType: string; labourRate: number } | null }>(
+        `/purchases/item-info?date=${encodeURIComponent(vchDate)}&itCode=${encodeURIComponent(itCode)}`,
+      );
+      if (!item) return;
+      setRows((rs) =>
+        rs.map((r, j) => {
+          if (j !== i || r.itCode.trim() !== itCode) return r;
+          const next = { ...r, rateType: item.rateType, itemFor: itCode };
+          if (r.vchSrno) return next;
+          if (item.rateType === 'P' && i === rs.length - 1) next.lType = 'P';
+          if (item.labourRate && !n(r.lbrRate)) next.lbrRate = String(item.labourRate);
+          return next;
+        }),
+      );
+    } catch {
+      // The operator types the cells.
+    }
+  }
   const handleKey = useGridKeyboard({
     rowCount: rows.length,
     onAppendRow: () => setRows((rs) => [...rs, blankTagRow(currentLine, defaultLType, rs.at(-1))]),
@@ -257,9 +288,38 @@ export function PurchaseTagGrid({
     },
     onEscape,
   });
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    const input = event.target as HTMLElement;
+    const row = input.closest('tr');
+    const i = row?.parentElement ? Array.from(row.parentElement.children).indexOf(row) : -1;
+    // GrWt cannot be passed at zero unless the item is per piece (TR_PURC.cs:10338-10343).
+    if (
+      event.key === 'Enter' &&
+      input.getAttribute('data-cell') === 'grossWt' &&
+      rows[i]?.itCode.trim() &&
+      !n(rows[i]!.grossWt) &&
+      rows[i]!.rateType !== 'P'
+    ) {
+      event.preventDefault();
+      return;
+    }
+    handleKey(event);
+  }
+  /** MSG_TOT (TR_PURC.cs:8680-8727), of the rows with an item. */
+  const typed = rows.filter((r) => r.itCode.trim());
+  const sum = (of: (r: PurchaseTagRow) => number, digits: number) => {
+    const total = round(
+      typed.reduce((t, r) => t + of(r), 0),
+      digits,
+    );
+    return <td className="num">{total ? total.toFixed(digits) : ''}</td>;
+  };
   const box = (i: number, key: keyof PurchaseTagRow, label: string, width: number, num = false) => (
     <input
       aria-label={`Tag ${label} row ${i + 1}`}
+      data-cell={key}
+      // The number comes from NewTagNo and is not typed (TR_PURC.cs:8885-8898).
+      readOnly={key === 'tagNo'}
       style={{ width, textAlign: num ? 'right' : undefined }}
       value={String(rows[i]![key] ?? '')}
       onChange={(e) => set(i, key, e.target.value)}
@@ -270,7 +330,7 @@ export function PurchaseTagGrid({
       <h3 style={{ margin: '0 0 4px' }}>Tags</h3>
       {/* U02: MSG_PR (TR_PURC.cs:4586, 1156x85) scrolls in its own box. */}
       <div className="desk-items short">
-        <table className="grid" data-testid="purchase-tag-grid" onKeyDown={handleKey}>
+        <table className="grid" data-testid="purchase-tag-grid" onKeyDown={onKeyDown}>
           <thead>
             <tr>
               <th className="num">Sr</th>
@@ -298,7 +358,12 @@ export function PurchaseTagGrid({
             {rows.map((r, i) => (
               <tr key={i} title={lineItem(r.line) ? `Item line ${r.line + 1}` : undefined}>
                 <td className="num">{i + 1}</td>
-                <td onBlur={() => void fillTagNo(i)}>
+                <td
+                  onBlur={() => {
+                    void fillTagNo(i);
+                    void takeItem(i);
+                  }}
+                >
                   <ItemPicker
                     ariaLabel={`Tag ItCode row ${i + 1}`}
                     value={r.itCode}
@@ -357,6 +422,21 @@ export function PurchaseTagGrid({
               </tr>
             ))}
           </tbody>
+          <tfoot>
+            <tr data-testid="purchase-tag-totals">
+              <th colSpan={7}>Total</th>
+              {sum((r) => n(r.pcs), 0)}
+              {sum((r) => n(r.grossWt), 3)}
+              {sum((r) => n(r.lessWt), 3)}
+              {sum(tagNet, 3)}
+              <td colSpan={3} />
+              {sum(tagLabour, 2)}
+              {sum((r) => n(r.otherAmount), 2)}
+              {sum((r) => n(r.cost), 2)}
+              {sum((r) => n(r.mrp), 2)}
+              <td colSpan={2} />
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>

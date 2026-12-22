@@ -121,8 +121,13 @@ export function salesInvoiceLinkedOldCases(h) {
   const dialog = (page) => page.getByRole('dialog', { name: 'Old Gold purchase' });
   const roField = (page, label) => dialog(page).getByLabel(`Old Gold ${label}`, { exact: true });
   /** The purchase grid row (U220, B260): 0 item, 1 tag, 2 WthStk, 3 pcs, 4 gross, 5 oth wt, 6 net, 7 touch, 8 west %, 9 rate. */
+  // The item cell also holds the item's name, typed over as mSG_PR column 2 (TR_PURC.cs:6596-6599): input 1.
   const purchaseCell = (page, column) =>
-    dialog(page).locator('table.grid tbody tr').first().locator('input').nth(column);
+    dialog(page)
+      .locator('table.grid tbody tr')
+      .first()
+      .locator('input')
+      .nth(column === 0 ? 0 : column + 1);
   async function enterOldGold(page, rate = '5000') {
     await purchaseCell(page, 0).fill(ITEMS.gold.code);
     await purchaseCell(page, 0).press('Escape'); // closes the item list, not the dialog

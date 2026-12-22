@@ -14,7 +14,6 @@ import {
   returnTag,
   withoutCashLimit,
   sellTag,
-  runWithoutCashLimit,
 } from './inventoryFlows.mjs';
 
 /**
@@ -353,11 +352,3 @@ huidJourneyCases.push({
   id: 'huid-report.drill.target-form-per-main-book',
   source: 'RP_HUID.cs:2274-2359 OPSTK, SALES and PURCHASE source-voucher dispatch',
 });
-
-// The test customer's earlier cash is over the limit by now, and Sales refuses its next bill (TR_SALE.cs:14811-14822).
-runWithoutCashLimit(huidJourneyCases, [
-  'huid-report.journey.stage-2-sale-out-and-stock',
-  'huid-report.journey.stage-3-return-views-agree',
-  'huid-report.drill.double-click-opens-source-voucher',
-  'huid-report.drill.target-form-per-main-book',
-]);

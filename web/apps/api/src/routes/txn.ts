@@ -4004,6 +4004,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         coYear: s.coYear,
         acCode: qy.acCode == null ? undefined : String(qy.acCode),
         itType: qy.itType == null ? undefined : String(qy.itType),
+        acGroups: qy.acGroups ? String(qy.acGroups).split(',').filter(Boolean) : undefined,
         help: qy.help === 'Y',
         // B142: `form=sale` is TR_SALE's party help (PanNo, no loans-and-advances group outside Standard).
         form: qy.form == null ? undefined : String(qy.form),

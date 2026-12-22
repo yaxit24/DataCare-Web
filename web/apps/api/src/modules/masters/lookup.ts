@@ -158,6 +158,8 @@ export function lookupRowLimit(limit: unknown, max = 50, fallback = 20): number 
 }
 
 export interface LookupOptions {
+  /** Account groups (AC_GR) a box is limited to: the Cheque and Card rows of a purchase (TR_PURC.cs:14748-14784). */
+  acGroups?: readonly string[];
   lcCode?: string;
   coYear?: string;
   acCode?: string;
@@ -622,7 +624,7 @@ export async function lookup(
   const s = SOURCES[entity];
   if (!s) return [];
   const help = options.help === true;
-  if (help && (entity === 'accounts' || entity === 'customers'))
+  if (help && (entity === 'accounts' || entity === 'customers') && !options.acGroups?.length)
     return withTxBudget(prisma, tenantId, 'read', (tx: any) =>
       partyHelpTx(tx, coCode, text(options.lcCode), {
         form: options.form,
@@ -634,7 +636,9 @@ export async function lookup(
       itemHelpTx(tx, coCode, text(options.itType), options.form),
     );
   const n = help ? 'ALL' : (lookupRowLimit(limit) ?? 'ALL');
-  const order = (help ? (s.help ?? [s.code]) : [s.code]).map(q).join(',');
+  const order = (help ? (s.help ?? [options.acGroups?.length ? s.name : s.code]) : [s.code])
+    .map(q)
+    .join(',');
   const t = `%${(term || '').trim()}%`;
   const cols = [s.code, s.name, ...(s.extra ?? [])].filter((c, i, a) => a.indexOf(c) === i);
   const sel = cols.map((c) => `${q(c)}`).join(',');
@@ -666,6 +670,10 @@ export async function lookup(
     }
     if (entity === 'items' && options.form === 'sale')
       typeClause += `"BULK_SALE" IS DISTINCT FROM 'N' AND `;
+    if (options.acGroups?.length && s.table === 'AC_MAST') {
+      params.push([...options.acGroups]);
+      typeClause += `btrim("AC_GR"::text)=ANY($${params.length}::text[]) AND `;
+    }
     const typed = text(term);
     const exact = !help && typed !== '';
     if (exact) params.push(typed);

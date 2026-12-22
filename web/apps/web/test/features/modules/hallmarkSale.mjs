@@ -381,29 +381,30 @@ export const hallmarkSale = {
       'T06',
       'refusal',
       'TR_SALE.cs:14978-14988 (shared writer): cash on a party above CO_SET.CASH_LIMIT (200,000 here) refuses the save with the desktop text; the cash party 00045 is exempt',
-      async (ctx) => withCashLimit(ctx, 200000, async () => {
-        const party = await ensureParty(ctx, { code: 'E2EHML', name: 'E2E HALLMARK CASH LIMIT' });
-        const page = await newBill(ctx, undefined, party.code);
-        await label(page, 'Cash Amt').fill('200001');
-        const before = await saleCount(ctx);
-        const response = await save(page);
-        assert.equal(response.status(), 400, await response.text());
-        // No earlier cash on this party: 0 + 200,001 > 200,000.
-        const text =
-          'Cash Recieved Limit Amount = 200000 \r\nOld Ledr Value Is 0 \r\nAnd Total Cash Amount Is 200001 You Can Not Receive More Then Cash Limit ...';
-        assert.equal((await response.json()).message, text);
-        await page
-          .locator('.msg.err')
-          .filter({ hasText: 'Cash Recieved Limit Amount = 200000' })
-          .waitFor();
-        const after = await saleCount(ctx);
-        assert.equal(after, before);
-        return {
-          observation: `400 "${text.replace(/\r\n/g, ' ')}"; SL_DATA ${before} -> ${after}`,
-          expected: 'the desktop cash-limit text and nothing written',
-          database: { before, after },
-        };
-      }),
+      async (ctx) =>
+        withCashLimit(ctx, 200000, async () => {
+          const party = await ensureParty(ctx, { code: 'E2EHML', name: 'E2E HALLMARK CASH LIMIT' });
+          const page = await newBill(ctx, undefined, party.code);
+          await label(page, 'Cash Amt').fill('200001');
+          const before = await saleCount(ctx);
+          const response = await save(page);
+          assert.equal(response.status(), 400, await response.text());
+          // No earlier cash on this party: 0 + 200,001 > 200,000.
+          const text =
+            'Cash Recieved Limit Amount = 200000 \r\nOld Ledr Value Is 0 \r\nAnd Total Cash Amount Is 200001 You Can Not Receive More Then Cash Limit ...';
+          assert.equal((await response.json()).message, text);
+          await page
+            .locator('.msg.err')
+            .filter({ hasText: 'Cash Recieved Limit Amount = 200000' })
+            .waitFor();
+          const after = await saleCount(ctx);
+          assert.equal(after, before);
+          return {
+            observation: `400 "${text.replace(/\r\n/g, ' ')}"; SL_DATA ${before} -> ${after}`,
+            expected: 'the desktop cash-limit text and nothing written',
+            database: { before, after },
+          };
+        }),
     ),
     C(
       'settlement.cheque-card-upi-kasar-saved',
@@ -603,7 +604,11 @@ export const hallmarkSale = {
           const dialog = page.getByRole('dialog', { name: 'Old Gold purchase' });
           await dialog.waitFor();
           const cell = (column) =>
-            dialog.locator('table.grid tbody tr').first().locator('input').nth(column);
+            dialog
+              .locator('table.grid tbody tr')
+              .first()
+              .locator('input')
+              .nth(column === 0 ? 0 : column + 1); // input 1 is the item's name (TR_PURC.cs:6596-6599)
           await cell(0).fill(ITEMS.gold.code);
           await cell(0).press('Escape');
           for (const [column, value] of [
@@ -660,7 +665,11 @@ export const hallmarkSale = {
             const page = await newBill(ctx);
             const dialog = page.getByRole('dialog', { name: 'Old Silver purchase' });
             const cell = (column) =>
-              dialog.locator('table.grid tbody tr').first().locator('input').nth(column);
+              dialog
+                .locator('table.grid tbody tr')
+                .first()
+                .locator('input')
+                .nth(column === 0 ? 0 : column + 1); // input 1 is the item's name (TR_PURC.cs:6596-6599)
             await page.getByRole('button', { name: 'Old Silver purchase…', exact: true }).click();
             await dialog.waitFor();
             await cell(0).fill(ITEMS.silver.code);

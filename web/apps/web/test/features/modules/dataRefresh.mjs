@@ -2482,7 +2482,9 @@ export const dataRefresh = {
       async (ctx) => {
         // TR_SALE_ORD.cs:8967-8974 refuses an order once the party's cash passes CO_SET.CASH_LIMIT, and the shard's
         // earlier modules take a lot of cash from the fixture party. The case checks the postings, not the limit.
-        const result = await withoutCashLimit(ctx, () => accountFamilyLifecycle(ctx, 'sales-order'));
+        const result = await withoutCashLimit(ctx, () =>
+          accountFamilyLifecycle(ctx, 'sales-order'),
+        );
         return {
           observation: `Sales Order SOR/${result.vchNo}: preview detected the damaged cash leg; Apply was unavailable and direct apply refused`,
           expected: result.first.diffs,
