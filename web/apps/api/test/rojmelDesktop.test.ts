@@ -1,7 +1,7 @@
 /**
  * The sale and purchase day books against Ac_Rojmel.cs (Sales_Rojmel :41-106, Purc_Rojmel :115-177) and the
- * row codes the oracle replay measured on desktop data; every value below is synthetic. LEDR_KEY codes are the
- * DATA's numbering (rojmel.ts ROJMEL_ROW_TYPE, purchaseRojmel.ts PURCHASE_ROJMEL_TYPE), not the source's.
+ * row codes of the current source (rojmel.ts ROJMEL_ROW_TYPE, purchaseRojmel.ts PURCHASE_ROJMEL_TYPE; B255, SAL-608),
+ * not those of the older build's data; every value below is synthetic.
  */
 import { describe, expect, it } from 'vitest';
 import { buildSaleRojmel, type RojmelContext } from '../src/modules/shared/rojmel.js';
@@ -41,20 +41,20 @@ describe('sale day book (Sales_Rojmel)', () => {
       settlements: [{ kind: 'advance', account: '00020', amount: 2000 }],
     });
     expect(rows.map((r) => [type(r), r.AC_CODE, r.LD_CODE, r.AC_NAME])).toEqual([
-      ['01', '00004', 'C00001', 'TEST CUSTOMER'],
-      ['02', 'C00001', '00003', 'TEST CUSTOMER'], // :52 B.AC_CODE slot 1, not the item's 00004
-      ['04', '00085', 'C00001', ''], // :56 tax row has no name
-      ['14', '00020', 'C00001', 'OADJ - TEST CUSTOMER'], // :96
+      ['02', '00004', 'C00001', 'TEST CUSTOMER'],
+      ['03', 'C00001', '00003', 'TEST CUSTOMER'], // :52 B.AC_CODE slot 1, not the item's 00004
+      ['05', '00085', 'C00001', ''], // :56 tax row has no name
+      ['19', '00020', 'C00001', 'OADJ - TEST CUSTOMER'], // :96
     ]);
   });
 
-  it('writes a negative outstanding as the data type 03, credited absolutely (a sale with a negative outstanding)', () => {
+  it('writes a negative outstanding with its own code 04 (:54), credited absolutely (a sale with a negative outstanding)', () => {
     const [, party] = buildSaleRojmel(ctx, [saleLine], {
       partyAmount: -500,
       partyAccount: '00003',
     });
     expect(party).toMatchObject({ CR_AMT: 500, DR_AMT: 0, AC_CODE: 'C00001', LD_CODE: '00003' });
-    expect(type(party!)).toBe('03');
+    expect(type(party!)).toBe('04');
     expect(party!.LEDR_KEY).toHaveLength(23);
   });
 
@@ -86,18 +86,18 @@ describe('sale day book (Sales_Rojmel)', () => {
       },
     );
     expect(rows.slice(1).map((r) => [type(r), r.AC_CODE, r.LD_CODE, r.AC_NAME])).toEqual([
-      ['02', 'C00001', '00003', 'TEST CUSTOMER'],
-      ['04', '00085', 'C00001', ''],
-      ['11', 'B00001', 'C00001', ''],
-      ['12', 'CARDAC', 'C00001', ''],
-      ['18', 'C00001', 'CARDAC', ''], // :104 names the party in AC_CODE, the card account as contra
-      ['19', 'UPIAC', 'C00001', ''],
-      ['15', 'DISCAC', 'C00001', 'DISC - TEST CUSTOMER'],
-      ['13', '00057', 'C00001', 'KSR - TEST CUSTOMER'],
+      ['03', 'C00001', '00003', 'TEST CUSTOMER'],
+      ['05', '00085', 'C00001', ''],
+      ['16', 'B00001', 'C00001', ''],
+      ['17', 'CARDAC', 'C00001', ''],
+      ['23', 'C00001', 'CARDAC', ''], // :104 names the party in AC_CODE, the card account as contra
+      ['24', 'UPIAC', 'C00001', ''],
+      ['20', 'DISCAC', 'C00001', 'DISC - TEST CUSTOMER'],
+      ['18', '00057', 'C00001', 'KSR - TEST CUSTOMER'],
       ['22', 'C00001', 'ROUND', 'ROF - TEST CUSTOMER'],
-      ['16', '00011', 'C00001', 'OLD PURC - MASTER NAME'], // :100 E.AC_NAME
+      ['21', '00011', 'C00001', 'OLD PURC - MASTER NAME'], // :100 E.AC_NAME
     ]);
-    expect(rows[6]!.LEDR_KEY).toBe('01002024-20259010000719         2');
+    expect(rows[6]!.LEDR_KEY).toBe('01002024-20259010000724         2');
     // Money rows carry VCH_DESC; the old-metal row its SL_PR_DETL.IT_DESC; the item row the item name.
     expect(rows.map((r) => r.IT_DESC)).toEqual([
       'TEST ITEM',

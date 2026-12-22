@@ -6,10 +6,13 @@
  * screens only offer that answer (lib/voucherNoBox: it never replaces a typed number), but a fill that lands before a
  * screen without that rule, or between Playwright's select and its typing, could lose its text ("0000200001" for 00001).
  * Use it whenever a Load, Enter or save follows: retry until the box reads back the number.
+ *
+ * The Sales box is read-only until a double click (SAL-404, TR_SALE.cs:4814, :14678, :16834), as an operator does it.
  */
 export async function fillVoucherNo(page, vchNo, label = 'Voucher No') {
   const box = page.getByLabel(label, { exact: true });
   for (let i = 0; i < 20; i++) {
+    if (await box.evaluate((el) => el.readOnly)) await box.dblclick();
     await box.fill(vchNo);
     await page.waitForTimeout(100);
     if ((await box.inputValue()) === vchNo) return;

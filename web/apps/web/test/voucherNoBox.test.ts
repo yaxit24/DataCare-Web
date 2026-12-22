@@ -124,7 +124,11 @@ describe('Voucher No box: the late next number (lib/voucherNoBox)', () => {
     expect(hook).toContain('`${savedVchNo}:${reads}`');
     expect(hook).toContain('setVoucherLookup((current) => box.offer(current, nextNo))');
     const sales = read('app/(app)/txn/sales/page.tsx');
-    expect(sales).toContain('onChange={(e) => next.type(e.target.value)}');
+    // The box is SaleVoucherNo (SAL-404); it hands every typed number to the same hook.
+    expect(sales).toContain('onType: next.type');
+    expect(read('app/(app)/txn/sales/SaleVoucherNo.tsx')).toContain(
+      'onChange={(e) => onType(e.target.value)}',
+    );
     expect(sales).toContain("next.reset(loadedVchNo ? '' : nextNo)");
     // Tag Split's late listing answer, as Tag Cancel's, leaves a typed or opened number alone.
     for (const path of ['components/TagSplitForm.tsx', 'components/TagCancelForm.tsx'])
