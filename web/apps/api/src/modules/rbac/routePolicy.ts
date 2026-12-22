@@ -411,6 +411,8 @@ route('Purchase/Purchase Return', [
   'DELETE /purchase-returns/:vchNo',
   'GET /purchase-returns/:vchNo/print',
   'GET /purchase-returns/entry-helps',
+  'GET /purchase-returns/purchase-bills',
+  'GET /purchase-returns/item-stock',
 ]);
 route('Purchase/Fine Settlement', [
   'POST /fine-sale',

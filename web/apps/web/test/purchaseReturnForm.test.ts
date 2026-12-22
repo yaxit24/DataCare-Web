@@ -1,23 +1,34 @@
-import { resolveRoundingPolicy } from '@datacare/core';
 import { describe, expect, it } from 'vitest';
 import {
   blank,
   changedLineFields,
+  discountOfLabour,
+  gridTotals,
+  isSavedLine,
+  leaveCell,
   lineCommand,
-  lineFromPurchase,
   lineFromView,
-  linePreview,
-  setLineCell,
+  linesFromPurchase,
+  pickItem,
+  pickTag,
+  skippedRows,
   tagPickLabour,
-  updateLine,
+  typeCell,
+  type Line,
+  type TextKey,
 } from '../lib/purchaseReturnForm';
 
-const policy = resolveRoundingPolicy({
-  TAX_ROF: '2',
-  LBR_ROF: '2',
-  PR_RATE_ROF: '2',
-  TOT_AMT_ROF: '2',
-});
+/** Lite TR_KR_ISU.cs line numbers; the figures are worked by hand from its CommPassTotal (:3850-4075). */
+const settings = { itemRateDecimals: 2, labourRateFromNet: false };
+/** Type a value one key at a time, then leave the cell, as the operator does. */
+const type = (line: Line, key: TextKey, value: string): Line => {
+  let next = typeCell(line, key, '', settings);
+  for (let i = 1; i <= value.length; i++) next = typeCell(next, key, value.slice(0, i), settings);
+  return leaveCell(next, settings);
+};
+const typeAll = (line: Line, cells: Array<[TextKey, string]>): Line =>
+  cells.reduce((next, [key, value]) => type(next, key, value), line);
+const GOLD = { code: 'GOLD', name: 'GOLD ORNAMENT', IT_TYPE: 'G', RATE_TYPE: 'G' };
 
 /**
  * A line of `GET /purchase-returns/:vchNo` for a per-gram tagged line and an untagged line with the return-only
@@ -41,10 +52,9 @@ const taggedView = {
   silverFineWt: 0,
   rate: 1500,
   metalAmount: 6000,
-  labourType: 'per_gram',
+  labourType: 'N',
   labourPct: 0,
   labourRate: 40,
-  labourFixed: 200,
   labourAmount: 200,
   otherAmount: 0,
   netAmount: 6200,
@@ -92,8 +102,8 @@ describe('purchase return form: reopen and save', () => {
     expect(lineCommand(line)).toEqual(kept);
   });
 
-  it('keeps the fields the grid never shows (metal code, rate type, other amount, return columns)', () => {
-    const command = lineCommand(lineFromView(untaggedView));
+  it('keeps the fields the grid never shows, and a stored blank code stays blank', () => {
+    const command = lineCommand(lineFromView({ ...untaggedView, rateType: '', labourType: 'G' }));
     expect(command).toMatchObject({
       otherAmount: 25,
       lotNo: 'LT1',
@@ -101,196 +111,262 @@ describe('purchase return form: reopen and save', () => {
       prCode: 'PC',
       fineWt: 2,
       metalAmount: 3800,
+      metal: '',
+      rateType: '',
+      labourType: 'G',
     });
-    // A blank tag is omitted so the writer stores the desktop "N"; a blank metal code stays blank.
+    // A blank tag is omitted so the writer stores the desktop "N".
     expect(command).not.toHaveProperty('tagNo');
-    expect(command).not.toHaveProperty('metal');
   });
 
-  it('a changed net weight drops the loaded fine, metal and per-gram labour so the server derives them', () => {
-    const line = setLineCell(lineFromView(taggedView), 'netWt', '6');
-    expect(line.fineWt).toBe('');
-    expect(line.metalAmount).toBe('');
-    const command = lineCommand(line);
-    expect(command.netWt).toBe(6);
-    expect(command).not.toHaveProperty('fineWt');
-    expect(command).not.toHaveProperty('metalAmount');
-    expect(command).not.toHaveProperty('labourAmount');
-    expect(command).toMatchObject({ labourType: 'per_gram', labourRate: 40, tagNo: 'TGR1' });
-    // 6 x 80 / 100 = 4.8 fine, x 1500 = 7200 metal, 6 x 40 = 240 labour.
-    expect(linePreview(line, policy, true)).toEqual({
-      fine: 4.8,
-      metal: 7200,
-      labour: 240,
-      net: 7440,
+  it('PRT-205, 207: a stored G line shows its L Rate and is sent back with its type', () => {
+    const line = lineFromView({
+      ...taggedView,
+      labourType: 'G',
+      labourRate: 100,
+      labourAmount: 520,
     });
-  });
-
-  it('matches the G198 whole-rupee Purchase Return fixture without a 2dp intermediate', () => {
-    const line = updateLine(blank(), {
-      itCode: 'GLD22',
-      pcs: '1',
-      grossWt: '10.25',
-      netWt: '10',
-      touch: '91.6',
-      rate: '6123.45',
-      making: '237.5',
+    expect(line).toMatchObject({ lType: 'G', making: '100.00', labourAmount: '520.00' });
+    expect(lineCommand(line)).toMatchObject({
+      labourType: 'G',
+      labourRate: 100,
+      labourAmount: 520,
     });
-    expect(linePreview(line, policy, true)).toEqual({
-      fine: 9.16,
-      metal: 56091,
-      labour: 2375,
-      net: 58466,
+    // PRT-208: a new rate charges on gross again, 5.2 x 110 = 572.
+    expect(type(line, 'making', '110').labourAmount).toBe('572.00');
+  });
+
+  it('PRT-083, 094: a changed gross moves net, fine and labour and keeps the item amount', () => {
+    const line = type(lineFromView(taggedView), 'grossWt', '6');
+    // net 6, fine 6 x 80% = 4.8, labour 6 x 40 = 240; ItAmt stays 6,000 until the rate is typed.
+    expect(line).toMatchObject({
+      netWt: '6.000',
+      fineWt: '4.800',
+      metalAmount: '6000.00',
+      labourAmount: '240.00',
+      netAmount: '6240.00',
     });
-  });
-
-  it('a changed rate drops only the metal amount', () => {
-    const line = setLineCell(lineFromView(taggedView), 'rate', '1600');
-    expect(line.fineWt).toBe('4');
-    expect(line.metalAmount).toBe('');
-    const command = lineCommand(line);
-    expect(command).toMatchObject({ rate: 1600, fineWt: 4, labourAmount: 200 });
-    expect(command).not.toHaveProperty('metalAmount');
-    expect(linePreview(line, policy, true)).toEqual({
-      fine: 4,
-      metal: 6400,
-      labour: 200,
-      net: 6600,
+    expect(lineCommand(line)).toMatchObject({
+      grossWt: 6,
+      netWt: 6,
+      fineWt: 4.8,
+      metalAmount: 6000,
+      labourAmount: 240,
+      tagNo: 'TGR1',
+      vchSrno: 1,
     });
+    expect(type(line, 'rate', '1600').metalAmount).toBe('7680.00');
   });
 
-  it('a typed fine override is sent and re-derives the metal amount', () => {
-    const line = setLineCell(lineFromView(taggedView), 'fineWt', '4.5');
-    const command = lineCommand(line);
-    expect(command.fineWt).toBe(4.5);
-    expect(command).not.toHaveProperty('metalAmount');
-    expect(linePreview(line, policy, true).metal).toBe(6750);
-  });
-
-  it('clearing the making rate removes per-gram labour, changing it re-derives labour', () => {
-    const cleared = lineCommand(setLineCell(lineFromView(taggedView), 'making', ''));
-    expect(cleared).not.toHaveProperty('labourType');
-    expect(cleared).not.toHaveProperty('labourRate');
-    expect(cleared).not.toHaveProperty('labourAmount');
-    const changed = lineCommand(setLineCell(lineFromView(taggedView), 'making', '50'));
-    expect(changed).toMatchObject({ labourType: 'per_gram', labourRate: 50 });
-    expect(changed).not.toHaveProperty('labourAmount');
-  });
-
-  it('keeps a labour amount with no derivable basis when weights change', () => {
-    const view = { ...untaggedView, labourType: undefined, labourAmount: 75 };
-    const command = lineCommand(setLineCell(lineFromView(view), 'netWt', '3'));
-    expect(command.labourAmount).toBe(75);
+  it('clearing a cell sends a zero, not the loaded figure and not a value for the server to work out', () => {
+    const cleared = type(type(lineFromView(taggedView), 'making', ''), 'labourAmount', '');
+    expect(lineCommand(cleared)).toMatchObject({ labourRate: 0, labourAmount: 0 });
   });
 
   it('a different tag drops the loaded tag serial', () => {
-    const command = lineCommand(setLineCell(lineFromView(taggedView), 'tagNo', 'TGR2'));
+    const command = lineCommand(type(lineFromView(taggedView), 'tagNo', 'TGR2'));
     expect(command.tagNo).toBe('TGR2');
     expect(command).not.toHaveProperty('vchSrno');
-  });
-
-  it('a tag pick on a loaded line blanks the invalidated loaded cells but keeps a typed override', () => {
-    const picked = updateLine(lineFromView(taggedView), { tagNo: 'TGR2', netWt: '6', fineWt: '5' });
-    expect(picked.fineWt).toBe('5');
-    expect(picked.metalAmount).toBe('');
   });
 });
 
 describe('purchase return form: new lines', () => {
-  it('omits blank cells and sends per-gram making as labour', () => {
-    const line = {
-      ...blank(),
-      itCode: 'GOLD',
-      netWt: '2',
-      touch: '91.6',
-      rate: '6000',
-      making: '300',
-      designNo: 'D1',
-      bagWt: '0.5',
-    };
-    expect(lineCommand(line)).toEqual({
-      itCode: 'GOLD',
-      tagNo: undefined,
-      vchSrno: undefined,
-      pcs: 1,
-      grossWt: 0,
-      netWt: 2,
-      touch: 91.6,
-      rate: 6000,
-      labourType: 'per_gram',
-      labourRate: 300,
-      designNo: 'D1',
-      bagWt: 0.5,
+  it('matches the G198 whole-rupee fixture and sends every cell as it stands', () => {
+    const line = typeAll(pickItem(blank(), GOLD), [
+      ['pcs', '1'],
+      ['grossWt', '10.25'],
+      ['netWt', '10'],
+      ['touch', '91.6'],
+      ['rate', '6123.45'],
+      ['lType', 'N'],
+      ['making', '237.5'],
+    ]);
+    // fine 9.16; 9.16 x 6,123.45 = 56,090.802 -> 56,091; 10 x 237.5 = 2,375.
+    expect(line).toMatchObject({
+      fineWt: '9.160',
+      metalAmount: '56091.00',
+      labourAmount: '2375.00',
+      netAmount: '58466.00',
     });
-    // fine 2 x 91.6 / 100 = 1.832, metal 1.832 x 6000 = 10992, labour 2 x 300 = 600.
-    expect(linePreview(line, policy, true)).toEqual({
-      fine: 1.832,
-      metal: 10992,
-      labour: 600,
-      net: 11592,
+    expect(lineCommand(line)).toMatchObject({
+      itCode: 'GOLD',
+      itDesc: 'GOLD ORNAMENT',
+      metal: 'G',
+      rateType: 'G',
+      pcs: 1,
+      grossWt: 10.25,
+      netWt: 10,
+      fineWt: 9.16,
+      rate: 6123.45,
+      metalAmount: 56091,
+      labourType: 'N',
+      labourRate: 237.5,
+      labourAmount: 2375,
     });
   });
 
-  it('imports an original purchase line as a new line with its tag instance', () => {
-    const line = lineFromPurchase({
-      itCode: 'GOLD',
-      tagNo: 'TGR1',
-      vchSrno: 1,
-      pcs: 1,
-      grossWt: 5.2,
-      netWt: 5,
-      touch: 80,
-      rate: 1500,
-      labourType: 'per_gram',
-      labourRate: 40,
-    });
-    expect(line.loaded).toBeUndefined();
-    expect(lineCommand(line)).toMatchObject({
-      tagNo: 'TGR1',
-      vchSrno: 1,
-      netWt: 5,
-      labourType: 'per_gram',
-      labourRate: 40,
-    });
+  it('PRT-080 to 082: the item rate type prices the row', () => {
+    const priced = (RATE_TYPE: string, rate: string) =>
+      typeAll(pickItem(blank(), { ...GOLD, RATE_TYPE }), [
+        ['pcs', '2'],
+        ['grossWt', '100'],
+        ['touch', '90'],
+        ['rate', rate],
+      ]).metalAmount;
+    expect(priced('P', '150')).toBe('300.00');
+    expect(priced('1', '800')).toBe('7200.00');
+    expect(priced('K', '80000')).toBe('7200.00');
+    expect(priced('G', '80')).toBe('7200.00');
+  });
+
+  it('an item code that was never resolved leaves the amount to the writer', () => {
+    const line = typeAll({ ...blank(), itCode: 'SILV' }, [
+      ['grossWt', '100'],
+      ['rate', '80000'],
+    ]);
+    const command = lineCommand(line);
+    expect(command).not.toHaveProperty('metalAmount');
+    expect(command).not.toHaveProperty('rateType');
+  });
+
+  it('PRT-050, 143: a row starts without pieces; a row with labour alone is kept, one with pieces alone is told', () => {
+    expect(blank().pcs).toBe('');
+    const labourOnly = type(pickItem(blank(), GOLD), 'labourAmount', '500');
+    const piecesOnly = type(pickItem(blank(), GOLD), 'pcs', '3');
+    expect(isSavedLine(labourOnly)).toBe(true);
+    expect(isSavedLine(piecesOnly)).toBe(false);
+    expect(skippedRows([labourOnly, piecesOnly, blank()])).toEqual([2]);
   });
 });
 
-describe('B218 (review M1): a tag picked on Purchase Rtn carries its karigar columns (TR_KR_ISU.cs:3418-3431)', () => {
-  // A tag with gross 10.5, KR net 10, KR touch 92, KR fine 9.2, L Type G, KR_LBR_RATE 100, KR_LBR_AMT 1050, KR_OTH_AMT 25.
-  const picked = updateLine(blank(), {
+describe('purchase return form: import (PRT-096 to 103)', () => {
+  const bill = (patch: Record<string, unknown> = {}) => ({
     itCode: 'GOLD',
-    tagNo: 'ORG4',
+    itDesc: 'GOLD ORNAMENT',
+    tagNo: 'TGR1',
     vchSrno: 1,
-    pcs: '1',
-    grossWt: '10.5',
-    netWt: '10',
-    touch: '92',
-    fineWt: '9.2',
-    otherAmount: '25',
+    pcs: 1,
+    grossWt: 10.5,
+    netWt: 10,
+    touch: 92,
+    fineWt: 9.2,
+    rate: 6000,
+    rateType: 'G',
+    metal: 'G',
+    metalAmount: 60000,
     lType: 'G',
-    making: '100',
-    labourAmount: '1050',
-    rate: '6000',
+    labourRate: 100,
+    labourAmount: 1050,
+    otherAmount: 25,
+    bagWt: 0.75,
+    designNo: 'D1',
+    mrp: 999,
+    ...patch,
   });
-  it('sends the tag L Type code with its rate and amounts, not the web per-gram mode', () => {
-    expect(lineCommand(picked)).toMatchObject({
-      labourType: 'G',
-      labourRate: 100,
-      labourAmount: 1050,
-      otherAmount: 25,
-      fineWt: 9.2,
-      netWt: 10,
-      touch: 92,
+  it('copies the original figures, with Oth = gross - net and no design', () => {
+    const [first, second] = linesFromPurchase([bill(), bill({ tagNo: 'TGR2' })], settings);
+    expect(second).toMatchObject({
+      tagNo: 'TGR2',
+      lessWt: '0.500',
+      fineWt: '9.200',
+      metalAmount: '60000.00',
+      lType: 'G',
+      making: '100.00',
+      labourAmount: '1050.00',
+      otherAmount: '25.00',
+      netAmount: '61075.00',
+      bagWt: '0.750',
+      rateType: 'G',
+      designNo: '',
     });
-    expect(lineCommand(picked)).not.toHaveProperty('lType');
+    // The first row is the one the cursor is on, so the form calculates it: 9.2 x 6,000 = 55,200.
+    expect(first).toMatchObject({ metalAmount: '55200.00', netAmount: '56275.00' });
   });
-  it('previews the stored L Amt, and a G line with no stored amount charges on gross', () => {
-    expect(linePreview(picked, policy, true)).toMatchObject({ fine: 9.2, labour: 1050 });
-    const derived = updateLine(picked, { labourAmount: '' });
-    // 10.5 x 100 = 1,050 on gross; metal 9.2 x 6000 = 55,200.
-    expect(linePreview(derived, policy, true)).toMatchObject({ labour: 1050, metal: 55200 });
-    const onNet = updateLine(derived, { lType: 'N' });
-    expect(linePreview(onNet, policy, true).labour).toBe(1000);
+  it('leaves out lines without a net weight', () => {
+    expect(linesFromPurchase([bill({ netWt: 0 })], settings)).toEqual([]);
+  });
+});
+
+describe('a tag picked on Purchase Rtn (TR_KR_ISU.cs:3405-3465)', () => {
+  const tag = {
+    code: 'ORG4',
+    VCH_SRNO: 1,
+    IT_CODE: 'GOLD',
+    IT_NAME: 'GOLD ORNAMENT',
+    IT_TYPE: 'G',
+    RATE_TYPE: '1',
+    ITM_PCS: 1,
+    ITM_GWT: 10.5,
+    KR_OTH_WT: 0.5,
+    KR_NET_WT: 10,
+    ITM_GHT_WT: 0.2,
+    KR_TOUCH: 92,
+    KR_WEST_PRC: 0,
+    KR_FINE: 9.25,
+    KR_OTH_AMT: 25,
+    LBR_TYPE: 'G',
+    KR_LBR_RATE: 100,
+    KR_LBR_AMT: 1050,
+    ITM_MRP: 0,
+    KR_COST: 0,
+    ITM_AMT: 5000,
+    DESIGN_IMG_ID: 'IMG7',
+  };
+  it('PRT-040 to 043: takes the amount, ghat, rate type and design image of the tag', () => {
+    const line = pickTag(blank(), tag, settings);
+    expect(line).toMatchObject({
+      ghtWt: '0.200',
+      fineWt: '9.250',
+      metalAmount: '5000.00',
+      labourAmount: '1050.00',
+      netAmount: '6075.00',
+      rate: '',
+      rateType: '1',
+    });
+    expect(lineCommand(line)).toMatchObject({
+      vchSrno: 1,
+      rateType: '1',
+      designImgId: 'IMG7',
+      fineWt: 9.25,
+      metalAmount: 5000,
+      rate: 0,
+    });
+    expect(pickTag(blank(), { ...tag, ITM_MRP: 9000 }, settings).metalAmount).toBe('9000.00');
+    expect(pickTag(blank(), { ...tag, ITM_MRP: 9000, KR_COST: 7000 }, settings).metalAmount).toBe(
+      '7000.00',
+    );
+  });
+  it('PRT-078, 094: a new touch moves the fine, a new L Rate the labour', () => {
+    const line = pickTag(blank(), tag, settings);
+    // (10 + 0.2) x 91% = 9.282; gross 10.5 x 120 = 1,260.
+    expect(type(line, 'touch', '91').fineWt).toBe('9.282');
+    expect(type(line, 'making', '120').labourAmount).toBe('1260.00');
+  });
+});
+
+describe('purchase return form: totals', () => {
+  it('PRT-068, 109: the total row, the unpriced fine and the discount on labour', () => {
+    const priced = typeAll(pickItem(blank(), GOLD), [
+      ['grossWt', '10'],
+      ['rate', '6000'],
+      ['lType', 'N'],
+      ['making', '101'],
+    ]);
+    const fineOnly = typeAll(pickItem(blank(), { ...GOLD, IT_TYPE: 'S' }), [
+      ['grossWt', '50'],
+      ['touch', '90'],
+    ]);
+    const totals = gridTotals([priced, fineOnly]);
+    expect(totals).toMatchObject({
+      grossWt: 60,
+      fineWt: 55,
+      metalAmount: 60000,
+      labourAmount: 1010,
+      netAmount: 61010,
+      unpricedGold: 0,
+      unpricedSilver: 45,
+    });
+    expect(discountOfLabour(totals.labourAmount, 5)).toBe('50.50');
   });
 });
 
@@ -299,14 +375,14 @@ describe('B232: the tag pick labour (TR_KR_ISU.cs:3430-3431, :3457-3458)', () =>
   // LBR_TYPE G, LBR_RATE 100, LBR_AMT 550 for 5.5 g; the return row shows LRate 100.00.
   it('takes LBR_RATE / LBR_AMT when the tag has no karigar labour', () => {
     expect(tagPickLabour({ LBR_RATE: 100, LBR_AMT: 550, KR_LBR_RATE: 0, KR_LBR_AMT: 0 })).toEqual({
-      making: '100',
-      labourAmount: '550',
+      making: '100.00',
+      labourAmount: '550.00',
     });
   });
   it('keeps KR_LBR_RATE / KR_LBR_AMT when the tag has them (opening and karigar tags)', () => {
     expect(
       tagPickLabour({ LBR_RATE: 100, LBR_AMT: 550, KR_LBR_RATE: 40, KR_LBR_AMT: 180 }),
-    ).toEqual({ making: '40', labourAmount: '180' });
+    ).toEqual({ making: '40.00', labourAmount: '180.00' });
   });
   it('leaves the cells blank for a tag with no labour at all', () => {
     expect(tagPickLabour({ LBR_RATE: 0, LBR_AMT: 0, KR_LBR_RATE: 0 })).toEqual({

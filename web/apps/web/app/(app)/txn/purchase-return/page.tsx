@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { del, get, getDownload, post, put, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
 import {
@@ -13,62 +13,92 @@ import {
   EmployeeField,
   NarrationField,
   proposedTaxRow,
-  TaxCodeField,
   useProposedEmployee,
   useTaxCodes,
 } from '../../../../components/PurchaseVoucherHelps';
 import { UserRequestDialog } from '../../../../components/PurchaseUserRequest';
 import { userRequestOffered } from '../../../../lib/userRequestGate';
 import { LookupPicker } from '../../../../components/LookupPicker';
-import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
 import { VoucherList } from '../../../../components/VoucherList';
 import { EntityImagePanel } from '../../../../components/EntityImagePanel';
-import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import {
-  ExtendedBodyCells,
-  ExtendedHeaderCells,
-  GridModeToggle,
-} from '../../../../components/ExtendedGrid';
+  PurchaseReturnGrid,
+  type ReturnColumnSetup,
+} from '../../../../components/PurchaseReturnGrid';
+import {
+  blankReturnTotals,
+  PurchaseReturnTotals,
+  returnDiscount,
+  returnOutstanding,
+  type ReturnAccountOption,
+  type ReturnTotals,
+} from '../../../../components/PurchaseReturnTotals';
+import {
+  PurchaseBillHelp,
+  ReturnBalances,
+  ReturnItemStock,
+  type ReturnPurchaseBill,
+} from '../../../../components/PurchaseReturnHeader';
+import { ContraStepButtons } from '../../../../components/ContraStepButtons';
+import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import {
   blank,
   cell,
-  extendedLineFields,
+  gridTotals,
+  isSavedLine,
   lineCommand,
-  lineFromPurchase,
   lineFromView,
-  linePreview,
-  setLineCell,
-  tagPickLabour,
-  updateLine,
+  linesFromPurchase,
+  skippedRows,
   type Line,
 } from '../../../../lib/purchaseReturnForm';
+import { useVoucherDelete } from '../../../../lib/cashBankDelete';
+import { renumberNotice } from '../../../../lib/voucherRenumber';
 import { todayLocal } from '../../../../lib/localDate';
 import { billTotals, purchaseReturnRoundingPolicy } from '@datacare/core';
-import { useVoucherZoom } from '../../../../lib/voucherZoom';
+import { closeZoomed, openedByZoom } from '../../../../lib/voucherZoom';
 import { ActionBar } from '../../../../components/ActionBar';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useRouter } from 'next/navigation';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 
-const n = (v: string) => Number(v || 0);
-const r2 = (x: number) => Math.round((x + 1e-9) * 100) / 100;
+const n = (v: string) => Number(v) || 0;
 const today = () => todayLocal();
 const failure = (e: unknown, fallback: string) =>
   e instanceof ApiError ? e.body?.message || e.body?.error || e.message : fallback;
 
-/** Books a purchase return can come from: TR_PURC and TR_PURC_HM purchase books. */
-const ORIGINAL_PURCHASE_BOOKS = ['PURCHASE', 'TAG PURCHASE'];
+/** The Purc Bill help lists the books whose MAIN_BOOK is PURCHASE and no other (TR_KR_ISU.cs:6779). */
+const ORIGINAL_PURCHASE_BOOKS = ['PURCHASE'];
+/** The walk-in party, whose name and address are typed on the bill (:6582-6679). */
+const WALK_IN = '00050';
+const FORM = 'Purchase/Purchase Return';
+const blankAddress = () => ({ add1: '', add2: '', add3: '', city: '', mobile: '' });
+const noFacts = () => ({ lockDate: '', userDelete: false, hiddenNo: '', vchTime: '', vchDate: '' });
+interface ReturnHelps {
+  columns: ReturnColumnSetup[];
+  chequeAccounts: ReturnAccountOption[];
+  cardAccounts: ReturnAccountOption[];
+  duplicatePrint: boolean;
+  rowChange: boolean;
+}
 /** B101: a new return proposes tax only on a tax-invoice book (TR_KR_ISU.cs:4563-4577, proposedTaxRow). */
 /** TR_KR_ISU.cs:5371, :5388, :6910. */
 const DELETE_QUESTION = 'Are You Sure To Delete This Voucher now?';
 const DELETE_DONE = 'Delete Success.';
 const IMPORT_QUESTION = 'All Item In This Voucher Import?';
 
+const weekday = (iso: string): string =>
+  /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    ? new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
+        weekday: 'long',
+        timeZone: 'UTC',
+      })
+    : '';
+
 export default function PurchaseReturnPage() {
   const router = useRouter();
-  // G11: per-gram labour is on (net + ghat) unless the company sets LBR_WITH_GHT='N' (blank default Y).
   const companySettings = useCompanySettings();
-  const labourWithGhat = companyFlag(companySettings, 'LBR_WITH_GHT', 'Y');
   const { coYear, lcCode } = useBusinessScope();
   const roundingPolicy = useRoundingPolicy();
   const [coBook, setCoBook] = useState('');
@@ -80,8 +110,6 @@ export default function PurchaseReturnPage() {
   // N245 (D5): the version the loaded voucher was read with; an edit and a delete send it back.
   const [loadedVersion, setLoadedVersion] = useState('');
   const [vchDate, setVchDate] = useState(today);
-  // Header fields the screen does not show but must send back unchanged on an edit.
-  const [taxCode, setTaxCode] = useState('');
   // The original purchase this return reverses (Purc Bill, an optional help). B218: a tagged return may name none;
   // the writer then takes the tag from stock, otherwise from that voucher's own lines (resolvePurchaseReturnTags).
   const [origBook, setOrigBook] = useState('');
@@ -90,34 +118,45 @@ export default function PurchaseReturnPage() {
   const [acCode, setAcCode] = useState('');
   const [acName, setAcName] = useState('');
   const [billNo, setBillNo] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [address, setAddress] = useState(blankAddress);
   // B247: no tax until the book is known: TR_KR_ISU fills the tax row (code 10) only on a 'T' book (TR_KR_ISU.cs:4505-4521);
   // any other book keeps it blank, so a return there totals its taxable amount.
-  const [taxRatePct, setTaxRatePct] = useState('0');
-  const [discountAmount, setDiscountAmount] = useState('');
+  const [totals, setTotals] = useState<ReturnTotals>(blankReturnTotals);
   const [interState, setInterState] = useState(false);
   const [lines, setLines] = useState<Line[]>([blank()]);
   const [fullGrid, setFullGrid] = useState(false);
-  // Desktop grids are keyboard-driven: arrows move between cells, Enter advances and
-  // appends a row at the end, Ctrl/Cmd+D removes one (TR_SALE.cs:12250-12320).
-  const handleGridKey = useGridKeyboard({
-    rowCount: lines.length,
-    onAppendRow: () => setLines((rows) => [...rows, blank()]),
-    onRemoveRow: (row) => {
-      setLines((rows) =>
-        rows.length === 1 ? [blank()] : rows.filter((_, index) => index !== row),
-      );
-      return true;
-    },
-    onEscape: () => {},
-  });
+  const settings = useMemo(
+    () => ({
+      itemRateDecimals: roundingPolicy.itemRateDecimals,
+      labourRateFromNet: companyFlag(companySettings, 'LBR_RATE_GEN', 'N'),
+    }),
+    [roundingPolicy.itemRateDecimals, companySettings],
+  );
+  // What the loaded voucher's delete, hidden number and opening balance need (DISPLAY_DATA).
+  const [facts, setFacts] = useState(noFacts);
+  const [showHidden, setShowHidden] = useState(false);
+  const [helps, setHelps] = useState<ReturnHelps | null>(null);
+  const [bills, setBills] = useState<ReturnPurchaseBill[] | null>(null);
+  const [printMenu, setPrintMenu] = useState('');
+  const [opened] = useState(openedByZoom);
+  useEffect(() => {
+    let live = true;
+    get<ReturnHelps>('/purchase-returns/entry-helps')
+      .then((answer) => live && setHelps(answer))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   // The desktop's image buttons act on the CURRENT grid row, so the row that last held focus
   // owns the photograph. It persists after blur so clicking the panel does not clear it.
   const [imageRow, setImageRow] = useState(0);
-  const [tender, setTender] = useState<Tender>({});
   const [result, setResult] = useState<any>(null);
   const [err, setErr] = useState('');
   const [printDoc, setPrintDoc] = useState(''); // B122: the saved return's print (BtnPrint_Click)
-  const printGate = usePrintGate('Purchase/Purchase Return', setErr); // TR_KR_ISU BtnPrint_Click
+  const printGate = usePrintGate(FORM, setErr); // TR_KR_ISU BtnPrint_Click
+  const deleting = useVoucherDelete(FORM, '/purchase-returns', coBook);
   const [busy, setBusy] = useState(false);
   // G05: tEmpCode (TR_KR_ISU.cs:4580-4584, :5112) and U14: tVchDesc with its F1 list (:5113, :6029-6060).
   const [empCode, setEmpCode] = useState('');
@@ -136,14 +175,14 @@ export default function PurchaseReturnPage() {
   function proposeTax(book: string) {
     const row = booksRef.current.find((b) => b.CO_BOOK === book);
     const proposed = proposedTaxRow(row?.BOOK_TYPE, book, taxCodesRef.current);
-    setTaxCode(proposed.code);
-    setTaxRatePct(proposed.pct);
+    setTotals((t) => ({ ...t, taxCode: proposed.code, taxRatePct: proposed.pct }));
   }
   useEffect(() => {
     if (!loadedVchNo && taxCodes.length && coBook) proposeTax(coBook);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taxCodes]);
-  const dateRef = useRef<HTMLInputElement>(null);
+  const numberRef = useRef<HTMLInputElement>(null);
+  const origVchRef = useRef<HTMLInputElement>(null);
   const billNoRef = useRef<HTMLInputElement>(null);
   const supplierWrap = useRef<HTMLDivElement>(null);
 
@@ -160,7 +199,7 @@ export default function PurchaseReturnPage() {
 
   // U14: F1 on the date of an opened voucher sends a user request (TR_KR_ISU.cs:5750-5757).
   useEffect(() => {
-    const input = dateRef.current;
+    const input = numberKeys.dateRef.current;
     if (!input || !loadedVchNo || !requestOffered) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'F1') return;
@@ -170,28 +209,24 @@ export default function PurchaseReturnPage() {
     };
     input.addEventListener('keydown', onKey);
     return () => input.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadedVchNo, requestOffered]);
 
-  const setLine = (i: number, k: Parameters<typeof setLineCell>[1], v: string) =>
-    setLines((ls) => ls.map((l, j) => (j === i ? setLineCell(l, k, v) : l)));
   const scopeQuery = () =>
     `coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&lcCode=${encodeURIComponent(lcCode)}`;
 
-  const returnRoundingPolicy = purchaseReturnRoundingPolicy(roundingPolicy);
-  const previews = lines.map((line) => linePreview(line, roundingPolicy, labourWithGhat));
-  const lineNet = previews.reduce((s, p) => s + p.net, 0);
-  const previewTotals = billTotals(
+  const grid = gridTotals(lines);
+  const discountAmount = returnDiscount(totals, grid.labourAmount);
+  const bill = billTotals(
     {
-      lineNetTotal: lineNet,
+      lineNetTotal: grid.netAmount,
       discountAmount: n(discountAmount),
-      taxRatePct: n(taxRatePct),
+      taxRatePct: n(totals.taxRatePct),
       interState,
+      exactTaxable: true, // the tax is on net less discount as it stands (TR_KR_ISU.cs:6456)
     },
-    returnRoundingPolicy,
+    purchaseReturnRoundingPolicy(roundingPolicy),
   );
-  const taxable = previewTotals.taxable;
-  const taxPrev = previewTotals.tax;
-  const totalPrev = previewTotals.total;
 
   // B38: Voucher No holds the book's next number as its value, on open and after every save (CLEAR_DATA, TR_KR_ISU.cs).
   const next = useSaleNextNumber(coBook, loadedVchNo, savedVchNo, setVoucherLookup, 'PR_DATA');
@@ -207,12 +242,15 @@ export default function PurchaseReturnPage() {
     setAcCode('');
     setAcName('');
     setBillNo('');
+    setBankName('');
+    setAddress(blankAddress());
+    setTotals(blankReturnTotals());
     proposeTax(coBook);
-    setDiscountAmount('');
+    setFacts(noFacts());
+    setShowHidden(false);
     setInterState(false);
     setLines([blank()]);
     setImageRow(0);
-    setTender({});
     setResult(null);
     setPrintDoc('');
     setErr('');
@@ -223,20 +261,13 @@ export default function PurchaseReturnPage() {
     setFreshKey((k) => k + 1);
   }
 
-  useVoucherZoom({
-    ready: !!coBook,
-    book: coBook,
-    setBook: setCoBook,
-    load: (vchNo) => loadReturn(vchNo),
-  });
-
   /** Hydrate every field the API returns, so an unchanged save writes the same rows. */
-  async function loadReturn(requested = voucherLookup) {
+  async function loadReturn(requested = voucherLookup, byKey = false): Promise<boolean> {
     if (!coBook || !requested.trim()) {
       setErr('select the return book and enter a voucher number first');
-      return;
+      return false;
     }
-    if (next.isNext(requested.trim())) return; // Load on the book's next number is the new entry (B38)
+    if (next.isNext(requested.trim())) return true; // Load on the book's next number is the new entry (B38)
     setErr('');
     setBusy(true);
     try {
@@ -248,40 +279,84 @@ export default function PurchaseReturnPage() {
       setVoucherLookup(String(view.voucherNo));
       setResult(null);
       setVchDate(String(view.vchDate));
-      setTaxCode(String(view.taxCode ?? ''));
       setOrigBook(String(view.origBook ?? ''));
       setOrigYear(String(view.origYear ?? '') || coYear);
       setOrigVchNo(String(view.origVchNo ?? ''));
       setAcCode(String(view.acCode ?? ''));
       setAcName(String(view.acName ?? ''));
       setBillNo(String(view.billNo ?? ''));
-      setTaxRatePct(cell(view.taxRatePct) || '0');
-      setDiscountAmount(cell(view.discountAmount));
+      setBankName(String(view.bankName ?? ''));
+      setAddress({
+        add1: String(view.add1 ?? ''),
+        add2: String(view.add2 ?? ''),
+        add3: String(view.add3 ?? ''),
+        city: String(view.city ?? ''),
+        mobile: String(view.mobile ?? ''),
+      });
+      setTotals({
+        discountPct: cell(view.discountPct),
+        discountAmount: cell(view.discountAmount),
+        taxCode: String(view.taxCode ?? ''),
+        taxRatePct: cell(view.taxRatePct) || '0',
+        roundOff: cell(view.roundOff),
+        chequeAc: String(view.bankAc ?? ''),
+        chequeNo: String(view.chequeNo ?? ''),
+        chequeAmt: cell(view.chequeAmt),
+        cardAc: String(view.cardAc ?? ''),
+        cardAmt: cell(view.cardAmt),
+        cashAmt: cell(view.cashAmt),
+        kasar: cell(view.kasar),
+      });
+      setFacts({
+        lockDate: String(view.lockDate ?? ''),
+        userDelete: view.userDelete === true,
+        hiddenNo: String(view.hiddenVoucherNo ?? ''),
+        vchTime: String(view.vchTime ?? ''),
+        vchDate: String(view.vchDate ?? ''),
+      });
       setInterState(!!view.interState);
       setEmpCode(String(view.empCode ?? ''));
       setEmpName('');
       setVchDesc(String(view.vchDesc ?? ''));
-      setTender({
-        cashAmt: cell(view.cashAmt),
-        chequeAmt: cell(view.chequeAmt),
-        cardAmt: cell(view.cardAmt),
-        kasar: cell(view.kasar),
-        bankAc: String(view.bankAc ?? ''),
-      });
       const loaded: Line[] = (view.lines ?? []).map((line: Record<string, unknown>) =>
         lineFromView(line),
       );
       setLines(loaded.length ? loaded : [blank()]);
       setImageRow(0);
+      return true;
     } catch (e) {
-      setErr(failure(e, 'load failed'));
+      const said = failure(e, 'load failed');
+      // DISPLAY_DATA finds no such voucher: the cursor goes to the date for a new entry (:4838-4843).
+      if (byKey && /purchase return not found/.test(String(said))) {
+        if (loadedVchNo) newReturn();
+        return true;
+      }
+      setErr(said);
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
+  // tVchNo_KeyDown (:5637-5756): Enter opens the number, F1 lists, Up and Down step, as the "<" and ">" buttons do.
+  const numberKeys = useVoucherNumberKeys({
+    table: 'PR_DATA',
+    book: coBook,
+    value: voucherLookup,
+    open: (vchNo) => loadReturn(vchNo, true),
+    fresh: newReturn,
+    zoom: setCoBook,
+  });
+
+  // BtnDelete_Click (:5303-5313): the Lock Date, the delete right, and only then the question.
   async function removeLoadedReturn() {
-    if (!loadedVchNo || !window.confirm(DELETE_QUESTION)) return;
+    if (!loadedVchNo) return;
+    const refused = deleting.refusal(facts);
+    if (refused) {
+      setErr(refused);
+      return;
+    }
+    if (!window.confirm(DELETE_QUESTION)) return;
     setBusy(true);
     setErr('');
     try {
@@ -291,7 +366,7 @@ export default function PurchaseReturnPage() {
       newReturn();
       setNote(DELETE_DONE);
     } catch (e) {
-      setErr(failure(e, 'delete failed'));
+      setErr(deleting.errorText(e));
     } finally {
       setBusy(false);
     }
@@ -300,9 +375,18 @@ export default function PurchaseReturnPage() {
   // Import the original purchase (desktop tConsiNo_KeyDown, TR_KR_ISU.cs:6879-6987): the supplier is taken from it at
   // once (:6903-6909); only after "All Item In This Voucher Import?" is answered Yes are its lines put in the grid
   // with their tag instances (:6910-6981). The tax row is the return book's own, so it is not copied.
+  // A number the help does not know opens it (:6826-6830).
+  async function openBills() {
+    setErr('');
+    try {
+      setBills(await get<ReturnPurchaseBill[]>(`/purchase-returns/purchase-bills?${scopeQuery()}`));
+    } catch (e) {
+      setErr(failure(e, 'purchase list failed'));
+    }
+  }
   async function importPurchase() {
     if (!origBook || !origVchNo.trim()) {
-      setErr('select the original purchase book and voucher first');
+      await openBills();
       return;
     }
     setErr('');
@@ -316,19 +400,19 @@ export default function PurchaseReturnPage() {
       setAcName(String(view.acName ?? ''));
       setInterState(!!view.interState);
       if (!window.confirm(IMPORT_QUESTION)) return;
-      setBillNo(String(view.billNo ?? ''));
-      const imported: Line[] = (view.lines ?? []).map((line: Record<string, unknown>) =>
-        lineFromPurchase(line),
-      );
+      // Ref No stays as typed (:6808-6909).
+      const imported = linesFromPurchase(view.lines ?? [], settings);
       setLines(imported.length ? imported : [blank()]);
     } catch (e) {
-      setErr(failure(e, 'import failed'));
+      const said = failure(e, 'import failed');
+      if (/not found/.test(String(said))) await openBills();
+      else setErr(said);
     } finally {
       setBusy(false);
     }
   }
 
-  async function printSaved(vchNo: string) {
+  async function printSaved(vchNo: string, copies = '') {
     setPrintDoc('');
     if (!printGate.canPrint) {
       setErr('You Have No Print Rights.....');
@@ -336,7 +420,7 @@ export default function PurchaseReturnPage() {
     }
     try {
       const { blob } = await getDownload(
-        `/purchase-returns/${encodeURIComponent(vchNo)}/print?${scopeQuery()}&format=html`,
+        `/purchase-returns/${encodeURIComponent(vchNo)}/print?${scopeQuery()}&format=html${copies ? `&copies=${copies}` : ''}`,
       );
       setPrintDoc(await blob.text());
     } catch {
@@ -346,7 +430,11 @@ export default function PurchaseReturnPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const shownNo = voucherLookup;
+    // :5090: a row without an item, or without a net weight and an amount, is not written; the screen says which.
+    const skipped = skippedRows(lines);
     setErr('');
+    setNote('');
     setResult(null);
     setBusy(true);
     try {
@@ -360,20 +448,22 @@ export default function PurchaseReturnPage() {
         acCode,
         acName: acName || undefined,
         billNo: billNo || undefined,
-        taxRatePct: Number(taxRatePct),
-        taxCode: taxCode || undefined,
+        taxRatePct: n(totals.taxRatePct),
+        taxCode: totals.taxCode || undefined,
         interState,
-        discountAmount: discountAmount ? Number(discountAmount) : undefined,
-        // A loaded line is sent back as loaded; a new line only with the cells the operator filled.
-        lines: lines.filter((l) => l.loaded || (l.itCode && (l.netWt || l.rate))).map(lineCommand),
-        cashAmt: n(String(tender.cashAmt ?? '')),
-        chequeAmt: n(String(tender.chequeAmt ?? '')),
-        cardAmt: n(String(tender.cardAmt ?? '')),
-        upiAmt: n(String(tender.upiAmt ?? '')),
-        kasar: n(String(tender.kasar ?? '')),
-        cashAc: tender.cashAc || undefined,
-        bankAc: tender.bankAc || undefined,
-        kasarAc: tender.kasarAc || undefined,
+        discountPct: n(totals.discountPct),
+        discountAmount: n(discountAmount),
+        roundOff: n(totals.roundOff),
+        lines: lines.filter(isSavedLine).map(lineCommand),
+        cashAmt: n(totals.cashAmt),
+        chequeAmt: n(totals.chequeAmt),
+        cardAmt: n(totals.cardAmt),
+        kasar: n(totals.kasar),
+        bankAc: totals.chequeAc || undefined,
+        cardAc: totals.cardAc || undefined,
+        chequeNo: totals.chequeNo.trim() || undefined,
+        bankName: bankName.trim() || undefined,
+        ...address,
         empCode: empCode.trim() || undefined,
         vchDesc: vchDesc.trim() || undefined,
         expectedVersion: loadedVchNo ? loadedVersion : undefined,
@@ -383,11 +473,22 @@ export default function PurchaseReturnPage() {
         : await post<any>('/purchase-returns', body);
       // B122, TR_KR_ISU.cs:5308-5309: after the save CLEAR_DATA, then BtnPrint_Click: the form starts the next
       // voucher and the saved return's print shows in the page.
+      const savedNo = String(saved.vchNo).padStart(5, '0');
+      // A return opened by a report's zoom closes after its save, without a print (:5236-5240).
+      if (opened) {
+        closeZoomed(router);
+        return;
+      }
+      const moved = loadedVchNo ? null : renumberNotice(shownNo, savedNo, 'changed');
       newReturn();
+      const left = skipped.length
+        ? `Row ${skipped.join(', ')} not saved: no item, or no weight and no amount`
+        : '';
+      setNote([moved, left].filter(Boolean).join(' · '));
       next.clear(Number(saved.vchNo));
       setSavedVchNo(Number(saved.vchNo));
       setResult(saved);
-      void printSaved(String(saved.vchNo).padStart(5, '0'));
+      void printSaved(savedNo);
     } catch (e) {
       setErr(failure(e, 'failed'));
     } finally {
@@ -395,10 +496,34 @@ export default function PurchaseReturnPage() {
     }
   }
 
+  const focusBox = (label: string) =>
+    document.querySelector<HTMLElement>(`.desk-form [aria-label="${label}"]`)?.focus();
+  // Esc (TR_KR_ISU_KeyDown, :5341-5367): the grid goes to the totals (useGridKeyboard), the totals to the employee, and
+  // anywhere else the form closes. An open help list has used the key already.
+  function escape(e: React.KeyboardEvent<HTMLFormElement>) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    const at = e.target as HTMLElement;
+    if (at.closest('[data-lookup-open]')) return;
+    e.preventDefault();
+    if (at.closest('[data-testid="purchase-return-totals"]')) focusBox('Employee');
+    else router.back();
+  }
+  const onRowLine = lines[imageRow];
+  // The current row's picture: the design's own when the tag carries one, else the tag and its serial (:6684-6760).
+  const designImage =
+    onRowLine?.designNo && onRowLine.designImgId && onRowLine.designImgId !== 'N'
+      ? onRowLine.designImgId
+      : '';
+  const walkIn = acCode.trim() === WALK_IN;
+
   return (
     <div className="desk-form">
-      <h1>Purchase Return</h1>
-      <form onSubmit={submit}>
+      {/* lblBook_DoubleClick shows tHdVchNo, the hidden identity (:5986-5988). */}
+      <h1 onDoubleClick={() => setShowHidden(true)}>Purchase Return</h1>
+      {showHidden && facts.hiddenNo && (
+        <input aria-label="Hidden voucher No" value={facts.hiddenNo} readOnly tabIndex={-1} />
+      )}
+      <form onSubmit={submit} onKeyDown={escape}>
         <div className="panel">
           <div className="row">
             <div className="field">
@@ -416,23 +541,21 @@ export default function PurchaseReturnPage() {
             <div className="field">
               <label>Voucher No</label>
               <input
+                ref={numberRef}
                 aria-label="Voucher No"
                 value={voucherLookup}
                 onChange={(e) => next.type(e.target.value)}
-                onKeyDown={(e) => {
-                  // tVchNo_KeyDown: Enter runs DISPLAY_DATA (a saved number loads), then {TAB} to the date (TR_KR_ISU.cs:5709-5733).
-                  if (e.key !== 'Enter') return;
-                  e.preventDefault();
-                  void loadReturn().then(() => dateRef.current?.focus());
-                }}
+                onKeyDown={numberKeys.onKeyDown}
               />
+              <ContraStepButtons numberBox={numberRef} disabled={busy} />
+              <VoucherNumberNote note={numberKeys.note} />
             </div>
             <button
               type="button"
               className="ghost"
               tabIndex={-1}
               disabled={busy}
-              onClick={() => loadReturn()}
+              onClick={() => void loadReturn()}
             >
               Load
             </button>
@@ -449,11 +572,14 @@ export default function PurchaseReturnPage() {
                 label="Voucher date"
                 value={vchDate}
                 coYear={coYear}
-                inputRef={dateRef}
+                inputRef={numberKeys.dateRef}
                 onChange={setVchDate}
                 // mVchDate_KeyDown: SetDate then {TAB} to Ref No (tBillNo, TabIndex 2; TR_KR_ISU.cs:5743-5762).
                 onAdvance={() => billNoRef.current?.focus()}
               />
+              <span className="muted" data-testid="purchase-return-weekday">
+                {weekday(vchDate)}
+              </span>
             </div>
             <div className="field">
               <label>Year</label>
@@ -463,6 +589,7 @@ export default function PurchaseReturnPage() {
               <label>Bill No</label>
               <input
                 ref={billNoRef}
+                maxLength={30}
                 value={billNo}
                 onChange={(e) => setBillNo(e.target.value)}
                 onKeyDown={(e) => {
@@ -493,18 +620,45 @@ export default function PurchaseReturnPage() {
                       : document.querySelector<HTMLElement>('input[aria-label="TagNo line 1"]')
                     )?.focus();
                   setAcName(String(r.name || ''));
+                  setAddress({ ...blankAddress(), mobile: String(r.AC_MOBILE ?? '') });
                   if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
                 }}
               />
+              {/* tAcCode_KeyDown offers a new account from the help (:5832-5850); it opens beside the bill here. */}
+              <a href="/masters/accounts" target="_blank" rel="noreferrer" tabIndex={-1}>
+                New account
+              </a>
             </div>
             <div className="field">
               <label>Supplier Name</label>
+              {/* Only the walk-in's name is typed (:6582-6600). */}
               <input
                 id="purchase-return-supplier-name"
                 value={acName}
+                maxLength={50}
+                readOnly={!walkIn}
                 onChange={(e) => setAcName(e.target.value)}
               />
             </div>
+            {walkIn &&
+              (
+                [
+                  ['add1', 'Add1'],
+                  ['add2', 'Add2'],
+                  ['add3', 'Add3'],
+                  ['city', 'City'],
+                  ['mobile', 'Mobile'],
+                ] as const
+              ).map(([key, label]) => (
+                <div className="field" key={key}>
+                  <label>{label}</label>
+                  <input
+                    aria-label={label}
+                    value={address[key]}
+                    onChange={(e) => setAddress((a) => ({ ...a, [key]: e.target.value }))}
+                  />
+                </div>
+              ))}
             <div className="field">
               <label>Orig Purchase Year</label>
               <input
@@ -526,9 +680,16 @@ export default function PurchaseReturnPage() {
             <div className="field">
               <label>Orig Voucher</label>
               <input
+                ref={origVchRef}
                 aria-label="Original purchase voucher"
                 value={origVchNo}
                 onChange={(e) => setOrigVchNo(e.target.value)}
+                onKeyDown={(e) => {
+                  // btnConsiNo's help on F1, tConsiNo_KeyDown on Enter (:6772-6830).
+                  if (e.key !== 'F1' && e.key !== 'Enter') return;
+                  e.preventDefault();
+                  void (e.key === 'F1' ? openBills() : importPurchase());
+                }}
                 placeholder="00001"
                 style={{ width: 90 }}
               />
@@ -538,31 +699,15 @@ export default function PurchaseReturnPage() {
             <button type="button" className="ghost" disabled={busy} onClick={importPurchase}>
               Import
             </button>
-            <TaxCodeField
-              rows={taxCodes}
-              code={taxCode}
-              onChange={(code, pct) => {
-                setTaxCode(code);
-                if (pct != null) setTaxRatePct(pct);
-              }}
-            />
-            <div className="field">
-              <label>Tax %</label>
-              <input aria-label="Tax %" value={taxRatePct} readOnly />
-            </div>
-            <div className="field">
-              <label>Discount ₹</label>
-              <input value={discountAmount} onChange={(e) => setDiscountAmount(e.target.value)} />
-            </div>
             <div className="field">
               <label>Inter-state</label>
-              <select
-                value={interState ? 'y' : 'n'}
-                onChange={(e) => setInterState(e.target.value === 'y')}
-              >
-                <option value="n">No (CGST+SGST)</option>
-                <option value="y">Yes (IGST)</option>
-              </select>
+              {/* The supplier's own GST type decides (AcGstType, :5032-5047); the desktop has no box to change it. */}
+              <input
+                aria-label="Inter-state"
+                value={interState ? 'IGST' : 'CGST+SGST'}
+                readOnly
+                tabIndex={-1}
+              />
             </div>
             <EmployeeField
               empCode={empCode}
@@ -573,194 +718,109 @@ export default function PurchaseReturnPage() {
               }}
             />
             <NarrationField basePath="/purchase-returns" value={vchDesc} onChange={setVchDesc} />
+            <div className="field">
+              <label>Bank Name</label>
+              <input
+                aria-label="Bank Name"
+                maxLength={50}
+                value={bankName}
+                onChange={(e) => setBankName(e.target.value)}
+              />
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 12.5 }}>
+            <ReturnBalances
+              acCode={acCode}
+              date={vchDate}
+              time={loadedVchNo && vchDate === facts.vchDate ? facts.vchTime : ''}
+              outstanding={bill.net === 0 ? 0 : returnOutstanding(totals, bill.total)}
+              gold={grid.unpricedGold}
+              silver={grid.unpricedSilver}
+            />
+            <ReturnItemStock
+              itCode={onRowLine?.itCode ?? ''}
+              tagged={!!onRowLine?.tagNo}
+              date={vchDate}
+              scope={scopeQuery()}
+            />
           </div>
         </div>
 
-        <div className="panel">
-          <h2>Returned Items</h2>
-          <GridModeToggle
-            labels={{ full: 'All columns', compact: 'Main columns' }}
-            full={fullGrid}
-            setFull={setFullGrid}
-            extendedCount={extendedLineFields.length}
-            testId="purchase-return-grid-mode"
-          />
-          {/* U02: the item grid (TR_KR_ISU MSG) scrolls in its own box. */}
-          <div className="desk-items">
-            <table className="grid" onKeyDown={handleGridKey}>
-              <thead>
-                <tr>
-                  <th>Item</th>
-                  <th>Tag</th>
-                  <th className="num">Pcs</th>
-                  <th className="num">Gross</th>
-                  <th className="num">Net Wt</th>
-                  <th className="num">Touch%</th>
-                  <th className="num">Rate</th>
-                  <th className="num">Making/g</th>
-                  <th className="num">Fine</th>
-                  <th className="num">Amount</th>
-                  <ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((l, i) => {
-                  const c = previews[i] ?? linePreview(l, roundingPolicy, labourWithGhat);
-                  return (
-                    <tr key={i} onFocus={() => setImageRow(i)}>
-                      <td>
-                        <LookupPicker
-                          entity="items"
-                          value={l.itCode}
-                          onChange={(v) => setLine(i, 'itCode', v)}
-                          style={{ width: 80 }}
-                        />
-                      </td>
-                      <td>
-                        <LookupPicker
-                          // B218: the tag help lists tags in stock (TR_KR_ISU.cs:3318-3330); no original purchase needed.
-                          entity="available-tags"
-                          ariaLabel={`TagNo line ${i + 1}`}
-                          value={l.tagNo}
-                          // A typed tag is a different instance: updateLine drops the old serial.
-                          onChange={(v) => setLine(i, 'tagNo', v)}
-                          style={{ width: 110 }}
-                          onPick={(r) =>
-                            setLines((ls) =>
-                              ls.map((x, j) =>
-                                j === i
-                                  ? updateLine(x, {
-                                      tagNo: String(r.code),
-                                      vchSrno: Number(r.VCH_SRNO ?? 0) || undefined,
-                                      itCode: String(r.IT_CODE || x.itCode),
-                                      // B218 (review M1): a PURC RETURN tag pick fills the row from the tag's
-                                      // karigar columns (TR_KR_ISU.cs:3398-3431): Pcs, Gr Wt, Design, Counter, Bag Wt,
-                                      // Oth Wt KR_OTH_WT, Net KR_NET_WT, Touch KR_TOUCH, West KR_WEST_PRC, Fine KR_FINE,
-                                      // Oth Amt KR_OTH_AMT, L Type LBR_TYPE, L Rate KR_LBR_RATE, L Amt KR_LBR_AMT. The rate
-                                      // is not filled (column 24 is left to the operator). B232: a Purchase tag-grid tag
-                                      // (KR_LBR_RATE 0) gives its LBR_RATE / LBR_AMT, as the Lite desktop shows.
-                                      pcs: String(r.ITM_PCS ?? x.pcs),
-                                      grossWt: String(r.ITM_GWT ?? x.grossWt),
-                                      designNo: String(r.DESIGN_NO ?? ''),
-                                      tblCode: String(r.TBL_CODE ?? ''),
-                                      bagWt: cell(r.BAG_WT),
-                                      lessWt: cell(r.KR_OTH_WT),
-                                      netWt: String(r.KR_NET_WT ?? ''),
-                                      touch: String(r.KR_TOUCH ?? ''),
-                                      westPct: cell(r.KR_WEST_PRC),
-                                      fineWt: String(r.KR_FINE ?? ''),
-                                      otherAmount: cell(r.KR_OTH_AMT),
-                                      lType: String(r.LBR_TYPE ?? '').trim(),
-                                      ...tagPickLabour(r),
-                                    })
-                                  : x,
-                              ),
-                            )
-                          }
-                        />
-                      </td>
-                      <td className="num">
-                        <input
-                          style={{ width: 44, textAlign: 'right' }}
-                          value={l.pcs}
-                          onChange={(e) => setLine(i, 'pcs', e.target.value)}
-                        />
-                      </td>
-                      <td className="num">
-                        <input
-                          style={{ width: 64, textAlign: 'right' }}
-                          value={l.grossWt}
-                          onChange={(e) => setLine(i, 'grossWt', e.target.value)}
-                        />
-                      </td>
-                      <td className="num">
-                        <input
-                          style={{ width: 64, textAlign: 'right' }}
-                          value={l.netWt}
-                          onChange={(e) => setLine(i, 'netWt', e.target.value)}
-                        />
-                      </td>
-                      <td className="num">
-                        <input
-                          style={{ width: 56, textAlign: 'right' }}
-                          value={l.touch}
-                          onChange={(e) => setLine(i, 'touch', e.target.value)}
-                        />
-                      </td>
-                      <td className="num">
-                        <input
-                          style={{ width: 72, textAlign: 'right' }}
-                          value={l.rate}
-                          onChange={(e) => setLine(i, 'rate', e.target.value)}
-                        />
-                      </td>
-                      <td className="num">
-                        <input
-                          style={{ width: 64, textAlign: 'right' }}
-                          value={l.making}
-                          onChange={(e) => setLine(i, 'making', e.target.value)}
-                        />
-                      </td>
-                      <td className="num">{c.fine.toLocaleString('en-IN')}</td>
-                      <td className="num">{c.net.toLocaleString('en-IN')}</td>
-                      <ExtendedBodyCells
-                        full={fullGrid}
-                        fields={extendedLineFields}
-                        line={l}
-                        row={i}
-                        baseColumns={9}
-                        setValue={(row, key, value) => setLine(row, key, value)}
-                      />
-                      <td>
-                        <button
-                          type="button"
-                          className="danger"
-                          onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
-                        >
-                          ×
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <ActionBar
-            lead={
-              <>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() => setLines((ls) => [...ls, blank()])}
-                >
-                  + Add line
-                </button>
-                <span className="muted" style={{ marginRight: 16 }}>
-                  Taxable ₹{taxable.toLocaleString('en-IN')} · Tax ₹
-                  {taxPrev.toLocaleString('en-IN')} ·{' '}
-                  <b>Total ₹{totalPrev.toLocaleString('en-IN')}</b>
-                </span>
-              </>
-            }
-            busy={busy}
-            saving={busy}
-            saveLabel={loadedVchNo ? `Update #${loadedVchNo}` : 'Save'}
-            onPrint={loadedVchNo ? () => void printSaved(loadedVchNo) : undefined}
-            onCancel={newReturn}
-            onDelete={loadedVchNo ? removeLoadedReturn : undefined}
-            onExit={() => router.back()}
-          />
-        </div>
-        <TenderPanel
-          total={totalPrev}
-          value={tender}
-          onChange={setTender}
-          title="refund received from supplier now (blank = credit their account)"
+        <PurchaseReturnGrid
+          lines={lines}
+          setLines={setLines}
+          settings={settings}
+          columns={helps?.columns ?? []}
+          rowChange={helps?.rowChange ?? false}
+          full={fullGrid}
+          setFull={setFullGrid}
+          onRow={setImageRow}
+          onEscape={() => focusBox('Disc Amt')}
+          onMessage={(message, bad) => {
+            setErr(bad ? message : '');
+            setNote(bad ? '' : message);
+          }}
+        />
+        <PurchaseReturnTotals
+          value={totals}
+          onChange={setTotals}
+          labour={grid.labourAmount}
+          bill={bill}
+          taxCodes={taxCodes}
+          chequeAccounts={helps?.chequeAccounts ?? []}
+          cardAccounts={helps?.cardAccounts ?? []}
+        />
+        <ActionBar
+          lead={
+            <button
+              type="button"
+              className="ghost"
+              tabIndex={-1}
+              onClick={() => setLines((ls) => [...ls, blank()])}
+            >
+              + Add line
+            </button>
+          }
+          busy={busy}
+          saving={busy}
+          saveLabel={loadedVchNo ? `Update #${loadedVchNo}` : 'Save'}
+          onPrint={
+            loadedVchNo
+              ? () =>
+                  printGate.canPrint
+                    ? setPrintMenu(loadedVchNo)
+                    : setErr('You Have No Print Rights.....')
+              : undefined
+          }
+          onCancel={newReturn}
+          onDelete={loadedVchNo ? removeLoadedReturn : undefined}
+          onExit={() => router.back()}
         />
       </form>
 
+      {bills && (
+        <PurchaseBillHelp
+          rows={bills}
+          onPick={(picked) => {
+            setOrigVchNo(picked.vchNo);
+            setOrigYear(picked.year);
+            setOrigBook(picked.book);
+            setBills(null);
+            origVchRef.current?.focus();
+          }}
+          onClose={() => {
+            setBills(null);
+            origVchRef.current?.focus();
+          }}
+        />
+      )}
+      {printMenu && (
+        <PrintMenu
+          duplicate={helps?.duplicatePrint ?? false}
+          onPrint={(copies) => void printSaved(printMenu, copies)}
+          onExit={() => setPrintMenu('')}
+        />
+      )}
       {err && <div className="msg err">{err}</div>}
       {note && (
         <div className="msg ok" data-testid="purchase-return-delete-done">
@@ -804,13 +864,15 @@ export default function PurchaseReturnPage() {
           void loadReturn(v);
         }}
         reloadKey={result?.vchNo}
+        openKey={numberKeys.listKey}
       />
       {/* Desktop BtnImgS / BtnImgC / BtnImgD photograph the tag on the current grid row. */}
       <EntityImagePanel
-        entityType="TAG"
-        entityKey={lines[imageRow]?.tagNo ?? ''}
-        instance={imageRow + 1}
-        label="Tag image"
+        entityType={designImage ? 'DESIGN' : 'TAG'}
+        entityKey={designImage || (onRowLine?.tagNo ?? '')}
+        instance={designImage ? 0 : (onRowLine?.vchSrno ?? 0)}
+        disabled={!!designImage}
+        label={designImage ? 'Design image' : 'Tag image'}
         testId="purchase-return-image"
       />
     </div>

@@ -251,8 +251,8 @@ describe('route policy registry', () => {
     // 932 + 1 = 933.
     // WP-A1 (U136) adds the Tag Stock opening It Type GET /reports/tag-stock/defaults (RP_TAG.cs:3584): 933 + 1 = 934.
     // G117 / G120 add the Ledger Report Print layouts AcSummLdr and AcLedger (data, PDF, Excel each) and the Stock Report InOut print's Excel (GET /reports/stock-report/item-ledger.xlsx): 935 (main, with G123's order-tags help) + 7 = 942.
-    expect(routes).toHaveLength(943);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(943);
+    expect(routes).toHaveLength(945);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(945);
 
     const policies = routes.map((route) => ({
       ...route,
