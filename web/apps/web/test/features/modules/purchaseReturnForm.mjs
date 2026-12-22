@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { hold } from './holdAnswers.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
@@ -220,6 +221,39 @@ export const purchaseReturnFormCases = (C, setup) => {
         return {
           observation: `purchase ${purchase}: ItName ${ITEMS.gold.name}`,
           expected: ITEMS.gold.name,
+        };
+      },
+    ),
+    C(
+      'form.purc-bill-enter-while-loading',
+      'T17',
+      'read-only',
+      'TR_KR_ISU.cs:6795-6830: Enter in Purc Bill imports the purchase; the desktop has its books before the form shows, so an Enter pressed while the web reads them waits and imports, and opens no help',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const { purchaseOne, LINE_W } = S();
+        const purchase = await purchaseOne(page, LINE_W);
+        await wide(page);
+        const books = await hold(page, (url) =>
+          ['/api/context/books', '/api/settings'].includes(url.pathname),
+        );
+        try {
+          await page.goto('/txn/purchase-return');
+          await books.asked;
+          const original = box(page, 'Original purchase voucher');
+          await original.fill(purchase);
+          await original.press('Enter');
+          await books.release();
+          await page.waitForFunction(
+            () => !!document.querySelector('input[aria-label="NetWt line 1"]')?.value,
+          );
+          assert.equal(await page.getByRole('dialog').count(), 0, 'no help over the form');
+        } finally {
+          await books.stop();
+        }
+        return {
+          observation: `Enter on ${purchase} before the books were read imported it`,
+          expected: 'the lines of the purchase',
         };
       },
     ),
