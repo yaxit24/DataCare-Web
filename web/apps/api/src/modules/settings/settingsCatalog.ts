@@ -553,7 +553,7 @@ export const SETTING_CATALOG: readonly SettingDescriptor[] = [
     key: 'CASH_LIMIT',
     table: 'CO_SET',
     type: 'text',
-    label: 'Cash limit (PAN above)',
+    label: 'Party cash received limit (blank or 0: no limit)',
     maxLength: 255,
     unknownOptions: true,
     surface: 'UT_SETTING_MAIN',

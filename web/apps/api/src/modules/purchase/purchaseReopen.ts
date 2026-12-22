@@ -53,6 +53,10 @@ export function purchaseStoneView(row: Record<string, unknown>): Record<string, 
   };
 }
 
+/** The line's name from the item master, as the desktop joins it when it reads the lines (TR_KR_ISU.cs:6820, V15-03). */
+export const ITEM_NAME_SQL = `(SELECT i."IT_NAME" FROM "ITEM_MAST" i WHERE i.tenant_id=d.tenant_id
+       AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE" LIMIT 1) AS "ITEM_NAME"`;
+
 /** One PR_DETL row as a `PurchaseLineInput` (every column the writer reads, by the writer's own field name). */
 export function purchaseLineView(
   row: Record<string, unknown>,
@@ -62,6 +66,7 @@ export function purchaseLineView(
     // The persisted line identity: the writer keeps this row's unmodelled columns and stored item type (D6, D12).
     srNo: num(row.SR_NO),
     itCode: text(row.IT_CODE),
+    itemName: text(row.ITEM_NAME),
     metal: ['S', 'O'].includes(text(row.IT_TYPE)) ? text(row.IT_TYPE) : 'G',
     tagNo: text(row.TAG_NO) === 'N' ? '' : text(row.TAG_NO),
     vchSrno: num(row.VCH_SRNO),

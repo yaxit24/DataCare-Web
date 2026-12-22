@@ -54,5 +54,5 @@ export function useVoucherDelete(form: string, endpoint: string, book: string) {
     return window.confirm(DELETE_QUESTION) ? true : '';
   };
 
-  return { refusal, errorText, confirmListDelete };
+  return { canDelete, refusal, errorText, confirmListDelete };
 }
