@@ -702,7 +702,7 @@ export const books = {
             family: 'SALES',
             itemType: 'G',
             bookType: 'T',
-            vchSeries: 'ZSR',
+            vchSeries: 'ZS',
             resetBook: 'R1',
             trfrBook: 'T1',
             mobileEntry: 'Y',
@@ -718,7 +718,7 @@ export const books = {
               itype: 'G',
               inout: 'O',
               btype: 'T',
-              ser: 'ZSR',
+              ser: 'ZS',
               reset: 'R1',
               trfr: 'T1',
               mobile: 'Y',
@@ -737,7 +737,7 @@ export const books = {
             name: 'Zeta Sales',
             itemType: 'G',
             bookType: 'T',
-            vchSeries: 'ZSR',
+            vchSeries: 'ZS',
             mobileEntry: 'Y',
           });
           return {
@@ -1280,7 +1280,7 @@ export const books = {
       'invalid.field-limits',
       'T06',
       'read-only',
-      'MaxLength: Book Name 50 (:1435), Short 5 (:1526), Vch Serice 15 (:1511), ReSet 5 (:1745), Trfr 5 (:1770), Mobile Entry 1 (:1845); the API refuses longer values (G4)',
+      'MaxLength: Book Name 50 (:1435), Short 5 (:1526), Vch Serice 2 (:1511), ReSet 5 (:1745), Trfr 5 (:1770), Mobile Entry 1 (:1845); the API refuses longer values (G4)',
       async (ctx) =>
         withBooks(ctx, async () => {
           const { page } = await ctx.session();
@@ -1288,7 +1288,7 @@ export const books = {
           const limits = {
             'Book Name': 50,
             'Book Short': 5,
-            'Vch Serice': 15,
+            'Vch Serice': 2,
             'ReSet Book': 5,
             'Trfr Book': 5,
             'With Mobile Entry': 1,

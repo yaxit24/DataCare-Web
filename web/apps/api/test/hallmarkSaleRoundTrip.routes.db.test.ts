@@ -7,7 +7,7 @@ import {
   hallmarkSaleCommand,
 } from '@datacare/core';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
@@ -216,6 +216,17 @@ function differences(
     });
 
     it('keeps every header, line and old-metal value through the screen mapping', async () => {
+      // Old metal is typed in the bill on a book that is not T only (TR_SALE.cs:18843-18847, :19098-19123): the round
+      // trip runs on the book as an estimate (M) one.
+      const bookType = (type: string) =>
+        owner.$executeRawUnsafe(
+          `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_BOOK"=$3`,
+          tenantId,
+          type,
+          BOOK,
+        );
+      await bookType('M');
+      onTestFinished(async () => void (await bookType('T')));
       const created = await request('POST', '/sales', {
         coBook: BOOK,
         coYear: YEAR,
@@ -252,7 +263,7 @@ function differences(
         address1: 'Ring Road',
         city: 'Surat',
         mobile: '9800000000',
-        oldGold: [{ itCode: 'OG', netWt: 5.3, touch: 84, rate: 5800, amount: 25821.6 }],
+        oldGold: [{ itCode: 'OG', netWt: 5.3, touch: 84, rate: 5800, amount: 25000 }],
         lines: [
           {
             itCode: 'GOLD',
@@ -311,8 +322,9 @@ function differences(
       );
 
       // G83, on the fixture where it was found: 5.3 g at 84 touch is 4.452 g fine (three decimals,
-      // TR_SALE.cs:7905) and Math.Round(4.452 x 5800, 0) = 25822. The posted 25821.60 is ignored because a rate
-      // was given, and the detail, the header and the old-gold ledger leg all carry the one valued figure.
+      // TR_SALE.cs:7905) and Math.Round(4.452 x 5800, 0) = 25822. The posted 25,000 is not the amount of that
+      // rate, so it is ignored (a typed NetAmt would have set the rate, TR_SALE.cs:7896-7906), and the
+      // detail, the header and the old-gold ledger leg all carry the one valued figure.
       const exchange = before.SL_PR_DETL ?? [];
       expect(exchange.map((row) => [Number(row.ITM_FINE), Number(row.NET_AMT)])).toEqual([
         [4.452, 25822],

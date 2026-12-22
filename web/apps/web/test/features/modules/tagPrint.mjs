@@ -616,9 +616,36 @@ export const tagPrint = {
             () => document.querySelectorAll('[data-testid="tag-print-help"] tr').length === 1,
           );
           await page.keyboard.press('Enter');
-          await waitFocus(page, 'Pr Code');
+          // The pick selects Gr Code (SelectAll, UT_TAG_PRINT.cs:5486); Enter on the known code goes on (:5491).
+          await waitFocus(page, 'Gr Code');
           assert.equal(await label(page, 'Gr Code').inputValue(), 'E1');
           assert.equal(await label(page, 'Gr Name').inputValue(), 'E2E GOLD');
+          await page.keyboard.press('Enter');
+          await waitFocus(page, 'Pr Code');
+          // An empty code opens the help too (:5495-5517), with the Item Type's groups only (:5469).
+          for (const [box, type, want] of [
+            ['Pr Code', 'Gold', 1],
+            ['Gr Code', 'Platinum', 0],
+          ]) {
+            const typed = await label(page, box).inputValue();
+            await label(page, 'Item Type').selectOption(type);
+            await label(page, box).fill('');
+            await label(page, box).press('Enter');
+            await dialog.waitFor();
+            const codes = await help
+              .locator('tr')
+              .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
+            assert.equal(
+              codes.filter((c) => c === 'TP' || c === 'E1').length,
+              want,
+              `${box} ${type}: ${codes.join()}`,
+            );
+            await page.keyboard.press('Escape');
+            await dialog.waitFor({ state: 'detached' });
+            await waitFocus(page, box);
+            await label(page, box).fill(typed);
+          }
+          await label(page, 'Item Type').selectOption('Gold');
           await label(page, 'Pr Code').fill('zz');
           await label(page, 'Pr Code').press('Enter');
           await help.waitFor();
@@ -792,6 +819,133 @@ export const tagPrint = {
             database: { staged: await staged(ctx) },
             downstream: { asked },
           };
+        }),
+    ),
+    C(
+      'children.vouchers-below-each-other',
+      'T05',
+      'mutation',
+      'A second voucher goes below the first (UT_TAG_PRINT.cs:5299-5349), so both print in one go; Cancel empties the boxes and the grid, keeps the Item Type and puts the cursor in Vch No (:4992-5019)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await tag(ctx, 'TP0004', 4, { vch: '88002' });
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await loadVoucher(page);
+          await label(page, 'Vch No').fill('88002');
+          await label(page, 'Vch No').press('Enter');
+          await page.waitForFunction(() => document.querySelector('[aria-label="Print row 4"]'));
+          const both = await gridTags(page);
+          assert.deepEqual(both, ['TP0001', 'TP0002', 'TP0003', 'TP0004']);
+          assert.equal((await printNow(page)).status(), 200);
+          const printed = (await staged(ctx)).map((r) => r.TAG_NO);
+          assert.deepEqual(printed, both);
+          await label(page, 'Item Type').selectOption('Silver');
+          await button(page, 'Cancel').click();
+          await waitFocus(page, 'Vch No');
+          assert.deepEqual(await gridTags(page), []);
+          assert.equal(await label(page, 'Book').inputValue(), '');
+          assert.equal(await label(page, 'Item Type').inputValue(), 'Silver');
+          const html = await labelsHtml(page);
+          for (const t of both) assert.ok(html.includes(t), t);
+          return {
+            observation: 'the tags of 88001 and 88002 on one grid and one sheet; Cancel empties it',
+            expected: both,
+            database: { printed },
+            downstream: { labels: both.length },
+          };
+        }),
+    ),
+    C(
+      'lookup.same-number-twice',
+      'T04',
+      'mutation',
+      'A tag number in stock twice opens the list of both (UT_TAG_PRINT.cs:4284-4389) and the chosen tag is the one that prints; in Hm Id Update the cursor then goes to its HmId (:4692-4699)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await tag(ctx, 'TP0001', 9, { vch: '88002', design: 'DSG-SECOND' });
+          const { page } = await ctx.session();
+          await openScreen(page);
+          const dialog = page.getByRole('dialog', { name: 'Tag Print help' });
+          const choose = async () => {
+            await label(page, 'TagNo row 1').fill('tp0001');
+            await label(page, 'TagNo row 1').press('Enter');
+            await dialog.waitFor();
+            assert.equal(await page.getByTestId('tag-print-help').locator('tr').count(), 2);
+            await page.getByTestId('tag-print-help').locator('tr[data-code="TP0001/9"]').dblclick();
+            await dialog.waitFor({ state: 'detached' });
+            await page.waitForFunction(() => document.querySelector('[aria-label="Print row 1"]'));
+          };
+          await choose();
+          await waitFocus(page, 'TagNo row 2');
+          const [row] = await gridRows(page);
+          assert.equal(row[5], 'DSG-SECOND');
+          assert.equal((await printNow(page)).status(), 200);
+          const printed = await staged(ctx);
+          assert.deepEqual(
+            printed.map((r) => [r.TAG_NO, r.DESIGN_NO, Number(r.VCH_SRNO)]),
+            [['TP0001', 'DSG-SECOND', 9]],
+          );
+          await label(page, 'Hm Id Update').check();
+          await choose();
+          await waitFocus(page, 'HmId row 1');
+          return {
+            observation: 'two tags TP0001 listed; the second one chosen and printed',
+            expected: { design: 'DSG-SECOND', cursor: 'HmId row 1' },
+            database: { printed },
+            downstream: { grid: row },
+          };
+        }),
+    ),
+    C(
+      'lookup.design-help',
+      'T04',
+      'read-only',
+      'With DESIGN_HELP Y the tag help shows the design first and the tag fourth (UT_TAG_PRINT.cs:4122-4130), and a pick still adds the tag',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          const [was] = await ctx.rows(
+            `SELECT "DESIGN_HELP" v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01' LIMIT 1`,
+          );
+          assert.ok(was, 'the company has its settings row');
+          const set = (value) =>
+            exec(
+              ctx,
+              `UPDATE "CO_SET_NEW" SET "DESIGN_HELP"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+              value,
+            );
+          try {
+            await set('Y');
+            const { page } = await ctx.session();
+            await openScreen(page);
+            await label(page, 'TagNo row 1').focus();
+            await page.keyboard.press('F1');
+            const dialog = page.getByRole('dialog', { name: 'Tag Print help' });
+            await dialog.waitFor();
+            const heads = (await dialog.locator('th').allInnerTexts()).map((t) => t.trim());
+            assert.deepEqual(heads, [
+              'DesignNo',
+              'ItName',
+              'ItCode',
+              'TagNo',
+              'GrWt',
+              'NetWt',
+              'Mrp',
+            ]);
+            await page.keyboard.type('DSG-NEWER');
+            await page.waitForFunction(
+              () => document.querySelectorAll('[data-testid="tag-print-help"] tr').length === 1,
+            );
+            await page.keyboard.press('Enter');
+            await page.waitForFunction(() => document.querySelector('[aria-label="Print row 1"]'));
+            assert.deepEqual(await gridTags(page), ['TP0002']);
+            return {
+              observation: heads.join(', '),
+              expected: { first: 'DesignNo', tag: 'TP0002' },
+            };
+          } finally {
+            await set(was.v);
+          }
         }),
     ),
     C(
@@ -1265,7 +1419,7 @@ export const tagPrint = {
       'keyboard.desktop-keys',
       'T17',
       'mutation',
-      'Enter in Book and Vch No (:5439-5482, :5284-5403) lands on the grid, Y/N and Space on a row, the arrows between rows, Ctrl+D (:3532), Alt+S (the &Save mnemonic, which does nothing outside Hm Id Update, :5073-5078), Delete (empty, :5097-5099), Alt+P and Esc',
+      'Enter in Book and Vch No (:5439-5482, :5284-5403) fills the grid and stays in Vch No, Y/N and Space on a row, the arrows between rows, Ctrl+D (:3532), Alt+S (the &Save mnemonic, which does nothing outside Hm Id Update, :5073-5078), Delete (empty, :5097-5099), Alt+P and Esc',
       async (ctx) =>
         withCase(ctx, async () => {
           const { page } = await ctx.session();
@@ -1282,7 +1436,11 @@ export const tagPrint = {
             page.waitForResponse((r) => path(r) === `/api${API}/voucher`),
             page.keyboard.press('Enter'),
           ]);
-          await waitFocus(page, 'Print row 1');
+          // The voucher loaded: Vch No is empty again and keeps the cursor (UT_TAG_PRINT.cs:5346-5349).
+          await page.waitForFunction(() => document.querySelector('[aria-label="Print row 1"]'));
+          await waitFocus(page, 'Vch No');
+          assert.equal(await label(page, 'Vch No').inputValue(), '');
+          await label(page, 'Print row 1').focus();
           await page.keyboard.press('n');
           assert.equal(await label(page, 'Print row 1').innerText(), 'N');
           await page.keyboard.press('Space');

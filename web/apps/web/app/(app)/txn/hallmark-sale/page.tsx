@@ -173,6 +173,7 @@ export default function HallmarkSalePage() {
   // the desktop's own cash figure, which the server also requires; what the operator had comes back after.
   const walkInCash = linked.walkInCash({
     ...{ total, advance: order, kasar: n(header.kasarAmount), upi },
+    otherTenders: n(header.cardAmt) + n(header.chequeAmt) + n(header.schemeAmount),
     digits: companyFlag(companySettings, 'ALL_ROF_REMOVE', 'N') ? 2 : 0,
   });
   const cashBefore = useRef<{ cash: string; paid: string } | null>(null);

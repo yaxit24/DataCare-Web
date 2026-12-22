@@ -9,7 +9,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { dotNetRoundDouble } from '@datacare/core';
+import { walkInCashFigures } from '@datacare/core';
 import { get } from '../lib/api';
 import { carryPurchaseHeader } from '../lib/purchaseCarry';
 import { useGridKeyboard } from './GridKeyboard';
@@ -322,12 +322,11 @@ export function useLinkedOldPurchase(
     advance: number;
     kasar: number;
     upi: number;
+    otherTenders: number;
     digits: 0 | 2;
   }): { cash: number; paid: number } | null => {
     if (!sale.enabled || sale.acCode.trim() !== '00045' || amount === 0) return null;
-    const r = (v: number) => (p.digits === 2 ? r2(v) : dotNetRoundDouble(v, 0));
-    if (amount > p.total) return { cash: 0, paid: r(amount - p.total) };
-    return { cash: r(p.total - amount - p.advance - p.kasar - p.upi), paid: 0 };
+    return walkInCashFigures({ ...p, oldAmount: amount });
   };
 
   const close = (metal: Metal) => {

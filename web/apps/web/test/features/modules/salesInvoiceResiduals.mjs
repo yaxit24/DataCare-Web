@@ -92,19 +92,13 @@ export function salesInvoiceResidualCases(h) {
     await page.getByLabel(`UPI Id line ${i}`, { exact: true }).fill(row.id);
     await page.getByLabel(`UPI Amt line ${i}`, { exact: true }).fill(row.amount);
   };
-  const exchangeRow = (page, i) =>
-    page
-      .locator('table')
-      .filter({ has: page.getByRole('columnheader', { name: 'Touch%' }) })
-      .locator('tbody tr')
-      .nth(i);
+  /** A cell of the exchange grid by its desktop heading (MSG_OLD_CLEAR, TR_SALE.cs:7336-7412). */
+  const exchangeCell = (page, i, title) =>
+    page.getByLabel(`Exchange ${i + 1} ${title}`, { exact: true });
   const setBank = async (page) => {
     await page.getByText('Settlement and invoice fields', { exact: true }).click();
     await h.field(page, 'Cheque Bank A/c').fill(PARTIES.bank.code);
   };
-  const openExchangeDetails = (page, i) =>
-    page.getByText(`Exchange row ${i + 1}, more fields`, { exact: true }).click();
-
   return [
     C(
       'source.approval-no-import',
@@ -590,9 +584,8 @@ export function salesInvoiceResidualCases(h) {
         onExchangeBook(ctx, async () => {
           const page = await newBill(ctx);
           await page.getByRole('button', { name: '+ Add exchange', exact: true }).click();
-          await openExchangeDetails(page, 0);
           const seen = dialogs(page);
-          const type = page.getByLabel('Exchange 1 Rate Type', { exact: true });
+          const type = exchangeCell(page, 0, 'RTyp');
           for (const value of ['X', 'n']) {
             await type.fill(value);
             await type.blur();
@@ -620,16 +613,14 @@ export function salesInvoiceResidualCases(h) {
         onExchangeBook(ctx, async () => {
           const page = await newBill(ctx);
           await page.getByRole('button', { name: '+ Add exchange', exact: true }).click();
-          const row = exchangeRow(page, 0);
-          await row.locator('input').nth(0).fill('OLDG');
-          await row.locator('input').nth(3).fill('12.5');
-          await row.locator('input').nth(4).fill('91.6');
-          await row.locator('input').nth(5).fill('6000');
-          await openExchangeDetails(page, 0);
-          await page.getByLabel('Exchange 1 Rate Type', { exact: true }).fill('N');
-          const netWise = Number((await row.locator('td').nth(7).innerText()).replace(/,/g, ''));
-          await page.getByLabel('Exchange 1 Rate Type', { exact: true }).fill('F');
-          const fineWise = Number((await row.locator('td').nth(7).innerText()).replace(/,/g, ''));
+          await exchangeCell(page, 0, 'ItCode').fill('OLDG');
+          await exchangeCell(page, 0, 'NetWt').fill('12.5');
+          await exchangeCell(page, 0, 'Touch').fill('91.6');
+          await exchangeCell(page, 0, 'Rate').fill('6000');
+          await exchangeCell(page, 0, 'RTyp').fill('N');
+          const netWise = Number(await exchangeCell(page, 0, 'NetAmt').inputValue());
+          await exchangeCell(page, 0, 'RTyp').fill('F');
+          const fineWise = Number(await exchangeCell(page, 0, 'NetAmt').inputValue());
           assert.deepEqual([netWise, fineWise], [75000, 68700]);
           return {
             observation: `N ${netWise}, F ${fineWise}`,
@@ -654,16 +645,14 @@ export function salesInvoiceResidualCases(h) {
           try {
             const page = await newBill(ctx);
             await page.getByRole('button', { name: '+ Add exchange', exact: true }).click();
-            const row = exchangeRow(page, 0);
-            await row.locator('input').nth(0).fill('OG');
-            await row.locator('input').nth(3).fill('10');
-            await openExchangeDetails(page, 0);
-            await page.getByLabel('Exchange 1 Rate Type', { exact: true }).fill('N');
-            const amount = page.getByLabel('Exchange 1 Amount', { exact: true });
+            await exchangeCell(page, 0, 'ItCode').fill('OG');
+            await exchangeCell(page, 0, 'NetWt').fill('10');
+            await exchangeCell(page, 0, 'RTyp').fill('N');
+            const amount = exchangeCell(page, 0, 'NetAmt');
             await amount.fill('54000');
             await amount.blur();
-            const rate = Number(await row.locator('input').nth(5).inputValue());
-            const touch = Number(await row.locator('input').nth(4).inputValue());
+            const rate = Number(await exchangeCell(page, 0, 'Rate').inputValue());
+            const touch = Number(await exchangeCell(page, 0, 'Touch').inputValue());
             assert.deepEqual([rate, touch], [5400, 90]);
             return {
               observation: `rate ${rate}, touch ${touch}`,

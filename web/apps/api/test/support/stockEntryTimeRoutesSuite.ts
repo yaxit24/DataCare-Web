@@ -1,6 +1,6 @@
 import { PrismaClient, withTenant } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { hallmarkHeaderFromView, hallmarkLineFromView, hallmarkSaleCommand } from '@datacare/core';
 import { buildApp } from '../../src/app.js';
 import { hashPassword } from '../../src/modules/auth/password.js';
@@ -406,8 +406,21 @@ export function stockEntryTimeRoutesSuite(
         book: 'SL',
         area: 'sales',
         sources: extra.oldGold ? ['SL_DETL', 'SL_PR_DETL'] : ['SL_DETL'],
-        create: async (vchDate = DAY) =>
-          no5((await ok(201, call('POST', '/sales', saleBody({ vchDate, ...extra })))).vchNo),
+        // New in-bill old gold needs a book that is not T (TR_SALE.cs:18843-18847); the case runs on the book as M.
+        create: async (vchDate = DAY) => {
+          if (extra.oldGold) {
+            const bookType = (type: string) =>
+              exec(
+                `UPDATE "BOOK_DATA" SET "BOOK_TYPE"=$2 WHERE tenant_id=$1 AND "CO_BOOK"='SL'`,
+                type,
+              );
+            await bookType('M');
+            onTestFinished(async () => void (await bookType('T')));
+          }
+          return no5(
+            (await ok(201, call('POST', '/sales', saleBody({ vchDate, ...extra })))).vchNo,
+          );
+        },
         reopen: (vchNo) =>
           ok(200, call('GET', `/sales/${vchNo}?coBook=SL&coYear=${YEAR}&lcCode=${LC}`)),
         save: async (vchNo, view, vchDate) =>

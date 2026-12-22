@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { get, post, put, del, ApiError } from '../../../../lib/api';
@@ -11,6 +11,8 @@ import {
   companyFieldId,
   companyFieldKey,
 } from '../../../../lib/companyMasterKeys';
+import { HelpDialog } from '../../../../components/HelpDialog';
+import { companyTakenMessage } from '../../../../lib/companyTaken';
 import { CompanyResetPanel } from '../../../../components/CompanyResetPanel';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
@@ -55,6 +57,13 @@ const selects: [string, string, string[]][] = [
 ];
 // rpt_xml/Company.xml:88-153 page-header texts, in their left-to-right order, over the :190-250 detail fields.
 const printColumns = ['CO_CODE', 'CO_NAME', 'CO_ADD1', 'CO_ADD2', 'CO_STATE', 'CO_CITY'];
+type StateRow = { STATE_CODE: string; STATE_NAME: string; STATE_SHORT: string | null };
+// tStateCode_KeyDown's help (MS_COMPANY.cs:7062-7080): widths 300, 100, 100.
+const STATE_HELP = [
+  { key: 'STATE_NAME', name: 'StateL', width: 300 },
+  { key: 'STATE_CODE', name: 'CodeL', width: 100 },
+  { key: 'STATE_SHORT', name: 'ShortL', width: 100 },
+];
 const blank = (): Record<string, string> => ({
   CO_CODE: '',
   ...Object.fromEntries(fields.map(([key]) => [key, ''])),
@@ -86,7 +95,8 @@ export default function CompanyPage() {
   const [mode, setMode] = useState<'view' | 'new' | 'edit'>('view');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [states, setStates] = useState<{ STATE_CODE: string; STATE_NAME: string }[]>([]);
+  const [states, setStates] = useState<StateRow[]>([]);
+  const [stateHelp, setStateHelp] = useState(false);
   const [source, setSource] = useState('');
   const [importAllParties, setImportAllParties] = useState(true);
   const [year, setYear] = useState('');
@@ -103,6 +113,8 @@ export default function CompanyPage() {
   const [lockDate, setLockDate] = useState('');
   const lockTyped = useRef('');
   const saveRef = useRef<HTMLButtonElement>(null);
+  const listBox = useRef<HTMLTableElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
   const focusField = (key: string) => document.getElementById(companyFieldId(key))?.focus();
   const load = async () => {
     const list = await get<{ CO_CODE: string; CO_NAME: string }[]>('/context/companies');
@@ -134,7 +146,7 @@ export default function CompanyPage() {
     setMode('new');
   };
   useEffect(() => {
-    void get<{ STATE_CODE: string; STATE_NAME: string }[]>('/company-identity/states')
+    void get<StateRow[]>('/company-identity/states')
       .then(setStates)
       .catch((e) => setMessage(errorText(e)));
     // The Company view right is answered by the company read (MDI_FORM.cs:7032-7049 "You Have No Rights....."); only
@@ -204,6 +216,13 @@ export default function CompanyPage() {
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
+  // MS_COMPANY_Validated (:5877-5897) and tCoName_Validating (:6604-6624): a used code or name is said at the box.
+  const takenAt = (key: string) => companyTakenMessage(key, mode, form, companies);
+  const onIdentityBlur = (event: FocusEvent<HTMLElement>) => {
+    const key = companyFieldKey((event.target as HTMLElement).id);
+    const taken = key && editable ? takenAt(key) : null;
+    if (taken) setMessage(taken);
+  };
   const onIdentityKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const key = companyFieldKey((event.target as HTMLElement).id);
     if (!key) return;
@@ -222,6 +241,16 @@ export default function CompanyPage() {
     });
     if (action.kind === 'none') return;
     event.preventDefault();
+    const taken = action.kind === 'focus' && mode !== 'view' && takenAt(key);
+    if (taken) {
+      setMessage(taken);
+      (event.target as HTMLInputElement).select();
+      return;
+    }
+    if (action.kind === 'state-help') {
+      if (editable) setStateHelp(true);
+      return;
+    }
     if (action.kind === 'stay') {
       if (action.message) setMessage(action.message);
     } else if (action.kind === 'focus') {
@@ -280,7 +309,18 @@ export default function CompanyPage() {
   // MS_COMPANY_KeyDown (NextDm MS_COMPANY.cs:6313-6316, KeyPreview :5251): Esc closes the form from any control. The
   // Reset Company panel and the print list own their Esc while they are open.
   const onScreenKeyDown = (event: ScreenKeyEvent) => {
-    if (event.defaultPrevented || event.key !== 'Escape' || resetOpen || printRows) return;
+    if (event.defaultPrevented || resetOpen || printRows || stateHelp) return;
+    // :6317-6320: Up and Down go to the company list from any box (a combo list keeps its own arrows).
+    const from = event.target as HTMLElement;
+    if (
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      !from.closest?.('select, [data-testid="company-list"]')
+    ) {
+      event.preventDefault();
+      listBox.current?.querySelector<HTMLElement>('tr[data-code]')?.focus();
+      return;
+    }
+    if (event.key !== 'Escape') return;
     event.preventDefault();
     router.back();
   };
@@ -356,9 +396,9 @@ export default function CompanyPage() {
               mode === 'new'
                 ? await post<Record<string, string>>('/company-identity', payload)
                 : await put<Record<string, string>>('/company-identity', payload);
-            setForm(hydrate(saved));
-            setMode('view');
-            await load();
+            // CLEAR_DATA after the save (:6063-6072): an empty form for a new company, the cursor in Co Name (:5704).
+            if (saved.CO_CODE) startNew(await load());
+            nameAfterClear.current = true;
             setMessage('Data Are Saved.');
           })
         }
@@ -378,6 +418,10 @@ export default function CompanyPage() {
               setMessage('You cant Delete Defoult company...');
               return;
             }
+            if (!form.version) {
+              setMessage('Please Select Company Code For Delete.'); // :6120-6123
+              return;
+            }
             if (!window.confirm('All Record From This Company Will Delete Permanently ?')) return;
             await del(
               `/company-identity/${encodeURIComponent(form.CO_CODE!)}?expectedVersion=${form.version}`,
@@ -388,7 +432,6 @@ export default function CompanyPage() {
             setMessage('Delete Success.');
           })
         }
-        deleteDisabled={!form.version}
         onPrint={() =>
           act(async () => {
             // MS_COMPANY.cs:6776-6790: Company.RPT for the logged-in company; the API answers the Print right.
@@ -442,12 +485,13 @@ export default function CompanyPage() {
           {/* U161: Text1 reads "SEARCH RECORD" until typed in and filters CO_NAME Like 'text%' (MS_COMPANY.cs:6778-6796). */}
           <input
             id="company-search"
+            ref={searchBox}
             aria-label="Search company"
             placeholder="SEARCH RECORD"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <table className="grid" data-testid="company-list">
+          <table className="grid" data-testid="company-list" ref={listBox}>
             <thead>
               <tr>
                 <th>Code</th>
@@ -464,7 +508,18 @@ export default function CompanyPage() {
                     tabIndex={0}
                     onClick={() => act(() => open(c.CO_CODE))}
                     onKeyDown={(e) => {
+                      // MSG_KeyDown (:6270-6291): Enter opens, F1 goes to the search box, Backspace takes its last letter off.
                       if (e.key === 'Enter') void act(() => open(c.CO_CODE));
+                      else if (e.key === 'F1') {
+                        e.preventDefault();
+                        searchBox.current?.focus();
+                      } else if (e.key === 'Backspace') setSearch((text) => text.slice(0, -1));
+                      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        const row = e.currentTarget;
+                        const next = e.key === 'ArrowDown' ? row.nextSibling : row.previousSibling;
+                        (next as HTMLElement | null)?.focus();
+                      }
                     }}
                   >
                     <td>{c.CO_CODE}</td>
@@ -482,6 +537,7 @@ export default function CompanyPage() {
           style={{ flex: 1 }}
           aria-label="Company identity"
           onKeyDown={onIdentityKeyDown}
+          onBlur={onIdentityBlur}
         >
           <datalist id="company-states">
             {states.map((s) => (
@@ -571,6 +627,25 @@ export default function CompanyPage() {
           )}
         </section>
       </div>
+      {stateHelp && (
+        <HelpDialog
+          label="State help"
+          testId="company-state-help"
+          columns={STATE_HELP}
+          rows={states}
+          rowKey={(row) => row.STATE_CODE}
+          onPick={(row) => {
+            setStateHelp(false);
+            change('CO_STATE_CODE', row.STATE_CODE);
+            change('CO_STATE', row.STATE_NAME);
+            focusField('CO_STATE_CODE');
+          }}
+          onClose={() => {
+            setStateHelp(false);
+            focusField('CO_STATE_CODE');
+          }}
+        />
+      )}
       {/* PnlBotam_DoubleClick (MS_COMPANY.cs:7267-7271) reveals the Lock Date box; Enter in it saves CO_SET.LOCK_DATE
           for the open company and says "Lock Date Is Set..." (:7253-7264). */}
       <div

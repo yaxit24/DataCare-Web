@@ -2016,8 +2016,9 @@ for the same content in a web layout. What the web does and where it differs:
   positions, sizes and font sizes of its Detail section, one label per section on the file's A4 margins
   (`extraction_output/rpt_xml/<file>.xml`; `tagLabelLayouts.ts`), with each object's suppress condition. Crystal's
   twips print as points (20 twips = 1 pt). Each file sorts its own labels as its `<SortFields>` say (TAG_NO; BarPrint13
-  SR_NO, then TAG_NO, so there its Lable Skip rows, numbered 1..n, stand between the tags as on the desktop), and a
-  label grows when the sub-report has more lines than fit (`EnableCanGrow`). BarPrint13's `Text1` is a literal holding the shop name of the client the file was
+  SR_NO, then TAG_NO, so there its Lable Skip rows, numbered 1..n, stand between the tags; both orders were measured on the live desktop).
+  Every label keeps the height of its Detail section: a tag with many stones does not make it longer (measured on the live
+  desktop, although the file says `EnableCanGrow`), and the stone lines that do not fit are not printed. BarPrint13's `Text1` is a literal holding the shop name of the client the file was
   made for (`BarPrint13.xml:380`, "SUVARN LAXMI JEW"); the web serves every company, so that slot prints the company's own
   name (`CO_MAST.CO_NAME`), like the shop-name field of the other three files. Acceptance on a physical label printer
   waits for K03.
@@ -2470,7 +2471,14 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Cash party's Cash.** For the cash party (`00045`, on a web company `WALKIN`) Cash is `Round(Tot Amt - old metal - advance
   - kasar - UPI, 0)`, written again over a typed one (`TR_SALE.cs:19125-19148`; `web/packages/core/src/saleBill.ts`
   `walkInCashFigures`). The desktop leaves a cheque, card, scheme or credit-note amount in that figure, so a card payment
-  would be booked as cash too; the web takes them off. The linked URD purchase keeps its own desktop figure.
+  would be booked as cash too; the web takes them off. Measured on the desktop (issue #480, question 17): a bill on
+  `00045` with a part card payment posts the full total as cash and the card on top, so the party ends in credit and the
+  cash book holds money that was never received. The architect decided on 22 Dec that the web does not copy it. The same
+  holds for a T-book bill with a linked URD purchase: its Cash, and the `CASH_AMT` it stores grossed up by the old metal,
+  are less the card, cheque, scheme and credit-note amounts (`web/apps/api/src/modules/sales/linkedOldMetal.ts`). The
+  bill print takes the same amounts and UPI off its "Cash Amount" row, where the file's `@Cashamt` leaves them in; a bill
+  moved over from the desktop with a card on `00045` therefore prints the cash less the card. Such a bill saved on the web
+  before this keeps its stored figures until it is saved again.
 - **Credit notes of a return book without a type.** The desktop help lists the returns of books whose `BOOK_TYPE` is the sale
   book's (F for an estimate, `TR_SALE.cs:6529-6540`). The web's own Sales Return book `SRT` was provisioned without a type
   while its Sales book is a T book, so a return book without a type offers its notes to every sale book. The server looks
@@ -2481,6 +2489,125 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Item type of the sale book.** The desktop checks it in the grid's cells only; the web checks it again in the save. A line
   that comes from an order or an approval, or that the stored bill already has, is not checked, as the desktop fills those
   rows without the cell's lookup.
+
+## Sales: where the web is safer (WP-FX12)
+
+- **Rate from a typed item amount (SAL-202).** The desktop writes `amount / weight + ghat weight` into ItRate
+  (`TR_SALE.cs:10858`), which adds grams to rupees, while the row is priced `(NetWt + GhtWt) x rate` (`:10799`). The web
+  divides by NetWt + GhtWt (`web/packages/core/src/saleItemRate.ts`). Without a ghat weight both give the same rate.
+- **Cash of a cash-party bill paid by UPI (SAL-558).** The save writes total less advance and kasar when Cash is blank
+  (`TR_SALE.cs:15071-15080`) although the whole bill was paid by UPI, so the money is booked twice. The web stores the
+  cash that was taken.
+- **Old gold rows of F and R books.** `TR_SALE.cs:18843-18847` counts the in-bill rows only for book type M. On T the web
+  refuses them unless the stored bill has them (use the linked URD Purchase); on F and R, which Lite does not have, it
+  counts them rather than losing them from the bill.
+- **Discount of the whole bill (SAL-541).** The desktop saves it and posts the item credits without the party's debit
+  (`Ac_Ledr.cs:64`, `:90`), an unbalanced voucher. The web refuses it.
+- **Tag without a serial on an edit (SAL-528).** The desktop looks it up on a new bill and refuses it on an edit
+  (`TR_SALE.cs:14827-14844`). The web refuses any tag that is not in stock, with its own words.
+- **Lock date on an edit (SAL-534).** The desktop checks the new date only (`TR_SALE.cs:14897`), so a bill can be moved out
+  of a locked period. The web checks the old date too.
+- **Negative UPI, credit note or order rows (SAL-549)** are refused; they would raise the outstanding.
+- **Loose stock below zero (SAL-550)** is checked again in the save, not only when the row is typed.
+- **Approval line of a removed row (SAL-049).** The desktop frees it at once, before the bill is saved
+  (`TR_SALE.cs:11834-11842`); a bill that is then left unsaved keeps a line that is free. The web frees it in the save.
+- **Outstanding row when an edit moves the bill to the cash party (SAL-579)** is removed; the desktop leaves the old
+  party's (`TR_SALE.cs:15562-15564`).
+- **Order line of a removed row (SAL-635)** is freed; the desktop leaves it sold (`TR_SALE.cs:15936`).
+- **Deleting a bill (SAL-648, SAL-649).** The desktop also deletes card and member receipts of the bill
+  (`TR_SALE.cs:16179-16195`). No Lite screen writes them; the web leaves imported ones alone.
+- **Change log of an edit (SAL-636)** is written in every edition, not in Enterprise only. **An apostrophe (SAL-458)** can
+  be typed.
+
+## Data Refresh and Balance TrFr (WP-FX11)
+
+- **Vouchers dated before the year opens (DRF-009).** The desktop's Account button deletes the postings of every voucher of
+  the book and posts again only those dated on or after the opening date (`Ac_Ledr.cs:28-58`, `Ac_Rojmel.cs:221-335`), so an
+  order or wholesale voucher with an earlier date loses its ledger and day book. The web lists it as unverified and keeps
+  its postings.
+- **Older day-book row of a wholesale voucher (DRF-009).** An older desktop build wrote row 13 as a metal row; the present
+  one writes money (`Ac_Rojmel.cs:247`). The web does not rewrite such a voucher.
+- **Remarks (DRF-016).** The desktop deletes every remark of a book and writes those of its vouchers (`Ac_Tax.cs:534-760`).
+  The web writes the missing and different ones and leaves a remark that no voucher has.
+- **Support tools behind Ctrl+O (DRF-036 to DRF-044).** The desktop shows these one-press correction buttons to any operator who
+  presses Ctrl+O on the form (`MS_UPDATE.cs:2283-2300`). The web has them on the Data Repair page for administrators, each with
+  a preview and a record.
+- **Delete all tag stock (DRF-045).** `MS_UPDATE.cs:31871-31911` deletes the tags and loose openings of the location and turns
+  tagged sales into loose ones, with no undo. It loses stock data, so the web does not have it.
+- **Crm Data (DRF-046).** It belongs to the CRM pack, which Lite does not have.
+- **Buttons and boxes without effect (DRF-007, DRF-027).** Save, Print and Delete on Data Refresh do nothing
+  (`MS_UPDATE.cs:2309-2332`), and the date boxes count only when posting by day is on, which the installer leaves off. The web
+  has neither.
+- **Balance TrFr, Ac Balence: Last Visit (BTR-013).** The desktop writes the last voucher date and book of the closing year on
+  the party of the next year's database (`BtmSchm.cs:2658-2674`), where the Last Visit report later replaces them
+  (`RP_CUST.cs:974-985`). The web has one party record for all years; a date written there would stand in the report of the new
+  year instead of the party's latest voucher, so the carry writes none.
+- **Balance TrFr, Item Stock: average touch (BTR-027).** The desktop stores the average touch on the item before it carries the
+  stock (`BtmSchm.cs:2852`). The web works out the same touch for the opening fine and does not write the closing year's item
+  (WP-23).
+- **Balance TrFr, Approval: marks (BTR-040).** The desktop first sets the "returned" and "on approval" marks of the location
+  again (`BtmSchm.cs:3934-3955`), because its copy goes by them. The web decides from the return, sale and wholesale lines
+  themselves, so a wrong mark cannot lose or add a line, and the button writes nothing (WP-23 Q1, Q8). Approval Adj in Data
+  Refresh sets the marks, with a preview and an undo.
+- **Balance TrFr: other buttons (BTR-005, BTR-011).** Scheme, Dhiran, Loan, Time Ldr, Reparing, Vp, Order Traking and Bullion
+  carry books that have no Lite menu; Print, Save and Delete do nothing. The web shows none of them.
+
+## Year Create (WP-FX11)
+
+- **No backup files (YCR-018).** The desktop builds the new year's database from a backup it makes of the open one
+  (`MS_YEAR.cs:1326-1332`). The web adds one year row to its one database and changes no voucher, stock or balance, so there is
+  nothing to restore; Data Backup stays the way to save a copy.
+- **No year is ever cleared (YCR-017, YCR-019).** The desktop takes a data file of the target year that is already there as it
+  is, and then deletes the rows of every other year, of all companies, from about 90 tables, and all bank reconciliation
+  dates (`MS_YEAR.cs:1308-1336`, `:1403-1503`). In the web's one database that would lose those years, so it is not copied: a new
+  year adds one year row; a year that exists, also one with vouchers, keeps all its data and only its own dates are
+  written, with the Edit right.
+- **Codes and dates that cannot work (YCR-021, YCR-022).** The desktop saves an empty year code and any two dates
+  (`MS_YEAR.cs:1140-1201`). Every voucher is bounded by these dates, so the web refuses an empty or longer code and a closing date
+  before the opening, and fills an empty date from the code.
+
+## Party Opening and Item Opening (WP-FX11)
+
+- **Party's balance, read-only boxes, row removal (POP-011, POP-023, POP-027).** The web shows the chosen party's balance under
+  its code. With bill rows the opening boxes are read-only, because the save takes the totals of the rows either way
+  (`TR_AC_OPBL.cs:1945-1980`). Ctrl+D removes a bill row; the desktop has no key for it.
+- **Esc after a changed bill text (POP-050).** The desktop compares the three opening boxes only and closes, losing the text
+  (`TR_AC_OPBL.cs:2878-2900`). The web goes to Save.
+- **Delete of one set of books (IOP-037).** The desktop's Item Opening delete goes by the metal type alone and removes the
+  opening stock of data types A and B together (`TR_ITM_OPBL.cs:1513`). The web removes the session's data type only, as its save
+  does.
+
+## Tag Print (WP-FX11)
+
+- **Typed Counter, ItCode and weights (TPR-026).** The desktop lets the operator type over them (`UT_TAG_PRINT.cs:3883-4088`), but
+  the label is copied from the saved tag, so nothing typed is printed or saved. The web keeps the cells closed.
+- **Saved hallmark numbers (TPR-029).** The desktop shows them only for a typed tag; for tags of a voucher or the stock the
+  boxes are empty and Save writes the empty boxes over the stored numbers (`:5303-5349`, `:5051-5075`). That loses data, so
+  the web shows and keeps them.
+- **Nothing marked (TPR-035).** The desktop prints an empty sheet (`:5133-5169`); the web says so and prints nothing. Lable
+  Skip alone still prints its blank labels.
+- **A label file of the shop's own (TPR-039).** The desktop prints any `.rpt` of its Report folder. The web has the layouts of the
+  four standard files; another name prints as BarPrint10, and the screen says it.
+
+## Company, Books and Daily Rate (WP-FX11)
+
+- **Company: layout, data type names (CMP-019, CMP-024).** The three tabs stand under each other. The names of the data types A,
+  B and C count only in editions A and E (`MDI_FORM.cs:12555-12630`), so Lite does not have the panel behind the double-click on
+  Gst No.
+- **Company: Gst No (CMP-011).** The desktop box takes 30 letters, its column 15 (`MS_UPDATE.cs:32386`). The web box takes 15.
+- **Company and Books: two users (CMP-034, BKS-038).** The desktop's later save overwrites the earlier one
+  (`MS_COMPANY.cs:5931-5975`, `MS_BOOK.cs:2625-2628`). The web refuses it and asks to open the record again.
+- **Company: delete (CMP-042).** The desktop removes every row of another company at once (`MS_COMPANY.cs:6124-6267`). The web
+  hides the company and purges it after 30 days.
+- **Books: transaction and accounts (BKS-020, BKS-028).** The slot grid follows the chosen transaction at once, so the slots
+  saved always belong to it; the desktop waits for Enter (`MS_BOOK.cs:2968`). An account code the company does not have is
+  refused; the desktop saves it when the cell is left with an arrow key (`MS_BOOK.cs:2316-2340`), and vouchers of the book
+  then post to no account.
+- **Daily Rate: prices typed by hand (DRT-015, DRT-016).** Enter on the silver rate compares with the saved rate on the desktop
+  (`MS_RATE.cs:2338-2349`): a second Enter overwrites a price typed by hand, and a rate typed back to the saved one leaves the
+  prices of the wrong rate. The web compares with the rate the grid was last priced by, so neither happens.
+- **Daily Rate: refused values (DRT-021, DRT-028).** The web refuses an employee code that does not exist and a negative rate; the
+  desktop saves both (`MS_RATE.cs:1771-1778`, `:1904-1923`).
 
 ## Approval, Order Cancel and Tag Cancel rows (WP-FX9)
 

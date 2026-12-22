@@ -6,6 +6,7 @@ import {
   ACCOUNT_REFRESH_VERIFIED,
 } from '../../src/modules/utilities/accountRefresh.js';
 import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { proveAccountRepair } from './accountRefreshApply.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
 /**
@@ -167,6 +168,23 @@ export function orderCancelRefreshSuite(tenant: string) {
       ).toEqual(before);
     });
 
+    it('the repair behind the switch leaves right vouchers alone and puts damaged ones back', async () => {
+      await cancel([rowA]);
+      await proveAccountRepair({
+        runtime,
+        owner,
+        scope,
+        family: 'order-cancel',
+        damage: async () => {
+          await exec(
+            `UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0
+               AND "VCH_NO"=(SELECT min("VCH_NO") FROM "AC_DATA" WHERE tenant_id=$1)`,
+          );
+          await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
+        },
+      });
+    });
+
     it('a voucher with missing postings is reported missing', async () => {
       await cancel([rowA]);
       await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1`);
@@ -235,8 +253,11 @@ export function orderCancelRefreshSuite(tenant: string) {
       await cancel([rowA]);
       await exec(`UPDATE "YEAR_MAST" SET "OP_DATE"='2024-06-01' WHERE tenant_id=$1`);
       const [v] = (await check()).vouchers;
-      expect(v?.status).toBe('differs');
-      expect(v?.tables.map((t) => [t.table, t.onlyExpected.length])).toEqual([['ROJ_MEL_DATA', 0]]);
+      // The desktop's rebuild would drop the day book; the web leaves the voucher alone.
+      expect([v?.status, v?.reason]).toEqual([
+        'unverified',
+        expect.stringContaining('dated before the year opens'),
+      ]);
       await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
       expect((await all()).map((v) => v.status)).toEqual(['match']);
     });

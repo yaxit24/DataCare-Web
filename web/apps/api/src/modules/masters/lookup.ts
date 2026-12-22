@@ -27,7 +27,8 @@ const SOURCES: Record<
     table: 'AC_MAST',
     code: 'AC_CODE',
     name: 'AC_NAME',
-    extra: ['AC_GST_TYPE', 'AC_CITY', 'AC_MOBILE', 'AC_STATE'],
+    // AC_CR_DAYS: the Sales party pick fills Cr Days (TR_SALE.cs:17553).
+    extra: ['AC_GST_TYPE', 'AC_CITY', 'AC_MOBILE', 'AC_STATE', 'AC_CR_DAYS'],
   },
   customers: {
     table: 'AC_MAST',
@@ -257,7 +258,7 @@ async function partyHelpTx(
                ELSE a."LC_CODE"=$2${noLoans} END`;
   const rows: any[] = await tx.$queryRawUnsafe(
     `SELECT a."AC_CODE",a."AC_NAME",a."AC_GST_TYPE",a."AC_CITY",a."AC_MOBILE",a."AC_STATE",a."AC_AREA",a."AC_ADD1",
-            a."AC_PANNO",
+            a."AC_PANNO",a."AC_CR_DAYS",
             (SELECT g."AC_GR_NAME" FROM "AC_GROUP" g
               WHERE g.tenant_id=a.tenant_id AND g."CO_CODE"=a."CO_CODE" AND g."AC_GR"=a."AC_GR"
               ORDER BY g.row_id LIMIT 1) AS "AC_GR_NAME"
@@ -276,7 +277,7 @@ async function partyHelpTx(
     group: text(r.AC_GR_NAME),
     area: text(r.AC_AREA),
     address: text(r.AC_ADD1),
-    ...(sale ? { panNo: text(r.AC_PANNO) } : {}),
+    ...(sale ? { panNo: text(r.AC_PANNO), AC_CR_DAYS: r.AC_CR_DAYS } : {}),
     isWalkIn: isWalkInAccount(r.AC_CODE),
   }));
 }

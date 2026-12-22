@@ -83,13 +83,15 @@ describe('Company Master Enter chain', () => {
     });
   });
 
-  it('fills a known state and stays on an unknown one', () => {
+  it('fills a known state and opens the state help on an unknown one', () => {
     expect(act('CO_STATE_CODE', { values: { CO_STATE_CODE: '24' } })).toEqual({
       kind: 'focus',
       key: 'CO_STATE',
       state: 'GUJARAT',
     });
-    expect(act('CO_STATE_CODE', { values: { CO_STATE_CODE: '99' } })).toEqual({ kind: 'stay' });
+    expect(act('CO_STATE_CODE', { values: { CO_STATE_CODE: '99' } })).toEqual({
+      kind: 'state-help', // MS_COMPANY.cs:7062-7080
+    });
   });
 
   it('asks the first year before Save for a new company; Company Type goes to Save', () => {

@@ -31,6 +31,7 @@ import { salesInvoiceWpT3fCases } from './salesInvoiceWpT3f.mjs';
 import { salesInvoiceWpT3gCases } from './salesInvoiceWpT3g.mjs';
 import { salesInvoiceLiteMrpCases } from './salesInvoiceLiteMrp.mjs';
 import { salesInvoiceFx4Cases } from './salesInvoiceFx4.mjs';
+import { salesInvoiceFx12Cases } from './salesInvoiceFx12.mjs';
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -171,6 +172,18 @@ async function save(page, label = 'Save') {
     page.getByRole('button', { name: label, exact: true }).click(),
   ]);
   return response;
+}
+
+/** The bar's Print, the Print Menu (MS_PRINT, TR_SALE.cs:16260) with Original ticked, and its Print. */
+async function printFromMenu(page, alsoTick = []) {
+  await page.getByRole('button', { name: 'Print', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'Print Menu' });
+  for (const copy of alsoTick) await menu.getByLabel(copy, { exact: true }).check();
+  const [popup] = await Promise.all([
+    page.waitForEvent('popup'),
+    menu.getByRole('button', { name: 'Print', exact: true }).click(),
+  ]);
+  return popup;
 }
 
 async function loadVoucher(page, vchNo) {
@@ -1081,7 +1094,8 @@ export const salesInvoice = {
         const { page } = await ctx.session();
         await openSales(page);
         await pickParty(page, PARTIES.interState.code);
-        await field(page, 'Inter-state').selectOption('y');
+        // The split is the party's own type (TR_SALE.cs:15109-15122), shown and not chosen.
+        assert.equal(await field(page, 'Inter-state').inputValue(), 'Yes (IGST)');
         await fillLine(page, 0, LINE_A);
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
@@ -1317,13 +1331,10 @@ export const salesInvoice = {
         await loadVoucher(page, vchNo);
         const documentRequest = page
           .context()
-          .waitForEvent('request', (r) => /\/api\/sales\/invoice\?.*format=html/.test(r.url()), {
+          .waitForEvent('request', (r) => /\/api\/sales\/\d+\/print\?.*format=html/.test(r.url()), {
             timeout: 15_000,
           });
-        const [popup] = await Promise.all([
-          page.waitForEvent('popup'),
-          page.getByRole('button', { name: 'Print', exact: true }).click(),
-        ]);
+        const popup = await printFromMenu(page);
         const response = await page.request.get((await documentRequest).url());
         assert.equal(response.status(), 200, await response.text());
         const html = await response.text();
@@ -1375,13 +1386,10 @@ export const salesInvoice = {
           (r) => r.url().endsWith('/api/auth/refresh') && r.method() === 'POST',
           { timeout: 15_000 },
         );
-        const [popup] = await Promise.all([
-          page.waitForEvent('popup'),
-          page.getByRole('button', { name: 'Print', exact: true }).click(),
-        ]);
+        const popup = await printFromMenu(page);
         await refreshed;
         const document = await popup.waitForResponse(
-          (r) => /\/api\/sales\/invoice\?/.test(r.url()),
+          (r) => /\/api\/sales\/\d+\/print\?/.test(r.url()),
           {
             timeout: 15_000,
           },
@@ -1420,13 +1428,10 @@ export const salesInvoice = {
         );
         const documentRequest = page
           .context()
-          .waitForEvent('request', (r) => /\/api\/sales\/invoice\?.*format=html/.test(r.url()), {
+          .waitForEvent('request', (r) => /\/api\/sales\/\d+\/print\?.*format=html/.test(r.url()), {
             timeout: 15_000,
           });
-        const [popup] = await Promise.all([
-          page.waitForEvent('popup'),
-          page.getByRole('button', { name: 'Print', exact: true }).click(),
-        ]);
+        const popup = await printFromMenu(page);
         const response = await page.request.get((await documentRequest).url());
         const html = await response.text();
         await popup.close();
@@ -2168,6 +2173,7 @@ export const salesInvoice = {
       field,
       save,
       loadVoucher,
+      printFromMenu,
     }),
     // WP-T3: tag scan price and labour, next voucher number, Ord No help, Lbr% minimum (B35, B36, B38, G105, B14).
     ...salesInvoiceWpT3Cases({
@@ -2183,7 +2189,17 @@ export const salesInvoice = {
       loadVoucher,
     }),
     // WP-T3F: tag not in stock, Print Name / HuId / stone grid, walk-in address, estimate settings (U238, U209, U240, G205).
-    ...salesInvoiceWpT3fCases({ C, BOOK, LINE_A, openSales, pickParty, fillLine, save, field }),
+    ...salesInvoiceWpT3fCases({
+      loadVoucher,
+      C,
+      BOOK,
+      LINE_A,
+      openSales,
+      pickParty,
+      fillLine,
+      save,
+      field,
+    }),
     // WP-T3G: Tot Amt / Tax% / Net Amt cells and the empty line GST columns (U209, U25).
     ...salesInvoiceWpT3gCases({ C, BOOK, openSales, pickParty, fillLine, save }),
     C(
@@ -2249,6 +2265,10 @@ export const salesInvoice = {
     // B157: a Lite MRP tag prices into the labour, the hidden Mrp cell blank (TR_SALE.cs NextDm).
     ...salesInvoiceLiteMrpCases({ C, BOOK, openSales, pickParty, save, cell }),
     ...salesInvoiceFx4Cases({
+      ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
+      ...{ save, field, cell, loadVoucher },
+    }),
+    ...salesInvoiceFx12Cases({
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher },
     }),

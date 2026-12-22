@@ -17,11 +17,12 @@ import {
 } from './saleLine';
 import { useSaleDiscountPct } from '../../../../lib/useSaleDiscountPct';
 import { SaleTotalsTiles } from './SaleTotalsTiles';
+import { useSalePrint } from './useSalePrint';
 import { useWalkInCashSwap } from './useWalkInCashSwap';
 import { saleTotalsHandlers } from './saleTotalsHandlers';
 import { useRouter } from 'next/navigation';
-import { del, get, getDownload, ApiError } from '../../../../lib/api';
-import { useFormRights, usePrintGate } from '../../../../lib/formRights';
+import { del, get, ApiError } from '../../../../lib/api';
+import { useFormRights } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { SavedOverForm } from '../../../../components/SavedOverForm';
@@ -41,8 +42,10 @@ import {
   saleGridRowLabour,
   saleRowBasis,
 } from '../../../../lib/lineRecalc';
+import { withLessFromNet, withTypedItemAmount } from '../../../../lib/saleLineEdit';
 import type { SaleTagScanCells } from '../../../../lib/saleTagScan';
 import {
+  blankMrpPricedCells,
   saleKeptMrpTotals,
   type SaleRowSetup,
   saleRowWalk,
@@ -80,6 +83,12 @@ import {
 } from '../../../../components/SaleResidualPanel';
 import * as wp26 from '../../../../lib/saleResidual';
 import { useOrderAdvanceConfirm } from '../../../../components/OrderAdvanceConfirm';
+import {
+  heldSaleTax,
+  heldTaxOfView,
+  saleTaxKey,
+  type HeldSaleTax,
+} from '../../../../lib/saleHeldTax';
 import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
 import {
   focusSaleGridCell,
@@ -246,8 +255,8 @@ export default function SalesEntryPage() {
   // says why in the page's message (components/SaleTaxField).
   const tax = useSaleTax({ coBook, coYear, lcCode }, !loadedVchNo, setErr);
   const taxRatePct = tax.pct;
+  const [typedTax, setTypedTax] = useState<HeldSaleTax | null>(null);
   const orderAdvance = useOrderAdvanceConfirm(); // owner decision 3B
-  const printGate = usePrintGate('Sales/Sales Invoice', setErr); // TR_SALE.cs:16248-16254
   const { canDelete } = useFormRights('Sales/Sales Invoice');
   // Ctrl+D (TR_SALE.cs:11827-11870): any row of an old bill needs the delete right; its row goes when the bill is saved.
   function removeRow(row: number): boolean {
@@ -257,12 +266,15 @@ export default function SalesEntryPage() {
     }
     if (!window.confirm('This Row Record will Removed permantley ?')) return false;
     setLines((ls) => (ls.length === 1 ? [blank()] : ls.filter((_, j) => j !== row)));
-    if (loadedVchNo) setErr('Please Save This Voucher Then Effect....');
+    setErr('Please Save This Voucher Then Effect....'); // also on a new bill (:11881)
     return true;
   }
   const [busy, setBusy] = useState(false);
-  const [printDoc, setPrintDoc] = useState(''); // B122: the saved bill's print (BtnPrint_Click)
+  // B122: Print and the saved bill's print (BtnPrint_Click), useSalePrint.tsx.
+  const billPrint = useSalePrint({ coBook, coYear, lcCode, loadedVchNo }, setErr);
+  const { printGate, printDoc, setPrintDoc } = billPrint;
   const cashRef = useRef<HTMLInputElement>(null);
+  const creditParty = useRef('WALKIN');
   const partyFieldRef = useRef<HTMLDivElement>(null);
   const voucherNoRef = useRef<HTMLInputElement>(null);
   const customerNameRef = useRef<HTMLInputElement>(null);
@@ -288,11 +300,19 @@ export default function SalesEntryPage() {
     if (next.lbrHeld && (LABOUR_REPRICE_KEYS.has(String(k)) || next.making !== l.making))
       next = { ...next, lbrHeld: false, lbrAmt: '' };
     if (k === 'lbrAmt') next = holdTypedLabour(next, calc(next).preview, totalsContext(next));
+    if (k === 'metalAmount')
+      next = withTypedItemAmount(
+        next,
+        calc(next).preview,
+        totalsContext(next).saleAmountType,
+        roundingPolicy,
+      );
+    if (k === 'netWt') next = withLessFromNet(next);
     // U209, TR_SALE.cs:10440, :10482: a Gross or Ls Wt edit sets Net Wt = Gross - Ls Wt.
     const net = derivedNetWt(next, String(k));
     if (net !== undefined && net !== next.netWt)
       next = wp26.keepFine(editSaleGridRow(next, 'netWt', net, roundingPolicy), 'netWt');
-    return next;
+    return blankMrpPricedCells(next, rowWalk.hidden);
   };
   const setLine = (i: number, k: keyof Line, v: string) =>
     setLines((ls) => ls.map((l, j) => (j === i ? editLine(l, k, v) : l)));
@@ -424,10 +444,17 @@ export default function SalesEntryPage() {
   );
   const lineNet = lines.reduce((s, l) => s + calc(l).net, 0);
   // G102: the item portion previews with the same arithmetic and company rounding policy the server posts.
+  // SAL-497: a typed, or stored, tax stands until Net + Disc or the Tax % changes (lib/saleHeldTax).
+  const taxKey = saleTaxKey(
+    roundingPolicy.roundBillTotal(lineNet),
+    n(discountAmount),
+    n(taxRatePct),
+  );
+  const heldTax = heldSaleTax(typedTax, taxKey);
   const itemTotals = billTotals(
     {
       ...{ lineNetTotal: lineNet, discountAmount: n(discountAmount), interState },
-      ...{ taxRatePct: n(taxRatePct), exactTaxable: true }, // TR_SALE.cs:18967
+      ...{ taxRatePct: n(taxRatePct), exactTaxable: true, taxAmount: heldTax }, // TR_SALE.cs:18967
     },
     roundingPolicy,
   );
@@ -457,17 +484,23 @@ export default function SalesEntryPage() {
   );
   const kasarAmt = n(kasar);
   const paid = r2(n(cashAmt) + n(cardAmt) + n(upiAmt) + n(chequeAmt) + oldGoldVal);
-  const balanceDue = r2(totalPrev - paid - kasarAmt - n(ordAmt) - n(currentAdjustmentAmount)); // TR_SALE.cs:19390
+  const balanceDue = wp26.saleOutstanding(
+    {
+      ...{ total: totalPrev, paid, kasar: kasarAmt, scheme: n(schemeAmount) },
+      ...{ orderAdvance: n(ordAmt), creditNote: n(currentAdjustmentAmount), cashPaid: n(cashPaid) },
+    },
+    saleCashParty(acCode) && oldGoldVal > totalPrev,
+  );
+  // The cash party pays in full: Cash fills with what the other tenders leave (docs/handbook/web/desktop-adaptations.md).
   const cashInput = {
+    otherTenders: n(cardAmt) + n(chequeAmt) + n(schemeAmount) + n(currentAdjustmentAmount),
     ...{ total: totalPrev, advance: n(ordAmt), kasar: kasarAmt, upi: n(upiAmt) },
     digits: companyFlag(companySettings, 'ALL_ROF_REMOVE', 'N') ? 2 : 0,
   } as const;
-  // The cash party pays in full: Cash fills with what the other tenders leave (docs/handbook/web/desktop-adaptations.md).
-  const otherTenders = n(cardAmt) + n(chequeAmt) + n(schemeAmount) + n(currentAdjustmentAmount);
   const walkInCash =
     linked.walkInCash(cashInput) ??
     (saleCashParty(acCode) && !headerExtra.rateUnfix
-      ? walkInCashFigures({ ...cashInput, oldAmount: oldGoldVal, otherTenders })
+      ? walkInCashFigures({ ...cashInput, oldAmount: oldGoldVal })
       : null);
   // TR_SALE.cs:19125-19150: the walk-in cash is the desktop's own figure; what the operator had comes back after.
   // A reopened sale's stored cash is grossed up by the old metal, so it comes back blank rather than restored.
@@ -491,8 +524,10 @@ export default function SalesEntryPage() {
     setVchDate(todayLocal());
     setRefNo('');
     setAcCode('WALKIN');
+    creditParty.current = 'WALKIN';
     setAcName('');
     tax.reset();
+    setTypedTax(null);
     setDiscountAmount('');
     setInterState(false);
     setCashAmt('');
@@ -579,8 +614,10 @@ export default function SalesEntryPage() {
       setVchDate(String(view.vchDate));
       setRefNo(String(view.billNo ?? ''));
       setAcCode(String(view.acCode ?? ''));
+      creditParty.current = String(view.acCode ?? '');
       setAcName(String(view.acName ?? ''));
       tax.load(view);
+      setTypedTax(heldTaxOfView(view));
       setDiscountAmount(str(view.discountAmount));
       setInterState(!!view.interState);
       setCashAmt(str(view.cashAmt));
@@ -655,23 +692,6 @@ export default function SalesEntryPage() {
     fresh: newSale,
   });
 
-  /** BtnPrint_Click after a save: needs the print right ("You Have No Print Rights....."). */
-  async function printSaved(vchNo: string) {
-    setPrintDoc('');
-    if (!printGate.canPrint) {
-      setErr('You Have No Print Rights.....');
-      return;
-    }
-    try {
-      const { blob } = await getDownload(
-        `/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(vchNo)}&format=html&copy=O`,
-      );
-      setPrintDoc(await blob.text());
-    } catch {
-      setPrintDoc('');
-    }
-  }
-
   async function removeLoadedSale() {
     // U119, TR_SALE.cs:16299-16392: the desktop's Yes/No, then "Delete Success." and CLEAR_DATA, Voucher No focused.
     if (!loadedVchNo || !window.confirm('Are You Sure To Delete This Voucher now?')) return;
@@ -708,6 +728,7 @@ export default function SalesEntryPage() {
         vchDate,
         billNo: refNo || undefined,
         taxRatePct: Number(taxRatePct),
+        taxAmount: heldTax,
         interState,
         // With a Disc% the amount goes as the screen shows it, 0 included: the server works out only one left out.
         discountAmount: discountAmount || n(discountPct) ? n(discountAmount) : undefined,
@@ -856,7 +877,7 @@ export default function SalesEntryPage() {
       // The box holds the next number at once; the book is read again and refreshes it (lib/useSaleNextNumber).
       next.clear(saved.vchNo);
       setResult(saved);
-      void printSaved(String(saved.vchNo).padStart(5, '0'));
+      void billPrint.printSaved(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
     } finally {
@@ -887,12 +908,7 @@ export default function SalesEntryPage() {
           // U253: Print, Save, Cancel, Delete, Exit (TR_SALE.cs:4877-4936); Cancel is CLEAR_DATA, Delete needs a loaded bill.
           onCancel={newSale}
           onDelete={() => void removeLoadedSale()}
-          onPrint={() => {
-            if (!loadedVchNo) return;
-            printGate.open(
-              `/api/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(loadedVchNo)}&format=html&copy=O`,
-            );
-          }}
+          onPrint={billPrint.print}
         />
         <div className="panel desk-top">
           <div className="row">
@@ -973,7 +989,15 @@ export default function SalesEntryPage() {
                   setAddress3(String(r.AC_ADD3 ?? ''));
                   setCity(String(r.AC_CITY ?? ''));
                   setMobile(String(r.AC_MOBILE ?? ''));
-                  if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
+                  // The party's own type decides the split (TR_SALE.cs:17546-17551, :15109-15122), as on the server.
+                  setInterState(
+                    String(r.AC_GST_TYPE ?? '')
+                      .trim()
+                      .toUpperCase() === 'I',
+                  );
+                  // TR_SALE.cs:17548-17553: another party brings its Cr Days; the same one again keeps what was typed.
+                  if (creditParty.current !== String(r.code)) setCrDays(str(r.AC_CR_DAYS));
+                  creditParty.current = String(r.code);
                 }}
               />
             </div>
@@ -1004,18 +1028,20 @@ export default function SalesEntryPage() {
             {nameHelp.dialog}
             <SaleTaxField tax={tax} />
             <div className="field">
+              <label>Tax ₹</label>
+              <input
+                inputMode="decimal"
+                value={heldTax === undefined ? str(taxPrev) : (typedTax?.amount ?? '')}
+                onChange={(e) => setTypedTax({ key: taxKey, amount: e.target.value })}
+              />
+            </div>
+            <div className="field">
               <label>Discount ₹</label>
               <input value={discountAmount} onChange={(e) => setDiscountAmount(e.target.value)} />
             </div>
             <div className="field">
               <label>Inter-state</label>
-              <select
-                value={interState ? 'y' : 'n'}
-                onChange={(e) => setInterState(e.target.value === 'y')}
-              >
-                <option value="n">No (CGST+SGST)</option>
-                <option value="y">Yes (IGST)</option>
-              </select>
+              <input readOnly value={interState ? 'Yes (IGST)' : 'No (CGST+SGST)'} />
             </div>
           </div>
         </div>
@@ -1048,7 +1074,8 @@ export default function SalesEntryPage() {
                 />
                 <div className="field">
                   <label>UPI ₹</label>
-                  <input value={upiAmt} onChange={(e) => setUpiAmt(e.target.value)} />
+                  {/* TR_SALE.cs:15086: the UPI figure is the total of the UPI rows; the cell itself is locked. */}
+                  <input value={upiAmt} readOnly aria-readonly />
                 </div>
                 <SaleSettlementAmount
                   label="Cheque ₹"
@@ -1117,8 +1144,6 @@ export default function SalesEntryPage() {
                     ['Card Commission', cardCommissionAmount, setCardCommissionAmount],
                     ['Cash Paid', cashPaid, setCashPaid],
                     ['Current Adjustment', currentAdjustmentAmount, setCurrentAdjustmentAmount],
-                    ['Scheme A/c', schemeAc, setSchemeAc],
-                    ['Scheme Amount', schemeAmount, setSchemeAmount],
                     ['Point Value', pointValue, setPointValue],
                     ['Address 1', address1, setAddress1],
                     ['Address 2', address2, setAddress2],
@@ -1135,6 +1160,15 @@ export default function SalesEntryPage() {
                       />
                     </div>
                   ))}
+                  <SaleSettlementAmount
+                    label="Scheme Amount"
+                    kind="scheme"
+                    amount={schemeAmount}
+                    onAmount={setSchemeAmount}
+                    account={schemeAc}
+                    onAccount={setSchemeAc}
+                    accountLabel="Scheme A/c"
+                  />
                   <SaleTdsAmount amount={bill.tdsAmt} />
                   <div className="field">
                     <label>Ornament Issued</label>
@@ -1152,24 +1186,34 @@ export default function SalesEntryPage() {
 
             {/* A T book takes old metal through the linked purchase only; rows moved over by a transfer stay visible. */}
             {(!taxInvoiceBook || ogRows.length > 0) && (
-              <SaleOldGoldGrid rows={ogRows} setRows={setOgRows} todayRates={todayRates} />
+              <SaleOldGoldGrid
+                rows={ogRows}
+                setRows={setOgRows}
+                todayRates={todayRates}
+                vchDate={vchDate}
+                onLeave={() => cashRef.current?.focus()}
+              />
             )}
 
             {orderAdvance.node}
             <SaleResidualPanel
               value={residual}
               notes={{ acCode, coBook, vchNo: loadedVchNo }}
+              upiTypes={rowWalk.upiTypes}
+              onLeave={() => cashRef.current?.focus()}
               onChange={(next, t) => {
                 setResidual(next);
-                if (next.upiRows.length) setUpiAmt(String(t.upi));
-                if (next.creditNotes.length) setCurrentAdjustmentAmount(String(t.credit));
-                if (next.orders.length) {
+                // The last row taken away leaves no total behind.
+                if (next.upiRows.length || residual.upiRows.length) setUpiAmt(str(t.upi));
+                if (next.creditNotes.length || residual.creditNotes.length)
+                  setCurrentAdjustmentAmount(str(t.credit));
+                if (next.orders.length || residual.orders.length) {
                   setOrdNo('');
-                  setOrdAmt(String(t.advance));
+                  setOrdAmt(str(t.advance));
                 }
               }}
             />
-            <SalePrintChoice coBook={coBook} coYear={coYear} lcCode={lcCode} vchNo={loadedVchNo} />
+            <SalePrintChoice {...{ coBook, coYear, lcCode }} onSetup={billPrint.onSetup} />
           </div>
           <div className="panel desk-right">
             <SaleTotalsTiles
@@ -1216,6 +1260,7 @@ export default function SalesEntryPage() {
               onRemove={removeRow}
               onTagPick={(i, r) => void scanTag(i, r)}
               onItemPick={row.itemPicked}
+              onTaggedItemEnter={row.printNameEntered}
               itemPath={saleItemPath(itemTypes[coBook])}
               tagPath={saleTagPath(itemTypes[coBook])}
               onGrossEnter={row.grossEntered}
@@ -1298,6 +1343,7 @@ export default function SalesEntryPage() {
       </form>
 
       {err && <div className="msg err">{err}</div>}
+      {billPrint.menu}
       {/* U02 (Win(2) round 4): the saved note and the saved bill's print open over the form, as the desktop's print
           window does after the save (BtnPrint_Click, TR_SALE.cs:16263-16264), so they never push the form below the
           window; Close takes them away. */}
@@ -1382,9 +1428,7 @@ export default function SalesEntryPage() {
         deleteBase="/sales"
         onLoad={(_vchNo, identity) => void openSale(identity)}
         openKey={numberKeys.listKey}
-        printHref={(v) =>
-          `/api/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(v)}&format=html&copy=O`
-        }
+        printHref={billPrint.href}
         reloadKey={result?.vchNo}
         canPrint={printGate.canPrint}
       />

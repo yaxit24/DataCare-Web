@@ -114,6 +114,22 @@ export const yearCreateDefaultCases = [
     },
   ),
   base(
+    'field.year-code-capitals',
+    'T02',
+    'read-only',
+    'MS_YEAR.cs:936-949 MS_YEAR_KeyPress: every key becomes a capital and an apostrophe is not taken',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.goto('/masters/year-create');
+      const code = await opened(page);
+      await code.fill('');
+      await code.pressSequentially("20'41-ab");
+      const typed = await code.inputValue();
+      assert.equal(typed, '2041-AB');
+      return { observation: typed, expected: '2041-AB' };
+    },
+  ),
+  base(
     'entry.dates-follow-the-code-until-typed',
     'T01',
     'read-only',

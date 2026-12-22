@@ -1,3 +1,4 @@
+import { isWalkInAccount } from '../masters/walkInParty.js';
 import { esc, money, num, type DocMeta } from './docChrome.js';
 
 /**
@@ -25,18 +26,32 @@ import { esc, money, num, type DocMeta } from './docChrome.js';
  * Cr/Dr (`if {@OpAmt} > 0 then 'Cr' else 'Dr'`), suppressed when AC_CODE = '00045'. TR_SALE passes
  * `OpAmt = ` and `ClAmt = ` with the party's Sum(CR_AMT - DR_AMT) before and after the voucher (TR_SALE.cs:16503-16507,
  * DC_Main.MsAcBal), for every print but the HUID one.
+ *
+ * '00045' is the cash party: the web-provisioned company holds the same role as WALKIN (`isWalkInAccount`), so both take
+ * the two rules above. The web also takes the card, cheque, UPI, scheme and credit-note amounts off the printed cash, as
+ * it does off the saved one (desktop-adaptations.md, "Cash party's Cash"): the file's formula leaves them in, so the
+ * tender rows would add up to more than the bill.
  */
 export interface SaleBalances {
   opAmt: number;
   clAmt: number;
 }
 
-/** `Format(x, "0.00")` with the report's Cr/Dr word: a credit balance is positive (Sum(CR - DR)). */
+/**
+ * The balance as the desktop print shows it: the figure as it stands, then Cr above 0, else Dr. The layouts have no Abs
+ * and no number format on `@OpAmt` / `@ClAmt`, so a debit of 500 prints "-500.00 Dr" (measured on the desktop's Sales
+ * and Sales Return bills, issue #480 question 22). A credit balance is positive (Sum(CR - DR)).
+ */
 export const balanceText = (amount: number): string =>
-  `${money(Math.abs(num(amount)))} ${num(amount) > 0 ? 'Cr' : 'Dr'}`;
+  `${money(num(amount))} ${num(amount) > 0 ? 'Cr' : 'Dr'}`;
 
-/** The counter cash party: its balances are not printed and its cash is worked out from the bill. */
-const COUNTER_PARTY = '00045';
+const otherTenders = (h: any): unknown[] => [
+  h.CARD_AMT,
+  h.CHQ_AMT,
+  h.UPI_AMT,
+  h.SCHM_AMT,
+  h.CRNT_ADJ_AMT,
+];
 
 export interface SaleSettlementOptions {
   /**
@@ -50,10 +65,13 @@ export function saleSettlementRows(
   h: any,
   opts: SaleSettlementOptions = {},
 ): Array<[string, string]> {
-  const counter = String(h.AC_CODE ?? '').trim() === COUNTER_PARTY;
-  // SalesBillA4Gst's @Cashamt (it subtracts ADV_AMT, unlike SalesBillHzGst's).
-  const cash = counter
-    ? num(h.TOT_AMT) - num(h.ADV_AMT) - num(h.OLD_GL_AMT) - num(h.OLD_SL_AMT) - num(h.KASAR_AMT)
+  // SalesBillA4Gst's @Cashamt (it subtracts ADV_AMT, unlike SalesBillHzGst's), less the other tenders.
+  const cash = isWalkInAccount(h.AC_CODE)
+    ? num(h.TOT_AMT) -
+      [h.ADV_AMT, h.OLD_GL_AMT, h.OLD_SL_AMT, h.KASAR_AMT, ...otherTenders(h)].reduce(
+        (sum: number, v) => sum + num(v),
+        0,
+      )
     : num(h.CASH_AMT);
   const bank = String(h.BANK_NAME ?? '').trim();
   const chq = String(h.CHQ_NO ?? '').trim();
@@ -83,12 +101,36 @@ export function saleSettlementRows(
  * counter cash party, or when the print passes no balances (the HUID print).
  */
 export function saleBalanceMeta(h: any, balances?: SaleBalances): DocMeta[] {
-  if (!balances || String(h.AC_CODE ?? '').trim() === COUNTER_PARTY) return [];
+  if (!balances || isWalkInAccount(h.AC_CODE)) return [];
   return [
     { k: 'Ledger Opening Bal :', v: balanceText(balances.opAmt) },
     { k: 'Ledger Closing Bal :', v: balanceText(balances.clAmt) },
   ];
 }
+
+/**
+ * The receiver as SalesBillA4Gst prints it: "Name :" is SL_DATA.AC_NAME, the name on the bill, so a walk-in bill carries
+ * the customer's own name; `@AcAdd1` / `@AcAdd2` / `@AcMobile` are the bill's address, city and mobile when the bill has
+ * an address, else the party's.
+ */
+export function saleBillParty(h: any, p: any): { name: string; addr: string[] } {
+  const text = (v: unknown) => String(v ?? '').trim();
+  const own = text(h.ADD1) !== '';
+  const mobile = own ? text(h.MOBILE) : text(p.AC_MOBILE) || text(p.AC_MOBILE2);
+  const lines = own
+    ? [h.ADD1, h.ADD2, h.ADD3, h.CITY]
+    : [p.AC_ADD1, p.AC_ADD2, p.AC_ADD3, `${text(p.AC_CITY)} ${text(p.AC_PIN)}`];
+  return {
+    name: text(h.AC_NAME) || text(p.AC_NAME) || text(h.AC_CODE),
+    addr: [...lines.map(text), mobile && `Mob: ${mobile}`].filter(Boolean),
+  };
+}
+
+/** `@RefNo`: the voucher number, then "Ref No : " and the typed Bill No when there is one. */
+export const saleInvoiceNo = (h: any): string => {
+  const billNo = String(h.BILL_NO ?? '').trim();
+  return `${h.VCH_NO ?? ''}${billNo ? ` / Ref No : ${billNo}` : ''}`;
+};
 
 /** The settlement table below the bill body: the tender rows, and "Ref By :" beside the Bill Outstanding row. */
 export function saleSettlementHtml(

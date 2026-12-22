@@ -400,6 +400,8 @@ export const dailyRate = {
     'web/apps/api/src/routes/dailyRate.ts',
     'web/packages/core/src/dailyRate.ts',
     'web/apps/web/components/DailyRateLabels.tsx',
+    'web/apps/web/components/DailyRateFirst.tsx',
+    'web/apps/web/app/select/page.tsx',
     'web/apps/web/app/(app)/dashboard/page.tsx',
     'web/apps/web/test/features/modules/dailyRate.mjs',
   ],
@@ -841,6 +843,14 @@ export const dailyRate = {
         ]);
         const rows = await savedRows(ctx, date);
         assert.deepEqual(rows, []);
+        // CLEAR_DATA only, no message (:2107): the form is empty and the cursor in Vch Date.
+        await page.waitForFunction(
+          () =>
+            document.activeElement?.id === 'daily-rate-date' &&
+            document.querySelector('#daily-rate-goldRate')?.value === '' &&
+            !document.querySelector('input[aria-label^="Rate10gm"]'),
+        );
+        assert.equal(await page.locator('.msg').count(), 0);
         return {
           observation: `deleted ${date}`,
           expected: 'no rows',
@@ -1102,6 +1112,82 @@ export const dailyRate = {
         } finally {
           await ctx.owner.$executeRawUnsafe(`DROP TRIGGER IF EXISTS e2e_rate_fault ON "RATE_MAST"`);
           await ctx.owner.$executeRawUnsafe(`DROP FUNCTION IF EXISTS e2e_rate_fault()`);
+        }
+      },
+    ),
+    C(
+      'field.rate-length',
+      'T06',
+      'read-only',
+      'MS_RATE.cs:1148-1311: every rate box takes six characters',
+      async (ctx) => {
+        const page = await open(ctx, nextDay());
+        const held = [];
+        for (const name of ['Gold Rate 10gm', 'Silver Rate 1Kg']) {
+          await label(page, name).click();
+          await page.keyboard.type('7200000');
+          held.push(await label(page, name).inputValue());
+        }
+        assert.deepEqual(held, ['720000', '720000']);
+        return { observation: held.join(', '), expected: 'six characters' };
+      },
+    ),
+    C(
+      'entry.opens-first-without-todays-rate',
+      'T01',
+      'mutation',
+      'MS_OPNCOMP.cs:1371-1382, MDI_FORM.cs:11350-11360, MS_RATE.cs:2008-2012: with RATE_MAST_OPEN on, a company opened without a rate for today starts with Daily Rate; its save closes it; with a rate, or with the setting off, the main window opens',
+      async (ctx) => {
+        await resetWorld(ctx, false);
+        const setting = (value) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "CO_SET" SET "RATE_MAST_OPEN"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            ctx.tenantId,
+            value,
+          );
+        const [{ v: was }] = await ctx.rows(
+          `SELECT "RATE_MAST_OPEN" v FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        const { page } = await ctx.session(as(USERS.admin.user, 'rate-first'));
+        const openCompany = async () => {
+          await page.goto('/select');
+          await page.locator('button.primary:enabled').click();
+          await page.waitForURL(/\/dashboard/);
+        };
+        try {
+          await setting('N');
+          await openCompany();
+          await page.getByTestId('daily-rate-labels').waitFor();
+          await page.waitForLoadState('networkidle');
+          assert.equal(new URL(page.url()).pathname, '/dashboard', 'setting off');
+          await setting('Y');
+          await openCompany();
+          await page.waitForURL(/\/txn\/daily-rate\?opened=today/);
+          await dayShown(page);
+          await label(page, 'Touch R22').waitFor();
+          await priceDay(page);
+          await page.locator('button[data-save-mnemonic]').click();
+          await page.waitForURL(/\/dashboard/);
+          const rows = await savedRows(ctx, todayLocal());
+          assert.equal(rows.length, 3);
+          await openCompany();
+          await page.getByTestId('daily-rate-labels').waitFor();
+          await page.waitForLoadState('networkidle');
+          assert.equal(new URL(page.url()).pathname, '/dashboard', "today's rate is there");
+          return {
+            observation:
+              'off: main window; on without a rate: Daily Rate, closed by its save; on with a rate: main window',
+            expected: 'the desktop opening',
+            database: { rows },
+            downstream: { labels: await dashboardLabels(page) },
+          };
+        } finally {
+          await setting(was);
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "VCH_DATE"=$2::date`,
+            ctx.tenantId,
+            todayLocal(),
+          );
         }
       },
     ),
@@ -1569,6 +1655,16 @@ export const dailyRate = {
         await reopen(page, date);
         await priceB(page);
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+        // BtnCancel_Click = CLEAR_DATA (MS_RATE.cs:2116-2119): empty rates and grid until Vch Date is left.
+        await page.waitForFunction(
+          () =>
+            document.activeElement?.id === 'daily-rate-date' &&
+            document.querySelector('#daily-rate-goldRate')?.value === '' &&
+            !document.querySelector('input[aria-label^="Rate10gm"]'),
+        );
+        await page.keyboard.press('Enter');
+        await label(page, 'Rate10gm R22').waitFor();
+        assert.equal(await label(page, 'Gold Rate 10gm').inputValue(), '72000.00');
         assert.deepEqual({ rows: await allRates(ctx), groups: await groupRates(ctx) }, before);
         return {
           observation: 'unsaved B discarded; A rows at all three locations and group rates intact',

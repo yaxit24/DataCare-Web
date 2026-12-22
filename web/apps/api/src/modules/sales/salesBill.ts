@@ -8,7 +8,12 @@ import {
   billFooter,
   type DocMeta,
 } from '../documents/docChrome.js';
-import { saleBalanceMeta, saleSettlementHtml } from '../documents/saleSettlement.js';
+import {
+  saleBalanceMeta,
+  saleBillParty,
+  saleInvoiceNo,
+  saleSettlementHtml,
+} from '../documents/saleSettlement.js';
 import { attachSaleSubItemsTx } from '../documents/saleSubItems.js';
 import {
   documentCompanyTx,
@@ -90,15 +95,14 @@ export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {})
   const p = ctx.party ?? {};
   const vchDate = formatDesktopDate(h.VCH_DATE); // N56 (D19): dd/MM/yyyy, always with the year
   const meta: DocMeta[] = [
-    // SL_DATA.BILL_NO is the typed Bill No box, blank unless typed (TR_SALE.cs:15196): the voucher number then.
-    { k: 'Bill No', v: String(h.BILL_NO || h.VCH_NO || '') },
+    // The voucher number, with the typed Bill No box behind it when there is one (TR_SALE.cs:15196).
+    { k: 'Invoice No', v: saleInvoiceNo(h) },
     { k: 'Date', v: vchDate },
     { k: 'Book / Vch', v: `${h.CO_BOOK ?? ''} / ${h.VCH_NO ?? ''}` },
     // G106: SalesBillA4Gst's page header holds the party's opening and closing balance (not for 00045).
     ...saleBalanceMeta(h, ctx.balances),
   ];
 
-  const mob = h.MOBILE ?? p.AC_MOBILE;
   return docShell({
     title: ctx.title ?? 'Tax Invoice',
     copy: ctx.copy,
@@ -106,14 +110,7 @@ export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {})
     fallbackName: ctx.fallbackName,
     billTo: {
       cap: ctx.partyCaption ?? 'Customer',
-      name: p.AC_NAME ?? h.AC_NAME ?? h.AC_CODE,
-      addr: [
-        h.ADD1 ?? p.AC_ADD1,
-        h.ADD2 ?? p.AC_ADD2,
-        h.ADD3 ?? p.AC_ADD3,
-        h.CITY ?? p.AC_CITY,
-        mob && `Mob: ${mob}`,
-      ].filter(Boolean),
+      ...saleBillParty(h, p),
       gstin: p.AC_GSTNO,
       state: p.AC_STATE,
     },

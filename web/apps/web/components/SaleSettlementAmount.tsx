@@ -19,7 +19,8 @@ export function SaleSettlementAmount({
   locked = false,
 }: {
   label: string;
-  kind: 'card' | 'cheque';
+  /** 'scheme': row 11, AC_GR 04 (:18857-18871). */
+  kind: 'card' | 'cheque' | 'scheme';
   amount: string;
   onAmount: (value: string) => void;
   account: string;
@@ -55,7 +56,7 @@ export function SaleSettlementAmount({
         <label>{accountLabel}</label>
         <LookupPicker
           entity="accounts"
-          searchPath={`/sales/settlement-accounts?form=sale&kind=${kind === 'cheque' ? 'bank' : 'card'}`}
+          searchPath={`/sales/settlement-accounts?form=sale&kind=${kind === 'cheque' ? 'bank' : kind}`}
           ariaLabel={accountLabel}
           value={account}
           onChange={(code) => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applySaleTagScan, type SaleScanRow } from '../lib/saleTagScan';
+import { blankMrpPricedCells, saleKeptMrpTotals, saleRowsWithTag } from '../lib/saleLiteMrp';
 import { saleGridRowLabour } from '../lib/lineRecalc';
 
 /**
@@ -129,5 +130,44 @@ describe('applySaleTagScan', () => {
   it('changes nothing for a tag that was not found', () => {
     const before = row();
     expect(applySaleTagScan(before, { found: false, tagNo: 'X' })).toBe(before);
+  });
+
+  it("takes the tag's ghat weight; it goes only when the row walk crosses a hidden GhtWt (TR_SALE.cs:12399-12402, :9143-9154)", () => {
+    const tag = { ...scan, ghtPct: 0, ghtWt: 0.5, stones: [] };
+    const pick = (hidden: string[], opensRow: boolean) =>
+      (
+        saleRowsWithTag([row() as any], 0, tag, {
+          ...{ hidden: new Set(hidden), edition: 'L', rowChange: opensRow, upiTypes: [] },
+          ...{ opensRow, blank: row as any },
+        })[0] as any
+      ).ghtWt;
+    expect(pick([], false)).toBe('0.5');
+    expect(pick(['GHT%', 'GHTWT'], false)).toBe('');
+    // SL_ROW_CHANGE 'Y' opens a new row, so the picked one is not walked (:12716-12733).
+    expect(pick(['GHT%', 'GHTWT'], true)).toBe('0.5');
+  });
+
+  it('a shown Mrp bills the row at the Mrp and blanks rate, amount and labour (TR_SALE.cs:11109-11165)', () => {
+    const walk = { hidden: new Set<string>(), edition: 'L', rowChange: false, upiTypes: [] };
+    const tag = { ...scan, mrp: 25000, stones: [] };
+    const [picked] = saleRowsWithTag([row() as any], 0, tag, {
+      ...walk,
+      ...{ opensRow: false, blank: row as any },
+    }) as any[];
+    expect(picked).toMatchObject({ mrp: '25000', rate: '', making: '', othAmt: '', lbrAmt: '' });
+    const policy = {
+      roundLabourRate: (v: number) => Math.round(v),
+      allRoundingRemoved: false,
+    } as any;
+    // LDisc% 10 of 25000 is 2500.
+    expect(saleKeptMrpTotals({ ...picked, discountPct: '10' }, walk, policy)).toEqual({
+      totAmt: 22500,
+      netAmt: 22500,
+    });
+    // A rate typed on such a row goes blank again; without a Mrp, or on a company that hides it, it stays.
+    const typed = { ...picked, rate: '6000' };
+    expect(blankMrpPricedCells(typed, walk.hidden).rate).toBe('');
+    expect(blankMrpPricedCells({ ...typed, mrp: '' }, walk.hidden).rate).toBe('6000');
+    expect(blankMrpPricedCells(typed, new Set(['MRP'])).rate).toBe('6000');
   });
 });

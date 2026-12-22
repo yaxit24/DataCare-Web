@@ -14,8 +14,15 @@ const ORDER = [
   'data-refresh-image-data',
   'data-refresh-old-field',
 ] as const;
-/** The follow-up of Old Field's clearing-date statement (MS_UPDATE.cs:21551): the desktop has no button of its own for it. */
-const FOLLOW_UPS = ['data-refresh-clearing-date'] as const;
+/**
+ * Steps the desktop runs inside a larger button: the clearing dates (Account and Old Field, MS_UPDATE.cs:2349, :21551),
+ * the books without a data type (:2347-2348) and the voucher remarks (:2354-2379), both inside Account.
+ */
+const FOLLOW_UPS = [
+  'data-refresh-clearing-date',
+  'data-refresh-book-type',
+  'data-refresh-remarks',
+] as const;
 type OperationId = (typeof ORDER)[number] | (typeof FOLLOW_UPS)[number];
 /**
  * Where each button sits (U162, `C6-refresh-open-desk.png`): Approval Adj alone on top, Account and Stock side by
@@ -39,6 +46,8 @@ const CAPTIONS: Record<OperationId, string> = {
   'data-refresh-image-data': 'Image Data',
   'data-refresh-old-field': 'Old Field',
   'data-refresh-clearing-date': 'Clearing Dates',
+  'data-refresh-book-type': 'Book Types',
+  'data-refresh-remarks': 'Remarks',
 };
 
 interface Operation {
@@ -116,6 +125,7 @@ const TABLE_LABELS: Record<string, string> = {
   BOOK_DETL: 'Book accounts',
   CASH_DATA: 'Cash and bank vouchers',
   BANK_RECONCILE: 'Bank reconciliation',
+  REMARK_DATA: 'Voucher remarks',
 };
 const tableLabel = (table: string) => TABLE_LABELS[table] ?? table;
 /** The caption of an action, or `Account: <family>` for one voucher family. */
@@ -379,7 +389,7 @@ export default function DataRefreshPage() {
         <div
           className="row"
           role="group"
-          aria-label="Old Field follow-up"
+          aria-label="Account and Old Field follow-ups"
           style={{ marginTop: 12 }}
         >
           {followUps.map(({ id, caption, operation }) => (

@@ -1,6 +1,6 @@
 import {
   hiddenColumnSet,
-  saleKeepsHiddenMrp,
+  saleMrpPricesRow,
   saleLiteMrpRow,
   saleLiteWalkedBlanks,
 } from '@datacare/core';
@@ -90,12 +90,17 @@ export function walkLiteHiddenLine(
 }
 
 /**
- * B265: a tag line under SL_ROW_CHANGE 'Y' (saleRowChange.ts) was never walked: it keeps the cells it came with, and a
- * hidden Mrp prices it (`mrpPriced`, core `saleMrpRowTotals`) with ItRate, ItAmt, LbrRate, LbrAmt and OthAmt blank. The
+ * A line whose Mrp cell still holds a figure is billed at that Mrp (`mrpPriced`, core `saleMrpRowTotals`) with ItRate,
+ * ItAmt, LbrRate, LbrAmt and OthAmt blank (TR_SALE.cs:11109-11165): any grid line of a company that shows the Mrp cell,
+ * and (B265) a tag line under SL_ROW_CHANGE 'Y' (saleRowChange.ts), which was never walked and keeps a hidden Mrp. The
  * screen walks a tag picked again on an earlier row itself, so that line comes with its hidden cells already blank.
  */
-function unwalkedTagLine(line: SaleLineInput, hidden: ReadonlySet<string>): SaleLineInput {
-  if (!saleKeepsHiddenMrp(hidden, true, line)) return line;
+export function mrpPricedLine(
+  line: SaleLineInput,
+  hidden: ReadonlySet<string>,
+  rowChange: boolean,
+): SaleLineInput {
+  if (!saleMrpPricesRow(hidden, rowChange, line)) return line;
   return {
     ...line,
     mrpPriced: true,
@@ -124,7 +129,11 @@ export async function walkLiteMrpLinesTx(
   const rowChange = await readRowChangeTx(tx, scope);
   return lines.map((line) =>
     rowChange && line.tagNo && line.tagNo.trim().toUpperCase() !== 'N'
-      ? unwalkedTagLine(line, hidden)
-      : walkLiteMrpLine(walkLiteHiddenLine(line, hidden, edition), hidden),
+      ? mrpPricedLine(line, hidden, true)
+      : mrpPricedLine(
+          walkLiteMrpLine(walkLiteHiddenLine(line, hidden, edition), hidden),
+          hidden,
+          false,
+        ),
   );
 }

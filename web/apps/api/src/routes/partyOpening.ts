@@ -1,3 +1,5 @@
+import { gridColumnSetupTx } from '../modules/sales/saleReturnHelps.js';
+import { withTxBudget } from '../modules/shared/txBudget.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
 import {
@@ -52,7 +54,13 @@ export function registerPartyOpeningRoutes(
   app.get('/ac-opbl', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     const balanceType = String((req.query as any)?.balanceType ?? 'amount') as OpeningBalanceType;
-    return run(reply, 200, () => listPartyOpenings(prisma, scope(req), balanceType));
+    // With the bill grid's column setup (MSG_CLEAR reads COL_MAST book AC_OPBL, TR_AC_OPBL.cs:1634-1650).
+    return run(reply, 200, async () => ({
+      ...(await listPartyOpenings(prisma, scope(req), balanceType)),
+      columns: await withTxBudget(prisma, scope(req).tenantId, 'read', (tx: any) =>
+        gridColumnSetupTx(tx, scope(req), 'AC_OPBL'),
+      ),
+    }));
   });
   app.get('/ac-opbl/:acCode', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;

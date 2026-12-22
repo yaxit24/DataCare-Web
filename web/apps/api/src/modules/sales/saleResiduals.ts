@@ -472,6 +472,8 @@ export function stonesByLine(
     const srNo = num(row.SR_NO);
     const stone: Record<string, unknown> = {};
     for (const column of STONE_COLUMNS) stone[column] = row[column] ?? null;
+    // The grid's ItName cell, from the item (TR_SALE.cs:14503); it is not a column of SL_IDTL and is never written.
+    if (text(row.IT_NAME) !== '') stone.IT_NAME = text(row.IT_NAME);
     out.set(srNo, [...(out.get(srNo) ?? []), stone]);
   }
   return out;
@@ -564,7 +566,9 @@ export async function readSaleResidualsTx(tx: any, params: readonly unknown[]) {
     ...params,
   );
   const idtl: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT * FROM "SL_IDTL" WHERE ${where} ORDER BY "SR_NO","ISR_NO"`,
+    `SELECT s.*,(SELECT i."IT_NAME" FROM "ITEM_MAST" i WHERE i.tenant_id=s.tenant_id
+        AND i."CO_CODE"=s."CO_CODE" AND i."IT_CODE"=s."IT_CODE" LIMIT 1) AS "IT_NAME"
+       FROM "SL_IDTL" s WHERE ${where} ORDER BY s."SR_NO",s."ISR_NO"`,
     ...params,
   );
   return {

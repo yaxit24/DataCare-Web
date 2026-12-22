@@ -354,12 +354,15 @@ export const TAG_LABEL_FILES: Record<string, TagLabelFile> = {
  * file (a company's own label file) prints with the BarPrint10 layout, the common one.
  */
 export function tagLabelFile(fileRaw: string | undefined): TagLabelFile {
-  const key = String(fileRaw ?? '')
+  return TAG_LABEL_FILES[labelFileKey(fileRaw)] ?? TAG_LABEL_FILES.barprint10!;
+}
+const labelFileKey = (fileRaw: string | undefined) =>
+  String(fileRaw ?? '')
     .trim()
     .replace(/\.rpt$/i, '')
     .toLowerCase();
-  return TAG_LABEL_FILES[key] ?? TAG_LABEL_FILES.barprint10!;
-}
+/** Whether the web has the layout of this file; without it the labels print as BarPrint10 and the screen says so. */
+export const hasLabelLayout = (file: string) => labelFileKey(file) in TAG_LABEL_FILES;
 
 /** BarPrint10.xml:72 `{BAR_IDTL.IT_CODE} & " / " & totext({BAR_IDTL.IT_AMT},0)`. */
 export function subTagPrintLine(itCode: unknown, itAmt: unknown): string {

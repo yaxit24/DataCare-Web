@@ -14,6 +14,7 @@ import './dataRefreshUndo.js';
 // The Stock and Old Field actions, checks that never write (WP-D3, WP-D3F).
 import './oldFieldOperation.js';
 import './oldFieldClearing.js';
+import { BOOK_TYPE_ID, REMARKS_ID } from './accountFollowUps.js';
 import './stockRefreshOperation.js';
 import { stockRepairAreas } from './stockRefreshApply.js';
 
@@ -36,6 +37,8 @@ export const dataRefreshOperationIds = (): string[] => [
   'data-refresh-image-data',
   'data-refresh-old-field',
   'data-refresh-clearing-date',
+  BOOK_TYPE_ID,
+  REMARKS_ID,
   ...accountRefreshFamilies().map((family) => family.operationId),
   ...stockRepairAreas().map((area) => area.operationId),
 ];
@@ -49,7 +52,7 @@ const refuseApply = (reason: string) => async (): Promise<RepairTableDiff[]> => 
 
 const blocked = {
   account:
-    'Account Refresh does not rebuild every posting in one step. Check and repair the postings one voucher family at a time, below.',
+    'Account Refresh does not rebuild every posting in one step. Check and repair the postings one voucher family at a time, below; Clearing Dates, Book Types and Remarks do the other steps.',
 } as const;
 
 registerRepair({

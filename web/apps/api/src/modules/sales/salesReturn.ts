@@ -64,6 +64,7 @@ import {
   issuedTagsTx,
   walkIssuedMrpTx,
 } from './saleReturnIssued.js';
+import { typedSaleTax } from './saleTaxAccounts.js';
 import { withReturnLabour } from './saleReturnLabour.js';
 import {
   priceReturnedLine,
@@ -500,7 +501,7 @@ export async function createSaleReturn(
         returnedLineNet: computed.reduce((sum, line) => sum + line.calc.net, 0),
         taxRatePct: input.taxRatePct,
         interState: taxPolicy.interState,
-        taxAmount: typedTax(input),
+        taxAmount: typedSaleTax(input.taxAmount, input.taxRatePct), // the Sale Tax cell (:15888-15894)
       },
       returnRoundingPolicy,
     );
@@ -959,17 +960,6 @@ async function returnTenderAccountsTx(
 }
 
 /** A BOOK_DETL slot's account, or null when the book has no such slot. */
-/** The typed Sale Tax cell (:15888-15894); it needs the voucher's tax, whose account its legs post to. */
-function typedTax(input: SaleReturnInput): number | undefined {
-  if (input.taxAmount == null) return undefined;
-  const tax = Number(input.taxAmount);
-  if (!Number.isFinite(tax) || tax < 0)
-    throw new SaleValidationError('taxAmount must be a number, 0 or more');
-  if (tax !== 0 && !num(input.taxRatePct))
-    throw new SaleValidationError('choose the tax before typing its amount');
-  return tax;
-}
-
 /** AC_MAST.AC_NAME of the party, which the day book's kasar and GST rows carry (Ac_Rojmel.cs:604-608). */
 async function partyMasterNameTx(tx: any, scope: VoucherScope, acCode: string): Promise<string> {
   const rows: Array<{ AC_NAME: unknown }> = await tx.$queryRawUnsafe(

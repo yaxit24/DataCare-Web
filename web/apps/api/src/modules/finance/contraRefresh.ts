@@ -29,6 +29,11 @@ export type RefreshCandidate = PostInput & {
   unverifiedReason?: string;
   /** Hash of configuration read by an adapter, including settings whose current output is empty. */
   configurationFingerprint?: string;
+  /**
+   * The voucher is dated before the year opens, so the desktop's statements select nothing for it (`VCH_DATE >= MOp_dt`)
+   * and its rebuild would drop postings the voucher rightly has. Such a voucher is never repaired.
+   */
+  beforeOpening?: boolean;
 };
 
 export interface RefreshVoucherScope {

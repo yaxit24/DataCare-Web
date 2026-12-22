@@ -867,6 +867,7 @@ d('WP-26 Sales Invoice residuals (database)', () => {
       files: ['', 'SalesBillA4', 'SalesBillGst'],
       selected: 'SalesBillGst',
       fromCompany: '01',
+      duplicate: false, // CO_SET.DUP_PRINT, the Duplicate tick of MS_PRINT
     });
     // Company 02 with no rows of its own for the book falls back to company 01 of the same tenant.
     await withTenant(prisma, TENANT, async (tx: any) => {

@@ -245,8 +245,10 @@ export default function YearCreatePage() {
                 id={`${id}-year`}
                 value={coYear}
                 onChange={(e) => {
-                  setCoYear(e.target.value);
-                  followCode(e.target.value, yearMonth);
+                  // MS_YEAR_KeyPress (MS_YEAR.cs:936-949): capitals, no apostrophe.
+                  const code = e.target.value.toUpperCase().replaceAll("'", '');
+                  setCoYear(code);
+                  followCode(code, yearMonth);
                 }}
                 placeholder="e.g. 2027-2028"
                 maxLength={9}

@@ -66,6 +66,8 @@ export interface LookupPickerProps {
   openOnFocus?: boolean;
   /** The box shows its value but takes no typing (a screen still reading the record it belongs to). */
   readOnly?: boolean;
+  /** The desktop cell's MaxLength. */
+  maxLength?: number;
   /**
    * B32, B127: the box needs a code. Enter on a blank code opens the help (the desktop opens MS_HELP for a code not
    * found, blank included: MS_ITEM.cs:3081-3110, TR_PURC.cs:14619-14657), whose Enter takes its current row. Without
@@ -118,6 +120,7 @@ export function LookupPicker({
   id,
   openOnFocus = false,
   readOnly = false,
+  maxLength,
   required = false,
   openHelpSignal = 0,
   newAccountGroup,
@@ -461,6 +464,7 @@ export function LookupPicker({
         value={value}
         aria-label={ariaLabel}
         readOnly={readOnly}
+        maxLength={maxLength}
         placeholder={placeholder || `search ${entity}… (F1)`}
         onChange={(e) => {
           picked.current = null;

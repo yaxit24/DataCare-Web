@@ -4,6 +4,7 @@ import {
   orderLockKeys,
   resolveSaleTenders,
   settleEditedHeader,
+  stoneRowsFor,
   stonesByLine,
 } from '../src/modules/sales/saleResiduals.js';
 
@@ -126,11 +127,14 @@ describe('lossless reopen (decision D8)', () => {
     const byLine = stonesByLine(
       [
         { SR_NO: 1, ISR_NO: 1, TAG_NO: 'T1', IT_CODE: 'GOLD', DM_CODE: '' },
-        { SR_NO: 1, ISR_NO: 2, TAG_NO: 'T1', IT_CODE: 'STN', DM_CODE: 'DM1' },
+        { SR_NO: 1, ISR_NO: 2, TAG_NO: 'T1', IT_CODE: 'STN', DM_CODE: 'DM1', IT_NAME: 'STONE ' },
       ],
       [{ srNo: 1, tagNo: 'T1', itCode: 'GOLD' }],
     );
     expect(byLine.get(1)?.map((s) => s.DM_CODE)).toEqual(['DM1']);
+    // V16-01: the reopened grid shows the stone's ItName (TR_SALE.cs:14503); no such column is written back.
+    expect(byLine.get(1)?.[0]?.IT_NAME).toBe('STONE');
+    expect(stoneRowsFor(byLine.get(1)!, { SR_NO: 1 })[0]).not.toHaveProperty('IT_NAME');
   });
 });
 

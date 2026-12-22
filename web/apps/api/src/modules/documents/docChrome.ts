@@ -375,7 +375,8 @@ function billLowerHtml(
     (inter ? `<th>IGST</th>` : `<th>CGST</th><th>SGST</th>`) +
     `<th>Tax</th></tr></thead>` +
     `<tbody>${hsnRows || `<tr><td colspan="${inter ? 4 : 5}">—</td></tr>`}</tbody></table></div>`;
-  const t: string[] = [`<tr><td>Taxable Value</td><td class="r">${money(h.NET_AMT)}</td></tr>`];
+  // SalesBillA4Gst, SalesRtnA4Gst and PurcBillA4Gst caption this row "Net Amount :": NET_AMT is before the discount.
+  const t: string[] = [`<tr><td>Net Amount :</td><td class="r">${money(h.NET_AMT)}</td></tr>`];
   if (num(h.DISC_AMT) > 0)
     t.push(`<tr><td>Discount</td><td class="r">-${money(h.DISC_AMT)}</td></tr>`);
   if (inter) t.push(`<tr class="sub"><td>IGST</td><td class="r">${money(h.IGST_TAX)}</td></tr>`);

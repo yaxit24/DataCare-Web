@@ -5,13 +5,14 @@ import {
   accountCheck,
   ACCOUNT_REFRESH_VERIFIED,
 } from '../../src/modules/utilities/accountRefresh.js';
-import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { applyAccountRefresh, proveAccountRepair } from './accountRefreshApply.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
 /**
  * Data Refresh > Account, Party Opening family (G45; AcOp_Ledr Ac_Ledr.cs:9-26, called by AcRefresh MS_UPDATE.cs:2452).
  * Openings are saved through the Party Opening writer or seeded as OP_DATA rows; the check must find them clean, find
- * wrong rows, refuse to guess, and never apply (preview only, D11).
+ * wrong rows, refuse to guess, and repair only the openings that differ.
  */
 export function partyOpeningRefreshSuite(tenant: string) {
   const run = process.env.RUN_DB_INTEGRITY_TESTS === '1';
@@ -273,24 +274,64 @@ export function partyOpeningRefreshSuite(tenant: string) {
       expect((await unit('P1/A'))?.status).toBe('unverified');
     });
 
-    it('previews the damage and refuses apply: preview only (D11)', async () => {
+    it('leaves right openings alone and posts a wrong one again from OP_DATA (AcOp_Ledr, Ac_Ledr.cs:9-26)', async () => {
+      await save('P1', { amount: 5000, sign: 'C', gold: 1.25, goldSign: 'D' });
+      await save('P2', { amount: 10, sign: 'D' });
+      expect(ACCOUNT_REFRESH_VERIFIED.has('party-opening')).toBe(true);
+      await proveAccountRepair({
+        runtime,
+        owner,
+        scope,
+        family: 'party-opening',
+        damage: async () => {
+          await exec(
+            `UPDATE "AC_DATA" SET "CR_AMT"=1 WHERE tenant_id=$1 AND "AC_CODE"='P1' AND "IT_TYPE"='A'`,
+          );
+          await exec(
+            `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "AC_CODE"='P1' AND "IT_TYPE"='G'`,
+          );
+        },
+      });
+    });
+
+    it('posts lost openings again and keeps a carried opening under its own name', async () => {
+      await save('P1', { amount: 5000, sign: 'C' });
+      await seedOp('P3', { OP_AMT: 800, OP_SIGN: 'D', DATA_TRFR: 'Y', MAIN_USER: 'seed' });
+      await seedLegs(
+        'P3',
+        { amount: 800, sign: 'D', gold: 0, goldSign: 'C', silver: 0, silverSign: 'C' },
+        'BAL TRFR',
+      );
+      await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "AC_CODE"='P1'`);
+      await exec(`UPDATE "AC_DATA" SET "DR_AMT"=1 WHERE tenant_id=$1 AND "AC_CODE"='P3'`);
+      const p = await previewRepair(runtime, OP, scope, 'test');
+      await applyAccountRefresh(runtime, owner, scope, OP, p.previewHash);
+      const legs = await query(
+        `SELECT "AC_CODE" ac,"BOOK_NAME" bn,"CR_AMT"::float cr,"DR_AMT"::float dr FROM "AC_DATA"
+          WHERE tenant_id=$1 ORDER BY "AC_CODE"`,
+      );
+      expect(legs).toEqual([
+        { ac: 'P1', bn: 'TR_AC_OPBL', cr: 5000, dr: 0 },
+        { ac: 'P3', bn: 'BAL TRFR', cr: 0, dr: 800 },
+      ]);
+    });
+
+    it('refuses a repair whose opening was saved again after the review', async () => {
       await save('P1', { amount: 5000, sign: 'C' });
       await exec(`UPDATE "AC_DATA" SET "CR_AMT"=1 WHERE tenant_id=$1`);
-      expect(ACCOUNT_REFRESH_VERIFIED.has('party-opening')).toBe(false);
       const p = await previewRepair(runtime, OP, scope, 'test');
-      expect(p.diffs.map((d: any) => [d.table, d.insert, d.update, d.delete])).toEqual([
-        ['AC_DATA', 0, 1, 0],
-      ]);
-      const before = await snapshot();
+      await save('P1', { amount: 6000, sign: 'C' });
       await expect(
-        applyRepair(runtime, OP, scope, {
-          previewHash: p.previewHash,
-          operator: 'test',
-          confirmation: `${OP} 01`,
-          reason: 'must refuse',
-        } as any),
-      ).rejects.toMatchObject({ code: 'preview-only' });
-      expect(await snapshot()).toEqual(before);
+        applyAccountRefresh(runtime, owner, scope, OP, p.previewHash),
+      ).rejects.toMatchObject({ code: 'stale-preview' });
+    });
+
+    it('lists a wrong opening of a locked period as locked and never changes it', async () => {
+      await save('P1', { amount: 5000, sign: 'C' });
+      await exec(`UPDATE "AC_DATA" SET "CR_AMT"=1 WHERE tenant_id=$1`);
+      await exec(`UPDATE "CO_SET" SET "LOCK_DATE"=$2::date WHERE tenant_id=$1`, `${y}-04-30`);
+      expect((await unit('P1/A'))?.status).toBe('locked');
+      expect((await previewRepair(runtime, OP, scope, 'test')).diffs).toEqual([]);
     });
   });
 }

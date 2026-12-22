@@ -173,13 +173,14 @@ function qrBox(
   return `<div class="o qr" style="${box(o)}">${picture}</div>`;
 }
 
-/** The twips a label takes: the Detail section, taller when the sub-report has more lines than fit (EnableCanGrow). */
-function labelHeight(place: TagLabelLayout, t: PrintableTag | null): number {
+/**
+ * The stone lines a label has room for. Every label is one Detail section high, however many stones the tag has (measured on
+ * the live desktop, though the file says EnableCanGrow), so the next label still starts on its own sticker.
+ */
+function linesThatFit(place: TagLabelLayout, t: PrintableTag): string[] {
   const sub = place.objects.find((o) => o.field === 'sub');
-  const lines = t?.subLines?.length ?? 0;
-  if (!sub || !lines) return place.height;
-  const room = PAGE_HEIGHT_TWIPS - place.margins[0] - place.margins[2];
-  return Math.min(room, Math.max(place.height, sub.top + lines * SUB_LINE_TWIPS));
+  if (!sub) return [];
+  return (t.subLines ?? []).slice(0, Math.floor((place.height - sub.top) / SUB_LINE_TWIPS));
 }
 
 function labelObjects(
@@ -196,7 +197,7 @@ function labelObjects(
         (o.suppress === 'tag' && !t.tagNo)
       ),
   );
-  const subLines = t.subLines ?? [];
+  const subLines = linesThatFit(place, t);
   const qr = objects.find((o) => o.field === 'qr');
   // The right edge of the symbol itself and one module: the shop name's box reaches over the QR picture.
   const qrRight =
@@ -270,7 +271,7 @@ export function renderTagLabels(
   const skip = Math.max(0, roundHalfEven(Number(labelSkip) || 0, 0));
   const labels = [...Array<null>(skip).fill(null), ...tags].map((t) => ({
     t,
-    height: labelHeight(place, t),
+    height: place.height,
   }));
   const count = tags.filter(Boolean).length;
   const marks = printer.test ? testMarks(place, layout.name, x, y, dpi) : null;

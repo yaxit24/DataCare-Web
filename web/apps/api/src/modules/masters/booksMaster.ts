@@ -87,7 +87,7 @@ const LIMITS = {
   code: ['Book Code', 3],
   name: ['Book Name', 50],
   short: ['Book Short', 5],
-  vchSeries: ['Vch Serice', 15],
+  vchSeries: ['Vch Serice', 2],
   resetBook: ['ReSet Book', 5],
   trfrBook: ['Trfr Book', 5],
   mobileEntry: ['With Mobile Entry', 1],
@@ -507,7 +507,8 @@ function cleanHeader(codeRaw: unknown, v: Record<string, unknown>): CleanHeader 
     mobileEntry: typed(v.mobileEntry),
   };
   for (const [key, [label, max]] of Object.entries(LIMITS))
-    if (header[key as keyof CleanHeader].length > max)
+    // A longer series saved before the box had its limit stays while it is not changed (saveBook).
+    if (key !== 'vchSeries' && header[key as keyof CleanHeader].length > max)
       fail(`${label} holds at most ${max} characters.`);
   return header;
 }
@@ -545,6 +546,9 @@ export async function saveBook(
     await lockTx(tx, scope);
     const heads = await headerRowsTx(tx, scope, h.code);
     const stored = heads[0];
+    const [series, seriesMax] = LIMITS.vchSeries;
+    if (h.vchSeries.length > seriesMax && h.vchSeries !== typed(stored?.BOOK_SR_NAME))
+      fail(`${series} holds at most ${seriesMax} characters.`);
     if (input.entryMode === 'E') {
       if (!stored) throw new BookNotFoundError();
       if ((await bookVersionTx(tx, scope, h.code)) !== expected)

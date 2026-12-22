@@ -412,6 +412,7 @@ export {
   saleLineTaxNet,
   saleLineTotalsStep,
 } from './saleLine.js';
+export { saleItemRateFromAmount } from './saleItemRate.js';
 export type {
   SaleLineCells,
   SaleLineSettings,
@@ -429,6 +430,7 @@ export {
   saleLiteMrpRow,
   rowChangeSkipsWalk,
   saleKeepsHiddenMrp,
+  saleMrpPricesRow,
   saleLiteWalkedBlanks,
   saleMrpRowTotals,
   saleLiteWalksHiddenCells,

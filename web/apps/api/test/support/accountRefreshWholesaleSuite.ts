@@ -7,6 +7,7 @@ import {
   ACCOUNT_REFRESH_VERIFIED,
 } from '../../src/modules/utilities/accountRefresh.js';
 import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { proveAccountRepair } from './accountRefreshApply.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
 /**
@@ -356,20 +357,36 @@ export function wholesaleRefreshSuite(tenant: string) {
       expect(v?.tables.map((t) => t.table)).toEqual([table]);
     });
 
-    it('detects a changed amount and refuses apply for this preview-only family', async () => {
+    it('leaves right vouchers alone and repairs damaged ledger and day-book rows', async () => {
       await postWholesaleSale(runtime, { ...base('034'), lines: [loose] } as any);
-      await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
-      expect((await check('wholesale')).vouchers[0]?.status).toBe('differs');
-      expect(ACCOUNT_REFRESH_VERIFIED.has('wholesale')).toBe(false);
-      const p = await previewRepair(runtime, 'data-refresh-account-wholesale', scope, 'test');
-      await expect(
-        applyRepair(runtime, 'data-refresh-account-wholesale', scope, {
-          previewHash: p.previewHash,
-          operator: 'test',
-          confirmation: 'data-refresh-account-wholesale 01',
-          reason: 'must refuse',
-        } as any),
-      ).rejects.toMatchObject({ code: 'preview-only' });
+      await postWholesaleSale(runtime, { ...base('034'), lines: [loose] } as any);
+      expect(ACCOUNT_REFRESH_VERIFIED.has('wholesale')).toBe(true);
+      await proveAccountRepair({
+        runtime,
+        owner,
+        scope,
+        family: 'wholesale',
+        damage: async () => {
+          await exec(
+            `UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0
+               AND "VCH_NO"=(SELECT min("VCH_NO") FROM "AC_DATA" WHERE tenant_id=$1)`,
+          );
+          await exec(
+            `DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "VCH_NO"=(SELECT max("VCH_NO") FROM "ROJ_MEL_DATA" WHERE tenant_id=$1)`,
+          );
+        },
+      });
+    });
+
+    it('leaves the day-book row 13 of an older desktop build alone (3 real vouchers, WIN2-VERIFY-4)', async () => {
+      await postWholesaleSale(runtime, { ...base('034'), lines: [loose] } as any);
+      await exec(
+        `INSERT INTO "ROJ_MEL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","LEDR_KEY","VCH_DATE","IT_TYPE","SIGN","ITM_FINE")
+         SELECT tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","CO_CODE"||"LC_CODE"||"CO_YEAR"||"CO_BOOK"||"VCH_NO"||'13',"VCH_DATE",'G','-',1
+           FROM "RATE_CUT_DATA" WHERE tenant_id=$1`,
+      );
+      const [v] = (await check('wholesale')).vouchers;
+      expect([v?.status, v?.reason]).toEqual(['unverified', expect.stringContaining('row 13')]);
     });
 
     const unverified: Array<[string, string, string]> = [
@@ -808,6 +825,24 @@ export function wholesaleRefreshSuite(tenant: string) {
       ).rejects.toMatchObject({ code: 'preview-only' });
     });
 
+    it('the repair behind the switch leaves right vouchers alone and puts damaged ones back', async () => {
+      await ret();
+      await desktopLayout();
+      await proveAccountRepair({
+        runtime,
+        owner,
+        scope,
+        family: 'wholesale-return',
+        damage: async () => {
+          await exec(
+            `UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0
+               AND "VCH_NO"=(SELECT min("VCH_NO") FROM "AC_DATA" WHERE tenant_id=$1)`,
+          );
+          await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
+        },
+      });
+    });
+
     it('a settled fine, money cut or fine rate on a return follows the desktop legs (01/03, 02)', async () => {
       // Leg 03 (and 12) sit inside `if (MsTradFine == "Y")` (Ac_Ledr.cs:786, :810): a trading-fine company.
       await exec(`UPDATE "CO_SET" SET "TRAD_FINE"='Y' WHERE tenant_id=$1`);
@@ -844,8 +879,11 @@ export function wholesaleRefreshSuite(tenant: string) {
       await exec(`UPDATE "YEAR_MAST" SET "OP_DATE"='2024-07-01' WHERE tenant_id=$1`);
       // The stored day book is now what the desktop rebuild would not write.
       const [v] = (await check('wholesale-return')).vouchers;
-      expect(v?.status).toBe('differs');
-      expect(v?.tables.map((t) => [t.table, t.onlyExpected.length])).toEqual([['ROJ_MEL_DATA', 0]]);
+      // The desktop's rebuild would drop the day book; the web leaves the voucher alone.
+      expect([v?.status, v?.reason]).toEqual([
+        'unverified',
+        expect.stringContaining('dated before the year opens'),
+      ]);
       await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
       expect((await all('wholesale-return')).map((v) => v.status)).toEqual(['match']);
     });
@@ -876,11 +914,15 @@ export function wholesaleRefreshSuite(tenant: string) {
       expect([v?.status, v?.reason]).toEqual(['unverified', expect.stringContaining('direction')]);
     });
 
-    it('a wholesale voucher dated before the opening date expects its ledger and no day book', async () => {
+    it('a wholesale voucher dated before the opening date keeps its day book (Ac_Rojmel.cs:221-311 select none)', async () => {
       await postWholesaleSale(runtime, { ...base('034'), lines: [loose] } as any);
       await exec(`UPDATE "YEAR_MAST" SET "OP_DATE"='2024-07-01' WHERE tenant_id=$1`);
       const [v] = (await check('wholesale')).vouchers;
-      expect(v?.tables.map((t) => [t.table, t.onlyExpected.length])).toEqual([['ROJ_MEL_DATA', 0]]);
+      // The desktop's rebuild would drop the day book; the web leaves the voucher alone.
+      expect([v?.status, v?.reason]).toEqual([
+        'unverified',
+        expect.stringContaining('dated before the year opens'),
+      ]);
       await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
       expect((await all('wholesale')).map((v) => v.status)).toEqual(['match']);
     });

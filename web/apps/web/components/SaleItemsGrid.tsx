@@ -1,13 +1,15 @@
 'use client';
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { round } from '@datacare/core';
 import { LookupPicker, type LookupRow } from './LookupPicker';
+import { atTextEnd, atTextStart } from '../lib/gridCaret';
 import { saleRowBasis } from '../lib/lineRecalc';
+import { saleRowTagged } from '../lib/saleLineEdit';
 
 /**
  * The Sales item grid in the desktop's column and Enter order (U209; TR_SALE.cs MSG columns :8733-8970, Enter walk
  * TEXT_ENTRY_KeyDown :11896-13173): Tag, Item, Design, Size, HuId, Pcs, Gross, Ls Wt, Net Wt, Rate, Amount (column 23,
- * computed, no stop), LType, Making/g, LbrAmt, Oth Amt, the full-grid cells, then Tot Amt, Tax% and Net Amt (columns 35-37,
+ * computed or typed over: SAL-012), LType, Making/g, LbrAmt, Oth Amt, the full-grid cells, then Tot Amt, Tax% and Net Amt (columns 35-37,
  * captions :8950-8958), whose Enter goes to the next row (:13138-13158). Touch% and Lbr% are off the path.
  *
  * Two Enters leave the row, as the desktop's do: Item Enter goes to the Print Name box under the grid (`tItDesc.Focus()`,
@@ -35,6 +37,7 @@ export const SALE_GRID_COLUMN = {
   lbrType: 13,
   lbrAmt: 14,
   huid: 15,
+  metalAmount: 134,
   // U209: columns 35-37 of the desktop grid; numbered past the full-grid cells so those keep their numbers.
   totAmt: 135,
   taxPct: 136,
@@ -52,6 +55,7 @@ export const SALE_GRID_ENTER_ORDER = [
   'lessWt',
   'netWt',
   'rate',
+  'metalAmount',
   'lbrType',
   'making',
   'lbrAmt',
@@ -100,19 +104,16 @@ export function planSaleGridStep(
 
 const EDITABLE =
   'input:not([readonly]):not([disabled]), select:not([disabled]), textarea:not([readonly])';
-const control = (root: HTMLElement, row: number, column: number) =>
-  root
-    .querySelector<HTMLElement>(`[data-grid-row="${row}"][data-grid-column="${column}"]`)
-    ?.querySelector<HTMLElement>(EDITABLE) ?? null;
+/** The cell's control; a locked cell of a tagged row is still a stop of the walk (TEXT_ENTRY is only read-only there). */
+const control = (root: HTMLElement, row: number, column: number) => {
+  const at = root.querySelector<HTMLElement>(
+    `[data-grid-row="${row}"][data-grid-column="${column}"]`,
+  );
+  return at?.querySelector<HTMLElement>('locked' in at.dataset ? 'input' : EDITABLE) ?? null;
+};
 function focusControl(el: HTMLElement) {
   el.focus();
   if (el instanceof HTMLInputElement) el.select();
-}
-function caretAt(target: HTMLElement, edge: 'start' | 'end'): boolean {
-  if (!(target instanceof HTMLInputElement)) return true;
-  const { selectionStart: s, selectionEnd: e, value } = target;
-  if (s == null || e == null) return true;
-  return edge === 'start' ? s === 0 && e === 0 : s === value.length && e === s;
 }
 /** The grid row cells this component edits. */
 export interface SaleGridLine {
@@ -135,6 +136,8 @@ export interface SaleGridLine {
   making: string;
   lbrAmt: string;
   othAmt: string;
+  /** Column 23 typed over (SAL-012); blank = worked out from the rate. */
+  metalAmount: string;
   /** U209: column 36 as stored and the cells 35-37 being typed (lib/saleLineTotals.ts). */
   taxPct?: string;
   totalsDraft?: Partial<Record<TotalsKey, string>>;
@@ -151,6 +154,7 @@ const WIDTH: Partial<Record<Key, number>> = {
   netWt: 64,
   touch: 56,
   rate: 72,
+  metalAmount: 76,
   lbrPct: 44,
   making: 64,
   lbrAmt: 64,
@@ -174,6 +178,7 @@ const LABEL: Record<Key, string> = {
   netWt: 'Net Wt',
   touch: 'Touch%',
   rate: 'Rate',
+  metalAmount: 'Amount',
   lbrPct: 'Lbr%',
   lbrType: 'LType',
   making: 'Making/g',
@@ -190,6 +195,7 @@ const NUMERIC = new Set<Key>([
   'netWt',
   'touch',
   'rate',
+  'metalAmount',
   'lbrPct',
   'making',
   'lbrAmt',
@@ -198,6 +204,10 @@ const NUMERIC = new Set<Key>([
   'taxPct',
   'netAmt',
 ]);
+
+/** SAL-026, SAL-027: MSG_EnterCell's MaxLength (TR_SALE.cs:9193-9242, :9279-9317); every other figure cell takes 10. */
+const MAX_LENGTH: Partial<Record<Key, number>> = { designNo: 20, itmSize: 20, huid: 10, pcs: 8 };
+const TOTAL_WEIGHTS = ['grossWt', 'lessWt', 'netWt'] as const;
 
 export function SaleItemsGrid<T extends SaleGridLine>({
   lines,
@@ -208,6 +218,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onRemove,
   onTagPick,
   onItemPick,
+  onTaggedItemEnter,
   itemPath,
   tagPath,
   onGrossEnter,
@@ -232,6 +243,8 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onTagPick: (row: number, picked: LookupRow) => void;
   /** U209: an item looked up in the Item cell (Enter or a pick); the page fills Print Name and moves to it. */
   onItemPick: (row: number, picked: LookupRow) => void;
+  /** SAL-028: Enter on the locked Item cell of a tagged row goes to Print Name, as on any row (:12968). */
+  onTaggedItemEnter: (row: number) => void;
   /** The boxes' own lookups, narrowed to the book's item type (lib/lookupHelp saleItemPath, saleTagPath). */
   itemPath?: string;
   tagPath?: string;
@@ -251,14 +264,30 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }) {
   const walk = saleGridWalk(columnCount);
+  // SAL-030: Ctrl+I opens the locked cell the cursor is in, until it is left (TR_SALE.cs:11814-11822).
+  const [unlocked, setUnlocked] = useState<string | null>(null);
+  const locked = (l: T, row: number, key: 'itCode' | 'pcs') =>
+    saleRowTagged(l) && unlocked !== `${row}:${key}`;
   const handleKey = (event: KeyboardEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
     const at = target.closest<HTMLElement>('[data-grid-row][data-grid-column]');
     const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
     const key = event.key;
+    if (at && 'locked' in at.dataset) {
+      if (event.ctrlKey && key.toLowerCase() === 'i') {
+        event.preventDefault();
+        setUnlocked(`${at.dataset.gridRow}:${at.dataset.locked}`);
+        return;
+      }
+      if (key === 'Enter' && plain && at.dataset.locked === 'itCode') {
+        event.preventDefault();
+        onTaggedItemEnter(Number(at.dataset.gridRow));
+        return;
+      }
+    }
     const horizontal =
-      (key === 'ArrowLeft' && caretAt(target, 'start')) ||
-      (key === 'ArrowRight' && caretAt(target, 'end'));
+      // SAL-041: a cell just entered has its text selected and one press leaves it (TR_SALE.cs:12112-12160).
+      (key === 'ArrowLeft' && atTextStart(target)) || (key === 'ArrowRight' && atTextEnd(target));
     // Cells off the Enter path (Touch%, Lbr%) keep the shared grid keys.
     const offPath = at != null && !walk.includes(Number(at.dataset.gridColumn));
     if (!at || offPath || !plain || event.defaultPrevented || (key !== 'Enter' && !horizontal)) {
@@ -307,6 +336,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   const cell = (row: number, key: Key) => ({
     'data-grid-row': row,
     'data-grid-column': SALE_GRID_COLUMN[key],
+    ...(key === 'pcs' && locked(lines[row]!, row, 'pcs') ? { 'data-locked': 'pcs' } : {}),
     className: NUMERIC.has(key) ? 'num' : undefined,
   });
   const input = (l: T, i: number, key: InputKey, extra: Record<string, unknown> = {}) => (
@@ -314,16 +344,20 @@ export function SaleItemsGrid<T extends SaleGridLine>({
       <input
         aria-label={`${LABEL[key]} line ${i + 1}`}
         style={{ width: WIDTH[key] ?? 60, textAlign: NUMERIC.has(key) ? 'right' : undefined }}
+        maxLength={MAX_LENGTH[key] ?? 10}
         value={l[key]}
         onChange={(e) => setLine(i, key, e.target.value)}
         {...extra}
       />
     </td>
   );
+  const sum = (pick: (line: T, figures: ReturnType<typeof calc>) => number) =>
+    lines.reduce((total, line) => total + (pick(line, calc(line)) || 0), 0);
   return (
     <table className="grid">
       <thead>
         <tr>
+          <th className="num">Sr</th>
           <th>Tag</th>
           <th>Item</th>
           <th>Design</th>
@@ -363,6 +397,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
             '[data-grid-row][data-grid-column]',
           );
           if (!at) return;
+          if (!at.contains(e.relatedTarget as Node | null)) setUnlocked(null);
           const column = Number(at.dataset.gridColumn);
           const cell =
             SALE_GRID_TOTALS_ORDER.find((key) => SALE_GRID_COLUMN[key] === column) ?? null;
@@ -373,11 +408,13 @@ export function SaleItemsGrid<T extends SaleGridLine>({
           const c = calc(l);
           return (
             <tr key={i}>
+              <td className="num">{i + 1}</td>
               <td {...cell(i, 'tagNo')}>
                 <LookupPicker
                   entity="available-tags"
                   searchPath={tagPath}
                   ariaLabel={`Tag line ${i + 1}`}
+                  maxLength={15}
                   value={l.tagNo}
                   onChange={(v) => setLine(i, 'tagNo', v)}
                   style={{ width: 110 }}
@@ -387,11 +424,16 @@ export function SaleItemsGrid<T extends SaleGridLine>({
                   resolveTypedCode
                 />
               </td>
-              <td {...cell(i, 'itCode')}>
+              <td
+                {...cell(i, 'itCode')}
+                data-locked={locked(l, i, 'itCode') ? 'itCode' : undefined}
+              >
                 <LookupPicker
+                  readOnly={locked(l, i, 'itCode')}
                   entity="items"
                   searchPath={itemPath}
                   ariaLabel={`Item line ${i + 1}`}
+                  maxLength={5}
                   value={l.itCode}
                   onChange={(v) => setLine(i, 'itCode', v)}
                   style={{ width: 80 }}
@@ -404,8 +446,8 @@ export function SaleItemsGrid<T extends SaleGridLine>({
               </td>
               {input(l, i, 'designNo')}
               {input(l, i, 'itmSize')}
-              {input(l, i, 'huid', { maxLength: 10 })}
-              {input(l, i, 'pcs')}
+              {input(l, i, 'huid')}
+              {input(l, i, 'pcs', { readOnly: locked(l, i, 'pcs') })}
               {input(l, i, 'grossWt')}
               {input(l, i, 'lessWt')}
               {input(l, i, 'netWt', {
@@ -416,10 +458,11 @@ export function SaleItemsGrid<T extends SaleGridLine>({
                   : undefined,
               })}
               {input(l, i, 'rate')}
-              {/* Column 23, ITM_AMT: computed, not an entry cell, so Enter steps over it. */}
-              <td className="num" data-testid={`sales-item-amount-${i}`}>
-                {num(c.metal)}
-              </td>
+              {/* Column 23, ITM_AMT: worked out, or typed over and then the rate follows (SAL-012, SAL-202). */}
+              {input(l, i, 'metalAmount', {
+                value: l.metalAmount || (c.metal ? String(c.metal) : ''),
+                inputMode: 'decimal',
+              })}
               <td {...cell(i, 'lbrType')}>
                 <select
                   aria-label={`LType line ${i + 1}`}
@@ -470,6 +513,44 @@ export function SaleItemsGrid<T extends SaleGridLine>({
           );
         })}
       </tbody>
+      <tfoot>
+        {/* SAL-024, SAL-025: MSG_TOT, the live sums under the grid (MSG_TOT_FILL, TR_SALE.cs:9007-9057). */}
+        <tr data-testid="sales-items-total">
+          <td></td>
+          <td colSpan={5}>Total :</td>
+          <td className="num" data-total="pcs">
+            {sum((l) => Number(l.pcs || 0)).toFixed(0)}
+          </td>
+          {TOTAL_WEIGHTS.map((key) => (
+            <td key={key} className="num" data-total={key}>
+              {sum((l) => Number(l[key] || 0)).toFixed(3)}
+            </td>
+          ))}
+          <td></td>
+          <td className="num" data-total="metalAmount">
+            {sum((_, c) => c.metal).toFixed(2)}
+          </td>
+          <td colSpan={2}></td>
+          <td className="num" data-total="lbrAmt">
+            {sum((_, c) => c.labour).toFixed(2)}
+          </td>
+          <td className="num" data-total="othAmt">
+            {sum((l) => Number(l.othAmt || 0)).toFixed(2)}
+          </td>
+          <td colSpan={2 + columnCount - SALE_GRID_BASE_COLUMNS}></td>
+          <td className="num" data-total="totAmt">
+            {sum((_, c) => c.tot).toFixed(2)}
+          </td>
+          <td></td>
+          <td className="num" data-total="netAmt">
+            {sum((_, c) => c.net).toFixed(2)}
+          </td>
+          <td className="num" data-total="fine">
+            {sum((_, c) => c.fine).toFixed(3)}
+          </td>
+          <td colSpan={2}></td>
+        </tr>
+      </tfoot>
     </table>
   );
 }

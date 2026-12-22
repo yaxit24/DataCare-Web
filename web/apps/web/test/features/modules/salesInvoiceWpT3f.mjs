@@ -218,6 +218,12 @@ export function salesInvoiceWpT3fCases(h) {
             net: 5000,
           },
         ]);
+        // V16-01, TR_SALE.cs:14503, :14667-14671: reopened, the grid shows the stone rows with their ItName.
+        await h.loadVoucher(page, vchNo);
+        await page.getByLabel('Item line 1', { exact: true }).click();
+        const reopened = page.getByLabel('Stone ItName 1', { exact: true });
+        await reopened.waitFor();
+        assert.equal(await reopened.inputValue(), 'WP-T3F DIAMOND', 'ItName after the reopen');
         return {
           observation: `path ${path.join(' > ')}; cells ${JSON.stringify(cells)}; saved ${vchNo}`,
           expected: { path: want, cells },
