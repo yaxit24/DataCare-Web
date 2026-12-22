@@ -28,7 +28,7 @@ describe('report surface links', () => {
       ['Mfg Ledger', 'mfg-ledger'],
       ['Physical Stock Verify', 'physical-stock-verify'],
       ['Bill Wise Profit', 'bill-profit'],
-      ['HUID Report', 'huid'],
+      ['HuId Report', 'huid'],
       ['Last Visit', 'last-visit'],
       ['Address Print', 'address-print'],
       ['Entry Check', 'entry-check'],

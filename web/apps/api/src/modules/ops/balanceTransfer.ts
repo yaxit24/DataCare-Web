@@ -108,7 +108,8 @@ export interface BalanceTransferResult {
 
 const lcOf = (s: BalanceTransferScope) => s.lcCode ?? '01';
 
-async function yearsTx(tx: any, coCode: string): Promise<YearRow[]> {
+/** The company's years with their dates. */
+export async function yearsTx(tx: any, coCode: string): Promise<YearRow[]> {
   const rows: any[] = await tx.$queryRawUnsafe(
     `SELECT "CO_YEAR" y, "OP_DATE"::text op, "CL_DATE"::text cl FROM "YEAR_MAST" WHERE "CO_CODE"=$1`,
     coCode,

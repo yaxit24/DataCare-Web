@@ -258,7 +258,7 @@ export const ROUTE_EDITION: Readonly<Record<string, EditionTier>> = Object.freez
   '/utilities/user-request': 'E',
   '/utilities/voucher-renumber': 'S',
   '/utilities/window-tiles': 'P',
-  '/utilities/year-end': 'L',
+  '/utilities/year-end': 'S',
 });
 
 export const FORM_EDITION: Readonly<Record<string, EditionTier>> = Object.freeze({
@@ -281,7 +281,6 @@ export const FORM_EDITION: Readonly<Record<string, EditionTier>> = Object.freeze
   'Cash / Bank/Reminders': 'B',
   'Cash / Bank/VP Adjustment': 'S',
   'Company/Balance TrFr': 'L',
-  'Company/Data Backup': 'L',
   'ExtraTran/Customer Entry': 'A',
   'ExtraTran/Old Item Sales': 'S',
   'Inventory/Counter Transfer': 'B',
@@ -411,7 +410,6 @@ export const FORM_EDITION: Readonly<Record<string, EditionTier>> = Object.freeze
   'Reports/Graph Report': 'E',
   'Reports/Group Trial Balance': 'S',
   'Reports/HSN Tax Summary': 'L',
-  'Reports/HUID Report': 'L',
   'Reports/HuId Report': 'L',
   'Reports/ItStk Level': 'E',
   'Reports/Item Stock Ledger': 'B',
@@ -518,6 +516,6 @@ export const FORM_EDITION: Readonly<Record<string, EditionTier>> = Object.freeze
   'Utilities/Utilities Home': 'platform',
   'Utilities/Voucher Renumber': 'S',
   'Utilities/Window Tiles': 'P',
-  'Utilities/Year-End Close': 'L',
+  'Utilities/Year-End Close': 'S',
   'Utilities/e-Invoice (IRN)': 'B',
 });

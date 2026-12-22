@@ -5,6 +5,7 @@ import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { companyResetCases } from './companyMasterReset.mjs';
 import { companyLockDateCases } from './companyMasterLock.mjs'; // Lock Date, incl. no edit while it is saving (U123)
+import { companyMetalRateCases } from './companyMasterMetalRates.mjs'; // a master with a date key (WP-P9)
 import { companyExitCases } from './companyMasterExit.mjs'; // Exit and Alt+X (U246)
 import { companyGenericMasterCases } from './companyMasterGeneric.mjs'; // the generic master screen's saves
 
@@ -1872,6 +1873,7 @@ export const companyMaster = {
     ...companyResetCases,
     ...companyLockDateCases,
     ...companyExitCases,
+    ...companyMetalRateCases,
     ...companyGenericMasterCases,
   ],
 };
