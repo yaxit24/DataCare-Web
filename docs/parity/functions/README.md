@@ -55,7 +55,9 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Sales Order](sales-order.md) | 142 | 14 | 53 | 31 | 1 | 33 | 274 |
 | [Sales Return](sales-return.md) | 201 | 32 | 6 | 7 | 2 | 33 | 281 |
 | [Sales](sales.md) | 271 | 27 | 84 | 66 | 2 | 50 | 500 |
+| [Stock Adjust](stock-adjust.md) | 32 | 2 | 9 | 3 | 0 | 0 | 46 |
+| [Tag Cancel](tag-cancel.md) | 58 | 2 | 11 | 4 | 0 | 4 | 79 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
-| **Total** | 1659 | 261 | 348 | 245 | 9 | 307 | 2829 |
+| **Total** | 1749 | 265 | 368 | 252 | 9 | 311 | 2954 |
 
 <!-- totals:end -->
