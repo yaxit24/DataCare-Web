@@ -9,7 +9,7 @@ source of truth — if they differ, the plan wins.
 | Port slot | 13 — `PARITY_TEST_PORT=55730`, `PARITY_API_PORT=55731`, `PARITY_WEB_PORT=55732`, `PARITY_TEST_PROJECT=wp-m2` |
 | Depends on | WP-A2 and WP-X1 merged (adopt the shared shell and save guards) ([`ORDER.md`](ORDER.md)) |
 | Files you own | `modules/stock/*`, their pages |
-| Closes | B18, U13 (tag), U17, U18, U21, G34, G35, B20, B33, B34, U29, B112, U110, G103, B123, B124, U227, U228, U229, U230, U231, U233, B234, U265, B250, U284 |
+| Closes | B18, U13 (tag), U17, U18, U21, G34, G35, B20, B33, B34, U29, B112, U110, G103, B123, B124, U227, U228, U229, U230, U231, U233, B234, U265, B250, U284, U300 |
 
 ## Context (read once)
 
@@ -52,6 +52,8 @@ source of truth — if they differ, the plan wins.
 |  [x] U284 | *(WP-W2, 21 Dec: Enter on an accepted Stock Item Code goes to `Item code row 1` (NextDm TR_TAG_OPBL.cs:12176-12236: MSG.Col = 2, MSG.Row = 1); a help pick leaves the cursor in the box (:12200). Browser `tag-opening.u284.stock-item-enter-to-grid`.)* **Only Tag Entry: Enter on an accepted Stock Item Code goes back to Voucher No** (workflow W1-03): desktop goes to grid row 1 ItCode; web loops to Voucher No. | [WIN2-WORKFLOW-1 W1-03](compare/findings/WIN2-WORKFLOW-1.md) *(Win(2) round 7: PASS.)* | S | WP-M2 |
 
 Shared items: `U13`: only the messages of your screens.
+
+Not found in the plan's item tables (check the plan): U300
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
