@@ -282,6 +282,12 @@ describe('purchase return form: import (PRT-096 to 103)', () => {
     // The first row is the one the cursor is on, so the form calculates it: 9.2 x 6,000 = 55,200.
     expect(first).toMatchObject({ metalAmount: '55200.00', netAmount: '56275.00' });
   });
+  it('PRT-104: every imported line has its NetAmt and counts in the total, not only the first', () => {
+    // 55,200 + 1,050 + 25 (the calculated first row) and 60,000 + 1,050 + 25 (the copied second one).
+    const lines = linesFromPurchase([bill(), bill({ tagNo: 'TGR2' })], settings);
+    expect(lines.map((line) => line.netAmount)).toEqual(['56275.00', '61075.00']);
+    expect(gridTotals(lines).netAmount).toBe(117350);
+  });
   it('leaves out lines without a net weight', () => {
     expect(linesFromPurchase([bill({ netWt: 0 })], settings)).toEqual([]);
   });

@@ -117,10 +117,10 @@ describe('PurcBillA4', () => {
       expect(html).toContain('Tax : 3%');
       expect(html).toContain('Receive Amt :');
       expect(html).toContain('Oustanding Amt :');
-      expect(html).toContain('500.00 Dr');
+      expect(html).toContain('-500.00 Dr');
       expect(html).toContain('5,800.00 Cr');
       expect(html).toContain('1.250 Cr');
-      expect(html).toContain('2.500 Dr');
+      expect(html).toContain('-2.500 Dr');
       expect(html).toContain('>ORIGINAL<');
       expect(html).not.toContain('TRIPLICATE');
     });

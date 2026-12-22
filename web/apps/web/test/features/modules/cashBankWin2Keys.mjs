@@ -557,7 +557,7 @@ export const win2KeyCases = [
           { sr: 1, ac: PARTIES.local.code, amt: 300, vd: voucherDate, clr: voucherDate },
           { sr: 2, ac: PARTIES.interState.code, amt: 400, vd: voucherDate, clr: typed },
         ]);
-        // The cleared grid is one blank row that holds today again, and so does the row that × leaves behind.
+        // The cleared grid is one blank row that holds today again, while × empties its row.
         await voucherNoHolds(page, await nextNumber(ctx, BANK_RECEIPT_BOOK));
         await boxHolds(page, 'Line 1 clearing date', today);
         await page.getByLabel('Voucher date', { exact: true }).fill(dated);
@@ -565,11 +565,12 @@ export const win2KeyCases = [
         await page
           .locator('table.grid tbody tr')
           .first()
-          .getByRole('button', { name: '×' })
+          .getByRole('button', { name: 'Blank line 1', exact: true })
           .click();
-        await boxHolds(page, 'Line 1 clearing date', dated);
+        // Ctrl+D and × empty every cell of the row, the Clearing Dt too (TR_CASH.cs:2116-2121).
+        await boxHolds(page, 'Line 1 clearing date', '__/__/____');
         return {
-          observation: `grid voucher ${vchNo} saved on ${voucherDate}: row 1 untouched stored ${voucherDate}, row 2 typed stored ${typed}; the blank row held ${today} after the save, followed ${dated}, and × left a blank row holding ${dated}`,
+          observation: `grid voucher ${vchNo} saved on ${voucherDate}: row 1 untouched stored ${voucherDate}, row 2 typed stored ${typed}; the blank row held ${today} after the save, followed ${dated}, and × left the row empty`,
           expected:
             'an untouched Clearing Dt is the voucher date, on screen and as stored; a typed one stays',
           database: { rows },

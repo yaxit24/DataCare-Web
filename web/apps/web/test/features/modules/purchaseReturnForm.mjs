@@ -157,6 +157,112 @@ export const purchaseReturnFormCases = (C, setup) => {
       },
     ),
     C(
+      'form.purc-bill-import-focus',
+      'T17',
+      'read-only',
+      'V15-02, TR_KR_ISU.cs:6909, :6914: after the import question, answered Yes or No, the cursor is in the party code',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const { openReturn, purchaseOne, LINE_W } = S();
+        const purchase = await purchaseOne(page, LINE_W);
+        await wide(page);
+        const inParty = () =>
+          page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Supplier account',
+          );
+        await openReturn(page);
+        const original = box(page, 'Original purchase voucher');
+        await original.fill(purchase);
+        await original.press('Enter');
+        await page.waitForFunction(
+          () => !!document.querySelector('input[aria-label="NetWt line 1"]')?.value,
+        );
+        await inParty();
+        assert.equal(await box(page, 'Supplier account').inputValue(), PARTIES.local.code);
+        // No: only the party is taken.
+        await openReturn(page);
+        await page.evaluate(() => {
+          window.confirm = () => false;
+        });
+        await original.fill(purchase);
+        await original.press('Enter');
+        await inParty();
+        assert.equal(await box(page, 'NetWt line 1').inputValue(), '');
+        return {
+          observation: `purchase ${purchase}: the cursor went to the party code after Yes and after No`,
+          expected: 'Supplier account',
+        };
+      },
+    ),
+    C(
+      'form.purc-bill-import-item-name',
+      'T04',
+      'read-only',
+      'V15-03, TR_KR_ISU.cs:6820, :6853: an imported row shows ITEM_MAST.IT_NAME, whatever the purchase line kept as its description',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const { openReturn, purchaseOne, cell, LINE_W, PURCHASE_BOOK } = S();
+        const purchase = await purchaseOne(page, LINE_W);
+        // A purchase saved without a description, as the web kept them before.
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "PR_DETL" SET "IT_DESC"=NULL WHERE tenant_id=$1 AND "CO_BOOK"='${PURCHASE_BOOK}' AND "VCH_NO"=$2`,
+          ctx.tenantId,
+          purchase,
+        );
+        await wide(page);
+        await openReturn(page);
+        await box(page, 'Original purchase voucher').fill(purchase);
+        await box(page, 'Original purchase voucher').press('Enter');
+        await page.waitForFunction(
+          () => !!document.querySelector('input[aria-label="NetWt line 1"]')?.value,
+        );
+        assert.equal(await cell(page, 0, 'ItName').inputValue(), ITEMS.gold.name);
+        return {
+          observation: `purchase ${purchase}: ItName ${ITEMS.gold.name}`,
+          expected: ITEMS.gold.name,
+        };
+      },
+    ),
+    C(
+      'form.purc-bill-import-two-lines',
+      'T04',
+      'mutation',
+      'PRT-104, WIN2 D4 (web change): the desktop calculates only the current row (TR_KR_ISU.cs:6900, :3850-3913), so its later imported lines save NET_AMT 0; the web saves and totals every line',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const { openReturn, purchaseOne, save, header, LINE_W, PURCHASE_BOOK } = S();
+        const purchase = await purchaseOne(page, LINE_W);
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "PR_DETL" SELECT (jsonb_populate_record(d, jsonb_build_object('SR_NO', 2, 'row_id', nextval(pg_get_serial_sequence('"PR_DETL"','row_id'))))).*
+             FROM "PR_DETL" d WHERE tenant_id=$1 AND "CO_BOOK"='${PURCHASE_BOOK}' AND "VCH_NO"=$2 AND "SR_NO"=1`,
+          ctx.tenantId,
+          purchase,
+        );
+        await wide(page);
+        await openReturn(page);
+        await box(page, 'Original purchase voucher').fill(purchase);
+        await box(page, 'Original purchase voucher').press('Enter');
+        await page.waitForFunction(
+          () => document.querySelector('input[aria-label="NetWt line 2"]')?.value === '5.000',
+        );
+        const vchNo = await savedNo(await save(page));
+        const saved = await stored(ctx, vchNo);
+        const [h] = await header(ctx, vchNo);
+        // Each line: fine 5 x 80 % = 4 x 1,500 = 6,000, labour 5 x 40 = 200.
+        assert.deepEqual(
+          saved.map((line) => line.net),
+          [6200, 6200],
+        );
+        assert.equal(h.net, 12400);
+        return {
+          observation: `purchase ${purchase} with two lines: return ${vchNo} saved 6,200 and 6,200, net 12,400`,
+          expected: [6200, 6200, 12400],
+          database: { lines: saved, header: h },
+          downstream: { voucher: vchNo },
+        };
+      },
+    ),
+    C(
       'form.totals',
       'T05',
       'mutation',

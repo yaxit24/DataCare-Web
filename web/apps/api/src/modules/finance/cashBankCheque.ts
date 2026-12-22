@@ -51,22 +51,33 @@ export async function chequeVoucherSlips(
   });
 }
 
-/** The copy labels TR_CASH's print dialog offers (MsPrintDup, MsPrintOg): TR_CASH.cs:3283-3300. */
-export const FINANCE_VOUCHER_COPIES = ['CUSTOMER COPY', 'ACCOUNT COPY'] as const;
+/**
+ * The `InVoiceType` captions of a printed copy. A Lite shop gets the first three (TR_CASH.cs:3330-3348), one per ticked
+ * MS_PRINT box: the other print path (:3283-3300, CUSTOMER COPY and ACCOUNT COPY) runs only when CO_SET.CRYSTAL_RPT is N,
+ * and the installer leaves it empty. Its captions are still answered, by name, for the RP_ALL report that chooses them.
+ */
+export const FINANCE_VOUCHER_COPIES: Readonly<Record<string, string>> = {
+  O: 'ORIGINAL FOR RECIPIENT',
+  D: 'DUPLICATE FOR SUPPLIER',
+  T: 'TRIPLICATE FOR TRANSPORTER',
+  'CUSTOMER COPY': 'CUSTOMER COPY',
+  'ACCOUNT COPY': 'ACCOUNT COPY',
+};
 
-/** The 400 body for a `copy` value outside the labels above. */
+/** The 400 body for a `copy` or `copies` value outside the labels above. */
 export const financeCopyRefusal = {
   error: 'DocumentCopyError',
-  message: 'copy must be CUSTOMER COPY or ACCOUNT COPY',
+  message:
+    'copy must be O (original), D (duplicate supplier), T (triplicate transporter), CUSTOMER COPY or ACCOUNT COPY',
 } as const;
 
-/** The label for a copy query value, undefined when none was asked for, null when it is not one the desktop prints. */
+/** The caption for a copy query value, undefined when none was asked for, null when it is not one the desktop prints. */
 export function financeVoucherCopy(raw: unknown): string | null | undefined {
   const label = String(raw ?? '')
     .trim()
     .toUpperCase();
   if (!label) return undefined;
-  return (FINANCE_VOUCHER_COPIES as readonly string[]).includes(label) ? label : null;
+  return Object.hasOwn(FINANCE_VOUCHER_COPIES, label) ? FINANCE_VOUCHER_COPIES[label]! : null;
 }
 
 const STYLE = `*{box-sizing:border-box;font-family:Arial,sans-serif}body{margin:12px}

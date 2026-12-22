@@ -29,6 +29,7 @@ import {
   type HallmarkLineInput,
 } from './purchaseHallmark.js';
 import {
+  ITEM_NAME_SQL,
   purchaseHeaderView,
   purchaseLineView,
   purchaseStoneView,
@@ -875,6 +876,17 @@ async function writePurchaseTx(
       return undefined;
     return tag;
   };
+  // The item's rate type, one grid cell for the line and its tag (TR_PURC_HM.cs:5282, :7999, :8264; TR_PURC.cs:10208,
+  // :13010): G, 1, K or P, P being per piece. A reopened line keeps its tag's, as the desktop reads the cell back.
+  const tagRateType = (idx: number): string | null => {
+    const line = computed[idx]!.in;
+    const stored = ctx.persistedTags?.get(num(priorRows[idx]?.SR_NO));
+    const same =
+      text(stored?.TAG_NO) === text(line.tagNo) && text(stored?.IT_CODE) === text(line.itCode);
+    const own = same ? text(stored?.RATE_TYPE) : '';
+    if (['G', '1', 'K', 'P'].includes(own)) return own;
+    return itemByCode.get(text(line.itCode))?.rateType.slice(0, 1) || null;
+  };
   const barDetl = isPurchaseQuotation
     ? []
     : computed.flatMap((c, idx) => {
@@ -911,18 +923,7 @@ async function writePurchaseTx(
             ITM_AMT: c.calc.metal,
             LBR_AMT: c.calc.labour,
             OTH_AMT: num(c.in.otherAmount),
-            // 'A' only when the amount was typed over the computed one: a reopened line always sends its stored
-            // amount back and must keep its 'P' (WP-28, D6).
-            RATE_TYPE:
-              c.in.metalAmount != null &&
-              computeLine(
-                { ...c.in, metalAmount: undefined },
-                roundingPolicy,
-                behavior.purchaseAmountType,
-                behavior.labourIncludesGhat,
-              ).metal !== c.calc.metal
-                ? 'A'
-                : 'P',
+            RATE_TYPE: tagRateType(idx),
             IT_TYPE: lineItemType(idx),
             HM_ID: text(c.in.huid) || null, // a reopened blank HUID stays NULL (WP-28)
             TAG_SRNO: num(c.in.tagSrno), // TR_PURC_HM.cs:8272-8276, NewTagNo's lookup key
@@ -1895,7 +1896,7 @@ export async function getPurchaseTx(
     );
   }
   const details: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT * FROM "PR_DETL" ${where} ORDER BY "SR_NO"`,
+    `SELECT d.*,${ITEM_NAME_SQL} FROM "PR_DETL" d ${where} ORDER BY "SR_NO"`,
     ...params,
   );
   const tags: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
@@ -2244,7 +2245,7 @@ export async function editPurchaseTx(
   }
   // The tags as stored before the rewrite (TR_PURC_HM keeps an unchanged tag's STK_DATE, see keptStkDate).
   const priorTags: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT "SR_NO","TAG_NO","STK_DATE" FROM "BAR_DETL"
+    `SELECT "SR_NO","TAG_NO","STK_DATE","IT_CODE","RATE_TYPE" FROM "BAR_DETL"
          WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6
          ORDER BY "SR_NO"`,
     scope.tenantId,
