@@ -721,12 +721,12 @@ double-clicked (`:4663-4666`), stays out of the web.
   only when the net amount changes, or when a tax row is picked (`:15226-15299`); typing only the discount keeps the
   tax, and a reopened voucher keeps its stored tax (`:12151`). The screen sends that Tax Amt and the writer saves it
   (core `billTotals` takes it as `taxAmount`; Sales never sends one). No difference.
-- **Tagged Purchase Rtn (B218).** The tag help lists tags in stock (`TR_KR_ISU.cs:3318-3330`); Purc Bill is optional, and
-  a tag returned without it is taken from stock. The pick fills the row from the tag's karigar columns, as the PURC
+- **Tagged Purchase Rtn (B218).** The tag help lists tags in stock (`TR_KR_ISU.cs:3318-3330`); Purc Bill is optional,
+  and a tag returned without it is taken from stock. The pick fills the row from the tag's karigar columns, as the PURC
   RETURN branch does (`:3398-3431`): Oth Wt, Net, Touch, West %, Fine, Oth Amt from KR_*, L Type from LBR_TYPE, L Rate
-  and L Amt from KR_LBR_RATE / KR_LBR_AMT, and the counter (`:3408`); ItAmt is KR_COST or
-  ITM_MRP when the tag has an MRP, else ITM_AMT (`:3433-3446`), and the rate is left to the operator. The stock-out row copies the counter, stock date, labour rate, wastage,
-  design, size and ghat % of the line (Purc_Rtn_Stk, `Ac_Stock.cs:331`).
+  and L Amt from KR_LBR_RATE / KR_LBR_AMT, and the counter (`:3408`); ItAmt is KR_COST or ITM_MRP when the tag has an
+  MRP, else ITM_AMT (`:3433-3446`), and the rate is left to the operator. The stock-out row copies the counter, stock
+  date, labour rate, wastage, design, size and ghat % of the line (Purc_Rtn_Stk, `Ac_Stock.cs:331`).
 - **Purchase Rtn card account (B42).** The totals panel has the card's own account, as row 6 of the totals grid
   (`TR_KR_ISU.cs:5023`, `:6289-6305`), stored in `PR_DATA.CARD_AC`, which Purc_Rtn_Ledr legs 18/19 and Purc_Rtn_Rojmel
   row 07 read. An API request that sends a card amount with only `bankAc` still stores that account as `CARD_AC`.
@@ -737,6 +737,9 @@ double-clicked (`:4663-4666`), stays out of the web.
   `TR_KR_ISU.cs:3850-4075`), and the save stores the cells as they stand. The desktop also works a typed ItAmt or NetAmt
   back when the cursor only walks through the cell; the web does it when the cell is typed, so walking a row never moves
   a rounded rate.
+- **Rate type of a tag.** The desktop's tag carries its item's rate type (`TR_PURC.cs:10208`, `:13010`) and the return
+  prices by it (`TR_KR_ISU.cs:3462`). A tag of a web purchase holds the marker P or A of that writer instead, so for those
+  two letters the return takes the item's rate type.
 - **Refusals the desktop does not have (safer).** A return with no line is refused (PRT-141: the desktop saves nothing,
   or empties a reopened voucher). A cheque or card amount without its account is refused (PRT-146: the desktop posts a
   leg with a blank account). An item group without a purchase account is refused on every book (PRT-147: the desktop
