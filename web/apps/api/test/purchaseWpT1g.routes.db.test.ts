@@ -648,4 +648,168 @@ const TAGGED = {
       JSON.stringify(vouchers),
     ).toEqual([['match', 2, []]]);
   });
+
+  // PUR-113, PUR-208, PUR-212. Hand-worked: a DIA stone of 5 Pcs, 1.25 ct, Con% 0.2, Rate 4000 gives ConWt 0.250 and
+  // ItAmt 5000.00, so the tag of GrWt 10 has LsWt 0.250, NetWt 9.750 and OthAmt 5000.00 (TR_PURC.cs:8188-8325).
+  describe('the stones of a tag row', () => {
+    const STONE = {
+      ...{ itCode: 'DIA', pcs: 5, karigarWt: 1.25, grossWt: 1.25, conPct: 0.2, rateType: 'W' },
+      ...{ rate: 4000, amount: 5000, netAmount: 5000, conWt: 0.25, karigarConWt: 0.25 },
+    };
+    const STONED = {
+      ...LINE,
+      tags: [
+        { ...TAG, grossWt: 5.5 },
+        { ...TAG, grossWt: 10, lessWt: 0.25, otherAmount: 5000, stones: [STONE, {}] },
+      ],
+    };
+    const figuresOf = (row: Record<string, any>, cols: string[]) =>
+      Object.fromEntries(cols.map((c) => [c, Number(row[c])]));
+    const stoneRows = (vchNo: string) => rows('BAR_IDTL', 'PR', vchNo, '"SR_NO","ISR_NO"');
+    beforeAll(async () => {
+      await exec(
+        `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE","PR_CODE","TAG_TYPE",
+           "RATE_TYPE","OTH_DETL_POSTING") VALUES ($1,'01','DIA','WPT1G DIAMOND','D','T1','DI','N','W','Y')`,
+        tenantId,
+      );
+    });
+
+    it('PUR-208: a tag stone is a BAR_IDTL row keyed by the tag, and a posting item adds its DM_DATA row (TR_PURC.cs:13059-13143, Ac_Stock.cs:757)', async () => {
+      const vchNo = await create('/purchases', purchase('PR', [STONED]));
+      const tag = (await tagRows(vchNo))[1]!;
+      expect(figuresOf(tag, ['ITM_GWT', 'ITM_OTH_WT', 'ITM_NWT', 'OTH_AMT', 'KR_NET_WT'])).toEqual({
+        ...{ ITM_GWT: 10, ITM_OTH_WT: 0.25, ITM_NWT: 9.75, OTH_AMT: 5000, KR_NET_WT: 10 },
+      });
+      const stored = await stoneRows(vchNo);
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({
+        ...{ IT_CODE: 'DIA', IT_TYPE: 'D', TAG_NO: tag.TAG_NO, ENTRY_TYPE: 'P', IT_RATE_TYPE: 'W' },
+      });
+      expect(
+        figuresOf(stored[0]!, [
+          ...[
+            'SR_NO',
+            'ISR_NO',
+            'VCH_SRNO',
+            'IT_PCS',
+            'KR_WT',
+            'IT_GWT',
+            'IT_CON_PRC',
+            'IT_CON_WT',
+          ],
+          ...['KR_CON_WT', 'IT_RATE', 'IT_AMT', 'IT_NET_AMT'],
+        ]),
+      ).toEqual({
+        ...{ SR_NO: 2, ISR_NO: 1, VCH_SRNO: Number(tag.VCH_SRNO), IT_PCS: 5, KR_WT: 1.25 },
+        ...{ IT_GWT: 1.25, IT_CON_PRC: 0.2, IT_CON_WT: 0.25, KR_CON_WT: 0.25 },
+        ...{ IT_RATE: 4000, IT_AMT: 5000, IT_NET_AMT: 5000 },
+      });
+      const diamonds = await rows('DM_DATA', 'PR', vchNo, '"MAIN_SRNO"');
+      expect(diamonds).toHaveLength(1);
+      expect(diamonds[0]).toMatchObject({
+        ...{ IT_CODE: 'DIA', ENTRY_TYPE: 'S', DM_SIGN: '+', TAG_NO: tag.TAG_NO },
+        ...{ MAIN_IT_CODE: 'ORG', INOUT_TYPE: 'P', TBL_CODE: '001' },
+      });
+      expect(
+        figuresOf(diamonds[0]!, [
+          'MAIN_SRNO',
+          'SR_NO',
+          'ISR_NO',
+          'DM_PCS',
+          'DM_WT',
+          'DM_RATE',
+          'DM_AMT',
+        ]),
+      ).toEqual({
+        ...{ MAIN_SRNO: 2, SR_NO: 2, ISR_NO: 1, DM_PCS: 5, DM_WT: 1.25, DM_RATE: 4000 },
+        DM_AMT: 5000,
+      });
+    });
+
+    it('PUR-212: the voucher reopens with the stones of each tag, an unchanged save keeps them and a delete removes them', async () => {
+      const vchNo = await create('/purchases', purchase('PR', [STONED]));
+      const before = (await stoneRows(vchNo)).map(({ row_id, ...row }) => row);
+      const view = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+      const tags = view.lines[0].tags;
+      expect(tags[0].stones).toBeUndefined();
+      expect(tags[1].stones).toHaveLength(1);
+      expect(tags[1].stones[0]).toMatchObject(STONE);
+      const saved = await call(
+        'PUT',
+        `/purchases/${vchNo}`,
+        purchase('PR', [{ ...LINE, tags }], { expectedVersion: view.version }),
+      );
+      expect(saved.statusCode, saved.body).toBe(200);
+      expect((await stoneRows(vchNo)).map(({ row_id, ...row }) => row)).toEqual(before);
+      const now = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+      const gone = await call(
+        'DELETE',
+        `/purchases/${vchNo}?coBook=PR&expectedVersion=${encodeURIComponent(now.version)}`,
+      );
+      expect(gone.statusCode, gone.body).toBe(200);
+      expect(await stoneRows(vchNo)).toEqual([]);
+      expect(await rows('DM_DATA', 'PR', vchNo)).toEqual([]);
+    });
+
+    it('a stone of an item the company does not have is refused', async () => {
+      const answer = await call(
+        'POST',
+        '/purchases',
+        purchase('PR', [
+          { ...LINE, tags: [{ ...TAG, grossWt: 10, stones: [{ ...STONE, itCode: 'NOPE' }] }] },
+        ]),
+      );
+      expect(answer.statusCode, answer.body).toBe(400);
+      expect(answer.body).toContain('item not found or invalid: NOPE');
+    });
+  });
+
+  it('PUR-109, PUR-107: the Design help lists the designs of the item product by book and design, the KrCod help the accounts with a short code (TR_PURC.cs:9936-9983, :9996-10016)', async () => {
+    await exec(
+      `INSERT INTO "DESIGN_DETL"(tenant_id,"CO_CODE","BOOK_NAME","PR_CODE","SR_NO","DESIGN_NO","ITM_SIZE","KR_NAME","LBR_RATE","DESIGN_IMG_ID")
+       VALUES ($1,'01','B2','OR',1,'D1','7','KR1',120,'IMG1'),($1,'01','B1','OR',1,'D9','8','',0,'N'),($1,'01','B1','FN',2,'D5','','',0,'N')`,
+      tenantId,
+    );
+    await exec(
+      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_SHORT","AC_GR")
+       VALUES ($1,'01','01','KRG1','ZED KARIGAR','ZK','20'),($1,'01','01','KRG2','ALPHA KARIGAR','AK','20'),
+              ($1,'01','02','KRG3','OTHER PLACE','OP','20')`,
+      tenantId,
+    );
+    const designs = await call('GET', '/lookup/item-designs?itCode=ORG&q=&help=Y');
+    expect(designs.json().map((d: any) => [d.name, d.code])).toEqual([
+      ['B1', 'D9'],
+      ['B2', 'D1'],
+    ]);
+    expect(designs.json()[1]).toMatchObject({
+      ...{ size: '7', krName: 'KR1', labourRate: 120, designImgId: 'IMG1' },
+    });
+    const karigars = await call('GET', '/lookup/karigar-codes?q=&help=Y');
+    expect(karigars.json().map((k: any) => k.code)).toEqual(['AK', 'ZK']);
+  });
+
+  it('PUR-102: the entry helps carry the column setup of the tag grid and its stones; the template hides LCode (COL_MAST TAG_DETL, TR_PURC.cs:8618)', async () => {
+    const helps = (await call('GET', '/purchases/entry-helps')).json();
+    expect(helps.tagColumns.LCODE).toEqual({ caption: 'LCode', shown: false });
+    expect(helps.tagColumns.LBRRATE).toEqual({ caption: 'LbrRate', shown: true });
+    expect(helps.tagStoneColumns.KRWT.shown).toBe(true);
+    expect(helps.tagStoneColumns.PCSWT.shown).toBe(false);
+  });
+
+  // SOR-252, PUR-265: MsVchHelp lists the book's vouchers in the columns of the form, in its own location and year.
+  it('PUR-265: the F1 help of the number box lists every voucher of the book with its totals (GET /vouchers/recent?help=purchase)', async () => {
+    const first = await create('/purchases', purchase('PR', [LINE], { vchDesc: 'FIRST' }));
+    const second = await create('/purchases', purchase('PR', [LINE]));
+    await create('/purchases', purchase('TP', [{ ...LINE, tagNo: 'TPX1' }])).catch(() => '');
+    const answer = await call(
+      'GET',
+      `/vouchers/recent?table=PR_DATA&coBook=PR&book=PR&help=purchase`,
+    );
+    expect(answer.statusCode, answer.body).toBe(200);
+    const list = answer.json().rows ?? answer.json();
+    expect(list.map((r: any) => r.vchNo)).toEqual([first, second]);
+    expect(list[0]).toMatchObject({ partyName: 'WPT1 SUPPLIER', vchDesc: 'FIRST' });
+    // Fine 14.198 x 6000 = 85,188 + labour 1,550 = 86,738; + 3% = 89,340.14, rounded off to 89,340.
+    expect(Number(list[0].totAmt)).toBe(89340);
+  });
 });

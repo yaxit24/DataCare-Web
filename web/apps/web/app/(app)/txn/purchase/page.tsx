@@ -231,13 +231,18 @@ function PlainPurchasePage() {
   // chkRateUnFix is Visible = false in the designer and shown only for a UAE company (TR_PURC_HM.cs:3703, :6941-6944).
   const [rateUnfixOffered, setRateUnfixOffered] = useState(false);
   const [columns, setColumns] = useState<PurchaseColumnSetup>({}); // COL_MAST PURC_AC (TR_PURC.cs:6266-6290)
+  const [tagSetup, setTagSetup] = useState<Record<'tags' | 'stones', PurchaseColumnSetup>>();
   useEffect(() => {
-    void get<{ rateUnfixOffered?: boolean; columns?: PurchaseColumnSetup }>(
-      '/purchases/entry-helps',
-    )
+    void get<{
+      rateUnfixOffered?: boolean;
+      columns?: PurchaseColumnSetup;
+      tagColumns?: PurchaseColumnSetup;
+      tagStoneColumns?: PurchaseColumnSetup;
+    }>('/purchases/entry-helps')
       .then((helps) => {
         setRateUnfixOffered(!!helps.rateUnfixOffered);
         setColumns(helps.columns ?? {});
+        setTagSetup({ tags: helps.tagColumns ?? {}, stones: helps.tagStoneColumns ?? {} });
       })
       .catch(() => setRateUnfixOffered(false));
   }, []);
@@ -927,6 +932,8 @@ function PlainPurchasePage() {
                 lineItem={(line) => lines[line]?.itCode ?? ''}
                 defaultLType={pricing.defaultLType}
                 vchDate={vchDate}
+                columns={tagSetup?.tags}
+                stoneColumns={tagSetup?.stones}
                 onEscape={() =>
                   document.querySelector<HTMLInputElement>('input[aria-label="Disc Amt"]')?.focus()
                 }

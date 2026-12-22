@@ -3,6 +3,7 @@ import { withTxBudget } from '../shared/txBudget.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
 import { isWalkInAccount } from './walkInParty.js';
 import { isStockHelpEntity, stockHelp } from '../reports/stockHelp.js';
+import { ITEM_DESIGNS, itemDesignHelp } from './itemDesignHelp.js';
 
 /**
  * Lookup sources: master table + code/name columns for type-ahead pickers (LookupPicker UI). `help` is the ORDER BY of
@@ -45,6 +46,7 @@ const SOURCES: Record<
       'IT_TYPE',
       'RATE_TYPE',
       'OTH_RATE',
+      'OTH_RATE_TYPE',
       'CON_PRC',
       'IT_LBR_RATE',
       'IT_BAG_WT',
@@ -94,6 +96,15 @@ const SOURCES: Record<
     name: 'TABLE_NAME',
     help: ['TABLE_NAME'],
     byLocation: true,
+  },
+  // The KrCod help of a tag row (TR_PURC.cs:9996-10016: KarigarL, CodeL of the location's accounts with a short code).
+  'karigar-codes': {
+    table: 'AC_MAST',
+    code: 'AC_SHORT',
+    name: 'AC_NAME',
+    help: ['AC_NAME'],
+    byLocation: true,
+    where: `coalesce("AC_SHORT",'') <> ''`,
   },
   designs: { table: 'DESIGN_MAST', code: 'DESIGN_NO', name: 'DESIGN_NO' },
   /**
@@ -192,6 +203,8 @@ export interface LookupOptions {
   coYear?: string;
   acCode?: string;
   itType?: string;
+  /** The item whose designs `item-designs` lists. */
+  itCode?: string;
   /** The F1 help (`help=Y`): the desktop help query, every row in its ORDER BY. */
   help?: boolean;
   /**
@@ -287,7 +300,7 @@ async function itemHelpTx(
         ? ` AND i."BULK_SALE"<>'N'`
         : '';
   const rows: any[] = await tx.$queryRawUnsafe(
-    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",i."OTH_RATE",i."CON_PRC",i."IT_LBR_RATE",i."IT_BAG_WT",
+    `SELECT i."IT_CODE",i."IT_NAME",i."IT_TYPE",i."RATE_TYPE",i."OTH_RATE",i."OTH_RATE_TYPE",i."CON_PRC",i."IT_LBR_RATE",i."IT_BAG_WT",
             i."TAG_TYPE",i."PR_CODE",i."GR_CODE",
             (SELECT g."GR_NAME" FROM "GROUP_MAST" g
               WHERE g.tenant_id=i.tenant_id AND g."CO_CODE"=i."CO_CODE" AND g."GR_CODE"=i."GR_CODE"
@@ -304,6 +317,7 @@ async function itemHelpTx(
     IT_TYPE: r.IT_TYPE,
     RATE_TYPE: r.RATE_TYPE,
     OTH_RATE: r.OTH_RATE,
+    OTH_RATE_TYPE: r.OTH_RATE_TYPE,
     CON_PRC: r.CON_PRC,
     IT_LBR_RATE: r.IT_LBR_RATE,
     IT_BAG_WT: r.IT_BAG_WT,
@@ -652,6 +666,15 @@ export async function lookup(
       coCode,
       options.help ? null : lookupRowLimit(limit),
       options,
+    );
+  if (entity === ITEM_DESIGNS)
+    return itemDesignHelp(
+      prisma,
+      tenantId,
+      coCode,
+      text(options.itCode),
+      term,
+      options.help ? null : lookupRowLimit(limit),
     );
   const s = SOURCES[entity];
   if (!s) return [];

@@ -82,6 +82,11 @@ export interface LookupPickerProps {
    * operator. Without it F1 in the help does nothing.
    */
   newAccountGroup?: string;
+  /**
+   * The box keeps whatever is typed: only F1 asks for its help, and Enter moves on without looking the text up (a tag
+   * row's Design and KrCod, TR_PURC.cs:9918-10016).
+   */
+  freeText?: boolean;
 }
 
 /**
@@ -116,6 +121,7 @@ export function LookupPicker({
   required = false,
   openHelpSignal = 0,
   newAccountGroup,
+  freeText = false,
 }: LookupPickerProps) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<LookupRow[]>([]);
@@ -460,11 +466,11 @@ export function LookupPicker({
           picked.current = null;
           // Typing starts a new list at its first row: an earlier arrow key no longer holds for it (B140).
           explicit.current = false;
-          awaitingList.current = true;
+          awaitingList.current = !freeText;
           lookupFailed.current = false;
           setLookupError(null);
           onChange(e.target.value);
-          search(e.target.value);
+          if (!freeText) search(e.target.value);
         }}
         onFocus={() => {
           // The box is taken up afresh: an alert about an earlier lookup is gone.

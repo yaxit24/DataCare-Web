@@ -423,6 +423,7 @@ export type {
   SaleLineTotalsResult,
 } from './saleLine.js';
 export * from './tagStone.js';
+export * from './purchaseTagStone.js';
 export {
   hiddenColumnSet,
   saleLiteMrpRow,

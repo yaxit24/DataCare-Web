@@ -114,6 +114,29 @@ const BY_ENTITY: Record<string, Spec> = {
       ['LBR_VAL', 'LbrValueR', 110],
     ],
   },
+  // TR_PURC.cs:9936-9950 (DesignIdL has no width, so it is hidden).
+  'item-designs': {
+    title: 'Design',
+    columns: [
+      ['code', 'DesignL', 120],
+      ['name', 'BookNameL', 120],
+      ['product', 'ProductL', 150],
+      ['size', 'SizeL', 110],
+      ['krName', 'KrNameL', 100],
+      ['touch', 'TouchR', 100],
+      ['west', 'WestPrcR', 100],
+      ['labourPct', 'LbrPrcR', 100],
+      ['labourRate', 'LbrRateR', 100],
+    ],
+  },
+  // TR_PURC.cs:9998-10003.
+  'karigar-codes': {
+    title: 'Karigar',
+    columns: [
+      ['name', 'KarigarL', 400],
+      ['code', 'CodeL', 100],
+    ],
+  },
   // /lookup/tags: code TAG_NO and name IT_CODE with the weights (TR_SALE.cs:12381-12393 without ItName and DesignNo).
   tags: {
     title: 'Tag',

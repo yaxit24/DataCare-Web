@@ -109,7 +109,7 @@ export function purchaseItemLotRows(details: readonly Row[]): Row[] {
 /**
  * The first DM_DATA statement of Dm_Purc_Detl (Ac_Stock.cs:755): one row, MAIN_SRNO 1 and ENTRY_TYPE 'L', per
  * WITH_STOCK 'Y' line of a PURCHASE book whose item is marked for other detail posting (ITEM_MAST.OTH_DETL_POSTING
- * 'Y'). The second statement (:757) copies a tag's stones from BAR_IDTL; the web's tag grid holds none yet.
+ * 'Y'). The second statement (:757) copies a tag's stones from BAR_IDTL: purchaseTagStones.ts.
  */
 export async function purchaseDiamondRowsTx(
   tx: { $queryRawUnsafe: (...args: any[]) => Promise<any> },
