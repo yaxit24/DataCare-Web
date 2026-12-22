@@ -337,6 +337,9 @@ export const dataBackup = {
           // The menu right without Print: the form opens, Backup answers the Print refusal before it looks at the
           // path or asks for anything (U162, :1203-1212), even with no path selected.
           await grants('Y', 'N');
+          // The right shows the menu as well, not only the form (WP-P9).
+          await page.goto('/dashboard');
+          await page.locator('nav a[href="/backup"]').waitFor();
           await open(page);
           const sent = countRequests(requests, 'GET', '/api/backup');
           await page.getByRole('button', { name: 'Backup', exact: true }).click();

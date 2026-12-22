@@ -173,7 +173,12 @@ route('Utilities/e-Invoice (IRN)', [
   'POST /einvoice/gsp-test',
   'POST /einvoice/:vchNo/cancel',
 ]);
-route('Utilities/Year-End Close', ['POST /year-end/preview', 'POST /year-end/close']);
+// Not in Lite: no desktop menu closes a year; Year Create copies no balance and Balance TrFr carries them (WP-P9).
+route('Utilities/Year-End Close', [
+  'POST /year-end/preview',
+  'POST /year-end/close',
+  'POST /years/carry-forward',
+]);
 // BtmSchm: the catalog right is Create (`C-----`); every dataset button is a create (WP-23).
 route('Company/Balance TrFr', [
   'GET /balance-transfer',
@@ -977,7 +982,6 @@ route('Masters/Year Create', [
   'GET /years/defaults',
   'GET /years/print',
   'POST /years',
-  'POST /years/carry-forward',
 ]);
 route('Masters/Accounts', [
   'GET /party/:acCode/photo',

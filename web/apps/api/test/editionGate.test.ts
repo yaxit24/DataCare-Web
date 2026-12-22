@@ -176,6 +176,21 @@ describe('edition gate over HTTP', () => {
     expect(lite.json().error).toBe('forbidden');
   });
 
+  it('refuses the year-end close and carry-forward in Lite: the desktop year change is Year Create and Balance TrFr', async () => {
+    for (const url of ['/year-end/preview', '/year-end/close', '/years/carry-forward']) {
+      const refused = await post('lite', url);
+      expect(refused.statusCode, url).toBe(403);
+      expect(refused.json(), url).toEqual({
+        error: 'edition-unavailable',
+        form: 'Utilities/Year-End Close',
+        edition: 'L',
+      });
+    }
+    // The two desktop menus stay Lite: these stop at the rights check, not at the edition.
+    for (const url of ['/years', '/balance-transfer/ac-balance'])
+      expect((await post('lite', url)).json().error, url).not.toBe('edition-unavailable');
+  });
+
   it('never refuses the configuration reads every edition needs (MS_OPNCOMP loads CO_SET in every edition)', async () => {
     for (const url of ['/settings', '/integrations/device-settings']) {
       const response = await get('lite', url);
