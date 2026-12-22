@@ -31,6 +31,28 @@ export interface SaleResidual {
   orders: OrderRow[];
 }
 
+/** The credit-note help of a bill: its party's open sales returns, the bill's own use not counted. */
+export const creditNotePath = (bill: { acCode: string; coBook: string; vchNo: string }): string =>
+  `/sales/credit-notes?coBook=${encodeURIComponent(bill.coBook)}&acCode=${encodeURIComponent(bill.acCode)}&vchNo=${encodeURIComponent(bill.vchNo)}`;
+
+/**
+ * TR_SALE.cs:6552-6559, :6578-6582: the pick stores the note's key and fills the amount with what is still open. Leaving the
+ * box of a row that has its note already keeps the amount.
+ */
+export const creditNotePicked = (
+  note: Record<string, unknown>,
+  row: CreditNoteRow,
+): CreditNoteRow => ({
+  crntNo: s(note.vchNo),
+  amount: row.crntNo === s(note.vchNo) && row.amount ? row.amount : amt(note.open),
+  rest: {
+    crntYear: s(note.year),
+    crntBook: s(note.book),
+    crntAcCode: s(note.acCode),
+    crntHdVchNo: s(note.hdVchNo),
+  },
+});
+
 export const emptySaleResidual = (): SaleResidual => ({
   memberCommissionAc: '',
   withoutCommissionBill: false,

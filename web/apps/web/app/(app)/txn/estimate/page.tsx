@@ -270,6 +270,7 @@ export default function EstimatePage() {
       discountAmount: n(discountAmount),
       taxRatePct: n(taxRatePct),
       interState,
+      exactTaxable: true, // TR_SALE.cs:18967, TR_SALE_HM.cs:13829
     },
     roundingPolicy,
   );

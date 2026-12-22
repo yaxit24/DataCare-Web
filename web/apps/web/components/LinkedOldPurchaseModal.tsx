@@ -19,6 +19,8 @@ import {
   blankPurchaseLine,
   PurchaseLineDetails,
   PurchaseLineGrid,
+  purchaseDayRates,
+  purchaseLineCounts as filled,
   purchaseLineFromView,
   purchaseLinesBody,
   usePurchasePricing,
@@ -69,7 +71,6 @@ const n = (v: string) => Number(v || 0);
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
-const filled = (l: PurchaseLine) => !!l.itCode && !!(l.netWt || l.rate);
 const money = (v: number) => v.toLocaleString('en-IN', { minimumFractionDigits: 2 });
 const stonesOf = (line: PurchaseLine | undefined) => {
   const s = line?.source?.stones;
@@ -448,7 +449,10 @@ function LinkedOldPurchaseModal({
   onRemove: () => void;
   onDone: (draft: Omit<Draft, 'dirty'>) => void;
 }) {
-  const pricing = usePurchasePricing();
+  const [book, setBook] = useState<UrdResolved | null>(null);
+  const bookCode = book && !('error' in book) ? book.coBook : '';
+  const [dayRates, setDayRates] = useState({ goldRate: 0, silverRate: 0 });
+  const pricing = usePurchasePricing({ book: bookCode, ...dayRates });
   // URD books skip the default tax code 10 (TR_PURC.cs:11657): a new linked purchase starts at 0% tax.
   const [lines, setLines] = useState<PurchaseLine[]>(
     () => draft?.lines ?? [blankPurchaseLine(metal)],
@@ -461,7 +465,6 @@ function LinkedOldPurchaseModal({
   const [discountAmount, setDiscountAmount] = useState(draft?.discountAmount ?? '');
   const [roundOff, setRoundOff] = useState(draft?.roundOff ?? '');
   const [fullGrid, setFullGrid] = useState(false);
-  const [book, setBook] = useState<UrdResolved | null>(null);
   const [msg, setMsg] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const setLine = pricing.lineSetter(setLines);
@@ -472,7 +475,7 @@ function LinkedOldPurchaseModal({
     interState,
     roundOff,
   });
-  const netWt = r3(lines.filter(filled).reduce((s, l) => s + n(l.netWt), 0));
+  const netWt = r3(lines.filter(filled).reduce((s, l) => s + l.grid.netWt, 0));
   const onGridKey = useGridKeyboard({
     rowCount: lines.length,
     onAppendRow: () => setLines((rows) => [...rows, blankPurchaseLine(metal)]),
@@ -491,6 +494,16 @@ function LinkedOldPurchaseModal({
       )?.focus(),
   });
 
+  // RTyp N works touch and fine back from the day's fine rate (TR_PURC.cs:7372-7390).
+  useEffect(() => {
+    let live = true;
+    purchaseDayRates(sale.vchDate)
+      .then((r) => live && setDayRates({ goldRate: r.goldRate, silverRate: r.silverRate }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [sale.vchDate]);
   // The URD book the server will use (urdBook.ts), or its message telling the operator how to create one.
   useEffect(() => {
     let live = true;
@@ -646,6 +659,9 @@ function LinkedOldPurchaseModal({
             testId="linked-old-grid-mode"
             onGridKey={onGridKey}
             onRemoveLine={(i) => setLines((ls) => ls.filter((_, j) => j !== i))}
+            vchDate={sale.vchDate}
+            itmType={metal}
+            book={bookCode}
           />
           <PurchaseLineDetails lines={lines} fullGrid={fullGrid} setLine={setLine} />
           <p className="muted" data-testid="linked-old-totals">

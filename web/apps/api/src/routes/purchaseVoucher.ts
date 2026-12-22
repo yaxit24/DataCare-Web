@@ -6,6 +6,7 @@ import { requiredVersion } from '../modules/vouchers/version.js';
 import { purchaseEntryHelps } from '../modules/purchase/purchaseBookRules.js';
 import { resolveSettingsBehaviorTx } from '../modules/shared/settingsBehavior.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
+import { purchaseItemInfo } from '../modules/purchase/purchaseItemInfo.js';
 import { previewPurchaseTagNoTx } from '../modules/purchase/purchaseTagGrid.js';
 
 /**
@@ -118,6 +119,36 @@ export function registerPurchaseVoucherRoutes(
       return { ...helps, duplicatePrint: settings.duplicatePrint };
     });
   });
+  // The item cell of the grid (TR_PURC.cs:6560-6700, :6757-6776): the item's own defaults, its stock and the day's rates.
+  app.get(
+    '/purchases/item-info',
+    {
+      ...(auth as any),
+      schema: {
+        querystring: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['date'],
+          properties: {
+            itCode: { type: 'string', maxLength: 15 },
+            date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+            itmType: { type: 'string', maxLength: 1 },
+            acCode: { type: 'string', maxLength: 10 },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      if (!guard(req, reply, 'view')) return;
+      const q = req.query as {
+        itCode?: string;
+        date: string;
+        itmType?: string;
+        acCode?: string;
+      };
+      return run(reply, 200, () => purchaseItemInfo(prisma, scopeOf(req), q));
+    },
+  );
   // G200: the TagNo NewTagNo fills when Enter leaves a tag-grid row's ItCode (TR_PURC.cs:9302, :11177-11302); `taken` is
   // the grid's other rows as JSON [{itCode,tagNo,tagSrno}], whose serials push the number past them (:11280-11295).
   app.get('/purchases/next-tag-no', auth as any, async (req, reply) => {

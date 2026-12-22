@@ -195,10 +195,10 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
       TENANT,
       CO,
     );
-    // A TCS code's account: TAX_MAST SR_NO 0 (Ac_Ledr.cs:434).
+    // The TCS and TDS codes' accounts: TAX_MAST SR_NO 0 (Ac_Ledr.cs:434, :436).
     await owner.$executeRawUnsafe(
       `INSERT INTO "TAX_MAST"(tenant_id,"CO_CODE","TAX_CODE","SR_NO","TAX_NAME","TAX_AC")
-       VALUES ($1,$2,'T1',0,'TCS','TCSLED')`,
+       VALUES ($1,$2,'T1',0,'TCS','TCSLED'),($1,$2,'TD',0,'TDS','TDSLED')`,
       TENANT,
       CO,
     );
@@ -365,7 +365,6 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
         purchaseInput({
           tcsCode: 'TC',
           tcsPct: 0.1,
-          tcsAmount: 999,
           cashAmt: 0,
           cardAmt: 0,
           chequeAmt: 0,
@@ -448,12 +447,14 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
       expect(byType('13')).toMatchObject({ ac: 'SUPP', ld: 'CTRL', dr: 0, cr: 206329.6 });
       expect(byType('13').nm).not.toBe('');
       const taxes = await owner.$queryRawUnsafe<any[]>(
-        `SELECT "TOT_AMT"::float total FROM "TAX_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+        `SELECT "SR_NO"::int sr,"TOT_AMT"::float total FROM "TAX_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
         TENANT,
         String(saved.vchNo).padStart(5, '0'),
       );
       expect(taxes.length).toBeGreaterThan(0);
-      expect(taxes.every((r) => r.total === h.total)).toBe(true);
+      // Purc_GST: row 1 is TOT_AMT less OTH_AMT (Ac_Tax.cs:122), here 206329.60 - 20; rows 2 and 3 keep the bill's
+      // total (:124, :126).
+      for (const row of taxes) expect(row.total).toBe(row.sr === 1 ? 206309.6 : 206329.6);
     },
   );
 
@@ -913,6 +914,8 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
     );
     const before = await getPurchase(runtime, scope, created.vchNo);
 
+    // TR_PURC.cs:12390-13380 never looks at the sale on an edit; the web lets the edit through as long as the sold tag
+    // itself comes back unchanged (assertSoldTagsKept), and refuses one that drops or changes it.
     await expect(
       editPurchase(
         runtime,
@@ -924,7 +927,8 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
     ).rejects.toEqual(
       expect.objectContaining<Partial<PurchaseValidationError>>({
         name: 'PurchaseValidationError',
-        message: 'tag already issued and purchase cannot be edited: TAG001',
+        message:
+          'tag TAG001 is already issued: its item, pieces and weights cannot be changed or removed',
       }),
     );
 
@@ -1141,7 +1145,7 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
         tcsCode: 'T1',
         tcsPct: 0.1,
         tcsAmount: 12.34,
-        tdsCode: 'TDS1',
+        tdsCode: 'TD',
         tdsPct: 0.2,
         tdsAmount: 56.78,
       }),
@@ -1174,8 +1178,9 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
     expect(row.disc_prc).toBeCloseTo(1.5, 2);
     expect(String(row.TCS_CODE ?? '').trim()).toBe('T1');
     expect(row.tcs_prc).toBeCloseTo(0.1, 2);
-    expect(row.tcs_amt).toBe(1); // TR_PURC.cs:15072: Round((1200 + 36) × 0.1%, 0).
-    expect(String(row.TDS_CODE ?? '').trim()).toBe('TDS1');
+    // TR_PURC.cs:15070-15074 works TCS out only when the net changes; an amount typed after that is saved (:12600).
+    expect(row.tcs_amt).toBeCloseTo(12.34, 2);
+    expect(String(row.TDS_CODE ?? '').trim()).toBe('TD');
     expect(row.tds_prc).toBeCloseTo(0.2, 2);
     expect(row.tds_amt).toBeCloseTo(56.78, 2);
     // Desktop writes literal zeros/blank for these on the purchase book.

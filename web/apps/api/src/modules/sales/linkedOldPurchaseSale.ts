@@ -390,7 +390,6 @@ export function linkedOldPurchaseHook(
             acName: input.acName ?? body.acName,
             vchDate: voucherDate(input.vchDate),
             mainUser: input.mainUser,
-            linkedCashParty: true,
           },
           link,
           { allowLinkedEdit: true, target: target ?? null },

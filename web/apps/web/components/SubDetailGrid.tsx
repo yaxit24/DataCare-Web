@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useGridKeyboard } from './GridKeyboard';
-import { LookupPicker } from './LookupPicker';
+import { LookupPicker, type LookupRow } from './LookupPicker';
 
 /**
  * Shared stone / component sub-detail grid — the desktop's `*_IDTL` row set.
@@ -400,6 +400,8 @@ export interface SubDetailGridProps {
    * calls `proceed` on Yes; without it the row goes at once.
    */
   confirmRemove?: (proceed: () => void) => void;
+  /** A row picked in a coded cell's list or help, for a form whose item fills other cells (TR_PURC.cs:5589-5601). */
+  onCodePick?: (rowIndex: number, field: SubDetailField, picked: LookupRow) => void;
   /** Test-id prefix for the grid's inputs. */
   testId?: string;
 }
@@ -414,6 +416,7 @@ export default function SubDetailGrid({
   onCellCommit,
   onRowRemoved,
   confirmRemove,
+  onCodePick,
   testId,
 }: SubDetailGridProps) {
   const remove = (index: number) => {
@@ -473,6 +476,9 @@ export default function SubDetailGrid({
                           entity={spec.lookup}
                           value={row[field] ?? ''}
                           onChange={(value) => setCell(index, field, value)}
+                          onPick={
+                            onCodePick ? (picked) => onCodePick(index, field, picked) : undefined
+                          }
                           ariaLabel={`${spec.label} row ${index + 1}`}
                           style={{ width: spec.width }}
                         />

@@ -76,15 +76,15 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 34 | Other | Stock Adjust | :3889 | `TR_TAG_CAN` | [stock-adjust.md](stock-adjust.md) |
 | 35 | Other | Order Cancel | :3893 | `TR_SL_ORD_ADJ` | [order-cancel.md](order-cancel.md) |
 | 36 | Other | Data Import | :3925 | `UT_IMPORT` | [data-import.md](data-import.md) |
-| 37 | Report | Ledger Report | :3977 | `RP_LEDR` | [ledger-report.md](ledger-report.md) |
-| 38 | Report | Stock Report | :3981 | `RP_STOCK` | [stock-report.md](stock-report.md) |
-| 39 | Report | Tag Stock | :3985 | `RP_TAG` | [tag-stock.md](tag-stock.md) |
+| 37 | Report | Ledger Report | :3977 | `RP_LEDR.cs` | [ledger-report.md](ledger-report.md) |
+| 38 | Report | Stock Report | :3981 | `RP_STOCK.cs` | [stock-report.md](stock-report.md) |
+| 39 | Report | Tag Stock | :3985 | `RP_TAG.cs` | [tag-stock.md](tag-stock.md) |
 | 40 | Report | Sales Report | :3989 | `RP_ALL.cs` | [sales-report.md](sales-report.md) |
 | 41 | Report | Purchase Rpt | :3993 | `RP_ALL.cs` | [purchase-rpt.md](purchase-rpt.md) |
 | 42 | Report | Approval Rpt | :3997 | `RP_ALL.cs` | [approval-rpt.md](approval-rpt.md) |
 | 43 | Report | Order Report | :4001 | `RP_ALL.cs` | [order-report.md](order-report.md) |
-| 44 | Report | Cash Bank | :4005 | `RP_CASH_BANK` | [cash-bank.md](cash-bank.md) |
-| 45 | Report | Gst Report | :4020 | `RP_GST` | [gst-report.md](gst-report.md) |
+| 44 | Report | Cash Bank | :4005 | `RP_CASH_BANK.cs` | [cash-bank.md](cash-bank.md) |
+| 45 | Report | Gst Report | :4020 | `RP_GST.cs` | [gst-report.md](gst-report.md) |
 | 46 | Report | HuId Report | :4059 | `RP_HUID.cs` | [huid-report.md](huid-report.md) |
 | 47 | ExtraTran | Approval Isu | :4474 | `TR_APR_ISU` | [approval-isu.md](approval-isu.md) |
 | 48 | ExtraTran | Approval Rtn | :4478 | `TR_APR_ISU` | [approval-rtn.md](approval-rtn.md) |
@@ -136,11 +136,11 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
 | [Purchase Rtn](purchase-return.md) | 190 | 15 | 1 | 1 | 1 | 49 | 257 |
 | [Purchase Rpt](purchase-rpt.md) | 26 | 2 | 2 | 0 | 0 | 0 | 30 |
-| [Purchase](purchase.md) | 104 | 27 | 51 | 60 | 2 | 46 | 290 |
+| [Purchase](purchase.md) | 167 | 28 | 8 | 20 | 2 | 65 | 290 |
 | [Sales Order](sales-order.md) | 142 | 14 | 53 | 31 | 1 | 33 | 274 |
 | [Sales Report](sales-report.md) | 48 | 4 | 6 | 0 | 0 | 0 | 58 |
 | [Sales Return](sales-return.md) | 201 | 32 | 6 | 7 | 2 | 33 | 281 |
-| [Sales](sales.md) | 271 | 27 | 84 | 66 | 2 | 50 | 500 |
+| [Sales](sales.md) | 300 | 28 | 63 | 58 | 2 | 49 | 500 |
 | [Stock Adjust](stock-adjust.md) | 32 | 2 | 9 | 3 | 0 | 0 | 46 |
 | [Stock Report](stock-report.md) | 70 | 4 | 8 | 1 | 0 | 1 | 84 |
 | [Tag Cancel](tag-cancel.md) | 56 | 2 | 13 | 4 | 0 | 4 | 79 |
@@ -151,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2683 | 400 | 545 | 325 | 16 | 344 | 4313 |
+| **Total** | 2775 | 402 | 481 | 277 | 16 | 362 | 4313 |
 
 <!-- totals:end -->

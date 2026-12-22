@@ -3,7 +3,8 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * TR_SALE.cs:19125-19150: the walk-in cash is the desktop's own figure; what the operator had comes back after.
+ * TR_SALE.cs:19125-19150: the walk-in cash is the desktop's own figure, written again over a typed one; what the operator
+ * had comes back when the bill is another party's.
  * A reopened sale's stored cash is grossed up by the old metal, so it comes back blank rather than restored.
  */
 export function useWalkInCashSwap(
@@ -25,13 +26,13 @@ export function useWalkInCashSwap(
       cashBefore.current ??= fresh
         ? { cash: '', paid: '' }
         : { cash: cells.cashAmt, paid: cells.cashPaid };
-      cells.setCashAmt(String(walkInCash.cash));
+      cells.setCashAmt(walkInCash.cash ? String(walkInCash.cash) : '');
       cells.setCashPaid(walkInCash.paid ? String(walkInCash.paid) : '');
     } else if (cashBefore.current) {
       cells.setCashAmt(cashBefore.current.cash);
       cells.setCashPaid(cashBefore.current.paid);
       cashBefore.current = null;
     }
-  }, [walkInCash?.cash, walkInCash?.paid, loadedVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [walkInCash?.cash, walkInCash?.paid, loadedVersion, cells.cashAmt, cells.cashPaid]); // eslint-disable-line react-hooks/exhaustive-deps
   return { cashBefore, reopened };
 }

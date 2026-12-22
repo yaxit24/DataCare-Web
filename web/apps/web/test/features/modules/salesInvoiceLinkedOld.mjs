@@ -121,8 +121,13 @@ export function salesInvoiceLinkedOldCases(h) {
   const dialog = (page) => page.getByRole('dialog', { name: 'Old Gold purchase' });
   const roField = (page, label) => dialog(page).getByLabel(`Old Gold ${label}`, { exact: true });
   /** The purchase grid row (U220, B260): 0 item, 1 tag, 2 WthStk, 3 pcs, 4 gross, 5 oth wt, 6 net, 7 touch, 8 west %, 9 rate. */
+  // The item cell also holds the item's name, typed over as mSG_PR column 2 (TR_PURC.cs:6596-6599): input 1.
   const purchaseCell = (page, column) =>
-    dialog(page).locator('table.grid tbody tr').first().locator('input').nth(column);
+    dialog(page)
+      .locator('table.grid tbody tr')
+      .first()
+      .locator('input')
+      .nth(column === 0 ? 0 : column + 1);
   async function enterOldGold(page, rate = '5000') {
     await purchaseCell(page, 0).fill(ITEMS.gold.code);
     await purchaseCell(page, 0).press('Escape'); // closes the item list, not the dialog
@@ -394,7 +399,7 @@ export function salesInvoiceLinkedOldCases(h) {
       'linked-old.walk-in-cash-prefill',
       'T06',
       'mutation',
-      'TR_PURC.cs:13724-13740 (00045 → 00050) and TR_SALE.cs:19125-19150: the walk-in cash is the desktop figure; a different cash is refused naming it; CASH_AMT stored grossed up (TR_SALE.cs:15071-15080)',
+      'TR_PURC.cs:13724-13740 (00045 → 00050) and TR_SALE.cs:19125-19150: the walk-in cash is the desktop figure, written again over a typed one; CASH_AMT stored grossed up (TR_SALE.cs:15071-15080)',
       async (ctx) =>
         withUrdBook(ctx, async () => {
           const page = await newSale(ctx, undefined, '00045');
@@ -418,22 +423,17 @@ export function salesInvoiceLinkedOldCases(h) {
           await addOldGold();
           await cashValue('15720');
           const prefilled = await page.getByTestId('sales-cash').inputValue();
-          // Removing the linked purchase gives back the cash typed before the prefill.
+          // Without the purchase the cash party pays the whole bill (:19140-19148): every BILL_TOTAL writes the cash
+          // again, so the typed 500 does not come back (SAL-507; the web kept it before).
           await page.getByRole('button', { name: 'Remove Old Gold purchase', exact: true }).click();
-          await cashValue('500');
+          await cashValue('24720');
           await addOldGold();
           await cashValue('15720');
 
-          // A typed cash other than the desktop figure: the server's refusal names it.
-          const before = await saleCount(ctx);
+          // A typed cash is written over by the desktop figure too (:19125-19150). The server still refuses another
+          // cash by name: apps/api/test/saleLinkedOldPurchase.db.test.ts.
           await page.getByTestId('sales-cash').fill('15000');
-          const refused = await h.save(page);
-          assert.equal(refused.status(), 400);
-          const message = await page.locator('.msg.err').first().innerText();
-          assert.match(message, /the cash must be 15720\.00/);
-          assert.equal(await saleCount(ctx), before, 'nothing saved');
-
-          await page.getByTestId('sales-cash').fill(prefilled);
+          await cashValue('15720');
           const created = await h.save(page);
           assert.equal(created.status(), 201, await created.text());
           const vchNo = String((await created.json()).vchNo).padStart(5, '0');
@@ -454,7 +454,7 @@ export function salesInvoiceLinkedOldCases(h) {
           const afterDelete = await linkedPurchases(ctx, vchNo);
           assert.deepEqual(afterDelete, []);
           return {
-            observation: `prefill ${prefilled} (500 restored on removal); refusal "${message}"; saved ${vchNo} ${JSON.stringify(head)}; purchases ${JSON.stringify(purchases)}; after delete ${afterDelete.length}`,
+            observation: `prefill ${prefilled} (24,720 after removal, a typed 15,000 written over); saved ${vchNo} ${JSON.stringify(head)}; purchases ${JSON.stringify(purchases)}; after delete ${afterDelete.length}`,
             expected: { cash: 15720, storedCash: 24720, purchaseParty: '00050' },
             database: { head, purchases, afterDelete },
             downstream: { deleteCascade: afterDelete.length === 0 },

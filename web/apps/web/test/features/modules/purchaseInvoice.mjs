@@ -12,6 +12,7 @@ import {
 import { fillVoucherNo } from './voucherBox.mjs';
 import { OWN_COMPANY_RIGHTS, ownCompanyRights } from './companyRights.mjs';
 import { purchaseLeftoverCases } from './purchaseUiLeftovers.mjs';
+import { purchaseDesktopEntryCases } from './purchaseDesktopEntry.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -145,6 +146,18 @@ const COL = Object.freeze({
   othAmt: 14,
 });
 
+/** Tax Amt is a cell the operator may type over (TR_PURC.cs:14636-14652), so its figure is an input value. */
+async function taxShown(page, text) {
+  const box = page.getByTestId('purchase-total-tax');
+  for (let i = 0; i < 100 && (await box.inputValue()) !== text; i++) await page.waitForTimeout(100);
+  assert.equal(await box.inputValue(), text, 'Tax Amt');
+}
+/** The Fine cell of a row, an input the operator may type into. */
+async function fineShown(page, row, text) {
+  const box = page.getByLabel(`Fine Wt row ${row}`, { exact: true });
+  for (let i = 0; i < 100 && (await box.inputValue()) !== text; i++) await page.waitForTimeout(100);
+  assert.equal(await box.inputValue(), text, 'Fine');
+}
 async function openPurchase(page) {
   await page.goto('/txn/purchase');
   await page.getByRole('heading', { name: 'Purchase Invoice', exact: true }).waitFor();
@@ -676,7 +689,7 @@ export const purchaseInvoice = {
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_G);
         const row = grid(page).locator('tbody tr').first();
-        await row.filter({ hasText: '18.32' }).waitFor();
+        await fineShown(page, 1, '18.32');
         await row.filter({ hasText: /1,13,836|113,836/ }).waitFor(); // en-IN groups lakhs: 1,13,836
         await ctx.shot(page, 'preview');
         return { observation: 'preview fine 18.32, line 113,836', expected: EXPECT_G };
@@ -745,10 +758,9 @@ export const purchaseInvoice = {
           '1524',
           '12.345 x 123.45 = 1,523.99 -> 1,524',
         );
-        const tax = page.getByTestId('purchase-total-tax');
         const total = page.getByTestId('purchase-total-amt');
         await page.getByTestId('purchase-total-net').filter({ hasText: '67,613.00' }).waitFor();
-        await tax.filter({ hasText: '2,028.39' }).waitFor();
+        await taxShown(page, '2,028.39');
         await total.filter({ hasText: '69,641.39' }).waitFor();
         const box = await total.boundingBox();
         assert(
@@ -925,10 +937,10 @@ export const purchaseInvoice = {
           await pickSupplier(page, PARTIES.local.code);
           await fillLine(page, 0, stocked(LINE_ROUND));
           const row = grid(page).locator('tbody tr').first();
-          await row.filter({ hasText: '9.16' }).waitFor();
+          await fineShown(page, 1, '9.16');
           await row.filter({ hasText: /58,466/ }).waitFor();
           // U220: the live totals panel beside the grid (TR_PURC BILL_TOTAL).
-          await page.getByTestId('purchase-total-tax').filter({ hasText: '1,753.98' }).waitFor();
+          await taxShown(page, '1,753.98');
           await page.getByTestId('purchase-total-amt').filter({ hasText: '60,220.00' }).waitFor();
           await ctx.shot(page, 'whole-rupee-preview');
 
@@ -1044,7 +1056,7 @@ export const purchaseInvoice = {
           await rows.nth(1).filter({ hasText: /1,200/ }).waitFor();
           await rows.nth(2).filter({ hasText: /12/ }).waitFor();
           await page.getByTestId('purchase-total-net').filter({ hasText: '4,212.00' }).waitFor();
-          await page.getByTestId('purchase-total-tax').filter({ hasText: '126.36' }).waitFor();
+          await taxShown(page, '126.36');
           await page.getByTestId('purchase-total-amt').filter({ hasText: '4,338.36' }).waitFor();
 
           const createResponse = await save(page);
@@ -1251,10 +1263,10 @@ export const purchaseInvoice = {
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_G);
-        await page.getByTestId('purchase-total-tax').filter({ hasText: '3,415.08' }).waitFor();
+        await taxShown(page, '3,415.08');
         await page.getByLabel('Disc Amt', { exact: true }).fill('836');
         await page.getByTestId('purchase-total-amt').filter({ hasText: '1,16,415.08' }).waitFor();
-        assert.match(await page.getByTestId('purchase-total-tax').innerText(), /3,415\.08/);
+        await taxShown(page, '3,415.08');
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -1269,7 +1281,7 @@ export const purchaseInvoice = {
         const code = await taxRow.inputValue();
         await taxRow.selectOption('');
         await taxRow.selectOption(code);
-        await page.getByTestId('purchase-total-tax').filter({ hasText: '3,390.00' }).waitFor();
+        await taxShown(page, '3,390.00');
         const second = await save(page);
         assert.equal(second.status(), 201, await second.text());
         const vchNo2 = String((await second.json()).vchNo).padStart(5, '0');
@@ -1321,7 +1333,8 @@ export const purchaseInvoice = {
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_ROUND);
         await page.getByRole('button', { name: '+ Add line', exact: true }).click();
-        await fillLine(page, 1, LINE_FINE_BOUNDARY);
+        // The amount follows a typed fine only when the rate comes after it (TR_PURC.cs:7172-7192).
+        await fillLine(page, 1, { ...LINE_FINE_BOUNDARY, rate: undefined });
         await page.getByTestId('purchase-grid-mode').click();
         await page.getByLabel('Ghat Wt row 1', { exact: true }).fill('0.5');
         await page.getByLabel('West % row 1', { exact: true }).fill('0.4');
@@ -1330,6 +1343,7 @@ export const purchaseInvoice = {
         await page.getByLabel('L Amt row 1', { exact: true }).fill('2375.25');
         await page.getByLabel('Oth Amt row 1', { exact: true }).fill('0.4');
         await page.getByLabel('Fine Wt row 2', { exact: true }).fill('9.1605');
+        await cell(page, 1, COL.rate).fill(LINE_FINE_BOUNDARY.rate);
         await grid(page)
           .locator('tbody tr')
           .nth(0)
@@ -1412,7 +1426,7 @@ export const purchaseInvoice = {
       'edit.change-rate',
       'T09',
       'mutation',
-      'Loaded per-gram labour survives item-only rate edit, then recalculates when net weight changes',
+      'Loaded per-gram labour survives a rate edit and a net weight edit, and is charged again when L Rate changes (TR_PURC.cs:7220-7238)',
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createOne(ctx, page);
@@ -1436,8 +1450,14 @@ export const purchaseInvoice = {
         await cell(page, 0, COL.net).fill('21');
         assert.equal(
           await page.getByLabel('L Amt row 1', { exact: true }).inputValue(),
-          '3150',
-          'editing net weight recomputes the loaded L Amt on the line L Type N: 21 x 150 (TR_PURC.cs:7449-7463)',
+          '3000',
+          'L Amt is charged only when L Rate differs from the last one charged (TR_PURC.cs:7220)',
+        );
+        await cell(page, 0, COL.lRate).fill('151');
+        assert.equal(
+          await page.getByLabel('L Amt row 1', { exact: true }).inputValue(),
+          '3171',
+          'a new L Rate charges the new weight on the line L Type N: 21 x 151 (:7228-7229)',
         );
         const netResponse = await save(page, 'Update Purchase');
         assert.equal(netResponse.status(), 200, await netResponse.text());
@@ -1445,20 +1465,20 @@ export const purchaseInvoice = {
         const [netLine] = await lines(ctx, vchNo);
         assert.deepEqual(
           [netLine.fine, netLine.amt, netLine.lbr, netLine.net, netHeader.tax],
-          [19.236, 119263, 3150, 122413, 3672.39],
+          [19.236, 119263, 3171, 122434, 3673.02],
         );
         const g = await ledger(ctx, vchNo);
         assert(balanced(g));
         return {
-          observation: `voucher ${vchNo}: rate-only edit kept labour 3000; net 21 recalculated it to 3150`,
+          observation: `voucher ${vchNo}: rate-only edit kept labour 3000; net 21 kept it too; L Rate 151 charged 3171`,
           expected: {
             rateOnly: { metal: 113584, labour: 3000, net: 116584, tax: 3497.52 },
             netDependency: {
               fine: 19.236,
               metal: 119263,
-              labour: 3150,
-              net: 122413,
-              tax: 3672.39,
+              labour: 3171,
+              net: 122434,
+              tax: 3673.02,
             },
           },
           database: { header: netHeader, line: netLine, ledger: g },
@@ -2947,11 +2967,19 @@ export const purchaseInvoice = {
             )
           ).map((r) => r.p);
         assert.deepEqual(await stored(), [5]);
+        // The typed % takes the tax out of the line (TR_PURC.cs:7326-7371): 113,836 / 105 x 100 = 108,415 net.
+        const [h] = await header(ctx, vchNo);
+        assert.equal(h.net, 108415);
         await page.getByRole('button', { name: 'Cancel', exact: true }).first().click();
         await loadVoucher(page, vchNo);
         const updated = await save(page, 'Update Purchase');
         assert.equal(updated.status(), 200, await updated.text());
         assert.deepEqual(await stored(), [5]);
+        assert.equal(
+          (await header(ctx, vchNo))[0].net,
+          108415,
+          'an unchanged update keeps the net',
+        );
         return {
           observation: `voucher ${vchNo}: line TAX_PRC 5 after save and unchanged update`,
           expected: { lineTaxPct: 5 },
@@ -3277,5 +3305,6 @@ export const purchaseInvoice = {
       },
     ),
     ...purchaseLeftoverCases(C, purchaseInvoiceSetup),
+    ...purchaseDesktopEntryCases(C, purchaseInvoiceSetup),
   ],
 };
