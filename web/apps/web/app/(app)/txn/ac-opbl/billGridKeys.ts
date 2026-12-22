@@ -14,6 +14,16 @@ export const VCH_NO_COLUMN = 0;
 /** The Opening Amount box: the grid hands the cursor to it (:3088-3094). */
 export const OPENING_AMOUNT_ID = 'opening-amount';
 
+/** What TEXT_ENTRY_KeyDown says when Enter leaves ItType (:3061-3067) or Cr/Dr (:3069-3073) empty. */
+export const TYPE_REQUIRED = 'Please insert ItmType  G = Gold S = Silver Or A = Amount and try';
+export const SIGN_REQUIRED = 'Please Enter C or D and Try Again...';
+
+/** The desktop's message for the cell Enter must not leave empty; the cursor stays in it. */
+export function emptyCellRefusal(field: string | undefined, value: string): string | null {
+  if (value.trim()) return null;
+  return field === 'itType' ? TYPE_REQUIRED : field === 'sign' ? SIGN_REQUIRED : null;
+}
+
 /** The fields of a keyboard event the decision reads. */
 export interface GridKeyFacts {
   key: string;
@@ -47,10 +57,18 @@ export function leavesGridForHeads(
 export function billGridKeyDown(
   event: KeyboardEvent<HTMLElement>,
   sharedGridKeys: (event: KeyboardEvent<HTMLElement>) => void,
+  refuse: (message: string) => void = () => {},
 ): void {
   if (event.key === 'Escape') return;
   const box = event.target as HTMLInputElement;
-  const column = box.closest<HTMLElement>('[data-grid-column]')?.dataset.gridColumn;
+  const cell = box.closest<HTMLElement>('[data-grid-column]')?.dataset;
+  const column = cell?.gridColumn;
+  const refusal = event.key === 'Enter' ? emptyCellRefusal(cell?.field, box.value) : null;
+  if (refusal) {
+    event.preventDefault();
+    refuse(refusal);
+    return;
+  }
   if (
     column !== undefined &&
     leavesGridForHeads(event, { column: Number(column), value: box.value })

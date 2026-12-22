@@ -95,10 +95,9 @@ async function pickParty(page, code) {
   await page.waitForFunction(
     ([want, exists]) => {
       const box = document.getElementById('opening-amount');
-      const del = [...document.querySelectorAll('button')].find(
-        (b) => b.textContent.trim() === 'Delete',
-      );
-      return Boolean(box && del && box.value === want && del.disabled === !exists);
+      // A loaded opening locks its party (TR_AC_OPBL.cs:2621-2622).
+      const code = document.querySelector('input[aria-label="Party Code"]');
+      return Boolean(box && code && box.value === want && code.readOnly === exists);
     },
     [amount, Boolean(opening.exists)],
   );
@@ -183,6 +182,7 @@ export const partyOpening = {
     'web/apps/web/app/(app)/txn/ac-opbl/page.tsx',
     'web/apps/web/app/(app)/txn/ac-opbl/openingList.ts',
     'web/apps/web/app/(app)/txn/ac-opbl/BillGrid.tsx',
+    'web/apps/web/app/(app)/txn/ac-opbl/HeadBox.tsx',
     'web/apps/web/app/(app)/txn/ac-opbl/bills.ts',
     'web/apps/web/app/(app)/txn/ac-opbl/billGridKeys.ts',
     'web/apps/web/app/(app)/txn/ac-opbl/PartyCodeBox.tsx',
@@ -205,9 +205,9 @@ export const partyOpening = {
       'entry.defaults',
       'T01',
       'read-only',
-      'TR_AC_OPBL.cs:2232-2239 and CLEAR_DATA: the three Cr/Dr combos start on Cr, the heads are empty and Delete needs a saved opening',
+      'TR_AC_OPBL.cs:2232-2239 and CLEAR_DATA: the three Cr/Dr combos start on Cr, the heads are empty; BtnDelete_Click (:2820-2828) without a party says "Please Select Account Details." and asks nothing',
       async (ctx) => {
-        const { page } = await ctx.session();
+        const { page, requests } = await ctx.session();
         await openScreen(page);
         const signs = [];
         for (const label of ['Opening Amount', 'Opening Gold Fine', 'Opening Silver Fine']) {
@@ -215,10 +215,16 @@ export const partyOpening = {
           assert.equal(await page.getByLabel(label, { exact: true }).inputValue(), '');
         }
         assert.deepEqual(signs, ['C', 'C', 'C']);
-        assert.ok(await page.getByRole('button', { name: 'Delete', exact: true }).isDisabled());
+        const sent = requests.length;
+        await page.getByRole('button', { name: 'Delete', exact: true }).click();
+        await page
+          .locator('.msg.err')
+          .filter({ hasText: 'Please Select Account Details.' })
+          .waitFor();
+        assert.equal(requests.slice(sent).filter((r) => r.method === 'DELETE').length, 0);
         assert.equal(await page.getByLabel('Balance Type', { exact: true }).inputValue(), 'amount');
         return {
-          observation: `signs ${signs.join('/')}, empty heads, Delete disabled`,
+          observation: `signs ${signs.join('/')}, empty heads; Delete without a party: Please Select Account Details.`,
           expected: 'Cr/Cr/Cr',
         };
       },
@@ -309,7 +315,10 @@ export const partyOpening = {
           );
           await pickParty(page, PARTIES.local.code);
           assert.equal(await page.getByLabel('Opening Amount', { exact: true }).inputValue(), '');
-          assert.ok(await page.getByRole('button', { name: 'Delete', exact: true }).isDisabled());
+          assert.equal(
+            await page.getByLabel('Party Code', { exact: true }).evaluate((el) => el.readOnly),
+            false,
+          );
           return {
             observation:
               'E2EINT shows 900.00 with its code locked; after Cancel E2ELOC shows an empty opening',
@@ -333,12 +342,20 @@ export const partyOpening = {
           const cell = (label, row) => page.getByLabel(`${label} row ${row}`, { exact: true });
           await cell('VchNo', 1).fill('00012');
           await cell('BillNo', 1).fill('B12');
+          await cell('ItType', 1).selectOption('A');
           await cell('Amount', 1).fill('30000');
           await cell('Cr/Dr', 1).selectOption('D');
           await cell('Cr/Dr', 1).press('Enter');
           await cell('VchNo', 2).waitFor();
           await cell('VchNo', 2).fill('00015');
           await cell('Amount', 2).fill('5000');
+          // Cr/Dr starts empty (:1841-1851): a save before it is chosen is refused with the desktop's message (:3069-3073).
+          await page.getByRole('button', { name: 'Save', exact: true }).click();
+          await page
+            .locator('.msg.err')
+            .filter({ hasText: 'Please Enter C or D and Try Again...' })
+            .waitFor();
+          await cell('Cr/Dr', 2).selectOption('C');
           assert.equal(
             await page.getByLabel('Opening Amount', { exact: true }).inputValue(),
             '25000.00',
@@ -477,8 +494,9 @@ export const partyOpening = {
             await page.getByLabel('Opening Silver Fine Cr or Dr', { exact: true }).inputValue(),
             'D',
           );
-          assert.ok(
-            !(await page.getByRole('button', { name: 'Delete', exact: true }).isDisabled()),
+          assert.equal(
+            await page.getByLabel('Party Code', { exact: true }).evaluate((el) => el.readOnly),
+            true,
           );
           const response = await save(page);
           assert.equal(response.status(), 200);
@@ -568,7 +586,7 @@ export const partyOpening = {
             [1, 'OPBAL', 0, 'S', 2],
           ],
         );
-        assert.ok(await page.getByRole('button', { name: 'Delete', exact: true }).isDisabled());
+        assert.equal(await page.getByLabel('Party Code', { exact: true }).inputValue(), '');
         await listRow(page).first().waitFor({ state: 'detached' });
         const listed = await listRow(page).count();
         assert.equal(listed, 0);
@@ -610,14 +628,15 @@ export const partyOpening = {
           const changed = await save(page);
           assert.equal(changed.status(), 403);
           await page.getByText('You Have No Rights.....', { exact: true }).waitFor();
-          const [deleted] = await Promise.all([
-            page.waitForResponse((r) => isApi(r, 'DELETE', `/ac-opbl/${PARTY.code}`)),
-            page.getByRole('button', { name: 'Delete', exact: true }).click(),
-          ]);
-          assert.equal(deleted.status(), 403);
+          // Delete checks the right before it asks anything (:2820-2823): the message, and no request. The API refuses too.
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+          await page.locator('.msg.err').waitFor({ state: 'detached' });
+          await pickParty(page, PARTY.code);
+          await page.getByRole('button', { name: 'Delete', exact: true }).click();
           await page.locator('.msg.err').filter({ hasText: 'You Have No Rights.....' }).waitFor();
           const afterRefusals = await opData(ctx);
           assert.deepEqual(afterRefusals, afterNew, 'the refused change and delete wrote nothing');
+          assert.equal(requests.filter((r) => r.method === 'DELETE').length, 0);
           assert.equal(
             requests.filter(
               (r) => r.method === 'POST' && r.status === 200 && r.path === '/api/ac-opbl',
@@ -626,7 +645,7 @@ export const partyOpening = {
             'one save went through',
           );
           return {
-            observation: `new opening ${created.status()}; change ${changed.status()}; delete ${deleted.status()}; OP_DATA unchanged by the refusals`,
+            observation: `new opening ${created.status()}; change ${changed.status()}; delete refused before the question; OP_DATA unchanged by the refusals`,
             expected: 'view right: a new opening only; the desktop text for a change and a delete',
             database: { afterNew, afterRefusals },
           };
@@ -893,6 +912,7 @@ export const partyOpening = {
           const cell = (name, n) => page.getByLabel(`${name} row ${n}`, { exact: true });
           await cell('VchNo', 1).fill('00012');
           await cell('BillNo', 1).fill('B12');
+          await cell('ItType', 1).selectOption('A');
           await cell('Amount', 1).fill('30000');
           await cell('Cr/Dr', 1).selectOption('D');
           await cell('Cr/Dr', 1).press('Enter');
@@ -900,6 +920,7 @@ export const partyOpening = {
           await cell('BillNo', 2).fill('B15');
           await cell('Amount', 2).fill('5000');
           await cell('Amount', 2).press('Tab');
+          await cell('Cr/Dr', 2).selectOption('C');
           const result = await rollbackMatrix(ctx, {
             tables: ['OP_DATA', 'OP_DETL', 'AC_DATA'],
             book: '000',
@@ -1298,11 +1319,8 @@ export const partyOpening = {
           const after = {
             readOnly: await code.evaluate((el) => el.readOnly),
             amount: await page.getByLabel('Opening Amount', { exact: true }).inputValue(),
-            deleteDisabled: await page
-              .getByRole('button', { name: 'Delete', exact: true })
-              .isDisabled(),
           };
-          assert.deepEqual(after, { readOnly: false, amount: '', deleteDisabled: true });
+          assert.deepEqual(after, { readOnly: false, amount: '' });
           await focusIs(page, 'Party Code');
           return {
             observation: `typing ${OTHER} into the loaded ${PARTY.code} did nothing; the save wrote ${PARTY.code} only; Cancel unlocked the code`,
@@ -1363,6 +1381,7 @@ export const partyOpening = {
           const cell = (name, row) => page.getByLabel(`${name} row ${row}`, { exact: true });
           await cell('VchNo', 1).fill('00041');
           await cell('BillNo', 1).fill('B41');
+          await cell('ItType', 1).selectOption('A');
           await cell('Amount', 1).fill('4100');
           await cell('Cr/Dr', 1).selectOption('D');
           // Amount and Cr/Dr are the grid's last columns: the section is scrolled to the right until the screen clears.
@@ -1391,9 +1410,6 @@ export const partyOpening = {
             billAmount: await cell('Amount', 1).inputValue(),
             billRows: await page.getByLabel(/^VchNo row \d+$/).count(),
             billsScrollLeft: await billsPanel.evaluate((el) => el.scrollLeft),
-            deleteDisabled: await page
-              .getByRole('button', { name: 'Delete', exact: true })
-              .isDisabled(),
           };
           assert.deepEqual(shown, {
             code: '',
@@ -1404,7 +1420,6 @@ export const partyOpening = {
             billAmount: '',
             billRows: 1,
             billsScrollLeft: 0,
-            deleteDisabled: true,
           });
           await focusIs(page, 'Party Code');
           await ctx.shot(page, 'cleared-after-save');
@@ -1433,8 +1448,7 @@ export const partyOpening = {
           );
           return {
             observation: `cleared: ${JSON.stringify(shown)}; saved ${JSON.stringify(op)} with bill ${JSON.stringify(bills)}`,
-            expected:
-              'blank code, heads, signs Cr, one blank bill row, Delete disabled, cursor in Party Code',
+            expected: 'blank code, heads, signs Cr, one blank bill row, cursor in Party Code',
             database: { op, bills },
             downstream: { list: '4,100.00 Dr', reopened: '00041' },
           };
@@ -1509,6 +1523,99 @@ export const partyOpening = {
       },
     ),
     C(
+      'field.fine-worked-out-on-leave',
+      'T02',
+      'read-only',
+      'TR_AC_OPBL.cs:1783-1880 MSG_LeaveCell and CommPassTotal: leaving a figure works the fine out again, so 10.000 x (90 + 2) / 100 = 9.200 replaces a typed 5; the opening boxes take digits and a point only, 12 characters (:1312, :3221-3241), and Enter shows two or three places (:3101-3150)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openScreen(page);
+        await pickParty(page, PARTIES.local.code);
+        const cell = (name) => page.getByLabel(`${name} row 1`, { exact: true });
+        await cell('VchNo').fill('00061');
+        await cell('ItType').selectOption('G');
+        await cell('NetWt').fill('10');
+        await cell('Touch').fill('90');
+        await cell('West%').fill('2');
+        await cell('Gold Fine').fill('5');
+        await cell('Gold Fine').press('Enter');
+        const fine = Number(await cell('Gold Fine').inputValue());
+        assert.equal(fine, 9.2);
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await page.waitForFunction(
+          () => document.querySelector('input[aria-label="Party Code"]')?.value === '',
+        );
+        const amount = page.locator('#opening-amount');
+        await amount.focus();
+        await page.keyboard.type('-1a2.5');
+        assert.equal(await amount.inputValue(), '12.5');
+        await page.keyboard.press('Enter');
+        assert.equal(await amount.inputValue(), '12.50');
+        await page.locator('#opening-gold').focus();
+        await page.keyboard.type('12345678901234');
+        const gold = await page.locator('#opening-gold').inputValue();
+        assert.equal(gold, '123456789012');
+        return {
+          observation: `fine ${fine}; -1a2.5 became 12.50; fourteen digits became ${gold}`,
+          expected: '9.2, 12.50, twelve digits',
+        };
+      },
+    ),
+    C(
+      'grid.column-setup',
+      'T03',
+      'read-only',
+      "TR_AC_OPBL.cs:1634-1650 MSG_CLEAR: a COL_MAST row of book AC_OPBL with YES_NO 'N' hides its column and COL_NEW_NAME is the caption; Enter passes the hidden column",
+      async (ctx) => {
+        const saved = await ctx.rows(
+          `SELECT row_id::text id,"COL_NEW_NAME" caption,"YES_NO" shown FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='AC_OPBL' AND "COL_NAME" IN ('Days','Touch')`,
+        );
+        const own = saved.length === 0;
+        try {
+          if (own)
+            await ctx.owner.$executeRawUnsafe(
+              `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","YES_NO") VALUES ($1,'01','AC_OPBL','Days','Days','N'),($1,'01','AC_OPBL','Touch','Purity','Y')`,
+              ctx.tenantId,
+            );
+          else
+            await ctx.owner.$executeRawUnsafe(
+              `UPDATE "COL_MAST" SET "YES_NO"=CASE WHEN "COL_NAME"='Days' THEN 'N' ELSE 'Y' END,"COL_NEW_NAME"=CASE WHEN "COL_NAME"='Days' THEN 'Days' ELSE 'Purity' END WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='AC_OPBL' AND "COL_NAME" IN ('Days','Touch')`,
+              ctx.tenantId,
+            );
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await page.getByRole('columnheader', { name: 'Purity', exact: true }).waitFor();
+          await pickParty(page, PARTIES.local.code);
+          const heads = await page
+            .getByRole('region', { name: 'Bill-wise opening' })
+            .locator('thead th')
+            .allInnerTexts();
+          assert.ok(!heads.some((h) => h.trim().toLowerCase() === 'days'), heads.join(','));
+          await page.getByLabel('BillNo row 1', { exact: true }).focus();
+          await page.keyboard.press('Enter');
+          await focusIs(page, 'Item Name row 1');
+          return {
+            observation: `columns ${heads.join(', ')}; Enter on BillNo went to Item Name`,
+            expected: 'no Days, Touch shown as Purity',
+          };
+        } finally {
+          if (own)
+            await ctx.owner.$executeRawUnsafe(
+              `DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='AC_OPBL' AND "COL_NAME" IN ('Days','Touch')`,
+              ctx.tenantId,
+            );
+          for (const row of saved)
+            await ctx.owner.$executeRawUnsafe(
+              `UPDATE "COL_MAST" SET "COL_NEW_NAME"=$3,"YES_NO"=$4 WHERE tenant_id=$1 AND row_id=$2::bigint`,
+              ctx.tenantId,
+              row.id,
+              row.caption,
+              row.shown,
+            );
+        }
+      },
+    ),
+    C(
       'keyboard.bill-grid-enter-flow',
       'T17',
       'read-only',
@@ -1543,12 +1650,27 @@ export const partyOpening = {
         for (const column of columns.slice(1)) {
           await page.keyboard.press('Enter');
           await focusIs(page, `${column} row 1`);
+          // ItType and Cr/Dr start empty and Enter does not leave them empty (:3061-3073).
+          const refusal = {
+            ItType: 'Please insert ItmType  G = Gold S = Silver Or A = Amount and try',
+            'Cr/Dr': 'Please Enter C or D and Try Again...',
+          }[column];
+          if (!refusal) continue;
+          const list = page.getByLabel(`${column} row 1`, { exact: true });
+          assert.equal(await list.inputValue(), '');
+          await page.keyboard.press('Enter');
+          await page.locator('.msg.err').filter({ hasText: refusal.trim() }).waitFor();
+          await focusIs(page, `${column} row 1`);
+          await list.selectOption(column === 'ItType' ? 'G' : 'D');
         }
         const rows = () => page.getByLabel(/^VchNo row \d+$/).count();
         assert.equal(await rows(), 1);
         await page.keyboard.press('Enter');
         await focusIs(page, 'VchNo row 2');
         assert.equal(await rows(), 2, 'Enter on the last Cr/Dr added one row');
+        // The new row takes the ItType of the row above (CommPassAdd, :1841-1851); its Cr/Dr is empty.
+        assert.equal(await page.getByLabel('ItType row 2', { exact: true }).inputValue(), 'G');
+        assert.equal(await page.getByLabel('Cr/Dr row 2', { exact: true }).inputValue(), '');
         // Enter on Cr/Dr of a row that is not the last goes to the next row and adds none.
         await page.getByLabel('Cr/Dr row 1', { exact: true }).focus();
         await page.keyboard.press('Enter');

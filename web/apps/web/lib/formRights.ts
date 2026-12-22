@@ -34,15 +34,17 @@ export function useFormRights(form: string): Actions {
   return loaded?.scope === scope ? loaded.rights : denied;
 }
 
-/** The session's print right for one form, read on demand (admins always may); a failed read refuses. */
-export async function fetchCanPrint(form: string): Promise<boolean> {
+/** One right of the session for one form, read on demand (admins always may); a failed read refuses. */
+async function fetchRight(form: string, right: keyof Actions): Promise<boolean> {
   try {
     const me = await get<{ isAdmin: boolean; formActions: Record<string, Actions> | null }>('/me');
-    return me.isAdmin || me.formActions?.[form]?.canPrint === true;
+    return me.isAdmin || me.formActions?.[form]?.[right] === true;
   } catch {
     return false;
   }
 }
+export const fetchCanPrint = (form: string): Promise<boolean> => fetchRight(form, 'canPrint');
+export const fetchCanDelete = (form: string): Promise<boolean> => fetchRight(form, 'canDelete');
 
 /** A bill's Print: opens the document only with USER_SET.FRM_PRINT, else hands the desktop message to `deny`. */
 export function usePrintGate(form: string, deny: (message: string) => void) {

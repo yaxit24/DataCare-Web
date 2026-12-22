@@ -54,7 +54,11 @@ export const BILL_COLUMNS: { field: BillField; label: string; width: number; num
 export const TEXT_FIELDS: BillField[] = ['vchNo', 'billNo', 'itemDesc'];
 
 let billKey = 0;
-export const blankBill = (vchDate = '', itType = 'A'): Bill => ({
+/**
+ * A new row. ItType is empty on the first row and taken from the row above on the next ones (CommPassAdd, :1841-1851); Cr/Dr is
+ * always typed (:3069-3073).
+ */
+export const blankBill = (vchDate = '', itType = ''): Bill => ({
   key: (billKey += 1),
   vchNo: '',
   vchDate,
@@ -73,18 +77,20 @@ export const blankBill = (vchDate = '', itType = 'A'): Bill => ({
   dmWt: '',
   dmAmt: '',
   amount: '',
-  sign: 'C',
+  sign: '',
 });
 export const n = (v: string) => Number(v || 0) || 0;
 export const fixed = (v: number, places: number) => (v ? v.toFixed(places) : '');
 /**
- * CommPassTotal (TR_AC_OPBL.cs:1855-1883): a G row's gold fine and an S row's silver fine are the net weight times
+ * CommPassTotal (TR_AC_OPBL.cs:1853-1880): a G row's gold fine and an S row's silver fine are the net weight times
  * (touch + wastage) / 100, or the net weight when touch is blank. A gross weight fills a blank net weight (case 7).
+ * The desktop runs it when any figure or Cr/Dr is left (MSG_LeaveCell, :1799-1828), so a typed fine gives way to the worked-out
+ * one: `left` is that, the cell being left.
  */
-export function recalc(b: Bill, changed: BillField): Bill {
+export function recalc(b: Bill, changed: BillField, left = false): Bill {
   const next = { ...b };
   if (changed === 'grossWt' && !n(next.netWt)) next.netWt = next.grossWt;
-  if (['grossWt', 'netWt', 'touch', 'wastage', 'itType'].includes(changed)) {
+  if (left || ['grossWt', 'netWt', 'touch', 'wastage', 'itType'].includes(changed)) {
     const fine = n(next.touch)
       ? (n(next.netWt) * (n(next.touch) + n(next.wastage))) / 100
       : n(next.netWt);
@@ -93,6 +99,10 @@ export function recalc(b: Bill, changed: BillField): Bill {
   }
   return next;
 }
+/** The cells MSG_LeaveCell works the fine out after (:1799-1828): every figure but Days and DmPcs, and Cr/Dr. */
+export const FINE_CELLS: readonly BillField[] = BILL_COLUMNS.filter(
+  (c) => c.field === 'sign' || (c.num !== undefined && c.field !== 'crDays' && c.field !== 'dmPcs'),
+).map((c) => c.field);
 export const isBlank = (b: Bill) =>
   ![b.vchNo, b.billNo, b.itemDesc].some((v) => v.trim()) &&
   ![b.grossWt, b.netWt, b.goldFine, b.silverFine, b.amount, b.dmWt].some((v) => n(v));

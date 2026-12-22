@@ -3,9 +3,11 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { gridColumns, type GridColumnSetup } from '../../../../lib/gridColumnSetup';
 import { billGridKeyDown } from './billGridKeys';
 import {
   BILL_COLUMNS,
+  FINE_CELLS,
   TEXT_FIELDS,
   blankBill,
   fixed,
@@ -14,6 +16,13 @@ import {
   type BillField,
   type BillTotals,
 } from './bills';
+
+/** MSG_TOT_FILL's cells (:1882-1965); Cr/Dr shows the side of the amount. */
+function totalCell(field: BillField, totals: BillTotals): string {
+  if (field === 'sign') return totals.amount < 0 ? 'D' : totals.amount > 0 ? 'C' : '';
+  const column = BILL_COLUMNS.find((c) => c.field === field);
+  return field in totals ? fixed(totals[field as keyof BillTotals], column?.num ?? 0) : '';
+}
 
 /**
  * The bill-wise grid of Party Opening (the MSG grid and its TEXT_ENTRY overlay, TR_AC_OPBL.cs:1562-1675, :3034-3142):
@@ -27,21 +36,31 @@ export function BillGrid({
   billDate,
   totals,
   boxRef,
+  columnSetup,
+  refuse,
 }: {
   bills: Bill[];
   setBills: Dispatch<SetStateAction<Bill[]>>;
   billDate: string;
   totals: BillTotals;
   boxRef: RefObject<HTMLElement | null>;
+  /** COL_MAST of book AC_OPBL: hidden and renamed columns (MSG_CLEAR, TR_AC_OPBL.cs:1634-1650). */
+  columnSetup: GridColumnSetup[];
+  /** Shows the desktop's message when Enter would leave ItType or Cr/Dr empty. */
+  refuse: (message: string) => void;
 }) {
   const { coYear } = useBusinessScope();
+  const columns = gridColumns(
+    BILL_COLUMNS.map((c) => ({ ...c, caption: c.label })),
+    columnSetup,
+  );
   // Desktop grids are keyboard-driven (TEXT_ENTRY_KeyDown, TR_AC_OPBL.cs:3034-3142): arrows move between cells,
   // Enter advances and adds a row after the last cell of the last row, Ctrl/Cmd+D removes a row.
   const handleGridKey = useGridKeyboard({
     rowCount: bills.length,
-    columnCount: BILL_COLUMNS.length,
+    columnCount: columns.length,
     onAppendRow: () =>
-      setBills((rows) => [...rows, blankBill(billDate, rows[rows.length - 1]?.itType || 'A')]),
+      setBills((rows) => [...rows, blankBill(billDate, rows[rows.length - 1]?.itType)]),
     onRemoveRow: (row) => {
       setBills((rows) =>
         rows.length === 1 ? [blankBill(billDate)] : rows.filter((_, i) => i !== row),
@@ -55,6 +74,11 @@ export function BillGrid({
     const value = TEXT_FIELDS.includes(field) ? raw.toUpperCase().replace(/'/g, '') : raw;
     setBills((rows) => rows.map((b, j) => (j === i ? recalc({ ...b, [field]: value }, field) : b)));
   };
+  // MSG_LeaveCell (:1783-1830): leaving a figure or Cr/Dr works the row's fine out again.
+  const leave = (i: number, field: BillField) => {
+    if (FINE_CELLS.includes(field))
+      setBills((rows) => rows.map((b, j) => (j === i ? recalc(b, field, true) : b)));
+  };
   return (
     <section
       ref={boxRef}
@@ -63,13 +87,13 @@ export function BillGrid({
       aria-label="Bill-wise opening"
     >
       <h2>Bills</h2>
-      <table className="grid" onKeyDown={(e) => billGridKeyDown(e, handleGridKey)}>
+      <table className="grid" onKeyDown={(e) => billGridKeyDown(e, handleGridKey, refuse)}>
         <thead>
           <tr>
             <th>Sr.</th>
-            {BILL_COLUMNS.map((c) => (
+            {columns.map((c) => (
               <th key={c.field} className={c.num !== undefined ? 'num' : undefined}>
-                {c.label}
+                {c.title}
               </th>
             ))}
           </tr>
@@ -78,11 +102,13 @@ export function BillGrid({
           {bills.map((b, i) => (
             <tr key={b.key}>
               <td>{i + 1}</td>
-              {BILL_COLUMNS.map((c, ci) => (
+              {columns.map((c, ci) => (
                 <td
                   key={c.field}
                   data-grid-row={i}
                   data-grid-column={ci}
+                  data-field={c.field}
+                  onBlur={() => leave(i, c.field)}
                   className={c.num !== undefined ? 'num' : undefined}
                 >
                   {c.field === 'itType' || c.field === 'sign' ? (
@@ -91,7 +117,7 @@ export function BillGrid({
                       value={b[c.field]}
                       onChange={(e) => setBill(i, c.field, e.target.value)}
                     >
-                      {(c.field === 'itType' ? ['G', 'S', 'A'] : ['C', 'D']).map((v) => (
+                      {(c.field === 'itType' ? ['', 'G', 'S', 'A'] : ['', 'C', 'D']).map((v) => (
                         <option key={v} value={v}>
                           {v}
                         </option>
@@ -133,19 +159,12 @@ export function BillGrid({
         </tbody>
         <tfoot>
           <tr>
-            <td colSpan={7} style={{ textAlign: 'right', fontWeight: 600 }}>
-              Total :
-            </td>
-            <td className="num">{fixed(totals.grossWt, 3)}</td>
-            <td className="num">{fixed(totals.netWt, 3)}</td>
-            <td colSpan={3}></td>
-            <td className="num">{fixed(totals.goldFine, 3)}</td>
-            <td className="num">{fixed(totals.silverFine, 3)}</td>
             <td></td>
-            <td className="num">{fixed(totals.dmWt, 2)}</td>
-            <td className="num">{fixed(totals.dmAmt, 2)}</td>
-            <td className="num">{fixed(totals.amount, 2)}</td>
-            <td>{totals.amount < 0 ? 'D' : totals.amount > 0 ? 'C' : ''}</td>
+            {columns.map((c) => (
+              <td key={c.field} className={c.num !== undefined ? 'num' : undefined}>
+                {c.field === 'itemDesc' ? <b>Total :</b> : totalCell(c.field, totals)}
+              </td>
+            ))}
           </tr>
         </tfoot>
       </table>
