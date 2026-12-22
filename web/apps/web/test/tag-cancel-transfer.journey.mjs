@@ -586,7 +586,7 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
   await page.getByRole('dialog', { name: /^TagNo/ }).waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('dialog', { name: /^TagNo/ }).waitFor({ state: 'detached' });
-  // A number with two live instances is refused until one is picked (web adaptation A1: fail closed) …
+  // A number with two live instances opens the list of those instances (TR_TAG_CAN.cs:3939-3970) …
   await third.fill('JTAG004');
   await third
     .locator('xpath=..')
@@ -595,12 +595,9 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
     .waitFor();
   await third.press('Escape');
   await third.press('Tab');
-  await text(
-    page,
-    'tag-cancel-error',
-    'Tag JTAG004 has 2 live instances; pick one from the list (F1)',
-  );
+  await page.getByRole('dialog', { name: /^TagNo/ }).waitFor();
   await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: /^TagNo/ }).waitFor({ state: 'detached' });
   // … and the list names each instance by its serial (a box opens no list on focus, U200: a typed key asks for it).
   await third.fill('JTAG00');
   await third

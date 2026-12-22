@@ -29,8 +29,8 @@ import { zoomCases } from './orderCancelZoom.mjs';
  * - Delete (:3726-3756): "Are You Sure To Delete This Voucher now?", then "Delete Success."; no DELETE_DATA row.
  * - Print (:3794-3849): OrderCancelVch, one receipt per grid row (report-specs/OrderCancelVch.spec.json).
  * - Year check (:3452-3457): "You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...".
- * The web refuses what the desktop does not check but would refund twice (more than the open advance, a kasar above
- * the adjusted amount); those texts are the web's own and the cases say so.
+ * AdjAmt and KsarAmt have no bound on the desktop (:2447, :2729-2736, :3527-3585), and the web takes them as typed. What
+ * it still refuses is an amount above an advance that another voucher used meanwhile; that text is the web's own.
  */
 const BOOK = 'ORC';
 const ORDER_BOOK = 'SOR';
@@ -649,14 +649,13 @@ export const orderCancel = {
       },
     ),
     C(
-      'refusal.more-than-open-advance',
+      'amount.above-open-advance',
       'T06',
-      'refusal',
-      'The desktop checks no bound on AdjAmt (TEXT_ENTRY_KeyDown :2729-2736 only refuses 0). Taking more than the open advance would refund money twice, so the web refuses it before any write (web text). Also a zero AdjAmt keeps the focus in the cell (:2733).',
+      'mutation',
+      'TEXT_ENTRY_KeyDown (TR_SL_ORD_ADJ.cs:2729-2736) only keeps the cursor on an AdjAmt of 0; Save (:3527-3585) checks no bound. AdjAmt 700.01 on an advance of 700 is saved and posted as typed: customer Dr 700.01, cash Cr 700.01.',
       async (ctx) => {
         const { page } = await ctx.session();
         const ordNo = await createOrder(page, { advance: 700 });
-        const before = await counts(ctx);
         await openCancel(page);
         await pickOrder(page, 1, ordNo);
         const adj = label(page, 'AdjAmt row 1');
@@ -668,39 +667,90 @@ export const orderCancel = {
         );
         await setAmount(page, 'AdjAmt', 1, 700.01);
         const response = await save(page);
-        assert.equal(response.status(), 400, await response.text());
-        const message = `Row 1 (order ${ordNo}): 700.01 was asked for but only 700.00 open advance is left on this order.`;
-        await page.getByRole('alert').filter({ hasText: message }).waitFor();
-        assert.deepEqual(await counts(ctx), before);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [row] = await adjRows(ctx, vchNo);
+        assert.deepEqual([row.adj, row.kasar, row.paid], [700.01, 0, 700.01]);
+        const legs = await ledger(ctx, vchNo);
+        assert.deepEqual(
+          legs.map((l) => [l.ac, l.dr, l.cr]),
+          [
+            [CUSTOMER.code, 700.01, 0],
+            [CASH, 0, 700.01],
+          ],
+        );
+        const stillOpen = (await pendingOf(page)).some((o) => o.ordNo === ordNo);
+        assert.equal(stillOpen, false, 'the order is not offered again');
         return {
-          observation: `700.01 against 700.00 refused: "${message}"; nothing written`,
-          expected: 'refused, no write',
-          database: { before, after: await counts(ctx) },
+          observation: `order ${ordNo}, advance 700: voucher ${vchNo} took 700.01`,
+          expected: { customerDr: 700.01, cashCr: 700.01 },
+          database: { row, legs },
+          downstream: { stillOpen },
         };
       },
     ),
     C(
-      'refusal.kasar-above-adjusted',
+      'amount.kasar-above-adjusted',
       'T06',
-      'refusal',
-      'PaidAmt = AdjAmt - KsarAmt (:2447); a KsarAmt above AdjAmt makes PaidAmt negative and Order_Adj_Ledr would post a negative refund. The web refuses it (web text) and writes nothing.',
+      'mutation',
+      'PaidAmt = AdjAmt - KsarAmt (TR_SL_ORD_ADJ.cs:2447) without a check: 600 - 650 = -50. Order_Adj_Ledr (Ac_Ledr.cs:928) posts PaidAmt to customer and paid account and KsarAmt to customer and kasar account as they stand; the customer ends with Dr 600.',
       async (ctx) => {
         const { page } = await ctx.session();
         const ordNo = await createOrder(page, { advance: 600 });
-        const before = await counts(ctx);
+        const before = await balance(ctx, CUSTOMER.code);
         await openCancel(page);
         await pickOrder(page, 1, ordNo);
         await setAmount(page, 'KsarAmt', 1, 650);
         assert.equal(await page.getByLabel('PaidAmt row 1').textContent(), '-50.00');
         const response = await save(page);
-        assert.equal(response.status(), 400, await response.text());
-        const message = `Row 1 (order ${ordNo}): Kasar and Paid amounts cannot be negative.`;
-        await page.getByRole('alert').filter({ hasText: message }).waitFor();
-        assert.deepEqual(await counts(ctx), before);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const legs = await ledger(ctx, vchNo);
+        assert.deepEqual(
+          legs.map((l) => [l.ac, l.dr, l.cr]),
+          [
+            [CUSTOMER.code, -50, 0],
+            [CASH, 0, -50],
+            [CUSTOMER.code, 650, 0],
+            [KASAR, 0, 650],
+          ],
+        );
+        const moved = Math.round((await balance(ctx, CUSTOMER.code)) * 100 - before * 100) / 100;
+        assert.equal(moved, 600, 'the advance is taken off the customer in full');
         return {
-          observation: `KsarAmt 650 on AdjAmt 600 refused: "${message}"`,
-          expected: 'refused, no write',
-          database: { before, after: await counts(ctx) },
+          observation: `order ${ordNo}: kasar 650 on 600 saved as ${vchNo}, PaidAmt -50`,
+          expected: { paid: -50, customer: 600 },
+          database: { legs },
+          downstream: { customerMoved: moved },
+        };
+      },
+    ),
+    C(
+      'save.emptied-voucher-is-deleted',
+      'T10',
+      'mutation',
+      'TR_SL_ORD_ADJ.cs:3504-3530 deletes the old rows and legs of an edited voucher first and then writes the rows of the grid: with every row taken off nothing is left, and the order is open again.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const ordNo = await createOrder(page, { advance: 450 });
+        const vchNo = await create(page, [{ ordNo }]);
+        await load(page, vchNo);
+        await label(page, 'OrdNo row 1').press('Control+d');
+        await page.waitForFunction(
+          () => !document.querySelector('[aria-label="OrdNo row 1"]')?.value,
+        );
+        const response = await save(page, 'PUT');
+        assert.equal(response.status(), 200, await response.text());
+        const rows = await adjRows(ctx, vchNo);
+        const legs = await ledger(ctx, vchNo);
+        assert.deepEqual([rows.length, legs.length], [0, 0]);
+        const open = (await pendingOf(page)).find((o) => o.ordNo === ordNo)?.openAmt;
+        assert.equal(open, 450);
+        return {
+          observation: `voucher ${vchNo} saved without rows is gone; order ${ordNo} is open with 450`,
+          expected: { rows: 0, legs: 0, open: 450 },
+          database: { rows, legs },
+          downstream: { open },
         };
       },
     ),
@@ -1163,6 +1213,130 @@ export const orderCancel = {
       },
     ),
     C(
+      'keys.arrows-esc-delete-and-print-menu',
+      'T17',
+      'mutation',
+      "TR_SL_ORD_ADJ.cs:2777-2842 (arrows walk the cells), :3758-3790 (Esc: order grid -> tag grid -> Employee), :3683 and :3794-3848 (the print choice after the save), :4146-4149 (hidden number on a double click), :3733-3741 (Delete tests the lock date before it asks), :3152-3156 (the user's own employee).",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME") VALUES ($1,'01','OCU','OWN EMPLOYEE',$2)`,
+          TENANT,
+          USERS.admin.user,
+        );
+        await ctx.rows(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`);
+        const active = (id) =>
+          page.waitForFunction(
+            (want) =>
+              document.activeElement?.getAttribute('aria-label') === want ||
+              document.activeElement?.id === want,
+            id,
+          );
+        try {
+          const ordNo = await createOrder(page, { advance: 260 });
+          await openCancel(page);
+          await page.waitForFunction(
+            () => document.querySelector('[aria-label="Employee"]')?.value === 'OCU',
+          );
+          await pickOrder(page, 1, ordNo);
+          await label(page, 'KsarAmt row 1').focus();
+          await page.keyboard.press('End');
+          await label(page, 'AdjAmt row 1').focus();
+          await page.keyboard.press('End');
+          await page.keyboard.press('ArrowRight');
+          await active('KsarAmt row 1');
+          await page.keyboard.press('Escape');
+          await active('order-cancel-tag-0');
+          await page.keyboard.press('Escape');
+          await active('Employee');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const menu = page.getByRole('dialog', { name: 'Print Menu' });
+          await menu.waitFor();
+          await menu.getByRole('button', { name: 'Exit', exact: true }).click();
+          const [row] = await ctx.rows(
+            `SELECT "EMP_CODE" emp FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.equal(row.emp, 'OCU');
+          const asked = dialogs(page);
+          await ctx.rows(
+            `UPDATE "CO_SET" SET "LOCK_DATE"='${startYear + 1}-03-31' WHERE tenant_id=$1`,
+          );
+          await load(page, vchNo);
+          await page.getByRole('heading', { name: 'Order Cancel', exact: true }).dblclick();
+          await page.getByText(/^Hidden No \d+/).waitFor();
+          await page.getByRole('button', { name: 'Delete', exact: true }).click();
+          await page.getByRole('alert').filter({ hasText: 'Lock Date is =' }).waitFor();
+          assert.deepEqual(asked, [], 'no question');
+          const left = (await adjRows(ctx, vchNo)).length;
+          assert.equal(left, 1);
+          return {
+            observation: `arrows, Esc chain, Print Menu after ${vchNo}, hidden number, lock date before the question`,
+            expected: 'the desktop keys and order of checks',
+            database: { row },
+            downstream: { left },
+          };
+        } finally {
+          await ctx.rows(`UPDATE "CO_SET" SET "LOCK_DATE"=NULL WHERE tenant_id=$1`);
+          await ctx.rows(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`);
+          await ctx.rows(`DELETE FROM "EMP_MAST" WHERE tenant_id=$1 AND "EMP_CODE"='OCU'`);
+        }
+      },
+    ),
+    C(
+      'rights.edit-delete-print-denied',
+      'T11',
+      'refusal',
+      'TR_SL_ORD_ADJ.cs:3465-3470 (edit), :3737-3741 (delete) and :3798-3802 (print) each test their own right of the menu: a user with only the view right opens the voucher and may not change, delete or print it.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const ordNo = await createOrder(page, { advance: 310 });
+        const vchNo = await create(page, [{ ordNo }]);
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+           VALUES ($1,'01','01',$2,'Sales','Order Cancel','Y','N','N','N')`,
+          TENANT,
+          USERS.printViewer.user,
+        );
+        try {
+          const viewer = (await ctx.session(as(USERS.printViewer.user))).page;
+          await viewer.goto('/');
+          const url = `/api/order-cancel/${vchNo}`;
+          const read = await browserFetch(viewer, 'GET', `${url}?coBook=${BOOK}`);
+          assert.equal(read.status, 200, read.body);
+          const view = JSON.parse(read.body);
+          const before = await counts(ctx);
+          const answers = {
+            edit: await browserFetch(viewer, 'PUT', url, {
+              coBook: BOOK,
+              vchDate: view.vchDate,
+              expectedVersion: view.version,
+              rows: [{ ordNo, adjAmt: 310, kasarAmt: 0 }],
+            }),
+            delete: await browserFetch(viewer, 'DELETE', `${url}?coBook=${BOOK}`),
+            print: await browserFetch(viewer, 'GET', `${url}/print?coBook=${BOOK}&format=html`),
+          };
+          for (const [name, answer] of Object.entries(answers))
+            assert.equal(answer.status, 403, `${name}: ${answer.body}`);
+          assert.deepEqual(await counts(ctx), before);
+          return {
+            observation: `voucher ${vchNo}: view 200, edit/delete/print 403, nothing changed`,
+            expected: { view: 200, edit: 403, delete: 403, print: 403 },
+            database: { before, after: await counts(ctx) },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Order Cancel'`,
+            TENANT,
+            USERS.printViewer.user,
+          );
+        }
+      },
+    ),
+    C(
       'concurrency.stale-version',
       'T12',
       'refusal',
@@ -1434,6 +1608,12 @@ export const orderCancel = {
           [row.ord, row.adj, row.kasar, row.paid, row.desc],
           [ordNo, 777, 7, 770, 'KEYBOARD CANCEL'],
         );
+        // The print choice opens over the cleared form (:3681-3683); Esc closes it.
+        const menu = page.getByRole('dialog', { name: 'Print Menu' });
+        await menu.waitFor();
+        await page.waitForFunction(() => document.activeElement?.closest('[role="dialog"]'));
+        await page.keyboard.press('Escape');
+        await menu.waitFor({ state: 'detached' });
         // U263: CLEAR_DATA ends in tVchNo.Focus() (TR_SL_ORD_ADJ.cs:3181): the cursor is in Vch No with the next number.
         await page.waitForFunction(
           (taken) => {
@@ -1587,6 +1767,98 @@ export const orderCancel = {
           },
           database: { apr, bar, ms, line },
           downstream: { tagStock: stockAfter },
+        };
+      },
+    ),
+    C(
+      'tags.order-without-advance',
+      'T18',
+      'mutation',
+      'TR_SL_ORD_ADJ.cs:3507, 3589-3671: Save goes on when the grid has no order row but a tag row: APR_DETL, the BAR_DETL copy, MAIN_STOCK + and SL_ORD_DETL.TAG_SALE Y are written, no SL_ORD_ADJ and no ledger. So a tag held by an order without an advance is released.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const ordNo = await createOrder(page);
+        const year = await yearOf(ctx);
+        const source = await seedApprovalTag(ctx, 'OCN');
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "SL_ORD_DETL" SET "TAG_NO"=$2,"VCH_SRNO"=$3,"TAG_STK_LESS"='Y',"TAG_SALE"='N'
+            WHERE tenant_id=$1 AND "CO_YEAR"=$4 AND "CO_BOOK"='${ORDER_BOOK}' AND "VCH_NO"=$5 AND "SR_NO"=1`,
+          TENANT,
+          source.tag,
+          source.serial,
+          year,
+          ordNo,
+        );
+        const [line] = await ctx.rows(
+          `SELECT coalesce("OLD_SRNO",0)::int old FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${ORDER_BOOK}' AND "VCH_NO"=$2 AND "SR_NO"=1`,
+          ordNo,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "BAR_DETL" SET "ORD_NO"=$2,"ORD_YRCD"=$3,"ORD_DBCD"='${ORDER_BOOK}',"ORD_SRNO"=$4,"ORD_AC"=$5
+            WHERE tenant_id=$1 AND "TAG_NO"=$6`,
+          TENANT,
+          ordNo,
+          year,
+          line.old,
+          CUSTOMER.code,
+          source.tag,
+        );
+        await openCancel(page);
+        const tag1 = label(page, 'TagNo 1');
+        await tag1.press('Enter');
+        const help = page.getByRole('dialog', { name: 'TagNo help' });
+        await help.waitFor();
+        await label(page, 'Search order tags').fill(source.tag);
+        await help.locator(`tr[data-help-tag="${source.tag}"]`).waitFor();
+        await label(page, 'Search order tags').press('Enter');
+        await help.waitFor({ state: 'detached' });
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const read = async () => ({
+          adj: (await adjRows(ctx, vchNo)).length,
+          legs: (await ledger(ctx, vchNo)).length,
+          tags: await ctx.rows(
+            `SELECT "TAG_NO" tag FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          ),
+          stock: await ctx.rows(
+            `SELECT "ITM_SIGN" sign,"TAG_NO" tag FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          ),
+          sold: (
+            await ctx.rows(
+              `SELECT "TAG_SALE" sale FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${ORDER_BOOK}' AND "VCH_NO"=$2 AND "SR_NO"=1`,
+              ordNo,
+            )
+          )[0].sale,
+        });
+        const saved = await read();
+        assert.deepEqual(saved, {
+          adj: 0,
+          legs: 0,
+          tags: [{ tag: source.tag }],
+          stock: [{ sign: '+', tag: source.tag }],
+          sold: 'Y',
+        });
+        // It opens again by its number and Delete gives the tag back to the order.
+        await openCancel(page);
+        await load(page, vchNo);
+        assert.equal(await tag1.inputValue(), source.tag);
+        const [gone] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && pathOf(r) === `/api/order-cancel/${vchNo}`,
+          ),
+          page.getByRole('button', { name: 'Delete', exact: true }).click(),
+        ]);
+        assert.equal(gone.status(), 200, await gone.text());
+        const after = await read();
+        assert.deepEqual([after.tags, after.stock, after.sold], [[], [], 'N']);
+        return {
+          observation: `order ${ordNo} without advance: voucher ${vchNo} released ${source.tag}; delete gave it back`,
+          expected: 'tag rows and stock +, no SL_ORD_ADJ, no ledger',
+          database: { saved },
+          downstream: { after },
         };
       },
     ),

@@ -132,12 +132,15 @@ export async function seedRatedApprovalTag(ctx, prefix, today) {
 /** Open the full grid and wait for the rate-master answer to price row 1 (B249). */
 export async function waitForTagRate(page, rate) {
   await page.getByTestId('approval-issue-grid-mode').click();
-  const cell = page.locator('table.grid').first().getByLabel('ItRate row 1', { exact: true });
+  const cell = page.locator('table.grid').first().getByLabel('ItRate line 1', { exact: true });
   for (let i = 0; i < 50 && (await cell.inputValue()) !== rate; i++) await page.waitForTimeout(100);
-  assert.equal(await cell.inputValue(), rate, 'ItRate row 1');
+  assert.equal(await cell.inputValue(), rate, 'ItRate line 1');
 }
 
-/** Add the BAR_DETL richness and BAR_IDTL component copied by TR_APR_ISU tag selection. */
+/**
+ * Add the BAR_DETL richness and BAR_IDTL component copied by TR_APR_ISU tag selection. The stone is worked as the
+ * desktop works it (:2902-2951): ConWt .25 x 2 = .5, the tag's less weight; ItAmt 5000 x .25; LbrAmt 12.5 x 2.
+ */
 export async function seedApprovalStone(ctx, source) {
   await ctx.owner.$executeRawUnsafe(
     `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","PR_CODE","OTH_DETL_POSTING")
@@ -163,7 +166,7 @@ export async function seedApprovalStone(ctx, source) {
        "IT_LBR_RATE","IT_LBR_AMT","IT_NET_AMT","KR_LESS_PRC","KR_CON_PRC","KR_CON_WT","KR_RATE","KR_AMT",
        "KR_LBR_RATE","KR_LBR_AMT","KR_NET_AMT")
      VALUES ($1,'01','01',$2,'TOP','09001',1,7,$3::date,$4,$5,'DIAE1','D','RD','Round','1.2MM','CERT-1','GIA',
-             2,.02,.25,.24,5,.013,'W',5000,1250,100,25,1275,1,4,.01,4500,1080,90,21.6,1101.6)`,
+             2,.02,.25,.24,2,.5,'W',5000,1250,12.5,25,1275,1,2,.48,4500,1080,90,21.6,1101.6)`,
     TENANT,
     YEAR,
     DAY,

@@ -265,6 +265,14 @@ export function OrderCancelTagGrid({
       onMessage('Please Save This Voucher Then Effect....');
       return;
     }
+    // The arrows walk the rows (TEXT_TAG_KeyDown, TR_SL_ORD_ADJ.cs:1870-1945); TagNo is the only entry cell.
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const to = i + (e.key === 'ArrowUp' ? -1 : 1);
+      if (to < 0 || to >= rows.length) return;
+      e.preventDefault();
+      focusTag(to);
+      return;
+    }
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const text = (typed[i] ?? row.tagNo).trim();

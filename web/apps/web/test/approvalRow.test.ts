@@ -36,6 +36,12 @@ describe('workApprovalRow', () => {
     );
     expect(noGht.labourAmount).toBe('1000.00');
   });
+  it('Lbr% gives the labour rate from the item rate (TR_APR_ISU.cs:4200-4207)', () => {
+    // 6000 x 2.5 / 100 = 150 a gram; 10 g net on L Type N = 1500.
+    const row = work({ netWt: '10', rate: '6000', labourPct: '2.5', labourType: 'N' });
+    expect(row.labourRate).toBe('150');
+    expect(row.labourAmount).toBe('1500.00');
+  });
   it('item amount by rate type', () => {
     expect(work({ netWt: '10', rate: '6000' }).amount).toBe('60000.00');
     expect(work({ netWt: '10', rate: '60000', rateType: 'K' }).amount).toBe('600.00');

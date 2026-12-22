@@ -75,7 +75,11 @@ export interface VoucherRow {
  * number walk over CASH_DATA must still see them. A book holds vouchers of one table only, so the union cannot
  * mix two vouchers of one number.
  */
-const LEGACY_HEADERS: Record<string, readonly string[]> = { CASH_DATA: ['PAY_DATA'] };
+const LEGACY_HEADERS: Record<string, readonly string[]> = {
+  CASH_DATA: ['PAY_DATA'],
+  // An Order Cancel voucher of tags alone has its rows in APR_DETL only (TR_SL_ORD_ADJ.cs:3157, :3308-3316, :3888).
+  SL_ORD_ADJ: ['APR_DETL'],
+};
 
 /**
  * B109: is this book a FINE JV book? Fine Jv saves its weight in CONTRA_DATA.CR_FINE / DR_FINE and zero in the money

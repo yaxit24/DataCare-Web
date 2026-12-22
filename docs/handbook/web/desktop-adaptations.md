@@ -2439,3 +2439,37 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   (`TR_SALE.cs:16179-16195`). No Lite screen writes them; the web leaves imported ones alone.
 - **Change log of an edit (SAL-636)** is written in every edition, not in Enterprise only. **An apostrophe (SAL-458)** can
   be typed.
+
+## Approval, Order Cancel and Tag Cancel rows (WP-FX9)
+
+The function ledgers in `docs/parity/functions` name each row. Everything not listed here follows the desktop.
+
+- **Saved date and the lock date (AIS-055, ART-027, ORC-039, TCN-048).** The desktop compares the lock date with the date on
+  the screen only, so a voucher of a closed period can be opened, dated past the lock and saved. The web tests the
+  saved date too and refuses, on every voucher (`web/apps/api/src/modules/finance/lifecycle.ts`).
+- **Employee not in the master (AIS-059, ORC-041, TCN-053).** The desktop saves any text; the web refuses a code that
+  `EMP_MAST` does not have.
+- **A voucher saved with every row taken off (AIS-063, ART-037, TCN-056).** Both delete it. The web writes `DELETE_DATA` as its
+  Delete button does, where the desktop's save logs nothing, and an Approval Rtn emptied this way opens its issue lines
+  again, where the desktop leaves them marked returned. It needs the edit right only, as on the desktop.
+- **Ght% (AIS-017, TCN-031).** Typed on the desktop, read by no formula and saved in no column. Approval does not draw it;
+  Tag Cancel shows it read-only.
+- **Rows the desktop drops or empties without a word.** A weight without an item (AIS-061) is saved by the desktop under a
+  blank item; the web names the row and saves nothing. A stone without an item (AIS-068, `TR_APR_ISU.cs:2990`) and a tag
+  line without pieces, weight or amount (TCN-055) are left out by the desktop; the web refuses the save.
+- **A tag two users take (AIS-064, TCN-057).** The desktop saves both, so one tag goes out twice. The web refuses the second.
+- **Approval links.** The web clears `BAR_DETL.APR_ISU` of a tag taken off an issue (AIS-072) and opens the issue line of a
+  line taken off a return (ART-035); the desktop leaves both flags as they were. An issue line that came back or was
+  billed cannot be taken off (AIS-073), a billed issue cannot be deleted before its bill (AIS-081), a return belongs to
+  the party of its issue (ART-025), a tag comes back only by its issue line (ART-020), and a return whose issue line or
+  tag is missing is not changed (ART-042). The desktop tests none of these.
+- **Net amount of an imported return line (ART-010).** The desktop shows the Mrp as NetAmt until the cursor enters the row
+  (`TR_APR_ISU.cs:7750-7753`) and then works it; the web shows the net amount the issue saved.
+- **Order Cancel amounts (ORC-020).** AdjAmt has no bound on either side. The web refuses an AdjAmt above the open advance only
+  when another voucher used the advance after the screen showed it, so two operators do not pay one advance back twice.
+- **Order Cancel tags.** A voucher of tags alone also gets its `TEMP_BOOK_DATA` row (ORC-043); the desktop writes none, and its
+  delete by hidden number can then take another voucher's row. The tags of a second order are added below those of the
+  first (ORC-029), Ctrl+D also works in the order grid (ORC-026), and an edited voucher keeps the order line of each tag
+  (ORC-053). The desktop overwrites the rows or the link, and the tag stays blocked.
+- **`RE_TRFR` (ORC-046, TCN-059).** The web tables have no such column; only the branch transfer reads it, which Lite does not have.
+- **Hidden number on Tag Cancel (TCN-013).** Hidden number, user and time of an opened voucher are shown without the double click.
