@@ -145,12 +145,12 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Stock Report](stock-report.md) | 78 | 5 | 0 | 0 | 0 | 1 | 84 |
 | [Tag Cancel](tag-cancel.md) | 66 | 9 | 0 | 0 | 0 | 4 | 79 |
 | [Tag Opening](tag-opening.md) | 77 | 8 | 2 | 1 | 0 | 3 | 91 |
-| [Tag Print](tag-print.md) | 21 | 7 | 13 | 1 | 1 | 0 | 43 |
+| [Tag Print](tag-print.md) | 31 | 11 | 0 | 0 | 1 | 0 | 43 |
 | [Tag Stock](tag-stock.md) | 39 | 2 | 3 | 4 | 0 | 1 | 49 |
 | [Tax](tax.md) | 20 | 1 | 1 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 297 | 30 | 19 | 13 | 0 | 57 | 416 |
 | [Year Create](year-create.md) | 14 | 9 | 0 | 0 | 0 | 4 | 27 |
-| **Total** | 3160 | 504 | 156 | 118 | 11 | 368 | 4317 |
+| **Total** | 3170 | 508 | 143 | 117 | 11 | 368 | 4317 |
 
 <!-- totals:end -->

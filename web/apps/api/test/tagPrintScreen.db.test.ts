@@ -340,9 +340,95 @@ type Cookie = string;
         { name: 'STONE', code: 'SN' },
       ]);
       expect((await request(adminCookie, 'GET', `${API}/lookups/colours`)).statusCode).toBe(400);
+      // The helps show the groups and products with an item of the Item Type (UT_TAG_PRINT.cs:5469, :5508); the installer
+      // seeds items too, so the suite's own codes are compared.
+      const own = async (kind: string, type: string) =>
+        (await request(adminCookie, 'GET', `${API}/lookups/${kind}?itemType=${type}`))
+          .json()
+          .rows.map((r: { code: string }) => r.code)
+          .filter((c: string) => ['G22', 'S92', 'CH', 'RN'].includes(c));
+      expect(await own('groups', 'Gold')).toEqual(['G22']);
+      expect(await own('groups', 'Silver')).toEqual(['S92']);
+      expect(await own('products', 'Gold')).toEqual(['CH', 'RN']);
+      expect(await own('products', 'Silver')).toEqual(['RN']);
+      expect(await own('products', 'Platinum')).toEqual([]);
     });
 
-    it('reads a book, its vouchers and a voucher by SR_NO, and a Tag Cancel book through BAR_CAN_DETL', async () => {
+    it('a number in stock twice gives the list; the chosen one prints its own label', async () => {
+      await tag('R001', 90, { VCH_NO: '00090', DESIGN_NO: 'D-SECOND' });
+      try {
+        const both = (await request(adminCookie, 'GET', `${API}/tag?tagNo=R001`)).json();
+        expect(both.row).toBeNull();
+        expect(both.choices.map((c: any) => [c.tagNo, c.design, c.vchSrno]).sort()).toEqual([
+          ['R001', 'D-R001', '1'],
+          ['R001', 'D-SECOND', '90'],
+        ]);
+        for (const [srno, design] of [
+          ['1', 'D-R001'],
+          ['90', 'D-SECOND'],
+        ]) {
+          const one = await request(adminCookie, 'GET', `${API}/tag?tagNo=R001&vchSrno=${srno}`);
+          expect(one.json().row).toMatchObject({ design, vchSrno: Number(srno) });
+        }
+        expect(
+          (await request(adminCookie, 'GET', `${API}/tag?tagNo=R001&vchSrno=7`)).json().row,
+        ).toBeNull();
+      } finally {
+        await exec(`DELETE FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "VCH_NO"='00090'`, tenantId);
+        await exec(`DELETE FROM "BAR_DETL" WHERE tenant_id=$1 AND "VCH_NO"='00090'`, tenantId);
+      }
+    });
+
+    it('the tag help lists every tag in stock, also above 2,000', async () => {
+      try {
+        await exec(
+          `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","IT_CODE","TAG_NO","VCH_SRNO")
+           SELECT $1::text,'01','01',$2::text,'TOP','00091',n,'GR22','M'||lpad(n::text,5,'0'),n FROM generate_series(1,2100) n`,
+          tenantId,
+          YEAR,
+        );
+        await exec(
+          `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","IT_CODE","TAG_NO","VCH_SRNO","ITM_SIGN")
+           SELECT tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","IT_CODE","TAG_NO","VCH_SRNO",'+'
+             FROM "BAR_DETL" WHERE tenant_id=$1 AND "VCH_NO"='00091'`,
+          tenantId,
+        );
+        const rows = (await request(adminCookie, 'GET', `${API}/tags`)).json().rows;
+        expect(rows).toHaveLength(2105);
+      } finally {
+        for (const table of ['MAIN_STOCK', 'BAR_DETL'])
+          await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "VCH_NO"='00091'`, tenantId);
+      }
+    });
+
+    it('says when a label file has no layout here, and nothing for a known one', async () => {
+      await exec(
+        `INSERT INTO "PRINT_MAST"(tenant_id,"CO_CODE","PRINT_TYPE","PRINT_FILE","PRINT_SET_A") VALUES ($1,'01','TAG','BarPrint13','N')`,
+        tenantId,
+      );
+      try {
+        const print = async (file: string) =>
+          (
+            await request(adminCookie, 'POST', `${API}/print`, {
+              bookCode: 'TOP',
+              file,
+              tags: [{ tagNo: 'R001', vchSrno: 1 }],
+            })
+          ).json();
+        expect((await print('TagBig')).notice).toBe(
+          'Label file TagBig has no layout in the web. The labels print as BarPrint10.',
+        );
+        expect(await print('BarPrint13')).toEqual({ skipped: 0, staged: 1, file: 'BarPrint13' });
+      } finally {
+        await exec(`DELETE FROM "TAG_PRINT_DATA" WHERE tenant_id=$1`, tenantId);
+        await exec(
+          `DELETE FROM "PRINT_MAST" WHERE tenant_id=$1 AND "PRINT_FILE"='BarPrint13'`,
+          tenantId,
+        );
+      }
+    });
+
+    it('reads a book, its vouchers and a voucher by SR_NO; a Tag Cancel voucher has no tags to print', async () => {
       let response = await request(adminCookie, 'GET', `${API}/book?code=top`);
       expect(response.json().book).toMatchObject({ code: 'TOP', cancelFamily: false });
       response = await request(adminCookie, 'GET', `${API}/book?code=TGC`);
@@ -364,7 +450,8 @@ type Cookie = string;
         'F001',
         'N001',
       ]);
-      // A voucher of the Tag Cancel family reads BAR_CAN_DETL joined to BAR_DETL (:5309).
+      // The voucher and its help read BAR_DETL only (UT_TAG_PRINT.cs:5278-5297): a Tag Cancel voucher is not found, and the
+      // book help lists BAR_DETL's books of every year by name (:5411-5425).
       await exec(
         `INSERT INTO "BAR_CAN_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","IT_CODE","TAG_NO","VCH_SRNO")
        VALUES ($1,'01','01',$2,'TGC','00001',1,'GR22','R002',2)`,
@@ -372,10 +459,17 @@ type Cookie = string;
         YEAR,
       );
       response = await request(adminCookie, 'GET', `${API}/voucher?bookCode=TGC&vchNo=00001`);
-      expect(response.json().rows).toHaveLength(1);
-      expect(response.json().rows[0]).toMatchObject({ tagNo: 'R002', design: 'D-NEW' });
+      expect(response.json().rows).toEqual([]);
       response = await request(adminCookie, 'GET', `${API}/vouchers?bookCode=TGC`);
-      expect(response.json().rows.map((r: { vchNo: string }) => r.vchNo)).toEqual(['00001']);
+      expect(response.json().rows).toEqual([]);
+      await exec(
+        `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","IT_CODE","TAG_NO","VCH_SRNO")
+       VALUES ($1,'01','01','2020-2021','OLD','00001',1,'GR22','LASTYEAR',1)`,
+        tenantId,
+      );
+      response = await request(adminCookie, 'GET', `${API}/books`);
+      expect(response.json().rows.map((r: { code: string }) => r.code)).toEqual(['OLD', 'TOP']);
+      await exec(`DELETE FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO"='LASTYEAR'`, tenantId);
     });
 
     it('prints: needs the print right, clears the staging, writes the skip rows and copies each Y row', async () => {

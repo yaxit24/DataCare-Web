@@ -2016,8 +2016,9 @@ for the same content in a web layout. What the web does and where it differs:
   positions, sizes and font sizes of its Detail section, one label per section on the file's A4 margins
   (`extraction_output/rpt_xml/<file>.xml`; `tagLabelLayouts.ts`), with each object's suppress condition. Crystal's
   twips print as points (20 twips = 1 pt). Each file sorts its own labels as its `<SortFields>` say (TAG_NO; BarPrint13
-  SR_NO, then TAG_NO, so there its Lable Skip rows, numbered 1..n, stand between the tags as on the desktop), and a
-  label grows when the sub-report has more lines than fit (`EnableCanGrow`). BarPrint13's `Text1` is a literal holding the shop name of the client the file was
+  SR_NO, then TAG_NO, so there its Lable Skip rows, numbered 1..n, stand between the tags; both orders were measured on the live desktop).
+  Every label keeps the height of its Detail section: a tag with many stones does not make it longer (measured on the live
+  desktop, although the file says `EnableCanGrow`), and the stone lines that do not fit are not printed. BarPrint13's `Text1` is a literal holding the shop name of the client the file was
   made for (`BarPrint13.xml:380`, "SUVARN LAXMI JEW"); the web serves every company, so that slot prints the company's own
   name (`CO_MAST.CO_NAME`), like the shop-name field of the other three files. Acceptance on a physical label printer
   waits for K03.
@@ -2534,6 +2535,18 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Delete of one set of books (IOP-037).** The desktop's Item Opening delete goes by the metal type alone and removes the
   opening stock of data types A and B together (`TR_ITM_OPBL.cs:1513`). The web removes the session's data type only, as its save
   does.
+
+## Tag Print (WP-FX11)
+
+- **Typed Counter, ItCode and weights (TPR-026).** The desktop lets the operator type over them (`UT_TAG_PRINT.cs:3883-4088`), but
+  the label is copied from the saved tag, so nothing typed is printed or saved. The web keeps the cells closed.
+- **Saved hallmark numbers (TPR-029).** The desktop shows them only for a typed tag; for tags of a voucher or the stock the
+  boxes are empty and Save writes the empty boxes over the stored numbers (`:5303-5349`, `:5051-5075`). That loses data, so
+  the web shows and keeps them.
+- **Nothing marked (TPR-035).** The desktop prints an empty sheet (`:5133-5169`); the web says so and prints nothing. Lable
+  Skip alone still prints its blank labels.
+- **A label file of the shop's own (TPR-039).** The desktop prints any `.rpt` of its Report folder. The web has the layouts of the
+  four standard files; another name prints as BarPrint10, and the screen says it.
 
 ## Company, Books and Daily Rate (WP-FX11)
 

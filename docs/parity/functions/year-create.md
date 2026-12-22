@@ -10,11 +10,11 @@ years in one database and only adds the year.
 |---|---|---|---|---|---|---|
 | YCR-001 | Opens with the financial year that holds today, 01/04 to 31/03 | MS_YEAR.cs:1031-1047 | `apps/web/app/(app)/masters/year-create/page.tsx:120-148`; `apps/api/src/modules/masters/year.ts:66-82` | SAME | apps/web/test/features/modules/yearCreateDefaults.mjs (entry.date-defaults); apps/api/test/yearCreateOpening.routes.db.test.ts | - |
 | YCR-002 | "Today" and an alternate-year company with no year yet | MS_YEAR.cs:993-1055 | `apps/api/src/modules/masters/year.ts:60-82` | WEB-CHANGE | - | desktop-adaptations.md "Year Create dates": the shop's day from the server. |
-| YCR-003 | Start Month box, only for a company that counts alternate years | MS_YEAR.cs:884-893 | `apps/web/app/(app)/masters/year-create/page.tsx:256-270` | SAME | apps/web/test/features/modules/yearCreateDefaults.mjs (field.alternate-year-company-month-box, entry.first-year-alternate-company) | - |
+| YCR-003 | Start Month box, only for a company that counts alternate years | MS_YEAR.cs:884-893 | `apps/web/app/(app)/masters/year-create/page.tsx:258-272` | SAME | apps/web/test/features/modules/yearCreateDefaults.mjs (field.alternate-year-company-month-box, entry.first-year-alternate-company) | - |
 | YCR-004 | A year code that exists shows its saved dates | MS_YEAR.cs:899-915; MS_YEAR.cs:1050-1053 | `apps/web/app/(app)/masters/year-create/page.tsx:49-59`; `apps/web/app/(app)/masters/year-create/page.tsx:107-115` | SAME | apps/web/test/features/modules/yearCreateDefaults.mjs (entry.existing-year-shows-its-dates) | - |
 | YCR-005 | Dates when another year code is typed | MS_YEAR.cs:1079-1088 | `apps/web/app/(app)/masters/year-create/page.tsx:105-115` | WEB-CHANGE | - | desktop-adaptations.md "Year Create dates": the desktop keeps the old dates, the web follows the code until a date is typed. |
-| YCR-006 | Opening and Closing Date boxes complete a partial date on Enter | MS_YEAR.cs:1096-1138 | `apps/web/app/(app)/masters/year-create/page.tsx:272-303` | NOT-PROVEN | - | The shared date box is tested; no case types a partial date here. |
-| YCR-007 | Alternate year: the start month follows the Opening Date | MS_YEAR.cs:1109-1112 | `apps/web/app/(app)/masters/year-create/page.tsx:284-288` | NOT-PROVEN | - | No case. |
+| YCR-006 | Opening and Closing Date boxes complete a partial date on Enter | MS_YEAR.cs:1096-1138 | `apps/web/app/(app)/masters/year-create/page.tsx:274-305` | NOT-PROVEN | - | The shared date box is tested; no case types a partial date here. |
+| YCR-007 | Alternate year: the start month follows the Opening Date | MS_YEAR.cs:1109-1112 | `apps/web/app/(app)/masters/year-create/page.tsx:286-290` | NOT-PROVEN | - | No case. |
 | YCR-008 | Enter moves on (not from an empty year code), Esc closes | MS_YEAR.cs:951-958; MS_YEAR.cs:1069-1090 | `apps/web/app/(app)/masters/year-create/page.tsx:186-211` | NOT-PROVEN | - | Exit is tested, the keys are not. |
 | YCR-009 | Apostrophe not accepted, letters become capitals | MS_YEAR.cs:936-949 | `apps/web/app/(app)/masters/year-create/page.tsx:244-254` | SAME | apps/web/test/features/modules/yearCreateDefaults.mjs (field.year-code-capitals) | - |
 
@@ -28,7 +28,7 @@ years in one database and only adds the year.
 | YCR-012 | A year that exists is written again with the typed dates: "Year Is Already Exist...Now ReOpen Sofware..." | MS_YEAR.cs:1171-1201; MS_YEAR.cs:1391-1395 | `apps/api/src/modules/masters/year.ts:149-171` | SAME | apps/web/test/features/modules/yearCreate.mjs (edit.existing-year-rewrites-dates) | - |
 | YCR-013 | "You Have No Rights....." without the Edit right on a year that exists | MS_YEAR.cs:1147-1151 | `apps/api/src/modules/masters/year.ts:150`; `apps/api/src/routes/txn.ts:6274-6296` | SAME | apps/web/test/features/modules/yearCreate.mjs (edit.existing-year-rewrites-dates) | - |
 | YCR-014 | A new year without the Add right | MS_YEAR.cs:1140-1151 | `apps/api/src/modules/rbac/authorization.ts:95-168` | SAME | apps/api/test/rbac.authorization.test.ts | The earlier entry was wrong: adding needs only the menu on the web too, there is no Add right. |
-| YCR-015 | "New Year are Created...Now ReOpen Sofware..." | MS_YEAR.cs:1369; MS_YEAR.cs:1388 | `apps/web/app/(app)/masters/year-create/page.tsx:361-380` | SAME | apps/web/test/features/modules/yearCreate.mjs (create-reopen-duplicate) | - |
+| YCR-015 | "New Year are Created...Now ReOpen Sofware..." | MS_YEAR.cs:1369; MS_YEAR.cs:1388 | `apps/web/app/(app)/masters/year-create/page.tsx:363-382` | SAME | apps/web/test/features/modules/yearCreate.mjs (create-reopen-duplicate) | - |
 | YCR-016 | The program closes after the message | MS_YEAR.cs:1395-1400 | `apps/web/app/(app)/masters/year-create/page.tsx:223-236` | WEB-CHANGE | - | desktop-adaptations.md "Year Create session": a "Switch to" button. |
 | YCR-017 | New database with all masters, no vouchers | MS_YEAR.cs:1231-1388; MS_YEAR.cs:1403-1503 | `apps/api/src/modules/masters/year.ts:173-194` | WEB-CHANGE | - | desktop-adaptations.md "Year change (WP-P9)": one database; masters are shared, vouchers of other years are not shown in the new year. No balance is carried until Balance TrFr runs. |
 | YCR-018 | Backup of the year and main database before the new year is made | MS_YEAR.cs:1326-1332 | - | WEB-CHANGE | - | desktop-adaptations.md "Year Create (WP-FX11)": the web adds one row and changes no other data. |
@@ -42,9 +42,9 @@ years in one database and only adds the year.
 
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
-| YCR-024 | Print: rights question, prints nothing | MS_YEAR.cs:961-968 | `apps/web/app/(app)/masters/year-create/page.tsx:382-387`; `apps/api/src/routes/txn.ts:6269` | SAME | apps/web/test/features/modules/yearCreate.mjs (year-create.print-right-no-output) | - |
+| YCR-024 | Print: rights question, prints nothing | MS_YEAR.cs:961-968 | `apps/web/app/(app)/masters/year-create/page.tsx:384-389`; `apps/api/src/routes/txn.ts:6269` | SAME | apps/web/test/features/modules/yearCreate.mjs (year-create.print-right-no-output) | - |
 | YCR-025 | Cancel puts the opening values back | MS_YEAR.cs:993-1055 | `apps/web/app/(app)/masters/year-create/page.tsx:150-164` | SAME | apps/web/test/features/modules/yearCreateBar.mjs (bar.cancel-restores-defaults) | - |
-| YCR-026 | Exit | MS_YEAR.cs:922-925 | `apps/web/app/(app)/masters/year-create/page.tsx:390-391` | SAME | apps/web/test/features/modules/yearCreateBar.mjs (bar.exit-leaves) | - |
+| YCR-026 | Exit | MS_YEAR.cs:922-925 | `apps/web/app/(app)/masters/year-create/page.tsx:392-393` | SAME | apps/web/test/features/modules/yearCreateBar.mjs (bar.exit-leaves) | - |
 | YCR-027 | Delete | MS_YEAR.cs:970-991 | - | WEB-CHANGE | - | desktop-adaptations.md "Year Create Delete": it deletes a login, not a year. |
 
 Not reachable in Lite: 3 branches, the UAE year (`:1026-1032`), the A and B company databases (`:1292-1305`, `:1374-1381`) and
