@@ -52,6 +52,8 @@ const isMaster = (response, method, name) =>
   new URL(response.url()).pathname === `/api/masters/${name}`;
 
 async function openMaster(page, name) {
+  // Leave the last screen first: its list reload after a save has the same address, and its body goes with the page.
+  await page.goto('about:blank');
   const [meta, list] = await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).pathname === `/api/masters/${name}/meta`),
     page.waitForResponse((r) => isMaster(r, 'GET', name)),
