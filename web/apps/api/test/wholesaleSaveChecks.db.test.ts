@@ -303,10 +303,7 @@ describe('assertWholesaleItemCodes', () => {
     expect(await balances(numbers[2]!)).toEqual(['0.00', '250.00', '0.00']);
     expect(await balances(numbers[0]!)).toEqual(['250.00', '9,790.00', '0.00']);
     expect(await balances(numbers[1]!)).toEqual(['9,790.00', '10,790.00', '0.00']);
-    await exec(
-      `UPDATE "CO_SET_NEW" SET "SILVER_THREE_DIGIT"='Y' WHERE tenant_id=$1`,
-      tenantId,
-    );
+    await exec(`UPDATE "CO_SET_NEW" SET "SILVER_THREE_DIGIT"='Y' WHERE tenant_id=$1`, tenantId);
     expect((await balances(numbers[0]!))[2]).toBe('0.000');
     for (const no of numbers) {
       const view = await app.inject({

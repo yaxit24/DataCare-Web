@@ -1287,6 +1287,32 @@ export const sharedLookup = {
         };
       },
     ),
+    C(
+      'lookup.bank-help-of-wh-sales-lists-bank-groups',
+      'T17',
+      'read-only',
+      'WHS-237: F1 on the Bank A/c of the Wh Sales settlement lists the accounts of groups 02, 22, 03 and 23 only, name first (TR_WH_SALE.cs:16211-16222)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await page.goto('/txn/wholesale-sale');
+        const box = page.getByLabel('Bank A/c', { exact: true });
+        await box.click();
+        await box.press('F1');
+        const help = page.getByTestId('lookup-help');
+        await help.waitFor();
+        const titles = (await help.getByRole('columnheader').allTextContents()).map((h) =>
+          h.replace(/[^A-Za-z]/g, ''),
+        );
+        assert.deepEqual(titles, ['AcName', 'AcCode']);
+        const [{ n }] = await ctx.rows(
+          `SELECT count(*)::int n FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND btrim("AC_GR") IN ('02','22','03','23')`,
+        );
+        assert(n > 0, 'the company has bank accounts');
+        await helpCount(page, n);
+        return { observation: `${n} accounts: ${titles.join(',')}`, expected: { rows: n } };
+      },
+    ),
     ...[
       [
         'entry',
