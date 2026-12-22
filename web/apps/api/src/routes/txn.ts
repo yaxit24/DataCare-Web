@@ -110,8 +110,6 @@ import { sendVoucherDocument, resolvePrintScope } from '../modules/documents/vou
 import { joinDocumentCopies, requestedCopies } from '../modules/documents/documentCopies.js';
 import { karigarIssueData, karigarIssueHtml } from '../modules/manufacturing/karigarVoucher.js';
 import { financeVoucherData, financeVoucherHtml } from '../modules/finance/financeVoucher.js';
-import { cashBankBillHtml } from '../modules/documents/cashBankBill.js';
-import { financeCopyRefusal, financeVoucherCopy } from '../modules/finance/cashBankCheque.js';
 import { registerCashBankGridRoutes } from './cashBankGrid.js';
 import { dhrnIssueData, dhrnIssueHtml } from '../modules/dhrn/dhrnReceipt.js';
 import {
@@ -2406,50 +2404,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `sales-quotation-${q.vchNo ?? ''}`,
-    });
-  });
-
-  app.get('/finance/receipt-voucher', auth, async (req, reply) => {
-    const q = req.query as any;
-    const copy = financeVoucherCopy(q.copy);
-    if (copy === null) return reply.code(400).send(financeCopyRefusal);
-    const scope = documentScope(req, reply);
-    if (!scope) return reply;
-    const data = await financeVoucherData(prisma, 'receipt', scope);
-    if (!data) return reply.code(404).send({ error: 'voucher-not-found' });
-    // B134: a CASH_DATA voucher prints CashBankBill, one receipt per row (TR_CASH.cs:3251-3335).
-    const html = data.cashBank
-      ? cashBankBillHtml(data.cashBank.rows, { ...data.cashBank, company: data.company, copy })
-      : financeVoucherHtml('receipt', data.header, data.lines, {
-          company: data.company,
-          party: data.party,
-          copy,
-        });
-    return sendVoucherDocument(reply, html, {
-      format: q.format,
-      filename: `receipt-${q.vchNo ?? ''}`,
-    });
-  });
-
-  app.get('/finance/payment-voucher', auth, async (req, reply) => {
-    const q = req.query as any;
-    const copy = financeVoucherCopy(q.copy);
-    if (copy === null) return reply.code(400).send(financeCopyRefusal);
-    const scope = documentScope(req, reply);
-    if (!scope) return reply;
-    const data = await financeVoucherData(prisma, 'payment', scope);
-    if (!data) return reply.code(404).send({ error: 'voucher-not-found' });
-    // B134: a CASH_DATA voucher prints CashBankBill, one receipt per row (TR_CASH.cs:3251-3335).
-    const html = data.cashBank
-      ? cashBankBillHtml(data.cashBank.rows, { ...data.cashBank, company: data.company, copy })
-      : financeVoucherHtml('payment', data.header, data.lines, {
-          company: data.company,
-          party: data.party,
-          copy,
-        });
-    return sendVoucherDocument(reply, html, {
-      format: q.format,
-      filename: `payment-${q.vchNo ?? ''}`,
     });
   });
 

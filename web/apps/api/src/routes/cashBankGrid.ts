@@ -2,7 +2,16 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
 import { editPaymentLines, editReceiptLines } from '../modules/finance/finance.js';
 import { renderCheque } from '../modules/finance/chequePrint.js';
-import { chequeVoucherHtml, chequeVoucherSlips } from '../modules/finance/cashBankCheque.js';
+import {
+  chequeVoucherHtml,
+  chequeVoucherSlips,
+  financeCopyRefusal,
+  financeVoucherCopy,
+} from '../modules/finance/cashBankCheque.js';
+import { financeVoucherData, financeVoucherHtml } from '../modules/finance/financeVoucher.js';
+import { cashBankBillHtml } from '../modules/documents/cashBankBill.js';
+import { joinDocumentCopies, requestedCopies } from '../modules/documents/documentCopies.js';
+import { sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 import { cashBankF1List } from '../modules/finance/cashBankList.js';
 import { cashBankEntryState } from '../modules/finance/cashBankEntryState.js';
 import type { VoucherDocumentScope } from '../modules/documents/voucherDocument.js';
@@ -69,6 +78,32 @@ export function registerCashBankGridRoutes(
       editPaymentLines(prisma, gridInput(req), (req.params as any).vchNo),
     );
   });
+  // BtnPrint_Click (TR_CASH.cs:3251-3356): the voucher's CASH_DATA rows as CashBankBill, one receipt per row (B134); each
+  // copy asked for is the whole report again with its caption, printed as one document.
+  const voucherPrint =
+    (kind: 'receipt' | 'payment') => async (req: FastifyRequest, reply: FastifyReply) => {
+      const q = (req.query as any) || {};
+      const copies = requestedCopies(q, financeVoucherCopy);
+      if (!copies) return reply.code(400).send(financeCopyRefusal);
+      const scope = documentScope(req, reply);
+      if (!scope) return reply;
+      const data = await financeVoucherData(prisma, kind, scope);
+      if (!data) return reply.code(404).send({ error: 'voucher-not-found' });
+      const one = (copy?: string) =>
+        data.cashBank
+          ? cashBankBillHtml(data.cashBank.rows, { ...data.cashBank, company: data.company, copy })
+          : financeVoucherHtml(kind, data.header, data.lines, {
+              company: data.company,
+              party: data.party,
+              copy,
+            });
+      return sendVoucherDocument(reply, joinDocumentCopies(copies.map(one)), {
+        format: q.format,
+        filename: `${kind}-${q.vchNo ?? ''}`,
+      });
+    };
+  app.get('/finance/receipt-voucher', auth, voucherPrint('receipt'));
+  app.get('/finance/payment-voucher', auth, voucherPrint('payment'));
   app.get('/finance/cheque-print', auth, async (req, reply) => {
     const qy = (req.query as any) || {};
     const autoPrint = qy.autoPrint === 'true' || qy.autoPrint === '1';

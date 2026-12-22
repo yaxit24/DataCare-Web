@@ -304,7 +304,8 @@ databaseDescribe('restricted-role CO_SET behavior integration', () => {
       resolveSettingsBehaviorTx(tx, { tenantId: TENANT, coCode: CO }),
     );
     expect(configured).toEqual({
-      cashLimit: 200000,
+      // A blank limit is the desktop's 0, no limit (Ac_Image.cs:7719, TR_CASH.cs:2913).
+      cashLimit: 0,
       panCardVal: 200000,
       lastDayLock: false,
       intYearDays: 360,

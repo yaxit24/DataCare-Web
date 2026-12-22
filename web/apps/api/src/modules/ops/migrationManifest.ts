@@ -358,4 +358,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261222110000_contra_book_outward',
     checksum: '7f969f8ea8013147e895bf017e5e075b5121f9f04112c6c941d5d3dac41f7bbd',
   },
+  {
+    // CRC-088, CPY-085: the day book's cash row names the party in AC_CODE (Ac_Rojmel.cs:181, :187).
+    name: '20261222130000_cash_day_book_party',
+    checksum: '745b2db99258731607f0e418a4a09eba145736c324268004a699afe316c9a806',
+  },
 ];
