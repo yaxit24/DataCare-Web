@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { OWN_COMPANY_RIGHTS, ownCompanyRights } from './companyRights.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -2184,6 +2185,66 @@ export const salesInvoice = {
     ...salesInvoiceWpT3fCases({ C, BOOK, LINE_A, openSales, pickParty, fillLine, save, field }),
     // WP-T3G: Tot Amt / Tax% / Net Amt cells and the empty line GST columns (U209, U25).
     ...salesInvoiceWpT3gCases({ C, BOOK, openSales, pickParty, fillLine, save }),
+    C(
+      'b264.edit-after-order-deleted',
+      'T03',
+      'mutation',
+      "B264: a sale that used an order's advance saves again after that order is deleted (the Sales Order delete does not refuse it, TR_SALE_ORD.cs:9663-9692): TR_SALE.cs:14568-14590 loads the sale's own SL_ORD_ADJ '-' row and :15506-15560 writes it back without looking the order up",
+      async (ctx) => {
+        const ORDER = '09264';
+        const removeOrder = () =>
+          ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SOR' AND "VCH_NO"=$2`,
+            ctx.tenantId,
+            ORDER,
+          );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "SL_ORD_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","HD_VCH_NO","VCH_DATE","AC_CODE","ADV_AMT")
+           VALUES ($1,'01','01','2024-2025','SOR',$2,$2,$3::date,$4,5000)`,
+          ctx.tenantId,
+          ORDER,
+          businessToday(),
+          PARTIES.local.code,
+        );
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openSales(page);
+          await pickParty(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_A);
+          await page.getByRole('button', { name: '+ Order', exact: true }).click();
+          await page.getByLabel('Order No line 1', { exact: true }).fill(ORDER);
+          await page.getByLabel('Order Amt line 1', { exact: true }).fill('5000');
+          const created = await save(page);
+          assert.equal(created.status(), 201, await created.text());
+          const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+          const used = () =>
+            ctx.rows(
+              `SELECT btrim("ORD_NO") ord,btrim("ORD_DBCD") book,"ORD_SIGN" sign,"ORD_AMT"::float amt FROM "SL_ORD_ADJ"
+                WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+              vchNo,
+            );
+          const row = [{ ord: ORDER, book: 'SOR', sign: '-', amt: 5000 }];
+          assert.deepEqual(await used(), row);
+          const legsBefore = await ledger(ctx, vchNo);
+          await removeOrder();
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+          await loadVoucher(page, vchNo);
+          const edited = await save(page, 'Update Invoice');
+          assert.equal(edited.status(), 200, await edited.text());
+          assert.deepEqual(await used(), row, "the sale's row is written back");
+          assert.deepEqual(await ledger(ctx, vchNo), legsBefore, 'the ledger is written the same');
+          return {
+            observation: `sale ${vchNo} saved again after order ${ORDER} was deleted; SL_ORD_ADJ ${JSON.stringify(row)}`,
+            expected: { edit: 200, row },
+            database: { row: await used(), ledger: legsBefore },
+            downstream: { legs: legsBefore.length },
+          };
+        } finally {
+          await removeOrder();
+        }
+      },
+    ),
     // B157: a Lite MRP tag prices into the labour, the hidden Mrp cell blank (TR_SALE.cs NextDm).
     ...salesInvoiceLiteMrpCases({ C, BOOK, openSales, pickParty, save, cell }),
   ],

@@ -2069,6 +2069,97 @@ export const salesOrder = {
     ),
 
     C(
+      'b264.used-order-edit-then-delete',
+      'T10',
+      'mutation',
+      "B264: an order used by a sale and flagged TAG_SALE / TAG_GEN / DESIGN_ISU saves again with no message (BtnSave_Click, TR_SALE_ORD.cs:8925-9060, checks none of them; Win(2) D3 measured it) and keeps its flags and the sale's '-' SL_ORD_ADJ row; it also deletes (BtnDelete_Click :9663-9692 refuses only a sold reserved tag)",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const party0 = await balance(ctx, PARTIES.local.code);
+        const vchNo = await createOrder(ctx, page, { advance: ADVANCE });
+        const [key] = await ctx.rows(
+          `SELECT btrim("LC_CODE") lc,btrim("CO_YEAR") yr FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const SALE_BOOK = 'B64';
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "SL_ORD_ADJ"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","AC_CODE",
+              "ORD_NO","ORD_LC","ORD_YRCD","ORD_DBCD","ORD_SIGN","ORD_AMT","ENTRY_TYPE")
+           VALUES($1,'01',$2,$3,'${SALE_BOOK}',$4,1,$5::date,$6,$4,$2,$3,'${BOOK}','-',$7,'S')`,
+          ctx.tenantId,
+          key.lc,
+          key.yr,
+          vchNo,
+          businessToday(),
+          PARTIES.local.code,
+          ADVANCE,
+        );
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "SL_ORD_DETL" SET "TAG_SALE"='Y',"TAG_GEN"='Y',"DESIGN_ISU"='Y'
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          ctx.tenantId,
+          vchNo,
+        );
+        const flags = () =>
+          ctx.rows(
+            `SELECT DISTINCT "TAG_SALE" sale,"TAG_GEN" gen,"DESIGN_ISU" isu FROM "SL_ORD_DETL"
+              WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+        const adj = () =>
+          ctx.rows(
+            `SELECT btrim("CO_BOOK") book,"ORD_SIGN" sign,"ORD_AMT"::float amt FROM "SL_ORD_ADJ"
+              WHERE tenant_id=$1 AND btrim("ORD_DBCD")='${BOOK}' AND btrim("ORD_NO")=$2 ORDER BY "ORD_SIGN"`,
+            vchNo,
+          );
+        const used = { book: SALE_BOOK, sign: '-', amt: ADVANCE };
+        try {
+          const legsBefore = await ledger(ctx, vchNo);
+          await loadOrder(page, vchNo);
+          const seen = [];
+          page.removeAllListeners('dialog');
+          page.on('dialog', (dialog) => {
+            seen.push(dialog.message());
+            void dialog.accept();
+          });
+          const edited = await save(page, 'Update');
+          assert.equal(edited.status(), 200, await edited.text());
+          assert.deepEqual(seen, [], 'the edit asks nothing');
+          const kept = { flags: await flags(), adj: await adj() };
+          assert.deepEqual(kept, {
+            flags: [{ sale: 'Y', gen: 'Y', isu: 'Y' }],
+            adj: [{ book: BOOK, sign: '+', amt: ADVANCE }, used],
+          });
+          assert.deepEqual(await ledger(ctx, vchNo), legsBefore, 'the ledger is written the same');
+          await loadOrder(page, vchNo);
+          await ctx.shot(page, 'b264-used-order-open');
+          const removed = await deleteLoaded(page, vchNo);
+          assert.equal(removed.status(), 200, await removed.text());
+          assert.deepEqual(seen, ['Are You Sure To Delete This Voucher now?']);
+          await page.getByText('Delete Success.', { exact: true }).waitFor();
+          assert.deepEqual(
+            [await header(ctx, vchNo), await lines(ctx, vchNo), await ledger(ctx, vchNo)],
+            [[], [], []],
+          );
+          assert.deepEqual(await adj(), [used]);
+          assert.equal(round2((await balance(ctx, PARTIES.local.code)) - party0), 0);
+          return {
+            observation: `order ${vchNo}, used by a sale and flagged: Update 200 with no message, ${JSON.stringify(kept)}; then deleted, the sale's row left`,
+            expected: { edit: 200, delete: 200, left: [used] },
+            database: kept,
+            downstream: { partyDelta: 0 },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='${SALE_BOOK}' AND "VCH_NO"=$2`,
+            ctx.tenantId,
+            vchNo,
+          );
+        }
+      },
+    ),
+    C(
       'delete.adjusted-order',
       'T10',
       'mutation',

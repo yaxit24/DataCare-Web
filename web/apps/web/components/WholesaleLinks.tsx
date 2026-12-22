@@ -59,9 +59,9 @@ export function useWholesaleLinks(options: {
   clear: () => void;
   /**
    * B148: a tag F1 puts in the grid is walked on by Enter like a typed one, blanking the hidden cells (the form's
-   * `withoutHiddenCells`). The bulk approval and quotation imports are not walked: they fill the grid and leave it.
+   * `pickedTagLine`). The bulk approval and quotation imports are not walked: they fill the grid and leave it.
    */
-  walk?: (line: VoucherLine) => VoucherLine;
+  walk?: (line: VoucherLine, index: number) => VoucherLine;
 }) {
   const { enabled, coBook, latest, setVoucher, setError, setStatus, clear, walk } = options;
   const [help, setHelp] = useState<HelpState | null>(null);
@@ -78,13 +78,14 @@ export function useWholesaleLinks(options: {
     setHelp(null);
     returnTo.current?.focus();
   };
-  const setLine = (index: number, picked: VoucherLine) =>
+  const setLine = (index: number, picked: VoucherLine) => {
+    const line = walk ? walk(picked, index) : picked;
     setVoucher((v) => {
-      const line = walk ? walk(picked) : picked;
       const issued = v.issued.map((current, i) => (i === index ? line : current));
       if (isActiveLine(issued[issued.length - 1]!)) issued.push(blankLine());
       return { ...v, issued };
     });
+  };
 
   async function approvalLines(no: IssueVoucher) {
     return get<{ found: boolean; acCode: string; acName: string; lines: Row[] }>(

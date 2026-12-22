@@ -865,19 +865,28 @@ run('Sales Order financial edit joins the admitted HTTP session transaction', ()
     expect(await exact()).toEqual(before);
   });
 
-  it('the participating edit preserves existing issued-order refusal and transaction rollback', async () => {
+  it('B264: the participating edit saves an issued, tagged and sold order and keeps its flags (TR_SALE_ORD.cs:8925-9267)', async () => {
     await sql(
-      `UPDATE "SL_ORD_DETL" SET "TAG_GEN"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='C13'`,
+      `UPDATE "SL_ORD_DETL" SET "TAG_GEN"='Y',"TAG_SALE"='Y',"DESIGN_ISU"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='C13'`,
       tenantId,
     );
-    const input = await edit(),
-      before = await exact();
-    const response = await request('PUT', path(), input, signed.cookie, page(signed.context), {
-      status: 400,
-    });
-    expect(response.statusCode, response.body).toBe(400);
-    expect(response.json().message).toMatch(/issued|tagged|delivered|adjusted/);
-    expect(await exact()).toEqual(before);
+    const response = await request(
+      'PUT',
+      path(),
+      await edit(),
+      signed.cookie,
+      page(signed.context),
+      {
+        status: 200,
+      },
+    );
+    expect(response.statusCode, response.body).toBe(200);
+    expect(
+      await owner.$queryRawUnsafe(
+        `SELECT DISTINCT "TAG_GEN" gen,"TAG_SALE" sale,"DESIGN_ISU" isu FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='C13'`,
+        tenantId,
+      ),
+    ).toEqual([{ gen: 'Y', sale: 'Y', isu: 'Y' }]);
   });
 
   it('the participating edit preserves saved-date period lock refusal without changing session/config or finance', async () => {

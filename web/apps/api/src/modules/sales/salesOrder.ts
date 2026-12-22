@@ -1070,6 +1070,11 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
       headerFields,
       headerDirty,
     );
+    const oldSerials = lineDefaults.orderOldSerials(
+      orderLines,
+      (index) => previousLines.get(parentNumbers[index]!),
+      !!lifecycle,
+    );
     const detl = computed.map((c, i) =>
       preserveOrderInputRow(
         previousLines.get(parentNumbers[i]!),
@@ -1129,7 +1134,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
             : newTags.has(i)
               ? newTags.get(i)!.vchSrno // the stock instance the Tag cell found (:7547)
               : N(c.in.vchSrno), // saved tag instance / mSG[i,42] :9262
-          OLD_SRNO: c.in.oldSrNo ?? i + 1, // mSG[i,47] :9205
+          OLD_SRNO: oldSerials[i], // mSG[i,47] :9205
           RATE_TYPE: txt(c.in.rateType, 1), // mSG[i,48] :9259
           IT_TYPE: txt(c.in.itType, 1), // mSG[i,49] :9260
           PR_CODE: txt(c.in.prCode, 2), // mSG[i,51] :9261
@@ -1172,6 +1177,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         parentDirty[i]!,
       ),
     );
+    if (salesOrderForm) orderTags.markReservedOrderLines(detl); // :9270-9278
     // B220: the advance spread over the lines after the save (TR_SALE_ORD.cs:9568-9593, TR_TOUR_ORD.cs:7618-7645).
     lineDefaults.spreadOrderAdvance(header, detl, (index) =>
       previousLines.get(parentNumbers[index]!),
@@ -1706,7 +1712,8 @@ async function runSalesOrderEditTx(
     );
   const writeDate = requestedDate ?? orderDate(persisted.VCH_DATE, 'saved vchDate', true)!;
   await orderEditDatesTx(tx, input, scope, persisted.VCH_DATE, writeDate);
-  await assertOrderUnconsumedTx(tx, scope, voucherNo);
+  // B264: the Sales Order save checks neither the line flags nor SL_ORD_ADJ (orderDeleteRule.ts).
+  if (input.orderMainBook === 'TOUR ORDER') await assertOrderUnconsumedTx(tx, scope, voucherNo);
   const hd = formatVoucherNo(text(persisted.HD_VCH_NO));
   await deleteVoucherWriteSetTx(tx, {
     tables: ORDER_WRITE_TABLES,
@@ -1906,7 +1913,7 @@ async function runSalesOrderCancelTx(
   await assertPeriodOpen(tx, tenantId, {
     ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: header.VCH_DATE }] },
   });
-  await assertOrderUnconsumedTx(tx, scope, voucherNo, !salesOrderForm);
+  if (!salesOrderForm) await assertOrderUnconsumedTx(tx, scope, voucherNo); // B262, B264
   const books: any[] = await tx.$queryRawUnsafe(
     `SELECT "BOOK_SNAME","BOOK_NAME" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 LIMIT 1`,
     tenantId,
