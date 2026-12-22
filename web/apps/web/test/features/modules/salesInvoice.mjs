@@ -32,6 +32,7 @@ import { salesInvoiceWpT3gCases } from './salesInvoiceWpT3g.mjs';
 import { salesInvoiceLiteMrpCases } from './salesInvoiceLiteMrp.mjs';
 import { salesInvoiceFx4Cases } from './salesInvoiceFx4.mjs';
 import { salesInvoiceFx12Cases } from './salesInvoiceFx12.mjs';
+import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -2269,6 +2270,10 @@ export const salesInvoice = {
       ...{ save, field, cell, loadVoucher },
     }),
     ...salesInvoiceFx12Cases({
+      ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
+      ...{ save, field, cell, loadVoucher },
+    }),
+    ...salesInvoiceFx15Cases({
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher },
     }),
