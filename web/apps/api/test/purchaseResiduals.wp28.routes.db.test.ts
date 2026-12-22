@@ -155,7 +155,7 @@ const SILVER_FULL = { ...SILVER, hmIdAmount: 40, itmColor: 'WHT' };
     await seedCompany(runtime, tenantId, '01');
     // The TCS code's account, TAX_MAST SR_NO 0 (Ac_Ledr.cs:434): the purchase refuses a TCS amount without one.
     await owner.$executeRawUnsafe(
-      `INSERT INTO "TAX_MAST"(tenant_id,"CO_CODE","TAX_CODE","SR_NO","TAX_NAME","TAX_AC") VALUES ($1,'01','T1',0,'TCS','TCSLED')`,
+      `INSERT INTO "TAX_MAST"(tenant_id,"CO_CODE","TAX_CODE","SR_NO","TAX_NAME","TAX_AC") VALUES ($1,'01','T1',0,'TCS','TCSLED'),($1,'01','TD',0,'TDS','TDSLED')`,
       tenantId,
     );
     await exec(
@@ -258,7 +258,7 @@ const SILVER_FULL = { ...SILVER, hmIdAmount: 40, itmColor: 'WHT' };
         tcsCode: 'T1',
         tcsPct: 1,
         tcsAmount: 10,
-        tdsCode: 'TD1',
+        tdsCode: 'TD',
         tdsPct: 1,
         tdsAmount: 12,
         empCode: 'E7',

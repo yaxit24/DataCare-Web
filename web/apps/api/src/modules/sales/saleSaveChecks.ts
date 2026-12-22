@@ -2,6 +2,7 @@ import { round, toIsoDate } from '@datacare/core';
 import type { EditionCode } from '@datacare/core';
 import { SaleValidationError } from './sales.js';
 import { withTxBudget } from '../shared/txBudget.js';
+import { isWalkInAccount } from '../masters/walkInParty.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 
 /**
@@ -123,12 +124,6 @@ export interface SaleSaveCheckInput {
   scope: Scope;
   acCode: string;
   edition?: EditionCode;
-  creditNotes?: ReadonlyArray<{
-    crntNo: string;
-    amount: number;
-    crntYear?: string;
-    crntBook?: string;
-  }>;
   upiRows?: ReadonlyArray<{ upiId?: string }>;
 }
 
@@ -142,7 +137,7 @@ export interface SaleSaveCheckContext {
 
 /**
  * The Sales Invoice save checks, in the desktop's order: the defaulter list and the amount limit (TR_SALE.cs:14920-14966),
- * then the credit-note value (:6602-6664) and a used UPI id (:7069-7078), which the desktop runs as their cells are left.
+ * then a used UPI id (:7069-7078), which the desktop runs as its cell is left. The credit notes: saleCreditNotes.ts.
  */
 export async function assertSaleSaveChecksTx(
   tx: any,
@@ -165,7 +160,7 @@ export async function assertSaleSaveChecksTx(
     if (text(flagged[0]?.d).toUpperCase() === 'Y')
       throw new SaleValidationError(DESKTOP_MESSAGES.PARTY_IN_DEFAULTER_LIST);
   }
-  if (input.acCode !== '00045' && !ctx.isEdit && amountLimitEdition(input.edition)) {
+  if (!isWalkInAccount(input.acCode) && !ctx.isEdit && amountLimitEdition(input.edition)) {
     const [party]: Row[] = await tx.$queryRawUnsafe(
       `SELECT "AMT_LIMIT"::float8 lim FROM "AC_MAST"
         WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 AND coalesce("AMT_LIMIT",0) > 0
@@ -195,35 +190,6 @@ export async function assertSaleSaveChecksTx(
   const own = ctx.isEdit
     ? { coYear: ctx.key.CO_YEAR, coBook: ctx.key.CO_BOOK, vchNo: ctx.key.VCH_NO }
     : undefined;
-  // B14, TR_SALE.cs:6602-6664: a credit-note row may adjust at most the note's RTN_BILL_OS less what other bills have
-  // already adjusted (the help's CrntAmtR − AdjAmtR). A note whose value is not recorded is left as the desktop leaves
-  // a zero column 8 (:6661, no cap).
-  for (const row of input.creditNotes ?? []) {
-    const [note]: Row[] = await tx.$queryRawUnsafe(
-      `SELECT coalesce(a."RTN_BILL_OS",0)::float8 os,
-              (SELECT coalesce(sum(b."CRNT_AMT"),0)::float8 FROM "CRNT_DATA" b
-                WHERE b.tenant_id=a.tenant_id AND b."CO_CODE"=a."CO_CODE" AND b."LC_CODE"=a."LC_CODE"
-                  AND b."CRNT_YRCD"=a."CO_YEAR" AND b."CRNT_DBCD"=a."CO_BOOK" AND b."CRNT_NO"=a."VCH_NO"
-                  AND NOT ($6::text<>'' AND b."CO_YEAR"=$6 AND b."CO_BOOK"=$7 AND b."VCH_NO"=$8)) adjusted
-         FROM "SL_DATA" a
-        WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."VCH_NO"=$4
-          AND ($5::text='' OR a."CO_YEAR"=$5) AND ($9::text='' OR a."CO_BOOK"=$9)
-        ORDER BY a."CO_YEAR" DESC LIMIT 1`,
-      scope.tenantId,
-      scope.coCode,
-      scope.lcCode,
-      text(row.crntNo),
-      text(row.crntYear),
-      text(own?.coYear),
-      text(own?.coBook),
-      text(own?.vchNo),
-      text(row.crntBook),
-    );
-    if (!note || !(num(note.os) > 0)) continue;
-    const available = r2(num(note.os) - num(note.adjusted));
-    if (r2(num(row.amount)) > available)
-      throw new SaleValidationError(creditNoteValueMessage(available));
-  }
   // B14, TR_SALE.cs:7069-7078: a UPI id already in UPI_DATA of this company and location is refused.
   for (const row of input.upiRows ?? []) {
     const upiId = text(row.upiId);

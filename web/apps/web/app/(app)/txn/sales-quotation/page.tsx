@@ -27,6 +27,7 @@ import {
   saleGridRowLabour,
 } from '../../../../lib/lineRecalc';
 import { billTotals, lineNet as lineNetAmount } from '@datacare/core';
+import { useSaleDiscountPct } from '../../../../lib/useSaleDiscountPct';
 import { todayLocal } from '../../../../lib/localDate';
 import { openDocument } from '../../../../lib/openDocument';
 
@@ -394,18 +395,20 @@ export default function SalesQuotationPage() {
       labour: r.labourAmount,
       other: r.otherAmount,
     });
-    return { fine: r.fineWt, metal: r.metalAmount, mk: r.netLabourAmount, net };
+    const labour = r.labourAmount;
+    return { fine: r.fineWt, metal: r.metalAmount, mk: r.netLabourAmount, labour, net };
   };
   const lineNet = lines.reduce((s, l) => s + calc(l).net, 0);
   const itemTotals = billTotals(
     {
-      lineNetTotal: lineNet,
-      discountAmount: n(discountAmount),
-      taxRatePct: n(taxRatePct),
-      interState,
+      ...{ lineNetTotal: lineNet, discountAmount: n(discountAmount), interState },
+      ...{ taxRatePct: n(taxRatePct), exactTaxable: true }, // TR_SALE.cs:18967
     },
     roundingPolicy,
   );
+  const labourTotal = lines.reduce((sum, l) => sum + calc(l).labour, 0);
+  const discountCells = { pct: discountPct, labourTotal, amount: discountAmount };
+  const pctDiscount = useSaleDiscountPct(discountCells, setDiscountAmount);
   const taxable = itemTotals.taxable;
   const taxPrev = itemTotals.tax;
   const ogAmt = (o: OgRow) => oldGoldRowAmount(o); // the writer's own valuation (G83)
@@ -490,6 +493,7 @@ export default function SalesQuotationPage() {
       setAcName(String(view.acName ?? ''));
       setTaxRatePct(str(view.taxRatePct) || '0');
       setDiscountAmount(str(view.discountAmount));
+      pctDiscount.loaded();
       setInterState(!!view.interState);
       setCashAmt(str(view.cashAmt));
       setCardAmt(str(view.cardAmt));
@@ -661,7 +665,7 @@ export default function SalesQuotationPage() {
         billNo: refNo || undefined,
         taxRatePct: Number(taxRatePct),
         interState,
-        discountAmount: discountAmount ? Number(discountAmount) : undefined,
+        discountAmount: discountAmount || n(discountPct) ? n(discountAmount) : undefined,
         discountPct: discountPct ? n(discountPct) : undefined,
         tcsCode: tcsCode || undefined,
         tdsCode: tdsCode || undefined,

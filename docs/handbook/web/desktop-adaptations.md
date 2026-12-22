@@ -692,8 +692,7 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Item row and L Type (U220, B205).** The row follows TR_PURC's mSG_PR in its Enter order (`TR_PURC.cs:6540-6970`):
   Item, Tag, Pcs, Gross, Oth Wt, Net Wt, Touch%, West %, Rate, L Type, L Rate, L Amt, Oth Amt; Fine and Amount are
   computed and are not stops. Typing Gross, Oth Wt, Bag Wt or Loss Wt sets Net Wt = Gross - (Oth + Bag + Loss)
-  (`:7245-7303`); the desktop also subtracts the stone weight (column 15), which the web row does not (the stone sub-grid
-  is a separate panel). A new row's L Type is CO_SET.LBR_TYPE, blank -> G (`:6506`; `MS_OPNCOMP.cs:733-735`), and L Amt
+  (`:7245-7303`). The stones of a line reach its Oth Wt and Oth Amt (`:5942-5960`). A new row's L Type is CO_SET.LBR_TYPE, blank -> G (`:6506`; `MS_OPNCOMP.cs:733-735`), and L Amt
   is Math.Round(basis x L Rate, 0) on G gross, N net + ghat, K (net + ghat) / 1000, P pieces (`:7449-7463`). The
   Hallmark Purchase, Purchase Quotation and Consignment Purchase screens still send the web's per-gram mode (N).
 - **Totals (U220).** The desktop's totals panel sits beside the grid; the web shows the same rows (Net Amt, Disc Amt, the
@@ -755,6 +754,24 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Web extras.** Inter-state shows what the supplier's GST type gives and cannot be typed; "+ Add line", the row's
   delete button and the "All columns" switch are web additions, and a row that is not saved (no item, or no weight and
   no amount, `:5090`) is named after the save, where the desktop leaves it out without a word.
+
+### Purchase entry figures (per-function ledger, Purchase)
+
+- **Figures while typing.** TR_PURC works a row out when a cell is left (LeaveCell, `TR_PURC.cs:7045-7400`). The web
+  runs the same calculation on every key, from the row as it stood when the cell was entered, so the end result is the
+  desktop's and the totals are live. The day's fine rates and the item's defaults come over the network; a first item
+  that answers after a rate was typed prices that rate again.
+- **A sold tag on an edited purchase.** TR_PURC does not look at the sale when it saves an edit (`:12390-13380`). The web
+  now saves the edit too, but the sold tag must keep its number, item, pieces and weights: the sale took exactly those
+  out of stock. Otherwise it is refused, naming the tag.
+- **Row without an item.** The desktop saves a row whose net weight plus net amount is not zero (`:12683`). The web asks
+  for the item of such a row instead of saving a line without one.
+- **TDS code without an account.** Purc_Ledr joins TAX_MAST for leg 15 (`Ac_Ledr.cs:436-438`) and posts nothing when the
+  code has no TAX_AC, which leaves the voucher unbalanced. The web refuses the save and names the code, as it does for TCS.
+- **Column Setup.** Hidden and renamed columns of COL_MAST `PURC_AC` (`:6266-6290`) apply to the main view. WthStk always
+  shows, because its default N keeps a line out of stock (B260). Hidden columns stay reachable under All columns.
+- **Narration in REMARK_DATA.** `Ac_Tax.Vch_Remark` runs after the commit (`:13280`); the web writes the row in the same
+  transaction as the voucher.
 
 ### Purchase tag grid (WP-T1G, G200)
 
@@ -2323,3 +2340,20 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **An old-year voucher changed after the carry.** On both sides the carried rows stay until Balance TrFr runs again. The web's
   Ledger Report and party balance read every year, so they follow the change at once; the balance on a voucher screen
   and Party Opening follow after the next Balance TrFr. The desktop's follow only then, everywhere.
+
+## Sales: cash party, credit notes, item type (WP-FX4)
+
+- **Cash party's Cash.** For the cash party (`00045`, on a web company `WALKIN`) Cash is `Round(Tot Amt - old metal - advance
+  - kasar - UPI, 0)`, written again over a typed one (`TR_SALE.cs:19125-19148`; `web/packages/core/src/saleBill.ts`
+  `walkInCashFigures`). The desktop leaves a cheque, card, scheme or credit-note amount in that figure, so a card payment
+  would be booked as cash too; the web takes them off. The linked URD purchase keeps its own desktop figure.
+- **Credit notes of a return book without a type.** The desktop help lists the returns of books whose `BOOK_TYPE` is the sale
+  book's (F for an estimate, `TR_SALE.cs:6529-6540`). The web's own Sales Return book `SRT` was provisioned without a type
+  while its Sales book is a T book, so a return book without a type offers its notes to every sale book. The server looks
+  each note up again under a lock and stores the key it found, never the request's
+  (`web/apps/api/src/modules/sales/saleCreditNotes.ts`).
+- **Credit-note rows saved with a blank year and book.** They count as used on the return of the same number and location of
+  the bill's own party; an edit of the bill writes the key. A row whose return is gone stays for no more than it held.
+- **Item type of the sale book.** The desktop checks it in the grid's cells only; the web checks it again in the save. A line
+  that comes from an order or an approval, or that the stored bill already has, is not checked, as the desktop fills those
+  rows without the cell's lookup.

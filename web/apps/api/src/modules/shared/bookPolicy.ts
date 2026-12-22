@@ -307,3 +307,18 @@ export async function purchaseBookPostsNothingTx(
   );
   return rows[0]?.unposted === true;
 }
+
+export async function optionalBookAccountTx(
+  tx: any,
+  scope: VoucherScope,
+  bookPolicy: BookPolicy,
+  slot: number,
+): Promise<string | null> {
+  try {
+    return await resolveBookAccountTx(tx, scope, bookPolicy, slot);
+  } catch (error) {
+    if (error instanceof BookPolicyValidationError && /is missing$/.test(error.message))
+      return null;
+    throw error;
+  }
+}
