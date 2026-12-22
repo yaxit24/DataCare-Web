@@ -320,9 +320,10 @@ export function wholesaleReceiveLine(
 
   const rateType = code(input.rateType);
   const rate = lineRate(input);
-  // An item amount typed over the row stands beside the rate worked back from it (col 21).
+  // An item amount typed on a row without a rate stands. A priced row is worked out again at the next cell
+  // (TR_WH_SALE.cs:6934-6951), from the rate the typed amount gave it (:6952-6972).
   const itemAmount =
-    input.itemAmount != null
+    input.itemAmount != null && (rate === 0 || fine + pcs === 0)
       ? format2(n(input.itemAmount))
       : itemAmountOf(rateType, pcs, fine, rate);
   const labourAmount = labourAmountOf(input, weights, settings);

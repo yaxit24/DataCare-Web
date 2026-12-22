@@ -371,9 +371,10 @@ describe('cells typed over the row (WHS-092, 102, 107, 113)', () => {
     expect(wholesaleRateFromAmount(55000, { ...row, rate: 0 }, 2)).toBe(0);
   });
 
-  it('a typed ItAmt stands on a received line too', () => {
-    expect(
-      wholesaleReceiveLine({ netWt: 10, touch: 92, rate: 5978.26, itemAmount: 55000 }, desktop),
-    ).toMatchObject({ fine: 9.2, itemAmount: 55000, netAmount: 55000 });
+  it('on a received line a typed ItAmt stands only without a rate (:6934-6972)', () => {
+    const row = { netWt: 10, touch: 92, itemAmount: 55000 };
+    expect(wholesaleReceiveLine(row, desktop)).toMatchObject({ fine: 9.2, netAmount: 55000 });
+    // with the rate worked back to 5978 the next cell gives Math.Round(9.2 × 5978) = 54998
+    expect(wholesaleReceiveLine({ ...row, rate: 5978 }, desktop).itemAmount).toBe(54998);
   });
 });

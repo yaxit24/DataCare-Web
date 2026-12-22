@@ -57,7 +57,7 @@ databaseDescribe('year-end carry-forward', () => {
   // of them.
 
   const wipe = async (): Promise<void> => {
-    for (const t of ['AC_DATA', 'CO_SET', 'AC_MAST']) {
+    for (const t of ['AC_DATA', 'CO_SET', 'AC_MAST', 'YEAR_MAST']) {
       await owner.$executeRawUnsafe(`DELETE FROM "${t}" WHERE tenant_id=$1`, TENANT);
     }
   };
@@ -119,6 +119,18 @@ databaseDescribe('year-end carry-forward', () => {
 
   beforeEach(async () => {
     await wipe();
+    // A close runs between two years of the company (YEAR_MAST), as Balance TrFr does.
+    for (const year of [FROM, TO])
+      await withTenant(owner, TENANT, (tx: any) =>
+        tx.$executeRawUnsafe(
+          `INSERT INTO "YEAR_MAST"(tenant_id,"CO_CODE","CO_YEAR","OP_DATE","CL_DATE") VALUES ($1,$2,$3,$4,$5::timestamp)`,
+          TENANT,
+          CO,
+          year,
+          `${year.slice(0, 4)}-04-01`,
+          `${year.slice(5)}-03-31`,
+        ),
+      );
   });
 
   it('carries each account forward as ΣDR − ΣCR, one leg per account', async () => {
@@ -138,11 +150,12 @@ databaseDescribe('year-end carry-forward', () => {
     // 5000 + 3000 − 1200 = 6800 debit.
     expect(Number(cust.dr)).toBeCloseTo(6800, 2);
     expect(Number(cust.cr)).toBe(0);
-    expect(cust.SIGN).toBe('D');
+    // SIGN is a metal movement on AC_DATA, blank on a money row (Ac_Ledr.cs:13-16 AcOp_Ledr writes '').
+    expect(cust.SIGN).toBe('');
     // A credit balance opens on the credit side, stated positively.
     expect(Number(sales.cr)).toBeCloseTo(6800, 2);
     expect(Number(sales.dr)).toBe(0);
-    expect(sales.SIGN).toBe('C');
+    expect(sales.SIGN).toBe('');
   });
 
   it('writes into the opening book 000 as VCH_TYPE ACOP, which is what makes it findable', async () => {
@@ -212,6 +225,8 @@ databaseDescribe('year-end carry-forward', () => {
     await yearEndClose(runtime, { scope, fromYear: FROM, toYear: TO } as any);
     const rows = await openingLegs();
     const gold = rows.find((r) => r.AC_CODE === 'GOLDAC')!;
+    // A fine row that is not '+' is a debit one (BtmSchm.cs:2786), and opens as '-' (Ac_Ledr.cs:19-20).
+    expect(gold.SIGN).toBe('-');
     const money = rows.find((r) => r.AC_CODE === 'CUST')!;
     expect(gold.IT_TYPE).toBe('G');
     expect(Number(gold.fine)).toBeCloseTo(12.345, 3);
