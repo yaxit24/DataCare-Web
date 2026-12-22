@@ -413,4 +413,143 @@ const DAY = `${startYear}-06-15`;
       await show('N');
     }
   });
+
+  /** B265: CO_SET.SL_ROW_CHANGE as stored (null: the column blank). */
+  const setRowChange = (value: string | null) =>
+    exec(
+      `UPDATE "CO_SET" SET "SL_ROW_CHANGE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+      tenantId,
+      value,
+    );
+  const rowChange = async () =>
+    ((await inject('GET', '/sales/entry-helps')).json() as { rowChange?: boolean }).rowChange;
+  const stockOut = (vchNo: string) =>
+    rows(
+      `SELECT btrim("TAG_NO"::text) tag,"ITM_SIGN" sign,"ITM_PCS"::float8 pcs,"ITM_GWT"::float8 gwt,"ITM_NWT"::float8 nwt
+         FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "SR_NO"`,
+      tenantId,
+      BOOK,
+      vchNo,
+    );
+
+  /**
+   * B265: with CO_SET.SL_ROW_CHANGE 'Y' a tag picked on the last row ends in a new row (TR_SALE.cs:12716-12733): the
+   * picked row is never walked and saves the tag's own values.
+   */
+  it('B265: a new company has SL_ROW_CHANGE N; only an exact Y skips the walk (MS_OPNCOMP.cs:673, :749-751)', async () => {
+    const [seeded] = await rows(
+      `SELECT "SL_ROW_CHANGE" v FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+      tenantId,
+    );
+    expect(seeded).toEqual({ v: 'N' });
+    try {
+      for (const [stored, skips] of [
+        ['N', false],
+        [null, false],
+        ['', false],
+        ['y', false],
+        ['Y', true],
+      ] as const) {
+        await setRowChange(stored);
+        expect(await rowChange(), `stored ${stored}`).toBe(skips);
+      }
+    } finally {
+      await setRowChange('N');
+    }
+  });
+
+  it('B265: with SL_ROW_CHANGE Y a tag row keeps its hidden cells; amounts, stock and ledger follow them', async () => {
+    await setRowChange('Y');
+    try {
+      const serial = await stockTag('ORG00017', 7, 0, d2Cells);
+      const vchNo = await sell([d2Line('ORG00017', serial)]);
+      // Fine (5 + 0.05) x (91.6 + 2) / 100 = 4.727; ItAmt 4.727 x 6000 = 28,362; labour 500; NET 28,862.
+      expect(await hiddenCells(vchNo)).toEqual([
+        {
+          tag: 'ORG00017',
+          tbl: '001',
+          style: 'RING',
+          bag: 0.2,
+          ghtpct: 1,
+          ghtwt: 0.05,
+          touch: 91.6,
+          west: 2,
+          fine: 4.727,
+          rw: 'F',
+          rate: 6000,
+          amt: 28362,
+          lamt: 500,
+          net: 28862,
+        },
+      ]);
+      expect(await stockOut(vchNo)).toEqual([
+        { tag: 'ORG00017', sign: '-', pcs: 1, gwt: 5, nwt: 5 },
+      ]);
+      const head = (await header(vchNo)) as { net: number; tax: number };
+      expect(head).toMatchObject({ net: 28862, tax: 865.86 });
+      expect((await ledger(vchNo)).SALES).toEqual({ dr: 0, cr: 28862 });
+    } finally {
+      await setRowChange('N');
+    }
+  });
+
+  it('B265: with Y a hidden Mrp stays and prices the row (TR_SALE.cs:11109-11165): ITM_MRP 25000, no rate, labour or other', async () => {
+    await setRowChange('Y');
+    try {
+      const serial = await stockTag('ORG00018', 8, 25000);
+      const vchNo = await sell([
+        tagLine('ORG00018', serial, 25000, { labourPct: 5, otherAmount: 300, rate: 6000 }),
+      ]);
+      expect(await detail(vchNo)).toEqual([
+        {
+          tag: 'ORG00018',
+          rate: 0,
+          amt: 0,
+          pct: 5,
+          lrate: 0,
+          ltype: 'G',
+          lamt: 0,
+          oth: 0,
+          mrp: 25000,
+          tot: 25000,
+          net: 25000,
+        },
+      ]);
+      expect(await header(vchNo)).toEqual({
+        net: 25000,
+        tax: 750,
+        cgst: 375,
+        sgst: 375,
+        tot: 25750,
+      });
+      const legs = await ledger(vchNo);
+      expect(legs.SALES).toEqual({ dr: 0, cr: 25000 });
+      expect(legs.CUST01).toEqual({ dr: 25750, cr: 0 });
+    } finally {
+      await setRowChange('N');
+    }
+  });
+
+  it('B265: with Y a line without a tag is still walked (the skip is in the tag cell only, TR_SALE.cs:12716-12733)', async () => {
+    await setRowChange('Y');
+    try {
+      const vchNo = await sell([
+        {
+          itCode: 'ORGM',
+          pcs: 1,
+          grossWt: 4,
+          netWt: 4,
+          touch: 91.6,
+          westPct: 2,
+          rate: 6000,
+          rateWith: 'F',
+        },
+      ]);
+      expect(await hiddenCells(vchNo)).toEqual([
+        expect.objectContaining({ tag: 'N', touch: 0, west: 0, fine: 4, amt: 24000 }),
+      ]);
+    } finally {
+      await setRowChange('N');
+    }
+  });
 });

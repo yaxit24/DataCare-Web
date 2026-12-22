@@ -12,9 +12,9 @@ export interface ContraLedgerRow {
 
 /**
  * B108: does this book get the money legs of Contra_Ledr? Its two INSERT ... SELECT statements join BOOK_DATA
- * `WHERE B.MAIN_BOOK = 'CONTRA' AND B.BOOK_INOUT = 'O'` (Ac_Ledr.cs:842, :844), so an inward Contra book (the
- * desktop's own default "Contra Entry 1" is 'I', MS_UPDATE.cs:19789) saves CONTRA_DATA, the day book and the remarks
- * and nothing else. SQL Server compares case-blind and ignores trailing blanks, hence the trim and upper-case.
+ * `WHERE B.MAIN_BOOK = 'CONTRA' AND B.BOOK_INOUT = 'O'` (Ac_Ledr.cs:842, :844), so an inward Contra book
+ * saves CONTRA_DATA, the day book and the remarks and nothing else. The installer's book in use, 017 Contra Entry, is
+ * 'O', and so is the web's CON (CON-066); 214 "Contra Entry 1" is 'I' but not in use (CUR_USE 'N', MS_UPDATE.cs:19237). SQL Server compares case-blind and ignores trailing blanks, hence the trim and upper-case.
  */
 export function contraPostsLedger(book: { mainBook: string; inout: string }): boolean {
   return book.mainBook.trim().toUpperCase() === 'CONTRA' && book.inout.trim().toUpperCase() === 'O';

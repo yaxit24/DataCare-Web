@@ -1,4 +1,10 @@
-import { hiddenColumnSet, saleLiteMrpRow, saleLiteWalkedBlanks } from '@datacare/core';
+import {
+  hiddenColumnSet,
+  saleKeepsHiddenMrp,
+  saleLiteMrpRow,
+  saleLiteWalkedBlanks,
+} from '@datacare/core';
+import { readRowChangeTx } from './saleRowChange.js';
 import type { SaleLineInput } from './sales.js';
 
 /**
@@ -84,8 +90,28 @@ export function walkLiteHiddenLine(
 }
 
 /**
+ * B265: a tag line under SL_ROW_CHANGE 'Y' (saleRowChange.ts) was never walked: it keeps the cells it came with, and a
+ * hidden Mrp prices it (`mrpPriced`, core `saleMrpRowTotals`) with ItRate, ItAmt, LbrRate, LbrAmt and OthAmt blank. The
+ * screen walks a tag picked again on an earlier row itself, so that line comes with its hidden cells already blank.
+ */
+function unwalkedTagLine(line: SaleLineInput, hidden: ReadonlySet<string>): SaleLineInput {
+  if (!saleKeepsHiddenMrp(hidden, true, line)) return line;
+  return {
+    ...line,
+    mrpPriced: true,
+    rate: 0,
+    metalAmount: 0,
+    otherAmount: 0,
+    labourType: 'fixed',
+    labourFixed: 0,
+    labourRate: undefined,
+  };
+}
+
+/**
  * Every line of a Sales save, walked as above against the company's Sales column setup: the other hidden cells first
- * (cols 7-20 come before Mrp, col 30), then the MRP. `edition` is the deployment's (APP_EDITION).
+ * (cols 7-20 come before Mrp, col 30), then the MRP. `edition` is the deployment's (APP_EDITION). Under SL_ROW_CHANGE 'Y'
+ * only the lines without a tag are walked (B265).
  */
 export async function walkLiteMrpLinesTx(
   tx: any,
@@ -95,5 +121,10 @@ export async function walkLiteMrpLinesTx(
 ): Promise<SaleLineInput[]> {
   if (!lines.length) return lines;
   const hidden = await readSalesHiddenColumnsTx(tx, scope.tenantId, scope.coCode);
-  return lines.map((line) => walkLiteMrpLine(walkLiteHiddenLine(line, hidden, edition), hidden));
+  const rowChange = await readRowChangeTx(tx, scope);
+  return lines.map((line) =>
+    rowChange && line.tagNo && line.tagNo.trim().toUpperCase() !== 'N'
+      ? unwalkedTagLine(line, hidden)
+      : walkLiteMrpLine(walkLiteHiddenLine(line, hidden, edition), hidden),
+  );
 }

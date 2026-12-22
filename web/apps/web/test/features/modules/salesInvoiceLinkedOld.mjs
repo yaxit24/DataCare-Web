@@ -501,7 +501,22 @@ export function salesInvoiceLinkedOldCases(h) {
             );
           }
           const before = await saleCount(ctx);
-          const refused = await h.save(page);
+          // The same user name may buy in company 02; that says nothing about this company.
+          await exec(
+            ctx,
+            `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+             VALUES ($1,'02','01',$2,'Purchase','Purchase Invoice','Y','Y','N','N')`,
+            USERS.clerk.user,
+          );
+          const refused = await h
+            .save(page)
+            .finally(() =>
+              exec(
+                ctx,
+                `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "CO_CODE"='02' AND "USER_NAME"=$2`,
+                USERS.clerk.user,
+              ),
+            );
           assert.equal(refused.status(), 403, await refused.text());
           const message = await page.locator('.msg.err').first().innerText();
           assert.equal(

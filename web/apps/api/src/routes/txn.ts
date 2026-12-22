@@ -107,6 +107,7 @@ import {
   journalVoucherHtml,
 } from '../modules/finance/contraVoucher.js';
 import { sendVoucherDocument, resolvePrintScope } from '../modules/documents/voucherPrint.js';
+import { joinDocumentCopies, requestedCopies } from '../modules/documents/documentCopies.js';
 import { karigarIssueData, karigarIssueHtml } from '../modules/manufacturing/karigarVoucher.js';
 import { financeVoucherData, financeVoucherHtml } from '../modules/finance/financeVoucher.js';
 import { cashBankBillHtml } from '../modules/documents/cashBankBill.js';
@@ -1076,6 +1077,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       try {
         await authorizeForm(prisma, {
           tenantId: s.tenantId,
+          coCode: s.coCode,
           lcCode: s.lcCode,
           principal,
           form,
@@ -2273,6 +2275,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
           try {
             await authorizeForm(prisma, {
               tenantId: s.tenantId,
+              coCode: s.coCode,
               lcCode: s.lcCode,
               principal,
               form: family === 'SALES ORDER' ? 'Sales/Sales Order' : 'Karigar/Tour Order',
@@ -4859,6 +4862,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         labelSkip: b.labelSkip,
         labelFile: b.labelFile,
         srNo: b.srNo,
+        printer: { x: b.printer?.x, y: b.printer?.y, dpi: b.printer?.dpi },
       });
       return reply.code(200).type('text/html; charset=utf-8').send(out.html);
     } catch (e: any) {
@@ -7264,23 +7268,23 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       filename: `journal-${scope.vchNo}`,
     });
   });
-  // G128 (Stage E): the contra voucher print; every grid leg and the voucher total (WP-31, G23). The layout of the
-  // desktop ContraBill.rpt is not read yet (study Open question 4).
+  // G128 (Stage E): the contra voucher print, ContraBill.rpt (contraVoucherHtml).
   app.get('/contra/:vchNo/print', auth, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;
     const q = req.query as any;
-    const copyLabel = standardDocumentCopy(q.copy, reply);
-    if (copyLabel === null) return reply;
+    const copies = requestedCopies(q, (raw) => standardDocumentCopy(raw, reply));
+    if (!copies) return reply;
     const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
     if (!scope) return reply;
     if (await documentRefusal(reply, () => getContra(prisma, scope, scope.vchNo))) return reply;
     const data = await contraVoucherData(prisma, scope);
     if (!data) return reply.code(404).send({ error: 'contra-not-found' });
-    const html = contraVoucherHtml(data.rows, {
-      company: data.company,
-      copy: copyLabel,
-      bookName: data.bookName,
-    });
+    // TR_CONTRA.cs:3070-3088: one copy per ticked box, each with its InVoiceType.
+    const html = joinDocumentCopies(
+      copies.map((copy) =>
+        contraVoucherHtml(data.rows, { company: data.company, copy, bookName: data.bookName }),
+      ),
+    );
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `contra-${scope.vchNo}`,
@@ -7931,12 +7935,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       }),
     );
   });
-  app.post('/year-end/preview', auth, async (req) =>
-    yearEndPreview(prisma, {
-      scope: scopeOf(req) as any,
-      fromYear: body(req).fromYear ?? sess(req).coYear,
-    }),
-  );
+  app.post('/year-end/preview', auth, async (req, reply) => {
+    const fromYear = body(req).fromYear ?? sess(req).coYear;
+    return run(reply, 200, () => yearEndPreview(prisma, { scope: scopeOf(req) as any, fromYear }));
+  });
   app.post('/year-end/close', auth, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
     const b = body(req);

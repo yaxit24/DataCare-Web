@@ -1,4 +1,5 @@
 import { USERS } from '../fixtures/catalogue.mjs';
+import { OWN_COMPANY_RIGHTS, ownCompanyRights } from './companyRights.mjs';
 import * as data from './stockReportData.mjs';
 import { dataCases } from './stockReportCases.mjs';
 import { moreCases } from './stockReportMoreCases.mjs';
@@ -26,7 +27,24 @@ import { stockReportNewYearCases } from './stockReportNewYear.mjs';
  * The data set is built by the first case that needs it and removed after the last case that runs.
  */
 
-const cases = [...dataCases, ...moreCases, ...focusCases];
+const rightsCase = {
+  id: 'stock-report.rights.own-company-rows',
+  group: 'T11',
+  kind: 'refusal',
+  source: OWN_COMPANY_RIGHTS,
+  applicable: true,
+  requiredEvidence: ['browser', 'expected', 'database'],
+  run: (ctx) =>
+    ownCompanyRights(ctx, {
+      login: data.at(USERS.printViewer.user),
+      lc: data.LC,
+      main: 'Report',
+      sub: 'Stock Report',
+      href: '/reports/stock-report',
+      probe: '/api/reports/stock-report/defaults',
+    }),
+};
+const cases = [...dataCases, ...moreCases, ...focusCases, rightsCase];
 // Every case signs in at the stock-report location, which must exist before the first sign-in.
 for (const c of cases) {
   const body = c.run;
@@ -65,6 +83,7 @@ export const stockReport = {
     'web/apps/web/app/(app)/reports/stock-report/StockGrids.tsx',
     'web/apps/web/app/(app)/reports/stock-report/types.ts',
     'web/apps/api/src/modules/reports/stockReport/index.ts',
+    'web/apps/api/src/modules/reports/stockReport/excel.ts',
     'web/apps/api/src/modules/reports/stockReport/parse.ts',
     'web/apps/api/src/modules/reports/stockReport/sql.ts',
     // G120: the InOut print's ItemLedger page (output.item-ledger-print reads its sections back).
@@ -72,6 +91,7 @@ export const stockReport = {
     'web/apps/api/src/modules/shared/carriedStock.ts',
     'web/apps/api/src/routes/stockReport.ts',
     'web/apps/web/test/features/modules/stockReport.mjs',
+    'web/apps/web/test/features/modules/companyRights.mjs',
     'web/apps/web/test/features/modules/stockReportData.mjs',
     'web/apps/web/test/features/modules/stockReportScreen.mjs',
     'web/apps/web/test/features/modules/stockReportCases.mjs',

@@ -88,6 +88,7 @@ if (only.has('static'))
       'node scripts/check-kernel-conformance.mjs',
       'pnpm docs:refs',
       'pnpm register:check',
+      'pnpm cutover:test',
       'node scripts/generate-edition-table.mjs --check',
       `cd "${repo}" && ${IS_WIN ? 'python' : 'python3'} docs/tools/docs_check.py`,
       `cd "${repo}" && ${IS_WIN ? 'python' : 'python3'} docs/master-parity-plan-2026-09-29/validate_plan.py`,

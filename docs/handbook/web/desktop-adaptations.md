@@ -721,16 +721,40 @@ double-clicked (`:4663-4666`), stays out of the web.
   only when the net amount changes, or when a tax row is picked (`:15226-15299`); typing only the discount keeps the
   tax, and a reopened voucher keeps its stored tax (`:12151`). The screen sends that Tax Amt and the writer saves it
   (core `billTotals` takes it as `taxAmount`; Sales never sends one). No difference.
-- **Tagged Purchase Rtn (B218).** The tag help lists tags in stock (`TR_KR_ISU.cs:3318-3330`); Purc Bill is optional, and
-  a tag returned without it is taken from stock. The pick fills the row from the tag's karigar columns, as the PURC
+- **Tagged Purchase Rtn (B218).** The tag help lists tags in stock (`TR_KR_ISU.cs:3318-3330`); Purc Bill is optional,
+  and a tag returned without it is taken from stock. The pick fills the row from the tag's karigar columns, as the PURC
   RETURN branch does (`:3398-3431`): Oth Wt, Net, Touch, West %, Fine, Oth Amt from KR_*, L Type from LBR_TYPE, L Rate
-  and L Amt from KR_LBR_RATE / KR_LBR_AMT, and the counter (`:3408`); the rate is left to the operator. L Type, L Amt and
-  Oth Amt are in the row's extra fields. The stock-out row copies the counter, stock date, labour rate, wastage,
-  design, size and ghat % of the line (Purc_Rtn_Stk, `Ac_Stock.cs:331`).
-- **Purchase Rtn card account (B42).** TR_KR_ISU keeps the card's own account in `PR_DATA.CARD_AC` (row 6 of the totals
-  grid, `:5082`), which Purc_Rtn_Ledr legs 18/19 and Purc_Rtn_Rojmel row 07 read (`Ac_Ledr.cs:540-542`,
-  `Ac_Rojmel.cs:785`). The web screen has one bank field for cheque and card, so the writer stores it as `CARD_AC` when
-  a card amount is typed (an API caller may send `cardAc`); the legs are then the desktop's.
+  and L Amt from KR_LBR_RATE / KR_LBR_AMT, and the counter (`:3408`); ItAmt is KR_COST or ITM_MRP when the tag has an
+  MRP, else ITM_AMT (`:3433-3446`), and the rate is left to the operator. The stock-out row copies the counter, stock
+  date, labour rate, wastage, design, size and ghat % of the line (Purc_Rtn_Stk, `Ac_Stock.cs:331`).
+- **Purchase Rtn card account (B42).** The totals panel has the card's own account, as row 6 of the totals grid
+  (`TR_KR_ISU.cs:5023`, `:6289-6305`), stored in `PR_DATA.CARD_AC`, which Purc_Rtn_Ledr legs 18/19 and Purc_Rtn_Rojmel
+  row 07 read. An API request that sends a card amount with only `bankAc` still stores that account as `CARD_AC`.
+
+### Purchase Rtn screen (PRT rows of `docs/parity/functions/purchase-return.md`)
+
+- **Row figures.** Each cell is worked out as it is typed by core `purchaseReturnRowTotal` (CommPassTotal,
+  `TR_KR_ISU.cs:3850-4075`), and the save stores the cells as they stand. The desktop also works a typed ItAmt or NetAmt
+  back when the cursor only walks through the cell; the web does it when the cell is typed, so walking a row never moves
+  a rounded rate.
+- **Rate type of a tag.** The desktop's tag carries its item's rate type (`TR_PURC.cs:10208`, `:13010`) and the return
+  prices by it (`TR_KR_ISU.cs:3462`). A tag of a web purchase holds the marker P or A of that writer instead, so for those
+  two letters the return takes the item's rate type.
+- **Refusals the desktop does not have (safer).** A return with no line is refused (PRT-141: the desktop saves nothing,
+  or empties a reopened voucher). A cheque or card amount without its account is refused (PRT-146: the desktop posts a
+  leg with a blank account). An item group without a purchase account is refused on every book (PRT-147: the desktop
+  drops the purchase leg on an A book). An edit is refused when the stored date is locked, not only the date on the
+  screen (PRT-212).
+- **Voucher number.** The server gives the number at the save; the double click that lets the desktop operator type an
+  own number for a new voucher (PRT-225, `:5629-5631`) is not offered, because two operators could take the same one.
+  When the number shown was taken meanwhile the screen says so with the desktop's text.
+- **Per-voucher edit right (PRT-235).** `USER_UPDATE` 'Y' on one voucher (`:4926`) is set only by an Enterprise screen;
+  the Lite web does not read it on a return.
+- **New account (PRT-009).** The desktop opens Account Master from the party help (`:5832-5850`); the web has a "New
+  account" link beside the supplier that opens Account Master in a new tab, so the bill being typed is kept.
+- **Web extras.** Inter-state shows what the supplier's GST type gives and cannot be typed; "+ Add line", the row's
+  delete button and the "All columns" switch are web additions, and a row that is not saved (no item, or no weight and
+  no amount, `:5090`) is named after the save, where the desktop leaves it out without a word.
 
 ### Purchase tag grid (WP-T1G, G200)
 
@@ -834,10 +858,22 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
 - **Ledger legs follow the book's direction.** `Contra_Ledr` inserts the AC_DATA legs of a Contra voucher only for a
   book that is `MAIN_BOOK` `CONTRA` with `BOOK_INOUT` `O` (`Ac_Ledr.cs:842`, `:844`), and the Fine Jv legs only for a
   `FINE JV` book with `I` (`:846`, `:848`); `Contra_Rojmel` (`Ac_Rojmel.cs:336-344`) and `Vch_Remark` have no such
-  condition. The web does the same on every save, edit and Data Refresh check. This is not an adaptation, it is
-  recorded because it surprises: the desktop's own default Contra book ("Contra Entry 1", `MS_UPDATE.cs:19789`) is
-  inward, and so is the web's seeded `CON`, so a Contra saved there reaches the day book and the print but not the
-  ledger until the book is set to Outword in Books.
+  condition. The web does the same on every save, edit and Data Refresh check. The installer's Contra book in use is
+  `017 Contra Entry`, `BOOK_INOUT` `O`, and the web's seeded `CON` is outward too, so a cash deposit into the bank moves
+  both balances. The inward `214 Contra Entry 1` is created not in use (`CUR_USE` `N`, `MS_UPDATE.cs:19237`). `CON` was
+  seeded inward until 22 Dec 2026: migration `20261222110000_contra_book_outward` turns that book outward and posts the
+  legs its saved vouchers never got. A balance already carried to a later year does not contain them; run Balance
+  Transfer again for such a year. An imported desktop book keeps its own direction.
+- **Row 1 side changed after rows exist.** The desktop leaves the later rows as they are until the totals fail on Save
+  (`TR_CONTRA.cs:1526-1545`); on Contra, as on Fine Jv, the web turns the later rows with it, so a balanced grid stays
+  balanced (CON-023).
+- **Unknown employee.** The desktop stores any typed employee code (`TR_CONTRA.cs:2803`); the web refuses a code that is
+  not in the Employee master (CON-046).
+- **Unused voucher number.** Enter on a number no voucher has goes on to the date as a new entry (`:2599-2602`). The server
+  numbers the save, so when the number is not the one shown the screen says the desktop's "Current Voucher No has been
+  changd New Voucher No is ..." (`:2713-2724`) with the saved line, not before it.
+- **After-save print.** The desktop opens the Print Menu after a save (`:2902`, `:3005`); the web shows the report in the page
+  at once, and Print opens the menu with Original, Duplicate and Triplicate (`:3070-3088`), printed as one document.
 - **F1 help.** The desktop's help window (`TR_CONTRA.cs:3135-3156`) is a panel under the form, as on every web voucher
   screen: one line per voucher, account and description with the summed CrFine and DrFine (CrAmt and DrAmt on Contra),
   Up and Down move between the lines and Load opens the voucher. Three differences, all deliberate:
@@ -1824,11 +1860,25 @@ for the same content in a web layout. What the web does and where it differs:
 - **Tag labels (G29).** Each of QrPrint10, BarPrint10, BarPrint13 and GhatTagPrnt places its objects at the
   positions, sizes and font sizes of its Detail section, one label per section on the file's A4 margins
   (`extraction_output/rpt_xml/<file>.xml`; `tagLabelLayouts.ts`), with each object's suppress condition. Crystal's
-  twips print as points (20 twips = 1 pt). The barcode is drawn as a Code 39 SVG filling the `{@TagNo}` box instead
-  of the "Free 3 of 9 Extended" font. BarPrint13's `Text1` is a literal holding the shop name of the client the file was
+  twips print as points (20 twips = 1 pt). Each file sorts its own labels as its `<SortFields>` say (TAG_NO; BarPrint13
+  SR_NO, then TAG_NO, so there its Lable Skip rows, numbered 1..n, stand between the tags as on the desktop), and a
+  label grows when the sub-report has more lines than fit (`EnableCanGrow`). BarPrint13's `Text1` is a literal holding the shop name of the client the file was
   made for (`BarPrint13.xml:380`, "SUVARN LAXMI JEW"); the web serves every company, so that slot prints the company's own
   name (`CO_MAST.CO_NAME`), like the shop-name field of the other three files. Acceptance on a physical label printer
   waits for K03.
+- **Tag label barcode, QR and long texts (G29, WP-P5).** The barcode is not the "Free 3 of 9 Extended" font (copyright
+  Matthew Welch; not shipped): its Code 39 bars are drawn, centred in the `{@TagNo}` box, on whole dots of a 203 or
+  300 dpi printer. The font at 17 pt has a module of 0.407 pt, 1.15 dots at 203 dpi, and bars that fall between dots did
+  not read back from a 203 dpi page. The QR keeps the desktop's error correction Q and 4-module quiet zone
+  (`UT_TAG_PRINT.cs:5165-5168`), also on whole dots. A text longer than its box is set smaller, down to 3.5 pt, instead
+  of cut, and the karigar code and shop name start after the tag number or QR they would print over; a text that fits
+  and is clear keeps the file's size and place. The file's margins are inside the page and the browser's are 0, so the
+  print dialog's margins, date and title cannot reach the labels.
+- **Label printer setup (web addition, WP-P5).** Tag Print has a closed "Label printer setup" below the desktop's
+  grid: a Test Label, a position adjustment in mm (default 0, the file's own position) and the printer's dpi, kept in
+  this browser and used by Tag Print, Tag Opening and Only Tag Entry. Reason: the desktop printed through the Windows
+  driver, where the shop set the offset and the driver knew the resolution; a browser gives a page neither. See
+  [label-printer-setup.md](label-printer-setup.md).
 - **Sale bill settlement and balances (G106).** The web sale bill is SalesBillA4Gst, the file TR_SALE prints for a T book
   (`web/apps/api/report-specs/SalesBillA4Gst.spec.json`, `extraction_output/rpt_xml/SalesBillA4Gst.xml`). Below the totals
   it has the footer sections Section25-34, each hidden when its own `SL_DATA` column is 0: Cash `@Cashamt`
@@ -2093,6 +2143,25 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   Counter and a shown RtWith kept. Two differences remain: the web Sales grid still shows its Touch% column (the desktop
   hides it; a typed touch is blanked on save), and the web SL_DETL has no FIX_WEST_PRC column, so col 16 (saved 0 on the
   desktop) is not stored.
+- **SL_ROW_CHANGE decides whether a tag row is walked (B265).** The hidden-cell blanking above (B248, B157) is the desktop's
+  Enter walk, and `CO_SET.SL_ROW_CHANGE` switches it off for a picked tag: the setting is read for the open company
+  (`MS_OPNCOMP.cs:673`), a blank one is 'N' (`:749-751`), and only an exact 'Y' counts. With 'Y' a tag picked on the grid's
+  last row ends in a new row with the cursor in its TagNo (`TR_SALE.cs:12716-12733`, `TR_WH_SALE.cs:11004-11021`), so the
+  picked row keeps every hidden cell of the tag (labour type, rate and amount, touch, ghat, Mrp). A tag picked on an earlier
+  row, and a row without a tag, are walked as with 'N'. The web screens do the same (`GET .../entry-helps` `rowChange`) and
+  the API leaves the tag lines of such a company as they come (`saleRowChange.ts`). A Sales row that keeps a hidden Mrp is
+  priced at it (Tot Amt = Mrp, no rate, item amount, labour or other amount, NextDm `:11109-11165`). Differences: the web grid
+  can hold spare blank rows, so a row with only blank rows below it counts as the last; and an API caller that sends a tag
+  line under 'Y' is taken as the last-row case. New companies have 'N', as the installer's.
+- **A used Sales Order is edited and deleted (B262, B264).** The desktop save (`TR_SALE_ORD.cs:8925-9650`) checks nothing, and
+  the delete (`:9663-9692`) refuses only a reserved tag that is already sold; neither reads TAG_SALE, TAG_GEN, DESIGN_ISU or
+  the sale's SL_ORD_ADJ `-` row. The web does the same: an edit keeps the flags and the `-` row, a delete leaves the `-` row
+  behind, and each writes its audit entry as before. The desktop sale edit writes back the order rows it loaded without
+  looking the order up (`TR_SALE.cs:14568-14590`, `:15506-15560`), so the web sale edit keeps the sale's own saved order row,
+  for no more than it held, when the order is gone. A line added to a saved order takes the previous row's OLD_SRNO + 1
+  (`TR_SALE_ORD.cs:5543-5550`). Tour Order keeps the web's refusal.
+- **Long tag numbers on labels are shrunk (U283).** A tag number too wide for the label's tag box is printed in a smaller
+  size so that all of it shows; the desktop's Crystal field has a fixed size and would clip it.
 - **Approval Isu tag rate from the rate master (B249).** `TR_APR_ISU.cs:5073-5111` prices a picked tag from RATE_MAST:
   the voucher date's row of the item's group, else the rate view loaded at login (`DC_Main.RtView`, `MS_OPNCOMP.cs:1373-1392`).
   The web reads both in `GET /tour/tag-rate` with the rate view as the business day's rows, as Sales' tag scan does; the
@@ -2180,3 +2249,53 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   grid that went stale while open cannot release a tag twice (`web/apps/api/src/modules/sales/orderCancelTags.ts`
   `orderTagsOfGridTx`). The desktop writes the grid cells as they stand (`TR_SL_ORD_ADJ.cs:3610-3652`). Only the TagNo cell
   is editable; the other cells follow the picked order line, as the help pick fills them (`:2000-2015`).
+
+## Rights per company and master columns (WP-SEC1)
+
+- **Form rights belong to one company.** The desktop writes every `USER_SET` row with the literal company `'01'`
+  (`MS_USER.cs:2012-2036`, `:2431`) and reads it by location and user name only (`MDI_FORM.cs:7041`). The web keeps every
+  company in one table, writes the session company and reads, replaces and checks rights within it
+  (`web/apps/api/src/modules/rbac/authorization.ts`, `formRights.ts`). Migration `20261222100000_user_rights_per_company`
+  gives each active login that has no rights of its own in its company a copy of the ones it was using there. Run the same
+  statement again after loading `USER_SET` rows from a desktop database: it adds only what is missing.
+- **Master saves name their own columns.** `POST`/`PUT /masters/:name` accept the master's keys, required columns and form
+  fields by their exact names and answer 400 `unknown-columns` to any other key. A CSV import leaves out the read-only
+  columns an export carries and says so.
+- **Stored credentials are write-only.** A master list answers `<COLUMN>_IS_SET` instead of an integration password or key;
+  a save with the box left blank keeps the stored one, a typed value replaces it.
+## Mac audit: Stock Report and Tag Stock lows (WP-A5, U150, U153)
+
+- **Stock Report G / I / P (U150, coordinator decision).** The desktop form previews every key (`KeyPreview`, NextDm
+  `RP_STOCK.cs:2797`, `:3942-3978`), so a G, I or P typed in a code box both lands in the box and runs Group, Item or
+  Product. The web runs them only when the focus is outside the text boxes and drop-downs, which take the letter. Up and
+  Down go to the summary grid from every control (`:3997-4000`) except a drop-down, where they choose the option.
+- **Stock Report Excel (U150).** The columns, the hidden ones included, the empty line, the serial numbers and the
+  captions are the desktop grid's (`:3232-3297`; `web/apps/api/src/modules/reports/stockReport/excel.ts`), downloaded as a
+  file instead of opened in Excel. Voucher number and date are text cells (dd/MM/yyyy), where Excel automation would
+  convert the text itself. A result with no row writes the captions only; on the desktop the captions are there only when
+  an earlier run on the same form left its columns.
+- **Tag Stock bottom bar (U153).** The desktop's seven buttons stand in its order (`RP_TAG.cs:2230-2335`); the web's own CSV
+  and Checks stand before them. Counter is not shown in Tag Summ, whose rows carry no tag and no counter for the
+  counter templates to group; the desktop leaves the button there.
+- **tag Wt Change (U153, coordinator decision: copy the desktop).** `BtnTagWtChange_Click` (`RP_TAG.cs:10188-10241`) prints
+  `TagWtChangSplit.rpt` over the `LBR_ISU_DETL` lines of the book `TAG WT CHANGE`. No Lite menu writes that book and the web
+  has no `LBR_ISU_DETL` table, so the web prints the page with its title, captions and GRAND TOTAL and no line, without a
+  query. The company heading is printed as on the other Tag Stock pages. It needs the Print right, as every web print does;
+  the desktop button tests none.
+
+## Year change (WP-P9)
+
+- **The desktop's year change is two menus.** Year Create restores a backup of the previous year's database and deletes
+  every dated row from it, so it carries no balance (`MS_YEAR.cs:1361-1397`, `DeleteOldYear_Data` `:1403`); Balance TrFr
+  then carries accounts of main group below `3` and the stock, orders and approvals still open (`BtmSchm.cs:2724-2812`).
+  Sales, purchase, income and expense accounts start the new year at zero.
+- **Year-End Close and `POST /years/carry-forward` are not in Lite.** No desktop edition has such a menu; `Ac_Final.cs`, whose
+  closing they read, runs only from Final Reports (Standard). `/utilities/year-end` is therefore classified Standard
+  (`docs/handbook/web-route-editions.json`), the carry-forward route has the same right, and Lite answers both with
+  `edition-unavailable`. Both take only the company's own years and only the year after the closing one.
+- **Fine sign of the carried legs.** The accounts Year-End Close adds (those Balance TrFr leaves out) are summed and written
+  like the desktop's opening legs (`Ac_Ledr.cs:9-28 AcOp_Ledr`): SIGN blank on money, `+` on credit fine, `-` on debit
+  fine, one row per metal and data type, dated the day before the year opens (`web/apps/api/src/modules/ops/yearEnd.ts`).
+- **An old-year voucher changed after the carry.** On both sides the carried rows stay until Balance TrFr runs again. The web's
+  Ledger Report and party balance read every year, so they follow the change at once; the balance on a voucher screen
+  and Party Opening follow after the next Balance TrFr. The desktop's follow only then, everywhere.

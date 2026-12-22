@@ -234,7 +234,7 @@ export const keyCases = [
       await loaded(first);
       await next.click();
       await loaded(second);
-      assert.equal(await label(page, 'Amount row 1').inputValue(), '22');
+      assert.equal(await label(page, 'Amount row 1').inputValue(), '22.00');
       // > on the last voucher goes to the new number, and again says "Last Record...".
       await next.click();
       await page.getByRole('button', { name: 'Save', exact: true }).waitFor();

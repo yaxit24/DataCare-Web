@@ -205,6 +205,34 @@ export interface SaleOrderConfirm {
   acName: string;
   ack?: readonly OrderAdvanceAck[];
   audit: OrderAdvanceAuditContext;
+  /** B264: the '-' rows this sale already had before the edit (savedSaleOrderRowsTx). */
+  saved?: readonly CheckedOrderRow[];
+}
+
+/**
+ * The sale's own '-' SL_ORD_ADJ rows, read before an edit replaces them. The desktop loads them into MSG_ORD and saves
+ * them back without looking the order up again (TR_SALE.cs:14568-14590, :15506-15560), so a sale whose order was
+ * deleted since (B262, B264) can still be saved.
+ */
+export async function savedSaleOrderRowsTx(
+  tx: any,
+  params: readonly unknown[],
+): Promise<CheckedOrderRow[]> {
+  const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT "ORD_NO","ORD_AMT","ORD_DBCD","ORD_YRCD","ORD_LC","ORD_AC_CODE","ORD_HD_VCH_NO" FROM "SL_ORD_ADJ"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6
+        AND "ORD_SIGN"='-' ORDER BY "SR_NO"`,
+    ...params,
+  );
+  return rows.map((r) => ({
+    ordNo: text(r.ORD_NO),
+    amount: num(r.ORD_AMT),
+    ordBook: text(r.ORD_DBCD),
+    ordYear: text(r.ORD_YRCD),
+    ordLc: text(r.ORD_LC),
+    ordAcCode: text(r.ORD_AC_CODE),
+    ordHdVchNo: text(r.ORD_HD_VCH_NO),
+  }));
 }
 
 /**
@@ -237,7 +265,20 @@ export async function checkSaleOrdersTx(
       text(row.ordBook) || 'SOR',
       text(row.ordYear),
     );
-    if (!order) throw fail(`sales order #${ordNo} not found`);
+    if (!order) {
+      // B264: the order is gone but this sale already used it: its own row is kept, never for more than it held.
+      const kept = confirm.saved?.find(
+        (o) =>
+          o.ordNo === ordNo &&
+          (!text(row.ordBook) || o.ordBook === text(row.ordBook)) &&
+          (!text(row.ordYear) || o.ordYear === text(row.ordYear)),
+      );
+      const amount = r2(row.amount == null ? (kept?.amount ?? 0) : num(row.amount));
+      if (!kept || amount > r2(kept.amount)) throw fail(`sales order #${ordNo} not found`);
+      left = r2(left - amount);
+      if (amount !== 0) out.push({ ...kept, amount });
+      continue;
+    }
     const amount = r2(
       row.amount == null ? Math.max(0, Math.min(order.openAmt, left)) : num(row.amount),
     );
@@ -514,10 +555,7 @@ export async function readSaleResidualsTx(tx: any, params: readonly unknown[]) {
     `SELECT * FROM "CRNT_DATA" WHERE ${where} ORDER BY "SR_NO"`,
     ...params,
   );
-  const ord: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT * FROM "SL_ORD_ADJ" WHERE ${where} AND "ORD_SIGN"='-' ORDER BY "SR_NO"`,
-    ...params,
-  );
+  const ord = await savedSaleOrderRowsTx(tx, params);
   // Rows the earlier web writer kept under book ORA (ORD_SIGN 'C', PAID_AMT, NEW_VCH_NO = this sale).
   const legacy: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `SELECT "ORD_NO","PAID_AMT" FROM "SL_ORD_ADJ"
@@ -547,15 +585,7 @@ export async function readSaleResidualsTx(tx: any, params: readonly unknown[]) {
       crntHdVchNo: text(r.CRNT_HD_VCH_NO),
     })),
     orders: [
-      ...ord.map((r) => ({
-        ordNo: text(r.ORD_NO),
-        amount: num(r.ORD_AMT),
-        ordBook: text(r.ORD_DBCD),
-        ordYear: text(r.ORD_YRCD),
-        ordLc: text(r.ORD_LC),
-        ordAcCode: text(r.ORD_AC_CODE),
-        ordHdVchNo: text(r.ORD_HD_VCH_NO),
-      })),
+      ...ord,
       ...legacy.map((r) => ({ ordNo: text(r.ORD_NO), amount: num(r.PAID_AMT) })),
     ] as SaleOrderRow[],
     idtl,

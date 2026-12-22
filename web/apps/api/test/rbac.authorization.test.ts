@@ -36,6 +36,7 @@ describe('per-form authorization', () => {
     await expect(
       authorizeForm(prisma, {
         tenantId: 't1',
+        coCode: '01',
         lcCode: '02',
         principal: user,
         form: 'Sales/Sales Invoice',
@@ -49,6 +50,7 @@ describe('per-form authorization', () => {
     await expect(
       authorizeForm(prisma, {
         tenantId: 't1',
+        coCode: '01',
         lcCode: '02',
         principal: admin,
         form: 'Utilities/Users & Rights',
@@ -64,6 +66,7 @@ describe('per-form authorization', () => {
     await expect(
       authorizeForm(prisma, {
         tenantId: 't1',
+        coCode: '01',
         lcCode: '02',
         principal: user,
         form: 'Sales/Sales Invoice',
@@ -73,6 +76,7 @@ describe('per-form authorization', () => {
     await expect(
       authorizeForm(prisma, {
         tenantId: 't1',
+        coCode: '01',
         lcCode: '02',
         principal: user,
         form: 'Sales/Sales Invoice',
@@ -84,6 +88,7 @@ describe('per-form authorization', () => {
     );
     expect(authCall?.[1]).toBe('02');
     expect(authCall?.[2]).toBe('USER1');
+    expect(authCall?.[3]).toBe('01');
     expect(authCall).toContain('SALES'); // desktop alias for canonical Sales Invoice
   });
 
@@ -92,6 +97,7 @@ describe('per-form authorization', () => {
     await expect(
       authorizeForm(prisma, {
         tenantId: 't1',
+        coCode: '01',
         lcCode: '01',
         principal: user,
         form: 'Utilities/Users & Rights',
@@ -116,7 +122,11 @@ it('session form actions honor desktop aliases, first row, view denial and non-Y
     { sm: 'Wholesale Sale', v: 'Y', d: 'Y', p: 'N' },
     { sm: 'Rate Cut', v: 'N', d: 'Y', p: 'Y' },
   ]);
-  const actions = await resolveFormActions(prisma, { tenantId: 't1', lcCode: '02' }, 'USER1');
+  const actions = await resolveFormActions(
+    prisma,
+    { tenantId: 't1', coCode: '01', lcCode: '02' },
+    'USER1',
+  );
   expect(actions['Sales/Wholesale Sale']).toEqual({ canDelete: false, canPrint: true });
   expect(actions['Cash / Bank/Rate Cut (price fixing)']).toEqual({
     canDelete: false,
@@ -125,5 +135,5 @@ it('session form actions honor desktop aliases, first row, view denial and non-Y
   const query = tx.$queryRawUnsafe.mock.calls.find((call) =>
     String(call[0]).includes('FROM "USER_SET"'),
   );
-  expect(query?.slice(1)).toEqual(['02', 'USER1']);
+  expect(query?.slice(1)).toEqual(['02', 'USER1', '01']);
 });

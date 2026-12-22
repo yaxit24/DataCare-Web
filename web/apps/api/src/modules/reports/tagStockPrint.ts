@@ -311,3 +311,45 @@ export function tagItmSummHtml(input: {
     body: body.join(''),
   });
 }
+
+/** @CoAdd of TagWtChangSplit.xml, which ends in the PIN code instead of the telephone number. */
+export const wtChangeCoAdd = (c: Record<string, string | null | undefined>): string =>
+  `${str(c.add1)} ${str(c.add2)} ${str(c.add3)} ${str(c.city)}-${str(c.pin)}`;
+
+/**
+ * "tag Wt Change" (BtnTagWtChange_Click, NextDm RP_TAG.cs:10188-10241, U153): TagWtChangSplit.rpt over the
+ * `LBR_ISU_DETL` lines of the book 'TAG WT CHANGE'. No Lite menu writes that book, so the desktop prints the page with no
+ * line; the web prints the same page. Captions by their place in rpt_xml/TagWtChangSplit.xml Section3 (the template itself
+ * names the new weights "OldGwt" and "Old  Nwt"); every group section needs a record, only the report footer does not.
+ */
+export function tagWtChangeHtml(input: {
+  company: string;
+  address: string;
+  fromDate: string;
+  toDate: string;
+}): string {
+  return crystalPage({
+    company: input.company,
+    address: input.address,
+    title: `Tag Weight Change Report From ${input.fromDate} To ${input.toDate}`,
+    template: 'TagWtChangSplit',
+    head: [
+      'VchType',
+      'VchNo',
+      'Date',
+      'Tag No',
+      'Item Name',
+      'OldGwt',
+      'Old  Nwt',
+      'OldGwt',
+      'Old  Nwt',
+      'NetDiff',
+    ],
+    numFrom: 5,
+    body: row(
+      'grand-total',
+      cell('GRAND TOTAL :', true, 5) + Array.from({ length: 5 }, () => cell('', true)).join(''),
+      'big',
+    ),
+  });
+}

@@ -1,5 +1,6 @@
 import { withTxBudget } from '../shared/txBudget.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
+import { readRowChangeTx } from './saleRowChange.js';
 import { readWhIsuHiddenColumnsTx } from './wholesaleHiddenCells.js';
 
 /**
@@ -26,6 +27,8 @@ export interface WholesaleEntryHelps {
    * the line, as the desktop's Enter path does (wholesaleHiddenCells.ts). Tour Sales is its own form: none.
    */
   issueHiddenColumns: string[];
+  /** B265: CO_SET.SL_ROW_CHANGE 'Y' (TR_WH_SALE.cs:11004-11021): a tag on the last issue row opens a new row, not walked. */
+  rowChange: boolean;
 }
 
 const text = (value: unknown): string => String(value ?? '').trim();
@@ -41,7 +44,11 @@ export function wholesaleEntryHelps(
       options.issueColumns === false
         ? []
         : [...(await readWhIsuHiddenColumnsTx(tx, scope.tenantId, scope.coCode))].sort();
-    return { employee: await entryEmployee(tx, scope, user, options), issueHiddenColumns };
+    return {
+      employee: await entryEmployee(tx, scope, user, options),
+      issueHiddenColumns,
+      rowChange: options.issueColumns !== false && (await readRowChangeTx(tx, scope)),
+    };
   });
 }
 

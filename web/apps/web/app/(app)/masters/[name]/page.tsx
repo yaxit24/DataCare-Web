@@ -41,6 +41,7 @@ interface FormField {
   entity?: string;
   fill?: { col: string; from: string }[];
   group?: string;
+  secret?: boolean;
 }
 interface Meta {
   table: string;
@@ -54,11 +55,14 @@ function FieldInput({
   f,
   value,
   disabled,
+  saved,
   setValues,
 }: {
   f: FormField;
   value: string;
   disabled?: boolean;
+  /** A credential is on file: the server never sends it, and a blank box keeps it. */
+  saved?: boolean;
   setValues: (patch: Record<string, string>) => void;
 }) {
   if (f.type === 'select') {
@@ -94,10 +98,23 @@ function FieldInput({
       />
     );
   }
+  if (f.secret) {
+    return (
+      <input
+        type="password"
+        autoComplete="new-password"
+        value={value}
+        disabled={disabled}
+        placeholder={saved ? 'Saved — leave blank to keep' : ''}
+        onChange={(e) => setValues({ [f.col]: e.target.value })}
+      />
+    );
+  }
   return (
     <input
       type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
-      value={value}
+      // A listed date is an ISO timestamp; the date box takes the day.
+      value={f.type === 'date' ? value.slice(0, 10) : value}
       disabled={disabled}
       onChange={(e) => setValues({ [f.col]: e.target.value })}
     />
@@ -295,7 +312,12 @@ export default function MasterPage() {
     e.preventDefault();
     if (!editing || !meta) return;
     setMsg(null);
-    const { tenant_id, row_id, ...payload } = editing; // never PUT the surrogate/tenant columns
+    // The form's own columns and the keys; the list also carries read-only columns the server refuses.
+    const own = new Set([
+      ...meta.keyColumns,
+      ...(meta.formFields?.length ? meta.formFields.map((f) => f.col) : meta.requiredColumns),
+    ]);
+    const payload = Object.fromEntries(Object.entries(editing).filter(([col]) => own.has(col)));
     try {
       await put(`/masters/${name}`, payload);
       setMsg({ kind: 'ok', text: 'Record updated' });
@@ -333,10 +355,11 @@ export default function MasterPage() {
         created: number;
         failed: number;
         errors: { row: number; error: string }[];
+        ignoredColumns?: string[];
       }>(`/masters/${name}/import`, { rows: rowsIn });
       setMsg({
         kind: r.failed ? 'err' : 'ok',
-        text: `Imported ${r.created}, failed ${r.failed}${r.errors?.length ? ` — e.g. row ${r.errors[0].row}: ${r.errors[0].error}` : ''}`,
+        text: `Imported ${r.created}, failed ${r.failed}${r.errors?.length ? ` — e.g. row ${r.errors[0].row}: ${r.errors[0].error}` : ''}${r.ignoredColumns?.length ? ` — read-only columns not imported: ${r.ignoredColumns.join(', ')}` : ''}`,
       });
       await load();
     } catch {
@@ -460,6 +483,7 @@ export default function MasterPage() {
                 <FieldInput
                   f={f}
                   value={String(editing[f.col] ?? '')}
+                  saved={editing[`${f.col}_IS_SET`] === true}
                   disabled={
                     meta.keyColumns.includes(f.col) || f.col === 'CO_CODE' || f.col === 'LC_CODE'
                   }

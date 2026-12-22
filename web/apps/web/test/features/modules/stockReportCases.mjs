@@ -508,6 +508,15 @@ export const dataCases = [
         assert.equal(await totalRow(page).count(), 1, 'the unfiltered grid has its Total row');
         await page.locator(FIELD.search).fill('RING');
         assert.equal(await count(), 1);
+        // NextDm RP_STOCK.cs:3813-3889: no serial number, no empty line, and the outward pair reads OutPcs / OutWt.
+        assert.equal((await cellsOf(gridRow(page, A)))[0], '');
+        assert.equal(await gridOf(page).locator('tr[data-blank]').count(), 0);
+        assert.deepEqual(
+          (await gridOf(page).locator('thead th').allInnerTexts())
+            .slice(8, 10)
+            .map((t) => t.trim()),
+          ['OutPcs', 'OutWt'],
+        );
         // The desktop binds the filtered view as it is (RP_STOCK.cs:3837-3905): no "Total :" row while searching.
         assert.equal(await totalRow(page).count(), 0);
         await page.locator(FIELD.search).fill('ZZZ');
@@ -567,6 +576,11 @@ export const dataCases = [
         await run(page);
         const total = totalRow(page);
         assert.equal(((await cellsOf(total))[1] ?? '').trim(), 'Total :');
+        // U150: an empty line stands over the total and both carry the next serial numbers (c8-stk-item-desk.png).
+        const blank = await cellsOf(gridOf(page).locator('tbody tr[data-blank]'));
+        assert.deepEqual(blank, ['4', ...Array(13).fill('')]);
+        assert.equal((await cellsOf(total))[0], '5');
+        assert.equal(await gridOf(page).locator('tbody tr').nth(3).getAttribute('data-blank'), '1');
         assertFig(await cellsOf(total), WORKED.ALL, 'total row');
         // The transfer in/out pair is hidden from the grid and summed in the totals: read it from the same run.
         const api = await data.snapshot(page);
@@ -1077,7 +1091,7 @@ export const dataCases = [
           again.push(await cellsOf(row));
         assert.deepEqual(again, first, 'pressing Item twice');
         assert.deepEqual(await read(), first, 'closing and reopening the screen');
-        assert.equal(first.length, 4, 'three rows and the Total row');
+        assert.equal(first.length, 5, 'three rows, the empty line and the Total row');
         return {
           observation:
             'three runs (twice on one screen, once after reopening) gave identical rows and totals',
@@ -1153,8 +1167,25 @@ export const dataCases = [
         await gridRow(page, 'ZR RING').waitFor();
         await page.keyboard.press('i');
         await gridRow(page, A).waitFor();
+        // The recorded adaptation (U150): a letter typed in a box or drop-down stays there; the tick box takes none.
+        const runs = [];
+        page.on('request', (r) => {
+          if (new URL(r.url()).pathname === '/api/reports/stock-report') runs.push(r.url());
+        });
+        await page.locator(FIELD.search).fill('');
+        await page.locator(FIELD.search).press('g');
+        await page.locator(FIELD.type).focus();
+        await page.keyboard.press('p');
+        await page.waitForTimeout(300);
+        assert.equal(await page.locator(FIELD.search).inputValue(), 'g');
+        assert.deepEqual(runs, [], 'typing ran nothing');
+        await page.locator(FIELD.type).selectOption('');
+        await page.getByLabel('Gross Wise Weight').focus();
+        await page.keyboard.press('g');
+        await gridRow(page, 'ZR GOLD ORNAMENTS').waitFor();
+        assert.equal(runs.length, 1);
         return {
-          observation: 'G, P, I ran Group, Product, Item',
+          observation: 'G, P, I ran Group, Product, Item; typed in a box they stay text',
           expected: { keys: ['g', 'p', 'i'] },
         };
       }),
@@ -1252,6 +1283,42 @@ export const dataCases = [
           observation: `Print with no run opened ${url.pathname}?dimension=item (ItemStkRpt, ${pdf.headers()['content-type']}); Excel downloaded ${download.suggestedFilename()} (${zip.length} bytes)`,
           expected: { print: 'ItemStkRpt', excel: 'empty sheet' },
           output: pdfBytes,
+        };
+      }),
+  ),
+  C(
+    'drill.zero-cells-blank',
+    'T05',
+    'read-only',
+    'U150: NextDm RP_STOCK.cs:5062-5112 DGV_VCH_CellFormatting blanks a zero in Pcs, GrWt, NetWt and Fine; :3156-3219 an empty numbered line, then "Total :" under Party Name',
+    async (ctx) =>
+      onData(ctx, async () => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openScreen(page);
+        await run(page);
+        // One movement answered with zero figures: the stored rows of the data set carry none.
+        await page.route('**/api/reports/stock-report/movements?*', async (route) => {
+          const response = await route.fetch();
+          const body = await response.json();
+          Object.assign(body.rows[0], { pcs: 0, fine: 0 });
+          body.totals.fine = 0;
+          await route.fulfill({ response, json: body });
+        });
+        const m = await drill(page, A, 'closing-pcs');
+        await page.unroute('**/api/reports/stock-report/movements?*');
+        assert.deepEqual([m.rows[0][M.pcs], m.rows[0][M.fine]], ['', '']);
+        assert.notEqual(m.rows[0][M.nwt], '');
+        const n = m.rows.length;
+        const last = movementsOf(page).locator('tbody tr');
+        assert.deepEqual(await cellsOf(last.nth(n)), [String(n + 1), ...Array(11).fill('')]);
+        const total = await cellsOf(last.nth(n + 1));
+        assert.deepEqual([total[0], total[1], total[2]], [String(n + 2), '', 'Total :']);
+        assert.equal(m.total[5], '', 'a zero total is blank as well');
+        await page.setViewportSize({ width: 1280, height: 720 });
+        return {
+          observation: `zero Pcs and Fine blank; line ${n + 1} empty, line ${n + 2} Total`,
+          expected: { blank: ['Pcs', 'Fine'] },
         };
       }),
   ),

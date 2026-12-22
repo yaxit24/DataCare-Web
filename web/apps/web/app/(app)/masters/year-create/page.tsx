@@ -13,7 +13,7 @@ import { switchSessionYear } from '../../../../lib/switchYear';
  *
  *  The closing date is the year's last day (MS_YEAR.cs:1035-1040 fills 01/04/yyyy – 31/03/yyyy+1), and every
  *  voucher is bounded by it, so this screen never clears or moves it. Period locking is Settings → lock
- *  date; year-end carry-forward is Utilities → Year-End Close.
+ *  date; the balances are carried by Company → Balance TrFr.
  *
  *  The form opens as the desktop's does (MS_YEAR_Load → CLEAR_DATA → BtnCancel_Click, MS_YEAR.cs:883, :917-919,
  *  :993-1055): the financial year that contains today with its dates, the Start Month box hidden unless the company

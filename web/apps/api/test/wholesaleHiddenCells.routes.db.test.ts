@@ -314,6 +314,113 @@ const DAY = `${startYear}-06-15`;
       expect((await saved(vchNo)).lines).toMatchObject([{ amt: 25000, mrp: 0, net: 25000 }]);
     });
 
+    /**
+     * B265: with CO_SET.SL_ROW_CHANGE 'Y' a tag picked on the last row ends in a new row (TR_WH_SALE.cs:11004-11021):
+     * the picked row is never walked and saves the tag's own values (the real R25 rows with LBR_TYPE N).
+     */
+    const setRowChange = (value: string | null) =>
+      exec(
+        `UPDATE "CO_SET" SET "SL_ROW_CHANGE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        tenantId,
+        value,
+      );
+    const labour = (vchNo: string) =>
+      rows(
+        `SELECT btrim(coalesce("LBR_TYPE",'')) ltype,"LBR_RATE"::float8 lrate,"LBR_AMT"::float8 lamt
+           FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+        tenantId,
+        vchNo,
+      );
+    const salesCredit = async (vchNo: string) =>
+      (
+        await rows(
+          `SELECT coalesce(sum("DR_AMT"),0)::float8 dr, coalesce(sum("CR_AMT"),0)::float8 cr FROM "AC_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2 AND btrim("AC_CODE")='WHCUST'`,
+          tenantId,
+          vchNo,
+        )
+      )[0];
+
+    it('B265: entry-helps says whether SL_ROW_CHANGE is Y; blank and N walk (MS_OPNCOMP.cs:749-751)', async () => {
+      const read = async () =>
+        ((await inject('GET', '/wholesale-sales/entry-helps')).json() as { rowChange?: boolean })
+          .rowChange;
+      try {
+        expect(await read()).toBe(false);
+        await setRowChange(null);
+        expect(await read()).toBe(false);
+        await setRowChange('Y');
+        expect(await read()).toBe(true);
+      } finally {
+        await setRowChange('N');
+      }
+    });
+
+    it('B265: N blanks the tag labour, Y keeps its type, rate and amount; bill, party ledger and stock follow', async () => {
+      const line = (tagNo: string) => ({ tagNo, touch: 92, rate: 6000 });
+      // Fine 5.5 x 92 / 100 = 5.060; ItAmt 30,360. The tag's labour: G, 100, 550.
+      await stockTag('ROW00001', 11);
+      const walked = await sell(line('ROW00001'));
+      expect(await labour(walked)).toEqual([{ ltype: '', lrate: 0, lamt: 0 }]);
+      expect((await saved(walked)).header).toMatchObject({ itm: 30360, lbr: 0, net: 30360 });
+      const walkedParty = (await salesCredit(walked)) as { dr: number; cr: number };
+      await setRowChange('Y');
+      try {
+        await stockTag('ROW00002', 12);
+        const kept = await sell(line('ROW00002'));
+        expect(await labour(kept)).toEqual([{ ltype: 'G', lrate: 100, lamt: 550 }]);
+        expect((await saved(kept)).header).toMatchObject({ itm: 30360, lbr: 550, net: 30910 });
+        const party = (await salesCredit(kept)) as { dr: number; cr: number };
+        // The party owes the 550 labour more (no bill tax).
+        expect(party.dr - party.cr - (walkedParty.dr - walkedParty.cr)).toBeCloseTo(550, 2);
+        expect(
+          await rows(
+            `SELECT btrim("TAG_NO") tag,"ITM_SIGN" sign,"ITM_GWT"::float8 gwt,"ITM_NWT"::float8 nwt
+               FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+            tenantId,
+            kept,
+          ),
+        ).toEqual([{ tag: 'ROW00002', sign: '-', gwt: 5.5, nwt: 5.5 }]);
+      } finally {
+        await setRowChange('N');
+      }
+    });
+
+    it('B265: with Y a hidden ghat and Mrp stay on the row (fine 5.161; ITM_MRP 25,000)', async () => {
+      await setRowChange('Y');
+      try {
+        await stockTag('ROW00003', 13, { ghtPct: 2, ghtWt: 0.11, touch: 92, fine: 5.161 });
+        const ghat = await sell({ tagNo: 'ROW00003', rate: 6000 });
+        expect((await saved(ghat)).lines).toMatchObject([
+          { ght: 0.11, fine: 5.161, amt: 30966, lamt: 550, net: 31516 },
+        ]);
+        await stockTag('ROW00004', 14, { mrp: 25000, othAmt: 300 });
+        const mrp = await sell({ tagNo: 'ROW00004', touch: 92, rate: 6000 });
+        expect((await saved(mrp)).lines).toMatchObject([
+          { amt: 25000, lamt: 0, oth: 0, mrp: 25000, net: 25000 },
+        ]);
+      } finally {
+        await setRowChange('N');
+      }
+    });
+
+    it('B265: with Y a loose row is still walked', async () => {
+      await setRowChange('Y');
+      try {
+        const vchNo = await sell({
+          itCode: 'LR916',
+          netWt: 5,
+          touch: 92,
+          rate: 6000,
+          lbrType: 'G',
+          lbrRate: 100,
+        });
+        expect(await labour(vchNo)).toEqual([{ ltype: '', lrate: 0, lamt: 0 }]);
+      } finally {
+        await setRowChange('N');
+      }
+    });
+
     afterAll(async () => {
       if (app) await app.close();
       if (owner) await wipe();

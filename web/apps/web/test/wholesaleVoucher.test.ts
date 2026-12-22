@@ -13,6 +13,7 @@ import {
   formatKasar,
   isActiveLine,
   lineFromTag,
+  pickedTagLine,
   lineWithItem,
   linePayload,
   previewVoucher,
@@ -912,5 +913,25 @@ describe('hidden Lite cells after the Enter walk (B148, TR_WH_SALE.cs:8423-8449 
     // Shown Mrp: the row is priced at it on every pass and Mrp is saved.
     expect(net(line)).toMatchObject({ itemAmount: 25000, netAmount: 25000 });
     expect(linePayload(line, 'issue')).toMatchObject({ mrp: 25000 });
+  });
+
+  it("B265: SL_ROW_CHANGE 'Y' keeps the tag's cells on the last row only (TR_WH_SALE.cs:11004-11021)", () => {
+    const pick = (extra: Record<string, unknown>, rowChange: boolean, last: boolean) =>
+      pickedTagLine(tag(extra), { hidden, rowChange, last }, lite);
+    // N: walked, whichever the row.
+    expect(pick({}, false, true)).toEqual(withoutHiddenCells(tag({}), hidden, lite));
+    // Y on the last row: LType G, 100/g on 5.5 g = 550; 30360 + 550 + 300.
+    const kept = pick({}, true, true);
+    expect(kept).toMatchObject({ lbrType: 'G', lbrRate: '100', lbrAmt: '550' });
+    expect(net(kept)).toMatchObject({ labourAmount: 550, netAmount: 31210 });
+    // Y on the last row with an Mrp: priced at it, and the Mrp is saved.
+    const priced = pick({ ITM_MRP: 25000 }, true, true);
+    expect(net(priced)).toMatchObject({ itemAmount: 25000, netAmount: 25000 });
+    expect(linePayload(priced, 'issue')).toMatchObject({ mrp: 25000 });
+    // Y on an earlier row: walked here, the hidden Mrp included, as the server walks no tag line then.
+    const earlier = pick({ ITM_MRP: 25000 }, true, false);
+    expect(earlier).toMatchObject({ mrp: '', lbrType: '', lbrRate: '', othAmt: '' });
+    expect(linePayload(earlier, 'issue')).toMatchObject({ itemAmount: 25000 });
+    expect(net(earlier)).toMatchObject({ itemAmount: 25000, labourAmount: 0, netAmount: 25000 });
   });
 });

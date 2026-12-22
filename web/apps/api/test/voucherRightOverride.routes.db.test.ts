@@ -174,8 +174,8 @@ const families: Family[] = [
     await wipe();
     await seedCompany(runtime, tenantId, '01');
     // B108: Contra_Ledr posts a Contra book's ledger legs only when BOOK_INOUT is 'O' (Ac_Ledr.cs:842, :844), and a user
-    // request reads its source voucher from AC_DATA (UT_USER_REQUEST); seedCompany's CON is inward, so the fixture
-    // makes it outward.
+    // request reads its source voucher from AC_DATA (UT_USER_REQUEST); the fixture states the outward
+    // book it needs.
     await exec(
       `UPDATE "BOOK_DATA" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"='CON'`,
       tenantId,

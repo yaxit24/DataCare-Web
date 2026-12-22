@@ -9,11 +9,16 @@ import {
   editPurchaseReturn,
   getPurchaseReturn,
 } from '../modules/purchase/purchaseReturnLifecycle.js';
+import { joinDocumentCopies, requestedCopies } from '../modules/documents/documentCopies.js';
 import { purchaseBillData, purchaseBillHtml } from '../modules/purchase/purchaseBill.js';
 import { resolvePrintScope, sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 import { prRtnBillData, prRtnBillHtml } from '../modules/documents/purchaseReturnBill.js';
 import { requiredVersion } from '../modules/vouchers/version.js';
-import { purchaseEntryHelps } from '../modules/purchase/purchaseBookRules.js';
+import {
+  purchaseReturnBills,
+  purchaseReturnEntryHelps,
+  purchaseReturnItemStock,
+} from '../modules/purchase/purchaseReturnHelps.js';
 
 /**
  * Purchase Return (TR_KR_ISU, PURC RETURN mode): create, read, update, delete and print. Moved out of routes/txn.ts
@@ -71,7 +76,17 @@ export function registerPurchaseReturnRoutes(
   // row's help by code (B113, TR_KR_ISU.cs:6396) and the narration box's F1 list (U14, TR_KR_ISU.cs:6043).
   app.get('/purchase-returns/entry-helps', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => purchaseEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
+    return run(reply, 200, () => purchaseReturnEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
+  });
+  app.get('/purchase-returns/purchase-bills', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => purchaseReturnBills(prisma, scopeOf(req)));
+  });
+  app.get('/purchase-returns/item-stock', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () =>
+      purchaseReturnItemStock(prisma, scopeOf(req), req.query as Record<string, unknown>),
+    );
   });
   app.get('/purchase-returns/:vchNo', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
@@ -82,8 +97,9 @@ export function registerPurchaseReturnRoutes(
   app.get('/purchase-returns/:vchNo/print', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;
     const q = req.query as any;
-    const copyLabel = standardDocumentCopy(q.copy, reply);
-    if (copyLabel === null) return reply;
+    // One document per ticked box of the print options, each with its caption (TR_KR_ISU.cs:5463-5481).
+    const copies = requestedCopies(q, (raw) => standardDocumentCopy(raw, reply));
+    if (!copies) return reply;
     const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
     if (!scope) return reply;
     try {
@@ -97,20 +113,26 @@ export function registerPurchaseReturnRoutes(
     // B133: a book whose type is not T prints PrRtnBill (TR_KR_ISU.cs:5466-5474, :5517-5533).
     const rtn = await prRtnBillData(prisma, scope);
     if (rtn && rtn.bookType !== 'T')
-      return sendVoucherDocument(reply, prRtnBillHtml(rtn, { copy: copyLabel ?? undefined }), {
-        format: q.format,
-        filename: `purchase-return-${scope.vchNo}`,
-      });
+      return sendVoucherDocument(
+        reply,
+        joinDocumentCopies(copies.map((copy) => prRtnBillHtml(rtn, { copy }))),
+        { format: q.format, filename: `purchase-return-${scope.vchNo}` },
+      );
     const data = await purchaseBillData(prisma, scope);
     if (!data) return reply.code(404).send({ error: 'purchase-return-not-found' });
-    const html = purchaseBillHtml(data.header, data.lines, {
-      company: data.company,
-      party: data.party,
-      copy: copyLabel,
-      title: 'Purchase Return',
-      partyCaption: 'Supplier',
-      footerText: 'Purchase return — goods and value returned to supplier.',
-    });
+    const html = joinDocumentCopies(
+      copies.map((copy) =>
+        purchaseBillHtml(data.header, data.lines, {
+          company: data.company,
+          party: data.party,
+          copy,
+          title: 'Purchase Return',
+          partyCaption: 'Supplier',
+          footerText: 'Purchase return — goods and value returned to supplier.',
+          returned: true,
+        }),
+      ),
+    );
     return sendVoucherDocument(reply, html, {
       format: q.format,
       filename: `purchase-return-${scope.vchNo}`,

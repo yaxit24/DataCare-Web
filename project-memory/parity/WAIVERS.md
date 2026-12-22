@@ -127,7 +127,7 @@ Desktop loads `THEME` into `MsCoTheme` at `MS_OPNCOMP.cs:662`; consumers such as
 
 ## SL_ROW_CHANGE — Sale-grid row navigation
 
-Desktop loads `SL_ROW_CHANGE` into `MsSlRowChange` at `MS_OPNCOMP.cs:673`; consumers such as `TR_SALE.cs:12720` only change which grid row receives focus after entry. No value, validation, or write changes. The web uses browser-native form/grid navigation; users lose this desktop focus preference.
+Desktop loads `SL_ROW_CHANGE` into `MsSlRowChange` at `MS_OPNCOMP.cs:673`; consumers such as `TR_SALE.cs:12720` add a grid row after a tag pick and move the cursor to it. Correction (B265, 22 Dec 2026): this does change saved values. The picked row is then not walked by Enter, so its hidden cells (COL_MAST `YES_NO` N) keep the tag's values instead of being blanked. Sales Invoice, Wh Sales, Rate Cut and Wh Quotation follow the setting; the waiver stands only for the other readers (Purchase Return `TR_KR_ISU.cs:3470`, and the Tour, Hallmark, VP and UAE sale forms).
 
 ## RATE_MAST_OPEN — Auto-open daily rate screen
 
