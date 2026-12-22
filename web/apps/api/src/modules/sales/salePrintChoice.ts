@@ -20,6 +20,7 @@ export interface SaleTemplate {
 const TEMPLATES: Record<string, SaleTemplate> = {
   salesbilla4: { template: 'tax-invoice', title: 'Tax Invoice' },
   salesbillgst: { template: 'tax-invoice', title: 'Tax Invoice' },
+  salesbilla4gst: { template: 'tax-invoice', title: 'Tax Invoice' },
   salebilla4gst: { template: 'tax-invoice', title: 'Tax Invoice' },
   rtlhuidprint: { template: 'huid', title: 'Tax Invoice (HUID)' },
   salesquotation: { template: 'quotation', title: 'Quotation' },

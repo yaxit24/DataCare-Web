@@ -118,6 +118,7 @@ databaseDescribe('B216: a new company has the desktop PRINT_MAST label and bill 
       files: ['', 'SalesBillA4Gst'],
       selected: 'SalesBillA4Gst',
       fromCompany: '01',
+      duplicate: false, // CO_SET.DUP_PRINT, the Duplicate tick of MS_PRINT
     });
   });
 

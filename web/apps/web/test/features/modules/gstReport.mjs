@@ -313,7 +313,9 @@ async function saleThroughScreen(ctx, page, party, { interState = false, tcsPct 
   await page.goto('/txn/sales');
   await salesScreen.openSales(page);
   await salesScreen.pickParty(page, party);
-  if (interState) await salesScreen.field(page, 'Inter-state').selectOption('y');
+  if (interState)
+    // The party's own type splits the tax (TR_SALE.cs:15109-15122): shown, not chosen.
+    assert.equal(await salesScreen.field(page, 'Inter-state').inputValue(), 'Yes (IGST)');
   await salesScreen.fillLine(page, 0, salesScreen.LINE_A);
   if (tcsPct) await salesScreen.field(page, 'TCS %').fill(tcsPct);
   const saved = await salesScreen.save(page);
@@ -1365,7 +1367,9 @@ export const gstReport = {
           await page.goto('/txn/sales');
           await salesScreen.openSales(page);
           await salesScreen.pickParty(page, party);
-          if (interState) await salesScreen.field(page, 'Inter-state').selectOption('y');
+          if (interState)
+            // The party's own type splits the tax (TR_SALE.cs:15109-15122): shown, not chosen.
+            assert.equal(await salesScreen.field(page, 'Inter-state').inputValue(), 'Yes (IGST)');
           await salesScreen.fillLine(page, 0, line);
           const saved = await salesScreen.save(page);
           assert.equal(saved.status(), 201, await saved.text());
@@ -1453,7 +1457,9 @@ export const gstReport = {
             await page.goto('/txn/sales');
             await salesScreen.openSales(page);
             await salesScreen.pickParty(page, party);
-            if (interState) await salesScreen.field(page, 'Inter-state').selectOption('y');
+            if (interState)
+              // The party's own type splits the tax (TR_SALE.cs:15109-15122): shown, not chosen.
+              assert.equal(await salesScreen.field(page, 'Inter-state').inputValue(), 'Yes (IGST)');
             await salesScreen.fillLine(page, 0, line);
             const saved = await salesScreen.save(page);
             assert.equal(saved.status(), 201, await saved.text());
