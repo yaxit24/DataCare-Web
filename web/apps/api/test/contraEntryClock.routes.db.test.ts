@@ -145,7 +145,7 @@ const secondsOf = (clock: string) => {
     runtime = new PrismaClient();
     await wipe();
     await seedCompany(runtime, tenantId, '01');
-    // The seeded CON is inward and posts no ledger leg (B108); this suite reads the legs, so it runs on an outward book.
+    // This suite reads the legs, so it states the outward book it needs (B108; the seeded CON is outward, CON-066).
     await exec(
       `UPDATE "BOOK_DATA" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
       tenantId,

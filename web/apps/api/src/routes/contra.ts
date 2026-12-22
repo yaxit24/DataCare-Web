@@ -1,6 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { VoucherScope } from '../modules/vouchers/numbering.js';
-import { deleteContra, editContra, getContra, postContra } from '../modules/finance/contra.js';
+import {
+  contraEntryHelps,
+  deleteContra,
+  editContra,
+  getContra,
+  postContra,
+} from '../modules/finance/contra.js';
 import { contraF1List } from '../modules/finance/contraList.js';
 import {
   ENTRY_CLOCK_PATTERN,
@@ -85,6 +91,11 @@ export function registerContraRoutes(app: FastifyInstance, h: ContraRouteHelpers
   app.get('/contra/clock', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, async () => entryClock());
+  });
+  // The Employee box of a blank form (TR_CONTRA.cs:2388-2391).
+  app.get('/contra/entry-helps', auth, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    return run(reply, 200, () => contraEntryHelps(prisma, scopeOf(req), mainUserOf(req)));
   });
   // TR_CONTRA.BtnF1_Click (TR_CONTRA.cs:3140-3146): the registered literal path must come before /contra/:vchNo.
   app.get('/contra/list', auth, async (req, reply) => {

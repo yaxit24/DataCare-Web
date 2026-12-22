@@ -12,6 +12,8 @@ import {
   nextHiddenVoucherNoTx,
   persistedVoucherHeaderTx,
 } from '../vouchers/lifecycle.js';
+import { insertDesktopDeleteAuditTx } from '../finance/lifecycle.js';
+import { deleteFactsTx } from '../finance/cashBankLock.js';
 import { restoreTagTx } from '../stock/stock.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import { assertPeriodOpen, reverseVoucherTx } from '../posting/posting.js';
@@ -62,6 +64,8 @@ export async function getPurchaseReturn(
   const complete = completeScope(scope);
   const voucherNo = formatVoucherNo(requestedVoucherNo);
   let version = '';
+  let facts = { lockDate: '', userDelete: false };
+  let head: Record<string, unknown> = {};
   const extras: Array<Record<string, unknown>> = await withTxBudget(
     prisma,
     scope.tenantId,
@@ -69,10 +73,20 @@ export async function getPurchaseReturn(
     async (tx: any) => {
       await resolveBookPolicyTx(tx, scope, 'PURCHASE RETURN');
       version = await returnVersionTx(tx, complete, voucherNo);
+      const headers: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+        `SELECT "DISC_PRC","CHQ_NO","BANK_NAME","ADD1","ADD2","ADD3","CITY","MOBILE",
+                "CARD_AC","BANK_AC","USER_DELETE",to_char("VCH_TIME",'HH24:MI:SS') AS vch_clock
+           FROM "PR_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
+            AND "CO_BOOK"=$5 AND "VCH_NO"=$6`,
+        ...voucherParams(complete, voucherNo),
+      );
+      head = headers[0] ?? {};
+      facts = await deleteFactsTx(tx, complete, headers);
       return tx.$queryRawUnsafe(
         `SELECT "SR_NO","IT_TYPE","LOT_NO","ITM_LOT","WITH_STOCK","ITM_LOSS_WT","ITM_GHT_PRC",
                 "ITM_LESS_TCH","CONV_RATE","CONV_PRC","COMM_AMT","FINE_CUT_PCS","FINE_CUT_GWT",
-                "FINE_CUT_NWT","FINE_CUT_FINE","RATE_TYPE","URD_RATE_TYPE","PR_CODE"
+                "FINE_CUT_NWT","FINE_CUT_FINE","RATE_TYPE","URD_RATE_TYPE","PR_CODE",
+                "LBR_TYPE","DESIGN_IMG_ID"
            FROM "PR_DETL"
           WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
             AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
@@ -85,8 +99,13 @@ export async function getPurchaseReturn(
   const lines = (view.lines as Array<Record<string, unknown>>).map((line) => {
     const row = extraBySrNo.get(num(line.srNo));
     if (!row) return line;
+    // The stored L Type and L Rate as they are (:4805-4806): G, K and a blank type have no name in the shared view's
+    // labour modes, and its flat `labourFixed` would stand in for the stored amount (PRT-205, PRT-207).
+    const { labourFixed: _labourFixed, ...shared } = line;
     return {
-      ...line,
+      ...shared,
+      labourType: text(row.LBR_TYPE),
+      designImgId: text(row.DESIGN_IMG_ID),
       metal: text(row.IT_TYPE),
       lotNo: text(row.LOT_NO),
       itmLot: text(row.ITM_LOT),
@@ -110,6 +129,20 @@ export async function getPurchaseReturn(
     ...view,
     lines,
     version,
+    // The totals grid and the walk-in panel as stored (DISPLAY_DATA, :4663-4752), and what the delete asks about.
+    discountPct: num(head.DISC_PRC),
+    roundOff: num(view.roundOffAmount),
+    chequeNo: text(head.CHQ_NO),
+    bankName: text(head.BANK_NAME),
+    bankAc: text(head.BANK_AC),
+    cardAc: text(head.CARD_AC),
+    add1: text(head.ADD1),
+    add2: text(head.ADD2),
+    add3: text(head.ADD3),
+    city: text(head.CITY),
+    mobile: text(head.MOBILE),
+    vchTime: text(head.vch_clock),
+    ...facts,
     origVchNo: view.saleBillNo,
     origBook: view.saleBillBook,
     origYear: view.saleBillYear,
@@ -271,8 +304,8 @@ export async function deletePurchaseReturn(
   const key = purchaseReturnKey(scope, Number(input.vchNo));
   return withTxBudget(prisma, tenantId, 'voucher', async (tx: any) => {
     const bookPolicy = await resolveBookPolicyTx(tx, scope, 'PURCHASE RETURN');
-    const headers: Array<{ HD_VCH_NO: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT "HD_VCH_NO" FROM "PR_DATA"
+    const headers: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT "VCH_NO","VCH_DATE","VCH_TIME","HD_VCH_NO","MAIN_USER","AC_CODE","AC_NAME" FROM "PR_DATA"
         WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
           AND "CO_BOOK"=$5 AND "VCH_NO"=$6 FOR UPDATE`,
       ...voucherParams(scope, key.VCH_NO),
@@ -290,20 +323,42 @@ export async function deletePurchaseReturn(
       input.expectedVersion,
     );
     const tagStockOnly = await tagStockOnlyReturnTagsTx(tx, scope, key.VCH_NO);
+    // One DELETE_DATA row for each voucher line, with its value, net weight, item and tag (:5315).
+    const details: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT "SR_NO","NET_AMT","ITM_NWT","IT_TYPE","IT_CODE","TAG_NO" FROM "PR_DETL"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
+          AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
+      ...voucherParams(scope, key.VCH_NO),
+    );
     await reverseVoucherTx(tx, tenantId, {
       // Every table uses the complete voucher key. PR_IDTL is included although the return writer never
       // fills it, because the desktop delete removes it too (TR_KR_ISU.cs:5385).
       tables: [...PURCHASE_RETURN_WRITE_TABLES],
       key,
-      deleteLog: {
-        table: 'DELETE_DATA',
-        row: {
-          ...key,
-          VCH_TYPE: bookPolicy.vchType,
-          BOOK_NAME: bookPolicy.bookName,
-          DELETE_USER: input.deleteUser ?? 'system',
-        },
+    });
+    const books: Array<{ name: unknown }> = await tx.$queryRawUnsafe(
+      `SELECT "BOOK_NAME" AS name FROM "BOOK_DATA"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 ORDER BY row_id LIMIT 1`,
+      tenantId,
+      scope.coCode,
+      scope.lcCode,
+      scope.coBook,
+    );
+    await insertDesktopDeleteAuditTx(tx, {
+      scope,
+      configuredBook: {
+        name: text(books[0]?.name) || bookPolicy.bookName,
+        shortName: bookPolicy.vchType,
       },
+      header: headers[0]!,
+      deleteUser: input.deleteUser,
+      rows: details.map((d) => ({
+        srNo: num(d.SR_NO),
+        valueDr: num(d.NET_AMT),
+        fineType: text(d.IT_TYPE),
+        fineCr: num(d.ITM_NWT),
+        description: `ItCode / ${text(d.IT_CODE)}   TagNo / ${text(d.TAG_NO)}`,
+      })),
     });
     const hiddenVoucherNo = text(headers[0]?.HD_VCH_NO);
     if (hiddenVoucherNo) {

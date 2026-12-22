@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { fillReturnLine, returnCell, returnGrid } from './features/modules/returnGrid.mjs';
 
 /**
  * N34 / G47 real-browser journey: Purchase Return create, refusal, print, reopen, unchanged save, edit, report and
@@ -85,20 +86,13 @@ export async function cleanupPurchaseReturn(sql) {
   await sql(`DELETE FROM "TAX_MAST" WHERE tenant_id=$1 AND "TAX_CODE"=$2`, TAX_CODE);
 }
 
-const itemGrid = (page) =>
-  page
-    .locator('.panel', { has: page.getByRole('heading', { name: 'Returned Items', exact: true }) })
-    .locator('table.grid');
-const gridCell = (page, row, column) =>
-  itemGrid(page).locator('tbody tr').nth(row).locator('td').nth(column);
-const gridInput = (page, row, column) => gridCell(page, row, column).locator('input').first();
-
-async function waitForText(locator, expected) {
+const cell = returnCell;
+async function waitForValue(locator, expected) {
   for (let attempt = 0; attempt < 50; attempt++) {
-    if ((await locator.textContent())?.trim() === expected) return;
+    if ((await locator.inputValue()) === expected) return;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  assert.equal((await locator.textContent())?.trim(), expected);
+  assert.equal(await locator.inputValue(), expected);
 }
 
 async function pickAccount(page, label, code) {
@@ -164,45 +158,49 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
 
   await page.getByLabel('Voucher date', { exact: true }).fill('2024-06-15');
   await pickAccount(page, 'Supplier account', 'PRSUPP');
-  // Grid columns: 0 item, 2 pcs, 3 gross, 4 net, 5 touch, 6 rate, 7 making, 8 fine, 9 amount, 10 remove.
   // A new line starts with no item, as the desktop grid does (the old 'GOLD' demo default is gone).
-  assert.equal(await gridInput(page, 0, 0).inputValue(), '', 'a new return line starts empty');
-  await gridInput(page, 0, 0).fill('GOLD');
-  await gridInput(page, 0, 3).fill('5');
-  await gridInput(page, 0, 4).fill('5');
-  await gridInput(page, 0, 5).fill('80');
-  await gridInput(page, 0, 6).fill('1500');
-  await gridInput(page, 0, 7).fill('40');
-  // G96: Enter from the last editable cell skips the computed Fine and Amount cells and the remove button,
-  // and adds a line with the cursor in its item cell. Ctrl+D removes it again.
-  const returnedRows = () => {
-    const panel = [...document.querySelectorAll('.panel')].find((p) =>
-      [...p.querySelectorAll('h1,h2,h3')].some((h) => h.textContent?.trim() === 'Returned Items'),
-    );
-    return panel ? [...panel.querySelectorAll('table.grid tbody tr')] : [];
+  assert.equal(await cell(page, 0, 'ItCode').inputValue(), '', 'a new return line starts empty');
+  await fillReturnLine(page, 0, {
+    item: 'GOLD',
+    gross: '5',
+    net: '5',
+    touch: '80',
+    rate: '1500',
+    making: '40',
+  });
+  // G96: Enter from the last cell adds a line with the cursor in its TagNo cell. Ctrl+D asks, then empties the row where
+  // it stands (TR_KR_ISU.cs:3248-3262); an empty row is not saved.
+  await returnGrid(page).locator('tbody tr').first().locator('input').last().press('Enter');
+  await page.waitForFunction(
+    () => document.activeElement?.getAttribute('aria-label') === 'TagNo line 2',
+  );
+  const questions = [];
+  const answer = (dialog) => {
+    questions.push(dialog.message());
+    void dialog.accept();
   };
-  await gridInput(page, 0, 7).press('Enter');
-  await page.waitForFunction(`(${returnedRows})().length === 2 &&
-    (${returnedRows})()[1].querySelector('td').contains(document.activeElement)`);
+  page.on('dialog', answer);
   await page.keyboard.press('Control+d');
-  await page.waitForFunction(`(${returnedRows})().length === 1`);
+  await page.getByText('Record is Deleted....', { exact: true }).waitFor();
+  page.off('dialog', answer);
+  assert.deepEqual(questions, ['This Row Record will Removed permantley ?']);
   // fine 5 x 80 / 100 = 4, metal 4 x 1500 = 6000, labour 5 x 40 = 200 -> 6200; 3% GST 186 -> 6386.
-  await waitForText(gridCell(page, 0, 8), '4');
-  await waitForText(gridCell(page, 0, 9), '6,200');
+  await waitForValue(cell(page, 0, 'Fine'), '4.000');
+  await waitForValue(cell(page, 0, 'NetAmt'), '6200.00');
   // The tax row is proposed only from TAX_MAST code '10' on a 'T' book (TR_KR_ISU.cs:4563-4577); this company's GST
   // master is P3, so the row opens blank (total 6,200) and the operator picks the tax, as on the desktop.
-  await page.getByText('Total ₹6,200', { exact: true }).waitFor();
+  await page
+    .getByTestId('purchase-return-total')
+    .and(page.getByText('6200.00', { exact: true }))
+    .waitFor();
   await page.getByLabel('Tax code', { exact: true }).selectOption(TAX_CODE);
-  await page.getByText('Total ₹6,386', { exact: true }).waitFor();
+  await page
+    .getByTestId('purchase-return-total')
+    .and(page.getByText('6386.00', { exact: true }))
+    .waitFor();
 
-  // Refusal: the desktop return has no UPI tender and PR_DATA no UPI column.
-  const upi = page.locator('.field', { hasText: 'UPI Amt' }).locator('input');
-  await upi.fill('100');
-  const refused = await saveAndWait(page, 'Save', 'POST');
-  assert.equal(refused.status(), 400);
-  await page.getByText('a purchase return has no UPI tender', { exact: false }).waitFor();
-  assert.deepEqual(await voucherRows(), [], 'a refused return writes nothing');
-  await upi.fill('');
+  // The desktop return has no UPI tender (:5991-6102) and PR_DATA no UPI column, so the panel has no such box.
+  assert.equal(await page.locator('form').getByText('UPI').count(), 0);
 
   await checkpoint('purchase-return-before-save', page);
   const created = await saveAndWait(page, 'Save', 'POST');
@@ -266,8 +264,8 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   await page.getByTestId('purchase-return-loaded').getByText('Loaded #00001').waitFor();
   assert.equal(await page.getByLabel('Supplier account', { exact: true }).inputValue(), 'PRSUPP');
   assert.equal(await page.getByLabel('Voucher date', { exact: true }).inputValue(), '15/06/2024');
-  assert.equal(await gridInput(page, 0, 4).inputValue(), '5');
-  assert.equal(await gridInput(page, 0, 7).inputValue(), '40');
+  assert.equal(await cell(page, 0, 'NetWt').inputValue(), '5.000');
+  assert.equal(await cell(page, 0, 'LRate').inputValue(), '40.00');
   const beforeUnchanged = await voucherRows();
   const unchanged = await saveAndWait(page, 'Update #00001', 'PUT');
   assert.equal(unchanged.status(), 200, await unchanged.text());
@@ -282,46 +280,51 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   await page.getByRole('button', { name: 'Load', exact: true }).first().click();
   await page.getByTestId('purchase-return-loaded').getByText('Loaded #00001').waitFor();
 
-  // Edit: a new weight re-derives fine, metal and labour; identity and creator stay.
-  await gridInput(page, 0, 3).fill('10');
-  await gridInput(page, 0, 4).fill('10');
-  // fine 10 x 80 / 100 = 8, metal 8 x 1500 = 12000, labour 10 x 40 = 400 -> 12400; GST 372 -> 12772.
-  await waitForText(gridCell(page, 0, 8), '8');
-  await waitForText(gridCell(page, 0, 9), '12,400');
-  await page.getByText('Total ₹12,772', { exact: true }).waitFor();
+  // Edit: a new gross moves net, fine and labour; the item amount waits for the rate (TR_KR_ISU.cs:3943-3960).
+  await cell(page, 0, 'GrWt').fill('10');
+  await waitForValue(cell(page, 0, 'NetWt'), '10.000');
+  assert.equal(await cell(page, 0, 'ItAmt').inputValue(), '6000.00');
+  await cell(page, 0, 'Rate').fill('1600');
+  // fine 10 x 80 / 100 = 8, metal 8 x 1600 = 12800, labour 10 x 40 = 400 -> 13200; GST 396 -> 13596.
+  await waitForValue(cell(page, 0, 'Fine'), '8.000');
+  await waitForValue(cell(page, 0, 'NetAmt'), '13200.00');
+  await page
+    .getByTestId('purchase-return-total')
+    .and(page.getByText('13596.00', { exact: true }))
+    .waitFor();
   await checkpoint('purchase-return-edited', page);
   const edited = await saveAndWait(page, 'Update #00001', 'PUT');
   assert.equal(edited.status(), 200, await edited.text());
   await page.getByText('Return saved — Voucher #1', { exact: false }).waitFor();
   assert.deepEqual(await header(), {
     ...saved,
-    net: 12400,
-    tax: 372,
-    cgst: 186,
-    sgst: 186,
-    total: 12772,
+    net: 13200,
+    tax: 396,
+    cgst: 198,
+    sgst: 198,
+    total: 13596,
   });
   assert.deepEqual(await line(), {
     net: 10,
     fine: 8,
-    metal: 12000,
+    metal: 12800,
     labourType: 'N',
     labour: 400,
-    amount: 12400,
+    amount: 13200,
   });
   const [ledger] = await rows(
     `SELECT sum("DR_AMT")::float AS dr,sum("CR_AMT")::float AS cr FROM "AC_DATA"
       WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
     BOOK,
   );
-  assert.deepEqual(ledger, { dr: 12772, cr: 12772 });
+  assert.deepEqual(ledger, { dr: 13596, cr: 13596 });
 
   // The register shows the edited voucher.
   await page.goto('/reports/purchase-return-register');
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   const registerRow = page.locator('table.grid tr', { hasText: `${BOOK}/00001` });
   await registerRow.waitFor();
-  assert.match((await registerRow.textContent()) ?? '', /12,?772/);
+  assert.match((await registerRow.textContent()) ?? '', /13,?596/);
   await checkpoint('purchase-return-register', page);
 
   // Delete through the screen: full reversal and one DELETE_DATA row.
@@ -351,11 +354,11 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   return {
     checks: [
       'the only PURC RETURN book is selected by itself',
-      'a UPI refund is refused with its reason and writes nothing',
+      'the totals panel has no UPI box',
       'a new return stores fine, metal, per-gram labour (LBR_TYPE N) and 3% GST, read back from PR_DATA and PR_DETL',
       'the saved return prints from the recent list',
       'reopening from the recent list hydrates the voucher, and an unchanged save changes no voucher row',
-      'a new net weight re-derives fine, metal and labour and keeps the number, hidden number and creator',
+      'a new gross weight and rate re-derive net, fine, metal and labour and keep the number, hidden number and creator',
       'the purchase return register shows the edited total',
       'delete through the screen reverses every voucher row and writes one DELETE_DATA row',
     ],

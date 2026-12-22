@@ -87,7 +87,7 @@ d('Data Refresh Account check-and-repair under Asia/Kolkata', () => {
     await wipe();
     await seedCompany(runtime, T, CO);
     // B108: Contra_Ledr posts a Contra book's ledger legs only when BOOK_INOUT is 'O' (Ac_Ledr.cs:842, :844), and
-    // this case checks those legs; seedCompany's CON is inward, so the fixture makes it outward.
+    // this case checks those legs; the fixture states the direction it needs.
     await exec(`UPDATE "BOOK_DATA" SET "BOOK_INOUT"='O' WHERE tenant_id=$1 AND "CO_BOOK"='CON'`, T);
     for (const [code, name] of [
       ['TZCASH', 'Tz Cash'],

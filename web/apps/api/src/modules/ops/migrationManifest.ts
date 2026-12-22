@@ -353,4 +353,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261222100000_user_rights_per_company',
     checksum: '41f58e394a49fb49728c8eebf224a810768f1783e61940692fc8a4ab59449fae',
   },
+  {
+    // CON-066: the web contra book CON is outward as the installer's 017, and its saved vouchers get their ledger legs.
+    name: '20261222110000_contra_book_outward',
+    checksum: '7f969f8ea8013147e895bf017e5e075b5121f9f04112c6c941d5d3dac41f7bbd',
+  },
 ];
