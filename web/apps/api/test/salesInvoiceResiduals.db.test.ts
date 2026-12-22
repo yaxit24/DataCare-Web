@@ -117,6 +117,15 @@ d('WP-26 Sales Invoice residuals (database)', () => {
       CO,
       fmt(vchNo),
     );
+  /** SAL-146 (TR_SALE.cs:6529-6540): a credit note is an open sales return of the bill's party, its RTN_BILL_OS the value. */
+  const creditNote = (no: string, os: number) =>
+    withTenant(prisma, TENANT, (tx: any) =>
+      tx.$executeRawUnsafe(
+        `INSERT INTO "SL_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","HD_VCH_NO","VCH_DATE","AC_CODE","RTN_BILL_OS")
+         VALUES ($1,$2,$3,$4,'SRT',$5,$5,$6::date,'WCUST',$7)`,
+        ...[TENANT, CO, LC, YEAR, no, DAY, os],
+      ),
+    );
   const header = async (vchNo: number) => (await voucherRows('SL_DATA', vchNo, '"VCH_NO"'))[0];
   const strip = (list: any[], drop: string[] = []) =>
     list.map((r) => {
@@ -375,31 +384,34 @@ d('WP-26 Sales Invoice residuals (database)', () => {
 
   it('sales-invoice.create.credit-note and children.credit-note-two-rows: CRNT_ADJ_AMT joins the bill outstanding', async () => {
     // CN1 4,000.00 + CN2 1,500.00 = 5,500.00; cash 65,517.27 - 5,500.00 = 60,017.27; BILL_OS 0.00
+    await creditNote('00801', 4000);
+    await creditNote('00802', 1500);
+    await creditNote('00803', 800);
     const notes = [
-      { crntNo: 'CN1', amount: 4000 },
-      { crntNo: 'CN2', amount: 1500 },
+      { crntNo: '00801', amount: 4000 },
+      { crntNo: '00802', amount: 1500 },
     ];
     const r = await createSale(prisma, sale({ creditNotes: notes, cashAmt: 60017.27 }), [LINE_A]);
     const other = await createSale(
       prisma,
-      sale({ creditNotes: [{ crntNo: 'CN3', amount: 800 }], cashAmt: 64717.27 }),
+      sale({ creditNotes: [{ crntNo: '00803', amount: 800 }], cashAmt: 64717.27 }),
       [LINE_A],
     );
     let h = await header(r.vchNo);
     expect([Number(h.CRNT_ADJ_AMT), Number(h.BILL_OS)]).toEqual([5500, 0]);
     // remove CN2: CRNT_ADJ_AMT 4,000.00, cash 61,517.27 (65,517.27 - 4,000.00), BILL_OS 0.00
     const view: any = await getSale(prisma, scopeOf(), r.vchNo);
-    expect(view.creditNotes.map((c: any) => c.crntNo)).toEqual(['CN1', 'CN2']);
+    expect(view.creditNotes.map((c: any) => c.crntNo)).toEqual(['00801', '00802']);
     const edit = inputFromView(view, { creditNotes: [view.creditNotes[0]], cashAmt: 61517.27 });
     await editSale(prisma, edit.input, edit.lines, r.vchNo, view.version);
     h = await header(r.vchNo);
     expect([Number(h.CRNT_ADJ_AMT), Number(h.BILL_OS)]).toEqual([4000, 0]);
     const crnt = await voucherRows('CRNT_DATA', fmt(r.vchNo));
     expect(crnt.map((c) => [c.SR_NO, c.CRNT_NO, Number(c.CRNT_AMT), c.ENTRY_TYPE])).toEqual([
-      [1, 'CN1', 4000, 'S'],
+      [1, '00801', 4000, 'S'],
     ]);
     const kept = await voucherRows('CRNT_DATA', fmt(other.vchNo));
-    expect(kept.map((c) => [c.CRNT_NO, Number(c.CRNT_AMT)])).toEqual([['CN3', 800]]);
+    expect(kept.map((c) => [c.CRNT_NO, Number(c.CRNT_AMT)])).toEqual([['00803', 800]]);
   });
 
   it('sales-invoice.create.order-advance-two-orders and children.order-advance-two-orders (desktop shape, D2)', async () => {
@@ -681,11 +693,12 @@ d('WP-26 Sales Invoice residuals (database)', () => {
 
   it('sales-invoice.reopen.desktop-saved-stones-and-source-tables: 9 rows in six tables survive an unchanged save', async () => {
     // UPI 3,500.50 + credit note 4,000.00 + orders 8,000.00 = 15,500.50; cash 65,517.27 - 15,500.50 = 50,016.77
+    await creditNote('00801', 4000);
     const r = await createSale(
       prisma,
       sale({
         upiRows: UPI,
-        creditNotes: [{ crntNo: 'CN1', amount: 4000 }],
+        creditNotes: [{ crntNo: '00801', amount: 4000 }],
         orders: [
           { ordNo: '00001', amount: 5000 },
           { ordNo: '00002', amount: 3000 },
@@ -774,11 +787,12 @@ d('WP-26 Sales Invoice residuals (database)', () => {
         prisma,
         sale({
           upiRows: withUpiIds(UPI, `-${++bill}`),
-          creditNotes: [{ crntNo: 'CN1', amount: 4000 }],
+          creditNotes: [{ crntNo: '00801', amount: 4000 }],
           cashAmt: 58016.77,
         }),
         [LINE_A],
       );
+    await creditNote('00801', 8000); // both bills take 4,000.00 of it
     const gone = await make();
     const kept = await make();
     const view: any = await getSale(prisma, scopeOf(), gone.vchNo);

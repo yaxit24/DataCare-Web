@@ -13,6 +13,8 @@ import {
   saleApprovalImport,
 } from '../modules/sales/approvalImport.js';
 import { saleTagScan } from '../modules/sales/saleTagScan.js';
+import { saleItemPick } from '../modules/sales/saleItemPick.js';
+import { saleCreditNoteHelp } from '../modules/sales/saleCreditNotes.js';
 import { saleMinLabourWarning } from '../modules/sales/saleSaveChecks.js';
 import { listPendingOrders } from '../modules/sales/orderCancel.js';
 import { saleSettlementAccounts } from '../modules/sales/saleSettlementAccounts.js';
@@ -45,6 +47,7 @@ export function registerSaleVoucherRoutes(
   > & {
     saleInput: (req: FastifyRequest, b: Record<string, any>) => any;
     purchaseInputOf: (req: FastifyRequest, b: Record<string, any>) => Record<string, any>;
+    formCapabilities: (req: FastifyRequest, form: string) => Promise<{ canDelete: boolean }>;
     sess: (req: FastifyRequest) => {
       tenantId: string;
       sub: string;
@@ -85,7 +88,7 @@ export function registerSaleVoucherRoutes(
     if (!guard(req, reply, 'create')) return;
     const b = body(req);
     return run(reply, 201, () => {
-      const input = saleInput(req, b);
+      const input = { ...saleInput(req, b), entryRights: { canDeleteRows: true } };
       return createSale(prisma, input, b.lines ?? [], linkedHookOf(req, b, input));
     });
   });
@@ -200,6 +203,29 @@ export function registerSaleVoucherRoutes(
       }),
     );
   });
+  // TR_SALE.cs:12700-12790: the cells a chosen item fills (day rate, labour rate and Lbr%).
+  app.get('/sales/item-pick', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = req.query as Record<string, string | undefined>;
+    return run(reply, 200, () =>
+      saleItemPick(prisma, scopeOf(req), {
+        itCode: String(q.itCode ?? ''),
+        vchDate: String(q.vchDate ?? ''),
+      }),
+    );
+  });
+  // TR_SALE.cs:6529-6559: the party's open sales returns for the credit-note grid. `vchNo` is the bill being edited.
+  app.get('/sales/credit-notes', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = req.query as Record<string, string | undefined>;
+    return run(reply, 200, () =>
+      saleCreditNoteHelp(prisma, scopeOf(req), {
+        acCode: String(q.acCode ?? ''),
+        vchNo: String(q.vchNo ?? ''),
+        q: String(q.q ?? ''),
+      }),
+    );
+  });
   // TR_SALE.cs:7293-7356 (G105): the pending orders an Ord No help lists, with their open advance.
   app.get('/sales/pending-orders', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
@@ -273,7 +299,10 @@ export function registerSaleVoucherRoutes(
     if (!guard(req, reply, 'update')) return;
     const b = body(req);
     return run(reply, 200, async () => {
+      // TR_SALE.cs:11827: dropping a saved line needs the delete right. The Hallmark Sale has no such check.
+      const { canDelete } = await h.formCapabilities(req, 'Sales/Sales Invoice');
       const input = saleInput(req, b);
+      input.entryRights = { canDeleteRows: canDelete || input.hallmarkForm === true };
       return editSale(
         prisma,
         input,

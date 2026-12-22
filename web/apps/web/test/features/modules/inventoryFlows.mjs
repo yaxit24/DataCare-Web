@@ -209,7 +209,9 @@ async function openReturn(page) {
  * whose earlier cash is over the limit, whatever its own cash (NextDm TR_SALE_RTN.cs:12054-12080: Cash Amt + LedrCash >
  * MsCashLimit; DC_Main.cs:2137-2152), and the sales of the modules before leave the test customer far over it.
  */
-export async function withoutCashLimit(ctx, run) {
+export const withoutCashLimit = (ctx, run) => withCashLimit(ctx, 0, run);
+/** Run with this CO_SET.CASH_LIMIT, then put the company's own back. */
+export async function withCashLimit(ctx, limit, run) {
   const [row] = await ctx.rows(
     `SELECT "CASH_LIMIT"::float n FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01' LIMIT 1`,
   );
@@ -219,11 +221,23 @@ export async function withoutCashLimit(ctx, run) {
       TENANT,
       value == null ? null : String(value),
     );
-  await set(0);
+  await set(limit);
   try {
     return await run();
   } finally {
     await set(row?.n);
+  }
+}
+/**
+ * Run these cases with the cash limit off. A Sales bill is refused in the same way, with or without cash on it
+ * (TR_SALE.cs:14811-14822), and what they test is not the limit.
+ */
+export function runWithoutCashLimit(cases, ids) {
+  for (const id of ids) {
+    const found = cases.find((c) => c.id === id);
+    if (!found) throw new Error(`no case ${id}`);
+    const { run } = found;
+    found.run = (ctx, ...rest) => withoutCashLimit(ctx, () => run(ctx, ...rest));
   }
 }
 /**

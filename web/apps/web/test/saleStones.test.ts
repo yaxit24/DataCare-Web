@@ -23,6 +23,13 @@ describe('recalcSaleStone (CommPassTotal_Idtl)', () => {
     expect(r).toMatchObject({ KR_WT: 1.25, IT_CON_WT: 0.25, KR_CON_WT: 0.25, IT_AMT: 5000 });
     expect(r.IT_NET_AMT).toBe(5000);
   });
+  it('KrWt takes the whole typed weight on leaving the cell, not its first digit (:8559-8562)', () => {
+    const entered = { IT_CODE: 'DIA01' };
+    const first = recalcSaleStone({ ...entered, IT_GWT: '1' }, entered);
+    expect(recalcSaleStone({ ...first, IT_GWT: '1.25' }, entered).KR_WT).toBe(1.25);
+    const own = { IT_GWT: '1', KR_WT: 0.9 };
+    expect(recalcSaleStone({ ...own, IT_GWT: '1.25' }, own).KR_WT).toBe(0.9);
+  });
   it('prices by pieces when P/W is blank and there is no weight, or P/W is P', () => {
     expect(recalcSaleStone({ IT_PCS: '3', IT_RATE: '150' }).IT_AMT).toBe(450);
     expect(

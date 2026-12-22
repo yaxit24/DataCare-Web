@@ -10,6 +10,8 @@ export interface ScopeBook {
   MAIN_BOOK?: string | null;
   /** 'T' tax invoice, 'M' estimate: a T sale book's Old Gold / Silver rows open the linked URD purchase. */
   BOOK_TYPE?: string | null;
+  /** The metal the book takes: G, S, or A for all (FormItmType). */
+  ITM_TYPE?: string | null;
 }
 
 const FAMILY_MAIN_BOOK: Record<string, string> = {

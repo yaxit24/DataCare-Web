@@ -8,6 +8,7 @@ import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { purchaseRojmelOptionsTx } from '../shared/purchaseRojmel.js';
 import { hasWebRoundOffLegTx } from '../shared/legacyRoundOff.js';
 import { materializeVoucherRowsTx } from '../posting/posting.js';
+import { purchaseDetailCharges } from './purchaseDesktopRows.js';
 import {
   PURCHASE_HALLMARK_EXPENSE_AC,
   purchaseHallmarkChargePosts,
@@ -22,7 +23,7 @@ export const PURCHASE_REFRESH_BOOKS = ['PURCHASE', 'TAG PURCHASE', 'CON PUR'] as
 /**
  * Exact voucher prefix and complete tail, never endsWith(role). Reserved keys are positional.
  * B255: the tails are Purc_Ledr's own codes (purchasePosting.ts PURC_LEG, Ac_Ledr.cs:377-468): 01 party, 07 the
- * rate-unfixed hallmark tax, 09/10/11 header-path purchase and labour, 12 tax, 13 TCS, 16/17 hallmark, 18-25 the
+ * rate-unfixed hallmark tax, 09/10/11 header-path purchase and labour, 12 tax, 13 TCS, 14/15 TDS, 16/17 hallmark, 18-25 the
  * cheque, card, cash and kasar pairs, 26 round-off, 27/28 discount; per line `STR(SR_NO)` + 08 (line-path purchase),
  * 29 (fine) and 30 (silver fine). A key in the older build's numbering (03 purchase, 06 tax, 21 fine) is not one of
  * them, so such a voucher is refused as an older shape rather than compared role by role.
@@ -31,7 +32,7 @@ export function purchasePostingRole(key: string, prefix: string): string | null 
   const raw = key.trimEnd();
   if (!raw.startsWith(prefix)) return null;
   const tail = raw.slice(prefix.length);
-  if (/^(01|07|09|10|11|12|13|1[6-9]|2[0-8])$/.test(tail)) return `role:${tail}`;
+  if (/^(01|07|09|1[0-9]|2[0-8])$/.test(tail)) return `role:${tail}`;
   if (/^[5-9][0-9]$/.test(tail)) return `position:${Number(tail) - 50}`;
   const line = (code: string): number | null => {
     if (tail.length !== 12 || !tail.endsWith(code)) return null;
@@ -99,7 +100,7 @@ export async function derivePurchasePostingsTx(
       (d, i) =>
         num(d.SR_NO) !== i + 1 ||
         identity.some((c) => text(d[c]) !== text(h[c])) ||
-        !['G', 'S'].includes(text(d.IT_TYPE)),
+        !['G', 'S', 'O'].includes(text(d.IT_TYPE)),
     )
   )
     return refuse('older shape: conflicting detail identity, metal or non-contiguous serials');
@@ -170,6 +171,7 @@ export async function derivePurchasePostingsTx(
     ) ||
     round(
       num(h.TOT_AMT) -
+        num(h.TDS_AMT) - // TR_PURC.cs:12594, :15081
         num(h.BILL_OS) -
         num(h.CASH_AMT) -
         num(h.CHQ_AMT) -
@@ -194,8 +196,14 @@ export async function derivePurchasePostingsTx(
   if (
     details.some(
       (d) =>
-        round(num(d.ITM_AMT) + num(d.LBR_AMT) + num(d.OTH_AMT), 2) !== num(d.TOT_AMT) ||
-        round(num(d.TOT_AMT) + num(d.COMM_AMT), 2) !== num(d.NET_AMT),
+        // A typed Mrp is both totals (TR_PURC.cs:7391-7395).
+        !(
+          num(d.ITM_MRP) &&
+          num(d.TOT_AMT) === num(d.ITM_MRP) &&
+          num(d.NET_AMT) === num(d.TOT_AMT)
+        ) &&
+        (round(num(d.ITM_AMT) + num(d.LBR_AMT) + num(d.OTH_AMT), 2) !== num(d.TOT_AMT) ||
+          round(num(d.TOT_AMT) + num(d.COMM_AMT), 2) !== num(d.NET_AMT)),
     )
   )
     return refuse('older shape: unsupported detail net/commission mapping');
@@ -321,21 +329,27 @@ export async function derivePurchasePostingsTx(
   }
 
   const rounding = await resolveRoundingPolicyTx(tx, scope);
-  const lineNet = details.reduce(
-    (sum, d) => sum + round(num(d.ITM_AMT) + num(d.LBR_AMT) + num(d.OTH_AMT), 2),
-    0,
+  const lineNet = round(
+    details.reduce((sum, d) => sum + purchaseDetailCharges(d).net, 0),
+    2,
   );
   if (rounding.roundBillTotal(lineNet) !== num(h.NET_AMT))
     return refuse(
       'configuration drift or older shape: header net differs from stored detail components',
     );
   const bill = rounding.roundBillTotal(
-    rounding.roundBillTotal(num(h.NET_AMT) - num(h.DISC_AMT)) +
-      num(h.TAX_AMT) +
-      num(h.TCS_AMT) +
-      num(h.ROF_AMT),
+    round(
+      num(h.NET_AMT) -
+        num(h.DISC_AMT) -
+        num(h.TDS_AMT) +
+        num(h.TAX_AMT) +
+        num(h.TCS_AMT) +
+        num(h.ROF_AMT),
+      4,
+    ),
   );
-  if (rounding.roundBillTotal(bill + num(h.HM_AMT) + num(h.HM_TAX_AMT)) !== num(h.TOT_AMT))
+  const payable = rounding.roundBillTotal(bill + num(h.HM_AMT) + num(h.HM_TAX_AMT));
+  if (round(payable + num(h.TDS_AMT), 2) !== num(h.TOT_AMT))
     return refuse(
       'configuration drift or older shape: stored bill total disagrees with rounding policy',
     );

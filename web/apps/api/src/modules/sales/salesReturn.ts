@@ -26,7 +26,7 @@ import {
 } from './sales.js';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import {
-  BookPolicyValidationError,
+  optionalBookAccountTx,
   resolveBookAccountTx,
   resolveBookDataTypeTx,
   resolveBookPolicyTx,
@@ -962,21 +962,6 @@ function typedTax(input: SaleReturnInput): number | undefined {
   if (tax !== 0 && !num(input.taxRatePct))
     throw new SaleValidationError('choose the tax before typing its amount');
   return tax;
-}
-
-async function optionalBookAccountTx(
-  tx: any,
-  scope: VoucherScope,
-  bookPolicy: BookPolicy,
-  slot: number,
-): Promise<string | null> {
-  try {
-    return await resolveBookAccountTx(tx, scope, bookPolicy, slot);
-  } catch (error) {
-    if (error instanceof BookPolicyValidationError && /is missing$/.test(error.message))
-      return null;
-    throw error;
-  }
 }
 
 /** AC_MAST.AC_NAME of the party, which the day book's kasar and GST rows carry (Ac_Rojmel.cs:604-608). */

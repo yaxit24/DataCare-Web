@@ -388,7 +388,8 @@ export function saleGridRowLabour(
   const basis = saleRowBasis(row, companyBasis);
   const withBasis = basis || row.lbrTypeFromCompany === false ? { labourBasis: basis } : {};
   // U209: LbrAmt written by the Tot Amt / Tax% step goes as it stands, its derived LbrRate beside it (TR_SALE.cs:15426-15427).
-  if (row.lbrHeld && supplied(row.lbrAmt) && n(row.lbrAmt) !== 0)
+  // A held 0 beside a rate is a stored amount too (a migrated bill), so it goes as 0, not rate x basis.
+  if (row.lbrHeld && supplied(row.lbrAmt) && (n(row.lbrAmt) !== 0 || n(row.making) !== 0))
     return {
       labourType: 'fixed',
       labourFixed: n(row.lbrAmt),
