@@ -147,10 +147,10 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tag Opening](tag-opening.md) | 77 | 8 | 2 | 1 | 0 | 3 | 91 |
 | [Tag Print](tag-print.md) | 21 | 7 | 13 | 1 | 1 | 0 | 43 |
 | [Tag Stock](tag-stock.md) | 39 | 2 | 3 | 4 | 0 | 1 | 49 |
-| [Tax](tax.md) | 20 | 1 | 1 | 0 | 1 | 0 | 23 |
+| [Tax](tax.md) | 20 | 2 | 0 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 304 | 30 | 15 | 10 | 0 | 57 | 416 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 3178 | 471 | 186 | 110 | 9 | 363 | 4317 |
+| **Total** | 3178 | 472 | 185 | 110 | 9 | 363 | 4317 |
 
 <!-- totals:end -->

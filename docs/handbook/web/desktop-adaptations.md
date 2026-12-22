@@ -2535,3 +2535,5 @@ The function ledgers in `docs/parity/functions` name each row. Everything not li
   the book. The Recent vouchers panel under the form is the web's own and stays.
 - **Order counter party.** The desktop opens a new Sales Order on 00020; a company made on the web has the same party as
   `ORDADV`. Both are taken as the counter party, for the question about the address and for the cash limit.
+- **A tax saved with an empty percentage (MTX-005).** The desktop deletes the old rows, then fails on the empty number, and the
+  tax is gone (`MS_TAX.cs:1875-1876`). The web saves 0.
