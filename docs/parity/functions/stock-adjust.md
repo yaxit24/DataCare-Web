@@ -66,9 +66,9 @@ one is repeated here in short, because the user meets it in this menu too.
 |---|---|---|---|---|---|---|
 | STA-041 | Delete question, log rows, register, stock and lot rows removed | TR_TAG_CAN.cs:5331-5361 | `apps/web/components/TagCancelForm.tsx:731-748`; `apps/api/src/modules/stock/tagCancel.ts:1256-1307` | SAME | apps/web/test/features/modules/stockAdjust.mjs (delete.question-and-reversal) | - |
 | STA-042 | Lock date and right are checked before the question | TR_TAG_CAN.cs:5338-5345 | `apps/web/components/TagCancelForm.tsx:731-748` | DIFFERENT | - | The web asks first and refuses afterwards. |
-| STA-043 | Rights: view, new, edit, delete, print, one right for Stock Adjust | TR_TAG_CAN.cs:4405-4412 | `apps/api/src/routes/txn.ts:5137-5153` | SAME | apps/web/test/features/modules/stockAdjust.mjs (rights.no-stock-adjust-right); apps/api/test/stockAdjust.routes.db.test.ts (keeps the menu to its own right) | - |
+| STA-043 | Rights: view, new, edit, delete, print, one right for Stock Adjust | TR_TAG_CAN.cs:4405-4412 | `apps/api/src/routes/txn.ts:5140-5156` | SAME | apps/web/test/features/modules/stockAdjust.mjs (rights.no-stock-adjust-right); apps/api/test/stockAdjust.routes.db.test.ts (keeps the menu to its own right) | - |
 | STA-044 | Esc closes an unchanged form, otherwise goes to Employee | TR_TAG_CAN.cs:5364-5382 | `apps/web/components/TagCancelForm.tsx:362` | MISSING | - | Esc only clears the message on the web. |
 | STA-045 | Alt keys and one button bar | TR_TAG_CAN.cs:1541-1594 | `apps/web/components/TagCancelForm.tsx:1393-1426` | SAME | apps/web/test/features/modules/stockAdjust.mjs (entry.one-action-bar-with-typed-date, keyboard.enter-walk-and-alt-s) | - |
-| STA-046 | TagCanBill print and the print right | TR_TAG_CAN.cs:5386-5438 | `apps/api/src/routes/txn.ts:5153`; `apps/api/src/modules/stock/tagCancelBill.ts:34-171` | SAME | apps/web/test/features/modules/stockAdjust.mjs (print.tag-can-bill) | - |
+| STA-046 | TagCanBill print and the print right | TR_TAG_CAN.cs:5386-5438 | `apps/api/src/routes/txn.ts:5156`; `apps/api/src/modules/stock/tagCancelBill.ts:34-171` | SAME | apps/web/test/features/modules/stockAdjust.mjs (print.tag-can-bill) | - |
 
 Not reachable in Lite: the TAG TRFR and TAG ADJ books and the description help on F1 (Advance and Enterprise only).
