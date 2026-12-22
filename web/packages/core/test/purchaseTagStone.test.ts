@@ -23,12 +23,12 @@ describe('Purchase tag stones (CommPassTotal_Idtl, TR_PURC.cs:8158-8330)', () =>
   });
 
   it('P/W P prices by pieces, and a rate Math.Round makes 0 prices by weight (:8235-8242)', () => {
-    expect(
-      purchaseTagStoneRow({ pcs: 3, grossWt: 2, rateType: 'P', rate: 100 }, lite).amount,
-    ).toBe(300);
-    expect(
-      purchaseTagStoneRow({ pcs: 3, grossWt: 2, rateType: 'P', rate: 0.5 }, lite).amount,
-    ).toBe(1);
+    expect(purchaseTagStoneRow({ pcs: 3, grossWt: 2, rateType: 'P', rate: 100 }, lite).amount).toBe(
+      300,
+    );
+    expect(purchaseTagStoneRow({ pcs: 3, grossWt: 2, rateType: 'P', rate: 0.5 }, lite).amount).toBe(
+      1,
+    );
   });
 
   it('PAmt follows KrWt when that column shows, else the Weight (:8243-8276)', () => {
