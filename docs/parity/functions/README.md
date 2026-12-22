@@ -48,11 +48,11 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Cash Received](cash-received.md) | 79 | 19 | 18 | 2 | 0 | 9 | 127 |
 | [Contra Entry](contra-entry.md) | 61 | 17 | 14 | 1 | 0 | 6 | 99 |
 | [Purchase Rtn](purchase-return.md) | 109 | 9 | 57 | 32 | 1 | 48 | 256 |
-| [Purchase](purchase.md) | 104 | 27 | 51 | 60 | 2 | 46 | 290 |
+| [Purchase](purchase.md) | 167 | 28 | 8 | 20 | 2 | 65 | 290 |
 | [Sales Order](sales-order.md) | 139 | 14 | 56 | 31 | 1 | 33 | 274 |
 | [Sales Return](sales-return.md) | 111 | 29 | 56 | 63 | 2 | 20 | 281 |
 | [Sales](sales.md) | 271 | 27 | 84 | 66 | 2 | 50 | 500 |
 | [Wh Sales](wh-sales.md) | 221 | 24 | 58 | 67 | 1 | 44 | 415 |
-| **Total** | 1348 | 226 | 449 | 329 | 9 | 283 | 2644 |
+| **Total** | 1411 | 227 | 406 | 289 | 9 | 302 | 2644 |
 
 <!-- totals:end -->

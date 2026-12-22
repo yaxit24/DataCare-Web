@@ -266,7 +266,14 @@ const TABLES =
     await createPurchase(runtime, input({}) as any, [
       {
         ...{ itCode: 'DIAM', metal: 'O', pcs: 5, grossWt: 2, netWt: 2, withStock: 'Y' },
-        ...{ metalAmount: 5000, labourAmount: 1000, tblCode: 'C1', designNo: 'D9', ghtPct: 1.5 },
+        ...{
+          rateType: 'P',
+          metalAmount: 5000,
+          labourAmount: 1000,
+          tblCode: 'C1',
+          designNo: 'D9',
+          ghtPct: 1.5,
+        },
         ...{ fineCutPcs: 1, fineCutGrossWt: 0.5, fineCutNetWt: 0.4, fineCutFine: 0.3 },
       },
     ]);
