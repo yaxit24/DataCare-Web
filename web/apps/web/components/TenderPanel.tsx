@@ -31,18 +31,31 @@ export function TenderPanel({
   value,
   onChange,
   title,
+  bankPath,
+  card,
+  cashRow,
+  bankLocked = false,
 }: {
   total: number;
   value: Tender;
   onChange: (t: Tender) => void;
   title?: string;
+  /** The bank box's lookup when the screen's help lists some account groups only (TR_PURC.cs:14748-14784). */
+  bankPath?: string;
+  /** A card account of its own beside the cheque's bank (TR_PURC's Card row). */
+  card?: { value: string; onChange: (code: string) => void; path: string };
+  /** The cash the screen works out itself (a cash party's bill, TR_PURC.cs:15087-15090): shown, not typed. */
+  cashRow?: string;
+  /** Cheque and Card take nothing (ESTMATE_BANK_LOCK, TR_PURC.cs:14639-14645). */
+  bankLocked?: boolean;
 }) {
   const set = (k: keyof Tender, v: string) => onChange({ ...value, [k]: v });
   const paid = tenderPaid(value);
   const os = tenderOutstanding(total, value);
-  const num = (k: keyof Tender) => (
+  const num = (k: keyof Tender, fixed?: string, locked = false) => (
     <input
-      value={(value[k] as string) ?? ''}
+      value={fixed ?? (value[k] as string) ?? ''}
+      readOnly={fixed != null || locked}
       onChange={(e) => set(k, e.target.value)}
       style={{ width: 100, textAlign: 'right' }}
       inputMode="decimal"
@@ -56,15 +69,15 @@ export function TenderPanel({
       <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
         <div className="field">
           <label>Cash Amt</label>
-          {num('cashAmt')}
+          {num('cashAmt', cashRow)}
         </div>
         <div className="field">
           <label>Cheque Amt</label>
-          {num('chequeAmt')}
+          {num('chequeAmt', undefined, bankLocked)}
         </div>
         <div className="field">
           <label>Card Amt</label>
-          {num('cardAmt')}
+          {num('cardAmt', undefined, bankLocked)}
         </div>
         <div className="field">
           <label>UPI Amt</label>
@@ -77,14 +90,27 @@ export function TenderPanel({
       </div>
       <div className="row" style={{ flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
         <div className="field" style={{ minWidth: 180 }}>
-          <label>Bank A/c (cheque/card/upi)</label>
+          <label>{card ? 'Bank A/c (cheque/upi)' : 'Bank A/c (cheque/card/upi)'}</label>
           <LookupPicker
             entity="accounts"
+            searchPath={bankPath}
             value={value.bankAc ?? ''}
             onChange={(v) => set('bankAc', v)}
             placeholder="default BANK"
           />
         </div>
+        {card && (
+          <div className="field" style={{ minWidth: 150 }}>
+            <label>Card A/c</label>
+            <LookupPicker
+              entity="accounts"
+              ariaLabel="Card A/c"
+              searchPath={card.path}
+              value={card.value}
+              onChange={card.onChange}
+            />
+          </div>
+        )}
         <div className="field" style={{ minWidth: 150 }}>
           <label>Cash A/c</label>
           <LookupPicker

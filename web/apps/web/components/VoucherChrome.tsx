@@ -32,6 +32,8 @@ export interface VoucherChromeProps {
   /** The voucher date input, so a screen can move to it (the desktop focuses mVchDate after DISPLAY_DATA). */
   dateInputRef?: Ref<HTMLInputElement>;
   showTime?: boolean;
+  /** The stored time of a reopened voucher (HH:mm:ss), shown instead of the clock. */
+  storedTime?: string;
   refNo?: string;
   onRefNoChange?: (r: string) => void;
   employee?: string;
@@ -206,7 +208,8 @@ export function VoucherChrome(props: VoucherChromeProps) {
             {wd && (
               <span className="muted">
                 ({wd}
-                {props.showTime && now ? ' ' + now : ''})
+                {props.showTime && (props.storedTime || now) ? ' ' + (props.storedTime || now) : ''}
+                )
               </span>
             )}
           </>,
