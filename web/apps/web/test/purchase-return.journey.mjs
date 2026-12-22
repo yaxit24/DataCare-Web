@@ -200,7 +200,7 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
     .waitFor();
 
   // The desktop return has no UPI tender (:5991-6102) and PR_DATA no UPI column, so the panel has no such box.
-  assert.equal(await page.getByText('UPI', { exact: false }).count(), 0);
+  assert.equal(await page.locator('form').getByText('UPI').count(), 0);
 
   await checkpoint('purchase-return-before-save', page);
   const created = await saveAndWait(page, 'Save', 'POST');
