@@ -73,7 +73,7 @@ async function zoomRow(page, column, test) {
   const m = await drill(page, A.name, column);
   const at = m.rows.findIndex(test);
   assert.ok(at >= 0, `no movement row matched in ${JSON.stringify(m.rows)}`);
-  await movementsOf(page).locator('tbody tr:not([data-total])').nth(at).dblclick();
+  await movementsOf(page).locator('tbody tr[data-vch]').nth(at).dblclick();
   return m.rows[at];
 }
 const rightsRow = (ctx, user, main, sub, view, company = '01') =>
@@ -135,7 +135,7 @@ export const zoomCases = [
         const m = await drill(page, A.name, 'opening-pcs');
         const at = m.rows.findIndex((r) => r[M.vch].length < 3);
         assert.ok(at >= 0, 'the Item Opening row (M1) is in Opening');
-        await movementsOf(page).locator('tbody tr:not([data-total])').nth(at).dblclick();
+        await movementsOf(page).locator('tbody tr[data-vch]').nth(at).dblclick();
         await page.getByTestId('stock-message').waitFor();
         assert.equal(
           (await page.getByTestId('stock-message').innerText()).trim(),

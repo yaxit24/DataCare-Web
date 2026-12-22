@@ -83,6 +83,7 @@ export const stockReport = {
     'web/apps/web/app/(app)/reports/stock-report/StockGrids.tsx',
     'web/apps/web/app/(app)/reports/stock-report/types.ts',
     'web/apps/api/src/modules/reports/stockReport/index.ts',
+    'web/apps/api/src/modules/reports/stockReport/excel.ts',
     'web/apps/api/src/modules/reports/stockReport/parse.ts',
     'web/apps/api/src/modules/reports/stockReport/sql.ts',
     // G120: the InOut print's ItemLedger page (output.item-ledger-print reads its sections back).
