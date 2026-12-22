@@ -1,8 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { formatDesktopDate } from '@datacare/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { downloadCsv } from '../../../../lib/api';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import {
   DesktopDateInput,
@@ -27,7 +25,8 @@ import { DIMENSIONS, ITEM_TYPES, type Dimension, type Filters } from './types';
  *
  * A dimension button runs the summary (RP_STOCK.cs:5139-6088); a double click or Enter on a figure cell opens
  * the movements behind it (RP_STOCK.cs:2816) and Esc or Back returns (RP_STOCK.cs:3992). G, I and P run Group,
- * Item and Product (RP_STOCK.cs:3954-3987) when focus is not in a text box. Ticking Gross Wise Weight does not
+ * Item and Product (RP_STOCK.cs:3954-3987) when focus is not in a text box or drop-down, which takes the letter; Up and
+ * Down go to the grid from any control but a drop-down (NextDm :3997-4000). Ticking Gross Wise Weight does not
  * refresh the grid (RP_STOCK.cs:5710). Print and Excel need the Print right.
  */
 const TEXT_FILTERS: Array<[keyof Filters, string, string]> = [
@@ -116,7 +115,17 @@ export default function StockReportPage() {
         return;
       }
       const target = e.target as HTMLElement | null;
-      const typing = target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
+      const typing =
+        target?.matches('input:not([type="checkbox"]), textarea, select, [contenteditable]') ??
+        false;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        const cell = gridRef.current?.querySelector<HTMLElement>('td[tabindex]');
+        if (!cell || gridRef.current?.contains(target) || target?.tagName === 'SELECT') return;
+        if (document.querySelector('[data-lookup-open]')) return;
+        e.preventDefault();
+        cell.focus();
+        return;
+      }
       const dim = KEY_DIMENSION[e.key.toLowerCase()];
       if (dim && !typing) {
         e.preventDefault();
@@ -134,50 +143,25 @@ export default function StockReportPage() {
     if (blob && url) openDocument(url);
   };
   const excel = async () => {
-    if (movements) {
-      // The Excel button writes the visible grid: the movement grid while a drill-down is open.
-      const blob = await s.exportFile('csv');
-      if (!blob) return;
-      const t = movements.data.totals;
-      const lines: Array<Record<string, string>> = movements.data.rows.map((r, i) => ({
-        SrNo: String(i + 1),
-        Vchtype: r.vchType ?? '',
-        'Party Name': r.partyName,
-        VchNo: r.vchNo ?? '',
-        VchDate: formatDesktopDate(r.vchDate),
-        TagNo: r.tagNo ?? '',
-        ItName: r.itName,
-        Pcs: String(r.pcs),
-        GrWt: r.gwt.toFixed(3),
-        NetWt: r.nwt.toFixed(3),
-        Fine: r.fine.toFixed(3),
-        Sign: r.sign,
-      }));
-      // The desktop writes every cell of the visible grid, the "Total :" row included (RP_STOCK.cs:3262-3283).
-      if (lines.length)
-        lines.push({
-          SrNo: '',
-          Vchtype: 'Total :',
-          'Party Name': '',
-          VchNo: '',
-          VchDate: '',
-          TagNo: '',
-          ItName: '',
-          Pcs: String(t.pcs),
-          GrWt: t.gwt.toFixed(3),
-          NetWt: t.nwt.toFixed(3),
-          Fine: t.fine.toFixed(3),
-          Sign: '',
-        });
-      downloadCsv(lines, 'stock-report-movements');
-      return;
-    }
-    const blob = await s.exportFile('xlsx');
+    // The grid on screen (RP_STOCK.cs:3247-3297): the movements while a drill-down is open, else the summary as searched.
+    const blob = await s.exportFile(
+      'xlsx',
+      movements
+        ? {
+            grid: 'movements',
+            key: movements.row.code,
+            rowType: movements.row.itType,
+            column: movements.column,
+          }
+        : search.trim()
+          ? { name: search.trim() }
+          : {},
+    );
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'stock-report.xlsx';
+    a.download = movements ? 'stock-report-movements.xlsx' : 'stock-report.xlsx';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -266,12 +250,6 @@ export default function StockReportPage() {
               // A drill-down disables the search box until Back (RP_STOCK.cs:2832, :3983).
               disabled={movements !== null}
               onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                  e.preventDefault();
-                  gridRef.current?.querySelector<HTMLElement>('td[tabindex]')?.focus();
-                }
-              }}
             />
           </div>
           <div className="field">
@@ -400,6 +378,7 @@ export default function StockReportPage() {
               // CLEAR_DATA ends in tSerchAll.Focus(); the search box is a DevExpress TextEdit, not a TextBox, so its text
               // stays (RP_STOCK.cs:3709-3751).
               setExitCaption('&Exit');
+              setPicker(null); // PnlIt.Visible = false (:3746)
               void s.clear().then(() => document.getElementById('sr-search')?.focus());
             }}
             {...mnemonicProps('&Cancel')}
@@ -444,14 +423,14 @@ export default function StockReportPage() {
             rows={rows}
             onDrill={s.drill}
             gridRef={gridRef}
-            showTotal={search.trim() === ''}
+            searching={search.trim() !== ''}
           />
         </>
       )}
       {movements && (
         <MovementGrid
           data={movements.data}
-          lotCaption={s.itemLot && s.dimension === 'safe'}
+          lotCaption={s.dimension === 'safe'}
           onZoom={(row) => {
             void s.zoom(row).then((a) => {
               if (a?.action !== 'open') return;

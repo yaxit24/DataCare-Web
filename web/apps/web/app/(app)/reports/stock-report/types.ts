@@ -137,11 +137,19 @@ export const DRILL_COLUMNS: Array<{
   pcs: keyof Figures;
   wt: keyof Figures;
   caption: [string, string];
+  /** The captions while the name search filters the grid (RP_STOCK.cs:3867-3874). */
+  searchCaption?: [string, string];
 }> = [
   { column: 'opening', pcs: 'opPcs', wt: 'opWt', caption: ['OpPcs', 'OpWt'] },
   { column: 'purchase', pcs: 'prPcs', wt: 'prWt', caption: ['PrPcs', 'PrWt'] },
   { column: 'inward', pcs: 'inPcs', wt: 'inWt', caption: ['InPcs', 'InWt'] },
-  { column: 'outward', pcs: 'outPcs', wt: 'outWt', caption: ['OuPcs', 'OuWt'] },
+  {
+    column: 'outward',
+    pcs: 'outPcs',
+    wt: 'outWt',
+    caption: ['OuPcs', 'OuWt'],
+    searchCaption: ['OutPcs', 'OutWt'],
+  },
   { column: 'sale', pcs: 'slPcs', wt: 'slWt', caption: ['SlPcs', 'SlWt'] },
   { column: 'closing', pcs: 'clPcs', wt: 'clWt', caption: ['ClPcs', 'ClWt'] },
 ];
