@@ -9,16 +9,12 @@ import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 export function purchaseDesktopEntryCases(C, s) {
   const { BOOK, LINE_G, openPurchase, pickSupplier, fillLine, cell, COL, save, loadVoucher } = s;
   const CASH = '00050';
-  /** The cash purchase party, for a company that has none yet. */
+  /** V16-04: the company provisioning gives a company its cash purchase party (MS_YEAR.cs:1560); no case adds it. */
   const withCashParty = async (ctx, run) => {
     const [had] = await ctx.rows(
-      `SELECT 1 one FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"='${CASH}'`,
+      `SELECT "AC_NAME" name FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"='${CASH}'`,
     );
-    if (!had)
-      await ctx.owner.$executeRawUnsafe(
-        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE") VALUES ($1,'01','01','${CASH}','CASH PURCHASE A/C','L')`,
-        ctx.tenantId,
-      );
+    assert.equal(had?.name, 'CASH PURCHASE A/C', 'a new company has the cash purchase party');
     return run();
   };
   const waitValue = async (page, box, want, what) => {
