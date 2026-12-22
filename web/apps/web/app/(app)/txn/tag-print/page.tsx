@@ -36,9 +36,7 @@ import type { HelpColumn } from '../../../../lib/msHelp';
  * Label.
  *
  * Deliberate differences: Print shows the web's HTML label sheet (one layout per Crystal label file, the SubTagPrint lines
- * from BAR_DETL's BAR_IDTL) and the QR picture is generated into it; a
- * blank Gr Code or Pr Code goes on / loads the stock (the desktop opens the help); F1 keeps the Book (the desktop's
- * CLEAR_DATA clears it); the typed cells of ItCode, Counter and GrWt are not editable because a label is copied from
+ * from BAR_DETL's BAR_IDTL) and the QR picture is generated into it; F1 keeps the Book (the desktop's CLEAR_DATA clears it); the typed cells of ItCode, Counter and GrWt are not editable because a label is copied from
  * BAR_DETL; the RFID button and the Print Type box (named registrations only) are left out; a name PRINT_MAST lacks is
  * refused. Delete and Save outside Hm Id Update do nothing, as the desktop's empty BtnDelete_Click (:5097-5099) and its
  * BtnSave_Click, which returns at once (:5073-5078) (U232).
@@ -88,7 +86,7 @@ interface Rights {
   canDelete: boolean;
   canPrint: boolean;
 }
-type HelpKind = 'vouchers' | 'books' | 'groups' | 'products' | 'tags';
+type HelpKind = 'vouchers' | 'books' | 'groups' | 'products' | 'tags' | 'choices';
 interface HelpState {
   kind: HelpKind;
   rows: Array<Record<string, string>>;
@@ -103,7 +101,7 @@ const columnsOf = (...columns: Array<[string, string, number]>): HelpColumn[] =>
  * tGrCode_KeyDown (:5512-5518), products tPrCode_KeyDown (:5551-5555), tags TEXT_ENTRY_KeyDown (:4136-4180, VCH_SRNO and
  * VCH_TIME at width 0).
  */
-const HELP_COLUMNS: Record<HelpKind, HelpColumn[]> = {
+const HELP_COLUMNS: Record<Exclude<HelpKind, 'choices'>, HelpColumn[]> = {
   vouchers: columnsOf(
     ['vchNo', 'VchNoL', 100],
     ['vchDate', 'VchDateL', 120],
@@ -127,6 +125,12 @@ const HELP_COLUMNS: Record<HelpKind, HelpColumn[]> = {
     ['mrp', 'MrpR', 110],
   ),
 };
+
+/** The tag help with DESIGN_HELP = Y: the design first, the tag fourth (:4122-4130). */
+const DESIGN_TAGS = [3, 1, 2, 0, 4, 5, 6].map((i, at) => ({
+  ...HELP_COLUMNS.tags[i]!,
+  width: HELP_COLUMNS.tags[at]!.width,
+}));
 
 /** The grid's columns in the desktop's column order (MSG_CLEAR :1816-2077), per mode. */
 type Col = { key: string; title: string; width: number; align?: 'right' };
@@ -246,6 +250,7 @@ export default function TagPrintPage() {
   const [files, setFiles] = useState<string[]>([]);
   const [file, setFile] = useState('');
   const [itemTypes, setItemTypes] = useState<string[]>([]);
+  const [designHelp, setDesignHelp] = useState(false);
   const [columnSetup, setColumnSetup] = useState<ColumnSetting[]>([]);
   const [itemType, setItemType] = useState('');
   const [rights, setRights] = useState<Rights | null>(null);
@@ -266,7 +271,6 @@ export default function TagPrintPage() {
   const [busy, setBusy] = useState(false);
   const refs = useRef<Record<string, HTMLElement | null>>({});
   const helpBack = useRef<string>('book');
-  const defaultType = useRef('');
 
   /** Focus a box now, or as soon as a render has created it (the grid's cells exist only after the rows are set). */
   const pendingFocus = useRef<string | null>(null);
@@ -305,13 +309,14 @@ export default function TagPrintPage() {
           itemType: string;
           rights: Rights;
           columns?: ColumnSetting[];
+          designHelp?: boolean;
         }>('/stock/tag-print-screen');
         setColumnSetup(s.columns ?? []);
+        setDesignHelp(s.designHelp === true);
         setFiles(s.files);
         setFile(s.defaultFile);
         setItemTypes(s.itemTypes);
         setItemType(s.itemType);
-        defaultType.current = s.itemType;
         setRights(s.rights);
       } catch (error) {
         setMsg({
@@ -336,7 +341,7 @@ export default function TagPrintPage() {
     setCurrent(0);
     setMsg(null);
   }
-  /** CLEAR_DATA / Cancel: blank boxes and grid, the cursor in Vch No. */
+  /** CLEAR_DATA / Cancel (:4992-5019): blank boxes and grid, the cursor in Vch No; the Item Type stays. */
   function clear() {
     setBook('');
     setBookName('');
@@ -352,8 +357,7 @@ export default function TagPrintPage() {
     setCurrent(0);
     setHelp(null);
     setMsg(null);
-    setItemType(defaultType.current);
-    focus('book');
+    focus('vchNo');
   }
 
   const cols = useMemo(
@@ -364,11 +368,11 @@ export default function TagPrintPage() {
   const filled = useMemo(() => rows.filter((r) => r.tagNo && r.itCode), [rows]);
   const itemName = rows[current]?.itName ?? '';
 
-  function setRowsFrom(list: Row[]) {
-    const next: GridRow[] = list.map((r) => ({ ...r, y: true }));
-    next.push(blankRow());
-    setRows(next);
-    setCurrent(0);
+  /** `below`: under the rows already there (a voucher, :5299-5349); else in place of them (the stock, MSG_VCH_FILL). */
+  function setRowsFrom(list: Row[], below = false) {
+    const kept = below ? rows.filter((r) => r.tagNo) : [];
+    setRows([...kept, ...list.map((r) => ({ ...r, y: true })), blankRow()]);
+    setCurrent(kept.length);
     setHmDone(false);
   }
 
@@ -381,10 +385,18 @@ export default function TagPrintPage() {
             ? '/stock/tag-print-screen/books'
             : kind === 'tags'
               ? '/stock/tag-print-screen/tags'
-              : `/stock/tag-print-screen/lookups/${kind}`;
+              : `/stock/tag-print-screen/lookups/${kind}?itemType=${encodeURIComponent(itemType)}`;
       const r = await get<{ rows: Array<Record<string, string>> }>(path);
       helpBack.current = back;
-      setHelp({ kind, rows: r.rows, clear });
+      // A tag number can be in stock twice: every row after the first gets its own key.
+      const seen = new Set<string>();
+      const rows = r.rows.map((row) => {
+        if (!row.tagNo) return row;
+        const key = seen.has(row.tagNo) ? `${row.tagNo}/${row.vchSrno}` : row.tagNo;
+        seen.add(row.tagNo);
+        return { ...row, key };
+      });
+      setHelp({ kind, rows, clear });
     } catch (error) {
       setMsg({ kind: 'err', text: messageOf(error) });
     }
@@ -414,14 +426,14 @@ export default function TagPrintPage() {
     if (kind === 'groups') {
       setGroup(row.code ?? '');
       setGroupName(row.name ?? '');
-      return focus('product');
+      return focus('group'); // SelectAll in tGrCode (:5486); Enter goes on.
     }
     if (kind === 'products') {
       setProduct(row.code ?? '');
       setProductName(row.name ?? '');
       return focus('product');
     }
-    await addTag(row.tagNo ?? '');
+    await addTag(row.tagNo ?? '', row.vchSrno);
   }
 
   /** tBookCode_KeyDown (:5439-5482). */
@@ -449,16 +461,18 @@ export default function TagPrintPage() {
         `/stock/tag-print-screen/voucher?bookCode=${encodeURIComponent(book.trim())}&vchNo=${encodeURIComponent(vchNo.trim())}`,
       );
       if (!r.rows.length) return void openHelp('vouchers', 'vchNo');
-      setRowsFrom(r.rows);
-      focus('cell-0-y');
+      // Several vouchers print in one go: Vch No is empty again and keeps the cursor (:5346-5349).
+      setRowsFrom(r.rows, true);
+      setVchNo('');
+      focus('vchNo');
     } catch (error) {
       setMsg({ kind: 'err', text: messageOf(error) });
     }
   }
-  /** tGrCode_KeyDown (:5499-5537). */
+  /** tGrCode_KeyDown (:5456-5493): an empty or unknown code opens the help. */
   async function onGroupEnter() {
     setMsg(null);
-    if (!group.trim()) return focus('product');
+    if (!group.trim()) return void openHelp('groups', 'group');
     try {
       const r = await get<{ rows: Array<{ code: string; name: string }> }>(
         '/stock/tag-print-screen/lookups/groups',
@@ -471,29 +485,28 @@ export default function TagPrintPage() {
       setMsg({ kind: 'err', text: messageOf(error) });
     }
   }
-  /** tPrCode_KeyDown (:5538-5574): a known product (or none) fills the grid from the stock. */
+  /** tPrCode_KeyDown (:5495-5532): a known product fills the grid from the stock; an empty or unknown one opens the help. */
   async function onProductEnter() {
     setMsg(null);
+    if (!product.trim()) return void openHelp('products', 'product');
     try {
-      if (product.trim()) {
-        const r = await get<{ rows: Array<{ code: string; name: string }> }>(
-          '/stock/tag-print-screen/lookups/products',
-        );
-        const found = r.rows.find((p) => p.code.toUpperCase() === product.trim().toUpperCase());
-        if (!found) return void openHelp('products', 'product');
-        setProductName(found.name);
-      }
+      const r = await get<{ rows: Array<{ code: string; name: string }> }>(
+        '/stock/tag-print-screen/lookups/products',
+      );
+      const found = r.rows.find((p) => p.code.toUpperCase() === product.trim().toUpperCase());
+      if (!found) return void openHelp('products', 'product');
+      setProductName(found.name);
       const q = new URLSearchParams({ group: group.trim(), product: product.trim(), itemType });
       const stock = await get<{ rows: Row[] }>(`/stock/tag-print-screen/stock?${q}`);
       setRowsFrom(stock.rows);
-      focus('cell-0-y');
+      focus('product'); // :5588
     } catch (error) {
       setMsg({ kind: 'err', text: messageOf(error) });
     }
   }
 
   /** The TagNo column's Enter (:4102-4420): add the tag to the grid. */
-  async function addTag(tagRaw: string) {
+  async function addTag(tagRaw: string, vchSrno = '') {
     const tagNo = typed(tagRaw).trim();
     setMsg(null);
     if (!tagNo) return;
@@ -504,17 +517,27 @@ export default function TagPrintPage() {
       return;
     }
     try {
-      const { row } = await get<{ row: Row | null }>(
-        `/stock/tag-print-screen/tag?tagNo=${encodeURIComponent(tagNo)}`,
+      const { row, choices } = await get<{
+        row: Row | null;
+        choices?: Array<Record<string, string>>;
+      }>(
+        `/stock/tag-print-screen/tag?tagNo=${encodeURIComponent(tagNo)}&vchSrno=${encodeURIComponent(vchSrno)}`,
       );
+      if (choices) {
+        // The same number twice in stock: the list to choose from (:4284-4389).
+        helpBack.current = `cell-${current}-tagNo`;
+        return setHelp({ kind: 'choices', rows: choices });
+      }
       if (!row) return void openHelp('tags', `cell-${current}-tagNo`);
       setRows((list) => {
         const next = list.map((r, i) => (i === current ? { ...row, y: true } : r));
         if (current === next.length - 1) next.push(blankRow());
         return next;
       });
-      setCurrent(current + 1);
       setHmDone(false);
+      // In Hm Id Update the cursor goes to the tag's HmId (:4692-4699), else to TagNo of the next row.
+      if (hm) return focus(`cell-${current}-hmId0`);
+      setCurrent(current + 1);
       focus(`cell-${current + 1}-tagNo`);
     } catch (error) {
       setMsg({ kind: 'err', text: messageOf(error) });
@@ -605,7 +628,8 @@ export default function TagPrintPage() {
     if (nextCol) return focus(`cell-${index}-${nextCol.key}`);
     if (index < rows.length - 1) {
       setCurrent(index + 1);
-      return focus(`cell-${index + 1}-${editable[0]!.key}`);
+      // The empty row below has only its TagNo box.
+      return focus(`cell-${index + 1}-${rows[index + 1]!.tagNo ? editable[0]!.key : 'tagNo'}`);
     }
     focus(hm ? 'save' : 'print');
   }
@@ -616,12 +640,13 @@ export default function TagPrintPage() {
   async function stageAndShow() {
     const tags = filled.filter((r) => r.y).map((r) => ({ tagNo: r.tagNo, vchSrno: r.vchSrno }));
     if (!tags.length && !Number(skip)) return setMsg({ kind: 'err', text: M.NOTHING });
-    await post('/stock/tag-print-screen/print', {
+    const { notice } = await post<{ notice?: string }>('/stock/tag-print-screen/print', {
       bookCode: book.trim(),
       labelSkip: skip,
       file,
       tags,
     });
+    if (notice) setMsg({ kind: 'err', text: notice });
     openDocument(labelSheetUrl(file, readLabelPrinter()));
   }
   /** BtnPrint_Click (:5122-5226). */
@@ -1012,9 +1037,19 @@ export default function TagPrintPage() {
           <HelpDialog
             label="Tag Print help"
             testId="tag-print-help"
-            columns={HELP_COLUMNS[help.kind]}
+            columns={
+              help.kind === 'choices'
+                ? HELP_COLUMNS.tags
+                : help.kind === 'tags' && designHelp
+                  ? DESIGN_TAGS
+                  : HELP_COLUMNS[help.kind]
+            }
             rows={help.rows}
-            rowKey={(row) => row.tagNo ?? row.code ?? row.vchNo ?? ''}
+            rowKey={(row) =>
+              help.kind === 'choices'
+                ? `${row.tagNo}/${row.vchSrno}`
+                : (row.key ?? row.code ?? row.vchNo ?? '')
+            }
             onPick={(row) => void pickHelp(row)}
             onClose={closeHelp}
           />

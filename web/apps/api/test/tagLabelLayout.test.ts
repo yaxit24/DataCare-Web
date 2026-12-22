@@ -177,20 +177,24 @@ describe('G29 tag label positions follow the Crystal files', () => {
     expect(html).toContain('<div class="sl" style="height:8.6pt">GLD2 / 99</div>');
   });
 
-  it('a label with more stone lines than fit grows, as the sub-report can grow (EnableCanGrow)', () => {
+  /**
+   * Measured on the live desktop: a tag with many stones does not make its label longer, although the file marks the sub-report
+   * and its section EnableCanGrow. The labels lie on stickers of one height, so a longer one would move every label after it.
+   */
+  it('a label with more stone lines than fit keeps its height; the lines that fit are printed', () => {
     const lines = (n: number) => Array.from({ length: n }, (_, i) => `ST${i} / 10`);
-    const height = (n: number, file: string) =>
-      Number(
-        /class="lbl"[^>]*height:([\d.]+)pt/.exec(
-          renderTagLabels([tag({ subLines: lines(n) })], 0, file),
-        )?.[1],
-      );
-    // BarPrint10: 240 + 3 x 172 = 756 of 780 twips fits; 4 lines need 928 twips.
-    expect([2, 3, 4].map((n) => height(n, 'BarPrint10'))).toEqual([39, 39, 46.4]);
-    // QrPrint10: 240 + 4 x 172 = 928 of 998 fits; 5 lines need 1100.
-    expect([4, 5].map((n) => height(n, 'QrPrint10'))).toEqual([49.9, 55]);
-    // Every line is printed.
-    expect(renderTagLabels([tag({ subLines: lines(4) })], 0, 'BarPrint10')).toContain('ST3 / 10');
+    const labels = (n: number, file: string) => {
+      const html = renderTagLabels([tag({ subLines: lines(n) }), tag()], 0, file);
+      return {
+        heights: [...html.matchAll(/class="lbl"[^>]*height:([\d.]+)pt/g)].map((m) => Number(m[1])),
+        printed: [...html.matchAll(/ST(\d+) \/ 10/g)].length,
+      };
+    };
+    // BarPrint10: 780 twips = 39 pt; from 240 three lines of 172 fit (756), a fourth needs 928.
+    for (const n of [2, 3, 4, 12]) expect(labels(n, 'BarPrint10').heights).toEqual([39, 39]);
+    expect([2, 3, 4, 12].map((n) => labels(n, 'BarPrint10').printed)).toEqual([2, 3, 3, 3]);
+    // QrPrint10: 998 twips = 49.9 pt; four lines fit (928).
+    expect(labels(5, 'QrPrint10')).toEqual({ heights: [49.9, 49.9], printed: 4 });
   });
 
   it("prints in each file's own record order", () => {

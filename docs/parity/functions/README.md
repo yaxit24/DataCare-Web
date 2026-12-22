@@ -107,31 +107,31 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Approval Rpt](approval-rpt.md) | 27 | 1 | 0 | 0 | 0 | 0 | 28 |
 | [Approval Rtn](approval-rtn.md) | 36 | 6 | 0 | 0 | 0 | 2 | 44 |
 | [AutoItem](auto-item.md) | 17 | 2 | 1 | 0 | 0 | 0 | 20 |
-| [Balance TrFr](balance-trfr.md) | 27 | 10 | 3 | 4 | 0 | 1 | 45 |
+| [Balance TrFr](balance-trfr.md) | 30 | 15 | 0 | 0 | 0 | 0 | 45 |
 | [Bank Payment](bank-payment.md) | 106 | 25 | 1 | 0 | 0 | 9 | 141 |
 | [Bank Received](bank-received.md) | 103 | 24 | 1 | 0 | 0 | 9 | 137 |
-| [Books](books.md) | 38 | 5 | 5 | 0 | 0 | 0 | 48 |
+| [Books](books.md) | 40 | 8 | 0 | 0 | 0 | 0 | 48 |
 | [Cash Bank](cash-bank.md) | 25 | 3 | 0 | 0 | 0 | 0 | 28 |
 | [Cash Payment](cash-payment.md) | 92 | 22 | 1 | 0 | 0 | 9 | 124 |
 | [Cash Received](cash-received.md) | 95 | 22 | 1 | 0 | 0 | 9 | 127 |
-| [Company](company.md) | 27 | 6 | 9 | 2 | 0 | 1 | 45 |
+| [Company](company.md) | 34 | 11 | 0 | 0 | 0 | 0 | 45 |
 | [Contra Entry](contra-entry.md) | 74 | 19 | 0 | 0 | 0 | 6 | 99 |
-| [Daily Rate](daily-rate.md) | 27 | 0 | 9 | 1 | 0 | 1 | 38 |
+| [Daily Rate](daily-rate.md) | 33 | 4 | 0 | 0 | 0 | 1 | 38 |
 | [Data Backup](data-backup.md) | 7 | 7 | 0 | 1 | 0 | 0 | 15 |
 | [Data Import](data-import.md) | 16 | 11 | 1 | 0 | 0 | 1 | 29 |
-| [Data Refresh](data-refresh.md) | 12 | 14 | 15 | 3 | 0 | 2 | 46 |
+| [Data Refresh](data-refresh.md) | 16 | 26 | 2 | 0 | 0 | 2 | 46 |
 | [Employee](employee.md) | 19 | 3 | 1 | 0 | 1 | 0 | 24 |
 | [Fine Jv Entry](fine-jv-entry.md) | 72 | 15 | 1 | 0 | 0 | 4 | 92 |
 | [Group](group.md) | 22 | 3 | 2 | 0 | 1 | 0 | 28 |
 | [Gst Report](gst-report.md) | 33 | 6 | 0 | 0 | 1 | 1 | 41 |
 | [HuId Report](huid-report.md) | 29 | 2 | 1 | 0 | 0 | 0 | 32 |
-| [Item Opening](item-opening.md) | 31 | 7 | 1 | 0 | 0 | 2 | 41 |
+| [Item Opening](item-opening.md) | 31 | 8 | 0 | 0 | 0 | 2 | 41 |
 | [Item](item.md) | 36 | 2 | 0 | 1 | 0 | 0 | 39 |
 | [Ledger Report](ledger-report.md) | 67 | 3 | 0 | 0 | 0 | 1 | 71 |
 | [Only Tag Entry](only-tag-entry.md) | 15 | 1 | 0 | 0 | 0 | 0 | 16 |
 | [Order Cancel](order-cancel.md) | 54 | 10 | 0 | 0 | 0 | 2 | 66 |
 | [Order Report](order-report.md) | 26 | 0 | 3 | 0 | 0 | 0 | 29 |
-| [Party Opening](party-opening.md) | 34 | 6 | 9 | 1 | 0 | 1 | 51 |
+| [Party Opening](party-opening.md) | 40 | 10 | 0 | 0 | 0 | 1 | 51 |
 | [Party](party.md) | 50 | 5 | 2 | 1 | 1 | 0 | 59 |
 | [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
 | [Purchase Rtn](purchase-return.md) | 193 | 16 | 1 | 1 | 0 | 48 | 259 |
@@ -145,12 +145,12 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Stock Report](stock-report.md) | 78 | 5 | 0 | 0 | 0 | 1 | 84 |
 | [Tag Cancel](tag-cancel.md) | 66 | 9 | 0 | 0 | 0 | 4 | 79 |
 | [Tag Opening](tag-opening.md) | 77 | 8 | 2 | 1 | 0 | 3 | 91 |
-| [Tag Print](tag-print.md) | 21 | 7 | 13 | 1 | 1 | 0 | 43 |
+| [Tag Print](tag-print.md) | 31 | 11 | 0 | 0 | 1 | 0 | 43 |
 | [Tag Stock](tag-stock.md) | 39 | 2 | 3 | 4 | 0 | 1 | 49 |
 | [Tax](tax.md) | 20 | 1 | 1 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 297 | 30 | 19 | 13 | 0 | 57 | 416 |
-| [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 3185 | 480 | 169 | 105 | 9 | 369 | 4317 |
+| [Year Create](year-create.md) | 14 | 10 | 0 | 0 | 0 | 3 | 27 |
+| **Total** | 3225 | 522 | 103 | 92 | 9 | 366 | 4317 |
 
 <!-- totals:end -->

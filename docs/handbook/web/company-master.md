@@ -44,8 +44,8 @@ source above remains authoritative.
 - Desktop destructive confirmation: `All Record From This Company Will Delete Permanently ?`
 
 `MS_COMPANY.cs:6484-6745` moves through GST and PAN without a source-defined malformed-value refusal. The web must not
-invent one as desktop parity. The wider UI expectation and the current `CO_MAST.CO_GST_NO` schema width remain an
-explicit blocked 16–30-character discrepancy for a later decision.
+invent one as desktop parity. The desktop box takes 30 letters but its column holds 15 (`MS_UPDATE.cs:32386`), so the web box
+and column hold 15.
 
 ## First-year copied families
 

@@ -5,6 +5,7 @@ import {
   FormForbiddenError,
   type Principal,
 } from '../src/modules/rbac/authorization.js';
+import { routePolicyFor } from '../src/modules/rbac/routePolicy.js';
 
 const user: Principal = {
   loginName: 'USER1',
@@ -59,6 +60,28 @@ describe('per-form authorization', () => {
       }),
     ).resolves.toMatchObject({ form: 'Utilities/Users & Rights', action: 'update' });
     expect(tx.$queryRawUnsafe).not.toHaveBeenCalled();
+  });
+
+  // The desktop has no right for adding: MS_YEAR asks Edit for an existing year only (MS_YEAR.cs:1146-1151) and BtmSchm asks
+  // none (BtmSchm.cs:1871-1881), so whoever may open the menu makes a year and runs a transfer.
+  it.each([
+    '/years',
+    '/balance-transfer/ac-balance',
+    '/balance-transfer/item-stock',
+    '/balance-transfer/tag-stock',
+    '/balance-transfer/sales-order',
+    '/balance-transfer/approval',
+    '/balance-transfer/bill-os',
+    '/balance-transfer/bill-orna-isu',
+    '/balance-transfer/item-lot',
+  ])('POST %s needs the menu only', async (path) => {
+    const policy = routePolicyFor('POST', path) as { action: 'create'; form: string };
+    expect(policy.action).toBe('create');
+    const { prisma } = db([{ FRM_VIEW: 'Y', FRM_EDIT: 'N', FRM_DELETE: 'N', FRM_PRINT: 'N' }]);
+    const input = { tenantId: 't1', coCode: '01', lcCode: '02', principal: user };
+    await expect(
+      authorizeForm(prisma, { ...input, form: 'Company/Balance TrFr', action: policy.action }),
+    ).resolves.toBeDefined();
   });
 
   it('uses View for new entry but requires Edit for modification, as desktop does', async () => {

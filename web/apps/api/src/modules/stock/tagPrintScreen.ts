@@ -9,6 +9,7 @@ import {
   TAG_PRINT_STAGING_COLUMNS,
   renderTagLabels,
   subTagPrintLine,
+  hasLabelLayout,
   tagLabelFile,
   type PrintableTag,
 } from './tagPrint.js';
@@ -146,6 +147,8 @@ export interface TagPrintSetup {
   qr: boolean;
   itemTypes: string[];
   itemType: string;
+  /** CO_SET_NEW.DESIGN_HELP = Y: the tag help shows the design first (:4122-4130). */
+  designHelp: boolean;
   /**
    * U267: the company column setup of the grid, COL_MAST BOOK_NAME 'TAG_DETL' (DC_Main.cs:1676 reads it into RsClDetl).
    * MSG_CLEAR gives a column whose caption has a row with YES_NO = 'N' the width 0 and takes COL_NEW_NAME as its caption
@@ -168,6 +171,11 @@ export async function tagPrintSetup(prisma: any, scope: TagPrintScope): Promise<
     );
     const [co]: any[] = await tx.$queryRawUnsafe(
       `SELECT "METAL_TYPE" FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+    );
+    const [help]: any[] = await tx.$queryRawUnsafe(
+      `SELECT "DESIGN_HELP" FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
       scope.tenantId,
       scope.coCode,
     );
@@ -195,6 +203,7 @@ export async function tagPrintSetup(prisma: any, scope: TagPrintScope): Promise<
       qr,
       itemTypes: TAG_PRINT_ITEM_TYPES.map(([name]) => name),
       itemType: metal === 'G' ? 'Gold' : 'Silver',
+      designHelp: text(help?.DESIGN_HELP) === 'Y',
     };
   });
 }
@@ -256,7 +265,7 @@ export async function tagPrintBook(
   };
 }
 
-/** The book help: the location's books that have tags (BAR_DETL) or tag-cancel rows, with their names. */
+/** The book help (UT_TAG_PRINT.cs:5411-5425): every book of the location that ever had a tag, by name. */
 export async function tagPrintBooks(
   prisma: any,
   scope: TagPrintScope,
@@ -264,14 +273,12 @@ export async function tagPrintBooks(
   const rows: any[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
     tx.$queryRawUnsafe(
       `SELECT t.book, coalesce(max(k."BOOK_NAME"),'') name FROM (
-          SELECT "CO_BOOK" book FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
-          UNION SELECT "CO_BOOK" FROM "BAR_CAN_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4) t
+          SELECT DISTINCT "CO_BOOK" book FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3) t
         LEFT JOIN "BOOK_DATA" k ON k.tenant_id=$1 AND k."CO_CODE"=$2 AND k."LC_CODE"=$3 AND k."CO_BOOK"=t.book
-        WHERE coalesce(t.book,'')<>'' GROUP BY t.book ORDER BY t.book`,
+        WHERE coalesce(t.book,'')<>'' GROUP BY t.book ORDER BY 2, t.book`,
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
-      scope.coYear,
     ),
   );
   return rows.map((r) => ({ name: text(r.name), code: text(r.book) }));
@@ -285,11 +292,10 @@ export async function tagPrintVouchers(
 ): Promise<Array<{ vchNo: string; vchDate: string; party: string }>> {
   const book = await tagPrintBook(prisma, scope, bookRaw);
   if (!book) return [];
-  const table = book.cancelFamily ? 'BAR_CAN_DETL' : 'BAR_DETL';
   const rows: any[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
     tx.$queryRawUnsafe(
       `SELECT a."VCH_NO" v, to_char(min(a."VCH_DATE"),'DD/MM/YYYY') d, coalesce(max(p."AC_NAME"),'') party
-         FROM "${table}" a LEFT JOIN "AC_MAST" p ON p.tenant_id=a.tenant_id AND p."CO_CODE"=a."CO_CODE" AND p."AC_CODE"=a."AC_CODE"
+         FROM "BAR_DETL" a LEFT JOIN "AC_MAST" p ON p.tenant_id=a.tenant_id AND p."CO_CODE"=a."CO_CODE" AND p."AC_CODE"=a."AC_CODE"
         WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."CO_YEAR"=$4 AND a."CO_BOOK"=$5
         GROUP BY a."VCH_NO" ORDER BY a."VCH_NO"`,
       scope.tenantId,
@@ -302,7 +308,10 @@ export async function tagPrintVouchers(
   return rows.map((r) => ({ vchNo: text(r.v), vchDate: text(r.d), party: text(r.party) }));
 }
 
-/** tVchNo_KeyDown (:5284-5403): the voucher's tags by SR_NO, every row marked Y. */
+/**
+ * tVchNo_KeyDown (:5278-5349): the voucher's tags by SR_NO, every row marked Y. Only BAR_DETL is read, so a Tag Cancel voucher
+ * finds nothing and the help opens.
+ */
 export async function tagPrintVoucher(
   prisma: any,
   scope: TagPrintScope,
@@ -313,32 +322,17 @@ export async function tagPrintVoucher(
   const vchNo = text(vchNoRaw);
   if (!book || !vchNo) return [];
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
-    const rows: any[] = book.cancelFamily
-      ? await tx.$queryRawUnsafe(
-          `SELECT b.*, i."IT_NAME" FROM "BAR_CAN_DETL" c
-             JOIN "BAR_DETL" b ON b.tenant_id=c.tenant_id AND b."CO_CODE"=c."CO_CODE" AND b."TAG_NO"=c."TAG_NO"
-                              AND b."VCH_SRNO"=c."VCH_SRNO"
-             ${ITEM_JOIN}
-            WHERE c.tenant_id=$1 AND c."CO_CODE"=$2 AND c."LC_CODE"=$3 AND c."CO_YEAR"=$4 AND c."CO_BOOK"=$5 AND c."VCH_NO"=$6
-            ORDER BY c."SR_NO", b.row_id`,
-          scope.tenantId,
-          scope.coCode,
-          scope.lcCode,
-          scope.coYear,
-          book.code,
-          vchNo,
-        )
-      : await tx.$queryRawUnsafe(
-          `SELECT b.*, i."IT_NAME" FROM "BAR_DETL" b ${ITEM_JOIN}
-            WHERE b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."LC_CODE"=$3 AND b."CO_YEAR"=$4 AND b."CO_BOOK"=$5 AND b."VCH_NO"=$6
-            ORDER BY b."SR_NO", b.row_id`,
-          scope.tenantId,
-          scope.coCode,
-          scope.lcCode,
-          scope.coYear,
-          book.code,
-          vchNo,
-        );
+    const rows: any[] = await tx.$queryRawUnsafe(
+      `SELECT b.*, i."IT_NAME" FROM "BAR_DETL" b ${ITEM_JOIN}
+        WHERE b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."LC_CODE"=$3 AND b."CO_YEAR"=$4 AND b."CO_BOOK"=$5 AND b."VCH_NO"=$6
+        ORDER BY b."SR_NO", b.row_id`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      scope.coYear,
+      book.code,
+      vchNo,
+    );
     return rows.filter((r) => text(r.TAG_NO)).map(rowOf);
   });
 }
@@ -386,71 +380,94 @@ export async function tagPrintStock(
   });
 }
 
-/** A tag typed in the TagNo column (:4102-4420): its latest in-stock instance at the location. */
+/** One row of the tag helps (:4122-4257, :4284-4389). */
+const tagHelpRow = (r: any): Record<string, string> => ({
+  tagNo: text(r.TAG_NO),
+  itName: text(r.IT_NAME),
+  itCode: text(r.IT_CODE),
+  design: text(r.DESIGN_NO),
+  grossWt: fmt(r.ITM_GWT, 3),
+  netWt: fmt(r.ITM_NWT, 3),
+  mrp: fmt(r.ITM_MRP, 2),
+  vchSrno: String(r.VCH_SRNO ?? ''),
+});
+
+/**
+ * A tag typed in the TagNo column (:4102-4420): its in-stock instance at the location. A number that is in stock more than once
+ * gives the list to choose from (:4284-4389), the newest first; the chosen one comes back with its VCH_SRNO.
+ */
 export async function tagPrintTag(
   prisma: any,
   scope: TagPrintScope,
   tagNoRaw: string,
-): Promise<TagPrintRow | null> {
+  vchSrnoRaw = '',
+): Promise<{ row: TagPrintRow | null; choices?: Array<Record<string, string>> }> {
   const tagNo = text(tagNoRaw).toUpperCase();
-  if (!tagNo) return null;
+  if (!tagNo) return { row: null };
+  const chosen = text(vchSrnoRaw);
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
-    const [row]: any[] = await tx.$queryRawUnsafe(
-      `${STOCK_SQL('AND b."TAG_NO"=$4')} ORDER BY s."VCH_TIME" DESC NULLS LAST, s.row_id DESC LIMIT 1`,
+    const rows: any[] = await tx.$queryRawUnsafe(
+      `${STOCK_SQL('AND b."TAG_NO"=$4')} ORDER BY s."VCH_DATE" DESC NULLS LAST, s."VCH_TIME" DESC NULLS LAST, s.row_id DESC`,
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
       tagNo,
     );
-    return row ? rowOf(row) : null;
+    if (chosen) {
+      const row = rows.find((r) => Number(r.VCH_SRNO ?? 0) === Number(chosen));
+      return { row: row ? rowOf(row) : null };
+    }
+    if (rows.length > 1) return { row: null, choices: rows.map(tagHelpRow) };
+    return { row: rows[0] ? rowOf(rows[0]) : null };
   });
 }
 
-/** The TagNo help (:4132-4136): the location's in-stock tags by tag. */
+/** The TagNo help (:4132-4136): every in-stock tag of the location, by tag. */
 export async function tagPrintTags(
   prisma: any,
   scope: TagPrintScope,
 ): Promise<Array<Record<string, string>>> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const rows: any[] = await tx.$queryRawUnsafe(
-      `${STOCK_SQL('')} ORDER BY s."TAG_NO", s."VCH_TIME" DESC NULLS LAST LIMIT 2000`,
+      `${STOCK_SQL('')} ORDER BY s."TAG_NO", s."VCH_TIME" DESC NULLS LAST`,
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
     );
-    return rows.map((r) => ({
-      tagNo: text(r.TAG_NO),
-      itName: text(r.IT_NAME),
-      itCode: text(r.IT_CODE),
-      design: text(r.DESIGN_NO),
-      grossWt: fmt(r.ITM_GWT, 3),
-      netWt: fmt(r.ITM_NWT, 3),
-      mrp: fmt(r.ITM_MRP, 2),
-      vchSrno: String(r.VCH_SRNO ?? ''),
-    }));
+    return rows.map(tagHelpRow);
   });
 }
 
-/** The group and product helps of tGrCode and tPrCode (:5499-5574). */
+/**
+ * The group and product lists of tGrCode and tPrCode (:5465-5528). A typed code is looked up in all of them; the help shows only
+ * those with an item of the chosen Item Type (`itemType`).
+ */
 export async function tagPrintLookups(
   prisma: any,
   scope: TagPrintScope,
   kind: 'groups' | 'products',
+  itemType = '',
 ): Promise<Array<Record<string, string>>> {
+  const type = TAG_PRINT_ITEM_TYPES.find(([name]) => name === text(itemType))?.[1] ?? '';
+  const ofType = (column: 'GR_CODE' | 'PR_CODE') =>
+    `AND ($3='' OR EXISTS (SELECT 1 FROM "ITEM_MAST" i WHERE i.tenant_id=m.tenant_id AND i."CO_CODE"=m."CO_CODE"
+                             AND i."${column}"=m."${column}" AND i."IT_TYPE"=$3))`;
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const rows: any[] =
       kind === 'groups'
         ? await tx.$queryRawUnsafe(
-            `SELECT "GR_NAME" name,"GR_CODE" code,"GR_TYPE" type,"TRAD_TYPE" trade FROM "GROUP_MAST"
-              WHERE tenant_id=$1 AND "CO_CODE"=$2 ORDER BY "GR_NAME", row_id`,
+            `SELECT "GR_NAME" name,"GR_CODE" code,"GR_TYPE" type,"TRAD_TYPE" trade FROM "GROUP_MAST" m
+              WHERE tenant_id=$1 AND "CO_CODE"=$2 ${ofType('GR_CODE')} ORDER BY "GR_NAME", row_id`,
             scope.tenantId,
             scope.coCode,
+            type,
           )
         : await tx.$queryRawUnsafe(
-            `SELECT "PR_NAME" name,"PR_CODE" code FROM "PRODUCT_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2
-              ORDER BY "PR_NAME", row_id`,
+            `SELECT "PR_NAME" name,"PR_CODE" code FROM "PRODUCT_MAST" m
+              WHERE tenant_id=$1 AND "CO_CODE"=$2 ${ofType('PR_CODE')} ORDER BY "PR_NAME", row_id`,
             scope.tenantId,
             scope.coCode,
+            type,
           );
     return rows.map((r) =>
       Object.fromEntries(Object.entries(r).map(([k, v]) => [k, text(v)])),
@@ -530,7 +547,7 @@ export async function tagPrintStage(
   prisma: any,
   scope: TagPrintScope,
   input: TagPrintStageInput,
-): Promise<{ skipped: number; staged: number; file: string }> {
+): Promise<{ skipped: number; staged: number; file: string; notice?: string }> {
   const skip = Math.max(0, roundHalfEven(vbVal(input.labelSkip), 0));
   if (skip > 500) throw new TagPrintValidationError('Lable Skip is at most 500');
   const tags = input.tags.filter((t) => text(t.tagNo));
@@ -583,7 +600,12 @@ export async function tagPrintStage(
           Number(t.vchSrno ?? 0),
         ),
       );
-    return { skipped: skip, staged, file };
+    // A company's own .rpt has no layout here: the labels print as BarPrint10, and the screen says it.
+    const notice =
+      file && !hasLabelLayout(file)
+        ? `Label file ${file} has no layout in the web. The labels print as BarPrint10.`
+        : undefined;
+    return { skipped: skip, staged, file, ...(notice ? { notice } : {}) };
   });
 }
 

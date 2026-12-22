@@ -101,6 +101,7 @@ export type CompanyEnterAction =
   | { kind: 'focus'; key: string; state?: string }
   | { kind: 'stay'; message?: string }
   | { kind: 'save' }
+  | { kind: 'state-help' }
   | { kind: 'none' };
 
 export function companyEnterAction(input: {
@@ -126,8 +127,10 @@ export function companyEnterAction(input: {
       return { kind: 'focus', key: nameBlank ? 'CO_NAME' : 'CO_ADD1' };
     case 'CO_STATE_CODE': {
       const state = input.stateName((values.CO_STATE_CODE ?? '').trim());
-      // Unknown code: the desktop opens the state help and keeps focus here; the web's list is the box's datalist.
-      return state === undefined ? { kind: 'stay' } : { kind: 'focus', key: 'CO_STATE', state };
+      // Unknown code: the state help opens and the cursor stays here (MS_COMPANY.cs:7062-7080).
+      return state === undefined
+        ? { kind: 'state-help' }
+        : { kind: 'focus', key: 'CO_STATE', state };
     }
     case 'BANK_RTGS_NO':
       // A new company's first year is asked on the screen (the desktop opens MS_YEAR after Save), so the

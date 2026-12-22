@@ -39,10 +39,16 @@ const sha = (value: unknown): string =>
 
 // ---- Account families: a voucher's posting rows ---------------------------------------------------------------------
 
+interface OpeningUnit {
+  acCode: string;
+  dataType: string;
+}
 interface VoucherBefore {
   coBook: string;
   vchNo: string;
   rows: Record<string, Array<Record<string, unknown>>>;
+  /** Party Opening: every opening is book '000' voucher '00000', so the party and data type name its legs. */
+  unit?: OpeningUnit;
   /** Cleared legs as they were before an Account apply that carries clearing by leg (accountRefresh.ts). */
   clearing?: Array<{ key: string; reconciled: boolean }>;
 }
@@ -51,26 +57,34 @@ interface VoucherMark {
   vchNo: string;
   hashes: Record<string, string>;
 }
+type VoucherRef = Pick<VoucherBefore, 'coBook' | 'vchNo' | 'unit'>;
 
-const VOUCHER_WHERE = `tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6`;
-const voucherParams = (scope: RepairScope, v: { coBook: string; vchNo: string }) => [
+const POSTING_WHERE = `tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5`;
+const voucherWhere = (v: VoucherRef) =>
+  v.unit
+    ? `${POSTING_WHERE} AND "AC_CODE"=$6 AND coalesce(nullif(btrim("DATA_TYPE"),''),'A')=$7`
+    : `${POSTING_WHERE} AND "VCH_NO"=$6`;
+/** The posting tables a voucher has; an opening has ledger legs only. */
+const tablesOf = (v: VoucherRef) =>
+  v.unit ? ACCOUNT_REFRESH_TABLES.filter((t) => t.table === 'AC_DATA') : ACCOUNT_REFRESH_TABLES;
+const voucherParams = (scope: RepairScope, v: VoucherRef) => [
   scope.tenantId,
   scope.coCode,
   scope.lcCode,
   scope.coYear,
   v.coBook,
-  v.vchNo,
+  ...(v.unit ? [v.unit.acCode, v.unit.dataType] : [v.vchNo]),
 ];
 
 async function currentRowsTx(
   tx: any,
   table: string,
   scope: RepairScope,
-  v: { coBook: string; vchNo: string },
+  v: VoucherRef,
   lock = false,
 ): Promise<Array<Record<string, unknown>>> {
   const rows: Array<{ r: Record<string, unknown> }> = await tx.$queryRawUnsafe(
-    `SELECT to_jsonb(t) AS r FROM ${quoteIdent(table)} t WHERE ${VOUCHER_WHERE} ORDER BY to_jsonb(t)::text${lock ? ' FOR UPDATE' : ''}`,
+    `SELECT to_jsonb(t) AS r FROM ${quoteIdent(table)} t WHERE ${voucherWhere(v)} ORDER BY to_jsonb(t)::text${lock ? ' FOR UPDATE' : ''}`,
     ...voucherParams(scope, v),
   );
   return rows.map((row) => row.r);
@@ -85,7 +99,7 @@ registerUndoAdapter({
     const marks: VoucherMark[] = [];
     for (const v of vouchersOf(beforeRows)) {
       const hashes: Record<string, string> = {};
-      for (const { table } of ACCOUNT_REFRESH_TABLES)
+      for (const { table } of tablesOf(v))
         hashes[table] = sha(await currentRowsTx(tx, table, scope, v));
       marks.push({ coBook: v.coBook, vchNo: v.vchNo, hashes });
     }
@@ -104,7 +118,7 @@ registerUndoAdapter({
     for (const v of before) {
       const mark = marks.find((m) => m.coBook === v.coBook && m.vchNo === v.vchNo);
       let same = Boolean(mark);
-      for (const { table } of ACCOUNT_REFRESH_TABLES) {
+      for (const { table } of tablesOf(v)) {
         const rows = await currentRowsTx(tx, table, scope, v, true);
         if (!mark || sha(rows) !== mark.hashes[table]) same = false;
       }
@@ -117,14 +131,16 @@ registerUndoAdapter({
       );
     const counts = new Map<string, RepairTableDiff>();
     for (const v of before) {
-      const date = ACCOUNT_REFRESH_TABLES.map((t) => v.rows[t.table]?.[0]?.VCH_DATE).find(Boolean);
+      const date = tablesOf(v)
+        .map((t) => v.rows[t.table]?.[0]?.VCH_DATE)
+        .find(Boolean);
       if (date)
         await assertPeriodOpen(tx, scope.tenantId, {
           ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: date }] },
         });
-      for (const { table } of ACCOUNT_REFRESH_TABLES) {
+      for (const { table } of tablesOf(v)) {
         const removed: number = await tx.$executeRawUnsafe(
-          `DELETE FROM ${quoteIdent(table)} WHERE ${VOUCHER_WHERE}`,
+          `DELETE FROM ${quoteIdent(table)} WHERE ${voucherWhere(v)}`,
           ...voucherParams(scope, v),
         );
         const rows = v.rows[table] ?? [];

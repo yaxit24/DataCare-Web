@@ -33,12 +33,13 @@ describe('Account refresh rollout (G45, G46)', () => {
       },
     ]);
   });
-  it('registers party-opening (AcOp_Ledr, G45) for preview without granting apply', () => {
+  // The desktop posts every opening again (MS_UPDATE.cs:2452); 108 of 108 real openings match (WIN2-VERIFY-6, D11).
+  it('registers party-opening (AcOp_Ledr, G45) with apply', () => {
     expect(accountRefreshFamilies().find((f) => f.id === 'party-opening')).toEqual({
       id: 'party-opening',
       title: 'Party Opening',
       operationId: 'data-refresh-account-party-opening',
-      verified: false,
+      verified: true,
     });
   });
 });

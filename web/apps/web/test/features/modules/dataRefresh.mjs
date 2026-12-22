@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { accountCases } from './dataRefreshAccount.mjs';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { holdAdvisoryLock } from '../harness.mjs';
@@ -433,7 +434,7 @@ const ACCOUNT_FAMILIES = {
     title: 'Sales Order',
     coBook: 'SOR',
     endpoint: '/api/sales-orders',
-    applies: false,
+    applies: true,
     body: (date) => ({
       coBook: 'SOR',
       vchDate: date,
@@ -727,7 +728,7 @@ async function accountFamilyLifecycle(ctx, family, after) {
         ORDER BY row_id DESC LIMIT 1`,
       operation,
     );
-    assert.equal(Number(run.n), 1);
+    assert.equal(Number(run.n), differing.length);
     if (after) await after({ page, vchNo, coBook, writer, repaired, checksum, operation });
     return { vchNo, first, applied, second, writer, repaired };
   } finally {
@@ -779,6 +780,8 @@ export const dataRefresh = {
     'web/apps/web/app/(app)/utilities/data-refresh/page.tsx',
     'web/apps/web/app/(app)/utilities/data-repair/page.tsx',
     'web/apps/web/test/features/modules/dataRefresh.mjs',
+    'web/apps/web/test/features/modules/dataRefreshAccount.mjs',
+    'web/apps/api/src/modules/utilities/accountFollowUps.ts',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
@@ -1950,7 +1953,7 @@ export const dataRefresh = {
               isApi(value, '/utilities/data-refresh/data-refresh-clearing-date/preview'),
             ),
             page
-              .getByRole('group', { name: 'Old Field follow-up' })
+              .getByRole('group', { name: 'Account and Old Field follow-ups' })
               .getByRole('button', { name: 'Clearing Dates', exact: true })
               .click(),
           ]);
@@ -2237,128 +2240,7 @@ export const dataRefresh = {
         };
       },
     ),
-    C(
-      'account.party-opening-preview-only',
-      'T07',
-      'mutation',
-      "G45: AcOp_Ledr (MS_UPDATE.cs:2452, Ac_Ledr.cs:9-26) re-posts each party's opening legs from OP_DATA; the web checks one row per party and data type (book 000 voucher 00000 for every party), finds a damaged leg and stays preview only (D11)",
-      async (ctx) => {
-        const code = 'DRFOP';
-        const operation = 'data-refresh-account-party-opening';
-        const cols = (
-          await ctx.rows(
-            `SELECT column_name c FROM information_schema.columns
-              WHERE table_schema='public' AND table_name='AC_MAST' AND $1::text IS NOT NULL
-                AND column_name NOT IN ('row_id','tenant_id','AC_CODE','AC_NAME')`,
-          )
-        )
-          .map((r) => `"${r.c}"`)
-          .join(',');
-        await exec(
-          ctx,
-          `INSERT INTO "AC_MAST"(tenant_id,"AC_CODE","AC_NAME",${cols})
-           SELECT tenant_id,$2,'DRF OPENING PARTY',${cols} FROM "AC_MAST"
-            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"=$3 LIMIT 1`,
-          code,
-          PARTIES.local.code,
-        );
-        try {
-          const { page } = await ctx.session(as(USERS.admin.user, operation));
-          await openScreen(page);
-          const saved = await page.evaluate(async (acCode) => {
-            const response = await fetch('/api/ac-opbl', {
-              method: 'POST',
-              credentials: 'include',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ acCode, amount: 1234.5, sign: 'D', gold: 2.5, goldSign: 'C' }),
-            });
-            return { status: response.status, body: await response.text() };
-          }, code);
-          assert.equal(saved.status, 200, saved.body);
-          // AcOp_Ledr: leg 02 (OP_SIGN D, DR_AMT) and leg 03 (gold Cr, '+'), keyed ...00000 + AC_CODE + DATA_TYPE + type.
-          const legs = await ctx.rows(
-            `SELECT right("LEDR_KEY",2) t,"DR_AMT"::float dr,"FINE_WT"::float fine,"SIGN" sign,"BOOK_NAME" bn
-               FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='000' AND "AC_CODE"=$2 ORDER BY "LEDR_KEY"`,
-            code,
-          );
-          assert.deepEqual(
-            legs.map((l) => [l.t, l.dr, l.fine, l.sign, l.bn]),
-            [
-              ['02', 1234.5, 0, '', 'TR_AC_OPBL'],
-              ['03', 0, 2.5, '+', 'TR_AC_OPBL'],
-            ],
-          );
-          await exec(
-            ctx,
-            `UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "CO_BOOK"='000' AND "AC_CODE"=$2 AND "DR_AMT"<>0`,
-            code,
-          );
-          const damaged = await ctx.rows(
-            `SELECT to_jsonb(t) - 'row_id' r FROM "AC_DATA" t WHERE tenant_id=$1 AND "CO_BOOK"='000' AND "AC_CODE"=$2 ORDER BY "LEDR_KEY"`,
-            code,
-          );
-          const [accountResponse] = await Promise.all([
-            page.waitForResponse((value) =>
-              isApi(value, '/utilities/data-refresh/data-refresh-account/preview'),
-            ),
-            page.getByRole('button', { name: 'Account', exact: true }).click(),
-          ]);
-          assert.equal(accountResponse.status(), 200, await accountResponse.text());
-          await page.locator('#account-family').selectOption('party-opening');
-          const first = await checkFamily(page, 'party-opening');
-          const mine = first.detail.vouchers.find((v) => v.vchNo === `${code}/A`);
-          assert.equal(mine?.status, 'differs', JSON.stringify(first.detail.vouchers));
-          assert.deepEqual(
-            mine.tables.map((t) => [
-              t.table,
-              t.onlyStored.length,
-              t.onlyExpected.length,
-              t.changed.length,
-            ]),
-            [['AC_DATA', 0, 0, 1]],
-          );
-          await page
-            .locator(`tr[data-voucher="000/${code}/A"]`)
-            .getByText('Ledger: 0 missing, 0 extra, 1 changed (DR_AMT)')
-            .waitFor();
-          await page.getByText(/Apply not available until verified/).waitFor();
-          const refused = await page.request.post(
-            `/api/utilities/data-refresh/${operation}/apply`,
-            {
-              data: { previewHash: first.previewHash },
-            },
-          );
-          assert.equal(refused.status(), 400);
-          assert.equal((await refused.json()).code, 'preview-only');
-          const after = await ctx.rows(
-            `SELECT to_jsonb(t) - 'row_id' r FROM "AC_DATA" t WHERE tenant_id=$1 AND "CO_BOOK"='000' AND "AC_CODE"=$2 ORDER BY "LEDR_KEY"`,
-            code,
-          );
-          assert.deepEqual(after, damaged);
-          return {
-            observation: `party ${code}: legs 02/03 posted; the damaged DR_AMT showed as 000/${code}/A differs; apply refused (preview only)`,
-            expected: { status: 'differs', changed: 'DR_AMT', apply: 'preview-only' },
-            database: { legs, damaged: after },
-            downstream: { summary: first.detail.summary },
-          };
-        } finally {
-          await ctx.owner.$transaction(async (tx) => {
-            await tx.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge"='on'`);
-            for (const table of ['AC_DATA', 'OP_DATA', 'OP_DETL', 'AC_MAST'])
-              await tx.$executeRawUnsafe(
-                `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE"=$2`,
-                ctx.tenantId,
-                code,
-              );
-            await tx.$executeRawUnsafe(
-              `DELETE FROM "data_repair_run" WHERE tenant_id=$1 AND operation_id=$2`,
-              ctx.tenantId,
-              operation,
-            );
-          });
-        }
-      },
-    ),
+    ...accountCases({ C, exec, as, openScreen, checkFamily, isApi, apiPath, YEAR }),
     C(
       'account.sales-return-preview-only',
       'T07',
@@ -2475,10 +2357,10 @@ export const dataRefresh = {
       },
     ),
     C(
-      'account.sales-order-preview-only',
+      'account.sales-order-check-and-repair',
       'T07',
       'mutation',
-      'WP-D2: Order_Ledr Ac_Ledr.cs:28-58; Order_Rojmel Ac_Rojmel.cs:9-26 (MS_UPDATE.cs:2454-2456); Sales Order apply stays disabled until a real-year replay checks it (D11)',
+      'WP-D2: Order_Ledr Ac_Ledr.cs:28-58; Order_Rojmel Ac_Rojmel.cs:9-26 (MS_UPDATE.cs:2454-2456); Sales Order apply enabled after the real-year replays of 20 and 21 Dec 2026 (38 match, 4 unverified, none differs, D11)',
       async (ctx) => {
         // TR_SALE_ORD.cs:8967-8974 refuses an order once the party's cash passes CO_SET.CASH_LIMIT, and the shard's
         // earlier modules take a lot of cash from the fixture party. The case checks the postings, not the limit.
@@ -2486,10 +2368,10 @@ export const dataRefresh = {
           accountFamilyLifecycle(ctx, 'sales-order'),
         );
         return {
-          observation: `Sales Order SOR/${result.vchNo}: preview detected the damaged cash leg; Apply was unavailable and direct apply refused`,
+          observation: `Sales Order SOR/${result.vchNo}: the check showed the damaged cash leg, Apply restored the writer's rows and the second check matched`,
           expected: result.first.diffs,
-          database: { writer: result.writer, unchangedDamaged: result.repaired },
-          downstream: { preview: result.second.detail.summary },
+          database: { writer: result.writer, repaired: result.repaired },
+          downstream: { secondCheck: result.second.detail.summary },
         };
       },
     ),

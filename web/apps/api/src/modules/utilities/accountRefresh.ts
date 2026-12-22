@@ -46,7 +46,7 @@ import {
   LEGACY_PAYMENT_TABLES,
 } from '../finance/cashBank.js';
 import { deriveCashBankPostingsTx } from '../finance/cashBankRefresh.js';
-import { checkPartyOpeningsTx } from '../finance/partyOpeningRefresh.js';
+import { applyPartyOpeningsTx, checkPartyOpeningsTx } from '../finance/partyOpeningRefresh.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import {
   clearedSaleLegsTx,
@@ -139,9 +139,15 @@ export interface AccountRefreshFamily {
   clearingByLeg?: boolean;
   /**
    * A family whose postings are not one voucher each (Party Opening: one unit per party and data type in book '000',
-   * G45) checks itself; it has no apply path, so it stays preview only whatever the verified set says.
+   * G45) checks itself, and repairs itself with `applyAll`; without that it is preview only whatever the verified set
+   * says.
    */
   checkAll?: (tx: any, scope: Omit<RefreshVoucherScope, 'coBook'>) => Promise<AccountCheck>;
+  applyAll?: (
+    tx: any,
+    scope: Omit<RefreshVoucherScope, 'coBook'>,
+    reviewed: AccountCheck,
+  ) => Promise<{ applied: RepairTableDiff[]; beforeRows: unknown[] }>;
   /** The operation's description when the voucher wording does not fit. */
   description?: string;
 }
@@ -158,8 +164,16 @@ export interface AccountRefreshFamily {
  *   contra account, debit and credit on every leg) and their day book and GST register match; they differ only in
  *   the older desktop build's leg numbering, and owner decision D10 says a repair writes the current source's keys.
  *
- * Purchase Return and Sales Return check only: their writers now post Purc_Rtn_Ledr / SaleReturn_Ledr's layout
- * (plan B42, B43), but no real-year replay has checked them (D11).
+ * - Sales Order, as-stored checks of 20 and 21 Dec 2026 (WIN2-VERIFY-3, -4, -6): 38 of 42 real orders match, 4 are
+ *   unverified by design (a scheme settlement, whose day-book account is not stored), none differs.
+ * - Party Opening, same runs: 108 of 108 real openings match.
+ * - Wholesale, same runs: 37 of 40 and, in the next year, 2 of 2 match. The other 3 carry the day-book row 13 of an
+ *   older desktop build (SIGN '-', metal type and fine, where Ac_Rojmel.cs:247 now writes a money row); they are
+ *   unverified, so a repair leaves them alone (wholesaleRefresh.ts).
+ *
+ * Purchase Return, Sales Return, Order Cancel and Wh Sales Return check only. Their checks and repairs are proved on
+ * fixtures, but neither real year holds a voucher that could show it: no purchase return and no Wh Sales return, one
+ * sales return and one order cancel, both in an older shape (D11).
  */
 export const ACCOUNT_REFRESH_VERIFIED: ReadonlySet<string> = new Set([
   'contra',
@@ -167,6 +181,9 @@ export const ACCOUNT_REFRESH_VERIFIED: ReadonlySet<string> = new Set([
   'cash-bank',
   'purchase',
   'sales',
+  'sales-order',
+  'party-opening',
+  'wholesale',
 ]);
 
 function completeScope(scope: RepairScope): Omit<RefreshVoucherScope, 'coBook'> {
@@ -325,6 +342,10 @@ async function checkVoucherTx(
     );
   }
   // Rows that allow more than one posting, none of which is stored, cannot say which one to restore.
+  if (tables.length && candidates[0]!.beforeOpening)
+    return unverified(
+      `voucher ${vchNo}: dated before the year opens; a rebuild selects no such voucher and would drop postings it has`,
+    );
   if (tables.length && candidates.length > 1)
     return unverified(
       `voucher ${vchNo}: its rows allow ${candidates.length} postings (what it does not record: layout or account) and the stored postings match none of them`,
@@ -576,7 +597,7 @@ async function carriedTx(
 }
 
 async function applyFamilyTx(tx: any, family: AccountRefreshFamily, repairScope: RepairScope) {
-  if (family.checkAll)
+  if (family.checkAll && !family.applyAll)
     throw new RepairError('preview-only', `${family.title} has no apply path; preview only.`);
   const scope = completeScope(repairScope);
   // One Account repair per company at a time, whichever family (the framework lock is per operation).
@@ -589,6 +610,7 @@ async function applyFamilyTx(tx: any, family: AccountRefreshFamily, repairScope:
     reviewed && reviewed.family === family.id
       ? reviewed
       : await checkFamilyTx(tx, family, repairScope);
+  if (family.applyAll) return family.applyAll(tx, scope, check);
   const applied = new Map<string, RepairTableDiff>();
   const beforeRows: Array<{
     coBook: string;
@@ -665,7 +687,8 @@ const FAMILIES = new Map<string, AccountRefreshFamily>();
 /** Register one family as the operation `data-refresh-account-<id>`. Apply only if it is verified. */
 export function registerAccountRefreshFamily(family: AccountRefreshFamily): void {
   FAMILIES.set(family.id, family);
-  const verified = () => ACCOUNT_REFRESH_VERIFIED.has(family.id);
+  const verified = () =>
+    ACCOUNT_REFRESH_VERIFIED.has(family.id) && !(family.checkAll && !family.applyAll);
   const blockedReason = `${family.title} apply is not available until the family is verified; preview only.`;
   registerRepair({
     id: `data-refresh-account-${family.id}`,
@@ -677,10 +700,10 @@ export function registerAccountRefreshFamily(family: AccountRefreshFamily): void
     desktopSource: 'MS_UPDATE.cs:2334-2669',
     risk: 'danger',
     get applyAvailable() {
-      return verified() && !family.checkAll;
+      return verified();
     },
     get blockedReason() {
-      return verified() && !family.checkAll ? undefined : blockedReason;
+      return verified() ? undefined : blockedReason;
     },
     completionText: 'Account Refersh Process Complete.',
     tables: ACCOUNT_REFRESH_TABLES.map((t) => t.table),
@@ -699,7 +722,7 @@ export function registerAccountRefreshFamily(family: AccountRefreshFamily): void
       };
     },
     async apply(tx, scope) {
-      if (!verified() || family.checkAll) throw new RepairError('preview-only', blockedReason);
+      if (!verified()) throw new RepairError('preview-only', blockedReason);
       return applyFamilyTx(tx, family, scope);
     },
   });
@@ -819,7 +842,7 @@ registerAccountRefreshFamily({
   lock: async () => {},
 });
 
-// G45: Party Opening, one unit per party and data type (book '000' voucher '00000' for every party). Preview only.
+// G45: Party Opening, one unit per party and data type (book '000' voucher '00000' for every party).
 registerAccountRefreshFamily({
   id: 'party-opening',
   title: 'Party Opening',
@@ -828,8 +851,9 @@ registerAccountRefreshFamily({
   versionTables: ['OP_DATA', 'AC_DATA'],
   desktopSource: 'MS_UPDATE.cs:2452, Ac_Ledr.cs:9-26 AcOp_Ledr',
   description:
-    "Checks every party's opening legs (AC_DATA book 000) against what its OP_DATA row posts through AcOp_Ledr (MS_UPDATE.cs:2452, Ac_Ledr.cs:9-26). Preview only.",
+    "Checks every party's opening legs (AC_DATA book 000) against what its OP_DATA row posts through AcOp_Ledr (MS_UPDATE.cs:2452, Ac_Ledr.cs:9-26), and posts again only the openings that differ.",
   checkAll: checkPartyOpeningsTx,
+  applyAll: applyPartyOpeningsTx,
   derive: async () => {
     throw new Error('Party Opening is checked per party (checkAll)');
   },
@@ -853,7 +877,7 @@ registerAccountRefreshFamily({
   lock: async () => {},
 });
 
-// WP-D2 (G45): the order and wholesale families, preview only until a real-year replay checks them (D11).
+// WP-D2 (G45): the order and wholesale families; which of them apply is ACCOUNT_REFRESH_VERIFIED's (D11).
 registerAccountRefreshFamily({
   id: 'order-cancel',
   title: 'Order Cancel',

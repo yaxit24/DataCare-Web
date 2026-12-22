@@ -6,6 +6,7 @@ import {
   ACCOUNT_REFRESH_VERIFIED,
 } from '../../src/modules/utilities/accountRefresh.js';
 import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { proveAccountRepair } from './accountRefreshApply.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
 /**
@@ -236,6 +237,23 @@ export function purchaseReturnRefreshSuite(tenant: string) {
         } as any),
       ).rejects.toMatchObject({ code: 'preview-only' });
       expect(await snapshot()).toEqual(before);
+    });
+    it('the repair behind the switch leaves right vouchers alone and puts damaged ones back', async () => {
+      await save();
+      await save();
+      await proveAccountRepair({
+        runtime,
+        owner,
+        scope,
+        family: 'purchase-return',
+        damage: async () => {
+          await exec(
+            `UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0
+               AND "VCH_NO"=(SELECT min("VCH_NO") FROM "AC_DATA" WHERE tenant_id=$1)`,
+          );
+          await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
+        },
+      });
     });
     const mutations: Array<[string, string, string]> = [
       [

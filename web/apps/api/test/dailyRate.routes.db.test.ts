@@ -420,6 +420,15 @@ const seededRow = (grCode: string, grName: string, grType: string, touch: number
     ])
       expect(printed.body).toContain(text);
     expect(printed.body).not.toContain('1,234.00');
+    // A day without rates prints the empty report (MS_RATE.cs:1837-1865).
+    const empty = await request(
+      adminCookie,
+      'GET',
+      '/daily-rate/print?date=2001-01-02&format=html',
+    );
+    expect(empty.statusCode, empty.body).toBe(200);
+    expect(empty.body).toContain('Daily Rate Report 02/01/2001');
+    expect(empty.body).not.toContain('64,031.00');
   });
 
   it('deletes only this location’s day behind delete rights, then answers 404', async () => {
