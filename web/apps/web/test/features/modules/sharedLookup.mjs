@@ -293,7 +293,8 @@ export const sharedLookup = {
         await tag.waitFor();
         await tag.focus();
         await tag.press('Enter');
-        await page.getByTestId('lookup-help').waitFor({ timeout: 8000 });
+        // The list has no row, so no height, when no module before this one made a tag: the headings are what is checked.
+        await page.getByTestId('lookup-help').waitFor({ state: 'attached', timeout: 8000 });
         const heads = await page.locator('[role="dialog"] thead th').allTextContents();
         await page.keyboard.press('Escape');
         assert.equal(opening, '98');
