@@ -1824,11 +1824,25 @@ for the same content in a web layout. What the web does and where it differs:
 - **Tag labels (G29).** Each of QrPrint10, BarPrint10, BarPrint13 and GhatTagPrnt places its objects at the
   positions, sizes and font sizes of its Detail section, one label per section on the file's A4 margins
   (`extraction_output/rpt_xml/<file>.xml`; `tagLabelLayouts.ts`), with each object's suppress condition. Crystal's
-  twips print as points (20 twips = 1 pt). The barcode is drawn as a Code 39 SVG filling the `{@TagNo}` box instead
-  of the "Free 3 of 9 Extended" font. BarPrint13's `Text1` is a literal holding the shop name of the client the file was
+  twips print as points (20 twips = 1 pt). Each file sorts its own labels as its `<SortFields>` say (TAG_NO; BarPrint13
+  SR_NO, then TAG_NO, so there its Lable Skip rows, numbered 1..n, stand between the tags as on the desktop), and a
+  label grows when the sub-report has more lines than fit (`EnableCanGrow`). BarPrint13's `Text1` is a literal holding the shop name of the client the file was
   made for (`BarPrint13.xml:380`, "SUVARN LAXMI JEW"); the web serves every company, so that slot prints the company's own
   name (`CO_MAST.CO_NAME`), like the shop-name field of the other three files. Acceptance on a physical label printer
   waits for K03.
+- **Tag label barcode, QR and long texts (G29, WP-P5).** The barcode is not the "Free 3 of 9 Extended" font (copyright
+  Matthew Welch; not shipped): its Code 39 bars are drawn, centred in the `{@TagNo}` box, on whole dots of a 203 or
+  300 dpi printer. The font at 17 pt has a module of 0.407 pt, 1.15 dots at 203 dpi, and bars that fall between dots did
+  not read back from a 203 dpi page. The QR keeps the desktop's error correction Q and 4-module quiet zone
+  (`UT_TAG_PRINT.cs:5165-5168`), also on whole dots. A text longer than its box is set smaller, down to 3.5 pt, instead
+  of cut, and the karigar code and shop name start after the tag number or QR they would print over; a text that fits
+  and is clear keeps the file's size and place. The file's margins are inside the page and the browser's are 0, so the
+  print dialog's margins, date and title cannot reach the labels.
+- **Label printer setup (web addition, WP-P5).** Tag Print has a closed "Label printer setup" below the desktop's
+  grid: a Test Label, a position adjustment in mm (default 0, the file's own position) and the printer's dpi, kept in
+  this browser and used by Tag Print, Tag Opening and Only Tag Entry. Reason: the desktop printed through the Windows
+  driver, where the shop set the offset and the driver knew the resolution; a browser gives a page neither. See
+  [label-printer-setup.md](label-printer-setup.md).
 - **Sale bill settlement and balances (G106).** The web sale bill is SalesBillA4Gst, the file TR_SALE prints for a T book
   (`web/apps/api/report-specs/SalesBillA4Gst.spec.json`, `extraction_output/rpt_xml/SalesBillA4Gst.xml`). Below the totals
   it has the footer sections Section25-34, each hidden when its own `SL_DATA` column is 0: Cash `@Cashamt`

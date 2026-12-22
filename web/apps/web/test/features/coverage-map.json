@@ -594,6 +594,10 @@
         "web/apps/web/app/(app)/txn/tag-print/page.tsx",
         "web/apps/api/src/modules/stock/tagPrintScreen.ts",
         "web/apps/api/src/modules/stock/tagPrint.ts",
+        "web/apps/api/src/modules/stock/tagLabelSheet.ts",
+        "web/apps/api/src/modules/stock/tagLabelFit.ts",
+        "web/apps/web/components/LabelPrinterSetup.tsx",
+        "web/apps/web/lib/labelPrinter.ts",
         "web/apps/api/src/routes/tagPrintScreen.ts"
       ]
     },
