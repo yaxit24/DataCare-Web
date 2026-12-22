@@ -47,7 +47,7 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 5 | Company | User Create | :3484 | `MS_USER` | [user-create.md](user-create.md) |
 | 6 | Company | Data Refresh | :3519 | `MS_UPDATE` | [data-refresh.md](data-refresh.md) |
 | 7 | Company | Data Backup | :3523 | `UT_BKP` | [data-backup.md](data-backup.md) |
-| 8 | Master | Party | :3547 | - | not yet: plain master |
+| 8 | Master | Party | :3547 | `MS_ACCT.cs` | [party.md](party.md) |
 | 9 | Master | Address | :3551 | `MS_ADD_MAST.cs` | [address.md](address.md) |
 | 10 | Master | Product | :3555 | `MS_PRODUCT.cs` | [product.md](product.md) |
 | 11 | Master | Group | :3559 | `MS_GROUP.cs` | [group.md](group.md) |
@@ -90,7 +90,7 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 48 | ExtraTran | Approval Rtn | :4478 | `TR_APR_ISU` | [approval-rtn.md](approval-rtn.md) |
 | 49 | ExtraTran | Fine Jv Entry | :4486 | `TR_CONTRA` | [fine-jv-entry.md](fine-jv-entry.md) |
 
-48 menus have a ledger; 1 do not (1 plain masters, 0 reports).
+All 49 menus have a ledger.
 
 ## Totals
 
@@ -132,6 +132,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Order Cancel](order-cancel.md) | 40 | 4 | 13 | 5 | 0 | 4 | 66 |
 | [Order Report](order-report.md) | 24 | 0 | 5 | 0 | 0 | 0 | 29 |
 | [Party Opening](party-opening.md) | 34 | 6 | 9 | 1 | 0 | 1 | 51 |
+| [Party](party.md) | 48 | 3 | 5 | 2 | 1 | 0 | 59 |
 | [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
 | [Purchase Rtn](purchase-return.md) | 190 | 15 | 1 | 1 | 1 | 49 | 257 |
 | [Purchase Rpt](purchase-rpt.md) | 26 | 2 | 2 | 0 | 0 | 0 | 30 |
@@ -150,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2635 | 397 | 540 | 323 | 15 | 344 | 4254 |
+| **Total** | 2683 | 400 | 545 | 325 | 16 | 344 | 4313 |
 
 <!-- totals:end -->
