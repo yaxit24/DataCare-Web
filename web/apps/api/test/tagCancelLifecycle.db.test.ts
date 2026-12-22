@@ -793,6 +793,7 @@ databaseDescribe('N18 tag cancel and tag transfer (TR_TAG_CAN) — contract vect
       VCH_SRNO: 100100000001,
       MAIN_IT_CODE: 'RNG',
       INOUT_TYPE: 'O',
+      TBL_CODE: '001', // the tag line's counter, D.TBL_CODE (Ac_Stock.cs:797-800)
       // Web-only column (migration 20261126100000): the Item Opening owner; voucher rows take its default 'A'.
       DATA_TYPE: 'A',
     });
@@ -1677,5 +1678,78 @@ databaseDescribe('N18 tag cancel and tag transfer (TR_TAG_CAN) — contract vect
     await expect(getTagCancel(runtime, 'cancel', scope('TGC'), '2')).rejects.toThrow(
       'voucher not found: 00002',
     );
+  });
+
+  it('deletes an opened voucher that is saved with every row taken off (TR_TAG_CAN.cs:5050-5096)', async () => {
+    const input = (lines: Array<Record<string, unknown>>) => ({
+      scope: scope('TGC'),
+      vchDate: DAY,
+      empCode: '001',
+      vchDesc: 'Damaged',
+      mainUser: USER,
+      lines,
+    });
+    // A new voucher without rows is still refused, and nothing is written.
+    const empty = await snapshot();
+    await expect(saveTagCancel(runtime, 'cancel', input([]))).rejects.toThrow(
+      'enter at least one tag or item line',
+    );
+    expect(await snapshot()).toEqual(empty);
+
+    await saveTagCancel(runtime, 'cancel', input([{ tagNo: 'RNG00001' }]));
+    expect(await live('RNG00001', 100100000001)).toBe(false);
+    const saved = await saveTagCancel(runtime, 'cancel', input([]), '1');
+    expect(saved).toMatchObject({ vchNo: 1, voucherNo: '00001', lines: 0, emptied: true });
+    for (const table of ['BAR_CAN_DATA', 'BAR_CAN_DETL', 'BAR_CAN_IDTL', 'MAIN_STOCK', 'DM_DATA'])
+      expect(
+        await query(
+          `SELECT 1 FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='TGC' AND "VCH_NO"='00001'`,
+          TENANT,
+        ),
+        table,
+      ).toEqual([]);
+    expect(await live('RNG00001', 100100000001)).toBe(true);
+    // The web logs it as Delete does.
+    expect(
+      await query(`SELECT "VCH_NO" vch FROM "DELETE_DATA" WHERE tenant_id=$1`, TENANT),
+    ).toEqual([{ vch: '00001' }]);
+  });
+
+  it("gives the stone grid's column setup, the user's own employee and what Delete checks", async () => {
+    await insert('COL_MAST', {
+      CO_CODE: CO,
+      BOOK_NAME: 'TAG_IDTL',
+      COL_NAME: 'Weight',
+      COL_NEW_NAME: 'Carat',
+      COL_RPT: '',
+      YES_NO: 'Y',
+    });
+    const plain = await listTagCancel(runtime, 'cancel', scope('TGC'), USER);
+    expect(plain.stoneColumns).toHaveLength(1);
+    expect(JSON.stringify(plain.stoneColumns[0])).toContain('Carat');
+    expect(plain.employee).toBeNull();
+    await insert('CO_SET_NEW', { CO_CODE: CO, EMP_AS_USER: 'Y' });
+    await exec(`UPDATE "EMP_MAST" SET "USER_NAME"=$2 WHERE tenant_id=$1`, TENANT, USER);
+    expect((await listTagCancel(runtime, 'cancel', scope('TGC'), USER)).employee).toEqual({
+      empCode: '001',
+      empName: 'Ramesh',
+    });
+
+    await saveTagCancel(runtime, 'cancel', {
+      scope: scope('TGC'),
+      vchDate: DAY,
+      empCode: '001',
+      vchDesc: '',
+      mainUser: USER,
+      lines: [{ tagNo: 'RNG00001' }],
+    });
+    await exec(
+      `UPDATE "CO_SET" SET "LOCK_DATE"='2024-06-30' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+      TENANT,
+    );
+    expect(await getTagCancel(runtime, 'cancel', scope('TGC'), '1')).toMatchObject({
+      lockDate: '2024-06-30',
+      userDelete: false,
+    });
   });
 });

@@ -69,7 +69,8 @@ export async function deriveOrderCancelPostingsTx(
   if (stored.some((r) => r2(num(r.PAID_AMT)) !== 0 && !text(r.PAID_AC)))
     return refuse('older shape: a refund without its paid account');
 
-  const kasarTotal = r2(stored.reduce((s, r) => s + num(r.KASAR_AMT), 0));
+  // Any row's kasar: a negative one can cancel another out in the total (TR_SL_ORD_ADJ.cs:3557 stores the sign).
+  const hasKasar = stored.some((r) => r2(num(r.KASAR_AMT)) !== 0);
   // Slot 1 is the cash account whose own day-book row is left out (blank when the book has none, as the writer does).
   const cashAc = await cashAccountTx(tx, scope);
   let slots: Awaited<ReturnType<typeof resolveBookSlotRowsTx>>;
@@ -81,7 +82,7 @@ export async function deriveOrderCancelPostingsTx(
     throw error;
   }
   let kasarAc = '';
-  if (kasarTotal !== 0) {
+  if (hasKasar) {
     kasarAc = slots.get(2)?.accountCode ?? '';
     if (!kasarAc || kasarAc === cashAc)
       return refuse(

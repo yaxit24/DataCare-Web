@@ -1048,7 +1048,7 @@ export function lotRows(
 /**
  * DM_DATA, `Ac_Stock.Dm_Tag_Cancel_Detl` (Ac_Stock.cs:824-828) — Tag Cancel only: one row per saved stone whose item
  * posts other detail (`OTH_DETL_POSTING = 'Y'`), joined to its line by `OLD_SRNO = SR_NO`. `BOOK_NAME` is the
- * book's SHORT name here. The desktop's `TBL_CODE` has no DM_DATA column in the web schema.
+ * book's SHORT name here and `TBL_CODE` the line's counter.
  */
 export function diamondRows(
   ctx: TagCancelWriteContext,
@@ -1081,6 +1081,7 @@ export function diamondRows(
         VCH_SRNO: line.cells.vchSrno,
         MAIN_IT_CODE: line.cells.itCode,
         INOUT_TYPE: 'O',
+        TBL_CODE: line.cells.tblCode,
       });
     }
   }

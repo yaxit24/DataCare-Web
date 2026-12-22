@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
-import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { returnFormCases } from './approvalFormKeys.mjs';
+import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import {
   DAY,
@@ -74,18 +75,24 @@ export const approvalReturn = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/txn/tour-return/page.tsx',
+    'web/apps/web/components/ApprovalVoucherForm.tsx',
+    'web/apps/web/components/ApprovalGrid.tsx',
+    'web/apps/web/components/ApprovalReturnSource.tsx',
     'web/apps/api/src/modules/tour/approvalVoucher.ts',
+    'web/apps/api/src/modules/tour/approvalEntry.ts',
     'web/apps/api/src/modules/tour/approvalRows.ts',
     'web/apps/api/src/modules/tour/approvalTypes.ts',
     'web/apps/api/src/modules/tour/approvalBill.ts',
     'web/apps/api/src/routes/approval.ts',
     'web/apps/web/test/features/modules/approvalReturn.mjs',
+    'web/apps/web/test/features/modules/approvalFormKeys.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
     companySettings: 'catalogue defaults; every return starts from a real screen-created issue',
   },
   cases: [
+    ...returnFormCases(C),
     blankEnterHelpCase(C, {
       source: 'TR_APR_ISU.cs:7355, :7467 (the return form)',
       boxes: [
@@ -169,6 +176,57 @@ export const approvalReturn = {
           expected: { stock: [['N', issue.id, '+']], back: 1 },
           database: { stock, lines },
           downstream: { inHelp: back },
+        };
+      },
+    ),
+    C(
+      'partial.loose-weight-and-the-rest',
+      'T07',
+      'mutation',
+      'TR_APR_ISU.cs:3465-3627: the weights of an imported loose line can be typed over; Save writes the typed weights to APR_DETL and MAIN_STOCK + and closes the issue line completely (:6412-6417, ISU_REC Y, no balance kept). The rest comes back as a row typed by hand without an issue (:5224-5262, :6156-6258). 12.5 out, 5 back, then 7.5 back.',
+      async (ctx) => {
+        const issue = await issueLoosePiece(ctx, 12.5);
+        const page = await prepareReturn(ctx, issue);
+        const type = async (name, value) => {
+          await label(page, name).fill(value);
+          await label(page, name).press('Tab');
+        };
+        await type('GrWt line 1', '5');
+        for (let i = 0; i < 50 && Number(await label(page, 'NetWt line 1').inputValue()) !== 5; i++)
+          await page.waitForTimeout(100);
+        assert.equal(Number(await label(page, 'NetWt line 1').inputValue()), 5);
+        const first = await saveApproval(page, 'return');
+        assert.equal(first.status(), 201, await first.text());
+        const firstNo = String((await first.json()).voucherNo);
+        const source = await approvalRows(ctx, ISSUE_BOOK, issue.voucherNo);
+        assert.deepEqual(
+          source.map((row) => row.received),
+          ['Y'],
+        );
+        // The rest, typed by hand.
+        await openApproval(ctx, 'return', { page });
+        await fillDate(page, DAY);
+        await pick(label(page, 'Party Code'), PARTIES.local.code);
+        await pick(label(page, 'Employee Code'), EMPLOYEE);
+        await pick(label(page, 'ItCode line 1'), ITEMS.gold.code);
+        await type('GrWt line 1', '7.5');
+        await type('Touch line 1', '100');
+        const second = await saveApproval(page, 'return');
+        assert.equal(second.status(), 201, await second.text());
+        const secondNo = String((await second.json()).voucherNo);
+        const stock = [
+          ...(await approvalStock(ctx, RETURN_BOOK, firstNo)),
+          ...(await approvalStock(ctx, RETURN_BOOK, secondNo)),
+        ].map((row) => [row.sign, row.net, row.fine]);
+        assert.deepEqual(stock, [
+          ['+', 5, 5],
+          ['+', 7.5, 7.5],
+        ]);
+        return {
+          observation: `issue ${issue.voucherNo} 12.5: return ${firstNo} 5, hand-typed return ${secondNo} 7.5; the issue line is closed by the first`,
+          expected: { stock: [5, 7.5], received: 'Y' },
+          database: { source },
+          downstream: { stock },
         };
       },
     ),

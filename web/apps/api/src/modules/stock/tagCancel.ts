@@ -16,6 +16,9 @@ import {
 } from '../vouchers/lifecycle.js';
 import { assertPeriodOpen, insertRowTx, PeriodLockValidationError } from '../posting/posting.js';
 import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
+import { deleteFactsTx } from '../finance/cashBankLock.js';
+import { employeeForUserTx } from '../purchase/purchaseBookRules.js';
+import { gridColumnSetupTx, type GridColumnSetup } from '../sales/saleReturnHelps.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import {
   issueTagTx,
@@ -111,6 +114,8 @@ export interface TagCancelSaveResult {
   /** LOT_DETL rows (Stock Adjust lines with a TagLot). */
   lotRows: number;
   diamondRows: number;
+  /** An opened voucher was saved with every row taken off: it is deleted (TR_TAG_CAN.cs:5050-5096). */
+  emptied?: true;
 }
 
 export interface TagCancelStoneView {
@@ -152,6 +157,9 @@ export interface TagCancelVoucherView {
   empCode: string;
   empName: string;
   vchDesc: string;
+  /** What Delete checks before it asks (TR_TAG_CAN.cs:5338-5345). */
+  lockDate: string;
+  userDelete: boolean;
   lines: TagCancelLineView[];
   totals: TagCancelTotals;
 }
@@ -680,7 +688,26 @@ async function saveTx(
     row: index + 1,
   }));
   const active = lines.filter(({ line }) => hasContent(line));
-  if (!active.length) throw new TagCancelValidationError('enter at least one tag or item line');
+  if (!active.length) {
+    if (requestedVoucherNo == null)
+      throw new TagCancelValidationError('enter at least one tag or item line');
+    // TR_TAG_CAN.cs:5050-5096: the save deletes the voucher's rows first and writes back what the grid holds: nothing.
+    const gone = await deleteTx(tx, mode, scope, formatVoucherNo(requestedVoucherNo), {
+      user: String(input.mainUser ?? ''),
+      book,
+    });
+    return {
+      vchNo: gone.vchNo,
+      voucherNo: formatVoucherNo(gone.vchNo),
+      hiddenVoucherNo: '',
+      lines: 0,
+      stones: 0,
+      stockRows: 0,
+      lotRows: 0,
+      diamondRows: 0,
+      emptied: true,
+    };
+  }
 
   // "Duplicate Tag No" (TR_TAG_CAN.cs:3907-3915): by number, whatever the serials.
   const seen = new Set<string>();
@@ -1121,6 +1148,7 @@ export async function getTagCancel(
       empCode: dbText(header.EMP_CODE),
       empName: dbText(header.EMP_NAME),
       vchDesc: dbText(header.VCH_DESC),
+      ...(await deleteFactsTx(tx, scope, [header])),
       lines: views,
       totals: tagCancelTotals(views),
     };
@@ -1139,6 +1167,7 @@ export async function listTagCancel(
   prisma: any,
   mode: TagCancelMode,
   scopeInput: VoucherScope,
+  user = '',
 ): Promise<{
   book: { code: string; name: string; mainBook: string };
   nextVoucherNo: string;
@@ -1151,6 +1180,10 @@ export async function listTagCancel(
     lines: number;
   }>;
   columns: TagCancelColumnSetting[];
+  /** The stone grid's setup, BOOK_NAME 'TAG_IDTL' (TR_TAG_CAN.cs:1929-1945). */
+  stoneColumns: GridColumnSetup[];
+  /** The user's own employee of a new voucher, when EMP_AS_USER is Y (TR_TAG_CAN.cs:4706-4710). */
+  employee: { empCode: string; empName: string } | null;
 }> {
   const scope = completeScope(scopeInput);
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
@@ -1189,6 +1222,8 @@ export async function listTagCancel(
         newName: dbText(row.COL_NEW_NAME),
         visible: dbText(row.YES_NO).toUpperCase() !== 'N',
       })),
+      stoneColumns: await gridColumnSetupTx(tx, scope, 'TAG_IDTL'),
+      employee: await employeeForUserTx(tx, scope, user),
       // CLEAR_DATA and Save must reserve the same legacy/current key space. For Stock Adjust this includes
       // pre-register MAIN_STOCK-only vouchers as well as BAR_CAN_DATA headers.
       nextVoucherNo: formatVoucherNo(await nextVoucherNoTx(tx, scope)),
@@ -1262,46 +1297,51 @@ export async function deleteTagCancel(
 ): Promise<{ reversed: true; vchNo: number; lines: number; restoredTags: number }> {
   const scope = completeScope(scopeInput);
   const voucherNo = formatVoucherNo(vchNoInput);
-  return inTransaction(prisma, scope.tenantId, async (tx: any) => {
-    const book = await resolveBookTx(tx, scope, mode);
-    let persisted: Record<string, unknown>;
-    try {
-      persisted = await persistedVoucherHeaderTx(tx, {
-        table: 'BAR_CAN_DATA',
-        scope,
-        voucherNo,
-        extraColumns: [],
-      });
-    } catch (error) {
-      if (error instanceof Error && error.name === 'PersistedVoucherNotFoundError') {
-        throw new TagCancelValidationError(`voucher not found: ${voucherNo}`);
-      }
-      throw error;
+  return inTransaction(prisma, scope.tenantId, async (tx: any) =>
+    deleteTx(tx, mode, scope, voucherNo, {
+      user: String(deleteUser ?? ''),
+      book: await resolveBookTx(tx, scope, mode),
+    }),
+  );
+}
+
+async function deleteTx(
+  tx: any,
+  mode: TagCancelMode,
+  scope: CompleteScope,
+  voucherNo: string,
+  { user, book }: { user: string; book: TagCancelBookPolicy },
+): Promise<{ reversed: true; vchNo: number; lines: number; restoredTags: number }> {
+  let persisted: Record<string, unknown>;
+  try {
+    persisted = await persistedVoucherHeaderTx(tx, {
+      table: 'BAR_CAN_DATA',
+      scope,
+      voucherNo,
+      extraColumns: [],
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'PersistedVoucherNotFoundError') {
+      throw new TagCancelValidationError(`voucher not found: ${voucherNo}`);
     }
-    const savedDate = isoOf(persisted.VCH_DATE);
-    await assertOpenTx(tx, scope, new Date(`${savedDate}T00:00:00.000Z`));
-    await assertFiscalDateTx(tx, scope, savedDate);
-    const { lines } = await savedLinesTx(tx, scope, voucherNo);
-    await lockTagsTx(tx, scope, savedTagNos(lines));
-    const restores = await tagStockRestoresTx(tx, scope, lines);
-    const at = businessNow();
-    for (const row of deleteAuditRows(
-      book,
-      lines,
-      String(deleteUser ?? '')
-        .trim()
-        .slice(0, 15),
-      at,
-    )) {
-      await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, row);
-    }
-    await deleteWriteSetTx(tx, mode, scope, voucherNo, dbText(persisted.HD_VCH_NO).trim());
-    for (const restore of restores) await restoreTagTx(tx, scope.tenantId, restore);
-    return {
-      reversed: true,
-      vchNo: Number(voucherNo),
-      lines: lines.length,
-      restoredTags: restores.length,
-    };
-  });
+    throw error;
+  }
+  const savedDate = isoOf(persisted.VCH_DATE);
+  await assertOpenTx(tx, scope, new Date(`${savedDate}T00:00:00.000Z`));
+  await assertFiscalDateTx(tx, scope, savedDate);
+  const { lines } = await savedLinesTx(tx, scope, voucherNo);
+  await lockTagsTx(tx, scope, savedTagNos(lines));
+  const restores = await tagStockRestoresTx(tx, scope, lines);
+  const at = businessNow();
+  for (const row of deleteAuditRows(book, lines, user.trim().slice(0, 15), at)) {
+    await insertRowTx(tx, 'DELETE_DATA', scope.tenantId, row);
+  }
+  await deleteWriteSetTx(tx, mode, scope, voucherNo, dbText(persisted.HD_VCH_NO).trim());
+  for (const restore of restores) await restoreTagTx(tx, scope.tenantId, restore);
+  return {
+    reversed: true,
+    vchNo: Number(voucherNo),
+    lines: lines.length,
+    restoredTags: restores.length,
+  };
 }

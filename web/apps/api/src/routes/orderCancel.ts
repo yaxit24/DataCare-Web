@@ -45,6 +45,8 @@ const ROW_SCHEMA = {
     ordNo: { type: 'string', minLength: 1, maxLength: 8 },
     ordYear: { type: 'string', maxLength: 9 },
     ordBook: { type: 'string', maxLength: 3 },
+    // OrdAmt: the open advance the operator saw; an AdjAmt above it is taken only when it is still open.
+    ordAmt: { type: 'number' },
     adjAmt: { type: 'number' },
     kasarAmt: { type: 'number' },
     paidAmt: { type: 'number' },
@@ -148,7 +150,7 @@ export function registerOrderCancelRoutes(app: FastifyInstance, h: OrderCancelRo
   });
   app.get('/order-cancel/defaults', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
-    return run(reply, 200, () => orderCancelDefaults(prisma, scopeOf(req)));
+    return run(reply, 200, () => orderCancelDefaults(prisma, scopeOf(req), mainUserOf(req)));
   });
   // TR_SL_ORD_ADJ.BtnF1_Click (:3885-3901): the book's vouchers with party, description, user, OrdAmt and PaidAmt.
   app.get('/order-cancel/list', auth, async (req, reply) => {

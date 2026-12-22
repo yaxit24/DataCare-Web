@@ -51,6 +51,8 @@ export const saleTagPath = (itmType: string | undefined): string =>
  * TAG_NO <> 'N', the loose pieces in stock as TagNo N, sorted by TAG_NO with the tags.
  */
 export const APPROVAL_TAG_PATH = '/lookup/available-tags?form=approval';
+/** The same help with the design first, when CO_SET_NEW.DESIGN_HELP is Y (TR_APR_ISU.cs:4946-4954). */
+export const APPROVAL_TAG_DESIGN_PATH = '/lookup/available-tags?form=approval&first=design';
 const SALE_PARTY: Spec = {
   title: 'Party',
   columns: [
@@ -269,6 +271,14 @@ const SETTLEMENT_ACCOUNT: Spec = {
 const BY_PATH: Record<string, Spec> = {
   // TR_APR_ISU.cs:4953-4963: the same columns and ColWidths as the Sales tag help.
   [APPROVAL_TAG_PATH]: BY_ENTITY['available-tags']!,
+  [APPROVAL_TAG_DESIGN_PATH]: {
+    title: 'Tag',
+    columns: [
+      ['DESIGN_NO', 'DesignNoL', 120],
+      ['code', 'TagNoL', 120],
+      ...BY_ENTITY['available-tags']!.columns.slice(2),
+    ],
+  },
   // TR_TAG_OPBL.cs:8101-8118: the tag grid's item cell opens ItemNameL 300, ItCodeL 100, GroupL 250 (the rest hidden,
   // ColWidth 0), narrowed by the Item Type combo; the screen's path carries its scope and type in a query.
   '/stock/tag-opening/items': BY_ENTITY.items!,
