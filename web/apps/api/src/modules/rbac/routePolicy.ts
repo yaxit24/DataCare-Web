@@ -416,8 +416,6 @@ route('Purchase/Purchase Return', [
   'DELETE /purchase-returns/:vchNo',
   'GET /purchase-returns/:vchNo/print',
   'GET /purchase-returns/entry-helps',
-  'GET /purchase-returns/purchase-bills',
-  'GET /purchase-returns/item-stock',
 ]);
 route('Purchase/Fine Settlement', [
   'POST /fine-sale',
@@ -477,7 +475,6 @@ route('Cash / Bank/Payment', [
 route('Cash / Bank/Contra', [
   'POST /contra',
   'GET /contra/clock',
-  'GET /contra/entry-helps',
   'GET /contra/list',
   'GET /contra/:vchNo',
   'GET /contra/:vchNo/print',
