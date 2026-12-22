@@ -187,7 +187,13 @@ export function tagOpeningDesktopCases(h) {
           const said = await page.locator('.msg.err').first().innerText();
           assert.match(said, /You Cant Change ItCode In Edit Mode/);
           await ctx.shot(page, 'group-change');
-          return { observation: `"${said}", item ${GOLD} again`, expected: 'refused' };
+          const [{ row }] = await detail(ctx, OPEN_BOOK, vchNo);
+          assert.equal(row.IT_CODE, GOLD);
+          return {
+            observation: `"${said}", item ${GOLD} again`,
+            expected: 'refused',
+            database: { item: row.IT_CODE },
+          };
         } finally {
           await removeVoucher(page, vchNo);
         }
