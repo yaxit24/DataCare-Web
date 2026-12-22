@@ -6,6 +6,7 @@ import {
   neighbourPath,
   voucherNumberKey,
   type NeighbourVoucher,
+  type VoucherNumberKey,
 } from '../lib/voucherNumberKeys';
 import { useVoucherZoom } from '../lib/voucherZoom';
 
@@ -59,12 +60,9 @@ export function useVoucherNumberKeys({
       if (await open(vchNo)) dateRef.current?.focus();
     },
   });
-  const onKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLInputElement>) => {
-      const key = voucherNumberKey(event);
-      if (!key) return;
-      // F1 would open the browser's help, Enter would move to the next field, and the arrows move the caret.
-      event.preventDefault();
+  /** One action of the box: its key's, or a form's own < and > buttons (BtnFirst_Click, BtnLast_Click). */
+  const run = useCallback(
+    (key: VoucherNumberKey) => {
       if (pending.current) return;
       setNote('');
       if (key === 'list') {
@@ -101,7 +99,17 @@ export function useVoucherNumberKeys({
     },
     [table, book, value, open, fresh],
   );
-  return { onKeyDown, note, listKey, dateRef };
+  const onKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLInputElement>) => {
+      const key = voucherNumberKey(event);
+      if (!key) return;
+      // F1 would open the browser's help, Enter would move to the next field, and the arrows move the caret.
+      event.preventDefault();
+      run(key);
+    },
+    [run],
+  );
+  return { onKeyDown, run, note, listKey, dateRef };
 }
 
 /** The voucher number box's message ("Last Record...", or a step that found no voucher). */

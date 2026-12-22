@@ -57,6 +57,7 @@ export function SaleOrderAdvanceField({
         <label>Ord No (advance)</label>
         <input
           aria-label="Ord No (advance)"
+          maxLength={8} // :7116
           value={ordNo}
           onChange={(e) => {
             onOrdNo(e.target.value);
@@ -70,6 +71,7 @@ export function SaleOrderAdvanceField({
         <label>Order Amt</label>
         <input
           aria-label="Order Amt"
+          maxLength={12} // TR_SALE.cs:17952
           value={ordAmt}
           onChange={(e) => onOrdAmt(e.target.value)}
           placeholder="advance to apply"

@@ -3,13 +3,13 @@ import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
 
 /**
- * WP-FX15 on the Sales screen: the balance bar of a reopened bill (SAL-434) and a bill whose credit note stands (SAL-691).
+ * WP-FX15 on the Sales screen: the opening balance of a reopened bill (SAL-434) and a bill whose credit note stands (SAL-691).
  *
  * `h` carries the screen helpers of salesInvoice.mjs.
  */
 export function salesInvoiceFx15Cases(h) {
   const { C, BOOK, LINE_A } = h;
-  const amount = (page) => page.getByTestId('party-balance-amount');
+  const amount = (page) => page.getByTestId('sales-opening-balance');
   const shows = async (page, text) => {
     await amount(page).filter({ hasText: text }).waitFor();
     assert.equal((await amount(page).innerText()).trim(), text);
@@ -34,12 +34,10 @@ export function salesInvoiceFx15Cases(h) {
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await h.pickParty(page, PARTIES.local.code);
         await amount(page).waitFor();
-        await page.waitForFunction(
-          (old) =>
-            document.querySelector('[data-testid="party-balance-amount"]')?.textContent?.trim() !==
-            old,
-          before,
-        );
+        await page.waitForFunction((old) => {
+          const shown = document.querySelector('[data-testid="sales-opening-balance"]');
+          return shown && shown.textContent.trim() !== old;
+        }, before);
         const withBill = (await amount(page).innerText()).trim();
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await h.loadVoucher(page, vchNo);

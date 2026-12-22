@@ -33,6 +33,7 @@ import { salesInvoiceLiteMrpCases } from './salesInvoiceLiteMrp.mjs';
 import { salesInvoiceFx4Cases } from './salesInvoiceFx4.mjs';
 import { salesInvoiceFx12Cases } from './salesInvoiceFx12.mjs';
 import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
+import { salesInvoiceFx14Cases } from './salesInvoiceFx14.mjs';
 
 /**
  * Feature: Sales → Sales Invoice (desktop TR_SALE, opened by MDI_FORM.cs:7918-7919 CurBookHelp("SALES")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -303,6 +304,11 @@ export const salesInvoice = {
     'web/apps/api/src/routes/txn.ts',
     'web/apps/web/test/features/modules/salesInvoice.mjs',
     'web/apps/web/test/features/modules/salesInvoiceResiduals.mjs',
+    'web/apps/web/test/features/modules/salesInvoiceFx14.mjs',
+    'web/apps/web/app/(app)/txn/sales/SaleSettlementPanel.tsx',
+    'web/apps/web/app/(app)/txn/sales/SaleVoucherNo.tsx',
+    'web/apps/web/app/(app)/txn/sales/useSaleRowHelps.tsx',
+    'web/apps/api/src/modules/sales/saleHelps.ts',
     'web/apps/web/test/features/modules/voucherShell.mjs',
     'web/apps/web/test/features/modules/salesInvoiceLinkedOld.mjs',
     'web/apps/web/test/features/modules/salesInvoicePrint.mjs',
@@ -1885,13 +1891,16 @@ export const salesInvoice = {
           () => document.activeElement?.getAttribute('aria-label') === 'Date',
         );
         seen.push('Enter: focus on the date');
-        // F1 opens the voucher list on its newest voucher; Down moves to the next row and Enter opens it.
+        // F1 opens the book's bills in number order (SAL-409, TR_SALE.cs:16525-16559, ORDER BY VCH_NO); a typed number
+        // finds its row and Enter opens it.
         await box.focus();
         await page.keyboard.press('F1');
-        await page.waitForFunction(() => document.activeElement?.hasAttribute('data-voucher-load'));
-        await page.keyboard.press('ArrowDown');
+        const bills = page.getByRole('dialog', { name: 'Sales bills' });
+        await bills.waitFor();
+        await bills.locator('input').first().fill(second);
+        await bills.getByText(second, { exact: true }).first().waitFor();
         await page.keyboard.press('Enter');
-        await expectLoaded(first, 'F1 list');
+        await expectLoaded(second, 'F1 list');
         return {
           observation: seen.join('; '),
           expected: [
@@ -1902,7 +1911,7 @@ export const salesInvoice = {
             'Up: Last Record...',
             `Enter: #${first}`,
             'Enter: focus on the date',
-            `F1 list: #${first}`,
+            `F1 list: #${second}`,
           ].join('; '),
         };
       },
@@ -1927,10 +1936,11 @@ export const salesInvoice = {
         await page.waitForTimeout(1200);
         const balances = seen
           .slice(typingFrom)
-          .filter((u) => /\/api\/party\/[^/]*\/balance/.test(u));
+          // SAL-433: the party's balance before the bill's own time (GET /sales/opening-balance).
+          .filter((u) => /\/api\/sales\/opening-balance/.test(u));
         assert.ok(prefetches <= 2, `${prefetches} route prefetches on opening the screen`);
         assert.equal(balances.length, 1, `balance requests while typing: ${balances.join(', ')}`);
-        assert.ok(balances[0].includes(`/party/${PARTIES.local.code}/balance`), balances[0]);
+        assert.ok(balances[0].includes(`acCode=${PARTIES.local.code}&`), balances[0]);
         return {
           observation: `${prefetches} route prefetches on opening; ${balances.length} balance request while typing ${PARTIES.local.code}`,
           expected: 'at most 2 prefetches; 1 balance request, for the typed code',
@@ -2274,6 +2284,10 @@ export const salesInvoice = {
       ...{ save, field, cell, loadVoucher },
     }),
     ...salesInvoiceFx15Cases({
+      ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
+      ...{ save, field, cell, loadVoucher },
+    }),
+    ...salesInvoiceFx14Cases({
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher },
     }),

@@ -83,6 +83,52 @@ const AT = `coYear=${YEAR}&lcCode=01`;
     expect((await shop.remove(`/sales/${bill}`, `coBook=SL&${AT}`)).status).toBe(200);
   });
 
+  it('a loose piece sold by N: loose goods to the guard, whatever serial the return gives it', async () => {
+    const line = { itCode: 'ORG', tagNo: 'N', pcs: 1, grossWt: 4, netWt: 4 };
+    const sale = { coBook: 'SL', acCode: 'CUST1', vchDate: DAY, taxRatePct: 0, interState: false };
+    const refund = (origVchNo: string) =>
+      shop.ok('POST', '/sales-returns', {
+        ...{ ...sale, coBook: 'SRT', origVchNo, origBook: 'SL', origYear: YEAR },
+        lines: [{ ...line, itType: 'G', rate: 6600, oldSrNo: 1, touch: 92, fineWt: 3.68 }],
+      });
+    const pieces = async (): Promise<number[]> =>
+      (await shop.ok('GET', '/sales/loose-pieces?itType=G')).map((p: Json) => p.vchSrno);
+    // The first bill and its return make the piece; the second bill sells it, and it comes back again.
+    await refund(
+      no(await shop.ok('POST', '/sales', { ...sale, lines: [{ ...line, rate: 6600 }] })),
+    );
+    const [serial] = await pieces();
+    expect(serial).toBeGreaterThan(0);
+    const picked = { ...line, vchSrno: serial, rate: 6600 };
+    const bill = no(await shop.ok('POST', '/sales', { ...sale, lines: [picked] }));
+    expect(await pieces()).toEqual([]);
+    const note = no(await refund(bill));
+    const back = await pieces();
+    expect(back).toHaveLength(1);
+    const before = await stock();
+
+    const why = `came back on Sales Return ${note} (book SRT) of 30/03/2026. Delete that voucher first.`;
+    expect(sent(await shop.remove(`/sales/${bill}`, `coBook=SL&${AT}`))).toEqual([
+      400,
+      `This bill cannot be deleted: its goods ${why}`,
+    ]);
+    const edit = async (lines: Json[]) => {
+      const { version } = await shop.ok('GET', `/sales/${bill}?coBook=SL&${AT}`);
+      return shop.call('PUT', `/sales/${bill}?coBook=SL&${AT}`, {
+        ...{ ...sale, lines, expectedVersion: version },
+      });
+    };
+    const tooLight = `Item ORG cannot go below 4.000 g on this bill: that weight ${why}`;
+    expect(sent(await edit([{ ...picked, grossWt: 3, netWt: 3 }]))).toEqual([400, tooLight]);
+    // Another article in its place does not stand for it, not even a tag of the same item.
+    const tag = { itCode: 'ORG', tagNo: 'LNK2', pcs: 1, grossWt: 5, netWt: 5, rate: 6600 };
+    expect(sent(await edit([tag]))).toEqual([400, tooLight]);
+    expect([await stock(), await pieces()]).toEqual([before, back]);
+    const kept = await edit([{ ...picked, rate: 6500 }]);
+    expect(kept.status, kept.body).toBe(200);
+    expect([await stock(), await pieces()]).toEqual([before, back]);
+  });
+
   it('a wholesale sale: the piece that came back stays on it', async () => {
     const body = (tags: string[]) => ({
       ...{ coBook: 'WHS', vchDate: DAY, acCode: 'WHOL1', itType: 'G' },

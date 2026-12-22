@@ -46,9 +46,18 @@ export function SaleCreditNoteGrid({
     <>
       <table
         ref={grid.root}
-        onKeyDownCapture={(event) =>
-          grid.onKeyDownCapture(event, { rowCount: rows.length, columns: [1, 2], onEnter })
-        }
+        onKeyDownCapture={(event) => {
+          // SAL-150, TR_SALE.cs:6469-6506: F1 on the number opens a Sales Return beside the bill, whose credit note the
+          // number then takes. Its party and its bill are picked there.
+          const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-row-cell]');
+          if (event.key === 'F1' && cell?.dataset.rowCell?.endsWith('-1')) {
+            event.preventDefault();
+            event.stopPropagation();
+            window.open('/txn/sale-return', '_blank');
+            return;
+          }
+          grid.onKeyDownCapture(event, { rowCount: rows.length, columns: [1, 2], onEnter });
+        }}
       >
         <caption>Credit notes</caption>
         <tbody>
@@ -91,7 +100,7 @@ export function SaleCreditNoteGrid({
           ))}
         </tbody>
       </table>
-      <button type="button" className="ghost" onClick={addRow}>
+      <button type="button" className="ghost" data-add-row="crnt" onClick={addRow}>
         + Credit note
       </button>
     </>

@@ -519,11 +519,12 @@ export async function crawlRoute(page, recorder, entry, { phase, sweep }) {
     if (loadButton && (await voucherInput.count().catch(() => 0))) {
       record.probed = [...(record.probed ?? []), 'Load'];
       const effect = await press(page, recorder, entry.route, loadButton, {
-        prefill: (p) =>
-          p
-            .getByLabel(/^Voucher no\.?$/i)
-            .first()
-            .fill('99999'),
+        prefill: async (p) => {
+          const box = p.getByLabel(/^Voucher no\.?$/i).first();
+          // SAL-404, TR_SALE.cs:16834: the Sales box is locked until a double click.
+          if (!(await box.isEditable())) await box.dblclick();
+          await box.fill('99999');
+        },
       });
       record.probes.push({ probe: 'load-missing-voucher', effect });
       record.findings.push(

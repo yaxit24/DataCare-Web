@@ -246,7 +246,7 @@ export async function consumeSaleReferencesTx(
         AND s."CO_YEAR"=$4 AND s."CO_BOOK"=$5 AND s."VCH_NO"=$6
         AND nullif(btrim(coalesce(s."ISU_NO"::text,'')),'') IS NULL
         AND nullif(btrim(coalesce(s."TAG_NO"::text,'')),'') IS NOT NULL
-        AND s."TAG_NO"::text<>'N'
+        AND (s."TAG_NO"::text<>'N' OR coalesce(s."VCH_SRNO",0)<>0) -- a loose piece has a serial (SAL-060)
         AND b."CO_CODE"=s."CO_CODE" AND b."LC_CODE"=s."LC_CODE"
         AND b."TAG_NO"=s."TAG_NO" AND coalesce(b."VCH_SRNO",0)=coalesce(s."VCH_SRNO",0)
         AND coalesce(b."IT_CODE"::text,'')=coalesce(s."IT_CODE"::text,'')`,

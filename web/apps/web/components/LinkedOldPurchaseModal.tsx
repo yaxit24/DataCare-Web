@@ -428,7 +428,21 @@ export function useLinkedOldPurchase(
     </div>
   ) : null;
 
-  return { amount, load, reset, body, saved, walkInCash, node };
+  /**
+   * An amount typed in the totals' Old Gold / Old Silver row (TR_SALE.cs:18756-18834): another figure than the row's own
+   * opens a purchase; false when nothing opens.
+   */
+  const openTyped = (metal: Metal, typed: number): boolean => {
+    const now = rows.find((row) => row.metal === metal)?.amount ?? 0;
+    if (!sale.enabled || locked || typed === now) return false;
+    setOpen({ metal, index: drafts[metal]?.length ?? 0 });
+    return true;
+  };
+  const amounts = {
+    G: sale.enabled ? (rows[0]?.amount ?? 0) : 0,
+    S: sale.enabled ? (rows[1]?.amount ?? 0) : 0,
+  };
+  return { amount, amounts, openTyped, load, reset, body, saved, walkInCash, node };
 }
 
 type UrdResolved = { coBook: string; bookName: string } | { error: string };
