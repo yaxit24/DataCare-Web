@@ -49,12 +49,13 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Contra Entry](contra-entry.md) | 74 | 19 | 0 | 0 | 0 | 6 | 99 |
 | [Fine Jv Entry](fine-jv-entry.md) | 57 | 13 | 11 | 4 | 0 | 7 | 92 |
 | [Item Opening](item-opening.md) | 31 | 6 | 2 | 0 | 0 | 2 | 41 |
+| [Party Opening](party-opening.md) | 35 | 5 | 9 | 1 | 0 | 1 | 51 |
 | [Purchase Rtn](purchase-return.md) | 190 | 15 | 1 | 1 | 1 | 49 | 257 |
 | [Purchase](purchase.md) | 104 | 27 | 51 | 60 | 2 | 46 | 290 |
 | [Sales Order](sales-order.md) | 142 | 14 | 53 | 31 | 1 | 33 | 274 |
 | [Sales Return](sales-return.md) | 201 | 32 | 6 | 7 | 2 | 33 | 281 |
 | [Sales](sales.md) | 271 | 27 | 84 | 66 | 2 | 50 | 500 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
-| **Total** | 1624 | 256 | 339 | 244 | 9 | 306 | 2778 |
+| **Total** | 1659 | 261 | 348 | 245 | 9 | 307 | 2829 |
 
 <!-- totals:end -->
