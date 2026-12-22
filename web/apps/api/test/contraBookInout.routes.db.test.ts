@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -24,8 +25,9 @@ import { diffTenant, snapshotTenant, type TenantSnapshot } from './support/tenan
  *   follow the book's direction AT THE TIME OF THE SAVE.
  * - TR_CONTRA.cs:2963-2968: delete removes remarks, identity, ledger, day book and source rows, after auditing
  *   every CONTRA_DATA row (one DELETE_DATA row per source row).
- * - MS_UPDATE.cs:19789: the desktop's own default "Contra Entry 1" book is BOOK_INOUT 'I', and the web seeds CON the
- *   same way (seedCompany.ts), so the seeded CON of a new company is the inward case.
+ * - CON-066: the installer's Contra book in use is 017 Contra Entry, BOOK_INOUT 'O' (desktop-template/BOOK_DATA.json);
+ *   the inward 214 Contra Entry 1 is CUR_USE 'N' (MS_UPDATE.cs:19237). A new company's CON is therefore outward, and the
+ *   inward cases below set the direction themselves.
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const tenantId = 'contra-inout-db';
@@ -56,6 +58,7 @@ const twoRows = (amount = 250): Line[] => [
     let app: FastifyInstance;
     let admin = '';
     let sentinel: TenantSnapshot;
+    let seededDirection: Array<Record<string, any>> = [];
 
     const exec = (sql: string, ...p: unknown[]) => owner.$executeRawUnsafe(sql, ...p);
     const query = <T = Array<Record<string, any>>>(sql: string, ...p: unknown[]) =>
@@ -191,6 +194,11 @@ const twoRows = (amount = 250): Line[] => [
       await wipe(otherTenant);
       await seedCompany(runtime, tenantId, '01');
       await seedCompany(runtime, otherTenant, '01');
+      seededDirection = await query(
+        `SELECT "MAIN_BOOK" main,"BOOK_INOUT" inout FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
+        tenantId,
+        BOOK,
+      );
       // Non-default account codes, so a leg that falls back to a literal account is caught.
       for (const t of [tenantId, otherTenant])
         for (const [code, name] of [
@@ -250,17 +258,23 @@ const twoRows = (amount = 250): Line[] => [
     beforeEach(async () => {
       for (const t of [...TABLES, 'TEMP_BOOK_DATA', 'DELETE_DATA', 'BANK_RECONCILE'])
         await exec(`DELETE FROM "${t}" WHERE tenant_id=$1`, tenantId);
-      // The state a new company starts in: seedCompany's CON is MAIN_BOOK CONTRA, BOOK_INOUT 'I'.
+      // The inward case unless a test says otherwise.
       await setDirection('I');
     });
 
-    it('the seeded CON book is the inward case (the precondition of B108)', async () => {
-      const rows = await query(
-        `SELECT "MAIN_BOOK" main,"BOOK_INOUT" inout FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
-        tenantId,
-        BOOK,
-      );
-      expect(rows).toEqual([{ main: 'CONTRA', inout: 'I' }]);
+    it('CON-066: a new company starts with the outward book of the installer (017, BOOK_DATA.json), so its contra posts', () => {
+      expect(seededDirection).toEqual([{ main: 'CONTRA', inout: 'O' }]);
+      const template = JSON.parse(
+        readFileSync(
+          new URL('./fixtures/desktop-template/BOOK_DATA.json', import.meta.url),
+          'utf8',
+        ),
+      ) as Array<Record<string, unknown>>;
+      expect(
+        template
+          .filter((b) => b.MAIN_BOOK === 'CONTRA' && b.CUR_USE === 'Y')
+          .map((b) => [b.CO_BOOK, b.BOOK_INOUT]),
+      ).toEqual([['017', 'O']]);
     });
 
     it('inward book, create: CONTRA_DATA, day book, remarks and the hidden identity are written, AC_DATA is not', async () => {
@@ -467,6 +481,47 @@ const twoRows = (amount = 250): Line[] => [
       expect(
         await query(`SELECT count(*)::int n FROM "AC_DATA" WHERE tenant_id=$1`, otherTenant),
       ).toEqual([{ n: 2 }]);
+    });
+
+    it("what the form asks for: the delete checks, the user's own employee and the print copies (CON-013, 078, 079, 099)", async () => {
+      const vch = await create();
+      const call = (url: string) => app.inject({ method: 'GET', url, headers: { cookie: admin } });
+      // The seeded company's own lock date.
+      expect(await open(vch)).toMatchObject({ lockDate: '2000-04-04', userDelete: false });
+      await exec(
+        `UPDATE "CONTRA_DATA" SET "USER_DELETE"='Y' WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+        tenantId,
+        vch,
+      );
+      expect(await open(vch)).toMatchObject({ userDelete: true });
+
+      // MsEmpAsUser / MsUserEmpCode (TR_CONTRA.cs:2388-2391): nothing while the setting is off.
+      await exec(
+        `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME") VALUES ($1,'01','E07','CONTRA CLERK',$2)`,
+        tenantId,
+        ADMIN,
+      );
+      expect((await call('/contra/entry-helps')).json()).toEqual({ employee: null });
+      await exec(
+        `UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        tenantId,
+      );
+      expect((await call('/contra/entry-helps')).json()).toEqual({
+        employee: { empCode: 'E07', empName: 'CONTRA CLERK' },
+      });
+
+      const print = async (query: string) =>
+        (await call(`/contra/${vch}/print?coBook=${BOOK}&format=html${query}`)).body;
+      expect(await print('')).not.toContain('FOR RECIPIENT');
+      const three = await print('&copies=ODT');
+      const at = [
+        'ORIGINAL FOR RECIPIENT',
+        'DUPLICATE FOR SUPPLIER',
+        'TRIPLICATE FOR TRANSPORTER',
+      ].map((caption) => three.indexOf(caption));
+      expect(at[0]).toBeGreaterThan(0);
+      expect([...at].sort((a, b) => a - b)).toEqual(at);
+      expect((await call(`/contra/${vch}/print?coBook=${BOOK}&copies=X`)).statusCode).toBe(400);
     });
   },
 );

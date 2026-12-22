@@ -470,6 +470,7 @@ route('Cash / Bank/Payment', [
 route('Cash / Bank/Contra', [
   'POST /contra',
   'GET /contra/clock',
+  'GET /contra/entry-helps',
   'GET /contra/list',
   'GET /contra/:vchNo',
   'GET /contra/:vchNo/print',

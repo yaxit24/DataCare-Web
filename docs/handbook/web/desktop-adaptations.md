@@ -834,10 +834,22 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
 - **Ledger legs follow the book's direction.** `Contra_Ledr` inserts the AC_DATA legs of a Contra voucher only for a
   book that is `MAIN_BOOK` `CONTRA` with `BOOK_INOUT` `O` (`Ac_Ledr.cs:842`, `:844`), and the Fine Jv legs only for a
   `FINE JV` book with `I` (`:846`, `:848`); `Contra_Rojmel` (`Ac_Rojmel.cs:336-344`) and `Vch_Remark` have no such
-  condition. The web does the same on every save, edit and Data Refresh check. This is not an adaptation, it is
-  recorded because it surprises: the desktop's own default Contra book ("Contra Entry 1", `MS_UPDATE.cs:19789`) is
-  inward, and so is the web's seeded `CON`, so a Contra saved there reaches the day book and the print but not the
-  ledger until the book is set to Outword in Books.
+  condition. The web does the same on every save, edit and Data Refresh check. The installer's Contra book in use is
+  `017 Contra Entry`, `BOOK_INOUT` `O`, and the web's seeded `CON` is outward too, so a cash deposit into the bank moves
+  both balances. The inward `214 Contra Entry 1` is created not in use (`CUR_USE` `N`, `MS_UPDATE.cs:19237`). `CON` was
+  seeded inward until 22 Dec 2026: migration `20261222100000_contra_book_outward` turns that book outward and posts the
+  legs its saved vouchers never got. A balance already carried to a later year does not contain them; run Balance
+  Transfer again for such a year. An imported desktop book keeps its own direction.
+- **Row 1 side changed after rows exist.** The desktop leaves the later rows as they are until the totals fail on Save
+  (`TR_CONTRA.cs:1526-1545`); on Contra, as on Fine Jv, the web turns the later rows with it, so a balanced grid stays
+  balanced (CON-023).
+- **Unknown employee.** The desktop stores any typed employee code (`TR_CONTRA.cs:2803`); the web refuses a code that is
+  not in the Employee master (CON-046).
+- **Unused voucher number.** Enter on a number no voucher has goes on to the date as a new entry (`:2599-2602`). The server
+  numbers the save, so when the number is not the one shown the screen says the desktop's "Current Voucher No has been
+  changd New Voucher No is ..." (`:2713-2724`) with the saved line, not before it.
+- **After-save print.** The desktop opens the Print Menu after a save (`:2902`, `:3005`); the web shows the report in the page
+  at once, and Print opens the menu with Original, Duplicate and Triplicate (`:3070-3088`), printed as one document.
 - **F1 help.** The desktop's help window (`TR_CONTRA.cs:3135-3156`) is a panel under the form, as on every web voucher
   screen: one line per voucher, account and description with the summed CrFine and DrFine (CrAmt and DrAmt on Contra),
   Up and Down move between the lines and Load opens the voucher. Three differences, all deliberate:
