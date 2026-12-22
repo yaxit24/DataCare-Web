@@ -44,6 +44,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 |---|---|---|---|---|---|---|---|
 | [Approval Isu](approval-isu.md) | 53 | 2 | 17 | 14 | 0 | 8 | 94 |
 | [Approval Rtn](approval-rtn.md) | 28 | 1 | 8 | 6 | 0 | 1 | 44 |
+| [Balance TrFr](balance-trfr.md) | 27 | 10 | 3 | 4 | 0 | 1 | 45 |
 | [Bank Payment](bank-payment.md) | 89 | 21 | 19 | 3 | 0 | 9 | 141 |
 | [Bank Received](bank-received.md) | 87 | 20 | 19 | 2 | 0 | 9 | 137 |
 | [Cash Payment](cash-payment.md) | 77 | 19 | 17 | 2 | 0 | 9 | 124 |
@@ -63,6 +64,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tag Cancel](tag-cancel.md) | 58 | 2 | 11 | 4 | 0 | 4 | 79 |
 | [Tag Opening](tag-opening.md) | 48 | 7 | 13 | 17 | 0 | 6 | 91 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
-| **Total** | 1926 | 280 | 421 | 298 | 9 | 331 | 3265 |
+| **Total** | 1953 | 290 | 424 | 302 | 9 | 332 | 3310 |
 
 <!-- totals:end -->
