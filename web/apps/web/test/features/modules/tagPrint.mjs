@@ -2147,7 +2147,7 @@ export const tagPrint = {
             await loadVoucher(page);
             const moved = await opened(() => button(page, 'Print').click());
             const left = (html) =>
-              Number(/class="page" style="padding:[\d.]+pt 0px? 0px? ([\d.]+)pt/.exec(html)?.[1]);
+              Number(/class="page" style="padding:[\d.]+pt 0 0 ([\d.]+)pt/.exec(html)?.[1]);
             const shift = (left(moved.html) - left(plain.html)) / (72 / 25.4);
             const observation = `kept ${kept}; Print asks for ${JSON.stringify(query(moved.url))}; moved ${shift.toFixed(1)} mm`;
             const right = kept.split(' ')[0];

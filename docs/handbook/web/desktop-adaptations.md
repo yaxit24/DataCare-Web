@@ -1839,7 +1839,7 @@ for the same content in a web layout. What the web does and where it differs:
   and is clear keeps the file's size and place. The file's margins are inside the page and the browser's are 0, so the
   print dialog's margins, date and title cannot reach the labels.
 - **Label printer setup (web addition, WP-P5).** Tag Print has a closed "Label printer setup" below the desktop's
-  buttons: a Test Label, a position adjustment in mm (default 0, the file's own position) and the printer's dpi, kept in
+  grid: a Test Label, a position adjustment in mm (default 0, the file's own position) and the printer's dpi, kept in
   this browser and used by Tag Print, Tag Opening and Only Tag Entry. Reason: the desktop printed through the Windows
   driver, where the shop set the offset and the driver knew the resolution; a browser gives a page neither. See
   [label-printer-setup.md](label-printer-setup.md).

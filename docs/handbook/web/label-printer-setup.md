@@ -34,7 +34,7 @@ Use Chrome or Edge. In the print dialog, once (it remembers them):
 
 ## 3. Test Label and adjustment
 
-1. Open **Tag Print**, choose the Print file, open **Label printer setup** under the buttons and set **Printer dpi** to
+1. Open **Tag Print**, choose the Print file, open **Label printer setup** below the grid and set **Printer dpi** to
    the printer's resolution: 203 (most label printers, 8 dots/mm) or 300 (12 dots/mm). The specification sheet or the
    driver names it. The bars are drawn on whole printer dots, so the wrong value makes the barcode harder to read.
 2. Press **Test Label** and print it. It is one sample label with a frame at the label's edges, and below it a line that
