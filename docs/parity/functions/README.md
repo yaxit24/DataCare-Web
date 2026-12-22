@@ -83,14 +83,14 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 41 | Report | Purchase Rpt | :3993 | - | not yet: report |
 | 42 | Report | Approval Rpt | :3997 | - | not yet: report |
 | 43 | Report | Order Report | :4001 | - | not yet: report |
-| 44 | Report | Cash Bank | :4005 | - | not yet: report |
+| 44 | Report | Cash Bank | :4005 | `RP_CASH_BANK` | [cash-bank.md](cash-bank.md) |
 | 45 | Report | Gst Report | :4020 | `RP_GST` | [gst-report.md](gst-report.md) |
 | 46 | Report | HuId Report | :4059 | - | not yet: report |
 | 47 | ExtraTran | Approval Isu | :4474 | `TR_APR_ISU` | [approval-isu.md](approval-isu.md) |
 | 48 | ExtraTran | Approval Rtn | :4478 | `TR_APR_ISU` | [approval-rtn.md](approval-rtn.md) |
 | 49 | ExtraTran | Fine Jv Entry | :4486 | `TR_CONTRA` | [fine-jv-entry.md](fine-jv-entry.md) |
 
-35 menus have a ledger; 14 do not (8 plain masters, 6 reports).
+36 menus have a ledger; 13 do not (8 plain masters, 5 reports).
 
 ## Totals
 
@@ -108,6 +108,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Bank Payment](bank-payment.md) | 89 | 21 | 19 | 3 | 0 | 9 | 141 |
 | [Bank Received](bank-received.md) | 87 | 20 | 19 | 2 | 0 | 9 | 137 |
 | [Books](books.md) | 38 | 5 | 5 | 0 | 0 | 0 | 48 |
+| [Cash Bank](cash-bank.md) | 24 | 3 | 1 | 0 | 0 | 0 | 28 |
 | [Cash Payment](cash-payment.md) | 77 | 19 | 17 | 2 | 0 | 9 | 124 |
 | [Cash Received](cash-received.md) | 79 | 19 | 18 | 2 | 0 | 9 | 127 |
 | [Company](company.md) | 27 | 6 | 9 | 2 | 0 | 1 | 45 |
@@ -137,6 +138,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2316 | 370 | 510 | 322 | 11 | 344 | 3873 |
+| **Total** | 2340 | 373 | 511 | 322 | 11 | 344 | 3901 |
 
 <!-- totals:end -->
