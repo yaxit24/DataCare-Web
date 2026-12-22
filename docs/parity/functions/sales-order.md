@@ -323,4 +323,4 @@ Desktop form `TR_SALE_ORD` opened with the book whose `MAIN_BOOK` is `SALES ORDE
 
 ## Unreachable in Lite
 
-Skipped and not counted above: about 20 customer-serial branches (serial numbers such as VK142NEVK, VK115NEVK, AK007NEAK, including the 3 percent tax fill of a tag), 6 edition branches (mobile search help, narration list, item weight master, user change log USER_DATA, DmCode help and columns), 1 country branch (Zelle caption), and 2 share branches (WhatsApp check box and Crystal off).
+Skipped and not counted above: about 20 customer-serial branches (including the 3 percent tax fill of a tag), 6 edition branches (mobile search help, narration list, item weight master, user change log USER_DATA, DmCode help and columns), 1 country branch (Zelle caption), and 2 share branches (WhatsApp check box and Crystal off).
