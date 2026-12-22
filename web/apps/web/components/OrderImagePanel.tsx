@@ -155,7 +155,7 @@ export function OrderImagePanel({
     const selectedIdentity = identity,
       request = generation.current;
     // Both desktop order forms confirm BtnImgD before changing the saved image.
-    if (!window.confirm('Are you sure you want to delete this image?')) return;
+    if (!window.confirm('Are You Sure To Delete This Image now?')) return;
     if (current.current !== selectedIdentity || request !== generation.current) return;
     setBusyIdentity(identity);
     setProblem(null);

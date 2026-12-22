@@ -116,7 +116,8 @@ async function createOrder(page, { customer = CUSTOMER.code, advance = 0, upi, c
       .filter({
         has: page.locator('summary', { hasText: `Item 1 specifications and components` }),
       });
-    if (!(await specs.evaluate((el) => el.open))) await specs.locator('summary').click();
+    for (let i = 0; i < 5 && !(await specs.evaluate((el) => el.open)); i += 1)
+      await specs.locator('summary').click();
   }
   // The new row's LType is MsLbrType (CO_SET.LBR_TYPE blank = 'G', TR_SALE_ORD.cs:5542); these figures were measured
   // on net-weight labour, so the operator types N in the LType cell (U222/B221).
@@ -1072,6 +1073,67 @@ export const orderCancel = {
           expected: { kasar: 75, paid: 925 },
           database: { row, legs },
           downstream: { otherVoucher: otherBefore.length },
+        };
+      },
+    ),
+    C(
+      'edit.after-the-order-is-deleted',
+      'T09',
+      'mutation',
+      'SOR-239: the Sales Order delete leaves the Order Cancel row behind (TR_SALE_ORD.cs:9697-9727), and the Order Cancel save (TR_SL_ORD_ADJ.cs:3504-3680) never reads the order again, so the voucher still opens and edits; it cannot take more than it held.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const ordNo = await createOrder(page, { advance: 900 });
+        const vchNo = await create(page, [{ ordNo, kasar: 0 }]);
+        await page.goto('/txn/sales-order');
+        await page.waitForFunction(() => {
+          const input = document.querySelector('[aria-label="Labour rate item 1"]');
+          return input && !input.matches(':disabled');
+        });
+        await label(page, 'Order number').fill(ordNo);
+        await page.getByRole('button', { name: 'Load order', exact: true }).click();
+        await page.getByText(`Editing order #${ordNo}`, { exact: true }).waitFor();
+        const [deleted] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && pathOf(r) === `/api/sales-orders/${ordNo}`,
+          ),
+          page.getByRole('button', { name: 'Delete', exact: true }).click(),
+        ]);
+        assert.equal(deleted.status(), 200, await deleted.text());
+        await openCancel(page);
+        await load(page, vchNo);
+        await setAmount(page, 'KsarAmt', 1, 40);
+        const response = await save(page, 'PUT');
+        assert.equal(response.status(), 200, await response.text());
+        const [row] = await adjRows(ctx, vchNo);
+        const legs = await ledger(ctx, vchNo);
+        assert.deepEqual([row.ord, row.adj, row.kasar, row.paid], [ordNo, 900, 40, 860]);
+        assert.deepEqual(
+          legs.map((l) => [l.ac, l.dr, l.cr]),
+          [
+            [CUSTOMER.code, 860, 0],
+            [CASH, 0, 860],
+            [CUSTOMER.code, 40, 0],
+            [KASAR, 0, 40],
+          ],
+        );
+        // The voucher goes too: the next order takes the freed number, and its advance would count as cancelled.
+        await load(page, vchNo);
+        const asked = dialogs(page);
+        const [gone] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && pathOf(r) === `/api/order-cancel/${vchNo}`,
+          ),
+          page.getByRole('button', { name: 'Delete', exact: true }).click(),
+        ]);
+        assert.equal(gone.status(), 200, await gone.text());
+        assert.deepEqual(asked, ['Are You Sure To Delete This Voucher now?']);
+        assert.deepEqual(await adjRows(ctx, vchNo), []);
+        return {
+          observation: `order ${ordNo} deleted; voucher ${vchNo} edited to kasar 40, paid 860, then deleted`,
+          expected: { kasar: 40, paid: 860 },
+          database: { row, legs },
+          downstream: { order: ordNo },
         };
       },
     ),

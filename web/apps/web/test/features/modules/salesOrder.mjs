@@ -139,7 +139,9 @@ async function fillLine(page, n, line) {
       .filter({
         has: page.locator('summary', { hasText: `Item ${n} specifications and components` }),
       });
-    if (!(await specs.evaluate((el) => el.open))) await specs.locator('summary').click();
+    // The party's balance strip can arrive during the click and move the summary, so the click is repeated until it opens.
+    for (let i = 0; i < 5 && !(await specs.evaluate((el) => el.open)); i += 1)
+      await specs.locator('summary').click();
   }
   // The new row's LType is MsLbrType (CO_SET.LBR_TYPE blank = 'G', TR_SALE_ORD.cs:5542); these figures were measured
   // on net-weight labour, so the operator types N in the LType cell (U222/B221).
@@ -245,7 +247,9 @@ async function openDetails(page) {
   if (!(await summary.locator('..').evaluate((element) => element.open))) await summary.click();
 }
 /** U02: the recent-orders list is shown on demand (a toggle under the form); open it before reading a row. */
+/** The order just saved prints over the form (:9634-9640); the operator closes it before using the list under it. */
 async function openRecentOrders(page) {
+  await page.getByTestId('sales-order-saved-close').click();
   const list = page.locator('details.panel', {
     has: page.getByRole('heading', { name: 'Recent Sales Orders' }),
   });
@@ -606,9 +610,9 @@ export const salesOrder = {
         await pickCustomer(page, PARTIES.local.code);
         await fillLine(page, 1, LINE_O);
         await page.waitForTimeout(400);
-        // U222: TotAmt is the row's 17th cell and the Total row's TotAmt its bold cell, in 0.00 (l-so-grid-desk.png).
+        // SOR-074: TotAmt is a cell the operator can type (TR_SALE_ORD.cs:6886-6967); NetAmt beside it is text.
         const line = (
-          await lineRow(page, 1).getByLabel('Total amount item 1', { exact: true }).innerText()
+          await lineRow(page, 1).getByLabel('Net amount item 1', { exact: true }).innerText()
         ).trim();
         const total = (await editor(page).locator('tfoot td.num b').first().innerText()).trim();
         assert.deepEqual(
@@ -1278,7 +1282,7 @@ export const salesOrder = {
       'create.rate-cut-fine-in-old-gl',
       'T06',
       'mutation',
-      'TR_SALE_ORD.cs:9143 and TR_TOUR_ORD.cs:7313: the saved OLD_GL is MSG2_TOTAL[6,2] (old gold fine) plus MSG2_TOTAL[9,2] (RCUT_FINE). An order with typed old gold and a rate-cut fine saves OLD_GL = old gold + RCUT_FINE; with no old-metal grid rows its edit is blocked (the typed old gold cannot be rebuilt), and the stored order stays as saved',
+      'TR_SALE_ORD.cs:9143 and TR_TOUR_ORD.cs:7313: the saved OLD_GL is MSG2_TOTAL[6,2] (old gold fine) plus MSG2_TOTAL[9,2] (RCUT_FINE). An order with typed old gold and a rate-cut fine saves OLD_GL = old gold + RCUT_FINE; with no old-metal grid rows it opens for editing, and a save sums the empty grid on a book that is not T (BILL_TOTAL :11310-11333), so OLD_GL is then the rate-cut fine alone',
       async (ctx) => {
         const { page } = await ctx.session();
         await enterOrder(page, { advance: 0 });
@@ -1311,20 +1315,16 @@ export const salesOrder = {
           { gl: 2.833, fine: 0.833, rate: 6000 },
           'OLD_GL = old gold + RCUT_FINE',
         );
-        // Reopen: typed old gold without old-metal grid rows cannot be rebuilt, so the edit is blocked.
+        // Reopen and save: the desktop edits such an order; its totals come from the grid, which has no row.
         await loadOrder(page, vchNo);
-        const reason = page.locator('p.msg.err').first();
-        await reason.waitFor();
-        assert.equal(
-          await page.getByRole('button', { name: 'Update', exact: true }).isDisabled(),
-          true,
-        );
+        const updated = await save(page, 'Update');
+        assert.equal(updated.status(), 200, await updated.text());
         const [after] = await rows();
-        assert.deepEqual(after, saved, 'the blocked edit left the stored order as saved');
+        assert.deepEqual(after, { gl: 0.833, fine: 0.833, rate: 6000 });
         return {
-          observation: `order ${vchNo}: OLD_GL ${saved.gl} = 2 + ${saved.fine}; edit blocked: ${(await reason.textContent())?.trim()}`,
-          expected: { oldGl: 2.833, rcutFine: 0.833, editBlocked: true },
-          database: { header: saved, afterReopen: after },
+          observation: `order ${vchNo}: OLD_GL ${saved.gl} = 2 + ${saved.fine}; ${after.gl} after an edit without old-metal rows`,
+          expected: { oldGl: 2.833, rcutFine: 0.833, afterEdit: 0.833 },
+          database: { header: saved, afterEdit: after },
           downstream: { oldGl: after.gl },
         };
       },
@@ -2863,7 +2863,7 @@ export const salesOrder = {
       'wp-t3b.grid-enter-order',
       'T17',
       'read-only',
-      'U222, TR_SALE_ORD.cs:7894-7905, :12001-12013: Enter walks Design, Size, Remark, Pcs, GrWt, LsWt, NetWt, RtFix, ItRate, LType, LbrRate, LbrAmt, OthAmt, DelDate; DelDate keeps the cursor until it holds a whole date, then the next row; Esc goes to the Tax row',
+      'U222, TR_SALE_ORD.cs:7894-7905, :12001-12013: Enter walks Design, Size, Remark, Pcs, GrWt (which stays on 0, then goes to the stones, whose blank ItCode returns to LsWt), LsWt, NetWt, RtFix, ItRate, ItAmt, LType, LbrRate, LbrAmt, OthAmt, DelDate; DelDate keeps the cursor until it holds a whole date, then TotAmt, Tax% and the next row; Esc goes to the Tax row',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -2874,19 +2874,29 @@ export const salesOrder = {
           );
         await page.getByLabel('Design item 1', { exact: true }).focus();
         const walk = [];
-        for (let i = 0; i < 13; i++) {
-          await page.keyboard.press('Enter');
-          walk.push(await focused());
-        }
+        const step = async (times) => {
+          for (let i = 0; i < times; i++) {
+            await page.keyboard.press('Enter');
+            walk.push(await focused());
+          }
+        };
+        await step(4);
+        // GrWt: Enter on 0 stays (:7832-7840); on a weight it opens the stones (:7841-7899).
+        await step(1);
+        await page.keyboard.type('10');
+        await step(11);
         const expectedWalk = [
           'Size item 1',
           'Remark item 1',
           'Pieces item 1',
           'Gross weight item 1',
+          'Gross weight item 1',
+          'ItCode row 1',
           'Less weight item 1',
           'Net weight item 1',
           'Rate fix item 1',
           'Rate item 1',
+          'Item amount item 1',
           'Labour type item 1',
           'Labour rate item 1',
           'Labour amount item 1',
@@ -2902,6 +2912,12 @@ export const salesOrder = {
         await page.keyboard.type('23');
         const typed = await page.getByLabel('Delivery date item 1', { exact: true }).inputValue();
         await page.keyboard.press('Enter');
+        const afterDate = [await focused()];
+        await page.keyboard.press('Enter');
+        afterDate.push(await focused());
+        await page.keyboard.press('Enter');
+        // TotAmt and Tax% are cells of the desktop walk too (:7906-7924).
+        assert.deepEqual(afterDate, ['Total amount item 1', 'Tax percent item 1']);
         // The new row mounts after the render; the walk focuses it within a few frames.
         for (let i = 0; i < 20 && (await focused()) !== 'Tag item 2'; i++)
           await page.waitForTimeout(50);
@@ -3186,6 +3202,408 @@ export const salesOrder = {
           database: { row },
           downstream: { saved: vchNo },
         };
+      },
+    ),
+    C(
+      'sor-239.tagged-order-delete',
+      'T09',
+      'mutation',
+      'SOR-239, SOR-051, SOR-050, TR_SALE_ORD.cs:9680-9694: with the default setting (the tag is not reserved) an order holding a tag is deleted; the tag keeps its counter and is not held, and item and pieces of its row are read only (:5646-5649)',
+      async (ctx) => {
+        const { tag, serial } = await seedApprovalTag(ctx, 'S239');
+        // The desktop writes 'N' on every tag, and its tag query (`B.EMP_ISU <> 'Y'`, :7496) leaves out a NULL.
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "BAR_DETL" SET "EMP_ISU"='N' WHERE tenant_id=$1 AND "TAG_NO"=$2 AND "VCH_SRNO"=$3`,
+          ctx.tenantId,
+          tag,
+          serial,
+        );
+        const { page } = await ctx.session();
+        await openOrder(page);
+        await pickCustomer(page, PARTIES.local.code);
+        const tagBox = page.getByLabel('Tag item 1', { exact: true });
+        await tagBox.fill(tag);
+        await tagBox.locator('xpath=..').getByText(tag, { exact: true }).first().waitFor();
+        await tagBox.press('Enter');
+        await page.waitForFunction(
+          () => !!document.querySelector('input[aria-label="Item code 1"]')?.value,
+        );
+        const locked = [
+          await page.getByLabel('Item code 1', { exact: true }).getAttribute('readonly'),
+          await page.getByLabel('Pieces item 1', { exact: true }).getAttribute('readonly'),
+        ].map((value) => value !== null);
+        const barcode = () =>
+          ctx.rows(
+            `SELECT btrim(coalesce("TBL_CODE"::text,'')) tbl,btrim(coalesce("ORD_NO"::text,'')) ord,btrim(coalesce("EMP_ISU"::text,'')) isu
+               FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO"=$2 AND "VCH_SRNO"=$3`,
+            tag,
+            serial,
+          );
+        const before = await barcode();
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        await page.getByTestId('sales-order-saved-close').click();
+        await loadOrder(page, vchNo);
+        const deleted = await deleteLoaded(page, vchNo);
+        assert.equal(deleted.status(), 200, await deleted.text());
+        const [left] = await ctx.rows(
+          `SELECT (SELECT count(*)::int FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2) orders,
+                  (SELECT count(*)::int FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2) lines`,
+          vchNo,
+        );
+        const after = await barcode();
+        assert.deepEqual(locked, [true, true]);
+        assert.deepEqual(left, { orders: 0, lines: 0 });
+        assert.deepEqual(after, before);
+        return {
+          observation: `order ${vchNo} with tag ${tag} deleted; tag ${JSON.stringify(after[0])}`,
+          expected: { deleted: 200, tag: before[0] },
+          database: { left, tag: after[0] },
+          downstream: { tagUnchanged: true },
+        };
+      },
+    ),
+    C(
+      'sor-066.typed-amounts',
+      'T07',
+      'mutation',
+      'SOR-066, SOR-074, SOR-124, SOR-258, TR_SALE_ORD.cs:6680-6728, :6886-6967, :7012-7097: net 10 with ItAmt 60,000 gives the rate 6,000; TotAmt 62,300 leaves 2,300 labour; Tax% 3 is inside it, 62,300 / 103 x 100 = 60,485 NetAmt and 485 labour; the saved order prints by itself and reopens the same',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openOrder(page);
+        await pickCustomer(page, PARTIES.local.code);
+        const cell = (name) => page.getByLabel(`${name} item 1`, { exact: true });
+        const pieces = await cell('Pieces').inputValue();
+        const item = page.getByLabel('Item code 1', { exact: true });
+        await item.fill(ITEMS.gold.code);
+        await item.press('Escape');
+        for (const [name, value] of [
+          ['Gross weight', '10'],
+          ['Item amount', '60000'],
+          ['Total amount', '62300'],
+          ['Tax percent', '3'],
+        ]) {
+          await cell(name).fill(value);
+          await cell(name).blur();
+        }
+        const read = async () => ({
+          net: Number(await cell('Net weight').inputValue()),
+          rate: Number(await cell('Rate').inputValue()),
+          metal: Number(await cell('Item amount').inputValue()),
+          labour: Number(await cell('Labour amount').inputValue()),
+          total: Number(await cell('Total amount').inputValue()),
+          tax: Number(await cell('Tax percent').inputValue()),
+          lineNet: (await cell('Net amount').innerText()).trim(),
+        });
+        const expected = {
+          net: 10,
+          rate: 6000,
+          metal: 60000,
+          labour: 485,
+          total: 62300,
+          tax: 3,
+          lineNet: '60,485.00',
+        };
+        const typed = await read();
+        assert.equal(pieces, '1', 'a new row opens with 1 piece (:5541)');
+        assert.deepEqual(typed, expected);
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const print = page.frameLocator('[data-testid="sales-order-saved-print"]');
+        await print.getByText(vchNo, { exact: false }).first().waitFor();
+        await ctx.shot(page, 'sales-order-saved-print');
+        const [row] = await ctx.rows(
+          `SELECT "ITM_PCS"::float pcs,"ITM_RATE"::float rate,"ITM_AMT"::float metal,"LBR_AMT"::float labour,"TOT_AMT"::float total,
+                  "TAX_PRC"::float tax,"NET_AMT"::float net FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(row, {
+          pcs: 1,
+          rate: 6000,
+          metal: 60000,
+          labour: 485,
+          total: 62300,
+          tax: 3,
+          net: 60485,
+        });
+        await loadOrder(page, vchNo);
+        const reopened = await read();
+        assert.deepEqual(reopened, expected);
+        return {
+          observation: `order ${vchNo}: ${JSON.stringify(typed)}; printed after the save; reopened the same`,
+          expected,
+          database: { row },
+          downstream: { reopened },
+        };
+      },
+    ),
+    C(
+      'sor-132.stones-reach-the-row',
+      'T07',
+      'mutation',
+      'SOR-061, SOR-083, SOR-128 to SOR-133, TR_SALE_ORD.cs:5086-5166, :7841-7899: Enter on GrWt opens the stones; 2.5 at Con% 0.2 is 0.5 g and 2.5 x 400 + 10 pcs x 5 = 1,050; the row gets LsWt 0.5, NetWt 9.5 and OthAmt 1,050, so 9.5 x 6,000 + 1,050 = 58,050',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openOrder(page);
+        await pickCustomer(page, PARTIES.local.code);
+        const cell = (name) => page.getByLabel(`${name} item 1`, { exact: true });
+        const item = page.getByLabel('Item code 1', { exact: true });
+        await item.fill(ITEMS.gold.code);
+        await item.press('Escape');
+        await cell('Rate').fill('6000');
+        await cell('Gross weight').fill('10');
+        await cell('Gross weight').press('Enter');
+        const landed = await page.evaluate(() =>
+          document.activeElement?.getAttribute('aria-label'),
+        );
+        const panel = page.locator('#sales-order-stones-0');
+        const stone = (name) => panel.getByLabel(`${name} row 1`, { exact: true });
+        const columns = (await panel.locator('table thead th').allInnerTexts())
+          .map((text) => text.trim())
+          .filter(Boolean);
+        await stone('ItCode').fill(ITEMS.silver.code);
+        await stone('ItCode').press('Escape');
+        for (const [name, value] of [
+          ['Pcs', '10'],
+          ['Weight', '2.5'],
+          ['Con%', '0.2'],
+          ['Rate', '400'],
+          ['LbrRate', '5'],
+        ]) {
+          await stone(name).fill(value);
+          await stone(name).blur();
+        }
+        const shown = {
+          stoneAmount: Number(await stone('ItAmt').inputValue()),
+          stoneNet: Number(await stone('NetAmt').inputValue()),
+          less: Number(await cell('Less weight').inputValue()),
+          net: Number(await cell('Net weight').inputValue()),
+          other: Number(await cell('Other amount').inputValue()),
+          metal: Number(await cell('Item amount').inputValue()),
+          lineNet: (await cell('Net amount').innerText()).trim(),
+        };
+        await ctx.shot(page, 'sales-order-stones');
+        assert.equal(landed, 'ItCode row 1');
+        assert.ok(!columns.some((name) => /^Kr|DmColor|ConWt/.test(name)), columns.join(' '));
+        assert.deepEqual(shown, {
+          stoneAmount: 1000,
+          stoneNet: 1050,
+          less: 0.5,
+          net: 9.5,
+          other: 1050,
+          metal: 57000,
+          lineNet: '58,050.00',
+        });
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [row] = await ctx.rows(
+          `SELECT d."ITM_OTH_WT"::float less,d."ITM_NWT"::float net,d."OTH_AMT"::float other,d."NET_AMT"::float total,
+                  i."IT_CON_WT"::float con,i."IT_NET_AMT"::float stone
+             FROM "SL_ORD_DETL" d JOIN "SL_ORD_IDTL" i ON i.tenant_id=d.tenant_id AND i."CO_CODE"=d."CO_CODE" AND i."CO_BOOK"=d."CO_BOOK" AND i."VCH_NO"=d."VCH_NO" AND i."SR_NO"=d."SR_NO"
+            WHERE d.tenant_id=$1 AND d."CO_BOOK"='${BOOK}' AND d."VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(row, {
+          less: 0.5,
+          net: 9.5,
+          other: 1050,
+          total: 58050,
+          con: 0.5,
+          stone: 1050,
+        });
+        return {
+          observation: `stone columns ${columns.join(' ')}; row ${JSON.stringify(shown)}; saved ${JSON.stringify(row)}`,
+          expected: { net: 9.5, other: 1050, total: 58050 },
+          database: { row },
+          downstream: { saved: vchNo },
+        };
+      },
+    ),
+    C(
+      'sor-155.rate-cut-advance-without-item',
+      'T07',
+      'mutation',
+      'SOR-155, SOR-156, SOR-158, SOR-176, SOR-021, TR_SALE_ORD.cs:10911-10927, :9089, :11334-11362: an advance of 5,000 with no item turned into fine at 6,000 is 0.833 g; Panding stays blank, the closing balance moves with the advance, and the typed fine 0.835 is saved and reopens',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openOrder(page);
+        await pickCustomer(page, PARTIES.local.code);
+        const closing = page.getByLabel('Closing balance', { exact: true });
+        await closing.waitFor();
+        // Neither an item nor an advance: no order is written (:9089).
+        const empty = await trySave(page);
+        assert.equal(empty.response, null);
+        await page.getByText('Enter at least one item line', { exact: true }).waitFor();
+        const signed = async () => {
+          const [amount, side] = (await closing.innerText()).split(':').map((part) => part.trim());
+          return (Number(amount.replace(/,/g, '')) || 0) * (side?.startsWith('Dr') ? -1 : 1);
+        };
+        const opening = await signed();
+        await page.getByLabel('Upi / Cash Amt', { exact: true }).fill('5000');
+        const moved = Math.round(((await signed()) - opening) * 100) / 100;
+        const rate = page.getByLabel('Tot Adv Rate', { exact: true });
+        const fine = page.locator('#sales-order-ratecut-fine');
+        await rate.fill('6000');
+        await rate.press('Enter');
+        const worked = await fine.inputValue();
+        const pending = (await page.getByLabel('Panding Amt', { exact: true }).innerText()).trim();
+        await fine.fill('0.835');
+        await ctx.shot(page, 'sales-order-rate-cut');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [h] = await ctx.rows(
+          `SELECT "ADV_AMT"::float adv,"RCUT_AMT"::float cut,"RCUT_RATE"::float rate,"RCUT_FINE"::float fine,
+                  (SELECT count(*)::int FROM "SL_ORD_DETL" d WHERE d.tenant_id=h.tenant_id AND d."CO_BOOK"=h."CO_BOOK" AND d."VCH_NO"=h."VCH_NO") lines
+             FROM "SL_ORD_DATA" h WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        await loadOrder(page, vchNo);
+        const reopened = [Number(await rate.inputValue()), Number(await fine.inputValue())];
+        assert.deepEqual(
+          { moved, worked, pending, h, reopened },
+          {
+            moved: 5000,
+            worked: '0.833',
+            pending: '',
+            // A rate cut files the advance as RCUT_AMT (:9124-9133).
+            h: { adv: 0, cut: 5000, rate: 6000, fine: 0.835, lines: 0 },
+            reopened: [6000, 0.835],
+          },
+        );
+        return {
+          observation: `order ${vchNo}: fine ${worked}, then ${h.fine} typed; closing balance moved ${moved}`,
+          expected: { fine: '0.833', advance: 5000 },
+          database: { header: h },
+          downstream: { reopened },
+        };
+      },
+    ),
+    C(
+      'sor-033.column-setup-and-keys',
+      'T17',
+      'mutation',
+      'SOR-033, SOR-078, SOR-080, SOR-065, SOR-100, SOR-094, SOR-146, SOR-028, SOR-026: the SALE_ORDER column setup hides and names the columns (:5444-5460); F1 on ItRate and on the old-metal Rate brings the day rate for a gram (:7374-7394, :4065-4084); Enter on a UPI amount adds a row (:3925-3942); the cheque account lists its groups (:10930-10966); the delivery date takes dd/MM/yyyy (:11388-11406); Enter in the description goes to Save (:10547-10557); a row is removed after the question (:7235-7291)',
+      async (ctx) => {
+        const exec = (sql, ...values) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...values);
+        const today = businessToday();
+        const savedSetup = await ctx.rows(
+          `SELECT "COL_NAME" name FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='SALE_ORDER'`,
+        );
+        assert.deepEqual(savedSetup, [], 'the test company has no Sales Order column setup');
+        await exec(
+          `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","YES_NO")
+           VALUES($1,'01','SALE_ORDER','RtFix','RtFix','N'),($1,'01','SALE_ORDER','DelDate','DelDate','N'),($1,'01','SALE_ORDER','LbrAmt','Making','Y')`,
+        );
+        await exec(
+          `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE") VALUES($1,'01','01',$2::date,91,$3,61234)`,
+          today,
+          ITEMS.gold.group,
+        );
+        try {
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          const messages = [];
+          page.on('dialog', (dialog) => messages.push(dialog.message()));
+          await openOrder(page);
+          const headers = (await editor(page).locator('table.grid thead th').allInnerTexts()).map(
+            (text) => text.trim(),
+          );
+          await pickCustomer(page, PARTIES.local.code);
+          const item = page.getByLabel('Item code 1', { exact: true });
+          await item.fill(ITEMS.gold.code);
+          await item.press('Escape');
+          const rate = page.getByLabel('Rate item 1', { exact: true });
+          await rate.press('F1');
+          await page.waitForFunction(
+            () => document.querySelector('input[aria-label="Rate item 1"]')?.value !== '',
+          );
+          const dayRate = await rate.inputValue();
+          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          await page.getByRole('button', { name: 'Remove item 2', exact: true }).click();
+          const rowsLeft = await editor(page)
+            .locator('table.grid')
+            .first()
+            .locator('tbody tr')
+            .count();
+
+          await openDetails(page);
+          await fillOldMetal(page, 1, { item: ITEMS.gold.code, gross: '2' });
+          const oldRate = page.getByLabel('Old metal rate line 1', { exact: true });
+          await oldRate.press('F1');
+          await page.waitForFunction(
+            () =>
+              Number(document.querySelector('input[aria-label="Old metal rate line 1"]')?.value) ===
+              6123,
+          );
+          await page.getByRole('button', { name: 'Remove old metal line 1', exact: true }).click();
+          await fillUpi(page, 1, {
+            ac: PARTIES.bank.code,
+            type: 'GPAY',
+            id: upiId('K'),
+            amount: '10',
+          });
+          await page.getByLabel('UPI Amt line 1', { exact: true }).press('Enter');
+          await page.getByLabel('UPI AcCode line 2', { exact: true }).waitFor();
+          await page.getByRole('button', { name: 'Remove UPI line 2', exact: true }).click();
+          await page.getByRole('button', { name: 'Remove UPI line 1', exact: true }).click();
+
+          const bank = page.locator('#sales-header-bankAc');
+          const [accounts] = await Promise.all([
+            page.waitForResponse(
+              (r) => new URL(r.url()).pathname === '/api/sales-orders/settlement-accounts',
+            ),
+            bank.fill(PARTIES.bank.code),
+          ]);
+          assert.equal(accounts.status(), 200, await accounts.text());
+          await bank.fill('');
+          await page.locator('#sales-header-deliveryDate').fill('25/12/2026');
+          await page.locator('#sales-header-vchDesc').fill('For a wedding');
+          await page.locator('#sales-header-vchDesc').press('Enter');
+          const onSave = await page.evaluate(() => document.activeElement?.textContent?.trim());
+          await ctx.shot(page, 'sales-order-column-setup');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [row] = await ctx.rows(
+            `SELECT d."RATE_FIX" fix,d."ORD_DEL_DATE"::date::text line,h."DEL_DATE"::date::text head,
+                    (SELECT "VCH_REMARK" FROM "REMARK_DATA" r WHERE r.tenant_id=h.tenant_id AND r."CO_BOOK"=h."CO_BOOK" AND r."VCH_NO"=h."VCH_NO") remark
+               FROM "SL_ORD_DATA" h JOIN "SL_ORD_DETL" d ON d.tenant_id=h.tenant_id AND d."CO_BOOK"=h."CO_BOOK" AND d."VCH_NO"=h."VCH_NO"
+              WHERE h.tenant_id=$1 AND h."CO_BOOK"='${BOOK}' AND h."VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.ok(!headers.includes('RtFix') && !headers.includes('DelDate'), headers.join(' '));
+          assert.ok(headers.includes('Making'), headers.join(' '));
+          assert.equal(Number(dayRate), 6123);
+          assert.equal(rowsLeft, 1);
+          assert.equal(onSave, 'Save');
+          assert.ok(messages.includes('This Row Record will Removed permantley ?'));
+          assert.ok(messages.includes('Record is Deleted....'));
+          assert.deepEqual(row, {
+            fix: 'Y',
+            line: '2026-12-25',
+            head: '2026-12-25',
+            remark: 'For a wedding',
+          });
+          return {
+            observation: `columns ${headers.join(' ')}; day rate ${dayRate}; saved ${JSON.stringify(row)}`,
+            expected: { hidden: ['RtFix', 'DelDate'], dayRate: 6123, rateFix: 'Y' },
+            database: { row },
+            downstream: { saved: vchNo },
+          };
+        } finally {
+          await exec(`DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "BOOK_NAME"='SALE_ORDER'`);
+          await exec(
+            `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "VCH_DATE"=$2::date AND "SR_NO"=91`,
+            today,
+          );
+        }
       },
     ),
   ],

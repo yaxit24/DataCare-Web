@@ -1,7 +1,8 @@
 'use client';
 
 import type { Dispatch, KeyboardEvent, ReactNode, SetStateAction } from 'react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   purchaseAmountType,
   purchaseBill,
@@ -609,6 +610,7 @@ function AmountCell({
   onType: (value: number) => void;
   testId: string;
 }) {
+  const fresh = useRef(false);
   const [text, setText] = useState<string | null>(null);
   return (
     <input
@@ -617,13 +619,20 @@ function AmountCell({
       style={{ width: 90, textAlign: 'right' }}
       value={text ?? shown}
       onFocus={(e) => {
+        // The plain figure stands in the box and is selected before the first key: a select left to a later moment lets a
+        // quick key land behind the old figure. The mouse-up below must not take the selection away.
         const input = e.target;
-        setText(value ? String(value) : '');
-        setTimeout(() => input.select());
+        flushSync(() => setText(value ? String(value) : ''));
+        input.select();
+        fresh.current = true;
       }}
       onChange={(e) => {
         setText(e.target.value);
         onType(n(e.target.value));
+      }}
+      onMouseUp={(e) => {
+        if (fresh.current) e.preventDefault();
+        fresh.current = false;
       }}
       onBlur={() => setText(null)}
     />

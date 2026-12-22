@@ -125,20 +125,45 @@ export function deliveryDateMayLeave(text: string): boolean {
 }
 
 /**
- * CommPassAdd (TR_SALE_ORD.cs:5537-5558): a new row's RtFix is 'N' and its LType MsLbrType (the configuration's
- * `labourType`; B221, U222). The LType is also the row journal's opening value, which the server replays to price the
- * labour, so the two never disagree.
+ * CommPassAdd (TR_SALE_ORD.cs:5537-5558): a new row opens with Pcs 1, RtFix 'N' and the LType MsLbrType (the
+ * configuration's `labourType`; B221, U222). Pcs and LType are also the row journal's opening values, which the server
+ * replays to price the labour, so the two never disagree.
  */
 export function newRowDefaults(row: Row, labourType: string | undefined): Row {
-  if (!labourType) return { ...row, rateFix: 'N' };
+  const opening: Record<string, string | number> = {
+    pcs: 1,
+    ...(labourType ? { labourType } : {}),
+  };
   return {
     ...row,
     rateFix: 'N',
-    labourType,
+    pcs: '1',
+    ...(labourType ? { labourType } : {}),
     orderEdits: row.orderEdits.map((event) =>
-      event.kind === 'field' && event.field === 'labourType'
-        ? { ...event, value: labourType }
+      event.kind === 'field' && event.field in opening
+        ? { ...event, value: opening[event.field]! }
         : event,
     ),
   };
 }
+
+/** One column of the company's setup, `GET /sales-orders/configuration` (COL_MAST SALE_ORDER / TAG_IDTL). */
+export interface OrderColumn {
+  name: string;
+  caption: string;
+  hidden: boolean;
+}
+export function parseOrderColumns(value: unknown): OrderColumn[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (column): column is OrderColumn =>
+      !!column &&
+      typeof column.name === 'string' &&
+      typeof column.caption === 'string' &&
+      typeof column.hidden === 'boolean',
+  );
+}
+export const hiddenOrderColumns = (columns: readonly OrderColumn[]): Set<string> =>
+  new Set(columns.filter((column) => column.hidden).map((column) => column.name));
+export const orderColumnCaption = (columns: readonly OrderColumn[], name: string): string =>
+  columns.find((column) => column.name === name)?.caption ?? name;

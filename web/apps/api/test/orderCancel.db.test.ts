@@ -625,6 +625,30 @@ describe.runIf(RUN)('Order Cancel voucher (TR_SL_ORD_ADJ)', () => {
     expect(await writeSet()).toEqual(before);
   });
 
+  // TR_SL_ORD_ADJ reads SL_ORD_DATA only when an OrdNo is typed or picked (NextDm :2519-2523); the reopen fills the grid
+  // from the voucher's own rows (:3188) and the save writes the cells back (:3523-3584), whether or not the order is there.
+  it('a voucher whose order was deleted afterwards is still edited, up to its saved balance', async () => {
+    await create([rowA]);
+    const adjRow = async () => {
+      const [found] = await query(
+        `SELECT "VCH_NO","SR_NO","ORD_NO","ORD_AMT"::float,"PAID_AMT"::float,"KASAR_AMT"::float,"PAID_AC","ORD_BAL_AMT"::float,"IT_DESC"
+           FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='ORC'`,
+        TENANT,
+      );
+      return found as any;
+    };
+    const was = await adjRow();
+    await exec(`DELETE FROM "SL_ORD_DATA" WHERE tenant_id=$1 AND "VCH_NO"='00007'`, TENANT);
+    await edit([{ ...rowA, itDesc: 'after the delete' }], 1);
+    expect(await adjRow()).toEqual({ ...was, IT_DESC: 'after the delete' });
+    const over = Number(was.ORD_BAL_AMT) + 1;
+    await expect(edit([{ ...rowA, adjAmt: over, kasarAmt: 0, paidAmt: over }], 1)).rejects.toThrow(
+      /open advance/i,
+    );
+    // A new voucher still needs the order, as its OrdNo cell does (:2519-2523).
+    await expect(create([rowA])).rejects.toThrow(/sales order not found/);
+  });
+
   it('deletes the whole voucher with its hidden number and leaves other vouchers alone; a second delete is refused', async () => {
     await create([rowA]);
     await create([rowB]);
@@ -931,6 +955,24 @@ describe.runIf(RUN)('Order Cancel voucher (TR_SL_ORD_ADJ)', () => {
       // A second cancel picks the tag up again (it is held by the order once more).
       await create([rowA]);
       expect((await tagRows()).apr).toHaveLength(1);
+    });
+
+    it('an edit after the order was deleted keeps the tag in stock (OrderTagFeel, :3328-3378)', async () => {
+      await seedTag();
+      await create([rowA]);
+      const before = await tagRows();
+      for (const table of ['SL_ORD_DATA', 'SL_ORD_DETL'])
+        await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "VCH_NO"='00007'`, TENANT);
+      await edit([{ ...rowA, itDesc: 'edited' }], 1);
+      const after = await tagRows();
+      expect([after.apr, after.bar, after.stones, after.stock]).toEqual([
+        before.apr,
+        before.bar,
+        before.stones,
+        before.stock,
+      ]);
+      await edit([rowA], 1, '2024-05-02', { tags: [] });
+      expect((await tagRows()).apr).toEqual([]);
     });
   });
 

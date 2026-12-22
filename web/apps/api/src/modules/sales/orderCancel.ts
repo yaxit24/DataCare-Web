@@ -50,6 +50,7 @@ import {
   type OrderTagKey,
   type OrderTagRow,
 } from './orderCancelTags.js';
+import { keptOrderTags, savedCancelTx } from './orderCancelDeletedOrder.js';
 
 /**
  * Order Cancel (desktop TR_SL_ORD_ADJ, book family `ORDER CANCEL`, MDI_FORM.cs:8628-8639): one voucher cancels the
@@ -365,7 +366,7 @@ async function checkRowsTx(
   tx: any,
   scope: VoucherScope,
   shaped: Array<OrderCancelRow & { paidAmt: number }>,
-  savedUse: ReadonlyMap<string, number>,
+  saved: SavedCancel | null,
 ): Promise<CheckedRow[]> {
   if (!shaped.length) return [];
   const orders = await ordersWithAdvanceTx(
@@ -377,12 +378,13 @@ async function checkRowsTx(
   const checked: CheckedRow[] = [];
   for (const [i, row] of shaped.entries()) {
     const label = `Row ${i + 1} (order ${row.ordNo})`;
-    const named = orders.filter(
-      (o) =>
-        o.ordNo === row.ordNo &&
-        (!row.ordYear || o.ordYear === row.ordYear) &&
-        (!row.ordBook || o.ordBook === row.ordBook),
-    );
+    const isNamed = (o: PendingOrder) =>
+      o.ordNo === row.ordNo &&
+      (!row.ordYear || o.ordYear === row.ordYear) &&
+      (!row.ordBook || o.ordBook === row.ordBook);
+    // An edited voucher keeps a row whose order was deleted since (orderCancelDeletedOrder.ts).
+    const live = orders.filter(isNamed);
+    const named = live.length ? live : (saved?.orders ?? []).filter(isNamed);
     if (!named.length) throw new OrderCancelValidationError(`${label}: sales order not found.`);
     const open = named.filter((o) => o.openAmt > TOLERANCE);
     if (named.length > 1 && open.length !== 1)
@@ -398,7 +400,7 @@ async function checkRowsTx(
     const seen = row.ordAmt == null ? null : round2(num(row.ordAmt));
     const sawIt =
       seen !== null && [order.openAmt, balAmt].some((open) => Math.abs(seen - open) <= TOLERANCE);
-    const heldIt = total - (savedUse.get(orderKeyOf(order)) ?? 0) <= TOLERANCE;
+    const heldIt = total - (saved?.use.get(orderKeyOf(order)) ?? 0) <= TOLERANCE;
     if (total - order.openAmt > TOLERANCE && !sawIt && !heldIt)
       throw new OrderCancelValidationError(
         `${label}: ${total.toFixed(2)} was asked for but only ${order.openAmt.toFixed(2)} open advance is left on this order.`,
@@ -599,7 +601,7 @@ async function writeOrderCancelTx(
   input: OrderCancelInput,
   shaped: Array<OrderCancelRow & { paidAmt: number }>,
   identity: VoucherIdentity,
-  saved: SavedOrderUse | null,
+  saved: SavedCancel | null,
 ): Promise<OrderCancelResult> {
   const book = await configuredBookTx(tx, scope);
   requireBookFamily(book, 'ORDER CANCEL', 'order cancel');
@@ -611,8 +613,8 @@ async function writeOrderCancelTx(
       companyTypes: (await loadSaveGuardFactsTx(tx, scope)).companyTypes,
       isNew: true,
     });
-  const rows = await checkRowsTx(tx, scope, shaped, saved ?? new Map());
-  const tags = await gridTagsTx(tx, scope, input, rows);
+  const rows = await checkRowsTx(tx, scope, shaped, saved);
+  const tags = await gridTagsTx(tx, scope, input, rows, saved?.deletedTags ?? []);
   if (!rows.length && !tags.length) {
     if (!saved)
       throw new OrderCancelValidationError(
@@ -717,19 +719,21 @@ async function gridTagsTx(
   scope: CompleteFinanceScope,
   input: OrderCancelInput,
   rows: readonly CheckedRow[],
+  deletedTags: readonly OrderTagRow[],
 ): Promise<OrderTagRow[]> {
   if (!input.tags) {
     const orders = new Map(rows.map((r) => [orderKeyOf(r.order), r.order]));
-    return reservedOrderTagsTx(tx, scope, [...orders.values()]);
+    return [...(await reservedOrderTagsTx(tx, scope, [...orders.values()])), ...deletedTags];
   }
   // G123: each row is read again from its order line; save writes only those.
-  const grid = await orderTagsOfGridTx(tx, scope, input.tags);
+  const kept = keptOrderTags(input.tags, deletedTags);
+  const grid = await orderTagsOfGridTx(tx, scope, kept.live);
   if ('duplicate' in grid) throw new OrderCancelValidationError('Duplicate Tag No');
   if ('missing' in grid)
     throw new OrderCancelValidationError(
       `tag ${grid.missing.tagNo || '(blank)'} of order ${grid.missing.ordNo} is no longer held by its order`,
     );
-  return grid.rows;
+  return [...grid.rows, ...kept.deleted].sort((a, b) => a.srNo - b.srNo);
 }
 
 export interface OrderCancelResult {
@@ -740,6 +744,14 @@ export interface OrderCancelResult {
 
 /** The advance the voucher an edit replaces used of each order (orderKeyOf). */
 type SavedOrderUse = Map<string, number>;
+
+/** What an edit knows of the voucher it replaces; null on a new voucher. */
+interface SavedCancel {
+  use: SavedOrderUse;
+  /** Its orders and tags as saved, for an order deleted since (orderCancelDeletedOrder.ts). */
+  orders: PendingOrder[];
+  deletedTags: OrderTagRow[];
+}
 
 const requestedDate = (value: Date | string | undefined): Date => {
   const date = voucherDate(value);
@@ -946,7 +958,7 @@ export async function editOrderCancel(
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     // TR_SL_ORD_ADJ.cs:3455 checks the year; editIdentityTx then checks the lock date of the saved and the new date.
     await assertFinanceVoucherDateTx(tx, scope, date);
-    const { identity, saved } = await lockedVoucherTx(
+    const { identity, saved: use } = await lockedVoucherTx(
       tx,
       scope,
       requestedVoucherNo,
@@ -956,6 +968,7 @@ export async function editOrderCancel(
         check: true,
       },
     );
+    const saved = { use, ...(await savedCancelTx(tx, scope, identity.voucherNo)) };
     // The orders' tags go back to "held by the order" before the rebuild picks them up again.
     await markOrderTagsTx(tx, scope, identity.voucherNo, 'N');
     await replaceWriteSetTx(

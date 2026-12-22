@@ -255,10 +255,11 @@ describe('route policy registry', () => {
     // (TR_SALE_RTN.cs:9978-9980, :16585-16604, :9058-9195): 945 (main) + 3 = 948.
     // The Purchase item cell's defaults, stock and day rates (TR_PURC.cs:6560-6776): GET /purchases/item-info: 948 + 1 = 949.
     // WP-FX4 adds the Sales item pick and credit-note help, GET /sales/item-pick and GET /sales/credit-notes: 949 + 2 = 951.
+    // The Sales Order's own cheque / card account help (GET /sales-orders/settlement-accounts): 951 + 1 = 952.
     // Approval Isu and Approval Rtn: the grids' column setup with the user's employee, and F1 in the Design cell
-    // (TR_APR_ISU.cs:3287-3311, :5754-5758, :4403-4473), each menu under its own right: 951 + 4 = 955.
-    expect(routes).toHaveLength(955);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(955);
+    // (TR_APR_ISU.cs:3287-3311, :5754-5758, :4403-4473), each menu under its own right: 952 + 4 = 956.
+    expect(routes).toHaveLength(956);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(956);
 
     const policies = routes.map((route) => ({
       ...route,
