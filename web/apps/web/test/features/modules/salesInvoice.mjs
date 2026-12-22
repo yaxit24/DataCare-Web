@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { OWN_COMPANY_RIGHTS, ownCompanyRights } from './companyRights.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import {
   FIXTURE_MANIFEST,
@@ -320,6 +321,15 @@ export const salesInvoice = {
       source: 'TR_SALE.cs:17877 tEmpCode_KeyDown',
       boxes: [['/txn/sales', 'Employee', 'label']],
     }),
+    C('rights.own-company-rows', 'T11', 'refusal', OWN_COMPANY_RIGHTS, async (ctx) =>
+      ownCompanyRights(ctx, {
+        login: as(USERS.clerk.user),
+        main: 'Sales',
+        sub: 'Sales Return',
+        href: '/txn/sale-return',
+        probe: '/api/vouchers/recent?table=SL_DATA&book=SRT',
+      }),
+    ),
     C(
       'rights.voucher-list-follows-book-rights',
       'T11',

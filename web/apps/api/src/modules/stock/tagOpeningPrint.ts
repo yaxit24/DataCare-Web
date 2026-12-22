@@ -3,6 +3,7 @@ import { withTxBudget } from '../shared/txBudget.js';
 import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
 import { lockTagPrintDataTx, stageTagPrintRowsTx } from './tagPrint.js';
 import { tagPrintLabelsTx, tagPrintSetDefault } from './tagPrintScreen.js';
+import type { LabelPrinterOptions } from './tagLabelSheet.js';
 
 /**
  * The residual print family of Tag Opening / Only Tag Entry (WP-32, desktop TR_TAG_OPBL).
@@ -207,6 +208,8 @@ export interface TagOpeningPrintInput {
   labelFile?: string;
   /** TagLastRowPrint (:9189-9190) stages one SR_NO; the full voucher prints when absent. */
   srNo?: number;
+  /** The device's label printer setup (web addition): position in mm and resolution. */
+  printer?: LabelPrinterOptions;
 }
 
 /**
@@ -273,6 +276,7 @@ export async function tagOpeningPrint(
         coYear: scope.coYear,
       },
       file,
+      input.printer,
     );
     return { html, skipped: skip, staged, file };
   });

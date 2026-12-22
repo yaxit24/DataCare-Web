@@ -1,0 +1,347 @@
+# Purchase
+
+Desktop form `TR_PURC` opened with a book whose `MAIN_BOOK` is `PURCHASE` (installer books 035 to 039 plain, 041 to 044 tax and URD; 040, 045 and 100 are not in use). Web screen `/txn/purchase`, routes `/purchases` (create, read, edit, delete, print, entry-helps, next-tag-no). Desktop lines are from the NextDm source; the same form also serves Karigar Receipt, Old Item Sales and Purchase Quotation, whose branches are only counted at the end. "More fields" means the web's folded boxes under each item line, and "standard Lite layout" means the installer's column setup.
+
+## Open and header
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| PUR-001 | Menu rights: refuses to open without a Purchase right | `MDI_FORM.cs:7772-7796` | `apps/api/src/modules/rbac/routePolicy.ts:363-371` | NOT-PROVEN | `apps/web/test/features/modules/purchaseInvoice.mjs:1880-1913` | The web case proves a clerk is refused the menu, but the message "You Have No Rights....." was not matched on the menu itself. |
+| PUR-002 | Book help lists only PURCHASE family books of the company | `DC_Main.cs:1477` | `apps/web/app/(app)/txn/purchase/page.tsx:606-619` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:556-576` | - |
+| PUR-003 | Choosing another family's book is refused by the server | `MDI_FORM.cs:7772-7796` | `apps/api/src/modules/purchase/purchase.ts:2215-2217` | SAME | `apps/api/test/purchaseResiduals.wp28.routes.db.test.ts:503` | - |
+| PUR-004 | New voucher opens in Add mode with today's date | `TR_PURC.cs:11511-11727` | `apps/web/app/(app)/txn/purchase/page.tsx:230-257` | NOT-PROVEN | - | Same in code; the opened case checks only the next number. |
+| PUR-005 | Vch No box is read-only until the operator enters it to search | `TR_PURC.cs:4181-4185` | `apps/web/app/(app)/txn/purchase/page.tsx:588-605` | WEB-CHANGE | - | On the web it is a search box beside the next number, with the same keys (G179, N172). |
+| PUR-006 | Date box | `TR_PURC.cs:4200-4210` | `apps/web/components/VoucherChrome.tsx:213-223` | NOT-PROVEN | - | Same in code; no Purchase case types a date and saves it. |
+| PUR-007 | Weekday shown beside the date | `TR_PURC.cs:4191` | `apps/web/components/VoucherChrome.tsx:203-212` | NOT-PROVEN | - | The web shows it in the Date caption; no Purchase case reads it. |
+| PUR-008 | Voucher time shown beside the date | `TR_PURC.cs:4200` | `apps/web/components/VoucherChrome.tsx:60-66` | DIFFERENT | - | Purchase does not switch the time on, so the time of a reopened bill is not shown. |
+| PUR-009 | Ref No (supplier bill number) saved | `TR_PURC.cs:4566-4574` | `apps/web/app/(app)/txn/purchase/page.tsx:606-660` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:590` | - |
+| PUR-010 | Ref No limited to 20 characters | `TR_PURC.cs:4566-4574` | `apps/web/app/(app)/txn/purchase/page.tsx:606-660` | NOT-PROVEN | - | No length limit was seen in the box; a longer value was not tried. |
+| PUR-011 | Party Code: Enter looks up the exact typed code | `TR_PURC.cs:14202-14230` | `apps/web/app/(app)/txn/purchase/page.tsx:633-660` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:578-615` | - |
+| PUR-012 | Party Code: blank or unknown opens the account help | `TR_PURC.cs:14202-14260` | `apps/web/app/(app)/txn/purchase/page.tsx:633-660` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:617-656` | - |
+| PUR-013 | Party Code: Enter goes to the ItCode of line 1 | `TR_PURC.cs:14375-14381` | `apps/web/app/(app)/txn/purchase/page.tsx:640-656` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:676-705` | - |
+| PUR-014 | Party Code: create a new account from the box | `TR_PURC.cs:14255-14267` | `apps/web/app/(app)/txn/purchase/page.tsx:635-659` | MISSING | - | The desktop offers a new supplier account from this box. The web box only picks an existing one. |
+| PUR-015 | Party Code: double-click shows the supplier's details with an Update button | `TR_PURC.cs:16389-16407` | `apps/web/app/(app)/txn/purchase/page.tsx:633-660` | MISSING | - | No shortcut from the bill to the supplier's account on the web. |
+| PUR-016 | Party GST type sets local or inter-state tax | `TR_PURC.cs:14295` | `apps/web/app/(app)/txn/purchase/page.tsx:656-658` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1172-1203` | - |
+| PUR-017 | Party opening balances (amount, gold, silver) shown on picking | `TR_PURC.cs:14319-14362` | `apps/web/app/(app)/txn/purchase/page.tsx:632-680` | MISSING | - | The operator cannot see what is already owed to the supplier while entering the bill. |
+| PUR-018 | Closing balances shown live with the bill | `TR_PURC.cs:15149-15242` | `apps/web/app/(app)/txn/purchase/page.tsx:717-738` | MISSING | - | Same panel, after-this-bill figures; nothing on the web page shows them. |
+| PUR-019 | Party Name locked, editable only for cash party 00050 | `TR_PURC.cs:15273-15277` | `apps/web/app/(app)/txn/purchase/page.tsx:661-669` | DIFFERENT | - | The web lets any supplier's name be typed over, and then ignores the typing (next row). |
+| PUR-020 | Typed party name saved on the bill | `TR_PURC.cs:12571` | `apps/api/src/modules/purchase/purchase.ts:1048-1053` | DIFFERENT | - | For a cash purchase the desktop stores the seller's typed name. The web stores the master name of account 00050, so the seller's name is lost. |
+| PUR-021 | Cash purchase default party 00050 on a new bill | `TR_PURC.cs:11590-11596` | `apps/api/src/modules/purchase/purchase.ts:480-482` | DIFFERENT | - | Only the server fills it, after Save. The operator does not see it, and the bill cannot react to it on screen. |
+| PUR-022 | Books 037 and 038 always start with party 00050 | `TR_PURC.cs:11597-11604` | `apps/web/app/(app)/txn/purchase/page.tsx:230-257` | MISSING | - | Old gold and old silver books start with an empty supplier on the web. |
+| PUR-023 | Address question for a party without an address | `TR_PURC.cs:15267-15310` | `apps/web/app/(app)/txn/purchase/page.tsx:805-824` | MISSING | - | "Creat New Addres ?" is not asked. The boxes are under More header fields. |
+| PUR-024 | Address, city and mobile saved on the bill | `TR_PURC.cs:12616-12621` | `apps/api/src/modules/purchase/purchase.ts:1091-1098` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:1127` | - |
+| PUR-025 | Employee help with F1 and Enter | `TR_PURC.cs:14384-14427` | `apps/web/app/(app)/txn/purchase/page.tsx:670-677` | NOT-PROVEN | `apps/api/test/purchaseWpT1.routes.db.test.ts:361` | The save of the employee is tested; the help list columns were not. |
+| PUR-026 | Employee proposed from the user when that setting is on | `TR_PURC.cs:11697-11701` | `apps/web/app/(app)/txn/purchase/page.tsx:282-286` | NOT-PROVEN | `apps/api/test/purchaseWpT1.routes.db.test.ts:392` | The case switches the setting on for Purchase Rtn, not for Purchase. |
+| PUR-027 | Narration saved | `TR_PURC.cs:12645` | `apps/web/app/(app)/txn/purchase/page.tsx:678` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2745-2826` | - |
+| PUR-028 | Narration F1 help | `TR_PURC.cs:14428-14451` | `apps/web/components/PurchaseVoucherHelps.tsx:80-148` | WEB-CHANGE | `apps/web/test/features/modules/purchaseUiLeftovers.mjs:63-113` | The desktop opens it only in Enterprise. The web keeps it for all (desktop-adaptations, narration F1). |
+| PUR-029 | Credit days saved | `TR_PURC.cs:12646` | `apps/api/src/modules/purchase/purchase.ts:1099` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:1127` | - |
+| PUR-030 | Bank Name on the bill | `TR_PURC.cs:5034` | `apps/web/app/(app)/txn/purchase/page.tsx:825-828` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:1127` | - |
+| PUR-031 | Sl Bil No and book filled from a help of sales bills | `TR_PURC.cs:16349-16384` | `apps/web/app/(app)/txn/purchase/page.tsx:845-855` | WEB-CHANGE | `apps/web/test/features/modules/purchaseInvoice.mjs:1592-1695` | Decision 2B: linked purchases are made from the sale and are read-only here, so a typed link is refused. |
+| PUR-032 | F1 on the date of an opened bill (user request) | `TR_PURC.cs:14024-14054` | `apps/web/app/(app)/txn/purchase/page.tsx:396-409` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2745-2826` | Lite shows no request on either side (D33). |
+| PUR-033 | WhatsApp or e-mail tick box | `TR_PURC.cs:11492` | `apps/web/components/VoucherList.tsx:31-230` | WEB-CHANGE | - | The desktop box needs its own messaging setup. The web gives a WhatsApp link in the recent list. |
+| PUR-034 | UPPER CASE typing in every text box | `TR_PURC.cs:12358-12369` | `apps/web/app/(app)/txn/purchase/page.tsx:661-669` | DIFFERENT | - | Supplier name, narration, address and remark keep small letters on the web. |
+| PUR-035 | Apostrophe refused in every text box | `TR_PURC.cs:12358-12369` | `apps/web/app/(app)/txn/purchase/page.tsx:661-669` | DIFFERENT | - | The web accepts it, so stored text can differ from the desktop's. |
+| PUR-036 | Inter-state chosen by hand | `TR_PURC.cs:14295` | `apps/web/app/(app)/txn/purchase/page.tsx:772-784` | WEB-CHANGE | `apps/web/test/features/modules/purchaseInvoice.mjs:1172-1203` | Web extra under More header fields. A choice that disagrees with the supplier is refused. |
+| PUR-037 | URD (no GST) chosen by hand | `TR_PURC.cs:12622-12642` | `apps/web/app/(app)/txn/purchase/page.tsx:785-794` | WEB-CHANGE | `apps/web/test/features/modules/purchaseInvoice.mjs:1205-1232` | Web extra; the desktop uses its URD book instead. |
+| PUR-038 | Purchase, tax and round-off account boxes | `TR_PURC.cs:12652-12657` | `apps/web/app/(app)/txn/purchase/page.tsx:856-867` | WEB-CHANGE | - | Web extra under More header fields; blank uses the book's own accounts. |
+
+## Grids
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| PUR-039 | Item cell: Enter accepts an exact code | `TR_PURC.cs:6565-6602` | `apps/web/components/PurchaseEntryForm.tsx:647-653` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1783-1814` | - |
+| PUR-040 | Item cell: a wrong code opens the item help | `TR_PURC.cs:6569-6595` | `apps/web/components/PurchaseEntryForm.tsx:647-653` | NOT-PROVEN | `apps/web/test/features/modules/purchaseInvoice.mjs:1858-1878` | The case shows an unknown code is refused at save, not that Enter opens the list. |
+| PUR-041 | Item help shows only the metal of the book (gold book, gold items) | `TR_PURC.cs:6565-6571` | `apps/web/components/PurchaseEntryForm.tsx:647-653` | DIFFERENT | - | The web offers and accepts silver items on a gold book, and gold items on a silver book. |
+| PUR-042 | Diamond, stone, rhodium, hallmark and other items (type O) can be bought | `TR_PURC.cs:6565-6602` | `apps/api/src/modules/purchase/purchase.ts:710-712` | DIFFERENT | - | The web refuses the save with "invalid ITEM_MAST.IT_TYPE for item". The desktop takes them on the Other Purchase book (039); 6 of the 12 standard Lite items are affected. |
+| PUR-043 | Item name shown in the grid and editable | `TR_PURC.cs:6596-6599` | `apps/web/components/PurchaseEntryForm.tsx:606-630` | MISSING | - | The web grid has no name column. |
+| PUR-044 | Item name saved on the line | `TR_PURC.cs:12700` | `apps/api/src/modules/purchase/purchase.ts:850` | DIFFERENT | - | The web leaves the line description blank unless one is typed in the extra fields. |
+| PUR-045 | Item product code saved on the line | `TR_PURC.cs:6601` | `apps/api/src/modules/purchase/purchase.ts:885` | DIFFERENT | - | The desktop copies it from the item. The web saves only a code typed in the extra fields. |
+| PUR-046 | Item default touch loaded | `TR_PURC.cs:6611-6620` | `apps/web/components/PurchaseEntryForm.tsx:647-653` | MISSING | - | The operator must type the touch each time. |
+| PUR-047 | Item default west % loaded | `TR_PURC.cs:6621-6630` | `apps/web/components/PurchaseEntryForm.tsx:647-653` | MISSING | - | Same as touch; a forgotten west % lowers the fine. |
+| PUR-048 | Item rate type loaded (per piece, 10 gram, kilo) | `TR_PURC.cs:6602` | `apps/web/components/PurchaseEntryForm.tsx:647-653` | DIFFERENT | - | The web prices the line per gram unless the type is typed by hand in the extra fields. |
+| PUR-049 | Per-piece item makes L Type P | `TR_PURC.cs:6634-6637` | `apps/web/components/PurchaseEntryForm.tsx:683-691` | MISSING | - | The web keeps the company default, so labour is worked on weight. |
+| PUR-050 | Item stock shown under the grid | `TR_PURC.cs:6757-6781` | `apps/web/components/PurchaseEntryForm.tsx:568-626` | MISSING | - | The "Item Wt" stock figure is not on the web screen. |
+| PUR-051 | WthStk cell, new row N | `TR_PURC.cs:6316-6349` | `apps/web/components/PurchaseEntryForm.tsx:667-675` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:3082-3123` | - |
+| PUR-052 | Pcs cell format, whole number | `TR_PURC.cs:6811-6830` | `apps/web/components/PurchaseEntryForm.tsx:676` | NOT-PROVEN | - | The web box accepts decimals; no case tries them. |
+| PUR-053 | Pcs on a new row | `TR_PURC.cs:6316-6349` | `apps/web/components/PurchaseEntryForm.tsx:90-94` | DIFFERENT | - | The desktop starts it blank. The web starts with 1, so a loose line can add a piece that was never typed. |
+| PUR-054 | Gross cell: zero refused on Enter unless per piece | `TR_PURC.cs:6692-6696` | `apps/web/components/PurchaseEntryForm.tsx:677` | MISSING | - | The web lets the operator pass with no weight. |
+| PUR-055 | Gross cell: Enter opens the stone grid | `TR_PURC.cs:6698-6708` | `apps/web/app/(app)/txn/purchase/page.tsx:742-766` | WEB-CHANGE | `apps/api/test/purchase.lifecycle.db.test.ts:1191` | The web shows the stone grid under the lines with a line selector. |
+| PUR-056 | Oth Wt cell | `TR_PURC.cs:6050-6100` | `apps/web/components/PurchaseEntryForm.tsx:678` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:707-776` | - |
+| PUR-057 | Net Wt cell | `TR_PURC.cs:7061-7077` | `apps/web/components/PurchaseEntryForm.tsx:679` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:707-776` | - |
+| PUR-058 | Touch cell | `TR_PURC.cs:7101-7109` | `apps/web/components/PurchaseEntryForm.tsx:680` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:658-674` | - |
+| PUR-059 | West % cell | `TR_PURC.cs:7110-7118` | `apps/web/components/PurchaseEntryForm.tsx:681` | NOT-PROVEN | `packages/core/test/purchaseAmount.test.ts:32` | The core rule is tested; the cell on Purchase is not. |
+| PUR-060 | Rate cell | `TR_PURC.cs:7158-7167` | `apps/web/components/PurchaseEntryForm.tsx:682` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1401-1458` | - |
+| PUR-061 | Rate cell F1 brings the day's rate | `TR_PURC.cs:6438-6470` | `apps/web/components/GridKeyboard.tsx:29-72` | MISSING | - | No rate fill on the web Purchase grid. |
+| PUR-062 | L Type cell, company default | `TR_PURC.cs:6316-6349` | `apps/web/components/PurchaseEntryForm.tsx:683-691` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:707-776` | - |
+| PUR-063 | L Rate cell | `TR_PURC.cs:7220-7238` | `apps/web/components/PurchaseEntryForm.tsx:692` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:707-776` | - |
+| PUR-064 | L Amt cell typed directly | `TR_PURC.cs:7220-7257` | `apps/web/components/PurchaseEntryForm.tsx:693-700` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:658` | - |
+| PUR-065 | Oth Amt cell | `TR_PURC.cs:7317` | `apps/web/components/PurchaseEntryForm.tsx:701` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:634` | - |
+| PUR-066 | TotAmt cell on the line | `TR_PURC.cs:7317` | `apps/web/components/PurchaseEntryForm.tsx:606-630` | MISSING | - | The web line has one Amount cell; the before-tax total has no cell. |
+| PUR-067 | TaxPrc cell on the line | `TR_PURC.cs:7322-7371` | `apps/web/components/PurchaseEntryForm.tsx:606-630` | DIFFERENT | `apps/web/test/features/modules/purchaseInvoice.mjs:2917-2948` | It is one of the extra fields on the web, and typing it does not recalculate the line. |
+| PUR-068 | NetAmt cell on the line | `TR_PURC.cs:7322-7325` | `apps/web/components/PurchaseEntryForm.tsx:712` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:658-674` | - |
+| PUR-069 | Fine shown on the line | `TR_PURC.cs:7127-7130` | `apps/web/components/PurchaseEntryForm.tsx:711` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:658-674` | - |
+| PUR-070 | NetFine column | `TR_PURC.cs:7131-7138` | `apps/web/components/PurchaseEntryForm.tsx:141-173` | NOT-PROVEN | - | Hidden in the standard Lite layout; no web cell was found. |
+| PUR-071 | Fine cell locked by ITM_FINE_LOCK, full grid | `TR_PURC.cs:6958-6961` | `apps/web/components/PurchaseEntryForm.tsx:702-710` | NOT-PROVEN | - | The lock exists in the full grid; no Purchase case switches it on. |
+| PUR-072 | Fine cell locked by ITM_FINE_LOCK, compact view | `TR_PURC.cs:6958-6961` | `apps/web/components/PurchaseEntryForm.tsx:747-755` | DIFFERENT | - | In the default view the Fine Wt box under "more fields" stays open, so the lock can be passed. |
+| PUR-073 | Column setup (hide, rename columns) applied to the item grid | `TR_PURC.cs:6266-6290` | `apps/web/components/PurchaseEntryForm.tsx:606-630` | DIFFERENT | - | A shop's Column Setup for Purchase changes nothing on the web grid. |
+| PUR-074 | Counter, Design, BagWt, Mrp, commission and other hidden columns | `TR_PURC.cs:6266-6290` | `apps/web/components/PurchaseEntryForm.tsx:141-173` | WEB-CHANGE | - | Hidden in the standard Lite layout; the web keeps them under "more fields". |
+| PUR-075 | LotNo F1 makes a new lot number | `TR_PURC.cs:6472-6475` | `apps/web/components/PurchaseEntryForm.tsx:141-173` | MISSING | - | Only with PURC_LOT on. The web takes a typed lot only. No Lite menu opens the Setting forms, so this shows only on a company that brings the setting from its imported desktop data. |
+| PUR-076 | ItmLot F1 makes a new item lot | `TR_PURC.cs:6476-6479` | `apps/web/components/PurchaseEntryForm.tsx:141-173` | MISSING | - | Only with ITM_WITH_LOT_STK on. No Lite menu opens the Setting forms, so this shows only on a company that brings the setting from its imported desktop data. |
+| PUR-077 | LotNo and ItmLot locked when editing | `TR_PURC.cs:6870-6884` | `apps/web/components/PurchaseEntryForm.tsx:747-755` | DIFFERENT | - | The web lets both be changed on a saved bill. |
+| PUR-078 | F1 on touch, west or labour rate saves the party's touch | `TR_PURC.cs:6481-6518` | `apps/api/src/modules/purchase/purchase.ts:1395-1417` | DIFFERENT | - | The desktop saves it only when asked. The web saves it on every bill when TOUCH_AUTO_SAVE is on, and has no F1. No Lite menu opens the Setting forms, so this shows only on a company that brings the setting from its imported desktop data. |
+| PUR-079 | Enter on the last cell adds a line | `TR_PURC.cs:6725-6746` | `apps/web/components/GridKeyboard.tsx:29-72` | NOT-PROVEN | - | The key handler does it; the Purchase cases use the + Add line button. |
+| PUR-080 | Ctrl+D asks before removing a line | `TR_PURC.cs:6396-6432` | `apps/web/components/GridKeyboard.tsx:29-72` | DIFFERENT | - | The web removes the line at once, with no question and no rights check. |
+| PUR-081 | Rate type entry message for old gold books | `TR_PURC.cs:6711-6715` | `apps/web/components/PurchaseEntryForm.tsx:141-173` | MISSING | - | "Please Slelect Rate type = N - Net Wise Or F - Fine Wise" is not shown on the web. |
+| PUR-082 | Tag cell on the item line | `TR_PURC.cs:8895-8898` | `apps/web/components/PurchaseEntryForm.tsx:654-666` | WEB-CHANGE | `apps/web/test/features/modules/purchaseInvoice.mjs:2712-2743` | B39: the web lets one tag be typed on the line itself. |
+| PUR-083 | Stone grid: item help | `TR_PURC.cs:5459-5560` | `apps/web/components/SubDetailGrid.tsx:407-480` | DIFFERENT | - | The web stone rows take typed codes only. |
+| PUR-084 | Stone grid: rate and conversion % filled from the item | `TR_PURC.cs:5560-5640` | `apps/web/components/SubDetailGrid.tsx:407-480` | MISSING | - | Both have to be typed. |
+| PUR-085 | Stone grid: PcsWt column | `TR_PURC.cs:5317-5443` | `apps/web/components/SubDetailGrid.tsx:163-182` | MISSING | - | The web has no weight-per-piece cell. |
+| PUR-086 | Stone grid: item name column | `TR_PURC.cs:5317-5443` | `apps/web/components/SubDetailGrid.tsx:163-182` | MISSING | - | Only the code is shown. |
+| PUR-087 | Stone grid: amounts worked out | `TR_PURC.cs:5866-5960` | `apps/web/components/SubDetailGrid.tsx:407-480` | MISSING | - | Item, labour and net amounts are typed boxes on the web. |
+| PUR-088 | Stone grid: totals carried to the item line | `TR_PURC.cs:5960-5998` | `apps/web/components/SubDetailGrid.tsx:407-480` | MISSING | - | Stone weight and value do not reach Oth Wt, Net Wt or Oth Amt, so the bill is wrong unless both are typed. |
+| PUR-089 | Stone grid: Ctrl+D asks before removing | `TR_PURC.cs:5488-5513` | `apps/web/components/SubDetailGrid.tsx:407-480` | DIFFERENT | - | The web removes the row with no question. |
+| PUR-090 | Tag grid opens with Esc from the item line | `TR_PURC.cs:6357-6395` | `apps/web/app/(app)/txn/purchase/page.tsx:110-130` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2950-3080` | - |
+| PUR-091 | Tag grid: item copied from the row above | `TR_PURC.cs:8727-8795` | `apps/web/components/PurchaseTagGrid.tsx:54-81` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2950-3080` | - |
+| PUR-092 | Tag grid: new tag number after ItCode | `TR_PURC.cs:10813-10925` | `apps/web/components/PurchaseTagGrid.tsx:227-248` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2950-3080` | - |
+| PUR-093 | Tag grid: TagNo cell is read-only | `TR_PURC.cs:8895-8898` | `apps/web/components/PurchaseTagGrid.tsx:309` | DIFFERENT | - | The web lets the tag number be typed. |
+| PUR-094 | Tag grid: Counter code | `TR_PURC.cs:10305-10329` | `apps/web/components/PurchaseTagGrid.tsx:310-319` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2950-3080` | - |
+| PUR-095 | Tag grid: Design with F1 help | `TR_PURC.cs:9918-9990` | `apps/web/components/PurchaseTagGrid.tsx:183-190` | DIFFERENT | - | The web box is plain typing. |
+| PUR-096 | Tag grid: Size | `TR_PURC.cs:8400-8677` | `apps/web/components/PurchaseTagGrid.tsx:183-190` | NOT-PROVEN | - | No opened case saves a size. |
+| PUR-097 | Tag grid: one HuId | `TR_PURC.cs:8400-8677` | `apps/web/components/PurchaseTagGrid.tsx:183-190` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
+| PUR-098 | Tag grid: HuId 2 to 4 with their weights | `TR_PURC.cs:15867-16040` | `apps/web/components/PurchaseTagGrid.tsx:183-190` | MISSING | - | Named under "Not built" in desktop-adaptations. The four boxes and "Please Insert HmId2 Weight and try..." are absent. |
+| PUR-099 | Tag grid: Pcs starts at 1 | `TR_PURC.cs:8727-8795` | `apps/web/components/PurchaseTagGrid.tsx:54-81` | NOT-PROVEN | - | Same in code; no opened case checks it. |
+| PUR-100 | Tag grid: gross weight zero refused unless per piece | `TR_PURC.cs:10338-10343` | `apps/web/components/PurchaseTagGrid.tsx:183-190` | MISSING | - | A tag with no weight can be entered. |
+| PUR-101 | Tag grid: item bag weight and labour rate filled from the item | `TR_PURC.cs:10215-10265` | `apps/web/components/PurchaseTagGrid.tsx:209-225` | MISSING | - | The operator types them for each tag. |
+| PUR-102 | Tag grid: LCode picks labour from the Labour Master | `TR_PURC.cs:10408-10477` | `apps/web/components/PurchaseTagGrid.tsx:333` | MISSING | - | The web stores the code only; rate, type and west % are not filled. |
+| PUR-103 | Tag grid: labour cells locked when LCode is set | `TR_PURC.cs:8926-8937` | `apps/web/components/PurchaseTagGrid.tsx:334-354` | MISSING | - | They stay open on the web. |
+| PUR-104 | Tag grid: PrCost | `TR_PURC.cs:8400-8677` | `apps/web/components/PurchaseTagGrid.tsx:353` | SAME | `apps/api/test/purchaseWpT1g.routes.db.test.ts:335-376` | - |
+| PUR-105 | Tag grid: Mrp | `TR_PURC.cs:8400-8677` | `apps/web/components/PurchaseTagGrid.tsx:354` | SAME | `apps/api/test/purchaseWpT1g.routes.db.test.ts:335-376` | - |
+| PUR-106 | Tag grid: Image Y opens the camera | `TR_PURC.cs:10515-10530` | `apps/web/components/PurchaseTagGrid.tsx:355` | MISSING | - | The web box is not saved and opens nothing. |
+| PUR-107 | Tag grid: KrCod with F1 help | `TR_PURC.cs:9996-10014` | `apps/web/components/PurchaseTagGrid.tsx:356` | DIFFERENT | - | The web box is plain typing. |
+| PUR-108 | Tag grid: KrCod filled from the party's short name | `TR_PURC.cs:14296-14299` | `apps/web/components/PurchaseTagGrid.tsx:54-81` | MISSING | - | On the web the first row starts blank. |
+| PUR-109 | Tag grid: item locked in edit | `TR_PURC.cs:10181-10191` | `apps/web/components/PurchaseTagGrid.tsx:301-308` | DIFFERENT | - | "You Cant Change ItCode In Edit Mode..." is not applied to a tag row (listed under "Not built"). |
+| PUR-110 | Tag grid: Ctrl+D asks and deletes the stored tag | `TR_PURC.cs:9861-9908` | `apps/web/components/PurchaseTagGrid.tsx:252-257` | WEB-CHANGE | `apps/api/test/purchaseWpT1g.routes.db.test.ts:378` | The web removes the row on screen and deletes the tag when the bill is saved (desktop-adaptations, tag grid G200). |
+| PUR-111 | Tag grid: F1 on order number brings karigar orders | `TR_PURC.cs:10016-10060` | `apps/web/components/PurchaseTagGrid.tsx:273-296` | MISSING | - | OrdNo is hidden in the standard Lite layout. Listed under "Not built". |
+| PUR-112 | Tag grid: Enter on KrCod adds a row | `TR_PURC.cs:10531-10560` | `apps/web/components/PurchaseTagGrid.tsx:249-251` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2950-3080` | - |
+| PUR-113 | Tag grid: stone rows for a tag | `TR_PURC.cs:7557-7975` | `apps/api/src/modules/purchase/purchase.ts:1000-1027` | MISSING | - | Listed under "Not built". A tag with stones cannot carry its stone detail from the tag grid. |
+| PUR-114 | Tag photo take, select, zoom and delete | `TR_PURC.cs:15369-15619` | `apps/web/app/(app)/txn/purchase/page.tsx:991-998` | DIFFERENT | - | The web panel always points at the tag typed on item line 1, never at a tag-grid row. |
+
+## Calculation
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| PUR-115 | Bag total is bag weight times pieces | `TR_PURC.cs:7049-7056` | `apps/web/components/PurchaseEntryForm.tsx:277-280` | DIFFERENT | - | The web takes the bag weight once, so net weight is too high on more than one piece. Hidden column. |
+| PUR-116 | Gross weight from pieces times PsWt | `TR_PURC.cs:7057-7060` | `apps/web/components/PurchaseEntryForm.tsx:243-292` | MISSING | - | PsWt is a hidden column in the standard layout. |
+| PUR-117 | Net weight is gross less other, bag and loss | `TR_PURC.cs:7061-7077` | `apps/web/components/PurchaseEntryForm.tsx:277-280` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:707-776` | - |
+| PUR-118 | Fine is net weight times touch | `TR_PURC.cs:7127-7130` | `apps/web/components/PurchaseEntryForm.tsx:472-485` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:658-674` | - |
+| PUR-119 | Touch and west both blank gives fine equal to net plus ghat | `TR_PURC.cs:7127-7130` | `apps/web/components/PurchaseEntryForm.tsx:472-485` | NOT-PROVEN | - | No opened case enters a line with both blank. |
+| PUR-120 | Typed fine after a later weight or touch change | `TR_PURC.cs:7078-7130` | `apps/web/components/PurchaseEntryForm.tsx:473-477` | DIFFERENT | - | The desktop works the fine out again. The web keeps the typed fine, so stock and party fine stay at the old figure. |
+| PUR-121 | Ghat weight from ghat % | `TR_PURC.cs:7091-7100` | `apps/web/components/PurchaseEntryForm.tsx:404-405` | MISSING | - | Typing Ght% on the web does not fill the ghat weight. Hidden column. |
+| PUR-122 | Less touch % lowers the fine | `TR_PURC.cs:7119-7126` | `apps/web/components/PurchaseEntryForm.tsx:472-485` | NOT-PROVEN | - | The web applies it by the old gold rule; no case for a new purchase line was opened. |
+| PUR-123 | Other rate turns other amount into fine | `TR_PURC.cs:7139-7157` | `apps/web/components/PurchaseEntryForm.tsx:392-394` | MISSING | - | Hidden ORate and OFine columns; the web only carries a stored value. |
+| PUR-124 | Rate from conversion rate and % | `TR_PURC.cs:7158-7165` | `apps/web/components/PurchaseEntryForm.tsx:413-414` | MISSING | - | Hidden columns; the web stores both and does not price from them. |
+| PUR-125 | Item amount by gross, net or fine (PR_AMT_TYPE) | `TR_PURC.cs:7167-7192` | `packages/core/src/purchaseAmount.ts:74-101` | SAME | `packages/core/test/purchaseAmount.test.ts:75-85` | - |
+| PUR-126 | Item amount by rate type P, 1, K | `TR_PURC.cs:7175-7189` | `packages/core/src/purchaseAmount.ts:104-109` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1009-1079` | - |
+| PUR-127 | Item amount rounded to whole rupees | `TR_PURC.cs:7172-7192` | `packages/core/src/purchaseAmount.ts:104-109` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:906-1007` | - |
+| PUR-128 | Typed item amount after a later rate or weight change | `TR_PURC.cs:7172-7192` | `apps/web/components/PurchaseEntryForm.tsx:497` | DIFFERENT | - | The desktop works it out again. The web keeps the typed amount, so the bill total stays old. |
+| PUR-129 | Typed item amount with no rate fills the rate | `TR_PURC.cs:7193-7211` | `apps/web/components/PurchaseEntryForm.tsx:497` | MISSING | - | On the web the rate stays zero. |
+| PUR-130 | Labour amount by L Type G, N, K, P | `TR_PURC.cs:7220-7238` | `packages/core/src/purchaseAmount.ts:112-153` | SAME | `packages/core/test/purchaseAmount.test.ts:87-160` | - |
+| PUR-131 | Labour amount when only the weight changes later | `TR_PURC.cs:7220-7238` | `apps/web/components/PurchaseEntryForm.tsx:486-503` | DIFFERENT | - | The desktop keeps the old labour until L Rate is typed again. The web follows the new weight. |
+| PUR-132 | Typed labour amount after a later L Rate change | `TR_PURC.cs:7220-7238` | `apps/web/components/PurchaseEntryForm.tsx:272-275` | NOT-PROVEN | - | Both work it out again; no case types an amount first. |
+| PUR-133 | Labour rate worked back from the amount (LBR_RATE_GEN Y) | `TR_PURC.cs:7239-7257` | `apps/api/src/modules/purchase/purchase.ts:590-603` | NOT-PROVEN | - | The web does it at save only. No Purchase case turns the setting on. |
+| PUR-134 | Old purchase touch worked back (OLD_PURC_TOUCH Y) | `TR_PURC.cs:7212-7219` | `apps/web/components/PurchaseEntryForm.tsx:472-510` | MISSING | - | The setting has no effect on the web Purchase screen. No Lite menu opens the Setting forms, so this shows only on a company that brings the setting from its imported desktop data. |
+| PUR-135 | Typed line total works the rate back | `TR_PURC.cs:7258-7316` | `apps/web/components/PurchaseEntryForm.tsx:606-630` | MISSING | - | There is no line total cell to type into. |
+| PUR-136 | Commission % gives a commission amount | `TR_PURC.cs:7318-7321` | `apps/web/components/PurchaseEntryForm.tsx:418-419` | MISSING | - | Hidden column; on the web both are typed. |
+| PUR-137 | Commission included in the bill net | `TR_PURC.cs:7322-7325` | `apps/api/src/modules/purchase/purchasePosting.ts:482-485` | DIFFERENT | - | The desktop adds it to the net, tax base and supplier's credit. The web leaves it out of all three. Hidden column. |
+| PUR-138 | Line tax % works the amount back | `TR_PURC.cs:7326-7371` | `apps/web/components/PurchaseEntryForm.tsx:425` | MISSING | `apps/web/test/features/modules/purchaseInvoice.mjs:2917-2948` | The web stores the % and changes nothing. |
+| PUR-139 | Rate type N on old gold books | `TR_PURC.cs:7376-7390` | `packages/core/src/purchaseAmount.ts:160-191` | SAME | `packages/core/test/purchaseAmount.test.ts:87-100` | - |
+| PUR-140 | Mrp sets the line total | `TR_PURC.cs:7391-7395` | `apps/web/components/PurchaseEntryForm.tsx:416` | MISSING | - | Hidden column; on the web the Mrp is stored and not priced. |
+| PUR-141 | Tag net weight | `TR_PURC.cs:9359-9450` | `apps/web/components/PurchaseTagGrid.tsx:83-87` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2950-3080` | - |
+| PUR-142 | Tag labour amount by type | `TR_PURC.cs:9600-9787` | `apps/web/components/PurchaseTagGrid.tsx:89-98` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2950-3080` | - |
+| PUR-143 | Tag fine from touch and west | `TR_PURC.cs:9450-9600` | `apps/api/src/modules/purchase/purchaseTagGrid.ts:244` | WEB-CHANGE | `apps/api/test/purchaseWpT1g.routes.db.test.ts:219-312` | The touch and west cells are hidden in Lite, so the fine equals the net weight, as the Lite screen gives (G200). |
+| PUR-144 | Tag HuWt boxes added into LsWt with F1 | `TR_PURC.cs:9992-9995` | `apps/web/components/PurchaseTagGrid.tsx:183-190` | MISSING | - | Goes with the missing HuId weights. |
+
+## Totals and settlement
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| PUR-145 | Net Amt is the sum of line nets | `TR_PURC.cs:15063` | `apps/web/components/PurchaseEntryForm.tsx:513-534` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
+| PUR-146 | Lines whose other amount was turned into fine leave the net | `TR_PURC.cs:7541-7544` | `apps/web/components/PurchaseEntryForm.tsx:513-534` | MISSING | - | Goes with the hidden ORate column. |
+| PUR-147 | Disc Amt typed | `TR_PURC.cs:15063-15073` | `apps/web/components/PurchaseEntryForm.tsx:817-824` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1234-1278` | - |
+| PUR-148 | Disc % works out the discount on labour | `TR_PURC.cs:15064-15067` | `apps/web/app/(app)/txn/purchase/page.tsx:872-875` | DIFFERENT | - | Typing a % on the web stores it but gives no discount, so the supplier is credited too much. |
+| PUR-149 | Tax row picked by code, with rate | `TR_PURC.cs:14786-14830` | `apps/web/components/PurchaseVoucherHelps.tsx:206-237` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:840-869` | - |
+| PUR-150 | Tax 10 at 3% proposed on a tax book | `TR_PURC.cs:11631-11672` | `apps/web/app/(app)/txn/purchase/page.tsx:266-280` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:556-576` | No opened case checks that a non-tax book proposes none. |
+| PUR-151 | Tax Amt on net less discount | `TR_PURC.cs:15071` | `apps/web/components/PurchaseEntryForm.tsx:523-535` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:906-1007` | - |
+| PUR-152 | Tax held when a discount is typed afterwards | `TR_PURC.cs:15068-15073` | `apps/web/app/(app)/txn/purchase/page.tsx:723-734` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:568` | - |
+| PUR-153 | Tax Amt typed by hand | `TR_PURC.cs:14636-14652` | `apps/web/components/PurchaseEntryForm.tsx:833-835` | DIFFERENT | - | The desktop cell is open. On the web it is only shown, so a supplier's paisa difference cannot be entered. |
+| PUR-154 | TCS code picked from a help | `TR_PURC.cs:14830-14900` | `apps/web/app/(app)/txn/purchase/page.tsx:837-840` | MISSING | - | The web box is plain typing and does not fill the rate. |
+| PUR-155 | TCS Amt on net plus tax, whole rupee | `TR_PURC.cs:15072` | `apps/web/components/PurchaseEntryForm.tsx:536-537` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:287-331` | - |
+| PUR-156 | TCS Amt typed by hand | `TR_PURC.cs:14636-14652` | `apps/web/app/(app)/txn/purchase/page.tsx:880-883` | DIFFERENT | - | The desktop cell is open; the web shows it read-only. |
+| PUR-157 | Round-off typed in row 4 | `TR_PURC.cs:15085` | `apps/web/components/PurchaseEntryForm.tsx:839-850` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:777` | - |
+| PUR-158 | TDS row instead of round-off (PR_TDS_TAX Y): amount worked out | `TR_PURC.cs:15074-15080` | `apps/web/app/(app)/txn/purchase/page.tsx:884-891` | MISSING | - | The % does not give an amount on the web; the amount is typed under More header fields. No Lite menu opens the Setting forms, so this shows only on a company that brings the setting from its imported desktop data. |
+| PUR-159 | TDS taken off the bill total and the outstanding | `TR_PURC.cs:15081` | `apps/web/components/PurchaseEntryForm.tsx:538-539` | MISSING | - | With PR_TDS_TAX on, the web total and outstanding stay too high by the TDS. No Lite menu opens the Setting forms, so this shows only on a company that brings the setting from its imported desktop data. |
+| PUR-160 | TDS code proposed for a party that has TDS | `TR_PURC.cs:14302-14318` | `apps/web/app/(app)/txn/purchase/page.tsx:841-844` | MISSING | - | No party default and no help list. No Lite menu opens the Setting forms, so this shows only on a company that brings the setting from its imported desktop data. |
+| PUR-161 | Total Amt rounding | `TR_PURC.cs:15085` | `apps/web/components/PurchaseEntryForm.tsx:539` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:287-331` | - |
+| PUR-162 | Cheque amount | `TR_PURC.cs:14695-14748` | `apps/web/components/TenderPanel.tsx:61-64` | NOT-PROVEN | - | No opened case saves a cheque amount from this screen. |
+| PUR-163 | Cheque bank help filtered to bank groups | `TR_PURC.cs:14748-14784` | `apps/web/components/TenderPanel.tsx:79-87` | DIFFERENT | - | The web lists every account. |
+| PUR-164 | Card amount | `TR_PURC.cs:14695-14748` | `apps/web/components/TenderPanel.tsx:65-68` | NOT-PROVEN | - | The card legs were read in code; no opened case saves a card amount from this screen. |
+| PUR-165 | Card account separate from the bank account | `TR_PURC.cs:14748-14784` | `apps/web/app/(app)/txn/purchase/page.tsx:833-836` | DIFFERENT | - | The web box is under More header fields, plain typing with no help. If empty, the card goes to the bank account (B252). |
+| PUR-166 | Cash amount | `TR_PURC.cs:14695-14748` | `apps/web/components/TenderPanel.tsx:57-60` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:778-838` | - |
+| PUR-167 | Cash party 00050 is paid in full in cash by itself | `TR_PURC.cs:15087-15090` | `apps/api/src/modules/purchase/purchase.ts:658-663` | DIFFERENT | - | The web does this only for a purchase made from a sale. Here the operator must type the cash, or the bill stays unpaid. |
+| PUR-168 | Kasar amount | `TR_PURC.cs:14695-14748` | `apps/web/components/TenderPanel.tsx:73-76` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:778-838` | - |
+| PUR-169 | Os Amt after all payments | `TR_PURC.cs:15091` | `apps/web/components/TenderPanel.tsx:25-27` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:778-838` | - |
+| PUR-170 | Cheque and card locked on non-tax books (ESTMATE_BANK_LOCK Y) | `TR_PURC.cs:14639-14645` | `apps/web/components/TenderPanel.tsx:61-68` | MISSING | - | The setting has no effect on the web Purchase screen. No Lite menu opens the Setting forms, so this shows only on a company that brings the setting from its imported desktop data. |
+| PUR-171 | UPI amount | `TR_PURC.cs:14461-14564` | `apps/web/components/TenderPanel.tsx:69-72` | WEB-CHANGE | - | Web extra; settles with the cheque pair (B252). |
+| PUR-172 | Bank and cash account boxes | `TR_PURC.cs:14748-14784` | `apps/web/components/TenderPanel.tsx:79-96` | WEB-CHANGE | - | One bank box serves cheque and UPI (B252). A cash account other than the book's is refused. |
+| PUR-173 | Grid total row (pieces, weights, fine, amounts) | `TR_PURC.cs:7501-7553` | `apps/web/components/PurchaseEntryForm.tsx:605-725` | MISSING | - | The web item grid has no total row, so gross, net and fine cannot be checked against the supplier's bill. |
+| PUR-174 | Tag grid total row | `TR_PURC.cs:8677-8727` | `apps/web/components/PurchaseTagGrid.tsx:273-360` | MISSING | - | The desktop shows tag totals to match against the item line. The web shows none. |
+
+## Validation
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| PUR-175 | Employee is compulsory when EMP_CODE_MANDATORY is on | `TR_PURC.cs:12402-12407` | `apps/api/src/modules/shared/saveGuards.ts:44-47` | NOT-PROVEN | `apps/api/test/purchaseWpT1.routes.db.test.ts:424` | Same message in the shared guard; the opened case is for Purchase Rtn. |
+| PUR-176 | Cheque amount without a bank account | `TR_PURC.cs:12408-12413` | `apps/api/src/modules/shared/saveGuards.ts:51-65` | NOT-PROVEN | - | Same message; no Purchase case opened. |
+| PUR-177 | Card amount without a card account | `TR_PURC.cs:12414-12419` | `apps/api/src/modules/shared/saveGuards.ts:51-65` | WEB-CHANGE | - | The web accepts the bank account in its place (B252). |
+| PUR-178 | Company type B refuses a new bill | `TR_PURC.cs:12420-12425` | `apps/api/src/modules/shared/saveGuards.ts:67-74` | NOT-PROVEN | - | Same message; no Purchase case opened. |
+| PUR-179 | Date outside the year | `TR_PURC.cs:12427-12432` | `apps/api/src/modules/shared/saveGuards.ts:76-90` | NOT-PROVEN | - | Same message; no Purchase case opened. |
+| PUR-180 | Lock date refuses saving | `TR_PURC.cs:12433-12438` | `apps/api/src/modules/purchase/purchase.ts:2263-2271` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:992-1053` | - |
+| PUR-181 | Edit right missing | `TR_PURC.cs:12439-12444` | `apps/api/src/modules/shared/saveGuards.ts:97-105` | NOT-PROVEN | - | Same message in the shared guard; no Purchase case opened. |
+| PUR-182 | Party missing | `TR_PURC.cs:12445-12451` | `apps/api/src/modules/purchase/purchase.ts:482` | NOT-PROVEN | - | "Please Insert Party and try" on both, with one capital letter different. |
+| PUR-183 | Voucher number missing | `TR_PURC.cs:12452-12457` | `apps/api/src/modules/purchase/purchase.ts:1451-1493` | WEB-CHANGE | - | The web numbers a new bill itself at save, so the box may be empty (B122, #515). |
+| PUR-184 | Counter compulsory on tag rows (COUNTER_STK Y) | `TR_PURC.cs:12460-12478` | `apps/api/src/modules/purchase/purchase.ts:547-556` | DIFFERENT | - | The web does not check the tag rows, so tags can go into stock without a counter. No Lite menu opens the Setting forms, so this shows only on a company that brings the setting from its imported desktop data. |
+| PUR-185 | Counter not needed on item lines (COUNTER_STK Y) | `TR_PURC.cs:12460-12478` | `apps/api/src/modules/purchase/purchase.ts:553-556` | DIFFERENT | - | The web refuses the bill until a counter is typed on every item line, in a box hidden under "more fields". No Lite menu opens the Setting forms, so this shows only on a company that brings the setting from its imported desktop data. |
+| PUR-186 | Nothing entered at all | `TR_PURC.cs:12498-12503` | `apps/api/src/modules/purchase/purchase.ts:483-545` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1757-1781` | - |
+| PUR-187 | A line with an amount but no weight and no rate | `TR_PURC.cs:12683` | `apps/web/components/PurchaseEntryForm.tsx:378` | DIFFERENT | - | The web leaves the line out without a word. The desktop saves it, for example a per-piece item with only an amount typed. |
+| PUR-188 | Voucher number already used | `TR_PURC.cs:12505-12518` | `apps/api/src/modules/purchase/purchase.ts:1451-1493` | WEB-CHANGE | - | The web gives the number at save, so "Current Voucher No has been changd" is not needed (#515). |
+| PUR-189 | Tag already sold when saving an edit | `TR_PURC.cs:12397-12527` | `apps/api/src/modules/purchase/purchase.ts:1877-1879` | DIFFERENT | `apps/api/test/purchase.lifecycle.db.test.ts:888` | The desktop saves the edit. The web refuses it, so nothing on that bill (narration, rate, payment) can be corrected once one tag is sold. |
+| PUR-190 | Item without a purchase account on an Other Purchase book | `Ac_Ledr.cs:410` | `apps/api/src/modules/purchase/purchase.ts:722-726` | WEB-CHANGE | - | The web refuses to post without the account; the desktop leaves the ledger short. |
+| PUR-191 | Licence expiry refuses new bills | `TR_PURC.cs:12397-12401` | `apps/api/src/modules/shared/saveGuards.ts:22-33` | WEB-CHANGE | - | Licence checks are left out of the web on purpose (desktop-adaptations, Licence and registration). |
+| PUR-192 | Unknown item refused | `TR_PURC.cs:6569-6595` | `apps/api/src/modules/purchase/purchase.ts:718-721` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1858-1878` | - |
+| PUR-193 | Two saves at once or a stale screen | `TR_PURC.cs:12505-12518` | `apps/api/src/modules/purchase/purchase.ts:2219` | WEB-CHANGE | `apps/web/test/features/modules/purchaseInvoice.mjs:1954-1987` | Web extra (G170): the second save of an old copy is refused. |
+
+## Save writes
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| PUR-194 | PR_DATA: net, discount, tax, total, outstanding | `TR_PURC.cs:12581-12612` | `apps/api/src/modules/purchase/purchase.ts:1076-1078` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
+| PUR-195 | PR_DATA: address, bank, cheque, credit days | `TR_PURC.cs:12613-12646` | `apps/api/src/modules/purchase/purchase.ts:1091-1099` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:1127` | - |
+| PUR-196 | PR_DATA: CGST, SGST, IGST split | `TR_PURC.cs:12622-12642` | `apps/api/src/modules/purchase/purchase.ts:606-615` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1172-1203` | - |
+| PUR-197 | PR_DATA: PARTY_FINE when some lines have no amount | `TR_PURC.cs:12579` | `apps/api/src/modules/purchase/purchase.ts:1071-1073` | DIFFERENT | - | The desktop counts the unpriced lines of a mixed bill. The web writes 0 as soon as one line has a rate, so metal owed to the supplier is lost. |
+| PUR-198 | PR_DATA: PARTY_FINE when all lines are unpriced | `TR_PURC.cs:12579` | `apps/api/src/modules/purchase/purchase.ts:1071-1073` | NOT-PROVEN | - | Same rule in code; no opened case reads the header figure. |
+| PUR-199 | PR_DATA: TDS code, % and amount | `TR_PURC.cs:12590-12597` | `apps/api/src/modules/purchase/purchase.ts:1112-1114` | NOT-PROVEN | `apps/api/test/purchase.lifecycle.db.test.ts:1127` | The columns are written; the case does not set PR_TDS_TAX, and the total rule differs (see Totals). |
+| PUR-200 | PR_DATA: item type G or S | `TR_PURC.cs:12572` | `apps/api/src/modules/purchase/purchase.ts:1059` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:1492` | - |
+| PUR-201 | PR_DETL: weights, touch, rate, amounts | `TR_PURC.cs:12678-12745` | `apps/api/src/modules/purchase/purchase.ts:777-847` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
+| PUR-202 | PR_DETL: rate type | `TR_PURC.cs:12742` | `apps/api/src/modules/purchase/purchase.ts:872` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1009-1079` | - |
+| PUR-203 | PR_DETL: WITH_STOCK | `TR_PURC.cs:12746-12765` | `apps/api/src/modules/purchase/purchase.ts:855-857` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:3082-3123` | - |
+| PUR-204 | PR_IDTL stone rows | `TR_PURC.cs:12802-12845` | `apps/api/src/modules/purchase/purchase.ts:909-919` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:1191` | - |
+| PUR-205 | BAR_DATA header for tags | `TR_PURC.cs:12894-12925` | `apps/api/src/modules/purchase/purchaseBookRules.ts:122-173` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:306` | - |
+| PUR-206 | BAR_DETL one row per tag | `TR_PURC.cs:12929-13058` | `apps/api/src/modules/purchase/purchaseTagGrid.ts:246-325` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
+| PUR-207 | BAR_DETL order link and employee | `TR_PURC.cs:12929-13058` | `apps/api/src/modules/purchase/purchaseTagGrid.ts:246-325` | MISSING | - | Listed under "Not built" (order-linked rows, EMP_CODE). |
+| PUR-208 | BAR_IDTL stones of a tag | `TR_PURC.cs:13060-13143` | `apps/api/src/modules/purchase/purchase.ts:1000-1027` | MISSING | - | Written only for a tag typed on the item line, never for the tag grid ("Not built"). |
+| PUR-209 | SRNO_MAST tag serials | `TR_PURC.cs:13052-13055` | `apps/api/src/modules/purchase/purchase.ts:1377-1378` | SAME | `apps/api/test/purchaseWpT1g.routes.db.test.ts:449-512` | - |
+| PUR-210 | ITM_LOT_DETL lot rows | `TR_PURC.cs:13145-13214` | `apps/api/src/modules/purchase/purchase.ts:1359-1375` | MISSING | - | Only with ITM_WITH_LOT_STK on; item lot stock reports would miss the purchase. No Lite menu opens the Setting forms, so this shows only on a company that brings the setting from its imported desktop data. |
+| PUR-211 | LOT_DETL lot rows | `Ac_Stock.cs:609-611` | `apps/api/src/modules/purchase/purchase.ts:1382-1393` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:1292` | - |
+| PUR-212 | DM_DATA diamond stock | `Ac_Stock.cs:753-757` | `apps/api/src/modules/purchase/purchase.ts:1359-1375` | MISSING | - | Items marked for other detail posting, and stones of a tag, never enter the diamond stock from a purchase. |
+| PUR-213 | Approval marked received (APR_DETL) | `TR_PURC.cs:13216-13217` | `apps/api/src/modules/purchase/purchase.ts:1359-1375` | MISSING | - | Goes with the order-linked tag rows listed under "Not built". |
+| PUR-214 | Order marked as tagged (SL_ORD_DETL) | `TR_PURC.cs:13218-13219` | `apps/api/src/modules/purchase/purchase.ts:1359-1375` | MISSING | - | Same as above; the order stays pending. |
+| PUR-215 | Stock: loose line weights and fine | `Ac_Stock.cs:131` | `apps/api/src/modules/purchase/purchase.ts:1236-1257` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
+| PUR-216 | Stock: loose line with blank pieces | `Ac_Stock.cs:131` | `apps/api/src/modules/purchase/purchase.ts:1244` | DIFFERENT | - | The desktop stocks 0 pieces. The web forces 1, so piece stock grows by one for every such line. |
+| PUR-217 | Stock: loose line counter, design and ghat % | `Ac_Stock.cs:131` | `apps/api/src/modules/purchase/purchase.ts:1236-1270` | DIFFERENT | - | The web stock row leaves the three blank even when typed, so counter-wise stock misses it. |
+| PUR-218 | Stock: cost of a per-piece loose line | `Ac_Stock.cs:131` | `apps/api/src/modules/purchase/purchase.ts:1258-1262` | DIFFERENT | - | KR_COST is not written on the web, so a per-piece item has no cost in stock. |
+| PUR-219 | Stock: fine-cut weight taken off | `Ac_Stock.cs:131` | `apps/api/src/modules/purchase/purchase.ts:1244-1249` | DIFFERENT | - | The web stocks the full weight. It matters only where fine-cut values are typed under "more fields". |
+| PUR-220 | Stock: one row per tag | `Ac_Stock.cs:133` | `apps/api/src/modules/purchase/purchaseTagGrid.ts:328-373` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
+| PUR-221 | Stock: only lines with WthStk Y | `Ac_Stock.cs:131` | `apps/api/src/modules/purchase/purchaseBookRules.ts:75-83` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:3082-3123` | - |
+| PUR-222 | Ledger: supplier credit | `Ac_Ledr.cs:377` | `apps/api/src/modules/purchase/purchasePosting.ts:27-164` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
+| PUR-223 | Ledger: purchase account by book | `Ac_Ledr.cs:414` | `apps/api/src/modules/purchase/purchasePosting.ts:482-500` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
+| PUR-224 | Ledger: purchase account per line on Other Purchase | `Ac_Ledr.cs:410` | `apps/api/src/modules/purchase/purchasePosting.ts:490-500` | NOT-PROVEN | `apps/api/test/purchaseTwoGroupLegs.routes.db.test.ts:165` | Only the titles of the two-group cases were read, not their checks. |
+| PUR-225 | Ledger: labour to its own account (PURC_WITH_LBR N) | `Ac_Ledr.cs:419-421` | `apps/api/src/modules/purchase/purchasePosting.ts:486-489` | NOT-PROVEN | - | Code read on both sides; no opened Purchase case sets it to N. |
+| PUR-226 | Ledger: GST debit | `Ac_Ledr.cs:431` | `apps/api/src/modules/purchase/purchasePosting.ts:284-310` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
+| PUR-227 | Ledger: TCS | `Ac_Ledr.cs:434` | `apps/api/src/modules/purchase/purchase.ts:641-646` | NOT-PROVEN | `apps/api/test/purchase.lifecycle.db.test.ts:287-331` | The amounts are proven, the ledger leg is not. The web refuses a TCS code that has no account. |
+| PUR-228 | Ledger: TDS off the supplier | `Ac_Ledr.cs:436-438` | `apps/api/src/modules/purchase/purchasePosting.ts:284-310` | MISSING | - | With PR_TDS_TAX on, legs 14 and 15 are never posted, so the supplier is over-credited and no TDS payable is booked. No Lite menu opens the Setting forms, so this shows only on a company that brings the setting from its imported desktop data. |
+| PUR-229 | Ledger: cash and kasar | `Ac_Ledr.cs:452-458` | `apps/api/src/modules/purchase/purchasePosting.ts:320-385` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:778-838` | - |
+| PUR-230 | Ledger: cheque and card | `Ac_Ledr.cs:444-450` | `apps/api/src/modules/purchase/purchasePosting.ts:320-385` | NOT-PROVEN | - | Code read on both sides; no opened case checks these legs for Purchase. |
+| PUR-231 | Ledger: negative kasar or payment | `Ac_Ledr.cs:444-458` | `apps/api/src/modules/purchase/purchasePosting.ts:342` | DIFFERENT | - | The desktop posts any amount that is not zero. The web skips a negative one, so the outstanding and the supplier's ledger do not agree. |
+| PUR-232 | Ledger: typed round-off | `Ac_Ledr.cs:460` | `apps/api/src/modules/purchase/purchasePosting.ts:301-304` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:777` | - |
+| PUR-233 | Ledger: bill discount | `Ac_Ledr.cs:462-464` | `apps/api/src/modules/purchase/purchasePosting.ts:466-477` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:612` | - |
+| PUR-234 | Ledger: metal owed, gold and silver | `Ac_Ledr.cs:466-468` | `apps/api/src/modules/purchase/purchasePosting.ts:200-261` | NOT-PROVEN | - | Code read on both sides; no opened ledger case has an unpriced line. |
+| PUR-235 | Ledger: bill number on the rows | `Ac_Ledr.cs:377` | `apps/api/src/modules/purchase/purchasePosting.ts:612-618` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:590` | - |
+| PUR-236 | Day book (ROJ_MEL_DATA) rows | `Ac_Rojmel.cs:115-177` | `apps/api/src/modules/shared/purchaseRojmel.ts:84-256` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
+| PUR-237 | Day book: TDS row | `Ac_Rojmel.cs:140` | `apps/api/src/modules/shared/purchaseRojmel.ts:155` | NOT-PROVEN | - | Written on the web although the ledger has no TDS, so the two books disagree when TDS is used. |
+| PUR-238 | GST register: taxed bill on a tax book | `Ac_Tax.cs:122-126` | `apps/api/src/modules/purchase/purchasePosting.ts:620-644` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:210` | - |
+| PUR-239 | GST register: zero-tax bill on a tax book | `Ac_Tax.cs:122-126` | `apps/api/src/modules/purchase/purchasePosting.ts:635-644` | DIFFERENT | - | The desktop writes the rows with zero tax. The web writes none, so exempt purchases are missing from the GST register. |
+| PUR-240 | GST register: bill total on row 1 when there is an other amount | `Ac_Tax.cs:122` | `apps/api/src/modules/purchase/purchasePosting.ts:620-633` | DIFFERENT | - | The desktop takes the other amount off row 1's total. The web writes the full total. |
+| PUR-241 | Hidden voucher number (TEMP_BOOK_DATA) | `TR_PURC.cs:11715-11724` | `apps/api/src/modules/purchase/purchase.ts:1273-1279` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:532` | - |
+| PUR-242 | Narration copied to the voucher remarks (REMARK_DATA) | `TR_PURC.cs:13280`, `Ac_Tax.cs:722` | `apps/api/src/modules/purchase/purchase.ts:1359-1375` | MISSING | - | The Account Ledger reads its remark from this table on both sides, so a purchase narration never shows there on the web. |
+| PUR-243 | Change log of edited fields | `TR_PURC.cs:13320-13350` | `apps/api/src/modules/purchase/purchase.ts:1282-1299` | WEB-CHANGE | `apps/api/test/purchase.lifecycle.db.test.ts:1355` | The desktop logs only in Enterprise. The web logs always, for the edit report. |
+| PUR-244 | All tables in one transaction | `TR_PURC.cs:12557-13279` | `apps/api/src/modules/purchase/purchase.ts:1451-1493` | NOT-PROVEN | `apps/api/test/purchase.lifecycle.db.test.ts:1634` | The case proves which tables are written, not that a failed save leaves nothing behind. |
+
+## Edit and delete
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| PUR-245 | Open a saved bill and show its item line | `TR_PURC.cs:11732-12329` | `apps/web/app/(app)/txn/purchase/page.tsx:300-381` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1280-1301` | - |
+| PUR-246 | Save an unchanged bill changes nothing | `TR_PURC.cs:12678-13279` | `apps/api/src/modules/purchase/purchase.ts:2202-2330` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1303-1399` | - |
+| PUR-247 | Change the rate and save | `TR_PURC.cs:12678-13279` | `apps/api/src/modules/purchase/purchase.ts:2202-2330` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1401-1458` | - |
+| PUR-248 | Edit keeps voucher number, hidden number and time | `TR_PURC.cs:12658-12668` | `apps/api/src/modules/purchase/purchase.ts:2311-2316` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:532` | - |
+| PUR-249 | Tagged item code locked in edit | `TR_PURC.cs:10181-10191` | `apps/api/src/modules/purchase/purchase.ts:2249-2260` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:961` | - |
+| PUR-250 | New bill after Cancel or Save starts with an empty footer | `TR_PURC.cs:11511-11727` | `apps/web/app/(app)/txn/purchase/page.tsx:230-257` | DIFFERENT | - | The web keeps TCS %, TDS, Disc %, credit days, address, cheque, card and account boxes from the last bill. The next supplier's bill can carry the old TCS. |
+| PUR-251 | Delete: question and done message | `TR_PURC.cs:13450-13488` | `apps/web/app/(app)/txn/purchase/page.tsx:411-434` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2745-2826` | - |
+| PUR-252 | Delete: lock date | `TR_PURC.cs:13424-13428` | `apps/api/src/modules/purchase/purchase.ts:2370-2372` | NOT-PROVEN | - | Same rule in code; the opened lock cases are for edit. |
+| PUR-253 | Delete: rights | `TR_PURC.cs:13429-13433` | `apps/api/src/modules/shared/saveGuards.ts:266-300` | NOT-PROVEN | - | The voucher flag or the user's Delete right is read; no Purchase case opened. |
+| PUR-254 | Delete: refused when a tag is sold | `TR_PURC.cs:13436-13441` | `apps/api/src/modules/purchase/purchase.ts:1834-1892` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:338` | - |
+| PUR-255 | Delete: refused when linked to a sale | `TR_PURC.cs:13443-13448` | `apps/api/src/modules/purchase/purchase.ts:2373-2375` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1501-1591` | - |
+| PUR-256 | F1 in HuId 4 unlocks a linked bill for delete | `TR_PURC.cs:16022-16027` | `apps/api/src/modules/purchase/purchase.ts:2373-2375` | WEB-CHANGE | `apps/web/test/features/modules/purchaseInvoice.mjs:1501-1591` | Decision 2B: a linked purchase is changed only from its sale. |
+| PUR-257 | Delete: books and stock reversed | `TR_PURC.cs:13467-13487` | `apps/api/src/modules/purchase/purchase.ts:2384-2398` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1460-1499` | - |
+| PUR-258 | Delete: DELETE_DATA log | `TR_PURC.cs:13452-13455` | `apps/api/src/modules/purchase/purchase.ts:2399-2417` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:1054` | - |
+| PUR-259 | Delete: tag serials removed | `TR_PURC.cs:13460-13466` | `apps/api/src/modules/purchase/purchase.ts:2384` | SAME | `apps/api/test/purchaseWpT1g.routes.db.test.ts:449-512` | - |
+| PUR-260 | Delete: tag photos removed | `TR_PURC.cs:13463-13464` | `apps/api/src/modules/purchase/purchase.ts:2383-2398` | MISSING | - | A photo stays behind for a tag that no longer exists. |
+| PUR-261 | Unsaved tag delete blocks Cancel and Exit | `TR_PURC.cs:13688-13694` | `apps/web/app/(app)/txn/purchase/page.tsx:578-581` | WEB-CHANGE | - | The web deletes nothing until Save, so there is nothing to protect (G200). |
+
+## Numbering, rights and navigation
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| PUR-262 | Next number shown and used | `TR_PURC.cs:11702-11714` | `apps/web/app/(app)/txn/purchase/page.tsx:384-385` | SAME | `apps/web/test/features/modules/purchaseUiLeftovers.mjs:24-62` | - |
+| PUR-263 | Vch No: Enter opens a bill, Up and Down step | `TR_PURC.cs:13981-14014` | `apps/web/components/VoucherNumberKeys.tsx:62-103` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2014-2080` | - |
+| PUR-264 | "Last Record..." after the last bill | `TR_PURC.cs:14088-14096` | `apps/web/components/VoucherNumberKeys.tsx:81-88` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2014-2080` | - |
+| PUR-265 | Buttons "<" and ">" | `TR_PURC.cs:14059-14117` | `apps/web/app/(app)/txn/purchase/page.tsx:564-585` | MISSING | - | Only the arrow keys step; there is nothing to click. |
+| PUR-266 | F1 button: list of saved bills | `TR_PURC.cs:13786-13814` | `apps/web/components/VoucherList.tsx:158-230` | DIFFERENT | - | The web shows a recent list with number, date, party and total. It has no search box, so an old bill is hard to find by name. |
+| PUR-267 | Alt+S saves | `TR_PURC.cs:4300-4330` | `apps/web/app/(app)/txn/purchase/page.tsx:564-585` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2229-2255` | - |
+| PUR-268 | Cancel clears the form | `TR_PURC.cs:13685-13701` | `apps/web/app/(app)/txn/purchase/page.tsx:579` | NOT-PROVEN | - | It clears the entry grids in code. What it leaves behind is the footer row under Edit and delete. |
+| PUR-269 | Exit | `TR_PURC.cs:12335-12345` | `apps/web/app/(app)/txn/purchase/page.tsx:581` | NOT-PROVEN | - | The web goes back one page; no case clicks it. |
+| PUR-270 | Esc goes from tags to the totals | `TR_PURC.cs:13494-13526` | `apps/web/app/(app)/txn/purchase/page.tsx:707-716` | NOT-PROVEN | - | Both go to the discount cell; the opened case stops at the tag grid. |
+| PUR-271 | Esc on the totals goes to Employee | `TR_PURC.cs:13527-13532` | `apps/web/app/(app)/txn/purchase/page.tsx:110-130` | NOT-PROVEN | - | No case presses Esc on the totals. |
+| PUR-272 | Esc on an untouched form closes it | `TR_PURC.cs:13533-13535` | `apps/web/app/(app)/txn/purchase/page.tsx:581` | NOT-PROVEN | - | No case tries it. |
+| PUR-273 | Hold on a double click on Save | `TR_PURC.cs:12426` | `apps/web/app/(app)/txn/purchase/page.tsx:453-466` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1989-2012` | - |
+| PUR-274 | Bill opened from a ledger or report line | `TR_PURC.cs:13705-13783` | `apps/web/app/(app)/txn/purchase/page.tsx:288-293` | NOT-PROVEN | - | The web opens it from the page address; no case opened. |
+
+## Print and share
+
+| ID | Function | Desktop | Web | Verdict | Proof | Note |
+|---|---|---|---|---|---|---|
+| PUR-275 | Bill prints by itself after Save | `TR_PURC.cs:13368-13369` | `apps/web/app/(app)/txn/purchase/page.tsx:541-545` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:871-904` | - |
+| PUR-276 | Print right needed | `TR_PURC.cs:13545-13549` | `apps/web/app/(app)/txn/purchase/page.tsx:436-442` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1915-1952` | - |
+| PUR-277 | Print Menu with copies after Save | `TR_PURC.cs:13550-13554` | `apps/web/app/(app)/txn/purchase/page.tsx:949-955` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1724-1755` | - |
+| PUR-278 | Print Menu for a reopened bill | `TR_PURC.cs:13550-13554` | `apps/web/app/(app)/txn/purchase/page.tsx:582-584` | DIFFERENT | - | The Print button shows the original at once. No menu, so a duplicate of an old bill has to go through its web address. |
+| PUR-279 | Tax book prints the GST bill, others the plain bill | `TR_PURC.cs:13638-13645` | `apps/api/src/modules/purchase/purchasePrint.ts:57-59` | SAME | `apps/api/test/purchasePrint.routes.db.test.ts:137-148` | - |
+| PUR-280 | GST bill: copy names Original, Duplicate, Triplicate | `TR_PURC.cs:13656-13674` | `apps/api/src/modules/purchase/purchasePrint.ts:84-88` | SAME | `apps/api/test/purchasePrint.test.ts:80-108` | - |
+| PUR-281 | GST bill: item, tax and total figures | `TR_PURC.cs:13638-13641` | `apps/api/src/modules/purchase/purchasePrint.ts:193-249` | NOT-PROVEN | `apps/api/test/purchasePrint.test.ts:80-108` | The cases check captions, product name and cash, not every amount. |
+| PUR-282 | Plain bill: touch, west, fine and total figures | `TR_PURC.cs:13642-13645` | `apps/api/src/modules/purchase/purchasePrint.ts:254-327` | SAME | `apps/api/test/purchasePrint.test.ts:110-126` | - |
+| PUR-283 | Plain bill: opening balances | `TR_PURC.cs:13612-13618` | `apps/api/src/modules/purchase/purchasePrint.ts:91-129` | SAME | `apps/api/test/purchasePrint.routes.db.test.ts:149-157` | - |
+| PUR-284 | Plain bill: closing amount when sent straight to the printer | `TR_PURC.cs:13613-13660` | `apps/api/src/modules/purchase/purchasePrint.ts:91-129` | ASK-WIN | - | Open a saved bill on a non-tax book (035), press Print, tick Original, press Print (not View). Read the closing balance printed on paper or PDF: 0.00 or the real balance. |
+| PUR-285 | Plain bill: minus or Dr/Cr sign on balances | `TR_PURC.cs:13612-13619` | `apps/api/src/modules/purchase/purchasePrint.ts:91-129` | ASK-WIN | - | Use a supplier with a debit balance, print a 035 bill with View, and read how the opening balance is written: "-500.00", "500.00 Dr" or other. |
+| PUR-286 | Silver balances to 2 decimals unless the setting asks for 3 | `TR_PURC.cs:13618-13619` | `apps/api/src/modules/purchase/purchasePrint.ts:91-129` | WEB-CHANGE | - | The web always prints 3 decimals (desktop-adaptations, Purchase Invoice print). |
+| PUR-287 | View on screen with zoom | `TR_PURC.cs:13675-13681` | `apps/web/app/(app)/txn/purchase/page.tsx:969-978` | WEB-CHANGE | `apps/web/test/features/modules/purchaseInvoice.mjs:871-904` | The web shows the bill inside the page (B122). |
+| PUR-288 | Print question for old gold made from a sale | `TR_PURC.cs:13283-13318` | `apps/web/app/(app)/txn/purchase/page.tsx:555-562` | NOT-PROVEN | - | The linked window belongs to the Sales screen; its print question was not traced here. |
+| PUR-289 | Print from the recent list | `TR_PURC.cs:13786-13814` | `apps/web/components/VoucherList.tsx:189-204` | WEB-CHANGE | `apps/web/test/features/modules/purchaseInvoice.mjs:1915-1952` | Web extra beside each bill in the recent list. |
+| PUR-290 | WhatsApp or e-mail of the bill | `TR_PURC.cs:13556-13598` | `apps/web/components/VoucherList.tsx:205-217` | WEB-CHANGE | - | The desktop path needs its messaging setup or the report type switch. The web opens a WhatsApp message with the bill's details. |
+
+## Unreachable in Lite
+
+About 71 branches were skipped: 1 Purchase Quotation (PR QUOT) branch, 13 Karigar Receipt and 20 Old Item Sales branches of the same form, 23 comparisons with single customer serial numbers, and 14 tests on the edition letter that lead to Enterprise, Standard or other editions (branch update panel, bill image, change log, tag barcode extras). Settings TRAD_FINE and TAG_RPT have no Lite screen that writes them, so only their default was read.
+
+## Not done
+
+- `TR_PURC_HM` (the hallmark purchase form used when `PURC_WITH_HMTAX` is Y) is a separate form and was not compared.
+- No test was run and no screen was opened; verdicts come from reading both sources and the named tests.

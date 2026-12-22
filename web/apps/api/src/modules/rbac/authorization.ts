@@ -89,13 +89,16 @@ export async function loadPrincipalTx(tx: Tx, input: PrincipalInput): Promise<Pr
 }
 
 /**
- * Desktop parity: USER_SET is resolved by current LC_CODE + USER_NAME + SUB_MENU. Missing rows do
+ * Desktop parity: USER_SET is resolved by current LC_CODE + USER_NAME + SUB_MENU, here within the
+ * session's CO_CODE because one web table holds every company. Missing rows do
  * not grant access. Admins are the sole explicit bootstrap bypass (LOGIN_CATG starts with `A`).
  * Creating a new record requires View, while modifying an existing record requires Edit; this
  * preserves the desktop behavior demonstrated by a user who can create a sale but cannot edit it.
  */
 export interface FormAuthorizationInput {
   tenantId: string;
+  /** The session company: a user name may exist in several, each with its own rights. */
+  coCode: string;
   lcCode: string;
   principal: Principal;
   form: string;
@@ -133,9 +136,10 @@ export async function authorizeFormTx(
   const params = [
     input.lcCode,
     input.principal.loginName,
+    input.coCode,
     ...names.map((name) => name.toUpperCase()),
   ];
-  const placeholders = names.map((_, index) => `$${index + 3}`).join(',');
+  const placeholders = names.map((_, index) => `$${index + 4}`).join(',');
   const rows: Array<{
     FRM_VIEW?: string | null;
     FRM_EDIT?: string | null;
@@ -144,7 +148,7 @@ export async function authorizeFormTx(
   }> = await tx.$queryRawUnsafe(
     `SELECT "FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT"
          FROM "USER_SET"
-        WHERE "LC_CODE"=$1 AND "USER_NAME"=$2
+        WHERE "LC_CODE"=$1 AND "USER_NAME"=$2 AND "CO_CODE"=$3
           AND UPPER(TRIM(COALESCE("SUB_MENU",''))) IN (${placeholders})
         ORDER BY "row_id"
         LIMIT 1`,

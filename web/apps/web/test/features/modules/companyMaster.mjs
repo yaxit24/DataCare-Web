@@ -6,6 +6,7 @@ import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { companyResetCases } from './companyMasterReset.mjs';
 import { companyLockDateCases } from './companyMasterLock.mjs'; // Lock Date, incl. no edit while it is saving (U123)
 import { companyExitCases } from './companyMasterExit.mjs'; // Exit and Alt+X (U246)
+import { companyGenericMasterCases } from './companyMasterGeneric.mjs'; // the generic master screen's saves
 
 /**
  * Frozen Company → Company matrix. WP-07 adds the desktop New/Edit/Save/reopen identity workflow (MS_COMPANY) and (WP-S5: shared bar and Vch Date cases run in voucher-shell.)
@@ -467,6 +468,7 @@ export const companyMaster = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/companies/page.tsx',
+    'web/apps/web/app/(app)/masters/[name]/page.tsx',
     'web/apps/api/src/modules/masters/configs.ts',
     'web/apps/api/src/modules/masters/master.service.ts',
     'web/apps/api/src/modules/auth/businessScope.ts',
@@ -1870,5 +1872,6 @@ export const companyMaster = {
     ...companyResetCases,
     ...companyLockDateCases,
     ...companyExitCases,
+    ...companyGenericMasterCases,
   ],
 };

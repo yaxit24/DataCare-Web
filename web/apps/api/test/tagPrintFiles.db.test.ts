@@ -462,6 +462,48 @@ type Cookie = string;
       }
     });
 
+    it('the labels print in the order the file sorts them, not the order they were marked in', async () => {
+      const tags = [
+        { tagNo: 'TP0002', vchSrno: 2 },
+        { tagNo: 'TP0001', vchSrno: 1 },
+      ];
+      const order = (labels: string[]) => labels.map((l) => /TP000\d/.exec(l)?.[0] ?? 'blank');
+      for (const file of ['BarPrint10', 'QrPrint10', 'GhatTagPrnt'])
+        // SortFields TAG_NO (BarPrint10.xml:333); a skip row has no TAG_NO and comes first.
+        expect(order((await sheet(file, { tags, labelSkip: 2 })).labels), file).toEqual([
+          'blank',
+          'blank',
+          'TP0001',
+          'TP0002',
+        ]);
+      // BarPrint13.xml:201-202 sorts by SR_NO, then TAG_NO, and the skip rows are numbered 1..n: blank 1, tag 1, blank 2, ...
+      expect(order((await sheet('BarPrint13', { tags, labelSkip: 2 })).labels)).toEqual([
+        'blank',
+        'TP0001',
+        'blank',
+        'TP0002',
+      ]);
+    });
+
+    it('the Test Label is a framed sample: the company name, no TAG_PRINT_DATA row read or written', async () => {
+      await sheet('BarPrint10');
+      const before = await staged();
+      for (const file of FILES) {
+        const response = await request(
+          admin,
+          'GET',
+          `${API}/labels?file=${file}&test=1&x=1.5&y=-2&dpi=300`,
+        );
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toContain('TEST00001');
+        expect(response.body).toContain('E2E SHOP');
+        expect(response.body).toContain('class="frame"');
+        expect(response.body).toContain('right 1.5 mm, down -2.0 mm');
+        expect(response.body).not.toContain('TP0001');
+      }
+      expect(await staged()).toEqual(before);
+    });
+
     it('BarPrint13: the L. line, *tag* text, no sub-report; BarPrint10: sub-report, no L. line', async () => {
       let { labels } = await sheet('BarPrint13');
       expect(labelOf(labels, 'TP0001')).toContain('L.0.500');

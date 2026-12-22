@@ -377,7 +377,11 @@ export const tagPrint = {
   inputs: [
     'web/apps/web/app/(app)/txn/tag-print/page.tsx',
     'web/apps/web/lib/screenEscape.ts',
+    'web/apps/web/lib/labelPrinter.ts',
+    'web/apps/web/components/LabelPrinterSetup.tsx',
     'web/apps/api/src/modules/stock/tagPrintScreen.ts',
+    'web/apps/api/src/modules/stock/tagLabelSheet.ts',
+    'web/apps/api/src/modules/stock/tagLabelFit.ts',
     'web/apps/api/src/routes/tagPrintScreen.ts',
     'web/packages/db/prisma/migrations/20261220110000_print_mast_backfill/migration.sql',
     'web/apps/web/test/features/fixtures/templateBackfill.mjs',
@@ -2050,18 +2054,110 @@ export const tagPrint = {
             'BarPrint10 TAG_NO box',
           );
           assert.ok(b10.includes('data-file="BarPrint10" style="height:39pt"'), 'BarPrint10 label');
-          assert.ok(b10.includes('@page{size:A4;margin:23.75pt 115.2pt 338.4pt 158.4pt}'));
+          assert.ok(
+            b10.includes('@page{size:A4;margin:0}') &&
+              b10.includes('<div class="page" style="padding:23.75pt 0 0 158.4pt">'),
+            'the margins are inside the page, the browser adds none',
+          );
           const b13 = await sheetFor(page, 'BarPrint13');
           assert.ok(
             b13.includes('data-file="BarPrint13" style="height:31.5pt"'),
             'BarPrint13 label',
           );
-          assert.ok(b13.includes('@page{size:A4;margin:5.05pt 115.2pt 338.4pt 122.4pt}'));
+          assert.ok(
+            b13.includes('@page{size:A4;margin:0}') &&
+              b13.includes('<div class="page" style="padding:5.05pt 0 0 122.4pt">'),
+          );
           return sheetResult(
             'Crystal positions on BarPrint10 and BarPrint13',
             'positions',
             b10 + b13,
           );
+        }),
+    ),
+    C(
+      'output.label-order',
+      'T16',
+      'output',
+      'Each label file sorts its own records: BarPrint10.xml:333 by TAG_NO, so tags marked in another order print by tag number after the Lable Skip blanks; BarPrint13.xml:201-202 by SR_NO, then TAG_NO, with the skip rows numbered 1..n (UT_TAG_PRINT.cs BtnPrint_Click)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await putFiles(ctx, fourFiles('BarPrint10'));
+          const { page } = await ctx.session();
+          await openScreen(page);
+          const order = (html) =>
+            labelParts(html).map((part) => /TP000\d/.exec(part)?.[0] ?? 'blank');
+          const tags = [...TWO_TAGS].reverse();
+          const b10 = await sheetFor(page, 'BarPrint10', { tags, labelSkip: 1 });
+          const b13 = await sheetFor(page, 'BarPrint13', { tags, labelSkip: 1 });
+          const observation = `BarPrint10 ${order(b10).join(' ')}; BarPrint13 ${order(b13).join(' ')}`;
+          const expected = 'BarPrint10 blank TP0001 TP0002; BarPrint13 blank TP0001 TP0002';
+          assert.equal(observation, expected);
+          return sheetResult(observation, expected, b10 + b13);
+        }),
+    ),
+    C(
+      'output.label-printer-setup',
+      'T16',
+      'output',
+      "Web addition (desktop-adaptations.md, Label printer setup): below the desktop's controls, closed until opened. The position and dpi are kept in this browser, survive a reload and go with Print; the Test Label prints one framed sample label and stages nothing; at 0 and 203 dpi the sheet is the plain one",
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await putFiles(ctx, fourFiles('BarPrint10'));
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          const setup = page.getByTestId('label-printer-setup');
+          const opened = async (name) => {
+            const [popup] = await Promise.all([
+              page.context().waitForEvent('page', { timeout: 15000 }),
+              name(),
+            ]);
+            await popup.waitForURL(/tag-print-screen\/labels/);
+            const sheet = { url: new URL(popup.url()), html: await popup.content() };
+            await popup.close();
+            return sheet;
+          };
+          const query = (url) => Object.fromEntries(url.searchParams);
+          try {
+            assert.equal(await setup.getAttribute('open'), null, 'closed at first');
+            await loadVoucher(page);
+            const plain = await opened(() => button(page, 'Print').click());
+            assert.deepEqual(query(plain.url), { file: 'BarPrint10' });
+            await setup.getByText('Label printer setup', { exact: true }).click();
+            await label(page, 'Move right (mm)').fill('-1.25');
+            await label(page, 'Move down (mm)').fill('2');
+            await label(page, 'Move down (mm)').press('Enter');
+            await label(page, 'Printer dpi').selectOption('300');
+            await setup.getByText('Saved on this computer.', { exact: true }).waitFor();
+            await ctx.shot(page, 'label-printer-setup');
+            const before = (await staged(ctx)).length;
+            const test = await opened(() => button(page, 'Test Label').click());
+            assert.equal(test.url.searchParams.get('test'), '1');
+            assert.ok(test.html.includes('TEST00001') && test.html.includes('class="frame"'));
+            assert.ok(test.html.includes('BarPrint10 300 dpi'));
+            assert.equal((await staged(ctx)).length, before, 'the Test Label stages nothing');
+            await openScreen(page);
+            await setup.getByText('Label printer setup', { exact: true }).click();
+            const kept = [
+              await label(page, 'Move right (mm)').inputValue(),
+              await label(page, 'Move down (mm)').inputValue(),
+              await label(page, 'Printer dpi').inputValue(),
+            ].join(' ');
+            await loadVoucher(page);
+            const moved = await opened(() => button(page, 'Print').click());
+            const left = (html) =>
+              Number(/class="page" style="padding:[\d.]+pt 0 0 ([\d.]+)pt/.exec(html)?.[1]);
+            const shift = (left(moved.html) - left(plain.html)) / (72 / 25.4);
+            const observation = `kept ${kept}; Print asks for ${JSON.stringify(query(moved.url))}; moved ${shift.toFixed(1)} mm`;
+            const right = kept.split(' ')[0];
+            const expected = `kept ${right} 2 300; Print asks for ${JSON.stringify({ file: 'BarPrint10', x: right, y: '2', dpi: '300' })}; moved ${right} mm`;
+            assert.ok(['-1.3', '-1.2'].includes(right), `one decimal: ${right}`);
+            assert.equal(observation, expected);
+            return sheetResult(observation, expected, moved.html);
+          } finally {
+            await page.evaluate(() => localStorage.removeItem('datacare.labelPrinter'));
+          }
         }),
     ),
     C(
