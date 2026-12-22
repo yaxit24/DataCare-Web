@@ -143,6 +143,7 @@ export function purchaseRightCheck(session: {
     try {
       await authorizeFormTx(tx, {
         tenantId: session.tenantId,
+        coCode: session.coCode,
         lcCode: session.lcCode,
         principal,
         form: PURCHASE_FORM,

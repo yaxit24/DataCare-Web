@@ -6,7 +6,7 @@ import { findPlausibleSecretLiterals } from './secret-scanner.mjs';
 import { findUnsafeSqlInterpolations } from './sql-interpolation.mjs';
 
 const root = process.cwd();
-const sourceRoots = ['apps', 'packages', 'scripts'];
+const sourceRoots = ['apps', 'packages', 'scripts', 'tools'];
 const ignoredDirectories = new Set(['.git', '.next', '.turbo', 'coverage', 'dist', 'node_modules']);
 // Reproducible, git-ignored generator output (Prisma 7 `prisma-client`): not authored source, so it is not
 // linted. Its model field names (e.g. LOGIN_PWD) are desktop column identifiers, not secret literals.

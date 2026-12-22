@@ -51,7 +51,7 @@ const CODE39: Record<string, string> = {
   Z: 'nwwnwnnnn',
   '-': 'nwnnnnwnw',
   '.': 'wwnnnnwnn',
-  ' ': 'nwwnnnnwn',
+  ' ': 'nwwnnnwnn',
   $: 'nwnwnwnnn',
   '/': 'nwnwnnnwn',
   '+': 'nwnnnwnwn',
@@ -115,6 +115,10 @@ export function code39Svg(data: string, opts: Code39Options = {}): string {
  */
 export async function qrSvg(data: string, width = 200): Promise<string> {
   if (!data) throw new BarcodeError('qr: data is required');
+  return (await qrLibrary()).toString(data, { type: 'svg', margin: 1, width });
+}
+
+async function qrLibrary(): Promise<any> {
   let mod: any;
   try {
     const moduleName = 'qrcode';
@@ -124,6 +128,27 @@ export async function qrSvg(data: string, width = 200): Promise<string> {
       'qrcode package not installed (run: pnpm --filter @datacare/api add qrcode)',
     );
   }
-  const qrcode = mod.default ?? mod;
-  return qrcode.toString(data, { type: 'svg', margin: 1, width });
+  return mod.default ?? mod;
+}
+
+/**
+ * The QR picture of a tag label, as the desktop's QRCoder makes it (UT_TAG_PRINT.cs:5165-5168): error correction Q
+ * (`(ECCLevel)2`) and the 4-module quiet zone that `GetGraphic(3)` draws. It fills the square it is placed in; a tag
+ * number of up to 16 characters is a 21-module symbol, 29 with the quiet zone.
+ */
+export async function tagQrSvg(tagNo: string): Promise<string> {
+  if (!tagNo) throw new BarcodeError('qr: data is required');
+  const { modules } = (await qrLibrary()).create(tagNo, { errorCorrectionLevel: 'Q' });
+  const size: number = modules.size;
+  let path = '';
+  for (let row = 0; row < size; row += 1)
+    for (let col = 0; col < size; col += 1) {
+      if (!modules.get(row, col)) continue;
+      let run = 1;
+      while (col + run < size && modules.get(row, col + run)) run += 1;
+      path += `M${col + 4} ${row + 4}h${run}v1h-${run}z`;
+      col += run - 1;
+    }
+  const side = size + 8;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}" width="100%" height="100%"><path d="${path}"/></svg>`;
 }

@@ -23,7 +23,8 @@ type TypeCatalog = ReadonlyMap<string, ReadonlyMap<string, string>>;
 const CATALOG_SQL = `SELECT table_name::text AS table_name, column_name::text AS column_name,
        data_type::text AS data_type
   FROM information_schema.columns
- WHERE table_schema = current_schema()`;
+ WHERE table_schema = current_schema()
+ ORDER BY table_name, ordinal_position`;
 
 const EMPTY: ReadonlySet<string> = new Set<string>();
 const EMPTY_TYPES: ReadonlyMap<string, string> = new Map<string, string>();

@@ -4,7 +4,7 @@ import { insertRowTx } from '../posting/posting.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { resolveSettingsBehaviorTx } from '../shared/settingsBehavior.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
-import { qrSvg } from '../integrations/barcode.js';
+import { tagQrSvg } from '../integrations/barcode.js';
 import {
   TAG_PRINT_STAGING_COLUMNS,
   renderTagLabels,
@@ -12,6 +12,8 @@ import {
   tagLabelFile,
   type PrintableTag,
 } from './tagPrint.js';
+import { TAG_LABEL_LAYOUTS } from './tagLabelLayouts.js';
+import { TEST_TAG, type LabelPrinterOptions } from './tagLabelSheet.js';
 
 /**
  * Tag Print (desktop UT_TAG_PRINT, menu Other → Tag Print; MDI_FORM.cs:8596-8605 opens the form directly).
@@ -586,6 +588,24 @@ export async function tagPrintStage(
 }
 
 /**
+ * The order the labels print in: each Crystal file sorts its records itself (`<SortFields>`, ascending), so the grid's or
+ * the voucher's order does not reach the paper. BarPrint10, QrPrint10 and GhatTagPrnt sort by TAG_NO (BarPrint10.xml:333,
+ * QrPrint10.xml:398, GhatTagPrnt.xml:368); a Lable Skip row has none, so the blanks come first. BarPrint13 sorts by SR_NO
+ * and then TAG_NO (BarPrint13.xml:201-202); its skip rows are numbered 1..n (UT_TAG_PRINT.cs:5147-5155), so there a blank
+ * stands before the tag of the same SR_NO, as on the desktop.
+ */
+export function labelOrder(sort: ReadonlyArray<'SR_NO' | 'TAG_NO'>) {
+  return (a: any, b: any): number => {
+    for (const key of sort) {
+      const [x, y] =
+        key === 'SR_NO' ? [vbVal(a.SR_NO), vbVal(b.SR_NO)] : [text(a.TAG_NO), text(b.TAG_NO)];
+      if (x !== y) return x < y ? -1 : 1;
+    }
+    return 0;
+  };
+}
+
+/**
  * The label sheet of the staged rows in the layout of `file` (the label file reads SELECT * FROM TAG_PRINT_DATA,
  * UT_TAG_PRINT.cs:5189). The file is a print-time choice, not a column of TAG_PRINT_DATA.
  *
@@ -601,6 +621,7 @@ export async function tagPrintLabelsTx(
   tx: any,
   scope: TagPrintScope,
   fileRaw = '',
+  printer: LabelPrinterOptions = {},
 ): Promise<string> {
   const layout = tagLabelFile(fileRaw);
   const { rows, shop, groups, subs } = await (async () => {
@@ -609,6 +630,7 @@ export async function tagPrintLabelsTx(
       scope.tenantId,
       scope.coCode,
     );
+    rows.sort(labelOrder(TAG_LABEL_LAYOUTS[layout.name]!.sort));
     const [co]: any[] = await tx.$queryRawUnsafe(
       `SELECT "CO_NAME" FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
       scope.tenantId,
@@ -640,9 +662,13 @@ export async function tagPrintLabelsTx(
       }
     return { rows, shop: text(co?.CO_NAME), groups, subs };
   })();
-  const skip = rows.filter((r) => text(r.IT_CODE) === '00' && Number(r.VCH_SRNO ?? 0) === 0).length;
-  const tags: PrintableTag[] = [];
-  for (const r of rows.filter((x) => text(x.TAG_NO))) {
+  const tags: Array<PrintableTag | null> = [];
+  for (const r of rows) {
+    if (!text(r.TAG_NO)) {
+      // A Lable Skip row: an empty label.
+      if (text(r.IT_CODE) === '00' && Number(r.VCH_SRNO ?? 0) === 0) tags.push(null);
+      continue;
+    }
     tags.push({
       tagNo: text(r.TAG_NO),
       itCode: text(r.IT_CODE),
@@ -662,19 +688,47 @@ export async function tagPrintLabelsTx(
       grCode: groups.get(text(r.IT_CODE)) ?? '',
       subLines: layout.subReport ? (subs.get(subKey(layout.subReport, r)) ?? []) : [],
       // The QR picture comes from the tag number; the desktop writes it to IMAGE_DATA (:5181), the web does not.
-      ...(layout.qr ? { qrSvg: await qrSvg(text(r.TAG_NO), 120) } : {}),
+      ...(layout.qr ? { qrSvg: await tagQrSvg(text(r.TAG_NO)) } : {}),
     });
   }
-  return renderTagLabels(tags, skip, layout.name);
+  return renderTagLabels(tags, 0, layout.name, printer);
+}
+
+/**
+ * The Test Label (web addition, desktop-adaptations.md): one sample label of the chosen file with a frame at the label's
+ * edges, to line a label printer up. It reads the company's name and touches no TAG_PRINT_DATA row.
+ */
+export async function tagPrintTestLabel(
+  prisma: any,
+  scope: TagPrintScope,
+  fileRaw: string,
+  printer: LabelPrinterOptions,
+): Promise<string> {
+  const layout = tagLabelFile(fileRaw);
+  const [co]: any[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
+    tx.$queryRawUnsafe(
+      `SELECT "CO_NAME" FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+    ),
+  );
+  const sample: PrintableTag = {
+    ...TEST_TAG,
+    shopName: text(co?.CO_NAME),
+    subLines: layout.subReport ? TEST_TAG.subLines : [],
+    ...(layout.qr ? { qrSvg: await tagQrSvg(TEST_TAG.tagNo) } : {}),
+  };
+  return renderTagLabels([sample], 0, layout.name, { ...printer, test: true });
 }
 
 export async function tagPrintLabels(
   prisma: any,
   scope: TagPrintScope,
   fileRaw = '',
+  printer: LabelPrinterOptions = {},
 ): Promise<string> {
   return withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
-    tagPrintLabelsTx(tx, scope, fileRaw),
+    tagPrintLabelsTx(tx, scope, fileRaw, printer),
   );
 }
 

@@ -12,6 +12,7 @@ import {
   tagPrintStock,
   tagPrintTag,
   tagPrintTags,
+  tagPrintTestLabel,
   tagPrintVoucher,
   tagPrintVouchers,
 } from '../modules/stock/tagPrintScreen.js';
@@ -125,7 +126,10 @@ export function registerTagPrintScreenRoutes(
   });
   app.get('/stock/tag-print-screen/labels', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;
-    const html = await tagPrintLabels(prisma, scope(req), q(req, 'file'));
+    // The device's own printer setup (web addition): position in mm and resolution; `test=1` is the Test Label.
+    const printer = { x: q(req, 'x'), y: q(req, 'y'), dpi: q(req, 'dpi') };
+    const render = q(req, 'test') === '1' ? tagPrintTestLabel : tagPrintLabels;
+    const html = await render(prisma, scope(req), q(req, 'file'), printer);
     return reply.code(200).type('text/html; charset=utf-8').send(html);
   });
 }
