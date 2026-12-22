@@ -150,7 +150,7 @@ export function salesInvoiceFx12Cases(h) {
         await page
           .locator('table.grid')
           .first()
-          .getByRole('button', { name: '×', exact: true })
+          .getByRole('button', { name: 'x', exact: true })
           .click();
         await page.getByText('Please Save This Voucher Then Effect....', { exact: true }).waitFor();
         assert.deepEqual(seen, ['This Row Record will Removed permantley ?']);
