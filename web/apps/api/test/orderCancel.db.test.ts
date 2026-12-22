@@ -1532,7 +1532,11 @@ describe.runIf(RUN)('Order Cancel voucher (TR_SL_ORD_ADJ)', () => {
           TENANT,
         ),
       ).toEqual([{ emp: 'ZZ9' }]);
-      expect(await orderCancelF1List(runtime, scope)).toHaveLength(1);
+      // The F1 list names the voucher for its order rows and again for its tag rows (:3885-3901).
+      expect((await orderCancelF1List(runtime, scope)).map((v) => v.vchNo)).toEqual([
+        '00001',
+        '00001',
+      ]);
       await edit([rowA], 1, '2024-05-01', { empCode: 'ZZ9' });
       expect(await adjRow()).toEqual([expect.objectContaining({ emp: 'ZZ9' })]);
     });
