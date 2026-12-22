@@ -10,6 +10,7 @@
  *   - Ac_Rojmel.cs:392  the same legs in the day book; the cash account's own row (+'02') is left out;
  *   - TR_SL_ORD_ADJ.cs:2447  PaidAmt = AdjAmt - KasarAmt;  :2523  an order is pending while its advance is not used up.
  */
+import { recentVouchers } from '../src/modules/vouchers/list.js';
 import { PrismaClient } from '@datacare/db';
 import { withTenant } from '@datacare/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -354,7 +355,6 @@ describe.runIf(RUN)('Order Cancel voucher (TR_SL_ORD_ADJ)', () => {
     const before = await writeSet();
     const bad: Array<[string, unknown[], RegExp]> = [
       ['no rows', [], /at least one order/i],
-      ['zero adjusted amount', [{ ...rowA, adjAmt: 0, kasarAmt: 0, paidAmt: 0 }], /adjust/i],
       [
         'more than is open',
         [{ ...rowA, adjAmt: 1000.01, paidAmt: 1000.01, kasarAmt: 0 }],
@@ -365,7 +365,6 @@ describe.runIf(RUN)('Order Cancel voucher (TR_SL_ORD_ADJ)', () => {
         [{ ...rowA, paidAmt: 800 }],
         /paid.*kasar|kasar.*paid/i,
       ],
-      ['negative kasar', [{ ...rowA, kasarAmt: -50, paidAmt: 1050 }], /negative|kasar/i],
       [
         'the same order twice taking more than is open',
         [
@@ -392,6 +391,131 @@ describe.runIf(RUN)('Order Cancel voucher (TR_SL_ORD_ADJ)', () => {
     }
   });
 
+  describe("the amounts are the operator's (TR_SL_ORD_ADJ.cs:2447, :3507-3585; Ac_Ledr.cs:928-937; Ac_Rojmel.cs:392-400)", () => {
+    const legsOf = async () =>
+      (
+        await query<any>(
+          `SELECT right("LEDR_KEY",2) leg,"AC_CODE" ac,"LD_CODE" ld,"DR_AMT"::float dr,"CR_AMT"::float cr FROM "AC_DATA"
+          WHERE tenant_id=$1 AND "CO_BOOK"='ORC' ORDER BY "LEDR_KEY"`,
+          TENANT,
+        )
+      ).map((l: any) => [l.leg, l.ac, l.ld, l.dr, l.cr]);
+    const daysOf = async () =>
+      (
+        await query<any>(
+          `SELECT substr("LEDR_KEY",22,2) type,"AC_CODE" ac,"DR_AMT"::float dr,"CR_AMT"::float cr FROM "ROJ_MEL_DATA"
+          WHERE tenant_id=$1 AND "CO_BOOK"='ORC' ORDER BY "LEDR_KEY"`,
+          TENANT,
+        )
+      ).map((l: any) => [l.type, l.ac, l.dr, l.cr]);
+    const saved = async () =>
+      (
+        await query<any>(
+          `SELECT "ORD_BAL_AMT"::float bal,"ORD_AMT"::float adj,"KASAR_AMT"::float kasar,"PAID_AMT"::float paid
+           FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='ORC' ORDER BY "VCH_NO","SR_NO"`,
+          TENANT,
+        )
+      ).map((r: any) => [r.bal, r.adj, r.kasar, r.paid]);
+
+    it('AdjAmt above the open advance pays back what was typed, when the screen showed what is open', async () => {
+      await create([{ ...rowA, ordAmt: 1000, adjAmt: 1500, kasarAmt: 0, paidAmt: 1500 }]);
+      expect(await saved()).toEqual([[1000, 1500, 0, 1500]]);
+      expect(await legsOf()).toEqual([
+        ['01', CUST_A, CASH, 1500, 0],
+        ['02', CASH, CUST_A, 0, 1500],
+      ]);
+      expect(await daysOf()).toEqual([['01', CUST_A, 1500, 0]]);
+      // Open is 1000 - 1500 = -500: no longer in the help (HAVING ... > 0), and a sale cannot use it.
+      expect((await listPendingOrders(runtime, scope)).map((o) => o.ordNo)).not.toContain('00007');
+      const read = await getOrderCancel(runtime, scope, 1);
+      expect(read.rows[0]).toMatchObject({ ordAmt: 1000, adjAmt: 1500, paidAmt: 1500 });
+      // Reopened and saved as it is: the same rows.
+      const before = await writeSet();
+      await edit(
+        [{ ...rowA, ordAmt: 1000, adjAmt: 1500, kasarAmt: 0, paidAmt: 1500 }],
+        1,
+        '2024-05-01',
+      );
+      expect(await writeSet()).toEqual(before);
+      await remove(1);
+      expect(
+        (await listPendingOrders(runtime, scope)).find((o) => o.ordNo === '00007')?.openAmt,
+      ).toBe(1000);
+    });
+
+    it('two operators who saw the same open advance do not both refund it', async () => {
+      const row = { ...rowA, ordAmt: 1000, adjAmt: 1000, kasarAmt: 0, paidAmt: 1000 };
+      await create([row]);
+      await expect(create([row])).rejects.toThrow(/only 0\.00 open advance/);
+      // An edit may keep what its own voucher took, not take more of an advance another voucher has used since.
+      await edit([{ ...row, adjAmt: 400, paidAmt: 400 }], 1);
+      await create([{ ...row, ordAmt: 600, adjAmt: 600, paidAmt: 600 }]);
+      await edit([{ ...row, adjAmt: 400, paidAmt: 400 }], 1);
+      await expect(edit([{ ...row, adjAmt: 1000, paidAmt: 1000 }], 1)).rejects.toThrow(
+        /only 400\.00 open advance/,
+      );
+    });
+
+    it('a negative kasar raises PaidAmt above AdjAmt and posts its two legs negative', async () => {
+      // Paid 1000 - (-100) = 1100; the customer nets 1100 - 100 = 1000 debit.
+      await create([{ ...rowA, ordAmt: 1000, adjAmt: 1000, kasarAmt: -100, paidAmt: 1100 }]);
+      expect(await saved()).toEqual([[1000, 1000, -100, 1100]]);
+      expect(await legsOf()).toEqual([
+        ['01', CUST_A, CASH, 1100, 0],
+        ['02', CASH, CUST_A, 0, 1100],
+        ['03', CUST_A, KASAR, -100, 0],
+        ['04', KASAR, CUST_A, 0, -100],
+      ]);
+      expect(await daysOf()).toEqual([
+        ['01', CUST_A, 1100, 0],
+        ['03', CUST_A, -100, 0],
+        ['04', KASAR, 0, -100],
+      ]);
+      expect((await getOrderCancel(runtime, scope, 1)).rows[0]).toMatchObject({
+        adjAmt: 1000,
+        kasarAmt: -100,
+        paidAmt: 1100,
+      });
+    });
+
+    it('a kasar above AdjAmt makes PaidAmt negative, and kasars that cancel out in the total still post', async () => {
+      // Row 1: 1000 - 1200 = -200 paid. Row 2 (order 00009, open 500): kasar -1200, paid 500 + 1200 = 1700.
+      await create([
+        { ...rowA, ordAmt: 1000, adjAmt: 1000, kasarAmt: 1200, paidAmt: -200 },
+        { ...rowA, ordNo: '00009', ordAmt: 500, adjAmt: 500, kasarAmt: -1200, paidAmt: 1700 },
+      ]);
+      expect(await legsOf()).toEqual([
+        ['01', CUST_A, CASH, -200, 0],
+        ['02', CASH, CUST_A, 0, -200],
+        ['03', CUST_A, KASAR, 1200, 0],
+        ['04', KASAR, CUST_A, 0, 1200],
+        ['01', CUST_A, CASH, 1700, 0],
+        ['02', CASH, CUST_A, 0, 1700],
+        ['03', CUST_A, KASAR, -1200, 0],
+        ['04', KASAR, CUST_A, 0, -1200],
+      ]);
+    });
+
+    it('a row with AdjAmt 0 is saved for its OrdAmt and posts nothing (:3527)', async () => {
+      // Only Enter in the cell holds a zero AdjAmt back (:2733); the save asks for OrdAmt + AdjAmt <> 0.
+      await create([{ ...rowA, ordAmt: 1000, adjAmt: 0, kasarAmt: 0, paidAmt: 0 }]);
+      expect(await saved()).toEqual([[1000, 0, 0, 0]]);
+      expect(await legsOf()).toEqual([]);
+      expect((await getOrderCancel(runtime, scope, 1)).rows[0]).toMatchObject({
+        ordAmt: 1000,
+        adjAmt: 0,
+      });
+    });
+
+    it('a voucher saved with its rows taken off is deleted (:3506-3671)', async () => {
+      await create([rowA]);
+      expect(await edit([], 1)).toEqual({ vchNo: 1, emptied: true });
+      expect(await writeSet()).toEqual({ adj: [], ledger: [], rojmel: [], hidden: [] });
+      await expect(getOrderCancel(runtime, scope, 1)).rejects.toThrow(/not found/i);
+      expect((await create([rowA])).vchNo).toBe(1);
+    });
+  });
+
   it('refuses a kasar when the book has no kasar account, instead of inventing one', async () => {
     await exec(
       `DELETE FROM "BOOK_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='ORC' AND "SR_NO"=2`,
@@ -411,6 +535,18 @@ describe.runIf(RUN)('Order Cancel voucher (TR_SL_ORD_ADJ)', () => {
     await expect(create([rowA], '2024-03-31')).rejects.toThrow(OUT_OF_YEAR);
     expect(await writeSet()).toEqual({ adj: [], ledger: [], rojmel: [], hidden: [] });
     await expect(create([rowA], '2024-04-01')).resolves.toMatchObject({ vchNo: 1 });
+  });
+
+  it('refuses a save in the locked period, by the date typed and by the date saved (TR_SL_ORD_ADJ.cs:3459-3464)', async () => {
+    await create([rowA]); // 2024-05-01
+    const before = await writeSet();
+    await exec(`UPDATE "CO_SET" SET "LOCK_DATE"='2024-05-15' WHERE tenant_id=$1`, TENANT);
+    await expect(create([rowB], '2024-05-15')).rejects.toThrow(/lock/i);
+    // The saved date decides too, so a locked voucher cannot be moved past the lock (desktop-adaptations.md).
+    await expect(edit([rowA], 1, '2024-05-20')).rejects.toThrow(/lock/i);
+    expect(await writeSet()).toEqual(before);
+    expect((await getOrderCancel(runtime, scope, 1)).lockDate).toBe('2024-05-15');
+    await expect(create([rowB], '2024-05-16')).resolves.toMatchObject({ vchNo: 2 });
   });
 
   it('numbers the vouchers 1, 2, 3 and reads one back as the grid it was saved from', async () => {
@@ -960,6 +1096,38 @@ describe.runIf(RUN)('Order Cancel voucher (TR_SL_ORD_ADJ)', () => {
       expect((await getOrderCancel(runtime, scope, 1)).tags).toEqual([
         expect.objectContaining({ srNo: 2, ordNo: '00008', ordSrNo: 3, tagNo: TAG2 }),
       ]);
+    });
+
+    it('a voucher of tags alone puts the tag back in stock, opens, takes its own number, and gives the tag back on delete (:3589-3671, :3308-3316)', async () => {
+      await seedHeld();
+      // The lock date holds for a voucher without an order row too.
+      await exec(`UPDATE "CO_SET" SET "LOCK_DATE"='2024-05-15' WHERE tenant_id=$1`, TENANT);
+      await expect(createWithTags([], [key('00008', 3, TAG2, 1)])).rejects.toThrow(/lock/i);
+      expect(await stockRows()).toEqual([]);
+      await exec(`UPDATE "CO_SET" SET "LOCK_DATE"=NULL WHERE tenant_id=$1`, TENANT);
+      const made = await createWithTags([], [key('00008', 3, TAG2, 1)]);
+      expect(made).toEqual({ vchNo: 1 });
+      expect(await written()).toEqual([{ SR_NO: 1, ISU_NO: '00008', ISU_SRNO: 3, TAG_NO: TAG2 }]);
+      expect(await stockRows()).toEqual([{ ISR_NO: 1, TAG_NO: TAG2, ITM_SIGN: '+' }]);
+      expect((await held())[1]).toEqual({ VCH_NO: '00008', SR_NO: 3, TAG_SALE: 'Y' });
+      const set = await writeSet();
+      expect([set.adj, set.ledger, set.rojmel]).toEqual([[], [], []]);
+      const read = await getOrderCancel(runtime, scope, 1);
+      expect(read).toMatchObject({ voucherNo: '00001', vchDate: '2024-05-01', rows: [] });
+      expect(read.tags).toEqual([expect.objectContaining({ ordNo: '00008', tagNo: TAG2 })]);
+      // The list and the arrows of the number box see it, and the next voucher does not take its number.
+      expect(
+        (await recentVouchers(runtime, scope, 'SL_ORD_ADJ', 'ORC')).map((v) => v.vchNo),
+      ).toEqual(['00001']);
+      expect((await createWithTags([rowA], [])).vchNo).toBe(2);
+      await edit([], 1, '2024-05-03', { tags: [key('00008', 3, TAG2, 1)] });
+      expect((await getOrderCancel(runtime, scope, 1)).vchDate).toBe('2024-05-03');
+      expect(await stockRows()).toHaveLength(1);
+      await remove(1);
+      expect(await written()).toEqual([]);
+      expect(await stockRows()).toEqual([]);
+      expect((await held())[1]).toEqual({ VCH_NO: '00008', SR_NO: 3, TAG_SALE: 'N' });
+      expect((await getOrderCancel(runtime, scope, 2)).rows).toHaveLength(1);
     });
 
     it('"Duplicate Tag No" (:1995) and a row whose order line no longer holds its tag are refused, writing nothing', async () => {

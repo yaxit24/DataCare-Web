@@ -34,6 +34,9 @@ export const zoomCases = ({ C, createOrder, create, label, BOOK, CUSTOMER }) => 
       };
       assert.deepEqual(shown, { voucherNo: vchNo, ordNo, adj: 700 });
       await ctx.shot(page, 'zoom-order-cancel-1366x768');
+      // The form closes after the save and the report is back (:3672-3677).
+      await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).click();
+      await page.waitForURL((address) => address.pathname !== '/txn/order-cancel');
       return {
         observation: `Ledger row ${BOOK} ${vchNo} opened ${url.pathname}${url.search}: ${JSON.stringify(shown)}, cursor in the date`,
         expected: { path: '/txn/order-cancel', ...shown },

@@ -5,7 +5,12 @@ import {
   PostingAccountValidationError,
 } from '../shared/postingAccounts.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
-import { assertBalanced, postVoucherTx, type LedgerLine } from '../posting/posting.js';
+import {
+  assertBalanced,
+  assertPeriodOpen,
+  postVoucherTx,
+  type LedgerLine,
+} from '../posting/posting.js';
 import { rojmelLedrKey, type RojmelRow } from '../shared/rojmel.js';
 import { kasarAccountTx } from '../finance/finance.js';
 import { deleteVoucherWriteSetTx } from '../vouchers/lifecycle.js';
@@ -31,6 +36,8 @@ import {
   type CompleteFinanceScope,
   type VoucherIdentity,
 } from '../finance/lifecycle.js';
+import { deleteFactsTx } from '../finance/cashBankLock.js';
+import { employeeForUserTx } from '../purchase/purchaseBookRules.js';
 import { assertNotCompanyTypeB, loadSaveGuardFactsTx } from '../shared/saveGuards.js';
 import {
   markOrderTagsTx,
@@ -63,10 +70,14 @@ import { keptOrderTags, savedCancelTx } from './orderCancelDeletedOrder.js';
  * Accounts are never literals: the refund account is the operator's choice (default: slot 1 of the cancel book, the
  * desktop's 00001), the kasar account is slot 2 of the cancel book (the desktop's fixed 00042), as in G163.
  *
- * Deliberate web hardening (the desktop checks none of these; each would let an advance be refunded twice or post a
- * negative leg): AdjAmt must be above zero and at most the advance still open on the order, also across rows of the
- * same voucher and against sales and other cancels made meanwhile (the order row is locked); KsarAmt is between 0
- * and AdjAmt.
+ * As on the desktop the amounts are the operator's: AdjAmt may be more than the open advance, KsarAmt may be negative or
+ * above AdjAmt (:2447, :3532, :3557), and the legs carry the signs that follow. A row is saved when its OrdAmt + AdjAmt
+ * is not zero (:3527), none when the whole grid adds up to zero (:3507); a voucher may hold tags alone (:3589-3671,
+ * DISPLAY_DATA :3308-3316), and an opened voucher saved with nothing left in it is deleted.
+ *
+ * Deliberately safer (desktop-adaptations.md): the order is locked, and an AdjAmt above the open advance is taken only
+ * when the request names the OrdAmt the operator saw and that is still what is open. The desktop checks neither, so
+ * two operators who cancel the same order both refund it.
  */
 export class OrderCancelValidationError extends Error {
   constructor(message: string) {
@@ -84,6 +95,8 @@ export interface OrderCancelRow {
   /** AdjAmt: the advance used up by this cancellation. */
   adjAmt: number;
   kasarAmt: number;
+  /** OrdAmt as the screen shows it: the open advance the operator saw (grid column 5). */
+  ordAmt?: number;
   /** PaidAmt: AdjAmt - KsarAmt. Optional; when sent it must agree. */
   paidAmt?: number;
   /** PaiidAc: the account the refund leaves from. Blank = slot 1 of the cancel book. */
@@ -257,12 +270,19 @@ export async function listOrderTagHelp(
 export async function orderCancelDefaults(
   prisma: any,
   scope: VoucherScope,
-): Promise<{ paidAc: string; paidAcName: string }> {
+  user = '',
+): Promise<{
+  paidAc: string;
+  paidAcName: string;
+  /** The user's own employee of a new voucher, when EMP_AS_USER is Y (:3152-3156). */
+  employee: { empCode: string; empName: string } | null;
+}> {
   const complete = completeFinanceScope(scope);
   return withTxBudget(prisma, complete.tenantId, 'read', async (tx: any) => {
     requireBookFamily(await configuredBookTx(tx, complete), 'ORDER CANCEL', 'order cancel');
     const paidAc = await cashAccountTx(tx, complete);
-    if (!paidAc) return { paidAc: '', paidAcName: '' };
+    const employee = await employeeForUserTx(tx, complete, user);
+    if (!paidAc) return { paidAc: '', paidAcName: '', employee };
     const rows: Array<{ name: unknown }> = await tx.$queryRawUnsafe(
       `SELECT "AC_NAME" AS name FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"::text=$3::text
         ORDER BY CASE WHEN "LC_CODE"::text=$4 THEN 0 ELSE 1 END, row_id LIMIT 1`,
@@ -271,7 +291,7 @@ export async function orderCancelDefaults(
       paidAc,
       complete.lcCode,
     );
-    return { paidAc, paidAcName: text(rows[0]?.name) };
+    return { paidAc, paidAcName: text(rows[0]?.name), employee };
   });
 }
 
@@ -305,34 +325,30 @@ interface CheckedRow {
   balAmt: number;
 }
 
-/** Shape rules that need no database (TR_SL_ORD_ADJ.cs:2447 PaidAmt = AdjAmt - KsarAmt, :2733 AdjAmt required). */
+/** Shape rules that need no database (TR_SL_ORD_ADJ.cs:2447 PaidAmt = AdjAmt - KsarAmt; no bound on either amount). */
 function checkShape(rows: OrderCancelRow[]): Array<OrderCancelRow & { paidAmt: number }> {
   const given = Array.isArray(rows) ? rows : [];
-  const used = given.filter((r) => text(r?.ordNo) !== '');
-  if (!used.length) throw new OrderCancelValidationError('Select at least one order to cancel.');
-  return used.map((r, i) => {
-    const label = `Row ${i + 1} (order ${text(r.ordNo)})`;
-    const adj = round2(num(r.adjAmt));
-    const kasar = round2(num(r.kasarAmt));
-    const paid = round2(adj - kasar);
-    if (![adj, kasar].every(Number.isFinite))
-      throw new OrderCancelValidationError(`${label}: the amounts must be numbers.`);
-    if (adj <= 0)
-      throw new OrderCancelValidationError(`${label}: Enter the adjusted amount (AdjAmt).`);
-    if (kasar < 0 || paid < 0)
-      throw new OrderCancelValidationError(`${label}: Kasar and Paid amounts cannot be negative.`);
-    if (r.paidAmt != null && Math.abs(round2(num(r.paidAmt)) - paid) > TOLERANCE)
-      throw new OrderCancelValidationError(
-        `${label}: Paid amount plus Kasar must equal the adjusted amount (${adj.toFixed(2)}).`,
-      );
-    return {
-      ...r,
-      ordNo: formatVoucherNo(text(r.ordNo)),
-      adjAmt: adj,
-      kasarAmt: kasar,
-      paidAmt: paid,
-    };
-  });
+  return given
+    .filter((r) => text(r?.ordNo) !== '')
+    .map((r, i) => {
+      const label = `Row ${i + 1} (order ${text(r.ordNo)})`;
+      const adj = round2(num(r.adjAmt));
+      const kasar = round2(num(r.kasarAmt));
+      const paid = round2(adj - kasar);
+      if (![adj, kasar].every(Number.isFinite))
+        throw new OrderCancelValidationError(`${label}: the amounts must be numbers.`);
+      if (r.paidAmt != null && Math.abs(round2(num(r.paidAmt)) - paid) > TOLERANCE)
+        throw new OrderCancelValidationError(
+          `${label}: Paid amount plus Kasar must equal the adjusted amount (${adj.toFixed(2)}).`,
+        );
+      return {
+        ...r,
+        ordNo: formatVoucherNo(text(r.ordNo)),
+        adjAmt: adj,
+        kasarAmt: kasar,
+        paidAmt: paid,
+      };
+    });
 }
 
 async function accountExistsTx(tx: any, scope: VoucherScope, acCode: string): Promise<boolean> {
@@ -350,8 +366,9 @@ async function checkRowsTx(
   tx: any,
   scope: VoucherScope,
   shaped: Array<OrderCancelRow & { paidAmt: number }>,
-  savedOrders: readonly PendingOrder[] = [],
+  saved: SavedCancel | null,
 ): Promise<CheckedRow[]> {
+  if (!shaped.length) return [];
   const orders = await ordersWithAdvanceTx(
     tx,
     scope,
@@ -367,7 +384,7 @@ async function checkRowsTx(
       (!row.ordBook || o.ordBook === row.ordBook);
     // An edited voucher keeps a row whose order was deleted since (orderCancelDeletedOrder.ts).
     const live = orders.filter(isNamed);
-    const named = live.length ? live : savedOrders.filter(isNamed);
+    const named = live.length ? live : (saved?.orders ?? []).filter(isNamed);
     if (!named.length) throw new OrderCancelValidationError(`${label}: sales order not found.`);
     const open = named.filter((o) => o.openAmt > TOLERANCE);
     if (named.length > 1 && open.length !== 1)
@@ -378,13 +395,19 @@ async function checkRowsTx(
     const already = taken.get(order) ?? 0;
     const balAmt = round2(order.openAmt - already);
     const total = round2(already + row.adjAmt);
-    if (total - order.openAmt > TOLERANCE)
+    // The desktop takes any AdjAmt (:2447, :3532). The web takes one above the open advance when the operator saw what is
+    // open now, or when this voucher already held it; else another voucher used the advance meanwhile.
+    const seen = row.ordAmt == null ? null : round2(num(row.ordAmt));
+    const sawIt =
+      seen !== null && [order.openAmt, balAmt].some((open) => Math.abs(seen - open) <= TOLERANCE);
+    const heldIt = total - (saved?.use.get(orderKeyOf(order)) ?? 0) <= TOLERANCE;
+    if (total - order.openAmt > TOLERANCE && !sawIt && !heldIt)
       throw new OrderCancelValidationError(
         `${label}: ${total.toFixed(2)} was asked for but only ${order.openAmt.toFixed(2)} open advance is left on this order.`,
       );
     taken.set(order, total);
     let paidAc = text(row.paidAc);
-    if (row.paidAmt > 0) {
+    if (row.paidAmt !== 0) {
       // The refund account: the operator's choice or slot 1 of the cancel book. Never a literal.
       paidAc = await resolveBookSlotAccountTx(tx, scope, 'refund-settlement', 1, row.paidAc);
       if (!(await accountExistsTx(tx, scope, paidAc)))
@@ -400,8 +423,14 @@ async function checkRowsTx(
       balAmt,
     });
   }
-  return checked;
+  // :3507 and :3527: OrdAmt + AdjAmt decides, of the grid and then of each row.
+  const weight = (r: CheckedRow) => round2(r.balAmt + r.adjAmt);
+  if (round2(checked.reduce((sum, r) => sum + weight(r), 0)) === 0) return [];
+  return checked.filter((r) => weight(r) !== 0);
 }
+
+const orderKeyOf = (o: { ordYear: string; ordBook: string; ordNo: string }): string =>
+  `${o.ordYear}|${o.ordBook}|${o.ordNo}`;
 
 /** Slot 1 of the cancel book is the cash account; its own Rojmel row is left out (Ac_Rojmel.cs, PAID_AC <> '00001'). */
 export async function cashAccountTx(tx: any, scope: VoucherScope): Promise<string> {
@@ -572,23 +601,31 @@ async function writeOrderCancelTx(
   input: OrderCancelInput,
   shaped: Array<OrderCancelRow & { paidAmt: number }>,
   identity: VoucherIdentity,
-  saved?: { orders: PendingOrder[]; deletedTags: OrderTagRow[] },
-): Promise<{ vchNo: number }> {
-  const isNew = !saved;
+  saved: SavedCancel | null,
+): Promise<OrderCancelResult> {
   const book = await configuredBookTx(tx, scope);
   requireBookFamily(book, 'ORDER CANCEL', 'order cancel');
   // TR_SL_ORD_ADJ.cs:3440-3445: a blank employee is refused when the company makes it mandatory.
   const empCode = await financeEmployeeTx(tx, scope, input.empCode);
   // TR_SL_ORD_ADJ.cs:3447-3451: company type B refuses a new voucher (EntryMode A), right after the employee check.
-  if (isNew)
+  if (!saved)
     assertNotCompanyTypeB({
       companyTypes: (await loadSaveGuardFactsTx(tx, scope)).companyTypes,
       isNew: true,
     });
-  const rows = await checkRowsTx(tx, scope, shaped, saved?.orders);
-  const kasarTotal = rows.reduce((sum, r) => sum + r.kasarAmt, 0);
+  const rows = await checkRowsTx(tx, scope, shaped, saved);
+  const tags = await gridTagsTx(tx, scope, input, rows, saved?.deletedTags ?? []);
+  if (!rows.length && !tags.length) {
+    if (!saved)
+      throw new OrderCancelValidationError(
+        'Select at least one order or one tag of an order to cancel.',
+      );
+    // The desktop deletes the saved rows first and writes none back (:3506, :3587-3671): the voucher is gone.
+    return { vchNo: identity.vchNo, emptied: true };
+  }
+  const kasarRow = rows.find((r) => r.kasarAmt !== 0);
   // The kasar account is slot 2 of the cancel book; unconfigured is refused, never replaced by a literal.
-  const kasarAc = kasarTotal ? await kasarAccountTx(tx, scope, undefined, '', kasarTotal) : '';
+  const kasarAc = kasarRow ? await kasarAccountTx(tx, scope, undefined, '', kasarRow.kasarAmt) : '';
   const cashAc = await cashAccountTx(tx, scope);
   const key = voucherKey(scope, identity.voucherNo);
   const { ledger, rojmelRows } = orderCancelPostings(
@@ -607,8 +644,15 @@ async function writeOrderCancelTx(
     { cashAc, kasarAc },
   );
   if (ledger.length) assertBalanced(ledger);
+  // A voucher of tags alone posts no row the shared writer could read the date from; its lock date holds all the same.
+  if (!rows.length)
+    await assertPeriodOpen(tx, scope.tenantId, {
+      ledger: { table: 'AC_DATA', lines: [] },
+      writes: [{ table: 'APR_DETL', rows: [{ ...key, VCH_DATE: identity.voucherDate }] }],
+    });
   await insertHiddenIdentityTx(tx, scope, identity, book.name);
   await postVoucherTx(tx, scope.tenantId, {
+    skipPeriodLock: !rows.length,
     ledger: { table: 'AC_DATA', lines: ledger },
     bookName: book.mainBook, // Ac_Ledr.cs:928 stamps B.MAIN_BOOK
     writes: [
@@ -652,25 +696,6 @@ async function writeOrderCancelTx(
     ],
   });
   // The tags the orders held come back to stock (TR_SL_ORD_ADJ.cs:3593-3660, Ac_Stock.cs:610).
-  const seen = new Set<string>();
-  const orders = rows
-    .map((r) => r.order)
-    .filter((o) => {
-      const id = `${o.ordYear}|${o.ordBook}|${o.ordNo}`;
-      return seen.has(id) ? false : (seen.add(id), true);
-    });
-  // G123: the rows of the tag grid the screen sends, each read again from its order line; save writes only those.
-  let tags: OrderTagRow[];
-  if (input.tags) {
-    const kept = keptOrderTags(input.tags, saved?.deletedTags ?? []);
-    const grid = await orderTagsOfGridTx(tx, scope, kept.live);
-    if ('duplicate' in grid) throw new OrderCancelValidationError('Duplicate Tag No');
-    if ('missing' in grid)
-      throw new OrderCancelValidationError(
-        `tag ${grid.missing.tagNo || '(blank)'} of order ${grid.missing.ordNo} is no longer held by its order`,
-      );
-    tags = [...grid.rows, ...kept.deleted].sort((a, b) => a.srNo - b.srNo);
-  } else tags = [...(await reservedOrderTagsTx(tx, scope, orders)), ...(saved?.deletedTags ?? [])];
   await writeOrderCancelTagsTx(
     tx,
     {
@@ -688,6 +713,46 @@ async function writeOrderCancelTx(
   return { vchNo: identity.vchNo };
 }
 
+/** The tag grid Save writes: the rows the screen sends, else the tags the named orders hold. */
+async function gridTagsTx(
+  tx: any,
+  scope: CompleteFinanceScope,
+  input: OrderCancelInput,
+  rows: readonly CheckedRow[],
+  deletedTags: readonly OrderTagRow[],
+): Promise<OrderTagRow[]> {
+  if (!input.tags) {
+    const orders = new Map(rows.map((r) => [orderKeyOf(r.order), r.order]));
+    return [...(await reservedOrderTagsTx(tx, scope, [...orders.values()])), ...deletedTags];
+  }
+  // G123: each row is read again from its order line; save writes only those.
+  const kept = keptOrderTags(input.tags, deletedTags);
+  const grid = await orderTagsOfGridTx(tx, scope, kept.live);
+  if ('duplicate' in grid) throw new OrderCancelValidationError('Duplicate Tag No');
+  if ('missing' in grid)
+    throw new OrderCancelValidationError(
+      `tag ${grid.missing.tagNo || '(blank)'} of order ${grid.missing.ordNo} is no longer held by its order`,
+    );
+  return [...grid.rows, ...kept.deleted].sort((a, b) => a.srNo - b.srNo);
+}
+
+export interface OrderCancelResult {
+  vchNo: number;
+  /** An opened voucher was saved with no row and no tag left: it is deleted. */
+  emptied?: true;
+}
+
+/** The advance the voucher an edit replaces used of each order (orderKeyOf). */
+type SavedOrderUse = Map<string, number>;
+
+/** What an edit knows of the voucher it replaces; null on a new voucher. */
+interface SavedCancel {
+  use: SavedOrderUse;
+  /** Its orders and tags as saved, for an order deleted since (orderCancelDeletedOrder.ts). */
+  orders: PendingOrder[];
+  deletedTags: OrderTagRow[];
+}
+
 const requestedDate = (value: Date | string | undefined): Date => {
   const date = voucherDate(value);
   if (Number.isNaN(date.getTime()))
@@ -698,7 +763,7 @@ const requestedDate = (value: Date | string | undefined): Date => {
 export async function postOrderCancel(
   prisma: any,
   input: OrderCancelInput,
-): Promise<{ vchNo: number }> {
+): Promise<OrderCancelResult> {
   const shaped = checkShape(input.rows);
   const scope = completeFinanceScope(input.scope);
   const vchDate = requestedDate(input.vchDate);
@@ -709,6 +774,7 @@ export async function postOrderCancel(
       input,
       shaped,
       await createFinanceIdentityTx(tx, scope, vchDate, input.mainUser),
+      null,
     ),
   );
 }
@@ -746,7 +812,7 @@ export async function getOrderCancel(
     requireBookFamily(await configuredBookTx(tx, complete), 'ORDER CANCEL', 'order cancel');
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT a."VCH_NO", a."VCH_DATE"::text AS vch_date, to_char(a."VCH_TIME",'HH24:MI:SS') AS vch_time, a."HD_VCH_NO", a."MAIN_USER", a."EMP_CODE", a."SR_NO",
-              a."AC_CODE", a."AC_NAME", a."ORD_NO", a."ORD_YRCD", a."ORD_DBCD", a."ORD_HD_VCH_NO", a."IT_DESC", a."PAID_AC",
+              a."AC_CODE", a."AC_NAME", a."ORD_NO", a."ORD_YRCD", a."ORD_DBCD", a."ORD_HD_VCH_NO", a."IT_DESC", a."PAID_AC", a."ORD_SIGN", a."USER_DELETE",
               coalesce(NULLIF(a."ORD_AMT"::text,'')::numeric,0)::float AS ord_amt,
               coalesce(NULLIF(a."ORD_BAL_AMT"::text,'')::numeric,0)::float AS ord_bal,
               coalesce(NULLIF(a."PAID_AMT"::text,'')::numeric,0)::float AS paid,
@@ -765,9 +831,9 @@ export async function getOrderCancel(
       complete.coBook,
       voucherNo,
     );
-    if (!rows.length)
-      throw new OrderCancelValidationError(`order cancel voucher not found: ${voucherNo}`);
-    const head = rows[0]!;
+    // DISPLAY_DATA (:3308-3316): a voucher of tags alone has its rows in APR_DETL only.
+    const head = rows[0] ?? (await tagVoucherHeadTx(tx, complete, voucherNo));
+    if (!head) throw new OrderCancelValidationError(`order cancel voucher not found: ${voucherNo}`);
     const tags: OrderTagRow[] = await savedOrderCancelTagsTx(tx, complete, voucherNo);
     return {
       voucherNo,
@@ -782,11 +848,14 @@ export async function getOrderCancel(
         ORDER_CANCEL_WRITE_TABLES,
         versionKeyOf(complete, voucherNo),
       ),
+      ...(await deleteFactsTx(tx, complete, [head])),
       tags,
       rows: rows.map((r): OrderCancelVoucherRow => {
         const paidAmt = round2(num(r.paid));
         const kasarAmt = round2(num(r.kasar));
-        const adjAmt = num(r.ord_amt) > 0 ? round2(num(r.ord_amt)) : round2(paidAmt + kasarAmt);
+        // The earlier single-order writer (ORD_SIGN 'D') kept its amounts in PAID_AMT and KASAR_AMT only.
+        const legacy = text(r.ORD_SIGN) !== '-' && num(r.ord_amt) === 0;
+        const adjAmt = legacy ? round2(paidAmt + kasarAmt) : round2(num(r.ord_amt));
         return {
           srNo: num(r.SR_NO),
           ordNo: text(r.ORD_NO),
@@ -795,7 +864,7 @@ export async function getOrderCancel(
           ordYear: text(r.ORD_YRCD),
           ordBook: text(r.ORD_DBCD),
           ordHdVchNo: text(r.ORD_HD_VCH_NO),
-          ordAmt: num(r.ord_bal) > 0 ? round2(num(r.ord_bal)) : adjAmt,
+          ordAmt: legacy && num(r.ord_bal) === 0 ? adjAmt : round2(num(r.ord_bal)),
           adjAmt,
           kasarAmt,
           paidAmt,
@@ -808,6 +877,29 @@ export async function getOrderCancel(
   });
 }
 
+/** The header of a voucher that holds tags only, from its first APR_DETL row. */
+async function tagVoucherHeadTx(
+  tx: any,
+  scope: CompleteFinanceScope,
+  voucherNo: string,
+): Promise<Record<string, unknown> | undefined> {
+  const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT a."VCH_DATE"::text AS vch_date, to_char(a."VCH_TIME",'HH24:MI:SS') AS vch_time, a."HD_VCH_NO", a."MAIN_USER",
+            a."EMP_CODE", (SELECT e."EMP_NAME" FROM "EMP_MAST" e WHERE e.tenant_id=a.tenant_id
+               AND e."CO_CODE"=a."CO_CODE" AND e."EMP_CODE"=a."EMP_CODE" LIMIT 1) AS emp_name
+       FROM "APR_DETL" a
+      WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."CO_YEAR"=$4 AND a."CO_BOOK"=$5 AND a."VCH_NO"=$6
+      ORDER BY a."SR_NO" LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    voucherNo,
+  );
+  return rows[0];
+}
+
 /** Lock the saved voucher, check the lock date and the version; nothing is changed before this passes. */
 async function lockedVoucherTx(
   tx: any,
@@ -817,8 +909,29 @@ async function lockedVoucherTx(
   date: { requested: Date; check: boolean },
 ) {
   requireBookFamily(await configuredBookTx(tx, scope), 'ORDER CANCEL', 'order cancel');
+  const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT "ORD_NO","ORD_YRCD","ORD_DBCD",coalesce("ORD_AMT",0)::float AS used
+       FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6
+        FOR UPDATE`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    formatVoucherNo(requestedVoucherNo),
+  );
+  const saved: SavedOrderUse = new Map();
+  for (const r of rows) {
+    const id = orderKeyOf({
+      ordYear: text(r.ORD_YRCD),
+      ordBook: text(r.ORD_DBCD),
+      ordNo: text(r.ORD_NO),
+    });
+    saved.set(id, round2((saved.get(id) ?? 0) + num(r.used)));
+  }
   const { identity } = await editIdentityTx(tx, {
-    table: 'SL_ORD_ADJ',
+    // A voucher of tags alone lives in APR_DETL (:3308-3316).
+    table: rows.length ? 'SL_ORD_ADJ' : 'APR_DETL',
     scope,
     requestedVoucherNo,
     requestedDate: date.requested,
@@ -830,7 +943,7 @@ async function lockedVoucherTx(
     versionKeyOf(scope, identity.voucherNo),
     expectedVersion,
   );
-  return identity;
+  return { identity, saved };
 }
 
 export async function editOrderCancel(
@@ -845,11 +958,17 @@ export async function editOrderCancel(
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     // TR_SL_ORD_ADJ.cs:3455 checks the year; editIdentityTx then checks the lock date of the saved and the new date.
     await assertFinanceVoucherDateTx(tx, scope, date);
-    const identity = await lockedVoucherTx(tx, scope, requestedVoucherNo, expectedVersion, {
-      requested: date,
-      check: true,
-    });
-    const saved = await savedCancelTx(tx, scope, identity.voucherNo);
+    const { identity, saved: use } = await lockedVoucherTx(
+      tx,
+      scope,
+      requestedVoucherNo,
+      expectedVersion,
+      {
+        requested: date,
+        check: true,
+      },
+    );
+    const saved = { use, ...(await savedCancelTx(tx, scope, identity.voucherNo)) };
     // The orders' tags go back to "held by the order" before the rebuild picks them up again.
     await markOrderTagsTx(tx, scope, identity.voucherNo, 'N');
     await replaceWriteSetTx(
@@ -874,7 +993,7 @@ export async function deleteOrderCancel(
   const expectedVersion = requiredVersion(input.expectedVersion);
   const scope = completeFinanceScope(input.scope);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
-    const identity = await lockedVoucherTx(tx, scope, input.vchNo, expectedVersion, {
+    const { identity } = await lockedVoucherTx(tx, scope, input.vchNo, expectedVersion, {
       requested: businessDate(),
       check: false,
     });
