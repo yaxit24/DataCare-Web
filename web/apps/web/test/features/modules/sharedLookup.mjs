@@ -1389,7 +1389,7 @@ export const sharedLookup = {
             await page.getByLabel(name, { exact: true }).press('F1');
             await page.locator('[data-testid="lookup-help"]').waitFor();
             const headers = (
-              await page.getByRole('dialog', { name: 'Account help' }).locator('th').allInnerTexts()
+              await page.getByRole('dialog').locator('thead th').allInnerTexts()
             ).map((text) => text.trim());
             const rows = await helpRows(page).allInnerTexts();
             await page.keyboard.press('Escape');

@@ -139,7 +139,9 @@ async function fillLine(page, n, line) {
       .filter({
         has: page.locator('summary', { hasText: `Item ${n} specifications and components` }),
       });
-    if (!(await specs.evaluate((el) => el.open))) await specs.locator('summary').click();
+    // The party's balance strip can arrive during the click and move the summary, so the click is repeated until it opens.
+    for (let i = 0; i < 5 && !(await specs.evaluate((el) => el.open)); i += 1)
+      await specs.locator('summary').click();
   }
   // The new row's LType is MsLbrType (CO_SET.LBR_TYPE blank = 'G', TR_SALE_ORD.cs:5542); these figures were measured
   // on net-weight labour, so the operator types N in the LType cell (U222/B221).
@@ -3203,6 +3205,13 @@ export const salesOrder = {
       'SOR-239, SOR-051, SOR-050, TR_SALE_ORD.cs:9680-9694: with the default setting (the tag is not reserved) an order holding a tag is deleted; the tag keeps its counter and is not held, and item and pieces of its row are read only (:5646-5649)',
       async (ctx) => {
         const { tag, serial } = await seedApprovalTag(ctx, 'S239');
+        // The desktop writes 'N' on every tag, and its tag query (`B.EMP_ISU <> 'Y'`, :7496) leaves out a NULL.
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "BAR_DETL" SET "EMP_ISU"='N' WHERE tenant_id=$1 AND "TAG_NO"=$2 AND "VCH_SRNO"=$3`,
+          ctx.tenantId,
+          tag,
+          serial,
+        );
         const { page } = await ctx.session();
         await openOrder(page);
         await pickCustomer(page, PARTIES.local.code);
