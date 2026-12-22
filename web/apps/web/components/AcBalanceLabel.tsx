@@ -21,11 +21,14 @@ export function AcBalanceLabel({
   date,
   time,
   unit,
+  onBalance,
 }: {
   acCode: string;
   date: string;
   time: string;
   unit: BalanceUnit;
+  /** The figure shown, for a screen that works out a closing balance from it. */
+  onBalance?: (value: number) => void;
 }) {
   const [balance, setBalance] = useState<OpeningBalance | null>(null);
   const code = acCode.trim();
@@ -45,6 +48,11 @@ export function AcBalanceLabel({
   }, [code, asOf]);
   const value = balance ? (unit === 'amount' ? balance.amount : balance[unit]) : 0;
   const label = balanceLabel(value, unit);
+  useEffect(() => {
+    onBalance?.(value);
+    // The caller's function may be new on every render; only the figure matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
   return (
     <span
       aria-label="Account balance"

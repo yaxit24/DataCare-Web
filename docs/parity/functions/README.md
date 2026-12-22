@@ -50,9 +50,9 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Purchase Rtn](purchase-return.md) | 190 | 15 | 1 | 1 | 1 | 49 | 257 |
 | [Purchase](purchase.md) | 104 | 27 | 51 | 60 | 2 | 46 | 290 |
 | [Sales Order](sales-order.md) | 196 | 15 | 17 | 9 | 1 | 36 | 274 |
-| [Sales Return](sales-return.md) | 111 | 29 | 56 | 63 | 2 | 20 | 281 |
+| [Sales Return](sales-return.md) | 201 | 32 | 6 | 7 | 2 | 33 | 281 |
 | [Sales](sales.md) | 271 | 27 | 84 | 66 | 2 | 50 | 500 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
-| **Total** | 1500 | 235 | 340 | 274 | 9 | 287 | 2645 |
+| **Total** | 1590 | 238 | 290 | 218 | 9 | 300 | 2645 |
 
 <!-- totals:end -->

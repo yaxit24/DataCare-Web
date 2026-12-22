@@ -747,7 +747,8 @@ databaseDescribe('WP-T2G Sales Return: book tax, new tags, exchange (writer)', (
       // SaleReturn_Ledr: party Cr 12,900 / SALE_AC Dr (01/02 + line), party Dr 6,450 / SALE_AC Cr (10/11 + line), party Dr
       // 6,450 / cash Cr (24/25) (Ac_Ledr.cs:1324-1327, :1345-1348, :1373-1376), with the desktop keys `...01         1`.
       const line1 = '         1';
-      const common = { bill: '00001', hd: '00001', usr: 'counter', it: 'A', sign: '' };
+      // BILL_NO of a return is blank on the header (TR_SALE_RTN.cs:12744), and so on its legs (Ac_Ledr.cs:1353-1384).
+      const common = { bill: '', hd: '00001', usr: 'counter', it: 'A', sign: '' };
       expect(await ledger('SRT', vchNo)).toEqual([
         {
           ...common,

@@ -232,6 +232,7 @@ export * from './saleReturnSaveGuards.js';
 export * from './saleReturnFinancialEffects.js';
 export * from './saleReturnTotals.js';
 export * from './saleReturnLineDiscount.js';
+export * from './saleReturnGrid.js';
 export {
   calculateEBillLine,
   calculateEBillTotals,

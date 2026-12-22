@@ -37,6 +37,8 @@ export function saleReturnSettlement(
     returnedLineNet: number;
     taxRatePct: number;
     interState: boolean;
+    /** The Sale Tax cell typed over (MSG2_TOTAL [2,3], :15888-15894): kept until the net or the rate changes. */
+    taxAmount?: number;
   },
   policy: RoundingPolicy,
 ): SaleReturnSettlement {
@@ -64,6 +66,22 @@ export function saleReturnSettlement(
     },
     policy,
   );
+  if (input.taxAmount !== undefined) {
+    // SGST and CGST are half of the cell each, IGST all of it (:12753-12757).
+    const tax = round(input.taxAmount, 2);
+    const half = input.interState ? 0 : round(tax / 2, 3);
+    return {
+      issuedNet,
+      returnedNet,
+      side: 'payment',
+      net: difference,
+      tax,
+      cgst: half,
+      sgst: half,
+      igst: input.interState ? tax : 0,
+      total: policy.roundBillTotal(round(difference + tax, 2)),
+    };
+  }
   return {
     issuedNet,
     returnedNet,

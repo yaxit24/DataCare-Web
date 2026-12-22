@@ -285,7 +285,7 @@ export function returnTagDetail(p: {
     ITM_RATE: 0,
     ITM_AMT: 0,
     LBR_TYPE: p.labourType,
-    LBR_CODE: null,
+    LBR_CODE: text(r.LBR_CODE) || null,
     LBR_PRC: n(l.tagLabourPct),
     LBR_RATE: n(l.tagLabourRate),
     LBR_AMT: n(l.tagLabourAmount),
@@ -314,7 +314,7 @@ export function returnTagDetail(p: {
     HM_ID2_WT: n(l.hallmarkId2Wt),
     HM_ID3_WT: n(l.hallmarkId3Wt),
     HM_ID4_WT: n(l.hallmarkId4Wt),
-    DATA_TYPE: 'A',
+    DATA_TYPE: text(r.DATA_TYPE) || 'A',
     DATA_TRFR: 'N',
     MAIN_USER: text(p.mainUser).slice(0, 15) || null,
   };

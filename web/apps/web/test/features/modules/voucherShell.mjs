@@ -577,7 +577,7 @@ const fitCase = (slug, route, source) =>
       const facts = await chromeFacts(page);
       const observation = `vertical scroll ${facts.vScroll <= 2 ? 'none' : facts.vScroll + 'px'}`;
       const expected = 'vertical scroll none';
-      assert.equal(observation, expected);
+      assert.equal(observation, expected, `${observation}; ${await blockHeights(page)}`);
       return { observation, expected };
     },
   );

@@ -266,6 +266,7 @@ route('Sales/Sales Return', [
   'PUT /sales-returns/:vchNo/incoming-numeric',
   'POST /sales-returns',
   'GET /sales-returns/import',
+  ...['entry-helps', 'bills', 'tag-stones'].map((help) => `GET /sales-returns/${help}`), // TR_SALE_RTN.cs:9058-9195, :16585-16604
   'GET /sales-returns/taxes', // B211: the return's tax help and a new voucher's code (TR_SALE_RTN.cs:10017-10031)
   'GET /sales-returns/:vchNo',
   'PUT /sales-returns/:vchNo',
