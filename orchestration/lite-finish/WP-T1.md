@@ -66,10 +66,9 @@ source of truth — if they differ, the plan wins.
 |  [ ] U294 | **Purchase Return: imported rows show an empty ItName; the desktop fills it from ITEM_MAST** (V15-03): `TR_KR_ISU.cs:6923`; the web save still stores IT_DESC. | [WIN2-VERIFY-9 V15-03](compare/findings/WIN2-VERIFY-9.md) *(Win(2) round 9: PASS: imported rows show the item name.)* | S | WP-T1 |
 |  [ ] G210 | **Purchase cash party: web company has no 00050 CASH PURCHASE A/C and the code recognises only the literal '00050', so the cash-party purchase rules never apply** (V16-04): desktop chart has 00050; web `purchase.ts:605`, `purchasePrint.ts:207`, `purchase/page.tsx:412`; seed or map the counterpart and recognise it like `isWalkInAccount`. | [WIN2-VERIFY-10 V16-04](compare/findings/WIN2-VERIFY-10.md) *(Win(2) round 11: PASS: 00050 exists; a cash purchase saves the typed name, Cash fills itself, Os 0, legs and print right.)* | M | WP-T1 |
 |  [ ] G212 | **Purchase: the tag photo panel is bound to item line 1 instead of the Tags row, so a purchased tag cannot be photographed** (V18-02): desktop keys the photo by TagNo + VCH_SRNO of the Tags row (`TR_PURC.cs:9288-9292`); web `purchase/page.tsx:1308-1312`, `:196` (imageRow never set). | [WIN2-VERIFY-11 V18-02](compare/findings/WIN2-VERIFY-11.md) | M | WP-T1 |
+|  [ ] U302 | **Purchase tag grid: Enter on KrCod adds the next tag row but leaves the cursor on KrCod; the desktop moves to the new row's ItCode** (V18-01): `TR_PURC.cs:10894-10914`. | [WIN2-VERIFY-11 V18-01](compare/findings/WIN2-VERIFY-11.md) | S | WP-T1 |
 
 Shared items: `U13`: only the messages of your screens. `U14`: only the F1 keys of your screens.
-
-Not found in the plan's item tables (check the plan): U302
 
 Items marked `[x]` are already settled (kept for context). Ignore them.
 
