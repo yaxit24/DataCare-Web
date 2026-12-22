@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { purchaseCashPartyCash, purchaseGridTotals, PURCHASE_CASH_PARTY } from '@datacare/core';
 import { del, get, getDownload, post, put, ApiError } from '../../../../lib/api';
 import { useFormRights, usePrintGate } from '../../../../lib/formRights';
+import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import { VoucherPrintMenuButton } from '../../../../components/VoucherPrintMenuButton';
 import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
 import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
@@ -24,6 +25,8 @@ import { TenderPanel, type Tender } from '../../../../components/TenderPanel';
 import { VoucherChrome } from '../../../../components/VoucherChrome';
 import { VoucherList } from '../../../../components/VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { VoucherHelp } from '../../../../components/VoucherHelp';
+import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { EntityImagePanel } from '../../../../components/EntityImagePanel';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
@@ -229,17 +232,26 @@ function PlainPurchasePage() {
   // chkRateUnFix is Visible = false in the designer and shown only for a UAE company (TR_PURC_HM.cs:3703, :6941-6944).
   const [rateUnfixOffered, setRateUnfixOffered] = useState(false);
   const [columns, setColumns] = useState<PurchaseColumnSetup>({}); // COL_MAST PURC_AC (TR_PURC.cs:6266-6290)
+  const [tagSetup, setTagSetup] = useState<Record<'tags' | 'stones', PurchaseColumnSetup>>();
   useEffect(() => {
-    void get<{ rateUnfixOffered?: boolean; columns?: PurchaseColumnSetup }>(
-      '/purchases/entry-helps',
-    )
+    void get<{
+      rateUnfixOffered?: boolean;
+      duplicatePrint?: boolean;
+      columns?: PurchaseColumnSetup;
+      tagColumns?: PurchaseColumnSetup;
+      tagStoneColumns?: PurchaseColumnSetup;
+    }>('/purchases/entry-helps')
       .then((helps) => {
         setRateUnfixOffered(!!helps.rateUnfixOffered);
+        setDuplicateCopy(!!helps.duplicatePrint);
         setColumns(helps.columns ?? {});
+        setTagSetup({ tags: helps.tagColumns ?? {}, stones: helps.tagStoneColumns ?? {} });
       })
       .catch(() => setRateUnfixOffered(false));
   }, []);
   const [busy, setBusy] = useState(false);
+  const [printMenu, setPrintMenu] = useState(false);
+  const [duplicateCopy, setDuplicateCopy] = useState(false); // CO_SET.DUP_PRINT
   const [printDoc, setPrintDoc] = useState(''); // B122: the saved bill's print (BtnPrint_Click)
 
   // Desktop parity: TR_PURC's item grid exposes the operator-typed fields as columns.
@@ -561,6 +573,7 @@ function PlainPurchasePage() {
   const next = useSaleNextNumber(coBook, loadedVchNo, savedVch, setVoucherLookup, 'PR_DATA');
 
   // N172 (G179): the voucher number box's F1, Up, Down and Enter (tVchNo_KeyDown, TR_PURC.cs:14407-14432).
+  const numberRef = useRef<HTMLInputElement>(null);
   const numberKeys = useVoucherNumberKeys({
     table: 'PR_DATA',
     book: coBook,
@@ -609,6 +622,8 @@ function PlainPurchasePage() {
     }
   }
 
+  const billPath = (vchNo: string) =>
+    `/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(vchNo)}&format=html`;
   async function printSaved(vchNo: string) {
     setPrintDoc('');
     // BtnPrint_Click: "You Have No Print Rights....." without FRM_PRINT (TR_PURC.cs:13954-13957).
@@ -617,9 +632,7 @@ function PlainPurchasePage() {
       return;
     }
     try {
-      const { blob } = await getDownload(
-        `/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(vchNo)}&format=html`,
-      );
+      const { blob } = await getDownload(billPath(vchNo));
       setPrintDoc(await blob.text());
     } catch {
       setPrintDoc('');
@@ -764,7 +777,10 @@ function PlainPurchasePage() {
             onDelete={() => void removeLoadedPurchase()}
             onExit={() => router.back()}
             onPrint={() => {
-              if (loadedVchNo) void printSaved(loadedVchNo);
+              // BtnPrint_Click: the print right, then the Print Menu (TR_PURC.cs:13541-13554; PUR-278).
+              if (!loadedVchNo) return;
+              if (printGate.canPrint) setPrintMenu(true);
+              else setErr('You Have No Print Rights.....');
             }}
           />
           <div className="panel">
@@ -772,12 +788,14 @@ function PlainPurchasePage() {
               <div className="field">
                 <label>Voucher No</label>
                 <input
+                  ref={numberRef}
                   aria-label="Voucher No"
                   value={voucherLookup}
                   onChange={(e) => next.type(e.target.value)}
                   onKeyDown={numberKeys.onKeyDown}
                 />
               </div>
+              <ContraStepButtons numberBox={numberRef} disabled={busy} list />
               <button type="button" className="ghost" disabled={busy} onClick={loadPurchase}>
                 Load
               </button>
@@ -819,6 +837,8 @@ function PlainPurchasePage() {
                   <label>Supplier (AC_CODE)</label>
                   <PartyPicker
                     value={acCode}
+                    // TR_PURC.cs:14245-14267: the books 043 and 044 make a customer, every other one a supplier.
+                    newAccountGroup={['043', '044'].includes(coBook) ? '20' : '05'}
                     onChange={setAcCode}
                     resolveTypedCode
                     advanceOnPick={false}
@@ -920,6 +940,8 @@ function PlainPurchasePage() {
                 lineItem={(line) => lines[line]?.itCode ?? ''}
                 defaultLType={pricing.defaultLType}
                 vchDate={vchDate}
+                columns={tagSetup?.tags}
+                stoneColumns={tagSetup?.stones}
                 onEscape={() =>
                   document.querySelector<HTMLInputElement>('input[aria-label="Disc Amt"]')?.focus()
                 }
@@ -1227,7 +1249,7 @@ function PlainPurchasePage() {
           <div className="toolbar">
             <VoucherPrintMenuButton
               label="View Purchase Bill"
-              documentUrl={`/api/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}&format=html`}
+              documentUrl={`/api${billPath(String(result.vchNo))}`}
               canPrint={printGate.canPrint}
               onDenied={setErr}
               duplicateHelpsPath="/purchases/entry-helps"
@@ -1245,6 +1267,13 @@ function PlainPurchasePage() {
           )}
         </div>
       )}
+      {printMenu && loadedVchNo && (
+        <PrintMenu
+          duplicate={duplicateCopy}
+          onPrint={(copies) => openDocument(`/api${billPath(loadedVchNo)}&copies=${copies}`)}
+          onExit={() => setPrintMenu(false)}
+        />
+      )}
       {printDoc && (
         <div className="panel">
           <iframe
@@ -1255,15 +1284,23 @@ function PlainPurchasePage() {
           />
         </div>
       )}
+      <VoucherHelp
+        layout="purchase"
+        table="PR_DATA"
+        book={coBook}
+        openKey={numberKeys.listKey}
+        onOpen={(vchNo) =>
+          void openPurchase(vchNo).then((ok) => ok && numberKeys.dateRef.current?.focus())
+        }
+        onClose={() => numberRef.current?.focus()}
+        onError={setErr}
+      />
       <VoucherList
         table="PR_DATA"
         book={coBook}
         deleteBase={loadedView?.linkedSale ? undefined : '/purchases'}
         onLoad={(_vchNo, identity) => void openPurchase(identity.vchNo, identity.coBook)}
-        openKey={numberKeys.listKey}
-        printHref={(v) =>
-          `/api/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(v)}&format=html`
-        }
+        printHref={(v) => `/api${billPath(v)}`}
         reloadKey={result?.vchNo}
         canPrint={printGate.canPrint}
       />

@@ -41,6 +41,7 @@ import {
 } from '../../../../components/PurchaseReturnHeader';
 import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { VoucherHelp } from '../../../../components/VoucherHelp';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import {
   blank,
@@ -550,7 +551,7 @@ export default function PurchaseReturnPage() {
                 onChange={(e) => next.type(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
               />
-              <ContraStepButtons numberBox={numberRef} disabled={busy} />
+              <ContraStepButtons numberBox={numberRef} disabled={busy} list />
               <VoucherNumberNote note={numberKeys.note} />
             </div>
             <button
@@ -609,6 +610,7 @@ export default function PurchaseReturnPage() {
               <LookupPicker
                 entity="accounts"
                 ariaLabel="Supplier account"
+                newAccountGroup="10" // TR_KR_ISU.cs:5832-5835
                 value={acCode}
                 onChange={setAcCode}
                 resolveTypedCode
@@ -627,10 +629,6 @@ export default function PurchaseReturnPage() {
                   if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
                 }}
               />
-              {/* tAcCode_KeyDown offers a new account from the help (:5832-5850); it opens beside the bill here. */}
-              <a href="/masters/accounts" target="_blank" rel="noreferrer" tabIndex={-1}>
-                New account
-              </a>
             </div>
             <div className="field">
               <label>Supplier Name</label>
@@ -855,6 +853,17 @@ export default function PurchaseReturnPage() {
           />
         </div>
       )}
+      <VoucherHelp
+        layout="purchase-return"
+        table="PR_DATA"
+        book={coBook}
+        openKey={numberKeys.listKey}
+        onOpen={(vchNo) =>
+          void loadReturn(vchNo, true).then((ok) => ok && numberKeys.dateRef.current?.focus())
+        }
+        onClose={() => numberRef.current?.focus()}
+        onError={setErr}
+      />
       <VoucherList
         table="PR_DATA"
         book={coBook}
@@ -867,7 +876,6 @@ export default function PurchaseReturnPage() {
           void loadReturn(v);
         }}
         reloadKey={result?.vchNo}
-        openKey={numberKeys.listKey}
       />
       {/* Desktop BtnImgS / BtnImgC / BtnImgD photograph the tag on the current grid row. */}
       <EntityImagePanel

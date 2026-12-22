@@ -36,4 +36,4 @@ its rows about carried openings. This file holds only what the TAG GEN book does
 |---|---|---|---|---|---|---|
 | OTE-016 | Delete takes the tags out and puts the loose item back | TR_TAG_OPBL.cs:11230-11234 | `apps/api/src/modules/stock/stockVoucherLifecycle.ts:1200` | SAME | apps/api/test/tagOpeningHelps.db.test.ts (OTE-016) | Stock. |
 
-Not reachable in Lite: 1 branch, the stock check of registration VK142NEVK (`:9037-9040`).
+Not reachable in Lite: 1 branch, the stock check of registration XX000XXXX (`:9037-9040`).

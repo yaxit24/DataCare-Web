@@ -18,6 +18,26 @@ const esc = (value: unknown) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
   );
 const px = (twips: number) => twips / 15;
+
+/**
+ * The fields Crystal's DefaultAlign sets to the right: numbers. The stone pieces box is wide enough to start under the Size
+ * heading (left 4650) and ends where the Pcs column ends (5520), so only the right edge puts its figure under Pcs.
+ */
+function numericFields(spec: RptSpec): ReadonlySet<string> {
+  const numeric = /(Number|Currency|Int\d+[su])Field$/;
+  const specs = [spec, ...Object.values(spec.subreports ?? {})];
+  return new Set(
+    specs.flatMap((s) => [
+      ...Object.entries(s.databaseFields ?? {})
+        .filter(([, type]) => numeric.test(type))
+        .map(([name]) => `{${name}}`),
+      ...(s.formulas ?? []).filter((f) => numeric.test(f.type)).map((f) => f.ref),
+      ...(s.runningTotals ?? [])
+        .filter((t) => numeric.test(t.ValueType ?? ''))
+        .map((t) => t.FormulaName ?? ''),
+    ]),
+  );
+}
 interface Block {
   html: string;
   height: number;
@@ -39,6 +59,7 @@ export function renderOrderReportLayout(spec: RptSpec, options: OrderLayoutOptio
     if (key in row) return row[key]!;
     return fail(`missing-order-field:${source}`);
   };
+  const numbers = numericFields(spec);
   const object = (o: RptObject, row: ReportRow): { html: string; bottom: number } => {
     if (o.suppressed || suppressOrderField(o.suppressWhen, row)) return { html: '', bottom: 0 };
     const value =
@@ -59,7 +80,8 @@ export function renderOrderReportLayout(spec: RptSpec, options: OrderLayoutOptio
       );
     const height = o.canGrow ? Math.max(px(o.height), textLines * fontPx * 1.2) : px(o.height);
     const align =
-      o.alignment === 'RightAlign'
+      o.alignment === 'RightAlign' ||
+      ((o.alignment ?? 'DefaultAlign') === 'DefaultAlign' && numbers.has(o.dataSource ?? ''))
         ? 'right'
         : o.alignment === 'HorizontalCenterAlign'
           ? 'center'

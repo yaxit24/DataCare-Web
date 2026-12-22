@@ -284,8 +284,12 @@ export function buildSingleBody(
   };
 }
 
-/** TR_CASH DISPLAY_DATA refills the grid from every CASH_DATA row, the amounts as "0.00" (TR_CASH.cs:2742-2834, :2812-2814). */
-export function linesFromVoucher(rows: Array<Record<string, unknown>>): MLine[] {
+/**
+ * TR_CASH DISPLAY_DATA refills the grid from every CASH_DATA row, the amounts as "0.00" (TR_CASH.cs:2742-2834, :2812-2814).
+ * The Clearing Dt cell shows the saved CLR_DATE, which is the voucher date unless another was typed (:2821, :3022-3029);
+ * the API leaves that ordinary date out of a line, so a bank voucher passes its date in `vchDate`.
+ */
+export function linesFromVoucher(rows: Array<Record<string, unknown>>, vchDate = ''): MLine[] {
   return rows.map((l) => ({
     partyAc: String(l.partyAc ?? ''),
     partyName: String(l.partyName ?? ''),
@@ -293,7 +297,7 @@ export function linesFromVoucher(rows: Array<Record<string, unknown>>): MLine[] 
     kasar: amountCell(String(l.kasar ?? '')),
     itDesc: String(l.itDesc ?? ''),
     chqNo: String(l.chqNo ?? ''),
-    clrDate: l.clrDate ? toIsoDate(l.clrDate) : '',
+    clrDate: l.clrDate ? toIsoDate(l.clrDate) : vchDate,
     charges: amountCell(String(l.bankCharges ?? '')),
     chqPrintName: String(l.chqPrintName ?? ''),
     bankName: String(l.bankName ?? ''),

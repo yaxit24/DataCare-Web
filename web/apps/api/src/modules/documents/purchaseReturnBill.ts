@@ -135,6 +135,7 @@ export async function prRtnBillData(
   });
 }
 
+/** The balances print as they stand, a debit with its minus (`-500.00 Dr`): the layout has no Abs (Win(2), measured). */
 const side = (v: number) => (v > 0 ? 'Cr' : 'Dr');
 
 export function prRtnBillHtml(
@@ -147,7 +148,7 @@ export function prRtnBillHtml(
   const h = data.header;
   const p = data.party ?? {};
   const b = data.balances;
-  const silver = (v: number) => (data.silverThreeDigit ? wt(Math.abs(v)) : money(Math.abs(v)));
+  const silver = (v: number) => (data.silverThreeDigit ? wt(v) : money(v));
   let pcs = 0,
     gwt = 0,
     nwt = 0,
@@ -194,8 +195,8 @@ export function prRtnBillHtml(
     tot('Oustanding Amt :', money(h.BILL_OS)) +
     `</table></div></div>` +
     `<table class="items bal"><tbody>` +
-    `<tr><td>Opning Bal : ${money(Math.abs(b.opAmt))} ${side(b.opAmt)}</td><td>Opning Gold : ${wt(Math.abs(b.opGold))} ${side(b.opGold)}</td><td>Silver Bal : ${silver(b.opSilver)} ${side(b.opSilver)}</td></tr>` +
-    `<tr><td>Closing Bal : ${money(Math.abs(b.clAmt))} ${side(b.clAmt)}</td><td>Closing Gold : ${wt(Math.abs(b.clGold))} ${side(b.clGold)}</td><td>Silver Bal : ${silver(b.clSilver)} ${side(b.clSilver)}</td></tr>` +
+    `<tr><td>Opning Bal : ${money(b.opAmt)} ${side(b.opAmt)}</td><td>Opning Gold : ${wt(b.opGold)} ${side(b.opGold)}</td><td>Silver Bal : ${silver(b.opSilver)} ${side(b.opSilver)}</td></tr>` +
+    `<tr><td>Closing Bal : ${money(b.clAmt)} ${side(b.clAmt)}</td><td>Closing Gold : ${wt(b.clGold)} ${side(b.clGold)}</td><td>Silver Bal : ${silver(b.clSilver)} ${side(b.clSilver)}</td></tr>` +
     `</tbody></table>`;
   return docShell({
     title: data.bookName || 'Purchase Return',

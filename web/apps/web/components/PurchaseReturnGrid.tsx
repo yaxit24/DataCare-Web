@@ -19,6 +19,7 @@ import {
   pickTag,
   TOTAL_KEYS,
   typeCell,
+  walkHiddenReturnCells,
   type Line,
   type TextKey,
   type TotalKey,
@@ -81,6 +82,10 @@ export function PurchaseReturnGrid({
     () => new Map(columns.map((c) => [c.name.trim().toUpperCase(), c])),
     [columns],
   );
+  const hidden = useMemo(
+    () => new Set([...setup].filter(([, c]) => !c.shown).map(([name]) => name)),
+    [setup],
+  );
   const shown = useMemo(
     () =>
       gridColumns
@@ -125,8 +130,13 @@ export function PurchaseReturnGrid({
       type(row, 'tagNo', '');
       return;
     }
-    setRow(row, (current) => pickTag(current, tag, settings));
-    if (rowChange && row === lines.length - 1) {
+    // :3470-3482: under SL_ROW_CHANGE a tag on the last row opens a new one, so the walk never crosses its hidden cells.
+    const opensRow = rowChange && row === lines.length - 1;
+    setRow(row, (current) => {
+      const picked = pickTag(current, tag, settings);
+      return opensRow ? picked : walkHiddenReturnCells(picked, hidden, settings);
+    });
+    if (opensRow) {
       addRow();
       focusTag(row + 1);
     }

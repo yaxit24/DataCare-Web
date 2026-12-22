@@ -1,3 +1,4 @@
+import { deleteTagImagesTx } from '../images/tagImages.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 
 /**
@@ -115,8 +116,8 @@ export async function writeBarTagSerialsTx(
 }
 
 /**
- * The voucher delete of a purchase: every BAR_DETL tag of the voucher by VCH_SRNO + TAG_NO (TR_PURC.cs:13462). A TAG
- * PURCHASE book is TR_PURC_HM (MDI_FORM.cs:8540-8541), whose delete has no SRNO_MAST statement (NextDm TR_PURC_HM.cs
+ * The voucher delete of a purchase: every BAR_DETL tag of the voucher by VCH_SRNO + TAG_NO (TR_PURC.cs:13462) and its photograph. A TAG
+ * PURCHASE book is TR_PURC_HM (MDI_FORM.cs:8540-8541), whose delete has no SRNO_MAST or image statement (NextDm TR_PURC_HM.cs
  * touches SRNO_MAST only in the save, :8324-8327), so its tags keep their rows.
  */
 export async function deleteVoucherTagSerialsTx(
@@ -136,11 +137,9 @@ export async function deleteVoucherTagSerialsTx(
     scope.coBook,
     voucherNo,
   );
-  await deleteSrnoMastTagRowsTx(
-    tx,
-    scope,
-    rows.map((row) => ({ vchSrno: row.VCH_SRNO, tagNo: row.TAG_NO })),
-  );
+  const tags = rows.map((row) => ({ vchSrno: row.VCH_SRNO, tagNo: row.TAG_NO }));
+  await deleteSrnoMastTagRowsTx(tx, scope, tags);
+  await deleteTagImagesTx(tx, scope, tags); // the same loop, TR_PURC.cs:13463-13464 (PUR-260)
 }
 
 /**

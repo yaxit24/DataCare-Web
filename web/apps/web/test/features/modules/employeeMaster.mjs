@@ -237,7 +237,7 @@ export const employeeMaster = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/masters/employees/page.tsx',
-    'web/apps/web/app/(app)/masters/employees/NewAccountDialog.tsx',
+    'web/apps/web/components/NewAccountDialog.tsx',
     'web/apps/web/app/(app)/masters/refusal.ts',
     'web/apps/web/app/(app)/masters/MasterBanner.tsx',
     'web/apps/web/test/features/modules/masterRefusalSupport.mjs',
