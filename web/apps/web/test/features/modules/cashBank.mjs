@@ -281,7 +281,8 @@ export const cashBank = {
         await loadReceipt(page, vchNo);
         const amount = page.getByLabel('Amount', { exact: true });
         await page.waitForFunction(
-          () => document.querySelector('input[aria-label="Amount"]')?.value === '1200',
+          // "0.00" (TR_CASH.cs:2812).
+          () => document.querySelector('input[aria-label="Amount"]')?.value === '1200.00',
         );
         await amount.fill('1500');
         const updated = await save(page, `Update #${vchNo}`);

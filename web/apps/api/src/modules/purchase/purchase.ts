@@ -29,6 +29,7 @@ import {
   type HallmarkLineInput,
 } from './purchaseHallmark.js';
 import {
+  ITEM_NAME_SQL,
   purchaseHeaderView,
   purchaseLineView,
   purchaseStoneView,
@@ -1954,7 +1955,7 @@ export async function getPurchaseTx(
     );
   }
   const details: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT * FROM "PR_DETL" ${where} ORDER BY "SR_NO"`,
+    `SELECT d.*,${ITEM_NAME_SQL} FROM "PR_DETL" d ${where} ORDER BY "SR_NO"`,
     ...params,
   );
   const tags: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(

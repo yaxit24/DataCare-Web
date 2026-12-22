@@ -62,8 +62,9 @@ export const DesktopDateInput = forwardRef<
   const okButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    // An outside change (defaults, a reset) replaces the text; the box's own edits arrive here as the same ISO.
-    if (value && isoOf(text) !== value) setText(formatDesktopDate(value));
+    // An outside change (defaults, a reset, a blanked grid row) replaces the text; the box's own edits, a half-typed date
+    // included, arrive here as the same ISO.
+    if (isoOf(text) !== (value || '')) setText(value ? formatDesktopDate(value) : DESKTOP_DATE_MASK);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
   useEffect(() => {

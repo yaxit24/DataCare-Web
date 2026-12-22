@@ -568,7 +568,7 @@ export const win2KeyCases = [
           .getByRole('button', { name: 'Blank line 1', exact: true })
           .click();
         // Ctrl+D and × empty every cell of the row, the Clearing Dt too (TR_CASH.cs:2116-2121).
-        await boxHolds(page, 'Line 1 clearing date', '');
+        await boxHolds(page, 'Line 1 clearing date', '__/__/____');
         return {
           observation: `grid voucher ${vchNo} saved on ${voucherDate}: row 1 untouched stored ${voucherDate}, row 2 typed stored ${typed}; the blank row held ${today} after the save, followed ${dated}, and × left the row empty`,
           expected:

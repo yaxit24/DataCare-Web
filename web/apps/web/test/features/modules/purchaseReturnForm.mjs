@@ -157,6 +157,73 @@ export const purchaseReturnFormCases = (C, setup) => {
       },
     ),
     C(
+      'form.purc-bill-import-focus',
+      'T17',
+      'read-only',
+      'V15-02, TR_KR_ISU.cs:6909, :6914: after the import question, answered Yes or No, the cursor is in the party code',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const { openReturn, purchaseOne, LINE_W } = S();
+        const purchase = await purchaseOne(page, LINE_W);
+        await wide(page);
+        const inParty = () =>
+          page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Supplier account',
+          );
+        await openReturn(page);
+        const original = box(page, 'Original purchase voucher');
+        await original.fill(purchase);
+        await original.press('Enter');
+        await page.waitForFunction(
+          () => !!document.querySelector('input[aria-label="NetWt line 1"]')?.value,
+        );
+        await inParty();
+        assert.equal(await box(page, 'Supplier account').inputValue(), PARTIES.local.code);
+        // No: only the party is taken.
+        await openReturn(page);
+        await page.evaluate(() => {
+          window.confirm = () => false;
+        });
+        await original.fill(purchase);
+        await original.press('Enter');
+        await inParty();
+        assert.equal(await box(page, 'NetWt line 1').inputValue(), '');
+        return {
+          observation: `purchase ${purchase}: the cursor went to the party code after Yes and after No`,
+          expected: 'Supplier account',
+        };
+      },
+    ),
+    C(
+      'form.purc-bill-import-item-name',
+      'T04',
+      'read-only',
+      'V15-03, TR_KR_ISU.cs:6820, :6853: an imported row shows ITEM_MAST.IT_NAME, whatever the purchase line kept as its description',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const { openReturn, purchaseOne, cell, LINE_W, PURCHASE_BOOK } = S();
+        const purchase = await purchaseOne(page, LINE_W);
+        // A purchase saved without a description, as the web kept them before.
+        await ctx.owner.$executeRawUnsafe(
+          `UPDATE "PR_DETL" SET "IT_DESC"=NULL WHERE tenant_id=$1 AND "CO_BOOK"='${PURCHASE_BOOK}' AND "VCH_NO"=$2`,
+          ctx.tenantId,
+          purchase,
+        );
+        await wide(page);
+        await openReturn(page);
+        await box(page, 'Original purchase voucher').fill(purchase);
+        await box(page, 'Original purchase voucher').press('Enter');
+        await page.waitForFunction(
+          () => !!document.querySelector('input[aria-label="NetWt line 1"]')?.value,
+        );
+        assert.equal(await cell(page, 0, 'ItName').inputValue(), ITEMS.gold.name);
+        return {
+          observation: `purchase ${purchase}: ItName ${ITEMS.gold.name}`,
+          expected: ITEMS.gold.name,
+        };
+      },
+    ),
+    C(
       'form.totals',
       'T05',
       'mutation',

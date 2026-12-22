@@ -191,8 +191,7 @@ export const desktopRuleCases = [
       assert.equal(await amount.inputValue(), '61.00');
       await page
         .getByRole('heading', { level: 1 })
-        .getByText('Cash', { exact: false })
-        .first()
+        .getByText('Receipt', { exact: true })
         .dblclick();
       const hidden = await box(page, 'Hidden voucher No').inputValue();
       const [row] = await ctx.rows(
@@ -266,6 +265,13 @@ export const desktopRuleCases = [
         amount: 63,
         label: 'Save',
       });
+      // Receipts may be viewed and edited, not deleted.
+      await ctx.owner.$executeRawUnsafe(
+        `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+         VALUES ($1,'01','01',$2,'Cash / Bank','Receipt','Y','Y','N','N')`,
+        ctx.tenantId,
+        USERS.printViewer.user,
+      );
       const viewer = await small(ctx, as(USERS.printViewer.user));
       const said = [];
       viewer.page.on('dialog', (dialog) => said.push(dialog.message()));
@@ -277,6 +283,11 @@ export const desktopRuleCases = [
       await viewer.page.waitForTimeout(300);
       assert.deepEqual(said, ['You Have No Rights.....']);
       assert.equal(await box(viewer.page, 'Line 1 amount').inputValue(), '63.00');
+      await ctx.owner.$executeRawUnsafe(
+        `DELETE FROM "USER_SET" WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Receipt'`,
+        ctx.tenantId,
+        USERS.printViewer.user,
+      );
       return {
         observation: `voucher ${vchNo}: ${said[0]}, the row stays`,
         expected: 'You Have No Rights.....',
