@@ -125,7 +125,7 @@ export function useSalesReport(lcCode: string, employees: readonly string[]) {
   /**
    * Cancel (BtnCancel → CLEAR_DATA, RP_ALL.cs:7208-7225): the text boxes go blank and the date masks back to MMask, so
    * From and To are blank too (SetDate completes a blank date with today on the next run, DC_Main.cs:1561-1570); the
-   * grid is dropped. The lc box of a non-00 session still sends the session location (salesQuery).
+   * grid is dropped. City, Area, Item Type and Employ are lists, not text boxes, and keep their choice. The lc box of a non-00 session still sends the session location (salesQuery).
    */
   const clear = useCallback(() => {
     sequence.current += 1;
@@ -140,10 +140,6 @@ export function useSalesReport(lcCode: string, employees: readonly string[]) {
       prCode: '',
       grCode: '',
       partyCode: '',
-      city: '',
-      area: '',
-      itemType: '',
-      employ: '',
     }));
     setResult(null);
     setError('');

@@ -954,6 +954,30 @@ export const accountLedger = {
             assert.equal(response.status(), 200, `${key} prints ${kind}`);
             seen.push(kind);
           }
+          // RLD-070: the prints take the dates in the boxes, changed without a run (RP_LEDR.cs:6231-6239, :8327-8343).
+          await page.locator('#al-to').fill('2024-05-15');
+          const [later] = await Promise.all([
+            page.waitForResponse((r) =>
+              r.url().includes('/api/reports/account-ledger/in-out/export.pdf'),
+            ),
+            page.getByTestId('ledger-print-in-out').click(),
+          ]);
+          assert.equal(new URL(later.url()).searchParams.get('toDate'), '2024-05-15');
+          // RLD-069: the letters work in Voucher Summary too.
+          await page.locator('#al-view').selectOption('voucher-summary');
+          await Promise.all([
+            page.waitForResponse((r) => r.url().includes('view=voucher-summary')),
+            button(page, 'Run').click(),
+          ]);
+          await page.locator('table.grid tbody tr').first().waitFor();
+          await page.getByRole('heading', { name: 'Ledger Report', exact: true }).click();
+          const [summ] = await Promise.all([
+            page.waitForResponse((r) =>
+              r.url().includes('/api/reports/account-ledger/jama-udhar/export.pdf'),
+            ),
+            page.keyboard.press('Alt+KeyJ'),
+          ]);
+          assert.equal(summ.status(), 200);
           return { observation: 'Alt+J/G/S trigger the prints', expected: { seen } };
         }),
     ),

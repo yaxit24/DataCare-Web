@@ -322,12 +322,13 @@ describe.runIf(RUN)('WP-32 tag opening residual HTTP contracts', () => {
           { net: 10, touch: 91.125, west: 0.125, kTouch: 91.13, kWest: 0.13, fine: 9.13 },
           { net: 10.333, touch: 91.37, west: 0.5, kTouch: 91.37, kWest: 0.5, fine: 9.49 },
         ];
-        for (const v of vectors) {
+        for (const [at, v] of vectors.entries()) {
+          // Two vouchers cannot hold one tag number (TOP-029).
           const saved = await request(
             'POST',
             BASE,
             {
-              ...payload(book, [{ ...line('W32A'), karigarNetWt: v.net }]),
+              ...payload(book, [{ ...line(`W32A${at}`), karigarNetWt: v.net }]),
               lotNo: 'L32',
               lotTouch: v.touch,
               lotWestPrc: v.west,

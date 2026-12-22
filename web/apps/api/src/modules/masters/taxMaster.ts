@@ -230,6 +230,10 @@ export async function saveTax(
     if (row.account.length > 8)
       throw new TaxMasterValidationError(`account of row ${row.srNo} must be at most 8 characters`);
   }
+  // BtnSave_Click stores the accounts as they stand in the boxes, in the master or not (MS_TAX.cs:1877, :1893; MTX-014);
+  // only the length an account code can have in the vouchers is held, as in the Group master (B137).
+  if (account && account.length > 10)
+    throw new TaxMasterValidationError('account of the tax must be at most 10 characters');
   const expected = input.entryMode === 'E' ? requiredVersion(input.expectedVersion) : null;
   await withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx: any) => {
     await lockTx(tx, input.scope);
@@ -253,22 +257,6 @@ export async function saveTax(
       (row) => text(row.TAX_NAME).toUpperCase() === name && text(row.TAX_CODE) !== code,
     );
     if (namesake) throw new TaxMasterValidationError(taxNameTakenMessage(text(namesake.TAX_CODE)));
-    for (const [where, value] of [
-      ['the tax', account],
-      ...components.map((row) => [`row ${row.srNo}`, row.account] as const),
-    ] as const) {
-      if (!value) continue;
-      const [found] = await tx.$queryRawUnsafe(
-        `SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"=$3 LIMIT 1`,
-        input.scope.tenantId,
-        input.scope.coCode,
-        value,
-      );
-      if (!found)
-        throw new TaxMasterValidationError(
-          `account ${value} of ${where} is not in the account master`,
-        );
-    }
     await tx.$executeRawUnsafe(
       `DELETE FROM "TAX_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "TAX_CODE"=$3`,
       input.scope.tenantId,

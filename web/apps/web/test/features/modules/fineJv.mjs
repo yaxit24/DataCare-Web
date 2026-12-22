@@ -40,6 +40,7 @@ import {
 } from './fineJvShared.mjs';
 import { screenCases } from './fineJvScreen.mjs';
 import { headerCases } from './fineJvHeader.mjs';
+import { desktopCases } from './fineJvDesktop.mjs';
 import { isoOfBox } from './dateBox.mjs';
 import { FINE_JV_INPUTS } from './fineJvInputs.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
@@ -1193,5 +1194,6 @@ export const fineJv = {
       },
     ),
     ...headerCases,
+    ...desktopCases,
   ],
 };

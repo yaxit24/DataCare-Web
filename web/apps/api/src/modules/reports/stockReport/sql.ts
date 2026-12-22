@@ -69,7 +69,7 @@ interface DimSpec {
 const DIM: Record<Dimension, DimSpec> = {
   item: {
     key: `COALESCE(a."IT_CODE", '')`,
-    name: `COALESCE(NULLIF(b."IT_NAME", ''), a."IT_CODE", '')`,
+    name: `COALESCE(b."IT_NAME", '')`,
     keyJoins: '',
     nameJoins: '',
   },
@@ -147,6 +147,10 @@ function where(f: StockFilters, values: unknown[]): string {
 const sign = (col: string) =>
   `CASE WHEN a."ITM_SIGN" = '+' THEN COALESCE(${col}, 0) ELSE -COALESCE(${col}, 0) END`;
 
+/** Item Lot leaves out the rows without a lot (`A.ITM_LOT <> ''`, RP_STOCK.cs:4421). */
+const lotOnly = (dimension: Dimension, scope: StockScope): string =>
+  dimension === 'safe' && scope.itemLot ? ` AND ${LOT} <> ''` : '';
+
 /** Summary: one row per dimension value and item type, with the desktop's nine conditional sums. */
 export function summaryQuery(
   dimension: Dimension,
@@ -178,7 +182,7 @@ export function summaryQuery(
   SUM(CASE WHEN a."VCH_DATE" <= ${to} THEN ${sign(w)} ELSE 0 END)::float8 AS "clWt",
   ${pair('tIn', '+', 'T')}, ${pair('tOut', '-', 'T')}
 FROM ${rows} a ${ITEM_JOIN} ${spec.keyJoins} ${spec.nameJoins}
-WHERE ${where_}
+WHERE ${where_}${lotOnly(dimension, scope)}
 GROUP BY ${spec.key}, ${spec.name}, ${IT_TYPE}
 ORDER BY ${spec.name}, ${IT_TYPE}, ${spec.key}`;
   return { text, values };

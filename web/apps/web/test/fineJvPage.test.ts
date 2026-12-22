@@ -93,8 +93,11 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     // Sent as typed (to the 50-character column); a blank cell is left to the server's master name.
     expect(payload).toContain('...(r.acName.trim() ? { acName: r.acName.slice(0, 50) } : {}),');
     expect(page).toContain("window.confirm('This Row Record will Removed permantley ?')");
-    expect(page).toContain("window.confirm('Are You Sure To Delete This Voucher now?')");
-    expect(page).toContain("setNotice('Delete Success.')");
+    // The shared delete: Lock Date, right, then the question (TR_CONTRA.cs:2951-2959).
+    expect(page).toContain("useVoucherDelete(FORM, '/fine-jv', coBook)");
+    expect(read('lib/cashBankEntry.ts')).toContain('Are You Sure To Delete This Voucher now?');
+    expect(page).toContain('setNotice(DELETE_SUCCESS)');
+    expect(read('lib/cashBankEntry.ts')).toContain("DELETE_SUCCESS = 'Delete Success.'");
     // The save button (data-save-mnemonic) now comes from the shared ActionBar.
     expect(page).toContain('<ActionBar');
     expect(read('components/ActionBar.tsx')).toContain('data-save-mnemonic');

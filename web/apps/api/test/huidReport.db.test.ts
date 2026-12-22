@@ -29,7 +29,7 @@ const STOCK = { view: 'stock', to: WIN.to, itemType: 'G' };
 // prettier-ignore
 const GOLD_IN = ['TG-001', 'TG-002', 'TG-003', 'TG-004', 'TG-005', 'TG-006', 'TG-010', 'TG-012', 'TG-013', 'TG-015'];
 // prettier-ignore
-const GOLD_STOCK = ['TG-001', 'TG-002', 'TG-003', 'TG-004', 'TG-006', 'TG-011', 'TG-013', 'TG-014', 'TG-015', 'TG-016'];
+const GOLD_STOCK = ['TG-001', 'TG-002', 'TG-003', 'TG-004', 'TG-006', 'TG-009', 'TG-011', 'TG-013', 'TG-014', 'TG-015', 'TG-016', 'TG-S4'];
 const TOTAL_KEYS = ['qty', 'pcs', 'grwt', 'netWt', 'huWt', 'huWt2', 'huWt3', 'huWt4'] as const;
 const SLOT_COLS: Array<[string, string]> = [
   ['HM_ID', 'HM_ID_WT'],
@@ -82,7 +82,8 @@ const ORIGINS: Origin[] = [
   O('TG-S1', 'GDRNG', '04-10', '04-10', 21, 'C1', 1, 1, 1, 'V1', { co: '02', slots: [['HUS001', 0.1]] }),
   O('TG-S2', 'GDRNG', '04-10', '04-10', 22, 'C1', 1, 1, 1, 'V1', { lc: '02', slots: [['HUS002', 0.2]] }),
   O('TG-S3', 'GDRNG', '04-10', '04-10', 23, 'C1', 1, 1, 1, 'V1', { tenant: TB, slots: [['HUT001', 0.3]] }),
-  // Another year (G41): dated inside the window, so only the CO_YEAR filter keeps it out (TG-009 is excluded by its dates too).
+  // Another year (G41): dated inside the window, so only the CO_YEAR filter keeps it out of In and Out (TG-009 is excluded
+  // by its dates too). Both were in stock when that year closed, so Stock of this year lists them (BtmSchm.cs:2242-2562).
   O('TG-S4', 'GDRNG', '04-10', '04-10', 24, 'C1', 1, 1, 1, 'V1', { year: PRIOR, slots: [['HUS004', 0.4]] }),
 ];
 
@@ -372,11 +373,11 @@ const ORIGINS: Origin[] = [
     expect(list).not.toContain('TG-005');
   });
 
-  // RP_HUID.cs:1761 {{AND C.VCH_DATE >= '}}: no date lies between the bounds. Stock keeps TG-011 and TG-014.
+  // RP_HUID.cs:1761 {{AND C.VCH_DATE >= '}}: no date lies between the bounds. Stock keeps TG-011, TG-014 and last year's TG-009.
   it('huid-report.invalid.from-after-to-empty', async () => {
     expect(await tags({ ...IN, from: WIN.to, to: WIN.from })).toEqual([]);
     expect(await tags({ ...OUT, from: WIN.to, to: WIN.from })).toEqual([]);
-    expect(await tags({ ...STOCK, to: m('04-05') })).toEqual(['TG-011', 'TG-014']);
+    expect(await tags({ ...STOCK, to: m('04-05') })).toEqual(['TG-009', 'TG-011', 'TG-014']);
   });
 
   // RP_HUID.cs:1876 {{RsStkSum = DC_Main.OpenRecordSetDc(DC_Main.RsQry);}}, then RP_HUID.cs:1877 {{DGV_FILL();}}
@@ -412,12 +413,50 @@ const ORIGINS: Origin[] = [
     for (const params of [IN, OUT, STOCK]) expect(await tags(params)).not.toContain('TG-S2');
   });
 
-  // RP_HUID.cs:1838 {{AND A.CO_YEAR = '}}; RP_HUID.cs:1795 {{AND A.CO_YEAR = '}}
-  it('huid-report.scope.prior-year-tag-never-appears', async () => {
-    expect(await tags(OUT)).not.toContain('TG-009');
-    expect(await tags(STOCK)).not.toContain('TG-009');
-    // G41: a tag of the previous CO_YEAR dated inside the window is outside the session year, whatever its dates say.
-    for (const view of [IN, OUT, STOCK]) expect(await tags(view)).not.toContain('TG-S4');
+  // RP_HUID.cs:1761 {{AND C.CO_YEAR = '}}; RP_HUID.cs:1799 {{AND A.CO_YEAR = '}}. In this one-database web the year's rows are
+  // the CO_YEAR filter; the copy Balance Transfer makes is dated the day before the year, so In of this year omits it.
+  it('huid-report.scope.prior-year-tag-never-appears-in-or-out', async () => {
+    for (const view of [IN, OUT])
+      for (const tag of ['TG-009', 'TG-S4']) expect(await tags(view)).not.toContain(tag);
+  });
+
+  // RP_HUID.cs:1838 reads BAR_DETL and MAIN_STOCK of the open year's database, into which Balance Transfer copies every tag
+  // in stock at the closing date with its STK_DATE, weights and HuId (Rtl_BarData, BtmSchm.cs:2242-2562).
+  it('huid-report.scope.prior-year-tag-in-stock-is-carried', async () => {
+    const prior = { year: PRIOR, d: m('06-01', Y - 1), s: m('06-01', Y - 1) };
+    const sold = O('TG-Y1', 'GDRNG', '06-01', '06-01', 41, 'C1', 1, 2, 2, 'V1', prior);
+    const soldNow = O('TG-Y2', 'GDRNG', '06-01', '06-01', 42, 'C1', 1, 3, 3, 'V1', {
+      ...prior,
+      slots: [['HUY002', 0.2]],
+    });
+    const copied = O('TG-Y3', 'GDRNG', '06-01', '06-01', 43, 'C1', 1, 4, 4, 'V1', prior);
+    const ownYear = { ...copied, year: YEAR };
+    const sale = (o: Origin, year: string, date: string) => ({
+      ...movement(o, '-', date, 'K1', 'SAL'),
+      CO_YEAR: year,
+    });
+    try {
+      for (const o of [sold, soldNow, copied, ownYear]) {
+        await insert(T, 'BAR_DETL', barRow(o));
+        await insert(T, 'MAIN_STOCK', movement(o, '+', o.d, o.ac, 'PUR'));
+      }
+      await insert(T, 'MAIN_STOCK', sale(sold, PRIOR, m('12-01', Y - 1)));
+      const both = async () => (await tags(STOCK)).filter((tag) => tag.startsWith('TG-Y'));
+      // Sold last year: not carried. Still in stock: listed once, also when an imported year holds the copy itself.
+      expect(await both()).toEqual(['TG-Y2', 'TG-Y3']);
+      // The two carried tags add 3 + 4 g to the year's total; HuId weight 0.2 of TG-Y2.
+      const before = await totalsOf({ ...STOCK, tagNo: 'TG-Y2' });
+      expect(before).toMatchObject({ qty: 1, pcs: 1, grwt: 3, netWt: 3, huWt: 0.2 });
+      await insert(T, 'MAIN_STOCK', sale(soldNow, YEAR, m('05-02')));
+      await insert(T, 'MAIN_STOCK', sale(copied, YEAR, m('05-03')));
+      expect(await both()).toEqual([]);
+      // The sales of this year are Out rows with the tag's HuId, one row each although TG-Y3 has two tag rows.
+      const out = (await tags(OUT)).filter((tag) => tag.startsWith('TG-Y'));
+      expect(out).toEqual(['TG-Y2', 'TG-Y3']);
+    } finally {
+      for (const table of ['MAIN_STOCK', 'BAR_DETL'])
+        await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "TAG_NO" LIKE 'TG-Y%'`, T);
+    }
   });
 
   // The tenant boundary holds through row-level security and the tenant_id filter.

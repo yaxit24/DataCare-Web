@@ -1,6 +1,6 @@
 'use client';
 import { focusNext } from '../../../../components/focus';
-import { desktopText } from './LookupField';
+import { desktopText } from '../../../../components/ReportLookupField';
 
 /** Editable combo fallback until the report API supplies AC_MAST city/area choices. */
 export function ListField({

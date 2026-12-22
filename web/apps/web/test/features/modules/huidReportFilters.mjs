@@ -28,6 +28,8 @@ const GOLD_STOCK_TO_30_06 = [
   'TG-003',
   'TG-004',
   'TG-006',
+  // In stock since 2025-2026: Balance Transfer copies it into the open year (Rtl_BarData, BtmSchm.cs:2242-2562; RHU-014).
+  'TG-009',
   'TG-011',
   'TG-013',
   'TG-014',
@@ -582,12 +584,13 @@ export const filterCases = [
         await runView(page, 'Out Tag');
         await expectTags(page, []);
         await noMessage(page);
-        // Stock ignores From and uses To only: TG-011 and TG-014 have stock dates on or before 05/04/2026.
+        // Stock ignores From and uses To only: TG-011 and TG-014 have stock dates on or before 05/04/2026,
+        // and so has TG-009, in stock since the year before (BtmSchm.cs:2242-2562).
         await runView(page, 'Stock Tag');
-        await expectTags(page, ['TG-011', 'TG-014']);
+        await expectTags(page, ['TG-009', 'TG-011', 'TG-014']);
         return {
-          observation: 'In and Out empty, no message; Stock lists TG-011, TG-014',
-          expected: { in: [], out: [], stock: ['TG-011', 'TG-014'] },
+          observation: 'In and Out empty, no message; Stock lists TG-009, TG-011, TG-014',
+          expected: { in: [], out: [], stock: ['TG-009', 'TG-011', 'TG-014'] },
         };
       }),
   ),

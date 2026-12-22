@@ -31,8 +31,9 @@ export function approvalQuery(
   filters: ApprovalFilters,
   sessionLcCode = '',
 ): { query: string; error?: string } {
-  const fromDate = isoDate(filters.fromDate);
-  const toDate = isoDate(filters.toDate);
+  // A blank date takes today, as SetDate does (DC_Main.cs:1561-1570).
+  const fromDate = isoDate(filters.fromDate.trim() || todayDisplay());
+  const toDate = isoDate(filters.toDate.trim() || todayDisplay());
   // D7: the desktop converts on click without a guard (RP_ALL.cs:8152); the web refuses an unfinished date.
   if (!fromDate || !toDate) return { query: '', error: DATE_FORMAT_MESSAGE };
   const query = new URLSearchParams({ mode, fromDate, toDate });

@@ -29,4 +29,10 @@ export const FINE_JV_INPUTS = [
   'web/apps/api/src/modules/finance/contraEntryClock.ts',
   'web/apps/web/components/ContraClock.tsx',
   'web/apps/web/components/ContraStepButtons.tsx',
+  'web/apps/web/test/features/modules/fineJvDesktop.mjs',
+  'web/apps/web/components/PurchaseVoucherHelps.tsx',
+  'web/apps/web/components/VoucherPrintPanel.tsx',
+  'web/apps/web/lib/cashBankDelete.ts',
+  'web/apps/web/lib/gridArrow.ts',
+  'web/apps/web/lib/voucherZoom.ts',
 ];

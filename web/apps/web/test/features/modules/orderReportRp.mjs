@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
+import { checkHelp, pickHelpRow } from './codeHelpShared.mjs';
 import { assertGridAligned } from './gridAlignment.mjs';
 import { addDays, businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
+import { YEAR } from './approvalHelpers.mjs';
+
+const previousYear = (year) =>
+  year
+    .split('-')
+    .map((part) => Number(part) - 1)
+    .join('-');
 
 /**
  * Frozen browser matrix: Report → Order Report (desktop RP_ALL in its "Order Report" caption).
@@ -62,7 +70,11 @@ const blocked = (id, group, kind, source, reason, expected = { pending: true }) 
   blocked: reason,
 });
 
-const YEAR = '2025-2026';
+/**
+ * The orders are of the open year; O5 is of the year before and used up, so Balance Transfer would not have copied it
+ * (Rtl_Order, BtmSchm.cs:2944) and the desktop's database of the open year does not hold it.
+ */
+const PRIOR_YEAR = previousYear(YEAR);
 const FROM = '2026-01-01';
 const TO = '2026-01-31';
 const WIDE_FROM = '2025-12-01';
@@ -158,6 +170,7 @@ const ORDERS = Object.freeze({
     lines: [{ sr: 1, it: 'I1', design: 'D4', tag: 'T5', pcs: 1, nwt: 2, isu: 'N' }],
   },
   O5: {
+    year: PRIOR_YEAR,
     book: 'B1',
     vch: 'O5',
     date: '2025-12-20',
@@ -426,7 +439,7 @@ async function seedFixture(ctx) {
       `INSERT INTO "SL_ORD_ADJ"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE",
        "ORD_SIGN","ORD_AMT","ORD_LC","ORD_YRCD","ORD_DBCD","ORD_NO","ORD_AC_CODE")
        VALUES($1,'01','01',$2,$3,$4,$5,$6::date,$7,$8,'01',$2,$9,$10,$11)`,
-      YEAR,
+      scoping(ORDERS[adj.ord]).year,
       adj.book,
       adj.vch,
       adj.sr,
@@ -1142,7 +1155,7 @@ export const orderReportRp = {
       {
         inclusiveFromTo: ['O1', 'O8'],
         excluded: ['O5'],
-        priorYearInWideRange: 'O5',
+        priorYear: 'O5 only while its advance is open',
         noYearClause: true,
       },
       async ({ ctx, page }) => {
@@ -1168,8 +1181,15 @@ export const orderReportRp = {
             );
           }
           const wide = await runMode(page, 'report', { from: WIDE_FROM });
-          assertCodes(await readGrid(page), ['O5'], []);
+          // The report asks no year; the desktop's database of the open year holds an earlier order only when its advance was
+          // still open (Rtl_Order, BtmSchm.cs:2937-3145). O5 is used up; without its bill it is carried (ROR-003).
+          assertCodes(await readGrid(page), ['O1'], ['O5']);
           assert.equal(wide.query.has('coYear'), false);
+          await ctx.rows(
+            `DELETE FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "ORD_NO"='O5' AND "ORD_SIGN"='-'`,
+          );
+          await runMode(page, 'report', { from: WIDE_FROM });
+          assertCodes(await readGrid(page), ['O1', 'O5'], []);
         });
       },
     ),
@@ -1479,6 +1499,13 @@ export const orderReportRp = {
             );
             assert.equal(await party.inputValue(), exact);
             assert.equal(await page.getByRole('dialog').count(), 0, 'the help did not open');
+            // ROR-006: every party, not the first fifty, with the columns of RP_ALL.cs:7316-7340.
+            await checkHelp(
+              page,
+              party,
+              ['AcName', 'AcCode', 'Group', 'Area', 'Address', 'City', 'Mobile'],
+              66,
+            );
           } finally {
             await ctx.rows(
               `DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "AC_CODE" LIKE '%'||$2 RETURNING 1`,
@@ -1525,10 +1552,7 @@ export const orderReportRp = {
           await page.keyboard.press('Escape');
           assert.equal(await input.inputValue(), 'NO SUCH NAME');
           await input.press('Enter');
-          await page
-            .getByRole('dialog')
-            .getByRole('button', { name: /BETA TRADERS/ })
-            .click();
+          await pickHelpRow(page, 'BETA TRADERS');
           assert.equal(await input.inputValue(), 'BETA TRADERS', 'picking writes the name');
           await focusIs(page, 'Cust Name'); // the focus returns after the help (RP_ALL.cs:9693)
           await input.fill('');

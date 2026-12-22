@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pickHelpRow } from './codeHelpShared.mjs';
 import { assertGridAligned } from './gridAlignment.mjs';
 import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -1074,23 +1075,24 @@ export const approvalReportRp = {
           const help = page.getByRole('dialog', { name: 'Book help' });
           await help.waitFor();
           const names = await help
-            .getByRole('button')
-            .evaluateAll((all) => all.map((b) => b.textContent.split(' · ')[1] ?? ''));
+            .locator('tbody tr[data-code]')
+            .evaluateAll((all) => all.map((tr) => tr.cells[0].textContent));
+          assert.deepEqual(
+            (await help.locator('thead th').allTextContents()).map((t) => t.trim()),
+            ['BookName', 'Book'],
+          );
           assert.deepEqual(
             names,
             [...names].sort((a, b) => a.localeCompare(b)),
             'ordered by BOOK_NAME',
           );
-          await help
-            .getByRole('button', { name: new RegExp(`^${BOOK} · `) })
-            .first()
-            .click();
+          await pickHelpRow(page, BOOK);
           assert.equal(await book.inputValue(), BOOK);
           await focusIs(page, 'Book');
           await book.fill('ZZQ');
           await book.press('Enter');
           await help.waitFor();
-          await book.press('Escape');
+          await page.keyboard.press('Escape');
           await help.waitFor({ state: 'hidden' });
           assert.equal(await book.inputValue(), 'ZZQ', 'cancelled help leaves the field');
         });
@@ -1123,7 +1125,7 @@ export const approvalReportRp = {
           await product.press('Enter');
           const help = page.getByRole('dialog', { name: 'Pr Code help' });
           await help.waitFor();
-          await help.getByRole('button', { name: /^Q2 · / }).click();
+          await pickHelpRow(page, 'Q2');
           assert.equal(await product.inputValue(), 'Q2');
           await focusIs(page, 'Pr Code');
           await product.fill('');
@@ -1146,13 +1148,14 @@ export const approvalReportRp = {
           await group.fill('ZZQ');
           await group.press('Enter');
           await help.waitFor();
-          await help.getByRole('button', { name: /^AG2 · / }).click();
+          await pickHelpRow(page, 'AG2');
           assert.equal(await group.inputValue(), 'AG2');
           await focusIs(page, 'Gr Code');
           await group.fill('');
           await group.press('Enter');
           await help.waitFor();
-          await group.press('Escape');
+          await page.keyboard.press('Escape');
+          await help.waitFor({ state: 'hidden' });
           await group.fill('AG1');
           await group.press('Enter');
           await focusIs(page, 'Party Code');
@@ -1176,7 +1179,7 @@ export const approvalReportRp = {
           await lc.press('Enter');
           const help = page.getByRole('dialog', { name: 'lc Code help' });
           await help.waitFor();
-          await help.getByRole('button', { name: /^01 · / }).click();
+          await pickHelpRow(page, '01');
           assert.equal(await lc.inputValue(), '01');
           await lc.fill('00');
           await lc.press('Enter');
@@ -1201,7 +1204,7 @@ export const approvalReportRp = {
           await party.press('Enter');
           const help = page.getByRole('dialog', { name: 'Party Code help' });
           await help.waitFor();
-          await party.press('Escape');
+          await page.keyboard.press('Escape');
           await help.waitFor({ state: 'hidden' });
           assert.equal(await party.inputValue(), 'ZZQ');
           // Fire two lookups back to back: the first (unknown) answer must not open help over the second.
@@ -1465,8 +1468,8 @@ export const approvalReportRp = {
             assert.equal(await field(page, caption).inputValue(), '', `${caption} cleared`);
           assert.equal(await field(page, 'City').inputValue(), 'ARCITY1', 'combo text kept');
           assert.equal(await field(page, 'Item Type').inputValue(), 'Gold', 'combo kept');
+          // RAP-012: a date left blank by Cancel is today when the report runs (SetDate, DC_Main.cs:1561-1570).
           await field(page, 'From').fill(FROM);
-          await field(page, 'To').fill(isoToday());
           await field(page, 'Book').fill(BOOK);
           await field(page, 'City').fill('');
           await field(page, 'Item Type').selectOption('');

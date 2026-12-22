@@ -298,7 +298,8 @@ function commonConditions({ scope, q }: BuildInput, p: Params, alias: 'c' | 'a')
     `${alias}."tenant_id"::text=${p.push(scope.tenantId)}`,
     `${alias}."CO_CODE"::text=${p.push(scope.coCode)}`,
     `${alias}."LC_CODE"::text=${p.push(scope.lcCode)}`,
-    `${alias}."CO_YEAR"::text=${p.push(scope.coYear)}`,
+    // Stock reads the tags earlier years left in stock too; stockSql sets its own year rule.
+    ...(q.view === 'stock' ? [] : [`${alias}."CO_YEAR"::text=${p.push(scope.coYear)}`]),
     `${alias}."TAG_NO"::text <> 'N'`,
   ];
   // With/Without test the FIRST slot only (RP_HUID.cs:1764 `AND C.HM_ID <> ''`, :1768 `AND C.HM_ID = ''`). SQL Server
@@ -425,6 +426,10 @@ function outSql(input: BuildInput, p: Params): string {
               ON c."tenant_id"::text=${p.push(scope.tenantId)}
              AND a."CO_CODE"::text=c."CO_CODE"::text AND a."LC_CODE"::text=c."LC_CODE"::text
              AND a."TAG_NO"::text=c."TAG_NO"::text AND a."VCH_SRNO"=c."VCH_SRNO"
+             -- One tag row per movement: an imported year may hold the copy Balance Transfer made of an earlier row.
+             AND NOT EXISTS (SELECT 1 FROM "BAR_DETL" later
+                  WHERE later."tenant_id"=c."tenant_id" AND ${sameTag('later', 'c')}
+                    AND later."CO_YEAR">c."CO_YEAR" AND later."CO_YEAR"<=a."CO_YEAR")
             LEFT JOIN "ITEM_MAST" b
               ON b."tenant_id"::text=${p.push(scope.tenantId)}
              AND b."CO_CODE"::text=a."CO_CODE"::text AND b."IT_CODE"::text=a."IT_CODE"::text
@@ -432,11 +437,28 @@ function outSql(input: BuildInput, p: Params): string {
            ORDER BY c."TAG_NO", coalesce(a."VCH_SRNO",0)`;
 }
 
+const sameTag = (a: string, b: string): string =>
+  ['CO_CODE', 'LC_CODE', 'TAG_NO', 'VCH_SRNO', 'IT_CODE']
+    .map((column) => `${a}."${column}"=${b}."${column}"`)
+    .join(' AND ');
+
+/** `c` is the tag's row of the open year or, without one, its latest row of an earlier year. */
+function tagOfYearSql(year: string): string {
+  return `c."CO_YEAR"<=${year} AND NOT EXISTS (SELECT 1 FROM "BAR_DETL" later
+       WHERE later."tenant_id"=c."tenant_id" AND ${sameTag('later', 'c')}
+         AND later."CO_YEAR">c."CO_YEAR" AND later."CO_YEAR"<=${year})`;
+}
+
 /**
  * The Stock view (RP_HUID.cs:1838 non-merge, :1873 HAVING): tag rows whose movement serials still sum
  * above zero, bounded by the tag's stock date on the To side only. The desktop's `HAVING` over the joined
- * rows becomes a grouped `MAIN_STOCK` subquery joined back on the same key (company, location, tag,
- * serial, item — `And A.IT_CODE = C.IT_CODE`, :1838), which is the same arithmetic per tag instance.
+ * rows becomes a `MAIN_STOCK` sum on the same key (company, location, tag, serial, item —
+ * `And A.IT_CODE = C.IT_CODE`, :1838), which is the same arithmetic per tag instance.
+ *
+ * Balance Transfer copies every tag in stock at the closing date into the new year's database: a BAR_DETL row that keeps
+ * STK_DATE, item, weights and HuId, with an opening movement (Rtl_BarData, BtmSchm.cs:2242-2562). The web copies nothing,
+ * so a tag without a row in the open year is read from its latest earlier row and in stock when its movements from that
+ * year to the open one sum above zero, the rule of Tag Stock (tagStock.ts "Year rollover").
  */
 function stockSql(input: BuildInput, p: Params): string {
   const { scope, q } = input;
@@ -444,37 +466,30 @@ function stockSql(input: BuildInput, p: Params): string {
     ...commonConditions(input, p, 'c'),
     `c."STK_DATE"::text <= ${p.push(q.to)}`,
     ...itemConditions(input, p),
+    tagOfYearSql(p.push(scope.coYear)),
+    `(SELECT sum(CASE WHEN m."ITM_SIGN"::text='+' THEN coalesce(m."VCH_SRNO",0) ELSE -coalesce(m."VCH_SRNO",0) END)
+        FROM "MAIN_STOCK" m
+       WHERE m."tenant_id"::text=${p.push(scope.tenantId)} AND ${sameTag('m', 'c')}
+         AND m."CO_YEAR">=c."CO_YEAR" AND m."CO_YEAR"<=${p.push(scope.coYear)}${dataTypeConditions(
+           input,
+           'm."DATA_TYPE"',
+         )
+           .map((condition) => ` AND ${condition}`)
+           .join('')}) > 0`,
   ];
   if (q.acCode) filters.push(`c."AC_CODE"::text=${p.push(q.acCode)}`);
   return `SELECT c."CO_CODE"::text AS "coCode", c."VCH_TYPE" AS "vchTyp", c."VCH_NO" AS "vchNo",
                  c."STK_DATE"::text AS "stkDate", c."VCH_DATE"::text AS "vchDate", c."TAG_NO" AS "tagNo",
-                 s."IT_CODE" AS "itCode", c."TBL_CODE" AS "counter",
+                 c."IT_CODE" AS "itCode", c."TBL_CODE" AS "counter",
                  c."ITM_PCS"::text AS "pcs", c."ITM_GWT"::text AS "grwt", c."ITM_NWT"::text AS "netWt",
                  ${slotColumns('c')},
                  c."KR_NAME" AS "krName", c."CO_BOOK" AS "book", c."BOOK_NAME" AS "bookName",
                  c."ITM_REMARK" AS "itRemark", c."VCH_SRNO"::text AS "tagId",
                  b."PR_CODE" AS "prCode", b."GR_CODE" AS "grCode"
             FROM "BAR_DETL" c
-           INNER JOIN (
-                  SELECT m."CO_CODE", m."LC_CODE", m."TAG_NO", m."VCH_SRNO", m."IT_CODE"
-                    FROM "MAIN_STOCK" m
-                   WHERE m."tenant_id"::text=${p.push(scope.tenantId)}
-                     AND m."CO_CODE"::text=${p.push(scope.coCode)}
-                     AND m."LC_CODE"::text=${p.push(scope.lcCode)}
-                     AND m."CO_YEAR"::text=${p.push(scope.coYear)}
-                     AND m."TAG_NO"::text <> 'N'${dataTypeConditions(input, 'm."DATA_TYPE"')
-                       .map((condition) => `\n                     AND ${condition}`)
-                       .join('')}
-                   GROUP BY m."CO_CODE", m."LC_CODE", m."TAG_NO", m."VCH_SRNO", m."IT_CODE"
-                  HAVING SUM(CASE WHEN m."ITM_SIGN"::text='+'
-                                  THEN coalesce(m."VCH_SRNO",0) ELSE -coalesce(m."VCH_SRNO",0) END) > 0
-                ) s
-              ON s."CO_CODE"::text=c."CO_CODE"::text AND s."LC_CODE"::text=c."LC_CODE"::text
-             AND s."TAG_NO"::text=c."TAG_NO"::text AND s."VCH_SRNO"=c."VCH_SRNO"
-             AND s."IT_CODE"::text=c."IT_CODE"::text
             LEFT JOIN "ITEM_MAST" b
               ON b."tenant_id"::text=${p.push(scope.tenantId)}
-             AND b."CO_CODE"::text=c."CO_CODE"::text AND b."IT_CODE"::text=s."IT_CODE"::text
+             AND b."CO_CODE"::text=c."CO_CODE"::text AND b."IT_CODE"::text=c."IT_CODE"::text
            WHERE ${filters.join(' AND ')}
            ORDER BY c."TAG_NO", coalesce(c."VCH_SRNO",0)`;
 }

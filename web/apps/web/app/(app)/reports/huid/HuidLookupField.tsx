@@ -1,6 +1,8 @@
 'use client';
 import { useRef, useState } from 'react';
+import { CodeHelp } from '../../../../components/CodeHelp';
 import { isCurrentAnswer, lookupEnterAction } from '../../../../lib/lookupEnter';
+import type { LookupHelp } from '../../../../lib/lookupHelp';
 import type { HelpRow } from './types';
 
 /** Focus a named control by its accessible label; disabled controls are skipped by the browser. */
@@ -28,6 +30,7 @@ export function HuidLookupField({
   value,
   onChange,
   load,
+  help,
   maxLength,
   /** The desktop selects the AcCode text when the account is found (RP_HUID.cs:2729). */
   selectAllOnResolve = false,
@@ -37,14 +40,14 @@ export function HuidLookupField({
   value: string;
   onChange: (value: string) => void;
   load: (term: string) => Promise<HelpRow[]>;
+  /** The box's help: every row, its columns and a search box (RP_HUID.cs:2235-2244, :2697-2707). */
+  help: () => Promise<LookupHelp<HelpRow>>;
   maxLength?: number;
   selectAllOnResolve?: boolean;
   /** Where Enter moves when the box is empty (the desktop's Tab, :2660). */
   focusAfter?: string;
 }) {
-  const [rows, setRows] = useState<HelpRow[]>([]);
-  const [open, setOpen] = useState(false);
-  const [rowsFor, setRowsFor] = useState<string | null>(null);
+  const [shown, setShown] = useState<LookupHelp<HelpRow> | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const lookup = useRef({ ticket: 0, pending: false });
   const latest = useRef(value);
@@ -52,7 +55,7 @@ export function HuidLookupField({
 
   const accept = (row: HelpRow, advance: boolean) => {
     onChange(row.code);
-    setOpen(false);
+    setShown(null);
     // An answer that arrives after the operator moved on must not pull the focus back.
     const stillHere =
       document.activeElement === input.current || document.activeElement === document.body;
@@ -83,16 +86,14 @@ export function HuidLookupField({
       return;
     }
     try {
-      const choices = await load('');
+      const choices = await help();
       if (mine !== lookup.current.ticket || !isCurrentAnswer(requested, latest.current)) return;
-      setRows(choices);
+      setShown(choices);
     } catch {
       if (mine === lookup.current.ticket) lookup.current.pending = false;
       return;
     }
     lookup.current.pending = false;
-    setRowsFor(typed);
-    setOpen(true);
   };
 
   return (
@@ -108,26 +109,22 @@ export function HuidLookupField({
         onChange={(event) => {
           lookup.current.ticket += 1;
           lookup.current.pending = false;
-          setOpen(false);
+          setShown(null);
           // Upper-case only (RP_HUID.cs:1715); no character is dropped.
           onChange(event.target.value.toUpperCase());
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && (open || lookup.current.pending)) {
+          if (event.key === 'Escape' && lookup.current.pending) {
             event.preventDefault();
             event.stopPropagation();
             lookup.current.ticket += 1;
             lookup.current.pending = false;
-            setOpen(false);
+            setShown(null);
             return;
           }
           if (event.key !== 'Enter') return;
           event.preventDefault();
-          const action = lookupEnterAction({ open, rowCount: rows.length, rowsFor, value });
-          if (action === 'pick-highlighted' && rows[0]) {
-            accept(rows[0], false);
-            return;
-          }
+          const action = lookupEnterAction({ open: false, rowCount: 0, rowsFor: null, value });
           if (action === 'none') {
             if (focusAfter) focusControl(focusAfter);
             return;
@@ -135,44 +132,16 @@ export function HuidLookupField({
           void resolveEnter(value);
         }}
       />
-      {open && (
-        <div
-          role="dialog"
-          aria-label={`${label} help`}
-          data-lookup-open="true"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault();
-              event.stopPropagation();
-              setOpen(false);
-              focusControl(label);
-            }
+      {shown && (
+        <CodeHelp
+          label={label}
+          help={shown}
+          onPick={(row) => accept(row, false)}
+          onClose={() => {
+            setShown(null);
+            focusControl(label);
           }}
-          style={{
-            position: 'absolute',
-            zIndex: 60,
-            top: '100%',
-            left: 0,
-            minWidth: 240,
-            maxHeight: 220,
-            overflow: 'auto',
-            background: 'var(--panel,#fff)',
-            border: '1px solid var(--border,#ccc)',
-            borderRadius: 6,
-          }}
-        >
-          {rows.map((row, index) => (
-            <button
-              type="button"
-              key={`${row.code}-${index}`}
-              onClick={() => accept(row, false)}
-              style={{ display: 'block', width: '100%', textAlign: 'left' }}
-            >
-              <span>{row.code}</span> · {row.name}
-            </button>
-          ))}
-          {rows.length === 0 && <div style={{ padding: 8 }}>No matching record</div>}
-        </div>
+        />
       )}
     </div>
   );

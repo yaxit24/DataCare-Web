@@ -205,7 +205,10 @@ const secondsOf = (clock: string) => {
       const issued = await as(VIEWER, 'GET', `/${screen.path}/clock`);
       const after = businessWallClock().seconds;
       expect(issued.statusCode, issued.body).toBe(200);
-      expect(Object.keys(issued.json())).toEqual(['time']);
+      // FJV-016: Fine Jv answers the user's own employee beside the clock, as CLEAR_DATA fills both (TR_CONTRA.cs:2388-2391).
+      expect(Object.keys(issued.json())).toEqual(
+        screen.path === 'fine-jv' ? ['time', 'employee'] : ['time'],
+      );
       const { time } = issued.json() as { time: string };
       expect(time).toMatch(/^\d{2}:\d{2}:\d{2}$/);
       // Between the shop's clock before and after the request (a day turn inside the request is not worth a case).

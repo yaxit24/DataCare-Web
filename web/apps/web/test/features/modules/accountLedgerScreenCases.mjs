@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { pressWhileLoading } from './pressWhileLoading.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import {
   as,
   button,
   C,
+  datesIn,
+  desk,
   exec,
   footCells,
   FROM_2024,
@@ -22,6 +25,7 @@ import {
   withCase,
   yearOf,
 } from './accountLedgerShared.mjs';
+import { pickHelpRow } from './codeHelpShared.mjs';
 
 /**
  * Ledger Report cases of work package WP-R1 (RP_LEDR): the Op Balance row and its footer (B111), the Cr/Dr tiles (U114),
@@ -43,18 +47,21 @@ export const screenCases = [
         const before = businessToday();
         await openScreen(page);
         const { opening } = await sessionYearOpening(ctx, page);
-        await page.waitForFunction(() => document.querySelector('#al-from')?.value);
+        await datesIn(page);
         const after = businessToday();
-        assert.equal(await page.locator('#al-from').inputValue(), opening);
+        assert.equal(await page.locator('#al-from').inputValue(), desk(opening));
         const to = await page.locator('#al-to').inputValue();
         assert.ok(
-          [before, after].includes(to),
+          [desk(before), desk(after)].includes(to),
           `To opens on the shop's day (${before}/${after}): ${to}`,
         );
         // Typed dates are kept until Cancel puts the defaults back.
         await setDates(page, FROM_2024, TO_2024);
         await button(page, 'Cancel').click();
-        await page.waitForFunction((o) => document.querySelector('#al-from')?.value === o, opening);
+        await page.waitForFunction(
+          (o) => document.querySelector('#al-from')?.value === o,
+          desk(opening),
+        );
         assert.equal(await page.locator('#al-to').inputValue(), to);
         return {
           observation: 'From = year opening, To = today; Cancel restores both',
@@ -101,7 +108,11 @@ export const screenCases = [
           );
           session.consoleErrors.length = 0;
           assert.equal(await button(page, 'Run').isDisabled(), true, 'Run is off without defaults');
-          assert.equal(await page.locator('#al-from').inputValue(), '', 'no half-set dates');
+          assert.equal(
+            await page.locator('#al-from').inputValue(),
+            '__/__/____',
+            'no half-set dates',
+          );
           // Enter in the To box runs a report on the desktop; here it must not, for the same reason.
           await page.locator('#al-to').press('Enter');
           await page.waitForTimeout(300);
@@ -109,7 +120,7 @@ export const screenCases = [
           await button(page, 'Retry').click();
           await alert.waitFor({ state: 'detached' });
           assert.equal(asked, 2, 'the retry asked again');
-          await page.waitForFunction(() => document.querySelector('#al-from')?.value);
+          await datesIn(page);
           // The defaults are in, so the screen fills the Account Summary itself (G203): one report request, no Run.
           await page.getByTestId('ledger-summary-grid').waitFor();
           assert.equal(await button(page, 'Run').isDisabled(), false);
@@ -240,7 +251,7 @@ export const screenCases = [
           [before, businessToday()].includes(detail.searchParams.get('toDate')),
           `To is today: ${detail.searchParams.get('toDate')}`,
         );
-        assert.equal(await page.locator('#al-from').inputValue(), opening);
+        assert.equal(await page.locator('#al-from').inputValue(), desk(opening));
         assert.match(await page.locator('.panel strong').first().innerText(), /ZZ ALPHA/);
         // 5. Esc brings the summary back with the cursor in the Search box, ready for the next name.
         await page.getByRole('heading', { name: 'Ledger Report', exact: true }).click();
@@ -284,7 +295,10 @@ export const screenCases = [
         await setDates(page, FROM_2024, TO_2024);
         await button(page, 'Cancel').click();
         await grid.waitFor();
-        await page.waitForFunction((o) => document.querySelector('#al-from')?.value === o, opening);
+        await page.waitForFunction(
+          (o) => document.querySelector('#al-from')?.value === o,
+          desk(opening),
+        );
         assert.equal(await page.locator('#al-view').inputValue(), 'summary');
         assert.equal(await page.getByLabel('Search', { exact: true }).inputValue(), '');
         const names = (await grid.locator('tbody tr td:nth-child(2)').allInnerTexts()).map((t) =>
@@ -551,7 +565,8 @@ export const screenCases = [
           '',
           '',
           '40.00',
-          // The Voucher Summary row Bal is signed too (RP_LEDR.cs:7122 {{[8, R].Value = num2 - num}}; U142).
+          // The Op Balance row's balance keeps its sign (RP_LEDR.cs:7853 {{[8, R].Value = num2 - num}}; U142); the voucher
+          // rows below have none (:7926 Math.Abs; RLD-040).
           '-40.00',
           'Dr',
         ]);
@@ -586,7 +601,7 @@ export const screenCases = [
       withCase(ctx, async () => {
         await seedAlpha(ctx);
         await seedAccount(ctx, 'Z800', 'ZZ THETA', {
-          gr: 'CREDITOR',
+          gr: '20',
           city: 'SURAT',
           area: 'WARD2',
           state: 'MH',
@@ -597,9 +612,7 @@ export const screenCases = [
         await seedLeg(ctx, 'Z800', { vchNo: 'Z8001', date: '2024-04-20', dr: 10 });
         const { page } = await ctx.session();
         await openScreen(page);
-        await page.waitForFunction(() => document.querySelector('#al-from')?.value);
-        const heading = () =>
-          page.getByRole('heading', { name: 'Ledger Report', exact: true }).click();
+        await datesIn(page);
         const only = (a, label) => {
           assert.ok(a.names.includes('ZZ THETA'), `${label}: ZZ THETA is listed`);
           assert.ok(!a.names.includes('ZZ ALPHA'), `${label}: ZZ ALPHA is dropped`);
@@ -613,33 +626,48 @@ export const screenCases = [
         assert.equal(byType.url.searchParams.get('accountType'), 'B');
         only(byType, 'Type');
         await page.locator('#al-type').selectOption('');
-        // City, Area, State, Khata: typed (upper-cased) and applied on Enter.
-        for (const [id, value, param] of [
-          ['#al-city', 'surat', 'city'],
-          ['#al-area', 'ward2', 'area'],
-          ['#al-state', 'mh', 'state'],
-          ['#al-khata', '20', 'khataNo'],
+        // City, Area, State: typed (upper-cased) and applied on Enter. A whole City or Area of the list runs at once
+        // (cboCity_DropDownClosed, RP_LEDR.cs:10614-10622; RLD-017).
+        for (const [id, value, param, runs] of [
+          ['#al-city', 'surat', 'city', true],
+          ['#al-area', 'ward2', 'area', true],
+          ['#al-state', 'mh', 'state', false],
         ]) {
-          await page.locator(id).fill(value);
-          const answer = await runSummary(page, () => page.locator(id).press('Enter'));
+          const box = page.locator(id);
+          const answer = await runSummary(page, async () => {
+            await box.fill(value);
+            if (!runs) await box.press('Enter');
+          });
           assert.equal(answer.url.searchParams.get(param), value.toUpperCase(), `${id} sent`);
           only(answer, id);
-          await page.locator(id).fill('');
+          if (runs) await runSummary(page, () => box.fill(''));
+          else await box.fill('');
         }
-        // Ac Group and Ref by (lookups: the typed text is the selector value).
-        await page.getByLabel('Ac Group', { exact: true }).fill('CREDITOR');
-        await heading();
-        const byGroup = await runSummary(page);
-        assert.equal(byGroup.url.searchParams.get('accountGroup'), 'CREDITOR');
-        only(byGroup, 'Ac Group');
-        await page.getByLabel('Ac Group', { exact: true }).fill('');
-        await page.getByLabel('Ref by', { exact: true }).fill('Z100');
-        await heading();
-        const byRef = await runSummary(page);
-        assert.equal(byRef.url.searchParams.get('refAccount'), 'Z100');
-        only(byRef, 'Ref by');
+        // Ac Group, Khata and Ref by: a pick of the help or list runs the summary, and so does Enter in the emptied box
+        // (RP_LEDR.cs:8139-8226, :9277-9317, :9509-9550; RLD-018 to RLD-020).
+        for (const [label, value, param] of [
+          ['Ac Group', '20', 'accountGroup'],
+          ['Khata', '20', 'khataNo'],
+          ['Ref by', 'Z100', 'refAccount'],
+        ]) {
+          const box = page.getByLabel(label, { exact: true });
+          const help = page.getByRole('dialog');
+          await box.fill('ZZNONE');
+          await box.press('Enter');
+          await help.waitFor();
+          const answer = await runSummary(page, async () => {
+            await pickHelpRow(page, value);
+            // Ref by is only filled by its help; the next Enter runs (:9533-9543).
+            if (label === 'Ref by') await box.press('Enter');
+          });
+          assert.equal(answer.url.searchParams.get(param), value, `${label} sent`);
+          only(answer, label);
+          await box.fill('');
+          const back = await runSummary(page, () => box.press('Enter'));
+          assert.equal(back.url.searchParams.get(param), null, `${label} emptied`);
+          assert.ok(back.names.includes('ZZ ALPHA'), `${label} emptied: every account`);
+        }
         // A selector that matches nothing leaves an empty answer.
-        await page.getByLabel('Ref by', { exact: true }).fill('');
         await page.locator('#al-city').fill('NOWHERE');
         const none = await runSummary(page, () => page.locator('#al-city').press('Enter'));
         assert.deepEqual(none.names, []);
@@ -664,7 +692,7 @@ export const screenCases = [
         await seedAccount(ctx, 'Z800', 'ZZ IOTA');
         await seedLeg(ctx, 'Z800', { vchNo: 'Z8010', date: '2024-05-01', dr: 7 });
         await seedLeg(ctx, 'Z800', { vchNo: 'Z8011', date: yearOpening, dr: 5 });
-        await page.waitForFunction(() => document.querySelector('#al-from')?.value);
+        await datesIn(page);
         const iota = (a) => a.rows.find((r) => r.acName === 'ZZ IOTA')?.drAmt;
         const all = await runSummary(page);
         assert.equal(iota(all), 12);
@@ -695,7 +723,7 @@ export const screenCases = [
         await seedAlpha(ctx);
         const { page } = await ctx.session();
         await openScreen(page);
-        await page.waitForFunction(() => document.querySelector('#al-from')?.value);
+        await datesIn(page);
         const alpha = (answer) => answer.rows.find((r) => r.acName === 'ZZ ALPHA');
         // A To box that ends before most of the legs does not narrow the summary: ZZ ALPHA is still Dr 40,
         // gold Cr 1.750 and silver Dr 6.250 over all five legs.
@@ -894,7 +922,7 @@ export const screenCases = [
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         await openScreen(page);
-        await page.waitForFunction(() => document.querySelector('#al-from')?.value);
+        await datesIn(page);
         await button(page, 'Run').click();
         await page.locator('table.grid tbody tr', { hasText: 'ZZ ALPHA' }).first().waitFor();
         await ctx.shot(page, 'ledger-1366');
@@ -978,14 +1006,14 @@ export const screenCases = [
             'CrSilver',
           ]);
           // The From box holds the year opening; a double click on the row moves it to the Ledger Date.
-          assert.equal(await page.locator('#al-from').inputValue(), opening);
+          assert.equal(await page.locator('#al-from').inputValue(), desk(opening));
           await page
             .locator('[data-testid="ledger-summary-grid"] tr[data-account="Z800"]')
             .dblclick();
           await page.getByTestId('ledger-detail-grid').waitFor();
           await page.waitForFunction(
             (want) => document.querySelector('#al-from')?.value === want,
-            ledgerDate,
+            desk(ledgerDate),
           );
           const detail = await heads('ledger-detail-grid');
           assert.deepEqual(detail.slice(0, 10), [
@@ -1041,6 +1069,89 @@ export const screenCases = [
             setting?.v ?? null,
           );
         }
+      }),
+  ),
+  C(
+    'keyboard.run-while-loading',
+    'T17',
+    'read-only',
+    'RP_LEDR.cs:6403-6436 AcSumm runs in the key handler (no background worker, no button switched off): a second run is kept and the last one is shown',
+    async (ctx) =>
+      withCase(ctx, async () => {
+        await seedAlpha(ctx);
+        await seedAccount(ctx, 'Z800', 'ZZ THETA', { state: 'MH' });
+        await seedLeg(ctx, 'Z800', { vchNo: 'Z8001', date: '2024-04-20', dr: 10 });
+        const { page } = await ctx.session();
+        await openScreen(page);
+        await datesIn(page);
+        const { body } = await pressWhileLoading(
+          page,
+          '/reports/account-ledger',
+          () => page.locator('button.primary').click(),
+          async () => {
+            await page.locator('#al-state').fill('MH');
+            await page.locator('button.primary').click();
+          },
+        );
+        const names = await page
+          .locator('[data-testid="ledger-summary-grid"] tbody tr[data-account] td:nth-child(2)')
+          .allInnerTexts();
+        assert.deepEqual(
+          names.map((n) => n.trim()),
+          body.rows.map((r) => r.acName),
+        );
+        assert.ok(!names.some((n) => n.includes('ZZ ALPHA')), 'the held answer did not land');
+        return {
+          observation: `Run held, State MH and Run again: ${names.join(', ')}`,
+          expected: { shown: 'State MH' },
+        };
+      }),
+  ),
+  C(
+    'entry.cursor-line-main-party',
+    'T05',
+    'read-only',
+    'DGV_RowEnter (RP_LEDR.cs:9322-9430) address - city and mobile KhataNo of the row under the cursor (RLD-012); the box typed last decides the rows (RLD-014); Voucher Summary shows Abs balances (:7926, RLD-040); Main (:11648-11718, RLD-053); F1 opens the party (:9451-9458, RLD-052)',
+    async (ctx) =>
+      withCase(ctx, async () => {
+        await seedAlpha(ctx);
+        await seedAccount(ctx, 'Z200', 'ZZ BRAVO', { mobile: '9811100002', khata: '77' });
+        await seedLeg(ctx, 'Z200', { vchNo: 'Z0050', date: '2024-04-02', dr: 25 });
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openScreen(page);
+        await datesIn(page);
+        const names = async () =>
+          (
+            await page
+              .locator('[data-testid="ledger-summary-grid"] tbody tr[data-account] td:nth-child(2)')
+              .allInnerTexts()
+          ).map((t) => t.trim());
+        await page.getByLabel('Search', { exact: true }).fill('ZZ AL');
+        assert.deepEqual(await names(), ['ZZ ALPHA']);
+        // Ac Or Mobile typed last: it alone decides, the Search text stays in its box.
+        await page.getByLabel('Ac Or Mobile', { exact: true }).fill('BRAVO');
+        assert.deepEqual(await names(), ['ZZ BRAVO']);
+        const line = (await page.getByTestId('ledger-cursor').innerText()).trim();
+        assert.match(line, /9811100002\s+KhataNo - 77$/);
+        // Voucher Summary: Dr 25 is written 25.00 Dr, no minus.
+        await openDrill(page, 'voucher-summary', 'Z200');
+        const cells = await rowCells(page, 0);
+        assert.ok(cells.includes('25.00') && cells.includes('Dr'), cells.join('|'));
+        assert.ok(!cells.some((c) => /^-/.test(c)), `no minus sign: ${cells.join('|')}`);
+        // Main without a main account of the party tells so and opens no print.
+        await page.getByTestId('ledger-main').click();
+        await page.getByText('Thair is no Main Account code Set...').waitFor();
+        await ctx.shot(page, 'ledger-main-1366');
+        await page.getByTestId('ledger-party').click();
+        await page.waitForURL(/\/masters\/party\?code=Z200/);
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll('input')].some((i) => i.value === 'ZZ BRAVO'),
+        );
+        return {
+          observation: `cursor line "${line}"; Voucher Summary ${cells.join(' | ')}; F1 opened the party`,
+          expected: { rows: ['ZZ BRAVO'], balance: '25.00 Dr' },
+        };
       }),
   ),
 ];

@@ -381,9 +381,12 @@ export function tagOpeningWpM2Cases(h) {
           const focused = await page.evaluate(() =>
             document.activeElement?.getAttribute('aria-label'),
           );
-          assert.equal(focused, 'Lot No');
+          assert.equal(focused, 'Lot Touch');
           assert.equal(posted, 0);
-          return { observation: `focus ${focused}, ${posted} saves`, expected: 'Lot No, no save' };
+          return {
+            observation: `focus ${focused}, ${posted} saves`,
+            expected: 'Lot Touch, no save',
+          };
         } finally {
           page.off('request', onRequest);
         }
@@ -503,7 +506,7 @@ export function tagOpeningWpM2Cases(h) {
           await at1366(page);
           await openScreen(page);
           await fillTag(page, 1, { gross: '1.5', net: '1.5', touch: '91.6' });
-          await grid(page, 'mrp', 1).press('Enter');
+          await grid(page, 'karigarName', 1).press('Enter');
           await page.waitForTimeout(500);
           assert.equal(prints.length, 0, 'an unsaved row prints nothing');
           saved = await saveNew(page);
@@ -512,7 +515,7 @@ export function tagOpeningWpM2Cases(h) {
             page.waitForResponse((r) =>
               /\/api\/stock\/tag-opening\/\d+\/print$/.test(new URL(r.url()).pathname),
             ),
-            grid(page, 'mrp', 1).press('Enter'),
+            grid(page, 'karigarName', 1).press('Enter'),
           ]);
           assert.equal(response.status(), 200, await response.text());
           assert.equal(prints.length, 1);
@@ -651,7 +654,7 @@ export function tagOpeningWpM2Cases(h) {
                 r.request().method() === 'POST' &&
                 new URL(r.url()).pathname === '/api/stock/tag-opening',
             ),
-            grid(page, 'mrp', 1).press('Enter'),
+            grid(page, 'karigarName', 1).press('Enter'),
           ]);
           const body = await response.json();
           assert.equal(response.status(), 201, JSON.stringify(body));
@@ -664,7 +667,7 @@ export function tagOpeningWpM2Cases(h) {
           );
           assert.equal(rows.length, 1);
           return {
-            observation: `Enter on MRP saved ${saved.vchNo}`,
+            observation: `Enter on KrCod, the last cell, saved ${saved.vchNo}`,
             expected: 'the auto save',
             database: { rows: rows.length },
             downstream: { voucher: saved.vchNo },

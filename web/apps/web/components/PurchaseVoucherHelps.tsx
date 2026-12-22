@@ -15,10 +15,10 @@ const errorText = (error: unknown): string =>
 /**
  * G01 / G05: the employee a NEW voucher proposes. With CO_SET_NEW.EMP_AS_USER = 'Y' the desktop fills the Employee box
  * with the user's employee when the form opens (TR_PURC.cs:12083-12087, TR_KR_ISU.cs:4580-4584); `basePath` is the
- * screen's API (`/purchases` or `/purchase-returns`). `fresh` changes each time the screen starts a new voucher.
+ * screen's API (`/purchases`, `/purchase-returns`, `/contra`; Fine Jv answers it with its clock). `fresh` changes each time the screen starts a new voucher.
  */
 export function useProposedEmployee(
-  basePath: '/purchases' | '/purchase-returns' | '/contra',
+  basePath: '/purchases' | '/purchase-returns' | '/contra' | '/fine-jv',
   fresh: unknown,
   apply: (empCode: string, empName: string) => void,
 ): void {
@@ -28,7 +28,9 @@ export function useProposedEmployee(
   }, [apply]);
   useEffect(() => {
     let cancelled = false;
-    get<{ employee: { empCode: string; empName: string } | null }>(`${basePath}/entry-helps`)
+    get<{ employee: { empCode: string; empName: string } | null }>(
+      `${basePath}/${basePath === '/fine-jv' ? 'clock' : 'entry-helps'}`,
+    )
       .then((answer) => {
         if (!cancelled && answer?.employee)
           applyRef.current(answer.employee.empCode, answer.employee.empName);

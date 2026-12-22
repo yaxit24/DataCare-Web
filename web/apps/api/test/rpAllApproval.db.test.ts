@@ -143,7 +143,8 @@ const FIXTURES: Record<string, LineSeed[]> = {
     }),
   ],
   V3: [line({ vch: 'V3', sr: 1, date: D11, ac: 'P1', it: 'I1', lc: '02' })],
-  V4: [line({ vch: 'V4', sr: 1, date: OLD_DATE, ac: 'P1', it: 'I1', year: OLD_YEAR })],
+  // Returned in its own year, so Balance Transfer does not copy it (BtmSchm.cs:3969 `ISU_REC = 'N'`).
+  V4: [line({ vch: 'V4', sr: 1, date: OLD_DATE, ac: 'P1', it: 'I1', year: OLD_YEAR, status: 'Y' })],
   V5: [line({ vch: 'V5', sr: 1, date: D10, ac: 'P1', it: 'I1', book: SALES_BOOK })],
   V6: [line({ vch: 'V6', sr: 1, date: D13, ac: 'P1', it: 'I1', book: RETURN_BOOK, status: 'Y' })],
   V7: [
@@ -826,10 +827,49 @@ const groupsOf = (b: any): any[] => (Array.isArray(b?.groups) ? b.groups : []);
       expect(text, `${sentinel} must not appear`).not.toContain(sentinel);
   });
 
-  it('approval-report.scope.year-scope: only the session fiscal year is returned', async () => {
-    for (const mode of ['issue', 'inout', 'pending']) {
-      expect(vchs(await report(`mode=${mode}`))).not.toContain('V4');
-      // D4 keeps the web session-year filter; the desktop formula has no CO_YEAR predicate.
+  // RP_ALL.cs:8084, :8159 and :8234 ask no year: the open year's database holds the year's lines and those of earlier years
+  // still out, copied with their old CO_YEAR (Rtl_Approval, BtmSchm.cs:3963-4477). D4 ("per-year database") left them out.
+  it('approval-report.scope.year-scope: this year and the lines of earlier years still out when it opened', async () => {
+    const old = (vch: string, status: string, pcs: number, gwt: number) =>
+      line({
+        ...{ vch, sr: 1, date: OLD_DATE, ac: 'P1', it: 'I1', year: OLD_YEAR },
+        ...{ status, pcs, gwt, nwt: gwt - 1 },
+      });
+    await reset(['V1', 'V4']);
+    // C1 still out; C2 returned this year; C3 returned last year; C4 sold this year.
+    for (const l of [
+      old('C1', 'N', 2, 7),
+      old('C2', 'Y', 3, 8),
+      old('C3', 'Y', 4, 9),
+      old('C4', 'Y', 5, 6),
+    ])
+      await insertLine(TENANT, l);
+    await exec(
+      `UPDATE "APR_DETL" SET "OLD_SRNO"="SR_NO" WHERE tenant_id=$1 AND "VCH_NO" LIKE 'C%'`,
+      TENANT,
+    );
+    const closing = (table: string, book: string, year: string, date: string, vch: string) =>
+      exec(
+        `INSERT INTO "${table}"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","BOOK_NAME",
+           "ISU_YRCD","ISU_DBCD","ISU_NO","ISU_SRNO") VALUES($1,'01','01',$2,$3,'R1',1,$4::date,$5,$6,$7,$8,1)`,
+        ...[TENANT, year, RETURN_BOOK, date, book, OLD_YEAR, BOOK, vch],
+      );
+    try {
+      await closing('APR_DETL', 'APR RTN', YEAR, D11, 'C2');
+      await closing('APR_DETL', 'APR RTN', OLD_YEAR, OLD_DATE, 'C3');
+      await closing('SL_DETL', 'SALES', YEAR, D11, 'C4');
+      const issue = await report('mode=issue');
+      expect(vchs(issue)).toEqual(['C1', 'C2', 'C4', 'V1']);
+      // V1 has 1 + 2 pieces and 10.5 + 20 g; the carried lines add 2 + 3 + 5 pieces and 7 + 8 + 6 g.
+      expect(totalsOf(issue).pcs).toBe(13);
+      expect(totalsOf(issue).grossWt).toBe(51.5);
+      const inout = await report('mode=inout');
+      expect(vchs(inout)).toEqual(['C1', 'C2', 'C4', 'V1']);
+      // Issued 13, back or sold 3 + 5, so 5 are out.
+      expect(totalsOf(inout)).toMatchObject({ outPcs: 13, inPcs: 8, pendingPcs: 5 });
+      expect(vchs(await report('mode=pending'))).toEqual(['C1', 'V1']);
+    } finally {
+      await exec(`DELETE FROM "SL_DETL" WHERE tenant_id=$1`, TENANT);
     }
   });
 
