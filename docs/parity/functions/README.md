@@ -85,12 +85,12 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 43 | Report | Order Report | :4001 | `RP_ALL.cs` | [order-report.md](order-report.md) |
 | 44 | Report | Cash Bank | :4005 | `RP_CASH_BANK` | [cash-bank.md](cash-bank.md) |
 | 45 | Report | Gst Report | :4020 | `RP_GST` | [gst-report.md](gst-report.md) |
-| 46 | Report | HuId Report | :4059 | - | not yet: report |
+| 46 | Report | HuId Report | :4059 | `RP_HUID.cs` | [huid-report.md](huid-report.md) |
 | 47 | ExtraTran | Approval Isu | :4474 | `TR_APR_ISU` | [approval-isu.md](approval-isu.md) |
 | 48 | ExtraTran | Approval Rtn | :4478 | `TR_APR_ISU` | [approval-rtn.md](approval-rtn.md) |
 | 49 | ExtraTran | Fine Jv Entry | :4486 | `TR_CONTRA` | [fine-jv-entry.md](fine-jv-entry.md) |
 
-40 menus have a ledger; 9 do not (8 plain masters, 1 reports).
+41 menus have a ledger; 8 do not (8 plain masters, 0 reports).
 
 ## Totals
 
@@ -120,6 +120,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Data Refresh](data-refresh.md) | 12 | 14 | 15 | 3 | 0 | 2 | 46 |
 | [Fine Jv Entry](fine-jv-entry.md) | 57 | 13 | 11 | 4 | 0 | 7 | 92 |
 | [Gst Report](gst-report.md) | 32 | 5 | 1 | 1 | 1 | 1 | 41 |
+| [HuId Report](huid-report.md) | 25 | 1 | 6 | 0 | 0 | 0 | 32 |
 | [Item Opening](item-opening.md) | 31 | 7 | 1 | 0 | 0 | 2 | 41 |
 | [Ledger Report](ledger-report.md) | 51 | 3 | 12 | 5 | 0 | 0 | 71 |
 | [Only Tag Entry](only-tag-entry.md) | 8 | 1 | 2 | 4 | 0 | 1 | 16 |
@@ -142,6 +143,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2462 | 380 | 527 | 322 | 11 | 344 | 4046 |
+| **Total** | 2487 | 381 | 533 | 322 | 11 | 344 | 4078 |
 
 <!-- totals:end -->
