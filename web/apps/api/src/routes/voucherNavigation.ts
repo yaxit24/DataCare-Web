@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
 import { neighbourVoucher, recentVouchers } from '../modules/vouchers/list.js';
+import { voucherHelp } from '../modules/vouchers/voucherHelp.js';
 import { formsForMainBook } from '../modules/vouchers/bookForms.js';
 import {
   authorizeForm,
@@ -71,6 +72,8 @@ export function registerVoucherNavigationRoutes(
     const qy = (req.query as Record<string, string | undefined>) || {};
     const book = String(qy.book ?? '');
     if (!(await mayList(req, reply, book))) return reply;
+    // `help` names a form's own F1 list (BtnF1_Click): the whole book in number order, with that form's columns.
+    if (qy.help) return voucherHelp(prisma, listScope(req), String(qy.help), book);
     return recentVouchers(
       prisma,
       listScope(req),

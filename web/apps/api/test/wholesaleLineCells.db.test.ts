@@ -534,6 +534,33 @@ const DAY = `${startYear}-06-15`;
     expect(await stock(`upTo=${DAY}&tagged=1`)).toEqual({ pcs: 8, grossWt: 81.5, netWt: 79.5 });
   });
 
+  it('WHS-039, 040: a row shows the remark of its tag and its picture (:10728-10734, :14077-14169)', async () => {
+    await tag('PIC0001', { ITM_REMARK: 'OLD POLISH' }, []);
+    const [saved] = await query(
+      `SELECT "VCH_SRNO"::float8 AS no FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+      'PIC0001',
+    );
+    const label = `/wholesale-sales/entry-helps?stockOf=NONE&upTo=${DAY}&tagged=1`;
+    expect((await call('GET', `${label}&tagNo=PIC0001&vchSrno=${saved.no}`)).body).toEqual({
+      stock: null,
+      tagRemark: 'OLD POLISH',
+    });
+    expect((await call('GET', label)).body).toEqual({ stock: null });
+    const picture = async (form: string, serial = saved.no) =>
+      (await call('GET', `/${form}/entry-helps?pictureOf=PIC0001&vchSrno=${serial}`)).body;
+    expect(await picture('wholesale-sales')).toEqual({ picture: null });
+    await exec(
+      `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE","IMAGE_TYPE","MIME_TYPE",
+         "IMAGE_SIZE","IMAGE_BYTES") VALUES ($1,'01','01','TAG','PIC0001',$2::bigint,'T','image/png',3,decode('010203','hex'))`,
+      tenantId,
+      saved.no,
+    );
+    for (const form of ['wholesale-sales', 'sales-returns'])
+      expect(await picture(form)).toEqual({ picture: 'data:image/png;base64,AQID' });
+    // Another serial of the number is another tag.
+    expect(await picture('wholesale-sales', saved.no + 1)).toEqual({ picture: null });
+  });
+
   it("WHS-014, 059, 076: a silver company opens on Silver, and item and tag helps list the voucher's type", async () => {
     const helps = async () => (await call('GET', '/wholesale-sales/entry-helps')).body;
     expect((await helps()).itemType).toBe('G');

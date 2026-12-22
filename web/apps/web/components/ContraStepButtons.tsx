@@ -17,11 +17,14 @@ import type { RefObject } from 'react';
 export function ContraStepButtons({
   numberBox,
   disabled = false,
+  list = false,
 }: {
   numberBox: RefObject<HTMLInputElement | null>;
   disabled?: boolean;
+  /** The forms' third button, "F1" (BtnF1, e.g. TR_PURC.cs:4421-4428): the voucher help, as F1 in the box. */
+  list?: boolean;
 }) {
-  const press = (key: 'ArrowUp' | 'ArrowDown') => {
+  const press = (key: 'ArrowUp' | 'ArrowDown' | 'F1') => {
     const box = numberBox.current;
     if (!box) return;
     box.focus();
@@ -52,6 +55,19 @@ export function ContraStepButtons({
       >
         &gt;
       </button>
+      {list && (
+        <button
+          type="button"
+          className="ghost"
+          title="Voucher list (F1 in Vch No)"
+          tabIndex={-1}
+          disabled={disabled}
+          onClick={() => press('F1')}
+          style={arrow}
+        >
+          F1
+        </button>
+      )}
     </>
   );
 }

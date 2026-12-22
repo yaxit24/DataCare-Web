@@ -1,3 +1,4 @@
+import { checkVoucherHelp, pickVoucher } from './voucherHelpShared.mjs';
 import { salesScreen } from './salesInvoice.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -1776,6 +1777,20 @@ export const purchaseInvoice = {
         const bytes = await response.body();
         const text = bytes.toString('utf8');
         assert.equal((text.match(/class="page"/g) ?? []).length, 2, 'one page per ticked copy');
+        // PUR-278: Print on a reopened bill asks for the copies as well (TR_PURC.cs:13550-13554).
+        await openPurchase(page);
+        await loadVoucher(page, vchNo);
+        await page.getByRole('button', { name: 'Print', exact: true }).first().click();
+        await menu.getByLabel('Original').uncheck();
+        await menu.getByLabel('Duplicate').check();
+        const [again] = await Promise.all([
+          page
+            .context()
+            .waitForEvent('request', (r) => /\/api\/purchases\/invoice\?/.test(r.url())),
+          menu.getByRole('button', { name: 'Print', exact: true }).click(),
+        ]);
+        const reopened = new URL(again.url()).searchParams;
+        assert.deepEqual([reopened.get('vchNo'), reopened.get('copies')], [vchNo, 'D']);
         return {
           observation: `voucher ${vchNo}: copies=${url.searchParams.get('copies')}, ${bytes.length} bytes`,
           expected: 'Original and Duplicate in one document',
@@ -2099,13 +2114,33 @@ export const purchaseInvoice = {
           () => document.activeElement?.getAttribute('aria-label') === 'Date',
         );
         seen.push('Enter: focus on the date');
-        // F1 opens the voucher list on its newest voucher; Down moves to the next row and Enter opens it.
+        // F1 opens MS_HELP over the book's bills, the newest current (BtnF1_Click, TR_PURC.cs:13786-13814).
         await box.focus();
         await page.keyboard.press('F1');
-        await page.waitForFunction(() => document.activeElement?.hasAttribute('data-voucher-load'));
-        await page.keyboard.press('ArrowDown');
-        await page.keyboard.press('Enter');
+        await checkVoucherHelp(page, {
+          heads: [
+            'VchNo',
+            'VchDate',
+            'PartyName',
+            'RefNo',
+            'VchDesc',
+            'User',
+            'NetWt',
+            'Fine',
+            'TotAmt',
+          ],
+          newest: second,
+          pick: first,
+        });
         await expectLoaded(first, 'F1 list');
+        // The "<", ">" and "F1" buttons do the same (BtnFirst, BtnLast, BtnF1; TR_PURC.cs:14059-14117).
+        await page.getByRole('button', { name: 'Next voucher', exact: true }).click();
+        await expectLoaded(second, '>');
+        await page.getByRole('button', { name: 'Previous voucher', exact: true }).click();
+        await expectLoaded(first, '<');
+        await page.getByRole('button', { name: 'F1', exact: true }).click();
+        await pickVoucher(page, second);
+        await expectLoaded(second, 'F1 button');
         return {
           observation: seen.join('; '),
           expected: [
@@ -2117,6 +2152,9 @@ export const purchaseInvoice = {
             `Enter: #${first}`,
             'Enter: focus on the date',
             `F1 list: #${first}`,
+            `>: #${second}`,
+            `<: #${first}`,
+            `F1 button: #${second}`,
           ].join('; '),
         };
       },

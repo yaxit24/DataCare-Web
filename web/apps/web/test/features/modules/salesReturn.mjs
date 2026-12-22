@@ -1,3 +1,5 @@
+import { checkPicture, withTagPicture } from './rowPictureCases.mjs';
+import { checkVoucherHelp } from './voucherHelpShared.mjs';
 import assert from 'node:assert/strict';
 import { rollbackMatrix } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -1337,6 +1339,12 @@ export const salesReturn = {
         );
         for (const label of ['ItCode', 'Pcs'])
           assert.equal(await given(page, label).evaluate((el) => el.readOnly), true, label);
+        // SRT-030: the picture of the row's tag and its zoom (:15276-15345, :16671-16698).
+        await withTagPicture(ctx, tag.tag, async () => {
+          await given(page, 'TagNo').fill('');
+          await pickTag(0);
+          await checkPicture(page, 'sale-return-row-picture', tag.tag);
+        });
         const net = Number(await given(page, 'NetWt').inputValue());
         await given(page, 'ItAmt').fill('60000');
         const rate = await given(page, 'ItRate').inputValue();
@@ -2313,7 +2321,7 @@ export const salesReturn = {
       'keyboard.vch-no-keys',
       'T17',
       'read-only',
-      'U14: tVchNo_KeyDown (TR_SALE_RTN.cs:15485-15510): Down steps to the previous saved return (BtnFirst_Click :15546), Up to the next (BtnLast_Click :15575), F1 opens the voucher list (BtnF1_Click :15297)',
+      'U14: tVchNo_KeyDown (TR_SALE_RTN.cs:15485-15510): Down steps to the previous saved return (BtnFirst_Click :15546), Up to the next (BtnLast_Click :15575), F1 opens MS_HELP over the returns of the book (BtnF1_Click :15172-15190)',
       async (ctx) => {
         const { page } = await ctx.session();
         const first = await createReturn(ctx, page);
@@ -2330,18 +2338,21 @@ export const salesReturn = {
         await box.press('ArrowUp');
         await editing(second);
         await box.press('F1');
-        await page
-          .locator('button[data-voucher-load]')
-          .first()
-          .waitFor({ state: 'visible', timeout: 10_000 });
-        await page.waitForFunction(
-          () => document.activeElement?.hasAttribute('data-voucher-load') === true,
-          null,
-          { timeout: 5000 },
+        await checkVoucherHelp(page, {
+          heads: ['VchNo', 'VchDate', 'PartyName', 'VchDesc', 'User'],
+          newest: second,
+          pick: first,
+        });
+        await editing(first);
+        // SRT-006: the saved time of the opened return beside its date (mTime, :9886-9893).
+        const [{ clock }] = await ctx.rows(
+          `SELECT to_char("VCH_TIME",'HH24:MI:SS') clock FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          first,
         );
+        await page.getByTestId('sale-return-time').filter({ hasText: clock }).waitFor();
         return {
-          observation: `Down opened ${second} then ${first}; Up opened ${second}; F1 opened the list`,
-          expected: { down: [second, first], up: second, f1: 'voucher list' },
+          observation: `Down opened ${second} then ${first}; Up opened ${second}; F1 opened the help and ${first} from it`,
+          expected: { down: [second, first], up: second, f1: first },
         };
       },
     ),

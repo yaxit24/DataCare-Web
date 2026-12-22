@@ -1,3 +1,4 @@
+import { newAccountCase } from './formHelpCases.mjs';
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
@@ -1440,5 +1441,6 @@ export const sharedLookup = {
         }
       },
     ),
+    newAccountCase(C),
   ],
 };

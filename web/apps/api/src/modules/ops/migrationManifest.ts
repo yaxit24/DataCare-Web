@@ -373,4 +373,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261222140000_purchase_tag_rate_type',
     checksum: '186482179a634ae2db01ad44c8f8b56e83404f8b013cc085b00ef9187039d0bf',
   },
+  {
+    // V16-04: 00050 CASH PURCHASE A/C, the party the desktop knows by its code (TR_PURC.cs:15087-15090, MS_YEAR.cs:1560).
+    name: '20261222150000_cash_purchase_account',
+    checksum: '6122fafc3ffbce099ea66dcace49c0f52dfd59c52251248bd849192924c434b0',
+  },
 ];

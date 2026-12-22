@@ -299,6 +299,8 @@ async function companyIsUaeTx(
   return rows[0]?.sname === 'UAE';
 }
 
+type ColumnSetup = Record<string, { caption: string; shown: boolean }>;
+
 /** `GET /purchases/entry-helps` and `GET /purchase-returns/entry-helps`: the three helps in one read transaction. */
 export function purchaseEntryHelps(
   prisma: any,
@@ -311,26 +313,33 @@ export function purchaseEntryHelps(
   /** The Rate UnFix box shows only for a UAE company (TR_PURC_HM.cs:3703 Visible = false, :6941-6944 Visible = true). */
   rateUnfixOffered: boolean;
   /** Column Setup of the Purchase item grid, COL_MAST BOOK_NAME 'PURC_AC' (TR_PURC.cs:6266-6290), by upper-cased name. */
-  columns: Record<string, { caption: string; shown: boolean }>;
+  columns: ColumnSetup;
+  /** The same of the tag grid and its stone grid, 'TAG_DETL' and 'TAG_IDTL' (TR_PURC.cs:7691-7700, :8618-8630). */
+  tagColumns: ColumnSetup;
+  tagStoneColumns: ColumnSetup;
 }> {
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => ({
     employee: await employeeForUserTx(tx, scope, user),
     narrations: await purchaseNarrationsTx(tx, scope),
     taxes: await purchaseTaxCodesTx(tx, scope),
     rateUnfixOffered: await companyIsUaeTx(tx, scope),
-    columns: await purchaseColumnSetupTx(tx, scope),
+    columns: await purchaseColumnSetupTx(tx, scope, 'PURC_AC'),
+    tagColumns: await purchaseColumnSetupTx(tx, scope, 'TAG_DETL'),
+    tagStoneColumns: await purchaseColumnSetupTx(tx, scope, 'TAG_IDTL'),
   }));
 }
 
 async function purchaseColumnSetupTx(
   tx: any,
   scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
-): Promise<Record<string, { caption: string; shown: boolean }>> {
+  book: 'PURC_AC' | 'TAG_DETL' | 'TAG_IDTL',
+): Promise<ColumnSetup> {
   const rows: Array<{ name: unknown; caption: unknown; shown: unknown }> = await tx.$queryRawUnsafe(
     `SELECT "COL_NAME" name,"COL_NEW_NAME" caption,"YES_NO" shown FROM "COL_MAST"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND upper(btrim("BOOK_NAME"))='PURC_AC'`,
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND upper(btrim("BOOK_NAME"))=$3`,
     scope.tenantId,
     scope.coCode,
+    book,
   );
   return Object.fromEntries(
     rows.map((r) => [
