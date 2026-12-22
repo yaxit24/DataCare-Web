@@ -1307,9 +1307,9 @@ export const sharedLookup = {
         );
         assert(n > 0, 'the company has bank accounts');
         await helpCount(page, n);
-        const titles = (await help.getByRole('columnheader').allTextContents()).map((h) =>
-          h.replace(/[^A-Za-z]/g, ''),
-        );
+        const titles = (
+          await page.getByRole('dialog').getByRole('columnheader').allTextContents()
+        ).map((h) => h.replace(/[^A-Za-z]/g, ''));
         assert.deepEqual(titles, ['AcName', 'AcCode']);
         return { observation: `${n} accounts: ${titles.join(',')}`, expected: { rows: n } };
       },

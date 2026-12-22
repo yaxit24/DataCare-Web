@@ -333,6 +333,8 @@ export async function exerciseWholesaleRateCut(page, { checkpoint, owner, tenant
   await checkpoint('wholesale-sale-saved', page);
 
   // ---- edit: drop the second tag; it returns to stock --------------------------------------------
+  // Removing a filled row asks first (TR_WH_SALE.cs:10161-10275).
+  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Remove Issue line 2', exact: true }).click();
   await text(page, 'wholesale-sale-tot-fine-dr', '11.931');
   await page.getByRole('button', { name: 'Update', exact: true }).click();
