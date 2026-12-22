@@ -121,8 +121,8 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Only Tag Entry](only-tag-entry.md) | 8 | 1 | 2 | 4 | 0 | 1 | 16 |
 | [Order Cancel](order-cancel.md) | 40 | 4 | 13 | 5 | 0 | 4 | 66 |
 | [Party Opening](party-opening.md) | 34 | 6 | 9 | 1 | 0 | 1 | 51 |
-| [Purchase Rtn](purchase-return.md) | 192 | 15 | 1 | 1 | 1 | 49 | 259 |
-| [Purchase](purchase.md) | 104 | 27 | 51 | 60 | 2 | 46 | 290 |
+| [Purchase Rtn](purchase-return.md) | 192 | 16 | 1 | 1 | 0 | 49 | 259 |
+| [Purchase](purchase.md) | 105 | 28 | 51 | 60 | 0 | 46 | 290 |
 | [Sales Order](sales-order.md) | 142 | 14 | 53 | 31 | 1 | 33 | 274 |
 | [Sales Return](sales-return.md) | 201 | 32 | 6 | 7 | 2 | 33 | 281 |
 | [Sales](sales.md) | 271 | 27 | 84 | 66 | 2 | 50 | 500 |
@@ -133,6 +133,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2192 | 370 | 415 | 302 | 10 | 341 | 3630 |
+| **Total** | 2193 | 372 | 415 | 302 | 7 | 341 | 3630 |
 
 <!-- totals:end -->

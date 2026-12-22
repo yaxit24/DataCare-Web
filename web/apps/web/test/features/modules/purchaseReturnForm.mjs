@@ -224,6 +224,45 @@ export const purchaseReturnFormCases = (C, setup) => {
       },
     ),
     C(
+      'form.purc-bill-import-two-lines',
+      'T04',
+      'mutation',
+      'PRT-104, WIN2 D4 (web change): the desktop calculates only the current row (TR_KR_ISU.cs:6900, :3850-3913), so its later imported lines save NET_AMT 0; the web saves and totals every line',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const { openReturn, purchaseOne, save, header, LINE_W, PURCHASE_BOOK } = S();
+        const purchase = await purchaseOne(page, LINE_W);
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "PR_DETL" SELECT (jsonb_populate_record(d, jsonb_build_object('SR_NO', 2, 'row_id', nextval(pg_get_serial_sequence('"PR_DETL"','row_id'))))).*
+             FROM "PR_DETL" d WHERE tenant_id=$1 AND "CO_BOOK"='${PURCHASE_BOOK}' AND "VCH_NO"=$2 AND "SR_NO"=1`,
+          ctx.tenantId,
+          purchase,
+        );
+        await wide(page);
+        await openReturn(page);
+        await box(page, 'Original purchase voucher').fill(purchase);
+        await box(page, 'Original purchase voucher').press('Enter');
+        await page.waitForFunction(
+          () => document.querySelector('input[aria-label="NetWt line 2"]')?.value === '5.000',
+        );
+        const vchNo = await savedNo(await save(page));
+        const saved = await stored(ctx, vchNo);
+        const [h] = await header(ctx, vchNo);
+        // Each line: fine 5 x 80 % = 4 x 1,500 = 6,000, labour 5 x 40 = 200.
+        assert.deepEqual(
+          saved.map((line) => line.net),
+          [6200, 6200],
+        );
+        assert.equal(h.net, 12400);
+        return {
+          observation: `purchase ${purchase} with two lines: return ${vchNo} saved 6,200 and 6,200, net 12,400`,
+          expected: [6200, 6200, 12400],
+          database: { lines: saved, header: h },
+          downstream: { voucher: vchNo },
+        };
+      },
+    ),
+    C(
       'form.totals',
       'T05',
       'mutation',

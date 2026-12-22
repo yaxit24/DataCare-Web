@@ -755,6 +755,9 @@ double-clicked (`:4663-4666`), stays out of the web.
   `TR_KR_ISU.cs:3850-4075`), and the save stores the cells as they stand. The desktop also works a typed ItAmt or NetAmt
   back when the cursor only walks through the cell; the web does it when the cell is typed, so walking a row never moves
   a rounded rate.
+- **Import of several lines (PRT-104).** The desktop calculates only the current grid row for each line it copies
+  (`TR_KR_ISU.cs:6900`, `:3850-3913`), so every line after the first saves NET_AMT 0 and the voucher total is too low
+  (measured, WIN2 D4). Not copied: every imported line has its NetAmt and counts in the total.
 - **Rate type of a tag.** The desktop's tag carries its item's rate type (`TR_PURC.cs:10208`, `:13010`) and the return
   prices by it (`TR_KR_ISU.cs:3462`). A tag of a web purchase holds the marker P or A of that writer instead, so for those
   two letters the return takes the item's rate type.
@@ -2030,10 +2033,11 @@ for the same content in a web layout. What the web does and where it differs:
   prints one document per ticked Print Menu copy (`copies=OD`). Differences, all recorded:
   - The plain file always reads ORIGINAL, as the desktop's `@InVoiceTipe` formula does; the Gst file ledger balances
     are not printed (`@OsPrint = 'N'`), as on the desktop.
-  - Closing balance: in PRINT mode `BtnPrint_Click` overwrites the `Cr[1]` slot that held `ClAmt = ...` with
-    `InVoiceType = ...` (`TR_PURC.cs:14084-14104`), which on the Crystal control would leave `@ClAmt` at its default 0. This is a likely desktop defect, unverified without Crystal; the web prints the real closing balance.
-  - Balances print as an absolute value with Cr/Dr; the desktop passes signed numbers and the Crystal number format is
-    not in the extraction, so "-500.00 Dr" on the desktop is unproven. Silver prints with 3 decimals (the desktop
+  - Closing balance (PUR-284): in PRINT mode the desktop overwrites the `Cr[1]` slot that held `ClAmt = ...` with
+    `InVoiceType = ...` (`TR_PURC.cs:13613`, `:13658`), so a bill sent straight to the printer shows 0.00 (measured, WIN2
+    D4). Not copied: the web prints the real closing balance.
+  - Balances print as the desktop passes them (PUR-285, WIN2 D4): the signed Sum(CR - DR), then Cr above zero and Dr
+    otherwise, as "-500.00 Dr" (`DC_Main.cs:1451-1466`). The number format of the Crystal field was not seen. Silver prints with 3 decimals (the desktop
     formats 0.00 unless `MsSilverWt3Digit = Y`). `MsAcBal`'s DATA_TYPE filter is not applied (a Lite company is 'C').
   - The item name falls back to the item code and the HSN to the group's HSN; the file prints ITEM_MAST.IT_NAME and
     ITEM_MAST.HSN_CODE only.

@@ -9,7 +9,6 @@ import {
   saleBillFooter,
   wt,
 } from '../documents/docChrome.js';
-import { balanceText } from '../documents/saleSettlement.js';
 import { crystalToWords } from '../sales/orderCancelPrint.js';
 import {
   documentCompanyTx,
@@ -50,7 +49,7 @@ import {
  *   caption always reads "ORIGINAL", whatever copy is printed.
  *
  * Web additions (desktop-adaptations.md): the item name falls back to the item code and the HSN to the group's HSN;
- * balances print as an absolute value with Cr / Dr; silver prints with 3 decimals.
+ * silver prints with 3 decimals.
  */
 export type PurchasePrintFile = 'PurcBillA4Gst' | 'PurcBillA4';
 
@@ -248,7 +247,10 @@ export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string }
   });
 }
 
-const goldText = (v: number): string => `${wt(Math.abs(num(v)))} ${num(v) > 0 ? 'Cr' : 'Dr'}`;
+// PurcBillA4 places the signed Sum(CR - DR) and, in a field of its own, Cr above zero and Dr otherwise (@OpAmtCrDr;
+// DC_Main.cs:1451-1466): -500.00 Dr.
+const amountText = (v: number): string => `${money(v)} ${num(v) > 0 ? 'Cr' : 'Dr'}`;
+const goldText = (v: number): string => `${wt(v)} ${num(v) > 0 ? 'Cr' : 'Dr'}`;
 
 /** PurcBillA4: the plain bill with Touch%, West% and Fine Wt. */
 export function purchasePlainBillHtml(d: PurchasePrintData): string {
@@ -295,8 +297,8 @@ export function purchasePlainBillHtml(d: PurchasePrintData): string {
     `<div class="lower"><div style="flex:1">` +
     `<div><b>Rupees :</b> ${num(h.TOT_AMT) !== 0 ? esc(crystalToWords(num(h.TOT_AMT))) : ''}</div>` +
     `<div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div>` +
-    `<div><b>Opning Bal :</b> ${esc(balanceText(b.opAmt))} &nbsp; <b>Opning Gold :</b> ${esc(goldText(b.opGold))} &nbsp; <b>Silver Bal :</b> ${esc(goldText(b.opSilver))}</div>` +
-    `<div><b>Closing Bal :</b> ${esc(balanceText(b.clAmt))} &nbsp; <b>Closing Gold :</b> ${esc(goldText(b.clGold))} &nbsp; <b>Silver Bal :</b> ${esc(goldText(b.clSilver))}</div>` +
+    `<div><b>Opning Bal :</b> ${esc(amountText(b.opAmt))} &nbsp; <b>Opning Gold :</b> ${esc(goldText(b.opGold))} &nbsp; <b>Silver Bal :</b> ${esc(goldText(b.opSilver))}</div>` +
+    `<div><b>Closing Bal :</b> ${esc(amountText(b.clAmt))} &nbsp; <b>Closing Gold :</b> ${esc(goldText(b.clGold))} &nbsp; <b>Silver Bal :</b> ${esc(goldText(b.clSilver))}</div>` +
     `</div><div class="tot"><table>` +
     `<tr><td>Total Amount :</td><td class="r">${money(h.TOT_AMT)}</td></tr>` +
     `<tr><td>Receive Amt :</td><td class="r">${money(received)}</td></tr>` +
