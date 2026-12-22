@@ -41,6 +41,29 @@ export function approvalTagRate(input: {
   return { fill: true, rate: roundHalfEven(rate / 10, 2) };
 }
 
+/**
+ * The party's own stone rates (`AcOthRate`, TR_APR_ISU.cs:7449-7461: `Select AC_IT_CODE,AC_RATE From TOUCH_MAST` of the
+ * company and party), by stone item. An issue prices the stones of a picked tag with them (:5172-5194); the first row of
+ * an item counts (`DvAcRate[0]`), a rate of 0 included.
+ */
+async function partyStoneRatesTx(
+  tx: any,
+  scope: Scope,
+  partyAc: string,
+): Promise<Record<string, number>> {
+  if (!partyAc) return {};
+  const rows: Row[] = await tx.$queryRawUnsafe(
+    `SELECT DISTINCT ON (btrim("AC_IT_CODE"::text)) btrim("AC_IT_CODE"::text) it,coalesce("AC_RATE",0)::float8 rate
+       FROM "TOUCH_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"::text=$3
+        AND btrim(coalesce("AC_IT_CODE"::text,''))<>''
+      ORDER BY btrim("AC_IT_CODE"::text),"LC_CODE"`,
+    scope.tenantId,
+    scope.coCode,
+    partyAc,
+  );
+  return Object.fromEntries(rows.map((row) => [text(row.it), num(row.rate)]));
+}
+
 type Scope = { tenantId: string; coCode: string; lcCode: string };
 type Row = Record<string, unknown>;
 const text = (value: unknown): string => String(value ?? '').trim();
@@ -50,8 +73,15 @@ const num = (value: unknown): number => Number(value ?? 0) || 0;
 export async function readApprovalTagRate(
   prisma: any,
   scope: Scope,
-  query: { tagNo: string; vchSrno?: string; vchDate: string; rateType?: string; rowMrp?: string },
-): Promise<{ fill: boolean; rate: number | null }> {
+  query: {
+    tagNo: string;
+    vchSrno?: string;
+    vchDate: string;
+    rateType?: string;
+    rowMrp?: string;
+    partyAc?: string;
+  },
+): Promise<{ fill: boolean; rate: number | null; stoneRates?: Record<string, number> }> {
   const tagNo = text(query.tagNo).toUpperCase();
   if (!tagNo) throw new TourValidationError('tagNo is required');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text(query.vchDate)))
@@ -63,6 +93,8 @@ export async function readApprovalTagRate(
   const vchDate = toIsoDate(query.vchDate);
   const today = businessToday();
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const stoneRates = await partyStoneRatesTx(tx, scope, text(query.partyAc));
+    const own = Object.keys(stoneRates).length ? { stoneRates } : {};
     const tags: Row[] = await tx.$queryRawUnsafe(
       `SELECT coalesce(a."ITM_MRP",0)::float8 mrp,i."GR_CODE" gr
          FROM "BAR_DETL" a
@@ -79,7 +111,7 @@ export async function readApprovalTagRate(
       serial,
     );
     const tag = tags[0];
-    if (!tag) return { fill: false, rate: null };
+    if (!tag) return { fill: false, rate: null, ...own };
     const company: Row[] = await tx.$queryRawUnsafe(
       `SELECT "WORK_TYPE" AS v FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
       scope.tenantId,
@@ -100,7 +132,7 @@ export async function readApprovalTagRate(
       const row = rates.find((r) => text(r.d) === day && text(r.gr) === group);
       return row ? num(row.rate) : undefined;
     };
-    return approvalTagRate({
+    const answer = approvalTagRate({
       rowRateType: text(query.rateType),
       tagMrp: num(tag.mrp),
       rowMrp,
@@ -109,5 +141,6 @@ export async function readApprovalTagRate(
       voucherDateRate: rateOn(vchDate),
       rateViewRate: rateOn(today),
     });
+    return { ...answer, ...own };
   });
 }

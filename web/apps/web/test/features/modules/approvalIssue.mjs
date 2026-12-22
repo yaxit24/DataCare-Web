@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
+import { issueFormCases } from './approvalFormKeys.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import {
@@ -67,17 +68,24 @@ export const approvalIssue = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/app/(app)/txn/tour/page.tsx',
+    'web/apps/web/components/ApprovalVoucherForm.tsx',
+    'web/apps/web/components/ApprovalGrid.tsx',
+    'web/apps/web/lib/approvalStones.ts',
+    'web/apps/web/lib/approvalGridColumns.ts',
     'web/apps/api/src/modules/tour/approvalVoucher.ts',
+    'web/apps/api/src/modules/tour/approvalEntry.ts',
     'web/apps/api/src/modules/tour/approvalRows.ts',
     'web/apps/api/src/modules/tour/approvalTypes.ts',
     'web/apps/api/src/modules/tour/approvalBill.ts',
     'web/apps/api/src/modules/tour/approvalTagRate.ts',
     'web/apps/api/src/routes/approval.ts',
     'web/apps/web/test/features/modules/approvalIssue.mjs',
+    'web/apps/web/test/features/modules/approvalFormKeys.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; cases seed live BAR_DETL tags' },
   cases: [
+    ...issueFormCases(C),
     blankEnterHelpCase(C, {
       source: 'TR_APR_ISU.cs:7355, :7467',
       boxes: [
@@ -159,16 +167,16 @@ export const approvalIssue = {
         await fillIssue(page, tag.tag, 'amount rounding');
         await page.getByTestId('approval-issue-grid-mode').click();
         const itemGrid = page.locator('table.grid').first();
-        await itemGrid.getByLabel('ItAmt row 1', { exact: true }).fill('100.04');
-        await itemGrid.getByLabel('LbrAmt row 1', { exact: true }).fill('20.05');
-        await itemGrid.getByLabel('OthAmt row 1', { exact: true }).fill('0.02');
-        await itemGrid.getByLabel('LDisc% row 1', { exact: true }).fill('10');
+        await itemGrid.getByLabel('ItAmt line 1', { exact: true }).fill('100.04');
+        await itemGrid.getByLabel('LbrAmt line 1', { exact: true }).fill('20.05');
+        await itemGrid.getByLabel('OthAmt line 1', { exact: true }).fill('0.02');
+        await itemGrid.getByLabel('LDisc% line 1', { exact: true }).fill('10');
         assert.equal(
-          await itemGrid.getByLabel('LDiscAmt row 1', { exact: true }).inputValue(),
+          await itemGrid.getByLabel('LDiscAmt line 1', { exact: true }).inputValue(),
           '2.01',
         );
         assert.equal(
-          await itemGrid.getByLabel('NetAmt row 1', { exact: true }).inputValue(),
+          await itemGrid.getByLabel('NetAmt line 1', { exact: true }).inputValue(),
           '118.1',
         );
         const response = await saveApproval(page);
@@ -202,7 +210,7 @@ export const approvalIssue = {
           await fillIssue(page, tag, 'rate master');
           await waitForTagRate(page, '7042');
           const itemGrid = page.locator('table.grid').first();
-          const cell = (name) => itemGrid.getByLabel(`${name} row 1`, { exact: true });
+          const cell = (name) => itemGrid.getByLabel(`${name} line 1`, { exact: true });
           const shown = {
             rate: await cell('ItRate').inputValue(),
             amount: await cell('ItAmt').inputValue(),
@@ -382,6 +390,93 @@ export const approvalIssue = {
           expected: 'BAR fields and APR_IDTL persisted',
           database: { stones },
           downstream: await tagState(ctx, tag.tag),
+        };
+      },
+    ),
+    C(
+      'stones.work-the-row',
+      'T03',
+      'mutation',
+      'TR_APR_ISU.cs:2902-2988: leaving a stone cell works ConWt = Weight x Con%, ItAmt = Rate x Weight, NetAmt = ItAmt + LbrAmt; the row takes LsWt = sum of ConWt, NetWt = GrWt - LsWt, Fine and OthAmt = sum of NetAmt. :6324-6377 saves APR_IDTL and DM_DATA with -. Here .3 x 2 = .6; 5000 x .3 = 1500; 1500 + 25 = 1525; 10.5 - .6 = 9.9.',
+      async (ctx) => {
+        const tag = await seedApprovalTag(ctx, 'AIW');
+        await seedApprovalStone(ctx, tag);
+        const { page } = await openApproval(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await fillIssue(page, tag.tag, 'stone work');
+        await label(page, 'Pcs line 1').focus();
+        const weight = label(page, 'Weight row 1');
+        await weight.fill('0.3');
+        await weight.press('Tab');
+        const read = async (name) => Number(await label(page, name).inputValue());
+        const wait = async (name, want) => {
+          for (let i = 0; i < 50 && (await read(name)) !== want; i++)
+            await page.waitForTimeout(100);
+          assert.equal(await read(name), want, name);
+        };
+        await wait('ItAmt row 1', 1500);
+        await wait('NetAmt row 1', 1525);
+        await wait('LsWt line 1', 0.6);
+        await wait('NetWt line 1', 9.9);
+        await wait('OthAmt line 1', 1525);
+        // (Net + GhtWt) x (Touch + West%) / 100 (:4008-4067): (9.9 + .25) x (91.6 + 2) / 100 = 9.5004.
+        await wait('Fine line 1', 9.5);
+        await ctx.shot(page, 'stones-worked');
+        const response = await saveApproval(page);
+        assert.equal(response.status(), 201, await response.text());
+        const { voucherNo } = await response.json();
+        const rows = await ctx.rows(
+          `SELECT "ITM_OTH_WT"::float8 less,"ITM_NWT"::float8 net,"ITM_FINE"::float8 fine,"OTH_AMT"::float8 other
+             FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='TUR' AND "VCH_NO"=$2`,
+          voucherNo,
+        );
+        assert.deepEqual(rows, [{ less: 0.6, net: 9.9, fine: 9.5, other: 1525 }]);
+        const stones = await ctx.rows(
+          `SELECT "IT_GWT"::float8 weight,"IT_CON_WT"::float8 con,"IT_AMT"::float8 amount,"IT_NET_AMT"::float8 net
+             FROM "APR_IDTL" WHERE tenant_id=$1 AND "CO_BOOK"='TUR' AND "VCH_NO"=$2`,
+          voucherNo,
+        );
+        assert.deepEqual(stones, [{ weight: 0.3, con: 0.6, amount: 1500, net: 1525 }]);
+        const diamond = await ctx.rows(
+          `SELECT "DM_SIGN" sign,"DM_WT"::float8 weight FROM "DM_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='TUR' AND "VCH_NO"=$2`,
+          voucherNo,
+        );
+        assert.deepEqual(diamond, [{ sign: '-', weight: 0.3 }]);
+        return {
+          observation: `issue ${voucherNo}: stone .3 at 5000 -> 1525; row LsWt .6, NetWt 9.9, Fine 9.5, OthAmt 1525`,
+          expected: { less: 0.6, net: 9.9, other: 1525, diamond: '- .3' },
+          database: { rows, stones },
+          downstream: { diamond },
+        };
+      },
+    ),
+    C(
+      'save.emptied-voucher-is-deleted',
+      'T10',
+      'mutation',
+      'TR_APR_ISU.cs:6101-6142: Save of an opened voucher with every row taken off deletes its old rows and writes none, so the tag is in stock again.',
+      async (ctx) => {
+        const tag = await seedApprovalTag(ctx, 'AIY');
+        const created = await createIssue(ctx, tag.tag, 'to be emptied');
+        const { page, voucherNo } = created;
+        await pageNew(page);
+        await reopenApproval(page, 'issue', voucherNo);
+        await page.getByRole('button', { name: 'Remove line 1', exact: true }).click();
+        await page.waitForFunction(
+          () => !document.querySelector('input[aria-label="ItCode line 1"]')?.value,
+        );
+        const response = await saveApproval(page, 'issue', 'PUT');
+        assert.equal(response.status(), 200, await response.text());
+        const rows = await approvalRows(ctx, ISSUE_BOOK, voucherNo);
+        const stock = await approvalStock(ctx, ISSUE_BOOK, voucherNo);
+        const state = await tagState(ctx, tag.tag);
+        assert.deepEqual([rows, stock, state], [[], [], { apr: 'N', transfer: 'N', balance: 1 }]);
+        return {
+          observation: `issue ${voucherNo} saved without rows: no APR_DETL, no MAIN_STOCK, ${tag.tag} in stock`,
+          expected: 'voucher gone, tag in stock',
+          database: { rows, stock },
+          downstream: state,
         };
       },
     ),
@@ -850,15 +945,15 @@ export const approvalIssue = {
         assert.equal(billed.tag.balance, 0, 'sold: the approval stock-back row and the sale row');
         const viewer = await openApproval(ctx, 'issue');
         await reopenApproval(viewer.page, 'issue', issue.voucherNo);
-        const [refused] = await Promise.all([
-          viewer.page.waitForResponse((r) => isApi(r, 'DELETE', `/tour/${issue.voucherNo}`)),
-          viewer.page.getByTestId('approval-issue-delete').click(),
-        ]);
+        // The form says so before it asks (:6627-6643); the route refuses the same delete on its own.
+        const inUse = 'You Cant Delete this Voucher Because This Voucher Use In Sales....';
+        await viewer.page.getByTestId('approval-issue-delete').click();
+        await viewer.page.getByRole('alert').filter({ hasText: inUse }).waitFor();
+        const url = `/api/tour/${issue.voucherNo}?coBook=${ISSUE_BOOK}`;
+        const { version } = await (await viewer.page.request.get(url)).json();
+        const refused = await viewer.page.request.delete(`${url}&expectedVersion=${version}`);
         assert.equal(refused.status(), 400);
-        assert.equal(
-          (await refused.json()).message,
-          'You Cant Delete this Voucher Because This Voucher Use In Sales....',
-        );
+        assert.equal((await refused.json()).message, inUse);
         await deleteSaleInScreen(issue.page, sale.vchNo);
         const reversed = {
           approval: await approvalRows(ctx, ISSUE_BOOK, issue.voucherNo),
@@ -1149,16 +1244,16 @@ export const approvalIssue = {
         await fillIssue(page, tag.tag, 'mrp discount');
         await page.getByTestId('approval-issue-grid-mode').click();
         const itemGrid = page.locator('table.grid').first();
-        await itemGrid.getByLabel('LbrAmt row 1', { exact: true }).fill('500');
-        await itemGrid.getByLabel('Mrp row 1', { exact: true }).fill('1000');
-        await itemGrid.getByLabel('LDisc% row 1', { exact: true }).fill('10');
+        await itemGrid.getByLabel('LbrAmt line 1', { exact: true }).fill('500');
+        await itemGrid.getByLabel('Mrp line 1', { exact: true }).fill('1000');
+        await itemGrid.getByLabel('LDisc% line 1', { exact: true }).fill('10');
         assert.equal(
-          Number(await itemGrid.getByLabel('LDiscAmt row 1', { exact: true }).inputValue()),
+          Number(await itemGrid.getByLabel('LDiscAmt line 1', { exact: true }).inputValue()),
           100,
         );
         // 0 + 500 + 0 + 1000 - 100
         assert.equal(
-          Number(await itemGrid.getByLabel('NetAmt row 1', { exact: true }).inputValue()),
+          Number(await itemGrid.getByLabel('NetAmt line 1', { exact: true }).inputValue()),
           1400,
         );
         return {

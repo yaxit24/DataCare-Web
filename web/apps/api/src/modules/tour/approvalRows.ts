@@ -11,9 +11,10 @@ import { resolveLiveTagIdentityTx } from '../stock/stock.js';
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import {
   APPROVAL_MESSAGES,
-  allocateApprovalStableIds,
+  normalizeApprovalLines,
   approvalRound3,
   approvalText as t,
+  approvalLineSaved,
   isApprovalTag,
   tourLineFine,
   tourLineNetAmount,
@@ -28,27 +29,47 @@ import {
 
 export type ApprovalBook = Awaited<ReturnType<typeof configuredBookTx>>;
 
+/** The ITEM_MAST cells a found ItCode puts in the row (TR_APR_ISU.cs:5256-5260: IT_TYPE, PR_CODE, RATE_TYPE). */
+type ApprovalItem = { itType: string; prCode: string; rateType: string };
+
+async function approvalItemsTx(
+  tx: any,
+  scope: CompleteApprovalScope,
+  lines: TourIssueLine[],
+): Promise<Map<string, ApprovalItem>> {
+  const codes = [...new Set(lines.map((line) => text(line.itCode)).filter(Boolean))];
+  if (!codes.length) return new Map();
+  const rows: Row[] = await tx.$queryRawUnsafe(
+    `SELECT "IT_CODE","IT_TYPE","PR_CODE","RATE_TYPE" FROM "ITEM_MAST"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=ANY($3::text[])`,
+    scope.tenantId,
+    scope.coCode,
+    codes,
+  );
+  return new Map(
+    rows.map((row) => [
+      text(row.IT_CODE),
+      { itType: text(row.IT_TYPE), prCode: text(row.PR_CODE), rateType: text(row.RATE_TYPE) },
+    ]),
+  );
+}
+
+function itemOf(items: Map<string, ApprovalItem>, line: TourIssueLine): ApprovalItem {
+  const item = items.get(text(line.itCode));
+  if (!item) throw new TourValidationError(`approval item not found: ${text(line.itCode)}`);
+  return item;
+}
+
 export async function resolveIssueTagsTx(
   tx: any,
   scope: CompleteApprovalScope,
   lines: TourIssueLine[],
 ): Promise<TourIssueLine[]> {
-  const codes = [...new Set(lines.map((line) => text(line.itCode)).filter(Boolean))];
-  const itemRows: Array<{ IT_CODE: unknown; IT_TYPE: unknown }> = codes.length
-    ? await tx.$queryRawUnsafe(
-        `SELECT "IT_CODE","IT_TYPE" FROM "ITEM_MAST"
-          WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=ANY($3::text[])`,
-        scope.tenantId,
-        scope.coCode,
-        codes,
-      )
-    : [];
-  const items = new Map(itemRows.map((row) => [text(row.IT_CODE), text(row.IT_TYPE)] as const));
+  const items = await approvalItemsTx(tx, scope, lines);
   const out: TourIssueLine[] = [];
   for (const line of lines) {
-    const itemType = items.get(text(line.itCode));
-    if (itemType === undefined)
-      throw new TourValidationError(`approval item not found: ${text(line.itCode)}`);
+    const item = itemOf(items, line);
+    const itemType = item.itType;
     // DISPLAY_DATA/Save carries consumed rows forward. They no longer have to be live stock and must
     // retain the original tag identity rather than being resolved as a new issue selection.
     const received = text((line as Row).isuRec).toUpperCase();
@@ -60,7 +81,14 @@ export async function resolveIssueTagsTx(
       // TR_APR_ISU.cs:6192-6201: an empty TagNo cell saves TAG_NO N with VCH_SRNO 0; a cell holding N (the loose piece
       // picked from the TagNo help, U225) is not empty, so it keeps the picked row's id from grid column 41.
       const picked = text(line.tagNo).toUpperCase() === 'N' && num(line.vchSrno) > 0;
-      out.push({ ...line, tagNo: 'N', vchSrno: picked ? num(line.vchSrno) : 0, itType: itemType });
+      out.push({
+        ...line,
+        tagNo: 'N',
+        vchSrno: picked ? num(line.vchSrno) : 0,
+        itType: itemType,
+        prCode: text(line.prCode) || item.prCode,
+        rateType: text(line.rateType) || item.rateType,
+      });
       continue;
     }
     const identity = await resolveLiveTagIdentityTx(tx, {
@@ -162,6 +190,60 @@ export function returnHeaderSource(
   return { year: text(input.origYear) || coYear, book, no: formatVoucherNo(raw) };
 }
 
+/** The cells the operator filled: a field the request leaves out keeps the issue's figure. */
+const typedCells = (line: TourIssueLine): Partial<TourIssueLine> =>
+  Object.fromEntries(
+    Object.entries(line).filter(([, value]) => value !== undefined),
+  ) as Partial<TourIssueLine>;
+
+/**
+ * A return row taken from an issue line: the issue's figures with what the operator typed over them. The desktop copies
+ * the issue into the grid (:7632-7774) and leaves its cells open on the return as on the issue (`MSG_EnterCell`,
+ * TR_APR_ISU.cs:3465-3627), so the return stock, APR_DETL and the print take the typed figures (:6158-6240). The item,
+ * the tag and a tag's pieces stay the issue's (:3513-3577).
+ */
+function typedOverIssue(line: TourIssueLine, issued: TourIssueLine): TourIssueLine {
+  const typed = typedCells(line);
+  const merged: TourIssueLine = { ...issued, ...typed };
+  // Fine follows new weights or purity when the request does not name it.
+  if (
+    typed.fineWt === undefined &&
+    (['netWt', 'ghtWt', 'touch', 'westPct'] as const).some((key) => typed[key] !== undefined)
+  )
+    delete merged.fineWt;
+  return {
+    ...merged,
+    itCode: issued.itCode,
+    itType: issued.itType,
+    tagNo: issued.tagNo,
+    vchSrno: issued.vchSrno,
+    ...(isApprovalTag(issued.tagNo) ? { pcs: issued.pcs } : {}),
+    stones: line.stones === undefined ? issued.stones : line.stones,
+  };
+}
+
+/** True for a row typed by hand on the return: no issue line and no tag (TR_APR_ISU.cs:5224-5262, :6156-6258). */
+const isHandTypedReturn = (line: TourIssueLine): boolean =>
+  !num(line.origSrNo) &&
+  !num(line.isuSrNo) &&
+  !text(line.isuNo) &&
+  !isApprovalTag(line.tagNo) &&
+  text(line.itCode) !== '';
+
+/** A tag typed on a new row that brought no issue line: the desktop save passes over it (TR_APR_ISU.cs:6156). */
+const isUnfilledReturn = (line: TourIssueLine): boolean =>
+  !num(line.origSrNo) &&
+  !num(line.isuSrNo) &&
+  text(line.itCode) === '' &&
+  isApprovalTag(line.tagNo) &&
+  !approvalLineSaved(line);
+
+/**
+ * The lines of a return as they are saved. A row with an issue link keeps that link and takes the typed figures; the
+ * issue line it names closes in full, whatever weight came back (`UPDATE APR_DETL SET ISU_REC = 'Y'`, :6412-6417): the
+ * desktop keeps no balance on Approval Isu (ADJ_GWT / ADJ_NWT belong to the Consi Isu variant, :7634-7660), so the
+ * rest of a part return comes back only as a row typed by hand, which has no link.
+ */
 export async function sourceLinesTx(
   tx: any,
   scope: CompleteApprovalScope,
@@ -171,10 +253,12 @@ export async function sourceLinesTx(
   const header = returnHeaderSource(input, scope.coYear);
   if (!Array.isArray(input.lines) || input.lines.length === 0)
     throw new TourValidationError('at least one return line is required');
-  const wanted = input.lines.map((line, index) => {
+  const wanted = input.lines.flatMap((line, index) => {
     if (!line || typeof line !== 'object')
       throw new TourValidationError(`approval return line ${index + 1} is invalid`);
-    const origSrNo = num(line.origSrNo ?? line.oldSrNo);
+    if (isUnfilledReturn(line)) return [];
+    if (isHandTypedReturn(line)) return { line, origSrNo: 0, source: undefined };
+    const origSrNo = num(line.origSrNo ?? line.isuSrNo ?? line.oldSrNo);
     if (!Number.isSafeInteger(origSrNo) || origSrNo <= 0)
       throw new TourValidationError(
         `approval return line ${index + 1} needs a positive integer original Sr No`,
@@ -182,11 +266,12 @@ export async function sourceLinesTx(
     const source = returnLineSource(line, header, scope.coYear);
     if (!source)
       throw new TourValidationError('the original approval issue book and voucher are required');
-    return { ...line, origSrNo, source };
+    return { line, origSrNo, source };
   });
+  if (wanted.length === 0) throw new TourValidationError('at least one return line is required');
   const checkedBooks = new Set<string>();
   for (const { source } of wanted) {
-    if (checkedBooks.has(source.book)) continue;
+    if (!source || checkedBooks.has(source.book)) continue;
     const books: Array<{ MAIN_BOOK: unknown }> = await tx.$queryRawUnsafe(
       // The desktop takes an issue of any APR ISU book, in use or not (btnIsuNo_Click :7572, the Tag No scan :4749).
       `SELECT "MAIN_BOOK" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
@@ -201,14 +286,37 @@ export async function sourceLinesTx(
     checkedBooks.add(source.book);
   }
   const requestedSources = new Set<string>();
-  for (const line of wanted) {
-    const id = `${line.source.year}|${line.source.book}|${line.source.no}|${line.origSrNo}`;
+  for (const { source, origSrNo } of wanted) {
+    if (!source) continue;
+    const id = `${source.year}|${source.book}|${source.no}|${origSrNo}`;
     if (requestedSources.has(id)) throw new TourValidationError(APPROVAL_MESSAGES.DUPLICATE_TAG);
     requestedSources.add(id);
   }
-  const rows: Row[] = [];
-  for (const line of wanted) {
-    const source: Row[] = await tx.$queryRawUnsafe(
+  const items = await approvalItemsTx(
+    tx,
+    scope,
+    wanted.filter((row) => !row.source).map((row) => row.line),
+  );
+  const lines: TourIssueLine[] = [];
+  for (const { line, origSrNo, source } of wanted) {
+    if (!source) {
+      const item = itemOf(items, line);
+      lines.push({
+        ...line,
+        tagNo: 'N',
+        vchSrno: 0,
+        itType: item.itType,
+        prCode: text(line.prCode) || item.prCode,
+        rateType: text(line.rateType) || item.rateType,
+        origSrNo: undefined,
+        isuNo: '',
+        isuYrcd: '',
+        isuDbcd: '',
+        isuSrNo: 0,
+      });
+      continue;
+    }
+    const found: Row[] = await tx.$queryRawUnsafe(
       `SELECT * FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
         AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6
         AND "OLD_SRNO"::numeric=$7::numeric AND coalesce("ISU_REC",'N')='N'
@@ -216,16 +324,14 @@ export async function sourceLinesTx(
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
-      line.source.year,
-      line.source.book,
-      line.source.no,
-      num(line.origSrNo),
+      source.year,
+      source.book,
+      source.no,
+      origSrNo,
     );
-    if (source.length !== 1)
-      throw new TourValidationError(
-        `approval issue line is unavailable: ${line.source.no}/${num(line.origSrNo)}`,
-      );
-    const row = source[0]!;
+    if (found.length !== 1)
+      throw new TourValidationError(`approval issue line is unavailable: ${source.no}/${origSrNo}`);
+    const row = found[0]!;
     if (text(row.AC_CODE) !== text(input.partyAc ?? input.salesmanAc))
       throw new TourValidationError('approval return party must match the original issue');
     const requestedTag = isApprovalTag(line.tagNo) ? text(line.tagNo) : 'N';
@@ -257,28 +363,24 @@ export async function sourceLinesTx(
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
-      line.source.year,
-      line.source.book,
-      line.source.no,
+      source.year,
+      source.book,
+      source.no,
       num(row.OLD_SRNO),
     );
-    rows.push({ ...row, stones });
+    const issuedSrNo = num(row.OLD_SRNO ?? row.SR_NO);
+    lines.push({
+      ...typedOverIssue(line, lineFromRow({ ...row, stones })),
+      oldSrNo: line.oldSrNo,
+      origSrNo: issuedSrNo,
+      // The row's own source columns (TR_APR_ISU.cs:6178, :6235-6237).
+      isuNo: source.no,
+      isuYrcd: source.year,
+      isuDbcd: source.book,
+      isuSrNo: issuedSrNo,
+    });
   }
-  return allocateApprovalStableIds(
-    rows.map((row, index) => {
-      const { source } = wanted[index]!;
-      return {
-        ...lineFromRow(row),
-        oldSrNo: wanted[index]!.oldSrNo,
-        origSrNo: num(row.OLD_SRNO ?? row.SR_NO),
-        // The row's own source columns (TR_APR_ISU.cs:6178, :6235-6237).
-        isuNo: source.no,
-        isuYrcd: source.year,
-        isuDbcd: source.book,
-        isuSrNo: num(row.OLD_SRNO ?? row.SR_NO),
-      };
-    }),
-  );
+  return normalizeApprovalLines(lines);
 }
 
 export function stoneFromRow(row: Row): TourStoneInput {
@@ -334,6 +436,7 @@ export function lineFromRow(row: Row): TourIssueLine {
     discountAmount: num(row.DISC_AMT),
     netAmount: num(row.NET_AMT),
     itType: text(row.IT_TYPE),
+    itName: text(row.IT_NAME),
     karigarNetWt: num(row.KR_NET_WT),
     karigarTouch: num(row.KR_TOUCH),
     karigarWestPct: num(row.KR_WEST_PRC),
@@ -358,7 +461,6 @@ export function detailRow(
   empCode: string,
   line: TourIssueLine,
   index: number,
-  source?: { year: string; book: string; no: string },
 ): Row {
   const oldSrNo = num(line.oldSrNo);
   if (!Number.isSafeInteger(oldSrNo) || oldSrNo <= 0)
@@ -433,10 +535,11 @@ export function detailRow(
     KR_NAME: t(line.karigarName, 5),
     RATE_TYPE: t(line.rateType, 1),
     PR_CODE: t(line.prCode, 2),
-    ISU_YRCD: t(line.isuYrcd, 10) ?? source?.year ?? null,
-    ISU_DBCD: t(line.isuDbcd, 3) ?? source?.book ?? null,
-    ISU_NO: t((line as Row).isuNo, 10) ?? source?.no ?? null,
-    ISU_SRNO: num(line.isuSrNo) || (source ? num(line.origSrNo) : null) || null,
+    // The row's own issue (:6178, :6235-6237); a row typed by hand on a return has none, whatever Isu No the voucher shows.
+    ISU_YRCD: t(line.isuYrcd, 10),
+    ISU_DBCD: t(line.isuDbcd, 3),
+    ISU_NO: t(line.isuNo, 10),
+    ISU_SRNO: num(line.isuSrNo) || null,
     ISU_LC_CODE: key.LC_CODE,
     DESIGN_IMG_ID: t(line.designImageId, 50),
     MAIN_USER: identity.mainUser || null,

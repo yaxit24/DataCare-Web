@@ -707,6 +707,14 @@ button.danger {
   padding-top: 1px;
   padding-bottom: 1px;
 }
+/* A grid that shows its desktop columns up to Fine at 1366 (Approval Isu / Rtn, U261). */
+.desk-form table.grid.tight th,
+.desk-form table.grid.tight td {
+  padding: 1px 2px;
+}
+.desk-form table.grid.tight input {
+  padding: 1px 3px;
+}
 .desk-form .panel.desk-flow caption {
   caption-side: left;
   font-size: 12px;
@@ -720,6 +728,14 @@ button.danger {
 .desk-form table.grid input,
 .desk-form table.grid select {
   padding: 1px 4px;
+}
+/* A grid that shows its desktop columns up to Fine at 1366 (Approval Isu / Rtn, U261). */
+.desk-form table.grid.tight th,
+.desk-form table.grid.tight td {
+  padding: 1px 2px;
+}
+.desk-form table.grid.tight input {
+  padding: 1px 3px;
 }
 .desk-form .panel.desk-flow caption {
   white-space: nowrap;

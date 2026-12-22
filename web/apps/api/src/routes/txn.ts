@@ -5052,7 +5052,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   const tagCancelHandlers = (mode: TagCancelMode) => ({
     list: async (req: FastifyRequest, reply: FastifyReply) => {
       if (!guard(req, reply, 'view')) return;
-      return run(reply, 200, () => listTagCancel(prisma, mode, scopeOf(req)));
+      return run(reply, 200, () => listTagCancel(prisma, mode, scopeOf(req), sess(req).sub));
     },
     source: async (req: FastifyRequest, reply: FastifyReply) => {
       if (!guard(req, reply, 'view')) return;

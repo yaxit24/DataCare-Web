@@ -7,6 +7,10 @@ import {
   approvalNetAmount,
   blankApprovalLine,
 } from '../components/ApprovalGrid';
+import { approvalColumnTotal } from '../lib/approvalGridColumns';
+import { approvalStoneInput } from '../lib/approvalStones';
+
+const EMPTY_STONE = approvalStoneInput({});
 
 describe('approval grid round trip', () => {
   it('reopens a stored zero-piece line as zero rather than the new-row default of one', () => {
@@ -26,9 +30,39 @@ describe('approval grid round trip', () => {
         { itCode: 'DIA01', netAmount: 3 },
       ]).stones,
     ).toEqual([
-      { isrNo: 2, itCode: 'DIA01', netAmount: 2 },
-      { isrNo: 3, itCode: 'DIA01', netAmount: 3 },
+      { ...EMPTY_STONE, isrNo: 2, itCode: 'DIA01', netAmount: 2 },
+      { ...EMPTY_STONE, isrNo: 3, itCode: 'DIA01', netAmount: 3 },
     ]);
+  });
+
+  it('sends the grid cells and stones the operator emptied, so an edit does not keep the saved ones', () => {
+    // The desktop save deletes the rows and writes the grid (TR_APR_ISU.cs:6101-6258, :6330-6377): an emptied cell is
+    // saved empty. The API keeps a field it does not get.
+    const emptied = approvalLineInput({ ...blankApprovalLine(), itCode: 'GOLD', grossWt: '10' });
+    expect(emptied).toMatchObject({
+      grossWt: 10,
+      lessWt: 0,
+      labourAmount: 0,
+      otherAmount: 0,
+      designNo: '',
+      karigarName: '',
+      stones: [],
+    });
+    // The columns the grid does not show are left to the server.
+    expect(emptied).not.toHaveProperty('lotNo');
+    expect(emptied).not.toHaveProperty('itName');
+    expect(emptied).not.toHaveProperty('reopened');
+  });
+
+  it('totals the filled rows only', () => {
+    // MSG_TOT_FILL (TR_APR_ISU.cs:3359-3396): 10.500 + 2.250 = 12.750; the trailing row with its Pcs of 1 is no row (U261).
+    const lines = [
+      { ...blankApprovalLine(), itCode: 'A', pcs: '2', grossWt: '10.5' },
+      { ...blankApprovalLine(), itCode: 'B', pcs: '3', grossWt: '2.25' },
+      blankApprovalLine(),
+    ];
+    expect(approvalColumnTotal(lines, 'grossWt')).toBe(12.75);
+    expect(approvalColumnTotal(lines, 'pcs')).toBe(5);
   });
 
   it('derives LDisc amount and displays NET_AMT at one decimal', () => {

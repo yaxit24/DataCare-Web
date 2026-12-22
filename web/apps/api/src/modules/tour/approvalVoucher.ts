@@ -26,6 +26,7 @@ import {
   voucherKey,
   type VoucherIdentity,
 } from '../finance/lifecycle.js';
+import { deleteFactsTx } from '../finance/cashBankLock.js';
 import {
   detailRow,
   dmRowsTx,
@@ -195,6 +196,7 @@ async function writeTx(
   book: ApprovalBook,
   identity: VoucherIdentity,
   lines: TourIssueLine[],
+  /** The voucher's own Isu No (APR_DATA); each row carries its own (approvalRows.ts sourceLinesTx). */
   source?: { year: string; book: string; no: string },
 ): Promise<TourIssueResult | TourReturnResult> {
   const scope = completeApprovalScope(input.scope);
@@ -219,7 +221,7 @@ async function writeTx(
     USER_DELETE: 'N',
   };
   const details = lines.map((line, index) =>
-    detailRow(key, identity, book, partyAc, empCode, line, index, source),
+    detailRow(key, identity, book, partyAc, empCode, line, index),
   );
   const stones = stoneRows(key, identity, book, partyAc, lines);
   const stock = stockRows(details, book, kind);
@@ -277,10 +279,13 @@ async function rowsTx(tx: any, scope: CompleteApprovalScope, voucherNo: string, 
   // row locks before checking ISU_REC or downstream links, otherwise a committing return can be
   // invisible to the check and lose its source. OLD_SRNO order is the desktop-stable line identity.
   const details: Row[] = await tx.$queryRawUnsafe(
-    `SELECT * FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
-      AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "OLD_SRNO","SR_NO",row_id${
-        lock ? ' FOR UPDATE' : ''
-      }`,
+    `SELECT d.*,(SELECT i."IT_NAME" FROM "ITEM_MAST" i WHERE i.tenant_id=d.tenant_id
+              AND i."CO_CODE"=d."CO_CODE" AND i."IT_CODE"=d."IT_CODE" LIMIT 1) "IT_NAME"
+       FROM "APR_DETL" d
+      WHERE d.tenant_id=$1 AND d."CO_CODE"=$2 AND d."LC_CODE"=$3 AND d."CO_YEAR"=$4
+        AND d."CO_BOOK"=$5 AND d."VCH_NO"=$6 ORDER BY d."OLD_SRNO",d."SR_NO",d.row_id${
+          lock ? ' FOR UPDATE OF d' : ''
+        }`,
     scope.tenantId,
     scope.coCode,
     scope.lcCode,
@@ -445,14 +450,23 @@ export async function getApproval(
   scopeInput: VoucherScope,
   kind: ApprovalKind,
   vchNo: number | string,
-): Promise<ApprovalView> {
+): Promise<ApprovalView & ApprovalDeleteFacts> {
   const scope = completeApprovalScope(scopeInput);
-  return withTxBudget(
-    prisma,
-    scope.tenantId,
-    'read',
-    async (tx: any) => (await getTx(tx, scope, kind, vchNo)).view,
-  );
+  return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
+    const { state, view } = await getTx(tx, scope, kind, vchNo);
+    return {
+      ...view,
+      ...(await deleteFactsTx(tx, scope, [state.header])),
+      deleteRefusal: kind === 'issue' ? await issueDeleteRefusalTx(tx, scope, view.voucherNo) : '',
+    };
+  });
+}
+
+/** What Delete needs before it asks "Are You Sure..." (TR_APR_ISU.cs:6617-6643): the lock date, the right, the links. */
+interface ApprovalDeleteFacts {
+  lockDate: string;
+  userDelete: boolean;
+  deleteRefusal: string;
 }
 
 function comparable(input: TourIssueInput, fallback: ApprovalView): string {
@@ -488,6 +502,8 @@ function comparableView(view: ApprovalView): string {
 
 async function assertReturnLinksTx(tx: any, tenantId: string, details: Row[]): Promise<void> {
   for (const row of details) {
+    // A row typed by hand on the return has no issue and no tag (TR_APR_ISU.cs:5224-5262): nothing to check.
+    if (!text(row.ISU_NO) && !num(row.ISU_SRNO) && !isApprovalTag(row.TAG_NO)) continue;
     if (
       !text(row.ISU_YRCD) ||
       !text(row.ISU_DBCD) ||
@@ -614,7 +630,8 @@ async function edit(
         requiredVersion(input.expectedVersion),
       );
       if (kind === 'return') await assertReturnLinksTx(tx, scope.tenantId, current.state.details);
-      if (comparable(input, current.view) === comparableView(current.view)) {
+      const emptied = Array.isArray(input.lines) && input.lines.length === 0;
+      if (!emptied && comparable(input, current.view) === comparableView(current.view)) {
         const fine = approvalRound3(
           current.view.lines.reduce((sum, line) => sum + tourLineFine(line), 0),
         );
@@ -651,24 +668,50 @@ async function edit(
         vchDesc:
           input.vchDesc === undefined ? current.view.vchDesc : text(input.vchDesc).toUpperCase(),
       };
-      let lines = normalizeApprovalLines(sparseLinesWithFallback(input.lines, current.view.lines));
-      if (kind === 'issue') lines = issueLinesWithPersistedLifecycle(lines, current.state.details);
-      lines = await resolveStoneItemsTx(tx, scope, lines);
+      const sent = sparseLinesWithFallback(input.lines, current.view.lines) as TourIssueLine[];
+      // The return's rows are worked with their issue lines below, so a cell the request leaves out keeps the issue's.
+      let lines = kind === 'issue' && !emptied ? normalizeApprovalLines(sent) : sent;
+      if (kind === 'issue') {
+        lines = issueLinesWithPersistedLifecycle(lines, current.state.details);
+        lines = await resolveStoneItemsTx(tx, scope, lines);
+      }
       await clearEffectsTx(tx, scope, kind, current.state);
       await deleteVoucherWriteSetTx(tx, {
         tables: DELETE_TABLES,
         key: { scope, voucherNo },
         tempBook: { voucherNo: identity.hiddenVoucherNo },
       });
+      if (emptied) {
+        // Save with every row taken off: the desktop deletes the voucher's rows and writes none back, the header included
+        // (TR_APR_ISU.cs:6101-6142). It logs nothing; the web keeps the deletion in DELETE_DATA and gives the issue lines
+        // of a return back to the pending list (desktop-adaptations.md).
+        await insertApprovalDeleteAuditTx(
+          tx,
+          scope,
+          current.book,
+          current.state.header,
+          current.state.details,
+          current.state.header.PARTY_NAME,
+          input.mainUser,
+        );
+        const gone = {
+          vchNo: Number(voucherNo),
+          voucherNo,
+          fine: 0,
+          version: '',
+          emptied: true as const,
+        };
+        return kind === 'return' ? { ...gone, closedLines: 0 } : gone;
+      }
       let source: { year: string; book: string; no: string } | undefined;
       if (kind === 'issue') lines = await resolveIssueTagsTx(tx, scope, lines);
       else {
-        const sent = mergedInput as TourReturnInput;
+        const given = mergedInput as TourReturnInput;
         // tIsuNo is read-only (TR_APR_ISU.cs:2296) and DISPLAY_DATA fills it from the saved header (:5814), so Save
         // writes the saved Isu No back (:6133). An edit keeps the header source; a return saved without one (lines
         // scanned across the party's issues) stays blank.
         const rtn: TourReturnInput = {
-          ...sent,
+          ...given,
           origBook: current.view.origBook,
           origYear: current.view.origYear,
           origVchNo: current.view.origVchNo,
@@ -697,11 +740,12 @@ export const editTourReturn = (
   vchNo: number | string,
 ): Promise<TourReturnResult> => edit(prisma, 'return', input, vchNo) as Promise<TourReturnResult>;
 
-async function assertIssueDeleteAllowedTx(
+/** The words an issue in use refuses its Delete with (:6627-6643), or '' when nothing holds it. */
+async function issueDeleteRefusalTx(
   tx: any,
   scope: CompleteApprovalScope,
   voucherNo: string,
-): Promise<void> {
+): Promise<string> {
   const returns: unknown[] = await tx.$queryRawUnsafe(
     `SELECT 1 FROM "APR_DETL" rtn
       JOIN "BOOK_DATA" book ON book.tenant_id=rtn.tenant_id AND book."CO_CODE"=rtn."CO_CODE"
@@ -721,7 +765,7 @@ async function assertIssueDeleteAllowedTx(
     scope.coBook,
     voucherNo,
   );
-  if (returns.length) throw new TourValidationError(APPROVAL_MESSAGES.DELETE_RETURNED);
+  if (returns.length) return APPROVAL_MESSAGES.DELETE_RETURNED;
   const retailSales: unknown[] = await tx.$queryRawUnsafe(
     `SELECT 1 FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
       AND "ISU_YRCD"=$4 AND "ISU_DBCD"=$5 AND "ISU_NO"=$6 LIMIT 1`,
@@ -732,7 +776,7 @@ async function assertIssueDeleteAllowedTx(
     scope.coBook,
     voucherNo,
   );
-  if (retailSales.length) throw new TourValidationError(APPROVAL_MESSAGES.DELETE_SALE);
+  if (retailSales.length) return APPROVAL_MESSAGES.DELETE_SALE;
   const sales: unknown[] = await tx.$queryRawUnsafe(
     `SELECT 1 FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
       AND "ISU_YRCD"=$4 AND "ISU_DBCD"=$5 AND "ISU_NO"=$6 LIMIT 1`,
@@ -743,7 +787,8 @@ async function assertIssueDeleteAllowedTx(
     scope.coBook,
     voucherNo,
   );
-  if (sales.length) throw new TourValidationError(APPROVAL_MESSAGES.DELETE_WHOLESALE);
+  if (sales.length) return APPROVAL_MESSAGES.DELETE_WHOLESALE;
+  return '';
 }
 
 async function insertApprovalDeleteAuditTx(
@@ -800,7 +845,10 @@ async function remove(
         requestedDate: businessDate(),
         checkRequestedDate: false,
       });
-      if (kind === 'issue') await assertIssueDeleteAllowedTx(tx, scope, voucherNo);
+      if (kind === 'issue') {
+        const refusal = await issueDeleteRefusalTx(tx, scope, voucherNo);
+        if (refusal) throw new TourValidationError(refusal);
+      }
       await assertVoucherVersionTx(
         tx,
         VERSION_TABLES,

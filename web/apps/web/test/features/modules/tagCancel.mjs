@@ -438,6 +438,7 @@ export const tagCancel = {
   defaultUser: as(USERS.admin.user),
   inputs: [
     'web/apps/web/components/TagCancelForm.tsx',
+    'web/apps/web/lib/tagCancelColumns.ts',
     'web/apps/web/app/(app)/reports/tag-stock/page.tsx',
     'web/apps/api/src/modules/stock/tagCancel.ts',
     'web/apps/api/src/modules/stock/tagCancelBill.ts',
@@ -1696,6 +1697,150 @@ export const tagCancel = {
       },
     ),
 
+    C(
+      'form.employee-duplicates-delete-and-close',
+      'T17',
+      'mutation',
+      "TR_TAG_CAN.cs:4706-4710 (the user's own employee), :3939-3970 (a number in stock twice opens the list of its instances), :5338-5345 (Delete tests the lock date before it asks), :5298-5302 (opened from a report, the form closes after Save), :5364-5382 (Esc closes an unchanged form).",
+      async (ctx) => {
+        const one = await seedTag(ctx);
+        const two = await seedTag(ctx, { gross: 7.5, net: 7 });
+        // The second instance carries the first one's number.
+        for (const table of ['BAR_DETL', 'MAIN_STOCK'])
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "${table}" SET "TAG_NO"=$2 WHERE tenant_id=$1 AND "TAG_NO"=$3`,
+            TENANT,
+            one.tag,
+            two.tag,
+          );
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME") VALUES ($1,'01','TCU','OWN EMPLOYEE',$2)`,
+          TENANT,
+          USERS.admin.user,
+        );
+        await ctx.rows(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`);
+        try {
+          const page = await open(ctx);
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await page.waitForFunction(
+            () => document.querySelector('[aria-label="Employee"]')?.value === 'TCU',
+          );
+          const cell = page.getByLabel('TagNo line 1', { exact: true });
+          await cell.fill(one.tag);
+          await page.waitForTimeout(500);
+          await cell.press('Escape');
+          await cell.press('Tab');
+          const help = page.getByRole('dialog', { name: /^TagNo/ });
+          await help.waitFor();
+          assert.equal(await help.locator('tr[data-code]').count(), 2);
+          await help.locator('tr[data-code]').nth(0).dblclick();
+          await help.waitFor({ state: 'detached' });
+          await page.waitForFunction(
+            () => document.querySelector('input[aria-label="ItCode line 1"]')?.value,
+          );
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const voucherNo = String((await response.json()).voucherNo);
+          // Opened from a report.
+          await page.goto('/');
+          await page.goto(`/txn/tag-cancel?coBook=${BOOK}&vchNo=${voucherNo}`);
+          const loaded = page
+            .getByTestId('tag-cancel-status')
+            .filter({ hasText: `Loaded voucher ${voucherNo}` });
+          await loaded.waitFor();
+          const asked = [];
+          page.on('dialog', (dialog) => asked.push(dialog.message()));
+          await ctx.rows(
+            `UPDATE "CO_SET" SET "LOCK_DATE"='${startYear + 1}-03-31' WHERE tenant_id=$1`,
+          );
+          await page.reload();
+          await loaded.waitFor();
+          await page.getByTestId('tag-cancel-delete').click();
+          await page
+            .getByTestId('tag-cancel-error')
+            .filter({ hasText: 'Lock Date is =' })
+            .waitFor();
+          assert.deepEqual(asked, [], 'no question');
+          await ctx.rows(`UPDATE "CO_SET" SET "LOCK_DATE"=NULL WHERE tenant_id=$1`);
+          const updated = await save(page, 'PUT');
+          assert.equal(updated.status(), 200);
+          await page.waitForURL((url) => url.pathname === '/dashboard');
+          await openScreen(page);
+          await page.getByLabel('Employee', { exact: true }).focus();
+          await page.keyboard.press('Escape');
+          await page.waitForURL((url) => url.pathname === '/dashboard');
+          const rows = await cancelRows(ctx, voucherNo);
+          assert.equal(rows.length, 1);
+          return {
+            observation: `voucher ${voucherNo}: employee TCU, two instances listed, lock text without a question, closed after Save and on Esc`,
+            expected: 'the desktop form',
+            database: { rows },
+            downstream: { stock: await stockOut(ctx, voucherNo) },
+          };
+        } finally {
+          await ctx.rows(`UPDATE "CO_SET" SET "LOCK_DATE"=NULL WHERE tenant_id=$1`);
+          await ctx.rows(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`);
+          await ctx.rows(`DELETE FROM "EMP_MAST" WHERE tenant_id=$1 AND "EMP_CODE"='TCU'`);
+        }
+      },
+    ),
+    C(
+      'grid.grwt-enter-stones-and-back',
+      'T02',
+      'read-only',
+      'TR_TAG_CAN.cs:4265-4279: Enter in GrWt goes to the stone grid; :2061-2069: Enter on an empty stone ItCode goes back to the line, to the cell after GrWt. :5364-5382: Esc in the grid of a changed form goes to Employee.',
+      async (ctx) => {
+        const t = await seedTag(ctx, { component: true });
+        const page = await open(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await pickTag(page, 1, t.tag);
+        await page.getByLabel('GrWt line 1', { exact: true }).press('Enter');
+        await waitFocusLabel(page, 'ItCode row 1');
+        await page.getByRole('button', { name: /Add stone/ }).click();
+        const blank = page.getByLabel('ItCode row 2', { exact: true });
+        await blank.focus();
+        await blank.press('Enter');
+        await waitFocusLabel(page, 'LsWt line 1');
+        await page.getByLabel('LsWt line 1', { exact: true }).press('Escape');
+        await waitFocusLabel(page, 'Employee');
+        return {
+          observation: 'GrWt -> stone ItCode -> LsWt -> Esc -> Employee',
+          expected: 'the desktop cursor path',
+        };
+      },
+    ),
+    C(
+      'save.emptied-voucher-is-deleted',
+      'T10',
+      'mutation',
+      'TR_TAG_CAN.cs:5050-5096: Save of an opened voucher deletes its old rows first and writes the rows of the grid; with every row taken off nothing is left and the tag is in stock again.',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const { page, voucherNo } = await create(ctx, [t]);
+        const before = await balance(ctx, t.tag);
+        await openScreen(page);
+        await reopen(page, voucherNo);
+        await page.getByLabel('TagNo line 1', { exact: true }).press('Control+d');
+        const yes = page.getByRole('button', { name: 'Yes', exact: true });
+        await page.waitForTimeout(300);
+        if (await yes.count()) await yes.click();
+        await page.waitForFunction(
+          () => !document.querySelector('input[aria-label="ItCode line 1"]')?.value,
+        );
+        const response = await save(page, 'PUT');
+        assert.equal(response.status(), 200, await response.text());
+        const rows = await cancelRows(ctx, voucherNo);
+        const stock = await stockOut(ctx, voucherNo);
+        const after = await balance(ctx, t.tag);
+        assert.deepEqual([rows, stock, before, after], [[], [], 0, 1]);
+        return {
+          observation: `voucher ${voucherNo} saved without rows is gone; ${t.tag} is in stock`,
+          expected: 'no rows, stock 1',
+          database: { rows, stock },
+          downstream: { balance: after },
+        };
+      },
+    ),
     C(
       'u228.vch-no-enter-walk',
       'T01',

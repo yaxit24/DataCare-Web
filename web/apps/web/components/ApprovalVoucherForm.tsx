@@ -18,7 +18,7 @@ import {
   approvalLineInput,
   approvalStonesFromApi,
   blankApprovalLine,
-  type ApprovalExtendedField,
+  type ApprovalDesignRow,
   type ApprovalLine,
   type ApprovalTagRate,
 } from './ApprovalGrid';
@@ -27,11 +27,22 @@ import { ApprovalImagePanel } from './ApprovalImagePanel';
 import { useApprovalReturnSource } from './ApprovalReturnSource';
 import { useSaleNextNumber } from '../lib/useSaleNextNumber';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
-import { useVoucherZoom } from '../lib/voucherZoom';
+import { closeZoomed, openedByZoom, useVoucherZoom } from '../lib/voucherZoom';
 import { SaleReturnPrintMenu } from './SaleReturnPrintMenu';
 import { companyFlag, useCompanySettings } from '../lib/companySettings';
 import { usePrintGate } from '../lib/formRights';
 import { ActionBar } from './ActionBar';
+import {
+  approvalColumnTotal,
+  approvalRowFilled,
+  approvalValueTotal,
+} from '../lib/approvalGridColumns';
+import { DELETE_QUESTION } from '../lib/cashBankEntry';
+import { useVoucherDelete } from '../lib/cashBankDelete';
+import { APPROVAL_TAG_DESIGN_PATH } from '../lib/lookupHelp';
+import { useScreenEscape, type ScreenKeyEvent } from '../lib/screenEscape';
+import { useApprovalEntry } from '../lib/useApprovalEntry';
+import { renumberNotice } from '../lib/voucherRenumber';
 
 interface ApprovalView {
   voucherNo: string;
@@ -46,6 +57,11 @@ interface ApprovalView {
   origBook: string;
   origYear: string;
   version: string;
+  /** What Delete checks before it asks (TR_APR_ISU.cs:6617-6643). */
+  lockDate: string;
+  userDelete: boolean;
+  deleteRefusal: string;
+  hiddenVoucherNo?: string;
   lines: Array<Record<string, unknown>>;
 }
 interface SaveResult {
@@ -54,6 +70,7 @@ interface SaveResult {
   fine: number;
   version: string;
   closedLines?: number;
+  emptied?: boolean;
 }
 interface ListRow {
   vchNo: string;
@@ -73,13 +90,7 @@ const messageOf = (error: unknown): string =>
       ? error.message
       : 'Approval operation failed';
 
-export default function ApprovalVoucherForm({
-  kind,
-  extendedFields,
-}: {
-  kind: 'issue' | 'return';
-  extendedFields: ApprovalExtendedField[];
-}) {
+export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return' }) {
   const returning = kind === 'return';
   const title = returning ? 'Approval Return' : 'Approval Issue';
   const mainBook = returning ? 'APR RTN' : 'APR ISU';
@@ -103,16 +114,32 @@ export default function ApprovalVoucherForm({
   const [empName, setEmpName] = useState('');
   const [vchDesc, setVchDesc] = useState('');
   const [lines, setLines] = useState<ApprovalLine[]>([blankApprovalLine()]);
+  /** The hidden number, shown by a double click of the title (lblBook_DoubleClick, TR_APR_ISU.cs:7528-7531). */
+  const [hidden, setHidden] = useState({ no: '', shown: false });
   const [fullGrid, setFullGrid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   // BtnSave_Click ends with CLEAR_DATA and BtnPrint_Click (TR_APR_ISU.cs:6430-6445): the copies dialog for the saved voucher.
   const [printMenu, setPrintMenu] = useState<string | null>(null);
   const companyValues = useCompanySettings();
-  const printGate = usePrintGate(
-    returning ? 'Sales/Approval Return' : 'Sales/Tour / Approval Sale',
-    (text) => setStatus({ kind: 'err', text }),
-  );
+  const form = returning ? 'Sales/Approval Return' : 'Sales/Tour / Approval Sale';
+  const printGate = usePrintGate(form, (text) => setStatus({ kind: 'err', text }));
+  const deletes = useVoucherDelete(form, route, coBook);
+  const [deleteFacts, setDeleteFacts] = useState({ lockDate: '', userDelete: false, refusal: '' });
+  /** The totals the voucher opened with (OldValTot, TR_APR_ISU.cs:5768, :5985). */
+  const openedTotal = useRef(0);
+  const designFirst = companyFlag(companyValues, 'DESIGN_HELP', 'N');
+  // The answer can come after the operator typed: it is weighed against the form as it is then.
+  const typedNow = useRef({ loadedNo, empCode });
+  typedNow.current = { loadedNo, empCode };
+  const entry = useApprovalEntry(route, coBook, (answer) => {
+    const { loadedNo: opened, empCode: typed } = typedNow.current;
+    if (!opened && !typed) proposeEmployee(answer.employee);
+  });
+  const proposeEmployee = (employee: typeof entry.employee) => {
+    setEmpCode(employee?.empCode ?? '');
+    setEmpName(employee?.empName ?? '');
+  };
   const [listDialog, setListDialog] = useState<ListRow[] | null>(null);
   const sub = useSubDetail(lines.length);
   const partyBox = useRef<HTMLDivElement>(null);
@@ -132,6 +159,7 @@ export default function ApprovalVoucherForm({
     sub,
     setStatus,
     focusParty,
+    designFirst,
   });
 
   const reset = () => {
@@ -143,10 +171,10 @@ export default function ApprovalVoucherForm({
     setVchTime(new Date().toLocaleTimeString('en-GB', { hour12: false }));
     setPartyAc('');
     setPartyName('');
-    setEmpCode('');
-    setEmpName('');
+    proposeEmployee(entry.employee);
     setVchDesc('');
     source.reset();
+    openedTotal.current = 0;
     setLines([blankApprovalLine()]);
     sub.reset();
     setStatus(null);
@@ -164,7 +192,17 @@ export default function ApprovalVoucherForm({
     setEmpName(String(view.empName || ''));
     setVchDesc(String(view.vchDesc || ''));
     source.hydrate(view);
-    const loaded = (view.lines ?? []).map((line) => approvalLineFromApi(line));
+    setDeleteFacts({
+      lockDate: view.lockDate ?? '',
+      userDelete: view.userDelete === true,
+      refusal: view.deleteRefusal ?? '',
+    });
+    const loaded = (view.lines ?? []).map((line) => ({
+      ...approvalLineFromApi(line),
+      reopened: 'E',
+    }));
+    setHidden({ no: String(view.hiddenVoucherNo ?? ''), shown: false });
+    openedTotal.current = approvalValueTotal(loaded);
     setLines(loaded.length ? loaded : [blankApprovalLine()]);
     sub.load((view.lines ?? []).map((line) => approvalStonesFromApi(line)));
     setStatus({ kind: 'ok', text: `Loaded voucher ${view.voucherNo}` });
@@ -238,9 +276,11 @@ export default function ApprovalVoucherForm({
     vchDesc,
     ...(loadedNo ? { expectedVersion: version } : {}),
     ...(returning ? source.payload() : {}),
+    // Every row that holds something goes to the server: it passes over the rows the desktop save passes over, and names a
+    // row with a weight but no item (TR_APR_ISU.cs:6156-6190).
     lines: lines
       .map((line, index) => ({ line, index }))
-      .filter(({ line }) => line.itCode.trim())
+      .filter(({ line }) => approvalRowFilled(line))
       .map(({ line, index }) => approvalLineInput(line, sub.inputsFor(index))),
   });
 
@@ -257,10 +297,23 @@ export default function ApprovalVoucherForm({
             command.key,
           );
       if (!loadedNo) command.renew();
+      // Opened from a report, the form closes after the save (:6433-6438).
+      if (openedByZoom()) return closeZoomed(router);
+      const notice = loadedNo ? null : renumberNotice(voucherNo, result.voucherNo, 'changed');
       reset();
       next.clear(Number(result.vchNo));
       setSavedNo(Number(result.vchNo));
-      setStatus({ kind: 'ok', text: `Saved — ${title} #${result.vchNo}` });
+      if (result.emptied) {
+        setStatus({
+          kind: 'ok',
+          text: `${title} #${result.vchNo} was saved without rows and is deleted.`,
+        });
+        return;
+      }
+      setStatus({
+        kind: 'ok',
+        text: `Saved — ${title} #${result.vchNo}${notice ? `. ${notice}` : ''}`,
+      });
       if (printGate.canPrint) setPrintMenu(result.voucherNo);
       else setStatus({ kind: 'err', text: PRINT_DENIED });
     } catch (error) {
@@ -271,8 +324,19 @@ export default function ApprovalVoucherForm({
   }
 
   async function remove() {
-    if (!loadedNo || !version || !window.confirm('Are You Sure To Delete This Voucher now?'))
+    if (!loadedNo || !version) return;
+    // The lock date, the right and the links come before the question (:6617-6643); the route decides again.
+    const refused =
+      deletes.refusal({
+        lockDate: deleteFacts.lockDate,
+        vchDate,
+        userDelete: deleteFacts.userDelete,
+      }) ?? deleteFacts.refusal;
+    if (refused) {
+      setStatus({ kind: 'err', text: refused });
       return;
+    }
+    if (!window.confirm(DELETE_QUESTION)) return;
     setBusy(true);
     try {
       await del(
@@ -281,7 +345,7 @@ export default function ApprovalVoucherForm({
       reset();
       setStatus({ kind: 'ok', text: 'Delete Success.' });
     } catch (error) {
-      setStatus({ kind: 'err', text: messageOf(error) });
+      setStatus({ kind: 'err', text: deletes.errorText(error) });
     } finally {
       setBusy(false);
     }
@@ -328,22 +392,22 @@ export default function ApprovalVoucherForm({
     }
   }
 
-  const totalPcs = round(
-    // U261: a trailing empty line (default Pcs 1) is not a row; the desktop totals only the filled rows.
-    lines.reduce(
-      (sum, line) => sum + (line.tagNo.trim() || line.itCode.trim() ? Number(line.pcs || 0) : 0),
-      0,
-    ),
-    3,
-  );
+  const totalPcs = round(approvalColumnTotal(lines, 'pcs'), 3);
   const totalFine = round(
     lines.reduce((sum, line) => sum + approvalFine(line), 0),
     3,
   );
-  const totalNet = round(
-    lines.reduce((sum, line) => sum + Number(line.netWt || 0), 0),
-    3,
-  );
+  const totalNet = round(approvalColumnTotal(lines, 'netWt'), 3);
+  /** Esc closes a form whose totals did not change; else it leaves the grid for Employee (TR_APR_ISU_KeyDown, :6694-6712). */
+  const exit = () => router.back();
+  const unchanged = () => approvalValueTotal(lines) === openedTotal.current;
+  const onScreenKeyDown = (event: ScreenKeyEvent) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.ctrlKey) return;
+    if (document.querySelector('[role="dialog"],[data-lookup-open]') || !unchanged()) return;
+    event.preventDefault();
+    exit();
+  };
+  const screenRef = useScreenEscape<HTMLDivElement>(onScreenKeyDown);
   const dayName = vchDate
     ? new Date(`${vchDate}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long' })
     : '';
@@ -351,9 +415,19 @@ export default function ApprovalVoucherForm({
   const fixed = { flex: '0 0 auto' } as const;
 
   return (
-    <div className="desk-form">
+    <div className="desk-form" ref={screenRef} onKeyDown={onScreenKeyDown}>
       <div className="toolbar" style={{ margin: '0 0 4px' }}>
-        <h1 style={{ margin: 0 }}>{title}</h1>
+        <h1
+          style={{ margin: 0 }}
+          onDoubleClick={() => setHidden((current) => ({ ...current, shown: true }))}
+        >
+          {title}
+        </h1>
+        {hidden.shown && loadedNo && hidden.no && (
+          <span className="muted" data-testid={`approval-${kind}-hidden-no`}>
+            Hidden No {hidden.no}
+          </span>
+        )}
         <span className="spacer" />
         <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           Book
@@ -471,50 +545,59 @@ export default function ApprovalVoucherForm({
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <ApprovalGrid
-              kind={kind}
-              lines={lines}
-              setLines={setLines}
-              full={fullGrid}
-              setFull={setFullGrid}
-              extended={extendedFields}
-              sub={sub}
-              disabled={busy}
-              onEscape={() =>
-                employeeBox.current?.querySelector<HTMLInputElement>('input')?.focus()
-              }
-              onNotice={(text) => setStatus({ kind: 'err', text })}
-              onScanTag={
-                returning && !loadedNo ? (row, tag) => void source.scanTag(row, tag) : undefined
-              }
-              priceTag={
-                returning || !coBook
-                  ? undefined
-                  : (tag, prior) =>
-                      get<ApprovalTagRate>(
-                        `${route}/tag-rate?${new URLSearchParams({
-                          coBook,
-                          tagNo: tag.tagNo,
-                          vchSrno: tag.vchSrno,
-                          vchDate,
-                          rateType: prior.rateType,
-                          rowMrp: prior.mrp || '0',
-                        }).toString()}`,
-                      )
-              }
+        <ApprovalGrid
+          kind={kind}
+          lines={lines}
+          setLines={setLines}
+          full={fullGrid}
+          setFull={setFullGrid}
+          sub={sub}
+          disabled={busy}
+          columnSetup={entry.columns}
+          stoneColumnSetup={entry.stoneColumns}
+          tagHelpPath={designFirst ? APPROVAL_TAG_DESIGN_PATH : undefined}
+          designHelp={
+            coBook
+              ? (itCode) =>
+                  get<ApprovalDesignRow[]>(
+                    `${route}/design-help?${new URLSearchParams({ coBook, itCode }).toString()}`,
+                  )
+              : undefined
+          }
+          onEscape={() =>
+            unchanged()
+              ? exit()
+              : employeeBox.current?.querySelector<HTMLInputElement>('input')?.focus()
+          }
+          onNotice={(text, tone = 'err') => setStatus({ kind: tone, text })}
+          onScanTag={returning ? (row, tag) => void source.scanTag(row, tag) : undefined}
+          priceTag={
+            returning || !coBook
+              ? undefined
+              : (tag, prior) =>
+                  get<ApprovalTagRate>(
+                    `${route}/tag-rate?${new URLSearchParams({
+                      coBook,
+                      tagNo: tag.tagNo,
+                      vchSrno: tag.vchSrno,
+                      vchDate,
+                      rateType: prior.rateType,
+                      rowMrp: prior.mrp || '0',
+                      partyAc,
+                    }).toString()}`,
+                  )
+          }
+          image={
+            <ApprovalImagePanel
+              route={route}
+              coBook={coBook}
+              tagNo={active.tagNo}
+              vchSrno={active.vchSrno}
+              designNo={active.designNo}
+              designImageId={active.designImageId}
             />
-          </div>
-          <ApprovalImagePanel
-            route={route}
-            coBook={coBook}
-            tagNo={active.tagNo}
-            vchSrno={active.vchSrno}
-            designNo={active.designNo}
-            designImageId={active.designImageId}
-          />
-        </div>
+          }
+        />
         {/* Esc from the grid goes to Employee, then Vch Desc, then Save (TR_APR_ISU.cs:7467-7512). */}
         <div className="panel">
           <div className="row" style={{ alignItems: 'flex-end' }}>
@@ -613,14 +696,15 @@ export default function ApprovalVoucherForm({
           }
           saveTestId={`approval-${kind}-save`}
           saveLabel={loadedNo ? `Update #${loadedNo}` : 'Save'}
-          saveDisabled={busy || !coBook || !lines.some((line) => line.itCode.trim())}
+          // An opened voucher whose rows were all taken off can be saved: that deletes it (:6101-6142).
+          saveDisabled={busy || !coBook || (!loadedNo && !lines.some(approvalRowFilled))}
           saving={busy}
           cancelTestId={`approval-${kind}-new`}
           onCancel={reset}
           deleteTestId={`approval-${kind}-delete`}
           onDelete={() => void remove()}
           deleteDisabled={!loadedNo}
-          onExit={() => router.back()}
+          onExit={exit}
         />
       </form>
       {listDialog && (
