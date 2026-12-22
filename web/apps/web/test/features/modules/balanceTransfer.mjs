@@ -349,6 +349,69 @@ export const balanceTransfer = {
       },
     ),
     C(
+      'ac.metal-signs',
+      'T07',
+      'mutation',
+      "BtmSchm.cs:2786 Σ iif(SIGN = '+', FINE_WT, -FINE_WT) per metal; Ac_Ledr.cs:9-28 AcOp_Ledr SIGN '' money, '+' credit fine, '-' debit fine (WP-P9)",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        return withNextYears(ctx, page, 1, async ({ current, clDate, next }) => {
+          await seedParty(ctx, current, clDate);
+          try {
+            // Gold 10.000 - 2.750 = 7.250 Cr; silver 5.000 - 65.125 = 60.125 Dr.
+            for (const [i, metal, sign, fine] of [
+              [1, 'G', '+', 10],
+              [2, 'G', '-', 2.75],
+              [3, 'S', '+', 5],
+              [4, 'S', '-', 65.125],
+            ])
+              await exec(
+                ctx,
+                `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","CR_AMT","DR_AMT","IT_TYPE","SIGN","FINE_WT","DATA_TYPE","VCH_TYPE","LEDR_KEY")
+                 VALUES ($1,'01','01',$2,'JV',$3,$4::date,$5,0,0,$6,$7,$8,'A','JV',$9)`,
+                current,
+                `BM${i}`,
+                clDate,
+                PARTY.code,
+                metal,
+                sign,
+                fine,
+                `E2E-BTM-${i}`,
+              );
+            const legs = () =>
+              ctx.rows(
+                `SELECT "IT_TYPE" metal,"SIGN" sign,"CR_AMT"::float cr,"DR_AMT"::float dr,"FINE_WT"::float fine
+                   FROM "AC_DATA" WHERE tenant_id=$1 AND "AC_CODE"=$2 AND "CO_YEAR"=$3 AND "CO_BOOK"='000' ORDER BY 1`,
+                PARTY.code,
+                next[0].year,
+              );
+            const expected = [
+              { metal: 'A', sign: '', cr: 3499.25, dr: 0, fine: 0 },
+              { metal: 'G', sign: '+', cr: 0, dr: 0, fine: 7.25 },
+              { metal: 'S', sign: '-', cr: 0, dr: 0, fine: 60.125 },
+            ];
+            const runs = [];
+            for (let run = 0; run < 2; run += 1) {
+              await openScreen(page);
+              const { response } = await runDataset(page, 'Ac Balence');
+              assert.equal(response.status(), 200, await response.text());
+              await page.getByText(COMPLETE, { exact: true }).waitFor();
+              runs.push(await legs());
+            }
+            assert.deepEqual(runs, [expected, expected]);
+            return {
+              observation: `opening legs ${JSON.stringify(runs[0])}; the second run wrote the same`,
+              expected,
+              database: { legs: runs[1] },
+              downstream: { ledgerOpening: { amount: 3499.25, gold: 7.25, silver: -60.125 } },
+            };
+          } finally {
+            await dropParty(ctx);
+          }
+        });
+      },
+    ),
+    C(
       'rerun.ac-balance-replaces',
       'T09',
       'mutation',

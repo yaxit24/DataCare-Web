@@ -27,9 +27,9 @@ const notApplicable = (id, group, source, reason) => ({
   applicable: false,
   reason,
 });
-async function apiPost(page, data) {
+async function apiPost(page, data, path = '/years') {
   const me = await (await page.request.get('/api/me')).json();
-  const response = await page.request.fetch('/api/years', {
+  const response = await page.request.fetch(`/api${path}`, {
     method: 'POST',
     headers: {
       'x-session-context-id': me.context.sessionId,
@@ -574,6 +574,40 @@ export const yearCreate = {
             'A clerk without Year Create rights was refused on read and create; no row written',
           expected: { read: 403, create: 403 },
           database,
+        };
+      },
+    ),
+    base(
+      'refusal.carry-needs-real-years',
+      'T06',
+      'refusal',
+      'MS_YEAR.cs:1141-1400 carries no balance; BtmSchm.cs:2085-2105 takes the next YEAR_MAST year only. The web carry routes have no Lite menu and refuse a year the company does not have (WP-P9)',
+      async (ctx) => {
+        const lite = process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() === 'L';
+        const { page } = await ctx.session();
+        await page.goto('/masters/year-create');
+        const count = async () =>
+          (await ctx.rows(`SELECT count(*)::int n FROM "AC_DATA" WHERE tenant_id=$1`))[0].n;
+        const before = await count();
+        const answers = [];
+        for (const path of ['/years/carry-forward', '/year-end/close'])
+          answers.push(await apiPost(page, { fromYear: '1999-2000', toYear: '2000-2001' }, path));
+        assert.deepEqual(
+          answers.map((a) => a.status),
+          lite ? [403, 403] : [400, 400],
+          JSON.stringify(answers),
+        );
+        for (const { body } of answers)
+          assert.match(
+            JSON.stringify(body),
+            lite ? /edition-unavailable/ : /1999-2000 is not a year of this company/,
+          );
+        const after = await count();
+        assert.equal(after, before);
+        return {
+          observation: `carry-forward and close answered ${answers.map((a) => a.status).join(', ')}; no ledger row written`,
+          expected: lite ? 'edition refusal' : 'year refusal',
+          database: { before, after },
         };
       },
     ),

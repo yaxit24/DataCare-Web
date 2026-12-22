@@ -178,6 +178,11 @@ export const huidResidualCases = [
         await remove();
         await grant('Y');
         const { page } = await ctx.session(huidUser(user));
+        // WP-P9: the right shows the menu too (its key was spelled apart from the server's, so only administrators saw it).
+        await page.goto('/dashboard');
+        const menu = page.locator('nav a[href="/reports/huid"]');
+        await menu.waitFor();
+        assert.equal((await menu.innerText()).trim(), 'HuId Report');
         await open(page);
         assert.equal((await view(page)).rows.length, 10);
         await remove();
@@ -186,9 +191,17 @@ export const huidResidualCases = [
           '/api/reports/huid?view=in&from=2026-04-05&to=2026-06-30',
         );
         assert.equal(res.status(), 403);
+        // This user has no other right at the location, so the session answer, not another menu, says the page is drawn.
+        await Promise.all([
+          page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me' && r.ok()),
+          page.goto('/dashboard'),
+        ]);
+        await page.locator('main.content').waitFor();
+        await page.waitForLoadState('networkidle');
+        assert.equal(await menu.count(), 0);
         return {
-          observation: 'View Y lists 10 rows; View N refuses read',
-          expected: '200 then 403',
+          observation: 'View Y shows the menu and lists 10 rows; View N hides it and refuses read',
+          expected: 'menu and 200, then no menu and 403',
         };
       } finally {
         await remove();
