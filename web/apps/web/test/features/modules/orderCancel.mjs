@@ -201,7 +201,10 @@ async function setPaidAc(page, row, code) {
   await input.fill(code);
   await input.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
   await input.press('Enter');
-  await page.getByLabel(`Paid Ac Name row ${row}`).filter({ hasText: /\S/ }).waitFor();
+  await page.waitForFunction(
+    (name) => document.querySelector(`[aria-label="${name}"]`)?.value.trim(),
+    `Paid Ac Name row ${row}`,
+  );
 }
 
 async function addRow(page) {
@@ -380,7 +383,7 @@ export const orderCancel = {
           'Paid Ac Name',
         ]);
         assert.equal(await label(page, 'PaiidAc row 1').inputValue(), CASH);
-        assert.equal(await page.getByLabel('Paid Ac Name row 1').textContent(), 'CASH ON HAND');
+        assert.equal(await label(page, 'Paid Ac Name row 1').inputValue(), 'CASH ON HAND');
         assert.equal(isoOfBox(await page.locator('#order-cancel-date').inputValue()), todayLocal());
         const day = new Date(`${todayLocal()}T00:00:00`).toLocaleDateString('en-GB', {
           weekday: 'long',
@@ -445,10 +448,10 @@ export const orderCancel = {
         await openCancel(page);
         await pickOrder(page, 1, ordNo);
         const picked = {
-          ac: await label(page, 'AcCode row 1').textContent(),
-          ord: await page.getByLabel('OrdAmt row 1').textContent(),
+          ac: await label(page, 'AcCode row 1').inputValue(),
+          ord: await label(page, 'OrdAmt row 1').inputValue(),
           adj: await label(page, 'AdjAmt row 1').inputValue(),
-          paid: await page.getByLabel('PaidAmt row 1').textContent(),
+          paid: await label(page, 'PaidAmt row 1').inputValue(),
         };
         assert.deepEqual(picked, {
           ac: CUSTOMER.code,
@@ -458,7 +461,7 @@ export const orderCancel = {
         });
         await setAmount(page, 'AdjAmt', 1, 4000);
         await setAmount(page, 'KsarAmt', 1, 150);
-        assert.equal(await page.getByLabel('PaidAmt row 1').textContent(), '3850.00');
+        assert.equal(await label(page, 'PaidAmt row 1').inputValue(), '3850.00');
         const totals = {};
         for (const k of ['OrdAmt', 'AdjAmt', 'KsarAmt', 'PaidAmt'])
           totals[k] = await page.getByLabel(`${k} total`).textContent();
@@ -535,7 +538,7 @@ export const orderCancel = {
         await label(page, 'Search pending orders').press('Escape');
         await help.waitFor({ state: 'detached' });
         assert.equal(await label(page, 'OrdNo row 1').inputValue(), '');
-        assert.equal(await label(page, 'AcCode row 1').textContent(), '');
+        assert.equal(await label(page, 'AcCode row 1').inputValue(), '');
         return {
           observation: `help columns ${headers.join('/')}; ${open} listed with 2500.00/0.00; ${none} not listed; Esc left the row blank`,
           expected: 'desktop help columns, only orders with open advance, Esc cancels',
@@ -701,7 +704,7 @@ export const orderCancel = {
         await openCancel(page);
         await pickOrder(page, 1, ordNo);
         await setAmount(page, 'KsarAmt', 1, 650);
-        assert.equal(await page.getByLabel('PaidAmt row 1').textContent(), '-50.00');
+        assert.equal(await label(page, 'PaidAmt row 1').inputValue(), '-50.00');
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -999,12 +1002,12 @@ export const orderCancel = {
         await load(page, vchNo);
         const shown = {
           ord: await label(page, 'OrdNo row 1').inputValue(),
-          ordAmt: await page.getByLabel('OrdAmt row 1').textContent(),
+          ordAmt: await label(page, 'OrdAmt row 1').inputValue(),
           adj: await label(page, 'AdjAmt row 1').inputValue(),
           kasar: await label(page, 'KsarAmt row 1').inputValue(),
-          paid: await page.getByLabel('PaidAmt row 1').textContent(),
+          paid: await label(page, 'PaidAmt row 1').inputValue(),
           paidAc: await label(page, 'PaiidAc row 1').inputValue(),
-          paidName: await page.getByLabel('Paid Ac Name row 1').textContent(),
+          paidName: await label(page, 'Paid Ac Name row 1').inputValue(),
           desc: await label(page, 'It Desc row 1').inputValue(),
         };
         assert.deepEqual(shown, {
@@ -1469,7 +1472,7 @@ export const orderCancel = {
         );
         try {
           await load(page, vchNo);
-          assert.equal(await label(page, 'Ac Name row 1').textContent(), OTHER.name);
+          assert.equal(await label(page, 'Ac Name row 1').inputValue(), OTHER.name);
         } finally {
           await ctx.owner.$executeRawUnsafe(
             `UPDATE "AC_MAST" SET "AC_NAME"=$3 WHERE tenant_id=$1 AND "AC_CODE"=$2`,
@@ -1562,7 +1565,7 @@ export const orderCancel = {
             { timeout: 5000 },
           );
         const walk = [];
-        // U263: the pick goes on to AcCode (case 1 breaks to Col + 1), and the read-only cells are stops.
+        // U263: the pick goes on to AcCode (case 1 breaks to Col + 1), and every cell is a stop.
         await at('AcCode row 1');
         walk.push('AcCode row 1');
         await page.keyboard.press('Enter');
@@ -1634,6 +1637,293 @@ export const orderCancel = {
           expected: 'the desktop Enter walk over every cell, Alt+S, and the cursor back in Vch No',
           database: { row },
           downstream: { walk, focusAfterSave: 'order-cancel-vch-no', next },
+        };
+      },
+    ),
+    C(
+      'keyboard.loose-goods-row',
+      'T17',
+      'mutation',
+      'ORC-032: the tag grid cells are typed (MSG_TAG_LeaveCell, TR_SL_ORD_ADJ.cs:1666-1713). Right arrow leaves a blank TagNo (:1887-1907); ItCode fills ItName, a code not found opens the item help and the pick stays in the cell (:2047-2075); Counter likewise (:2076-2103); Enter stays on GrWt 0 (:2104-2109); Mrp goes on to the next row (:2110-2128). Save: a row without a tag has TAG_NO N, VCH_SRNO 0 and no order line (:3617-3621); Ord_Adj_Stk writes MAIN_STOCK from BAR_DETL only (Ac_Stock.cs:597-607), so none for it. Keyboard alone at 1366x768.',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const COUNTER = 'OCX';
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "TABLE_MAST"(tenant_id,"CO_CODE","LC_CODE","TABLE_CODE","TABLE_NAME") VALUES ($1,'01','01',$2,'ORDER CANCEL QA')`,
+          TENANT,
+          COUNTER,
+        );
+        const at = (name) =>
+          page.waitForFunction(
+            (want) => document.activeElement?.getAttribute('aria-label') === want,
+            name,
+            { timeout: 8000 },
+          );
+        const enter = async (text, next) => {
+          if (text) await page.keyboard.type(text);
+          await page.keyboard.press('Enter');
+          await at(next);
+        };
+        const saveKey = async (method) => {
+          const [response] = await Promise.all([
+            page.waitForResponse(
+              (r) => r.request().method() === method && pathOf(r).startsWith('/api/order-cancel'),
+            ),
+            page.keyboard.press('Alt+s'),
+          ]);
+          assert.ok(response.ok(), await response.text());
+          return String((await response.json()).vchNo).padStart(5, '0');
+        };
+        const goods = (vchNo) =>
+          ctx.rows(
+            `SELECT "SR_NO"::int sr,"TAG_NO" tag,"VCH_SRNO"::int vsr,"ISU_NO" ord,"IT_CODE" it,"ITM_REMARK" name,"TBL_CODE" ctr,"DESIGN_NO" dsn,
+                    "ITM_PCS"::float pcs,"ITM_GWT"::float gwt,"ITM_OTH_WT"::float ls,"ITM_NWT"::float nwt,"ITM_MRP"::float mrp
+               FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY 1`,
+            vchNo,
+          );
+        const stockOf = async (vchNo) =>
+          (
+            await ctx.rows(
+              `SELECT count(*)::int n FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+              vchNo,
+            )
+          )[0].n;
+        try {
+          await openCancel(page);
+          await label(page, 'OrdNo row 1').focus();
+          await page.keyboard.press('Escape');
+          await at('TagNo 1');
+          await page.keyboard.press('ArrowRight');
+          await at('Tag OrdNo 1');
+          await page.keyboard.press('ArrowRight');
+          await at('ItCode 1');
+          // A code the item master does not have opens the item help; Enter takes its row and stays in the cell.
+          await page.keyboard.type('QQQQQ');
+          await page.keyboard.press('Enter');
+          const help = page.getByTestId('lookup-help');
+          await help.waitFor();
+          await page.keyboard.press('Enter');
+          await help.waitFor({ state: 'detached' });
+          await at('ItCode 1');
+          assert.notEqual(await label(page, 'ItCode 1').inputValue(), 'QQQQQ');
+          assert.notEqual(await label(page, 'ItName 1').inputValue(), '');
+          await label(page, 'ItCode 1').evaluate((el) => el.select());
+          await enter(ITEMS.silver.code, 'ItName 1');
+          assert.equal(await label(page, 'ItName 1').inputValue(), ITEMS.silver.name);
+          await enter('', 'Counter 1');
+          await page.keyboard.press('Enter');
+          await help.waitFor();
+          await page.keyboard.press('Escape');
+          await help.waitFor({ state: 'detached' });
+          await at('Counter 1');
+          await enter(COUNTER, 'Design 1');
+          await enter('CHAIN-7', 'Pcs 1');
+          await enter('2', 'GrWt 1');
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(200);
+          await at('GrWt 1');
+          await enter('12.5', 'LsWt 1');
+          await enter('0.5', 'NetWt 1');
+          await enter('12', 'Mrp 1');
+          await enter('900', 'TagNo 2');
+          await ctx.shot(page, 'loose-goods');
+          const vchNo = await saveKey('POST');
+          const row = {
+            sr: 1,
+            tag: 'N',
+            vsr: 0,
+            ord: '',
+            it: ITEMS.silver.code,
+            name: ITEMS.silver.name,
+            ctr: COUNTER,
+            dsn: 'CHAIN-7',
+            pcs: 2,
+            gwt: 12.5,
+            ls: 0.5,
+            nwt: 12,
+            mrp: 900,
+          };
+          const saved = await goods(vchNo);
+          assert.deepEqual(saved, [row]);
+          assert.equal(await stockOf(vchNo), 0);
+          // Reopened, a weight typed over and saved again; the other cells stay.
+          await openCancel(page);
+          await load(page, vchNo);
+          assert.equal(await label(page, 'GrWt 1').inputValue(), '12.500');
+          await label(page, 'GrWt 1').focus();
+          await label(page, 'GrWt 1').evaluate((el) => el.select());
+          await enter('11', 'LsWt 1');
+          await saveKey('PUT');
+          const edited = await goods(vchNo);
+          assert.deepEqual(edited, [{ ...row, gwt: 11 }]);
+          await openCancel(page);
+          await load(page, vchNo);
+          const [gone] = await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                r.request().method() === 'DELETE' && pathOf(r) === `/api/order-cancel/${vchNo}`,
+            ),
+            page.getByRole('button', { name: 'Delete', exact: true }).click(),
+          ]);
+          assert.equal(gone.status(), 200, await gone.text());
+          assert.deepEqual(await goods(vchNo), []);
+          return {
+            observation: `voucher ${vchNo}: a loose row typed by keyboard, saved with TAG_NO N, reopened, GrWt 11 saved, deleted`,
+            expected: row,
+            database: { saved, edited },
+            downstream: { mainStockRows: 0, afterDelete: 0 },
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "TABLE_MAST" WHERE tenant_id=$1 AND "TABLE_CODE"=$2`,
+            TENANT,
+            COUNTER,
+          );
+        }
+      },
+    ),
+    C(
+      'keyboard.typed-order-cells',
+      'T17',
+      'mutation',
+      "ORC-017: AcCode, Ac Name and OrdAmt are typed over and saved (TR_SL_ORD_ADJ.cs:2286-2390, :3536-3552): AC_CODE and ORD_AC_CODE, the debit legs (Ac_Ledr.cs:928-937), AC_NAME and the day book's name, ORD_BAL_AMT. Enter on AcCode fills Ac Name from the master (:2615-2692). A typed PaidAmt gives way to AdjAmt - KsarAmt (:2385, :2447); a typed Paid Ac Name is not saved (:3553). Another party than the order's needs a confirmation (owner decision 3B). Keyboard alone at 1366x768.",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        const ordNo = await createOrder(page, { advance: 800 });
+        await openCancel(page);
+        await pickOrder(page, 1, ordNo);
+        const at = (name) =>
+          page.waitForFunction(
+            (want) => document.activeElement?.getAttribute('aria-label') === want,
+            name,
+            { timeout: 8000 },
+          );
+        const enter = async (text, next) => {
+          if (text) await page.keyboard.type(text);
+          await page.keyboard.press('Enter');
+          await at(next);
+        };
+        await at('AcCode row 1');
+        await enter(OTHER.code, 'Ac Name row 1');
+        assert.equal(await label(page, 'Ac Name row 1').inputValue(), OTHER.name);
+        await label(page, 'Ac Name row 1').evaluate((el) => el.select());
+        await enter('TYPED PARTY NAME', 'It Desc row 1');
+        await enter('', 'OrdAmt row 1');
+        await enter('650', 'AdjAmt row 1');
+        await enter('', 'KsarAmt row 1');
+        await enter('30', 'PaidAmt row 1');
+        await enter('5', 'PaiidAc row 1');
+        assert.equal(await label(page, 'PaidAmt row 1').inputValue(), '770.00');
+        await enter('', 'Paid Ac Name row 1');
+        await enter('TYPED CASH NAME', 'OrdNo row 2');
+        const before = await counts(ctx);
+        const ask = page.getByRole('alertdialog', { name: 'Confirm order advance' });
+        await page.keyboard.press('Alt+s');
+        await ask.waitFor();
+        const question = await ask.textContent();
+        assert.ok(question.includes(`Order ${ordNo} (${ORDER_BOOK}) belongs to`), question);
+        assert.ok(question.includes(OTHER.code) && question.includes('800.00'), question);
+        await ctx.shot(page, 'other-party-question');
+        // No has the cursor: nothing is saved and the cursor is back on the account.
+        await page.keyboard.press('Enter');
+        await ask.waitFor({ state: 'detached' });
+        assert.deepEqual(await counts(ctx), before);
+        await page.waitForFunction(() =>
+          document.activeElement?.getAttribute('aria-label')?.startsWith('AcCode row'),
+        );
+        await page.keyboard.press('Alt+s');
+        await ask.waitFor();
+        await page.keyboard.press('Shift+Tab');
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.request().method() === 'POST' && pathOf(r) === '/api/order-cancel',
+          ),
+          page.keyboard.press('Enter'),
+        ]);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [row] = await adjRows(ctx, vchNo);
+        assert.deepEqual(
+          [row.ord, row.ac, row.ordac, row.bal, row.adj, row.kasar, row.paid, row.paidac],
+          [ordNo, OTHER.code, OTHER.code, 650, 800, 30, 770, CASH],
+        );
+        const legs = (await ledger(ctx, vchNo)).map((l) => [l.ac, l.dr, l.cr]);
+        assert.deepEqual(legs, [
+          [OTHER.code, 770, 0],
+          [CASH, 0, 770],
+          [OTHER.code, 30, 0],
+          [KASAR, 0, 30],
+        ]);
+        const names = (await dayBook(ctx, vchNo))
+          .filter((d) => d.ac === OTHER.code)
+          .map((d) => d.name);
+        assert.deepEqual(names, ['TYPED PARTY NAME', 'KSR - TYPED PARTY NAME']);
+        const audit = await ctx.rows(
+          `SELECT count(*)::int n FROM "USER_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 AND "COL_TYPE"='ORD_ADV_CONFIRM'`,
+          vchNo,
+        );
+        assert.equal(audit[0].n, 1);
+        assert.equal(
+          (await pendingOf(page)).find((o) => o.ordNo === ordNo),
+          undefined,
+          'the order has no advance left',
+        );
+        await openCancel(page);
+        await load(page, vchNo);
+        const shown = {};
+        for (const k of ['AcCode', 'Ac Name', 'OrdAmt', 'PaidAmt', 'Paid Ac Name'])
+          shown[k] = await label(page, `${k} row 1`).inputValue();
+        assert.deepEqual(shown, {
+          AcCode: OTHER.code,
+          'Ac Name': 'TYPED PARTY NAME',
+          OrdAmt: '650.00',
+          PaidAmt: '770.00',
+          'Paid Ac Name': 'CASH ON HAND',
+        });
+        return {
+          observation: `order ${ordNo} cancelled by ${vchNo} on ${OTHER.code} after the confirmation; ${JSON.stringify(shown)}`,
+          expected: { ac: OTHER.code, bal: 650, paid: 770 },
+          database: { row, legs, names },
+          downstream: { reopened: shown, pending: false },
+        };
+      },
+    ),
+    C(
+      'employee.unknown-code-saved',
+      'T06',
+      'mutation',
+      'ORC-041: TR_SL_ORD_ADJ.cs:3568 stores tEmpCode as it stands; a code EMP_MAST does not have opens the help on Enter (:4098) and is not refused by the save (:3440-3445 asks for a code only when it is mandatory).',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const ordNo = await createOrder(page, { advance: 90 });
+        await openCancel(page);
+        await pickOrder(page, 1, ordNo);
+        const box = label(page, 'Employee');
+        await box.focus();
+        await page.keyboard.type('ZQ9');
+        await page.keyboard.press('Enter');
+        const help = page.getByTestId('lookup-help');
+        await help.waitFor();
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [row] = await ctx.rows(
+          `SELECT "EMP_CODE" emp FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(row.emp, 'ZQ9');
+        await openCancel(page);
+        await load(page, vchNo);
+        assert.equal(await box.inputValue(), 'ZQ9');
+        return {
+          observation: `voucher ${vchNo} saved and reopened with employee ZQ9, which the master does not have`,
+          expected: 'EMP_CODE ZQ9',
+          database: { row },
+          downstream: { reopened: 'ZQ9' },
         };
       },
     ),
@@ -1717,12 +2007,11 @@ export const orderCancel = {
           .getByRole('table', { name: 'Order tags' })
           .locator(`tr[data-tag="${source.tag}"]`);
         await tagRow.waitFor();
-        const shown = await tagRow.locator('td').allTextContents();
-        // G123: TagNo is an editable cell.
-        assert.deepEqual(
-          [await tagRow.locator('input').inputValue(), shown[2], shown[3]],
-          [source.tag, ordNo, ITEMS.gold.code],
-        );
+        // Every cell is a text box (MSG_TAG_EnterCell; G123, ORC-032).
+        const shown = await tagRow
+          .locator('td input')
+          .evaluateAll((boxes) => boxes.map((box) => box.value));
+        assert.deepEqual(shown.slice(0, 3), [source.tag, ordNo, ITEMS.gold.code]);
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -1918,8 +2207,12 @@ export const orderCancel = {
         await label(page, 'Search order tags').press('Enter');
         await help.waitFor({ state: 'detached' });
         assert.equal(await tag1.inputValue(), source.tag);
-        const cells = await grid.locator('tbody tr').first().locator('td').allTextContents();
-        assert.deepEqual([cells[2], cells[3]], [ordNo, ITEMS.gold.code]);
+        const cells = await grid
+          .locator('tbody tr')
+          .first()
+          .locator('td input')
+          .evaluateAll((boxes) => boxes.map((box) => box.value));
+        assert.deepEqual([cells[1], cells[2]], [ordNo, ITEMS.gold.code]);
         // The same tag on the entry row is refused.
         const tag2 = label(page, 'TagNo 2');
         await tag2.press('Enter');
@@ -1988,7 +2281,7 @@ export const orderCancel = {
         assert.deepEqual([cells[4], cells[5]], ['1500.00', '1000.00']);
         await label(page, 'Search pending orders').press('Enter');
         await help.waitFor({ state: 'detached' });
-        assert.equal(await label(page, 'OrdAmt row 1').textContent(), '500.00');
+        assert.equal(await label(page, 'OrdAmt row 1').inputValue(), '500.00');
         assert.equal(await label(page, 'AdjAmt row 1').inputValue(), '500.00');
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());

@@ -1,7 +1,9 @@
 import { round, toIsoDate } from '@datacare/core';
 import type { PendingOrder } from './orderCancel.js';
 import {
+  isOrderLine,
   savedOrderCancelTagsTx,
+  withCellsTx,
   type OrderTagKey,
   type OrderTagRow,
   type OrderTagScope,
@@ -102,14 +104,26 @@ const sameOrderTag = (key: OrderTagKey, tag: OrderTagRow): boolean =>
   num(key.ordSrNo) === tag.ordSrNo &&
   text(key.tagNo).toUpperCase() === tag.tagNo.toUpperCase();
 
-/** The sent grid split into the rows to read again from their order line and the saved rows whose order is gone. */
-export function keptOrderTags(keys: OrderTagKey[], deletedTags: readonly OrderTagRow[]) {
+/**
+ * The sent grid split into the rows to read again (from their order line, or loose goods as sent) and the saved rows whose
+ * order is gone, which keep their line and take the cells the screen sent.
+ */
+export async function keptOrderTagsTx(
+  tx: any,
+  scope: OrderTagScope,
+  keys: OrderTagKey[],
+  deletedTags: readonly OrderTagRow[],
+) {
   const live: OrderTagKey[] = [];
   const deleted: OrderTagRow[] = [];
+  const used = new Set<OrderTagRow>();
   for (const key of keys) {
-    const saved = deletedTags.find((tag) => sameOrderTag(key, tag));
+    const saved = isOrderLine(key) ? deletedTags.find((tag) => sameOrderTag(key, tag)) : undefined;
     if (!saved) live.push(key);
-    else if (!deleted.includes(saved)) deleted.push(saved);
+    else if (!used.has(saved)) {
+      used.add(saved);
+      deleted.push(await withCellsTx(tx, scope, saved, key));
+    }
   }
   return { live, deleted };
 }

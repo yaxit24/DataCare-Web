@@ -1,6 +1,8 @@
 'use client';
-import { formatDesktopDate } from '@datacare/core';
+import { formatDesktopDate, round } from '@datacare/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { atTextEnd, atTextStart } from '../lib/gridCaret';
+import { ItemPicker, LookupPicker } from './LookupPicker';
 
 /** One order of the OrdNo help (TR_SL_ORD_ADJ.cs:2499-2526). */
 export interface PendingOrder {
@@ -173,14 +175,122 @@ const blankTag = (srNo: number): OrderTag => ({
   mrp: 0,
 });
 
-/** A row Ctrl+D blanked, or the entry row: it holds no order line and Save writes nothing for it (:3610). */
-export const isBlankTag = (t: OrderTag): boolean => !t.ordNo.trim();
+/** The Sr of the entry row: after every row there is, whose numbers may have gaps (Ctrl+D). */
+const nextSr = (tags: OrderTag[]): number => Math.max(tags.length, ...tags.map((t) => t.srNo)) + 1;
+
+/** The row belongs to an order line: a pick filled its hidden year and book (columns 12-14, :2000-2001, :2622-2623). */
+const isLinked = (t: OrderTag): boolean => Boolean(t.ordYear?.trim() && t.ordBook?.trim());
+
+/** The row was filled by this order; loose goods with the same OrdNo typed are not. */
+export const isTagOf = (
+  t: OrderTag,
+  order: { ordNo: string; ordYear: string; ordBook: string },
+): boolean =>
+  isLinked(t) &&
+  t.ordNo === order.ordNo &&
+  t.ordYear === order.ordYear &&
+  t.ordBook === order.ordBook;
+
+/** A row Ctrl+D blanked, or the entry row: no order line and nothing typed that Save could write (:3610). */
+export const isBlankTag = (t: OrderTag): boolean =>
+  !isLinked(t) &&
+  ![t.itCode, t.tblCode, t.designNo].some((v) => v.trim()) &&
+  ![t.pcs, t.gwt, t.othWt, t.nwt, t.mrp].some((v) => v !== 0);
+
+/** The row as Save sends it: its order line, when it has one, and the cells as they stand. */
+export const tagBody = (t: OrderTag) => ({
+  ordYear: t.ordYear ?? '',
+  ordBook: t.ordBook ?? '',
+  ordNo: t.ordNo.trim(),
+  ordSrNo: Number(t.ordSrNo ?? 0),
+  tagNo: t.tagNo.trim(),
+  srNo: t.srNo,
+  itCode: t.itCode.trim(),
+  tblCode: t.tblCode.trim(),
+  designNo: t.designNo.trim(),
+  pcs: round(t.pcs, 0),
+  gwt: round(t.gwt, 3),
+  othWt: round(t.othWt, 3),
+  nwt: round(t.nwt, 3),
+  mrp: round(t.mrp, 2),
+});
+
+/** The cells of a tag row in the order Enter and the arrows walk them (MSG_TAG columns 1-11). */
+const TAG_COLUMNS = [
+  'tag',
+  'ord',
+  'item',
+  'name',
+  'counter',
+  'design',
+  'pcs',
+  'gwt',
+  'othWt',
+  'nwt',
+  'mrp',
+] as const;
+type TagColumn = (typeof TAG_COLUMNS)[number];
+type NumberField = 'pcs' | 'gwt' | 'othWt' | 'nwt' | 'mrp';
+/** Pcs, GrWt, LsWt, NetWt and Mrp with their MaxLength and decimals (:1645-1661, :1693-1709). */
+const NUMBER_CELLS: ReadonlyArray<
+  readonly [field: NumberField, label: string, maxLength: number, digits: number, width: number]
+> = [
+  ['pcs', 'Pcs', 8, 0, 50],
+  ['gwt', 'GrWt', 10, 3, 76],
+  ['othWt', 'LsWt', 10, 3, 70],
+  ['nwt', 'NetWt', 10, 3, 76],
+  ['mrp', 'Mrp', 10, 2, 84],
+];
+
+/** A number of the tag grid: free typing while the cursor is in it, the desktop's format when it leaves (LeaveCell). */
+function NumberCell({
+  label,
+  value,
+  blank,
+  digits,
+  maxLength,
+  width,
+  onValue,
+}: {
+  label: string;
+  value: number;
+  blank: boolean;
+  digits: number;
+  maxLength: number;
+  width: number;
+  onValue: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      aria-label={label}
+      value={draft ?? (blank ? '' : round(value, digits).toFixed(digits))}
+      inputMode="decimal"
+      maxLength={maxLength}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onValue(Number.parseFloat(e.target.value) || 0); // Val()
+      }}
+      onBlur={() => {
+        if (draft === null) return;
+        setDraft(null);
+        onValue(round(value, digits));
+      }}
+      style={{ width, textAlign: 'right' }}
+    />
+  );
+}
 
 /**
- * The tag grid MSG_TAG (MSG_TAG_CLEAR, TR_SL_ORD_ADJ.cs:1478-1543), editable as on the desktop (G123):
+ * The tag grid MSG_TAG (MSG_TAG_CLEAR, TR_SL_ORD_ADJ.cs:1478-1543), editable as on the desktop (G123, ORC-032):
  * - Enter in a TagNo cell that is blank or changed opens the TagNo help over the location's tags an order line still
  *   holds (:1955, `B.TAG_SALE = 'N' AND B.TAG_STK_LESS = 'Y'`); a pick fills the row from its order line (:1990-2015),
  *   refuses a tag another row has ("Duplicate Tag No", :1995) and opens a new entry row after the last one (:2016-2025);
+ * - ItCode, Counter, Design, Pcs, the weights and Mrp are typed over, in a row with a tag or without one (loose goods,
+ *   reached from a blank TagNo with the right arrow). ItCode and Counter open their help on a code not found (:2047-2107),
+ *   Enter stays on a zero GrWt (:2104-2109) and goes on from Mrp to the next row (:2110-2128). ItName shows the item's
+ *   name; the desktop drops a typed one (LeaveCell has no column 4);
+ * - OrdNo is typed in a loose row only: beside an order line it would name another order than the one marked sold;
  * - Ctrl+D asks "This Row Record will Removed permantley ?" and blanks the row, then "Please Save This Voucher Then
  *   Effect...." (:1838-1853); Save writes only the rows left (:3610-3652).
  */
@@ -191,20 +301,37 @@ export function OrderCancelTagGrid({
   onMessage,
 }: {
   tags: OrderTag[];
-  onChange: (tags: OrderTag[]) => void;
+  onChange: React.Dispatch<React.SetStateAction<OrderTag[]>>;
   loadHelp: () => Promise<OrderTagHelpRow[]>;
   onMessage: (text: string) => void;
 }) {
   const n = (v: number) => Number(v || 0) || 0;
   // The grid always ends in an empty entry row (MSG_TAG.Rows += 1 after the last pick, :2018-2022).
-  const rows = useMemo(() => [...tags, blankTag(tags.length + 1)], [tags]);
+  const rows = useMemo(() => [...tags, blankTag(nextSr(tags))], [tags]);
   const [typed, setTyped] = useState<Record<number, string>>({});
   const [help, setHelp] = useState<{ row: number; rows: OrderTagHelpRow[] } | null>(null);
   const [filter, setFilter] = useState('');
   const [hi, setHi] = useState(0);
   const cellId = (i: number) => `order-cancel-tag-${i}`;
-  const focusTag = (i: number) =>
-    requestAnimationFrame(() => document.getElementById(cellId(i))?.focus());
+  const body = useRef<HTMLTableSectionElement>(null);
+  const focusCell = (i: number, column: TagColumn) =>
+    requestAnimationFrame(() => {
+      const el = body.current?.querySelector<HTMLInputElement>(
+        `[data-tag-cell="${column}-${i}"] input`,
+      );
+      el?.focus();
+      el?.select();
+    });
+  const focusTag = (i: number) => focusCell(i, 'tag');
+  /** Cells typed into a row; the entry row becomes a row of the voucher once it holds something. */
+  const patch = (i: number, cells: (row: OrderTag) => Partial<OrderTag>) =>
+    onChange((ts) => {
+      const all = i < ts.length ? ts : [...ts, blankTag(nextSr(ts))];
+      const next = all.map((t, j) => (j === i ? { ...t, ...cells(t) } : t));
+      return i >= ts.length && isBlankTag(next[i]!) && !next[i]!.ordNo && !next[i]!.tagNo
+        ? ts
+        : next;
+    });
   const shown = useMemo(() => {
     const f = filter.trim().toUpperCase();
     return !help
@@ -254,32 +381,56 @@ export function OrderCancelTagGrid({
     focusTag(i + 1);
   }
 
-  function onTagKey(e: React.KeyboardEvent<HTMLInputElement>, i: number) {
+  function onTagKey(e: React.KeyboardEvent, i: number, column: TagColumn) {
+    // An open list of ItCode or Counter took the key itself.
+    if (e.defaultPrevented) return;
     const row = rows[i]!;
     if (e.ctrlKey && (e.key === 'd' || e.key === 'D')) {
       e.preventDefault();
       if (isBlankTag(row) && i === rows.length - 1) return;
       if (!window.confirm('This Row Record will Removed permantley ?')) return;
-      onChange(tags.map((t, j) => (j === i ? blankTag(t.srNo) : t)));
+      onChange((ts) => ts.map((t, j) => (j === i ? blankTag(t.srNo) : t)));
       setTyped((t) => ({ ...t, [i]: '' }));
       onMessage('Please Save This Voucher Then Effect....');
       return;
     }
-    // The arrows walk the rows (TEXT_TAG_KeyDown, TR_SL_ORD_ADJ.cs:1870-1945); TagNo is the only entry cell.
+    const at = TAG_COLUMNS.indexOf(column);
+    // The arrows walk the cells and the rows (TEXT_TAG_KeyDown, TR_SL_ORD_ADJ.cs:1855-1945); inside a text the caret
+    // goes to its end first.
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       const to = i + (e.key === 'ArrowUp' ? -1 : 1);
       if (to < 0 || to >= rows.length) return;
       e.preventDefault();
-      focusTag(to);
+      focusCell(to, column);
+      return;
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const right = e.key === 'ArrowRight';
+      const to = TAG_COLUMNS[at + (right ? 1 : -1)];
+      if (!to || !(right ? atTextEnd(e.target) : atTextStart(e.target))) return;
+      e.preventDefault();
+      focusCell(i, to);
       return;
     }
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const text = (typed[i] ?? row.tagNo).trim();
-    // Case 1 of TEXT_TAG_KeyDown: a blank or changed tag opens the help (:1952-1955); an unchanged one moves on.
-    if (!text || text !== row.tagNo) void openHelp(i);
+    if (column === 'tag') {
+      const text = (typed[i] ?? row.tagNo).trim();
+      // Case 1 of TEXT_TAG_KeyDown: a blank or changed tag opens the help (:1952-1955); an unchanged one moves on.
+      if (!text || text !== row.tagNo || !isLinked(row)) return void openHelp(i);
+    }
+    // Case 8 (:2104-2109): Enter stays on a zero gross weight.
+    if (column === 'gwt' && row.gwt === 0) return;
+    // Case 11 (:2110-2128): Mrp goes on to the next row's TagNo; every other cell to Col + 1 (:2129-2130).
+    const to = TAG_COLUMNS[at + 1];
+    if (to) focusCell(i, to);
     else focusTag(i + 1);
   }
+
+  const cell = (i: number, column: TagColumn) => ({
+    'data-tag-cell': `${column}-${i}`,
+    onKeyDown: (e: React.KeyboardEvent) => onTagKey(e, i, column),
+  });
 
   function onHelpKey(e: React.KeyboardEvent) {
     if (e.key === 'ArrowDown') {
@@ -317,11 +468,11 @@ export function OrderCancelTagGrid({
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody ref={body}>
           {rows.map((t, i) => (
-            <tr key={`${i}-${t.ordNo}-${t.srNo}`} data-tag={t.tagNo}>
+            <tr key={i} data-tag={t.tagNo}>
               <td className="c">{t.srNo}</td>
-              <td>
+              <td {...cell(i, 'tag')}>
                 <input
                   id={cellId(i)}
                   aria-label={`TagNo ${i + 1}`}
@@ -329,19 +480,84 @@ export function OrderCancelTagGrid({
                   maxLength={15}
                   style={{ width: 110 }}
                   onChange={(e) => setTyped((m) => ({ ...m, [i]: e.target.value.toUpperCase() }))}
-                  onKeyDown={(e) => onTagKey(e, i)}
+                  // A tag typed on a row without an order line goes to the server, which asks for the help's pick.
+                  onBlur={() =>
+                    typed[i] !== undefined &&
+                    !isLinked(t) &&
+                    patch(i, () => ({ tagNo: typed[i]!.trim() }))
+                  }
                 />
               </td>
-              <td>{t.ordNo}</td>
-              <td>{t.itCode}</td>
-              <td>{t.itName}</td>
-              <td>{t.tblCode}</td>
-              <td>{t.designNo}</td>
-              <td className="num">{isBlankTag(t) ? '' : t.pcs}</td>
-              <td className="num">{isBlankTag(t) ? '' : n(t.gwt).toFixed(3)}</td>
-              <td className="num">{isBlankTag(t) ? '' : n(t.othWt).toFixed(3)}</td>
-              <td className="num">{isBlankTag(t) ? '' : n(t.nwt).toFixed(3)}</td>
-              <td className="num">{isBlankTag(t) ? '' : money(n(t.mrp))}</td>
+              <td {...cell(i, 'ord')}>
+                <input
+                  aria-label={`Tag OrdNo ${i + 1}`}
+                  value={t.ordNo}
+                  readOnly={isLinked(t)}
+                  maxLength={10}
+                  style={{ width: 70 }}
+                  onChange={(e) => patch(i, () => ({ ordNo: e.target.value }))}
+                />
+              </td>
+              <td {...cell(i, 'item')}>
+                <ItemPicker
+                  ariaLabel={`ItCode ${i + 1}`}
+                  value={t.itCode}
+                  onChange={(code) => patch(i, () => ({ itCode: code }))}
+                  onPick={(item) =>
+                    patch(i, (row) =>
+                      row.itCode === String(item.code) ? { itName: String(item.name || '') } : {},
+                    )
+                  }
+                  placeholder=" "
+                  maxLength={5}
+                  resolveTypedCode
+                  style={{ width: 66 }}
+                />
+              </td>
+              <td {...cell(i, 'name')}>
+                <input
+                  aria-label={`ItName ${i + 1}`}
+                  value={t.itName}
+                  readOnly
+                  style={{ width: 150 }}
+                />
+              </td>
+              <td {...cell(i, 'counter')}>
+                <LookupPicker
+                  entity="counters"
+                  ariaLabel={`Counter ${i + 1}`}
+                  value={t.tblCode}
+                  onChange={(code) => patch(i, () => ({ tblCode: code }))}
+                  onPick={() => undefined}
+                  placeholder=" "
+                  maxLength={3}
+                  resolveTypedCode
+                  required
+                  style={{ width: 50 }}
+                />
+              </td>
+              <td {...cell(i, 'design')}>
+                <input
+                  aria-label={`Design ${i + 1}`}
+                  value={t.designNo}
+                  maxLength={20}
+                  style={{ width: 90 }}
+                  onChange={(e) => patch(i, () => ({ designNo: e.target.value }))}
+                />
+              </td>
+              {NUMBER_CELLS.map(([field, label, maxLength, digits, width]) => (
+                <td key={field} className="num" {...cell(i, field)}>
+                  <NumberCell
+                    label={`${label} ${i + 1}`}
+                    value={n(t[field])}
+                    blank={isBlankTag(t)}
+                    digits={digits}
+                    maxLength={maxLength}
+                    width={width}
+                    onValue={(value) => patch(i, () => ({ [field]: value }))}
+                  />
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>
