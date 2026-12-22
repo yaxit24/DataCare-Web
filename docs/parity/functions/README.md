@@ -47,14 +47,14 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 5 | Company | User Create | :3484 | `MS_USER` | [user-create.md](user-create.md) |
 | 6 | Company | Data Refresh | :3519 | `MS_UPDATE` | [data-refresh.md](data-refresh.md) |
 | 7 | Company | Data Backup | :3523 | `UT_BKP` | [data-backup.md](data-backup.md) |
-| 8 | Master | Party | :3547 | - | not yet: plain master |
-| 9 | Master | Address | :3551 | - | not yet: plain master |
-| 10 | Master | Product | :3555 | - | not yet: plain master |
-| 11 | Master | Group | :3559 | - | not yet: plain master |
-| 12 | Master | Item | :3563 | - | not yet: plain master |
-| 13 | Master | AutoItem | :3567 | - | not yet: plain master |
-| 14 | Master | Employee | :3571 | - | not yet: plain master |
-| 15 | Master | Tax | :3575 | - | not yet: plain master |
+| 8 | Master | Party | :3547 | `MS_ACCT.cs` | [party.md](party.md) |
+| 9 | Master | Address | :3551 | `MS_ADD_MAST.cs` | [address.md](address.md) |
+| 10 | Master | Product | :3555 | `MS_PRODUCT.cs` | [product.md](product.md) |
+| 11 | Master | Group | :3559 | `MS_GROUP.cs` | [group.md](group.md) |
+| 12 | Master | Item | :3563 | `MS_ITEM.cs` | [item.md](item.md) |
+| 13 | Master | AutoItem | :3567 | `MS_AUTO_ITEM.cs` | [auto-item.md](auto-item.md) |
+| 14 | Master | Employee | :3571 | `MS_EMP.cs` | [employee.md](employee.md) |
+| 15 | Master | Tax | :3575 | `MS_TAX.cs` | [tax.md](tax.md) |
 | 16 | Master | Party Opening | :3579 | `TR_AC_OPBL` | [party-opening.md](party-opening.md) |
 | 17 | Master | Item Opening | :3583 | `TR_ITM_OPBL` | [item-opening.md](item-opening.md) |
 | 18 | Master | Tag Opening | :3587 | `TR_TAG_OPBL` | [tag-opening.md](tag-opening.md) |
@@ -76,21 +76,21 @@ Stock is the Stock button of Data Refresh. Neither is a menu of its own. Bank Re
 | 34 | Other | Stock Adjust | :3889 | `TR_TAG_CAN` | [stock-adjust.md](stock-adjust.md) |
 | 35 | Other | Order Cancel | :3893 | `TR_SL_ORD_ADJ` | [order-cancel.md](order-cancel.md) |
 | 36 | Other | Data Import | :3925 | `UT_IMPORT` | [data-import.md](data-import.md) |
-| 37 | Report | Ledger Report | :3977 | - | not yet: report |
-| 38 | Report | Stock Report | :3981 | - | not yet: report |
-| 39 | Report | Tag Stock | :3985 | - | not yet: report |
-| 40 | Report | Sales Report | :3989 | - | not yet: report |
-| 41 | Report | Purchase Rpt | :3993 | - | not yet: report |
-| 42 | Report | Approval Rpt | :3997 | - | not yet: report |
-| 43 | Report | Order Report | :4001 | - | not yet: report |
-| 44 | Report | Cash Bank | :4005 | - | not yet: report |
-| 45 | Report | Gst Report | :4020 | - | not yet: report |
-| 46 | Report | HuId Report | :4059 | - | not yet: report |
+| 37 | Report | Ledger Report | :3977 | `RP_LEDR.cs` | [ledger-report.md](ledger-report.md) |
+| 38 | Report | Stock Report | :3981 | `RP_STOCK.cs` | [stock-report.md](stock-report.md) |
+| 39 | Report | Tag Stock | :3985 | `RP_TAG.cs` | [tag-stock.md](tag-stock.md) |
+| 40 | Report | Sales Report | :3989 | `RP_ALL.cs` | [sales-report.md](sales-report.md) |
+| 41 | Report | Purchase Rpt | :3993 | `RP_ALL.cs` | [purchase-rpt.md](purchase-rpt.md) |
+| 42 | Report | Approval Rpt | :3997 | `RP_ALL.cs` | [approval-rpt.md](approval-rpt.md) |
+| 43 | Report | Order Report | :4001 | `RP_ALL.cs` | [order-report.md](order-report.md) |
+| 44 | Report | Cash Bank | :4005 | `RP_CASH_BANK.cs` | [cash-bank.md](cash-bank.md) |
+| 45 | Report | Gst Report | :4020 | `RP_GST.cs` | [gst-report.md](gst-report.md) |
+| 46 | Report | HuId Report | :4059 | `RP_HUID.cs` | [huid-report.md](huid-report.md) |
 | 47 | ExtraTran | Approval Isu | :4474 | `TR_APR_ISU` | [approval-isu.md](approval-isu.md) |
 | 48 | ExtraTran | Approval Rtn | :4478 | `TR_APR_ISU` | [approval-rtn.md](approval-rtn.md) |
 | 49 | ExtraTran | Fine Jv Entry | :4486 | `TR_CONTRA` | [fine-jv-entry.md](fine-jv-entry.md) |
 
-31 menus have a ledger; 18 do not (8 plain masters, 10 reports).
+All 49 menus have a ledger.
 
 ## Totals
 
@@ -102,12 +102,16 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 
 | Menu | SAME | WEB-CHANGE | DIFFERENT | MISSING | ASK-WIN | NOT-PROVEN | Rows |
 |---|---|---|---|---|---|---|---|
+| [Address](address.md) | 23 | 4 | 0 | 0 | 1 | 0 | 28 |
 | [Approval Isu](approval-isu.md) | 51 | 2 | 19 | 14 | 0 | 8 | 94 |
+| [Approval Rpt](approval-rpt.md) | 24 | 1 | 3 | 0 | 0 | 0 | 28 |
 | [Approval Rtn](approval-rtn.md) | 28 | 1 | 8 | 6 | 0 | 1 | 44 |
+| [AutoItem](auto-item.md) | 17 | 2 | 1 | 0 | 0 | 0 | 20 |
 | [Balance TrFr](balance-trfr.md) | 27 | 10 | 3 | 4 | 0 | 1 | 45 |
 | [Bank Payment](bank-payment.md) | 89 | 21 | 19 | 3 | 0 | 9 | 141 |
 | [Bank Received](bank-received.md) | 87 | 20 | 19 | 2 | 0 | 9 | 137 |
 | [Books](books.md) | 38 | 5 | 5 | 0 | 0 | 0 | 48 |
+| [Cash Bank](cash-bank.md) | 24 | 3 | 1 | 0 | 0 | 0 | 28 |
 | [Cash Payment](cash-payment.md) | 77 | 19 | 17 | 2 | 0 | 9 | 124 |
 | [Cash Received](cash-received.md) | 79 | 19 | 18 | 2 | 0 | 9 | 127 |
 | [Company](company.md) | 27 | 6 | 9 | 2 | 0 | 1 | 45 |
@@ -116,23 +120,37 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Data Backup](data-backup.md) | 7 | 7 | 0 | 1 | 0 | 0 | 15 |
 | [Data Import](data-import.md) | 16 | 11 | 1 | 0 | 0 | 1 | 29 |
 | [Data Refresh](data-refresh.md) | 12 | 14 | 15 | 3 | 0 | 2 | 46 |
+| [Employee](employee.md) | 18 | 3 | 2 | 0 | 1 | 0 | 24 |
 | [Fine Jv Entry](fine-jv-entry.md) | 57 | 13 | 11 | 4 | 0 | 7 | 92 |
+| [Group](group.md) | 22 | 3 | 2 | 0 | 1 | 0 | 28 |
+| [Gst Report](gst-report.md) | 32 | 5 | 1 | 1 | 1 | 1 | 41 |
+| [HuId Report](huid-report.md) | 25 | 1 | 6 | 0 | 0 | 0 | 32 |
 | [Item Opening](item-opening.md) | 31 | 7 | 1 | 0 | 0 | 2 | 41 |
+| [Item](item.md) | 36 | 2 | 0 | 1 | 0 | 0 | 39 |
+| [Ledger Report](ledger-report.md) | 51 | 3 | 12 | 5 | 0 | 0 | 71 |
 | [Only Tag Entry](only-tag-entry.md) | 8 | 1 | 2 | 4 | 0 | 1 | 16 |
 | [Order Cancel](order-cancel.md) | 40 | 4 | 13 | 5 | 0 | 4 | 66 |
+| [Order Report](order-report.md) | 24 | 0 | 5 | 0 | 0 | 0 | 29 |
 | [Party Opening](party-opening.md) | 34 | 6 | 9 | 1 | 0 | 1 | 51 |
+| [Party](party.md) | 48 | 3 | 5 | 2 | 1 | 0 | 59 |
+| [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
 | [Purchase Rtn](purchase-return.md) | 190 | 15 | 1 | 1 | 1 | 49 | 257 |
+| [Purchase Rpt](purchase-rpt.md) | 26 | 2 | 2 | 0 | 0 | 0 | 30 |
 | [Purchase](purchase.md) | 167 | 28 | 8 | 20 | 2 | 65 | 290 |
 | [Sales Order](sales-order.md) | 142 | 14 | 53 | 31 | 1 | 33 | 274 |
+| [Sales Report](sales-report.md) | 48 | 4 | 6 | 0 | 0 | 0 | 58 |
 | [Sales Return](sales-return.md) | 201 | 32 | 6 | 7 | 2 | 33 | 281 |
 | [Sales](sales.md) | 300 | 28 | 63 | 58 | 2 | 49 | 500 |
 | [Stock Adjust](stock-adjust.md) | 32 | 2 | 9 | 3 | 0 | 0 | 46 |
+| [Stock Report](stock-report.md) | 70 | 4 | 8 | 1 | 0 | 1 | 84 |
 | [Tag Cancel](tag-cancel.md) | 56 | 2 | 13 | 4 | 0 | 4 | 79 |
 | [Tag Opening](tag-opening.md) | 48 | 7 | 13 | 17 | 0 | 6 | 91 |
 | [Tag Print](tag-print.md) | 21 | 7 | 13 | 1 | 1 | 0 | 43 |
+| [Tag Stock](tag-stock.md) | 37 | 2 | 5 | 4 | 0 | 1 | 49 |
+| [Tax](tax.md) | 19 | 1 | 2 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 222 | 24 | 58 | 66 | 1 | 44 | 415 |
 | [Year Create](year-create.md) | 12 | 6 | 4 | 1 | 0 | 4 | 27 |
-| **Total** | 2218 | 358 | 420 | 263 | 10 | 359 | 3628 |
+| **Total** | 2775 | 402 | 481 | 277 | 16 | 362 | 4313 |
 
 <!-- totals:end -->
