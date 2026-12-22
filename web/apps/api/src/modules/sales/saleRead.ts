@@ -50,7 +50,7 @@ export async function getSaleTx(
   const voucherNo = formatVoucherNo(requestedVoucherNo);
   const params = saleParams(scope, voucherNo);
   const headers: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME","BILL_NO","HD_VCH_NO","MAIN_USER",
+    `SELECT "VCH_NO","VCH_DATE"::text,"VCH_TIME",to_char("VCH_TIME",'HH24:MI:SS') AS "VCH_CLOCK","BILL_NO","HD_VCH_NO","MAIN_USER",
               "AC_CODE","AC_NAME","NET_AMT","DISC_AMT","TAX_CODE","TAX_PRC","TAX_AMT",
               "AC_GST_TYPE","CGST_TAX","SGST_TAX","IGST_TAX","ROF_AMT","TOT_AMT",
               "RATE_UNFIX","CASH_AMT","CARD_AMT","UPI_AMT","CHQ_AMT","OLD_GL_AMT",
@@ -112,6 +112,7 @@ export async function getSaleTx(
     hiddenVoucherNo: text(h.HD_VCH_NO),
     mainUser: text(h.MAIN_USER),
     vchDate: toIsoDate(h.VCH_DATE),
+    vchTime: text(h.VCH_CLOCK),
     billNo: text(h.BILL_NO),
     acCode: text(h.AC_CODE),
     acName: text(h.AC_NAME),

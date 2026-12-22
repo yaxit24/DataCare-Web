@@ -110,7 +110,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Balance TrFr](balance-trfr.md) | 30 | 15 | 0 | 0 | 0 | 0 | 45 |
 | [Bank Payment](bank-payment.md) | 106 | 25 | 1 | 0 | 0 | 9 | 141 |
 | [Bank Received](bank-received.md) | 103 | 24 | 1 | 0 | 0 | 9 | 137 |
-| [Books](books.md) | 40 | 8 | 0 | 0 | 0 | 0 | 48 |
+| [Books](books.md) | 40 | 9 | 0 | 0 | 0 | 0 | 49 |
 | [Cash Bank](cash-bank.md) | 25 | 3 | 0 | 0 | 0 | 0 | 28 |
 | [Cash Payment](cash-payment.md) | 92 | 22 | 1 | 0 | 0 | 9 | 124 |
 | [Cash Received](cash-received.md) | 95 | 22 | 1 | 0 | 0 | 9 | 127 |
@@ -127,7 +127,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [HuId Report](huid-report.md) | 29 | 2 | 1 | 0 | 0 | 0 | 32 |
 | [Item Opening](item-opening.md) | 31 | 8 | 0 | 0 | 0 | 2 | 41 |
 | [Item](item.md) | 36 | 2 | 0 | 1 | 0 | 0 | 39 |
-| [Ledger Report](ledger-report.md) | 67 | 3 | 0 | 0 | 0 | 1 | 71 |
+| [Ledger Report](ledger-report.md) | 68 | 3 | 0 | 0 | 0 | 1 | 72 |
 | [Only Tag Entry](only-tag-entry.md) | 15 | 1 | 0 | 0 | 0 | 0 | 16 |
 | [Order Cancel](order-cancel.md) | 54 | 10 | 0 | 0 | 0 | 2 | 66 |
 | [Order Report](order-report.md) | 26 | 0 | 3 | 0 | 0 | 0 | 29 |
@@ -136,11 +136,11 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
 | [Purchase Rtn](purchase-return.md) | 193 | 16 | 1 | 1 | 0 | 48 | 259 |
 | [Purchase Rpt](purchase-rpt.md) | 26 | 2 | 2 | 0 | 0 | 0 | 30 |
-| [Purchase](purchase.md) | 169 | 29 | 8 | 20 | 0 | 65 | 291 |
+| [Purchase](purchase.md) | 169 | 30 | 8 | 20 | 0 | 65 | 292 |
 | [Sales Order](sales-order.md) | 196 | 16 | 17 | 9 | 0 | 36 | 274 |
 | [Sales Report](sales-report.md) | 50 | 7 | 1 | 0 | 0 | 0 | 58 |
 | [Sales Return](sales-return.md) | 202 | 32 | 6 | 7 | 1 | 33 | 281 |
-| [Sales](sales.md) | 353 | 41 | 23 | 33 | 1 | 49 | 500 |
+| [Sales](sales.md) | 354 | 42 | 22 | 33 | 1 | 49 | 501 |
 | [Stock Adjust](stock-adjust.md) | 40 | 5 | 1 | 0 | 0 | 0 | 46 |
 | [Stock Report](stock-report.md) | 78 | 5 | 0 | 0 | 0 | 1 | 84 |
 | [Tag Cancel](tag-cancel.md) | 66 | 9 | 0 | 0 | 0 | 4 | 79 |
@@ -149,8 +149,8 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tag Stock](tag-stock.md) | 39 | 2 | 3 | 4 | 0 | 1 | 49 |
 | [Tax](tax.md) | 20 | 1 | 1 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 8 | 1 | 0 | 0 | 0 | 27 |
-| [Wh Sales](wh-sales.md) | 297 | 30 | 19 | 13 | 0 | 57 | 416 |
+| [Wh Sales](wh-sales.md) | 297 | 31 | 19 | 13 | 0 | 57 | 417 |
 | [Year Create](year-create.md) | 14 | 10 | 0 | 0 | 0 | 3 | 27 |
-| **Total** | 3225 | 522 | 103 | 92 | 9 | 366 | 4317 |
+| **Total** | 3227 | 526 | 102 | 92 | 9 | 366 | 4322 |
 
 <!-- totals:end -->

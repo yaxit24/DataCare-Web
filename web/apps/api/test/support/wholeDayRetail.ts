@@ -24,7 +24,7 @@ export function saleEntry(
   party: string,
   bill: { net: number; tax: number },
   stock: Move[],
-  paid: { cash?: number; card?: number; upi?: number; oldGold?: number } = {},
+  paid: { cash?: number; card?: number; upi?: number } = {},
 ): Entry {
   const pair = (amount: number | undefined, book: string): Leg[] =>
     amount
@@ -39,7 +39,6 @@ export function saleEntry(
       ['SALES', party, -bill.net], // 07, :90
       ['GST', party, -bill.tax], // 09, :94
       ...pair(paid.card, 'BANK'), // 17/18, :120-122
-      ...pair(paid.oldGold, 'OLDGOLD'), // 23/24, :135-137
       ...pair(paid.cash, 'CASH'), // 25/26, :139-141
       ...pair(paid.upi, 'BANK'), // 36/37, :161-163
     ],
@@ -73,9 +72,13 @@ export const bill1 = {
         huid: 'HUIDT1',
       },
     ],
-    oldGold: [
-      { itCode: 'OG', netWt: 2, grossWt: 2, touch: 80, rate: 6000, amount: 9600, metal: 'G' },
-    ],
+    // SL is a tax-invoice book: its Old Gold row opens Gold URD Purchase 043 (TR_SALE.cs:18756-18842).
+    linkedOldPurchase: {
+      gold: {
+        taxRatePct: 0,
+        lines: [{ itCode: 'OG', netWt: 2, grossWt: 2, touch: 80, rate: 6000 }],
+      },
+    },
     cashAmt: 5000,
     cardAmt: 3000,
     cardAc: 'BANK',
@@ -90,11 +93,33 @@ export const bill1 = {
       [
         // The Lite grid hides Touch, West and Ghat, so the fine sold is the net weight (TR_SALE.cs:10576-10587).
         ['ORG', 'DAY1', 3, '-', 1, 5.5, 5, 5, 'S'],
-        ['OG', 'N', 0, '+', 0, 2, 2, 1.6, 'P'], // Ac_Stock.cs:110
       ],
-      { cash: 5000, card: 3000, upi: 2000, oldGold: 9600 },
+      { cash: 5000, card: 3000, upi: 2000 },
     ),
+  /** The old gold as its own purchase: Purc_Ledr 01 and 08 (Ac_Ledr.cs:377, :410), URD, so without tax. */
+  oldGold: (): Entry => ({
+    legs: [
+      ['CUST2', 'OLDGOLD', -9600],
+      ['OLDGOLD', 'CUST2', 9600],
+    ],
+    stock: [['OG', 'N', 0, '+', 0, 2, 2, 1.6, 'P']],
+    purchase: { net: 9600, tax: 0, total: 9600 },
+    gst: ['P', '-', 9600, 0],
+  }),
 };
+/** Saves bill 1 with its old gold purchase and enters both; gives the bill's number. */
+export async function enterBill1(shop: Shop, books: DayBooks): Promise<string> {
+  const r = await shop.ok('POST', '/sales', bill1.body());
+  const no = String(r.vchNo).padStart(5, '0');
+  books.set(`SL/${no}`, bill1.entry());
+  books.set(`043/${String(r.linkedOldPurchases[0].vchNo).padStart(5, '0')}`, bill1.oldGold());
+  return no;
+}
+/** The linked purchase goes with the bill (TR_SALE.cs:16159-16175). */
+export function dropOldGold(books: DayBooks) {
+  for (const key of [...books.entries.keys()])
+    if (key.includes(' 043/')) books.drop(key.split(' ')[1]!);
+}
 
 /** Bill 2: 8 g loose x 6600 = 52800, GST 1584, against order 1 with its advance of 20000, 30000 cash, 4384 on credit. */
 export const bill2 = {
@@ -201,6 +226,29 @@ export const purchase1 = {
     gst: ['P', '-', 388400, 11652],
   }),
 };
+
+/** 10 g of the loose line of purchase 1 go back with their GST. */
+export const debitNoteBody = () => ({
+  coBook: '348',
+  acCode: 'SUPP1',
+  vchDate: DAY1,
+  origVchNo: '00001',
+  origBook: 'PR',
+  origYear: YEAR,
+  ...TAX,
+  lines: [{ itCode: 'ORG', pcs: 1, grossWt: 10, netWt: 10, touch: 92, rate: 6000 }],
+});
+/** 10 g x 92 = 9.2 fine x 6000 = 55200, GST 1656, total 56856. */
+export const debitNoteEntry = (): Entry => ({
+  legs: [
+    ['SUPP1', 'PURCHASE', 56856], // Purc_Rtn_Ledr 01, Ac_Ledr.cs:485
+    ['PURCHASE', 'SUPP1', -55200], // 11, :522
+    ['GSTINPUT', 'SUPP1', -1656], // 15, :534
+  ],
+  stock: [['ORG', 'N', 0, '-', 1, 10, 10, 9.2, 'O']], // Ac_Stock.cs:322
+  purchase: { net: 55200, tax: 1656, total: 56856 },
+  gst: ['P', '+', 55200, 1656], // Purc_Rtn_GST, Ac_Tax.cs:241
+});
 
 const cancel = {
   party: (ac: string, contra: string, amount: number): Leg[] => [
@@ -329,8 +377,7 @@ export function retailDay(shop: Shop, books: DayBooks): Step[] {
     {
       name: 'Sale of a tag with old gold, cash, card, UPI and the rest on credit',
       run: async () => {
-        expect(vch(await shop.ok('POST', '/sales', bill1.body()))).toBe('00001');
-        books.set('SL/00001', bill1.entry());
+        expect(await enterBill1(shop, books)).toBe('00001');
       },
     },
     {
@@ -408,6 +455,21 @@ export function retailDay(shop: Shop, books: DayBooks): Step[] {
           stock: [['ORG', 'ORG100002', 2, '-', 1, 10, 10, 10, 'O']], // Ac_Stock.cs:322
           purchase: { net: 60000, tax: 0, total: 60000 },
         });
+      },
+    },
+    {
+      name: 'Purchase Return with GST as a Debit Note, its book put in use first',
+      run: async () => {
+        // The installer's Debit Note book is out of use (MS_UPDATE.cs:27493): the operator sets Cur In Use in Books.
+        const book = await shop.ok('GET', '/masters/books-master/348');
+        expect(book).toMatchObject({ name: 'Debit Note', bookType: 'T', curUse: 'N' });
+        await shop.ok('PUT', '/masters/books-master/348', {
+          ...book,
+          curUse: 'Y',
+          expectedVersion: book.version,
+        });
+        await shop.ok('POST', '/purchase-returns', debitNoteBody());
+        books.set('348/00001', debitNoteEntry());
       },
     },
     {

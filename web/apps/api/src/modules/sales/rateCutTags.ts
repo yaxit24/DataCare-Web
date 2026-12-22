@@ -1,4 +1,6 @@
+import { assertNoLinkedReturnTx, linkedReturnGuardTx } from '../shared/linkedReturns.js';
 import type { TagKey } from '../stock/stock.js';
+import { RateCutValidationError, type RateCutLine } from './rateCut.js';
 
 /** The voucher identity of a RATE_CUT_DATA voucher (rateCut.ts keyOf). */
 export interface RateCutVoucherKey {
@@ -18,12 +20,21 @@ const num = (v: unknown): number => (v == null || v === '' ? 0 : Number(v));
  * its tags were never reserved, so there is nothing to return. A `BAR_DETL` tag needs no action — deleting its
  * '-' row makes it available again. A `TAG_STOCK`-only tag was removed on sale and is re-inserted with its own
  * weights, as the retail sale's `releaseSaleReferencesTx` does; one already back in `TAG_STOCK` is left alone.
+ *
+ * `kept` is the issued grid of an edit. Goods that came back on a wholesale return stay on the sale (linkedReturns.ts).
  */
 export async function releaseRateCutTagsTx(
   tx: any,
   tenantId: string,
   key: RateCutVoucherKey,
+  kept?: ReadonlyArray<RateCutLine>,
 ): Promise<Array<Record<string, unknown> & TagKey>> {
+  const sale = {
+    ...{ tenantId, coCode: key.CO_CODE, lcCode: key.LC_CODE, coYear: key.CO_YEAR },
+    ...{ coBook: key.CO_BOOK, voucherNo: key.VCH_NO },
+  };
+  if (kept) (await linkedReturnGuardTx(tx, 'wholesale', sale, RateCutValidationError))(kept);
+  else await assertNoLinkedReturnTx(tx, 'wholesale', sale, RateCutValidationError);
   const moved: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `SELECT m."TAG_NO",coalesce(m."VCH_SRNO",0)::float8 AS vch_srno,m."IT_CODE",
             i."ITM_PCS"::float8 AS pcs,i."TAG_GWT"::float8 AS tag_gwt,i."TAG_NWT"::float8 AS tag_nwt,

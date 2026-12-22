@@ -249,6 +249,7 @@ export default function SalesEntryPage() {
   } | null>(null);
   const [voucherLookup, setVoucherLookup] = useState('');
   const [loadedVchNo, setLoadedVchNo] = useState('');
+  const [loadedTime, setLoadedTime] = useState('');
   const [loadedVersion, setLoadedVersion] = useState(''); // N51 (D17): sent on update and delete
   const [err, setErr] = useState('');
   // B100: the bill tax travels by its code; a new bill opens with the book's default and a list that cannot be read
@@ -516,6 +517,7 @@ export default function SalesEntryPage() {
     row.setActiveRow(0);
     walkIn.reset();
     setLoadedVchNo('');
+    setLoadedTime('');
     setLoadedVersion('');
     // B38: back to the book's next number (written again by the effect when it is read anew).
     next.reset(loadedVchNo ? '' : nextNo);
@@ -607,6 +609,7 @@ export default function SalesEntryPage() {
         `/sales/${encodeURIComponent(vchNo)}?coBook=${encodeURIComponent(identity.coBook)}&coYear=${encodeURIComponent(identity.coYear || coYear)}&lcCode=${encodeURIComponent(identity.lcCode || lcCode)}`,
       );
       setLoadedVchNo(String(view.voucherNo));
+      setLoadedTime(String(view.vchTime ?? ''));
       setLoadedVersion(String(view.version ?? ''));
       setVoucherLookup(String(view.voucherNo));
       setResult(null);
@@ -890,7 +893,7 @@ export default function SalesEntryPage() {
       <FormKeyHints actions={formKeys} />
       <div className="desk-strip">
         <RateTicker />
-        <PartyBalance acCode={acCode} />
+        <PartyBalance acCode={acCode} date={vchDate} time={loadedTime} />
       </div>
       <form onSubmit={submit} className="desk-order">
         <VoucherChrome

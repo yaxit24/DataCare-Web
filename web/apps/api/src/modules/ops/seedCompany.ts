@@ -11,6 +11,7 @@ import {
   SALE_BOOK_SLOTS,
   WHOLESALE_SLOTS,
 } from './seedBookSlots.js';
+import { seedLitePurchaseBooks } from './seedLitePurchaseBooks.js';
 import { seedLiteSalesBooks } from './seedLiteSalesBooks.js';
 import { applyOldFieldProvisionTx, oldFieldMarksTx } from './oldFieldProvision.js';
 
@@ -1085,6 +1086,7 @@ export async function provisionCompanyTx(
   }
   // G201: the Lite Estimate (032) and Credit Note (346), with the slot layouts of the web's SL and SRT.
   if (!templatesOnly) books += await seedLiteSalesBooks(tx, absent, tenantId, coCode, lcCode);
+  if (!templatesOnly) books += await seedLitePurchaseBooks(tx, absent, tenantId, coCode, lcCode);
   // The tag-serial counter is the SRNO_MAST row with a blank TAG_NO; per-tag rows (B235) are not counters.
   if (
     await absent(

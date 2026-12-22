@@ -1,4 +1,5 @@
 import { notCarriedOpening } from '../shared/carriedOpening.js';
+import { upToYear } from '../shared/sessionYear.js';
 
 /**
  * The row sources of the Ledger Report In Out print (desktop BtnJmaUdhar_Click, RP_LEDR.cs:9068-9276).
@@ -49,7 +50,7 @@ function ledgerArm(a: {
       ${a.asCr ? amount : '0'}::float8 AS cr, ${a.asCr ? '0' : amount}::float8 AS dr,
       '${a.trType}'::text AS tr_type, '${a.sign}'::text AS sign, 'L'::text AS entry_type, d."DATA_TYPE"::text AS data_type
     FROM "AC_DATA" d
-   WHERE d."CO_CODE"=$1 AND d."${a.own}"=$2 AND ${notCarriedOpening('d')}
+   WHERE d."CO_CODE"=$1 AND d."${a.own}"=$2 AND ${notCarriedOpening('d')} AND ${upToYear('d', '$3')}
      AND ${a.groupTest}
      AND coalesce(d."${a.moneyCol}",0)<>0 AND coalesce(d."FINE_WT",0)=0`;
 }
@@ -68,7 +69,8 @@ function stockArm(sign: '+' | '-'): string {
       'F'::text AS tr_type, '${sign}'::text AS sign, 'S'::text AS entry_type, a."DATA_TYPE"::text AS data_type
     FROM "MAIN_STOCK" a
     LEFT JOIN "ITEM_MAST" b ON b."CO_CODE"=a."CO_CODE" AND b."IT_CODE"=a."IT_CODE"
-   WHERE a."CO_CODE"=$1 AND a."AC_CODE"=$2 AND a."ITM_SIGN"='${sign}'`;
+   WHERE a."CO_CODE"=$1 AND a."AC_CODE"=$2 AND a."ITM_SIGN"='${sign}'
+     AND ${upToYear('a', '$3')}`;
 }
 
 const NOT_25_30 = `${GROUP_OF('"LD_CODE"')} NOT IN ('25','30')`;

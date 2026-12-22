@@ -22,7 +22,6 @@ import {
   setSalesOrderCell,
   salesOrderLineNet,
   salesOrderRowKept,
-  savedOrderAdvance,
   selectSalesOrderDesign,
   readonlyRowFields,
   readonlyHeaderFields,
@@ -273,10 +272,8 @@ export default function SalesOrderPage() {
   const itemColumns = (entryDefaults?.scope === scopeQuery && entryDefaults.columns) || NO_COLUMNS;
   const stoneColumns =
     (entryDefaults?.scope === scopeQuery && entryDefaults.stoneColumns) || NO_COLUMNS;
-  /** The party's balance (LOpAmt, TR_SALE_ORD.cs:10480-10491), credit positive; it holds a saved order's own advance. */
+  /** The party's balance before the order's own time (LOpAmt, TR_SALE_ORD.cs:8629, :10476), credit positive. */
   const [partyCredit, setPartyCredit] = useState<number | null>(null);
-  const savedAdvance =
-    selected && selected.original.acCode === f.acCode ? savedOrderAdvance(selected.original) : 0;
   const orderTaxes = entryDefaults?.scope === scopeQuery ? entryDefaults.taxes : null;
   /** B210: a tax picked from the list sets its rate and its code (TR_SALE_ORD.cs:11023-11026). */
   const setTax = (tax: OrderTax) => {
@@ -973,7 +970,12 @@ export default function SalesOrderPage() {
                 />
               </div>
             </div>
-            <PartyBalance acCode={f.acCode} onBalance={setPartyCredit} />
+            <PartyBalance
+              acCode={f.acCode}
+              date={f.vchDate}
+              time={String(selected?.original.vchTime ?? '').slice(0, 8)}
+              onBalance={setPartyCredit}
+            />
           </div>
 
           <div className="panel">
@@ -1023,7 +1025,7 @@ export default function SalesOrderPage() {
                 headerDirty.current.add('rateCutRate').add('rateCutFine');
                 setHeader((current) => ({ ...current, rateCutRate, rateCutFine }));
               }}
-              opening={partyCredit == null ? null : r2(partyCredit - savedAdvance)}
+              opening={partyCredit}
             />
             {linked.node}
             <details style={{ marginTop: 8 }}>

@@ -13,8 +13,8 @@ import { partyBalance } from './partyBalance.js';
  * data type unless it is C (All). A positive amount is a credit balance, a negative one a debit balance. The desktop
  * formats the figures `0.00` / `0.000` before using them, so they are rounded the same way here.
  *
- * Unlike partyBalance.ts (all years, Dr positive, the balance bar of the party pickers), this reader is the one the
- * voucher date and time decide.
+ * Unlike partyBalance.ts (Dr positive, the whole session year: the bar of the pickers that have no voucher date), this
+ * reader is the one the voucher date and time decide.
  */
 export interface AccountOpeningBalance {
   acCode: string;
@@ -125,7 +125,7 @@ export function balanceFor(
   acCode: string,
   asOf?: string,
 ) {
-  if (!asOf) return partyBalance(prisma, { tenantId: s.tenantId, coCode: s.coCode }, acCode);
+  if (!asOf) return partyBalance(prisma, s, acCode);
   return accountOpeningBalance(
     prisma,
     {

@@ -11,6 +11,8 @@ import {
   bill3,
   creditNoteBody,
   creditNoteEntry,
+  dropOldGold,
+  enterBill1,
   orderBody,
   orderCancelBody,
   orderCancelEntry,
@@ -194,9 +196,9 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
 
   it('credit note and bill 1 deleted, then both entered again', async () => {
     await gone('346/00001', '/sales-returns/00001', 'coBook=346');
+    dropOldGold(books);
     await gone('SL/00001', '/sales/00001', SALE);
-    const no = await save('/sales', bill1.body());
-    books.set(`SL/${no}`, bill1.entry());
+    const no = await enterBill1(shop, books);
     await books.check('bill 1 entered again');
     const note = await save('/sales-returns', { ...creditNoteBody(), origVchNo: no });
     const [tag] = await shop.rows(
@@ -207,26 +209,35 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
     await books.check('credit note entered again');
   });
 
-  it('bill 1 deleted while its credit note stays: the piece is in stock twice, as on the desktop', async () => {
-    // BtnDelete_Click of Sales has no test for a return of the bill (TR_SALE.cs:16113-16330): the sold instance comes
-    // back beside the returned one. Both programs overstate the stock until the credit note is deleted too.
-    const bill = [...books.entries.keys()].find(
-      (key) => books.entries.get(key)!.sale?.net === 35500,
-    )!;
-    const no = bill.split('/')[1]!;
-    const entry = books.get(`SL/${no}`);
+  it('bill 1 keeps its piece while the credit note stays, in delete and in edit', async () => {
+    // WEB-CHANGE: Sales has no test for a return of the bill (TR_SALE.cs:16113-16330); the desktop then has the piece twice.
+    const voucherOf = (book: string, has: (key: string) => boolean) =>
+      [...books.entries.keys()]
+        .find((key) => key.includes(` ${book}/`) && has(key))!
+        .split('/')[1]!;
+    const no = voucherOf('SL', (key) => books.entries.get(key)!.sale?.net === 35500);
+    const note = voucherOf('346', () => true);
+    const why = `came back on Credit Note ${note} (book 346) of 30/03/2026. Delete that voucher first.`;
     const r = await shop.remove(`/sales/${no}`, SALE);
-    expect(r.status, JSON.stringify(r)).toBe(200);
-    const twice = await shop.ok('GET', '/reports/tag-stock?tab=stock&itType=G');
-    expect((twice.rows as Json[]).filter((row) => row.tagNo === 'DAY1')).toHaveLength(2);
-    const note = [...books.entries.keys()].find((key) => key.includes(' 346/'))!.split('/')[1]!;
-    const back = await shop.remove(`/sales-returns/${note}`, 'coBook=346');
-    expect(back.status, JSON.stringify(back)).toBe(200);
-    books.drop(`SL/${no}`);
-    books.drop(`346/${note}`);
-    await books.check('both deleted');
-    const again = await save('/sales', bill1.body());
-    books.set(`SL/${again}`, entry);
+    expect([r.status, r.message]).toEqual([400, `This bill cannot be deleted: its goods ${why}`]);
+    const { version } = await shop.ok('GET', `/sales/${no}?${SALE}`);
+    const [line] = bill1.body().lines;
+    const edit = (lines: Json[]) =>
+      shop.call('PUT', `/sales/${no}?${SALE}`, bill1.body({ lines, expectedVersion: version }));
+    const off = await edit([{ itCode: 'ORG', pcs: 1, grossWt: 5.5, netWt: 5, rate: 7100 }]);
+    expect([off.status, JSON.parse(off.body).message]).toEqual([
+      400,
+      `Tag DAY1 cannot be taken off this bill: it ${why}`,
+    ]);
+    await books.check('after the refusals');
+    // With the piece on it the bill can be edited, and without the credit note it can be deleted.
+    const kept = await edit([line!]);
+    expect(kept.status, kept.body).toBe(200);
+    await books.check('bill 1 saved again as it was');
+    await gone(`346/${note}`, `/sales-returns/${note}`, 'coBook=346');
+    dropOldGold(books);
+    await gone(`SL/${no}`, `/sales/${no}`, SALE);
+    await enterBill1(shop, books);
     await books.check('bill 1 entered once more');
   });
 
@@ -250,6 +261,27 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
       tagNo: `ORG10000${i + 1}`,
       vchSrno: i + 1,
     }));
+    // WEB-CHANGE: 10 g loose of it went back on the Debit Note. Without the purchase they would be out of stock twice.
+    const why =
+      'came back on Debit Note 00001 (book 348) of 30/03/2026. Delete that voucher first.';
+    const refused = await shop.remove('/purchases/00001', 'coBook=PR');
+    expect([refused.status, refused.message]).toEqual([
+      400,
+      `This purchase cannot be deleted: its goods ${why}`,
+    ]);
+    const short = await shop.call('PUT', '/purchases/00001', {
+      ...purchase1.body(),
+      lines: [
+        { ...tagged, tags: numbered },
+        { ...loose, netWt: 9, grossWt: 9 },
+      ],
+      expectedVersion: view.version,
+    });
+    expect([short.status, JSON.parse(short.body).message]).toEqual([
+      400,
+      `Item ORG cannot go below 10.000 g on this purchase: that weight ${why}`,
+    ]);
+    await books.check('after the refusals');
     await shop.ok('PUT', '/purchases/00001', {
       ...purchase1.body(),
       lines: [
@@ -274,6 +306,7 @@ const SALE = `coBook=SL&coYear=${YEAR}&lcCode=01`;
       gst: ['P', '-', 394840, 11845.2],
     });
     await books.check('purchase edited');
+    await gone('348/00001', '/purchase-returns/00001', `coBook=348&coYear=${YEAR}&lcCode=01`);
     await gone('PR/00001', '/purchases/00001', 'coBook=PR');
     const no = await save('/purchases', purchase1.body());
     const tags = await shop.rows(

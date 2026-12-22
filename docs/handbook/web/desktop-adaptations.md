@@ -298,6 +298,20 @@ copies nothing, so three reports add the rows of earlier years that the desktop 
   are not delivered. The desktop does not copy the SL_ORD_ADJ rows (`MS_YEAR.cs:1483`); the web shows the adjustments of
   the order up to the open year.
 
+### Closed years and one database (WP-FX15)
+
+Every desktop screen reads the database of the open year, so a year that was closed keeps its figures for ever. On the web a
+sum over AC_DATA needs an end as well as a start:
+
+- **Account list and ledgers (DAY-001):** the legs of the session's year and, for party accounts only, the years before it
+  (`accountLedgerShared.ts acDataScope`). A later year's vouchers are not in a closed year's list, which balances to zero.
+- **Gold, Silver, Jama Udhar, In Out and Ac Purc prints:** rows up to the session's year (`shared/sessionYear.ts upToYear`),
+  also when the typed dates reach into the next year.
+- **Party balance bar:** the desktop's `MsAcBal` sums company, location, open year and Data Type (`DC_Main.cs:1451-1487`), with
+  the opening that Balance TrFr put in that year. The web bar reads the same rows. On Sales, Sales Order, Cash and Bank it
+  stops before the voucher's own date and time (`TR_SALE.cs:14274`, `TR_SALE_ORD.cs:8629`, `TR_CASH.cs:2275`), so a
+  reopened voucher shows the balance before it. Party Opening has no such label on the desktop; the web shows the bar.
+
 ### Bill Os Trfr (G207)
 
 Desktop. `btnBillOs_Click` (`BtmSchm.cs:4651`) asks nothing. In the next year's database it deletes the rows an earlier press
@@ -1340,6 +1354,11 @@ entry on a T book while the bill has a tax. The deliberate differences:
   `MS_UPDATE.cs:24507-24519` keeps 043 / 044). Slot 1 is the metal's purchase account (043 OLDGOLD, 044 OLDSLVPR, the
   template's 00010 / 00011 roles). The Purchase screen then offers several PURCHASE books and the operator chooses, as
   CurBookHelp does on the desktop.
+- **Purchase books of the Lite template (WP-FX15).** A new company also gets 035 to 039 (Gold, Silver, Old Gold, Old Silver and
+  Other Purchase, type F), 049 Purches Return Silver and 348 Debit Note (type T, Purchase Rtn with GST). Migration
+  `20261222170000_lite_purchase_books` gives existing companies what they lack and changes no book that is there. The
+  installer keeps 348 out of use (`MS_UPDATE.cs:27493`) and without accounts; the web keeps it out of use too and gives it the
+  accounts of PRT, so setting Cur In Use to Yes in Books is enough. Purchase and Purchase Rtn still open on PUR and PRT.
 
 ### Sales leftovers (WP-T3F)
 
@@ -2463,7 +2482,7 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   like the desktop's opening legs (`Ac_Ledr.cs:9-28 AcOp_Ledr`): SIGN blank on money, `+` on credit fine, `-` on debit
   fine, one row per metal and data type, dated the day before the year opens (`web/apps/api/src/modules/ops/yearEnd.ts`).
 - **An old-year voucher changed after the carry.** On both sides the carried rows stay until Balance TrFr runs again. The web's
-  Ledger Report and party balance read every year, so they follow the change at once; the balance on a voucher screen
+  Ledger Report reads the parties of the earlier years, so it follows the change at once; the balance on a voucher screen
   and Party Opening follow after the next Balance TrFr. The desktop's follow only then, everywhere.
 
 ## Sales: cash party, credit notes, item type (WP-FX4)
@@ -2516,8 +2535,21 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Order line of a removed row (SAL-635)** is freed; the desktop leaves it sold (`TR_SALE.cs:15936`).
 - **Deleting a bill (SAL-648, SAL-649).** The desktop also deletes card and member receipts of the bill
   (`TR_SALE.cs:16179-16195`). No Lite screen writes them; the web leaves imported ones alone.
+- **Linked returns (SAL-691, PUR-292, WHS-417, WP-FX15).** See the next section.
 - **Change log of an edit (SAL-636)** is written in every edition, not in Enterprise only. **An apostrophe (SAL-458)** can
   be typed.
+
+## Linked returns (WP-FX15)
+
+The desktop deletes or edits a bill without looking for a return of its goods (`TR_SALE.cs:16113-16330`,
+`TR_PURC.cs:13415-13460`, `TR_WH_SALE.cs:13508-13600`). A sold piece that came back on a Credit Note is then in stock twice, and
+a purchased piece that went back on a Debit Note is out of stock twice. The web refuses while the return stands and names it,
+in any year (`web/apps/api/src/modules/shared/linkedReturns.ts`):
+
+- **Delete** of a sale, a purchase or a Wh Sales with a return: "This bill cannot be deleted: its goods came back on Credit
+  Note 00001 (book 346) of 30/03/2026. Delete that voucher first."
+- **Edit** that takes a returned tag off, or brings a loose item below the weight that came back. Other changes are saved.
+- **Approval Isu** needs nothing new: the desktop refuses the delete (`TR_APR_ISU.cs:6627-6643`) and the web the edit.
 
 ## Data Refresh and Balance TrFr (WP-FX11)
 
