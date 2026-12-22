@@ -97,8 +97,8 @@ const noHelp = async (page) => {
   assert.equal(await page.getByRole('dialog').count(), 0, 'no help list opens');
 };
 /** A tag must be absent from In, Out and Stock. The grid is awaited first, so an empty stale grid cannot pass. */
-async function absentFromViews(page, tagNo) {
-  for (const view of ['In Tag', 'Out Tag', 'Stock Tag']) {
+async function absentFromViews(page, tagNo, views = ['In Tag', 'Out Tag', 'Stock Tag']) {
+  for (const view of views) {
     await runView(page, view);
     await page.locator(ROW).first().waitFor();
     const tags = await readTags(page);
@@ -336,17 +336,20 @@ export const outputCases = [
     },
   ),
   C(
-    'huid-report.scope.prior-year-tag-never-appears',
+    'huid-report.scope.prior-year-tag-in-stock-only',
     'T11',
-    "RP_HUID.cs:1838 {{AND A.CO_YEAR = '}}",
+    'RP_HUID.cs:1761, :1799 In and Out ask the year; BtmSchm.cs:2242-2562 Rtl_BarData copies a tag in stock into the new year, so Stock lists it (RHU-014)',
     async (ctx) => {
       const { page } = await ctx.session();
       await open(page);
       await setWindow(page);
-      await absentFromViews(page, 'TG-009');
+      await absentFromViews(page, 'TG-009', ['In Tag', 'Out Tag']);
+      await runView(page, 'Stock Tag');
+      const tags = await readTags(page);
+      assert.equal(tags.filter((tag) => tag === 'TG-009').length, 1, 'Stock lists TG-009 once');
       return {
-        observation: 'TG-009 (2025-2026) absent from In, Out and Stock',
-        expected: { absent: 'TG-009' },
+        observation: 'TG-009 (2025-2026, still in stock) absent from In and Out, once in Stock',
+        expected: { stock: 'TG-009' },
       };
     },
   ),

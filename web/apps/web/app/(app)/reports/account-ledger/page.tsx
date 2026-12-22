@@ -205,15 +205,27 @@ export default function AccountLedgerPage() {
     }
   };
 
-  /** Enter in an emptied Ac Group, Khata or Ref by box runs the list (tAcGrCode_KeyDown, RP_LEDR.cs:8178-8181). */
-  const emptyRuns = (value: string) => ({
+  /** The codes last taken from the masters by the Ac Group, Khata and Ref by boxes. */
+  const known = useRef<Partial<Record<'accountGroup' | 'khataNo' | 'refAccount', string>>>({});
+  /**
+   * Enter in an emptied Ac Group, Khata or Ref by box, or on a code already taken, runs the list (tAcGrCode_KeyDown,
+   * RP_LEDR.cs:8139-8181; tRefAc_KeyDown, :9509-9543). Any other code is looked up by the box first.
+   */
+  const enterRuns = (key: 'accountGroup' | 'khataNo' | 'refAccount') => ({
     onKeyDownCapture: (e: ReactKeyEvent<HTMLElement>) => {
-      if (e.key !== 'Enter' || value.trim() || document.querySelector('[role="dialog"]')) return;
+      if (e.key !== 'Enter' || document.querySelector('[role="dialog"]')) return;
+      const value = filters[key].trim();
+      if (value && value !== known.current[key]) return;
       e.preventDefault();
       e.stopPropagation();
       void l.run();
     },
   });
+  const takeCode = (key: 'accountGroup' | 'khataNo' | 'refAccount', code: unknown, run = true) => {
+    known.current[key] = String(code);
+    if (run) void l.run({ [key]: String(code) });
+    else setFilters({ [key]: String(code) });
+  };
 
   const textSelector = (
     label: string,
@@ -456,7 +468,7 @@ export default function AccountLedgerPage() {
             <div
               className="field"
               style={{ ...tight, flex: '0 0 auto', width: 150 }}
-              {...emptyRuns(filters.accountGroup)}
+              {...enterRuns('accountGroup')}
             >
               <label>Ac Group</label>
               <LookupPicker
@@ -464,14 +476,14 @@ export default function AccountLedgerPage() {
                 ariaLabel="Ac Group"
                 value={filters.accountGroup}
                 onChange={(v) => setFilters({ accountGroup: v })}
-                onPick={(r) => void l.run({ accountGroup: String(r.code) })}
+                onPick={(r) => takeCode('accountGroup', r.code)}
                 advanceOnPick={false}
               />
             </div>
             <div
               className="field"
               style={{ ...tight, flex: '0 0 auto', width: 90 }}
-              {...emptyRuns(filters.khataNo)}
+              {...enterRuns('khataNo')}
             >
               <label htmlFor="al-khata">Khata</label>
               <LookupPicker
@@ -480,14 +492,14 @@ export default function AccountLedgerPage() {
                 ariaLabel="Khata"
                 value={filters.khataNo}
                 onChange={(v) => setFilters({ khataNo: v })}
-                onPick={(r) => void l.run({ khataNo: String(r.code) })}
+                onPick={(r) => takeCode('khataNo', r.code)}
                 advanceOnPick={false}
               />
             </div>
             <div
               className="field"
               style={{ ...tight, flex: '0 0 auto', width: 150 }}
-              {...emptyRuns(filters.refAccount)}
+              {...enterRuns('refAccount')}
             >
               <label>Ref by</label>
               {/* The help only fills this box; the next Enter runs (tRefAc_KeyDown, RP_LEDR.cs:9533-9543). */}
@@ -496,8 +508,8 @@ export default function AccountLedgerPage() {
                 ariaLabel="Ref by"
                 value={filters.refAccount}
                 onChange={(v) => setFilters({ refAccount: v })}
-                onPick={(r) => void l.run({ refAccount: String(r.code) })}
-                onHelpPick={(r) => setFilters({ refAccount: String(r.code) })}
+                onPick={(r) => takeCode('refAccount', r.code)}
+                onHelpPick={(r) => takeCode('refAccount', r.code, false)}
                 advanceOnPick={false}
               />
             </div>

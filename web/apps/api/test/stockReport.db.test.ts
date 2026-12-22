@@ -1431,7 +1431,7 @@ const W3 = { from: D(10), to: D(14) };
           ['WZ3', 'SALES ORDER', 'Sales Order', '/txn/sales-order'],
         ]) {
           await exec(
-            `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK") VALUES($1,'01','01',$2::text,$2::text,$3)`,
+            `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","MAIN_BOOK","CUR_USE") VALUES($1,'01','01',$2::text,$2::text,$3,'Y')`,
             TENANT,
             book,
             main,
