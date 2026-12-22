@@ -139,6 +139,14 @@ const SOURCES: Record<
     // UT_TAG_PRINT.cs:5454 (ORDER BY B.BOOK_NAME).
     help: ['BOOK_NAME'],
   },
+  // The Book boxes of the reports: the books of the session's location (RP_ALL.cs:7230-7236, ORDER BY A.BOOK_NAME).
+  'location-books': {
+    table: 'BOOK_DATA',
+    code: 'CO_BOOK',
+    name: 'BOOK_NAME',
+    help: ['BOOK_NAME'],
+    byLocation: true,
+  },
 };
 
 const q = (id: string): string => '"' + id.replace(/[^A-Za-z0-9_]/g, '') + '"';

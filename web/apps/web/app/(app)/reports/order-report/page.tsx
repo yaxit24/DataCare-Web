@@ -53,7 +53,7 @@ const ITEM_TYPES = [
 /** The helps of the code boxes; Pr Code's is by code (RP_ALL.cs:7411). */
 const HELPS = {
   locations: codeHelp('locations'),
-  books: codeHelp('books'),
+  books: codeHelp('location-books', { spec: 'books', order: ['name'] }),
   products: codeHelp('products', { spec: 'report-products', order: ['code'] }),
   groups: codeHelp('groups'),
   accounts: codeHelp('accounts'),
@@ -124,7 +124,8 @@ export default function OrderReportPage() {
     };
 
   const loadBooks = useCallback(
-    (term: string) => get<HelpRow[]>(`/lookup/books?q=${encodeURIComponent(term)}&limit=20`),
+    (term: string) =>
+      get<HelpRow[]>(`/lookup/location-books?q=${encodeURIComponent(term)}&limit=20`),
     [],
   );
   const loadProducts = useCallback(

@@ -1167,10 +1167,15 @@ export const partyMaster = {
           );
           const [after] = await partyRows(ctx, '199901');
           assert.deepEqual(after, before, 'the opened party is unchanged');
+          // The next voucher's party help offers both.
+          const help = await page.request.get('/api/lookup/accounts?q=E2EP%20COPY&limit=20');
+          const offered = (await help.json()).map((row) => row.code).sort();
+          assert.deepEqual(offered, ['199901', '199903']);
           return {
             observation: '199901 opened, Ctrl+E, 199902 refused, 199903 saved as its copy',
             expected: { codes: ['199901', '199903'] },
             database: { before: [before], after: [after, copy] },
+            downstream: { bothOffered: offered },
           };
         }),
     ),

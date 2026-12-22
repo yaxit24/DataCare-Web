@@ -46,7 +46,7 @@ function Mnemonic({ text, at }: { text: string; at: number }) {
 /** The helps of the code boxes; Pr Code's is by code (RP_ALL.cs:7411). */
 const HELPS = {
   locations: codeHelp('locations'),
-  books: codeHelp('books'),
+  books: codeHelp('location-books', { spec: 'books', order: ['name'] }),
   products: codeHelp('products', { spec: 'report-products', order: ['code'] }),
   groups: codeHelp('groups'),
   accounts: codeHelp('accounts'),
@@ -105,9 +105,11 @@ export default function ApprovalReportPage() {
     focusNext(input);
   };
 
-  // Book help lists the company's books ordered by BOOK_NAME (RP_ALL.cs:7303 {{ORDER BY A.BOOK_NAME}}).
+  // The books of the location ordered by BOOK_NAME (RP_ALL.cs:7303 {{ORDER BY A.BOOK_NAME}}).
   const loadBooks = useCallback(async (term: string) => {
-    const rows = await get<HelpRow[]>(`/lookup/books?q=${encodeURIComponent(term)}&limit=50`);
+    const rows = await get<HelpRow[]>(
+      `/lookup/location-books?q=${encodeURIComponent(term)}&limit=50`,
+    );
     return [...rows].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? '')));
   }, []);
   const loadAccounts = useCallback(

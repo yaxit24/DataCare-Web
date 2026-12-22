@@ -94,7 +94,8 @@ export const entryCases = [
           await openScreen(page, { itemType: 'G' });
           assert.equal(await button(page, 'Safe').count(), 0, 'the Safe button is renamed');
           await run(page, 'Item Lot');
-          assert.deepEqual(await rowNames(page), ['', 'ZLOT1']);
+          // Rows without a lot are left out (`A.ITM_LOT <> ''`, RP_STOCK.cs:4421; RST-030).
+          assert.deepEqual(await rowNames(page), ['ZLOT1']);
           const lot = await gridOf(page)
             .locator('tbody tr[data-row]', { hasText: 'ZLOT1' })
             .locator('td')
@@ -128,8 +129,8 @@ export const entryCases = [
         }
         return {
           observation:
-            'ITM_WITH_LOT_STK Y: the Safe button reads Item Lot, rows are the lots (blank, ZLOT1), the drill-down column is Itm Lot',
-          expected: { lots: ['', 'ZLOT1'] },
+            'ITM_WITH_LOT_STK Y: the Safe button reads Item Lot, rows are the lots (ZLOT1; no blank one), the drill-down column is Itm Lot',
+          expected: { lots: ['ZLOT1'] },
         };
       }),
   ),
@@ -398,23 +399,23 @@ export const entryCases = [
         await run(page);
         const before = await gridOf(page).locator('tbody tr').count();
         // The first lookup answers late; the operator types again before it arrives.
-        await page.route('**/api/lookup/products?q=ZQA*', async (route) => {
+        await page.route('**/api/lookup/products?q=ZQ*', async (route) => {
           await new Promise((resolve) => setTimeout(resolve, 1200));
           await route.continue();
         });
         const box = page.locator(FIELD.product);
-        await box.fill('ZQA');
+        await box.fill('ZQ');
         await box.press('Enter');
         await box.fill('ZA');
         await page.waitForTimeout(1800);
         assert.equal(await help(page).count(), 0, 'the late answer opened nothing');
         assert.equal(await box.inputValue(), 'ZA');
-        await page.unroute('**/api/lookup/products?q=ZQA*');
-        await enterCode(page, FIELD.product, 'ZQQ');
+        await page.unroute('**/api/lookup/products?q=ZQ*');
+        await enterCode(page, FIELD.product, 'ZX');
         await help(page).waitFor();
         await page.keyboard.press('Escape');
         await help(page).waitFor({ state: 'detached' });
-        assert.equal(await box.inputValue(), 'ZQQ', 'Esc leaves the box as typed');
+        assert.equal(await box.inputValue(), 'ZX', 'Esc leaves the box as typed');
         assert.equal(
           await gridOf(page).locator('tbody tr').count(),
           before,
@@ -423,7 +424,7 @@ export const entryCases = [
         return {
           observation:
             'a delayed first answer opened no list after the next keystroke; Esc closed the help, the box and the grid stayed',
-          expected: { box: 'ZQQ' },
+          expected: { box: 'ZX' },
         };
       }),
   ),

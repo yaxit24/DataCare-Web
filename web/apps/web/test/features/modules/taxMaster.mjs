@@ -27,7 +27,7 @@ import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs'
  *   the code deleted, "Delete Success.".
  * - A sale posts its tax to the code's header account and reads the components by SR_NO (taxPolicy, Ac_Ledr).
  * Web rules that differ on purpose (gap G226): one transaction; an opened code's components shown at their SR_NO rows;
- * version tokens; unknown accounts refused; Print lists the codes on screen.
+ * version tokens; Print lists the codes on screen.
  */
 const as = (user, slot) => ({
   user,
@@ -702,7 +702,7 @@ export const taxMaster = {
       'required.refusals',
       'T06',
       'refusal',
-      'BtnSave_Click (:1852-1862), tTaxName_KeyDown (:1751), tTaxCode_Validating (:1730), tTaxName_Validating (:1771); the web also refuses an unknown account and the lengths (G226)',
+      'BtnSave_Click (:1852-1862), tTaxName_KeyDown (:1751), tTaxCode_Validating (:1730), tTaxName_Validating (:1771); the web also refuses the lengths (G226)',
       async (ctx) =>
         withAccounts(ctx, async () => {
           const before = await allTaxes(ctx);
@@ -757,7 +757,7 @@ export const taxMaster = {
                 name: 'NEW',
                 components: [{ taxType: 'SGST', account: 'NOPENOPENOP', pct: '1' }],
               },
-              'account of row 1 must be at most 10 characters',
+              'account of row 1 must be at most 8 characters',
             ],
             [{ code: '151', name: 'NEW' }, 'tax code must be 1 or 2 characters'],
             [{ code: '15', name: 'N'.repeat(41) }, 'tax name must be at most 40 characters'],

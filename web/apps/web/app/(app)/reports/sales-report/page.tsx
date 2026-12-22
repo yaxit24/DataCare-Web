@@ -50,7 +50,7 @@ const options = (rows: Array<{ code: unknown; name?: unknown }>, join = false): 
 /** The helps of the code boxes; Pr Code's is by code (RP_ALL.cs:7411). */
 const HELPS = {
   locations: codeHelp('locations'),
-  books: codeHelp('books'),
+  books: codeHelp('location-books', { spec: 'books', order: ['name'] }),
   products: codeHelp('products', { spec: 'report-products', order: ['code'] }),
   groups: codeHelp('groups'),
   accounts: codeHelp('accounts'),
@@ -246,7 +246,7 @@ export default function SalesReportPage() {
               value={filters.bookCode}
               maxLength={8}
               onChange={(value) => setFilters({ bookCode: value })}
-              load={lookup('books')}
+              load={lookup('location-books')}
               focusAfter="Pr Code"
             />
             <LookupField
