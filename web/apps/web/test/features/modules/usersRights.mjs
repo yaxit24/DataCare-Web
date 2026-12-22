@@ -687,6 +687,61 @@ export const usersRights = {
       },
     ),
     C(
+      'rights.own-company-only',
+      'T11',
+      'mutation',
+      'MDI_FORM.cs:7041 reads USER_SET by location and user in the one database of the open company; the web keeps every company in one table, so a login uses the rows of its own company',
+      async (ctx) =>
+        withUsers(ctx, ['QT11TWOCO'], async () => {
+          const { page } = await ctx.session();
+          const put = (co, menu, view) =>
+            ctx.owner.$executeRawUnsafe(
+              `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
+               VALUES ($1,$2,'01','QT11TWOCO','Master',$3,$4,$4,$4,$4)`,
+              ctx.tenantId,
+              co,
+              menu,
+              view,
+            );
+          // The same name in company 02: no Address there, but Product.
+          await put('02', 'Address', 'N');
+          await put('02', 'Product', 'Y');
+          await openUsers(page);
+          await createThroughScreen(page, 'QT11TWOCO', 'do-dukaan-11');
+          // In company 01 Product is closed to this user.
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "USER_SET" SET "FRM_VIEW"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "USER_NAME"='QT11TWOCO'
+                AND "SUB_MENU" IN ('Product','Products')`,
+            ctx.tenantId,
+          );
+          const user = await ctx.session(login('QT11TWOCO', 'do-dukaan-11'));
+          const opens = async (api, path) => {
+            const [response] = await Promise.all([
+              user.page.waitForResponse((r) => isApi(r, 'GET', api)),
+              user.page.goto(path),
+            ]);
+            return response.status();
+          };
+          const address = await opens('/masters/address-master', '/masters/addresses');
+          const product = await opens('/masters/product-master', '/masters/products');
+          assert.deepEqual({ address, product }, { address: 200, product: 403 });
+          const kept = await ctx.rows(
+            `SELECT "SUB_MENU" menu,"FRM_VIEW" v FROM "USER_SET"
+              WHERE tenant_id=$1 AND "USER_NAME"='QT11TWOCO' AND "CO_CODE"='02' ORDER BY row_id`,
+          );
+          assert.deepEqual(kept, [
+            { menu: 'Address', v: 'N' },
+            { menu: 'Product', v: 'Y' },
+          ]);
+          return {
+            observation: `in company 01 Address opened (${address}) and Product was refused (${product}), whatever company 02 allows`,
+            expected: { address: 200, product: 403 },
+            database: { company02: kept },
+            downstream: { address, product },
+          };
+        }),
+    ),
+    C(
       'concurrency.same-name-two-admins',
       'T12',
       'mutation',

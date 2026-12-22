@@ -10,6 +10,7 @@ import {
   sentinelSnapshot,
 } from '../fixtures/catalogue.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { OWN_COMPANY_RIGHTS, ownCompanyRights } from './companyRights.mjs';
 import { purchaseLeftoverCases } from './purchaseUiLeftovers.mjs';
 
 /**
@@ -529,6 +530,15 @@ export const purchaseInvoice = {
       source: 'TR_PURC.cs:14801 tEmpCode_KeyDown',
       boxes: [['/txn/purchase', 'Employee', 'label']],
     }),
+    C('rights.own-company-rows', 'T11', 'refusal', OWN_COMPANY_RIGHTS, async (ctx) =>
+      ownCompanyRights(ctx, {
+        login: as(USERS.clerk.user),
+        main: 'Purchase',
+        sub: 'Purchase Invoice',
+        href: '/txn/purchase',
+        probe: '/api/vouchers/recent?table=PR_DATA&book=PR',
+      }),
+    ),
     C(
       'rights.voucher-list-follows-book-rights',
       'T11',

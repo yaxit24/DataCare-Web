@@ -137,6 +137,7 @@ export function registerStockReportRoutes(app: FastifyInstance, h: StockReportRo
       try {
         await authorizeForm(prisma, {
           tenantId: s.tenantId,
+          coCode: s.coCode,
           lcCode: s.lcCode,
           principal: state.principal,
           form,

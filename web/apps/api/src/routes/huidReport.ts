@@ -248,13 +248,17 @@ export function registerHuidReportRoutes(app: FastifyInstance, h: HuidReportRout
    */
   const requirePrint = async (req: FastifyRequest, reply: FastifyReply): Promise<boolean> => {
     if (!guard(req, reply, 'print')) return false;
-    const state = req as { session?: { tenantId: string; lcCode: string }; principal?: Principal };
+    const state = req as {
+      session?: { tenantId: string; coCode: string; lcCode: string };
+      principal?: Principal;
+    };
     const session = state.session;
     const principal = state.principal;
     if (!session || !principal) return true; // unreachable behind `auth`; defense in depth only
     try {
       await authorizeForm(prisma, {
         tenantId: session.tenantId,
+        coCode: session.coCode,
         lcCode: session.lcCode,
         principal,
         form: HUID_FORM,

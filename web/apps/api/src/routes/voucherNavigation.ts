@@ -53,6 +53,7 @@ export function registerVoucherNavigationRoutes(
       try {
         await authorizeForm(prisma, {
           tenantId: scope.tenantId,
+          coCode: scope.coCode,
           lcCode: scope.lcCode,
           principal: principal!,
           form,

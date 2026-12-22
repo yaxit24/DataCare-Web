@@ -76,16 +76,17 @@ async function zoomRow(page, column, test) {
   await movementsOf(page).locator('tbody tr:not([data-total])').nth(at).dblclick();
   return m.rows[at];
 }
-const rightsRow = (ctx, user, main, sub, view) =>
+const rightsRow = (ctx, user, main, sub, view, company = '01') =>
   data.exec(
     ctx,
     `INSERT INTO "USER_SET"(tenant_id,"CO_CODE","LC_CODE","USER_NAME","MAIN_MENU","SUB_MENU","FRM_VIEW","FRM_EDIT","FRM_DELETE","FRM_PRINT")
-     VALUES($1,'01',$2,$3,$4,$5,$6,'N','N','N')`,
+     VALUES($1,$7,$2,$3,$4,$5,$6,'N','N','N')`,
     data.LC,
     user,
     main,
     sub,
     view,
+    company,
   );
 
 export const zoomCases = [
@@ -244,9 +245,10 @@ export const zoomCases = [
           assert.equal((await page.getByTestId('stock-message').innerText()).trim(), NO_RIGHTS);
           assert.equal(new URL(page.url()).pathname, '/reports/stock-report');
           assert.equal(await movementsOf(page).count(), 1, 'stays on the movement grid');
-          // No rights row for Sales at all: the hosted service refuses with the same text.
+          // No rights row for Sales in this company (another company's row does not count): the same text.
           await dropRights(ctx, user);
           await rightsRow(ctx, user, 'Report', 'Stock Report', 'Y');
+          await rightsRow(ctx, user, 'Sales', 'Sales Invoice', 'Y', '02');
           await zoomRow(page, sales[1], sales[2]);
           await page.getByTestId('stock-message').waitFor();
           assert.equal((await page.getByTestId('stock-message').innerText()).trim(), NO_RIGHTS);
