@@ -253,9 +253,11 @@ describe('route policy registry', () => {
     // G117 / G120 add the Ledger Report Print layouts AcSummLdr and AcLedger (data, PDF, Excel each) and the Stock Report InOut print's Excel (GET /reports/stock-report/item-ledger.xlsx): 935 (main, with G123's order-tags help) + 7 = 942.
     // The Sales Return's opening reads, sale bill help and tag stones: GET /sales-returns/entry-helps, /bills, /tag-stones
     // (TR_SALE_RTN.cs:9978-9980, :16585-16604, :9058-9195): 945 (main) + 3 = 948.
-    // The Sales Order's own cheque / card account help (GET /sales-orders/settlement-accounts): 949.
-    expect(routes).toHaveLength(949);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(949);
+    // The Purchase item cell's defaults, stock and day rates (TR_PURC.cs:6560-6776): GET /purchases/item-info: 948 + 1 = 949.
+    // WP-FX4 adds the Sales item pick and credit-note help, GET /sales/item-pick and GET /sales/credit-notes: 949 + 2 = 951.
+    // The Sales Order's own cheque / card account help (GET /sales-orders/settlement-accounts): 951 + 1 = 952.
+    expect(routes).toHaveLength(952);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(952);
 
     const policies = routes.map((route) => ({
       ...route,

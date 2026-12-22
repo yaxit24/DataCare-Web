@@ -3,6 +3,8 @@ import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { SALE_GRID_COLUMN } from './SaleItemsGrid';
 import { focusSaleStoneCell, SaleStoneGrid } from './SaleStoneGrid';
 import { saleStoneTotals, type SaleStone } from '../lib/saleStones';
+import { salePickedCells, type SaleItemPickCells, type SalePickRow } from '../lib/saleItemPick';
+import { get, ApiError } from '../lib/api';
 
 /**
  * U209: what the Sales item row reaches outside the grid on its Enter path — the Print Name box under the grid (tItDesc,
@@ -22,7 +24,7 @@ export function focusSaleGridCell(row: number, column: number): boolean {
   return true;
 }
 
-interface RowLine {
+interface RowLine extends SalePickRow {
   remark: string;
   rateType: string;
   grossWt: string;
@@ -34,7 +36,12 @@ interface RowLine {
 export function useSaleItemRow<L extends RowLine>(
   lines: L[],
   setLines: Dispatch<SetStateAction<L[]>>,
-  editLine: (line: L, key: 'lessWt' | 'othAmt', value: string) => L,
+  editLine: (
+    line: L,
+    key: 'lessWt' | 'othAmt' | 'rate' | 'making' | 'lbrPct' | 'lbrType',
+    value: string,
+  ) => L,
+  pick?: { vchDate: string; lbrPctShown: boolean; onError: (message: string) => void },
 ) {
   const [activeRow, setActiveRow] = useState(0);
   const printNameRef = useRef<HTMLInputElement>(null);
@@ -53,6 +60,26 @@ export function useSaleItemRow<L extends RowLine>(
       setLines((ls) =>
         ls.map((l, j) => (j === i ? { ...l, rateType, remark: l.remark || name } : l)),
       );
+      // The day's rate, the item's labour rate and Lbr%, and a per-piece item's LType (:12700-12790).
+      const code = String(picked.code ?? '').trim();
+      if (pick && code)
+        void get<SaleItemPickCells>(
+          `/sales/item-pick?itCode=${encodeURIComponent(code)}&vchDate=${encodeURIComponent(pick.vchDate)}`,
+        )
+          .then((cells) =>
+            setLines((ls) =>
+              ls.map((l, j) =>
+                j === i && l.itCode === code
+                  ? salePickedCells(l, cells, {
+                      ...{ lastRow: j === ls.length - 1, lbrPctShown: pick.lbrPctShown, editLine },
+                    })
+                  : l,
+              ),
+            ),
+          )
+          .catch((e: unknown) =>
+            pick.onError(e instanceof ApiError ? e.body?.message || e.message : 'failed'),
+          );
       const active = document.activeElement;
       if (!active?.closest(`[data-grid-row="${i}"][data-grid-column="${SALE_GRID_COLUMN.itCode}"]`))
         return;

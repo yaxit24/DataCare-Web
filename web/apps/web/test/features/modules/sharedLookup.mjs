@@ -193,7 +193,8 @@ export const sharedLookup = {
           .first()
           .locator('td')
           .first()
-          .locator('input');
+          .locator('input')
+          .first(); // the second box is the item's name (TR_PURC.cs:6596-6599)
         await cell.waitFor();
         await cell.click();
         await cell.pressSequentially(ITEMS.gold.code.slice(0, 3));
