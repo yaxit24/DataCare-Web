@@ -231,8 +231,7 @@ export const SETTING_CATALOG: readonly SettingDescriptor[] = [
     key: 'SMS_LINK',
     table: 'CO_SET',
     type: 'text',
-    // A gateway code, 001 to 042 (`VARCHAR(3)`, Ac_Image.cs:6591; UT_SMS.cs:2780), never an address or a login.
-    label: 'SMS gateway code',
+    label: 'SMS gateway code', // 001 to 042 (Ac_Image.cs:6591), never an address
     maxLength: 3,
     unknownOptions: true,
     surface: 'SCHEMA_ONLY',
