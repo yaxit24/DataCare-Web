@@ -126,6 +126,8 @@ export const formRowCases = [
     'TR_CASH.cs:1393-1446: &Print, &Save, &Cancel, &Delete and E&xit are Alt+P, S, C, D and X',
     async (ctx) => {
       const { page } = await ctx.session();
+      const said = [];
+      page.on('dialog', (dialog) => said.push(dialog.message()));
       const seen = {};
       for (const [path, menu] of MENUS) {
         await openForm(page, path);
@@ -156,17 +158,15 @@ export const formRowCases = [
         await print.waitFor();
         await page.keyboard.press('Escape');
         await print.waitFor({ state: 'detached' });
-        // Alt+D asks first; the answer here is No.
-        const [question] = await Promise.all([
-          new Promise((resolve) =>
-            page.once('dialog', async (dialog) => {
-              const text = dialog.message();
-              await dialog.dismiss();
-              resolve(text);
-            }),
-          ),
+        // Alt+D asks and deletes (the runner answers Yes to every question).
+        said.length = 0;
+        const [removed] = await Promise.all([
+          page.waitForResponse((r) => r.request().method() === 'DELETE'),
           page.keyboard.press('Alt+d'),
         ]);
+        assert.equal(removed.status(), 200, await removed.text());
+        await page.waitForFunction(() => !document.querySelector('[data-mnemonic="delete"]'));
+        const question = said[0];
         // Alt+X leaves the form.
         await page.keyboard.press('Alt+x');
         await page.waitForURL((url) => !url.pathname.startsWith('/txn/'));
