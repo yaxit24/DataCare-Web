@@ -8,6 +8,7 @@
 
 import { round } from '@datacare/core';
 import { FIXED_DATA_TYPE } from '../posting/dataType.js';
+import { tagWeightDiffRows } from './tagWeightDiffStock.js';
 
 type Row = Record<string, any>;
 
@@ -148,7 +149,7 @@ export function saleOldMetalStockRow(g: Row, ctx: SaleStockContext): Row {
  * A company of CO_MAST.CO_TYPE 'P' (MCo_Type, :104-110) books the sale line as SR_NO 1 against the item's
  * ITEM_MAST.AC_ITEM with TAG_NO '', VCH_SRNO 0, the line's own ITM_GWT / ITM_NWT, ITM_MRP 0, KR_COST 0, EMP_CODE '',
  * ITM_LOT ''; old metal as SR_NO 2 with KR_COST 0; and no approval stock-back row (the branch returns, :110). Every
- * other company takes the rows 3 / 4 / 5 above.
+ * other company takes the rows 3 / 4 / 5 above, and 7 / 8 under SL_TAG_WT_DIFF (:125-131, tagWeightDiffStock.ts).
  */
 export function saleStockSet(input: {
   companyType: string;
@@ -156,6 +157,8 @@ export function saleStockSet(input: {
   oldMetal: Row[];
   weightOf: (index: number) => { grossWt: number; netWt: number };
   acItemOf: (itCode: unknown) => string;
+  /** CO_SET_NEW.SL_TAG_WT_DIFF. */
+  tagWeightDiff?: boolean;
   ctx: SaleStockContext;
 }): Row[] {
   const { ctx } = input;
@@ -180,6 +183,22 @@ export function saleStockSet(input: {
       .filter((d) => String(d.ISU_NO ?? '').trim() !== '')
       .map((d) => saleApprovalStockRow(d, ctx)),
     ...input.oldMetal.map((g) => saleOldMetalStockRow(g, ctx)),
+    ...(input.tagWeightDiff
+      ? tagWeightDiffRows(
+          input.details,
+          {
+            ...ctx.key,
+            VCH_DATE: ctx.vchDate,
+            STK_DATE: ctx.vchDate.toISOString().slice(0, 10),
+            VCH_TYPE: ctx.bookPolicy.vchType,
+            BOOK_NAME: ctx.bookPolicy.bookName,
+            AC_CODE: ctx.acCode,
+            MAIN_USER: ctx.mainUser,
+          },
+          { short: 7, over: 8 },
+          (d) => num(d.ITM_GHT_PRC),
+        )
+      : []),
   ];
 }
 

@@ -483,8 +483,8 @@ export function salesInvoiceFx14Cases(h) {
           await h.openSales(page);
         };
         await from();
-        await h.field(page, 'Address 1').evaluate((el) => (el.closest('details').open = true));
-        await h.field(page, 'Address 1').focus();
+        await h.field(page, 'Point Value').evaluate((el) => (el.closest('details').open = true));
+        await h.field(page, 'Point Value').focus();
         await page.keyboard.press('Escape');
         await page.waitForURL((url) => url.pathname !== '/txn/sales');
         await from();
@@ -571,7 +571,7 @@ export function salesInvoiceFx14Cases(h) {
         await page.goto(`/txn/sales?coBook=${BOOK}&vchNo=${vchNo}`);
         await page.getByTestId('sales-loaded').filter({ hasText: vchNo }).waitFor();
         await box(page, 'Rate line 1').fill('6000');
-        const edited = await h.save(page, 'Update Invoice');
+        const edited = await h.save(page, 'Save');
         assert.equal(edited.status(), 200);
         await page.waitForURL('**/reports/sales-register');
         assert.equal(await page.getByTestId('sales-saved-print').count(), 0);
@@ -666,6 +666,19 @@ export function salesInvoiceFx14Cases(h) {
           await becomes(page, () => focused(page), 'Credit Note No line 1');
           const creditNote = await popupOf(() => page.keyboard.press('F1'));
           assert.deepEqual([account, creditNote], ['/masters/party', '/txn/sale-return']);
+          // SAL-150, TR_SALE.cs:6493-6494, TR_SALE_RTN.cs:15140-15155: a bill with a party hands it over and the cursor
+          // starts at the bill number.
+          await h.pickParty(page, PARTIES.interState.code);
+          await h.field(page, 'Current Adjustment').press('F1');
+          await becomes(page, () => focused(page), 'Credit Note No line 1');
+          const [handed] = await Promise.all([
+            page.waitForEvent('popup'),
+            page.keyboard.press('F1'),
+          ]);
+          await becomes(handed, () => focused(handed), 'Orig Bill No');
+          const party = await handed.getByPlaceholder('search accounts… (F1)').first().inputValue();
+          assert.equal(party, PARTIES.interState.code);
+          await handed.close();
           return {
             observation: `picture shown and enlarged; opened ${account} and ${creditNote}`,
             expected: { opened: ['/masters/party', '/txn/sale-return'] },

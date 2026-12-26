@@ -125,12 +125,15 @@ export function SaleItemRowExtras<L extends RowLine>({
   row,
   onRemark,
   facts,
+  hiddenStoneColumns,
 }: {
   lines: L[];
   row: ReturnType<typeof useSaleItemRow<L>>;
   onRemark: (i: number, value: string) => void;
   /** The labels and picture of the row, beside its Print Name. */
   facts?: ReactNode;
+  /** SAL-105: the stone grid's columns the company hides; undefined until they are read. */
+  hiddenStoneColumns?: ReadonlySet<string>;
 }) {
   const at = row.activeRow;
   return (
@@ -157,6 +160,7 @@ export function SaleItemRowExtras<L extends RowLine>({
       </div>
       {lines[at] ? (
         <SaleStoneGrid
+          hidden={hiddenStoneColumns}
           line={at + 1}
           stones={lines[at]?.stones ?? []}
           onChange={(stones) => row.applyStones(at, stones)}

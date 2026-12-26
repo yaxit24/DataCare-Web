@@ -1,3 +1,4 @@
+import { WHOLESALE_UPDATE_POSTS } from './routePolicyWholesale.js';
 import { reportFormForSlug } from '../reports/reportAuthorization.js';
 import {
   APPROVAL_ISSUE_ROUTES,
@@ -1270,8 +1271,7 @@ const PRINT_ROUTES = new Set<string>([
 const UPDATE_POST_ROUTES = new Set([
   'POST /reports/tag-stock/adjust', // BtnAdjust and F1 of RP_TAG rewrite saved voucher lines
   'POST /sales/print-files/default',
-  'POST /wholesale-sales/print-files/default',
-  'POST /rate-cut/print-files/default',
+  ...WHOLESALE_UPDATE_POSTS,
   'POST /stock/tag-print-screen/hm-update',
   'POST /stock/tag-print-screen/default-file',
   'POST /stock/tag-opening/:vchNo/renumber',

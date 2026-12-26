@@ -436,9 +436,12 @@ export function lookupHelp<T>(
   searchPath: string | undefined,
   rows: readonly T[],
 ): LookupHelp<T> {
-  const spec: Spec = (searchPath
-    ? (BY_PATH[searchPath] ?? BY_PATH[searchPath.split('?')[0] ?? ''])
-    : BY_ENTITY[entity]) ?? {
+  const byDesignFirst = /^\/lookup\/available-tags\?.*\bfirst=design\b/.test(searchPath ?? '');
+  const spec: Spec = (byDesignFirst
+    ? TAGS_BY_DESIGN
+    : searchPath
+      ? (BY_PATH[searchPath] ?? BY_PATH[searchPath.split('?')[0] ?? ''])
+      : BY_ENTITY[entity]) ?? {
     title: entity,
     columns: [
       ['code', 'CodeL', 100],

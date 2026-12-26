@@ -108,6 +108,8 @@ import {
   saleFreeNameAccount,
   saleDuplicateTag,
 } from '../../../../lib/saleEntryRules';
+import { saleRefusalBox } from '../../../../lib/saleRefusalFocus';
+import { EMPLOYEE_ROW } from '../../../../lib/saleTotalsWalk';
 import {
   commitSaleLineTotals,
   holdStoredLabour,
@@ -253,9 +255,13 @@ export default function SalesEntryPage() {
     : companyFlag(companySettings, 'EMP_CODE_MANDATORY', 'N')
       ? ''
       : '001';
+  // SAL-032, TR_SALE.cs:9091-9093: every new row opens with the user's employee under EMP_AS_USER.
+  const newLine = (): Line => ({ ...blank(), employeeCode: empAsUser ? (userEmp ?? '') : '' });
   const settingsLoaded = companySettings != null && (!empAsUser || userEmp != null);
   useEffect(() => {
     if (settingsLoaded && !loadedVchNo) setEmpCode((code) => code || defaultEmpCode);
+    if (settingsLoaded && !loadedVchNo && empAsUser)
+      setLines((ls) => ls.map((l) => (l.employeeCode ? l : { ...l, employeeCode: userEmp ?? '' })));
     // Once, when the settings arrive; later bills take it in newSale.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsLoaded]);
@@ -287,7 +293,7 @@ export default function SalesEntryPage() {
       return false;
     }
     if (!window.confirm('This Row Record will Removed permantley ?')) return false;
-    setLines((ls) => (ls.length === 1 ? [blank()] : ls.filter((_, j) => j !== row)));
+    setLines((ls) => (ls.length === 1 ? [newLine()] : ls.filter((_, j) => j !== row)));
     setErr('Please Save This Voucher Then Effect....'); // also on a new bill (:11881)
     return true;
   }
@@ -308,7 +314,7 @@ export default function SalesEntryPage() {
   const handleItemGridKey = useGridKeyboard({
     rowCount: lines.length,
     columnCount: extendedGridColumnCount(fullGrid, baseItemColumns, extendedLineFields.length),
-    onAppendRow: () => setLines((current) => [...current, blank()]),
+    onAppendRow: () => setLines((current) => [...current, newLine()]),
     onRemoveRow: (row) => removeRow(row),
     onEscape: () => focusSaleTotals(), // SAL-655, TR_SALE.cs:16215-16225
   });
@@ -381,7 +387,7 @@ export default function SalesEntryPage() {
       );
       // B265: under SL_ROW_CHANGE 'Y' a tag on the last row opens a new row, cursor in its TagNo (TR_SALE.cs:12716-12733).
       const opensRow = saleTagOpensRow(lines, i, rowWalk.rowChange);
-      const walk = { ...rowWalk, opensRow, blank, policy: roundingPolicy };
+      const walk = { ...rowWalk, opensRow, blank: newLine, policy: roundingPolicy };
       flushSync(() => setLines((ls) => saleRowsWithTag(ls, i, scan, walk)));
       if (opensRow) focusSaleGridCell(i + 1, SALE_GRID_COLUMN.tagNo);
       return scan.found;
@@ -502,6 +508,8 @@ export default function SalesEntryPage() {
     cashRef,
   );
   const oldGoldVal = r2(oldGoldValue(ogRows) + linked.amount);
+  const oldMetalOf = (metal: 'G' | 'S') =>
+    r2(oldGoldValue(ogRows.filter((o) => o.metal === metal)));
   const hmAmt = n(hmCharge);
   const tdsOn = companyFlag(companySettings, 'SL_TDS_TAX', 'N');
   const rofOn = !tdsOn && !headerExtra.rateUnfix; // row 4 is TDS under SL_TDS_TAX; an unfixed sale refuses it
@@ -607,7 +615,7 @@ export default function SalesEntryPage() {
     linked.reset();
     cashBefore.current = null;
     setResidual(wp26.emptySaleResidual());
-    setLines([blank()]);
+    setLines([newLine()]);
   }
 
   /** SAL-624, FormVchNo (TR_SALE.cs:16054-16058): the form opened from a report closes after the save, without printing. */
@@ -710,7 +718,7 @@ export default function SalesEntryPage() {
         const l = holdStoredLabour(cells, stored.labourAmount, calc(cells).preview);
         return settleSaleLineTotals(l, calc(l).preview);
       });
-      setLines(loadedLines.length ? loadedLines : [blank()]);
+      setLines(loadedLines.length ? loadedLines : [newLine()]);
       return true;
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
@@ -766,6 +774,16 @@ export default function SalesEntryPage() {
       setPrintDoc('');
     },
   });
+  /** SAL-553: the cursor goes to the box the refusal is about, once the form is open again. */
+  function refusedAt(message: string) {
+    const box = saleRefusalBox(message, lines);
+    if (!box) return;
+    window.requestAnimationFrame(() => {
+      if (box === 'party') partyFieldRef.current?.querySelector('input')?.focus();
+      else if (box === 'employee') focusSaleTotals(EMPLOYEE_ROW);
+      else focusSaleGridCell(box.tag, SALE_GRID_COLUMN.tagNo);
+    });
+  }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr('');
@@ -943,10 +961,21 @@ export default function SalesEntryPage() {
         e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed';
       setErr(message);
       pan.refused(message);
+      refusedAt(message);
     } finally {
       setBusy(false);
     }
   }
+
+  const foldedFields = [
+    // SAL-460, SAL-461: no box of the Lite form; one that a saved bill has a figure in stays to be seen.
+    ...storedOnly('Hallmark chg ₹', hmCharge, setHmCharge, false),
+    ...storedOnly(
+      ...(['Card Commission', cardCommissionAmount, setCardCommissionAmount] as const),
+      !lite,
+    ),
+    ...storedOnly('Point Value', pointValue, setPointValue, !lite),
+  ];
 
   return (
     <div className="desk-form" ref={screenRef.ref} onKeyDown={screenRef.onKeyDown}>
@@ -977,7 +1006,6 @@ export default function SalesEntryPage() {
           onRefNoChange={setRefNo}
           saving={busy}
           // U102: the bar's Save is the screen's only one (TR_SALE.cs:4877-4936, one BtnSave).
-          saveLabel={loadedVchNo ? 'Update Invoice' : 'Save'}
           onExit={() => router.back()}
           // U253: Print, Save, Cancel, Delete, Exit (TR_SALE.cs:4877-4936); Cancel is CLEAR_DATA, Delete needs a loaded bill.
           onCancel={newSale}
@@ -1081,7 +1109,7 @@ export default function SalesEntryPage() {
             <SaleApprovalImport
               apr={apr}
               party={{ setAcCode, setAcName, setInterState }}
-              blank={blank}
+              blank={newLine}
               onLines={setLines}
             />
             <div className="field">
@@ -1154,10 +1182,7 @@ export default function SalesEntryPage() {
               old={{
                 amounts: taxInvoiceBook
                   ? linked.amounts
-                  : {
-                      G: r2(oldGoldValue(ogRows.filter((o) => o.metal === 'G'))),
-                      S: r2(oldGoldValue(ogRows.filter((o) => o.metal === 'S'))),
-                    },
+                  : { G: oldMetalOf('G'), S: oldMetalOf('S') },
                 open: (metal, typed) =>
                   taxInvoiceBook ? linked.openTyped(metal, typed) : openOldGoldGrid(),
               }}
@@ -1173,48 +1198,33 @@ export default function SalesEntryPage() {
               crDays={[crDays, setCrDays]}
               description={[description, setDescription]}
             >
-              <details>
-                <summary>Settlement and invoice fields</summary>
-                <div className="row" style={{ marginTop: 10 }}>
-                  {[
-                    // SAL-460, SAL-461: no box of the Lite form; one that a saved bill has a figure in stays to be seen.
-                    ...storedOnly('Hallmark chg ₹', hmCharge, setHmCharge, false),
-                    ...storedOnly(
-                      ...([
-                        'Card Commission',
-                        cardCommissionAmount,
-                        setCardCommissionAmount,
-                      ] as const),
-                      !lite,
-                    ),
-                    ...storedOnly('Point Value', pointValue, setPointValue, !lite),
-                    ['Address 1', address1, setAddress1, 50],
-                    ['Address 2', address2, setAddress2, 50],
-                    ['Address 3', address3, setAddress3, 50],
-                    ['City', city, setCity, 20],
-                    ['Mobile', mobile, setMobile, 12],
-                  ].map(([label, value, setter, max]) => (
-                    <div className="field" key={String(label)}>
-                      <label>{String(label)}</label>
-                      <input
-                        value={String(value)}
-                        maxLength={Number(max)}
-                        onChange={(e) => (setter as (value: string) => void)(e.target.value)}
-                      />
+              {foldedFields.length > 0 || !lite || !ornamentIssued ? (
+                <details>
+                  <summary>Settlement and invoice fields</summary>
+                  <div className="row" style={{ marginTop: 10 }}>
+                    {foldedFields.map(([label, value, setter, max]) => (
+                      <div className="field" key={String(label)}>
+                        <label>{String(label)}</label>
+                        <input
+                          value={String(value)}
+                          maxLength={Number(max)}
+                          onChange={(e) => (setter as (value: string) => void)(e.target.value)}
+                        />
+                      </div>
+                    ))}
+                    <div className="field">
+                      <label>Bill Orna Isu</label>
+                      <select
+                        value={ornamentIssued ? 'y' : 'n'}
+                        onChange={(e) => setOrnamentIssued(e.target.value === 'y')}
+                      >
+                        <option value="y">Yes</option>
+                        <option value="n">No</option>
+                      </select>
                     </div>
-                  ))}
-                  <div className="field">
-                    <label>Ornament Issued</label>
-                    <select
-                      value={ornamentIssued ? 'y' : 'n'}
-                      onChange={(e) => setOrnamentIssued(e.target.value === 'y')}
-                    >
-                      <option value="y">Yes</option>
-                      <option value="n">No</option>
-                    </select>
                   </div>
-                </div>
-              </details>
+                </details>
+              ) : null}
             </SaleSettlementPanel>
 
             {/* A T book takes old metal through the linked purchase only; rows moved over by a transfer stay visible. */}
@@ -1231,7 +1241,7 @@ export default function SalesEntryPage() {
             {orderAdvance.node}
             <SaleResidualPanel
               value={residual}
-              notes={{ acCode, coBook, vchNo: loadedVchNo }}
+              notes={{ acCode, acName, coBook, vchNo: loadedVchNo }}
               upiTypes={rowWalk.upiTypes}
               onLeave={() => cashRef.current?.focus()}
               onChange={(next, t) => {
@@ -1251,20 +1261,23 @@ export default function SalesEntryPage() {
           <div className="panel desk-right">
             <SaleTotalsTiles
               tiles={[
-                ['Net', lineNet],
-                ['Discount', n(discountAmount)],
-                ['Taxable', taxable],
-                [`Tax ${taxRatePct}%`, taxPrev],
-                ...(hmAmt ? ([['Hallmark', hmAmt + bill.hmTax]] as [string, number][]) : []),
-                ['TCS', bill.tcsAmt],
-                ['Total', totalPrev],
-                ['Cash', n(cashAmt)],
-                ['Card', n(cardAmt)],
-                ['UPI', n(upiAmt)],
-                ['Cheque', n(chequeAmt)],
-                ['Old Gold/Silver', oldGoldVal],
-                ['Kasar', kasarAmt],
-                ['Balance Due', balanceDue],
+                ['Net Amt', lineNet],
+                ['Disc Amt', n(discountAmount)],
+                ['Tax Amt', taxPrev],
+                ...(hmAmt ? ([['Hallmark Amt', hmAmt + bill.hmTax]] as [string, number][]) : []),
+                ['Tcs Amt', bill.tcsAmt],
+                tdsOn ? ['Tds Amt', bill.tdsAmt] : ['Rof Amt', n(roundOff)],
+                ['Total Amt', totalPrev],
+                ['Cheque Amt', n(chequeAmt)],
+                ['Card Amt', n(cardAmt)],
+                ['Crnt / Ord Amt', n(ordAmt), n(currentAdjustmentAmount)],
+                ['Old Gold Amt', r2(oldMetalOf('G') + linked.amounts.G)],
+                ['Old Silver Amt', r2(oldMetalOf('S') + linked.amounts.S)],
+                ['Scheme Amt', n(schemeAmount)],
+                ['Upi / Cash Amt', n(cashAmt), n(upiAmt)],
+                ['Cash Paid Amt', n(cashPaid)],
+                ['Kasar Amt', kasarAmt],
+                ['Os Amt', balanceDue],
               ]}
             />
             {linked.node}
@@ -1300,6 +1313,7 @@ export default function SalesEntryPage() {
               onRowFocus={row.setActiveRow}
               onLbrPctBlur={(l) => void warnMinLabour(l)}
               netWeightLocked={netWeightLocked}
+              hidden={rowWalk.hidden}
               companyLabourType={companyLabourType}
               extendedHeader={<ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />}
               extendedBody={(l, i) => (
@@ -1318,7 +1332,7 @@ export default function SalesEntryPage() {
                 baseItemColumns,
                 extendedLineFields.length,
               )}
-              onAppendRow={() => setLines((current) => [...current, blank()])}
+              onAppendRow={() => setLines((current) => [...current, newLine()])}
               onKeyDown={handleItemGridKey}
               onKeyDownCapture={rowHelps.onKeyDownCapture}
             />
@@ -1327,6 +1341,7 @@ export default function SalesEntryPage() {
             lines={lines}
             row={row}
             onRemark={(i, value) => setLine(i, 'remark', value)}
+            hiddenStoneColumns={rowWalk.hiddenStones}
             facts={<SaleItemFacts line={lines[row.activeRow]} vchDate={vchDate} />}
           />
           <details style={{ marginTop: 8 }}>
@@ -1364,7 +1379,7 @@ export default function SalesEntryPage() {
             <button
               type="button"
               className="ghost"
-              onClick={() => setLines((ls) => [...ls, blank()])}
+              onClick={() => setLines((ls) => [...ls, newLine()])}
             >
               + Add line
             </button>

@@ -65,7 +65,6 @@ export const wholesaleRowCase = ({ C, open, seedTag }) =>
         const { page } = await open(ctx);
         const box = page.getByLabel('Employee', { exact: true });
         await box.fill(employee.code);
-        await box.press('Escape');
         await page.getByTestId('employee-name').filter({ hasText: employee.name }).waitFor();
         const cell = page.getByLabel('TagNo Issue line 1', { exact: true });
         await cell.fill(tag);

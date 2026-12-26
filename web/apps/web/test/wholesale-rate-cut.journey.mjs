@@ -210,7 +210,14 @@ export async function exerciseWholesaleRateCut(page, { checkpoint, owner, tenant
   await pick(page, 'Party', 'WHPARTY');
   // Choosing the party fills its name and mobile (TR_WH_SALE.cs:14621-14623).
   await value(page, 'Party name', 'Wholesale browser party');
+  // The address stands in its own panel, after "Creat New Addres ?" (TR_WH_SALE.cs:15758-15850).
+  await page.getByLabel('Party name', { exact: true }).press('Enter');
+  await page
+    .getByRole('alertdialog', { name: 'Creat New Addres ?' })
+    .getByRole('button', { name: 'Yes', exact: true })
+    .click();
   await value(page, 'Mobile', '9856525');
+  await page.getByLabel('Mobile', { exact: true }).press('Enter');
 
   await pick(page, 'TagNo Issue line 1', 'WTAG001');
   // The tag brings its weights, purity, stored fine and labour: Math.Round((12.3 + 0) × 150) = 1845.
@@ -362,7 +369,7 @@ export async function exerciseWholesaleRateCut(page, { checkpoint, owner, tenant
   // ---- reopen by number ----------------------------------------------------------------------
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await value(page, 'Party name', '');
-  await page.getByLabel('Voucher No', { exact: true }).fill('1');
+  await fillVoucherNo(page, '1');
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await statusIs('wholesale-sale', 'Loaded voucher 00001');
   await value(page, 'Party name', 'Wholesale browser party');
@@ -373,7 +380,7 @@ export async function exerciseWholesaleRateCut(page, { checkpoint, owner, tenant
   // ---- delete: audited, and every tag back in stock -----------------------------------------------
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await statusIs('wholesale-sale', 'Deleted voucher 00001');
+  await statusIs('wholesale-sale', 'Delete Success.'); // TR_WH_SALE.cs:13548
   for (const table of ['RATE_CUT_DATA', 'RATE_CUT_ISU', 'RATE_CUT_REC', 'MAIN_STOCK', 'AC_DATA'])
     assert.deepEqual(
       await rows(`SELECT 1 FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"='WSB'`),

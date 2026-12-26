@@ -34,8 +34,11 @@ export interface ResolvedTagIdentity extends TagKey {
 }
 
 export class TagNotAvailableError extends Error {
-  constructor(public tag: string) {
-    super(`tag not available for issue: ${tag}`);
+  constructor(
+    public tag: string,
+    message = `tag not available for issue: ${tag}`,
+  ) {
+    super(message);
     this.name = 'TagNotAvailableError';
   }
 }

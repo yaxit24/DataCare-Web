@@ -889,8 +889,16 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     const helps = async () => {
       const answer = await call('GET', '/sales/entry-helps');
       expect(answer.statusCode, answer.body).toBe(200);
-      const body = answer.json() as { employee: unknown; hiddenColumns: string[] };
-      return { ...body, hiddenColumns: [...body.hiddenColumns].sort() };
+      const body = answer.json() as {
+        employee: unknown;
+        hiddenColumns: string[];
+        hiddenStoneColumns: string[];
+      };
+      return {
+        ...body,
+        hiddenColumns: [...body.hiddenColumns].sort(),
+        hiddenStoneColumns: [...body.hiddenStoneColumns].sort(),
+      };
     };
     // B157: the same answer carries the Sales cells company 01 hides — the installer's COL_MAST 'SALES' rows with
     // YES_NO 'N' (test/fixtures/desktop-template/COL_MAST.json, TR_SALE.cs:8963-8979 NextDm), upper-cased.
@@ -913,6 +921,35 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       'TOUCH',
       'WEST%',
     ].sort();
+    // SAL-105: and the stone grid's own hidden cells, the 'TAG_IDTL' rows (TR_SALE.cs:8038-8053), LbrRate and LbrAmt among them.
+    const hiddenStoneColumns = [
+      'DISC%',
+      'DISCAMT',
+      'DMCODE',
+      'DMCOLOR',
+      'DMNAME',
+      'DMORIGIN',
+      'DMREMARK',
+      'DMSFNO',
+      'DMSIZE',
+      'KRA%',
+      'KRAMT',
+      'KRAWT',
+      'KRCON%',
+      'KRLAMT',
+      'KRLRATE',
+      'KRNETAMT',
+      'KRP/W',
+      'KRRATE',
+      'LBRAMT',
+      'LBRRATE',
+      'LEBNAME',
+      'LESS%',
+      'PCSWT',
+      'PRAMT',
+      'PRATE',
+      'SFNO',
+    ].sort();
     await exec(
       `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME") VALUES ($1,'01','007','COUNTER STAFF',$2)`,
       tenantId,
@@ -923,6 +960,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     expect(await helps()).toEqual({
       employee: null,
       hiddenColumns,
+      hiddenStoneColumns,
       rowChange: false, // B265: the installer's SL_ROW_CHANGE is 'N' (MS_OPNCOMP.cs:673)
       edition: 'A',
       upiTypes: [], // SAL-135: the UPI types saved so far (TR_SALE.cs:6983), none here
@@ -932,6 +970,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       expect(await helps()).toEqual({
         employee: { empCode: '007', empName: 'COUNTER STAFF' },
         hiddenColumns,
+        hiddenStoneColumns,
         rowChange: false,
         edition: 'A',
         upiTypes: [],

@@ -425,7 +425,7 @@ export const cellCases = ({
           await value(page, 'Cr Days', '30');
           await testText(
             page,
-            'wholesale-sale-weekday',
+            'wholesale-sale-day',
             new Date(`${day}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long' }),
           );
           await page.getByTestId('wholesale-sale-closing-amount').waitFor();

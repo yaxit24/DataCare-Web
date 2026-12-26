@@ -4,7 +4,7 @@ import { atTextEnd, atTextStart } from '../lib/gridCaret';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import {
   recalcSaleStone,
-  SALE_STONE_CELLS,
+  saleStoneCells,
   saleStoneItem,
   type SaleStone,
   type SaleStoneCell,
@@ -40,6 +40,8 @@ const NUMERIC = new Set<string>([
   'IT_CON_PRC',
   'IT_RATE',
   'IT_AMT',
+  'IT_LBR_RATE',
+  'IT_LBR_AMT',
   'IT_NET_AMT',
 ]);
 const shown = (v: unknown) => (v == null ? '' : String(v));
@@ -53,6 +55,7 @@ export function SaleStoneGrid({
   recalc = recalcSaleStone,
   label = `Stones line ${line}`,
   onEscape,
+  hidden,
 }: {
   /** The item row's number (1-based), shown in the caption. */
   line: number;
@@ -70,7 +73,10 @@ export function SaleStoneGrid({
    * Ctrl+D removes the row (:8125-8150), the arrows move the cell (:8156-8189).
    */
   onEscape?: () => void;
+  /** SAL-105: the company's hidden 'TAG_IDTL' columns; without it the labour cells stay away. */
+  hidden?: ReadonlySet<string>;
 }) {
+  const cells = saleStoneCells(hidden);
   const rows: SaleStone[] = [...stones, {}];
   const entered = useRef<SaleStone>({});
   const edit = (i: number, next: SaleStone) => {
@@ -104,7 +110,7 @@ export function SaleStoneGrid({
       onEscape();
       return take();
     }
-    const order = SALE_STONE_CELLS.map((c) => c.key as string);
+    const order = cells.map((c) => c.key as string);
     const column = order.indexOf(String(at.dataset.stoneCell));
     const move = (toRow: number, toColumn: number) => {
       const el = cellControl(event.currentTarget, toRow, order[toColumn] ?? '');
@@ -137,7 +143,7 @@ export function SaleStoneGrid({
       onExit();
       return;
     }
-    const order = SALE_STONE_CELLS.map((c) => c.key as string);
+    const order = cells.map((c) => c.key as string);
     const at2 = order.indexOf(key);
     const root = event.currentTarget as HTMLElement;
     if (at2 < order.length - 1) {
@@ -160,7 +166,7 @@ export function SaleStoneGrid({
         <thead>
           <tr>
             <th>Sr</th>
-            {SALE_STONE_CELLS.map((c) => (
+            {cells.map((c) => (
               <th key={c.key} className={NUMERIC.has(c.key) ? 'num' : undefined}>
                 {c.label}
               </th>
@@ -171,7 +177,7 @@ export function SaleStoneGrid({
           {rows.map((s, i) => (
             <tr key={i}>
               <td>{i + 1}</td>
-              {SALE_STONE_CELLS.map((c) => (
+              {cells.map((c) => (
                 <td
                   key={c.key}
                   data-stone-row={i}

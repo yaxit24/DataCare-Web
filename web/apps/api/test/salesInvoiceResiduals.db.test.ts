@@ -927,14 +927,38 @@ d('WP-26 Sales Invoice residuals (database)', () => {
     );
     expect(direct.opAmt).toBe(0);
   });
-  it('review #250: negative UPI, credit-note and order amounts are refused, nothing written', async () => {
-    for (const over of [
-      { upiRows: [{ acCode: 'WU1', amount: -100 }] },
-      { creditNotes: [{ crntNo: 'CN1', amount: -100 }] },
-      { orders: [{ ordNo: '00001', amount: -100 }] },
-    ])
-      await expect(createSale(prisma, sale(over), [LINE_A])).rejects.toThrow(/cannot be negative/);
-    expect((await rows(`SELECT count(*)::int n FROM "SL_DATA"`))[0].n).toBe(0);
+  // SAL-549: no check on the desktop (TR_SALE.cs:6792-6794, :15670-15748); each figure posts with its sign in the
+  // column it always uses (Ac_Ledr.cs:131-133, :161-163 `<> 0`). This pinned a web-only refusal before.
+  it('SAL-549: negative UPI, credit-note and order amounts are saved, posted and reopened as typed', async () => {
+    await creditNote('00801', 4000);
+    const r = await createSale(
+      prisma,
+      sale({
+        upiRows: [{ acCode: 'WU1', amount: -100 }],
+        creditNotes: [{ crntNo: '00801', amount: -200 }],
+        orders: [{ ordNo: '00001', amount: -300 }],
+      }),
+      [LINE_A],
+    );
+    const v = fmt(r.vchNo);
+    const head = await header(r.vchNo);
+    expect(['UPI_AMT', 'CRNT_ADJ_AMT', 'ADV_AMT', 'BILL_OS'].map((c) => Number(head[c]))).toEqual([
+      -100, -200, -300, 66117.27,
+    ]); // 65,517.27 + 100 + 200 + 300
+    expect((await voucherRows('UPI_DATA', v)).map((x) => Number(x.UPI_AMT))).toEqual([-100]);
+    expect((await voucherRows('CRNT_DATA', v)).map((x) => Number(x.CRNT_AMT))).toEqual([-200]);
+    expect((await voucherRows('SL_ORD_ADJ', v)).map((x) => Number(x.ORD_AMT))).toEqual([-300]);
+    const legs = (await voucherRows('AC_DATA', v, '"LEDR_KEY"')).filter((l) =>
+      [l.AC_CODE, l.LD_CODE].includes('WU1'),
+    );
+    expect(legs.map((l) => [l.AC_CODE, Number(l.DR_AMT), Number(l.CR_AMT)]).sort()).toEqual([
+      ['WCUST', 0, -100],
+      ['WU1', -100, 0],
+    ]);
+    const view: any = await getSale(prisma, scopeOf(), r.vchNo);
+    expect(
+      [view.upiRows[0].amount, view.creditNotes[0].amount, view.orders[0].amount].map(Number),
+    ).toEqual([-100, -200, -300]);
   });
 
   it('review #250: orders named in opposite order by two concurrent invoices both save (one lock order)', async () => {

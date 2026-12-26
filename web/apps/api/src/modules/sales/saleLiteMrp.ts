@@ -20,6 +20,8 @@ export async function readSalesHiddenColumnsTx(
   tx: any,
   tenantId: string,
   coCode: string,
+  /** Or 'TAG_IDTL', the stone grid (TR_SALE.cs:8038-8053). */
+  grid: string = SALES_COLUMN_BOOK,
 ): Promise<Set<string>> {
   const rows: Array<{ name: unknown }> = await tx.$queryRawUnsafe(
     `SELECT "COL_NAME" AS name FROM "COL_MAST"
@@ -27,7 +29,7 @@ export async function readSalesHiddenColumnsTx(
         AND upper(btrim(coalesce("YES_NO",'')))='N'`,
     tenantId,
     coCode,
-    SALES_COLUMN_BOOK,
+    grid,
   );
   return hiddenColumnSet(rows.map((row) => String(row.name ?? '')));
 }

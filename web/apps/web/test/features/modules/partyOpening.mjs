@@ -156,7 +156,7 @@ const legs = (ctx) =>
       WHERE a.tenant_id=$1 AND a."CO_BOOK"='000' AND a."VCH_TYPE"='ACOP' AND a."AC_CODE"=$2 ORDER BY a."LEDR_KEY"`,
     PARTY.code,
   );
-// The balance bar's text: Σ(DR−CR) over the party's AC_DATA (DC_Main.MsAcBal), written as the bar does since U30: two
+// The ledger balance: Σ(DR−CR) over the party's AC_DATA (DC_Main.MsAcBal), written as Sales writes it: two
 // decimals and the side, Dr when positive, and a zero balance with no side (LOpAmt, TR_SALE.cs:14469-14479). Other
 // modules post to the same party in a full run, so the expected text comes from the ledger, not a constant.
 async function balanceText(ctx) {
@@ -170,6 +170,11 @@ async function balanceText(ctx) {
     maximumFractionDigits: 2,
   });
   return r === 0 ? `₹${shown}` : `₹${shown} ${r > 0 ? 'Dr' : 'Cr'}`;
+}
+/** POP-011: TR_AC_OPBL draws no running balance of the picked party (its controls: TR_AC_OPBL.cs:1193-1484). */
+async function noBalanceOnForm(page, balance) {
+  await page.waitForTimeout(500);
+  assert.equal(await page.getByText(balance, { exact: true }).count(), 0, 'no balance bar');
 }
 const legShape = (rows) => rows.map((l) => [l.code, l.dr, l.cr, l.it, l.sg, l.fine]);
 
@@ -451,12 +456,12 @@ export const partyOpening = {
             assert.equal(l.dt, l.expected, 'leg date is the day before the year opens');
           const row = listRow(page);
           await row.getByText('25,000.00', { exact: true }).waitFor();
-          // The form clears after the save (CLEAR_DATA); the party's balance bar shows when the party is picked again.
+          // The form clears after the save (CLEAR_DATA).
           await pickParty(page, PARTY.code);
           const balance = await balanceText(ctx);
-          await page.getByText(balance, { exact: true }).waitFor();
+          await noBalanceOnForm(page, balance);
           return {
-            observation: `OP_DATA ${JSON.stringify(op)}; legs ${JSON.stringify(legShape(posted))}; list 25,000.00 Dr; balance bar ${balance}`,
+            observation: `OP_DATA ${JSON.stringify(op)}; legs ${JSON.stringify(legShape(posted))}; list 25,000.00 Dr; ledger balance ${balance}, not on the form`,
             expected: 'one OP_DATA row; legs 02 and 03',
             database: { op, legs: posted },
             downstream: { list: '25,000.00 Dr', balance },
@@ -542,7 +547,7 @@ export const partyOpening = {
           assert.deepEqual(legShape(posted), [['01', 0, 400, 'A', '', 0]]);
           await pickParty(page, PARTY.code);
           const balance = await balanceText(ctx);
-          await page.getByText(balance, { exact: true }).waitFor();
+          await noBalanceOnForm(page, balance);
           return {
             observation: `OP_DATA ${JSON.stringify(op)}; legs ${JSON.stringify(legShape(posted))}`,
             expected: '400 Cr; leg 01 only',

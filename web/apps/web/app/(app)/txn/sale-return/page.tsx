@@ -5,7 +5,7 @@ import { usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { companyFlag, companySetting, useCompanySettings } from '../../../../lib/companySettings';
 import { BookSelect } from '../../../../components/BookSelect';
-import { LookupPicker } from '../../../../components/LookupPicker';
+import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import { VoucherList } from '../../../../components/VoucherList';
 import { SaleReturnTenders, type ReturnTender } from '../../../../components/SaleReturnTenders';
@@ -61,6 +61,7 @@ import { VoucherHelp } from '../../../../components/VoucherHelp';
 import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
 import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
+import { takeSaleReturnParty } from '../../../../lib/saleReturnParty';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useRouter } from 'next/navigation';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
@@ -347,6 +348,22 @@ function LegacySaleReturnForm() {
       // The import's own message stands.
     }
   }
+
+  // SAL-150: opened from a bill (F1 on its credit note), the return has the bill's party and starts at the bill number
+  // (TR_SALE_RTN.cs:15140-15155).
+  useEffect(() => {
+    const party = takeSaleReturnParty();
+    if (!party) return;
+    setAcCode(party.acCode);
+    setAcName(party.acName);
+    void get<LookupRow[]>(`/lookup/accounts?q=${encodeURIComponent(party.acCode)}&limit=20`)
+      .then((rows) => {
+        const row = rows.find((r) => String(r.code).trim() === party.acCode.trim());
+        if (row?.AC_GST_TYPE) setInterState(String(row.AC_GST_TYPE) !== 'L');
+        billField.current?.focus();
+      })
+      .catch((e) => setErr(failure(e, 'the party could not be read; pick it again')));
+  }, []);
 
   useVoucherZoom({
     ready: !!coBook,

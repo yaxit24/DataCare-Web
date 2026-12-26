@@ -935,6 +935,19 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
   return out;
 }
 
+/**
+ * The typed rows of a grid. Under a row that was removed, and so stands empty, they keep their own numbers: the desktop
+ * saves grid column 0 as SR_NO and leaves the empty row out (TR_WH_SALE.cs:13040, :13058; WHS-140).
+ */
+function numberedLines(lines: VoucherLine[], side: 'issue' | 'receive'): LinePayload[] {
+  const typed = lines.flatMap((line, i) => (isActiveLine(line) ? [{ line, rowNo: i + 1 }] : []));
+  const gap = typed.some(({ rowNo }, i) => rowNo !== i + 1);
+  return typed.map(({ line, rowNo }) => ({
+    ...linePayload(line, side),
+    ...(gap ? { srNo: rowNo } : {}),
+  }));
+}
+
 /** B146: the issue cells only the Approval import and the reopen fill (cols 50, 51, 52). */
 const CARRIED_CELLS = ['krTouch', 'krWestPct', 'krFine'] as const;
 
@@ -1071,8 +1084,8 @@ export function voucherPayload(
     settleCrFine: amount(h.settleCrFine),
     ksrFineDr: amount(h.ksrFineDr),
     ksrFineCr: amount(h.ksrFineCr),
-    lines: state.issued.filter(isActiveLine).map((line) => linePayload(line, 'issue')),
-    receivedLines: state.received.filter(isActiveLine).map((line) => linePayload(line, 'receive')),
+    lines: numberedLines(state.issued, 'issue'),
+    receivedLines: numberedLines(state.received, 'receive'),
     // BANK_AC / CHQ_NO / CARD_AC are one per voucher; the server applies them to both columns.
     pay: {
       ...tender(state.receivedTender),
@@ -1220,6 +1233,7 @@ export interface SavedVoucher {
   vchDesc?: string;
   crDays?: number;
   vchTime?: string;
+  hiddenVoucherNo?: string;
   itType?: string;
   fineRate?: number;
   convRate?: number;
