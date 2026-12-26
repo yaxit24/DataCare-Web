@@ -116,6 +116,7 @@ export const formCases = [
       const { page } = await small(ctx);
       await openContra(page);
       await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 1500 });
+      await page.getByRole('button', { name: '+ Add line', exact: true }).click();
       await label(page, 'Amount row 1').focus();
       await label(page, 'Amount row 1').press('ArrowDown');
       assert.equal(await focusedName(page), 'DrAmt row 2');
@@ -161,6 +162,7 @@ export const formCases = [
         /^\d{5}$/.test(document.querySelector('[aria-label="Voucher No"]')?.value ?? ''),
       );
       const next = await box.inputValue();
+      await box.dblclick(); // read-only until then (:3204-3206)
       await box.fill('88888');
       await box.focus();
       await enterTo(page, 'Voucher date');

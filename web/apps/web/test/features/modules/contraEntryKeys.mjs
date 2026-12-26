@@ -15,6 +15,9 @@ import {
   legs,
   nextNumber,
   voucherNoHolds,
+  counts,
+  yearOf,
+  shift,
 } from './contraEntryShared.mjs';
 import { isoOfBox } from './dateBox.mjs';
 import { clockAfter, clockGap, shopClock, shownClock, storedStamps } from './contraClockChecks.mjs';
@@ -52,11 +55,7 @@ export const keyCases = [
         true,
         'row 1 side is the operator',
       );
-      assert.equal(
-        await label(page, 'Dr/Cr row 2').isEditable(),
-        false,
-        'later sides are read-only',
-      );
+      assert.equal(await label(page, 'Dr/Cr row 2').count(), 0, 'the form opens with one row');
       for (const box of ['Day', 'Time']) {
         assert.equal(await label(page, box).isEditable(), false, `${box} is read-only`);
         assert.equal(
@@ -85,8 +84,14 @@ export const keyCases = [
       assert.equal(await label(page, 'CrAmt row 1').inputValue(), '0.00');
       await enterTo(page, 'Amount row 1');
       await page.keyboard.type('2500');
-      // Row 1 is DR, so its amount is the DrAmt cell and Enter goes on to row 2's account (:2061-2067).
+      // Row 1 is DR and the last row, so Enter in its DrAmt adds row 2 at its account (:2044-2060; CON-020).
       await enterTo(page, 'Account row 2');
+      assert.equal(await label(page, 'Dr/Cr row 2').inputValue(), 'CR');
+      assert.equal(
+        await label(page, 'Dr/Cr row 2').isEditable(),
+        false,
+        'later sides are read-only',
+      );
       await typeAccount(page, 2, 'CASH');
       await enterTo(page, 'Name row 2');
       assert.equal(await label(page, 'Account row 2').inputValue(), 'CASH');
@@ -142,53 +147,115 @@ export const keyCases = [
     },
   ),
   C(
-    'entry.no-red-text-until-an-amount-exists',
+    'entry.no-balance-text-before-save',
     'T01',
-    'read-only',
-    'TR_CONTRA.cs:2692-2697: the totals are compared on Save only ("You Cant Save This Voucher Becouse Cr Value and Dr Value is not same...."); an empty form and the form after a save show nothing. The web keeps its "Dr must equal Cr" chip for a one-sided grid (U217). At 1366x768.',
+    'refusal',
+    'TR_CONTRA.cs:2692-2697: the totals are compared on Save only ("You Cant Save This Voucher Becouse Cr Value and Dr Value is not same...."); the form says nothing about them before (CON-042). At 1366x768.',
     async (ctx) => {
       const { page } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
-      const chip = page.getByText('Dr must equal Cr', { exact: true });
-      const balanced = page.getByText('Balanced ✓', { exact: true });
-      // Everything red inside the form: the chip is the only thing there that can be.
-      const red = page.locator('form .msg.err');
-      const clean = async (when) => {
-        assert.equal(await chip.count(), 0, `${when}: no "Dr must equal Cr"`);
-        assert.equal(await balanced.count(), 0, `${when}: nothing to call balanced`);
-        assert.equal(await red.count(), 0, `${when}: no red text`);
-      };
+      const text = page.locator('form').getByText(/must equal|Balanced/);
+      const before = await counts(ctx);
       await openContra(page);
-      await clean('a fresh Contra');
       assert.equal((await page.locator('[aria-label="Total CrAmt"]').innerText()).trim(), '0.00');
-      assert.equal((await page.locator('[aria-label="Total DrAmt"]').innerText()).trim(), '0.00');
-      await ctx.shot(page, 'fresh');
-      // One side only: the chip is the web's early warning, and it is red.
       await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 640 });
-      await chip.waitFor();
-      assert.equal(await red.count(), 1);
-      await fillRow(page, 2, { crdr: 'CR', account: 'CASH', amount: 640 });
-      await balanced.waitFor();
-      assert.equal(await chip.count(), 0);
-      assert.equal(await red.count(), 0);
-      // After the save the grid is blank again.
-      const response = await save(page);
-      assert.equal(response.status(), 201, await response.text());
-      await page.locator('button[data-save-mnemonic]:enabled').waitFor();
-      await page.getByText('Contra posted', { exact: false }).first().waitFor();
-      await clean('the screen after a save');
-      await ctx.shot(page, 'after-save');
-      // Typing an amount brings the chip back; Cancel clears the grid and the chip with it.
-      await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 5 });
-      await chip.waitFor();
-      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
-      assert.equal(await label(page, 'Amount row 1').inputValue(), '');
-      await clean('the screen after Cancel');
+      await fillRow(page, 2, { crdr: 'CR', account: 'CASH', amount: 600 });
+      assert.equal(await text.count(), 0);
+      assert.equal(await page.locator('form .msg.err').count(), 0);
+      const refused = await save(page);
+      assert.equal(refused.status(), 400);
+      const message = 'You Cant Save This Voucher Becouse Cr Value and Dr Value is not same....';
+      await page.getByText(message, { exact: true }).waitFor();
+      await ctx.shot(page, 'refused');
+      assert.deepEqual(await counts(ctx), before);
       return {
-        observation:
-          'fresh, after a save and after Cancel the form shows no chip and no red text; Dr 640 alone shows "Dr must equal Cr"; Dr 640 against Cr 640 shows "Balanced ✓"',
-        expected: 'the chip appears only while an amount exists',
+        observation: 'Dr 640 against Cr 600: no text while typing, the desktop message on Save',
+        expected: message,
+        database: before,
+      };
+    },
+  ),
+  C(
+    'entry.locked-number-day-and-one-row',
+    'T01',
+    'read-only',
+    'Voucher No is read-only until a double click and again after a clear (TR_CONTRA.cs:2371, :3204-3206; CON-003); Day is the weekday of the date the form was cleared with (:2369; CON-009); one row (:1417; CON-020)',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await openContra(page);
+      const box = label(page, 'Voucher No');
+      await page.waitForFunction(() =>
+        /^\d{5}$/.test(document.querySelector('[aria-label="Voucher No"]')?.value ?? ''),
+      );
+      assert.equal(await focusedName(page), 'Voucher No');
+      const next = await box.inputValue();
+      await page.keyboard.type('7');
+      assert.equal(await box.inputValue(), next, 'a key does not change the locked number');
+      await box.dblclick();
+      await box.fill('77777');
+      assert.equal(await box.inputValue(), '77777');
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await voucherNoHolds(page, next);
+      assert.equal(await box.isEditable(), false, 'locked again');
+      const day = await label(page, 'Day').inputValue();
+      const { op } = await yearOf(ctx);
+      for (const add of [1, 2]) {
+        await label(page, 'Voucher date').fill(shift(op, add));
+        assert.equal(await label(page, 'Day').inputValue(), day);
+      }
+      assert.equal(await page.getByLabel(/^Account row /).count(), 1);
+      await ctx.shot(page, 'opened');
+      return {
+        observation: `${next} kept until a double click; ${day} kept over two typed dates; one row`,
+        expected: 'the desktop form',
+      };
+    },
+  ),
+  C(
+    'save.negative-amount-and-equal-rows',
+    'T07',
+    'mutation',
+    'TR_CONTRA.cs:2765, :2787-2797: a negative amount is saved with its sign in the row and its mirror (CON-055); :2459, :2541: equal rows come back as one with their sum (CON-074)',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const vchNo = await enter(page, [
+        { crdr: 'DR', account: 'BANK', amount: -150.5 },
+        { crdr: 'CR', account: 'CASH', amount: -100 },
+        { crdr: 'CR', account: 'CASH', amount: -50.5 },
+      ]);
+      const rows = await contraRows(ctx, vchNo);
+      assert.deepEqual(
+        rows.map((r) => [r.ac, r.dr, r.cr]),
+        [
+          ['CASH', 0, -100],
+          ['BANK', -100, 0],
+          ['CASH', 0, -50.5],
+          ['BANK', -50.5, 0],
+        ],
+      );
+      const posted = await legs(ctx, vchNo);
+      assert.deepEqual(
+        posted.map((r) => [r.code, r.ac, r.dr, r.cr]),
+        [
+          ['01', 'CASH', 0, -100],
+          ['02', 'BANK', -100, 0],
+          ['01', 'CASH', 0, -50.5],
+          ['02', 'BANK', -50.5, 0],
+        ],
+      );
+      await loadFromList(page, vchNo);
+      assert.equal(await page.getByLabel(/^Account row /).count(), 2);
+      const shown = [
+        await label(page, 'Amount row 1').inputValue(),
+        await label(page, 'Amount row 2').inputValue(),
+      ];
+      assert.deepEqual(shown, ['-150.50', '-150.50']);
+      return {
+        observation: `voucher ${vchNo} reopened as ${shown.join(' / ')}`,
+        expected: 'two rows of -150.50',
+        database: { rows },
+        downstream: { legs: posted },
       };
     },
   ),
