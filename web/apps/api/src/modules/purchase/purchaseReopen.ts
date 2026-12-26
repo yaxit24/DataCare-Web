@@ -167,7 +167,8 @@ export function purchaseHeaderView(
     // B217: the stored Tax Amt and Net Amt; a reopened voucher keeps its tax until the net changes (TR_PURC.cs:12151).
     taxAmount: num(h.TAX_AMT),
     netAmount: num(h.NET_AMT),
-    interState: num(h.IGST_TAX) !== 0 || text(h.AC_GST_TYPE).toUpperCase() !== 'L',
+    // Only 'I' is inter-state; a blank type of an old bill is local (Ac_Tax.cs:92-128, TR_SALE.cs:15112).
+    interState: num(h.IGST_TAX) !== 0 || text(h.AC_GST_TYPE).toUpperCase() === 'I',
     urd: num(h.TAX_PRC) === 0 && num(h.TAX_AMT) === 0,
     discountAmount: num(h.DISC_AMT),
     rateUnfix: text(h.RATE_UNFIX).toUpperCase() === 'Y',

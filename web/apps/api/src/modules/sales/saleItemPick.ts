@@ -62,12 +62,11 @@ export async function saleItemPick(
       rates.find((r) => text(r.d) === day && text(r.gr) === text(item.gr))?.rate as
         number | undefined;
     const rateType = text(item.rate_type);
-    const loaded = rates.some((r) => text(r.d) === today);
     return {
       found: true,
       itCode,
       rateType,
-      rate: tagScanRate(rateType, 0, loaded, rateOn(vchDate), rateOn(today)),
+      rate: tagScanRate(rateType, 0, rates.length > 0, rateOn(vchDate), rateOn(today)),
       labourRate: num(item.lbr_rate),
       labourPct: num(item.lbr_prc),
       oldMetalRate: roundHalfEven(Math.max(num(rateOn(vchDate)), 0) / 10, 0),

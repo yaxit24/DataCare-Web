@@ -72,6 +72,7 @@ import {
   type Principal,
 } from './modules/rbac/authorization.js';
 import { formsRequired } from './modules/rbac/cashBankRights.js';
+import { imageForms, isImageRoute } from './modules/rbac/imageRights.js';
 import { voucherRightFlag } from './modules/shared/saveGuards.js';
 import {
   isRouteAuthorizedMarker,
@@ -679,7 +680,15 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         const { params, query, body } = req;
         const required = principal.isAdmin
           ? [[form]]
-          : await formsRequired(prisma, s, { routeUrl, params, query, body }, form);
+          : isImageRoute(req.routeOptions.url)
+            ? // The part of the request the handler reads the record from.
+              [
+                imageForms(
+                  ((req.method === 'POST' ? body : query) as any)?.entityType,
+                  policy.action!,
+                ),
+              ]
+            : await formsRequired(prisma, s, { routeUrl, params, query, body }, form);
         for (const anyOf of required) await authorizeAnyForm(req, policy, anyOf, principal);
       }
       if (policy.kind === 'form' || policy.businessScope)
@@ -696,12 +705,14 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         const message =
           utilityRefusalText(req.routeOptions.url ?? '', error.action) ??
           finePrintRefusalText(req.routeOptions.url ?? '', error.action) ??
-          tagOpeningRefusalText(req.routeOptions.url ?? '', error.action);
+          tagOpeningRefusalText(req.routeOptions.url ?? '', error.action) ??
+          // What every desktop form says, e.g. TR_PURC.cs:12441 (save), :13431 (delete), :13956 (print).
+          (error.action === 'print' ? 'You Have No Print Rights.....' : 'You Have No Rights.....');
         return reply.code(403).send({
           error: 'forbidden',
           form: error.form,
           action: error.action,
-          ...(message && { message }),
+          message,
         });
       }
       throw error;

@@ -924,6 +924,8 @@ async function writePurchaseTx(
             TAG_NO: c.in.tagNo,
             VCH_SRNO: tagSrnos.get(idx) ?? 0,
             IT_CODE: c.in.itCode,
+            TBL_CODE: text(c.in.tblCode).slice(0, 3), // the tag's counter and design (TR_PURC_HM.cs:8220-8221)
+            DESIGN_NO: text(c.in.designNo),
             ITM_PCS: num(c.in.pcs),
             ITM_GWT: num(c.in.grossWt),
             ITM_NWT: num(c.in.netWt),

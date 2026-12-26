@@ -18,6 +18,7 @@ import {
 } from '../lib/wholesaleSettle';
 import { focusNext } from './focus';
 import { LookupPicker } from './LookupPicker';
+import { BANK_HELP_PATH, CARD_HELP_PATH } from '../lib/lookupHelp';
 
 /**
  * The foot of TR_WH_SALE: the rate-cut boxes beside the settlement band `MSG2_TOTAL` (at 633,398 on the form).
@@ -199,7 +200,7 @@ export function WholesaleSettlement({
             {/* The bank help lists the bank, loan and card groups (:16211-16222). */}
             <LookupPicker
               entity="accounts"
-              searchPath="/lookup/accounts?acGroups=02,22,03,23"
+              searchPath={BANK_HELP_PATH}
               value={voucher.bankAc}
               onChange={(value) => setVoucher((v) => ({ ...v, bankAc: value }))}
               placeholder="bank a/c… (F1)"
@@ -222,7 +223,7 @@ export function WholesaleSettlement({
         ) : row === 'card' ? (
           <LookupPicker
             entity="accounts"
-            searchPath="/lookup/accounts?acGroups=19,22,23"
+            searchPath={CARD_HELP_PATH}
             value={voucher.cardAc}
             onChange={(value) => setVoucher((v) => ({ ...v, cardAc: value }))}
             advanceOnPick={false}

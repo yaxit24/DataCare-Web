@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { post, downloadPdf, ApiError } from '../../../../lib/api';
 import { companyFlag, useCompanySettings } from '../../../../lib/companySettings';
+import { isInterStateType } from '../../../../lib/interState';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { useRoundingPolicy } from '../../../../components/BusinessScope';
@@ -349,7 +350,7 @@ export default function EstimatePage() {
                 onChange={setAcCode}
                 onPick={(r) => {
                   setAcName(String(r.name || ''));
-                  if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
+                  if (r.AC_GST_TYPE !== undefined) setInterState(isInterStateType(r.AC_GST_TYPE));
                 }}
               />
             </div>

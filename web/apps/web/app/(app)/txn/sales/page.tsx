@@ -121,6 +121,7 @@ import {
   type SaleLineTotalsRow,
   type TotalsCell,
 } from '../../../../lib/saleLineTotals';
+import { isInterStateType } from '../../../../lib/interState';
 
 /** BOOK_DATA.MAIN_BOOK values the retail sale writer accepts (sales.ts, workflowPolicy.SALES). */
 const SALE_MAIN_BOOKS = ['SALES'];
@@ -1095,11 +1096,7 @@ export default function SalesEntryPage() {
                   setCity(String(r.AC_CITY ?? ''));
                   setMobile(String(r.AC_MOBILE ?? ''));
                   // The party's own type decides the split (TR_SALE.cs:17546-17551, :15109-15122), as on the server.
-                  setInterState(
-                    String(r.AC_GST_TYPE ?? '')
-                      .trim()
-                      .toUpperCase() === 'I',
-                  );
+                  setInterState(isInterStateType(r.AC_GST_TYPE));
                   // TR_SALE.cs:17548-17553: another party brings its Cr Days; the same one again keeps what was typed.
                   if (creditParty.current !== String(r.code)) setCrDays(str(r.AC_CR_DAYS));
                   creditParty.current = String(r.code);

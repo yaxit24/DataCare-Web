@@ -430,12 +430,17 @@ const LINE = {
         ...{ found: true, itCode: 'GLD01', rateType: 'G', labourRate: 250, labourPct: 8 },
         oldMetalRate: 0, // SAL-180: no group rate on the bill date
       });
-      await exec(
-        `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
-         VALUES ($1,'01','01',$2::date,1,'E1',71234.56),($1,'01','01',$3::date,1,'E1',65432.1)`,
-        TODAY,
-        DAY,
-      );
+      const saveRate = (day: string, rate: number) =>
+        exec(
+          `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
+           VALUES ($1,'01','01',$2::date,1,'E1',$3)`,
+          day,
+          rate,
+        );
+      await saveRate(DAY, 65432.1);
+      // B285: the bill date's rate alone prices the item (MS_RATE.cs:2005 loads the rate view when it is saved).
+      expect((await pick('GLD01', DAY)).rate).toBe(6543.21);
+      await saveRate(TODAY, 71234.56);
       // The bill date's rate first: 65,432.10 / 10 = 6,543.21; else today's 71,234.56 / 10 = 7,123.46.
       expect((await pick('GLD01', DAY)).rate).toBe(6543.21);
       // SAL-180, F1 in the old-gold Rate (:7485-7504): the bill date's rate only, 65,432.10 / 10 to the rupee.

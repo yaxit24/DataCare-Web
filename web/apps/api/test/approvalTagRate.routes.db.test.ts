@@ -147,15 +147,14 @@ const TODAY = businessToday();
     expect(await at('P')).toEqual({ fill: true, rate: 6500.5 });
   });
 
-  it('a group with no rate blanks the cell; no rate view at login leaves it alone (:5073, :5108-5111)', async () => {
+  it('a group with no rate blanks the cell; no rates at all leave it alone (:5073, :5108-5111)', async () => {
     await rate(TODAY, 'SL', 900);
     expect(await tagRate({ tagNo: 'TAGR0001' })).toEqual({ fill: true, rate: null });
     await exec(`DELETE FROM "RATE_MAST" WHERE tenant_id=$1`, tenantId);
-    if (TODAY !== DAY) {
-      await rate(DAY, 'GO', 70420);
-      // The voucher date has a GO row, but nothing was loaded for the login date: RtView is null, no fill.
-      expect(await tagRate({ tagNo: 'TAGR0001' })).toEqual({ fill: false, rate: null });
-    }
+    expect(await tagRate({ tagNo: 'TAGR0001' })).toEqual({ fill: false, rate: null });
+    // B285: only the voucher date has rates. Saving them loaded the desktop's rate view (MS_RATE.cs:2005), so they price.
+    await rate(DAY, 'GO', 70420);
+    expect(await tagRate({ tagNo: 'TAGR0001' })).toEqual({ fill: true, rate: 7042 });
   });
 
   it('an MRP tag, a row with an Mrp, or a work type other than R keeps the tag rate (:5073)', async () => {

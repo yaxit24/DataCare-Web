@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { salesOrderLineNet, salesOrderRowKept, type Row } from '../lib/salesOrderForm';
 import { hiddenOrderColumns, orderColumnCaption, type OrderColumn } from '../lib/salesOrderEntry';
 import { LookupPicker } from './LookupPicker';
+import { TAG_BY_ITEM_PATH } from '../lib/lookupHelp';
 import { SalesOrderDeliveryCell } from './SalesOrderDeliveryCell';
 
 const money = (value: number) =>
@@ -153,6 +154,7 @@ export function SalesOrderItemGrid({
                         (:7500-7531), one in stock twice the help over those (:7548-7577; SOR-042, SOR-044). */}
                     <LookupPicker
                       entity="available-tags"
+                      searchPath={TAG_BY_ITEM_PATH}
                       ariaLabel={`Tag item ${i + 1}`}
                       value={r.tagNo}
                       onChange={(v) => onTagText(i, v)}

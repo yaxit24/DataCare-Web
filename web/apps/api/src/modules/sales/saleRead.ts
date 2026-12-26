@@ -118,7 +118,8 @@ export async function getSaleTx(
     acName: text(h.AC_NAME),
     taxCode: text(h.TAX_CODE),
     taxRatePct: num(h.TAX_PRC),
-    interState: num(h.IGST_TAX) !== 0 || text(h.AC_GST_TYPE).toUpperCase() !== 'L',
+    // Only 'I' is inter-state; a blank type of an old bill is local (Ac_Tax.cs:92-128, TR_SALE.cs:15112).
+    interState: num(h.IGST_TAX) !== 0 || text(h.AC_GST_TYPE).toUpperCase() === 'I',
     discountAmount: num(h.DISC_AMT),
     discountPct: num(h.DISC_PRC),
     rateUnfix: text(h.RATE_UNFIX).toUpperCase() === 'Y',

@@ -63,6 +63,7 @@ import { ActionBar } from '../../../../components/ActionBar';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useRouter } from 'next/navigation';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
+import { isInterStateType } from '../../../../lib/interState';
 
 const n = (v: string) => Number(v) || 0;
 const today = () => todayLocal();
@@ -648,7 +649,7 @@ export default function PurchaseReturnPage() {
                     )?.focus();
                   setAcName(String(r.name || ''));
                   setAddress({ ...blankAddress(), mobile: String(r.AC_MOBILE ?? '') });
-                  if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
+                  if (r.AC_GST_TYPE !== undefined) setInterState(isInterStateType(r.AC_GST_TYPE));
                 }}
               />
             </div>

@@ -22,23 +22,6 @@ export function oldMetalRateTypeError(rateType: unknown): string | null {
 }
 
 /**
- * Today's per-gram rates from the newest `RATE_MAST` row on or before the voucher date
- * (TR_SALE.cs:20833 `FINE_GL_RATE / 10`, :20854 `FINE_SL_RATE / 1000`, two decimals). A missing row gives 0.
- */
-export function oldMetalTodayRates(
-  row: { fineGoldRate?: unknown; fineSilverRate?: unknown } | null,
-): {
-  gold: number;
-  silver: number;
-} {
-  const v = (x: unknown) => (Number.isFinite(Number(x)) ? Number(x ?? 0) : 0);
-  return {
-    gold: round(v(row?.fineGoldRate) / 10, 2),
-    silver: round(v(row?.fineSilverRate) / 1000, 2),
-  };
-}
-
-/**
  * TR_SALE.cs:7979-7993: on a net-wise row whose code is `OG` (or `OS`), the touch is back-calculated from the
  * amount and today's gold (silver) rate, two decimals, and the fine follows from it. Returns null when the rule
  * does not apply (other code, rate type not `N`, no today's rate, no net or no amount), leaving the typed touch.

@@ -22,7 +22,8 @@ const num = (value: unknown): number => Number(value ?? 0) || 0;
 
 /**
  * The rate column (22) of a scanned tag, TR_SALE.cs:12545-12579. Only a tag with no MRP on a row with no MRP is priced,
- * and only when the login loaded a rate view (DC_Main.RtView: today's RATE_MAST rows, MS_OPNCOMP.cs:1366-1386). The rate
+ * and only when a rate view is loaded (DC_Main.RtView: today's RATE_MAST rows, MS_OPNCOMP.cs:1366-1386, or those of the
+ * date last saved, MS_RATE.cs:2005): on the web, when the voucher date or today has rates (B285). The rate
  * is the group's RATE_MAST.GR_RATE on the voucher date, else the rate view's; RateType G is GR_RATE / 10 at two
  * places, K is GR_RATE x 10 at none, 1 is GR_RATE at none (.NET Math.Round, half to even). A positive rate of any other
  * type leaves the cell as it was; no rate blanks it.
@@ -231,13 +232,7 @@ export async function saleTagScan(
       itmRate: num(tag.itm_rate),
       itmAmount: num(tag.itm_amt),
       tagLessWt: num(tag.oth_wt),
-      rate: tagScanRate(
-        text(tag.rate_type),
-        mrp,
-        rates.some((r) => text(r.d) === today),
-        rateOn(vchDate),
-        rateOn(today),
-      ),
+      rate: tagScanRate(text(tag.rate_type), mrp, rates.length > 0, rateOn(vchDate), rateOn(today)),
       labourPct: num(tag.lbr_prc),
       labourCode: text(tag.LBR_TYPE).toUpperCase(),
       labourRate: num(tag.lbr_rate),

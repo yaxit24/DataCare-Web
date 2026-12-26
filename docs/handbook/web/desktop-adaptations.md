@@ -898,6 +898,9 @@ double-clicked (`:4663-4666`), stays out of the web.
   (TR_PURC.cs:9302, :11177-11302), past the serials of the other grid rows; the number is not reserved, as the desktop's
   is not. A blank TagNo is numbered at save with the same rule. A TAG PURCHASE book (TR_PURC_HM) has no tag grid and
   refuses one.
+- **Esc on the Purchase form (PUR-272)** closes it only while the item lines, the tags and the money paid are as they were.
+  The desktop compares the tag totals only (`TR_PURC.cs:13533-13535`), so there Esc drops a typed item row without a word;
+  the web keeps the form open instead, as on Sales (SAL-658) and Sales Return (SRT-075). No figure depends on it.
 
 ## Cash/Bank follow-up from the Win(2) desktop comparison: typed text, book balance, Time and Day, keys (WP-V1F round 2)
 
@@ -2349,6 +2352,9 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **New Print Insert refuses an empty name (WHS-055).** The desktop adds whatever the box holds to `PRINT_MAST` under company
   01, the list every company reads (`TR_WH_SALE.cs:17320-17328`), so an empty box leaves an empty print name there. The web
   asks for a name.
+- **Wh Sales tag without its id (WHS-256).** On an opened voucher the desktop asks the operator to enter a tag again when the
+  row lost the tag's internal id (`TR_WH_SALE.cs:12847-12856`); on a new one it looks the id up. The web finds the tag by its
+  number at the save in both cases, under a lock, because other users may have moved it since the voucher was opened.
 - **Wh Sales bill pictures (C8, WHS-369).** With `WH_BILL_IMG = Y` the desktop copies the pictures of the bill to
   `IMAGE_DATA` (`TR_WH_SALE.cs:13380-13417`) for its report to read. The web reads the same pictures when it prints: one
   shared scratch table would mix the prints of two users.
@@ -2769,7 +2775,7 @@ The function ledgers in `docs/parity/functions` name each row. Everything not li
   delete by hidden number can then take another voucher's row. The tags of a second order are added below those of the
   first (ORC-029), Ctrl+D also works in the order grid (ORC-026), and an edited voucher keeps the order line of each tag
   (ORC-053). The desktop overwrites the rows or the link, and the tag stays blocked.
-- **`RE_TRFR` (ORC-046, TCN-059).** The web tables have no such column; only the branch transfer reads it, which Lite does not have.
+- **`RE_TRFR` (ORC-046, TCN-059, PRT-164).** The web tables have no such column; only the branch transfer reads it, which Lite does not have.
 - **A lot chosen on a tag's row of Stock Adjust (STA-020).** The desktop puts the item and weights of the lot over those of the
   tag (`TR_TAG_CAN.cs:4113-4137`), so the tag's own item stays in stock and another goes short. The web keeps the tag's and
   adds the lot number.
@@ -2847,6 +2853,11 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
 - **A sale on a date without a Daily Rate (B282).** The desktop takes the rate of the bill date, else the rates its session
   still holds: today's from login (`MS_OPNCOMP.cs:1373-1392`), those of a date typed in the main window
   (`MDI_FORM.cs:14126-14133`) or the last Daily Rate saved (`MS_RATE.cs:2001-2006`). The web takes the bill date's, else
-  today's (`saleItemPick.ts`). It does not price a bill with what happens to be left over from other work in the session.
+  today's (`saleItemPick.ts`), on the Sales tag scan and item pick and on Approval Isu; the bill date's rates count although
+  today has none (B285), as after a save on the desktop's Daily Rate. It does not price a bill with what happens to be left over from other work in the session.
+- **Two report viewers (PRT-256).** With CRYSTAL_RPT N the desktop prints the same layouts through its own viewer form
+  (`TR_KR_ISU.cs:5390-5421`). The web has one print page for them.
+- **A tag's photograph (B287).** One set of routes serves it for every form. It opens with the right of any form that shows a
+  tag's photograph (`imageRights.ts`), as the desktop's image buttons sit on each form (`TR_TAG_OPBL.cs:11742`, `:11803`).
 - **Sales Return, a returned row that is removed (U320).** The desktop says "Please Save This Voucher Then Effect...." and
   corrects the totals only once the cursor has gone through a remaining row. The web corrects them at once.
