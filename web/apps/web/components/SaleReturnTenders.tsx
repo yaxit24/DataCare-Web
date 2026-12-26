@@ -48,8 +48,21 @@ export function SaleReturnTenders({
     bankAc: useMasterName('accounts', value.bankAc ?? ''),
     cardAc: useMasterName('accounts', value.cardAc ?? ''),
   };
+  /** Enter goes to the box below: cheque, card, cash, kasar (:16128-16166). */
+  const toBox = (event: KeyboardEvent, label: string) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = event.currentTarget
+      .closest('[data-testid="sale-return-tenders"]')
+      ?.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+    next?.focus();
+    next?.select();
+  };
+  /** A cheque or card amount asks for its account first; an empty one goes on. */
   const toAccount = (event: KeyboardEvent, key: 'bankAc' | 'cardAc', amount: unknown) => {
-    if (event.key !== 'Enter' || Number(amount || 0) === 0) return;
+    if (Number(amount || 0) === 0) return toBox(event, key === 'bankAc' ? 'Card Amt' : 'Cash Amt');
+    if (event.key !== 'Enter') return;
     event.preventDefault();
     event.stopPropagation();
     (key === 'bankAc' ? bank : card).current?.querySelector('input')?.focus();
@@ -135,8 +148,10 @@ export function SaleReturnTenders({
         </div>
         {amount('cardAmt', 'Card Amt', (event) => toAccount(event, 'cardAc', value.cardAmt))}
         {account('cardAc', 'Card A/c', 'card')}
-        {amount('cashAmt', 'Cash Amt')}
-        {value.hasUpi && amount('upiAmt', 'UPI Amt')}
+        {amount('cashAmt', 'Cash Amt', (event) =>
+          toBox(event, value.hasUpi ? 'UPI Amt' : 'Kasar (round-off)'),
+        )}
+        {value.hasUpi && amount('upiAmt', 'UPI Amt', (event) => toBox(event, 'Kasar (round-off)'))}
         {amount('kasar', 'Kasar (round-off)', (event) => {
           if (event.key !== 'Enter') return;
           event.preventDefault();

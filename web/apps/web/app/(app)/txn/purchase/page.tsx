@@ -376,6 +376,7 @@ function PlainPurchasePage() {
     n(tender.kasar ?? '');
 
   function newPurchase() {
+    setTimeout(() => numberRef.current?.focus()); // CLEAR_DATA ends in Vch No (TR_PURC.cs:11727)
     setNumberOpen(false);
     setAccountOffered(false);
     setLoadedVchNo('');

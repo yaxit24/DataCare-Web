@@ -372,6 +372,7 @@ export const purchaseReturnFormCases = (C, setup) => {
         const { createReturn, openReturn, fillLine, cell, LINE_W, BOOK } = S();
         const first = await createReturn(ctx, page);
         const second = await createReturn(ctx, page);
+        await reaches(page, 'Voucher No'); // CLEAR_DATA after the save (TR_KR_ISU.cs:4551)
         await wide(page);
         await openReturn(page);
         await fillLine(page, 0, LINE_W);

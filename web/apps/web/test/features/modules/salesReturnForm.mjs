@@ -44,10 +44,10 @@ export function salesReturnFormCases(C, s) {
         assert.equal(await number.evaluate((el) => el.readOnly), true);
         assert.equal(await box(page, 'Inter-state').evaluate((el) => el.readOnly), true);
 
-        // The totals walk: no UPI box between Cash and Kasar, and Kasar goes to the employee (:16100-16110).
+        // The totals walk (:16128-16182): empty cheque, card, cash, kasar with no UPI box between, then the employee.
         assert.equal(await box(page, 'UPI Amt').count(), 0);
-        await box(page, 'Cash Amt').focus();
-        for (const next of ['Kasar (round-off)', 'Employee']) {
+        await box(page, 'Cheque Amt').focus();
+        for (const next of ['Card Amt', 'Cash Amt', 'Kasar (round-off)', 'Employee']) {
           await page.keyboard.press('Enter');
           await page.waitForFunction(
             (want) => document.activeElement?.getAttribute('aria-label') === want,

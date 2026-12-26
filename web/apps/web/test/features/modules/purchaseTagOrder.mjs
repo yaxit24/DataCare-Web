@@ -143,6 +143,7 @@ export function purchaseTagOrderCases(C, s) {
             ...{ w1: 6, w2: 4, gwt: 10 },
           });
           assert.deepEqual(await flags(), { tagged: 'Y', received: 'Y' });
+          await at('Voucher No'); // CLEAR_DATA after the save (TR_PURC.cs:11727)
 
           await openPurchase(page);
           await loadVoucher(page, vchNo);
