@@ -1245,7 +1245,133 @@ export function normaliseCase(c, desktopTables, side) {
       ),
     };
   }
+  // #480 (REALDATA-R7 R7-01, R7-02): an older-build day book is paired with the web's by role and line.
+  const family = familyOfDescription(c.description);
+  if (side === 'desktop') markOlderBuildDayBook(family, tables);
+  else if (side === 'web')
+    pairDayBookByRole(family, tables, replayCases.get(`desktop|${c.caseId}`));
+  if (side === 'desktop' || side === 'web') replayCases.set(`${side}|${c.caseId}`, tables);
   return { ...c, tables };
+}
+
+/*
+ * #480: the day book of a year an older desktop build wrote carries other row codes than the source (SAL-608, B255).
+ * bundleDiff pairs ROJ_MEL_DATA on LEDR_KEY alone, so a renumbered row did not pair and none of its columns was
+ * compared; the old listing then only checked that the unpaired rows named the same roles (R7-02), and a code both
+ * builds use for different roles (data 04 tax, source 04 credit party) paired two different rows (R7-01).
+ *
+ * The replay builds the desktop case first and the web case after it (replay-desktop.mjs), each through
+ * normaliseCase, and diffs the two afterwards. So:
+ *  - desktop: a sale or purchase day book holding a code only the older build uses (sale 01 item, 02 party, 11
+ *    cheque ...; purchase 03 tax, 08 party ...) gets the column LEDR_KEY_SAVED, a copy of LEDR_KEY;
+ *  - web: its rows are paired with those desktop rows by role and line (older-build code map on the desktop, source
+ *    map on the web). A paired web row takes the desktop row's LEDR_KEY, so bundleDiff pairs the two and compares
+ *    every column, and keeps its own stored key in LEDR_KEY_SAVED, which is compared too. Only that stored key is
+ *    listed, and only when both codes name the same role on the same voucher (fieldBuildDifferenceOf); a money or
+ *    account difference in the row stays a defect. A web row that pairs with no desktop row keeps its key (marked
+ *    when a desktop row uses the same code for another role, so the two are not paired on the key).
+ * A day book written with the source codes (a newer-build year) is left alone.
+ */
+const replayCases = new Map();
+
+/** The normalised tables of a case on one side, as normaliseCase last saw them (groupDifferences reads them). */
+export function replayCaseTables(caseId, side) {
+  return replayCases.get(`${side}|${caseId}`);
+}
+
+/** Forget the cases normaliseCase has seen (a new run, or a test). */
+export function forgetReplayCases() {
+  replayCases.clear();
+}
+
+/** The family a case description starts with ('SALES ORDER 030/12 dated ...'), the longest name first. */
+function familyOfDescription(description) {
+  const d = String(description ?? '');
+  return Object.keys(FAMILIES)
+    .sort((a, b) => b.length - a.length)
+    .find((f) => d.startsWith(`${f} `));
+}
+
+export const SAVED_KEY_COLUMN = 'LEDR_KEY_SAVED';
+
+/** The older-build and source day-book code maps of a family, or undefined. */
+function dayBookRolesOf(family) {
+  if (family === 'SALES') return SALE_DAY_BOOK_ROLES;
+  if (family === 'PURCHASE') return PURCHASE_DAY_BOOK_ROLES;
+  return undefined;
+}
+
+const columnAt = (t, name) => t.columns.findIndex((col) => String(col.name).toUpperCase() === name);
+
+/** The voucher part of a LEDR_KEY: the key without its row code (and line). */
+function keyPrefix(key) {
+  const k = String(key ?? '').trimEnd();
+  const tail = k.slice(-12);
+  return /^\s+\d+$/.test(tail) || /^\d\d\s+\d+$/.test(tail) ? k.slice(0, -12) : k.slice(0, -2);
+}
+
+/** Desktop side: add LEDR_KEY_SAVED to a day book that holds an older-build-only code. */
+function markOlderBuildDayBook(family, tables) {
+  const roles = dayBookRolesOf(family);
+  const t = tables.ROJ_MEL_DATA;
+  if (!roles || !t) return;
+  const at = columnAt(t, 'LEDR_KEY');
+  if (at < 0 || columnAt(t, SAVED_KEY_COLUMN) >= 0) return;
+  const olderOnly = (key) => keyRole(key, roles.desktop) && !keyRole(key, roles.web);
+  if (!t.rows.some((r) => olderOnly(r[at]))) return;
+  tables.ROJ_MEL_DATA = {
+    columns: [...t.columns, { ...t.columns[at], name: SAVED_KEY_COLUMN }],
+    rows: t.rows.map((r) => [...r, r[at]]),
+  };
+}
+
+/** Web side: pair the day book with a marked desktop day book by role and line (see above). */
+function pairDayBookByRole(family, tables, desktopTables) {
+  const roles = dayBookRolesOf(family);
+  const w = tables.ROJ_MEL_DATA;
+  const d = desktopTables?.ROJ_MEL_DATA;
+  if (!roles || !w || !d) return;
+  const dAt = columnAt(d, 'LEDR_KEY');
+  const wAt = columnAt(w, 'LEDR_KEY');
+  if (dAt < 0 || wAt < 0 || columnAt(d, SAVED_KEY_COLUMN) < 0) return;
+  if (columnAt(w, SAVED_KEY_COLUMN) >= 0) return;
+  const dKeys = d.rows.map((r) => str(r[dAt]));
+  const wKeys = w.rows.map((r) => str(r[wAt]));
+  const claimed = new Set();
+  const pairedKey = [];
+  // Web rows in key order, each to the first unclaimed desktop row (in key order) of the same role and line.
+  const byKey = (keys) =>
+    keys.map((_, i) => i).sort((a, b) => (keys[a] < keys[b] ? -1 : keys[a] > keys[b] ? 1 : 0));
+  const desktopOrder = byKey(dKeys);
+  for (const i of byKey(wKeys)) {
+    const role = keyRole(wKeys[i], roles.web);
+    if (!role) continue;
+    const j = desktopOrder.find(
+      (x) => !claimed.has(x) && keyRole(dKeys[x], roles.desktop) === role,
+    );
+    if (j === undefined) continue;
+    claimed.add(j);
+    pairedKey[i] = dKeys[j];
+  }
+  tables.ROJ_MEL_DATA = {
+    columns: [...w.columns, { ...w.columns[wAt], name: SAVED_KEY_COLUMN }],
+    rows: w.rows.map((r, i) => {
+      let key = pairedKey[i];
+      if (key === undefined) {
+        key = r[wAt];
+        // The same code on an unpaired desktop row names another role (or that row is already paired): keep apart.
+        const j = dKeys.indexOf(wKeys[i]);
+        if (
+          j >= 0 &&
+          (claimed.has(j) || keyRole(wKeys[i], roles.desktop) || keyRole(wKeys[i], roles.web))
+        )
+          key = `${wKeys[i]} (web)`;
+      }
+      const out = [...r, r[wAt]];
+      out[wAt] = key;
+      return out;
+    }),
+  };
 }
 
 /* ---------------------------------------------------------------------------------------------- *
@@ -1358,6 +1484,9 @@ export const KNOWN_BUILD_DIFFERENCES = [
       'source 06 / 07 / 13 / 14 / 16 / 20 (Ac_Rojmel.cs:136-173, B255)',
   },
   // SAL-608: the sale day book likewise.
+  // #480: in a replay run normaliseCase pairs both day books by role and line first, so every column of a renumbered
+  // row is compared and these two entries only see rows that pairing could not match (whose roles then differ, so
+  // they stay defects). They still classify a diff.json made without the rows (an earlier run re-read).
   {
     family: 'SALES',
     table: 'ROJ_MEL_DATA',
@@ -1629,6 +1758,16 @@ function fieldBuildDifferenceOf({ family, table, column, desktop, web, rowKey })
       ? `sale day-book LEDR_KEY renumbered, same role ${before.replace(/#$/, '')} (Ac_Rojmel.cs:49-106, SAL-608)`
       : undefined;
   }
+  // #480: the stored key of a day-book row paired by role and line (normaliseCase); every other column was compared.
+  if (column === SAVED_KEY_COLUMN && table === 'ROJ_MEL_DATA') {
+    const roles = dayBookRolesOf(family);
+    const before = roles && keyRole(desktop, roles.desktop);
+    if (!before || before !== keyRole(web, roles.web)) return undefined;
+    if (keyPrefix(desktop) !== keyPrefix(web)) return undefined;
+    return family === 'SALES'
+      ? `sale day-book row code renumbered, same role ${before.replace(/#$/, '')}; paired by role and line, every other column compared (Ac_Rojmel.cs:49-106, SAL-608)`
+      : `purchase day-book row code renumbered, same role ${before.replace(/#$/, '')}; paired by role and line, every other column compared (Ac_Rojmel.cs:136-173, B255)`;
+  }
   if (family === 'PURCHASE' && table === 'ROJ_MEL_DATA' && column === 'LEDR_KEY') {
     const before = keyRole(desktop, PURCHASE_DAY_BOOK_ROLES.desktop);
     return before && before === keyRole(web, PURCHASE_DAY_BOOK_ROLES.web)
@@ -1778,7 +1917,82 @@ function valueKind(family, table, d) {
     : 'value';
 }
 
-export function groupDifferences(report, familyOfCase) {
+/*
+ * B269 (REALDATA-R5 R5-01): two older-build patterns the replay can only see on a whole row, each listed only on its
+ * exact shape. `tablesOf(caseId, side)` gives the normalised tables of the case (normaliseCase keeps them).
+ */
+const CASH_SLOT_BOOK = { '01': 'CASH REC', '04': 'CASH PAY' };
+
+/** A row's value of one column of a normalised table (columns matched upper-case), or undefined. */
+const cell = (t, row, name) => {
+  const at = t ? columnAt(t, name) : -1;
+  return at < 0 ? undefined : row[at];
+};
+
+/**
+ * Cash day-book rows 01 (cash receipt) and 04 (cash payment): the source writes the party in AC_CODE and the cash
+ * account in LD_CODE (`A.AC_CODE,B.AC_CODE`, Ac_Rojmel.cs:181, :187; the web since #546, cashBankLegs.ts:368-384);
+ * the older build wrote them the other way round. Listed only when the row's two codes are exactly swapped and no
+ * other column of the row differs, on a row whose desktop BOOK_NAME is that cash book.
+ */
+function cashCodeOrderOf(field, rowDiffs, tablesOf, caseId) {
+  if (field.family !== 'CASH/BANK' || field.table !== 'ROJ_MEL_DATA') return undefined;
+  if (!['AC_CODE', 'LD_CODE'].includes(field.column)) return undefined;
+  const m = /^LEDR_KEY=(.*)$/.exec(String(field.rowKey ?? ''));
+  if (!m) return undefined;
+  const key = m[1].trim();
+  const tail = key.slice(-12);
+  const book = /^\d\d\s+\d+$/.test(tail) ? CASH_SLOT_BOOK[tail.slice(0, 2)] : undefined;
+  if (!book || rowDiffs?.length !== 2) return undefined;
+  const ac = rowDiffs.find((x) => x.column === 'AC_CODE');
+  const ld = rowDiffs.find((x) => x.column === 'LD_CODE');
+  if (!ac || !ld || ac.desktop === ac.web) return undefined;
+  if (ac.desktop !== ld.web || ld.desktop !== ac.web) return undefined;
+  const t = tablesOf?.(caseId, 'desktop')?.ROJ_MEL_DATA;
+  const row = t?.rows.find((r) => str(cell(t, r, 'LEDR_KEY')) === key);
+  if (!row || str(cell(t, row, 'BOOK_NAME')).toUpperCase() !== book) return undefined;
+  return (
+    'cash day-book row 01 / 04: older-build data holds the cash account in AC_CODE and the party in LD_CODE; ' +
+    'source the party in AC_CODE, the cash account in LD_CODE (Ac_Rojmel.cs:181, :187; #546, B269)'
+  );
+}
+
+/**
+ * Purchase tax row 1 TOT_AMT: the source writes TOT_AMT - (OTH_AMT + OTH_TAX_AMT + HM_AMT + HM_TAX_AMT)
+ * (Purc_GST, Ac_Tax.cs:122; the web since #540); the older build wrote row 2's TOT_AMT - (HM_AMT + HM_TAX_AMT).
+ * Listed only when the desktop value is the older formula and the web value the source's, both on row 1 and from
+ * the desktop header, and the other charges are not zero.
+ */
+function purchaseTaxRowOneOf(field, tablesOf, caseId) {
+  if (field.family !== 'PURCHASE' || field.table !== 'TAX_DATA' || field.column !== 'TOT_AMT')
+    return undefined;
+  const desktop = tablesOf?.(caseId, 'desktop');
+  const web = tablesOf?.(caseId, 'web');
+  const pr = desktop?.PR_DATA;
+  if (!pr || pr.rows.length !== 1 || !desktop.TAX_DATA || !web?.TAX_DATA) return undefined;
+  const h = (name) => num(cell(pr, pr.rows[0], name));
+  const other = h('OTH_AMT') + h('OTH_TAX_AMT');
+  const hallmark = h('HM_AMT') + h('HM_TAX_AMT');
+  const near = (a, b) => Math.abs(a - b) <= 0.005;
+  const d = num(field.desktop);
+  const w = num(field.web);
+  if (other === 0 || !near(d, h('TOT_AMT') - hallmark) || !near(w, h('TOT_AMT') - hallmark - other))
+    return undefined;
+  const rowsAt = (t, value) =>
+    t.rows
+      .filter((r) => near(num(cell(t, r, 'TOT_AMT')), value))
+      .map((r) => num(cell(t, r, 'SR_NO')));
+  // The desktop row 1 holds the older value; the web's source value sits on row 1 and on no other row.
+  if (!rowsAt(desktop.TAX_DATA, d).includes(1)) return undefined;
+  const webRows = rowsAt(web.TAX_DATA, w);
+  if (webRows.length !== 1 || webRows[0] !== 1) return undefined;
+  return (
+    'purchase tax row 1 TOT_AMT: older-build data TOT_AMT - (HM_AMT + HM_TAX_AMT) like row 2; source ' +
+    'TOT_AMT - (OTH_AMT + OTH_TAX_AMT + HM_AMT + HM_TAX_AMT) (Ac_Tax.cs:122; #540, B269)'
+  );
+}
+
+export function groupDifferences(report, familyOfCase, tablesOf = replayCaseTables) {
   const groups = new Map();
   const builds = new Map();
   const add = (fam, table, column, kind, caseId, example) => {
@@ -1824,6 +2038,8 @@ export function groupDifferences(report, familyOfCase) {
         else if (unpaired.length) add(fam, t.table, '*', `rows-unpaired${known}`, c.caseId);
         for (const col of t.missingColumns)
           add(fam, t.table, col, 'column-missing-in-web', c.caseId);
+        const byRow = new Map();
+        for (const d of t.differences) byRow.set(d.rowKey, [...(byRow.get(d.rowKey) ?? []), d]);
         for (const d of t.differences) {
           const field = {
             family: fam,
@@ -1833,7 +2049,10 @@ export function groupDifferences(report, familyOfCase) {
             web: d.web,
             rowKey: d.rowKey,
           };
-          const build = fam === 'SALES' ? buildDifferenceOf(field) : fieldBuildDifferenceOf(field);
+          const build =
+            (fam === 'SALES' ? buildDifferenceOf(field) : fieldBuildDifferenceOf(field)) ??
+            cashCodeOrderOf(field, byRow.get(d.rowKey), tablesOf, c.caseId) ??
+            purchaseTaxRowOneOf(field, tablesOf, c.caseId);
           add(
             fam,
             t.table,
