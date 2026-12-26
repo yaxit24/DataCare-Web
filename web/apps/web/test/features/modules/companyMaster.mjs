@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { companyC3Cases } from './mastersC3.mjs';
 import { SECOND_TENANT, TENANT, purgeCompany } from '../harness.mjs';
 import { changedTables, tenantFingerprint, withWriteFault } from '../faults.mjs';
 import { businessToday, dmy } from '../fixtures/businessClock.mjs';
@@ -104,6 +105,15 @@ async function recordShown(page) {
   if ((await page.locator('#company-code').inputValue()) === '01') return;
   await page.getByTestId('company-list').locator('tr[data-code="01"]').click();
   await page.waitForFunction(() => document.querySelector('#company-code')?.value === '01');
+}
+/** TabMenu (MS_COMPANY.cs:4051-4069): the box is on Company Detail, Tax Detail or Bank Detail; open its tab (CMP-019). */
+async function openTabOf(page, label) {
+  const tab = ['Gst No', 'Cst No', 'Pan No', 'Dhiran No', 'Jurisdiction'].includes(label)
+    ? 'Tax Detail'
+    : ['Bank Name', 'Branch Name', 'Bank AcNo', 'IFSC CODE'].includes(label)
+      ? 'Bank Detail'
+      : 'Company Detail';
+  await page.getByRole('tab', { name: tab, exact: true }).click();
 }
 /** Cancel = CLEAR_DATA (MS_COMPANY.cs:6641-6650): wait until the list is read again and the blank new company shows. */
 async function cancelToNew(page) {
@@ -500,7 +510,7 @@ export const companyMaster = {
       await page.getByLabel('Co Name', { exact: true }).waitFor();
       return {
         observation: 'Company list and identity actions displayed',
-        expected: { actions: ['New', 'Edit', 'Save', 'Delete'] },
+        expected: { actions: ['New', 'Save', 'Delete'] },
       };
     }),
     C(
@@ -542,10 +552,7 @@ export const companyMaster = {
           focus: 'company-CO_NAME',
         });
         assert.equal(await page.getByLabel('Co Name', { exact: true }).isEditable(), true);
-        assert.equal(
-          await page.getByRole('button', { name: 'Edit', exact: true }).isDisabled(),
-          true,
-        );
+        assert.equal(await page.getByRole('button', { name: 'Edit', exact: true }).count(), 0);
         // Enter on the blank Co Name stays with the desktop text (tCoName_KeyDown, :6522-6526).
         await page.keyboard.press('Enter');
         await page.getByText('Please Insert Co Name ...', { exact: true }).waitFor();
@@ -604,7 +611,6 @@ export const companyMaster = {
           // to a new company (CLEAR_DATA, U273), so company 01 is opened from the list first.
           await cancelToNew(page);
           await recordShown(page);
-          await page.getByRole('button', { name: 'Edit', exact: true }).click();
           const values = {
             'Co Name': 'IDENTITY ROUND TRIP',
             Address1: 'TEST ROAD',
@@ -633,7 +639,11 @@ export const companyMaster = {
           };
           for (const [label, value] of Object.entries(values))
             if (label === 'Co Type') await fillCompanyType(page, value);
-            else await page.getByLabel(label, { exact: true }).fill(value);
+            else {
+              await openTabOf(page, label);
+              await page.getByLabel(label, { exact: true }).fill(value);
+            }
+          await openTabOf(page, 'Report Hader');
           await page.getByLabel('Report Hader', { exact: true }).selectOption('B');
           await page.getByLabel('Work Type', { exact: true }).selectOption('W');
           await page.getByLabel('Metal Type', { exact: true }).selectOption('S');
@@ -642,6 +652,7 @@ export const companyMaster = {
           await page.reload();
           await recordShown(page);
           for (const [label, value] of Object.entries(values)) {
+            await openTabOf(page, label);
             await page.getByLabel(label, { exact: true }).waitFor();
             assert.equal(await page.getByLabel(label, { exact: true }).inputValue(), value);
           }
@@ -829,7 +840,6 @@ export const companyMaster = {
           const before = await companyFootprint(ctx);
           const { page } = await ctx.session();
           await open(page);
-          await page.getByRole('button', { name: 'Edit', exact: true }).click();
           await page.getByLabel('Co Name', { exact: true }).fill('');
           const response = await saveIdentity(page);
           assert.equal(response.status(), 400, await response.text());
@@ -882,7 +892,6 @@ export const companyMaster = {
             const text = `This Company Name already Exist in  '${EXTRA_COMPANY.code}'  Company Code...Please Change Company Name...`;
             const { page } = await ctx.session();
             await open(page);
-            await page.getByRole('button', { name: 'Edit', exact: true }).click();
             await page
               .getByLabel('Co Name', { exact: true })
               .fill(EXTRA_COMPANY.name.toLowerCase());
@@ -1048,7 +1057,6 @@ export const companyMaster = {
       async (ctx) => {
         const { page } = await ctx.session();
         await open(page);
-        await page.getByRole('button', { name: 'Edit', exact: true }).click();
         const before = await representativeDependentRows(ctx);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await page.getByText('Data Are Saved.', { exact: true }).waitFor();
@@ -1073,7 +1081,6 @@ export const companyMaster = {
           const { page } = await ctx.session();
           await open(page);
           const before = await tenantFingerprint(ctx);
-          await page.getByRole('button', { name: 'Edit', exact: true }).click();
           await page.getByLabel('Co Name', { exact: true }).fill('NO RESEED NAME');
           await page.getByLabel('City', { exact: true }).fill('VAPI');
           const response = await saveIdentity(page);
@@ -1133,7 +1140,6 @@ export const companyMaster = {
         const { page } = await ctx.session();
         await open(page);
         const before = await company01(ctx);
-        await page.getByRole('button', { name: 'Edit', exact: true }).click();
         await page.getByLabel('Co Name', { exact: true }).fill('CANCELLED CHANGE');
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         const next = await nextCompanyCode(ctx);
@@ -1164,7 +1170,6 @@ export const companyMaster = {
       async (ctx) => {
         const { page } = await ctx.session();
         await open(page);
-        await page.getByRole('button', { name: 'Edit', exact: true }).waitFor({ state: 'visible' });
         const before = await representativeDependentRows(ctx);
         await page.getByRole('button', { name: 'Delete', exact: true }).click();
         await page.getByText('You cant Delete Defoult company...', { exact: true }).waitFor();
@@ -1259,7 +1264,6 @@ export const companyMaster = {
         keepCompany01(ctx, async () => {
           const { page } = await ctx.session();
           await open(page);
-          await page.getByRole('button', { name: 'Edit', exact: true }).click();
           await page.getByLabel('Co Name', { exact: true }).fill('STALE SAVE');
           // Another session saves company 01 after this one opened it.
           await ctx.owner.$executeRawUnsafe(
@@ -1337,7 +1341,6 @@ export const companyMaster = {
             const session = await ctx.session();
             const { page } = session;
             await open(page);
-            await page.getByRole('button', { name: 'Edit', exact: true }).click();
             await page.getByLabel('Co Name', { exact: true }).fill('ROLLBACK STAGES');
             await fillCompanyType(page, 'A');
             const before = await tenantFingerprint(ctx);
@@ -1655,16 +1658,17 @@ export const companyMaster = {
           return await keepCompany01(ctx, async (before) => {
             const { page } = await ctx.session();
             await open(page);
-            // The focused control's accessible label and the section (fieldset legend) holding it.
+            // The focused control's accessible label and the tab or section holding it.
             const focused = () =>
               page.evaluate(() => {
                 const el = document.activeElement;
                 const label =
                   el?.getAttribute('aria-label') ?? el?.labels?.[0]?.textContent ?? el?.textContent;
                 // The shell wraps every page in a legend-less fieldset; a section is one with its own legend.
-                const legend = el
-                  ?.closest('fieldset:has(> legend)')
-                  ?.querySelector(':scope > legend')?.textContent;
+                const legend =
+                  el?.closest('[role="tabpanel"]')?.getAttribute('aria-label') ??
+                  el?.closest('fieldset:has(> legend)')?.querySelector(':scope > legend')
+                    ?.textContent;
                 return `${legend ?? '-'}: ${String(label).trim()}`;
               });
             const walk = async (limit = 40) => {
@@ -1696,7 +1700,6 @@ export const companyMaster = {
             ];
 
             // Edit: the whole chain from Code to Save, across both section switches.
-            await page.getByRole('button', { name: 'Edit', exact: true }).click();
             await page.getByLabel('Co Name', { exact: true }).fill('KEYS E2E COMPANY');
             await page.getByLabel('State Code', { exact: true }).fill('Z1');
             await page.getByLabel('State', { exact: true }).fill('');
@@ -1728,6 +1731,7 @@ export const companyMaster = {
             );
 
             // F1 on the name: the credential panels stay hidden, focus stays.
+            await openTabOf(page, 'Co Name');
             await page.getByLabel('Co Name', { exact: true }).focus();
             await page.keyboard.press('F1');
             assert.equal(await focused(), D('Co Name'));
@@ -1747,6 +1751,7 @@ export const companyMaster = {
             // RTGS No Enter is the other way back to Save.
             await page.keyboard.press('Control+o');
             assert.equal(await save.isDisabled(), true);
+            await openTabOf(page, 'IFSC CODE');
             await page.getByLabel('IFSC CODE', { exact: true }).focus();
             await page.keyboard.press('Enter');
             assert.equal(await focused(), '-: Save');
@@ -1792,6 +1797,7 @@ export const companyMaster = {
               D('With Old Company Master'),
               D('Address1'),
             ]);
+            await openTabOf(page, 'IFSC CODE');
             await page.getByLabel('IFSC CODE', { exact: true }).focus();
             const newTail = await walk(6);
             assert.deepEqual(newTail, [
@@ -1884,5 +1890,6 @@ export const companyMaster = {
     ...companyBoxCases,
     ...companyMetalRateCases,
     ...companyGenericMasterCases,
+    ...companyC3Cases(C),
   ],
 };

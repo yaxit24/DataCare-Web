@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { ApiError, PageContextError } from '../../../lib/api';
+import { ApiError, PageContextError, post } from '../../../lib/api';
 import { downloadBackup, dropCopy, lastBackup, removeOldCopies } from '../../../lib/backupDownload';
 import { BackupRestorePanel } from '../../../components/BackupRestorePanel';
 import { fetchCanPrint } from '../../../lib/formRights';
+import { backupTaken, setBackupTaken } from '../../../lib/takeBackup';
 
 const DESTINATION = 'Browser Save dialog';
 const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
@@ -37,6 +38,15 @@ export default function BackupPage() {
   // USER_SET print right for Data Backup, read when the operator acts (UT_BKP: the Print right is checked first).
   function printRight(): Promise<boolean> {
     return fetchCanPrint(BACKUP_FORM);
+  }
+
+  /** BtnExit_Click (UT_BKP.cs:1126-1135): DC_Main.TakeBkp ends the program, else the form closes. */
+  async function exit() {
+    if (busyRef.current) return;
+    if (!backupTaken()) return router.back();
+    await post('/auth/logout').catch(() => {});
+    setBackupTaken(false);
+    window.location.assign('/login');
   }
 
   function selectDestination() {
@@ -116,8 +126,8 @@ export default function BackupPage() {
   }
 
   return (
-    // UT_BKP_KeyDown: Esc closes the form (UT_BKP.cs:1162-1168); the bar's E&xit does the same (BtnExit_Click
-    // :1126-1135; its Application.Exit branch runs only after the MDI "take backup now" prompt, which the web has not).
+    // UT_BKP_KeyDown: Esc closes the form (UT_BKP.cs:1162-1168); the bar's E&xit does the same, or
+    // ends the program when Yes at the "take backup now" question of Logout opened the screen (BtnExit_Click :1126-1135).
     <div
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented || busyRef.current) return;
@@ -173,7 +183,7 @@ export default function BackupPage() {
             type="button"
             className="ghost"
             data-mnemonic="exit"
-            onClick={() => router.back()}
+            onClick={() => void exit()}
             disabled={busy}
           >
             E<u>x</u>it

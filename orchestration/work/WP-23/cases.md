@@ -250,10 +250,10 @@ Steps: 1. Call each of the five writes with an empty year, with the current year
 Expected: a refusal each time; zero rows written in any table; no change to the closing year. (Desktop writers would run with `''`; weakness 8.)
 Status: executable (gap 14, gap 13)
 
-### balance-transfer.invalid.cancel-does-not-blank-year   (T06 Required/invalid)
+### balance-transfer.invalid.cancel-empties-year   (T06 Required/invalid)
 Layer: browser
-Steps: 1. Click `Cancel`. 2. Click `Ac Balance`.
-Expected: the target year is still 2026-27 (the desktop `CLEAR_DATA` blanks it: BtmSchm.cs:2641-2652 {{val.Text = "";}}, weakness 8) and the run writes to 2026-27.
+Steps: 1. Click `Cancel`.
+Expected: the Transfer Year is empty, as the desktop's `CLEAR_DATA` leaves it (BtmSchm.cs:2564-2583 {{val.Text = "";}}; BTR-010).
 Status: executable (gap 14)
 
 ### balance-transfer.invalid.confirm-no-aborts   (T06 Required/invalid)

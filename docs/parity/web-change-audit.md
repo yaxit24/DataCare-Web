@@ -151,7 +151,7 @@ for D rows; the ledger row has the sources of the others.
 | MAD-002 | B | Desktop's next code is 110002 for every address after the first (`MS_ADD_MAST.cs:3519-3525`, the location digit is put before the whole code), so each new address overwrites the last one. | | | | | |
 | MAD-018 | A | Two users at once: the desktop writes the whole record again, so the later save erases the other user's change. The version check is needed in a multi-user web app. | | | | | |
 | MAD-022 | B | Desktop's Delete also removes the opening balance of that code (`MS_ADD_MAST.cs:4534-4535`): a balance disappears from the books. | | | | | |
-| MAD-028 | D | Desktop shows Exel Import on a double click of the button panel and reads names and mobiles from a sheet (`MS_ADD_MAST.cs:4628-4666`). Web has no such button. A file can be uploaded in a browser, and D7 is about the Data Import menu only. | `MS_ADD_MAST.cs:4663-4666` | `apps/web/app/(app)/masters/addresses/page.tsx:621` | 2 | M | W12 |
+| MAD-028 | D | **Done (C3).** desktop-adaptations.md "Exel Import of the Address, Party and Item masters": the codes and the one transaction. As audited: Desktop shows Exel Import on a double click of the button panel and reads names and mobiles from a sheet (`MS_ADD_MAST.cs:4628-4666`). Web has no such button. A file can be uploaded in a browser, and D7 is about the Data Import menu only. | `MS_ADD_MAST.cs:4663-4666` | `apps/web/app/(app)/masters/addresses/page.tsx:621` | 2 | M | W12 |
 
 ### approval-isu
 
@@ -199,8 +199,8 @@ for D rows; the ledger row has the sources of the others.
 |---|---|---|---|---|---|---|---|
 | BTR-003 | A | With one database there is no missing next-year file to fail on; the desktop's message is shown and nothing is written, as there. | | | | | |
 | BTR-005 | N | Not reachable: the books behind these buttons have no Lite menu, so in a Lite company they carry nothing. | | | | | |
-| BTR-010 | D | Desktop's Cancel empties the Transfer Year (`BtmSchm.cs:2564-2630`). Web keeps it. | `BtmSchm.cs:2564-2630` | `apps/web/app/(app)/company/balance-transfer/page.tsx:121-127` | 3 | S | W12 |
-| BTR-011 | D | Desktop shows Print, Save and Delete, which do nothing (`BtmSchm.cs:2622-2646`). Web leaves them out. | `BtmSchm.cs:2622-2646` | `apps/web/app/(app)/company/balance-transfer/page.tsx:171-187` | 3 | S | W12 |
+| BTR-010 | D | **Done (C3).** Cancel empties the Transfer Year; opening the screen reads it again. As audited: Desktop's Cancel empties the Transfer Year (`BtmSchm.cs:2564-2630`). Web keeps it. | `BtmSchm.cs:2564-2630` | `apps/web/app/(app)/company/balance-transfer/page.tsx:121-127` | 3 | S | W12 |
+| BTR-011 | D | **Done (C3).** desktop-adaptations.md "Masters and tools (C3)": three buttons whose handlers are empty are left out. As audited: Desktop shows Print, Save and Delete, which do nothing (`BtmSchm.cs:2622-2646`). Web leaves them out. | `BtmSchm.cs:2622-2646` | `apps/web/app/(app)/company/balance-transfer/page.tsx:171-187` | 3 | S | W12 |
 | BTR-012 | A | The desktop has one database file per year and copies between them. The web keeps all years of a company in one database, so there is nothing to copy, and a delete would reach the other years. | | | | | |
 | BTR-013 | A | The desktop has one database file per year and copies between them. The web keeps all years of a company in one database, so there is nothing to copy, and a delete would reach the other years. | | | | | |
 | BTR-020 | B | Desktop carries only what adds up to something other than 0 across money and metal, or pieces and weight (`BtmSchm.cs:2709`, `:2885`): such an opening is lost in the new year. | | | | | |
@@ -276,7 +276,7 @@ for D rows; the ledger row has the sources of the others.
 
 | ID | Class | Reason | Desktop | Web | Effect | Size | Package |
 |---|---|---|---|---|---|---|---|
-| BKS-009 | D | Desktop: Ctrl+O unlocks Tran In / Out and Invoice Type of a saved book (`MS_BOOK.cs:2896-2901`). Web never does, so a wrongly set new book cannot be put right. Refusing it only once the book has vouchers would be B. | `MS_BOOK.cs:2896-2901` | `apps/api/src/modules/masters/booksMaster.ts:564-604` | 1 | S | W12 |
+| BKS-009 | D | **Done (C3).** Ctrl+O opens the two boxes of a saved book, and the save keeps what they hold. As audited: Desktop: Ctrl+O unlocks Tran In / Out and Invoice Type of a saved book (`MS_BOOK.cs:2896-2901`). Web never does, so a wrongly set new book cannot be put right. Refusing it only once the book has vouchers would be B. | `MS_BOOK.cs:2896-2901` | `apps/api/src/modules/masters/booksMaster.ts:564-604` | 1 | S | W12 |
 | BKS-017 | E | Owner decision of 25 Nov 2026, recorded in web/apps/web/test/features/modules/books.mjs: Data Type is shown where the data types plan is on. | | | | | |
 | BKS-020 | B | Desktop loads the accounts only on Enter (`MS_BOOK.cs:2968`). Left without Enter, a save stores the old accounts under the new transaction, and its vouchers post to them. | | | | | |
 | BKS-021 | B | Desktop puts the family's account back on the last line (`MS_BOOK.cs:3001-3005`): after a save that line posts to another account. | | | | | |
@@ -351,10 +351,10 @@ for D rows; the ledger row has the sources of the others.
 
 | ID | Class | Reason | Desktop | Web | Effect | Size | Package |
 |---|---|---|---|---|---|---|---|
-| CMP-005 | D | Desktop: the boxes can be typed in at once (`MS_COMPANY.cs:5759-5846`). Web shows the company read-only until Edit is pressed. | `MS_COMPANY.cs:5759-5846` | `apps/web/app/(app)/masters/companies/page.tsx:124-127` | 2 | S | W12 |
+| CMP-005 | D | **Done (C3).** An opened company can be typed in at once. As audited: Desktop: the boxes can be typed in at once (`MS_COMPANY.cs:5759-5846`). Web shows the company read-only until Edit is pressed. | `MS_COMPANY.cs:5759-5846` | `apps/web/app/(app)/masters/companies/page.tsx:124-127` | 2 | S | W12 |
 | CMP-011 | N | No difference: the desktop box takes 30 letters, but its column holds 15, so a longer text cannot be saved there either. | | | | | |
 | CMP-013 | A | Server addresses for the desktop's own uploads from the PC; a hosted app has none to set. | | | | | |
-| CMP-019 | D | Desktop has three tabs (`MS_COMPANY.cs:4499-4935`). Web shows the three parts under each other. | `MS_COMPANY.cs:4499-4935` | `apps/web/app/(app)/masters/companies/page.tsx:493-532` | 3 | M | W12 |
+| CMP-019 | D | **Done (C3).** Three tabs, one at a time; the cursor going to a box of another tab opens it. As audited: Desktop has three tabs (`MS_COMPANY.cs:4499-4935`). Web shows the three parts under each other. | `MS_COMPANY.cs:4499-4935` | `apps/web/app/(app)/masters/companies/page.tsx:493-532` | 3 | M | W12 |
 | CMP-023 | N | No effect in Lite: the box holds logins for the E Invoice book, which has no Lite menu. | | | | | |
 | CMP-024 | N | No effect in Lite: the names are read only by editions A and E (`MDI_FORM.cs:12555-12630`). | | | | | |
 | CMP-031 | A | The PC licence (`MsSoftNoUse`, trial date) belongs to one Windows PC. The owner also decided not to port the refusals (D5, LITE-FINISH-PLAN section 3). | | | | | |
@@ -393,8 +393,8 @@ for D rows; the ledger row has the sources of the others.
 |---|---|---|---|---|---|---|---|
 | DRT-015 | B | Desktop prices all rows again on the second Enter (`MS_RATE.cs:2338`, `:2349`): a price typed by hand is lost without a word, and the day's bills use the other one. | | | | | |
 | DRT-016 | B | Desktop leaves the prices of the rate typed before in the grid (`MS_RATE.cs:2338`): the day's bills use prices of a wrong rate. | | | | | |
-| DRT-021 | D | Desktop shows a blank name for an unknown code and saves it (`MS_RATE.cs:1771-1778`); the web refuses the save. No loss could be named. | `MS_RATE.cs:1199-1218` | `apps/web/app/(app)/txn/daily-rate/page.tsx:365-385` | 2 | S | W4 |
-| DRT-028 | D | Desktop saves any rate that is not 0 (`MS_RATE.cs:1903`); the web refuses a negative one. A slip of the finger, seen at the next bill; no silent loss could be named. | `MS_RATE.cs:1904-1923` | `apps/api/src/modules/masters/dailyRate.ts:70-78` | 2 | S | W4 |
+| DRT-021 | D | **Done (C3).** An unknown code shows no name and is saved. As audited: Desktop shows a blank name for an unknown code and saves it (`MS_RATE.cs:1771-1778`); the web refuses the save. No loss could be named. | `MS_RATE.cs:1199-1218` | `apps/web/app/(app)/txn/daily-rate/page.tsx:365-385` | 2 | S | W4 |
+| DRT-028 | D | **Done (C3).** Any rate that is not 0 is saved. As audited: Desktop saves any rate that is not 0 (`MS_RATE.cs:1903`); the web refuses a negative one. A slip of the finger, seen at the next bill; no silent loss could be named. | `MS_RATE.cs:1904-1923` | `apps/api/src/modules/masters/dailyRate.ts:70-78` | 2 | S | W4 |
 
 ### data-backup
 
@@ -413,7 +413,7 @@ for D rows; the ledger row has the sources of the others.
 | ID | Class | Reason | Desktop | Web | Effect | Size | Package |
 |---|---|---|---|---|---|---|---|
 | DIM-005 | E | Owner decision D7 (30 Nov): Data Import takes Lite Soft only. | | | | | |
-| DIM-007 | D | Desktop asks first and then takes the file (`UT_IMPORT.cs:8422-8430`). Web reads the file, shows it and asks after that. | `UT_IMPORT.cs:8422-8430` | `apps/web/app/(app)/utilities/data-import/page.tsx:145-150` | 2 | S | W12 |
+| DIM-007 | D | **Done (C3).** The question first, then the file. A file that is clean is imported at once; one that would leave rows out says so before anything is written (docs/handbook/web/data-import.md, D-IMP-2). As audited: Desktop asks first and then takes the file (`UT_IMPORT.cs:8422-8430`). Web reads the file, shows it and asks after that. | `UT_IMPORT.cs:8422-8430` | `apps/web/app/(app)/utilities/data-import/page.tsx:145-150` | 2 | S | W12 |
 | DIM-008 | B | Desktop deletes the accounts, items, tags and openings of the company before it reads the file (`UT_IMPORT.cs:8433-8437`, `:8696-8698`): a company with data loses it. | | | | | |
 | DIM-009 | B | Desktop stops at the first row that does not fit, after the old data is deleted: the company is left with half its data. | | | | | |
 | DIM-010 | B | Desktop deletes the accounts, items, tags and openings of the company before it reads the file (`UT_IMPORT.cs:8433-8437`, `:8696-8698`): a company with data loses it. | | | | | |
@@ -431,7 +431,7 @@ for D rows; the ledger row has the sources of the others.
 | DRF-003 | E | Owner decision G225 (docs/handbook/web/data-refresh.md): one Print right for all six Data Refresh actions. | | | | | |
 | DRF-004 | E | Owner decision of 27 Nov 2026 (docs/handbook/web/data-refresh.md): Account checks and repairs, it does not wipe and rebuild; orphans and locked vouchers are listed. | | | | | |
 | DRF-005 | C | Extra: undo of a run. The run itself is unchanged. | | | | | |
-| DRF-007 | D | Desktop shows Save, Print and Delete, which do nothing (`MS_UPDATE.cs:2309-2332`). Web leaves them out. | `MS_UPDATE.cs:2309-2332` | `apps/web/app/(app)/utilities/data-refresh/page.tsx:344-380` | 3 | S | W12 |
+| DRF-007 | D | **Done (C3).** desktop-adaptations.md "Masters and tools (C3)": three buttons whose handlers are empty are left out. As audited: Desktop shows Save, Print and Delete, which do nothing (`MS_UPDATE.cs:2309-2332`). Web leaves them out. | `MS_UPDATE.cs:2309-2332` | `apps/web/app/(app)/utilities/data-refresh/page.tsx:344-380` | 3 | S | W12 |
 | DRF-011 | E | Owner decision D11 (28 Nov): Data Refresh applies a family only after its fixtures and a real-year replay are clean. Until then the difference is shown, not repaired. An open piece of work, not a finished state. | | | | | |
 | DRF-017 | E | Owner decision of 27 Nov 2026 (docs/handbook/web/data-refresh.md): Account checks and repairs, it does not wipe and rebuild; orphans and locked vouchers are listed. | | | | | |
 | DRF-018 | E | Owner decision of 27 Nov 2026 (docs/handbook/web/data-refresh.md): Account checks and repairs, it does not wipe and rebuild; orphans and locked vouchers are listed. | | | | | |
@@ -449,9 +449,9 @@ for D rows; the ledger row has the sources of the others.
 | DRF-038 | B | Desktop writes the weight of sold lines over with the tag's weight of today (`MS_UPDATE.cs:31985-32007`), without preview or undo: the weight that was billed is lost. The web keeps it on Data Repair, for administrators. | | | | | |
 | DRF-039 | B | Desktop sets the tag number of saved lines to N (`MS_UPDATE.cs:31781-31869`, `:32457-32487`), without preview or undo: which piece was sold is lost. The web keeps it on Data Repair, for administrators. | | | | | |
 | DRF-040 | B | Desktop sets the tag number of saved lines to N (`MS_UPDATE.cs:31781-31869`, `:32457-32487`), without preview or undo: which piece was sold is lost. The web keeps it on Data Repair, for administrators. | | | | | |
-| DRF-042 | D | Desktop's button only adds the serial records that are missing and changes nothing else (`MS_UPDATE.cs:31913-31942`), so nothing can be lost. Web has it on another page, Data Repair, for administrators. | `MS_UPDATE.cs:31913-31942` | `apps/api/src/modules/utilities/srnoMastRepair.ts:55-90` | 2 | S | W12 |
+| DRF-042 | D | **Done (C3).** SrNo Mast Update, shown by Ctrl+O, under the Print right of the screen like the other actions (G225). As audited: Desktop's button only adds the serial records that are missing and changes nothing else (`MS_UPDATE.cs:31913-31942`), so nothing can be lost. Web has it on another page, Data Repair, for administrators. | `MS_UPDATE.cs:31913-31942` | `apps/api/src/modules/utilities/srnoMastRepair.ts:55-90` | 2 | S | W12 |
 | DRF-043 | B | Desktop numbers the opening tags again and writes over the old number too (`MS_UPDATE.cs:31944-31983`): links from other vouchers cannot be found again. The web keeps it on Data Repair, for administrators. | | | | | |
-| DRF-044 | D | Desktop's button only sets type A on tags that are in stock (`MS_UPDATE.cs:32489-32518`); in Lite they have it already, so nothing can be lost. Web has it on another page, Data Repair, for administrators. | `MS_UPDATE.cs:32489-32518` | `apps/api/src/modules/utilities/dataRepairOps.ts:136-200` | 2 | S | W12 |
+| DRF-044 | D | **Done (C3).** A Stock Set, shown by Ctrl+O, under the Print right of the screen like the other actions (G225). As audited: Desktop's button only sets type A on tags that are in stock (`MS_UPDATE.cs:32489-32518`); in Lite they have it already, so nothing can be lost. Web has it on another page, Data Repair, for administrators. | `MS_UPDATE.cs:32489-32518` | `apps/api/src/modules/utilities/dataRepairOps.ts:136-200` | 2 | S | W12 |
 | DRF-045 | B | Desktop deletes every tag and loose opening of the location and has no undo (`MS_UPDATE.cs:31871-31911`): the stock is lost. | | | | | |
 | DRF-046 | N | Not reachable: the CRM pack is not part of Lite. | | | | | |
 
@@ -487,7 +487,7 @@ for D rows; the ledger row has the sources of the others.
 
 | ID | Class | Reason | Desktop | Web | Effect | Size | Package |
 |---|---|---|---|---|---|---|---|
-| MGR-007 | D | Desktop stores a trade type of up to 50 letters as typed (`MS_GROUP.cs:1871`). Web refuses more than 2, because its own item column is that short. | `MS_GROUP.cs:1871` | `apps/api/src/modules/masters/groupMaster.ts:256-260` | 2 | S | W12 |
+| MGR-007 | D | **Done (C3).** Up to 50 letters as typed. A group with items takes 2, the width of the item column; the desktop writes the group and then fails on its items. As audited: Desktop stores a trade type of up to 50 letters as typed (`MS_GROUP.cs:1871`). Web refuses more than 2, because its own item column is that short. | `MS_GROUP.cs:1871` | `apps/api/src/modules/masters/groupMaster.ts:256-260` | 2 | S | W12 |
 | MGR-019 | B | Desktop writes the group again without GR_RATE (`MS_GROUP.cs:1862-1885`): after an edit the group's rate of the day is gone and bills open without a rate. | | | | | |
 | MGR-021 | A | Two users at once: the desktop writes the whole record again, so the later save erases the other user's change. The version check is needed in a multi-user web app. | | | | | |
 
@@ -573,7 +573,7 @@ for D rows; the ledger row has the sources of the others.
 | POP-002 | A | The posting itself is owner decision D15. The rest, only the open year and location and one transaction, follows from one database for all years. | | | | | |
 | POP-007 | D | Desktop never unlocks the code again: after one opening is loaded the form must be reopened (`TR_AC_OPBL.cs:2612`; `CLEAR_DATA`, `:2472-2505`, does not touch it). Web unlocks it with the next clear. Nicer, not B; I would ask the owner to keep it. | `TR_AC_OPBL.cs:2612` | `apps/web/app/(app)/txn/ac-opbl/PartyCodeBox.tsx:35-47` | 3 | S | OW1 |
 | POP-011 | D | **Done (C8).** The form shows no running balance. As audited: Desktop shows the opening balance in one small label (`TR_SALE.cs:17569-17590`), and Party Opening shows none. Web adds a banner line under the party. | `TR_AC_OPBL.cs:1193-1484` | `apps/web/app/(app)/txn/ac-opbl/page.tsx:313` | 3 | S | W9 |
-| POP-023 | D | Desktop lets the opening be typed beside bill rows and puts the total of the rows back at save (`TR_AC_OPBL.cs:1945-1980`, `:2675`). Web makes the boxes read-only. Same saved figures. | `TR_AC_OPBL.cs:1945-1980` | `apps/web/app/(app)/txn/ac-opbl/page.tsx:329-332` | 2 | S | W12 |
+| POP-023 | D | **Done (C3).** The boxes take typing beside bill rows; the save writes the totals of the rows. As audited: Desktop lets the opening be typed beside bill rows and puts the total of the rows back at save (`TR_AC_OPBL.cs:1945-1980`, `:2675`). Web makes the boxes read-only. Same saved figures. | `TR_AC_OPBL.cs:1945-1980` | `apps/web/app/(app)/txn/ac-opbl/page.tsx:329-332` | 2 | S | W12 |
 | POP-027 | C | The desktop has no key to take a bill row off. Ctrl+D does it on the web; the other keys are unchanged. | | | | | |
 | POP-037 | A | The desktop cannot reach Save with an unknown code; a server cannot rely on the form and checks again. | | | | | |
 | POP-040 | N | No difference in Lite: only data type A exists there, so there is no second type whose rows could be taken along. | | | | | |
@@ -863,7 +863,7 @@ for D rows; the ledger row has the sources of the others.
 | USR-010 | B | Access rights: the desktop's way would weaken who may change users and rights. The reason was reported apart from this public page. | | | | | |
 | USR-018 | A | The login page of a hosted app can be reached from everywhere, that of the PC program only in the shop. A planning decision (D34), not the owner's. | | | | | |
 | USR-019 | B | Access rights: the desktop's way would weaken who may change users and rights. The reason was reported apart from this public page. | | | | | |
-| USR-026 | D | Desktop deletes the user and his rights (`MS_USER.cs:2081-2084`). Web switches him off and keeps the rows, so the name stays in the list and cannot be used again. A planning decision (D35). | `MS_USER.cs:2081-2084` | `apps/api/src/routes/userMaster.ts:113-119` | 2 | S | W12 |
+| USR-026 | D | **Done (C3).** desktop-adaptations.md "Masters and tools (C3)": the user leaves the list and the name can be used again, as on the desktop; the rows stay switched off for the record (D35). As audited: Desktop deletes the user and his rights (`MS_USER.cs:2081-2084`). Web switches him off and keeps the rows, so the name stays in the list and cannot be used again. A planning decision (D35). | `MS_USER.cs:2081-2084` | `apps/api/src/routes/userMaster.ts:113-119` | 2 | S | W12 |
 | USR-027 | B | Access rights: the desktop's way would weaken who may change users and rights. The reason was reported apart from this public page. | | | | | |
 
 ### wh-sales
@@ -906,7 +906,7 @@ for D rows; the ledger row has the sources of the others.
 | ID | Class | Reason | Desktop | Web | Effect | Size | Package |
 |---|---|---|---|---|---|---|---|
 | YCR-002 | A | The desktop takes the PC's clock; the web takes the shop's day from the server. | | | | | |
-| YCR-005 | D | Desktop keeps the dates on the form when another year code is typed (`MS_YEAR.cs:1079-1088`). Web fills them from the code until a date is typed. | `MS_YEAR.cs:1079-1088` | `apps/web/app/(app)/masters/year-create/page.tsx:105-115` | 2 | S | W12 |
+| YCR-005 | D | **Done (C3).** The dates stay when another code is typed; a year that exists shows its own. As audited: Desktop keeps the dates on the form when another year code is typed (`MS_YEAR.cs:1079-1088`). Web fills them from the code until a date is typed. | `MS_YEAR.cs:1079-1088` | `apps/web/app/(app)/masters/year-create/page.tsx:105-115` | 2 | S | W12 |
 | YCR-016 | A | There is no program to close; the web offers to switch to the new year. | | | | | |
 | YCR-017 | A | The desktop has one database file per year and copies between them. The web keeps all years of a company in one database, so there is nothing to copy, and a delete would reach the other years. | | | | | |
 | YCR-018 | A | The desktop has one database file per year and copies between them. The web keeps all years of a company in one database, so there is nothing to copy, and a delete would reach the other years. | | | | | |

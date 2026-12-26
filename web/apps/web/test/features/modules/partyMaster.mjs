@@ -1,6 +1,7 @@
 import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import { partyC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
+import { partyC3Cases } from './mastersC3.mjs';
 import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
@@ -1798,5 +1799,6 @@ export const partyMaster = {
           };
         }),
     ),
+    ...partyC3Cases(C),
   ],
 };

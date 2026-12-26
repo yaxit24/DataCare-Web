@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { refreshC3Cases } from './mastersC3.mjs';
 import { accountCases } from './dataRefreshAccount.mjs';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -1428,7 +1429,7 @@ export const dataRefresh = {
       'keyboard.native-order-no-secret-shortcut',
       'T17',
       'mutation',
-      'MS_UPDATE.cs:1371-1504,1606-1615,2275-2301: desktop tab order; Ctrl+O tools excluded by D-REF-1',
+      'MS_UPDATE.cs:1371-1504,1606-1615,2275-2301: desktop tab order; of the Ctrl+O tools only SrNo Mast Update and A Stock Set are here (DRF-042, DRF-044), the others stay out (D-REF-1)',
       async (ctx) =>
         withApprovalFixtures(ctx, async () => {
           const before = await flags(ctx);
@@ -1443,6 +1444,8 @@ export const dataRefresh = {
           }
           assert.deepEqual(order, captions);
           await page.keyboard.press('Control+O');
+          for (const name of ['SrNo Mast Update', 'A Stock Set'])
+            await page.getByRole('button', { name, exact: true }).waitFor();
           for (const name of hidden)
             assert.equal(await page.getByText(name, { exact: true }).count(), 0);
 
@@ -2385,6 +2388,7 @@ export const dataRefresh = {
         };
       },
     ),
+    ...refreshC3Cases({ C, openScreen, checkFamily, YEAR, spec: ACCOUNT_FAMILIES.sales }),
   ],
 };
 

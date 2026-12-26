@@ -16,6 +16,7 @@ import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../component
 import { HelpDialog } from '../../../../components/HelpDialog';
 import type { HelpColumn } from '../../../../lib/msHelp';
 import { MasterBanner } from '../MasterBanner';
+import { ExcelImport } from '../ExcelImport';
 import { AddressActionBar } from './AddressActionBar';
 import { maskDate, typed, typedEmail } from './addressText';
 
@@ -148,6 +149,8 @@ const messageOf = (error: unknown) =>
 export default function AddressMasterPage() {
   const router = useRouter();
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));
+  /** Exel Import is hidden until a double click on the bottom panel (MS_ADD_MAST.cs:4663-4666; MAD-028). */
+  const [excelImport, setExcelImport] = useState(false);
   const [list, setList] = useState<ListRow[]>([]);
   const [matches, setMatches] = useState<ListRow[] | null>(null);
   const [combos, setCombos] = useState<Record<Combo, string[]>>({
@@ -631,7 +634,18 @@ export default function AddressMasterPage() {
             delete: () => void remove(),
             exit: () => router.back(),
           }}
-        />
+          onPanelDoubleClick={() => setExcelImport(true)}
+        >
+          {excelImport && (
+            <ExcelImport
+              url="/masters/address-master/excel-import"
+              question="Are You Sure To Import Old Software Data In Next Software ?"
+              busy={busy}
+              setBusy={setBusy}
+              onError={(error) => setMsg({ kind: 'err', text: messageOf(error) })}
+            />
+          )}
+        </AddressActionBar>
         <div className="panel" style={{ gridArea: 'list', width: 440 }}>
           <input
             ref={searchRef}

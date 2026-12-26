@@ -7,6 +7,8 @@ import { diff, registerRepair, type RepairScope, type RepairTableDiff } from './
 import './dataRefreshOps.js';
 // serial-master, MS_UPDATE.cs:32465-32495 (BtnCounter): srnoMastRepair.ts (B235 follow-up).
 import './srnoMastRepair.js';
+// duplicate-tag-serial, MS_UPDATE.cs:8735-8856 (btnProblemQry after the cancelled tags): DRF-041.
+import './duplicateTagSerial.js';
 
 /**
  * Repair operations ported from the desktop's `MS_UPDATE` maintenance console.
@@ -126,7 +128,7 @@ registerRepair({
 //    WHERE <scope> AND A.TAG_NO <> 'N'
 //    GROUP BY A.TAG_NO,A.IT_CODE,A.VCH_SRNO
 //   HAVING SUM(CASE WHEN ITM_SIGN='+' THEN A.VCH_SRNO ELSE -A.VCH_SRNO END) > 0
-//   UPDATE BAR_DETL SET DATA_TYPE = 'A' WHERE <scope> AND TAG_NO=…
+//   UPDATE BAR_DETL SET DATA_TYPE = 'A' WHERE <scope> AND TAG_NO=… AND VCH_SRNO=…
 //
 // NOTE ON THE HAVING CLAUSE: the desktop sums the VOUCHER SERIAL with in/out polarity, not the quantity.
 // Summing a serial number is an unusual presence test, but it is what the shop's data was produced by, so
@@ -140,12 +142,13 @@ registerRepair({
     'as live. In-stock is derived from MAIN_STOCK movements with in/out polarity.',
   desktopSource: 'MS_UPDATE.cs:33043-33074',
   risk: 'medium',
+  completionText: 'Data are Update....',
   tables: ['BAR_DETL'],
   async preview(tx, scope) {
     const s = scoped('a', scope);
     const rows: any[] = await tx.$queryRawUnsafe(
       `WITH live AS (
-         SELECT a."TAG_NO"
+         SELECT DISTINCT a."TAG_NO", a."VCH_SRNO"
            FROM "MAIN_STOCK" a
           WHERE a.tenant_id=current_setting('app.tenant_id', true)${s.sql}
             AND coalesce(a."TAG_NO",'') <> 'N'
@@ -154,8 +157,8 @@ registerRepair({
        )
        SELECT b."TAG_NO" FROM "BAR_DETL" b
         WHERE b.tenant_id=current_setting('app.tenant_id', true)
-          AND b."CO_CODE"=$1
-          AND b."TAG_NO" IN (SELECT "TAG_NO" FROM live)
+          ${scoped('b', scope).sql.trim()}
+          AND EXISTS (SELECT 1 FROM live l WHERE l."TAG_NO"=b."TAG_NO" AND l."VCH_SRNO"=b."VCH_SRNO")
           AND coalesce(b."DATA_TYPE",'') <> 'A'
         ORDER BY b."TAG_NO" LIMIT 200`,
       ...s.params,
@@ -167,23 +170,33 @@ registerRepair({
   },
   async apply(tx, scope) {
     const s = scoped('a', scope);
-    const n: number = await tx.$executeRawUnsafe(
+    // The old value of each row stays on the run, so Data Refresh can undo it (dataRefreshUndo.ts).
+    const rows: Array<{ id: string; was: string | null; now: string }> = await tx.$queryRawUnsafe(
       `WITH live AS (
-         SELECT a."TAG_NO"
+         SELECT DISTINCT a."TAG_NO", a."VCH_SRNO"
            FROM "MAIN_STOCK" a
           WHERE a.tenant_id=current_setting('app.tenant_id', true)${s.sql}
             AND coalesce(a."TAG_NO",'') <> 'N'
           GROUP BY a."TAG_NO", a."IT_CODE", a."VCH_SRNO"
          HAVING sum(CASE WHEN a."ITM_SIGN"='+' THEN a."VCH_SRNO" ELSE -a."VCH_SRNO" END) > 0
+       ), old AS (
+         SELECT b.row_id, b."DATA_TYPE" FROM "BAR_DETL" b
+          WHERE b.tenant_id=current_setting('app.tenant_id', true)
+            ${scoped('b', scope).sql.trim()}
+            AND EXISTS (SELECT 1 FROM live l WHERE l."TAG_NO"=b."TAG_NO" AND l."VCH_SRNO"=b."VCH_SRNO")
+            AND coalesce(b."DATA_TYPE",'') <> 'A'
+          ORDER BY b.row_id FOR UPDATE OF b
        )
-       UPDATE "BAR_DETL" b SET "DATA_TYPE"='A'
-        WHERE b.tenant_id=current_setting('app.tenant_id', true)
-          AND b."CO_CODE"=$1
-          AND b."TAG_NO" IN (SELECT "TAG_NO" FROM live)
-          AND coalesce(b."DATA_TYPE",'') <> 'A'`,
+       UPDATE "BAR_DETL" b SET "DATA_TYPE"='A' FROM old
+        WHERE b.tenant_id=current_setting('app.tenant_id', true) AND b.row_id=old.row_id
+       RETURNING b.row_id::text AS id, old."DATA_TYPE" AS was, 'A' AS now`,
       ...s.params,
     );
-    return n ? [diff('BAR_DETL', { update: n })] : [];
+    if (!rows.length) return [];
+    return {
+      applied: [diff('BAR_DETL', { update: rows.length })],
+      beforeRows: [{ kind: 'columns', table: 'BAR_DETL', column: 'DATA_TYPE', rows }],
+    };
   },
 });
 

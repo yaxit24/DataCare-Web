@@ -283,7 +283,7 @@ type EmpRow = {
           'employee account must be at most 10 characters',
         ],
         [{ code: '004', name: 'NEW GUY', user: 'otherco' }, 'user otherco is not in the user list'],
-        [{ code: '0004', name: 'NEW GUY' }, 'employee code must be 1 to 3 characters'],
+        [{ code: '0004', name: 'NEW GUY' }, 'employee code must be at most 3 characters'],
         [{ code: '004', name: 'N'.repeat(41) }, 'employee name must be at most 40 characters'],
       ];
       for (const [payload, message] of refusals) {
@@ -291,6 +291,22 @@ type EmpRow = {
         expect(response.statusCode, `${JSON.stringify(payload)} ${response.body}`).toBe(400);
         expect(response.json().message).toBe(message);
       }
+      expect(await employees()).toEqual(before);
+    });
+
+    it('MEM-012 saves and opens an employee with a name and a blank code (MS_EMP.cs:1487-1500)', async () => {
+      const before = await employees();
+      const saved = await request(adminCookie, 'POST', '/masters/employee-master', {
+        code: '',
+        name: 'NO CODE',
+      });
+      expect(saved.statusCode, saved.body).toBe(201);
+      expect((await employees()).find((row) => row.name === 'NO CODE')).toMatchObject({ code: '' });
+      const opened = await request(adminCookie, 'GET', '/masters/employee-master/(blank)');
+      expect(opened.statusCode, opened.body).toBe(200);
+      expect(opened.json()).toMatchObject({ code: '', name: 'NO CODE' });
+      // Delete refuses the blank code, as the desktop does (the delete case below).
+      await exec(`DELETE FROM "EMP_MAST" WHERE tenant_id=$1 AND "EMP_NAME"='NO CODE'`, tenantId);
       expect(await employees()).toEqual(before);
     });
 

@@ -765,6 +765,39 @@ export const employeeMaster = {
       },
     ),
     C(
+      'create.name-without-a-code',
+      'T07',
+      'mutation',
+      'BtnSave_Click refuses only a blank code AND name (:1487-1500): a name with the code box emptied is saved with a blank code, and the list opens it again (MEM-012)',
+      async (ctx) => {
+        await resetEmployees(ctx, [{ code: '001', name: 'COUNTER' }]);
+        const { page } = await ctx.session();
+        await openScreen(page);
+        await label(page, 'Employee Code').fill('');
+        await label(page, 'Employee Name').fill('NO CODE');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        await saved(page);
+        const rows = without(await employees(ctx)).filter((r) => r.name === 'NO CODE');
+        assert.deepEqual(
+          rows.map((r) => r.code),
+          [''],
+        );
+        await page.locator('tbody tr').filter({ hasText: 'NO CODE' }).dblclick();
+        await page.waitForFunction(
+          () => document.querySelector('#employee-name')?.value === 'NO CODE',
+        );
+        assert.equal(await label(page, 'Employee Code').inputValue(), '');
+        await resetEmployees(ctx, [{ code: '001', name: 'COUNTER' }]);
+        return {
+          observation: 'saved with a blank code; a double click opened it again',
+          expected: { code: '', name: 'NO CODE' },
+          database: rows,
+          downstream: { reopened: 'NO CODE' },
+        };
+      },
+    ),
+    C(
       'required.blank-name-saved',
       'T06',
       'mutation',

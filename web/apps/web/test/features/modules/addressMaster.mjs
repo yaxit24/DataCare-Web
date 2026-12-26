@@ -1,5 +1,6 @@
 import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
+import { addressC3Cases } from './mastersC3.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
 import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
@@ -1318,5 +1319,6 @@ export const addressMaster = {
           };
         }),
     ),
+    ...addressC3Cases(C),
   ],
 };

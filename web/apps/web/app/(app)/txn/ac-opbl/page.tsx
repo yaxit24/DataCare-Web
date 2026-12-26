@@ -159,7 +159,24 @@ export default function PartyOpeningPage() {
   const filledBills = bills.filter((b) => !isBlank(b));
   const totals = billTotals(filledBills);
   const fromBills = filledBills.length > 0;
-  const signOf = (v: number, typed: CrDr): CrDr => (fromBills ? (v < 0 ? 'D' : 'C') : typed);
+  // The boxes stay typable beside bill rows (POP-023). MSG_TOT_FILL (:1945-1980) writes the rows' totals into them whenever
+  // the grid changes and again at the save (:2675), so what is typed over them stands until then.
+  const billKey = JSON.stringify([totals.amount, totals.goldFine, totals.silverFine]);
+  const [over, setOver] = useState<{ key: string; values: Partial<Form> }>({ key: '', values: {} });
+  const typedOver = fromBills && over.key === billKey ? over.values : {};
+  const signOf = (v: number): CrDr => (v < 0 ? 'D' : 'C');
+  const head: Form = fromBills
+    ? {
+        ...form,
+        amount: fixed(Math.abs(totals.amount), 2),
+        sign: signOf(totals.amount),
+        gold: fixed(Math.abs(totals.goldFine), 3),
+        goldSign: signOf(totals.goldFine),
+        silver: fixed(Math.abs(totals.silverFine), 3),
+        silverSign: signOf(totals.silverFine),
+        ...typedOver,
+      }
+    : form;
 
   const loadList = useCallback(async (type: BalanceType) => {
     try {
@@ -217,7 +234,10 @@ export default function PartyOpeningPage() {
     setBills([blankBill(date)]);
     toParty();
   };
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const set = <K extends keyof Form>(k: K, v: Form[K]) =>
+    fromBills
+      ? setOver({ key: billKey, values: { ...typedOver, [k]: v } })
+      : setForm((f) => ({ ...f, [k]: v }));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -350,7 +370,7 @@ export default function PartyOpeningPage() {
         >
           {filledBills.length > 0 && (
             <div className="muted" style={{ marginBottom: 6 }}>
-              The opening is the total of the bill rows above.
+              Save puts the total of the bill rows above in these boxes.
             </div>
           )}
           <div className="row">
@@ -359,8 +379,7 @@ export default function PartyOpeningPage() {
               <HeadBox
                 id={OPENING_AMOUNT_ID}
                 places={2}
-                value={fromBills ? fixed(Math.abs(totals.amount), 2) : form.amount}
-                readOnly={fromBills}
+                value={head.amount}
                 onChange={(v) => set('amount', v)}
                 next="Opening Amount Cr or Dr"
               />
@@ -369,8 +388,7 @@ export default function PartyOpeningPage() {
               <label>&nbsp;</label>
               <SignSelect
                 label="Opening Amount Cr or Dr"
-                value={signOf(totals.amount, form.sign)}
-                disabled={fromBills}
+                value={head.sign}
                 onChange={(v) => set('sign', v)}
                 onEnter={() => document.getElementById('opening-gold')?.focus()}
               />
@@ -382,8 +400,7 @@ export default function PartyOpeningPage() {
               <HeadBox
                 id="opening-gold"
                 places={3}
-                value={fromBills ? fixed(Math.abs(totals.goldFine), 3) : form.gold}
-                readOnly={fromBills}
+                value={head.gold}
                 onChange={(v) => set('gold', v)}
                 next="Opening Gold Fine Cr or Dr"
               />
@@ -392,8 +409,7 @@ export default function PartyOpeningPage() {
               <label>&nbsp;</label>
               <SignSelect
                 label="Opening Gold Fine Cr or Dr"
-                value={signOf(totals.goldFine, form.goldSign)}
-                disabled={fromBills}
+                value={head.goldSign}
                 onChange={(v) => set('goldSign', v)}
                 onEnter={() => document.getElementById('opening-silver')?.focus()}
               />
@@ -405,8 +421,7 @@ export default function PartyOpeningPage() {
               <HeadBox
                 id="opening-silver"
                 places={3}
-                value={fromBills ? fixed(Math.abs(totals.silverFine), 3) : form.silver}
-                readOnly={fromBills}
+                value={head.silver}
                 onChange={(v) => set('silver', v)}
                 next="Opening Silver Fine Cr or Dr"
               />
@@ -415,8 +430,7 @@ export default function PartyOpeningPage() {
               <label>&nbsp;</label>
               <SignSelect
                 label="Opening Silver Fine Cr or Dr"
-                value={signOf(totals.silverFine, form.silverSign)}
-                disabled={fromBills}
+                value={head.silverSign}
                 onChange={(v) => set('silverSign', v)}
                 onEnter={() => saveRef.current?.focus()}
               />

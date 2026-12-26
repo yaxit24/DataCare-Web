@@ -5,6 +5,7 @@ import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
+import { ExcelImport } from '../ExcelImport';
 import { MasterActionBar } from '../MasterActionBar';
 import { MasterBanner } from '../MasterBanner';
 import { ItemLateBoxes } from './ItemLateBoxes';
@@ -83,6 +84,8 @@ import {
 export default function ItemMasterPage() {
   const router = useRouter();
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));
+  /** Exel Import is hidden until Ctrl+O (MS_ITEM.cs:3151-3155; MIT-038). */
+  const [excelImport, setExcelImport] = useState(false);
   const [list, setList] = useState<ListRow[]>([]);
   const [combos, setCombos] = useState<{ units: string[]; safes: string[] }>({
     units: [],
@@ -395,7 +398,12 @@ export default function ItemMasterPage() {
   };
 
   function onScreenKeyDown(event: ScreenKeyEvent) {
-    if (event.defaultPrevented || event.key !== 'Escape') return;
+    if (event.defaultPrevented) return;
+    if (event.ctrlKey && (event.key === 'o' || event.key === 'O')) {
+      event.preventDefault();
+      return setExcelImport(true);
+    }
+    if (event.key !== 'Escape') return;
     if ((event.target as HTMLElement).closest?.('[data-lookup-open="true"]')) return;
     event.preventDefault();
     router.back();
@@ -794,7 +802,17 @@ export default function ItemMasterPage() {
             delete: () => void remove(),
             exit: () => router.back(),
           }}
-        />
+        >
+          {excelImport && (
+            <ExcelImport
+              url="/masters/item-master/excel-import"
+              question="Are You Sure Import Item Master....?"
+              busy={busy}
+              setBusy={setBusy}
+              onError={(error) => setMsg({ kind: 'err', text: messageOf(error) })}
+            />
+          )}
+        </MasterActionBar>
         <ItemListPanel
           search={search}
           setSearch={setSearch}

@@ -375,10 +375,10 @@ Steps: 1. Reopen `Z12`, change name to `Zeta Item Sales 2`, short to `ZI2`, Cur 
 Expected: BOOK_DATA and every BOOK_DETL row carry the new name, short and item type G; CUR_USE `N`: MS_BOOK.cs:2619 {{dataRow["BOOK_NAME"] = tBkName.Text;}} MS_BOOK.cs:2656 {{dataRow2["BOOK_NAME"] = tBkName.Text;}} MS_BOOK.cs:2659 {{dataRow2["ITM_TYPE"] = Strings.Mid(cboItmTyp.Text, 1, 1);}}.
 Status: executable
 
-### books.edit.direction-locked   (T09 Edit)
+### books.edit.ctrl-o-opens-the-types   (T09 Edit)
 Layer: browser
 Steps: 1. Reopen `Z12`. 2. Try to change direction and invoice type; press Ctrl+O.
-Expected: Both controls stay disabled after Ctrl+O (override not ported, D6): MS_BOOK.cs:2564 {{((Control)cboTranInOut).Enabled = false;}} MS_BOOK.cs:2853 {{if (((int)e.KeyCode == 79) & e.Control)}}. A direct API update of BOOK_INOUT or BOOK_TYPE on an existing book is refused and the stored values remain (G5).
+Expected: Both controls are disabled when the book opens (MS_BOOK.cs:2564 {{((Control)cboTranInOut).Enabled = false;}}) and open with Ctrl+O (MS_BOOK.cs:2853 {{if (((int)e.KeyCode == 79) & e.Control)}}; BKS-009); the save keeps the change. An API update of BOOK_INOUT or BOOK_TYPE without the unlock is refused and the stored values remain (G5).
 Status: executable
 
 ### books.edit.family-no-vouchers   (T09 Edit)
@@ -686,7 +686,7 @@ All eighteen kinds above have at least one case. The following parts of kinds ar
 | 2 guards / detail cleanup | books.delete.unused, books.delete.refused-account-voucher, books.delete.refused-stock-voucher |
 | 3 reserved codes, duplicates, messages | books.invalid.reserved-code-218, -888, -999, -api, books.invalid.blank-short, books.invalid.duplicate-code, books.invalid.duplicate-name |
 | 4 limits / defaults | books.entry.defaults, books.invalid.code-max-3, books.invalid.field-limits |
-| 5 keys / locks / grid | books.keys.form-flow, books.keys.grid-navigation, books.reopen.locks, books.edit.direction-locked |
+| 5 keys / locks / grid | books.keys.form-flow, books.keys.grid-navigation, books.reopen.locks, books.edit.ctrl-o-opens-the-types |
 | 6 branch clone | books.history.branch-clone (blocked) |
 | 7 Other Income / Expenses | books.create.oth-exp-oth-inc |
 | 8 Tag Split | books.create.tag-split, books.journey.tag-split-slots (blocked) |

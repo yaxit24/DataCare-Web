@@ -49,7 +49,7 @@ import {
  *   cursor in the code. Enter on a code a book has opens it (:2996-3003); Enter on the list or a double click opens the
  *   selected book with the cursor in the name (:2895-2903, :3015).
  * - An opened book's code and mobile-entry box are read-only and its direction and invoice type disabled
- *   (:2526, :2564-2566). Ctrl+O, which re-enables them on the desktop, is not ported (decision D6); nor are the
+ *   (:2526, :2564-2566); Ctrl+O opens the two (:2896-2900; BKS-009). Not ported are the
  *   edition A/E Data Type box and Reset All button or the edition E employee boxes (:2113, :3064).
  * - Enter moves through the boxes (:2917); a blank name refuses Enter in Book Name and Book Short (:2875-2882); the
  *   Transaction Name Enter rebuilds the grid from the family's template and, for a new book, sets the direction from
@@ -71,6 +71,8 @@ export default function BooksPage() {
   const [slots, setSlots] = useState<BookSlotRow[]>([]);
   const [entryMode, setEntryMode] = useState<'A' | 'E'>('A');
   const [version, setVersion] = useState('');
+  /** Ctrl+O opened Tran In / Out and Invoice Type of the saved book (:2896-2900; BKS-009). */
+  const [typesOpen, setTypesOpen] = useState(false);
   const [search, setSearch] = useState(SEARCH_TEXT);
   const [current, setCurrent] = useState(0);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -124,6 +126,7 @@ export default function BooksPage() {
       setHeader(blankHeader);
       setSlots([]);
       setEntryMode('A');
+      setTypesOpen(false);
       setVersion('');
       setSearch(SEARCH_TEXT);
       setCurrent(0);
@@ -173,6 +176,7 @@ export default function BooksPage() {
       });
       setSlots(toRows(found.slots));
       setEntryMode('E');
+      setTypesOpen(false);
       setVersion(found.version);
       focusAfterLoad.current = focus;
     } catch (error) {
@@ -251,6 +255,7 @@ export default function BooksPage() {
       if (entryMode === 'E')
         await put(`/masters/books-master/${encodeURIComponent(code)}`, {
           ...payload,
+          typesUnlocked: typesOpen,
           expectedVersion: version,
         });
       else await post('/masters/books-master', payload);
@@ -320,6 +325,11 @@ export default function BooksPage() {
       if ((event.target as HTMLElement).closest?.('[data-lookup-open="true"]')) return;
       event.preventDefault();
       return router.back();
+    }
+    // Ctrl+O (:2896-2900; BKS-009): Tran In / Out and Invoice Type of a saved book can be changed.
+    if (event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'o') {
+      event.preventDefault();
+      return setTypesOpen(true);
     }
     if (!event.altKey || event.ctrlKey || event.metaKey || busy) return;
     const actions: Record<string, () => unknown> = {
@@ -422,8 +432,9 @@ export default function BooksPage() {
       </select>
     </div>
   );
-  const afterItemType = () => (locked ? refs.resetBook : refs.inout).current?.focus();
-  const afterDirection = () => (locked ? refs.resetBook : refs.bookType).current?.focus();
+  const typesLocked = locked && !typesOpen;
+  const afterItemType = () => (typesLocked ? refs.resetBook : refs.inout).current?.focus();
+  const afterDirection = () => (typesLocked ? refs.resetBook : refs.bookType).current?.focus();
 
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
@@ -480,13 +491,13 @@ export default function BooksPage() {
             </select>
           </div>
           {combo('itemType', 'Item Type', ITEM_TYPES, afterItemType)}
-          {combo('inout', 'Tran In / Out', DIRECTIONS, afterDirection, locked)}
+          {combo('inout', 'Tran In / Out', DIRECTIONS, afterDirection, typesLocked)}
           {combo(
             'bookType',
             'Invoice Type',
             INVOICE_TYPES,
             () => refs.resetBook.current?.focus(),
-            locked,
+            typesLocked,
           )}
           {box('resetBook', 'ReSet Book', 5, 65, {
             onKeyDown: enterTo(() => refs.vchSeries.current?.focus()),

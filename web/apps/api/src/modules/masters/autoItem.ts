@@ -190,15 +190,7 @@ export async function saveAutoItems(
         throw new AutoItemError(
           `item ${code} already exists in group ${text(item.GR_CODE)}; it is not made again for ${grCode}`,
         );
-      if (row.added) {
-        const [product] = await tx.$queryRawUnsafe(
-          `SELECT 1 FROM "PRODUCT_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "PR_CODE"=$3 LIMIT 1`,
-          tenantId,
-          coCode,
-          row.prCode,
-        );
-        if (!product) throw new AutoItemError(`product ${row.prCode} is not in the product master`);
-      }
+      // An added row makes its item with the typed code and name, in the product master or not (:2885-2914; MAI-016).
       await insertRowTx(tx, 'ITEM_MAST', tenantId, {
         CO_CODE: coCode,
         IT_CODE: code,

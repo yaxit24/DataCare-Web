@@ -207,8 +207,9 @@ export async function saveEmployee(
   // Only a blank code AND a blank name is refused (MS_EMP.cs:1487-1491); a blank name with a code is saved (B138).
   if (!code && !name)
     throw new EmployeeMasterValidationError(DESKTOP_MESSAGES.EMPLOYEE_DETAIL_REQUIRED);
-  if (!/^.{1,3}$/.test(code))
-    throw new EmployeeMasterValidationError(`employee code must be 1 to 3 characters`);
+  // A name without a code is saved with a blank code (:1487-1500; MEM-012); the box holds 3 characters (:1257).
+  if (code.length > 3)
+    throw new EmployeeMasterValidationError(`employee code must be at most 3 characters`);
   if (name.length > 40)
     throw new EmployeeMasterValidationError(`employee name must be at most 40 characters`);
   // Stored as it stands in the box, in the account master or not (MS_EMP.cs:1502; MEM-014), as the Group master (B137).

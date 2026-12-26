@@ -36,8 +36,9 @@ import { requiredVersion, versionOf } from '../vouchers/version.js';
  *   row and inserts a new one from a blank DataRow (:1862-1886), which resets the day's rate the Daily Rate screen keeps
  *   in GR_RATE and the average and day-close fields to their defaults. A second row of the same code is removed, as the
  *   desktop's delete leaves one row.
- * - Save refuses a name over the box's 40 characters, and a trade type over the 2 characters ITEM_MAST.TRAD_TYPE holds
- *   (the desktop's item update fails on a longer one after the group is already written).
+ * - Save refuses a name over the box's 40 characters, and, for a group that has items, a trade type over the 2 characters
+ *   ITEM_MAST.TRAD_TYPE holds (the desktop's item update fails on a longer one after the group is already written). A
+ *   group without items keeps it as typed, up to the box's 50, as the desktop does (MGR-007).
  * - Save refuses a sales or purchase account over the 10 characters SALE_AC and PURC_AC hold in the web table (B137). The
  *   desktop's source gives MaxLength to the code box alone (MS_GROUP.cs:1729; the account boxes are set up at :1332-1337
  *   without one) and its database stops an over-long value with its own overflow error, so this is a storage boundary and
@@ -136,7 +137,7 @@ export const groupCodeTakenMessage = (name: string): string =>
 export const groupNameTakenMessage = (code: string): string =>
   `This Group Name already Exist in  '${code}'  Group Code... Please Change Group Name...`;
 
-const lockTx = (tx: any, scope: GroupScope) =>
+export const groupLockTx = (tx: any, scope: GroupScope) =>
   tx.$executeRawUnsafe(
     'SELECT pg_advisory_xact_lock(hashtext($1))',
     `group-master:${scope.tenantId}:${scope.coCode}`,
@@ -254,10 +255,8 @@ export async function saveGroup(
   if (purcAc.length > 10)
     throw new GroupMasterValidationError('purchase account must be at most 10 characters');
   const tradeType = typed(input.tradeType);
-  if (tradeType.length > 2)
-    throw new GroupMasterValidationError(
-      'trade type must be at most 2 characters (the items of the group keep it in ITEM_MAST.TRAD_TYPE)',
-    );
+  if (tradeType.length > 50)
+    throw new GroupMasterValidationError('trade type must be at most 50 characters');
   const hsn = typed(input.hsn);
   if (hsn.length > 10)
     throw new GroupMasterValidationError('HSN code must be at most 10 characters');
@@ -281,7 +280,7 @@ export async function saveGroup(
   };
   const items = await withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx: any) => {
     const { tenantId, coCode } = input.scope;
-    await lockTx(tx, input.scope);
+    await groupLockTx(tx, input.scope);
     if (expected && (await groupVersionTx(tx, input.scope, code)) !== expected)
       throw new GroupVersionConflictError();
     const groups: Array<{ row_id: bigint; GR_CODE: string | null; GR_NAME: string | null }> =
@@ -330,6 +329,21 @@ export async function saveGroup(
         MAIN_USER: input.user,
       });
     }
+    // The group keeps a trade type as typed (:1871); its items hold 2 characters (ITEM_MAST.TRAD_TYPE), where the
+    // desktop's item update (:1887) stops with SQL Server's error. So a longer one saves while the group has no item (MGR-007).
+    if (tradeType.length > 2) {
+      const [item] = await tx.$queryRawUnsafe(
+        `SELECT 1 FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "GR_CODE"=$3 LIMIT 1`,
+        tenantId,
+        coCode,
+        code,
+      );
+      if (item)
+        throw new GroupMasterValidationError(
+          'trade type must be at most 2 characters (the items of the group keep it in ITEM_MAST.TRAD_TYPE)',
+        );
+      return 0; // no item to update; PostgreSQL would refuse the long value even so
+    }
     // Every item of the group takes its trade type, item type and HSN code (:1887).
     return tx.$executeRawUnsafe(
       `UPDATE "ITEM_MAST" SET "TRAD_TYPE"=$4,"IT_TYPE"=$5,"HSN_CODE"=$6
@@ -360,7 +374,7 @@ export async function deleteGroup(
   const expected =
     expectedVersion == null || expectedVersion === '' ? null : requiredVersion(expectedVersion);
   const deleted = await withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
-    await lockTx(tx, scope);
+    await groupLockTx(tx, scope);
     if (expected && (await groupVersionTx(tx, scope, code)) !== expected)
       throw new GroupVersionConflictError();
     const [used] = await tx.$queryRawUnsafe(

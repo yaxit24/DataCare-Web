@@ -2,16 +2,18 @@
 
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { ImportQuestion } from '../../../../components/ImportQuestion';
 import { ApiError, post, postCommand } from '../../../../lib/api';
+import { fileBase64 } from '../../../../lib/fileBase64';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 
 /**
  * Other → Data Import: desktop UT_IMPORT, "Old Softwar Import" (UT_IMPORT.cs:3187), the Lite Soft button only
  * (BtnLite_Click :8413-8445; owner decision D-IMP-1). The desktop asks its question, opens the .mdb and runs five steps
- * behind a progress bar. The web (D-IMP-2) reads the chosen file first and shows what each step will write, the rows
- * it cannot import and why, and refuses a company that already has data; only then does it ask the desktop question
- * and import, all in one transaction. After "Process Are Complete...." the desktop exits (:8444); the web signs out.
+ * behind a progress bar. The web asks the same question first (No: nothing happens) and then checks the
+ * chosen file before it writes (D-IMP-2): a file with nothing to report is imported at once, as on the desktop; one
+ * that is refused or whose rows are left out shows them, and Import writes the rest. All in one transaction. After "Process Are Complete...." the desktop exits (:8444); the web signs out.
  */
 
 interface Issue {
@@ -49,6 +51,8 @@ interface Applied extends Preview {
 }
 
 const LITE_TITLE = 'Lite Software Import'; // lblBook.Text, UT_IMPORT.cs:8420
+/** BtnLite_Click, UT_IMPORT.cs:8422. */
+const QUESTION = 'Are You Sure To Import Old Software Data In Next Software ?';
 const COMPLETE = 'Process Are Complete....'; // UT_IMPORT.cs:8443
 const errText = (e: unknown, fallback: string): string =>
   e instanceof ApiError ? e.body?.message || e.body?.error || e.message : fallback;
@@ -56,15 +60,6 @@ const tableList = (counts: Record<string, number>) =>
   Object.entries(counts)
     .map(([t, n]) => `${t} ${n}`)
     .join(', ');
-
-/** The file as base64, read in the browser (the API never sees a path). */
-async function base64Of(file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000)
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
-}
 
 function IssueTable({ caption, rows }: { caption: string; rows: Issue[] }) {
   return (
@@ -93,6 +88,10 @@ function IssueTable({ caption, rows }: { caption: string; rows: Issue[] }) {
   );
 }
 
+/** The file check has nothing the operator must see before the rows are written. */
+const nothingToReport = (p: Preview): boolean =>
+  !p.refusal && p.errors.length === 0 && p.warnings.length === 0 && p.skippedTotal === 0;
+
 export default function DataImportPage() {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<{ name: string; data: string } | null>(null);
@@ -101,13 +100,15 @@ export default function DataImportPage() {
   const [acknowledged, setAcknowledged] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [processLabel, setProcessLabel] = useState('Data Import');
-  // One key per chosen file: a retried Import of the same file answers the first result (D18).
+  // One key per press of Lite Soft: a retried Import of the same file answers the first result (D18).
   const command = useIdempotencyKey();
+  const [asking, setAsking] = useState(false);
+  const liteButton = useRef<HTMLButtonElement>(null);
   const router = useRouter();
 
   /** UT_IMPORT_KeyDown (UT_IMPORT.cs:3422-3430): Esc closes the form, except while a file is read or imported. */
   function onScreenKeyDown(event: ScreenKeyEvent) {
-    if (event.defaultPrevented || event.key !== 'Escape' || busy !== null) return;
+    if (event.defaultPrevented || event.key !== 'Escape' || busy !== null || asking) return;
     event.preventDefault();
     router.push('/dashboard');
   }
@@ -118,16 +119,18 @@ export default function DataImportPage() {
     setBusy('read');
     setMsg(null);
     setPreview(null);
+    let ready: { file: { name: string; data: string }; preview: Preview } | null = null;
     try {
-      const data = await base64Of(chosen);
+      const data = await fileBase64(chosen);
       const next = await post<Preview>('/utilities/data-import/lite/preview', {
         fileName: chosen.name,
         data,
       });
-      setFile({ name: chosen.name, data });
+      const read = { name: chosen.name, data };
+      setFile(read);
       setPreview(next);
       setAcknowledged(false);
-      command.renew();
+      if (nothingToReport(next)) ready = { file: read, preview: next };
     } catch (e) {
       setFile(null);
       setMsg({ kind: 'err', text: errText(e, 'The file could not be read.') });
@@ -135,26 +138,37 @@ export default function DataImportPage() {
       setBusy(null);
       if (input.current) input.current.value = '';
     }
+    if (ready) await runImport(ready.file, ready.preview);
   }
 
   function liteSoft() {
-    setProcessLabel(LITE_TITLE);
-    input.current?.click();
+    setProcessLabel(LITE_TITLE); // lblBook.Text comes before the question (UT_IMPORT.cs:8420-8422)
+    command.renew();
+    setAsking(true);
   }
 
-  async function runImport() {
-    if (!preview || !file) return;
-    if (!window.confirm(preview.question)) return;
+  /** Yes opens the file box; No leaves the screen as it is. */
+  function answer(yes: boolean) {
+    setAsking(false);
+    if (yes) input.current?.click();
+    else liteButton.current?.focus();
+  }
+
+  async function runImport(
+    source: { name: string; data: string },
+    checked: Preview,
+    acknowledgeSkipped = false,
+  ) {
     setBusy('import');
     setMsg(null);
     try {
       const done = await postCommand<Applied>(
         '/utilities/data-import/lite/apply',
         {
-          fileName: file.name,
-          data: file.data,
-          previewHash: preview.previewHash,
-          acknowledgeSkipped: acknowledged,
+          fileName: source.name,
+          data: source.data,
+          previewHash: checked.previewHash,
+          acknowledgeSkipped,
         },
         command.key,
       );
@@ -186,7 +200,13 @@ export default function DataImportPage() {
           </span>
         </div>
         <div className="toolbar">
-          <button className="primary" onClick={liteSoft} disabled={busy !== null} autoFocus>
+          <button
+            ref={liteButton}
+            className="primary"
+            onClick={liteSoft}
+            disabled={busy !== null}
+            autoFocus
+          >
             Lite Soft
           </button>
           <input
@@ -206,6 +226,8 @@ export default function DataImportPage() {
           vouchers, openings or tags is refused.
         </p>
       </div>
+
+      {asking && <ImportQuestion question={QUESTION} onAnswer={answer} />}
 
       {msg && (
         <div className={`msg ${msg.kind}`} role="alert">
@@ -305,7 +327,11 @@ export default function DataImportPage() {
           )}
 
           <div className="toolbar">
-            <button className="danger" onClick={() => void runImport()} disabled={!canImport}>
+            <button
+              className="danger"
+              onClick={() => file && void runImport(file, preview, acknowledged)}
+              disabled={!canImport}
+            >
               {busy === 'import' ? 'Importing…' : 'Import'}
             </button>
           </div>
