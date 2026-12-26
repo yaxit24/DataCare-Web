@@ -906,6 +906,7 @@ model BAR_DETL {
   MFG_DBCD        String?   @db.VarChar(255)
   MFG_NO          String?   @db.VarChar(255)
   MFG_SRNO        Float?
+  EMP_CODE        String?   @db.VarChar(10)
 
   @@index([tenantId])
   @@index([tenantId, CO_CODE, LC_CODE, TAG_NO, VCH_SRNO, IT_CODE], map: "idx_bar_detl_tag_identity")

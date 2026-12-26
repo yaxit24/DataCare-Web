@@ -388,4 +388,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261222180000_cash_bank_menu_rights',
     checksum: '002b181139a85616516cdfbd1158230b91557a8fd0d80a79f029850e5f459335',
   },
+  {
+    // PUR-207: the employee of a purchase tag (TR_PURC.cs:13006).
+    name: '20261226130030_purchase_tag_employee',
+    checksum: '2b9164336e314ca63a93c1e29f185414d26a0115eb9633284b166733ca15ebfc',
+  },
 ];

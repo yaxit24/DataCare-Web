@@ -835,4 +835,140 @@ const TAGGED = {
     // Fine 14.198 x 6000 = 85,188 + labour 1,550 = 86,738; + 3% = 89,340.14, rounded off to 89,340.
     expect(Number(list[0].totAmt)).toBe(89340);
   });
+
+  // PUR-207, PUR-213, PUR-214: a tag made for an order keeps the order, and the order's two lists know it.
+  const ORDER = {
+    ordNo: '00012',
+    ordSrno: 3,
+    ordYrcd: YEAR,
+    ordDbcd: 'SO',
+    ordAc: 'CUST9',
+    ordLcCode: '01',
+  };
+  /** Order SO/00012 line 3 issued to a karigar under book 051, and the same reference under another approval book. */
+  const seedOrder = async () => {
+    await exec(
+      `INSERT INTO "SL_ORD_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO","IT_CODE","TAG_GEN","TAG_SALE","DESIGN_ISU")
+       VALUES ($1,'01','01',$2::text,'SO','00012',1,3,'ORG','N','N','Y'),($1,'01','01',$2::text,'SO','00012',2,4,'ORG','N','N','Y')`,
+      tenantId,
+      YEAR,
+    );
+    for (const book of ['051', '052'])
+      await exec(
+        `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","AC_CODE","IT_CODE","ISU_REC","ISU_NO","ISU_YRCD","ISU_DBCD","ISU_SRNO","ISU_LC_CODE")
+         VALUES ($1,'01','01',$2::text,$3,'00001',1,'KRG','ORG','N','00012',$2::text,'SO',3,'01')`,
+        tenantId,
+        YEAR,
+        book,
+      );
+  };
+  const flags = async () => ({
+    order: (
+      await query(
+        `SELECT "TAG_GEN" f FROM "SL_ORD_DETL" WHERE tenant_id=$1 ORDER BY "OLD_SRNO"`,
+        tenantId,
+      )
+    ).map((r) => r.f),
+    approval: (
+      await query(
+        `SELECT "ISU_REC" f FROM "APR_DETL" WHERE tenant_id=$1 ORDER BY "CO_BOOK"`,
+        tenantId,
+      )
+    ).map((r) => r.f),
+  });
+  const ordered = {
+    ...LINE,
+    tags: [
+      { ...TAG, grossWt: 10, ...ORDER, empCode: 'E07' },
+      { ...TAG, grossWt: 5.5 },
+    ],
+  };
+
+  it('PUR-207: the tag row keeps its order and employee (TR_PURC.cs:13006, :13034-13039), and an unchanged save writes them back (:12218, :12238-12243)', async () => {
+    await seedOrder();
+    const vchNo = await create('/purchases', purchase('PR', [ordered]));
+    const link = (r: Record<string, any>) => [
+      ...pick(r, ['ORD_NO', 'ORD_SRNO', 'ORD_YRCD', 'ORD_DBCD', 'ORD_AC', 'ORD_LC_CODE']),
+      r.EMP_CODE,
+    ];
+    const expected = [
+      ['00012', 3, YEAR, 'SO', 'CUST9', '01', 'E07'],
+      ['', 0, '', '', '', '', ''],
+    ];
+    expect((await tagRows(vchNo)).map(link)).toEqual(expected);
+    const opened = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+    expect(opened.lines[0].tags[0]).toMatchObject({ ...ORDER, empCode: 'E07' });
+    const again = await call('PUT', `/purchases/${vchNo}`, {
+      ...purchase('PR', opened.lines),
+      expectedVersion: opened.version,
+    });
+    expect(again.statusCode, again.body).toBe(200);
+    expect((await tagRows(vchNo)).map(link)).toEqual(expected);
+  });
+
+  it('PUR-213, PUR-214: the save marks the issue received in book 051 and the order line tagged; taking the tag off or deleting the bill opens both again (TR_PURC.cs:13216-13219, :13467-13470)', async () => {
+    await seedOrder();
+    const vchNo = await create('/purchases', purchase('PR', [ordered]));
+    expect(await flags()).toEqual({ order: ['Y', 'N'], approval: ['Y', 'N'] });
+
+    // An edit that keeps the tag keeps the marks.
+    const opened = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+    const kept = await call('PUT', `/purchases/${vchNo}`, {
+      ...purchase('PR', opened.lines),
+      expectedVersion: opened.version,
+    });
+    expect(kept.statusCode, kept.body).toBe(200);
+    expect(await flags()).toEqual({ order: ['Y', 'N'], approval: ['Y', 'N'] });
+
+    // An edit that takes the order off the tag opens the order again; putting it back marks it again.
+    for (const [ordNo, order] of [
+      ['', 'N'],
+      [ORDER.ordNo, 'Y'],
+    ]) {
+      const view = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+      view.lines[0].tags[0].ordNo = ordNo;
+      const edited = await call('PUT', `/purchases/${vchNo}`, {
+        ...purchase('PR', view.lines),
+        expectedVersion: view.version,
+      });
+      expect(edited.statusCode, edited.body).toBe(200);
+      expect(await flags()).toEqual({ order: [order, 'N'], approval: [order, 'N'] });
+    }
+
+    // The mark of another approval book is not this form's (AND APR_DETL.CO_BOOK = '051').
+    await exec(
+      `UPDATE "APR_DETL" SET "ISU_REC"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='052'`,
+      tenantId,
+    );
+    const now = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+    const gone = await call(
+      'DELETE',
+      `/purchases/${vchNo}?coBook=PR&expectedVersion=${encodeURIComponent(now.version)}`,
+    );
+    expect(gone.statusCode, gone.body).toBeLessThan(300);
+    expect(await flags()).toEqual({ order: ['N', 'N'], approval: ['N', 'Y'] });
+  });
+
+  it('PUR-098: HuId 2 to 4 and the four weights are kept (TR_PURC.cs:13021-13027, :12231-12237)', async () => {
+    const marks = { huid2: 'HU2', huid3: 'HU3', huid4: 'HU4' };
+    const weights = { huidWt: 1.25, huid2Wt: 0.5, huid3Wt: 0.25, huid4Wt: 0.125 };
+    const vchNo = await create(
+      '/purchases',
+      purchase('PR', [
+        { ...LINE, tags: [{ ...TAG, grossWt: 10, huid: 'HU1', ...marks, ...weights }] },
+      ]),
+    );
+    const [tag] = await tagRows(vchNo);
+    expect(pick(tag!, ['HM_ID', 'HM_ID2', 'HM_ID3', 'HM_ID4'])).toEqual([
+      'HU1',
+      'HU2',
+      'HU3',
+      'HU4',
+    ]);
+    expect(numCols(tag!, ['HM_ID_WT', 'HM_ID2_WT', 'HM_ID3_WT', 'HM_ID4_WT'])).toEqual([
+      1.25, 0.5, 0.25, 0.125,
+    ]);
+    const opened = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+    expect(opened.lines[0].tags[0]).toMatchObject({ huid: 'HU1', ...marks, ...weights });
+  });
 });

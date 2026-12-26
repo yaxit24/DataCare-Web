@@ -138,6 +138,7 @@ import {
   withTagGrid,
 } from './purchaseTagGrid.js';
 import type { PurchaseTagRowInput } from './purchaseTagGrid.js';
+import { markTagOrdersTx } from './purchaseTagOrders.js';
 import { deleteVoucherTagSerialsTx, writeBarTagSerialsTx } from '../stock/srnoMastTags.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
@@ -1324,6 +1325,8 @@ async function writePurchaseTx(
 
   const tagSerials = isTagBook ? barDetl.filter((r) => !keptTag(r.SR_NO - 1)) : tagGrid.barDetl;
   await writeBarTagSerialsTx(tx, input.scope, tagSerials); // B235: TR_PURC.cs:13052, TR_PURC_HM.cs:8324
+  if (tagGrid.barDetl.some((r) => r.ORD_NO))
+    await markTagOrdersTx(tx, input.scope, String(key.VCH_NO), 'Y');
   // Lot register (LOT_DETL): the save ends with PrKr_Lot for this voucher (TR_PURC.cs:13685-13687), which copies
   // only the lines that name a lot (Ac_Stock.cs:624, `AND A.LOT_NO <> ''`). LOT_DETL is in PURCHASE_WRITE_TABLES, so
   // edit and delete reverse it.
@@ -1842,33 +1845,6 @@ async function assertPurchaseTagsUnconsumedTx(
   return { serials: persistedTagSrnos, sold };
 }
 
-/** Restore desktop approval/order source flags before BAR_DETL is removed. */
-async function releasePurchaseReferencesTx(
-  tx: any,
-  scope: CompletePurchaseScope,
-  voucherNo: string,
-): Promise<void> {
-  const params = purchaseParams(scope, voucherNo);
-  await tx.$executeRawUnsafe(
-    `UPDATE "APR_DETL" a SET "ISU_REC"='N' FROM "BAR_DETL" b
-      WHERE a.tenant_id=$1 AND b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."LC_CODE"=$3
-        AND b."CO_YEAR"=$4 AND b."CO_BOOK"=$5 AND b."VCH_NO"=$6
-        AND a."CO_CODE"=b."CO_CODE" AND a."LC_CODE"=b."ORD_LC_CODE"
-        AND a."ISU_YRCD"=b."ORD_YRCD" AND a."ISU_DBCD"=b."ORD_DBCD"
-        AND a."ISU_NO"=b."ORD_NO" AND coalesce(a."ISU_SRNO",0)=coalesce(b."ORD_SRNO",0)`,
-    ...params,
-  );
-  await tx.$executeRawUnsafe(
-    `UPDATE "SL_ORD_DETL" o SET "TAG_GEN"='N' FROM "BAR_DETL" b
-      WHERE o.tenant_id=$1 AND b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."LC_CODE"=$3
-        AND b."CO_YEAR"=$4 AND b."CO_BOOK"=$5 AND b."VCH_NO"=$6
-        AND o."CO_CODE"=b."CO_CODE" AND o."LC_CODE"=b."ORD_LC_CODE"
-        AND o."CO_YEAR"=b."ORD_YRCD" AND o."CO_BOOK"=b."ORD_DBCD"
-        AND o."VCH_NO"=b."ORD_NO" AND coalesce(o."OLD_SRNO",0)=coalesce(b."ORD_SRNO",0)`,
-    ...params,
-  );
-}
-
 /** Open a persisted purchase by voucher number using server-derived tenant scope only. */
 export async function getPurchase(
   prisma: any,
@@ -2245,7 +2221,7 @@ export async function editPurchaseTx(
   const ref = { ...scope, voucherNo };
   const keepReturned = await linkedReturnGuardTx(tx, 'purchase', ref, PurchaseValidationError);
   const hiddenVoucherNo = formatVoucherNo(text(persisted.HD_VCH_NO));
-  await releasePurchaseReferencesTx(tx, scope, voucherNo);
+  await markTagOrdersTx(tx, scope, voucherNo, 'N');
   // The stored sale link is kept as stored; a request can neither add, change nor drop it.
   let writeInput = isConsignmentPurchase
     ? input
@@ -2354,7 +2330,7 @@ export async function deletePurchaseTx(
   await assertPurchaseTagsUnconsumedTx(tx, scope, voucherNo, 'deleted');
   await assertNoLinkedReturnTx(tx, 'purchase', { ...scope, voucherNo }, PurchaseValidationError);
   await deleteVoucherTagSerialsTx(tx, scope, voucherNo, deleteMainBook); // B235: NextDm TR_PURC.cs:13462
-  await releasePurchaseReferencesTx(tx, scope, voucherNo);
+  await markTagOrdersTx(tx, scope, voucherNo, 'N');
   if (isConsignmentPurchase) {
     await applyConsignmentPurchaseAdjustmentsTx(tx, scope, voucherNo, -1);
   }
