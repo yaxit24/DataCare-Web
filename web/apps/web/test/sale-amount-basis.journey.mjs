@@ -103,14 +103,12 @@ export async function exerciseSaleAmountBasis(page, { checkpoint, owner, tenantI
 
   const weights = { 2: '1', 3: '10', 4: '10', 5: '91.6', 6: '6000' };
   await fillLine(page, 0, weights);
-  await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+  // Enter on Net Amt opens the next row (TR_SALE.cs:13138); there is no button for it.
+  await cell(page, 0, 137).press('Enter');
+  await cell(page, 1, 0).waitFor();
   await fillLine(page, 1, weights);
-  // Line 2's own RtWith (grid column 21 on the desktop), in its desktop-fields panel.
-  const line2Fields = page.locator('details', { hasText: 'Item row 2, more fields' });
-  await line2Fields.locator('summary').click();
-  await line2Fields
-    .locator('xpath=.//label[normalize-space()="Rate With"]/following-sibling::input[1]')
-    .fill('F');
+  // Line 2's own RtWith (grid column 21 on the desktop): this company has no column setup, so the grid shows it.
+  await page.getByLabel('Rate With line 2', { exact: true }).fill('F');
 
   // The preview prices each line the way the server will save it: the row's own NetAmt, its last cell as on the desktop.
   for (const [line, amount] of [
