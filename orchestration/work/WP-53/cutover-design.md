@@ -633,6 +633,9 @@ run needs a new folder outside any repository.
 - `LOCAL-ONLY-unknown-names.json` has the table and column names we do not know; the report only counts them.
 - `LOCAL-ONLY-nextmain-schema.json` (NextMain run) is the structure for
   project-memory/parity/DESKTOP-REAL-SCHEMA-NEXTMAIN.json. A person reads it first, because it includes unknown names.
+- `summary.settingNotOnWebRows` above 0: the shop uses a desktop function the web does not have. Tell the shop before
+  it moves. Today that is one setting, `CO_SET.CARD_COM_ADJ` = Y: the card commission receipt that opens after a Sales
+  Order save (`TR_SALE_ORD.cs:11064-11100`, SOR-149).
 
 ---
 
