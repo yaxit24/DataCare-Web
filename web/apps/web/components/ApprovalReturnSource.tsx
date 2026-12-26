@@ -148,7 +148,11 @@ export function useApprovalReturnSource({
           testId="approval-return-issue-help"
           rows={rows}
           rowKey={(r) => [r.year, r.book, r.vchNo].join('/')}
-          onClose={close}
+          onClose={() => {
+            // Esc leaves the list with the cursor in Isu No, as after a pick (U332).
+            close();
+            isuBox.current?.focus();
+          }}
           onPick={(row) => {
             // The pick fills Isu No, Year and Book and returns to Isu No; Enter there imports (:7582-7599).
             close();

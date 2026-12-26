@@ -263,10 +263,23 @@ function allocateHeaderTaxToHsn(
 export function gstBillBody(
   header: any,
   lines: any[],
-  opts: { sale?: boolean; returned?: boolean; hideLineOther?: boolean } = {},
+  opts: {
+    sale?: boolean;
+    returned?: boolean;
+    hideLineOther?: boolean;
+    /** SalesRtnA4Gst suppresses the Other Charg total too (`@LbrPrint` = 'N'), which SalesBillA4Gst prints. */
+    hideOtherTotal?: boolean;
+  } = {},
 ): string {
   if (opts.returned) return returnBillBody(header, lines);
-  if (opts.sale) return saleBillBody(header, lines, opts.hideLineOther === true);
+  if (opts.sale)
+    return saleBillBody(
+      header,
+      lines,
+      opts.hideLineOther === true,
+      '',
+      opts.hideOtherTotal === true,
+    );
   const h = header;
   let sPcs = 0,
     sGwt = 0,
@@ -405,7 +418,13 @@ function billLowerHtml(
  * Other Charg (`@OtherCharg` = LBR_AMT + OTH_AMT) and Taxable Value (SL_DETL.NET_AMT), with the totals of Pcs, the
  * weights, Amount and Other Charg (Section7). The web prints the item code when the item has no name.
  */
-function saleBillBody(h: any, lines: any[], hideLineOther = false, afterTotal = ''): string {
+function saleBillBody(
+  h: any,
+  lines: any[],
+  hideLineOther = false,
+  afterTotal = '',
+  hideOtherTotal = false,
+): string {
   /**
    * SalesBillA4Gst Section5 (Detail): one row per SL_IDTL record under its line, the stone's name under Product and its
    * Pcs, Gr Wt., Rate and Amount under the same columns; the other columns stay empty. The totals row adds the lines only.
@@ -465,7 +484,7 @@ function saleBillBody(h: any, lines: any[], hideLineOther = false, afterTotal = 
   const itemsTable = `<table class="items"><thead><tr>
       <th>SNo</th><th style="width:30%">Product</th><th>HSN Code</th><th>Pcs</th><th>Gr Wt.</th><th>Net Wt</th><th>Rate</th><th>Amount</th><th>Other Charg</th><th>Taxable Value</th>
     </tr></thead><tbody>${rows || '<tr><td colspan="10" class="c">No line items</td></tr>'}</tbody>
-    <tfoot><tr><td class="c" colspan="3">Total</td><td class="r">${sPcs || ''}</td><td class="r">${wt(sGwt)}</td><td class="r">${wt(sNwt)}</td><td></td><td class="r">${money(sAmt)}</td><td class="r">${money(sOther)}</td><td class="r">${money(sTaxable)}</td></tr></tfoot></table>`;
+    <tfoot><tr><td class="c" colspan="3">Total</td><td class="r">${sPcs || ''}</td><td class="r">${wt(sGwt)}</td><td class="r">${wt(sNwt)}</td><td></td><td class="r">${money(sAmt)}</td><td class="r">${hideOtherTotal ? '' : money(sOther)}</td><td class="r">${money(sTaxable)}</td></tr></tfoot></table>`;
   return itemsTable + billLowerHtml(h, hsn, afterTotal);
 }
 
