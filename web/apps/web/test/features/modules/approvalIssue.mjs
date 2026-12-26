@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { approvalIssueC5Cases } from './tagScreensC5.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { issueFormCases } from './approvalFormKeys.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -86,6 +87,7 @@ export const approvalIssue = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; cases seed live BAR_DETL tags' },
   cases: [
+    ...approvalIssueC5Cases({ C, openApproval, fillIssue, saveApproval, seedApprovalTag }),
     ...issueFormCases(C),
     blankEnterHelpCase(C, {
       source: 'TR_APR_ISU.cs:7355, :7467',

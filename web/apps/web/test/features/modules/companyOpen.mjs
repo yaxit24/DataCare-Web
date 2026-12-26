@@ -54,6 +54,8 @@ async function checkVoucherDates(ctx, page, dates) {
       [1, 'E2ELOC'],
       [2, 'E2EINT'],
     ]) {
+      // The form opens with one row (TR_CONTRA.cs:1417).
+      if (row === 2) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
       const input = page.getByLabel(`AcCode row ${row}`, { exact: true });
       await input.fill(code);
       await input.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();

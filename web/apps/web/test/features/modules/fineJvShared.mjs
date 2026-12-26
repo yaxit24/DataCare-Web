@@ -86,7 +86,8 @@ export async function pickByKeyboard(page, row, code) {
 
 /** Fill the TR_CONTRA grid; `code: null` types nothing, `typed` types a code without picking it. */
 export async function fillGrid(page, rows, { metal } = {}) {
-  for (let i = 2; i < rows.length; i++)
+  // The form opens with one row (TR_CONTRA.cs:1417), a loaded voucher with its own.
+  for (let i = await page.getByLabel(/^AcCode row /).count(); i < rows.length; i++)
     await page.getByRole('button', { name: '+ Add line', exact: true }).click();
   for (const [index, row] of rows.entries()) {
     const n = index + 1;

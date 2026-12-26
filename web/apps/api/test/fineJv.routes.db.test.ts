@@ -387,6 +387,27 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
     expect(await countWriteRows()).toEqual(before);
   });
 
+  it('saves a negative fine with its sign and reopens it (TR_CONTRA.cs:2765, :2787-2788; FJV-052)', async () => {
+    const vchNo = await create({ lines: twoRows(-1.25) });
+    expect((await source(vchNo)).map((r) => [r.ac, r.cr, r.dr])).toEqual([
+      [TO, -1.25, 0],
+      [FROM, 0, -1.25],
+    ]);
+    const legs = await query<Array<{ ac: string; sign: string; fine: number }>>(
+      `SELECT "AC_CODE" ac,"SIGN" sign,"FINE_WT"::float8 fine FROM "AC_DATA"
+        WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "LEDR_KEY"`,
+      tenantId,
+      BOOK,
+      vchNo,
+    );
+    expect(legs).toEqual([
+      { ac: TO, sign: '+', fine: -1.25 },
+      { ac: FROM, sign: '-', fine: -1.25 },
+    ]);
+    const reopened = await adminRequest('GET', `/fine-jv/${vchNo}?coBook=${BOOK}`);
+    expect(reopened.json().lines.map((line: Line) => line.fine)).toEqual([-1.25, -1.25]);
+  });
+
   it('reopens equal counter rows as one grid row and re-saves an unchanged account whose master row is gone', async () => {
     // TR_CONTRA.cs:2541 groups the LDR_TYPE 0 rows by AC_CODE, AC_NAME, CRDR_TYPE and IT_DESC.
     const vchNo = await create({

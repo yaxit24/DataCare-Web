@@ -177,8 +177,9 @@ export function fineJvLines(raw: unknown): Line[] {
       if (crdr !== 'DR' && crdr !== 'CR')
         throw new FineJvValidationError(`fine-jv line ${index + 1} must be DR or CR`);
       const fine = Number(line?.fine ?? 0);
-      if (!Number.isFinite(fine) || fine < 0)
-        throw new FineJvValidationError(`fine-jv line ${index + 1} needs a positive fine`);
+      // A negative fine is saved with its sign in the row and its mirror (TR_CONTRA.cs:2765, :2787-2788).
+      if (!Number.isFinite(fine))
+        throw new FineJvValidationError(`fine-jv line ${index + 1} needs a number as its fine`);
       return {
         crdr,
         acCode: text(line?.acCode),

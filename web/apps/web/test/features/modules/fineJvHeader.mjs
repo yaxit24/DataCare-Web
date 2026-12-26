@@ -78,13 +78,13 @@ export const headerCases = [
         ),
         `Vch Date, Time, Day and Item Type run left to right on one line: ${JSON.stringify(places.map(({ x, y }) => [x, y]))}`,
       );
-      // The weekday follows the date box.
+      // The weekday stays the one of the cleared form (:2369; FJV-009).
       const opening = await yearStart(ctx);
       const dated = addDay(opening);
       await label(page, 'Vch Date').fill(opening);
-      assert.equal(await day.inputValue(), weekdayName(opening));
+      assert.equal(await day.inputValue(), weekdayName(todayLocal()));
       await label(page, 'Vch Date').fill(dated);
-      assert.equal(await day.inputValue(), weekdayName(dated));
+      assert.equal(await day.inputValue(), weekdayName(todayLocal()));
       // Enter in the date goes on to Item Type; Time and Day are not on the way.
       await label(page, 'Vch Date').focus();
       await enterTo(page, 'fine-jv-metal');
@@ -131,7 +131,7 @@ export const headerCases = [
       assert.equal(reopenedTime, shown, 'the edited voucher reopens with its saved clock');
       assert.equal(reopenedDay, weekdayName(dated));
       return {
-        observation: `Time ${shown} and ${weekdayName(todayLocal())} on open; the weekday followed ${opening} and ${dated}; voucher ${vchNo} saved 2 s or more later with VCH_TIME and ENTRY_TIME ${dated} ${shown}; the next blank voucher showed ${next}; reopened it showed ${shown}; an edit kept it`,
+        observation: `Time ${shown} and ${weekdayName(todayLocal())} on open; the weekday stayed over ${opening} and ${dated}; voucher ${vchNo} saved 2 s or more later with VCH_TIME and ENTRY_TIME ${dated} ${shown}; the next blank voucher showed ${next}; reopened it showed ${shown}; an edit kept it`,
         expected:
           'read-only Time and Day beside Vch Date; the clock shown is the clock stored (VCH_TIME = date + clock)',
         database: { stamps },

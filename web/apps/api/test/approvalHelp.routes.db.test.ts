@@ -304,7 +304,7 @@ type Cookie = string;
     );
   });
 
-  it('offers pending issues with issued, adjusted and balance lines, and imports one with its party', async () => {
+  it('offers pending issues with the lines still out, and imports one with its party', async () => {
     const first = await issue(PARTY, [tagLine(0), tagLine(1)]);
     const second = await issue(PARTY, [tagLine(2)]);
     const returned = await admin('POST', '/tour/return', {
@@ -326,9 +326,7 @@ type Cookie = string;
         vchDate: DAY,
         partyAc: PARTY,
         partyName: PARTY_NAME,
-        issued: 2,
-        adjusted: 1,
-        balance: 1,
+        tagQty: 1,
         year: YEAR,
         book: ISSUE_BOOK,
       },
@@ -337,9 +335,7 @@ type Cookie = string;
         vchDate: DAY,
         partyAc: PARTY,
         partyName: PARTY_NAME,
-        issued: 1,
-        adjusted: 0,
-        balance: 1,
+        tagQty: 1,
         year: YEAR,
         book: ISSUE_BOOK,
       },

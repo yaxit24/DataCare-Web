@@ -49,8 +49,8 @@ export function useContraClock(path: '/contra/clock' | '/fine-jv/clock') {
  * The Time and Day boxes of the TR_CONTRA header (`mTime` and `mDay`, TR_CONTRA.cs:1126-1143): two read-only boxes right
  * of Vch Date, Time first (x 378 and x 458, the date at x 297). On the desktop they are the last two stops of the tab
  * order (TabIndex 1132 and 1133) and no Enter chain visits them. The web takes them out of the cursor path with
- * `tabIndex` -1, as the Win(2) comparison asks (U212, U216): the shared Enter walk and Tab pass over them. Day is read
- * from the date box, so it follows a date the operator changes (desktop-adaptations.md).
+ * `tabIndex` -1, as the Win(2) comparison asks (U212, U216): the shared Enter walk and Tab pass over them. `date`
+ * is the date the form was cleared with or the voucher was saved with: a date typed over it leaves Day as it is (:2369).
  */
 export function ContraClockBoxes({ time, date }: { time: string; date: string }) {
   return (

@@ -42,12 +42,7 @@ export const screenCases = [
         true,
         'row 1 side is the operator',
       );
-      assert.equal(
-        await label(page, 'Cr/Dr row 2').isEditable(),
-        false,
-        'later sides are read-only',
-      );
-      assert.equal(await label(page, 'Cr/Dr row 2').inputValue(), 'CR');
+      assert.equal(await label(page, 'Cr/Dr row 2').count(), 0, 'the form opens with one row');
       // Row 1 (DR): side, account, name, description, then CrFine (read-only, traversed) and DrFine (its own cell).
       await enterTo(page, 'AcCode row 1');
       await pickByKeyboard(page, 1, FROM.code);
@@ -187,7 +182,8 @@ export const screenCases = [
     async (ctx) => {
       const { page } = await ctx.session();
       await openFineJv(page);
-      await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+      for (let i = 0; i < 2; i++)
+        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
       assert.deepEqual(
         (await gridValues(page)).map((row) => row.crdr),
         ['DR', 'CR', 'CR'],

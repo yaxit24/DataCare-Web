@@ -270,8 +270,9 @@ describe('route policy registry', () => {
     // /backup/last: 970 + 5 = 975.
     // A new print name on Wh Sales and Rate Cut (TR_WH_SALE.cs:17308-17332): POST .../print-files on both: 975 + 2 = 977.
     // F1 in DelDate of a Sales Order row (TR_SALE_ORD.cs:7297-7303): POST /sales-orders/:vchNo/design-issue: 977 + 1 = 978.
-    expect(routes).toHaveLength(978);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(978);
+    // Tag ReNumber of the Tag Opening form (TR_TAG_OPBL.cs:13085-13148; TOP-088): 978 + 1 = 979.
+    expect(routes).toHaveLength(979);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(979);
 
     const policies = routes.map((route) => ({
       ...route,

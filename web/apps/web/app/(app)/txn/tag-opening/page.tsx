@@ -32,7 +32,13 @@ import SubDetailGrid, {
   type SubDetailField,
   type SubDetailRow,
 } from '../../../../components/SubDetailGrid';
-import { labourAmount, labourPickCells, weight3, applyStones } from './tagOpeningGrid';
+import {
+  labourAmount,
+  labourPickCells,
+  tagStoneItem,
+  weight3,
+  applyStones,
+} from './tagOpeningGrid';
 import {
   cellCount,
   moreFields,
@@ -65,6 +71,7 @@ import { gridArrow } from '../../../../lib/gridArrow';
 import { deleteRefusal } from '../../../../lib/cashBankEntry';
 import { tagStoneColumns } from '@datacare/core';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { TagRenumber } from './TagRenumber';
 import { ActionBar } from '../../../../components/ActionBar';
 import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu';
 import { useFormRights } from '../../../../lib/formRights';
@@ -231,10 +238,29 @@ export default function TagOpeningPage() {
   // last held focus owns the photograph. It sticks after blur so clicking the panel's own buttons does not
   // clear the selection.
   const [imageRow, setImageRow] = useState(0);
+  // The desktop opens the port on F1 in GrWt (WeightScal, :7714-7722) and reads from then on.
+  const scaleAsked = useRef(false);
   const scale = useScaleCapture((text) => {
-    if (scaleRow == null) return;
+    if (scaleRow == null || !scaleAsked.current) return;
     setLine(scaleRow, 'grossWt', text);
   });
+
+  /** F1 in GrWt: the scale, or for a company without one the sum of the hallmark weights (:7714-7728). */
+  function readScale(i: number) {
+    if (scale.settings?.enabled) {
+      scaleAsked.current = true;
+      if (scale.status !== 'reading') void scale.connect();
+      return;
+    }
+    const line = lines[i];
+    const sum =
+      n(line?.hallmarkIdWt ?? '') +
+      n(line?.hallmarkId2Wt ?? '') +
+      n(line?.hallmarkId3Wt ?? '') +
+      n(line?.hallmarkId4Wt ?? '');
+    if (n(line?.hallmarkIdWt ?? '') !== 0) setLine(i, 'grossWt', weight3(sum));
+  }
+  const [cameraRequest, setCameraRequest] = useState(0);
 
   // Desktop parity: TR_TAG_OPBL's grid types every tag attribute inline.
   const [fullGrid, setFullGrid] = useState(false);
@@ -305,14 +331,17 @@ export default function TagOpeningPage() {
     if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey) {
       const cell = (event.target as HTMLElement).closest('[data-grid-row]');
       const row = Number(cell?.getAttribute('data-grid-row'));
-      if (
-        cell &&
-        Number(cell.getAttribute('data-grid-column')) === cellOf('grossWt') &&
-        n(lines[row]?.grossWt ?? '') !== 0 &&
-        enterStoneGrid(row)
-      ) {
-        event.preventDefault();
-        return;
+      if (cell && Number(cell.getAttribute('data-grid-column')) === cellOf('grossWt')) {
+        // A GrWt of 0 keeps the cursor, unless the item is sold by the piece (:8781-8785).
+        if (n(lines[row]?.grossWt ?? '') === 0 && lines[row]?.rateType !== 'P') {
+          event.preventDefault();
+          (event.target as HTMLInputElement).select();
+          return;
+        }
+        if (enterStoneGrid(row)) {
+          event.preventDefault();
+          return;
+        }
       }
     }
     if (event.key === 'Enter' && setup && (setup.autoSave || setup.autoRowPrint)) {
@@ -336,6 +365,9 @@ export default function TagOpeningPage() {
   };
   /** TOP-085: Esc closes the form while the grid is as it was opened (:11247-11250); true when it did. */
   const openedLines = useRef('');
+  /** The header as the voucher was opened: Tag Re Number works on the saved voucher and opens it again. */
+  const openedHeader = useRef('');
+  const headerText = (values: string[]) => JSON.stringify(values.map((value) => value.trim()));
   function leaveForm(): boolean {
     const now = lines.filter((line) => line.itCode.trim()).map(lineInput);
     if (now.length && JSON.stringify(now) !== openedLines.current) return false;
@@ -676,11 +708,22 @@ export default function TagOpeningPage() {
       setLotNo(String(view.lotNo ?? ''));
       // Beside a saved voucher the stock item shows by name alone (:10219-10225; OTE-007).
       setStockShown('name');
-      setLotTouch(view.lotSource ? Number(view.lotSource.touch).toFixed(2) : '');
-      setLotWestPrc(view.lotSource ? Number(view.lotSource.westPct).toFixed(2) : '');
+      const openedTouch = view.lotSource ? Number(view.lotSource.touch).toFixed(2) : '';
+      const openedWest = view.lotSource ? Number(view.lotSource.westPct).toFixed(2) : '';
+      setLotTouch(openedTouch);
+      setLotWestPrc(openedWest);
       // Every field the API returns goes back into the row (G214): copying only the 15 visible columns made an
       // unchanged save blank the other 50 (hallmark ids, karigar costing, JDT weights, order and mfg links).
       const loaded = (view.lines ?? []).map((line: any): Line => fromSaved(line));
+      openedHeader.current = headerText([
+        String(view.vchDate),
+        String(view.empCode ?? ''),
+        String(view.vchDesc ?? ''),
+        String(view.stockItCode ?? ''),
+        String(view.lotNo ?? ''),
+        openedTouch,
+        openedWest,
+      ]);
       openedLines.current = JSON.stringify(
         loaded.filter((line: Line) => line.itCode.trim()).map(lineInput),
       );
@@ -953,13 +996,29 @@ export default function TagOpeningPage() {
                   />
                 </div>
                 {stockItem && (
+                  // tItName, nPcs, nitGwt and nItNwt (TR_TAG_OPBL.cs:10124-10132): shown for this book, never typed.
                   <div className="field" data-testid="tag-opening-stock-item">
                     <label>Stock Item</label>
-                    <span>
-                      {stockItem.itName}
-                      {balance &&
-                        ` · Pcs ${balance.pcs} · Gross ${balance.grossWt.toFixed(3)} · Net ${balance.netWt.toFixed(3)}`}
-                    </span>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      {(
+                        [
+                          ['Stock Item Name', stockItem.itName, 200],
+                          ['Stock Item Pcs', String(balance?.pcs ?? ''), 47],
+                          ['Stock Item GrWt', balance?.grossWt.toFixed(3) ?? '', 76],
+                          ['Stock Item NetWt', balance?.netWt.toFixed(3) ?? '', 74],
+                        ] as const
+                      ).map(([name, value, width], at) => (
+                        <input
+                          key={name}
+                          aria-label={name}
+                          title={name}
+                          value={value}
+                          readOnly
+                          tabIndex={-1}
+                          style={{ width, textAlign: at ? 'right' : undefined }}
+                        />
+                      ))}
+                    </div>
                   </div>
                 )}
               </>
@@ -1084,6 +1143,7 @@ export default function TagOpeningPage() {
               <input
                 aria-label="Narration"
                 value={vchDesc}
+                maxLength={100} // tVchDesc, TR_TAG_OPBL.cs:3492
                 onChange={(e) => setVchDesc(e.target.value)}
                 style={{ width: '100%' }}
               />
@@ -1206,6 +1266,11 @@ export default function TagOpeningPage() {
                         setScaleRow((current) => (current === i ? null : current));
                       leaveRow(i, key);
                     }}
+                    onReadScale={() => readScale(i)}
+                    onCamera={() => {
+                      setImageRow(i);
+                      setCameraRequest((request) => request + 1);
+                    }}
                     onHelp={(kind) => void openCellHelp(kind, i)}
                     knownCounter={(code) =>
                       !counters.length || counters.some((counter) => counter.code === code.trim())
@@ -1265,6 +1330,15 @@ export default function TagOpeningPage() {
               // A removed stone row works the grid out again (:4278).
               onRowRemoved={(stones) => updateStones(imageRow, 0, stones)}
               onCellCommit={(stoneIndex) => updateStones(imageRow, stoneIndex)}
+              onCodePick={(stoneIndex, field, picked) => {
+                if (field !== 'itCode') return;
+                const line = lines[imageRow];
+                const stones = (line?.stones?.length ? line.stones : [blankSubDetailRow()]).map(
+                  (stone, at) =>
+                    at === stoneIndex ? tagStoneItem(stone, picked, !line?.savedItCode) : stone,
+                );
+                updateStones(imageRow, stoneIndex, stones);
+              }}
               columns={stoneFields}
               parentLabel={`tag row ${imageRow + 1}${lines[imageRow]?.tagNo ? ` — ${lines[imageRow]!.tagNo}` : ''}`}
               testId="tag-opening-stone"
@@ -1276,6 +1350,7 @@ export default function TagOpeningPage() {
             entityKey={lines[imageRow]?.tagNo ?? ''}
             instance={lines[imageRow]?.vchSrno ?? imageRow + 1}
             label="Tag image"
+            cameraRequest={cameraRequest}
             testId="tag-opening-image"
           />
           {lines.map((line, index) => (
@@ -1314,6 +1389,36 @@ export default function TagOpeningPage() {
                 <button type="button" className="ghost" onClick={() => appendRow(false)}>
                   + Add tag
                 </button>
+                <TagRenumber
+                  vchNo={loadedVchNo}
+                  vchDate={vchDate}
+                  lines={lines}
+                  canPrint={canPrint}
+                  request={() =>
+                    post(`/stock/tag-opening/${encodeURIComponent(loadedVchNo)}/renumber`, {
+                      expectedVersion: version,
+                      coBook: coBook || undefined,
+                      coYear,
+                      lcCode,
+                    })
+                  }
+                  changed={() =>
+                    headerText([
+                      vchDate,
+                      empCode,
+                      vchDesc,
+                      stockItCode,
+                      lotNo,
+                      lotTouch,
+                      lotWestPrc,
+                    ]) !== openedHeader.current ||
+                    JSON.stringify(lines.filter((line) => line.itCode.trim()).map(lineInput)) !==
+                      openedLines.current
+                  }
+                  reopen={() => openVoucher(loadedVchNo)}
+                  say={setErr}
+                  fail={(error) => setErr(errorText(error))}
+                />
               </>
             }
             busy={busy}

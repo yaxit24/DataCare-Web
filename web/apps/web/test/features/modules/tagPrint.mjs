@@ -1,3 +1,4 @@
+import { tagPrintC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { runTemplateBackfill } from '../fixtures/templateBackfill.mjs';
@@ -392,6 +393,7 @@ export const tagPrint = {
     companySettings: 'catalogue defaults; T01 sets CO_MAST.METAL_TYPE to S and restores it',
   },
   cases: [
+    ...tagPrintC5Cases({ C, withCase, openScreen, loadVoucher, labelsHtml, printNow }),
     C(
       'entry.defaults',
       'T01',
@@ -696,7 +698,7 @@ export const tagPrint = {
       'lookup.f1-voucher-clears-the-form',
       'T04',
       'read-only',
-      "U125: F1 on Vch No (BtnF1_Click, UT_TAG_PRINT.cs:5238-5269) lists the book's vouchers by number with HelpSelect 0; MS_HELP's Enter takes the current row (CurrentRow.Index, MS_HELP.cs:2203), which HelpSelect does not move (it only selects a cell, :1239-1254, in a cell-select grid, :309), so an immediate Enter takes the first voucher; the pick runs CLEAR_DATA before it sets Vch No (:5256-5263, :5014-5042): the grid and the Gr Code empty, the Book stays (the web's recorded difference), and Enter on Vch No loads the voucher",
+      "U125: F1 on Vch No (BtnF1_Click, UT_TAG_PRINT.cs:5238-5269) lists the book's vouchers by number with HelpSelect 0; MS_HELP's Enter takes the current row (CurrentRow.Index, MS_HELP.cs:2203), which HelpSelect does not move (it only selects a cell, :1239-1254, in a cell-select grid, :309), so an immediate Enter takes the first voucher; the pick runs CLEAR_DATA before it sets Vch No (:5256-5263, :5014-5042): the grid and the Gr Code empty, the Book too (:5228-5230), and with the Book typed again Enter on Vch No loads the voucher",
       async (ctx) =>
         withCase(
           ctx,
@@ -733,7 +735,9 @@ export const tagPrint = {
             assert.equal(await label(page, 'Vch No').inputValue(), VCH, 'the first row');
             assert.deepEqual(await gridTags(page), [], 'CLEAR_DATA empties the grid');
             assert.equal(await label(page, 'Gr Code').inputValue(), '');
-            assert.equal(await label(page, 'Book').inputValue(), OWN_BOOK);
+            // CLEAR_DATA empties the Book too (UT_TAG_PRINT.cs:5228-5230); it is typed again for the load.
+            assert.equal(await label(page, 'Book').inputValue(), '');
+            await label(page, 'Book').fill(OWN_BOOK);
             const [response] = await Promise.all([
               page.waitForResponse((r) => path(r) === `/api${API}/voucher`),
               label(page, 'Vch No').press('Enter'),
@@ -810,8 +814,8 @@ export const tagPrint = {
           );
           assert.deepEqual(asked, ['This Row Record will Removed permantley ?']);
           // The one row left is N: there is nothing to print.
-          await button(page, 'Print').click();
-          await message(page, 'Please select the tags to print (Y) and try.');
+          // The print opens all the same, with nothing in it (UT_TAG_PRINT.cs:5133-5169).
+          assert.equal((await printNow(page)).status(), 200);
           assert.deepEqual((await staged(ctx)).map((r) => r.TAG_NO).filter(Boolean), []);
           return {
             observation: 'voucher and stock fills, N and Ctrl+D leave only the rows to print',
@@ -952,14 +956,12 @@ export const tagPrint = {
       'required.refusals',
       'T06',
       'refusal',
-      'Print with nothing marked Y; a tag typed twice says "Duplicate Tag No" (:3508); Hm Id Update ticked and Print before Save says "Please First Update Hmid Data and Then print" (:5130); Lable Skip is at most 500; nothing is staged',
+      'A tag typed twice says "Duplicate Tag No" (:3508); Hm Id Update ticked and Print before Save says "Please First Update Hmid Data and Then print" (:5130); Lable Skip is at most 500; nothing is staged',
       async (ctx) =>
         withCase(ctx, async () => {
           const before = await staged(ctx);
           const { page, requests } = await ctx.session();
           await openScreen(page);
-          await button(page, 'Print').click();
-          await message(page, 'Please select the tags to print (Y) and try.');
           await loadVoucher(page);
           await label(page, 'TagNo row 4').fill('tp0001');
           await label(page, 'TagNo row 4').press('Enter');

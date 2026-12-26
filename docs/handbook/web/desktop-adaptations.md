@@ -969,8 +969,7 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
 - **Row 1 side changed after rows exist.** The desktop leaves the later rows as they are until the totals fail on Save
   (`TR_CONTRA.cs:1526-1545`); on Contra, as on Fine Jv, the web turns the later rows with it, so a balanced grid stays
   balanced (CON-023).
-- **Unknown employee.** The desktop stores any typed employee code (`TR_CONTRA.cs:2803`); the web refuses a code that is
-  not in the Employee master (CON-046).
+- **Unknown employee.** Any typed employee code is stored, as on the desktop (`TR_CONTRA.cs:2803`; CON-046, FJV-050).
 - **Unused voucher number.** Enter on a number no voucher has goes on to the date as a new entry (`:2599-2602`). The server
   numbers the save, so when the number is not the one shown the screen says the desktop's "Current Voucher No has been
   changd New Voucher No is ..." (`:2713-2724`) with the saved line, not before it.
@@ -995,9 +994,8 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
   The web's recent-voucher list, which the desktop does not have, shows the weight a Fine Jv moved as its Total
   (`web/apps/api/src/modules/vouchers/list.ts`, the Fine Jv branch the work package owns), as exact decimal text.
 
-- **Fine Jv grid.** The web grid starts with two rows (the desktop with one and adds a row at the last DrFine), so
-  changing row 1's side re-derives the later rows' sides; the desktop gives a row the opposite of row 1's side only at
-  the moment it adds the row (`CommPassAdd`, `TR_CONTRA.cs:1526-1545`). A voucher that reopens with later rows on both
+- **Fine Jv grid.** Changing row 1's side re-derives the later rows' sides; the desktop gives a row the opposite of
+  row 1's side only at the moment it adds the row (`CommPassAdd`, `TR_CONTRA.cs:1526-1545`). A voucher that reopens with later rows on both
   sides of row 1 keeps the sides it was saved with. Row 1 of that voucher shows both sums (`:2467`, `:2500-2517`) in two
   read-only boxes, because they are derived from the other rows, and the cursor stops in them as in every row: Enter on
   Item Type enters row 1's Cr/Dr (`:3419-3429`), which stays editable (only rows below row 1 are read-only, `:1625-1631`),
@@ -1027,14 +1025,11 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
 - **Day and Time boxes (U212, U216).** `mTime` and `mDay` are read-only boxes right of Vch Date, Time first
   (`TR_CONTRA.cs:1126-1143`). On the desktop they are the last two stops of the tab order (TabIndex 1132 and 1133) and
   no Enter chain visits them: Enter in the date goes to grid row 1 on Contra and to Item Type on Fine Jv (`:3247-3281`,
-  `:3419-3429`). The web draws them on both screens (`web/apps/web/components/ContraClock.tsx`) with three differences,
+  `:3419-3429`). The web draws them on both screens (`web/apps/web/components/ContraClock.tsx`) with two differences,
   each asked for in the plan and accepted here:
   - _No cursor stop._ The boxes take `tabIndex` -1, so Tab passes over them as Enter does; the desktop's Tab would reach
     them last. The Win(2) comparison asks for exactly this (`orchestration/compare/findings/WIN2-BATCH-1-2.md`, C3-05
     "Needed" and C3-11 "Fix hint": Day/Time `tabIndex={-1}`).
-  - _Day follows the date box._ The desktop fills `mDay` when the form is cleared or a voucher is shown and does not
-    refresh it when the date is typed over (`:2369`, `:2448`); the web reads the weekday from the date box, so it never
-    shows the weekday of another date (plan U216: "weekday follows the date"; U204: "changing the date changes the day").
   - _Time is the server's clock._ `mTime` is `Now` when the form is cleared (`:2367-2368`), and the save writes
     `VCH_TIME = mVchDate + " " + mTime` on every row (`:2800-2801`, `:2868-2869`), which the ledger legs copy as
     `ENTRY_TIME` (`Ac_Ledr.cs:64`). So the box shows the clock that is stored. The web server is the one clock
@@ -1048,13 +1043,6 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
     own clock is never read. The balance label of an unsaved voucher still sends its date alone and takes the shop's now
     (see [Account balance label](#account-balance-label-on-contra-fine-jv-and-order-cancel)), which is later than the
     form's clock by the time the operator has taken to enter the voucher.
-- **Balance chip.** The desktop compares the two totals on Save only and says nothing before (`TR_CONTRA.cs:2692-2697`).
-  The web keeps its small chip under the Contra grid ("Dr must equal Cr" / "Balanced ✓") as an early warning that the
-  desktop does not have, accepted (U217), but only while an amount exists: an empty form and the form after a save or
-  Cancel show nothing.
-- **Negative fine (FJV-052).** The desktop saves a negative fine when both totals agree, as a leg with the opposite meaning
-  (`TR_CONTRA.cs:2765`, `:2787-2788`). The web refuses it and names the row ("fine-jv line 1 needs a positive fine"), as
-  Contra refuses a negative amount; the row is never left out without a word.
 - **Saved date behind the lock (FJV-071).** The desktop tests the new date only (`TR_CONTRA.cs:2686-2690`); the web also
   refuses when the saved date of the voucher is locked.
 
@@ -1497,8 +1485,6 @@ entry on a T book while the bill has a tax. The deliberate differences:
   voucher ("You Cant Delete This Tag Because Tag Use in Book = … And VchNo = … Transection....") and writes that row's
   DELETE_DATA immediately, before the voucher is saved (`TR_TAG_OPBL.cs:7675-7703`). The web removes the row in the
   grid and does both inside the save that drops it, in the same transaction, so an unsaved removal leaves no audit row.
-- **Stock item header.** tItName, nPcs, nitGwt and nItNwt sit beside the stock item code on the desktop
-  (`TR_TAG_OPBL.cs:12418-12432`); the web shows them as one line under the code.
 - **Stone grid.** MSG_IDTL is shown for the current tag row (the row whose cell last had focus), as the desktop shows
   the stones of the current row. Its arithmetic is the desktop's CommPassTotal_Idtl (`TR_TAG_OPBL.cs:4704-4957`,
   `@datacare/core` `tagStoneRow` / `tagStoneTotals`), run when a stone cell is left, after a stone row is removed and
@@ -1533,26 +1519,40 @@ entry on a T book while the bill has a tax. The deliberate differences:
   (`:10813-10819`). The web refuses a save with no tag line ("tag opening requires at least one tag line"): a save of
   nothing would erase a saved voucher's tags without the delete audit. There is no desktop text to copy.
 
+### Tag Opening: numbering the tags again (C5, TOP-088)
+
+`BtnTagReNumber_Click` (`TR_TAG_OPBL.cs:13085-13148`) gives the tags of an opening from before the year new numbers, once, and
+keeps the old number in SF_NO. The web has it as `Tag Re Number` on an opened voucher
+(`web/apps/api/src/modules/stock/tagOpeningRenumber.ts`), with these differences:
+
+- **A tag that has left the opening.** The desktop changes the opening only, so a sale, approval or order keeps a number no
+  tag has, and the stock of both numbers is wrong. The web refuses the whole voucher and names the first such tag.
+- **The series.** The desktop counts every row on from the series of the first row's product (`:13123-13144`), so a row of
+  another product can get a number that exists. The web takes the next number of each row's own product, as the save does.
+- **At once, with the pictures.** The desktop fills the grid and waits for Save, and has a second button for the pictures. The web
+  changes the saved voucher in one step; the pictures move with their tags. Changes still on the screen are saved first.
+- **The list of new and old numbers** opens on the screen, with Print under the print right.
+- **Left out:** stones from last year, tags from stock, and deleting a voucher whose tag is sold (`:13996-14417`). They are tools of
+  the support staff, and the last one loses stock.
+
 ### Main row, Enter order and L Type (WP-M2G, U227)
 
 - **Column order.** The grid's main row follows the desktop's column order (`MSG_CLEAR`, `TR_TAG_OPBL.cs:5060-5230`):
   Item, Tag No, Ctr, Design, Size, HuId, Pcs, Gross, Ls Wt, Net, LCode, Touch%, Fine, Lbr%, LType, LbrRate, LbrAmt,
-  OthAmt, PrCost, MRP, KrCod, and Enter walks it in that order, from the item cell, to a new row's item cell after the
+  OthAmt, PrCost, MRP, Image, KrCod, and Enter walks it in that order, from the item cell, to a new row's item cell after the
   last one. The other columns (OrdNo, Style, Color, BagWt, the karigar weights, Ght%, GhtWt, West%, ItRate, ItAmt, TagCost,
   the margins, MainMrp, Remark) stand at their desktop place when the company's setup shows them. The company's column
   setup (`COL_MAST`, BOOK_NAME `TAG_DETL`) hides a column whose YES_NO is N and renames one by COL_NEW_NAME
   (`:5385-5400`); the Enter order skips a hidden cell (`MSG_EnterCell`, `:5657-5675`), and the Item cell is never hidden.
   A column without a setup row that the installer hides stays in the "more fields" panel and the Full grid; one the
-  company's setup hides is in neither, as on the desktop. Differences: Fine is worked out and takes no cursor; Tag No can
-  be typed, where the desktop's cell is read-only (`:5712`), and a typed number that another tag has is refused with
-  "Duplicate Tag No"; the picture has its own panel, so the Image cell is no stop.
+  company's setup hides is in neither, as on the desktop. Differences: Fine is worked out and takes no cursor; the
+  picture has its own panel beside the Image cell.
 - **L Type.** A new row starts with the company's labour type, `CO_SET.LBR_TYPE`, `G` when it is blank
   (`CommPassAdd`, `:5555`; the item pick, `:8174`), and an item pick sets `P` for a piece-rated item. A row made before
   the company setup arrives takes it when it does. A reopened voucher keeps the type it was saved with, blank included.
 - **Stone grid hand-off.** Enter on GrWt moves the cursor to the first cell of the row's stone grid, and Esc there, or
-  Enter on an empty stone ItCode, returns it to the cell after GrWt (`:8909-8990`, `:4331-4340`, `:11440-11463`). The web
-  does this only for a gross weight other than zero. The desktop also stays on a zero gross for an item that is not
-  piece-rated, and hands over from a zero gross for one that is; the web moves on to the next cell in both cases.
+  Enter on an empty stone ItCode, returns it to the cell after GrWt (`:8909-8990`, `:4331-4340`, `:11440-11463`). A
+  gross of zero keeps the cursor, unless the item is piece-rated (`:8781-8785`).
 - **Labour code (LCode).** A code found in the labour master fills the cell its category names and works the row out
   (`:8993-9062`): 01 LbrRate, 02 Lbr%, 03 LbrAmt, 04 West%, 05 Ght%, 06 type K with LbrRate, 07 Mrp. With a code on the row
   West%, Lbr%, LbrRate, LbrAmt and Mrp take no typing (`MSG_EnterCell`, `:5754-5764`), and, as on the desktop, they
@@ -2708,13 +2708,9 @@ Where the web differs on purpose:
 
 ## Tag Print (WP-FX11)
 
-- **Typed Counter, ItCode and weights (TPR-026).** The desktop lets the operator type over them (`UT_TAG_PRINT.cs:3883-4088`), but
-  the label is copied from the saved tag, so nothing typed is printed or saved. The web keeps the cells closed.
 - **Saved hallmark numbers (TPR-029).** The desktop shows them only for a typed tag; for tags of a voucher or the stock the
   boxes are empty and Save writes the empty boxes over the stored numbers (`:5303-5349`, `:5051-5075`). That loses data, so
   the web shows and keeps them.
-- **Nothing marked (TPR-035).** The desktop prints an empty sheet (`:5133-5169`); the web says so and prints nothing. Lable
-  Skip alone still prints its blank labels.
 - **A label file of the shop's own (TPR-039).** The desktop prints any `.rpt` of its Report folder. The web has the layouts of the
   four standard files; another name prints as BarPrint10, and the screen says it.
 
@@ -2752,16 +2748,12 @@ The function ledgers in `docs/parity/functions` name each row. Everything not li
 - **Saved date and the lock date (AIS-055, ART-027, ORC-039, TCN-048).** The desktop compares the lock date with the date on
   the screen only, so a voucher of a closed period can be opened, dated past the lock and saved. The web tests the
   saved date too and refuses, on every voucher (`web/apps/api/src/modules/finance/lifecycle.ts`).
-- **Employee not in the master (AIS-059, TCN-053).** The desktop saves any text; the web refuses a code that
-  `EMP_MAST` does not have.
 - **A voucher saved with every row taken off (AIS-063, ART-037, TCN-056).** Both delete it. The web writes `DELETE_DATA` as its
   Delete button does, where the desktop's save logs nothing, and an Approval Rtn emptied this way opens its issue lines
   again, where the desktop leaves them marked returned. It needs the edit right only, as on the desktop.
-- **Ght% (AIS-017, TCN-031).** Typed on the desktop, read by no formula and saved in no column. Approval does not draw it;
-  Tag Cancel shows it read-only.
 - **Rows the desktop drops or empties without a word.** A weight without an item (AIS-061) is saved by the desktop under a
-  blank item; the web names the row and saves nothing. A stone without an item (AIS-068, `TR_APR_ISU.cs:2990`) and a tag
-  line without pieces, weight or amount (TCN-055) are left out by the desktop; the web refuses the save.
+  blank item; the web names the row and saves nothing. A stone without an item (AIS-068, `TR_APR_ISU.cs:2990`) is
+  left out by the desktop; the web refuses the save.
 - **A tag two users take (AIS-064, TCN-057).** The desktop saves both, so one tag goes out twice. The web refuses the second.
 - **Approval links.** The web clears `BAR_DETL.APR_ISU` of a tag taken off an issue (AIS-072) and opens the issue line of a
   line taken off a return (ART-035); the desktop leaves both flags as they were. An issue line that came back or was
@@ -2771,8 +2763,6 @@ The function ledgers in `docs/parity/functions` name each row. Everything not li
   (`TR_APR_ISU.cs:6101-6103`, `:6664-6670`). One case stays refused: a row may not leave the return when its piece would then
   be neither in stock nor on an open issue line. The desktop takes it out of stock and no list shows it again
   (`web/apps/api/src/modules/tour/approvalReturnLinks.ts`).
-- **Net amount of an imported return line (ART-010).** The desktop shows the Mrp as NetAmt until the cursor enters the row
-  (`TR_APR_ISU.cs:7750-7753`) and then works it; the web shows the net amount the issue saved.
 - **Order Cancel amounts (ORC-020).** AdjAmt has no bound on either side. The web refuses an AdjAmt above the open advance only
   when another voucher used the advance after the screen showed it, so two operators do not pay one advance back twice.
 - **Order Cancel tags.** A voucher of tags alone also gets its `TEMP_BOOK_DATA` row (ORC-043); the desktop writes none, and its
@@ -2780,7 +2770,9 @@ The function ledgers in `docs/parity/functions` name each row. Everything not li
   first (ORC-029), Ctrl+D also works in the order grid (ORC-026), and an edited voucher keeps the order line of each tag
   (ORC-053). The desktop overwrites the rows or the link, and the tag stays blocked.
 - **`RE_TRFR` (ORC-046, TCN-059).** The web tables have no such column; only the branch transfer reads it, which Lite does not have.
-- **Hidden number on Tag Cancel (TCN-013).** Hidden number, user and time of an opened voucher are shown without the double click.
+- **A lot chosen on a tag's row of Stock Adjust (STA-020).** The desktop puts the item and weights of the lot over those of the
+  tag (`TR_TAG_CAN.cs:4113-4137`), so the tag's own item stays in stock and another goes short. The web keeps the tag's and
+  adds the lot number.
 
 ## Order Cancel: typed cells (WP-W3)
 
@@ -2849,3 +2841,12 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
   bill total on tax row 1 only (`Ac_Tax.cs:122` against `:124`, `:126`). One bill then has two totals, and the GSTR 2 grid,
   which groups by the total (`RP_GST.cs:2642`), has two lines for it. The July 2025 build and real data hold the bill's total on
   both rows, and so does the web (`purchasePosting.ts`).
+
+## Whole working days on both apps (practical test P3)
+
+- **A sale on a date without a Daily Rate (B282).** The desktop takes the rate of the bill date, else the rates its session
+  still holds: today's from login (`MS_OPNCOMP.cs:1373-1392`), those of a date typed in the main window
+  (`MDI_FORM.cs:14126-14133`) or the last Daily Rate saved (`MS_RATE.cs:2001-2006`). The web takes the bill date's, else
+  today's (`saleItemPick.ts`). It does not price a bill with what happens to be left over from other work in the session.
+- **Sales Return, a returned row that is removed (U320).** The desktop says "Please Save This Voucher Then Effect...." and
+  corrects the totals only once the cursor has gone through a remaining row. The web corrects them at once.

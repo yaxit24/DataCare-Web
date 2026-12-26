@@ -633,6 +633,19 @@ type Cookie = string;
       ]);
     });
 
+    it('G301: takes a photo of up to 4 MB, as every photo box', async () => {
+      const send = (bytes: number) =>
+        request(adminCookie, 'POST', '/masters/party-master/100201/photo', {
+          dataUrl: `data:image/jpeg;base64,${Buffer.alloc(bytes, 1).toString('base64')}`,
+        });
+      const taken = await send(4 * 1024 * 1024);
+      expect(taken.statusCode, taken.body).toBe(200);
+      const over = await send(4 * 1024 * 1024 + 3);
+      expect(over.statusCode).toBe(400);
+      expect(over.json().message).toBe('the photo must be at most 4 MB');
+      await request(adminCookie, 'POST', '/masters/party-master/100201/photo/delete');
+    });
+
     it('keeps, shows and deletes the photo', async () => {
       const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]).toString('base64')}`;
       let response = await request(adminCookie, 'POST', '/masters/party-master/100201/photo', {

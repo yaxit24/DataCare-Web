@@ -52,8 +52,7 @@ const sideOf = (first: Side, index: number): Side => (index === 0 ? first : oppo
  * Contra Entry (TR_CONTRA): a grid of accounts. Row 1 is the main account, DR by default; every later row takes the
  * other side and its side cell is read-only (TR_CONTRA.cs:1530-1545, :1630). The CrAmt cell of a DR row and the DrAmt
  * cell of a CR row are read-only (:1643-1661). The totals row sums both columns as "0.00" (:1516); the server refuses
- * unequal totals with the desktop message (:2694), and says nothing before; the chip under the grid, a web aid, shows
- * only while an amount exists (U217). Time and Day are read-only boxes the cursor never visits (:1126-1143; U212).
+ * unequal totals with the desktop message (:2694), and the screen says nothing before. Time and Day are read-only boxes the cursor never visits (:1126-1143; U212).
  * Keys: Enter in the date enters grid row 1, column 1 (:3247-3281) and Enter there goes on to AcCode (:2032-2075; U212),
  * Enter in the amount of the last row adds a row (:2055), Ctrl+D blanks a row after asking (:1814), Esc closes an
  * untouched screen or goes to the employee box (:2978), F1 in the voucher number box lists the book (:3135), < and >
@@ -69,7 +68,7 @@ export default function ContraPage() {
   const router = useRouter();
   const [coBook, setCoBook] = useState('');
   const [firstSide, setFirstSide] = useState<Side>('DR');
-  const [rows, setRows] = useState<Row[]>([blankRow(), blankRow()]);
+  const [rows, setRows] = useState<Row[]>([blankRow()]);
   const [vchDate, setVchDate] = useState(todayLocal());
   const { time, restart: restartClock, show: showClock } = useContraClock('/contra/clock');
   const [empCode, setEmpCode] = useState('');
@@ -94,6 +93,11 @@ export default function ContraPage() {
   // replaces a typed number or an open voucher's (lib/voucherNoBox).
   const numberBox = useVoucherNoBox(vchNoRef);
   const voucherLookup = numberBox.value;
+  // The box is read-only until a double click (tVchNo_DoubleClick, TR_CONTRA.cs:3204-3206) and again once the form clears
+  // (:2371) or a voucher is shown. Its keys (F1, Up, Down, Enter) work either way.
+  const [numberOpen, setNumberOpen] = useState(false);
+  // mDay is written when the form clears and when a voucher is shown, not when another date is typed (:2369, :2448).
+  const [dayDate, setDayDate] = useState(() => vchDate);
   // U242: the number the next save takes, which CLEAR_DATA writes into Voucher No as its value and focuses
   // (TR_CONTRA.cs:2396-2404, :2417). Blank until the first answer; while a voucher is open the box holds that voucher.
   const [nextNo, setNextNo, rereadNextNo] = useNextVoucherNo(
@@ -129,7 +133,6 @@ export default function ContraPage() {
       rows.reduce((sum, r, i) => (sideOf(firstSide, i) === side ? sum + cell(r.amount) : sum), 0),
       2,
     );
-  const equal = total('DR') === total('CR') && total('DR') > 0;
   const setRow = (i: number, patch: Partial<Row>) => {
     setTouched(true);
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -162,10 +165,12 @@ export default function ContraPage() {
     setBlankForm((n) => n + 1);
     setVersion('');
     setFirstSide('DR');
-    setRows([blankRow(), blankRow()]);
+    setRows([blankRow()]); // Rows = 2, the heading and row 1 (:1417, :1467)
     setEmpCode('');
     setEmpName('');
     setVchDate(todayLocal());
+    setDayDate(todayLocal());
+    setNumberOpen(false);
     restartClock();
     setTouched(false);
     setActiveRow(0);
@@ -209,7 +214,11 @@ export default function ContraPage() {
       );
       setEmpCode(String(d.empCode ?? ''));
       setEmpName('');
-      setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
+      const savedDate = toIsoDate(d.vchDate ?? todayLocal());
+      setVchDate(savedDate);
+      setDayDate(savedDate);
+      setNumberOpen(false);
+      setActiveRow(0);
       // The box shows the clock the voucher was saved with (:2447-2449), and the label reads the balance before it.
       showClock(String(d.vchTime ?? ''));
       setTouched(false);
@@ -390,6 +399,10 @@ export default function ContraPage() {
                 ref={vchNoRef}
                 aria-label="Voucher No"
                 value={voucherLookup}
+                // The form opens with the cursor here although the box is locked (TR_CONTRA.cs:2417).
+                data-initial-focus
+                readOnly={!numberOpen}
+                onDoubleClick={() => setNumberOpen(true)}
                 onChange={(e) => numberBox.type(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
                 placeholder={nextNo || '00001'}
@@ -420,7 +433,7 @@ export default function ContraPage() {
                 onAdvance={() => focusLabel('Dr/Cr row 1')}
               />
             </div>
-            <ContraClockBoxes time={time} date={vchDate} />
+            <ContraClockBoxes time={time} date={dayDate} />
             <div className="field" style={{ flex: 2 }}>
               <label>Employee</label>
               <LookupPicker
@@ -601,13 +614,6 @@ export default function ContraPage() {
                 </td>
                 <td></td>
               </tr>
-              <tr>
-                <td colSpan={5} style={{ textAlign: 'right' }}>
-                  Dr {total('DR').toLocaleString('en-IN')} · Cr{' '}
-                  {total('CR').toLocaleString('en-IN')}
-                </td>
-                <td colSpan={3}></td>
-              </tr>
             </tfoot>
           </table>
           <ActionBar
@@ -617,11 +623,6 @@ export default function ContraPage() {
                 <button type="button" className="ghost" onClick={addRow}>
                   + Add line
                 </button>
-                {(total('DR') !== 0 || total('CR') !== 0) && (
-                  <span className={equal ? 'muted' : 'msg err'} style={{ margin: 0 }}>
-                    {equal ? 'Balanced ✓' : 'Dr must equal Cr'}
-                  </span>
-                )}
               </>
             }
             busy={busy}

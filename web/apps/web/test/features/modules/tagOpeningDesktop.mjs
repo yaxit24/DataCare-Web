@@ -337,7 +337,10 @@ export function tagOpeningDesktopCases(h) {
           await lotBox.fill('QL32');
           await lotBox.press('Enter');
           await holds(page, 'Stock Item Code', GOLD);
-          await page.getByText('Pcs 10 · Gross 100.000 · Net 98.000').waitFor();
+          // The boxes of the stock item (TR_TAG_OPBL.cs:10124-10132).
+          await holds(page, 'Stock Item Pcs', '10');
+          await holds(page, 'Stock Item GrWt', '100.000');
+          await holds(page, 'Stock Item NetWt', '98.000');
           await until(page, 'Item code row 1');
           await fillTag(page, 1, { gross: '10.5', net: '10', touch: '91.6' });
           ({ vchNo } = await saved(page));
@@ -352,7 +355,7 @@ export function tagOpeningDesktopCases(h) {
           assert.deepEqual(out, [{ sg: '-', lot: 'QL32', pcs: 1, gwt: 10.5, nwt: 10 }]);
           await reopen(page, vchNo, { tagGen: true });
           assert.equal(await lotBox.inputValue(), 'QL32');
-          assert.equal(await page.getByText(/· Pcs /).count(), 0, 'the name only after a reopen');
+          await holds(page, 'Stock Item Pcs', ''); // the name only after a reopen
           await lotBox.fill('NOSUCH');
           await lotBox.press('Enter');
           await page.getByRole('dialog', { name: 'Lot help' }).waitFor();

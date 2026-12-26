@@ -304,3 +304,30 @@ export const withStoneHistory = (row: SubDetailRow): SubDetailRow => ({
   oldKrWt: row.karigarWt ?? '',
   oldGrWt: row.grossWt ?? '',
 });
+
+/**
+ * A stone item entered in the ItCode cell (TR_TAG_OPBL.cs:4331-4361): its type and a Con% of 0; on a tag row not yet saved
+ * also its other rate, as the NetAmt for rate type F and else as the Rate with an empty P/W taking the rate type (U306).
+ */
+export function tagStoneItem(
+  stone: SubDetailRow,
+  item: { code: string; [field: string]: unknown },
+  newTag: boolean,
+): SubDetailRow {
+  const fixed = (value: unknown, decimals: number) => (Number(value) || 0).toFixed(decimals);
+  const next: SubDetailRow = {
+    ...stone,
+    itCode: String(item.code ?? ''),
+    itType: String(item.IT_TYPE ?? ''),
+  };
+  if (!Number(next.conPct)) next.conPct = fixed(item.CON_PRC, 3);
+  if (!newTag) return next;
+  const type = String(item.OTH_RATE_TYPE ?? '').trim();
+  if (type === 'F') {
+    if (!Number(next.netAmount)) next.netAmount = fixed(item.OTH_RATE, 2);
+  } else {
+    if (!Number(next.rate)) next.rate = fixed(item.OTH_RATE, 2);
+    if (type && !next.rateType) next.rateType = type;
+  }
+  return next;
+}
