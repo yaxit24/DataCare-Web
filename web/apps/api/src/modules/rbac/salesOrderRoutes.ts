@@ -7,6 +7,7 @@ export const SALES_ORDER_ROUTES = [
   'PUT /sales-orders/:vchNo',
   'GET /sales-orders/:vchNo/image',
   'POST /sales-orders/:vchNo/image',
+  'POST /sales-orders/:vchNo/design-issue', // SOR-073: TR_SALE_ORD.cs:7297-7303
   'DELETE /sales-orders/:vchNo/image',
   'POST /sales-orders',
   'GET /sales-orders',

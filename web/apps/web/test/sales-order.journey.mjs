@@ -1,3 +1,4 @@
+import { fillVoucherNo } from './features/modules/voucherBox.mjs';
 import assert from 'node:assert/strict';
 
 /** sql(query,...values) is the runner's owner fixture helper with tenant bound as$1. */
@@ -76,7 +77,7 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     return { body, submitted: response.request().postDataJSON() };
   };
   const load = async (no) => {
-    await page.getByLabel('Order number', { exact: true }).fill(no);
+    await fillVoucherNo(page, no, 'Order number');
     const [response] = await Promise.all([
       responseFor('GET', `/sales-orders/${no}`),
       page.getByRole('button', { name: 'Load order', exact: true }).click(),
@@ -132,7 +133,6 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     // U222: Touch is in the line's specifications, not the Lite grid.
     await specs().getByLabel('Touch item 1', { exact: true }).fill('91.6');
     await specs().getByLabel('Ghat Wt', { exact: true }).fill('0.1');
-    await specs().getByLabel('HUID', { exact: true }).fill('SA0123');
     assert.equal(
       await page.getByLabel('Labour amount item 1', { exact: true }).inputValue(),
       '117',
@@ -249,7 +249,7 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     );
     await details();
     await page.getByLabel('Other amount item 1', { exact: true }).fill('10');
-    await specs().getByLabel('HUID', { exact: true }).focus();
+    await specs().getByLabel('Wastage %', { exact: true }).focus();
     // The new total gives the labour its rate, 77.37 / 3 = 25.79 (TR_SALE_ORD.cs:6886-6967), and that rate gives whole
     // rupees at the next cell, 77 (:6822-6878), with the rate 77 / 3 = 25.67. The metal amount stays 100.
     await page.waitForFunction(
@@ -268,7 +268,7 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     assert.equal(Number(adjusted.lines[0].lineNetAmount), 187);
     await details();
     await checkpoint?.('sales-order-imported-manual', page);
-    await page.getByLabel('Order number', { exact: true }).fill('99999');
+    await fillVoucherNo(page, '99999', 'Order number');
     const [missing] = await Promise.all([
       responseFor('GET', '/sales-orders/99999'),
       page.getByRole('button', { name: 'Load order', exact: true }).click(),

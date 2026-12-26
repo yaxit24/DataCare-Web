@@ -598,6 +598,19 @@ button.danger {
   height: max(110px, calc(100vh - 658px));
   max-height: max(110px, calc(100vh - 658px));
 }
+/* The Sales Order's eleven totals rows (TR_SALE_ORD MSG2_TOTAL) fit under the item grid at 1366x768. */
+.desk-form .order-totals th,
+.desk-form .order-totals td {
+  padding: 0 4px;
+  height: 21px;
+  line-height: 1.2;
+}
+.desk-form .order-totals input,
+.desk-form .order-totals select {
+  padding-top: 0;
+  padding-bottom: 0;
+  height: 20px;
+}
 /* The saved-voucher list opens from the action bar over the form, as the desktop's F1 list window opens over it. */
 .desk-form .panel.voucher-list {
   position: fixed;
