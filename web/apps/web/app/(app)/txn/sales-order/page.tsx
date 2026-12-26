@@ -62,6 +62,7 @@ import { VoucherHelp } from '../../../../components/VoucherHelp';
 import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { VoucherList } from '../../../../components/VoucherList';
 import { UserRequestDialog } from '../../../../components/UserRequestDialog';
+import { useNumberAfterSave } from '../../../../lib/useNumberAfterSave';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { round, type SalesOrderDesignOption } from '@datacare/core';
@@ -774,6 +775,7 @@ export default function SalesOrderPage() {
   const refNoRef = useRef<HTMLInputElement>(null);
   const customerWrap = useRef<HTMLDivElement>(null);
   const numberRef = useRef<HTMLInputElement>(null);
+  const backToNumber = useNumberAfterSave(numberRef, busy || !!printMenu);
   const [allKey, setAllKey] = useState(0);
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_ORD_DATA',
@@ -897,6 +899,7 @@ export default function SalesOrderPage() {
         kind: 'ok',
         text: `Sales order #${result.vchNo} ${selected ? 'updated' : 'saved'} — total ₹${Number(result.total).toLocaleString('en-IN')}`,
       });
+      backToNumber();
       printSaved(String(result.vchNo).padStart(5, '0'));
       await load();
     } catch (error) {

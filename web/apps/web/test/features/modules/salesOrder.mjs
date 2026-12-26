@@ -1,4 +1,4 @@
-import { closePrintMenu, printMenu } from './printMenu.mjs';
+import { closePrintMenu, cursorInNumber, printMenu } from './printMenu.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { newRow, removeRow, linkedPurchaseCell } from './gridRows.mjs';
 import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
@@ -3380,6 +3380,7 @@ export const salesOrder = {
         ]);
         await print.getByText(vchNo, { exact: false }).first().waitFor();
         await print.close();
+        await cursorInNumber(page); // CLEAR_DATA, :8521
         const [row] = await ctx.rows(
           `SELECT "ITM_PCS"::float pcs,"ITM_RATE"::float rate,"ITM_AMT"::float metal,"LBR_AMT"::float labour,"TOT_AMT"::float total,
                   "TAX_PRC"::float tax,"NET_AMT"::float net FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,

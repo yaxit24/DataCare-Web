@@ -47,6 +47,7 @@ import {
   saleRowsWithTag,
   saleTagOpensRow,
 } from '../../../../lib/saleLiteMrp';
+import { useNumberAfterSave } from '../../../../lib/useNumberAfterSave';
 import { isMissingVoucher, useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import {
   derivedNetWt,
@@ -289,6 +290,7 @@ export default function SalesEntryPage() {
   const creditParty = useRef('WALKIN');
   const partyFieldRef = useRef<HTMLDivElement>(null);
   const voucherNoRef = useRef<HTMLInputElement>(null);
+  const backToNumber = useNumberAfterSave(voucherNoRef, busy || !!billPrint.menu);
   const customerNameRef = useRef<HTMLInputElement>(null);
   const handleItemGridKey = useGridKeyboard({
     rowCount: lines.length,
@@ -937,6 +939,7 @@ export default function SalesEntryPage() {
         window.alert(`Current Voucher No has been changd New Voucher No is '${savedNo}'`);
       if (fromReport.current) return router.back();
       setResult(saved);
+      backToNumber();
       billPrint.printSaved(savedNo);
     } catch (e) {
       const message =

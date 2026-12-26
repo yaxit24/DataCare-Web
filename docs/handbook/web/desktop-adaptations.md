@@ -2334,9 +2334,11 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   removes one after "This Row Record will Removed permantley ?" (`TR_SALE.cs:11825-11832`, `TR_PURC.cs:6398-6403`,
   `TR_CASH.cs:2104-2126`), and the company's column setup alone decides which columns show. The earlier web additions, the
   row's × button, "+ Add line" and "All columns", are gone; they stay on the menus outside Lite. A value of a column that
-  is not shown comes back unchanged on an edit.
+  is not shown comes back unchanged on an edit. On Sales the desktop
+  empties the hidden cells of a row only when Enter walks over them; the web does so for a new row, and a row of the
+  reopened bill keeps them.
 - **The Print Menu after a save takes the cursor (U350).** MS_PRINT is a modal window (`ShowDialog`). The web's menu is a
-  panel over the form that keeps the cursor and gives it back to the form when it closes. The document opens in a browser
+  panel over the form that keeps the cursor and gives it back to the form when it closes; after a save that is the voucher number box (`TR_SALE.cs:14069`). The document opens in a browser
   window, which the browser allows only from the operator's own key or click: that is Print in the menu.
 - **Item grid scrolls in its own box (WP-S5, U02).** The desktop's item grid is a fixed control inside a 1366x768 form
   (`TR_SALE.cs`, `TR_PURC.cs`, `TR_SALE_ORD.cs`, `TR_KR_ISU.cs`, `TR_SALE_RTN.cs`, `TR_TAG_OPBL.cs`, `TR_APR_ISU.cs`) and
@@ -2359,14 +2361,11 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   already behind toggles (Sales "Settlement and invoice fields" and "Posting accounts and flags", Purchase "More header
   fields") stay behind them; no desktop field was dropped. Purchase's settlement hint text
   ("blank = full on credit") is not drawn in this layout. Sales (Win(2) round 4, U02): the web-only "Saved — Voucher #"
-  note with its document buttons and the saved bill's print (the desktop opens the print window over the form after the
-  save, BtnPrint_Click, `TR_SALE.cs:16263-16264`) open together in one panel over the form above the action bar, with a
-  Close button, instead of below the form; the old metal exchange (`MSG_OLD` 710x73) draws its caption, Add button and
-  "No exchange" note on one line and its grid only once it has a row, so the form also fits before a book is chosen and on
-  an estimate book (cases `voucher-shell.chrome.fits-1366x768.sales-no-book`, `.sales-after-save`). Wh Sales, Rate Cut and Wh
-  Quotation (Win(2) round 5, U281) open the saved voucher's print (`TR_WH_SALE.cs:13427`, `:13438-13439` of the NextDm
-  build) in the same panel over the form (`web/apps/web/components/SavedOverForm.tsx`), with Close; Cancel or opening a voucher closes
-  it (cases `voucher-shell.chrome.fits-1366x768.wholesale-after-save`, `wholesale-sale.u281.print-over-form-closes`).
+  note with its document buttons opens in one panel over the form above the action bar, with a Close button, instead of
+  below the form; the print is the Print Menu's (`BtnPrint_Click`, `TR_SALE.cs:16263-16264`); the old metal exchange
+  (`MSG_OLD` 710x73) draws its caption, Add button and "No exchange" note on one line and its grid only once it has a row, so
+  the form also fits before a book is chosen and on an estimate book (cases
+  `voucher-shell.chrome.fits-1366x768.sales-no-book`, `.sales-after-save`).
 - **Year Create "Create Year" and Print on the shared bar (WP-S5, U04).** The desktop bar is Print, Save, Cancel, Delete, Exit
   (`MS_YEAR.cs:592-657`). The web's Save is captioned "Create Year" and sits in the shared bar with Print, Cancel and Exit
   (Alt+P/S/C/X); Delete is not offered (see "Year Create Delete"). Company has New and Edit as lead buttons of the same bar;

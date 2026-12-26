@@ -38,6 +38,56 @@ const rowsOf = (ctx, book, vchNo) =>
 
 export const desktopFormCases = [
   C(
+    'form.grid-order-and-it-desc',
+    'T17',
+    'read-only',
+    'U318, TR_CASH.cs:1745-1798 (the columns), :2222-2326 and :3699-3797 (Enter): AcCode, the It Desc box under the grid, in a bank book Bank Name, Chq Ac Name, Chq No and Clearing Dt, then Amount, Charges and Kasar, and the next AcCode; Remark shows what It Desc holds and takes no Enter',
+    async (ctx) => {
+      const { page } = await small(ctx);
+      const seen = {};
+      for (const [path, bank] of [
+        ['/txn/receipt', false],
+        ['/txn/payment?mode=BANK', true],
+      ]) {
+        await openForm(page, path);
+        const heads = await page.locator('table.grid').first().locator('thead th').allInnerTexts();
+        await pickParty(page, PARTIES.local.code);
+        const at = () =>
+          page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+        await box(page, 'Line 1 party').focus();
+        const stops = [await at()];
+        while (!stops.at(-1).startsWith('Line 2') && stops.length < 14) {
+          if (stops.at(-1) === 'Row it desc') await page.keyboard.type('note');
+          if (stops.at(-1) === 'Line 1 amount') await page.keyboard.type('10');
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(150);
+          stops.push(await at());
+        }
+        assert.equal(await box(page, 'Line 1 remark').inputValue(), 'NOTE');
+        await ctx.shot(page, `cash-bank-order-${bank ? 'bank' : 'cash'}`);
+        const text = (...names) => names.filter(Boolean);
+        assert.deepEqual(
+          heads.map((head) => head.trim()).filter((head) => head && head !== 'Sr'),
+          text(
+            ...['AcCode', 'Ac Name', bank && 'Chq No', bank && 'Clearing Dt', 'Amount'],
+            ...[bank && 'Charges', 'Kasar', 'Remark'],
+          ),
+        );
+        assert.deepEqual(
+          stops,
+          text(
+            ...['Line 1 party', 'Row it desc', bank && 'Row bank name', bank && 'Row chq ac name'],
+            ...[bank && 'Line 1 chq no', bank && 'Line 1 clearing date', 'Line 1 amount'],
+            ...[bank && 'Line 1 charges', 'Line 1 kasar', 'Line 2 party'],
+          ),
+        );
+        seen[path] = stops;
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      }
+      return { observation: JSON.stringify(seen), expected: 'the order of TR_CASH' };
+    },
+  ),
+  C(
     'form.grid-is-the-entry',
     'T01',
     'read-only',
@@ -160,7 +210,9 @@ export const desktopFormCases = [
       ]) {
         await openForm(page, path);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
-        await page.getByText('Please Insert Party and Amount and try.....', { exact: true }).waitFor();
+        await page
+          .getByText('Please Insert Party and Amount and try.....', { exact: true })
+          .waitFor();
         await pickParty(page, PARTIES.local.code);
         await box(page, 'Line 1 amount').fill('64');
         const vchNo = await savedNo(await save(page, 'Save'));
@@ -168,7 +220,9 @@ export const desktopFormCases = [
         // A row whose account was cleared and whose amount stands is not empty.
         await box(page, 'Line 1 party').fill('');
         await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).click();
-        await page.getByText('Please Insert Party In Row 1 and try.....', { exact: true }).waitFor();
+        await page
+          .getByText('Please Insert Party In Row 1 and try.....', { exact: true })
+          .waitFor();
         assert.equal((await rowsOf(ctx, book, vchNo)).length, 1);
         await box(page, 'Line 1 amount').fill('');
         const response = await save(page, `Update #${vchNo}`);

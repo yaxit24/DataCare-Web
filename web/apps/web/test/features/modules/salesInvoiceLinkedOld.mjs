@@ -1,5 +1,6 @@
 import { linkedPurchaseCell } from './gridRows.mjs';
 import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
+import { withTagProduct } from './purchaseLineTag.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
@@ -152,6 +153,57 @@ export function salesInvoiceLinkedOldCases(h) {
   };
 
   return [
+    C(
+      'linked-old.tag-in-the-purchase-window',
+      'T06',
+      'mutation',
+      'PUR-293, TR_PURC.cs:13498-13530: the Old Gold window is the Purchase form, so Esc from its item row opens the tag grid; the tag of a gold line is saved with the linked purchase and comes back on it',
+      async (ctx) =>
+        withUrdBook(ctx, () =>
+          withTagProduct(ctx, ITEMS.gold.code, async () => {
+            const page = await newSale(ctx, undefined, PARTIES.local.code);
+            await page.setViewportSize({ width: 1366, height: 768 });
+            await openOldGold(page);
+            await enterOldGold(page);
+            await purchaseCell(page, 'rate').press('Escape');
+            const tag = (label) => dialog(page).getByLabel(`Tag ${label} row 1`, { exact: true });
+            await tag('ItCode').fill(ITEMS.gold.code);
+            await tag('ItCode').press('Escape'); // closes the item list
+            await tag('TagNo').focus();
+            for (let i = 0; i < 100 && (await tag('TagNo').inputValue()) === ''; i++)
+              await page.waitForTimeout(100);
+            const tagNo = await tag('TagNo').inputValue();
+            assert.notEqual(tagNo, '', 'NewTagNo numbers the tag');
+            await tag('GrWt').fill('2.1');
+            await tag('NetWt').fill('2');
+            await ctx.shot(page, 'linked-old-tag');
+            await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+            const saved = await h.save(page);
+            assert.equal(saved.status(), 201, await saved.text());
+            await answerOldPurchasePrint(page);
+            const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+            const [purchase] = await linkedPurchases(ctx, vchNo);
+            const tags = await ctx.rows(
+              `SELECT btrim("TAG_NO"::text) tag,"ITM_GWT"::float gross,"ITM_NWT"::float net FROM "BAR_DETL"
+                WHERE tenant_id=$1 AND "CO_BOOK"='${URD}' AND "VCH_NO"=$2`,
+              purchase.VCH_NO,
+            );
+            assert.deepEqual(tags, [{ tag: tagNo, gross: 2.1, net: 2 }]);
+            await h.loadVoucher(page, vchNo);
+            await openOldGold(page);
+            await purchaseCell(page, 'rate').press('Escape');
+            await dialog(page).locator('[aria-label^="Tag ItCode row"]:focus').waitFor();
+            assert.equal(await tag('TagNo').inputValue(), tagNo);
+            return {
+              observation: `tag ${tagNo} of purchase ${URD}/${purchase.VCH_NO}, read back in the window`,
+              expected: { gross: 2.1, net: 2 },
+              database: { tags },
+              downstream: { sale: vchNo },
+            };
+          }),
+        ),
+    ),
+
     C(
       'linked-old.non-t-book-keeps-exchange-grid',
       'T01',

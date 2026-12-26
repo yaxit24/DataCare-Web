@@ -425,6 +425,14 @@ export function salesProofCases(h) {
           await stone(page, 1, { ItCode: STONE, Pcs: '1', Weight: '0.5', Rate: '1000' });
           await newRow(page);
           assert.equal(await box(page, 'Tag line 2').count(), 1);
+          // U316: the empty last row, whose Pcs is 1 already, is not in the total (MSG_TOT_FILL, TR_SALE.cs:9007-9057).
+          assert.equal(await box(page, 'Pcs line 2').inputValue(), '1');
+          const totals = page.getByTestId('sales-items-total').locator('td');
+          const pieces = async () =>
+            (await totals.allInnerTexts())
+              .map((text) => text.trim())
+              .find((text) => /^\d+$/.test(text));
+          assert.equal(await pieces(), '1');
           await h.fillLine(page, 1, {
             ...{ item: ITEMS.gold.code, pcs: '1', gross: '5', net: '5', rate: '6000' },
           });
@@ -443,6 +451,7 @@ export function salesProofCases(h) {
           await box(page, 'Pcs line 1').press('Control+d');
           await becomes(page, () => value(page, 'Net Amt line 1'), '30500');
           assert.deepEqual(seen, ['This Row Record will Removed permantley ?']);
+          assert.equal(await pieces(), '1', 'the row that is left');
           const vchNo = await saved(page);
           const lines = await ctx.rows(
             `SELECT btrim("IT_CODE") it,"ITM_RATE"::float rate,"NET_AMT"::float net FROM "SL_DETL" WHERE tenant_id=$1 AND ${book} AND "VCH_NO"=$2`,

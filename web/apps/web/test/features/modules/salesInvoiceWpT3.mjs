@@ -1,4 +1,4 @@
-import { printMenu, printedFromMenu } from './printMenu.mjs';
+import { cursorInNumber, printMenu, printedFromMenu } from './printMenu.mjs';
 import { newRow, withoutSaleColumns } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -436,6 +436,7 @@ export function salesInvoiceWpT3Cases(h) {
           true,
         );
         assert.match((await printedFromMenu(page)).url, new RegExp(`/api/sales/${vchNo}/print\\?`));
+        await cursorInNumber(page); // CLEAR_DATA, :14069
         const next = String(Number(vchNo) + 1).padStart(5, '0');
         await page.waitForFunction(
           (want) =>

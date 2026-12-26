@@ -1351,7 +1351,9 @@ export const cashBank = {
           assert.equal(await page.getByLabel('Line 1 amount', { exact: true }).inputValue(), '');
           assert.equal(await page.getByLabel('Line 2 amount', { exact: true }).count(), 0);
           await page.getByRole('button', { name: 'Save', exact: true }).click();
-          await page.getByText('Please Insert Party and Amount and try.....', { exact: true }).waitFor();
+          await page
+            .getByText('Please Insert Party and Amount and try.....', { exact: true })
+            .waitFor();
           return {
             observation: `voucher ${vchNo} edited: ${JSON.stringify(rows)}`,
             expected: 'two rows 650 + 125, interstate line reversed',

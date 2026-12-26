@@ -20,6 +20,12 @@ export async function closePrintMenu(page, saved) {
   await menu.waitFor({ state: 'detached' });
 }
 
+/** The cursor is in the number box again after the menu (CLEAR_DATA: TR_SALE.cs:14069, TR_SALE_ORD.cs:8521). */
+export const cursorInNumber = (page) =>
+  page.waitForFunction(() => document.activeElement?.hasAttribute('data-initial-focus'), null, {
+    timeout: 5000,
+  });
+
 /** The menu's Print, for the report a form shows in the page. */
 export async function printFromMenu(page) {
   const menu = printMenu(page);
