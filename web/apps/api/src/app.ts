@@ -284,14 +284,18 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     const s = state.session;
     if (mutation && s && !route.startsWith('/audit')) {
       // Outside the request's idempotent command: the audit row must not claim (or complete) its receipt.
+      // Outside the company's write lock too: a restore or a reset that is still running holds it, and its own request
+      // (answered "running") would lose its row. The trail is no part of the company's data.
       const result = await outsideCommand(() =>
-        logAudit(prisma, s.tenantId, {
-          loginName: s.sub,
-          coCode: s.coCode,
-          action: method,
-          path: route,
-          status: reply.statusCode,
-        }),
+        runWithCompanyWriteScope(undefined, () =>
+          logAudit(prisma, s.tenantId, {
+            loginName: s.sub,
+            coCode: s.coCode,
+            action: method,
+            path: route,
+            status: reply.statusCode,
+          }),
+        ),
       );
       if (!result.logged) {
         metrics.recordAuditWriteFailure();
