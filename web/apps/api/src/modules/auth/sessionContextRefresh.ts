@@ -52,6 +52,9 @@ interface RefreshSessionRow {
   expiresAt: string;
   revokedAt: string | null;
   refreshJtiHash: string;
+  previousRefreshJtiHash: string | null;
+  refreshAttemptHash: string | null;
+  refreshRotatedAt: string | null;
   lastContextSelectionId: unknown;
   lastContextRequestSha256: unknown;
   lastContextFromEpoch: unknown;
@@ -75,6 +78,9 @@ export interface RefreshContextDependencies {
   clock?: () => Date;
   newRefreshJti?: () => string;
 }
+
+/** How long after an exchange the page that asked for it may ask again. */
+export const REFRESH_RETRY_SECONDS = 60;
 
 const hashJti = (value: string): string => createHash('sha256').update(value).digest('hex');
 const hashEquals = (stored: string, presented: string): boolean =>
@@ -146,6 +152,38 @@ async function sampleTimeTx(tx: Tx, expiresAt: string, clock?: () => Date) {
 }
 
 /**
+ * The answer to a refresh can be lost (the line drops, the page reloads): the browser then still holds the exchanged
+ * token. The page numbers each exchange and sends the same number when it asks again; the number is never in a cookie
+ * or a token. Only the exchanged token WITH that number, within a minute, is such a retry. The retry gives a new token
+ * and drops the one that got lost, and the minute runs from the first exchange. Every other use of an exchanged token
+ * is a reuse, as before, and ends the session.
+ */
+async function isLostAnswerRetryTx(
+  tx: Tx,
+  row: RefreshSessionRow,
+  jti: string,
+  attempt: string | null,
+  now: string,
+): Promise<boolean> {
+  if (
+    attempt === null ||
+    row.previousRefreshJtiHash === null ||
+    row.refreshAttemptHash === null ||
+    row.refreshRotatedAt === null ||
+    !hashEquals(row.previousRefreshJtiHash, jti) ||
+    !hashEquals(row.refreshAttemptHash, attempt)
+  )
+    return false;
+  const rows = await tx.$queryRawUnsafe<Array<{ open: boolean }>>(
+    `SELECT $1::timestamptz <= $2::timestamptz + make_interval(secs => $3::int) AS open`,
+    now,
+    row.refreshRotatedAt,
+    REFRESH_RETRY_SECONDS,
+  );
+  return rows[0]?.open === true;
+}
+
+/**
  * Internal atomic refresh. This is not wired to HTTP until access epochs and the complete
  * context lifecycle are integrated together. READ COMMITTED deliberately lets a waiting second
  * old-JTI request observe the winner and commit the established strict reuse revocation.
@@ -154,6 +192,8 @@ export async function refreshSessionContext(
   prisma: TxBudgetPrisma,
   claims: RefreshClaims,
   dependencies: RefreshContextDependencies,
+  /** The page's number for this exchange (`x-refresh-attempt`); anything but a UUID counts as none. */
+  attemptId?: unknown,
 ): Promise<{
   session: RefreshedSessionContext;
   principal: Principal;
@@ -165,6 +205,8 @@ export async function refreshSessionContext(
   if (Object.values(identity).some((value) => typeof value !== 'string' || value.length === 0)) {
     throw new SessionRejectedError('session-invalid');
   }
+  const parsedAttempt = parseContextSelectionId(attemptId);
+  const attempt = parsedAttempt.status === 'ready' ? parsedAttempt.value : null;
   const outcome = await withTxBudget(
     prisma,
     identity.tenantId,
@@ -177,6 +219,9 @@ export async function refreshSessionContext(
               "context_epoch"::text AS "contextEpoch","ledger_context" AS "ledgerContext",
               "expires_at"::text AS "expiresAt","revoked_at"::text AS "revokedAt",
               "refresh_jti_hash" AS "refreshJtiHash",
+              "previous_refresh_jti_hash" AS "previousRefreshJtiHash",
+              "refresh_attempt_hash" AS "refreshAttemptHash",
+              "refresh_rotated_at"::text AS "refreshRotatedAt",
               "last_context_selection_id" AS "lastContextSelectionId",
               "last_context_request_sha256" AS "lastContextRequestSha256",
               "last_context_from_epoch"::text AS "lastContextFromEpoch"
@@ -196,9 +241,14 @@ export async function refreshSessionContext(
       if (row.revokedAt !== null)
         return { status: 'rejected' as const, code: 'session-revoked' as const };
       const time = await sampleTimeTx(tx, row.expiresAt, dependencies.clock);
+      const current = hashEquals(row.refreshJtiHash, identity.jti);
+      const retry =
+        !time.expired &&
+        !current &&
+        (await isLostAnswerRetryTx(tx, row, identity.jti, attempt, time.now));
       const rejection: 'session-expired' | 'refresh-reused' | null = time.expired
         ? 'session-expired'
-        : !hashEquals(row.refreshJtiHash, identity.jti)
+        : !current && !retry
           ? 'refresh-reused'
           : null;
       if (rejection) {
@@ -265,7 +315,8 @@ export async function refreshSessionContext(
       const finalTime = await sampleTimeTx(tx, row.expiresAt, dependencies.clock);
       if (finalTime.expired) throw new SessionRejectedError('session-expired');
       const changed = await tx.$executeRawUnsafe(
-        `UPDATE "auth_session" SET "refresh_jti_hash"=$1,"last_used_at"=$2::timestamptz
+        `UPDATE "auth_session" SET "refresh_jti_hash"=$1,"last_used_at"=$2::timestamptz,
+          "previous_refresh_jti_hash"=$8,"refresh_attempt_hash"=$9,"refresh_rotated_at"=$10::timestamptz
         WHERE "tenant_id"=$3 AND "session_id"=$4 AND "refresh_jti_hash"=$5
           AND "revoked_at" IS NULL
           AND "expires_at">CASE WHEN $7::boolean THEN $6::timestamptz ELSE clock_timestamp() END`,
@@ -276,6 +327,11 @@ export async function refreshSessionContext(
         row.refreshJtiHash,
         finalTime.now,
         dependencies.clock !== undefined,
+        ...(retry
+          ? [row.previousRefreshJtiHash, row.refreshAttemptHash, row.refreshRotatedAt]
+          : attempt === null
+            ? [null, null, null]
+            : [row.refreshJtiHash, hashJti(attempt), time.now]),
       );
       if (changed !== 1) {
         const rejectedAt = await sampleTimeTx(tx, row.expiresAt, dependencies.clock);

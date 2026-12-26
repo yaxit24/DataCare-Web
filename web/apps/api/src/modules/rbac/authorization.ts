@@ -57,6 +57,11 @@ interface PrincipalInput {
  * so its still-unexpired access token is refused on the next request even before its session revocation is seen. The selected company is tried
  * first; `loginCoCode` is the immutable authentication company used when an admin selected another
  * company context.
+ *
+ * The desktop has one login per name and takes the user's type from it once (MS_LOGIN.cs:605-610); opening another
+ * company (MDI_FORM.cs:7473) changes neither. The web has a login per company, and only the one in `loginCoCode` had
+ * its password checked. So that login must still be active, and its type is the highest the user has in any company
+ * opened from it: a user of one company is not the administrator of another through a name both companies use.
  */
 export async function loadPrincipal(prisma: any, input: PrincipalInput): Promise<Principal> {
   return withTxBudget(prisma, input.tenantId, 'read', (tx) => loadPrincipalTx(tx, input));
@@ -69,21 +74,27 @@ export async function loadPrincipalTx(tx: Tx, input: PrincipalInput): Promise<Pr
               "USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED"
          FROM "LOGIN_MAST"
         WHERE "LOGIN_NAME"=$1 AND "CO_CODE" IN ($2,$3) AND "LOGIN_ACTIVE"='Y'
-        ORDER BY CASE WHEN "CO_CODE"=$2 THEN 0 ELSE 1 END
-        LIMIT 1`,
+          AND EXISTS (SELECT 1 FROM "LOGIN_MAST" s
+                       WHERE s."LOGIN_NAME"=$1 AND s."CO_CODE"=$3 AND s."LOGIN_ACTIVE"='Y')
+        ORDER BY CASE WHEN "CO_CODE"=$2 THEN 0 ELSE 1 END`,
     input.loginName,
     input.coCode,
     input.loginCoCode,
   );
   const row = rows[0];
   if (!row?.LOGIN_NAME || !row.CO_CODE) throw new PrincipalUnavailableError();
-  const role = String(row.LOGIN_CATG ?? '');
+  const signedInAsUser = rows.find(
+    (r) => r.CO_CODE === input.loginCoCode && !isAdminRole(r.LOGIN_CATG),
+  );
+  const category =
+    isAdminRole(row.LOGIN_CATG) && signedInAsUser ? signedInAsUser.LOGIN_CATG : row.LOGIN_CATG;
+  const role = String(category ?? '');
   return {
     loginName: String(row.LOGIN_NAME),
     loginCoCode: String(row.CO_CODE),
     role,
     isAdmin: isAdminRole(role),
-    rights: rightsOf(row),
+    rights: rightsOf({ ...row, LOGIN_CATG: category }),
     passwordResetRequired: Y(row.PASSWORD_RESET_REQUIRED),
   };
 }

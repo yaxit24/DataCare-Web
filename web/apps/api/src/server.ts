@@ -29,7 +29,10 @@ async function main() {
   if (!config.isProduction) {
     const harness = resolve(dirname(fileURLToPath(import.meta.url)), '../../web/test-harness.html');
     app.get('/', async (_req, reply) =>
-      reply.type('text/html').send(readFileSync(harness, 'utf8')),
+      reply
+        .type('text/html')
+        .header('Content-Security-Policy', "default-src 'self' 'unsafe-inline'")
+        .send(readFileSync(harness, 'utf8')),
     );
     await seedDemo(prisma, config).catch((error) => console.warn('[seed] skipped:', error.message));
   }

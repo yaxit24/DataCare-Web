@@ -83,9 +83,10 @@ one. Instead an `onSend` hook in `src/app.ts` sets a minimal safe header set on 
 | `Referrer-Policy`        | `no-referrer` | Never leak request URLs via the `Referer` header. |
 | `X-XSS-Protection`       | `0`           | Disable the legacy (buggy) browser XSS auditor.   |
 
-**Content-Security-Policy is intentionally omitted:** this service returns API JSON only (no HTML or
-scripts it must protect), so a CSP adds no value while risking breakage for JSON clients. If helmet
-is adopted later, register it with `contentSecurityPolicy: false` for the same reason.
+**Content-Security-Policy.** Every HTML answer (a printed voucher, bill, cheque, label or report) carries the policy of
+`src/modules/shared/documentPolicy.ts`: nothing loads from another address, only our two print scripts run (by hash), and
+only the app itself may frame a document (`X-Frame-Options: SAMEORIGIN` there). The pages of the web app get theirs from
+`apps/web/next.config.mjs` (`headers()`), with HSTS. JSON answers need none.
 
 ---
 

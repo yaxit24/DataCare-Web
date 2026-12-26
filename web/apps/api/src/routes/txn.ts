@@ -242,6 +242,11 @@ import { registerPurchaseReturnRoutes } from './purchaseReturn.js';
 import { registerPartyOpeningRoutes } from './partyOpening.js';
 import { registerFineJvRoutes } from './fineJv.js';
 import { registerOrderCancelRoutes } from './orderCancel.js';
+import {
+  isDatabaseFault,
+  sendDatabaseFault,
+  sendRequestShapeFault,
+} from '../modules/shared/databaseFault.js';
 import { registerBalanceTransferRoutes } from './balanceTransfer.js';
 import { registerYearCreateRoutes } from './yearCreate.js';
 import { registerItemOpeningRoutes } from './itemOpening.js';
@@ -1028,27 +1033,12 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
           .code(400)
           .send({ error: n, message: e?.message, ...(details ? { details } : {}) });
       }
-      const msg: string = e?.message ?? '';
-      if (
-        e?.code === 'P2010' ||
-        e?.code === 'P2002' ||
-        /Raw query failed|value too long|violates|not-null|duplicate key/i.test(msg)
-      ) {
-        const m = msg.match(/Message: `([^`]+)`/);
-        return reply.code(400).send({
-          error: 'invalid-data',
-          detail: (m?.[1] ?? msg).replace(/^ERROR:\s*/, '').slice(0, 200),
-        });
-      }
+      if (isDatabaseFault(e)) return sendDatabaseFault(reply, e);
       // N50: a malformed request body that reaches a writer throws a synchronous shape error
       // (e.g. `lines.map is not a function` when `lines` is not an array, or reading a property of a
       // non-object). Auth and routing have already succeeded by here, so a TypeError/RangeError thrown
       // from the handler body is a client-input-shape fault, not a server fault — answer 400, not 500.
-      if (e instanceof TypeError || e instanceof RangeError) {
-        return reply
-          .code(400)
-          .send({ error: 'invalid-request', message: (e?.message ?? '').slice(0, 200) });
-      }
+      if (e instanceof TypeError || e instanceof RangeError) return sendRequestShapeFault(reply, e);
       throw e;
     }
   };
