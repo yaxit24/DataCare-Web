@@ -1,4 +1,5 @@
 'use client';
+import { WindowedRows } from '../../../../components/WindowedRows';
 import { formatDesktopDate, type GridSort } from '@datacare/core';
 import type { RefObject } from 'react';
 import type { TagStockColumn, TagStockRow } from './types';
@@ -91,21 +92,24 @@ export function TagStockGrid({
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => (
-            <tr
-              key={`${r.tagNo ?? ''}-${r.tagId ?? ''}-${r.vchNo ?? ''}-${r.vchDate ?? ''}-${r.sign ?? ''}-${i}`}
-              className={i === selected ? 'active' : undefined}
-              onClick={() => onSelect(i)}
-              onDoubleClick={() => onOpen?.(i)}
-              style={{ cursor: 'pointer' }}
-            >
-              {columns.map((c) => (
-                <td key={c.key} className={num(c) ? 'num' : undefined}>
-                  {fmt(c.kind, r[c.key])}
-                </td>
-              ))}
-            </tr>
-          ))}
+          <WindowedRows
+            rows={rows}
+            row={(r, i) => (
+              <tr
+                key={`${r.tagNo ?? ''}-${r.tagId ?? ''}-${r.vchNo ?? ''}-${r.vchDate ?? ''}-${r.sign ?? ''}-${i}`}
+                className={i === selected ? 'active' : undefined}
+                onClick={() => onSelect(i)}
+                onDoubleClick={() => onOpen?.(i)}
+                style={{ cursor: 'pointer' }}
+              >
+                {columns.map((c) => (
+                  <td key={c.key} className={num(c) ? 'num' : undefined}>
+                    {fmt(c.kind, r[c.key])}
+                  </td>
+                ))}
+              </tr>
+            )}
+          />
           {rows.length === 0 && (
             <tr>
               <td colSpan={columns.length} className="muted" />

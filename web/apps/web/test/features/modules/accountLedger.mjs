@@ -139,7 +139,8 @@ export const accountLedger = {
             await page.waitForTimeout(500);
             return last.evaluate((row) => {
               const box = row.getBoundingClientRect();
-              return box.bottom <= window.innerHeight && box.top >= 0;
+              // The browser scrolls by whole pixels: a part of one may stay below the edge.
+              return box.bottom < window.innerHeight + 1 && box.top >= 0;
             });
           };
           try {

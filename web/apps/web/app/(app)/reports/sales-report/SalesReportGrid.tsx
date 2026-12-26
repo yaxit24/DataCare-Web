@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+import { WindowedRows } from '../../../../components/WindowedRows';
 import { bandCell, type RpAllBand } from '../../../../lib/rpAllBandCell';
 import { labelRow } from '../../../../lib/rpAllLabel';
 import { formatCell, type SalesResult, type SalesRowLevel } from './types';
@@ -93,6 +95,11 @@ export function reportTable(report: SalesResult): {
       report.columns.map((column) => line.cells[column.key] ?? ''),
     ),
   );
+  return { head, body, foot: footRows(report) };
+}
+
+/** The grand-total line. */
+function footRows(report: SalesResult): string[][] {
   const foot = report.grandTotal
     ? [
         [
@@ -105,7 +112,7 @@ export function reportTable(report: SalesResult): {
         ],
       ]
     : [];
-  return { head, body, foot: foot.map(([caption, ...values]) => labelRow(caption, values)) };
+  return foot.map(([caption, ...values]) => labelRow(caption, values));
 }
 
 /** Print: a preview window with the whole report as one table (the desktop opens the Crystal preview). */
@@ -155,8 +162,8 @@ export function SalesReportGrid({
   /** Every bill of the list as one print, what the desktop's button does (RP_ALL.cs:9049-9064). */
   onPrintAll: () => void;
 }) {
-  const lines = buildLines(report);
-  const { foot } = reportTable(report);
+  const lines = useMemo(() => buildLines(report), [report]);
+  const foot = footRows(report);
   const printOf = new Map((report.bills ?? []).map((bill) => [bill.voucherKey, bill.print]));
   const zoomable = (line: DisplayLine) => (report.zoom && line.voucherKey ? line.voucherKey : null);
   return (
@@ -177,42 +184,45 @@ export function SalesReportGrid({
           </tr>
         </thead>
         <tbody>
-          {lines.map((line, index) => {
-            const zoomKey = zoomable(line);
-            const print = line.voucherKey ? printOf.get(line.voucherKey) : undefined;
-            return (
-              <tr
-                key={`${line.kind}-${index}`}
-                className={`rp-line rp-${line.kind}`}
-                data-band={line.label ?? line.level ?? ''}
-                tabIndex={zoomKey ? 0 : undefined}
-                title={zoomKey ? 'Double-click or press Enter to open the voucher' : undefined}
-                onDoubleClick={() => zoomKey && onZoom(zoomKey)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && zoomKey && event.target === event.currentTarget) {
-                    event.preventDefault();
-                    onZoom(zoomKey);
-                  }
-                }}
-              >
-                {labelRow(
-                  line.label,
-                  report.columns.map((column) => line.cells[column.key] ?? ''),
-                ).map((value, cell) => (
-                  <td key={report.columns[cell]!.key}>{value}</td>
-                ))}
-                {report.bills && (
-                  <td>
-                    {print && (
-                      <button type="button" className="ghost" onClick={() => onPrintBill(print)}>
-                        Print
-                      </button>
-                    )}
-                  </td>
-                )}
-              </tr>
-            );
-          })}
+          <WindowedRows
+            rows={lines}
+            row={(line, index) => {
+              const zoomKey = zoomable(line);
+              const print = line.voucherKey ? printOf.get(line.voucherKey) : undefined;
+              return (
+                <tr
+                  key={`${line.kind}-${index}`}
+                  className={`rp-line rp-${line.kind}`}
+                  data-band={line.label ?? line.level ?? ''}
+                  tabIndex={zoomKey ? 0 : undefined}
+                  title={zoomKey ? 'Double-click or press Enter to open the voucher' : undefined}
+                  onDoubleClick={() => zoomKey && onZoom(zoomKey)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && zoomKey && event.target === event.currentTarget) {
+                      event.preventDefault();
+                      onZoom(zoomKey);
+                    }
+                  }}
+                >
+                  {labelRow(
+                    line.label,
+                    report.columns.map((column) => line.cells[column.key] ?? ''),
+                  ).map((value, cell) => (
+                    <td key={report.columns[cell]!.key}>{value}</td>
+                  ))}
+                  {report.bills && (
+                    <td>
+                      {print && (
+                        <button type="button" className="ghost" onClick={() => onPrintBill(print)}>
+                          Print
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              );
+            }}
+          />
         </tbody>
         {foot.length > 0 && (
           <tfoot>
