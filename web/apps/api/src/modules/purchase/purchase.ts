@@ -138,6 +138,7 @@ import {
   withTagGrid,
 } from './purchaseTagGrid.js';
 import type { PurchaseTagRowInput } from './purchaseTagGrid.js';
+import { markTagOrdersTx } from './purchaseTagOrders.js';
 import { deleteVoucherTagSerialsTx, writeBarTagSerialsTx } from '../stock/srnoMastTags.js';
 export { PurchaseValidationError } from './purchaseValidation.js';
 
@@ -423,6 +424,11 @@ async function writePurchaseTx(
   lines: PurchaseLineInput[],
   ctx: WritePurchaseContext,
 ): Promise<PurchaseResult> {
+  // TR_PURC has no UPI amount and PR_DATA no column for one: it would be posted, then lost when the bill is opened again.
+  if (round2(num(input.upiAmt)) !== 0)
+    throw new PurchaseValidationError(
+      'a purchase has no UPI amount; enter the payment as cheque or card',
+    );
   completePurchaseScope(input.scope);
   const behavior = await resolveSettingsBehaviorTx(tx, input.scope);
   // TR_PURC.cs:11977: enabled cash purchase defaults the persisted party to desktop account 00050.
@@ -1324,6 +1330,8 @@ async function writePurchaseTx(
 
   const tagSerials = isTagBook ? barDetl.filter((r) => !keptTag(r.SR_NO - 1)) : tagGrid.barDetl;
   await writeBarTagSerialsTx(tx, input.scope, tagSerials); // B235: TR_PURC.cs:13052, TR_PURC_HM.cs:8324
+  if (tagGrid.barDetl.some((r) => r.ORD_NO))
+    await markTagOrdersTx(tx, input.scope, String(key.VCH_NO), 'Y');
   // Lot register (LOT_DETL): the save ends with PrKr_Lot for this voucher (TR_PURC.cs:13685-13687), which copies
   // only the lines that name a lot (Ac_Stock.cs:624, `AND A.LOT_NO <> ''`). LOT_DETL is in PURCHASE_WRITE_TABLES, so
   // edit and delete reverse it.
@@ -1340,30 +1348,7 @@ async function writePurchaseTx(
       String(key.VCH_NO),
     );
 
-  if (behavior.touchAutoSave) {
-    // TR_BUL_SALE.cs:7684 and purchase equivalents persist party/item defaults in the voucher tx.
-    for (const c of computed) {
-      await tx.$executeRawUnsafe(
-        `INSERT INTO "TOUCH_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_IT_CODE","AC_TOUCH","AC_WEST","AC_LBR_RATE","AC_LBR_TYPE","MAIN_USER")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-         ON CONFLICT (tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_IT_CODE") DO UPDATE SET
-          "AC_TOUCH"=excluded."AC_TOUCH","AC_WEST"=excluded."AC_WEST",
-          "AC_LBR_RATE"=excluded."AC_LBR_RATE","AC_LBR_TYPE"=excluded."AC_LBR_TYPE","MAIN_USER"=excluded."MAIN_USER"`,
-        tenantId,
-        key.CO_CODE,
-        key.LC_CODE,
-        input.acCode,
-        String(c.in.itCode).slice(0, 5),
-        num(c.in.touch),
-        num(c.in.westPct),
-        num(c.in.labourRate),
-        desktopLabourTypeFor(c.in.labourType, purchaseDefaultLabourType(behavior.labourType)) ||
-          null,
-        ctx.mainUser || null,
-      );
-    }
-  }
-
+  // TOUCH_AUTO_SAVE is not read by TR_PURC: a purchase saves the party's touch only on F1 (PUR-078, :6481-6518).
   return { vchNo, totals: { ...totals, total: grandTotal } };
 }
 
@@ -1842,33 +1827,6 @@ async function assertPurchaseTagsUnconsumedTx(
   return { serials: persistedTagSrnos, sold };
 }
 
-/** Restore desktop approval/order source flags before BAR_DETL is removed. */
-async function releasePurchaseReferencesTx(
-  tx: any,
-  scope: CompletePurchaseScope,
-  voucherNo: string,
-): Promise<void> {
-  const params = purchaseParams(scope, voucherNo);
-  await tx.$executeRawUnsafe(
-    `UPDATE "APR_DETL" a SET "ISU_REC"='N' FROM "BAR_DETL" b
-      WHERE a.tenant_id=$1 AND b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."LC_CODE"=$3
-        AND b."CO_YEAR"=$4 AND b."CO_BOOK"=$5 AND b."VCH_NO"=$6
-        AND a."CO_CODE"=b."CO_CODE" AND a."LC_CODE"=b."ORD_LC_CODE"
-        AND a."ISU_YRCD"=b."ORD_YRCD" AND a."ISU_DBCD"=b."ORD_DBCD"
-        AND a."ISU_NO"=b."ORD_NO" AND coalesce(a."ISU_SRNO",0)=coalesce(b."ORD_SRNO",0)`,
-    ...params,
-  );
-  await tx.$executeRawUnsafe(
-    `UPDATE "SL_ORD_DETL" o SET "TAG_GEN"='N' FROM "BAR_DETL" b
-      WHERE o.tenant_id=$1 AND b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."LC_CODE"=$3
-        AND b."CO_YEAR"=$4 AND b."CO_BOOK"=$5 AND b."VCH_NO"=$6
-        AND o."CO_CODE"=b."CO_CODE" AND o."LC_CODE"=b."ORD_LC_CODE"
-        AND o."CO_YEAR"=b."ORD_YRCD" AND o."CO_BOOK"=b."ORD_DBCD"
-        AND o."VCH_NO"=b."ORD_NO" AND coalesce(o."OLD_SRNO",0)=coalesce(b."ORD_SRNO",0)`,
-    ...params,
-  );
-}
-
 /** Open a persisted purchase by voucher number using server-derived tenant scope only. */
 export async function getPurchase(
   prisma: any,
@@ -1914,11 +1872,11 @@ export async function getPurchaseTx(
   );
   // Stone sub-detail (PR_IDTL): an edit rebuilds it from the request, so the reader must return every row.
   const stoneRows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT * FROM "PR_IDTL" ${where} ORDER BY "SR_NO","ISR_NO"`,
+    `SELECT d.*, ${ITEM_NAME_SQL} FROM "PR_IDTL" d ${where} ORDER BY "SR_NO","ISR_NO"`,
     ...params,
   );
   const tagStones: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT * FROM "BAR_IDTL" ${where} ORDER BY "SR_NO","ISR_NO"`,
+    `SELECT d.*, ${ITEM_NAME_SQL} FROM "BAR_IDTL" d ${where} ORDER BY "SR_NO","ISR_NO"`,
     ...params,
   );
   const stonesBySrNo = new Map<number, Array<Record<string, unknown>>>();
@@ -2245,7 +2203,7 @@ export async function editPurchaseTx(
   const ref = { ...scope, voucherNo };
   const keepReturned = await linkedReturnGuardTx(tx, 'purchase', ref, PurchaseValidationError);
   const hiddenVoucherNo = formatVoucherNo(text(persisted.HD_VCH_NO));
-  await releasePurchaseReferencesTx(tx, scope, voucherNo);
+  await markTagOrdersTx(tx, scope, voucherNo, 'N');
   // The stored sale link is kept as stored; a request can neither add, change nor drop it.
   let writeInput = isConsignmentPurchase
     ? input
@@ -2354,7 +2312,7 @@ export async function deletePurchaseTx(
   await assertPurchaseTagsUnconsumedTx(tx, scope, voucherNo, 'deleted');
   await assertNoLinkedReturnTx(tx, 'purchase', { ...scope, voucherNo }, PurchaseValidationError);
   await deleteVoucherTagSerialsTx(tx, scope, voucherNo, deleteMainBook); // B235: NextDm TR_PURC.cs:13462
-  await releasePurchaseReferencesTx(tx, scope, voucherNo);
+  await markTagOrdersTx(tx, scope, voucherNo, 'N');
   if (isConsignmentPurchase) {
     await applyConsignmentPurchaseAdjustmentsTx(tx, scope, voucherNo, -1);
   }

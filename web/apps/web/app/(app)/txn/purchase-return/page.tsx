@@ -235,6 +235,7 @@ export default function PurchaseReturnPage() {
   const next = useSaleNextNumber(coBook, loadedVchNo, savedVchNo, setVoucherLookup, 'PR_DATA');
 
   function newReturn() {
+    setTimeout(() => numberRef.current?.focus()); // CLEAR_DATA ends in Vch No (TR_KR_ISU.cs:4551)
     waiting.current = null;
     next.reset('');
     setLoadedVchNo('');
@@ -798,6 +799,7 @@ export default function PurchaseReturnPage() {
           labour={grid.labourAmount}
           bill={bill}
           taxCodes={taxCodes}
+          taxBook={booksRef.current.find((b) => b.CO_BOOK === coBook)?.BOOK_TYPE === 'T'}
           chequeAccounts={helps?.chequeAccounts ?? []}
           cardAccounts={helps?.cardAccounts ?? []}
         />

@@ -323,10 +323,36 @@ export function purchaseEntryHelps(
     narrations: await purchaseNarrationsTx(tx, scope),
     taxes: await purchaseTaxCodesTx(tx, scope),
     rateUnfixOffered: await companyIsUaeTx(tx, scope),
-    columns: await purchaseColumnSetupTx(tx, scope, 'PURC_AC'),
+    columns: await withLotColumnsTx(tx, scope, await purchaseColumnSetupTx(tx, scope, 'PURC_AC')),
     tagColumns: await purchaseColumnSetupTx(tx, scope, 'TAG_DETL'),
     tagStoneColumns: await purchaseColumnSetupTx(tx, scope, 'TAG_IDTL'),
   }));
+}
+
+/**
+ * LotNo stands in the item grid only with CO_SET_NEW.PURC_LOT = Y and ItmLot only with ITM_WITH_LOT_STK = Y
+ * (TR_PURC.cs:6078-6103); Column Setup can hide them, never show them (:6284-6287).
+ */
+async function withLotColumnsTx(
+  tx: any,
+  scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
+  columns: ColumnSetup,
+): Promise<ColumnSetup> {
+  const [set]: Array<{ lot: boolean; item: boolean }> = await tx.$queryRawUnsafe(
+    `SELECT coalesce(bool_or("PURC_LOT"='Y'),false) AS lot, coalesce(bool_or("ITM_WITH_LOT_STK"='Y'),false) AS item
+       FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  const lot = (name: string, caption: string, on: boolean) => {
+    const row = columns[name] ?? { caption, shown: true };
+    return { [name]: { ...row, shown: on && row.shown } };
+  };
+  return {
+    ...columns,
+    ...lot('LOTNO', 'LotNo', set!.lot),
+    ...lot('ITMLOT', 'ItmLot', set!.item),
+  };
 }
 
 async function purchaseColumnSetupTx(

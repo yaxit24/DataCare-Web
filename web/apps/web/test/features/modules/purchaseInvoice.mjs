@@ -1,3 +1,4 @@
+import { tagPurchaseLine, withTagProduct } from './purchaseLineTag.mjs';
 import { checkVoucherHelp, pickVoucher } from './voucherHelpShared.mjs';
 import { salesScreen } from './salesInvoice.mjs';
 import assert from 'node:assert/strict';
@@ -14,6 +15,7 @@ import { fillVoucherNo } from './voucherBox.mjs';
 import { OWN_COMPANY_RIGHTS, ownCompanyRights } from './companyRights.mjs';
 import { purchaseLeftoverCases } from './purchaseUiLeftovers.mjs';
 import { purchaseDesktopEntryCases } from './purchaseDesktopEntry.mjs';
+import { purchaseTagOrderCases } from './purchaseTagOrder.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -131,20 +133,19 @@ const cell = (page, row, n) =>
  */
 const COL = Object.freeze({
   item: 1,
-  tag: 2,
-  // B260: WthStk (mSG_PR col 7, NextDm TR_PURC.cs:6104) sits between Tag and Pcs.
-  withStock: 3,
-  pcs: 4,
-  gross: 5,
-  othWt: 6,
-  net: 7,
-  touch: 8,
-  west: 9,
-  rate: 10,
-  lType: 11,
-  lRate: 12,
-  lAmt: 13,
-  othAmt: 14,
+  // B260: WthStk (mSG_PR col 7, NextDm TR_PURC.cs:6104) follows the item.
+  withStock: 2,
+  pcs: 3,
+  gross: 4,
+  othWt: 5,
+  net: 6,
+  touch: 7,
+  west: 8,
+  rate: 9,
+  lType: 10,
+  lRate: 11,
+  lAmt: 12,
+  othAmt: 13,
 });
 
 /** Tax Amt is a cell the operator may type over (TR_PURC.cs:14636-14652), so its figure is an input value. */
@@ -662,20 +663,14 @@ export const purchaseInvoice = {
         assert.equal(await item.inputValue(), '', 'a blank ItCode picks nothing');
         await page.keyboard.press('Escape');
         await itemHelp.waitFor({ state: 'detached' });
-        const tag = cell(page, 0, 2);
-        await tag.focus();
-        await tag.press('Enter');
-        await page.waitForFunction(
-          (el) => document.activeElement === el,
-          await cell(page, 0, 3).elementHandle(),
-        );
-        assert.equal(await tag.inputValue(), '', 'a blank TagNo picks no tag');
+        // PUR-082: the item row has no tag cell; tags are given in the tag grid (TR_PURC.cs:8895-8898).
+        assert.equal(await grid(page).locator('th', { hasText: /^Tag$/ }).count(), 0);
         assert.equal(await item.inputValue(), '', "and leaves the line's item alone");
         assert.equal(await page.locator('[data-testid="lookup-help"]').count(), 0, 'no help');
         return {
           observation:
-            'blank supplier and ItCode opened their helps and picked nothing; blank TagNo moved on to WthStk',
-          expected: { supplier: 'Party help', item: 'Item help', tag: 'next cell, blank' },
+            'blank supplier and ItCode opened their helps and picked nothing; the row has no tag cell',
+          expected: { supplier: 'Party help', item: 'Item help', tag: 'no cell' },
         };
       },
     ),
@@ -2818,7 +2813,7 @@ export const purchaseInvoice = {
       'wp-t1.tag-cell-and-bar-data',
       'T04',
       'mutation',
-      "B39 + B06: the Tag cell takes a typed number and offers no list of existing tags (TR_PURC.cs:9302-9304, the tag is created by the purchase); the save writes the tag and its BAR_DATA header (:13297-13329), the tag with its item's rate type (:10208, :13010)",
+      "B39 + B06 + PUR-093: the tag grid numbers the tag, the number is not typed and no list of existing tags opens (TR_PURC.cs:8885-8898, :9302-9304); the save writes the tag and its BAR_DATA header (:13297-13329), the tag with its item's rate type (:10208, :13010)",
       async (ctx) => {
         const { page } = await ctx.session();
         // Ten gram: the tag must not say P, per piece, to the form that sells it.
@@ -2834,23 +2829,25 @@ export const purchaseInvoice = {
           LINE_G.item,
         );
         await itemRateType('1');
-        await openPurchase(page);
-        await pickSupplier(page, PARTIES.local.code);
-        const tag = cell(page, 0, 2);
-        await tag.click();
-        await tag.fill('RNG');
-        await page.waitForTimeout(600);
-        const offered = await grid(page)
-          .locator('tbody tr')
-          .first()
-          .locator('td:nth-child(2) li')
-          .count();
-        assert.equal(offered, 0, 'the tag cell lists no existing tags');
-        const tagNo = `WT1${String(Date.now()).slice(-5)}`;
-        await tag.fill(tagNo);
-        await fillLine(page, 0, LINE_G);
-        assert.equal(await cell(page, 0, 1).inputValue(), LINE_G.item, 'the line item is kept');
-        const response = await save(page).finally(() => itemRateType(own.rt));
+        let tagNo;
+        let offered;
+        let response;
+        try {
+          await openPurchase(page);
+          await pickSupplier(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_G);
+          tagNo = await withTagProduct(ctx, LINE_G.item, () => tagPurchaseLine(page, 0, LINE_G));
+          const box = page.getByLabel('Tag TagNo row 1', { exact: true });
+          assert.equal(await box.evaluate((el) => el.readOnly), true, 'the number is not typed');
+          await box.press('Enter');
+          await page.waitForTimeout(600);
+          offered = await page.locator('[data-lookup-open]').count();
+          assert.equal(offered, 0, 'the tag cell lists no existing tags');
+          assert.equal(await cell(page, 0, 1).inputValue(), LINE_G.item, 'the line item is kept');
+          response = await save(page);
+        } finally {
+          await itemRateType(own.rt);
+        }
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const bar = await ctx.rows(
@@ -3449,5 +3446,6 @@ export const purchaseInvoice = {
     ),
     ...purchaseLeftoverCases(C, purchaseInvoiceSetup),
     ...purchaseDesktopEntryCases(C, purchaseInvoiceSetup),
+    ...purchaseTagOrderCases(C, purchaseInvoiceSetup),
   ],
 };

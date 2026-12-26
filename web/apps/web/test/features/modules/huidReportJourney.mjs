@@ -50,6 +50,7 @@ const C = (id, group, kind, source, run) => ({
 });
 const startYear = fiscalYearStart();
 const WINDOW = { from: `01/04/${startYear}`, to: dmy(businessToday()) };
+/** JT-1 and JT-2 are typed in Tag Opening; JT-3 and JT-4 take the numbers the purchase gives them (makeTags). */
 const TAGS = [1, 2, 3, 4].map((n) => `JT${RUN}${n}`);
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -119,10 +120,9 @@ async function makeTags(ctx, page, life) {
     { item: 'JH', tag: TAGS[1], gross: '7', net: '6.7', touch: '91.6' },
   ]);
   life.opening = opened.vchNo;
-  life.purchase = await hallmarkPurchase(ctx, page, [
+  const bought = await hallmarkPurchase(ctx, page, [
     {
       item: 'JH',
-      tag: TAGS[2],
       huid: 'HUJ003',
       pcs: '1',
       gross: '6',
@@ -130,8 +130,10 @@ async function makeTags(ctx, page, life) {
       touch: '91.6',
       rate: '6000',
     },
-    { item: 'JH', tag: TAGS[3], pcs: '1', gross: '3', net: '2.9', touch: '91.6', rate: '6000' },
+    { item: 'JH', pcs: '1', gross: '3', net: '2.9', touch: '91.6', rate: '6000' },
   ]);
+  life.purchase = bought.vchNo;
+  [TAGS[2], TAGS[3]] = bought.tags;
 }
 async function teardown(ctx, page, life) {
   const attempt = async (work) => {
@@ -179,13 +181,13 @@ export const huidJourneyCases = [
           TAGS,
         );
         assert.deepEqual(
-          stored.map((r) => [r.tag, r.hm.trim(), r.g, r.n]),
+          stored.map((r) => [r.tag, r.hm.trim(), r.g, r.n]).sort(([a], [b]) => (a < b ? -1 : 1)),
           [
             [TAGS[0], '', 5, 4.8],
             [TAGS[1], '', 7, 6.7],
             [TAGS[2], 'HUJ003', 6, 5.7],
             [TAGS[3], '', 3, 2.9],
-          ],
+          ].sort(([a], [b]) => (a < b ? -1 : 1)),
         );
         assert.equal(num(inView.totals.grwt), 21);
         assert.ok(Math.abs(num(inView.totals.netWt) - 20.1) < 1e-6);

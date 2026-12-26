@@ -343,7 +343,10 @@ route('Purchase/Purchase Invoice', [
   'DELETE /purchases/:vchNo',
   'POST /purchases/:vchNo/delete-stray-link',
   'GET /purchases/invoice',
-  ...['entry-helps', 'item-info', 'next-tag-no'].map((read) => `GET /purchases/${read}`),
+  ...['entry-helps', 'item-info', 'next-tag-no', 'next-lot-no', 'order-issues'].map(
+    (read) => `GET /purchases/${read}`,
+  ),
+  'POST /purchases/touch',
 ]);
 route('Purchase/Consignment Purchase', [
   'GET /consignment-purchases/open-receipts',

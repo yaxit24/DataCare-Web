@@ -21,6 +21,7 @@ const blank = (over: Partial<PurchaseGridRow> = {}): PurchaseGridRow => ({
     bagWt: 0,
     pcs: 0,
     bagTot: 0,
+    psWt: 0,
     grossWt: 0,
     otherWt: 0,
     lossWt: 0,
@@ -122,6 +123,16 @@ describe('purchase grid row (TR_PURC CommPassTotal_Pr)', () => {
     expect([r.bagTot, r.netWt]).toEqual([1.5, 8.5]);
     const none = type(r, [['bagWt', 0]]);
     expect([none.bagTot, none.netWt]).toEqual([0, 10]);
+  });
+  it('PsWt works GrWt out from the pieces, and only when both are typed (PUR-116, :7057-7060)', () => {
+    const r = type(blank(), [
+      ['pcs', 3],
+      ['psWt', 2.5],
+    ]);
+    expect([r.grossWt, r.netWt]).toEqual([7.5, 7.5]);
+    expect(type(r, [['pcs', 4]])).toMatchObject({ grossWt: 10, netWt: 10 });
+    expect(type(r, [['grossWt', 9]]).grossWt).toBe(7.5); // the pass writes it again
+    expect(type(blank(), [['pcs', 3]]).grossWt).toBe(0);
   });
   it('ghat %, less touch and conversion rate (PUR-121, PUR-124)', () => {
     const r = type(blank(), [

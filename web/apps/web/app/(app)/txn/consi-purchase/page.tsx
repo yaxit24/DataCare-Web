@@ -427,6 +427,7 @@ export default function ConsiPurchaseEntryPage() {
         chequeAmt: str(view.chequeAmt),
         cardAmt: str(view.cardAmt),
         upiAmt: str(view.upiAmt),
+        hasUpi: Number(view.upiAmt || 0) !== 0,
         kasar: str(view.kasar),
         bankAc: String(view.bankAc ?? ''),
       });

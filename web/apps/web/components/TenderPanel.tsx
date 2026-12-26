@@ -9,6 +9,8 @@ export interface Tender {
   chequeAmt?: number | string;
   cardAmt?: number | string;
   upiAmt?: number | string;
+  /** The opened voucher carries a UPI amount: only then is there a UPI box, as the desktop forms have none. */
+  hasUpi?: boolean;
   kasar?: number | string;
   cashAc?: string;
   bankAc?: string;
@@ -80,10 +82,12 @@ export function TenderPanel({
           <label>Card Amt</label>
           {num('cardAmt', undefined, bankLocked)}
         </div>
-        <div className="field">
-          <label>UPI Amt</label>
-          {num('upiAmt')}
-        </div>
+        {value.hasUpi && (
+          <div className="field">
+            <label>UPI Amt</label>
+            {num('upiAmt')}
+          </div>
+        )}
         <div className="field">
           <label>Kasar (round-off)</label>
           {num('kasar')}
@@ -91,7 +95,7 @@ export function TenderPanel({
       </div>
       <div className="row" style={{ flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
         <div className="field" style={{ minWidth: 180 }}>
-          <label>{card ? 'Bank A/c (cheque/upi)' : 'Bank A/c (cheque/card/upi)'}</label>
+          <label>{`Bank A/c (cheque${card ? '' : '/card'}${value.hasUpi ? '/upi' : ''})`}</label>
           <LookupPicker
             entity="accounts"
             searchPath={bankPath}

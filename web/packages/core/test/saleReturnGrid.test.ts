@@ -180,6 +180,22 @@ describe('Sales Return received row (CommPassTotal_Pr)', () => {
     expect(at('K', 90000)).toBe(1125);
   });
 
+  it('a NetAmt typed on a K line gives a rate per kg, not the 0 of the desktop (:5024 divides by 1000; :4936 multiplies)', () => {
+    // Measured on the desktop (Win(2) step 42): net 10, rate 100 per kg = labour 1; NetAmt 500 then showed LbrRate 0.00,
+    // and 50000.00 once ItRate was left again. LbrAmt is 500 both times.
+    const priced = type(row({ labourCode: 'K' }), [
+      ['grossWt', 10],
+      ['labourRate', 100],
+    ]);
+    expect(priced).toMatchObject({ netWt: 10, labourAmount: 1 });
+    const typed = type(priced, [['totalAmount', 500]]);
+    expect(typed).toMatchObject({ labourRate: 50000, labourAmount: 500, netAmount: 500 });
+    // The rate now prices the same labour, so another cell does not change it.
+    expect(type(typed, [['otherAmount', 25]])).toMatchObject({
+      ...{ labourRate: 50000, labourAmount: 500, netAmount: 525 },
+    });
+  });
+
   it('RtnMrp is the total whatever the parts say (:4974-4990)', () => {
     const out = type(row(), [
       ['grossWt', 5],
