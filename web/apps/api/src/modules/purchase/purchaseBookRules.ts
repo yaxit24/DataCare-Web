@@ -1,8 +1,8 @@
-import { yearStockRowsSql } from '../shared/carriedStock.js';
 /**
  * WP-T1: small TR_PURC / TR_PURC_HM / TR_KR_ISU save rules kept out of `purchase.ts` and `purchaseReturn.ts` (size
  * ceilings). Each rule cites the desktop line it copies.
  */
+import { yearStockRowsSql } from '../shared/carriedStock.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { PurchaseValidationError } from './purchaseValidation.js';

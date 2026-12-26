@@ -7,6 +7,7 @@ import { purchaseInvoiceSetup } from './purchaseInvoice.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
 import { purchaseReturnFormCases } from './purchaseReturnForm.mjs';
+import { purchaseReturnNewYearCases } from './purchaseReturnNewYear.mjs';
 import { fillReturnLine, returnCell, returnGrid } from './returnGrid.mjs';
 
 /**
@@ -370,6 +371,9 @@ export const purchaseReturn = {
     'web/apps/api/src/modules/purchase/purchaseReturnHelps.ts',
     'web/apps/web/test/features/modules/returnGrid.mjs',
     'web/apps/web/test/features/modules/purchaseReturnForm.mjs',
+    'web/apps/web/test/features/modules/purchaseReturnNewYear.mjs',
+    'web/apps/api/src/modules/purchase/purchaseBookRules.ts',
+    'web/apps/api/src/modules/shared/carriedStock.ts',
     'web/apps/api/src/modules/purchase/purchaseReturn.ts',
     'web/apps/api/src/modules/purchase/purchaseReturnPosting.ts',
     'web/apps/api/src/modules/purchase/purchaseReturnLifecycle.ts',
@@ -1995,5 +1999,6 @@ export const purchaseReturn = {
       },
     ),
     ...purchaseReturnFormCases(C, () => purchaseReturnSetup),
+    ...purchaseReturnNewYearCases(C, { openReturn, pickSupplier, fillLine, save }),
   ],
 };
