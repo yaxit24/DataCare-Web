@@ -257,6 +257,14 @@ export function salesRefreshSuite(tenant: string) {
         `UPDATE "AC_DATA" SET "LEDR_KEY"=rtrim("LEDR_KEY",'#') WHERE tenant_id=$1 AND "LEDR_KEY" LIKE '%#'`,
       );
     };
+    /** Legs under numbers no build of the desktop used: a damaged voucher, whose clearing must follow its legs. */
+    const toUnknownKeys = async () => {
+      await exec(
+        `UPDATE "AC_DATA" SET "LEDR_KEY"=left("LEDR_KEY",length("LEDR_KEY")-2)||CASE right("LEDR_KEY",2)
+           WHEN '08' THEN '48' WHEN '09' THEN '49' WHEN '15' THEN '45' WHEN '16' THEN '46' ELSE right("LEDR_KEY",2) END
+          WHERE tenant_id=$1`,
+      );
+    };
     const clearBankLeg = async (date: string) => {
       const [leg] = await query(
         `SELECT "LEDR_KEY" k FROM "AC_DATA" WHERE tenant_id=$1 AND "AC_CODE"='BANKAC' AND "DR_AMT">0`,
@@ -273,7 +281,79 @@ export function salesRefreshSuite(tenant: string) {
       );
       return String(leg.k);
     };
-    it('re-keys a sale in the older leg layout and keeps its cleared and reconciled bank leg (D10)', async () => {
+    it('refuses a year whose sales have the older leg numbering, and still lists the differences (B269)', async () => {
+      const older = await save({ chequeAmt: 700, bankAc: 'BANKAC', chequeNo: '111' });
+      await toOlderKeys();
+      // One older sale is enough, whatever the program saved after it.
+      const current = await save({ cashAmt: 200 });
+      const before = await allPostings();
+      const p = await previewRepair(runtime, OP, scope, OPERATOR);
+      expect(p).toMatchObject({ applyAvailable: false, refused: true, clean: false });
+      expect(p.blockedReason).toMatch(
+        /^Not applied: an older version of the desktop program wrote this year's sales .*\(2 lines\)/,
+      );
+      expect(p.samples).toEqual([expect.stringContaining(`TX/${older}: differs`)]);
+      expect((await check()).vouchers.map((v) => [v.vchNo, v.status])).toEqual([
+        [older, 'differs'],
+      ]);
+      // The server refuses the reviewed hash itself, not only the screen's button.
+      await expect(apply(OP, p.previewHash)).rejects.toMatchObject({
+        code: 'refused-for-this-data',
+        message: p.blockedReason,
+      });
+      expect(await allPostings()).toEqual(before);
+      expect(
+        await query(
+          `SELECT 1 FROM "data_repair_run" WHERE tenant_id=$1 AND operation_id=$2 AND state='applied'`,
+          OP,
+        ),
+      ).toEqual([]);
+      expect(current).not.toBe(older);
+    });
+    it('refuses the older numbering of a book that posts the goods per line (STR(SR_NO)+02)', async () => {
+      await save({ scope: { ...scope, coBook: 'ES' } });
+      expect(
+        await exec(
+          `UPDATE "AC_DATA" SET "LEDR_KEY"=left("LEDR_KEY",length("LEDR_KEY")-2)||'02' WHERE tenant_id=$1 AND "LEDR_KEY" ~ ' [0-9]+07$'`,
+        ),
+      ).toBe(1);
+      expect((await previewRepair(runtime, OP, scope, OPERATOR)).refused).toBe(true);
+    });
+    it('never refuses a year the current source numbered, damaged or not', async () => {
+      await save({
+        chequeAmt: 700,
+        bankAc: 'BANKAC',
+        chequeNo: '111',
+        cardAmt: 500,
+        cardAc: 'CARDAC',
+        cashAmt: 200,
+        kasarAmount: 5,
+        discountAmount: 100,
+        hallmarkAmount: 100,
+        hmTaxPct: 3,
+        roundOffAmount: 0.2,
+        upiRows: [
+          { acCode: 'UPIA', amount: 100 },
+          { acCode: 'UPIB', amount: 200 },
+        ],
+        oldGold: [
+          { metal: 'G', itCode: 'OG', netWt: 1, touch: 100, rate: 6000, amount: 6000 },
+          { metal: 'G', itCode: 'OG', netWt: 0.1, touch: 100, rate: 6000, amount: 600 },
+        ],
+      });
+      await save({ scope: { ...scope, coBook: 'ES' }, cashAmt: 200, cashPaid: 40 }, [line, line]);
+      expect(await previewRepair(runtime, OP, scope, OPERATOR)).toMatchObject({
+        applyAvailable: true,
+        refused: false,
+        clean: true,
+      });
+      await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
+      const p = await previewRepair(runtime, OP, scope, OPERATOR);
+      expect(p).toMatchObject({ applyAvailable: true, refused: false, clean: false });
+      await apply(OP, p.previewHash);
+      expect((await check()).summary).toMatchObject({ match: 2, differs: 0, total: 2 });
+    });
+    it('re-keys a sale with wrong leg numbers and keeps its cleared and reconciled bank leg', async () => {
       await save({ chequeAmt: 700, bankAc: 'BANKAC', chequeNo: '111' });
       const writerLedger = await ledger();
       const writerKeys = writerLedger.map((l) => l.k);
@@ -282,10 +362,10 @@ export function salesRefreshSuite(tenant: string) {
       const others = (await allPostings()).filter(
         (p) => p.t !== 'AC_DATA' && p.t !== 'BANK_RECONCILE',
       );
-      await toOlderKeys();
+      await toUnknownKeys();
       const cleared = `${y}-07-01`;
       const oldBankKey = await clearBankLeg(cleared);
-      expect(oldBankKey.endsWith('10')).toBe(true);
+      expect(oldBankKey.endsWith('46')).toBe(true);
       const v = await first();
       expect(v.status).toBe('differs');
       expect(v.warnings ?? []).toEqual([]);
@@ -314,7 +394,7 @@ export function salesRefreshSuite(tenant: string) {
         { key: oldBankKey, clr: cleared, reconciled: true },
       ]);
       expect((await check()).summary).toMatchObject({ match: 1, differs: 0, total: 1 });
-      // Undo puts the older keys back, with the clearing date and the BANK_RECONCILE row on the old bank leg.
+      // Undo puts the wrong keys back, with the clearing date and the BANK_RECONCILE row on the old bank leg.
       const [applied] = await query(
         `SELECT row_id::text id FROM "data_repair_run" WHERE tenant_id=$1 AND operation_id=$2 AND state='applied'`,
         OP,
@@ -331,7 +411,7 @@ export function salesRefreshSuite(tenant: string) {
     });
     it('a re-keyed cleared bank leg with no successor is unverified and never repaired', async () => {
       await save({ chequeAmt: 700, bankAc: 'BANKAC', chequeNo: '111' });
-      await toOlderKeys();
+      await toUnknownKeys();
       const key = await clearBankLeg(`${y}-07-01`);
       // The bank leg's amount no longer matches any leg the sale posts.
       await exec(
