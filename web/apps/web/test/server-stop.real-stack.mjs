@@ -262,6 +262,8 @@ try {
     const sent = Object.keys(MENUS).map((menu) => ({ menu, key: randomUUID() }));
     const answers = sent.map(({ menu, key }) => save(menu, key));
     await wait(Math.round((span * round) / (ROUNDS - 1)));
+    // The last kill comes after an answer, also when the machine is slower now than when the span was measured.
+    if (round === ROUNDS - 1) await Promise.race(answers);
     await kill();
     const first = await Promise.all(answers);
 
