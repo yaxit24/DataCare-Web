@@ -249,6 +249,12 @@ async function partyHelpTx(
   // At another location the common accounts below 100 are the first SELECT of the UNION, which has no such condition.
   const sale = variant.form === 'sale';
   const noLoans = sale && variant.edition !== 'S' ? ` AND a."AC_GR" <> '15'` : '';
+  // SOR-090: the Sales Order's UPI help is the party help over the bank and card groups (TR_SALE_ORD.cs:3833-3845); its
+  // query for location 00 alone leaves out group 21. A typed code of any group is still taken (:3828).
+  const upi =
+    variant.form === 'order-upi'
+      ? ` AND btrim(a."AC_GR") IN ('19','22','23','02'${allBranch || lcCode !== '00' ? `,'21'` : ''})`
+      : '';
   const scope = allBranch
     ? noLoans
     : lcCode === '00'
@@ -263,7 +269,7 @@ async function partyHelpTx(
               WHERE g.tenant_id=a.tenant_id AND g."CO_CODE"=a."CO_CODE" AND g."AC_GR"=a."AC_GR"
               ORDER BY g.row_id LIMIT 1) AS "AC_GR_NAME"
        FROM "AC_MAST" a
-      WHERE a."CO_CODE"=$1 ${scope}
+      WHERE a."CO_CODE"=$1 ${scope}${upi}
       ORDER BY ${allBranch ? 'a."LC_CODE",' : ''}a."AC_NAME",a.row_id`,
     ...(allBranch ? [coCode] : [coCode, lcCode]),
   );

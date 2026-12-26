@@ -5,7 +5,7 @@ import { installSelectOnFocus } from '../lib/selectOnFocus';
 
 /**
  * Desktop-style keyboard-first data entry, installed app-wide:
- *  • Enter in a plain input advances to the next visible control.
+ *  • Enter in a plain input or a list advances to the next visible control.
  *  • Enter on the last field falls through to native form submission.
  *  • Ctrl/Cmd+Enter submits the enclosing form from any focused control.
  *  • A box that takes the focus has its whole value selected, so the next key replaces it (U201, lib/selectOnFocus.ts).
@@ -25,7 +25,9 @@ export function KeyboardNav() {
         (form as HTMLFormElement).requestSubmit();
         return;
       }
-      if (!(element instanceof HTMLInputElement) || event.altKey || event.shiftKey) return;
+      // In a list the browser would submit the form on Enter, which saved a half-typed voucher.
+      const field = element instanceof HTMLInputElement || element instanceof HTMLSelectElement;
+      if (!field || event.altKey || event.shiftKey) return;
       const type = (element.type || 'text').toLowerCase();
       if (['submit', 'button', 'checkbox', 'radio', 'file'].includes(type)) return;
       if (element.hasAttribute('data-no-advance')) return;
