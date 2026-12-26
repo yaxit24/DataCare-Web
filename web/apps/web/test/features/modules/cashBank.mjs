@@ -27,6 +27,7 @@ import { bankDeleteCases } from './cashBankDelete.mjs';
 import { win2Cases } from './cashBankWin2.mjs';
 import { isoOfBox } from './dateBox.mjs';
 import { win2KeyCases } from './cashBankWin2Keys.mjs';
+import { formRowCases } from './cashBankFormRows.mjs';
 import { finalQa2Cases } from './cashBankFinalQa2.mjs';
 import { desktopRuleCases } from './cashBankDesktopRules.mjs';
 import { desktopFormCases } from './cashBankDesktopForm.mjs';
@@ -94,6 +95,7 @@ export const cashBank = {
     'web/apps/web/test/features/modules/cashBank.mjs',
     'web/apps/web/test/features/modules/cashBankWin2.mjs',
     'web/apps/web/test/features/modules/cashBankWin2Keys.mjs',
+    'web/apps/web/test/features/modules/cashBankFormRows.mjs',
     'web/apps/web/test/features/modules/cashBankDesktopForm.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
@@ -1546,7 +1548,7 @@ export const cashBank = {
             'Chq: 100202',
           ])
             assert.ok(cheques.html.includes(text), `the cheques show ${text}`);
-          await page.getByRole('button', { name: 'Print Voucher', exact: true }).click();
+          await page.getByRole('button', { name: 'Print', exact: true }).click();
           const menu = page.getByRole('dialog', { name: 'Print Menu' });
           await menu.getByLabel('Original', { exact: true }).check();
           await menu.getByLabel('Duplicate', { exact: true }).uncheck();
@@ -1577,6 +1579,7 @@ export const cashBank = {
     ...bankDeleteCases,
     ...win2Cases,
     ...win2KeyCases,
+    ...formRowCases,
     ...finalQa2Cases,
     ...desktopRuleCases,
     ...desktopFormCases,

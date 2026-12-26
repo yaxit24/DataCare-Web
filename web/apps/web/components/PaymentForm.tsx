@@ -10,6 +10,7 @@ import { BookSelect, type ScopeBook } from './BookSelect';
 import { VoucherList } from './VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { LookupPicker, PartyPicker } from './LookupPicker';
+import { EmployeeField } from './PurchaseVoucherHelps';
 import { PartyBalance } from './PartyBalance';
 import { RateTicker } from './RateTicker';
 import { useGridKeyboard } from './GridKeyboard';
@@ -30,6 +31,7 @@ import { ContraClockBoxes } from './ContraClock';
 import { ContraStepButtons } from './ContraStepButtons';
 import { useCashBankPrint } from '../lib/cashBankPrint';
 import { useVoucherDelete } from '../lib/cashBankDelete';
+import { useEmployeeBox } from '../lib/useEmployeeBox';
 import { useCashBankEntryState } from '../lib/cashBankEntryState';
 import { useNextVoucherNo } from '../lib/cashBankNextNumber';
 import { useVoucherNoBox } from '../lib/voucherNoBox';
@@ -98,7 +100,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   }, []);
   const [bankAc, setBankAc] = useState('');
   const [kasar, setKasar] = useState('');
-  const [empCode, setEmpCode] = useState('');
+  const employee = useEmployeeBox();
+  const empCode = employee.code;
   const [cardCommissionPct, setCardCommissionPct] = useState('');
   const [bankName, setBankName] = useState('');
   const [upiId, setUpiId] = useState('');
@@ -169,7 +172,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const saveRef = useRef<HTMLButtonElement>(null);
   // EMP_AS_USER (TR_CASH.cs:2669-2672): a new voucher opens with the user's own employee, once the answer is here.
   useEffect(() => {
-    if (!loadedVch && entry.employee) setEmpCode((code) => code || entry.employee);
+    if (!loadedVch && entry.employee && !empCode) employee.show(entry.employee);
     // Later vouchers take it in clearScreen; a voucher opened meanwhile keeps the employee it was saved with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entry.employee]);
@@ -251,7 +254,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       setCardCommissionPct,
     ])
       clear('');
-    setEmpCode(entry.employee);
+    employee.show(entry.employee);
     setDayDate(todayLocal());
     setMlines([blankLine(todayLocal())]);
     setActiveRow(0);
@@ -304,7 +307,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       setHiddenNo(String(d.hiddenVoucherNo ?? ''));
       setNarration(String(rows[0]?.itDesc ?? d.description ?? ''));
       setKasar(amountCell(String(d.kasar ?? '')));
-      setEmpCode(String(d.empCode ?? ''));
+      employee.show(String(d.empCode ?? ''));
       setVchDate(savedDate);
       setDayDate(savedDate);
       setNumberOpen(false);
@@ -499,16 +502,12 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   // Employee sits under the entry as on the desktop (TR_CASH.cs:1578-1599); no Enter walk stops in it, Esc goes there (U203).
   // B141: Enter on a blank or unknown code opens the employee help (tEmpCode_KeyDown, TR_CASH.cs:3599-3618), hence `required`.
   const employeeBox = (
-    <div className="field">
-      <label>Employee</label>
-      <LookupPicker
-        entity="employees"
-        value={empCode}
-        onChange={setEmpCode}
-        ariaLabel="Employee"
-        required
-      />
-    </div>
+    <EmployeeField
+      empCode={empCode}
+      empName={employee.name}
+      maxLength={3}
+      onChange={employee.set}
+    />
   );
 
   return (
@@ -549,6 +548,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               // The form opens with the cursor here although the box is locked (TR_CASH.cs:2601, :3402).
               data-initial-focus
               value={voucherLookup}
+              maxLength={8} // TR_CASH.cs:1359
               readOnly={!numberOpen}
               onDoubleClick={() => setNumberOpen(true)}
               onChange={(e) => numberBox.type(e.target.value)}
@@ -715,7 +715,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               <PrintButtons
                 book={coBook}
                 vch={loadedVch}
-                voucherLabel="Print Voucher"
+                voucherLabel="Print"
                 menu
                 cheques={kind === 'payment' && bankLayout}
                 print={print}

@@ -43,7 +43,7 @@ import {
   voucherKey,
   type VoucherIdentity,
 } from './lifecycle.js';
-import { reTransferredTx } from './contra.js';
+import { CONTRA_MESSAGES, reTransferredTx } from './contra.js';
 import { contraGridIsEmptied } from './gridLines.js';
 import { deleteFactsTx } from './cashBankLock.js';
 import { entryVoucherTime } from './contraEntryClock.js';
@@ -137,7 +137,15 @@ export interface FineJvGridLine {
 }
 
 type SourceRow = Record<string, unknown>;
-type Line = { crdr: 'DR' | 'CR'; acCode: string; acName?: string; itDesc?: string; fine: number };
+type Line = {
+  crdr: 'DR' | 'CR';
+  acCode: string;
+  acName?: string;
+  itDesc?: string;
+  fine: number;
+  /** The grid row of a fine without an account, for its refusal. */
+  row?: number;
+};
 
 /** Fine weights are 0.000 on the desktop grid (TR_CONTRA.cs:1509-1512, :1689-1692). */
 const r3 = (n: number) => round(n, 3);
@@ -169,7 +177,10 @@ function metalOf(value: unknown): 'G' | 'S' {
   return metal;
 }
 
-/** The grid a request saves: TR_CONTRA.cs:2765 skips rows with no account or no value. */
+/**
+ * The grid a request saves: TR_CONTRA.cs:2765 skips rows with no value. A fine without an account stays in, since it counts
+ * in the totals (MSG_TOT_FILL, :1505-1517); assertBalancedFine refuses it (FJV-051).
+ */
 export function fineJvLines(raw: unknown): Line[] {
   if (!Array.isArray(raw)) throw new FineJvValidationError('fine-jv requires grid lines');
   const lines = raw
@@ -184,6 +195,7 @@ export function fineJvLines(raw: unknown): Line[] {
       return {
         crdr,
         acCode: text(line?.acCode),
+        ...(text(line?.acCode) ? {} : { row: index + 1 }),
         // U264: the name cell is saved as the grid holds it; a picked name is the master's own text (TR_CONTRA.cs:1974).
         ...(text(line?.acName) ? { acName: String(line.acName).slice(0, 50) } : {}),
         // U107: a description is held as the form's KeyPress holds it (TR_CONTRA.cs:2621-2633).
@@ -194,7 +206,7 @@ export function fineJvLines(raw: unknown): Line[] {
         fine: r3(fine),
       };
     })
-    .filter((line) => line.acCode && line.fine !== 0);
+    .filter((line) => line.fine !== 0);
   if (lines.length < 2) throw new FineJvValidationError(DESKTOP_MESSAGES.CONTRA_DR_CR_NOT_SAME);
   return lines;
 }
@@ -205,6 +217,9 @@ function assertBalancedFine(lines: Line[]): void {
     r3(lines.filter((line) => line.crdr === side).reduce((sum, line) => sum + line.fine, 0));
   if (total('DR') !== total('CR'))
     throw new FineJvValidationError(DESKTOP_MESSAGES.CONTRA_DR_CR_NOT_SAME);
+  // The desktop drops the row now and saves the voucher out of balance (:2765); refused, as Contra does (WP-31 D2).
+  const unnamed = lines.find((line) => !line.acCode);
+  if (unnamed) throw new FineJvValidationError(CONTRA_MESSAGES.accountRequired(unnamed.row!));
 }
 
 /** The scoped account master name (null when the code has no AC_MAST row), preferring the voucher's location. */

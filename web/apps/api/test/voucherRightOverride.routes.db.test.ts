@@ -52,6 +52,15 @@ const contra = {
     { crdr: 'CR', acCode: 'CASH', amount: 50 },
   ],
 };
+const fineJv = {
+  coBook: 'FJV',
+  vchDate: DAY,
+  metal: 'G',
+  lines: [
+    { crdr: 'DR', acCode: 'CUST01', fine: 2 },
+    { crdr: 'CR', acCode: 'CASH', fine: 2 },
+  ],
+};
 const families: Family[] = [
   {
     name: 'Cash Received',
@@ -70,6 +79,15 @@ const families: Family[] = [
     body: contra,
     path: (vchNo) => `/contra/${vchNo}`,
     edit: (version) => ({ ...contra, expectedVersion: version }),
+  },
+  {
+    name: 'Fine Jv',
+    table: 'CONTRA_DATA',
+    book: 'FJV',
+    create: '/fine-jv',
+    body: fineJv,
+    path: (vchNo) => `/fine-jv/${vchNo}`,
+    edit: (version) => ({ ...fineJv, expectedVersion: version }),
   },
   {
     name: 'Tag Opening',
@@ -211,6 +229,7 @@ const families: Family[] = [
     for (const subMenu of [
       'Cash Received',
       'Contra Entry',
+      'Fine Jv Entry',
       'Tag Opening Balance',
       'Approval Isu',
       'User Request',

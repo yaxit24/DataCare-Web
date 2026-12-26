@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { pickHelpRow, readHelp } from './codeHelpShared.mjs';
 import { zoomFromLedger, zoomedVoucherShown } from './accountLedgerShared.mjs';
 import {
   BOOK,
@@ -269,6 +270,105 @@ export const formCases = [
         expected: captions,
         output: Buffer.from(printed),
       };
+    },
+  ),
+  C(
+    'rows.employee-help-account-help-and-typed-name',
+    'T02',
+    'mutation',
+    'TR_CONTRA.cs:3366-3396: Enter on a blank or unknown employee opens the employee help; :1930-1945: the account help has seven columns; :1621-1622: Ac Name is typed over, 50 characters (CON-012, CON-028, CON-031)',
+    async (ctx) => {
+      const EMP = 'E19';
+      const NAME = 'E2E Contra Employee';
+      const run = (sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
+      await run(
+        `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME") VALUES ($1,'01',$2,$3)`,
+        EMP,
+        NAME,
+      );
+      try {
+        const { page } = await small(ctx);
+        await openContra(page);
+        const employee = label(page, 'Employee');
+        await employee.focus();
+        await page.keyboard.press('Enter');
+        const blank = await readHelp(page);
+        await employee.fill('ZZ9');
+        await page.keyboard.press('Enter');
+        await pickHelpRow(page, EMP);
+        await page.waitForFunction(
+          (code) => document.querySelector('[aria-label="Employee"]')?.value === code,
+          EMP,
+        );
+        await page.getByText(NAME, { exact: true }).waitFor();
+        await label(page, 'Account row 1').focus();
+        await page.keyboard.press('F1');
+        const account = await readHelp(page);
+        assert.deepEqual(account.heads, [
+          'AcName',
+          'AcCode',
+          'Group',
+          'Area',
+          'Address',
+          'City',
+          'Mobile',
+        ]);
+        for (const [i, row] of TWO(921).entries()) await fillRow(page, i + 1, row);
+        const name = label(page, 'Name row 1');
+        assert.equal(await name.evaluate((el) => el.maxLength), 50);
+        await name.fill('OUR BANK, TYPED');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const stored = await ctx.rows(
+          `SELECT "AC_CODE" ac,"AC_NAME" name,"EMP_CODE" emp FROM "CONTRA_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 AND "AC_CODE"='BANK' AND "LDR_TYPE"='1'`,
+          vchNo,
+        );
+        assert.deepEqual(stored, [{ ac: 'BANK', name: 'OUR BANK, TYPED', emp: EMP }]);
+        return {
+          observation: `the help gave ${EMP}; the typed name is stored on voucher ${vchNo}`,
+          expected: { accountHelp: account.heads, name: 'OUR BANK, TYPED' },
+          database: { stored },
+          downstream: { employeeHelp: blank.heads },
+        };
+      } finally {
+        await run(
+          `DELETE FROM "EMP_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "EMP_CODE"=$2`,
+          EMP,
+        );
+      }
+    },
+  ),
+  C(
+    'rows.balance-of-row-1-on-a-reopened-voucher',
+    'T05',
+    'read-only',
+    'TR_CONTRA.cs:2475-2493: a reopened voucher shows the balance of row 1 before its own date and time, so neither it nor a later voucher counts (CON-015)',
+    async (ctx) => {
+      const { page } = await small(ctx);
+      const vchNo = await enter(page, TWO(922.5));
+      await page.waitForTimeout(1100);
+      await enter(page, TWO(77));
+      const [{ opening }] = await ctx.rows(
+        `SELECT round(coalesce(sum(coalesce(a."CR_AMT",0)-coalesce(a."DR_AMT",0)),0)::numeric,2)::float opening
+           FROM "AC_DATA" a,
+                (SELECT max("VCH_DATE") at FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2) v
+          WHERE a.tenant_id=$1 AND btrim(a."AC_CODE")='BANK' AND a."VCH_DATE"::date <= v.at::date
+            AND NOT (a."CO_BOOK"='${BOOK}' AND a."VCH_NO" >= $2)`,
+        vchNo,
+      );
+      const expected =
+        opening === 0
+          ? ': Amt'
+          : `${Math.abs(opening).toFixed(2)} : ${opening > 0 ? 'Cr' : 'Dr'} Amt`;
+      await loadByNumber(page, vchNo);
+      await page.waitForFunction(
+        (text) =>
+          document.querySelector('[aria-label="Account balance"]')?.textContent?.trim() === text,
+        expected,
+      );
+      return { observation: `voucher ${vchNo} reopened shows "${expected}"`, expected };
     },
   ),
 ];

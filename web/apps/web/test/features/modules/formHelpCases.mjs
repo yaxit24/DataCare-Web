@@ -17,6 +17,8 @@ const FORMS = [
   ['BRC-033', '/txn/receipt?mode=BANK', any, ''],
   ['BPY-034', '/txn/payment?mode=BANK', any, ''],
   ['CON-029', '/txn/contra', label('Account row 1'), ''], // TR_CONTRA.cs:1957-1963
+  ['FJV-030', '/txn/fine-jv', label('AcCode row 1'), ''], // the same form in FINE JV mode
+  ['POP-006', '/txn/ac-opbl', label('Party Code'), ''], // TR_AC_OPBL.cs:2948-2956
   ['AIS-010', '/txn/tour', label('Party Code'), ''], // TR_APR_ISU.cs:7402-7412
   ['ORC-023', '/txn/order-cancel', label('PaiidAc row 1'), ''], // TR_SL_ORD_ADJ.cs:2713-2719
 ];
@@ -26,7 +28,7 @@ export const newAccountCase = (C) =>
     'help.new-account-from-every-form',
     'T04',
     'mutation',
-    'PUR-014, PRT-009, SAL-426, SRT-013, SOR-012, WHS-022, CRC-034, CPY-034, BRC-033, BPY-034, CON-029, AIS-010, ORC-023: F1 in the account help opens a new account with the group of the form (MS_HELP.cs:2240-2253), and the saved code and name come back to the box',
+    'PUR-014, PRT-009, SAL-426, SRT-013, SOR-012, WHS-022, CRC-034, CPY-034, BRC-033, BPY-034, CON-029, FJV-030, POP-006, AIS-010, ORC-023: F1 in the account help opens a new account with the group of the form (MS_HELP.cs:2240-2253), and the saved code and name come back to the box',
     async (ctx) => {
       const { page } = await ctx.session();
       const made = [];
