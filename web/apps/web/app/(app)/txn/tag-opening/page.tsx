@@ -16,7 +16,9 @@ import { del, get, post, postCommand, put, ApiError } from '../../../../lib/api'
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
 import { TagRowCells } from './TagRowCells';
+import { useStoneRowRemoval } from '../../../../components/StoneRowRemoval';
 import { useStoneHandOff } from './useStoneHandOff';
+import { VoucherHelp } from '../../../../components/VoucherHelp';
 import { VoucherList } from '../../../../components/VoucherList';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
@@ -238,6 +240,7 @@ export default function TagOpeningPage() {
   // last held focus owns the photograph. It sticks after blur so clicking the panel's own buttons does not
   // clear the selection.
   const [imageRow, setImageRow] = useState(0);
+  const stoneRemoval = useStoneRowRemoval('tag-opening-stone-box');
   // The desktop opens the port on F1 in GrWt (WeightScal, :7714-7722) and reads from then on.
   const scaleAsked = useRef(false);
   const scale = useScaleCapture((text) => {
@@ -1319,6 +1322,7 @@ export default function TagOpeningPage() {
 
           {/* G103: the stone/component grid of the current tag row (MSG_IDTL, TR_TAG_OPBL.cs:3303-3308), saved to
               BAR_IDTL; rows with no Pcs, Weight, KrWt or NetAmt are not written (:11206). */}
+          {stoneRemoval.boxes}
           <div ref={stoneRef} data-testid="tag-opening-stones" onKeyDownCapture={onStoneKeyDown}>
             <SubDetailGrid
               rows={
@@ -1327,8 +1331,15 @@ export default function TagOpeningPage() {
               onRowsChange={(stones) =>
                 setLines((ls) => ls.map((l, j) => (j === imageRow ? { ...l, stones } : l)))
               }
-              // A removed stone row works the grid out again (:4278).
-              onRowRemoved={(stones) => updateStones(imageRow, 0, stones)}
+              // Ctrl+D (:4216-4249): the delete right on a saved voucher, the question, then the grid worked out again
+              // (:4278) and "Record is Deleted....".
+              confirmRemove={(proceed) =>
+                loadedVchNo && !canDelete ? setErr(NO_RIGHTS) : stoneRemoval.ask(proceed)
+              }
+              onRowRemoved={(stones) => {
+                updateStones(imageRow, 0, stones);
+                stoneRemoval.done();
+              }}
               onCellCommit={(stoneIndex) => updateStones(imageRow, stoneIndex)}
               onCodePick={(stoneIndex, field, picked) => {
                 if (field !== 'itCode') return;
@@ -1457,11 +1468,21 @@ export default function TagOpeningPage() {
           ) : null}
         </div>
       )}
+      <VoucherHelp
+        layout="tag-opening"
+        table="BAR_DATA"
+        book={coBook}
+        openKey={numberKeys.listKey}
+        onOpen={(vchNo) =>
+          void openVoucher(vchNo).then((ok) => ok && numberKeys.dateRef.current?.focus())
+        }
+        onClose={() => focusLabel('Voucher No')}
+        onError={setErr}
+      />
       <VoucherList
         table="BAR_DATA"
         book={coBook}
         onLoad={(vchNo) => void openVoucher(vchNo)}
-        openKey={numberKeys.listKey}
         reloadKey={res?.vchNo}
       />
     </div>

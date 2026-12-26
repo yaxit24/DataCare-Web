@@ -2292,6 +2292,14 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   the link carries nothing else. A party without a mobile (5 digits or fewer, as on the desktop) gets a disabled button with
   the tooltip "The party has no mobile number". Not built: the admin copy, the `Os Amt` and `SmsDetail` (`MSG_DETL`) parts,
   attachment, the on-print auto-send, and WhatsApp on the Print Menu dialog itself (the list row is the one shared place).
+- **WhatsApp on Approval Isu and Rtn (AIS-015, decision D6).** With the Whatsapp box ticked the desktop's Print sends the bill
+  to the party (`TR_APR_ISU.cs:6771-6781`). The web shows a **WhatsApp** link beside Print of an opened approval voucher, the
+  same link as in the other vouchers' lists; it is greyed for a party without a mobile. Nothing is sent by itself.
+- **Stones on a Tag Cancel line without a tag (TCN-042).** The desktop writes the blank tag id into a number column, so its
+  whole save fails (`TR_TAG_CAN.cs:5227`). The web greys the stone grid of such a line and refuses it. Neither saves.
+- **Two Purchase columns no Lite operator can reach (PUR-070, PUR-122), left out.** The Lite column setup hides NetFine
+  (`COL_MAST` PURC_AC NetFine N) and Lite has no menu that changes it; LesTch% has a width only on the OLD ITEM SALES grid
+  (`TR_PURC.cs:6191-6193`). A desktop that is moved to the web keeps both stored values.
 - **Item grid scrolls in its own box (WP-S5, U02).** The desktop's item grid is a fixed control inside a 1366x768 form
   (`TR_SALE.cs`, `TR_PURC.cs`, `TR_SALE_ORD.cs`, `TR_KR_ISU.cs`, `TR_SALE_RTN.cs`, `TR_TAG_OPBL.cs`, `TR_APR_ISU.cs`) and
   scrolls inside itself. The web draws the grid in a box whose height follows the window (`web/apps/web/lib/itemsBox.ts`,

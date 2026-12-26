@@ -1,3 +1,4 @@
+import { tagCancelRowCases } from './tagFormRows.mjs';
 import { tagCancelC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -446,11 +447,13 @@ export const tagCancel = {
     'web/apps/api/src/modules/stock/tagCancelBill.ts',
     'web/apps/api/src/modules/vouchers/numbering.ts',
     'web/apps/web/test/features/modules/tagCancel.mjs',
+    'web/apps/web/test/features/modules/tagFormRows.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; cases seed their own live tags' },
   cases: [
     ...tagCancelC5Cases({ C, open, pickTag, save, reopen, seedTag }),
+    ...tagCancelRowCases({ C, open, pickTag, seedTag }),
     blankEnterHelpCase(C, {
       source: 'TR_TAG_CAN.cs:5879 tEmpCode_KeyDown',
       boxes: [['/txn/tag-cancel', 'Employee', 'label']],

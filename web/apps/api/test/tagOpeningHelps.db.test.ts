@@ -1,6 +1,7 @@
 import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { tagCellHelp, tagLot, tagOpeningEntryFacts } from '../src/modules/stock/tagOpeningHelps.js';
+import { voucherHelp } from '../src/modules/vouchers/voucherHelp.js';
 import { tagOpeningStockItem } from '../src/modules/stock/tagOpeningLinks.js';
 import { tagOpeningSetup } from '../src/modules/stock/tagOpeningPrint.js';
 import {
@@ -425,5 +426,22 @@ describe.skipIf(!RUN)('Tag Opening: what the grid asks for', () => {
       TENANT,
     );
     expect(marks).toEqual([{ head: 'Y', row: 'N', size: '16' }]);
+  });
+
+  it('TOP-004: the F1 list of the number box has the stock item, the remark and the user (:11445-11456)', async () => {
+    await insert('BAR_DATA', {
+      ...voucher('TGN', '00001'),
+      STK_IT_CODE: 'LS22',
+      VCH_DESC: 'FROM LOOSE',
+      MAIN_USER: 'ANU',
+    });
+    await insert('BAR_DATA', voucher('TGN', '00002'));
+    await insert('BAR_DATA', voucher('000', '00003'));
+    const rows = await voucherHelp(runtime, scope, 'tag-opening', 'TGN');
+    const first = { vchNo: '00001', vchDate: '01/06/2024', partyName: '' };
+    expect(rows).toEqual([
+      { ...first, stkItCode: 'LS22', vchDesc: 'FROM LOOSE', user: 'ANU' },
+      { ...first, vchNo: '00002', stkItCode: '', vchDesc: '', user: '' },
+    ]);
   });
 });

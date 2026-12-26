@@ -272,7 +272,8 @@ export function EntityImagePanel({
             type="button"
             className="ghost"
             style={{ padding: 0, border: 0, background: 'none' }}
-            onClick={() => setZoom((value) => !value)}
+            // PicImage_DoubleClick enlarges on the desktop: the second click of a double click must not shrink it again.
+            onClick={(event) => event.detail < 2 && setZoom((value) => !value)}
             aria-label={zoom ? `Shrink ${label}` : `Enlarge ${label}`}
             data-testid={`${testId}-zoom`}
           >

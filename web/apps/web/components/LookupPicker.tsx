@@ -13,7 +13,12 @@ import {
   rowForEnter,
   severalCodeRows,
 } from '../lib/lookupEnter';
-import { LOOKUP_HELP_QUERY, lookupHelp, type LookupHelp } from '../lib/lookupHelp';
+import {
+  LOOKUP_HELP_QUERY,
+  lookupHelp,
+  type LookupHelp,
+  TAG_BY_ITEM_PATH,
+} from '../lib/lookupHelp';
 
 /** U28: the narrowest the list gets, whatever the width of its box. */
 const LIST_MIN_WIDTH = 360;
@@ -57,7 +62,11 @@ export interface LookupPickerProps {
    * programmatic blur, so they leave this off (G104, found 2026-10-26).
    */
   resolveTypedCode?: boolean;
-  /** SAL-059: a typed code that several rows have opens the help over them (one tag number on two pieces in stock). */
+  /**
+   * SAL-059: a typed code that several rows have opens the help over them. Always so for a tag number on two pieces in
+   * stock: every tag cell of the desktop asks which (TR_SALE.cs:12311, TR_KR_ISU.cs:3369, TR_SALE_RTN.cs:8655,
+   * TR_WH_SALE.cs:10580, TR_TAG_CAN.cs:3939, TR_TAG_SPLIT.cs:8384, TR_APR_ISU.cs:5010).
+   */
   asksWhichRow?: boolean;
   /** DOM id of the text box, for screens whose labels and tests address it. */
   id?: string;
@@ -120,7 +129,7 @@ export function LookupPicker({
   style,
   advanceOnPick = true,
   resolveTypedCode = false,
-  asksWhichRow = false,
+  asksWhichRow = entity === 'available-tags',
   id,
   openOnFocus = false,
   readOnly = false,
@@ -361,7 +370,9 @@ export function LookupPicker({
     lookupNo.current += 1;
     close();
     helpWanted.current = true;
-    setHelp(lookupHelp(entity, searchPath, several));
+    // The pieces of one tag number are listed with the item before the design in every form, whatever DESIGN_HELP says.
+    const path = entity === 'available-tags' ? TAG_BY_ITEM_PATH : searchPath;
+    setHelp(lookupHelp(entity, path, several));
     return true;
   }
 

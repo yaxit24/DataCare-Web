@@ -38,6 +38,8 @@ const PARTY: Spec = {
  * to 140, and PanNoL 110 after the six hidden columns. The server leaves out account group 15 outside the Standard edition.
  */
 export const SALE_PARTY_PATH = '/lookup/accounts?form=sale';
+/** Approval Isu and Rtn: the party help without account group 15 (TR_APR_ISU.cs:7376-7387). */
+export const APPROVAL_PARTY_PATH = '/lookup/accounts?form=approval';
 /**
  * The Sales item row's item and tag boxes: the book's own item type only ('A' = all, FormItmType), and no BULK_SALE 'N' item
  * on a row without a tag (TR_SALE.cs:12234-12249, :12659-12663).
@@ -55,6 +57,9 @@ export const APPROVAL_TAG_PATH = '/lookup/available-tags?form=approval';
 export const APPROVAL_TAG_DESIGN_PATH = '/lookup/available-tags?form=approval&first=design';
 /** The same for the items given on a Sales Return (TR_SALE_RTN.cs:8497-8504). */
 export const RETURN_TAG_DESIGN_PATH = '/lookup/available-tags?form=return&first=design';
+
+/** The tags in stock with the design first: Tag Cancel (TR_TAG_CAN.cs:3875-3879). */
+export const TAG_DESIGN_PATH = '/lookup/available-tags?first=design';
 
 /** The same tags with the item before the design: Purchase Return (TR_KR_ISU.cs:3322) and Sales Order (TR_SALE_ORD.cs:7502). */
 export const TAG_BY_ITEM_PATH = '/lookup/available-tags?form=by-item';
@@ -361,6 +366,7 @@ const BY_PATH: Record<string, Spec> = {
   },
   // TR_APR_ISU.cs:4953-4963: the same columns and ColWidths as the Sales tag help.
   [APPROVAL_TAG_PATH]: BY_ENTITY['available-tags']!,
+  [APPROVAL_PARTY_PATH]: PARTY,
   [APPROVAL_TAG_DESIGN_PATH]: TAGS_BY_DESIGN,
   [RETURN_TAG_DESIGN_PATH]: TAGS_BY_DESIGN,
   // TR_TAG_OPBL.cs:8101-8118: the tag grid's item cell opens ItemNameL 300, ItCodeL 100, GroupL 250 (the rest hidden,

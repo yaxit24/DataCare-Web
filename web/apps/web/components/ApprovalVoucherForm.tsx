@@ -41,7 +41,9 @@ import {
 } from '../lib/approvalGridColumns';
 import { DELETE_QUESTION } from '../lib/cashBankEntry';
 import { useVoucherDelete } from '../lib/cashBankDelete';
-import { APPROVAL_TAG_DESIGN_PATH } from '../lib/lookupHelp';
+import type { WhatsAppShare } from '../lib/whatsappShare';
+import { WhatsAppShareLink } from './WhatsAppShareLink';
+import { APPROVAL_PARTY_PATH, APPROVAL_TAG_DESIGN_PATH } from '../lib/lookupHelp';
 import { useScreenEscape, type ScreenKeyEvent } from '../lib/screenEscape';
 import { useApprovalEntry } from '../lib/useApprovalEntry';
 import { renumberNotice } from '../lib/voucherRenumber';
@@ -52,6 +54,8 @@ interface ApprovalView {
   vchTime: string;
   partyAc: string;
   partyName: string;
+  partyMobile?: string;
+  coName?: string;
   empCode: string;
   empName: string;
   vchDesc: string;
@@ -111,6 +115,8 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
     new Date().toLocaleTimeString('en-GB', { hour12: false }),
   );
   const [partyAc, setPartyAc] = useState('');
+  /** The opened voucher as saved, for its WhatsApp link (chkWapp, TR_APR_ISU.cs:6771-6781; X03). */
+  const [share, setShare] = useState<WhatsAppShare | null>(null);
   const [partyName, setPartyName] = useState('');
   const [empCode, setEmpCode] = useState('');
   const [empName, setEmpName] = useState('');
@@ -202,6 +208,17 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
     const loaded = reopenedApprovalRows(
       (view.lines ?? []).map((line) => ({ ...approvalLineFromApi(line), reopened: 'E' })),
     );
+    setShare({
+      coName: view.coName,
+      party: view.partyName,
+      voucherType: title,
+      vchNo: view.voucherNo,
+      date: formatDesktopDate(view.vchDate),
+      amount: loaded
+        .reduce((sum, line) => sum + Number(line.netAmount || 0), 0)
+        .toLocaleString('en-IN'),
+      mobile: view.partyMobile,
+    });
     setHidden({ no: String(view.hiddenVoucherNo ?? ''), shown: false });
     openedTotal.current = approvalValueTotal(loaded);
     setLines(loaded.length ? loaded : [blankApprovalLine()]);
@@ -531,6 +548,7 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
                 {/* tAcCode_KeyDown (TR_APR_ISU.cs:7355-7451): a code AC_MAST does not have, blank included, opens the party help (B141). */}
                 <LookupPicker
                   entity="accounts"
+                  searchPath={APPROVAL_PARTY_PATH}
                   newAccountGroup="" // TR_APR_ISU.cs:7402-7412: no group from Approval Isu and Rtn
                   value={partyAc}
                   onChange={setPartyAc}
@@ -687,16 +705,19 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
             </>
           }
           print={
-            <button
-              type="button"
-              data-testid={`approval-${kind}-print`}
-              data-mnemonic="print"
-              className="ghost"
-              onClick={print}
-              disabled={!loadedNo}
-            >
-              <u>P</u>rint
-            </button>
+            <>
+              <button
+                type="button"
+                data-testid={`approval-${kind}-print`}
+                data-mnemonic="print"
+                className="ghost"
+                onClick={print}
+                disabled={!loadedNo}
+              >
+                <u>P</u>rint
+              </button>
+              {loadedNo && share && printGate.canPrint && <WhatsAppShareLink share={share} />}
+            </>
           }
           saveTestId={`approval-${kind}-save`}
           saveLabel={loadedNo ? `Update #${loadedNo}` : 'Save'}

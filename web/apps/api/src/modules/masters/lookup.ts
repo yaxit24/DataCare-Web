@@ -210,7 +210,8 @@ export interface LookupOptions {
   help?: boolean;
   /**
    * B142: the voucher form whose party help is asked. 'sale' is TR_SALE's, which adds PanNo and leaves out account group
-   * 15 outside the Standard edition; any other value is the Purchase/Cash/Sales Order help.
+   * 15 outside the Standard edition; 'approval' is TR_APR_ISU's, without group 15; any other value is the Purchase/Cash/
+   * Sales Order help.
    */
   form?: string;
   /** The running edition code (MsSoftType); an absent code is the default edition, Lite (runtimeConfig.ts). */
@@ -248,7 +249,11 @@ async function partyHelpTx(
   // adds `AND A.AC_GR <> '15'` (loans and advances) to the accounts of the company or the location, :17705, :17709, :17713.
   // At another location the common accounts below 100 are the first SELECT of the UNION, which has no such condition.
   const sale = variant.form === 'sale';
-  const noLoans = sale && variant.edition !== 'S' ? ` AND a."AC_GR" <> '15'` : '';
+  // Approval Isu and Rtn leave them out in every edition (TR_APR_ISU.cs:7378, :7382, :7386).
+  const noLoans =
+    (sale && variant.edition !== 'S') || variant.form === 'approval'
+      ? ` AND a."AC_GR" <> '15'`
+      : '';
   const scope = allBranch
     ? noLoans
     : lcCode === '00'

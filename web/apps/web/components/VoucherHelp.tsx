@@ -53,6 +53,14 @@ export const VOUCHER_HELP_COLUMNS = {
   /** TR_SALE_ORD.cs:10057-10066 and BtnAll, :11673-11686 */
   order: ORDER,
   'order-all': ORDER,
+  /** TR_TAG_OPBL.cs:11445-11456 */
+  'tag-opening': [
+    { key: 'vchNo', name: 'VchNoL', width: 100 },
+    { key: 'vchDate', name: 'VchDateL', width: 130 },
+    { key: 'stkItCode', name: 'StkItCodeL', width: 100 },
+    { key: 'vchDesc', name: 'RemarkL', width: 250 },
+    { key: 'user', name: 'UserL', width: 150 },
+  ],
 } satisfies Record<string, HelpColumn[]>;
 export type VoucherHelpLayout = keyof typeof VOUCHER_HELP_COLUMNS;
 type Row = Record<string, string>;
