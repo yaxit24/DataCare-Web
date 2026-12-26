@@ -673,8 +673,13 @@ double-clicked (`:4663-4666`), stays out of the web.
   (`Ac_Ledr.cs:571-574` posts one leg, or both to one account). It would leave an unbalanced ledger, so the web says why and
   writes nothing. A negative Amount, Kasar or Charges (`TR_CASH.cs:3014`, `:3041-3043`) and an employee code that is not in
   the master (`:3050`) are stored as typed, as on the desktop.
-- **Nothing to save.** A voucher whose Amount and Kasar totals add up to 0 is not written by the desktop, which says nothing
+- **Nothing to save.** A new voucher whose Amount and Kasar totals add up to 0 is not written by the desktop, which says nothing
   (`TR_CASH.cs:2990`). The web does not write it either, and says so.
+- **An opened voucher saved with nothing in it (CRC-070, CPY-067, BRC-075, BPY-077).** Both remove it: the desktop deletes the
+  voucher's rows (`:2988-2989`) before it looks at the totals (`:2990`). The web writes `DELETE_DATA` as its Delete does, where the
+  desktop's save logs nothing, and says that the voucher is deleted. It needs the edit right only, as on the desktop, and keeps
+  the guards of the save and of Delete (employee, year, lock date of both dates). A row with a figure and no account is not
+  empty: the desktop drops it, and the voucher with it; the web names the row and saves nothing.
 - **Voucher number.** Enter on an unused number starts a new entry (`TR_CASH.cs:2838-2843`), but the server gives the number
   at the save, so a typed number is not kept. When the voucher got another number than the one shown, the saved line says
   "Current Voucher No has been changd New Voucher No is ..." (`:2962-2973`).
@@ -933,8 +938,8 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
   the totals are unchanged, which would drop a typed remark). Time and Day, which the desktop's tab order has last, take no
   cursor.
 - **A zero Amount (U215).** `TEXT_ENTRY_KeyDown` column 5 keeps the cursor in an Amount cell whose `Val` is 0 (`TR_CASH.cs:2305-2310`).
-  The web does the same in one party's Amount and in the grid's; a row with no Amount is not walked past, and Save still refuses
-  it (`amount must be positive`).
+  The web does the same in one party's Amount and in the grid's; a row with no Amount is not walked past, and Save leaves
+  such a row out (`:3014`).
 - **Delete (U213).** After the lock date, the right and the question (`TR_CASH.cs:3207-3215`, U122) a delete that went through shows
   "Delete Success." (`:3224`, a `MsgBox`; the web's `alert`, as Contra's) and clears the form. The Recent vouchers' Delete, which
   the desktop does not have, keeps its inline "Deleted #n".

@@ -495,6 +495,86 @@ const TYPE_B = 'You Cant Save This Voucher Becouse This Company Type is B......'
     expect(await dayBook('PAY', vch)).toEqual([['041', 'CUST01', 'CASH', 60, 0]]);
   });
 
+  it('CRC-070, CPY-067, BRC-075, BPY-077: an opened voucher saved with nothing in its grid is removed (TR_CASH.cs:2988-2990, :3071 on)', async () => {
+    const total = { partyAc: 'CUST01', amount: 40, kasar: 2 };
+    const leftOf = async (book: string, vchNo: string) =>
+      (
+        await query(
+          `SELECT (SELECT count(*)::int FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3) cash,
+                  (SELECT count(*)::int FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3) legs,
+                  (SELECT count(*)::int FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3) AS day_rows,
+                  (SELECT count(*)::int FROM "DELETE_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3) AS logged`,
+          tenantId,
+          book,
+          vchNo,
+        )
+      )[0];
+    // No rows at all; a row without figures; figures that cancel out in one row; and in two.
+    const nothing = [
+      [],
+      [{ partyAc: 'CUST01', amount: 0 }],
+      [{ partyAc: 'CUST01', amount: 5, kasar: -5 }],
+      [
+        { partyAc: 'CUST01', amount: 5 },
+        { partyAc: 'CUST02', amount: -5 },
+      ],
+    ];
+    const menus = [
+      ['/receipts/multi', 'RCT', 'cash'],
+      ['/payments/multi', 'PAY', 'cash'],
+      ['/receipts/multi', 'BKR', 'bank'],
+      ['/payments/multi', 'BKP', 'bank'],
+    ] as const;
+    for (const [i, [url, coBook, mode]] of menus.entries()) {
+      const vch = await save(url, { coBook, mode, lines: [total] });
+      const logged = (await leftOf(coBook, vch))!.logged;
+      const put = (payload: Record<string, unknown>) =>
+        request('PUT', `${url}/${vch}`, { coBook, mode, vchDate: DAY, ...payload });
+
+      // Not nothing: a figure whose account is still missing. And the guards of a save and of a delete.
+      const unfinished = await put({ lines: [{ partyAc: '', amount: 5 }] });
+      expect(unfinished.statusCode, unfinished.body).toBe(400);
+      const outside = await put({ lines: [], vchDate: `${startYear - 1}-04-15` });
+      expect(outside.statusCode, outside.body).toBe(400);
+      await exec(`UPDATE "CO_SET" SET "LOCK_DATE"=$2::date WHERE tenant_id=$1`, tenantId, DAY);
+      const locked = await put({ lines: [] });
+      const lockedLater = await put({ lines: [], vchDate: `${startYear}-04-20` });
+      await exec(`UPDATE "CO_SET" SET "LOCK_DATE"=NULL WHERE tenant_id=$1`, tenantId);
+      expect(locked.statusCode, locked.body).toBeGreaterThanOrEqual(400);
+      expect(lockedLater.statusCode, lockedLater.body).toBeGreaterThanOrEqual(400);
+      await exec(`UPDATE "CO_SET" SET "EMP_CODE_MANDATORY"='Y' WHERE tenant_id=$1`, tenantId);
+      const noEmployee = await put({ lines: [] });
+      await exec(`UPDATE "CO_SET" SET "EMP_CODE_MANDATORY"=NULL WHERE tenant_id=$1`, tenantId);
+      expect(noEmployee.body).toContain('Please Select Employee Code and Try......');
+      const stale = await put({ lines: [], expectedVersion: 'not-the-version' });
+      expect(stale.statusCode, stale.body).toBeGreaterThanOrEqual(400);
+      expect((await cashRows(coBook, vch)).length, 'each refusal keeps the voucher').toBe(1);
+
+      // It needs the edit right, not the delete right.
+      await exec(
+        `UPDATE "USER_SET" SET "FRM_DELETE"='N' WHERE tenant_id=$1 AND "USER_NAME"=$2`,
+        tenantId,
+        LOGIN,
+      );
+      const gone = await put({ lines: nothing[i] });
+      await exec(
+        `UPDATE "USER_SET" SET "FRM_DELETE"='Y' WHERE tenant_id=$1 AND "USER_NAME"=$2`,
+        tenantId,
+        LOGIN,
+      );
+      expect(gone.statusCode, gone.body).toBe(200);
+      expect(gone.json()).toMatchObject({ vchNo: Number(vch), emptied: true });
+      expect(await leftOf(coBook, vch)).toEqual({
+        cash: 0,
+        legs: 0,
+        day_rows: 0,
+        logged: logged + 1,
+      });
+      // The number is the highest plus one, so it is given again.
+      expect(await save(url, { coBook, mode, lines: [total] })).toBe(vch);
+    }
+  });
+
   it('CRC-125: a print carries one report per ticked copy, each with the desktop caption', async () => {
     const vch = await save('/receipts', {
       coBook: 'RCT',

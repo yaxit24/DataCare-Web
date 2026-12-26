@@ -9,6 +9,25 @@ export class FinanceValidationError extends Error {
   }
 }
 
+const figures = (l: ReceiptPaymentLine | undefined): number =>
+  round((Number(l?.amount) || 0) + (Number(l?.kasar) || 0), 2);
+
+/**
+ * Whether the save of an opened voucher removes it: BtnSave_Click deletes the voucher's rows (TR_CASH.cs:2988-2989) before it
+ * looks at the totals (:2990), so a grid whose Amounts and Kasars add up to 0, or which has no rows, leaves no voucher.
+ * A row with a figure and no account is not that: it is a row the operator has not finished, and the save refuses it.
+ */
+export function gridIsEmptied(rawLines: ReceiptPaymentLine[] | undefined): boolean {
+  const lines = (rawLines ?? []).filter(Boolean);
+  if (lines.some((l) => !String(l.partyAc ?? '').trim() && figures(l) !== 0)) return false;
+  return (
+    round(
+      lines.reduce((sum, l) => sum + figures(l), 0),
+      2,
+    ) === 0
+  );
+}
+
 /**
  * The grid lines the desktop saves. TR_CASH.cs:3014 saves a row when its account is not empty and
  * Amount + Kasar is not zero, so a line of Amount 0.00 with Kasar 5.00 (a balance written off with no cash
@@ -16,8 +35,8 @@ export class FinanceValidationError extends Error {
  * (Ac_Ledr.cs:567 `A.REC_AMT <> 0`, :571 `A.KASAR_AMT <> 0`), so such a line posts the kasar pair alone. A negative
  * Amount or Kasar is saved as typed (:3041-3043) and both of its legs carry the negative figure.
  *
- * A grid whose Amounts and Kasars add up to 0 is no voucher (:2990). The desktop then writes nothing and says nothing;
- * the web answers with `emptyMessage`.
+ * A grid whose Amounts and Kasars add up to 0 is no voucher (:2990). On a new voucher the desktop then writes nothing and
+ * says nothing; the web answers with `emptyMessage`. A saved voucher is removed instead (gridIsEmptied).
  */
 export function gridLinesToSave(
   rawLines: ReceiptPaymentLine[] | undefined,

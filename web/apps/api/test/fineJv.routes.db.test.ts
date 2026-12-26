@@ -265,7 +265,7 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
     if (owner) await owner.$disconnect();
   });
 
-  it('refuses malformed input, unknown accounts or employees, unequal totals and an out-of-year date without writing', async () => {
+  it('refuses malformed input, unknown accounts, unequal totals and an out-of-year date without writing', async () => {
     const before = await countWriteRows();
     const refusals: Array<[Record<string, unknown>, string | undefined]> = [
       [body({ metal: 'X' }), undefined],
@@ -274,7 +274,6 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
       [body({ lines: [twoRows()[0]] }), undefined],
       [body({ lines: [{ ...twoRows()[0], fine: Number.NaN }, twoRows()[1]] }), undefined],
       [body({ lines: [{ ...twoRows()[0], acCode: 'NOFROM' }, twoRows()[1]] }), 'NOFROM'],
-      [body({ empCode: 'E99' }), 'E99'],
       // TR_CONTRA.cs:2694
       [
         body({ lines: [twoRows(2)[0], twoRows(1.5)[1]] }),
@@ -292,6 +291,16 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
       if (message) expect(response.body).toContain(message);
     }
     expect(await countWriteRows()).toEqual(before);
+  });
+
+  it('FJV-050: an employee code that is not in the master is stored as typed (TR_CONTRA.cs:2803)', async () => {
+    const vchNo = await create({ empCode: 'E99' });
+    const rows = (await owner.$queryRawUnsafe(
+      `SELECT "EMP_CODE" emp FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+      tenantId,
+      String(vchNo).padStart(5, '0'),
+    )) as Array<{ emp: string }>;
+    expect(rows.map((r) => r.emp)).toEqual(['E99', 'E99']);
   });
 
   it('refuses a missing mandatory employee and a new voucher in a company of type B, as TR_CONTRA does', async () => {

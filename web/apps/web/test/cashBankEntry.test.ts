@@ -6,6 +6,7 @@ import {
   buildSingleBody,
   deleteRefusal,
   gridLinesBody,
+  lineWithoutAccount,
   linesFromVoucher,
   lockedMessage,
   numberAfterSave,
@@ -181,6 +182,29 @@ describe('amountCell (TR_CASH.cs:1979-1983)', () => {
     ['abc', '0.00'],
     ['12.345', '12.35'],
   ])('redraws %s as %s', (typed, drawn) => expect(amountCell(typed)).toBe(drawn));
+});
+
+describe('lineWithoutAccount', () => {
+  const line = {
+    partyAc: 'C1',
+    partyName: 'ONE',
+    amount: '5',
+    kasar: '',
+    itDesc: '',
+    chqNo: '',
+    clrDate: '',
+    charges: '',
+    chqPrintName: '',
+    bankName: '',
+  };
+  it('names the first row that has a figure and no account', () => {
+    expect(lineWithoutAccount([line, { ...line, partyAc: ' ' }])).toBe(2);
+    expect(lineWithoutAccount([{ ...line, partyAc: '', amount: '', kasar: '2' }])).toBe(1);
+  });
+  it('is 0 when every figure has its account, and for an empty grid', () => {
+    expect(lineWithoutAccount([line, { ...line, partyAc: '', amount: '' }])).toBe(0);
+    expect(lineWithoutAccount([])).toBe(0);
+  });
 });
 
 describe('gridLinesBody', () => {

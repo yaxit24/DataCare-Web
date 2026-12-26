@@ -148,6 +148,10 @@ export function numberAfterSave(saved: { vchNo: number; edited: boolean }, shown
   return saved.edited ? shown : String(saved.vchNo + 1).padStart(5, '0');
 }
 
+/** A row with an Amount or Kasar and no account, which a save would drop without a word. */
+export const lineWithoutAccount = (lines: MLine[]): number =>
+  lines.findIndex((l) => !l.partyAc.trim() && nn(l.amount) + nn(l.kasar) !== 0) + 1;
+
 /**
  * The grid lines a multi-line save sends: rows with an account and an Amount or Kasar (TR_CASH.cs:3014, :3028-3045), each
  * with its own number in the grid, which a blanked row above it does not change (`SR_NO = Val(grid column 0)`, :3034).

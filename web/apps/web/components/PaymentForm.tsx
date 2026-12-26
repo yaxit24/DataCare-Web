@@ -49,6 +49,7 @@ import {
   escapeAction,
   followVoucherDate,
   gridLinesBody,
+  lineWithoutAccount,
   linesFromVoucher,
   numberAfterSave,
   payeeAfterPick,
@@ -129,6 +130,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     total?: number;
     coBook: string;
     notice?: string;
+    emptied?: boolean;
   } | null>(null);
   const [f1, setF1] = useState<CashBankF1Row[] | null>(null);
   // G101: TR_CASH prints the voucher straight after every save (TR_CASH.cs:3098-3104); the print shows in the page.
@@ -396,8 +398,15 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     try {
       if (!webMode) {
         const lines = gridLinesBody(mlines, bankLayout);
-        if (!lines.length) {
-          setErr('add at least one line (party + amount)');
+        // An opened voucher saved with nothing in its grid is removed, as TR_CASH.cs:2988-2990 leaves it. A row that
+        // still misses its account is not nothing.
+        const unfinished = lineWithoutAccount(mlines);
+        if (!lines.length && (!loadedVch || unfinished)) {
+          setErr(
+            unfinished
+              ? `line ${unfinished} has no account`
+              : 'add at least one line (party + amount)',
+          );
           return;
         }
         const multiBody = {
@@ -411,16 +420,18 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
           lines,
         };
         // Save in edit mode rewrites the whole grid (TR_CASH.cs:2995-3069); a new voucher is a POST.
-        const r = loadedVch
-          ? await put<{ vchNo: number; total?: number }>(
-              `${ep}/multi/${encodeURIComponent(loadedVch)}`,
-              multiBody,
-            )
+        const r: { vchNo: number; total?: number; emptied?: boolean } = loadedVch
+          ? await put(`${ep}/multi/${encodeURIComponent(loadedVch)}`, multiBody)
           : await postCommand<{ vchNo: number; total?: number }>(
               `${ep}/multi`,
               multiBody,
               command.key,
             );
+        if (r.emptied) {
+          if (openedByZoom()) return closeZoomed(router);
+          resetForm();
+          return setRes({ ...r, coBook });
+        }
         if (!loadedVch) command.renew();
         setRes({ ...r, coBook, notice: takenNotice(r.vchNo) });
         finishSave(r.vchNo);

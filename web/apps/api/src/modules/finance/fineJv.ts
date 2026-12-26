@@ -223,7 +223,7 @@ async function accountNameTx(tx: any, scope: VoucherScope, code: string): Promis
 
 /**
  * TR_CONTRA.cs:2666-2697 in desktop order: employee when mandatory, company type B on a new voucher, the current
- * year, the lock date, then equal totals. The employee must then name an EMP_MAST row (the desktop picks it from help).
+ * year, the lock date, then equal totals. An employee code that is not in the master is stored as typed (:2803).
  */
 async function assertSaveAllowedTx(
   tx: any,
@@ -260,16 +260,6 @@ async function assertSaveAllowedTx(
     ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: options.date }] },
   });
   assertBalancedFine(options.lines);
-  if (options.empCode) {
-    const employees: unknown[] = await tx.$queryRawUnsafe(
-      `SELECT 1 FROM "EMP_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text AND "EMP_CODE"=$3 LIMIT 1`,
-      scope.tenantId,
-      scope.coCode,
-      options.empCode,
-    );
-    if (!employees.length)
-      throw new FineJvValidationError(`fine-jv employee not found: ${options.empCode}`);
-  }
 }
 
 /**

@@ -147,6 +147,52 @@ export const desktopFormCases = [
     },
   ),
   C(
+    'form.emptied-voucher-is-removed',
+    'T06',
+    'mutation',
+    'TR_CASH.cs:2988-2990, :3071 on: Save on an opened voucher whose rows were all taken off removes it; a new voucher with nothing in it is not saved',
+    async (ctx) => {
+      const { page } = await small(ctx);
+      const seen = {};
+      for (const [path, book] of [
+        ['/txn/receipt', RECEIPT_BOOK],
+        ['/txn/payment?mode=BANK', BANK_PAYMENT_BOOK],
+      ]) {
+        await openForm(page, path);
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByText('add at least one line (party + amount)', { exact: true }).waitFor();
+        await pickParty(page, PARTIES.local.code);
+        await box(page, 'Line 1 amount').fill('64');
+        const vchNo = await savedNo(await save(page, 'Save'));
+        await loadReceipt(page, vchNo);
+        // A row whose account was cleared and whose amount stands is not empty.
+        await box(page, 'Line 1 party').fill('');
+        await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).click();
+        await page.getByText('line 1 has no account', { exact: true }).waitFor();
+        assert.equal((await rowsOf(ctx, book, vchNo)).length, 1);
+        await box(page, 'Line 1 amount').fill('');
+        const response = await save(page, `Update #${vchNo}`);
+        assert.equal(response.status(), 200, await response.text());
+        await page
+          .getByText(`Voucher #${Number(vchNo)} was saved without rows and is deleted`, {
+            exact: true,
+          })
+          .waitFor();
+        assert.deepEqual(await rowsOf(ctx, book, vchNo), []);
+        assert.deepEqual(await legs(ctx, book, vchNo), []);
+        await voucherNoHolds(page, vchNo); // the highest number plus one, so the same number again
+        seen[book] = vchNo;
+      }
+      await ctx.shot(page, 'voucher-emptied-1366x768');
+      return {
+        observation: `vouchers ${JSON.stringify(seen)} are gone after an update with an empty grid`,
+        expected: 'no voucher, no ledger rows, a message, and the number free again',
+        database: { seen },
+        downstream: { legs: 0 },
+      };
+    },
+  ),
+  C(
     'form.employee-as-user',
     'T02',
     'mutation',

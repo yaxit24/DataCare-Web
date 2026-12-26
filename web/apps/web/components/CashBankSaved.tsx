@@ -51,14 +51,26 @@ export function CashBankSaved({
   cheques,
   print,
 }: {
-  res: { vchNo: number; total?: number; coBook: string; notice?: string } | null;
+  res: {
+    vchNo: number;
+    total?: number;
+    coBook: string;
+    notice?: string;
+    /** An opened voucher was saved with nothing in its grid and is deleted: there is nothing to print. */
+    emptied?: boolean;
+  } | null;
   title: string;
   cheques: boolean;
   print: CashBankPrint;
 }) {
   return (
     <>
-      {res && (
+      {res?.emptied && (
+        <div className="panel">
+          <div className="msg ok">Voucher #{res.vchNo} was saved without rows and is deleted</div>
+        </div>
+      )}
+      {res && !res.emptied && (
         <div className="panel">
           <div className="msg ok">
             Saved — Voucher #{res.vchNo}
