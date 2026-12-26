@@ -19,6 +19,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ITEMS, PARTIES, USERS, seedCatalogue } from './features/fixtures/catalogue.mjs';
 import { businessToday, fiscalYearStart } from './features/fixtures/businessClock.mjs';
+import { realStackTarget } from './real-stack-target.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const apiRequire = createRequire(new URL('../../api/package.json', import.meta.url));
@@ -27,8 +28,8 @@ const { hashPassword } = await import('../../api/dist/modules/auth/password.js')
 const { seedCompany } = await import('../../api/dist/modules/ops/seedCompany.js');
 
 const TENANT = 'feature-e2e';
-const PORT = Number(process.env.PARITY_API_PORT || 4410);
-const ORIGIN = `http://127.0.0.1:${PORT}`;
+// The disposable local database and the API port, checked in one place (N49).
+const { apiPort: PORT, apiOrigin: ORIGIN } = realStackTarget(root);
 const ROUNDS = Number(process.env.SERVER_STOP_ROUNDS || 20);
 const YEAR = `${fiscalYearStart()}-${fiscalYearStart() + 1}`;
 const DATE = businessToday();
@@ -36,9 +37,6 @@ const password = `Stop-${randomBytes(12).toString('hex')}!`;
 const secret = randomBytes(32).toString('hex');
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const dbHost = new URL(process.env.DATABASE_URL || 'invalid:');
-assert.equal(dbHost.hostname, '127.0.0.1', 'this test needs the disposable local database');
-assert.equal(dbHost.port, process.env.PARITY_TEST_PORT || '55433');
 const owner = new PrismaClient({ datasources: { db: { url: process.env.MIGRATE_DATABASE_URL } } });
 const runtime = new PrismaClient();
 const query = (sql, ...params) => owner.$queryRawUnsafe(sql, TENANT, ...params);
