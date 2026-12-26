@@ -105,7 +105,7 @@ export function registerTagPrintScreenRoutes(
   });
   app.post('/stock/tag-print-screen/hm-update', auth as any, async (req, reply) => {
     // BtnSave_Click asks no right beyond the screen's own (UT_TAG_PRINT.cs:5051-5074; TPR-030).
-    if (!guard(req, reply, 'view')) return;
+    if (!guard(req, reply, 'create')) return;
     const rows = Array.isArray(body(req).rows) ? body(req).rows : [];
     return run(reply, 200, () => tagPrintHmUpdate(prisma, scope(req), rows));
   });

@@ -576,7 +576,7 @@ type Cookie = string;
         tenantId,
       );
       // The clerk's USER_SET row has FRM_VIEW Y and FRM_EDIT N: the desktop's Save asks no more (TPR-030).
-      let response = await request(clerkCookie, 'POST', `${API}/hm-update`, {
+      const typed = {
         rows: [
           {
             tagNo: 'R001',
@@ -600,7 +600,12 @@ type Cookie = string;
           },
           { tagNo: '', vchSrno: 0, hmIds: ['ZZ'], lbrPrc: '1', mrp: '1' },
         ],
-      });
+      };
+      // Sent twice: a repeated request leaves the same rows (idempotencyRoutePolicy REPLAY_SAFE).
+      let response = await request(clerkCookie, 'POST', `${API}/hm-update`, typed);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toEqual({ updated: 2 });
+      response = await request(clerkCookie, 'POST', `${API}/hm-update`, typed);
       expect(response.statusCode, response.body).toBe(200);
       expect(response.json()).toEqual({ updated: 2 });
       const after = await query<any[]>(
