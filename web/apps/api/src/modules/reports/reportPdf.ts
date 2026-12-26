@@ -170,7 +170,7 @@ export function printedTimestamp(at: Date): string {
 }
 
 /** At most this many rows across all sections; beyond it the PDF is refused and Excel is the export. */
-export const REPORT_PDF_MAX_ROWS = 5_000;
+export const REPORT_PDF_MAX_ROWS = 60_000;
 
 export class ReportTooLargeForPdfError extends Error {
   constructor(
