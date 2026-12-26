@@ -1,6 +1,7 @@
 'use client';
 
 import { type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { atTextEnd, atTextStart } from '../lib/gridCaret';
 import { focusableElements } from './focus';
 
 export type GridKeyAction =
@@ -69,16 +70,6 @@ export function resolveGridKey(context: GridKeyContext): GridKeyAction {
     return { type: 'move', row: context.row + 1, column: 0 };
   }
   return { type: 'append', row: context.row + 1, column: 0 };
-}
-
-function horizontalBoundaries(target: HTMLElement): { start: boolean; end: boolean } {
-  if (!(target instanceof HTMLInputElement) && !(target instanceof HTMLTextAreaElement)) {
-    return { start: true, end: true };
-  }
-  const start = target.selectionStart;
-  const end = target.selectionEnd;
-  if (start == null || end == null) return { start: true, end: true };
-  return { start: start === 0 && end === 0, end: start === target.value.length && end === start };
 }
 
 /**
@@ -275,7 +266,6 @@ export function useGridKeyboard(options: GridKeyboardOptions) {
     if (!located) return;
 
     const { row, column } = located;
-    const boundary = horizontalBoundaries(target);
     const action = resolveGridKey({
       key: event.key,
       row,
@@ -292,8 +282,8 @@ export function useGridKeyboard(options: GridKeyboardOptions) {
       altKey: event.altKey,
       shiftKey: event.shiftKey,
       defaultPrevented: event.defaultPrevented,
-      atHorizontalStart: boundary.start,
-      atHorizontalEnd: boundary.end,
+      atHorizontalStart: atTextStart(target),
+      atHorizontalEnd: atTextEnd(target),
     });
 
     if (action.type === 'none') return;

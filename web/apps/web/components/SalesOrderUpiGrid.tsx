@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, type KeyboardEvent } from 'react';
 import { LookupPicker } from './LookupPicker';
+import { ORDER_UPI_PATH } from '../lib/lookupHelp';
 import { blankUpiRow, type UpiRow } from '../lib/salesOrderForm';
 
 /**
@@ -63,7 +64,7 @@ export function SalesOrderUpiGrid({
   const set = (key: string, patch: Partial<UpiRow>) =>
     onChange((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   return (
-    <fieldset style={{ marginTop: 8 }}>
+    <fieldset id="sales-order-upi" style={{ marginTop: 8 }}>
       <legend>UPI</legend>
       <datalist id="sales-order-upi-types">
         {types.map((type) => (
@@ -110,6 +111,7 @@ export function SalesOrderUpiGrid({
                 <td>
                   <LookupPicker
                     entity="accounts"
+                    searchPath={ORDER_UPI_PATH}
                     ariaLabel={`UPI AcCode line ${index + 1}`}
                     value={row.upiAc}
                     resolveTypedCode

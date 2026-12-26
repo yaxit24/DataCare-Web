@@ -41,6 +41,7 @@ import {
 } from '../../../../components/PurchaseReturnHeader';
 import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
+import { VoucherDayTime } from '../../../../components/VoucherDayTime';
 import { VoucherHelp } from '../../../../components/VoucherHelp';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import {
@@ -90,14 +91,6 @@ const DELETE_QUESTION = 'Are You Sure To Delete This Voucher now?';
 const DELETE_DONE = 'Delete Success.';
 const IMPORT_QUESTION = 'All Item In This Voucher Import?';
 
-const weekday = (iso: string): string =>
-  /^\d{4}-\d{2}-\d{2}$/.test(iso)
-    ? new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
-        weekday: 'long',
-        timeZone: 'UTC',
-      })
-    : '';
-
 export default function PurchaseReturnPage() {
   const router = useRouter();
   const settingsState = useCompanySettingsState();
@@ -142,7 +135,6 @@ export default function PurchaseReturnPage() {
   const [helps, setHelps] = useState<ReturnHelps | null>(null);
   const [bills, setBills] = useState<ReturnPurchaseBill[] | null>(null);
   const [printMenu, setPrintMenu] = useState('');
-  const [opened] = useState(openedByZoom);
   useEffect(() => {
     let live = true;
     get<ReturnHelps>('/purchase-returns/entry-helps')
@@ -501,10 +493,7 @@ export default function PurchaseReturnPage() {
       // voucher and the saved return's print shows in the page.
       const savedNo = String(saved.vchNo).padStart(5, '0');
       // A return opened by a report's zoom closes after its save, without a print (:5236-5240).
-      if (opened) {
-        closeZoomed(router);
-        return;
-      }
+      if (openedByZoom()) return closeZoomed(router);
       const moved = loadedVchNo ? null : renumberNotice(shownNo, savedNo, 'changed');
       newReturn();
       const left = skipped.length
@@ -604,9 +593,12 @@ export default function PurchaseReturnPage() {
                 // mVchDate_KeyDown: SetDate then {TAB} to Ref No (tBillNo, TabIndex 2; TR_KR_ISU.cs:5743-5762).
                 onAdvance={() => billNoRef.current?.focus()}
               />
-              <span className="muted" data-testid="purchase-return-weekday">
-                {weekday(vchDate)}
-              </span>
+              <VoucherDayTime
+                date={vchDate}
+                savedTime={facts.vchTime}
+                voucher={loadedVchNo}
+                testId="purchase-return"
+              />
             </div>
             <div className="field">
               <label>Year</label>
@@ -803,6 +795,7 @@ export default function PurchaseReturnPage() {
           taxBook={booksRef.current.find((b) => b.CO_BOOK === coBook)?.BOOK_TYPE === 'T'}
           chequeAccounts={helps?.chequeAccounts ?? []}
           cardAccounts={helps?.cardAccounts ?? []}
+          onDone={() => focusBox('Employee')}
         />
         <ActionBar
           lead={
