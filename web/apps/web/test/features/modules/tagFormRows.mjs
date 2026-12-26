@@ -41,6 +41,33 @@ async function withDesignHelp(ctx, work) {
     await set(was);
   }
 }
+const PIECES = ['TagNo', 'ItName', 'ItCode', 'DesignNo', 'GrWt', 'NetWt', 'Mrp'];
+/** Gives the second tag the first one's number and other weights: one number on two pieces in stock. */
+async function sameNumber(ctx, first, second) {
+  for (const table of ['BAR_DETL', 'MAIN_STOCK'])
+    await exec(
+      ctx,
+      `UPDATE "${table}" SET "TAG_NO"=$2,"ITM_GWT"=20.5,"ITM_NWT"=20 WHERE tenant_id=$1 AND "TAG_NO"=$3`,
+      first,
+      second,
+    );
+}
+/** Types the number, sees both pieces in the help and takes the 20.5 g one. */
+async function takeSecondPiece(page, tag) {
+  const cell = label(page, 'TagNo line 1');
+  await cell.fill(tag);
+  await cell.press('Enter');
+  const dialog = page.locator('[role="dialog"][data-lookup-open]');
+  await dialog.waitFor();
+  const heads = (await dialog.locator('thead th').allTextContents()).map((t) => t.trim());
+  assert.deepEqual(heads, PIECES);
+  const rows = dialog.locator('tbody tr[data-code]');
+  assert.equal(await rows.count(), 2, 'the two pieces, no other tag');
+  await rows.filter({ hasText: '20.500' }).dblclick();
+  await page.waitForFunction(
+    () => Number(document.querySelector('[aria-label="GrWt line 1"]')?.value) === 20.5,
+  );
+}
 const DESIGN_FIRST = ['DesignNo', 'TagNo', 'ItName', 'ItCode', 'GrWt', 'NetWt', 'Mrp'];
 
 /** A picture for a tag. */
@@ -119,13 +146,7 @@ export const issueRowCases = (C) => [
       withDesignHelp(ctx, async () => {
         const one = await seedApprovalTag(ctx, 'ART');
         const two = await seedApprovalTag(ctx, 'ART');
-        for (const table of ['BAR_DETL', 'MAIN_STOCK'])
-          await exec(
-            ctx,
-            `UPDATE "${table}" SET "TAG_NO"=$2,"ITM_GWT"=20.5,"ITM_NWT"=20 WHERE tenant_id=$1 AND "TAG_NO"=$3`,
-            one.tag,
-            two.tag,
-          );
+        await sameNumber(ctx, one.tag, two.tag);
         const { page } = await openApproval(ctx);
         await fillDate(page, DAY);
         await pick(label(page, 'Party Code'), PARTIES.local.code);
@@ -134,16 +155,7 @@ export const issueRowCases = (C) => [
         await cell.press('Enter');
         const { heads } = await readHelp(page);
         assert.deepEqual(heads, DESIGN_FIRST);
-        await cell.fill(one.tag);
-        await cell.press('Enter');
-        const dialog = page.locator('[role="dialog"][data-lookup-open]');
-        await dialog.waitFor();
-        const rows = dialog.locator('tbody tr[data-code]');
-        assert.equal(await rows.count(), 2, 'the two pieces, no other tag');
-        await rows.filter({ hasText: '20.500' }).dblclick();
-        await page.waitForFunction(
-          () => Number(document.querySelector('[aria-label="GrWt line 1"]')?.value) === 20.5,
-        );
+        await takeSecondPiece(page, one.tag);
         return {
           observation: `${one.tag} stood twice; the 20.500 g piece was taken`,
           expected: { heads: DESIGN_FIRST, grossWt: 20.5 },
@@ -250,5 +262,19 @@ export const tagCancelRowCases = ({ C, open, pickTag, seedTag }) => [
           expected: { heads: DESIGN_FIRST, stoneHelp: help.heads },
         };
       }),
+  ),
+  C(
+    'rows.a-number-twice-asks-which',
+    'T04',
+    'read-only',
+    'TR_TAG_CAN.cs:3939-3970: a tag number on two pieces in stock opens the list of the two; the first is never taken unasked',
+    async (ctx) => {
+      const one = await seedTag(ctx);
+      const two = await seedTag(ctx);
+      await sameNumber(ctx, one.tag, two.tag);
+      const page = await open(ctx);
+      await takeSecondPiece(page, one.tag);
+      return { observation: `${one.tag}: the 20.500 g piece`, expected: { grossWt: 20.5 } };
+    },
   ),
 ];

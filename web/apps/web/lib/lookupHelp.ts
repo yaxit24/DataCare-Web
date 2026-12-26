@@ -58,6 +58,9 @@ export const APPROVAL_TAG_DESIGN_PATH = '/lookup/available-tags?form=approval&fi
 /** The same for the items given on a Sales Return (TR_SALE_RTN.cs:8497-8504). */
 export const RETURN_TAG_DESIGN_PATH = '/lookup/available-tags?form=return&first=design';
 
+/** The tags in stock with the design first: Tag Cancel (TR_TAG_CAN.cs:3875-3879). */
+export const TAG_DESIGN_PATH = '/lookup/available-tags?first=design';
+
 /** The same tags with the item before the design: Purchase Return (TR_KR_ISU.cs:3322) and Sales Order (TR_SALE_ORD.cs:7502). */
 export const TAG_BY_ITEM_PATH = '/lookup/available-tags?form=by-item';
 
