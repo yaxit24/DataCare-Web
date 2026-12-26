@@ -12,3 +12,5 @@ playwright-report/
 blob-report/
 *.log
 .DS_Store
+deploy/check.env
+deploy/.check-state

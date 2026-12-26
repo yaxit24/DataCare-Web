@@ -7,7 +7,7 @@ parity sign-off and rollback. Each customer = one tenant (`tenant_id`).
 
 - Confirm the customer's desktop DB backups (`.mdf`/`.bak`) and the active CO_CODE/LC_CODE/CO_YEAR set.
 - Provision the tenant: pick a `tenant_id`; ensure infra is up (`deploy/docker-compose.prod.yml`) with `.env` from `deploy/.env.example` (real `JWT_SECRET`, `APP_DB_PASSWORD`, `POSTGRES_PASSWORD`).
-- Verify the app DB is migrated and hardened: Prisma schema applied, `rls.sql` applied, `app_user` created (`packages/db/setup_roles.sql`), `deploy/sql/perf-indexes.sql` applied.
+- Verify the app DB is migrated and hardened: Prisma schema applied, `rls.sql` applied, `app_user` created (`packages/db/setup_roles.sql`).
 - Freeze window agreed with the customer (desktop read-only during cutover).
 
 ## 1. Restore the customer golden-master (staging)
@@ -19,7 +19,7 @@ parity sign-off and rollback. Each customer = one tenant (`tenant_id`).
 
 - Run `unified/tools/etl_mssql_to_pg.py` (FLOAT→NUMERIC, money/weight precision coercion already unit-tested).
 - Load into the app's Postgres under the customer's `tenant_id` (every row carries it; RLS enforced).
-- Re-run schema migrate + `rls.sql` + perf-indexes if loading into a fresh DB.
+- Re-run schema migrate + `rls.sql` if loading into a fresh DB.
 
 ## 3. Parity sign-off (HARD GATE — no go-live without it)
 
@@ -64,7 +64,7 @@ parity sign-off and rollback. Each customer = one tenant (`tenant_id`).
 
 - `unified/tools/etl_mssql_to_pg.py` (+ unit tests) — coercion ETL.
 - `packages/db` Prisma schema + `rls.sql` + `setup_roles.sql`.
-- `deploy/sql/perf-indexes.sql` (applied + verified live), `deploy/docker-compose.prod.yml`, `deploy/backup.sh`, `deploy/.env.example`.
+- `deploy/docker-compose.prod.yml`, `deploy/backup.sh`, `deploy/restore.sh`, `deploy/.env.example`.
 - `apps/api/src/modules/parity/golden.ts` + `project-memory/parity/parity-report.md`.
 - API domain modules (auth, masters, sales, purchase, finance, accounting, dhrn, karigar, gst, einvoice, reports) — 83 unit tests + 19 live integration scripts, web gate green.
 

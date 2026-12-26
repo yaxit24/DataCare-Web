@@ -19,8 +19,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: datacare
     ports:
-      # host 5433 keeps parity with the prior dev convention (container "web-postgres-1").
-      - '5433:5432'
+      # Only this host reaches the database: Docker opens a published port past the host's firewall.
+      - '127.0.0.1:5433:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
