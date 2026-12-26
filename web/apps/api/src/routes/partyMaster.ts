@@ -117,7 +117,9 @@ export function registerPartyMasterRoutes(
     if (!HELPS.includes(kind))
       return reply.code(400).send({ error: 'invalid-data', message: `unknown help ${kind}` });
     if (kind === 'short' && !admin(req))
-      return reply.code(403).send({ error: 'forbidden', action: 'view' });
+      return reply
+        .code(403)
+        .send({ error: 'forbidden', action: 'view', message: 'You Have No Rights.....' });
     return run(reply, 200, async () => ({
       rows: await partyHelp(prisma, scope(req), kind, admin(req)),
     }));

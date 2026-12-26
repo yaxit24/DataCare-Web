@@ -375,6 +375,7 @@ export const outputCases = [
           error: 'forbidden',
           form: 'Reports/HuId Report',
           action: 'print',
+          message: 'You Have No Print Rights.....',
         });
         return res;
       };
@@ -387,6 +388,7 @@ export const outputCases = [
         error: 'forbidden',
         form: 'Reports/HuId Report',
         action: 'print',
+        message: 'You Have No Print Rights.....',
       });
       return {
         observation: 'PDF, Excel and CSV refused with 403 forbidden/print',

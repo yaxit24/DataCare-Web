@@ -66,6 +66,7 @@ import { ActionBar } from '../../../../components/ActionBar';
 import { useRouter } from 'next/navigation';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { renumberNotice } from '../../../../lib/voucherRenumber';
+import { isInterStateType } from '../../../../lib/interState';
 
 /** TR_SALE_RTN.cs:9969 CLEAR_DATA: `mVchDate.Text = MsSysDate`, the PC's own date (B40). */
 const today = (): string => {
@@ -359,7 +360,7 @@ function LegacySaleReturnForm() {
     void get<LookupRow[]>(`/lookup/accounts?q=${encodeURIComponent(party.acCode)}&limit=20`)
       .then((rows) => {
         const row = rows.find((r) => String(r.code).trim() === party.acCode.trim());
-        if (row?.AC_GST_TYPE) setInterState(String(row.AC_GST_TYPE) !== 'L');
+        if (row && row.AC_GST_TYPE !== undefined) setInterState(isInterStateType(row.AC_GST_TYPE));
         billField.current?.focus();
       })
       .catch((e) => setErr(failure(e, 'the party could not be read; pick it again')));
@@ -750,7 +751,7 @@ function LegacySaleReturnForm() {
                 required
                 onPick={(r) => {
                   setAcName(String(r.name || ''));
-                  if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
+                  if (r.AC_GST_TYPE !== undefined) setInterState(isInterStateType(r.AC_GST_TYPE));
                 }}
               />
               {/* LOpAmt: the balance before this voucher (:15590-15605, :10119-10148). */}

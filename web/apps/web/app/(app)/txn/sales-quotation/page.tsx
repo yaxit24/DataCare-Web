@@ -30,6 +30,7 @@ import { billTotals, lineNet as lineNetAmount } from '@datacare/core';
 import { useSaleDiscountPct } from '../../../../lib/useSaleDiscountPct';
 import { todayLocal } from '../../../../lib/localDate';
 import { openDocument } from '../../../../lib/openDocument';
+import { isInterStateType } from '../../../../lib/interState';
 
 interface Line {
   itCode: string;
@@ -884,7 +885,7 @@ export default function SalesQuotationPage() {
                   setAddress3(String(r.AC_ADD3 ?? ''));
                   setCity(String(r.AC_CITY ?? ''));
                   setMobile(String(r.AC_MOBILE ?? ''));
-                  if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
+                  if (r.AC_GST_TYPE !== undefined) setInterState(isInterStateType(r.AC_GST_TYPE));
                 }}
               />
             </div>

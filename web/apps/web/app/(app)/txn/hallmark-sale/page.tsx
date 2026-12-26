@@ -39,6 +39,7 @@ import {
 import { oldGoldRowAmount } from '../../../../lib/lineRecalc';
 import { todayLocal } from '../../../../lib/localDate';
 import * as residualOf from '../../../../lib/saleResidual';
+import { isInterStateType } from '../../../../lib/interState';
 import { HallmarkItemsGrid, lineCalc } from './HallmarkItemsGrid';
 import { HallmarkSettlement } from './HallmarkSettlement';
 import { HallmarkTenderGrids } from './HallmarkTenderGrids';
@@ -418,7 +419,9 @@ export default function HallmarkSalePage() {
                 onPick={(r) =>
                   set({
                     acName: String(r.name || ''),
-                    ...(r.AC_GST_TYPE ? { interState: String(r.AC_GST_TYPE) !== 'L' } : {}),
+                    ...(r.AC_GST_TYPE !== undefined
+                      ? { interState: isInterStateType(r.AC_GST_TYPE) }
+                      : {}),
                   })
                 }
               />

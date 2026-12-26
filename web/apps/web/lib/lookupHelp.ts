@@ -56,6 +56,9 @@ export const APPROVAL_TAG_DESIGN_PATH = '/lookup/available-tags?form=approval&fi
 /** The same for the items given on a Sales Return (TR_SALE_RTN.cs:8497-8504). */
 export const RETURN_TAG_DESIGN_PATH = '/lookup/available-tags?form=return&first=design';
 
+/** The same tags with the item before the design: Purchase Return (TR_KR_ISU.cs:3322) and Sales Order (TR_SALE_ORD.cs:7502). */
+export const TAG_BY_ITEM_PATH = '/lookup/available-tags?form=by-item';
+
 const cell = (row: unknown, key: string): string =>
   String((row as Record<string, unknown>)[key] ?? '').trim();
 const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -82,6 +85,13 @@ const SALE_PARTY: Spec = {
     ['panNo', 'PanNoL', 110],
   ],
 };
+
+/**
+ * The Cheque and Card rows' account help of Purchase and Wh Sales: AcNameL 400, AcCodeL 100, GrNameL 250, the group's name
+ * (TR_PURC.cs:14756-14766, TR_WH_SALE.cs:15077-15086).
+ */
+export const BANK_HELP_PATH = '/lookup/accounts?acGroups=02,22,03,23';
+export const CARD_HELP_PATH = '/lookup/accounts?acGroups=19,22,23';
 
 const BY_ENTITY: Record<string, Spec> = {
   accounts: PARTY,
@@ -316,7 +326,22 @@ const TAGS_BY_DESIGN: Spec = {
   ],
 };
 
+const TAG_COLUMNS = BY_ENTITY['available-tags']!.columns;
+const TAGS_BY_ITEM: Spec = {
+  title: 'Tag',
+  columns: [
+    TAG_COLUMNS[0]!,
+    TAG_COLUMNS[2]!,
+    TAG_COLUMNS[3]!,
+    TAG_COLUMNS[1]!,
+    ...TAG_COLUMNS.slice(4),
+  ],
+};
+
 const BY_PATH: Record<string, Spec> = {
+  [TAG_BY_ITEM_PATH]: TAGS_BY_ITEM,
+  [BANK_HELP_PATH]: SETTLEMENT_ACCOUNT,
+  [CARD_HELP_PATH]: SETTLEMENT_ACCOUNT,
   // TR_PURC.cs:10018-10034: F1 in OrdNo of a tag row (the columns without a width are hidden).
   '/purchases/order-issues': {
     title: 'Order',

@@ -15,6 +15,7 @@ import {
   type FormAuthorization,
 } from '../rbac/authorization.js';
 import type { RouteAction } from '../rbac/routePolicy.js';
+import { voucherRightFlagTx } from '../shared/saveGuards.js';
 import type { AuthenticatedSessionContext } from './sessionContextAccess.js';
 import { parseContextEpoch, parseUnknownSessionLedgerContext } from './sessionContextValue.js';
 
@@ -32,6 +33,8 @@ export interface SessionCommandPolicy {
   readonly form: string;
   readonly action: RouteAction;
   readonly adminOnly?: boolean;
+  /** The saved voucher an update or delete is for: its own USER_UPDATE / USER_DELETE 'Y' stands in for the right (G22). */
+  readonly voucherNo?: string;
   readonly scope: Readonly<{
     tenantId: string;
     coCode: string;
@@ -40,6 +43,11 @@ export interface SessionCommandPolicy {
     coBook: string;
   }>;
 }
+/** The desktop's text; a refusal that names another form's missing right (LinkedPurchaseForbiddenError) keeps its own. */
+const refusalText = (error: FormForbiddenError): string => {
+  if (error.name !== 'FormForbiddenError') return error.message;
+  return error.action === 'print' ? 'You Have No Print Rights.....' : 'You Have No Rights.....';
+};
 export class SessionCommandError extends Error {
   constructor(
     public readonly code: string,
@@ -143,14 +151,15 @@ function ownData(
   return out;
 }
 function copyPolicy(input: SessionCommandPolicy): SessionCommandPolicy {
-  const raw = ownData(input, ['form', 'action', 'scope'], ['adminOnly']);
+  const raw = ownData(input, ['form', 'action', 'scope'], ['adminOnly', 'voucherNo']);
   const scope = ownData(raw.scope, ['tenantId', 'coCode', 'lcCode', 'coYear', 'coBook']);
   if (
     typeof raw.form !== 'string' ||
     !raw.form ||
     typeof raw.action !== 'string' ||
     !['read', 'create', 'update', 'delete', 'print'].includes(raw.action) ||
-    (Object.hasOwn(raw, 'adminOnly') && typeof raw.adminOnly !== 'boolean')
+    (Object.hasOwn(raw, 'adminOnly') && typeof raw.adminOnly !== 'boolean') ||
+    (Object.hasOwn(raw, 'voucherNo') && typeof raw.voucherNo !== 'string')
   )
     return fail('invalid-command-policy', 500);
   if (Object.values(scope).some((value) => typeof value !== 'string' || !value))
@@ -159,6 +168,7 @@ function copyPolicy(input: SessionCommandPolicy): SessionCommandPolicy {
     form: raw.form,
     action: raw.action as RouteAction,
     ...(Object.hasOwn(raw, 'adminOnly') ? { adminOnly: raw.adminOnly as boolean } : {}),
+    ...(Object.hasOwn(raw, 'voucherNo') ? { voucherNo: raw.voucherNo as string } : {}),
     scope: Object.freeze({
       tenantId: scope.tenantId as string,
       coCode: scope.coCode as string,
@@ -344,15 +354,29 @@ export async function withSessionContextCommand<T>(
         lcCode: context.lcCode,
         coYear: context.coYear,
       });
-      const authorization = Object.freeze(
-        await authorizeFormTx(tx, {
+      const authorize = (action: RouteAction) =>
+        authorizeFormTx(tx, {
           tenantId: context.tenantId,
           coCode: context.coCode,
           lcCode: context.lcCode,
           principal,
           form: policy.form,
-          action: policy.action,
+          action,
           adminOnly: policy.adminOnly,
+        });
+      const authorization = Object.freeze(
+        await authorize(policy.action).catch(async (error) => {
+          // As the route hook (app.ts voucherOverrideAllows): TR_SALE_ORD.cs:9032 (save), :9670 (delete). View is needed.
+          const { action, voucherNo, scope } = policy;
+          if (
+            !(error instanceof FormForbiddenError) ||
+            voucherNo === undefined ||
+            (action !== 'update' && action !== 'delete')
+          )
+            throw error;
+          const viewer = await authorize('read');
+          if (!(await voucherRightFlagTx(tx, scope, voucherNo, action))) throw error;
+          return viewer;
         }),
       );
       const result = await work(tx, Object.freeze({ context, principal, authorization }));
@@ -364,7 +388,7 @@ export async function withSessionContextCommand<T>(
     if (error instanceof ScopeError)
       throw new SessionCommandError(error.code, error.statusCode, error.message);
     if (error instanceof FormForbiddenError)
-      throw new SessionCommandError('forbidden', 403, error.message, error.form, error.action);
+      throw new SessionCommandError('forbidden', 403, refusalText(error), error.form, error.action);
     if (transactionConflict(error)) return fail('session-command-conflict', 409);
     throw error;
   }
