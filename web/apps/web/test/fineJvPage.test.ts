@@ -32,8 +32,8 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     expect(at('id="fine-jv-date"')).toBeLessThan(at('<ContraClockBoxes'));
     expect(at('<ContraClockBoxes')).toBeLessThan(at('id="fine-jv-metal"'));
     // The boxes are the shared ones (read-only, Time then Day, never a cursor stop: contraClock.test.ts), given the
-    // date box's value, so the weekday follows a date the operator changes.
-    expect(page).toContain('<ContraClockBoxes time={time} date={vchDate} />');
+    // date the form was cleared with or the voucher was saved with; a typed date leaves it (:2369, FJV-009).
+    expect(page).toContain('<ContraClockBoxes time={time} date={dayDate} />');
   });
 
   it('opens with the clock the server issues and saves a new voucher with it (VCH_TIME = mVchDate + mTime, :2800-2801, U216)', () => {
@@ -80,7 +80,7 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     // Ac Name is an editable grid cell (TR_CONTRA.cs:2070-2075) that the account pick fills (:1974); Save writes the
     // cell to CONTRA_DATA.AC_NAME (:2783, :2835) and so ROJ_MEL_DATA.AC_NAME (Ac_Rojmel.cs:342-344).
     expect(page).toContain("onChange={(code) => setRow(i, { acCode: code, acName: '' })}");
-    expect(page).toContain("onPick={(picked) => setRow(i, { acName: String(picked.name || '') })}");
+    expect(page).toContain("setRow(i, { acName: String(picked.name || '') });");
     const cell = page.slice(page.indexOf('aria-label={`Ac Name row ${i + 1}`}'));
     expect(cell).toMatch(
       /^aria-label=\{`Ac Name row \$\{i \+ 1\}`\}\s+value=\{r\.acName\}\s+maxLength=\{50\}\s+onChange=\{\(e\) => setRow\(i, \{ acName: contraTyped\(e\.target\.value\) \}\)\}/,
@@ -150,6 +150,14 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
   it('uses WCAG-AA-safe colors for screen success feedback and sidebar group labels', () => {
     expect(css).toContain('--ok: #187344;');
     expect(css).toContain('color: #8297ad;');
+  });
+
+  it('opens with one row and a Vch No that waits for a double click, and says nothing about the totals (TR_CONTRA.cs:1417, :2371, :2692-2694, :3204-3206; FJV-003, FJV-023, FJV-041)', () => {
+    expect(page).toContain("useState<Row[]>([blankRow('DR')])");
+    expect(page).toContain('readOnly={!numberOpen}');
+    expect(page).toContain('onDoubleClick={() => setNumberOpen(true)}');
+    expect(page).not.toContain('must equal');
+    expect(page).not.toContain('Balanced');
   });
 
   it('clears to the next number after every save, an edit included, Delete and New (CLEAR_DATA, TR_CONTRA.cs:2349-2418, :2396-2404, :2417; U242)', () => {

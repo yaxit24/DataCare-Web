@@ -1217,13 +1217,14 @@ export function buildJournalRojmel(
   ctx: RojmelContext,
   lines: { lineNo: number; acCode: string; drAmt: number; crAmt: number }[],
 ): RojmelRow[] {
-  const firstDr = lines.find((l) => l.drAmt > 0);
-  const firstCr = lines.find((l) => l.crAmt > 0);
+  // A contra line may be negative; it keeps its side and its sign (`<> 0`, Ac_Rojmel.cs:336-340).
+  const firstDr = lines.find((l) => l.drAmt !== 0);
+  const firstCr = lines.find((l) => l.crAmt !== 0);
   return lines
-    .filter((l) => l.drAmt > 0 || l.crAmt > 0)
+    .filter((l) => l.drAmt !== 0 || l.crAmt !== 0)
     .map((l) => {
       // The contra is the first account on the OTHER side of the entry.
-      const other = l.drAmt > 0 ? firstCr : firstDr;
+      const other = l.drAmt !== 0 ? firstCr : firstDr;
       return {
         ...blank(
           ctx,
@@ -1231,7 +1232,7 @@ export function buildJournalRojmel(
             ctx.scope,
             ctx.coBook,
             ctx.vchNo,
-            l.drAmt > 0 ? ROJMEL_JOURNAL_ROW_TYPE.DEBIT : ROJMEL_JOURNAL_ROW_TYPE.CREDIT,
+            l.drAmt !== 0 ? ROJMEL_JOURNAL_ROW_TYPE.DEBIT : ROJMEL_JOURNAL_ROW_TYPE.CREDIT,
             l.lineNo,
           ),
         ),

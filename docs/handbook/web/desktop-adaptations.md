@@ -972,8 +972,7 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
 - **Row 1 side changed after rows exist.** The desktop leaves the later rows as they are until the totals fail on Save
   (`TR_CONTRA.cs:1526-1545`); on Contra, as on Fine Jv, the web turns the later rows with it, so a balanced grid stays
   balanced (CON-023).
-- **Unknown employee.** The desktop stores any typed employee code (`TR_CONTRA.cs:2803`); the web refuses a code that is
-  not in the Employee master (CON-046).
+- **Unknown employee.** Any typed employee code is stored, as on the desktop (`TR_CONTRA.cs:2803`; CON-046, FJV-050).
 - **Unused voucher number.** Enter on a number no voucher has goes on to the date as a new entry (`:2599-2602`). The server
   numbers the save, so when the number is not the one shown the screen says the desktop's "Current Voucher No has been
   changd New Voucher No is ..." (`:2713-2724`) with the saved line, not before it.
@@ -998,9 +997,8 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
   The web's recent-voucher list, which the desktop does not have, shows the weight a Fine Jv moved as its Total
   (`web/apps/api/src/modules/vouchers/list.ts`, the Fine Jv branch the work package owns), as exact decimal text.
 
-- **Fine Jv grid.** The web grid starts with two rows (the desktop with one and adds a row at the last DrFine), so
-  changing row 1's side re-derives the later rows' sides; the desktop gives a row the opposite of row 1's side only at
-  the moment it adds the row (`CommPassAdd`, `TR_CONTRA.cs:1526-1545`). A voucher that reopens with later rows on both
+- **Fine Jv grid.** Changing row 1's side re-derives the later rows' sides; the desktop gives a row the opposite of
+  row 1's side only at the moment it adds the row (`CommPassAdd`, `TR_CONTRA.cs:1526-1545`). A voucher that reopens with later rows on both
   sides of row 1 keeps the sides it was saved with. Row 1 of that voucher shows both sums (`:2467`, `:2500-2517`) in two
   read-only boxes, because they are derived from the other rows, and the cursor stops in them as in every row: Enter on
   Item Type enters row 1's Cr/Dr (`:3419-3429`), which stays editable (only rows below row 1 are read-only, `:1625-1631`),
@@ -1030,14 +1028,11 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
 - **Day and Time boxes (U212, U216).** `mTime` and `mDay` are read-only boxes right of Vch Date, Time first
   (`TR_CONTRA.cs:1126-1143`). On the desktop they are the last two stops of the tab order (TabIndex 1132 and 1133) and
   no Enter chain visits them: Enter in the date goes to grid row 1 on Contra and to Item Type on Fine Jv (`:3247-3281`,
-  `:3419-3429`). The web draws them on both screens (`web/apps/web/components/ContraClock.tsx`) with three differences,
+  `:3419-3429`). The web draws them on both screens (`web/apps/web/components/ContraClock.tsx`) with two differences,
   each asked for in the plan and accepted here:
   - _No cursor stop._ The boxes take `tabIndex` -1, so Tab passes over them as Enter does; the desktop's Tab would reach
     them last. The Win(2) comparison asks for exactly this (`orchestration/compare/findings/WIN2-BATCH-1-2.md`, C3-05
     "Needed" and C3-11 "Fix hint": Day/Time `tabIndex={-1}`).
-  - _Day follows the date box._ The desktop fills `mDay` when the form is cleared or a voucher is shown and does not
-    refresh it when the date is typed over (`:2369`, `:2448`); the web reads the weekday from the date box, so it never
-    shows the weekday of another date (plan U216: "weekday follows the date"; U204: "changing the date changes the day").
   - _Time is the server's clock._ `mTime` is `Now` when the form is cleared (`:2367-2368`), and the save writes
     `VCH_TIME = mVchDate + " " + mTime` on every row (`:2800-2801`, `:2868-2869`), which the ledger legs copy as
     `ENTRY_TIME` (`Ac_Ledr.cs:64`). So the box shows the clock that is stored. The web server is the one clock
@@ -1051,13 +1046,6 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
     own clock is never read. The balance label of an unsaved voucher still sends its date alone and takes the shop's now
     (see [Account balance label](#account-balance-label-on-contra-fine-jv-and-order-cancel)), which is later than the
     form's clock by the time the operator has taken to enter the voucher.
-- **Balance chip.** The desktop compares the two totals on Save only and says nothing before (`TR_CONTRA.cs:2692-2697`).
-  The web keeps its small chip under the Contra grid ("Dr must equal Cr" / "Balanced ✓") as an early warning that the
-  desktop does not have, accepted (U217), but only while an amount exists: an empty form and the form after a save or
-  Cancel show nothing.
-- **Negative fine (FJV-052).** The desktop saves a negative fine when both totals agree, as a leg with the opposite meaning
-  (`TR_CONTRA.cs:2765`, `:2787-2788`). The web refuses it and names the row ("fine-jv line 1 needs a positive fine"), as
-  Contra refuses a negative amount; the row is never left out without a word.
 - **Saved date behind the lock (FJV-071).** The desktop tests the new date only (`TR_CONTRA.cs:2686-2690`); the web also
   refuses when the saved date of the voucher is locked.
 

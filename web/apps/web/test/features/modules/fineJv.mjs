@@ -82,7 +82,7 @@ export const fineJv = {
       'entry.fine-jv-book-and-defaults',
       'T01',
       'read-only',
-      "MDI_FORM.cs:8360-8365 opens CurBookHelp('FINE JV'); TR_CONTRA.cs:1530-1545 starts row 1 DR and row 2 CR; :2329-2343 shows Item Type Gold; the date is today.",
+      "MDI_FORM.cs:8360-8365 opens CurBookHelp('FINE JV'); TR_CONTRA.cs:1417 and :1467 open the grid with one row, DR (FJV-023); :2329-2343 shows Item Type Gold; the date is today.",
       async (ctx) => {
         const { page } = await ctx.session();
         const book = await openFineJv(page);
@@ -93,12 +93,12 @@ export const fineJv = {
         assert.equal(await label(page, 'Item Type').inputValue(), 'G');
         assert.equal(isoOfBox(await label(page, 'Vch Date').inputValue()), todayLocal());
         const sides = (await gridValues(page)).map((row) => row.crdr);
-        assert.deepEqual(sides, ['DR', 'CR']);
+        assert.deepEqual(sides, ['DR']);
         assert.ok(await page.locator('button[data-save-mnemonic]').isDisabled());
         await ctx.shot(page, 'entry');
         return {
           observation: `book options ${optionValues.join('/')}, Gold, rows ${sides.join('/')}, Save disabled`,
-          expected: `only ${BOOK}, Gold, today's date, rows DR/CR, disabled Save`,
+          expected: `only ${BOOK}, Gold, today's date, one row DR, disabled Save`,
         };
       },
     ),
@@ -1148,6 +1148,14 @@ export const fineJv = {
         );
         await openFineJv(page);
         await load(page, vchNo);
+        // A voucher just shown has the money balance of row 1 (:2478-2491; FJV-018); Enter in AcCode gives its fine.
+        await page.waitForTimeout(600);
+        assert.match(
+          await page.locator('[aria-label="Account balance"]').innerText(),
+          /: (Cr |Dr )?Amt$/,
+        );
+        await label(page, 'AcCode row 1').focus();
+        await page.keyboard.press('Enter');
         assert.equal(await read(), before, 'balance before the saved voucher time');
         return {
           observation: `FROM gold fine ${before} before, ${after} after, ${before} on reopening ${vchNo}`,

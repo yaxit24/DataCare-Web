@@ -98,7 +98,6 @@ export const CONTRA_MESSAGES = {
   SAME_SIDE: 'A contra row after the first must take the opposite side of row 1',
   COMPANY_TYPE_B: 'You Cant Save This Voucher Becouse This Company Type is B......',
   accountRequired: (row: number) => `Account code is required on row ${row}`,
-  negative: (row: number) => `Amount cannot be negative on row ${row}`,
   noAccount: (code: string) => `Account code ${code} is not in this company`,
 } as const;
 
@@ -110,7 +109,7 @@ const numv = (v: unknown): number => Number(v ?? 0);
  * Row 1 is positional and is never dropped. A later row with no account and no amount is skipped
  * (TR_CONTRA.cs:2765). Every cell holds `Format(Val(text), "0.00")` (TR_CONTRA.cs:1695), so amounts are rounded to two
  * decimals first. Checks, in this order: totals (TR_CONTRA.cs:2692, with an empty grid counted as unequal: D1), sides,
- * negative amounts, accounts.
+ * accounts. A negative amount is saved with its sign in the row and its mirror (:2765, :2787-2797).
  */
 export function contraLines(input: Pick<ContraInput, 'lines'>): ContraLine[] {
   const raw: any[] = Array.isArray(input.lines) ? input.lines : [];
@@ -133,8 +132,6 @@ export function contraLines(input: Pick<ContraInput, 'lines'>): ContraLine[] {
     throw new FinanceValidationError(DESKTOP_MESSAGES.CONTRA_DR_CR_NOT_SAME);
   if (filled.slice(1).some((l) => l.crdr === filled[0]!.crdr))
     throw new FinanceValidationError(CONTRA_MESSAGES.SAME_SIDE);
-  for (const l of filled)
-    if (l.amount < 0) throw new FinanceValidationError(CONTRA_MESSAGES.negative(l.row));
   for (const l of filled)
     if (!l.acCode) throw new FinanceValidationError(CONTRA_MESSAGES.accountRequired(l.row));
   return filled
@@ -463,6 +460,19 @@ export function gridOfRows(rows: Array<Record<string, unknown>>): ContraLine[] {
   const crdr = text(head?.CRDR_TYPE).toUpperCase() === 'CR' ? 'CR' : 'DR';
   const dr = mirrors.reduce((sum, r) => sum + numv(r.DR_AMT), 0);
   const cr = mirrors.reduce((sum, r) => sum + numv(r.CR_AMT), 0);
+  // TR_CONTRA.cs:2459, :2541: GROUP BY AC_CODE,AC_NAME,CRDR_TYPE,IT_DESC, so equal rows come back as one with their sum.
+  const merged = new Map<string, ContraLine>();
+  for (const r of counters) {
+    const row = {
+      crdr: (text(r.CRDR_TYPE).toUpperCase() === 'CR' ? 'CR' : 'DR') as 'DR' | 'CR',
+      acCode: text(r.AC_CODE),
+      acName: text(r.AC_NAME) || undefined,
+      itDesc: text(r.IT_DESC) || undefined,
+    };
+    const id = JSON.stringify([row.acCode, row.acName, row.crdr, row.itDesc]);
+    const amount = (merged.get(id)?.amount ?? 0) + (numv(r.DR_AMT) || numv(r.CR_AMT));
+    merged.set(id, { ...row, amount: round(amount, 2) });
+  }
   return [
     {
       crdr,
@@ -472,13 +482,7 @@ export function gridOfRows(rows: Array<Record<string, unknown>>): ContraLine[] {
       itDesc: text(head?.IT_DESC) || undefined,
       amount: round(crdr === 'DR' ? dr - cr : cr - dr, 2),
     },
-    ...counters.map((r) => ({
-      crdr: (text(r.CRDR_TYPE).toUpperCase() === 'CR' ? 'CR' : 'DR') as 'DR' | 'CR',
-      acCode: text(r.AC_CODE),
-      acName: text(r.AC_NAME) || undefined,
-      itDesc: text(r.IT_DESC) || undefined,
-      amount: numv(r.DR_AMT) || numv(r.CR_AMT),
-    })),
+    ...merged.values(),
   ];
 }
 

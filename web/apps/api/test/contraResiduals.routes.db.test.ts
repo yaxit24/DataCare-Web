@@ -499,15 +499,38 @@ const threeRows = (): Line[] => [
     expect(g.version).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('contra.reopen.equal-rows-not-merged: identical rows stay separate and a second save changes nothing', async () => {
-    const lines: Line[] = [
-      { crdr: 'DR', acCode: BANK, amount: 200 },
+  it('contra.reopen.equal-rows-merged: equal rows come back as one with their sum (TR_CONTRA.cs:2459, :2541; CON-074)', async () => {
+    const vch = await create([
+      { crdr: 'DR', acCode: BANK, amount: 300 },
       { crdr: 'CR', acCode: CASH, amount: 100, itDesc: 'A' },
-      { crdr: 'CR', acCode: CASH, amount: 100, itDesc: 'A' },
-    ];
-    const vch = await create(lines);
+      { crdr: 'CR', acCode: CASH, amount: 150, itDesc: 'A' },
+      { crdr: 'CR', acCode: CASH, amount: 50, itDesc: 'B' },
+    ]);
     const g = await open(vch);
-    expect(g.lines).toHaveLength(3);
+    expect(g.lines.map((l: Line) => [l.acCode, l.itDesc, l.amount])).toEqual([
+      [BANK, undefined, 300],
+      [CASH, 'A', 250],
+      [CASH, 'B', 50],
+    ]);
+    const r = await edit(vch, g.version, g.lines, { empCode: g.empCode });
+    expect(r.statusCode, r.body).toBe(200);
+    expect((await open(vch)).lines).toEqual(g.lines);
+    expect((await counts(vch)).CONTRA_DATA).toBe(4);
+  });
+
+  it('contra.save.negative-amount: the sign is kept in the rows, both legs and the day book (TR_CONTRA.cs:2765; Ac_Ledr.cs:842-844; Ac_Rojmel.cs:336-340; CON-055)', async () => {
+    const vch = await create(twoRows(-750.5));
+    const amounts = async (table: string) =>
+      (await rowsOf(table, vch))
+        .map((r) => [r.AC_CODE, Number(r.DR_AMT), Number(r.CR_AMT)])
+        .sort((x, y) => String(x[0]).localeCompare(String(y[0])));
+    for (const table of ['CONTRA_DATA', 'AC_DATA', 'ROJ_MEL_DATA'])
+      expect(await amounts(table), table).toEqual([
+        [BANK, -750.5, 0],
+        [CASH, 0, -750.5],
+      ]);
+    const g = await open(vch);
+    expect(g.lines.map((l: Line) => l.amount)).toEqual([-750.5, -750.5]);
     const before = await writeSet(vch);
     const r = await edit(vch, g.version, g.lines, { empCode: g.empCode });
     expect(r.statusCode, r.body).toBe(200);
