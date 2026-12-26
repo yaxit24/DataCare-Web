@@ -33,7 +33,7 @@ import {
   assertFinanceVoucherDateTx,
   FinanceLifecycleValidationError,
 } from './lifecycle.js';
-import { FinanceValidationError } from './gridLines.js';
+import { contraGridIsEmptied, FinanceValidationError } from './gridLines.js';
 import type { FinanceResult } from './cashBank.js';
 import { captureClearingTx, dropClearingTx, restoreClearingTx } from './contraClearing.js';
 import { contraLedger, contraPostsLedger } from './contraLedger.js';
@@ -98,7 +98,6 @@ export const CONTRA_MESSAGES = {
   SAME_SIDE: 'A contra row after the first must take the opposite side of row 1',
   COMPANY_TYPE_B: 'You Cant Save This Voucher Becouse This Company Type is B......',
   accountRequired: (row: number) => `Account code is required on row ${row}`,
-  negative: (row: number) => `Amount cannot be negative on row ${row}`,
   noAccount: (code: string) => `Account code ${code} is not in this company`,
 } as const;
 
@@ -110,7 +109,7 @@ const numv = (v: unknown): number => Number(v ?? 0);
  * Row 1 is positional and is never dropped. A later row with no account and no amount is skipped
  * (TR_CONTRA.cs:2765). Every cell holds `Format(Val(text), "0.00")` (TR_CONTRA.cs:1695), so amounts are rounded to two
  * decimals first. Checks, in this order: totals (TR_CONTRA.cs:2692, with an empty grid counted as unequal: D1), sides,
- * negative amounts, accounts.
+ * accounts. A negative amount is saved with its sign in the row and its mirror (:2765, :2787-2797).
  */
 export function contraLines(input: Pick<ContraInput, 'lines'>): ContraLine[] {
   const raw: any[] = Array.isArray(input.lines) ? input.lines : [];
@@ -129,12 +128,10 @@ export function contraLines(input: Pick<ContraInput, 'lines'>): ContraLine[] {
       filled.filter((l) => l.crdr === side).reduce((sum, l) => sum + l.amount, 0),
       2,
     );
-  if (filled.every((l) => l.amount === 0) || total('DR') !== total('CR'))
+  if (total('DR') === 0 || total('DR') !== total('CR'))
     throw new FinanceValidationError(DESKTOP_MESSAGES.CONTRA_DR_CR_NOT_SAME);
   if (filled.slice(1).some((l) => l.crdr === filled[0]!.crdr))
     throw new FinanceValidationError(CONTRA_MESSAGES.SAME_SIDE);
-  for (const l of filled)
-    if (l.amount < 0) throw new FinanceValidationError(CONTRA_MESSAGES.negative(l.row));
   for (const l of filled)
     if (!l.acCode) throw new FinanceValidationError(CONTRA_MESSAGES.accountRequired(l.row));
   return filled
@@ -463,6 +460,19 @@ export function gridOfRows(rows: Array<Record<string, unknown>>): ContraLine[] {
   const crdr = text(head?.CRDR_TYPE).toUpperCase() === 'CR' ? 'CR' : 'DR';
   const dr = mirrors.reduce((sum, r) => sum + numv(r.DR_AMT), 0);
   const cr = mirrors.reduce((sum, r) => sum + numv(r.CR_AMT), 0);
+  // TR_CONTRA.cs:2459, :2541: GROUP BY AC_CODE,AC_NAME,CRDR_TYPE,IT_DESC, so equal rows come back as one with their sum.
+  const merged = new Map<string, ContraLine>();
+  for (const r of counters) {
+    const row = {
+      crdr: (text(r.CRDR_TYPE).toUpperCase() === 'CR' ? 'CR' : 'DR') as 'DR' | 'CR',
+      acCode: text(r.AC_CODE),
+      acName: text(r.AC_NAME) || undefined,
+      itDesc: text(r.IT_DESC) || undefined,
+    };
+    const id = JSON.stringify([row.acCode, row.acName, row.crdr, row.itDesc]);
+    const amount = (merged.get(id)?.amount ?? 0) + (numv(r.DR_AMT) || numv(r.CR_AMT));
+    merged.set(id, { ...row, amount: round(amount, 2) });
+  }
   return [
     {
       crdr,
@@ -472,13 +482,7 @@ export function gridOfRows(rows: Array<Record<string, unknown>>): ContraLine[] {
       itDesc: text(head?.IT_DESC) || undefined,
       amount: round(crdr === 'DR' ? dr - cr : cr - dr, 2),
     },
-    ...counters.map((r) => ({
-      crdr: (text(r.CRDR_TYPE).toUpperCase() === 'CR' ? 'CR' : 'DR') as 'DR' | 'CR',
-      acCode: text(r.AC_CODE),
-      acName: text(r.AC_NAME) || undefined,
-      itDesc: text(r.IT_DESC) || undefined,
-      amount: numv(r.DR_AMT) || numv(r.CR_AMT),
-    })),
+    ...merged.values(),
   ];
 }
 
@@ -542,6 +546,7 @@ export async function editContra(
 ) {
   const scope = completeFinanceScope(input.scope);
   const voucherNo = formatVoucherNo(requestedVoucherNo);
+  const emptied = contraGridIsEmptied(input.lines, 'amount');
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const book = await configuredBookTx(tx, scope);
     requireBookFamily(book, 'CONTRA', 'contra');
@@ -590,6 +595,16 @@ export async function editContra(
       );
       withEmp = { ...input, empCode: text(saved[0]?.e) };
     }
+    if (emptied) {
+      await financeEmployeeTx(tx, scope, withEmp.empCode); // :2666-2672, before anything is deleted
+      await deleteContraTx(tx, {
+        scope,
+        voucherNo,
+        expectedVersion: expected,
+        deleteUser: input.mainUser,
+      });
+      return { vchNo: Number(voucherNo), emptied: true as const };
+    }
     const checked = await checkedGridTx(tx, withEmp, { creating: false, vchDate });
     const reTrfr = await reTransferredTx(tx, scope, voucherNo);
     const marks = await captureClearingTx(tx, scope, voucherNo);
@@ -623,63 +638,81 @@ export async function deleteContra(
   completeFinanceScope(input.scope);
   const scope = input.scope;
   const voucherNo = formatVoucherNo(input.vchNo);
-  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
-    const book = await configuredBookTx(tx, scope);
-    requireBookFamily(book, 'CONTRA', 'contra');
-    const expected = requiredVersion(input.expectedVersion);
-    await lockContraVoucherTx(tx, scope, voucherNo);
-    // A contra has a row per grid row (TR_CONTRA.cs:2760-2866), so only the shared identity columns are locked as
-    // the header; the audit takes the row columns from SR_NO 1. The desktop checks the lock date of the SAVED
-    // voucher on delete (TR_CONTRA.cs:2951) and has no year check there.
-    const { persisted, identity } = await editIdentityTx(tx, {
-      table: 'CONTRA_DATA',
+  return withTxBudget(prisma, scope.tenantId, 'voucher', (tx: any) =>
+    deleteContraTx(tx, {
       scope,
-      requestedVoucherNo: voucherNo,
-      requestedDate: businessDate(),
-      checkRequestedDate: false,
-    });
-    await assertVoucherVersionTx(tx, CONTRA_WRITE_TABLES, versionKeyOf(scope, voucherNo), expected);
-    const details: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT "SR_NO","AC_CODE","AC_NAME","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC" FROM "CONTRA_DATA"
-       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" FOR UPDATE`,
-      scope.tenantId,
-      scope.coCode,
-      scope.lcCode,
-      scope.coYear,
-      scope.coBook,
       voucherNo,
-    );
-    const header = { ...persisted, ...details[0] };
-    await dropClearingTx(tx, scope, voucherNo);
-    await reverseVoucherTx(tx, scope.tenantId, {
-      tables: [...CONTRA_DELETE_TABLES],
-      key: voucherKey(scope, voucherNo),
-    });
-    await tx.$executeRawUnsafe(
-      `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,
-      scope.tenantId,
-      scope.coCode,
-      scope.lcCode,
-      scope.coBook,
-      identity.hiddenVoucherNo,
-    );
-    await insertDesktopDeleteAuditTx(tx, {
-      scope,
-      configuredBook: book,
-      header,
-      rows: details.map((r) => ({
-        srNo: numv(r.SR_NO),
-        valueDr: numv(r.DR_AMT),
-        valueCr: numv(r.CR_AMT),
-        fineType: text(r.IT_TYPE) || 'A',
-        fineDr: numv(r.DR_FINE),
-        fineCr: numv(r.CR_FINE),
-        description: text(r.IT_DESC),
-        acCode: r.AC_CODE,
-        acName: r.AC_NAME,
-      })),
+      expectedVersion: input.expectedVersion,
       deleteUser: input.deleteUser,
-    });
-    return { reversed: true as const };
+    }),
+  );
+}
+
+/** The delete itself: the Delete button's, and that of an opened voucher saved with nothing in it. */
+async function deleteContraTx(
+  tx: any,
+  {
+    scope,
+    voucherNo,
+    expectedVersion,
+    deleteUser,
+  }: { scope: VoucherScope; voucherNo: string; expectedVersion: unknown; deleteUser?: string },
+) {
+  const book = await configuredBookTx(tx, scope);
+  requireBookFamily(book, 'CONTRA', 'contra');
+  const expected = requiredVersion(expectedVersion);
+  await lockContraVoucherTx(tx, scope, voucherNo);
+  // A contra has a row per grid row (TR_CONTRA.cs:2760-2866), so only the shared identity columns are locked as
+  // the header; the audit takes the row columns from SR_NO 1. The desktop checks the lock date of the SAVED
+  // voucher on delete (TR_CONTRA.cs:2951) and has no year check there.
+  const { persisted, identity } = await editIdentityTx(tx, {
+    table: 'CONTRA_DATA',
+    scope,
+    requestedVoucherNo: voucherNo,
+    requestedDate: businessDate(),
+    checkRequestedDate: false,
   });
+  await assertVoucherVersionTx(tx, CONTRA_WRITE_TABLES, versionKeyOf(scope, voucherNo), expected);
+  const details: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT "SR_NO","AC_CODE","AC_NAME","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC" FROM "CONTRA_DATA"
+     WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" FOR UPDATE`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    voucherNo,
+  );
+  const header = { ...persisted, ...details[0] };
+  await dropClearingTx(tx, scope, voucherNo);
+  await reverseVoucherTx(tx, scope.tenantId, {
+    tables: [...CONTRA_DELETE_TABLES],
+    key: voucherKey(scope, voucherNo),
+  });
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coBook,
+    identity.hiddenVoucherNo,
+  );
+  await insertDesktopDeleteAuditTx(tx, {
+    scope,
+    configuredBook: book,
+    header,
+    rows: details.map((r) => ({
+      srNo: numv(r.SR_NO),
+      valueDr: numv(r.DR_AMT),
+      valueCr: numv(r.CR_AMT),
+      fineType: text(r.IT_TYPE) || 'A',
+      fineDr: numv(r.DR_FINE),
+      fineCr: numv(r.CR_FINE),
+      description: text(r.IT_DESC),
+      acCode: r.AC_CODE,
+      acName: r.AC_NAME,
+    })),
+    deleteUser: deleteUser,
+  });
+  return { reversed: true as const };
 }

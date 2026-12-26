@@ -2,6 +2,7 @@
  * WP-T1: small TR_PURC / TR_PURC_HM / TR_KR_ISU save rules kept out of `purchase.ts` and `purchaseReturn.ts` (size
  * ceilings). Each rule cites the desktop line it copies.
  */
+import { yearStockRowsSql } from '../shared/carriedStock.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { PurchaseValidationError } from './purchaseValidation.js';
@@ -190,8 +191,8 @@ export async function assertReturnLooseStockTx(
     const rows: Array<{ gwt: unknown }> = await tx.$queryRawUnsafe(
       `SELECT coalesce(sum(CASE WHEN "ITM_SIGN"='+' THEN coalesce("ITM_GWT",0)
                                ELSE -coalesce("ITM_GWT",0) END),0)::numeric(18,3)::text AS gwt
-         FROM "MAIN_STOCK"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "IT_CODE"=$5
+         FROM ${yearStockRowsSql({ tenant: '$1', company: '$2', location: '$3', year: '$4' }, { tags: false })} y
+        WHERE "IT_CODE"=$5
           AND "VCH_DATE"::date <= $6::date AND btrim(coalesce("TAG_NO"::text,''))='N'`,
       scope.tenantId,
       scope.coCode,

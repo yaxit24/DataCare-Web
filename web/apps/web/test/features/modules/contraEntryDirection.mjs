@@ -17,6 +17,45 @@ import { fillVoucherNo } from './voucherBox.mjs';
 
 export const directionCases = [
   C(
+    'save.emptied-voucher-is-removed',
+    'T06',
+    'mutation',
+    'TR_CONTRA.cs:2739-2740: Save on an opened voucher deletes its rows and writes them back only when the totals are not both 0 (CON-053)',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const vchNo = await enter(page, [
+        { crdr: 'DR', account: 'BANK', amount: 64 },
+        { crdr: 'CR', account: 'CASH', amount: 64 },
+      ]);
+      await openContra(page);
+      await loadFromList(page, vchNo);
+      // One side emptied: unequal, and the voucher stays.
+      await page.getByLabel('Amount row 1', { exact: true }).fill('');
+      const unequal = await save(page, `Update #${vchNo}`);
+      assert.equal(unequal.status(), 400, await unequal.text());
+      assert.equal((await contraRows(ctx, vchNo)).length, 2);
+      await page.getByLabel('Amount row 2', { exact: true }).fill('');
+      const response = await save(page, `Update #${vchNo}`);
+      assert.equal(response.status(), 200, await response.text());
+      await page
+        .getByText(`Voucher #${Number(vchNo)} was saved without rows and is deleted`, {
+          exact: true,
+        })
+        .waitFor();
+      await ctx.shot(page, 'voucher-emptied');
+      const rows = await contraRows(ctx, vchNo);
+      const posted = await legs(ctx, vchNo);
+      assert.deepEqual([rows, posted], [[], []]);
+      return {
+        observation: `voucher ${vchNo} is gone after an update with both amounts emptied`,
+        expected: 'no voucher and no ledger row',
+        database: { rows, legs: posted },
+        downstream: { legs: posted.length },
+      };
+    },
+  ),
+  C(
     'book.inward-posts-no-ledger-leg',
     'T05',
     'mutation',

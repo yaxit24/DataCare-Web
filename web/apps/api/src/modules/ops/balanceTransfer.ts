@@ -2,8 +2,11 @@ import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { insertRowTx } from '../posting/posting.js';
 import { openingLegs } from '../finance/partyOpening.js';
-import { CARRIED_OPENING_BOOK_NAME } from '../shared/carriedOpening.js';
-import { yearStockRowsSql } from '../shared/carriedStock.js';
+import {
+  CARRIED_OPENING_BOOK_NAME,
+  OPENING_CORRECTION_BOOK_NAME,
+} from '../shared/carriedOpening.js';
+import { STOCK_CORRECTION_BOOK_NAME, yearStockRowsSql } from '../shared/carriedStock.js';
 import { businessToday } from '../shared/businessClock.js';
 import { isPartySql } from '../shared/partyAccounts.js';
 import {
@@ -220,7 +223,8 @@ export interface CarryTarget {
  * Each row gets the Party Opening legs (Ac_Ledr.cs:9-28) marked as a carried opening (BOOK_NAME 'BAL TRFR',
  * shared/carriedOpening.ts): the year-scoped readers (Party Opening, trial balance, the voucher screens' balance) read
  * them; the cross-year readers (Account Ledger and the others) exclude them, because they already sum the closed
- * year's history. Replaced before writing: the hand-keyed party legs (TR_AC_OPBL), every carried leg of a party, and
+ * year's history. Replaced before writing: the hand-keyed party legs (TR_AC_OPBL), every carried leg of a party with the
+ * correction the shop made to it (as the desktop's new carry replaces an edited opening, BtmSchm.cs:2764), and
  * the legacy Year-End Close legs of a party (ACOP / 'OPENING' / voucher '1').
  */
 export async function carryPartiesTx(
@@ -273,13 +277,14 @@ export async function carryPartiesTx(
     `DELETE FROM "AC_DATA" d WHERE d."CO_CODE"=$1 AND d."LC_CODE"=$2 AND d."CO_YEAR"=$3 AND d."CO_BOOK"='000'
         AND ((d."BOOK_NAME"=$4 AND d."AC_CODE" || '|' || coalesce(NULLIF(d."DATA_TYPE",''),'A') = ANY($6::text[]))
              OR (${isPartySql('d')}
-                 AND (d."BOOK_NAME"=$5 OR (d."VCH_TYPE"='ACOP' AND d."BOOK_NAME"='OPENING' AND d."VCH_NO"='1'))))`,
+                 AND (d."BOOK_NAME" IN ($5,$7) OR (d."VCH_TYPE"='ACOP' AND d."BOOK_NAME"='OPENING' AND d."VCH_NO"='1'))))`,
     scope.coCode,
     lc,
     target.toYear,
     PARTY_OPENING_LEG_BOOK_NAME,
     CARRIED_OPENING_BOOK_NAME,
     keys,
+    OPENING_CORRECTION_BOOK_NAME,
   );
   const legDate = new Date(`${dayBefore(target.opDate)}T00:00:00.000Z`);
   const user = mainUser.slice(0, 15);
@@ -403,7 +408,7 @@ export async function carryItemStock(
     );
     // Replace only what the carry owns (architect, 2026-11-22, owner may override; the desktop deletes every ITM_OPBL
     // row of the year first, BtmSchm.cs:2932): the earlier carried rows of the location (CARRIED_FROM set, book '000'),
-    // and the hand-keyed book-'000' opening of an item the carry now writes, with that opening's ITOBL stock and
+    // with every correction the shop made to one, and the hand-keyed book-'000' opening of an item the carry now writes, with that opening's ITOBL stock and
     // other-detail rows (stock/itemOpening.ts deleteTypeTx). Openings on other books, and of items with no closing-year
     // stock, stay.
     const figures = groups.map((g) => ({
@@ -425,7 +430,8 @@ export async function carryItemStock(
     // other-detail rows (DM_DATA.DATA_TYPE, migration 20261126100000); nothing of B is left orphaned.
     const yearWhere = `"CO_CODE"=$1 AND "LC_CODE"=$2 AND "CO_YEAR"=$3 AND "CO_BOOK"='000'`;
     for (const sql of [
-      `DELETE FROM "MAIN_STOCK" WHERE ${yearWhere} AND "VCH_TYPE"='ITOBL' AND "IT_CODE" = ANY($4::text[])`,
+      `DELETE FROM "MAIN_STOCK" WHERE ${yearWhere} AND "VCH_TYPE"='ITOBL'
+         AND ("BOOK_NAME"='${STOCK_CORRECTION_BOOK_NAME}' OR "IT_CODE" = ANY($4::text[]))`,
       `DELETE FROM "DM_DATA" WHERE ${yearWhere} AND "BOOK_NAME"='ITOBL' AND "IT_CODE" = ANY($4::text[])`,
       `DELETE FROM "ITM_OPBL" WHERE ${yearWhere} AND ("CARRIED_FROM" IS NOT NULL OR "IT_CODE" = ANY($4::text[]))`,
     ])

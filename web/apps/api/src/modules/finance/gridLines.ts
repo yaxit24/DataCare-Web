@@ -18,13 +18,16 @@ const readable = (value: unknown): boolean =>
   (typeof value === 'string' && Number.isFinite(Number(value.trim())));
 
 /** Nothing is taken for an empty grid but one that says so: the rows as a list, each figure blank or a number. */
-function assertReadableGrid(lines: unknown): asserts lines is ReceiptPaymentLine[] {
+function assertReadableGrid(
+  lines: unknown,
+  keys: readonly string[] = ['amount', 'kasar'],
+): asserts lines is Array<Record<string, unknown>> {
   if (!Array.isArray(lines))
     throw new FinanceValidationError('lines is required: the rows of the voucher, as a list');
   lines.forEach((line, i) => {
     if (!line || typeof line !== 'object' || Array.isArray(line))
       throw new FinanceValidationError(`line ${i + 1} is not a row`);
-    for (const key of ['amount', 'kasar'] as const)
+    for (const key of keys)
       if (!readable(line[key]))
         throw new FinanceValidationError(`line ${i + 1}: ${key} is not a number`);
   });
@@ -44,6 +47,26 @@ export function gridIsEmptied(lines: ReceiptPaymentLine[] | undefined): boolean 
       lines.reduce((sum, l) => sum + figures(l), 0),
       2,
     ) === 0
+  );
+}
+
+/**
+ * The same for Contra and Fine Jv (TR_CONTRA.cs:2739-2740): the voucher's rows are deleted first and written back only when
+ * the Cr and Dr totals are not both 0. A row with a figure and no account, and unequal totals, are left to the save's own
+ * refusals.
+ */
+export function contraGridIsEmptied(lines: unknown, figure: 'amount' | 'fine'): boolean {
+  assertReadableGrid(lines, [figure]);
+  const value = (l: Record<string, unknown>) => round(Number(l[figure]) || 0, 3);
+  if (lines.some((l) => !String(l.acCode ?? '').trim() && value(l) !== 0)) return false;
+  return ['DR', 'CR'].every(
+    (side) =>
+      round(
+        lines
+          .filter((l) => (String(l.crdr ?? '').toUpperCase() === 'CR' ? 'CR' : 'DR') === side)
+          .reduce((sum, l) => sum + value(l), 0),
+        3,
+      ) === 0,
   );
 }
 

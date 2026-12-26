@@ -408,12 +408,9 @@ export function tagOpeningDesktopCases(h) {
           who.on('dialog', note);
           await reopen(who, vchNo);
           await deleteButton(who).click();
-          // The form's own message: the picture panel says the same of its picture.
-          await who
-            .locator('.msg.err:not([data-testid])')
-            .filter({ hasText: text })
-            .first()
-            .waitFor();
+          // The form's own message box: the tag photo panel has another one, for the Tag Print right (B287).
+          const box = who.locator('.msg.err[role="alert"]:not([data-testid])');
+          await box.and(who.getByText(text, { exact: true })).waitFor();
           who.off('dialog', note);
           assert.deepEqual(asked, []);
         };

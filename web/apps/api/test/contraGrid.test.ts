@@ -30,15 +30,17 @@ describe('contraLines (TR_CONTRA grid rules)', () => {
     expect(() => contraLines(input(lines))).toThrow(NOT_SAME);
   });
 
-  it('refuses a negative amount on a row', () => {
-    expect(() =>
-      contraLines(
-        input([
-          { crdr: 'DR', acCode: '00008', amount: -100 },
-          { crdr: 'CR', acCode: '00001', amount: -100 },
-        ]),
-      ),
-    ).toThrow('Amount cannot be negative on row 1');
+  it('takes a negative amount with its sign (TR_CONTRA.cs:2765, :2787-2797; CON-055)', () => {
+    const lines = contraLines(
+      input([
+        { crdr: 'DR', acCode: '00008', amount: -100 },
+        { crdr: 'CR', acCode: '00001', amount: -100 },
+      ]),
+    );
+    expect(contraRows(lines).map((row) => [row.AC_CODE, row.DR_AMT, row.CR_AMT])).toEqual([
+      ['00001', 0, -100],
+      ['00008', -100, 0],
+    ]);
   });
 
   it('refuses an amount with no account (the desktop would drop the row and unbalance the ledger)', () => {

@@ -12,9 +12,10 @@ Rule used: the desktop first; the web adds only what a hosted multi-user service
 - D1 Empty grid (study Open question 1): refused with the desktop text `Cr Value and Dr Value is not same`. The desktop saves an
   empty voucher (TR_CONTRA.cs:2692 {{Conversion.Val(MSG_TOT[0, 5]) != Conversion.Val(MSG_TOT[0, 6])}} passes at 0 = 0); an empty voucher
   has no number worth keeping in a shared service.
+  Since C9 an opened voucher saved with both totals 0 is removed, as on the desktop (CON-053, FJV-054; `:2739-2740`).
 - D2 Row 1 is positional and its side is the user's choice (DR default). Every later row takes the opposite side (G1). A row i >= 2 with
   no account AND no amount is skipped as the desktop does (TR_CONTRA.cs:2765 {{Conversion.Val(mSG[DC_Main.i, 6]) + Conversion.Val(mSG[DC_Main.i, 5]) != 0.0}}).
-  The web adds: a row with an amount but no account, a negative amount, and an account that is not in this company's AC_MAST are refused
+  The web adds: a row with an amount but no account, and an account that is not in this company's AC_MAST are refused
   (the desktop drops the first silently, so the totals balance while the ledger does not; it never validates codes at save).
 - D3 Amounts are stored as the desktop cell shows them: `Format(Val(text),"0.00")`, i.e. rounded to 2 decimals with `round` from core
   (TR_CONTRA.cs:1695 {{mSG[mSG.Row, mSG.Col] = Strings.Format((object)Conversion.Val(TEXT_ENTRY.Text), "0.00");}}).
@@ -32,7 +33,8 @@ Rule used: the desktop first; the web adds only what a hosted multi-user service
   delete removes the marks of the voucher's keys (a deleted last number is reused by `MAX+1`, TR_CONTRA.cs:2393 {{Select MAX(VCH_NO) As VchNo  From CONTRA_DATA WHERE CO_CODE}}, and must not come back pre-cleared).
 - D9 An unchanged reopen followed by Save keeps every stored column identical: VCH_DATE is the loaded date (never today), VCH_TIME clock, EMP_CODE, HD_VCH_NO, MAIN_USER,
   every IT_DESC and every amount.
-- D10 Reopen never merges equal rows (study desktop weakness 9 not ported): each LDR_TYPE '0' record is a grid row.
+- D10 Changed 26 Dec 2026 (C2, CON-074): reopen merges equal rows as the desktop does (TR_CONTRA.cs:2459, :2541). A negative amount
+  is saved with its sign (CON-055).
 - D11 Delete of a number that does not exist is refused (404-style "voucher not found"), not "Delete Success." (weakness 3 not ported); the delete never touches another year's rows.
 - D12 F1 list: the desktop shape, one line per voucher × account × description with that group's CrAmt and DrAmt (TR_CONTRA.cs:3144 {{GROUP BY A.VCH_NO,A.VCH_DATE,B.AC_NAME,A.IT_DESC,A.MAIN_USER ORDER BY A.VCH_NO}}),
   served by a new route GET /contra/list; the shared "Recent vouchers" list stays for the other screens.
@@ -104,7 +106,7 @@ Status: executable
 ### contra.grid.negative-amount   (T06 Required/invalid)
 Layer: unit
 Steps: 1. contraLines DR 00008 -100, CR 00001 -100.
-Expected: refused `Amount cannot be negative on row 1` (decision D2; the desktop text box accepts only what `Val` reads and a negative would flip the leg in `CR_AMT <> 0` posting). Fails today with the thin-grid text (G4).
+Expected: accepted; the rows are 00001 Cr -100 and 00008 Dr -100 (TR_CONTRA.cs:2765, :2787-2797; changed by C2, CON-055).
 Status: executable
 
 ### contra.grid.unknown-account   (T06 Required/invalid)
@@ -221,10 +223,10 @@ Expected: `lines` = row 1 DR 00008 3000.50 desc `DEPOSIT`; row 2 CR 00001 1000.2
 Fails today: row 1 has no description and there is no employee or version.
 Status: executable
 
-### contra.reopen.equal-rows-not-merged   (T08 Reopen/no-op)
+### contra.reopen.equal-rows-merged   (T08 Reopen/no-op)
 Layer: database
 Steps: 1. Save DR 00008 200, CR 00001 100 `A`, CR 00001 100 `A` (two identical rows). 2. Reopen.
-Expected: three grid rows come back (the desktop GROUP BY would show two: TR_CONTRA.cs:2541 {{AND LDR_TYPE = '0' GROUP BY AC_CODE,AC_NAME,CRDR_TYPE,IT_DESC}}; weakness 9 is not ported, D10); a second save of the reopened grid changes nothing.
+Expected: equal rows come back as one with their sum (TR_CONTRA.cs:2459, :2541; changed by C2, CON-074); the reopened grid saves and reopens the same.
 Status: executable
 
 ### contra.edit.unchanged-save   (T08 Reopen/no-op)

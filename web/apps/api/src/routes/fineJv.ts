@@ -50,7 +50,7 @@ const FINE_JV_LINE_SCHEMA = {
     acName: { type: 'string', maxLength: 50 },
     // CONTRA_DATA.IT_DESC is varchar(150).
     itDesc: { type: 'string', maxLength: 150 },
-    // A negative fine is refused by the module with its row number (FJV-052); a blank cell (0) is a row not saved.
+    // A negative fine is saved with its sign (FJV-052); a blank cell (0) is a row not saved.
     fine: { type: 'number' },
   },
 } as const;
@@ -99,7 +99,17 @@ async function rejectUnknownFineJvFields(req: FastifyRequest, reply: FastifyRepl
 const fineJvBodyRoute = (auth: unknown, edit = false) => ({
   ...(auth as object),
   schema: {
-    body: { ...FINE_JV_BODY_SCHEMA, required: edit ? ['lines', 'expectedVersion'] : ['lines'] },
+    body: edit
+      ? {
+          ...FINE_JV_BODY_SCHEMA,
+          required: ['lines', 'expectedVersion'],
+          // An opened voucher saved with nothing in it is removed (FJV-054); one row alone gets the desktop's text.
+          properties: {
+            ...FINE_JV_BODY_SCHEMA.properties,
+            lines: { ...FINE_JV_BODY_SCHEMA.properties.lines, minItems: 0 },
+          },
+        }
+      : FINE_JV_BODY_SCHEMA,
   },
   preValidation: edit
     ? [rejectUnknownFineJvFields, refuseEntryClockOnEdit('Fine JV')]

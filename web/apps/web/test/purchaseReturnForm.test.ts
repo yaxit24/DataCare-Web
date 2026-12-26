@@ -237,6 +237,10 @@ describe('purchase return form: new lines', () => {
     expect(isSavedLine(labourOnly)).toBe(true);
     expect(isSavedLine(piecesOnly)).toBe(false);
     expect(skippedRows([labourOnly, piecesOnly, blank()])).toEqual([2]);
+    // PRT-142: weights and an amount without an item code (:5090).
+    const noItem = { ...labourOnly, itCode: '' };
+    expect(isSavedLine(noItem)).toBe(false);
+    expect(skippedRows([noItem])).toEqual([1]);
   });
 });
 

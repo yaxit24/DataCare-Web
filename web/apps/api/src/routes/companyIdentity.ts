@@ -180,7 +180,9 @@ export function registerCompanyIdentityRoutes(
   const resetScope = (req: FastifyRequest, reply: FastifyReply) => {
     const principal = (req as FastifyRequest & { principal?: Principal }).principal;
     if (!principal?.isAdmin) {
-      void reply.code(403).send({ error: 'forbidden', action: 'delete' });
+      void reply
+        .code(403)
+        .send({ error: 'forbidden', action: 'delete', message: 'You Have No Rights.....' });
       return null;
     }
     const s = (req as any).session as {

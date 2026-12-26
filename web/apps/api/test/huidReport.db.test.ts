@@ -480,6 +480,7 @@ const ORIGINS: Origin[] = [
         error: 'forbidden',
         form: 'Reports/HuId Report',
         action: 'print',
+        message: 'You Have No Print Rights.....',
       });
     },
   );

@@ -37,6 +37,40 @@ const metals = async (ctx, vchNo) => (await sourceRows(ctx, vchNo)).map((row) =>
 
 export const desktopCases = [
   C(
+    'save.emptied-voucher-is-removed',
+    'T06',
+    'mutation',
+    'TR_CONTRA.cs:2739-2740: Save on an opened voucher deletes its rows and writes them back only when the totals are not both 0 (FJV-054)',
+    async (ctx) => {
+      const { page } = await small(ctx);
+      const vchNo = await create(page, twoRows({ fine: '6.4' }));
+      await reopen(page, vchNo);
+      await label(page, 'Fine row 1').fill('');
+      const update = page.getByRole('button', { name: `Update #${vchNo}`, exact: true });
+      assert.equal(await update.isDisabled(), true, 'one side left: not an empty voucher');
+      await label(page, 'Fine row 2').fill('');
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => r.request().method() === 'PUT'),
+        update.click(),
+      ]);
+      assert.equal(response.status(), 200, await response.text());
+      await page
+        .getByText(`Voucher #${Number(vchNo)} was saved without rows and is deleted`, {
+          exact: true,
+        })
+        .waitFor();
+      const rows = await sourceRows(ctx, vchNo);
+      const legs = await ledgerRows(ctx, vchNo);
+      assert.deepEqual([rows, legs], [[], []]);
+      return {
+        observation: `voucher ${vchNo} is gone after an update with both fines emptied`,
+        expected: 'no voucher and no ledger row',
+        database: { rows, legs },
+        downstream: { legs: legs.length },
+      };
+    },
+  ),
+  C(
     'metal.silver-stays-after-cancel-and-delete',
     'T07',
     'mutation',
@@ -200,6 +234,7 @@ export const desktopCases = [
         /^\d{5}$/.test(document.querySelector('#fine-jv-vch-no')?.value ?? ''),
       );
       const next = await box.inputValue();
+      await box.dblclick(); // read-only until then (:3204-3206)
       await box.fill('88888');
       await box.focus();
       await enterTo(page, 'Vch Date').catch(async (error) => {
@@ -320,30 +355,85 @@ export const desktopCases = [
     },
   ),
   C(
-    'save.negative-fine-is-said',
-    'T06',
-    'refusal',
-    'TR_CONTRA.cs:2765, :2787-2788: the desktop saves a negative fine as a leg of the opposite meaning. The web refuses it with the row named, as Contra refuses a negative amount (desktop-adaptations.md; FJV-052), and never drops the row without a word.',
+    'save.negative-fine',
+    'T07',
+    'mutation',
+    'TR_CONTRA.cs:2765, :2787-2788: a negative fine is saved with its sign in the row, its mirror and both legs (FJV-052)',
+    async (ctx) => {
+      const { page } = await small(ctx);
+      const vchNo = await create(page, twoRows({ fine: '-2.5' }));
+      const rows = (await sourceRows(ctx, vchNo)).map((r) => [r.ac, r.crfine, r.drfine]);
+      assert.deepEqual(rows, [
+        [TO.code, -2.5, 0],
+        [FROM.code, 0, -2.5],
+      ]);
+      const legs = (await ledgerRows(ctx, vchNo)).map((r) => [r.ac, r.sign, r.fine]).sort();
+      assert.deepEqual(
+        legs,
+        [
+          [FROM.code, '-', -2.5],
+          [TO.code, '+', -2.5],
+        ].sort(),
+      );
+      await reopen(page, vchNo);
+      assert.equal(await label(page, 'Fine row 1').inputValue(), '-2.500');
+      assert.equal(await label(page, 'Fine row 2').inputValue(), '-2.500');
+      return {
+        observation: `voucher ${vchNo}: -2.500 on both sides, saved and reopened`,
+        expected: 'the sign is kept',
+        database: { rows },
+        downstream: { legs },
+      };
+    },
+  ),
+  C(
+    'entry.locked-number-one-row-and-balance-label',
+    'T01',
+    'read-only',
+    'Vch No is read-only until a double click (TR_CONTRA.cs:2371, :3204-3206; FJV-003); one row (:1417; FJV-023); nothing is said about the totals before Save (:2692-2694; FJV-041); the label shows the fine once Enter took the account and the money when the cursor comes to another row (:1975-2023, :3173-3191; FJV-018)',
     async (ctx) => {
       const { page } = await small(ctx);
       await openFineJv(page);
-      const count = async () =>
-        (
-          await ctx.rows(
-            `SELECT count(*)::int n FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}'`,
-          )
-        )[0].n;
-      const before = await count();
-      await fillGrid(page, twoRows({ fine: '-2.5' }));
-      const response = await save(page);
-      assert.equal(response.status(), 400, await response.text());
-      await page.getByText('fine-jv line 1 needs a positive fine', { exact: true }).waitFor();
-      assert.equal(await label(page, 'Fine row 1').inputValue(), '-2.500', 'the entry stays');
-      assert.equal(await count(), before);
+      const box = label(page, 'Vch No');
+      await page.waitForFunction(() =>
+        /^\d{5}$/.test(document.querySelector('#fine-jv-vch-no')?.value ?? ''),
+      );
+      const next = await box.inputValue();
+      await box.focus();
+      await page.keyboard.type('7');
+      assert.equal(await box.inputValue(), next, 'a key does not change the locked number');
+      await box.dblclick();
+      assert.equal(await box.isEditable(), true);
+      assert.equal(await page.getByLabel(/^AcCode row /).count(), 1);
+      const balance = page.locator('[aria-label="Account balance"]');
+      const reads = (pattern) =>
+        page.waitForFunction(
+          (source) =>
+            new RegExp(source).test(
+              document.querySelector('[aria-label="Account balance"]')?.textContent?.trim() ?? '',
+            ),
+          pattern,
+        );
+      await reads('Amt$');
+      await fillGrid(page, twoRows({ fine: '7' }));
+      await reads('Fine$');
+      const fine = await balance.innerText();
+      await label(page, 'Fine row 1').fill('8');
+      await reads('Amt$');
+      const money = await balance.innerText();
+      assert.equal(
+        await page
+          .locator('form')
+          .getByText(/must equal|Balanced/)
+          .count(),
+        0,
+      );
+      await label(page, 'AcCode row 1').focus();
+      await page.keyboard.press('Enter');
+      await reads('Fine$');
       return {
-        observation: '-2.5 on both sides: refused, row 1 named, nothing written',
-        expected: 'fine-jv line 1 needs a positive fine',
-        database: { rows: before },
+        observation: `${next} locked; row 2 after its account "${fine}", back on row 1 "${money}"`,
+        expected: 'fine after the account, money after a change of row',
       };
     },
   ),

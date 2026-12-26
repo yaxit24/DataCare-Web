@@ -1309,7 +1309,7 @@ export const sharedLookup = {
       'lookup.bank-help-of-wh-sales-lists-bank-groups',
       'T17',
       'read-only',
-      'WHS-237: F1 on the Bank A/c of the Wh Sales settlement lists the accounts of groups 02, 22, 03 and 23 only, name first (TR_WH_SALE.cs:16211-16222)',
+      'WHS-237: F1 on the Bank A/c of the Wh Sales settlement lists the accounts of groups 02, 22, 03 and 23 only, name first and the group name last (TR_WH_SALE.cs:15077-15086)',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });

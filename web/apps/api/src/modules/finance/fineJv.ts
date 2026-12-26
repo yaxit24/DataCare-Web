@@ -44,6 +44,7 @@ import {
   type VoucherIdentity,
 } from './lifecycle.js';
 import { reTransferredTx } from './contra.js';
+import { contraGridIsEmptied } from './gridLines.js';
 import { deleteFactsTx } from './cashBankLock.js';
 import { entryVoucherTime } from './contraEntryClock.js';
 
@@ -177,8 +178,9 @@ export function fineJvLines(raw: unknown): Line[] {
       if (crdr !== 'DR' && crdr !== 'CR')
         throw new FineJvValidationError(`fine-jv line ${index + 1} must be DR or CR`);
       const fine = Number(line?.fine ?? 0);
-      if (!Number.isFinite(fine) || fine < 0)
-        throw new FineJvValidationError(`fine-jv line ${index + 1} needs a positive fine`);
+      // A negative fine is saved with its sign in the row and its mirror (TR_CONTRA.cs:2765, :2787-2788).
+      if (!Number.isFinite(fine))
+        throw new FineJvValidationError(`fine-jv line ${index + 1} needs a number as its fine`);
       return {
         crdr,
         acCode: text(line?.acCode),
@@ -673,7 +675,8 @@ export async function getFineJv(p: any, s: VoucherScope, x: number | string) {
 
 export async function editFineJv(p: any, i: FineJvInput, x: number | string) {
   completeFinanceScope(i.scope);
-  const lines = fineJvLines(i.lines);
+  const emptied = contraGridIsEmptied(i.lines, 'fine');
+  const lines = emptied ? [] : fineJvLines(i.lines);
   const voucherNo = formatVoucherNo(x);
   const expectedVersion = requiredVersion(i.expectedVersion);
   return withTxBudget(p, i.scope.tenantId, 'voucher', (tx) =>
@@ -701,6 +704,11 @@ export async function editFineJv(p: any, i: FineJvInput, x: number | string) {
         requestedVoucherNo: voucherNo,
         requestedDate: date,
       });
+      // TR_CONTRA.cs:2739-2740: with both totals 0 the voucher's rows are deleted and nothing is written back.
+      if (emptied) {
+        await deleteFineJvTx(tx, i.scope, voucherNo, expectedVersion, i.mainUser);
+        return { vchNo: Number(voucherNo), emptied: true as const };
+      }
       const resolved = await resolveGridTx(tx, i.scope, lines, savedGrid);
       // TR_CONTRA.cs:2454-2457, :2806-2812: a transferred voucher is saved back with RE_TRFR 'Y'.
       const reTrfr = await reTransferredTx(tx, i.scope, voucherNo);
@@ -739,59 +747,68 @@ export async function deleteFineJv(
   const s = i.scope,
     no = formatVoucherNo(i.vchNo);
   return withTxBudget(p, s.tenantId, 'voucher', (tx) =>
-    withDesktopLockText(async () => {
-      const book = await fineJvBookTx(tx, s);
-      const rows: SourceRow[] = await tx.$queryRawUnsafe(
-        `SELECT "SR_NO","AC_CODE","AC_NAME","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC" FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" FOR UPDATE`,
-        s.tenantId,
-        s.coCode,
-        s.lcCode,
-        s.coYear,
-        s.coBook,
-        no,
-      );
-      if (!rows.length) throw new FineJvNotFoundError(no);
-      await lockExtraRowsTx(tx, s, no);
-      await assertVoucherVersionTx(tx, VERSION_TABLES, versionKeyOf(s, no), expectedVersion);
-      // TR_CONTRA.cs:2951 checks the lock against the voucher's own date only.
-      const { persisted: header, identity } = await editIdentityTx(tx, {
-        table: 'CONTRA_DATA',
-        scope: s,
-        requestedVoucherNo: no,
-        requestedDate: businessDate(),
-        checkRequestedDate: false,
-      });
-      await reverseVoucherTx(tx, s.tenantId, {
-        tables: [...DELETE_TABLES],
-        key: voucherKey(s, no),
-      });
-      await tx.$executeRawUnsafe(
-        `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,
-        s.tenantId,
-        s.coCode,
-        s.lcCode,
-        s.coBook,
-        identity.hiddenVoucherNo,
-      );
-      await insertDesktopDeleteAuditTx(tx, {
-        scope: s,
-        configuredBook: book,
-        header,
-        rows: rows.map((r) => ({
-          srNo: num(r.SR_NO),
-          valueDr: num(r.DR_AMT),
-          valueCr: num(r.CR_AMT),
-          fineType: text(r.IT_TYPE) || 'A',
-          fineDr: num(r.DR_FINE),
-          fineCr: num(r.CR_FINE),
-          // TR_CONTRA.cs:2961 audits SUBSTRING(IT_DESC,1,149).
-          description: String(r.IT_DESC ?? '').slice(0, 149),
-          acCode: r.AC_CODE,
-          acName: r.AC_NAME,
-        })),
-        deleteUser: i.deleteUser,
-      });
-      return { reversed: true as const };
-    }),
+    withDesktopLockText(() => deleteFineJvTx(tx, s, no, expectedVersion, i.deleteUser)),
   );
+}
+
+/** The delete itself: the Delete button's, and that of an opened voucher saved with nothing in it. */
+async function deleteFineJvTx(
+  tx: any,
+  s: VoucherScope,
+  no: string,
+  expectedVersion: string,
+  deleteUser: string | undefined,
+) {
+  const book = await fineJvBookTx(tx, s);
+  const rows: SourceRow[] = await tx.$queryRawUnsafe(
+    `SELECT "SR_NO","AC_CODE","AC_NAME","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC" FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" FOR UPDATE`,
+    s.tenantId,
+    s.coCode,
+    s.lcCode,
+    s.coYear,
+    s.coBook,
+    no,
+  );
+  if (!rows.length) throw new FineJvNotFoundError(no);
+  await lockExtraRowsTx(tx, s, no);
+  await assertVoucherVersionTx(tx, VERSION_TABLES, versionKeyOf(s, no), expectedVersion);
+  // TR_CONTRA.cs:2951 checks the lock against the voucher's own date only.
+  const { persisted: header, identity } = await editIdentityTx(tx, {
+    table: 'CONTRA_DATA',
+    scope: s,
+    requestedVoucherNo: no,
+    requestedDate: businessDate(),
+    checkRequestedDate: false,
+  });
+  await reverseVoucherTx(tx, s.tenantId, {
+    tables: [...DELETE_TABLES],
+    key: voucherKey(s, no),
+  });
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,
+    s.tenantId,
+    s.coCode,
+    s.lcCode,
+    s.coBook,
+    identity.hiddenVoucherNo,
+  );
+  await insertDesktopDeleteAuditTx(tx, {
+    scope: s,
+    configuredBook: book,
+    header,
+    rows: rows.map((r) => ({
+      srNo: num(r.SR_NO),
+      valueDr: num(r.DR_AMT),
+      valueCr: num(r.CR_AMT),
+      fineType: text(r.IT_TYPE) || 'A',
+      fineDr: num(r.DR_FINE),
+      fineCr: num(r.CR_FINE),
+      // TR_CONTRA.cs:2961 audits SUBSTRING(IT_DESC,1,149).
+      description: String(r.IT_DESC ?? '').slice(0, 149),
+      acCode: r.AC_CODE,
+      acName: r.AC_NAME,
+    })),
+    deleteUser: deleteUser,
+  });
+  return { reversed: true as const };
 }

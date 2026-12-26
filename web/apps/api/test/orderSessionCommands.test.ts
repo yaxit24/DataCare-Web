@@ -129,7 +129,9 @@ describe('five remaining order command entries: transaction-double checks only',
       const [client, retained, policy, work] = admission.call.mock.calls[0]!;
       expect(client).toBe(prisma);
       expect(retained).toBe(identity);
-      expect(policy).toEqual({ form, action, scope: scope() });
+      // A delete names its voucher: USER_DELETE 'Y' on it stands in for the right (TR_SALE_ORD.cs:9673).
+      const voucher = action === 'delete' ? { voucherNo: '1' } : {};
+      expect(policy).toEqual({ form, action, scope: scope(), ...voucher });
       expect(policy.scope).not.toBe(value.scope);
       expect(Object.isFrozen(policy.scope)).toBe(true);
       expect(typeof work).toBe('function');

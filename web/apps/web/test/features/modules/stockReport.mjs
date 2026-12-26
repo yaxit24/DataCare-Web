@@ -89,6 +89,9 @@ export const stockReport = {
     // G120: the InOut print's ItemLedger page (output.item-ledger-print reads its sections back).
     'web/apps/api/src/modules/reports/stockReport/itemLedgerPrint.ts',
     'web/apps/api/src/modules/shared/carriedStock.ts',
+    // The new-year case changes the carried opening on Item Opening and reads the report again (IOP-032).
+    'web/apps/api/src/modules/stock/itemOpening.ts',
+    'web/apps/web/test/features/modules/stockReportNewYear.mjs',
     'web/apps/api/src/routes/stockReport.ts',
     'web/apps/web/test/features/modules/stockReport.mjs',
     'web/apps/web/test/features/modules/companyRights.mjs',
@@ -105,7 +108,6 @@ export const stockReport = {
     // U149: the Design box's help over MAIN_STOCK (lookup entity stock-designs).
     'web/apps/api/src/modules/reports/stockHelp.ts',
     'web/apps/web/test/features/modules/stockReportNotRun.mjs',
-    'web/apps/web/test/features/modules/stockReportNewYear.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
   ],
   fixtureManifest: {

@@ -605,20 +605,20 @@ databaseDescribe('Balance TrFr: Ac Balance (Rtl_AcOpbl)', () => {
     expect(await openingLegs('P1')).toMatchObject({ n: 0 });
   });
 
-  it('balance-transfer.rerun.manual-opening-edit-is-replaced: a hand edit of a carried opening is refused (architect, 2026-11-22)', async () => {
-    // Deliberate difference: the desktop edits OP_DATA freely; in the one-database web the closed year is the balance.
+  it('balance-transfer.rerun.manual-opening-edit-is-replaced: a hand edit of a carried opening is saved, and the next carry replaces it (TR_AC_OPBL.cs:2625-2809, BtmSchm.cs:2764; POP-043)', async () => {
     await leg('P1', 3499.25, 0);
     await carry.ac(TO);
-    const edit = savePartyOpening(runtime, {
+    await savePartyOpening(runtime, {
       scope: { ...scope, coYear: TO },
       acCode: 'P1',
       amount: 1,
       sign: 'D',
       mainUser: USER,
     });
-    await expect(edit).rejects.toThrow(
-      `This opening was carried from ${FROM}; correct the closing year and run Balance TrFr again`,
-    );
+    expect(heads(await opData())).toMatchObject([
+      { ac: 'P1', amt: 1, sg: 'D', gold: 0, silver: 0 },
+    ]);
+    expect(await openingLegs('P1')).toMatchObject({ n: 2, money: -1 });
     await carry.ac(TO);
     expect(heads(await opData())).toEqual([row('P1', 3499.25, 'C')]);
     expect(await openingLegs('P1')).toMatchObject({ n: 1, money: 3499.25 });
