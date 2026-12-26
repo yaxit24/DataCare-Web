@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { tagPurchaseLine } from './purchaseLineTag.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { rollbackMatrix } from '../faults.mjs';
@@ -690,7 +691,7 @@ export const purchaseReturn = {
         await p.openPurchase(page);
         await p.pickSupplier(page, PARTIES.local.code);
         await p.fillLine(page, 0, LINE_W);
-        await p.cell(page, 0, p.COL.tag).fill('PRT218');
+        await tagPurchaseLine(page, 0, { ...LINE_W, tag: 'PRT218' });
         const bought = await p.save(page);
         assert.equal(bought.status(), 201, await bought.text());
         // The tag's karigar columns differ from its item columns, as on an opening or karigar tag.

@@ -5,7 +5,7 @@ import { usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { companyFlag, companySetting, useCompanySettings } from '../../../../lib/companySettings';
 import { BookSelect } from '../../../../components/BookSelect';
-import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
+import { LookupPicker } from '../../../../components/LookupPicker';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import { VoucherList } from '../../../../components/VoucherList';
 import { SaleReturnTenders, type ReturnTender } from '../../../../components/SaleReturnTenders';
@@ -287,43 +287,22 @@ function LegacySaleReturnForm() {
     }
   }
   /**
-   * B261: a tag typed in the Receive grid that is an unreturned line of the chosen bill fills the row from its sale line
-   * (rate, labour and amounts, as the F1 pick does); any other tag fills from the tag master as before.
+   * B261, W1-05: a tag typed in the Receive grid that is an unreturned line of the chosen bill fills the row from its sale
+   * line, so a sold tag is never taken back at rate 0. Any other tag is text only, as on the desktop (:4545-4556).
    */
-  async function tagPicked(row: number, r: LookupRow) {
-    const tag = String(r.code ?? '').trim();
-    if (origBook && billNo.trim() && tag && tag !== 'N') {
-      try {
-        const sold = (await unreturnedBillLines()).find(
-          (l) =>
-            String(l.TAG_NO ?? '')
-              .trim()
-              .toUpperCase() === tag.toUpperCase(),
-        );
-        if (sold) {
-          fillRowFromBill(row, sold);
-          return;
-        }
-      } catch {
-        // The bill could not be read: the tag fills from the tag master, as before.
-      }
+  async function tagTyped(row: number, tag: string) {
+    if (!origBook || !billNo.trim() || !tag || tag === 'N') return;
+    try {
+      const sold = (await unreturnedBillLines()).find(
+        (l) =>
+          String(l.TAG_NO ?? '')
+            .trim()
+            .toUpperCase() === tag,
+      );
+      if (sold) fillRowFromBill(row, sold);
+    } catch {
+      // The bill could not be read: the tag stays as typed.
     }
-    setLines((ls) =>
-      ls.map((x, j) => {
-        if (j !== row) return x;
-        const cell = (value: unknown, now: string) => (value == null ? now : String(value));
-        const at: ReceivedLine = {
-          ...x,
-          tagNo: String(r.code),
-          itCode: String(r.name || x.itCode),
-          tagItem: String(r.name || x.itCode).trim(),
-          grossWt: cell(r.ITM_GWT, x.grossWt),
-          netWt: cell(r.ITM_NWT, x.netWt),
-          touch: cell(r.ITM_TOUCH, x.touch),
-        };
-        return leaveReceivedCell(at, 'rate', cell(r.ITM_RATE, x.rate), rules);
-      }),
-    );
   }
 
   // Import-from-bill: pull the original sale's customer + items so the return is a click away.
@@ -690,6 +669,7 @@ function LegacySaleReturnForm() {
                   id="sale-return-vch-no"
                   ref={numberRef}
                   aria-label="Vch No"
+                  data-initial-focus
                   value={openVch}
                   readOnly={!numberOpen}
                   onDoubleClick={() => setNumberOpen(true)}
@@ -869,6 +849,7 @@ function LegacySaleReturnForm() {
           vchDate={vchDate}
           scopeQuery={scopeQuery}
           setup={entry.givenColumns}
+          designFirst={companyFlag(companySettings, 'DESIGN_HELP', 'N')}
           onEscape={() => void focusReceivedCell(0, 'itCode')}
         />
 
@@ -886,7 +867,7 @@ function LegacySaleReturnForm() {
               void openBillLineHelp(row);
               return true;
             }}
-            onTagPicked={(row, tag) => void tagPicked(row, tag)}
+            onTagTyped={(row, tag) => void tagTyped(row, tag)}
             onEscape={focusTenders}
           />
           {/* TR_SALE_RTN.cs:12784 VCH_DESC; Enter goes to Save (:15669-15672). */}

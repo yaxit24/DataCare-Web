@@ -749,8 +749,9 @@ double-clicked (`:4663-4666`), stays out of the web.
   help with name and % when it is not found, as the desktop does (`TR_KR_ISU.cs:6319-6376`, PRT-110).
 - **BAR_DATA.RE_TRFR (B06).** TR_PURC writes RE_TRFR on the tags' BAR_DATA header (TR_PURC.cs:13317-13324); the web
   table has no such column, so the flag is not stored. DATA_TRFR 'N' is.
-- **Tag cell (B39).** The purchase Tag cell is a plain box: a purchase creates its tags (NewTagNo, TR_PURC.cs:9302),
-  so no list of existing tags is offered.
+- **Tags of a purchase (B39, PUR-082).** Tags are given in the tag grid only, as on the desktop (TR_PURC.cs:8895-8898,
+  NewTagNo :9302); its TagNo is a plain box, with no list of existing tags. A bill the web saved earlier with a tag on its
+  item line keeps that tag and shows it, read-only, beside the item's name.
 - **OLD ITEM SALES with no value (G03).** TR_PURC asks "You Want Save Whout Party fine Value or item Amount Value"
   (TR_PURC.cs:12891); the API refuses with that text unless the request carries `confirmNoPartyFine`, which a screen
   sets after the operator answers Yes (KarigarForm asks the question and resends). TR_PURC_HM refuses outright (TR_PURC_HM.cs:7769-7771).
@@ -1682,9 +1683,9 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **One line of the bill, F1 or a typed tag (B261).** As on the desktop, F1 in the blank item cell of the Returned Items
   grid with the original bill chosen lists the bill's lines whose tag is on no return of it, with TagNo, ItName, gross,
   net, rate and labour rate, and the pick fills the row from its sale line, with the sale's own touch, wastage and fine
-  (NextDm `TR_SALE_RTN.cs:3872-3966`). The web's Tag cell is a type-ahead over the tags (a web extension that fills the
-  weights from the tag master); with the bill chosen, a tag that is an unreturned line of that bill fills from the sale
-  line the same way, so a typed sold tag is never taken back at rate 0 (WIN2-WORKFLOW-1 W1-05). The list is the
+  (NextDm `TR_SALE_RTN.cs:3872-3966`). The Tag cell is plain text, as on the desktop
+  (`:4449-4452`, `:4546-4556`); with the bill chosen, a typed tag that is an unreturned line of that bill also fills from the
+  sale line, so a typed sold tag is never taken back at rate 0 (WIN2-WORKFLOW-1 W1-05). The list is the
   `remaining` answer of the existing Import route (`GET /sales-returns/import?remaining=1`), no new route.
 - **A saved return is edited in its form.** The desktop edits a saved return by reopening it into the one form and
   saving it again, which deletes and rewrites every row, the tags and the items given included (`TR_SALE_RTN.cs:12500`,

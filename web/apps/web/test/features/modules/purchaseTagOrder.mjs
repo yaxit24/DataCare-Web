@@ -14,7 +14,7 @@ export function purchaseTagOrderCases(C, s) {
       'desk.tag-order-and-huids',
       'T04',
       'mutation',
-      "PUR-098, 111, 144, 207, 213, 214: F1 in OrdNo of a tag brings the karigar's open order; the HuId boxes walk with Enter and F1 in GrWt adds their weights; the save keeps all of it and marks the order tagged",
+      "PUR-098, 106, 111, 144, 207, 213, 214: F1 in OrdNo of a tag brings the karigar's open order; the HuId boxes walk with Enter and F1 in GrWt adds their weights; the save keeps all of it and marks the order tagged",
       async (ctx) => {
         const run = (sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
         const [item] = await ctx.rows(
@@ -149,6 +149,24 @@ export function purchaseTagOrderCases(C, s) {
           assert.equal(await tag('OrdNo').inputValue(), '90012');
           await tag('GrWt').focus();
           assert.equal(await mark('HuId2 weight').inputValue(), '4.000');
+          // PUR-106: Enter on Image N passes on; Y opens the camera of a tag without a photograph (:10515-10530).
+          await page.evaluate(() => {
+            const picture = Object.assign(document.createElement('canvas'), {
+              width: 64,
+              height: 48,
+            });
+            picture.getContext('2d').fillRect(0, 0, 64, 48);
+            navigator.mediaDevices.getUserMedia = async () => picture.captureStream(5);
+          });
+          const panel = page.getByTestId('purchase-image');
+          await tag('Image').fill('N');
+          await tag('Image').press('Enter');
+          await page.waitForTimeout(300);
+          assert.equal(await panel.getByText('camera: live').count(), 0);
+          await tag('Image').fill('Y');
+          await tag('Image').press('Enter');
+          await panel.getByText('camera: live').waitFor();
+          await panel.getByRole('button', { name: 'Stop camera', exact: true }).click();
           return {
             observation: `voucher ${vchNo}: order 90012 row 3 on the tag, HuId weights 6 and 4, the order tagged and received`,
             expected: { stored, flags: { tagged: 'Y', received: 'Y' } },

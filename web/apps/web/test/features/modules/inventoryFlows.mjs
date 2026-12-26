@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { tagPurchaseLine } from './purchaseLineTag.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
@@ -340,8 +341,8 @@ async function openTagPurchase(page) {
   for (let i = 0; i < 50 && (await saveButton.isDisabled()); i++) await page.waitForTimeout(100);
 }
 /**
- * A purchase of tags: each line is { tag, huid, pcs, gross, net, touch, rate }; the line's tag number and HuId become
- * the BAR_DETL tag and its HM_ID. B243: this is the plain Purchase screen (TR_PURC, PURC_WITH_HMTAX N), whose row
+ * A purchase of tags: each line is { tag, huid, pcs, gross, net, touch, rate }; its tag number and HuId go into the tag
+ * grid and become the BAR_DETL tag and its HM_ID. B243: this is the plain Purchase screen (TR_PURC, PURC_WITH_HMTAX N), whose row
  * carries the tag (TR_PURC.cs:9302-9304) and HuId (:8741); the hallmark layout (TR_PURC_HM) on a PURCHASE book has no
  * TagNo (width 0, TR_PURC_HM.cs:4789) and writes no TAG_NO (:8023-8028). Returns the voucher number.
  */
@@ -353,27 +354,25 @@ export async function hallmarkPurchase(ctx, page, lines, { party = PARTIES.local
     await supplier.locator('xpath=..').getByText(party, { exact: true }).first().waitFor();
     await supplier.press('Enter');
     const grid = page.getByTestId('purchase-line-grid').first();
-    if (lines.some((line) => line.huid)) await page.getByTestId('purchase-grid-mode').click();
     for (const [i, line] of lines.entries()) {
       if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
       const row = grid.locator('tbody tr').nth(i);
       const cell = (n) => row.locator(`td:nth-child(${n}) input`).first();
       await cell(1).fill(line.item ?? ITEMS.gold.code);
       await cell(1).press('Escape');
-      await cell(2).fill(line.tag);
-      await cell(2).press('Escape');
       // Gross first: Oth Wt and Gross derive Net (TR_PURC.cs:7245); a typed Net then stands.
       for (const [n, value] of [
-        // B260: column 3 is WthStk.
-        [4, line.pcs],
-        [5, line.gross],
-        [7, line.net],
-        [8, line.touch],
-        [10, line.rate],
+        // B260: column 2 is WthStk.
+        [3, line.pcs],
+        [4, line.gross],
+        [6, line.net],
+        [7, line.touch],
+        [9, line.rate],
       ])
         if (value !== undefined) await cell(n).fill(value);
-      if (line.huid) await grid.getByLabel(`HuId row ${i + 1}`, { exact: true }).fill(line.huid);
     }
+    for (const [i, line] of lines.entries())
+      await tagPurchaseLine(page, i, { ...line, item: line.item ?? ITEMS.gold.code });
     const [response] = await Promise.all([
       page.waitForResponse((r) => isApi(r, 'POST', (p) => /^\/api\/purchases?$/.test(p))),
       page.getByRole('button', { name: 'Save', exact: true }).click(),

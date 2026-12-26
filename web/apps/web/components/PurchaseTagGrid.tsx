@@ -312,6 +312,7 @@ export function PurchaseTagGrid({
   lineItem,
   defaultLType,
   onEscape,
+  onImage,
   vchDate,
   columns = {},
   stoneColumns = {},
@@ -327,6 +328,8 @@ export function PurchaseTagGrid({
   lineItem: (line: number) => string;
   defaultLType: string;
   onEscape: () => void;
+  /** Enter on Image with Y: the camera for this row's tag (TR_PURC.cs:10515-10530). */
+  onImage: (row: PurchaseTagRow) => void;
   /** The bill's date, which the item is read at. */
   vchDate: string;
   /** The company's setup of this grid and of its stones, COL_MAST 'TAG_DETL' and 'TAG_IDTL' (TR_PURC.cs:8618, :7691). */
@@ -459,6 +462,10 @@ export function PurchaseTagGrid({
         weight?.select();
       });
       return;
+    }
+    if (event.key === 'Enter' && cell === 'image' && rows[i]?.image.trim().toUpperCase() === 'Y') {
+      setCurrent(i);
+      onImage(rows[i]!);
     }
     if (event.key === 'F1' && cell === 'grossWt') {
       event.preventDefault();

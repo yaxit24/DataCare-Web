@@ -142,16 +142,19 @@ export function PurchaseReturnGrid({
     }
   }
 
+  /** Ctrl+D and the ×: the desktop asks, then empties the row where it stands; an empty row is not saved (:3248-3262). */
+  const askAndEmpty = (row: number) => {
+    if (!window.confirm(ROW_QUESTION)) return;
+    setRow(row, () => blank());
+    onMessage(ROW_DONE, false);
+  };
+
   const gridKey = useGridKeyboard({
     rowCount: lines.length,
     columnCount,
     onAppendRow: addRow,
     onRemoveRow: (row) => {
-      if (window.confirm(ROW_QUESTION)) {
-        // The desktop empties the row where it stands; an empty row is not saved.
-        setRow(row, () => blank());
-        onMessage(ROW_DONE, false);
-      }
+      askAndEmpty(row);
       return false;
     },
     onEscape,
@@ -292,11 +295,7 @@ export function PurchaseReturnGrid({
                     className="danger"
                     aria-label={`Remove line ${row + 1}`}
                     tabIndex={-1}
-                    onClick={() =>
-                      setLines((rows) =>
-                        rows.length === 1 ? [blank()] : rows.filter((_, i) => i !== row),
-                      )
-                    }
+                    onClick={() => askAndEmpty(row)}
                   >
                     ×
                   </button>

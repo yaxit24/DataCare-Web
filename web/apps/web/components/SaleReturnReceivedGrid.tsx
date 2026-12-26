@@ -3,7 +3,7 @@ import { useState, type Dispatch, type KeyboardEvent, type SetStateAction } from
 import type { SaleReturnGridRules } from '@datacare/core';
 import { useGridKeyboard } from './GridKeyboard';
 import { GridModeToggle } from './ExtendedGrid';
-import { LookupPicker, type LookupRow } from './LookupPicker';
+import { LookupPicker } from './LookupPicker';
 import { focusSaleStoneCell, SaleStoneGrid } from './SaleStoneGrid';
 import {
   applyReceivedStones,
@@ -67,7 +67,7 @@ export function SaleReturnReceivedGrid({
   fresh,
   setup,
   onBillLineHelp,
-  onTagPicked,
+  onTagTyped,
   onEscape,
 }: {
   lines: ReceivedLine[];
@@ -80,7 +80,8 @@ export function SaleReturnReceivedGrid({
   setup: readonly GridColumnSetup[];
   /** F1 on a blank item cell; true when the bill's lines were listed (:3872-3874). */
   onBillLineHelp: (row: number) => boolean;
-  onTagPicked: (row: number, tag: LookupRow) => void;
+  /** The cursor leaves a Tag cell that was typed in. The cell is plain text (:4137-4361 has no Tag branch). */
+  onTagTyped: (row: number, tag: string) => void;
   /** Esc leaves the grid for the totals (:14984-15040). */
   onEscape: () => void;
 }) {
@@ -143,7 +144,9 @@ export function SaleReturnReceivedGrid({
         style={{ width: column.width, textAlign: right ? 'right' : 'left' }}
         value={editing ? draft.text : line[key]}
         inputMode={right ? 'decimal' : undefined}
-        maxLength={key === 'labourCode' ? 1 : undefined}
+        maxLength={key === 'labourCode' ? 1 : key === 'tagNo' ? 15 : undefined}
+        // B214: a blank Tag makes a new tag at save (NewTagNo, :4596-4722); N keeps it loose.
+        placeholder={key === 'tagNo' ? 'new tag' : undefined}
         // NetAmt is worked out whatever is typed in it (:4993, :5074).
         readOnly={key === 'netAmount'}
         onChange={(event) =>
@@ -153,7 +156,11 @@ export function SaleReturnReceivedGrid({
             right ? event.target.value : event.target.value.toUpperCase().replaceAll("'", ''),
           )
         }
-        onBlur={() => editing && setDraft(null)}
+        onBlur={() => {
+          if (!editing) return;
+          setDraft(null);
+          if (key === 'tagNo') onTagTyped(row, draft.text.trim());
+        }}
       />
     );
   };
@@ -168,19 +175,6 @@ export function SaleReturnReceivedGrid({
             onChange={(value) => change(row, (now) => ({ ...now, itCode: value }))}
             onPick={(item) => change(row, (now) => itemChosen(now, item))}
             resolveTypedCode
-            style={{ width: column.width }}
-          />
-        );
-      case 'tagNo':
-        return (
-          // B214: a blank Tag makes a new tag at save (NewTagNo, :4596-4722); N keeps it loose.
-          <LookupPicker
-            entity="tags"
-            ariaLabel={`Tag row ${row + 1}`}
-            value={line.tagNo}
-            onChange={(value) => change(row, (now) => ({ ...now, tagNo: value }))}
-            onPick={(tag) => onTagPicked(row, tag)}
-            placeholder="new tag"
             style={{ width: column.width }}
           />
         );
@@ -273,7 +267,8 @@ export function SaleReturnReceivedGrid({
                     type="button"
                     className="danger"
                     aria-label={`Remove received row ${row + 1}`}
-                    onClick={() => remove(row)}
+                    // The question of Ctrl+D (:3835-3837).
+                    onClick={() => window.confirm(ROW_REMOVE_QUESTION) && remove(row)}
                   >
                     ×
                   </button>

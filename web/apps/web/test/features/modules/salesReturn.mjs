@@ -2620,7 +2620,10 @@ export const salesReturn = {
         await page.getByRole('button', { name: '+ Add line', exact: true }).click();
         const tagCell = cell(page, 1, 'Tag');
         await tagCell.fill(one.tag);
-        await tagCell.locator('xpath=..').getByText(one.tag, { exact: false }).first().waitFor();
+        // SRT-060: plain text, no list under it (TR_SALE_RTN.cs:4137-4361, :4449-4452).
+        assert.equal(await tagCell.getAttribute('maxlength'), '15');
+        await page.waitForTimeout(500);
+        assert.equal(await page.locator('[data-lookup-open]').count(), 0);
         await tagCell.press('Enter');
         await page.waitForFunction(
           () => document.querySelector('[aria-label="Rate row 2"]')?.value === '5888.00',

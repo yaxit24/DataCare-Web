@@ -427,7 +427,6 @@ export function PurchaseLineGrid({
           <thead>
             <tr>
               <th>{`Item / ${caption('ITNAME', 'Name')}`}</th>
-              <th>Tag</th>
               {/* B260: WthStk follows ItName in mSG_PR (col 7, NextDm TR_PURC.cs:6104); Counter, Design, LotNo and
                 ItmLot are hidden in Lite. One letter, Y or N (:6886-6890). */}
               <th>{caption('WTHSTK', 'WthStk')}</th>
@@ -498,20 +497,14 @@ export function PurchaseLineGrid({
                         value={l.itDesc}
                         onChange={(e) => setLine(i, 'itDesc', e.target.value)}
                       />
+                      {/* PUR-082: tags are given in the tag grid (TR_PURC.cs:8895-8898). A bill the web saved with a tag on
+                        its line keeps it, and shows it here. */}
+                      {l.tagNo && (
+                        <span className="muted" data-testid={`purchase-line-tag-${i + 1}`}>
+                          Tag {l.tagNo}
+                        </span>
+                      )}
                     </span>
-                  </td>
-                  <td>
-                    {/*
-                    B39: TR_PURC's TagNo cell takes a typed number, or a new one when left blank on a tag row
-                    (NewTagNo, TR_PURC.cs:9302-9304); it has no help over existing tags, since a purchase creates the
-                    tag. A sold or another item's tag is therefore never offered, and nothing overwrites the line.
-                  */}
-                    <input
-                      aria-label={`Tag ${i + 1}`}
-                      style={{ width: 110 }}
-                      value={l.tagNo}
-                      onChange={(e) => setLine(i, 'tagNo', e.target.value)}
-                    />
                   </td>
                   <td>
                     <input
@@ -585,7 +578,7 @@ export function PurchaseLineGrid({
           {/* MSG_PR_TOT (TR_PURC.cs:7501-7553). */}
           <tfoot>
             <tr data-testid="purchase-line-totals">
-              <th colSpan={3}>Total</th>
+              <th colSpan={2}>Total</th>
               {has('PCS') && sum(totals.pcs, 0)}
               {has('GRWT') && sum(totals.grossWt, 3)}
               {has('OTHWT') && sum(totals.otherWt, 3)}

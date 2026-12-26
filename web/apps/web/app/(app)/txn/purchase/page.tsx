@@ -594,6 +594,7 @@ function PlainPurchasePage() {
   // The box is read-only until a double click (tVchNo_DoubleClick, TR_PURC.cs:13981-13984) and again once the form clears
   // or a voucher is shown (:11535, :12323). Its keys (F1, Up, Down, Enter) work either way.
   const [numberOpen, setNumberOpen] = useState(false);
+  const [cameraRequest, setCameraRequest] = useState(0);
   useEffect(() => setNumberOpen(false), [loadedVchNo, savedVch]);
   const numberKeys = useVoucherNumberKeys({
     table: 'PR_DATA',
@@ -1001,6 +1002,11 @@ function PlainPurchasePage() {
                 setCurrent={setTagAt}
                 lineItem={(line) => lines[line]?.itCode ?? ''}
                 defaultLType={pricing.defaultLType}
+                onImage={(row) => {
+                  // The web gives a tag its serial at the save, and the photograph is kept under it.
+                  if (tagPhotoKey(row).entityKey) setCameraRequest((n) => n + 1);
+                  else setErr('Save the voucher first, then open it to photograph this tag.');
+                }}
                 vchDate={vchDate}
                 columns={tagSetup?.tags}
                 stoneColumns={tagSetup?.stones}
@@ -1372,6 +1378,7 @@ function PlainPurchasePage() {
         entityType="TAG"
         {...tagPhotoKey(tagRows[Math.min(tagAt, tagRows.length - 1)])}
         label="Tag image"
+        cameraRequest={cameraRequest}
         testId="purchase-image"
       />
     </div>

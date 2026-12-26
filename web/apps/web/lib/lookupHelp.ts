@@ -53,6 +53,22 @@ export const saleTagPath = (itmType: string | undefined): string =>
 export const APPROVAL_TAG_PATH = '/lookup/available-tags?form=approval';
 /** The same help with the design first, when CO_SET_NEW.DESIGN_HELP is Y (TR_APR_ISU.cs:4946-4954). */
 export const APPROVAL_TAG_DESIGN_PATH = '/lookup/available-tags?form=approval&first=design';
+/** The same for the items given on a Sales Return (TR_SALE_RTN.cs:8497-8504). */
+export const RETURN_TAG_DESIGN_PATH = '/lookup/available-tags?form=return&first=design';
+
+const cell = (row: unknown, key: string): string =>
+  String((row as Record<string, unknown>)[key] ?? '').trim();
+const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+/** ORDER BY SUBSTRING(DESIGN_NO,1,2), LEN(DESIGN_NO), DESIGN_NO, TAG_NO (TR_SALE_RTN.cs:8500). */
+export function byDesign(a: unknown, b: unknown): number {
+  const [x, y] = [cell(a, 'DESIGN_NO').toUpperCase(), cell(b, 'DESIGN_NO').toUpperCase()];
+  return (
+    order(x.slice(0, 2), y.slice(0, 2)) ||
+    x.length - y.length ||
+    order(x, y) ||
+    order(cell(a, 'code'), cell(b, 'code'))
+  );
+}
 const SALE_PARTY: Spec = {
   title: 'Party',
   columns: [
@@ -291,6 +307,15 @@ const SETTLEMENT_ACCOUNT: Spec = {
 };
 
 /** The screens' own help sources, by the path the box asks (each answers every row for `help=Y`). */
+const TAGS_BY_DESIGN: Spec = {
+  title: 'Tag',
+  columns: [
+    ['DESIGN_NO', 'DesignNoL', 120],
+    ['code', 'TagNoL', 120],
+    ...BY_ENTITY['available-tags']!.columns.slice(2),
+  ],
+};
+
 const BY_PATH: Record<string, Spec> = {
   // TR_PURC.cs:10018-10034: F1 in OrdNo of a tag row (the columns without a width are hidden).
   '/purchases/order-issues': {
@@ -311,14 +336,8 @@ const BY_PATH: Record<string, Spec> = {
   },
   // TR_APR_ISU.cs:4953-4963: the same columns and ColWidths as the Sales tag help.
   [APPROVAL_TAG_PATH]: BY_ENTITY['available-tags']!,
-  [APPROVAL_TAG_DESIGN_PATH]: {
-    title: 'Tag',
-    columns: [
-      ['DESIGN_NO', 'DesignNoL', 120],
-      ['code', 'TagNoL', 120],
-      ...BY_ENTITY['available-tags']!.columns.slice(2),
-    ],
-  },
+  [APPROVAL_TAG_DESIGN_PATH]: TAGS_BY_DESIGN,
+  [RETURN_TAG_DESIGN_PATH]: TAGS_BY_DESIGN,
   // TR_TAG_OPBL.cs:8101-8118: the tag grid's item cell opens ItemNameL 300, ItCodeL 100, GroupL 250 (the rest hidden,
   // ColWidth 0), narrowed by the Item Type combo; the screen's path carries its scope and type in a query.
   '/stock/tag-opening/items': BY_ENTITY.items!,
@@ -429,6 +448,6 @@ export function lookupHelp<T>(
   return {
     title: spec.title,
     columns: spec.columns.map(([key, name, width]) => ({ key, name, width })),
-    rows: [...rows],
+    rows: spec === TAGS_BY_DESIGN ? [...rows].sort(byDesign) : [...rows],
   };
 }

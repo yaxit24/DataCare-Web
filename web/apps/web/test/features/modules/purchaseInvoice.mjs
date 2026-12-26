@@ -1,3 +1,4 @@
+import { tagPurchaseLine } from './purchaseLineTag.mjs';
 import { checkVoucherHelp, pickVoucher } from './voucherHelpShared.mjs';
 import { salesScreen } from './salesInvoice.mjs';
 import assert from 'node:assert/strict';
@@ -132,20 +133,19 @@ const cell = (page, row, n) =>
  */
 const COL = Object.freeze({
   item: 1,
-  tag: 2,
-  // B260: WthStk (mSG_PR col 7, NextDm TR_PURC.cs:6104) sits between Tag and Pcs.
-  withStock: 3,
-  pcs: 4,
-  gross: 5,
-  othWt: 6,
-  net: 7,
-  touch: 8,
-  west: 9,
-  rate: 10,
-  lType: 11,
-  lRate: 12,
-  lAmt: 13,
-  othAmt: 14,
+  // B260: WthStk (mSG_PR col 7, NextDm TR_PURC.cs:6104) follows the item.
+  withStock: 2,
+  pcs: 3,
+  gross: 4,
+  othWt: 5,
+  net: 6,
+  touch: 7,
+  west: 8,
+  rate: 9,
+  lType: 10,
+  lRate: 11,
+  lAmt: 12,
+  othAmt: 13,
 });
 
 /** Tax Amt is a cell the operator may type over (TR_PURC.cs:14636-14652), so its figure is an input value. */
@@ -663,20 +663,14 @@ export const purchaseInvoice = {
         assert.equal(await item.inputValue(), '', 'a blank ItCode picks nothing');
         await page.keyboard.press('Escape');
         await itemHelp.waitFor({ state: 'detached' });
-        const tag = cell(page, 0, 2);
-        await tag.focus();
-        await tag.press('Enter');
-        await page.waitForFunction(
-          (el) => document.activeElement === el,
-          await cell(page, 0, 3).elementHandle(),
-        );
-        assert.equal(await tag.inputValue(), '', 'a blank TagNo picks no tag');
+        // PUR-082: the item row has no tag cell; tags are given in the tag grid (TR_PURC.cs:8895-8898).
+        assert.equal(await grid(page).locator('th', { hasText: /^Tag$/ }).count(), 0);
         assert.equal(await item.inputValue(), '', "and leaves the line's item alone");
         assert.equal(await page.locator('[data-testid="lookup-help"]').count(), 0, 'no help');
         return {
           observation:
-            'blank supplier and ItCode opened their helps and picked nothing; blank TagNo moved on to WthStk',
-          expected: { supplier: 'Party help', item: 'Item help', tag: 'next cell, blank' },
+            'blank supplier and ItCode opened their helps and picked nothing; the row has no tag cell',
+          expected: { supplier: 'Party help', item: 'Item help', tag: 'no cell' },
         };
       },
     ),
@@ -2837,19 +2831,14 @@ export const purchaseInvoice = {
         await itemRateType('1');
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
-        const tag = cell(page, 0, 2);
-        await tag.click();
-        await tag.fill('RNG');
-        await page.waitForTimeout(600);
-        const offered = await grid(page)
-          .locator('tbody tr')
-          .first()
-          .locator('td:nth-child(2) li')
-          .count();
-        assert.equal(offered, 0, 'the tag cell lists no existing tags');
         const tagNo = `WT1${String(Date.now()).slice(-5)}`;
-        await tag.fill(tagNo);
         await fillLine(page, 0, LINE_G);
+        await tagPurchaseLine(page, 0, { ...LINE_G, tag: 'RNG' });
+        await page.waitForTimeout(600);
+        const box = page.getByLabel('Tag TagNo row 1', { exact: true });
+        const offered = await page.locator('[data-lookup-open]').count();
+        assert.equal(offered, 0, 'the tag cell lists no existing tags');
+        await box.fill(tagNo);
         assert.equal(await cell(page, 0, 1).inputValue(), LINE_G.item, 'the line item is kept');
         const response = await save(page).finally(() => itemRateType(own.rt));
         assert.equal(response.status(), 201, await response.text());

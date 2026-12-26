@@ -382,6 +382,23 @@ export const purchaseReturnFormCases = (C, setup) => {
         await page.getByText('Record is Deleted....', { exact: true }).waitFor();
         assert.deepEqual(questions, ['This Row Record will Removed permantley ?']);
         assert.equal(await cell(page, 0, 'ItCode').inputValue(), '', 'the row is empty');
+        // The × asks the same question: No keeps the row, Yes empties it.
+        for (const yes of [false, true]) {
+          await fillLine(page, 0, LINE_W);
+          page.removeAllListeners('dialog');
+          const asked = page.waitForEvent('dialog');
+          const click = box(page, 'Remove line 1').click();
+          const dialog = await asked;
+          assert.equal(dialog.message(), 'This Row Record will Removed permantley ?');
+          await (yes ? dialog.accept() : dialog.dismiss());
+          await click;
+          assert.equal(
+            await cell(page, 0, 'ItCode').inputValue(),
+            yes ? '' : LINE_W.item,
+            yes ? 'emptied' : 'kept',
+          );
+        }
+        page.on('dialog', (dialog) => void dialog.accept());
         await cell(page, 0, 'GrWt').focus();
         await page.keyboard.press('Escape');
         await reaches(page, 'Disc Amt');
