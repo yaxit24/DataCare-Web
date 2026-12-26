@@ -238,17 +238,18 @@ const statements = readFileSync(
     });
   });
 
-  it('a receipt grid keeps needing the Multi-Party Receipt right beside the menu', async () => {
+  it('a receipt grid needs the right of its menu and no other', async () => {
+    // The desktop's grid is the form itself: USER_SET of the open menu decides (TR_CASH.cs:2378).
     await grant('grid', 'Cash / Bank', 'Cash Received', 'YYYY');
     const ask = await login('grid');
     const body = { coBook: 'Q1', mode: 'cash', vchDate: '2026-12-01', lines: [] };
-    expect((await ask('POST', '/receipts/multi', body)).body.form).toBe(
-      'Cash / Bank/Multi-Party Receipt',
-    );
-    await grant('grid', 'Cash / Bank', 'Multi-Party Receipt', 'YYYY');
     expect((await ask('POST', '/receipts/multi', body)).status).not.toBe(403);
     expect(
       (await ask('POST', '/receipts/multi', { ...body, coBook: 'Q2', mode: 'bank' })).body.form,
     ).toBe('Cash / Bank/Bank Received');
+    // The separate Multi-Party Receipt screen keeps its own right.
+    expect((await ask('POST', '/receipts/batch', body)).body.form).toBe(
+      'Cash / Bank/Multi-Party Receipt',
+    );
   });
 });

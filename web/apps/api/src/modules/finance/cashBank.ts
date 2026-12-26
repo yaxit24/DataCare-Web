@@ -459,19 +459,19 @@ async function writeCashVoucherTx(w: CashWrite): Promise<FinanceResult & { total
     clrDate: line.clrDate ? new Date(line.clrDate) : vchDate,
   }));
   const totalAmt = round2(rows.reduce((s, r) => s + r.recAmt, 0));
-  const totalKasar = round2(rows.reduce((s, r) => s + r.kasar, 0));
-  const totalCharges = round2(rows.reduce((s, r) => s + r.charges, 0));
-  if (rows.some((r) => r.charges < 0))
-    throw new FinanceValidationError('bank charges cannot be negative');
-  if (totalCharges !== 0 && layout !== 'bank')
+  // Each row posts its own legs, so the accounts are needed when any row has the figure, also where the rows' figures,
+  // which may be negative (TR_CASH.cs:3041-3043), cancel out.
+  const kasarRow = rows.find((r) => r.kasar !== 0);
+  const hasCharges = rows.some((r) => r.charges !== 0);
+  if (hasCharges && layout !== 'bank')
     throw new FinanceValidationError(
       `bank charges belong to a bank ${direction}; book ${scope.coBook} is a cash book`,
     );
-  const kasarAc =
-    totalKasar > 0 ? await kasarAccountTx(tx, scope, w.kasarAc, settleAc, totalKasar) : '';
+  const kasarAc = kasarRow
+    ? await kasarAccountTx(tx, scope, w.kasarAc, settleAc, kasarRow.kasar)
+    : '';
   // The bank layout's Charges column posts against BOOK_DETL slot 3 (Ac_Ledr.cs:597, :609; Ac_Rojmel.cs:205, :217).
-  const chargesAc =
-    totalCharges !== 0 ? await resolveBookSlotAccountTx(tx, scope, 'bank-charges', 3) : '';
+  const chargesAc = hasCharges ? await resolveBookSlotAccountTx(tx, scope, 'bank-charges', 3) : '';
   const key: VoucherKey = {
     CO_CODE: scope.coCode,
     LC_CODE: scope.lcCode,
@@ -581,14 +581,12 @@ async function postCash(
   if (!input.partyAc) throw new FinanceValidationError('party account is required');
   const mode = String(input.mode || 'cash').toLowerCase() as PayMode;
   // TR_CASH.cs:3014 saves a row whose Amount + Kasar is not zero, so a balance written off with no money moving is a
-  // voucher. A card or UPI receipt (a web mode) records the money that moved, so it needs an Amount.
+  // voucher, and a negative figure is saved as typed (:3041-3043). A card or UPI receipt (a web mode) records the money
+  // that moved, so it needs an Amount above 0.
   const [amount, kasar] = [round2(numv(input.amount)), round2(numv(input.kasar))];
-  if (!(amount >= 0) || (amount === 0 && (!(kasar > 0) || mode === 'card' || mode === 'upi')))
+  const webMode = mode === 'card' || mode === 'upi';
+  if (round2(amount + kasar) === 0 || (webMode && !(amount > 0)))
     throw new FinanceValidationError('amount must be positive');
-  if (!(kasar >= 0))
-    throw new FinanceValidationError(
-      `amount and kasar cannot be negative (account ${input.partyAc})`,
-    );
   const scope = completeFinanceScope(input.scope);
   const vchDate = voucherDate(input.vchDate);
   // U204: a create stores the clock its form opened with (an edit keeps the saved one, TR_CASH.cs:2763, :3048).

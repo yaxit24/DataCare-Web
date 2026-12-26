@@ -342,11 +342,15 @@ const CHARGES_AC = 'BCHG';
     });
     expect(missing.statusCode).toBeGreaterThanOrEqual(400);
     expect(missing.statusCode).toBeLessThan(500);
-    const negative = await request('PUT', '/payments/multi/00001', {
+    // TR_CASH.cs:2990: totals that add up to 0 write no voucher; a negative Amount alone is saved as typed.
+    const nothing = await request('PUT', '/payments/multi/00001', {
       ...bankHeader,
-      lines: [{ partyAc: 'CUST01', amount: -5 }],
+      lines: [
+        { partyAc: 'CUST01', amount: -5 },
+        { partyAc: 'CUST02', amount: 5 },
+      ],
     });
-    expect(negative.statusCode).toBe(400);
+    expect(nothing.statusCode).toBe(400);
     expect(await tenantRows()).toEqual(before);
   });
 

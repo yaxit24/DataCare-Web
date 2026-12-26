@@ -63,16 +63,8 @@ export async function financeEmployeeTx(
   );
   if (!code && text(settings[0]?.mandatory).toUpperCase() === 'Y')
     throw new FinanceLifecycleValidationError(FINANCE_EMPLOYEE_REQUIRED_MESSAGE);
-  if (!code) return '';
-  const found: unknown[] = await tx.$queryRawUnsafe(
-    `SELECT 1 FROM "EMP_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "EMP_CODE"=$3 LIMIT 1`,
-    scope.tenantId,
-    scope.coCode,
-    code,
-  );
-  if (!found.length)
-    throw new FinanceLifecycleValidationError(`Employee ${code} is not in this company`);
-  return code;
+  // A code that is not in the master is stored as typed (TR_CASH.cs:3050, TR_CONTRA.cs:2803). The box holds three letters.
+  return code.slice(0, 3);
 }
 
 export type CompleteFinanceScope = VoucherScope & { coYear: string; coBook: string };
