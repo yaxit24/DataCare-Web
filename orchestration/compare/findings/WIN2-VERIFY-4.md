@@ -203,8 +203,8 @@ Source:
 - Tag pick fills col 40 = BAR_DETL.ITM_MRP (`TR_WH_SALE.cs:10729`). It is saved as `ITM_MRP = mSG[i, 40]`,
   `ITM_OTH_RATE = [38]`, `ITM_OTH_FINE = [39]` (`:13116-13124`).
 - MRP pricing: **the two sources differ.** NextDm `TR_WH_SALE.cs:9823-9846` runs the branch "Mrp != 0 → LbrAmt = "",
-  OthAmt = "", ItAmt = Mrp" when `SSRegSrNo != "HM190NEKU"` **or** item type index 2, so on this Lite desktop every MRP row
-  is priced at the MRP. The Jun 2026 authority `TR_WH_SALE.cs:9838-9864` runs it only when `SSRegSrNo == "HM190NEKU"`
+  OthAmt = "", ItAmt = Mrp" when `SSRegSrNo != "one customer's registration"` **or** item type index 2, so on this Lite desktop every MRP row
+  is priced at the MRP. The Jun 2026 authority `TR_WH_SALE.cs:9838-9864` runs it only when `SSRegSrNo == "one customer's registration"`
   or item type index 2. That means the Jun 2026 build would **not** price a normal Lite MRP row at the MRP. (The Mac's
   #495 follows NextDm `:9823`. Record that the authority reads the other way.)
 
