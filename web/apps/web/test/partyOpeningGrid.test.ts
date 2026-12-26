@@ -152,4 +152,17 @@ describe('Party Opening bill rows', () => {
     expect(Number(recalc(typed, 'goldFine', true).goldFine)).toBe(9.2);
     expect(recalc({ ...typed, itType: 'A' }, 'goldFine', true).goldFine).toBe('5');
   });
+  it('fills a blank NetWt from GrWt on leaving the cell, not on the first digit (B272, :1816-1822)', () => {
+    let row = { ...blankBill('', 'G'), touch: '90' };
+    for (const typed of ['1', '10', '10.', '10.5'])
+      row = recalc({ ...row, grossWt: typed }, 'grossWt') as typeof row;
+    expect([row.grossWt, row.netWt]).toEqual(['10.5', '']);
+    row = recalc(row, 'grossWt', true) as typeof row;
+    expect([row.netWt, row.goldFine]).toEqual(['10.500', '9.450']);
+    // A net weight that is there stays.
+    const kept = { ...row, grossWt: '12', netWt: '11' };
+    expect(recalc(recalc(kept, 'grossWt'), 'grossWt', true).netWt).toBe('11');
+    // Leaving a blank gross weight writes no figure.
+    expect(recalc(blankBill('', 'G'), 'grossWt', true).netWt).toBe('');
+  });
 });
