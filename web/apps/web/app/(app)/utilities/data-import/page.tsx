@@ -285,7 +285,8 @@ export default function DataImportPage() {
 
           {preview.warnings.length > 0 && (
             <div className="panel" style={{ overflow: 'auto' }}>
-              <strong>Not imported</strong>
+              {/* Some of these rows are left out and some are imported all the same; each reason says which (U298). */}
+              <strong>Please check</strong>
               <IssueTable caption="Import warnings" rows={preview.warnings} />
             </div>
           )}
