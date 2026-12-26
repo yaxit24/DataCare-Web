@@ -94,7 +94,7 @@ export async function releaseRemovedOrderTagTx(
  * SOR-052: the TagNo cell of a saved row takes another tag as a new row's does (TR_SALE_ORD.cs:7490-7762; EnterCell never
  * locks it, :5662-5665). The row keeps its number and is filled from the tag, so its saved line no longer counts; the tag
  * it held is released as a removed row's is. A cell emptied of its tag leaves the row as it is, without the tag. Answers
- * the rows a new tag fills.
+ * the saved rows a new tag fills, by SR_NO (keepRowMarks).
  */
 export async function retagSavedLinesTx(
   tx: Tx,
@@ -102,9 +102,9 @@ export async function retagSavedLinesTx(
   voucherNo: string,
   lines: ReadonlyArray<{ line: { tagNo?: string; vchSrno?: number }; srNo: number }>,
   previousLines: Map<number, Record<string, any>>,
-): Promise<Set<number>> {
+): Promise<Map<number, Record<string, any>>> {
   const text = (value: unknown) => String(value ?? '').trim();
-  const changed = new Set<number>();
+  const changed = new Map<number, Record<string, any>>();
   for (const { line, srNo } of lines) {
     const previous = previousLines.get(srNo);
     const identity = (value: unknown) => (text(value) === 'N' ? '' : text(value));
@@ -121,9 +121,26 @@ export async function retagSavedLinesTx(
       continue;
     }
     previousLines.delete(srNo);
-    changed.add(srNo);
+    changed.set(srNo, previous);
   }
   return changed;
+}
+
+/**
+ * SOR-052: the tag fill leaves the row's own marks alone (cells 66-68 and 70, loaded :8735-8739, saved :9263-9287), so a row
+ * already issued, tagged or delivered stays so. Runs before markReservedOrderLines.
+ */
+export function keepRowMarks(
+  rows: ReadonlyArray<Record<string, any>>,
+  retagged: ReadonlyMap<number, Record<string, any>>,
+): void {
+  for (const row of rows) {
+    const saved = retagged.get(Number(row.SR_NO));
+    if (!saved) continue;
+    for (const column of ['DESIGN_ISU', 'TAG_GEN', 'TAG_SALE'])
+      row[column] = saved[column] ?? row[column];
+    row.TAG_STK_LESS = String(saved.TAG_STK_LESS ?? '').trim() === 'Y' ? 'Y' : 'N';
+  }
 }
 
 /** The tag a new order line's Tag cell takes, with the BAR_DETL figures the save copies. */

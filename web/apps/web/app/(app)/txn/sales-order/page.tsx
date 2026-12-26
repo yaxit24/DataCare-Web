@@ -495,13 +495,17 @@ export default function SalesOrderPage() {
       );
       const before = rowsRef.current[index];
       if (!before || !scan.found) return;
-      // SOR-052: a saved row that takes a tag starts afresh under its own number; the server releases the old tag.
+      // SOR-052: a saved row that takes a tag starts afresh but for the cells the tag does not fill (:7579-7690); the server
+      // releases the old tag.
       const base: Row = savedRow(before)
         ? {
             ...newRow(Number(before.srNo)),
             clientKey: before.clientKey,
             srNo: before.srNo,
             oldSrNo: before.oldSrNo,
+            itmColor: before.itmColor,
+            rateFix: before.rateFix,
+            taxPct: before.taxPct,
             remark: before.remark,
             orderDeliveryDate: before.orderDeliveryDate,
           }

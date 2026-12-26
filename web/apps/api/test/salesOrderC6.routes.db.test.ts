@@ -192,6 +192,42 @@ const DAY = `${startYear}-06-15`;
     ).toBe('');
   });
 
+  it('SOR-052: a row that takes a tag keeps its marks (the tag fill leaves cells 66-68 and 70 alone, TR_SALE_ORD.cs:7579-7690, :9263-9287)', async () => {
+    await tag('SOTAG3', 9103);
+    await tag('SOTAG4', 9104);
+    const vchNo = await create(order([line(), line()]));
+    await exec(
+      `UPDATE "SL_ORD_DETL" SET "DESIGN_ISU"='Y',"TAG_GEN"='Y',"TAG_SALE"='Y',"OLD_SRNO"=7 WHERE tenant_id=$1 AND "VCH_NO"=$2 AND "SR_NO"=1`,
+      tenantId,
+      vchNo,
+    );
+    await exec(
+      `UPDATE "SL_ORD_DETL" SET "TAG_STK_LESS"='N' WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+      tenantId,
+      vchNo,
+    );
+    const saved = await read(vchNo);
+    const lines = saved.lines.map((row: any, i: number) =>
+      line({ srNo: row.srNo, oldSrNo: row.oldSrNo, tagNo: i ? 'SOTAG4' : 'SOTAG3' }),
+    );
+    const response = await call(
+      'PUT',
+      `/sales-orders/${vchNo}?${query}`,
+      order(lines, { expectedVersion: saved.version }),
+    );
+    expect(response.statusCode, response.body).toBe(200);
+    const rows = await owner.$queryRawUnsafe(
+      `SELECT btrim("TAG_NO") tag,"OLD_SRNO"::int old,"DESIGN_ISU" isu,"TAG_GEN" gen,"TAG_SALE" sale,"TAG_STK_LESS" less
+         FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+      tenantId,
+      vchNo,
+    );
+    expect(rows).toEqual([
+      { tag: 'SOTAG3', old: 7, isu: 'Y', gen: 'Y', sale: 'Y', less: 'N' },
+      { tag: 'SOTAG4', old: 2, isu: 'N', gen: 'N', sale: 'N', less: 'N' },
+    ]);
+  });
+
   it('SOR-039: on a book that is not inward the TagNo text is kept without a lookup (TR_SALE_ORD.cs:7492)', async () => {
     const configuration = async () =>
       (await call('GET', `/sales-orders/configuration?${query}`)).json().tagLookup;
@@ -230,5 +266,11 @@ const DAY = `${startYear}-06-15`;
     });
     expect(response.statusCode, response.body).toBe(200);
     expect((await detail(vchNo)).map((row) => row.isu)).toEqual(['Y', 'N']);
+    // The versions around the change alone: the open screen takes `version` for the one it loaded.
+    const { previousVersion, version } = response.json();
+    expect(version).not.toBe(previousVersion);
+    expect((await read(vchNo)).version).toBe(version);
+    const none = await call('POST', `/sales-orders/${vchNo}/design-issue?${query}`, { srNo: 9 });
+    expect(none.json().version).toBe(version);
   });
 });

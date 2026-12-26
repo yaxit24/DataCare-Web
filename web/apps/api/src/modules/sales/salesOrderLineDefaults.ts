@@ -1,7 +1,6 @@
 import { round, roundHalfEvenDecimal } from '@datacare/core';
 import { Prisma } from '@datacare/db';
-import { withTxBudget } from '../shared/txBudget.js';
-import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
+import type { VoucherScope } from '../vouchers/numbering.js';
 import { SaleValidationError } from './sales.js';
 
 /** The line cells this module defaults (a subset of the writer's SalesOrderLine). */
@@ -173,24 +172,22 @@ export async function orderMobileTx(
  * SOR-073: F1 in the DelDate cell sets DESIGN_ISU of the order's saved row back to 'N', by its OLD_SRNO, so Karigar Design
  * Issue offers it again (TR_SALE_ORD.cs:7297-7303). `srNo` is the row's SR_NO, which the screen holds.
  */
-export async function reopenOrderDesignIssue(
-  prisma: any,
+export async function reopenOrderDesignIssueTx(
+  tx: any,
   scope: VoucherScope,
   vchNo: string,
   srNo: number,
-): Promise<{ rows: number }> {
+): Promise<void> {
   if (!Number.isSafeInteger(srNo) || srNo <= 0) throw new SaleValidationError('srNo is required');
-  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => ({
-    rows: await tx.$executeRawUnsafe(
-      `UPDATE "SL_ORD_DETL" SET "DESIGN_ISU"='N' WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
-          AND "CO_BOOK"=$5 AND "VCH_NO"=$6 AND "SR_NO"=$7`,
-      scope.tenantId,
-      scope.coCode,
-      scope.lcCode,
-      scope.coYear,
-      scope.coBook,
-      formatVoucherNo(Number(vchNo)),
-      srNo,
-    ),
-  }));
+  await tx.$executeRawUnsafe(
+    `UPDATE "SL_ORD_DETL" SET "DESIGN_ISU"='N' WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
+        AND "CO_BOOK"=$5 AND "VCH_NO"=$6 AND "SR_NO"=$7`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    vchNo,
+    srNo,
+  );
 }

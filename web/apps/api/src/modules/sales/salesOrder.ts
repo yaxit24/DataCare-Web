@@ -686,7 +686,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
           orderLines.map((line, index) => ({ line, srNo: parentNumbers[index]! })),
           previousLines,
         )
-      : new Set<number>();
+      : new Map<number, Record<string, any>>();
     for (const [index, line] of orderLines.entries()) {
       const previous = previousLines.get(parentNumbers[index]!);
       const savedTag = tagIdentity(previous?.TAG_NO);
@@ -1045,6 +1045,7 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         parentDirty[i]!,
       ),
     );
+    orderTags.keepRowMarks(detl, retagged);
     if (salesOrderForm) orderTags.markReservedOrderLines(detl); // :9270-9278
     // B220: the advance spread over the lines after the save (TR_SALE_ORD.cs:9568-9593, TR_TOUR_ORD.cs:7618-7645).
     lineDefaults.spreadOrderAdvance(header, detl, (index) =>
@@ -1518,6 +1519,26 @@ export async function getSalesOrder(
       }
     });
     return options.extra ? { ...dto, ...(await options.extra(tx, voucherNo)) } : dto;
+  });
+}
+
+/**
+ * SOR-073 with the order's version before and after, under the lock an edit takes: the open screen moves on to `version` only
+ * from the one it loaded, so a save made elsewhere is never passed over.
+ */
+export async function reissueOrderDesign(
+  prisma: any,
+  scope: VoucherScope,
+  requestedVoucherNo: number | string,
+  srNo: number,
+): Promise<{ previousVersion: string; version: string }> {
+  completeOrderScope(scope);
+  const voucherNo = formatVoucherNo(requestedVoucherNo);
+  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
+    await lockOrderMutationTx(tx, scope, voucherNo);
+    const previousVersion = orderVersion(await orderStateTx(tx, scope, voucherNo));
+    await lineDefaults.reopenOrderDesignIssueTx(tx, scope, voucherNo, srNo);
+    return { previousVersion, version: orderVersion(await orderStateTx(tx, scope, voucherNo)) };
   });
 }
 
