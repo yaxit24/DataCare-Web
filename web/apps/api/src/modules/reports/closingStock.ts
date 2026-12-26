@@ -1,4 +1,4 @@
-import { notStockCorrection } from '../shared/carriedStock.js';
+import { yearStockRowsSql } from '../shared/carriedStock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 
 /**
@@ -146,11 +146,18 @@ export async function closingStockValuationTx(
   }
 
   const rows: ClosingStockRow[] = [];
-  const lcFilter = scope.lcCode ? ` AND a."LC_CODE"=$3` : '';
-  const yrFilter = scope.coYear ? ` AND a."CO_YEAR"=$${scope.lcCode ? 4 : 3}` : '';
   const stockParams: unknown[] = [scope.coCode, clDt];
-  if (scope.lcCode) stockParams.push(scope.lcCode);
-  if (scope.coYear) stockParams.push(scope.coYear);
+  const bind = (value: unknown) => `$${stockParams.push(value)}`;
+  const location = scope.lcCode ? bind(scope.lcCode) : null;
+  // `A.CO_YEAR = MCo_year` (:40): in the desktop's database that is the year's own rows and its carried opening, which
+  // the web's carry does not post (shared/carriedStock.ts). Without them a group that only stands in stock from last
+  // year was left out of the Balance Sheet (B321). All years together need no opening: history holds it.
+  const stockRows = scope.coYear
+    ? yearStockRowsSql(
+        { tenant: bind(scope.tenantId), company: '$1', location, year: bind(scope.coYear) },
+        { tags: true },
+      )
+    : `"MAIN_STOCK"`;
 
   const metalValued = balanceSheetType === 'F' && goldRate + silverRate !== 0;
   if (metalValued) {
@@ -166,10 +173,10 @@ export async function closingStockValuationTx(
               sum(CASE WHEN a."VCH_DATE" <= $2::date AND ${VAL('a."ITM_MRP"')} = 0
                        THEN (CASE WHEN a."ITM_SIGN"='+' THEN ${VAL('a."ITM_NWT"')} ELSE -${VAL('a."ITM_NWT"')} END)
                        ELSE 0 END) AS clnwt
-         FROM "MAIN_STOCK" a
+         FROM ${stockRows} a
          LEFT JOIN "ITEM_MAST" b ON a."CO_CODE"=b."CO_CODE" AND a."IT_CODE"=b."IT_CODE"
          LEFT JOIN "BAL_GR"    c ON b."CO_CODE"=c."CO_CODE" AND b."TRAD_TYPE"=c."TRAD_TYPE"
-        WHERE a."CO_CODE"=$1${lcFilter}${yrFilter}${yrFilter ? ` AND ${notStockCorrection('a')}` : ''} AND coalesce(b."TRAD_TYPE",'') <> ''
+        WHERE a."CO_CODE"=$1${location ? ` AND a."LC_CODE"=${location}` : ''} AND coalesce(b."TRAD_TYPE",'') <> ''
         GROUP BY b."TRAD_TYPE", c."TRAD_NAME", c."IT_TYPE", c."AVG_FINE", c."AVG_AMT",
                  c."CLG_AC", c."CLOSING_AC"
         ORDER BY c."TRAD_NAME"`,
