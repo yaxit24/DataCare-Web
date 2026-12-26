@@ -408,7 +408,12 @@ export function tagOpeningDesktopCases(h) {
           who.on('dialog', note);
           await reopen(who, vchNo);
           await deleteButton(who).click();
-          await who.getByText(text, { exact: true }).waitFor();
+          // The form's own message: the picture panel says the same of its picture.
+          await who
+            .locator('.msg.err:not([data-testid])')
+            .filter({ hasText: text })
+            .first()
+            .waitFor();
           who.off('dialog', note);
           assert.deepEqual(asked, []);
         };

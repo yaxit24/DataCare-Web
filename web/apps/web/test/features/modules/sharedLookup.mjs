@@ -1327,7 +1327,8 @@ export const sharedLookup = {
         const titles = (
           await page.getByRole('dialog').getByRole('columnheader').allTextContents()
         ).map((h) => h.replace(/[^A-Za-z]/g, ''));
-        assert.deepEqual(titles, ['AcName', 'AcCode']);
+        // The group name stands last (:15074).
+        assert.deepEqual(titles, ['AcName', 'AcCode', 'GrName']);
         return { observation: `${n} accounts: ${titles.join(',')}`, expected: { rows: n } };
       },
     ),

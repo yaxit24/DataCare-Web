@@ -665,7 +665,7 @@ export default function TagOpeningPage() {
   function newVoucher() {
     setLoadedVchNo('');
     setVersion('');
-    next.reset('');
+    next.reset(loadedVchNo ? '' : next.nextNo); // CLEAR_DATA writes the next number again
     setVchDate(currentDate());
     setLines([blank(setup?.lbrType || 'G')]);
     setFacts(NO_FACTS);

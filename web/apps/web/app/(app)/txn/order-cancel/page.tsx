@@ -220,7 +220,7 @@ export default function OrderCancelPage() {
   function resetForm() {
     setLoadedVch('');
     setVersion('');
-    next.reset('');
+    next.reset(loadedVch ? '' : next.nextNo); // CLEAR_DATA writes the next number again
     setRows([blankRow()]);
     setTags([]);
     setVchDate(todayLocal());
