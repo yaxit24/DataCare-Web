@@ -163,7 +163,8 @@ export default function FineJvPage() {
           ...rows.slice(1),
         ]
       : rows;
-  const filled = shown.filter((r) => r.acCode.trim() && n(r.fine) !== 0);
+  // A fine without an account counts in the totals (TR_CONTRA.cs:1505-1517), so it is sent too; the save refuses it.
+  const filled = shown.filter((r) => n(r.fine) !== 0);
   const total = (side: Side) =>
     r3(shown.filter((r) => r.crdr === side).reduce((sum, r) => sum + n(r.fine), 0));
   // An opened voucher whose rows were all emptied is saved too: that removes it (TR_CONTRA.cs:2739-2740).
@@ -374,7 +375,7 @@ export default function FineJvPage() {
         vchDate,
         metal,
         empCode: empCode.trim(),
-        lines: filled.map((r) => ({
+        lines: shown.map((r) => ({
           crdr: r.crdr,
           acCode: r.acCode.trim(),
           ...(r.acName.trim() ? { acName: r.acName.slice(0, 50) } : {}),

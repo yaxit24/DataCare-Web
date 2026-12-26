@@ -50,10 +50,12 @@ export function useProposedEmployee(
 export function EmployeeField({
   empCode,
   empName,
+  maxLength,
   onChange,
 }: {
   empCode: string;
   empName: string;
+  maxLength?: number;
   onChange: (empCode: string, empName: string) => void;
 }) {
   return (
@@ -67,6 +69,7 @@ export function EmployeeField({
         onPick={(row) => onChange(String(row.code ?? ''), String(row.name ?? ''))}
         resolveTypedCode
         required
+        maxLength={maxLength}
         style={{ width: 80 }}
       />
       {empName && (

@@ -87,7 +87,7 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     );
     expect(cell.slice(0, cell.indexOf('/>'))).not.toContain('readOnly');
     const payload = page.slice(
-      page.indexOf('lines: filled.map'),
+      page.indexOf('lines: shown.map'),
       page.indexOf('const saved = loadedVch'),
     );
     // Sent as typed (to the 50-character column); a blank cell is left to the server's master name.
