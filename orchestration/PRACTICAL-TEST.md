@@ -63,51 +63,51 @@ One line per menu. Walk and Corrections: `PASS`, `DIFF <row>` or `again`; add th
 | Company | Company | heading on every print; GST number and state decide CGST/SGST or IGST |  | | | |
 | Company | Year Create | the new year opens; numbers restart; the old year stays readable | web only | | | |
 | Company | Balance TrFr | party money and fine, items, tags and orders open the new year | web only | | | |
-| Company | Books | a changed serial name, default print and tax show on the next voucher |  | | | |
-| Company | User Create | log in as that user: the menus and buttons a User has, and what only an Admin may open |  | | | |
+| Company | Books | a changed serial name, default print and tax show on the next voucher | measured | PASS 4a69233f | again (no book change allowed in the lab) | P1 |
+| Company | User Create | log in as that user: the menus and buttons a User has, and what only an Admin may open | measured | PASS 4a69233f | DIFF P1-05 (web change, decided: administrators only) 4a69233f; desktop login as the user not run (needs a restart) | P1 |
 | Company | Data Refresh | the check finds nothing on a clean day; a report read before and after is equal | web only | | | |
-| Company | Data Backup | the file restores into an empty company with the same totals | web only | | | |
+| Company | Data Backup | the file restores into an empty company with the same totals | web only | DIFF B274 a954e335; PASS 2901bbe7 (154 MiB); PASS 46937215 (1 GB); B3-01..B3-07 open | PASS 46937215 (network cuts: clear message or re-send, retry works); opens for a User login 4a69233f | B1 B2 B3 (copies) |
 | ExtraTran | Approval Isu | tag leaves stock, shows in Approval Rpt and Tag Stock |  | | | |
 | ExtraTran | Approval Rtn | tag is back and can be sold; part return asks first |  | | | |
 | ExtraTran | Fine Jv Entry | fine balance of both parties; Ledger Report in fine |  | | | |
-| Master | Party | the new party is found on every voucher; its mobile and GST print |  | | | |
+| Master | Party | the new party is found on every voucher; its mobile and GST print | measured; LAB-SETUP print | PASS 4a69233f | PASS 4a69233f (delete; as User save, edit, delete, print on the web) | P1 |
 | Master | Address | the address book entry and its labels |  | | | |
 | Master | Product | the item list and tag numbers that depend on it |  | | | |
 | Master | Group | grouping in Stock Report and Item |  | | | |
-| Master | Item | rate, tax, labour type and stock type fill on Purchase, Sales and Tag Opening |  | | | |
+| Master | Item | rate, tax, labour type and stock type fill on Purchase, Sales and Tag Opening | measured | DIFF B273 4a69233f | again (only save exercised) | P1 |
 | Master | AutoItem | items it creates can be bought, tagged and sold |  | | | |
-| Master | Employee | picked on a bill; totals per employee in Sales Report |  | | | |
-| Master | Tax | the rate on a bill, its ledger account and Gst Report |  | | | |
-| Master | Party Opening | balance on the voucher screens and first line of the ledger, money and fine |  | | | |
-| Master | Item Opening | Stock Report opening and the item stock label on Sales |  | | | |
-| Master | Tag Opening | the tag prints, shows in Tag Stock and sells with its own figures |  | | | |
-| Other | Daily Rate | the new rate fills on Sales, Order and Tag prices the same day |  | | | |
-| Other | Only Tag Entry | loose stock goes down, tag stock goes up by the same weight |  | | | |
+| Master | Employee | picked on a bill; totals per employee in Sales Report | measured | PASS 4a69233f | PASS 4a69233f (blank save text) | P1 |
+| Master | Tax | the rate on a bill, its ledger account and Gst Report | measured | PASS 4a69233f (desktop drops the last-row Tax %, recorded adaptation) | again (not exercised) | P1 |
+| Master | Party Opening | balance on the voucher screens and first line of the ledger, money and fine | measured | PASS 4a69233f | PASS 4a69233f (reopen) | P1 |
+| Master | Item Opening | Stock Report opening and the item stock label on Sales | measured | PASS 4a69233f | again (not exercised) | P1 |
+| Master | Tag Opening | the tag prints, shows in Tag Stock and sells with its own figures | measured; LAB-SETUP print | DIFF U305, U306, G301 4a69233f | PASS 4a69233f (web edit and reload); desktop photo not run (NextImage missing) | P1 P2 |
+| Other | Daily Rate | the new rate fills on Sales, Order and Tag prices the same day | measured | DIFF U307 4a69233f; DIFF B282 (WEB-CHANGE) 045cdead | again (old-date rule: P6) | P1 |
+| Other | Only Tag Entry | loose stock goes down, tag stock goes up by the same weight | measured | PASS 4a69233f (U305 still) | again (not exercised) | P2 |
 | Other | Tag Cancel | the tag cannot be sold; loose stock is right again |  | | | |
-| Other | Tag Print | the label shows the figures of the tag; the number of labels asked for |  | | | |
+| Other | Tag Print | the label shows the figures of the tag; the number of labels asked for | measured; LAB-SETUP print | PASS 4a69233f | PASS 4a69233f (web label preview) | P2 |
 | Other | Stock Adjust | weight change shows in Stock Report and Tag Stock |  | | | |
 | Other | Order Cancel | the advance goes back; the order is closed in Order Report |  | | | |
 | Other | Data Import | an imported party and item can be used at once |  | | | |
-| Report | Ledger Report | every voucher of the day, running balance, drill to the voucher and back |  | | | |
-| Report | Stock Report | opening + in - out = closing for each item touched |  | | | |
-| Report | Tag Stock | exactly the tags that lie in the tray |  | | | |
+| Report | Ledger Report | every voucher of the day, running balance, drill to the voucher and back | measured | PASS 4a69233f; PASS by SQL 045cdead / 9927debf | again (drill to the voucher not exercised) | P1 P2 P3 |
+| Report | Stock Report | opening + in - out = closing for each item touched | measured | PASS 4a69233f; PASS by SQL 045cdead / 9927debf | | P1 P2 P3 |
+| Report | Tag Stock | exactly the tags that lie in the tray | measured | PASS 4a69233f; PASS by SQL 045cdead / 9927debf | | P1 P2 P3 |
 | Report | Sales Report | bill total, tax, tender and labour of each bill of the day |  | | | |
 | Report | Purchase Rpt | the same for purchases and returns |  | | | |
 | Report | Approval Rpt | open and returned pieces |  | | | |
 | Report | Order Report | open, sold and cancelled orders with their advance |  | | | |
-| Report | Cash Bank | closing cash equals the money counted in the drawer |  | | | |
-| Report | Gst Report | taxable value and tax per rate; equals the bills; export opens |  | | | |
+| Report | Cash Bank | closing cash equals the money counted in the drawer | measured | PASS 4a69233f (day row); PASS by SQL 045cdead / 9927debf | | P2 P3 |
+| Report | Gst Report | taxable value and tax per rate; equals the bills; export opens | measured | DIFF B280 4a69233f (fixed in #587; GST rows equal by SQL 9927debf) | PASS 4a69233f (desktop Gstr 2 preview, web PDF) | P3 |
 | Report | HuId Report | HUID of pieces sold and in stock |  | | | |
-| Transaction | Purchase | stock in, tags made, supplier balance, input tax |  | | | |
-| Transaction | Purchase Rtn | stock out, supplier balance, tax taken back |  | | | |
+| Transaction | Purchase | stock in, tags made, supplier balance, input tax | measured; LAB-SETUP print | DIFF B280, B281 4a69233f (both PASS 9927debf); DIFF U310, U311, U312, U313, U314 4a69233f; DIFF U321 9927debf | PASS 4a69233f (reopen); edit and delete again (P6) | P2 P3 |
+| Transaction | Purchase Rtn | stock out, supplier balance, tax taken back | measured; LAB-SETUP print | PASS 4a69233f; PASS 9927debf | again (not exercised) | P2 P3 |
 | Transaction | Sales Order | advance in cash, order number on the customer copy, delivery date |  | | | |
-| Transaction | Sales | stock out, all tenders, old gold, order advance, balance due, print |  | | | |
-| Transaction | Sales Return | piece back in stock, refund or balance, tax taken back |  | | | |
+| Transaction | Sales | stock out, all tenders, old gold, order advance, balance due, print | measured; LAB-SETUP print | DIFF U315 (recheck), U316, U317 045cdead; B282 WEB-CHANGE; B283 LAB-SETUP (web lab book 043); B284 build difference | PASS 045cdead (web print View of six bills, delete through the screen) | P3 |
+| Transaction | Sales Return | piece back in stock, refund or balance, tax taken back | measured | PASS 9927debf; DIFF U320 (WEB-CHANGE) 9927debf | PASS 9927debf (row removed, Import) | P3 |
 | Transaction | Wh Sales | fine out, fine in, rate cut, balance in money and fine |  | | | |
-| Transaction | Cash Received | customer balance falls, cash rises, receipt prints |  | | | |
-| Transaction | Cash Payment | supplier or expense, cash falls |  | | | |
+| Transaction | Cash Received | customer balance falls, cash rises, receipt prints | measured | DIFF U318, U319 9927debf | PASS 9927debf (locked number, negative amount, unknown employee, User login employee) | P3 |
+| Transaction | Cash Payment | supplier or expense, cash falls | measured | PASS 4a69233f (before #575) | again on the new main | P2 |
 | Transaction | Bank Received | bank rises; cheque number and date |  | | | |
-| Transaction | Bank Payment | bank falls; cheque number and date |  | | | |
+| Transaction | Bank Payment | bank falls; cheque number and date | measured | PASS 4a69233f (before #575) | again on the new main | P2 |
 | Transaction | Contra Entry | cash to bank and back; both books agree |  | | | |
 
 Results of earlier rounds (menus in early December, six chains on 21 December) are in `orchestration/compare/findings/`. They were made on older
