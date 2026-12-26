@@ -417,7 +417,9 @@ export default function TagOpeningPage() {
       if (!item) return;
       setItemNames((names) => ({ ...names, [item.itCode]: item.itName }));
       updateLine(i, (l, all) =>
-        l.itCode === item.itCode ? withItem(all, i, item, setup?.lbrType || 'G', columns, work) : l,
+        l.itCode === item.itCode
+          ? withItem(all, i, item, setup?.lbrType || 'G', columns, work, line)
+          : l,
       );
     } catch {
       // The proposal is a convenience; a failed read leaves the row as typed.

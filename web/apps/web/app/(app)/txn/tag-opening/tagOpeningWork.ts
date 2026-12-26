@@ -191,7 +191,10 @@ export function proposedTagNo(item: ItemFacts, others: readonly Line[]): string 
   return `${item.tagHead}${String(serial).padStart(5, '0')}`.slice(0, 15);
 }
 
-/** The row at `index` after its item was entered (:8054-8140). */
+/**
+ * The row at `index` after its item was entered (:8054-8140). The desktop reads the item before the cursor moves on; here the
+ * answer comes later, so a cell typed since `asked`, the row as it was then, stays.
+ */
 export function withItem(
   lines: readonly Line[],
   index: number,
@@ -199,8 +202,10 @@ export function withItem(
   companyLbrType: string,
   columns: readonly TagColumnView[],
   ctx: WorkContext,
+  asked: Line = lines[index]!,
 ): Line {
   const line = lines[index]!;
+  const untouched = (key: 'bagWt' | 'lbrType') => line[key] === asked[key];
   const renumber = line.prCode !== item.prCode || line.tagType !== item.tagType;
   const next: Line = {
     ...line,
@@ -222,9 +227,14 @@ export function withItem(
     next.tagNoProposed = next.tagNo !== '' || undefined;
   }
   // The bag weight goes into the last row while its column shows (:8059-8066).
-  if (index === lines.length - 1 && columns.some((column) => column.key === 'bagWt'))
+  if (
+    index === lines.length - 1 &&
+    columns.some((column) => column.key === 'bagWt') &&
+    untouched('bagWt')
+  )
     next.bagWt = weight3(item.bagWt);
-  next.lbrType = item.rateType.toUpperCase() === 'P' ? 'P' : companyLbrType;
+  if (untouched('lbrType'))
+    next.lbrType = item.rateType.toUpperCase() === 'P' ? 'P' : companyLbrType;
   for (const key of ['lbrRate', 'lbrPct', 'touch', 'westPct'] as const)
     if (item[key] !== 0 && n(line[key]) === 0) next[key] = item[key].toFixed(2);
   next.fineWt = '';

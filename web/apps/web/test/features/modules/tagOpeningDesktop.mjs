@@ -83,12 +83,21 @@ export function tagOpeningDesktopCases(h) {
       withTagColumns(['BagWt', 'Ght%', 'Remark'], async (ctx) => {
         const { page } = await small(ctx);
         await openScreen(page);
+        // The item's answer comes after the typing (C10): it leaves the typed BagWt.
+        const items = /\/api\/stock\/tag-opening\/items\?/;
+        await page.route(items, async (route) => {
+          await new Promise((done) => setTimeout(done, 1500));
+          await route.continue();
+        });
+        const answered = page.waitForResponse((r) => items.test(r.url()));
         await fillTag(page, 1, {
           gross: '10.5',
           net: '10',
           touch: '91.6',
           extra: { bagWt: '0.35', ghtPct: '2.5', remark: 'TWO STONES' },
         });
+        await answered;
+        await page.unroute(items);
         await grid(page, 'hallmarkId', 1).fill('AB12CD');
         const { vchNo } = await saved(page);
         try {
