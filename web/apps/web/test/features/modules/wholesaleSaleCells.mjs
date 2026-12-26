@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { pick, value } from '../fixtures/pickers.mjs';
 
@@ -332,11 +333,11 @@ export const cellCases = ({
         );
         try {
           await pick(page, 'Party', PARTIES.local.code);
-          await page.getByTestId('wholesale-sale-closing-fine').waitFor();
+          await page.getByTestId('wholesale-sale-closing-gold').waitFor();
           await ctx.shot(page, 'fx17-long-party-balance');
           const covered = await page.evaluate(() => {
             const line = document.querySelector(
-              '[data-testid="wholesale-sale-closing-fine"]',
+              '[data-testid="wholesale-sale-closing-gold"]',
             ).parentElement;
             const range = document.createRange();
             range.selectNodeContents(line);
@@ -429,7 +430,7 @@ export const cellCases = ({
             new Date(`${day}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long' }),
           );
           await page.getByTestId('wholesale-sale-closing-amount').waitFor();
-          const before = await page.getByTestId('wholesale-sale-opening-fine').textContent();
+          const before = await page.getByTestId('wholesale-sale-opening-gold').textContent();
           await cell(page, 'Cr Days').fill('45');
           await pick(page, 'ItCode Receive line 1', ITEMS.gold.code);
           await cell(page, 'GrWt Receive line 1').fill('5');
@@ -439,7 +440,7 @@ export const cellCases = ({
           await pick(page, 'Counter Receive line 1', '001');
           await cell(page, 'Received Order Amt').fill('700');
           await ctx.shot(page, 'fx6-balances-cr-days');
-          const after = await page.getByTestId('wholesale-sale-closing-fine').textContent();
+          const after = await page.getByTestId('wholesale-sale-closing-gold').textContent();
           assert.notEqual(after, before, 'the closing gold takes this voucher in');
           const response = await save(page);
           assert.equal(response.status(), 201, await response.text());
@@ -469,6 +470,81 @@ export const cellCases = ({
           };
         } finally {
           await days(0);
+        }
+      },
+    ),
+    C(
+      'formula.rate-cut-figure-in-its-box',
+      'T17',
+      'read-only',
+      'U326: BILL_TOTAL writes the figure it works out into its own box when that box is 0 (TR_WH_SALE.cs:15378-15459), and a changed fine works it out again; Enter on it makes it an entered amount (:15853-15915), so a fine changed after that gives a new rate',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        const box = (name) => cell(page, name);
+        await box('Ac Fine Dr').fill('3');
+        await box('1gm Rate').fill('6200');
+        await value(page, 'Ac Amt Cr', '18600.00');
+        await box('Ac Fine Dr').fill('2');
+        await value(page, 'Ac Amt Cr', '12400.00');
+        await box('Ac Fine Dr').press('Enter');
+        // Emptied, the box stays empty until it is left; then the figure is back.
+        await box('Ac Amt Cr').fill('');
+        await value(page, 'Ac Amt Cr', '');
+        await box('1gm Rate').focus();
+        await value(page, 'Ac Amt Cr', '12400.00');
+        await ctx.shot(page, 'c11-rate-cut-box');
+        await box('Ac Amt Cr').press('Enter');
+        await box('Ac Fine Dr').fill('4');
+        await box('Ac Fine Dr').press('Enter');
+        await value(page, 'Ac Amt Cr', '12400.00');
+        await value(page, '1gm Rate', '3100.00');
+        // The other way round: the fine from an amount.
+        await page.reload();
+        await box('Ac Amt Dr').fill('10000');
+        await box('1gm Rate').fill('3000');
+        await value(page, 'Ac Fine Cr', '3.333');
+        assert.equal(await page.getByText('(derived)').count(), 0);
+        return {
+          observation: 'worked-out amount, rate and fine stand in their boxes',
+          expected: { amount: 18600, again: 12400, rate: 3100, fine: 3.333 },
+        };
+      },
+    ),
+    C(
+      'layout.balance-words',
+      'T17',
+      'read-only',
+      'U325: money, gold and silver have a label each (:12316-12356), and a silver voucher moves the silver one (:15645-15674)',
+      async (ctx) => {
+        const balance = '**/api/party/*/balance*';
+        const { page } = await open(ctx);
+        await page.route(balance, (route) =>
+          route.fulfill({ json: { amount: 0, gold: -12.345, silver: 2 } }),
+        );
+        try {
+          await pick(page, 'Party', PARTIES.local.code);
+          const words = async (when) => {
+            const out = [];
+            for (const unit of ['amount', 'gold', 'silver'])
+              out.push(
+                (await page.getByTestId(`wholesale-sale-${when}-${unit}`).innerText()).trim(),
+              );
+            return out;
+          };
+          await page.getByTestId('wholesale-sale-opening-gold').waitFor();
+          const opening = await words('opening');
+          assert.deepEqual(opening, [': Amt', '12.345 : Dr Gold', '2.000 : Cr Silvr']);
+          await cell(page, 'Item Type').selectOption('S');
+          await cell(page, 'Ksr Fine Cr').fill('1.5');
+          const closing = await words('closing');
+          assert.deepEqual(closing, [': Amt', '12.345 : Dr Gold', '3.500 : Cr Silvr']);
+          await ctx.shot(page, 'c11-balance-words');
+          return {
+            observation: [...opening, ...closing].join(' | '),
+            expected: { opening, closing },
+          };
+        } finally {
+          await page.unroute(balance);
         }
       },
     ),
@@ -510,6 +586,69 @@ export const cellCases = ({
         );
         assert.equal(onSave, 'save');
         return { observation: walked.join(' > '), expected: { last: 'Employee', desc: 'Save' } };
+      },
+    ),
+    C(
+      'config.columns-of-the-installer',
+      'T18',
+      'read-only',
+      'U324, WHS-092, 102: with the installer rows of COL_MAST WH_ISU and WH_REC, which hide NetFine and say nothing of ItName, HuId, PsWt and FixWst%, both grids show the columns that have a width (TR_WH_SALE.cs:7987-8245, :6133-6312), and Enter stops in each (:8418-8449 skips only the hidden ones)',
+      async (ctx) => {
+        const template = new URL(
+          '../../../../api/test/fixtures/desktop-template/COL_MAST.json',
+          import.meta.url,
+        );
+        const rows = new Map();
+        for (const r of JSON.parse(readFileSync(template, 'utf8')))
+          if (['WH_ISU', 'WH_REC'].includes(r.BOOK_NAME))
+            rows.set(`${r.BOOK_NAME} ${r.COL_NAME}`, [
+              r.BOOK_NAME,
+              r.COL_NAME,
+              r.COL_NEW_NAME,
+              r.YES_NO,
+            ]);
+        return withColumns(ctx, [...rows.values()], async () => {
+          const { page } = await open(ctx);
+          const heads = async (name) => {
+            const table = page.getByRole('table', { name });
+            const labour = table.getByRole('columnheader', { name: /^(LbrRate|LRate)$/ });
+            for (let i = 0; i < 50 && (await labour.count()); i++) await page.waitForTimeout(100);
+            return (await table.getByRole('columnheader').allTextContents())
+              .map((h) => h.trim())
+              .filter((h) => /[a-z]/i.test(h) && !['Sr', 'Detail'].includes(h));
+          };
+          const issue = await heads('Issue lines');
+          const receive = await heads('Receive lines');
+          await ctx.shot(page, 'c11-installer-columns');
+          assert.deepEqual(
+            issue.join(' '),
+            'TagNo ItCode ItName HuId Pcs PsWt GrWt OthWt NetWt Touch West% FixWst% Fine ItRate ItAmt OthAmt NetAmt',
+          );
+          assert.deepEqual(
+            receive.join(' '),
+            'ItCode ItName Pcs GrWt OthWt NetWt Touch West% Fine Rate ItAmt OthAmt NetAmt',
+          );
+          await pick(page, 'ItCode Issue line 1', ITEMS.gold.code);
+          await cell(page, 'GrWt Issue line 1').fill('5');
+          const walk = async (from, steps) => {
+            await cell(page, `${from} Issue line 1`).focus();
+            const seen = [];
+            for (let i = 0; i < steps; i++) {
+              await page.keyboard.press('Enter');
+              await page.waitForTimeout(150);
+              seen.push((await focused(page)).replace(' Issue line 1', ''));
+            }
+            return seen;
+          };
+          const first = await walk('ItName', 4);
+          const second = await walk('Touch', 3);
+          assert.deepEqual(first, ['HuId', 'Pcs', 'PsWt', 'GrWt']);
+          assert.deepEqual(second, ['West%', 'FixWst%', 'Fine']);
+          return {
+            observation: `issue: ${issue.join(', ')}; receive: ${receive.join(', ')}`,
+            expected: { hidden: 'NetFine', shown: ['ItName', 'HuId', 'PsWt', 'FixWst%'] },
+          };
+        });
       },
     ),
     C(

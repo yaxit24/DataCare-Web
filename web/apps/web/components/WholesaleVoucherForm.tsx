@@ -1340,6 +1340,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             acCode={h.acCode}
             date={h.vchDate}
             time={voucher.vchTime}
+            itemType={h.itType}
             band={preview.band}
             id={id}
           />

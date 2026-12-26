@@ -155,6 +155,49 @@ export const contraEntry = {
       },
     ),
     C(
+      'refusal.gone-after-the-save',
+      'T04',
+      'mutation',
+      'U329: the refusal of unequal totals is a message box on the desktop (TR_CONTRA.cs:2694); once the amounts are put right and the voucher is saved, nothing of it is left on the form',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const said = page.getByText('Cr Value and Dr Value is not same', { exact: false });
+        const saved = [];
+        for (const key of ['click', 'Enter']) {
+          await openContra(page);
+          await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 3000 });
+          await fillRow(page, 2, { crdr: 'CR', account: 'CASH', amount: 2500 });
+          const button = page.getByRole('button', { name: 'Save', exact: true });
+          await button.click();
+          await said.first().waitFor();
+          await page.getByLabel('Amount row 2', { exact: true }).fill('3000');
+          const answer = page.waitForResponse(
+            (r) => new URL(r.url()).pathname === '/api/contra' && r.request().method() === 'POST',
+          );
+          if (key === 'click') await button.click();
+          else {
+            await button.focus();
+            await page.keyboard.press('Enter');
+          }
+          const response = await answer;
+          assert.equal(response.status(), 201, await response.text());
+          saved.push(String((await response.json()).vchNo).padStart(5, '0'));
+          await page.getByText(/Contra posted/).waitFor();
+          await page.waitForTimeout(1500);
+          await ctx.shot(page, `refusal-gone-${key}`);
+          const red = await page.locator('.msg.err').allTextContents();
+          assert.deepEqual(red, [], `after the save by ${key}`);
+        }
+        const rows = await contraRows(ctx, saved[0]);
+        return {
+          observation: `vouchers ${saved.join(', ')} saved after the refusal; no red line left`,
+          expected: { red: [] },
+          database: { rows },
+          downstream: { legs: await legs(ctx, saved[0]) },
+        };
+      },
+    ),
+    C(
       'refusal.unequal-totals',
       'T04',
       'refusal',

@@ -2369,6 +2369,9 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Wh Sales row stock and closing balance (WP-FX6).** `ItmStk` (`TR_WH_SALE.cs:11368-11422`) shows the first lot of the
   item when a row names a lot; the web counts the lot named. The closing balance of an opened voucher is read fresh; the
   desktop goes on from the figures it read when the voucher was opened.
+- **Wh Sales worked-out rate (U326).** An amount, a fine or a rate worked out from the other two stands in its own box, as
+  on the desktop (`TR_WH_SALE.cs:15337-15459`). Enter on a worked-out rate leaves its three decimals in place; the desktop
+  rounds it to two (`:16038`). The amount and the fine are the same either way.
 - **Wh Sales hidden labour cells are blank (B248).** TR_WH_SALE hides each issue-grid column whose COL_MAST
   `WH_ISU` row says `YES_NO = 'N'` (`MSG_CLEAR`, `TR_WH_SALE.cs:8228-8245` of the NextDm Lite build; the installer company
   hides Lbr%, LType, LbrRate and LbrAmt) and `MSG_EnterCell` blanks every hidden cell the Enter path walks over

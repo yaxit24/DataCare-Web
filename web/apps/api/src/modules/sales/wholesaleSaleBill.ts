@@ -83,7 +83,7 @@ const grid = (lines: any[], receivedLines: any[], groupWeight = true): string =>
       .join('');
   const row = (line: any, serial: number) => `<tr>
       <td>${serial}</td>
-      <td>${esc(line.itemName || line.itCode)}${line.tagNo ? ` <small>(${esc(line.tagNo)})</small>` : ''}</td>
+      <td>${esc(line.itemName || line.itCode)}</td>
       <td class="r">${n(line.pcs) || ''}</td><td class="r">${wt(line.grossWt)}</td><td class="r">${wt(line.netWt)}</td>
       <td class="r">${blankZero(line.touch, (x) => n(x).toFixed(2))}</td>
       <td class="r">${blankZero(line.westPct, (x) => n(x).toFixed(2))}</td>
@@ -118,7 +118,9 @@ const grid = (lines: any[], receivedLines: any[], groupWeight = true): string =>
  * TOT_FINE_DR - (KSR_FINE_DR + DR_FINE), `@PurcAmt` is PR_NET_AMT - CR_AMT, `@SlAmt` is SL_NET_AMT - DR_AMT, `@CrTot`
  * is CR_AMT + PR_LBR_AMT, `@DrTot` is DR_AMT + SL_LBR_AMT and `@TotIsuFine` is TOT_FINE_DR - TOT_FINE_CR.
  *
- * Deliberate differences: `@InVoiceType` is the report's constant 'ESTIMATE' unless the print passes the MS_PRINT copy's
+ * The item is `@ItDesc`, the line's own name or else the item's (WhSalesBill.spec.json): no tag number (U327).
+ *
+ * Deliberate differences: `@InVoiceType`, printed without a caption as the report does, is the report's constant 'ESTIMATE' unless the print passes the MS_PRINT copy's
  * ORIGINAL, DUPLICATE or TRIPLICATE (TR_WH_SALE.cs:13824-13841, G14); the fine
  * kasar row prints the stored KSR_FINE_CR and KSR_FINE_DR; the report's `@AcMobile`
  * prints the empty mobile in its phone branch (a formula slip), the web prints the phone there. The item-detail rows
@@ -222,7 +224,7 @@ export function wholesaleSaleBillHtml(
   const gstNo = String(party.AC_GSTNO ?? '').trim();
   return docShell({
     title: context.bookName || 'Wholesale Sale',
-    copy: context.copy,
+    copy: context.copy || context.invoiceType || 'ESTIMATE',
     company: context.company,
     fallbackName: 'Company',
     billTo: {
@@ -235,7 +237,6 @@ export function wholesaleSaleBillHtml(
       { k: 'Vch Date', v: formatDesktopDate(voucher.vchDate) },
       { k: 'Vch No', v: String(voucher.voucherNo ?? '') },
       { k: 'Ref No', v: String(voucher.billNo ?? '') },
-      { k: 'Bill Type', v: context.invoiceType || 'ESTIMATE' },
     ],
     body,
     footer: billFooter(context.company, 'Company'),

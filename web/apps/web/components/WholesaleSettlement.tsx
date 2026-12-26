@@ -1,5 +1,5 @@
 'use client';
-import type { Dispatch, KeyboardEvent, SetStateAction } from 'react';
+import { useState, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react';
 import {
   fineRateCaption,
   formatKasar,
@@ -24,7 +24,8 @@ import { BANK_HELP_PATH, CARD_HELP_PATH } from '../lib/lookupHelp';
  * The foot of TR_WH_SALE: the rate-cut boxes beside the settlement band `MSG2_TOTAL` (at 633,398 on the form).
  *
  * The rate-cut boxes keep the desktop's two columns (TR_WH_SALE.cs:5217-5539): each money field sits beside the metal it
- * settles. Enter writes a box as the desktop does and goes on; from the rate it goes to the cheque cell of the side with an
+ * settles. A figure worked out from the other two stands in its own box while that box is empty (BILL_TOTAL, :15337-15459;
+ * U326). Enter writes a box as the desktop does and goes on; from the rate it goes to the cheque cell of the side with an
  * amount (:16044-16064).
  *
  * The band (:14904-14914): Net, Cheque, Card, Order, Cash, Kasar and Os. The Order cell is information only
@@ -75,6 +76,9 @@ export function WholesaleSettlement({
   const { band, settlement } = preview;
   const h = voucher.header;
 
+  /** The box being typed in: emptied, it stays empty until it is left. */
+  const [typing, setTyping] = useState<SettleField | null>(null);
+
   const focusCell = (label: string) => {
     const cell = document.querySelector<HTMLInputElement>(
       `table[aria-label="Settlement"] input[aria-label="${label}"]`,
@@ -89,7 +93,7 @@ export function WholesaleSettlement({
     derived?: number,
     format: (x: number) => string = money,
   ) => {
-    const empty = h[field].trim() === '';
+    const worked = derived && h[field].trim() === '' && typing !== field ? format(derived) : '';
     return (
       <div className="field">
         <label htmlFor={id(field)}>{label}</label>
@@ -97,17 +101,26 @@ export function WholesaleSettlement({
           id={id(field)}
           inputMode="decimal"
           maxLength={12}
-          value={h[field]}
-          placeholder={derived ? format(derived) : ''}
+          value={worked || h[field]}
           onChange={(event) => {
             const { value } = event.target;
+            setTyping(field);
             setVoucher((v) => setSettleField(v, field, value));
           }}
-          onBlur={() => setVoucher((v) => commitSettleField(v, field))}
+          onBlur={() => {
+            setTyping(null);
+            setVoucher((v) => commitSettleField(v, field));
+          }}
           onKeyDown={(event) => {
             if (event.key !== 'Enter') return;
             event.preventDefault();
-            const text = formattedSettleText(field, event.currentTarget.value);
+            setTyping(null);
+            // Enter on a worked-out amount or fine makes it the operator's (:15853-15983). A worked-out rate stays one,
+            // so the save keeps its three decimals.
+            const text =
+              worked && field === 'fineRate'
+                ? ''
+                : formattedSettleText(field, event.currentTarget.value);
             if (text !== h[field]) setVoucher((v) => setSettleField(v, field, text));
             if (field === 'fineRate')
               focusCell(
@@ -116,11 +129,6 @@ export function WholesaleSettlement({
             else focusNext(event.currentTarget);
           }}
         />
-        {empty && derived ? (
-          <span className="muted" data-testid={id(`derived-${field}`)} style={{ fontSize: 11 }}>
-            = {format(derived)} (derived)
-          </span>
-        ) : null}
       </div>
     );
   };
