@@ -1,6 +1,6 @@
 'use client';
 import type { Row } from '../lib/salesOrderForm';
-import { hiddenOrderColumns, type OrderColumn } from '../lib/salesOrderEntry';
+import { hiddenOrderColumns, orderColumnCaption, type OrderColumn } from '../lib/salesOrderEntry';
 import { leaveOrderStone, pickOrderStone } from '../lib/salesOrderRowCalc';
 import SubDetailGrid, {
   SUB_DETAIL_COLUMNS,
@@ -39,7 +39,7 @@ export function SalesOrderStones({
 }: {
   row: Row;
   index: number;
-  /** COL_MAST TAG_IDTL: the columns the company hides (:4690-4706). */
+  /** COL_MAST TAG_IDTL: the columns the company hides and their captions (:4690-4706). */
   columns: readonly OrderColumn[];
   /** The next ISR_NO of the row; a removed stone's number is not used again. */
   nextSerial: () => string;
@@ -114,6 +114,12 @@ export function SalesOrderStones({
           onChange((line) => merged(line, rows), true);
           window.alert('Record is Deleted....');
         }}
+        titles={Object.fromEntries(
+          STONE_COLUMNS.map((field) => [
+            field,
+            orderColumnCaption(columns, SUB_DETAIL_COLUMNS[field].label),
+          ]),
+        )}
         columns={STONE_COLUMNS.filter((field) => !hidden.has(SUB_DETAIL_COLUMNS[field].label))}
         parentLabel={`item ${index + 1}`}
       />

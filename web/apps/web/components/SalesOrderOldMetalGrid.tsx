@@ -1,6 +1,6 @@
 'use client';
 import { LookupPicker } from './LookupPicker';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import {
   blankOldMetalRow,
   deriveOldMetal,
@@ -17,19 +17,63 @@ const fixed = (value: number, dp: number) => (value ? value.toFixed(dp) : '');
  * the rate or the amount; net weight and fine are derived, and so is the one of rate and amount that was not typed last
  * (CommPassTotal_Old, `TR_SALE_ORD.cs:4427-4500`). `onChange` receives an updater, so a lookup that answers after the
  * next cell was typed cannot undo that typing.
+ *
+ * SOR-097: `openSignal` rises when an Old Gold or Old Silver amount asks for the grid, on its first row (:11203-11207).
+ * Enter goes from cell to cell and from NetAmt to the next row, a new one after the last (:4175-4248); on a blank ItCode it
+ * leaves for the Scheme row (`onLeave`, :4151-4160; SOR-103).
  */
 export function SalesOrderOldMetalGrid({
   rows,
   onChange,
   disabled,
   vchDate,
+  openSignal,
+  onLeave,
 }: {
   rows: OldMetalRow[];
   onChange: (update: (rows: OldMetalRow[]) => OldMetalRow[]) => void;
   disabled?: boolean;
   /** The order date, whose rates F1 on Rate and the net-wise touch use. */
   vchDate: string;
+  openSignal: number;
+  onLeave: () => void;
 }) {
+  const focusItem = (line: number) =>
+    setTimeout(() =>
+      document
+        .querySelector<HTMLInputElement>(`input[aria-label="Old metal item line ${line}"]`)
+        ?.focus(),
+    );
+  useEffect(() => {
+    if (!openSignal) return;
+    onChange((current) => (current.length ? current : [blankOldMetalRow()]));
+    focusItem(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openSignal]);
+  const enter = (event: KeyboardEvent<HTMLTableRowElement>, index: number) => {
+    const box = event.target;
+    if (
+      event.key !== 'Enter' ||
+      !(box instanceof HTMLInputElement || box instanceof HTMLSelectElement)
+    )
+      return;
+    const item = box.getAttribute('aria-label') === `Old metal item line ${index + 1}`;
+    if (item && box.value.trim()) return; // the item help's own Enter
+    event.preventDefault();
+    event.stopPropagation();
+    if (item) return onLeave();
+    const cells = [
+      ...event.currentTarget.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input,select'),
+    ].filter((cell) => cell === box || !(cell instanceof HTMLInputElement && cell.readOnly));
+    const next = cells[cells.indexOf(box) + 1];
+    if (next) {
+      next.focus();
+      if (next instanceof HTMLInputElement) next.select();
+      return;
+    }
+    if (index === rows.length - 1) onChange((current) => [...current, blankOldMetalRow()]);
+    focusItem(index + 2);
+  };
   const [fineRates, setFineRates] = useState<FineRates>({ gold: 0, silver: 0 });
   useEffect(() => {
     let current = true;
@@ -98,6 +142,7 @@ export function SalesOrderOldMetalGrid({
               return (
                 <tr
                   key={row.key}
+                  onKeyDownCapture={(event) => enter(event, index)}
                   onBlur={() =>
                     onChange((current) =>
                       current.map((line) =>

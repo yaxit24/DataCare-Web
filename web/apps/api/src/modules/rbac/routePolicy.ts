@@ -1278,6 +1278,7 @@ const UPDATE_POST_ROUTES = new Set([
   'POST /masters/auto-item',
   'POST /stock/tag-image',
   'POST /sales-orders/:vchNo/image',
+  'POST /sales-orders/:vchNo/design-issue', // F1 in DelDate (TR_SALE_ORD.cs:7297-7303)
   'POST /tour-orders/:vchNo/image',
   'POST /masters/design-book/image',
   'POST /repair-images',

@@ -1158,6 +1158,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     requireDesignSelection: true,
     expectedVersion: b.expectedVersion,
     dirtyFields: b.dirtyFields,
+    requestedVchNo: b.vchNo,
     acCode: b.acCode,
     acName: b.acName,
     billNo: b.billNo,

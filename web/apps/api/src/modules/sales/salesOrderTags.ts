@@ -5,8 +5,8 @@
  *   TAG_STK_LESS 'Y' and TAG_NO <> 'N'); BAR_DETL.TBL_CODE and MAIN_STOCK.TBL_CODE ('+' rows) take the line's TBL_CODE.
  * - Delete (:9680-9693 refusal, :9702-9706 release): refused when the tag is already in SL_DETL, matched by TAG_NO and
  *   VCH_SRNO; otherwise the ORD_* columns are cleared and both TBL_CODEs return to the line's OLD_TBL_CODE.
- * - A saved tagged row can be removed (:7239-7247, releaseRemovedOrderTagTx) and another tag added as a new row; the tag
- *   cell of a saved row itself cannot change (salesOrder.ts).
+ * - A saved tagged row can be removed (:7239-7247, releaseRemovedOrderTagTx), and its TagNo cell can take another tag
+ *   (:7490-7762, retagSavedLinesTx).
  */
 import { SaleValidationError } from './sales.js';
 
@@ -90,6 +90,42 @@ export async function releaseRemovedOrderTagTx(
   );
 }
 
+/**
+ * SOR-052: the TagNo cell of a saved row takes another tag as a new row's does (TR_SALE_ORD.cs:7490-7762; EnterCell never
+ * locks it, :5662-5665). The row keeps its number and is filled from the tag, so its saved line no longer counts; the tag
+ * it held is released as a removed row's is. A cell emptied of its tag leaves the row as it is, without the tag. Answers
+ * the rows a new tag fills.
+ */
+export async function retagSavedLinesTx(
+  tx: Tx,
+  scope: OrderTagScope,
+  voucherNo: string,
+  lines: ReadonlyArray<{ line: { tagNo?: string; vchSrno?: number }; srNo: number }>,
+  previousLines: Map<number, Record<string, any>>,
+): Promise<Set<number>> {
+  const text = (value: unknown) => String(value ?? '').trim();
+  const changed = new Set<number>();
+  for (const { line, srNo } of lines) {
+    const previous = previousLines.get(srNo);
+    const identity = (value: unknown) => (text(value) === 'N' ? '' : text(value));
+    const tag = identity(line.tagNo);
+    const saved = identity(previous?.TAG_NO);
+    if (!previous || line.tagNo == null || tag === saved) continue;
+    if (saved)
+      await releaseRemovedOrderTagTx(tx, scope, voucherNo, {
+        tag: saved,
+        srno: Number(previous.VCH_SRNO) || 0,
+      });
+    if (!tag) {
+      previousLines.set(srNo, { ...previous, TAG_NO: 'N', VCH_SRNO: 0 });
+      continue;
+    }
+    previousLines.delete(srNo);
+    changed.add(srNo);
+  }
+  return changed;
+}
+
 /** The tag a new order line's Tag cell takes, with the BAR_DETL figures the save copies. */
 export interface PickedOrderTag {
   tagNo: string;
@@ -99,6 +135,16 @@ export interface PickedOrderTag {
   /** BAR_DETL.DESIGN_IMG_ID, the row's image number (col 71, :7689). */
   designImageId: string;
 }
+
+/** SOR-039: on a book that is not inward the TagNo cell takes any text without a lookup (TR_SALE_ORD.cs:7492-7496). */
+export const typedOrderTag = (typed: unknown): PickedOrderTag => ({
+  tagNo: String(typed ?? '')
+    .trim()
+    .slice(0, 15),
+  vchSrno: 0,
+  tblCode: '',
+  designImageId: '',
+});
 
 /** A picked tag's image number, unless the row's design was then chosen or cleared on the screen. */
 export function pickedTagImage(

@@ -26,6 +26,8 @@ import { saleTaxesTx } from '../modules/shared/taxPolicy.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
 import { employeeForUserTx } from '../modules/purchase/purchaseBookRules.js';
 import { readSalesHiddenColumnsTx } from '../modules/sales/saleLiteMrp.js';
+import { getSalesOrder } from '../modules/sales/salesOrder.js';
+import { reopenOrderDesignIssue } from '../modules/sales/salesOrderLineDefaults.js';
 import { usedUpiTypesTx } from '../modules/sales/salesOrderColumns.js';
 import { readRowChangeTx } from '../modules/sales/saleRowChange.js';
 import {
@@ -203,6 +205,23 @@ export function registerSaleVoucherRoutes(
         Number(q.limit ?? 20),
       ),
     );
+  });
+  // F1 in DelDate, "This Design Re Isu For Ghat...?" (TR_SALE_ORD.cs:7297-7303): the row's design can be issued again.
+  app.post('/sales-orders/:vchNo/design-issue', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'update')) return;
+    const vchNo = String((req.params as { vchNo: string }).vchNo);
+    const version = async () => (await getSalesOrder(prisma, scopeOf(req), vchNo)).version;
+    return run(reply, 200, async () => {
+      // The screen goes on with the open order: it takes `version` when `previousVersion` is the one it loaded.
+      const previousVersion = await version();
+      await reopenOrderDesignIssue(
+        prisma,
+        scopeOf(req),
+        vchNo,
+        Number((body(req) as { srNo?: unknown }).srNo),
+      );
+      return { previousVersion, version: await version() };
+    });
   });
   // TR_SALE.cs:20562-20590 "A" (Approval Help): the open APR ISU vouchers of the session location.
   app.get('/sales/approval-help', auth as any, async (req, reply) => {

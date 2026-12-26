@@ -705,6 +705,7 @@ export default function OrderCancelPage() {
                 onPick={(picked) => setEmpName(String(picked.name || ''))}
                 ariaLabel="Employee"
                 placeholder="search employees…"
+                maxLength={3} // U303: TR_SL_ORD_ADJ.cs:1396
                 resolveTypedCode
                 required
               />

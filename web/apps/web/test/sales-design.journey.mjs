@@ -1,3 +1,4 @@
+import { fillVoucherNo } from './features/modules/voucherBox.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -129,7 +130,7 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
     assert.match(selected.version, /^[a-f\d]{64}$/);
   };
   const load = async (no) => {
-    await page.getByLabel('Order number', { exact: true }).fill(no);
+    await fillVoucherNo(page, no, 'Order number');
     const response = page.waitForResponse(
       (value) =>
         value.request().method() === 'GET' && value.url().includes(`/api/sales-orders/${no}?`),
@@ -159,7 +160,6 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
     await page.getByLabel('Remark item 1', { exact: true }).click();
     await openDetails();
     await page.getByLabel('Size item 1', { exact: true }).fill('MANUAL SIZE');
-    await details().getByLabel('Karigar', { exact: true }).fill('K00');
     await details().getByLabel('Wastage %', { exact: true }).fill('1');
     await details().locator('table tbody tr').first().locator('input').first().fill('STF1');
     await details().getByLabel('Pcs row 1', { exact: true }).fill('2');
@@ -227,7 +227,6 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
     await value('Wastage %', '2.35');
     await value('Labour %', '5.56');
     await value('Size item 1', '12');
-    await value('Karigar', 'K01');
     await value('Weight row 1', '0.25');
     await value('ItAmt row 1', '3.25');
     await value('Other amount item 1', '3.25');
@@ -246,7 +245,6 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
     await value('Wastage %', '2.35');
     await value('Labour %', '5.56');
     await value('Labour rate item 1', '55.50');
-    await value('Design Image', '');
     await noSelectedPhoto();
     checks.push(
       'Zero source defaults retain manual numerics; source percentage zero permits rate copy and NULL source image clears the immediate preview',
@@ -268,6 +266,8 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
           event.kind === 'design' && event.source.srNo === 17 && event.source.oldSrNo === 42,
       ),
     );
+    // KrCod is not a column the order grid shows (TR_SALE_ORD.cs:5404-5439): the design's karigar goes with the row.
+    assert.equal(posted.lines[0].karigarName, 'K01');
     const voucherNo = String((await created.json()).vchNo);
     // The piece weight is not a column of the order's stone grid (TR_SALE_ORD.cs:4614-4686), but an imported order has
     // one (IT_PCS_WT); the edit below must keep it.
@@ -303,9 +303,7 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
       priorValues,
     );
     await value('Size item 1', '14');
-    await value('Karigar', 'K02');
     await value('Weight row 1', '0.25');
-    await value('Design Image', '');
     await noSelectedPhoto();
     const put = writeResponse('PUT');
     await page.getByRole('button', { name: 'Update', exact: true }).click();
@@ -345,6 +343,7 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
       'The stored piece weight survives an edit made on a grid that does not show it',
     );
     assert.equal(reopened.lines[0].designImageId, '');
+    assert.equal(reopened.lines[0].karigarName, 'K02');
     await page.getByTestId('sales-order-image-empty').waitFor();
     assert.equal(await page.getByTestId('sales-order-image-preview').count(), 0);
     if (checkpoint) await checkpoint('sales-design-blank-existing-round4', page);
@@ -353,18 +352,14 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
     );
     await openDetails();
     await page.getByLabel('Design item 1', { exact: true }).fill('');
-    await value('Design Image', 'N');
     await value('Size item 1', '14');
-    await value('Karigar', 'K02');
     assert.deepEqual(
       await Promise.all(
         numericLabels.map((label) => page.getByLabel(label, { exact: true }).inputValue()),
       ),
       priorValues,
     );
-    checks.push(
-      'Explicit clear resets only Design and image N while retaining size, karigar and numerics',
-    );
+    checks.push('Explicit clear resets only Design while retaining size and numerics');
     if (checkpoint) await checkpoint('sales-design-loaded-round4', page);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await page.getByLabel('Order date', { exact: true }).fill('2024-07-10');
@@ -388,7 +383,6 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
     await page.getByRole('img', { name: 'Design SAME-F1 from F1 ALBUM A', exact: true }).waitFor();
     await open();
     await use('B', 23).click();
-    await value('Design Image', '');
     await noSelectedPhoto();
     const blankPost = writeResponse('POST');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
