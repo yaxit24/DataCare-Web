@@ -1259,8 +1259,7 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Employee of a new bill (G108).** `TR_SALE.cs:14103-14111`: 001 unless CO_SET.EMP_CODE_MANDATORY = 'Y' (blank). With
   CO_SET_NEW.EMP_AS_USER = 'Y' it is the logged-in user's employee (EMP_MAST.USER_NAME, `MS_OPNCOMP.cs:1438-1446`), blank
   when the user has none (`:14110-14114`); the web reads it from `GET /sales/entry-helps`. The desktop also puts that
-  employee in each new row's employee cell (`:9162`); the web's row employee stays blank and the save writes the bill's
-  employee to SL_DETL.EMP_CODE, the same code unless the operator changes the bill's employee.
+  employee in each new row's employee cell (`:9162`), and so does the web (SAL-032); a row without one saves the bill's.
 - **GST register with a bill discount (B128).** TAX_DATA now carries SL_DATA.NET_AMT before the discount and DISC_AMT beside
   it (`Ac_Tax.cs:92-96`), and SL_DETL.IT_TAX_AMT / IT_DISC_AMT take the header tax and discount in the ratio of NET_AMT
   (`TR_SALE.cs:16138-16187`). The web spreads them in the save transaction; the desktop updates them after its commit.
@@ -1285,8 +1284,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
   order date does nothing. Where it is offered, it opens a dialog that writes through the User Request utility.
 - **Sales item grid (U209).** The cells and the Enter walk follow TEXT_ENTRY_KeyDown (`TR_SALE.cs:11896-13173`): Tag, Item,
   Design, Size, Pcs, Gross, Ls Wt, Net Wt, Rate, Amount (computed, no stop), LType, Making/g, LbrAmt, Oth Amt, Tot Amt,
-  Tax%, Net Amt (WP-T3G), then the next row; leaving Gross or Ls Wt sets Net Wt = Gross - Ls Wt (`:10440`, `:10482`). Touch% and Lbr%, which the Lite grid
-  does not stop at, stay as cells after Oth Amt (click or Tab). The Print Name box, HuId and the stone sub-grid
+  Tax%, Net Amt (WP-T3G), then the next row; leaving Gross or Ls Wt sets Net Wt = Gross - Ls Wt (`:10440`, `:10482`). Touch% and Lbr% show
+  after Oth Amt, off the Enter path, only when the company's column setup shows them (SAL-018, SAL-019). The Print Name box, HuId and the stone sub-grid
   (`:8003-8556`) are not on the web row; Print Name and HuId are in the full grid.
 - **Card / cheque account (U210).** The desktop's totals grid asks for the account on the Card and Cheque rows and opens
   MS_HELP over AC_GR 02/19/22/23 (card) or 02/22/03/23 (cheque) by name (`TR_SALE.cs:18618-18650`). The web puts the
@@ -1294,8 +1293,7 @@ entry on a T book while the bill has a tax. The deliberate differences:
   (`GET /sales/settlement-accounts`). The cell only ever holds an account's code (the code of the AC_NAME typed, else the
   help's pick), so the web refuses a save whose card or cheque account is no AC_MAST code of the company with the
   desktop's own texts for a missing account (`:15034-15045`), before anything is written (B228).
-- **One Save (U102).** The Sales form has one BtnSave (`TR_SALE.cs:4877-4936`); the web's is the shell bar's (Alt+S),
-  captioned Save Invoice / Update Invoice.
+- **One Save (U102).** The Sales form has one BtnSave (`TR_SALE.cs:4877-4936`); the web's is the shell bar's (Alt+S).
 - **Sales Order tax by book type (B210).** As `TR_SALE_ORD.cs:8462-8477`, only a 'T' book opens with the company tax
   (CO_SET.TAX_CODE, '10' when blank); any other book's order opens TAX FREE, 0.00, code 00 (`:11054-11059`). The
   desktop leaves that row blank until the operator's Enter fills TAX FREE; the web opens with it filled (the same
@@ -1378,9 +1376,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
 ### Sales leftovers (WP-T3F)
 
 - **Stone sub-grid columns (U209).** The desktop builds MSG_IDTL's columns from the company's TAG_IDTL column settings
-  (COL_MAST, `TR_SALE.cs:8114-8130`). The web shows the set the installer template gives (ItCode, ItName, Pcs, Weight,
-  Con%, P/W, Rate, ItAmt, NetAmt; LbrRate, LbrAmt and DmSfNo are YES_NO 'N'), which is what the Lite desktop showed in
-  the Win(2) lab; a company that switches LbrRate / LbrAmt on keeps them computed but not shown. On the Sales form
+  (COL_MAST, `TR_SALE.cs:8114-8130`). The Sales form shows LbrRate and LbrAmt as those settings say (SAL-105); the other
+  columns the installer hides (DmSfNo and the rest, YES_NO 'N') are not on the web grid. On the Sales form
   Ctrl+D removes a row, as on the desktop (SAL-113); a row typed blank is not written (`:15561`).
 - **A scanned tag's stones (U209).** The grid shows the tag's BAR_IDTL rows as the desktop does (`:12683-12712`); the
   save sends them only when the operator changed the grid (`stonesTyped`, an emptied grid then writes no row, as the
@@ -2359,9 +2356,8 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   Mrp keeps the web's pricing as before. The same walk blanks every other hidden cell it crosses (cols 2-11 and 14-36 but
   4, 6, 8: `MSG_EnterCell` fires at each step, `:9143-9173`; Win(2) D2): the API saves every Sales grid line of a Lite
   deployment with the hidden Style, Bag, Ght%, GhtWt, Touch and West% blank and Fine = NetWt + GhtWt (`:10753-10760`),
-  Counter and a shown RtWith kept. Two differences remain: the web Sales grid still shows its Touch% column (the desktop
-  hides it; a typed touch is blanked on save), and the web SL_DETL has no FIX_WEST_PRC column, so col 16 (saved 0 on the
-  desktop) is not stored.
+  Counter and a shown RtWith kept. One difference remains: the web SL_DETL has no FIX_WEST_PRC column, so col 16 (saved 0 on
+  the desktop) is not stored.
 - **SL_ROW_CHANGE decides whether a tag row is walked (B265).** The hidden-cell blanking above (B248, B157) is the desktop's
   Enter walk, and `CO_SET.SL_ROW_CHANGE` switches it off for a picked tag: the setting is read for the open company
   (`MS_OPNCOMP.cs:673`), a blank one is 'N' (`:749-751`), and only an exact 'Y' counts. With 'Y' a tag picked on the grid's
@@ -2567,8 +2563,8 @@ moved over from the desktop with a card on`00045` therefore prints the cash less
   counts them rather than losing them from the bill.
 - **Discount of the whole bill (SAL-541).** The desktop saves it and posts the item credits without the party's debit
   (`Ac_Ledr.cs:64`, `:90`), an unbalanced voucher. The web refuses it.
-- **Tag without a serial on an edit (SAL-528).** The desktop looks it up on a new bill and refuses it on an edit
-  (`TR_SALE.cs:14827-14844`). The web refuses any tag that is not in stock, with its own words.
+- **Tag without a serial (SAL-528).** The desktop looks it up on a new bill and refuses it on an edit
+  (`TR_SALE.cs:14827-14844`). The web refuses any tag that is not in stock, with the desktop's text.
 - **Lock date on an edit (SAL-534).** The desktop checks the new date only (`TR_SALE.cs:14897`), so a bill can be moved out
   of a locked period. The web checks the old date too.
 - **Loose stock below zero (SAL-550)** is checked again in the save, not only when the row is typed.
@@ -2675,8 +2671,7 @@ Where the web differs on purpose:
 
 ## Party Opening and Item Opening (WP-FX11)
 
-- **Party's balance, read-only boxes, row removal (POP-011, POP-023, POP-027).** The web shows the chosen party's balance under
-  its code. With bill rows the opening boxes are read-only, because the save takes the totals of the rows either way
+- **Read-only boxes, row removal (POP-023, POP-027).** With bill rows the opening boxes are read-only, because the save takes the totals of the rows either way
   (`TR_AC_OPBL.cs:1945-1980`). Ctrl+D removes a bill row; the desktop has no key for it.
 - **Esc after a changed bill text (POP-050).** The desktop compares the three opening boxes only and closes, losing the text
   (`TR_AC_OPBL.cs:2878-2900`). The web goes to Save.

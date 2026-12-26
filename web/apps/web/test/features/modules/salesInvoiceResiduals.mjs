@@ -198,7 +198,7 @@ export function salesInvoiceResidualCases(h) {
           await h.loadVoucher(page, vchNo);
           await page.getByRole('button', { name: '+ Add line', exact: true }).click();
           await h.fillLine(page, 1, { ...LINE_A, making: undefined });
-          await saved(page, 'Update Invoice');
+          await saved(page, 'Save');
           const after = await ctx.rows(
             `SELECT "SR_NO"::int sr, "RATE_WITH" rw FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
             vchNo,
@@ -279,7 +279,7 @@ export function salesInvoiceResidualCases(h) {
         );
         const { VCH_TIME: _a, row_id: _b, ...before } = plain(await sl(ctx, vchNo));
         await reopen(page, vchNo);
-        await saved(page, 'Update Invoice');
+        await saved(page, 'Save');
         const { VCH_TIME: _c, row_id: _d, ...after } = plain(await sl(ctx, vchNo));
         assert.deepEqual(after, before);
         return {
@@ -330,7 +330,7 @@ export function salesInvoiceResidualCases(h) {
         const vchNo = await saved(page);
         await reopen(page, vchNo);
         await page.getByLabel('UPI Amt line 1', { exact: true }).fill('1200');
-        await saved(page, 'Update Invoice');
+        await saved(page, 'Save');
         const rows = await child(ctx, 'UPI_DATA', vchNo);
         const head = await sl(ctx, vchNo);
         assert.deepEqual(
@@ -380,7 +380,7 @@ export function salesInvoiceResidualCases(h) {
         assert.deepEqual(seen, ['This Row Record will Removed permantley ?']);
         assert.equal(Number(await h.field(page, 'UPI ₹').inputValue()), 1000);
         assert.equal((await child(ctx, 'UPI_DATA', vchNo)).length, 2, 'not written before Save');
-        await saved(page, 'Update Invoice');
+        await saved(page, 'Save');
         const rows = await child(ctx, 'UPI_DATA', vchNo);
         assert.deepEqual(
           rows.map((r) => [Number(r.SR_NO), Number(r.UPI_AMT)]),

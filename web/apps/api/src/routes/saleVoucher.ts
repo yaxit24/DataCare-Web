@@ -271,6 +271,10 @@ export function registerSaleVoucherRoutes(
         employee: await employeeForUserTx(tx, scope, mainUserOf(req)),
         // B157: the Sales grid columns the company hides (COL_MAST 'SALES', TR_SALE.cs:8963-8979 NextDm).
         hiddenColumns: [...(await readSalesHiddenColumnsTx(tx, scope.tenantId, scope.coCode))],
+        // SAL-105: the stone grid's own setup (:8038-8053).
+        hiddenStoneColumns: [
+          ...(await readSalesHiddenColumnsTx(tx, scope.tenantId, scope.coCode, 'TAG_IDTL')),
+        ],
         // B265: CO_SET.SL_ROW_CHANGE 'Y' (TR_SALE.cs:12716-12733): a tag on the last row opens a new row, not walked.
         rowChange: await readRowChangeTx(tx, scope),
         // The UpiType help and check (TR_SALE.cs:6965-6993): the types used before.

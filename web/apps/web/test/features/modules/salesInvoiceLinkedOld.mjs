@@ -327,7 +327,7 @@ export function salesInvoiceLinkedOldCases(h) {
           await purchaseCell(page, 9).fill('5500');
           await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
           assert.equal(await rowAmount(page), 9900);
-          const edited = await h.save(page, 'Update Invoice');
+          const edited = await h.save(page, 'Save');
           assert.equal(edited.status(), 200, await edited.text());
           const afterEdit = {
             sale: await sale(ctx, vchNo),
@@ -359,7 +359,7 @@ export function salesInvoiceLinkedOldCases(h) {
             .locator('input')
             .first()
             .fill('synthetic remark');
-          const remarkOnly = await h.save(page, 'Update Invoice');
+          const remarkOnly = await h.save(page, 'Save');
           assert.equal(remarkOnly.status(), 200, await remarkOnly.text());
           assert.equal(
             'linkedOldPurchase' in remarkOnly.request().postDataJSON(),
@@ -375,7 +375,7 @@ export function salesInvoiceLinkedOldCases(h) {
           await h.loadVoucher(page, vchNo);
           await page.getByRole('button', { name: 'Remove Old Gold purchase', exact: true }).click();
           assert.equal(await rowAmount(page), 0);
-          const removed = await h.save(page, 'Update Invoice');
+          const removed = await h.save(page, 'Save');
           assert.equal(removed.status(), 200, await removed.text());
           assert.deepEqual(removed.request().postDataJSON().linkedOldPurchase, {});
           const afterRemove = {

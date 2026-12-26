@@ -65,12 +65,12 @@ export interface SaleAddressLines {
   mobile: string;
 }
 
-const FIELDS: Array<[keyof SaleAddressLines, string]> = [
-  ['address1', 'Address 1'],
-  ['address2', 'Address 2'],
-  ['address3', 'Address 3'],
-  ['city', 'City'],
-  ['mobile', 'Mobile'],
+const FIELDS: Array<[keyof SaleAddressLines, string, number]> = [
+  ['address1', 'Address 1', 50],
+  ['address2', 'Address 2', 50],
+  ['address3', 'Address 3', 50],
+  ['city', 'City', 20],
+  ['mobile', 'Mobile', 12],
 ];
 
 export function SaleAddressPanel({
@@ -93,7 +93,7 @@ export function SaleAddressPanel({
   return (
     <div className="panel" data-testid="sales-address-panel" aria-label="Customer address">
       <div className="row">
-        {FIELDS.map(([key, label], i) => (
+        {FIELDS.map(([key, label, maxLength], i) => (
           <div className="field" key={key}>
             <label htmlFor={`sales-address-${key}`}>{label}</label>
             <input
@@ -102,6 +102,7 @@ export function SaleAddressPanel({
                 refs.current[i] = el;
               }}
               value={value[key]}
+              maxLength={maxLength}
               onChange={(e) => onChange(key, e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter') return;

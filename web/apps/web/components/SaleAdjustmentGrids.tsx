@@ -11,6 +11,7 @@ import {
   type CreditNoteRow,
   type OrderRow,
 } from '../lib/saleResidual';
+import { openSaleReturnOf } from '../lib/saleReturnParty';
 import { LookupPicker } from './LookupPicker';
 import { OrderCancelOrderHelp, type PendingOrder } from './OrderCancelOrderHelp';
 
@@ -26,7 +27,7 @@ export function SaleCreditNoteGrid({
 }: {
   rows: CreditNoteRow[];
   /** The bill whose party's open sales returns the help lists (:6529-6559). */
-  notes: { acCode: string; coBook: string; vchNo: string };
+  notes: { acCode: string; acName: string; coBook: string; vchNo: string };
   onChange: (rows: CreditNoteRow[]) => void;
   onLeave?: () => void;
 }) {
@@ -48,12 +49,12 @@ export function SaleCreditNoteGrid({
         ref={grid.root}
         onKeyDownCapture={(event) => {
           // SAL-150, TR_SALE.cs:6469-6506: F1 on the number opens a Sales Return beside the bill, whose credit note the
-          // number then takes. Its party and its bill are picked there.
+          // number then takes. The party goes with it (:6493-6494).
           const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-row-cell]');
           if (event.key === 'F1' && cell?.dataset.rowCell?.endsWith('-1')) {
             event.preventDefault();
             event.stopPropagation();
-            window.open('/txn/sale-return', '_blank');
+            openSaleReturnOf(notes);
             return;
           }
           grid.onKeyDownCapture(event, { rowCount: rows.length, columns: [1, 2], onEnter });

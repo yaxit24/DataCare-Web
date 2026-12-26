@@ -77,10 +77,11 @@ export function salesInvoiceLiteMrpCases(h) {
             () => document.querySelector('input[aria-label="LbrAmt line 1"]')?.value === '25000',
           );
           const cell = (label) => page.getByLabel(`${label} line 1`, { exact: true }).inputValue();
+          // SAL-019: Lbr% is hidden (:8963-8979); LBR_PRC 0 is read from the saved line below.
+          assert.equal(await page.getByLabel('Lbr% line 1', { exact: true }).count(), 0);
           const cells = {
             rate: await cell('Rate'),
             making: await cell('Making/g'),
-            lbrPct: await cell('Lbr%'),
             othAmt: await cell('Oth Amt'),
             lbrAmt: await cell('LbrAmt'),
             tot: await cell('Tot Amt'),
@@ -89,7 +90,6 @@ export function salesInvoiceLiteMrpCases(h) {
           assert.deepEqual(cells, {
             rate: '',
             making: '',
-            lbrPct: '',
             othAmt: '',
             lbrAmt: '25000',
             tot: '25000',
@@ -152,7 +152,7 @@ export function salesInvoiceLiteMrpCases(h) {
       'b157.lite-walk-blanks-hidden-cells',
       'T02',
       'mutation',
-      'B157 / issue #480 D2, TR_SALE.cs:9214-9240 (NextDm :9143), :10753-10760: on the Lite setup a tag with Touch 91.6, West% 2, Ght% 1, GhtWt 0.05, Bag 0.2 and Style shows Touch% blank and leaves those cells out of the row fields; the save writes them 0 / blank, TBL_CODE 001 kept, ITM_FINE = NetWt 10, ITM_AMT 10 x 6000 = 60000, NET 60000, tax 1800',
+      'B157 / issue #480 D2, TR_SALE.cs:9214-9240 (NextDm :9143), :10753-10760: on the Lite setup a tag with Touch 91.6, West% 2, Ght% 1, GhtWt 0.05, Bag 0.2 and Style shows no Touch% cell and leaves those cells out of the row fields; the save writes them 0 / blank, TBL_CODE 001 kept, ITM_FINE = NetWt 10, ITM_AMT 10 x 6000 = 60000, NET 60000, tax 1800',
       async (ctx) => {
         // The installer's hidden SALES cells the walk crosses (fixtures/desktop-template/COL_MAST.json, company 01).
         for (const name of [
@@ -210,7 +210,8 @@ export function salesInvoiceLiteMrpCases(h) {
           await page.waitForFunction(
             () => document.querySelector('input[aria-label="Net Wt line 1"]')?.value === '10',
           );
-          assert.equal(await cell('Touch%').inputValue(), '');
+          // SAL-018, SAL-019 (:8963-8979): the hidden Touch% and Lbr% cells are not on the grid; the save shows them at 0.
+          for (const gone of ['Touch%', 'Lbr%']) assert.equal(await cell(gone).count(), 0);
           await cell('Rate').fill('6000');
           await cell('Rate').press('Tab');
           await page.waitForFunction(
@@ -326,11 +327,11 @@ export function salesInvoiceLiteMrpCases(h) {
               row,
             );
           const tagLabel = async (row) => h.cell(page, row, 1).getAttribute('aria-label');
-          const touch = (row) => page.getByLabel(`Touch% line ${row}`, { exact: true });
           await pickTag(page, 0, first);
           await h.cell(page, 1, 1).waitFor();
           await focused(await tagLabel(1));
-          assert.equal(await touch(1).inputValue(), '91.6');
+          // SAL-018: the kept Touch 91.6 is hidden (:8963-8979); the saved line below carries it.
+          assert.equal(await page.getByLabel('Touch% line 1', { exact: true }).count(), 0);
           await pickTag(page, 1, second);
           await h.cell(page, 2, 1).waitFor();
           await focused(await tagLabel(2));
@@ -343,9 +344,6 @@ export function salesInvoiceLiteMrpCases(h) {
           );
           // Row 1 is no longer the last row: a tag picked again there is walked, and no row is added.
           await pickTag(page, 0, again);
-          await page.waitForFunction(
-            () => document.querySelector('input[aria-label="Touch% line 1"]')?.value === '',
-          );
           assert.equal(await h.cell(page, 4, 1).count(), 0);
           for (const row of [1, 2]) {
             await page.getByLabel(`Rate line ${row}`, { exact: true }).fill('6000');

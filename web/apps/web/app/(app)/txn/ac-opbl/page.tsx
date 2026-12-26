@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { del, get, postCommand, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
-import { PartyBalance } from '../../../../components/PartyBalance';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { fetchCanDelete, useFormRights } from '../../../../lib/formRights';
 import type { GridColumnSetup } from '../../../../lib/gridColumnSetup';
@@ -332,7 +331,6 @@ export default function PartyOpeningPage() {
             />
           </div>
         </div>
-        {acCode && <PartyBalance key={acCode} acCode={acCode} />}
       </section>
       <BillGrid
         bills={bills}

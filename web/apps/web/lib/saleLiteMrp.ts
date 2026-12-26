@@ -130,6 +130,8 @@ export function walkSaleLiteHiddenCells<
 /** What the tag pick needs of the company (GET /sales/entry-helps). */
 export interface SaleRowWalk {
   hidden: ReadonlySet<string>;
+  /** SAL-105: the stone grid's hidden columns (COL_MAST 'TAG_IDTL'); undefined until they are read. */
+  hiddenStones?: ReadonlySet<string>;
   edition: string | null;
   /** CO_SET.SL_ROW_CHANGE is 'Y'. */
   rowChange: boolean;
@@ -140,6 +142,7 @@ export interface SaleRowWalk {
 /** The same as the answer carries it. */
 export interface SaleRowSetup {
   hiddenColumns?: string[];
+  hiddenStoneColumns?: string[];
   edition?: string | null;
   rowChange?: boolean;
   upiTypes?: string[];
@@ -147,6 +150,7 @@ export interface SaleRowSetup {
 
 export const saleRowWalk = (setup: SaleRowSetup): SaleRowWalk => ({
   hidden: hiddenColumnSet(setup.hiddenColumns ?? []),
+  hiddenStones: setup.hiddenStoneColumns && hiddenColumnSet(setup.hiddenStoneColumns),
   edition: setup.edition ?? null,
   rowChange: setup.rowChange === true,
   upiTypes: setup.upiTypes ?? [],

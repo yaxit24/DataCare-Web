@@ -138,7 +138,10 @@ export function salesInvoiceWpT3fCases(h) {
         await step(); // Con% -> P/W
         await step(); // P/W -> Rate
         await step(); // Rate -> ItAmt
-        await step(); // ItAmt -> NetAmt
+        // SAL-105, TR_SALE.cs:8020-8025, :8038-8053: this company hides no TAG_IDTL column, so Enter walks these two too.
+        await step(); // ItAmt -> LbrRate
+        await step(); // LbrRate -> LbrAmt
+        await step(); // LbrAmt -> NetAmt
         await step(); // NetAmt -> next stone row
         await step(); // blank ItCode -> Net Wt
         const cells = {
@@ -164,6 +167,8 @@ export function salesInvoiceWpT3fCases(h) {
           'Stone P/W 1',
           'Stone Rate 1',
           'Stone ItAmt 1',
+          'Stone LbrRate 1',
+          'Stone LbrAmt 1',
           'Stone NetAmt 1',
           'Stone ItCode 2',
           'Net Wt line 1',
