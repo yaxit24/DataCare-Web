@@ -57,22 +57,11 @@ describe('authenticate', () => {
     }
   });
 
-  it('refuses a wrong plaintext legacy password', async () => {
+  it('refuses a login whose stored password is plain text, even with that text', async () => {
     const d = deps({ CO_CODE: '01', LOGIN_NAME: 'old', LOGIN_PWD: 'legacy' });
     await expect(
-      authenticate(d, { tenantId: 't1', coCode: '01', loginName: 'old', password: 'legacY' }),
+      authenticate(d, { tenantId: 't1', coCode: '01', loginName: 'old', password: 'legacy' }),
     ).rejects.toBeInstanceOf(AuthError);
-  });
-
-  it('flags forcedReset for plaintext legacy login', async () => {
-    const d = deps({ CO_CODE: '01', LOGIN_NAME: 'old', LOGIN_PWD: 'legacy' });
-    const s = await authenticate(d, {
-      tenantId: 't1',
-      coCode: '01',
-      loginName: 'old',
-      password: 'legacy',
-    });
-    expect(s.forcedReset).toBe(true);
   });
 
   it('rightsOf: admin category grants all rights', () => {

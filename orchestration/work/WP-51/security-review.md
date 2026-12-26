@@ -417,7 +417,7 @@ Back-off starts after 5 failures, at 30 s doubling to a 15 min cap (`sessionCont
 - One generic error message for every failure.
 - Per-account exponential back-off (`sessionContextLogin.ts:21-50, 115`).
 - Duplicate credential rows are refused (`:106`).
-- Legacy plaintext passwords are upgraded to Argon2id with a forced reset (`:130, :166+`).
+- A stored plain-text password matches nothing since 27 Dec 2026 (it was upgraded at the first login before).
 - The password policy follows NIST 800-63B (8-128 characters, common-password list, refuses passwords built from the login name or company code) (`password.ts:51-91`).
 - `Cache-Control: no-store` is set on auth, context and `/me` responses.
 
