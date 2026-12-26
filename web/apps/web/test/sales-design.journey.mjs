@@ -207,7 +207,7 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
     checks.push(
       'Search distinguishes duplicate design numbers by album and cancellation remains lossless',
     );
-    await page.getByLabel('Gross weight item 1', { exact: true }).fill('invalid weight');
+    await page.getByLabel('Gross weight item 1', { exact: true }).fill('bad weight');
     await open();
     await dialog()
       .getByRole('button', { name: 'Preview SAME-F1 from F1 ALBUM A, serial 17', exact: true })
@@ -219,7 +219,7 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
     await use('A', 17).click();
     await focusDesign();
     await value('Design item 1', 'SAME-F1');
-    await value('Gross weight item 1', 'invalid weight');
+    await value('Gross weight item 1', 'bad weight');
     await value('Net weight item 1', '9');
     await value('Touch item 1', '91.63');
     await value('Labour rate item 1', '10');
