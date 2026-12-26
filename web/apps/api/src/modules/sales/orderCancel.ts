@@ -3,6 +3,7 @@ import { withTxBudget } from '../shared/txBudget.js';
 import {
   resolveBookSlotAccountTx,
   PostingAccountValidationError,
+  slotlessBookAccountTx,
 } from '../shared/postingAccounts.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import {
@@ -528,33 +529,13 @@ const orderKeyOf = (o: { ordYear: string; ordBook: string; ordNo: string }): str
 export const DESKTOP_CASH_AC = '00001';
 const DESKTOP_KASAR_AC = '00042';
 
-/**
- * One of the desktop's fixed accounts, for a cancel book without any BOOK_DETL row: the desktop's own ORDER CANCEL book
- * (081) has none, because Order_Adj_Ledr never reads one (B289). Blank when the book has slots, or the company has no
- * such account.
- */
-async function desktopAccountTx(tx: any, scope: VoucherScope, account: string): Promise<string> {
-  const rows: unknown[] = await tx.$queryRawUnsafe(
-    `SELECT 1 FROM "AC_MAST" a WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."AC_CODE"::text=$5
-        AND NOT EXISTS (SELECT 1 FROM "BOOK_DETL" b
-              WHERE b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."LC_CODE"=$3 AND b."CO_BOOK"=$4)
-      LIMIT 1`,
-    scope.tenantId,
-    scope.coCode,
-    scope.lcCode,
-    scope.coBook,
-    account,
-  );
-  return rows.length ? account : '';
-}
-
 /** Slot 1 of the cancel book is the cash account; its own Rojmel row is left out (Ac_Rojmel.cs, PAID_AC <> '00001'). */
 export async function cashAccountTx(tx: any, scope: VoucherScope): Promise<string> {
   try {
     return await resolveBookSlotAccountTx(tx, scope, 'cash-settlement', 1);
   } catch (error) {
     if (error instanceof PostingAccountValidationError)
-      return desktopAccountTx(tx, scope, DESKTOP_CASH_AC);
+      return slotlessBookAccountTx(tx, scope, DESKTOP_CASH_AC);
     throw error;
   }
 }
@@ -566,7 +547,7 @@ export async function cancelKasarAccountTx(
   kasar: number,
 ): Promise<string> {
   return (
-    (await desktopAccountTx(tx, scope, DESKTOP_KASAR_AC)) ||
+    (await slotlessBookAccountTx(tx, scope, DESKTOP_KASAR_AC)) ||
     kasarAccountTx(tx, scope, undefined, '', kasar)
   );
 }
