@@ -155,17 +155,22 @@ export function purchaseTagOrderCases(C, s) {
               width: 64,
               height: 48,
             });
-            picture.getContext('2d').fillRect(0, 0, 64, 48);
+            // A canvas stream gives a frame only when something is drawn.
+            setInterval(() => picture.getContext('2d').fillRect(0, 0, 64, 48), 50);
             navigator.mediaDevices.getUserMedia = async () => picture.captureStream(5);
           });
           const panel = page.getByTestId('purchase-image');
           await tag('Image').fill('N');
           await tag('Image').press('Enter');
           await page.waitForTimeout(300);
-          assert.equal(await panel.getByText('camera: live').count(), 0);
+          const camera = page.getByTestId('purchase-image-camera-status');
+          const status = async () => (await camera.innerText()).trim();
+          assert.equal(await status(), 'camera: idle');
           await tag('Image').fill('Y');
           await tag('Image').press('Enter');
-          await panel.getByText('camera: live').waitFor();
+          for (let i = 0; i < 100 && (await status()) !== 'camera: live'; i++)
+            await page.waitForTimeout(100);
+          assert.equal(await status(), 'camera: live');
           await panel.getByRole('button', { name: 'Stop camera', exact: true }).click();
           return {
             observation: `voucher ${vchNo}: order 90012 row 3 on the tag, HuId weights 6 and 4, the order tagged and received`,

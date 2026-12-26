@@ -97,8 +97,8 @@ export function EntityImagePanel({
   const startCamera = camera.start;
   const imageState = payload?.image.state;
   useEffect(() => {
-    // The row's own photograph is read first; a record that has one keeps the camera closed.
-    if (cameraAsked.current === cameraRequest || !canUpdate) return;
+    // The row's own photograph is read first (the request waits for it); a record that has one keeps the camera closed.
+    if (cameraAsked.current === cameraRequest || !canUpdate || !imageState) return;
     cameraAsked.current = cameraRequest;
     if (imageState !== 'absent') return;
     cameraLease.current = session.lease();

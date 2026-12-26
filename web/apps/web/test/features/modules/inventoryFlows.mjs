@@ -341,10 +341,11 @@ async function openTagPurchase(page) {
   for (let i = 0; i < 50 && (await saveButton.isDisabled()); i++) await page.waitForTimeout(100);
 }
 /**
- * A purchase of tags: each line is { tag, huid, pcs, gross, net, touch, rate }; its tag number and HuId go into the tag
- * grid and become the BAR_DETL tag and its HM_ID. B243: this is the plain Purchase screen (TR_PURC, PURC_WITH_HMTAX N), whose row
+ * A purchase of tags: each line is { huid, pcs, gross, net, touch, rate }; its HuId goes into the tag grid, which
+ * numbers the tag, and they become the BAR_DETL tag and its HM_ID. B243: this is the plain Purchase screen (TR_PURC, PURC_WITH_HMTAX N), whose row
  * carries the tag (TR_PURC.cs:9302-9304) and HuId (:8741); the hallmark layout (TR_PURC_HM) on a PURCHASE book has no
- * TagNo (width 0, TR_PURC_HM.cs:4789) and writes no TAG_NO (:8023-8028). Returns the voucher number.
+ * TagNo (width 0, TR_PURC_HM.cs:4789) and writes no TAG_NO (:8023-8028). Returns the voucher number
+ * and the tag numbers.
  */
 export async function hallmarkPurchase(ctx, page, lines, { party = PARTIES.local.code } = {}) {
   return withPurchaseHmTax(ctx, 'N', async () => {
@@ -371,14 +372,15 @@ export async function hallmarkPurchase(ctx, page, lines, { party = PARTIES.local
       ])
         if (value !== undefined) await cell(n).fill(value);
     }
+    const tags = [];
     for (const [i, line] of lines.entries())
-      await tagPurchaseLine(page, i, { ...line, item: line.item ?? ITEMS.gold.code });
+      tags.push(await tagPurchaseLine(page, i, { ...line, item: line.item ?? ITEMS.gold.code }));
     const [response] = await Promise.all([
       page.waitForResponse((r) => isApi(r, 'POST', (p) => /^\/api\/purchases?$/.test(p))),
       page.getByRole('button', { name: 'Save', exact: true }).click(),
     ]);
     assert.equal(response.status(), 201, await response.text());
-    return pad((await response.json()).vchNo);
+    return { vchNo: pad((await response.json()).vchNo), tags };
   });
 }
 export async function deletePurchase(ctx, page, vchNo) {

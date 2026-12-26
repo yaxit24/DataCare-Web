@@ -1,4 +1,4 @@
-import { tagPurchaseLine } from './purchaseLineTag.mjs';
+import { tagPurchaseLine, withTagProduct } from './purchaseLineTag.mjs';
 import { checkVoucherHelp, pickVoucher } from './voucherHelpShared.mjs';
 import { salesScreen } from './salesInvoice.mjs';
 import assert from 'node:assert/strict';
@@ -2813,7 +2813,7 @@ export const purchaseInvoice = {
       'wp-t1.tag-cell-and-bar-data',
       'T04',
       'mutation',
-      "B39 + B06: the Tag cell takes a typed number and offers no list of existing tags (TR_PURC.cs:9302-9304, the tag is created by the purchase); the save writes the tag and its BAR_DATA header (:13297-13329), the tag with its item's rate type (:10208, :13010)",
+      "B39 + B06 + PUR-093: the tag grid numbers the tag, the number is not typed and no list of existing tags opens (TR_PURC.cs:8885-8898, :9302-9304); the save writes the tag and its BAR_DATA header (:13297-13329), the tag with its item's rate type (:10208, :13010)",
       async (ctx) => {
         const { page } = await ctx.session();
         // Ten gram: the tag must not say P, per piece, to the form that sells it.
@@ -2829,18 +2829,25 @@ export const purchaseInvoice = {
           LINE_G.item,
         );
         await itemRateType('1');
-        await openPurchase(page);
-        await pickSupplier(page, PARTIES.local.code);
-        const tagNo = `WT1${String(Date.now()).slice(-5)}`;
-        await fillLine(page, 0, LINE_G);
-        await tagPurchaseLine(page, 0, { ...LINE_G, tag: 'RNG' });
-        await page.waitForTimeout(600);
-        const box = page.getByLabel('Tag TagNo row 1', { exact: true });
-        const offered = await page.locator('[data-lookup-open]').count();
-        assert.equal(offered, 0, 'the tag cell lists no existing tags');
-        await box.fill(tagNo);
-        assert.equal(await cell(page, 0, 1).inputValue(), LINE_G.item, 'the line item is kept');
-        const response = await save(page).finally(() => itemRateType(own.rt));
+        let tagNo;
+        let offered;
+        let response;
+        try {
+          await openPurchase(page);
+          await pickSupplier(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_G);
+          tagNo = await withTagProduct(ctx, LINE_G.item, () => tagPurchaseLine(page, 0, LINE_G));
+          const box = page.getByLabel('Tag TagNo row 1', { exact: true });
+          assert.equal(await box.evaluate((el) => el.readOnly), true, 'the number is not typed');
+          await box.press('Enter');
+          await page.waitForTimeout(600);
+          offered = await page.locator('[data-lookup-open]').count();
+          assert.equal(offered, 0, 'the tag cell lists no existing tags');
+          assert.equal(await cell(page, 0, 1).inputValue(), LINE_G.item, 'the line item is kept');
+          response = await save(page);
+        } finally {
+          await itemRateType(own.rt);
+        }
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
         const bar = await ctx.rows(

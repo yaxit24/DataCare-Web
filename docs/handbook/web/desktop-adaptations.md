@@ -714,7 +714,7 @@ double-clicked (`:4663-4666`), stays out of the web.
   also when the voucher was read back (`DISPLAY_DATA` ends with `Rows -= 1`, `:2782-2826`), so a change of party on a saved
   cheque names its new payee. The pick on another row leaves that row's payee alone, as the desktop does.
 - **After every save (B118, U116).** `CLEAR_DATA` runs after every successful save, a new voucher or an edit (`TR_CASH.cs:
-  3092-3103`): every box blank (`:2609-2619`), the voucher date back to the system date (`:2623`), Employee blank or, with
+3092-3103`): every box blank (`:2609-2619`), the voucher date back to the system date (`:2623`), Employee blank or, with
   Employee as User = Y, the user's own (`:2669-2673`), no voucher open, and the next number in Voucher No with the cursor in
   it (`:2674-2683`, `:2738`). The web does the same after Save, an edit, New and Delete. Voucher No is read-only until a
   double click and again once a voucher is shown (`:2837`, `:3428-3430`); Enter on the number moves to the date
@@ -753,7 +753,7 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **BAR_DATA.RE_TRFR (B06).** TR_PURC writes RE_TRFR on the tags' BAR_DATA header (TR_PURC.cs:13317-13324); the web
   table has no such column, so the flag is not stored. DATA_TRFR 'N' is.
 - **Tags of a purchase (B39, PUR-082).** Tags are given in the tag grid only, as on the desktop (TR_PURC.cs:8895-8898,
-  NewTagNo :9302); its TagNo is a plain box, with no list of existing tags. A bill the web saved earlier with a tag on its
+  NewTagNo :9302); its TagNo is filled by the program and cannot be typed, and no list of existing tags opens. A bill the web saved earlier with a tag on its
   item line keeps that tag and shows it, read-only, beside the item's name.
 - **OLD ITEM SALES with no value (G03).** TR_PURC asks "You Want Save Whout Party fine Value or item Amount Value"
   (TR_PURC.cs:12891); the API refuses with that text unless the request carries `confirmNoPartyFine`, which a screen
