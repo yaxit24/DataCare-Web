@@ -903,12 +903,13 @@ export const usersRights = {
       },
     ),
     C(
-      'history.desktop-plaintext-forced-reset',
+      'history.moved-over-login-reset',
       'T15',
       'mutation',
-      'D34: a desktop-era login keeps its plain-text LOGIN_PWD (:1981) until it signs in; the web then stores a hash, forces a password change, and the change follows D34',
+      'D34: the desktop stores LOGIN_PWD as plain text (:1981); the web signs nobody in with one. An administrator resets the password, the first sign-in forces a change, and the change follows D34',
       async (ctx) =>
         withUsers(ctx, ['QT15OLD'], async () => {
+          const temporary = 'kuch-naya-41';
           await ctx.owner.$executeRawUnsafe(
             `INSERT INTO "LOGIN_MAST"(tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","PASSWORD_RESET_REQUIRED")
              VALUES ($1,'01','QT15OLD','12345','U','N')`,
@@ -920,16 +921,47 @@ export const usersRights = {
           });
           try {
             const page = await context.newPage();
-            await page.goto('/login');
-            await page.getByLabel('User', { exact: true }).fill('QT15OLD');
-            await page.getByLabel('Password', { exact: true }).fill('12345');
-            await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+            const signIn = async (password) => {
+              await page.goto('/login');
+              await box(page, 'User').fill('QT15OLD');
+              await box(page, 'Password').fill(password);
+              const [answer] = await Promise.all([
+                page.waitForResponse((r) => isApi(r, 'POST', '/auth/login')),
+                page.getByRole('button', { name: 'Sign In', exact: true }).click(),
+              ]);
+              if (answer.status() !== 429) return answer.status();
+              // The server limits sign-ins and says when to try again.
+              await page.waitForTimeout((Number(answer.headers()['retry-after'] ?? 60) + 1) * 1000);
+              return signIn(password);
+            };
+            assert.equal(await signIn('12345'), 401);
+            assert.equal((await loginRow(ctx, 'QT15OLD')).pwd, '12345'); // nothing is upgraded
+
+            const admin = await ctx.session();
+            await openUsers(admin.page);
+            await admin.page
+              .getByRole('row', { name: /QT15OLD/ })
+              .getByRole('button', { name: 'Reset password', exact: true })
+              .click();
+            await box(admin.page, 'Temporary password for QT15OLD').fill(temporary);
+            const [reset] = await Promise.all([
+              admin.page.waitForResponse((r) =>
+                isApi(r, 'POST', '/admin/users/QT15OLD/password-reset'),
+              ),
+              admin.page
+                .getByRole('button', { name: 'Reset and revoke sessions', exact: true })
+                .click(),
+            ]);
+            assert.equal(reset.status(), 200, await reset.text());
+            assert.equal(await signIn('12345'), 401);
+
+            assert.equal(await signIn(temporary), 200);
             await page.waitForURL('**/password-change', { timeout: 20_000 });
             const migrated = await loginRow(ctx, 'QT15OLD');
             assert.match(migrated.pwd, /^\$argon2id\$/);
             assert.equal(migrated.reset, 'Y');
             const fields = page.locator('input[type=password]');
-            await fields.nth(0).fill('12345');
+            await fields.nth(0).fill(temporary);
             await fields.nth(1).fill('qt15old99');
             await fields.nth(2).fill('qt15old99');
             await page.getByRole('button', { name: /change/i }).click();
@@ -942,7 +974,7 @@ export const usersRights = {
             assert.equal(changed.reset, 'N');
             return {
               observation:
-                'plain-text login signed in, was hashed and sent to Change Password; a name-based password was refused (D34), a good one accepted',
+                'plain-text login refused and left alone; reset by the administrator it signed in and was sent to Change Password; a name-based password was refused (D34), a good one accepted',
               expected: { hashed: true, forcedChange: true, d34Refusal: 'login-name' },
               database: { resetAfterLogin: migrated.reset, resetAfterChange: changed.reset },
               downstream: { landedOn: '/select' },
