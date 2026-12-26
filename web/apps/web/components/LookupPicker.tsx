@@ -618,7 +618,9 @@ export function LookupPicker({
               explicit: explicit.current,
               typed: String(value ?? ''),
             });
-            pick(row ?? rows[hi]);
+            // P1-07: neither the typed code nor a chosen row: the help, never the first row that contains the text.
+            if (row) pick(row);
+            else void openHelp();
           }
         }}
         style={{ width: '100%' }}

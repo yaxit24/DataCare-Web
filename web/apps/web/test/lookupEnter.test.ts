@@ -153,10 +153,8 @@ describe('rowForEnter', () => {
       code: 'RNG',
     });
   });
-  it('takes the highlighted first row when no row has the typed code', () => {
-    expect(rowForEnter({ rows, highlighted: 0, explicit: false, typed: 'RN' })).toEqual({
-      code: 'ARNG',
-    });
+  it('takes nothing when no row has the typed code and none was chosen: the box opens its help (P1-07)', () => {
+    expect(rowForEnter({ rows, highlighted: 0, explicit: false, typed: 'RN' })).toBeUndefined();
   });
   it('takes the row the operator moved to: with the arrows, or with the pointer', () => {
     expect(rowForEnter({ rows, highlighted: 1, explicit: true, typed: 'RNG' })).toEqual({

@@ -171,6 +171,13 @@ export default function DailyRatePage() {
       return;
     }
     skipLoad.current = null;
+    if (!date) {
+      // P1-04: a date still being typed is no day to read. An answer on its way is dropped, no grid stands under no date.
+      shown.current = '';
+      setLoading(false);
+      setRows([]);
+      return;
+    }
     void load(date);
   }, [date, load]);
 

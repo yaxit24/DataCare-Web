@@ -1541,6 +1541,9 @@ export const groupMaster = {
             .locator('xpath=..')
             .getByText('GMSAS', { exact: true })
             .waitFor();
+          // Down and up: the operator chooses the first row (B273: Enter alone takes only an exact code).
+          await page.keyboard.press('ArrowDown');
+          await page.keyboard.press('ArrowUp');
           await step('', 'Purchase Ac');
           assert.equal(await label(page, 'Sales Ac').inputValue(), 'GMSAS');
           await page.keyboard.type('GMPUS');

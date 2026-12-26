@@ -8,7 +8,7 @@
  * supplier `SUPL` became `BANK`. A list fetched for different text is never picked from.
  */
 export type LookupEnterAction =
-  /** The open list belongs to the typed text: pick the highlighted row (arrow keys move it). */
+  /** The open list belongs to the typed text: pick from it (rowForEnter), the exact code or the row moved to. */
   | 'pick-highlighted'
   /** The list is for older text, or not there yet: look the typed code up exactly before picking anything. */
   | 'resolve-typed'
@@ -124,6 +124,10 @@ export function severalCodeRows<T extends { code: unknown }>(
  * matches, so while the operator has not moved in the list an exactly typed code wins over a row that merely contains the
  * text and sorts before it (typing RNG with items BRNG and RNG). A row the operator moved to, with the arrows
  * (`explicit`) or by pointing at it (`highlighted` past the first), is the one picked.
+ *
+ * P1-07: no such row and nothing chosen: nothing is picked (undefined) and the box opens its help, as the desktop does
+ * for a code it does not find (MS_ITEM.cs:3407-3420). The first row that merely contains the text (GOLD ORN -> 916) was
+ * taken without a word before.
  */
 export function rowForEnter<T extends { code: unknown }>(state: {
   rows: readonly T[];
@@ -133,7 +137,7 @@ export function rowForEnter<T extends { code: unknown }>(state: {
 }): T | undefined {
   const { rows, highlighted, explicit, typed } = state;
   if (explicit || highlighted > 0) return rows[highlighted];
-  return exactCodeRow(rows, typed) ?? rows[highlighted];
+  return exactCodeRow(rows, typed);
 }
 
 /** A search answer that arrives after the operator typed more must not replace the list for the current text. */

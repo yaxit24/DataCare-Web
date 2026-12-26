@@ -600,6 +600,9 @@ export const taxMaster = {
           );
           const gridHelp = (await help.allInnerTexts()).map((t) => t.trim());
           assert.deepEqual(gridHelp, ['TXOTH']);
+          // Down and up: the operator chooses the first row (B273: Enter alone takes only an exact code).
+          await gridBox.press('ArrowDown');
+          await gridBox.press('ArrowUp');
           await gridBox.press('Enter');
           await page.waitForFunction(
             () => document.activeElement?.getAttribute('aria-label') === 'Tax % row 1',
