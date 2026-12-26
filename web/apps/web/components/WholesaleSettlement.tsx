@@ -12,7 +12,6 @@ import {
 } from '../lib/wholesaleVoucher';
 import {
   commitSettleField,
-  enterRate,
   formattedSettleText,
   setSettleField,
   type SettleField,
@@ -80,16 +79,6 @@ export function WholesaleSettlement({
   /** The box being typed in: emptied, it stays empty until it is left. */
   const [typing, setTyping] = useState<SettleField | null>(null);
 
-  const shown = (figure: number | undefined, format: (x: number) => string) =>
-    figure ? format(figure) : '';
-  /** The amounts and fines worked out from the rate, as their boxes show them. */
-  const workedOut = {
-    settleDrAmt: shown(settlement.drAmt, money),
-    settleCrAmt: shown(settlement.crAmt, money),
-    settleDrFine: shown(settlement.drFine, weight),
-    settleCrFine: shown(settlement.crFine, weight),
-  };
-
   const focusCell = (label: string) => {
     const cell = document.querySelector<HTMLInputElement>(
       `table[aria-label="Settlement"] input[aria-label="${label}"]`,
@@ -128,12 +117,7 @@ export function WholesaleSettlement({
             setTyping(null);
             // Enter on a worked-out figure makes it the operator's (:15853-15983, :16038).
             const text = formattedSettleText(field, event.currentTarget.value);
-            if (text !== h[field])
-              setVoucher((v) =>
-                field === 'fineRate'
-                  ? enterRate(v, text, workedOut)
-                  : setSettleField(v, field, text),
-              );
+            if (text !== h[field]) setVoucher((v) => setSettleField(v, field, text));
             if (field === 'fineRate')
               focusCell(
                 cellName(band.paymentNet !== 0 ? 'paymentTender' : 'receivedTender', 'cheque'),

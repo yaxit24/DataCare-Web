@@ -551,6 +551,49 @@ export const cellCases = ({
       },
     ),
     C(
+      'edit.changed-fine-after-the-rate',
+      'T09',
+      'mutation',
+      'U326: after Enter on the rate a changed fine works the amount out again (TR_WH_SALE.cs:15963-15980), on the screen and in the saved row, for both pairs',
+      async (ctx) => {
+        const saved = [];
+        for (const [fine, amount] of [
+          ['Ac Fine Dr', 'Ac Amt Cr'],
+          ['Ac Fine Cr', 'Ac Amt Dr'],
+        ]) {
+          const { page } = await open(ctx);
+          const box = (name) => cell(page, name);
+          await pick(page, 'Party', PARTIES.local.code);
+          await box(fine).fill('2');
+          await box('1gm Rate').fill('6200');
+          await box('1gm Rate').press('Tab');
+          await value(page, amount, '12400.00');
+          await box('1gm Rate').press('Enter');
+          await value(page, '1gm Rate', '6200.00');
+          await value(page, amount, '12400.00');
+          await box(fine).fill('4');
+          await box(fine).press('Enter');
+          await value(page, amount, '24800.00');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const row = await one(
+            ctx,
+            `SELECT "FINE_RATE"::float8 rate,"DR_AMT"::float8+"CR_AMT"::float8 amt,"DR_FINE"::float8+"CR_FINE"::float8 fine
+               FROM "RATE_CUT_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+            await voucherOf(response),
+          );
+          assert.deepEqual([row.rate, row.fine, row.amt], [6200, 4, 24800]);
+          saved.push(row);
+        }
+        return {
+          observation: '4 g at 6200 is saved as 24800 after 2 g was changed, for both pairs',
+          expected: { rate: 6200, fine: 4, amount: 24800 },
+          database: saved,
+          downstream: { amount: 24800 },
+        };
+      },
+    ),
+    C(
       'layout.balance-words',
       'T17',
       'read-only',
