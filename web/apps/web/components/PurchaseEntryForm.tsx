@@ -9,7 +9,8 @@ import {
   purchaseDefaultLabourType,
   purchaseGridTotals,
 } from '@datacare/core';
-import { get } from '../lib/api';
+import { get, post } from '../lib/api';
+import { TOUCH_UPDATE_MESSAGE } from '../lib/wholesaleLinks';
 import { companyFlag, companySetting, useCompanySettingsState } from '../lib/companySettings';
 import {
   applyPurchaseItem,
@@ -48,6 +49,7 @@ export const purchaseExtendedLineFields: Array<[keyof PurchaseLine, string, stri
   ['lotNo', 'Lot No', 'LOTNO'],
   ['itmLot', 'Item Lot', 'ITMLOT'],
   ['bagWt', 'Bag Wt', 'BAGWT'],
+  ['psWt', 'Ps Wt', 'PSWT'],
   ['lossWt', 'Loss Wt', 'LOSSWT'],
   ['ghtPct', 'Ghat %', 'GHT%'],
   ['ghtWt', 'Ghat Wt', 'GHTWT'],
@@ -220,9 +222,11 @@ export function PurchaseLineGrid({
   onRemoveLine,
   vchDate,
   itmType = '',
+  acCode,
   book = '',
   columns = {},
   lotLocked = false,
+  onStones,
 }: {
   lines: PurchaseLine[];
   setLines: Dispatch<SetStateAction<PurchaseLine[]>>;
@@ -237,10 +241,14 @@ export function PurchaseLineGrid({
   vchDate: string;
   /** The metal the book takes (FormItmType): blank or A for all. */
   itmType?: string;
+  /** The bill's party, whose touch F1 keeps. */
+  acCode: string;
   book?: string;
   columns?: PurchaseColumnSetup;
   /** LotNo and ItmLot are read-only on a saved bill (TR_PURC.cs:6870-6884). */
   lotLocked?: boolean;
+  /** Enter in GrWt opens the stones of the row (TR_PURC.cs:6698-6708). */
+  onStones?: (i: number) => void;
 }) {
   const { fineLocked, settingsReady, defaultLType, policy } = pricing;
   const [stock, setStock] = useState<{ code: string; gross: number; net: number } | null>(null);
@@ -299,15 +307,63 @@ export function PurchaseLineGrid({
       setNote('The rate of the day could not be read');
     }
   }
+  /** F1 in LotNo or ItmLot: the next lot of the item's product (TR_PURC.cs:6472-6479). */
+  async function nextLot(i: number, field: 'lotNo' | 'itmLot') {
+    const line = lines[i];
+    if (!line?.itCode.trim() || lotLocked) return;
+    const others = lines
+      .filter((row, j) => j !== i && row[field].trim())
+      .map((row) => ({ itCode: row.itCode.trim(), lot: row[field].trim() }));
+    const query = new URLSearchParams({
+      kind: field === 'lotNo' ? 'lot' : 'item',
+      itCode: line.itCode.trim(),
+      own: line[field].trim(),
+      date: vchDate,
+      others: JSON.stringify(others),
+    });
+    try {
+      const { lotNo } = await get<{ lotNo: string }>(`/purchases/next-lot-no?${query}`);
+      setLine(i, field, lotNo);
+    } catch {
+      setNote('The next lot number could not be read');
+    }
+  }
+  /** F1 on Touch, West % or LRate keeps the cell as the party's default for the item (TR_PURC.cs:6481-6518). */
+  async function keepTouch(i: number, field: 'touch' | 'westPct' | 'making') {
+    const line = lines[i];
+    if (!line) return;
+    try {
+      const { message } = await post<{ message: string }>('/purchases/touch', {
+        acCode: acCode.trim(),
+        itCode: line.itCode.trim(),
+        column: { touch: 'touch', westPct: 'west', making: 'labour' }[field],
+        value: n(line[field]),
+        touch: n(line.touch),
+      });
+      setNote(message);
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : 'The touch was not saved');
+    }
+  }
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     const input = event.target as HTMLElement;
     const row = input.closest('tr');
     const i = row?.parentElement ? Array.from(row.parentElement.children).indexOf(row) : -1;
     const line = lines[i];
-    const field = input.getAttribute('data-cell');
+    const field = input.closest('[data-cell]')?.getAttribute('data-cell');
     if (line && event.key === 'F1' && field === 'rate') {
       event.preventDefault();
       void dayRate(i);
+      return;
+    }
+    if (event.key === 'F1' && (field === 'lotNo' || field === 'itmLot')) {
+      event.preventDefault();
+      void nextLot(i, field);
+      return;
+    }
+    if (event.key === 'F1' && (field === 'touch' || field === 'westPct' || field === 'making')) {
+      event.preventDefault();
+      void keepTouch(i, field);
       return;
     }
     if (line && event.key === 'Enter') {
@@ -327,6 +383,15 @@ export function PurchaseLineGrid({
         return;
       }
       setNote('');
+      if (
+        field === 'grossWt' &&
+        onStones &&
+        !(event.target as HTMLElement).closest('[role="dialog"]')
+      ) {
+        event.preventDefault();
+        onStones(i);
+        return;
+      }
     }
     onGridKey(event);
   }
@@ -341,6 +406,17 @@ export function PurchaseLineGrid({
     <>
       <div className="toolbar" style={{ marginBottom: 6 }}>
         <h2 style={{ margin: 0 }}>Items</h2>
+        {/* On the heading's line, so that a message does not push the form down (U02). */}
+        <span className="muted" style={{ fontSize: 12 }} data-testid="purchase-item-stock">
+          {stock
+            ? `Item Wt ${stock.code}: ${stock.gross.toFixed(3)} gross, ${stock.net.toFixed(3)} net`
+            : 'Item Wt'}
+        </span>
+        {note && (
+          <span className={note === TOUCH_UPDATE_MESSAGE ? 'msg ok' : 'msg err'} role="alert">
+            {note}
+          </span>
+        )}
         <span className="spacer" />
         <GridModeToggle
           full={fullGrid}
@@ -362,7 +438,6 @@ export function PurchaseLineGrid({
           <thead>
             <tr>
               <th>{`Item / ${caption('ITNAME', 'Name')}`}</th>
-              <th>Tag</th>
               {/* B260: WthStk follows ItName in mSG_PR (col 7, NextDm TR_PURC.cs:6104); Counter, Design, LotNo and
                 ItmLot are hidden in Lite. One letter, Y or N (:6886-6890). */}
               <th>{caption('WTHSTK', 'WthStk')}</th>
@@ -433,20 +508,14 @@ export function PurchaseLineGrid({
                         value={l.itDesc}
                         onChange={(e) => setLine(i, 'itDesc', e.target.value)}
                       />
+                      {/* PUR-082: tags are given in the tag grid (TR_PURC.cs:8895-8898). A bill the web saved with a tag on
+                        its line keeps it, and shows it here. */}
+                      {l.tagNo && (
+                        <span className="muted" data-testid={`purchase-line-tag-${i + 1}`}>
+                          Tag {l.tagNo}
+                        </span>
+                      )}
                     </span>
-                  </td>
-                  <td>
-                    {/*
-                    B39: TR_PURC's TagNo cell takes a typed number, or a new one when left blank on a tag row
-                    (NewTagNo, TR_PURC.cs:9302-9304); it has no help over existing tags, since a purchase creates the
-                    tag. A sold or another item's tag is therefore never offered, and nothing overwrites the line.
-                  */}
-                    <input
-                      aria-label={`Tag ${i + 1}`}
-                      style={{ width: 110 }}
-                      value={l.tagNo}
-                      onChange={(e) => setLine(i, 'tagNo', e.target.value)}
-                    />
                   </td>
                   <td>
                     <input
@@ -502,6 +571,7 @@ export function PurchaseLineGrid({
                     row={i}
                     baseColumns={0}
                     setValue={(row, key, value) => setLine(row, key, value)}
+                    cellProps={(_, column) => ({ 'data-cell': extraCells[column]?.[0] })}
                     readOnlyFields={lotLocked ? (['lotNo', 'itmLot'] as const) : undefined}
                   />
                   <td className="num">
@@ -519,7 +589,7 @@ export function PurchaseLineGrid({
           {/* MSG_PR_TOT (TR_PURC.cs:7501-7553). */}
           <tfoot>
             <tr data-testid="purchase-line-totals">
-              <th colSpan={3}>Total</th>
+              <th colSpan={2}>Total</th>
               {has('PCS') && sum(totals.pcs, 0)}
               {has('GRWT') && sum(totals.grossWt, 3)}
               {has('OTHWT') && sum(totals.otherWt, 3)}
@@ -542,18 +612,6 @@ export function PurchaseLineGrid({
             </tr>
           </tfoot>
         </table>
-      </div>
-      <div className="row muted" style={{ gap: 14, fontSize: 12 }}>
-        <span data-testid="purchase-item-stock">
-          {stock
-            ? `Item Wt ${stock.code}: ${stock.gross.toFixed(3)} gross, ${stock.net.toFixed(3)} net`
-            : 'Item Wt'}
-        </span>
-        {note && (
-          <span className="msg err" role="alert">
-            {note}
-          </span>
-        )}
       </div>
     </>
   );

@@ -13,6 +13,7 @@ import SubDetailGrid, { type SubDetailField, type SubDetailRow } from './SubDeta
 /** MSG_PR_IDTL's cells in its Enter order (TR_PURC.cs:5355-5458). */
 const STONE_COLUMNS: readonly SubDetailField[] = [
   'itCode',
+  'itName',
   'dmCode',
   'dmName',
   'dmColor',
@@ -71,6 +72,7 @@ export function PurchaseStoneGrid({
   onTotals,
   parentLabel,
   canRemove,
+  onLeave,
 }: {
   rows: SubDetailRow[];
   onRows: (rows: SubDetailRow[]) => void;
@@ -78,13 +80,26 @@ export function PurchaseStoneGrid({
   parentLabel: string;
   /** False: a saved bill and no delete right, "You Have No Rights.....". */
   canRemove: () => boolean;
+  /** Enter on an empty ItCode: back to the item row, on the cell after GrWt (TR_PURC.cs:5561-5570). */
+  onLeave: () => void;
 }) {
   const settle = (next: SubDetailRow[]) => {
     onRows(next);
     onTotals(stoneGridTotals(next.map(figures)));
   };
   return (
-    <div style={{ display: 'contents' }} data-testid="purchase-line-stones">
+    <div
+      style={{ display: 'contents' }}
+      data-testid="purchase-line-stones"
+      onKeyDownCapture={(event) => {
+        const box = event.target as HTMLInputElement;
+        if (event.key !== 'Enter' || box.value?.trim()) return;
+        if (!/^ItCode row \d+$/.test(box.getAttribute('aria-label') ?? '')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onLeave();
+      }}
+    >
       <SubDetailGrid
         rows={rows}
         columns={STONE_COLUMNS}
@@ -100,6 +115,7 @@ export function PurchaseStoneGrid({
           const row = { ...rows[index], [field]: String(picked.code ?? '') };
           if (field === 'dmCode') row.dmName = String(picked.name ?? '');
           else {
+            row.itName = String(picked.name ?? '');
             row.itType = String(picked.IT_TYPE ?? '');
             const rate = formatCell(Number(picked.OTH_RATE ?? 0) || 0, 2);
             const con = formatCell(Number(picked.CON_PRC ?? 0) || 0, 3);

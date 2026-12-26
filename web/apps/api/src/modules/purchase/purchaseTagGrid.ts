@@ -61,6 +61,20 @@ export interface PurchaseTagRowInput {
   mrp?: number; // [40] ITM_MRP
   krCode?: string; // [44] KR_NAME (KrCod)
   designImgId?: string; // [83] DESIGN_IMG_ID, of the design picked in the help (:9983)
+  empCode?: string; // [43] EMP_CODE
+  huid2?: string; // [66] HM_ID2, with HuId 3 and 4
+  huid3?: string;
+  huid4?: string;
+  huidWt?: number; // [69] HM_ID_WT, with the weights of HuId 2 to 4
+  huid2Wt?: number;
+  huid3Wt?: number;
+  huid4Wt?: number;
+  ordNo?: string; // [1]  ORD_NO, the order the tag was made for (:10016-10053)
+  ordSrno?: number; // [74] ORD_SRNO
+  ordYrcd?: string; // [75] ORD_YRCD
+  ordDbcd?: string; // [76] ORD_DBCD
+  ordAc?: string; // [78] ORD_AC
+  ordLcCode?: string; // [79] ORD_LC_CODE
   stones?: PurchaseTagStoneInput[] | null; // MSG_IDTL, purchaseTagStones.ts
 }
 
@@ -308,7 +322,7 @@ export async function purchaseTagGridTx(
       TAG_COST: 0,
       ITM_MARGIN: 0,
       ITM_MRP: mrp,
-      // EMP_CODE ([43], '' on a new row) has no BAR_DETL column in the web schema.
+      EMP_CODE: text(t.empCode).slice(0, 10),
       KR_NAME: text(t.krCode).slice(0, 10),
       ITM_REMARK: '',
       TAG_SRNO: num(t.tagSrno),
@@ -320,23 +334,23 @@ export async function purchaseTagGridTx(
       APR_ISU: 'N', // [65] 'N' on a new row (:9042, :13394-13401)
       EMP_ISU: 'N', // [80]
       DESIGN_IMG_ID: text(t.designImgId).slice(0, 50) || 'N', // [83]
-      HM_ID2: '',
-      HM_ID3: '',
-      HM_ID4: '',
-      HM_ID_WT: 0,
-      HM_ID2_WT: 0,
-      HM_ID3_WT: 0,
-      HM_ID4_WT: 0,
+      HM_ID2: text(t.huid2).slice(0, 10),
+      HM_ID3: text(t.huid3).slice(0, 10),
+      HM_ID4: text(t.huid4).slice(0, 10),
+      HM_ID_WT: round3(num(t.huidWt)),
+      HM_ID2_WT: round3(num(t.huid2Wt)),
+      HM_ID3_WT: round3(num(t.huid3Wt)),
+      HM_ID4_WT: round3(num(t.huid4Wt)),
       VCH_TIME: ctx.vchTime,
       DATA_TRFR: 'N',
       MAIN_USER: ctx.mainUser || null,
       HD_VCH_NO: ctx.hdVchNo,
-      ORD_NO: '',
-      ORD_SRNO: 0,
-      ORD_YRCD: '',
-      ORD_DBCD: '',
-      ORD_AC: '',
-      ORD_LC_CODE: '',
+      ORD_NO: text(t.ordNo).slice(0, 10), // :13034-13039
+      ORD_SRNO: num(t.ordSrno),
+      ORD_YRCD: text(t.ordYrcd),
+      ORD_DBCD: text(t.ordDbcd).slice(0, 3),
+      ORD_AC: text(t.ordAc).slice(0, 10),
+      ORD_LC_CODE: text(t.ordLcCode).slice(0, 2),
     };
     barDetl.push(bar);
     stones.push(...purchaseTagStoneRows(bar, t.stones, items));
@@ -430,6 +444,20 @@ export function purchaseTagRowView(
     mrp: num(row.ITM_MRP),
     krCode: text(row.KR_NAME),
     designImgId: text(row.DESIGN_IMG_ID),
+    empCode: text(row.EMP_CODE),
+    huid2: text(row.HM_ID2),
+    huid3: text(row.HM_ID3),
+    huid4: text(row.HM_ID4),
+    huidWt: num(row.HM_ID_WT),
+    huid2Wt: num(row.HM_ID2_WT),
+    huid3Wt: num(row.HM_ID3_WT),
+    huid4Wt: num(row.HM_ID4_WT),
+    ordNo: text(row.ORD_NO),
+    ordSrno: num(row.ORD_SRNO),
+    ordYrcd: text(row.ORD_YRCD),
+    ordDbcd: text(row.ORD_DBCD),
+    ordAc: text(row.ORD_AC),
+    ordLcCode: text(row.ORD_LC_CODE),
     ...(stones.length ? { stones } : {}),
   };
 }

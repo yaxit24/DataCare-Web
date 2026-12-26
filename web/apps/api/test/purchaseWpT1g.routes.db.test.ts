@@ -835,4 +835,242 @@ const TAGGED = {
     // Fine 14.198 x 6000 = 85,188 + labour 1,550 = 86,738; + 3% = 89,340.14, rounded off to 89,340.
     expect(Number(list[0].totAmt)).toBe(89340);
   });
+
+  // PUR-207, PUR-213, PUR-214: a tag made for an order keeps the order, and the order's two lists know it.
+  const ORDER = {
+    ordNo: '00012',
+    ordSrno: 3,
+    ordYrcd: YEAR,
+    ordDbcd: 'SO',
+    ordAc: 'CUST9',
+    ordLcCode: '01',
+  };
+  /** Order SO/00012 line 3 issued to a karigar under book 051, and the same reference under another approval book. */
+  const seedOrder = async () => {
+    await exec(
+      `INSERT INTO "SL_ORD_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO","IT_CODE","TAG_GEN","TAG_SALE","DESIGN_ISU")
+       VALUES ($1,'01','01',$2::text,'SO','00012',1,3,'ORG','N','N','Y'),($1,'01','01',$2::text,'SO','00012',2,4,'ORG','N','N','Y')`,
+      tenantId,
+      YEAR,
+    );
+    for (const book of ['051', '052'])
+      await exec(
+        `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","AC_CODE","IT_CODE","ISU_REC","ISU_NO","ISU_YRCD","ISU_DBCD","ISU_SRNO","ISU_LC_CODE")
+         VALUES ($1,'01','01',$2::text,$3,'00001',1,'KRG','ORG','N','00012',$2::text,'SO',3,'01')`,
+        tenantId,
+        YEAR,
+        book,
+      );
+  };
+  const flags = async () => ({
+    order: (
+      await query(
+        `SELECT "TAG_GEN" f FROM "SL_ORD_DETL" WHERE tenant_id=$1 ORDER BY "OLD_SRNO"`,
+        tenantId,
+      )
+    ).map((r) => r.f),
+    approval: (
+      await query(
+        `SELECT "ISU_REC" f FROM "APR_DETL" WHERE tenant_id=$1 ORDER BY "CO_BOOK"`,
+        tenantId,
+      )
+    ).map((r) => r.f),
+  });
+  const ordered = {
+    ...LINE,
+    tags: [
+      { ...TAG, grossWt: 10, ...ORDER, empCode: 'E07' },
+      { ...TAG, grossWt: 5.5 },
+    ],
+  };
+
+  it('PUR-207: the tag row keeps its order and employee (TR_PURC.cs:13006, :13034-13039), and an unchanged save writes them back (:12218, :12238-12243)', async () => {
+    await seedOrder();
+    const vchNo = await create('/purchases', purchase('PR', [ordered]));
+    const link = (r: Record<string, any>) => [
+      ...pick(r, ['ORD_NO', 'ORD_SRNO', 'ORD_YRCD', 'ORD_DBCD', 'ORD_AC', 'ORD_LC_CODE']),
+      r.EMP_CODE,
+    ];
+    const expected = [
+      ['00012', 3, YEAR, 'SO', 'CUST9', '01', 'E07'],
+      ['', 0, '', '', '', '', ''],
+    ];
+    expect((await tagRows(vchNo)).map(link)).toEqual(expected);
+    const opened = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+    expect(opened.lines[0].tags[0]).toMatchObject({ ...ORDER, empCode: 'E07' });
+    const again = await call('PUT', `/purchases/${vchNo}`, {
+      ...purchase('PR', opened.lines),
+      expectedVersion: opened.version,
+    });
+    expect(again.statusCode, again.body).toBe(200);
+    expect((await tagRows(vchNo)).map(link)).toEqual(expected);
+  });
+
+  it('PUR-213, PUR-214: the save marks the issue received in book 051 and the order line tagged; taking the tag off or deleting the bill opens both again (TR_PURC.cs:13216-13219, :13467-13470)', async () => {
+    await seedOrder();
+    const vchNo = await create('/purchases', purchase('PR', [ordered]));
+    expect(await flags()).toEqual({ order: ['Y', 'N'], approval: ['Y', 'N'] });
+
+    // An edit that keeps the tag keeps the marks.
+    const opened = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+    const kept = await call('PUT', `/purchases/${vchNo}`, {
+      ...purchase('PR', opened.lines),
+      expectedVersion: opened.version,
+    });
+    expect(kept.statusCode, kept.body).toBe(200);
+    expect(await flags()).toEqual({ order: ['Y', 'N'], approval: ['Y', 'N'] });
+
+    // An edit that takes the order off the tag opens the order again; putting it back marks it again.
+    for (const [ordNo, order] of [
+      ['', 'N'],
+      [ORDER.ordNo, 'Y'],
+    ]) {
+      const view = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+      view.lines[0].tags[0].ordNo = ordNo;
+      const edited = await call('PUT', `/purchases/${vchNo}`, {
+        ...purchase('PR', view.lines),
+        expectedVersion: view.version,
+      });
+      expect(edited.statusCode, edited.body).toBe(200);
+      expect(await flags()).toEqual({ order: [order, 'N'], approval: [order, 'N'] });
+    }
+
+    // The mark of another approval book is not this form's (AND APR_DETL.CO_BOOK = '051').
+    await exec(
+      `UPDATE "APR_DETL" SET "ISU_REC"='Y' WHERE tenant_id=$1 AND "CO_BOOK"='052'`,
+      tenantId,
+    );
+    const now = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+    const gone = await call(
+      'DELETE',
+      `/purchases/${vchNo}?coBook=PR&expectedVersion=${encodeURIComponent(now.version)}`,
+    );
+    expect(gone.statusCode, gone.body).toBeLessThan(300);
+    expect(await flags()).toEqual({ order: ['N', 'N'], approval: ['N', 'Y'] });
+  });
+
+  it('PUR-111: F1 in OrdNo lists the open issues of book 051 with what a pick fills, and no longer once the tag is made (TR_PURC.cs:10018)', async () => {
+    await seedOrder();
+    await exec(
+      `UPDATE "APR_DETL" SET "ISU_AC_NAME"='ASHA',"DESIGN_NO"='D7',"ITM_SIZE"='12',"ITM_REMARK"='RING',"ISU_AC_CODE"='CUST9' WHERE tenant_id=$1`,
+      tenantId,
+    );
+    const list = async () => (await call('GET', '/purchases/order-issues')).json();
+    expect(await list()).toEqual([
+      {
+        ...{
+          code: '00012',
+          name: 'ASHA',
+          design: 'D7',
+          itemName: 'WPT1G ORNAMENT',
+          remark: 'RING',
+        },
+        ...{
+          size: '12',
+          srNo: 3,
+          year: YEAR,
+          book: 'SO',
+          acCode: 'CUST9',
+          karigar: '',
+          krCode: '',
+        },
+        ...{ itCode: 'ORG', lcCode: '01' },
+      },
+    ]);
+    await create('/purchases', purchase('PR', [ordered]));
+    expect(await list()).toEqual([]);
+  });
+
+  const lotNo = async (query: Record<string, string>) => {
+    const answer = await call('GET', `/purchases/next-lot-no?${new URLSearchParams(query)}`);
+    expect(answer.statusCode, answer.body).toBe(200);
+    return answer.json().lotNo as string;
+  };
+
+  it('PUR-075: F1 in LotNo is the product, the location and the next five-digit serial (TR_PURC.cs:10748-10778)', async () => {
+    const shown = async () =>
+      (await call('GET', '/purchases/entry-helps')).json().columns.LOTNO.shown;
+    expect(await shown()).toBe(false);
+    await exec(`DELETE FROM "CO_SET_NEW" WHERE tenant_id=$1`, tenantId);
+    await exec(
+      `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","PURC_LOT") VALUES ($1,'01','Y')`,
+      tenantId,
+    );
+    expect(await shown()).toBe(true); // :6078-6090
+    const ask = { kind: 'lot', itCode: 'ORG', date: DAY };
+    expect(await lotNo(ask)).toBe('OR100001');
+    await create('/purchases', purchase('PR', [{ ...LINE, lotNo: 'OR100007' }]));
+    expect(await lotNo(ask)).toBe('OR100008');
+    // A blank cell goes past the grid's other rows of the product; a filled one does not (:10760).
+    const others = JSON.stringify([{ itCode: 'ORG', lot: 'OR100008' }]);
+    expect(await lotNo({ ...ask, others })).toBe('OR100009');
+    expect(await lotNo({ ...ask, others, own: 'OR100009' })).toBe('OR100008');
+  });
+
+  it('PUR-076: F1 in ItmLot adds the month and the year digit before a four-digit serial (TR_PURC.cs:10780-10811)', async () => {
+    const ask = { kind: 'item', itCode: 'ORG', date: DAY };
+    const digit = YEAR.slice(3, 4);
+    expect(await lotNo(ask)).toBe(`OR05${digit}10001`);
+    await create('/purchases', purchase('PR', [{ ...LINE, itmLot: `OR05${digit}10004` }]));
+    expect(await lotNo(ask)).toBe(`OR05${digit}10005`);
+  });
+
+  it('PUR-078: only F1 saves the touch of the party, one cell at a time (TR_PURC.cs:6481-6518)', async () => {
+    const saved = () =>
+      query(
+        `SELECT "AC_TOUCH"::float8 touch,"AC_WEST"::float8 west,"AC_LBR_RATE"::float8 labour FROM "TOUCH_MAST" WHERE tenant_id=$1`,
+        tenantId,
+      );
+    await exec(`UPDATE "CO_SET" SET "TOUCH_AUTO_SAVE"='Y' WHERE tenant_id=$1`, tenantId);
+    await create('/purchases', purchase('PR', [LINE]));
+    expect(await saved()).toEqual([]); // TR_PURC never reads TOUCH_AUTO_SAVE
+    const press = async (column: string, value: number, touch = 0) => {
+      const cell = { acCode: 'SUPT1', itCode: 'ORG', column, value, touch };
+      const answer = await call('POST', '/purchases/touch', cell);
+      expect(answer.json(), answer.body).toEqual({ message: 'Touch Update...' });
+    };
+    await press('west', 2, 91.6);
+    expect(await saved()).toEqual([{ touch: 91.6, west: 2, labour: 0 }]);
+    await press('labour', 120);
+    await press('touch', 92);
+    expect(await saved()).toEqual([{ touch: 92, west: 2, labour: 120 }]);
+  });
+
+  it('PUR-171: a UPI amount is refused and writes nothing: neither TR_PURC nor PR_DATA has one', async () => {
+    const paid = purchase('PR', [LINE], { upiAmt: 100, bankAc: 'BANK' });
+    const refused = await call('POST', '/purchases', paid);
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.body).toContain('a purchase has no UPI amount');
+    expect(await query(`SELECT 1 FROM "PR_DATA" WHERE tenant_id=$1`, tenantId)).toEqual([]);
+  });
+
+  it('PUR-086: a stone comes back with the name of its item (TR_PURC.cs:12090-12099)', async () => {
+    const stones = [{ itCode: 'ORG', pcs: 1, grossWt: 0.5 }];
+    const vchNo = await create('/purchases', purchase('PR', [{ ...LINE, stones }]));
+    const view = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+    expect(view.lines[0].stones[0]).toMatchObject({ itCode: 'ORG', itName: 'WPT1G ORNAMENT' });
+  });
+
+  it('PUR-098: HuId 2 to 4 and the four weights are kept (TR_PURC.cs:13021-13027, :12231-12237)', async () => {
+    const marks = { huid2: 'HU2', huid3: 'HU3', huid4: 'HU4' };
+    const weights = { huidWt: 1.25, huid2Wt: 0.5, huid3Wt: 0.25, huid4Wt: 0.125 };
+    const vchNo = await create(
+      '/purchases',
+      purchase('PR', [
+        { ...LINE, tags: [{ ...TAG, grossWt: 10, huid: 'HU1', ...marks, ...weights }] },
+      ]),
+    );
+    const [tag] = await tagRows(vchNo);
+    expect(pick(tag!, ['HM_ID', 'HM_ID2', 'HM_ID3', 'HM_ID4'])).toEqual([
+      'HU1',
+      'HU2',
+      'HU3',
+      'HU4',
+    ]);
+    expect(numCols(tag!, ['HM_ID_WT', 'HM_ID2_WT', 'HM_ID3_WT', 'HM_ID4_WT'])).toEqual([
+      1.25, 0.5, 0.25, 0.125,
+    ]);
+    const opened = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+    expect(opened.lines[0].tags[0]).toMatchObject({ huid: 'HU1', ...marks, ...weights });
+  });
 });

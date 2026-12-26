@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lookupHelp, LOOKUP_HELP_QUERY } from '../lib/lookupHelp';
+import { lookupHelp, LOOKUP_HELP_QUERY, RETURN_TAG_DESIGN_PATH } from '../lib/lookupHelp';
 
 /**
  * U125: F1 in a code box opens MS_HELP over the box's whole help query (`help=Y`). The server answers the desktop
@@ -175,5 +175,27 @@ describe("lookupHelp: a screen's own source by its path", () => {
 describe('the help request', () => {
   it('asks for the whole help query, not a page (help=Y)', () => {
     expect(LOOKUP_HELP_QUERY).toBe('q=&help=Y');
+  });
+});
+
+describe('the tag help with DESIGN_HELP Y', () => {
+  it('shows the design first and sorts by its first two letters, its length, the design and the tag (TR_SALE_RTN.cs:8497-8504)', () => {
+    const row = (code: string, DESIGN_NO: string) => ({ code, DESIGN_NO });
+    const rows = [
+      row('T1', 'RN10'),
+      row('T4', ''),
+      row('T3', 'RN9'),
+      row('T2', 'RN9'),
+      row('T5', 'BG100'),
+    ];
+    const help = lookupHelp('available-tags', RETURN_TAG_DESIGN_PATH, rows);
+    expect(cols(help).slice(0, 3)).toEqual([
+      ['DESIGN_NO', 'DesignNoL', 120],
+      ['code', 'TagNoL', 120],
+      ['IT_NAME', 'ItNameL', 300],
+    ]);
+    expect(help.rows.map((r) => r.code)).toEqual(['T4', 'T5', 'T2', 'T3', 'T1']);
+    // Without the setting the server's own order stays.
+    expect(lookupHelp('available-tags', undefined, rows).rows).toEqual(rows);
   });
 });

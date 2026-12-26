@@ -19,6 +19,7 @@ export function EntityImagePanel({
   disabled = false,
   testId = 'entity-image',
   endpoint = '/stock/tag-image',
+  cameraRequest = 0,
 }: {
   entityType?: ImageEntityType;
   entityKey: string;
@@ -29,6 +30,8 @@ export function EntityImagePanel({
   testId?: string;
   /** Design Book keeps its own saved-parent validation and form authority. */
   endpoint?: string;
+  /** Each new number opens the camera for a record that has no photograph yet (TR_PURC.cs:10515-10530). */
+  cameraRequest?: number;
 }) {
   const scope = useBusinessScope();
   const scopeBarrier = useImageScopeBarrier(scope);
@@ -90,6 +93,17 @@ export function EntityImagePanel({
     return stopCamera;
   }, [identity, disabled, payload?.version, state.writing, stopCamera]);
   useEffect(() => setZoom(false), [identity, payload?.version]);
+  const cameraAsked = useRef(0);
+  const startCamera = camera.start;
+  const imageState = payload?.image.state;
+  useEffect(() => {
+    // The row's own photograph is read first (the request waits for it); a record that has one keeps the camera closed.
+    if (cameraAsked.current === cameraRequest || !canUpdate || !imageState) return;
+    cameraAsked.current = cameraRequest;
+    if (imageState !== 'absent') return;
+    cameraLease.current = session.lease();
+    if (cameraLease.current) void startCamera();
+  }, [cameraRequest, canUpdate, imageState, session, startCamera]);
   const failedImage =
     imageProblem?.identity === identity && imageProblem.version === payload?.version;
   const image = payload?.image.state === 'present' && !failedImage ? payload.image : null;

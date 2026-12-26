@@ -327,7 +327,6 @@
         "ITM_PCS": "integer->Decimal",
         "ORD_SRNO": "integer->Float"
       },
-      "noWebHome": ["EMP_CODE"],
       "webOnly": ["ITM_WEST"],
       "validators": [
         "known-columns",

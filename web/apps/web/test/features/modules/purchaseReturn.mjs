@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { tagPurchaseLine, withTagProduct } from './purchaseLineTag.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { rollbackMatrix } from '../faults.mjs';
@@ -690,20 +691,21 @@ export const purchaseReturn = {
         await p.openPurchase(page);
         await p.pickSupplier(page, PARTIES.local.code);
         await p.fillLine(page, 0, LINE_W);
-        await p.cell(page, 0, p.COL.tag).fill('PRT218');
+        const made = await withTagProduct(ctx, LINE_W.item, () => tagPurchaseLine(page, 0, LINE_W));
         const bought = await p.save(page);
         assert.equal(bought.status(), 201, await bought.text());
         // The tag's karigar columns differ from its item columns, as on an opening or karigar tag.
         await ctx.rows(
           `UPDATE "BAR_DETL" SET "TBL_CODE"='002',"KR_NET_WT"=4.5,"KR_TOUCH"=90,"KR_FINE"=4.05,"KR_WEST_PRC"=0,
                   "KR_OTH_WT"=0.5,"KR_OTH_AMT"=25,"LBR_TYPE"='N',"KR_LBR_RATE"=40,"KR_LBR_AMT"=180
-            WHERE tenant_id=$1 AND "TAG_NO"='PRT218' RETURNING 1`,
+            WHERE tenant_id=$1 AND "TAG_NO"=$2 RETURNING 1`,
+          made,
         );
         await openReturn(page, { original: false });
         await pickSupplier(page, PARTIES.local.code);
         const tag = cell(page, 0, 'TagNo');
-        await tag.fill('PRT218');
-        await tag.locator('xpath=..').getByText('PRT218', { exact: true }).first().click();
+        await tag.fill(made);
+        await tag.locator('xpath=..').getByText(made, { exact: true }).first().click();
         await page.waitForFunction(
           (el) => el && el.value === '40.00',
           await cell(page, 0, 'LRate').elementHandle(),
@@ -726,7 +728,7 @@ export const purchaseReturn = {
           vchNo,
         );
         const expected = {
-          tag: 'PRT218',
+          tag: made,
           tbl: '002',
           ws: 'Y',
           nwt: 4.5,
@@ -751,7 +753,7 @@ export const purchaseReturn = {
           'the tag leaves counter 002 (Purc_Rtn_Stk TBL_CODE)',
         );
         return {
-          observation: `return ${vchNo} of tag PRT218 without an original: net ${d.nwt}, fine ${d.fine}, L Type ${d.lt}, LAmt ${d.lbr}, counter ${d.tbl}; stock-out counter ${out.tbl}`,
+          observation: `return ${vchNo} of tag ${made} without an original: net ${d.nwt}, fine ${d.fine}, L Type ${d.lt}, LAmt ${d.lbr}, counter ${d.tbl}; stock-out counter ${out.tbl}`,
           expected: { ...expected, stockCounter: '002' },
           database: { line: d, stock: out },
           downstream: { stockOut: 1 },

@@ -48,8 +48,7 @@ import {
  *   The copy name is the formula `@InVoiceTipe` (a typo of the `InVoiceType` the form passes, :14086-14100), so the
  *   caption always reads "ORIGINAL", whatever copy is printed.
  *
- * Web additions (desktop-adaptations.md): the item name falls back to the item code and the HSN to the group's HSN;
- * silver prints with 3 decimals.
+ * Web additions (desktop-adaptations.md): the item name falls back to the item code and the HSN to the group's HSN.
  */
 export type PurchasePrintFile = 'PurcBillA4Gst' | 'PurcBillA4';
 
@@ -67,6 +66,7 @@ export interface PurchasePrintBalances {
 }
 
 export interface PurchasePrintData {
+  silverThreeDigit: boolean;
   file: PurchasePrintFile;
   header: any;
   lines: any[];
@@ -163,7 +163,13 @@ export async function purchasePrintData(
     const party = await documentPartyTx(tx, s, header.AC_CODE);
     const at = header.VCH_TIME instanceof Date ? header.VCH_TIME : new Date(header.VCH_DATE);
     const balances = await partyBalancesTx(tx, s, String(header.AC_CODE ?? ''), at);
+    const [setting]: any[] = await tx.$queryRawUnsafe(
+      `SELECT "SILVER_THREE_DIGIT" AS v FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+      s.tenantId,
+      s.coCode,
+    );
     return {
+      silverThreeDigit: String(setting?.v ?? '').trim() === 'Y',
       file,
       header,
       lines,
@@ -251,6 +257,9 @@ export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string }
 // DC_Main.cs:1451-1466): -500.00 Dr.
 const amountText = (v: number): string => `${money(v)} ${num(v) > 0 ? 'Cr' : 'Dr'}`;
 const goldText = (v: number): string => `${wt(v)} ${num(v) > 0 ? 'Cr' : 'Dr'}`;
+/** The silver balances have two decimals unless CO_SET_NEW.SILVER_THREE_DIGIT is Y (TR_PURC.cs:13618-13619). */
+const silverText = (v: number, three: boolean): string =>
+  `${num(v).toFixed(three ? 3 : 2)} ${num(v) > 0 ? 'Cr' : 'Dr'}`;
 
 /** PurcBillA4: the plain bill with Touch%, West% and Fine Wt. */
 export function purchasePlainBillHtml(d: PurchasePrintData): string {
@@ -297,8 +306,8 @@ export function purchasePlainBillHtml(d: PurchasePrintData): string {
     `<div class="lower"><div style="flex:1">` +
     `<div><b>Rupees :</b> ${num(h.TOT_AMT) !== 0 ? esc(crystalToWords(num(h.TOT_AMT))) : ''}</div>` +
     `<div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div>` +
-    `<div><b>Opning Bal :</b> ${esc(amountText(b.opAmt))} &nbsp; <b>Opning Gold :</b> ${esc(goldText(b.opGold))} &nbsp; <b>Silver Bal :</b> ${esc(goldText(b.opSilver))}</div>` +
-    `<div><b>Closing Bal :</b> ${esc(amountText(b.clAmt))} &nbsp; <b>Closing Gold :</b> ${esc(goldText(b.clGold))} &nbsp; <b>Silver Bal :</b> ${esc(goldText(b.clSilver))}</div>` +
+    `<div><b>Opning Bal :</b> ${esc(amountText(b.opAmt))} &nbsp; <b>Opning Gold :</b> ${esc(goldText(b.opGold))} &nbsp; <b>Silver Bal :</b> ${esc(silverText(b.opSilver, d.silverThreeDigit))}</div>` +
+    `<div><b>Closing Bal :</b> ${esc(amountText(b.clAmt))} &nbsp; <b>Closing Gold :</b> ${esc(goldText(b.clGold))} &nbsp; <b>Silver Bal :</b> ${esc(silverText(b.clSilver, d.silverThreeDigit))}</div>` +
     `</div><div class="tot"><table>` +
     `<tr><td>Total Amount :</td><td class="r">${money(h.TOT_AMT)}</td></tr>` +
     `<tr><td>Receive Amt :</td><td class="r">${money(received)}</td></tr>` +

@@ -27,6 +27,8 @@ import {
 export interface VoucherChromeProps {
   title?: string;
   vchNo?: string | number | null;
+  /** The screen has its own voucher number box, as the desktop's one tVchNo. */
+  hideVchNo?: boolean;
   date?: string; // yyyy-mm-dd
   onDateChange?: (d: string) => void;
   /** The voucher date input, so a screen can move to it (the desktop focuses mVchDate after DISPLAY_DATA). */
@@ -191,17 +193,18 @@ export function VoucherChrome(props: VoucherChromeProps) {
             ▶
           </button>
         )}
-        {fld(
-          'Vch No',
-          <input
-            data-vch-no
-            data-header-box="vchNo"
-            value={props.vchNo != null ? String(props.vchNo) : ''}
-            readOnly
-            placeholder="auto"
-            style={{ width: 90, background: 'var(--muted-bg,#f3f4f6)' }}
-          />,
-        )}
+        {!props.hideVchNo &&
+          fld(
+            'Vch No',
+            <input
+              data-vch-no
+              data-header-box="vchNo"
+              value={props.vchNo != null ? String(props.vchNo) : ''}
+              readOnly
+              placeholder="auto"
+              style={{ width: 90, background: 'var(--muted-bg,#f3f4f6)' }}
+            />,
+          )}
         {fld(
           <>
             Date{' '}

@@ -168,7 +168,9 @@ export function purchaseRefreshSuite(tenant: string) {
       expect((await first()).status).toBe('unverified');
     });
     it('does not infer UPI from a writer outstanding residual', async () => {
-      await save({ upiAmt: 10, bankAc: 'BANK' });
+      // The API refuses a UPI amount now; a bill saved before that has it in BILL_OS only, never in a column of its own.
+      await save();
+      await exec(`UPDATE "PR_DATA" SET "BILL_OS"="BILL_OS"-10 WHERE tenant_id=$1`);
       expect((await first()).reason).toContain('payment ambiguity');
     });
     it('detects a missing posting set', async () => {

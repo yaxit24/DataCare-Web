@@ -38,7 +38,7 @@ export function SaleReturnSettlementGrid({
     ['Cheque Amt', n(tender.chequeAmt)],
     ['Card Amt', n(tender.cardAmt)],
     ['Cash Amt', n(tender.cashAmt)],
-    ['UPI Amt', n(tender.upiAmt)],
+    ...(n(tender.upiAmt) !== 0 ? [['UPI Amt', n(tender.upiAmt)] as [string, number]] : []),
     ['Kasar Amt', n(tender.kasar)],
     ['Os Amt', outstanding],
   ];

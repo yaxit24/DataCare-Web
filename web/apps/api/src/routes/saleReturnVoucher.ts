@@ -70,7 +70,9 @@ export function registerSaleReturnVoucherRoutes(
   app.post('/sales-returns', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
     const b = body(req);
-    return run(reply, 201, () => createSaleReturn(prisma, returnInput(req, b), b.lines ?? []));
+    return run(reply, 201, () =>
+      createSaleReturn(prisma, { ...returnInput(req, b), requestedVchNo: b.vchNo }, b.lines ?? []),
+    );
   });
   // G05: the original SALE book is the request's validated book (`coBook`), never a literal SAL.
   // `remaining=1` is the single-item picker (TR_SALE_RTN.cs:3882); without it the whole bill is imported and a bill

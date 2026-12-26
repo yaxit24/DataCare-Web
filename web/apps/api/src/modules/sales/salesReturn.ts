@@ -1,6 +1,6 @@
 import { withTxBudget } from '../shared/txBudget.js';
 import { desktopLabourTypeFor } from '../shared/labourDesktop.js';
-import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
+import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import {
   postVoucherTx,
   reverseVoucherTx,
@@ -75,6 +75,7 @@ import {
 import { saleReturnDayBookTaxAcTx } from './saleReturnDayBook.js';
 import { assertSaleReturnReceivedTx } from './saleReturnReceivedChecks.js';
 import { returnFineShownTx } from './saleReturnHelps.js';
+import { newReturnNumberTx } from './saleReturnNumber.js';
 import {
   returnDiamondRowsTx,
   returnStoneRows,
@@ -103,6 +104,8 @@ import { deleteDetailTagSerialsTx } from '../stock/srnoMastTags.js';
 
 export interface SaleReturnInput {
   scope: VoucherScope;
+  /** The Vch No box of a new return (saleReturnNumber.ts). */
+  requestedVchNo?: string | number;
   acCode: string;
   acName?: string;
   billNo?: string;
@@ -210,7 +213,8 @@ export async function createSaleReturn(
     // the totals grid has no discount row (MSG2_TOTAL rows 1-8, :16381-16429).
     if (round2(num(input.discountAmount)) !== 0)
       throw new SaleValidationError(SALE_RETURN_MESSAGES.noDiscount);
-    const vchNo = lifecycle?.vchNo ?? (await nextVoucherNoTx(tx, input.scope));
+    const vchNo =
+      lifecycle?.vchNo ?? (await newReturnNumberTx(tx, input.scope, input.requestedVchNo));
     const hdVchNo =
       lifecycle?.hdVchNo ??
       (await nextHiddenVoucherNoTx(tx, { ...input.scope, coBook: input.scope.coBook ?? 'SRT' }));
@@ -1072,6 +1076,7 @@ export async function getSaleReturn(
       });
     return {
       ...savedReturnHeader(headers[0]),
+      hdVchNo: text(headers[0].HD_VCH_NO), // SRT-031
       lines: details.map(savedReturnLine).map(withStones(receivedStones)),
       issuedLines: issued.map(savedIssuedLine).map(withStones(givenStones)),
       // N51/D17: PUT sends this back as expectedVersion; a stale copy is 409 voucher-version-conflict.

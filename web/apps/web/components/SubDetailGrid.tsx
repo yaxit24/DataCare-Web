@@ -27,6 +27,7 @@ import { LookupPicker, type LookupRow } from './LookupPicker';
 /** Every field the shared `StoneSubDetailInput` contract accepts, plus the identity columns. */
 export type SubDetailField =
   | 'itCode'
+  | 'itName'
   | 'dmCode'
   | 'dmName'
   | 'dmColor'
@@ -88,6 +89,7 @@ export interface SubDetailColumnSpec {
  */
 export const SUB_DETAIL_COLUMNS: Record<SubDetailField, SubDetailColumnSpec> = {
   itCode: { label: 'ItCode', width: 90, lookup: 'items' }, // 36 forms
+  itName: { label: 'ItName', width: 130 }, // the item master's name: shown, not stored
   dmCode: { label: 'DmCode', width: 90, lookup: 'diamonds' }, // 24
   dmName: { label: 'DmName', width: 130 }, // 24
   dmColor: { label: 'DmColor', width: 80 }, // 15
@@ -227,6 +229,7 @@ export const toSubDetailInput = (row: SubDetailRow): Record<string, unknown> => 
   const isrNo = numeric(row.isrNo);
   if (isrNo !== undefined) out.isrNo = isrNo;
   for (const field of Object.keys(SUB_DETAIL_COLUMNS) as SubDetailField[]) {
+    if (field === 'itName') continue;
     const spec = SUB_DETAIL_COLUMNS[field];
     const value = spec.numeric ? numeric(row[field]) : textual(row[field]);
     if (value !== undefined) out[field] = value;
@@ -236,7 +239,7 @@ export const toSubDetailInput = (row: SubDetailRow): Record<string, unknown> => 
 
 /** True when the operator has entered anything at all; blank rows are never submitted. */
 export const isSubDetailRowFilled = (row: SubDetailRow): boolean =>
-  Object.values(row).some((value) => (value ?? '').trim() !== '');
+  Object.entries(row).some(([field, value]) => field !== 'itName' && (value ?? '').trim() !== '');
 
 /**
  * Convert a row the API returned back into editable form, so a reopened voucher shows its

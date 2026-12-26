@@ -7,6 +7,15 @@ import { useGridKeyboard } from './GridKeyboard';
 import { ItemPicker, LookupPicker, type LookupRow } from './LookupPicker';
 import type { PurchaseColumnSetup } from './PurchaseEntryForm';
 import {
+  blankTagExtras,
+  grossFromHuIds,
+  PurchaseTagHuIds,
+  tagExtrasBody,
+  tagExtrasFromView,
+  withOrder,
+  type PurchaseTagExtras,
+} from './PurchaseTagHuIds';
+import {
   findLabourCode,
   PurchaseTagStones,
   tagCellsFromStones,
@@ -26,7 +35,7 @@ import {
  * walks the cells and the last one opens the next row; Esc goes on to the totals. Each row belongs to the item line the
  * operator came from (the request carries it under that line, purchaseTagGrid.ts on the API).
  */
-export interface PurchaseTagRow {
+export interface PurchaseTagRow extends PurchaseTagExtras {
   /** Index of the item line in the page's grid. */
   line: number;
   itCode: string;
@@ -84,6 +93,7 @@ export function blankTagRow(
   above?: PurchaseTagRow,
 ): PurchaseTagRow {
   return {
+    ...blankTagExtras(),
     line,
     itCode: above?.itCode ?? '',
     tagNo: '',
@@ -171,6 +181,7 @@ export function withDesign(row: PurchaseTagRow, picked: LookupRow): PurchaseTagR
 export function tagRowsFromView(lines: any[], defaultLType: string): PurchaseTagRow[] {
   const rows = lines.flatMap((line: any, i: number) =>
     (line.tags ?? []).map((t: any): PurchaseTagRow => ({
+      ...tagExtrasFromView(t),
       line: i,
       itCode: s(t.itCode),
       savedItem: s(t.itCode),
@@ -225,6 +236,7 @@ export function tagsBodyFor(rows: PurchaseTagRow[], line: number) {
   const mine = rows.filter((r) => r.line === line && r.itCode.trim());
   if (!mine.length) return undefined;
   return mine.map((r) => ({
+    ...tagExtrasBody(r),
     itCode: r.itCode.trim(),
     tagNo: r.tagNo.trim() || undefined,
     tagSrno: r.tagNo.trim() ? r.tagSrno : undefined,
@@ -300,6 +312,7 @@ export function PurchaseTagGrid({
   lineItem,
   defaultLType,
   onEscape,
+  onImage,
   vchDate,
   columns = {},
   stoneColumns = {},
@@ -315,6 +328,8 @@ export function PurchaseTagGrid({
   lineItem: (line: number) => string;
   defaultLType: string;
   onEscape: () => void;
+  /** Enter on Image with Y: the camera for this row's tag (TR_PURC.cs:10515-10530). */
+  onImage: (row: PurchaseTagRow) => void;
   /** The bill's date, which the item is read at. */
   vchDate: string;
   /** The company's setup of this grid and of its stones, COL_MAST 'TAG_DETL' and 'TAG_IDTL' (TR_PURC.cs:8618, :7691). */
@@ -324,6 +339,8 @@ export function PurchaseTagGrid({
   const gridRef = useRef<HTMLDivElement>(null);
   const active = Math.min(current, rows.length - 1);
   const shown = (label: string) => columns[label.toUpperCase()]?.shown !== false;
+  /** OrdNo is off in the template (COL_MAST TAG_DETL), so it shows only where the company switched it on. */
+  const orderShown = columns.ORDNO?.shown === true;
   const caption = (label: string) => columns[label.toUpperCase()]?.caption || label;
   const patch = (i: number, change: (row: PurchaseTagRow) => PurchaseTagRow) =>
     setRows((rs) => rs.map((r, j) => (j === i ? change(r) : r)));
@@ -434,6 +451,28 @@ export function PurchaseTagGrid({
     const input = event.target as HTMLElement;
     const row = input.closest('tr');
     const i = row?.parentElement ? Array.from(row.parentElement.children).indexOf(row) : -1;
+    const cell = input.getAttribute('data-cell');
+    // A filled HuId goes on to its weight, under the grid (TR_PURC.cs:10330-10335).
+    if (event.key === 'Enter' && cell === 'huid' && rows[i]?.huid.trim()) {
+      event.preventDefault();
+      setCurrent(i);
+      requestAnimationFrame(() => {
+        const weight = gridRef.current?.querySelector<HTMLInputElement>('[aria-label="Tag HuWt"]');
+        weight?.focus();
+        weight?.select();
+      });
+      return;
+    }
+    if (event.key === 'Enter' && cell === 'image' && rows[i]?.image.trim().toUpperCase() === 'Y') {
+      setCurrent(i);
+      onImage(rows[i]!);
+    }
+    if (event.key === 'F1' && cell === 'grossWt') {
+      event.preventDefault();
+      const total = rows[i] ? grossFromHuIds(rows[i]) : null;
+      if (total !== null) set(i, 'grossWt', total);
+      return;
+    }
     // GrWt cannot be passed at zero unless the item is per piece (TR_PURC.cs:10338-10343).
     if (
       event.key === 'Enter' &&
@@ -501,7 +540,7 @@ export function PurchaseTagGrid({
     />
   );
   return (
-    <div style={{ marginTop: 8 }} ref={gridRef}>
+    <div style={{ marginTop: 4 }} ref={gridRef}>
       <h3 style={{ margin: '0 0 4px' }}>Tags</h3>
       {/* U02: MSG_PR (TR_PURC.cs:4586, 1156x85) scrolls in its own box. */}
       <div className="desk-items short">
@@ -517,6 +556,7 @@ export function PurchaseTagGrid({
           <thead>
             <tr>
               <th className="num">Sr</th>
+              {orderShown && <th>{caption('OrdNo')}</th>}
               <th>ItCode</th>
               <th>TagNo</th>
               {shown('Counter') && <th>{caption('Counter')}</th>}
@@ -542,6 +582,21 @@ export function PurchaseTagGrid({
             {rows.map((r, i) => (
               <tr key={i} title={lineItem(r.line) ? `Item line ${r.line + 1}` : undefined}>
                 <td className="num">{i + 1}</td>
+                {orderShown && (
+                  <td>
+                    <LookupPicker
+                      entity="order-issues"
+                      searchPath="/purchases/order-issues"
+                      ariaLabel={`Tag OrdNo row ${i + 1}`}
+                      value={r.ordNo}
+                      onChange={(v) => set(i, 'ordNo', v)}
+                      onPick={(picked) => patch(i, (row) => withOrder(row, picked))}
+                      freeText
+                      maxLength={10}
+                      style={{ width: 64 }}
+                    />
+                  </td>
+                )}
                 <td
                   onBlur={() => {
                     if (tagItemLocked(r)) {
@@ -664,7 +719,13 @@ export function PurchaseTagGrid({
           </tbody>
           <tfoot>
             <tr data-testid="purchase-tag-totals">
-              <th colSpan={3 + Number(shown('Counter')) + Number(shown('Design'))}>Total</th>
+              <th
+                colSpan={
+                  3 + Number(orderShown) + Number(shown('Counter')) + Number(shown('Design'))
+                }
+              >
+                Total
+              </th>
               {leading.map((c) => {
                 const digits = c.key === 'pcs' ? 0 : 3;
                 return c.num ? (
@@ -689,6 +750,13 @@ export function PurchaseTagGrid({
           </tfoot>
         </table>
       </div>
+      {rows[active] && (
+        <PurchaseTagHuIds
+          row={rows[active]}
+          onChange={(cells) => patch(active, (r) => ({ ...r, ...cells }))}
+          onDone={() => focusCell(shown('Pcs') ? 'Pcs' : 'GrWt', active)}
+        />
+      )}
       {/* A row without an item has no stones: the grid takes its place on the form once the tag is entered. */}
       {(rows[active]?.itCode.trim() || !!rows[active]?.stones?.length) && (
         <PurchaseTagStones

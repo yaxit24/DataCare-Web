@@ -715,7 +715,7 @@ double-clicked (`:4663-4666`), stays out of the web.
   also when the voucher was read back (`DISPLAY_DATA` ends with `Rows -= 1`, `:2782-2826`), so a change of party on a saved
   cheque names its new payee. The pick on another row leaves that row's payee alone, as the desktop does.
 - **After every save (B118, U116).** `CLEAR_DATA` runs after every successful save, a new voucher or an edit (`TR_CASH.cs:
-  3092-3103`): every box blank (`:2609-2619`), the voucher date back to the system date (`:2623`), Employee blank or, with
+3092-3103`): every box blank (`:2609-2619`), the voucher date back to the system date (`:2623`), Employee blank or, with
   Employee as User = Y, the user's own (`:2669-2673`), no voucher open, and the next number in Voucher No with the cursor in
   it (`:2674-2683`, `:2738`). The web does the same after Save, an edit, New and Delete. Voucher No is read-only until a
   double click and again once a voucher is shown (`:2837`, `:3428-3430`); Enter on the number moves to the date
@@ -748,12 +748,14 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Entry helps in one read.** The proposed employee (MsEmpAsUser), the tax help and the narration list come from one
   `GET /purchases/entry-helps` (or `/purchase-returns/entry-helps`) instead of three desktop queries.
 - **Tax row (B113).** The desktop's tax row is a grid cell with an F1 help over TAX_MAST parent rows
-  (TR_PURC.cs:15211, TR_KR_ISU.cs:6396). The web shows a Tax select over the same rows beside the editable Tax %; the
-  picked code is sent, so two masters at one rate are told apart.
+  (TR_PURC.cs:15211, TR_KR_ISU.cs:6396). Purchase shows a Tax select over the same rows beside the editable Tax %; the
+  picked code is sent, so two masters at one rate are told apart. Purchase Return takes the typed tax name and opens the
+  help with name and % when it is not found, as the desktop does (`TR_KR_ISU.cs:6319-6376`, PRT-110).
 - **BAR_DATA.RE_TRFR (B06).** TR_PURC writes RE_TRFR on the tags' BAR_DATA header (TR_PURC.cs:13317-13324); the web
   table has no such column, so the flag is not stored. DATA_TRFR 'N' is.
-- **Tag cell (B39).** The purchase Tag cell is a plain box: a purchase creates its tags (NewTagNo, TR_PURC.cs:9302),
-  so no list of existing tags is offered.
+- **Tags of a purchase (B39, PUR-082).** Tags are given in the tag grid only, as on the desktop (TR_PURC.cs:8895-8898,
+  NewTagNo :9302); its TagNo is filled by the program and cannot be typed, and no list of existing tags opens. A bill the web saved earlier with a tag on its
+  item line keeps that tag and shows it, read-only, beside the item's name.
 - **OLD ITEM SALES with no value (G03).** TR_PURC asks "You Want Save Whout Party fine Value or item Amount Value"
   (TR_PURC.cs:12891); the API refuses with that text unless the request carries `confirmNoPartyFine`, which a screen
   sets after the operator answers Yes (KarigarForm asks the question and resends). TR_PURC_HM refuses outright (TR_PURC_HM.cs:7769-7771).
@@ -863,9 +865,10 @@ double-clicked (`:4663-4666`), stays out of the web.
   desktop): ItCode, TagNo, Counter, Design, Size, HuId, Pcs, GrWt, LsWt, NetWt, LCode, LType, LbrRate, LbrAmt, OthAmt,
   PrCost, Mrp, Image, KrCod. The hidden ones are saved 0, as their blank cells are, so fine = net weight and KR_FINE =
   the row's Fine (the Lite desktop saved KR_FINE 10 / 5.5, C2 spec). Image is not saved (no BAR_DETL column; the
-  desktop opens the image capture). EMP_CODE has no BAR_DETL column in the web schema.
-- **Not built.** The HuId weight boxes (HM_ID2..4 and weights), order-linked tag rows (ORD_*, hidden in the Lite template)
-  and the per-row Ctrl+D delete of a stored tag before saving (TR_PURC.cs:10160-10210: the web deletes the row from the
+  desktop opens the image capture). EMP_CODE is kept (migration 20261226130030), its hidden cell is not drawn.
+- **Order-linked tags and HuId weights (PUR-098, 111, 144, 207, 213, 214).** OrdNo with its F1 help shows where the company
+  switched the column on; the seven HuId boxes stand under the grid, as on the desktop.
+- **Not built.** The per-row Ctrl+D delete of a stored tag before saving (TR_PURC.cs:10160-10210: the web deletes the row from the
   grid and the save rewrites the voucher).
   VCH_SRNO follows the web's one counter per location, as for Tag Opening.
 - **Photograph of a tag (G212).** The panel follows the tag row the cursor was last on, keyed by TagNo and VCH_SRNO
@@ -1602,8 +1605,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
   select by `RTN_NET_AMT <> 0` (`SaleRtnReport`) see them only after that save.
 - **Blank date.** The desktop date box always holds a date (`CLEAR_DATA`, `:9969`). The web box can be cleared; a save
   with a blank or impossible date is refused with SetDate's "Date Not Valid..." instead of being dated by the server.
-- **UPI.** The desktop return has no UPI column; a UPI refund is kept in `UPI_AMT` and taken off `RTN_BILL_OS`, as
-  the ledger does.
+- **UPI.** The desktop return has no UPI amount, so the box is shown only when an opened return already holds one
+  (SRT-147). That amount stays in `UPI_AMT` and is taken off `RTN_BILL_OS`, as the ledger does.
 - **Blank party (U100).** TR_SALE_RTN's save has no party check and, on an empty form, says "Please Insert Item Value
   and try" (`TR_SALE_RTN.cs:12398-12405`); its party box opens the help on a blank code, so the desktop cannot reach a
   save without one. The server cannot rely on the box, so a bill that has a value and no party is refused with "Please
@@ -1636,13 +1639,12 @@ entry on a T book while the bill has a tax. The deliberate differences:
   KR_TOUCH, KR_FINE, as a sale line copies it); a typed item given has CommPassTotal's: KrNwt = GrWt and, with no karigar
   touch, KrFine = KrNwt (`:6687`, `:6758-6784`).
 - **LType with a blank company labour type.** A new row of the items-given grid takes `CO_SET.LBR_TYPE`. When it is
-  blank the desktop's switch falls to its default branch, gross weight (`:6936`); the web saves that row's LBR_TYPE as
-  'G', which prices the same.
+  blank both hold 'G': the desktop sets it when the company opens (`MS_OPNCOMP.cs:745-748`, SRT-089).
 - **No bill discount.** The desktop return has no discount row and saves `DISC_PRC` and `DISC_AMT` 0
   (`:12627-12631`). The web form has no Discount box and the API refuses a discount ("A sales return has no bill
   discount: TR_SALE_RTN saves DISC_AMT 0"), so an exchange's tax is always on the Payment net.
-- **UPI on either side.** The desktop has no UPI column on the return. A UPI amount is kept in `UPI_AMT` on the active
-  side and posted as a web-only pair in the reserved key band (60/61 refunded, 62/63 received), taken off the outstanding
+- **UPI on either side.** The desktop has no UPI column on the return, and a new return offers none. The UPI amount of an
+  older web return is kept in `UPI_AMT` on the active side and posted as a web-only pair in the reserved key band (60/61 refunded, 62/63 received), taken off the outstanding
   like the other tenders.
 - **The day book's GST row (SRT-220).** SaleReturn_RojMel names the literal account `00085` (`Ac_Rojmel.cs:608`), and so
   does the web. A company created on the web has that account under the code `GST`, so its row names `GST`; a company with
@@ -1652,8 +1654,13 @@ entry on a T book while the bill has a tax. The deliberate differences:
   KR_FINE 0 while the sale took its ITM_FINE out of the fine stock (Sale_Stk, `Ac_Stock.cs:108`; the stock report reads
   ITM_FINE going out and KR_FINE coming in, `RP_STOCK.cs:2896`). Only then the web takes the sale's own touch, wastage and
   ITM_FINE. The desktop has other ways to a fine: the F1 pick of a single sold line copies ITM_FINE (`:3929`), and leaving
-  a cell of a row without touch and wastage sets the fine to net + ghat (`:4838`). So this is not a proven desktop defect:
-  what the desktop saves for such a line awaits the live measurement, Win(2) question 41 on issue #480.
+  a cell of a row without touch and wastage sets the fine to net + ghat (`:4838`). Measured on the live desktop (Win(2)
+  question 41, 26 December 2026): a whole-bill import saved untouched puts the sold fine back as 0, while the F1 pick and the
+  walk through the cells restore it. The first is a desktop fault and is not copied; the web restores the fine in every case.
+- **A NetAmt typed on a K line (SRT-117, SRT-130).** The labour takes the difference and its rate is worked per kg, so net 10
+  and labour 500 give LbrRate 50,000. The desktop divides by 1000 here (`:5024`, `:7051`) where it multiplies elsewhere
+  (`:4936`): measured, it shows and saves LbrRate 0, and 50,000 once ItRate is left again; the amount is 500 both times (Win(2)
+  question 42). A desktop fault, not copied, in the received and the given grid.
 - **Untaxed interstate returns reopen.** A reopened return takes its inter-state flag from the stored `AC_GST_TYPE`, so
   an exchange the customer paid (no IGST) can be edited.
 - **Tags taken back (B214).** As on the desktop, every line taken back gets an id of its own when it is added or
@@ -1680,9 +1687,9 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **One line of the bill, F1 or a typed tag (B261).** As on the desktop, F1 in the blank item cell of the Returned Items
   grid with the original bill chosen lists the bill's lines whose tag is on no return of it, with TagNo, ItName, gross,
   net, rate and labour rate, and the pick fills the row from its sale line, with the sale's own touch, wastage and fine
-  (NextDm `TR_SALE_RTN.cs:3872-3966`). The web's Tag cell is a type-ahead over the tags (a web extension that fills the
-  weights from the tag master); with the bill chosen, a tag that is an unreturned line of that bill fills from the sale
-  line the same way, so a typed sold tag is never taken back at rate 0 (WIN2-WORKFLOW-1 W1-05). The list is the
+  (NextDm `TR_SALE_RTN.cs:3872-3966`). The Tag cell is plain text, as on the desktop
+  (`:4449-4452`, `:4546-4556`); with the bill chosen, a typed tag that is an unreturned line of that bill also fills from the
+  sale line, so a typed sold tag is never taken back at rate 0 (WIN2-WORKFLOW-1 W1-05). The list is the
   `remaining` answer of the existing Import route (`GET /sales-returns/import?remaining=1`), no new route.
 - **A saved return is edited in its form.** The desktop edits a saved return by reopening it into the one form and
   saving it again, which deletes and rewrites every row, the tags and the items given included (`TR_SALE_RTN.cs:12500`,
@@ -1695,8 +1702,10 @@ entry on a T book while the bill has a tax. The deliberate differences:
 The Receive Item grid has the desktop's columns, arithmetic and stones (core `saleReturnGrid.ts`, CommPassTotal_Pr
 `TR_SALE_RTN.cs:4770-5117`). What stays different:
 
-- **Two Import buttons (SRT-228).** Import and Import remaining stand for Yes and No of "All Sales Tag In This Voucher
-  Import?" (`:16429`).
+- **Import button (SRT-228).** Import does what Enter on the bill number does: it brings the party and asks "All Sales Tag
+  In This Voucher Import?" (`:16429`). The lines not yet returned are the F1 list of RecCode, as on the desktop.
+- **Esc on the form (SRT-075).** The desktop compares the totals of the given items and the Kasar (`:15038-15040`). The web
+  counts the received lines too, so Esc never drops a typed row.
 - **Hallmark numbers on an import (SRT-231).** Each returned line gets the HmId 2 to 4 and the hallmark weights of its own
   sale line. The desktop copies those of the bill's first line to every line (`:16508-16517`), which puts the number of
   one piece on another.
@@ -2206,8 +2215,8 @@ for the same content in a web layout. What the web does and where it differs:
     `InVoiceType = ...` (`TR_PURC.cs:13613`, `:13658`), so a bill sent straight to the printer shows 0.00 (measured, WIN2
     D4). Not copied: the web prints the real closing balance.
   - Balances print as the desktop passes them (PUR-285, WIN2 D4): the signed Sum(CR - DR), then Cr above zero and Dr
-    otherwise, as "-500.00 Dr" (`DC_Main.cs:1451-1466`). The number format of the Crystal field was not seen. Silver prints with 3 decimals (the desktop
-    formats 0.00 unless `MsSilverWt3Digit = Y`). `MsAcBal`'s DATA_TYPE filter is not applied (a Lite company is 'C').
+    otherwise, as "-500.00 Dr" (`DC_Main.cs:1451-1466`). The number format of the Crystal field was not seen. Silver has two
+    decimals unless `SILVER_THREE_DIGIT` is Y (PUR-286). `MsAcBal`'s DATA_TYPE filter is not applied (a Lite company is 'C').
   - The item name falls back to the item code and the HSN to the group's HSN; the file prints ITEM_MAST.IT_NAME and
     ITEM_MAST.HSN_CODE only.
   - Not built: KrRecVch / KrRecVchGst (Karigar Receive, edition B), OldItmSaleVch (Old Item Sales, edition S), and the
@@ -2439,8 +2448,7 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   need the print right (`RP_LEDR.cs:6101`), the InOut print and its Excel the view right only (`RP_STOCK.cs:5855-5976`).
 - **Purchase settlement legs: UPI (B252).** Purc_Ledr posts cheque 18/19 on
   `PR_DATA.BANK_AC` and card 20/21 on `PR_DATA.CARD_AC` (`Ac_Ledr.cs:444-450`). TR_PURC has no UPI cell and PR_DATA no
-  UPI column, so a web UPI amount settles with the cheque pair on `BANK_AC` (`purchaseSettlementLegs` in
-  `web/apps/api/src/modules/purchase/purchasePosting.ts`). A card amount without a card account is refused as on the
+  UPI column, so the screen shows none and the server refuses a UPI amount on a purchase (PUR-171). A card amount without a card account is refused as on the
   desktop (`TR_PURC.cs:12414-12419`, PUR-177). Every other leg and day-book row takes the source's own code
   (`Ac_Ledr.cs:377-468`, `Ac_Rojmel.cs:119-175`; coordinator decision B255), not the older build of the 2024-25 data.
 - **Sale on the walk-in party with old metal above the bill (B254).** `TR_SALE.cs:19359-19373` tests the cash party code
