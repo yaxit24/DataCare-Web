@@ -7,6 +7,8 @@ import { openDocument } from '../../../../lib/openDocument';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { HelpDialog } from '../../../../components/HelpDialog';
+import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { useBusinessScope } from '../../../../components/BusinessScope';
 import type { HelpColumn } from '../../../../lib/msHelp';
 import { MasterActionBar } from '../MasterActionBar';
 import { MasterBanner } from '../MasterBanner';
@@ -388,6 +390,7 @@ const messageOf = (error: unknown) =>
 
 export default function PartyMasterPage() {
   const router = useRouter();
+  const { coYear } = useBusinessScope();
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));
   const [list, setList] = useState<ListRow[]>([]);
   const [groups, setGroups] = useState<Array<Record<string, string>>>([]);
@@ -586,12 +589,15 @@ export default function PartyMasterPage() {
     }
     return true;
   }
-  /** tAcCode_Validating: an unlocked code may not be another party's when a name is typed. */
+  /**
+   * The desktop hangs tAcCode_Validating on the form, not on the box (MS_ACCT.cs:3961), so a new entry with a taken code
+   * is not stopped: Save takes the next free code without a word (:7716-7748; MPA-014). A copy is still stopped.
+   */
   function codeFree() {
-    if (codeLocked || !values.name.trim()) return true;
+    if (codeLocked || !copying || !values.name.trim()) return true;
     const row = list.find((r) => r.code === code.trim());
     // A copy never replaces the party that has the code (the desktop would delete and rewrite it).
-    if (row && (copying || row.name.toUpperCase() !== values.name.trim())) {
+    if (row) {
       setMsg({ kind: 'err', text: codeTaken(row.name) });
       setTimeout(() => focus('code'), 0);
       return false;
@@ -1199,20 +1205,17 @@ export default function PartyMasterPage() {
                   <label htmlFor={`party-${key}`} style={{ width: 90, textAlign: 'right' }}>
                     {label}
                   </label>
-                  <input
+                  {/* mLastVisit_KeyDown and MLdrDate_KeyDown: SetDate completes and checks the date, a good one goes
+                      to Save (:8371-8383, :8479-8491; MPA-037). */}
+                  <DesktopDateInput
+                    bare
                     id={`party-${key}`}
-                    ref={ref(key)}
-                    value={values[key]}
-                    maxLength={10}
-                    placeholder="DD/MM/YYYY"
-                    style={{ width: 90 }}
-                    onChange={(e) => set(key, maskDate(e.target.value))}
-                    onKeyDown={(event) => {
-                      // mLastVisit_KeyDown and MLdrDate_KeyDown go to Save (:8371-8386, :8479-8494).
-                      if (event.key !== 'Enter') return;
-                      event.preventDefault();
-                      saveRef.current?.focus();
-                    }}
+                    label={label}
+                    inputRef={ref(key)}
+                    coYear={coYear}
+                    value={values[key].split('/').reverse().join('-')}
+                    onChange={(iso) => set(key, iso.split('-').reverse().join('/'))}
+                    onAdvance={() => saveRef.current?.focus()}
                   />
                 </div>
               ))}

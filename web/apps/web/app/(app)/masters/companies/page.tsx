@@ -115,7 +115,14 @@ export default function CompanyPage() {
   const saveRef = useRef<HTMLButtonElement>(null);
   const listBox = useRef<HTMLTableElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
-  const focusField = (key: string) => document.getElementById(companyFieldId(key))?.focus();
+  /** TabMenu (MS_COMPANY.cs:4051-4069): Company Detail, Tax Detail and Bank Detail are three tabs (CMP-019). */
+  const [tab, setTab] = useState(0);
+  /** The cursor goes to a box of another tab as SelectNextTab does (:6512, :6600): its tab opens first. */
+  const focusField = (key: string) => {
+    const at = COMPANY_SECTIONS.findIndex((section) => section.keys.includes(key));
+    if (at >= 0 || key === 'CO_CODE' || key === 'OLD') flushSync(() => setTab(Math.max(at, 0)));
+    document.getElementById(companyFieldId(key))?.focus();
+  };
   const load = async () => {
     const list = await get<{ CO_CODE: string; CO_NAME: string }[]>('/context/companies');
     setCompanies(list);
@@ -123,14 +130,15 @@ export default function CompanyPage() {
   };
   const open = async (code: string) => {
     setForm(hydrate(await get(`/company-identity/${encodeURIComponent(code)}`)));
-    setMode('view');
+    // DISPLAY_DATA leaves the boxes open for typing (:5759-5846; CMP-005).
+    setMode('edit');
   };
   /**
    * CLEAR_DATA (NextDm MS_COMPANY.cs:5633-5700): every box blank, Report Hader Company, Work Type Retail, Metal Type
    * Gold, and Co Code the next one after the highest CO_MAST code (`Format(max + 1, "00")`, "01" when there is none).
    * The desktop runs it on open (Load ends with BtnCancel_Click and the cursor in Co Name, :5627-5628) and on Cancel
    * (:6641-6650), so the form stands ready for a new company; a company of the list opens with a click (MSG_DoubleClick,
-   * :6294-6299) and Edit (the U04 New/Edit bar) makes it editable.
+   * :6294-6299) and can be typed in at once.
    */
   const startNew = (list: { CO_CODE: string }[]) => {
     const codes = list.map((c) => Number(c.CO_CODE)).filter((n) => Number.isFinite(n));
@@ -143,6 +151,7 @@ export default function CompanyPage() {
     setYear('');
     setOpDate('');
     setClDate('');
+    setTab(0); // CLEAR_DATA: TabMenu.SelectedTab = Tab1 (:5684).
     setMode('new');
   };
   useEffect(() => {
@@ -368,9 +377,6 @@ export default function CompanyPage() {
             >
               New
             </button>
-            <button disabled={busy || !form.version} onClick={() => setMode('edit')}>
-              Edit
-            </button>
           </>
         }
         saveRef={saveRef}
@@ -546,9 +552,33 @@ export default function CompanyPage() {
               </option>
             ))}
           </datalist>
+          <div role="tablist" aria-label="Company details" className="row" style={{ gap: 4 }}>
+            {COMPANY_SECTIONS.map((section, index) => (
+              <button
+                key={section.legend}
+                type="button"
+                role="tab"
+                aria-selected={tab === index}
+                className="ghost"
+                style={
+                  tab === index
+                    ? { borderColor: 'var(--accent)', color: 'var(--accent)', fontWeight: 600 }
+                    : undefined
+                }
+                tabIndex={-1}
+                onClick={() => setTab(index)}
+              >
+                {section.legend}
+              </button>
+            ))}
+          </div>
           {COMPANY_SECTIONS.map((section, index) => (
-            <fieldset key={section.legend} aria-label={section.legend}>
-              <legend>{section.legend}</legend>
+            <fieldset
+              key={section.legend}
+              role="tabpanel"
+              aria-label={section.legend}
+              hidden={tab !== index}
+            >
               {index === 0 && (
                 <>
                   <label htmlFor="company-code">Co Code</label>

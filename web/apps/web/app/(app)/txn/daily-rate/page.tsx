@@ -391,6 +391,7 @@ export default function DailyRatePage() {
               }}
               onPick={(picked) => setEmpName(String(picked.name || ''))}
               ariaLabel="Employee"
+              maxLength={3}
               resolveTypedCode
               readOnly={loading}
             />

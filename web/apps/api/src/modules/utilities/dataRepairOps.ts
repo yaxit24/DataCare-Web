@@ -7,6 +7,8 @@ import { diff, registerRepair, type RepairScope, type RepairTableDiff } from './
 import './dataRefreshOps.js';
 // serial-master, MS_UPDATE.cs:32465-32495 (BtnCounter): srnoMastRepair.ts (B235 follow-up).
 import './srnoMastRepair.js';
+// duplicate-tag-serial, MS_UPDATE.cs:8735-8856 (btnProblemQry after the cancelled tags): DRF-041.
+import './duplicateTagSerial.js';
 
 /**
  * Repair operations ported from the desktop's `MS_UPDATE` maintenance console.

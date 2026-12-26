@@ -42,15 +42,17 @@ export interface DailyRateRouteHelpers {
 }
 
 const FORM = 'Cash / Bank/Daily Rate';
-const RATE = { type: 'number', minimum: 0 } as const;
+const AMOUNT = { type: 'number', minimum: 0 } as const;
+/** A rate may be negative: the desktop saves every rate that is not 0 (MS_RATE.cs:1903-1923; DRT-028). */
+const RATE = { type: 'number' } as const;
 const ROW_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['grCode', 'rate'],
   properties: {
     grCode: { type: 'string', minLength: 1, maxLength: 3 },
-    touch: RATE,
-    taxPct: RATE,
+    touch: AMOUNT,
+    taxPct: AMOUNT,
     rate: RATE,
     taxRate: RATE,
     prRate: RATE,

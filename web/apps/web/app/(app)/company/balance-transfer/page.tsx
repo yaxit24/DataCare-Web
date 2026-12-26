@@ -179,7 +179,11 @@ export default function BalanceTransferPage() {
         <button
           type="button"
           className="ghost"
-          onClick={() => setMsg(ctx?.message ? { kind: 'err', text: ctx.message } : null)}
+          onClick={() => {
+            // CLEAR_DATA empties the Transfer Year (BtmSchm.cs:2564-2583; BTR-010); opening the screen reads it again.
+            setCtx((c) => c && { ...c, toYear: '' });
+            setMsg(null);
+          }}
           disabled={busy !== null}
         >
           Cancel

@@ -353,6 +353,141 @@ d('data repair operations (batch 2)', () => {
   });
 
   // -------------------------------------------------------------------------------------------------
+  // DRF-041, MS_UPDATE.cs:8735-8856: the steps of the Problem button after the cancelled tags.
+  describe('duplicate-tag-serial', () => {
+    const row = (table: string, values: Record<string, unknown>) =>
+      run((tx) => {
+        const year = table === 'SRNO_MAST' ? {} : { CO_YEAR: YR };
+        const all: Record<string, unknown> = { CO_CODE: CO, LC_CODE: LC, ...year, ...values };
+        const cols = Object.keys(all);
+        return tx.$executeRawUnsafe(
+          `INSERT INTO "${table}"(tenant_id,${cols.map((c) => `"${c}"`).join(',')})
+           VALUES ($1,${cols.map((_, i) => `$${i + 2}`).join(',')})`,
+          tenantId,
+          ...Object.values(all),
+        );
+      });
+    const piece = (tag: string, vch: string, sr: number, gwt: number) =>
+      bar(tag, 1, { CO_BOOK: 'PUR', VCH_NO: vch, SR_NO: sr, ITM_GWT: gwt, IT_CODE: 'RNG' });
+    const serials = (table: string, tag: string) =>
+      run(async (tx) => {
+        const rows: any[] = await tx.$queryRawUnsafe(
+          `SELECT "CO_BOOK" b, "VCH_NO" v, "SR_NO"::int s, "VCH_SRNO"::int n FROM "${table}"
+            WHERE tenant_id=$1 AND "TAG_NO"=$2 ORDER BY 1,2,3`,
+          tenantId,
+          tag,
+        );
+        return rows.map((r) => `${r.b}/${r.v}/${r.s}=${r.n}`);
+      });
+    const counter = (n: number) =>
+      row('SRNO_MAST', {}).then(() =>
+        run((tx) =>
+          tx.$executeRawUnsafe(
+            `UPDATE "SRNO_MAST" SET "TAG_SRNO"=$2,"VCH_SRNO"='0',"TAG_NO"='',"IT_CODE"='' WHERE tenant_id=$1`,
+            tenantId,
+            String(n),
+          ),
+        ),
+      );
+    const applyIt = () => run((tx) => getRepair('duplicate-tag-serial')!.apply(tx, scope));
+
+    beforeEach(async () => {
+      await run(async (tx: any) => {
+        for (const t of ['DM_DATA', 'APR_DETL', 'PR_DETL'])
+          await tx.$executeRawUnsafe(`DELETE FROM "${t}" WHERE tenant_id=$1`, tenantId);
+        await tx.$executeRawUnsafe(`DELETE FROM "SRNO_MAST" WHERE tenant_id=$1`, tenantId);
+      });
+    });
+
+    it('gives the sold piece a new serial on its tag, sale line, stock and stones together', async () => {
+      await counter(500);
+      const tag = 'TWO1';
+      await piece(tag, '1', 1, 5);
+      await piece(tag, '1', 2, 7);
+      const line = { TAG_NO: tag, VCH_SRNO: 1 };
+      await row('SL_DETL', { ...line, CO_BOOK: 'SAL', VCH_NO: '9', SR_NO: 3, ITM_GWT: 7 });
+      for (const [b, v, s, sign, g] of [
+        ['PUR', '1', 1, '+', 5],
+        ['PUR', '1', 2, '+', 7],
+        ['SAL', '9', 3, '-', 7],
+      ])
+        await row('MAIN_STOCK', {
+          ...line,
+          CO_BOOK: b,
+          VCH_NO: v,
+          SR_NO: s,
+          ITM_SIGN: sign,
+          ITM_GWT: g,
+        });
+      const stone = { ...line, CO_BOOK: 'PUR', VCH_NO: '1', ISR_NO: 1 };
+      await row('DM_DATA', { ...stone, MAIN_SRNO: 1, SR_NO: 1 });
+      await row('DM_DATA', { ...stone, MAIN_SRNO: 2, SR_NO: 1 });
+
+      const p = await previewRepair(prisma, 'duplicate-tag-serial', scope, OPERATOR);
+      expect(Object.fromEntries(p.diffs.map((x) => [x.table, x.update]))).toEqual({
+        BAR_DETL: 1,
+        SL_DETL: 1,
+        MAIN_STOCK: 2,
+        DM_DATA: 1,
+      });
+      await applyIt();
+      expect(await serials('BAR_DETL', tag)).toEqual(['PUR/1/1=1', 'PUR/1/2=501']);
+      expect(await serials('SL_DETL', tag)).toEqual(['SAL/9/3=501']);
+      expect(await serials('MAIN_STOCK', tag)).toEqual(['PUR/1/1=1', 'PUR/1/2=501', 'SAL/9/3=501']);
+      const stones: any[] = await run((tx) =>
+        tx.$queryRawUnsafe(
+          `SELECT "MAIN_SRNO"::int m, "VCH_SRNO"::int n FROM "DM_DATA" WHERE tenant_id=$1 ORDER BY 1`,
+          tenantId,
+        ),
+      );
+      expect(stones).toEqual([
+        { m: 1, n: 1 },
+        { m: 2, n: 501 },
+      ]);
+      const again = await previewRepair(prisma, 'duplicate-tag-serial', scope, OPERATOR);
+      expect(again.clean).toBe(true);
+    });
+
+    it('Wh Sales comes before Sales, and unsold pieces go by book, voucher and line', async () => {
+      await counter(10);
+      await piece('BOTH', '1', 1, 5);
+      await piece('BOTH', '2', 1, 6);
+      await piece('BOTH', '3', 1, 7);
+      const line = { TAG_NO: 'BOTH', VCH_SRNO: 1, SR_NO: 1 };
+      await row('SL_DETL', { ...line, CO_BOOK: 'SAL', VCH_NO: '9', ITM_GWT: 5 });
+      await row('RATE_CUT_ISU', { ...line, CO_BOOK: 'WSL', VCH_NO: '8', ITM_GWT: 6 });
+      // Two unsold pieces of ONE weight: their voucher lines tell them apart, the first takes the new serial.
+      await piece('FREE', '5', 2, 4);
+      await piece('FREE', '5', 1, 4);
+      await applyIt();
+      expect(await serials('BAR_DETL', 'BOTH')).toEqual(['PUR/1/1=12', 'PUR/2/1=11', 'PUR/3/1=1']);
+      expect(await serials('RATE_CUT_ISU', 'BOTH')).toEqual(['WSL/8/1=11']);
+      expect(await serials('SL_DETL', 'BOTH')).toEqual(['SAL/9/1=12']);
+      expect(await serials('BAR_DETL', 'FREE')).toEqual(['PUR/5/1=13', 'PUR/5/2=1']);
+    });
+
+    it('leaves a tag whose pieces cannot be told apart and names it', async () => {
+      await counter(10);
+      const line = { VCH_SRNO: 1, SR_NO: 1 };
+      await piece('SAME', '1', 1, 5);
+      await piece('SAME', '2', 1, 5);
+      await row('SL_DETL', { ...line, TAG_NO: 'SAME', CO_BOOK: 'SAL', VCH_NO: '9', ITM_GWT: 5 });
+      await piece('LENT', '3', 1, 5);
+      await piece('LENT', '4', 1, 6);
+      await row('APR_DETL', { ...line, TAG_NO: 'LENT', CO_BOOK: 'APR', VCH_NO: '7', ITM_GWT: 5 });
+      const p = await previewRepair(prisma, 'duplicate-tag-serial', scope, OPERATOR);
+      expect(p.clean).toBe(true);
+      expect(p.samples).toEqual([
+        'tag LENT/1 is left as it is: an approval (APR/7) also names it',
+        'tag SAME/1 is left as it is: the sale SAL/9 fits more than one piece of the same weight',
+      ]);
+      await applyIt();
+      expect(await serials('BAR_DETL', 'SAME')).toEqual(['PUR/1/1=1', 'PUR/2/1=1']);
+      expect(await serials('BAR_DETL', 'LENT')).toEqual(['PUR/3/1=1', 'PUR/4/1=1']);
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------------
   it('demands a typed confirmation for every operation that deletes rows', async () => {
     // A repair that removes data must never be one click away. This is asserted over the WHOLE registry
     // rather than the new operations only, so a future op cannot be added as low risk while deleting rows.

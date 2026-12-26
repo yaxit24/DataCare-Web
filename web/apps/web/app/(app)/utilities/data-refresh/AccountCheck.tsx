@@ -23,7 +23,7 @@ interface TableCheck {
   table: string;
   onlyStored: string[];
   onlyExpected: string[];
-  changed: Array<{ key: string; col: string }>;
+  changed: Array<{ key: string; col: string; stored?: unknown; expected?: unknown }>;
 }
 interface VoucherCheck {
   coBook: string;
@@ -55,6 +55,7 @@ interface Preview {
   detail: Page;
 }
 
+const GST_LOOK = 'The list above shows the old and the new figures.';
 const REASON_MIN_LENGTH = 12;
 const STATUSES = ['match', 'differs', 'missing', 'locked', 'orphan', 'unverified'] as const;
 const TABLE_NAMES: Record<string, string> = {
@@ -64,6 +65,37 @@ const TABLE_NAMES: Record<string, string> = {
 };
 const errorText = (error: unknown, fallback: string) =>
   error instanceof ApiError ? error.body?.message || error.body?.error || fallback : fallback;
+
+/** The columns of the GST register the returns add up, as the operator calls them. */
+const GST_FIGURES: Record<string, string> = {
+  NET_AMT: 'taxable amount',
+  TAX_AMT: 'tax',
+  TOT_AMT: 'bill total',
+  DISC_AMT: 'discount',
+};
+const money = (value: unknown) => Number(value ?? 0).toFixed(2);
+
+/** The old and new GST figures a repair writes: they move the GST returns of the month (WIN2-VERIFY-12, X1-04). */
+export function gstFigureChanges(v: VoucherCheck): string[] {
+  const register = v.tables.find((t) => t.table === 'TAX_DATA');
+  if (!register) return [];
+  return register.changed
+    .filter((c) => c.col in GST_FIGURES)
+    .map(
+      (c) => `GST row ${c.key}: ${GST_FIGURES[c.col]} ${money(c.stored)} -> ${money(c.expected)}`,
+    );
+}
+
+/** The repair adds, removes or changes GST register rows of this voucher. */
+const movesGstReturns = (v: VoucherCheck) =>
+  ['differs', 'missing'].includes(v.status) &&
+  v.tables.some(
+    (t) =>
+      t.table === 'TAX_DATA' &&
+      (t.onlyStored.length > 0 ||
+        t.onlyExpected.length > 0 ||
+        t.changed.some((c) => c.col in GST_FIGURES)),
+  );
 
 function differenceText(v: VoucherCheck): string {
   if (v.orphanRows)
@@ -76,7 +108,12 @@ function differenceText(v: VoucherCheck): string {
       new Set(t.changed.map((c) => c.key)).size
     } changed${cols.length ? ` (${cols.join(', ')})` : ''}`;
   });
-  return [...tables, v.reason ?? '', ...(v.warnings ?? []).map((w) => `Warning: ${w}`)]
+  return [
+    ...tables,
+    ...gstFigureChanges(v),
+    v.reason ?? '',
+    ...(v.warnings ?? []).map((w) => `Warning: ${w}`),
+  ]
     .filter(Boolean)
     .join('; ');
 }
@@ -327,6 +364,13 @@ export function AccountCheck({
           )}
           {preview.applyAvailable && !preview.clean && (
             <>
+              {preview.diffs.some((d) => d.table === 'TAX_DATA') && (
+                <div className="msg err" role="note">
+                  This repair changes the GST register, so GST returns of the periods of these
+                  vouchers change too. {page.vouchers.some(movesGstReturns) && GST_LOOK} Check with
+                  your accountant before you apply it to a period whose return is already filed.
+                </div>
+              )}
               <div className="row">
                 <div className="field">
                   <label htmlFor={`${v_.id}-reason`}>

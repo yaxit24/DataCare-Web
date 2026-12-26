@@ -71,6 +71,8 @@ export default function BooksPage() {
   const [slots, setSlots] = useState<BookSlotRow[]>([]);
   const [entryMode, setEntryMode] = useState<'A' | 'E'>('A');
   const [version, setVersion] = useState('');
+  /** Ctrl+O opened Tran In / Out and Invoice Type of the saved book (:2896-2900; BKS-009). */
+  const [typesOpen, setTypesOpen] = useState(false);
   const [search, setSearch] = useState(SEARCH_TEXT);
   const [current, setCurrent] = useState(0);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -124,6 +126,7 @@ export default function BooksPage() {
       setHeader(blankHeader);
       setSlots([]);
       setEntryMode('A');
+      setTypesOpen(false);
       setVersion('');
       setSearch(SEARCH_TEXT);
       setCurrent(0);
@@ -173,6 +176,7 @@ export default function BooksPage() {
       });
       setSlots(toRows(found.slots));
       setEntryMode('E');
+      setTypesOpen(false);
       setVersion(found.version);
       focusAfterLoad.current = focus;
     } catch (error) {
@@ -251,6 +255,7 @@ export default function BooksPage() {
       if (entryMode === 'E')
         await put(`/masters/books-master/${encodeURIComponent(code)}`, {
           ...payload,
+          typesUnlocked: typesOpen,
           expectedVersion: version,
         });
       else await post('/masters/books-master', payload);
@@ -320,6 +325,11 @@ export default function BooksPage() {
       if ((event.target as HTMLElement).closest?.('[data-lookup-open="true"]')) return;
       event.preventDefault();
       return router.back();
+    }
+    // Ctrl+O (:2896-2900; BKS-009): Tran In / Out and Invoice Type of a saved book can be changed.
+    if (event.ctrlKey && !event.altKey && event.key.toLowerCase() === 'o') {
+      event.preventDefault();
+      return setTypesOpen(true);
     }
     if (!event.altKey || event.ctrlKey || event.metaKey || busy) return;
     const actions: Record<string, () => unknown> = {
@@ -422,8 +432,9 @@ export default function BooksPage() {
       </select>
     </div>
   );
-  const afterItemType = () => (locked ? refs.resetBook : refs.inout).current?.focus();
-  const afterDirection = () => (locked ? refs.resetBook : refs.bookType).current?.focus();
+  const typesLocked = locked && !typesOpen;
+  const afterItemType = () => (typesLocked ? refs.resetBook : refs.inout).current?.focus();
+  const afterDirection = () => (typesLocked ? refs.resetBook : refs.bookType).current?.focus();
 
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
@@ -480,13 +491,13 @@ export default function BooksPage() {
             </select>
           </div>
           {combo('itemType', 'Item Type', ITEM_TYPES, afterItemType)}
-          {combo('inout', 'Tran In / Out', DIRECTIONS, afterDirection, locked)}
+          {combo('inout', 'Tran In / Out', DIRECTIONS, afterDirection, typesLocked)}
           {combo(
             'bookType',
             'Invoice Type',
             INVOICE_TYPES,
             () => refs.resetBook.current?.focus(),
-            locked,
+            typesLocked,
           )}
           {box('resetBook', 'ReSet Book', 5, 65, {
             onKeyDown: enterTo(() => refs.vchSeries.current?.focus()),

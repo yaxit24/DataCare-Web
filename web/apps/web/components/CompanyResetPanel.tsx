@@ -140,39 +140,47 @@ function ConfirmDialog(props: {
         company, its settings, books, users, locations and year {preview.keptYear ?? '—'} stay.{' '}
         {ARCHIVE_NOTE} Type the company code and name exactly as shown to confirm.
       </p>
-      <label htmlFor="company-reset-code">Company code ({preview.coCode})</label>
-      <input
-        id="company-reset-code"
-        autoFocus
-        autoComplete="off"
-        value={code}
-        onChange={(e) => setCode(e.target.value)}
-      />
-      <label htmlFor="company-reset-name">Company name ({preview.coName})</label>
-      <input
-        id="company-reset-name"
-        autoComplete="off"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-      />
-      <label htmlFor="company-reset-password">Your password</label>
-      <input
-        id="company-reset-password"
-        type="password"
-        autoComplete="current-password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-      />
-      <label htmlFor="company-reset-reason">
-        Reason (at least {preview.reasonMinLength} characters)
-      </label>
-      <textarea
-        id="company-reset-reason"
-        rows={3}
-        maxLength={500}
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-      />
+      <div className="field">
+        <label htmlFor="company-reset-code">Company code ({preview.coCode})</label>
+        <input
+          id="company-reset-code"
+          autoFocus
+          autoComplete="off"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="company-reset-name">Company name ({preview.coName})</label>
+        <input
+          id="company-reset-name"
+          autoComplete="off"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="company-reset-password">Your password</label>
+        <input
+          id="company-reset-password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="company-reset-reason">
+          Reason (at least {preview.reasonMinLength} characters)
+        </label>
+        <textarea
+          id="company-reset-reason"
+          rows={3}
+          maxLength={500}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </div>
       {error && (
         <p role="alert" className="msg">
           {error}
