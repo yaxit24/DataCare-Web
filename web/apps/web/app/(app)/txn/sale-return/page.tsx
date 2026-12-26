@@ -52,7 +52,7 @@ import {
 import { SaleReturnIssuedGrid } from '../../../../components/SaleReturnIssuedGrid';
 import { SaleReturnSettlementGrid } from '../../../../components/SaleReturnSettlementGrid';
 import { openDocument } from '../../../../lib/openDocument';
-import { useVoucherZoom } from '../../../../lib/voucherZoom';
+import { closeZoomed, openedByZoom, useVoucherZoom } from '../../../../lib/voucherZoom';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { VoucherDayTime } from '../../../../components/VoucherDayTime';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
@@ -350,11 +350,13 @@ function LegacySaleReturnForm() {
     }
   }
 
+  const fromBill = useRef(false);
   // SAL-150: opened from a bill (F1 on its credit note), the return has the bill's party and starts at the bill number
   // (TR_SALE_RTN.cs:15140-15155).
   useEffect(() => {
     const party = takeSaleReturnParty();
     if (!party) return;
+    fromBill.current = true;
     setAcCode(party.acCode);
     setAcName(party.acName);
     void get<LookupRow[]>(`/lookup/accounts?q=${encodeURIComponent(party.acCode)}&limit=20`)
@@ -370,9 +372,9 @@ function LegacySaleReturnForm() {
     ready: !!coBook,
     book: coBook,
     setBook: setCoBook,
-    load: (vchNo) => {
+    load: async (vchNo) => {
       setOpenVch(vchNo);
-      return openSaved(vchNo);
+      if (await openSaved(vchNo)) numberKeys.dateRef.current?.focus(); // :15131-15140
     },
   });
 
@@ -541,9 +543,7 @@ function LegacySaleReturnForm() {
         cardAmt: Number(tender.cardAmt || 0),
         upiAmt: Number(tender.upiAmt || 0),
         kasar: Number(tender.kasar || 0),
-        cashAc: tender.cashAc || undefined,
         bankAc: tender.bankAc || undefined,
-        kasarAc: tender.kasarAc || undefined,
         // :14255-14260: a row is saved with an item and a weight or an amount.
         lines: lines
           .filter((l) =>
@@ -569,10 +569,13 @@ function LegacySaleReturnForm() {
       // (:15172-15176), then the Print Menu (U20).
       const notice = editing ? null : renumberNotice(openVch, String(saved.vchNo), 'changed');
       if (notice) window.alert(notice); // :12355
+      if (openedByZoom()) return closeZoomed(router); // :13475: the form closes, without a print
       resetForm();
       next.clear(Number(saved.vchNo));
       setSavedVch(Number(saved.vchNo));
       setResult(saved);
+      // MsOpenSlRtn (:13484-13500): a return opened from a bill asks first, and No closes it.
+      if (fromBill.current && !window.confirm('Sales Return Print... ?')) return window.close();
       if (printGate.canPrint) setPrintMenu(String(saved.vchNo));
       else setErr(NO_PRINT_RIGHTS);
     } catch (e) {
@@ -749,7 +752,13 @@ function LegacySaleReturnForm() {
                 onChange={setAcCode}
                 resolveTypedCode
                 required
+                advanceOnPick={false}
                 onPick={(r) => {
+                  // :15606-15621: on to the received items when the bill number is typed, else to the items given.
+                  if (partyField.current?.querySelector('input') === document.activeElement) {
+                    if (billNo.trim()) focusReceivedCell(0, 'itCode');
+                    else focusGiven();
+                  }
                   setAcName(String(r.name || ''));
                   if (r.AC_GST_TYPE !== undefined) setInterState(isInterStateType(r.AC_GST_TYPE));
                 }}
@@ -769,6 +778,7 @@ function LegacySaleReturnForm() {
               <input
                 aria-label="Customer Name"
                 value={acName}
+                maxLength={50}
                 readOnly={!typedName(acCode)}
                 onChange={(e) => setAcName(typed(e.target.value))}
                 onKeyDown={(e) => {

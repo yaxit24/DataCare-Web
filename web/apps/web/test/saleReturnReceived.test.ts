@@ -7,6 +7,8 @@ import {
   itemChosen,
   leaveReceivedCell,
   pickedBillLine,
+  RECEIVED_COLUMNS,
+  receivedLength,
   receivedLinePayload,
   savedReceivedLine,
   type ReceivedKey,
@@ -195,5 +197,27 @@ describe('Sales Return received line', () => {
       }),
     ).toMatchObject({ IT_AMT: 100, IT_LBR_AMT: 20, IT_NET_AMT: 120 });
     expect(recalcReturnStone({ IT_PCS: '4', IT_RATE: '25' }).IT_AMT).toBe(100);
+  });
+});
+
+describe('the received grid cells take the desktop number of characters (SRT-091, TR_SALE_RTN.cs:4427-4511)', () => {
+  it('text cells, Pcs and the figures', () => {
+    const length = Object.fromEntries(
+      RECEIVED_COLUMNS.map((column) => [column.key, receivedLength(column)]),
+    );
+    expect(length).toMatchObject({
+      itCode: 5,
+      tagNo: 15,
+      remark: 50,
+      tblCode: 3,
+      designNo: 20,
+      itmSize: 20,
+      huid: 10,
+      labourCode: 1,
+      karigarName: 5,
+      pcs: 8,
+    });
+    for (const column of RECEIVED_COLUMNS)
+      if (column.places !== undefined && column.key !== 'pcs') expect(length[column.key]).toBe(10);
   });
 });

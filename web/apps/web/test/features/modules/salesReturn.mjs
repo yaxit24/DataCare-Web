@@ -11,6 +11,7 @@ import { mustSet } from './settingsEffects.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { blankGstTypeCase, cancelNumberCase } from './returnFormProofs.mjs';
 import { salesReturnFormCases } from './salesReturnForm.mjs';
+import { salesReturnProofCases } from './salesReturnProofs.mjs';
 
 /**
  * Feature: Sales → Sales Return, "New return" form (desktop TR_SALE_RTN, CurBookHelp("SALES RETURNE")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -270,6 +271,11 @@ const C = (id, group, kind, source, run, extra = {}) => ({
   ...extra,
 });
 
+const SCREEN = {
+  ...{ C, BOOK, LINE_R, LINE_X, cell, given, openReturn, openSaved, pickParty, fillLine },
+  ...{ saveReturn, createReturn },
+};
+
 export const salesReturn = {
   feature: 'sales-return',
   title: 'Sales → Sales Return, New return (TR_SALE_RTN)',
@@ -312,6 +318,7 @@ export const salesReturn = {
     'web/apps/api/src/modules/sales/saleReturnPrint.ts',
     'web/apps/web/test/features/modules/salesReturn.mjs',
     'web/apps/web/test/features/modules/returnFormProofs.mjs',
+    'web/apps/web/test/features/modules/salesReturnProofs.mjs',
     'web/apps/web/test/features/faults.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
   ],
@@ -3134,15 +3141,7 @@ export const salesReturn = {
         }
       },
     ),
-    ...salesReturnFormCases(C, {
-      BOOK,
-      LINE_R,
-      openReturn,
-      openSaved,
-      pickParty,
-      fillLine,
-      saveReturn,
-      createReturn,
-    }),
+    ...salesReturnFormCases(C, SCREEN),
+    ...salesReturnProofCases(SCREEN),
   ],
 };

@@ -16,7 +16,8 @@ const money = (x: number) =>
  * The settlement boxes of the Sales Return in the order of its totals grid (NextDm TR_SALE_RTN MSG2_TOTAL,
  * :16007-16247): Cheque with its account and number, Card with its account, Cash, Kasar. Enter on a non-zero cheque or
  * card amount goes to its account and opens the help of the row's groups (02, 22, 03, 23 and 19, 22, 23, :16011-16035);
- * a blank one goes on. Enter in Kasar goes to the employee (:16100-16110). UPI and the cash account are the web's.
+ * a blank one goes on. Enter in Kasar goes to the employee (:16100-16110). UPI is the web's;
+ * cash and kasar post to the book's own accounts (BOOK_DETL slots, Ac_Ledr.cs:1369-1384), so no account is asked.
  */
 export function SaleReturnTenders({
   total,
@@ -158,16 +159,6 @@ export function SaleReturnTenders({
           event.stopPropagation();
           onDone();
         })}
-        <div className="field" style={{ minWidth: 130 }}>
-          <label>Cash A/c</label>
-          <LookupPicker
-            entity="accounts"
-            ariaLabel="Cash A/c"
-            value={value.cashAc ?? ''}
-            onChange={(code) => set('cashAc', code)}
-            placeholder="default CASH"
-          />
-        </div>
         <div className="tiles" style={{ marginLeft: 'auto' }}>
           <div className="tile">
             <div className="muted">Total</div>
