@@ -11,6 +11,7 @@ import {
   lookupF1Opens,
   resolvesTypedCode,
   rowForEnter,
+  severalCodeRows,
 } from '../lib/lookupEnter';
 import { LOOKUP_HELP_QUERY, lookupHelp, type LookupHelp } from '../lib/lookupHelp';
 
@@ -56,6 +57,8 @@ export interface LookupPickerProps {
    * programmatic blur, so they leave this off (G104, found 2026-10-26).
    */
   resolveTypedCode?: boolean;
+  /** SAL-059: a typed code that several rows have opens the help over them (one tag number on two pieces in stock). */
+  asksWhichRow?: boolean;
   /** DOM id of the text box, for screens whose labels and tests address it. */
   id?: string;
   /**
@@ -117,6 +120,7 @@ export function LookupPicker({
   style,
   advanceOnPick = true,
   resolveTypedCode = false,
+  asksWhichRow = false,
   id,
   openOnFocus = false,
   readOnly = false,
@@ -306,7 +310,7 @@ export function LookupPicker({
       const exact = (r || []).find(
         (row) => String(row.code).trim().toUpperCase() === typed.toUpperCase(),
       );
-      if (!exact) return;
+      if (!exact || askWhichRow(r, typed)) return;
       picked.current = String(exact.code);
       if (String(exact.code) !== value) onChange(String(exact.code));
       onPick(exact);
@@ -333,6 +337,7 @@ export function LookupPicker({
       const r = ((await get(`${base}${separator}q=${encodeURIComponent(typed.trim())}&limit=20`)) ||
         []) as LookupRow[];
       if (mine !== lookupNo.current || !isCurrentAnswer(typed, latest.current)) return;
+      if (askWhichRow(r, typed)) return;
       const exact = exactCodeRow(r, typed);
       if (exact) {
         pick(exact);
@@ -347,6 +352,17 @@ export function LookupPicker({
       lookupFailed.current = true;
       setLookupError(failureText('The code could not be looked up', error));
     }
+  }
+
+  /** Opens the help over the rows that share the typed code; false when there is nothing to ask. */
+  function askWhichRow(found: LookupRow[] | null, typed: string): boolean {
+    const several = asksWhichRow ? severalCodeRows(found ?? [], typed) : [];
+    if (!several.length) return false;
+    lookupNo.current += 1;
+    close();
+    helpWanted.current = true;
+    setHelp(lookupHelp(entity, searchPath, several));
+    return true;
   }
 
   /**
@@ -593,6 +609,8 @@ export function LookupPicker({
             setHi((h) => Math.max(h - 1, 0));
           } else if (e.key === 'Enter' && rows[hi]) {
             e.preventDefault();
+            const chosen = explicit.current || hi > 0;
+            if (!chosen && askWhichRow(rows, String(value ?? ''))) return;
             // B140: the code that was typed, when the operator has not moved off the list's first row.
             const row = rowForEnter({
               rows,
