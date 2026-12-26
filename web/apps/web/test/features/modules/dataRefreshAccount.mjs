@@ -89,11 +89,14 @@ export const accountCases = ({ C, exec, as, openScreen, checkFamily, isApi, apiP
           database: { older },
         };
       } finally {
-        await exec(
-          ctx,
-          `DELETE FROM "company_backup_run" WHERE tenant_id=$1 AND checksum=$2`,
-          checksum,
-        );
+        await ctx.owner.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge"='on'`);
+          await tx.$executeRawUnsafe(
+            `DELETE FROM "company_backup_run" WHERE tenant_id=$1 AND checksum=$2`,
+            ctx.tenantId,
+            checksum,
+          );
+        });
         for (const table of ['CASH_DATA', 'AC_DATA', 'ROJ_MEL_DATA', 'TEMP_BOOK_DATA'])
           await exec(
             ctx,
