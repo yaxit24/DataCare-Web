@@ -347,6 +347,41 @@ export const orderCancel = {
       boxes: [['/txn/order-cancel', 'Employee', 'label']],
     }),
     C(
+      'save.renumber-notice-when-shown-number-taken',
+      'T12',
+      'mutation',
+      'TR_SL_ORD_ADJ.cs:3480-3492 (ORC-042): when another operator has saved the shown number, the voucher takes the next one and says "Current Voucher No has been changd New Voucher No is"',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const first = await createOrder(page, { advance: 500 });
+        const second = await createOrder(page, { advance: 700 });
+        await openCancel(page);
+        const box = page.locator('#order-cancel-vch-no');
+        await page.waitForFunction(() =>
+          /^\d+$/.test(document.querySelector('#order-cancel-vch-no')?.value ?? ''),
+        );
+        const shown = await box.inputValue();
+        await fillRow(page, 1, { ordNo: first });
+        const other = await ctx.session(as(USERS.admin.user, `${USERS.admin.user}#oc-renumber`));
+        const taken = await create(other.page, [{ ordNo: second }]);
+        assert.equal(Number(taken), Number(shown), 'the other operator took the shown number');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const saved = String((await response.json()).vchNo).padStart(5, '0');
+        assert.equal(Number(saved), Number(taken) + 1);
+        const notice = `Current Voucher No has been changd New Voucher No is  '${saved}'`;
+        await page.waitForFunction((text) => document.body.textContent.includes(text), notice);
+        const rows = await adjRows(ctx, saved);
+        assert.ok(rows.length > 0);
+        return {
+          observation: `shown ${shown}, taken by another operator, saved ${saved} with the notice`,
+          expected: notice,
+          database: { rows },
+          downstream: { taken, saved },
+        };
+      },
+    ),
+    C(
       'entry.book-grid-and-defaults',
       'T01',
       'read-only',

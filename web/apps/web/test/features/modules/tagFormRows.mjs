@@ -184,6 +184,43 @@ export const issueRowCases = (C) => [
       return { observation: `${small} px, ${large} px, ${small} px`, expected: 'enlarged' };
     },
   ),
+  C(
+    'rows.whatsapp-of-the-opened-voucher',
+    'T16',
+    'read-only',
+    'TR_APR_ISU.cs:6771-6781, decision D6 (AIS-015): the opened voucher has a WhatsApp link to the party mobile beside Print; a party without one has it greyed',
+    async (ctx) => {
+      const mobile = (value) =>
+        exec(
+          ctx,
+          `UPDATE "AC_MAST" SET "AC_MOBILE"=$2 WHERE tenant_id=$1 AND "AC_CODE"=$3`,
+          value,
+          PARTIES.local.code,
+        );
+      const [{ was }] = await ctx.rows(
+        `SELECT "AC_MOBILE" was FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"='${PARTIES.local.code}' LIMIT 1`,
+      );
+      const tag = await seedApprovalTag(ctx, 'ARW');
+      const { page, voucherNo } = await createIssue(ctx, tag.tag, 'by whatsapp');
+      const opened = async () => {
+        await page.goto(`/txn/tour?coBook=TUR&vchNo=${voucherNo}`);
+        await page.getByText(`Loaded voucher ${voucherNo}`, { exact: true }).waitFor();
+        return page.getByTestId('whatsapp-share').first();
+      };
+      try {
+        await mobile('9825012345');
+        const link = new URL(await (await opened()).getAttribute('href'));
+        assert.equal(link.origin + link.pathname, 'https://wa.me/919825012345');
+        const text = link.searchParams.get('text');
+        assert.ok(text.includes(`Approval Issue No = ${voucherNo} `), text);
+        await mobile('');
+        assert.equal(await (await opened()).isDisabled(), true);
+        return { observation: text, expected: 'https://wa.me/919825012345' };
+      } finally {
+        await mobile(was);
+      }
+    },
+  ),
 ];
 
 export const returnRowCases = (C) => [
@@ -275,6 +312,70 @@ export const tagCancelRowCases = ({ C, open, pickTag, seedTag }) => [
       const page = await open(ctx);
       await takeSecondPiece(page, one.tag);
       return { observation: `${one.tag}: the 20.500 g piece`, expected: { grossWt: 20.5 } };
+    },
+  ),
+];
+
+export const tagOpeningRowCases = ({ C, openScreen, grid, fillTag }) => [
+  C(
+    'rows.stone-item-and-removal',
+    'T05',
+    'read-only',
+    'TR_TAG_OPBL.cs:4304-4356 (TOP-054): the stone item gives Con%, P/W and Rate, and one with rate type F its rate as the NetAmt; :4216-4249 (TOP-057): Ctrl+D asks, then "Record is Deleted...."',
+    async (ctx) => {
+      const [was] = await ctx.rows(
+        `SELECT "CON_PRC" con,"OTH_RATE" rate,"OTH_RATE_TYPE" type FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"='DIAE1' LIMIT 1`,
+      );
+      const item = (con, rate, type) =>
+        exec(
+          ctx,
+          `UPDATE "ITEM_MAST" SET "CON_PRC"=$2,"OTH_RATE"=$3,"OTH_RATE_TYPE"=$4 WHERE tenant_id=$1 AND "IT_CODE"='DIAE1'`,
+          con,
+          rate,
+          type,
+        );
+      const { page } = await ctx.session();
+      const stone = (field) => page.getByTestId(`tag-opening-stone-${field}-0`);
+      const pickStone = async () => {
+        await openScreen(page);
+        await fillTag(page, 1, { gross: '10.5', touch: '91.6' });
+        await grid(page, 'grossWt', 1).focus();
+        await stone('itCode').fill('ZZQ');
+        await stone('itCode').press('Enter');
+        await pickHelpRow(page, 'DIAE1');
+        await page.waitForFunction(
+          () =>
+            Number(document.querySelector('[data-testid="tag-opening-stone-conPct-0"]')?.value) ===
+            5,
+        );
+      };
+      try {
+        await item(5, 1200, 'W');
+        await pickStone();
+        assert.equal(await stone('rateType').inputValue(), 'W');
+        assert.equal(Number(await stone('rate').inputValue()), 1200);
+        const question = page.getByRole('dialog', {
+          name: 'This Row Record will Removed permantley ?',
+        });
+        await stone('pcs').press('Control+d');
+        await question.getByRole('button', { name: 'No', exact: true }).click();
+        assert.equal(await stone('itCode').inputValue(), 'DIAE1', 'No keeps the row');
+        await stone('pcs').press('Control+d');
+        await question.getByRole('button', { name: 'Yes', exact: true }).click();
+        const done = page.getByRole('dialog', { name: 'Record is Deleted....' });
+        await done.getByRole('button', { name: 'OK', exact: true }).click();
+        assert.equal(await stone('itCode').inputValue(), '');
+        await item(5, 750, 'F');
+        await pickStone();
+        assert.equal(Number(await stone('netAmount').inputValue()), 750);
+        assert.equal(Number(await stone('rate').inputValue()), 0);
+        return {
+          observation: 'Con% 5, W, 1200; type F: NetAmt 750; asked, kept, asked, deleted',
+          expected: { conPct: 5, rateType: 'W', rate: 1200, netAmount: 750 },
+        };
+      } finally {
+        await item(was.con, was.rate, was.type);
+      }
     },
   ),
 ];

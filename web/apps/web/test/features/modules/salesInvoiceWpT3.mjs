@@ -853,6 +853,11 @@ export function salesInvoiceWpT3Cases(h) {
           };
         } finally {
           await exec(ctx, `UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`);
+          // The next screens' cases have an employee of their own for this user.
+          await exec(
+            ctx,
+            `UPDATE "EMP_MAST" SET "USER_NAME"='' WHERE tenant_id=$1 AND "EMP_CODE"='T3U'`,
+          );
         }
       },
     ),

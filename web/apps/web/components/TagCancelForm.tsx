@@ -14,6 +14,7 @@ import {
 import { ApiError, del, get, postCommand, put } from '../lib/api';
 import { renumberNotice } from '../lib/voucherRenumber';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
+import { useStoneRowRemoval } from './StoneRowRemoval';
 import { companyFlag, useCompanySettings } from '../lib/companySettings';
 import { usePrintGate } from '../lib/formRights';
 import {
@@ -213,8 +214,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   // The stone-row removal boxes: the question (Yes / No) and then the notice (OK), TR_TAG_CAN.cs:1991, :2014.
-  const [stoneAsk, setStoneAsk] = useState<{ proceed: () => void } | null>(null);
-  const [stoneDone, setStoneDone] = useState(false);
+  const stoneRemoval = useStoneRowRemoval('tag-cancel-stone-box');
   // The latest rows, for the resolvers that run after an await.
   const latest = useRef(rows);
   useEffect(() => {
@@ -1070,30 +1070,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
           {status}
         </div>
       )}
-      {stoneAsk && (
-        <StoneRowDialog
-          text="This Row Record will Removed permantley ?"
-          buttons={[
-            [
-              'Yes',
-              () => {
-                const { proceed } = stoneAsk;
-                setStoneAsk(null);
-                proceed();
-              },
-            ],
-            ['No', () => setStoneAsk(null)],
-          ]}
-          onClose={() => setStoneAsk(null)}
-        />
-      )}
-      {stoneDone && (
-        <StoneRowDialog
-          text="Record is Deleted...."
-          buttons={[['OK', () => setStoneDone(false)]]}
-          onClose={() => setStoneDone(false)}
-        />
-      )}
+      {stoneRemoval.boxes}
       {printMenu && (
         <SaleReturnPrintMenu
           duplicate={companyFlag(companyValues, 'DUP_PRINT', 'N')}
@@ -1321,7 +1298,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               }))
             }
             // TR_TAG_CAN.cs:1991: Ctrl+D asks "This Row Record will Removed permantley ?" (Yes / No) first.
-            confirmRemove={(proceed) => setStoneAsk({ proceed })}
+            confirmRemove={stoneRemoval.ask}
             onRowRemoved={(stones) => {
               // TR_TAG_CAN.cs:1996-2018: only removing a stone row answers "Record is Deleted...." (a modal, :2014).
               updateRow(activeIndex, (r) => ({
@@ -1329,7 +1306,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
                 stones: stones as StoneDraft[],
                 stonesEdited: true,
               }));
-              setStoneDone(true);
+              stoneRemoval.done();
             }}
             onCellCommit={(stoneIndex) => updateRow(activeIndex, (r) => commitStone(r, stoneIndex))}
             columns={stoneColumns.map((c) => c.field)}
@@ -1433,38 +1410,5 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         onExit={() => router.back()}
       />
     </div>
-  );
-}
-
-/** A desktop MsgBox over the form (TR_TAG_CAN.cs:1991, :2014): the text and its buttons; Esc closes it like No / OK. */
-function StoneRowDialog(props: {
-  text: string;
-  buttons: Array<[string, () => void]>;
-  onClose: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      className="panel"
-      aria-label={props.text}
-      data-testid="tag-cancel-stone-box"
-      style={{ maxWidth: 420 }}
-      onCancel={(event) => {
-        event.preventDefault();
-        props.onClose();
-      }}
-    >
-      <p>{props.text}</p>
-      {props.buttons.map(([label, run], index) => (
-        <button key={label} type="button" autoFocus={index === 0} onClick={run}>
-          {label}
-        </button>
-      ))}
-    </dialog>
   );
 }
