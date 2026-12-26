@@ -1,5 +1,5 @@
 import { closePrintMenu, printMenu } from './printMenu.mjs';
-import { newRow, removeRow } from './gridRows.mjs';
+import { newRow, removeRow, linkedPurchaseCell } from './gridRows.mjs';
 import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { salesOrderC6Cases } from './salesOrderC6.mjs';
@@ -179,7 +179,7 @@ async function save(page, label = 'Save', { keepMenu = false } = {}) {
     saveResponse(page),
     page.getByRole('button', { name: label, exact: true }).click(),
   ]);
-  if (response.ok() && !keepMenu) await closePrintMenu(page);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 /** Clicks Save and reports the response, or what the browser blocked. */
@@ -395,7 +395,10 @@ async function fillOldMetal(page, n, row) {
     await page.getByRole('button', { name: 'Old Gold entry', exact: true }).click();
   await page.getByLabel('Old metal item line 1', { exact: true }).waitFor();
   if (!(await page.getByLabel(label('item'), { exact: true }).count()))
-    await page.getByRole('button', { name: '+ Add old metal row', exact: true }).click();
+    await newRow(
+      page,
+      page.locator('table', { has: page.getByLabel('Old metal item line 1') }).last(),
+    );
   const item = page.getByLabel(label('item'), { exact: true });
   await item.fill(row.item);
   await item.press('Enter');
@@ -3130,23 +3133,17 @@ export const salesOrder = {
           await page.getByRole('button', { name: 'Old Gold purchase…', exact: true }).click();
           const dialog = page.getByRole('dialog', { name: 'Old Gold purchase' });
           await dialog.waitFor();
-          // Inputs of the purchase grid: Item 0, WthStk 1 (B260), Pcs 2, Gross 3, Oth Wt 4, Net Wt 5, Touch % 6, West % 7, Rate 8.
-          const cell = (column) =>
-            dialog
-              .locator('table.grid tbody tr')
-              .first()
-              .locator('input')
-              .nth(column === 0 ? 0 : column + 1); // input 1 is the item's name (TR_PURC.cs:6596-6599)
-          await cell(0).fill(ITEMS.gold.code);
-          await cell(0).press('Escape');
-          for (const [column, value] of [
-            [2, '1'],
-            [3, '2.1'],
-            [4, '0.1'],
-            [6, '90'],
-            [8, '5000'],
+          const cell = (field) => linkedPurchaseCell(dialog, field);
+          await cell('itCode').fill(ITEMS.gold.code);
+          await cell('itCode').press('Escape');
+          for (const [field, value] of [
+            ['pcs', '1'],
+            ['grossWt', '2.1'],
+            ['otherWt', '0.1'],
+            ['touch', '90'],
+            ['rate', '5000'],
           ])
-            await cell(column).fill(value);
+            await cell(field).fill(value);
           // Hm Amt 100 and Hm Tax 3% of it = 3 (TR_PURC_HM.cs:9985-10023).
           await dialog.getByLabel('Hm Amt', { exact: true }).fill('100');
           const hmTax = dialog.getByLabel('Hm Tax code', { exact: true });

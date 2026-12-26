@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PurchaseSaleLink, PurchaseEntryFields } from '../../../../components/PurchaseSaleLink';
 import { useRouter } from 'next/navigation';
 import { purchaseCashPartyCash, purchaseGridTotals, PURCHASE_CASH_PARTY } from '@datacare/core';
-import { del, get, getDownload, post, put, ApiError } from '../../../../lib/api';
+import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useFormRights, usePrintGate } from '../../../../lib/formRights';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import { VoucherPrintMenuButton } from '../../../../components/VoucherPrintMenuButton';
@@ -261,9 +261,8 @@ function PlainPurchasePage() {
   }, []);
   const [noRights, setNoRights] = useState(false); // no FRM_VIEW: MDI_FORM.cs:6974-6980 opens no form
   const [busy, setBusy] = useState(false);
-  const [printMenu, setPrintMenu] = useState(false);
+  const [printMenu, setPrintMenu] = useState(''); // the voucher the Print Menu is open for
   const [duplicateCopy, setDuplicateCopy] = useState(false); // CO_SET.DUP_PRINT
-  const [printDoc, setPrintDoc] = useState(''); // B122: the saved bill's print (BtnPrint_Click)
 
   const setLine = pricing.lineSetter(setLines);
   const supplierRef = useRef<HTMLDivElement>(null);
@@ -384,9 +383,8 @@ function PlainPurchasePage() {
     ],
     voucher: loadedVersion,
     close: () => {
-      if (!result && !printDoc) return router.back();
+      if (!result) return router.back();
       setResult(null);
-      setPrintDoc('');
     },
   });
   /** Esc on the totals or the settlement, one grid on the desktop (MSG2_TOTAL), goes to Employee (TR_PURC.cs:13527-13532). */
@@ -414,7 +412,6 @@ function PlainPurchasePage() {
     setLoadedView(null);
     next.reset(loadedVchNo ? '' : next.nextNo); // Cancel shows the next number (TR_PURC.cs:11702-11711)
     setResult(null);
-    setPrintDoc('');
     setErr('');
     setVchDate(todayLocal());
     setAcCode('');
@@ -680,19 +677,10 @@ function PlainPurchasePage() {
 
   const billPath = (vchNo: string) =>
     `/purchases/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(vchNo)}&format=html`;
-  async function printSaved(vchNo: string) {
-    setPrintDoc('');
-    // BtnPrint_Click: "You Have No Print Rights....." without FRM_PRINT (TR_PURC.cs:13954-13957).
-    if (!printGate.canPrint) {
-      setErr('You Have No Print Rights.....');
-      return;
-    }
-    try {
-      const { blob } = await getDownload(billPath(vchNo));
-      setPrintDoc(await blob.text());
-    } catch {
-      setPrintDoc('');
-    }
+  /** BtnPrint_Click: the print right (TR_PURC.cs:13541-13549), then the Print Menu (:13550; PUR-278). */
+  function openPrintMenu(vchNo: string) {
+    if (printGate.canPrint) setPrintMenu(vchNo);
+    else setErr('You Have No Print Rights.....');
   }
 
   async function submit(e: React.FormEvent) {
@@ -786,13 +774,13 @@ function PlainPurchasePage() {
             expectedVersion: loadedVersion,
           })
         : await post<any>('/purchases', body);
-      // B122, TR_PURC.cs:13777-13778: after the save CLEAR_DATA, then BtnPrint_Click. The form starts the next
-      // voucher and the saved bill's print shows in the page.
+      // B122, TR_PURC.cs:13368-13369: after the save CLEAR_DATA, then BtnPrint_Click. The form starts the next
+      // voucher and the Print Menu opens for the saved bill (U350).
       newPurchase();
       next.clear(Number(saved.vchNo));
       setSavedVch(Number(saved.vchNo));
       setResult(saved);
-      void printSaved(String(saved.vchNo).padStart(5, '0'));
+      openPrintMenu(String(saved.vchNo).padStart(5, '0'));
     } catch (e) {
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
     } finally {
@@ -847,12 +835,7 @@ function PlainPurchasePage() {
             onCancel={newPurchase}
             onDelete={() => void removeLoadedPurchase()}
             onExit={() => router.back()}
-            onPrint={() => {
-              // BtnPrint_Click: the print right, then the Print Menu (TR_PURC.cs:13541-13554; PUR-278).
-              if (!loadedVchNo) return;
-              if (printGate.canPrint) setPrintMenu(true);
-              else setErr('You Have No Print Rights.....');
-            }}
+            onPrint={() => loadedVchNo && openPrintMenu(loadedVchNo)}
           />
           <div className="panel">
             <div className="row">
@@ -1367,22 +1350,12 @@ function PlainPurchasePage() {
           )}
         </div>
       )}
-      {printMenu && loadedVchNo && (
+      {printMenu && (
         <PrintMenu
           duplicate={duplicateCopy}
-          onPrint={(copies) => openDocument(`/api${billPath(loadedVchNo)}&copies=${copies}`)}
-          onExit={() => setPrintMenu(false)}
+          onPrint={(copies) => openDocument(`/api${billPath(printMenu)}&copies=${copies}`)}
+          onExit={() => setPrintMenu('')}
         />
-      )}
-      {printDoc && (
-        <div className="panel">
-          <iframe
-            title="Purchase Invoice print"
-            data-testid="purchase-saved-print"
-            srcDoc={printDoc}
-            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
-          />
-        </div>
       )}
       <VoucherHelp
         layout="purchase"

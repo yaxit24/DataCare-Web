@@ -21,6 +21,7 @@ import {
   wide,
 } from './proofShared.mjs';
 import { withTagPicture } from './rowPictureCases.mjs';
+import { printFromMenu } from './printMenu.mjs';
 
 /**
  * Rows of docs/parity/functions/purchase-return.md that had no case of their own (TR_KR_ISU as the Purchase Return), at
@@ -367,7 +368,8 @@ export function purchaseReturnProofCases(C, setup) {
           having(ctx, 'BOOK_DATA', BOOK, { BOOK_TYPE: type }, async () => {
             const { page } = await ctx.session();
             await wide(page);
-            await setup().createReturn(ctx, page, {});
+            await setup().createReturn(ctx, page, { keepMenu: true });
+            await printFromMenu(page); // U350: the save opens the Print Menu (TR_KR_ISU.cs:5251, :5385)
             const frame = page.getByTestId('purchase-return-saved-print');
             await frame.waitFor();
             const text = await frame.contentFrame().locator('body').innerText();

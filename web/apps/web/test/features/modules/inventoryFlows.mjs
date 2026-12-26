@@ -1,3 +1,4 @@
+import { closePrintMenu } from './printMenu.mjs';
 import { newRow, purchaseCell } from './gridRows.mjs';
 import { nextTagNumber } from '../tagNumbers.mjs';
 import assert from 'node:assert/strict';
@@ -35,6 +36,7 @@ async function openOpeningScreen(page, book = 'TOP') {
 }
 async function pickCode(page, label, code) {
   const input = page.getByLabel(label, { exact: true });
+  await input.fill(''); // a new tag row brings the item of the row above
   await input.fill(code);
   await input.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
   await input.press('Enter');
@@ -379,6 +381,7 @@ export async function hallmarkPurchase(ctx, page, lines, { party = PARTIES.local
       page.getByRole('button', { name: 'Save', exact: true }).click(),
     ]);
     assert.equal(response.status(), 201, await response.text());
+    await closePrintMenu(page);
     return { vchNo: pad((await response.json()).vchNo), tags };
   });
 }

@@ -84,3 +84,9 @@ export const withTagColumns = (names, run) => (ctx) =>
   showColumns(ctx, 'TAG_DETL', names, () => run(ctx));
 /** The rows of the stone grid beside a voucher grid. */
 export const stoneGrid = (page) => page.locator('.desk-subgrid table.grid').first();
+
+/** A cell of the first row of the linked Old Gold or Old Silver purchase window, by its field as in `purchaseCell`. */
+export const linkedPurchaseCell = (dialog, field) =>
+  field === 'itCode'
+    ? dialog.locator('table.grid tbody tr').first().locator('input').first()
+    : dialog.locator(`[data-cell="${field}"]`).first();

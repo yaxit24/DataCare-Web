@@ -1,4 +1,5 @@
-import { newRow, purchaseCell } from './gridRows.mjs';
+import { closePrintMenu } from './printMenu.mjs';
+import { newRow, purchaseCell, showColumns } from './gridRows.mjs';
 import { nextTagNumber } from '../tagNumbers.mjs';
 import assert from 'node:assert/strict';
 import { fillReturnLine } from './returnGrid.mjs';
@@ -311,6 +312,7 @@ export async function saveTagOpening(page, date, tags) {
     }
     await nextTagNumber(page, row, t.tag);
     const item = page.getByLabel(`Item code row ${row}`, { exact: true });
+    await item.fill(''); // a new row brings the item of the row above (TR_TAG_OPBL.cs:5504-5508)
     await item.fill(t.item);
     await pickFromList(item, t.item);
     const fields = {
@@ -422,6 +424,7 @@ export async function savePurchase(page, { date, supplier = SUP.code, line }) {
     save.click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
+  await closePrintMenu(page);
   return { book: 'PR', vchNo: pad5((await response.json()).vchNo) };
 }
 
@@ -501,6 +504,7 @@ export async function savePurchaseReturn(page, { date, supplier = SUP.code, line
     page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   assert.equal(response.status(), 201, await response.text());
+  await closePrintMenu(page);
   return { book: 'PRT', vchNo: pad5((await response.json()).vchNo) };
 }
 
@@ -803,7 +807,11 @@ export async function ensureBuilt(ctx, upTo = 'transfer') {
     const before = await reportPair(page);
     let vouchers;
     if (id === 'transfer') vouchers = [await insertCounterTransfer(ctx, D(20))];
-    else vouchers = await STEPS.find(([step]) => step === id)[1](page, dataSet.done);
+    else
+      // The tags carry the karigar's other weight and touch, two columns the installer hides.
+      vouchers = await showColumns(ctx, 'TAG_DETL', ['KrOthWt', 'KrTouch'], () =>
+        STEPS.find(([step]) => step === id)[1](page, dataSet.done),
+      );
     const after = await reportPair(page);
     dataSet.done.set(id, { id, vouchers, before, after });
   }

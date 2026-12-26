@@ -1,3 +1,4 @@
+import { linkedPurchaseCell } from './gridRows.mjs';
 import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -121,25 +122,18 @@ export function salesInvoiceLinkedOldCases(h) {
     )[0].n;
   const dialog = (page) => page.getByRole('dialog', { name: 'Old Gold purchase' });
   const roField = (page, label) => dialog(page).getByLabel(`Old Gold ${label}`, { exact: true });
-  /** The purchase grid row (U220, B260): 0 item, 1 WthStk, 2 pcs, 3 gross, 4 oth wt, 5 net, 6 touch, 7 west %, 8 rate. */
-  // The item cell also holds the item's name, typed over as mSG_PR column 2 (TR_PURC.cs:6596-6599): input 1.
-  const purchaseCell = (page, column) =>
-    dialog(page)
-      .locator('table.grid tbody tr')
-      .first()
-      .locator('input')
-      .nth(column === 0 ? 0 : column + 1);
+  const purchaseCell = (page, field) => linkedPurchaseCell(dialog(page), field);
   async function enterOldGold(page, rate = '5000') {
-    await purchaseCell(page, 0).fill(ITEMS.gold.code);
-    await purchaseCell(page, 0).press('Escape'); // closes the item list, not the dialog
-    for (const [column, value] of [
-      [2, '1'],
-      [3, '2.1'],
-      [5, '2'],
-      [6, '90'],
-      [8, rate],
+    await purchaseCell(page, 'itCode').fill(ITEMS.gold.code);
+    await purchaseCell(page, 'itCode').press('Escape'); // closes the item list, not the dialog
+    for (const [field, value] of [
+      ['pcs', '1'],
+      ['grossWt', '2.1'],
+      ['netWt', '2'],
+      ['touch', '90'],
+      ['rate', rate],
     ])
-      await purchaseCell(page, column).fill(value);
+      await purchaseCell(page, field).fill(value);
   }
   const rowAmount = async (page) =>
     Number((await page.getByTestId('sales-old-gold-amount').innerText()).replace(/,/g, ''));
@@ -325,18 +319,18 @@ export function salesInvoiceLinkedOldCases(h) {
           assert.equal(await rowAmount(page), 9000);
           assert.match(await rowWeight(page), new RegExp(`${URD}/${purchaseNo}`));
           await openOldGold(page);
-          assert.equal(await purchaseCell(page, 5).inputValue(), '2');
+          assert.equal(await purchaseCell(page, 'netWt').inputValue(), '2');
           // Ctrl+D asks (TR_PURC.cs:6398-6408); No keeps the row.
           page.removeAllListeners('dialog');
           const asked = page.waitForEvent('dialog');
-          const pressed = purchaseCell(page, 5).press('Control+d');
+          const pressed = purchaseCell(page, 'netWt').press('Control+d');
           const question = await asked;
           assert.equal(question.message(), 'This Row Record will Removed permantley ?');
           await question.dismiss();
           await pressed;
           page.on('dialog', (d) => void d.accept());
-          assert.equal(await purchaseCell(page, 5).inputValue(), '2', 'the row is kept');
-          await purchaseCell(page, 8).fill('5500');
+          assert.equal(await purchaseCell(page, 'netWt').inputValue(), '2', 'the row is kept');
+          await purchaseCell(page, 'rate').fill('5500');
           await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
           assert.equal(await rowAmount(page), 9900);
           const edited = await h.save(page, 'Save');

@@ -1,3 +1,4 @@
+import { closePrintMenu } from './printMenu.mjs';
 import { purchaseCell } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import * as data from './stockReportData.mjs';
@@ -43,6 +44,7 @@ export async function editPurchase(page, vchNo, { date, pcs, gross, net }) {
     page.getByRole('button', { name: 'Update Purchase', exact: true }).click(),
   ]);
   assert.equal(response.status(), 200, await response.text());
+  await closePrintMenu(page);
 }
 
 /** Delete a saved sale from Sales Invoice (Voucher No + Load, then Delete). */

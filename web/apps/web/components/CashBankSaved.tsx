@@ -45,7 +45,7 @@ export function PrintButtons({
   );
 }
 
-/** What follows a save: the confirmation with its print links, and the voucher print TR_CASH starts at once (G101). */
+/** What follows a save: the confirmation with its print links. */
 export function CashBankSaved({
   res,
   title,
@@ -90,15 +90,6 @@ export function CashBankSaved({
         </div>
       )}
       {print.printNote && <div className="msg err">{print.printNote}</div>}
-      {print.printDoc && (
-        <div className="panel">
-          <iframe
-            title={`${title} voucher print`}
-            srcDoc={print.printDoc}
-            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
-          />
-        </div>
-      )}
     </>
   );
 }

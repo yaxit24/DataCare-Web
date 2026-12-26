@@ -89,7 +89,7 @@ export default function ContraPage() {
   const [facts, setFacts] = useState({ lockDate: '', userDelete: false, hiddenNo: '' });
   const deletion = useVoucherDelete('Cash / Bank/Contra', '/contra', coBook);
   const [showHidden, setShowHidden] = useState(false);
-  const [printMenu, setPrintMenu] = useState(false);
+  const [printMenu, setPrintMenu] = useState(''); // the voucher the Print Menu is open for
   const settings = useCompanySettings();
   const vchNoRef = useRef<HTMLInputElement>(null); // the < and > buttons press Down and Up in it (U214)
   // Voucher No: the screen's numbers (the next one, an opened voucher) and the operator's; a late next-number answer never
@@ -314,7 +314,7 @@ export default function ContraPage() {
       setNextNo(next);
       numberBox.write(next);
       setFocusTick((tick) => tick + 1);
-      await voucherPrint.print(savedNo); // TR_CONTRA.cs:2902
+      await openPrintMenu(savedNo); // TR_CONTRA.cs:2902 (U350)
     } catch (e) {
       setErr(
         e instanceof ApiError
@@ -327,8 +327,8 @@ export default function ContraPage() {
   }
 
   /** BtnPrint_Click: the print right, then MS_PRINT (TR_CONTRA.cs:2995-3005). */
-  async function openPrintMenu() {
-    if (await fetchCanPrint('Cash / Bank/Contra')) setPrintMenu(true);
+  async function openPrintMenu(vchNo: string) {
+    if (await fetchCanPrint('Cash / Bank/Contra')) setPrintMenu(vchNo);
     else voucherPrint.deny();
   }
 
@@ -616,7 +616,7 @@ export default function ContraPage() {
             saving={busy}
             saveDisabled={!coBook}
             saveLabel={loadedVch ? `Update #${loadedVch}` : 'Save'}
-            onPrint={loadedVch ? () => void openPrintMenu() : undefined}
+            onPrint={loadedVch ? () => void openPrintMenu(loadedVch) : undefined}
             onCancel={resetForm}
             onDelete={loadedVch ? () => void removeContra() : undefined}
             onExit={() => router.push('/')}
@@ -638,9 +638,9 @@ export default function ContraPage() {
       {printMenu && (
         <PrintMenu
           duplicate={companyFlag(settings, 'DUP_PRINT', 'N')}
-          onPrint={(copies) => void voucherPrint.print(loadedVch, copies)}
-          onView={() => void voucherPrint.print(loadedVch)}
-          onExit={() => setPrintMenu(false)}
+          onPrint={(copies) => void voucherPrint.print(printMenu, copies)}
+          onView={() => void voucherPrint.print(printMenu)}
+          onExit={() => setPrintMenu('')}
         />
       )}
       <VoucherPrintPanel title="Contra voucher print" print={voucherPrint} />

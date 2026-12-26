@@ -175,7 +175,7 @@ export const win2KeyCases = [
         await enterTo(page, 'Voucher date', path);
         await enterTo(page, 'Line 1 party', path);
         await typeParty(page, 'Line 1 party', PARTIES.local.code);
-        await enterTo(page, 'Line 1 remark', path);
+        await enterTo(page, 'Row it desc', path);
         await page.keyboard.type('grid one');
         await enterTo(page, 'Line 1 amount', path);
         await page.keyboard.type('10');
@@ -185,7 +185,7 @@ export const win2KeyCases = [
           'Voucher No',
           'Voucher date',
           'Line 1 party',
-          'Line 1 remark',
+          'Row it desc',
           'Line 1 amount',
           'Line 1 kasar',
           'Line 2 party',
@@ -226,7 +226,7 @@ export const win2KeyCases = [
         await enterTo(page, 'Voucher date', path);
         await enterTo(page, 'Line 1 party', path);
         await typeParty(page, 'Line 1 party', PARTIES.local.code);
-        await enterTo(page, 'Line 1 remark', path);
+        await enterTo(page, 'Row it desc', path);
         await enterTo(page, 'Row bank name', path);
         await enterTo(page, 'Row chq ac name', path);
         await enterTo(page, 'Line 1 chq no', path);
@@ -240,7 +240,7 @@ export const win2KeyCases = [
           'Voucher No',
           'Voucher date',
           'Line 1 party',
-          'Line 1 remark',
+          'Row it desc',
           'Row bank name',
           'Row chq ac name',
           'Line 1 chq no',
@@ -371,7 +371,7 @@ export const win2KeyCases = [
         await page.getByLabel('Voucher date', { exact: true }).fill(opening);
         await enterTo(page, 'Line 1 party', path);
         await typeParty(page, 'Line 1 party', PARTIES.local.code);
-        await enterTo(page, 'Line 1 remark', path);
+        await enterTo(page, 'Row it desc', path);
         await page.keyboard.type('e2e remark');
         await enterTo(page, 'Row bank name', path);
         await page.keyboard.type('HDFC');
@@ -396,7 +396,7 @@ export const win2KeyCases = [
         assert.deepEqual(path, [
           'Voucher date',
           'Line 1 party',
-          'Line 1 remark',
+          'Row it desc',
           'Row bank name',
           'Row chq ac name',
           'Line 1 chq no',

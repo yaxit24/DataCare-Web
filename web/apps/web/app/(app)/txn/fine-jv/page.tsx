@@ -78,7 +78,7 @@ export default function FineJvPage() {
   const [facts, setFacts] = useState(NO_FACTS);
   const deletion = useVoucherDelete(FORM, '/fine-jv', coBook);
   const [showHidden, setShowHidden] = useState(false);
-  const [printMenu, setPrintMenu] = useState(false);
+  const [printMenu, setPrintMenu] = useState(''); // the voucher the Print Menu is open for
   const settings = useCompanySettings();
   const vchNoRef = useRef<HTMLInputElement>(null); // the < and > buttons press Down and Up in it (U214)
   // Vch No: the screen's numbers (the next one, an opened voucher) and the operator's; a late next-number answer never
@@ -404,7 +404,7 @@ export default function FineJvPage() {
       numberBox.write(next);
       setFocusTick((tick) => tick + 1);
       // G101: the save clears the form and calls BtnPrint_Click (TR_CONTRA.cs:2897-2903), a new voucher and an edit alike.
-      await voucherPrint.print(savedNo);
+      await openPrintMenu(savedNo);
     } catch (e) {
       setErr(
         e instanceof ApiError
@@ -438,8 +438,8 @@ export default function FineJvPage() {
   }
 
   /** BtnPrint_Click: the print right, then MS_PRINT (TR_CONTRA.cs:2995-3005; FJV-086). */
-  async function openPrintMenu() {
-    if (await fetchCanPrint(FORM)) setPrintMenu(true);
+  async function openPrintMenu(vchNo: string) {
+    if (await fetchCanPrint(FORM)) setPrintMenu(vchNo);
     else voucherPrint.deny();
   }
 
@@ -736,7 +736,7 @@ export default function FineJvPage() {
             saving={busy}
             saveDisabled={!canSave}
             saveLabel={loadedVch ? `Update #${loadedVch}` : 'Save'}
-            onPrint={loadedVch ? () => void openPrintMenu() : undefined}
+            onPrint={loadedVch ? () => void openPrintMenu(loadedVch) : undefined}
             onCancel={resetForm}
             onDelete={loadedVch ? () => void removeVoucher() : undefined}
             onExit={() => router.push('/')}
@@ -761,9 +761,9 @@ export default function FineJvPage() {
       {printMenu && (
         <PrintMenu
           duplicate={companyFlag(settings, 'DUP_PRINT', 'N')}
-          onPrint={(copies) => void voucherPrint.print(loadedVch, copies)}
-          onView={() => void voucherPrint.print(loadedVch)}
-          onExit={() => setPrintMenu(false)}
+          onPrint={(copies) => void voucherPrint.print(printMenu, copies)}
+          onView={() => void voucherPrint.print(printMenu)}
+          onExit={() => setPrintMenu('')}
         />
       )}
       <VoucherPrintPanel title="Fine Jv voucher print" print={voucherPrint} />

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { businessTimeZone, businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { openDrill } from './accountLedgerShared.mjs';
+import { printedFromMenu } from './printMenu.mjs';
 
 /**
  * Rows of docs/parity/functions/purchase.md that had no case of their own (TR_PURC), at 1366x768. Each expected figure is
@@ -1066,9 +1067,7 @@ export function purchaseProofCases(C, s) {
       async (ctx) => {
         const page = await desk(ctx);
         const printed = async () => {
-          const frame = page.getByTestId('purchase-saved-print');
-          await frame.waitFor();
-          const html = await frame.getAttribute('srcdoc');
+          const { html } = await printedFromMenu(page);
           const parts = await page.evaluate((text) => {
             const doc = new DOMParser().parseFromString(text, 'text/html');
             const cells = (tr) => Array.from(tr.children).map((c) => c.textContent.trim());
@@ -1094,7 +1093,7 @@ export function purchaseProofCases(C, s) {
         await page.getByTestId('purchase-total-amt').filter({ hasText: '1,24,373.08' }).waitFor();
         await tender(page, 'Cash Amt').fill('20000');
         await tender(page, 'Kasar').fill('73.08');
-        const vchNo = await savedNo(await save(page));
+        const vchNo = await savedNo(await save(page, 'Save', { keepMenu: true }));
         const bill = await printed();
         await ctx.shot(page, 'gst-bill');
         assert.deepEqual(bill.heads, [
@@ -1135,7 +1134,7 @@ export function purchaseProofCases(C, s) {
         await openPurchase(page);
         await pickSupplier(page, PARTIES.interState.code);
         await fillLine(page, 0, LINE_G);
-        const other = await savedNo(await save(page));
+        const other = await savedNo(await save(page, 'Save', { keepMenu: true }));
         const inter = await printed();
         assert.deepEqual(inter.footer, [
           ['Net Amount :', '1,13,836.00'],

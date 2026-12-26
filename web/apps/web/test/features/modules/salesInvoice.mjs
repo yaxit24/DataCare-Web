@@ -184,7 +184,7 @@ async function save(page, label = 'Save', { keepMenu = false } = {}) {
     ),
     page.getByRole('button', { name: label, exact: true }).click(),
   ]);
-  if (response.ok() && !keepMenu) await closePrintMenu(page);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 

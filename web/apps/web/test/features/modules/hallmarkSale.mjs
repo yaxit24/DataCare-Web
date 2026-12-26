@@ -1,3 +1,4 @@
+import { linkedPurchaseCell } from './gridRows.mjs';
 import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import { runWithoutCashLimit, withCashLimit } from './inventoryFlows.mjs';
 import assert from 'node:assert/strict';
@@ -605,23 +606,17 @@ export const hallmarkSale = {
           await page.getByRole('button', { name: 'Old Gold purchase…', exact: true }).click();
           const dialog = page.getByRole('dialog', { name: 'Old Gold purchase' });
           await dialog.waitFor();
-          const cell = (column) =>
-            dialog
-              .locator('table.grid tbody tr')
-              .first()
-              .locator('input')
-              .nth(column === 0 ? 0 : column + 1); // input 1 is the item's name (TR_PURC.cs:6596-6599)
-          await cell(0).fill(ITEMS.gold.code);
-          await cell(0).press('Escape');
-          for (const [column, value] of [
-            // The purchase row (U220, B260): 1 WthStk, 2 pcs, 3 gross, 4 oth wt, 5 net, 6 touch, 7 west %, 8 rate.
-            [2, '1'],
-            [3, '2.1'],
-            [5, '2'],
-            [6, '90'],
-            [8, '5000'],
+          const cell = (field) => linkedPurchaseCell(dialog, field);
+          await cell('itCode').fill(ITEMS.gold.code);
+          await cell('itCode').press('Escape');
+          for (const [field, value] of [
+            ['pcs', '1'],
+            ['grossWt', '2.1'],
+            ['netWt', '2'],
+            ['touch', '90'],
+            ['rate', '5000'],
           ])
-            await cell(column).fill(value);
+            await cell(field).fill(value);
           await dialog.getByRole('button', { name: 'Done', exact: true }).click();
           await dialog.waitFor({ state: 'detached' });
           // 2 g × 90 = 1.800 fine × 5,000 (PR_AMT_TYPE F) = 9,000; Os = 61,800 − 9,000 = 52,800.
@@ -667,25 +662,20 @@ export const hallmarkSale = {
           async () => {
             const page = await newBill(ctx);
             const dialog = page.getByRole('dialog', { name: 'Old Silver purchase' });
-            const cell = (column) =>
-              dialog
-                .locator('table.grid tbody tr')
-                .first()
-                .locator('input')
-                .nth(column === 0 ? 0 : column + 1); // input 1 is the item's name (TR_PURC.cs:6596-6599)
+            const cell = (field) => linkedPurchaseCell(dialog, field);
             await page.getByRole('button', { name: 'Old Silver purchase…', exact: true }).click();
             await dialog.waitFor();
-            await cell(0).fill(ITEMS.silver.code);
-            await cell(0).press('Escape');
+            await cell('itCode').fill(ITEMS.silver.code);
+            await cell('itCode').press('Escape');
             // 10 g at 92.5 touch: fine 9.250 × 80 (PR_AMT_TYPE F) = 740.
-            for (const [column, value] of [
-              [2, '1'], // B260: input 1 is WthStk
-              [3, '10.2'],
-              [5, '10'],
-              [6, '92.5'],
-              [8, '80'],
+            for (const [field, value] of [
+              ['pcs', '1'],
+              ['grossWt', '10.2'],
+              ['netWt', '10'],
+              ['touch', '92.5'],
+              ['rate', '80'],
             ])
-              await cell(column).fill(value);
+              await cell(field).fill(value);
             await dialog.getByRole('button', { name: 'Done', exact: true }).click();
             await dialog.waitFor({ state: 'detached' });
             // 61,800 − 740 = 61,060

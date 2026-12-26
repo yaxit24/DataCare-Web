@@ -80,6 +80,8 @@ async function openScreen(page, { tagGen = false } = {}) {
 }
 async function pick(page, label, code) {
   const input = page.getByLabel(label, { exact: true });
+  // A new row brings the item of the row above (TR_TAG_OPBL.cs:5504-5508): the same code typed again opens no list.
+  await input.fill('');
   await input.fill(code);
   await input.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
   await input.press('Enter');
@@ -818,9 +820,15 @@ export const tagOpening = {
           `SELECT count(*)::int n FROM "BAR_DATA" WHERE tenant_id=$1`,
         );
         await openScreen(page);
-        const extra = { 'Mfg No': '00007', 'Mfg Srno': '3' };
-        await fillTag(page, 1, { tag: 'TODE1', gross: '1', net: '1', touch: '91.6', extra });
-        await fillTag(page, 2, { tag: 'TODE2', gross: '2', net: '2', touch: '91.6', extra });
+        await fillTag(page, 1, { tag: 'TODE1', gross: '1', net: '1', touch: '91.6' });
+        await fillTag(page, 2, { tag: 'TODE2', gross: '2', net: '2', touch: '91.6' });
+        // The columns are on the desktop's MFG TAG books only (:5269-5291), which Lite has not: the server still
+        // refuses the line twice, so the case puts it in what the screen sends.
+        await page.route('**/api/stock/tag-opening', (route) => {
+          const body = route.request().postDataJSON();
+          for (const line of body.lines) Object.assign(line, { mfgNo: '00007', mfgSrno: 3 });
+          return route.continue({ postData: JSON.stringify(body) });
+        });
         const response = await save(page);
         assert.equal(response.status(), 400);
         await page.getByText('Duplicate Entry', { exact: true }).waitFor();

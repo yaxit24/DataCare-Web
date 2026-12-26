@@ -1,5 +1,6 @@
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
+import { closePrintMenu } from './printMenu.mjs';
 
 export const BOOK = 'CON';
 
@@ -108,7 +109,7 @@ export async function fillRow(page, row, { crdr, account, amount }) {
   await page.getByLabel(`Amount row ${row}`, { exact: true }).fill(String(amount));
 }
 
-export async function save(page, label = 'Save') {
+export async function save(page, label = 'Save', { keepMenu = false } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -117,13 +118,14 @@ export async function save(page, label = 'Save') {
     ),
     page.getByRole('button', { name: label, exact: true }).click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 
-export async function enter(page, rows) {
+export async function enter(page, rows, options) {
   await openContra(page);
   for (const [i, row] of rows.entries()) await fillRow(page, i + 1, row);
-  const response = await save(page);
+  const response = await save(page, 'Save', options);
   assert.equal(response.status(), 201, await response.text());
   return String((await response.json()).vchNo).padStart(5, '0');
 }

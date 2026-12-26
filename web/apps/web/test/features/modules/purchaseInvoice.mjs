@@ -18,6 +18,7 @@ import { purchaseLeftoverCases } from './purchaseUiLeftovers.mjs';
 import { purchaseDesktopEntryCases } from './purchaseDesktopEntry.mjs';
 import { purchaseTagOrderCases } from './purchaseTagOrder.mjs';
 import { purchaseProofCases } from './purchaseProofs.mjs';
+import { closePrintMenu, printedFromMenu } from './printMenu.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -195,7 +196,7 @@ async function fillLine(page, row, line) {
 }
 /** A loose line the operator stocks: WthStk typed Y (B260; Purc_Stk moves only 'Y', Ac_Stock.cs:140). */
 const stocked = (line) => ({ ...line, withStock: 'Y' });
-async function save(page, label = 'Save') {
+async function save(page, label = 'Save', { keepMenu = false } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -204,6 +205,7 @@ async function save(page, label = 'Save') {
     ),
     page.getByRole('button', { name: label, exact: true }).click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 async function loadVoucher(page, vchNo) {
@@ -214,11 +216,15 @@ async function loadVoucher(page, vchNo) {
     .filter({ hasText: `Loaded #${vchNo}` })
     .waitFor();
 }
-async function createOne(ctx, page, { supplier = PARTIES.local.code, line = LINE_G } = {}) {
+async function createOne(
+  ctx,
+  page,
+  { supplier = PARTIES.local.code, line = LINE_G, keepMenu } = {},
+) {
   await openPurchase(page);
   await pickSupplier(page, supplier);
   await fillLine(page, 0, line);
-  const response = await save(page);
+  const response = await save(page, 'Save', { keepMenu });
   assert.equal(response.status(), 201, await response.text());
   const vchNo = String((await response.json()).vchNo).padStart(5, '0');
   await page.getByText(`Saved — Voucher #${Number(vchNo)}`, { exact: false }).waitFor();
@@ -888,18 +894,17 @@ export const purchaseInvoice = {
       'wp-t1f.clear-and-print-after-save',
       'T16',
       'output',
-      'B122, TR_PURC.cs:13777-13778: after the save CLEAR_DATA, then BtnPrint_Click: the form is a new voucher and the saved bill prints',
+      'B122, U350, TR_PURC.cs:13368-13369, :13550: after the save CLEAR_DATA, then BtnPrint_Click: the form is a new voucher and the Print Menu opens for the saved bill',
       async (ctx) => {
         const { page } = await ctx.session();
-        const vchNo = await createOne(ctx, page);
-        const print = page.getByTestId('purchase-saved-print');
-        await print.waitFor();
-        const doc = await print.getAttribute('srcdoc');
-        assert.match(
-          doc ?? '',
-          new RegExp(String(Number(vchNo))),
+        const vchNo = await createOne(ctx, page, { keepMenu: true });
+        const { url, html: doc } = await printedFromMenu(page);
+        assert.equal(
+          new URL(url).searchParams.get('vchNo'),
+          vchNo,
           'the print is the saved voucher',
         );
+        assert.match(doc, new RegExp(String(Number(vchNo))));
         // CLEAR_DATA then writes MAX(VCH_NO)+1 into tVchNo as its value (TR_PURC.cs:12089-12099).
         assert.equal(
           await page.getByLabel('Voucher No', { exact: true }).inputValue(),
@@ -913,9 +918,9 @@ export const purchaseInvoice = {
           'the next save is a new voucher',
         );
         return {
-          observation: `voucher ${vchNo} saved: form cleared, print shown (${(doc ?? '').length} chars)`,
+          observation: `voucher ${vchNo} saved: form cleared, Print Menu open, its Print opened the bill (${doc.length} chars)`,
           expected: { cleared: true, printed: true },
-          output: { printLength: (doc ?? '').length },
+          output: { printLength: doc.length },
         };
       },
     ),

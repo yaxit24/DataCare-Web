@@ -120,6 +120,7 @@ export const DESKTOP_COLUMN_SETUP: ReadonlyArray<
   ['PURC RETURN', 'BagWt', 'N', 'BagWt', 'N'],
   ['PURC RETURN', 'ConRate', 'N', 'ConRate', 'N'],
   ['PURC RETURN', 'GhtWt', 'N', 'GhtWt', 'N'],
+  ['PURC_AC', 'BagTot', 'N', 'BagTot', 'N'],
   ['PURC_AC', 'BagWt', 'N', 'TagNo', 'N'],
   ['PURC_AC', 'Com%', 'N', 'Com%', 'N'],
   ['PURC_AC', 'ComAmt', 'N', 'ComAmt', 'N'],

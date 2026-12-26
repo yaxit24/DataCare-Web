@@ -23,6 +23,7 @@ import {
   gridValues,
   sourceRows,
 } from './fineJvShared.mjs';
+import { printFromMenu, printMenu } from './printMenu.mjs';
 
 export const screenCases = [
   C(
@@ -93,16 +94,19 @@ export const screenCases = [
     'print.after-save',
     'T16',
     'output',
-    "G101, TR_CONTRA.cs:2897-2903: after every save the form is cleared and BtnPrint_Click runs, the same form that prints a Contra; :3021, :3061-3069 FINE JV prints FineJvBill. The web shows the saved voucher's FineJvBill in the page, for a new voucher and for an edit. At 1366x768.",
+    'G101, TR_CONTRA.cs:2897-2903: after every save the form is cleared and BtnPrint_Click runs, the same form that prints a Contra; :3021, :3061-3069 FINE JV prints FineJvBill. It opens the Print Menu (:3005; U350), for a new voucher and for an edit. At 1366x768.',
     async (ctx) => {
       const { page } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
       const vchNo = await create(
         page,
         twoRows({ fine: '6.125', fromDesc: 'G101 FROM LINE', toDesc: 'G101 TO LINE' }),
-        { metal: 'G' },
+        { metal: 'G', keepMenu: true },
       );
       const frame = page.locator('iframe[title="Fine Jv voucher print"]');
+      await printMenu(page).waitFor();
+      assert.equal(await frame.count(), 0, 'nothing prints before the menu');
+      await printFromMenu(page);
       await frame.waitFor();
       const printed = await frame.getAttribute('srcdoc');
       for (const text of [
@@ -121,8 +125,9 @@ export const screenCases = [
       await load(page, vchNo);
       assert.equal(await frame.count(), 0, 'reopening a voucher does not print it');
       await label(page, 'It Desc row 2').fill('G101 EDITED LINE');
-      const updated = await save(page, 'PUT');
+      const updated = await save(page, 'PUT', { keepMenu: true });
       assert.equal(updated.status(), 200, await updated.text());
+      await printFromMenu(page);
       await page.waitForFunction(
         (title) =>
           document
@@ -136,7 +141,7 @@ export const screenCases = [
         vchNo,
       );
       return {
-        observation: `voucher ${vchNo}: the save showed FineJvBill (Gold ${BOOK_NAME}, 6.125, both lines, both parties); the edit showed it again with G101 EDITED LINE`,
+        observation: `voucher ${vchNo}: the save opened the Print Menu, its Print showed FineJvBill (Gold ${BOOK_NAME}, 6.125, both lines, both parties); the edit showed it again with G101 EDITED LINE`,
         expected: 'the voucher print follows every save, as BtnPrint_Click does on the desktop',
         output: Buffer.from(printed),
         database: { contraRows: rows[0].n },

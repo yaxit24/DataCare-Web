@@ -2,6 +2,7 @@ import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { closePrintMenu } from './printMenu.mjs';
 
 export const BOOK = 'FJV';
 
@@ -113,7 +114,7 @@ export const twoRows = ({
   { crdr: 'CR', code: to, fine, desc: toDesc },
 ];
 
-export async function save(page, expectedMethod = 'POST') {
+export async function save(page, expectedMethod = 'POST', { keepMenu = false } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse((response) => {
       const pathname = new URL(response.url()).pathname;
@@ -126,13 +127,14 @@ export async function save(page, expectedMethod = 'POST') {
     }),
     page.locator('button[data-save-mnemonic]').click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 
 export async function create(page, rows = twoRows(), options = {}) {
   await openFineJv(page);
   await fillGrid(page, rows, options);
-  const response = await save(page);
+  const response = await save(page, 'POST', options);
   assert.equal(response.status(), 201, await response.text());
   const { vchNo } = await response.json();
   const formatted = String(vchNo).padStart(5, '0');
@@ -178,25 +180,7 @@ export function recentRow(page, vchNo) {
     .last();
 }
 
-/**
- * A save prints the voucher at once (TR_CONTRA.cs:2897-2903): the preview is fetched and drawn above the recent list a
- * moment later and pushes the list down, so a click aimed at the list before then hits the preview (a local run: the
- * toggle "clicked", no /vouchers/recent read followed, the row's Load timed out). Wait for it after a save.
- */
-async function savedPrintSettled(page) {
-  const saved = page.getByText(/^(Posted|Updated) — Fine JV #/).first();
-  if (!(await saved.isVisible().catch(() => false))) return;
-  await page
-    .getByTitle('Fine Jv voucher print', { exact: true })
-    .or(page.getByText('You Have No Print Rights.....', { exact: true }))
-    .or(page.getByText('print failed', { exact: true }))
-    .first()
-    .waitFor({ timeout: 10000 })
-    .catch(() => {});
-}
-
 export async function load(page, vchNo) {
-  await savedPrintSettled(page);
   await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
   await page.getByRole('button', { name: '▾ Recent vouchers', exact: true }).waitFor();
   const row = recentRow(page, vchNo);

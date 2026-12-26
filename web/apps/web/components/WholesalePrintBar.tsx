@@ -134,7 +134,25 @@ export function PrintMenu({
 }) {
   const [copies, setCopies] = useState({ O: true, D: duplicate, T: false });
   const printButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => printButton.current?.focus(), []);
+  const panel = useRef<HTMLDivElement>(null);
+  // ShowDialog holds the cursor and gives it back to the form's box: a save puts its cursor in the cleared form while the
+  // menu opens, so a box that takes it in that moment is the one to come back to.
+  useEffect(() => {
+    let back = document.activeElement;
+    const opened = Date.now();
+    const held = (event: FocusEvent) => {
+      const box = event.target as Element;
+      if (Date.now() - opened > 500 || panel.current?.contains(box)) return;
+      back = box;
+      printButton.current?.focus();
+    };
+    printButton.current?.focus();
+    document.addEventListener('focusin', held);
+    return () => {
+      document.removeEventListener('focusin', held);
+      if (back instanceof HTMLElement && back.isConnected) back.focus();
+    };
+  }, []);
   const box = (copy: 'O' | 'D' | 'T', label: string) => (
     <label style={{ marginRight: 12 }}>
       <input
@@ -148,6 +166,7 @@ export function PrintMenu({
   const ticked = (['O', 'D', 'T'] as const).filter((c) => copies[c]).join('');
   return (
     <div
+      ref={panel}
       className="panel"
       role="dialog"
       aria-modal="true"

@@ -138,7 +138,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     emptied?: boolean;
   } | null>(null);
   const [f1, setF1] = useState<CashBankF1Row[] | null>(null);
-  // G101: TR_CASH prints the voucher straight after every save (TR_CASH.cs:3098-3104); the print shows in the page.
+  // G101: TR_CASH opens the Print Menu after every save (TR_CASH.cs:3098-3104, :3262; U350).
   const selectedMain = String(books.find((b) => b.CO_BOOK === coBook)?.MAIN_BOOK ?? '')
     .trim()
     .toUpperCase();
@@ -275,7 +275,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
     rereadNextNo(); // CLEAR_DATA takes MAX(VCH_NO) + 1 afresh
     setRes(null);
     setErr('');
-    print.clearPrint();
+    print.clearNote();
     setF1(null);
     setFocusTick((tick) => tick + 1);
   }
@@ -379,7 +379,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   function finishSave(vchNo: number) {
     // TR_CASH.cs:3092-3096: a voucher a report's zoom opened closes the form after its save, without a print.
     if (openedByZoom()) return closeZoomed(router);
-    void print.printVoucher(coBook, String(vchNo).padStart(5, '0'));
+    void print.openMenu(coBook, String(vchNo).padStart(5, '0'));
     const next = numberAfterSave({ vchNo, edited: !!loadedVch }, nextNo);
     clearScreen();
     setNextNo(next);

@@ -148,7 +148,7 @@ export default function PurchaseReturnPage() {
   const [imageRow, setImageRow] = useState(0);
   const [result, setResult] = useState<any>(null);
   const [err, setErr] = useState('');
-  const [printDoc, setPrintDoc] = useState(''); // B122: the saved return's print (BtnPrint_Click)
+  const [printDoc, setPrintDoc] = useState(''); // the print the menu asked for
   const printGate = usePrintGate(FORM, setErr); // TR_KR_ISU BtnPrint_Click
   const deleting = useVoucherDelete(FORM, '/purchase-returns', coBook);
   const [busy, setBusy] = useState(false);
@@ -429,12 +429,15 @@ export default function PurchaseReturnPage() {
     }
   }
 
-  async function printSaved(vchNo: string, copies = '') {
+  /** BtnPrint_Click: the print right, then the Print Menu (TR_KR_ISU.cs:5372-5385), after a save too (:5251; U350). */
+  function openPrintMenu(vchNo: string) {
     setPrintDoc('');
-    if (!printGate.canPrint) {
-      setErr('You Have No Print Rights.....');
-      return;
-    }
+    if (printGate.canPrint) setPrintMenu(vchNo);
+    else setErr('You Have No Print Rights.....');
+  }
+
+  async function showPrint(vchNo: string, copies = '') {
+    setPrintDoc('');
     try {
       const { blob } = await getDownload(
         `/purchase-returns/${encodeURIComponent(vchNo)}/print?${scopeQuery()}&format=html${copies ? `&copies=${copies}` : ''}`,
@@ -502,7 +505,7 @@ export default function PurchaseReturnPage() {
       next.clear(Number(saved.vchNo));
       setSavedVchNo(Number(saved.vchNo));
       setResult(saved);
-      void printSaved(savedNo);
+      openPrintMenu(savedNo);
     } catch (e) {
       setErr(failure(e, 'failed'));
     } finally {
@@ -798,14 +801,7 @@ export default function PurchaseReturnPage() {
           busy={busy}
           saving={busy}
           saveLabel={loadedVchNo ? `Update #${loadedVchNo}` : 'Save'}
-          onPrint={
-            loadedVchNo
-              ? () =>
-                  printGate.canPrint
-                    ? setPrintMenu(loadedVchNo)
-                    : setErr('You Have No Print Rights.....')
-              : undefined
-          }
+          onPrint={loadedVchNo ? () => openPrintMenu(loadedVchNo) : undefined}
           onCancel={newReturn}
           onDelete={loadedVchNo ? removeLoadedReturn : undefined}
           onExit={() => router.back()}
@@ -831,7 +827,7 @@ export default function PurchaseReturnPage() {
       {printMenu && (
         <PrintMenu
           duplicate={helps?.duplicatePrint ?? false}
-          onPrint={(copies) => void printSaved(printMenu, copies)}
+          onPrint={(copies) => void showPrint(printMenu, copies)}
           onExit={() => setPrintMenu('')}
         />
       )}

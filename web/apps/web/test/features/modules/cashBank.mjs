@@ -33,6 +33,7 @@ import { finalQa2Cases } from './cashBankFinalQa2.mjs';
 import { desktopRuleCases } from './cashBankDesktopRules.mjs';
 import { desktopFormCases } from './cashBankDesktopForm.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { printedFromMenu } from './printMenu.mjs';
 
 /**
  * Feature: Transaction → Cash Received, Cash Payment, Bank Received and Bank Payment (desktop TR_CASH; web
@@ -1258,12 +1259,14 @@ export const cashBank = {
           };
           await fillLine(1, PARTIES.local.code, '600', 'FIRST');
           await fillLine(2, PARTIES.interState.code, '400', 'SECOND');
-          const created = await save(page, 'Save');
+          const created = await save(page, 'Save', { keepMenu: true });
           assert.equal(created.status(), 201, await created.text());
           const vchNo = String((await created.json()).vchNo).padStart(5, '0');
           assert.equal(next, vchNo, 'the Voucher No box showed the number the save took (B38)');
-          // G101: the save prints the voucher at once (TR_CASH.cs:3103).
-          await page.locator('iframe[title="Receipt voucher print"]').waitFor();
+          // G101, U350: the save opens the Print Menu for the saved voucher (TR_CASH.cs:3103, :3262).
+          const print = await printedFromMenu(page);
+          assert.equal(new URL(print.url).searchParams.get('vchNo'), vchNo);
+          assert.ok(print.html.includes('SECOND'), 'the print is the saved voucher');
           // B107: F1 in the voucher number box lists every CASH_DATA row (TR_CASH.cs:3406-3434).
           await page.getByLabel('Voucher No', { exact: true }).focus();
           await page.keyboard.press('F1');

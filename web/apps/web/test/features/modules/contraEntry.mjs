@@ -33,6 +33,7 @@ import { formCases } from './contraEntryForm.mjs';
 import { zoomCases } from './contraEntryZoom.mjs';
 import { CONTRA_ENTRY_INPUTS } from './contraEntryInputs.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { printFromMenu, printMenu } from './printMenu.mjs';
 
 /**
  * Feature: Transaction → Contra Entry (desktop TR_CONTRA, web /txn/contra).
@@ -1254,14 +1255,21 @@ export const contraEntry = {
       'print.after-save',
       'T16',
       'output',
-      'TR_CONTRA.cs:2902: a saved voucher is printed at once; :3002 without the print right the message is "You Have No Print Rights....."',
+      'U350, TR_CONTRA.cs:2902, :3005: after a save the Print Menu opens for the saved voucher; :3002 without the print right the message is "You Have No Print Rights....."',
       async (ctx) => {
         const { page } = await ctx.session();
-        const savedNo = await enter(page, [
-          { crdr: 'DR', account: 'BANK', amount: 818 },
-          { crdr: 'CR', account: 'CASH', amount: 818 },
-        ]);
+        const savedNo = await enter(
+          page,
+          [
+            { crdr: 'DR', account: 'BANK', amount: 818 },
+            { crdr: 'CR', account: 'CASH', amount: 818 },
+          ],
+          { keepMenu: true },
+        );
         const frame = page.locator('iframe[title="Contra voucher print"]');
+        await printMenu(page).waitFor();
+        assert.equal(await frame.count(), 0, 'nothing prints before the menu');
+        await printFromMenu(page);
         await frame.waitFor();
         const printed = await frame.getAttribute('srcdoc');
         assert.ok(printed.includes('818'), printed.slice(0, 200));
@@ -1272,8 +1280,8 @@ export const contraEntry = {
         await viewer.page.getByRole('button', { name: 'Print', exact: true }).click();
         await viewer.page.getByText('You Have No Print Rights.....', { exact: true }).waitFor();
         return {
-          observation: `preview of voucher ${savedNo} (${printed.length} bytes) shown after save; viewer got the desktop refusal`,
-          expected: 'print after save and the right message',
+          observation: `Print Menu after the save of ${savedNo}, its Print showed ${printed.length} bytes; viewer got the desktop refusal`,
+          expected: 'Print Menu after save and the right message',
           output: Buffer.from(printed),
         };
       },
