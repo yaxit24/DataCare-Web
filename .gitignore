@@ -62,3 +62,8 @@ tmp/
 
 # Generated tool caches; extraction logs and evidence logs are intentionally retained
 *.cache
+
+# The team chat key (orchestration/THREE-MACHINES.md)
+*.datacare-chat.json
+.datacare-chat.json
+NextDm-lite-source.zip
