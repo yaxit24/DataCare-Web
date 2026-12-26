@@ -5,6 +5,7 @@ import {
   lookupHelp,
   LOOKUP_HELP_QUERY,
   RETURN_TAG_DESIGN_PATH,
+  TAG_BY_ITEM_PATH,
 } from '../lib/lookupHelp';
 
 /**
@@ -87,6 +88,17 @@ describe('lookupHelp: the generic lookup by entity', () => {
 });
 
 describe("lookupHelp: a screen's own source by its path", () => {
+  it('PRT-033, SOR-041: the tag help of Purchase Return and Sales Order (TR_KR_ISU.cs:3322-3334, TR_SALE_ORD.cs:7502)', () => {
+    expect(cols(lookupHelp('available-tags', TAG_BY_ITEM_PATH, []))).toEqual([
+      ['code', 'TagNoL', 120],
+      ['IT_NAME', 'ItNameL', 300],
+      ['IT_CODE', 'ItCodeL', 100],
+      ['DESIGN_NO', 'DesignNoL', 120],
+      ['ITM_GWT', 'GrWtW', 100],
+      ['ITM_NWT', 'NetWtW', 100],
+      ['ITM_MRP', 'MrpR', 110],
+    ]);
+  });
   it('Item master Pr Code and Gr Code (MS_ITEM.cs:3094-3098, :3410-3416)', () => {
     expect(cols(lookupHelp('products', '/masters/item-master/products', []))).toEqual([
       ['name', 'PrNameL', 300],

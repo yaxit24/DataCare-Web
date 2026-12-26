@@ -398,5 +398,58 @@ const LINE = {
       await right('FRM_DELETE', 'Y');
       expect((await remove(vchNo, NOPRINT)).statusCode).toBe(200);
     });
+
+    it('PRT-033 to 035: the tag help lists the tags in stock, each serial on its own row, none that is with an employee (:3318-3397)', async () => {
+      const put = async (tag: string, serial: number, employee: string, sold = false) => {
+        await exec(
+          `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","TAG_NO","VCH_SRNO","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT","ITM_MRP","DESIGN_NO","EMP_ISU")
+         VALUES ($1,'01','01',$2,$3,'GOLD',1,5.5,5.25,1200,'D1',$4)`,
+          tenantId,
+          tag,
+          serial,
+          employee,
+        );
+        for (const sign of sold ? ['+', '-'] : ['+'])
+          await exec(
+            `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","ITM_SIGN")
+           VALUES ($1,'01','01',$2,'TOP',$3,1,$4::date,'GOLD',$5,$6,$7)`,
+            tenantId,
+            YEAR,
+            `H${sign === '+' ? 1 : 2}${serial}`,
+            DAY,
+            tag,
+            serial,
+            sign,
+          );
+      };
+      await put('HLP1', 71, 'N');
+      await put('HLP2', 72, 'N');
+      await put('HLP2', 73, 'N');
+      await put('HLP3', 74, 'Y'); // with an employee
+      await put('HLP4', 75, 'N', true); // sold
+      const help = await request(FULL, 'GET', '/lookup/available-tags?form=by-item&help=Y&q=');
+      expect(help.statusCode, help.body).toBe(200);
+      const rows = (help.json() as Array<Record<string, any>>).filter((r) => /^HLP/.test(r.code));
+      expect(rows.map((r) => [r.code, Number(r.VCH_SRNO)])).toEqual([
+        ['HLP1', 71],
+        ['HLP2', 72],
+        ['HLP2', 73],
+      ]);
+      expect(rows[0]).toMatchObject({
+        ...{ IT_NAME: 'Gold Ornament', IT_CODE: 'GOLD', DESIGN_NO: 'D1' },
+        ...{ ITM_GWT: 5.5, ITM_NWT: 5.25, ITM_MRP: 1200 },
+      });
+    });
+
+    it('PRT-255: DUP_PRINT Y starts the print menu on Duplicate (:5381-5383)', async () => {
+      const asked = async () =>
+        (await request(FULL, 'GET', `/purchase-returns/entry-helps?${Q}`)).json().duplicatePrint;
+      const set = (value: string | null) =>
+        exec(`UPDATE "CO_SET" SET "DUP_PRINT"=$2 WHERE tenant_id=$1`, tenantId, value);
+      await set('Y');
+      expect(await asked()).toBe(true);
+      await set('N');
+      expect(await asked()).toBe(false);
+    });
   },
 );

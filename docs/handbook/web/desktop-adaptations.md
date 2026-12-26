@@ -2848,6 +2848,8 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
   (`MDI_FORM.cs:14126-14133`) or the last Daily Rate saved (`MS_RATE.cs:2001-2006`). The web takes the bill date's, else
   today's (`saleItemPick.ts`), on the Sales tag scan and item pick and on Approval Isu; the bill date's rates count although
   today has none (B285), as after a save on the desktop's Daily Rate. It does not price a bill with what happens to be left over from other work in the session.
+- **Two report viewers (PRT-256).** With CRYSTAL_RPT N the desktop prints the same layouts through its own viewer form
+  (`TR_KR_ISU.cs:5390-5421`). The web has one print page for them.
 - **A tag's photograph (B287).** One set of routes serves it for every form. It opens with the right of any form that shows a
   tag's photograph (`imageRights.ts`), as the desktop's image buttons sit on each form (`TR_TAG_OPBL.cs:11742`, `:11803`).
 - **Sales Return, a returned row that is removed (U320).** The desktop says "Please Save This Voucher Then Effect...." and

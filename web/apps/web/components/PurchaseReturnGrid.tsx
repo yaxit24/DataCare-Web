@@ -2,6 +2,7 @@
 import { useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { PurchaseReturnRowSettings } from '@datacare/core';
 import { LookupPicker, type LookupRow } from './LookupPicker';
+import { TAG_BY_ITEM_PATH } from '../lib/lookupHelp';
 import { useGridKeyboard } from './GridKeyboard';
 import {
   ExtendedBodyCells,
@@ -233,6 +234,7 @@ export function PurchaseReturnGrid({
                         <LookupPicker
                           // B218: the tag help lists tags in stock (:3318-3330); no original purchase is needed.
                           entity="available-tags"
+                          searchPath={TAG_BY_ITEM_PATH}
                           ariaLabel={label}
                           value={line.tagNo}
                           onChange={(value) => type(row, 'tagNo', value)}
