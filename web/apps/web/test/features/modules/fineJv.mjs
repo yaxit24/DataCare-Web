@@ -562,6 +562,7 @@ export const fineJv = {
         await printed.close();
         assert.match(text, /forbidden/i);
         assert.match(text, /print/i);
+        assert.ok(text.includes('You Have No Print Rights.....'));
         const after = await sourceRows(ctx, vchNo);
         assert.deepEqual(after, before);
         return {

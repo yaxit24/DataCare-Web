@@ -36,7 +36,11 @@ export interface VoucherChromeProps {
   showTime?: boolean;
   /** The stored time of a reopened voucher (HH:mm:ss), shown instead of the clock. */
   storedTime?: string;
+  /** The screen's own day and time boxes beside the date (components/VoucherDayTime), instead of the short weekday. */
+  dayTime?: ReactNode;
   refNo?: string;
+  /** The desktop box's MaxLength (tBillNo, TR_PURC.cs:4571). */
+  refNoMaxLength?: number;
   onRefNoChange?: (r: string) => void;
   employee?: string;
   onEmployeeChange?: (v: string) => void;
@@ -207,8 +211,8 @@ export function VoucherChrome(props: VoucherChromeProps) {
           )}
         {fld(
           <>
-            Date{' '}
-            {wd && (
+            Date {props.dayTime}
+            {!props.dayTime && wd && (
               <span className="muted">
                 ({wd}
                 {props.showTime && (props.storedTime || now) ? ' ' + (props.storedTime || now) : ''}
@@ -243,6 +247,7 @@ export function VoucherChrome(props: VoucherChromeProps) {
           <input
             data-header-box="refNo"
             value={props.refNo ?? ''}
+            maxLength={props.refNoMaxLength}
             onChange={(e) => props.onRefNoChange?.(e.target.value)}
             readOnly={!props.onRefNoChange}
             placeholder="reference"

@@ -696,12 +696,14 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         const message =
           utilityRefusalText(req.routeOptions.url ?? '', error.action) ??
           finePrintRefusalText(req.routeOptions.url ?? '', error.action) ??
-          tagOpeningRefusalText(req.routeOptions.url ?? '', error.action);
+          tagOpeningRefusalText(req.routeOptions.url ?? '', error.action) ??
+          // What every desktop form says, e.g. TR_PURC.cs:12441 (save), :13431 (delete), :13956 (print).
+          (error.action === 'print' ? 'You Have No Print Rights.....' : 'You Have No Rights.....');
         return reply.code(403).send({
           error: 'forbidden',
           form: error.form,
           action: error.action,
-          ...(message && { message }),
+          message,
         });
       }
       throw error;

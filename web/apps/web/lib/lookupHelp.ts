@@ -89,14 +89,6 @@ const SALE_PARTY: Spec = {
  */
 export const BANK_HELP_PATH = '/lookup/accounts?acGroups=02,22,03,23';
 export const CARD_HELP_PATH = '/lookup/accounts?acGroups=19,22,23';
-const bankOrCard = (title: string): Spec => ({
-  title,
-  columns: [
-    ['name', 'AcNameL', 400],
-    ['code', 'AcCodeL', 100],
-    ['group', 'GrNameL', 250],
-  ],
-});
 
 const BY_ENTITY: Record<string, Spec> = {
   accounts: PARTY,
@@ -332,8 +324,8 @@ const TAGS_BY_DESIGN: Spec = {
 };
 
 const BY_PATH: Record<string, Spec> = {
-  [BANK_HELP_PATH]: bankOrCard('Bank'),
-  [CARD_HELP_PATH]: bankOrCard('Card'),
+  [BANK_HELP_PATH]: SETTLEMENT_ACCOUNT,
+  [CARD_HELP_PATH]: SETTLEMENT_ACCOUNT,
   // TR_PURC.cs:10018-10034: F1 in OrdNo of a tag row (the columns without a width are hidden).
   '/purchases/order-issues': {
     title: 'Order',

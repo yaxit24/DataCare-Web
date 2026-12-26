@@ -136,7 +136,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
 | [Purchase Rtn](purchase-return.md) | 198 | 13 | 0 | 0 | 0 | 48 | 259 |
 | [Purchase Rpt](purchase-rpt.md) | 26 | 2 | 2 | 0 | 0 | 0 | 30 |
-| [Purchase](purchase.md) | 201 | 26 | 1 | 0 | 0 | 65 | 293 |
+| [Purchase](purchase.md) | 262 | 27 | 2 | 0 | 0 | 2 | 293 |
 | [Sales Order](sales-order.md) | 229 | 7 | 1 | 1 | 0 | 36 | 274 |
 | [Sales Report](sales-report.md) | 50 | 6 | 2 | 0 | 0 | 0 | 58 |
 | [Sales Return](sales-return.md) | 221 | 25 | 1 | 0 | 1 | 33 | 281 |
@@ -151,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 7 | 2 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 352 | 25 | 4 | 0 | 0 | 36 | 417 |
 | [Year Create](year-create.md) | 14 | 9 | 1 | 0 | 0 | 3 | 27 |
-| **Total** | 3511 | 396 | 74 | 9 | 8 | 326 | 4324 |
+| **Total** | 3572 | 397 | 75 | 9 | 8 | 263 | 4324 |
 
 <!-- totals:end -->

@@ -16,6 +16,7 @@ import { OWN_COMPANY_RIGHTS, ownCompanyRights } from './companyRights.mjs';
 import { purchaseLeftoverCases } from './purchaseUiLeftovers.mjs';
 import { purchaseDesktopEntryCases } from './purchaseDesktopEntry.mjs';
 import { purchaseTagOrderCases } from './purchaseTagOrder.mjs';
+import { purchaseProofCases } from './purchaseProofs.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -532,6 +533,7 @@ export const purchaseInvoice = {
     'web/apps/web/components/PurchaseTagGrid.tsx',
     'web/apps/web/components/PurchaseEntryForm.tsx',
     'web/apps/web/test/features/modules/purchaseInvoice.mjs',
+    'web/apps/web/test/features/modules/purchaseProofs.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
@@ -3487,5 +3489,6 @@ export const purchaseInvoice = {
     ...purchaseLeftoverCases(C, purchaseInvoiceSetup),
     ...purchaseDesktopEntryCases(C, purchaseInvoiceSetup),
     ...purchaseTagOrderCases(C, purchaseInvoiceSetup),
+    ...purchaseProofCases(C, purchaseInvoiceSetup),
   ],
 };
