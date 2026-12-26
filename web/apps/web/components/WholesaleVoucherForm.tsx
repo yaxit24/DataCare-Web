@@ -56,9 +56,10 @@ import {
   RECEIVE_EXTENDED,
   TOUR_SALE_ONLY,
   WH_SALE_ONLY,
+  cellLength,
   columnName,
   columnTitle,
-  issueColumnSet,
+  columnSet,
   repeatedFields,
   shownColumns,
   type Column,
@@ -102,7 +103,7 @@ import { useVoucherNumberKeys, VoucherNumberNote } from './VoucherNumberKeys';
 import { useWholesaleLinks, WholesaleLinkFields } from './WholesaleLinks';
 import { useWholesalePartyNav } from './useWholesalePartyNav';
 import { DesktopDateInput } from './DesktopDateInput';
-import { useSaleNextNumber } from '../lib/useSaleNextNumber';
+import { isMissingVoucher, useSaleNextNumber } from '../lib/useSaleNextNumber';
 
 /**
  * TR_WH_SALE on the web: one form for "Wh Sales" and "Rate Cut" (lib/wholesaleVoucher.ts explains the split).
@@ -127,12 +128,6 @@ interface TagPick {
   details: Array<Record<string, unknown>>;
   clearsOthAmt: boolean;
 }
-/** The desktop's cell lengths (TR_WH_SALE.cs:8455-8600); the other numbers take 10. */
-const CELL_LENGTH: Partial<Record<LineField, number>> = {
-  designNo: 20,
-  hallmarkId: 10,
-  issueNo: 10,
-};
 const filled = (value: string) => value.trim() !== '';
 const nonZero = (value: string) => Number(value.trim() || 0) !== 0;
 const computedStyle: CSSProperties = {
@@ -564,6 +559,12 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       setStatus(`Loaded voucher ${view.voucherNo}`);
       return true;
     } catch (caught) {
+      if (whForm && isMissingVoucher(caught)) {
+        // An unused number is a new voucher, without a message; what was typed stays (:12688-12693).
+        if (loadedVoucherNo) reset();
+        else next.reset(next.nextNo);
+        return true;
+      }
       setError(message(caught, `${cfg.title} load failed`));
       return false;
     } finally {
@@ -788,7 +789,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           aria-label={`${label} ${where}`}
           value={line[field]}
           inputMode={text ? undefined : 'decimal'}
-          maxLength={CELL_LENGTH[field] ?? (text ? undefined : 10)}
+          maxLength={cellLength(side, field, text)}
           onChange={(event) => setLine(side, index, field, event.target.value)}
           onKeyDown={(event) => {
             if (field === 'grossWt' && event.key === 'Enter')
@@ -838,6 +839,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
                 else if (box && box.getAttribute('aria-label') === `TagNo ${where}` && tag)
                   focusNext(tag);
               }}
+              maxLength={15} // :8488-8490
               placeholder="tag… (F1)"
               ariaLabel={`TagNo ${where}`}
               style={{ minWidth: 130 }}
@@ -868,6 +870,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               value={line.itCode}
               onChange={(value) => setLine(side, index, 'itCode', value)}
               onPick={(row) => pickItem(side, index, row)}
+              maxLength={5}
+              required={whForm} // a blank code opens the help too (:11058-11087, receive :6491-6540)
               placeholder="item… (F1)"
               ariaLabel={`ItCode ${where}`}
               style={{ minWidth: 110 }}
@@ -884,6 +888,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
                 value={line.tblCode}
                 onChange={(value) => setLine(side, index, 'tblCode', value)}
                 resolveTypedCode
+                maxLength={3}
                 placeholder="counter… (F1)"
                 ariaLabel={`Counter ${where}`}
                 style={{ width: column.width }}
@@ -1035,12 +1040,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   };
 
   function grid(side: Side, lines: VoucherLine[], view: GridPreview, full: boolean) {
-    const offered =
-      side === 'receive'
-        ? [RECEIVE_BASE, RECEIVE_EXTENDED]
-        : whForm
-          ? issueColumnSet(lotStock)
-          : [ISSUE_BASE, ISSUE_EXTENDED];
+    const offered = columnSet(side, whForm, lotStock);
     // B248, B129: the columns the company hides are not in the grid (:8237-8240; receive :6266-6274).
     const columns = shownColumns(
       [...offered[0]!, ...(full ? offered[1]! : []), { kind: 'remove' }],
@@ -1347,7 +1347,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           <GridModeToggle
             full={fullIssue}
             setFull={setFullIssue}
-            extendedCount={ISSUE_EXTENDED.length}
+            extendedCount={columnSet('issue', whForm, lotStock)[1].length}
             testId={id('issue-grid-mode')}
           />
         </div>
@@ -1378,7 +1378,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           <GridModeToggle
             full={fullReceive}
             setFull={setFullReceive}
-            extendedCount={RECEIVE_EXTENDED.length}
+            extendedCount={columnSet('receive', whForm, lotStock)[1].length}
             testId={id('receive-grid-mode')}
           />
         </div>
