@@ -281,7 +281,11 @@ export function registerHuidReportRoutes(app: FastifyInstance, h: HuidReportRout
       return true;
     } catch (error) {
       if (error instanceof FormForbiddenError) {
-        void reply.code(403).send({ error: 'forbidden', form: HUID_FORM, action: 'print' });
+        // RP_HUID.cs:1359-1361.
+        const message = 'You Have No Print Rights.....';
+        void reply
+          .code(403)
+          .send({ error: 'forbidden', form: HUID_FORM, action: 'print', message });
         return false;
       }
       throw error;
