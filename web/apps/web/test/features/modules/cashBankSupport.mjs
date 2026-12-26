@@ -44,13 +44,14 @@ export const C = (id, group, kind, source, run, extra = {}) => ({
 
 export async function openForm(page, path) {
   await page.goto(path);
-  await page.getByLabel('Party account', { exact: true }).waitFor();
+  await page.getByLabel('Line 1 party', { exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
   return book;
 }
-export async function pickParty(page, code) {
-  const party = page.getByLabel('Party account', { exact: true });
+/** `label` is the box: the grid's first AcCode, or `Party account` of a card or UPI receipt (a web addition). */
+export async function pickParty(page, code, label = 'Line 1 party') {
+  const party = page.getByLabel(label, { exact: true });
   await party.fill(code);
   await party.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
   await party.press('Enter');
@@ -70,8 +71,8 @@ export async function save(page, label) {
 export async function enter(page, { path, party, amount, kasar, label }) {
   await openForm(page, path);
   await pickParty(page, party);
-  await page.getByLabel('Amount', { exact: true }).fill(String(amount));
-  if (kasar) await page.getByLabel('Kasar ₹ (write-off)', { exact: true }).fill(String(kasar));
+  await page.getByLabel('Line 1 amount', { exact: true }).fill(String(amount));
+  if (kasar) await page.getByLabel('Line 1 kasar', { exact: true }).fill(String(kasar));
   const response = await save(page, label);
   assert.equal(response.status(), 201, await response.text());
   const vchNo = String((await response.json()).vchNo).padStart(5, '0');

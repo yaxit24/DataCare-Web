@@ -15,7 +15,8 @@ import { AcBalanceLabel } from './AcBalanceLabel';
  *
  * The cursor takes the desktop's walk (U203): AcCode, then the Remark box under the grid (`tItDesc_KeyDown`, TR_CASH.cs:3757-3797),
  * in a bank book the Bank Name and Chq Ac Name boxes (:3699-3755) and the Chq No and Clearing Dt cells, then Amount, Charges and
- * Kasar, then the next row's AcCode (TEXT_ENTRY_KeyDown, :2222-2326). Ac Name is never a stop. The columns are drawn in that
+ * Kasar, then the next row's AcCode (TEXT_ENTRY_KeyDown, :2222-2326). Ac Name is never a stop, but a click or an arrow key
+ * reaches it and another name can be typed over the account's (:1940-1943). The columns are drawn in that
  * order so the shared grid Enter walk (`useGridKeyboard`) takes it; only the two boxes under the grid need a hand-over.
  * Every text box holds capitals without apostrophes, as every key typed on the form does (TR_CASH_KeyPress, :2862-2875; U211).
  */
@@ -121,7 +122,14 @@ export function CashBankGrid({
         <tbody>
           {lines.map((l, i) => (
             <tr key={i} onFocusCapture={() => onActiveRow(i)}>
-              <td>
+              <td
+                onKeyDown={(e) => {
+                  const box = e.target as HTMLInputElement;
+                  if (e.key !== 'ArrowRight' || box.selectionStart !== box.value.length) return;
+                  e.preventDefault();
+                  goTo(`Line ${i + 1} name`);
+                }}
+              >
                 <PartyPicker
                   newAccountGroup="" // TR_CASH.cs:2254-2260: the group is the operator's
                   value={l.partyAc}
@@ -150,8 +158,24 @@ export function CashBankGrid({
                 />
               </td>
               <td>
-                {/* The account's name: filled by the pick, never typed and never a stop of the Enter walk. */}
-                <input value={l.partyName} readOnly tabIndex={-1} style={{ width: 130 }} />
+                {/* Filled by the pick, and typed over when the voucher needs another name: 50 letters, stored as the row's
+                    AC_NAME (TR_CASH.cs:1940-1943, :3040). tabIndex -1 keeps it out of the Enter walk from AcCode. */}
+                <input
+                  aria-label={`Line ${i + 1} name`}
+                  value={l.partyName}
+                  maxLength={50}
+                  tabIndex={-1}
+                  onChange={(e) => set(i, 'partyName', cashBankTyped(e.target.value))}
+                  onKeyDown={(e) => {
+                    const to = e.key === 'ArrowUp' ? i : e.key === 'ArrowDown' ? i + 2 : 0;
+                    // Enter goes on to the next cell the grid shows, Chq No or Amount (:2328-2332).
+                    if (plainEnter(e)) goTo(`Line ${i + 1} ${bank ? 'chq no' : 'amount'}`);
+                    else if (to >= 1 && to <= lines.length) goTo(`Line ${to} name`);
+                    else return;
+                    e.preventDefault();
+                  }}
+                  style={{ width: 130 }}
+                />
               </td>
               <td>
                 <input
@@ -161,6 +185,11 @@ export function CashBankGrid({
                   onChange={(e) => set(i, 'itDesc', cashBankTyped(e.target.value))}
                   // tItDesc_KeyDown (TR_CASH.cs:3757-3779): a bank book goes on to the Bank Name box under the grid.
                   onKeyDown={(e) => {
+                    if (e.key === 'ArrowLeft' && e.currentTarget.selectionEnd === 0) {
+                      e.preventDefault();
+                      goTo(`Line ${i + 1} name`);
+                      return;
+                    }
                     if (!bank || !plainEnter(e)) return;
                     e.preventDefault();
                     goTo('Row bank name');

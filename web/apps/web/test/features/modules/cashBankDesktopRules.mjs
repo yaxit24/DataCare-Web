@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { hold } from './holdAnswers.mjs';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
 import { zoomFromLedger, zoomedVoucherShown } from './accountLedgerShared.mjs';
 import {
   BANK_PAYMENT_BOOK,
@@ -35,7 +36,6 @@ const pickLine = async (page, line, code) => {
 };
 const multi = async (page, path) => {
   await openForm(page, path);
-  await page.getByRole('checkbox', { name: 'Multi-line' }).check();
   await page.getByRole('button', { name: '+ Add line', exact: true }).click();
 };
 const holds = (page, name, value) =>
@@ -81,7 +81,7 @@ export const desktopRuleCases = [
       );
       // The one-party box takes 50 characters (:1623) and the cheque button is on Alt+H (:1476).
       await openForm(page, '/txn/payment?mode=BANK');
-      assert.equal(await box(page, 'Chq Ac Name').getAttribute('maxlength'), '50');
+      assert.equal(await box(page, 'Row chq ac name').getAttribute('maxlength'), '50');
       await loadReceipt(page, vchNo);
       const cheques = page.locator('form').getByRole('button', { name: 'Print Cheques' });
       assert.equal(await cheques.getAttribute('accesskey'), 'h');
@@ -102,7 +102,7 @@ export const desktopRuleCases = [
       const { page } = await small(ctx);
       await openForm(page, '/txn/receipt');
       await pickParty(page, PARTIES.local.code);
-      await box(page, 'Kasar ₹ (write-off)').fill('45');
+      await box(page, 'Line 1 kasar').fill('45');
       const response = await save(page, 'Save');
       assert.equal(response.status(), 201, await response.text());
       const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -182,12 +182,12 @@ export const desktopRuleCases = [
         label: 'Save',
       });
       await openForm(page, '/txn/receipt');
-      const amount = box(page, 'Amount');
+      const amount = box(page, 'Line 1 amount');
       await amount.fill('15x');
       await amount.press('Tab');
-      await holds(page, 'Amount', '15.00');
+      await holds(page, 'Line 1 amount', '15.00');
       assert.equal(await amount.getAttribute('maxlength'), '10');
-      assert.equal(await box(page, 'Narration').getAttribute('maxlength'), '240');
+      assert.equal(await box(page, 'Line 1 remark').getAttribute('maxlength'), '240');
       await loadReceipt(page, vchNo);
       assert.equal(await amount.inputValue(), '61.00');
       await page
@@ -201,7 +201,7 @@ export const desktopRuleCases = [
       );
       assert.equal(hidden, String(row.hd ?? '').trim());
       // An unused number: the loaded voucher goes, the entry is new and the cursor is in the date.
-      await box(page, 'Voucher No').fill('99990');
+      await fillVoucherNo(page, '99990');
       await box(page, 'Voucher No').press('Enter');
       await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
       await page.waitForFunction(
@@ -278,7 +278,6 @@ export const desktopRuleCases = [
       viewer.page.on('dialog', (dialog) => said.push(dialog.message()));
       await viewer.page.goto(`/txn/receipt?vchNo=${vchNo}&coBook=${RECEIPT_BOOK}`);
       await viewer.page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
-      await viewer.page.getByRole('checkbox', { name: 'Multi-line' }).check();
       await box(viewer.page, 'Line 1 amount').focus();
       await viewer.page.keyboard.press('Control+d');
       await viewer.page.waitForTimeout(300);
@@ -319,7 +318,7 @@ export const desktopRuleCases = [
       await other.close();
       assert.equal(taken, shown);
       await pickParty(page, PARTIES.local.code);
-      await box(page, 'Amount').fill('65');
+      await box(page, 'Line 1 amount').fill('65');
       const response = await save(page, 'Save');
       assert.equal(response.status(), 201, await response.text());
       const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -350,7 +349,7 @@ export const desktopRuleCases = [
         assert.equal(await no.inputValue(), '');
         assert.equal(await no.getAttribute('placeholder'), '', 'no number the save may not get');
         await pickParty(page, PARTIES.local.code);
-        await box(page, 'Amount').fill('66');
+        await box(page, 'Line 1 amount').fill('66');
         const response = await save(page, 'Save');
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');

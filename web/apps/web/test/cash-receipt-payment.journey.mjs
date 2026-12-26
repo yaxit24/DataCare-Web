@@ -105,9 +105,9 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
     'cash mode offers only CASH REC / RECEIPT books',
   );
   await page.getByLabel('Voucher date', { exact: true }).fill('2024-06-15');
-  await pickAccount(page, 'Party account', 'RCPCUST');
-  await page.getByLabel('Amount', { exact: true }).fill('1000');
-  await page.getByLabel('Kasar ₹ (write-off)', { exact: true }).fill('15');
+  await pickAccount(page, 'Line 1 party', 'RCPCUST');
+  await page.getByLabel('Line 1 amount', { exact: true }).fill('1000');
+  await page.getByLabel('Line 1 kasar', { exact: true }).fill('15');
   await checkpoint('cash-receipt-before-save', page);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Saved — Voucher #1', { exact: false }).waitFor();
@@ -154,8 +154,8 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
   await page.getByRole('heading', { name: /^Payment/ }).waitFor();
   await bookValue(page, 'CPB');
   await page.getByLabel('Voucher date', { exact: true }).fill('2024-06-16');
-  await pickAccount(page, 'Party account', 'RCPCUST');
-  await page.getByLabel('Amount', { exact: true }).fill('750');
+  await pickAccount(page, 'Line 1 party', 'RCPCUST');
+  await page.getByLabel('Line 1 amount', { exact: true }).fill('750');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Saved — Voucher #1', { exact: false }).waitFor();
   const [pay] = await rows(

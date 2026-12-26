@@ -941,7 +941,7 @@ export const sharedLookup = {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         await page.goto('/txn/receipt');
-        const party = page.getByLabel('Party account', { exact: true });
+        const party = page.getByLabel('Line 1 party', { exact: true });
         await party.waitFor();
         // A receipt ready to save: Alt+S would press Save Receipt (data-save-mnemonic) behind an open help.
         await party.fill(PARTIES.local.code);
@@ -951,7 +951,7 @@ export const sharedLookup = {
           .first()
           .waitFor();
         await party.press('Enter');
-        await page.getByLabel('Amount', { exact: true }).fill('100');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('100');
         const writes = [];
         page.on('request', (r) => {
           if (r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/receipts'))
@@ -972,14 +972,16 @@ export const sharedLookup = {
         });
         await party.focus();
         await party.press('F1');
-        const dialog = page.getByRole('dialog', { name: 'Party account help' });
+        const dialog = page.getByRole('dialog', { name: 'Line 1 party help' });
         await dialog.waitFor();
         await waitFocusLabel(page, 'Help search');
         for (const key of ['Alt+s', 'Alt+d']) await page.keyboard.press(key);
         await page.keyboard.press('Tab');
         await page.keyboard.press('Shift+Tab');
         await page.mouse.click(4, 4);
-        await page.evaluate(() => document.querySelector('input[aria-label="Amount"]')?.focus());
+        await page.evaluate(() =>
+          document.querySelector('input[aria-label="Line 1 amount"]')?.focus(),
+        );
         await page.waitForTimeout(400);
         assert.equal(await dialog.isVisible(), true, 'the help is still open');
         await waitFocusLabel(page, 'Help search');
@@ -991,7 +993,7 @@ export const sharedLookup = {
         assert.deepEqual(writes, [], 'nothing was saved or deleted');
         await page.keyboard.press('Escape');
         await dialog.waitFor({ state: 'detached' });
-        await waitFocusLabel(page, 'Party account');
+        await waitFocusLabel(page, 'Line 1 party');
         // With the help closed the probe hears a mnemonic (Alt+D: this form has no Delete mnemonic, nothing happens).
         await page.keyboard.press('Alt+d');
         assert.equal(await page.evaluate(() => window.__e2eAltKeys), 1, 'the probe hears Alt+D');

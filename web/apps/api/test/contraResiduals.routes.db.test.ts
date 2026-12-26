@@ -300,9 +300,6 @@ const threeRows = (): Line[] => [
     let r = await asAdmin('POST', `/contra?coBook=${BOOK}`, body(twoRows()));
     expect(r.statusCode, r.body).toBe(400);
     expect(r.body).toContain('Please Select Employee Code and Try......');
-    r = await asAdmin('POST', `/contra?coBook=${BOOK}`, body(twoRows(), { empCode: 'ZZ9' }));
-    expect(r.statusCode, r.body).toBe(400);
-    expect(r.body).toContain('Employee ZZ9 is not in this company');
     // employee, then company type B, then year, then lock date, then totals (TR_CONTRA.cs:2668 .. :2694)
     await exec(`UPDATE "CO_MAST" SET "CO_TYPE"='B' WHERE tenant_id=$1`, tenantId);
     r = await asAdmin('POST', `/contra?coBook=${BOOK}`, body(twoRows(), { empCode: 'E01' }));
@@ -339,6 +336,11 @@ const threeRows = (): Line[] => [
     await exec(`UPDATE "CO_SET" SET "EMP_CODE_MANDATORY"='N' WHERE tenant_id=$1`, tenantId);
     const no = await create();
     expect((await rowsOf('CONTRA_DATA', no)).every((x: any) => !x.EMP_CODE)).toBe(true);
+    // CON-046: a code that is not in the master is stored as typed (TR_CONTRA.cs:2803).
+    r = await asAdmin('POST', `/contra?coBook=${BOOK}`, body(twoRows(), { empCode: 'ZZ9' }));
+    expect(r.statusCode, r.body).toBe(201);
+    const typed = String(r.json().vchNo).padStart(5, '0');
+    expect((await rowsOf('CONTRA_DATA', typed)).map((x: any) => x.EMP_CODE)).toContain('ZZ9');
   });
 
   // ---- create ---------------------------------------------------------------------------------------------

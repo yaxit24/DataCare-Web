@@ -8,7 +8,6 @@ import {
   entryHasText,
   escapeAction,
   followVoucherDate,
-  kasarEnterTarget,
 } from '../lib/cashBankEntry';
 
 /**
@@ -134,7 +133,7 @@ describe('the clock a create sends (U204)', () => {
     kind: 'receipt' as const,
     coBook: 'RCT',
     vchDate: '2026-06-15',
-    mode: 'cash',
+    mode: 'card',
     bankAc: '',
     empCode: '',
   };
@@ -144,11 +143,6 @@ describe('the clock a create sends (U204)', () => {
     amount: '5',
     kasar: '',
     narration: '',
-    pan: '',
-    chqNo: '',
-    clrDate: '',
-    charges: '',
-    chqPrintName: '',
     bankName: '',
     cardCommissionPct: '',
     upiId: '',
@@ -162,18 +156,6 @@ describe('the clock a create sends (U204)', () => {
       const body = buildSingleBody({ ...head, vchTime: none }, entry);
       expect(body.vchTime, String(none)).toBeUndefined();
     }
-  });
-});
-
-describe('Kasar Enter on one party (U203)', () => {
-  it('goes to Save, as the desktop order has no PAN box', () => {
-    expect(kasarEnterTarget({ mode: 'cash', amount: '5000', pan: '' })).toBe('save');
-    expect(kasarEnterTarget({ mode: 'cheque', amount: '900000', pan: '' })).toBe('save');
-  });
-
-  it('stops at an empty PAN when a cash amount is over the limit', () => {
-    expect(kasarEnterTarget({ mode: 'cash', amount: '200001', pan: '' })).toBe('pan');
-    expect(kasarEnterTarget({ mode: 'cash', amount: '200001', pan: 'ABCDE1234F' })).toBe('save');
   });
 });
 
