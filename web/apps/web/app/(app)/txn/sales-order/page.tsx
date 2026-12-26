@@ -1030,57 +1030,57 @@ export default function SalesOrderPage() {
           disabled={busy || !!selected?.blocked || !previewReady || !editorCurrent}
           style={{ border: 0, padding: 0, minWidth: 0 }}
         >
-          <div className="field">
-            <div
-              style={{ display: 'contents' }}
-              onKeyDown={(event) => {
-                // U14: F1 on the date of a saved order opens the user request (TR_SALE_ORD.cs:10326-10332).
-                if (event.key !== 'F1' || !selected || !requestOffered) return;
-                event.preventDefault();
-                setUserRequestOpen(true);
-              }}
-            >
-              <DesktopDateInput
-                id="sales-order-date"
-                label="Order date"
-                value={editorCurrent ? f.vchDate : ''}
-                coYear={scope.coYear}
-                inputRef={numberKeys.dateRef}
-                onChange={(iso) => set('vchDate', iso)}
-                // mVchDate_KeyDown: Enter runs SetDate then {TAB} (TR_SALE_ORD.cs:10334-10341) to Ref No (tBillNo, TabIndex 2).
-                onAdvance={() => refNoRef.current?.focus()}
-              />
-            </div>
-            <VoucherDayTime
-              date={editorCurrent ? f.vchDate : ''}
-              savedTime={String(selected?.original.vchTime ?? '')}
-              voucher={selected?.voucherNo ?? ''}
-              testId="sales-order"
-            />
-          </div>
-          <div className="field">
-            {/* tBillNo: Ref No sits between the date and the party, Enter is {TAB} (TR_SALE_ORD.cs:3293-3301, :11403-11411). */}
-            <label htmlFor="sales-header-billNo">Ref No</label>
-            <input
-              id="sales-header-billNo"
-              ref={refNoRef}
-              maxLength={20}
-              value={header.billNo ?? ''}
-              onChange={(e) => {
-                headerDirty.current.add('billNo');
-                setHeader((h) => ({ ...h, billNo: e.target.value }));
-              }}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                e.stopPropagation();
-                customerWrap.current?.querySelector('input')?.focus();
-              }}
-            />
-          </div>
           <div className="panel">
             <div className="row">
-              <div className="field" style={{ flex: 2 }} ref={customerWrap}>
+              <div className="field">
+                <div
+                  style={{ display: 'contents' }}
+                  onKeyDown={(event) => {
+                    // U14: F1 on the date of a saved order opens the user request (TR_SALE_ORD.cs:10326-10332).
+                    if (event.key !== 'F1' || !selected || !requestOffered) return;
+                    event.preventDefault();
+                    setUserRequestOpen(true);
+                  }}
+                >
+                  <DesktopDateInput
+                    id="sales-order-date"
+                    label="Order date"
+                    value={editorCurrent ? f.vchDate : ''}
+                    coYear={scope.coYear}
+                    inputRef={numberKeys.dateRef}
+                    onChange={(iso) => set('vchDate', iso)}
+                    // mVchDate_KeyDown: Enter runs SetDate then {TAB} (TR_SALE_ORD.cs:10334-10341) to Ref No (tBillNo, TabIndex 2).
+                    onAdvance={() => refNoRef.current?.focus()}
+                  />
+                </div>
+                <VoucherDayTime
+                  date={editorCurrent ? f.vchDate : ''}
+                  savedTime={String(selected?.original.vchTime ?? '')}
+                  voucher={selected?.voucherNo ?? ''}
+                  testId="sales-order"
+                />
+              </div>
+              <div className="field">
+                {/* tBillNo: Ref No sits between the date and the party, Enter is {TAB} (TR_SALE_ORD.cs:3293-3301, :11403-11411). */}
+                <label htmlFor="sales-header-billNo">Ref No</label>
+                <input
+                  id="sales-header-billNo"
+                  ref={refNoRef}
+                  maxLength={20}
+                  value={header.billNo ?? ''}
+                  onChange={(e) => {
+                    headerDirty.current.add('billNo');
+                    setHeader((h) => ({ ...h, billNo: e.target.value }));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    customerWrap.current?.querySelector('input')?.focus();
+                  }}
+                />
+              </div>
+              <div className="field" ref={customerWrap}>
                 <label>Customer</label>
                 <PartyPicker
                   advanceOnPick={false}
@@ -1216,6 +1216,17 @@ export default function SalesOrderPage() {
                     }}
                   />
                 </div>
+                <button type="button" className="ghost" onClick={appendRow}>
+                  + Add line
+                </button>
+                {editorCurrent && rows[stripRow] && !savedRow(rows[stripRow]!) && (
+                  <SalesOrderNewPicture
+                    index={stripRow}
+                    named={!!(rows[stripRow]!.designNo.trim() || rows[stripRow]!.tagNo.trim())}
+                    file={pictures.of(rows[stripRow]!.clientKey)}
+                    onFile={(file) => pictures.put(rows[stripRow]!.clientKey, file)}
+                  />
+                )}
               </div>
             </div>
             {upiOpen && (
@@ -1325,11 +1336,6 @@ export default function SalesOrderPage() {
                 />
               </details>
             ))}
-            <div className="toolbar" style={{ marginTop: 10 }}>
-              <button type="button" className="ghost" onClick={appendRow}>
-                + Add line
-              </button>
-            </div>
           </div>
         </fieldset>
         {/* U04, U102: the screen's one action bar (TR_SALE_ORD.cs, the desktop's Print Save Cancel Delete Exit). */}
@@ -1464,24 +1470,18 @@ export default function SalesOrderPage() {
           Save and reload this order to use saved image actions for the changed design.
         </p>
       )}
-      {editorCurrent && rows[stripRow] && !savedRow(rows[stripRow]!) && (
-        <SalesOrderNewPicture
-          index={stripRow}
-          named={!!(rows[stripRow]!.designNo.trim() || rows[stripRow]!.tagNo.trim())}
-          file={pictures.of(rows[stripRow]!.clientKey)}
-          onFile={(file) => pictures.put(rows[stripRow]!.clientKey, file)}
+      {savedImageRow && (
+        <OrderImagePanel
+          family="sales-orders"
+          scope={scope}
+          coBook={coBook}
+          voucherNo={savedImageCurrent && selected?.scope === scopeQuery ? selected.voucherNo : ''}
+          srNo={savedImageCurrent ? String(savedImageRow.srNo) : undefined}
+          revision={selected?.version ?? ''}
+          disabled={busy || !savedImageCurrent}
+          testId="sales-order-image"
         />
       )}
-      <OrderImagePanel
-        family="sales-orders"
-        scope={scope}
-        coBook={coBook}
-        voucherNo={savedImageCurrent && selected?.scope === scopeQuery ? selected.voucherNo : ''}
-        srNo={savedImageCurrent ? String(savedImageRow.srNo) : undefined}
-        revision={selected?.version ?? ''}
-        disabled={busy || !savedImageCurrent}
-        testId="sales-order-image"
-      />
     </div>
   );
 }

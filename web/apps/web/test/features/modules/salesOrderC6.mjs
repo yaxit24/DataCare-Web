@@ -330,5 +330,57 @@ export function salesOrderC6Cases(h) {
         };
       },
     ),
+    C(
+      'c6.tag-on-two-pieces',
+      'T05',
+      'read-only',
+      'SOR-044, TR_SALE_ORD.cs:7548-7577: a typed tag number that is on two pieces in stock opens the help over those two; the chosen piece fills the row',
+      async (ctx) => {
+        const pieces = [await h.seedApprovalTag(ctx, 'OTA'), await h.seedApprovalTag(ctx, 'OTB')];
+        const serials = pieces.map((piece) => piece.serial);
+        const { tag } = pieces[0];
+        for (const table of ['BAR_DETL', 'MAIN_STOCK'])
+          await run(
+            ctx,
+            `UPDATE "${table}" SET "TAG_NO"=$2,"ITM_GWT"=12,"ITM_NWT"=11 WHERE tenant_id=$1 AND "VCH_SRNO"::bigint=$3::bigint`,
+            ...[tag, serials[1]],
+          );
+        await run(
+          ctx,
+          `UPDATE "BAR_DETL" SET "EMP_ISU"='N' WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+          tag,
+        );
+        try {
+          const { page } = await ctx.session();
+          await h.openOrder(page);
+          await h.pickCustomer(page, PARTIES.local.code);
+          await box(page, 'Tag item 1').fill(tag);
+          await box(page, 'Tag item 1').press('Enter');
+          const help = page.getByTestId('lookup-help');
+          await help.waitFor();
+          const listed = (await help.innerText()).split(tag).length - 1;
+          assert.equal(listed, 2);
+          assert.equal(await box(page, 'Item code 1').inputValue(), '');
+          await page.keyboard.press('ArrowDown');
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(
+            () => document.querySelector('input[aria-label="Gross weight item 1"]')?.value === '12',
+          );
+          return {
+            observation: `${listed} pieces listed for ${tag}; the 12 g piece fills the row`,
+            expected: { listed: 2, gross: 12 },
+            database: { serials },
+            downstream: {},
+          };
+        } finally {
+          for (const table of ['BAR_DETL', 'MAIN_STOCK'])
+            await run(
+              ctx,
+              `DELETE FROM "${table}" WHERE tenant_id=$1 AND "VCH_SRNO"::bigint = ANY($2::bigint[])`,
+              serials,
+            );
+        }
+      },
+    ),
   ];
 }

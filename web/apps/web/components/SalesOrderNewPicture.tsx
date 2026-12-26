@@ -64,11 +64,10 @@ export function SalesOrderNewPicture({
 }) {
   const [error, setError] = useState('');
   return (
-    <div className="panel" data-testid="sales-order-new-image">
-      <h2>Picture of item {index + 1}</h2>
+    <div data-testid="sales-order-new-image">
       <div className="toolbar">
         <label>
-          JPEG / PNG (max 4 MB){' '}
+          Picture of item {index + 1} (JPEG / PNG, max 4 MB){' '}
           <input
             type="file"
             accept="image/jpeg,image/png"
