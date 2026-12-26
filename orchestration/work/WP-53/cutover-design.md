@@ -697,6 +697,23 @@ node tools/cutover/load.mjs clear --tenant=trial-r24
 - Both commands leave a row in `data_repair_run`.
 - An error names the table and the Postgres code (`23505` is a duplicate key), never a value.
 
+### 7.5 Comparing a trial (S5)
+
+```powershell
+node tools/cutover/figures.mjs figures --db=Next24 --co=01 --local-dir=D:\cutover-local\figures-r24
+node tools/cutover/compare.mjs compare --tenant=trial-r24 --from=D:\cutover-local\r24 --figures=D:\cutover-local\figures-r24 --local-dir=D:\cutover-local\compare-r24
+```
+
+- `figures` asks SQL Server for the shop's totals (R1 to R9 of §4.3) and shares nothing with the extractor. `compare`
+  sets every row of the extraction against the web's (L1) and those totals against the same ones in Postgres (L2).
+- Run `compare` after `load` and before `open`: opening a company changes its logins. `--accept-rounding` as for `load`.
+- Exit code 0 is equal, 2 is compared with differences. The local folder names what differs; only the printed text may
+  be shared.
+- Built differently from §4: rows are compared in Postgres (`EXCEPT ALL`, both ways) and not by checksums, so every
+  differing row is found; values are read from the float itself, because SQL Server does not turn `1.0e+007` text into a
+  decimal; every account is compared per day, not only cash and bank.
+- Not built yet: what the web's own screens and reports show (L3), and the previous year against the opening (R9).
+
 ---
 
 ## 8. Open questions for the owner

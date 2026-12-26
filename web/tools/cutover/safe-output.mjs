@@ -46,6 +46,13 @@ const MESSAGES = {
     'usage: node tools/cutover/check.mjs check --from=<folder written by extract> [--accept-rounding]',
   'load-usage':
     'usage: node tools/cutover/load.mjs load --from=<folder written by extract> --tenant=<trial-...> [--accept-rounding], or: node tools/cutover/load.mjs open --tenant=<trial-...> --co=<company code> --login=<administrator> --password-file=<new file>, or: node tools/cutover/load.mjs clear --tenant=<trial-...>',
+  'figures-usage':
+    'usage: node tools/cutover/figures.mjs figures --db=<year database> --co=<company code> --local-dir=<new folder outside any repository>',
+  'figures-not-complete': 'the folder holds no finished figures; run figures.mjs again',
+  'figures-other-company': 'the figures and the extraction are of different companies',
+  'compare-usage':
+    'usage: node tools/cutover/compare.mjs compare --tenant=<trial-...> --from=<folder written by extract> --figures=<folder written by figures> --local-dir=<new folder outside any repository> [--accept-rounding]',
+  'compare-failed': 'the web database refused the comparison',
   'login-not-found': 'the company has no administrator with this login name',
   'password-file': 'the password file exists already or could not be written',
   'target-not-a-trial':

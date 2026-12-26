@@ -30,7 +30,7 @@ const FIXED = { LOGIN_MAST: { PASSWORD_RESET_REQUIRED: 'Y' } };
 /** Kept when a trial is cleared: the record of what was done. */
 const RECORDS = ['data_repair_run', 'audit_log', 'company_backup_run', 'company_reset_archive'];
 
-const quote = (name) => {
+export const quote = (name) => {
   if (!/^\w+$/.test(name)) throw new InventoryError('unexpected');
   return `"${name}"`;
 };
@@ -49,7 +49,7 @@ export function assertTrial(tenant, url) {
     throw new InventoryError('target-not-a-trial');
 }
 
-async function assertRoles(owner, app) {
+export async function assertRoles(owner, app) {
   const sees = async (client) =>
     (
       await client.$queryRawUnsafe(
@@ -61,7 +61,7 @@ async function assertRoles(owner, app) {
 }
 
 /** Runs `work` in one transaction that sees every tenant and one state of the database from beginning to end. */
-const asOwner = (owner, work) =>
+export const asOwner = (owner, work) =>
   owner.$transaction(
     async (tx) => {
       await tx.$executeRawUnsafe('SET LOCAL row_security = off');
@@ -71,7 +71,7 @@ const asOwner = (owner, work) =>
     { isolationLevel: 'RepeatableRead', maxWait: 10_000, timeout: LIMIT_MS },
   );
 
-const asTenant = (app, tenant, work) =>
+export const asTenant = (app, tenant, work) =>
   app.$transaction(
     async (tx) => {
       await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id', $1, true)", tenant);
@@ -108,8 +108,8 @@ const typesOf = async (tx, table) =>
   );
 
 /** Inserts text rows; Postgres reads each value with the column's own type, so nothing becomes a JavaScript number. */
-async function insertRows(tx, { table, columns, rows, tenant, keys, fixed }) {
-  const types = await typesOf(tx, table);
+export async function insertRows(tx, { table, like = table, columns, rows, tenant, keys, fixed }) {
+  const types = await typesOf(tx, like);
   const names = [...columns, ...Object.keys(fixed)];
   if (names.some((name) => !types.has(name))) throw new InventoryError('load-failed', { table });
   // A table without a company (states, countries) belongs to the whole tenant: another company may have brought it.

@@ -1,5 +1,5 @@
 /** WP-53 S4: a trial load of a synthetic extraction, seen through both database roles. */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PrismaClient, withTenant } from '@datacare/db';
@@ -7,6 +7,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openImportedCompany } from '../src/modules/rbac/userMaster.js';
 import { FORM_CATALOG } from '../src/modules/rbac/formCatalog.js';
 import { verifyPassword } from '../src/modules/auth/password.js';
+import { compareTrial } from '../../../tools/cutover/compare.mjs';
+import {
+  FIGURES,
+  FIGURES_FILE,
+  FIGURES_KIND,
+  voucherFigures,
+} from '../../../tools/cutover/figures.mjs';
+import { loadKnowledge } from '../../../tools/cutover/inventory.mjs';
 import { clearTrial, loadTrial, openTrial } from '../../../tools/cutover/load.mjs';
 import { writeExtraction } from '../../../tools/cutover/test/extraction.mjs';
 
@@ -94,6 +102,53 @@ const TABLES = {
       expect.objectContaining({ ac: 'P01', dr: '0.10', d: '2024-04-01', note: null }),
       expect.objectContaining({ dr: '2.50', at: '2024-04-01 18:45:09.123', note: '' }),
     ]);
+  });
+
+  it('compares equal with the desktop, and names a row or a total that is not', async () => {
+    const none = (names: object) =>
+      Object.fromEntries(Object.keys(names).map((name) => [name, []]));
+    const row = (keys: string[], values: string[]) => [
+      JSON.stringify(keys),
+      JSON.stringify(values),
+    ];
+    // What SQL Server answers for the three ledger rows above, added up by hand.
+    const year = ['01', '2024-2025', 'P01'];
+    const desktop = {
+      kind: FIGURES_KIND,
+      coCode: '01',
+      figures: {
+        ...none(FIGURES),
+        ledgerPerAccount: [row([...year, '', ''], ['3', '12345681.5000', '0.0000', '10.1230'])],
+        ledgerPerDay: [row([...year, '2024-04-01'], ['3', '12345681.5000', '0.0000'])],
+      },
+      vouchers: {
+        ...none(voucherFigures(loadKnowledge())),
+        AC_DATA: [row(['01', '2024-2025', ''], ['3', ''])],
+      },
+    };
+    writeFileSync(join(folder, FIGURES_FILE), JSON.stringify(desktop));
+    const compare = () =>
+      compareTrial({ owner, app, tenant: TENANT, from: from(TABLES), figures: folder });
+    const { report, local } = await compare();
+    expect(local).toEqual({ rows: {}, figures: {}, vouchers: {} });
+    expect(report).toMatchObject({ equal: true, tables: 3, rows: 6 });
+    expect(report.figures.ledgerPerAccount).toEqual({ desktop: 1, web: 1, different: 0 });
+
+    const add = (paise: string) =>
+      withTenant(app, TENANT, (tx) =>
+        tx.$executeRawUnsafe(
+          `UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+(${paise}) WHERE "LEDR_KEY"='3'`,
+        ),
+      );
+    await add('0.01');
+    const changed = await compare();
+    await add('-0.01');
+    expect(changed.report.equal).toBe(false);
+    expect(changed.report.differences).toEqual({ AC_DATA: { missing: 1, extra: 1 } });
+    expect(changed.local.rows.AC_DATA).toEqual({ missing: [['3']], extra: [['3']] });
+    expect(changed.report.figures.ledgerPerDay?.different).toBe(1);
+    expect(changed.local.figures.ledgerPerDay?.[0]?.web?.[1]).toBe('12345681.5100');
+    expect((await compare()).report.equal).toBe(true);
   });
 
   it('nobody can log in with an imported account until a password is set', async () => {
