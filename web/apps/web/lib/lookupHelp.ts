@@ -53,6 +53,9 @@ export const saleTagPath = (itmType: string | undefined): string =>
 export const APPROVAL_TAG_PATH = '/lookup/available-tags?form=approval';
 /** The same help with the design first, when CO_SET_NEW.DESIGN_HELP is Y (TR_APR_ISU.cs:4946-4954). */
 export const APPROVAL_TAG_DESIGN_PATH = '/lookup/available-tags?form=approval&first=design';
+/** The Purchase bill's cheque bank and card account, limited to their account groups (TR_PURC.cs:14748-14756). */
+export const PURCHASE_BANK_PATH = '/lookup/accounts?acGroups=02,22,03,23&form=purchase';
+export const PURCHASE_CARD_PATH = '/lookup/accounts?acGroups=19,22,23&form=purchase';
 /** The same for the items given on a Sales Return (TR_SALE_RTN.cs:8497-8504). */
 export const RETURN_TAG_DESIGN_PATH = '/lookup/available-tags?form=return&first=design';
 
@@ -407,6 +410,9 @@ const BY_PATH: Record<string, Spec> = {
       ['code', 'AcCodeL', 100],
     ],
   },
+  // TR_PURC.cs:14748-14756: AcNameL 400, AcCodeL 100, GrNameL 250.
+  [PURCHASE_BANK_PATH]: SETTLEMENT_ACCOUNT,
+  [PURCHASE_CARD_PATH]: SETTLEMENT_ACCOUNT,
   // TR_SALE_RTN.cs:8338-8357: the voucher item help without the BULK_SALE 'N' items.
   '/lookup/items?form=return-given': BY_ENTITY.items!,
   // TR_SALE_RTN.cs:16011-16035: the Sales Return's cheque and card accounts.

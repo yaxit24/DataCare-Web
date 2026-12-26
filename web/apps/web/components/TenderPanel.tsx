@@ -65,7 +65,7 @@ export function TenderPanel({
     />
   );
   return (
-    <div className="panel desk-flow">
+    <div className="panel desk-flow" data-testid="tender-panel">
       <h2>
         Settlement <span className="muted">— {title ?? 'pay now (blank = full outstanding)'}</span>
       </h2>

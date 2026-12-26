@@ -69,6 +69,9 @@ import { carryPurchaseHeader } from '../../../../lib/purchaseCarry';
 import HallmarkPurchasePage from '../purchase-hm/page';
 import { openDocument } from '../../../../lib/openDocument';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
+import { useFormEscape } from '../../../../components/useFormEscape';
+import { VoucherDayTime } from '../../../../components/VoucherDayTime';
+import { PURCHASE_BANK_PATH, PURCHASE_CARD_PATH } from '../../../../lib/lookupHelp';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 
 const n = (v: string | number) => Number(v || 0);
@@ -258,8 +261,12 @@ function PlainPurchasePage() {
         setColumns(helps.columns ?? {});
         setTagSetup({ tags: helps.tagColumns ?? {}, stones: helps.tagStoneColumns ?? {} });
       })
-      .catch(() => setRateUnfixOffered(false));
+      .catch((e) => {
+        setRateUnfixOffered(false);
+        setNoRights(e instanceof ApiError && e.status === 403);
+      });
   }, []);
+  const [noRights, setNoRights] = useState(false); // no FRM_VIEW: MDI_FORM.cs:6974-6980 opens no form
   const [busy, setBusy] = useState(false);
   const [printMenu, setPrintMenu] = useState(false);
   const [duplicateCopy, setDuplicateCopy] = useState(false); // CO_SET.DUP_PRINT
@@ -375,6 +382,38 @@ function PlainPurchasePage() {
     n(tender.upiAmt ?? '') -
     n(tender.kasar ?? '');
 
+  // Esc outside the grids and the totals closes the form while its figures are those it opened with (OldValTot,
+  // NewValTot, TR_PURC.cs:13533-13535). The desktop compares the tag totals only; the web counts the item lines and the
+  // money too, so that a typed row is not lost.
+  const formEscape = useFormEscape({
+    figures: [
+      ...lines.flatMap(({ grid }) => [grid.grossWt, grid.netWt, grid.otherAmount, grid.netAmount]),
+      ...tagRows.flatMap((r) => [n(r.grossWt), n(r.lbrAmt), n(r.otherAmount), n(r.mrp)]),
+      ...[lines.filter((l) => l.itCode.trim()).length, totalPrev - outstanding],
+    ],
+    voucher: loadedVersion,
+    close: () => {
+      if (!result && !printDoc) return router.back();
+      setResult(null);
+      setPrintDoc('');
+    },
+  });
+  /** Esc on the totals or the settlement, one grid on the desktop (MSG2_TOTAL), goes to Employee (TR_PURC.cs:13527-13532). */
+  function onFormKey(event: React.KeyboardEvent<HTMLDivElement>) {
+    const at = event.target as HTMLElement;
+    if (
+      event.key === 'Escape' &&
+      !event.defaultPrevented &&
+      at.getAttribute('aria-expanded') !== 'true' &&
+      at.closest('[data-testid="purchase-totals"], [data-testid="tender-panel"]')
+    ) {
+      event.preventDefault();
+      document.querySelector<HTMLInputElement>('.desk-form input[aria-label="Employee"]')?.focus();
+      return;
+    }
+    formEscape.onKeyDown(event);
+  }
+
   function newPurchase() {
     setTimeout(() => numberRef.current?.focus()); // CLEAR_DATA ends in Vch No (TR_PURC.cs:11727)
     setNumberOpen(false);
@@ -382,7 +421,7 @@ function PlainPurchasePage() {
     setLoadedVchNo('');
     setLoadedVersion('');
     setLoadedView(null);
-    next.reset('');
+    next.reset(loadedVchNo ? '' : next.nextNo); // Cancel shows the next number (TR_PURC.cs:11702-11711)
     setResult(null);
     setPrintDoc('');
     setErr('');
@@ -490,7 +529,10 @@ function PlainPurchasePage() {
     ready: !!coBook,
     book: coBook,
     setBook: setCoBook,
-    load: (vchNo, book) => openPurchase(vchNo, book),
+    // Opened from a report: the bill, then the cursor in the date (TR_PURC.cs:13705-13725).
+    load: async (vchNo, book) => {
+      if (await openPurchase(vchNo, book)) numberKeys.dateRef.current?.focus();
+    },
   });
 
   async function loadPurchase() {
@@ -767,8 +809,14 @@ function PlainPurchasePage() {
     }
   }
 
+  if (noRights) return <div className="msg err">You Have No Rights.....</div>;
   return (
-    <div className="desk-form" onInputCapture={capitalsAndNoApostrophe}>
+    <div
+      className="desk-form"
+      ref={formEscape.ref}
+      onKeyDown={onFormKey}
+      onInputCapture={capitalsAndNoApostrophe}
+    >
       <FormKeyHints actions={formKeys} />
       {walkIn.question}
       <PurchaseSaleLink
@@ -785,10 +833,19 @@ function PlainPurchasePage() {
             hideVchNo
             date={vchDate}
             onDateChange={setVchDate}
-            showTime={!!loadedView?.vchTime}
-            storedTime={String(loadedView?.vchTime ?? '')}
+            // mDay and mTime (TR_PURC.cs:11513-11515, :11747-11748): the full day; the time the form was cleared, or the bill's.
+            dayTime={
+              <VoucherDayTime
+                key={freshKey}
+                date={vchDate}
+                savedTime={String(loadedView?.vchTime ?? '')}
+                voucher={loadedVchNo}
+                testId="purchase"
+              />
+            }
             dateInputRef={numberKeys.dateRef}
             refNo={billNo}
+            refNoMaxLength={20}
             onRefNoChange={setBillNo}
             // U102: the shell bar's Save is the screen's only Save (TR_PURC.cs BtnSave, Alt+S).
             lockHeader={!!loadedView?.linkedSale}
@@ -1280,11 +1337,11 @@ function PlainPurchasePage() {
                   title="pay the supplier now (blank = full on credit)"
                   cashRow={cashParty ? cashPaid.toFixed(2) : undefined}
                   // The Cheque row's bank and the Card row's account, each with its own groups (TR_PURC.cs:14748-14784).
-                  bankPath="/lookup/accounts?acGroups=02,22,03,23"
+                  bankPath={PURCHASE_BANK_PATH}
                   card={{
                     value: cardAc,
                     onChange: setCardAc,
-                    path: '/lookup/accounts?acGroups=19,22,23',
+                    path: PURCHASE_CARD_PATH,
                   }}
                   bankLocked={
                     !isTaxBook && companyFlag(settingsState.values, 'ESTMATE_BANK_LOCK', 'N')

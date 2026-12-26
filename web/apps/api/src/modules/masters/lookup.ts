@@ -699,7 +699,11 @@ export async function lookup(
     .map(q)
     .join(',');
   const t = `%${(term || '').trim()}%`;
-  const cols = [s.code, s.name, ...(s.extra ?? [])].filter((c, i, a) => a.indexOf(c) === i);
+  // The Cheque and Card account help shows the name of the account's group (GrNameL, TR_PURC.cs:14748-14756).
+  const groupNamed = help && s.table === 'AC_MAST' && !!options.acGroups?.length;
+  const cols = [s.code, s.name, ...(s.extra ?? []), ...(groupNamed ? ['AC_GR'] : [])].filter(
+    (c, i, a) => a.indexOf(c) === i,
+  );
   const sel = cols.map((c) => `${q(c)}`).join(',');
   // company filter only if the table has CO_CODE
   return withTxBudget(prisma, tenantId, 'read', async (tx: any) => {
@@ -746,9 +750,18 @@ export async function lookup(
         : `${query} ORDER BY ${order} LIMIT ${n}`,
       ...params,
     );
+    const groups: { code: unknown; name: unknown }[] = groupNamed
+      ? await tx.$queryRawUnsafe(
+          `SELECT "AC_GR" code,"AC_GR_NAME" name FROM "AC_GROUP" WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+          tenantId,
+          coCode,
+        )
+      : [];
+    const groupNames = new Map(groups.map((g) => [text(g.code), text(g.name)]));
     return rows.map((r) => ({
       code: r[s.code],
       name: r[s.name],
+      ...(groupNamed ? { group: groupNames.get(text(r.AC_GR)) ?? '' } : {}),
       ...Object.fromEntries((s.extra ?? []).map((e) => [e, r[e]])),
       // The walk-in party sends the voucher's cursor to its name box (U221); the party help carries the same flag.
       ...(entity === 'accounts' || entity === 'customers'
