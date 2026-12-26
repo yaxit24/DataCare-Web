@@ -5,7 +5,10 @@ import { withTxBudget } from '../shared/txBudget.js';
 import { businessNow } from '../shared/businessClock.js';
 import { insertRowTx } from '../posting/posting.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
-import { CARRIED_OPENING_BOOK_NAME } from '../shared/carriedOpening.js';
+import {
+  CARRIED_OPENING_BOOK_NAME,
+  OPENING_CORRECTION_BOOK_NAME,
+} from '../shared/carriedOpening.js';
 
 /**
  * Party Opening (desktop TR_AC_OPBL, menu Master → Party Opening). The Party master's inline opening (MS_ACCT.cs:7856-7905)
@@ -339,6 +342,116 @@ const TYPE_IS_5 = `${rowDataTypeSql()}=$5`;
  * lets one data type destroy the other's bill-wise rows: every write stamps the session's opening type and every read
  * and delete filters by it, so a type only ever sees and replaces its own bills.
  */
+/** One party's opening as signed figures, Cr positive. */
+export interface SignedOpening {
+  money: number;
+  gold: number;
+  silver: number;
+}
+
+/** The signed sum of opening legs (AC_DATA rows of book '000'), Cr and '+' positive. */
+export function legsBalance(legs: Record<string, unknown>[]): SignedOpening {
+  const metal = (type: string) =>
+    sumRounded(
+      legs
+        .filter((l) => String(l.IT_TYPE ?? '') === type)
+        .map((l) => (l.SIGN === '+' ? 1 : -1) * Number(l.FINE_WT ?? 0)),
+      3,
+    );
+  return {
+    money: sumRounded(
+      legs.map((l) => Number(l.CR_AMT ?? 0) - Number(l.DR_AMT ?? 0)),
+      2,
+    ),
+    gold: metal('G'),
+    silver: metal('S'),
+  };
+}
+
+/**
+ * The legs that turn a carried opening into `heads` (shared/carriedOpening.ts; POP-043): the opening legs of new minus
+ * carried, under their own BOOK_NAME and a key type of their own ('1' before the desktop's 01-06). None when they agree.
+ */
+export function correctionLegs(
+  scope: PartyOpeningScope,
+  acCode: string,
+  heads: PartyOpeningHeads | null,
+  carried: SignedOpening,
+  legDate: Date,
+  mainUser: string,
+  dataType: string = openingDataType(scope.dataType),
+): Record<string, unknown>[] {
+  const signed = (v: number, sign: CrDr) => (sign === 'D' ? -v : v);
+  const of = (v: number, places: number): [number, CrDr] => [
+    round(Math.abs(v), places),
+    v < 0 ? 'D' : 'C',
+  ];
+  const [amount, sign] = of((heads ? signed(heads.amount, heads.sign) : 0) - carried.money, 2);
+  const [gold, goldSign] = of((heads ? signed(heads.gold, heads.goldSign) : 0) - carried.gold, 3);
+  const [silver, silverSign] = of(
+    (heads ? signed(heads.silver, heads.silverSign) : 0) - carried.silver,
+    3,
+  );
+  return openingLegs(
+    scope,
+    acCode,
+    { amount, sign, gold, goldSign, silver, silverSign },
+    legDate,
+    mainUser,
+    dataType,
+  ).map((leg) => ({
+    ...leg,
+    LEDR_KEY: String(leg.LEDR_KEY).replace(/0(\d)$/, '1$1'),
+    BOOK_NAME: OPENING_CORRECTION_BOOK_NAME,
+  }));
+}
+
+/** The legs Balance TrFr or Year-End Close carried for the party, of the session's opening type. */
+async function carriedLegsTx(
+  tx: any,
+  scope: PartyOpeningScope,
+  acCode: string,
+): Promise<Record<string, unknown>[]> {
+  const { coCode, lcCode, coYear } = scopeOf(scope);
+  return tx.$queryRawUnsafe(
+    `SELECT "CR_AMT"::float "CR_AMT", "DR_AMT"::float "DR_AMT", "IT_TYPE", "SIGN", "FINE_WT"::float "FINE_WT"
+       FROM "AC_DATA" WHERE ${opDataWhere} AND ${TYPE_IS_5} AND "BOOK_NAME"=$6`,
+    coCode,
+    lcCode,
+    coYear,
+    acCode,
+    openingDataType(scope.dataType),
+    CARRIED_OPENING_BOOK_NAME,
+  );
+}
+
+/**
+ * Replace the party's '000' ledger legs (of the session's opening type) by the legs of `heads`, or by none on a delete.
+ * The legs Balance TrFr or Year-End Close carried stay: over them only the correction is replaced.
+ */
+async function replaceLegsTx(
+  tx: any,
+  scope: PartyOpeningScope,
+  acCode: string,
+  heads: PartyOpeningHeads | null,
+  mainUser: string,
+): Promise<void> {
+  const { coCode, lcCode, coYear } = scopeOf(scope);
+  const key = [coCode, lcCode, coYear, acCode, openingDataType(scope.dataType)];
+  const carried = await carriedLegsTx(tx, scope, acCode);
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "AC_DATA" WHERE ${opDataWhere} AND ${TYPE_IS_5} AND coalesce("BOOK_NAME",'')<>$6`,
+    ...key,
+    CARRIED_OPENING_BOOK_NAME,
+  );
+  if (!heads && !carried.length) return;
+  const legDate = await openingLegDateTx(tx, scope);
+  const legs = carried.length
+    ? correctionLegs(scope, acCode, heads, legsBalance(carried), legDate, mainUser)
+    : openingLegs(scope, acCode, heads!, legDate, mainUser);
+  for (const leg of legs) await insertRowTx(tx, 'AC_DATA', scope.tenantId, leg);
+}
+
 /**
  * Write one party's opening and its ledger legs inside the caller's transaction (TR_AC_OPBL.cs:2694-2775). The previous
  * row's MAIN_USER and DATA_TRFR are kept on an edit, as the desktop reload does (:2545-2546).
@@ -361,7 +474,9 @@ export async function writePartyOpeningTx(
     openingDataType(scope.dataType),
   );
   const owner = String(previous[0]?.mu ?? '') || mainUser;
-  const transfer = String(previous[0]?.tr ?? '') || 'N';
+  // An opening typed again after its delete is still the carried one while the carried legs stand (POP-043).
+  const transfer =
+    String(previous[0]?.tr ?? '') || ((await carriedLegsTx(tx, scope, acCode)).length ? 'Y' : 'N');
   await tx.$executeRawUnsafe(
     `DELETE FROM "OP_DATA" WHERE ${opDataWhere} AND ${TYPE_IS_5}`,
     coCode,
@@ -387,17 +502,7 @@ export async function writePartyOpeningTx(
     DATA_TRFR: transfer,
     MAIN_USER: owner,
   });
-  await tx.$executeRawUnsafe(
-    `DELETE FROM "AC_DATA" WHERE ${opDataWhere} AND ${TYPE_IS_5}`,
-    coCode,
-    lcCode,
-    coYear,
-    acCode,
-    openingDataType(scope.dataType),
-  );
-  const legDate = await openingLegDateTx(tx, scope);
-  for (const leg of openingLegs(scope, acCode, heads, legDate, owner))
-    await insertRowTx(tx, 'AC_DATA', scope.tenantId, leg);
+  await replaceLegsTx(tx, scope, acCode, heads, owner);
   if (!bills) return;
   // TR_AC_OPBL.cs:2696 and :2724-2760: the party's OP_DETL rows (of this data type) are replaced by the grid's rows.
   await tx.$executeRawUnsafe(
@@ -467,42 +572,9 @@ async function partyNameTx(
 }
 
 /**
- * A carried opening (Balance TrFr / Year-End Close, shared/carriedOpening.ts) cannot be edited or deleted here: in the
- * one-database web the closed year's history is the balance, so a different opening would show one figure to the
- * year-scoped readers and another to the cross-year ones (architect, 2026-11-22, owner may override; the desktop edits
- * OP_DATA freely). A hand-keyed opening stays editable.
- */
-export async function refuseCarriedOpeningTx(
-  tx: any,
-  scope: PartyOpeningScope,
-  acCode: string,
-  dataType: string = openingDataType(scope.dataType),
-): Promise<void> {
-  const { coCode, lcCode, coYear } = scopeOf(scope);
-  const carried: any[] = await tx.$queryRawUnsafe(
-    `SELECT 1 FROM "AC_DATA" WHERE ${opDataWhere} AND ${TYPE_IS_5} AND "BOOK_NAME"=$6 LIMIT 1`,
-    coCode,
-    lcCode,
-    coYear,
-    acCode,
-    dataType,
-    CARRIED_OPENING_BOOK_NAME,
-  );
-  if (!carried.length) return;
-  const prior: any[] = await tx.$queryRawUnsafe(
-    `SELECT max("CO_YEAR") y FROM "YEAR_MAST" WHERE "CO_CODE"=$1 AND "CO_YEAR" < $2`,
-    coCode,
-    coYear,
-  );
-  throw new PartyOpeningValidationError(
-    carriedOpeningMessage(String(prior[0]?.y ?? 'the previous year')),
-  );
-}
-
-/**
  * The Party master's inline opening (MS_ACCT.cs:7856-7905) for a party whose opening was carried: an unchanged opening
- * is left as it is (the master is saved for its other fields), a changed one is refused like Party Opening. Returns
- * false when nothing was written.
+ * is left as it is (the master is saved for its other fields), a changed one is saved like Party Opening. Returns false
+ * when nothing was written.
  */
 export async function writeMasterOpeningTx(
   tx: any,
@@ -542,7 +614,6 @@ export async function writeMasterOpeningTx(
       round(c.v, 3) === heads.silver &&
       (heads.silver === 0 || c.vs === heads.silverSign);
     if (same) return false;
-    await refuseCarriedOpeningTx(tx, scope, acCode);
   }
   await writePartyOpeningTx(tx, scope, acCode, heads, mainUser);
   return true;
@@ -575,7 +646,7 @@ export async function carriedOpeningDeleteProblemTx(
   return carriedOpeningMessage(String(prior[0]?.y ?? 'the previous year'));
 }
 
-/** The refusal text for an edit or delete of a carried opening (Party Opening and Item Opening). */
+/** The refusal text for a delete of an account that has a carried opening (Party master, Address master). */
 export function carriedOpeningMessage(fromYear: string): string {
   return `This opening was carried from ${fromYear}; correct the closing year and run Balance TrFr again`;
 }
@@ -595,7 +666,6 @@ export async function savePartyOpening(
     const acName = await partyNameTx(tx, input.scope.coCode, acCode, true);
     if (acName === null) throw new PartyOpeningValidationError(`party ${acCode} does not exist`);
     await assertOpenedVersionTx(tx, input.scope, acCode, input.expectedVersion);
-    await refuseCarriedOpeningTx(tx, input.scope, acCode);
     await writePartyOpeningTx(tx, input.scope, acCode, heads, input.mainUser ?? 'system', bills);
     return {
       acCode,
@@ -818,7 +888,6 @@ export async function deletePartyOpening(
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     await partyNameTx(tx, coCode, acCode, true);
     await assertOpenedVersionTx(tx, scope, acCode, expectedVersion);
-    await refuseCarriedOpeningTx(tx, scope, acCode);
     const rows: any[] = await tx.$queryRawUnsafe(
       `SELECT a."VCH_NO" vch, a."MAIN_USER" mu, m."AC_NAME" nm,
               a."OP_SIGN" osg, coalesce(a."OP_AMT",0)::float amt, a."FINE_SIGN" gsg, coalesce(a."FINE_BAL",0)::float g,
@@ -899,14 +968,7 @@ export async function deletePartyOpening(
       acCode,
       openingDataType(scope.dataType),
     );
-    await tx.$executeRawUnsafe(
-      `DELETE FROM "AC_DATA" WHERE ${opDataWhere} AND ${TYPE_IS_5}`,
-      coCode,
-      lcCode,
-      coYear,
-      acCode,
-      openingDataType(scope.dataType),
-    );
+    await replaceLegsTx(tx, scope, acCode, null, deleteUser);
     return { deleted: true };
   });
 }

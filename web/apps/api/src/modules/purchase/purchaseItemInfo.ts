@@ -1,3 +1,4 @@
+import { yearStockRowsSql } from '../shared/carriedStock.js';
 import { dotNetRoundDouble, formatCell, formatCell2, round } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
@@ -94,8 +95,8 @@ export async function purchaseItemInfo(
     const [stock] = await tx.$queryRawUnsafe(
       `SELECT coalesce(sum(CASE WHEN "ITM_SIGN"='+' THEN "ITM_GWT" ELSE -"ITM_GWT" END),0)::float8 gross,
               coalesce(sum(CASE WHEN "ITM_SIGN"='+' THEN "ITM_NWT" ELSE -"ITM_NWT" END),0)::float8 net
-         FROM "MAIN_STOCK"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "IT_CODE"=$5 AND "VCH_DATE" <= $6::date`,
+         FROM ${yearStockRowsSql({ tenant: '$1', company: '$2', location: '$3', year: '$4' }, { tags: true })} y
+        WHERE "IT_CODE"=$5 AND "VCH_DATE" <= $6::date`,
       scope.tenantId,
       scope.coCode,
       scope.lcCode,

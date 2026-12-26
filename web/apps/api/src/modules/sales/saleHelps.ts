@@ -1,3 +1,4 @@
+import { yearStockRowsSql } from '../shared/carriedStock.js';
 import { round, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { accountOpeningBalance } from '../finance/acBalance.js';
@@ -120,8 +121,8 @@ export function saleItemStock(
               sum(CASE WHEN "ITM_SIGN"='+' THEN 1 ELSE -1 END*coalesce("ITM_PCS",0))::float8 pcs,
               to_char(sum(CASE WHEN "ITM_SIGN"='+' THEN 1 ELSE -1 END*coalesce("ITM_GWT",0)),'${MONEY}') gwt,
               to_char(sum(CASE WHEN "ITM_SIGN"='+' THEN 1 ELSE -1 END*coalesce("ITM_NWT",0)),'${MONEY}') nwt
-         FROM "MAIN_STOCK"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND btrim("IT_CODE"::text)=$5
+         FROM ${yearStockRowsSql({ tenant: '$1', company: '$2', location: '$3', year: '$4' }, { tags: query.tagged })} y
+        WHERE btrim("IT_CODE"::text)=$5
           AND "VCH_DATE"::date<=$6::date AND ($7::boolean OR "TAG_NO"='N')`,
       scope.tenantId,
       scope.coCode,

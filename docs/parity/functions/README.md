@@ -125,13 +125,13 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Group](group.md) | 22 | 2 | 3 | 0 | 1 | 0 | 28 |
 | [Gst Report](gst-report.md) | 33 | 3 | 4 | 0 | 0 | 1 | 41 |
 | [HuId Report](huid-report.md) | 29 | 2 | 1 | 0 | 0 | 0 | 32 |
-| [Item Opening](item-opening.md) | 31 | 7 | 1 | 0 | 0 | 2 | 41 |
+| [Item Opening](item-opening.md) | 32 | 7 | 0 | 0 | 0 | 2 | 41 |
 | [Item](item.md) | 36 | 2 | 0 | 1 | 0 | 0 | 39 |
 | [Ledger Report](ledger-report.md) | 68 | 1 | 2 | 0 | 0 | 1 | 72 |
 | [Only Tag Entry](only-tag-entry.md) | 15 | 0 | 1 | 0 | 0 | 0 | 16 |
 | [Order Cancel](order-cancel.md) | 56 | 9 | 0 | 0 | 0 | 1 | 66 |
 | [Order Report](order-report.md) | 26 | 0 | 3 | 0 | 0 | 0 | 29 |
-| [Party Opening](party-opening.md) | 41 | 6 | 3 | 0 | 0 | 1 | 51 |
+| [Party Opening](party-opening.md) | 42 | 6 | 2 | 0 | 0 | 1 | 51 |
 | [Party](party.md) | 50 | 5 | 2 | 1 | 1 | 0 | 59 |
 | [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
 | [Purchase Rtn](purchase-return.md) | 198 | 13 | 0 | 0 | 0 | 48 | 259 |
@@ -151,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 7 | 2 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 332 | 24 | 4 | 0 | 0 | 57 | 417 |
 | [Year Create](year-create.md) | 14 | 9 | 1 | 0 | 0 | 3 | 27 |
-| **Total** | 3461 | 393 | 93 | 10 | 8 | 359 | 4324 |
+| **Total** | 3463 | 393 | 91 | 10 | 8 | 359 | 4324 |
 
 <!-- totals:end -->

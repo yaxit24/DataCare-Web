@@ -1,4 +1,4 @@
-import { notCarriedOpening } from '../shared/carriedOpening.js';
+import { dateUpTo, notCarriedOpening } from '../shared/carriedOpening.js';
 import { toIsoDate } from '@datacare/core';
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import { withTxBudget } from '../shared/txBudget.js';
@@ -48,7 +48,7 @@ export async function bankReconList(
     }
     if (range?.to) {
       params.push(range.to);
-      cond.push(`a."VCH_DATE"::date <= $${params.length}::date`);
+      cond.push(dateUpTo(`$${params.length}`, 'a'));
     }
     // A grid voucher has one CASH_DATA row per line (TR_CASH.cs:2995-3060): name each leg from its own line's row.
     const rows: any[] = await tx.$queryRawUnsafe(
