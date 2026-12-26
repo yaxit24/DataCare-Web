@@ -42,6 +42,11 @@ const MESSAGES = {
   'collation-not-expected': 'the database has another collation than the one this tool can read',
   'not-a-year-database': 'the --db database is not a desktop year database',
   'not-a-main-database': 'the --main database is not a desktop main database',
+  'check-usage':
+    'usage: node tools/cutover/check.mjs check --from=<folder written by extract> [--accept-rounding]',
+  'extract-not-complete': 'the folder holds no finished extraction (extract.json is missing)',
+  'extract-damaged': 'a file of the extraction is missing or is not the one that was written',
+  'value-not-readable': 'a value is not of the type its column has',
   'rows-changed-while-reading':
     'a table changed while it was read; restore a copy nobody works in and start again',
   unexpected:

@@ -600,7 +600,7 @@ All new code under `web/tools/cutover/` (Node, ESM, same toolchain as `apps/api/
 | S1 | Ownership manifest v1 (Lite) | `web/migration/datacare-next/v1/ownership-manifest.json` (path from N78): every table of the 145 + NextMain with source database, disposition (§3), scope columns, keys, secret columns, transforms, validators, Lite rule (must-be-empty). Test: exact coverage of the baseline, no duplicates. **Built 2026-12-22**; NextMain columns wait for S0. | M | Low | S0 (NextMain list) |
 | S9 | Synthetic desktop fixture | T-SQL script that creates `NextMain` + `Next24` + `Next25` from the real schema with synthetic rows: 2 companies, 2 years, carried openings/tags/orders/approvals, sub-paise floats, trailing-space and case-duplicate codes, `1900-01-01` dates, a stale derived row, Premium rows in a "former Premium" variant. Runs in the CI `mssql/server:2022` service. Gives the isolation test of the containment gate. | M | Medium (fixture fidelity) | S1 |
 | S2 | Extractor | Restore helper (`RESTORE ... WITH MOVE` under run names), text-exact scoped SELECT (§2.1), chunk table with SHA-256, absent ≠ empty, read-only connection. **Built 2026-12-27** without the restore helper (restore by hand, §7.1) and before S9, because restored copies of a real year exist on Windows; how to run it: §7.2. | M | Medium | S1 |
-| S3 | Transforms + fail-closed validator | Numeric canonicalization, key `rtrim` + collision check, dates, secret nulling, widths, web-only defaults; validator failure modes each with a test (N78 step 3). Golden files per transform. | M | **High** (money precision) | S2 |
+| S3 | Transforms + fail-closed validator | Numeric canonicalization, key `rtrim` + collision check, dates, secret nulling, widths, web-only defaults; validator failure modes each with a test (N78 step 3). Golden files per transform. **Built 2026-12-27** as a pure conversion of the extractor's files (no staging tables in Postgres; the loader takes its rows); how to run it: §7.3. | M | **High** (money precision) | S2 |
 | S4 | Promotion + `cutover_run` + rollback | Migration for `cutover_run` (forced RLS); promotion transaction with preflight, scope guard, sentinels, post-commit `app_user` recount; `cutover rollback --run`. Replaces `cutover.mjs` load path (`cutover.mjs` keeps `--dry-run` only, or is deleted). | L | **High** (RLS bypass) | S3 |
 | S5 | Reconciliation suite | R1-R10 as paired SQL files (`recon/<id>.mssql.sql`, `recon/<id>.pg.sql`) + L3 calls into the web report functions; runner and `cutover-report.{json,md}`. Test on the S9 fixture: green; then on a mutated fixture (one paisa changed, one tag removed, one day shifted): each detected by the right R-check. | L | Medium | S4 |
 | S6 | Post-load completion | Web-only rows with no desktop source (explicit list; Lite `USER_SET` all `Y` per D36; settings defaults); `TAG_SUM_DATA` rebuild; web Data Refresh preview must be empty; no literal chart. | M | Medium | S4 |
@@ -653,6 +653,28 @@ node tools/cutover/extract.mjs extract --db=Next24_copy --main=NextMain_copy --c
   text, totals and known names, may be shared.
 - `absentTables` are tables the database does not have (not the same as empty), `leftOutRows` filled columns without a home
   on the web, `noCompanyRows` rows that belong to no company; none of them is dropped silently.
+
+### 7.3 Checking an extraction (S3)
+
+```powershell
+node tools/cutover/check.mjs check --from=D:\cutover-local\x24
+```
+
+Reads the files of §7.2 only; no database is needed. Exit code 0: every value can be stored as it is. 2: `stops` says why not,
+per table and column with the number of rows:
+
+| Name | Meaning | Way on |
+|---|---|---|
+| `rounded` | the value has more decimals than the web column (§2.3 rule 3); `netMillionths` is what rounding adds to the column in total | owner decision Q4, then `--accept-rounding`; `LOCAL-ONLY-rounding.json` has the effect per account and stays on the machine |
+| `noWebHome` | a filled column the web does not have | the web gets the column first |
+| `timeLost` | a time of day in a column the web keeps as a date (`ENTRY_TIME` of `MAIN_STOCK`, `SL_DATA`, `PR_DATA`, `SL_ORD_DATA`, `RATE_CUT_DATA`) | widen the web column |
+| `tooLong`, `tooLarge`, `zeroByte`, `missing` | does not fit, or NULL where the web needs a value | look at the rows on the machine |
+| `duplicateKeys` | two rows with the same key after `upper(rtrim())` | clean up on the desktop |
+
+Told but no stop: `trimmed` (trailing blanks of a key or code), `firstOf1900`, and `respelled`. The last one is new against §2.3:
+SQL Server joins `a01` with `A01`, Postgres does not, so a code in a voucher that differs from its master only in case is
+written the way the master spells it. Party dates (`AC_MAST` and `ADD_MAST`) become dd/mm/yyyy text, as those screens save them;
+every other date kept as text becomes yyyy-mm-dd.
 
 ---
 
