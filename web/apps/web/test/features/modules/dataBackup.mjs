@@ -3,6 +3,7 @@ import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
 import {
   C,
+  archiveText,
   as,
   assertRecoveryBoundary,
   backupRuns,
@@ -47,6 +48,9 @@ export const dataBackup = {
     'web/apps/api/src/modules/ops/backupDownload.ts',
     'web/apps/api/src/modules/ops/backupFilename.ts',
     'web/apps/api/src/modules/ops/backupLimits.ts',
+    'web/apps/api/src/modules/ops/backupArchiveFormat.ts',
+    'web/apps/api/src/modules/ops/backupSource.ts',
+    'web/apps/api/src/modules/ops/backupUploads.ts',
     'web/apps/api/src/modules/ops/backupRestoreEngine.ts',
     'web/apps/api/src/modules/ops/backupRestoreSecrets.ts',
     'web/apps/api/src/modules/ops/backupRestoreOps.ts',
@@ -54,13 +58,14 @@ export const dataBackup = {
     'web/apps/api/src/routes/backupDownload.ts',
     'web/apps/api/src/routes/backupRestore.ts',
     'web/apps/web/components/BackupRestorePanel.tsx',
+    'web/apps/web/lib/backupUpload.ts',
     'web/apps/web/test/features/modules/dataBackup.mjs',
     'web/apps/web/test/features/modules/dataBackupSupport.mjs',
     'web/apps/web/test/features/modules/dataBackupRestore.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
-    archive: 'company-backup-v2; 160 company-scoped tables; tenant-shared excluded',
+    archive: 'company-backup-v3; 160 company-scoped tables; tenant-shared excluded',
   },
   cases: [
     C(
@@ -180,7 +185,7 @@ export const dataBackup = {
         await select(page);
         const result = await download(page);
         const integrity = verifyArchive(result.document);
-        assert.match(result.artifact.suggestedFilename(), /^Next\d{2}_R_\d{6}_\d{2}\.json$/);
+        assert.match(result.artifact.suggestedFilename(), /^Next\d{2}_R_\d{6}_\d{2}\.json\.gz$/);
         assert.match(result.document.checksum, /^[a-f0-9]{64}$/);
         assert.equal(countRequests(requests, 'GET', '/api/backup'), 1);
         const after = await backupRuns(ctx);
@@ -290,7 +295,7 @@ export const dataBackup = {
         await open(page);
         await select(page);
         const result = await download(page);
-        const raw = result.bytes.toString('utf8');
+        const raw = archiveText(result.document);
         const locations = result.document.tables.LOCT_MAST.rows.map((row) => row.LC_CODE);
         const years = result.document.tables.YEAR_MAST.rows.map((row) => row.CO_YEAR);
         assert(locations.includes('01') && locations.includes('02'));
@@ -496,11 +501,11 @@ export const dataBackup = {
         const response = await answer;
         assert.equal(response.status(), 200);
         const headers = response.headers();
-        // Fastify appends the charset to the route's application/json.
-        assert.match(
-          headers['content-type'] ?? '',
-          /^application\/json(;\s*charset=utf-8)?$/i,
-          `the archive is JSON: ${headers['content-type']}`,
+        assert.equal(headers['content-type'], 'application/gzip', 'a packed file');
+        assert.equal(
+          headers['content-encoding'],
+          undefined,
+          'saved packed, not unpacked on the way',
         );
         const named = /^attachment; filename="([^"]+)"$/.exec(headers['content-disposition'] ?? '');
         assert(named, `offered as an attachment download: ${headers['content-disposition']}`);
@@ -509,7 +514,7 @@ export const dataBackup = {
         const stamp = (d) =>
           `${two(d.getDate())}${two(d.getMonth() + 1)}${two(d.getFullYear() % 100)}_${two(d.getHours())}`;
         const hours = new Set([stamp(started), stamp(new Date())]);
-        const match = /^Next\d{2}_R_(\d{6}_\d{2})\.json$/.exec(named[1]);
+        const match = /^Next\d{2}_R_(\d{6}_\d{2})\.json\.gz$/.exec(named[1]);
         assert(
           match && hours.has(match[1]),
           `${named[1]} follows Next<YY>_R_ddMMyy_HH for this hour`,
@@ -521,7 +526,7 @@ export const dataBackup = {
         );
         // The saved file is the server's archive: it parses, every table and the archive checksum recompute
         // (verifyArchive), and the checksum equals the one the server recorded for this run. (Playwright keeps no
-        // body for this ~1.8 MB gzip fetch, so a byte compare against response.body() is not possible.)
+        // body for this fetch, so a byte compare against response.body() is not possible.)
         verifyArchive(result.document);
         const after = await backupRuns(ctx);
         assert.equal(after.length, before.length + 1, 'the server records exactly one backup run');
@@ -530,8 +535,8 @@ export const dataBackup = {
         return {
           observation: `GET /api/backup → 200 ${headers['content-type']}, attachment "${named[1]}", the saved file verifies and carries the checksum the server recorded, "Backup Process Complete." shown, one company_backup_run recorded`,
           expected: {
-            contentType: 'application/json',
-            disposition: 'attachment; filename="Next<YY>_R_ddMMyy_HH.json"',
+            contentType: 'application/gzip',
+            disposition: 'attachment; filename="Next<YY>_R_ddMMyy_HH.json.gz"',
             message: 'Backup Process Complete.',
             serverRecord: 1,
           },

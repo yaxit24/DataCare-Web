@@ -1,23 +1,38 @@
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { get as httpGet } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import {
-  assertCompanyBackupIntegrity,
   backupCompany,
   recordCompanyBackup,
-  resealCompanyBackupDocument,
   restoreSecretPlan,
   type CompanyBackup,
 } from '../src/modules/ops/backup.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
+import {
+  archiveText,
+  documentBytes,
+  independentChecksum,
+  packText,
+  readArchive,
+  rowChecksums,
+  sealArchive,
+  sendPart,
+  uploadFile,
+  type ReadArchive,
+} from './support/backupArchive.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 /**
  * B12 (WP-C3): Company → Data Backup, Restore. The desktop UT_BKP keeps a Restore button that is never shown
  * (UT_BKP.cs:859) and whose handler checks the Print right, then a chosen file, then runs `RESTORE DATABASE` of the
- * company database from it (UT_BKP.cs:1253-1273). The web restores the JSON archive that Backup Data downloads.
+ * company database from it (UT_BKP.cs:1253-1273). The web restores the file that Backup Data downloads.
  *
  * Expected values come from the archive taken through the real GET /backup before the changes (its per-table
  * checksums), from the rows the test wrote itself, and from the rules in docs/handbook/web/data-backup.md; nothing is
@@ -54,9 +69,10 @@ const clone = <T>(value: T): T => structuredClone(value);
   let CLERK = '';
   let adminCookie = '';
   let clerkCookie = '';
-  let archive: CompanyBackup;
+  /** The file GET /backup handed out, as bytes and read by the test. */
+  let backupFile: Buffer;
+  let archive: ReadArchive;
   let adminHashAtBackup = '';
-  let archiveBytes = 0;
 
   const wipe = async () => {
     await owner.$executeRawUnsafe(`
@@ -110,8 +126,9 @@ const clone = <T>(value: T): T => structuredClone(value);
   };
   const post = (url: string, cookie: string, payload: unknown) =>
     app.inject({ method: 'POST', url, headers: { cookie }, payload: payload as never });
-  const restoreBody = (doc: unknown, extra: Record<string, unknown> = {}) => ({
-    doc,
+  const send = (file: Buffer, cookie = adminCookie) => uploadFile(app, cookie, file);
+  const restoreBody = async (file: Buffer, extra: Record<string, unknown> = {}) => ({
+    uploadId: await send(file),
     coCode: CO,
     password: ADMIN_PW_NEW,
     reason: REASON,
@@ -122,10 +139,14 @@ const clone = <T>(value: T): T => structuredClone(value);
    * (`company_backup_run`). The refusal cases below craft archives (a login left out, a row id changed) and then
    * record them, so that the check under test is the one that refuses them, not the ledger.
    */
-  const madeHere = async (document: CompanyBackup): Promise<CompanyBackup> => {
-    assertCompanyBackupIntegrity(document);
-    await recordCompanyBackup(runtime, document, 'wp-c3-test');
-    return document;
+  const madeHere = async (rows: ReadArchive['rows']): Promise<Buffer> => {
+    const sealed = sealArchive({ header: archive.header, rows });
+    await recordCompanyBackup(
+      runtime,
+      { ...archive.header, checksum: sealed.checksum, totals: sealed.totals },
+      'wp-c3-test',
+    );
+    return sealed.file;
   };
   const ledgerRuns = () =>
     scalar<number>(
@@ -186,8 +207,8 @@ const clone = <T>(value: T): T => structuredClone(value);
       headers: { cookie: adminCookie },
     });
     expect(response.statusCode, response.body).toBe(200);
-    archive = response.json() as CompanyBackup;
-    archiveBytes = Buffer.byteLength(response.body, 'utf8');
+    backupFile = response.rawPayload;
+    archive = readArchive(backupFile);
   };
 
   /** Everything a wrong import or a bad day can do to the company since the backup. */
@@ -250,7 +271,7 @@ const clone = <T>(value: T): T => structuredClone(value);
 
   it('knows, for every company table with an excluded secret, which live row gives it back', () => {
     // A secret added to the policy without a way to find its row again would be wiped by every restore.
-    const plan = restoreSecretPlan(archive.manifest.tables);
+    const plan = restoreSecretPlan(archive.header.manifest.tables);
     expect(plan.map((entry) => entry.table).sort()).toEqual([
       'CO_MAST',
       'DG_GOLD_MAST',
@@ -267,15 +288,17 @@ const clone = <T>(value: T): T => structuredClone(value);
   it('previews what a restore would replace, without writing anything', async () => {
     await mutate();
     const before = await liveChecksums();
-    const response = await post('/backup/restore/preview', adminCookie, { doc: archive });
+    const response = await post('/backup/restore/preview', adminCookie, {
+      uploadId: await send(backupFile),
+    });
     expect(response.statusCode, response.body).toBe(200);
     const preview = response.json();
     expect(preview.archive).toMatchObject({
       company: CO,
       companyName: 'Restore Company',
-      checksum: archive.checksum,
-      generatedAt: archive.generatedAt,
-      rows: archive.totals.rows,
+      checksum: archive.footer.checksum,
+      generatedAt: archive.header.generatedAt,
+      rows: archive.footer.totals.rows,
     });
     expect(preview.current.rows).toBeGreaterThan(0);
     expect(preview.reasonMinLength).toBe(12);
@@ -307,17 +330,17 @@ const clone = <T>(value: T): T => structuredClone(value);
     );
     expect(liveAdminHash).not.toBe(adminHashAtBackup);
 
-    const response = await post('/backup/restore', adminCookie, restoreBody(archive));
+    const response = await post('/backup/restore', adminCookie, await restoreBody(backupFile));
     expect(response.statusCode, response.body).toBe(200);
     const result = response.json();
-    expect(result).toMatchObject({ company: CO, restored: archive.totals.rows });
+    expect(result).toMatchObject({ company: CO, restored: archive.footer.totals.rows });
     expect(result.cleared).toBeGreaterThan(0);
     expect(result.archived).toBe(result.cleared);
     // The restored rows that took a live secret back: both passwords, the mail key and the ASP password.
     expect(result.keptSecrets).toBe(4);
 
     // Every company table equals the archive again; the other company and tenant did not move.
-    expect(await liveChecksums()).toEqual(checksums(archive));
+    expect(await liveChecksums()).toEqual(rowChecksums(archive.rows));
     expect(checksums(await backupCompany(runtime, TENANT, CO2))).toEqual(companyTwoBefore);
     expect(checksums(await backupCompany(runtime, OTHER_TENANT, CO))).toEqual(otherTenantBefore);
     expect(
@@ -373,7 +396,7 @@ const clone = <T>(value: T): T => structuredClone(value);
     const response = await post(
       '/backup/restore',
       adminCookie,
-      restoreBody(archive, { password: ADMIN_PW }),
+      await restoreBody(backupFile, { password: ADMIN_PW }),
     );
     expect(response.statusCode, response.body).toBe(200);
     const flags = await owner.$queryRawUnsafe<Array<{ name: string; flag: string }>>(
@@ -386,7 +409,7 @@ const clone = <T>(value: T): T => structuredClone(value);
     });
     // Everything else is exactly the archive's: only that one flag was kept from the live row.
     const live = await liveChecksums();
-    const expected = checksums(archive);
+    const expected = rowChecksums(archive.rows);
     delete live.LOGIN_MAST;
     delete expected.LOGIN_MAST;
     expect(live).toEqual(expected);
@@ -394,7 +417,7 @@ const clone = <T>(value: T): T => structuredClone(value);
 
   it('records who restored what and why, and keeps every replaced row in the protected archive', async () => {
     await mutate();
-    const response = await post('/backup/restore', adminCookie, restoreBody(archive));
+    const response = await post('/backup/restore', adminCookie, await restoreBody(backupFile));
     expect(response.statusCode, response.body).toBe(200);
     const result = response.json();
 
@@ -446,7 +469,7 @@ const clone = <T>(value: T): T => structuredClone(value);
 
   it('loads the tenant configuration of the backup into empty tables only', async () => {
     await mutate();
-    const response = await post('/backup/restore', adminCookie, restoreBody(archive));
+    const response = await post('/backup/restore', adminCookie, await restoreBody(backupFile));
     expect(response.statusCode, response.body).toBe(200);
     const result = response.json();
     // STATE_MAST was emptied after the backup: its two rows come back. COUNTRY_MAST still has rows (one renamed
@@ -468,10 +491,10 @@ const clone = <T>(value: T): T => structuredClone(value);
       ),
     ).toBe('Bharat');
     // The second restore finds both tables filled and loads nothing.
-    const again = await post('/backup/restore', adminCookie, restoreBody(archive));
+    const again = await post('/backup/restore', adminCookie, await restoreBody(backupFile));
     expect(again.statusCode, again.body).toBe(200);
     expect(again.json().tenantConfig.loaded).toEqual({});
-    expect(await liveChecksums()).toEqual(checksums(archive));
+    expect(await liveChecksums()).toEqual(rowChecksums(archive.rows));
     expect(await ledgerRuns()).toBe(2);
   }, 240_000);
 
@@ -480,73 +503,70 @@ const clone = <T>(value: T): T => structuredClone(value);
       name: string;
       status: number;
       code?: string;
-      body: (stale: CompanyBackup) => Record<string, unknown> | Promise<Record<string, unknown>>;
+      body: (file: Buffer) => Promise<Record<string, unknown>>;
       cookie?: () => string;
       url?: string;
     };
-    const tampered = (document: CompanyBackup): CompanyBackup => {
-      const copy = clone(document);
-      copy.tables.AC_MAST!.rows[0]!.AC_NAME = 'TAMPERED';
-      return copy;
+    /** One name changed in the file's text; its counts and checksums are left as they were. */
+    const tampered = (file: Buffer): Buffer => {
+      const name = String(archive.rows.AC_MAST![0]!.AC_NAME);
+      const text = archiveText(file);
+      const changed = text.replace(`"AC_NAME":"${name}"`, '"AC_NAME":"TAMPERED"');
+      expect(changed).not.toBe(text);
+      return packText(changed);
     };
-    const without = (
-      document: CompanyBackup,
-      mutateRows: (rows: any[]) => any[],
-    ): Promise<CompanyBackup> => {
-      const copy = clone(document);
-      copy.tables.LOGIN_MAST!.rows = mutateRows(copy.tables.LOGIN_MAST!.rows);
-      return madeHere(resealCompanyBackupDocument(copy));
-    };
+    const without = (mutateRows: (rows: any[]) => any[]): Promise<Buffer> =>
+      madeHere({ ...archive.rows, LOGIN_MAST: mutateRows(clone(archive.rows.LOGIN_MAST!)) });
     const cases: Case[] = [
       {
         name: 'the typed company code is not the company',
         status: 400,
         code: 'confirmation-mismatch',
-        body: (doc) => restoreBody(doc, { coCode: '02' }),
+        body: (file) => restoreBody(file, { coCode: '02' }),
       },
       {
         name: 'the reason is too short',
         status: 400,
         code: 'reason-required',
-        body: (doc) => restoreBody(doc, { reason: 'too short' }),
+        body: (file) => restoreBody(file, { reason: 'too short' }),
       },
       {
         name: 'the password is blank',
         status: 403,
         code: 'reauthentication-required',
-        body: (doc) => restoreBody(doc, { password: '' }),
+        body: (file) => restoreBody(file, { password: '' }),
       },
       {
         name: 'the password is wrong',
         status: 403,
         code: 'reauthentication-failed',
-        body: (doc) => restoreBody(doc, { password: 'not-my-password' }),
+        body: (file) => restoreBody(file, { password: 'not-my-password' }),
       },
       {
         name: 'the signed-in user is not an administrator',
         status: 403,
         cookie: () => clerkCookie,
-        body: (doc) => restoreBody(doc, { password: CLERK_PW }),
+        body: (file) => restoreBody(file, { password: CLERK_PW }),
       },
       {
         name: 'the archive was changed after it was sealed',
         status: 400,
-        body: (doc) => restoreBody(tampered(doc)),
+        body: (file) => restoreBody(tampered(file)),
       },
       {
         name: 'the archive has no login for the operator (they could not sign in afterwards)',
         status: 409,
         code: 'operator-not-in-backup',
-        body: async (doc) =>
-          restoreBody(await without(doc, (rows) => rows.filter((row) => row.LOGIN_NAME !== ADMIN))),
+        body: async () =>
+          restoreBody(await without((rows) => rows.filter((row) => row.LOGIN_NAME !== ADMIN))),
       },
       {
         name: 'the archive has the operator login switched off',
         status: 409,
         code: 'operator-not-in-backup',
-        body: async (doc) =>
+        body: async () =>
           restoreBody(
-            await without(doc, (rows) =>
+            await without((rows) =>
               rows.map((row) => (row.LOGIN_NAME === ADMIN ? { ...row, LOGIN_ACTIVE: 'N' } : row)),
             ),
           ),
@@ -555,9 +575,9 @@ const clone = <T>(value: T): T => structuredClone(value);
         name: 'the archive has the operator login without administrator rights',
         status: 409,
         code: 'operator-not-in-backup',
-        body: async (doc) =>
+        body: async () =>
           restoreBody(
-            await without(doc, (rows) =>
+            await without((rows) =>
               rows.map((row) => (row.LOGIN_NAME === ADMIN ? { ...row, LOGIN_CATG: 'USER' } : row)),
             ),
           ),
@@ -576,7 +596,7 @@ const clone = <T>(value: T): T => structuredClone(value);
         const response = await post(
           entry.url ?? '/backup/restore',
           entry.cookie?.() ?? adminCookie,
-          await entry.body(archive),
+          await entry.body(backupFile),
         );
         expect(response.statusCode, response.body).toBe(entry.status);
         if (entry.code) expect(response.json().code).toBe(entry.code);
@@ -595,7 +615,9 @@ const clone = <T>(value: T): T => structuredClone(value);
     );
 
     it('a non-administrator gets the desktop Print-right refusal on the preview too (UT_BKP.cs:1258-1261)', async () => {
-      const response = await post('/backup/restore/preview', clerkCookie, { doc: archive });
+      const response = await post('/backup/restore/preview', clerkCookie, {
+        uploadId: await send(backupFile),
+      });
       expect(response.statusCode).toBe(403);
       expect(response.json()).toMatchObject({
         error: 'forbidden',
@@ -604,18 +626,18 @@ const clone = <T>(value: T): T => structuredClone(value);
     });
 
     it('an archive of another company, or of another tenant, is refused by the preview and the restore', async () => {
-      const second = await backupCompany(runtime, TENANT, CO2);
+      const second = documentBytes(await backupCompany(runtime, TENANT, CO2));
       for (const url of ['/backup/restore/preview', '/backup/restore']) {
         const response = await post(
           url,
           adminCookie,
-          url.endsWith('preview') ? { doc: second } : restoreBody(second),
+          url.endsWith('preview') ? { uploadId: await send(second) } : await restoreBody(second),
         );
         expect(response.statusCode, `${url} ${response.body}`).toBe(400);
         expect(response.json().message).toMatch(/authenticated company/i);
       }
-      const other = await backupCompany(runtime, OTHER_TENANT, CO);
-      const response = await post('/backup/restore', adminCookie, restoreBody(other));
+      const other = documentBytes(await backupCompany(runtime, OTHER_TENANT, CO));
+      const response = await post('/backup/restore', adminCookie, await restoreBody(other));
       expect(response.statusCode).toBe(400);
       expect(response.json().message).toMatch(/authenticated tenant/i);
       expect(await ledgerRuns()).toBe(0);
@@ -627,12 +649,10 @@ const clone = <T>(value: T): T => structuredClone(value);
       const companyTwo = await backupCompany(runtime, TENANT, CO2);
       // A sealed, valid archive whose first account takes the row id of the other company's account: the insert
       // fails on the primary key after every row of the company has already been deleted and archived.
-      const conflicting = clone(archive);
-      conflicting.tables.AC_MAST!.rows[0]!.row_id = clone(
-        companyTwo.tables.AC_MAST!.rows[0]!.row_id!,
-      );
-      const sealed = await madeHere(resealCompanyBackupDocument(conflicting));
-      const response = await post('/backup/restore', adminCookie, restoreBody(sealed));
+      const conflicting = clone(archive.rows);
+      conflicting.AC_MAST![0]!.row_id = clone(companyTwo.tables.AC_MAST!.rows[0]!.row_id!);
+      const sealed = await madeHere(conflicting);
+      const response = await post('/backup/restore', adminCookie, await restoreBody(sealed));
       expect(response.statusCode, response.body).toBe(422);
       const body = response.json();
       // Typed and opaque: a code, a plain sentence and the request id to quote; no constraint, table or value.
@@ -649,17 +669,19 @@ const clone = <T>(value: T): T => structuredClone(value);
     it('refuses a changed archive whose checksums were recomputed, because this server never made it', async () => {
       await mutate();
       const before = await liveChecksums();
-      const forged = clone(archive);
-      forged.tables.AC_MAST!.rows[0]!.AC_NAME = 'FORGED NAME';
-      const sealed = resealCompanyBackupDocument(forged);
+      const forged = clone(archive.rows);
+      forged.AC_MAST![0]!.AC_NAME = 'FORGED NAME';
+      const sealed = sealArchive({ header: archive.header, rows: forged });
       // Valid on its face: every row, table and document checksum agrees. Nothing but the ledger can tell.
-      expect(() => assertCompanyBackupIntegrity(sealed)).not.toThrow();
-      expect(sealed.checksum).not.toBe(archive.checksum);
+      expect(independentChecksum(sealed.file)).toBe(sealed.checksum);
+      expect(sealed.checksum).not.toBe(archive.footer.checksum);
       for (const url of ['/backup/restore/preview', '/backup/restore']) {
         const response = await post(
           url,
           adminCookie,
-          url.endsWith('preview') ? { doc: sealed } : restoreBody(sealed),
+          url.endsWith('preview')
+            ? { uploadId: await send(sealed.file) }
+            : await restoreBody(sealed.file),
         );
         expect(response.statusCode, `${url} ${response.body}`).toBe(400);
         expect(response.json()).toMatchObject({
@@ -682,8 +704,8 @@ const clone = <T>(value: T): T => structuredClone(value);
       '%s refuses a field it does not know instead of dropping it',
       async (url) => {
         const payload = url.endsWith('preview')
-          ? { doc: archive, bypass: true }
-          : { ...restoreBody(archive, { password: ADMIN_PW }), bypass: true };
+          ? { uploadId: await send(backupFile), bypass: true }
+          : { ...(await restoreBody(backupFile, { password: ADMIN_PW })), bypass: true };
         const response = await post(url, adminCookie, payload);
         expect(response.statusCode, response.body).toBe(400);
         expect(response.json().error).toBe('invalid-request');
@@ -693,91 +715,287 @@ const clone = <T>(value: T): T => structuredClone(value);
     );
   });
 
-  describe('the size limit is one limit, for the download and for the restore', () => {
-    const appWithLimit = async (bytes: number): Promise<FastifyInstance> => {
-      // The limit is read once, when the app is built.
-      process.env.DATACARE_COMPANY_BACKUP_MAX_BYTES = String(bytes);
-      try {
-        return await buildApp({ prisma: runtime, secret, secureCookies: false });
-      } finally {
-        delete process.env.DATACARE_COMPANY_BACKUP_MAX_BYTES;
+  describe('the file is sent once, in parts, and belongs to the session that sends it (B275)', () => {
+    const preview = (uploadId: string, cookie = adminCookie) =>
+      post('/backup/restore/preview', cookie, { uploadId });
+    const begin = async (size: number, cookie = adminCookie) =>
+      (await post('/backup/restore/uploads', cookie, { size })).json().uploadId as string;
+
+    it('hands out a file whose checksum anyone can compute, and records exactly that one', async () => {
+      expect(independentChecksum(backupFile)).toBe(archive.footer.checksum);
+      const last = await app.inject({
+        method: 'GET',
+        url: '/backup/last',
+        headers: { cookie: adminCookie },
+      });
+      expect(last.json().last).toMatchObject({
+        checksum: archive.footer.checksum,
+        operator: ADMIN,
+      });
+      // The rows of the file are the rows of the company, compared through the v2 document.
+      expect(rowChecksums(archive.rows)).toEqual(await liveChecksums());
+    }, 120_000);
+
+    it('one upload serves the check, a refused restore and the restore, and is then gone', async () => {
+      await mutate();
+      const uploadId = await send(backupFile);
+      expect((await preview(uploadId)).statusCode).toBe(200);
+      const answers = { uploadId, coCode: CO, reason: REASON };
+      const wrong = await post('/backup/restore', adminCookie, { ...answers, password: 'wrong' });
+      expect(wrong.statusCode, wrong.body).toBe(403);
+      const right = await post('/backup/restore', adminCookie, {
+        ...answers,
+        password: ADMIN_PW_NEW,
+      });
+      expect(right.statusCode, right.body).toBe(200);
+      expect(await liveChecksums()).toEqual(rowChecksums(archive.rows));
+      const again = await preview(uploadId);
+      expect(again.statusCode).toBe(404);
+      expect(again.json().code).toBe('upload-not-found');
+    }, 240_000);
+
+    it('takes a part that comes twice once, and refuses a missing, changed or surplus part', async () => {
+      const size = backupFile.length;
+      const half = Math.floor(size / 2);
+      const uploadId = await begin(size);
+      const first = backupFile.subarray(0, half);
+      expect((await sendPart(app, adminCookie, uploadId, 0, first)).json()).toEqual({
+        received: half,
+      });
+      // The answer was lost and the browser sends it again.
+      expect((await sendPart(app, adminCookie, uploadId, 0, first)).json()).toEqual({
+        received: half,
+      });
+      const refused: Array<[number, Buffer]> = [
+        [half + 1, backupFile.subarray(half + 1)], // a gap
+        [0, Buffer.alloc(half, 1)], // the same place, other bytes
+        [half, Buffer.concat([backupFile.subarray(half), Buffer.from('x')])], // more than was announced
+      ];
+      for (const [offset, part] of refused) {
+        const response = await sendPart(app, adminCookie, uploadId, offset, part);
+        expect(response.statusCode, response.body).toBe(409);
+        expect(response.json().code).toBe('upload-part');
       }
-    };
-    const backupRuns = () =>
+      // Not complete yet: neither the check nor the restore takes it.
+      const early = await preview(uploadId);
+      expect(early.statusCode).toBe(409);
+      expect(early.json().code).toBe('upload-incomplete');
+      expect(
+        (await sendPart(app, adminCookie, uploadId, half, backupFile.subarray(half))).statusCode,
+      ).toBe(200);
+      expect((await preview(uploadId)).statusCode).toBe(200);
+    }, 120_000);
+
+    it('is not there for another session, even of the same administrator, and only for administrators', async () => {
+      const uploadId = await send(backupFile);
+      const other = (await login(ADMIN, ADMIN_PW)).cookie;
+      expect((await preview(uploadId, other)).statusCode).toBe(404);
+      expect((await sendPart(app, other, uploadId, 0, Buffer.from('x'))).statusCode).toBe(404);
+      const restore = await post('/backup/restore', other, {
+        uploadId,
+        coCode: CO,
+        password: ADMIN_PW,
+        reason: REASON,
+      });
+      expect(restore.statusCode).toBe(404);
+      for (const [method, url] of [
+        ['POST', '/backup/restore/uploads'],
+        ['PUT', `/backup/restore/uploads/${uploadId}?offset=0`],
+        ['GET', `/backup/restore/uploads/${uploadId}`],
+        ['DELETE', `/backup/restore/uploads/${uploadId}`],
+      ] as const) {
+        const response = await app.inject({ method, url, headers: { cookie: clerkCookie } });
+        expect(response.statusCode, `${method} ${url}`).toBe(403);
+        expect(response.json().message).toBe('You Have No Print Rights.....');
+      }
+      expect((await preview(uploadId)).statusCode).toBe(200);
+      const cancelled = await app.inject({
+        method: 'DELETE',
+        url: `/backup/restore/uploads/${uploadId}`,
+        headers: { cookie: adminCookie },
+      });
+      expect(cancelled.statusCode).toBe(200);
+      expect((await preview(uploadId)).statusCode).toBe(404);
+    }, 120_000);
+
+    it('refuses a file that was cut off, wherever it was cut', async () => {
+      await mutate();
+      const before = await liveChecksums();
+      const text = archiveText(backupFile);
+      const lastLine = text.lastIndexOf('\n', text.length - 2) + 1;
+      const cuts: Record<string, Buffer> = {
+        'the packed file': backupFile.subarray(0, backupFile.length - 40),
+        'only the last line': packText(text.slice(0, lastLine)),
+        'inside a line': packText(text.slice(0, lastLine - 20)),
+      };
+      for (const [name, file] of Object.entries(cuts))
+        for (const url of ['/backup/restore/preview', '/backup/restore']) {
+          const response = await post(
+            url,
+            adminCookie,
+            url.endsWith('preview') ? { uploadId: await send(file) } : await restoreBody(file),
+          );
+          expect(response.statusCode, `${name} ${response.body}`).toBe(400);
+          expect(response.json().message, name).toMatch(/is not complete: its end is missing/);
+        }
+      expect(await liveChecksums()).toEqual(before);
+      expect(await ledgerRuns()).toBe(0);
+    }, 240_000);
+
+    it('reads the file again at the restore: one that changed on the server after its check is refused', async () => {
+      await mutate();
+      const root = await mkdtemp(join(tmpdir(), 'dc-b275-'));
+      const previous = process.env.TMPDIR;
+      process.env.TMPDIR = root;
+      const own = await buildApp({ prisma: runtime, secret, secureCookies: false }).finally(() => {
+        if (previous === undefined) delete process.env.TMPDIR;
+        else process.env.TMPDIR = previous;
+      });
+      try {
+        const before = await liveChecksums();
+        const sent = Buffer.from(archiveText(backupFile), 'utf8');
+        const uploadId = await uploadFile(own, adminCookie, sent);
+        const inject = (url: string, payload: Record<string, unknown>) =>
+          own.inject({ method: 'POST', url, headers: { cookie: adminCookie }, payload });
+        const checked = await inject('/backup/restore/preview', { uploadId });
+        expect(checked.statusCode, checked.body).toBe(200);
+        const [folder] = await readdir(root);
+        const path = join(root, folder!, uploadId);
+        expect((await stat(path)).mode & 0o777).toBe(0o600);
+        // The same length, another name, and checksums that agree with it: only the ledger can tell.
+        const forged = clone(archive.rows);
+        const row = forged.AC_MAST![0]!;
+        row.AC_NAME = 'X'.repeat(String(row.AC_NAME).length);
+        const { file } = sealArchive({ header: archive.header, rows: forged });
+        const changed = Buffer.from(archiveText(file), 'utf8');
+        expect(changed.length).toBe(sent.length);
+        await writeFile(path, changed);
+        const response = await inject('/backup/restore', {
+          uploadId,
+          coCode: CO,
+          password: ADMIN_PW_NEW,
+          reason: REASON,
+        });
+        expect(response.statusCode, response.body).toBe(400);
+        expect(response.json().code).toBe('backup-not-recorded');
+        expect(await liveChecksums()).toEqual(before);
+        expect(await ledgerRuns()).toBe(0);
+        await own.close();
+        expect(await readdir(root)).toEqual([]);
+      } finally {
+        await own.close();
+        await rm(root, { recursive: true, force: true });
+      }
+    }, 240_000);
+
+    it('restores a version 2 file, and one the browser has already unpacked', async () => {
+      await mutate();
+      const now = await backupCompany(runtime, TENANT, CO);
+      await recordCompanyBackup(runtime, now, 'made before B275');
+      const first = await post('/backup/restore', adminCookie, await restoreBody(backupFile));
+      expect(first.statusCode, first.body).toBe(200);
+      expect(await liveChecksums()).toEqual(rowChecksums(archive.rows));
+
+      const v2 = documentBytes(now);
+      const checked = await preview(await send(v2));
+      expect(checked.statusCode, checked.body).toBe(200);
+      expect(checked.json().archive).toMatchObject({ checksum: now.checksum });
+      const second = await post('/backup/restore', adminCookie, await restoreBody(v2));
+      expect(second.statusCode, second.body).toBe(200);
+      expect(await liveChecksums()).toEqual(checksums(now));
+
+      const plain = Buffer.from(archiveText(backupFile), 'utf8');
+      const third = await post('/backup/restore', adminCookie, await restoreBody(plain));
+      expect(third.statusCode, third.body).toBe(200);
+      expect(await liveChecksums()).toEqual(rowChecksums(archive.rows));
+    }, 300_000);
+
+    it('has a limit for version 2 files only, which are read in memory', async () => {
+      // The smallest limit there is, 1 MiB; both files are larger when unpacked.
+      process.env.DATACARE_COMPANY_BACKUP_MAX_BYTES = String(1024 * 1024);
+      const small = await buildApp({ prisma: runtime, secret, secureCookies: false }).finally(
+        () => delete process.env.DATACARE_COMPANY_BACKUP_MAX_BYTES,
+      );
+      try {
+        const v2 = documentBytes(await backupCompany(runtime, TENANT, CO));
+        const plain = Buffer.from(archiveText(backupFile), 'utf8');
+        expect(Math.min(v2.length, plain.length)).toBeGreaterThan(1024 * 1024);
+        const check = async (file: Buffer) =>
+          small.inject({
+            method: 'POST',
+            url: '/backup/restore/preview',
+            headers: { cookie: adminCookie },
+            payload: { uploadId: await uploadFile(small, adminCookie, file) },
+          });
+        const refused = await check(v2);
+        expect(refused.statusCode, refused.body).toBe(413);
+        expect(refused.json()).toMatchObject({
+          error: 'backup-too-large',
+          limitBytes: 1024 * 1024,
+        });
+        expect((await check(plain)).statusCode).toBe(200);
+        const out = await small.inject({
+          method: 'GET',
+          url: '/backup',
+          headers: { cookie: adminCookie },
+        });
+        expect(out.statusCode).toBe(200);
+      } finally {
+        await small.close();
+      }
+    }, 240_000);
+  });
+
+  describe('a download that breaks (B275)', () => {
+    const recorded = () =>
       scalar<number>(
         `SELECT count(*)::int v FROM "company_backup_run" WHERE tenant_id=$1 AND co_code=$2`,
         TENANT,
         CO,
       );
 
-    it('hands out a file of exactly the limit, and restores it; one byte more is refused and nothing is recorded', async () => {
-      expect(archiveBytes).toBeGreaterThan(1024 * 1024); // the limit's own minimum
-      const exact = await appWithLimit(archiveBytes);
-      const tooSmall = await appWithLimit(archiveBytes - 1);
-      try {
-        const recorded = await backupRuns();
-        const out = await exact.inject({
-          method: 'GET',
-          url: '/backup',
-          headers: { cookie: adminCookie },
-        });
-        expect(out.statusCode, out.body.slice(0, 200)).toBe(200);
-        expect(Buffer.byteLength(out.body, 'utf8')).toBe(archiveBytes);
-        expect(await backupRuns()).toBe(recorded + 1);
-        const handedOut = out.json() as CompanyBackup;
-        // What the download hands out at the limit, the restore accepts at the same limit.
-        const back = await exact.inject({
-          method: 'POST',
-          url: '/backup/restore',
-          headers: { cookie: adminCookie },
-          payload: restoreBody(handedOut, { password: ADMIN_PW }) as never,
-        });
-        expect(back.statusCode, back.body.slice(0, 300)).toBe(200);
-
-        const refused = await tooSmall.inject({
-          method: 'GET',
-          url: '/backup',
-          headers: { cookie: adminCookie },
-        });
-        expect(refused.statusCode, refused.body.slice(0, 200)).toBe(413);
-        expect(refused.json()).toMatchObject({
-          error: 'backup-too-large',
-          limitBytes: archiveBytes - 1,
-        });
-        expect(await backupRuns()).toBe(recorded + 1);
-      } finally {
-        await exact.close();
-        await tooSmall.close();
-      }
-    }, 240_000);
-
-    it('turns a restore larger than the limit away with 413 before reading it, and writes nothing', async () => {
-      // The smallest limit there is, 1 MiB; a request has 64 KiB of room around the archive for the company code,
-      // the password, the reason and the JSON that carries them. The archive is larger than both together.
-      const smallest = 1024 * 1024;
-      expect(archiveBytes).toBeGreaterThan(smallest + 64 * 1024);
-      const small = await appWithLimit(smallest);
-      try {
-        await mutate();
-        const before = await liveChecksums();
-        for (const [url, payload] of [
-          ['/backup/restore/preview', { doc: archive }],
-          ['/backup/restore', restoreBody(archive)],
-        ] as const) {
-          const response = await small.inject({
-            method: 'POST',
-            url,
-            headers: { cookie: adminCookie },
-            payload: payload as never,
+    it('records nothing when the browser goes away, ends its transaction, and the next backup works', async () => {
+      // More than the buffers on the way hold, and nothing that packs well.
+      for (let n = 0; n < 12; n++)
+        await owner.$executeRawUnsafe(
+          `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE","IMAGE_TYPE",
+             "MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER")
+           VALUES ($1,$2,'01','TAG',$3,1,'T','image/jpeg',$4,$5,'b275')`,
+          TENANT,
+          CO,
+          `B275-${n}`,
+          3_000_000,
+          randomBytes(3_000_000),
+        );
+      const before = await recorded();
+      const address = await app.listen({ port: 0, host: '127.0.0.1' });
+      const received = await new Promise<number>((resolve, reject) => {
+        const request = httpGet(`${address}/backup`, { headers: { cookie: adminCookie } }, (r) => {
+          expect(r.statusCode).toBe(200);
+          r.once('data', (chunk: Buffer) => {
+            request.destroy();
+            resolve(chunk.length);
           });
-          expect(response.statusCode, `${url} ${response.body.slice(0, 200)}`).toBe(413);
-        }
-        expect(await liveChecksums()).toEqual(before);
-        expect(await ledgerRuns()).toBe(0);
-        expect(await archivedRows()).toBe(0);
-      } finally {
-        await small.close();
-      }
+          r.on('error', () => undefined);
+        });
+        request.on('error', reject);
+      });
+      expect(received).toBeGreaterThan(0);
+      const snapshots = () =>
+        scalar<number>(
+          `SELECT count(*)::int v FROM pg_stat_activity
+            WHERE datname=current_database() AND usename='app_user' AND xact_start IS NOT NULL`,
+        );
+      await expect.poll(snapshots, { timeout: 20_000 }).toBe(0);
+      expect(await recorded()).toBe(before);
+      const again = await app.inject({
+        method: 'GET',
+        url: '/backup',
+        headers: { cookie: adminCookie },
+      });
+      expect(again.statusCode).toBe(200);
+      expect(readArchive(again.rawPayload).rows.ENTITY_IMAGE).toHaveLength(12);
+      expect(await recorded()).toBe(before + 1);
     }, 240_000);
   });
 });

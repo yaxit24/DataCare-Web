@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import {
   BACKUP_EXCLUDED_SECRETS,
   findSecretValuesInArchive,
+  isExcludedSecretColumn,
+  looksSecret,
   TENANT_CONFIG_ALLOWLIST,
   TENANT_CONFIG_KIND,
   TENANT_CONFIG_VERSION,
@@ -125,9 +127,17 @@ export interface TenantConfigSection extends TenantConfigManifest {
   tables: Record<string, BackupTableData>;
 }
 
-export interface CompanyBackupDocument {
+export interface BackupTotals {
+  schemaTables: number;
+  companyTables: number;
+  excludedTables: number;
+  rows: number;
+}
+
+/** What every archive says about itself before its rows, whatever its version. */
+export interface BackupEnvelope {
   kind: typeof COMPANY_BACKUP_KIND;
-  version: typeof COMPANY_BACKUP_VERSION;
+  version: number;
   generatedAt: string;
   tenant: string;
   company: string;
@@ -137,15 +147,15 @@ export interface CompanyBackupDocument {
     companyCode: string;
   };
   manifest: BackupSchemaManifest;
-  totals: {
-    schemaTables: number;
-    companyTables: number;
-    excludedTables: number;
-    rows: number;
-  };
-  tables: Record<string, BackupTableData>;
-  /** D37 NextMain-equivalent tenant configuration (G64/N80). Not restored by the contained logical restore. */
+  /** D37 NextMain-equivalent tenant configuration (G64/N80), loaded by a restore only into empty tables (X31). */
   tenantConfig?: TenantConfigSection;
+}
+
+/** The v2 archive: one JSON document, held in memory. New files are v3 (backupArchiveFormat.ts). */
+export interface CompanyBackupDocument extends BackupEnvelope {
+  version: typeof COMPANY_BACKUP_VERSION;
+  totals: BackupTotals;
+  tables: Record<string, BackupTableData>;
   checksum: string;
 }
 
@@ -753,13 +763,7 @@ export const tenantConfigDescriptor = (section: TenantConfigManifest): TenantCon
  * D37: the tenant-config envelope matches its manifest descriptor, exports only allowlisted columns of this
  * tenant, and no excluded secret carries a value anywhere in the archive.
  */
-const assertTenantConfigIntegrity = (document: CompanyBackupDocument): void => {
-  for (const secret of BACKUP_EXCLUDED_SECRETS)
-    for (const row of document.tables[secret.table]?.rows ?? [])
-      if (row[secret.column] !== null && row[secret.column] !== undefined)
-        throw new CompanyBackupValidationError(
-          `${secret.table}.${secret.column} is an excluded secret and must not carry a value`,
-        );
+const assertTenantConfigIntegrity = (document: BackupEnvelope): void => {
   const section = document.tenantConfig;
   const descriptor = document.manifest.tenantConfig;
   if (section === undefined && descriptor === undefined) return;
@@ -941,48 +945,44 @@ const assertManifestShape = (manifest: BackupSchemaManifest): void => {
   }
 };
 
-export function assertCompanyBackupIntegrity(document: CompanyBackupDocument): void {
-  if (!document || typeof document !== 'object' || Array.isArray(document))
+/**
+ * Everything an archive says before its rows is well formed and consistent in itself: the envelope, the schema manifest
+ * and its fingerprint, and the tenant configuration section. The same checks for a v2 document and a v3 header.
+ */
+export function assertBackupEnvelope(envelope: BackupEnvelope, version: number): void {
+  if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope))
     throw new CompanyBackupValidationError('company backup document must be an object');
   if (
-    typeof document.tenant !== 'string' ||
-    !document.tenant ||
-    typeof document.company !== 'string' ||
-    !document.company ||
-    typeof document.generatedAt !== 'string' ||
-    !Number.isFinite(Date.parse(document.generatedAt)) ||
-    typeof document.databaseTarget !== 'string' ||
-    typeof document.checksum !== 'string' ||
-    !isRecord(document.totals) ||
-    !['schemaTables', 'companyTables', 'excludedTables', 'rows'].every(
-      (key) => typeof (document.totals as unknown as Record<string, unknown>)[key] === 'number',
-    ) ||
-    typeof document.source !== 'object' ||
-    document.source === null ||
-    typeof document.source.tenantId !== 'string' ||
-    !document.source.tenantId ||
-    typeof document.source.companyCode !== 'string' ||
-    !document.source.companyCode ||
-    typeof document.tables !== 'object' ||
-    document.tables === null ||
-    Array.isArray(document.tables) ||
-    !document.manifest ||
-    typeof document.manifest !== 'object' ||
-    !Array.isArray(document.manifest.tables)
+    typeof envelope.tenant !== 'string' ||
+    !envelope.tenant ||
+    typeof envelope.company !== 'string' ||
+    !envelope.company ||
+    typeof envelope.generatedAt !== 'string' ||
+    !Number.isFinite(Date.parse(envelope.generatedAt)) ||
+    typeof envelope.databaseTarget !== 'string' ||
+    typeof envelope.source !== 'object' ||
+    envelope.source === null ||
+    typeof envelope.source.tenantId !== 'string' ||
+    !envelope.source.tenantId ||
+    typeof envelope.source.companyCode !== 'string' ||
+    !envelope.source.companyCode ||
+    !envelope.manifest ||
+    typeof envelope.manifest !== 'object' ||
+    !Array.isArray(envelope.manifest.tables)
   )
     throw new CompanyBackupValidationError('company backup document shape is invalid');
-  if (document.kind !== COMPANY_BACKUP_KIND || document.version !== COMPANY_BACKUP_VERSION)
+  if (envelope.kind !== COMPANY_BACKUP_KIND || envelope.version !== version)
     throw new CompanyBackupValidationError('unsupported company backup kind or version');
-  if (document.manifest?.kind !== BACKUP_SCHEMA_KIND)
+  if (envelope.manifest?.kind !== BACKUP_SCHEMA_KIND)
     throw new CompanyBackupValidationError('invalid backup schema manifest');
-  assertManifestShape(document.manifest);
-  const manifestNames = document.manifest.tables.map((table) => table?.name);
+  assertManifestShape(envelope.manifest);
+  const manifestNames = envelope.manifest.tables.map((table) => table?.name);
   if (
     manifestNames.some((name) => typeof name !== 'string' || !name) ||
     new Set(manifestNames).size !== manifestNames.length
   )
     throw new CompanyBackupValidationError('backup manifest table names are invalid or duplicated');
-  for (const table of document.manifest.tables) {
+  for (const table of envelope.manifest.tables) {
     if (!Array.isArray(table.columns) || !Array.isArray(table.primaryKey))
       throw new CompanyBackupValidationError(`${table.name} manifest shape is invalid`);
     const columns = new Set(table.columns.map((column) => column.name));
@@ -992,14 +992,61 @@ export function assertCompanyBackupIntegrity(document: CompanyBackupDocument): v
     )
       throw new CompanyBackupValidationError(`${table.name} manifest scope is invalid`);
   }
-  const expectedFingerprint = schemaFingerprint(document.manifest.tables);
-  if (document.manifest.fingerprint !== expectedFingerprint)
+  const expectedFingerprint = schemaFingerprint(envelope.manifest.tables);
+  if (envelope.manifest.fingerprint !== expectedFingerprint)
     throw new CompanyBackupValidationError('backup schema fingerprint is invalid');
   if (
-    document.tenant !== document.source?.tenantId ||
-    document.company !== document.source?.companyCode
+    envelope.tenant !== envelope.source?.tenantId ||
+    envelope.company !== envelope.source?.companyCode
   )
     throw new CompanyBackupValidationError('backup source aliases do not match');
+  assertTenantConfigIntegrity(envelope);
+  assertNoSecretValues(
+    findSecretValuesInArchive({ tables: {}, tenantConfig: envelope.tenantConfig }),
+  );
+}
+
+/** Risk A at runtime: any value in a column whose name looks secret, listed or not, refuses the archive. */
+const assertNoSecretValues = (columns: string[]): void => {
+  if (columns.length)
+    throw new CompanyBackupValidationError(
+      `backup carries a value in secret-looking columns: ${columns.join(', ')}`,
+    );
+};
+
+/** The columns of a table that must be null in every archived row: the excluded secrets, and any that look like one. */
+export const secretColumnsOf = (table: BackupTableManifest): string[] =>
+  table.columns
+    .map((column) => column.name)
+    .filter((name) => isExcludedSecretColumn(table.name, name) || looksSecret(table.name, name));
+
+export function assertNoSecretInRow(
+  table: string,
+  columns: readonly string[],
+  row: EncodedBackupRow,
+): void {
+  for (const column of columns)
+    if (row[column] !== null && row[column] !== undefined)
+      throw new CompanyBackupValidationError(
+        `${table}.${column} is an excluded secret and must not carry a value`,
+      );
+}
+
+export function assertCompanyBackupIntegrity(document: CompanyBackupDocument): void {
+  if (!document || typeof document !== 'object' || Array.isArray(document))
+    throw new CompanyBackupValidationError('company backup document must be an object');
+  if (
+    typeof document.checksum !== 'string' ||
+    !isRecord(document.totals) ||
+    !['schemaTables', 'companyTables', 'excludedTables', 'rows'].every(
+      (key) => typeof (document.totals as unknown as Record<string, unknown>)[key] === 'number',
+    ) ||
+    typeof document.tables !== 'object' ||
+    document.tables === null ||
+    Array.isArray(document.tables)
+  )
+    throw new CompanyBackupValidationError('company backup document shape is invalid');
+  assertBackupEnvelope(document, COMPANY_BACKUP_VERSION);
 
   const included = tableNames(document).sort();
   const actual = Object.keys(document.tables ?? {}).sort();
@@ -1013,19 +1060,18 @@ export function assertCompanyBackupIntegrity(document: CompanyBackupDocument): v
       throw new CompanyBackupValidationError(`backup table ${table.name} row count is invalid`);
     if (data.checksum !== checksumBackupRows(data.rows))
       throw new CompanyBackupValidationError(`backup table ${table.name} checksum is invalid`);
-    for (const row of data.rows)
+    const secrets = BACKUP_EXCLUDED_SECRETS.filter((entry) => entry.table === table.name).map(
+      (entry) => entry.column,
+    );
+    for (const row of data.rows) {
       assertEncodedRow(row, table, {
         tenantId: document.source.tenantId,
         companyCode: document.source.companyCode,
       });
+      assertNoSecretInRow(table.name, secrets, row);
+    }
   }
-  assertTenantConfigIntegrity(document);
-  // Risk A at runtime: any value in a column whose name looks secret, listed or not, refuses the archive.
-  const secretValues = findSecretValuesInArchive(document);
-  if (secretValues.length)
-    throw new CompanyBackupValidationError(
-      `backup carries a value in secret-looking columns: ${secretValues.join(', ')}`,
-    );
+  assertNoSecretValues(findSecretValuesInArchive(document));
   const sealed = resealCompanyBackupDocument(document);
   if (stableStringify(document.totals) !== stableStringify(sealed.totals))
     throw new CompanyBackupValidationError('backup totals are invalid');

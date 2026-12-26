@@ -266,9 +266,11 @@ describe('route policy registry', () => {
     // F1 in OrdNo of a Purchase tag row (TR_PURC.cs:10016-10060; PUR-111): GET /purchases/order-issues: 967 + 1 = 968.
     // F1 in LotNo, ItmLot, Touch, West % and LRate of a Purchase row (TR_PURC.cs:6472-6518; PUR-075, 076, 078):
     // GET /purchases/next-lot-no and POST /purchases/touch: 968 + 2 = 970.
-    // A new print name on Wh Sales and Rate Cut (TR_WH_SALE.cs:17308-17332): POST .../print-files on both: 970 + 2 = 972.
-    expect(routes).toHaveLength(972);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(972);
+    // B275 sends a backup file in parts and names the newest one: POST, PUT, GET and DELETE /backup/restore/uploads and GET
+    // /backup/last: 970 + 5 = 975.
+    // A new print name on Wh Sales and Rate Cut (TR_WH_SALE.cs:17308-17332): POST .../print-files on both: 975 + 2 = 977.
+    expect(routes).toHaveLength(977);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(977);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -1308,6 +1310,23 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
         adminOnly: true,
         businessScope: false,
       });
+    // B275: the parts of the file are the restore's own too.
+    for (const [method, path] of [
+      ['POST', '/backup/restore/uploads'],
+      ['PUT', '/backup/restore/uploads/:id'],
+      ['GET', '/backup/restore/uploads/:id'],
+      ['DELETE', '/backup/restore/uploads/:id'],
+    ] as const)
+      expect(routePolicyFor(method, path), `${method} ${path}`).toMatchObject({
+        form: 'Utilities/Backup',
+        adminOnly: true,
+        businessScope: false,
+      });
+    expect(routePolicyFor('GET', '/backup/last')).toMatchObject({
+      form: 'Utilities/Backup',
+      action: 'print',
+      adminOnly: false,
+    });
   });
 
   it('puts the six Data Refresh actions on the caption Print right and leaves Data Repair administrator-only (MS_UPDATE.cs:2042-2050)', () => {

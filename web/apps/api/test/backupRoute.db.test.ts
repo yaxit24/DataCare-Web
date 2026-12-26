@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
+import { readArchive } from './support/backupArchive.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
@@ -83,20 +84,21 @@ const fiscalYear = `${yearStart}-${yearStart + 1}`;
     await owner?.$disconnect();
   });
 
-  it('uses session year and persisted type, returns v2 JSON, then records one audit row', async () => {
+  it('uses session year and persisted type, returns the v3 file, then records one audit row', async () => {
     const response = await app.inject({ method: 'GET', url: '/backup', headers: { cookie } });
     expect(response.statusCode, response.body).toBe(200);
-    const document = response.json();
-    expect(document).toMatchObject({
+    const { header, footer } = readArchive(response.rawPayload);
+    expect(response.headers['content-type']).toBe('application/gzip');
+    expect(header).toMatchObject({
       kind: 'datacare.company-backup',
-      version: 2,
+      version: 3,
       tenant: tenantId,
       company: companyCode,
       source: { tenantId, companyCode },
     });
     expect(response.headers['content-disposition']).toMatch(
       new RegExp(
-        `^attachment; filename="Next${yearStart.toString().slice(-2)}_R_\\d{6}_\\d{2}\\.json"$`,
+        `^attachment; filename="Next${yearStart.toString().slice(-2)}_R_\\d{6}_\\d{2}\\.json\\.gz"$`,
       ),
     );
 
@@ -108,6 +110,6 @@ const fiscalYear = `${yearStart}-${yearStart + 1}`;
       tenantId,
       companyCode,
     );
-    expect(rows).toEqual([{ checksum: document.checksum, operator: loginName, count: 1n }]);
+    expect(rows).toEqual([{ checksum: footer.checksum, operator: loginName, count: 1n }]);
   }, 180_000);
 });

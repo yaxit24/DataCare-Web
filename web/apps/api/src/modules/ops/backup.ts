@@ -6,7 +6,9 @@ import {
   COMPANY_BACKUP_KIND,
   COMPANY_BACKUP_VERSION,
   CompanyBackupValidationError,
+  assertBackupEnvelope,
   assertCompanyBackupIntegrity,
+  assertNoSecretInRow,
   encodeBackupRow,
   loadBackupSchemaManifest,
   orderedCompanyTables,
@@ -16,6 +18,7 @@ import {
   type CompanyBackupDocument,
   type TenantConfigSection,
   resealTenantConfig,
+  secretColumnsOf,
   tenantConfigDescriptor,
 } from './backupManifest.js';
 import {
@@ -28,7 +31,12 @@ import {
   isExcludedSecretColumn,
 } from './backupTenantConfigPolicy.js';
 import {
-  parseRestoreTarget,
+  COMPANY_BACKUP_FILE_VERSION,
+  ArchiveEncoder,
+  type ArchiveSeal,
+  type BackupArchiveHeader,
+} from './backupArchiveFormat.js';
+import {
   restoreCompanyTx,
   type RestoreCompanyOptions,
   type RestoreCompanyResult,
@@ -36,9 +44,11 @@ import {
 import {
   losslessColumnExpression,
   quoteIdentifier,
+  readCompanyRowBatches,
   readEncodedCompanyRows,
   type RestoreCompanyTarget,
 } from './backupSql.js';
+import { documentSource } from './backupSource.js';
 
 export type { CompanyBackupDocument as CompanyBackup } from './backupManifest.js';
 export {
@@ -50,13 +60,9 @@ export {
   resealCompanyBackupDocument,
 } from './backupManifest.js';
 export type { RestoreCompanyTarget } from './backupSql.js';
+export { assertRestoreDocument } from './backupSource.js';
 export {
-  assertRestorableTables,
-  assertRestoreDocument,
-  parseRestoreDocument,
-  parseRestoreTarget,
   restoreCompanyTx,
-  type PreparedTable,
   type RestoreCompanyOptions,
   type RestoreCompanyResult,
   type TenantConfigLoad,
@@ -64,7 +70,14 @@ export {
 export { restoreSecretPlan, type RestoreSecretPlan } from './backupRestoreSecrets.js';
 
 const BACKUP_TRANSACTION_TIMEOUT_MS = 120_000;
-const RESTORE_TRANSACTION_TIMEOUT_MS = 300_000;
+/**
+ * The snapshot of a backup lives as long as its download, which a slow line makes long; a download that stops moving is
+ * ended after minutes (backupDownload.ts), so this is only the outer bound.
+ */
+const BACKUP_STREAM_TIMEOUT_MS = 12 * 60 * 60 * 1000;
+/** A restore of many gigabytes of pictures takes as long as the disk needs for them. */
+const RESTORE_TRANSACTION_TIMEOUT_MS = 4 * 60 * 60 * 1000;
+const START_WAIT_MS = 10_000;
 
 /**
  * D37 / D-BKP-3 (G64/N80, N237/G249): the NextMain equivalent, i.e. this tenant's rows of the allowlisted
@@ -132,6 +145,74 @@ export const readTenantConfig = async (
   });
 };
 
+/**
+ * Company → Data Backup: writes the company's v3 file (backupArchiveFormat.ts) to `write` line by line, everything except
+ * its last line, and returns what the last line says. One REPEATABLE READ, read-only transaction, so the file is one
+ * moment of the company however long the download takes; rows are read a batch at a time and `write` resolves when the
+ * receiver has room, so the memory used does not grow with the company.
+ */
+export async function streamCompanyBackup(
+  prisma: PrismaClient,
+  tenantId: string,
+  coCode: string,
+  write: (bytes: Buffer) => Promise<void>,
+): Promise<BackupRunRecord> {
+  if (!tenantId || !coCode)
+    throw new CompanyBackupValidationError('tenant and company are required for backup');
+  return withTenant(
+    prisma,
+    tenantId,
+    async (tx) => {
+      await tx.$executeRawUnsafe(`SET TRANSACTION READ ONLY`);
+      await tx.$executeRawUnsafe(`SET LOCAL TIME ZONE 'UTC'`);
+      const settings = await resolveSettingsBehaviorTx(tx, { tenantId, coCode });
+      const schema = await loadBackupSchemaManifest(tx);
+      const tenantConfig = await readTenantConfig(tx, schema, tenantId);
+      const header: BackupArchiveHeader = {
+        kind: COMPANY_BACKUP_KIND,
+        version: COMPANY_BACKUP_FILE_VERSION,
+        generatedAt: new Date().toISOString(),
+        tenant: tenantId,
+        company: coCode,
+        databaseTarget: settings.exportDatabaseTarget,
+        source: { tenantId, companyCode: coCode },
+        manifest: { ...schema, tenantConfig: tenantConfigDescriptor(tenantConfig) },
+        tenantConfig,
+      };
+      // The checks a restore makes of the header and of every row: a file that could not come back is never finished.
+      assertBackupEnvelope(header, COMPANY_BACKUP_FILE_VERSION);
+      const encoder = new ArchiveEncoder(header);
+      await write(encoder.head());
+      for (const table of orderedCompanyTables(header.manifest)) {
+        const secrets = secretColumnsOf(table);
+        for await (const rows of readCompanyRowBatches(tx, table, {
+          tenantId,
+          companyCode: coCode,
+        })) {
+          for (const row of rows) assertNoSecretInRow(table.name, secrets, row);
+          await write(encoder.rows(table.name, rows));
+        }
+      }
+      const { kind: _kind, manifest: _manifest, tenantConfig: _config, ...about } = header;
+      return { ...about, ...encoder.seal() };
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+      timeout: BACKUP_STREAM_TIMEOUT_MS,
+      maxWait: START_WAIT_MS,
+    },
+  );
+}
+
+/** What `company_backup_run` keeps of a file, v2 document or v3 stream. */
+export type BackupRunRecord = Pick<BackupArchiveHeader, 'generatedAt' | 'tenant' | 'company'> & {
+  version: number;
+} & ArchiveSeal;
+
+/**
+ * The company as one v2 document in memory: what restore verification, the restore drill and the tests compare a company
+ * with. Data Backup writes v3 files with `streamCompanyBackup`.
+ */
 export async function backupCompany(
   prisma: PrismaClient,
   tenantId: string,
@@ -206,7 +287,7 @@ export async function backupCompany(
  */
 export async function recordCompanyBackup(
   prisma: PrismaClient,
-  document: CompanyBackupDocument,
+  document: Omit<BackupRunRecord, 'tables'>,
   operator?: string,
 ): Promise<void> {
   await withTxBudget(prisma, document.tenant, 'voucher', async (tx) => {
@@ -235,14 +316,41 @@ export async function restoreCompany(
 ): Promise<RestoreCompanyResult> {
   if (options.mode !== 'replace')
     throw new CompanyBackupValidationError('only replace-mode company restore is supported');
-  const { document, prepared } = parseRestoreTarget(target, value);
-  return withTenant(
-    prisma,
-    target.tenantId,
-    (tx) => restoreCompanyTx(tx, target, document, prepared, options),
-    {
-      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      timeout: RESTORE_TRANSACTION_TIMEOUT_MS,
-    },
+  const source = documentSource(target, value);
+  return withRestoreTransaction(prisma, target.tenantId, (tx) =>
+    restoreCompanyTx(tx, target, source, options),
   );
+}
+
+/** The one transaction of a restore: serializable, and as long as the file needs. */
+export async function withRestoreTransaction<T>(
+  prisma: PrismaClient,
+  tenantId: string,
+  run: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  return withTenant(prisma, tenantId, run, {
+    isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    timeout: RESTORE_TRANSACTION_TIMEOUT_MS,
+    maxWait: START_WAIT_MS,
+    statementTimeoutMs: RESTORE_TRANSACTION_TIMEOUT_MS,
+  });
+}
+
+/** The newest backup file of the company that was made and handed out; null when there is none. */
+export async function lastCompanyBackup(
+  prisma: PrismaClient,
+  tenantId: string,
+  coCode: string,
+): Promise<{ checksum: string; generatedAt: string; operator: string | null } | null> {
+  return withTxBudget(prisma, tenantId, 'read', async (tx) => {
+    const [row] = await tx.$queryRawUnsafe<
+      Array<{ checksum: string; generatedAt: Date; operator: string | null }>
+    >(
+      `SELECT checksum,generated_at AS "generatedAt",operator FROM "company_backup_run"
+        WHERE tenant_id=$1 AND co_code=$2 ORDER BY row_id DESC LIMIT 1`,
+      tenantId,
+      coCode,
+    );
+    return row ? { ...row, generatedAt: new Date(row.generatedAt).toISOString() } : null;
+  });
 }
