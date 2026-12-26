@@ -599,7 +599,7 @@ All new code under `web/tools/cutover/` (Node, ESM, same toolchain as `apps/api/
 | S0 | Inventory (aggregate-only profiler) | `cutover inventory --db`: per table and `(CO_CODE, LC_CODE, CO_YEAR)` row counts, sub-paise counts per float column, duplicate keys after `upper(rtrim)`, max text length vs web width, Premium-family rows, collation, `1900-01-01` counts. Captures the **NextMain** schema into `project-memory/parity/DESKTOP-REAL-SCHEMA-NEXTMAIN.json`. Prints aggregates only. **Built 2026-12-22**; how to run it: §7.1. | S | Low | — |
 | S1 | Ownership manifest v1 (Lite) | `web/migration/datacare-next/v1/ownership-manifest.json` (path from N78): every table of the 145 + NextMain with source database, disposition (§3), scope columns, keys, secret columns, transforms, validators, Lite rule (must-be-empty). Test: exact coverage of the baseline, no duplicates. **Built 2026-12-22**; NextMain columns wait for S0. | M | Low | S0 (NextMain list) |
 | S9 | Synthetic desktop fixture | T-SQL script that creates `NextMain` + `Next24` + `Next25` from the real schema with synthetic rows: 2 companies, 2 years, carried openings/tags/orders/approvals, sub-paise floats, trailing-space and case-duplicate codes, `1900-01-01` dates, a stale derived row, Premium rows in a "former Premium" variant. Runs in the CI `mssql/server:2022` service. Gives the isolation test of the containment gate. | M | Medium (fixture fidelity) | S1 |
-| S2 | Extractor | Restore helper (`RESTORE ... WITH MOVE` under run names), text-exact scoped SELECT (§2.1), chunk table with SHA-256, absent ≠ empty, read-only connection. | M | Medium | S1, S9 |
+| S2 | Extractor | Restore helper (`RESTORE ... WITH MOVE` under run names), text-exact scoped SELECT (§2.1), chunk table with SHA-256, absent ≠ empty, read-only connection. **Built 2026-12-27** without the restore helper (restore by hand, §7.1) and before S9, because restored copies of a real year exist on Windows; how to run it: §7.2. | M | Medium | S1 |
 | S3 | Transforms + fail-closed validator | Numeric canonicalization, key `rtrim` + collision check, dates, secret nulling, widths, web-only defaults; validator failure modes each with a test (N78 step 3). Golden files per transform. | M | **High** (money precision) | S2 |
 | S4 | Promotion + `cutover_run` + rollback | Migration for `cutover_run` (forced RLS); promotion transaction with preflight, scope guard, sentinels, post-commit `app_user` recount; `cutover rollback --run`. Replaces `cutover.mjs` load path (`cutover.mjs` keeps `--dry-run` only, or is deleted). | L | **High** (RLS bypass) | S3 |
 | S5 | Reconciliation suite | R1-R10 as paired SQL files (`recon/<id>.mssql.sql`, `recon/<id>.pg.sql`) + L3 calls into the web report functions; runner and `cutover-report.{json,md}`. Test on the S9 fixture: green; then on a mutated fixture (one paisa changed, one tag removed, one day shifted): each detected by the right R-check. | L | Medium | S4 |
@@ -636,6 +636,23 @@ run needs a new folder outside any repository.
 - `summary.settingNotOnWebRows` above 0: the shop uses a desktop function the web does not have. Tell the shop before
   it moves. Today that is one setting, `CO_SET.CARD_COM_ADJ` = Y: the card commission receipt that opens after a Sales
   Order save (`TR_SALE_ORD.cs:11064-11100`, SOR-149).
+
+### 7.2 Running the extraction (S2) on Windows
+
+Same machine, same environment variables and same restored copies as §7.1, both databases in one run:
+
+```powershell
+node tools/cutover/extract.mjs extract --db=Next24_copy --main=NextMain_copy --co=01 --local-dir=D:\cutover-local\x24
+```
+
+- It checks both databases first. Exit code 2 means refused and nothing written: `refused` names tables of other editions that
+  have rows, or tables with a filled column our schema files do not know. `--leave-out-other-editions` goes on without the
+  first kind, once the shop has agreed; `leftOutTables` keeps their counts.
+- The folder then holds the shop's own rows (`<TABLE>.<n>.ndjson.gz`, one JSON array of exact texts per row) and, written
+  last, `extract.json` with columns, counts and a SHA-256 per file. **All of it stays on that machine.** Only the printed
+  text, totals and known names, may be shared.
+- `absentTables` are tables the database does not have (not the same as empty), `leftOutRows` filled columns without a home
+  on the web, `noCompanyRows` rows that belong to no company; none of them is dropped silently.
 
 ---
 
