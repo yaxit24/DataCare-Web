@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { balanceFormulas, chooseSaleTemplate } from '../src/modules/sales/salePrintChoice.js';
+import {
+  balanceFormulas,
+  chooseSaleTemplate,
+  saleBillTitle,
+} from '../src/modules/sales/salePrintChoice.js';
+import { salesBillHtml } from '../src/modules/sales/salesBill.js';
 import {
   orderLockKeys,
   resolveSaleTenders,
@@ -40,6 +45,26 @@ describe('Sales Invoice print choice (TR_SALE.cs:16482-16507, decision D6)', () 
       template: 'quotation',
       title: 'Quotation',
     });
+  });
+
+  it('U335: the bill is headed with its book, so an Estimate does not say Tax Invoice (@RptTitle)', () => {
+    const bill = chooseSaleTemplate({ coBook: '032' });
+    expect(saleBillTitle(bill, 'Estimate')).toBe('Estimate');
+    expect(saleBillTitle(bill, '')).toBe('Tax Invoice');
+    expect(
+      saleBillTitle(chooseSaleTemplate({ coBook: '026', huid: true }), 'Gold Tax Invoice'),
+    ).toBe('Gold Tax Invoice - Huid Print');
+    const html = salesBillHtml({ VCH_NO: '00007' }, [], { title: saleBillTitle(bill, 'Estimate') });
+    expect(html).toContain('Estimate');
+    expect(html).not.toMatch(/tax invoice/i);
+  });
+
+  it("U334: the number starts with the book's series, then the typed Ref No (@RefNo)", () => {
+    const of = (header: object) => salesBillHtml(header, [], { bookSrName: 'T1' });
+    expect(of({ VCH_NO: '00028', BILL_NO: 'A2S676' })).toContain('T1-00028 / Ref No : A2S676');
+    const plain = of({ VCH_NO: '00028', BILL_NO: '' });
+    expect(plain).toContain('T1-00028');
+    expect(plain).not.toContain('Ref No');
   });
 
   it('print.opening-closing-parameters formula text is two decimals (:16505-16506)', () => {

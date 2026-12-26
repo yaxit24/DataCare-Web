@@ -14,16 +14,20 @@ export function masterPrintDocumentCase(h) {
     'output.print-document',
     'T16',
     'output',
-    `G30: Print now prints the ${h.report} rows as a web document (D8): the company, "${h.title}", the rows shown on the screen in the same order, and "Records : n"`,
+    `G30: Print now prints the ${h.report} rows as a web document (D8): the company, "${h.title}", the headings and cells shown on the screen in the same order, and "Records : n"`,
     async (ctx) => {
       const { page } = await ctx.session();
       await h.openScreen(page);
       await h.button(page, 'Print').click();
       const sheet = page.getByTestId(h.sheet);
       await sheet.waitFor();
+      const texts = (tr) =>
+        [...tr.matchAll(/<t[hd][^>]*>([^<]*)<\/t[hd]>/g)].map((m) =>
+          m[1].replaceAll('&amp;', '&').trim(),
+        );
       const shown = await sheet
-        .locator('tbody tr')
-        .evaluateAll((rows) => rows.map((tr) => tr.querySelector('td')?.textContent?.trim() ?? ''));
+        .locator('tr')
+        .evaluateAll((rows) => rows.map((tr) => [...tr.cells].map((c) => c.textContent.trim())));
       const request = page
         .context()
         .waitForEvent('request', (r) => r.url().includes(`/api${h.path}/print?format=html`), {
@@ -43,13 +47,14 @@ export function masterPrintDocumentCase(h) {
       assert.ok(html.includes(`<h1>${company.name}</h1>`), 'the company name');
       assert.ok(html.includes(`<h2>${h.title}</h2>`), 'the report title');
       assert.ok(html.includes(`data-report="${h.report}"`), 'the desktop report');
-      const printed = [...html.matchAll(/<tbody>([\s\S]*?)<\/tbody>/g)][0]?.[1] ?? '';
-      const firstCells = [...printed.matchAll(/<tr><td>([^<]*)<\/td>/g)].map((m) => m[1]);
-      assert.deepEqual(firstCells, shown, 'the same rows, in the same order');
-      assert.ok(html.includes(`Records : ${shown.length}`), 'the row count');
+      const table = html.slice(html.indexOf('<thead>'), html.indexOf('<tfoot>'));
+      const printed = [...table.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) => texts(m[1]));
+      assert.deepEqual(printed, shown, 'U336: the headings and every cell as on the screen');
+      const count = shown.length - 1;
+      assert.ok(html.includes(`Records : ${count}`), 'the row count');
       return {
-        observation: `${h.report}: ${shown.length} rows under ${company.name} / ${h.title}`,
-        expected: { rows: shown.length, title: h.title },
+        observation: `${h.report}: ${count} rows under ${company.name} / ${h.title}`,
+        expected: { rows: count, title: h.title },
         output: Buffer.from(html),
       };
     },

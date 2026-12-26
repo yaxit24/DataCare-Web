@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { useRouter } from 'next/navigation';
 import { round, vbVal } from '@datacare/core';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
-import { openDocument } from '../../../../lib/openDocument';
+import { MasterPrintPanel } from '../../../../components/MasterPrintPanel';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
@@ -782,61 +782,7 @@ export default function GroupMasterPage() {
         </label>
       </div>
       {printRows && (
-        <section className="panel" data-testid="group-print" aria-label="Item Group Master print">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h2 style={{ margin: 0 }}>Item Group Master</h2>
-            <div className="row" style={{ gap: 8 }}>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => openDocument('/api/masters/group-master/print?format=html')}
-              >
-                Print now
-              </button>
-              <button type="button" className="ghost" onClick={() => setPrintRows(null)}>
-                Close
-              </button>
-            </div>
-          </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Name</th>
-                <th>Type</th>
-                <th>Trade</th>
-                <th className="num">Rate Touch</th>
-                <th className="num">Purc Touch</th>
-                <th className="num">Melting %</th>
-                <th className="num">West %</th>
-                <th>Sales Ac</th>
-                <th>Purchase Ac</th>
-                <th>Hsn Code</th>
-                <th className="num">Tax %</th>
-              </tr>
-            </thead>
-            <tbody>
-              {printRows.map((row) => (
-                <tr key={row.code}>
-                  <td>{row.code}</td>
-                  <td>{row.name}</td>
-                  <td>
-                    {ITEM_TYPES.find((t) => t.letter === row.itemType)?.label ?? row.itemType}
-                  </td>
-                  <td>{row.tradeType}</td>
-                  <td className="num">{fixed(row.rateTouch)}</td>
-                  <td className="num">{fixed(row.purcTouch)}</td>
-                  <td className="num">{fixed(row.melting)}</td>
-                  <td className="num">{fixed(row.west)}</td>
-                  <td>{row.saleAc}</td>
-                  <td>{row.purcAc}</td>
-                  <td>{row.hsn}</td>
-                  <td className="num">{fixed(row.taxPct)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+        <MasterPrintPanel master="group" rows={printRows} onClose={() => setPrintRows(null)} />
       )}
       <FormKeyHints actions={formKeys} />
     </div>
