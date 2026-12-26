@@ -1,14 +1,9 @@
 'use client';
 
+import { PurchaseTagHuIds, type HuIdKey } from '../../../../components/PurchaseTagHuIds';
 import { useScaleCapture } from '../../../../components/ScaleCapture';
 import { EntityImagePanel } from '../../../../components/EntityImagePanel';
 
-import {
-  ExtendedBodyCells,
-  ExtendedHeaderCells,
-  extendedGridColumnCount,
-  GridModeToggle,
-} from '../../../../components/ExtendedGrid';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
@@ -41,21 +36,8 @@ import {
   weight3,
   applyStones,
 } from './tagOpeningGrid';
-import {
-  cellCount,
-  moreFields,
-  TAG_COLUMNS,
-  visibleTagColumns,
-  type ColumnSetting,
-} from './tagOpeningColumns';
-import {
-  blank,
-  extendedLineFields,
-  fromSaved,
-  lineInput,
-  newRow,
-  type Line,
-} from './tagOpeningLine';
+import { cellCount, TAG_COLUMNS, visibleTagColumns, type ColumnSetting } from './tagOpeningColumns';
+import { blank, fromSaved, HUID_FIELDS, lineInput, newRow, type Line } from './tagOpeningLine';
 import {
   columnTotal,
   editCell,
@@ -266,7 +248,6 @@ export default function TagOpeningPage() {
   const [cameraRequest, setCameraRequest] = useState(0);
 
   // Desktop parity: TR_TAG_OPBL's grid types every tag attribute inline.
-  const [fullGrid, setFullGrid] = useState(false);
   // MsUserKrTouchHide takes the karigar touch columns away from a non-admin (TR_TAG_OPBL.cs:5156-5172).
   const columnSettings = useMemo(() => {
     const settings = setup?.columns?.TAG_DETL ?? [];
@@ -278,10 +259,6 @@ export default function TagOpeningPage() {
   }, [setup]);
   // U227: the main row's columns as the company shows them, in the desktop's order (TR_TAG_OPBL.cs:5060-5230, :5385-5400).
   const columns = useMemo(() => visibleTagColumns(columnSettings), [columnSettings]);
-  const configuredExtendedFields = useMemo(
-    () => moreFields(extendedLineFields, columns, columnSettings),
-    [columns, columnSettings],
-  );
   const work = useMemo<WorkContext>(() => {
     const hides = (name: string) =>
       columnSettings.some((column) => column.name === name && !column.visible);
@@ -316,7 +293,7 @@ export default function TagOpeningPage() {
   });
   const handleGridKey = useGridKeyboard({
     rowCount: lines.length,
-    columnCount: extendedGridColumnCount(fullGrid, baseColumns, configuredExtendedFields.length),
+    columnCount: baseColumns,
     onAppendRow: () => appendRow(true),
     onRemoveRow: (row) => {
       void removeTagRow(row);
@@ -327,8 +304,7 @@ export default function TagOpeningPage() {
   });
   // U18: Enter on the last cell of the last row saves the voucher when the settings say so (MsTagVchAutoSave,
   // TempSave) and prints that row's label (MsTagRowAutoPrint, TagLastRowPrint): TR_TAG_OPBL.cs:9105-9114.
-  const lastColumn =
-    extendedGridColumnCount(fullGrid, baseColumns, configuredExtendedFields.length) - 1;
+  const lastColumn = baseColumns - 1;
   const onGridKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     // Enter on a weight in GrWt hands the cursor to the stone grid of the row (TR_TAG_OPBL.cs:8909-8990).
     if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey) {
@@ -345,6 +321,16 @@ export default function TagOpeningPage() {
           event.preventDefault();
           return;
         }
+      }
+      // Enter on a HuId goes to its weight box under the grid (:8773-8779).
+      if (
+        cell &&
+        Number(cell.getAttribute('data-grid-column')) === cellOf('hallmarkId') &&
+        lines[row]?.hallmarkId.trim()
+      ) {
+        event.preventDefault();
+        focusLabel('Tag HuWt');
+        return;
       }
     }
     if (event.key === 'Enter' && setup && (setup.autoSave || setup.autoRowPrint)) {
@@ -431,7 +417,9 @@ export default function TagOpeningPage() {
       if (!item) return;
       setItemNames((names) => ({ ...names, [item.itCode]: item.itName }));
       updateLine(i, (l, all) =>
-        l.itCode === item.itCode ? withItem(all, i, item, setup?.lbrType || 'G', columns, work) : l,
+        l.itCode === item.itCode
+          ? withItem(all, i, item, setup?.lbrType || 'G', columns, work, line)
+          : l,
       );
     } catch {
       // The proposal is a convenience; a failed read leaves the row as typed.
@@ -478,7 +466,7 @@ export default function TagOpeningPage() {
       ),
     );
   const scopeQuery = `coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&lcCode=${encodeURIComponent(lcCode)}`;
-  // B18: Ctrl+D / × on a row (TR_TAG_OPBL.cs:7671-7730): the desktop asks first, then, for a saved tag, refuses an
+  // B18: Ctrl+D on a row (TR_TAG_OPBL.cs:7671-7730): the desktop asks first, then, for a saved tag, refuses an
   // operator without the delete right ("You Have No Rights.....") and a tag another voucher issued; otherwise the row
   // goes with its stones and the desktop says to save. The row stays when refused.
   async function removeTagRow(row: number) {
@@ -1203,12 +1191,6 @@ export default function TagOpeningPage() {
           <div className="toolbar" style={{ marginBottom: 6 }}>
             <h2 style={{ margin: 0 }}>Opening Tags</h2>
             <span className="spacer" />
-            <GridModeToggle
-              full={fullGrid}
-              setFull={setFullGrid}
-              extendedCount={extendedLineFields.length}
-              testId="tag-opening-grid-mode"
-            />
             {/* Weighing scale, replicating TR_TAG_OPBL's reader. Never fabricates a reading: when the
                 port is off, the browser lacks WebSerial, or no port is granted, the operator types the
                 weight exactly as they would with an unplugged scale. */}
@@ -1241,8 +1223,6 @@ export default function TagOpeningPage() {
                     {column.caption}
                   </th>
                 ))}
-                <ExtendedHeaderCells full={fullGrid} fields={configuredExtendedFields} />
-                <th></th>
               </tr>
             </thead>
             <tbody data-testid="tag-opening-grid" onKeyDown={onGridKeyDown}>
@@ -1279,26 +1259,6 @@ export default function TagOpeningPage() {
                       !counters.length || counters.some((counter) => counter.code === code.trim())
                     }
                   />
-                  <ExtendedBodyCells
-                    full={fullGrid}
-                    fields={configuredExtendedFields}
-                    line={line}
-                    row={i}
-                    baseColumns={baseColumns}
-                    setValue={(row, key, value) => setLine(row, key, value)}
-                    onLeave={(row, key) => leaveRow(row, key)}
-                    cellProps={gridCell}
-                  />
-                  <td>
-                    <button
-                      type="button"
-                      className="danger"
-                      aria-label={`Remove tag row ${i + 1}`}
-                      onClick={() => void removeTagRow(i)}
-                    >
-                      ×
-                    </button>
-                  </td>
                 </tr>
               ))}
             </tbody>
@@ -1310,8 +1270,6 @@ export default function TagOpeningPage() {
                     {column.key === 'itCode' ? 'Total :' : columnTotal(lines, column.key)}
                   </td>
                 ))}
-                {fullGrid && <td colSpan={configuredExtendedFields.length} />}
-                <td></td>
               </tr>
             </tfoot>
           </table>
@@ -1319,6 +1277,24 @@ export default function TagOpeningPage() {
           <div className="muted" data-testid="tag-opening-item-name">
             {itemNames[currentItem] ? `${itemNames[currentItem]} : It Name` : ''}
           </div>
+
+          {/* TOP-015: the HuId weights and HuId2 to HuId4 of the current row (TR_TAG_OPBL.cs:3599-3670). */}
+          {lines[imageRow] && (
+            <PurchaseTagHuIds
+              testId="tag-opening-huids"
+              row={
+                Object.fromEntries(
+                  Object.entries(HUID_FIELDS).map(([box, field]) => [box, lines[imageRow]![field]]),
+                ) as Record<HuIdKey, string>
+              }
+              onChange={(cells) =>
+                Object.entries(cells).forEach(([box, value]) =>
+                  setLine(imageRow, HUID_FIELDS[box as HuIdKey], value),
+                )
+              }
+              onDone={() => focusLabel(`Tag opening pcs row ${imageRow + 1}`)}
+            />
+          )}
 
           {/* G103: the stone/component grid of the current tag row (MSG_IDTL, TR_TAG_OPBL.cs:3303-3308), saved to
               BAR_IDTL; rows with no Pcs, Weight, KrWt or NetAmt are not written (:11206). */}
@@ -1351,6 +1327,7 @@ export default function TagOpeningPage() {
                 updateStones(imageRow, stoneIndex, stones);
               }}
               columns={stoneFields}
+              keysOnly
               parentLabel={`tag row ${imageRow + 1}${lines[imageRow]?.tagNo ? ` — ${lines[imageRow]!.tagNo}` : ''}`}
               testId="tag-opening-stone"
             />
@@ -1364,27 +1341,6 @@ export default function TagOpeningPage() {
             cameraRequest={cameraRequest}
             testId="tag-opening-image"
           />
-          {lines.map((line, index) => (
-            <details
-              key={`tag-line-extra-${index}`}
-              style={{ marginTop: 8, display: fullGrid ? 'none' : undefined }}
-            >
-              <summary>Tag row {index + 1}, more fields</summary>
-              <div className="row">
-                {configuredExtendedFields.map(([key, label, aria]) => (
-                  <div className="field" key={String(key)}>
-                    <label>{label}</label>
-                    <input
-                      aria-label={`${aria} row ${index + 1}`}
-                      value={String(line[key] ?? '')}
-                      onChange={(e) => setLine(index, key, e.target.value)}
-                      onBlur={() => leaveRow(index, key)}
-                    />
-                  </div>
-                ))}
-              </div>
-            </details>
-          ))}
           <ActionBar
             lead={
               <>
@@ -1396,9 +1352,6 @@ export default function TagOpeningPage() {
                   }
                 >
                   Exel
-                </button>
-                <button type="button" className="ghost" onClick={() => appendRow(false)}>
-                  + Add tag
                 </button>
                 <TagRenumber
                   vchNo={loadedVchNo}

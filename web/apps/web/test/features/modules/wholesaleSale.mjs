@@ -1,3 +1,6 @@
+import { removeRow } from './gridRows.mjs';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
+import { closePrintMenu, printMenu, printedFromMenu } from './printMenu.mjs';
 import { wholesaleRowCase } from './rowPictureCases.mjs';
 import { checkVoucherHelp } from './voucherHelpShared.mjs';
 import assert from 'node:assert/strict';
@@ -171,7 +174,7 @@ async function text(page, testId, expected) {
   assert(matches(actual), `${testId}: expected ${expected}, got ${JSON.stringify(actual)}`);
 }
 /** Press the screen's Save / Update and return the POST or PUT it sends. */
-async function save(page) {
+async function save(page, { keepMenu = false } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -180,6 +183,7 @@ async function save(page) {
     ),
     page.locator('button[data-save-mnemonic]').click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 const voucherOf = async (response) => String((await response.json()).vchNo).padStart(5, '0');
@@ -212,6 +216,7 @@ export async function sell(
     party = PARTIES.local.code,
     date = DAY,
     before,
+    keepMenu,
   },
 ) {
   await page.getByLabel('Date', { exact: true }).fill(date);
@@ -231,7 +236,7 @@ export async function sell(
   if (kasar != null)
     await page.getByLabel('Received Kasar Amt', { exact: true }).fill(String(kasar));
   if (before) await before();
-  return save(page);
+  return save(page, { keepMenu });
 }
 
 export const header = async (ctx, vchNo) =>
@@ -1643,17 +1648,18 @@ export const wholesaleSale = {
       'b147.print-right-after-save',
       'T03',
       'mutation',
-      'B147: Save clears the form for the next voucher and then prints the saved one in the page, as TR_WH_SALE does (CLEAR_DATA then BtnPrint_Click on CurPrnVch, TR_WH_SALE.cs:13427, :13438-13439 of the NextDm build), the Purchase Return way (B122)',
+      'B147, U350: Save clears the form for the next voucher and then opens the Print Menu for the saved one, as TR_WH_SALE does (CLEAR_DATA then BtnPrint_Click on CurPrnVch, TR_WH_SALE.cs:13427, :13438-13439, :13623)',
       async (ctx) => {
         const t = await seedTag(ctx, { net: 5, touch: 92 });
         const { page } = await open(ctx);
         await page.setViewportSize({ width: 1366, height: 768 });
-        const response = await sell(page, { tag: t.tag, cash: 1000 });
+        const response = await sell(page, { tag: t.tag, cash: 1000, keepMenu: true });
         assert.equal(response.status(), 201, await response.text());
         const vchNo = await voucherOf(response);
-        const frame = page.getByTestId('wholesale-sale-saved-print');
-        await frame.waitFor({ state: 'visible', timeout: 15000 });
-        const doc = String(await frame.getAttribute('srcdoc'));
+        await printMenu(page).waitFor();
+        await ctx.shot(page, 'b147-print-after-save');
+        const { url, html: doc } = await printedFromMenu(page);
+        assert.ok(url.includes(`/wholesale-sales/${vchNo}/print`), url);
         assert.ok(
           doc.includes(PARTIES.local.name),
           `the saved voucher prints: ${doc.slice(0, 200)}`,
@@ -1661,9 +1667,8 @@ export const wholesaleSale = {
         // CLEAR_DATA: the form is ready for the next voucher (B244): no tag on line 1, Save not Update.
         assert.equal(await page.getByLabel('TagNo Issue line 1', { exact: true }).inputValue(), '');
         assert.equal(await page.getByRole('button', { name: 'Update' }).count(), 0);
-        await ctx.shot(page, 'b147-print-after-save');
         return {
-          observation: `voucher ${vchNo} saved; the form is clear and its print shows in the page (${doc.length} chars)`,
+          observation: `voucher ${vchNo} saved; the form is clear and the Print Menu's Print opened it (${doc.length} chars)`,
           expected: { print: 'saved voucher', form: 'cleared' },
           output: { printHtmlChars: doc.length, includesVoucher: doc.includes(vchNo) },
           database: { head: await header(ctx, vchNo) },
@@ -1675,44 +1680,43 @@ export const wholesaleSale = {
       'u281.print-over-form-closes',
       'T03',
       'mutation',
-      'U281 (Win(2) round 5, V12-01): the print BtnPrint_Click opens after the save (TR_WH_SALE.cs:13427, :13438-13439 of the NextDm build) is a window over the form; on the web it is the one panel over the form (components/SavedOverForm.tsx, as Sales #506). Opening a voucher from the Voucher No box (tVchNo_KeyDown, :14414-14416) and Cancel (CLEAR_DATA) each take it away',
+      'U281, U350: the Print Menu after the save stands over the cleared form and keeps the cursor (MS_PRINT ShowDialog, TR_WH_SALE.cs:13623); Esc and Exit close it without a print and give the cursor back to the form, which takes the next bill and opens the saved one from the Voucher No box (tVchNo_KeyDown, :14414-14416)',
       async (ctx) => {
         const first = await seedTag(ctx, { net: 5, touch: 92 });
         const second = await seedTag(ctx, { net: 5, touch: 92 });
         const { page } = await open(ctx);
         await page.setViewportSize({ width: 1366, height: 768 });
-        const panel = page.getByTestId('wholesale-sale-saved');
-        const one = await sell(page, { tag: first.tag, cash: 1000 });
+        const menu = printMenu(page);
+        const cursor = () =>
+          page.evaluate(() => {
+            const at = document.activeElement;
+            return at?.closest('[role="dialog"]') ? 'menu' : (at?.getAttribute('aria-label') ?? '');
+          });
+        let windows = 0;
+        page.on('popup', () => windows++);
+        const one = await sell(page, { tag: first.tag, cash: 1000, keepMenu: true });
         assert.equal(one.status(), 201, await one.text());
         const vchOne = await voucherOf(one);
-        await page.getByTestId('wholesale-sale-saved-print').waitFor({ timeout: 15000 });
-        // With the print still open, the next bill's tag help (F1 list) shows above the panel, not under it.
-        const tagBox = page.getByLabel('TagNo Issue line 1', { exact: true });
-        await tagBox.fill(second.tag);
-        const option = tagBox.locator('xpath=..').getByText(second.tag, { exact: true }).first();
-        await option.waitFor();
-        const helpOnTop = await option.evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          return Boolean(top && (el === top || el.contains(top) || top.contains(el)));
-        });
-        await tagBox.press('Escape');
-        await tagBox.fill('');
-        // Open the saved voucher straight from the Voucher No box, without Cancel.
+        await menu.waitFor();
+        await page.waitForTimeout(600);
+        const held = await cursor();
+        await page.keyboard.press('Escape');
+        await menu.waitFor({ state: 'detached' });
+        const back = await cursor();
+        // The next bill's tag, then the saved voucher straight from the Voucher No box.
+        await pick(page, 'TagNo Issue line 1', second.tag);
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await fillVoucherNo(page, String(Number(vchOne)));
         await page.getByLabel('Voucher No', { exact: true }).press('Enter');
         await text(page, 'wholesale-sale-status', `Loaded voucher ${vchOne}`);
-        const afterOpen = await panel.count();
+        const afterOpen = await menu.count();
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         const two = await sell(page, { tag: second.tag, cash: 1000 });
         assert.equal(two.status(), 201, await two.text());
         const vchTwo = await voucherOf(two);
-        await page.getByTestId('wholesale-sale-saved-print').waitFor({ timeout: 15000 });
-        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-        await page.waitForTimeout(200);
-        const afterCancel = await panel.count();
-        const observation = `tag help over the panel ${helpOnTop}; open closes ${afterOpen === 0}; Cancel closes ${afterCancel === 0}`;
-        const expected = 'tag help over the panel true; open closes true; Cancel closes true';
+        const observation = `cursor in the ${held}; back in the form ${back !== 'menu'}; menus after opening ${afterOpen}; prints ${windows}`;
+        const expected =
+          'cursor in the menu; back in the form true; menus after opening 0; prints 0';
         assert.equal(observation, expected);
         return {
           observation,
@@ -1753,7 +1757,6 @@ export const wholesaleSale = {
             };
           });
         const saved = await place();
-        await page.getByTestId('wholesale-sale-saved-close').click();
         await load(page, vchNo);
         const loaded = await place();
         const after = await formHeight();
@@ -1923,9 +1926,6 @@ export const wholesaleSale = {
               );
               await text(page, 'wholesale-sale-received-net', '25000.00');
               await text(page, 'wholesale-sale-received-os', '20000.00');
-              // The full grid has no hidden cell either (width 0, TR_WH_SALE.cs:8237-8240).
-              const toggle = page.getByTestId('wholesale-sale-issue-grid-mode');
-              if (await toggle.count()) await toggle.first().click();
               const headers = (await issue.getByRole('columnheader').allTextContents()).map((h) =>
                 h.trim(),
               );
@@ -1944,7 +1944,6 @@ export const wholesaleSale = {
                   `${hidden} is not in the issue grid: ${headers.join(' | ')}`,
                 );
               await ctx.shot(page, 'b148-mrp-tag-hidden-cells');
-              if (await toggle.count()) await toggle.first().click();
             },
           });
           assert.equal(response.status(), 201, await response.text());
@@ -2162,7 +2161,7 @@ export const wholesaleSale = {
         const vchNo = await voucherOf(created);
         assert.equal(await tagBalance(ctx, b.tag), 0);
         await load(page, vchNo);
-        await page.getByRole('button', { name: 'Remove Issue line 2', exact: true }).click();
+        await removeRow(page, 2, page.getByRole('table', { name: 'Issue lines' })); // Ctrl+D
         await text(page, 'wholesale-sale-tot-fine-dr', '9.160');
         const response = await save(page);
         assert.equal(response.status(), 200, await response.text());
@@ -4037,6 +4036,18 @@ export const wholesaleSale = {
       },
     ),
     ...linkCases,
+    hiddenColumnCase(C, {
+      ...{ grid: 'WH_ISU', table: 'RATE_CUT_ISU', book: BOOK, source: 'TR_WH_SALE.cs:8228-8245' },
+      enter: async (page, ctx) => {
+        const { tag } = await seedTag(ctx);
+        await page.goto('/txn/wholesale-sale');
+        await pick(page, 'Party', PARTIES.local.code);
+        await pick(page, 'TagNo Issue line 1', tag);
+      },
+      open: load,
+      save,
+      texts: { DESIGN_NO: 'C10D', ITM_SIZE: '12' },
+    }),
     wholesaleRowCase({ C, open, seedTag }),
     ...partyCases({ C, open, seedTag, sell, voucherOf, load, header }),
     ...headerCases({ C, open, seedTag, sell, voucherOf }),

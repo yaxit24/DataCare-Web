@@ -409,6 +409,11 @@ export interface SubDetailGridProps {
   titles?: Partial<Record<SubDetailField, string>>;
   /** Test-id prefix for the grid's inputs. */
   testId?: string;
+  /**
+   * The desktop's keys alone (the Lite voucher grids): Enter on the last cell gives a row and Ctrl+D removes one, without
+   * the × of a row and without "Add stone row".
+   */
+  keysOnly?: boolean;
 }
 
 export default function SubDetailGrid({
@@ -424,6 +429,7 @@ export default function SubDetailGrid({
   onCodePick,
   titles,
   testId,
+  keysOnly = false,
 }: SubDetailGridProps) {
   const remove = (index: number) => {
     const left = rows.length === 1 ? [blankSubDetailRow()] : rows.filter((_, i) => i !== index);
@@ -465,7 +471,7 @@ export default function SubDetailGrid({
                 {titles?.[field] ?? SUB_DETAIL_COLUMNS[field].label}
               </th>
             ))}
-            <th />
+            {!keysOnly && <th />}
           </tr>
         </thead>
         <tbody>
@@ -503,30 +509,34 @@ export default function SubDetailGrid({
                   </td>
                 );
               })}
-              <td>
-                <button
-                  type="button"
-                  className="ghost"
-                  disabled={disabled}
-                  onClick={() => remove(index)}
-                  aria-label={`Remove stone row ${index + 1}`}
-                >
-                  ×
-                </button>
-              </td>
+              {!keysOnly && (
+                <td>
+                  <button
+                    type="button"
+                    className="ghost"
+                    disabled={disabled}
+                    onClick={() => remove(index)}
+                    aria-label={`Remove stone row ${index + 1}`}
+                  >
+                    ×
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
       </table>
-      <button
-        type="button"
-        className="ghost"
-        style={{ marginTop: 6 }}
-        disabled={disabled}
-        onClick={() => onRowsChange([...rows, blankSubDetailRow()])}
-      >
-        Add stone row
-      </button>
+      {!keysOnly && (
+        <button
+          type="button"
+          className="ghost"
+          style={{ marginTop: 6 }}
+          disabled={disabled}
+          onClick={() => onRowsChange([...rows, blankSubDetailRow()])}
+        >
+          Add stone row
+        </button>
+      )}
     </div>
   );
 }

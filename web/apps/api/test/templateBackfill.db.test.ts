@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { listItems } from '../src/modules/masters/itemMaster.js';
-import { DESKTOP_COLUMN_SETUP } from '../src/modules/ops/desktopColumnSetup.js';
+import {
+  DESKTOP_COLUMN_SETUP,
+  UPDATE_COLUMN_SETUP,
+} from '../src/modules/ops/desktopColumnSetup.js';
 import { seedDemo } from '../src/modules/ops/demoSeed.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { listTagCancel } from '../src/modules/stock/tagCancel.js';
@@ -148,8 +151,9 @@ const PRINT_FILES = [
       expect(await printRows('72')).toHaveLength(9);
     });
 
-    it('B234 a new company has the 371 template column rows, so Tag Cancel / Stock Adjust hide BagWt, Color, Ght%, GhtWt', async () => {
-      expect(await colRows('71')).toEqual(template);
+    it('B234 a new company has the 371 template column rows and the row of the update (MS_UPDATE.cs:6353), so Tag Cancel / Stock Adjust hide BagWt, Color, Ght%, GhtWt', async () => {
+      const provisioned = [...template, ...UPDATE_COLUMN_SETUP.map((row) => [...row])];
+      expect(await colRows('71')).toEqual(provisioned);
       for (const [mode, book] of [
         ['cancel', 'TGC'],
         ['adjust', 'SAJ'],
@@ -163,7 +167,7 @@ const PRINT_FILES = [
       }
       // Provisioning again adds nothing.
       await seedCompany(runtime, TENANT, '71');
-      expect(await colRows('71')).toHaveLength(371);
+      expect(await colRows('71')).toEqual(provisioned);
     });
 
     it('B234 the backfill gives an existing company the column setup once, and leaves a company with its own alone', async () => {

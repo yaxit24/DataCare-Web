@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { hold } from './holdAnswers.mjs';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -36,7 +37,7 @@ const pickLine = async (page, line, code) => {
 };
 const multi = async (page, path) => {
   await openForm(page, path);
-  await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+  await newRow(page);
 };
 const holds = (page, name, value) =>
   page.waitForFunction(
@@ -132,7 +133,7 @@ export const desktopRuleCases = [
       const said = [];
       page.on('dialog', (dialog) => said.push(dialog.message()));
       await multi(page, '/txn/payment');
-      await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+      await newRow(page);
       for (const [line, party, amount] of [
         [1, PARTIES.local.code, '101'],
         [2, PARTIES.interState.code, '102'],

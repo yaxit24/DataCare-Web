@@ -385,12 +385,20 @@ function oldField(table: string, row: Row): Row {
   return row;
 }
 
+/** The column row the desktop's update adds to every company after the installer (MS_UPDATE.cs:6353). */
+const UPDATE_COL_MAST: Row = {
+  ...{ CO_CODE: '01', BOOK_NAME: 'PURC_AC', COL_NAME: 'BagTot', COL_NEW_NAME: 'BagTot' },
+  ...{ COL_RPT: 'N', YES_NO: 'N' },
+};
+
 function companyFixture(table: (typeof TABLES)[number], coCode: string): Row[] {
   const columns = COPIED_COLUMNS[table];
   if (!columns) return fixture(table);
   const defaults = COLUMN_DEFAULTS[table] ?? {};
-  return fixture(table)
-    .filter((row) => row.CO_CODE === '01')
+  return [
+    ...fixture(table).filter((row) => row.CO_CODE === '01'),
+    ...(table === 'COL_MAST' ? [UPDATE_COL_MAST] : []),
+  ]
     .map((row) =>
       Object.fromEntries(
         Object.keys(row).map((column) => [

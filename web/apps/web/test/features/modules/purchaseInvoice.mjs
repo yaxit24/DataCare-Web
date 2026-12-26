@@ -1,3 +1,5 @@
+import { newRow, purchaseCell } from './gridRows.mjs';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { tagPurchaseLine, withTagProduct } from './purchaseLineTag.mjs';
 import { checkVoucherHelp, pickVoucher } from './voucherHelpShared.mjs';
 import { salesScreen } from './salesInvoice.mjs';
@@ -17,6 +19,8 @@ import { purchaseLeftoverCases } from './purchaseUiLeftovers.mjs';
 import { purchaseDesktopEntryCases } from './purchaseDesktopEntry.mjs';
 import { purchaseTagOrderCases } from './purchaseTagOrder.mjs';
 import { purchaseProofCases } from './purchaseProofs.mjs';
+import { purchaseGridWalkCases } from './purchaseGridWalk.mjs';
+import { closePrintMenu, printedFromMenu } from './printMenu.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -126,27 +130,22 @@ const field = (page, label) =>
     .locator('input,select')
     .first();
 const grid = (page) => page.getByTestId('purchase-line-grid').first();
-const cell = (page, row, n) =>
-  grid(page).locator('tbody tr').nth(row).locator(`td:nth-child(${n}) input`).first();
-/**
- * U220: the purchase row's cells in the desktop's Enter order (TR_PURC.cs:6540-6970). Fine and Amount follow the
- * extended columns and are not inputs.
- */
+/** The purchase row's cells by the field they hold; the grid's order is TR_PURC's (TR_PURC.cs:6065-6230). */
+const cell = purchaseCell;
 const COL = Object.freeze({
-  item: 1,
-  // B260: WthStk (mSG_PR col 7, NextDm TR_PURC.cs:6104) follows the item.
-  withStock: 2,
-  pcs: 3,
-  gross: 4,
-  othWt: 5,
-  net: 6,
-  touch: 7,
-  west: 8,
-  rate: 9,
-  lType: 10,
-  lRate: 11,
-  lAmt: 12,
-  othAmt: 13,
+  item: 'itCode',
+  withStock: 'withStock',
+  pcs: 'pcs',
+  gross: 'grossWt',
+  othWt: 'lessWt',
+  net: 'netWt',
+  touch: 'touch',
+  west: 'westPct',
+  rate: 'rate',
+  lType: 'lType',
+  lRate: 'making',
+  lAmt: 'labourAmount',
+  othAmt: 'otherAmount',
 });
 
 /** Tax Amt is a cell the operator may type over (TR_PURC.cs:14636-14652), so its figure is an input value. */
@@ -199,7 +198,7 @@ async function fillLine(page, row, line) {
 }
 /** A loose line the operator stocks: WthStk typed Y (B260; Purc_Stk moves only 'Y', Ac_Stock.cs:140). */
 const stocked = (line) => ({ ...line, withStock: 'Y' });
-async function save(page, label = 'Save') {
+async function save(page, label = 'Save', { keepMenu = false } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -208,6 +207,7 @@ async function save(page, label = 'Save') {
     ),
     page.getByRole('button', { name: label, exact: true }).click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 async function loadVoucher(page, vchNo) {
@@ -218,11 +218,15 @@ async function loadVoucher(page, vchNo) {
     .filter({ hasText: `Loaded #${vchNo}` })
     .waitFor();
 }
-async function createOne(ctx, page, { supplier = PARTIES.local.code, line = LINE_G } = {}) {
+async function createOne(
+  ctx,
+  page,
+  { supplier = PARTIES.local.code, line = LINE_G, keepMenu } = {},
+) {
   await openPurchase(page);
   await pickSupplier(page, supplier);
   await fillLine(page, 0, line);
-  const response = await save(page);
+  const response = await save(page, 'Save', { keepMenu });
   assert.equal(response.status(), 201, await response.text());
   const vchNo = String((await response.json()).vchNo).padStart(5, '0');
   await page.getByText(`Saved — Voucher #${Number(vchNo)}`, { exact: false }).waitFor();
@@ -657,7 +661,7 @@ export const purchaseInvoice = {
           (el) => document.activeElement === el,
           await party.elementHandle(),
         );
-        const item = cell(page, 0, 1);
+        const item = cell(page, 0, COL.item);
         await item.fill('');
         await item.press('Enter');
         const itemHelp = page.getByRole('dialog', { name: 'Item help' });
@@ -892,18 +896,17 @@ export const purchaseInvoice = {
       'wp-t1f.clear-and-print-after-save',
       'T16',
       'output',
-      'B122, TR_PURC.cs:13777-13778: after the save CLEAR_DATA, then BtnPrint_Click: the form is a new voucher and the saved bill prints',
+      'B122, U350, TR_PURC.cs:13368-13369, :13550: after the save CLEAR_DATA, then BtnPrint_Click: the form is a new voucher and the Print Menu opens for the saved bill',
       async (ctx) => {
         const { page } = await ctx.session();
-        const vchNo = await createOne(ctx, page);
-        const print = page.getByTestId('purchase-saved-print');
-        await print.waitFor();
-        const doc = await print.getAttribute('srcdoc');
-        assert.match(
-          doc ?? '',
-          new RegExp(String(Number(vchNo))),
+        const vchNo = await createOne(ctx, page, { keepMenu: true });
+        const { url, html: doc } = await printedFromMenu(page);
+        assert.equal(
+          new URL(url).searchParams.get('vchNo'),
+          vchNo,
           'the print is the saved voucher',
         );
+        assert.match(doc, new RegExp(String(Number(vchNo))));
         // CLEAR_DATA then writes MAX(VCH_NO)+1 into tVchNo as its value (TR_PURC.cs:12089-12099).
         assert.equal(
           await page.getByLabel('Voucher No', { exact: true }).inputValue(),
@@ -917,9 +920,9 @@ export const purchaseInvoice = {
           'the next save is a new voucher',
         );
         return {
-          observation: `voucher ${vchNo} saved: form cleared, print shown (${(doc ?? '').length} chars)`,
+          observation: `voucher ${vchNo} saved: form cleared, Print Menu open, its Print opened the bill (${doc.length} chars)`,
           expected: { cleared: true, printed: true },
-          output: { printLength: (doc ?? '').length },
+          output: { printLength: doc.length },
         };
       },
     ),
@@ -1030,24 +1033,33 @@ export const purchaseInvoice = {
       'formula.non-f-rate-types-round-trip',
       'T03',
       'mutation',
-      'N188/G198: loaded PR_AMT_TYPE=G drives real UI preview and RATE_TYPE P/1/K persists across reload',
+      'N188/G198: loaded PR_AMT_TYPE=G drives real UI preview; the item RATE_TYPE P/1/K goes with the row, which has no cell for it (TR_PURC.cs:10208, :13010), and persists across an edit',
       async (ctx) => {
         return withPurchaseSettings(ctx, NON_F_SETTINGS, async () => {
           const { page } = await ctx.session();
           await openPurchase(page);
           await pickSupplier(page, PARTIES.local.code);
-          await fillLine(page, 0, LINE_GROSS_RATE_TYPE);
-          for (let row = 1; row < 3; row++) {
-            await page.getByRole('button', { name: '+ Add line', exact: true }).click();
-            await fillLine(page, row, LINE_GROSS_RATE_TYPE);
+          const itemRateType = (value) =>
+            ctx.owner.$executeRawUnsafe(
+              `UPDATE "ITEM_MAST" SET "RATE_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$3`,
+              ctx.tenantId,
+              value,
+              LINE_GROSS_RATE_TYPE.item,
+            );
+          const [own] = await ctx.rows(
+            `SELECT "RATE_TYPE" rt FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+            LINE_GROSS_RATE_TYPE.item,
+          );
+          try {
+            for (const [row, rateType] of ['P', '1', 'K'].entries()) {
+              await itemRateType(rateType);
+              if (row) await newRow(page);
+              await fillLine(page, row, LINE_GROSS_RATE_TYPE);
+            }
+          } finally {
+            await itemRateType(own.rt);
           }
-          await page.getByTestId('purchase-grid-mode').click();
-          for (const [row, rateType] of [
-            [1, 'P'],
-            [2, '1'],
-            [3, 'K'],
-          ])
-            await page.getByLabel(`Rate Type row ${row}`, { exact: true }).fill(rateType);
+          assert.equal(await page.getByLabel(/^Rate Type row/).count(), 0, 'no cell for the unit');
 
           const rows = grid(page).locator('tbody tr');
           await rows.nth(0).filter({ hasText: /3,000/ }).waitFor();
@@ -1076,14 +1088,6 @@ export const purchaseInvoice = {
 
           await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await loadVoucher(page, vchNo);
-          assert.deepEqual(
-            await Promise.all(
-              [1, 2, 3].map((row) =>
-                page.getByLabel(`Rate Type row ${row}`, { exact: true }).inputValue(),
-              ),
-            ),
-            ['P', '1', 'K'],
-          );
           const updateResponse = await save(page, 'Update Purchase');
           assert.equal(updateResponse.status(), 200, await updateResponse.text());
           const after = await purchaseWriteSet(ctx, vchNo);
@@ -1148,7 +1152,7 @@ export const purchaseInvoice = {
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_G);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await fillLine(page, 1, LINE_S);
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
@@ -1370,10 +1374,9 @@ export const purchaseInvoice = {
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_ROUND);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         // The amount follows a typed fine only when the rate comes after it (TR_PURC.cs:7172-7192).
         await fillLine(page, 1, { ...LINE_FINE_BOUNDARY, rate: undefined });
-        await page.getByTestId('purchase-grid-mode').click();
         await page.getByLabel('Ghat Wt row 1', { exact: true }).fill('0.5');
         await page.getByLabel('West % row 1', { exact: true }).fill('0.4');
         await page.getByLabel('Labour % row 1', { exact: true }).fill('2.5');
@@ -1484,7 +1487,6 @@ export const purchaseInvoice = {
 
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
-        await page.getByTestId('purchase-grid-mode').click();
         await cell(page, 0, COL.net).fill('21');
         assert.equal(
           await page.getByLabel('L Amt row 1', { exact: true }).inputValue(),
@@ -2083,9 +2085,9 @@ export const purchaseInvoice = {
         await loadVoucher(first.page, vchNo);
         await openPurchase(second.page);
         await loadVoucher(second.page, vchNo);
-        await cell(first.page, 0, 7).fill('6200');
+        await cell(first.page, 0, COL.rate).fill('6200');
         assert.equal((await save(first.page, 'Update Purchase')).status(), 200);
-        await cell(second.page, 0, 7).fill('6400');
+        await cell(second.page, 0, COL.rate).fill('6400');
         const two = await save(second.page, 'Update Purchase');
         const [l] = await lines(ctx, vchNo);
         assert.equal(two.status(), 409, `stale save answered ${two.status()}; line now ${l.amt}`);
@@ -2885,7 +2887,11 @@ export const purchaseInvoice = {
           await page.waitForTimeout(600);
           offered = await page.locator('[data-lookup-open]').count();
           assert.equal(offered, 0, 'the tag cell lists no existing tags');
-          assert.equal(await cell(page, 0, 1).inputValue(), LINE_G.item, 'the line item is kept');
+          assert.equal(
+            await cell(page, 0, COL.item).inputValue(),
+            LINE_G.item,
+            'the line item is kept',
+          );
           response = await save(page);
         } finally {
           await itemRateType(own.rt);
@@ -3081,7 +3087,6 @@ export const purchaseInvoice = {
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_G);
-        await page.getByTestId('purchase-grid-mode').click();
         await grid(page).getByLabel('Line Tax % row 1', { exact: true }).fill('5');
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
@@ -3490,5 +3495,18 @@ export const purchaseInvoice = {
     ...purchaseDesktopEntryCases(C, purchaseInvoiceSetup),
     ...purchaseTagOrderCases(C, purchaseInvoiceSetup),
     ...purchaseProofCases(C, purchaseInvoiceSetup),
+    ...purchaseGridWalkCases(C, purchaseInvoiceSetup),
+    hiddenColumnCase(C, {
+      ...{ grid: 'PURC_AC', table: 'PR_DETL', book: BOOK, source: 'TR_PURC.cs:6266-6290' },
+      enter: async (page) => {
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_G);
+      },
+      open: loadVoucher,
+      save,
+      again: () => 'Update Purchase',
+      texts: { DESIGN_NO: 'C10D' },
+    }),
   ],
 };

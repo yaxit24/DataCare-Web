@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
@@ -63,7 +64,7 @@ export function salesInvoiceC8Cases(h) {
           await h.pickParty(page, PARTIES.local.code);
           await h.fillLine(page, 0, { ...LINE_A, touch: undefined });
           // A second row, then another employee on the bill itself: the rows keep the user's.
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          await newRow(page);
           await h.fillLine(page, 1, { ...LINE_A, touch: undefined });
           await employee.fill('001');
           await employee.press('Escape');

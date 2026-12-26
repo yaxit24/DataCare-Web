@@ -131,7 +131,6 @@ export async function seedRatedApprovalTag(ctx, prefix, today) {
 
 /** Open the full grid and wait for the rate-master answer to price row 1 (B249). */
 export async function waitForTagRate(page, rate) {
-  await page.getByTestId('approval-issue-grid-mode').click();
   const cell = page.locator('table.grid').first().getByLabel('ItRate line 1', { exact: true });
   for (let i = 0; i < 50 && (await cell.inputValue()) !== rate; i++) await page.waitForTimeout(100);
   assert.equal(await cell.inputValue(), rate, 'ItRate line 1');

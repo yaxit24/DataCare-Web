@@ -155,9 +155,11 @@ export function SaleUpiGrid({
           ))}
         </tbody>
       </table>
-      <button type="button" className="ghost" data-add-row="upi" onClick={addRow}>
-        + UPI row
-      </button>
+      {rows.length === 0 && (
+        <button type="button" className="ghost" data-add-row="upi" onClick={addRow}>
+          + UPI row
+        </button>
+      )}
       {help?.kind === 'account' && (
         <HelpDialog
           label="UPI account help"

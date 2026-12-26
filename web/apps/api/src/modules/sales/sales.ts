@@ -212,6 +212,7 @@ export interface SaleLineInput {
   tblCode?: string; // SL_DETL.TBL_CODE (counter)
   mrp?: number; // SL_DETL.ITM_MRP
   mrpPriced?: boolean; // B265: set by saleLiteMrp.ts, never by the request
+  storedRow?: boolean; // C10: on an edit, a row as the reopened bill holds it (saleLiteMrp.ts)
   bagWt?: number;
   tagGrossWt?: number;
   tagNetWt?: number;
@@ -673,7 +674,10 @@ async function writeSaleTx(
   });
   // B157: a Sales row on a Lite company saves as the walked desktop row: its hidden cells blank and a hidden MRP in
   // the labour (saleLiteMrp.ts). Hallmark Sale (TR_SALE_HM) and Sales Quotation are not walked here.
-  lines = lines.map(({ mrpPriced: _sent, ...line }) => saleLineTag(line)); // only the walk sets it (B265)
+  // Only the walk sets mrpPriced (B265); a new bill has no stored row.
+  lines = lines.map(({ mrpPriced: _sent, storedRow, ...line }) =>
+    saleLineTag({ ...line, storedRow: ctx.isEdit === true && storedRow === true }),
+  );
   if (!isSalesQuotation && !input.hallmarkForm)
     lines = await walkLiteMrpLinesTx(tx, input.scope, lines, input.edition);
   const approvalSources = isSalesQuotation

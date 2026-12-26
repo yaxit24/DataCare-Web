@@ -29,7 +29,6 @@ export function wholesaleProofCases(h) {
     if (party) await pick(page, 'Party', party);
     return page;
   };
-  const allColumns = (page, side) => page.getByTestId(`wholesale-sale-${side}-grid-mode`).click();
   const readHelp = async (page) => {
     const help = page.locator(HELP);
     await help.waitFor();
@@ -174,13 +173,21 @@ export function wholesaleProofCases(h) {
               .getByRole('columnheader')
               .allTextContents()
           ).map((text) => text.trim());
-        // Shown at once, as on the form (:8000-8002, :8025-8027; receive :6133-6160); the rate unit is not (:11099).
-        const [issue, receive] = [await heads('Issue'), await heads('Receive')];
-        assert.deepEqual(issue.slice(0, 6), ['Sr', 'TagNo', 'ItCode', 'ItName', 'HuId', 'Pcs']);
-        assert.deepEqual(receive.slice(0, 4), ['Sr', 'ItCode', 'ItName', 'Pcs']);
-        assert(!issue.includes('Per') && !receive.includes('Per'));
+        // Every column with a width, in the desktop's order: this company's setup hides none (:7987-8182, :6138-6253).
+        assert.deepEqual(await heads('Issue'), [
+          ...['Sr', 'TagNo', 'ItCode', 'ItName', 'Counter', 'Design', 'Color', 'Size', 'HuId'],
+          ...['BagWt', 'Pcs', 'BagTot', 'PsWt', 'GrWt', 'OthWt', 'NetWt', 'Ght%', 'GhtWt', 'Touch'],
+          ...['West%', 'FixWst%', 'LTouch', 'LessWt', 'HmFine', 'Fine', 'SlvrFine', 'ConRate'],
+          ...['Con%', 'ItRate', 'ItAmt', 'Lbr%', 'LType', 'LbrRate', 'LbrAmt', 'OthAmt', 'ORate'],
+          ...['OFine', 'Mrp', 'NetAmt', 'Detail'],
+        ]);
+        assert.deepEqual(await heads('Receive'), [
+          ...['Sr', 'ItCode', 'ItName', 'Counter', 'Design', 'BagWt', 'Pcs', 'PsWt', 'GrWt'],
+          ...['OthWt', 'NetWt', 'GhtWt', 'Touch', 'West%', 'LTouch', 'Fine', 'SlvFine', 'ConRate'],
+          ...['Con%', 'Rate', 'ItAmt', 'Lbr%', 'Ltype', 'LRate', 'LAmt', 'OthAmt', 'ORate'],
+          ...['OFine', 'Mrp', 'NetAmt'],
+        ]);
         await ctx.shot(page, 'whs-main-columns');
-        await allColumns(page, 'issue');
         const cell = (name) => box(page, `${name} Issue line 1`);
         const lengths = {};
         for (const name of ['TagNo', 'ItCode', 'ItName', 'Design', 'Color', 'Size', 'HuId', 'Pcs'])
@@ -259,43 +266,59 @@ export function wholesaleProofCases(h) {
       'mutation',
       'WHS-114: TR_WH_SALE.cs:11099 the row takes the item RATE_TYPE; :9648-9680 ItAmt = Fine x rate, / 10 for 1, / 1000 for K, Pcs x rate for P: 9.2 x 6,500,000 / 1000 = 59,800; 9.2 x 65,000 / 10 = 59,800; 2 x 700 = 1,400',
       async (ctx) =>
-        withItems(ctx, [['WHKG', 'WHS PER KILO', 'G', { RATE_TYPE: 'K' }]], async () => {
-          const page = await open(ctx, PARTIES.local.code);
-          await box(page, 'Date').fill(day);
-          await pick(page, 'ItCode Issue line 1', 'WHKG');
-          await allColumns(page, 'issue');
-          const per = box(page, 'Rate per Issue line 1');
-          await becomes(page, () => per.inputValue(), 'K');
-          await box(page, 'Pcs Issue line 1').fill('2');
-          await box(page, 'GrWt Issue line 1').fill('10');
-          await box(page, 'Touch Issue line 1').fill('92');
-          const rate = box(page, 'ItRate Issue line 1');
-          await rate.fill('6500000');
-          await value(page, 'ItAmt Issue line 1', '59800.00');
-          await per.selectOption('1');
-          await rate.fill('65000');
-          await value(page, 'ItAmt Issue line 1', '59800.00');
-          await per.selectOption('P');
-          await rate.fill('700');
-          await value(page, 'ItAmt Issue line 1', '1400.00');
-          await per.selectOption('K');
-          await rate.fill('6500000');
-          await value(page, 'ItAmt Issue line 1', '59800.00');
-          const vchNo = await saved(page);
-          const line = await row(
-            ctx,
-            'RATE_CUT_ISU',
-            `btrim("RATE_TYPE") per,"ITM_RATE"::float8 rate,"ITM_AMT"::float8 amt`,
-            vchNo,
-          );
-          assert.deepEqual(line, { per: 'K', rate: 6500000, amt: 59800 });
-          return {
-            observation: `voucher ${vchNo}: ${JSON.stringify(line)}`,
-            expected: { per: 'K', amt: 59800 },
-            database: { line },
-            downstream: { ledger: await legs(ctx, vchNo) },
-          };
-        }),
+        withItems(
+          ctx,
+          [
+            ['WHKG', 'WHS PER KILO', 'G', { RATE_TYPE: 'K' }],
+            ['WHTN', 'WHS PER TEN', 'G', { RATE_TYPE: '1' }],
+            ['WHPC', 'WHS PER PIECE', 'G', { RATE_TYPE: 'P' }],
+          ],
+          async () => {
+            const page = await open(ctx, PARTIES.local.code);
+            await box(page, 'Date').fill(day);
+            const rows = [
+              ['WHKG', '6500000', 59800],
+              ['WHTN', '65000', 59800],
+              ['WHPC', '700', 1400],
+            ];
+            for (const [i, [code, rate, amount]] of rows.entries()) {
+              const cell = (name) => box(page, `${name} Issue line ${i + 1}`);
+              await pick(page, `ItCode Issue line ${i + 1}`, code);
+              await cell('Pcs').fill('2');
+              await cell('GrWt').fill('10');
+              await cell('Touch').fill('92');
+              await cell('ItRate').fill(rate);
+              await value(page, `ItAmt Issue line ${i + 1}`, amount.toFixed(2));
+            }
+            // The desktop has no column for the unit: it goes with the row.
+            assert.equal(await page.getByLabel(/^Rate per/).count(), 0);
+            const vchNo = await saved(page);
+            const read = () =>
+              ctx.rows(
+                `SELECT btrim("RATE_TYPE") per,"ITM_RATE"::float8 rate,"ITM_AMT"::float8 amt FROM "RATE_CUT_ISU"
+                  WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+                vchNo,
+              );
+            const want = [
+              { per: 'K', rate: 6500000, amt: 59800 },
+              { per: '1', rate: 65000, amt: 59800 },
+              { per: 'P', rate: 700, amt: 1400 },
+            ];
+            assert.deepEqual(await read(), want);
+            // Opened and saved again, the row still has its unit.
+            await load(page, vchNo);
+            await box(page, 'Vch Desc').fill('AGAIN');
+            await saved(page);
+            const lines = await read();
+            assert.deepEqual(lines, want);
+            return {
+              observation: `voucher ${vchNo}: ${JSON.stringify(lines)}, the same after an edit`,
+              expected: want,
+              database: { lines },
+              downstream: { ledger: await legs(ctx, vchNo) },
+            };
+          },
+        ),
     ),
 
     C(
@@ -327,7 +350,7 @@ export function wholesaleProofCases(h) {
         ]);
         const rows = page.getByRole('table', { name: 'Issue lines' }).locator('tbody tr');
         const before = await rows.count();
-        await box(page, `OthAmt Issue line ${before}`).press('Enter');
+        await box(page, `Mrp Issue line ${before}`).press('Enter'); // column 41 (:11301)
         await focusIs(page, `TagNo Issue line ${before + 1}`);
         assert.equal(await rows.count(), before + 1);
         await box(page, 'GrWt Issue line 1').press('Control+d');
@@ -428,7 +451,6 @@ export function wholesaleProofCases(h) {
       async (ctx) => {
         const page = await open(ctx, PARTIES.local.code);
         await box(page, 'Date').fill(day);
-        await allColumns(page, 'receive');
         const cell = (name) => box(page, `${name} Receive line 1`);
         await pick(page, 'ItCode Receive line 1', ITEMS.gold.code);
         await value(page, 'ItName Receive line 1', ITEMS.gold.name);

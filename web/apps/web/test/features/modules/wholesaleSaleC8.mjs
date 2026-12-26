@@ -206,20 +206,18 @@ export const c8Cases = ({
       'c8.hidden-issue-cells',
       'T01',
       'read-only',
-      'WHS-108, 124, 126: the issue grid has no NetFine, tag cost, tag detail or source voucher cells, which have no width on the desktop (:7966-8226), also with all columns shown; ItmLot stands only on a company with ITM_WITH_LOT_STK = Y (:7988-7998)',
+      'WHS-108, 124, 126: the issue grid has no NetFine, tag cost, tag detail or source voucher cells, which have no width on the desktop (:7966-8226), on a company whose setup hides nothing; ItmLot stands only on a company with ITM_WITH_LOT_STK = Y (:7988-7998)',
       async (ctx) => {
         const { page } = await open(ctx);
-        await page.getByTestId('wholesale-sale-issue-grid-mode').first().click();
         const heads = await page
           .getByRole('table', { name: 'Issue lines' })
           .getByRole('columnheader')
           .allTextContents();
-        assert(heads.includes('Counter'), 'all columns are shown');
+        assert(heads.includes('Counter'), 'the setup hides nothing');
         const hidden =
           'NetFine,TagCost,LotNo,KrName,PrCode,TagGwt,TagNwt,McxRate,AdjWt,IsuLc,IsuYear,IsuBook,OrdNo,IsuSr,ItmLot';
         const found = hidden.split(',').filter((name) => heads.includes(name));
         assert.deepEqual(found, []);
-        await page.getByTestId('wholesale-sale-receive-grid-mode').first().click();
         const received = await page
           .getByRole('table', { name: 'Receive lines' })
           .getByRole('columnheader')
@@ -312,7 +310,7 @@ export const c8Cases = ({
             await cell(page, 'West% Issue line 2').fill('1.5');
             await cell(page, 'LbrRate Issue line 2').fill('40');
             const saved = page.waitForResponse((r) => r.url().includes('/wholesale-sales/touch'));
-            await cell(page, 'OthAmt Issue line 2').press('Enter');
+            await cell(page, 'Mrp Issue line 2').press('Enter'); // column 41 (:11301)
             assert.equal((await saved).status(), 200);
             const [touch] = await ctx.rows(
               `SELECT "AC_TOUCH"::float8 t,"AC_WEST"::float8 w,"AC_LBR_RATE"::float8 l FROM "TOUCH_MAST"

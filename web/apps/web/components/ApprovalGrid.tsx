@@ -8,7 +8,6 @@ import { APPROVAL_TAG_PATH } from '../lib/lookupHelp';
 import { useGridKeyboard } from './GridKeyboard';
 import {
   APPROVAL_COLUMNS,
-  APPROVAL_EXTRA_FIELDS,
   approvalColumns,
   approvalColumnTotal,
   approvalRowFilled,
@@ -35,7 +34,6 @@ import SubDetailGrid, {
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useCompanySettings } from '../lib/companySettings';
 import { APPROVAL_WORK_FIELDS, approvalRowSettings, workApprovalRow } from '../lib/approvalRow';
-import { ExtendedBodyCells, ExtendedHeaderCells, GridModeToggle } from './ExtendedGrid';
 
 export interface ApprovalLine {
   origSrNo: string;
@@ -290,8 +288,6 @@ export function approvalStonesFromApi(raw: Record<string, unknown>): SubDetailRo
     : [{}];
 }
 
-export type ApprovalExtendedField = [keyof ApprovalLine, string];
-
 const number = (value: string) => Number(value || 0);
 export const approvalFine = (line: ApprovalLine) => {
   if (line.fineWt.trim()) return Number(line.fineWt);
@@ -494,8 +490,6 @@ export function ApprovalGrid({
   kind,
   lines,
   setLines,
-  full,
-  setFull,
   sub,
   disabled,
   columnSetup,
@@ -531,8 +525,6 @@ export function ApprovalGrid({
   image?: ReactNode;
   lines: ApprovalLine[];
   setLines: React.Dispatch<React.SetStateAction<ApprovalLine[]>>;
-  full: boolean;
-  setFull: React.Dispatch<React.SetStateAction<boolean>>;
   sub: ReturnType<typeof useSubDetail>;
   disabled?: boolean;
 }) {
@@ -922,14 +914,6 @@ export function ApprovalGrid({
     >
       <div className="toolbar">
         <h2>{kind === 'issue' ? 'Items issued on approval' : 'Items returned'}</h2>
-        <span className="spacer" />
-        <GridModeToggle
-          full={full}
-          setFull={setFull}
-          extendedCount={APPROVAL_EXTRA_FIELDS.length}
-          skipTab
-          testId={`approval-${kind}-grid-mode`}
-        />
       </div>
       {/* U02: in the desktop layout the rows scroll in a fixed box (TR_APR_ISU MSG, 1158x235 :2124), so added rows never move the form. */}
       <div className="desk-items tall">
@@ -942,8 +926,6 @@ export function ApprovalGrid({
                   {column.title}
                 </th>
               ))}
-              <ExtendedHeaderCells full={full} fields={APPROVAL_EXTRA_FIELDS} />
-              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -973,28 +955,6 @@ export function ApprovalGrid({
                     {cell(line, row, column)}
                   </td>
                 ))}
-                <ExtendedBodyCells
-                  full={full}
-                  fields={APPROVAL_EXTRA_FIELDS}
-                  line={line}
-                  row={row}
-                  baseColumns={columns.length + (kind === 'return' ? 1 : 0)}
-                  setValue={set}
-                  readOnlyFields={
-                    kind === 'return' ? APPROVAL_EXTRA_FIELDS.map(([field]) => field) : undefined
-                  }
-                />
-                <td>
-                  <button
-                    type="button"
-                    className="danger"
-                    aria-label={`Remove line ${row + 1}`}
-                    onClick={() => remove(row)}
-                    disabled={disabled}
-                  >
-                    ×
-                  </button>
-                </td>
               </tr>
             ))}
           </tbody>
@@ -1019,16 +979,11 @@ export function ApprovalGrid({
                       )}
                 </td>
               ))}
-              {full && <td colSpan={APPROVAL_EXTRA_FIELDS.length} />}
-              <td />
             </tr>
           </tfoot>
         </table>
       </div>
       <div className="toolbar" style={{ margin: 0 }}>
-        <button type="button" className="ghost" onClick={add} disabled={disabled}>
-          + Add line
-        </button>
         {/* lblItem (:6949): the item name of the row the cursor is in. */}
         <span className="muted" data-testid={`approval-${kind}-item-name`}>
           {active?.itName ? `${active.itName} : It Name` : ''}
@@ -1059,6 +1014,7 @@ export function ApprovalGrid({
             parentLabel={`line ${sub.activeLine + 1}`}
             desktopSource="TR_APR_ISU / MSG_IDTL"
             disabled={disabled}
+            keysOnly
             testId={`approval-${kind}-stones`}
           />
         </div>

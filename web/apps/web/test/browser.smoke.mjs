@@ -154,6 +154,8 @@ try {
     requestFailures.push({ url: request.url(), error: request.failure()?.errorText });
   });
 
+  /** The columns the company's Sales setup hides; null = no setup answered, so the installer's columns stand. */
+  let saleHiddenColumns = null;
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace(/^\/api/, '');
@@ -343,6 +345,8 @@ try {
         { code: 'CUST', name: 'Repair Customer' },
         { code: 'KAR', name: 'Repair Karigar' },
       ]);
+    if (path === '/sales/entry-helps' && saleHiddenColumns)
+      return json(route, 200, { employee: null, hiddenColumns: saleHiddenColumns });
     if (path.startsWith('/sales/') && request.method() === 'GET') {
       return json(route, 200, {
         voucherNo: '00001',
@@ -822,7 +826,29 @@ try {
   // F11 is the Rojmel. It used to land on /reports/day-book, which reads AC_DATA and shows money only -
   // not the same report as the desktop's, which carries metal weights beside the money.
   await page.waitForURL('**/reports/rojmel');
+
+  // C10: the company's column setup (COL_MAST 'SALES') alone decides the columns. A shown column is a real cell of the
+  // row the keyboard walks, with exactly one control.
+  saleHiddenColumns = ['Style', 'Ght%', 'GhtWt'];
   await page.goto(`${origin}/txn/sales`, { waitUntil: 'domcontentloaded' });
+  await readyForFormKeys();
+  const bagWtLabel = 'Bag Wt line 1';
+  const bagWt = page.getByLabel(bagWtLabel, { exact: true });
+  await bagWt.waitFor();
+  const fullColumns = await page
+    .locator('[data-testid="sales-items-grid"] tr')
+    .first()
+    .locator('td')
+    .count();
+  assert.equal(await bagWt.count(), 1, 'bag wt must have exactly one control');
+  await bagWt.fill('1.25');
+  await bagWt.press('ArrowUp');
+  assert.equal(await bagWt.inputValue(), '1.25', 'value must survive keyboard navigation');
+  saleHiddenColumns = null;
+  const leave = (dialog) => dialog.accept();
+  page.on('dialog', leave);
+  await page.goto(`${origin}/txn/sales`, { waitUntil: 'domcontentloaded' });
+  page.off('dialog', leave);
   await page.getByRole('heading', { name: 'Sales Invoice' }).waitFor();
   await page.getByLabel('Configured book').selectOption('SAL');
   const gridInput = (row, column) =>
@@ -923,41 +949,21 @@ try {
   await secondRowItem.waitFor({ state: 'detached' });
   assert.equal((await page.locator('[data-grid-row="0"]').count()) > 0, true);
 
-  // Desktop parity: full grid mode promotes the per-row panel fields into real, keyboard-navigable
-  // cells, so the operator types every field inline as they do on the desktop. Exactly one control
-  // per field must exist in either mode.
+  // The installer's setup hides BagWt; the grid of the company that shows it (above) has more cells.
   const compactColumns = await page
     .locator('[data-testid="sales-items-grid"] tr')
     .first()
     .locator('td')
     .count();
-  const bagWtLabel = 'Bag Wt row 1';
   assert.equal(
-    await page.getByLabel(bagWtLabel).count(),
+    await page.getByLabel(bagWtLabel, { exact: true }).count(),
     0,
-    'bag wt must not be a cell in compact mode',
+    'bag wt must not be a cell while the column setup hides it',
   );
-  await page.getByTestId('sales-grid-mode').click();
-  const fullColumns = await page
-    .locator('[data-testid="sales-items-grid"] tr')
-    .first()
-    .locator('td')
-    .count();
   assert.equal(
     fullColumns > compactColumns,
     true,
-    `full grid must add columns (${compactColumns} -> ${fullColumns})`,
-  );
-  const bagWt = page.getByLabel(bagWtLabel);
-  assert.equal(await bagWt.count(), 1, 'bag wt must have exactly one control in full mode');
-  await bagWt.fill('1.25');
-  await bagWt.press('ArrowUp');
-  assert.equal(await bagWt.inputValue(), '1.25', 'value must survive keyboard navigation');
-  await page.getByTestId('sales-grid-mode').click();
-  assert.equal(
-    await page.locator('[data-testid="sales-items-grid"] tr').first().locator('td').count(),
-    compactColumns,
-    'compact mode must restore the original column count',
+    `a shown column must add a cell (${compactColumns} -> ${fullColumns})`,
   );
 
   // A pending append retry must not steal a deliberate move to another cell in the same grid.
@@ -1041,9 +1047,10 @@ try {
     'Tag opening karigarCost row 1',
     'Tag opening mrp row 1',
     'Tag opening karigarName row 1',
-    'Remove tag row 1',
   ])
     await page.getByLabel(label).waitFor();
+  // The desktop row has no button: Ctrl+D below removes it (C10).
+  assert.equal(await page.getByLabel('Remove tag row 1').count(), 0);
   await page.getByLabel('Tag opening pcs row 1').focus();
   await page.keyboard.press('Enter');
   assert.equal(

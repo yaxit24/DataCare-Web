@@ -95,8 +95,8 @@ export function grossFromHuIds(r: PurchaseTagExtras): string | null {
   return String(round(n(r.huidWt) + n(r.huid2Wt) + n(r.huid3Wt) + n(r.huid4Wt), 3));
 }
 
-type Key = 'huidWt' | 'huid2' | 'huid2Wt' | 'huid3' | 'huid3Wt' | 'huid4' | 'huid4Wt';
-const BOXES: ReadonlyArray<readonly [Key, string]> = [
+export type HuIdKey = 'huidWt' | 'huid2' | 'huid2Wt' | 'huid3' | 'huid3Wt' | 'huid4' | 'huid4Wt';
+const BOXES: ReadonlyArray<readonly [HuIdKey, string]> = [
   ['huidWt', 'HuWt'],
   ['huid2', 'HuId2'],
   ['huid2Wt', 'HuId2 weight'],
@@ -109,15 +109,17 @@ const BOXES: ReadonlyArray<readonly [Key, string]> = [
 /**
  * The boxes under the tag grid for the row the cursor was last on (TR_PURC.cs:13837-13842). Enter on a filled HuId of the
  * grid comes here (:10330-10335); a filled box goes to the next one and an empty box goes back to the row's Pcs
- * (:15867-16042).
+ * (:15867-16042). Tag Opening has the same boxes (TR_TAG_OPBL.cs:3599-3670, :8773-8779, :12358-12541).
  */
 export function PurchaseTagHuIds({
   row,
   onChange,
   onDone,
+  testId = 'purchase-tag-huids',
 }: {
-  row: PurchaseTagRow;
-  onChange: (cells: Partial<PurchaseTagExtras>) => void;
+  row: Record<HuIdKey, string>;
+  onChange: (cells: Partial<Record<HuIdKey, string>>) => void;
+  testId?: string;
   /** Back to the row's Pcs. */
   onDone: () => void;
 }) {
@@ -139,7 +141,7 @@ export function PurchaseTagHuIds({
     boxes[i + 1]?.select();
   }
   return (
-    <div className="toolbar" data-testid="purchase-tag-huids" style={{ margin: 0 }}>
+    <div className="toolbar" data-testid={testId} style={{ margin: 0 }}>
       {BOXES.map(([key, label], i) => {
         const isWeight = key.endsWith('Wt');
         return (

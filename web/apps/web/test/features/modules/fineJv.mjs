@@ -482,8 +482,6 @@ export const fineJv = {
         const { page } = await ctx.session();
         const vchNo = await create(page, twoRows({ fine: '5.5', toDesc: 'TO BE DELETED' }));
         assert.equal((await remarkRows(ctx, vchNo)).length, 1);
-        // The save prints at once (TR_CONTRA.cs:2897-2903); its preview is drawn above the list and moves the list's button.
-        await page.locator('iframe[title="Fine Jv voucher print"]').waitFor();
         await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
         const row = recentRow(page, vchNo);
         await Promise.all([
@@ -842,8 +840,6 @@ export const fineJv = {
         const vchNo = await create(page, twoRows({ fine: '7.125', toDesc: 'BILL LINE NOTE' }), {
           metal: 'G',
         });
-        // The save prints at once (TR_CONTRA.cs:2897-2903); its preview is drawn above the list and moves the list's button.
-        await page.locator('iframe[title="Fine Jv voucher print"]').waitFor();
         await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
         const row = recentRow(page, vchNo);
         const [printed] = await Promise.all([

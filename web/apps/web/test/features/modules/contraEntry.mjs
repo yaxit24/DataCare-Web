@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -32,6 +33,7 @@ import { formCases } from './contraEntryForm.mjs';
 import { zoomCases } from './contraEntryZoom.mjs';
 import { CONTRA_ENTRY_INPUTS } from './contraEntryInputs.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { printFromMenu, printMenu } from './printMenu.mjs';
 
 /**
  * Feature: Transaction → Contra Entry (desktop TR_CONTRA, web /txn/contra).
@@ -470,9 +472,12 @@ export const contraEntry = {
           .inputValue();
         assert.equal(await page.getByLabel(/^Dr\/Cr row /).count(), 1);
         const sides = [await page.getByLabel('Dr/Cr row 1', { exact: true }).inputValue()];
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        // A row whose amount is zero keeps the cursor (TR_CONTRA.cs:2033-2043), so each has one before Enter.
+        await page.getByLabel('Amount row 1', { exact: true }).fill('100');
+        await newRow(page);
         sides.push(await page.getByLabel('Dr/Cr row 2', { exact: true }).inputValue());
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await page.getByLabel('Amount row 2', { exact: true }).fill('60');
+        await newRow(page);
         sides.push(await page.getByLabel('Dr/Cr row 3', { exact: true }).inputValue());
         assert.equal(book, BOOK);
         assert.deepEqual(sides, ['DR', 'CR', 'CR']);
@@ -487,8 +492,14 @@ export const contraEntry = {
           /^[A-Z][a-z]+day$/,
         );
         assert.equal(await page.getByLabel('Employee', { exact: true }).count(), 1);
-        assert.equal((await page.locator('[aria-label="Total CrAmt"]').innerText()).trim(), '0.00');
-        assert.equal((await page.locator('[aria-label="Total DrAmt"]').innerText()).trim(), '0.00');
+        assert.equal(
+          (await page.locator('[aria-label="Total CrAmt"]').innerText()).trim(),
+          '60.00',
+        );
+        assert.equal(
+          (await page.locator('[aria-label="Total DrAmt"]').innerText()).trim(),
+          '100.00',
+        );
         return {
           observation: `book ${book}, rows ${sides.join('/')}`,
           expected: 'CON, DR/CR, and a new row opposite row 1',
@@ -971,8 +982,11 @@ export const contraEntry = {
       async (ctx) => {
         const { page } = await ctx.session();
         await openContra(page);
-        for (let i = 0; i < 2; i++)
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        // A zero amount keeps the cursor in its cell (TR_CONTRA.cs:2033-2043).
+        for (const n of [1, 2]) {
+          await page.getByLabel(`Amount row ${n}`, { exact: true }).fill('10');
+          await newRow(page);
+        }
         for (const row of [2, 3])
           assert.equal(
             await page.getByLabel(`Dr/Cr row ${row}`, { exact: true }).isEditable(),
@@ -1214,7 +1228,7 @@ export const contraEntry = {
         const { page } = await ctx.session();
         await openContra(page);
         await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 50 });
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         const credit = page.getByLabel('Amount row 2', { exact: true });
         await credit.fill('0');
         await credit.press('Enter');
@@ -1311,14 +1325,21 @@ export const contraEntry = {
       'print.after-save',
       'T16',
       'output',
-      'TR_CONTRA.cs:2902: a saved voucher is printed at once; :3002 without the print right the message is "You Have No Print Rights....."',
+      'U350, TR_CONTRA.cs:2902, :3005: after a save the Print Menu opens for the saved voucher; :3002 without the print right the message is "You Have No Print Rights....."',
       async (ctx) => {
         const { page } = await ctx.session();
-        const savedNo = await enter(page, [
-          { crdr: 'DR', account: 'BANK', amount: 818 },
-          { crdr: 'CR', account: 'CASH', amount: 818 },
-        ]);
+        const savedNo = await enter(
+          page,
+          [
+            { crdr: 'DR', account: 'BANK', amount: 818 },
+            { crdr: 'CR', account: 'CASH', amount: 818 },
+          ],
+          { keepMenu: true },
+        );
         const frame = page.locator('iframe[title="Contra voucher print"]');
+        await printMenu(page).waitFor();
+        assert.equal(await frame.count(), 0, 'nothing prints before the menu');
+        await printFromMenu(page);
         await frame.waitFor();
         const printed = await frame.getAttribute('srcdoc');
         assert.ok(printed.includes('818'), printed.slice(0, 200));
@@ -1329,8 +1350,8 @@ export const contraEntry = {
         await viewer.page.getByRole('button', { name: 'Print', exact: true }).click();
         await viewer.page.getByText('You Have No Print Rights.....', { exact: true }).waitFor();
         return {
-          observation: `preview of voucher ${savedNo} (${printed.length} bytes) shown after save; viewer got the desktop refusal`,
-          expected: 'print after save and the right message',
+          observation: `Print Menu after the save of ${savedNo}, its Print showed ${printed.length} bytes; viewer got the desktop refusal`,
+          expected: 'Print Menu after save and the right message',
           output: Buffer.from(printed),
         };
       },

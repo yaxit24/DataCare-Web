@@ -1,3 +1,5 @@
+import { closePrintMenu } from './printMenu.mjs';
+import { newRow, purchaseCell } from './gridRows.mjs';
 import { nextTagNumber } from '../tagNumbers.mjs';
 import assert from 'node:assert/strict';
 import { tagPurchaseLine } from './purchaseLineTag.mjs';
@@ -34,6 +36,7 @@ async function openOpeningScreen(page, book = 'TOP') {
 }
 async function pickCode(page, label, code) {
   const input = page.getByLabel(label, { exact: true });
+  await input.fill(''); // a new tag row brings the item of the row above
   await input.fill(code);
   await input.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
   await input.press('Enter');
@@ -44,7 +47,7 @@ export async function openTags(page, tags) {
   for (const [i, t] of tags.entries()) {
     const row = i + 1;
     if (row > 1) {
-      await page.getByRole('button', { name: '+ Add tag', exact: true }).click();
+      await newRow(page);
       await page.getByLabel(`Tag no row ${row}`, { exact: true }).waitFor();
     }
     if (t.tag) await nextTagNumber(page, row, t.tag);
@@ -355,21 +358,18 @@ export async function hallmarkPurchase(ctx, page, lines, { party = PARTIES.local
     await supplier.fill(party);
     await supplier.locator('xpath=..').getByText(party, { exact: true }).first().waitFor();
     await supplier.press('Enter');
-    const grid = page.getByTestId('purchase-line-grid').first();
     for (const [i, line] of lines.entries()) {
-      if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
-      const row = grid.locator('tbody tr').nth(i);
-      const cell = (n) => row.locator(`td:nth-child(${n}) input`).first();
-      await cell(1).fill(line.item ?? ITEMS.gold.code);
-      await cell(1).press('Escape');
+      if (i) await newRow(page);
+      const cell = (field) => purchaseCell(page, i, field);
+      await cell('itCode').fill(line.item ?? ITEMS.gold.code);
+      await cell('itCode').press('Escape');
       // Gross first: Oth Wt and Gross derive Net (TR_PURC.cs:7245); a typed Net then stands.
       for (const [n, value] of [
-        // B260: column 2 is WthStk.
-        [3, line.pcs],
-        [4, line.gross],
-        [6, line.net],
-        [7, line.touch],
-        [9, line.rate],
+        ['pcs', line.pcs],
+        ['grossWt', line.gross],
+        ['netWt', line.net],
+        ['touch', line.touch],
+        ['rate', line.rate],
       ])
         if (value !== undefined) await cell(n).fill(value);
     }
@@ -381,6 +381,7 @@ export async function hallmarkPurchase(ctx, page, lines, { party = PARTIES.local
       page.getByRole('button', { name: 'Save', exact: true }).click(),
     ]);
     assert.equal(response.status(), 201, await response.text());
+    await closePrintMenu(page);
     return { vchNo: pad((await response.json()).vchNo), tags };
   });
 }
