@@ -26,6 +26,8 @@ export function contraLedger(
   vchType: string,
   rows: ContraLedgerRow[],
   vchDate: Date,
+  /** A.HD_VCH_NO and A.MAIN_USER of the voucher (Ac_Ledr.cs:842-844; B293). */
+  identity: { hiddenVoucherNo?: string; mainUser?: string } = {},
 ): LedgerLine[] {
   return rows.map((row) => ({
     ...key,
@@ -38,5 +40,7 @@ export function contraLedger(
     CR_AMT: row.CR_AMT,
     IT_TYPE: 'A',
     IT_DESC: row.IT_DESC ?? '',
+    ...(identity.hiddenVoucherNo ? { HD_VCH_NO: identity.hiddenVoucherNo } : {}),
+    ...(identity.mainUser ? { MAIN_USER: identity.mainUser } : {}),
   }));
 }

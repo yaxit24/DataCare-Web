@@ -224,7 +224,7 @@ describe('assertWholesaleItemCodes', () => {
       WHOLESALE_MESSAGES.itemCode(1),
     );
   });
-  it('prints WhSalesBill: party, tag, the Sales band and the opening/closing balances', async () => {
+  it('prints WhSalesBill: party, the item without its tag, the Sales band and the opening/closing balances', async () => {
     const created = await post(sale({ pay: { cash: 50000, kasar: 40 } }));
     expect(created.statusCode, created.body).toBe(201);
     const vchNo = String(created.json().vchNo).padStart(5, '0');
@@ -235,8 +235,10 @@ describe('assertWholesaleItemCodes', () => {
     });
     expect(printed.statusCode, printed.body).toBe(200);
     const html = printed.body;
-    for (const expected of ['Wholesale Customer', 'CHK00001', '59,540.00', '50,000.00', '9,500.00'])
+    for (const expected of ['Wholesale Customer', '59,540.00', '50,000.00', '9,500.00'])
       expect(html).toContain(expected);
+    // The item cell is @ItDesc alone (WhSalesBill.spec.json; U327).
+    expect(html).not.toContain('CHK00001');
     // The party owes 9,500 after the voucher and nothing before it in this fresh company.
     expect(html).toMatch(/Oppning Bal :<\/td><td class="r">0\.00<\/td><td>Dr/);
     expect(html).toMatch(/Closing Bal :<\/td><td class="r">9,500\.00<\/td><td>Dr/);
@@ -387,9 +389,9 @@ describe('assertWholesaleItemCodes', () => {
     });
     expect(bill.headers['x-print-template']).toBe('wh-sales-bill; file=WhSalesBill');
     const html = bill.body;
-    const original = html.indexOf('<td>ORIGINAL</td>');
+    const original = html.indexOf('>ORIGINAL</span>');
     expect(original).toBeGreaterThan(0);
-    expect(html.indexOf('<td>DUPLICATE</td>')).toBeGreaterThan(original);
+    expect(html.indexOf('>DUPLICATE</span>')).toBeGreaterThan(original);
     expect(html.match(/<div class="page">/g)?.length).toBe(2);
     const refused = await app.inject({
       method: 'GET',

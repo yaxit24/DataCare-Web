@@ -116,7 +116,7 @@ Packages OW1 to OW3 need the owner's answer before anything is built.
 | W12 | Masters and utilities | 14 | 1 / 9 / 4 | BKS-009; MAD-028; CMP-005, 019; DIM-007; DRF-042, 044, 007; MGR-007; POP-023; USR-026; YCR-005; BTR-010, 011 |
 | OW1 | Owner: extra boxes and buttons | 2 | 0 / 0 / 2 | RGS-014; POP-007 |
 | C7 | Decided: no UPI box on Purchase and Sales Return, as on the desktop (done) | 2 | 2 / 0 / 0 | PUR-171; SRT-147 |
-| OW2 | Owner: print and edit rights | 6 | 0 / 6 / 0 | RHU-030; RLD-066; ROR-028; RPU-011; TPR-030; RTG-044 |
+| OW2 | Decided 23 and 26 Dec: the five prints keep the Print right, the Tag Print save asks none, as on the desktop (done) | 6 | 0 / 6 / 0 | RHU-030; RLD-066; ROR-028; RPU-011; TPR-030; RTG-044 |
 | OW3 | Owner: codes of the program accounts | 4 | 2 / 2 / 0 | DIM-017, 018; SAL-423; WHS-028 |
 
 ## Questions for the owner
@@ -124,7 +124,6 @@ Packages OW1 to OW3 need the owner's answer before anything is built.
 - **OW1:** the GST grids and Csv buttons that Lite hides, and the Party Opening
   code that can be typed again after a load are web additions. Decision D17 covers Card and UPI on Cash and Bank vouchers only.
   Keep them?
-- **OW2:** the desktop asks no right for these prints and for the Tag Print save; the web does. Keep the right?
 - **OW3:** should companies made on the web use the desktop's account codes (cash party 00045 and the accounts 00001 to 00100)?
 - **W2:** an opening carried from the year before can be changed on the desktop (POP-043, IOP-032). The web refused it;
   since C9 it is changed and deleted there too.

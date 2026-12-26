@@ -79,6 +79,12 @@ export const filledCount = (column, type) =>
         : `${quote(column)} IS NOT NULL`,
   );
 
+/** Rows where a one-letter setting holds `letter`. */
+export function letterCount(column, letter) {
+  if (!/^[A-Z]$/.test(letter)) throw new InventoryError('statement-not-read-only');
+  return countWhen(`${quote(column)} = '${letter}'`);
+}
+
 /** One scan of a table for up to a few hundred counters, returned as c0, c1 ... */
 export const profileSql = (table, expressions) =>
   `SELECT ${expressions.map((e, i) => `${e} AS c${i}`).join(', ')} FROM ${from(table)}`;

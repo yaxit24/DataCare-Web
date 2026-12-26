@@ -15,6 +15,7 @@ import { rollbackMatrix } from '../faults.mjs';
 import { TENANT, seedApprovalTag } from './approvalHelpers.mjs';
 import { isoOfBox } from './dateBox.mjs';
 import { zoomCases } from './orderCancelZoom.mjs';
+import { desktopBookCases } from './orderCancelDesktopBook.mjs';
 
 /**
  * Feature: Other → Order Cancel (desktop TR_SL_ORD_ADJ, opened with CurBookHelp('ORDER CANCEL'), MDI_FORM.cs:8628-8639;
@@ -2484,5 +2485,17 @@ export const orderCancel = {
       },
     ),
     ...zoomCases({ C, createOrder, create, label, BOOK, CUSTOMER }),
+    ...desktopBookCases({
+      C,
+      createOrder,
+      create,
+      label,
+      adjRows,
+      ledger,
+      dayBook,
+      BOOK,
+      CUSTOMER,
+      TENANT,
+    }),
   ],
 };

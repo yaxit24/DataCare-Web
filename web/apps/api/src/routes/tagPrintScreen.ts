@@ -21,8 +21,8 @@ import {
 const FORM = 'Inventory/Tag Print';
 
 /**
- * Tag Print (UT_TAG_PRINT). The reads need the view right, Print and the label sheet the print right (BtnPrint_Click
- * :5124-5128), Hm Id Update and the default label file the edit right.
+ * Tag Print (UT_TAG_PRINT). The reads and Hm Id Update need the view right, Print and the label sheet the print right
+ * (BtnPrint_Click :5124-5128), the default label file the edit right.
  */
 export function registerTagPrintScreenRoutes(
   app: FastifyInstance,
@@ -104,7 +104,8 @@ export function registerTagPrintScreenRoutes(
     }));
   });
   app.post('/stock/tag-print-screen/hm-update', auth as any, async (req, reply) => {
-    if (!guard(req, reply, 'update')) return;
+    // BtnSave_Click asks no right beyond the screen's own (UT_TAG_PRINT.cs:5051-5074; TPR-030).
+    if (!guard(req, reply, 'create')) return;
     const rows = Array.isArray(body(req).rows) ? body(req).rows : [];
     return run(reply, 200, () => tagPrintHmUpdate(prisma, scope(req), rows));
   });

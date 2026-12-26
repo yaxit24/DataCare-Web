@@ -272,6 +272,11 @@ export function partyOpeningRefreshSuite(tenant: string) {
       expect(v?.reason).toContain('carried opening');
     });
 
+    it('B295: an opening of nothing with DATA_TRFR Y, as the party master writes it, needs no legs', async () => {
+      await seedOp('P3', { OP_AMT: 0, OP_SIGN: 'D', DATA_TRFR: 'Y', MAIN_USER: 'seed' });
+      expect((await unit('P3/A'))?.status).toBe('match');
+    });
+
     it('a year without an opening date leaves every party unverified', async () => {
       await save('P1', { amount: 100, sign: 'C' });
       await exec(`UPDATE "YEAR_MAST" SET "OP_DATE"=NULL WHERE tenant_id=$1`);

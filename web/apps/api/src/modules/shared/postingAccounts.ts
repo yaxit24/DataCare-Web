@@ -134,6 +134,30 @@ export async function resolveBookSlotAccountTx(
   return accounts[0] as string;
 }
 
+/**
+ * One of the accounts the desktop names itself (cash 00001, kasar 00042), for a book without any BOOK_DETL row: the
+ * desktop's own ORDER CANCEL book (081) has none, because Order_Adj_Ledr never reads one (Ac_Ledr.cs:928-937; B289).
+ * Blank when the book has slots, or the company has no such account: the caller then refuses as for any missing slot.
+ */
+export async function slotlessBookAccountTx(
+  tx: any,
+  scope: VoucherScope,
+  account: string,
+): Promise<string> {
+  const rows: unknown[] = await tx.$queryRawUnsafe(
+    `SELECT 1 FROM "AC_MAST" a WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."AC_CODE"::text=$5
+        AND NOT EXISTS (SELECT 1 FROM "BOOK_DETL" b
+              WHERE b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."LC_CODE"=$3 AND b."CO_BOOK"=$4)
+      LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coBook,
+    account,
+  );
+  return rows.length ? account : '';
+}
+
 export interface BookSlotRow {
   srNo: number;
   accountCode: string;

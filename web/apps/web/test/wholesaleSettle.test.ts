@@ -57,6 +57,32 @@ describe('WHS-228, 232, 233: the rate-cut boxes of a reopened voucher always agr
   it('typing the old figure back leaves the rate as it was', () => {
     expect(cut(type(opened(), 'settleDrAmt', '1000', '100000'))).toEqual([100000, 16, 6250]);
   });
+  it.each([
+    ['settleCrFine', 'settleDrAmt'],
+    ['settleDrFine', 'settleCrAmt'],
+  ] as const)('%s: the amount follows a changed fine after Enter on the rate', (fine, amount) => {
+    // Every box that nobody entered is emptied and worked out again (:15963-15980, :16017-16036).
+    const amt = (state: VoucherState) =>
+      previewVoucher(state, settings).settlement[amount === 'settleDrAmt' ? 'drAmt' : 'crAmt'];
+    const blank = voucherFromSaved({ voucherNo: '00001' });
+    let state = type(type(blank, fine, '2'), 'fineRate', '6200');
+    expect(amt(state)).toBe(12400);
+    // Enter on the rate writes "6200.00".
+    state = type(state, 'fineRate', '6200.00');
+    expect(amt(state)).toBe(12400);
+    expect(amt(type(state, fine, '4'))).toBe(24800);
+    // The same with Convrt Rate and its %.
+    state = type(type(type(blank, fine, '2'), 'convPct', '100'), 'convRate', '6200');
+    expect(amt(state)).toBe(12400);
+    expect(amt(type(state, fine, '4'))).toBe(24800);
+    expect(amt(type(state, 'convRate', '6300'))).toBe(12600);
+  });
+  it('Enter on a rate worked out from both figures leaves them', () => {
+    const blank = voucherFromSaved({ voucherNo: '00001' });
+    const state = type(type(blank, 'settleDrAmt', '10000'), 'settleCrFine', '3.1');
+    expect(cut(state)).toEqual([10000, 3.1, 3225.806]);
+    expect(cut(type(state, 'fineRate', '3225.81'))).toEqual([10000, 3.1, 3225.81]);
+  });
   it('a changed fine does the same (:15886-15915)', () => {
     expect(cut(type(opened(), 'settleCrFine', '20'))).toEqual([100000, 20, 5000]);
   });

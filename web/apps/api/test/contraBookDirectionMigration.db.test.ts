@@ -162,7 +162,11 @@ const dml = statements.filter((s) => /^(UPDATE|INSERT)/.test(s));
       { co: '01', book: 'CON', inout: 'O' },
       { co: '02', book: 'CON', inout: 'O' },
     ]);
-    expect(await legsOf('01')).toEqual(outward);
+    // The migration, already run, wrote 00000 and no user; a save writes the voucher's own since B293, and Data Refresh
+    // puts them right on these legs.
+    expect(await legsOf('01')).toEqual(
+      outward.map((leg: any) => ({ ...leg, HD_VCH_NO: '00000', MAIN_USER: '' })),
+    );
     expect(
       await query(
         `SELECT "AC_CODE" ac,sum("DR_AMT")::float dr,sum("CR_AMT")::float cr FROM "AC_DATA"

@@ -263,6 +263,18 @@ d('Data Refresh Account check-and-repair (Contra, Fine Jv)', () => {
     await runtime.$disconnect();
   });
 
+  it('B293: the Contra legs carry the hidden number and the user of the voucher (Ac_Ledr.cs:842-844)', async () => {
+    const rows: any[] = await withTenant(owner, T, (tx: any) =>
+      tx.$queryRawUnsafe(
+        `SELECT DISTINCT a."HD_VCH_NO"=c."HD_VCH_NO" AS hd, coalesce(a."MAIN_USER",'')=coalesce(c."MAIN_USER",'') AS mu
+           FROM "AC_DATA" a JOIN "CONTRA_DATA" c USING (tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO")
+          WHERE tenant_id=$1 AND a."CO_BOOK"='CON'`,
+        T,
+      ),
+    );
+    expect(rows).toEqual([{ hd: true, mu: true }]);
+  });
+
   it('save-then-check: every contra and fine-jv voucher saved by the writer previews clean', async () => {
     for (const [op, list] of [
       [CONTRA, fixtures.contra],
