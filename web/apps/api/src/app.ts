@@ -99,6 +99,8 @@ import {
   NotFoundError,
   type MasterScope,
 } from './modules/masters/master.service.js';
+import { DOCUMENT_CSP, isHtmlDocument } from './modules/shared/documentPolicy.js';
+import { logRefusal } from './modules/shared/databaseFault.js';
 import { registerTxnRoutes } from './routes/txn.js';
 import { registerIdempotency } from './modules/shared/idempotency.js';
 import { logAudit, listAudit } from './modules/ops/audit.js';
@@ -228,7 +230,10 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
 
   app.addHook('onSend', async (_req: FastifyRequest, reply: FastifyReply, payload: unknown) => {
     reply.header('X-Content-Type-Options', 'nosniff');
-    reply.header('X-Frame-Options', 'DENY');
+    const document = isHtmlDocument(reply.getHeader('content-type'));
+    reply.header('X-Frame-Options', document ? 'SAMEORIGIN' : 'DENY');
+    if (document && !reply.hasHeader('content-security-policy'))
+      reply.header('Content-Security-Policy', DOCUMENT_CSP);
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('X-XSS-Protection', '0');
     return payload;
@@ -700,9 +705,11 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   });
 
   app.get('/health', async () => healthPayload(Date.now(), startedAt));
-  app.get('/ready', async (_req: FastifyRequest, reply: FastifyReply) => {
+  // Public, so it says only yes or no; the parts are in the log and in the administrators' /ops/invariants.
+  app.get('/ready', async (req: FastifyRequest, reply: FastifyReply) => {
     const result = await readiness(prisma, 'readiness', opts.rendererProbe);
-    return reply.code(result.ready ? 200 : 503).send(result);
+    if (!result.ready) req.log.error({ readiness: result }, 'not ready');
+    return reply.code(result.ready ? 200 : 503).send({ ready: result.ready });
   });
   app.get('/ops/metrics', { preHandler: requireAuth }, async (_req, reply) => {
     await collectDatabaseMetrics(prisma, metrics);
@@ -713,7 +720,8 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
   app.get('/ops/invariants', { preHandler: requireAuth }, async (_req, reply) => {
     try {
       const result = await operationalInvariants(prisma);
-      return reply.code(result.healthy ? 200 : 503).send(result);
+      const parts = await readiness(prisma, 'readiness', opts.rendererProbe);
+      return reply.code(result.healthy ? 200 : 503).send({ ...result, readiness: parts });
     } catch {
       return reply.code(503).send({ healthy: false, error: 'invariant-check-failed' });
     }
@@ -795,9 +803,12 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     if (!token) return reply.code(401).send({ error: 'invalid-refresh' });
     try {
       const claims = await verifyRefreshToken(token, secret);
-      const refreshed = await refreshSessionContext(prisma, claims, {
-        issueTokens: issueContextTokens,
-      });
+      const refreshed = await refreshSessionContext(
+        prisma,
+        claims,
+        { issueTokens: issueContextTokens },
+        req.headers['x-refresh-attempt'],
+      );
       reply
         .setCookie('access', refreshed.accessToken, accessCookie)
         .setCookie('refresh', refreshed.refreshToken, refreshCookie);
@@ -1129,6 +1140,14 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     },
   );
 
+  /** The screen's own words in `detail`; what the database said, if it was the database, stays in the log. */
+  const refusedMasterWrite = (req: FastifyRequest, reply: FastifyReply, error: DataError) => {
+    if (error.cause) logRefusal(req, error.cause, 'the database refused a master entry');
+    return reply
+      .code(400)
+      .send({ error: 'invalid-data', message: error.detail, detail: error.detail });
+  };
+
   app.post(
     '/masters/:name',
     { preHandler: requireAuth },
@@ -1157,8 +1176,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
           return reply.code(409).send({ error: 'duplicate-key', message: e.message });
         if (e instanceof ReferencedError)
           return reply.code(409).send({ error: 'referenced', ref: e.ref });
-        if (e instanceof DataError)
-          return reply.code(400).send({ error: 'invalid-data', detail: e.detail });
+        if (e instanceof DataError) return refusedMasterWrite(req, reply, e);
         throw e;
       }
     },
@@ -1190,8 +1208,7 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         if (e instanceof NotFoundError) return reply.code(404).send({ error: 'not-found' });
         if (e instanceof DuplicateKeyError)
           return reply.code(409).send({ error: 'duplicate-key', message: e.message });
-        if (e instanceof DataError)
-          return reply.code(400).send({ error: 'invalid-data', detail: e.detail });
+        if (e instanceof DataError) return refusedMasterWrite(req, reply, e);
         throw e;
       }
     },
@@ -1234,7 +1251,15 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         unknown
       >[];
       if (!Array.isArray(rows)) return reply.code(400).send({ error: 'rows-array-required' });
-      return importMaster(prisma, masterScope(req), cfg, rows, { user: sess(req).sub });
+      return importMaster(prisma, masterScope(req), cfg, rows, {
+        user: sess(req).sub,
+        onRefused: (row, error) =>
+          logRefusal(
+            req,
+            (error as Error).cause ?? error,
+            `the database refused row ${row} of a master import`,
+          ),
+      });
     },
   );
 

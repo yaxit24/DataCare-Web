@@ -1,4 +1,5 @@
 import { toIsoDate } from '@datacare/core';
+import { AUTO_PRINT_TAG } from '../shared/documentPolicy.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { esc } from '../documents/docChrome.js';
 import {
@@ -110,5 +111,5 @@ export function chequeVoucherHtml(slips: ChequeSlip[], autoPrint = false): strin
   return `<!doctype html><html><head><meta charset="utf-8"><title>Cheque Print</title><style>${STYLE}</style></head><body>
     <div class="noprint" style="margin-bottom:8px"><button onclick="window.print()">Print</button></div>
     ${cheques || '<p>No cheque to print: every row of this voucher has a zero amount.</p>'}
-    ${autoPrint ? '<script>window.addEventListener("load",function(){setTimeout(function(){window.print();},50);});</script>' : ''}</body></html>`;
+    ${autoPrint ? AUTO_PRINT_TAG : ''}</body></html>`;
 }

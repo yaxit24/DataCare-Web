@@ -242,4 +242,42 @@ export const companyGenericMasterCases = [
       }
     },
   ),
+  {
+    ...C(
+      'generic-masters.refused-value-in-plain-words',
+      'T09',
+      'Web rule: a value the database does not take is refused with what to correct, and the entry stays on the screen',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const { meta } = await openMaster(page, 'gold-rate');
+        await page.getByRole('button', { name: '+ New', exact: true }).click();
+        const code = 'QK-LONGER-THAN-THE-COLUMN-HOLDS-'.repeat(8);
+        for (const col of new Set([...meta.keyColumns, ...meta.requiredColumns])) {
+          const field = meta.formFields.find((f) => f.col === col);
+          if (field && !SCOPE.has(col)) await fill(page, field, code);
+        }
+        const [response] = await Promise.all([
+          page.waitForResponse((r) => isMaster(r, 'POST', 'gold-rate')),
+          page.locator('form.panel').getByRole('button', { name: 'Save', exact: true }).click(),
+        ]);
+        const answer = await response.json();
+        assert.equal(response.status(), 400, JSON.stringify(answer));
+        assert.match(answer.detail, /^A value is too long for its field.* Nothing was saved\.$/);
+        assert.equal(answer.message, answer.detail);
+        await page.getByText(answer.detail, { exact: true }).waitFor();
+        assert.equal(await page.locator('form.panel').isVisible(), true);
+        const [{ n }] = await ctx.rows(
+          `SELECT count(*)::int n FROM "DG_GOLD_MAST" WHERE tenant_id=$1 AND "COUNTRY_CODE" LIKE 'QK%'`,
+        );
+        assert.equal(n, 0);
+        return {
+          observation: `the screen says "${answer.detail}" and keeps the entry`,
+          expected: { status: 400, saved: 0 },
+          database: { saved: n },
+        };
+      },
+    ),
+    kind: 'refusal',
+    requiredEvidence: ['browser', 'expected', 'database'],
+  },
 ];

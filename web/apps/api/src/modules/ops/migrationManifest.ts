@@ -388,4 +388,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261222180000_cash_bank_menu_rights',
     checksum: '002b181139a85616516cdfbd1158230b91557a8fd0d80a79f029850e5f459335',
   },
+  {
+    // A lost answer of a token refresh: the page that asked may ask once more within a minute (sessionContextRefresh.ts).
+    name: '20261226120000_refresh_retry',
+    checksum: '71eb0a3603c0854cb80d494984b60c33e0df7469be71de404e3fc63229550301',
+  },
 ];

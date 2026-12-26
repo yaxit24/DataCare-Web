@@ -19,19 +19,19 @@ shared screen components are described in [modules.md](modules.md); coding rules
 
 ## 2. Technology stack
 
-| Concern | Version in the repository | Support status (1 October 2026) |
-|---|---|---|
-| Package manager, monorepo | pnpm 9.15.4, Turbo 2.10.0 (`web/package.json`) | Current |
-| Node.js | `engines: >=20`; CI and `web/Dockerfile.web` use Node 20 | **Node 20 reached end of life on 30 April 2026.** Node 24 is LTS until April 2028 (G72, N86) |
-| Web | Next.js 15.1.6, React 19.0.0 (`web/apps/web/package.json:16-18`) | **Inside the range of the December 2025 React Server Components advisory** (CVE-2025-55182 / CVE-2025-66478; fixed in Next.js 15.1.9 and React 19.0.1). 2026 security releases patch only Next.js 15.5 and 16 (G72, N86) |
-| API | Fastify 5.8.5, `@fastify/cookie` 11.0.2, `@fastify/rate-limit` 10.3.0 | Current |
-| Database access | Prisma 6.19.3 (`web/packages/db/package.json`) | Security fixes until 19 November 2026; N86 moves to Prisma 7 before then (D26, accepted) |
-| Database | PostgreSQL 16 (`postgres:16-alpine`) | Supported; 18 is current |
-| Language | TypeScript 5.9.3 (web app 5.7.2) | Current |
-| Calculations | decimal.js 10.6.0 | Current |
-| Auth and crypto | jose 5.10.0 (HS256 JWT), `@node-rs/argon2` 2.0.2 | Current |
-| Tests | Vitest 2.1.9 (web 2.1.8), Playwright 1.61.1 | Current |
-| PDF rendering | Playwright Chromium inside the API image (`mcr.microsoft.com/playwright:v1.61.1-noble`) | Current |
+| Concern                   | Version in the repository                                                               | Support status (1 October 2026)                                                                                                                                                                                          |
+| ------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Package manager, monorepo | pnpm 9.15.4, Turbo 2.10.0 (`web/package.json`)                                          | Current                                                                                                                                                                                                                  |
+| Node.js                   | `engines: >=20`; CI and `web/Dockerfile.web` use Node 20                                | **Node 20 reached end of life on 30 April 2026.** Node 24 is LTS until April 2028 (G72, N86)                                                                                                                             |
+| Web                       | Next.js 15.1.6, React 19.0.0 (`web/apps/web/package.json:16-18`)                        | **Inside the range of the December 2025 React Server Components advisory** (CVE-2025-55182 / CVE-2025-66478; fixed in Next.js 15.1.9 and React 19.0.1). 2026 security releases patch only Next.js 15.5 and 16 (G72, N86) |
+| API                       | Fastify 5.8.5, `@fastify/cookie` 11.0.2, `@fastify/rate-limit` 10.3.0                   | Current                                                                                                                                                                                                                  |
+| Database access           | Prisma 6.19.3 (`web/packages/db/package.json`)                                          | Security fixes until 19 November 2026; N86 moves to Prisma 7 before then (D26, accepted)                                                                                                                                 |
+| Database                  | PostgreSQL 16 (`postgres:16-alpine`)                                                    | Supported; 18 is current                                                                                                                                                                                                 |
+| Language                  | TypeScript 5.9.3 (web app 5.7.2)                                                        | Current                                                                                                                                                                                                                  |
+| Calculations              | decimal.js 10.6.0                                                                       | Current                                                                                                                                                                                                                  |
+| Auth and crypto           | jose 5.10.0 (HS256 JWT), `@node-rs/argon2` 2.0.2                                        | Current                                                                                                                                                                                                                  |
+| Tests                     | Vitest 2.1.9 (web 2.1.8), Playwright 1.61.1                                             | Current                                                                                                                                                                                                                  |
+| PDF rendering             | Playwright Chromium inside the API image (`mcr.microsoft.com/playwright:v1.61.1-noble`) | Current                                                                                                                                                                                                                  |
 
 ## 3. Architecture
 
@@ -51,16 +51,16 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
 
 ## 4. Repository layout
 
-| Path | Contents |
-|---|---|
-| `web/apps/web/` | Next.js UI: `app/(app)/` authenticated pages (`txn/`, `masters/`, `reports/`, `utilities/`, `admin/`), `components/`, `lib/`, browser tests in `test/` |
-| `web/apps/api/` | Fastify API: `web/apps/api/src/app.ts` (auth, context, master and lookup routes), `web/apps/api/src/routes/txn.ts` (most business routes), `src/modules/` (31 modules), `test/`, `integration/` (parity and cutover tools), `form-specs/` (extracted desktop layouts), report specs |
-| `web/packages/core/` | Pure calculation and state-transition kernel; no I/O |
-| `web/packages/db/` | Prisma schema (174 models), 30+ migrations, `web/packages/db/prisma/rls.sql`, `web/packages/db/setup_roles.sql`, `web/packages/db/src/tenant.ts` (`withTenant`) |
-| `web/packages/types/` | Shared Zod types (`TenantScope`, `UserRights`) |
-| `web/packages/reports/`, `web/packages/parity/` | Report package marker; key-based row differ |
-| `web/scripts/` | Gate scripts (`check-*.mjs`), parity measurement, release certification, test-environment wrapper |
-| `.github/workflows/` | `ci.yml` (static gates, quality, G5) and `release-certification.yml` |
+| Path                                            | Contents                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web/apps/web/`                                 | Next.js UI: `app/(app)/` authenticated pages (`txn/`, `masters/`, `reports/`, `utilities/`, `admin/`), `components/`, `lib/`, browser tests in `test/`                                                                                                                              |
+| `web/apps/api/`                                 | Fastify API: `web/apps/api/src/app.ts` (auth, context, master and lookup routes), `web/apps/api/src/routes/txn.ts` (most business routes), `src/modules/` (31 modules), `test/`, `integration/` (parity and cutover tools), `form-specs/` (extracted desktop layouts), report specs |
+| `web/packages/core/`                            | Pure calculation and state-transition kernel; no I/O                                                                                                                                                                                                                                |
+| `web/packages/db/`                              | Prisma schema (174 models), 30+ migrations, `web/packages/db/prisma/rls.sql`, `web/packages/db/setup_roles.sql`, `web/packages/db/src/tenant.ts` (`withTenant`)                                                                                                                     |
+| `web/packages/types/`                           | Shared Zod types (`TenantScope`, `UserRights`)                                                                                                                                                                                                                                      |
+| `web/packages/reports/`, `web/packages/parity/` | Report package marker; key-based row differ                                                                                                                                                                                                                                         |
+| `web/scripts/`                                  | Gate scripts (`check-*.mjs`), parity measurement, release certification, test-environment wrapper                                                                                                                                                                                   |
+| `.github/workflows/`                            | `ci.yml` (static gates, quality, G5) and `release-certification.yml`                                                                                                                                                                                                                |
 
 ## 5. Request lifecycle
 
@@ -109,15 +109,15 @@ Fastify is used directly rather than NestJS (`project-memory/decisions/ADR-0003-
 
 ## 7. Calculation kernel (`web/packages/core`)
 
-| Area | Computes |
-|---|---|
-| `money`, `calc`, `finePolicy` | Decimal rounding including half-even, fine weight, labour, metal amount, line and bill totals, GST split |
+| Area                                                     | Computes                                                                                                  |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `money`, `calc`, `finePolicy`                            | Decimal rounding including half-even, fine weight, labour, metal amount, line and bill totals, GST split  |
 | `saleAmount`, `settlement`, `wholesaleLine`, `eBillCalc` | Sale amount basis and rate, money and metal settlement, wholesale issue/receive lines, e-bill tax and TCS |
-| `tagSplitLine`, `tagCancelLine` | Parent, child and stone effects with conservation checks |
-| `orderLabour*`, `designCalc`, `salesOrderDesign` | Order labour, design parent and component calculations |
-| `saleReturn*` | Saved-return reduction, projections and save guards |
-| `sessionLedgerMode` | Ledger-mode (A/B/C) diagnostics |
-| `containment.mjs` | Registry of contained operations |
+| `tagSplitLine`, `tagCancelLine`                          | Parent, child and stone effects with conservation checks                                                  |
+| `orderLabour*`, `designCalc`, `salesOrderDesign`         | Order labour, design parent and component calculations                                                    |
+| `saleReturn*`                                            | Saved-return reduction, projections and save guards                                                       |
+| `sessionLedgerMode`                                      | Ledger-mode (A/B/C) diagnostics                                                                           |
+| `containment.mjs`                                        | Registry of contained operations                                                                          |
 
 The kernel uses decimal.js, but some modules still round locally with `Math.round` or floats; kernel conformance is
 ratcheted (G22, N48).
@@ -177,8 +177,8 @@ provider has been accepted; unconfigured messaging can report a simulated send (
 ## 12. Security model
 
 - **In place:** HS256 JWT in strict HttpOnly cookies; persisted, rotated refresh sessions; forced RLS with a
-  non-owner role; server-owned business scope; fail-closed route policy and per-form rights; `nosniff`, frame deny
-  and no-referrer headers; production configuration checks; login rate limit (`web/apps/api/SECURITY.md`).
+  non-owner role; server-owned business scope; fail-closed route policy and per-form rights; `nosniff`, frame deny,
+  referrer and content-security headers; production configuration checks; login rate limit (`web/apps/api/SECURITY.md`).
 - **Open:** account lockout and origin checks (G34), request schemas (G25), versions and idempotency (G27, G29),
   atomic audit (G35), PDF renderer isolation (G32), truthful messaging (G33), deployment hardening (G64), tracked
   credentials and secret scanning (G65), runtime advisories (G72).
@@ -217,28 +217,28 @@ replaces this with managed services ([document 14](../../master-parity-plan-2026
 
 ## 15. Desktop concepts and their web equivalents
 
-| Desktop | Web |
-|---|---|
-| MDI ribbon and child windows | `Shell` with `NAV` groups and one page per screen |
-| Company/location/year selection (`MS_OPNCOMP`) | `/select`, server session context with an epoch |
-| `CurBookHelp` book chooser | `BookSelect` over `/context/books`, filtered by `MAIN_BOOK` |
-| F1 "DataCare Help" lookup | `LookupPicker` |
-| Shell F-keys and Ctrl chords | `FormKeys` and global form keys |
-| Grids and `*_IDTL` pop-ups | Page grids with `GridKeyboard` and `SubDetailGrid` |
-| Message-box validation | Structured 4xx responses shown next to the field |
-| Print Menu (Original/Duplicate/Triplicate) | Document endpoints with copy selection; Crystal layouts through the report engine |
-| `CO_SET` / `CO_SET_NEW` globals | Typed `/settings` API and server-side policy loaders |
-| `Ac_Ledr`, `Ac_Stock`, `Ac_Rojmel`, `Ac_Tax` | `posting`, `shared/rojmel`, stock and tax policies inside one transaction |
-| One SQL Server database per year | One PostgreSQL schema with `tenant_id`, company, location, year and book keys, and forced RLS |
+| Desktop                                        | Web                                                                                           |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| MDI ribbon and child windows                   | `Shell` with `NAV` groups and one page per screen                                             |
+| Company/location/year selection (`MS_OPNCOMP`) | `/select`, server session context with an epoch                                               |
+| `CurBookHelp` book chooser                     | `BookSelect` over `/context/books`, filtered by `MAIN_BOOK`                                   |
+| F1 "DataCare Help" lookup                      | `LookupPicker`                                                                                |
+| Shell F-keys and Ctrl chords                   | `FormKeys` and global form keys                                                               |
+| Grids and `*_IDTL` pop-ups                     | Page grids with `GridKeyboard` and `SubDetailGrid`                                            |
+| Message-box validation                         | Structured 4xx responses shown next to the field                                              |
+| Print Menu (Original/Duplicate/Triplicate)     | Document endpoints with copy selection; Crystal layouts through the report engine             |
+| `CO_SET` / `CO_SET_NEW` globals                | Typed `/settings` API and server-side policy loaders                                          |
+| `Ac_Ledr`, `Ac_Stock`, `Ac_Rojmel`, `Ac_Tax`   | `posting`, `shared/rojmel`, stock and tax policies inside one transaction                     |
+| One SQL Server database per year               | One PostgreSQL schema with `tenant_id`, company, location, year and book keys, and forced RLS |
 
 ## 16. Known debt and where it is planned
 
-| Hotspot | Measurement | Plan |
-|---|---|---|
-| Route monolith | `web/apps/api/src/routes/txn.ts`: 8,400 lines, 586 of the 608 routes (the rest are in `web/apps/api/src/app.ts`), no body schemas | G25/N50, G79/N88, SP03 |
-| Local rounding | 124 local rounding helpers against a ceiling of 108 | G22, N48 |
-| Transaction budgets | Every transaction in `web/apps/api/src` declares a budget class through `withTxBudget` (2 October; backup and restore keep their own longer limits); the per-class limits are not yet tuned from production timings | G30, N53 |
-| Large writers | `rateCut.ts` 2,981, `purchase.ts` 2,875, `sales.ts` 2,825, `salesOrder.ts` 2,357 lines | X05, X06, N59, N63 |
-| Large pages | `web/apps/web/app/(app)/reports/[report]/page.tsx` 1,867 and `web/apps/web/app/(app)/txn/sales/page.tsx` 1,485 lines | G37/N57, N88 |
-| Report bindings | 28 of 254 Crystal layouts bound | G59, G60, N73–N75 |
-| Migration | Cutover covers 42 of 145 desktop tables | G63, N78, N79 |
+| Hotspot             | Measurement                                                                                                                                                                                                         | Plan                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Route monolith      | `web/apps/api/src/routes/txn.ts`: 8,400 lines, 586 of the 608 routes (the rest are in `web/apps/api/src/app.ts`), no body schemas                                                                                   | G25/N50, G79/N88, SP03 |
+| Local rounding      | 124 local rounding helpers against a ceiling of 108                                                                                                                                                                 | G22, N48               |
+| Transaction budgets | Every transaction in `web/apps/api/src` declares a budget class through `withTxBudget` (2 October; backup and restore keep their own longer limits); the per-class limits are not yet tuned from production timings | G30, N53               |
+| Large writers       | `rateCut.ts` 2,981, `purchase.ts` 2,875, `sales.ts` 2,825, `salesOrder.ts` 2,357 lines                                                                                                                              | X05, X06, N59, N63     |
+| Large pages         | `web/apps/web/app/(app)/reports/[report]/page.tsx` 1,867 and `web/apps/web/app/(app)/txn/sales/page.tsx` 1,485 lines                                                                                                | G37/N57, N88           |
+| Report bindings     | 28 of 254 Crystal layouts bound                                                                                                                                                                                     | G59, G60, N73–N75      |
+| Migration           | Cutover covers 42 of 145 desktop tables                                                                                                                                                                             | G63, N78, N79          |

@@ -6,7 +6,7 @@ network, built from the pnpm + turbo monorepo.
 | Service    | Image source         | Port (host:container) | Notes                                                     |
 | ---------- | -------------------- | --------------------- | --------------------------------------------------------- |
 | `postgres` | `postgres:16-alpine` | `5433:5432`           | healthcheck + `pgdata` volume                             |
-| `api`      | `Dockerfile.api`     | `4000:4000`           | Fastify, `/health` liveness + `/ready` security readiness |
+| `api`      | `Dockerfile.api`     | `127.0.0.1:4000:4000` | Fastify, `/health` liveness + `/ready` security readiness |
 | `web`      | `Dockerfile.web`     | `4001:4001`           | `@datacare/web` (Next.js 15)                              |
 
 The web app proxies `/api/:path*` → `http://api:4000` (same-origin, so the httpOnly auth
@@ -98,7 +98,8 @@ docker compose ps          # api + web should report "healthy"
 - API liveness: http://localhost:4000/health — process-only status, suitable for diagnostics.
 - API readiness: http://localhost:4000/ready — HTTP 200 only when the database is reachable,
   the current role is neither superuser nor `BYPASSRLS`, and every tenant table has
-  ENABLE+FORCE RLS. Compose uses this probe before starting the web tier.
+  ENABLE+FORCE RLS. Compose uses this probe before starting the web tier. It answers `{"ready":true|false}`;
+  which part failed is in the API log and, for an administrator, in `GET /ops/invariants` (`readiness`).
 
 ## 6. Seeding & data import
 
@@ -127,8 +128,8 @@ docker compose build --build-arg API_ORIGIN=https://api.example.com web
 ## 8. HTTPS / reverse proxy
 
 Terminate TLS at a reverse proxy (nginx or Caddy) in front of the `web` service; proxy
-public 443 → `web:4001`. The API stays private on the compose network (do not expose 4000
-publicly in production; drop its host port mapping if the proxy only needs the web app).
+public 443 → `web:4001`. The API stays private: both compose files publish its port on this host's loopback address
+only. `API_BIND` selects another address, for a web app on a second machine; use a private one.
 
 **Secure cookies.** With `NODE_ENV=production`, the API itself sets authentication cookies
 `HttpOnly`, `SameSite=Strict`, and `Secure`; startup also rejects missing/default JWT secrets.

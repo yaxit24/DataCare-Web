@@ -65,8 +65,10 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # Only this host reaches the API; the web app proxies /api to it (DEPLOY.md §8). Set API_BIND to a private address
+    # when the web app runs on another machine.
     ports:
-      - '3000:3000'
+      - '${API_BIND:-127.0.0.1}:3000:3000'
     healthcheck:
       test:
         [

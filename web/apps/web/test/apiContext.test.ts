@@ -96,6 +96,32 @@ describe('page-pinned API transport (controlled fetch; no real HTTP/browser acce
     expect(api.getPageContextState()).toMatchObject({ status: 'ready', context: A, revision: 1 });
   });
 
+  it('A02b a refresh without an answer is asked again under the same number, an answered one is not', async () => {
+    const attempts: Array<string | null> = [];
+    const answers = [
+      () => Promise.reject(new TypeError('network')),
+      async () => response({ error: 'bad-gateway' }, 502),
+      async () => response({ context: A }),
+      async () => response({ context: A }),
+    ];
+    let reads = 0;
+    fetcher.mockImplementation(async (url, init) => {
+      if (url !== '/api/auth/refresh') {
+        reads += 1;
+        return response({ error: 'unauthorized' }, 401);
+      }
+      attempts.push(new Headers(init?.headers).get('x-refresh-attempt'));
+      return answers[attempts.length - 1]!();
+    });
+    api.pinPageContext(A);
+    for (let i = 0; i < answers.length; i++) await settle(api.get('/orders'));
+    expect(reads).toBeGreaterThanOrEqual(4);
+    expect(attempts).toHaveLength(4);
+    expect(attempts[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(attempts.slice(1, 3)).toEqual([attempts[0], attempts[0]]);
+    expect(attempts[3]).not.toBe(attempts[0]);
+  });
+
   it('A03 a different refreshed context refuses the old draft without an automatic retry', async () => {
     api.pinPageContext(A);
     fetcher

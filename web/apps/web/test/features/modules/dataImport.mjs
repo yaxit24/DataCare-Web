@@ -798,11 +798,14 @@ export const dataImport = {
           const result = await importThroughScreen(s.page, fileOf(y));
           assert.notEqual(result.status, 200);
           await s.page.locator('.msg[role="alert"]').waitFor();
+          assert.equal(result.body.error, 'data-import-failed');
+          assert.match(result.body.message, /^The import failed and nothing was imported: /);
+          assert.doesNotMatch(result.body.message, /BAR_IDTL|P0001|Raw query|ERROR:/);
           assert.equal(new URL(s.page.url()).pathname, '/utilities/data-import');
           const changed = businessChanges(before, await tenantFingerprint(ctx));
           assert.deepEqual(changed, []);
           return {
-            observation: `fault on BAR_IDTL: ${result.status}, the screen stays and no table changed`,
+            observation: `fault on BAR_IDTL: ${result.status} "${result.body.message}", the screen stays and no table changed`,
             expected: { changed: [] },
             database: { changed },
           };

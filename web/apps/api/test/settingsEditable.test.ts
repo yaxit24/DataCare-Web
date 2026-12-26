@@ -60,4 +60,13 @@ describe('editable preset settings (G177)', () => {
     const outside = String(Math.max(...(closed.options ?? []).map((o) => Number(o.value))) + 7);
     expect(coerceSettingValue(closed, outside)).toMatchObject({ ok: false });
   });
+
+  it('the SMS gateway is a code of three characters, as the desktop column is (Ac_Image.cs:6591)', () => {
+    const gateway = setting('CO_SET.SMS_LINK');
+    expect(gateway.label).toBe('SMS gateway code');
+    expect(coerceSettingValue(gateway, '022')).toEqual({ ok: true, value: '022' });
+    expect(coerceSettingValue(gateway, 'https://sms.example/send?user=a')).toMatchObject({
+      ok: false,
+    });
+  });
 });

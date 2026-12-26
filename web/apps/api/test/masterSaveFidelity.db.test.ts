@@ -176,7 +176,12 @@ databaseDescribe('master and year save fidelity (desktop blank/stamp/date rules)
         IT_NAME: 'GOLD CHAIN 22K',
         IT_TOUCH: 'ninety',
       }),
-    ).rejects.toThrow(/double precision|numeric/);
+    ).rejects.toMatchObject({
+      name: 'DataError',
+      detail:
+        'A number or date is not written correctly. Correct it and save again. Nothing was saved.',
+      cause: { message: expect.stringMatching(/double precision|numeric/) },
+    });
     const rows = (await owner.$queryRawUnsafe(
       `SELECT count(*)::int n FROM "ITEM_MAST" WHERE tenant_id=$1`,
       TENANT,
