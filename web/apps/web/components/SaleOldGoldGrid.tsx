@@ -9,6 +9,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { round } from '@datacare/core';
 import { get } from '../lib/api';
 import { atTextEnd, atTextStart } from '../lib/gridCaret';
 import { oldGoldRowAmount } from '../lib/lineRecalc';
@@ -47,6 +48,11 @@ const COLUMNS: readonly Column[] = [
   { key: 'rateType', title: 'RTyp', width: 34, max: 1 },
   { key: 'amount', title: 'NetAmt', width: 84, max: 10 },
 ];
+/** The cells' formats when they are left (MSG_OLD_LeaveCell, :7757-7785): "0", "0.00" or "0.000". */
+const DECIMALS: Partial<Record<Column['key'], number>> = {
+  ...{ pcs: 0, touch: 2, conversionPct: 2, rate: 2 },
+  ...{ grossWt: 3, otherWt: 3, netWt: 3, conversionWt: 3 },
+};
 const TEXT = new Set<Column['key']>(['itCode', 'description', 'rateType']);
 
 /** The totals' Old Gold / Old Silver amount on an estimate opens this grid on its first row (TR_SALE.cs:18838-18842). */
@@ -218,6 +224,13 @@ export function SaleOldGoldGrid({
         }}
         onBlur={(e) => {
           if (amount) setTyping(null);
+          const places = DECIMALS[c.key];
+          const left = Number(shown);
+          if (places !== undefined && shown.trim() && Number.isFinite(left)) {
+            const text = round(left, places).toFixed(places);
+            if (Number(text) !== left) setOg(i, c.key as keyof OgRow, text);
+            else if (text !== shown) change(i, (r) => ({ ...r, [c.key]: text }));
+          }
           if (
             c.key === 'rateType' &&
             !(e.relatedTarget as HTMLElement | null)?.closest('[data-og-remove]')

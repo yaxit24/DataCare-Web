@@ -964,6 +964,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       rowChange: false, // B265: the installer's SL_ROW_CHANGE is 'N' (MS_OPNCOMP.cs:673)
       edition: 'A',
       upiTypes: [], // SAL-135: the UPI types saved so far (TR_SALE.cs:6983), none here
+      columnCaptions: {}, // no 'SALES' column is renamed here (TR_SALE.cs:8963-8979)
     });
     await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`, tenantId);
     try {
@@ -974,6 +975,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
         rowChange: false,
         edition: 'A',
         upiTypes: [],
+        columnCaptions: {},
       });
     } finally {
       await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`, tenantId);

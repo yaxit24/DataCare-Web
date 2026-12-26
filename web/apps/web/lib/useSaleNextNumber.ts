@@ -7,8 +7,14 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
+import { ApiError } from './api';
 import { useNextVoucherNo } from './useNextVoucherNo';
 import { createVoucherNoBox, nextAfterSave } from './voucherNoBox';
+
+/** Enter on a number the book does not have: a new voucher, without a message (TR_SALE.cs:14681-14684, TR_WH_SALE.cs:12688-12693). */
+export const isMissingVoucher = (error: unknown) =>
+  error instanceof ApiError &&
+  /voucher not found: /.test(String(error.body?.message ?? error.body?.error ?? ''));
 
 /**
  * B38 on the Sales Invoice: CLEAR_DATA writes the book's next number INTO Voucher No (tVchNo.Text, TR_SALE.cs:14197-14208),
@@ -70,6 +76,8 @@ export function useSaleNextNumber(
   }, [offered]);
   return {
     nextNo,
+    /** Changes with every New: the desktop's CLEAR_DATA takes the time again (TR_SALE.cs:14089). */
+    cleared: reads,
     isNext: (vchNo: string) => !loadedVchNo && !!nextNo && Number(vchNo) === Number(nextNo),
     /** The operator edits Voucher No: a later next number leaves it alone until the screen clears. */
     type: (value: string) => setVoucherLookup(box.type(value)),

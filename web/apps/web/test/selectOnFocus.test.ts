@@ -93,6 +93,25 @@ describe('installSelectOnFocus', () => {
     expect(input.calls).toEqual(['select']);
   });
 
+  it('selects a grid cell its first click opens, as MSG_ClickEvent does (TR_SALE.cs:9118-9141), not the next one', () => {
+    const { doc, flush } = setup();
+    const cell = box({ closest: () => ({}), selectionStart: 2, selectionEnd: 2 });
+    doc.fire('pointerdown', { target: cell });
+    doc.fire('focusin', { target: cell });
+    flush();
+    expect(cell.calls).toEqual([]);
+    doc.fire('click', { target: cell });
+    expect(cell.calls).toEqual(['select']);
+    doc.fire('pointerdown', { target: cell });
+    doc.fire('click', { target: cell });
+    expect(cell.calls).toEqual(['select']);
+    const marked = box({ closest: () => ({}), selectionStart: 1, selectionEnd: 3 });
+    doc.fire('pointerdown', { target: marked });
+    doc.fire('focusin', { target: marked });
+    doc.fire('click', { target: marked });
+    expect(marked.calls, 'text the operator marked stays').toEqual([]);
+  });
+
   it('selects when the page moves the focus while the mouse is pressed elsewhere (a pick from a list row)', () => {
     const { doc } = setup();
     const row = box({ tagName: 'DIV' });
