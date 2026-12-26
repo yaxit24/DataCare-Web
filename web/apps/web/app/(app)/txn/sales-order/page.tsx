@@ -295,11 +295,6 @@ export default function SalesOrderPage() {
     setHeader((current) => ({ ...current, taxCode: tax.code }));
     set('taxRatePct', String(tax.pct));
   };
-  /** The typed rate keeps the code, as the desktop's rate cell does. */
-  const setTaxPct = (pct: string) => {
-    taxTouched.current = true;
-    set('taxRatePct', pct);
-  };
   /**
    * G06: on a T order book the Old Gold / Old Silver rows open the linked URD purchase 043 / 044 (TR_SALE_ORD.cs
    * :11158-11240), whose amount comes back into the order and its advance; the in-bill old metal grid is not used.
@@ -1071,7 +1066,6 @@ export default function SalesOrderPage() {
               ready={previewReady}
               taxRef={taxSelect}
               onTax={setTax}
-              onTaxPct={setTaxPct}
               onAdvance={(amount) => set('advanceAmount', amount)}
               advanceRef={advanceRef}
               hasItems={total !== 0}

@@ -235,6 +235,18 @@ d('Sales Order linked URD purchase on a T order book (G06)', () => {
     expect(read).toMatchObject({ oldGoldAmount: 20000 });
   });
 
+  it('SOR-152: with PURC_WITH_HMTAX Y the hallmark charge and its tax are in the amount the order takes (TR_SALE_ORD.cs:11145-11150)', async () => {
+    await owner.$executeRawUnsafe(
+      `UPDATE "CO_SET_NEW" SET "PURC_WITH_HMTAX"='Y' WHERE tenant_id=$1`,
+      TENANT,
+    );
+    const gold = { ...goldPurchase(), hmAmount: 100, hmTaxPct: 18 } as any;
+    const saved = await createSalesOrder(prisma, withLink(order(), { gold }));
+    // 20,000 + 100 + 18% of 100 (TR_PURC_HM.cs:9985-10023).
+    expect((await purchases('043'))[0].os).toBe(20118);
+    expect(await header(saved.vchNo)).toMatchObject({ gl_amt: 20118, adv: 21118 });
+  });
+
   it('an edit that does not resend the purchase keeps it; an edit that adds silver writes 044 as well', async () => {
     const saved = await createSalesOrder(
       prisma,

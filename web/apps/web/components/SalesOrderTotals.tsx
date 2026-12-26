@@ -24,7 +24,7 @@ export function focusSave(from: HTMLElement) {
  * Panding Amt. Esc from the item grid comes here, first stop the Tax row, then the advance (C1-08, U222).
  *
  * B210: the Tax row is a list of the company's tax heads (the cell's F1 help, TR_SALE_ORD.cs:11013); picking one sets
- * its rate and code (:11023-11026), the rate stays editable and keeps the code. A new order opens with the tax the
+ * its rate and code (:11023-11026); the rate cell itself is read-only (EnterCell, :10762-10770). A new order opens with the tax the
  * book gives (salesOrderDefaults.ts), TAX FREE on a book that is not a tax invoice.
  */
 export function SalesOrderTotals({
@@ -37,7 +37,6 @@ export function SalesOrderTotals({
   ready,
   taxRef,
   onTax,
-  onTaxPct,
   onAdvance,
   advanceRef,
   hasItems,
@@ -55,7 +54,6 @@ export function SalesOrderTotals({
   ready: boolean;
   taxRef?: Ref<HTMLSelectElement>;
   onTax: (tax: OrderTax) => void;
-  onTaxPct: (pct: string) => void;
   onAdvance: (amount: string) => void;
   advanceRef?: Ref<HTMLInputElement>;
   /** The order's lines came to an amount (row 0 of the grid); Panding stays blank without it (:11334-11336). */
@@ -110,7 +108,7 @@ export function SalesOrderTotals({
               const picked = rows.find((row) => orderTaxKey(row) === event.target.value);
               if (picked) onTax(picked);
             }}
-            onKeyDown={(event) => next(event, 'sales-order-tax')}
+            onKeyDown={(event) => next(event, 'sales-order-advance')}
           >
             {!taxCode && <option value="" />}
             {taxCode && !shown && <option value={value}>{taxCode}</option>}
@@ -126,9 +124,9 @@ export function SalesOrderTotals({
           <input
             id="sales-order-tax"
             value={taxPct}
+            readOnly
+            tabIndex={-1}
             style={{ width: 60, textAlign: 'right' }}
-            onChange={(event) => onTaxPct(event.target.value)}
-            onKeyDown={(event) => next(event, 'sales-order-advance')}
           />
         </div>
         <div className="field">

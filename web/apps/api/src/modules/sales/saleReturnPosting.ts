@@ -41,6 +41,8 @@ export interface SaleReturnPostingFacts {
     control: string;
     /** TAX_MAST.TAX_AC of the header's code (Ac_Ledr.cs:1349-1351). */
     tax: string;
+    /** The day book's GST row ('11'): the literal 00085 (Ac_Rojmel.cs:608; saleReturnDayBook.ts). */
+    dayBookTax: string;
     /** Slot 2: cash, legs 22-25 (Ac_Ledr.cs:1369-1375). */
     cash: string | null;
     /** Slot 3: refund kasar in the ledger (legs 28/29, :1381-1383), received kasar in the day book ('09', :604). */
@@ -159,8 +161,8 @@ export function buildSaleReturnLedger(f: SaleReturnPostingFacts): LedgerLine[] {
  *   11  TAX_AMT Dr, 'GST - ' + the party's master name (:608)
  *
  * The money rows' IT_DESC is SL_DATA.VCH_DESC. Cash has no row: the day book is the cash book. The '11' row's account
- * is the literal 00085 on the desktop; the web uses the code's TAX_MAST.TAX_AC, as its sale day book does. A slot the
- * book does not have writes no row, as the desktop's join on B.SR_NO does.
+ * is the literal 00085, not the code's TAX_MAST.TAX_AC (saleReturnDayBook.ts). A slot the book does not have writes no row, as the
+ * desktop's join on B.SR_NO does.
  */
 export function buildSaleReturnRojmel(f: SaleReturnPostingFacts): RojmelRow[] {
   const h = f.header;
@@ -237,7 +239,7 @@ export function buildSaleReturnRojmel(f: SaleReturnPostingFacts): RojmelRow[] {
   money('08', text(h.CARD_AC) || null, party, num(h.RTN_CARD_AMT), false);
   money('09', f.accounts.slot3, party, num(h.KASAR_AMT), true, `KSR - ${f.partyMasterName}`);
   money('10', f.accounts.slot4, party, num(h.RTN_KASAR_AMT), false, `KSR - ${f.partyMasterName}`);
-  money('11', f.accounts.tax, party, num(h.TAX_AMT), true, `GST - ${f.partyMasterName}`);
+  money('11', f.accounts.dayBookTax, party, num(h.TAX_AMT), true, `GST - ${f.partyMasterName}`);
   return rows;
 }
 

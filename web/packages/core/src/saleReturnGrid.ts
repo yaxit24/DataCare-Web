@@ -10,9 +10,7 @@ import { saleReturnLabourDiscount } from './saleReturnLineDiscount.js';
  * The desktop keeps the row's last gross, rate, LRate, Lbr% and Tax% in hidden columns 44, 48, 57, 65 and 66 and works a
  * figure out again only when its cell differs from that copy; `seen` is those columns. So a typed LAmt stays, a line tax
  * is taken out of the price once, and a line copied from the bill keeps the sold figures until a cell is left.
- *
- * One rule is the web's own (ledger row SRT-106, settled by the Windows comparison): a changed weight, piece count or
- * LType works the labour out again from LRate at once, where the desktop keeps the old amount until LRate is retyped.
+ * A changed weight, piece count or LType keeps the labour too, until LRate changes (:4891-4918; ledger row SRT-106).
  */
 export interface SaleReturnGridCells {
   /** Columns 9 to 12 and 14 to 18. */
@@ -108,17 +106,6 @@ export function saleReturnRateWeight(
     : c.netWt;
 }
 
-/** The columns whose change moves the labour basis (the web rule of SRT-106). */
-const BASIS_COLUMNS: ReadonlySet<string> = new Set([
-  'pcs',
-  'grossWt',
-  'otherWt',
-  'netWt',
-  'ghtPct',
-  'ghtWt',
-  'labourCode',
-]);
-
 /** The row after the cell `column` was left; `cells` already holds what was typed in it. */
 export function saleReturnCellLeft(
   cells: SaleReturnGridCells,
@@ -171,14 +158,11 @@ function pass(
     c.seen.taxPct = 0;
     c.labourRate = formatCell(rules.policy.roundLabourRate((c.rate * c.labourPct) / 100), 2);
   }
-  const givesRate = rules.labourRateFromAmount && c.labourAmount !== 0;
   if (c.labourRate !== c.seen.labourRate) {
     c.seen.labourRate = c.labourRate;
     c.seen.taxPct = 0;
     c.labourAmount = whole(labourProduct(c, c.labourRate, rules));
-  } else if (BASIS_COLUMNS.has(column) && c.labourRate !== 0 && !givesRate) {
-    c.labourAmount = whole(labourProduct(c, c.labourRate, rules));
-  } else if (givesRate) {
+  } else if (rules.labourRateFromAmount && c.labourAmount !== 0) {
     c.labourRate = rateOf(c, rules, upper(c.labourCode) === 'K' ? 1000 : 1);
     c.seen.labourRate = c.labourRate;
   }

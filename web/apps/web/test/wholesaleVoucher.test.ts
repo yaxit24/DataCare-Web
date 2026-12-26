@@ -5,6 +5,7 @@ import {
   WHOLESALE_WORKFLOWS,
   blankLine,
   blankVoucher,
+  carryWestPct,
   blankDetail,
   computeDetail,
   detailFromSaved,
@@ -271,7 +272,23 @@ describe('WP-T4G: the new-voucher defaults and the header West % (B219, U237)', 
     expect(payload.receivedLines).toEqual([]);
   });
 
-  it('reopen leaves the header West % blank: it is never saved (no nWestPrc write in TR_WH_SALE)', () => {
+  it('WHS-018: the header West % stays on a new or opened voucher and its spare row takes it (TR_WH_SALE.cs:8372-8374, :11964-12155)', () => {
+    const saved = voucherFromSaved({
+      voucherNo: '00001',
+      vchDate: '2023-06-01',
+      lines: [{ tagNo: 'MKG00001', grossWt: 10, westPct: 2, explicit: true }],
+    });
+    const open = carryWestPct(saved, '1.5');
+    expect(open.header.westPct).toBe('1.5');
+    expect(open.issued.map((line) => line.westPct)).toEqual(['2.00', '1.50']);
+    // The spare row alone is not a line of the bill.
+    expect(voucherPayload(carryWestPct(blankVoucher(), '1.5'), { coBook: 'WHS' }).lines).toEqual(
+      [],
+    );
+    expect(carryWestPct(saved, '').issued).toEqual(saved.issued);
+  });
+
+  it('the saved voucher itself has no header West % (no nWestPrc write in TR_WH_SALE)', () => {
     const reopened = voucherFromSaved({
       voucherNo: '00001',
       vchDate: '2023-06-01',

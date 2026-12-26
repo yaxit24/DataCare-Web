@@ -479,15 +479,23 @@ databaseDescribe('WP-27 Sales Return residuals (writer)', () => {
       () => createSaleReturn(runtime, input({ cardAmt: 1000 }), [LINE_R]),
       'Please Select Card Bank Account And Try Because Card Amt <> 0......',
     );
-    const saved = await createSaleReturn(runtime, input({ chequeAmt: 1000, bankAc: 'BANK1' }), [
-      LINE_R,
-    ]);
-    const [h] = await rows<{ chq: number; bank: string }>(
-      `SELECT "RTN_CHQ_AMT"::float chq,"BANK_AC" bank FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"=$2`,
+    // SRT-182: MSG2_TOTAL[5,5] alone; the cheque's account does not stand in (TR_SALE_RTN.cs:12113-12120).
+    await expectRefusedWithoutWrite(
+      () => createSaleReturn(runtime, input({ cardAmt: 1000, bankAc: 'BANK1' }), [LINE_R]),
+      'Please Select Card Bank Account And Try Because Card Amt <> 0......',
+    );
+    const saved = await createSaleReturn(
+      runtime,
+      input({ chequeAmt: 1000, bankAc: 'BANK1', cardAc: 'CARD1' }),
+      [LINE_R],
+    );
+    const [h] = await rows<{ chq: number; bank: string; card: string }>(
+      `SELECT "RTN_CHQ_AMT"::float chq,"BANK_AC" bank,"CARD_AC" card FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"=$2`,
       TENANT,
       String(saved.vchNo).padStart(5, '0'),
     );
-    expect(h).toEqual({ chq: 1000, bank: 'BANK1' });
+    // A picked card account is kept without a card amount (:12716).
+    expect(h).toEqual({ chq: 1000, bank: 'BANK1', card: 'CARD1' });
   });
 
   it('sales-return.refusal.company-type-b: a new voucher is refused, an edit is not', async () => {

@@ -106,6 +106,19 @@ export function exactCodeRow<T extends { code: unknown }>(
 }
 
 /**
+ * SAL-059: the rows of a typed code that stands for more than one thing, one tag number on several pieces in stock. The
+ * desktop then asks which one in its help (TR_SALE.cs:12311-12342). Empty when the code is one row's, or no row's.
+ */
+export function severalCodeRows<T extends { code: unknown }>(
+  rows: readonly T[],
+  typed: string,
+): T[] {
+  const wanted = typed.trim().toUpperCase();
+  const found = rows.filter((row) => sameText(String(row.code ?? '').trim(), wanted));
+  return wanted && found.length > 1 ? found : [];
+}
+
+/**
  * B140: the row Enter takes from the list that belongs to the typed text. The desktop looks the typed code up exactly
  * (`AC_CODE = <typed>`, TR_PURC.cs:14628-14630; TR_SALE.cs:17699-17701) and falls back to a list only when nothing
  * matches, so while the operator has not moved in the list an exactly typed code wins over a row that merely contains the

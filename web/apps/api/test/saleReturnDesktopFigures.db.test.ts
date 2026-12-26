@@ -289,6 +289,21 @@ databaseDescribe('Sales Return: desktop labour, MRP, stones, bill and narration 
       ]);
     });
 
+    it('SRT-130: the labour a typed NetAmt gave is saved with its paise (:6982-6999)', async () => {
+      const saved = await createSaleReturn(
+        runtime,
+        input({ issuedLines: [{ ...DEAR, labourFixed: 450.5 }], cashAmt: 7105 }),
+        [LOOSE_X],
+      );
+      const [row] = await ofVoucher(
+        'SL_DETL',
+        'SRT',
+        voucher(saved.vchNo),
+        `"LBR_AMT"::float lbr,"NET_AMT"::float net`,
+      );
+      expect(row).toEqual({ lbr: 450.5, net: 20004.5 });
+    });
+
     it('SRT-112: RtnMrp is the price of the line; its discount stays beside it (:4974-4990), also without a rate (SRT-172)', async () => {
       const saved = await createSaleReturn(runtime, input(), [
         { ...LOOSE_X, mrp: 9999, discountAmount: 99 },
@@ -661,6 +676,28 @@ databaseDescribe('Sales Return: desktop labour, MRP, stones, bill and narration 
       await expect(createSaleReturn(runtime, input({ taxAmount: 5 }), [LOOSE_X])).rejects.toThrow(
         'choose the tax before typing its amount',
       );
+    });
+
+    it("SRT-220: the day book's GST row is on 00085, the ledger's on the account of the tax code (Ac_Rojmel.cs:608-609)", async () => {
+      const taxed = input({ scope: scope('CRN'), taxRatePct: 3, taxCode: '10' });
+      const account = async () => {
+        const vchNo = voucher((await createSaleReturn(runtime, taxed, [LOOSE_X])).vchNo);
+        const legs = await ofVoucher('AC_DATA', 'CRN', vchNo, `btrim("AC_CODE") ac`);
+        expect(legs.map((r: any) => r.ac)).toContain('GSTLED');
+        const book = await ofVoucher('ROJ_MEL_DATA', 'CRN', vchNo, `"AC_CODE" ac,"AC_NAME" name`);
+        return book.find((r: any) => String(r.name).startsWith('GST - '))?.ac;
+      };
+      // A company with neither account keeps the tax code's: the row never names an account that does not exist.
+      expect(await account()).toBe('GSTLED');
+      for (const code of ['GST', '00085']) {
+        await sql(
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME") VALUES ($1,$2,'00',$3,'GST TAX')`,
+          TENANT,
+          CO,
+          code,
+        );
+        expect(await account()).toBe(code);
+      }
     });
 
     it('SRT-195, 199, 200: TagMrp, the employee of the voucher and the issue flags are on the row and its tag', async () => {

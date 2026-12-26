@@ -10,6 +10,7 @@ import {
 import { resolveRoundingPolicyTx } from '../shared/roundingPolicyLoader.js';
 import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { configurationDrift } from '../utilities/accountRefreshEvidence.js';
+import { saleReturnDayBookTaxAcTx } from './saleReturnDayBook.js';
 import { saleReturnHeaderAmounts } from './saleReturnHeaderAmounts.js';
 import {
   buildSaleReturnLedger,
@@ -236,6 +237,7 @@ export async function deriveSaleReturnPostingsTx(
     itemName: text(item(d.IT_CODE)!.IT_NAME),
     row: d,
   });
+  const dayBookTax = await saleReturnDayBookTaxAcTx(tx, scope, taxAc);
   const facts: SaleReturnPostingFacts = {
     key,
     vchType: book.vchType,
@@ -245,7 +247,7 @@ export async function deriveSaleReturnPostingsTx(
     partyMasterName: text(parties[0]?.AC_NAME),
     returned: returned.map(line),
     issued: issued.map(line),
-    accounts: { control: controlAc, tax: taxAc, cash: cashAc, slot3, slot4 },
+    accounts: { control: controlAc, tax: taxAc, dayBookTax, cash: cashAc, slot3, slot4 },
   };
   const ledger = buildSaleReturnLedger(facts);
   const rojmel = buildSaleReturnRojmel(facts);
@@ -305,7 +307,7 @@ export async function deriveSaleReturnPostingsTx(
             rounding,
             items: items.sort((x, y) => text(x.IT_CODE).localeCompare(text(y.IT_CODE))),
             taxPolicy: { ...taxPolicy, components: [...taxPolicy.components.entries()] },
-            accounts: { controlAc, cashAc, slot3, slot4, taxAc },
+            accounts: { controlAc, cashAc, slot3, slot4, taxAc, dayBookTax },
           },
           (_key, value) => (typeof value === 'bigint' ? value.toString() : value),
         ),

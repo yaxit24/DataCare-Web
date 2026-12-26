@@ -21,6 +21,7 @@ import {
   blankIssuedLine,
   editIssuedLine,
   issuedLineFromTag,
+  typeIssuedNet,
   ROW_REMOVE_QUESTION,
   walkIssuedMrp,
   type IssuedLine,
@@ -83,6 +84,35 @@ const GIVEN_COLUMNS: ReadonlyArray<{ key: GivenKey | 'net'; caption: string; rig
   { key: 'otherAmount', caption: 'OthAmt', right: true },
   { key: 'net', caption: 'NetAmt', right: true },
 ];
+
+/** NetAmt: typed as a whole and taken when the cell is left (CommPassTotal, column 24). A row with an MRP shows it. */
+function NetCell({
+  label,
+  net,
+  readOnly,
+  onType,
+}: {
+  label: string;
+  net: number;
+  readOnly: boolean;
+  onType: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      aria-label={label}
+      value={draft ?? (net ? net.toFixed(2) : '')}
+      readOnly={readOnly}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => {
+        if (draft !== null) onType(draft);
+        setDraft(null);
+      }}
+      style={{ width: 78, textAlign: 'right' }}
+      inputMode="decimal"
+    />
+  );
+}
 
 export function SaleReturnIssuedGrid({
   lines,
@@ -306,7 +336,14 @@ export function SaleReturnIssuedGrid({
       case 'otherAmount':
         return input(row, 'otherAmount', 'OthAmt', 'sm');
       default:
-        return money(preview.net);
+        return (
+          <NetCell
+            label={`NetAmt given row ${row + 1}`}
+            net={preview.net}
+            readOnly={num(line.mrp) !== 0}
+            onType={(value) => set(row, typeIssuedNet(line, preview, value))}
+          />
+        );
     }
   };
   const sums: Partial<Record<GivenKey | 'net', ReactNode>> = {
