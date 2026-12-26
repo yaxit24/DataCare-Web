@@ -45,7 +45,7 @@ The results sheet (section 4 of `PRACTICAL-TEST.md`) is filled in this PR for ev
   photo identical; a 12.4 MiB Lite Soft file checks and imports. B2-01 = **B275** (API memory grows with the file;
   Backup and Restore rewritten as streams in #585).
 - **B3** (46937215): B275 works at 1 GB (Backup 111 s, Check File 62 s, Restore 178 s, all 161 company tables and 278
-  photos identical, API and web server under 340 MB). Seven new items, not numbered yet, kept as **B3-01..B3-07**:
+  photos identical, API and web server under 340 MB). Seven new items, numbered together by the Mac as **B299** (B3-01..B3-07; B3-06 accepted and written in the handbook):
   browser holds the whole download (medium), a complete download thrown away when the final check fails, raw
   "Failed to fetch" on an upload cut, upload of a closed browser kept for an hour, no audit row for the restore request,
   Company Reset archives photos at about 2.1 times their size, no message on a silent line drop.

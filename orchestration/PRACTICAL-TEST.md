@@ -66,7 +66,7 @@ One line per menu. Walk and Corrections: `PASS`, `DIFF <row>` or `again`; add th
 | Company | Books | a changed serial name, default print and tax show on the next voucher | measured | PASS 4a69233f | again (no book change allowed in the lab) | P1 |
 | Company | User Create | log in as that user: the menus and buttons a User has, and what only an Admin may open | measured | PASS 4a69233f | DIFF P1-05 (web change, decided: administrators only) 4a69233f; desktop login as the user not run (needs a restart) | P1 |
 | Company | Data Refresh | the check finds nothing on a clean day; a report read before and after is equal | web only | | | |
-| Company | Data Backup | the file restores into an empty company with the same totals | web only | DIFF B274 a954e335; PASS 2901bbe7 (154 MiB); PASS 46937215 (1 GB); B3-01..B3-07 open | PASS 46937215 (network cuts: clear message or re-send, retry works); opens for a User login 4a69233f | B1 B2 B3 (copies) |
+| Company | Data Backup | the file restores into an empty company with the same totals | web only | DIFF B274 a954e335; PASS 2901bbe7 (154 MiB); PASS 46937215 (1 GB); DIFF B299 (B3-01..B3-07) 46937215 | PASS 46937215 (network cuts: clear message or re-send, retry works); opens for a User login 4a69233f | B1 B2 B3 (copies) |
 | ExtraTran | Approval Isu | tag leaves stock, shows in Approval Rpt and Tag Stock |  | | | |
 | ExtraTran | Approval Rtn | tag is back and can be sold; part return asks first |  | | | |
 | ExtraTran | Fine Jv Entry | fine balance of both parties; Ledger Report in fine |  | | | |
