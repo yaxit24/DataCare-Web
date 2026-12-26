@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,42 +8,16 @@ import { main } from '../check.mjs';
 import { toNumeric } from '../decimal.mjs';
 import { loadKnowledge } from '../inventory.mjs';
 import { InventoryError } from '../safe-output.mjs';
+import { writeExtraction } from './extraction.mjs';
 import { convertValue, openExtract, prepare } from '../transform.mjs';
 
 const MARK = 'ZZMARKER';
 const knowledge = loadKnowledge();
 const folder = mkdtempSync(join(tmpdir(), 'cutover-transform-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
-let number = 0;
 
-/** Writes a folder as the extractor does. `tables` = { NAME: { columns: { X: 'varchar' }, rows: [[...]] } }. */
-function extraction(tables, { complete = true } = {}) {
-  const directory = mkdtempSync(join(folder, `x${(number += 1)}-`));
-  const extracted = {};
-  for (const [table, { columns, rows, secret = [] }] of Object.entries(tables)) {
-    const text = rows.map((row) => `${JSON.stringify(row)}\n`).join('');
-    const file = `${table}.00001.ndjson.gz`;
-    writeFileSync(join(directory, file), gzipSync(text));
-    extracted[table] = {
-      source: 'year',
-      rows: rows.length,
-      columns: Object.entries(columns).map(([name, type]) => ({
-        name,
-        type,
-        ...(secret.includes(name) ? { secret: true } : {}),
-      })),
-      chunks: [
-        { file, rows: rows.length, sha256: createHash('sha256').update(text).digest('hex') },
-      ],
-    };
-  }
-  if (complete)
-    writeFileSync(
-      join(directory, 'extract.json'),
-      JSON.stringify({ kind: 'datacare.cutover-extract/1', complete, coCode: '01', extracted }),
-    );
-  return directory;
-}
+const extraction = (tables, options) =>
+  writeExtraction(mkdtempSync(join(folder, 'x-')), tables, options);
 const check = (tables, options) => prepare(openExtract(extraction(tables)), knowledge, options);
 
 const PARTY = {

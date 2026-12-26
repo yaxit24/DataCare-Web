@@ -1,0 +1,163 @@
+/** WP-53 S4: a trial load of a synthetic extraction, seen through both database roles. */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PrismaClient, withTenant } from '@datacare/db';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { clearTrial, loadTrial } from '../../../tools/cutover/load.mjs';
+import { writeExtraction } from '../../../tools/cutover/test/extraction.mjs';
+
+const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
+const TENANT = 'trial-load-test';
+const OTHER = 'trial-load-other';
+
+const text = 'varchar';
+const LEDGER = {
+  LEDR_KEY: text,
+  CO_CODE: text,
+  LC_CODE: text,
+  CO_YEAR: text,
+  AC_CODE: text,
+  VCH_DATE: 'date',
+  ENTRY_TIME: 'datetime',
+  DR_AMT: 'float',
+  FINE_WT: 'float',
+  IT_DESC: text,
+};
+const leg = (key: string, account: string, amount: string, weight: string, note: string | null) => [
+  ...[key, '01', '01', '2024-2025', account, '2024-04-01', '2024-04-01T18:45:09.123'],
+  ...[amount, weight, note],
+];
+const TABLES = {
+  AC_DATA: {
+    columns: LEDGER,
+    rows: [
+      leg('1', 'p01', '1.2345678900000000e+007', '1.0123000000000000e+001', ' two  '),
+      leg('2', 'P01', '1.0000000000000001e-001', '0.0000000000000000e+000', null),
+      leg('3', 'P01', '2.5000000000000000e+000', '0.0000000000000000e+000', ''),
+    ],
+  },
+  LOGIN_MAST: {
+    columns: { CO_CODE: text, LOGIN_NAME: text, LOGIN_PWD: text },
+    rows: [['01', 'Counter', null]],
+    secret: ['LOGIN_PWD'],
+  },
+  STATE_MAST: {
+    columns: { STATE_CODE: text, STATE_NAME: text, STATE_SHORT: text },
+    rows: [['24', 'GUJARAT', 'GJ']],
+  },
+};
+
+(RUN ? describe : describe.skip)('trial load of a desktop extraction', () => {
+  let owner: PrismaClient;
+  let app: PrismaClient;
+  const folder = mkdtempSync(join(tmpdir(), 'cutover-load-'));
+  const from = (tables: object, options?: object) =>
+    writeExtraction(mkdtempSync(join(folder, 'x-')), tables, options);
+  const read = (tenant: string, query: string) =>
+    withTenant(app, tenant, (tx) => tx.$queryRawUnsafe<Record<string, unknown>[]>(query));
+
+  beforeAll(async () => {
+    owner = new PrismaClient({ datasourceUrl: process.env.MIGRATE_DATABASE_URL! });
+    app = new PrismaClient();
+    for (const tenant of [TENANT, OTHER]) await clearTrial({ owner, app, tenant });
+  });
+  afterAll(async () => {
+    for (const tenant of [TENANT, OTHER]) await clearTrial({ owner, app, tenant });
+    await owner.$disconnect();
+    await app.$disconnect();
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it('stores every value exactly, for its own tenant only', async () => {
+    await loadTrial({ owner, app, from: from(TABLES), tenant: OTHER });
+    const result = await loadTrial({ owner, app, from: from(TABLES), tenant: TENANT });
+    expect(result).toMatchObject({ tables: 3, rows: 5 });
+    const rows = await read(
+      TENANT,
+      `SELECT tenant_id, "AC_CODE" ac, "DR_AMT"::text dr, "FINE_WT"::text fine, "VCH_DATE"::text d,
+              "ENTRY_TIME"::text at, "IT_DESC" note FROM "AC_DATA" ORDER BY "LEDR_KEY"`,
+    );
+    expect(rows).toEqual([
+      expect.objectContaining({
+        tenant_id: TENANT,
+        dr: '12345678.90',
+        fine: '10.123',
+        note: ' two  ',
+      }),
+      expect.objectContaining({ ac: 'P01', dr: '0.10', d: '2024-04-01', note: null }),
+      expect.objectContaining({ dr: '2.50', at: '2024-04-01 18:45:09.123', note: '' }),
+    ]);
+  });
+
+  it('nobody can log in with an imported account until a password is set', async () => {
+    const [login] = await read(
+      TENANT,
+      'SELECT "LOGIN_NAME" name, "LOGIN_PWD" pwd, "PASSWORD_RESET_REQUIRED" reset FROM "LOGIN_MAST"',
+    );
+    expect(login).toEqual({ name: 'Counter', pwd: null, reset: 'Y' });
+  });
+
+  it('refuses a company that is already there, and keeps nothing of a load that fails', async () => {
+    await expect(
+      loadTrial({ owner, app, from: from(TABLES), tenant: TENANT }),
+    ).rejects.toMatchObject({
+      code: 'target-not-empty',
+    });
+    const second = {
+      AC_DATA: {
+        columns: LEDGER,
+        rows: TABLES.AC_DATA.rows.map((r) => [r[0], '02', ...r.slice(2)]),
+      },
+    };
+    // The web allows a ledger key once per tenant, so this company cannot bring the same keys.
+    await expect(
+      loadTrial({ owner, app, from: from(second, { coCode: '02' }), tenant: TENANT }),
+    ).rejects.toMatchObject({
+      code: 'load-failed',
+      message: expect.stringMatching(/\[table AC_DATA\] \[Postgres 23505\]$/),
+    });
+    // Rows of company 02 in an extraction that says it is company 03.
+    const strange = {
+      AC_DATA: { columns: LEDGER, rows: [['77', '02', ...second.AC_DATA.rows[0]!.slice(2)]] },
+    };
+    await expect(
+      loadTrial({ owner, app, from: from(strange, { coCode: '03' }), tenant: TENANT }),
+    ).rejects.toMatchObject({ code: 'load-touched-others' });
+    const [count] = await read(
+      TENANT,
+      `SELECT count(*)::int n FROM "AC_DATA" WHERE "CO_CODE"<>'01'`,
+    );
+    expect(count).toEqual({ n: 0 });
+  });
+
+  it('does not load what the check refuses', async () => {
+    const rounded = {
+      AC_DATA: { columns: LEDGER, rows: [leg('9', 'P', '1.2344999999999999e+001', '0', null)] },
+    };
+    const tenant = OTHER;
+    await expect(loadTrial({ owner, app, from: from(rounded), tenant })).rejects.toMatchObject({
+      code: 'extraction-not-ready',
+    });
+  });
+
+  it('refuses when the two roles are not the owner and the runtime role', async () => {
+    const same = { owner: app, app, from: from(TABLES), tenant: TENANT };
+    await expect(loadTrial(same)).rejects.toMatchObject({ code: 'target-role' });
+  });
+
+  it('a clearing takes this trial away, leaves the other one, and both are on record', async () => {
+    const cleared = await clearTrial({ owner, app, tenant: TENANT });
+    expect(cleared.rows).toBe(5);
+    expect(await read(TENANT, 'SELECT 1 FROM "AC_DATA"')).toEqual([]);
+    expect(await read(OTHER, 'SELECT 1 FROM "AC_DATA"')).toHaveLength(3);
+    await loadTrial({ owner, app, from: from(TABLES), tenant: TENANT });
+    const runs = await read(
+      TENANT,
+      `SELECT reason FROM "data_repair_run" WHERE operation_id='cutover-load' ORDER BY row_id DESC LIMIT 3`,
+    );
+    expect(runs.map((r) => String(r.reason).slice(0, 13))).toEqual([
+      ...['trial load of', 'trial cleared', 'trial load of'],
+    ]);
+  });
+});

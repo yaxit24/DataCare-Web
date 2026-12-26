@@ -601,7 +601,7 @@ All new code under `web/tools/cutover/` (Node, ESM, same toolchain as `apps/api/
 | S9 | Synthetic desktop fixture | T-SQL script that creates `NextMain` + `Next24` + `Next25` from the real schema with synthetic rows: 2 companies, 2 years, carried openings/tags/orders/approvals, sub-paise floats, trailing-space and case-duplicate codes, `1900-01-01` dates, a stale derived row, Premium rows in a "former Premium" variant. Runs in the CI `mssql/server:2022` service. Gives the isolation test of the containment gate. | M | Medium (fixture fidelity) | S1 |
 | S2 | Extractor | Restore helper (`RESTORE ... WITH MOVE` under run names), text-exact scoped SELECT (§2.1), chunk table with SHA-256, absent ≠ empty, read-only connection. **Built 2026-12-27** without the restore helper (restore by hand, §7.1) and before S9, because restored copies of a real year exist on Windows; how to run it: §7.2. | M | Medium | S1 |
 | S3 | Transforms + fail-closed validator | Numeric canonicalization, key `rtrim` + collision check, dates, secret nulling, widths, web-only defaults; validator failure modes each with a test (N78 step 3). Golden files per transform. **Built 2026-12-27** as a pure conversion of the extractor's files (no staging tables in Postgres; the loader takes its rows); how to run it: §7.3. | M | **High** (money precision) | S2 |
-| S4 | Promotion + `cutover_run` + rollback | Migration for `cutover_run` (forced RLS); promotion transaction with preflight, scope guard, sentinels, post-commit `app_user` recount; `cutover rollback --run`. Replaces `cutover.mjs` load path (`cutover.mjs` keeps `--dry-run` only, or is deleted). | L | **High** (RLS bypass) | S3 |
+| S4 | Promotion + `cutover_run` + rollback | Migration for `cutover_run` (forced RLS); promotion transaction with preflight, scope guard, sentinels, post-commit `app_user` recount; `cutover rollback --run`. Replaces `cutover.mjs` load path (`cutover.mjs` keeps `--dry-run` only, or is deleted). **Built 2026-12-27 for trials** (`load.mjs`, §7.4): `data_repair_run` is the run record, so no new table; `clear` is the rollback. Loading a live shop stays blocked until S10. | L | **High** (RLS bypass) | S3 |
 | S5 | Reconciliation suite | R1-R10 as paired SQL files (`recon/<id>.mssql.sql`, `recon/<id>.pg.sql`) + L3 calls into the web report functions; runner and `cutover-report.{json,md}`. Test on the S9 fixture: green; then on a mutated fixture (one paisa changed, one tag removed, one day shifted): each detected by the right R-check. | L | Medium | S4 |
 | S6 | Post-load completion | Web-only rows with no desktop source (explicit list; Lite `USER_SET` all `Y` per D36; settings defaults); `TAG_SUM_DATA` rebuild; web Data Refresh preview must be empty; no literal chart. | M | Medium | S4 |
 | S7 | Credentials | Import with `LOGIN_PWD NULL` + reset required; `cutover set-admin-password`; remove the plaintext branch of `verifyWithMigration` (password.ts:27-36) with a test that a non-Argon2 stored value never verifies; update docs/runbooks/migration.md:37. | S | Medium (auth) | S4 |
@@ -675,6 +675,22 @@ Told but no stop: `trimmed` (trailing blanks of a key or code), `firstOf1900`, a
 SQL Server joins `a01` with `A01`, Postgres does not, so a code in a voucher that differs from its master only in case is
 written the way the master spells it. Party dates (`AC_MAST` and `ADD_MAST`) become dd/mm/yyyy text, as those screens save them;
 every other date kept as text becomes yyyy-mm-dd.
+
+### 7.4 Loading a trial (S4)
+
+Against the web's own database on the same machine (`MIGRATE_DATABASE_URL` the owner role, `DATABASE_URL` the runtime role):
+
+```powershell
+node tools/cutover/load.mjs load --from=D:\cutover-local\x24 --tenant=trial-r24
+node tools/cutover/load.mjs clear --tenant=trial-r24
+```
+
+- Refused unless the tenant's name begins with `trial-` and the database is on this machine; no switch changes that.
+- The checks of §7.3 run first. One transaction loads the company, or nothing; the rows of everybody else are counted before
+  and after, and the runtime role counts the company again after the commit.
+- `STATE_MAST` and `COUNTRY_MAST` belong to the whole tenant: a second company adds only what is missing.
+- Imported logins have no password and must get one (S7). Both commands leave a row in `data_repair_run`.
+- An error names the table and the Postgres code (`23505` is a duplicate key), never a value.
 
 ---
 
