@@ -20,6 +20,7 @@ import {
   blankPurchaseLine,
   PurchaseLineDetails,
   PurchaseLineGrid,
+  REMOVE_ROW_QUESTION,
   purchaseDayRates,
   purchaseLineCounts as filled,
   purchaseLineFromView,
@@ -527,15 +528,18 @@ function LinkedOldPurchaseModal({
     hallmark: hm ?? undefined,
   });
   const netWt = r3(lines.filter(filled).reduce((s, l) => s + l.grid.netWt, 0));
+  /** Ctrl+D and the ×: the window is TR_PURC, which asks first (TR_PURC.cs:6398-6408). */
+  const removeLine = (row: number): boolean => {
+    if (!window.confirm(REMOVE_ROW_QUESTION)) return false;
+    setLines((rows) =>
+      rows.length === 1 ? [blankPurchaseLine(metal)] : rows.filter((_, i) => i !== row),
+    );
+    return true;
+  };
   const onGridKey = useGridKeyboard({
     rowCount: lines.length,
     onAppendRow: () => setLines((rows) => [...rows, blankPurchaseLine(metal)]),
-    onRemoveRow: (row) => {
-      setLines((rows) =>
-        rows.length === 1 ? [blankPurchaseLine(metal)] : rows.filter((_, i) => i !== row),
-      );
-      return true;
-    },
+    onRemoveRow: removeLine,
     // Escape leaves the grid for Done (as the sale grid's Escape leaves for Cash), or Cancel while Done is disabled;
     // a second Escape closes.
     onEscape: () =>
@@ -734,7 +738,7 @@ function LinkedOldPurchaseModal({
             setFullGrid={setFullGrid}
             testId="linked-old-grid-mode"
             onGridKey={onGridKey}
-            onRemoveLine={(i) => setLines((ls) => ls.filter((_, j) => j !== i))}
+            onRemoveLine={removeLine}
             vchDate={sale.vchDate}
             itmType={metal}
             acCode={purchaseParty(sale).acCode}
