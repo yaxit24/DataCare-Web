@@ -13,6 +13,7 @@ import {
 import { SessionCommandError } from '../modules/auth/sessionContextCommand.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { loadPrincipal, authorizeForm, FormForbiddenError } from '../modules/rbac/authorization.js';
+import { imageForms } from '../modules/rbac/imageRights.js';
 import { salesOrderLinkRoutes } from './salesOrderLinked.js';
 import { requireImageVersion, ImageVersionConflictError } from '../modules/images/imageState.js';
 import {
@@ -1052,6 +1053,12 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       await reply.code(400).send({ error: e.name, message: e.message });
       return true;
     }
+  };
+  const imageCapabilities = async (req: FastifyRequest, entityType?: string) => {
+    const on = await Promise.all(
+      imageForms(entityType, 'update').map((form) => formCapabilities(req, form)),
+    );
+    return { canUpdate: on.some((c) => c.canUpdate), canDelete: on.some((c) => c.canDelete) };
   };
   const formMutationCapabilities = async (req: FastifyRequest, form: string) => {
     const { canUpdate, canDelete } = await formCapabilities(req, form);
@@ -4439,7 +4446,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         instance: Number(q.instance ?? q.vchSrno ?? 0),
         imageType: q.imageType,
       })),
-      ...(await formMutationCapabilities(req, 'Inventory/Tag Print')),
+      ...(await imageCapabilities(req, q.entityType)),
     }));
   });
   app.get('/stock/tag-image', auth, async (req, reply) => {

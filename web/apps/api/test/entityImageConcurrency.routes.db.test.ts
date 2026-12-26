@@ -23,7 +23,8 @@ const design = { entityType: 'DESIGN', entityKey: designId, instance: 0, imageTy
 const fullScope = { coCode: '01', lcCode: '01', coYear: '2024-2025' };
 
 type Identity = typeof tag;
-type Role = 'all' | 'view' | 'update' | 'delete' | 'print' | 'design' | 'tour' | 'none' | 'other';
+type Role =
+  'all' | 'view' | 'update' | 'delete' | 'print' | 'design' | 'tour' | 'none' | 'opening' | 'other';
 
 (enabled ? describe : describe.skip)('generic entity image HTTP compare-and-swap', () => {
   let owner: PrismaClient;
@@ -39,6 +40,7 @@ type Role = 'all' | 'view' | 'update' | 'delete' | 'print' | 'design' | 'tour' |
     ['design', 'Masters', 'Design Book', 'Y', 'Y', 'Y'],
     ['tour', 'Karigar', 'Tour Order', 'Y', 'Y', 'Y'],
     ['none', 'Masters', 'Account', 'Y', 'Y', 'Y'],
+    ['opening', 'Inventory', 'Tag Opening', 'Y', 'Y', 'N'],
   ];
   const sql = (query: string, ...args: unknown[]) => owner.$executeRawUnsafe(query, ...args);
   const request = (
@@ -366,6 +368,32 @@ type Role = 'all' | 'view' | 'update' | 'delete' | 'print' | 'design' | 'tour' |
       ).statusCode,
     ).toBe(200);
     expect((await request('GET', genericUrl())).statusCode).toBe(404);
+  });
+
+  it("B287: the Tag Opening right opens a tag's photograph and nothing else (TR_TAG_OPBL.cs:11742, :11803)", async () => {
+    const shown = await state(tag, 'opening');
+    expect(shown).toMatchObject({ canUpdate: true, canDelete: false });
+    const saved = await request('POST', genericUrl(), mutationPayload(shown.version), 'opening');
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect((await request('GET', genericUrl(), undefined, 'opening')).statusCode).toBe(200);
+    const { version } = await state();
+    const remove = await request('DELETE', genericUrl('', tag, { version }), undefined, 'opening');
+    expect(remove.statusCode).toBe(403);
+    // Another record keeps the Tag Print right, also when only the query calls it a tag.
+    const other = { ...tag, entityType: 'AC', entityKey: 'CAS-PARTY', instance: 0 };
+    expect(
+      (await request('GET', genericUrl('/state', other), undefined, 'opening')).statusCode,
+    ).toBe(403);
+    const party = await state(other);
+    const before = await snapshot();
+    const disguised = await request(
+      'POST',
+      genericUrl(),
+      mutationPayload(party.version, first, other),
+      'opening',
+    );
+    expect(disguised.statusCode, disguised.body).toBe(403);
+    expect(await snapshot()).toEqual(before);
   });
 
   it('rejects cross-company and cross-branch scope and foreign-tenant tokens before changing bytes', async () => {

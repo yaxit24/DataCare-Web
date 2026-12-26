@@ -9,7 +9,8 @@ import { TourValidationError } from './approvalTypes.js';
  *
  * On the APR ISU book, a tag whose `ITM_MRP` is 0, on a row whose Mrp cell (col 30) is still 0, in a company of work
  * type 'R' (`MsWorkType`, CO_MAST.WORK_TYPE, blank is R, MS_OPNCOMP.cs:476-479), and only when the login loaded a rate
- * view (`DC_Main.RtView`: the RATE_MAST rows of the login date, MS_OPNCOMP.cs:1373-1392) the desktop reads
+ * view (`DC_Main.RtView`: the RATE_MAST rows of the login date, MS_OPNCOMP.cs:1373-1392, or of the date last saved,
+ * MS_RATE.cs:2005; on the web when the voucher date or today has rates, B285) the desktop reads
  * `SELECT GR_RATE FROM RATE_MAST WHERE CO_CODE, LC_CODE, VCH_DATE = <voucher date>, GR_CODE = <the tag item's group>`
  * (:5075), else the rate view's row of that group (:5082-5089), and writes col 23 (ItRate):
  * - a positive rate: by the row's RATE_TYPE cell (col 58, which the pick fills only afterwards, :5132, so it is the
@@ -137,7 +138,7 @@ export async function readApprovalTagRate(
       tagMrp: num(tag.mrp),
       rowMrp,
       workType: text(company[0]?.v),
-      rateViewLoaded: rates.some((r) => text(r.d) === today),
+      rateViewLoaded: rates.length > 0,
       voucherDateRate: rateOn(vchDate),
       rateViewRate: rateOn(today),
     });

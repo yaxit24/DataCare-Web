@@ -72,6 +72,7 @@ import {
   type Principal,
 } from './modules/rbac/authorization.js';
 import { formsRequired } from './modules/rbac/cashBankRights.js';
+import { imageForms, isImageRoute } from './modules/rbac/imageRights.js';
 import { voucherRightFlag } from './modules/shared/saveGuards.js';
 import {
   isRouteAuthorizedMarker,
@@ -679,7 +680,15 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
         const { params, query, body } = req;
         const required = principal.isAdmin
           ? [[form]]
-          : await formsRequired(prisma, s, { routeUrl, params, query, body }, form);
+          : isImageRoute(req.routeOptions.url)
+            ? // The part of the request the handler reads the record from.
+              [
+                imageForms(
+                  ((req.method === 'POST' ? body : query) as any)?.entityType,
+                  policy.action!,
+                ),
+              ]
+            : await formsRequired(prisma, s, { routeUrl, params, query, body }, form);
         for (const anyOf of required) await authorizeAnyForm(req, policy, anyOf, principal);
       }
       if (policy.kind === 'form' || policy.businessScope)
