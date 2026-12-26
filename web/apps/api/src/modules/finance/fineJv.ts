@@ -395,11 +395,14 @@ export function fineJvPostInput(rows: SourceRow[], ctx: FineJvPostingContext): P
     DATA_TRFR: 'N',
     ENTRY_TIME: ctx.voucherTime,
   };
+  // Contra_Ledr copies each row's own MAIN_USER (Ac_Ledr.cs:846-848).
+  const userOf = (row: SourceRow) => ((row.MAIN_USER as string) ?? ctx.mainUser) || null;
   const ledger: LedgerLine[] = rows.flatMap((row) => [
     ...(num(row.CR_FINE)
       ? [
           {
             ...ledgerBase,
+            MAIN_USER: userOf(row),
             legKeySuffix: `${sqlStr(num(row.SR_NO))}03`,
             AC_CODE: row.AC_CODE,
             LD_CODE: row.LD_CODE,
@@ -413,6 +416,7 @@ export function fineJvPostInput(rows: SourceRow[], ctx: FineJvPostingContext): P
       ? [
           {
             ...ledgerBase,
+            MAIN_USER: userOf(row),
             legKeySuffix: `${sqlStr(num(row.SR_NO))}04`,
             AC_CODE: row.AC_CODE,
             LD_CODE: row.LD_CODE,
