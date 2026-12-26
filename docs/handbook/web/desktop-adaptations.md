@@ -421,7 +421,8 @@ what differs, and why:
 - **Readiness.** The database, role and row-level-security part of `/ready` must be green; otherwise a retryable 503.
 - **One size limit for both ends.** The desktop's Restore has no ceiling of its own (`UT_BKP.cs:1253-1273`). The web
   holds a whole archive in memory, so Backup Data and Restore Data share one limit, 256 MiB by default
-  (`DATACARE_COMPANY_BACKUP_MAX_BYTES` changes it, 1 MiB to 1 GiB, read when the API starts). A company whose file
+  (`DATACARE_COMPANY_BACKUP_MAX_BYTES` changes it, 1 MiB to 1 GiB, read when the API and the web server start: give both
+  the same value, the web server passes the file on). A company whose file
   would be larger is told so when it asks for the file (`413 backup-too-large`, nothing recorded), not when the day
   comes to restore; support recovers it from the physical backup. The container-level recovery path (`pg_dump`) is
   unchanged.

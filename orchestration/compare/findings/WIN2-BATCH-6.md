@@ -76,7 +76,7 @@ Setup of both apps: parties `C2 MEHTA` (desktop 000206, web 100206, Local) and `
 
 **Evidence:** desktop [`r2-t-itemrow-desk.png`](../evidence/C2/r2-t-itemrow-desk.png), [`r2-t-counterhelp-desk.png`](../evidence/C2/r2-t-counterhelp-desk.png), [`r2-t-row1-desk.png`](../evidence/C2/r2-t-row1-desk.png), [`r2-t-before-save-desk.png`](../evidence/C2/r2-t-before-save-desk.png), [`r2-t-saved-desk.png`](../evidence/C2/r2-t-saved-desk.png); web [`r2-fullgrid-web.png`](../evidence/C2/r2-fullgrid-web.png), [`r2-tag-search-web.png`](../evidence/C2/r2-tag-search-web.png), [`r2-tag-typed-web.png`](../evidence/C2/r2-tag-typed-web.png), [`r2-tag-web-before-save-web.png`](../evidence/C2/r2-tag-web-before-save-web.png), [`r2-tag-web-saved-web.png`](../evidence/C2/r2-tag-web-saved-web.png).
 
-**Edition check:** the grid is on every Lite purchase book; the `KJ005NEKJ`, `MsTagRpt`, `MsRendomTag`, `MsLastYearTagSires` variants are not taken.
+**Edition check:** the grid is on every Lite purchase book; the one customer's registration, `MsTagRpt`, `MsRendomTag`, `MsLastYearTagSires` variants are not taken.
 
 ---
 
