@@ -3094,6 +3094,10 @@ export const purchaseInvoice = {
           await tagCell('KrCod', 1).focus();
           await tagCell('KrCod', 1).press('Enter');
           await tagCell('ItCode', 2).waitFor();
+          // U302: the cursor goes with the new row (Row + 1, Col 2, TR_PURC.cs:10531-10549).
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Tag ItCode row 2',
+          );
           assert.equal(
             await tagCell('ItCode', 2).inputValue(),
             item,
@@ -3147,6 +3151,23 @@ export const purchaseInvoice = {
           await page.getByRole('button', { name: 'Cancel', exact: true }).first().click();
           await loadVoucher(page, vchNo);
           assert.equal(await tagCell('TagNo', 2).inputValue(), tagNo(last + 2));
+          // G212: the photo panel follows the tag row the cursor is on, keyed by TagNo + VCH_SRNO (TR_PURC.cs:13890-13975).
+          for (const row of [2, 1]) {
+            const [state] = await Promise.all([
+              page.waitForResponse(
+                (r) =>
+                  r.url().includes('/stock/tag-image/state?') &&
+                  new URL(r.url()).searchParams.get('entityKey') === tagNo(last + row),
+              ),
+              tagCell('GrWt', row).focus(),
+            ]);
+            assert.equal(state.status(), 200, await state.text());
+            assert.equal(
+              Number(new URL(state.url()).searchParams.get('instance')),
+              first.tags[row - 1].id,
+              'the photograph is read under the VCH_SRNO of the tag',
+            );
+          }
           const updated = await save(page, 'Update Purchase');
           assert.equal(updated.status(), 200, await updated.text());
           const again = await written();

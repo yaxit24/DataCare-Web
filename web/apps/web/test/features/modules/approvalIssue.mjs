@@ -512,7 +512,9 @@ export const approvalIssue = {
           await label(page, 'GrWt line 1').fill('11');
           await label(page, 'GrWt line 1').press('Tab');
           const response = await saveApproval(page);
+          // An issue never asks the part-return question, whatever weight is typed over the tag's.
           assert.equal(response.status(), 201, await response.text());
+          assert.equal(await page.getByRole('alertdialog').count(), 0);
           const no = String((await response.json()).voucherNo);
           saved.push(...(await karigarRows(ctx, ISSUE_BOOK, no)));
         }

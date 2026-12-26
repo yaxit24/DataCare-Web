@@ -755,6 +755,53 @@ d('Data Refresh Account check-and-repair (Cash/Bank)', () => {
     await expectClean();
   });
 
+  it('refuses a year whose cash day book holds the two codes in the older order, and still lists it (B269)', async () => {
+    const turn = (r: Ref, slot: string) =>
+      exec(
+        `UPDATE "ROJ_MEL_DATA" SET "AC_CODE"="LD_CODE","LD_CODE"="AC_CODE"
+          WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND substring("LEDR_KEY" from 22 for 2)=$4`,
+        T,
+        r.coBook,
+        r.vchNo,
+        slot,
+      );
+    // Cash_Rojmel writes A.AC_CODE,B.AC_CODE: the party, then the cash account (Ac_Rojmel.cs:181, :187).
+    for (const [r, slot] of [
+      [fx.cashReceipt!, '01'],
+      [fx.cashPayment!, '04'],
+    ] as const) {
+      expect(await turn(r, slot)).toBe(1);
+      const before = await postings(r.coBook, r.vchNo);
+      const p = await preview();
+      expect(p).toMatchObject({ applyAvailable: false, refused: true, clean: false });
+      expect(p.blockedReason).toMatch(
+        /^Not applied: an older version of the desktop program wrote this year's cash day book.*\(1 entry\)/,
+      );
+      const row = detailOf(p).vouchers.find((v) => v.coBook === r.coBook && v.vchNo === r.vchNo)!;
+      expect(row.status).toBe('differs');
+      expect(row.tables[0]!.changed.map((c) => c.col).sort()).toEqual(['AC_CODE', 'LD_CODE']);
+      await expect(apply(p.previewHash)).rejects.toMatchObject({
+        code: 'refused-for-this-data',
+        message: p.blockedReason,
+      });
+      expect(await postings(r.coBook, r.vchNo)).toEqual(before);
+      // Another family of the same year is not held back.
+      expect(
+        await previewRepair(runtime, 'data-refresh-account-contra', scope(), OPERATOR),
+      ).toMatchObject({ applyAvailable: true, refused: false });
+      await turn(r, slot);
+      expect(await expectClean()).toMatchObject({ applyAvailable: true, refused: false });
+    }
+    // A bank book's rows always agreed with the source: a turned-round pair there is damage, and is repaired.
+    const bank = fx.bankReceipt!;
+    const written = await postings(bank.coBook, bank.vchNo);
+    expect(await turn(bank, '01')).toBe(1);
+    const p = await preview();
+    expect(p).toMatchObject({ applyAvailable: true, refused: false, clean: false });
+    await apply(p.previewHash);
+    expect(await postings(bank.coBook, bank.vchNo)).toEqual(written);
+  });
+
   it('never changes a voucher in a locked period', async () => {
     const r = fx.cashPayment!;
     await exec(

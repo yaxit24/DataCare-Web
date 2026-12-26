@@ -23,6 +23,7 @@ import {
   type ApprovalTagRate,
 } from './ApprovalGrid';
 import { ApprovalHelpDialog } from './ApprovalHelpDialog';
+import { useApprovalPartReturn } from './ApprovalPartReturnConfirm';
 import { ApprovalImagePanel } from './ApprovalImagePanel';
 import { useApprovalReturnSource } from './ApprovalReturnSource';
 import { useSaleNextNumber } from '../lib/useSaleNextNumber';
@@ -268,6 +269,10 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
       preventDefault: () => undefined,
     } as unknown as KeyboardEvent<HTMLInputElement>);
 
+  const sentRows = lines
+    .map((line, index) => ({ line, index }))
+    .filter(({ line }) => approvalRowFilled(line));
+  const partReturn = useApprovalPartReturn((line) => (sentRows[line - 1]?.index ?? 0) + 1);
   const payload = () => ({
     coBook,
     vchDate,
@@ -278,10 +283,7 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
     ...(returning ? source.payload() : {}),
     // Every row that holds something goes to the server: it passes over the rows the desktop save passes over, and names a
     // row with a weight but no item (TR_APR_ISU.cs:6156-6190).
-    lines: lines
-      .map((line, index) => ({ line, index }))
-      .filter(({ line }) => approvalRowFilled(line))
-      .map(({ line, index }) => approvalLineInput(line, sub.inputsFor(index))),
+    lines: sentRows.map(({ line, index }) => approvalLineInput(line, sub.inputsFor(index))),
   });
 
   async function save(event?: React.FormEvent) {
@@ -289,13 +291,13 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
     setBusy(true);
     setStatus(null);
     try {
-      const result = loadedNo
-        ? await put<SaveResult>(`${route}/${encodeURIComponent(loadedNo)}`, payload())
-        : await postCommand<SaveResult>(
-            returning ? '/tour/return' : '/tour/issue',
-            payload(),
-            command.key,
-          );
+      const result = await partReturn.save((ack) => {
+        const body = { ...payload(), ...ack };
+        return loadedNo
+          ? put<SaveResult>(`${route}/${encodeURIComponent(loadedNo)}`, body)
+          : postCommand<SaveResult>(returning ? '/tour/return' : '/tour/issue', body, command.key);
+      });
+      if (!result) return;
       if (!loadedNo) command.renew();
       // Opened from a report, the form closes after the save (:6433-6438).
       if (openedByZoom()) return closeZoomed(router);
@@ -447,6 +449,7 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
         </div>
       )}
       <form onSubmit={save}>
+        {partReturn.node}
         <div className="panel" data-testid={`approval-${kind}-header`}>
           <div className="row" style={{ alignItems: 'flex-end', flexWrap: 'nowrap' }}>
             <div className="field" style={fixed}>

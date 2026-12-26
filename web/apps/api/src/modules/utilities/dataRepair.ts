@@ -71,6 +71,8 @@ export interface RepairPreview {
   applyAvailable: boolean;
   /** Source-backed reason an apply is unavailable. */
   blockedReason: string | null;
+  /** True when the operation can be applied elsewhere but not to this data; `blockedReason` then says why. */
+  refused: boolean;
   /** Exact desktop success text, shown only after a successful apply. */
   completionText: string | null;
   diffs: RepairTableDiff[];
@@ -140,6 +142,8 @@ export interface RepairOperation {
     samples: string[];
     candidateFingerprint?: string;
     detail?: unknown;
+    /** Why this data must not be repaired, though the operation can be applied elsewhere: `applyRepair` refuses it. */
+    refusal?: string;
   }>;
   /**
    * Apply only the diff. Runs inside the framework's transaction and advisory lock. An operation that replaces
@@ -313,7 +317,7 @@ export async function previewRepair(
 ): Promise<RepairPreview> {
   const op = getRepair(operationId);
   return withTxBudget(prisma, scope.tenantId, 'heavy', async (tx: any) => {
-    const { diffs, samples, candidateFingerprint, detail } = await op.preview(tx, scope);
+    const { diffs, samples, candidateFingerprint, detail, refusal } = await op.preview(tx, scope);
     const previewHash = hashPreview(
       op,
       scope,
@@ -341,8 +345,9 @@ export async function previewRepair(
     return {
       operationId: op.id,
       previewHash,
-      applyAvailable: op.applyAvailable !== false,
-      blockedReason: op.blockedReason ?? null,
+      applyAvailable: op.applyAvailable !== false && !refusal,
+      blockedReason: op.blockedReason ?? refusal ?? null,
+      refused: op.applyAvailable !== false && !!refusal,
       completionText: op.completionText ?? null,
       diffs,
       samples: samples.slice(0, 50),
@@ -510,7 +515,8 @@ export async function applyRepair(
     }
 
     // Re-derive under the lock and refuse if the data moved since the review.
-    const { diffs, samples, candidateFingerprint } = await op.preview(tx, scope);
+    const { diffs, samples, candidateFingerprint, refusal } = await op.preview(tx, scope);
+    if (refusal) throw new RepairError('refused-for-this-data', refusal);
     const recomputed = hashPreview(
       op,
       scope,

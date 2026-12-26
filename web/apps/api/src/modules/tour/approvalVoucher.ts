@@ -716,7 +716,7 @@ async function edit(
           origYear: current.view.origYear,
           origVchNo: current.view.origVchNo,
         };
-        lines = await sourceLinesTx(tx, scope, { ...rtn, lines }, true);
+        lines = await sourceLinesTx(tx, scope, { ...rtn, lines }, true, current.view.lines);
         lines = await resolveStoneItemsTx(tx, scope, lines);
         source = returnHeaderSource(rtn, scope.coYear);
       }

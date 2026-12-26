@@ -865,6 +865,9 @@ double-clicked (`:4663-4666`), stays out of the web.
   and the per-row Ctrl+D delete of a stored tag before saving (TR_PURC.cs:10160-10210: the web deletes the row from the
   grid and the save rewrites the voucher).
   VCH_SRNO follows the web's one counter per location, as for Tag Opening.
+- **Photograph of a tag (G212).** The panel follows the tag row the cursor was last on, keyed by TagNo and VCH_SRNO
+  (`TR_PURC.cs:13951`). The desktop gives a new row its VCH_SRNO while it is typed (`:8772`); the web gives it at the save, so
+  the photograph of a new tag is taken after the save, on the reopened bill.
 - **SRNO_MAST per tag (B235).** Each saved grid tag gets the desktop's SRNO_MAST row (CO_CODE, LC_CODE, TAG_SRNO, VCH_SRNO,
   TAG_NO, IT_CODE), the row of the same TAG_SRNO + TAG_NO deleted first (NextDm `TR_PURC.cs:13052-13055`), and a voucher
   delete removes each tag's row by VCH_SRNO + TAG_NO (`:13462`); an edit rewrites them the same way, and a tag removed
@@ -2768,3 +2771,17 @@ these refusals (`web/apps/api/src/modules/sales/orderCancel.ts`, `orderCancelTag
   `ORDADV`. Both are taken as the counter party, for the question about the address and for the cash limit.
 - **A tax saved with an empty percentage (MTX-005).** The desktop deletes the old rows, then fails on the empty number, and the
   tax is gone (`MS_TAX.cs:1875-1876`). The web saves 0.
+
+## Older-build years and part returns (WP-FX18)
+
+- **Data Refresh, Account, on a year an older desktop build wrote (B269).** The desktop's Account button rebuilds every posting
+  in the running program's shape. An older build kept the party and the cash account of a cash day-book row the other way
+  round (`Ac_Rojmel.cs:181`, `:187` are the current order), and numbered the ledger lines of a sale differently
+  (`Ac_Ledr.cs:90-94`). On such a year the web still shows the differences of Cash/Bank or Sales, says why they are not
+  applied, and the server refuses the apply; no money depends on them. The other families keep working, and a year written by
+  the current program or by the web is never refused (`accountRefreshOlderBuild.ts`).
+- **Approval Rtn with less than went out (ART-019).** Both close the issue line in full (`TR_APR_ISU.cs:6412-6417`), so the rest
+  is no longer offered on a return nor shown in a pending report. The desktop says nothing. The web first asks, naming the
+  item and the weight or pieces that stay out; No saves nothing and puts the cursor back on the row. The server asks too: it
+  refuses the save with 409 `approval-part-return` until the request carries `partReturnAck` with exactly those figures
+  (`approvalPartReturn.ts`). An edit does not ask again for a rest that is already saved.

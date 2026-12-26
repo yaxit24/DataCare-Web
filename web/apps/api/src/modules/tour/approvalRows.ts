@@ -10,6 +10,11 @@ import { readStoneSubDetail } from '../shared/stoneSubDetail.js';
 import { resolveLiveTagIdentityTx } from '../stock/stock.js';
 import { formatVoucherNo } from '../vouchers/numbering.js';
 import {
+  assertPartReturnsTx,
+  partReturnFacts,
+  type PartReturnFacts,
+} from './approvalPartReturn.js';
+import {
   APPROVAL_MESSAGES,
   normalizeApprovalLines,
   approvalRound3,
@@ -242,13 +247,15 @@ const isUnfilledReturn = (line: TourIssueLine): boolean =>
  * The lines of a return as they are saved. A row with an issue link keeps that link and takes the typed figures; the
  * issue line it names closes in full, whatever weight came back (`UPDATE APR_DETL SET ISU_REC = 'Y'`, :6412-6417): the
  * desktop keeps no balance on Approval Isu (ADJ_GWT / ADJ_NWT belong to the Consi Isu variant, :7634-7660), so the
- * rest of a part return comes back only as a row typed by hand, which has no link.
+ * rest of a part return comes back only as a row typed by hand, which has no link. The operator confirms that first
+ * (approvalPartReturn.ts); `saved` holds the rows of the return an edit replaces.
  */
 export async function sourceLinesTx(
   tx: any,
   scope: CompleteApprovalScope,
   input: TourReturnInput,
   lock = false,
+  saved: TourIssueLine[] = [],
 ): Promise<TourIssueLine[]> {
   const header = returnHeaderSource(input, scope.coYear);
   if (!Array.isArray(input.lines) || input.lines.length === 0)
@@ -257,7 +264,8 @@ export async function sourceLinesTx(
     if (!line || typeof line !== 'object')
       throw new TourValidationError(`approval return line ${index + 1} is invalid`);
     if (isUnfilledReturn(line)) return [];
-    if (isHandTypedReturn(line)) return { line, origSrNo: 0, source: undefined };
+    const at = index + 1;
+    if (isHandTypedReturn(line)) return { line, origSrNo: 0, source: undefined, at };
     const origSrNo = num(line.origSrNo ?? line.isuSrNo ?? line.oldSrNo);
     if (!Number.isSafeInteger(origSrNo) || origSrNo <= 0)
       throw new TourValidationError(
@@ -266,7 +274,7 @@ export async function sourceLinesTx(
     const source = returnLineSource(line, header, scope.coYear);
     if (!source)
       throw new TourValidationError('the original approval issue book and voucher are required');
-    return { line, origSrNo, source };
+    return { line, origSrNo, source, at };
   });
   if (wanted.length === 0) throw new TourValidationError('at least one return line is required');
   const checkedBooks = new Set<string>();
@@ -298,7 +306,9 @@ export async function sourceLinesTx(
     wanted.filter((row) => !row.source).map((row) => row.line),
   );
   const lines: TourIssueLine[] = [];
-  for (const { line, origSrNo, source } of wanted) {
+  const short: PartReturnFacts[] = [];
+  const accepted: PartReturnFacts[] = [];
+  for (const { line, origSrNo, source, at } of wanted) {
     if (!source) {
       const item = itemOf(items, line);
       lines.push({
@@ -369,8 +379,20 @@ export async function sourceLinesTx(
       num(row.OLD_SRNO),
     );
     const issuedSrNo = num(row.OLD_SRNO ?? row.SR_NO);
+    const returned = typedOverIssue(line, lineFromRow({ ...row, stones }));
+    const facts = partReturnFacts(row, returned, source, at);
+    if (facts) short.push(facts);
+    const before = saved.find(
+      (old) =>
+        text(old.isuNo) === source.no &&
+        text(old.isuDbcd) === source.book &&
+        text(old.isuYrcd) === source.year &&
+        num(old.isuSrNo) === issuedSrNo,
+    );
+    const known = before && partReturnFacts(row, before, source, at);
+    if (known) accepted.push(known);
     lines.push({
-      ...typedOverIssue(line, lineFromRow({ ...row, stones })),
+      ...returned,
       oldSrNo: line.oldSrNo,
       origSrNo: issuedSrNo,
       // The row's own source columns (TR_APR_ISU.cs:6178, :6235-6237).
@@ -380,7 +402,9 @@ export async function sourceLinesTx(
       isuSrNo: issuedSrNo,
     });
   }
-  return normalizeApprovalLines(lines);
+  const normalized = normalizeApprovalLines(lines);
+  await assertPartReturnsTx(tx, scope, short, input.partReturnAck, accepted);
+  return normalized;
 }
 
 export function stoneFromRow(row: Row): TourStoneInput {
