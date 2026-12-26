@@ -46,7 +46,7 @@ describe('Contra Entry page (TR_CONTRA)', () => {
 
   it('shows the shared read-only Time and Day boxes, which never take the cursor (TabIndex 1132 and 1133, TR_CONTRA.cs:1126-1143, U212)', () => {
     // components/ContraClock.tsx draws them read-only with tabIndex -1 (contraClock.test.ts); Day follows the date box.
-    expect(page).toContain('<ContraClockBoxes time={time} date={vchDate} />');
+    expect(page).toContain('<ContraClockBoxes time={time} date={dayDate} />');
   });
 
   it('opens with the clock the server issues and saves a new voucher with it (VCH_TIME = mVchDate + mTime, :2800-2801, U216)', () => {
@@ -67,14 +67,18 @@ describe('Contra Entry page (TR_CONTRA)', () => {
     expect(at('<ContraClockBoxes')).toBeLessThan(at('ariaLabel="Employee"'));
   });
 
-  it('says Dr must equal Cr only once an amount exists: the desktop compares the totals on Save (TR_CONTRA.cs:2692-2697, U217)', () => {
-    const chip = element("<span className={equal ? 'muted' : 'msg err'}", '</span>');
-    // Wrapped in a test of the totals, so an empty form and the form after a save show nothing.
-    const before = page.slice(0, page.indexOf("<span className={equal ? 'muted' : 'msg err'}"));
-    expect(before.slice(before.lastIndexOf('+ Add line'))).toContain(
-      "total('DR') !== 0 || total('CR') !== 0",
+  it('says nothing about unequal totals before Save (TR_CONTRA.cs:2692-2697, CON-042)', () => {
+    expect(page).not.toContain('Dr must equal Cr');
+    expect(page).not.toContain('Balanced');
+  });
+
+  it('opens with one row and a Voucher No that waits for a double click (TR_CONTRA.cs:1417, :2371, :3204-3206; CON-003, CON-020)', () => {
+    expect(page).toContain('useState<Row[]>([blankRow()])');
+    expect(page).toContain('setRows([blankRow()]);');
+    expect(element('aria-label="Voucher No"')).toContain('readOnly={!numberOpen}');
+    expect(element('aria-label="Voucher No"')).toContain(
+      'onDoubleClick={() => setNumberOpen(true)}',
     );
-    expect(chip).toContain("'Balanced ✓' : 'Dr must equal Cr'");
   });
 
   it('has the desktop < and > voucher buttons, which press Down and Up in the Vch No box (TR_CONTRA.cs:1231-1254, :3227-3234, U214)', () => {

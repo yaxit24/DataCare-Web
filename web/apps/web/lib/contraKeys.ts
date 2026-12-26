@@ -65,7 +65,7 @@ export function plainEnter(event: {
  * (TR_CONTRA.cs:2369, :2448). Blank while the date box holds no date.
  *
  * The desktop fills mDay when the form is cleared or a voucher is shown and does not refresh it when the date is typed
- * over; the web reads it from the date box, so it never shows the weekday of another date (desktop-adaptations.md).
+ * over, so the screens hand it the date of that moment.
  */
 export function weekdayOf(iso: string): string {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : null;

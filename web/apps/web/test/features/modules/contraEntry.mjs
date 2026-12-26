@@ -315,23 +315,23 @@ export const contraEntry = {
       'formula.totals',
       'T03',
       'read-only',
-      'TR_CONTRA.cs:2692: the grid totals both sides (Dr 5,000 · Cr 4,000 is unbalanced); amounts keep their paise (Conversion.Val, :2797)',
+      'TR_CONTRA.cs:2692: the grid totals both sides and says nothing about a difference before Save; amounts keep their paise (Conversion.Val, :2797)',
       async (ctx) => {
         const { page } = await ctx.session();
         await openContra(page);
         await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 5000 });
         await fillRow(page, 2, { crdr: 'CR', account: 'CASH', amount: 4000 });
         const footer = (await page.locator('tfoot').innerText()).replace(/\s+/g, ' ').trim();
-        await page.getByText('Dr must equal Cr', { exact: true }).waitFor();
+        // Nothing is said about the difference before Save (CON-042).
+        assert.equal(await page.getByText('Dr must equal Cr').count(), 0);
         await page.getByLabel('Amount row 2', { exact: true }).fill('5000.25');
         await page.getByLabel('Amount row 1', { exact: true }).fill('5000.25');
-        await page.getByText('Balanced ✓', { exact: true }).waitFor();
         const balanced = (await page.locator('tfoot').innerText()).replace(/\s+/g, ' ').trim();
-        assert.match(footer, /Dr 5,000 · Cr 4,000/);
-        assert.match(balanced, /Dr 5,000\.25 · Cr 5,000\.25/);
+        assert.equal(footer, 'Total : 4000.00 5000.00');
+        assert.equal(balanced, 'Total : 5000.25 5000.25');
         return {
           observation: `${footer}; then ${balanced}`,
-          expected: 'Dr 5,000 · Cr 4,000 unbalanced; Dr 5,000.25 · Cr 5,000.25 balanced',
+          expected: 'one totals row: CrAmt 4000.00 and DrAmt 5000.00, then 5000.25 on both sides',
         };
       },
     ),
@@ -403,17 +403,17 @@ export const contraEntry = {
       'entry.defaults',
       'T01',
       'read-only',
-      'TR_CONTRA.cs:1530-1545: the screen opens on the CONTRA book with row 1 DR and row 2 CR',
+      'TR_CONTRA.cs:1530-1545: the screen opens on the CONTRA book with one row, DR (:1417, :1467; CON-020); each added row takes the other side',
       async (ctx) => {
         const { page } = await ctx.session();
         await openContra(page);
         const book = await page
           .getByRole('combobox', { name: 'Configured book', exact: true })
           .inputValue();
-        const sides = [
-          await page.getByLabel('Dr/Cr row 1', { exact: true }).inputValue(),
-          await page.getByLabel('Dr/Cr row 2', { exact: true }).inputValue(),
-        ];
+        assert.equal(await page.getByLabel(/^Dr\/Cr row /).count(), 1);
+        const sides = [await page.getByLabel('Dr/Cr row 1', { exact: true }).inputValue()];
+        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        sides.push(await page.getByLabel('Dr/Cr row 2', { exact: true }).inputValue());
         await page.getByRole('button', { name: '+ Add line', exact: true }).click();
         sides.push(await page.getByLabel('Dr/Cr row 3', { exact: true }).inputValue());
         assert.equal(book, BOOK);
@@ -913,7 +913,8 @@ export const contraEntry = {
       async (ctx) => {
         const { page } = await ctx.session();
         await openContra(page);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        for (let i = 0; i < 2; i++)
+          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
         for (const row of [2, 3])
           assert.equal(
             await page.getByLabel(`Dr/Cr row ${row}`, { exact: true }).isEditable(),
@@ -964,7 +965,6 @@ export const contraEntry = {
             ['3000.50', '3000.50'],
           ],
         );
-        await page.getByText('Balanced ✓', { exact: true }).waitFor();
         return {
           observation: JSON.stringify([after1, after2, after3]),
           expected: 'Cr 0.00/1000.25/3000.50 against Dr 3000.50',
@@ -1156,6 +1156,7 @@ export const contraEntry = {
         const { page } = await ctx.session();
         await openContra(page);
         await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 50 });
+        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
         const credit = page.getByLabel('Amount row 2', { exact: true });
         await credit.fill('0');
         await credit.press('Enter');

@@ -74,7 +74,7 @@ export default function FineJvPage() {
   const [metal, setMetal] = useState<'G' | 'S'>('G');
   const [empCode, setEmpCode] = useState('');
   const [empName, setEmpName] = useState('');
-  const [rows, setRows] = useState<Row[]>([blankRow('DR'), blankRow('CR')]);
+  const [rows, setRows] = useState<Row[]>([blankRow('DR')]);
   // `updated`: the save was an edit of a voucher, which the cleared form no longer shows (CLEAR_DATA, U242).
   const [result, setResult] = useState<{ vchNo: number; updated?: boolean } | null>(null);
   const [notice, setNotice] = useState('');
@@ -93,6 +93,11 @@ export default function FineJvPage() {
   // replaces a typed number or an open voucher's (lib/voucherNoBox).
   const numberBox = useVoucherNoBox(vchNoRef);
   const voucherLookup = numberBox.value;
+  // The box is read-only until a double click (tVchNo_DoubleClick, TR_CONTRA.cs:3204-3206) and again once the form clears
+  // (:2371) or a voucher is shown. Its keys (F1, Up, Down, Enter) work either way.
+  const [numberOpen, setNumberOpen] = useState(false);
+  // mDay is written when the form clears and when a voucher is shown, not when another date is typed (:2369, :2448).
+  const [dayDate, setDayDate] = useState(() => vchDate);
   // U242: the number the next save takes, which CLEAR_DATA writes into Vch No as its value and focuses
   // (TR_CONTRA.cs:2396-2404, :2417). Blank until the first answer; while a voucher is open the box holds that voucher.
   const [nextNo, setNextNo, rereadNextNo] = useNextVoucherNo(
@@ -113,6 +118,13 @@ export default function FineJvPage() {
   const { time, restart: restartClock, show: showClock } = useContraClock('/fine-jv/clock');
   // The grid row the cursor is on: its account's fine balance is the LOpAmt label (TR_CONTRA.cs:1975-2025).
   const [activeRow, setActiveRow] = useState(0);
+  // LOpAmt: the money balance of the row the cursor comes to (MSG_RowColChange, TR_CONTRA.cs:3173-3191) and of row 1 of a
+  // voucher just shown (:2478-2491); the fine once Enter took an account on that row (:1975-2023).
+  const [fineRow, setFineRow] = useState<number | null>(null);
+  const goToRow = (i: number) => {
+    if (i !== activeRow) setFineRow(null);
+    setActiveRow(i);
+  };
   // G24: a reopened row 1 paired with rows on both sides shows Sum CrFine and Sum DrFine (TR_CONTRA.cs:2500-2513).
   const [bothSides, setBothSides] = useState(false);
 
@@ -154,7 +166,6 @@ export default function FineJvPage() {
   const filled = shown.filter((r) => r.acCode.trim() && n(r.fine) !== 0);
   const total = (side: Side) =>
     r3(shown.filter((r) => r.crdr === side).reduce((sum, r) => sum + n(r.fine), 0));
-  const balanced = total('DR') > 0 && total('DR') === total('CR');
   const canSave = !!coBook && filled.length >= 2;
   const setRow = (i: number, patch: Partial<Row>) => {
     setTouched(true);
@@ -226,12 +237,15 @@ export default function FineJvPage() {
     setVersion('');
     setFacts(NO_FACTS);
     setBlankForm((count) => count + 1);
-    setRows([blankRow('DR'), blankRow('CR')]);
+    setRows([blankRow('DR')]); // Rows = 2, the heading and row 1 (:1417, :1467)
     setVchDate(todayLocal());
+    setDayDate(todayLocal());
+    setNumberOpen(false);
     setEmpCode('');
     setEmpName('');
     setBothSides(false);
     setActiveRow(0);
+    setFineRow(null);
     setTouched(false);
     restartClock();
   }
@@ -274,13 +288,18 @@ export default function FineJvPage() {
           fine: f3(Number(l.fine ?? 0)),
         })),
       );
-      setBothSides(Number(d.rowOneFine?.cr ?? 0) > 0 && Number(d.rowOneFine?.dr ?? 0) > 0);
+      setBothSides(Number(d.rowOneFine?.cr ?? 0) !== 0 && Number(d.rowOneFine?.dr ?? 0) !== 0);
       // The box shows the clock the voucher was saved with (:2447-2449), and the label reads the balance before it.
       showClock(String(d.vchTime ?? ''));
       setMetal(String(d.metal ?? 'G') === 'S' ? 'S' : 'G');
       setEmpCode(String(d.empCode ?? ''));
       setEmpName(String(d.empName ?? ''));
-      setVchDate(toIsoDate(d.vchDate ?? todayLocal()));
+      const savedDate = toIsoDate(d.vchDate ?? todayLocal());
+      setVchDate(savedDate);
+      setDayDate(savedDate);
+      setNumberOpen(false);
+      setActiveRow(0);
+      setFineRow(null);
       setF1(null);
       // DISPLAY_DATA sets OldValTot = NewValTot, so an unchanged voucher Esc-closes (TR_CONTRA.cs:2833-2835, :2978).
       setTouched(false);
@@ -454,6 +473,10 @@ export default function FineJvPage() {
                 id="fine-jv-vch-no"
                 ref={vchNoRef}
                 value={voucherLookup}
+                // The form opens with the cursor here although the box is locked (TR_CONTRA.cs:2417).
+                data-initial-focus
+                readOnly={!numberOpen}
+                onDoubleClick={() => setNumberOpen(true)}
                 onChange={(e) => numberBox.type(e.target.value)}
                 onKeyDown={numberKeys.onKeyDown}
                 placeholder={nextNo || '00001'}
@@ -492,7 +515,7 @@ export default function FineJvPage() {
                 }}
               />
             </div>
-            <ContraClockBoxes time={time} date={vchDate} />
+            <ContraClockBoxes time={time} date={dayDate} />
             <div className="field">
               <label htmlFor="fine-jv-metal">Item Type</label>
               <select
@@ -544,7 +567,7 @@ export default function FineJvPage() {
               acCode={rows[activeRow]?.acCode ?? ''}
               date={vchDate}
               time={loadedVch ? time : ''}
-              unit={metal === 'S' ? 'silver' : 'gold'}
+              unit={fineRow !== activeRow ? 'amount' : metal === 'S' ? 'silver' : 'gold'}
             />
           </div>
           <table className="grid">
@@ -563,7 +586,12 @@ export default function FineJvPage() {
               </tr>
             </thead>
             <tbody
-              onFocusCapture={(e) => rowOfFocus(e.target, setActiveRow)}
+              onFocusCapture={(e) => rowOfFocus(e.target, goToRow)}
+              onKeyDownCapture={(e) => {
+                const cell = (e.target as HTMLElement).getAttribute('aria-label') ?? '';
+                if (e.key === 'Enter' && cell.startsWith('AcCode row'))
+                  rowOfFocus(e.target, setFineRow);
+              }}
               onKeyDown={(e) => {
                 // Ctrl+D blanks the row from any of its cells (TR_CONTRA.cs:1814-1828); the arrows walk the cells (:1842-1916).
                 if (e.ctrlKey && e.key.toLowerCase() === 'd') {
@@ -647,7 +675,10 @@ export default function FineJvPage() {
                         entity="accounts"
                         value={r.acCode}
                         onChange={(code) => setRow(i, { acCode: code, acName: '' })}
-                        onPick={(picked) => setRow(i, { acName: String(picked.name || '') })}
+                        onPick={(picked) => {
+                          setRow(i, { acName: String(picked.name || '') });
+                          setFineRow(i);
+                        }}
                         ariaLabel={`AcCode row ${i + 1}`}
                         placeholder="search accounts…"
                         required // Enter on a blank code opens the account help (TR_CONTRA.cs:1928-1971; FJV-028).
@@ -719,11 +750,6 @@ export default function FineJvPage() {
                 <button type="button" className="ghost" onClick={addRow}>
                   + Add line
                 </button>
-                {total('DR') + total('CR') > 0 && (
-                  <span className={balanced ? 'muted' : 'msg err'} style={{ margin: 0 }}>
-                    {balanced ? 'Balanced ✓' : 'CrFine must equal DrFine'}
-                  </span>
-                )}
               </>
             }
             busy={busy}
