@@ -1,4 +1,6 @@
 import { newRow } from './gridRows.mjs';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
+import { closePrintMenu } from './printMenu.mjs';
 import { checkPicture, withTagPicture } from './rowPictureCases.mjs';
 import { checkVoucherHelp } from './voucherHelpShared.mjs';
 import assert from 'node:assert/strict';
@@ -3147,5 +3149,27 @@ export const salesReturn = {
     ),
     ...salesReturnFormCases(C, SCREEN),
     ...salesReturnProofCases(SCREEN),
+    hiddenColumnCase(C, {
+      ...{ grid: 'SALES RETURNE', table: 'SL_DETL_RTN', book: BOOK, source: 'TR_SALE_RTN.cs:3741' },
+      enter: async (page) => {
+        await openReturn(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_R);
+      },
+      open: openSaved,
+      save: async (page) => {
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              /^\/api\/sales-returns(\/\d+)?$/.test(new URL(r.url()).pathname) &&
+              ['POST', 'PUT'].includes(r.request().method()),
+          ),
+          page.getByRole('button', { name: 'Save', exact: true }).click(),
+        ]);
+        if (response.ok()) await closePrintMenu(page, response);
+        return response;
+      },
+      texts: { DESIGN_NO: 'C10D', ITM_SIZE: '12' },
+    }),
   ],
 };

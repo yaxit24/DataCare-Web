@@ -93,10 +93,26 @@ describe('G10: Sales Return print variants', () => {
     expect(html).toContain('<td>GOLD CHAIN</td>');
     expect(html).not.toContain('GOLD RING');
     expect(html).toContain(
-      '<td class="r">12,000.00</td><td class="r">900.00</td><td class="r">12,900.00</td>',
+      '<td class="r">12,000.00</td><td class="r"></td><td class="r">12,900.00</td>',
     );
+    // U331: @LbrPrint = 'N' hides Other Charg on the lines and in the total; the party's mobile is printed.
+    expect(html).not.toContain('900.00</td><td class="r">12,900.00');
+    expect(html).toContain('Mobile : 9800000001');
     expect(html).toContain('<td>Cash Amount :</td><td class="r">5,900.00</td>');
     expect(html).toContain('Authorised signatory');
+  });
+
+  it('SalesRtnA4Gst takes address and mobile from the voucher when it has an address, else from the party', () => {
+    const d = data('T');
+    const party = { AC_ADD1: 'Party Road', AC_CITY: 'Rajkot', AC_PHONE: '0281' };
+    const own = { ...d.header, ADD1: 'Typed Lane', CITY: 'Surat', MOBILE: '97777' };
+    const typed = saleReturnPrintHtml({ ...d, party, header: own });
+    expect(typed).toContain('Typed Lane');
+    expect(typed).toContain('Mobile : 97777');
+    expect(typed).not.toContain('Party Road');
+    const blank = saleReturnPrintHtml({ ...d, party, header: { ...own, ADD1: '', CITY: '' } });
+    expect(blank).toContain('Party Road');
+    expect(blank).toContain('Mobile : 0281');
   });
 
   /**

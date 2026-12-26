@@ -1,4 +1,4 @@
-import { newRow } from './gridRows.mjs';
+import { newRow, withoutSaleColumns } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { createIssue as createApprovalIssue, seedApprovalTag } from './approvalHelpers.mjs';
@@ -96,7 +96,7 @@ export function salesInvoiceWpT3fCases(h) {
       'T01',
       'mutation',
       'U209, TR_SALE.cs:11896-13173 and MSG_IDTL :8003-8640: Item Enter goes to the Print Name box (filled with the item name, :12959-12968) and on to Design (:19656-19665); Size goes to HuId (column 9); Gross Enter opens the stone grid on its blank row (:13104-13112), whose ItCode takes OTH_RATE / CON_PRC (:8270-8281); a stone row prices Weight x Rate and its ConWt / NetAmt sums set Ls Wt, Net Wt and Oth Amt (:8556-8640); a blank ItCode Enter returns to Net Wt (:8243-8251). The save writes ITM_REMARK, HM_ID, ITM_OTH_WT and the SL_IDTL row (:15449, :15546-15600)',
-      async (ctx) => {
+      withoutSaleColumns(async (ctx) => {
         await seedStoneItem(ctx);
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -184,7 +184,6 @@ export function salesInvoiceWpT3fCases(h) {
           stoneAmt: '5000',
         });
         await page.getByLabel('Rate line 1', { exact: true }).fill('6000');
-        await page.getByLabel('Touch% line 1', { exact: true }).fill('91.6');
         await ctx.shot(page, 'sales-stone-grid');
         const saved = await h.save(page);
         assert.equal(saved.status(), 201, await saved.text());
@@ -236,7 +235,7 @@ export function salesInvoiceWpT3fCases(h) {
           database: { line, stones },
           downstream: { saved: vchNo },
         };
-      },
+      }),
     ),
 
     C(

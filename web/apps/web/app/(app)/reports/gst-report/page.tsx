@@ -9,7 +9,7 @@ import {
 } from '../../../../components/DesktopDateInput';
 import { GstReportGrid } from './GstReportGrid';
 import { useGstReport, type GstPrintDoc } from './useGstReport';
-import type { GstSection } from './types';
+import type { GstSection, GstView } from './types';
 
 /**
  * Report → Gst Report, the non-UAE desktop RP_GST screen (MDI_FORM.cs:8951-8971).
@@ -36,9 +36,15 @@ const code = (value: string): string => value.replaceAll("'", '').toUpperCase();
 
 /** The statutory forms of Gstr_1.RPT, Gstr_2.RPT and GSTR_3.RPT (RP_GST.cs:1758, :1997, :2162). */
 const PRINTS: Array<[GstPrintDoc, string]> = [
-  ['gstr1', 'Print Gstr 1'],
-  ['gstr2', 'Print Gstr 2'],
-  ['gstr3', 'Print Gstr 3'],
+  ['gstr1', 'Gstr 1'],
+  ['gstr2', 'Gstr 2'],
+  ['gstr3', 'Gstr 3'],
+];
+/** The web's own lists on the screen, which Lite hides (RP_GST.cs:1649-1655). */
+const GRIDS: Array<[GstView, string]> = [
+  ['gstr1', 'Grid Gstr 1'],
+  ['gstr2', 'Grid Gstr 2'],
+  ['gstr3b', 'Grid Gstr 3'],
 ];
 
 export default function GstReportPage() {
@@ -57,7 +63,7 @@ export default function GstReportPage() {
     const to = toDate.current ? toDate.current.commit() : filters.toDate;
     return to ? { fromDate: from, toDate: to } : null;
   };
-  const runView = (view: 'gstr1' | 'gstr2' | 'gstr3b') => {
+  const runView = (view: GstView) => {
     const range = dates();
     if (range) void report.run(view, range);
   };
@@ -182,29 +188,22 @@ export default function GstReportPage() {
           </div>
         </div>
         <div className="row" style={{ marginTop: 10 }}>
-          <button
-            type="button"
-            id="gst-run-gstr1"
-            className="primary"
-            onClick={() => runView('gstr1')}
-          >
-            {report.busyView === 'gstr1' ? 'Running…' : 'Gstr 1'}
-          </button>
-          <button type="button" className="ghost" onClick={() => runView('gstr2')}>
-            {report.busyView === 'gstr2' ? 'Running…' : 'Gstr 2'}
-          </button>
-          <button type="button" className="ghost" onClick={() => runView('gstr3b')}>
-            {report.busyView === 'gstr3b' ? 'Running…' : 'Gstr 3'}
-          </button>
+          {/* Lite: Gstr 1, 2 and 3 print their form at once (RP_GST.cs:2585-2598, :3087-3092, :3418-3424). */}
           {PRINTS.map(([doc, label]) => (
             <button
               key={doc}
               type="button"
-              className="ghost"
+              id={`gst-run-${doc}`}
+              className={doc === 'gstr1' ? 'primary' : 'ghost'}
               disabled={report.printing !== null}
               onClick={() => printForm(doc)}
             >
               {report.printing === doc ? 'Printing…' : label}
+            </button>
+          ))}
+          {GRIDS.map(([view, label]) => (
+            <button key={view} type="button" className="ghost" onClick={() => runView(view)}>
+              {report.busyView === view ? 'Running…' : label}
             </button>
           ))}
           <span className="spacer" />

@@ -153,13 +153,9 @@ export function salesInvoiceFx12Cases(h) {
         const limit = (name) => box(page, name).evaluate((el) => el.maxLength);
         assert.deepEqual([await limit('Tag line 1'), await limit('Item line 1')], [15, 5]);
         assert.deepEqual([await limit('Pcs line 1'), await limit('Gross line 1')], [8, 10]);
-        // SAL-048/050: the button asks too, and a new bill also says to save (:11832, :11881).
+        // SAL-048: Ctrl+D asks, and a new bill also says to save (:11832, :11881).
         const seen = dialogs(page);
-        await page
-          .locator('table.grid')
-          .first()
-          .getByRole('button', { name: 'x', exact: true })
-          .click();
+        await box(page, 'Net Wt line 1').press('Control+d');
         await page.getByText('Please Save This Voucher Then Effect....', { exact: true }).waitFor();
         assert.deepEqual(seen, ['This Row Record will Removed permantley ?']);
         return {

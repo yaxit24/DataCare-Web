@@ -289,6 +289,14 @@ export function saleLineFromView(line: any): Record<string, unknown> {
     lessWt: str(line.lessWt),
     lbrPct: str(line.labourPct),
     othAmt: str(line.otherAmount),
+    // Counter, HuId, West%, GhtWt and Mrp come back too (TR_SALE.cs:14375-14430), shown or hidden: a cell left out here
+    // would be saved empty by the next save (C10).
+    tblCode: String(line.tblCode ?? ''),
+    huid: String(line.huid ?? ''),
+    westPct: str(line.westPct),
+    ghtWt: str(line.ghtWt),
+    mrp: str(line.mrp),
+    metal: String(line.metal ?? ''),
     bagWt: str(line.bagWt),
     tagGrossWt: str(line.tagGrossWt),
     tagNetWt: str(line.tagNetWt),
@@ -297,7 +305,7 @@ export function saleLineFromView(line: any): Record<string, unknown> {
     itemLot: String(line.itemLot ?? ''),
     remark: String(line.remark ?? ''),
     discountPct: str(line.discountPct),
-    lineDiscountAmount: str(line.discountAmount),
+    discountAmount: str(line.discountAmount),
     ghatAmount: str(line.ghatAmount),
     rateWith: String(line.rateWith ?? ''),
     rateType: String(line.rateType ?? ''),

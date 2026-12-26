@@ -49,7 +49,7 @@ const DAY = `${startYear}-06-15`;
     for (const row of found)
       await owner.$executeRawUnsafe(`DELETE FROM "${row.table_name}" WHERE tenant_id=$1`, tenantId);
   };
-  const inject = (method: 'POST' | 'GET', url: string, payload?: unknown) =>
+  const inject = (method: 'POST' | 'GET' | 'PUT', url: string, payload?: unknown) =>
     app.inject({ method, url, headers: { cookie }, payload: payload as any });
 
   /** A tag in stock; `cells` seeds the hidden cells a Lite company cannot type (the D2 tag with them non-zero). */
@@ -362,6 +362,32 @@ const DAY = `${startYear}-06-15`;
     const legs = await ledger(vchNo);
     expect(legs.SALES).toEqual({ dr: 0, cr: 30500 });
     expect(legs.CUST01).toEqual({ dr: 31415, cr: 0 });
+  });
+
+  it('C10: a row of the reopened bill keeps its hidden cells, a hidden Mrp included (TR_SALE.cs:14375-14430, :11109-11165)', async () => {
+    const serial = await stockTag('ORG00090', 90, 0, d2Cells);
+    const line = d2Line('ORG00090', serial);
+    const vchNo = await sell([line]);
+    const edit = async (cells: object) => {
+      const { version } = (await inject('GET', `/sales/${vchNo}?coBook=${BOOK}`)).json();
+      const saved = await inject('PUT', `/sales/${vchNo}`, {
+        ...{ coBook: BOOK, vchDate: DAY, acCode: 'CUST01', expectedVersion: version },
+        ...{ taxRatePct: 3, interState: false },
+        lines: [{ ...line, ...cells }],
+      });
+      expect(saved.statusCode, saved.body).toBe(200);
+      return (await hiddenCells(vchNo))[0];
+    };
+    // As a company that shows the columns stored the row, before it hid them.
+    expect(await edit({ storedRow: true, metalAmount: 28362 })).toMatchObject({
+      ...{ style: 'RING', bag: 0.2, ghtpct: 1, ghtwt: 0.05, touch: 91.6, west: 2, fine: 4.727 },
+      ...{ amt: 28362, net: 28862 },
+    });
+    // A row the operator picked again is walked as a new one (D2).
+    expect(await edit({})).toMatchObject({ style: '', bag: 0, ghtpct: 0, touch: 0, west: 0 });
+    // The Mrp in cell 30 prices the row: Tot Amt 1200, no rate, amount or labour.
+    await edit({ storedRow: true, mrp: 1200 });
+    expect((await detail(vchNo))[0]).toMatchObject({ mrp: 1200, lamt: 0, tot: 1200, net: 1200 });
   });
 
   it('D2: a no-tag line saves Fine = NetWt and the 001 Counter of a blank tag cell (TR_SALE.cs:15388-15400)', async () => {

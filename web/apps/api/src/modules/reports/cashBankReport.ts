@@ -327,8 +327,8 @@ export function sessionYearBounds(coYear: string | undefined): {
 /**
  * The dates the report runs for. The desktop opens one database per financial year (MS_OPNCOMP.cs:571-598 names it from
  * the year, DC_Main.cs:1050-1054 connects to it), so no row of another year can show; the web keeps every year together,
- * so the request is held to the session year, From before To, as the Gst Report's is (invalid-date-range, then
- * date-outside-year), before any query runs.
+ * so the movements are the session year's and openingBefore keeps the opening inside it. Any two dates are taken: From
+ * after To, or dates of another year, find no movement (RP_CASH_BANK.cs:3160-3162).
  *
  * A date the form leaves blank starts on today in the shop (RP_CASH_BANK.cs:3103-3105 `MsSysDate`), kept inside the
  * session year: a session in a past year opens on that year's last day, one in a coming year on its first.
@@ -345,11 +345,17 @@ export function resolvePeriod(
       : today > bounds.fiscalTo
         ? bounds.fiscalTo
         : today;
-  const period = { fromDate: query.fromDate ?? start, toDate: query.toDate ?? start };
-  if (period.fromDate > period.toDate) throw new CashBankRequestError('invalid-date-range', 400);
-  if (period.fromDate < bounds.fiscalFrom || period.toDate > bounds.fiscalTo)
-    throw new CashBankRequestError('date-outside-year', 400, bounds);
-  return period;
+  return { fromDate: query.fromDate ?? start, toDate: query.toDate ?? start };
+}
+
+/**
+ * The day whose history before it is the opening: From, held to the session year. Before the year opens it is the year's
+ * first day (what came earlier is the carried opening of the desktop's year), after it closes the day after its last.
+ */
+export function openingBefore(fromDate: string, coYear: string | undefined): string {
+  const { fiscalFrom, fiscalTo } = sessionYearBounds(coYear);
+  if (fromDate < fiscalFrom) return fiscalFrom;
+  return fromDate > fiscalTo ? `${fiscalTo.slice(0, 4)}-04-01` : fromDate;
 }
 
 /** Preference for the master row of the session location over a company-wide ('00' or blank) one. */
@@ -603,8 +609,7 @@ export async function cashBankReport(
   s: CashBankScope,
   q: CashBankQuery,
 ): Promise<CashBankResult> {
-  // RP_CASH_BANK.cs:3103-3105: both dates start as today (MsSysDate), which on the web is the shop's day; the period is
-  // settled, and refused when it is not the session year's, before a query runs.
+  // RP_CASH_BANK.cs:3103-3105: both dates start as today (MsSysDate), which on the web is the shop's day.
   const period = resolvePeriod(q, s.coYear, businessToday());
   return withTxBudget(prisma, s.tenantId, SNAPSHOT_READ, async (tx: Tx) => {
     const account = q.partyCode
@@ -619,7 +624,13 @@ export async function cashBankReport(
       return { account, book, period, ...assembleCashBank(0, []) };
     }
     const coBook = book?.coBook;
-    const opening = await openingNet(tx, s, account.acCode, coBook, period.fromDate);
+    const opening = await openingNet(
+      tx,
+      s,
+      account.acCode,
+      coBook,
+      openingBefore(period.fromDate, s.coYear),
+    );
     const raw = await movementRows(tx, s, account.acCode, coBook, period);
     const names = await voucherPartyNames(tx, s, raw, period);
     const entries: CashBankEntry[] = raw.map((row) => {

@@ -106,7 +106,8 @@ export default function StockReportPage() {
     setExitCaption('&Exit');
     setFound('');
     void s.run(d);
-    buttons.current[d]?.focus();
+    // After the event: a letter pressed in a box still lands in that box before the button takes the cursor.
+    setTimeout(() => buttons.current[d]?.focus());
   };
   // RP_STOCK.cs:3713: the open-time warning about a movement dated after today (a MsgBox; To is already its date).
   useEffect(() => {
@@ -132,9 +133,6 @@ export default function StockReportPage() {
         return;
       }
       const target = e.target as HTMLElement | null;
-      const typing =
-        target?.matches('input:not([type="checkbox"]), textarea, select, [contenteditable]') ??
-        false;
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         const cell = gridRef.current?.querySelector<HTMLElement>('td[tabindex]');
         if (!cell || gridRef.current?.contains(target) || target?.tagName === 'SELECT') return;
@@ -144,8 +142,8 @@ export default function StockReportPage() {
         return;
       }
       const dim = KEY_DIMENSION[e.key.toLowerCase()];
-      if (dim && !typing) {
-        e.preventDefault();
+      // From every box of the form (RP_STOCK.cs:3959-3978 RP_STOCK_KeyDown); a help open over it takes its own keys.
+      if (dim && !document.querySelector('[data-lookup-open], [role="alertdialog"]')) {
         latest.current.runDimension(dim);
       }
     };

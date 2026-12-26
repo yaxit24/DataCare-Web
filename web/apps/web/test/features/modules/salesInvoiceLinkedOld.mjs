@@ -214,7 +214,10 @@ export function salesInvoiceLinkedOldCases(h) {
           // Escape closes without changes.
           await openOldGold(page);
           await enterOldGold(page);
-          await page.keyboard.press('Escape'); // leaves the grid for Done
+          // Escape goes on to the tag grid, and from there to Done (TR_PURC.cs:13498-13530).
+          await page.keyboard.press('Escape');
+          await dialog(page).locator('[aria-label="Tag ItCode row 1"]:focus').waitFor();
+          await page.keyboard.press('Escape');
           assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Done');
           await page.keyboard.press('Escape'); // closes without changes
           await dialog(page).waitFor({ state: 'detached' });
@@ -492,7 +495,9 @@ export function salesInvoiceLinkedOldCases(h) {
             .getByRole('button', { name: 'Done', exact: true })
             .isDisabled();
           assert.equal(doneWithoutSettings, true);
-          await page.keyboard.press('Escape');
+          await page.keyboard.press('Escape'); // the tag grid
+          await dialog(page).locator('[aria-label="Tag ItCode row 1"]:focus').waitFor();
+          await page.keyboard.press('Escape'); // Cancel, since Done is disabled
           await page.keyboard.press('Escape');
           await dialog(page).waitFor({ state: 'detached' });
           // With the Settings view (synthetic USER_SET row for this case) Done works; the save needs Purchase.

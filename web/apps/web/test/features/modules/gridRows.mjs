@@ -45,9 +45,9 @@ export function purchaseCell(page, row, field) {
 
 /**
  * Runs with the named columns of a grid shown by the company's Column Setup (COL_MAST `YES_NO` 'Y'), as an operator
- * brings back a column the installer hides, and puts the setup back.
+ * brings back a column the installer hides, and puts the setup back. `shown` 'N' hides them instead.
  */
-export async function showColumns(ctx, grid, names, run) {
+export async function showColumns(ctx, grid, names, run, shown = 'Y') {
   const mine = `tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"=$2 AND "COL_NAME"=ANY($3::text[])`;
   const had = await ctx.rows(
     `SELECT "COL_NAME" name,"COL_NEW_NAME" caption,"COL_RPT" rpt,"YES_NO" shown FROM "COL_MAST" WHERE ${mine}`,
@@ -72,13 +72,24 @@ export async function showColumns(ctx, grid, names, run) {
         row.shown,
       );
   };
-  await write(names.map((name) => ({ name, caption: name, rpt: 'N', shown: 'Y' })));
+  await write(names.map((name) => ({ name, caption: name, rpt: 'N', shown })));
   try {
     return await run();
   } finally {
     await write(had);
   }
 }
+/** A case whose company hides these columns of the Sales grid (TR_SALE.cs:8963-8979): Enter does not stop in them. */
+export const withoutSaleColumns = (run) => (ctx) =>
+  showColumns(
+    ctx,
+    'SALES',
+    'Counter BagWt Ght% GhtWt Touch West% Fine RtWith Lbr% GhtAmt Mrp LDisc% LDiscAmt PrCost'.split(
+      ' ',
+    ),
+    () => run(ctx),
+    'N',
+  );
 /** A case whose company shows these columns of the tag grid (COL_MAST 'TAG_DETL', TR_TAG_OPBL.cs:5385-5400). */
 export const withTagColumns = (names, run) => (ctx) =>
   showColumns(ctx, 'TAG_DETL', names, () => run(ctx));

@@ -87,7 +87,9 @@ export function salesInvoiceResidualCases(h) {
     return String((await response.json()).vchNo ?? '').padStart(5, '0');
   };
   const addUpi = async (page, i, row) => {
-    await page.getByRole('button', { name: '+ UPI row', exact: true }).click();
+    // The first row from its button, the next ones with Enter on the amount (TR_SALE.cs:7011-7029).
+    if (i === 1) await page.getByRole('button', { name: '+ UPI row', exact: true }).click();
+    else await page.getByLabel(`UPI Amt line ${i - 1}`, { exact: true }).press('Enter');
     await page.getByLabel(`UPI AcCode line ${i}`, { exact: true }).fill(row.ac);
     await page.getByLabel(`UPI Type line ${i}`, { exact: true }).fill(row.type);
     await page.getByLabel(`UPI Id line ${i}`, { exact: true }).fill(row.id);
@@ -563,7 +565,8 @@ export function salesInvoiceResidualCases(h) {
       async (ctx) => {
         const page = await newBill(ctx);
         for (const i of [1, 2]) {
-          await page.getByRole('button', { name: '+ Order', exact: true }).click();
+          if (i === 1) await page.getByRole('button', { name: '+ Order', exact: true }).click();
+          else await page.getByLabel('Order Amt line 1', { exact: true }).press('Enter');
           await page.getByLabel(`Order No line ${i}`, { exact: true }).fill('09071');
         }
         await page.getByText('Duplicate Order No', { exact: true }).waitFor();

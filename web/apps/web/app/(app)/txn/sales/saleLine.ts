@@ -10,6 +10,7 @@ export interface Line extends SaleLineTotalsRow {
   tagNo: string;
   vchSrno?: number;
   savedRow?: boolean; // a reopened bill's row: column 63 is not 'A' (TR_SALE.cs:14388)
+  storedRow?: boolean; // the same, until its tag or item is changed: its hidden cells stay (C10)
   labourType?: 'per_gram' | 'per_piece' | 'percentage' | 'fixed';
   labourRate?: number;
   labourFixed?: number;

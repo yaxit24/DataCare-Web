@@ -32,7 +32,7 @@ export function cashBankQuery(f: Partial<CashBankFilters>): string {
   return q.toString();
 }
 
-/** What the operator reads when the server refuses a run (the Gst Report's words for the period rules). */
+/** What the operator reads when the server refuses a run . */
 export const cashBankMessage = (error: unknown): string => {
   if (!(error instanceof ApiError)) return 'Unable to run the Cash Bank report.';
   if (error.status >= 500) return 'Unable to run the Cash Bank report.';
@@ -40,8 +40,6 @@ export const cashBankMessage = (error: unknown): string => {
   if (code === 'account-not-found') return 'Party Code not found.';
   if (code === 'book-not-found') return 'Book not found.';
   if (code === 'invalid-date') return 'Date Not Valid...';
-  if (code === 'invalid-date-range') return 'From Date must not be after To Date.';
-  if (code === 'date-outside-year') return 'Date must be inside the selected financial year.';
   return String(error.body?.message || code || error.message);
 };
 
@@ -80,6 +78,7 @@ export function useCashBank() {
   const run = useCallback(async (patch: Partial<CashBankFilters> = {}, fresh = false) => {
     const wanted = { ...(fresh ? EMPTY : current.current), ...patch };
     const ticket = ++sequence.current;
+    const shown = current.current;
     setBusy(true);
     setError('');
     setMessage('');
@@ -95,8 +94,12 @@ export function useCashBank() {
         bookName: answer.book?.bookName ?? '',
       };
       ran.current = next;
-      current.current = next;
-      setFiltersState(next);
+      // A box typed in while the answer was on its way keeps what was typed.
+      const boxes = { ...next };
+      for (const box of Object.keys(boxes) as Array<keyof CashBankFilters>)
+        if (current.current[box] !== shown[box]) boxes[box] = current.current[box];
+      current.current = boxes;
+      setFiltersState(boxes);
       setResult(answer);
     } catch (cause) {
       if (ticket !== sequence.current) return;

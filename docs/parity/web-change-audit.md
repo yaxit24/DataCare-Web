@@ -288,7 +288,7 @@ for D rows; the ledger row has the sources of the others.
 
 | ID | Class | Reason | Desktop | Web | Effect | Size | Package |
 |---|---|---|---|---|---|---|---|
-| RCB-004 | D | Desktop shows an empty list for such dates (`RP_CASH_BANK.cs:3160-3162`). Web refuses with a message. | `RP_CASH_BANK.cs:3160-3162` | `apps/api/src/modules/reports/cashBankReport.ts:336-354` | 2 | S | W10 |
+| RCB-004 | D | **Done (C4).** Any two dates are taken; From after To or another year lists nothing. As audited: Desktop shows an empty list for such dates (`RP_CASH_BANK.cs:3160-3162`). Web refuses with a message. | `RP_CASH_BANK.cs:3160-3162` | `apps/api/src/modules/reports/cashBankReport.ts:336-354` | 2 | S | W10 |
 | RCB-008 | A | The desktop reads again when its window comes to the front. A page in a browser has no such window to return to. | | | | | |
 | RCB-024 | E | Owner decision D8 (30 Nov, LITE-FINISH-PLAN section 3): prints have the same content, fields, totals and order, in a clean web layout. | | | | | |
 
@@ -494,11 +494,11 @@ for D rows; the ledger row has the sources of the others.
 
 | ID | Class | Reason | Desktop | Web | Effect | Size | Package |
 |---|---|---|---|---|---|---|---|
-| RGS-003 | D | Desktop prints what lies between the dates, an empty form if nothing does (`RP_GST.cs:1721`). Web refuses. | `RP_GST.cs:1721` | `apps/api/src/modules/reports/gstPrintRequest.ts:63-70` | 2 | S | W10 |
-| RGS-013 | D | Desktop's Gstr 1, 2 and 3 print the form at once (`RP_GST.cs:2585-2598`). Web shows a grid under these names and has separate Print buttons. An architect's decision, not the owner's. | `RP_GST.cs:2585-2598` | `apps/web/app/(app)/reports/gst-report/page.tsx:169-204` | 2 | S | W10 |
+| RGS-003 | D | **Done (C4).** Any two dates are taken, by the forms and the grids. As audited: Desktop prints what lies between the dates, an empty form if nothing does (`RP_GST.cs:1721`). Web refuses. | `RP_GST.cs:1721` | `apps/api/src/modules/reports/gstPrintRequest.ts:63-70` | 2 | S | W10 |
+| RGS-013 | D | **Done (C4).** Gstr 1, 2 and 3 print; the grids are Grid Gstr 1, 2 and 3. As audited: Desktop's Gstr 1, 2 and 3 print the form at once (`RP_GST.cs:2585-2598`). Web shows a grid under these names and has separate Print buttons. An architect's decision, not the owner's. | `RP_GST.cs:2585-2598` | `apps/web/app/(app)/reports/gst-report/page.tsx:169-204` | 2 | S | W10 |
 | RGS-014 | D | Desktop hides the grids and the Csv buttons in Lite (`RP_GST.cs:1649-1655`). Web shows them. Useful, but not Lite; keeping them needs the owner. | `RP_GST.cs:1649-1655` | `apps/web/app/(app)/reports/gst-report/page.tsx:206-226` | 3 | S | OW1 |
 | RGS-016 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
-| RGS-022 | D | Desktop prints "Summary For B2CS(7)" over the CDNR part (`RP_GST.cs:2016-2026`). Web prints the right heading. A slip, but no figure is affected, so by the rule it is not B. | `RP_GST.cs:2016-2026` | `apps/api/src/modules/reports/gstPrintData.ts:80` | 3 | S | W10 |
+| RGS-022 | D | **Done (C4).** SAME without a change: the heading B2CS(7) is on the CRYSTAL_RPT N path, which Lite does not reach (`MS_OPNCOMP.cs:1283-1286`); the path Lite uses prints CDNR(9B) (`RP_GST.cs:2020`). As audited: Desktop prints "Summary For B2CS(7)" over the CDNR part (`RP_GST.cs:2016-2026`). Web prints the right heading. A slip, but no figure is affected, so by the rule it is not B. | `RP_GST.cs:2016-2026` | `apps/api/src/modules/reports/gstPrintData.ts:80` | 3 | S | W10 |
 | RGS-033 | C | Desktop prints the captions of the two GST numbers without the numbers. Web fills them in; nothing else on the form changes. | | | | | |
 | RGS-040 | B | Desktop leaves sales and purchase returns out of Gstr 3 (measured on Windows: a Lite return writes no TAX_DATA): the shop declares and pays too much tax. | | | | | |
 
@@ -533,7 +533,7 @@ for D rows; the ledger row has the sources of the others.
 
 | ID | Class | Reason | Desktop | Web | Effect | Size | Package |
 |---|---|---|---|---|---|---|---|
-| RLD-036 | D | Desktop's Date column shows the day the entry was made (`RP_LEDR.cs:7097`, `:7915`). Web shows the voucher date. For a voucher entered late the ledger shows another date. | `RP_LEDR.cs:7097` | `apps/api/src/modules/reports/accountLedgerQueries.ts:348` | 2 | S | W10 |
+| RLD-036 | D | **Done (C4).** The Date column is the day of the entry. As audited: Desktop's Date column shows the day the entry was made (`RP_LEDR.cs:7097`, `:7915`). Web shows the voucher date. For a voucher entered late the ledger shows another date. | `RP_LEDR.cs:7097` | `apps/api/src/modules/reports/accountLedgerQueries.ts:348` | 2 | S | W10 |
 | RLD-050 | N | Not reachable: the length of a five-digit voucher number is compared with 0 (`RP_LEDR.cs:10654`), which is never smaller. | | | | | |
 | RLD-066 | D | Desktop (`RP_LEDR.cs:10479-10485`) asks no right for this print. Web asks the Print right, so a user without it who prints today is stopped. A rights rule the desktop does not have needs the owner. | `RP_LEDR.cs:10481-10483` | `apps/api/src/modules/reports/ledgerFinePrints.ts:33-47` | 2 | S | OW2 |
 
@@ -562,7 +562,7 @@ for D rows; the ledger row has the sources of the others.
 
 | ID | Class | Reason | Desktop | Web | Effect | Size | Package |
 |---|---|---|---|---|---|---|---|
-| ROR-010 | D | Desktop lets the Item Type list be opened, though it has no effect (`RP_ALL.cs:7095-7105`). Web greys it out. | `RP_ALL.cs:7095-7105` | `apps/web/app/(app)/reports/order-report/page.tsx:269-283` | 3 | S | W10 |
+| ROR-010 | D | **Done (C4).** The list opens; it filters nothing. As audited: Desktop lets the Item Type list be opened, though it has no effect (`RP_ALL.cs:7095-7105`). Web greys it out. | `RP_ALL.cs:7095-7105` | `apps/web/app/(app)/reports/order-report/page.tsx:269-283` | 3 | S | W10 |
 | ROR-028 | D | Desktop (`RP_ALL.cs:8351-8366`) asks no right for this print. Web asks the Print right, so a user without it who prints today is stopped. A rights rule the desktop does not have needs the owner. | `RP_ALL.cs:8351-8366` | `apps/api/src/routes/rpAllReport.ts:150-177` | 2 | S | OW2 |
 
 ### party-opening
@@ -684,13 +684,13 @@ for D rows; the ledger row has the sources of the others.
 | ID | Class | Reason | Desktop | Web | Effect | Size | Package |
 |---|---|---|---|---|---|---|---|
 | RSL-011 | N | No difference: the desktop compares the first three characters, and employee codes have three. | | | | | |
-| RSL-014 | D | Desktop: taking the tick off only hides the list; the chosen books still limit the report (`RP_ALL.cs:11287-11303`). Web stops filtering. The same clicks give another total. | `RP_ALL.cs:11287-11297` | `apps/web/app/(app)/reports/sales-report/useSalesReport.ts:46` | 1 | S | W10 |
+| RSL-014 | D | **Done (C4).** The chosen books stay in force without the tick. As audited: Desktop: taking the tick off only hides the list; the chosen books still limit the report (`RP_ALL.cs:11287-11303`). Web stops filtering. The same clicks give another total. | `RP_ALL.cs:11287-11297` | `apps/web/app/(app)/reports/sales-report/useSalesReport.ts:46` | 1 | S | W10 |
 | RSL-016 | A | A browser date box can be empty; the desktop's run works with a masked box that `SetDate` fills with today (`RP_ALL.cs:7442-7472`). The result is the same. | | | | | |
 | RSL-017 | C | The desktop's Print button is there and does nothing (`RP_ALL.cs:7199-7202`). On the web the same button prints the report on the screen; the report buttons work as before. | | | | | |
 | RSL-028 | B | Desktop adds the total of a bill once for every item line (`RP_ALL.cs:7654-7757`): a bill of three items counts three times in the money total of the Sales Register. | | | | | |
 | RSL-029 | B | Desktop prints one line for two bills of two books with the same number on one day: one bill and its money are missing from the register. | | | | | |
 | RSL-052 | A | The print is a Crystal file on the PC. A browser app cannot run it, and the file is not in the installation we have; the web prints its nearest layout. | | | | | |
-| RSL-056 | D | Desktop prints all chosen bills in one go (`RP_ALL.cs:9049-9061`). Web lists them and each is printed by itself. D8 allows another layout, not more work. | `RP_ALL.cs:9049-9061` | `apps/api/src/modules/reports/rpAll/salesMoreLayouts.ts:213-224` | 2 | M | W10 |
+| RSL-056 | D | **Done (C4).** Print All prints every bill as one document; the copy text is DUPLICATE FOR SUPPLIER, the path Lite uses. As audited: Desktop prints all chosen bills in one go (`RP_ALL.cs:9049-9061`). Web lists them and each is printed by itself. D8 allows another layout, not more work. | `RP_ALL.cs:9049-9061` | `apps/api/src/modules/reports/rpAll/salesMoreLayouts.ts:213-224` | 2 | M | W10 |
 
 ### sales-return
 
@@ -791,9 +791,9 @@ for D rows; the ledger row has the sources of the others.
 |---|---|---|---|---|---|---|---|
 | RST-021 | N | Not reachable: the box is shown only when `MsLcBoxShow` is set, which is Enterprise (`RP_STOCK.cs:3680-3683`). | | | | | |
 | RST-022 | A | The desktop writes blanks into the shared tables whenever somebody opens the report. The web reads a blank the same way and writes nothing; the figures are equal. | | | | | |
-| RST-052 | D | Desktop's drill-down also lists hidden items (`RP_STOCK.cs:2896-2957`). Web leaves them out, so stock of a hidden item cannot be found by this way. | `RP_STOCK.cs:2896-2957` | `apps/api/src/modules/reports/stockReport/sql.ts:131` | 1 | S | W10 |
+| RST-052 | D | **Done (C4).** The drill-down lists the hidden items. As audited: Desktop's drill-down also lists hidden items (`RP_STOCK.cs:2896-2957`). Web leaves them out, so stock of a hidden item cannot be found by this way. | `RP_STOCK.cs:2896-2957` | `apps/api/src/modules/reports/stockReport/sql.ts:131` | 1 | S | W10 |
 | RST-069 | A | The print is a Crystal file on the PC. A browser app cannot run it, and the file is not in the installation we have; the web prints its nearest layout. | | | | | |
-| RST-079 | D | Desktop runs Group, Item or Product on G, I or P from every box (`RP_STOCK.cs:3959-3978`). Web does so only outside the text boxes. A coordinator's decision. | `RP_STOCK.cs:3959-3978` | `apps/web/app/(app)/reports/stock-report/page.tsx:117-133` | 2 | S | W10 |
+| RST-079 | D | **Done (C4).** G, I and P run from every box. As audited: Desktop runs Group, Item or Product on G, I or P from every box (`RP_STOCK.cs:3959-3978`). Web does so only outside the text boxes. A coordinator's decision. | `RP_STOCK.cs:3959-3978` | `apps/web/app/(app)/reports/stock-report/page.tsx:117-133` | 2 | S | W10 |
 
 ### tag-cancel
 
@@ -875,7 +875,7 @@ for D rows; the ledger row has the sources of the others.
 | WHS-030 | D | **Done (C8).** The question starts on No; Yes opens the address panel, whose Mobile goes on to the grid. As audited: Desktop asks "Creat New Addres ?" after the party name and opens the address panel on Yes (`TR_WH_SALE.cs:15758-15850`). Web asks nothing and shows the boxes all the time. Sales asks the question. | `TR_WH_SALE.cs:15758-15850` | `apps/web/components/WholesaleVoucherForm.tsx:1139-1176` | 2 | S | W9 |
 | WHS-043 | D | **Done (C8).** The question starts on No: a quick Enter imports nothing. As audited: Desktop's question starts on No (`TR_WH_SALE.cs:16558`, style 260). Web uses the browser's question, which starts on Yes: a quick Enter imports. The web has dialogs of its own that can start on No, so the reason does not hold. | `TR_WH_SALE.cs:16558` | `apps/web/components/WholesaleLinks.tsx:141` | 2 | S | W9 |
 | WHS-045 | A | The book number of the installer (018) is not that of every company in a shared database; the web looks up the company's Approval Issue book. Same result in a Lite company. | | | | | |
-| WHS-052 | D | Desktop has a HuId Prn box that prints WhHuidPrint (`TR_WH_SALE.cs:11998`, `:13730-13733`). Web has neither the box nor the print. D8 asks for the same content, so it is missing. | `TR_WH_SALE.cs:11998` | `apps/web/components/WholesalePrintBar.tsx:62` | 2 | M | W10 |
+| WHS-052 | D | **Done (C4).** The box is there. As audited: Desktop has a HuId Prn box that prints WhHuidPrint (`TR_WH_SALE.cs:11998`, `:13730-13733`). Web has neither the box nor the print. D8 asks for the same content, so it is missing. | `TR_WH_SALE.cs:11998` | `apps/web/components/WholesalePrintBar.tsx:62` | 2 | M | W10 |
 | WHS-056 | E | Owner decision D9 (LITE-FINISH-PLAN section 3): wholesale interest and silver cut stay dormant; the columns are 0 in use. | | | | | |
 | WHS-127 | A | The desktop blanks a hidden cell when the cursor passes it. A page has no such walk over hidden cells, so the web blanks them at save: the figures of a row that was walked are the same. | | | | | |
 | WHS-128 | A | The desktop blanks a hidden cell when the cursor passes it. A page has no such walk over hidden cells, so the web blanks them at save: the figures of a row that was walked are the same. | | | | | |
@@ -896,8 +896,8 @@ for D rows; the ledger row has the sources of the others.
 | WHS-381 | B | Desktop frees the approval or order line when the row is deleted (`TR_WH_SALE.cs:10161-10275`) and must then lock Cancel. When the program ends before the save, the piece is billed and open on approval at once. | | | | | |
 | WHS-404 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
 | WHS-410 | A | The print is a Crystal file on the PC. A browser app cannot run it, and the file is not in the installation we have; the web prints its nearest layout. | | | | | |
-| WHS-411 | D | Desktop has a HuId Prn box that prints WhHuidPrint (`TR_WH_SALE.cs:11998`, `:13730-13733`). Web has neither the box nor the print. D8 asks for the same content, so it is missing. | `TR_WH_SALE.cs:13730-13733` | `apps/web/components/WholesalePrintBar.tsx:62` | 2 | M | W10 |
-| WHS-412 | D | Desktop prints the bill with pictures, WhSalesImage (`TR_WH_SALE.cs:13735-13737`). Web has no such print. D8 asks for the same content, so it is missing. | `TR_WH_SALE.cs:13735-13737` | `apps/web/components/WholesalePrintBar.tsx:62` | 2 | M | W10 |
+| WHS-411 | D | **Done (C4).** WhHuidPrint has a web layout. As audited: Desktop has a HuId Prn box that prints WhHuidPrint (`TR_WH_SALE.cs:11998`, `:13730-13733`). Web has neither the box nor the print. D8 asks for the same content, so it is missing. | `TR_WH_SALE.cs:13730-13733` | `apps/web/components/WholesalePrintBar.tsx:62` | 2 | M | W10 |
+| WHS-412 | D | **Done (C4).** WhSalesImage has a web layout, printed in place of the bill. As audited: Desktop prints the bill with pictures, WhSalesImage (`TR_WH_SALE.cs:13735-13737`). Web has no such print. D8 asks for the same content, so it is missing. | `TR_WH_SALE.cs:13735-13737` | `apps/web/components/WholesalePrintBar.tsx:62` | 2 | M | W10 |
 | WHS-415 | E | Owner decision D6 (30 Nov, LITE-FINISH-PLAN section 3): WhatsApp is a simple share button, no automatic send. | | | | | |
 
 ### year-create

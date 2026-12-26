@@ -174,16 +174,27 @@ export function rowChangeSkipsWalk(slRowChange: unknown): boolean {
   return slRowChange === 'Y';
 }
 
-/** B265: whether a Sales row keeps a hidden Mrp (col 30): a tag picked in the grid under SL_ROW_CHANGE 'Y'. */
+/** What decides whether a row's Mrp prices it; `storedRow`: a row of the reopened bill whose tag and item were not changed. */
+interface SaleMrpLine {
+  tagNo?: string;
+  isuNo?: unknown;
+  ordNo?: unknown;
+  mrp?: unknown;
+  storedRow?: boolean;
+}
+
+/**
+ * Whether a Sales row keeps a hidden Mrp (col 30): a tag picked in the grid under SL_ROW_CHANGE 'Y' (B265), and a row of the
+ * reopened bill, whose cells hold what was stored (TR_SALE.cs:14408).
+ */
 export function saleKeepsHiddenMrp(
   hidden: ReadonlySet<string>,
   rowChange: boolean,
-  line: { tagNo?: string; isuNo?: unknown; ordNo?: unknown; mrp?: unknown },
+  line: SaleMrpLine,
 ): boolean {
   return (
-    rowChange &&
+    (line.storedRow || (rowChange && !!line.tagNo)) &&
     saleMrpHidden(hidden) &&
-    !!line.tagNo &&
     !line.isuNo &&
     !line.ordNo &&
     num(Number(line.mrp || 0)) !== 0
@@ -198,7 +209,7 @@ export function saleKeepsHiddenMrp(
 export function saleMrpPricesRow(
   hidden: ReadonlySet<string>,
   rowChange: boolean,
-  line: { tagNo?: string; isuNo?: unknown; ordNo?: unknown; mrp?: unknown },
+  line: SaleMrpLine,
 ): boolean {
   if (saleMrpHidden(hidden)) return saleKeepsHiddenMrp(hidden, rowChange, line);
   return !line.isuNo && !line.ordNo && num(Number(line.mrp || 0)) !== 0;

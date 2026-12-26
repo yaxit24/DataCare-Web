@@ -228,12 +228,19 @@ export function useTagStock() {
       }
       let path = `/reports/tag-stock.${ext}?${q.toString()}`;
       if (!file) {
+        // The rows of the last run, under the dates of the boxes and up to To (RP_TAG.cs:8618-8620, :8692; RTG-041).
+        const from = parseDesktopDate(filters.from);
+        const to = parseDesktopDate(filters.to);
+        if ('error' in from) return setError(from.error);
+        if ('error' in to) return setError(to.error);
+        q.set('printFrom', from.iso);
+        q.set('printTo', to.iso);
         if (ext !== 'print') q.set('kind', ext);
         path = `/reports/tag-stock/print?${q.toString()}`;
       }
       await openChecked(path);
     },
-    [openChecked, sort],
+    [openChecked, sort, filters.from, filters.to],
   );
 
   /** "tag Wt Change" (BtnTagWtChange_Click, NextDm RP_TAG.cs:10188-10241): prints for the form's dates, run or not (U153). */

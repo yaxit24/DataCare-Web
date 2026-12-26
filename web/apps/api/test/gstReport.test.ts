@@ -530,13 +530,12 @@ describe('RP_GST query contract', () => {
     ).toThrowError(expect.objectContaining({ code: 'invalid-query' }));
   });
 
-  it('keeps both dates inside the selected April-March financial year', () => {
-    expect(() => parseGstReportQuery(scope, { ...valid, fromDate: '2026-03-31' })).toThrowError(
-      expect.objectContaining({ code: 'date-outside-year' }),
-    );
-    expect(() => parseGstReportQuery(scope, { ...valid, toDate: '2027-04-01' })).toThrowError(
-      expect.objectContaining({ code: 'date-outside-year' }),
-    );
+  it('takes any two dates, as the desktop does (RP_GST.cs:1721, RGS-003)', () => {
+    for (const dates of [
+      { fromDate: '2026-03-31', toDate: '2027-04-01' },
+      { fromDate: '2026-05-31', toDate: '2026-05-01' },
+    ])
+      expect(parseGstReportQuery(scope, { ...valid, ...dates })).toMatchObject(dates);
   });
 });
 

@@ -179,6 +179,7 @@ export function saleRowsWithTag<T extends SaleLiteMrpRow & SaleScanRow>(
       stones: scan.stones ?? [],
       stonesFromTag: true,
       stonesEdited: false,
+      storedRow: undefined, // another tag: the row is a new one
     };
   });
   return walk.opensRow && index === rows.length - 1 ? [...next, walk.blank()] : next;
@@ -193,6 +194,7 @@ export function saleKeptMrpTotals(
     tagNo: string;
     isuNo?: string;
     ordNo?: string;
+    storedRow?: boolean;
     mrp?: string;
     discountPct?: string;
     taxPct?: string;

@@ -413,6 +413,20 @@ const SEEDED_ON = new Date('2026-12-01T05:00:00.000Z');
 
   const query = 'tab=stock&view=tag&fromDate=2026-04-01&toDate=2026-04-30&search=TAG000';
 
+  it('prints take the dates in the boxes: the new To in the title, no row dated after it (RP_TAG.cs:8618, RTG-041)', async () => {
+    const boxes = 'printFrom=2026-01-01&printTo=2026-01-31';
+    for (const kind of ['counter', 'counter-summ', 'print', 'summ-product', 'summ-item']) {
+      const url = `/reports/tag-stock/print?${kind === 'print' ? '' : `kind=${kind}&`}${query}`;
+      const now = await get('tcprint', `${url}&printFrom=2026-04-01&printTo=2026-04-30`);
+      expect(now.body, kind).toBe((await get('tcprint', url)).body);
+      const early = await get('tcprint', `${url}&${boxes}`);
+      expect(early.statusCode, early.body).toBe(200);
+      expect(early.body, kind).toContain('31/01/2026');
+      expect(early.body, kind).not.toContain('TAG00001');
+      expect(early.body, kind).not.toContain('30/04/2026');
+    }
+  });
+
   it('Counter, detail: CntrTagStkRpt lists the tags by counter and product with item, product, counter and report totals', async () => {
     const res = await get('tcprint', `/reports/tag-stock/print?kind=counter&${query}`);
     expect(res.statusCode, res.body).toBe(200);

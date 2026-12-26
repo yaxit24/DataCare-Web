@@ -890,7 +890,7 @@ describe('Gstr 1 section box (RP_GST.cs:2025-2130)', () => {
       'Summary For B2B(4)',
       'Summary For B2CL(5)',
       'Summary For B2CS(7)',
-      // CDNR prints its own name; the desktop's new-viewer branch says B2CS(7) (:2080), a slip its old branch (:2075) lacks.
+      // CDNR prints its own name (RP_GST.cs:2020); only the CRYSTAL_RPT N branch, not reached in Lite, says B2CS(7).
       'Summary For CDNR(9B)',
       'Summary For CDNR(9B)',
       'Summary For EXP(6)',
@@ -969,8 +969,6 @@ describe('the print request (parseGstPrintRequest)', () => {
     [{ doc: 'gstr1', ...dates, format: 'docx' }, 'invalid-query'],
     [{ doc: 'gstr1', ...dates, section: 'NOPE' }, 'invalid-section'],
     [{ doc: 'gstr1', ...dates, bogus: '1' }, 'invalid-query'],
-    [{ doc: 'gstr1', fromDate: '2024-04-30', toDate: '2024-04-01' }, 'invalid-date-range'],
-    [{ doc: 'gstr1', fromDate: '2024-03-31', toDate: '2024-04-30' }, 'date-outside-year'],
     [null, 'invalid-query'],
     ['doc=gstr1', 'invalid-query'],
   ])('refuses %j with %s', (query, code) => {

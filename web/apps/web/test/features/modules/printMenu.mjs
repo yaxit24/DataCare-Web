@@ -8,11 +8,14 @@ export const printMenu = (page) => page.getByRole('dialog', { name: 'Print Menu'
 export async function closePrintMenu(page, saved) {
   await saved?.body().catch(() => null);
   const menu = printMenu(page);
+  // "Old Gold Purchase Print... ?" comes first; its answer closes the menu (oldPurchasePrint.mjs).
+  const question = page.getByRole('alertdialog');
   try {
-    await menu.waitFor({ timeout: 5000 });
+    await menu.or(question).first().waitFor({ timeout: 5000 });
   } catch {
     return; // a user without the print right gets none
   }
+  if (await question.count()) return;
   await menu.getByRole('button', { name: 'Exit', exact: true }).click();
   await menu.waitFor({ state: 'detached' });
 }

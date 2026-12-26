@@ -429,7 +429,15 @@ export const approvalReturn = {
         assert.equal(response.status(), 200, await response.text());
         const help = page.getByRole('dialog', { name: 'Pending Approval Issues', exact: true });
         await help.waitFor();
+        // U332: Esc and Close both leave the cursor in Isu No.
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        assert.ok(await box.evaluate((el) => el === document.activeElement), 'Esc: Isu No');
+        await box.press('Enter');
+        await help.waitFor();
         await help.getByRole('button', { name: 'Close', exact: true }).click();
+        await help.waitFor({ state: 'detached' });
+        assert.ok(await box.evaluate((el) => el === document.activeElement), 'Close: Isu No');
         assert.equal(await box.inputValue(), '');
         assert.equal(await label(page, 'TagNo line 1').inputValue(), '');
         // An issue with nothing left open: a saved return that took its only line still holds the issue's number;

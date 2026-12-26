@@ -275,41 +275,25 @@ const TO = `${startYear}-04-20`;
     expect(noBook.statusCode).toBe(404);
     expect(noBook.json()).toMatchObject({ error: 'book-not-found' });
   });
-  it('holds the request to the session year and to From before To, on every output', async () => {
-    const reversed = await get(
-      'viewer',
-      `/reports/cash-book?partyCode=ZCASH&fromDate=${TO}&toDate=${FROM}`,
-    );
-    expect(reversed.statusCode).toBe(400);
-    expect(reversed.json()).toMatchObject({ error: 'invalid-date-range' });
+  it('takes any two dates, on every output (RP_CASH_BANK.cs:3160-3162, RCB-004)', async () => {
     for (const [from, to] of [
+      [TO, FROM],
       ['2026-03-31', FROM],
       [FROM, '2027-04-01'],
+      ['2026-04-01', '2027-03-31'],
     ]) {
-      const outside = await get(
+      const answer = await get(
         'viewer',
         `/reports/cash-book?partyCode=ZCASH&fromDate=${from}&toDate=${to}`,
       );
-      expect(outside.statusCode, `${from}..${to}`).toBe(400);
-      expect(outside.json()).toMatchObject({
-        error: 'date-outside-year',
-        fiscalFrom: '2026-04-01',
-        fiscalTo: '2027-03-31',
-      });
+      expect(answer.statusCode, `${from}..${to} ${answer.body}`).toBe(200);
     }
-    // The first and the last day of the year are inside it.
-    const edges = await get(
-      'viewer',
-      '/reports/cash-book?partyCode=ZCASH&fromDate=2026-04-01&toDate=2027-03-31',
-    );
-    expect(edges.statusCode, edges.body).toBe(200);
     for (const path of ['print', 'export.xlsx', 'export.csv', 'export.pdf']) {
       const response = await get(
         'printer',
         `/reports/cash-book/${path}?partyCode=ZCASH&fromDate=${TO}&toDate=${FROM}`,
       );
-      expect(response.statusCode, path).toBe(400);
-      expect(response.json(), path).toMatchObject({ error: 'invalid-date-range' });
+      expect(response.statusCode, path).toBe(200);
     }
   });
 

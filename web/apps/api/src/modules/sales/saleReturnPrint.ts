@@ -125,6 +125,8 @@ const partyBox = (h: any, p: any) => {
   };
 };
 
+const text = (value: unknown): string => String(value ?? '').trim();
+
 /** SalesRtnA4Gst: the GST credit note of a T book. */
 export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string } = {}): string {
   // A web voucher saved before B04 kept the return in the sale columns (storedReturnAmounts). An exchange (G202) is
@@ -154,6 +156,12 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
       .join('') +
     `</table></div></div>`;
   const p = d.party ?? {};
+  // @AcAdd1, @AcAdd2 and @AcMobile: the voucher's own address and mobile when it has an address, else the party's. The
+  // layout's phone branch prints the empty mobile; the web prints the phone.
+  const typed = text(h.ADD1) !== '';
+  const mobile = typed
+    ? text(h.MOBILE)
+    : text(p.AC_MOBILE) || text(p.AC_PHONE) || text(p.AC_MOBILE2);
   return docShell({
     title: d.bookName || 'Credit Note',
     copy: ctx.copy || 'ORIGINAL FOR RECIPIENT',
@@ -162,11 +170,11 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
       cap: 'Details of Receiver (Billed to) :',
       name: String(h.AC_NAME ?? p.AC_NAME ?? h.AC_CODE ?? ''),
       addr: [
-        h.ADD1 ?? p.AC_ADD1,
-        h.ADD2 ?? p.AC_ADD2,
-        h.ADD3 ?? p.AC_ADD3,
-        h.CITY ?? p.AC_CITY,
-      ].filter(Boolean),
+        ...(typed
+          ? [h.ADD1, h.ADD2, h.ADD3, h.CITY]
+          : [p.AC_ADD1, p.AC_ADD2, p.AC_ADD3, p.AC_CITY]),
+        mobile && `Mobile : ${mobile}`,
+      ].filter((line) => text(line)),
       gstin: p.AC_GSTNO,
       state: p.AC_STATE,
     },
@@ -177,7 +185,10 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
       // Text24: the layout has the caption and no field beside it.
       { k: 'Date Of Invoice :', v: '' },
     ],
-    body: gstBillBody(h, d.returned, { sale: true }) + settle,
+    // Other Charg is a column without figures: `@LbrPrint` is the constant 'N', which hides them (U331).
+    body:
+      gstBillBody(h, d.returned, { sale: true, hideLineOther: true, hideOtherTotal: true }) +
+      settle,
     footer: saleBillFooter(d.company),
   });
 }

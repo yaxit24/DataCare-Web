@@ -343,5 +343,18 @@ const DAY = `${startYear}-06-15`;
     const page = await print('&pictures=1');
     expect(page).toContain('data-bill-pictures');
     expect(page).toContain('alt="C8IMG001"');
+    // WHS-412: the WhSalesImage layout in place of the bill (TR_WH_SALE.cs:13735-13737, :13808-13815).
+    expect(page).toContain('<th>Itm Image</th>');
+    expect(page).toContain('ESTIMATE');
+    expect(page).not.toContain('Closing Bal');
+    // WHS-411: HuId Prn prints WhHuidPrint once per ticked copy; with both boxes the pictures follow (:13730-13733).
+    const huid = await print('&huid=1&copies=OD');
+    expect(huid).toContain('Huid Print');
+    expect(huid.match(/data-huid-print/g)).toHaveLength(2);
+    expect(huid).toContain('DUPLICATE');
+    expect(huid).toMatch(/C8IMG001 - /);
+    expect(huid).not.toContain('Closing Bal');
+    const both = await print('&huid=1&pictures=1');
+    expect(both.indexOf('data-huid-print')).toBeLessThan(both.indexOf('data-bill-pictures'));
   });
 });

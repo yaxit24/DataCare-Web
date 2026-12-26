@@ -1,4 +1,5 @@
 import { closePrintMenu, printMenu } from './printMenu.mjs';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { newRow, removeRow, linkedPurchaseCell } from './gridRows.mjs';
 import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
@@ -3670,6 +3671,15 @@ export const salesOrder = {
         }
       },
     ),
+    hiddenColumnCase(C, {
+      ...{ grid: 'SALE_ORDER', table: 'SL_ORD_DETL', book: BOOK, source: 'TR_SALE_ORD.cs:5451' },
+      enter: (page) => enterOrder(page),
+      open: loadOrder,
+      save,
+      again: () => 'Update',
+      rewritten: { RATE_FIX: 'Y' }, // a line with a rate, RtFix hidden (TR_SALE_ORD.cs:9235-9245)
+      texts: { DESIGN_NO: 'C10D', ITM_SIZE: '12', ITM_COLOR: 'RED' },
+    }),
     ...salesOrderOpeningCases({ C, openOrder, createOrder, loadOrder }),
     ...salesOrderC6Cases({ ...SCREEN, seedApprovalTag }),
     ...salesOrderProofCases({ ...SCREEN, createOrder, deleteLoaded, openDetails }),

@@ -1,5 +1,5 @@
-import { printMenu } from './printMenu.mjs';
-import { newRow } from './gridRows.mjs';
+import { printMenu, printedFromMenu } from './printMenu.mjs';
+import { newRow, withoutSaleColumns } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { seedApprovalTag } from './approvalHelpers.mjs';
@@ -435,13 +435,7 @@ export function salesInvoiceWpT3Cases(h) {
           await printMenu(page).getByLabel('Original', { exact: true }).isChecked(),
           true,
         );
-        const [printed] = await Promise.all([
-          page.context().waitForEvent('page'),
-          printMenu(page).getByRole('button', { name: 'Print', exact: true }).click(),
-        ]);
-        assert.match(printed.url(), new RegExp(`/api/sales/${vchNo}/print\\?`));
-        await printed.close();
-        await printMenu(page).waitFor({ state: 'detached' });
+        assert.match((await printedFromMenu(page)).url, new RegExp(`/api/sales/${vchNo}/print\\?`));
         const next = String(Number(vchNo) + 1).padStart(5, '0');
         await page.waitForFunction(
           (want) =>
@@ -565,7 +559,7 @@ export function salesInvoiceWpT3Cases(h) {
       'T17',
       'read-only',
       'U209, TR_SALE.cs:11896-13173 (TEXT_ENTRY_KeyDown): a tag-less line walks Tag, Item, the Print Name box (:12968, :19656-19665), Design, Size, HuId, Pcs, Gross, the stone grid (:13104-13112; a blank ItCode Enter returns to Net Wt, :8243-8251), Net Wt, Rate, Amount (column 23, :12982-12986), L Type, Lbr Rate, Lbr Amt, Oth Amt, Tot Amt, Tax%, Net Amt (columns 35-37, :13138), then the next row; an Ls Wt edit sets Net Wt = Gross - Ls Wt (:10440, :10482); the headers read in that order',
-      async (ctx) => {
+      withoutSaleColumns(async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         await h.openSales(page);
@@ -642,7 +636,7 @@ export function salesInvoiceWpT3Cases(h) {
           .locator('xpath=..')
           .locator('thead th')
           .allInnerTexts();
-        assert.deepEqual(headers.slice(0, 18), [
+        assert.deepEqual(headers.slice(0, 16), [
           'Sr', // MSG column 0 (TR_SALE.cs:9063)
           // SAL-022: the desktop's captions (TR_SALE.cs:8690-8950)
           'TagNo',
@@ -660,17 +654,15 @@ export function salesInvoiceWpT3Cases(h) {
           'LbrRate',
           'LbrAmt',
           'OthAmt',
-          'Touch',
-          'Lbr%',
         ]);
-        // U209: Tot Amt, Tax% and Net Amt follow (compact grid: no full-grid cells between).
-        assert.deepEqual(headers.slice(18, 21), ['TotAmt', 'Tax%', 'NetAmt']);
+        // U209: Tot Amt, Tax% and Net Amt follow.
+        assert.deepEqual(headers.slice(16), ['TotAmt', 'Tax%', 'NetAmt']);
         await ctx.shot(page, 'sales-item-enter-order');
         return {
           observation: `focus path ${path.join(' > ')}; Net Wt ${net}`,
           expected: { path: want, netWt: '9.5' },
         };
-      },
+      }),
     ),
 
     C(

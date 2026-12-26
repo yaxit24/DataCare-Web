@@ -1,4 +1,5 @@
 import { newRow, purchaseCell } from './gridRows.mjs';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { tagPurchaseLine, withTagProduct } from './purchaseLineTag.mjs';
 import { checkVoucherHelp, pickVoucher } from './voucherHelpShared.mjs';
 import { salesScreen } from './salesInvoice.mjs';
@@ -3495,5 +3496,17 @@ export const purchaseInvoice = {
     ...purchaseTagOrderCases(C, purchaseInvoiceSetup),
     ...purchaseProofCases(C, purchaseInvoiceSetup),
     ...purchaseGridWalkCases(C, purchaseInvoiceSetup),
+    hiddenColumnCase(C, {
+      ...{ grid: 'PURC_AC', table: 'PR_DETL', book: BOOK, source: 'TR_PURC.cs:6266-6290' },
+      enter: async (page) => {
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_G);
+      },
+      open: loadVoucher,
+      save,
+      again: () => 'Update Purchase',
+      texts: { DESIGN_NO: 'C10D' },
+    }),
   ],
 };

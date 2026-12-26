@@ -208,11 +208,11 @@ describe('Wh Summ (BtnWhSumm) and Emp WhSales (BtnWhEmpSale)', () => {
     expect(result.bills).toEqual([
       {
         voucherKey: '01|2026-2027|WS|00001|0',
-        print: '/wholesale-sales/00001/print?coBook=WS&format=html&copy=A',
+        print: '/wholesale-sales/00001/print?coBook=WS&format=html&copy=S',
       },
       {
         voucherKey: '01|2026-2027|WS|00002|0',
-        print: '/wholesale-sales/00002/print?coBook=WS&format=html&copy=A',
+        print: '/wholesale-sales/00002/print?coBook=WS&format=html&copy=S',
       },
     ]);
     expect(sqlOf('wh-summ', { billPrint: 'yes' }).text).toMatch(/FROM "RATE_CUT_DATA" d/);
@@ -346,7 +346,7 @@ describe('Sales Bill (BtnSalesBill) and Cash/Bank Bill (btnCashBank)', () => {
     expect(result.bills).toEqual([
       {
         voucherKey: '01|2026-2027|SL|00001|0',
-        print: '/sales/00001/print?coBook=SL&file=SaleBillA4Gst&format=html&copy=A',
+        print: '/sales/00001/print?coBook=SL&file=SaleBillA4Gst&format=html&copy=D',
       },
     ]);
     const q = sqlOf('bill');
@@ -360,7 +360,7 @@ describe('Sales Bill (BtnSalesBill) and Cash/Bank Bill (btnCashBank)', () => {
       bill({ rtnTotAmt: 515 }),
     ]);
     expect(result.variant).toBe('return');
-    expect(result.bills![0]!.print).toBe('/sales-returns/00001/print?coBook=SL&format=html&copy=A');
+    expect(result.bills![0]!.print).toBe('/sales-returns/00001/print?coBook=SL&format=html&copy=D');
     expect(result.rows[0]!.cells.amount).toBe(515);
     expect(sqlOf('bill', { returns: 'yes' }).text).toMatch(
       /EXISTS \(SELECT 1 FROM "SL_DETL_RTN" r/,
@@ -410,7 +410,7 @@ describe('Sales Bill (BtnSalesBill) and Cash/Bank Bill (btnCashBank)', () => {
     expect(result.rows).toHaveLength(1);
     expect(result.bills).toHaveLength(1);
     expect(result.bills![0]!.print).toBe(
-      '/finance/receipt-voucher?vchNo=00001&coBook=RCT&format=html&copy=ACCOUNT%20COPY',
+      '/finance/receipt-voucher?vchNo=00001&coBook=RCT&format=html&copy=D',
     );
     const paid = shapeSalesResult(r, [{ ...rows[0]!, inoutType: 'O', bookType: 'T' }]);
     expect(paid.template).toBe('CashBankBillAc');

@@ -383,6 +383,11 @@ const exercises = {
       await button(page, 'Ok').click();
       await page.getByText('Book Selection is Ok...', { exact: true }).waitFor();
       assertIds((await runReport(page)).result, [a, b]);
+      // Taking the tick off only hides the list: the chosen book stays in force (RP_ALL.cs:11287-11303, RSL-014).
+      await field(page, 'Select Book').uncheck();
+      const hidden = await runReport(page);
+      assert.equal(new URLSearchParams(hidden.query).get('books'), 'SL');
+      assertIds(hidden.result, [a, b]);
       return {
         observation: 'Independent selector results and ignored group selector checked',
         expected: { gold: 1, silver: 1, book: 2, employee: 0 },
@@ -1125,8 +1130,17 @@ Object.assign(exercises, {
       await popup.waitForURL(/\/api\/sales\/\d+\/print\?/);
       const billHtml = await popup.content();
       assert.doesNotMatch(billHtml, /"error"/, 'the bill print opens, not a refusal');
-      assert.match(billHtml, /ACCOUNT COPY/, 'the N print path copy text (RP_ALL.cs:9118)');
+      assert.match(billHtml, /DUPLICATE FOR SUPPLIER/, 'the copy text (RP_ALL.cs:9059)');
       await popup.close();
+      // RSL-056: every bill of the list in one print, as the desktop's button gives them (RP_ALL.cs:9049-9064).
+      const [together] = await Promise.all([
+        page.waitForEvent('popup'),
+        page.getByRole('button', { name: 'Print All', exact: true }).click(),
+      ]);
+      await together.waitForURL(/\/api\/reports\/sales-report\/bills\.html\?/);
+      await together.waitForLoadState();
+      assert.equal(await together.locator('.page').count(), bill.result.bills.length);
+      await together.close();
       seen['Sales Bill'] = bill.result.template;
       // A real Sales Return of the fixture party, through the Sales Return API (book SRT, SL_DETL_RTN lines).
       const made = await page.request.post('/api/sales-returns?coBook=SRT', {
@@ -1147,7 +1161,7 @@ Object.assign(exercises, {
         assert.equal(ret.query.get('returns'), 'yes');
         assert.deepEqual(
           ret.result.bills.map((b) => b.print),
-          [`/sales-returns/${returnNo}/print?coBook=SRT&format=html&copy=A`],
+          [`/sales-returns/${returnNo}/print?coBook=SRT&format=html&copy=D`],
         );
         const [note] = await Promise.all([
           page.waitForEvent('popup'),
@@ -1160,8 +1174,7 @@ Object.assign(exercises, {
         await note.waitForURL(/\/api\/sales-returns\/\d+\/print\?/);
         const html = await note.content();
         assert.doesNotMatch(html, /"error"/, 'the credit note opens, not a refusal');
-        // The N print path's copy text (RP_ALL.cs:9118 MaPirntCopy = "'ACCOUNT COPY'").
-        assert.match(html, /ACCOUNT COPY/);
+        assert.match(html, /DUPLICATE FOR SUPPLIER/); // RP_ALL.cs:9059
         await note.close();
       } finally {
         const read = await page.request.get(`/api/sales-returns/${returnNo}?coBook=SRT`);

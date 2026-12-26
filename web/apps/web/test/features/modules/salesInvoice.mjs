@@ -1,4 +1,5 @@
 import { closePrintMenu } from './printMenu.mjs';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
@@ -2288,6 +2289,17 @@ export const salesInvoice = {
         }
       },
     ),
+    hiddenColumnCase(C, {
+      ...{ grid: 'SALES', table: 'SL_DETL', book: BOOK, source: 'TR_SALE.cs:8963-8979' },
+      enter: async (page) => {
+        await openSales(page);
+        await pickParty(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_A);
+      },
+      open: loadVoucher,
+      save,
+      texts: { DESIGN_NO: 'C10D', ITM_SIZE: '12', ITM_STYLE: 'C10S' },
+    }),
     // B157: a Lite MRP tag prices into the labour, the hidden Mrp cell blank (TR_SALE.cs NextDm).
     ...salesInvoiceLiteMrpCases({ C, BOOK, openSales, pickParty, save, cell }),
     ...salesInvoiceFx4Cases({

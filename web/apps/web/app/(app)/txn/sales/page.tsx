@@ -302,6 +302,7 @@ export default function SalesEntryPage() {
   const editLine = (l: Line, k: keyof Line, v: string): Line => {
     let next = wp26.keepFine(editSaleGridRow(l, k, v, roundingPolicy), k);
     if (k === 'tagNo' && v !== l.tagNo) next = { ...next, ...noTagLinks(l) };
+    if ((k === 'tagNo' || k === 'itCode') && v !== l[k]) next = { ...next, storedRow: undefined };
     if (k === 'lbrType') next = { ...next, lbrTypeFromCompany: false }; // the operator's own column 25
     // U209: a labour-cell or weight edit, or a re-derived rate, prices LbrAmt from the rate again (TR_SALE.cs:10448,
     // :11135); a held amount from the Tot Amt / Tax% step is dropped (lib/saleLineTotals.ts).
@@ -687,7 +688,7 @@ export default function SalesEntryPage() {
       reopened.current = true;
       pctDiscount.loaded();
       const loadedLines = ((view.lines ?? []) as Array<{ labourAmount?: number }>).map((stored) => {
-        const cells = { ...wp26.saleLineFromView(stored), savedRow: true } as Line;
+        const cells = { ...wp26.saleLineFromView(stored), savedRow: true, storedRow: true } as Line;
         const l = holdStoredLabour(cells, stored.labourAmount, calc(cells).preview);
         return settleSaleLineTotals(l, calc(l).preview);
       });
@@ -909,6 +910,7 @@ export default function SalesEntryPage() {
           tblCode: l.tblCode || undefined,
           huid: l.huid || undefined,
           mrp: n(l.mrp) || undefined,
+          storedRow: l.storedRow,
           metalAmount: wp26.cell(l.metalAmount),
           metal: l.metal === 'S' ? ('S' as const) : l.metal === 'G' ? ('G' as const) : undefined,
           ...saleGridRowLabour(l, companyLabourType),

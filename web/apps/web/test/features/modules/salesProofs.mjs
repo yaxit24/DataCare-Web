@@ -366,7 +366,7 @@ export function salesProofCases(h) {
       'proof.grid-headings',
       'T01',
       'read-only',
-      "SAL-022, SAL-023: TR_SALE.cs:8690-8958 the grid's captions, figures to the right and texts to the left, nothing after NetAmt; :8963-8979 COL_NEW_NAME renames a column",
+      "SAL-022, SAL-023: TR_SALE.cs:8690-8958 the grid's captions, figures to the right and texts to the left; :8963-8979 COL_NEW_NAME renames a column",
       async (ctx) => {
         const page = await open(ctx, '');
         const heads = () =>
@@ -376,14 +376,14 @@ export function salesProofCases(h) {
               ths.map((th) => [th.textContent.trim(), th.classList.contains('num')]),
             );
         const got = await heads();
-        const text = ['TagNo', 'ItCode', 'Design', 'Size', 'HuId', 'LType'];
+        const text = 'TagNo ItCode Counter Design Size HuId RtWith LType'.split(' ');
         const want = [
-          ...['Sr', 'TagNo', 'ItCode', 'Design', 'Size', 'HuId', 'Pcs', 'GrWt', 'LsWt', 'NetWt'],
-          ...['ItRate', 'ItAmt', 'LType', 'LbrRate', 'LbrAmt', 'OthAmt', 'Touch', 'Lbr%'],
-          ...['TotAmt', 'Tax%', 'NetAmt'],
+          ...['Sr', 'TagNo', 'ItCode', 'Counter', 'Design', 'Size', 'HuId', 'BagWt', 'Pcs', 'GrWt'],
+          ...['LsWt', 'NetWt', 'Ght%', 'GhtWt', 'Touch', 'West%', 'Fine', 'RtWith', 'ItRate'],
+          ...['ItAmt', 'Lbr%', 'LType', 'LbrRate', 'LbrAmt', 'GhtAmt', 'OthAmt', 'Mrp', 'LDisc%'],
+          ...['LDiscAmt', 'TotAmt', 'Tax%', 'NetAmt', 'PrCost'],
         ].map((name) => [name, !text.includes(name)]);
-        assert.deepEqual(got.slice(0, -1), want);
-        assert.equal(got.at(-1)[0], '', 'the delete button has no heading');
+        assert.deepEqual(got, want); // and no column of a delete button
         const align = {};
         for (const name of ['Design line 1', 'Gross line 1', 'Net Amt line 1'])
           align[name] = await box(page, name).evaluate((el) => getComputedStyle(el).textAlign);

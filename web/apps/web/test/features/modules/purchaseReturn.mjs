@@ -1,4 +1,5 @@
 import { newRow } from './gridRows.mjs';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
 import assert from 'node:assert/strict';
 import { tagPurchaseLine, withTagProduct } from './purchaseLineTag.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -2009,6 +2010,17 @@ export const purchaseReturn = {
     ),
     ...purchaseReturnFormCases(C, () => purchaseReturnSetup),
     ...purchaseReturnProofCases(C, () => purchaseReturnSetup),
+    hiddenColumnCase(C, {
+      ...{ grid: 'PURC RETURN', table: 'PR_DETL', book: BOOK, source: 'TR_KR_ISU.cs:3154-3181' },
+      enter: async (page) => {
+        await openReturn(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_W);
+      },
+      open: loadReturn,
+      save,
+      again: (vchNo) => `Update #${vchNo}`,
+    }),
     ...purchaseReturnNewYearCases(C, { openReturn, pickSupplier, fillLine, save }),
   ],
 };

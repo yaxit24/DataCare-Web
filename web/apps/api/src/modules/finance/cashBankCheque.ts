@@ -55,7 +55,7 @@ export async function chequeVoucherSlips(
 /**
  * The `InVoiceType` captions of a printed copy. A Lite shop gets the first three (TR_CASH.cs:3330-3348), one per ticked
  * MS_PRINT box: the other print path (:3283-3300, CUSTOMER COPY and ACCOUNT COPY) runs only when CO_SET.CRYSTAL_RPT is N,
- * and the installer leaves it empty. Its captions are still answered, by name, for the RP_ALL report that chooses them.
+ * and the installer leaves it empty. Its captions are still answered, by name.
  */
 export const FINANCE_VOUCHER_COPIES: Readonly<Record<string, string>> = {
   O: 'ORIGINAL FOR RECIPIENT',

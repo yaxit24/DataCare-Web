@@ -289,7 +289,6 @@ export default function OrderReportPage() {
                 id="or-item-type"
                 aria-label="Item Type"
                 value={filters.itemType}
-                disabled
                 onChange={(event) => setFilters({ itemType: event.target.value })}
               >
                 {ITEM_TYPES.map((type) => (

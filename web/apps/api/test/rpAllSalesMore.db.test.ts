@@ -465,16 +465,39 @@ const SOURCES: Src[] = [
       const sale = await report('mode=bill');
       expect(sale.template).toBe('SaleBillA4Gst');
       expect(sale.bills.map((b: any) => b.print)).toEqual([
-        '/sales/00001/print?coBook=SB&file=SaleBillA4Gst&format=html&copy=A',
-        '/sales/00002/print?coBook=SB&file=SaleBillA4Gst&format=html&copy=A',
+        '/sales/00001/print?coBook=SB&file=SaleBillA4Gst&format=html&copy=D',
+        '/sales/00002/print?coBook=SB&file=SaleBillA4Gst&format=html&copy=D',
       ]);
       const printed = await get('printer', `${sale.bills[0].print}`);
       expect(printed.statusCode, printed.body).toBe(200);
       const ret = await report('mode=bill&returns=yes');
       expect(ret.variant).toBe('return');
       expect(ret.bills.map((b: any) => b.print)).toEqual([
-        '/sales-returns/00002/print?coBook=SB&format=html&copy=A',
+        '/sales-returns/00002/print?coBook=SB&format=html&copy=D',
       ]);
+    });
+
+    it('prints every bill of the list in one go (RP_ALL.cs:9049-9064, RSL-056)', async () => {
+      const query = `fromDate=${FROM}&toDate=${TO}&mode=bill`;
+      const all = await get('printer', `/reports/sales-report/bills.html?${query}`);
+      expect(all.statusCode, all.body).toBe(200);
+      expect(all.headers['content-type']).toContain('text/html');
+      expect(all.body.match(/<div class="page">/g)).toHaveLength(2);
+      expect(all.body.indexOf('00001')).toBeLessThan(all.body.lastIndexOf('00002'));
+      expect(all.body).toContain('DUPLICATE FOR SUPPLIER');
+      expect(all.body).not.toContain('ACCOUNT COPY');
+      const cash = await get(
+        'printer',
+        `/reports/sales-report/bills.html?fromDate=${FROM}&toDate=${TO}&mode=cash-bank-bill&bookCode=RCT`,
+      );
+      expect(cash.statusCode, cash.body).toBe(200);
+      expect(cash.body).toContain('DUPLICATE FOR SUPPLIER');
+      // A report without bills has nothing to print.
+      const none = await get(
+        'printer',
+        `/reports/sales-report/bills.html?fromDate=${FROM}&toDate=${TO}&mode=counter`,
+      );
+      expect(none.statusCode).toBe(404);
     });
 
     it('Cash/Bank Bill: refused without a book (desktop text), one print per CASH_DATA line with it', async () => {
@@ -494,7 +517,7 @@ const SOURCES: Src[] = [
       expect(body.bills).toHaveLength(1);
       const printed = await get('printer', body.bills[0].print);
       expect(printed.statusCode, printed.body).toBe(200);
-      expect(printed.body).toContain('ACCOUNT COPY');
+      expect(printed.body).toContain('DUPLICATE FOR SUPPLIER');
       // Both CASH_DATA lines are in that one document (financeVoucher.ts reads every line of the voucher).
       expect(printed.body).toContain('500.00');
       expect(printed.body).toContain('700.00');
@@ -509,7 +532,7 @@ const SOURCES: Src[] = [
       expect(a.rows).toHaveLength(0);
       const b = await report('mode=wh-summ&billPrint=yes', 'typeB');
       expect(b.bills.map((x: any) => x.print)).toEqual([
-        '/wholesale-sales/00001/print?coBook=WS&format=html&copy=A',
+        '/wholesale-sales/00001/print?coBook=WS&format=html&copy=S',
       ]);
     });
 
