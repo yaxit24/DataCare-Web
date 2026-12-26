@@ -123,7 +123,7 @@ export function purchaseRefreshSuite(tenant: string) {
       ['tag', { scope: { ...scope, coBook: 'TAG' } }],
       ['cash', { cashAmt: 10 }],
       ['cheque', { chequeAmt: 10, bankAc: 'BANK' }],
-      ['card', { cardAmt: 10, bankAc: 'BANK', cardAc: 'CARD' }],
+      ['card', { cardAmt: 10, cardAc: 'CARD' }],
       ['kasar', { kasar: 1 }],
       ['hallmark', { hmAmount: 10, hmTaxPct: 3 }],
       ['custom hallmark', { hmAmount: 10, hmChargeAc: 'HMOTHER', hmTaxPct: 3 }],

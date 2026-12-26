@@ -117,6 +117,7 @@ const tenant = 'prtn-ledr-b42';
       chequeAmt: 2000,
       cardAmt: 500,
       bankAc: 'BANKAC',
+      cardAc: 'CARDAC',
       kasar: 32,
       vchDesc: 'returned',
       ...over,
@@ -160,7 +161,7 @@ const tenant = 'prtn-ledr-b42';
   it("create on an ITM_TYPE 'A' book: every leg, key and column of Purc_Rtn_Ledr", async () => {
     await createPurchaseReturn(runtime, input('PRT'), lines as any);
     const h = await header('PRT');
-    expect(h).toMatchObject({ lbr: 450, oth: 50, os: 11300, card: 'BANKAC', tot: 14832 });
+    expect(h).toMatchObject({ lbr: 450, oth: 50, os: 11300, card: 'CARDAC', tot: 14832 });
     const legs = await ledger('PRT');
     // Sorted by LEDR_KEY: the line legs ('   ...1' + code) sort before the two-digit header codes.
     expect(brief(legs)).toEqual([
@@ -171,8 +172,8 @@ const tenant = 'prtn-ledr-b42';
       ['14', 'GSTIN', 'SUP', 432, 0],
       ['16', 'SUP', 'BANKAC', 2000, 0],
       ['17', 'BANKAC', 'SUP', 0, 2000],
-      ['18', 'SUP', 'BANKAC', 500, 0],
-      ['19', 'BANKAC', 'SUP', 0, 500],
+      ['18', 'SUP', 'CARDAC', 500, 0],
+      ['19', 'CARDAC', 'SUP', 0, 500],
       ['20', 'SUP', 'CASH', 1000, 0],
       ['21', 'CASH', 'SUP', 0, 1000],
       ['22', 'SUP', 'KASAR', 32, 0],
@@ -216,7 +217,7 @@ const tenant = 'prtn-ledr-b42';
       ['03', 'GSTIN', 'SUP', 432, 0],
       ['05', 'SUP', 'CTRL', 0, 11300],
       ['06', 'BANKAC', 'SUP', 0, 2000],
-      ['07', 'BANKAC', 'SUP', 0, 500],
+      ['07', 'CARDAC', 'SUP', 0, 500],
       ['08', 'KASAR', 'SUP', 0, 32],
       ['09', 'DISCOUNT', 'SUP', 0, 100],
       [`11${STR(3)}`, 'SUP', 'PURAC', 0, 0],
@@ -231,6 +232,12 @@ const tenant = 'prtn-ledr-b42';
       descr: 'Gold',
       fine: 1,
     });
+  });
+
+  it('a card amount needs the card account: the cheque account does not stand in (PUR-177)', async () => {
+    await expect(
+      createPurchaseReturn(runtime, input('PRT', { cardAc: undefined }), lines as any),
+    ).rejects.toThrow('the card amount needs its account');
   });
 
   it('edit re-posts the legs and keeps HD_VCH_NO and the creator; delete removes every leg', async () => {

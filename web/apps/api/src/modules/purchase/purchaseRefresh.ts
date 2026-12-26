@@ -183,10 +183,7 @@ export async function derivePurchasePostingsTx(
     return refuse(
       'payment ambiguity: unrecorded UPI or unexplained outstanding residual/negative tender',
     );
-  if (
-    (num(h.CHQ_AMT) + num(h.CARD_AMT) && !text(h.BANK_AC)) ||
-    (num(h.CARD_AMT) && !text(h.CARD_AC))
-  )
+  if ((num(h.CHQ_AMT) && !text(h.BANK_AC)) || (num(h.CARD_AMT) && !text(h.CARD_AC)))
     return refuse('payment ambiguity: missing bank/card account');
   if (
     round(num(h.CGST_TAX) + num(h.SGST_TAX) + num(h.IGST_TAX), 2) !== round(num(h.TAX_AMT), 2) ||

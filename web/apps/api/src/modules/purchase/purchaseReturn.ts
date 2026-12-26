@@ -75,7 +75,7 @@ export interface PurchaseReturnInput {
   kasar?: number;
   cashAc?: string;
   bankAc?: string;
-  /** PR_DATA.CARD_AC (TR_KR_ISU.cs:5082, MSG2_TOTAL row 6); the bank account stands in when blank. */
+  /** PR_DATA.CARD_AC (TR_KR_ISU.cs:5082, MSG2_TOTAL row 6); a card amount needs it. */
   cardAc?: string;
   kasarAc?: string;
   /**
@@ -473,8 +473,9 @@ export async function writePurchaseReturnTx(
   const slot5Ac = await slotOrNull(5);
   const chequeAmt = round2(num(input.chequeAmt));
   const cardAmt = round2(num(input.cardAmt));
-  // TR_KR_ISU keeps the card's own account (CARD_AC, :5082); the web screen has one bank field, which stands in.
-  const cardAc = cardAmt !== 0 ? text(input.cardAc) || text(input.bankAc) : '';
+  // TR_KR_ISU keeps the card's own account (CARD_AC, :5082) and never the cheque's. It has no refusal for a blank one
+  // and would post the money to an account '' (Ac_Ledr.cs:540-542): the web refuses instead.
+  const cardAc = cardAmt !== 0 ? text(input.cardAc) : '';
   if (chequeAmt !== 0 && !text(input.bankAc))
     throw new PurchaseValidationError('the cheque amount needs its bank account');
   if (cardAmt !== 0 && !cardAc)
