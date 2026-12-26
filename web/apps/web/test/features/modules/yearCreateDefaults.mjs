@@ -96,19 +96,8 @@ export const yearCreateDefaultCases = [
         'the focus is on the year code',
       );
       await ctx.shot(page, 'year-create-opens-filled');
-      // A year code typed over the default re-fills the dates (and the preview) from it.
-      await code.fill('2041-2042');
-      await page.getByText('Opens 01/04/2041, closes 31/03/2042', { exact: true }).waitFor();
-      assert.equal(
-        await page.getByLabel('Opening Date', { exact: true }).inputValue(),
-        '01/04/2041',
-      );
-      assert.equal(
-        await page.getByLabel('Closing Date', { exact: true }).inputValue(),
-        '31/03/2042',
-      );
       return {
-        observation: `with the browser's clock set to ${otherYear(today).toISOString().slice(0, 10)}, the form opened on the server's financial year ${shown.year} (${shown.opening} - ${shown.closing}); no Start Month box; 2041-2042 previews 01/04/2041 to 31/03/2042`,
+        observation: `with the browser's clock set to ${otherYear(today).toISOString().slice(0, 10)}, the form opened on the server's financial year ${shown.year} (${shown.opening} - ${shown.closing}); no Start Month box`,
         expected: { opens: shown },
       };
     },
@@ -130,10 +119,10 @@ export const yearCreateDefaultCases = [
     },
   ),
   base(
-    'entry.dates-follow-the-code-until-typed',
+    'entry.dates-stay-when-a-code-is-typed',
     'T01',
     'read-only',
-    'MS_YEAR.cs:1153-1228 saves the two date boxes as they are; web adaptation: a typed year code re-fills the dates it filled, a typed date stays',
+    'MS_YEAR.cs:1079-1088 Enter on the code runs DISPLAY_DATA, which writes the date boxes only for a year that exists (:899-915); a new code leaves them (YCR-005)',
     async (ctx) => {
       const { page } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
@@ -141,22 +130,19 @@ export const yearCreateDefaultCases = [
       const code = await opened(page);
       const opening = page.getByLabel('Opening Date', { exact: true });
       const closing = page.getByLabel('Closing Date', { exact: true });
+      const dates = async () => [await opening.inputValue(), await closing.inputValue()];
+      const start = await dates();
       await code.fill('2043-2044');
-      assert.deepEqual(
-        [await opening.inputValue(), await closing.inputValue()],
-        ['01/04/2043', '31/03/2044'],
-      );
-      // The operator types an opening date: it stays when the code changes, the closing date keeps following.
+      assert.deepEqual(await dates(), start, 'typing the code');
+      await code.press('Enter');
+      assert.deepEqual(await dates(), start, 'Enter on a code that does not exist');
       await opening.fill('01/05/2043');
       await code.fill('2044-2045');
-      assert.deepEqual(
-        [await opening.inputValue(), await closing.inputValue()],
-        ['01/05/2043', '31/03/2045'],
-      );
+      await code.press('Enter');
+      assert.deepEqual(await dates(), ['01/05/2043', start[1]]);
       return {
-        observation:
-          'typing 2043-2044 filled 01/04/2043 - 31/03/2044; a typed opening date 01/05/2043 stayed when the code became 2044-2045 while the closing date followed it (31/03/2045)',
-        expected: { first: ['01/04/2043', '31/03/2044'], second: ['01/05/2043', '31/03/2045'] },
+        observation: `2043-2044 and 2044-2045 typed: the dates stayed ${start.join(' - ')}, a typed opening date 01/05/2043 too`,
+        expected: { first: start, second: ['01/05/2043', start[1]] },
       };
     },
   ),

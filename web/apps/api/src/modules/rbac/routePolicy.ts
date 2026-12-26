@@ -895,6 +895,7 @@ route('Masters/Addresses', [
   'GET /masters/address-master/mobile',
   'GET /masters/address-master/:code',
   'POST /masters/address-master',
+  'POST /masters/address-master/excel-import',
   'PUT /masters/address-master/:code',
   'DELETE /masters/address-master/:code',
 ]);
@@ -905,6 +906,7 @@ route('Masters/Items', [
   'GET /masters/item-master/groups',
   'GET /masters/item-master/:code',
   'POST /masters/item-master',
+  'POST /masters/item-master/excel-import',
   'PUT /masters/item-master/:code',
   'DELETE /masters/item-master/:code',
   'POST /masters/item-master/:code/tag-values',
@@ -923,6 +925,7 @@ route('Masters/Party (rich)', [
   'POST /masters/party-master/:code/photo',
   'POST /masters/party-master/:code/photo/delete',
   'POST /masters/party-master',
+  'POST /masters/party-master/excel-import',
   'PUT /masters/party-master/:code',
   'DELETE /masters/party-master/:code',
 ]);

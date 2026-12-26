@@ -137,7 +137,7 @@ export const groupCodeTakenMessage = (name: string): string =>
 export const groupNameTakenMessage = (code: string): string =>
   `This Group Name already Exist in  '${code}'  Group Code... Please Change Group Name...`;
 
-const lockTx = (tx: any, scope: GroupScope) =>
+export const groupLockTx = (tx: any, scope: GroupScope) =>
   tx.$executeRawUnsafe(
     'SELECT pg_advisory_xact_lock(hashtext($1))',
     `group-master:${scope.tenantId}:${scope.coCode}`,
@@ -280,7 +280,7 @@ export async function saveGroup(
   };
   const items = await withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx: any) => {
     const { tenantId, coCode } = input.scope;
-    await lockTx(tx, input.scope);
+    await groupLockTx(tx, input.scope);
     if (expected && (await groupVersionTx(tx, input.scope, code)) !== expected)
       throw new GroupVersionConflictError();
     const groups: Array<{ row_id: bigint; GR_CODE: string | null; GR_NAME: string | null }> =
@@ -374,7 +374,7 @@ export async function deleteGroup(
   const expected =
     expectedVersion == null || expectedVersion === '' ? null : requiredVersion(expectedVersion);
   const deleted = await withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
-    await lockTx(tx, scope);
+    await groupLockTx(tx, scope);
     if (expected && (await groupVersionTx(tx, scope, code)) !== expected)
       throw new GroupVersionConflictError();
     const [used] = await tx.$queryRawUnsafe(

@@ -87,7 +87,7 @@ export const productCodeTakenMessage = (name: string): string =>
 export const productNameTakenMessage = (code: string): string =>
   `This Product Name already Exist in  '${code}'  Product Code...Please Change Pr Name...`;
 
-const lockTx = (tx: any, scope: ProductScope) =>
+export const productLockTx = (tx: any, scope: ProductScope) =>
   tx.$executeRawUnsafe(
     'SELECT pg_advisory_xact_lock(hashtext($1))',
     `product-master:${scope.tenantId}:${scope.coCode}`,
@@ -164,7 +164,7 @@ export async function saveProduct(prisma: any, input: ProductSaveInput): Promise
   const expected = input.entryMode === 'E' ? requiredVersion(input.expectedVersion) : null;
   await withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx: any) => {
     const { tenantId, coCode } = input.scope;
-    await lockTx(tx, input.scope);
+    await productLockTx(tx, input.scope);
     if (expected && (await productVersionTx(tx, input.scope, code)) !== expected)
       throw new ProductVersionConflictError();
     const products: Array<{ PR_CODE: string | null; PR_NAME: string | null }> =
@@ -217,7 +217,7 @@ export async function deleteProduct(
   const expected =
     expectedVersion == null || expectedVersion === '' ? null : requiredVersion(expectedVersion);
   const deleted = await withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
-    await lockTx(tx, scope);
+    await productLockTx(tx, scope);
     if (expected && (await productVersionTx(tx, scope, code)) !== expected)
       throw new ProductVersionConflictError();
     const [used] = await tx.$queryRawUnsafe(

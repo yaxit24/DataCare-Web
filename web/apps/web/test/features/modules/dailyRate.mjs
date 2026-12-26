@@ -545,23 +545,25 @@ export const dailyRate = {
       },
     ),
     C(
-      'refusal.negative-rate-no-write',
-      'T06',
-      'refusal',
-      'MS_RATE grid cells take a rate; a negative rate is refused before anything is written.',
+      'create.negative-rate-stored',
+      'T07',
+      'mutation',
+      'MS_RATE.cs:1903-1923 saves every row whose rate is not 0, a negative one too (DRT-028)',
       async (ctx) => {
         const date = nextDay();
         const page = await open(ctx, date);
         await priceDay(page);
         await label(page, 'Rate10gm R18').fill('-5');
         const response = await save(page);
-        assert.equal(response.status(), 400, await response.text());
+        assert.equal(response.status(), 201, await response.text());
         const rows = await savedRows(ctx, date);
-        assert.deepEqual(rows, []);
+        const stored = Number(rows.find((r) => r.gr === 'R18')?.rate);
+        assert.equal(stored, -5);
         return {
-          observation: 'negative rate refused',
-          expected: '400, no rows',
+          observation: 'negative rate stored as typed',
+          expected: { rate: -5 },
           database: { rows },
+          downstream: { stored },
         };
       },
     ),
@@ -1521,7 +1523,7 @@ export const dailyRate = {
           nan: await POST_ERRORS(page, { ...base, goldRate: 'abc' }),
           unknownGroup: await POST_ERRORS(page, { ...base, rows: [{ ...rows[0], grCode: 'ZZZ' }] }),
           longEmployee: await POST_ERRORS(page, { ...base, empCode: 'ABCD' }),
-          negative: await POST_ERRORS(page, { ...base, rows: [{ ...rows[0], rate: -1 }] }),
+          negativeTouch: await POST_ERRORS(page, { ...base, rows: [{ ...rows[0], touch: -1 }] }),
         };
         for (const [what, status] of Object.entries(attempts)) assert.equal(status, 400, what);
         assert.deepEqual({ rates: await allRates(ctx), groups: await groupRates(ctx) }, before);

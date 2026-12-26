@@ -820,10 +820,11 @@ export const groupMaster = {
       'required.refusals',
       'T06',
       'refusal',
-      'Save (:1849-1861) refuses a blank sales or purchase account first, then a blank code or name; Enter on a blank name (:2091-2108); leaving the code or the name taken by another group (:2006-2048); the web refuses a trade type over 2 (G227), and no account code (B137: the desktop checks none); nothing is written',
+      'Save (:1849-1861) refuses a blank sales or purchase account first, then a blank code or name; Enter on a blank name (:2091-2108); leaving the code or the name taken by another group (:2006-2048); the web refuses a trade type that the items of the group cannot keep (G227, MGR-002), and no account code (B137: the desktop checks none); nothing is written',
       async (ctx) =>
         withMasters(ctx, async () => {
           await seedGroup(ctx, 'GM2', 'GM SILVER ORNAMENT', { type: 'S' });
+          await seedItem(ctx, 'GM2A', 'GM2', { type: 'S' });
           const before = await allGroups(ctx);
           const { page, requests } = await ctx.session();
           await page.setViewportSize({ width: 1366, height: 768 });
@@ -855,8 +856,9 @@ export const groupMaster = {
             "This Group Name already Exist in  'GM2'  Group Code... Please Change Group Name...",
           );
           assert.equal(requests.filter((r) => ['POST', 'PUT'].includes(r.method)).length, 0);
-          await label(page, 'Gr Name').fill('GM NEW GROUP');
-          await fillFields(page, { sale: 'GMSAL', trade: 'GOLD' });
+          await cancel(page);
+          await openGroup(page, 'GM2');
+          await fillFields(page, { trade: 'GOLD' });
           const response = await save(page);
           assert.equal(response.status(), 400);
           await message(

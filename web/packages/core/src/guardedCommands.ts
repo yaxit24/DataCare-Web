@@ -64,6 +64,10 @@ export const GUARDED_COMMANDS: readonly GuardedCommand[] = Object.freeze([
   ...family(['Master/Party'], '/masters/party-master', undefined, 'code'),
   ...family(['Master/Address'], '/masters/address-master', undefined, 'code'),
   ...family(['Master/Item'], '/masters/item-master', undefined, 'code'),
+  // Exel Import of three masters: a retried import answers the first result instead of adding the sheet twice.
+  command('POST', '/masters/party-master/excel-import', 200, 'Master/Party'),
+  command('POST', '/masters/address-master/excel-import', 200, 'Master/Address'),
+  command('POST', '/masters/item-master/excel-import', 200, 'Master/Item'),
   ...family(['Master/Group'], '/masters/group-master', undefined, 'code'),
   ...family(['Master/Product'], '/masters/product-master', undefined, 'code'),
   ...family(['Master/Tax'], '/masters/tax-master', undefined, 'code'),

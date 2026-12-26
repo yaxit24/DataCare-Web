@@ -1,9 +1,11 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { ImportQuestion } from '../../../../components/ImportQuestion';
 import { ApiError, post, postCommand } from '../../../../lib/api';
-import { newIdempotencyKey } from '../../../../lib/idempotencyKey';
+import { fileBase64 } from '../../../../lib/fileBase64';
+import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 
 /**
@@ -59,15 +61,6 @@ const tableList = (counts: Record<string, number>) =>
     .map(([t, n]) => `${t} ${n}`)
     .join(', ');
 
-/** The file as base64, read in the browser (the API never sees a path). */
-async function base64Of(file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000)
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
-}
-
 function IssueTable({ caption, rows }: { caption: string; rows: Issue[] }) {
   return (
     <table className="grid" aria-label={caption}>
@@ -99,41 +92,6 @@ function IssueTable({ caption, rows }: { caption: string; rows: Issue[] }) {
 const nothingToReport = (p: Preview): boolean =>
   !p.refusal && p.errors.length === 0 && p.warnings.length === 0 && p.skippedTotal === 0;
 
-/**
- * The desktop's question (MsgBox style 4: Yes and No, Yes first). In the page, not `window.confirm`: a browser opens the
- * file box only shortly after a click, and the click on Yes is that click.
- */
-function ImportQuestion({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-labelledby="data-import-question"
-      onCancel={(event) => {
-        event.preventDefault();
-        onAnswer(false);
-      }}
-      style={{ maxWidth: 460, padding: 20, borderRadius: 8 }}
-    >
-      <p id="data-import-question">{QUESTION}</p>
-      <div className="row">
-        <button type="button" className="primary" autoFocus onClick={() => onAnswer(true)}>
-          Yes
-        </button>
-        <button type="button" onClick={() => onAnswer(false)}>
-          No
-        </button>
-      </div>
-    </dialog>
-  );
-}
-
 export default function DataImportPage() {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<{ name: string; data: string } | null>(null);
@@ -142,8 +100,8 @@ export default function DataImportPage() {
   const [acknowledged, setAcknowledged] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [processLabel, setProcessLabel] = useState('Data Import');
-  // One key per chosen file: a retried Import of the same file answers the first result (D18).
-  const [commandKey, setCommandKey] = useState(newIdempotencyKey);
+  // One key per press of Lite Soft: a retried Import of the same file answers the first result (D18).
+  const command = useIdempotencyKey();
   const [asking, setAsking] = useState(false);
   const liteButton = useRef<HTMLButtonElement>(null);
   const router = useRouter();
@@ -161,21 +119,18 @@ export default function DataImportPage() {
     setBusy('read');
     setMsg(null);
     setPreview(null);
-    let ready: { file: { name: string; data: string }; preview: Preview; key: string } | null =
-      null;
+    let ready: { file: { name: string; data: string }; preview: Preview } | null = null;
     try {
-      const data = await base64Of(chosen);
+      const data = await fileBase64(chosen);
       const next = await post<Preview>('/utilities/data-import/lite/preview', {
         fileName: chosen.name,
         data,
       });
       const read = { name: chosen.name, data };
-      const key = newIdempotencyKey();
       setFile(read);
       setPreview(next);
       setAcknowledged(false);
-      setCommandKey(key);
-      if (nothingToReport(next)) ready = { file: read, preview: next, key };
+      if (nothingToReport(next)) ready = { file: read, preview: next };
     } catch (e) {
       setFile(null);
       setMsg({ kind: 'err', text: errText(e, 'The file could not be read.') });
@@ -183,11 +138,12 @@ export default function DataImportPage() {
       setBusy(null);
       if (input.current) input.current.value = '';
     }
-    if (ready) await runImport(ready.file, ready.preview, ready.key);
+    if (ready) await runImport(ready.file, ready.preview);
   }
 
   function liteSoft() {
     setProcessLabel(LITE_TITLE); // lblBook.Text comes before the question (UT_IMPORT.cs:8420-8422)
+    command.renew();
     setAsking(true);
   }
 
@@ -201,7 +157,6 @@ export default function DataImportPage() {
   async function runImport(
     source: { name: string; data: string },
     checked: Preview,
-    key: string,
     acknowledgeSkipped = false,
   ) {
     setBusy('import');
@@ -215,7 +170,7 @@ export default function DataImportPage() {
           previewHash: checked.previewHash,
           acknowledgeSkipped,
         },
-        key,
+        command.key,
       );
       setPreview(done);
       window.alert(done.message || COMPLETE);
@@ -272,7 +227,7 @@ export default function DataImportPage() {
         </p>
       </div>
 
-      {asking && <ImportQuestion onAnswer={answer} />}
+      {asking && <ImportQuestion question={QUESTION} onAnswer={answer} />}
 
       {msg && (
         <div className={`msg ${msg.kind}`} role="alert">
@@ -374,7 +329,7 @@ export default function DataImportPage() {
           <div className="toolbar">
             <button
               className="danger"
-              onClick={() => file && void runImport(file, preview, commandKey, acknowledged)}
+              onClick={() => file && void runImport(file, preview, acknowledged)}
               disabled={!canImport}
             >
               {busy === 'import' ? 'Importing…' : 'Import'}

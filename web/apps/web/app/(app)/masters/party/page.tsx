@@ -10,6 +10,7 @@ import { HelpDialog } from '../../../../components/HelpDialog';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import type { HelpColumn } from '../../../../lib/msHelp';
+import { ExcelImport } from '../ExcelImport';
 import { MasterActionBar } from '../MasterActionBar';
 import { MasterBanner } from '../MasterBanner';
 
@@ -42,7 +43,7 @@ import { MasterBanner } from '../MasterBanner';
  * location's AC_MAST codes too; an opened party carries the version read with it; Print shows the listed accounts on the
  * screen because the AcMast report layout is not in the repository; the customer line uses the current mobile. The
  * hidden admin panel, defaulter box and limits (shown only for the Advance and Enterprise software types, :5964-5973),
- * the UAE boxes and the hidden Excel and old-year import buttons (Ctrl+O, Ctrl+Y) are left out; Family Detl is empty as
+ * the UAE boxes and the hidden old-year import button (Ctrl+Y) are left out; Family Detl is empty as
  * on the desktop.
  */
 const M = {
@@ -392,6 +393,8 @@ export default function PartyMasterPage() {
   const router = useRouter();
   const { coYear } = useBusinessScope();
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));
+  /** Exel Import is hidden until Ctrl+O (MS_ACCT.cs:6752-6755; MPA-058). */
+  const [excelImport, setExcelImport] = useState(false);
   const [list, setList] = useState<ListRow[]>([]);
   const [groups, setGroups] = useState<Array<Record<string, string>>>([]);
   const [combos, setCombos] = useState<Record<Combo, string[]>>({
@@ -844,13 +847,16 @@ export default function PartyMasterPage() {
     searchRef.current?.focus();
   };
 
-  /** MS_ACCT_KeyDown with KeyPreview: Ctrl+E unlocks the code box, Esc leaves the screen. */
+  /** MS_ACCT_KeyDown with KeyPreview: Ctrl+E unlocks the code box, Ctrl+O shows Exel Import, Esc leaves the screen. */
   function onScreenKeyDown(event: ScreenKeyEvent) {
     if (event.defaultPrevented) return;
     if (event.ctrlKey && (event.key === 'e' || event.key === 'E')) {
       event.preventDefault();
       setCodeLocked(false);
       setTimeout(() => focus('code'), 0);
+    } else if (event.ctrlKey && (event.key === 'o' || event.key === 'O')) {
+      event.preventDefault();
+      setExcelImport(true);
     } else if (event.key === 'Escape') {
       event.preventDefault();
       if (zoom) setZoom(false);
@@ -1350,7 +1356,17 @@ export default function PartyMasterPage() {
             delete: () => void remove(),
             exit: () => router.back(),
           }}
-        />
+        >
+          {excelImport && (
+            <ExcelImport
+              url="/masters/party-master/excel-import"
+              question="Are You Sure To Import Old Software Data In Next Software ?"
+              busy={busy}
+              setBusy={setBusy}
+              onError={(error) => setMsg({ kind: 'err', text: messageOf(error) })}
+            />
+          )}
+        </MasterActionBar>
       </div>
       {zoom && photo && (
         <div
