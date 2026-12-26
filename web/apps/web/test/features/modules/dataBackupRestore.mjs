@@ -267,12 +267,16 @@ export const restoreJourneyCases = [
           );
           await page.getByRole('button', { name: 'Backup', exact: true }).click();
           assert.equal((await answered).status(), 200, 'the download had begun');
-          await page.waitForTimeout(500);
-          const ended = await ctx.owner.$queryRawUnsafe(
-            `SELECT pg_terminate_backend(pid) ok FROM pg_stat_activity
-              WHERE datname=current_database() AND usename='app_user' AND state='idle in transaction'
-                AND query LIKE '%dc_row_address%'`,
-          );
+          // Between two reads its connection is idle for a moment only, so look until it is found.
+          let ended = [];
+          for (let look = 0; look < 100 && !ended.length; look += 1) {
+            await page.waitForTimeout(50);
+            ended = await ctx.owner.$queryRawUnsafe(
+              `SELECT pg_terminate_backend(pid) ok FROM pg_stat_activity
+                WHERE datname=current_database() AND usename='app_user' AND state IN ('idle in transaction','active')
+                  AND query LIKE '%dc_row_address%' AND pid<>pg_backend_pid()`,
+            );
+          }
           assert.equal(ended.length, 1, 'the backup was reading');
           await page.getByText(/The backup did not finish/).waitFor();
           assert.equal(
