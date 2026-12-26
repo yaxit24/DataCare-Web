@@ -2863,6 +2863,9 @@ these refusals (`web/apps/api/src/modules/sales/orderCancel.ts`, `orderCancelTag
 - **Print right on reports (ROR-028, RPU-011).** The desktop buttons of Order Report and Purchase Rpt open the printable
   report with the menu right alone. On the web the report shows with the menu right; Print and every export need the
   Print right, as on the other reports.
+- **Wh Sales: a new Conv % after Convrt Rate (WHS-224).** On the desktop Enter on Conv % gives a new rate but empties no box
+  (`TR_WH_SALE.cs:16104-16112`), so an amount already worked out stays. 2 g at Convrt Rate 6200 is 12,400; with Conv % 99.5 the rate
+  is 6231.16 and the amount still 12,400, 62 short. The web works the amount out again: 12,462. Amount, fine and rate always agree.
 - **A tag of an earlier year in Tag Stock (RTG-034).** The year change of the desktop copies the tags in stock into an opening
   voucher of the new year (`CO_BOOK` 000, `BtmSchm.cs:2299-2301`), and a double click opens that copy (`RP_TAG.cs:8867-8908`). The
   web keeps all years in one database and makes no copy, so there is no such voucher and the double click does nothing. The tag's own
