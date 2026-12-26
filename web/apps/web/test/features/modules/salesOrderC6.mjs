@@ -1,5 +1,7 @@
 // Package C6: the Sales Order form's number box, totals grid, row strip and row details as TR_SALE_ORD has them.
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { crc32, deflateSync } from 'node:zlib';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
@@ -7,6 +9,28 @@ const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
 );
+/** A PNG of random colours, which no packing makes smaller: a stand-in for a camera's photograph. */
+function noisePng(width, height) {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0]);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  const pixels = randomBytes((width * 3 + 1) * height);
+  for (let row = 0; row < height; row++) pixels[row * (width * 3 + 1)] = 0;
+  return Buffer.concat([
+    PNG.subarray(0, 8),
+    chunk('IHDR', head),
+    chunk('IDAT', deflateSync(pixels)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 const UPI_CHANGED = 'Please First Save Voucher... Because Upi Entery is Change In Upi Form...';
 
 export function salesOrderC6Cases(h) {
@@ -265,6 +289,11 @@ export function salesOrderC6Cases(h) {
         await box(page, 'Design item 1').fill('C6-DESIGN');
         await file.setInputFiles({ name: 'ring.png', mimeType: 'image/png', buffer: PNG });
         await page.getByTestId('sales-order-new-image-name').waitFor();
+        // A photograph over the 4 MB limit is made smaller, not refused.
+        const photo = noisePng(2400, 900);
+        assert.ok(photo.length > 4 * 1024 * 1024);
+        await file.setInputFiles({ name: 'camera.png', mimeType: 'image/png', buffer: photo });
+        await page.getByText('camera.jpg is stored when the order is saved').waitFor();
         const stored = page.waitForResponse(
           (r) => r.request().method() === 'POST' && /\/image$/.test(new URL(r.url()).pathname),
         );
@@ -273,9 +302,10 @@ export function salesOrderC6Cases(h) {
         const vchNo = await number(response);
         const picture = await stored;
         assert.ok(picture.ok(), await picture.text());
-        const image = async () =>
-          (await (await page.request.get(picture.url())).json()).image.state;
-        assert.equal(await image(), 'present');
+        const image = async () => (await (await page.request.get(picture.url())).json()).image;
+        const kept = await image();
+        assert.equal(kept.state, 'present');
+        assert.equal(kept.mimeType, 'image/jpeg');
 
         const detail = async () =>
           (

@@ -551,7 +551,6 @@ export async function tagPrintStage(
   const skip = Math.max(0, roundHalfEven(vbVal(input.labelSkip), 0));
   if (skip > 500) throw new TagPrintValidationError('Lable Skip is at most 500');
   const tags = input.tags.filter((t) => text(t.tagNo));
-  if (!tags.length && !skip) throw new TagPrintValidationError('mark at least one tag Y to print');
   const book = text(input.book).toUpperCase();
   const cols = TAG_PRINT_STAGING_COLUMNS.filter((c) => c !== 'CO_CODE').map((c) => `"${c}"`);
   const file = text(input.file);

@@ -73,12 +73,8 @@ export interface PendingIssueRow {
   vchDate: string | null;
   partyAc: string;
   partyName: string;
-  /** Lines issued on the voucher. */
-  issued: number;
-  /** Lines already returned or billed (ISU_REC <> 'N'). */
-  adjusted: number;
-  /** Lines still out on approval: the desktop's TagQty. */
-  balance: number;
+  /** Lines still out on approval (TagQtyM). */
+  tagQty: number;
   year: string;
   book: string;
 }
@@ -86,7 +82,7 @@ export interface PendingIssueRow {
 /**
  * F1 on Isu No of Approval Rtn (btnIsuNo_Click, TR_APR_ISU.cs:7572-7589): every Approval Isu voucher of the company
  * and location, any year, that still has a line with ISU_REC = 'N', with its pending line count (TagQtyM), year and
- * book. The issued and adjusted counts are shown beside the balance (desktop-adaptations.md).
+ * book.
  */
 export async function pendingApprovalIssues(
   prisma: any,
@@ -97,9 +93,7 @@ export async function pendingApprovalIssues(
     await approvalBookTx(tx, scope, 'return');
     const rows: Row[] = await tx.$queryRawUnsafe(
       `SELECT a."VCH_NO" vch,min(a."VCH_DATE") vd,a."AC_CODE" ac,min(${partyName('a')}) party,
-              count(*)::int issued,
-              count(*) FILTER (WHERE coalesce(a."ISU_REC",'N')<>'N')::int adjusted,
-              count(*) FILTER (WHERE coalesce(a."ISU_REC",'N')='N')::int balance,
+              count(*) FILTER (WHERE coalesce(a."ISU_REC",'N')='N')::int tag_qty,
               a."CO_YEAR" yr,a."CO_BOOK" book
          FROM "APR_DETL" a
          JOIN "BOOK_DATA" d ON d.tenant_id=a.tenant_id AND d."CO_CODE"=a."CO_CODE" AND d."LC_CODE"=a."LC_CODE"
@@ -117,9 +111,7 @@ export async function pendingApprovalIssues(
       vchDate: row.vd ? toIsoDate(row.vd) : null,
       partyAc: text(row.ac),
       partyName: text(row.party),
-      issued: num(row.issued),
-      adjusted: num(row.adjusted),
-      balance: num(row.balance),
+      tagQty: num(row.tag_qty),
       year: text(row.yr),
       book: text(row.book),
     }));

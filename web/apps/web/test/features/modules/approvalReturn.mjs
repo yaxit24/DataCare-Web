@@ -1,3 +1,4 @@
+import { approvalReturnC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { returnFormCases } from './approvalFormKeys.mjs';
@@ -96,6 +97,17 @@ export const approvalReturn = {
     companySettings: 'catalogue defaults; every return starts from a real screen-created issue',
   },
   cases: [
+    ...approvalReturnC5Cases({
+      C,
+      issueFor,
+      openApproval,
+      prepareReturn,
+      isApi,
+      YEAR,
+      seedApprovalTag,
+      fillIssue,
+      saveApproval,
+    }),
     ...returnFormCases(C),
     blankEnterHelpCase(C, {
       source: 'TR_APR_ISU.cs:7355, :7467 (the return form)',
@@ -108,7 +120,7 @@ export const approvalReturn = {
       'b249.imports-rate-master-rate',
       'T03',
       'mutation',
-      'B249 (final QA Q2-03): an issue priced from RATE_MAST (TR_APR_ISU.cs:5073-5111: GR_RATE 70420 / 10 = 7042.00, ItAmt 35,210, NetAmt 35,710) comes back through the Isu No import with that rate and those amounts (tIsuNo_KeyDown :7599-7774), and the return saves them on APR_DETL.',
+      'B249 (final QA Q2-03): an issue priced from RATE_MAST (TR_APR_ISU.cs:5073-5111: GR_RATE 70420 / 10 = 7042.00, ItAmt 35,210, NetAmt 35,710) comes back through the Isu No import with that rate and those amounts (tIsuNo_KeyDown :7599-7774), and the return saves them on APR_DETL, its one row worked by the import (:7814-7815).',
       async (ctx) => {
         const rated = await seedRatedApprovalTag(ctx, 'ARR', businessToday());
         try {
@@ -135,7 +147,7 @@ export const approvalReturn = {
           assert.deepEqual(issueRows, expected);
           assert.deepEqual(returnRows, expected);
           return {
-            observation: `issue ${issue.voucherNo} and return ${returned.voucherNo} both carry ItRate 7042, ItAmt 35210, NetAmt 35710`,
+            observation: `issue ${issue.voucherNo} and return ${returned.voucherNo} both carry ItRate 7042, ItAmt 35210; NetAmt 35710`,
             expected: expected[0],
             database: { issueRows, returnRows },
             downstream: await tagState(ctx, rated.tag),
@@ -970,7 +982,7 @@ export const approvalReturn = {
       'source.pending-issue-picker',
       'T02',
       'read-only',
-      "G27: btnIsuNo_Click (TR_APR_ISU.cs:7572-7589) lists the APR ISU vouchers that still have ISU_REC='N' lines with their count (TagQty), year and book; the web adds the issued and adjusted counts beside it.",
+      "G27: btnIsuNo_Click (TR_APR_ISU.cs:7572-7589) lists the APR ISU vouchers that still have ISU_REC='N' lines with their count (TagQty), year and book.",
       async (ctx) => {
         const one = await seedApprovalTag(ctx, 'ARQ');
         const two = await seedApprovalTag(ctx, 'ARQ');
@@ -1005,15 +1017,13 @@ export const approvalReturn = {
           issue.voucherNo,
           dmy(DAY),
           'E2E LOCAL CUSTOMER',
-          '2',
-          '1',
           '1',
           YEAR,
           ISSUE_BOOK,
         ]);
         return {
           observation: cells.slice(1).join(' | '),
-          expected: 'issued 2, adjusted 1, balance 1',
+          expected: 'TagQty 1: two went out, one came back',
         };
       },
     ),

@@ -319,6 +319,50 @@ const SRNO = 100312000011;
     expect(await writeSet()).toEqual(empty);
   });
 
+  it('STA-037, STA-038: a tag without pieces, weight or amount is left out and an unknown employee is saved as typed', async () => {
+    // TR_TAG_CAN.cs:5108 and :5080.
+    await exec(
+      `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO",
+         "VCH_DATE","BOOK_NAME","INOUT_TYPE","TAG_NO","VCH_SRNO","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT","PR_CODE","IT_TYPE","EMP_ISU")
+       VALUES ($1,'01','01',$2,'PR','00001',9,9,$3::date,'PURCHASE','I','SA00099',$4,'SA916',0,0,0,'SA','G','N')`,
+      tenantId,
+      YEAR,
+      DAY,
+      SRNO + 9,
+    );
+    await exec(
+      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO",
+         "VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","TR_TYPE","ITM_SIGN","ITM_QTY","ITM_PCS","ITM_GWT","ITM_NWT")
+       VALUES ($1,'01','01',$2,'PR','00001',9,1,$3::date,'SA916','SA00099',$4,'P','+',1,0,0,0)`,
+      tenantId,
+      YEAR,
+      DAY,
+      SRNO + 9,
+    );
+    try {
+      const created = await request('adjuster', 'POST', '/stock/stock-adjust', {
+        coBook: 'SAJ',
+        vchDate: DAY,
+        empCode: '999',
+        lines: [
+          { tagNo: 'SA00099', itmSign: '-' },
+          { tagNo: TAG, itmSign: '-' },
+        ],
+      });
+      expect(created.statusCode, created.body).toBe(201);
+      const url = `/stock/stock-adjust/${created.json().voucherNo}?coBook=SAJ`;
+      const opened = (await request('adjuster', 'GET', url)).json();
+      expect(opened.empCode).toBe('999');
+      expect(opened.lines.map((line: { tagNo: string }) => line.tagNo)).toEqual([TAG]);
+      expect(await balance('SA00099')).toBe(1);
+      const removed = await request('adjuster', 'DELETE', url);
+      expect(removed.statusCode, removed.body).toBe(200);
+    } finally {
+      for (const table of ['MAIN_STOCK', 'BAR_DETL'])
+        await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "TAG_NO"='SA00099'`, tenantId);
+    }
+  });
+
   it('runs the whole lifecycle: signed register, I/O stock rows, the tag lot, reopen, edit, print, delete', async () => {
     await exec(
       `UPDATE "CO_SET_NEW" SET "PURC_LOT"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
