@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
-import { openDocument } from '../../../../lib/openDocument';
+import { MasterPrintPanel } from '../../../../components/MasterPrintPanel';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { HelpDialog } from '../../../../components/HelpDialog';
@@ -688,49 +688,7 @@ export default function AddressMasterPage() {
         </div>
       </div>
       {printRows && (
-        <section className="panel" data-testid="address-print" aria-label="Address Master print">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h2 style={{ margin: 0 }}>Address Master</h2>
-            <div className="row" style={{ gap: 8 }}>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => openDocument('/api/masters/address-master/print?format=html')}
-              >
-                Print now
-              </button>
-              <button type="button" className="ghost" onClick={() => setPrintRows(null)}>
-                Close
-              </button>
-            </div>
-          </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Name</th>
-                <th>Address</th>
-                <th>City</th>
-                <th>Pin Code</th>
-                <th>Mobile No</th>
-                <th>Phone No</th>
-              </tr>
-            </thead>
-            <tbody>
-              {printRows.map((row) => (
-                <tr key={row.code}>
-                  <td>{row.code}</td>
-                  <td>{row.name}</td>
-                  <td>{row.address}</td>
-                  <td>{row.city}</td>
-                  <td>{row.pin}</td>
-                  <td>{row.mobile}</td>
-                  <td>{row.phone}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+        <MasterPrintPanel master="address" rows={printRows} onClose={() => setPrintRows(null)} />
       )}
       <FormKeyHints actions={formKeys} />
     </div>

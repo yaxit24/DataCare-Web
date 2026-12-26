@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
-import { MASTER_PRINTS, answerMasterPrint } from '../modules/documents/masterPrint.js';
+import { MASTER_PRINTS } from '@datacare/core';
+import { answerMasterPrint } from '../modules/documents/masterPrint.js';
 import {
   AddressVersionConflictError,
   ADDRESS_FIELDS,

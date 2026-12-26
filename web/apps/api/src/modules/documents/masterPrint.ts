@@ -1,5 +1,10 @@
 import type { FastifyReply } from 'fastify';
-import { formatDesktopDate } from '@datacare/core';
+import {
+  formatDesktopDate,
+  masterPrintCell,
+  masterPrintIsFigure,
+  type MasterPrintSpec,
+} from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessToday } from '../shared/businessClock.js';
 import { esc } from './docChrome.js';
@@ -14,38 +19,15 @@ import { sendVoucherDocument } from './voucherPrint.js';
  * `{TAX_MAST.CO_CODE}` (MS_TAX.cs:1958-1972) and Group `GroupMast` with `{GROUP_MAST.CO_CODE}` (MS_GROUP.cs:1810-1824).
  * UT_REPORT loads `Report\<name>.rpt` and applies the formula (UT_REPORT.cs:254-255). The five .rpt files are not in
  * the repository (K01), so D8 applies: the document prints the rows the selection formula picks, in the master's code
- * order, with the fields the master form shows, under the company name and the report's name, and the row count.
+ * order, with the columns of the list on the screen (core masterPrints.ts), under the company name and the report's name, and the row count.
  */
-export interface MasterPrintColumn {
-  key: string;
-  caption: string;
-  kind?: 'text' | 'money' | 'number';
-}
-
-export interface MasterPrintSpec {
-  /** The Crystal report name (`DC_Main.RptName`). */
-  report: string;
-  title: string;
-  columns: MasterPrintColumn[];
-}
-
-const cell = (value: unknown, kind: MasterPrintColumn['kind']): string => {
-  if (kind === 'money')
-    return Number(value ?? 0).toLocaleString('en-IN', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-  if (kind === 'number') return value == null || value === '' ? '' : String(Number(value));
-  return String(value ?? '');
-};
-
 export function masterPrintHtml(
   spec: MasterPrintSpec,
   rows: Array<Record<string, unknown>>,
   context: { company: string; date: string },
 ): string {
   const head = spec.columns
-    .map((c) => `<th${c.kind && c.kind !== 'text' ? ' class="r"' : ''}>${esc(c.caption)}</th>`)
+    .map((c) => `<th${masterPrintIsFigure(c) ? ' class="r"' : ''}>${esc(c.caption)}</th>`)
     .join('');
   const body = rows
     .map(
@@ -54,7 +36,7 @@ export function masterPrintHtml(
         spec.columns
           .map(
             (c) =>
-              `<td${c.kind && c.kind !== 'text' ? ' class="r"' : ''}>${esc(cell(row[c.key], c.kind))}</td>`,
+              `<td${masterPrintIsFigure(c) ? ' class="r"' : ''}>${esc(masterPrintCell(row, c))}</td>`,
           )
           .join('') +
         '</tr>',
@@ -106,76 +88,3 @@ export async function answerMasterPrint(
     filename: spec.report,
   });
 }
-
-/** The columns of each master print: the fields its form shows, in the form's order. */
-export const MASTER_PRINTS = {
-  party: {
-    report: 'AcMast',
-    title: 'Account Master',
-    columns: [
-      { key: 'code', caption: 'Ac Code' },
-      { key: 'name', caption: 'Ac Name' },
-      { key: 'group', caption: 'Group' },
-      { key: 'address', caption: 'Address' },
-      { key: 'city', caption: 'City' },
-      { key: 'mobile', caption: 'Mobile' },
-      { key: 'gstNo', caption: 'Gst No' },
-    ],
-  },
-  address: {
-    report: 'PartyMast',
-    title: 'Party Master',
-    columns: [
-      { key: 'code', caption: 'Ac Code' },
-      { key: 'name', caption: 'Ac Name' },
-      { key: 'address', caption: 'Address' },
-      { key: 'city', caption: 'City' },
-      { key: 'pin', caption: 'Pin' },
-      { key: 'mobile', caption: 'Mobile' },
-      { key: 'phone', caption: 'Phone' },
-    ],
-  },
-  employee: {
-    report: 'EmpMast',
-    title: 'Employee Master',
-    columns: [
-      { key: 'code', caption: 'Employee Code' },
-      { key: 'name', caption: 'Employee Name' },
-      { key: 'account', caption: 'Account Code' },
-      { key: 'user', caption: 'User Name' },
-      { key: 'amount', caption: 'Amount', kind: 'money' },
-      { key: 'dayHours', caption: 'Day Hour', kind: 'number' },
-    ],
-  },
-  tax: {
-    report: 'TaxMast',
-    title: 'Tax Master',
-    columns: [
-      { key: 'code', caption: 'Tax Code' },
-      { key: 'srNo', caption: 'Sr', kind: 'number' },
-      { key: 'taxType', caption: 'Tax Type' },
-      { key: 'name', caption: 'Tax Desc' },
-      { key: 'pct', caption: 'Tax %', kind: 'number' },
-      { key: 'addPct', caption: 'Add Tax %', kind: 'number' },
-      { key: 'account', caption: 'Ac Code' },
-    ],
-  },
-  group: {
-    report: 'GroupMast',
-    title: 'Group Master',
-    columns: [
-      { key: 'code', caption: 'Gr Code' },
-      { key: 'name', caption: 'Gr Name' },
-      { key: 'itemType', caption: 'Item Type' },
-      { key: 'tradeType', caption: 'Trade Type' },
-      { key: 'rateTouch', caption: 'Gr Rate Touch', kind: 'number' },
-      { key: 'purcTouch', caption: 'Purc Touch', kind: 'number' },
-      { key: 'melting', caption: 'Melting %', kind: 'number' },
-      { key: 'west', caption: 'West %', kind: 'number' },
-      { key: 'saleAc', caption: 'Sales Ac' },
-      { key: 'purcAc', caption: 'Purchase Ac' },
-      { key: 'hsn', caption: 'Hsn Code' },
-      { key: 'taxPct', caption: 'Rate Tax %', kind: 'number' },
-    ],
-  },
-} satisfies Record<string, MasterPrintSpec>;

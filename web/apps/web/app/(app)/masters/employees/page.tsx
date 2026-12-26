@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { useRouter } from 'next/navigation';
 import { round, vbVal } from '@datacare/core';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
-import { openDocument } from '../../../../lib/openDocument';
+import { MasterPrintPanel } from '../../../../components/MasterPrintPanel';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { NewAccountDialog } from '../../../../components/NewAccountDialog';
@@ -619,47 +619,7 @@ export default function EmployeeMasterPage() {
         </div>
       </div>
       {printRows && (
-        <section className="panel" data-testid="employee-print" aria-label="Employee Master print">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h2 style={{ margin: 0 }}>Employee Master</h2>
-            <div className="row" style={{ gap: 8 }}>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => openDocument('/api/masters/employee-master/print?format=html')}
-              >
-                Print now
-              </button>
-              <button type="button" className="ghost" onClick={() => setPrintRows(null)}>
-                Close
-              </button>
-            </div>
-          </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Name</th>
-                <th>User Name</th>
-                <th>Account Code</th>
-                <th className="num">Amount</th>
-                <th className="num">Day Hour</th>
-              </tr>
-            </thead>
-            <tbody>
-              {printRows.map((row) => (
-                <tr key={row.code}>
-                  <td>{row.code}</td>
-                  <td>{row.name}</td>
-                  <td>{row.user}</td>
-                  <td>{row.account}</td>
-                  <td className="num">{twoPlaces(row.amount)}</td>
-                  <td className="num">{twoPlaces(row.dayHours)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+        <MasterPrintPanel master="employee" rows={printRows} onClose={() => setPrintRows(null)} />
       )}
       <FormKeyHints actions={formKeys} />
     </div>

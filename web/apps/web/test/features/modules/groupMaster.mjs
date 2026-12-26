@@ -355,7 +355,7 @@ export const groupMaster = {
       sheet: 'group-print',
       path: API,
       report: 'GroupMast',
-      title: 'Group Master',
+      title: 'Item Group Master',
     }),
     blankEnterHelpCase(C, {
       source: 'MS_GROUP.cs:2195, :2233, :2271',

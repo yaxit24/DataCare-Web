@@ -291,7 +291,7 @@ export const addressMaster = {
       sheet: 'address-print',
       path: API,
       report: 'PartyMast',
-      title: 'Party Master',
+      title: 'Address Master',
     }),
     C(
       'entry.defaults',

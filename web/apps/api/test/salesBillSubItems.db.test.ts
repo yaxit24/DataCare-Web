@@ -30,7 +30,7 @@ databaseDescribe('sale bill readers attach the SL_IDTL rows to their own line', 
   let runtime: PrismaClient;
   const sql = (q: string, ...p: unknown[]) => owner.$executeRawUnsafe(q, ...p);
   const cleanup = async (): Promise<void> => {
-    for (const table of ['SL_IDTL', 'SL_DETL', 'SL_DATA', 'ITEM_MAST', 'CO_MAST'])
+    for (const table of ['SL_IDTL', 'SL_DETL', 'SL_DATA', 'ITEM_MAST', 'BOOK_DATA', 'CO_MAST'])
       await sql(`DELETE FROM "${table}" WHERE tenant_id=$1`, TENANT);
   };
   const idtl = (
@@ -75,6 +75,11 @@ databaseDescribe('sale bill readers attach the SL_IDTL rows to their own line', 
       `INSERT INTO "CO_MAST"(tenant_id,"CO_CODE","CO_NAME","LC_CODE","CO_TYPE") VALUES($1,$2,'Sub Item Co','01','A')`,
       TENANT,
       KEY.CO,
+    );
+    await sql(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SR_NAME")
+       VALUES ($1,$2,$3,$4,'Gold Tax Invoice','T1'),($1,$2,$3,'SQ','Estimate','ES')`,
+      ...[TENANT, KEY.CO, KEY.LC, KEY.BOOK],
     );
     await sql(
       `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME") VALUES
@@ -122,6 +127,13 @@ databaseDescribe('sale bill readers attach the SL_IDTL rows to their own line', 
     if (owner) await cleanup();
     if (runtime) await runtime.$disconnect();
     if (owner) await owner.$disconnect();
+  });
+
+  it("U334, U335: the bill carries its own book's name and series, not another book's", async () => {
+    expect(await salesBillData(runtime, scopeOf('00001'))).toMatchObject({
+      bookName: 'Gold Tax Invoice',
+      bookSrName: 'T1',
+    });
   });
 
   const expected1 = [

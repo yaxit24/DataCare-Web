@@ -1,6 +1,6 @@
 import { voucherZoomAuthorizer } from '../modules/reports/voucherZoom.js';
 import { saleResidualInput } from '../modules/sales/saleResiduals.js';
-import { chooseSaleTemplate } from '../modules/sales/salePrintChoice.js';
+import { chooseSaleTemplate, saleBillTitle } from '../modules/sales/salePrintChoice.js';
 import { SessionReadSnapshotError } from '../modules/auth/sessionContextReadSnapshot.js';
 import { isTransactionTimeout, withTxBudget } from '../modules/shared/txBudget.js';
 import { businessWallClock } from '../modules/shared/businessClock.js';
@@ -1480,7 +1480,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       copies.map((copy) =>
         salesBillHtml(data.header, data.lines, {
           ...{ company: data.company, party: data.party, copy },
-          ...{ title: choice.title, balances: data.balances },
+          ...{ title: saleBillTitle(choice, data.bookName), bookSrName: data.bookSrName },
+          balances: data.balances,
         }),
       ),
     );

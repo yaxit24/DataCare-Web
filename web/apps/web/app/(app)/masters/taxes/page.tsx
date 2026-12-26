@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { useRouter } from 'next/navigation';
 import { round, vbVal } from '@datacare/core';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
-import { openDocument } from '../../../../lib/openDocument';
+import { MasterPrintPanel } from '../../../../components/MasterPrintPanel';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
@@ -698,49 +698,7 @@ export default function TaxMasterPage() {
         </div>
       </div>
       {printRows && (
-        <section className="panel" data-testid="tax-print" aria-label="Tax Master print">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h2 style={{ margin: 0 }}>Tax Master</h2>
-            <div className="row" style={{ gap: 8 }}>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => openDocument('/api/masters/tax-master/print?format=html')}
-              >
-                Print now
-              </button>
-              <button type="button" className="ghost" onClick={() => setPrintRows(null)}>
-                Close
-              </button>
-            </div>
-          </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Sr</th>
-                <th>Tax Type</th>
-                <th>Tax Name</th>
-                <th className="num">Tax %</th>
-                <th className="num">Add Tax %</th>
-                <th>Ac Code</th>
-              </tr>
-            </thead>
-            <tbody>
-              {printRows.map((row) => (
-                <tr key={`${row.code}-${row.srNo}`}>
-                  <td>{row.code}</td>
-                  <td>{row.srNo}</td>
-                  <td>{row.taxType}</td>
-                  <td>{row.name}</td>
-                  <td className="num">{fixed(row.pct, row.srNo === 0 ? 2 : 3)}</td>
-                  <td className="num">{fixed(row.addPct, 2)}</td>
-                  <td>{row.account}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+        <MasterPrintPanel master="tax" rows={printRows} onClose={() => setPrintRows(null)} />
       )}
       <FormKeyHints actions={formKeys} />
     </div>

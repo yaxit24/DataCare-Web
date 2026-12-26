@@ -3,7 +3,7 @@ import { shrinkPhoto } from '../../../../lib/shrinkPhoto';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
-import { openDocument } from '../../../../lib/openDocument';
+import { MasterPrintPanel } from '../../../../components/MasterPrintPanel';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { HelpDialog } from '../../../../components/HelpDialog';
@@ -1391,49 +1391,7 @@ export default function PartyMasterPage() {
         </div>
       )}
       {printRows && (
-        <section className="panel" data-testid="party-print" aria-label="Party Master print">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h2 style={{ margin: 0 }}>Party Master</h2>
-            <div className="row" style={{ gap: 8 }}>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => openDocument('/api/masters/party-master/print?format=html')}
-              >
-                Print now
-              </button>
-              <button type="button" className="ghost" onClick={() => setPrintRows(null)}>
-                Close
-              </button>
-            </div>
-          </div>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Name</th>
-                <th>Group</th>
-                <th>Address</th>
-                <th>City</th>
-                <th>Mobile No</th>
-                <th>Gst No</th>
-              </tr>
-            </thead>
-            <tbody>
-              {printRows.map((row, i) => (
-                <tr key={`${row.code}-${i}`}>
-                  <td>{row.code}</td>
-                  <td>{row.name}</td>
-                  <td>{row.group}</td>
-                  <td>{row.address}</td>
-                  <td>{row.city}</td>
-                  <td>{row.mobile}</td>
-                  <td>{row.gstNo}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+        <MasterPrintPanel master="party" rows={printRows} onClose={() => setPrintRows(null)} />
       )}
       <FormKeyHints actions={formKeys} />
     </div>

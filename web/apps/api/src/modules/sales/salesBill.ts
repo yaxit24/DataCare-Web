@@ -42,6 +42,9 @@ export async function salesBillData(
   company: any;
   party: any;
   balances?: { opAmt: number; clAmt: number };
+  /** BOOK_DATA.BOOK_NAME heads the bill (`@RptTitle`), BOOK_SR_NAME starts its number (`@RefNo`). */
+  bookName: string;
+  bookSrName?: string;
 } | null> {
   const s = requireVoucherDocumentScope(scope);
   return withTxBudget(prisma, s.tenantId, 'read', async (tx: any) => {
@@ -62,6 +65,11 @@ export async function salesBillData(
     );
     // SalesBillA4Gst Section5: the line's SL_IDTL rows print under it.
     await attachSaleSubItemsTx(tx, params, lines);
+    const [book]: any[] = await tx.$queryRawUnsafe(
+      `SELECT btrim(coalesce("BOOK_NAME",'')) AS name, btrim(coalesce("BOOK_SR_NAME",'')) AS sr
+         FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 ORDER BY row_id LIMIT 1`,
+      ...[s.tenantId, s.coCode, s.lcCode, s.coBook],
+    );
     const company = await documentCompanyTx(tx, s);
     const party = await documentPartyTx(tx, s, header.AC_CODE);
     // WP-26: OpAmt/ClAmt of the party at the voucher time (TR_SALE.cs:16259-16261, :16505-16506).
@@ -69,7 +77,10 @@ export async function salesBillData(
     const balances = opts.balances
       ? await salePartyBalancesTx(tx, s as any, String(header.AC_CODE), at)
       : undefined;
-    return { header, lines, company, party, balances };
+    return {
+      ...{ header, lines, company, party, balances },
+      ...{ bookName: book?.name ?? '', bookSrName: book?.sr },
+    };
   });
 }
 
@@ -79,6 +90,8 @@ export interface SalesBillCtx {
   copy?: string;
   fallbackName?: string;
   title?: string;
+  /** The book's series name in front of the voucher number. */
+  bookSrName?: string;
   partyCaption?: string;
   footerText?: string;
   /** WP-26: the party's opening/closing balance the desktop passes as OpAmt/ClAmt. */
@@ -96,7 +109,7 @@ export function salesBillHtml(header: any, lines: any[], ctx: SalesBillCtx = {})
   const vchDate = formatDesktopDate(h.VCH_DATE); // N56 (D19): dd/MM/yyyy, always with the year
   const meta: DocMeta[] = [
     // The voucher number, with the typed Bill No box behind it when there is one (TR_SALE.cs:15196).
-    { k: 'Invoice No', v: saleInvoiceNo(h) },
+    { k: 'Invoice No', v: saleInvoiceNo(h, ctx.bookSrName) },
     { k: 'Date', v: vchDate },
     { k: 'Book / Vch', v: `${h.CO_BOOK ?? ''} / ${h.VCH_NO ?? ''}` },
     // G106: SalesBillA4Gst's page header holds the party's opening and closing balance (not for 00045).
