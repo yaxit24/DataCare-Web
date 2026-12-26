@@ -363,7 +363,7 @@ databaseDescribe('WP-02A company logical backup/restore', () => {
         companyType: await loadBackupCompanyType(runtime, TENANT_A, COMPANY_A),
         now: new Date(2026, 10, 2, 17, 59, 0),
       }),
-    ).toBe('Next24_A_021126_17.json');
+    ).toBe('Next24_A_021126_17.json.gz');
 
     await recordCompanyBackup(runtime, document, 'backup-operator');
     await recordCompanyBackup(runtime, document, 'duplicate-does-not-create-another-row');

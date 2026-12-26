@@ -6,7 +6,7 @@ describe('Data Backup source-backed filename', () => {
 
   it('uses the authenticated fiscal-year prefix, persisted type, and local hour', () => {
     expect(buildBackupFilename({ fiscalYear: '2024-2025', companyType: 'R', now: hour })).toBe(
-      'Next24_R_021126_17.json',
+      'Next24_R_021126_17.json.gz',
     );
   });
 
@@ -21,14 +21,14 @@ describe('Data Backup source-backed filename', () => {
       companyType: '',
       now: new Date(2026, 10, 2, 17, 59, 59, 999),
     });
-    expect(first).toBe('Next25_021126_17.json');
+    expect(first).toBe('Next25_021126_17.json.gz');
     expect(second).toBe(first);
   });
 
   it('sanitizes persisted type text and rejects an unusable fiscal year', () => {
     expect(
       buildBackupFilename({ fiscalYear: '2027', companyType: ' retail / gold ', now: hour }),
-    ).toBe('Next27_RETAIL-GOLD_021126_17.json');
+    ).toBe('Next27_RETAIL-GOLD_021126_17.json.gz');
     expect(() => buildBackupFilename({ fiscalYear: 'year', companyType: 'R', now: hour })).toThrow(
       /fiscal year/i,
     );
