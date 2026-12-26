@@ -973,7 +973,7 @@ export const approvalReturn = {
       'source.pending-issue-picker',
       'T02',
       'read-only',
-      "G27: btnIsuNo_Click (TR_APR_ISU.cs:7572-7589) lists the APR ISU vouchers that still have ISU_REC='N' lines with their count (TagQty), year and book; the web adds the issued and adjusted counts beside it.",
+      "G27: btnIsuNo_Click (TR_APR_ISU.cs:7572-7589) lists the APR ISU vouchers that still have ISU_REC='N' lines with their count (TagQty), year and book.",
       async (ctx) => {
         const one = await seedApprovalTag(ctx, 'ARQ');
         const two = await seedApprovalTag(ctx, 'ARQ');
@@ -1008,15 +1008,13 @@ export const approvalReturn = {
           issue.voucherNo,
           dmy(DAY),
           'E2E LOCAL CUSTOMER',
-          '2',
-          '1',
           '1',
           YEAR,
           ISSUE_BOOK,
         ]);
         return {
           observation: cells.slice(1).join(' | '),
-          expected: 'issued 2, adjusted 1, balance 1',
+          expected: 'TagQty 1: two went out, one came back',
         };
       },
     ),
