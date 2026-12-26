@@ -29,7 +29,8 @@ As an operator: keyboard first, real buttons, the screen as it opens. Compare wh
 9. **Edit and delete.** Before and after something depends on it.
 10. **Print.** Each layout Lite offers: every figure, the words, the totals, page 2 of a long bill.
 11. **Follow it.** Open each screen and report where it must now show (last column of section 4) and check the figure there.
-12. **Other users.** Once as a user without Edit, Delete, Print and old-date rights.
+12. **Other users.** Once with a login of type User. Lite has only User and Admin and no rights grid (`MS_USER.cs:1489-1495`); single rights are proven by
+    the API tests.
 
 ## 3. The shop days (macro)
 
@@ -38,14 +39,14 @@ starting data, so compare the change of each figure, and the rows by SQL.
 
 | Day | Story |
 |---|---|
-| **P1 Setting up** | New party, supplier, wholesaler, employee, item, tax, books checked; openings of party, item and tag; daily rate; a second user with few rights |
+| **P1 Setting up** | New party, supplier, wholesaler, employee, item, tax, books checked; openings of party, item and tag; daily rate; a second login of type User |
 | **P2 Buying** | Purchase with tags, stones and hallmark; a loose lot; tags made from the lot; labels; one purchase returned; supplier paid half in cash, half by cheque |
 | **P3 A busy counter** | A cash bill, a card and UPI bill, a credit bill; a bill with old gold; one with discount and round-off; one of silver; two tags on one bill; a customer from another state; a walk-in customer; every bill printed |
 | **P4 Orders and approval** | Order with advance, the advance raised, the piece delivered against it; an order cancelled; three tags out on approval, one back, one sold, one still out |
 | **P5 Wholesale** | Wholesale bill in fine; fine received; rate cut; Fine Jv; the balance paid by bank |
 | **P6 Things go wrong** | Wrong rate, wrong party, wrong weight corrected after saving; a piece returned without its bill; a bill deleted and entered again; delete of a voucher others depend on |
 | **P7 Closing** | Receipts, payments, contra to the bank; cash counted against Cash Bank; Tag Stock against the tray; Stock, Sales, Purchase, Gst and Ledger reports printed; data check; backup |
-| **P8 New year** | Year Create, Balance TrFr and the first day of the new year. **Web only:** these are not run on the lab desktop. Compared with the source and the replay of the two real years |
+| **P8 New year** | Year Create, Balance TrFr and the first day of the new year. **Web only:** these are not run on the lab desktop, and neither are Data Refresh and Data Backup (P7). Compared with the source and the replay of the two real years |
 
 After each day, on both apps: ledger of every party and of cash, bank, sales, purchase and tax; Stock Report; Tag Stock; Cash Bank; Gst Report;
 the two sides of the books are equal.
@@ -63,9 +64,9 @@ One line per menu. Walk and Corrections: `PASS`, `DIFF <row>` or `again`; add th
 | Company | Year Create | the new year opens; numbers restart; the old year stays readable | web only | | | |
 | Company | Balance TrFr | party money and fine, items, tags and orders open the new year | web only | | | |
 | Company | Books | a changed serial name, default print and tax show on the next voucher |  | | | |
-| Company | User Create | log in as that user: menus, Save, Edit, Delete, Print and old-date rights |  | | | |
+| Company | User Create | log in as that user: the menus and buttons a User has, and what only an Admin may open |  | | | |
 | Company | Data Refresh | the check finds nothing on a clean day; a report read before and after is equal | web only | | | |
-| Company | Data Backup | the file restores into an empty company with the same totals |  | | | |
+| Company | Data Backup | the file restores into an empty company with the same totals | web only | | | |
 | ExtraTran | Approval Isu | tag leaves stock, shows in Approval Rpt and Tag Stock |  | | | |
 | ExtraTran | Approval Rtn | tag is back and can be sold; part return asks first |  | | | |
 | ExtraTran | Fine Jv Entry | fine balance of both parties; Ledger Report in fine |  | | | |
@@ -111,6 +112,10 @@ One line per menu. Walk and Corrections: `PASS`, `DIFF <row>` or `again`; add th
 
 Results of earlier rounds (menus in early December, six chains on 21 December) are in `orchestration/compare/findings/`. They were made on older
 builds, so every line starts empty.
+
+**LAB-SETUP (suspected)** marks a desktop result that comes from the lab's installation (a missing report file, the missing image database). For money,
+weight, stock, tax or a posting it needs the source line or the setting that causes it; without that the difference stays open. Such a row is not
+proven.
 
 ## 5. Order of work
 
