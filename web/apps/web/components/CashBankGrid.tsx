@@ -132,6 +132,7 @@ export function CashBankGrid({
               >
                 <PartyPicker
                   newAccountGroup="" // TR_CASH.cs:2254-2260: the group is the operator's
+                  maxLength={8} // TR_CASH.cs:1933
                   value={l.partyAc}
                   onChange={(v) => set(i, 'partyAc', v)}
                   onPick={(r) => {

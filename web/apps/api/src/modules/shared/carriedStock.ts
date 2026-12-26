@@ -42,7 +42,8 @@ export interface YearStockBinds {
   tenant: string;
   /** The company; null reads every company of the tenant (CO_STK_MERGE = Y, RP_STOCK.cs:4284). */
   company: string | null;
-  location: string;
+  /** The location; null reads every location (FinalLc blank, Ac_Final.cs:40). */
+  location: string | null;
   year: string;
 }
 
@@ -71,6 +72,7 @@ const STOCK_COLUMNS = [
   'ITM_SIZE',
   'ITM_LOT',
   'ITM_AMT',
+  'ITM_MRP',
 ] as const;
 
 /** The opening book of a new year (Rtl_BarData writes its tags into book '000', BtmSchm.cs:2627). */
@@ -92,6 +94,8 @@ const columnsOf = (alias: string): string =>
 export function yearStockRowsSql(b: YearStockBinds, opts: { tags: boolean }): string {
   const forCompany = (alias: string, column = 'CO_CODE'): string =>
     b.company ? ` AND ${alias}."${column}" = ${b.company}` : '';
+  const atLocation = (alias: string): string =>
+    b.location ? ` AND ${alias}."LC_CODE" = ${b.location}` : '';
   /**
    * The opening date of the year, per company (a merged report spans companies, each with its own YEAR_MAST row).
    * `afterAnother` keeps only a year that has an earlier one, so the first year reads nothing from MAIN_STOCK for tags.
@@ -112,16 +116,16 @@ export function yearStockRowsSql(b: YearStockBinds, opts: { tags: boolean }): st
 
   const own = `SELECT ${columnsOf('m')}
     FROM "MAIN_STOCK" m
-   WHERE m.tenant_id = ${b.tenant}${forCompany('m')} AND m."LC_CODE" = ${b.location} AND m."CO_YEAR" = ${b.year}
+   WHERE m.tenant_id = ${b.tenant}${forCompany('m')}${atLocation('m')} AND m."CO_YEAR" = ${b.year}
      AND ${notStockCorrection('m')}`;
 
   const items = `SELECT o.tenant_id, o.row_id, o."CO_CODE", o."LC_CODE", o."CO_YEAR", o."CO_BOOK", o."VCH_NO", o."SR_NO",
          y.op - 1, '${OPENING_PARTY}'::text, o."IT_CODE", 'N'::text, ''::text, 'P'::text, '+'::text,
          o."ITM_PCS", o."ITM_GWT", o."ITM_NWT", o."ITM_FINE", o."ITM_FINE",
-         COALESCE(NULLIF(o."DATA_TYPE", ''), 'A'), ''::text, ''::text, ''::text, o."ITM_AMT"
+         COALESCE(NULLIF(o."DATA_TYPE", ''), 'A'), ''::text, ''::text, ''::text, o."ITM_AMT", 0::numeric
     FROM "ITM_OPBL" o
     JOIN (${yearsSql('yo')}) y ON y.tenant_id = o.tenant_id AND y.co_code = o."CO_CODE" AND y.op IS NOT NULL
-   WHERE o.tenant_id = ${b.tenant}${forCompany('o')} AND o."LC_CODE" = ${b.location} AND o."CO_YEAR" = ${b.year}
+   WHERE o.tenant_id = ${b.tenant}${forCompany('o')}${atLocation('o')} AND o."CO_YEAR" = ${b.year}
      AND o."CARRIED_FROM" IS NOT NULL`;
 
   // The inner query finds the tag instances still in stock when the year opens and the row id of each one's latest
@@ -131,16 +135,16 @@ export function yearStockRowsSql(b: YearStockBinds, opts: { tags: boolean }): st
   const tags = `SELECT l.tenant_id, l.row_id, l."CO_CODE", l."LC_CODE", t.co_year, '${OPENING_BOOK}'::text, '${OPENING_VOUCHER}'::text, 1,
          t.op - 1, ''::text, l."IT_CODE", l."TAG_NO", l."TBL_CODE", 'P'::text, '+'::text,
          l."ITM_PCS", l."ITM_GWT", l."ITM_NWT", l."ITM_FINE", l."KR_FINE",
-         l."DATA_TYPE", l."DESIGN_NO", l."ITM_SIZE", l."ITM_LOT", l."ITM_AMT"
+         l."DATA_TYPE", l."DESIGN_NO", l."ITM_SIZE", l."ITM_LOT", l."ITM_AMT", l."ITM_MRP"
     FROM (
       SELECT y.co_year, y.op,
              (array_agg(m.row_id ORDER BY m."VCH_DATE" DESC, m.row_id DESC) FILTER (WHERE m."ITM_SIGN" = '+'))[1] AS last_in
         FROM (${yearsSql('yt', true)}) y
         JOIN "MAIN_STOCK" m ON m.tenant_id = y.tenant_id AND m."CO_CODE" = y.co_code
-       WHERE y.op IS NOT NULL AND m."LC_CODE" = ${b.location}
+       WHERE y.op IS NOT NULL${atLocation('m')}
          AND COALESCE(m."TAG_NO", 'N') NOT IN ('N', '')
          AND m."CO_YEAR" IS DISTINCT FROM y.co_year AND m."VCH_DATE" < y.op
-       GROUP BY m."CO_CODE", m."TAG_NO", COALESCE(m."VCH_SRNO", 0), m."IT_CODE", y.co_year, y.op
+       GROUP BY m."CO_CODE", m."LC_CODE", m."TAG_NO", COALESCE(m."VCH_SRNO", 0), m."IT_CODE", y.co_year, y.op
       HAVING sum(CASE WHEN m."ITM_SIGN" = '+' THEN COALESCE(m."VCH_SRNO", 1) ELSE -COALESCE(m."VCH_SRNO", 1) END) > 0
     ) t
     JOIN "MAIN_STOCK" l ON l.row_id = t.last_in

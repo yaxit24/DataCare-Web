@@ -185,6 +185,12 @@ export default function CompanyPage() {
     nameAfterClear.current = false;
     focusField('CO_NAME');
   }, [busy]);
+  /** MSG_DoubleClick and MSG_KeyDown (:6277-6282, :6294-6299): the company opens with the cursor in Co Name. */
+  const pick = (code: string) =>
+    void act(async () => {
+      await open(code);
+      nameAfterClear.current = true;
+    });
   const setLock = (iso: string) => {
     lockTyped.current = iso;
     setLockDate(iso);
@@ -512,10 +518,10 @@ export default function CompanyPage() {
                     key={c.CO_CODE}
                     data-code={c.CO_CODE}
                     tabIndex={0}
-                    onClick={() => act(() => open(c.CO_CODE))}
+                    onClick={() => pick(c.CO_CODE)}
                     onKeyDown={(e) => {
                       // MSG_KeyDown (:6270-6291): Enter opens, F1 goes to the search box, Backspace takes its last letter off.
-                      if (e.key === 'Enter') void act(() => open(c.CO_CODE));
+                      if (e.key === 'Enter') pick(c.CO_CODE);
                       else if (e.key === 'F1') {
                         e.preventDefault();
                         searchBox.current?.focus();

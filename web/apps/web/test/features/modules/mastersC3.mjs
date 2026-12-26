@@ -443,7 +443,22 @@ export const companyC3Cases = (C) => [
         ['Bank Detail'],
         ['Company Detail'],
       ]);
-      return { observation: JSON.stringify(seen), expected: 'one tab at a time' };
+      // MSG_DoubleClick and MSG_KeyDown (:6277-6299): a company of the list opens with the cursor in Co Name.
+      const cursor = [];
+      for (const how of ['dblclick', 'enter']) {
+        await page.getByRole('tab', { name: 'Bank Detail', exact: true }).click();
+        const row = page.locator('tbody tr[data-code="01"]');
+        await (how === 'enter' ? row.press('Enter') : row.dblclick());
+        await page.waitForFunction(
+          () =>
+            document.activeElement?.id === 'company-CO_NAME' && document.activeElement.value !== '',
+        );
+        cursor.push(how);
+      }
+      return {
+        observation: `${JSON.stringify(seen)}; cursor in Co Name after ${cursor.join(', ')}`,
+        expected: 'one tab at a time; an opened company has the cursor in Co Name',
+      };
     },
   ),
 ];

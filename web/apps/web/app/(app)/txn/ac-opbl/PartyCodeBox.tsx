@@ -51,6 +51,7 @@ export function PartyCodeBox({
     <LookupPicker
       entity="accounts"
       ariaLabel="Party Code"
+      newAccountGroup="" // TR_AC_OPBL.cs:2953-2960: F1 in the help
       resolveTypedCode
       required
       advanceOnPick={false}
