@@ -50,7 +50,7 @@ export function SalesOrderUpiGrid({
     cell?.focus();
     cell?.select();
   };
-  /** Ctrl+D or the row's button (:3749-3764). */
+  /** Ctrl+D (:3749-3764). */
   const remove = (key: string) => {
     if (!window.confirm('This Row Record will Removed permantley ?')) return;
     onChange((current) => current.filter((row) => row.key !== key));
@@ -81,7 +81,6 @@ export function SalesOrderUpiGrid({
               <th>UpiType</th>
               <th>Upi Id</th>
               <th className="num">UpiAmt</th>
-              <th />
             </tr>
           </thead>
           <tbody>
@@ -166,29 +165,11 @@ export function SalesOrderUpiGrid({
                     style={{ width: 100, textAlign: 'right' }}
                   />
                 </td>
-                <td>
-                  <button
-                    type="button"
-                    className="danger"
-                    aria-label={`Remove UPI line ${index + 1}`}
-                    disabled={disabled}
-                    onClick={() => remove(row.key)}
-                  >
-                    ×
-                  </button>
-                </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => onChange((current) => [...current, blankUpiRow()])}
-      >
-        + Add UPI row
-      </button>{' '}
       <button type="button" className="ghost" onClick={onClose}>
         Close UPI entry
       </button>

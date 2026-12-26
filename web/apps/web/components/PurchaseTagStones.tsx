@@ -183,6 +183,7 @@ export function PurchaseTagStones({
         columns={cells}
         titles={titles}
         testId="purchase-tag-stone"
+        keysOnly
         onRowsChange={(next) => onRows(next)}
         parentLabel={parentLabel}
         onCellCommit={(index) => {

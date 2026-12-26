@@ -917,21 +917,12 @@ function LegacySaleReturnForm() {
           <div ref={saveBar}>
             <ActionBar
               lead={
-                <>
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => setLines((ls) => [...ls, newLine()])}
-                  >
-                    + Add line
-                  </button>
-                  <span className="muted" style={{ marginRight: 16 }}>
-                    {settlement.side === 'payment' ? 'Payment' : 'Received'} ₹
-                    {settlement.net.toLocaleString('en-IN')} · Tax ₹
-                    {settlement.tax.toLocaleString('en-IN')} ·{' '}
-                    <b>Total ₹{settlement.total.toLocaleString('en-IN')}</b>
-                  </span>
-                </>
+                <span className="muted" style={{ marginRight: 16 }}>
+                  {settlement.side === 'payment' ? 'Payment' : 'Received'} ₹
+                  {settlement.net.toLocaleString('en-IN')} · Tax ₹
+                  {settlement.tax.toLocaleString('en-IN')} ·{' '}
+                  <b>Total ₹{settlement.total.toLocaleString('en-IN')}</b>
+                </span>
               }
               busy={busy}
               saving={busy}

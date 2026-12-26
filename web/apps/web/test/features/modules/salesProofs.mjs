@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
@@ -68,7 +69,6 @@ export function salesProofCases(h) {
     await deleteSale(page, vchNo);
   };
   const cancel = (page) => page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  const addLine = (page) => page.getByRole('button', { name: '+ Add line', exact: true }).click();
   const readHelp = async (page) => {
     const help = page.locator(HELP);
     await help.waitFor();
@@ -283,7 +283,7 @@ export function salesProofCases(h) {
       'proof.rate-with-fine',
       'T03',
       'mutation',
-      'SAL-020: TR_SALE.cs:10740-10800 ItAmt = ItRate x NetWt, or x Fine under RtWith F; :9090 a new row takes SL_AMT_TYPE; the installer hides the cell, on the web it stands under All columns',
+      'SAL-020: TR_SALE.cs:10740-10800 ItAmt = ItRate x NetWt, or x Fine under RtWith F; :9090 a new row takes SL_AMT_TYPE; the installer hides the cell, the column setup shows it',
       async (ctx) => {
         const page = await open(ctx);
         await h.fillLine(page, 0, {
@@ -291,8 +291,7 @@ export function salesProofCases(h) {
           ...{ rate: '6000' },
         });
         await becomes(page, () => value(page, 'Amount line 1'), '60000', '6,000 x 10');
-        await page.getByTestId('sales-grid-mode').click();
-        await box(page, 'Rate With row 1').fill('F');
+        await box(page, 'Rate With line 1').fill('F');
         // Fine 10 x 91.6% = 9.160; 6,000 x 9.16 = 54,960.
         await becomes(page, () => value(page, 'Amount line 1'), '54960', '6,000 x 9.16');
         const vchNo = await saved(page);
@@ -367,7 +366,7 @@ export function salesProofCases(h) {
       'proof.grid-headings',
       'T01',
       'read-only',
-      "SAL-022, SAL-023: TR_SALE.cs:8690-8958 the grid's captions, figures to the right and texts to the left, nothing after NetAmt; :8963-8979 COL_NEW_NAME renames a column",
+      "SAL-022, SAL-023: TR_SALE.cs:8690-8958 the grid's captions, figures to the right and texts to the left; :8963-8979 COL_NEW_NAME renames a column",
       async (ctx) => {
         const page = await open(ctx, '');
         const heads = () =>
@@ -377,14 +376,14 @@ export function salesProofCases(h) {
               ths.map((th) => [th.textContent.trim(), th.classList.contains('num')]),
             );
         const got = await heads();
-        const text = ['TagNo', 'ItCode', 'Design', 'Size', 'HuId', 'LType'];
+        const text = 'TagNo ItCode Counter Design Size HuId RtWith LType'.split(' ');
         const want = [
-          ...['Sr', 'TagNo', 'ItCode', 'Design', 'Size', 'HuId', 'Pcs', 'GrWt', 'LsWt', 'NetWt'],
-          ...['ItRate', 'ItAmt', 'LType', 'LbrRate', 'LbrAmt', 'OthAmt', 'Touch', 'Lbr%'],
-          ...['TotAmt', 'Tax%', 'NetAmt'],
+          ...['Sr', 'TagNo', 'ItCode', 'Counter', 'Design', 'Size', 'HuId', 'BagWt', 'Pcs', 'GrWt'],
+          ...['LsWt', 'NetWt', 'Ght%', 'GhtWt', 'Touch', 'West%', 'Fine', 'RtWith', 'ItRate'],
+          ...['ItAmt', 'Lbr%', 'LType', 'LbrRate', 'LbrAmt', 'GhtAmt', 'OthAmt', 'Mrp', 'LDisc%'],
+          ...['LDiscAmt', 'TotAmt', 'Tax%', 'NetAmt', 'PrCost'],
         ].map((name) => [name, !text.includes(name)]);
-        assert.deepEqual(got.slice(0, -1), want);
-        assert.equal(got.at(-1)[0], '', 'the delete button has no heading');
+        assert.deepEqual(got, want); // and no column of a delete button
         const align = {};
         for (const name of ['Design line 1', 'Gross line 1', 'Net Amt line 1'])
           align[name] = await box(page, name).evaluate((el) => getComputedStyle(el).textAlign);
@@ -424,8 +423,16 @@ export function salesProofCases(h) {
           await h.fillLine(page, 0, LINE_A);
           await box(page, 'Gross line 1').press('Enter');
           await stone(page, 1, { ItCode: STONE, Pcs: '1', Weight: '0.5', Rate: '1000' });
-          await addLine(page);
+          await newRow(page);
           assert.equal(await box(page, 'Tag line 2').count(), 1);
+          // U316: the empty last row, whose Pcs is 1 already, is not in the total (MSG_TOT_FILL, TR_SALE.cs:9007-9057).
+          assert.equal(await box(page, 'Pcs line 2').inputValue(), '1');
+          const totals = page.getByTestId('sales-items-total').locator('td');
+          const pieces = async () =>
+            (await totals.allInnerTexts())
+              .map((text) => text.trim())
+              .find((text) => /^\d+$/.test(text));
+          assert.equal(await pieces(), '1');
           await h.fillLine(page, 1, {
             ...{ item: ITEMS.gold.code, pcs: '1', gross: '5', net: '5', rate: '6000' },
           });
@@ -444,6 +451,7 @@ export function salesProofCases(h) {
           await box(page, 'Pcs line 1').press('Control+d');
           await becomes(page, () => value(page, 'Net Amt line 1'), '30500');
           assert.deepEqual(seen, ['This Row Record will Removed permantley ?']);
+          assert.equal(await pieces(), '1', 'the row that is left');
           const vchNo = await saved(page);
           const lines = await ctx.rows(
             `SELECT btrim("IT_CODE") it,"ITM_RATE"::float rate,"NET_AMT"::float net FROM "SL_DETL" WHERE tenant_id=$1 AND ${book} AND "VCH_NO"=$2`,
@@ -509,7 +517,7 @@ export function salesProofCases(h) {
             await stone(page, 1, { Pcs: '0' });
             await becomes(page, async () => Number(await value(page, 'Stone LbrAmt 1')), 20);
             assert.equal(Number(await value(page, 'Stone NetAmt 1')), 20);
-            await addLine(page);
+            await newRow(page);
             await h.fillLine(page, 1, { ...LINE_A });
             await box(page, 'Gross line 2').focus();
             await becomes(page, () => value(page, 'Print Name'), ITEMS.gold.name, 'its own name');

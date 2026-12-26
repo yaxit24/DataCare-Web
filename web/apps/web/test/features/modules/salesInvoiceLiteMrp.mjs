@@ -95,12 +95,8 @@ export function salesInvoiceLiteMrpCases(h) {
             tot: '25000',
             net: '25000',
           });
-          // The hidden Mrp cell is not offered in the row's other fields (TR_SALE.cs:8963-8979 width 0).
-          await page.getByText('Item row 1, more fields', { exact: true }).click();
-          const panel = page.locator('details', { hasText: 'Item row 1, more fields' });
-          const labels = await panel.locator('label').allInnerTexts();
-          assert.equal(labels.includes('MRP'), false, `row fields ${labels.join(', ')}`);
-          assert.equal(labels.includes('Counter'), true);
+          // The hidden Mrp cell is not on the grid (TR_SALE.cs:8963-8979 width 0).
+          assert.equal(await page.getByLabel('MRP line 1', { exact: true }).count(), 0);
           await ctx.shot(page, 'sales-lite-mrp-tag');
           const saved = await h.save(page);
           assert.equal(saved.status(), 201, await saved.text());
@@ -217,23 +213,8 @@ export function salesInvoiceLiteMrpCases(h) {
           await page.waitForFunction(
             () => document.querySelector('input[aria-label="Tot Amt line 1"]')?.value === '60000',
           );
-          await page.getByText('Item row 1, more fields', { exact: true }).click();
-          const panel = page.locator('details', { hasText: 'Item row 1, more fields' });
-          const labels = await panel.locator('label').allInnerTexts();
-          for (const gone of [
-            'Bag Wt',
-            'Ghat %',
-            'Style',
-            'Wastage %',
-            'Ghat Wt',
-            'Fine Wt (override)',
-          ])
-            assert.equal(
-              labels.includes(gone),
-              false,
-              `${gone} in row fields ${labels.join(', ')}`,
-            );
-          assert.equal(labels.includes('Counter'), true);
+          for (const gone of ['Bag Wt', 'Ght%', 'Style', 'West%', 'Ght Wt', 'Fine'])
+            assert.equal(await cell(gone).count(), 0, `${gone} is on the grid`);
           await ctx.shot(page, 'sales-lite-hidden-cells');
           const saved = await h.save(page);
           assert.equal(saved.status(), 201, await saved.text());

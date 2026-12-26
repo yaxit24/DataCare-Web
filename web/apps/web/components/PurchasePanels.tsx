@@ -1,39 +1,38 @@
 'use client';
 
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { formatCell, stoneGridRow, stoneGridTotals, type StoneGridRow } from '@datacare/core';
 import { get } from '../lib/api';
 import { balanceAsOf, balanceLabel } from '../lib/acBalance';
 import { contraTyped } from '../lib/contraKeys';
-import { REMOVE_ROW_QUESTION } from './PurchaseEntryForm';
+import { REMOVE_ROW_QUESTION, type PurchaseColumnSetup } from './PurchaseEntryForm';
 import SubDetailGrid, { type SubDetailField, type SubDetailRow } from './SubDetailGrid';
 
 /** Parts of the Purchase screen (TR_PURC) beside its item grid: the stone grid, the balance panel and the key rule. */
 
-/** MSG_PR_IDTL's cells in its Enter order (TR_PURC.cs:5355-5458). */
-const STONE_COLUMNS: readonly SubDetailField[] = [
-  'itCode',
-  'itName',
-  'dmCode',
-  'dmName',
-  'dmColor',
-  'dmSize',
-  'dmOrigin',
-  'dmRemark',
-  'dmSfNo',
-  'pcs',
-  'pcsWt',
-  'grossWt',
-  'conPct',
-  'rateType',
-  'rate',
-  'amount',
-  'lbrRate',
-  'lbrAmount',
-  'netAmount',
-  'conWt',
-  'itType',
+/**
+ * MSG_PR_IDTL's cells in its Enter order with their Column Setup name, COL_MAST 'TAG_IDTL' (TR_PURC.cs:5325-5447). The
+ * Dm cells but DmSfNo have a width in the Enterprise edition only, ConWt and ItType in none.
+ */
+const STONE_COLUMNS: ReadonlyArray<readonly [SubDetailField, string]> = [
+  ['itCode', 'ITCODE'],
+  ['itName', 'ITNAME'],
+  ['dmSfNo', 'DMSFNO'],
+  ['pcs', 'PCS'],
+  ['pcsWt', 'PCSWT'],
+  ['grossWt', 'WEIGHT'],
+  ['conPct', 'CON%'],
+  ['rateType', 'P/W'],
+  ['rate', 'RATE'],
+  ['amount', 'ITAMT'],
+  ['lbrRate', 'LBRRATE'],
+  ['lbrAmount', 'LBRAMT'],
+  ['netAmount', 'NETAMT'],
 ];
+/** What the installer's setup hides, until the company's own is read. */
+const LITE_STONE_SETUP: PurchaseColumnSetup = Object.fromEntries(
+  ['DMSFNO', 'PCSWT', 'LBRRATE', 'LBRAMT'].map((name) => [name, { caption: '', shown: false }]),
+);
 const FIGURES = [
   'pcs',
   'pcsWt',
@@ -73,6 +72,7 @@ export function PurchaseStoneGrid({
   parentLabel,
   canRemove,
   onLeave,
+  columns = LITE_STONE_SETUP,
 }: {
   rows: SubDetailRow[];
   onRows: (rows: SubDetailRow[]) => void;
@@ -82,7 +82,12 @@ export function PurchaseStoneGrid({
   canRemove: () => boolean;
   /** Enter on an empty ItCode: back to the item row, on the cell after GrWt (TR_PURC.cs:5561-5570). */
   onLeave: () => void;
+  columns?: PurchaseColumnSetup;
 }) {
+  const cells = useMemo(
+    () => STONE_COLUMNS.filter(([, name]) => columns[name]?.shown !== false),
+    [columns],
+  );
   const settle = (next: SubDetailRow[]) => {
     onRows(next);
     onTotals(stoneGridTotals(next.map(figures)));
@@ -102,7 +107,14 @@ export function PurchaseStoneGrid({
     >
       <SubDetailGrid
         rows={rows}
-        columns={STONE_COLUMNS}
+        columns={cells.map(([field]) => field)}
+        titles={Object.fromEntries(
+          cells.flatMap(([field, name]) => {
+            const own = columns[name]?.caption.trim();
+            return own ? [[field, own]] : [];
+          }),
+        )}
+        keysOnly
         onRowsChange={onRows}
         parentLabel={parentLabel}
         onCellCommit={(index) => {

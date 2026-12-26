@@ -60,8 +60,8 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     expect(page.slice(page.lastIndexOf('<', at), page.indexOf('/>', at))).toContain(
       'ref={vchNoRef}',
     );
-    // At the left of the action bar, ahead of + Add line, as the desktop draws them at the left of PnlBotam.
-    expect(page.indexOf('<ContraStepButtons')).toBeLessThan(page.indexOf('+ Add line'));
+    // At the left of the action bar, as the desktop draws them at the left of PnlBotam.
+    expect(page).toMatch(/lead=\{\s*(?:<>\s*)?<ContraStepButtons/);
   });
 
   it('is the desktop grid: Sr, Cr/Dr, AcCode, Ac Name, It Desc, CrFine and DrFine (TR_CONTRA.cs:1426-1446)', () => {

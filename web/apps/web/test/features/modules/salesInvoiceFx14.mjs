@@ -1,3 +1,4 @@
+import { printMenu } from './printMenu.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -571,10 +572,10 @@ export function salesInvoiceFx14Cases(h) {
         await page.goto(`/txn/sales?coBook=${BOOK}&vchNo=${vchNo}`);
         await page.getByTestId('sales-loaded').filter({ hasText: vchNo }).waitFor();
         await box(page, 'Rate line 1').fill('6000');
-        const edited = await h.save(page, 'Save');
+        const edited = await h.save(page, 'Save', { keepMenu: true });
         assert.equal(edited.status(), 200);
         await page.waitForURL('**/reports/sales-register');
-        assert.equal(await page.getByTestId('sales-saved-print').count(), 0);
+        assert.equal(await printMenu(page).count(), 0);
         const [line] = await ctx.rows(
           `SELECT "ITM_RATE"::float rate FROM "SL_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
           vchNo,

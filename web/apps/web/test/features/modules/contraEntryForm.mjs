@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { pickHelpRow, readHelp } from './codeHelpShared.mjs';
@@ -117,7 +118,7 @@ export const formCases = [
       const { page } = await small(ctx);
       await openContra(page);
       await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 1500 });
-      await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+      await newRow(page);
       await label(page, 'Amount row 1').focus();
       await label(page, 'Amount row 1').press('ArrowDown');
       assert.equal(await focusedName(page), 'DrAmt row 2');

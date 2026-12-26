@@ -17,7 +17,8 @@ import { OrderCancelOrderHelp, type PendingOrder } from './OrderCancelOrderHelp'
 
 /**
  * The credit-note grid MSG_CRNT (TR_SALE.cs:6440-6620): the number from the party's open sales returns, the amount
- * from the note. Enter on the amount opens the next row, on a blank number it leaves the grid (`onLeave`).
+ * from the note. Enter on the amount opens the next row, on a blank number it leaves the grid (`onLeave`). A row whose
+ * amount is made 0 is not saved (:15715); the button only opens the empty grid, which the desktop always shows.
  */
 export function SaleCreditNoteGrid({
   rows,
@@ -87,23 +88,15 @@ export function SaleCreditNoteGrid({
                   onChange={(e) => set(i, { amount: e.target.value })}
                 />
               </td>
-              <td>
-                <button
-                  type="button"
-                  className="danger"
-                  aria-label={`Remove credit note line ${i + 1}`}
-                  onClick={() => onChange(rows.filter((_, j) => j !== i))}
-                >
-                  ×
-                </button>
-              </td>
             </tr>
           ))}
         </tbody>
       </table>
-      <button type="button" className="ghost" data-add-row="crnt" onClick={addRow}>
-        + Credit note
-      </button>
+      {rows.length === 0 && (
+        <button type="button" className="ghost" data-add-row="crnt" onClick={addRow}>
+          + Credit note
+        </button>
+      )}
     </>
   );
 }
@@ -225,23 +218,15 @@ export function SaleOrderGrid({
                   onChange={(e) => set(i, { amount: e.target.value })}
                 />
               </td>
-              <td>
-                <button
-                  type="button"
-                  className="danger"
-                  aria-label={`Remove order line ${i + 1}`}
-                  onClick={() => onChange(rows.filter((_, j) => j !== i))}
-                >
-                  ×
-                </button>
-              </td>
             </tr>
           ))}
         </tbody>
       </table>
-      <button type="button" className="ghost" onClick={addRow}>
-        + Order
-      </button>
+      {rows.length === 0 && (
+        <button type="button" className="ghost" onClick={addRow}>
+          + Order
+        </button>
+      )}
       {help && (
         <OrderCancelOrderHelp
           orders={help.orders}

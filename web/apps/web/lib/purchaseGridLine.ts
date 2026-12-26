@@ -206,17 +206,6 @@ export function editPurchaseLine(
   const next: PurchaseLine = { ...line, cell: undefined, [key]: value };
   if (key === 'lType') next.lType = value.trim().toUpperCase().slice(0, 1);
   if (key === 'urdRateType') next.urdRateType = value.trim().toUpperCase().slice(0, 1);
-  // The web's own Rate Type cell (All columns): the rate typed is charged the new way at once.
-  if (key === 'rateType') {
-    next.rateType = value.trim().toUpperCase().slice(0, 1);
-    const grid = { ...next.grid, was: { ...next.grid.was, rate: 0 } };
-    return withGrid(
-      next,
-      next.grid.rate === 0
-        ? next.grid
-        : recalcPurchaseGridRow(described(next, grid, policy), null, policy),
-    );
-  }
   // The pass also runs when a text cell is left; only RTyp N changes a figure by itself (:7372-7390).
   if (key === 'urdRateType')
     return withGrid(next, recalcPurchaseGridRow(described(next, next.grid, policy), null, policy));

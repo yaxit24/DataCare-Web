@@ -18,8 +18,17 @@ import { useOldPurchasePrint, type OldPurchaseRef } from './OldPurchasePrintQues
 import { TaxCodeField, useTaxCodes } from './PurchaseVoucherHelps';
 import { stoneRowFromApi, subDetailInputs } from './SubDetailGrid';
 import {
+  blankTagRow,
+  PurchaseTagGrid,
+  regroupTagRows,
+  tagRowsAfterLineRemoved,
+  tagRowsFromView,
+  tagsBodyFor,
+  withOpenTagRow,
+  type PurchaseTagRow,
+} from './PurchaseTagGrid';
+import {
   blankPurchaseLine,
-  PurchaseLineDetails,
   PurchaseLineGrid,
   REMOVE_ROW_QUESTION,
   purchaseDayRates,
@@ -27,6 +36,7 @@ import {
   purchaseLineFromView,
   purchaseLinesBody,
   usePurchasePricing,
+  type PurchaseColumnSetup,
   type PurchaseLine,
 } from './PurchaseEntryForm';
 
@@ -54,6 +64,8 @@ interface Hallmark {
 }
 interface Draft {
   lines: PurchaseLine[];
+  /** The window's tag grid once it was changed (PUR-293); null: the stored tags go back with their lines. */
+  tags: PurchaseTagRow[] | null;
   /** B113: the tax row by its TAX_MAST code (TR_PURC.cs:15211), which fills the rate; '' = no tax row. */
   taxCode: string;
   taxRatePct: string;
@@ -91,6 +103,25 @@ const stonesOf = (line: PurchaseLine | undefined) => {
   return rows.length ? rows : undefined;
 };
 
+const linesOf = (d: Pick<Draft, 'lines' | 'tags'>) => {
+  const { tags } = d;
+  const kept = d.lines.flatMap((line, i) => (filled(line) ? [i] : []));
+  return purchaseLinesBody(
+    d.lines,
+    (i) => stonesOf(d.lines[i]),
+    tags ? (i) => tagsBodyFor(regroupTagRows(tags, kept), i) : undefined,
+  );
+};
+
+/** The tag grid of the window as it opens on a draft. */
+const tagsOf = (d: Draft | undefined): PurchaseTagRow[] =>
+  d?.tags ??
+  (d?.view
+    ? tagRowsFromView((d.view.lines as unknown[] | undefined) ?? [], '')
+    : [blankTagRow(0, '')]);
+const tagSignature = (rows: PurchaseTagRow[]) =>
+  JSON.stringify(rows.map((row) => [row.line, tagsBodyFor([row], row.line)]).filter(([, t]) => t));
+
 /**
  * The linked purchase as the request sends it: the modal's own fields, over the stored header it does not show. Tender,
  * kasar, TCS and TDS are the modal's keys too and left empty (hallmark as well with PURC_WITH_HMTAX N), so the bill the modal previews is what the
@@ -115,7 +146,7 @@ function purchaseBody(d: Draft, interState: boolean, withNumber = false) {
     hmAmount: hm?.amount,
     hmTaxPct: hm?.taxPct,
     hmTaxCode: hm?.taxCode || undefined,
-    lines: purchaseLinesBody(d.lines, (i) => stonesOf(d.lines[i])),
+    lines: linesOf(d),
   });
 }
 /** The charge and tax rate as TR_PURC_HM has them: lines that carry an HmAmt give the charge (TR_PURC_HM.cs:9985). */
@@ -126,10 +157,13 @@ function hallmarkFigures(lines: PurchaseLine[], hm: Hallmark) {
 }
 /** What Done compares to decide whether the operator changed the purchase. */
 const signature = (
-  d: Pick<Draft, 'lines' | 'taxCode' | 'taxRatePct' | 'discountAmount' | 'roundOff' | 'hallmark'>,
+  d: Pick<
+    Draft,
+    'lines' | 'tags' | 'taxCode' | 'taxRatePct' | 'discountAmount' | 'roundOff' | 'hallmark'
+  >,
 ) =>
   JSON.stringify([
-    purchaseLinesBody(d.lines, (i) => stonesOf(d.lines[i])),
+    linesOf(d),
     d.taxCode,
     n(d.taxRatePct),
     n(d.discountAmount),
@@ -141,6 +175,7 @@ function draftFromView(p: Record<string, any>, amount: number, netWt: number): D
   const lines = (p.lines ?? []).map(purchaseLineFromView) as PurchaseLine[];
   return {
     lines: lines.length ? lines : [blankPurchaseLine()],
+    tags: null,
     taxCode: String(p.taxCode ?? '').trim(),
     taxRatePct: str(p.taxRatePct) || '0',
     discountAmount: str(p.discountAmount),
@@ -515,6 +550,25 @@ function LinkedOldPurchaseModal({
   const [lines, setLines] = useState<PurchaseLine[]>(
     () => draft?.lines ?? [blankPurchaseLine(metal)],
   );
+  // PUR-293: the desktop opens the whole TR_PURC here, so an old gold line can be given a tag (TR_PURC.cs:8890-8899).
+  const [tagRows, setTagRows] = useState<PurchaseTagRow[]>(() => tagsOf(draft));
+  const [tagLine, setTagLine] = useState(0);
+  const [tagAt, setTagAt] = useState(0);
+  const [setup, setSetup] = useState<{
+    columns?: PurchaseColumnSetup;
+    tagColumns?: PurchaseColumnSetup;
+    tagStoneColumns?: PurchaseColumnSetup;
+  }>({});
+  useEffect(() => {
+    let live = true;
+    // Without the Purchase right the grids keep the installer's columns.
+    get<typeof setup>('/purchases/entry-helps')
+      .then((helps) => live && setSetup(helps))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   const [taxRatePct, setTaxRatePct] = useState(draft?.taxRatePct ?? '0');
   // B113: the tax row is picked by code as on the Purchase screen; the URD book proposes none (TR_PURC.cs:12043).
   const [taxCode, setTaxCode] = useState(draft?.taxCode ?? '');
@@ -530,7 +584,6 @@ function LinkedOldPurchaseModal({
     ? typedHallmark
     : null;
   const hm = hallmark && hallmarkFigures(lines, hallmark);
-  const [fullGrid, setFullGrid] = useState(false);
   const [msg, setMsg] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const setLine = pricing.lineSetter(setLines);
@@ -543,25 +596,37 @@ function LinkedOldPurchaseModal({
     hallmark: hm ?? undefined,
   });
   const netWt = r3(lines.filter(filled).reduce((s, l) => s + l.grid.netWt, 0));
-  /** Ctrl+D and the ×: the window is TR_PURC, which asks first (TR_PURC.cs:6398-6408). */
+  /** Ctrl+D: the window is TR_PURC, which asks first (TR_PURC.cs:6398-6408). */
   const removeLine = (row: number): boolean => {
     if (!window.confirm(REMOVE_ROW_QUESTION)) return false;
     setLines((rows) =>
       rows.length === 1 ? [blankPurchaseLine(metal)] : rows.filter((_, i) => i !== row),
     );
+    setTagRows((rows) => tagRowsAfterLineRemoved(rows, row));
     return true;
   };
+  /** Done, or Cancel while Done is disabled; Escape on it closes the window. */
+  const toDone = () =>
+    (
+      box.current?.querySelector<HTMLButtonElement>('button.primary:not([disabled])') ??
+      box.current?.querySelector<HTMLButtonElement>('[data-cancel]')
+    )?.focus();
   const onGridKey = useGridKeyboard({
     rowCount: lines.length,
     onAppendRow: () => setLines((rows) => [...rows, blankPurchaseLine(metal)]),
     onRemoveRow: removeLine,
-    // Escape leaves the grid for Done (as the sale grid's Escape leaves for Cash), or Cancel while Done is disabled;
-    // a second Escape closes.
-    onEscape: () =>
-      (
-        box.current?.querySelector<HTMLButtonElement>('button.primary:not([disabled])') ??
-        box.current?.querySelector<HTMLButtonElement>('[data-cancel]')
-      )?.focus(),
+    // Escape goes on to the tag grid, and from there to Done (TR_PURC.cs:13498-13530).
+    onEscape: () => {
+      if (hallmark) return toDone();
+      setTagRows((rows) => withOpenTagRow(rows, tagLine, pricing.defaultLType));
+      setTimeout(() =>
+        box.current
+          ?.querySelector<HTMLInputElement>(
+            '[data-testid="purchase-tag-grid"] tbody tr:last-child input[aria-label^="Tag ItCode"]',
+          )
+          ?.focus(),
+      );
+    },
   });
 
   // RTyp N works touch and fine back from the day's fine rate (TR_PURC.cs:7372-7390).
@@ -641,8 +706,12 @@ function LinkedOldPurchaseModal({
       setMsg(`Enter at least one Old ${WORD[metal]} line (item and net weight or rate)`);
       return;
     }
+    const tagsKept =
+      lines.length === (draft?.lines.length ?? 1) &&
+      tagSignature(tagRows) === tagSignature(tagsOf(draft));
     onDone({
       lines,
+      tags: hallmark ? null : tagsKept ? (draft?.tags ?? null) : tagRows,
       taxCode,
       taxRatePct,
       discountAmount,
@@ -744,22 +813,45 @@ function LinkedOldPurchaseModal({
               {ro('Hm Tax Amt', money(hmTax))}
             </div>
           )}
-          <PurchaseLineGrid
-            lines={lines}
-            setLines={setLines}
-            setLine={setLine}
-            pricing={pricing}
-            fullGrid={fullGrid}
-            setFullGrid={setFullGrid}
-            testId="linked-old-grid-mode"
-            onGridKey={onGridKey}
-            onRemoveLine={removeLine}
-            vchDate={sale.vchDate}
-            itmType={metal}
-            acCode={purchaseParty(sale).acCode}
-            book={bookCode}
-          />
-          <PurchaseLineDetails lines={lines} fullGrid={fullGrid} setLine={setLine} />
+          <div
+            onFocus={(e) => {
+              // The item line the cursor is on owns the tag rows typed next.
+              const tr = (e.target as HTMLElement).closest('tbody tr');
+              if (tr?.parentElement) setTagLine(Array.from(tr.parentElement.children).indexOf(tr));
+            }}
+          >
+            <PurchaseLineGrid
+              lines={lines}
+              setLines={setLines}
+              setLine={setLine}
+              pricing={pricing}
+              onGridKey={onGridKey}
+              vchDate={sale.vchDate}
+              itmType={metal}
+              acCode={purchaseParty(sale).acCode}
+              book={bookCode}
+              columns={setup.columns}
+              lotLocked={!!draft?.stored}
+            />
+          </div>
+          {!hallmark && (
+            <PurchaseTagGrid
+              rows={tagRows}
+              setRows={setTagRows}
+              currentLine={tagLine}
+              current={tagAt}
+              setCurrent={setTagAt}
+              lineItem={(line) => lines[line]?.itCode ?? ''}
+              defaultLType={pricing.defaultLType}
+              onImage={() =>
+                setMsg('Save the bill, then open its purchase to photograph this tag.')
+              }
+              vchDate={sale.vchDate}
+              columns={setup.tagColumns}
+              stoneColumns={setup.tagStoneColumns}
+              onEscape={toDone}
+            />
+          )}
           <p className="muted" data-testid="linked-old-totals">
             Taxable ₹{taxable.toLocaleString('en-IN')} · Tax ₹{taxPrev.toLocaleString('en-IN')} ·{' '}
             <b>Amount ₹{money(r2(totalPrev))}</b> · Net Wt {netWt.toFixed(3)} g
@@ -774,14 +866,6 @@ function LinkedOldPurchaseModal({
       )}
       {msg && <div className="msg err">{msg}</div>}
       <div className="toolbar">
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => setLines((ls) => [...ls, blankPurchaseLine(metal)])}
-          disabled={!book || 'error' in book}
-        >
-          + Add line
-        </button>
         <span className="spacer" />
         {draft && (
           <button type="button" className="danger" onClick={onRemove}>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
-import { get, getDownload, post, postCommand, put, del, ApiError } from '../../../../lib/api';
+import { get, post, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { PartyPicker } from '../../../../components/LookupPicker';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -62,6 +62,7 @@ import { VoucherHelp } from '../../../../components/VoucherHelp';
 import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { VoucherList } from '../../../../components/VoucherList';
 import { UserRequestDialog } from '../../../../components/UserRequestDialog';
+import { useNumberAfterSave } from '../../../../lib/useNumberAfterSave';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { round, type SalesOrderDesignOption } from '@datacare/core';
@@ -80,7 +81,6 @@ import { PartyBalance } from '../../../../components/PartyBalance';
 import { SalesOrderDetails } from '../../../../components/SalesOrderDetails';
 import { SalesOrderHeaderField } from '../../../../components/SalesOrderHeaderField';
 import { useOrderEscape } from '../../../../lib/salesOrderEscape';
-import { SavedOverForm } from '../../../../components/SavedOverForm';
 import { openDocument } from '../../../../lib/openDocument';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
 import { usePrintGate } from '../../../../lib/formRights';
@@ -272,8 +272,7 @@ export default function SalesOrderPage() {
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   // BtnPrint_Click after every save (TR_SALE_ORD.cs:9634-9640), over the form as on Sales and Purchase (B122).
-  const [printDoc, setPrintDoc] = useState('');
-  const [printMenu, setPrintMenu] = useState(false);
+  const [printMenu, setPrintMenu] = useState('');
   const printGate = usePrintGate('Sales/Sales Order', (text) => setMsg({ kind: 'err', text }));
   const set = (k: keyof typeof f, v: string) => {
     headerDirty.current.add(k);
@@ -534,7 +533,6 @@ export default function SalesOrderPage() {
   // The next-number hook is declared below this callback; its reset is read through a ref.
   const resetNextNumber = useRef<() => void>(() => undefined);
   const resetForm = useCallback(() => {
-    setPrintDoc('');
     documentRequest.current += 1;
     linkedRef.current.reset();
     setEditorScope(scopeQuery);
@@ -777,6 +775,7 @@ export default function SalesOrderPage() {
   const refNoRef = useRef<HTMLInputElement>(null);
   const customerWrap = useRef<HTMLDivElement>(null);
   const numberRef = useRef<HTMLInputElement>(null);
+  const backToNumber = useNumberAfterSave(numberRef, busy || !!printMenu);
   const [allKey, setAllKey] = useState(0);
   const numberKeys = useVoucherNumberKeys({
     table: 'SL_ORD_DATA',
@@ -900,7 +899,8 @@ export default function SalesOrderPage() {
         kind: 'ok',
         text: `Sales order #${result.vchNo} ${selected ? 'updated' : 'saved'} — total ₹${Number(result.total).toLocaleString('en-IN')}`,
       });
-      void printSaved(String(result.vchNo));
+      backToNumber();
+      printSaved(String(result.vchNo).padStart(5, '0'));
       await load();
     } catch (error) {
       if (scopeRef.current === scopeQuery) setMsg({ kind: 'err', text: errorText(error) });
@@ -908,17 +908,10 @@ export default function SalesOrderPage() {
       if (scopeRef.current === scopeQuery) setBusy(false);
     }
   }
-  /** Without the print right the saved note stays and nothing opens. */
-  async function printSaved(vchNo: string) {
-    setPrintDoc('');
-    if (!printGate.canPrint) return;
-    try {
-      const { blob } = await getDownload(printHref(vchNo).replace(/^\/api/, ''));
-      if (scopeRef.current === scopeQuery) setPrintDoc(await blob.text());
-    } catch {
-      setPrintDoc('');
-    }
-  }
+  /** The Print Menu over the saved note (:9640, :9794; U322); without the print right the note stays and nothing opens. */
+  const printSaved = (vchNo: string) => {
+    if (printGate.canPrint) setPrintMenu(vchNo);
+  };
 
   async function removeOrder() {
     if (
@@ -1171,7 +1164,6 @@ export default function SalesOrderPage() {
                 else designInputRefs.current.delete(row.clientKey);
               }}
               onDesign={openDesign}
-              onRemove={removeRow}
               onRemark={() => focusOrderCell('sales-order-remark')}
               onReissue={(i) => void reissueDesign(i)}
             />
@@ -1237,9 +1229,6 @@ export default function SalesOrderPage() {
                     }}
                   />
                 </div>
-                <button type="button" className="ghost" onClick={appendRow}>
-                  + Add line
-                </button>
                 {editorCurrent && rows[stripRow] && !savedRow(rows[stripRow]!) && (
                   <SalesOrderNewPicture
                     index={stripRow}
@@ -1322,7 +1311,7 @@ export default function SalesOrderPage() {
               ? () => {
                   if (upiChanged()) return;
                   printGate.canPrint
-                    ? setPrintMenu(true)
+                    ? setPrintMenu(selected.voucherNo)
                     : setMsg({ kind: 'err', text: 'You Have No Print Rights.....' });
                 }
               : undefined
@@ -1340,23 +1329,13 @@ export default function SalesOrderPage() {
       </form>
 
       {/* MS_PRINT: a sheet per ticked copy; View is the report without a caption (TR_SALE_ORD.cs:9794, :9899-9924; SOR-261). */}
-      {printMenu && selected && (
+      {printMenu && (
         <PrintMenu
           duplicate={false}
-          onPrint={(copies) => openDocument(`${printHref(selected.voucherNo)}&copies=${copies}`)}
-          onView={() => openDocument(printHref(selected.voucherNo))}
-          onExit={() => setPrintMenu(false)}
+          onPrint={(copies) => openDocument(`${printHref(printMenu)}&copies=${copies}`)}
+          onView={() => openDocument(printHref(printMenu))}
+          onExit={() => setPrintMenu('')}
         />
-      )}
-      {printDoc && (
-        <SavedOverForm testId="sales-order-saved" onClose={() => setPrintDoc('')}>
-          <iframe
-            title="Sales Order print"
-            data-testid="sales-order-saved-print"
-            srcDoc={printDoc}
-            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
-          />
-        </SavedOverForm>
       )}
       {/* BtnF1 lists the orders whose advance is still open, BtnAll every order (TR_SALE_ORD.cs:10054, :11673). */}
       {(['order', 'order-all'] as const).map((layout) => (

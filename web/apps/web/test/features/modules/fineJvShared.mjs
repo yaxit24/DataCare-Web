@@ -1,6 +1,8 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
+import { closePrintMenu } from './printMenu.mjs';
 
 export const BOOK = 'FJV';
 
@@ -86,11 +88,10 @@ export async function pickByKeyboard(page, row, code) {
 
 /** Fill the TR_CONTRA grid; `code: null` types nothing, `typed` types a code without picking it. */
 export async function fillGrid(page, rows, { metal } = {}) {
-  // The form opens with one row (TR_CONTRA.cs:1417), a loaded voucher with its own.
-  for (let i = await page.getByLabel(/^AcCode row /).count(); i < rows.length; i++)
-    await page.getByRole('button', { name: '+ Add line', exact: true }).click();
   for (const [index, row] of rows.entries()) {
     const n = index + 1;
+    // The form opens with one row (TR_CONTRA.cs:1417); DrFine of the last row gives the next (:2044-2060).
+    if (!(await label(page, `AcCode row ${n}`).count())) await newRow(page);
     // TR_CONTRA.cs:1625-1631: only row 1's Cr/Dr is the operator's; every later row is read-only and takes the other side.
     if (n === 1) await label(page, 'Cr/Dr row 1').selectOption(row.crdr);
     else assert.equal(await label(page, `Cr/Dr row ${n}`).inputValue(), row.crdr, `row ${n} side`);
@@ -113,7 +114,7 @@ export const twoRows = ({
   { crdr: 'CR', code: to, fine, desc: toDesc },
 ];
 
-export async function save(page, expectedMethod = 'POST') {
+export async function save(page, expectedMethod = 'POST', { keepMenu = false } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse((response) => {
       const pathname = new URL(response.url()).pathname;
@@ -126,13 +127,14 @@ export async function save(page, expectedMethod = 'POST') {
     }),
     page.locator('button[data-save-mnemonic]').click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 
 export async function create(page, rows = twoRows(), options = {}) {
   await openFineJv(page);
   await fillGrid(page, rows, options);
-  const response = await save(page);
+  const response = await save(page, 'POST', options);
   assert.equal(response.status(), 201, await response.text());
   const { vchNo } = await response.json();
   const formatted = String(vchNo).padStart(5, '0');
@@ -178,25 +180,7 @@ export function recentRow(page, vchNo) {
     .last();
 }
 
-/**
- * A save prints the voucher at once (TR_CONTRA.cs:2897-2903): the preview is fetched and drawn above the recent list a
- * moment later and pushes the list down, so a click aimed at the list before then hits the preview (a local run: the
- * toggle "clicked", no /vouchers/recent read followed, the row's Load timed out). Wait for it after a save.
- */
-async function savedPrintSettled(page) {
-  const saved = page.getByText(/^(Posted|Updated) — Fine JV #/).first();
-  if (!(await saved.isVisible().catch(() => false))) return;
-  await page
-    .getByTitle('Fine Jv voucher print', { exact: true })
-    .or(page.getByText('You Have No Print Rights.....', { exact: true }))
-    .or(page.getByText('print failed', { exact: true }))
-    .first()
-    .waitFor({ timeout: 10000 })
-    .catch(() => {});
-}
-
 export async function load(page, vchNo) {
-  await savedPrintSettled(page);
   await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
   await page.getByRole('button', { name: '▾ Recent vouchers', exact: true }).waitFor();
   const row = recentRow(page, vchNo);

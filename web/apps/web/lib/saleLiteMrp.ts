@@ -70,35 +70,6 @@ export function walkSaleLiteMrpRow<T extends SaleLiteMrpRow>(
   };
 }
 
-/** The row-panel field of each crossed hidden cell (core `saleLiteWalkedBlanks`), and Fine. */
-const PANEL_FIELD: Record<string, string> = {
-  style: 'style',
-  bagWt: 'bagWt',
-  ghtPct: 'ghtPct',
-  ghtWt: 'ghtWt',
-  westPct: 'westPct',
-};
-
-/**
- * The row-panel fields the Sales page shows: the Mrp cell only when the company shows it (TR_SALE.cs:8963-8979), and
- * not the hidden cells the Lite walk blanks (issue #480 D2) nor a hidden Fine.
- */
-export function saleShownLineFields<K>(
-  fields: Array<[K, string]>,
-  hidden: ReadonlySet<string>,
-  edition?: string | null,
-): Array<[K, string]> {
-  const { blanks } = saleLiteWalkedBlanks(hidden, edition);
-  const gone = new Set(
-    Object.keys(blanks)
-      .map((k) => PANEL_FIELD[k])
-      .filter(Boolean),
-  );
-  if (gone.size && hidden.has('FINE')) gone.add('fineWt');
-  if (saleMrpHidden(hidden)) gone.add('mrp');
-  return fields.filter(([key]) => !gone.has(String(key)));
-}
-
 /**
  * B157 (issue #480 D2): the hidden cells of a picked tag row the Lite Enter walk crosses, as it leaves them (core
  * `saleLiteWalkedBlanks`, TR_SALE.cs:9143-9173): Style and Bag blank, and Ght%, GhtWt, Touch and West% blanked
@@ -139,6 +110,8 @@ export interface SaleRowWalk {
   rowChange: boolean;
   /** The UPI types used before, for the UPI grid (TR_SALE.cs:6983). */
   upiTypes: readonly string[];
+  /** The company's setup has been read. */
+  read?: boolean;
 }
 
 /** The same as the answer carries it. */
@@ -158,6 +131,7 @@ export const saleRowWalk = (setup: SaleRowSetup): SaleRowWalk => ({
   edition: setup.edition ?? null,
   rowChange: setup.rowChange === true,
   upiTypes: setup.upiTypes ?? [],
+  read: setup.hiddenColumns !== undefined,
 });
 
 const FILLED_CELLS = ['tagNo', 'itCode', 'grossWt', 'netWt', 'rate', 'mrp'] as const;
@@ -205,6 +179,7 @@ export function saleRowsWithTag<T extends SaleLiteMrpRow & SaleScanRow>(
       stones: scan.stones ?? [],
       stonesFromTag: true,
       stonesEdited: false,
+      storedRow: undefined, // another tag: the row is a new one
     };
   });
   return walk.opensRow && index === rows.length - 1 ? [...next, walk.blank()] : next;
@@ -219,6 +194,7 @@ export function saleKeptMrpTotals(
     tagNo: string;
     isuNo?: string;
     ordNo?: string;
+    storedRow?: boolean;
     mrp?: string;
     discountPct?: string;
     taxPct?: string;

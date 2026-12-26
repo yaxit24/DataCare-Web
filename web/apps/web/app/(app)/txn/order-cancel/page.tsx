@@ -726,9 +726,6 @@ export default function OrderCancelPage() {
                 >
                   Pending orders (F1)
                 </button>
-                <button type="button" className="ghost" onClick={() => nextRow(rows.length - 1)}>
-                  + Add line
-                </button>
               </>
             }
             busy={busy}

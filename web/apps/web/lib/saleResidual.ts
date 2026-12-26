@@ -123,16 +123,20 @@ function residualFields(r: SaleResidual) {
     upiRows: r.upiRows.length ? upi.map((u) => ({ ...u, amount: n(u.amount) })) : undefined,
     upiAmt: r.upiRows.length ? sumRows(upi) : undefined,
     creditNotes: r.creditNotes.length
-      ? r.creditNotes.map((c) => ({ ...c.rest, crntNo: c.crntNo, amount: n(c.amount) }))
+      ? r.creditNotes
+          .filter((c) => n(c.amount) !== 0) // TR_SALE.cs:15715
+          .map((c) => ({ ...c.rest, crntNo: c.crntNo, amount: n(c.amount) }))
       : undefined,
     currentAdjustmentAmount: r.creditNotes.length ? sumRows(r.creditNotes) : undefined,
     orders: r.orders.length
-      ? r.orders.map((o) => ({
-          ...o.rest,
-          ordNo: o.ordNo,
-          ordBook: o.ordBook || undefined,
-          amount: n(o.amount),
-        }))
+      ? r.orders
+          .filter((o) => n(o.amount) !== 0) // TR_SALE.cs:15519
+          .map((o) => ({
+            ...o.rest,
+            ordNo: o.ordNo,
+            ordBook: o.ordBook || undefined,
+            amount: n(o.amount),
+          }))
       : undefined,
   };
 }
@@ -165,12 +169,16 @@ export function pendingOrderOf<T extends { ordNo: string; ordBook: string }>(
   return same.length === 1 ? same[0] : undefined;
 }
 
-/** TR_SALE.cs:6965-6993: a UpiType is known when a saved bill or another row of this one has it. */
+/**
+ * TR_SALE.cs:6965-6993: a UpiType is known when a saved bill or another row of this one has it. A blank one always is:
+ * the loop over the grid (:6975-6981) reaches the row itself, whose cell is still blank, so Enter moves on (U317).
+ */
 export const upiTypeKnown = (
   rows: readonly UpiRow[],
   index: number,
   used: readonly string[],
 ): boolean => {
+  if (!(rows[index]?.type ?? '').trim()) return true;
   const same = (type: string) =>
     type.trim().toUpperCase() === (rows[index]?.type ?? '').trim().toUpperCase();
   return used.some(same) || rows.some((r, i) => i !== index && same(r.type));
@@ -281,6 +289,14 @@ export function saleLineFromView(line: any): Record<string, unknown> {
     lessWt: str(line.lessWt),
     lbrPct: str(line.labourPct),
     othAmt: str(line.otherAmount),
+    // Counter, HuId, West%, GhtWt and Mrp come back too (TR_SALE.cs:14375-14430), shown or hidden: a cell left out here
+    // would be saved empty by the next save (C10).
+    tblCode: String(line.tblCode ?? ''),
+    huid: String(line.huid ?? ''),
+    westPct: str(line.westPct),
+    ghtWt: str(line.ghtWt),
+    mrp: str(line.mrp),
+    metal: String(line.metal ?? ''),
     bagWt: str(line.bagWt),
     tagGrossWt: str(line.tagGrossWt),
     tagNetWt: str(line.tagNetWt),
@@ -289,7 +305,7 @@ export function saleLineFromView(line: any): Record<string, unknown> {
     itemLot: String(line.itemLot ?? ''),
     remark: String(line.remark ?? ''),
     discountPct: str(line.discountPct),
-    lineDiscountAmount: str(line.discountAmount),
+    discountAmount: str(line.discountAmount),
     ghatAmount: str(line.ghatAmount),
     rateWith: String(line.rateWith ?? ''),
     rateType: String(line.rateType ?? ''),

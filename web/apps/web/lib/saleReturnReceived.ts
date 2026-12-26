@@ -127,8 +127,8 @@ export const RECEIVED_COLUMNS: readonly ReceivedColumn[] = [
   { key: 'karigarName', caption: 'KrCode', width: 54 },
 ];
 
-/** Cells the desktop keeps in hidden columns, which the web's "All columns" shows as well. */
-export const RECEIVED_HIDDEN: readonly ReceivedColumn[] = [
+/** Cells the desktop keeps in hidden columns: a line carries them and they go back with the save. */
+const RECEIVED_HIDDEN: readonly ReceivedColumn[] = [
   { key: 'rateType', caption: 'RateType', width: 48 },
   { key: 'prCode', caption: 'PrCost', width: 48 },
   { key: 'itemLot', caption: 'ItmLot', width: 60 },

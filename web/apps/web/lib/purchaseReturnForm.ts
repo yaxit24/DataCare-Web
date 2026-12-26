@@ -34,7 +34,7 @@ export interface LineFields {
   ghtWt: string;
   touch: string;
   westPct: string;
-  /** LesTch and LesWt (13, 14), behind "All columns". */
+  /** LesTch and LesWt (13, 14), without a width: kept and sent. */
   lessTouch: string;
   lossWt: string;
   fineWt: string;
@@ -133,26 +133,6 @@ export const gridColumns: ReadonlyArray<{
   { key: 'otherAmount', name: 'OthAmt', width: 62, maxLength: 12 },
   { key: 'netAmount', name: 'NetAmt', width: 84, maxLength: 12 },
   { key: 'bagWt', name: 'BagWt', width: 58, maxLength: 10 },
-];
-
-/** Stored line columns the desktop form has no visible cell for. */
-export const extendedLineFields: Array<[TextKey, string]> = [
-  ['lessTouch', 'LesTch'],
-  ['lossWt', 'LesWt'],
-  ['lotNo', 'Lot No'],
-  ['itmLot', 'Item Lot'],
-  ['ghtPct', 'Ghat %'],
-  ['convRate', 'Conv Rate'],
-  ['convPct', 'Conv %'],
-  ['otherRate', 'Other Rate'],
-  ['commissionPct', 'Comm %'],
-  ['commissionAmount', 'Comm Amt'],
-  ['fineCutPcs', 'Fine-cut Pcs'],
-  ['fineCutGrossWt', 'Fine-cut Gross'],
-  ['fineCutNetWt', 'Fine-cut Net'],
-  ['fineCutFine', 'Fine-cut Fine'],
-  ['prCode', 'PR Code'],
-  ['urdRateType', 'URD Rate Type'],
 ];
 
 /** Cells sent as numbers; the fine-cut and commission amounts keep the old wire form. */

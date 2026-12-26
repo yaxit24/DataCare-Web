@@ -1,13 +1,15 @@
 'use client';
 
 import type { Dispatch, KeyboardEvent, ReactNode, SetStateAction } from 'react';
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   purchaseAmountType,
   purchaseBill,
   purchaseDefaultLabourType,
   purchaseGridTotals,
+  round,
+  type PurchaseGridColumn,
 } from '@datacare/core';
 import { get, post } from '../lib/api';
 import { TOUCH_UPDATE_MESSAGE } from '../lib/wholesaleLinks';
@@ -21,7 +23,6 @@ import {
   type PurchaseLinePolicy,
 } from '../lib/purchaseGridLine';
 import { useRoundingPolicy } from './BusinessScope';
-import { ExtendedBodyCells, ExtendedHeaderCells, GridModeToggle } from './ExtendedGrid';
 import { LookupPicker } from './LookupPicker';
 
 export {
@@ -39,35 +40,103 @@ export {
  * TR_SALE.cs:18756-18842). A line is worked out by lib/purchaseGridLine.ts and the bill by core's `purchaseBill`, which
  * the purchase writer uses too.
  */
-/** U31: operator captions for the grid toggle, not the column count. */
-export const PURCHASE_GRID_LABELS = { full: 'All columns', compact: 'Main columns' };
-/** [field, caption, COL_MAST name]: the columns the Lite layout hides, and the web's own HuId of an untagged line. */
-export const purchaseExtendedLineFields: Array<[keyof PurchaseLine, string, string]> = [
-  ['huid', 'HuId', ''], // TR_PURC.cs:8741, tag grid column 8
-  ['tblCode', 'Counter', 'COUNTER'],
-  ['designNo', 'Design', 'DESIGN'],
-  ['lotNo', 'Lot No', 'LOTNO'],
-  ['itmLot', 'Item Lot', 'ITMLOT'],
-  ['bagWt', 'Bag Wt', 'BAGWT'],
-  ['psWt', 'Ps Wt', 'PSWT'],
-  ['lossWt', 'Loss Wt', 'LOSSWT'],
-  ['ghtPct', 'Ghat %', 'GHT%'],
-  ['ghtWt', 'Ghat Wt', 'GHTWT'],
-  ['labourPct', 'Labour %', 'LBR%'],
-  ['lessTouch', 'Less Touch', 'LESTCH%'],
-  ['convRate', 'Conv Rate', 'CONRATE'],
-  ['convPct', 'Conv %', 'CON%'],
-  ['otherRate', 'Other Rate', 'ORATE'],
-  ['otherFineWt', 'Other Fine', 'OFINE'],
-  ['mrp', 'MRP', 'MRP'],
-  ['commissionPct', 'Comm %', 'COM%'],
-  ['commissionAmount', 'Comm Amt', 'COMAMT'],
-  ['rateType', 'Rate Type', ''], // the item's RATE_TYPE, hidden on the desktop
-  ['fineCutPcs', 'Fine-cut Pcs', ''],
-  ['fineCutGrossWt', 'Fine-cut Gross', ''],
-  ['fineCutNetWt', 'Fine-cut Net', ''],
-  ['fineCutFine', 'Fine-cut Fine', ''],
+/**
+ * The Lite company's Column Setup of the item grid (COL_MAST 'PURC_AC') as the installer ships it: the columns it hides.
+ * It holds until the company's own setup is read.
+ */
+const LITE_SETUP: PurchaseColumnSetup = Object.fromEntries(
+  [
+    ...[
+      'COUNTER',
+      'DESIGN',
+      'LOTNO',
+      'ITMLOT',
+      'BAGWT',
+      'PSWT',
+      'GHT%',
+      'GHTWT',
+      'NETFINE',
+      'CONRATE',
+    ],
+    ...['CON%', 'LBR%', 'ORATE', 'OFINE', 'MRP', 'COM%', 'COMAMT'],
+  ].map((name) => [name, { caption: '', shown: false }]),
+);
+type LineCell = readonly [
+  /** COL_MAST name: a row with N hides the column, any other leaves it on the grid (TR_PURC.cs:6266-6290). */
+  name: string,
+  field: keyof PurchaseLine,
+  caption: string,
+  width: number,
+  label?: string,
 ];
+/**
+ * mSG_PR's cells in its column order, which is the Enter order (TR_PURC.cs:6065-6230): a hidden column is stepped over.
+ * WthStk, RTyp, NetFine and LType are drawn on their own. The columns the desktop never opens (LossWt, LesTch%, the item's
+ * rate type) have no cell; a stored line keeps their values.
+ */
+const CELLS_BEFORE_STOCK: readonly LineCell[] = [
+  ['COUNTER', 'tblCode', 'Counter', 44],
+  ['DESIGN', 'designNo', 'Design', 70],
+  ['LOTNO', 'lotNo', 'Lot No', 70],
+  ['ITMLOT', 'itmLot', 'Item Lot', 70],
+];
+const CELLS_TO_FINE: readonly LineCell[] = [
+  ['BAGWT', 'bagWt', 'Bag Wt', 52],
+  ['PCS', 'pcs', 'Pcs', 36],
+  ['PSWT', 'psWt', 'Ps Wt', 52],
+  ['GRWT', 'grossWt', 'Gross', 60],
+  ['OTHWT', 'lessWt', 'Oth Wt', 52],
+  ['NETWT', 'netWt', 'Net Wt', 60],
+  ['GHT%', 'ghtPct', 'Ghat %', 44],
+  ['GHTWT', 'ghtWt', 'Ghat Wt', 52],
+  ['TOUCH', 'touch', 'Touch%', 48],
+  ['WEST%', 'westPct', 'West %', 44],
+  ['FINE', 'fineWt', 'Fine', 60, 'Fine Wt'],
+];
+const CELLS_TO_RATE: readonly LineCell[] = [
+  ['CONRATE', 'convRate', 'Conv Rate', 60],
+  ['CON%', 'convPct', 'Conv %', 44],
+  ['RATE', 'rate', 'Rate', 64],
+];
+const CELLS_TO_LABOUR: readonly LineCell[] = [
+  ['ITAMT', 'metalAmount', 'It Amt', 76, 'Metal Amt'],
+  ['LBR%', 'labourPct', 'Labour %', 44],
+];
+const CELLS_TO_NET: readonly LineCell[] = [
+  ['LRATE', 'making', 'L Rate', 56],
+  ['LAMT', 'labourAmount', 'L Amt', 64],
+  ['OTHAMT', 'otherAmount', 'Oth Amt', 56],
+  ['ORATE', 'otherRate', 'Other Rate', 56],
+  ['OFINE', 'otherFineWt', 'Other Fine', 56],
+  ['MRP', 'mrp', 'MRP', 60],
+  ['TOTAMT', 'totAmt', 'Tot Amt', 76],
+  ['COM%', 'commissionPct', 'Comm %', 44],
+  ['COMAMT', 'commissionAmount', 'Comm Amt', 60],
+  ['TAXPRC', 'lineTaxPct', 'Tax %', 40, 'Line Tax %'],
+];
+/** MSG_PR_TOT's figures and their decimals (TR_PURC.cs:7501-7553). */
+const TOTALLED: Partial<Record<keyof PurchaseLine, readonly [PurchaseGridColumn, number]>> = {
+  pcs: ['pcs', 0],
+  grossWt: ['grossWt', 3],
+  lessWt: ['otherWt', 3],
+  netWt: ['netWt', 3],
+  ghtWt: ['ghtWt', 3],
+  fineWt: ['fineWt', 3],
+  metalAmount: ['itemAmount', 2],
+  labourAmount: ['labourAmount', 2],
+  otherAmount: ['otherAmount', 2],
+  otherFineWt: ['otherFine', 3],
+  totAmt: ['totalAmount', 2],
+  commissionAmount: ['commissionAmount', 2],
+};
+/** NetFine, worked out each time a cell is left and never saved (TR_PURC.cs:7131-7138). */
+export const purchaseNetFine = (g: PurchaseLine['grid']): number =>
+  round(
+    g.netWt !== 0 && g.touch !== 0
+      ? ((g.netWt + g.ghtWt) * (g.touch + g.westPct - g.lessTouch)) / 100
+      : g.netWt + g.ghtWt,
+    3,
+  );
 /** The books whose grid shows RTyp, old gold and old silver (TR_PURC.cs:6155-6169). */
 export const RATE_TYPE_BOOKS = ['037', '038', '043', '044'];
 export const RATE_TYPE_MESSAGE = 'Please Slelect Rate type = N - Net Wise Or F - Fine Wise';
@@ -215,16 +284,12 @@ export function PurchaseLineGrid({
   setLines,
   setLine,
   pricing,
-  fullGrid,
-  setFullGrid,
-  testId,
   onGridKey,
-  onRemoveLine,
   vchDate,
   itmType = '',
   acCode,
   book = '',
-  columns = {},
+  columns = LITE_SETUP,
   lotLocked = false,
   onStones,
 }: {
@@ -232,11 +297,8 @@ export function PurchaseLineGrid({
   setLines: Dispatch<SetStateAction<PurchaseLine[]>>;
   setLine: (i: number, k: keyof PurchaseLine, v: string) => void;
   pricing: Pricing;
-  fullGrid: boolean;
-  setFullGrid: Dispatch<SetStateAction<boolean>>;
-  testId: string;
+  /** The grid's keys: Enter on the last cell gives a new row, Ctrl+D removes one after its question. */
   onGridKey: (event: KeyboardEvent<HTMLElement>) => void;
-  onRemoveLine: (i: number) => void;
   /** The bill's date: the item's stock and the day's rate are read at it. */
   vchDate: string;
   /** The metal the book takes (FormItmType): blank or A for all. */
@@ -259,23 +321,14 @@ export function PurchaseLineGrid({
     itemType && itemType !== 'A'
       ? `/lookup/items?itType=${encodeURIComponent(itemType)}`
       : undefined;
-  const setup = (name: string) => (name ? columns[name] : undefined);
   /** A renamed column shows the company's caption (COL_NEW_NAME). */
   const caption = (name: string, fallback: string) => {
-    const row = setup(name);
-    return row?.caption && row.caption.trim().toUpperCase() !== name ? row.caption : fallback;
+    const own = columns[name]?.caption.trim();
+    return own && own.toUpperCase() !== name ? own : fallback;
   };
-  /** A column the company hides leaves the main view; All columns still shows it. */
-  const has = (name: string) => fullGrid || setup(name)?.shown !== false;
-  const extra = purchaseExtendedLineFields.filter(([, , name]) => fullGrid || setup(name)?.shown);
-  const extraCells = extra.map(
-    ([key, label, name]): readonly [keyof PurchaseLine, string, string] => [
-      key,
-      caption(name, label),
-      label,
-    ],
-  );
+  const has = (name: string) => columns[name]?.shown !== false;
   const totals = purchaseGridTotals(lines.map((line) => line.grid)).sum;
+  const netFine = lines.reduce((sum, line) => round(sum + purchaseNetFine(line.grid), 3), 0);
 
   /** The cursor left ItCode, or a code was picked: the item's defaults and its stock (TR_PURC.cs:6560-6700, :6757-6781). */
   async function takeItem(i: number, code: string) {
@@ -395,8 +448,48 @@ export function PurchaseLineGrid({
     }
     onGridKey(event);
   }
-  const head = (name: string, label: string, num = true) =>
-    has(name) && <th className={num ? 'num' : undefined}>{caption(name, label)}</th>;
+  const heads = (cells: readonly LineCell[]) =>
+    cells
+      .filter(([name]) => has(name))
+      .map(([name, , label]) => (
+        <th key={name} className="num">
+          {caption(name, label)}
+        </th>
+      ));
+  const cellsOf = (cells: readonly LineCell[], l: PurchaseLine, i: number) =>
+    cells
+      .filter(([name]) => has(name))
+      .map(([name, field, title, width, label = title]) => {
+        const readOnly =
+          (field === 'fineWt' && fineLocked) ||
+          (lotLocked && (field === 'lotNo' || field === 'itmLot'));
+        return (
+          <td key={name} className="num">
+            <input
+              aria-label={`${label} row ${i + 1}`}
+              data-cell={field}
+              // A read-only cell still takes the cursor, as the desktop's entry box does.
+              data-enter-stop
+              style={{ width, textAlign: 'right' }}
+              value={String(l[field] ?? '')}
+              readOnly={readOnly}
+              title={
+                field === 'fineWt' && fineLocked
+                  ? `${label} is locked by a company setting`
+                  : undefined
+              }
+              onChange={(e) => setLine(i, field, e.target.value)}
+            />
+          </td>
+        );
+      });
+  const totalsOf = (cells: readonly LineCell[]) =>
+    cells
+      .filter(([name]) => has(name))
+      .map(([name, field]) => {
+        const of = TOTALLED[field];
+        return of ? <Fragment key={name}>{sum(totals[of[0]], of[1])}</Fragment> : <td key={name} />;
+      });
   const sum = (value: number, digits: number, testid?: string) => (
     <td className="num" data-testid={testid}>
       {value ? value.toFixed(digits) : ''}
@@ -417,14 +510,6 @@ export function PurchaseLineGrid({
             {note}
           </span>
         )}
-        <span className="spacer" />
-        <GridModeToggle
-          full={fullGrid}
-          setFull={setFullGrid}
-          extendedCount={purchaseExtendedLineFields.length}
-          testId={testId}
-          labels={PURCHASE_GRID_LABELS}
-        />
       </div>
       {/* U02: MSG (TR_PURC.cs:4452, 1158x108) scrolls in its own box. */}
       <div className="desk-items">
@@ -437,221 +522,132 @@ export function PurchaseLineGrid({
         >
           <thead>
             <tr>
-              <th>{`Item / ${caption('ITNAME', 'Name')}`}</th>
-              {/* B260: WthStk follows ItName in mSG_PR (col 7, NextDm TR_PURC.cs:6104); Counter, Design, LotNo and
-                ItmLot are hidden in Lite. One letter, Y or N (:6886-6890). */}
+              <th>Item</th>
+              <th>{caption('ITNAME', 'Name')}</th>
+              {heads(CELLS_BEFORE_STOCK)}
+              {/* B260: WthStk always shows; one letter, Y or N (:6886-6890). */}
               <th>{caption('WTHSTK', 'WthStk')}</th>
-              {/* U220: the desktop row's cells in its Enter order (TR_PURC.cs:6540-6970): Pcs, GrWt, OthWt, NetWt, Touch,
-                West%, Rate, Ltype, LRate, LAmt, OthAmt; then the result cells, open as on the desktop. */}
-              {head('PCS', 'Pcs')}
-              {head('GRWT', 'Gross')}
-              {head('OTHWT', 'Oth Wt')}
-              {head('NETWT', 'Net Wt')}
-              {head('TOUCH', 'Touch%')}
-              {head('WEST%', 'West %')}
-              {head('RATE', 'Rate')}
-              {head('LTYPE', 'L Type', false)}
-              {head('LRATE', 'L Rate')}
-              {head('LAMT', 'L Amt')}
-              {head('OTHAMT', 'Oth Amt')}
+              {heads(CELLS_TO_FINE)}
+              {has('NETFINE') && <th className="num">{caption('NETFINE', 'NetFine')}</th>}
+              {heads(CELLS_TO_RATE)}
               {rateTyped && <th>RTyp</th>}
-              {head('FINE', 'Fine')}
-              {head('ITAMT', 'It Amt')}
-              {head('TOTAMT', 'Tot Amt')}
-              {head('TAXPRC', 'Tax %')}
-              <ExtendedHeaderCells full fields={extraCells} />
+              {heads(CELLS_TO_LABOUR)}
+              {has('LTYPE') && <th>{caption('LTYPE', 'L Type')}</th>}
+              {heads(CELLS_TO_NET)}
               <th className="num">{caption('NETAMT', 'Amount')}</th>
-              <th></th>
             </tr>
           </thead>
           <tbody>
-            {lines.map((l, i) => {
-              const numCell = (
-                name: string,
-                k: keyof PurchaseLine,
-                width: number,
-                label?: string,
-                readOnly = false,
-              ) =>
-                has(name) && (
-                  <td className="num">
+            {lines.map((l, i) => (
+              <tr key={i}>
+                <td>
+                  <span onBlur={() => void takeItem(i, l.itCode)}>
+                    <LookupPicker
+                      entity="items"
+                      searchPath={itemPath}
+                      required
+                      value={l.itCode}
+                      onChange={(v) => setLine(i, 'itCode', v)}
+                      onPick={(row) => void takeItem(i, String(row.code ?? ''))}
+                      style={{ width: 80 }}
+                    />
+                  </span>
+                </td>
+                <td>
+                  <span style={{ display: 'inline-flex', gap: 2 }}>
+                    {/* ItName, filled from the item and open to typing (TR_PURC.cs:6596-6599, saved as IT_DESC :12700). */}
                     <input
-                      aria-label={label ? `${label} row ${i + 1}` : undefined}
-                      data-cell={k}
-                      style={{ width, textAlign: 'right' }}
-                      value={String(l[k] ?? '')}
-                      readOnly={readOnly}
-                      title={readOnly ? `${label} is locked by a company setting` : undefined}
-                      onChange={(e) => setLine(i, k, e.target.value)}
+                      aria-label={`Item Name row ${i + 1}`}
+                      style={{ width: 110 }}
+                      value={l.itDesc}
+                      onChange={(e) => setLine(i, 'itDesc', e.target.value)}
+                    />
+                    {/* PUR-082: tags are given in the tag grid (TR_PURC.cs:8895-8898). A bill the web saved with a tag on
+                        its line keeps it, and shows it here. */}
+                    {l.tagNo && (
+                      <span className="muted" data-testid={`purchase-line-tag-${i + 1}`}>
+                        Tag {l.tagNo}
+                      </span>
+                    )}
+                  </span>
+                </td>
+                {cellsOf(CELLS_BEFORE_STOCK, l, i)}
+                <td>
+                  <input
+                    aria-label={`WthStk row ${i + 1}`}
+                    style={{ width: 28, textAlign: 'center' }}
+                    maxLength={1}
+                    value={l.withStock}
+                    onChange={(e) => setLine(i, 'withStock', e.target.value.toUpperCase())}
+                  />
+                </td>
+                {cellsOf(CELLS_TO_FINE, l, i)}
+                {has('NETFINE') && (
+                  <td className="num">
+                    {/* Worked out again when it is left, so typing in it changes nothing (TR_PURC.cs:7131-7138). */}
+                    <input
+                      aria-label={`NetFine row ${i + 1}`}
+                      data-enter-stop
+                      readOnly
+                      style={{ width: 60, textAlign: 'right' }}
+                      value={purchaseNetFine(l.grid) || ''}
                     />
                   </td>
-                );
-              return (
-                <tr key={i}>
+                )}
+                {cellsOf(CELLS_TO_RATE, l, i)}
+                {rateTyped && (
                   <td>
-                    <span style={{ display: 'inline-flex', gap: 2 }}>
-                      <span onBlur={() => void takeItem(i, l.itCode)}>
-                        <LookupPicker
-                          entity="items"
-                          searchPath={itemPath}
-                          required
-                          value={l.itCode}
-                          onChange={(v) => setLine(i, 'itCode', v)}
-                          onPick={(row) => void takeItem(i, String(row.code ?? ''))}
-                          style={{ width: 80 }}
-                        />
-                      </span>
-                      {/* ItName, filled from the item and open to typing (TR_PURC.cs:6596-6599, saved as IT_DESC :12700). */}
-                      <input
-                        aria-label={`Item Name row ${i + 1}`}
-                        style={{ width: 110 }}
-                        value={l.itDesc}
-                        onChange={(e) => setLine(i, 'itDesc', e.target.value)}
-                      />
-                      {/* PUR-082: tags are given in the tag grid (TR_PURC.cs:8895-8898). A bill the web saved with a tag on
-                        its line keeps it, and shows it here. */}
-                      {l.tagNo && (
-                        <span className="muted" data-testid={`purchase-line-tag-${i + 1}`}>
-                          Tag {l.tagNo}
-                        </span>
-                      )}
-                    </span>
-                  </td>
-                  <td>
+                    {/* RTyp: F fine wise on a new row, N net wise (TR_PURC.cs:6329, :6711-6715). */}
                     <input
-                      aria-label={`WthStk row ${i + 1}`}
+                      aria-label={`RTyp row ${i + 1}`}
+                      data-cell="urdRateType"
                       style={{ width: 28, textAlign: 'center' }}
                       maxLength={1}
-                      value={l.withStock}
-                      onChange={(e) => setLine(i, 'withStock', e.target.value.toUpperCase())}
+                      value={l.urdRateType || 'F'}
+                      onChange={(e) => setLine(i, 'urdRateType', e.target.value)}
                     />
                   </td>
-                  {numCell('PCS', 'pcs', 36)}
-                  {numCell('GRWT', 'grossWt', 60)}
-                  {numCell('OTHWT', 'lessWt', 52, 'Oth Wt')}
-                  {numCell('NETWT', 'netWt', 60)}
-                  {numCell('TOUCH', 'touch', 48)}
-                  {numCell('WEST%', 'westPct', 44, 'West %')}
-                  {numCell('RATE', 'rate', 64)}
-                  {has('LTYPE') && (
-                    <td>
-                      <input
-                        aria-label={`L Type row ${i + 1}`}
-                        style={{ width: 28, textAlign: 'center' }}
-                        maxLength={1}
-                        value={l.lType || defaultLType}
-                        onChange={(e) => setLine(i, 'lType', e.target.value)}
-                      />
-                    </td>
-                  )}
-                  {numCell('LRATE', 'making', 56, 'L Rate')}
-                  {numCell('LAMT', 'labourAmount', 64, 'L Amt')}
-                  {numCell('OTHAMT', 'otherAmount', 56, 'Oth Amt')}
-                  {rateTyped && (
-                    <td>
-                      {/* RTyp: F fine wise on a new row, N net wise (TR_PURC.cs:6329, :6711-6715). */}
-                      <input
-                        aria-label={`RTyp row ${i + 1}`}
-                        data-cell="urdRateType"
-                        style={{ width: 28, textAlign: 'center' }}
-                        maxLength={1}
-                        value={l.urdRateType || 'F'}
-                        onChange={(e) => setLine(i, 'urdRateType', e.target.value)}
-                      />
-                    </td>
-                  )}
-                  {numCell('FINE', 'fineWt', 60, 'Fine Wt', fineLocked)}
-                  {numCell('ITAMT', 'metalAmount', 76, 'Metal Amt')}
-                  {numCell('TOTAMT', 'totAmt', 76, 'Tot Amt')}
-                  {numCell('TAXPRC', 'lineTaxPct', 40, 'Line Tax %')}
-                  <ExtendedBodyCells
-                    full
-                    fields={extraCells}
-                    line={l}
-                    row={i}
-                    baseColumns={0}
-                    setValue={(row, key, value) => setLine(row, key, value)}
-                    cellProps={(_, column) => ({ 'data-cell': extraCells[column]?.[0] })}
-                    readOnlyFields={lotLocked ? (['lotNo', 'itmLot'] as const) : undefined}
-                  />
-                  <td className="num">
-                    {settingsReady ? l.grid.netAmount.toLocaleString('en-IN') : '—'}
-                  </td>
+                )}
+                {cellsOf(CELLS_TO_LABOUR, l, i)}
+                {has('LTYPE') && (
                   <td>
-                    <button type="button" className="danger" onClick={() => onRemoveLine(i)}>
-                      ×
-                    </button>
+                    <input
+                      aria-label={`L Type row ${i + 1}`}
+                      style={{ width: 28, textAlign: 'center' }}
+                      maxLength={1}
+                      value={l.lType || defaultLType}
+                      onChange={(e) => setLine(i, 'lType', e.target.value)}
+                    />
                   </td>
-                </tr>
-              );
-            })}
+                )}
+                {cellsOf(CELLS_TO_NET, l, i)}
+                <td className="num">
+                  {/* The last cell: Enter on it gives the next row (TR_PURC.cs:6725-6746). */}
+                  <span tabIndex={-1} data-enter-stop>
+                    {settingsReady ? l.grid.netAmount.toLocaleString('en-IN') : '—'}
+                  </span>
+                </td>
+              </tr>
+            ))}
           </tbody>
           {/* MSG_PR_TOT (TR_PURC.cs:7501-7553). */}
           <tfoot>
             <tr data-testid="purchase-line-totals">
               <th colSpan={2}>Total</th>
-              {has('PCS') && sum(totals.pcs, 0)}
-              {has('GRWT') && sum(totals.grossWt, 3)}
-              {has('OTHWT') && sum(totals.otherWt, 3)}
-              {has('NETWT') && sum(totals.netWt, 3)}
-              {has('TOUCH') && <td />}
-              {has('WEST%') && <td />}
-              {has('RATE') && <td />}
-              {has('LTYPE') && <td />}
-              {has('LRATE') && <td />}
-              {has('LAMT') && sum(totals.labourAmount, 2)}
-              {has('OTHAMT') && sum(totals.otherAmount, 2)}
-              {rateTyped && <td />}
-              {has('FINE') && sum(totals.fineWt, 3)}
-              {has('ITAMT') && sum(totals.itemAmount, 2)}
-              {has('TOTAMT') && sum(totals.totalAmount, 2)}
-              {has('TAXPRC') && <td />}
-              {extraCells.length > 0 && <td colSpan={extraCells.length} />}
-              {sum(totals.netAmount, 2)}
+              {totalsOf(CELLS_BEFORE_STOCK)}
               <td />
+              {totalsOf(CELLS_TO_FINE)}
+              {has('NETFINE') && sum(netFine, 3)}
+              {totalsOf(CELLS_TO_RATE)}
+              {rateTyped && <td />}
+              {totalsOf(CELLS_TO_LABOUR)}
+              {has('LTYPE') && <td />}
+              {totalsOf(CELLS_TO_NET)}
+              {sum(totals.netAmount, 2)}
             </tr>
           </tfoot>
         </table>
       </div>
-    </>
-  );
-}
-
-/** Compact mode's per-row panel of the columns the main view leaves out. */
-export function PurchaseLineDetails({
-  lines,
-  fullGrid,
-  setLine,
-  columns = {},
-  lotLocked = false,
-}: {
-  lines: PurchaseLine[];
-  fullGrid: boolean;
-  setLine: (i: number, k: keyof PurchaseLine, v: string) => void;
-  columns?: PurchaseColumnSetup;
-  lotLocked?: boolean;
-}) {
-  if (fullGrid) return null;
-  const fields = purchaseExtendedLineFields.filter(([, , name]) => !(name && columns[name]?.shown));
-  return (
-    <>
-      {lines.map((line, index) => (
-        <details key={`purc-line-extra-${index}`} style={{ marginTop: 8 }}>
-          <summary>Item row {index + 1}, more fields</summary>
-          <div className="row">
-            {fields.map(([key, label]) => (
-              <div className="field" key={String(key)}>
-                <label>{label}</label>
-                <input
-                  value={String(line[key] ?? '')}
-                  readOnly={lotLocked && (key === 'lotNo' || key === 'itmLot')}
-                  onChange={(e) => setLine(index, key, e.target.value)}
-                />
-              </div>
-            ))}
-          </div>
-        </details>
-      ))}
     </>
   );
 }

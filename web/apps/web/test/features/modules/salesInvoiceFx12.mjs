@@ -153,13 +153,9 @@ export function salesInvoiceFx12Cases(h) {
         const limit = (name) => box(page, name).evaluate((el) => el.maxLength);
         assert.deepEqual([await limit('Tag line 1'), await limit('Item line 1')], [15, 5]);
         assert.deepEqual([await limit('Pcs line 1'), await limit('Gross line 1')], [8, 10]);
-        // SAL-048/050: the button asks too, and a new bill also says to save (:11832, :11881).
+        // SAL-048: Ctrl+D asks, and a new bill also says to save (:11832, :11881).
         const seen = dialogs(page);
-        await page
-          .locator('table.grid')
-          .first()
-          .getByRole('button', { name: 'x', exact: true })
-          .click();
+        await box(page, 'Net Wt line 1').press('Control+d');
         await page.getByText('Please Save This Voucher Then Effect....', { exact: true }).waitFor();
         assert.deepEqual(seen, ['This Row Record will Removed permantley ?']);
         return {
@@ -365,10 +361,7 @@ export function salesInvoiceFx12Cases(h) {
           await page.keyboard.press('ArrowUp');
           await becomes(page, () => focused(page), 'Credit Note No line 1');
           await enter(page, 'Credit Note No line 1', 'sales-cash');
-          for (const line of [2, 1])
-            await page
-              .getByRole('button', { name: `Remove credit note line ${line}`, exact: true })
-              .click();
+          // The two credit notes without an amount are not written (TR_SALE.cs:15519); the grid has no Ctrl+D.
           const vchNo = await saved(page);
           const rows = await ctx.rows(
             `SELECT btrim("ORD_DBCD") book,btrim("ORD_NO") no,"ORD_AMT"::float amt FROM "SL_ORD_ADJ"
@@ -379,6 +372,11 @@ export function salesInvoiceFx12Cases(h) {
             rows.map((r) => [r.book, r.no, r.amt]),
             orders,
           );
+          const notes = await ctx.rows(
+            `SELECT count(*)::int n FROM "CRNT_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.equal(notes[0].n, 0);
           await remove(page, vchNo);
           return {
             observation: `SL_ORD_ADJ ${JSON.stringify(rows)}`,

@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { withWriteFault } from '../faults.mjs';
 import { addDays, businessToday } from '../fixtures/businessClock.mjs';
@@ -55,7 +56,7 @@ async function checkVoucherDates(ctx, page, dates) {
       [2, 'E2EINT'],
     ]) {
       // The form opens with one row (TR_CONTRA.cs:1417).
-      if (row === 2) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+      if (row === 2) await newRow(page);
       const input = page.getByLabel(`AcCode row ${row}`, { exact: true });
       await input.fill(code);
       await input.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();

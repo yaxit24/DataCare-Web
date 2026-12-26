@@ -2,7 +2,6 @@
 import { useState, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react';
 import type { SaleReturnGridRules } from '@datacare/core';
 import { useGridKeyboard } from './GridKeyboard';
-import { GridModeToggle } from './ExtendedGrid';
 import { LookupPicker } from './LookupPicker';
 import { focusSaleStoneCell, SaleStoneGrid } from './SaleStoneGrid';
 import {
@@ -11,7 +10,6 @@ import {
   itemChosen,
   leaveReceivedCell,
   RECEIVED_COLUMNS,
-  RECEIVED_HIDDEN,
   receivedFigure,
   receivedLength,
   type ReceivedColumn,
@@ -86,7 +84,6 @@ export function SaleReturnReceivedGrid({
   /** Esc leaves the grid for the totals (:14984-15040). */
   onEscape: () => void;
 }) {
-  const [full, setFull] = useState(false);
   const [active, setActive] = useState(0);
   const [draft, setDraft] = useState<{
     row: number;
@@ -94,10 +91,7 @@ export function SaleReturnReceivedGrid({
     text: string;
     before: ReceivedLine;
   } | null>(null);
-  const columns = [
-    ...gridColumns(RECEIVED_COLUMNS, setup),
-    ...(full ? RECEIVED_HIDDEN.map((column) => ({ ...column, title: column.caption })) : []),
-  ];
+  const columns = gridColumns(RECEIVED_COLUMNS, setup);
   const at = Math.min(active, lines.length - 1);
   const change = (row: number, next: (line: ReceivedLine) => ReceivedLine) =>
     setLines((rows) => rows.map((line, index) => (index === row ? next(line) : line)));
@@ -220,13 +214,6 @@ export function SaleReturnReceivedGrid({
     );
   return (
     <div className="desk-parts" data-testid="sale-return-received">
-      <GridModeToggle
-        full={full}
-        setFull={setFull}
-        extendedCount={RECEIVED_HIDDEN.length}
-        testId="sale-return-grid-mode"
-        skipTab
-      />
       {/* U02: MSG_PR (:2676, 1159x86) scrolls in its own box. */}
       <div className="desk-items short">
         <table
@@ -243,7 +230,6 @@ export function SaleReturnReceivedGrid({
                   {column.title}
                 </th>
               ))}
-              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -267,17 +253,6 @@ export function SaleReturnReceivedGrid({
                     {cell(line, row, column)}
                   </td>
                 ))}
-                <td>
-                  <button
-                    type="button"
-                    className="danger"
-                    aria-label={`Remove received row ${row + 1}`}
-                    // The question of Ctrl+D (:3835-3837).
-                    onClick={() => window.confirm(ROW_REMOVE_QUESTION) && remove(row)}
-                  >
-                    ×
-                  </button>
-                </td>
               </tr>
             ))}
           </tbody>
@@ -297,7 +272,6 @@ export function SaleReturnReceivedGrid({
                       : ''}
                 </td>
               ))}
-              <td></td>
             </tr>
           </tfoot>
         </table>

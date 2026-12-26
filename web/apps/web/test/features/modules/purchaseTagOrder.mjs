@@ -234,6 +234,7 @@ export function purchaseTagOrderCases(C, s) {
         try {
           await product('GL');
           await settings('N', 'N');
+          await showWeight('N'); // the installer's setup (desktopColumnSetup.ts, PURC_AC PsWt)
           const { page } = await ctx.session();
           await page.setViewportSize({ width: 1366, height: 768 });
           await openPurchase(page);

@@ -122,6 +122,7 @@ export function SalesOrderStones({
         )}
         columns={STONE_COLUMNS.filter((field) => !hidden.has(SUB_DETAIL_COLUMNS[field].label))}
         parentLabel={`item ${index + 1}`}
+        keysOnly
       />
     </div>
   );

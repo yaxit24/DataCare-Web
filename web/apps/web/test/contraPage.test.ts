@@ -84,8 +84,8 @@ describe('Contra Entry page (TR_CONTRA)', () => {
   it('has the desktop < and > voucher buttons, which press Down and Up in the Vch No box (TR_CONTRA.cs:1231-1254, :3227-3234, U214)', () => {
     expect(page).toContain('<ContraStepButtons numberBox={vchNoRef}');
     expect(element('aria-label="Voucher No"')).toContain('ref={vchNoRef}');
-    // At the left of the action bar, ahead of + Add line, as the desktop draws them at the left of PnlBotam.
-    expect(page.indexOf('<ContraStepButtons')).toBeLessThan(page.indexOf('+ Add line'));
+    // At the left of the action bar, as the desktop draws them at the left of PnlBotam.
+    expect(page).toMatch(/lead=\{\s*(?:<>\s*)?<ContraStepButtons/);
   });
 
   it('clears to the next number after every save, an edit included, Delete and Cancel (CLEAR_DATA, TR_CONTRA.cs:2349-2418, :2396-2404, :2417; U242)', () => {

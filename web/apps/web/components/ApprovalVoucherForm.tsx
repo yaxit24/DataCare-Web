@@ -124,7 +124,6 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
   const [lines, setLines] = useState<ApprovalLine[]>([blankApprovalLine()]);
   /** The hidden number, shown by a double click of the title (lblBook_DoubleClick, TR_APR_ISU.cs:7528-7531). */
   const [hidden, setHidden] = useState({ no: '', shown: false });
-  const [fullGrid, setFullGrid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   // BtnSave_Click ends with CLEAR_DATA and BtnPrint_Click (TR_APR_ISU.cs:6430-6445): the copies dialog for the saved voucher.
@@ -571,8 +570,6 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
           kind={kind}
           lines={lines}
           setLines={setLines}
-          full={fullGrid}
-          setFull={setFullGrid}
           sub={sub}
           disabled={busy}
           columnSetup={entry.columns}

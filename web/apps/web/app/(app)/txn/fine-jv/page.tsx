@@ -43,14 +43,6 @@ const other = (side: Side): Side => (side === 'DR' ? 'CR' : 'DR');
 const r3 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
 const f3 = (n: number) => r3(n).toFixed(3);
 const NO_FACTS = { lockDate: '', userDelete: false, hiddenNo: '' };
-const VISUALLY_HIDDEN: React.CSSProperties = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  overflow: 'hidden',
-  clip: 'rect(0 0 0 0)',
-  whiteSpace: 'nowrap',
-};
 
 /**
  * Fine Jv Entry (TR_CONTRA in FINE JV mode). The grid is the Contra grid with fine weights: row 1 is the main
@@ -86,7 +78,7 @@ export default function FineJvPage() {
   const [facts, setFacts] = useState(NO_FACTS);
   const deletion = useVoucherDelete(FORM, '/fine-jv', coBook);
   const [showHidden, setShowHidden] = useState(false);
-  const [printMenu, setPrintMenu] = useState(false);
+  const [printMenu, setPrintMenu] = useState(''); // the voucher the Print Menu is open for
   const settings = useCompanySettings();
   const vchNoRef = useRef<HTMLInputElement>(null); // the < and > buttons press Down and Up in it (U214)
   // Vch No: the screen's numbers (the next one, an opened voucher) and the operator's; a late next-number answer never
@@ -412,7 +404,7 @@ export default function FineJvPage() {
       numberBox.write(next);
       setFocusTick((tick) => tick + 1);
       // G101: the save clears the form and calls BtnPrint_Click (TR_CONTRA.cs:2897-2903), a new voucher and an edit alike.
-      await voucherPrint.print(savedNo);
+      await openPrintMenu(savedNo);
     } catch (e) {
       setErr(
         e instanceof ApiError
@@ -446,8 +438,8 @@ export default function FineJvPage() {
   }
 
   /** BtnPrint_Click: the print right, then MS_PRINT (TR_CONTRA.cs:2995-3005; FJV-086). */
-  async function openPrintMenu() {
-    if (await fetchCanPrint(FORM)) setPrintMenu(true);
+  async function openPrintMenu(vchNo: string) {
+    if (await fetchCanPrint(FORM)) setPrintMenu(vchNo);
     else voucherPrint.deny();
   }
 
@@ -590,9 +582,6 @@ export default function FineJvPage() {
                 <th>It Desc</th>
                 <th className="num">CrFine</th>
                 <th className="num">DrFine</th>
-                <th>
-                  <span style={VISUALLY_HIDDEN}>Remove</span>
-                </th>
               </tr>
             </thead>
             <tbody
@@ -723,18 +712,6 @@ export default function FineJvPage() {
                     <td className="num" data-cell={`dr-${i + 1}`}>
                       {derived ? derivedCell('dr') : fineCell('dr')}
                     </td>
-                    <td>
-                      {rows.length > 2 && (
-                        <button
-                          type="button"
-                          className="ghost"
-                          aria-label={`Remove row ${i + 1}`}
-                          onClick={() => blankRowAt(i)}
-                        >
-                          ×
-                        </button>
-                      )}
-                    </td>
                   </tr>
                 );
               })}
@@ -750,24 +727,16 @@ export default function FineJvPage() {
                 <td className="num" aria-label="DrFine total">
                   {f3(total('DR'))}
                 </td>
-                <td></td>
               </tr>
             </tfoot>
           </table>
           <ActionBar
-            lead={
-              <>
-                <ContraStepButtons numberBox={vchNoRef} disabled={busy} />
-                <button type="button" className="ghost" onClick={addRow}>
-                  + Add line
-                </button>
-              </>
-            }
+            lead={<ContraStepButtons numberBox={vchNoRef} disabled={busy} />}
             busy={busy}
             saving={busy}
             saveDisabled={!canSave}
             saveLabel={loadedVch ? `Update #${loadedVch}` : 'Save'}
-            onPrint={loadedVch ? () => void openPrintMenu() : undefined}
+            onPrint={loadedVch ? () => void openPrintMenu(loadedVch) : undefined}
             onCancel={resetForm}
             onDelete={loadedVch ? () => void removeVoucher() : undefined}
             onExit={() => router.push('/')}
@@ -792,9 +761,9 @@ export default function FineJvPage() {
       {printMenu && (
         <PrintMenu
           duplicate={companyFlag(settings, 'DUP_PRINT', 'N')}
-          onPrint={(copies) => void voucherPrint.print(loadedVch, copies)}
-          onView={() => void voucherPrint.print(loadedVch)}
-          onExit={() => setPrintMenu(false)}
+          onPrint={(copies) => void voucherPrint.print(printMenu, copies)}
+          onView={() => void voucherPrint.print(printMenu)}
+          onExit={() => setPrintMenu('')}
         />
       )}
       <VoucherPrintPanel title="Fine Jv voucher print" print={voucherPrint} />

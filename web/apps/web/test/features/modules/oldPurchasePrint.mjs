@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { closePrintMenu } from './printMenu.mjs';
 
 /**
  * PUR-288, TR_PURC.cs:13283-13318: each Old Gold / Old Silver purchase a save writes asks for its print, No first.
@@ -23,5 +24,6 @@ export async function answerOldPurchasePrint(
     } else await page.keyboard.press('Enter');
     await ask.filter({ hasText: key }).waitFor({ state: 'detached' });
   }
+  await closePrintMenu(page); // then the bill's own Print Menu
   return printed;
 }

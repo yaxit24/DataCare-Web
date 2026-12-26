@@ -1,3 +1,6 @@
+import { closePrintMenu, cursorInNumber, printMenu } from './printMenu.mjs';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
+import { newRow, removeRow, linkedPurchaseCell } from './gridRows.mjs';
 import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { salesOrderC6Cases } from './salesOrderC6.mjs';
@@ -171,11 +174,13 @@ const saveResponse = (page) =>
       /^\/api\/sales-orders(\/\d+)?$/.test(new URL(r.url()).pathname) &&
       ['POST', 'PUT'].includes(r.request().method()),
   );
-async function save(page, label = 'Save') {
+/** Saves; the Print Menu the save opens (:9640) is closed unless `keepMenu`. */
+async function save(page, label = 'Save', { keepMenu = false } = {}) {
   const [response] = await Promise.all([
     saveResponse(page),
     page.getByRole('button', { name: label, exact: true }).click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 /** Clicks Save and reports the response, or what the browser blocked. */
@@ -227,7 +232,7 @@ async function enterOrder(
     await party.blur(); // an Esc here closes the unchanged order (SOR-161)
   }
   for (const [i, line] of lines.entries()) {
-    if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+    if (i) await newRow(page);
     await fillLine(page, i + 1, line);
   }
   if (advance !== undefined)
@@ -270,9 +275,7 @@ async function openDetails(page) {
   if (!(await summary.locator('..').evaluate((element) => element.open))) await summary.click();
 }
 /** U02: the recent-orders list is shown on demand (a toggle under the form); open it before reading a row. */
-/** The order just saved prints over the form (:9634-9640); the operator closes it before using the list under it. */
 async function openRecentOrders(page) {
-  await page.getByTestId('sales-order-saved-close').click();
   const list = page.locator('details.panel', {
     has: page.getByRole('heading', { name: 'Recent Sales Orders' }),
   });
@@ -393,7 +396,10 @@ async function fillOldMetal(page, n, row) {
     await page.getByRole('button', { name: 'Old Gold entry', exact: true }).click();
   await page.getByLabel('Old metal item line 1', { exact: true }).waitFor();
   if (!(await page.getByLabel(label('item'), { exact: true }).count()))
-    await page.getByRole('button', { name: '+ Add old metal row', exact: true }).click();
+    await newRow(
+      page,
+      page.locator('table', { has: page.getByLabel('Old metal item line 1') }).last(),
+    );
   const item = page.getByLabel(label('item'), { exact: true });
   await item.fill(row.item);
   await item.press('Enter');
@@ -3128,23 +3134,17 @@ export const salesOrder = {
           await page.getByRole('button', { name: 'Old Gold purchase…', exact: true }).click();
           const dialog = page.getByRole('dialog', { name: 'Old Gold purchase' });
           await dialog.waitFor();
-          // Inputs of the purchase grid: Item 0, WthStk 1 (B260), Pcs 2, Gross 3, Oth Wt 4, Net Wt 5, Touch % 6, West % 7, Rate 8.
-          const cell = (column) =>
-            dialog
-              .locator('table.grid tbody tr')
-              .first()
-              .locator('input')
-              .nth(column === 0 ? 0 : column + 1); // input 1 is the item's name (TR_PURC.cs:6596-6599)
-          await cell(0).fill(ITEMS.gold.code);
-          await cell(0).press('Escape');
-          for (const [column, value] of [
-            [2, '1'],
-            [3, '2.1'],
-            [4, '0.1'],
-            [6, '90'],
-            [8, '5000'],
+          const cell = (field) => linkedPurchaseCell(dialog, field);
+          await cell('itCode').fill(ITEMS.gold.code);
+          await cell('itCode').press('Escape');
+          for (const [field, value] of [
+            ['pcs', '1'],
+            ['grossWt', '2.1'],
+            ['lessWt', '0.1'],
+            ['touch', '90'],
+            ['rate', '5000'],
           ])
-            await cell(column).fill(value);
+            await cell(field).fill(value);
           // Hm Amt 100 and Hm Tax 3% of it = 3 (TR_PURC_HM.cs:9985-10023).
           await dialog.getByLabel('Hm Amt', { exact: true }).fill('100');
           const hmTax = dialog.getByLabel('Hm Tax code', { exact: true });
@@ -3304,7 +3304,6 @@ export const salesOrder = {
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
-        await page.getByTestId('sales-order-saved-close').click();
         await loadOrder(page, vchNo);
         const deleted = await deleteLoaded(page, vchNo);
         assert.equal(deleted.status(), 200, await deleted.text());
@@ -3370,12 +3369,18 @@ export const salesOrder = {
         const typed = await read();
         assert.equal(pieces, '1', 'a new row opens with 1 piece (:5541)');
         assert.deepEqual(typed, expected);
-        const response = await save(page);
+        const response = await save(page, 'Save', { keepMenu: true });
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
-        const print = page.frameLocator('[data-testid="sales-order-saved-print"]');
+        // U322: the Print Menu for the saved order (TR_SALE_ORD.cs:9640, :9794); View opens its print.
+        await ctx.shot(page, 'sales-order-print-menu');
+        const [print] = await Promise.all([
+          page.context().waitForEvent('page'),
+          printMenu(page).getByRole('button', { name: 'View', exact: true }).click(),
+        ]);
         await print.getByText(vchNo, { exact: false }).first().waitFor();
-        await ctx.shot(page, 'sales-order-saved-print');
+        await print.close();
+        await cursorInNumber(page); // CLEAR_DATA, :8521
         const [row] = await ctx.rows(
           `SELECT "ITM_PCS"::float pcs,"ITM_RATE"::float rate,"ITM_AMT"::float metal,"LBR_AMT"::float labour,"TOT_AMT"::float total,
                   "TAX_PRC"::float tax,"NET_AMT"::float net FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
@@ -3586,8 +3591,8 @@ export const salesOrder = {
             () => document.querySelector('input[aria-label="Rate item 1"]')?.value !== '',
           );
           const dayRate = await rate.inputValue();
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
-          await page.getByRole('button', { name: 'Remove item 2', exact: true }).click();
+          await newRow(page);
+          await removeRow(page, 2, editor(page).locator('table.grid').first());
           const rowsLeft = await editor(page)
             .locator('table.grid')
             .first()
@@ -3603,7 +3608,7 @@ export const salesOrder = {
               Number(document.querySelector('input[aria-label="Old metal rate line 1"]')?.value) ===
               6123,
           );
-          await page.getByRole('button', { name: 'Remove old metal line 1', exact: true }).click();
+          await page.getByLabel('Old metal pcs line 1', { exact: true }).press('Control+d');
           await fillUpi(page, 1, {
             ac: PARTIES.bank.code,
             type: 'GPAY',
@@ -3612,8 +3617,8 @@ export const salesOrder = {
           });
           await page.getByLabel('UPI Amt line 1', { exact: true }).press('Enter');
           await page.getByLabel('UPI AcCode line 2', { exact: true }).waitFor();
-          await page.getByRole('button', { name: 'Remove UPI line 2', exact: true }).click();
-          await page.getByRole('button', { name: 'Remove UPI line 1', exact: true }).click();
+          for (const line of [2, 1])
+            await page.getByLabel(`UPI Id line ${line}`, { exact: true }).press('Control+d');
 
           const bank = page.locator('#sales-header-bankAc');
           const [accounts] = await Promise.all([
@@ -3667,6 +3672,15 @@ export const salesOrder = {
         }
       },
     ),
+    hiddenColumnCase(C, {
+      ...{ grid: 'SALE_ORDER', table: 'SL_ORD_DETL', book: BOOK, source: 'TR_SALE_ORD.cs:5451' },
+      enter: (page) => enterOrder(page),
+      open: loadOrder,
+      save,
+      again: () => 'Update',
+      rewritten: { RATE_FIX: 'Y' }, // a line with a rate, RtFix hidden (TR_SALE_ORD.cs:9235-9245)
+      texts: { DESIGN_NO: 'C10D', ITM_SIZE: '12', ITM_COLOR: 'RED' },
+    }),
     ...salesOrderOpeningCases({ C, openOrder, createOrder, loadOrder }),
     ...salesOrderC6Cases({ ...SCREEN, seedApprovalTag }),
     ...salesOrderProofCases({ ...SCREEN, createOrder, deleteLoaded, openDetails }),

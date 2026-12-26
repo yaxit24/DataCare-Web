@@ -1,3 +1,4 @@
+import { newRow, removeRow, stoneGrid } from './gridRows.mjs';
 import { tagCancelRowCases } from './tagFormRows.mjs';
 import { tagCancelC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
@@ -1717,10 +1718,10 @@ export const tagCancel = {
         }
         await page.waitForTimeout(300);
         assert.equal(await page.getByText('Record is Deleted....', { exact: true }).count(), 0);
-        const stoneRows = () => page.getByRole('button', { name: /^Remove stone row/ }).count();
+        const stoneRows = () => stoneGrid(page).locator('tbody tr').count();
         const before = await stoneRows();
         // U252, TR_TAG_CAN.cs:1991: the question comes first; No keeps the row and shows no notice.
-        await page.getByRole('button', { name: 'Remove stone row 1', exact: true }).click();
+        await removeRow(page, 1, stoneGrid(page));
         await page
           .getByText('This Row Record will Removed permantley ?', { exact: true })
           .waitFor();
@@ -1728,7 +1729,7 @@ export const tagCancel = {
         assert.equal(await page.getByText('Record is Deleted....', { exact: true }).count(), 0);
         assert.equal(await stoneRows(), before, 'No keeps the row');
         // Yes removes it and the modal notice (:2014) waits for OK.
-        await page.getByRole('button', { name: 'Remove stone row 1', exact: true }).click();
+        await removeRow(page, 1, stoneGrid(page));
         await page.getByRole('button', { name: 'Yes', exact: true }).click();
         await page.getByText('Record is Deleted....', { exact: true }).first().waitFor();
         await page.getByRole('button', { name: 'OK', exact: true }).click();
@@ -1840,7 +1841,7 @@ export const tagCancel = {
         await pickTag(page, 1, t.tag);
         await page.getByLabel('GrWt line 1', { exact: true }).press('Enter');
         await waitFocusLabel(page, 'ItCode row 1');
-        await page.getByRole('button', { name: /Add stone/ }).click();
+        await newRow(page, stoneGrid(page));
         const blank = page.getByLabel('ItCode row 2', { exact: true });
         await blank.focus();
         await blank.press('Enter');
