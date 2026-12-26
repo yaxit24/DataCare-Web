@@ -2706,6 +2706,9 @@ Where the web differs on purpose:
   its postings.
 - **Older day-book row of a wholesale voucher (DRF-009).** An older desktop build wrote row 13 as a metal row; the present
   one writes money (`Ac_Rojmel.cs:247`). The web does not rewrite such a voucher.
+- **Wh Sales Return is checked, not repaired (DRF-009).** The desktop's Account button posts these vouchers again
+  (`MS_UPDATE.cs:2624-2626`). The desktop company has no `WH RTN` book, so no voucher of it exists to compare with; the web
+  lists what differs and changes nothing until one has been seen.
 - **Remarks (DRF-016).** The desktop deletes every remark of a book and writes those of its vouchers (`Ac_Tax.cs:534-760`).
   The web writes the missing and different ones and leaves a remark that no voucher has.
 - **Support tools behind Ctrl+O (DRF-036 to DRF-041, DRF-043).** The desktop shows these one-press correction buttons to any operator who

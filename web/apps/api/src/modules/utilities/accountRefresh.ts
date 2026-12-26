@@ -175,17 +175,23 @@ export interface AccountRefreshFamily {
  *   older desktop build (SIGN '-', metal type and fine, where Ac_Rojmel.cs:247 now writes a money row); they are
  *   unverified, so a repair leaves them alone (wholesaleRefresh.ts).
  *
- * Purchase Return, Sales Return, Order Cancel and Wh Sales Return check only. Their checks and repairs are proved on
- * fixtures, but neither real year holds a voucher that could show it: no purchase return and no Wh Sales return, one
- * sales return and one order cancel, both in an older shape (D11).
+ * - Purchase Return, Sales Return and Order Cancel, as-stored check of 27 Dec 2026 on a desktop year with every kind
+ *   (Win(2), R10): 6 of 7, 10 of 16 and 6 of 6 match, none unverified, and every amount and account is equal. What
+ *   differs is an older desktop build's: the party name left blank on 6 returns' day-book row (Ac_Rojmel.cs:590 writes
+ *   it) and the leg numbers of one purchase return of 2020.
+ *
+ * Wh Sales Return checks only: the desktop company has no `WH RTN` book, so no voucher of it exists to compare (D11).
  */
 export const ACCOUNT_REFRESH_VERIFIED: ReadonlySet<string> = new Set([
   'contra',
   'fine-jv',
   'cash-bank',
   'purchase',
+  'purchase-return',
   'sales',
+  'sales-return',
   'sales-order',
+  'order-cancel',
   'party-opening',
   'wholesale',
 ]);
