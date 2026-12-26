@@ -5,6 +5,7 @@ import {
   TENANT,
   createIssue,
   createReturn,
+  ensureApprovalFixture,
   fillDate,
   fillIssue,
   label,
@@ -323,6 +324,7 @@ export const tagOpeningRowCases = ({ C, openScreen, grid, fillTag }) => [
     'read-only',
     'TR_TAG_OPBL.cs:4304-4356 (TOP-054): the stone item gives Con%, P/W and Rate, and one with rate type F its rate as the NetAmt; :4216-4249 (TOP-057): Ctrl+D asks, then "Record is Deleted...."',
     async (ctx) => {
+      await ensureApprovalFixture(ctx);
       const [was] = await ctx.rows(
         `SELECT "CON_PRC" con,"OTH_RATE" rate,"OTH_RATE_TYPE" type FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"='DIAE1' LIMIT 1`,
       );

@@ -107,6 +107,55 @@ export const accountLedger = {
         }),
     ),
     C(
+      'summary.stands-on-the-last-line',
+      'T15',
+      'read-only',
+      'RP_LEDR.cs:5039, :7255-7260, :8052-8057 (RLD-051): with CO_SET_NEW.RPT_TOT_SHOW = Y the list stands on its last line; with N on its first',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          for (const code of CODES) {
+            await seedAccount(ctx, code, `ZZ LINE ${code}`);
+            await seedLeg(ctx, code, {
+              vchNo: `Z${code}`,
+              date: `${yearOf().slice(0, 4)}-06-01`,
+              dr: 10,
+            });
+          }
+          const setting = (value) =>
+            exec(
+              ctx,
+              `UPDATE "CO_SET_NEW" SET "RPT_TOT_SHOW"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+              value,
+            );
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 420 });
+          const lastSeen = async () => {
+            await openScreen(page);
+            await button(page, 'Run').click();
+            const last = page.locator('[data-testid="ledger-summary-grid"] tbody tr').last();
+            await last.waitFor();
+            await page.waitForTimeout(500);
+            return last.evaluate((row) => {
+              const box = row.getBoundingClientRect();
+              return box.bottom <= window.innerHeight && box.top >= 0;
+            });
+          };
+          try {
+            await setting('N');
+            const plain = await lastSeen();
+            await setting('Y');
+            const standing = await lastSeen();
+            assert.deepEqual({ plain, standing }, { plain: false, standing: true });
+            return {
+              observation: 'N: the last line is below the window; Y: it is in view',
+              expected: { plain, standing },
+            };
+          } finally {
+            await setting('N');
+          }
+        }),
+    ),
+    C(
       'summary.sign-split',
       'T03',
       'read-only',

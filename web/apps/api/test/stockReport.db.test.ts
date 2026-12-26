@@ -1495,6 +1495,9 @@ const W3 = { from: D(10), to: D(14) };
         // Items that are not ticked are absent; a code of another tenant or location adds nothing.
         const both = (await get('printer', url({ items: `${a},${ITEMS.S.code}` }))).json();
         expect(both.items.map((i: any) => i.code).sort()).toEqual([ITEMS.S.code, a].sort());
+        // RST-077: a ticked item without any movement up to To is not printed (the report reads MAIN_STOCK, :5941-5946).
+        const idle = `/reports/stock-report/item-ledger?${qs({ fromDate: '2001-04-01', toDate: '2001-04-30', items: a })}`;
+        expect((await get('printer', idle)).json().items).toEqual([]);
         expect((await get('printer', url({ items: '' }))).statusCode).toBe(400);
         expect((await get('printer', url({ items: '' }))).json().message).toBe(
           'Item Selection Not Done...',
