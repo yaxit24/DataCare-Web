@@ -114,13 +114,14 @@ Packages OW1 to OW3 need the owner's answer before anything is built.
 | W10 | Reports and prints | 14 | 2 / 9 / 3 | RSL-014, 056; RST-052, 079; RCB-004; RGS-003, 013, 022; RLD-036; WHS-052, 411, 412; ROR-010; PUR-286 |
 | W11 | Contra, Fine JV, Approval and tag screens | 15 | 2 / 2 / 11 | ART-010, 005; TOP-027, 035; TPR-012, 026, 035; AIS-017; CON-020, 042, 074; FJV-023, 041; OTE-002; TCN-031 |
 | W12 | Masters and utilities | 14 | 1 / 9 / 4 | BKS-009; MAD-028; CMP-005, 019; DIM-007; DRF-042, 044, 007; MGR-007; POP-023; USR-026; YCR-005; BTR-010, 011 |
-| OW1 | Owner: extra boxes and buttons | 4 | 2 / 0 / 2 | PUR-171; SRT-147; RGS-014; POP-007 |
+| OW1 | Owner: extra boxes and buttons | 2 | 0 / 0 / 2 | RGS-014; POP-007 |
+| C7 | Decided: no UPI box on Purchase and Sales Return, as on the desktop (done) | 2 | 2 / 0 / 0 | PUR-171; SRT-147 |
 | OW2 | Owner: print and edit rights | 6 | 0 / 6 / 0 | RHU-030; RLD-066; ROR-028; RPU-011; TPR-030; RTG-044 |
 | OW3 | Owner: codes of the program accounts | 4 | 2 / 2 / 0 | DIM-017, 018; SAL-423; WHS-028 |
 
 ## Questions for the owner
 
-- **OW1:** the UPI amount on Purchase and Sales Return, the GST grids and Csv buttons that Lite hides, and the Party Opening
+- **OW1:** the GST grids and Csv buttons that Lite hides, and the Party Opening
   code that can be typed again after a load are web additions. Decision D17 covers Card and UPI on Cash and Bank vouchers only.
   Keep them?
 - **OW2:** the desktop asks no right for these prints and for the Tag Print save; the web does. Keep the right?
@@ -640,7 +641,7 @@ for D rows; the ledger row has the sources of the others.
 | PUR-082 | D | Desktop gives tags only in the tag grid (`TR_PURC.cs:8895-8898`). Web also has a tag cell on the item line, which changes the row and its Tab path. | `TR_PURC.cs:8895-8898` | `apps/web/components/PurchaseEntryForm.tsx:442` | 3 | S | W8 |
 | PUR-110 | B | Desktop deletes the stored tag at Ctrl+D (`TR_PURC.cs:9861-9908`). When the bill is then left without saving, the piece is on the bill but gone from stock. | | | | | |
 | PUR-143 | N | No difference in Lite: touch and west are hidden and empty, so the desktop's fine is the net weight too (`TR_PURC.cs:9462`). | | | | | |
-| PUR-171 | D | Desktop purchase has no UPI amount (`TR_PURC.cs:14461-14564`). Web adds one to the settlement, a stop of the Enter walk. Owner decision D17 covers Cash/Bank vouchers only. | `TR_PURC.cs:14461-14564` | `apps/web/components/TenderPanel.tsx:84` | 1 | S | OW1 |
+| PUR-171 | D | Desktop purchase has no UPI amount (`TR_PURC.cs:14461-14564`). Web adds one to the settlement, a stop of the Enter walk. Decided on 26 December 2026: copy the desktop. No box, and the server refuses the amount. | `TR_PURC.cs:14461-14564` | `apps/web/components/TenderPanel.tsx:13` | 1 | S | C7 |
 | PUR-172 | N | No difference left: cheque and card have their own account boxes with the desktop's groups (`apps/web/app/(app)/txn/purchase/page.tsx:1212-1218`), and the desktop's help too serves only these two rows (`TR_PURC.cs:14747-14760`). | | | | | |
 | PUR-177 | D | **Done (WP-W1).** No bank account stands in; the ledger, the day book and the refresh follow. Purchase Rtn, checked with it: the desktop has no refusal there and posts a card amount without its account to a blank account, so the web keeps the refusal (PRT-146). As audited: Desktop refuses: "Please Select Card Bank Account And Try Because Card Amt <> 0......" (`TR_PURC.cs:12414-12419`). Web posts the card money to the bank account of the cheque (`purchase.ts:1389`). | `TR_PURC.cs:12414-12419` | `apps/api/src/modules/purchase/purchase.ts:1389` | 1 | S | W1 |
 | PUR-183 | A | The server gives the number of a new voucher at save, because two users would otherwise hold the same number; a number typed or missing in the box has no meaning. | | | | | |
@@ -708,7 +709,7 @@ for D rows; the ledger row has the sources of the others.
 | SRT-106 | D | **Done (WP-W1).** LAmt stays until LRate changes. As audited: Desktop works the received labour amount out from the rate cells and leaves LAmt when only the weight changes (`TR_SALE_RTN.cs:4891-4918`). Web works it out at once, so the money given back differs. The Windows note C1-09 calls the desktop's way a defect, but no owner said so. | `TR_SALE_RTN.cs:4891-4918` | `apps/web/lib/salesReturnCalculation.ts:13` | 1 | S | W1 |
 | SRT-130 | D | **Done (WP-W1).** NetAmt can be typed and gives the labour back. A K rate is worked per kg, where the desktop's `:7051` divides by 1000: its typed LbrAmt stays, but LBR_RATE becomes 0 or a tiny figure. As audited: Desktop lets NetAmt of a given line be typed and works the labour back from it (`TR_SALE_RTN.cs:6982-7083`). Web shows NetAmt read-only, so a round price agreed with the customer cannot be entered. | `TR_SALE_RTN.cs:6982-7083` | `apps/web/components/SaleReturnIssuedGrid.tsx:357` | 1 | M | W1 |
 | SRT-144 | N | No difference left: the return has its own Card A/c box beside the bank box (`apps/web/components/SaleReturnTenders.tsx:136-137`). The note in the ledger is out of date. | | | | | |
-| SRT-147 | D | Desktop return has no UPI amount. Web adds one to the settlement, a stop of the Enter walk, with postings of its own (keys 60 to 63). Owner decision D17 covers Cash/Bank vouchers only. | `TR_SALE_RTN.cs:15695-15760` | `apps/web/components/TenderPanel.tsx:84` | 1 | S | OW1 |
+| SRT-147 | D | Desktop return has no UPI amount. Web adds one to the settlement, a stop of the Enter walk, with postings of its own (keys 60 to 63). Decided on 26 December 2026: copy the desktop. No box on a new return; an older one that holds an amount keeps it. | `TR_SALE_RTN.cs:15695-15760` | `apps/web/components/SaleReturnTenders.tsx:139` | 1 | S | C7 |
 | SRT-151 | N | No difference on the screen: neither form has a bill discount and both save 0 (`TR_SALE_RTN.cs:12530-12538`). Only the API refuses one. | | | | | |
 | SRT-152 | A | The PC licence (`MsSoftNoUse`, trial date) belongs to one Windows PC. The owner also decided not to port the refusals (D5, LITE-FINISH-PLAN section 3). | | | | | |
 | SRT-165 | A | The desktop cannot reach a save without a party, because its party box does not let go of a blank code. A server cannot rely on the box and checks again. | | | | | |

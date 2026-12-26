@@ -6,7 +6,9 @@ import {
   tagPhotoKey,
   tagRowsFromView,
   withLabourCode,
+  tagsBodyFor,
 } from '../components/PurchaseTagGrid';
+import { grossFromHuIds, withOrder } from '../components/PurchaseTagHuIds';
 
 describe('the Purchase tag grid (TR_PURC MSG)', () => {
   const row = { ...blankTagRow(0, 'G'), pcs: '2', grossWt: '10', lessWt: '1' };
@@ -46,5 +48,43 @@ describe('the Purchase tag grid (TR_PURC MSG)', () => {
     // No serial before the save: no photograph under a made-up key.
     expect(tagPhotoKey({ ...row, tagNo: 'T2' }).entityKey).toBe('');
     expect(tagPhotoKey(undefined).entityKey).toBe('');
+  });
+
+  const ORDER = {
+    ...{ ordNo: '00012', ordSrno: 3, ordYrcd: '2026-2027', ordDbcd: 'SO', ordAc: 'C9' },
+    ordLcCode: '02',
+  };
+
+  it('PUR-098, 207: an opened tag goes back with its order, employee and HuId weights', () => {
+    const tag = {
+      ...{ itCode: 'ORG', tagNo: 'T1', vchSrno: 7, grossWt: 10, netWt: 10, empCode: 'E07' },
+      ...{ huid2: 'HU2', huid3: '', huid4: '', huidWt: 1.25, huid2Wt: 0.5, ...ORDER },
+    };
+    const rows = tagRowsFromView([{ tags: [tag] }], 'G');
+    expect(tagsBodyFor(rows, 0)![0]).toMatchObject({
+      ...{ ...ORDER, empCode: 'E07', huid2: 'HU2', huidWt: 1.25, huid2Wt: 0.5 },
+    });
+    // Without its number the order's key does not go, so the order is open again.
+    rows[0]!.ordNo = '';
+    expect(tagsBodyFor(rows, 0)![0]).not.toHaveProperty('ordSrno');
+    // The next row is a new tag: it copies neither the order nor the weights (CommPassAdd, :9022-9090).
+    expect(rows[1]).toMatchObject({ ordNo: '', empCode: '', huid2: '', huidWt: '' });
+  });
+
+  it('PUR-111: a picked order fills item, design, size, karigar and its key (:10040-10053)', () => {
+    const picked = {
+      ...{ code: '00012', name: 'ASHA', itCode: 'ORG', srNo: 3, year: '2026-2027', book: 'SO' },
+      ...{ acCode: 'C9', lcCode: '02', design: 'D7', size: '12', krCode: 'AK' },
+    };
+    expect(withOrder(row, picked)).toMatchObject({
+      ...{ ...ORDER, itCode: 'ORG', designNo: 'D7', itmSize: '12', krCode: 'AK' },
+    });
+  });
+
+  it('PUR-144: F1 in GrWt adds the four weights, only when the first is typed (:9992-9995)', () => {
+    expect(grossFromHuIds({ ...row, huidWt: '1.25', huid2Wt: '0.5', huid4Wt: '0.125' })).toBe(
+      '1.875',
+    );
+    expect(grossFromHuIds({ ...row, huid2Wt: '0.5' })).toBeNull();
   });
 });

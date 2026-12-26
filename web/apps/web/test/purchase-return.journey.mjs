@@ -193,7 +193,9 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
     .getByTestId('purchase-return-total')
     .and(page.getByText('6200.00', { exact: true }))
     .waitFor();
-  await page.getByLabel('Tax code', { exact: true }).selectOption(TAX_CODE);
+  // The Tax cell takes the tax's typed name (TR_KR_ISU.cs:6319-6361).
+  await page.getByLabel('Tax', { exact: true }).fill('Browser GST 3%');
+  await page.getByLabel('Tax', { exact: true }).press('Enter');
   await page
     .getByTestId('purchase-return-total')
     .and(page.getByText('6386.00', { exact: true }))

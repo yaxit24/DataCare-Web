@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { get } from '../lib/api';
 import { gridColumns, type GridColumnSetup } from '../lib/gridColumnSetup';
+import { RETURN_TAG_DESIGN_PATH } from '../lib/lookupHelp';
 import { saleDuplicateTag } from '../lib/saleEntryRules';
 import { recalcReturnStone } from '../lib/saleReturnStones';
 import type { SaleStone } from '../lib/saleStones';
@@ -123,6 +124,7 @@ export function SaleReturnIssuedGrid({
   vchDate,
   scopeQuery,
   setup,
+  designFirst,
   onEscape,
 }: {
   lines: IssuedLine[];
@@ -139,6 +141,8 @@ export function SaleReturnIssuedGrid({
   /** COL_MAST 'SALES' (:5930-5945). */
   setup: readonly GridColumnSetup[];
   /** Esc goes to the received grid (:14984-15000). */
+  /** CO_SET_NEW.DESIGN_HELP. */
+  designFirst: boolean;
   onEscape: () => void;
 }) {
   const [active, setActive] = useState(0);
@@ -239,6 +243,8 @@ export function SaleReturnIssuedGrid({
           // A tag must be in stock now (the desktop's tag help lists the location's stock, :8842).
           <LookupPicker
             entity="available-tags"
+            // DESIGN_HELP 'Y' lists the design first (:8497-8504).
+            searchPath={designFirst ? RETURN_TAG_DESIGN_PATH : undefined}
             value={line.tagNo}
             onChange={(value) => set(row, { ...line, tagNo: value, vchSrno: '' })}
             onPick={(tag) => void pickTag(row, tag)}
@@ -404,7 +410,8 @@ export function SaleReturnIssuedGrid({
                     type="button"
                     className="danger"
                     aria-label={`Remove given row ${row + 1}`}
-                    onClick={() => removeRow(row)}
+                    // The question of Ctrl+D (:7981-7988).
+                    onClick={() => window.confirm(ROW_REMOVE_QUESTION) && removeRow(row)}
                   >
                     ×
                   </button>

@@ -380,6 +380,36 @@ export function itemChosen(line: ReceivedLine, item: Record<string, unknown>): R
   return { ...next, prCode, tagType, tagItem: next.itCode, tagNo: otherTag ? '' : line.tagNo };
 }
 
+/**
+ * A design picked from the item's Design Book (TR_SALE_RTN.cs:4057-4083): its number, size and karigar, and on a new
+ * voucher each of touch, wastage and labour that is not 0.
+ */
+export function designChosen(
+  line: ReceivedLine,
+  design: Record<string, unknown>,
+  fresh: boolean,
+  rules: SaleReturnGridRules,
+): ReceivedLine {
+  const picked: ReceivedLine = {
+    ...line,
+    designNo: text(design.code),
+    itmSize: text(design.size),
+    karigarName: text(design.krName),
+  };
+  if (!fresh) return picked;
+  const figures: readonly [ReceivedKey, unknown][] = [
+    ['touch', design.touch],
+    ['westPct', design.west],
+    ['labourPct', design.labourPct],
+    ['labourRate', design.labourRate],
+  ];
+  return figures.reduce(
+    (now, [key, value]) =>
+      num(value) === 0 ? now : leaveReceivedCell(now, key, num(value).toFixed(2), rules),
+    picked,
+  );
+}
+
 /** Input the writer reads from the cells below, so a stored copy of it must not ride along. */
 const OWN_INPUT = new Set<string>([
   ...ALL_COLUMNS.map(({ key }) => key),

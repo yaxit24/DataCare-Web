@@ -8,6 +8,8 @@ import { businessToday, dmy, fiscalYearStart } from '../fixtures/businessClock.m
 import { salesScreen as S } from './salesInvoice.mjs';
 import { DAY as TAG_DAY, seedApprovalTag } from './approvalHelpers.mjs';
 import { mustSet } from './settingsEffects.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
+import { salesReturnFormCases } from './salesReturnForm.mjs';
 
 /**
  * Feature: Sales → Sales Return, "New return" form (desktop TR_SALE_RTN, CurBookHelp("SALES RETURNE")). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -183,7 +185,7 @@ async function createReturn(
 }
 /** Load a saved return into the New return form (WP-27: Open Vch No + Open). */
 async function openSaved(page, vchNo) {
-  await field(page, 'Vch No').fill(vchNo);
+  await fillVoucherNo(page, vchNo, 'Vch No');
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -1678,7 +1680,8 @@ export const salesReturn = {
         const { page } = await ctx.session();
         await openReturn(page);
         await pickParty(page, PARTIES.interState.code);
-        await field(page, 'Inter-state').selectOption({ index: 1 });
+        // The party's AC_GST_TYPE decides it; the box only shows it (TR_SALE_RTN.cs:15589).
+        assert.equal(await field(page, 'Inter-state').inputValue(), 'Yes (IGST)');
         await pickTax(page, 'GST 3%');
         await fillLine(page, 0, LINE_R);
         const response = await saveReturn(page);
@@ -2617,7 +2620,10 @@ export const salesReturn = {
         await page.getByRole('button', { name: '+ Add line', exact: true }).click();
         const tagCell = cell(page, 1, 'Tag');
         await tagCell.fill(one.tag);
-        await tagCell.locator('xpath=..').getByText(one.tag, { exact: false }).first().waitFor();
+        // SRT-060: plain text, no list under it (TR_SALE_RTN.cs:4137-4361, :4449-4452).
+        assert.equal(await tagCell.getAttribute('maxlength'), '15');
+        await page.waitForTimeout(500);
+        assert.equal(await page.locator('[data-lookup-open]').count(), 0);
         await tagCell.press('Enter');
         await page.waitForFunction(
           () => document.querySelector('[aria-label="Rate row 2"]')?.value === '5888.00',
@@ -2718,7 +2724,7 @@ export const salesReturn = {
         const { page } = await ctx.session();
         const vchNo = await createReturn(ctx, page);
         await openReturn(page);
-        await field(page, 'Vch No').fill(vchNo);
+        await fillVoucherNo(page, vchNo, 'Vch No');
         await field(page, 'Vch No').press('Enter');
         await page.waitForFunction(
           () => document.querySelector('[aria-label="NetWt row 1"]')?.value === '10.000',
@@ -3088,5 +3094,15 @@ export const salesReturn = {
         }
       },
     ),
+    ...salesReturnFormCases(C, {
+      BOOK,
+      LINE_R,
+      openReturn,
+      openSaved,
+      pickParty,
+      fillLine,
+      saveReturn,
+      createReturn,
+    }),
   ],
 };

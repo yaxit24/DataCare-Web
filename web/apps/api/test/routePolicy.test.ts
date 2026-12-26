@@ -263,8 +263,11 @@ describe('route policy registry', () => {
     // WP-FX14 adds the Sales form's own helps (routes/saleHelps.ts; TR_SALE.cs:11891, :12069, :12234, :13043, :14274, :16534,
     // :16666, :20367): 958 + 8 = 966.
     // Tag Stock's Adjust and F1 in TagNo (RP_TAG.cs:9746-9857, :10669-10692): POST /reports/tag-stock/adjust: 966 + 1 = 967.
-    expect(routes).toHaveLength(967);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(967);
+    // F1 in OrdNo of a Purchase tag row (TR_PURC.cs:10016-10060; PUR-111): GET /purchases/order-issues: 967 + 1 = 968.
+    // F1 in LotNo, ItmLot, Touch, West % and LRate of a Purchase row (TR_PURC.cs:6472-6518; PUR-075, 076, 078):
+    // GET /purchases/next-lot-no and POST /purchases/touch: 968 + 2 = 970.
+    expect(routes).toHaveLength(970);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(970);
 
     const policies = routes.map((route) => ({
       ...route,
