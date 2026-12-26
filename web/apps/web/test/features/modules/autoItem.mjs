@@ -449,6 +449,9 @@ export const autoItem = {
           await box.focus();
           await page.keyboard.type('E2E AUTO S');
           await box.locator('xpath=..').getByText('AIS', { exact: true }).waitFor();
+          // Down and up: the operator chooses the first row (B273: Enter alone takes only an exact code).
+          await box.press('ArrowDown');
+          await box.press('ArrowUp');
           const help = (await box.locator('xpath=..').locator('b').allInnerTexts()).map((t) =>
             t.trim(),
           );
@@ -595,6 +598,9 @@ export const autoItem = {
           await box.focus();
           await page.keyboard.type('E2E AUTO S');
           await box.locator('xpath=..').getByText('AIS', { exact: true }).waitFor();
+          // Down and up: the operator chooses the first row (B273: Enter alone takes only an exact code).
+          await box.press('ArrowDown');
+          await box.press('ArrowUp');
           await Promise.all([
             page.waitForResponse(
               (r) => isApi(r, 'GET', API) && new URL(r.url()).searchParams.get('grCode') === 'AIS',

@@ -500,6 +500,18 @@ export const sharedLookup = {
             ]);
             assert.equal(path(moved), `/api/accounts/${containing}/opening`);
             assert.equal(await box.inputValue(), containing);
+
+            // B273: a piece of the codes is no code itself. Enter takes none of the listed rows; it opens the help.
+            const piece = PARTY.code.slice(1);
+            await box.focus();
+            await box.fill('');
+            await page.keyboard.type(piece);
+            await picker.locator('b').first().waitFor();
+            await box.press('Enter');
+            await page.getByRole('dialog').waitFor();
+            assert.equal(await box.inputValue(), piece, 'no account was taken');
+            await page.keyboard.press('Escape');
+            await page.getByRole('dialog').waitFor({ state: 'detached' });
             return {
               observation: `typing ${PARTY.code} listed ${listed.slice(0, 2).join(', ')}; Enter took ${PARTY.code}, and ArrowDown then Enter took ${containing}`,
               expected: {

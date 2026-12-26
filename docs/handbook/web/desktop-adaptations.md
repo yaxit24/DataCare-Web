@@ -2480,6 +2480,10 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   Company → Open keeps it (`MDI_FORM.cs:7473`). The web has a login per company: a user of the sign-in company stays a user
   in every company opened from it, also where the same name is an administrator; to work there as one, sign in to that
   company. The sign-in login must still be active (`web/apps/api/src/modules/rbac/authorization.ts`).
+- **User Create is for administrators.** The desktop opens it for every login whose `USER_SET` row has the view right
+  (`MDI_FORM.cs:6965-6980`), and a new user gets every right (`MS_USER.cs:2002-2037`), so any staff login could make itself
+  an administrator there. On a web address that can be reached from outside the shop the routes are administrator-only; a
+  User login gets the desktop's "You Have No Rights....." (practical test P1-05, 26 December 2026).
 - **Master saves name their own columns.** `POST`/`PUT /masters/:name` accept the master's keys, required columns and form
   fields by their exact names and answer 400 `unknown-columns` to any other key. A CSV import leaves out the read-only
   columns an export carries and says so.
