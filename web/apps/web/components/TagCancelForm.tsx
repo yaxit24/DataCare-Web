@@ -63,7 +63,7 @@ import { useRouter } from 'next/navigation';
 import { EntityImagePanel } from './EntityImagePanel';
 import { useGridKeyboard } from './GridKeyboard';
 import { HelpDialog } from './HelpDialog';
-import { lookupHelp } from '../lib/lookupHelp';
+import { APPROVAL_TAG_DESIGN_PATH, lookupHelp } from '../lib/lookupHelp';
 import { VoucherDayTime } from './VoucherDayTime';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import { SaleReturnPrintMenu } from './SaleReturnPrintMenu';
@@ -144,6 +144,10 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const companyValues = useCompanySettings();
+  // DESIGN_HELP = Y lists by design, the design first (TR_TAG_CAN.cs:3875-3879).
+  const tagHelpPath = companyFlag(companyValues, 'DESIGN_HELP', 'N')
+    ? APPROVAL_TAG_DESIGN_PATH
+    : undefined;
   const settings = useMemo(() => tagCancelSettings(companyValues), [companyValues]);
   const [coBook, setCoBook] = useState('');
   const [listing, setListing] = useState<VoucherListing | null>(null);
@@ -396,7 +400,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   /** The stocked-tag help (MS_HELP over every tag in stock, :3877-3905), opened by an unknown typed tag. */
   async function openTagHelp(index: number, typed: string) {
     try {
-      const rows = (await get<LookupRow[]>('/lookup/available-tags?q=&help=Y')) ?? [];
+      const all = (await get<LookupRow[]>('/lookup/available-tags?q=&help=Y')) ?? [];
+      const { rows } = lookupHelp('available-tags', tagHelpPath, all);
       // Another number was typed while the rows were on their way: a help for the old one would take its keys.
       if (latest.current[index]?.tagNo.trim() !== typed) return;
       setTagHelp({ index, rows });
@@ -1352,7 +1357,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         <HelpDialog
           label="TagNo help"
           testId={id('tag-help')}
-          columns={lookupHelp('available-tags', undefined, tagHelp.rows).columns}
+          columns={lookupHelp('available-tags', tagHelpPath, tagHelp.rows).columns}
           rows={tagHelp.rows}
           rowKey={(row) => `${String(row.code)}/${String(row.VCH_SRNO ?? '')}`}
           onPick={(row) => {

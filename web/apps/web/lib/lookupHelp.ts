@@ -38,6 +38,8 @@ const PARTY: Spec = {
  * to 140, and PanNoL 110 after the six hidden columns. The server leaves out account group 15 outside the Standard edition.
  */
 export const SALE_PARTY_PATH = '/lookup/accounts?form=sale';
+/** Approval Isu and Rtn: the party help without account group 15 (TR_APR_ISU.cs:7376-7387). */
+export const APPROVAL_PARTY_PATH = '/lookup/accounts?form=approval';
 /**
  * The Sales item row's item and tag boxes: the book's own item type only ('A' = all, FormItmType), and no BULK_SALE 'N' item
  * on a row without a tag (TR_SALE.cs:12234-12249, :12659-12663).
@@ -361,6 +363,7 @@ const BY_PATH: Record<string, Spec> = {
   },
   // TR_APR_ISU.cs:4953-4963: the same columns and ColWidths as the Sales tag help.
   [APPROVAL_TAG_PATH]: BY_ENTITY['available-tags']!,
+  [APPROVAL_PARTY_PATH]: PARTY,
   [APPROVAL_TAG_DESIGN_PATH]: TAGS_BY_DESIGN,
   [RETURN_TAG_DESIGN_PATH]: TAGS_BY_DESIGN,
   // TR_TAG_OPBL.cs:8101-8118: the tag grid's item cell opens ItemNameL 300, ItCodeL 100, GroupL 250 (the rest hidden,

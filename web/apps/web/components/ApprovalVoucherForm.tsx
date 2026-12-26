@@ -41,7 +41,7 @@ import {
 } from '../lib/approvalGridColumns';
 import { DELETE_QUESTION } from '../lib/cashBankEntry';
 import { useVoucherDelete } from '../lib/cashBankDelete';
-import { APPROVAL_TAG_DESIGN_PATH } from '../lib/lookupHelp';
+import { APPROVAL_PARTY_PATH, APPROVAL_TAG_DESIGN_PATH } from '../lib/lookupHelp';
 import { useScreenEscape, type ScreenKeyEvent } from '../lib/screenEscape';
 import { useApprovalEntry } from '../lib/useApprovalEntry';
 import { renumberNotice } from '../lib/voucherRenumber';
@@ -531,6 +531,7 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
                 {/* tAcCode_KeyDown (TR_APR_ISU.cs:7355-7451): a code AC_MAST does not have, blank included, opens the party help (B141). */}
                 <LookupPicker
                   entity="accounts"
+                  searchPath={APPROVAL_PARTY_PATH}
                   newAccountGroup="" // TR_APR_ISU.cs:7402-7412: no group from Approval Isu and Rtn
                   value={partyAc}
                   onChange={setPartyAc}
