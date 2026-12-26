@@ -8,6 +8,7 @@ import { fillVoucherNo } from './voucherBox.mjs';
 import { blankGstTypeCase, cancelNumberCase } from './returnFormProofs.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
 import { purchaseReturnFormCases } from './purchaseReturnForm.mjs';
+import { purchaseReturnProofCases } from './purchaseReturnProofs.mjs';
 import { purchaseReturnNewYearCases } from './purchaseReturnNewYear.mjs';
 import { fillReturnLine, returnCell, returnGrid } from './returnGrid.mjs';
 
@@ -372,6 +373,8 @@ export const purchaseReturn = {
     'web/apps/api/src/modules/purchase/purchaseReturnHelps.ts',
     'web/apps/web/test/features/modules/returnGrid.mjs',
     'web/apps/web/test/features/modules/purchaseReturnForm.mjs',
+    'web/apps/web/test/features/modules/purchaseReturnProofs.mjs',
+    'web/apps/web/test/features/modules/proofShared.mjs',
     'web/apps/web/test/features/modules/purchaseReturnNewYear.mjs',
     'web/apps/api/src/modules/purchase/purchaseBookRules.ts',
     'web/apps/api/src/modules/shared/carriedStock.ts',
@@ -2009,6 +2012,7 @@ export const purchaseReturn = {
       },
     ),
     ...purchaseReturnFormCases(C, () => purchaseReturnSetup),
+    ...purchaseReturnProofCases(C, () => purchaseReturnSetup),
     ...purchaseReturnNewYearCases(C, { openReturn, pickSupplier, fillLine, save }),
   ],
 };

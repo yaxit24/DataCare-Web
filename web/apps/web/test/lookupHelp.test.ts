@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BANK_HELP_PATH,
   CARD_HELP_PATH,
+  ORDER_UPI_PATH,
   lookupHelp,
   LOOKUP_HELP_QUERY,
   RETURN_TAG_DESIGN_PATH,
@@ -198,6 +199,23 @@ describe('the Cheque and Card account help', () => {
         ['code', 'AcCodeL', 100],
         ['group', 'GrNameL', 250],
       ]);
+  });
+  it('the counter help: Counter 400, Code 100 (SRT-062, TR_SALE_RTN.cs:4186-4190)', () => {
+    expect(cols(lookupHelp('counters', undefined, []))).toEqual([
+      ['name', 'CounterL', 400],
+      ['code', 'CodeL', 100],
+    ]);
+  });
+  it('the Sales Order UPI help has the party columns (SOR-090, TR_SALE_ORD.cs:3846-3854)', () => {
+    expect(cols(lookupHelp('accounts', ORDER_UPI_PATH, []))).toEqual([
+      ['name', 'AcNameL', 270],
+      ['code', 'AcCodeL', 80],
+      ['group', 'GroupL', 170],
+      ['area', 'AreaL', 180],
+      ['address', 'AddressL', 220],
+      ['AC_CITY', 'CityL', 160],
+      ['AC_MOBILE', 'MobileL', 110],
+    ]);
   });
 });
 

@@ -127,6 +127,8 @@ export function SalesOrderItemGrid({
                     inputMode="decimal"
                     onFocus={() => onFocusCell(i)}
                     onBlur={(event) => onLeave(i, field, event.relatedTarget)}
+                    // :5673-5735: 8 characters in Pcs, 10 in the other number cells.
+                    maxLength={field === 'pcs' ? 8 : 10}
                     value={String(r[field] ?? '')}
                     onChange={(e) => onCell(i, field, e.target.value)}
                     style={{ width, textAlign: 'right' }}
@@ -174,6 +176,7 @@ export function SalesOrderItemGrid({
                       entity="items"
                       ariaLabel={`Item code ${i + 1}`}
                       value={r.itCode}
+                      maxLength={5}
                       onChange={(v) => onCell(i, 'itCode', v)}
                       onPick={(item) => onItemPick(i, item)}
                       readOnly={tagged}
@@ -194,6 +197,7 @@ export function SalesOrderItemGrid({
                         }
                       }}
                       value={r.designNo}
+                      maxLength={20}
                       onChange={(e) => onCell(i, 'designNo', e.target.value)}
                       style={{ width: 70 }}
                     />

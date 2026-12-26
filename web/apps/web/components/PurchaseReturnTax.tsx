@@ -3,7 +3,8 @@ import { useRef, useState } from 'react';
 import { HelpDialog } from './HelpDialog';
 import type { TaxCodeRow } from './PurchaseVoucherHelps';
 
-const FREE = 'TAX FREE';
+/** TAX FREE (:6366-6373). */
+const FREE = '00';
 /** The help's columns: TaxNameL 250, TaxPrcR 100 (TR_KR_ISU.cs:6326-6332). */
 const COLUMNS = [
   { key: 'name', name: 'TaxNameL', width: 250 },
@@ -44,7 +45,7 @@ export function PurchaseReturnTax({
     setTimeout(next);
   };
   const free = () => {
-    const none = rows.find((r) => r.name.trim().toUpperCase() === FREE);
+    const none = rows.find((r) => r.code.trim() === FREE);
     setTyped(null);
     onChange(none?.code ?? '', '0');
   };
@@ -76,7 +77,7 @@ export function PurchaseReturnTax({
           if (!text) {
             if (taxBook) onChange('', '0');
             else free();
-            next();
+            setTimeout(next); // after the render, or the blur would blank it again
             return;
           }
           const hit = named(text);

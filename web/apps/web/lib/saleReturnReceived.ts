@@ -141,6 +141,21 @@ export const RECEIVED_HIDDEN: readonly ReceivedColumn[] = [
   { key: 'hallmarkId3Wt', caption: 'HmId3Wt', places: 3, width: 58 },
   { key: 'hallmarkId4Wt', caption: 'HmId4Wt', places: 3, width: 58 },
 ];
+/** TEXT_PR's MaxLength of the text cells (:4427-4511): 8 in Pcs and 10 in the other figures. */
+const TEXT_LENGTH: Partial<Record<ReceivedKey, number>> = {
+  itCode: 5,
+  tagNo: 15,
+  remark: 50,
+  tblCode: 3,
+  designNo: 20,
+  itmSize: 20,
+  huid: 10,
+  labourCode: 1,
+  prCode: 4,
+  karigarName: 5,
+};
+export const receivedLength = (column: ReceivedColumn): number | undefined =>
+  column.places === undefined ? TEXT_LENGTH[column.key] : column.key === 'pcs' ? 8 : 10;
 const ALL_COLUMNS = [...RECEIVED_COLUMNS, ...RECEIVED_HIDDEN];
 const PLACES = new Map(ALL_COLUMNS.map((column) => [column.key, column.places]));
 

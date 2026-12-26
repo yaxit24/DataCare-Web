@@ -13,6 +13,7 @@ import {
   RECEIVED_COLUMNS,
   RECEIVED_HIDDEN,
   receivedFigure,
+  receivedLength,
   type ReceivedColumn,
   type ReceivedKey,
   type ReceivedLine,
@@ -144,7 +145,7 @@ export function SaleReturnReceivedGrid({
         style={{ width: column.width, textAlign: right ? 'right' : 'left' }}
         value={editing ? draft.text : line[key]}
         inputMode={right ? 'decimal' : undefined}
-        maxLength={key === 'labourCode' ? 1 : key === 'tagNo' ? 15 : undefined}
+        maxLength={receivedLength(column)}
         // B214: a blank Tag makes a new tag at save (NewTagNo, :4596-4722); N keeps it loose.
         placeholder={key === 'tagNo' ? 'new tag' : undefined}
         // NetAmt is worked out whatever is typed in it (:4993, :5074).
@@ -175,6 +176,7 @@ export function SaleReturnReceivedGrid({
             onChange={(value) => change(row, (now) => ({ ...now, itCode: value }))}
             onPick={(item) => change(row, (now) => itemChosen(now, item))}
             resolveTypedCode
+            maxLength={receivedLength(column)}
             style={{ width: column.width }}
           />
         );
@@ -183,8 +185,10 @@ export function SaleReturnReceivedGrid({
           // The counter master and its help (:4181-4200).
           <LookupPicker
             entity="counters"
+            required
             ariaLabel={`Counter row ${row + 1}`}
             value={line.tblCode}
+            maxLength={receivedLength(column)}
             onChange={(value) => change(row, (now) => ({ ...now, tblCode: value }))}
             style={{ width: column.width }}
           />
@@ -200,6 +204,7 @@ export function SaleReturnReceivedGrid({
             onChange={(value) => change(row, (now) => ({ ...now, designNo: value }))}
             onPick={(design) => change(row, (now) => designChosen(now, design, fresh, rules))}
             freeText
+            maxLength={receivedLength(column)}
             placeholder="F1"
             style={{ width: column.width }}
           />

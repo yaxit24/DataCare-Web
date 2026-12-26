@@ -135,6 +135,40 @@ export const lookupFocus = {
         return { observation: JSON.stringify(seen), expected: { typed: '9' } };
       },
     ),
+    C(
+      'keyboard.enter-in-a-list-goes-on',
+      'T04',
+      'read-only',
+      'The desktop goes to the next box on Enter ({TAB}); the browser would submit the form from a list, which saved a half-typed voucher',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.goto('/txn/sale-return');
+        const list = page.getByRole('combobox', { name: 'Configured book', exact: true }).nth(1);
+        await list.waitFor();
+        // The form puts the cursor in Vch No when it has opened, with the next number in it.
+        const active = () =>
+          page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+        const number = page.locator('#sale-return-vch-no');
+        for (let i = 0; i < 50; i += 1) {
+          if ((await active()) === 'Vch No' && (await number.inputValue())) break;
+          await page.waitForTimeout(100);
+        }
+        assert.equal(await active(), 'Vch No');
+        const sent = [];
+        page.on('request', (r) => {
+          if (r.method() === 'POST') sent.push(new URL(r.url()).pathname);
+        });
+        await list.focus();
+        assert.equal(await active(), 'Configured book');
+        await page.keyboard.press('Enter');
+        const at = await active();
+        await page.waitForTimeout(300);
+        assert.equal(at, 'Orig Bill No');
+        assert.deepEqual(sent, [], 'nothing is saved');
+        assert.equal(await page.getByText('Please Insert', { exact: false }).count(), 0);
+        return { observation: `Enter went to ${at}, no save`, expected: { at: 'Orig Bill No' } };
+      },
+    ),
     ...boxCases({ C, withParty, PARTY }),
     ...screenCases({ C }),
     ...[

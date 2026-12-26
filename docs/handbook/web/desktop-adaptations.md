@@ -901,6 +901,10 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Esc on the Purchase form (PUR-272)** closes it only while the item lines, the tags and the money paid are as they were.
   The desktop compares the tag totals only (`TR_PURC.cs:13533-13535`), so there Esc drops a typed item row without a word;
   the web keeps the form open instead, as on Sales (SAL-658) and Sales Return (SRT-075). No figure depends on it.
+- **Esc on the Sales Order (SOR-161)** closes it only while the item lines and the money are as they were. The desktop compares
+  the totals of the item grid only (`OldValTot`, `NewValTot`, `TR_SALE_ORD.cs:9742-9768`), so there Esc drops a typed advance,
+  cheque, card, UPI row, old metal row or an item code without weights, without a word; the web keeps the form open instead
+  (`salesOrderEscape.ts`). No figure depends on it.
 
 ## Cash/Bank follow-up from the Win(2) desktop comparison: typed text, book balance, Time and Day, keys (WP-V1F round 2)
 
@@ -2890,3 +2894,13 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
   puts both figures in the bill.
 - **Double click on Description (SAL-660).** It makes Save usable again after a save attempt (`TR_SALE.cs:21265-21270`). The web
   Save is off only while a save runs and comes back by itself, so there is nothing to unlock.
+
+## Purchase Return and Sales Order functions that work differently on the web
+
+- **Time of a purchase return (PRT-004).** The desktop writes the time the form was cleared (`TR_KR_ISU.cs:4463`, `:5056`). The
+  web shows that time, and the server writes its own at the save, so returns that several operators enter together stand in
+  the order they were saved.
+- **Message for the party after a purchase return (PRT-203).** The desktop prepares the text and sends nothing from this form
+  (`TR_KR_ISU.cs:5170-5178`). The web leaves it out.
+- **Picture rows of an order print (SOR-206).** The desktop copies the pictures to the scratch table IMAGE_DATA for its report
+  viewer (`TR_SALE_ORD.cs:9316-9368`). The web reads the pictures when it prints and writes no copy.

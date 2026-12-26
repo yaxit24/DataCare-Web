@@ -1,6 +1,7 @@
 'use client';
 import { LookupPicker } from './LookupPicker';
 import { DesktopDateInput } from './DesktopDateInput';
+import { focusNext } from './focus';
 
 const ACCOUNTS: Record<string, string> = { bankAc: 'bank', cardAc: 'card' };
 const DATES = new Set(['deliveryDate', 'functionDate']);
@@ -29,17 +30,32 @@ export function SalesOrderHeaderField({
   coYear: string;
   onChange: (value: string) => void;
 }) {
-  if (DATES.has(field))
+  if (DATES.has(field)) {
+    const next = () => focusNext(document.getElementById(id)!);
     return (
-      <DesktopDateInput
-        id={id}
-        label={label}
-        bare
-        coYear={coYear}
-        value={value}
-        onChange={onChange}
-      />
+      // A good date and a blank one go to the next box (SendKeys {TAB}, :11406, :11951).
+      <span
+        style={{ display: 'contents' }}
+        onKeyDownCapture={(event) => {
+          if (event.key !== 'Enter' || event.ctrlKey || event.metaKey || event.altKey) return;
+          if (!(event.target instanceof HTMLInputElement) || /\d/.test(event.target.value)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          next();
+        }}
+      >
+        <DesktopDateInput
+          id={id}
+          label={label}
+          bare
+          coYear={coYear}
+          value={value}
+          onChange={onChange}
+          onAdvance={next}
+        />
+      </span>
     );
+  }
   if (field === 'empCode')
     return (
       <LookupPicker

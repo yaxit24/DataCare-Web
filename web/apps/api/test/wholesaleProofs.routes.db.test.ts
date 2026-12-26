@@ -495,6 +495,21 @@ const DAY = `${startYear}-06-15`;
       name: 'Bank Two',
       group: banks.name,
     });
+    // SOR-090, TR_SALE_ORD.cs:3828-3845: the Sales Order's UPI help is these groups with 21 and without 03, in the party
+    // help's columns; the typed code of any other account is still found.
+    const upi = await list('/lookup/accounts?form=order-upi&help=Y');
+    expect(
+      upi
+        .map((row) => String(row.code))
+        .filter((code) => /^710|^WHCUST$/.test(code))
+        .sort(),
+    ).toEqual(['7101', '7102', '7104', '7105']);
+    expect(Object.keys(upi[0]!)).toEqual(
+      expect.arrayContaining(['name', 'code', 'group', 'area', 'address', 'AC_CITY', 'AC_MOBILE']),
+    );
+    expect((await list('/lookup/accounts?form=order-upi&q=7103')).map((row) => row.code)).toContain(
+      '7103',
+    );
   });
 
   it('WHS-001: edit, delete and print follow the rights of the signed-in user', async () => {
