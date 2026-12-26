@@ -901,6 +901,10 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Esc on the Purchase form (PUR-272)** closes it only while the item lines, the tags and the money paid are as they were.
   The desktop compares the tag totals only (`TR_PURC.cs:13533-13535`), so there Esc drops a typed item row without a word;
   the web keeps the form open instead, as on Sales (SAL-658) and Sales Return (SRT-075). No figure depends on it.
+- **Esc on the Sales Order (SOR-161)** closes it only while the item lines and the money are as they were. The desktop compares
+  the totals of the item grid only (`OldValTot`, `NewValTot`, `TR_SALE_ORD.cs:9742-9768`), so there Esc drops a typed advance,
+  cheque, card, UPI row, old metal row or an item code without weights, without a word; the web keeps the form open instead
+  (`salesOrderEscape.ts`). No figure depends on it.
 
 ## Cash/Bank follow-up from the Win(2) desktop comparison: typed text, book balance, Time and Day, keys (WP-V1F round 2)
 

@@ -958,8 +958,18 @@ export default function SalesOrderPage() {
     `/api/sales/order-confirmation?${scopeQuery}&vchNo=${encodeURIComponent(voucherNo)}&format=html`;
 
   const screen = useOrderEscape(
-    gridTotals.gross + gridTotals.net + gridTotals.labour + gridTotals.other + gridTotals.gridTotal,
-    selected ? `${selected.voucherNo}/${selected.version}` : '',
+    {
+      totals: [
+        ...[gridTotals.gross, gridTotals.net, gridTotals.labour, gridTotals.other],
+        gridTotals.gridTotal,
+      ],
+      money: [
+        ...[f.advanceAmount, header.chequeAmount, header.cardAmount, upiAmount],
+        ...[metals.goldAmount, metals.silverAmount, header.schemeAmount, otherAdvance],
+      ],
+      ...{ upi: upiRows, oldMetal: oldMetalRows, rows },
+    },
+    selected?.original,
     () => (fromReport.current ? router.back() : router.push('/')),
   );
 

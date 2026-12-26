@@ -396,7 +396,7 @@ export function salesOrderProofCases(h) {
       'proof.escape-and-blank-number',
       'T05',
       'refusal',
-      'SOR-161: TR_SALE_ORD.cs:9742-9768 Esc in the grid goes to the totals, in the totals to the employee, and elsewhere closes the form while its totals are those it opened with; SOR-175, :9045-9049 a save without a number says Please Insert VchNo and try',
+      'SOR-161: TR_SALE_ORD.cs:9742-9768 Esc in the grid goes to the totals, in the totals to the employee, and elsewhere closes the form while nothing changed; the web counts the item codes and the money too; SOR-175, :9045-9049 a save without a number says Please Insert VchNo and try',
       async (ctx) => {
         const page = await open(ctx);
         const count = async () =>
@@ -423,11 +423,26 @@ export function salesOrderProofCases(h) {
         assert.equal(path(), '/txn/sales-order', 'a changed order stays');
         await button(page, 'Cancel').click();
         await becomes(page, () => value(page, 'Item code 1'), '');
+        // Money or an item code alone keeps the order open too (the desktop drops both).
+        for (const [cell, text, what] of [
+          ['Upi / Cash Amt', '500', 'an advance'],
+          ['Item code 1', ITEMS.gold.code, 'an item code'],
+        ]) {
+          await box(page, cell).fill(text);
+          await box(page, cell).blur();
+          await box(page, 'Customer Name').focus();
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(500);
+          assert.equal(path(), '/txn/sales-order', `${what} alone stays`);
+          assert.equal(await value(page, cell), text);
+          await button(page, 'Cancel').click();
+          await becomes(page, () => value(page, cell), '', 'Cancel empties it');
+        }
         await box(page, 'Customer Name').focus();
         await page.keyboard.press('Escape');
         await becomes(page, async () => path() !== '/txn/sales-order', true, 'the form closed');
         const left = path();
-        const vchNo = await h.createOrder(ctx, page, {});
+        const vchNo = await h.createOrder(ctx, page, { advance: 500 });
         await h.openOrder(page);
         await h.loadOrder(page, vchNo);
         await page.locator('#sales-header-vchDesc').focus();
@@ -439,7 +454,7 @@ export function salesOrderProofCases(h) {
           'an opened order not changed closes too',
         );
         return {
-          observation: `the save without a number was refused; Esc went to Tax, Employee, stayed with the item and closed to ${left} without it`,
+          observation: `the save without a number was refused; Esc went to Tax, Employee, stayed with the item, with an advance and with an item code alone, and closed to ${left} without them`,
           expected: { message: 'Please Insert VchNo and try', walk: ['Tax', 'Employee', left] },
           database: { orders: before },
         };
