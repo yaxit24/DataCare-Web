@@ -127,6 +127,36 @@ describe('Exel Import file reader', () => {
     }
   });
 
+  it('refuses an .xls whose table or chain is longer than the file', () => {
+    const small = unpack(SMALL_XLS);
+    const damaged = (change: (file: Buffer) => void) => {
+      const file = Buffer.from(small);
+      change(file);
+      return file;
+    };
+    const table = (small.readUInt32LE(76) + 1) * 512;
+    const directory = small.readUInt32LE(48);
+    const cases: Array<[string, Uint8Array]> = [
+      // All 109 entries of the header name the one sector of the table.
+      [
+        'a table larger than the file',
+        damaged((f) => {
+          for (let i = 1; i < 109; i++) f.writeUInt32LE(f.readUInt32LE(76), 76 + i * 4);
+        }),
+      ],
+      ['a table outside the file', damaged((f) => f.writeUInt32LE(0x00ffffff, 80))],
+      [
+        'a chain that goes round',
+        damaged((f) => f.writeUInt32LE(directory, table + directory * 4)),
+      ],
+      ['a chain that leaves the file', damaged((f) => f.writeUInt32LE(100, table + directory * 4))],
+      ['a table chain that goes round', damaged((f) => f.writeUInt32LE(0, 68))],
+    ];
+    expect(small.length / 512).toBeLessThan(100);
+    for (const [what, bytes] of cases)
+      expect(() => readExcelTable(bytes), what).toThrow('is not an Excel file');
+  });
+
   it('refuses a sheet that unpacks to more than the limit', () => {
     const bomb = deflateRawSync(Buffer.alloc(80 * 1024 * 1024, 0x20));
     expect(() =>

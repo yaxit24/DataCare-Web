@@ -657,6 +657,9 @@ Ok....". What differs:
 - **One transaction.** The desktop writes row by row and leaves a half list when it stops. The web writes all or nothing.
 - **Codes.** The desktop counts the next code by hand and makes the second one a digit too long (`MS_ACCT.cs:8628-8976`,
   `MS_ADD_MAST.cs:4628-4660`). The web gives every row the code the form itself would give.
+- **The first address.** The Address import's loop starts at 1 although the driver has already taken the header row away
+  (`MS_ADD_MAST.cs:4647`), so the desktop loses the first address of every sheet without a word. The web imports it. A line
+  with neither a name nor a mobile is passed over.
 - **Product numbers.** A number that a product has already is passed over; the desktop stops there with a key error
   (`MS_ITEM.cs:3862-3909`).
 - **The end.** The desktop closes the program (`Application.Exit`); the web signs out, as after Data Import.

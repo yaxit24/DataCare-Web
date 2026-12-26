@@ -151,7 +151,7 @@ for D rows; the ledger row has the sources of the others.
 | MAD-002 | B | Desktop's next code is 110002 for every address after the first (`MS_ADD_MAST.cs:3519-3525`, the location digit is put before the whole code), so each new address overwrites the last one. | | | | | |
 | MAD-018 | A | Two users at once: the desktop writes the whole record again, so the later save erases the other user's change. The version check is needed in a multi-user web app. | | | | | |
 | MAD-022 | B | Desktop's Delete also removes the opening balance of that code (`MS_ADD_MAST.cs:4534-4535`): a balance disappears from the books. | | | | | |
-| MAD-028 | D | **Done (C3).** desktop-adaptations.md "Exel Import of the Address, Party and Item masters": the codes and the one transaction. As audited: Desktop shows Exel Import on a double click of the button panel and reads names and mobiles from a sheet (`MS_ADD_MAST.cs:4628-4666`). Web has no such button. A file can be uploaded in a browser, and D7 is about the Data Import menu only. | `MS_ADD_MAST.cs:4663-4666` | `apps/web/app/(app)/masters/addresses/page.tsx:621` | 2 | M | W12 |
+| MAD-028 | D | **Done (C3).** WEB-CHANGE for one part: the first address, which the desktop loses, is imported. desktop-adaptations.md "Exel Import of the Address, Party and Item masters": the codes and the one transaction. As audited: Desktop shows Exel Import on a double click of the button panel and reads names and mobiles from a sheet (`MS_ADD_MAST.cs:4628-4666`). Web has no such button. A file can be uploaded in a browser, and D7 is about the Data Import menu only. | `MS_ADD_MAST.cs:4663-4666` | `apps/web/app/(app)/masters/addresses/page.tsx:621` | 2 | M | W12 |
 
 ### approval-isu
 

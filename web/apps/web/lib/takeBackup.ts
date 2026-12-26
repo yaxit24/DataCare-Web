@@ -2,7 +2,7 @@
  * The desktop's DC_Main.TakeBkp (DC_Main.cs:323): BtnExit_Click of the main window asks once whether to take a backup
  * now (MDI_FORM.cs:10861-10885). Yes sets the flag and opens Data Backup; from then on the main Exit asks nothing, and
  * Data Backup's own Exit ends the program (UT_BKP.cs:1126-1135). The web's way out of the program is Logout. The flag
- * lives as long as the sign-in in this tab, over a reload such as the company switch makes.
+ * lives as long as the sign-in in this tab, over a reload such as the company switch makes; the next login clears it.
  */
 const KEY = 'datacare.takeBackup';
 export const TAKE_BACKUP_QUESTION = 'Do your Want to Take Backup Now';

@@ -104,7 +104,7 @@ const NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
     if (owner) await owner.$disconnect();
   });
 
-  it('adds an address for every row but the first under the header', async () => {
+  it('adds an address for every row, the first under the header included, and passes over an empty line (MAD-028)', async () => {
     await exec(`DELETE FROM "ADD_MAST" WHERE tenant_id=$1`);
     await exec(
       `INSERT INTO "ADD_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME") VALUES ($1,'01','01','010007','OLD')`,
@@ -112,15 +112,16 @@ const NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
     const data = await sheet(
       ['Name', 'Mobile'],
       [
-        ['not read', '1'],
+        ['first', '1'],
         ["d'souza", '98765432109'],
+        ['', ''],
         ['old', ''],
       ],
     );
     const diff = await writtenBy(owner, tenantId, async () => {
       const response = await send(admin, 'address', { data });
       expect(response.statusCode, response.body).toBe(200);
-      expect(response.json()).toEqual({ added: 2 });
+      expect(response.json()).toEqual({ added: 3 });
     });
     const row = (code: string, name: string, mobile: string): Row =>
       desktopRow('ADD_MAST', {
@@ -133,7 +134,11 @@ const NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
       });
     expectWriteSet(diff, tenantId, {
       added: {
-        ADD_MAST: [row('010008', "D'SOUZA", '9876543210'), row('010009', 'OLD', '')],
+        ADD_MAST: [
+          row('010008', 'FIRST', '1'),
+          row('010009', "D'SOUZA", '9876543210'),
+          row('010010', 'OLD', ''),
+        ],
         audit_log: [audit('address')],
       },
     });
@@ -286,13 +291,7 @@ const NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   });
 
   it('imports once when the same command comes twice', async () => {
-    const data = await sheet(
-      ['Name', 'Mobile'],
-      [
-        ['x', ''],
-        ['TWICE SENT', '5'],
-      ],
-    );
+    const data = await sheet(['Name', 'Mobile'], [['TWICE SENT', '5']]);
     const diff = await writtenBy(owner, tenantId, async () => {
       for (const replayed of [undefined, 'true']) {
         const response = await send(admin, 'address', { data }, 'excel-import-once');

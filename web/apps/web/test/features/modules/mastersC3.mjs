@@ -89,7 +89,7 @@ export const addressC3Cases = (C) => [
     'create.excel-import',
     'T07',
     'mutation',
-    'MS_ADD_MAST.cs:4663-4666 a double click on the bottom panel shows Exel Import; :4628-4660 names and mobiles from the second row under the header on (MAD-028)',
+    'MS_ADD_MAST.cs:4663-4666 a double click on the bottom panel shows Exel Import; :4628-4660 names and mobiles; the first row under the header is imported too, where the desktop loses it (:4647, MAD-028)',
     async (ctx) => {
       const clean = () =>
         exec(ctx, `DELETE FROM "ADD_MAST" WHERE tenant_id=$1 AND "AC_NAME" LIKE 'E2EXL %'`);
@@ -108,7 +108,7 @@ export const addressC3Cases = (C) => [
           },
           rows: [
             ['Name', 'Mobile'],
-            ['E2EXL not read', '1'],
+            ['E2EXL first', '1'],
             ['E2EXL one', '98765432109'],
             ['e2exl two', ''],
           ],
@@ -120,14 +120,15 @@ export const addressC3Cases = (C) => [
         assert.deepEqual(
           rows.map((r) => [r.name, r.mobile, r.gr]),
           [
+            ['E2EXL FIRST', '1', 'ALL'],
             ['E2EXL ONE', '9876543210', 'ALL'],
             ['E2EXL TWO', '', 'ALL'],
           ],
         );
         assert.equal(Number(rows[1].code), Number(rows[0].code) + 1);
         return {
-          observation: 'button shown by the double click; two addresses imported, signed out',
-          expected: { added: 2 },
+          observation: 'button shown by the double click; three addresses imported, signed out',
+          expected: { added: 3 },
           database: rows,
           downstream: body,
         };
@@ -495,6 +496,23 @@ export const backupC3Cases = (C) => [
       await run(true);
       const question = 'Do your Want to Take Backup Now';
       assert.deepEqual(seen, [question, question], 'asked once each time');
+      // A session that ends by itself leaves the mark of the Yes in the tab; the next login clears it.
+      const { page } = await ctx.session(as(USERS.admin.user, 'backup-exit-timeout'));
+      await page.goto('/dashboard');
+      await page.locator('nav.sidebar a').first().waitFor();
+      await page.waitForLoadState('networkidle');
+      await button(page, 'Logout').click();
+      await page.waitForURL('**/backup');
+      const mark = () => page.evaluate(() => window.sessionStorage.getItem('datacare.takeBackup'));
+      assert.equal(await mark(), 'Y');
+      await page.context().clearCookies();
+      await page.goto('/login');
+      await label(page, 'Company Code').fill('01');
+      await label(page, 'User').fill(USERS.admin.user);
+      await label(page, 'Password').fill(process.env.FEATURE_E2E_PASSWORD);
+      await button(page, 'Sign In').click();
+      await page.waitForURL('**/select');
+      assert.equal(await mark(), null, 'the next login starts without it');
       return {
         observation: seen.join(' / '),
         expected: 'No: login; Yes: Data Backup, Exit: login',

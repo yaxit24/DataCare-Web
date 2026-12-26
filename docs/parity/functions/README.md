@@ -102,7 +102,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 
 | Menu | SAME | WEB-CHANGE | DIFFERENT | MISSING | ASK-WIN | NOT-PROVEN | Rows |
 |---|---|---|---|---|---|---|---|
-| [Address](address.md) | 24 | 3 | 0 | 0 | 1 | 0 | 28 |
+| [Address](address.md) | 23 | 4 | 0 | 0 | 1 | 0 | 28 |
 | [Approval Isu](approval-isu.md) | 78 | 9 | 0 | 1 | 0 | 6 | 94 |
 | [Approval Rpt](approval-rpt.md) | 27 | 1 | 0 | 0 | 0 | 0 | 28 |
 | [Approval Rtn](approval-rtn.md) | 37 | 5 | 0 | 0 | 0 | 2 | 44 |
@@ -151,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 388 | 25 | 4 | 0 | 0 | 0 | 417 |
 | [Year Create](year-create.md) | 15 | 9 | 0 | 0 | 0 | 3 | 27 |
-| **Total** | 3757 | 413 | 35 | 6 | 8 | 105 | 4324 |
+| **Total** | 3756 | 414 | 35 | 6 | 8 | 105 | 4324 |
 
 <!-- totals:end -->

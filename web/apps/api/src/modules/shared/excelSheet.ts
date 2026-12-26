@@ -314,22 +314,30 @@ function oleStream(file: Buffer, wanted: string[]): Buffer | null {
   const miniSize = 1 << file.readUInt16LE(32);
   if (![512, 4096].includes(sectorSize) || miniSize !== 64) fail(NOT_EXCEL);
   const sector = (n: number) => file.subarray((n + 1) * sectorSize, (n + 2) * sectorSize);
-  const limit = Math.ceil(file.length / sectorSize) + 1;
+  // Every sector is in the file once: neither the table nor a chain is longer than the file itself.
+  const sectors = Math.ceil(file.length / sectorSize) - 1;
   // The sectors of the allocation table: 109 in the header, more in a chain of their own.
   const tables: number[] = [];
   for (let i = 0; i < 109; i++) tables.push(file.readUInt32LE(76 + i * 4));
   let more = file.readUInt32LE(68);
   for (let i = 0; more < LAST_SECTOR; i++) {
-    if (i > limit) fail(NOT_EXCEL);
+    if (i >= sectors || more >= sectors) fail(NOT_EXCEL);
     const block = sector(more);
     for (let k = 0; k < sectorSize / 4 - 1; k++) tables.push(block.readUInt32LE(k * 4));
     more = block.readUInt32LE(sectorSize - 4);
   }
-  const next = Buffer.concat(tables.filter((n) => n < LAST_SECTOR).map(sector));
-  const chain = (start: number, table: Buffer, read: (n: number) => Buffer): Buffer => {
+  const used = tables.filter((n) => n < LAST_SECTOR);
+  if (used.length > sectors || used.some((n) => n >= sectors)) fail(NOT_EXCEL);
+  const next = Buffer.concat(used.map(sector));
+  const chain = (
+    start: number,
+    table: Buffer,
+    read: (n: number) => Buffer,
+    blocks = sectors,
+  ): Buffer => {
     const parts: Buffer[] = [];
     for (let n = start; n < LAST_SECTOR; n = table.readUInt32LE(n * 4)) {
-      if (parts.length > file.length / 64) fail(NOT_EXCEL);
+      if (parts.length >= blocks || n >= blocks) fail(NOT_EXCEL);
       parts.push(read(n));
     }
     return Buffer.concat(parts);
@@ -352,8 +360,11 @@ function oleStream(file: Buffer, wanted: string[]): Buffer | null {
   const root = entries.find((e) => e.type === 5) ?? fail(NOT_EXCEL);
   const mini = chain(root.start, next, sector);
   const miniTable = chain(file.readUInt32LE(60), next, sector);
-  return chain(entry.start, miniTable, (n) =>
-    mini.subarray(n * miniSize, (n + 1) * miniSize),
+  return chain(
+    entry.start,
+    miniTable,
+    (n) => mini.subarray(n * miniSize, (n + 1) * miniSize),
+    Math.ceil(mini.length / miniSize),
   ).subarray(0, entry.size);
 }
 

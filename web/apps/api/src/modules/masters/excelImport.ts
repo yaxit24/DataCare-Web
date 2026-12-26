@@ -35,13 +35,18 @@ function sheetRows(bytes: Uint8Array, columns: number, needed: string): string[]
   return rows;
 }
 
-/** Name and mobile. The loop starts at 1, so the first row under the header is not read (:4644). */
+/**
+ * Name and mobile. The desktop's loop starts at 1 although the driver has taken the header away, so the first address of
+ * every sheet is lost without a word (:4647); here it is imported too. A row with neither name nor mobile is passed over.
+ */
 export async function importAddresses(
   prisma: any,
   scope: AddressScope,
   bytes: Uint8Array,
 ): Promise<{ added: number }> {
-  const rows = sheetRows(bytes, 2, 'two columns: the name and the mobile number').slice(1);
+  const rows = sheetRows(bytes, 2, 'two columns: the name and the mobile number').filter(
+    ([name, mobile]) => name?.trim() || mobile?.trim(),
+  );
   return withTxBudget(prisma, scope.tenantId, 'heavy', async (tx: any) => {
     await addressLockTx(tx, scope);
     const first = await nextAddressCodeTx(tx, scope);
