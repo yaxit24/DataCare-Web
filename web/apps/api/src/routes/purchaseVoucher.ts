@@ -1,3 +1,4 @@
+import { openOrderIssues } from '../modules/purchase/purchaseTagOrders.js';
 import { deleteStrayPurchase } from '../modules/purchase/strayLink.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
@@ -149,6 +150,12 @@ export function registerPurchaseVoucherRoutes(
       return run(reply, 200, () => purchaseItemInfo(prisma, scopeOf(req), q));
     },
   );
+  // PUR-111: F1 in OrdNo of a tag row lists the order lines a karigar still has (TR_PURC.cs:10016-10060).
+  app.get('/purchases/order-issues', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = req.query as { q?: string };
+    return run(reply, 200, () => openOrderIssues(prisma, scopeOf(req), String(q.q ?? '')));
+  });
   // G200: the TagNo NewTagNo fills when Enter leaves a tag-grid row's ItCode (TR_PURC.cs:9302, :11177-11302); `taken` is
   // the grid's other rows as JSON [{itCode,tagNo,tagSrno}], whose serials push the number past them (:11280-11295).
   app.get('/purchases/next-tag-no', auth as any, async (req, reply) => {

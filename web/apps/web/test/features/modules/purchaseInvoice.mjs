@@ -14,6 +14,7 @@ import { fillVoucherNo } from './voucherBox.mjs';
 import { OWN_COMPANY_RIGHTS, ownCompanyRights } from './companyRights.mjs';
 import { purchaseLeftoverCases } from './purchaseUiLeftovers.mjs';
 import { purchaseDesktopEntryCases } from './purchaseDesktopEntry.mjs';
+import { purchaseTagOrderCases } from './purchaseTagOrder.mjs';
 
 /**
  * Feature: Purchase → Purchase Invoice (desktop TR_PURC, CurBookHelp("PURCHASE")).
@@ -3449,5 +3450,6 @@ export const purchaseInvoice = {
     ),
     ...purchaseLeftoverCases(C, purchaseInvoiceSetup),
     ...purchaseDesktopEntryCases(C, purchaseInvoiceSetup),
+    ...purchaseTagOrderCases(C, purchaseInvoiceSetup),
   ],
 };

@@ -949,6 +949,38 @@ const TAGGED = {
     expect(await flags()).toEqual({ order: ['N', 'N'], approval: ['N', 'Y'] });
   });
 
+  it('PUR-111: F1 in OrdNo lists the open issues of book 051 with what a pick fills, and no longer once the tag is made (TR_PURC.cs:10018)', async () => {
+    await seedOrder();
+    await exec(
+      `UPDATE "APR_DETL" SET "ISU_AC_NAME"='ASHA',"DESIGN_NO"='D7',"ITM_SIZE"='12',"ITM_REMARK"='RING',"ISU_AC_CODE"='CUST9' WHERE tenant_id=$1`,
+      tenantId,
+    );
+    const list = async () => (await call('GET', '/purchases/order-issues')).json();
+    expect(await list()).toEqual([
+      {
+        ...{
+          code: '00012',
+          name: 'ASHA',
+          design: 'D7',
+          itemName: 'WPT1G ORNAMENT',
+          remark: 'RING',
+        },
+        ...{
+          size: '12',
+          srNo: 3,
+          year: YEAR,
+          book: 'SO',
+          acCode: 'CUST9',
+          karigar: '',
+          krCode: '',
+        },
+        ...{ itCode: 'ORG', lcCode: '01' },
+      },
+    ]);
+    await create('/purchases', purchase('PR', [ordered]));
+    expect(await list()).toEqual([]);
+  });
+
   it('PUR-098: HuId 2 to 4 and the four weights are kept (TR_PURC.cs:13021-13027, :12231-12237)', async () => {
     const marks = { huid2: 'HU2', huid3: 'HU3', huid4: 'HU4' };
     const weights = { huidWt: 1.25, huid2Wt: 0.5, huid3Wt: 0.25, huid4Wt: 0.125 };

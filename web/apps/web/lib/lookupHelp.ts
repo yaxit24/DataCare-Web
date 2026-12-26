@@ -292,6 +292,23 @@ const SETTLEMENT_ACCOUNT: Spec = {
 
 /** The screens' own help sources, by the path the box asks (each answers every row for `help=Y`). */
 const BY_PATH: Record<string, Spec> = {
+  // TR_PURC.cs:10018-10034: F1 in OrdNo of a tag row (the columns without a width are hidden).
+  '/purchases/order-issues': {
+    title: 'Order',
+    columns: [
+      ['name', 'CustNameL', 250],
+      ['code', 'VchNoL', 80],
+      ['design', 'DesignL', 100],
+      ['itemName', 'ItNameL', 180],
+      ['remark', 'OrderDesc', 200],
+      ['size', 'SizeL', 80],
+      ['srNo', 'SrNoM', 60],
+      ['year', 'YearL', 100],
+      ['book', 'BookL', 70],
+      ['karigar', 'KrgrL', 125],
+      ['lcCode', 'OrdLcM', 60],
+    ],
+  },
   // TR_APR_ISU.cs:4953-4963: the same columns and ColWidths as the Sales tag help.
   [APPROVAL_TAG_PATH]: BY_ENTITY['available-tags']!,
   [APPROVAL_TAG_DESIGN_PATH]: {
