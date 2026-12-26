@@ -2842,3 +2842,12 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
   bill total on tax row 1 only (`Ac_Tax.cs:122` against `:124`, `:126`). One bill then has two totals, and the GSTR 2 grid,
   which groups by the total (`RP_GST.cs:2642`), has two lines for it. The July 2025 build and real data hold the bill's total on
   both rows, and so does the web (`purchasePosting.ts`).
+
+## Whole working days on both apps (practical test P3)
+
+- **A sale on a date without a Daily Rate (B282).** The desktop takes the rate of the bill date, else the rates its session
+  still holds: today's from login (`MS_OPNCOMP.cs:1373-1392`), those of a date typed in the main window
+  (`MDI_FORM.cs:14126-14133`) or the last Daily Rate saved (`MS_RATE.cs:2001-2006`). The web takes the bill date's, else
+  today's (`saleItemPick.ts`). It does not price a bill with what happens to be left over from other work in the session.
+- **Sales Return, a returned row that is removed (U320).** The desktop says "Please Save This Voucher Then Effect...." and
+  corrects the totals only once the cursor has gone through a remaining row. The web corrects them at once.
