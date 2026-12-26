@@ -293,6 +293,25 @@ type Line = { crdr: 'DR' | 'CR'; acCode: string; fine: number; itDesc?: string }
     expect(await countWriteRows()).toEqual(before);
   });
 
+  it('FJV-051: a fine without an account counts in the totals and is refused, never dropped (TR_CONTRA.cs:1505-1517, :2692, :2765)', async () => {
+    const before = await countWriteRows();
+    const notSame = 'You Cant Save This Voucher Becouse Cr Value and Dr Value is not same....';
+    const unnamed = (crdr: 'DR' | 'CR', fine: number) => ({ crdr, acCode: '', fine });
+    // Equal without the third row, unequal with it.
+    const extra = await post(body({ lines: [...twoRows(), unnamed('CR', 0.5)] }));
+    expect(extra.statusCode, extra.body).toBe(400);
+    expect(extra.json().message).toBe(notSame);
+    // Equal only with it: the desktop saves 2 against 1.5 here.
+    const [from, to] = twoRows(2);
+    const missing = await post(body({ lines: [from, { ...to, fine: 1.5 }, unnamed('CR', 0.5)] }));
+    expect(missing.statusCode, missing.body).toBe(400);
+    expect(missing.json().message).toBe('Account code is required on row 3');
+    expect(await countWriteRows()).toEqual(before);
+    // A blank row at the foot is still nothing.
+    const vchNo = await create({ lines: [...twoRows(), unnamed('CR', 0)] });
+    expect(await source(vchNo)).toHaveLength(2);
+  });
+
   it('FJV-054: an opened voucher saved with both totals 0 is removed (TR_CONTRA.cs:2739-2740), and one that cannot be read stays', async () => {
     const vchNo = await create();
     const opened = await adminRequest('GET', `/fine-jv/${vchNo}?coBook=${BOOK}`);

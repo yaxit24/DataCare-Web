@@ -24,6 +24,7 @@ export function PrintButtons({
       <button
         type="button"
         className="ghost"
+        data-mnemonic={menu ? 'print' : undefined} // &Print (TR_CASH.cs:1393)
         onClick={() =>
           menu ? void print.openMenu(book, vch) : openDocument(print.voucherHref(book, vch))
         }
