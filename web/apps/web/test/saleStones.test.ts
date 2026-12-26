@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  karigarNetAfterGross,
   recalcSaleStone,
   saleStoneItem,
   saleStonesForSave,
@@ -139,5 +140,24 @@ describe('Sales entry rules', () => {
     expect(estimateBankLocked(true, 'M')).toBe(true);
     expect(estimateBankLocked(true, 'T')).toBe(false);
     expect(estimateBankLocked(false, 'M')).toBe(false);
+  });
+});
+
+describe('KrNwt after a changed GrWt (TR_SALE.cs:10334)', () => {
+  const row = { grossWt: '10', karigarNetWt: '9.500', tagNo: '', stones: [{ KR_CON_WT: 0.5 }] };
+  const gross = (before: Parameters<typeof karigarNetAfterGross>[0], value: string) =>
+    karigarNetAfterGross({ ...before, grossWt: value }, before, 'grossWt').karigarNetWt;
+  it('is GrWt less the karigar weight of the stones', () => {
+    expect(gross(row, '12.25')).toBe('11.750');
+    expect(gross({ ...row, stones: [] }, '12.25')).toBe('12.250');
+  });
+  it('keeps what a tag without stone rows was below its gross', () => {
+    expect(gross({ ...row, tagNo: 'T1', stones: [] }, '11')).toBe('10.500');
+  });
+  it('leaves a blank KrNwt to the save, and other cells do not touch it', () => {
+    expect(gross({ ...row, karigarNetWt: '' }, '11')).toBe('');
+    expect(karigarNetAfterGross({ ...row, grossWt: '11' }, row, 'netWt').karigarNetWt).toBe(
+      '9.500',
+    );
   });
 });

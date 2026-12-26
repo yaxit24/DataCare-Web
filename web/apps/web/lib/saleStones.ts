@@ -121,6 +121,20 @@ export function saleStoneTotals(stones: readonly SaleStone[], grossWt: string): 
   return out;
 }
 
+/**
+ * TR_SALE.cs:10334: a changed GrWt works KrNwt out again as GrWt less KrOthWt: the karigar weight of the row's stones, or,
+ * for a tag without stone rows, what the tag's own KrNwt was below its gross. A blank KrNwt is worked out at Save.
+ */
+export function karigarNetAfterGross<
+  L extends { grossWt: string; karigarNetWt: string; tagNo?: string; stones?: SaleStone[] },
+>(next: L, before: L, field: string): L {
+  if (field !== 'grossWt' || !before.karigarNetWt.trim()) return next;
+  let less = 0;
+  if (before.stones?.length) for (const s of before.stones) less += val(s.KR_CON_WT);
+  else if (before.tagNo?.trim()) less = val(before.grossWt) - val(before.karigarNetWt);
+  return { ...next, karigarNetWt: fmt(val(next.grossWt) - fmt(less, 3), 3).toFixed(3) };
+}
+
 /** A row the save writes: Pcs + Weight + NetAmt <> 0 (TR_SALE.cs:15561). */
 export const saleStoneKept = (s: SaleStone): boolean =>
   val(s.IT_PCS) + val(s.IT_GWT) + val(s.IT_NET_AMT) !== 0;

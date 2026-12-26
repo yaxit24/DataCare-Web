@@ -63,6 +63,22 @@ const cellText = (row: unknown, key: string): string => {
   return value === null || value === undefined ? '' : String(value);
 };
 
+/**
+ * A cell as the grid shows it: a number in a W column with three decimals, in an R column with two, both on the right; an M
+ * column in the middle (MS_HELP.cs:1289-1335, :727-743, :1005). A text keeps its own form, as a .NET format leaves it.
+ */
+export function helpCell(
+  row: unknown,
+  column: HelpColumn,
+): { text: string; align: 'left' | 'center' | 'right' } {
+  const kind = column.name.slice(-1);
+  const text = cellText(row, column.key);
+  if (kind !== 'W' && kind !== 'R') return { text, align: kind === 'M' ? 'center' : 'left' };
+  const value = (row as Record<string, unknown>)[column.key];
+  const isNumber = typeof value === 'number' || /^-?\d+\.\d+$/.test(text);
+  return { text: isNumber ? Number(text).toFixed(kind === 'W' ? 3 : 2) : text, align: 'right' };
+}
+
 /** A numeric DataView filter on a text cell converts the cell; a cell that is not a number fails the whole filter. */
 function numericFilter<T>(rows: T[], key: string, keep: (n: number) => boolean): T[] | null {
   const kept: T[] = [];

@@ -1094,8 +1094,8 @@ export const sharedLookup = {
             )
           ).filter((cells) => codes.includes(cells[0]));
           assert.deepEqual(ours, [
-            ['Q7', 'E2EX BANGLE', '12.5'],
-            ['Q8', 'E2EX RING', '350'],
+            ['Q7', 'E2EX BANGLE', '12.50'],
+            ['Q8', 'E2EX RING', '350.00'],
           ]);
           await page.keyboard.press('Escape');
           await dialog.waitFor({ state: 'detached' });

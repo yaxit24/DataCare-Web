@@ -40,6 +40,7 @@ import {
   resetMasters,
 } from './tagStockShared.mjs';
 import { repairCases } from './tagStockRepairCases.mjs';
+import { tagStockRowCases } from './smallScreenRows.mjs';
 import { counterCheckCases } from './tagStockCounterChecksCases.mjs';
 import { summCases } from './tagStockSummCases.mjs';
 
@@ -1197,6 +1198,7 @@ const tagStockCases = [
     },
   ),
   ...counterCheckCases,
+  ...tagStockRowCases(C),
   ...repairCases,
   ...summCases,
   C(

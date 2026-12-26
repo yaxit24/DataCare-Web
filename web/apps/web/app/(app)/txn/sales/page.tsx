@@ -102,7 +102,11 @@ import {
 } from '../../../../components/SaleItemRowExtras';
 import { useSaleWalkInAddress } from '../../../../components/SaleNewAddress';
 import { useSaleNameHelp } from '../../../../components/SaleNameHelp';
-import { saleStonesForSave, type SaleStone } from '../../../../lib/saleStones';
+import {
+  karigarNetAfterGross,
+  saleStonesForSave,
+  type SaleStone,
+} from '../../../../lib/saleStones';
 import {
   estimateBankLocked,
   saleCashParty,
@@ -343,7 +347,7 @@ export default function SalesEntryPage() {
     const net = derivedNetWt(next, String(k));
     if (net !== undefined && net !== next.netWt)
       next = wp26.keepFine(editSaleGridRow(next, 'netWt', net, roundingPolicy), 'netWt');
-    return blankMrpPricedCells(next, rowWalk.hidden);
+    return blankMrpPricedCells(karigarNetAfterGross(next, l, k), rowWalk.hidden);
   };
   const setLine = (i: number, k: keyof Line, v: string) =>
     setLines((ls) => ls.map((l, j) => (j === i ? editLine(l, k, v) : l)));

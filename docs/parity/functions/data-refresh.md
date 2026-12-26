@@ -46,7 +46,7 @@ is the Stock button here, not a menu of its own.
 | DRF-025 | Corrections after the build: size, design, counter 001 | MS_UPDATE.cs:2808-2809; MS_UPDATE.cs:2875 | `apps/api/src/modules/utilities/stockRefreshCorrections.ts:1-412` | WEB-CHANGE | - | desktop-adaptations.md "Data Refresh: Stock corrections". |
 | DRF-026 | Openings carried from last year | MS_UPDATE.cs:2831-3040; Ac_Stock.cs:11-18 | `apps/api/src/modules/utilities/stockRefreshCoverage.ts:1-352` | WEB-CHANGE | - | desktop-adaptations.md "Data Refresh: carried openings in the Stock check". Stock. |
 | DRF-027 | Date boxes on a double-click on the form, used when posting by day is on | MS_UPDATE.cs:32144-32149; MS_UPDATE.cs:2833-2843 | `apps/api/src/modules/utilities/stockRefreshOperation.ts:1-131` | WEB-CHANGE | - | desktop-adaptations.md "Data Refresh and Balance TrFr (WP-FX11)": the boxes have no effect at the installer setting. |
-| DRF-028 | "Stock Refresh Process Complete." | MS_UPDATE.cs:2827 | `apps/api/src/modules/utilities/stockRefreshApply.ts:360-420` | NOT-PROVEN | - | The text of an applied area is not checked by a case. |
+| DRF-028 | "Stock Refresh Process Complete." | MS_UPDATE.cs:2827 | `apps/api/src/modules/utilities/stockRefreshApply.ts:360-420` | SAME | apps/api/test/stockRefreshApply.db.test.ts | The text every applied area answers with; the page shows it. |
 
 ## Approval Adj
 

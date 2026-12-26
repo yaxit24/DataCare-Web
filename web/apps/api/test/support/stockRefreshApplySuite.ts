@@ -383,6 +383,7 @@ export function stockRefreshApplySuite(T: string, OTHER: string): void {
     const applyArea = async (areaId: string) => {
       const op = `data-refresh-stock-${areaId}`;
       const preview = await previewRepair(runtime, op, scope, OPERATOR);
+      expect(preview.completionText).toBe('Stock Refresh Process Complete.'); // MS_UPDATE.cs:2827
       return applyRepair(runtime, op, scope, {
         previewHash: preview.previewHash,
         ...(await authority(op)),

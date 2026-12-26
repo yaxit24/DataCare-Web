@@ -59,7 +59,7 @@ Desktop form `MS_RATE.cs` (`MDI_FORM.cs:8471-8478`), menu Other, also Ctrl+F1 (`
 | DRT-035 | Cancel | MS_RATE.cs:2116-2119; MS_RATE.cs:1728-1750 | `apps/web/app/(app)/txn/daily-rate/page.tsx:543-547` | SAME | apps/web/test/features/modules/dailyRate.mjs (cancel.no-reversal) | Empty until the date is left. |
 | DRT-036 | Delete: "Are You Sure To Delete This Day Rate?" | MS_RATE.cs:2095-2109 | `apps/web/app/(app)/txn/daily-rate/page.tsx:274-289`; `apps/api/src/routes/dailyRate.ts:159-168` | SAME | apps/web/test/features/modules/dailyRate.mjs (delete.day); apps/api/test/dailyRate.routes.db.test.ts (deletes only this location's day) | Money. The web's button is grey for a day that is not saved. |
 | DRT-037 | After Delete | MS_RATE.cs:2107 | `apps/web/app/(app)/txn/daily-rate/page.tsx:274-291` | SAME | apps/web/test/features/modules/dailyRate.mjs (delete.day) | Empty form on today, no message. |
-| DRT-038 | Exit | MS_RATE.cs:2111-2114 | `apps/web/app/(app)/txn/daily-rate/page.tsx:549` | NOT-PROVEN | - | No case for the button. |
+| DRT-038 | Exit | MS_RATE.cs:2111-2114 | `apps/web/app/(app)/txn/daily-rate/page.tsx:549` | SAME | `apps/web/test/features/modules/smallScreenRows.mjs` (rows.exit-closes) | - |
 
 Not reachable in Lite: 2 branches, the copy to all locations (one licence, `:1937-1949`) and the scheme app transfer
 (`:1997-2000`, `:2048-2093`).

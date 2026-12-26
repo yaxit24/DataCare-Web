@@ -506,8 +506,9 @@ export default function TagStockPage() {
           <div className="field">
             <label>Book No</label>
             <LookupPicker
-              entity="books"
+              entity="location-books" // RP_TAG.cs:9715: the books of the location
               ariaLabel="Book"
+              resolveTypedCode
               value={filters.bookCode}
               onChange={(v) => setFilters({ bookCode: v })}
               onPick={(r) => setFilters({ bookCode: String(r.code) })}
