@@ -291,14 +291,21 @@ export function purchaseDesktopEntryCases(C, s) {
           const vchNo = String((await response.json()).vchNo).padStart(5, '0');
           const stored = await ctx.rows(
             `SELECT i."IT_CODE" it,i."IT_PCS"::float pcs,i."IT_GWT"::float gwt,i."IT_NET_AMT"::float net,
-                  b."ITM_OTH_WT"::float ls,b."OTH_AMT"::float oth
+                  b."ITM_OTH_WT"::float ls,b."OTH_AMT"::float oth,b."KR_OTH_WT"::float krls,b."KR_NET_WT"::float krnet,
+                  (SELECT m."KR_NWT"::float FROM "MAIN_STOCK" m WHERE m.tenant_id=i.tenant_id AND m."CO_BOOK"=i."CO_BOOK"
+                      AND m."VCH_NO"=i."VCH_NO" AND m."TAG_NO"=i."TAG_NO") stock
              FROM "BAR_IDTL" i JOIN "BAR_DETL" b ON b.tenant_id=i.tenant_id AND b."TAG_NO"=i."TAG_NO" AND b."VCH_SRNO"=i."VCH_SRNO"
             WHERE i.tenant_id=$1 AND i."CO_BOOK"='${BOOK}' AND i."VCH_NO"=$2`,
             vchNo,
           );
           assert.deepEqual(
             stored,
-            [{ it: ITEMS.silver.code, pcs: 5, gwt: 0.25, net: 1000, ls: 0.25, oth: 1000 }],
+            [
+              {
+                ...{ it: ITEMS.silver.code, pcs: 5, gwt: 0.25, net: 1000, ls: 0.25, oth: 1000 },
+                ...{ krls: 0, krnet: 9.75, stock: 9.75 }, // B281: KrNwt = NetWt (:9538-9545)
+              },
+            ],
             JSON.stringify(stored),
           );
           await openPurchase(page);

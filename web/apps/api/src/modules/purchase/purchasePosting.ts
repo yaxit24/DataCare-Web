@@ -651,6 +651,9 @@ export function purchasePostInput(
   // component rows the insert joins (Ac_Tax.cs:122-126, C.SR_NO 1 / 2 / 3). The installer's code 00 has none.
   const components = s.taxPolicy.components;
   const joined = interState ? components.has(3) : components.has(1) && components.has(2);
+  // B280 (WEB-CHANGE): every row holds the bill's total. The March 2026 build takes OTH_AMT + OTH_TAX_AMT off row 1 only
+  // (:122 against :124, :126), so one bill has two totals and two lines in the GSTR 2 grid, which groups by TOT_AMT
+  // (RP_GST.cs:2642). The July 2025 build writes the bill's total on both rows.
   const taxRows: Record<string, unknown>[] =
     (tax || (joined && num(h.NET_AMT) !== 0)) && s.gstRegister !== false
       ? gstTaxRows(taxBase, s.taxPolicy, {
@@ -659,12 +662,7 @@ export function purchasePostInput(
           igst: num(h.IGST_TAX),
           sgst: num(h.SGST_TAX),
           cgst: num(h.CGST_TAX),
-        }).map((row) =>
-          // Row 1 alone leaves the other amount out of TOT_AMT (:122 against :124, :126).
-          row.SR_NO === 1
-            ? { ...row, TOT_AMT: round2(billWithTcs - num(h.OTH_AMT) - num(h.OTH_TAX_AMT)) }
-            : row,
-        )
+        })
       : [];
   if (hmAmt > 0 && hmTax > 0 && s.gstRegister !== false) {
     const cgst = s.roundTaxAmount(hmTax / 2);

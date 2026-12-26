@@ -295,8 +295,10 @@ export async function purchaseTagGridTx(
       ITM_GWT: grossWt,
       ITM_OTH_WT: lessWt,
       ITM_NWT: netWt,
+      // [14] and [15] are hidden (COL_MAST 'TAG_DETL'), so the cursor blanks them (:8826-8851), and an empty KrNwt takes
+      // the NetWt (:9538-9545). B281.
       KR_OTH_WT: 0,
-      KR_NET_WT: grossWt, // [15] = GrWt - KrOthWt (:9710)
+      KR_NET_WT: netWt,
       KR_GHT_PRC: 0,
       KR_GHT_WT: 0,
       KR_TOUCH: 0,
@@ -385,7 +387,7 @@ export async function purchaseTagGridTx(
       OTH_AMT: otherAmount,
       ITM_MRP: mrp,
       NET_AMT: 0,
-      KR_NWT: grossWt,
+      KR_NWT: netWt,
       KR_TOUCH: 0,
       KR_WEST: 0,
       KR_FINE: fine,
