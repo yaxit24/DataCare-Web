@@ -193,15 +193,9 @@ export async function deriveCashBankPostingsTx(
     vchDate,
     clrDate: text(row.CLR_DATE) ? new Date(toIsoDate(row.CLR_DATE)) : vchDate,
   }));
-  const totalKasar = round(
-    rows.reduce((s, r) => s + r.kasar, 0),
-    2,
-  );
-  const totalCharges = round(
-    rows.reduce((s, r) => s + r.charges, 0),
-    2,
-  );
-  if (rows.some((r) => r.charges < 0)) fail('a row carries negative bank charges');
+  // By row, as the writer decides it: figures may be negative (TR_CASH.cs:3041-3043) and cancel out in the total.
+  const hasKasar = rows.some((r) => r.kasar !== 0);
+  const hasCharges = rows.some((r) => r.charges !== 0);
 
   // The settlement account: REC_AC_CODE when the writer kept it (not slot 1), else the book's slot 1.
   const slotOne = await slotTx(tx, scope, 1);
@@ -217,8 +211,7 @@ export async function deriveCashBankPostingsTx(
 
   // The layout: the book's own, else (a generic book) cash when the voucher settles to slot 1, bank when card / UPI
   // rows or charges prove it, otherwise bank first (as readCash opens it) and cash second.
-  const certainBank =
-    totalCharges !== 0 || (await hasCardOrUpiTx(tx, scope, voucherNo)) ? true : false;
+  const certainBank = hasCharges || (await hasCardOrUpiTx(tx, scope, voucherNo)) ? true : false;
   const layouts: CashLayout[] =
     bookLayout !== 'any'
       ? [bookLayout]
@@ -227,22 +220,21 @@ export async function deriveCashBankPostingsTx(
         : certainBank
           ? ['bank']
           : ['bank', 'cash'];
-  if (layouts.length === 1 && layouts[0] === 'cash' && totalCharges !== 0)
+  if (layouts.length === 1 && layouts[0] === 'cash' && hasCharges)
     fail('a cash book row carries bank charges, which the form refuses');
   if (layouts[0] === 'bank' && layouts.length === 1 && stored.some((row) => !text(row.CLR_DATE)))
     fail('a bank row has no clearing date');
 
   // The kasar account: slot 2 (Ac_Ledr.cs:571-581 joins B.SR_NO = 2), refused when it is the settlement account as
   // the writer refuses it; then any other account the stored legs name that is not the party, settlement or charges.
-  const chargesAc = totalCharges !== 0 ? await slotTx(tx, scope, 3) : '';
-  if (totalCharges !== 0 && !chargesAc)
-    fail(`book ${scope.coBook} slot 3 names no charges account`);
+  const chargesAc = hasCharges ? await slotTx(tx, scope, 3) : '';
+  if (hasCharges && !chargesAc) fail(`book ${scope.coBook} slot 3 names no charges account`);
   // What the voucher actually posted, from its own legs (see postedAccounts).
   const legs = await storedLegsTx(tx, scope, voucherNo);
   const posted = postedAccounts(legs, layouts, direction, rows);
   const parties = new Set(rows.map((r) => r.partyAc));
   let kasarAccounts = [''];
-  if (totalKasar > 0) {
+  if (hasKasar) {
     const slotTwo = await slotTx(tx, scope, 2);
     const usable = slotTwo && slotTwo !== settle ? [slotTwo] : [];
     // A kasar account the API named instead of slot 2 is offered too, unless it is the party, settlement or charges

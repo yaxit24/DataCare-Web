@@ -860,10 +860,9 @@ describe.runIf(RUN)('bank leg codes are not a mirror of cash', () => {
       expect(await financeFootprint()).toEqual(before);
     });
 
-    it('refuses an employee who is not in the company', async () => {
-      const before = await financeFootprint();
-      await expect(rec('E99')).rejects.toThrow('Employee E99 is not in this company');
-      expect(await financeFootprint()).toEqual(before);
+    it('stores an employee code that is not in the master as typed (TR_CASH.cs:3050)', async () => {
+      const r = await rec('E99');
+      expect((await getReceipt(runtime, scope, r.vchNo)).empCode).toBe('E99');
     });
 
     it('stores the employee on the receipt and payment header, reads it back, and keeps it through an edit', async () => {
@@ -1060,7 +1059,7 @@ describe.runIf(RUN)(
       expect(sums(rows)).toEqual({ dr: 7.5, cr: 7.5 });
     });
 
-    it('refuses a line whose Amount + Kasar is zero, and a negative Amount or Kasar, writing nothing', async () => {
+    it('refuses lines whose Amount + Kasar is zero, writing nothing', async () => {
       const before = await financeFootprint();
       // TR_CASH.cs:3014 skips Amount 0 + Kasar 0, so no line remains: the empty-voucher message stays.
       await expect(
@@ -1071,23 +1070,18 @@ describe.runIf(RUN)(
           lines: [{ partyAc: PARTY, amount: 0, kasar: 0 }],
         } as never),
       ).rejects.toThrow('at least one receipt line (party + amount) is required');
-      // Deliberate difference: the desktop would post a negative figure; the web refuses it visibly.
-      await expect(
-        postReceiptLines(runtime, {
-          scope,
-          mode: 'cash',
-          vchDate: '2024-04-03',
-          lines: [{ partyAc: PARTY, amount: -10, kasar: 0 }],
-        } as never),
-      ).rejects.toThrow('cannot be negative');
+      // TR_CASH.cs:2990: Amount and Kasar totals that add up to 0 write no voucher, though each line has a figure.
       await expect(
         postPaymentLines(runtime, {
           scope: { ...scope, coBook: '002' },
           mode: 'cash',
           vchDate: '2024-04-03',
-          lines: [{ partyAc: PARTY, amount: 100, kasar: -5 }],
+          lines: [
+            { partyAc: PARTY, amount: 100, kasar: -5 },
+            { partyAc: PARTY, amount: -95, kasar: 0 },
+          ],
         } as never),
-      ).rejects.toThrow('cannot be negative');
+      ).rejects.toThrow('at least one payment line (party + amount) is required');
       expect(await financeFootprint()).toEqual(before);
     });
   },

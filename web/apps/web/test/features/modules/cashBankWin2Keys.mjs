@@ -98,16 +98,18 @@ const boxHolds = (page, label, value) =>
 
 export const win2KeyCases = [
   C(
-    'win2.enter-order-cash-one-party',
+    'win2.enter-order-card-one-party',
     'T05',
     'read-only',
-    'TEXT_ENTRY_KeyDown column 1 (TR_CASH.cs:2222-2302) and tItDesc_KeyDown (:3757-3797): in a cash book AcCode goes to It Desc, then Amount (:2305-2310), then Kasar (:2312-2326); Ac Name is never a stop; Esc goes to Employee once something is entered (:3229-3248) (U203)',
+    'TEXT_ENTRY_KeyDown column 1 (TR_CASH.cs:2222-2302) and tItDesc_KeyDown (:3757-3797): in the one-party boxes AcCode goes to It Desc, then Amount (:2305-2310), the two card boxes of the web and Kasar (:2312-2326); a card receipt of the web (D17) has one party, so its Kasar goes on to Save; Ac Name is never a stop; Esc goes to Employee once something is entered (:3229-3248) (U203)',
     async (ctx) => {
       const { page } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
       try {
-        await openForm(page, '/txn/receipt');
-        await voucherNoHolds(page, await nextNumber(ctx, RECEIPT_BOOK));
+        await openForm(page, '/txn/receipt?mode=BANK');
+        await voucherNoHolds(page, await nextNumber(ctx, BANK_RECEIPT_BOOK));
+        await page.getByLabel('Mode', { exact: true }).selectOption('card');
+        await page.getByLabel('Voucher No', { exact: true }).focus();
         const path = ['Voucher No'];
         await enterTo(page, 'Voucher date', path);
         await enterTo(page, 'Party account', path);
@@ -117,6 +119,8 @@ export const win2KeyCases = [
         await page.keyboard.type('walk one');
         await enterTo(page, 'Amount', path);
         await page.keyboard.type('10');
+        await enterTo(page, 'Card commission %', path);
+        await enterTo(page, 'Acquiring bank', path);
         await enterTo(page, 'Kasar ₹ (write-off)', path);
         await enterTo(page, '#save', path);
         assert.deepEqual(path, [
@@ -125,6 +129,8 @@ export const win2KeyCases = [
           'Party account',
           'Narration',
           'Amount',
+          'Card commission %',
+          'Acquiring bank',
           'Kasar ₹ (write-off)',
           '#save',
         ]);
@@ -140,61 +146,12 @@ export const win2KeyCases = [
         );
         for (const label of ['Time', 'Day'])
           assert.deepEqual(await notAStop(page, label), { readOnly: true, tabIndex: -1 });
-        await ctx.shot(page, 'cash-one-party-walk-1366x768');
+        await ctx.shot(page, 'card-one-party-walk-1366x768');
         // Esc with an entry on the screen goes to Employee, the box no Enter walk reaches.
         await page.keyboard.press('Escape');
         await focusIs(page, 'Employee');
         return {
           observation: `Enter walked ${path.join(' > ')}; Esc went to Employee`,
-          expected: { path },
-        };
-      } finally {
-        await page.setViewportSize({ width: 1600, height: 1000 });
-      }
-    },
-  ),
-  C(
-    'win2.enter-order-bank-one-party',
-    'T05',
-    'read-only',
-    'tItDesc_KeyDown, tbankName_KeyDown and tChqPrintName_KeyDown (TR_CASH.cs:3699-3797): in a BANK book It Desc goes to Bank Name, then Chq Ac Name, then the Chq No cell, Clearing Dt, Amount, Charges and Kasar (:2305-2326) (U203)',
-    async (ctx) => {
-      const { page } = await ctx.session();
-      await page.setViewportSize({ width: 1366, height: 768 });
-      try {
-        await openForm(page, '/txn/payment?mode=BANK');
-        await page.getByLabel('Voucher No', { exact: true }).focus();
-        const path = ['Voucher No'];
-        await enterTo(page, 'Voucher date', path);
-        await enterTo(page, 'Party account', path);
-        await typeParty(page, 'Party account', PARTIES.local.code);
-        await enterTo(page, 'Narration', path);
-        await enterTo(page, 'Bank Name', path);
-        await enterTo(page, 'Chq Ac Name', path);
-        await enterTo(page, 'Cheque No', path);
-        await enterTo(page, 'Clearing date', path);
-        await enterTo(page, 'Amount', path);
-        await page.keyboard.type('10');
-        await enterTo(page, 'Charges', path);
-        await enterTo(page, 'Kasar ₹ (write-off)', path);
-        await enterTo(page, '#save', path);
-        assert.deepEqual(path, [
-          'Voucher No',
-          'Voucher date',
-          'Party account',
-          'Narration',
-          'Bank Name',
-          'Chq Ac Name',
-          'Cheque No',
-          'Clearing date',
-          'Amount',
-          'Charges',
-          'Kasar ₹ (write-off)',
-          '#save',
-        ]);
-        await ctx.shot(page, 'bank-one-party-walk-1366x768');
-        return {
-          observation: `Enter walked ${path.join(' > ')}`,
           expected: { path },
         };
       } finally {
@@ -212,7 +169,6 @@ export const win2KeyCases = [
       await page.setViewportSize({ width: 1366, height: 768 });
       try {
         await openForm(page, '/txn/receipt');
-        await page.getByRole('checkbox', { name: 'Multi-line' }).check();
         await page.getByLabel('Voucher No', { exact: true }).focus();
         const path = ['Voucher No'];
         await enterTo(page, 'Voucher date', path);
@@ -237,11 +193,11 @@ export const win2KeyCases = [
           await page.getByLabel('Line 1 remark', { exact: true }).inputValue(),
           'GRID ONE',
         );
-        // The Name cell is read-only and out of the tab order.
+        // The Name cell can be typed in (:1940-1943) and is out of the tab order.
         const names = await page
           .locator('table.grid tbody tr:first-child td:nth-child(2) input')
           .evaluate((el) => ({ readOnly: el.readOnly, tabIndex: el.tabIndex }));
-        assert.deepEqual(names, { readOnly: true, tabIndex: -1 });
+        assert.deepEqual(names, { readOnly: false, tabIndex: -1 });
         await ctx.shot(page, 'cash-grid-walk-1366x768');
         await page.keyboard.press('Escape');
         await focusIs(page, 'Employee');
@@ -264,7 +220,6 @@ export const win2KeyCases = [
       await page.setViewportSize({ width: 1366, height: 768 });
       try {
         await openForm(page, '/txn/payment?mode=BANK');
-        await page.getByRole('checkbox', { name: 'Multi-line' }).check();
         await page.getByLabel('Voucher No', { exact: true }).focus();
         const path = ['Voucher No'];
         await enterTo(page, 'Voucher date', path);
@@ -312,8 +267,8 @@ export const win2KeyCases = [
     async (ctx) => {
       const touched = await ctx.session();
       await openForm(touched.page, '/txn/receipt');
-      await touched.page.getByLabel('Amount', { exact: true }).fill('5');
-      await touched.page.getByLabel('Amount', { exact: true }).press('Escape');
+      await touched.page.getByLabel('Line 1 amount', { exact: true }).fill('5');
+      await touched.page.getByLabel('Line 1 amount', { exact: true }).press('Escape');
       await focusIs(touched.page, 'Employee');
       assert.ok(touched.page.url().endsWith('/txn/receipt'), 'the screen stays');
       const untouched = await ctx.session();
@@ -332,13 +287,13 @@ export const win2KeyCases = [
     'win2.zero-amount-enter-stays',
     'T05',
     'read-only',
-    'TEXT_ENTRY_KeyDown column 5 (TR_CASH.cs:2305-2310): `Val(TEXT_ENTRY.Text) == 0` keeps the cursor in the Amount cell, in one party and in the grid, so a row without an Amount is not walked past (U215)',
+    'TEXT_ENTRY_KeyDown column 5 (TR_CASH.cs:2305-2310): `Val(TEXT_ENTRY.Text) == 0` keeps the cursor in the Amount cell, so a row without an Amount is not walked past (U215)',
     async (ctx) => {
       const { page, requests } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
       try {
         await openForm(page, '/txn/receipt');
-        await page.getByLabel('Amount', { exact: true }).focus();
+        await page.getByLabel('Line 1 amount', { exact: true }).focus();
         const stays = async (label, text) => {
           const box = page.getByLabel(label, { exact: true });
           await box.fill(text);
@@ -351,18 +306,12 @@ export const win2KeyCases = [
             `Enter on ${JSON.stringify(text)} leaves ${label}`,
           );
         };
-        for (const text of ['0', '0.00', '', ' 0 ']) await stays('Amount', text);
+        for (const text of ['0', '0.00', '', ' 0 ']) await stays('Line 1 amount', text);
         // A real amount goes on to Kasar.
-        await page.getByLabel('Amount', { exact: true }).fill('5');
-        await page.getByLabel('Amount', { exact: true }).press('Enter');
-        await focusIs(page, 'Kasar ₹ (write-off)');
-
-        // The grid's Amount cell keeps the cursor the same way.
-        await page.getByRole('checkbox', { name: 'Multi-line' }).check();
-        for (const text of ['0', '0.00', '']) await stays('Line 1 amount', text);
-        await page.getByLabel('Line 1 amount', { exact: true }).fill('7');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('5');
         await page.getByLabel('Line 1 amount', { exact: true }).press('Enter');
         await focusIs(page, 'Line 1 kasar');
+
         assert.equal(
           requests.filter((r) => ['POST', 'PUT'].includes(r.method) && /receipts/.test(r.path))
             .length,
@@ -370,8 +319,7 @@ export const win2KeyCases = [
           'nothing was sent: the refusal is the cursor staying where the amount is missing',
         );
         return {
-          observation:
-            'Enter on 0, 0.00, blank and " 0 " kept the cursor in Amount (one party and grid); 5 and 7 went on',
+          observation: 'Enter on 0, 0.00, blank and " 0 " kept the cursor in Amount ; 5 went on',
           expected: { stays: ['0', '0.00', '', ' 0 '] },
         };
       } finally {
@@ -383,7 +331,7 @@ export const win2KeyCases = [
     'win2.bank-clearing-date-default-and-follow',
     'T05',
     'mutation',
-    "U241: CommPassAdd fills a new row's Clearing Dt with the voucher date (TR_CASH.cs:1861-1868, run by MSG_CLEAR :1811 at open and after every save) and mVchDate_KeyDown fills it again when the date of a new voucher is entered (:3503-3509), so the box a bank book opens with shows the date the save would store and follows a change of the voucher date until another is typed over it; PAN is no tab stop; the desktop walk (tItDesc_KeyDown, tbankName_KeyDown, tChqPrintName_KeyDown :3699-3797) stores the cheque details it shows",
+    "U241: CommPassAdd fills a new row's Clearing Dt with the voucher date (TR_CASH.cs:1861-1868, run by MSG_CLEAR :1811 at open and after every save) and mVchDate_KeyDown fills it again when the date of a new voucher is entered (:3503-3509), so the box a bank book opens with shows the date the save would store and follows a change of the voucher date until another is typed over it; there is no PAN box; the desktop walk (tItDesc_KeyDown, tbankName_KeyDown, tChqPrintName_KeyDown :3699-3797) stores the cheque details it shows",
     async (ctx) => {
       const { page } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
@@ -393,24 +341,24 @@ export const win2KeyCases = [
         assert.notEqual(opening, today, 'the test dates differ');
         await openForm(page, '/txn/receipt?mode=BANK');
         // The box a bank book opens with shows the voucher date, not an empty box the save fills invisibly.
-        await boxHolds(page, 'Clearing date', today);
+        await boxHolds(page, 'Line 1 clearing date', today);
         // An untouched box follows a change of the voucher date, once and again.
         await page.getByLabel('Voucher date', { exact: true }).fill(opening);
-        await boxHolds(page, 'Clearing date', opening);
+        await boxHolds(page, 'Line 1 clearing date', opening);
         const later = shifted(opening, 40);
         await page.getByLabel('Voucher date', { exact: true }).fill(later);
-        await boxHolds(page, 'Clearing date', later);
+        await boxHolds(page, 'Line 1 clearing date', later);
         // A typed date is the operator's: another change of the voucher date leaves it.
-        await page.getByLabel('Clearing date', { exact: true }).fill(opening);
+        await page.getByLabel('Line 1 clearing date', { exact: true }).fill(opening);
         await page.getByLabel('Voucher date', { exact: true }).fill(shifted(opening, 41));
         await page.waitForTimeout(250);
         assert.equal(
-          isoOfBox(await page.getByLabel('Clearing date', { exact: true }).inputValue()),
+          isoOfBox(await page.getByLabel('Line 1 clearing date', { exact: true }).inputValue()),
           opening,
           'a typed Clearing date keeps the operator’s date',
         );
-        // PAN has no counterpart on the desktop (the desktop refuses the save over the cash limit): no tab stop.
-        assert.deepEqual(await notAStop(page, 'PAN'), { readOnly: false, tabIndex: -1 });
+        // The desktop has no PAN box: over the cash limit it refuses the save (:2913-2925).
+        assert.equal(await page.getByLabel('PAN', { exact: true }).count(), 0);
 
         // The desktop walk: a fresh form, the voucher date typed first, then AcCode, It Desc, Bank Name, Chq Ac Name,
         // Chq No, Clearing Dt, Amount, Charges, Kasar — Enter only, as `08122026`, party, remark, HDFC, payee, 123456,
@@ -420,41 +368,42 @@ export const win2KeyCases = [
         await page.getByLabel('Voucher No', { exact: true }).focus();
         await enterTo(page, 'Voucher date', path);
         await page.getByLabel('Voucher date', { exact: true }).fill(opening);
-        await enterTo(page, 'Party account', path);
-        await typeParty(page, 'Party account', PARTIES.local.code);
-        await enterTo(page, 'Narration', path);
+        await enterTo(page, 'Line 1 party', path);
+        await typeParty(page, 'Line 1 party', PARTIES.local.code);
+        await enterTo(page, 'Line 1 remark', path);
         await page.keyboard.type('e2e remark');
-        await enterTo(page, 'Bank Name', path);
+        await enterTo(page, 'Row bank name', path);
         await page.keyboard.type('HDFC');
-        await enterTo(page, 'Chq Ac Name', path);
+        await enterTo(page, 'Row chq ac name', path);
         await page.keyboard.type('e2e payee');
-        await enterTo(page, 'Cheque No', path);
+        await enterTo(page, 'Line 1 chq no', path);
         await page.keyboard.type('123456');
         // Enter leaves the cursor in Clearing Date, which shows the voucher date the walk typed.
-        await enterTo(page, 'Clearing date', path);
+        await enterTo(page, 'Line 1 clearing date', path);
         assert.equal(
-          isoOfBox(await page.getByLabel('Clearing date', { exact: true }).inputValue()),
+          isoOfBox(await page.getByLabel('Line 1 clearing date', { exact: true }).inputValue()),
           opening,
         );
-        await enterTo(page, 'Amount', path);
+        await enterTo(page, 'Line 1 amount', path);
         await page.keyboard.type('2000');
-        await enterTo(page, 'Charges', path);
+        await enterTo(page, 'Line 1 charges', path);
         await page.keyboard.type('15');
-        await enterTo(page, 'Kasar ₹ (write-off)', path);
+        await enterTo(page, 'Line 1 kasar', path);
         await page.keyboard.type('5');
-        await enterTo(page, '#save', path);
+        // Kasar of the last row adds the next one (:2312-2326); a row with no AcCode is not saved.
+        await enterTo(page, 'Line 2 party', path);
         assert.deepEqual(path, [
           'Voucher date',
-          'Party account',
-          'Narration',
-          'Bank Name',
-          'Chq Ac Name',
-          'Cheque No',
-          'Clearing date',
-          'Amount',
-          'Charges',
-          'Kasar ₹ (write-off)',
-          '#save',
+          'Line 1 party',
+          'Line 1 remark',
+          'Row bank name',
+          'Row chq ac name',
+          'Line 1 chq no',
+          'Line 1 clearing date',
+          'Line 1 amount',
+          'Line 1 charges',
+          'Line 1 kasar',
+          'Line 2 party',
         ]);
         await ctx.shot(page, 'bank-walk-clearing-1366x768');
         const response = await save(page, 'Save');
@@ -483,7 +432,7 @@ export const win2KeyCases = [
           isoOfBox(await page.getByLabel('Voucher date', { exact: true }).inputValue()),
           today,
         );
-        await boxHolds(page, 'Clearing date', today);
+        await boxHolds(page, 'Line 1 clearing date', today);
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
@@ -513,7 +462,6 @@ export const win2KeyCases = [
         const opening = await yearOpening(ctx);
         assert.notEqual(opening, today, 'the test dates differ');
         await openForm(page, '/txn/receipt?mode=BANK');
-        await page.getByRole('checkbox', { name: 'Multi-line' }).check();
         // The blank row a bank book opens with already holds the voucher date.
         await boxHolds(page, 'Line 1 clearing date', today);
         // The date typed first moves it, as the desktop's date Enter does for the row.
@@ -591,7 +539,7 @@ export const win2KeyCases = [
       await page.setViewportSize({ width: 1366, height: 768 });
       const native = () => page.locator('main.content input[type="date"]').count();
       await openForm(page, '/txn/receipt?mode=BANK');
-      const single = page.getByLabel('Clearing date', { exact: true });
+      const single = page.getByLabel('Line 1 clearing date', { exact: true });
       await single.waitFor();
       assert.equal(await single.getAttribute('type'), null, 'not a native date picker');
       assert.equal(await native(), 0);
@@ -603,10 +551,9 @@ export const win2KeyCases = [
       await single.fill('');
       await single.pressSequentially('0401');
       await single.press('Enter');
-      await focusIs(page, 'Amount');
+      await focusIs(page, 'Line 1 amount');
       assert.match(await single.inputValue(), /^04\/01\/\d{4}$/);
       const typed = await single.inputValue();
-      await page.getByRole('checkbox', { name: 'Multi-line' }).check();
       const grid = page.getByLabel('Line 1 clearing date', { exact: true });
       await grid.waitFor();
       assert.equal(

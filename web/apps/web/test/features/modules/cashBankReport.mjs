@@ -1303,10 +1303,10 @@ export const cashBankReport = {
           const { page } = await ctx.session();
           // Save a Cash Received of 5,000 for the catalogue's local customer through the real screen.
           await page.goto('/txn/receipt');
-          await page.getByLabel('Party account', { exact: true }).waitFor();
+          await page.getByLabel('Line 1 party', { exact: true }).waitFor();
           const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
           for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
-          const party = page.getByLabel('Party account', { exact: true });
+          const party = page.getByLabel('Line 1 party', { exact: true });
           await party.fill(PARTIES.local.code);
           await party
             .locator('xpath=..')
@@ -1314,7 +1314,7 @@ export const cashBankReport = {
             .first()
             .waitFor();
           await party.press('Enter');
-          await page.getByLabel('Amount', { exact: true }).fill('5000');
+          await page.getByLabel('Line 1 amount', { exact: true }).fill('5000');
           const [saved] = await Promise.all([
             page.waitForResponse(
               (r) =>
@@ -1369,15 +1369,15 @@ export const cashBankReport = {
           // The loaded voucher fills the boxes after the Update button shows; read them once the party and amount are in.
           await page.waitForFunction(
             () =>
-              Boolean(document.querySelector('[aria-label="Party account"]')?.value) &&
-              Number(document.querySelector('input[aria-label="Amount"]')?.value) > 0,
+              Boolean(document.querySelector('[aria-label="Line 1 party"]')?.value) &&
+              Number(document.querySelector('input[aria-label="Line 1 amount"]')?.value) > 0,
             undefined,
             { timeout: 10_000 },
           );
           const opened = {
             voucherNo: await page.getByLabel('Voucher No', { exact: true }).inputValue(),
-            party: await page.getByLabel('Party account', { exact: true }).inputValue(),
-            amount: Number(await page.getByLabel('Amount', { exact: true }).inputValue()),
+            party: await page.getByLabel('Line 1 party', { exact: true }).inputValue(),
+            amount: Number(await page.getByLabel('Line 1 amount', { exact: true }).inputValue()),
           };
           assert.deepEqual(opened, { voucherNo: vchNo, party: PARTIES.local.code, amount: 5000 });
           await ctx.shot(page, 'cash-bank-zoom-1366x768');

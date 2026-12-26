@@ -27,7 +27,9 @@ describe('cheque print page wiring', () => {
     expect(nav).toContain("href: '/txn/cheque-print'");
     expect(nav).toContain("form: 'Cash / Bank/Bank Payment'");
     expect(shell).toContain('allowed.includes(it.form ?? `${g.label}/${it.label}`)');
-    expect(payment).toContain('Chq Ac Name');
-    expect(payment).toContain('/txn/cheque-print?payee=');
+    // The Chq button prints the cheques of the saved bank payment (TR_CASH.cs:2631, :3631-3697).
+    expect(payment).toContain("cheques={kind === 'payment' && bankLayout}");
+    expect(read('components/CashBankSaved.tsx')).toContain('Print Cheques');
+    expect(read('components/CashBankGrid.tsx')).toContain('Chq Ac Name');
   });
 });

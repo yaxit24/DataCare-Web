@@ -1830,7 +1830,7 @@ export const companyMaster = {
           await createOnScreen(page, { source: '01', importAll: true });
           const me = await openNewCompany(page);
           await page.goto('/txn/receipt');
-          const party = page.getByLabel('Party account', { exact: true });
+          const party = page.getByLabel('Line 1 party', { exact: true });
           await party.waitFor();
           const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
           for (let i = 0; i < 50 && (await book.inputValue()) !== 'ZHO'; i++)
@@ -1839,11 +1839,12 @@ export const companyMaster = {
           await party.fill('00150');
           await party.locator('xpath=..').getByText('00150', { exact: true }).first().waitFor();
           await party.press('Enter');
-          await page.getByLabel('Amount', { exact: true }).fill('100');
+          await page.getByLabel('Line 1 amount', { exact: true }).fill('100');
           const [response] = await Promise.all([
             page.waitForResponse(
               (r) =>
-                new URL(r.url()).pathname === '/api/receipts' && r.request().method() === 'POST',
+                new URL(r.url()).pathname === '/api/receipts/multi' &&
+                r.request().method() === 'POST',
             ),
             page.getByRole('button', { name: 'Save', exact: true }).click(),
           ]);

@@ -4,6 +4,7 @@ import { resolveBookSlotAccountTx } from '../shared/postingAccounts.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 import { completeFinanceScope } from './lifecycle.js';
+import { employeeForUserTx } from '../purchase/purchaseBookRules.js';
 
 /**
  * What a blank Cash/Bank form opens with (TR_CASH CLEAR_DATA, TR_CASH.cs:2605-2738), which runs when the form opens and
@@ -26,11 +27,13 @@ export interface CashBankEntryState {
   time: string;
   bookAcCode: string;
   bookBalance: number;
+  /** The user's own employee when CO_SET_NEW.EMP_AS_USER is Y (:2669-2672), else blank. */
+  employee: string;
 }
 
 export async function cashBankEntryState(
   prisma: any,
-  input: VoucherScope & { dataType?: string },
+  input: VoucherScope & { dataType?: string; user?: string },
   instant?: Date,
 ): Promise<CashBankEntryState> {
   const scope = completeFinanceScope(input);
@@ -41,7 +44,8 @@ export async function cashBankEntryState(
     const bookAcCode = await resolveBookSlotAccountTx(tx, scope, 'cash-settlement', 1).catch(
       () => '',
     );
-    const state = { coBook: scope.coBook, time: now.seconds, bookAcCode, bookBalance: 0 };
+    const employee = (await employeeForUserTx(tx, scope, input.user ?? ''))?.empCode ?? '';
+    const state = { coBook: scope.coBook, time: now.seconds, bookAcCode, bookBalance: 0, employee };
     if (!bookAcCode) return state;
     const setting: Array<{ all: string | null }> = await tx.$queryRawUnsafe(
       `SELECT "BRANCH_ALL_AC_SHOW" "all" FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
