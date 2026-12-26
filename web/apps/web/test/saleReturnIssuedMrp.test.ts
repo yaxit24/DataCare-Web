@@ -6,6 +6,8 @@ import {
   issuedLineFromTag,
   issuedLinePayload,
   issuedLinePreview,
+  editIssuedLine,
+  typeIssuedNet,
   walkIssuedMrp,
 } from '../lib/saleReturnIssued';
 
@@ -54,5 +56,53 @@ describe('SRT-131: a given MRP tag on a company that hides the Mrp column (TR_SA
       labour: 25000,
       labourRate: 0,
     });
+  });
+});
+
+describe('SRT-130: a typed NetAmt changes the labour (CommPassTotal, column 24, TR_SALE_RTN.cs:6982-7090)', () => {
+  const view = (line: ReturnType<typeof blankIssuedLine>) =>
+    issuedLinePreview(line, policy, 'N', true);
+  const row = (code: string, rate: string) => ({
+    ...blankIssuedLine(code),
+    itCode: 'ORG',
+    grossWt: '4',
+    netWt: '4',
+    rate: '1500',
+    labourRate: rate,
+    otherAmount: '50',
+  });
+  const typed = (line: ReturnType<typeof blankIssuedLine>, net: string) =>
+    typeIssuedNet(line, view(line), net);
+
+  it('gives the difference to LbrAmt, paise too, and its rate back', () => {
+    // 4 x 1,500 = 6,000 and 50 other: 6,300.50 leaves 250.50, 62.625 a gram.
+    const line = typed(row('G', '100'), '6300.5');
+    const preview = view(line);
+    expect(preview).toMatchObject({ metal: 6000, labour: 250.5, net: 6300.5 });
+    expect(preview.labourRate).toBeCloseTo(62.63, 1);
+    expect(issuedLinePayload(line, preview)).toMatchObject({ labourFixed: 250.5 });
+    // Reopened, the stored paise stay; a new weight prices the labour again.
+    const { labour, labourRate } = preview;
+    const saved = issuedLineFromSaved({
+      ...issuedLinePayload(line, preview),
+      metalAmount: 6000,
+      labourFixed: labour,
+      labourRate,
+    });
+    expect(view(saved).net).toBe(6300.5);
+    expect(view(editIssuedLine(saved, 'labourRate', '100')).labour).toBe(400);
+  });
+  it('a K rate is per kg, so the row prices the same again', () => {
+    expect(view(typed(row('K', '50000'), '6300')).labourRate).toBe(62500);
+  });
+  it('no labour rate stays none; a price below the metal leaves no labour; the MRP is the net', () => {
+    expect(view(typed(row('G', ''), '6300'))).toMatchObject({ labour: 250, labourRate: 0 });
+    expect(view(typed(row('G', '100'), '5000'))).toMatchObject({ labour: 0, net: 6050 });
+    expect(typed(picked, '100')).toBe(picked);
+  });
+  it('an unchanged or empty cell changes nothing', () => {
+    const line = row('G', '100');
+    expect(typed(line, String(view(line).net))).toBe(line);
+    expect(typed(line, '')).toBe(line);
   });
 });

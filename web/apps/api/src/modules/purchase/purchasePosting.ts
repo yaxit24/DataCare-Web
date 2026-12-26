@@ -318,8 +318,8 @@ export const PURC_LEG = {
  *   18 party Dr / 19 BANK_AC Cr CHQ_AMT; 20 party Dr / 21 CARD_AC Cr CARD_AMT;
  *   22 party Dr / 23 slot 2 Cr CASH_AMT; 24 party Dr / 25 slot 3 Cr KASAR_AMT.
  * The party legs carry PARTY_AC_CODE = A.AC_CODE (:444, :448, :452, :456), as the posting layer gives every leg.
- * Web adaptations: UPI (never stored on PR_DATA) settles with the cheque pair on BANK_AC, and a card with no
- * CARD_AC falls back to BANK_AC, as the web's earlier single bank pair did.
+ * Web adaptation: UPI (never stored on PR_DATA) settles with the cheque pair on BANK_AC. A card has its own account only;
+ * the save refuses a blank one (TR_PURC.cs:12414-12419 NextDm).
  */
 export function purchaseSettlementLegs(
   base: Record<string, unknown>,
@@ -373,11 +373,7 @@ export function purchaseSettlementLegs(
     requirePostingAccount('bank-settlement', p.bankAc, `${where} settles ${cheque} by cheque/UPI`),
   );
   pair(PURC_LEG.cardParty, PURC_LEG.card, card, () =>
-    requirePostingAccount(
-      'bank-settlement',
-      p.cardAc || p.bankAc,
-      `${where} settles ${card} by card`,
-    ),
+    requirePostingAccount('bank-settlement', p.cardAc, `${where} settles ${card} by card`),
   );
   pair(PURC_LEG.cashParty, PURC_LEG.cash, cash, () =>
     requirePostingAccount('cash-settlement', p.cashAc, `${where} settles ${cash} in cash`),

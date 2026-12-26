@@ -207,19 +207,21 @@ export function proposedTaxRow(
  */
 export function TaxCodeField({
   rows,
+  label = 'Tax',
   code,
   onChange,
 }: {
   rows: readonly TaxCodeRow[];
+  label?: string;
   code: string;
   onChange: (code: string, pct: string | null) => void;
 }) {
   const known = rows.some((r) => r.code === code);
   return (
     <div className="field">
-      <label>Tax</label>
+      <label>{label}</label>
       <select
-        aria-label="Tax code"
+        aria-label={`${label} code`}
         value={code}
         onChange={(e) => {
           const row = rows.find((r) => r.code === e.target.value);

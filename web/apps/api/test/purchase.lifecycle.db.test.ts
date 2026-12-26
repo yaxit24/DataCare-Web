@@ -68,6 +68,8 @@ const purchaseInput = (overrides: Record<string, unknown> = {}) => ({
   // P0-04: a non-cash settlement must name the bank it lands in. This used to be omitted and the tender
   // helper posted to the literal 'BANK', which is not an account in any real dataset.
   bankAc: 'BANKAC',
+  // The card has its own account (TR_PURC.cs:12414-12419).
+  cardAc: 'BANKAC',
   ...overrides,
 });
 

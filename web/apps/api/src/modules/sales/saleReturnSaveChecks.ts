@@ -69,7 +69,7 @@ export async function assertSaleReturnSaveTx(
     chequeAmt?: unknown;
     cardAmt?: unknown;
     bankAc?: unknown;
-    /** The card's own account; the bank account serves both when it is blank. */
+    /** The card's own account (MSG2_TOTAL[5,5]): the cheque's account does not stand in (TR_SALE_RTN.cs:12113-12120). */
     cardAc?: unknown;
     isNew: boolean;
     /** The received (MSG_PR) lines: RecCode is the item code, Counter the line's TBL_CODE. */
@@ -78,7 +78,7 @@ export async function assertSaleReturnSaveTx(
 ): Promise<void> {
   if (amount(input.chequeAmt) !== 0 && !text(input.bankAc))
     throw new SaleValidationError(DESKTOP_MESSAGES.CHEQUE_WITHOUT_BANK);
-  if (amount(input.cardAmt) !== 0 && !text(input.cardAc) && !text(input.bankAc))
+  if (amount(input.cardAmt) !== 0 && !text(input.cardAc))
     throw new SaleValidationError(DESKTOP_MESSAGES.CARD_WITHOUT_BANK);
   if (input.isNew) {
     const types: Array<{ type: string }> = await tx.$queryRawUnsafe(

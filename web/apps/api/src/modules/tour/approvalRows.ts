@@ -31,6 +31,7 @@ import {
   type TourReturnInput,
   type TourStoneInput,
 } from './approvalTypes.js';
+import { savedReturnRow, tagOfAnotherItemTx } from './approvalReturnLinks.js';
 
 export type ApprovalBook = Awaited<ReturnType<typeof configuredBookTx>>;
 
@@ -255,6 +256,7 @@ export async function sourceLinesTx(
   scope: CompleteApprovalScope,
   input: TourReturnInput,
   lock = false,
+  /** The rows of the return an edit replaces: one whose issue line is gone is kept as it was saved (ART-042). */
   saved: TourIssueLine[] = [],
 ): Promise<TourIssueLine[]> {
   const header = returnHeaderSource(input, scope.coYear);
@@ -266,20 +268,21 @@ export async function sourceLinesTx(
     if (isUnfilledReturn(line)) return [];
     const at = index + 1;
     if (isHandTypedReturn(line)) return { line, origSrNo: 0, source: undefined, at };
+    const kept = savedReturnRow(saved, line);
     const origSrNo = num(line.origSrNo ?? line.isuSrNo ?? line.oldSrNo);
-    if (!Number.isSafeInteger(origSrNo) || origSrNo <= 0)
+    if (!kept && (!Number.isSafeInteger(origSrNo) || origSrNo <= 0))
       throw new TourValidationError(
         `approval return line ${index + 1} needs a positive integer original Sr No`,
       );
     const source = returnLineSource(line, header, scope.coYear);
-    if (!source)
+    if (!source && !kept)
       throw new TourValidationError('the original approval issue book and voucher are required');
-    return { line, origSrNo, source, at };
+    return { line, origSrNo, source, at, kept };
   });
   if (wanted.length === 0) throw new TourValidationError('at least one return line is required');
   const checkedBooks = new Set<string>();
-  for (const { source } of wanted) {
-    if (!source || checkedBooks.has(source.book)) continue;
+  for (const { source, kept } of wanted) {
+    if (!source || kept || checkedBooks.has(source.book)) continue;
     const books: Array<{ MAIN_BOOK: unknown }> = await tx.$queryRawUnsafe(
       // The desktop takes an issue of any APR ISU book, in use or not (btnIsuNo_Click :7572, the Tag No scan :4749).
       `SELECT "MAIN_BOOK" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
@@ -303,12 +306,26 @@ export async function sourceLinesTx(
   const items = await approvalItemsTx(
     tx,
     scope,
-    wanted.filter((row) => !row.source).map((row) => row.line),
+    wanted.filter((row) => !row.source && !row.kept).map((row) => row.line),
   );
   const lines: TourIssueLine[] = [];
   const short: PartReturnFacts[] = [];
   const accepted: PartReturnFacts[] = [];
-  for (const { line, origSrNo, source, at } of wanted) {
+  for (const { line, origSrNo, source, at, kept } of wanted) {
+    const asSaved = kept && {
+      ...typedOverIssue(line, kept),
+      oldSrNo: line.oldSrNo,
+      origSrNo: kept.isuSrNo,
+      isuNo: kept.isuNo,
+      isuYrcd: kept.isuYrcd,
+      isuDbcd: kept.isuDbcd,
+      isuSrNo: kept.isuSrNo,
+    };
+    // Kept as saved: there is no issue line to compare it with, so it asks no part-return question.
+    if (!source && asSaved) {
+      lines.push(asSaved);
+      continue;
+    }
     if (!source) {
       const item = itemOf(items, line);
       lines.push({
@@ -339,6 +356,10 @@ export async function sourceLinesTx(
       source.no,
       origSrNo,
     );
+    if (found.length !== 1 && asSaved) {
+      lines.push(asSaved);
+      continue;
+    }
     if (found.length !== 1)
       throw new TourValidationError(`approval issue line is unavailable: ${source.no}/${origSrNo}`);
     const row = found[0]!;
@@ -349,23 +370,16 @@ export async function sourceLinesTx(
       text(row.IT_CODE) !== text(line.itCode) ||
       (isApprovalTag(row.TAG_NO) ? text(row.TAG_NO) : 'N') !== requestedTag ||
       num(row.VCH_SRNO) !== num(line.vchSrno)
-    )
+    ) {
+      if (asSaved) {
+        lines.push(asSaved);
+        continue;
+      }
       throw new TourValidationError(APPROVAL_MESSAGES.LEGACY_RETURN_UNLINKED);
-    if (isApprovalTag(row.TAG_NO)) {
-      const bars: Row[] = await tx.$queryRawUnsafe(
-        `SELECT row_id FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
-          AND "TAG_NO"=$4 AND coalesce("VCH_SRNO",0)::numeric=$5::numeric
-          AND coalesce("IT_CODE"::text,'')=coalesce($6::text,'') ORDER BY row_id FOR UPDATE`,
-        scope.tenantId,
-        scope.coCode,
-        scope.lcCode,
-        text(row.TAG_NO),
-        num(row.VCH_SRNO),
-        text(row.IT_CODE),
-      );
-      if (bars.length !== 1)
-        throw new TourValidationError(APPROVAL_MESSAGES.LEGACY_RETURN_UNLINKED);
     }
+    // ART-042: a tag without its record comes back like any other; one whose number is another item's now does not.
+    if (!kept && isApprovalTag(row.TAG_NO) && (await tagOfAnotherItemTx(tx, scope, row)))
+      throw new TourValidationError(APPROVAL_MESSAGES.LEGACY_RETURN_UNLINKED);
     const stones: Row[] = await tx.$queryRawUnsafe(
       `SELECT * FROM "APR_IDTL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
         AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 AND "SR_NO"::numeric=$7::numeric
@@ -766,7 +780,7 @@ export async function setBarFlagsTx(
     // TR_APR_ISU.cs:6412-6431 marks every return unavailable, but re-marks an issue tag only while
     // that source row remains open (ISU_REC='N'). A description edit must not reopen a returned tag.
     if (kind === 'issue' && text(row.ISU_REC).toUpperCase() !== 'N') continue;
-    const affected = await tx.$executeRawUnsafe(
+    await tx.$executeRawUnsafe(
       `UPDATE "BAR_DETL" SET "APR_ISU"=$7${kind === 'return' ? ',"APP_TRFR"=\'N\'' : ''}
         WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "TAG_NO"=$4
           AND coalesce("VCH_SRNO",0)::numeric=$5::numeric
@@ -779,7 +793,6 @@ export async function setBarFlagsTx(
       text(row.IT_CODE),
       kind === 'issue' ? 'Y' : 'N',
     );
-    if (affected !== 1) throw new TourValidationError(APPROVAL_MESSAGES.LEGACY_RETURN_UNLINKED);
   }
 }
 
@@ -791,18 +804,23 @@ export async function setSourceReceivedTx(
 ): Promise<void> {
   for (const row of details) {
     if (!text(row.ISU_DBCD) || !text(row.ISU_NO)) continue;
-    const affected = await tx.$executeRawUnsafe(
+    await tx.$executeRawUnsafe(
       `UPDATE "APR_DETL" SET "ISU_REC"=$8 WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
-        AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 AND "OLD_SRNO"::numeric=$7::numeric`,
+        AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 AND "OLD_SRNO"::numeric=$7::numeric
+        AND coalesce("IT_CODE"::text,'')=$9 AND coalesce(nullif("TAG_NO"::text,''),'N')=$10
+        AND coalesce("VCH_SRNO",0)::numeric=$11::numeric`,
       tenantId,
       row.CO_CODE,
-      row.ISU_LC_CODE,
+      // The desktop joins on the return's own location (:6412); older rows have no ISU_LC_CODE.
+      text(row.ISU_LC_CODE) || row.LC_CODE,
       row.ISU_YRCD,
       row.ISU_DBCD,
       row.ISU_NO,
       num(row.ISU_SRNO),
       received,
+      text(row.IT_CODE),
+      text(row.TAG_NO) || 'N',
+      num(row.VCH_SRNO),
     );
-    if (affected !== 1) throw new TourValidationError(APPROVAL_MESSAGES.LEGACY_RETURN_UNLINKED);
   }
 }

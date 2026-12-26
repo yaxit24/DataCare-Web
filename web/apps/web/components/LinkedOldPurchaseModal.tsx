@@ -9,8 +9,9 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { walkInCashFigures } from '@datacare/core';
+import { roundHalfEven, walkInCashFigures } from '@datacare/core';
 import { get } from '../lib/api';
+import { companyFlag } from '../lib/companySettings';
 import { carryPurchaseHeader } from '../lib/purchaseCarry';
 import { useGridKeyboard } from './GridKeyboard';
 import { TaxCodeField, useTaxCodes } from './PurchaseVoucherHelps';
@@ -32,6 +33,8 @@ import {
  * open the purchase entry on the URD book (TR_SALE.cs:18756-18842 opens TR_PURC on 043/044 with the sale's party,
  * 00045 becoming 00050, and the sale number in tSlBill read-only, TR_PURC.cs:13724-13740). "Done" brings back the
  * purchase's amount (BILL_OS; TOT_AMT for 00050) and net weight (TR_PURC.cs:13283-13312, TR_SALE.cs:16482-16497).
+ * With PURC_WITH_HMTAX Y the desktop opens TR_PURC_HM instead, from a sale and from an order (TR_SALE.cs:18779, :18816;
+ * TR_SALE_ORD.cs:11145-11150, :11181): the same purchase with a hallmark charge and its tax.
  *
  * The web saves nothing then: the purchase travels with the sale as `linkedOldPurchase: { gold?, silver? }` and the
  * server writes both in one transaction, reading the amounts back from the stored purchase. The figures here are the
@@ -41,6 +44,12 @@ type Metal = 'G' | 'S';
 const KEY: Record<Metal, 'gold' | 'silver'> = { G: 'gold', S: 'silver' };
 const WORD: Record<Metal, string> = { G: 'Gold', S: 'Silver' };
 
+/** TR_PURC_HM's Hm Amt and Hm Tax rows; `code` is HM_TAX_CODE. */
+interface Hallmark {
+  amount: string;
+  taxCode: string;
+  taxPct: string;
+}
 interface Draft {
   lines: PurchaseLine[];
   /** B113: the tax row by its TAX_MAST code (TR_PURC.cs:15211), which fills the rate; '' = no tax row. */
@@ -48,6 +57,8 @@ interface Draft {
   taxRatePct: string;
   discountAmount: string;
   roundOff: string;
+  /** The hallmark charge and its tax, on a company that buys with them (SOR-152); null = TR_PURC, which has none. */
+  hallmark: Hallmark | null;
   /** The stored purchase as reopened (GET /sales/:vchNo `linkedOldPurchases[].purchase`); unshown values go back. */
   view: Record<string, unknown> | null;
   amount: number;
@@ -80,11 +91,12 @@ const stonesOf = (line: PurchaseLine | undefined) => {
 
 /**
  * The linked purchase as the request sends it: the modal's own fields, over the stored header it does not show. Tender,
- * kasar, TCS, TDS and hallmark are the modal's keys too and left empty, so the bill the modal previews is what the
+ * kasar, TCS and TDS are the modal's keys too and left empty (hallmark as well with PURC_WITH_HMTAX N), so the bill the modal previews is what the
  * server stores (BILL_OS = TOT_AMT; a 00050 purchase is paid in cash by the server itself, TR_PURC.cs:15087-15090).
  */
 function purchaseBody(d: Draft, interState: boolean, withNumber = false) {
   const rof = n(d.roundOff);
+  const hm = d.hallmark && hallmarkFigures(d.lines, d.hallmark);
   return carryPurchaseHeader(d.view, {
     ...(withNumber && d.vchNo ? { vchNo: d.vchNo } : {}),
     taxRatePct: n(d.taxRatePct),
@@ -98,13 +110,21 @@ function purchaseBody(d: Draft, interState: boolean, withNumber = false) {
     ...{ kasar: undefined, bankAc: undefined, cashAc: undefined, kasarAc: undefined },
     ...{ tcsCode: undefined, tcsPct: undefined, tcsAmount: undefined },
     ...{ tdsCode: undefined, tdsPct: undefined, tdsAmount: undefined },
-    ...{ hmAmount: undefined, hmTaxPct: undefined, hmTaxCode: undefined },
+    hmAmount: hm?.amount,
+    hmTaxPct: hm?.taxPct,
+    hmTaxCode: hm?.taxCode || undefined,
     lines: purchaseLinesBody(d.lines, (i) => stonesOf(d.lines[i])),
   });
 }
+/** The charge and tax rate as TR_PURC_HM has them: lines that carry an HmAmt give the charge (TR_PURC_HM.cs:9985). */
+function hallmarkFigures(lines: PurchaseLine[], hm: Hallmark) {
+  const own = lines.reduce((sum, line) => sum + Number(line.source?.hmIdAmount ?? 0), 0);
+  const amount = own ? roundHalfEven(own, 0) : r2(n(hm.amount));
+  return { fromLines: own !== 0, amount, taxCode: hm.taxCode, taxPct: n(hm.taxPct) };
+}
 /** What Done compares to decide whether the operator changed the purchase. */
 const signature = (
-  d: Pick<Draft, 'lines' | 'taxCode' | 'taxRatePct' | 'discountAmount' | 'roundOff'>,
+  d: Pick<Draft, 'lines' | 'taxCode' | 'taxRatePct' | 'discountAmount' | 'roundOff' | 'hallmark'>,
 ) =>
   JSON.stringify([
     purchaseLinesBody(d.lines, (i) => stonesOf(d.lines[i])),
@@ -112,6 +132,7 @@ const signature = (
     n(d.taxRatePct),
     n(d.discountAmount),
     n(d.roundOff),
+    d.hallmark && hallmarkFigures(d.lines, d.hallmark),
   ]);
 
 function draftFromView(p: Record<string, any>, amount: number, netWt: number): Draft {
@@ -122,6 +143,14 @@ function draftFromView(p: Record<string, any>, amount: number, netWt: number): D
     taxRatePct: str(p.taxRatePct) || '0',
     discountAmount: str(p.discountAmount),
     roundOff: str(p.roundOffAmount),
+    hallmark:
+      n(str(p.hmAmount)) || String(p.hmTaxCode ?? '').trim()
+        ? {
+            amount: str(p.hmAmount),
+            taxCode: String(p.hmTaxCode ?? '').trim(),
+            taxPct: str(p.hmTaxPct),
+          }
+        : null,
     view: p,
     amount,
     netWt,
@@ -477,16 +506,25 @@ function LinkedOldPurchaseModal({
   const { acCode: party, interState } = purchaseParty(sale);
   const [discountAmount, setDiscountAmount] = useState(draft?.discountAmount ?? '');
   const [roundOff, setRoundOff] = useState(draft?.roundOff ?? '');
+  const [typedHallmark, setHallmark] = useState(
+    draft?.hallmark ?? { amount: '', taxCode: '', taxPct: '' },
+  );
+  // PURC_WITH_HMTAX Y opens TR_PURC_HM, N opens TR_PURC, whose save has no charge (B243).
+  const hallmark = companyFlag(pricing.companySettings, 'PURC_WITH_HMTAX', 'N')
+    ? typedHallmark
+    : null;
+  const hm = hallmark && hallmarkFigures(lines, hallmark);
   const [fullGrid, setFullGrid] = useState(false);
   const [msg, setMsg] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const setLine = pricing.lineSetter(setLines);
-  const { taxable, taxPrev, totalPrev } = pricing.bill({
+  const { taxable, taxPrev, hmTax, totalPrev } = pricing.bill({
     lines,
     discountAmount,
     taxRatePct,
     interState,
     roundOff,
+    hallmark: hm ?? undefined,
   });
   const netWt = r3(lines.filter(filled).reduce((s, l) => s + l.grid.netWt, 0));
   const onGridKey = useGridKeyboard({
@@ -590,6 +628,7 @@ function LinkedOldPurchaseModal({
       taxRatePct,
       discountAmount,
       roundOff,
+      hallmark: hm?.amount || hm?.taxCode ? hallmark : null,
       view: draft?.view ?? null,
       amount: r2(totalPrev),
       netWt,
@@ -662,6 +701,30 @@ function LinkedOldPurchaseModal({
               </div>
             )}
           </div>
+          {hallmark && hm && (
+            <div className="row" data-testid="linked-old-hallmark">
+              <div className="field">
+                <label htmlFor="linked-old-hm-amount">Hm Amt</label>
+                <input
+                  id="linked-old-hm-amount"
+                  inputMode="decimal"
+                  value={hm.fromLines ? hm.amount.toFixed(2) : hallmark.amount}
+                  readOnly={hm.fromLines}
+                  onChange={(e) => setHallmark({ ...hallmark, amount: e.target.value })}
+                />
+              </div>
+              <TaxCodeField
+                rows={taxCodes}
+                label="Hm Tax"
+                code={hallmark.taxCode}
+                onChange={(taxCode, pct) =>
+                  setHallmark({ ...hallmark, taxCode, taxPct: pct ?? hallmark.taxPct })
+                }
+              />
+              {ro('Hm Tax %', hallmark.taxPct || '0')}
+              {ro('Hm Tax Amt', money(hmTax))}
+            </div>
+          )}
           <PurchaseLineGrid
             lines={lines}
             setLines={setLines}

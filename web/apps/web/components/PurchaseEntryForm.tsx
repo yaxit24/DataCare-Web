@@ -143,6 +143,8 @@ export function usePurchasePricing(
     tcsAmount?: number;
     tdsPct?: string;
     tdsAmount?: string;
+    /** TR_PURC_HM's Hm Amt and Hm Tax rows (MSG2_TOTAL 5 and 6, TR_PURC_HM.cs:9985-10023), added to the total. */
+    hallmark?: { amount: number; taxPct: number };
   }) => {
     const b = purchaseBill(
       {
@@ -169,13 +171,16 @@ export function usePurchasePricing(
       },
       roundingPolicy,
     );
+    const hm = p.hallmark?.amount ? p.hallmark : null;
+    const hmTax = hm ? roundingPolicy.roundTaxAmount((hm.amount * hm.taxPct) / 100) : 0;
     return {
       ...b,
       lineNet: b.net,
       taxPrev: b.tax,
       tcsAmount: b.tcs,
       rofAmt: b.roundOff,
-      totalPrev: b.payable,
+      hmTax,
+      totalPrev: hm ? roundingPolicy.roundBillTotal(b.payable + hm.amount + hmTax) : b.payable,
     };
   };
 

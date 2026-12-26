@@ -65,12 +65,14 @@ import {
   walkIssuedMrpTx,
 } from './saleReturnIssued.js';
 import { typedSaleTax } from './saleTaxAccounts.js';
-import { withReturnLabour } from './saleReturnLabour.js';
+import { assertReturnedTagsTx } from './saleReturnTagCheck.js';
+import { returnLabourCode, withReturnLabour } from './saleReturnLabour.js';
 import {
   priceReturnedLine,
   returnLabourCodeFor,
   type SaleReturnLineInput,
 } from './saleReturnReceived.js';
+import { saleReturnDayBookTaxAcTx } from './saleReturnDayBook.js';
 import { assertSaleReturnReceivedTx } from './saleReturnReceivedChecks.js';
 import { returnFineShownTx } from './saleReturnHelps.js';
 import {
@@ -83,6 +85,7 @@ import {
   type ReturnStoneHeader,
   type ReturnStoneLine,
 } from './saleReturnStones.js';
+import { assertNoLinkedReturnTx, linkedReturnGuardTx } from '../shared/linkedReturns.js';
 import { voucherRemarkWritesTx } from '../shared/voucherRemark.js';
 import type { TagItem } from '../stock/tagOpeningNumbers.js';
 import { saleReturnBookTypeTx, saleReturnGstRows } from './saleReturnTax.js';
@@ -113,7 +116,7 @@ export interface SaleReturnInput {
   taxAmount?: number;
   /** SL_DATA.CHQ_NO (:12724). */
   chequeNo?: string;
-  /** SL_DATA.CARD_AC, the card's own bank account; the bank account when absent. */
+  /** SL_DATA.CARD_AC, the card's own account; a card amount needs it (TR_SALE_RTN.cs:12113-12120). */
   cardAc?: string;
   vchDate?: Date | string;
   discountAmount?: number;
@@ -170,133 +173,6 @@ export interface SaleReturnResult {
   vchNo: number;
   /** The settlement (BILL_TOTAL): `net` and `total` are the Payment or the Received column, as `side` says. */
   totals: BillTotals & Pick<SaleReturnSettlement, 'side' | 'issuedNet' | 'returnedNet'>;
-}
-
-/**
- * A sold tag coming back must be one unambiguous line of the original sale, with its tag row, sold now (its instance's
- * stock is 0) and not on another return of that bill: the desktop's bill pickers leave a returned tag out
- * (TR_SALE_RTN.cs:3882, :16534-16540) and the web refuses one at save too. The line itself becomes a new instance
- * (returnLineTagsTx, :16644), so the sold instance stays sold. Answers the sold line's ITM_MRP by line index: the import
- * copies it into TagMrp (column 35, :16613), the MRP of the returned tag's BAR_DETL row (:14099).
- */
-async function assertReturnedTagsTx(
-  tx: any,
-  input: SaleReturnInput,
-  lines: SaleReturnLineInput[],
-): Promise<Map<number, number>> {
-  // 'N' is the desktop's loose-stock marker, not a tag: TR_SALE_RTN.cs:3917 copies a sold line's TAG_NO into
-  // the return grid as it is, and every tag step skips 'N' (:4773, :8585, :13387, :13395). So an imported
-  // untagged line has no tag provenance to check (G191).
-  const tagged = lines
-    .map((line, index) => ({ line, index }))
-    .filter(({ line }) => {
-      const tagNo = String(line.tagNo ?? '').trim();
-      return tagNo !== '' && tagNo.toUpperCase() !== 'N';
-    });
-  const soldMrp = new Map<number, number>();
-  if (!tagged.length) return soldMrp;
-  if (input.origVchNo == null) {
-    throw new SaleValidationError('original sale voucher is required for a tagged return');
-  }
-  const originalBook = String(input.origBook ?? 'SAL').trim();
-  const originalNo = formatVoucherNo(input.origVchNo);
-  const originalYear = billYearOf(input);
-  const header: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT "AC_CODE" FROM "SL_DATA"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
-        AND "CO_BOOK"=$5 AND "VCH_NO"=$6 LIMIT 2`,
-    input.scope.tenantId,
-    input.scope.coCode,
-    input.scope.lcCode,
-    originalYear,
-    originalBook,
-    originalNo,
-  );
-  if (header.length !== 1 || String(header[0]?.AC_CODE ?? '').trim() !== input.acCode.trim()) {
-    throw new SaleValidationError('original sale does not match the return customer/scope');
-  }
-  const seen = new Set<string>();
-  for (const { line, index } of tagged) {
-    const tagNo = String(line.tagNo);
-    const identityRows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT "VCH_SRNO","IT_CODE",coalesce("ITM_MRP",0)::float "ITM_MRP" FROM "SL_DETL"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
-          AND "CO_BOOK"=$5 AND "VCH_NO"=$6 AND "TAG_NO"::text=$7
-          AND "IT_CODE"::text=$8 ORDER BY row_id LIMIT 2`,
-      input.scope.tenantId,
-      input.scope.coCode,
-      input.scope.lcCode,
-      originalYear,
-      originalBook,
-      originalNo,
-      tagNo,
-      line.itCode,
-    );
-    if (identityRows.length !== 1) {
-      throw new SaleValidationError(
-        `tag is not an unambiguous line of the original sale: ${tagNo}`,
-      );
-    }
-    const vchSrno = Number(identityRows[0]?.VCH_SRNO ?? 0);
-    const identity = `${tagNo}|${vchSrno}|${line.itCode}`;
-    // WP-27 D8: the desktop's own text for a repeated tag (TR_SALE_RTN.cs:9313).
-    if (seen.has(identity)) throw new SaleValidationError(SALE_RETURN_MESSAGES.duplicateTag);
-    seen.add(identity);
-    await tx.$executeRawUnsafe(
-      'SELECT pg_advisory_xact_lock(hashtext($1))',
-      `tag-issue|${input.scope.coCode}|${input.scope.lcCode}|${tagNo}`,
-    );
-    const provenance: Array<{ n: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT count(*)::int n FROM "BAR_DETL"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "TAG_NO"::text=$4
-          AND coalesce("VCH_SRNO",0)=$5::numeric AND "IT_CODE"::text=$6`,
-      input.scope.tenantId,
-      input.scope.coCode,
-      input.scope.lcCode,
-      tagNo,
-      vchSrno,
-      line.itCode,
-    );
-    if (Number(provenance[0]?.n ?? 0) !== 1) {
-      throw new SaleValidationError(`tag provenance is missing or ambiguous: ${tagNo}`);
-    }
-    const balance: Array<{ bal: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT coalesce(sum(CASE WHEN "ITM_SIGN"::text='+' THEN 1 ELSE -1 END),0)::int bal
-         FROM "MAIN_STOCK"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "TAG_NO"::text=$4
-          AND coalesce("VCH_SRNO",0)=$5::numeric AND "IT_CODE"::text=$6`,
-      input.scope.tenantId,
-      input.scope.coCode,
-      input.scope.lcCode,
-      tagNo,
-      vchSrno,
-      line.itCode,
-    );
-    if (Number(balance[0]?.bal ?? 0) !== 0) {
-      throw new SaleValidationError(`tag is not currently sold or was already returned: ${tagNo}`);
-    }
-    // B214: the sold instance stays sold once its piece is back under the return's own id, so an earlier return of the
-    // tag from this bill is what "already returned" means (the desktop's picker filter, :3882).
-    const earlier: unknown[] = await tx.$queryRawUnsafe(
-      `SELECT 1 FROM "SL_DATA" a JOIN "SL_DETL_RTN" r
-          ON r.tenant_id=a.tenant_id AND r."CO_CODE"=a."CO_CODE" AND r."LC_CODE"=a."LC_CODE"
-         AND r."CO_YEAR"=a."CO_YEAR" AND r."CO_BOOK"=a."CO_BOOK" AND r."VCH_NO"=a."VCH_NO"
-        WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."ISU_YRCD"=$4
-          AND a."ISU_DBCD"=$5 AND a."ISU_NO"=$6 AND r."TAG_NO"::text=$7 LIMIT 1`,
-      input.scope.tenantId,
-      input.scope.coCode,
-      input.scope.lcCode,
-      originalYear,
-      originalBook,
-      originalNo,
-      tagNo,
-    );
-    if (earlier.length) {
-      throw new SaleValidationError(`tag is not currently sold or was already returned: ${tagNo}`);
-    }
-    soldMrp.set(index, Number(identityRows[0]?.ITM_MRP ?? 0) || 0);
-  }
-  return soldMrp;
 }
 
 type SaleReturnWriteContext = {
@@ -387,22 +263,25 @@ export async function createSaleReturn(
           : basis.quantity > 0 && rounded.rate != null
             ? saleItemAmountWhole(basis, rounded.rate)
             : 0;
-      return {
-        in: rounded,
-        calc: computeLine(
-          // B222, G202: a line may carry the desktop LType (G/N/K/P) with LbrRate and a typed or imported LbrAmt.
-          { ...withReturnLabour(rounded, behavior.labourIncludesGhat), metalAmount },
-          returnRoundingPolicy,
-          amountType,
-          behavior.labourIncludesGhat,
-          // TR_SALE_RTN.cs:4963 derives a percentage line's rate from the item rate like the Sale, but its basis
-          // switch falls back to GROSS weight (:4975-4993), not to net + ghat.
-          {
-            basis: desktopLabourTypeFor(rounded.labourType, behavior.labourType),
-            rule: 'saleReturn',
-          },
-        ),
-      };
+      const calc = computeLine(
+        // B222, G202: a line may carry the desktop LType (G/N/K/P) with LbrRate and a typed or imported LbrAmt.
+        { ...withReturnLabour(rounded, behavior.labourIncludesGhat), metalAmount },
+        returnRoundingPolicy,
+        amountType,
+        behavior.labourIncludesGhat,
+        // TR_SALE_RTN.cs:4963 derives a percentage line's rate from the item rate like the Sale, but its basis
+        // switch falls back to GROSS weight (:4975-4993), not to net + ghat.
+        {
+          basis: desktopLabourTypeFor(rounded.labourType, behavior.labourType),
+          rule: 'saleReturn',
+        },
+      );
+      // The LbrAmt cell is saved as it stands: one that a typed NetAmt gave has paise (:6982-6999).
+      if (returnLabourCode(rounded) && rounded.labourFixed != null) {
+        calc.labour = round2(num(rounded.labourFixed));
+        calc.net = round2(calc.metal + calc.labour + num(rounded.otherAmount));
+      }
+      return { in: rounded, calc };
     };
     // The item master fills what choosing the item fills in the grid: IT_TYPE, TAG_TYPE, RATE_TYPE and PR_CODE of a
     // received row (TR_SALE_RTN.cs:4172-4177), and of an item given (its columns 30, 32 and 39), a tag's own first.
@@ -517,7 +396,14 @@ export async function createSaleReturn(
     );
     const soldMrp = await assertReturnedTagsTx(
       tx,
-      input,
+      input.scope,
+      input.origVchNo == null
+        ? undefined
+        : {
+            coYear: billYearOf(input),
+            coBook: str(input.origBook ?? 'SAL'),
+            voucherNo: input.origVchNo,
+          },
       lines.map((line, index) =>
         lineTags[index]?.kind === 'returned' ? line : { ...line, tagNo: 'N' },
       ),
@@ -672,8 +558,8 @@ export async function createSaleReturn(
       AC_NAME: input.acName ?? null,
       EMP_CODE: str(input.empCode) || null,
       BANK_AC: str(input.bankAc) || null,
-      // Card settles to its own account when one is given, else to the bank account; the card legs read CARD_AC (Ac_Ledr.cs:1361-1367).
-      CARD_AC: tender.card !== 0 ? str(input.cardAc) || str(input.bankAc) : '',
+      // MSG2_TOTAL[5,5], kept without a card amount too (TR_SALE_RTN.cs:12716); the card legs read it (Ac_Ledr.cs:1361-1367).
+      CARD_AC: str(input.cardAc),
       CHQ_NO: str(input.chequeNo).slice(0, 10),
       VCH_DESC: str(input.description),
       VCH_DATE: vchDate,
@@ -732,7 +618,12 @@ export async function createSaleReturn(
         itemName: itemNameOf(row.IT_CODE),
         row,
       })),
-      accounts: { control: controlAc, tax: taxAc, ...accounts },
+      accounts: {
+        control: controlAc,
+        tax: taxAc,
+        dayBookTax: await saleReturnDayBookTaxAcTx(tx, input.scope, taxAc),
+        ...accounts,
+      },
     };
     const ledger = buildSaleReturnLedger(facts);
     const rojmelRows = buildSaleReturnRojmel(facts);
@@ -1236,6 +1127,9 @@ export async function editSaleReturn(
       throw new SaleValidationError(
         `sales return cannot be edited — returned tag ${soldAgain} was sold again`,
       );
+    // A tag this voucher gave out that came back since stays on it (SRT-170).
+    const own = { ...scope, voucherNo };
+    (await linkedReturnGuardTx(tx, 'sale', own, SaleValidationError))(input.issuedLines ?? []);
     const hiddenVoucherNo = formatVoucherNo(text(persisted.HD_VCH_NO));
     const savedTags = await savedReturnTagsTx(tx, scope, voucherNo);
     await deleteVoucherWriteSetTx(tx, {
@@ -1332,6 +1226,7 @@ export async function deleteSaleReturn(
       throw new SaleValidationError(
         `sales return cannot be deleted — returned tag ${soldAgain} was sold again`,
       );
+    await assertNoLinkedReturnTx(tx, 'sale', { ...scope, voucherNo }, SaleValidationError);
     const books: any[] = await tx.$queryRawUnsafe(
       `SELECT "BOOK_SNAME","BOOK_NAME" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2
         AND "LC_CODE"=$3 AND "CO_BOOK"=$4 LIMIT 1`,

@@ -2147,9 +2147,9 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
   });
 
   // G191: a loose sale line imported into a return carries TAG_NO 'N', the desktop's no-tag marker
-  // (TR_SALE_RTN.cs:3917 copies it; :4773 and :13387 skip it). It must save as loose stock, while a real
-  // tag that is not a line of the original sale is still refused.
-  it('saves a return line marked N as loose stock and still refuses an unknown tag', async () => {
+  // (TR_SALE_RTN.cs:3917 copies it; :4773 and :13387 skip it). It must save as loose stock. A tag
+  // that is not a line of the bill comes back too, once (SRT-170; the desktop checks nothing, :3870-3890).
+  it('saves a return line marked N as loose stock and takes back a tag of no bill once', async () => {
     const loose = await createSaleReturn(runtime, returnInput(), [
       { itCode: 'LOOSE', tagNo: 'N', pcs: 1, grossWt: 1, netWt: 1, touch: 90, metalAmount: 100 },
     ]);
@@ -2164,7 +2164,7 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
       { tag: 'N', hasId: true },
     ]);
 
-    await expect(
+    const unknown = () =>
       createSaleReturn(runtime, returnInput(), [
         {
           itCode: 'GOLD',
@@ -2175,7 +2175,8 @@ databaseDescribe('database-backed sales-family voucher lifecycles', () => {
           touch: 100,
           metalAmount: 300,
         },
-      ]),
-    ).rejects.toThrow(/not an unambiguous line of the original sale: NOSUCH/);
+      ]);
+    await unknown();
+    await expect(unknown()).rejects.toThrow(/already returned: NOSUCH/);
   });
 });

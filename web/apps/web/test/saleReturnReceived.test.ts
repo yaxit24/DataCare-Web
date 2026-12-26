@@ -84,6 +84,15 @@ describe('Sales Return received line', () => {
     expect(pickedBillLine(SOLD, rules).netAmount).toBe('25000.00');
   });
 
+  it('SRT-097: a sold line without a karigar fine brings back the fine the sale took out (Ac_Stock.cs:108)', () => {
+    const sale = { ...SOLD, touch: 91.6, westPct: 8, fine: 4.98 };
+    const loose = receivedLinePayload(importedLine({ ...sale, karigarTouch: 92, karigarFine: 0 }));
+    expect(loose).toMatchObject({ touch: 91.6, westPct: 8, fineWt: 4.98 });
+    // A karigar fine is copied with its touch, as on the desktop (TR_SALE_RTN.cs:16464-16470).
+    const tagged = { ...sale, karigarTouch: 92, karigarWestPct: 0, karigarFine: 4.6 };
+    expect(receivedLinePayload(importedLine(tagged))).toMatchObject({ touch: 92, fineWt: 4.6 });
+  });
+
   it('an imported MRP line and a taxed line keep the sold total (:16487-16499)', () => {
     expect(
       importedLine({ ...SOLD, labourAmount: 0, mrp: 9999, totalAmount: 9999, net: 9999 }),
@@ -115,9 +124,9 @@ describe('Sales Return received line', () => {
       labourFixed: 210,
       lineNet: 4210,
     });
-    // Another cell leaves the typed amount; the weight prices it again (4.5 x 50 = 225).
+    // Another cell leaves the typed amount, a weight too, until LRate changes (SRT-106, TR_SALE_RTN.cs:4891-4918).
     expect(type(line, [['otherAmount', '10']]).netAmount).toBe('4220.00');
-    expect(type(line, [['grossWt', '4.5']]).labourAmount).toBe('225.00');
+    expect(type(line, [['grossWt', '4.5']]).labourAmount).toBe('210.00');
   });
 
   it('choosing an item of another product clears the tag (:4137-4179)', () => {

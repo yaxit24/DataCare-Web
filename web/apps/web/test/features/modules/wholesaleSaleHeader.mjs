@@ -249,7 +249,7 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
       'defaults.new-voucher-reproposes-employee-and-conv-pct',
       'T01',
       'read-only',
-      'TR_WH_SALE.cs:12013-12020: CLEAR_DATA runs on every New, so a cleared voucher opens again with Employee 001 and Conv % 99.50 (B219); the web also empties the header West % on New, which the desktop leaves as it was (recorded in desktop-adaptations.md)',
+      'TR_WH_SALE.cs:12013-12020: CLEAR_DATA runs on every New, so a cleared voucher opens again with Employee 001 and Conv % 99.50 (B219); the header West % stays as it was (no write of nWestPrc in :11964-12155) and the first issue row takes it (:8265, :8372-8374) (WHS-018)',
       async (ctx) => {
         const { page } = await open(ctx);
         const { employee, convPct, westPct } = boxes(page);
@@ -257,14 +257,17 @@ export const headerCases = ({ C, open: openScreen, seedTag, sell, voucherOf }) =
         // The operator changes the boxes on a voucher that was never saved, then presses New.
         await employee.fill('');
         await convPct.fill('95');
+        await westPct.fill('1.5');
         await value(page, 'Employee', '');
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await value(page, 'Employee', '001');
         assert.equal(await convPct.inputValue(), '99.50', 'New puts the Conv % default back');
-        assert.equal(await westPct.inputValue(), '', 'a new voucher starts with no header West %');
+        assert.equal(await westPct.inputValue(), '1.5', 'the header West % stays');
+        await value(page, 'West% Issue line 1', '1.50');
         return {
-          observation: 'after New on an unsaved voucher: Employee 001, Conv % 99.50, West % blank',
-          expected: { employee: '001', convPct: '99.50', westPct: '' },
+          observation:
+            'after New on an unsaved voucher: Employee 001, Conv % 99.50, West % 1.5 on the box and row 1',
+          expected: { employee: '001', convPct: '99.50', westPct: '1.5' },
         };
       },
     ),
