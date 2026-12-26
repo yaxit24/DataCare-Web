@@ -361,8 +361,8 @@ export function salesInvoiceWpT3Cases(h) {
           has: page.getByRole('heading', { name: 'Totals', exact: true }),
         });
         const text = await panel.innerText();
-        assert.match(text, /Net\s*\n?\s*95,887/);
-        assert.match(text, /Total\s*\n?\s*98,763\.61/);
+        assert.match(text, /Net Amt :\s*\n?\s*95887\.00/);
+        assert.match(text, /Total Amt :\s*\n?\s*98763\.61/);
         const saved = await h.save(page);
         assert.equal(saved.status(), 201, await saved.text());
         const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
@@ -390,7 +390,7 @@ export function salesInvoiceWpT3Cases(h) {
           lbrAmt: await page.getByLabel('LbrAmt line 2', { exact: true }).inputValue(),
         };
         assert.deepEqual(reopened, { lType: 'K', lbrAmt: '1250' });
-        const updated = await h.save(page, 'Update Invoice');
+        const updated = await h.save(page, 'Save');
         assert.equal(updated.status(), 200, await updated.text());
         const again = await ctx.rows(
           `SELECT "LBR_TYPE" t,"LBR_AMT"::float lbr,"OTH_AMT"::float oth FROM "SL_DETL"

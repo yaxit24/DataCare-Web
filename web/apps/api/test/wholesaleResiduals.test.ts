@@ -277,15 +277,18 @@ describe('planWholesaleDetails', () => {
     expect(plan.rows.get(1)![0]).toMatchObject({ netAmt: 763, itType: 'G' });
   });
   // TR_WH_SALE.cs:7109-7277, :11264-11286: the item-detail grid opens on a tagged row too, so its rows are typed rows.
-  it('refuses negatives and typed rows without the line weight; kasar is 3 places', async () => {
-    await expect(planWholesaleDetails(tx, 't', '01', [{ details: [{ pcs: -1 }] }])).rejects.toThrow(
-      /negative/,
-    );
+  // WHS-223, WHS-261: CommPassTotal_Idtl and the kasar boxes take any figure (TR_WH_SALE.cs:7744-7959, :15985-16005).
+  it('takes negatives, refuses typed rows without the line weight; kasar is 3 places', async () => {
+    const minus = await planWholesaleDetails(tx, 't', '01', [
+      { grossWt: 5, details: [{ pcs: -2, rateType: 'P', rate: 100 }] },
+    ]);
+    expect(minus.rows.get(1)![0]).toMatchObject({ pcs: -2, itAmt: -200, netAmt: -200 });
     await expect(
       planWholesaleDetails(tx, 't', '01', [{ tagNo: 'T1', details: [{ pcs: 1 }] }]),
     ).rejects.toThrow(/names tag T1: send its gross weight/);
     expect(kasarFine('0.12345', 'k')).toBe(0.123);
-    expect(() => kasarFine(-1, 'k')).toThrow(/negative/);
+    expect(kasarFine(-1.23456, 'k')).toBe(-1.235);
+    expect(() => kasarFine('x', 'k')).toThrow(/not a number/);
   });
 });
 

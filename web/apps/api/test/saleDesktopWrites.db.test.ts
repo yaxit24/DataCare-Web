@@ -347,6 +347,62 @@ databaseDescribe('sale writes what the desktop writes', () => {
     ]);
   }, 30_000);
 
+  /** Sale_Stk SR_NO 7 / 8 (Ac_Stock.cs:125-131): only with SL_TAG_WT_DIFF = 'Y', and an edit leaves no old row. */
+  it('writes the tag-versus-line weight difference when the company keeps it', async () => {
+    const line = (grossWt: number, tagNo: string, vchSrno: number) => ({
+      ...looseLine({ tblCode: undefined }),
+      itCode: 'GOLD',
+      tagNo,
+      vchSrno,
+      grossWt,
+      netWt: grossWt,
+    });
+    const differences = (vchNo: number) =>
+      rows(
+        `SELECT "SR_NO"::int sr, "ISR_NO"::int isr, "TAG_NO", "VCH_SRNO"::int vs, "TR_TYPE" t, "ITM_SIGN" s,
+                "ITM_QTY"::float qty, "ITM_GWT"::float gwt, "ITM_NWT"::float nwt, "NET_AMT"::float net
+           FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='TX' AND "VCH_NO"=lpad($2::text,5,'0')
+            AND "SR_NO" IN (7,8) ORDER BY "SR_NO"`,
+        vchNo,
+      );
+    const lines = [line(9.8, 'TAGS', 11), line(10.3, 'TAGN', 12)];
+    const without = await createSale(runtime, saleInput('TX'), lines);
+    expect(await differences(without.vchNo)).toEqual([]);
+    await cleanup();
+    await seed();
+    await exec(
+      `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","SL_TAG_WT_DIFF") VALUES ($1,$2,'Y')`,
+      CO,
+    );
+    const sale = await createSale(runtime, saleInput('TX'), lines);
+    expect(await differences(sale.vchNo)).toEqual([
+      {
+        sr: 7,
+        isr: 1,
+        TAG_NO: 'TAGS',
+        vs: 111,
+        t: 'O',
+        s: '-',
+        qty: 0,
+        gwt: 0.2,
+        nwt: 0.2,
+        net: 0,
+      },
+      {
+        sr: 8,
+        isr: 2,
+        TAG_NO: 'TAGN',
+        vs: 222,
+        t: 'I',
+        s: '+',
+        qty: 0,
+        gwt: 0.3,
+        nwt: 0.3,
+        net: 0,
+      },
+    ]);
+  }, 30_000);
+
   /** Oracle A12: a tagged line's SL_IDTL rows are the tag's BAR_IDTL rows (TR_SALE.cs:12683-12715, :15546-15620). */
   it("writes the tag's own stone rows to SL_IDTL, and none for a tag without them", async () => {
     const sale = await createSale(runtime, saleInput('TX'), [

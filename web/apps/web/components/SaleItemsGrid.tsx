@@ -10,7 +10,8 @@ import { saleRowTagged } from '../lib/saleLineEdit';
  * The Sales item grid in the desktop's column and Enter order (U209; TR_SALE.cs MSG columns :8733-8970, Enter walk
  * TEXT_ENTRY_KeyDown :11896-13173): Tag, Item, Design, Size, HuId, Pcs, Gross, Ls Wt, Net Wt, Rate, Amount (column 23,
  * computed or typed over: SAL-012), LType, Making/g, LbrAmt, Oth Amt, the full-grid cells, then Tot Amt, Tax% and Net Amt (columns 35-37,
- * captions :8950-8958), whose Enter goes to the next row (:13138-13158). Touch% and Lbr% are off the path.
+ * captions :8950-8958), whose Enter goes to the next row (:13138-13158). Touch% and Lbr% are off the path, and only shown
+ * when the company's column setup shows them.
  *
  * Two Enters leave the row, as the desktop's do: Item Enter goes to the Print Name box under the grid (`tItDesc.Focus()`,
  * :12968; the page's `onItemPick`), and Gross Enter to the stone sub-grid (:13104-13112; the page's `onGrossEnter`), whose
@@ -207,6 +208,7 @@ const NUMERIC = new Set<Key>([
 
 /** SAL-026, SAL-027: MSG_EnterCell's MaxLength (TR_SALE.cs:9193-9242, :9279-9317); every other figure cell takes 10. */
 const MAX_LENGTH: Partial<Record<Key, number>> = { designNo: 20, itmSize: 20, huid: 10, pcs: 8 };
+const NO_COLUMNS: ReadonlySet<string> = new Set();
 const TOTAL_WEIGHTS = ['grossWt', 'lessWt', 'netWt'] as const;
 
 export function SaleItemsGrid<T extends SaleGridLine>({
@@ -225,6 +227,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onRowFocus,
   onLbrPctBlur,
   netWeightLocked,
+  hidden = NO_COLUMNS,
   companyLabourType,
   extendedHeader,
   extendedBody,
@@ -255,6 +258,8 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onRowFocus: (row: number) => void;
   onLbrPctBlur: (line: T) => void;
   netWeightLocked: boolean;
+  /** SAL-018, SAL-019: the columns the company hides (COL_MAST 'SALES', TR_SALE.cs:8963-8979), upper case. */
+  hidden?: ReadonlySet<string>;
   companyLabourType: string;
   extendedHeader: ReactNode;
   extendedBody: (line: T, row: number) => ReactNode;
@@ -267,6 +272,8 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onKeyDownCapture?: (event: KeyboardEvent<HTMLElement>) => void;
 }) {
   const walk = saleGridWalk(columnCount);
+  const touchShown = !hidden.has('TOUCH');
+  const labourPctShown = !hidden.has('LBR%');
   // SAL-030: Ctrl+I opens the locked cell the cursor is in, until it is left (TR_SALE.cs:11814-11822).
   const [unlocked, setUnlocked] = useState<string | null>(null);
   const locked = (l: T, row: number, key: 'itCode' | 'pcs') =>
@@ -354,6 +361,8 @@ export function SaleItemsGrid<T extends SaleGridLine>({
       />
     </td>
   );
+  const offPathColumns =
+    Number(touchShown) + Number(labourPctShown) + columnCount - SALE_GRID_BASE_COLUMNS;
   const sum = (pick: (line: T, figures: ReturnType<typeof calc>) => number) =>
     lines.reduce((total, line) => total + (pick(line, calc(line)) || 0), 0);
   return (
@@ -376,8 +385,8 @@ export function SaleItemsGrid<T extends SaleGridLine>({
           <th className="num">Making/g</th>
           <th className="num">LbrAmt</th>
           <th className="num">Oth Amt</th>
-          <th className="num">Touch%</th>
-          <th className="num">Lbr%</th>
+          {touchShown && <th className="num">Touch%</th>}
+          {labourPctShown && <th className="num">Lbr%</th>}
           {extendedHeader}
           <th className="num">Tot Amt</th>
           <th className="num">Tax%</th>
@@ -490,8 +499,8 @@ export function SaleItemsGrid<T extends SaleGridLine>({
               {input(l, i, 'lbrAmt', { placeholder: c.labour ? String(c.labour) : '' })}
               {input(l, i, 'othAmt')}
               {/* Touch% and Lbr% are off the desktop's Enter path (Win(2) C1-02); click or Tab reaches them. */}
-              {input(l, i, 'touch')}
-              {input(l, i, 'lbrPct', { onBlur: () => onLbrPctBlur(l) })}
+              {touchShown && input(l, i, 'touch')}
+              {labourPctShown && input(l, i, 'lbrPct', { onBlur: () => onLbrPctBlur(l) })}
               {extendedBody(l, i)}
               {SALE_GRID_TOTALS_ORDER.map((key) => {
                 const shown =
@@ -543,7 +552,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
           <td className="num" data-total="othAmt">
             {sum((l) => Number(l.othAmt || 0)).toFixed(2)}
           </td>
-          <td colSpan={2 + columnCount - SALE_GRID_BASE_COLUMNS}></td>
+          {offPathColumns > 0 && <td colSpan={offPathColumns}></td>}
           <td className="num" data-total="totAmt">
             {sum((_, c) => c.tot).toFixed(2)}
           </td>

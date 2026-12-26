@@ -1,3 +1,4 @@
+import { tagWeightDiffRows } from './tagWeightDiffStock.js';
 import { asStored } from './wholesaleLineCells.js';
 
 /** Moved out of rateCut.ts (size ceiling). The voucher key and book class the stock rows carry. */
@@ -32,13 +33,14 @@ const txt = (v: unknown, len: number): string | null =>
  *                   unless the registration serial is DM017NEDM, VS344NEBU or VS357NEBU, so for a Lite company;
  *                   B144 (1), WP-W1). The Data Refresh stock spec has the same statement (`approval-back`).
  *
- * SR_NO 4 (tour) and 5/6 (tag weight difference) are deferred.
+ * `SL_TAG_WT_DIFF` = 'Y' adds SR_NO 5 / 6, the tag-versus-line weight difference (tagWeightDiffStock.ts, WHS-366).
+ * SR_NO 4 (tour) is deferred.
  */
 export function buildStockRows(
   ctx: StockCtx,
   issuedLines: Record<string, unknown>[],
   receivedLines: Record<string, unknown>[],
-  oldGoldType: string,
+  { oldGoldType, tagWeightDiff }: { oldGoldType: string; tagWeightDiff: boolean },
 ): Record<string, unknown>[] {
   const { key, cls } = ctx;
   const issuedRows = issuedLines.map((row) => asStored('RATE_CUT_ISU', row));
@@ -141,5 +143,23 @@ export function buildStockRows(
       KR_COST: 0,
       ITM_LOT: '',
     })),
+    ...(tagWeightDiff
+      ? tagWeightDiffRows(
+          issuedRows,
+          {
+            ...key,
+            VCH_DATE: ctx.vchDate,
+            STK_DATE: stockDate,
+            VCH_TYPE: txt(cls.vchType, 6),
+            BOOK_NAME: cls.bookName,
+            AC_CODE: issuedRows[0]?.AC_CODE ?? null,
+            ENTRY_TIME: ctx.vchDate,
+            MAIN_USER: txt(issuedRows[0]?.MAIN_USER, 15),
+            DATA_TYPE: txt(cls.dataType, 1) ?? 'A',
+          },
+          { short: 5, over: 6 },
+          () => 0,
+        )
+      : []),
   ];
 }

@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { rowPicture } from '../modules/images/rowPicture.js';
 import { getWholesaleQuotation } from '../modules/sales/rateCut.js';
+import { wholesaleLots } from '../modules/sales/wholesaleLots.js';
+import { saveWholesaleTouchRow } from '../modules/sales/wholesaleTouchRow.js';
 import { wholesaleEntryHelps } from '../modules/sales/wholesaleEntryHelps.js';
 import { wholesaleItemStock, wholesaleTagPick } from '../modules/sales/wholesaleTagPick.js';
 import {
@@ -45,14 +47,17 @@ export function registerWholesaleLinkRoutes(
   // pick loads them (TR_WH_SALE.cs:10862-10985, :14677-14689).
   // `stockOf` answers the stock label of a row's item (:11368-11422).
   // `pictureOf` answers the row's picture (:14077-14169; WHS-040).
+  // `lotOf` answers a lot's loose stock, or the list of lots (:11005-11056; WHS-074).
   const formHelps = (req: FastifyRequest): Promise<unknown> =>
     query(req).pictureOf
       ? rowPicture(prisma, scopeOf(req), query(req))
-      : query(req).stockOf
-        ? wholesaleItemStock(prisma, scopeOf(req), query(req))
-        : query(req).acCode !== undefined
-          ? wholesaleTagPick(prisma, scopeOf(req), query(req))
-          : wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req));
+      : query(req).lotOf !== undefined
+        ? wholesaleLots(prisma, scopeOf(req), query(req))
+        : query(req).stockOf
+          ? wholesaleItemStock(prisma, scopeOf(req), query(req))
+          : query(req).acCode !== undefined
+            ? wholesaleTagPick(prisma, scopeOf(req), query(req))
+            : wholesaleEntryHelps(prisma, scopeOf(req), mainUserOf(req));
   // B219: the Employee a new voucher proposes (TR_WH_SALE.cs:12013-12020, :12146-12150), read once on open.
   app.get('/wholesale-sales/entry-helps', auth, async (req, reply) => {
     if (!guard(req, reply, 'view')) return;
@@ -131,6 +136,18 @@ export function registerWholesaleLinkRoutes(
   app.post('/wholesale-sales/touch', auth, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
     const b = body(req);
+    // Enter on the last cell of the last row, on a company with TOUCH_AUTO_SAVE = Y (:11305-11323; WHS-137).
+    if (b.row === true)
+      return run(reply, 200, () =>
+        saveWholesaleTouchRow(prisma, scopeOf(req), {
+          acCode: b.acCode,
+          itCode: b.itCode,
+          touch: b.touch,
+          west: b.west,
+          labour: b.labour,
+          labourType: b.labourType,
+        }),
+      );
     return run(reply, 200, () =>
       saveWholesaleTouch(prisma, scopeOf(req), {
         acCode: b.acCode,

@@ -157,6 +157,47 @@ export async function setSalePrintDefault(
 }
 
 /**
+ * F1 in the box a double click on the form opens (tNewPrint_KeyDown, TR_WH_SALE.cs:17308-17332; WHS-055): the typed name
+ * becomes a print file of the book's kind, kept under company 01, whose list every company without its own takes. A name the
+ * company, or 01, already has is not added again.
+ */
+export async function addPrintFile(
+  prisma: any,
+  scope: VoucherScope,
+  file: string,
+): Promise<{ message: string }> {
+  const name = String(file ?? '').slice(0, 50);
+  // Web change (WHS-055): the desktop saves an empty name in company 01's list, which every company reads (:17320-17328).
+  if (!name.trim()) {
+    const error = new Error('Please Enter Print Name.....');
+    error.name = 'SaleValidationError';
+    throw error;
+  }
+  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
+    const book = await bookTypeTx(tx, scope);
+    const known: any[] = await tx.$queryRawUnsafe(
+      `SELECT 1 FROM "PRINT_MAST" WHERE tenant_id=$1 AND "CO_CODE" IN ($2,'01') AND "PRINT_TYPE"=$3
+          AND coalesce("BOOK_TYPE",'')=$4 AND "PRINT_FILE"=$5 LIMIT 1`,
+      scope.tenantId,
+      scope.coCode,
+      book.mainBook,
+      book.bookType,
+      name,
+    );
+    if (known.length) return { message: 'This Report is Alrady Exsist...' };
+    await tx.$executeRawUnsafe(
+      `INSERT INTO "PRINT_MAST"(tenant_id,"CO_CODE","PRINT_TYPE","PRINT_FILE","PRINT_SET_A","BOOK_TYPE")
+       VALUES ($1,'01',$2,$3,'N',$4)`,
+      scope.tenantId,
+      book.mainBook,
+      name,
+      book.bookType,
+    );
+    return { message: 'New Report is Insert ok...Please This Form Close And Reopen...' };
+  });
+}
+
+/**
  * `OpAmt`/`ClAmt` (TR_SALE.cs:16259-16261, `DC_Main.MsAcBal`, DC_Main.cs:1463-1486): the party's `Sum(CR_AMT - DR_AMT)`
  * in `AC_DATA` of the company, location and year before (`<`) and up to (`<=`) the voucher time, two decimals.
  * A debit balance is therefore negative, exactly as the desktop passes it to the report.

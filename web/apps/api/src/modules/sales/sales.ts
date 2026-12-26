@@ -21,6 +21,7 @@ import {
   persistedVoucherHeaderTx,
   voucherTimestamp,
 } from '../vouchers/lifecycle.js';
+import { tagWithoutId } from './saleTagScan.js';
 import { issueTagTx, restoreTagTx } from '../stock/stock.js';
 import {
   assertVoucherBalanced,
@@ -1052,7 +1053,7 @@ async function writeSaleTx(
         TAG_NO: line.tagNo,
         VCH_SRNO: line.vchSrno,
         IT_CODE: line.itCode,
-      }),
+      }).catch(tagWithoutId(line.tagNo, line.vchSrno)),
     );
   }
 
@@ -1804,6 +1805,7 @@ async function writeSaleTx(
         issuedTags.get(idx)?.stock,
         behavior.stockWeightSource,
       ),
+    tagWeightDiff: behavior.saleTagWeightDiffReconciled,
     ctx: { key, vchDate: voucherDate, bookPolicy, acCode: input.acCode, mainUser: ctx.mainUser },
   });
 

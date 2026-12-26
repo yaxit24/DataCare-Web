@@ -28,7 +28,21 @@ export const SALE_STONE_CELLS = [
   { key: 'IT_AMT', label: 'ItAmt' },
   { key: 'IT_NET_AMT', label: 'NetAmt' },
 ] as const;
-export type SaleStoneCell = (typeof SALE_STONE_CELLS)[number]['key'];
+/** SAL-105: columns 16 and 17, between ItAmt and NetAmt, for a company that shows them (TR_SALE.cs:8038-8053). */
+const LABOUR_CELLS = [
+  { key: 'IT_LBR_RATE', label: 'LbrRate' },
+  { key: 'IT_LBR_AMT', label: 'LbrAmt' },
+] as const;
+export type SaleStoneCell =
+  (typeof SALE_STONE_CELLS)[number]['key'] | (typeof LABOUR_CELLS)[number]['key'];
+/** The cells of the grid by the company's hidden 'TAG_IDTL' columns; the two labour cells hide one by one. */
+export const saleStoneCells = (
+  hidden?: ReadonlySet<string>,
+): ReadonlyArray<{ key: SaleStoneCell; label: string }> => [
+  ...SALE_STONE_CELLS.slice(0, -1),
+  ...(hidden ? LABOUR_CELLS.filter((c) => !hidden.has(c.label.toUpperCase())) : []),
+  ...SALE_STONE_CELLS.slice(-1),
+];
 
 const val = (v: unknown): number => {
   const n = Number(String(v ?? '').trim());

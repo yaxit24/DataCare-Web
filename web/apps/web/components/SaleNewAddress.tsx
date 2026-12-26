@@ -10,10 +10,13 @@ import { useEffect, useRef, useState } from 'react';
  * - In the panel Enter goes Add1 > Add2 > Add3 > City > Mobile; Mobile Enter hides the panel and goes to the first TagNo
  *   cell. The lines are the bill's SL_DATA.ADD1/ADD2/ADD3/CITY/MOBILE (:15271-15275).
  */
+/** Any question whose default button is No; `text` when it is another than the address one. */
 export function SaleNewAddressQuestion({
   open,
   onAnswer,
+  text = 'Creat New Addres ?',
 }: {
+  text?: string;
   open: boolean;
   onAnswer: (yes: boolean) => void;
 }) {
@@ -27,7 +30,7 @@ export function SaleNewAddressQuestion({
       className="panel"
       role="alertdialog"
       aria-modal="true"
-      aria-label="Creat New Addres ?"
+      aria-label={text}
       style={{
         position: 'fixed',
         top: '40%',
@@ -44,7 +47,7 @@ export function SaleNewAddressQuestion({
         }
       }}
     >
-      <p style={{ margin: '8px 0 14px' }}>Creat New Addres ?</p>
+      <p style={{ margin: '8px 0 14px' }}>{text}</p>
       <div className="toolbar" style={{ justifyContent: 'center' }}>
         <button type="button" onClick={() => onAnswer(true)}>
           Yes
@@ -65,12 +68,12 @@ export interface SaleAddressLines {
   mobile: string;
 }
 
-const FIELDS: Array<[keyof SaleAddressLines, string]> = [
-  ['address1', 'Address 1'],
-  ['address2', 'Address 2'],
-  ['address3', 'Address 3'],
-  ['city', 'City'],
-  ['mobile', 'Mobile'],
+const FIELDS: Array<[keyof SaleAddressLines, string, number]> = [
+  ['address1', 'Address 1', 50],
+  ['address2', 'Address 2', 50],
+  ['address3', 'Address 3', 50],
+  ['city', 'City', 20],
+  ['mobile', 'Mobile', 12],
 ];
 
 export function SaleAddressPanel({
@@ -93,7 +96,7 @@ export function SaleAddressPanel({
   return (
     <div className="panel" data-testid="sales-address-panel" aria-label="Customer address">
       <div className="row">
-        {FIELDS.map(([key, label], i) => (
+        {FIELDS.map(([key, label, maxLength], i) => (
           <div className="field" key={key}>
             <label htmlFor={`sales-address-${key}`}>{label}</label>
             <input
@@ -102,6 +105,7 @@ export function SaleAddressPanel({
                 refs.current[i] = el;
               }}
               value={value[key]}
+              maxLength={maxLength}
               onChange={(e) => onChange(key, e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter') return;

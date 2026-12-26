@@ -387,6 +387,36 @@ export const salesReturn = {
     ),
 
     C(
+      'entry.opened-from-a-bill',
+      'T01',
+      'read-only',
+      'SAL-150: opened from a bill (TR_SALE.cs:6493-6499) the return has the party of the bill and starts at the bill number (TR_SALE_RTN.cs:15140-15155); opened again it is blank',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openReturn(page);
+        // The hand-over of lib/saleReturnParty.ts; fx14.picture-and-second-forms of Sales presses the bill's own key.
+        await page.evaluate(
+          (party) => sessionStorage.setItem('sale-return-party', JSON.stringify(party)),
+          { acCode: PARTIES.local.code, acName: PARTIES.local.name },
+        );
+        await openReturn(page);
+        const party = page.getByPlaceholder('search accounts… (F1)').first();
+        for (let i = 0; i < 50 && !(await party.inputValue()); i++) await page.waitForTimeout(100);
+        assert.equal(await party.inputValue(), PARTIES.local.code);
+        const at = () => page.evaluate(() => document.activeElement?.ariaLabel ?? '');
+        for (let i = 0; i < 50 && (await at()) !== 'Orig Bill No'; i++)
+          await page.waitForTimeout(100);
+        const focused = await at();
+        assert.equal(focused, 'Orig Bill No', 'the cursor is on the bill number');
+        await openReturn(page);
+        assert.equal(await party.inputValue(), '', 'the hand-over is used once');
+        return {
+          observation: `party ${PARTIES.local.code}, cursor on ${focused}; blank the next time`,
+          expected: { party: PARTIES.local.code },
+        };
+      },
+    ),
+    C(
       'tax.plain-book-tax-free',
       'T02',
       'mutation',

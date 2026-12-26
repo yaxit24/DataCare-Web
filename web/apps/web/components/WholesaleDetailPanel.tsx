@@ -42,6 +42,9 @@ const ALL_COLUMNS: Array<{ field: DetailField; label: string; width: number; tex
   { field: 'netAmt', label: 'NetAmt', width: 84 },
 ];
 
+/** No width in the grid of a form with a TagNo column (:7155-7171, :7236-7238; WHS-152, WHS-157). */
+const DIAMOND = new Set(['DmCode', 'DmColor', 'DmSize']);
+
 const isBlank = (row: DetailRow): boolean => Object.values(row).every((value) => value === '');
 
 const COMPUTED_ID: Record<string, string> = {
@@ -59,7 +62,10 @@ export function WholesaleDetailPanel({
   onClose,
   columns = [],
   itemRates = {},
+  tagColumn = true,
 }: {
+  /** False on a company that hides TagNo: the diamond boxes show then (:7127-7153). */
+  tagColumn?: boolean;
   mayDelete?: () => boolean;
   lineNo: number;
   rows: DetailRow[];
@@ -79,7 +85,10 @@ export function WholesaleDetailPanel({
   const visible = [...trimmed(rows), ...Array.from({ length: spare + 1 }, blankDetail)];
   const onChange = (list: DetailRow[]) => store(trimmed(list));
   const setup = (label: string) => columns.find((row) => row.name === label.toUpperCase());
-  const COLUMNS = ALL_COLUMNS.filter((column) => !setup(column.label)?.hidden);
+  const COLUMNS = ALL_COLUMNS.filter(
+    ({ label }) =>
+      !setup(label)?.hidden && label !== 'KrCon%' && !(tagColumn && DIAMOND.has(label)),
+  );
   const title = (label: string) => setup(label)?.caption || label;
   const COMPUTED = ['ConWt', 'ItAmt', 'DiscAmt', 'LbrAmt'].filter((name) => !setup(name)?.hidden);
   // The grid opens with the cursor in the last row's ItCode (:11264-11286).

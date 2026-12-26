@@ -141,7 +141,7 @@ export function salesInvoiceFx4Cases(h) {
         ]);
         await reopen(page, vchNo);
         await becomes(page, labour, '2000');
-        await ok(await h.save(page, 'Update Invoice'), 200);
+        await ok(await h.save(page, 'Save'), 200);
         assert.deepEqual(await rows(ctx, vchNo), first, 'an unchanged save keeps the amount');
         await reopen(page, vchNo);
         await h.cell(page, 0, 4).fill('8');
@@ -260,7 +260,7 @@ export function salesInvoiceFx4Cases(h) {
         await reopen(page, vchNo);
         await h.cell(page, 0, 3).click();
         await weight.fill('1.5');
-        await ok(await h.save(page, 'Update Invoice'), 200);
+        await ok(await h.save(page, 'Save'), 200);
         const second = await stone(vchNo);
         assert.deepEqual(second, { wt: 1.5, kr: 1.25 });
         return {
@@ -293,7 +293,7 @@ export function salesInvoiceFx4Cases(h) {
         await page.getByText('Please Save This Voucher Then Effect....', { exact: true }).waitFor();
         assert.deepEqual(seen, ['This Row Record will Removed permantley ?']);
         assert.equal((await rows(ctx, vchNo)).length, 2, 'not written before Save');
-        await ok(await h.save(page, 'Update Invoice'), 200);
+        await ok(await h.save(page, 'Save'), 200);
         const left = await rows(ctx, vchNo);
         assert.deepEqual(
           left.map((r) => [r.sr, r.net]),

@@ -24,6 +24,7 @@ import {
   type VoucherLine,
   type VoucherState,
 } from '../lib/wholesaleVoucher';
+import { SaleNewAddressQuestion } from './SaleNewAddress';
 import { WholesaleLinkHelp } from './WholesaleLinkHelp';
 
 type Row = Record<string, unknown>;
@@ -79,6 +80,8 @@ export function useWholesaleLinks(options: {
   } = options;
   const [help, setHelp] = useState<HelpState | null>(null);
   const [issue, setIssue] = useState<IssueVoucher>({ no: '', year: '', book: '' });
+  /** What a Yes to the import question does; null while it is not asked. */
+  const [question, setQuestion] = useState<(() => void) | null>(null);
   const [quotation, setQuotation] = useState<{ coBook: string; vchNo: string } | null>(null);
   /** The element that had the focus when a help opened, so the pick returns there. */
   const returnTo = useRef<HTMLElement | null>(null);
@@ -140,8 +143,10 @@ export function useWholesaleLinks(options: {
         ...v,
         header: { ...v.header, acCode: found.acCode, acName: found.acName || v.header.acName },
       }));
-      if (!window.confirm(APPROVAL_IMPORT_PROMPT)) return;
-      setVoucher((v) => ({ ...v, issued: approvalImportLines(found.lines) }));
+      // The question starts on No (MsgBoxStyle 260, :16558; WHS-043): a quick Enter imports nothing.
+      setQuestion(
+        () => () => setVoucher((v) => ({ ...v, issued: approvalImportLines(found.lines) })),
+      );
     } catch (caught) {
       setError(message(caught, 'approval import failed'));
     }
@@ -264,6 +269,20 @@ export function useWholesaleLinks(options: {
     return true;
   }
 
+  /** Enter on the last cell of the last row, on a company with TOUCH_AUTO_SAVE = Y (:11305-11323; WHS-137). */
+  function saveTouchRow(line: VoucherLine, labourType: string) {
+    if (!enabled || !line.itCode.trim() || !latest.current.header.acCode.trim()) return;
+    void post('/wholesale-sales/touch', {
+      row: true,
+      acCode: latest.current.header.acCode.trim(),
+      itCode: line.itCode.trim(),
+      touch: line.touch,
+      west: line.westPct,
+      labour: line.lbrRate,
+      labourType,
+    }).catch((caught) => setError(message(caught, 'touch update failed')));
+  }
+
   const dialog = help ? (
     <WholesaleLinkHelp
       title={help.title}
@@ -272,9 +291,19 @@ export function useWholesaleLinks(options: {
       onPick={help.onPick}
       onClose={close}
     />
-  ) : null;
+  ) : (
+    <SaleNewAddressQuestion
+      open={question !== null}
+      text={APPROVAL_IMPORT_PROMPT}
+      onAnswer={(yes) => {
+        setQuestion(null);
+        if (yes) question?.();
+      }}
+    />
+  );
 
   const reset = () => {
+    setQuestion(null);
     setIssue({ no: '', year: '', book: '' });
     setQuotation(null);
     setHelp(null);
@@ -292,6 +321,7 @@ export function useWholesaleLinks(options: {
     openQuotations,
     tagHelp,
     touchMaster,
+    saveTouchRow,
   };
 }
 

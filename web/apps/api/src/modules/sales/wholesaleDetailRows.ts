@@ -12,8 +12,7 @@ import {
  * previews with; this module validates what arrives, resolves the item's type, rolls the rows into the line and reads
  * the stored rows back for the reopen.
  *
- * The hosted service refuses a negative or non-numeric figure (the desktop has no check; a web request is not a
- * keyboard). A line that names a tag and sends no rows takes its stones from the tag (`wholesaleTagStones.ts`); rows typed
+ * The hosted service refuses a non-numeric figure (the desktop's `Val` reads it as 0); a negative one is taken as typed. A line that names a tag and sends no rows takes its stones from the tag (`wholesaleTagStones.ts`); rows typed
  * over them (the item-detail grid opens on a tagged row too, TR_WH_SALE.cs:7109-7277, :11264-11286) roll into the line as a
  * loose line's do.
  * Rows copied from a source document (`detailsCopied`: the Approval or quotation import, or the reopen) travel with
@@ -85,8 +84,6 @@ function validateDetail(raw: unknown, line: number, index: number): Row {
     const parsed = value == null || value === '' ? 0 : Number(value);
     if (!Number.isFinite(parsed))
       throw new WholesaleDetailValidationError(`${where}: ${field} is not a number`);
-    if (parsed < 0)
-      throw new WholesaleDetailValidationError(`${where}: ${field} cannot be negative`);
     out[field] = parsed;
   }
   for (const [field, limit] of Object.entries(TEXT_LIMITS)) {
@@ -147,6 +144,22 @@ function copiedDetail(v: Row): ComputedDetail {
 }
 
 /**
+ * Each line's SR_NO, grid column 0 (TR_WH_SALE.cs:13058; receive :13254; WHS-140). A row removed on the form stays as an
+ * empty numbered row (:10240-10256) and is left out of the save, so the rows below keep their numbers: the form sends them
+ * as `srNo`. Without them, or on another form, a line's number is its place.
+ */
+export function lineRowNos(lines: any[], carried = true): number[] {
+  if (!carried || lines.every((line) => line?.srNo == null)) return lines.map((_, i) => i + 1);
+  let last = 0;
+  return lines.map((line, i) => {
+    const value = Number(line?.srNo);
+    if (!Number.isSafeInteger(value) || value <= last || value > 9999)
+      throw new WholesaleDetailValidationError(`line ${i + 1}: srNo must rise from row to row`);
+    return (last = value);
+  });
+}
+
+/**
  * Each issued line's `OLD_SRNO`, grid column 62 (TR_WH_SALE.cs:13079 writes it; SL_IDTL hangs off it, :13199-13205,
  * and Dm_Wh_Tour_Sale_Detl joins on it, Ac_Stock.cs:859). A line that brings its own keeps it: the Approval import
  * copies `APR_DETL.OLD_SRNO` (:16702), the quotation import and the reopen the stored `OLD_SRNO` (:17709, :12448).
@@ -155,7 +168,12 @@ function copiedDetail(v: Row): ComputedDetail {
  * the save hangs both rows' detail rows on the last; the web takes the next free number instead
  * (desktop-adaptations.md, "Wh Sales line serial after an import"). Two lines naming one number are refused.
  */
-export function lineOldSrNos(lines: any[], editing: boolean, carried = true): number[] {
+export function lineOldSrNos(
+  lines: any[],
+  editing: boolean,
+  carried = true,
+  rowNos: readonly number[] = lines.map((_, i) => i + 1),
+): number[] {
   // Col 62 travels with a line on the TR_WH_SALE form (Wh Sales, Wh Quotation, Rate Cut: MDI_FORM.cs:8113-8116, :8242,
   // B146); elsewhere (Tour Sales, the bullion sale) it is the row number.
   if (!carried) return lines.map((_, i) => i + 1);
@@ -176,7 +194,7 @@ export function lineOldSrNos(lines: any[], editing: boolean, carried = true): nu
       out.push(value);
       continue;
     }
-    let next = editing ? (out[i - 1] ?? 0) + 1 : i + 1;
+    let next = editing ? (out[i - 1] ?? 0) + 1 : rowNos[i]!;
     if (used.has(next)) next = Math.max(...used) + 1;
     used.add(next);
     out.push(next);
@@ -193,6 +211,8 @@ export interface CopiedLineFields {
   detailsCopied?: boolean;
   /** Grid col 62, stored as OLD_SRNO: kept from the line's source or the reopen (`lineOldSrNos`). */
   oldSrNo?: number;
+  /** Grid col 0, stored as SR_NO: the row's number while a removed row above it stays empty (`lineRowNos`). */
+  srNo?: number;
   /**
    * B146: cols 11 BagWt, 33 Lbr%, 50 KrTouch, 51 KrWst% and 52 KrFine as the Approval import (TR_WH_SALE.cs:16757,
    * :16836, :16868-16876) or the reopen (:12467, :12515-12520) filled them; saved as BAG_WT, LBR_PRC, KR_TOUCH,
@@ -381,12 +401,11 @@ export async function assertDetailsSent(
   }
 }
 
-/** Fine kasar from the request: absent means 0; a negative or non-numeric value is refused; stored to 3 places. */
+/** Fine kasar from the request: absent means 0, either sign (TR_WH_SALE.cs:15985-16005), 3 places; a non-number is refused. */
 export function kasarFine(raw: unknown, label: string): number {
   if (raw == null || raw === '') return 0;
   const value = Number(raw);
   if (!Number.isFinite(value)) throw new WholesaleDetailValidationError(`${label} is not a number`);
-  if (value < 0) throw new WholesaleDetailValidationError(`${label} cannot be negative`);
   return round(value, 3);
 }
 

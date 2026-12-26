@@ -268,9 +268,10 @@ describe('route policy registry', () => {
     // GET /purchases/next-lot-no and POST /purchases/touch: 968 + 2 = 970.
     // B275 sends a backup file in parts and names the newest one: POST, PUT, GET and DELETE /backup/restore/uploads and GET
     // /backup/last: 970 + 5 = 975.
-    // F1 in DelDate of a Sales Order row (TR_SALE_ORD.cs:7297-7303): POST /sales-orders/:vchNo/design-issue: 975 + 1 = 976.
-    expect(routes).toHaveLength(976);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(976);
+    // A new print name on Wh Sales and Rate Cut (TR_WH_SALE.cs:17308-17332): POST .../print-files on both: 975 + 2 = 977.
+    // F1 in DelDate of a Sales Order row (TR_SALE_ORD.cs:7297-7303): POST /sales-orders/:vchNo/design-issue: 977 + 1 = 978.
+    expect(routes).toHaveLength(978);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(978);
 
     const policies = routes.map((route) => ({
       ...route,
