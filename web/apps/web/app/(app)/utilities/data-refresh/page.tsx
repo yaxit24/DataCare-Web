@@ -23,7 +23,9 @@ const FOLLOW_UPS = [
   'data-refresh-book-type',
   'data-refresh-remarks',
 ] as const;
-type OperationId = (typeof ORDER)[number] | (typeof FOLLOW_UPS)[number];
+/** Shown by Ctrl+O, as on the desktop (MS_UPDATE.cs:2285-2302; DRF-042, DRF-044); they stay until the screen closes. */
+const HIDDEN = ['serial-master', 'active-stock-type'] as const;
+type OperationId = (typeof ORDER)[number] | (typeof FOLLOW_UPS)[number] | (typeof HIDDEN)[number];
 /**
  * Where each button sits (U162, `C6-refresh-open-desk.png`): Approval Adj alone on top, Account and Stock side by
  * side, a separator, then Field Update, Image Data and Old Field stacked. The buttons stay in the DOM in the desktop's
@@ -48,6 +50,8 @@ const CAPTIONS: Record<OperationId, string> = {
   'data-refresh-clearing-date': 'Clearing Dates',
   'data-refresh-book-type': 'Book Types',
   'data-refresh-remarks': 'Remarks',
+  'serial-master': 'SrNo Mast Update',
+  'active-stock-type': 'A Stock Set',
 };
 
 interface Operation {
@@ -126,6 +130,7 @@ const TABLE_LABELS: Record<string, string> = {
   CASH_DATA: 'Cash and bank vouchers',
   BANK_RECONCILE: 'Bank reconciliation',
   REMARK_DATA: 'Voucher remarks',
+  SRNO_MAST: 'Tag serial records',
 };
 const tableLabel = (table: string) => TABLE_LABELS[table] ?? table;
 /** The caption of an action, or `Account: <family>` for one voucher family. */
@@ -166,6 +171,7 @@ export default function DataRefreshPage() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState<'loading' | 'preview' | 'apply' | null>('loading');
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [hiddenShown, setHiddenShown] = useState(false);
   const [undoing, setUndoing] = useState<RunRow | null>(null);
   const [undoForm, setUndoForm] = useState({
     reason: '',
@@ -229,8 +235,12 @@ export default function DataRefreshPage() {
 
   const followUps = useMemo(() => {
     const byId = new Map(operations.map((operation) => [operation.id, operation]));
-    return FOLLOW_UPS.map((id) => ({ id, operation: byId.get(id) ?? null, caption: CAPTIONS[id] }));
-  }, [operations]);
+    return [...FOLLOW_UPS, ...(hiddenShown ? HIDDEN : [])].map((id) => ({
+      id,
+      operation: byId.get(id) ?? null,
+      caption: CAPTIONS[id],
+    }));
+  }, [operations, hiddenShown]);
 
   async function runPreview(operation: Operation) {
     setBusy('preview');
@@ -322,6 +332,11 @@ export default function DataRefreshPage() {
       style={{ outline: 'none' }}
       aria-busy={busy !== null}
       onKeyDown={(event) => {
+        if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === 'KeyO') {
+          event.preventDefault();
+          setHiddenShown(true);
+          return;
+        }
         if (event.key !== 'Escape' || event.defaultPrevented || busy !== null) return;
         if (document.querySelector('[role="dialog"]')) return;
         event.preventDefault();

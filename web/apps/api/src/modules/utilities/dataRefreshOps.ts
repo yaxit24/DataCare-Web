@@ -28,6 +28,13 @@ import { stockRepairAreas } from './stockRefreshApply.js';
  * the screen does not show.
  */
 
+/**
+ * SrNo Mast Update and A Stock Set: two of the buttons Ctrl+O shows on the desktop form (MS_UPDATE.cs:2285-2302, NextDm
+ * :31913-31942, :32489-32518; DRF-042, DRF-044). They only fill in what is missing. The desktop's click checks no right; here
+ * they are under the screen's one Print boundary (G225) like the others.
+ */
+const hiddenRefreshIds: readonly string[] = ['serial-master', 'active-stock-type'];
+
 /** The six operator actions of Data Refresh, then one operation per Account voucher family. */
 export const dataRefreshOperationIds = (): string[] => [
   'data-refresh-account',
@@ -39,6 +46,7 @@ export const dataRefreshOperationIds = (): string[] => [
   'data-refresh-clearing-date',
   BOOK_TYPE_ID,
   REMARKS_ID,
+  ...hiddenRefreshIds,
   ...accountRefreshFamilies().map((family) => family.operationId),
   ...stockRepairAreas().map((area) => area.operationId),
 ];

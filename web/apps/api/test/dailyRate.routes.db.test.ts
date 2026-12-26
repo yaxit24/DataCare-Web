@@ -370,15 +370,14 @@ const seededRow = (grCode: string, grName: string, grType: string, touch: number
     ]);
   });
 
-  it('refuses unknown groups or employees, bad dates, negative values and extra fields without writing', async () => {
+  it('refuses unknown groups, an employee code over 3 characters, bad dates, a negative touch and extra fields without writing', async () => {
     const before = await rateRows('01', DAY3);
     for (const payload of [
       { date: DAY3, goldRate: 72000, silverRate: 0, rows: [{ ...savedGrid[1]!, grCode: 'NOPE' }] },
       { date: DAY3, goldRate: 72000, silverRate: 0, rows: [{ ...savedGrid[1]!, grCode: 'NIL' }] },
-      { date: DAY3, goldRate: 72000, silverRate: 0, empCode: 'E99', rows: [savedGrid[1]!] },
+      { date: DAY3, goldRate: 72000, silverRate: 0, empCode: 'E999', rows: [savedGrid[1]!] },
       { date: '2026-13-45', goldRate: 72000, silverRate: 0, rows: [savedGrid[1]!] },
-      { date: DAY3, goldRate: -1, silverRate: 0, rows: [savedGrid[1]!] },
-      { date: DAY3, goldRate: 72000, silverRate: 0, rows: [{ ...savedGrid[1]!, rate: -5 }] },
+      { date: DAY3, goldRate: 72000, silverRate: 0, rows: [{ ...savedGrid[1]!, touch: -5 }] },
       { date: DAY3, goldRate: 72000, silverRate: 0, rows: [savedGrid[1]!, savedGrid[1]!] },
       { date: DAY3, goldRate: 72000, silverRate: 0, taxPct: 3, rows: [savedGrid[1]!] },
       { date: DAY3, goldRate: 72000, silverRate: 0, rows: [{ ...savedGrid[1]!, grName: 'x' }] },
@@ -387,6 +386,29 @@ const seededRow = (grCode: string, grName: string, grType: string, touch: number
       expect(response.statusCode, `${JSON.stringify(payload)} => ${response.body}`).toBe(400);
     }
     expect(await rateRows('01', DAY3)).toEqual(before);
+  });
+
+  it('DRT-021, DRT-028 stores an employee code that is not in the master and a negative rate (MS_RATE.cs:1903-1925)', async () => {
+    const day = '2026-07-04';
+    const response = await request(adminCookie, 'POST', '/daily-rate', {
+      date: day,
+      goldRate: -100,
+      silverRate: 0,
+      empCode: 'E99',
+      rows: [{ ...savedGrid[1]!, rate: -5 }],
+    });
+    try {
+      expect(response.statusCode, response.body).toBe(201);
+      const opened = await request(adminCookie, 'GET', `/daily-rate?date=${day}`);
+      expect(opened.json()).toMatchObject({ goldRate: -100, empCode: 'E99' });
+      expect(await rateRows('01', day)).toHaveLength(1);
+    } finally {
+      await exec(
+        `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "VCH_DATE"=$2::date`,
+        tenantId,
+        day,
+      );
+    }
   });
 
   it('lists the saved days of this location newest first, as the F1 help does', async () => {

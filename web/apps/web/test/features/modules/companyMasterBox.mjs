@@ -119,7 +119,6 @@ export const companyBoxCases = [
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await focusIs(page, 'company-CO_NAME');
         await openFirst(page);
-        await page.getByRole('button', { name: 'Edit', exact: true }).click();
         await page.locator('#company-CO_NAME').fill(OTHER.name.toLowerCase());
         await page.locator('#company-CO_NAME').press('Enter');
         const name = `This Company Name already Exist in  '${OTHER.code}'  Company Code...Please Change Company Name...`;
@@ -183,7 +182,6 @@ export const companyBoxCases = [
       await openForm(page);
       const next = await page.locator('#company-code').inputValue();
       await openFirst(page);
-      await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await said(page, 'Data Are Saved.');
       await focusIs(page, 'company-CO_NAME');

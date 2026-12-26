@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { registerAddressMasterRoutes } from './addressMaster.js';
 import { registerBooksMasterRoutes } from './booksMaster.js';
 import { registerItemMasterRoutes } from './itemMaster.js';
+import { registerMasterExcelImportRoutes } from './masterExcelImport.js';
 import { registerPartyMasterRoutes } from './partyMaster.js';
 import { registerUserMasterRoutes } from './userMaster.js';
 
@@ -21,5 +22,6 @@ export function registerMasterScreenRoutes(
   registerBooksMasterRoutes(app, helpers, capabilities);
   registerItemMasterRoutes(app, helpers, capabilities);
   registerPartyMasterRoutes(app, helpers, capabilities);
+  registerMasterExcelImportRoutes(app, helpers); // Exel Import of Address, Party and Item
   registerUserMasterRoutes(app, helpers as Parameters<typeof registerUserMasterRoutes>[1]);
 }

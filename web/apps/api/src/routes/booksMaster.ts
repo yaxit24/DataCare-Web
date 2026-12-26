@@ -91,6 +91,7 @@ export function registerBooksMasterRoutes(
       code,
       values: b,
       slots: b.slots,
+      typesUnlocked: b.typesUnlocked === true,
       expectedVersion: b.expectedVersion,
     });
   };

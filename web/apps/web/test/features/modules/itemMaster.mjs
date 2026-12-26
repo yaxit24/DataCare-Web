@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { itemC3Cases } from './mastersC3.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
 import { answerRefusal, assertRefusalBarrier } from './masterRefusalSupport.mjs';
@@ -1909,7 +1910,11 @@ export const itemMaster = {
           const blank = await ctx.rows(
             `SELECT "IT_CODE" c FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND coalesce(btrim("UNIT_NAME"),'')=''`,
           );
-          assert.deepEqual(blank, [], 'no item of the company is without a unit');
+          assert.deepEqual(
+            blank,
+            [],
+            `no item of the company is without a unit: ${blank.map((row) => row.c)}`,
+          );
           assert.equal(await firstUnit(ctx), 'GMS');
           const { page } = await ctx.session();
           await page.setViewportSize({ width: 1366, height: 768 });
@@ -1933,5 +1938,6 @@ export const itemMaster = {
           };
         }),
     ),
+    ...itemC3Cases(C),
   ],
 };

@@ -317,7 +317,7 @@ export function nextPartyCode(codes: readonly string[], rules: NextCodeRules): s
   return t ? lc + pad(Number(right5(t)) + 1, 5) : `${lc}${series ? '80001' : '00201'}`;
 }
 
-const lockTx = (tx: any, scope: PartyScope) =>
+export const partyLockTx = (tx: any, scope: PartyScope) =>
   tx.$executeRawUnsafe(
     'SELECT pg_advisory_xact_lock(hashtext($1))',
     `party-master:${scope.tenantId}:${scope.coCode}`,
@@ -341,7 +341,7 @@ interface PartyRules extends NextCodeRules {
   coStateCode: string;
 }
 
-async function partyRulesTx(tx: any, scope: PartyScope): Promise<PartyRules> {
+export async function partyRulesTx(tx: any, scope: PartyScope): Promise<PartyRules> {
   const behavior = await resolveSettingsBehaviorTx(tx, scope);
   const [co]: any[] = await tx.$queryRawUnsafe(
     `SELECT "CO_TYPE","CO_STATE","CO_STATE_CODE" FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
@@ -405,7 +405,7 @@ async function partyListTx(
 }
 
 /** The location's codes in AC_MAST and AC_MAST_SRNO, for the next code. */
-async function locationCodesTx(tx: any, scope: PartyScope): Promise<string[]> {
+export async function locationCodesTx(tx: any, scope: PartyScope): Promise<string[]> {
   const rows: any[] = await tx.$queryRawUnsafe(
     `SELECT "AC_CODE" c FROM "AC_MAST_SRNO" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
       UNION SELECT "AC_CODE" FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3`,
@@ -613,7 +613,7 @@ export async function saveParty(
   return withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx: any) => {
     const scope = input.scope;
     const { tenantId, coCode, lcCode } = scope;
-    await lockTx(tx, scope);
+    await partyLockTx(tx, scope);
     const rules = await partyRulesTx(tx, scope);
     if (rules.allBranch && !row.AC_MOBILE)
       throw new PartyMasterValidationError(PARTY_MESSAGES.MULTI_BRANCH_MOBILE);
@@ -747,7 +747,7 @@ export async function deleteParty(
       : requiredVersion(options.expectedVersion);
   const deleted = await withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const { tenantId, coCode, lcCode } = scope;
-    await lockTx(tx, scope);
+    await partyLockTx(tx, scope);
     if (expected && (await partyVersionTx(tx, scope, code)) !== expected)
       throw new PartyVersionConflictError();
     const [used] = await tx.$queryRawUnsafe(

@@ -43,7 +43,7 @@ The import itself writes no `MAIN_STOCK` and no ledger legs: the desktop's refre
 | Desktop | Web | Why |
 |---|---|---|
 | Five steps, no transaction, deletes first | One transaction; a failure anywhere changes nothing | D-IMP-2 |
-| Question first, no preview | The file is read first; rows per step, row errors and warnings shown; then the question | D-IMP-2 |
+| Question, then the file, no check | The same order (`UT_IMPORT.cs:8422-8430`). The file is checked before anything is written: a clean one is imported at once, one with errors or rows that would be left out says so first | D-IMP-2, DIM-007 |
 | Re-import wipes the company's tags | Refused when the company has a row in any table with a voucher number (every voucher and document, e.g. a repair receipt or a customer entry), in `OP_DATA`/`ITM_OPBL`/`BAR_*`/`MAIN_STOCK`, or any row naming an account (non-system, `>= '00101'`) or item the import would delete | D-IMP-2 |
 | Jet OLEDB on the PC | `mdb-reader` 3.2.0 (MIT) in a worker thread: 32 MB file cap, 500,000 rows per table, 768 MB heap, 60 s, table/column allow-list | D-IMP-3 |
 | `HDD_MAST.REF_NO`, `LOCT_MAST.TRY_DATE` | Not written (licence and trial state) | D-IMP-4 |

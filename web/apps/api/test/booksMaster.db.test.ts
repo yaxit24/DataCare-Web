@@ -962,6 +962,28 @@ interface DetlRow {
       expect(await footprint()).toEqual(before);
     });
 
+    it('BKS-009 Ctrl+O opens the direction and invoice type of a saved book (MS_BOOK.cs:2896-2900)', async () => {
+      const change = async (values: Record<string, unknown>) => {
+        const opened = (await admin('GET', `${API}/Z05`)).json();
+        const response = await admin('PUT', `${API}/Z05`, {
+          ...opened,
+          ...values,
+          typesUnlocked: true,
+          slots: opened.slots.map((slot: any) => ({ srNo: slot.srNo, acCode: slot.acCode })),
+          expectedVersion: opened.version,
+        });
+        expect(response.statusCode, response.body).toBe(200);
+      };
+      const old = (await header('Z05'))[0]!;
+      await change({ inout: 'I', bookType: 'M' });
+      expect((await header('Z05'))[0]).toMatchObject({ BOOK_INOUT: 'I', BOOK_TYPE: 'M' });
+      await change({ inout: old.BOOK_INOUT, bookType: old.BOOK_TYPE });
+      expect((await header('Z05'))[0]).toMatchObject({
+        BOOK_INOUT: old.BOOK_INOUT,
+        BOOK_TYPE: old.BOOK_TYPE,
+      });
+    });
+
     it('data type: changing it is refused once the book has vouchers, allowed before', async () => {
       const values = {
         name: 'Zeta Lock Sales',

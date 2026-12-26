@@ -272,20 +272,19 @@ export const balanceTransfer = {
       },
     ),
     C(
-      'invalid.cancel-does-not-blank-year',
+      'invalid.cancel-empties-year',
       'T06',
       'read-only',
-      'BtmSchm.cs:2641-2652 CLEAR_DATA blanks tYearCode (weakness 8); the web keeps it',
+      'BtmSchm.cs:2641-2652 CLEAR_DATA blanks tYearCode (BTR-010)',
       async (ctx) => {
         const { page } = await ctx.session();
         return withNextYears(ctx, page, 1, async ({ next }) => {
           await openScreen(page);
+          const box = page.getByLabel('Transfer Year', { exact: true });
+          assert.equal(await box.inputValue(), next[0].year);
           await button(page, 'Cancel').click();
-          assert.equal(
-            await page.getByLabel('Transfer Year', { exact: true }).inputValue(),
-            next[0].year,
-          );
-          return { observation: 'Transfer Year kept after Cancel', expected: next[0].year };
+          assert.equal(await box.inputValue(), '');
+          return { observation: 'Transfer Year empty after Cancel', expected: '' };
         });
       },
     ),
