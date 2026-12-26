@@ -34,13 +34,6 @@ export const TAG_CANCEL_MAIN_BOOKS: Readonly<Record<TagCancelMode, string>> = Ob
   adjust: 'STOCK ADJUST',
 });
 
-/** The verb a refusal uses for each menu ("has nothing to cancel / transfer / adjust"). */
-export const TAG_CANCEL_VERBS: Readonly<Record<TagCancelMode, string>> = Object.freeze({
-  cancel: 'cancel',
-  transfer: 'transfer',
-  adjust: 'adjust',
-});
-
 export class TagCancelValidationError extends Error {
   constructor(message: string) {
     super(message);

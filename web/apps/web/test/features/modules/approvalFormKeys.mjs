@@ -33,7 +33,7 @@ const focused = async (page, name) => {
 const setLock = (ctx, day) =>
   exec(ctx, `UPDATE "CO_SET" SET "LOCK_DATE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`, day);
 const COLUMNS =
-  'TagNo,ItCode,Counter,Design,Size,HmId,BagWt,Pcs,GrWt,LsWt,NetWt,GhtWt,Touch,West%,Fine,ItRate,ItAmt,Lbr%,LType,LbrRate,LbrAmt,OthAmt,Mrp,LDisc%,LDiscAmt,NetAmt,KrCode'.split(
+  'TagNo,ItCode,Counter,Design,Size,HmId,BagWt,Pcs,GrWt,LsWt,NetWt,Ght%,GhtWt,Touch,West%,Fine,ItRate,ItAmt,Lbr%,LType,LbrRate,LbrAmt,OthAmt,Mrp,LDisc%,LDiscAmt,NetAmt,KrCode'.split(
     ',',
   );
 

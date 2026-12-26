@@ -362,7 +362,10 @@ export function filenameFromContentDisposition(value: string | null): string {
 }
 
 /** Read exact binary bytes and filename with page guards; no retry or error-body download. */
-export async function getDownload(path: string): Promise<BinaryDownload> {
+export async function getDownload(
+  path: string,
+  read: (response: Response) => Promise<Blob> = (response) => response.blob(),
+): Promise<BinaryDownload> {
   const ticket = page.capture();
   try {
     const response = await fetch('/api' + path, {
@@ -377,7 +380,7 @@ export async function getDownload(path: string): Promise<BinaryDownload> {
       throw new ApiError(body?.error || response.statusText, response.status, body);
     }
     const filename = filenameFromContentDisposition(response.headers.get('content-disposition'));
-    const blob = await response.blob();
+    const blob = await read(response);
     page.assertCurrent(ticket);
     return { blob, filename };
   } catch (error) {

@@ -1,3 +1,5 @@
+import { tagOpeningC5Cases } from './tagScreensC5.mjs';
+import { nextTagNumber } from '../tagNumbers.mjs';
 import assert from 'node:assert/strict';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -85,7 +87,7 @@ async function fillTag(page, row, t) {
     await page.getByRole('button', { name: '+ Add tag', exact: true }).click();
     await page.getByLabel(`Tag no row ${row}`, { exact: true }).waitFor();
   }
-  if (t.tag) await page.getByLabel(`Tag no row ${row}`, { exact: true }).fill(t.tag);
+  if (t.tag) await nextTagNumber(page, row, t.tag);
   await pick(page, `Item code row ${row}`, t.item ?? GOLD);
   const fields = {
     tblCode: t.counter,
@@ -249,6 +251,19 @@ const desktopCases = tagOpeningDesktopCases({
   TAG_GEN_BOOK,
   GOLD,
 });
+const c5Cases = tagOpeningC5Cases({
+  C,
+  as,
+  openScreen,
+  pick,
+  grid,
+  fillTag,
+  save,
+  reopen,
+  removeVoucher,
+  pad,
+  GOLD,
+});
 
 export const tagOpening = {
   feature: 'tag-opening',
@@ -261,6 +276,10 @@ export const tagOpening = {
     'web/apps/web/test/features/modules/tagOpeningWpM2.mjs',
     'web/apps/web/test/features/modules/tagOpeningWpM2g.mjs',
     'web/apps/web/test/features/modules/tagOpeningDesktop.mjs',
+    'web/apps/web/test/features/modules/tagScreensC5.mjs',
+    'web/apps/web/app/(app)/txn/tag-opening/TagRenumber.tsx',
+    'web/apps/api/src/modules/stock/tagOpeningRenumber.ts',
+    'web/apps/web/lib/shrinkPhoto.ts',
     'web/apps/web/app/(app)/txn/tag-opening/tagOpeningWork.ts',
     'web/apps/web/app/(app)/txn/tag-opening/tagOpeningLine.ts',
     'web/apps/api/src/modules/stock/tagOpeningRows.ts',
@@ -1607,5 +1626,6 @@ export const tagOpening = {
     ...wpM2Cases,
     ...wpM2gCases,
     ...desktopCases,
+    ...c5Cases,
   ],
 };
