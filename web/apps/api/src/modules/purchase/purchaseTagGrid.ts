@@ -271,6 +271,10 @@ export async function purchaseTagGridTx(
     // The fine is the net weight: Touch and West% are hidden in the Lite grid (:9764). KR_TOUCH / KR_WEST_PRC / KR_FINE
     // are the row's Touch, West% and Fine (:13377-13381), as the Lite desktop saved them (C2 spec: KR_FINE 10 / 5.5).
     const fine = netWt;
+    const karigarOthWt = round3(
+      (t.stones ?? []).reduce((sum, stone) => sum + num(stone.karigarConWt), 0),
+    );
+    const karigarNetWt = round3(grossWt - karigarOthWt);
     const cost = round2(num(t.cost));
     const bar: Record<string, unknown> = {
       ...ctx.key,
@@ -295,8 +299,8 @@ export async function purchaseTagGridTx(
       ITM_GWT: grossWt,
       ITM_OTH_WT: lessWt,
       ITM_NWT: netWt,
-      KR_OTH_WT: 0,
-      KR_NET_WT: grossWt, // [15] = GrWt - KrOthWt (:9710)
+      KR_OTH_WT: karigarOthWt, // [14], the stones' KrConWt (:8296-8300)
+      KR_NET_WT: karigarNetWt, // [15] = GrWt - KrOthWt (:8299, :9710)
       KR_GHT_PRC: 0,
       KR_GHT_WT: 0,
       KR_TOUCH: 0,
@@ -385,7 +389,7 @@ export async function purchaseTagGridTx(
       OTH_AMT: otherAmount,
       ITM_MRP: mrp,
       NET_AMT: 0,
-      KR_NWT: grossWt,
+      KR_NWT: karigarNetWt,
       KR_TOUCH: 0,
       KR_WEST: 0,
       KR_FINE: fine,

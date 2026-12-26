@@ -700,9 +700,20 @@ const TAGGED = {
     it('PUR-208: a tag stone is a BAR_IDTL row keyed by the tag, and a posting item adds its DM_DATA row (TR_PURC.cs:13059-13143, Ac_Stock.cs:757)', async () => {
       const vchNo = await create('/purchases', purchase('PR', [STONED]));
       const tag = (await tagRows(vchNo))[1]!;
-      expect(figuresOf(tag, ['ITM_GWT', 'ITM_OTH_WT', 'ITM_NWT', 'OTH_AMT', 'KR_NET_WT'])).toEqual({
-        ...{ ITM_GWT: 10, ITM_OTH_WT: 0.25, ITM_NWT: 9.75, OTH_AMT: 5000, KR_NET_WT: 10 },
+      expect(figuresOf(tag, ['ITM_GWT', 'ITM_OTH_WT', 'ITM_NWT', 'OTH_AMT', 'KR_FINE'])).toEqual({
+        ...{ ITM_GWT: 10, ITM_OTH_WT: 0.25, ITM_NWT: 9.75, OTH_AMT: 5000, KR_FINE: 9.75 },
       });
+      // B281: KrOthWt is the stones' KrConWt and KrNetWt is GrWt less it (:8296-8300), on the tag and its stock row.
+      expect(figuresOf(tag, ['KR_OTH_WT', 'KR_NET_WT'])).toEqual({
+        KR_OTH_WT: 0.25,
+        KR_NET_WT: 9.75,
+      });
+      const plain = (await tagRows(vchNo))[0]!;
+      expect(figuresOf(plain, ['KR_OTH_WT', 'KR_NET_WT'])).toEqual({
+        KR_OTH_WT: 0,
+        KR_NET_WT: 5.5,
+      });
+      expect((await stockRows(vchNo)).map((s) => Number(s.KR_NWT))).toEqual([5.5, 9.75]);
       const stored = await stoneRows(vchNo);
       expect(stored).toHaveLength(1);
       expect(stored[0]).toMatchObject({
