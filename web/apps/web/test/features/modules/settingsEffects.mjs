@@ -257,7 +257,11 @@ export const settingsEffects = {
           assert.match(message, /negative stock/i);
           assert.equal(await salesCount(ctx), before, 'nothing written');
           const ok = await sell(page);
-          assert.equal(ok.response.status(), 201, 'a sale within stock still saves');
+          assert.equal(
+            ok.response.status(),
+            201,
+            `a sale within stock still saves: ${await ok.response.text()}`,
+          );
           return {
             observation: `oversell refused: "${message.slice(0, 120)}"; a 10 g sale saved as ${ok.vchNo}. Desktop text is "Negative Stock is Not Allow Curent Stock = …"`,
             expected: 'refusal + no write; in-stock sale saves',

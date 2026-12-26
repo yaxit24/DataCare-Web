@@ -1,3 +1,4 @@
+import { closePrintMenu } from './features/modules/printMenu.mjs';
 import { fillVoucherNo } from './features/modules/voucherBox.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -259,6 +260,7 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     const created = await post;
     assert.equal(created.status(), 201, await created.text());
+    await closePrintMenu(page); // the menu every save opens (TR_SALE_ORD.cs:9640)
     const posted = created.request().postDataJSON();
     assert(
       posted.lines[0].orderEdits.some(
@@ -309,6 +311,7 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
     await page.getByRole('button', { name: 'Update', exact: true }).click();
     const updated = await put;
     assert.equal(updated.status(), 200, await updated.text());
+    await closePrintMenu(page);
     assertBlankSourceEvent(updated.request().postDataJSON().lines[0]);
     const reopened = await load(voucherNo);
     for (const field of [
@@ -388,6 +391,7 @@ export async function exerciseSalesOrderDesign(page, { sql, checkpoint, coBook =
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     const blankCreated = await blankPost;
     assert.equal(blankCreated.status(), 201, await blankCreated.text());
+    await closePrintMenu(page);
     const blankRequest = blankCreated.request().postDataJSON().lines[0];
     assertBlankSourceEvent(blankRequest);
     const blankVoucherNo = String((await blankCreated.json()).vchNo);

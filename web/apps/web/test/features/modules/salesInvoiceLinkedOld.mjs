@@ -194,6 +194,10 @@ export function salesInvoiceLinkedOldCases(h) {
             await purchaseCell(page, 'rate').press('Escape');
             await dialog(page).locator('[aria-label^="Tag ItCode row"]:focus').waitFor();
             assert.equal(await tag('TagNo').inputValue(), tagNo);
+            // The sale goes again, with its purchase and tag: the modules that follow count on the opening stock.
+            await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+            await page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click();
+            await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });
             return {
               observation: `tag ${tagNo} of purchase ${URD}/${purchase.VCH_NO}, read back in the window`,
               expected: { gross: 2.1, net: 2 },

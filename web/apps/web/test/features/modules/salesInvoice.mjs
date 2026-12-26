@@ -2299,6 +2299,11 @@ export const salesInvoice = {
       open: loadVoucher,
       save,
       texts: { DESIGN_NO: 'C10D', ITM_SIZE: '12', ITM_STYLE: 'C10S' },
+      leave: async (page, vchNo) => {
+        await loadVoucher(page, vchNo);
+        await page.getByRole('button', { name: 'Delete', exact: true }).click();
+        await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });
+      },
     }),
     // B157: a Lite MRP tag prices into the labour, the hidden Mrp cell blank (TR_SALE.cs NextDm).
     ...salesInvoiceLiteMrpCases({ C, BOOK, openSales, pickParty, save, cell }),

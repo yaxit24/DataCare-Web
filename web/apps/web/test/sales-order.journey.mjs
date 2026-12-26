@@ -1,3 +1,5 @@
+import { newRow } from './features/modules/gridRows.mjs';
+import { closePrintMenu } from './features/modules/printMenu.mjs';
 import { fillVoucherNo } from './features/modules/voucherBox.mjs';
 import assert from 'node:assert/strict';
 
@@ -74,6 +76,8 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     ]);
     const body = await response.json();
     assert.equal(response.status(), expectedStatus, JSON.stringify(body));
+    // The Print Menu a save opens (TR_SALE_ORD.cs:9640).
+    if (response.ok()) await closePrintMenu(page);
     return { body, submitted: response.request().postDataJSON() };
   };
   const load = async (no) => {
@@ -140,7 +144,8 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     await specs().getByPlaceholder('search items… (F1)', { exact: true }).nth(0).fill('STONE');
     await specs().getByLabel('DmName row 1', { exact: true }).fill('Sales Ruby');
     await specs().getByLabel('Weight row 1', { exact: true }).fill('0.123');
-    await specs().getByRole('button', { name: 'Add stone row', exact: true }).click();
+    // Enter on the last cell of the stone grid opens its next row, as on the desktop.
+    await newRow(page, specs().locator('table.grid'));
     await specs().getByPlaceholder('search items… (F1)', { exact: true }).nth(1).fill('STONE');
     await specs().getByLabel('DmName row 2', { exact: true }).fill('Sales Diamond');
     await specs().getByLabel('Weight row 2', { exact: true }).fill('0.234');

@@ -39,11 +39,11 @@ const columnsOf = (row) =>
 /**
  * One case: `enter(page)` opens the form with one gold line; every empty figure of the row that the operator may type is
  * filled while its column is on the screen, and saved (`again` names the button of an open voucher;
- * `rewritten`: cells the desktop's own save writes anew while their column is hidden). With the installer's setup the voucher is opened and saved again.
+ * `leave` puts the stock back for the modules that follow; `rewritten`: cells the desktop's own save writes anew while their column is hidden). With the installer's setup the voucher is opened and saved again.
  */
 export function hiddenColumnCase(
   C,
-  { grid, table, book, source, enter, save, open, again, texts = {}, rewritten = {} },
+  { grid, table, book, source, enter, save, open, again, texts = {}, rewritten = {}, leave },
 ) {
   return C(
     'c10.hidden-columns-stay',
@@ -116,6 +116,7 @@ export function hiddenColumnCase(
             .filter((key) => after[key] !== before[key])
             .map((key) => `${key} ${before[key]} -> ${after[key]}`);
           assert.deepEqual(changed, [], `the second save changed ${changed.join(', ')}`);
+          await leave?.(page, vchNo);
           return {
             observation: `${all - left} columns hidden; ${filled.join(', ')} saved and kept`,
             expected: 'the same row after the second save',
