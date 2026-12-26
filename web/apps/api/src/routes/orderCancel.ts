@@ -9,6 +9,7 @@ import {
   orderCancelDefaults,
   postOrderCancel,
 } from '../modules/sales/orderCancel.js';
+import { parseOrderAdvanceAck } from '../modules/sales/orderAdvanceConfirm.js';
 import { orderCancelF1List } from '../modules/sales/orderCancelList.js';
 import {
   orderCancelVoucherHtml,
@@ -36,17 +37,22 @@ export interface OrderCancelRouteHelpers {
   standardDocumentCopy: (raw: unknown, reply: FastifyReply) => string | null | undefined;
 }
 
-/** One grid row: OrdNo (with its hidden year and book), AdjAmt, KsarAmt, PaidAmt, PaiidAc and It Desc. */
+/** One grid row (MSG columns 1-9): OrdNo with its hidden year and book, AcCode, Ac Name, the amounts and PaiidAc. */
 const ROW_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['ordNo', 'adjAmt'],
   properties: {
-    ordNo: { type: 'string', minLength: 1, maxLength: 8 },
+    // A row with an account and no order is refused with its reason (checkShape).
+    ordNo: { type: 'string', maxLength: 8 },
     ordYear: { type: 'string', maxLength: 9 },
     ordBook: { type: 'string', maxLength: 3 },
-    // OrdAmt: the open advance the operator saw; an AdjAmt above it is taken only when it is still open.
+    // AcCode takes 8 characters, Ac Name 50 (TR_SL_ORD_ADJ.cs:2318-2332).
+    acCode: { type: 'string', maxLength: 8 },
+    acName: { type: 'string', maxLength: 50 },
+    // OrdAmt as it stands in the cell; openAmt is the open advance the help put there, when the cell was typed over.
     ordAmt: { type: 'number' },
+    openAmt: { type: 'number' },
     adjAmt: { type: 'number' },
     kasarAmt: { type: 'number' },
     paidAmt: { type: 'number' },
@@ -57,18 +63,45 @@ const ROW_SCHEMA = {
   },
 } as const;
 
-/** One tag grid row: the order line (year, book, number, OLD_SRNO) and its tag. */
+/** A typed weight, pieces or amount of the tag grid: 10 characters at most (TR_SL_ORD_ADJ.cs:1645-1661). */
+const CELL_NUMBER = { type: 'number', minimum: -9999999999, maximum: 9999999999 } as const;
+
+/**
+ * One tag grid row: the order line (year, book, number, OLD_SRNO) and its tag, with the cells as they stand. A row
+ * without a tag names no order line (TR_SL_ORD_ADJ.cs:3617-3621).
+ */
 const TAG_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['ordYear', 'ordBook', 'ordNo', 'ordSrNo'],
   properties: {
     ordYear: { type: 'string', maxLength: 9 },
     ordBook: { type: 'string', maxLength: 3 },
-    ordNo: { type: 'string', minLength: 1, maxLength: 8 },
+    ordNo: { type: 'string', maxLength: 10 },
     ordSrNo: { type: 'number' },
     tagNo: { type: 'string', maxLength: 15 },
     srNo: { type: 'integer', minimum: 1 },
+    itCode: { type: 'string', maxLength: 5 },
+    tblCode: { type: 'string', maxLength: 3 },
+    designNo: { type: 'string', maxLength: 20 },
+    // Pcs takes 8 characters (:1645-1648).
+    pcs: { type: 'number', minimum: -99999999, maximum: 99999999 },
+    gwt: CELL_NUMBER,
+    othWt: CELL_NUMBER,
+    nwt: CELL_NUMBER,
+    mrp: CELL_NUMBER,
+  },
+} as const;
+
+/** The operator's Yes to an order of another party (orderAdvanceConfirm.ts). */
+const ADVANCE_ACK_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['orderKey', 'orderParty', 'openAmount', 'adjustAmount'],
+  properties: {
+    orderKey: { type: 'string', maxLength: 30 },
+    orderParty: { type: 'string', maxLength: 8 },
+    openAmount: { type: 'number' },
+    adjustAmount: { type: 'number' },
   },
 } as const;
 
@@ -86,6 +119,7 @@ const BODY_SCHEMA = {
     expectedVersion: { type: 'string' },
     // G123: the tag grid rows (MSG_TAG columns 1, 2, 12-14), each an order line holding its tag.
     tags: { type: 'array', maxItems: 500, items: TAG_SCHEMA },
+    orderAdvanceAck: { type: 'array', maxItems: 200, items: ADVANCE_ACK_SCHEMA },
   },
 } as const;
 
@@ -134,6 +168,8 @@ export function registerOrderCancelRoutes(app: FastifyInstance, h: OrderCancelRo
       ...(Array.isArray(b.tags) ? { tags: b.tags } : {}),
       vchDate: b.vchDate,
       empCode: b.empCode,
+      orderAdvanceAck: parseOrderAdvanceAck(b.orderAdvanceAck),
+      user: mainUserOf(req),
     };
   };
 

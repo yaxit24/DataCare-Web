@@ -8,6 +8,10 @@ An entry names the desktop behaviour with its source lines, what the web does in
 evidence. Owner rule (2026-11-27): features that exist only because the desktop is offline or single-PC get a
 web version that suits a shared server; features no Lite business can reach are left dormant, not built.
 
+Audit (2026-12-22): every deliberate difference of the function ledgers was judged by one rule in
+[web-change-audit.md](../../parity/web-change-audit.md). An entry here whose ledger row is class D there is not justified and goes
+back to the desktop way.
+
 | Area                                                                            | Desktop                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Web                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Reason                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Wh Sales interest fine                                                          | `PnlAcInt` (Month Int%, IntDay, IntFine) shows only when `CO_SET_NEW.OS_FINE_INT='Y'` (`TR_WH_SALE.cs:11871-11875`, `MS_OPNCOMP.cs:985,1119-1121`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Not built. The setting stays `SCHEMA_ONLY`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | No desktop screen writes `OS_FINE_INT`; only the vendor can turn it on in the database                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -2295,11 +2299,6 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 
 ## Win(2) final QA part 2 (U262-U268)
 
-- **Order Cancel read-only Enter stops (U263).** `TEXT_ENTRY_KeyDown` moves Col + 1 from every cell of the grid
-  (`TR_SL_ORD_ADJ.cs:2774-2779`), and `TEXT_ENTRY` is laid over every column with a width, so the desktop cursor also visits
-  AcCode, Ac Name, OrdAmt, PaidAmt and Paid Ac Name and would take a typed value there. The web keeps the same stops but
-  shows those five cells read-only: the save takes the account and the order amount from the order, PaidAmt is AdjAmt -
-  KsarAmt (`:2447`), and Paid Ac Name follows PaiidAc, so no posting depends on a typed value there.
 - **Party has no Lcs No box (U267, C5-21).** The source's `MS_ACCT` form has `tLcsNo` (TabIndex 17, `LCS_NO`), but the
   running Lite desktop draws no such box (Win(2) `Q-party-3-desk.png`: Pan No runs the full row, then State). The web
   copies the running Lite screen: no box and no Enter stop; a stored `LCS_NO` is read and saved back unchanged.
@@ -2446,8 +2445,7 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **Order Cancel tag grid (G123).** The screen sends the tag grid as the operator left it; the server reads each row again
   from its order line (`TAG_SALE = 'N' AND TAG_STK_LESS = 'Y'`) and refuses a row whose line no longer holds its tag, so a
   grid that went stale while open cannot release a tag twice (`web/apps/api/src/modules/sales/orderCancelTags.ts`
-  `orderTagsOfGridTx`). The desktop writes the grid cells as they stand (`TR_SL_ORD_ADJ.cs:3610-3652`). Only the TagNo cell
-  is editable; the other cells follow the picked order line, as the help pick fills them (`:2000-2015`).
+  `orderTagsOfGridTx`). The typed cells then stand over the line's, as the desktop writes them (`TR_SL_ORD_ADJ.cs:3610-3652`).
 
 ## Rights per company and master columns (WP-SEC1)
 
@@ -2699,7 +2697,7 @@ The function ledgers in `docs/parity/functions` name each row. Everything not li
 - **Saved date and the lock date (AIS-055, ART-027, ORC-039, TCN-048).** The desktop compares the lock date with the date on
   the screen only, so a voucher of a closed period can be opened, dated past the lock and saved. The web tests the
   saved date too and refuses, on every voucher (`web/apps/api/src/modules/finance/lifecycle.ts`).
-- **Employee not in the master (AIS-059, ORC-041, TCN-053).** The desktop saves any text; the web refuses a code that
+- **Employee not in the master (AIS-059, TCN-053).** The desktop saves any text; the web refuses a code that
   `EMP_MAST` does not have.
 - **A voucher saved with every row taken off (AIS-063, ART-037, TCN-056).** Both delete it. The web writes `DELETE_DATA` as its
   Delete button does, where the desktop's save logs nothing, and an Approval Rtn emptied this way opens its issue lines
@@ -2725,6 +2723,27 @@ The function ledgers in `docs/parity/functions` name each row. Everything not li
   (ORC-053). The desktop overwrites the rows or the link, and the tag stays blocked.
 - **`RE_TRFR` (ORC-046, TCN-059).** The web tables have no such column; only the branch transfer reads it, which Lite does not have.
 - **Hidden number on Tag Cancel (TCN-013).** Hidden number, user and time of an opened voucher are shown without the double click.
+
+## Order Cancel: typed cells (WP-W3)
+
+Every cell of both Order Cancel grids is typed as on the desktop (`TR_SL_ORD_ADJ.cs:1666-1713`, `:2286-2390`). The web keeps
+these refusals (`web/apps/api/src/modules/sales/orderCancel.ts`, `orderCancelTags.ts`), each for a loss the desktop has:
+
+- **An account of another party (ORC-017).** The desktop saves it without a word: the refund goes on that party's ledger and
+  the order's own party keeps a credit. The web asks first and records the answer (owner decision 3B, as in the Sales Invoice).
+- **An account the company does not have, or a blank one (ORC-017).** The desktop posts the debit to a code no ledger shows, or
+  drops the row (`:3527`) while the operator believes the refund is booked. The web names the row and saves nothing.
+- **An OrdAmt that cancels the AdjAmt out (ORC-017).** With OrdAmt typed as minus the AdjAmt the desktop leaves the row out
+  (`:3507`, `:3527`): the cash is paid and booked nowhere. The web refuses the save.
+- **A row with an account and no order (ORC-017).** The desktop pays it out while the order keeps its whole advance open, so it
+  can be refunded a second time. The web asks for the order.
+- **OrdNo of a row that holds an order line's tag (ORC-032).** It can be typed in a loose row only. The desktop marks the order
+  line sold by the typed number and the hidden key together (`:3659`), so another order's line is closed and the tag's own
+  order stays open for a tag that is back in stock.
+- **A tag at a counter the location does not have (ORC-032).** The desktop puts the tag into stock at that counter (`:3650`),
+  where no counter list or count finds it. A loose row's counter is saved as typed: it moves no stock.
+- **A tag typed without the help's pick (ORC-032).** The desktop saves the row without the tag's instance number and order line, so
+  the tag stays blocked by its order. The web asks for the pick.
 
 ## Remaining voucher and report rules (WP-FX13)
 

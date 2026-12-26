@@ -27,6 +27,8 @@ export interface OrderAdvanceFacts {
   adjustAmount: number;
   overBy: number;
   otherCustomer: boolean;
+  /** Set when an Order Cancel asks; a bill otherwise. */
+  voucher?: 'order-cancel';
 }
 interface Refusal {
   reason: 'confirm' | 'stale';
@@ -38,6 +40,12 @@ const party = (name: string, code: string) => (name ? `${name} (${code})` : code
 
 /** The facts in plain words (the same sentence the API's message carries). */
 export function orderAdvanceQuestion(f: OrderAdvanceFacts): string {
+  if (f.voucher === 'order-cancel')
+    return (
+      `Order ${f.ordNo} (${f.ordBook}) belongs to ${party(f.orderPartyName, f.orderParty)}, not to ` +
+      `${party(f.salePartyName, f.saleParty)}. It has ${money(f.openAmount)} advance open. You are cancelling ` +
+      `${money(f.adjustAmount)} of it on the account of ${party(f.salePartyName, f.saleParty)}.`
+    );
   const owner = `Order ${f.ordNo} (${f.ordBook}) belongs to ${party(f.orderPartyName, f.orderParty)}${
     f.otherCustomer ? ", not to this bill's customer" : ''
   }.`;
@@ -168,7 +176,9 @@ export function useOrderAdvanceConfirm() {
               </p>
             ))}
             <p style={{ margin: '0 0 8px' }}>
-              <b>Continue?</b> Yes saves the bill and records that you confirmed it.
+              <b>Continue?</b> Yes saves the{' '}
+              {asking.rows[0]?.voucher === 'order-cancel' ? 'voucher' : 'bill'} and records that you
+              confirmed it.
             </p>
             <button type="button" className="danger" onClick={() => asking.answer(true)}>
               Yes

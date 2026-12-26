@@ -14,6 +14,12 @@ import { insertRowTx } from '../posting/posting.js';
  * - Ac_Stock.Ord_Adj_Stk (Ac_Stock.cs:610-622) puts each copied tag back into MAIN_STOCK: SR_NO 2, TR_TYPE 'I', '+'.
  * Delete sets TAG_SALE back to 'N' first (:3743) and then removes the voucher's rows.
  *
+ * ItCode, Counter, Design, Pcs, the weights and Mrp are the operator's (:1666-1713, :2047-2107): APR_DETL keeps them as
+ * typed (:3616-3632), and the copied tag takes only the counter (:3650), so its item and weights in stock stay those of
+ * the tag. A row without a tag (loose goods) is an APR_DETL row with TAG_NO 'N' and VCH_SRNO 0 (:3617-3621). It has no
+ * MAIN_STOCK row: Ord_Adj_Stk reads BAR_DETL only (Ac_Stock.cs:605), and nothing is missing from stock, because an order
+ * line without a tag never left it (TAG_STK_LESS is 'Y' only with a tag, TR_SALE_ORD.cs:9267-9287; Ac_Stock.cs:96).
+ *
  * Deliberate differences, each a desktop weakness: the desktop restarts the tag grid at row 1 for every order picked,
  * so a second order's tags overwrite the first's; here the rows of all orders are numbered one after another. The
  * desktop copies every BAR_IDTL row ever written for the tag number and instance; here only the stone rows of the
@@ -156,22 +162,108 @@ export async function reservedOrderTagsTx(
   return out.filter(savable);
 }
 
-/** One row of the tag grid as the screen sends it: the order line the tag belongs to (MSG_TAG columns 1, 2, 12-14). */
-export interface OrderTagKey {
-  ordYear: string;
-  ordBook: string;
-  ordNo: string;
-  ordSrNo: number;
-  tagNo: string;
+/** The cells of a tag row the operator can type (MSG_TAG columns 3 and 5-11, LeaveCell :1666-1713). */
+export interface OrderTagCells {
+  itCode?: string;
+  tblCode?: string;
+  designNo?: string;
+  pcs?: number;
+  gwt?: number;
+  othWt?: number;
+  nwt?: number;
+  mrp?: number;
+}
+
+/**
+ * One row of the tag grid as the screen sends it: the order line the tag belongs to (MSG_TAG columns 1, 2, 12-14) and
+ * its cells. A row without a year and book names no order line: loose goods, whose OrdNo is what was typed.
+ */
+export interface OrderTagKey extends OrderTagCells {
+  ordYear?: string;
+  ordBook?: string;
+  ordNo?: string;
+  ordSrNo?: number;
+  tagNo?: string;
   /** The grid row number (MSG_TAG column 0), which APR_DETL.SR_NO keeps; a row blanked with Ctrl+D leaves its gap. */
   srNo?: number;
 }
 
+/** Whether a grid row belongs to an order line (columns 12 and 13 are filled by a pick only, :2000-2001, :2622-2623). */
+export const isOrderLine = (key: { ordYear?: string; ordBook?: string }): boolean =>
+  text(key.ordYear) !== '' && text(key.ordBook) !== '';
+
+async function itemNameTx(tx: any, scope: OrderTagScope, itCode: string): Promise<string> {
+  const [item]: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT "IT_NAME" FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "IT_CODE"=$3 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    itCode,
+  );
+  return text(item?.IT_NAME);
+}
+
+export class OrderCancelTagValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'OrderCancelTagValidationError';
+  }
+}
+
+/**
+ * The row with the cells the screen sent over it (LeaveCell :1666-1713: Pcs "0", weights "0.000", Mrp "0.00"). A tag moved
+ * to a counter this location does not have is refused: its copy goes into stock at that counter (:3650, Ac_Stock.cs:605).
+ */
+export async function withCellsTx(
+  tx: any,
+  scope: OrderTagScope,
+  row: OrderTagRow,
+  cells: OrderTagCells,
+): Promise<OrderTagRow> {
+  const number = (value: number | undefined, was: number, digits: number) =>
+    value == null || num(value) === was ? was : round(num(value), digits);
+  const itCode = cells.itCode == null ? row.itCode : text(cells.itCode);
+  const tblCode = cells.tblCode == null ? row.tblCode : text(cells.tblCode);
+  if (
+    row.tagNo &&
+    tblCode &&
+    tblCode !== row.tblCode &&
+    !(await counterExistsTx(tx, scope, tblCode))
+  )
+    throw new OrderCancelTagValidationError(
+      `Tag ${row.tagNo}: this location has no counter ${tblCode}, so the tag would be in stock where nobody can find it.`,
+    );
+  return {
+    ...row,
+    itCode,
+    itName: itCode === row.itCode ? row.itName : itCode ? await itemNameTx(tx, scope, itCode) : '',
+    tblCode,
+    designNo: cells.designNo == null ? row.designNo : text(cells.designNo),
+    pcs: number(cells.pcs, row.pcs, 0),
+    gwt: number(cells.gwt, row.gwt, 3),
+    othWt: number(cells.othWt, row.othWt, 3),
+    nwt: number(cells.nwt, row.nwt, 3),
+    mrp: number(cells.mrp, row.mrp, 2),
+  };
+}
+
+async function counterExistsTx(tx: any, scope: OrderTagScope, tblCode: string): Promise<boolean> {
+  const rows: unknown[] = await tx.$queryRawUnsafe(
+    `SELECT 1 FROM "TABLE_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "TABLE_CODE"=$4 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    tblCode,
+  );
+  return rows.length > 0;
+}
+
 /**
  * G123: the tag grid as the operator left it (TR_SL_ORD_ADJ.cs:1838-1853 Ctrl+D blanks a row, :1955-2015 the TagNo help
- * fills one). Each row is read again from its order line, which must still hold its tag (`TAG_SALE = 'N' AND
- * TAG_STK_LESS = 'Y'`, the help's own condition, :1955); a row that does not is answered with `missing`, a tag named twice
- * with `duplicate` ("Duplicate Tag No", :1995). Rows are numbered in grid order; save keeps those of :3610.
+ * fills one, :2047-2107 the other cells are typed). A row of an order line is read again from it, which must still hold
+ * its tag (`TAG_SALE = 'N' AND TAG_STK_LESS = 'Y'`, the help's own condition, :1955); a row that does not is answered with
+ * `missing`, a tag named twice with `duplicate` ("Duplicate Tag No", :1995). The typed cells then stand over the line's.
+ * Rows are numbered in grid order; save keeps those of :3610.
+ * A tag typed without its order line is `missing` too.
  */
 export async function orderTagsOfGridTx(
   tx: any,
@@ -184,10 +276,16 @@ export async function orderTagsOfGridTx(
   const numbers = keys.map((k) => k.srNo ?? 0);
   const ownNumbers = numbers.every((n) => n > 0) && new Set(numbers).size === numbers.length;
   for (const key of keys) {
+    const srNo = ownNumbers ? key.srNo! : out.length + 1;
     const tagNo = text(key.tagNo).toUpperCase();
     if (tagNo) {
       if (seen.has(tagNo)) return { duplicate: tagNo };
       seen.add(tagNo);
+    }
+    if (!isOrderLine(key)) {
+      if (tagNo) return { missing: key };
+      out.push(await withCellsTx(tx, scope, looseRow(srNo, text(key.ordNo)), key));
+      continue;
     }
     const [line]: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `${ORDER_TAG_SELECT}
@@ -203,10 +301,31 @@ export async function orderTagsOfGridTx(
       num(key.ordSrNo),
     );
     if (!line) return { missing: key };
-    out.push(orderTagRow(line, ownNumbers ? key.srNo! : out.length + 1));
+    out.push(await withCellsTx(tx, scope, orderTagRow(line, srNo), key));
   }
   return { rows: out.filter(savable) };
 }
+
+/** Loose goods: no tag, no order line behind them (AC_CODE and the ISU_* link blank, :3603-3644). */
+const looseRow = (srNo: number, ordNo: string): OrderTagRow => ({
+  srNo,
+  ordNo,
+  ordYear: '',
+  ordBook: '',
+  ordSrNo: 0,
+  acCode: '',
+  tagNo: '',
+  tagSrNo: 0,
+  itCode: '',
+  itName: '',
+  tblCode: '',
+  designNo: '',
+  pcs: 0,
+  gwt: 0,
+  othWt: 0,
+  nwt: 0,
+  mrp: 0,
+});
 
 /** One row of the TagNo help (TR_SL_ORD_ADJ.cs:1955), with the grid row its pick fills (:2000-2015). */
 export interface OrderTagHelpRow extends OrderTagRow {

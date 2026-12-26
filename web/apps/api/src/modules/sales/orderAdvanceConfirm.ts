@@ -59,6 +59,8 @@ export interface OrderAdvanceFacts {
   /** adjustAmount - openAmount when positive, else 0. */
   overBy: number;
   otherCustomer: boolean;
+  /** The voucher that asks: a bill, or an Order Cancel whose AcCode names another account than the order's. */
+  voucher?: 'order-cancel';
 }
 
 export const orderKeyOf = (book: string, year: string, no: string): string =>
@@ -111,6 +113,12 @@ const party = (name: string, code: string): string => (name ? `${name} (${code})
 
 /** The facts in plain words, as the confirmation and the refusal message state them. */
 export function orderAdvanceQuestion(f: OrderAdvanceFacts): string {
+  if (f.voucher === 'order-cancel')
+    return (
+      `Order ${f.ordNo} (${f.ordBook}) belongs to ${party(f.orderPartyName, f.orderParty)}, not to ` +
+      `${party(f.salePartyName, f.saleParty)}. It has ${money(f.openAmount)} advance open. You are cancelling ` +
+      `${money(f.adjustAmount)} of it on the account of ${party(f.salePartyName, f.saleParty)}.`
+    );
   const owner = f.otherCustomer
     ? `Order ${f.ordNo} (${f.ordBook}) belongs to ${party(f.orderPartyName, f.orderParty)}, not to this bill's customer.`
     : `Order ${f.ordNo} (${f.ordBook}) belongs to ${party(f.orderPartyName, f.orderParty)}.`;

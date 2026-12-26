@@ -1161,6 +1161,401 @@ describe.runIf(RUN)('Order Cancel voucher (TR_SL_ORD_ADJ)', () => {
     });
   });
 
+  describe('cells the operator types over (TR_SL_ORD_ADJ.cs:2286-2390, :1666-1713, :3522-3659)', () => {
+    const TAG = 'OC-T300';
+    const line = { ordYear: YEAR, ordBook: 'SOR', ordNo: '00007', ordSrNo: 1, tagNo: TAG };
+    async function seedTagged() {
+      await exec(
+        `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE")
+         VALUES ($1,$2,'GR22','GOLD RING 22K','G'),($1,$2,'SCH','SILVER CHAIN','S')`,
+        TENANT,
+        CO,
+      );
+      await exec(
+        `INSERT INTO "TABLE_MAST"(tenant_id,"CO_CODE","LC_CODE","TABLE_CODE","TABLE_NAME")
+         VALUES ($1,$2,$3,'T01','FRONT'),($1,$2,$3,'T05','BACK'),($1,$2,'01','X09','OTHER SHOP')`,
+        TENANT,
+        CO,
+        LC,
+      );
+      await exec(
+        `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","STK_DATE",
+                                "ENTRY_TYPE","AC_CODE","IT_CODE","TAG_NO","VCH_SRNO","TBL_CODE","ITM_PCS","ITM_GWT","ITM_NWT","ITM_MRP","DATA_TYPE")
+         VALUES ($1,$2,$3,$4,'TGN','00003',1,'2024-04-02','2024-04-02','T','00500','GR22',$5,77,'T01',1,8.25,8.1,45000,'A')`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        TAG,
+      );
+      await exec(
+        `INSERT INTO "SL_ORD_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO","AC_CODE","IT_CODE",
+                                   "TAG_NO","VCH_SRNO","TBL_CODE","DESIGN_NO","ITM_PCS","ITM_GWT","ITM_OTH_WT","ITM_NWT","ITM_MRP",
+                                   "TAG_SALE","TAG_STK_LESS")
+         VALUES ($1,$2,$3,$4,'SOR','00007',1,1,$5,'GR22',$6,77,'T01','D-9',1,8.25,0.15,8.1,45000,'N','Y'),
+                ($1,$2,$3,$4,'SOR','00007',2,2,$5,'SCH','N',0,'','',1,40,0,40,0,'N','N')`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+        CUST_A,
+        TAG,
+      );
+    }
+    const loose = {
+      srNo: 2,
+      itCode: 'SCH',
+      tblCode: 'T05',
+      designNo: 'CH-1',
+      pcs: 1,
+      gwt: 40,
+      othWt: 0.5,
+      nwt: 39.5,
+      mrp: 3200,
+    };
+    const save = (rows: unknown[], extra: Record<string, unknown> = {}) =>
+      postOrderCancel(runtime, {
+        scope,
+        rows: rows as never,
+        vchDate: '2024-05-01',
+        mainUser: 'clerk',
+        user: 'clerk',
+        empCode: '',
+        ...extra,
+      });
+    const goods = async () => ({
+      apr: await query(
+        `SELECT "SR_NO" sr,"TAG_NO" tag,"VCH_SRNO"::int vsr,"ISU_NO" ord,"ISU_YRCD" yr,"ISU_SRNO"::int osr,"IT_CODE" it,"ITM_REMARK" name,
+                "TBL_CODE" ctr,"DESIGN_NO" dsn,"ITM_PCS"::float pcs,"ITM_GWT"::float gwt,"ITM_OTH_WT"::float oth,
+                "ITM_NWT"::float nwt,"ITM_MRP"::float mrp,"ENTRY_TYPE" et,"AC_CODE" ac
+           FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='ORC' ORDER BY 1`,
+        TENANT,
+      ),
+      stock: await query(
+        `SELECT "ISR_NO" sr,"TAG_NO" tag,"ITM_SIGN" sign,"IT_CODE" it,"TBL_CODE" ctr,"ITM_PCS"::float pcs,"ITM_GWT"::float gwt,"ITM_MRP"::float mrp
+           FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='ORC' ORDER BY 1`,
+        TENANT,
+      ),
+      bar: await query(
+        `SELECT "SR_NO" sr,"TAG_NO" tag,"IT_CODE" it,"TBL_CODE" ctr,"ITM_GWT"::float gwt FROM "BAR_DETL"
+          WHERE tenant_id=$1 AND "CO_BOOK"='ORC' ORDER BY 1`,
+        TENANT,
+      ),
+      held: await query(
+        `SELECT "SR_NO" sr,"TAG_SALE" sold FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "VCH_NO"='00007' ORDER BY 1`,
+        TENANT,
+      ),
+    });
+    const looseSaved = {
+      sr: 2,
+      tag: 'N',
+      vsr: 0,
+      ord: '',
+      yr: '',
+      osr: 0,
+      it: 'SCH',
+      name: 'SILVER CHAIN',
+      ctr: 'T05',
+      dsn: 'CH-1',
+      pcs: 1,
+      gwt: 40,
+      oth: 0.5,
+      nwt: 39.5,
+      mrp: 3200,
+      et: 'I',
+      ac: '',
+    };
+
+    it('a voucher of loose goods alone is saved, reopened, resaved and deleted; no stock row, as Ord_Adj_Stk writes none (:3617-3621, Ac_Stock.cs:597-607)', async () => {
+      await seedTagged();
+      const { vchNo } = await save([], { tags: [loose] });
+      expect(await goods()).toEqual({
+        apr: [looseSaved],
+        stock: [],
+        bar: [],
+        held: [
+          { sr: 1, sold: 'N' },
+          { sr: 2, sold: 'N' },
+        ],
+      });
+      const read = await getOrderCancel(runtime, scope, vchNo);
+      expect(read.rows).toEqual([]);
+      expect(read.tags).toEqual([
+        expect.objectContaining({ ...loose, tagNo: '', ordNo: '', itName: 'SILVER CHAIN' }),
+      ]);
+      await edit([], vchNo, '2024-05-02', { tags: [{ ...loose, gwt: 38, nwt: 37.5 }] });
+      expect((await goods()).apr).toEqual([{ ...looseSaved, gwt: 38, nwt: 37.5 }]);
+      await remove(vchNo);
+      expect((await goods()).apr).toEqual([]);
+    });
+
+    it('a tag with typed cells beside loose goods: APR_DETL keeps the cells, the tag returns with its own weights at the typed counter (:3616-3652)', async () => {
+      await seedTagged();
+      const typed = {
+        ...line,
+        srNo: 1,
+        itCode: 'SCH',
+        tblCode: 'T05',
+        designNo: 'NEW-1',
+        pcs: 2,
+        gwt: 9,
+        othWt: 1,
+        nwt: 8,
+        mrp: 50000,
+      };
+      const { vchNo } = await save([rowA], { tags: [typed, loose] });
+      const first = await goods();
+      expect(first.apr).toEqual([
+        {
+          sr: 1,
+          tag: TAG,
+          vsr: 77,
+          ord: '00007',
+          yr: YEAR,
+          osr: 1,
+          it: 'SCH',
+          name: 'SILVER CHAIN',
+          ctr: 'T05',
+          dsn: 'NEW-1',
+          pcs: 2,
+          gwt: 9,
+          oth: 1,
+          nwt: 8,
+          mrp: 50000,
+          et: 'I',
+          ac: CUST_A,
+        },
+        looseSaved,
+      ]);
+      expect(first.stock).toEqual([
+        { sr: 1, tag: TAG, sign: '+', it: 'GR22', ctr: 'T05', pcs: 1, gwt: 8.25, mrp: 45000 },
+      ]);
+      expect(first.bar).toEqual([{ sr: 1, tag: TAG, it: 'GR22', ctr: 'T05', gwt: 8.25 }]);
+      expect(first.held).toEqual([
+        { sr: 1, sold: 'Y' },
+        { sr: 2, sold: 'N' },
+      ]);
+
+      // The opened grid saved again is the same voucher; the order line is not taken twice.
+      const read = await getOrderCancel(runtime, scope, vchNo);
+      const again = read.tags.map(({ itName: _n, acCode: _a, tagSrNo: _t, ...cells }) => cells);
+      await edit([rowA], vchNo, '2024-05-01', { tags: again });
+      expect(await goods()).toEqual(first);
+
+      // The order is deleted afterwards: its tag row keeps its link and still takes typed cells.
+      for (const table of ['SL_ORD_DATA', 'SL_ORD_DETL'])
+        await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND "VCH_NO"='00007'`, TENANT);
+      await edit([rowA], vchNo, '2024-05-01', { tags: [{ ...typed, designNo: 'NEW-2' }, loose] });
+      const third = await goods();
+      expect(third.apr).toEqual([{ ...(first.apr[0] as object), dsn: 'NEW-2' }, looseSaved]);
+      expect(third.stock).toEqual(first.stock);
+
+      await remove(vchNo);
+      expect(await goods()).toEqual({ apr: [], stock: [], bar: [], held: [] });
+    });
+
+    it('a delete gives the tag back to its order and leaves the loose line alone (:3743)', async () => {
+      await seedTagged();
+      const { vchNo } = await save([rowA], { tags: [{ ...line, srNo: 1 }, loose] });
+      await remove(vchNo);
+      expect(await goods()).toEqual({
+        apr: [],
+        stock: [],
+        bar: [],
+        held: [
+          { sr: 1, sold: 'N' },
+          { sr: 2, sold: 'N' },
+        ],
+      });
+    });
+
+    it('a loose row without pieces and gross weight is left out (:3610); a tag at a counter of another shop, or typed without its order line, is refused', async () => {
+      await seedTagged();
+      await save([rowA], {
+        tags: [
+          { ...line, srNo: 1 },
+          { ...loose, pcs: 0, gwt: 0 },
+        ],
+      });
+      expect((await goods()).apr).toHaveLength(1);
+      await remove(1);
+      const before = [await goods(), await writeSet()];
+      await expect(save([rowA], { tags: [{ ...line, srNo: 1, tblCode: 'X09' }] })).rejects.toThrow(
+        /no counter X09/,
+      );
+      await expect(save([rowA], { tags: [{ ...loose, tagNo: TAG }] })).rejects.toThrow(
+        /choose it from the TagNo help/,
+      );
+      expect([await goods(), await writeSet()]).toEqual(before);
+    });
+
+    const adjRow = async () =>
+      query(
+        `SELECT "AC_CODE" ac,"AC_NAME" name,"ORD_AC_CODE" oac,"ORD_BAL_AMT"::float bal,"ORD_AMT"::float adj,"PAID_AMT"::float paid,"EMP_CODE" emp
+           FROM "SL_ORD_ADJ" WHERE tenant_id=$1 AND "CO_BOOK"='ORC' ORDER BY "SR_NO"`,
+        TENANT,
+      );
+
+    it('a typed Ac Name and OrdAmt are saved, the day book takes the name and the order keeps its own open advance (:3536-3552)', async () => {
+      const typed = {
+        ...rowA,
+        acCode: CUST_A,
+        acName: 'A. CUSTOMER SON',
+        ordAmt: 750,
+        openAmt: 1000,
+      };
+      await save([typed]);
+      const first = await adjRow();
+      expect(first).toEqual([
+        {
+          ac: CUST_A,
+          name: 'A. CUSTOMER SON',
+          oac: CUST_A,
+          bal: 750,
+          adj: 1000,
+          paid: 900,
+          emp: '',
+        },
+      ]);
+      const names = await query<{ n: string }>(
+        `SELECT DISTINCT "AC_NAME" n FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='ORC' AND "AC_CODE"=$2 ORDER BY 1`,
+        TENANT,
+        CUST_A,
+      );
+      expect(names.map((r) => r.n)).toEqual(['A. CUSTOMER SON', 'KSR - A. CUSTOMER SON']);
+      // 1000 of the order's 1000 is used, whatever the OrdAmt cell says.
+      expect((await listPendingOrders(runtime, scope)).map((o) => o.ordNo)).toEqual([
+        '00008',
+        '00009',
+      ]);
+      const set = await writeSet();
+      const [read] = (await getOrderCancel(runtime, scope, 1)).rows;
+      expect(read).toMatchObject({ acName: 'A. CUSTOMER SON', ordAmt: 750 });
+      await edit([typed], 1, '2024-05-01');
+      expect(await adjRow()).toEqual(first);
+      const after = await writeSet();
+      expect([after.adj, after.ledger, after.rojmel]).toEqual([set.adj, set.ledger, set.rojmel]);
+      await remove(1);
+      expect((await listPendingOrders(runtime, scope))[0]).toMatchObject({
+        ordNo: '00007',
+        openAmt: 1000,
+      });
+    });
+
+    it('a typed OrdAmt does not let two operators refund the same advance', async () => {
+      await save([rowA]);
+      await expect(save([{ ...rowA, ordAmt: 0.01, openAmt: 1000 }])).rejects.toThrow(
+        /open advance|not pending/i,
+      );
+      expect(await adjRow()).toHaveLength(1);
+    });
+
+    it("another party's AcCode is saved after the operator confirmed it: its account takes both debits, the order its use (:3536, Ac_Ledr.cs:928-937)", async () => {
+      const other = { ...rowA, acCode: CUST_B, acName: 'ORDER CUSTOMER B' };
+      const ack = {
+        orderKey: `SOR/${YEAR}/00007`,
+        orderParty: CUST_A,
+        openAmount: 1000,
+        adjustAmount: 1000,
+      };
+      const empty = await writeSet();
+      await expect(save([other])).rejects.toMatchObject({
+        code: 'order-advance-confirm',
+        statusCode: 409,
+        details: {
+          reason: 'confirm',
+          rows: [expect.objectContaining({ ...ack, saleParty: CUST_B })],
+        },
+      });
+      await expect(
+        save([other], { orderAdvanceAck: [{ ...ack, adjustAmount: 900 }] }),
+      ).rejects.toMatchObject({ details: { reason: 'stale' } });
+      expect(await writeSet()).toEqual(empty);
+
+      await save([other], { orderAdvanceAck: [ack] });
+      expect(await adjRow()).toEqual([
+        {
+          ac: CUST_B,
+          name: 'ORDER CUSTOMER B',
+          oac: CUST_B,
+          bal: 1000,
+          adj: 1000,
+          paid: 900,
+          emp: '',
+        },
+      ]);
+      const legs = (await writeSet()).ledger as Array<Record<string, any>>;
+      expect(legs.map((l) => [l.AC_CODE, l.DR_AMT, l.CR_AMT])).toEqual([
+        [CUST_B, 900, 0],
+        [CASH, 0, 900],
+        [CUST_B, 100, 0],
+        [KASAR, 0, 100],
+      ]);
+      expect(legs.reduce((sum, l) => sum + l.DR_AMT - l.CR_AMT, 0)).toBe(0);
+      expect((await listPendingOrders(runtime, scope)).map((o) => o.ordNo)).not.toContain('00007');
+      expect(
+        await query(
+          `SELECT "VCH_NO","NEW_USER","OLD_VAL" FROM "USER_DATA" WHERE tenant_id=$1 AND "COL_TYPE"='ORD_ADV_CONFIRM'`,
+          TENANT,
+        ),
+      ).toEqual([
+        { VCH_NO: '00001', NEW_USER: 'clerk', OLD_VAL: `${ack.orderKey}|${CUST_A}|1000.00` },
+      ]);
+      await remove(1);
+      expect((await writeSet()).ledger).toEqual([]);
+    });
+
+    it('refuses what would lose the refund: an unknown or blank account, and an OrdAmt that cancels the AdjAmt out (:3507, :3527)', async () => {
+      const before = await writeSet();
+      await expect(save([{ ...rowA, acCode: '009999' }])).rejects.toThrow(
+        /account 009999 does not exist/,
+      );
+      await expect(save([{ ...rowA, acCode: '' }])).rejects.toThrow(/enter the AcCode/);
+      await expect(save([rowB, { ...rowA, ordNo: '', acCode: CUST_A }])).rejects.toThrow(
+        /Row 2: choose the order/,
+      );
+      await expect(save([{ ...rowA, ordAmt: -1000, openAmt: 1000 }, rowB])).rejects.toThrow(
+        /cancel each other out/,
+      );
+      expect(await writeSet()).toEqual(before);
+    });
+
+    it('ORC-041: an employee code the master does not have is saved as typed, reopened and resaved (:3568)', async () => {
+      await seedTagged();
+      await save([rowA], { empCode: 'ZZ9', tags: [loose] });
+      expect(await adjRow()).toEqual([expect.objectContaining({ emp: 'ZZ9' })]);
+      const read = await getOrderCancel(runtime, scope, 1);
+      expect([read.empCode, read.empName]).toEqual(['ZZ9', '']);
+      expect(
+        await query(
+          `SELECT "EMP_CODE" emp FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='ORC'`,
+          TENANT,
+        ),
+      ).toEqual([{ emp: 'ZZ9' }]);
+      // The F1 list names the voucher for its order rows and again for its tag rows (:3885-3901).
+      expect((await orderCancelF1List(runtime, scope)).map((v) => v.vchNo)).toEqual([
+        '00001',
+        '00001',
+      ]);
+      await edit([rowA], 1, '2024-05-01', { empCode: 'ZZ9' });
+      expect(await adjRow()).toEqual([expect.objectContaining({ emp: 'ZZ9' })]);
+    });
+
+    it('a failure in the tag rows takes the typed ledger back with it (one transaction)', async () => {
+      await seedTagged();
+      const before = [await goods(), await writeSet()];
+      await expect(
+        save([{ ...rowA, acName: 'X', ordAmt: 5, openAmt: 1000 }], {
+          tags: [
+            { ...line, srNo: 1 },
+            { ...line, srNo: 2 },
+          ],
+        }),
+      ).rejects.toThrow('Duplicate Tag No');
+      expect([await goods(), await writeSet()]).toEqual(before);
+    });
+  });
+
   describe('one transaction: a failure after any table leaves nothing behind (T14)', () => {
     const TRIGGER = 'oc_fault';
     const FN = 'oc_fault_fn';

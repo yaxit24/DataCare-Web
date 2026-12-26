@@ -42,7 +42,7 @@ D34 (passwords), D35 (delete), D36 (rights grid) are in the file `12-lineage-ver
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
 | USR-025 | "Please Select User For Delete.", the question, "Delete Success." | MS_USER.cs:2075-2086 | `apps/web/app/(app)/admin/users/page.tsx:215-231` | SAME | apps/web/test/features/modules/usersRights.mjs (delete.deactivate-and-revoke); apps/api/test/userMaster.routes.db.test.ts (T10) | - |
-| USR-026 | What is deleted | MS_USER.cs:2081-2084 | `apps/api/src/routes/userMaster.ts:113-119` | WEB-CHANGE | - | D35, docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md: the desktop deletes the user and the rights, the web switches the user off and keeps the rows. |
+| USR-026 | What is deleted | MS_USER.cs:2081-2084 | `apps/api/src/routes/userMaster.ts:113-119` | DIFFERENT | - | Desktop deletes the user and his rights (`MS_USER.cs:2081-2084`). Web switches him off and keeps the rows, so the name stays in the list and cannot be used again. A planning decision (D35). ([audit](../web-change-audit.md), class D.) Recorded until then as: D35, docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md: the desktop deletes the user and the rights, the web switches the user off and keeps the rows. |
 | USR-027 | The last administrator | MS_USER.cs:2079-2088 | `apps/api/src/routes/userMaster.ts:113-119` | WEB-CHANGE | apps/web/test/features/modules/usersRights.mjs (delete.last-admin-refused) | D35 and N169, docs/master-parity-plan-2026-09-29/12-lineage-verification-2026-10-01.md: the desktop deletes it, the web refuses. |
 
 Not reachable in Lite: 3 branches, saving the rights grid (`:2263-2468`), its keys F1 and Ctrl+R (`:5137-5181`) and the grids of the

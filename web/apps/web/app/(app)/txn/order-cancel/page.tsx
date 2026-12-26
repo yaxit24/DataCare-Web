@@ -3,6 +3,7 @@ import { toIsoDate } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
 import { openDocument } from '../../../../lib/openDocument';
+import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
@@ -24,10 +25,13 @@ import {
   OrderCancelOrderHelp,
   OrderCancelTagGrid,
   isBlankTag,
+  isTagOf,
+  tagBody,
   type OrderTag,
   type OrderTagHelpRow,
   type PendingOrder,
 } from '../../../../components/OrderCancelOrderHelp';
+import { useOrderAdvanceConfirm } from '../../../../components/OrderAdvanceConfirm';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
 import { OrderCancelF1List, type F1Row } from '../../../../components/OrderCancelF1List';
@@ -108,7 +112,8 @@ export default function OrderCancelPage() {
       acCode: '',
       acName: '',
       itDesc: '',
-      ordAmt: 0,
+      ordAmt: '',
+      openAmt: 0,
       adjAmt: '',
       kasarAmt: '',
       paidAc: defaults.paidAc,
@@ -143,6 +148,8 @@ export default function OrderCancelPage() {
   loadedRef.current = loadedVch;
   // N52: one Idempotency-Key per draft, so a replayed save answers the first one instead of refunding twice.
   const command = useIdempotencyKey();
+  // Owner decision 3B: another party's account on an order asks first.
+  const advance = useOrderAdvanceConfirm();
 
   const bookQuery = `coBook=${encodeURIComponent(coBook)}`;
   const totals = {
@@ -151,7 +158,12 @@ export default function OrderCancelPage() {
     kasar: r2(rows.reduce((s, r) => s + n(r.kasarAmt), 0)),
     paid: r2(rows.reduce((s, r) => s + paidOf(r), 0)),
   };
-  const filled = rows.filter((r) => r.ordNo.trim());
+  // A row with an account and amounts but no order goes to the server too, which says why it cannot be saved.
+  const filled = rows.filter(
+    (r) =>
+      r.ordNo.trim() ||
+      (r.acCode.trim() && (n(r.ordAmt) !== 0 || n(r.adjAmt) !== 0 || n(r.kasarAmt) !== 0)),
+  );
   // Tags alone are a voucher too (:3589-3671), and an opened voucher saved with nothing left is deleted (:3506-3671).
   const canSave =
     !!coBook && (filled.length > 0 || tags.some((t) => !isBlankTag(t)) || !!loadedVch);
@@ -238,29 +250,33 @@ export default function OrderCancelPage() {
 
   function pickOrder(order: PendingOrder) {
     const i = helpRow ?? 0;
-    // :2542-2560: OrdAmt, AdjAmt and (when blank) PaidAmt take the advance still open.
-    setRows((rs) =>
-      rs.map((r, j) =>
-        j === i
-          ? {
-              ...r,
-              ordNo: order.ordNo,
-              ordYear: order.ordYear,
-              ordBook: order.ordBook,
-              acCode: order.acCode,
-              acName: order.acName,
-              ordAmt: order.openAmt,
-              adjAmt: f2(order.openAmt),
-              kasarAmt: r.kasarAmt || '0.00',
-            }
-          : r,
-      ),
-    );
-    setTags((ts) => {
-      const others = ts.filter((t) => t.ordNo !== order.ordNo);
-      return [...others, ...order.tags].map((t, k) => ({ ...t, srNo: k + 1 }));
+    // Drawn at once, so that the cursor finds the party's code in its cell and a typed one replaces it.
+    flushSync(() => {
+      // :2542-2560: OrdAmt, AdjAmt and (when blank) PaidAmt take the advance still open.
+      setRows((rs) =>
+        rs.map((r, j) =>
+          j === i
+            ? {
+                ...r,
+                ordNo: order.ordNo,
+                ordYear: order.ordYear,
+                ordBook: order.ordBook,
+                acCode: order.acCode,
+                acName: order.acName,
+                ordAmt: f2(order.openAmt),
+                openAmt: order.openAmt,
+                adjAmt: f2(order.openAmt),
+                kasarAmt: r.kasarAmt || '0.00',
+              }
+            : r,
+        ),
+      );
+      setTags((ts) => {
+        const others = ts.filter((t) => !isTagOf(t, order));
+        return [...others, ...order.tags].map((t, k) => ({ ...t, srNo: k + 1 }));
+      });
+      setHelpRow(null);
     });
-    setHelpRow(null);
     // Case 1 of TEXT_ENTRY_KeyDown breaks to Col + 1 (TR_SL_ORD_ADJ.cs:2774-2779): the cursor goes on to AcCode.
     focusCell(i, 'ac');
   }
@@ -273,10 +289,10 @@ export default function OrderCancelPage() {
   function removeRow(i: number) {
     // The desktop's grid row prompt (TR_SL_ORD_ADJ.cs:1841).
     if (!window.confirm('This Row Record will Removed permantley ?')) return;
-    const gone = rows[i]?.ordNo;
+    const gone = rows[i];
     setRows((rs) => (rs.length > 1 ? rs.filter((_, j) => j !== i) : [blankRow()]));
-    if (gone && !rows.some((r, j) => j !== i && r.ordNo === gone))
-      setTags((ts) => ts.filter((t) => t.ordNo !== gone).map((t, k) => ({ ...t, srNo: k + 1 })));
+    if (gone?.ordNo && !rows.some((r, j) => j !== i && r.ordNo === gone.ordNo))
+      setTags((ts) => ts.filter((t) => !isTagOf(t, gone)).map((t, k) => ({ ...t, srNo: k + 1 })));
   }
 
   /**
@@ -319,7 +335,7 @@ export default function OrderCancelPage() {
     e.preventDefault();
     const row = rows[i]!;
     if (column === 'ord') {
-      if (!row.acCode) void openHelp(i);
+      if (!row.ordYear) void openHelp(i);
       else focusCell(i, 'ac');
     } else if (column === 'ac') focusCell(i, 'name');
     else if (column === 'name') focusCell(i, 'desc');
@@ -356,7 +372,8 @@ export default function OrderCancelPage() {
         acCode: String(r.acCode ?? ''),
         acName: String(r.acName ?? ''),
         itDesc: String(r.itDesc ?? ''),
-        ordAmt: n(r.ordAmt),
+        ordAmt: f2(n(r.ordAmt)),
+        openAmt: n(r.ordAmt),
         adjAmt: f2(n(r.adjAmt)),
         kasarAmt: f2(n(r.kasarAmt)),
         paidAc: String(r.paidAc ?? ''),
@@ -370,7 +387,7 @@ export default function OrderCancelPage() {
       // The label reads the balance before the saved entry time, not before now.
       if (d.vchTime) setVchTime(String(d.vchTime));
       setF1(null);
-      setOpenedTotal(r2(loaded.reduce((s, r) => s + r.ordAmt + n(r.adjAmt), 0)));
+      setOpenedTotal(r2(loaded.reduce((s, r) => s + n(r.ordAmt) + n(r.adjAmt), 0)));
       return true;
     } catch (e) {
       setErr(errorText(e, 'failed to load'));
@@ -411,7 +428,7 @@ export default function OrderCancelPage() {
     setSavedVch('');
     setBusy(true);
     try {
-      const body = {
+      const draft = {
         coBook,
         coYear,
         lcCode,
@@ -422,8 +439,15 @@ export default function OrderCancelPage() {
           ordNo: r.ordNo.trim(),
           ...(r.ordYear ? { ordYear: r.ordYear } : {}),
           ...(r.ordBook ? { ordBook: r.ordBook } : {}),
-          // What the operator saw as open: an AdjAmt above it is taken only while that still holds.
-          ...(r.acCode ? { ordAmt: r2(r.ordAmt) } : {}),
+          // The cells as they stand, and what the operator saw as open: an AdjAmt above it is taken only while that holds.
+          ...(r.ordYear || r.acCode
+            ? {
+                acCode: r.acCode.trim(),
+                acName: r.acName.trim(),
+                ordAmt: r2(n(r.ordAmt)),
+                openAmt: r2(r.openAmt),
+              }
+            : {}),
           adjAmt: r2(n(r.adjAmt)),
           kasarAmt: r2(n(r.kasarAmt)),
           paidAmt: paidOf(r),
@@ -431,20 +455,27 @@ export default function OrderCancelPage() {
           itDesc: r.itDesc,
         })),
         // G123: the tag grid as it stands; Save writes only these rows (TR_SL_ORD_ADJ.cs:3610-3652).
-        tags: tags
-          .filter((t) => !isBlankTag(t))
-          .map((t) => ({
-            ordYear: t.ordYear ?? '',
-            ordBook: t.ordBook ?? '',
-            ordNo: t.ordNo,
-            ordSrNo: Number(t.ordSrNo ?? 0),
-            tagNo: t.tagNo,
-            srNo: t.srNo,
-          })),
+        tags: tags.filter((t) => !isBlankTag(t)).map(tagBody),
       };
-      const answer = loadedVch
-        ? await put<SaveAnswer>(`/order-cancel/${encodeURIComponent(loadedVch)}`, body)
-        : await postCommand<SaveAnswer>('/order-cancel', body, command.key);
+      let askedOrder = '';
+      const send = (body: typeof draft) =>
+        loadedVch
+          ? put<SaveAnswer>(`/order-cancel/${encodeURIComponent(loadedVch)}`, body)
+          : postCommand<SaveAnswer>('/order-cancel', body, command.key);
+      const answer = await advance.save(async (ack) => {
+        try {
+          return await send({ ...draft, ...ack });
+        } catch (e) {
+          if (e instanceof ApiError) askedOrder = String(e.body?.details?.rows?.[0]?.ordNo ?? '');
+          throw e;
+        }
+      });
+      if (!answer) {
+        // No: nothing is saved and the cursor is on the account that is not the order's.
+        const asked = rows.findIndex((r) => Number(r.ordNo) === Number(askedOrder));
+        setTimeout(() => focusCell(Math.max(asked, 0), 'ac'), 0);
+        return;
+      }
       if (!loadedVch) command.renew();
       const no = String(answer.vchNo).padStart(5, '0');
       // Opened from a report, the form closes after the save (:3672-3677).
@@ -507,7 +538,7 @@ export default function OrderCancelPage() {
       document.getElementById(`order-cancel-tag-${tags.length}`)?.focus();
       return;
     }
-    if (target.id?.startsWith('order-cancel-tag-')) {
+    if (target.closest?.('[data-tag-cell]')) {
       event.preventDefault();
       document.getElementById('order-cancel-emp')?.querySelector('input')?.focus();
       return;
@@ -528,6 +559,7 @@ export default function OrderCancelPage() {
         <span className="muted">Hidden No {saved.hiddenNo}</span>
       )}
       <form onSubmit={submit}>
+        {advance.node}
         <div className="panel">
           <div className="row">
             <div className="field">

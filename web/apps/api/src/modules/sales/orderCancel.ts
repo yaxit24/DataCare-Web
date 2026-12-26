@@ -40,6 +40,7 @@ import { deleteFactsTx } from '../finance/cashBankLock.js';
 import { employeeForUserTx } from '../purchase/purchaseBookRules.js';
 import { assertNotCompanyTypeB, loadSaveGuardFactsTx } from '../shared/saveGuards.js';
 import {
+  isOrderLine,
   markOrderTagsTx,
   orderTagHelpTx,
   orderTagsOfGridTx,
@@ -50,7 +51,14 @@ import {
   type OrderTagKey,
   type OrderTagRow,
 } from './orderCancelTags.js';
-import { keptOrderTags, savedCancelTx } from './orderCancelDeletedOrder.js';
+import { keptOrderTagsTx, savedCancelTx } from './orderCancelDeletedOrder.js';
+import {
+  assertOrderAdvanceAcks,
+  orderAdvanceFacts,
+  recordOrderAdvanceConfirmTx,
+  type OrderAdvanceAck,
+  type OrderAdvanceFacts,
+} from './orderAdvanceConfirm.js';
 
 /**
  * Order Cancel (desktop TR_SL_ORD_ADJ, book family `ORDER CANCEL`, MDI_FORM.cs:8628-8639): one voucher cancels the
@@ -75,9 +83,15 @@ import { keptOrderTags, savedCancelTx } from './orderCancelDeletedOrder.js';
  * is not zero (:3527), none when the whole grid adds up to zero (:3507); a voucher may hold tags alone (:3589-3671,
  * DISPLAY_DATA :3308-3316), and an opened voucher saved with nothing left in it is deleted.
  *
+ * AcCode, Ac Name and OrdAmt are the operator's too (MSG_EnterCell, MSG_LeaveCell :2286-2390): AC_CODE and ORD_AC_CODE,
+ * the debit legs and PARTY_AC_CODE take the typed account, AC_NAME and the day book the typed name, ORD_BAL_AMT the typed
+ * amount (:3536-3552). A typed PaidAmt never survives: LeaveCell works AdjAmt - KsarAmt over it at once (:2385, :2447),
+ * and a typed Paid Ac Name is stored nowhere (the save takes PaiidAc only, :3553).
+ *
  * Deliberately safer (desktop-adaptations.md): the order is locked, and an AdjAmt above the open advance is taken only
- * when the request names the OrdAmt the operator saw and that is still what is open. The desktop checks neither, so
- * two operators who cancel the same order both refund it.
+ * when the request names the open advance the operator saw and that is still what is open. The desktop checks neither, so
+ * two operators who cancel the same order both refund it. An account of another party than the order's needs the
+ * operator's confirmation (owner decision 3B), and one the company does not have is refused.
  */
 export class OrderCancelValidationError extends Error {
   constructor(message: string) {
@@ -95,8 +109,13 @@ export interface OrderCancelRow {
   /** AdjAmt: the advance used up by this cancellation. */
   adjAmt: number;
   kasarAmt: number;
-  /** OrdAmt as the screen shows it: the open advance the operator saw (grid column 5). */
+  /** AcCode and Ac Name as they stand in the cells (columns 2 and 3). Absent: the order's party. */
+  acCode?: string;
+  acName?: string;
+  /** OrdAmt as it stands in the cell (column 5), stored as ORD_BAL_AMT. Absent: what is open on the order. */
   ordAmt?: number;
+  /** The open advance the operator saw, when the OrdAmt cell was typed over. Absent: `ordAmt`. */
+  openAmt?: number;
   /** PaidAmt: AdjAmt - KsarAmt. Optional; when sent it must agree. */
   paidAmt?: number;
   /** PaiidAc: the account the refund leaves from. Blank = slot 1 of the cancel book. */
@@ -115,6 +134,9 @@ export interface OrderCancelInput {
   vchDate?: Date | string;
   empCode?: string;
   mainUser?: string;
+  /** The operator's Yes to an order of another party, and who gave it (orderAdvanceConfirm.ts). */
+  orderAdvanceAck?: OrderAdvanceAck[];
+  user?: string;
 }
 
 export interface PendingOrder {
@@ -316,18 +338,33 @@ export async function openAdvanceOfOrderTx(
 
 interface CheckedRow {
   order: PendingOrder;
+  /** AcCode and Ac Name of the row: the order's party, or what the operator typed over it. */
+  acCode: string;
+  acName: string;
   adjAmt: number;
   kasarAmt: number;
   paidAmt: number;
   paidAc: string;
   itDesc: string;
-  /** OrdAmt: what was still open on the order when this row was reached (earlier rows already taken off). */
+  /** OrdAmt: the cell, else what was still open on the order when this row was reached (earlier rows taken off). */
   balAmt: number;
 }
 
 /** Shape rules that need no database (TR_SL_ORD_ADJ.cs:2447 PaidAmt = AdjAmt - KsarAmt; no bound on either amount). */
 function checkShape(rows: OrderCancelRow[]): Array<OrderCancelRow & { paidAmt: number }> {
   const given = Array.isArray(rows) ? rows : [];
+  // The desktop saves such a row (:3527 asks for the AcCode only): the refund is paid out while the order keeps its whole
+  // advance open, and it is refunded a second time.
+  const orderless = given.findIndex(
+    (r) =>
+      text(r?.ordNo) === '' &&
+      text(r?.acCode) !== '' &&
+      [r.ordAmt, r.adjAmt, r.kasarAmt].some((v) => round2(num(v)) !== 0),
+  );
+  if (orderless >= 0)
+    throw new OrderCancelValidationError(
+      `Row ${orderless + 1}: choose the order (OrdNo); without it the order's advance would stay open and could be refunded again.`,
+    );
   return given
     .filter((r) => text(r?.ordNo) !== '')
     .map((r, i) => {
@@ -351,14 +388,41 @@ function checkShape(rows: OrderCancelRow[]): Array<OrderCancelRow & { paidAmt: n
     });
 }
 
-async function accountExistsTx(tx: any, scope: VoucherScope, acCode: string): Promise<boolean> {
-  const rows: unknown[] = await tx.$queryRawUnsafe(
-    `SELECT 1 FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"::text=$3::text LIMIT 1`,
+/** The account's name in the company's master; null when the company does not have the account. */
+async function accountNameTx(tx: any, scope: VoucherScope, acCode: string): Promise<string | null> {
+  const rows: Array<{ name: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT "AC_NAME" AS name FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE"::text=$3::text LIMIT 1`,
     scope.tenantId,
     scope.coCode,
     acCode,
   );
-  return rows.length > 0;
+  return rows.length ? text(rows[0]!.name) : null;
+}
+
+/**
+ * The row's party (columns 2 and 3). The desktop drops a row whose AcCode was emptied without a word (:3527) and posts
+ * to an account the master does not have, so the refund is in no party's ledger: the web says so and saves nothing.
+ */
+async function rowPartyTx(
+  tx: any,
+  scope: VoucherScope,
+  row: OrderCancelRow,
+  order: PendingOrder,
+  label: string,
+): Promise<{ acCode: string; acName: string }> {
+  const acCode = row.acCode == null ? order.acCode : text(row.acCode);
+  if (!acCode)
+    throw new OrderCancelValidationError(
+      `${label}: enter the AcCode; a row without an account would not be saved.`,
+    );
+  let known = order.acName;
+  if (acCode !== order.acCode) {
+    const name = await accountNameTx(tx, scope, acCode);
+    if (name === null)
+      throw new OrderCancelValidationError(`${label}: account ${acCode} does not exist.`);
+    known = name;
+  }
+  return { acCode, acName: row.acName == null ? known : text(row.acName).slice(0, 50) };
 }
 
 /** Match the rows to orders, and refuse what the order cannot give. Locks the orders it reads. */
@@ -393,13 +457,15 @@ async function checkRowsTx(
       );
     const order = (open.length === 1 ? open[0] : named[0])!;
     const already = taken.get(order) ?? 0;
-    const balAmt = round2(order.openAmt - already);
+    const left = round2(order.openAmt - already);
+    const party = await rowPartyTx(tx, scope, row, order, label);
     const total = round2(already + row.adjAmt);
     // The desktop takes any AdjAmt (:2447, :3532). The web takes one above the open advance when the operator saw what is
     // open now, or when this voucher already held it; else another voucher used the advance meanwhile.
-    const seen = row.ordAmt == null ? null : round2(num(row.ordAmt));
+    const shown = row.openAmt ?? row.ordAmt;
+    const seen = shown == null ? null : round2(num(shown));
     const sawIt =
-      seen !== null && [order.openAmt, balAmt].some((open) => Math.abs(seen - open) <= TOLERANCE);
+      seen !== null && [order.openAmt, left].some((open) => Math.abs(seen - open) <= TOLERANCE);
     const heldIt = total - (saved?.use.get(orderKeyOf(order)) ?? 0) <= TOLERANCE;
     if (total - order.openAmt > TOLERANCE && !sawIt && !heldIt)
       throw new OrderCancelValidationError(
@@ -410,23 +476,49 @@ async function checkRowsTx(
     if (row.paidAmt !== 0) {
       // The refund account: the operator's choice or slot 1 of the cancel book. Never a literal.
       paidAc = await resolveBookSlotAccountTx(tx, scope, 'refund-settlement', 1, row.paidAc);
-      if (!(await accountExistsTx(tx, scope, paidAc)))
+      if ((await accountNameTx(tx, scope, paidAc)) === null)
         throw new OrderCancelValidationError(`${label}: refund account ${paidAc} does not exist.`);
     }
     checked.push({
       order,
+      ...party,
       adjAmt: row.adjAmt,
       kasarAmt: row.kasarAmt,
       paidAmt: row.paidAmt,
       paidAc,
       itDesc: text(row.itDesc).slice(0, 150),
-      balAmt,
+      balAmt: row.ordAmt == null ? left : round2(num(row.ordAmt)),
     });
   }
   // :3507 and :3527: OrdAmt + AdjAmt decides, of the grid and then of each row.
   const weight = (r: CheckedRow) => round2(r.balAmt + r.adjAmt);
-  if (round2(checked.reduce((sum, r) => sum + weight(r), 0)) === 0) return [];
-  return checked.filter((r) => weight(r) !== 0);
+  const kept =
+    round2(checked.reduce((sum, r) => sum + weight(r), 0)) === 0
+      ? []
+      : checked.filter((r) => weight(r) !== 0);
+  // An OrdAmt typed as minus the AdjAmt makes the desktop leave the row out without a word, with the money it pays back.
+  const lost = checked.find((r) => !kept.includes(r) && (r.paidAmt !== 0 || r.kasarAmt !== 0));
+  if (lost)
+    throw new OrderCancelValidationError(
+      `Order ${lost.order.ordNo}: OrdAmt ${lost.balAmt.toFixed(2)} and AdjAmt ${lost.adjAmt.toFixed(2)} cancel each other out, so the refund of ${lost.paidAmt.toFixed(2)} would not be saved. Correct the OrdAmt.`,
+    );
+  return kept;
+}
+
+/**
+ * Owner decision 3B (orderAdvanceConfirm.ts): a row that puts an order's advance on another party's account is saved only
+ * after the operator confirmed exactly that. One question per order, over the rows that name it.
+ */
+function otherPartyFacts(rows: readonly CheckedRow[]): OrderAdvanceFacts[] {
+  const byOrder = new Map<string, OrderAdvanceFacts>();
+  for (const row of rows) {
+    const facts = orderAdvanceFacts(row.order, row.order.openAmt, row.adjAmt, row);
+    if (!facts?.otherCustomer) continue;
+    const same = byOrder.get(facts.orderKey);
+    if (same) same.adjustAmount = round2(same.adjustAmount + facts.adjustAmount);
+    else byOrder.set(facts.orderKey, { ...facts, voucher: 'order-cancel' });
+  }
+  return [...byOrder.values()];
 }
 
 const orderKeyOf = (o: { ordYear: string; ordBook: string; ordNo: string }): string =>
@@ -606,7 +698,8 @@ async function writeOrderCancelTx(
   const book = await configuredBookTx(tx, scope);
   requireBookFamily(book, 'ORDER CANCEL', 'order cancel');
   // TR_SL_ORD_ADJ.cs:3440-3445: a blank employee is refused when the company makes it mandatory.
-  const empCode = await financeEmployeeTx(tx, scope, input.empCode);
+  // :3568 stores the code as typed; a code the master does not have is looked up for its name only (:3201-3206).
+  const empCode = text(input.empCode) || (await financeEmployeeTx(tx, scope, ''));
   // TR_SL_ORD_ADJ.cs:3447-3451: company type B refuses a new voucher (EntryMode A), right after the employee check.
   if (!saved)
     assertNotCompanyTypeB({
@@ -614,6 +707,8 @@ async function writeOrderCancelTx(
       isNew: true,
     });
   const rows = await checkRowsTx(tx, scope, shaped, saved);
+  const otherParty = otherPartyFacts(rows);
+  assertOrderAdvanceAcks(otherParty, input.orderAdvanceAck);
   const tags = await gridTagsTx(tx, scope, input, rows, saved?.deletedTags ?? []);
   if (!rows.length && !tags.length) {
     if (!saved)
@@ -634,8 +729,8 @@ async function writeOrderCancelTx(
     identity,
     rows.map((row, i) => ({
       srNo: i + 1,
-      customer: row.order.acCode,
-      customerName: row.order.acName,
+      customer: row.acCode,
+      customerName: row.acName,
       paidAmt: row.paidAmt,
       kasarAmt: row.kasarAmt,
       paidAc: row.paidAc,
@@ -667,14 +762,14 @@ async function writeOrderCancelTx(
           INOUT_TYPE: book.inout,
           ENTRY_TYPE: 'C',
           BOOK_NAME: book.mainBook,
-          AC_CODE: row.order.acCode,
-          AC_NAME: row.order.acName,
+          AC_CODE: row.acCode,
+          AC_NAME: row.acName,
           ORD_HD_VCH_NO: row.order.hdVchNo,
           ORD_NO: row.order.ordNo,
           ORD_LC: scope.lcCode,
           ORD_YRCD: row.order.ordYear,
           ORD_DBCD: row.order.ordBook,
-          ORD_AC_CODE: row.order.acCode,
+          ORD_AC_CODE: row.acCode,
           ORD_SIGN: '-',
           ORD_BAL_AMT: row.balAmt,
           ORD_AMT: row.adjAmt,
@@ -710,10 +805,30 @@ async function writeOrderCancelTx(
     },
     tags,
   );
+  if (otherParty.length)
+    await recordOrderAdvanceConfirmTx(
+      tx,
+      {
+        tenantId: scope.tenantId,
+        key: {
+          CO_CODE: scope.coCode,
+          LC_CODE: scope.lcCode,
+          CO_YEAR: scope.coYear,
+          CO_BOOK: scope.coBook,
+          VCH_NO: identity.voucherNo,
+        },
+        acCode: rows[0]!.acCode,
+        vchDate: identity.voucherDate,
+        bookName: book.mainBook,
+        originalUser: identity.mainUser,
+        user: input.user ?? input.mainUser,
+      },
+      otherParty,
+    );
   return { vchNo: identity.vchNo };
 }
 
-/** The tag grid Save writes: the rows the screen sends, else the tags the named orders hold. */
+/** The tag grid Save writes: the rows the screen sends with their typed cells, else the tags the named orders hold. */
 async function gridTagsTx(
   tx: any,
   scope: CompleteFinanceScope,
@@ -725,13 +840,15 @@ async function gridTagsTx(
     const orders = new Map(rows.map((r) => [orderKeyOf(r.order), r.order]));
     return [...(await reservedOrderTagsTx(tx, scope, [...orders.values()])), ...deletedTags];
   }
-  // G123: each row is read again from its order line; save writes only those.
-  const kept = keptOrderTags(input.tags, deletedTags);
+  // G123: a row of an order line is read again from it, and the typed cells stand over it; save writes only the grid's rows.
+  const kept = await keptOrderTagsTx(tx, scope, input.tags, deletedTags);
   const grid = await orderTagsOfGridTx(tx, scope, kept.live);
   if ('duplicate' in grid) throw new OrderCancelValidationError('Duplicate Tag No');
   if ('missing' in grid)
     throw new OrderCancelValidationError(
-      `tag ${grid.missing.tagNo || '(blank)'} of order ${grid.missing.ordNo} is no longer held by its order`,
+      isOrderLine(grid.missing)
+        ? `tag ${grid.missing.tagNo || '(blank)'} of order ${grid.missing.ordNo} is no longer held by its order`
+        : `tag ${grid.missing.tagNo}: choose it from the TagNo help, so that its order line is known`,
     );
   return [...grid.rows, ...kept.deleted].sort((a, b) => a.srNo - b.srNo);
 }
