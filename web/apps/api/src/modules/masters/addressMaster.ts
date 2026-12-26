@@ -127,7 +127,7 @@ export function maskedDate(value: unknown): { text: string; iso: string } | null
   return { text: `${pad(day)}/${pad(month)}/${year}`, iso: `${year}-${pad(month)}-${pad(day)}` };
 }
 
-const lockTx = (tx: any, scope: AddressScope) =>
+export const addressLockTx = (tx: any, scope: AddressScope) =>
   tx.$executeRawUnsafe(
     'SELECT pg_advisory_xact_lock(hashtext($1))',
     `address-master:${scope.tenantId}:${scope.coCode}`,
@@ -324,7 +324,7 @@ export async function saveAddress(prisma: any, input: AddressSaveInput): Promise
   const expected = input.entryMode === 'E' ? requiredVersion(input.expectedVersion) : null;
   await withTxBudget(prisma, input.scope.tenantId, 'voucher', async (tx: any) => {
     const { tenantId, coCode, lcCode } = input.scope;
-    await lockTx(tx, input.scope);
+    await addressLockTx(tx, input.scope);
     if (expected && (await addressVersionTx(tx, input.scope, code)) !== expected)
       throw new AddressVersionConflictError();
     const rows: Array<{
@@ -398,7 +398,7 @@ export async function deleteAddress(
   const expected =
     expectedVersion == null || expectedVersion === '' ? null : requiredVersion(expectedVersion);
   const deleted = await withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
-    await lockTx(tx, scope);
+    await addressLockTx(tx, scope);
     if (expected && (await addressVersionTx(tx, scope, code)) !== expected)
       throw new AddressVersionConflictError();
     // A carried opening is not deleted with the address (WP-23; architect, 2026-11-22, owner may override).

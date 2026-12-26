@@ -75,8 +75,20 @@ export async function openBareCompany(ctx, slot) {
 }
 export const dropBareCompany = (ctx) => purgeCompany(ctx.owner, ctx.tenantId, BARE.code);
 
-export async function submitYear(page, year) {
+/**
+ * A new year typed in: the code and its two dates. The dates stay as they are when a code is typed (MS_YEAR.cs:899-915,
+ * :1079-1088; YCR-005), so a year other than the one the form opens with needs its own.
+ */
+export async function fillYear(page, year) {
   await page.getByLabel('Create New Year', { exact: true }).fill(year);
+  await page.getByLabel('Opening Date', { exact: true }).fill(`01/04/${year.slice(0, 4)}`);
+  await page
+    .getByLabel('Closing Date', { exact: true })
+    .fill(`31/03/${Number(year.slice(0, 4)) + 1}`);
+}
+
+export async function submitYear(page, year) {
+  await fillYear(page, year);
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) => new URL(r.url()).pathname === '/api/years' && r.request().method() === 'POST',

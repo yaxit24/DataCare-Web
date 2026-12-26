@@ -81,12 +81,18 @@ registerRepair({
   },
   async apply(tx, scope) {
     const q = candidatesSql(scope);
-    const inserted: number = await tx.$executeRawUnsafe(
+    const rows: Array<{ id: string }> = await tx.$queryRawUnsafe(
       `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE")
        SELECT current_setting('app.tenant_id', true), c.co, c.lc, c.tag_srno, c.vch_srno, c.tag_no, c.it_code
-         FROM (${q.sql}) c`,
+         FROM (${q.sql}) c
+       RETURNING row_id::text AS id`,
       ...q.params,
     );
-    return inserted ? [diff('SRNO_MAST', { insert: inserted })] : [];
+    if (!rows.length) return [];
+    // The added rows stay on the run, so Data Refresh can take them away again (dataRefreshUndo.ts).
+    return {
+      applied: [diff('SRNO_MAST', { insert: rows.length })],
+      beforeRows: { kind: 'added', ids: rows.map((row) => row.id) },
+    };
   },
 });

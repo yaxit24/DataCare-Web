@@ -607,8 +607,16 @@ export const companyOpen = {
         await page.waitForURL(/\/dashboard/, { timeout: 60_000 });
         await page.locator('h1').waitFor();
         assert.deepEqual(await scope(page), { coCode: '01', lcCode: '01', coYear: year });
+        // The main Exit asks for a backup first (MDI_FORM.cs:10861-10885; DBK-014): No ends the program.
+        page.removeAllListeners('dialog');
+        const asked = [];
+        page.once('dialog', (dialog) => {
+          asked.push(dialog.message());
+          void dialog.dismiss();
+        });
         await page.getByRole('button', { name: /sign out|log out|logout/i }).click();
         await page.waitForURL(/\/login/, { timeout: 60_000 });
+        assert.deepEqual(asked, ['Do your Want to Take Backup Now']);
         await page.getByLabel('Company Code', { exact: true }).fill('01');
         await page.getByLabel('User', { exact: true }).fill(USERS.admin.user);
         await page.getByLabel('Password', { exact: true }).fill(process.env.FEATURE_E2E_PASSWORD);

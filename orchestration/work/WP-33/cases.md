@@ -2,7 +2,7 @@
 
 This is the frozen contract for the study of Master → Daily Rate. It is test design, not execution evidence or desktop acceptance. The repository menu is Other → Daily Rate; dispatch opens MS_RATE: MDI_FORM.cs:8566 {{MS_RATE mS_RATE = new MS_RATE();}}
 
-The current playbook T01–T18 meanings govern this document. Matching dailyRate.mjs IDs are retained even where that module uses older group numbers: create.desktop-rows moves T05→T07, reopen.f1-list T07→T04, and refusal.negative-rate-no-write T04→T06. settings.pending keeps its ID but is now executable; missing implementation or fixtures inside this menu are work to perform, not external blockers. “Executable” means a specified test can be implemented and run, not that it passes today. All browser mutations require before/after database evidence in addition to UI evidence. Use only synthetic data in the isolated test database.
+The current playbook T01–T18 meanings govern this document. Matching dailyRate.mjs IDs are retained even where that module uses older group numbers: create.desktop-rows moves T05→T07, reopen.f1-list T07→T04, and create.negative-rate-stored T04→T06. settings.pending keeps its ID but is now executable; missing implementation or fixtures inside this menu are work to perform, not external blockers. “Executable” means a specified test can be implemented and run, not that it passes today. All browser mutations require before/after database evidence in addition to UI evidence. Use only synthetic data in the isolated test database.
 
 ## Architect decisions
 
@@ -78,10 +78,10 @@ Expected: Only RSV is stored and group RSV becomes 763; R18 and R22 groups remai
 Gap: 1, 7. This is an expected missing-behaviour/evidence assertion from the study, not a recorded failing run.
 Status: executable
 
-### daily-rate.refusal.negative-rate-no-write   (T06 Required/invalid)
+### daily-rate.create.negative-rate-stored   (T07 Create)
 Layer: browser
 Steps: 1. Price A. 2. Set R18 Rate10gm to -5. 3. Save through UI and inspect all scopes.
-Expected: Hosted A5 validation returns HTTP 400 and zero business writes; source/destinations/groups stay at their snapshots. No desktop negative-rate refusal text is asserted: its nonzero predicate alone does not reject negatives. (the desktop rule: MS_RATE.cs:1904 {{if ((Conversion.Val(MSG[DC_Main.i, 3]) != 0.0) & (Conversion.Val(MSG[DC_Main.i, 5]) != 0.0))}})
+Expected: The rate is stored as typed (DRT-028). (the desktop rule: MS_RATE.cs:1904 {{if ((Conversion.Val(MSG[DC_Main.i, 3]) != 0.0) & (Conversion.Val(MSG[DC_Main.i, 5]) != 0.0))}})
 Status: executable
 
 ### daily-rate.refusal.invalid-payload   (T06 Required/invalid)

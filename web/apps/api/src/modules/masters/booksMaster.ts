@@ -143,6 +143,8 @@ export interface BookSaveInput {
   code: unknown;
   values: Record<string, unknown>;
   slots: unknown;
+  /** BKS-009: Ctrl+O opened Tran In / Out and Invoice Type of the saved book (MS_BOOK.cs:2896-2900). */
+  typesUnlocked?: boolean;
   expectedVersion?: unknown;
 }
 
@@ -590,16 +592,18 @@ export async function saveBook(
     let bookType = h.bookType;
     let mobileEntry = h.mobileEntry;
     if (stored) {
-      if (comboLetter(stored.BOOK_INOUT, 'IO', 'I') !== h.inout)
+      const sameInout = comboLetter(stored.BOOK_INOUT, 'IO', 'I') === h.inout;
+      const sameType = comboLetter(stored.BOOK_TYPE, 'FTM', 'F') === h.bookType;
+      if (!sameInout && !input.typesUnlocked)
         fail('Tran In / Out of a saved book cannot be changed.');
-      if (comboLetter(stored.BOOK_TYPE, 'FTM', 'F') !== h.bookType)
+      if (!sameType && !input.typesUnlocked)
         fail('Invoice Type of a saved book cannot be changed.');
       if (text(stored.MAIN_BOOK).toUpperCase() !== h.family) {
         const use = await voucherUseTx(tx, scope, h.code);
         if (use.accounts || use.stock) fail(BOOK_MESSAGES.familyLocked);
       }
-      inout = text(stored.BOOK_INOUT) || h.inout;
-      bookType = text(stored.BOOK_TYPE) || h.bookType;
+      if (sameInout) inout = text(stored.BOOK_INOUT) || h.inout;
+      if (sameType) bookType = text(stored.BOOK_TYPE) || h.bookType;
       mobileEntry = text(stored.WITH_MOBILE_ENTRY);
     }
     const dataType = text(input.values.dataType ?? stored?.DATA_TYPE) || 'A';

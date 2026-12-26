@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { backupC3Cases } from './mastersC3.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
 import {
@@ -747,5 +748,6 @@ export const dataBackup = {
       },
     ),
     ...restoreJourneyCases,
+    ...backupC3Cases(C),
   ],
 };

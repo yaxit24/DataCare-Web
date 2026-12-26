@@ -11,6 +11,7 @@ import {
   dropYears,
   exec,
   openBareCompany,
+  fillYear,
   submitYear,
   yearRows,
 } from './yearCreateShared.mjs';
@@ -341,7 +342,7 @@ export const yearCreate = {
         const { page } = await ctx.session();
         try {
           await page.goto('/masters/year-create');
-          await page.getByLabel('Create New Year', { exact: true }).fill('2040-2041');
+          await fillYear(page, '2040-2041');
           await page.getByRole('button', { name: 'Create Year', exact: true }).click();
           await page
             .getByText('New Year are Created...Now ReOpen Sofware...', { exact: true })
@@ -360,7 +361,7 @@ export const yearCreate = {
               OLD_METHOD: 'Y',
             },
           ]);
-          await page.getByLabel('Create New Year', { exact: true }).fill('2040-2041');
+          await fillYear(page, '2040-2041');
           await page.getByRole('button', { name: 'Create Year', exact: true }).click();
           await page
             .getByText('Year Is Already Exist...Now ReOpen Sofware...', { exact: true })
@@ -703,7 +704,7 @@ export const yearCreate = {
         try {
           await set('Y');
           await page.goto('/masters/year-create');
-          await page.getByLabel('Create New Year', { exact: true }).fill('2044-2045');
+          await fillYear(page, '2044-2045');
           // The Start Month box shows for an alternate-year company, filled with today's month (MS_YEAR.cs:1010-1012);
           // the stored code is the first four characters plus whatever it holds.
           await page.getByLabel('Start Month', { exact: true }).fill('04');

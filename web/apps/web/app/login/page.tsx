@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { post, ApiError } from '../../lib/api';
+import { setBackupTaken } from '../../lib/takeBackup';
 import { useOperationLease } from '../../components/useOperationLease';
 
 export default function LoginPage() {
@@ -27,6 +28,7 @@ export default function LoginPage() {
         password,
       });
       if (!isCurrent()) return;
+      setBackupTaken(false); // a session that ended by itself leaves its mark in the tab
       window.location.assign(result.forcedReset ? '/password-change' : '/select');
     } catch (e) {
       if (!isCurrent()) return;

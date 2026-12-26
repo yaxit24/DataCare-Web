@@ -47,7 +47,8 @@ try {
   const base = await authenticatedContext(stack, { user: USERS.admin.user, password });
   const state = await base.storageState();
   await base.close();
-  // U01: a Lite tenant's sidebar holds exactly the Lite menus (plan §12 "sidebar shows exactly the 49 menus").
+  // U01: a Lite tenant's sidebar holds exactly the Lite menus. One of them, Data Import, is listed only after Ctrl+O, as
+  // on the desktop (NavItem.hiddenUntilCtrlO, U276): one less before it, all of them after it.
   {
     const context = await stack.browser.newContext({
       baseURL: stack.target.webOrigin,
@@ -56,12 +57,24 @@ try {
     });
     const page = await context.newPage();
     await page.goto('/', { waitUntil: 'networkidle', timeout: 30000 }).catch(() => {});
-    const links = await page.locator('nav.sidebar a').count();
-    const expected = menuRoutes().length;
+    const sidebar = page.locator('nav.sidebar a');
+    const all = menuRoutes().length;
+    const links = await sidebar.count();
+    const expected = all - (liteSrc.match(/hiddenUntilCtrlO: true/g) ?? []).length;
+    await page.keyboard.press('Control+o');
+    await sidebar
+      .nth(all - 1)
+      .waitFor({ timeout: 5000 })
+      .catch(() => {});
+    const afterCtrlO = await sidebar.count();
+    const right = links === expected && afterCtrlO === all;
     console.log(
-      `SIDEBAR_LINKS ${links} expected ${expected}${links === expected ? '' : ' MISMATCH'}`,
+      `SIDEBAR_LINKS ${links} expected ${expected}, after Ctrl+O ${afterCtrlO} expected ${all}${right ? '' : ' MISMATCH'}`,
     );
-    writeFileSync(resolve(out, 'sidebar.json'), JSON.stringify({ links, expected }));
+    writeFileSync(
+      resolve(out, 'sidebar.json'),
+      JSON.stringify({ links, expected, afterCtrlO, all }),
+    );
     await context.close();
   }
   for (const [i, m] of menuRoutes().entries()) {

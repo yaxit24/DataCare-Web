@@ -694,7 +694,7 @@ export const autoItem = {
       'required.refusals',
       'T06',
       'refusal',
-      'Enter on a Y/N that is neither Y nor N says "Please Enter Y or N and Try Again..." (:3176-3183), a modal MsgBox that takes the operator\'s key (U132): Escape and Alt+S are consumed, and the first letter typed into the cell goes on into it, clears the banner and does not advance; the web refuses an added product that is not in the product master and a code another group already has (G232); nothing written',
+      'Enter on a Y/N that is neither Y nor N says "Please Enter Y or N and Try Again..." (:3176-3183), a modal MsgBox that takes the operator\'s key (U132): Escape and Alt+S are consumed, and the first letter typed into the cell goes on into it, clears the banner and does not advance; the web refuses a code another group already has (G232); nothing written',
       async (ctx) =>
         withMasters(ctx, async () => {
           await exec(
@@ -741,9 +741,17 @@ export const autoItem = {
           await page.keyboard.type('a9');
           await cell(page, 'Pr Name', last + 1).fill('E2E NO SUCH PRODUCT');
           await cell(page, 'Y/N', last + 1).fill('Y');
+          // MAI-016 (:2885-2914): a typed product that is not in the product master makes its item, as on the desktop.
           let response = await save(page);
-          assert.equal(response.status(), 400);
-          await message(page, 'product A9 is not in the product master');
+          assert.equal(response.status(), 200, await response.text());
+          const typed = `"PR_CODE"='A9' AND "GR_CODE"='AIG'`;
+          assert.deepEqual(
+            await ctx.rows(
+              `SELECT "IT_NAME" name FROM "ITEM_MAST" WHERE tenant_id=$1 AND ${typed}`,
+            ),
+            [{ name: 'E2E NO SUCH PRODUCT AIG' }],
+          );
+          await exec(ctx, `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND ${typed}`);
           // A one-character group: A1 + A = A1A, an item of group AIS.
           await exec(
             ctx,
@@ -765,8 +773,8 @@ export const autoItem = {
           assert.deepEqual(after, before);
           return {
             observation:
-              'the Y/N text, the unknown product and the taken code refused; nothing written',
-            expected: 'no ITEM_MAST row added',
+              'the Y/N text and the taken code refused, an unknown product made its item',
+            expected: 'no other ITEM_MAST row added',
             database: { before: before[0].n, after: after[0].n },
           };
         }),

@@ -80,6 +80,13 @@ const amount = (value: unknown, label: string): number => {
   return n;
 };
 
+/** Any figure, a negative one included: the desktop saves every rate that is not 0 (MS_RATE.cs:1903-1923; DRT-028). */
+const signed = (value: unknown, label: string): number => {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) throw new DailyRateValidationError(`${label} must be a number`);
+  return n;
+};
+
 function complete(scope: DailyRateScope): Complete {
   if (!scope.tenantId || !scope.coCode || !scope.lcCode || !scope.coYear)
     throw new DailyRateValidationError('daily rate needs a company, location and year');
@@ -299,12 +306,12 @@ export async function saveDailyRate(prisma: any, input: DailyRateInput) {
   const s = complete(input.scope);
   const date = isoDay(input.date);
   const header = {
-    gold: amount(input.goldRate, 'gold rate'),
-    silver: amount(input.silverRate, 'silver rate'),
-    prGold: amount(input.prGoldRate, 'gold purchase rate'),
-    prSilver: amount(input.prSilverRate, 'silver purchase rate'),
-    usdGold: amount(input.goldOzRate, 'gold USD rate'),
-    usdSilver: amount(input.silverOzRate, 'silver USD rate'),
+    gold: signed(input.goldRate, 'gold rate'),
+    silver: signed(input.silverRate, 'silver rate'),
+    prGold: signed(input.prGoldRate, 'gold purchase rate'),
+    prSilver: signed(input.prSilverRate, 'silver purchase rate'),
+    usdGold: signed(input.goldOzRate, 'gold USD rate'),
+    usdSilver: signed(input.silverOzRate, 'silver USD rate'),
   };
   if (!Array.isArray(input.rows))
     throw new DailyRateValidationError('daily rate needs the group grid');
@@ -316,12 +323,15 @@ export async function saveDailyRate(prisma: any, input: DailyRateInput) {
       grCode: code,
       touch: amount(row.touch, `touch of ${code}`),
       taxPct: amount(row.taxPct, `tax % of ${code}`),
-      rate: amount(row.rate, `rate of ${code}`),
-      taxRate: amount(row.taxRate, `tax rate of ${code}`),
-      prRate: amount(row.prRate, `purchase rate of ${code}`),
+      rate: signed(row.rate, `rate of ${code}`),
+      taxRate: signed(row.taxRate, `tax rate of ${code}`),
+      prRate: signed(row.prRate, `purchase rate of ${code}`),
     });
   }
+  // Stored as typed, in the employee master or not (MS_RATE.cs:1925; DRT-021); the box holds 3 characters (:1197).
   const empCode = text(input.empCode);
+  if (empCode.length > 3)
+    throw new DailyRateValidationError('employee code must be at most 3 characters');
   return withTxBudget(prisma, s.tenantId, 'voucher', async (tx: any) => {
     // The desktop deletes the day and inserts it again with no lock, so a second operator saving the same new day hits
     // the RATE_MAST primary key. Saves of one day run one after the other instead; a save of a day
@@ -337,15 +347,6 @@ export async function saveDailyRate(prisma: any, input: DailyRateInput) {
     for (const code of requested.keys())
       if (!known.has(code))
         throw new DailyRateValidationError(`daily rate group not found or without touch: ${code}`);
-    if (empCode) {
-      const found: unknown[] = await tx.$queryRawUnsafe(
-        `SELECT 1 FROM "EMP_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "EMP_CODE"=$3 LIMIT 1`,
-        s.tenantId,
-        s.coCode,
-        empCode,
-      );
-      if (!found.length) throw new DailyRateValidationError(`employee not found: ${empCode}`);
-    }
     const saved = await savedDayTx(tx, s, date);
     assertOpenedVersion(saved, input.expectedVersion);
     const mainUser = text(saved[0]?.mainuser) || text(input.mainUser) || null;

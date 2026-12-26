@@ -119,7 +119,14 @@ export default function DataRepairPage() {
       const p = await post<Preview>(`/utilities/data-repair/${op.id}/preview`, {});
       setPreview(p);
       if (p.clean)
-        setMsg({ kind: 'ok', text: 'Nothing to repair — the data is already consistent' });
+        setMsg(
+          p.samples.length
+            ? {
+                kind: 'err',
+                text: 'Nothing can be repaired here. The records below stay as they are.',
+              }
+            : { kind: 'ok', text: 'Nothing to repair — the data is already consistent' },
+        );
       await loadRuns();
     } catch (e) {
       fail(e, 'Preview failed');

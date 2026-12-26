@@ -52,7 +52,7 @@ export const companyExitCases = [
       const box = await exit.boundingBox();
       assert.ok(box && box.x + box.width <= 1366, `Exit is within 1366 px: ${JSON.stringify(box)}`);
       // The desktop bar is Print, Save, Cancel, Delete, Exit (MS_COMPANY.cs:4002-4061 locations 827..1215); the web puts
-      // New and Edit in front of it, so Exit stays last.
+      // New in front of it, so Exit stays last.
       const names = await page
         .getByRole('toolbar', { name: 'Voucher actions' })
         .getByRole('button')
@@ -63,7 +63,6 @@ export const companyExitCases = [
       assert.equal(new URL(page.url()).pathname, '/dashboard');
       // A form in edit mode with a typed name: Exit still leaves without a question, and nothing is saved.
       await openCompany(page);
-      await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await page.getByLabel('Co Name', { exact: true }).fill('E2E EXIT NOT SAVED');
       await leaves(page, () => page.keyboard.press('Alt+KeyX'));
       assert.equal(new URL(page.url()).pathname, '/dashboard');

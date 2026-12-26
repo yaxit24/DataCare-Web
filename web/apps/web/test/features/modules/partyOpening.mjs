@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { partyOpeningC3Cases } from './mastersC3.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { rollbackMatrix, withReadFault } from '../faults.mjs';
 import { isoOfBox } from './dateBox.mjs';
@@ -2026,5 +2027,6 @@ export const partyOpening = {
         }
       },
     ),
+    ...partyOpeningC3Cases({ C, openScreen, pickParty, save, opData, removeOpening, PARTY }),
   ],
 };

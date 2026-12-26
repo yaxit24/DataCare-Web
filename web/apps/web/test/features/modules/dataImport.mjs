@@ -133,11 +133,14 @@ async function openScreen(page, throughMenu = true) {
   await page.getByRole('heading', { name: 'Old Software Import', exact: true }).waitFor();
 }
 
-/** Lite Soft → the file chooser → the preview the screen shows. */
+/** Lite Soft → the desktop's question (UT_IMPORT.cs:8422) → Yes → the file chooser → the preview the screen shows. */
 async function choose(page, file) {
+  await page.getByRole('button', { name: 'Lite Soft', exact: true }).click();
+  const question = page.getByRole('dialog', { name: QUESTION, exact: true });
+  await question.waitFor();
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: 'Lite Soft', exact: true }).click(),
+    question.getByRole('button', { name: 'Yes', exact: true }).click(),
   ]);
   const previewed = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/utilities/data-import/lite/preview',
@@ -299,7 +302,7 @@ export const dataImport = {
       'field.choose-file-previews-steps',
       'T02',
       'refusal',
-      'UT_IMPORT.cs:8420-8431 Lite Soft opens an MDB (*.mdb) dialog; D-IMP-2 shows the rows per step before the question',
+      'UT_IMPORT.cs:8420-8431 Lite Soft opens an MDB (*.mdb) dialog; D-IMP-2 shows the rows per step before anything is written',
       async (ctx) => {
         fixtureOn();
         try {
@@ -488,10 +491,8 @@ export const dataImport = {
       async (ctx) => {
         try {
           const { y, result } = await importedCompany(ctx, 'create');
-          assert.deepEqual(result.dialogs, [
-            { type: 'confirm', message: QUESTION },
-            { type: 'alert', message: COMPLETE },
-          ]);
+          // The question came before the file (choose); Import asks nothing again.
+          assert.deepEqual(result.dialogs, [{ type: 'alert', message: COMPLETE }]);
           assert.deepEqual(steps(result.body), EXPECTED_STEPS);
           const counts = await companyCounts(ctx);
           assert.equal(counts.BAR_DETL, 3);
@@ -561,6 +562,51 @@ export const dataImport = {
       },
     ),
     C(
+      'create.clean-file-imports-at-once',
+      'T07',
+      'mutation',
+      'UT_IMPORT.cs:8422-8445 one question, then the file, then the import (DIM-007): a file that leaves nothing out needs no second press',
+      async (ctx) => {
+        fixtureOn();
+        try {
+          const y = await freshCompany(ctx);
+          const s = await companySession(ctx, 'clean');
+          await openScreen(s.page);
+          const dialogs = [];
+          s.page.removeAllListeners('dialog');
+          s.page.on('dialog', (d) => {
+            dialogs.push(d.message());
+            void d.accept();
+          });
+          const applied = s.page.waitForResponse(
+            (r) => new URL(r.url()).pathname === '/api/utilities/data-import/lite/apply',
+          );
+          const preview = await choose(
+            s.page,
+            fileOf(y, (f) => {
+              for (const table of Object.keys(f.tables))
+                f.tables[table] = f.tables[table].filter((r) => r.AC_CODE !== '00021');
+              for (const group of f.tables.GROUP_MAST) group.PURC_AC = '00008';
+            }),
+          );
+          assert.deepEqual([preview.body.skippedTotal, preview.body.warnings], [0, []]);
+          assert.equal((await applied).status(), 200);
+          await s.page.waitForURL('**/login', { timeout: 20_000 });
+          assert.deepEqual(dialogs, [COMPLETE]);
+          const counts = await companyCounts(ctx);
+          assert.equal(counts.BAR_DETL, 3);
+          return {
+            observation: 'Yes, the file, and the import ran without another press; then signed out',
+            expected: { dialogs: [COMPLETE], BAR_DETL: 3 },
+            database: counts,
+            downstream: { signedOut: '/login' },
+          };
+        } finally {
+          await dropCompany(ctx);
+        }
+      },
+    ),
+    C(
       'reopen.second-import-refused',
       'T08',
       'refusal',
@@ -608,24 +654,35 @@ export const dataImport = {
           const s = await companySession(ctx, 'cancel');
           await openScreen(s.page);
           const before = await companyCounts(ctx);
-          await choose(s.page, fileOf(y));
-          const asked = [];
-          s.page.removeAllListeners('dialog');
-          s.page.on('dialog', (d) => {
-            asked.push(d.message());
-            void d.dismiss();
-          });
-          await acknowledge(s.page);
-          await s.page.getByRole('button', { name: 'Import', exact: true }).click();
+          let choosers = 0;
+          s.page.on('filechooser', () => (choosers += 1));
+          const liteSoft = s.page.getByRole('button', { name: 'Lite Soft', exact: true });
+          const question = s.page.getByRole('dialog', { name: QUESTION, exact: true });
+          for (const answer of ['No', 'Escape']) {
+            await liteSoft.click();
+            await question.waitFor();
+            assert.equal(
+              await s.page.evaluate(() => document.activeElement?.textContent),
+              'Yes',
+              'Yes is the first button',
+            );
+            if (answer === 'No')
+              await question.getByRole('button', { name: 'No', exact: true }).click();
+            else await s.page.keyboard.press('Escape');
+            await question.waitFor({ state: 'detached' });
+          }
           await s.page.waitForTimeout(500);
-          assert.deepEqual(asked, [QUESTION]);
+          assert.equal(choosers, 0, 'no file box after No');
+          assert.equal(new URL(s.page.url()).pathname, '/utilities/data-import');
+          assert.equal(await s.page.getByText(COMPLETE).count(), 0);
           assert.equal(
-            s.requests.filter((r) => r.path === '/api/utilities/data-import/lite/apply').length,
+            s.requests.filter((r) => r.path.startsWith('/api/utilities/data-import/')).length,
             0,
           );
           assert.deepEqual(await companyCounts(ctx), before);
           return {
-            observation: 'No to the desktop question sends no import and writes nothing',
+            observation:
+              'No (and Esc) at the desktop question opens no file box, says nothing and writes nothing',
             expected: { question: QUESTION },
             database: { before, after: before },
           };
@@ -909,6 +966,10 @@ export const dataImport = {
         await liteSoft.focus();
         await page.waitForFunction(() => document.activeElement?.textContent === 'Lite Soft');
         await page.keyboard.press('Enter');
+        // The question first; Yes has the focus, so Enter answers it.
+        await page.getByRole('dialog', { name: QUESTION, exact: true }).waitFor();
+        await page.waitForFunction(() => document.activeElement?.textContent === 'Yes');
+        await page.keyboard.press('Enter');
         const chooser = await opened;
         assert.equal(chooser.isMultiple(), false);
         const esc = await escLeavesWithNoFocus(page, {
@@ -916,7 +977,7 @@ export const dataImport = {
           path: '/utilities/data-import',
         });
         return {
-          observation: `Enter on Lite Soft opens the file chooser; Esc leaves to ${esc.leftTo}`,
+          observation: `Enter on Lite Soft asks, Enter on Yes opens the file chooser; Esc leaves to ${esc.leftTo}`,
           expected: { enter: 'filechooser', esc: 'leaves' },
         };
       },
