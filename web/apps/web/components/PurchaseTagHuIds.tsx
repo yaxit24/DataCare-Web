@@ -139,7 +139,7 @@ export function PurchaseTagHuIds({
     boxes[i + 1]?.select();
   }
   return (
-    <div className="toolbar" data-testid="purchase-tag-huids" style={{ marginTop: 4 }}>
+    <div className="toolbar" data-testid="purchase-tag-huids" style={{ margin: 0 }}>
       {BOXES.map(([key, label], i) => {
         const isWeight = key.endsWith('Wt');
         return (

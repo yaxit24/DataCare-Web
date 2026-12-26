@@ -406,6 +406,17 @@ export function PurchaseLineGrid({
     <>
       <div className="toolbar" style={{ marginBottom: 6 }}>
         <h2 style={{ margin: 0 }}>Items</h2>
+        {/* On the heading's line, so that a message does not push the form down (U02). */}
+        <span className="muted" style={{ fontSize: 12 }} data-testid="purchase-item-stock">
+          {stock
+            ? `Item Wt ${stock.code}: ${stock.gross.toFixed(3)} gross, ${stock.net.toFixed(3)} net`
+            : 'Item Wt'}
+        </span>
+        {note && (
+          <span className={note === TOUCH_UPDATE_MESSAGE ? 'msg ok' : 'msg err'} role="alert">
+            {note}
+          </span>
+        )}
         <span className="spacer" />
         <GridModeToggle
           full={fullGrid}
@@ -601,18 +612,6 @@ export function PurchaseLineGrid({
             </tr>
           </tfoot>
         </table>
-      </div>
-      <div className="row muted" style={{ gap: 14, fontSize: 12 }}>
-        <span data-testid="purchase-item-stock">
-          {stock
-            ? `Item Wt ${stock.code}: ${stock.gross.toFixed(3)} gross, ${stock.net.toFixed(3)} net`
-            : 'Item Wt'}
-        </span>
-        {note && (
-          <span className={note === TOUCH_UPDATE_MESSAGE ? 'msg ok' : 'msg err'} role="alert">
-            {note}
-          </span>
-        )}
       </div>
     </>
   );

@@ -540,7 +540,7 @@ export function PurchaseTagGrid({
     />
   );
   return (
-    <div style={{ marginTop: 8 }} ref={gridRef}>
+    <div style={{ marginTop: 4 }} ref={gridRef}>
       <h3 style={{ margin: '0 0 4px' }}>Tags</h3>
       {/* U02: MSG_PR (TR_PURC.cs:4586, 1156x85) scrolls in its own box. */}
       <div className="desk-items short">
