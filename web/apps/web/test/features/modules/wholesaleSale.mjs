@@ -1430,7 +1430,7 @@ export const wholesaleSale = {
           kasar: 40,
           before: async () => {
             await value(page, 'Fine Issue line 1', '9.160');
-            await text(page, 'wholesale-sale-derived-settleDrAmt', '= 59540.00 (derived)');
+            await value(page, 'Ac Amt Dr', '59540.00');
             await text(page, 'wholesale-sale-received-net', '59540.00');
             await text(page, 'wholesale-sale-received-os', '9500.00');
             await text(page, 'wholesale-sale-tot-fine-dr', '9.160');
@@ -1506,7 +1506,7 @@ export const wholesaleSale = {
           cash: 3187,
           before: async () => {
             await value(page, 'LbrAmt Issue line 1', '2375.00');
-            await text(page, 'wholesale-sale-derived-settleDrAmt', '= 812.00 (derived)');
+            await value(page, 'Ac Amt Dr', '812.00');
             await text(page, 'wholesale-sale-received-net', '3187.00');
             await text(page, 'wholesale-sale-received-os', '0.00');
             await text(page, 'wholesale-sale-os-fine', '9.035');
@@ -2468,7 +2468,7 @@ export const wholesaleSale = {
       'output.print-bill',
       'T16',
       'output',
-      'BtnPrint_Click (TR_WH_SALE.cs:13654-13800) checks the print right and prints the WH SALES bill (WhSalesBill): a saved voucher must offer Print, and the bill shows the party, the tag and the net amount',
+      'BtnPrint_Click (TR_WH_SALE.cs:13654-13800) checks the print right and prints the WH SALES bill (WhSalesBill): a saved voucher must offer Print, and the bill shows the party, the item without its tag number (@ItDesc; U327) and the net amount',
       async (ctx) => {
         const t = await seedTag(ctx);
         const { page } = await open(ctx);
@@ -2495,7 +2495,6 @@ export const wholesaleSale = {
         );
         const shows = [
           PARTIES.local.name,
-          t.tag,
           '59,540.00',
           'Issue Item',
           'Purchase Fine',
@@ -2507,6 +2506,8 @@ export const wholesaleSale = {
           'ORIGINAL',
         ];
         for (const expected of shows) assert(body.includes(expected), `the bill shows ${expected}`);
+        for (const none of [t.tag, 'Bill Type'])
+          assert(!body.includes(none), `the bill has no ${none}`);
         assert.equal(await doc.title(), bookName, 'the bill is titled with the book name');
         return {
           observation: `the bill, titled ${bookName}, shows the party, the tag, the net amount and the four-column band`,

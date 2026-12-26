@@ -242,7 +242,7 @@ export async function exerciseWholesaleRateCut(page, { checkpoint, owner, tenant
   await page.getByLabel('1gm Rate', { exact: true }).fill('6500');
   await page.getByLabel('Ac Fine Cr', { exact: true }).fill('4.54');
   // BILL_TOTAL: Ac Amt Dr = Math.Round(4.54 × 6500) = 29510, derived because it was left blank.
-  await text(page, 'wholesale-sale-derived-settleDrAmt', '= 29510.00 (derived)');
+  await value(page, 'Ac Amt Dr', '29510.00');
   await page.getByLabel('Received Cash Amt', { exact: true }).fill('30000');
   await page.getByLabel('Received Kasar Amt', { exact: true }).fill('5');
   // Received net = Math.Round(29510 + 1845) = 31355; Os = 31355 − 30000 − 5 = 1350.
@@ -411,7 +411,7 @@ export async function exerciseWholesaleRateCut(page, { checkpoint, owner, tenant
   await page.getByLabel('1gm Rate', { exact: true }).fill('7000');
   await page.getByLabel('Ac Fine Dr', { exact: true }).fill('2.5');
   // Ac Amt Cr = Math.Round(2.5 × 7000) = 17500; paid in cash 17000 with kasar 10: Payment Os 490.
-  await text(page, 'rate-cut-derived-settleCrAmt', '= 17500.00 (derived)');
+  await value(page, 'Ac Amt Cr', '17500.00');
   await page.getByLabel('Payment Cash Amt', { exact: true }).fill('17000');
   await page.getByLabel('Payment Kasar Amt', { exact: true }).fill('10');
   await text(page, 'rate-cut-payment-net', '17500.00');

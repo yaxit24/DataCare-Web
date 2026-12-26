@@ -239,8 +239,8 @@ const threeRows = (): Line[] => [
     expect(await query(`SELECT 1 FROM "CONTRA_DATA" WHERE tenant_id=$1`, tenantId)).toHaveLength(0);
   });
 
-  it('contra.grid.empty-refused: an empty grid and a thin grid get the desktop Cr/Dr text', async () => {
-    for (const lines of [[], [{ crdr: 'DR', acCode: BANK, amount: 100 }]]) {
+  it('contra.grid.empty-refused: a thin grid gets the desktop Cr/Dr text', async () => {
+    for (const lines of [[{ crdr: 'DR', acCode: BANK, amount: 100 }]]) {
       const r = await asAdmin('POST', `/contra?coBook=${BOOK}`, body(lines));
       expect(r.statusCode, r.body).toBe(400);
       expect(r.body).toContain(NOT_SAME);
@@ -284,10 +284,17 @@ const threeRows = (): Line[] => [
       const left = await counts(vchNo);
       expect(left.DELETE_DATA).toBeGreaterThan(0);
       expect(Object.entries(left).filter(([t, n]) => t !== 'DELETE_DATA' && n)).toEqual([]);
-      // A new voucher with nothing in it is not saved.
+      // A new voucher with nothing in it is not saved, without a word: 0 equals 0 (TR_CONTRA.cs:2692) and nothing is
+      // written (:2740); the date is checked first (:2680).
+      const nothing = await query(`SELECT 1 FROM "CONTRA_DATA" WHERE tenant_id=$1`, tenantId);
+      const late = body(emptied, { vchDate: `${startYear - 1}-04-15` });
+      expect((await asAdmin('POST', `/contra?coBook=${BOOK}`, late)).statusCode).toBe(400);
       const fresh = await asAdmin('POST', `/contra?coBook=${BOOK}`, body(emptied));
-      expect(fresh.statusCode, fresh.body).toBe(400);
-      expect(fresh.body).toContain(NOT_SAME);
+      expect(fresh.statusCode, fresh.body).toBe(201);
+      expect(fresh.json()).toEqual({ vchNo: 0, emptied: true });
+      expect(await query(`SELECT 1 FROM "CONTRA_DATA" WHERE tenant_id=$1`, tenantId)).toEqual(
+        nothing,
+      );
     }
   });
 
