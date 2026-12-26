@@ -27,7 +27,10 @@ const TENANT_B = 'wp02-backup-b';
 const COMPANY_A = '01';
 const COMPANY_B = '02';
 const TEST_TENANTS = [TENANT_A, TENANT_B] as const;
-const SOURCE_BYTES = Buffer.from([0x00, 0x01, 0x7f, 0x80, 0xfe, 0xff, 0x42]);
+/** As large as a tag photo: PostgreSQL breaks base64 into lines once a picture has more than 57 bytes. */
+const SOURCE_BYTES = Buffer.from(
+  Array.from({ length: 75_001 }, (_, i) => (i * 31 + (i >> 8)) % 256),
+);
 
 const clone = <T>(value: T): T => structuredClone(value);
 const checksums = (document: CompanyBackup): Record<string, string> =>
