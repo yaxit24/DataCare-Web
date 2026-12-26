@@ -1,3 +1,4 @@
+import { exitCase } from './smallScreenRows.mjs';
 import assert from 'node:assert/strict';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { rollbackMatrix, tenantFingerprint, changedTables, withWriteFault } from '../faults.mjs';
@@ -222,11 +223,17 @@ export const itemOpening = {
     'web/apps/api/src/routes/itemOpening.ts',
     'web/packages/core/src/itemOpening.ts',
     'web/apps/web/test/features/modules/itemOpening.mjs',
+    'web/apps/web/test/features/modules/smallScreenRows.mjs',
     'web/apps/web/test/features/modules/itemOpeningLayout.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    exitCase(C, {
+      source: 'TR_ITM_OPBL.cs:1519-1521 (IOP-041)',
+      path: '/txn/item-opening',
+      heading: 'Item Opening',
+    }),
     C(
       'entry.type-grid',
       'T01',

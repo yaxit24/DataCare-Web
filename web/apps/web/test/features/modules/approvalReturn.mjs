@@ -1,3 +1,4 @@
+import { returnRowCases } from './tagFormRows.mjs';
 import { approvalReturnC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -90,6 +91,7 @@ export const approvalReturn = {
     'web/apps/api/src/modules/tour/approvalBill.ts',
     'web/apps/api/src/routes/approval.ts',
     'web/apps/web/test/features/modules/approvalReturn.mjs',
+    'web/apps/web/test/features/modules/tagFormRows.mjs',
     'web/apps/web/test/features/modules/approvalFormKeys.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
@@ -109,6 +111,7 @@ export const approvalReturn = {
       saveApproval,
     }),
     ...returnFormCases(C),
+    ...returnRowCases(C),
     blankEnterHelpCase(C, {
       source: 'TR_APR_ISU.cs:7355, :7467 (the return form)',
       boxes: [

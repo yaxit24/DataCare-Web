@@ -14,6 +14,7 @@ import {
 import { ApiError, del, get, postCommand, put } from '../lib/api';
 import { renumberNotice } from '../lib/voucherRenumber';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
+import { useStoneRowRemoval } from './StoneRowRemoval';
 import { companyFlag, useCompanySettings } from '../lib/companySettings';
 import { usePrintGate } from '../lib/formRights';
 import {
@@ -63,7 +64,7 @@ import { useRouter } from 'next/navigation';
 import { EntityImagePanel } from './EntityImagePanel';
 import { useGridKeyboard } from './GridKeyboard';
 import { HelpDialog } from './HelpDialog';
-import { lookupHelp } from '../lib/lookupHelp';
+import { lookupHelp, TAG_BY_ITEM_PATH, TAG_DESIGN_PATH } from '../lib/lookupHelp';
 import { VoucherDayTime } from './VoucherDayTime';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import { SaleReturnPrintMenu } from './SaleReturnPrintMenu';
@@ -144,6 +145,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const companyValues = useCompanySettings();
+  // DESIGN_HELP = Y lists by design, the design first (TR_TAG_CAN.cs:3875-3879).
+  const tagHelpPath = companyFlag(companyValues, 'DESIGN_HELP', 'N') ? TAG_DESIGN_PATH : undefined;
   const settings = useMemo(() => tagCancelSettings(companyValues), [companyValues]);
   const [coBook, setCoBook] = useState('');
   const [listing, setListing] = useState<VoucherListing | null>(null);
@@ -190,7 +193,11 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const [showList, setShowList] = useState(false);
   const [hiddenShown, setHiddenShown] = useState(false);
   /** U231: the modal helps the cells open: stocked tags (:3866-3935) and the location's counters (:4234-4258). */
-  const [tagHelp, setTagHelp] = useState<{ index: number; rows: LookupRow[] } | null>(null);
+  const [tagHelp, setTagHelp] = useState<{
+    index: number;
+    rows: LookupRow[];
+    path?: string;
+  } | null>(null);
   const [counterHelp, setCounterHelp] = useState<{ index: number; rows: LookupRow[] } | null>(null);
   /** U229: the saved voucher's number while the print choice (MS_PRINT) is up (BtnPrint_Click, :5386-5440). */
   const [printMenu, setPrintMenu] = useState<string | null>(null);
@@ -207,8 +214,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   // The stone-row removal boxes: the question (Yes / No) and then the notice (OK), TR_TAG_CAN.cs:1991, :2014.
-  const [stoneAsk, setStoneAsk] = useState<{ proceed: () => void } | null>(null);
-  const [stoneDone, setStoneDone] = useState(false);
+  const stoneRemoval = useStoneRowRemoval('tag-cancel-stone-box');
   // The latest rows, for the resolvers that run after an await.
   const latest = useRef(rows);
   useEffect(() => {
@@ -374,7 +380,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         return;
       } else if (exact.length > 1) {
         // TR_TAG_CAN.cs:3939-3970: a number that is in stock more than once opens the list of its own instances.
-        setTagHelp({ index, rows: exact });
+        setTagHelp({ index, rows: exact, path: TAG_BY_ITEM_PATH });
       } else {
         // U231, TR_TAG_CAN.cs:3866-3935: a typed tag with no stock opens the modal stocked-tag help, no message.
         await openTagHelp(index, typed);
@@ -396,10 +402,11 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   /** The stocked-tag help (MS_HELP over every tag in stock, :3877-3905), opened by an unknown typed tag. */
   async function openTagHelp(index: number, typed: string) {
     try {
-      const rows = (await get<LookupRow[]>('/lookup/available-tags?q=&help=Y')) ?? [];
+      const all = (await get<LookupRow[]>('/lookup/available-tags?q=&help=Y')) ?? [];
+      const { rows } = lookupHelp('available-tags', tagHelpPath, all);
       // Another number was typed while the rows were on their way: a help for the old one would take its keys.
       if (latest.current[index]?.tagNo.trim() !== typed) return;
-      setTagHelp({ index, rows });
+      setTagHelp({ index, rows, path: tagHelpPath });
     } catch (caught) {
       setError(message(caught, 'tag lookup failed'));
     }
@@ -781,6 +788,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
           >
             <LookupPicker
               entity="available-tags"
+              searchPath={tagHelpPath}
               value={row.tagNo}
               onChange={(value) => updateRow(index, (r) => setCell(r, 'tagNo', value))}
               onPick={(picked) => {
@@ -1062,30 +1070,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
           {status}
         </div>
       )}
-      {stoneAsk && (
-        <StoneRowDialog
-          text="This Row Record will Removed permantley ?"
-          buttons={[
-            [
-              'Yes',
-              () => {
-                const { proceed } = stoneAsk;
-                setStoneAsk(null);
-                proceed();
-              },
-            ],
-            ['No', () => setStoneAsk(null)],
-          ]}
-          onClose={() => setStoneAsk(null)}
-        />
-      )}
-      {stoneDone && (
-        <StoneRowDialog
-          text="Record is Deleted...."
-          buttons={[['OK', () => setStoneDone(false)]]}
-          onClose={() => setStoneDone(false)}
-        />
-      )}
+      {stoneRemoval.boxes}
       {printMenu && (
         <SaleReturnPrintMenu
           duplicate={companyFlag(companyValues, 'DUP_PRINT', 'N')}
@@ -1313,7 +1298,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               }))
             }
             // TR_TAG_CAN.cs:1991: Ctrl+D asks "This Row Record will Removed permantley ?" (Yes / No) first.
-            confirmRemove={(proceed) => setStoneAsk({ proceed })}
+            confirmRemove={stoneRemoval.ask}
             onRowRemoved={(stones) => {
               // TR_TAG_CAN.cs:1996-2018: only removing a stone row answers "Record is Deleted...." (a modal, :2014).
               updateRow(activeIndex, (r) => ({
@@ -1321,7 +1306,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
                 stones: stones as StoneDraft[],
                 stonesEdited: true,
               }));
-              setStoneDone(true);
+              stoneRemoval.done();
             }}
             onCellCommit={(stoneIndex) => updateRow(activeIndex, (r) => commitStone(r, stoneIndex))}
             columns={stoneColumns.map((c) => c.field)}
@@ -1352,7 +1337,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         <HelpDialog
           label="TagNo help"
           testId={id('tag-help')}
-          columns={lookupHelp('available-tags', undefined, tagHelp.rows).columns}
+          columns={lookupHelp('available-tags', tagHelp.path, tagHelp.rows).columns}
           rows={tagHelp.rows}
           rowKey={(row) => `${String(row.code)}/${String(row.VCH_SRNO ?? '')}`}
           onPick={(row) => {
@@ -1425,38 +1410,5 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
         onExit={() => router.back()}
       />
     </div>
-  );
-}
-
-/** A desktop MsgBox over the form (TR_TAG_CAN.cs:1991, :2014): the text and its buttons; Esc closes it like No / OK. */
-function StoneRowDialog(props: {
-  text: string;
-  buttons: Array<[string, () => void]>;
-  onClose: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      className="panel"
-      aria-label={props.text}
-      data-testid="tag-cancel-stone-box"
-      style={{ maxWidth: 420 }}
-      onCancel={(event) => {
-        event.preventDefault();
-        props.onClose();
-      }}
-    >
-      <p>{props.text}</p>
-      {props.buttons.map(([label, run], index) => (
-        <button key={label} type="button" autoFocus={index === 0} onClick={run}>
-          {label}
-        </button>
-      ))}
-    </dialog>
   );
 }

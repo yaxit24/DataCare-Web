@@ -7,6 +7,7 @@ import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { changedTables, rollbackMatrix, tenantFingerprint, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
+import { tagOpeningRowCases } from './tagFormRows.mjs';
 import { tagOpeningWpM2Cases } from './tagOpeningWpM2.mjs';
 import { tagOpeningDesktopCases } from './tagOpeningDesktop.mjs';
 import { tagOpeningWpM2gCases } from './tagOpeningWpM2g.mjs';
@@ -281,6 +282,7 @@ export const tagOpening = {
     'web/apps/web/test/features/modules/tagOpening.mjs',
     'web/apps/web/test/features/modules/returnFormProofs.mjs',
     'web/apps/web/test/features/modules/tagOpeningWpM2.mjs',
+    'web/apps/web/test/features/modules/tagFormRows.mjs',
     'web/apps/web/test/features/modules/tagOpeningWpM2g.mjs',
     'web/apps/web/test/features/modules/tagOpeningDesktop.mjs',
     'web/apps/web/test/features/modules/tagScreensC5.mjs',
@@ -1384,12 +1386,20 @@ export const tagOpening = {
           );
           await box.focus();
           await box.press('F1');
-          await page.getByRole('button', { name: '▾ Recent vouchers', exact: true }).waitFor();
-          await page
-            .locator('tbody tr', { hasText: vchNo })
-            .locator('[data-voucher-load]')
-            .first()
-            .waitFor();
+          // TOP-004: BtnF1_Click (:11445-11470) lists the vouchers in these five columns; a pick opens one on its date.
+          const help = page.getByRole('dialog', { name: 'Voucher help', exact: true });
+          await help.waitFor();
+          assert.deepEqual(
+            (await help.locator('thead th').allTextContents()).map((text) => text.trim()),
+            ['VchNo', 'VchDate', 'StkItCode', 'Remark', 'User'],
+          );
+          await Promise.all([
+            page.waitForResponse((r) => isApi(r, 'GET', `/stock/tag-opening/${vchNo}`)),
+            help.locator('tr[data-code]', { hasText: vchNo }).dblclick(),
+          ]);
+          await page.waitForFunction(
+            () => document.activeElement?.getAttribute('aria-label') === 'Date',
+          );
           return {
             observation: `Alt+S saved ${vchNo}; Enter reopened it and focused the date; F1 listed it`,
             expected: 'the desktop voucher number keys',
@@ -1635,6 +1645,7 @@ export const tagOpening = {
       },
     ),
     ...wpM2Cases,
+    ...tagOpeningRowCases({ C, openScreen, grid, fillTag }),
     ...wpM2gCases,
     ...desktopCases,
     ...c5Cases,

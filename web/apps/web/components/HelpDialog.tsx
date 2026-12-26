@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { useCompanySettings, companySetting } from '../lib/companySettings';
 import {
   helpColumnStep,
+  helpCell,
   helpHeader,
   helpSearchMode,
   searchHelp,
@@ -196,8 +197,6 @@ export function HelpDialog<T extends Record<string, unknown>>({
     }
   }
 
-  const cell = (row: T, c: HelpColumn) =>
-    row[c.key] === null || row[c.key] === undefined ? '' : String(row[c.key]);
   const spacer = (height: number, at: string) =>
     height > 0 ? (
       <tr aria-hidden="true" data-spacer={at}>
@@ -283,19 +282,23 @@ export function HelpDialog<T extends Record<string, unknown>>({
                     }}
                     onDoubleClick={() => onPick(row)}
                   >
-                    {visible.map((c) => (
-                      <td
-                        key={c.key}
-                        style={{
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          ...(i === current ? CURRENT_CELL : null),
-                        }}
-                      >
-                        {cell(row, c)}
-                      </td>
-                    ))}
+                    {visible.map((c) => {
+                      const { text: shownText, align } = helpCell(row, c);
+                      return (
+                        <td
+                          key={c.key}
+                          style={{
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            textAlign: align,
+                            ...(i === current ? CURRENT_CELL : null),
+                          }}
+                        >
+                          {shownText}
+                        </td>
+                      );
+                    })}
                   </tr>
                 );
               })}

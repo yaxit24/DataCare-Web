@@ -63,7 +63,7 @@ items: every row is stock, metal and value.
 | IOP-038 | Lock date | TR_ITM_OPBL.cs:1380-1455 | `apps/api/src/modules/stock/itemOpening.ts:544-576` | SAME | `apps/api/test/itemOpening.db.test.ts` (IOP-038) | TR_ITM_OPBL has no lock date check in its save or delete; the web has none either. |
 | IOP-039 | Cancel clears the form | TR_ITM_OPBL.cs:1524-1526 | `apps/web/app/(app)/txn/item-opening/page.tsx:278-287` | SAME | apps/web/test/features/modules/itemOpening.mjs (keyboard.desktop-keys) | - |
 | IOP-040 | Print only checks the right ("You Have No Print Rights.....") and prints nothing | TR_ITM_OPBL.cs:1371-1377 | `apps/web/app/(app)/txn/item-opening/page.tsx:396-399` | SAME | apps/web/test/features/modules/itemOpening.mjs (rights.view-only) | - |
-| IOP-041 | Exit closes the form | TR_ITM_OPBL.cs:1519-1521 | `apps/web/app/(app)/txn/item-opening/page.tsx:554` | NOT-PROVEN | - | No test presses it. |
+| IOP-041 | Exit closes the form | TR_ITM_OPBL.cs:1519-1521 | `apps/web/app/(app)/txn/item-opening/page.tsx:554` | SAME | `apps/web/test/features/modules/smallScreenRows.mjs` (rows.exit-closes) | - |
 
 ## Unreachable in Lite
 

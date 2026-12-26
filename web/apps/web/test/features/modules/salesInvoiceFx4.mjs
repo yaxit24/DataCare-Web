@@ -263,6 +263,24 @@ export function salesInvoiceFx4Cases(h) {
         await ok(await h.save(page, 'Save'), 200);
         const second = await stone(vchNo);
         assert.deepEqual(second, { wt: 1.5, kr: 1.25 });
+        // SAL-193 (:10334): a later GrWt change works KrNwt out again, gross less the stones' karigar weight.
+        const karigarNet = async () =>
+          (
+            await ctx.rows(
+              `SELECT d."ITM_GWT"::float gross,d."KR_NET_WT"::float net,
+                      (SELECT sum(i."KR_CON_WT")::float FROM "SL_IDTL" i WHERE i.tenant_id=$1 AND i."CO_BOOK"=d."CO_BOOK" AND i."VCH_NO"=d."VCH_NO") stones
+                 FROM "SL_DETL" d WHERE d.tenant_id=$1 AND d."CO_BOOK"='${BOOK}' AND d."VCH_NO"=$2`,
+              vchNo,
+            )
+          )[0];
+        await reopen(page, vchNo);
+        await h.cell(page, 0, 3).click();
+        await weight.fill('2');
+        await page.getByLabel('Gross line 1', { exact: true }).fill('12.5');
+        await ok(await h.save(page, 'Save'), 200);
+        const net = await karigarNet();
+        assert.equal(net.gross, 12.5);
+        assert.equal(net.net, Math.round((12.5 - net.stones) * 1000) / 1000);
         return {
           observation: `1.25 typed digit by digit: ${JSON.stringify(first)}; weight 1.5 later: ${JSON.stringify(second)}`,
           expected: { first: { wt: 1.25, kr: 1.25 }, second: { wt: 1.5, kr: 1.25 } },

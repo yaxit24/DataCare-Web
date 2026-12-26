@@ -169,6 +169,21 @@ const LOANS = '15';
       });
     });
 
+    it('AIS-009: the Approval help drops group 15 in every edition, without PanNo (TR_APR_ISU.cs:7376-7387)', async () => {
+      const approval = (lcCode: string, edition?: string) =>
+        lookup(runtime, TENANT, 'accounts', '', CO, null, {
+          ...{ lcCode, help: true, form: 'approval', edition },
+        });
+      for (const edition of ['L', 'S'])
+        expect(codes(await approval('01', edition))).toEqual([
+          ROWS.commonLoan.code,
+          ROWS.debtor.code,
+        ]);
+      const head = await approval('00');
+      expect(codes(head)).toEqual([ROWS.headDebtor.code]);
+      expect(head[0]).not.toHaveProperty('panNo');
+    });
+
     describe('the columns', () => {
       it('a Sales row carries PanNo; a Purchase row does not', async () => {
         const [, debtor] = await sale('01');

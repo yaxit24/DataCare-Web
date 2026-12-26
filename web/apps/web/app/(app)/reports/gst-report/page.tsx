@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useBusinessScope } from '../../../../components/BusinessScope';
@@ -46,6 +46,8 @@ export default function GstReportPage() {
   const { coYear } = useBusinessScope();
   const report = useGstReport(coYear);
   const { filters, setFilters } = report;
+  // tBookName and tAcName: the name of the code beside it (RP_GST.cs:1809-1814, :1873-1878).
+  const [names, setNames] = useState({ book: '', party: '' });
   const fromDate = useRef<DesktopDateInputHandle>(null);
   const toDate = useRef<DesktopDateInputHandle>(null);
   // RP_GST runs Conversions.ToDate on both boxes; the web runs SetDate on them first and stops on a refusal.
@@ -130,13 +132,20 @@ export default function GstReportPage() {
           <div className="field" style={{ minWidth: 150 }}>
             <label>Book</label>
             <LookupPicker
-              entity="books"
+              entity="location-books"
               ariaLabel="Book"
               value={filters.bookCode}
               resolveTypedCode
-              onChange={(value) => setFilters({ bookCode: code(value) })}
-              onPick={(row) => setFilters({ bookCode: String(row.code) })}
+              onChange={(value) => {
+                setFilters({ bookCode: code(value) });
+                setNames((now) => ({ ...now, book: '' }));
+              }}
+              onPick={(row) => {
+                setFilters({ bookCode: String(row.code) });
+                setNames((now) => ({ ...now, book: String(row.name ?? '') }));
+              }}
             />
+            {names.book && <span className="muted">{names.book}</span>}
           </div>
           <div
             className="field"
@@ -160,9 +169,16 @@ export default function GstReportPage() {
               ariaLabel="Party Code"
               value={filters.partyCode}
               resolveTypedCode
-              onChange={(value) => setFilters({ partyCode: code(value) })}
-              onPick={(row) => setFilters({ partyCode: String(row.code) })}
+              onChange={(value) => {
+                setFilters({ partyCode: code(value) });
+                setNames((now) => ({ ...now, party: '' }));
+              }}
+              onPick={(row) => {
+                setFilters({ partyCode: String(row.code) });
+                setNames((now) => ({ ...now, party: String(row.name ?? '') }));
+              }}
             />
+            {names.party && <span className="muted">{names.party}</span>}
           </div>
         </div>
         <div className="row" style={{ marginTop: 10 }}>
@@ -218,6 +234,7 @@ export default function GstReportPage() {
             className="ghost"
             onClick={() => {
               report.clear();
+              setNames({ book: '', party: '' });
               fromDate.current?.focus();
             }}
           >

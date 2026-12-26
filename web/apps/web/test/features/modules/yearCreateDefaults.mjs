@@ -163,6 +163,9 @@ export const yearCreateDefaultCases = [
         await page.getByRole('cell', { name: '2046-2047', exact: true }).waitFor();
         await code.fill('2046-2047');
         await page.keyboard.press('Enter');
+        await page.waitForFunction(
+          () => document.querySelector('[aria-label="Opening Date"]')?.value === '15/04/2046',
+        );
         assert.deepEqual(
           [
             await page.getByLabel('Opening Date', { exact: true }).inputValue(),

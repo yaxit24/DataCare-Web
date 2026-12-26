@@ -1,3 +1,4 @@
+import { gstReportRowCases } from './smallScreenRows.mjs';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
@@ -1120,6 +1121,7 @@ export const gstReport = {
     'web/apps/api/src/modules/rbac/routePolicy.ts',
     'web/apps/api/src/routes/txn.ts',
     'web/apps/web/test/features/modules/gstReport.mjs',
+    'web/apps/web/test/features/modules/smallScreenRows.mjs',
     'web/apps/web/test/features/modules/salesInvoice.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
   ],
@@ -1131,6 +1133,7 @@ export const gstReport = {
     b2cl: 'desktop authority: unregistered TOT_AMT >= 250000; no interstate predicate (statutory divergence recorded)',
   },
   cases: [
+    ...gstReportRowCases(C),
     C(
       'date-box.takes-a-pasted-iso-date',
       'T17',
