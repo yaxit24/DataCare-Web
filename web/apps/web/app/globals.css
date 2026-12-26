@@ -204,6 +204,10 @@ table.grid.tight input {
   text-transform: uppercase;
   letter-spacing: 0.4px;
 }
+/* A text to be typed exactly as shown (the confirmation of a repair, WP X1-02). */
+.field label code {
+  text-transform: none;
+}
 input,
 select {
   font: inherit;

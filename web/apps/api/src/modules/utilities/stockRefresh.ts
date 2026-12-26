@@ -112,6 +112,8 @@ const targetOf = (s: StockStatement): StockTarget => s.target ?? 'MAIN_STOCK';
 
 const sha = (value: unknown): string =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
+/** The rows of one voucher, whatever order the database returned them in: a preview and its apply must agree. */
+const shaOfRows = (rows: unknown[]): string => sha(rows.map((row) => JSON.stringify(row)).sort());
 const text = (value: unknown): string => (value == null ? '' : String(value));
 
 /** `A.COL` becomes `A."COL"` for the statement aliases (A source, B book, C and D joined, Y year). */
@@ -560,8 +562,8 @@ export async function checkStockAreaTx(
       vchDate,
       storedRows: have.length,
       expectedRows: want.length,
-      storedHash: sha(have),
-      expectedHash: sha(want),
+      storedHash: shaOfRows(have),
+      expectedHash: shaOfRows(want),
     };
     const doubts = [
       ...new Set(built.flatMap((r) => text(r.__unsure).split(/\s+/).filter(Boolean))),

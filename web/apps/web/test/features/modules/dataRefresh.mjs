@@ -700,7 +700,14 @@ async function accountFamilyLifecycle(ctx, family, after) {
       return { vchNo, first, applied: null, second: first, writer, repaired: damaged };
     }
     await page.locator('#account-reason').fill(`repair the damaged ${spec.title} ledger leg`);
-    await page.locator('#account-confirmation').fill(first.requiresConfirmation);
+    // The operator types what the screen shows; innerText is the text as drawn, capitals of the style included.
+    const shown = await page.locator('label[for="account-confirmation"] code').innerText();
+    assert.equal(
+      shown,
+      first.requiresConfirmation,
+      'the confirmation is shown as it must be typed',
+    );
+    await page.locator('#account-confirmation').fill(shown);
     await page.locator('#account-backup').fill(checksum);
     await page.locator('#account-password').fill(process.env.FEATURE_E2E_PASSWORD ?? '');
     const [applyResponse] = await Promise.all([
