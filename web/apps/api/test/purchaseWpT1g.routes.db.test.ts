@@ -227,7 +227,7 @@ const TAGGED = {
       14.198, 85188, 1550, 86738,
     ]);
     const tags = await tagRows(vchNo);
-    // :13348-13390. Fine = NetWt (Touch hidden, :9764); KR_NET_WT = GrWt - KrOthWt (:9710); LbrAmt = Round(GrWt x 100).
+    // :13348-13390. Fine = NetWt (Touch hidden, :9764); KR_NET_WT = NetWt (:9545); LbrAmt = Round(GrWt x 100).
     expect(
       tags.map((t) => [
         Number(t.SR_NO),
@@ -362,7 +362,7 @@ const TAGGED = {
         t.LBR_TYPE,
       ]),
     ).toEqual([
-      [5.5, 0.5, 5, 5.5, 5, 500, 'N'],
+      [5.5, 0.5, 5, 5, 5, 500, 'N'], // KrNwt = NetWt with a typed LsWt too (B281)
       [3, 0, 3, 3, 3, 200, 'P'],
       [2.345, 0, 2.345, 2.345, 2.345, 117, 'G'],
       [1, 0, 1, 1, 1, 75, 'G'],
@@ -703,9 +703,9 @@ const TAGGED = {
       expect(figuresOf(tag, ['ITM_GWT', 'ITM_OTH_WT', 'ITM_NWT', 'OTH_AMT', 'KR_FINE'])).toEqual({
         ...{ ITM_GWT: 10, ITM_OTH_WT: 0.25, ITM_NWT: 9.75, OTH_AMT: 5000, KR_FINE: 9.75 },
       });
-      // B281: KrOthWt is the stones' KrConWt and KrNetWt is GrWt less it (:8296-8300), on the tag and its stock row.
+      // B281: the hidden KrOthWt is blank and KrNwt takes the NetWt (:8826-8851, :9538-9545), on the tag and its stock row.
       expect(figuresOf(tag, ['KR_OTH_WT', 'KR_NET_WT'])).toEqual({
-        KR_OTH_WT: 0.25,
+        KR_OTH_WT: 0,
         KR_NET_WT: 9.75,
       });
       const plain = (await tagRows(vchNo))[0]!;

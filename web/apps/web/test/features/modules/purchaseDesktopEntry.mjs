@@ -303,7 +303,7 @@ export function purchaseDesktopEntryCases(C, s) {
             [
               {
                 ...{ it: ITEMS.silver.code, pcs: 5, gwt: 0.25, net: 1000, ls: 0.25, oth: 1000 },
-                ...{ krls: 0.25, krnet: 9.75, stock: 9.75 }, // B281: KrOthWt from the stone (:8296-8300)
+                ...{ krls: 0, krnet: 9.75, stock: 9.75 }, // B281: KrNwt = NetWt (:9538-9545)
               },
             ],
             JSON.stringify(stored),
