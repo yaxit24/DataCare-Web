@@ -23,7 +23,7 @@ old Lite software's `.mdb` file: accounts, items, party openings, tags and item 
 | DIM-008 | A company that already has data | UT_IMPORT.cs:8433-8437 | `apps/api/src/modules/utilities/dataImport.ts:263-296` | WEB-CHANGE | - | Decision D-IMP-2, docs/handbook/web/data-import.md: the desktop deletes its accounts, items, tags and openings; the web refuses. Money and stock. |
 | DIM-009 | Rows that do not fit are named with a reason | UT_IMPORT.cs:8763-8764 | `apps/web/app/(app)/utilities/data-import/page.tsx:257-262`; `apps/api/src/modules/utilities/dataImportLite.ts:337-352` | WEB-CHANGE | - | Decision D-IMP-2, docs/handbook/web/data-import.md: the desktop stops in the middle. |
 | DIM-010 | A file of another company | UT_IMPORT.cs:8696-8698 | `apps/api/src/modules/utilities/dataImportLite.ts:508-525` | WEB-CHANGE | - | docs/handbook/web/data-import.md, deliberate differences: the desktop empties the masters, the web refuses (apps/api/test/dataImportLite.test.ts). |
-| DIM-011 | Reading a real old Lite file | UT_IMPORT.cs:8431-8432 | `apps/api/src/modules/utilities/dataImportSource.ts:1-414` | NOT-PROVEN | - | No old Lite .mdb was ever read by the web: the case source.real-lite-mdb is blocked until the owner gives one. All other proofs here use a table file. Money and stock. |
+| DIM-011 | Reading a real old Lite file | UT_IMPORT.cs:8431-8432 | `apps/api/src/modules/utilities/dataImportSource.ts:1-414` | SAME | orchestration/compare/findings/WIN2-REALDATA-R5.md (M1) | A synthetic Lite Soft .mdb, made to the desktop queries, imported through the web matches those queries on every table. |
 
 ## What is written
 
