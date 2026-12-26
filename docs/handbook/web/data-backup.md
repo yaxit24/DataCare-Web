@@ -98,12 +98,12 @@ The Lite finish plan lists "a backup can be taken but never brought back" as bug
 
 | Photos | File | Process | Backup | Sending | Check File | Restore |
 |---|---|---|---|---|---|---|
-| 125 MB | 126 MB | API | 119 MB | 65 MB | 129 MB | 177 MB |
-| 125 MB | 126 MB | web server | 69 MB | 74 MB | 74 MB | 51 MB |
-| 500 MB | 502 MB | API | 132 MB | 134 MB | 204 MB | 242 MB |
-| 500 MB | 502 MB | web server | 70 MB | 69 MB | 58 MB | 3 MB |
+| 125 MB | 126 MB | API | 132 MB | 92 MB | 148 MB | 179 MB |
+| 125 MB | 126 MB | web server | 68 MB | 66 MB | 70 MB | 49 MB |
+| 500 MB | 502 MB | API | 76 MB | 44 MB | 126 MB | 161 MB |
+| 500 MB | 502 MB | web server | 67 MB | 70 MB | 78 MB | 13 MB |
 
-Idle was about 300 MB for the API and 225 MB for the web server. Four times the file adds at most 75 MB; 2 GB has not been measured. Two things had to be kept out of memory: the part of a file as a plain buffer in the request's body, which a hook lists byte by byte (`UploadPart`), and the values of the database client's last statements (`forgetStatements`).
+Idle was about 340 MB for the API and 225 MB for the web server. The peaks do not grow with the file; 2 GB itself has not been measured. Two things had to be kept out of memory: the part of a file as a plain buffer in the request's body, which a hook lists byte by byte (`UploadPart`), and the values of the database client's last statements (`forgetStatements`).
 
 **Evidence.** `web/apps/api/test/backupRestoreRoute.db.test.ts` (route level: preview without writes, exact round trip with the other company and tenant untouched, passwords and keys kept and sign-in afterwards, ledger and archive rows, tenant configuration loaded into empty tables only, the refusals that change nothing including a changed and re-sealed file and an unknown field, the opaque 422, a cut-off file, parts missing, repeated or changed, another session's upload, a file changed on the server after its check, version 2 and unpacked files, the version 2 limit, a download the browser leaves, rollback of the archive and ledger rows with the data), `backupUploads.test.ts` (when uploads are deleted, disk space, the 202 answer), `backupLimits.test.ts`, `backupDownload.test.ts` (broken, unrecorded and stalled downloads), `routePolicy.test.ts` (the actions), `backupRestoreOps.test.ts` (readiness gate), `backupRestore.db.test.ts` (the WP-02A engine, unchanged), the browser cases `download.broken-has-no-success`, `restore.file-sent-once-in-parts`, `rollback.restore-refusals-change-nothing`, `rights.restore-admin-only`, `journey.restore-panel-states` and `journey.scratch-zero-diff` in `web/apps/web/test/features/modules/dataBackupRestore.mjs` (1366×768, through the real screen), and `web/scripts/restore-drill.mjs` on the isolated database (161 tables, 0 mismatches). The drill refuses to start unless it is pointed at the isolated test database (`web/scripts/lib/isolated-database.mjs`, `RESTORE_DRILL_REFUSED`; tested by `restoreDrillGuard.test.mjs`) and binds the tenant in every statement that changes data.
 
