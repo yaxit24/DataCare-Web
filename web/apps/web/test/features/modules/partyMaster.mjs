@@ -373,7 +373,7 @@ export const partyMaster = {
       sheet: 'party-print',
       path: API,
       report: 'AcMast',
-      title: 'Account Master',
+      title: 'Party Master',
     }),
     C(
       'entry.defaults',

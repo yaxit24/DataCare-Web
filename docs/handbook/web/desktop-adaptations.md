@@ -2967,3 +2967,9 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
   (`TR_KR_ISU.cs:5170-5178`). The web leaves it out.
 - **Picture rows of an order print (SOR-206).** The desktop copies the pictures to the scratch table IMAGE_DATA for its report
   viewer (`TR_SALE_ORD.cs:9316-9368`). The web reads the pictures when it prints and writes no copy.
+
+## Printed lists of the masters (A2)
+
+Print on Address, Employee, Group, Party and Tax loads `PartyMast`, `EmpMast`, `GroupMast`, `AcMast` and `TaxMast` (`MS_ADD_MAST.cs:3683`,
+`MS_EMP.cs:1593`, `MS_GROUP.cs:1818`, `MS_ACCT.cs:6697`, `MS_TAX.cs:1966`). None of the five report files comes with the
+desktop, so its Print ends in an error. The web prints its own list of the same records.

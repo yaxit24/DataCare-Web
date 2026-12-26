@@ -126,10 +126,14 @@ export function saleBillParty(h: any, p: any): { name: string; addr: string[] } 
   };
 }
 
-/** `@RefNo`: the voucher number, then "Ref No : " and the typed Bill No when there is one. */
-export const saleInvoiceNo = (h: any): string => {
+/**
+ * `@RefNo` (SalesBillA4Gst): the book's series name and the voucher number, `T1-00028`, then "Ref No : " and the typed
+ * Bill No when there is one. A document that is not a sale's own bill passes no series.
+ */
+export const saleInvoiceNo = (h: any, series?: string): string => {
   const billNo = String(h.BILL_NO ?? '').trim();
-  return `${h.VCH_NO ?? ''}${billNo ? ` / Ref No : ${billNo}` : ''}`;
+  const no = series === undefined ? '' : `${series}-`;
+  return `${no}${h.VCH_NO ?? ''}${billNo ? ` / Ref No : ${billNo}` : ''}`;
 };
 
 /** The settlement table below the bill body: the tender rows, and "Ref By :" beside the Bill Outstanding row. */

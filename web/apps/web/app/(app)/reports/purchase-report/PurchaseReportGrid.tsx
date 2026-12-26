@@ -1,4 +1,5 @@
 'use client';
+import { WindowedRows } from '../../../../components/WindowedRows';
 import { labelRow } from '../../../../lib/rpAllLabel';
 import type { ColumnKind, PurchaseColumn, PurchaseLine, PurchaseResult } from './types';
 
@@ -70,27 +71,33 @@ export function PurchaseReportGrid({ result }: { result: PurchaseResult }) {
         </tr>
       </thead>
       <tbody>
-        {result.table.lines.map((line, index) => {
-          const kind = line._kind ?? '';
-          const isRow = ROW_KINDS.has(kind);
-          return (
-            <tr
-              key={index}
-              className={isRow ? `lvl-${kind}` : `band-${kind}`}
-              data-band={isRow ? kind : (line._band ?? '')}
-              style={!isRow || kind === 'voucher' ? { fontWeight: 600 } : undefined}
-            >
-              {labelRow(
-                isRow ? '' : line._band,
-                slots.map((slot) => cellText(slot, line)),
-              ).map((value, cell) => (
-                <td key={slots[cell]!.header} className={slots[cell]!.numeric ? 'num' : undefined}>
-                  {value}
-                </td>
-              ))}
-            </tr>
-          );
-        })}
+        <WindowedRows
+          rows={result.table.lines}
+          row={(line, index) => {
+            const kind = line._kind ?? '';
+            const isRow = ROW_KINDS.has(kind);
+            return (
+              <tr
+                key={index}
+                className={isRow ? `lvl-${kind}` : `band-${kind}`}
+                data-band={isRow ? kind : (line._band ?? '')}
+                style={!isRow || kind === 'voucher' ? { fontWeight: 600 } : undefined}
+              >
+                {labelRow(
+                  isRow ? '' : line._band,
+                  slots.map((slot) => cellText(slot, line)),
+                ).map((value, cell) => (
+                  <td
+                    key={slots[cell]!.header}
+                    className={slots[cell]!.numeric ? 'num' : undefined}
+                  >
+                    {value}
+                  </td>
+                ))}
+              </tr>
+            );
+          }}
+        />
         {result.table.lines.length === 0 && (
           <tr>
             <td colSpan={slots.length} className="muted">

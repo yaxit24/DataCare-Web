@@ -1494,8 +1494,8 @@ export const employeeMaster = {
           'Day Hour',
         ]);
         assert.deepEqual(body, [
-          ['001', 'COUNTER', 'ABC', '', '1000.56', '7.50'],
-          ['002', 'ANIL SHAH', USERS.clerk.user, '', '15000.00', '9.00'],
+          ['001', 'COUNTER', 'ABC', '', '1,000.56', '7.50'],
+          ['002', 'ANIL SHAH', USERS.clerk.user, '', '15,000.00', '9.00'],
         ]);
         return {
           observation: `printed ${body.length} employees in code order`,

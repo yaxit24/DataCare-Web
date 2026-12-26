@@ -50,6 +50,15 @@ export function chooseSaleTemplate(input: {
   return { file, ...(known ?? DEFAULT), isDefault: !known, passBalances: !input.huid };
 }
 
+/**
+ * `@RptTitle`: the bill is headed with its book's name, so a bill of the Estimate book does not say Tax Invoice
+ * (SalesBillA4Gst, SalesBillA4, SalesQuotation: BOOK_DATA.BOOK_NAME; RtlHuidPrint: the name and " - Huid Print").
+ */
+export function saleBillTitle(choice: SaleTemplate, bookName: string): string {
+  if (!bookName) return choice.title;
+  return choice.template === 'huid' ? `${bookName} - Huid Print` : bookName;
+}
+
 /** TR_SALE.cs:16439 */
 export const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
 
