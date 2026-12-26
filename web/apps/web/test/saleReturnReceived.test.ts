@@ -84,6 +84,15 @@ describe('Sales Return received line', () => {
     expect(pickedBillLine(SOLD, rules).netAmount).toBe('25000.00');
   });
 
+  it('SRT-097: a sold line without a karigar fine brings back the fine the sale took out (Ac_Stock.cs:108)', () => {
+    const sale = { ...SOLD, touch: 91.6, westPct: 8, fine: 4.98 };
+    const loose = receivedLinePayload(importedLine({ ...sale, karigarTouch: 92, karigarFine: 0 }));
+    expect(loose).toMatchObject({ touch: 91.6, westPct: 8, fineWt: 4.98 });
+    // A karigar fine is copied with its touch, as on the desktop (TR_SALE_RTN.cs:16464-16470).
+    const tagged = { ...sale, karigarTouch: 92, karigarWestPct: 0, karigarFine: 4.6 };
+    expect(receivedLinePayload(importedLine(tagged))).toMatchObject({ touch: 92, fineWt: 4.6 });
+  });
+
   it('an imported MRP line and a taxed line keep the sold total (:16487-16499)', () => {
     expect(
       importedLine({ ...SOLD, labourAmount: 0, mrp: 9999, totalAmount: 9999, net: 9999 }),

@@ -1,10 +1,11 @@
-import { PrismaClient } from '@datacare/db';
+import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createSaleReturn,
   deleteSaleReturn,
   editSaleReturn,
   getSaleReturn,
+  saleForReturn,
   type SaleReturnInput,
 } from '../src/modules/sales/salesReturn.js';
 import { tagAvailable } from '../src/modules/stock/stock.js';
@@ -13,10 +14,19 @@ import {
   SAVED_RETURN_FORM_EDIT_REASON,
 } from '../src/modules/sales/savedSaleReturn.js';
 import { lookup, lookupAvailableTags } from '../src/modules/masters/lookup.js';
-import type { SaleLineInput } from '../src/modules/sales/sales.js';
+import { SaleValidationError, type SaleLineInput } from '../src/modules/sales/sales.js';
+import { assertNoLinkedReturnTx } from '../src/modules/shared/linkedReturns.js';
 import { tourIssue } from '../src/modules/tour/tour.js';
 import type { VoucherScope } from '../src/modules/vouchers/numbering.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+
+/** What the Sales Return screen makes of a bill line and sends. */
+const { importedLine, receivedLinePayload } = (await import(
+  /* @vite-ignore */ new URL('../../web/lib/saleReturnReceived.ts', import.meta.url).href
+)) as {
+  importedLine(line: unknown): unknown;
+  receivedLinePayload(line: unknown): SaleLineInput;
+};
 
 /**
  * B214 (WIN2-BATCH-7 C1-20): every line taken back on a Sales Return is a BAR_DETL row of its own, the sold tag and the
@@ -439,6 +449,111 @@ databaseDescribe(
       expect(
         await rows(`SELECT 1 FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT'`, TENANT),
       ).toHaveLength(1);
+    });
+
+    describe('SRT-170: a tag comes back with or without its bill, once (TR_SALE_RTN.cs:3870-3890)', () => {
+      const noBill = { origVchNo: undefined, origBook: undefined, cashAmt: 12900 };
+      const back = (over: Partial<SaleReturnInput> = {}, line: SaleLineInput = TAG) =>
+        createSaleReturn(runtime, input({ cashAmt: 12900, ...over }), [line]);
+      const refused = 'tag is not currently sold or was already returned: ORG00001';
+      const inStock = async () =>
+        (
+          await rows<{ n: number }>(
+            `SELECT count(*)::int n FROM (SELECT 1 FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "TAG_NO"='ORG00001'
+              GROUP BY "VCH_SRNO" HAVING sum(CASE WHEN "ITM_SIGN"='+' THEN 1 ELSE -1 END)>0) x`,
+            TENANT,
+          )
+        )[0]!.n;
+      const sale = { ...scope('SAL'), coYear: YEAR, coBook: 'SAL', voucherNo: '00004' };
+
+      it('without a bill: in stock once, and refused again with or without the bill', async () => {
+        await sql(`UPDATE "SL_DETL" SET "ITM_MRP"=15000 WHERE tenant_id=$1`, TENANT);
+        const saved = await back(noBill);
+        const [bar] = await ofVoucher('BAR_DETL', voucher(saved.vchNo), `"ITM_MRP"::float mrp`);
+        expect(bar).toEqual({ mrp: 15000 });
+        expect(await inStock()).toBe(1);
+        await expect(back(noBill)).rejects.toThrow(refused);
+        await expect(back()).rejects.toThrow(refused);
+        // The sale stays while its piece is back: without it the tag would be in stock twice.
+        await expect(
+          withTenant(runtime, TENANT, (tx: any) =>
+            assertNoLinkedReturnTx(tx, 'sale', sale, SaleValidationError),
+          ),
+        ).rejects.toThrow(/its goods came back on Sales Return/);
+      });
+
+      it('an edit of a return without a bill keeps the tag and its id', async () => {
+        const vchNo = voucher((await back(noBill)).vchNo);
+        const before = await ids('MAIN_STOCK', vchNo);
+        const open: any = await getSaleReturn(runtime, scope('SRT'), vchNo);
+        await editSaleReturn(runtime, input(noBill), open.lines, vchNo, open.version);
+        expect(await ids('MAIN_STOCK', vchNo)).toEqual(before);
+      });
+
+      it('with a bill that does not hold it, of another party, or one of an earlier year', async () => {
+        await sql(
+          `UPDATE "SL_DATA" SET "CO_YEAR"='2022-2023',"VCH_DATE"='2022-12-01',"AC_CODE"='OTHER' WHERE tenant_id=$1`,
+          TENANT,
+        );
+        for (const table of ['SL_DETL', 'MAIN_STOCK'])
+          await sql(
+            `UPDATE "${table}" SET "CO_YEAR"='2022-2023',"VCH_DATE"='2022-12-01' WHERE tenant_id=$1`,
+            TENANT,
+          );
+        await back({ origVchNo: 99 });
+        expect(await inStock()).toBe(1);
+        await expect(back({ origYear: '2022-2023' })).rejects.toThrow(refused);
+      });
+
+      it('a tag the company never moved comes back once; one in stock or out on approval does not', async () => {
+        const old = { ...TAG, tagNo: 'OLD777' };
+        await back(noBill, old);
+        await expect(back(noBill, old)).rejects.toThrow('already returned: OLD777');
+        const move = (sign: string, book: string) =>
+          sql(
+            `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","IT_CODE","TAG_NO","VCH_SRNO","ITM_SIGN")
+             VALUES ($1,$2,$3,$4,$5,'00009',1,$6::date,'ORG','ORG00009',9,$7)`,
+            TENANT,
+            CO,
+            LC,
+            YEAR,
+            book,
+            DAY,
+            sign,
+          );
+        const other = { ...TAG, tagNo: 'ORG00009' };
+        await move('+', 'TOP');
+        await expect(back(noBill, other)).rejects.toThrow('already returned: ORG00009');
+        await move('-', 'TUR');
+        await expect(back(noBill, other)).rejects.toThrow('already returned: ORG00009');
+      });
+    });
+
+    it('SRT-097: a sold line without a karigar fine leaves the fine of the stock as it was before the sale (Ac_Stock.cs:108, :238)', async () => {
+      await sql(
+        `UPDATE "SL_DETL" SET "KR_FINE"=0,"ITM_TOUCH"=91.5,"ITM_FINE"=1.83 WHERE tenant_id=$1 AND "TAG_NO"='N'`,
+        TENANT,
+      );
+      await sql(
+        `UPDATE "MAIN_STOCK" SET "ITM_FINE"=1.83,"KR_FINE"=0 WHERE tenant_id=$1 AND "TAG_NO"='N'`,
+        TENANT,
+      );
+      const bill = await saleForReturn(runtime, {
+        scope: scope('SRT'),
+        origVchNo: 4,
+        origBook: 'SAL',
+      });
+      const loose = bill.lines.find((line: any) => String(line.TAG_NO).trim() === 'N')!;
+      await createSaleReturn(runtime, input({ cashAmt: 12900 }), [
+        receivedLinePayload(importedLine(loose)),
+      ]);
+      // The stock report's fine: KR_FINE in, ITM_FINE out (RP_STOCK.cs:2896).
+      const [stock] = await rows(
+        `SELECT sum(CASE WHEN "ITM_SIGN"='+' THEN "KR_FINE" ELSE -"ITM_FINE" END)::float fine
+           FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "TAG_NO"='N'`,
+        TENANT,
+      );
+      expect(stock).toEqual({ fine: 0 });
     });
 
     it('a reopened return saved unchanged keeps every id and rewrites the same rows (DISPLAY_DATA :10419)', async () => {
