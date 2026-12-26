@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
@@ -431,7 +432,7 @@ export const bankEntryCases = [
     async (ctx) => {
       const { page } = await ctx.session();
       await openForm(page, '/txn/receipt');
-      await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+      await newRow(page);
       const fillLine = async (n, party, amount) => {
         const box = page.getByLabel(`Line ${n} party`, { exact: true });
         await box.fill(party);

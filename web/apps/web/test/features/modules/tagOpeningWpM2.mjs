@@ -1,3 +1,4 @@
+import { removeRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { addDays, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { isoOfBox } from './dateBox.mjs';
@@ -331,14 +332,14 @@ export function tagOpeningWpM2Cases(h) {
         const onDialog = (dialog) => asked.push(dialog.message());
         page.on('dialog', onDialog);
         try {
-          await page.getByRole('button', { name: 'Remove tag row 1', exact: true }).click();
+          await removeRow(page, 1);
           const refusal = `You Cant Delete This Tag Because Tag Use in Book = W2S And VchNo = 09901 Transection....`;
           await page.getByText(refusal, { exact: true }).waitFor();
           assert.equal(
             await page.getByLabel('Tag no row 1', { exact: true }).inputValue(),
             sold.tag,
           );
-          await page.getByRole('button', { name: 'Remove tag row 2', exact: true }).click();
+          await removeRow(page, 2);
           await page
             .getByText('Please Save This Voucher Then Effect....', { exact: true })
             .waitFor();

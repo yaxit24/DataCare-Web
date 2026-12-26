@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { hold } from './holdAnswers.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
@@ -383,12 +384,12 @@ export const purchaseReturnFormCases = (C, setup) => {
         await page.getByText('Record is Deleted....', { exact: true }).waitFor();
         assert.deepEqual(questions, ['This Row Record will Removed permantley ?']);
         assert.equal(await cell(page, 0, 'ItCode').inputValue(), '', 'the row is empty');
-        // The × asks the same question: No keeps the row, Yes empties it.
+        // Ctrl+D again: No keeps the row, Yes empties it.
         for (const yes of [false, true]) {
           await fillLine(page, 0, LINE_W);
           page.removeAllListeners('dialog');
           const asked = page.waitForEvent('dialog');
-          const click = box(page, 'Remove line 1').click();
+          const click = cell(page, 0, 'GrWt').press('Control+d');
           const dialog = await asked;
           assert.equal(dialog.message(), 'This Row Record will Removed permantley ?');
           await (yes ? dialog.accept() : dialog.dismiss());
@@ -503,7 +504,7 @@ export const purchaseReturnFormCases = (C, setup) => {
         await name.fill('COUNTER SELLER');
         await box(page, 'Add1').fill('LANE 1');
         await box(page, 'City').fill('TOWN');
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await cell(page, 1, 'Pcs').fill('3');
         const vchNo = await savedNo(await save(page));
         await page.getByText('Row 2 not saved', { exact: false }).waitFor();

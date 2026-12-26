@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { checkHelp, pickHelpRow } from './codeHelpShared.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
@@ -749,7 +750,7 @@ async function lifecycle(ctx, reconcile) {
       rate: '6000',
       making: '50',
     });
-    await button(page, '+ Add line').click();
+    await newRow(page);
     await salesScreen.fillLine(page, 1, {
       item: 'SLV92',
       pcs: '2',

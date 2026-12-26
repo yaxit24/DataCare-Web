@@ -6,8 +6,8 @@ import { ApiError, getDownload } from '../lib/api';
 export const PRINT_DENIED = 'You Have No Print Rights.....';
 
 /**
- * The voucher print a TR_CONTRA save starts at once (TR_CONTRA.cs:2897-2903 clears the form and calls BtnPrint_Click after
- * every save, a Contra and a Fine Jv alike): the print needs the print right and its preview is shown in the page.
+ * The print of a TR_CONTRA voucher the Print Menu asks for, a Contra and a Fine Jv alike (TR_CONTRA.cs:2995-3096; a save
+ * opens the menu too, :2897-2903): the print needs the print right and its preview is shown in the page.
  * `base` is the voucher family's route (`/contra`, `/fine-jv`): its HTML print of one voucher of the book.
  */
 export function useVoucherPrint(base: string, coBook: string) {

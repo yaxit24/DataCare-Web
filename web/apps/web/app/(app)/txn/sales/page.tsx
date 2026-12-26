@@ -1,20 +1,8 @@
 'use client';
 
-import {
-  ExtendedBodyCells,
-  ExtendedHeaderCells,
-  extendedGridColumnCount,
-  GridModeToggle,
-} from '../../../../components/ExtendedGrid';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import {
-  allExtendedLineFields,
-  blank,
-  extendedHeaderFields,
-  saleLinesToSave,
-  type Line,
-} from './saleLine';
+import { blank, extendedHeaderFields, saleLinesToSave, type Line } from './saleLine';
 import { useSaleDiscountPct } from '../../../../lib/useSaleDiscountPct';
 import { SaleTotalsTiles } from './SaleTotalsTiles';
 import { useSalePrint } from './useSalePrint';
@@ -57,13 +45,13 @@ import {
   type SaleRowSetup,
   saleRowWalk,
   saleRowsWithTag,
-  saleShownLineFields,
   saleTagOpensRow,
 } from '../../../../lib/saleLiteMrp';
+import { useNumberAfterSave } from '../../../../lib/useNumberAfterSave';
 import { isMissingVoucher, useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import {
   derivedNetWt,
-  SALE_GRID_BASE_COLUMNS,
+  SALE_GRID_COLUMNS,
   SALE_GRID_COLUMN,
   SaleItemsGrid,
 } from '../../../../components/SaleItemsGrid';
@@ -155,10 +143,6 @@ const storedOnly = (
 ): Array<[string, string, (value: string) => void, number]> =>
   shown || n(value) ? [[label, value, setter, 12]] : [];
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
-const gridCell = (row: number, column: number) => ({
-  'data-grid-row': row,
-  'data-grid-column': column,
-});
 
 /** Another tag is another piece: the old one's serial goes, and the order line it was picked from (F1). */
 const noTagLinks = (line: Line): Partial<Line> => ({
@@ -251,11 +235,6 @@ export default function SalesEntryPage() {
       .catch(() => setUserEmp(''));
   }, []);
   const lite = rowWalk.edition === 'L';
-  const extendedLineFields = saleShownLineFields(
-    allExtendedLineFields,
-    rowWalk.hidden,
-    rowWalk.edition,
-  );
   const defaultEmpCode = empAsUser
     ? (userEmp ?? '')
     : companyFlag(companySettings, 'EMP_CODE_MANDATORY', 'N')
@@ -306,20 +285,16 @@ export default function SalesEntryPage() {
   const [busy, setBusy] = useState(false);
   // B122: Print and the saved bill's print (BtnPrint_Click), useSalePrint.tsx.
   const billPrint = useSalePrint({ coBook, coYear, lcCode, loadedVchNo }, setErr);
-  const { printGate, printDoc, setPrintDoc } = billPrint;
+  const { printGate } = billPrint;
   const cashRef = useRef<HTMLInputElement>(null);
   const creditParty = useRef('WALKIN');
   const partyFieldRef = useRef<HTMLDivElement>(null);
   const voucherNoRef = useRef<HTMLInputElement>(null);
+  const backToNumber = useNumberAfterSave(voucherNoRef, busy || !!billPrint.menu);
   const customerNameRef = useRef<HTMLInputElement>(null);
-  // Desktop parity: TR_SALE's main item grid (MSG) exposes every operator-typed field as a grid
-  // COLUMN, so an operator tabs across ~30 cells per line. Full grid mode promotes the same fields
-  // from the per-row panel into real cells; compact stays the default for narrow screens.
-  const [fullGrid, setFullGrid] = useState(false);
-  const baseItemColumns = SALE_GRID_BASE_COLUMNS;
   const handleItemGridKey = useGridKeyboard({
     rowCount: lines.length,
-    columnCount: extendedGridColumnCount(fullGrid, baseItemColumns, extendedLineFields.length),
+    columnCount: SALE_GRID_COLUMNS,
     onAppendRow: () => setLines((current) => [...current, newLine()]),
     onRemoveRow: (row) => removeRow(row),
     onEscape: () => focusSaleTotals(), // SAL-655, TR_SALE.cs:16215-16225
@@ -329,6 +304,7 @@ export default function SalesEntryPage() {
   const editLine = (l: Line, k: keyof Line, v: string): Line => {
     let next = wp26.keepFine(editSaleGridRow(l, k, v, roundingPolicy), k);
     if (k === 'tagNo' && v !== l.tagNo) next = { ...next, ...noTagLinks(l) };
+    if ((k === 'tagNo' || k === 'itCode') && v !== l[k]) next = { ...next, storedRow: undefined };
     if (k === 'lbrType') next = { ...next, lbrTypeFromCompany: false }; // the operator's own column 25
     // U209: a labour-cell or weight edit, or a re-derived rate, prices LbrAmt from the rate again (TR_SALE.cs:10448,
     // :11135); a held amount from the Tot Amt / Tax% step is dropped (lib/saleLineTotals.ts).
@@ -563,7 +539,6 @@ export default function SalesEntryPage() {
     setHiddenNo('');
     setShowHidden(false);
     pan.hide();
-    setPrintDoc('');
     row.setActiveRow(0);
     walkIn.reset();
     setLoadedVchNo('');
@@ -662,7 +637,6 @@ export default function SalesEntryPage() {
       setResult(null);
       setVchTime(String(view.vchTime ?? ''));
       setHiddenNo(String(view.hiddenVoucherNo ?? ''));
-      setPrintDoc(''); // U02: opening a bill closes the saved panel over the form
       setVchDate(String(view.vchDate));
       setRefNo(String(view.billNo ?? ''));
       setAcCode(String(view.acCode ?? ''));
@@ -716,7 +690,7 @@ export default function SalesEntryPage() {
       reopened.current = true;
       pctDiscount.loaded();
       const loadedLines = ((view.lines ?? []) as Array<{ labourAmount?: number }>).map((stored) => {
-        const cells = { ...wp26.saleLineFromView(stored), savedRow: true } as Line;
+        const cells = { ...wp26.saleLineFromView(stored), savedRow: true, storedRow: true } as Line;
         const l = holdStoredLabour(cells, stored.labourAmount, calc(cells).preview);
         return settleSaleLineTotals(l, calc(l).preview);
       });
@@ -779,9 +753,8 @@ export default function SalesEntryPage() {
     ],
     voucher: loadedVersion,
     close: () => {
-      if (!result && !printDoc) return router.back();
+      if (!result) return router.back();
       setResult(null);
-      setPrintDoc('');
     },
   });
   /** SAL-553: the cursor goes to the box the refusal is about, once the form is open again. */
@@ -939,6 +912,7 @@ export default function SalesEntryPage() {
           tblCode: l.tblCode || undefined,
           huid: l.huid || undefined,
           mrp: n(l.mrp) || undefined,
+          storedRow: l.storedRow,
           metalAmount: wp26.cell(l.metalAmount),
           metal: l.metal === 'S' ? ('S' as const) : l.metal === 'G' ? ('G' as const) : undefined,
           ...saleGridRowLabour(l, companyLabourType),
@@ -955,7 +929,7 @@ export default function SalesEntryPage() {
       if (!saved) return; // No: nothing saved, back at the order amount
       await linked.saved(saved, !!linkedBody);
       // B122, TR_SALE.cs:16263-16264: after the save CLEAR_DATA, then BtnPrint_Click. The form starts the next bill
-      // (Voucher No shows the next number) and the saved bill's print shows in the page.
+      // (Voucher No shows the next number) and the Print Menu opens for the saved bill (U333).
       newSale();
       // The box holds the next number at once; the book is read again and refreshes it (lib/useSaleNextNumber).
       next.clear(saved.vchNo);
@@ -965,7 +939,8 @@ export default function SalesEntryPage() {
         window.alert(`Current Voucher No has been changd New Voucher No is '${savedNo}'`);
       if (fromReport.current) return router.back();
       setResult(saved);
-      void billPrint.printSaved(savedNo);
+      backToNumber();
+      billPrint.printSaved(savedNo);
     } catch (e) {
       const message =
         e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed';
@@ -1297,12 +1272,6 @@ export default function SalesEntryPage() {
           <div className="toolbar" style={{ marginBottom: 6 }}>
             <h2 style={{ margin: 0 }}>Items</h2>
             <span className="spacer" />
-            <GridModeToggle
-              full={fullGrid}
-              setFull={setFullGrid}
-              extendedCount={extendedLineFields.length}
-              testId="sales-grid-mode"
-            />
           </div>
           {/* U209: the desktop grid's column and Enter order (components/SaleItemsGrid). */}
           <div className="desk-items">
@@ -1312,7 +1281,6 @@ export default function SalesEntryPage() {
               setLine={(i, key, value) => setLine(i, key, value)}
               onTotalsDraft={totalsDraft}
               onCellLeave={leaveTotalsCell}
-              onRemove={removeRow}
               onTagPick={(i, r) => void scanTag(i, r)}
               onItemPick={row.itemPicked}
               onTaggedItemEnter={row.printNameEntered}
@@ -1325,24 +1293,8 @@ export default function SalesEntryPage() {
               hidden={rowWalk.hidden}
               captions={rowWalk.captions}
               companyLabourType={companyLabourType}
-              extendedHeader={<ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />}
-              extendedBody={(l, i) => (
-                <ExtendedBodyCells
-                  full={fullGrid}
-                  fields={extendedLineFields}
-                  line={l}
-                  row={i}
-                  baseColumns={baseItemColumns}
-                  setValue={(row, key, value) => setLine(row, key, value)}
-                  cellProps={gridCell}
-                  hints={{ fineWt: calc(l).fine ? calc(l).fine.toFixed(3) : '' }}
-                />
-              )}
-              columnCount={extendedGridColumnCount(
-                fullGrid,
-                baseItemColumns,
-                extendedLineFields.length,
-              )}
+              edition={rowWalk.edition}
+              setupRead={rowWalk.read === true}
               onAppendRow={() => setLines((current) => [...current, newLine()])}
               onKeyDown={handleItemGridKey}
               onKeyDownCapture={rowHelps.onKeyDownCapture}
@@ -1369,31 +1321,7 @@ export default function SalesEntryPage() {
               ))}
             </div>
           </details>
-          {!fullGrid &&
-            lines.map((line, index) => (
-              <details key={`line-extra-${index}`} style={{ marginTop: 8 }}>
-                <summary>Item row {index + 1}, more fields</summary>
-                <div className="row">
-                  {extendedLineFields.map(([key, label]) => (
-                    <div className="field" key={String(key)}>
-                      <label>{label}</label>
-                      <input
-                        value={String(line[key] ?? '')}
-                        onChange={(e) => setLine(index, key, e.target.value)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </details>
-            ))}
           <div className="toolbar" style={{ marginTop: 10 }}>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setLines((ls) => [...ls, newLine()])}
-            >
-              + Add line
-            </button>
             <span className="spacer" />
             <span className="muted" style={{ marginRight: 16 }}>
               Taxable ₹{taxable.toLocaleString('en-IN')} · Tax ₹{taxPrev.toLocaleString('en-IN')} ·{' '}
@@ -1407,82 +1335,65 @@ export default function SalesEntryPage() {
       {pan.node}
       {rowHelps.dialog}
       {billPrint.menu}
-      {/* U02 (Win(2) round 4): the saved note and the saved bill's print open over the form, as the desktop's print
-          window does after the save (BtnPrint_Click, TR_SALE.cs:16263-16264), so they never push the form below the
-          window; Close takes them away. */}
-      {(result || printDoc) && (
-        <SavedOverForm
-          testId="sales-saved"
-          onClose={() => {
-            setResult(null);
-            setPrintDoc('');
-          }}
-        >
-          {result && (
-            <div>
-              <div className="toolbar">
-                <span className="msg ok">Saved — Voucher #{result.vchNo}</span>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() =>
-                    printGate.open(
-                      `/api/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}`,
-                    )
-                  }
-                >
-                  View Invoice PDF
-                </button>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() =>
-                    openDocument(
-                      `/api/sales/quotation?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}&format=html`,
-                    )
-                  }
-                >
-                  Estimate / Quotation
-                </button>
-              </div>
-              <div className="tiles">
-                {Object.entries(result.totals).map(([k, v]) => (
-                  <div className="tile" key={k}>
-                    <div className="muted">{k}</div>
-                    <div className="big kpi">{Number(v).toLocaleString('en-IN')}</div>
-                  </div>
-                ))}
-              </div>
-              {result.billProfit && (
-                <div className="tiles">
-                  <div className="tile" data-testid="sales-bill-profit">
-                    <div className="muted">Bill profit</div>
-                    <div className="big kpi">
-                      {result.billProfit.total.toLocaleString('en-IN', {
-                        minimumFractionDigits: 2,
-                      })}
-                    </div>
-                    {/* A line whose cost basis is unknown contributes nothing, so it is called out rather than
-                    quietly counted as pure margin. */}
-                    {result.billProfit.lines.some((l) => l.basis === 'none') && (
-                      <div className="muted">
-                        {result.billProfit.lines.filter((l) => l.basis === 'none').length} line(s)
-                        have no cost basis and are excluded
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+      {/* U02 (Win(2) round 4): the saved note opens over the form, under the Print Menu, so it never pushes the form
+          below the window; Close takes it away. */}
+      {result && (
+        <SavedOverForm testId="sales-saved" onClose={() => setResult(null)}>
+          <div>
+            <div className="toolbar">
+              <span className="msg ok">Saved — Voucher #{result.vchNo}</span>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() =>
+                  printGate.open(
+                    `/api/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}`,
+                  )
+                }
+              >
+                View Invoice PDF
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() =>
+                  openDocument(
+                    `/api/sales/quotation?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}&format=html`,
+                  )
+                }
+              >
+                Estimate / Quotation
+              </button>
             </div>
-          )}
-          {printDoc && (
-            <iframe
-              title="Sales Invoice print"
-              data-testid="sales-saved-print"
-              srcDoc={printDoc}
-              style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
-            />
-          )}
+            <div className="tiles">
+              {Object.entries(result.totals).map(([k, v]) => (
+                <div className="tile" key={k}>
+                  <div className="muted">{k}</div>
+                  <div className="big kpi">{Number(v).toLocaleString('en-IN')}</div>
+                </div>
+              ))}
+            </div>
+            {result.billProfit && (
+              <div className="tiles">
+                <div className="tile" data-testid="sales-bill-profit">
+                  <div className="muted">Bill profit</div>
+                  <div className="big kpi">
+                    {result.billProfit.total.toLocaleString('en-IN', {
+                      minimumFractionDigits: 2,
+                    })}
+                  </div>
+                  {/* A line whose cost basis is unknown contributes nothing, so it is called out rather than
+                    quietly counted as pure margin. */}
+                  {result.billProfit.lines.some((l) => l.basis === 'none') && (
+                    <div className="muted">
+                      {result.billProfit.lines.filter((l) => l.basis === 'none').length} line(s)
+                      have no cost basis and are excluded
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </SavedOverForm>
       )}
       <VoucherList

@@ -388,6 +388,14 @@ export const DESKTOP_COLUMN_SETUP: ReadonlyArray<
 ];
 
 /**
+ * Rows the desktop's update adds to every company after the installer (MS_UPDATE.cs:6353, for CO_CODE '00'): Purchase has
+ * no BagTot (C10). The web's Purchase grid does not draw the column either, so a company provisioned before needs no row.
+ */
+export const UPDATE_COLUMN_SETUP: typeof DESKTOP_COLUMN_SETUP = [
+  ['PURC_AC', 'BagTot', 'N', 'BagTot', 'N'],
+];
+
+/**
  * Called by seedDesktopCompanyMasters (seedCompany's freshChart guard), in its tenant transaction. Like the desktop, the company's setup is
  * the template as a whole: nothing is inserted when the company already has any COL_MAST row (a retry, or a setup
  * the operator or a data import made), so no operator row is ever duplicated or changed. One statement, the values
@@ -398,7 +406,8 @@ export async function seedDesktopColumnSetup(
   tenantId: string,
   coCode: string,
 ): Promise<number> {
-  const column = (index: number) => DESKTOP_COLUMN_SETUP.map((row) => row[index]!);
+  const column = (index: number) =>
+    [...DESKTOP_COLUMN_SETUP, ...UPDATE_COLUMN_SETUP].map((row) => row[index]!);
   return Number(
     await tx.$executeRawUnsafe(
       `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_RPT","COL_NEW_NAME","YES_NO")

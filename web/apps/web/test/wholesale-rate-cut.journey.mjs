@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { closePrintMenu } from './features/modules/printMenu.mjs';
 import { fillVoucherNo } from './features/modules/voucherBox.mjs';
 
 /**
@@ -257,6 +258,7 @@ export async function exerciseWholesaleRateCut(page, { checkpoint, owner, tenant
   await checkpoint('wholesale-sale-before-save', page);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await statusIs('wholesale-sale', 'Saved voucher 00001');
+  await closePrintMenu(page); // the menu every save opens (TR_WH_SALE.cs:13623)
 
   const [header] = await rows(
     `SELECT "VCH_NO",left("VCH_DATE"::text,10) AS day,"AC_CODE","AC_NAME","MOBILE","FINE_RATE"::float8 AS rate,
@@ -340,12 +342,13 @@ export async function exerciseWholesaleRateCut(page, { checkpoint, owner, tenant
   await checkpoint('wholesale-sale-saved', page);
 
   // ---- edit: drop the second tag; it returns to stock --------------------------------------------
-  // Removing a filled row asks first (TR_WH_SALE.cs:10161-10275).
+  // Ctrl+D in the row asks first (TR_WH_SALE.cs:10161-10275).
   page.once('dialog', (dialog) => dialog.accept());
-  await page.getByRole('button', { name: 'Remove Issue line 2', exact: true }).click();
+  await page.getByLabel('TagNo Issue line 2', { exact: true }).press('Control+d');
   await text(page, 'wholesale-sale-tot-fine-dr', '11.931');
   await page.getByRole('button', { name: 'Update', exact: true }).click();
   await statusIs('wholesale-sale', 'Updated voucher 00001');
+  await closePrintMenu(page);
   assert.deepEqual(await stock('WSB'), [
     { sr: 1, tag: 'WTAG001', it: 'WR916', sign: '-', fine: 11.931, id: 900000001 },
     { sr: 2, tag: 'N', it: 'W999', sign: '+', fine: 20, id: 0 },
@@ -419,6 +422,7 @@ export async function exerciseWholesaleRateCut(page, { checkpoint, owner, tenant
   await text(page, 'rate-cut-diff-amount', /^490\.00\s+Pay$/);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await statusIs('rate-cut', 'Saved voucher 00001');
+  await closePrintMenu(page);
   const [cut] = await rows(
     `SELECT "DR_FINE"::float8 AS dr_fine,"CR_AMT"::float8 AS cr_amt,"FINE_RATE"::float8 AS rate,
             "PR_NET_AMT"::float8 AS net,"PR_CASH_AMT"::float8 AS cash,"PR_KASAR_AMT"::float8 AS kasar,

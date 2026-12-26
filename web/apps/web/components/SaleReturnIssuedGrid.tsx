@@ -400,7 +400,6 @@ export function SaleReturnIssuedGrid({
                   {column.title}
                 </th>
               ))}
-              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -420,17 +419,6 @@ export function SaleReturnIssuedGrid({
                     {cell(line, row, column.key)}
                   </td>
                 ))}
-                <td>
-                  <button
-                    type="button"
-                    className="danger"
-                    aria-label={`Remove given row ${row + 1}`}
-                    // The question of Ctrl+D (:7981-7988).
-                    onClick={() => window.confirm(ROW_REMOVE_QUESTION) && removeRow(row)}
-                  >
-                    ×
-                  </button>
-                </td>
               </tr>
             ))}
           </tbody>
@@ -446,7 +434,6 @@ export function SaleReturnIssuedGrid({
                   {column.key === 'designNo' ? 'Total :' : (sums[column.key] ?? '')}
                 </td>
               ))}
-              <td></td>
             </tr>
           </tfoot>
         </table>
@@ -480,15 +467,6 @@ export function SaleReturnIssuedGrid({
         )}
         testId="sale-return-row-picture"
       />
-      <div className="toolbar">
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => onChange([...lines, blankIssuedLine(companyLabourCode)])}
-        >
-          + Add item given
-        </button>
-      </div>
     </div>
   );
 }

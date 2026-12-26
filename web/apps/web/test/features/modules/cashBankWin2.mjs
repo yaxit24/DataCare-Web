@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
@@ -175,7 +176,7 @@ export const win2Cases = [
         // A grid in Cash Received (the Win(2) scenario): each row's remark is typed into its own cell.
         await openForm(page, '/txn/receipt');
         const gridFirst = await nextNumber(ctx, RECEIPT_BOOK);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         const fillLine = async (n, party, remark, amount, kasar) => {
           const box = page.getByLabel(`Line ${n} party`, { exact: true });
           await box.fill(party);

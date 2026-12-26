@@ -19,7 +19,8 @@ describe('Sales settlement rules', () => {
     expect(upiTypeKnown([upi('GPAY')], 0, ['GPAY', 'PHONEPE'])).toBe(true);
     expect(upiTypeKnown([upi('GPYA')], 0, ['GPAY'])).toBe(false);
     expect(upiTypeKnown([upi('NEW'), upi('NEW')], 1, [])).toBe(true);
-    expect(upiTypeKnown([upi('')], 0, ['GPAY'])).toBe(false);
+    // U317: a blank type is not looked up, Enter goes on (:6975-6981).
+    expect(upiTypeKnown([upi('')], 0, ['GPAY'])).toBe(true);
   });
 
   it('SAL-158: a typed number finds the order in its own book, and none when two books have it', () => {

@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import assert from 'node:assert/strict';
 import { checkHelp, pickHelpRow } from './codeHelpShared.mjs';
@@ -755,7 +756,7 @@ async function createSalesOrder(ctx, page, { lines, advance }) {
   await customer.locator('xpath=..').getByText('E2ELOC', { exact: true }).first().waitFor();
   await customer.press('Enter');
   for (const [i, line] of lines.entries()) {
-    if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+    if (i) await newRow(page);
     await fillSalesOrderLine(page, i + 1, line);
   }
   await page.getByLabel('Upi / Cash Amt', { exact: true }).fill(String(advance));

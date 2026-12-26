@@ -1,3 +1,5 @@
+import { closePrintMenu } from './printMenu.mjs';
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { readHelp } from './codeHelpShared.mjs';
@@ -97,7 +99,7 @@ export const formRowCases = [
         await page.keyboard.press('F1');
         const { heads } = await readHelp(page);
         await pickParty(page, PARTIES.local.code);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await box(page, 'Line 1 party').focus();
         await page.keyboard.press('End');
         await page.keyboard.press('ArrowRight');
@@ -151,6 +153,7 @@ export const formRowCases = [
         assert.equal(saved.status(), 201, await saved.text());
         const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
         await page.getByText(`Saved — Voucher #${Number(vchNo)}`, { exact: false }).waitFor();
+        await closePrintMenu(page);
         await reopen(page, vchNo);
         // Alt+P opens the Print Menu.
         await page.keyboard.press('Alt+p');

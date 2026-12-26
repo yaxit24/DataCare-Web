@@ -1,3 +1,5 @@
+import { closePrintMenu } from './printMenu.mjs';
+import { purchaseCell } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import * as data from './stockReportData.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
@@ -7,7 +9,7 @@ import { fillVoucherNo } from './voucherBox.mjs';
  * the report lists, the Approval Return, and the master edits made through Item Master. Each one drives the real
  * entry screen (the same screens the cases of the other modules use), never the database.
  */
-const { isApi, pad5, apLabel, pickApproval, waitBook, chromeDate, lineCell } = data;
+const { isApi, pad5, apLabel, pickApproval, waitBook, chromeDate } = data;
 
 /** Open Purchase Invoice on a saved voucher (Voucher No + Load). */
 export async function openPurchase(page, vchNo) {
@@ -28,13 +30,12 @@ export async function openPurchase(page, vchNo) {
 export async function editPurchase(page, vchNo, { date, pcs, gross, net }) {
   await openPurchase(page, vchNo);
   if (date) await chromeDate(page).fill(date);
-  // B260: column 2 of the purchase row is WthStk.
-  for (const [n, value] of [
-    [3, pcs],
-    [4, gross],
-    [6, net],
+  for (const [field, value] of [
+    ['pcs', pcs],
+    ['grossWt', gross],
+    ['netWt', net],
   ])
-    if (value !== undefined) await lineCell(page, 0, n).fill(value);
+    if (value !== undefined) await purchaseCell(page, 0, field).fill(value);
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -43,6 +44,7 @@ export async function editPurchase(page, vchNo, { date, pcs, gross, net }) {
     page.getByRole('button', { name: 'Update Purchase', exact: true }).click(),
   ]);
   assert.equal(response.status(), 200, await response.text());
+  await closePrintMenu(page);
 }
 
 /** Delete a saved sale from Sales Invoice (Voucher No + Load, then Delete). */

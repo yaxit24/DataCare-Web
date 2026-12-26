@@ -24,6 +24,21 @@ describe('Sales Invoice reopen line (TR_SALE.cs:14365-14412)', () => {
     ]);
   });
 
+  it('brings back every cell of the row, the hidden ones included (C10, TR_SALE.cs:14375-14430)', () => {
+    const stored = {
+      tblCode: '002',
+      huid: 'AB1234',
+      westPct: 2,
+      ghtWt: 0.05,
+      mrp: 1200,
+      metal: 'S',
+    };
+    expect(saleLineFromView({ ...stored, discountAmount: 15 })).toMatchObject({
+      ...{ tblCode: '002', huid: 'AB1234', westPct: '2', ghtWt: '0.05', mrp: '1200', metal: 'S' },
+      discountAmount: '15',
+    });
+  });
+
   it('a weight or touch edit drops the reopened fine; other edits keep it', () => {
     expect(keepFine({ fineWt: '9.2' }, 'netWt').fineWt).toBe('');
     expect(keepFine({ fineWt: '9.2' }, 'remark').fineWt).toBe('9.2');

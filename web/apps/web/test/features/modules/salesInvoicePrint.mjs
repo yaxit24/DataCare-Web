@@ -1,3 +1,4 @@
+import { printedFromMenu } from './printMenu.mjs';
 import assert from 'node:assert/strict';
 import { PARTIES } from '../fixtures/catalogue.mjs';
 
@@ -173,14 +174,16 @@ export function salesInvoicePrintCases(h) {
           await file.selectOption('SalesBillGst');
           await h.pickParty(page, PARTIES.local.code);
           await h.fillLine(page, 0, LINE_A);
-          const afterSave = page.waitForResponse((r) => /\/api\/sales\/\d+\/print\?/.test(r.url()));
-          const vchNo = await saveNew(page);
-          const shown = (await afterSave).headers()['x-print-template'];
-          assert.equal(shown, 'tax-invoice; file=SalesBillGst', 'the print after the save');
-          await page
-            .getByTestId('sales-saved')
-            .getByRole('button', { name: 'Close', exact: true })
-            .click();
+          const saved = await h.save(page, 'Save', { keepMenu: true });
+          assert.equal(saved.status(), 201, await saved.text());
+          const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+          const { url: shown } = await printedFromMenu(page);
+          assert.ok(
+            shown.includes(`/api/sales/${vchNo}/print?`),
+            `the print after the save: ${shown}`,
+          );
+          const after = await page.request.get(shown);
+          assert.equal(after.headers()['x-print-template'], 'tax-invoice; file=SalesBillGst');
           assert.equal(await page.getByTestId('sales-loaded').count(), 0, 'no bill is loaded');
           const request = page
             .context()

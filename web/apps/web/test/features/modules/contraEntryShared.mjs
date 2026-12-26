@@ -1,4 +1,6 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
+import { closePrintMenu } from './printMenu.mjs';
 
 export const BOOK = 'CON';
 
@@ -98,8 +100,7 @@ export async function pickAccount(page, row, code) {
 
 /** Fill grid row `row` (1-based): Dr/Cr, account and amount; adds the row when it does not exist yet. */
 export async function fillRow(page, row, { crdr, account, amount }) {
-  if (!(await page.getByLabel(`Account row ${row}`, { exact: true }).count()))
-    await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+  if (!(await page.getByLabel(`Account row ${row}`, { exact: true }).count())) await newRow(page);
   // TR_CONTRA.cs:1538, :1630: only row 1 takes a side; every later row is read-only and opposite.
   const side = page.getByLabel(`Dr/Cr row ${row}`, { exact: true });
   if (row === 1) await side.selectOption(crdr);
@@ -108,7 +109,7 @@ export async function fillRow(page, row, { crdr, account, amount }) {
   await page.getByLabel(`Amount row ${row}`, { exact: true }).fill(String(amount));
 }
 
-export async function save(page, label = 'Save') {
+export async function save(page, label = 'Save', { keepMenu = false } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -117,13 +118,14 @@ export async function save(page, label = 'Save') {
     ),
     page.getByRole('button', { name: label, exact: true }).click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
 
-export async function enter(page, rows) {
+export async function enter(page, rows, options) {
   await openContra(page);
   for (const [i, row] of rows.entries()) await fillRow(page, i + 1, row);
-  const response = await save(page);
+  const response = await save(page, 'Save', options);
   assert.equal(response.status(), 201, await response.text());
   return String((await response.json()).vchNo).padStart(5, '0');
 }

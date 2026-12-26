@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   cellCount,
   LABOUR_CODE_LOCKS,
-  moreFields,
   TAG_COLUMNS,
   visibleTagColumns,
 } from '../app/(app)/txn/tag-opening/tagOpeningColumns';
@@ -160,31 +159,18 @@ describe('Tag Opening main row: the company column setup (TR_TAG_OPBL.cs:5385-54
     expect(columns[0]?.cell).toBe(0);
   });
 
-  it("without a row, shows a column the installer's setup shows and keeps one it hides in the more fields", () => {
+  it("without a row, shows a column the installer's setup shows and leaves out one it hides", () => {
     const shown = visibleTagColumns([]);
     expect(shown.map((column) => column.desktopName)).not.toContain('Remark');
-    const fields = [
-      ['remark', 'Remark', 'Remark'],
-      ['karigarName', 'Karigar Name', 'KrCod'],
-      ['westPct', 'West Pct', 'West%'],
-      ['sfNo', 'Sf No'],
-    ] as const;
-    expect(moreFields(fields, shown, []).map(([key]) => key)).toEqual([
-      'remark',
-      'westPct',
-      'sfNo',
-    ]);
+    expect(shown.map((column) => column.desktopName)).not.toContain('West%');
+    expect(shown.map((column) => column.desktopName)).toContain('KrCod');
   });
 
   it('TOP-017: a column the company shows is in the row, one it hides is nowhere', () => {
     const settings = [setting('Remark', true, 'Note'), setting('West%', false)];
     const shown = visibleTagColumns(settings);
     expect(shown.find((column) => column.key === 'remark')?.caption).toBe('Note');
-    const fields = [
-      ['remark', 'Remark', 'Remark'],
-      ['westPct', 'West Pct', 'West%'],
-    ] as const;
-    expect(moreFields(fields, shown, settings)).toEqual([]);
+    expect(shown.some((column) => column.key === 'westPct')).toBe(false);
   });
 });
 

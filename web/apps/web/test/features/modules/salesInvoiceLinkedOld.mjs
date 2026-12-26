@@ -1,4 +1,6 @@
+import { linkedPurchaseCell } from './gridRows.mjs';
 import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
+import { withTagProduct } from './purchaseLineTag.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
@@ -121,25 +123,18 @@ export function salesInvoiceLinkedOldCases(h) {
     )[0].n;
   const dialog = (page) => page.getByRole('dialog', { name: 'Old Gold purchase' });
   const roField = (page, label) => dialog(page).getByLabel(`Old Gold ${label}`, { exact: true });
-  /** The purchase grid row (U220, B260): 0 item, 1 WthStk, 2 pcs, 3 gross, 4 oth wt, 5 net, 6 touch, 7 west %, 8 rate. */
-  // The item cell also holds the item's name, typed over as mSG_PR column 2 (TR_PURC.cs:6596-6599): input 1.
-  const purchaseCell = (page, column) =>
-    dialog(page)
-      .locator('table.grid tbody tr')
-      .first()
-      .locator('input')
-      .nth(column === 0 ? 0 : column + 1);
+  const purchaseCell = (page, field) => linkedPurchaseCell(dialog(page), field);
   async function enterOldGold(page, rate = '5000') {
-    await purchaseCell(page, 0).fill(ITEMS.gold.code);
-    await purchaseCell(page, 0).press('Escape'); // closes the item list, not the dialog
-    for (const [column, value] of [
-      [2, '1'],
-      [3, '2.1'],
-      [5, '2'],
-      [6, '90'],
-      [8, rate],
+    await purchaseCell(page, 'itCode').fill(ITEMS.gold.code);
+    await purchaseCell(page, 'itCode').press('Escape'); // closes the item list, not the dialog
+    for (const [field, value] of [
+      ['pcs', '1'],
+      ['grossWt', '2.1'],
+      ['netWt', '2'],
+      ['touch', '90'],
+      ['rate', rate],
     ])
-      await purchaseCell(page, column).fill(value);
+      await purchaseCell(page, field).fill(value);
   }
   const rowAmount = async (page) =>
     Number((await page.getByTestId('sales-old-gold-amount').innerText()).replace(/,/g, ''));
@@ -158,6 +153,61 @@ export function salesInvoiceLinkedOldCases(h) {
   };
 
   return [
+    C(
+      'linked-old.tag-in-the-purchase-window',
+      'T06',
+      'mutation',
+      'PUR-293, TR_PURC.cs:13498-13530: the Old Gold window is the Purchase form, so Esc from its item row opens the tag grid; the tag of a gold line is saved with the linked purchase and comes back on it',
+      async (ctx) =>
+        withUrdBook(ctx, () =>
+          withTagProduct(ctx, ITEMS.gold.code, async () => {
+            const page = await newSale(ctx, undefined, PARTIES.local.code);
+            await page.setViewportSize({ width: 1366, height: 768 });
+            await openOldGold(page);
+            await enterOldGold(page);
+            await purchaseCell(page, 'rate').press('Escape');
+            const tag = (label) => dialog(page).getByLabel(`Tag ${label} row 1`, { exact: true });
+            await tag('ItCode').fill(ITEMS.gold.code);
+            await tag('ItCode').press('Escape'); // closes the item list
+            await tag('TagNo').focus();
+            for (let i = 0; i < 100 && (await tag('TagNo').inputValue()) === ''; i++)
+              await page.waitForTimeout(100);
+            const tagNo = await tag('TagNo').inputValue();
+            assert.notEqual(tagNo, '', 'NewTagNo numbers the tag');
+            await tag('GrWt').fill('2.1');
+            await tag('NetWt').fill('2');
+            await ctx.shot(page, 'linked-old-tag');
+            await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+            const saved = await h.save(page);
+            assert.equal(saved.status(), 201, await saved.text());
+            await answerOldPurchasePrint(page);
+            const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+            const [purchase] = await linkedPurchases(ctx, vchNo);
+            const tags = await ctx.rows(
+              `SELECT btrim("TAG_NO"::text) tag,"ITM_GWT"::float gross,"ITM_NWT"::float net FROM "BAR_DETL"
+                WHERE tenant_id=$1 AND "CO_BOOK"='${URD}' AND "VCH_NO"=$2`,
+              purchase.VCH_NO,
+            );
+            assert.deepEqual(tags, [{ tag: tagNo, gross: 2.1, net: 2 }]);
+            await h.loadVoucher(page, vchNo);
+            await openOldGold(page);
+            await purchaseCell(page, 'rate').press('Escape');
+            await dialog(page).locator('[aria-label^="Tag ItCode row"]:focus').waitFor();
+            assert.equal(await tag('TagNo').inputValue(), tagNo);
+            // The sale goes again, with its purchase and tag: the modules that follow count on the opening stock.
+            await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+            await page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click();
+            await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });
+            return {
+              observation: `tag ${tagNo} of purchase ${URD}/${purchase.VCH_NO}, read back in the window`,
+              expected: { gross: 2.1, net: 2 },
+              database: { tags },
+              downstream: { sale: vchNo },
+            };
+          }),
+        ),
+    ),
+
     C(
       'linked-old.non-t-book-keeps-exchange-grid',
       'T01',
@@ -220,7 +270,10 @@ export function salesInvoiceLinkedOldCases(h) {
           // Escape closes without changes.
           await openOldGold(page);
           await enterOldGold(page);
-          await page.keyboard.press('Escape'); // leaves the grid for Done
+          // Escape goes on to the tag grid, and from there to Done (TR_PURC.cs:13498-13530).
+          await page.keyboard.press('Escape');
+          await dialog(page).locator('[aria-label="Tag ItCode row 1"]:focus').waitFor();
+          await page.keyboard.press('Escape');
           assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Done');
           await page.keyboard.press('Escape'); // closes without changes
           await dialog(page).waitFor({ state: 'detached' });
@@ -325,18 +378,18 @@ export function salesInvoiceLinkedOldCases(h) {
           assert.equal(await rowAmount(page), 9000);
           assert.match(await rowWeight(page), new RegExp(`${URD}/${purchaseNo}`));
           await openOldGold(page);
-          assert.equal(await purchaseCell(page, 5).inputValue(), '2');
+          assert.equal(await purchaseCell(page, 'netWt').inputValue(), '2');
           // Ctrl+D asks (TR_PURC.cs:6398-6408); No keeps the row.
           page.removeAllListeners('dialog');
           const asked = page.waitForEvent('dialog');
-          const pressed = purchaseCell(page, 5).press('Control+d');
+          const pressed = purchaseCell(page, 'netWt').press('Control+d');
           const question = await asked;
           assert.equal(question.message(), 'This Row Record will Removed permantley ?');
           await question.dismiss();
           await pressed;
           page.on('dialog', (d) => void d.accept());
-          assert.equal(await purchaseCell(page, 5).inputValue(), '2', 'the row is kept');
-          await purchaseCell(page, 8).fill('5500');
+          assert.equal(await purchaseCell(page, 'netWt').inputValue(), '2', 'the row is kept');
+          await purchaseCell(page, 'rate').fill('5500');
           await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
           assert.equal(await rowAmount(page), 9900);
           const edited = await h.save(page, 'Save');
@@ -498,7 +551,9 @@ export function salesInvoiceLinkedOldCases(h) {
             .getByRole('button', { name: 'Done', exact: true })
             .isDisabled();
           assert.equal(doneWithoutSettings, true);
-          await page.keyboard.press('Escape');
+          await page.keyboard.press('Escape'); // the tag grid
+          await dialog(page).locator('[aria-label="Tag ItCode row 1"]:focus').waitFor();
+          await page.keyboard.press('Escape'); // Cancel, since Done is disabled
           await page.keyboard.press('Escape');
           await dialog(page).waitFor({ state: 'detached' });
           // With the Settings view (synthetic USER_SET row for this case) Done works; the save needs Purchase.

@@ -6,7 +6,7 @@
  * COL_NAME the column's caption, YES_NO 'N') and renames one through COL_NEW_NAME. The cursor visits the columns left to
  * right and skips a hidden one (MSG_EnterCell, :5567-5590). The web shows every desktop column the company shows
  * (TOP-014, 016, 017). A column the installer's setup hides (`setupOnly`) shows only when the company has a row for it that
- * says so; without a row it is in the "more fields" panel and the Full grid. Image (col 51) is the tag image panel.
+ * says so; without a row it stays hidden, and its value goes back as it was. Image (col 51) is the tag image panel.
  */
 /** The line field a main-row cell edits (a key of the page's line); `fine` is worked out from the row and has no input. */
 export type TagColumnKey =
@@ -186,21 +186,3 @@ export const LABOUR_CODE_LOCKS: ReadonlySet<TagColumnKey> = new Set([
   'lbrAmt',
   'mrp',
 ]);
-
-/**
- * The fields the main row does not show, for the "more fields" panel and the Full grid: a field whose desktop column the
- * company hides (YES_NO 'N') is nowhere, as on the desktop; one without a column, or without a row for it, is here.
- */
-export function moreFields<K extends string>(
-  fields: ReadonlyArray<readonly [K, string, string?]>,
-  shown: readonly TagColumnView[],
-  settings: readonly ColumnSetting[],
-): Array<readonly [K, string, string]> {
-  const inRow = new Set<string>(shown.map((column) => column.key));
-  const byName = new Map(settings.map((setting) => [setting.name, setting] as const));
-  return fields
-    .filter(
-      ([key, label, column]) => !inRow.has(key) && byName.get(column ?? label)?.visible !== false,
-    )
-    .map(([key, label, column]) => [key, byName.get(column ?? label)?.newName || label, label]);
-}

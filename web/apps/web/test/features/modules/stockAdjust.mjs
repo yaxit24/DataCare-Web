@@ -428,6 +428,9 @@ export const stockAdjust = {
           assert.ok(!headers.includes(h), `grid hides ${h}`);
         assert.equal(headers.indexOf('Sign'), headers.indexOf('Size') + 1, 'Sign follows Size');
         assert.equal(await page.getByTestId('stock-adjust-save').isDisabled(), true);
+        // C10: the desktop's stone grid has no buttons; Enter adds a row and Ctrl+D removes one (TR_TAG_CAN.cs:2014).
+        await page.locator('.desk-subgrid').first().waitFor();
+        assert.equal(await page.locator('.desk-subgrid button').count(), 0);
         await ctx.shot(page, 'entry');
         return {
           observation: `book ${books}; columns ${headers.join(' ')}`,

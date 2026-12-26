@@ -88,7 +88,7 @@ export function SalesOrderOldMetalGrid({
     const rate = await orderDayRate(row.itCode, vchDate);
     set(row.key, { rate: rate ?? '', source: 'rate' });
   };
-  /** Ctrl+D or the row's button (:4090-4104). */
+  /** Ctrl+D (:4090-4104). */
   const remove = (key: string) => {
     if (!window.confirm('This Row Record will Removed permantley ?')) return;
     onChange((current) => current.filter((row) => row.key !== key));
@@ -132,7 +132,6 @@ export function SalesOrderOldMetalGrid({
               <th>RTyp</th>
               <th className="num">Rate</th>
               <th className="num">NetAmt</th>
-              <th />
             </tr>
           </thead>
           <tbody>
@@ -261,30 +260,21 @@ export function SalesOrderOldMetalGrid({
                       />
                     )}
                   </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="danger"
-                      aria-label={`Remove old metal line ${index + 1}`}
-                      disabled={disabled}
-                      onClick={() => remove(row.key)}
-                    >
-                      ×
-                    </button>
-                  </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       )}
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => onChange((current) => [...current, blankOldMetalRow()])}
-      >
-        + Add old metal row
-      </button>
+      {rows.length === 0 && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange((current) => [...current, blankOldMetalRow()])}
+        >
+          + Add old metal row
+        </button>
+      )}
     </fieldset>
   );
 }

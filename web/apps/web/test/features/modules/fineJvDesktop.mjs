@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { readHelp } from './codeHelpShared.mjs';
@@ -403,7 +404,7 @@ export const desktopCases = [
       const before = await count();
       await openFineJv(page);
       await fillGrid(page, twoRows({ fine: '3' }));
-      await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+      await newRow(page);
       await label(page, 'Fine row 3').fill('1');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       const text = 'You Cant Save This Voucher Becouse Cr Value and Dr Value is not same....';

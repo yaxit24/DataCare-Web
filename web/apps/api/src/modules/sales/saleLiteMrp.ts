@@ -135,7 +135,8 @@ export function mrpPricedLine(
 /**
  * Every line of a Sales save, walked as above against the company's Sales column setup: the other hidden cells first
  * (cols 7-20 come before Mrp, col 30), then the MRP. `edition` is the deployment's (APP_EDITION). Under SL_ROW_CHANGE 'Y'
- * only the lines without a tag are walked (B265).
+ * only the lines without a tag are walked (B265). A row of the reopened bill (`storedRow`) is not walked either: its cells are
+ * the stored ones (TR_SALE.cs:14375-14430), so a hidden column keeps its value through an edit (C10).
  */
 export async function walkLiteMrpLinesTx(
   tx: any,
@@ -147,8 +148,8 @@ export async function walkLiteMrpLinesTx(
   const hidden = await readSalesHiddenColumnsTx(tx, scope.tenantId, scope.coCode);
   const rowChange = await readRowChangeTx(tx, scope);
   return lines.map((line) =>
-    rowChange && line.tagNo && line.tagNo.trim().toUpperCase() !== 'N'
-      ? mrpPricedLine(line, hidden, true)
+    line.storedRow || (rowChange && line.tagNo && line.tagNo.trim().toUpperCase() !== 'N')
+      ? mrpPricedLine(line, hidden, rowChange)
       : mrpPricedLine(
           walkLiteMrpLine(walkLiteHiddenLine(line, hidden, edition), hidden),
           hidden,
