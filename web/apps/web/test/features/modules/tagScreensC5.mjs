@@ -391,3 +391,118 @@ export const tagStockC5Cases = ({ C }) => [
     },
   ),
 ];
+
+export const approvalIssueC5Cases = ({
+  C,
+  openApproval,
+  fillIssue,
+  saveApproval,
+  seedApprovalTag,
+}) => [
+  C(
+    'c5.unknown-employee-is-saved',
+    'T07',
+    'mutation',
+    'AIS-059 (TR_APR_ISU.cs:6131): an employee code that EMP_MAST does not have is saved as typed; AIS-017 (:3068-3228): Ght% can be typed',
+    async (ctx) => {
+      const source = await seedApprovalTag(ctx, 'AEC');
+      const { page } = await openApproval(ctx);
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await fillIssue(page, source.tag, 'unknown employee');
+      await label(page, 'Employee Code').fill('ZZ9');
+      await label(page, 'Ght% line 1').fill('1.5');
+      const response = await saveApproval(page);
+      const body = await response.json();
+      assert.equal(response.status(), 201, JSON.stringify(body));
+      const saved = await ctx.rows(
+        `SELECT btrim(h."EMP_CODE") emp,d."TAG_NO" tag,d."ITM_NWT"::float8 net FROM "APR_DATA" h
+           JOIN "APR_DETL" d ON d.tenant_id=h.tenant_id AND d."CO_BOOK"=h."CO_BOOK" AND d."VCH_NO"=h."VCH_NO"
+          WHERE h.tenant_id=$1 AND h."CO_BOOK"='TUR' AND h."VCH_NO"=$2`,
+        String(body.voucherNo).padStart(5, '0'),
+      );
+      assert.deepEqual(saved, [{ emp: 'ZZ9', tag: source.tag, net: 10 }]);
+      return {
+        observation: `issue ${body.voucherNo} carries employee ZZ9`,
+        expected: 'the code as typed',
+        database: { saved },
+        downstream: { voucherNo: body.voucherNo },
+      };
+    },
+  ),
+];
+
+export const stockAdjustC5Cases = ({ C, open, pickTag, seedTag, save, balance }) => [
+  C(
+    'c5.unknown-employee-is-saved',
+    'T07',
+    'mutation',
+    'STA-038 (TR_TAG_CAN.cs:5080): an employee code that EMP_MAST does not have is saved as typed; :3061-3069: Ght% can be typed',
+    async (ctx) => {
+      const source = await seedTag(ctx);
+      const { page } = await open(ctx);
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await pickTag(page, 1, source.tag);
+      await label(page, 'Ght% line 1').fill('2.5');
+      await label(page, 'Employee').fill('ZZ9');
+      const response = await save(page);
+      const body = await response.json();
+      assert.equal(response.status(), 201, JSON.stringify(body));
+      const saved = await ctx.rows(
+        `SELECT btrim("EMP_CODE") emp FROM "BAR_CAN_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SAJ' AND "VCH_NO"=$2`,
+        String(body.voucherNo).padStart(5, '0'),
+      );
+      assert.deepEqual(saved, [{ emp: 'ZZ9' }]);
+      return {
+        observation: `voucher ${body.voucherNo} carries employee ZZ9`,
+        expected: 'the code as typed',
+        database: { saved },
+        downstream: { balance: await balance(ctx, source.tag) },
+      };
+    },
+  ),
+];
+
+export const partyC5Cases = ({ C, withCase, seedParty, openScreen, openParty }) => [
+  C(
+    'c5.large-photo',
+    'T07',
+    'mutation',
+    'G301 (TR_TAG_OPBL.cs:11851-11885, the photograph is made smaller before it is stored): a photo over 4 MB is taken on Party too',
+    async (ctx) =>
+      withCase(ctx, async () => {
+        await seedParty(ctx, '199901', 'E2EP LARGE PHOTO');
+        const { page } = await small(ctx);
+        await openScreen(page);
+        await openParty(page, '199901');
+        const file = await photo(page, 3200, 2400, 0.95);
+        assert.ok(file.length > 4 * 1024 * 1024, `the chosen file has ${file.length} bytes`);
+        const [answer] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              r.request().method() === 'POST' &&
+              new URL(r.url()).pathname.endsWith('/199901/photo'),
+          ),
+          page
+            .locator('input[type="file"]')
+            .first()
+            .setInputFiles({ name: 'party.jpg', mimeType: 'image/jpeg', buffer: file }),
+        ]);
+        assert.ok(answer.ok(), await answer.text());
+        await page.getByRole('img', { name: 'Party photo', exact: true }).waitFor();
+        const sent = Math.floor(
+          (answer.request().postDataJSON().dataUrl.split(',')[1].length * 3) / 4,
+        );
+        assert.ok(sent > 0 && sent <= 4 * 1024 * 1024, `sent ${sent} bytes`);
+        const stored = await ctx.rows(
+          `SELECT count(*)::int n FROM "AC_IMAGE" WHERE tenant_id=$1 AND "AC_CODE"='199901'`,
+        );
+        assert.deepEqual(stored, [{ n: 1 }]);
+        return {
+          observation: `${file.length} bytes became ${sent}`,
+          expected: 'saved, at most 4 MB',
+          database: { stored },
+          downstream: { sent },
+        };
+      }),
+  ),
+];

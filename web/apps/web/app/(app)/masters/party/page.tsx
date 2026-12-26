@@ -882,14 +882,14 @@ export default function PartyMasterPage() {
     if (!chosen) return;
     if (!/^image\/(jpeg|jpg|png)$/.test(chosen.type))
       return setMsg({ kind: 'err', text: 'Please pick a JPEG image.' });
-    const file = await shrinkPhoto(chosen);
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result ?? ''));
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(file);
-    });
     try {
+      const file = await shrinkPhoto(chosen);
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
       await post(`/masters/party-master/${encodeURIComponent(code.trim())}/photo`, { dataUrl });
       setPhoto(dataUrl);
     } catch (error) {

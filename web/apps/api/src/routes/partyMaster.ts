@@ -167,7 +167,8 @@ export function registerPartyMasterRoutes(
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () => getPartyPhoto(prisma, scope(req), codeOf(req)));
   });
-  app.post('/masters/party-master/:code/photo', auth as any, async (req, reply) => {
+  const photo = { ...(auth as any), bodyLimit: 6 * 1024 * 1024 };
+  app.post('/masters/party-master/:code/photo', photo, async (req, reply) => {
     if (!guard(req, reply, 'create')) return;
     return run(reply, 200, () =>
       setPartyPhoto(prisma, scope(req), codeOf(req), String(body(req).dataUrl ?? '')),

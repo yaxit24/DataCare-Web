@@ -693,12 +693,12 @@ type Cookie = string;
         }),
       );
       expect(returned.statusCode, returned.body).toBe(201);
-      const [row] = await query(
+      const [row] = await query<Array<{ net: number }>>(
         `SELECT "NET_AMT"::float8 net FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='TRR' AND "VCH_NO"=$2`,
         tenantId,
         returned.json().voucherNo,
       );
-      return row.net;
+      return row!.net;
     };
     expect(await net({ mrp: 250, netAsImported: true })).toBe(250);
   });
