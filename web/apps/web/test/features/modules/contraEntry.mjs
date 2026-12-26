@@ -472,8 +472,11 @@ export const contraEntry = {
           .inputValue();
         assert.equal(await page.getByLabel(/^Dr\/Cr row /).count(), 1);
         const sides = [await page.getByLabel('Dr/Cr row 1', { exact: true }).inputValue()];
+        // A row whose amount is zero keeps the cursor (TR_CONTRA.cs:2033-2043), so each has one before Enter.
+        await page.getByLabel('Amount row 1', { exact: true }).fill('100');
         await newRow(page);
         sides.push(await page.getByLabel('Dr/Cr row 2', { exact: true }).inputValue());
+        await page.getByLabel('Amount row 2', { exact: true }).fill('60');
         await newRow(page);
         sides.push(await page.getByLabel('Dr/Cr row 3', { exact: true }).inputValue());
         assert.equal(book, BOOK);
@@ -489,8 +492,14 @@ export const contraEntry = {
           /^[A-Z][a-z]+day$/,
         );
         assert.equal(await page.getByLabel('Employee', { exact: true }).count(), 1);
-        assert.equal((await page.locator('[aria-label="Total CrAmt"]').innerText()).trim(), '0.00');
-        assert.equal((await page.locator('[aria-label="Total DrAmt"]').innerText()).trim(), '0.00');
+        assert.equal(
+          (await page.locator('[aria-label="Total CrAmt"]').innerText()).trim(),
+          '60.00',
+        );
+        assert.equal(
+          (await page.locator('[aria-label="Total DrAmt"]').innerText()).trim(),
+          '100.00',
+        );
         return {
           observation: `book ${book}, rows ${sides.join('/')}`,
           expected: 'CON, DR/CR, and a new row opposite row 1',
@@ -973,7 +982,11 @@ export const contraEntry = {
       async (ctx) => {
         const { page } = await ctx.session();
         await openContra(page);
-        for (let i = 0; i < 2; i++) await newRow(page);
+        // A zero amount keeps the cursor in its cell (TR_CONTRA.cs:2033-2043).
+        for (const n of [1, 2]) {
+          await page.getByLabel(`Amount row ${n}`, { exact: true }).fill('10');
+          await newRow(page);
+        }
         for (const row of [2, 3])
           assert.equal(
             await page.getByLabel(`Dr/Cr row ${row}`, { exact: true }).isEditable(),

@@ -510,7 +510,8 @@ export function purchaseProofCases(C, s) {
           );
         await openPurchase(page);
         // A company without a setup shows every column (TR_PURC.cs:6266-6290).
-        await page.getByRole('columnheader', { name: 'Counter', exact: true }).waitFor();
+        const lines = page.getByTestId('purchase-line-grid');
+        await lines.getByRole('columnheader', { name: 'Counter', exact: true }).waitFor();
         const before = await heads();
         assert(before.includes('Oth Wt') && before.includes('Rate'), before.join());
         const mine = `tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='PURC_AC'`;
@@ -530,7 +531,7 @@ export function purchaseProofCases(C, s) {
               shown,
             );
           await openPurchase(page);
-          await page.getByRole('columnheader', { name: 'Bhav', exact: true }).waitFor();
+          await lines.getByRole('columnheader', { name: 'Bhav', exact: true }).waitFor();
           after = await heads();
           await ctx.shot(page, 'column-setup');
         } finally {
@@ -551,69 +552,71 @@ export function purchaseProofCases(C, s) {
       'T04',
       'mutation',
       'PUR-077, PUR-079, PUR-081: TR_PURC.cs:6870-6884 LotNo and ItmLot are read-only in Edit mode; :6722-6746 Enter in the last cell goes to ItCode of the next row, a new one after the last; :6711-6715 RTyp takes N or F',
-      async (ctx) => {
-        const page = await desk(ctx);
-        for (const label of ['Lot No row 1', 'Item Lot row 1'])
-          await waitReadOnly(page, box(page, label), false, `${label} of a new bill`);
-        await pickSupplier(page, PARTIES.local.code);
-        await fillLine(page, 0, LINE_G);
-        const rows = page.getByTestId('purchase-line-grid').locator('tbody tr');
-        /** The row and column the cursor is in. */
-        const place = () =>
-          page.evaluate(() => {
-            const td = document.activeElement?.closest('[data-testid="purchase-line-grid"] td');
-            const tr = td?.parentElement;
-            return tr ? [Array.from(tr.parentElement.children).indexOf(tr), td.cellIndex] : null;
-          });
-        const enterLast = async (row) => {
-          await rows
-            .nth(row - 1)
-            .locator('[data-enter-stop]')
-            .last()
-            .focus();
-          await page.keyboard.press('Enter');
-        };
-        assert.equal(await rows.count(), 1);
-        await enterLast(1);
-        await rows.nth(1).waitFor();
-        for (let i = 0; i < 50 && (await place())?.[0] !== 1; i++) await page.waitForTimeout(100);
-        assert.deepEqual(await place(), [1, 0], 'ItCode of the added row');
-        await enterLast(1);
-        assert.deepEqual(await place(), [1, 0], 'ItCode of the row that was there');
-        assert.equal(await rows.count(), 2, 'no third row');
-        const vchNo = await savedNo(await save(page));
-        await loadVoucher(page, vchNo);
-        for (const label of ['Lot No row 1', 'Item Lot row 1'])
-          await waitReadOnly(page, box(page, label), true, `${label} of a saved bill`);
+      async (ctx) =>
+        // LotNo and ItmLot stand in the grid with these settings alone (TR_PURC.cs:6078-6103).
+        having(ctx, 'CO_SET_NEW', '', { PURC_LOT: 'Y', ITM_WITH_LOT_STK: 'Y' }, async () => {
+          const page = await desk(ctx);
+          for (const label of ['Lot No row 1', 'Item Lot row 1'])
+            await waitReadOnly(page, box(page, label), false, `${label} of a new bill`);
+          await pickSupplier(page, PARTIES.local.code);
+          await fillLine(page, 0, LINE_G);
+          const rows = page.getByTestId('purchase-line-grid').locator('tbody tr');
+          /** The row and column the cursor is in. */
+          const place = () =>
+            page.evaluate(() => {
+              const td = document.activeElement?.closest('[data-testid="purchase-line-grid"] td');
+              const tr = td?.parentElement;
+              return tr ? [Array.from(tr.parentElement.children).indexOf(tr), td.cellIndex] : null;
+            });
+          const enterLast = async (row) => {
+            await rows
+              .nth(row - 1)
+              .locator('[data-enter-stop]')
+              .last()
+              .focus();
+            await page.keyboard.press('Enter');
+          };
+          assert.equal(await rows.count(), 1);
+          await enterLast(1);
+          await rows.nth(1).waitFor();
+          for (let i = 0; i < 50 && (await place())?.[0] !== 1; i++) await page.waitForTimeout(100);
+          assert.deepEqual(await place(), [1, 0], 'ItCode of the added row');
+          await enterLast(1);
+          assert.deepEqual(await place(), [1, 0], 'ItCode of the row that was there');
+          assert.equal(await rows.count(), 2, 'no third row');
+          const vchNo = await savedNo(await save(page));
+          await loadVoucher(page, vchNo);
+          for (const label of ['Lot No row 1', 'Item Lot row 1'])
+            await waitReadOnly(page, box(page, label), true, `${label} of a saved bill`);
 
-        const MESSAGE = 'Please Slelect Rate type = N - Net Wise Or F - Fine Wise';
-        await having(ctx, 'BOOK_DATA', book('037'), { CUR_USE: 'Y' }, async () => {
-          await page.goto('/txn/purchase');
-          await chooseBook(page, '037');
-          const type = box(page, 'RTyp row 1');
-          await waitValue(page, type, 'F', 'RTyp of a new row');
-          await type.fill('x');
-          await type.press('Enter');
-          await page.getByText(MESSAGE, { exact: true }).waitFor();
-          await focused(page, 'RTyp row 1');
-          await ctx.shot(page, 'rate-type-message');
-          await type.fill('n');
-          await type.press('Enter');
-          await focused(page, 'Metal Amt row 1');
-          assert.equal(await page.getByText(MESSAGE, { exact: true }).count(), 0);
-        });
-        const [{ n }] = await ctx.rows(
-          `SELECT count(*)::int n FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
-          vchNo,
-        );
-        assert.equal(n, 1, 'the empty added row is not saved');
-        return {
-          observation: `voucher ${vchNo}: lots locked on reopening; Enter added row 2; RTyp X held with the message`,
-          expected: { rows: 1, message: MESSAGE },
-          database: { rows: n },
-          downstream: { lotsLocked: true },
-        };
-      },
+          const MESSAGE = 'Please Slelect Rate type = N - Net Wise Or F - Fine Wise';
+          await having(ctx, 'BOOK_DATA', book('037'), { CUR_USE: 'Y' }, async () => {
+            await page.goto('/txn/purchase');
+            await chooseBook(page, '037');
+            const type = box(page, 'RTyp row 1');
+            await waitValue(page, type, 'F', 'RTyp of a new row');
+            await type.fill('x');
+            await type.press('Enter');
+            await page.getByText(MESSAGE, { exact: true }).waitFor();
+            await focused(page, 'RTyp row 1');
+            await ctx.shot(page, 'rate-type-message');
+            await type.fill('n');
+            await type.press('Enter');
+            await focused(page, 'Metal Amt row 1');
+            assert.equal(await page.getByText(MESSAGE, { exact: true }).count(), 0);
+          });
+          const [{ n }] = await ctx.rows(
+            `SELECT count(*)::int n FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.equal(n, 1, 'the empty added row is not saved');
+          return {
+            observation: `voucher ${vchNo}: lots locked on reopening; Enter added row 2; RTyp X held with the message`,
+            expected: { rows: 1, message: MESSAGE },
+            database: { rows: n },
+            downstream: { lotsLocked: true },
+          };
+        }),
     ),
     C(
       'proof.stone-item-help-and-rate',

@@ -34,7 +34,7 @@ export interface LineFields {
   ghtWt: string;
   touch: string;
   westPct: string;
-  /** LesTch and LesWt (13, 14), behind "All columns". */
+  /** LesTch and LesWt (13, 14), without a width: kept and sent. */
   lessTouch: string;
   lossWt: string;
   fineWt: string;

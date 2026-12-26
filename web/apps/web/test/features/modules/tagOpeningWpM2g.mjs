@@ -302,7 +302,6 @@ export function tagOpeningWpM2gCases(h) {
           'MRP',
           'Image',
           'KrCod',
-          '',
         ]);
         // With every column showing, the widest the row gets, the grid sits inside the work area without scrolling sideways.
         const room = await page
@@ -363,7 +362,6 @@ export function tagOpeningWpM2gCases(h) {
             'Sale Mrp',
             'Image',
             'KrCod',
-            '',
           ]);
           for (const hidden of ['touch', 'lbrPct'])
             assert.equal(await grid(page, hidden, 1).count(), 0, `${hidden} is hidden`);

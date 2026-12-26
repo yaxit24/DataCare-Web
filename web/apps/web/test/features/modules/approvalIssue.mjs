@@ -462,12 +462,6 @@ export const approvalIssue = {
         assert.equal(await label(page, 'ItCode row 1').inputValue(), 'DIAE1');
         assert.equal(await label(page, 'DmCode row 1').inputValue(), 'RD');
         assert.equal(Number(await label(page, 'Weight row 1').inputValue()), 0.25);
-        assert.equal(await label(page, 'LotNo row 1').inputValue(), 'LOT-E2E');
-        assert.equal(await label(page, 'HmId2 row 1').inputValue(), 'HUID2');
-        assert.equal(
-          await page.locator('table.grid').first().getByLabel('ItType row 1').inputValue(),
-          'G',
-        );
         const response = await saveApproval(page);
         assert.equal(response.status(), 201, await response.text());
         const result = await response.json();
@@ -477,6 +471,13 @@ export const approvalIssue = {
             WHERE tenant_id=$1 AND "CO_BOOK"='TUR' AND "VCH_NO"=$2`,
           result.voucherNo,
         );
+        // The tag's fields without a column on the form are saved with the row (:6158-6240).
+        const [kept] = await ctx.rows(
+          `SELECT btrim("LOT_NO") lot,btrim("ITM_COLOR") color,btrim("HM_ID2") huid2,btrim("IT_TYPE") type FROM "APR_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='TUR' AND "VCH_NO"=$2`,
+          result.voucherNo,
+        );
+        assert.deepEqual(kept, { lot: 'LOT-E2E', color: 'ROSE', huid2: 'HUID2', type: 'G' });
         assert.deepEqual(stones, [
           {
             item: 'DIAE1',
@@ -717,7 +718,6 @@ export const approvalIssue = {
         const appended = await seedApprovalTag(ctx, 'AIGC');
         const { page } = await openApproval(ctx);
         await fillIssue(page, first.tag, 'stable ids');
-        await newRow(page);
         const second = label(page, 'TagNo line 2');
         await second.fill(retained.tag);
         await second
@@ -1228,7 +1228,6 @@ export const approvalIssue = {
         const tag = await seedApprovalTag(ctx, 'AID');
         const { page } = await openApproval(ctx);
         await fillIssue(page, tag.tag);
-        await newRow(page);
         const second = label(page, 'TagNo line 2');
         await second.focus();
         await second.press('Enter');
@@ -1616,7 +1615,7 @@ export const approvalIssue = {
         await preview.waitFor();
         assert.equal(await preview.getAttribute('alt'), `Tag ${plain.tag}`);
         assert.ok(await preview.evaluate((img) => img.complete && img.naturalWidth === 1));
-        await newRow(page);
+        // The scanned tag has opened line 2 (TR_APR_ISU.cs:5208-5223).
         const second = label(page, 'TagNo line 2');
         await second.fill(designed.tag);
         await second

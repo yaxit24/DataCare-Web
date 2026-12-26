@@ -22,6 +22,8 @@ export function WholesalePrintBar({
   endpoint = '/wholesale-sales',
   coBook,
   vchNo,
+  savedNo = '',
+  onSavedDone,
   canPrint,
   busy = false,
   pictures = null,
@@ -32,7 +34,11 @@ export function WholesalePrintBar({
   /** Wh Sales or, on a RATE CUT book, Rate Cut (the same TR_WH_SALE print, WP-W1). */
   endpoint?: '/wholesale-sales' | '/rate-cut';
   coBook: string;
+  /** The voucher that is open; without one the bar shows no controls. */
   vchNo: string;
+  /** The voucher a save just wrote: the menu is open for it (:13439; U350). */
+  savedNo?: string;
+  onSavedDone?: () => void;
   canPrint: boolean;
   /** True while the form is saving or deleting. */
   busy?: boolean;
@@ -60,55 +66,63 @@ export function WholesalePrintBar({
   }, [scope, coBook, endpoint]);
   const open = (copies: string) =>
     openDocument(
-      `/api${endpoint}/${encodeURIComponent(vchNo)}/print?${scope}&file=${encodeURIComponent(file)}&copies=${copies}&format=html${pictures?.on ? '&pictures=1' : ''}`,
+      `/api${endpoint}/${encodeURIComponent(savedNo || vchNo)}/print?${scope}&file=${encodeURIComponent(file)}&copies=${copies}&format=html${pictures?.on ? '&pictures=1' : ''}`,
     );
   return (
     <>
-      <select
-        aria-label="Print file"
-        title="Print file"
-        value={file}
-        onChange={(e) => setFile(e.target.value)}
-      >
-        {files.map((f) => (
-          <option key={f || 'blank'} value={f}>
-            {f}
-          </option>
-        ))}
-      </select>
-      <button
-        type="button"
-        className="ghost"
-        disabled={busy}
-        onClick={() =>
-          post<{ message: string }>(`${endpoint}/print-files/default?${scope}`, { file })
-            .then((r) => onMessage(r.message))
-            .catch((e) =>
-              onMessage(e instanceof ApiError ? (e.body?.message ?? e.message) : 'failed', true),
-            )
-        }
-      >
-        Set
-      </button>
-      <button
-        type="button"
-        className="ghost"
-        disabled={!vchNo || busy}
-        onClick={() => (canPrint ? setMenu(true) : onMessage(NO_PRINT_RIGHTS, true))}
-      >
-        Print
-      </button>
-      {file && noWebLayout.includes(file) && (
-        <span role="status" data-testid="wh-print-layout-note" style={{ fontSize: 12 }}>
-          No web layout for {file}: the WhSalesBill layout prints.
-        </span>
-      )}
-      {menu && (
+      {vchNo ? (
+        <>
+          <select
+            aria-label="Print file"
+            title="Print file"
+            value={file}
+            onChange={(e) => setFile(e.target.value)}
+          >
+            {files.map((f) => (
+              <option key={f || 'blank'} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={() =>
+              post<{ message: string }>(`${endpoint}/print-files/default?${scope}`, { file })
+                .then((r) => onMessage(r.message))
+                .catch((e) =>
+                  onMessage(
+                    e instanceof ApiError ? (e.body?.message ?? e.message) : 'failed',
+                    true,
+                  ),
+                )
+            }
+          >
+            Set
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            disabled={!vchNo || busy}
+            onClick={() => (canPrint ? setMenu(true) : onMessage(NO_PRINT_RIGHTS, true))}
+          >
+            Print
+          </button>
+          {file && noWebLayout.includes(file) && (
+            <span role="status" data-testid="wh-print-layout-note" style={{ fontSize: 12 }}>
+              No web layout for {file}: the WhSalesBill layout prints.
+            </span>
+          )}
+        </>
+      ) : null}
+      {(menu || savedNo) && (
         <PrintMenu
           duplicate={duplicate}
           onPrint={(copies) => open(copies)}
           onExit={(printed) => {
             setMenu(false);
+            onSavedDone?.();
             if (!printed) pictures?.clear();
           }}
         />

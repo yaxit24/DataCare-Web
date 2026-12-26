@@ -435,8 +435,6 @@ export const cellCases = ({
           await pick(page, 'ItCode Receive line 1', ITEMS.gold.code);
           await cell(page, 'GrWt Receive line 1').fill('5');
           await cell(page, 'Touch Receive line 1').fill('100');
-          const full = page.getByTestId('wholesale-sale-receive-grid-mode');
-          if (!(await cell(page, 'Counter Receive line 1').count())) await full.first().click();
           await pick(page, 'Counter Receive line 1', '001');
           await cell(page, 'Received Order Amt').fill('700');
           await ctx.shot(page, 'fx6-balances-cr-days');
@@ -754,7 +752,6 @@ export const cellCases = ({
             const { page } = await open(ctx);
             const issue = page.getByRole('table', { name: 'Issue lines' });
             await issue.getByRole('columnheader', { name: 'Purity', exact: true }).waitFor();
-            await page.getByTestId('wholesale-sale-receive-grid-mode').first().click();
             const titles = async (table) =>
               (await table.getByRole('columnheader').allTextContents()).map((h) => h.trim());
             const issued = await titles(issue);

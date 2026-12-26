@@ -3139,7 +3139,7 @@ export const salesOrder = {
           for (const [field, value] of [
             ['pcs', '1'],
             ['grossWt', '2.1'],
-            ['otherWt', '0.1'],
+            ['lessWt', '0.1'],
             ['touch', '90'],
             ['rate', '5000'],
           ])

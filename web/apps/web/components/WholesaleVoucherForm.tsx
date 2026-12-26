@@ -8,10 +8,9 @@ import {
   type KeyboardEvent,
 } from 'react';
 import type { WholesaleLineResult } from '@datacare/core';
-import { ApiError, del, get, getDownload, post, postCommand, put } from '../lib/api';
+import { ApiError, del, get, post, postCommand, put } from '../lib/api';
 import { useIdempotencyKey } from '../lib/idempotencyKey';
 import { useFormRights } from '../lib/formRights';
-import { SavedOverForm } from './SavedOverForm';
 import { useCompanySettings } from '../lib/companySettings';
 import {
   WHOLESALE_WORKFLOWS,
@@ -61,7 +60,9 @@ import {
   columnTitle,
   columnSet,
   repeatedFields,
+  liteSetup,
   shownColumns,
+  whSaleColumns,
   type Column,
   type GridSetupRow,
   type Side,
@@ -153,6 +154,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const residual = workflow === 'wholesale-sale' || workflow === 'wholesale-quotation';
   /** The forms that are TR_WH_SALE; Tour Sales is TR_TOUR_SALE. */
   const whForm = workflow !== 'tour-sale';
+  /** The Lite menu: its rows and columns as on the desktop alone, without ✕ and "All columns" (C10). */
+  const whSale = workflow === 'wholesale-sale';
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const companyValues = useCompanySettings();
@@ -182,16 +185,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
-  /**
-   * B147: the saved voucher's print, shown right after Save (BtnPrint_Click, TR_WH_SALE.cs:13439); U281: over the form.
-   */
-  const [printDoc, setPrintDoc] = useState('');
-  /** U281: a print that answers after Cancel or a voucher opened is dropped (only the latest print request shows). */
-  const printSeq = useRef(0);
-  const closePrint = () => {
-    printSeq.current += 1;
-    setPrintDoc('');
-  };
+  /** The voucher the last save wrote, while the Print Menu is open for it (BtnPrint_Click, TR_WH_SALE.cs:13439; U350). */
+  const [savedNo, setSavedNo] = useState('');
   /** The issue line whose item-detail panel is open (0-based), or null. */
   const [detailLine, setDetailLine] = useState<number | null>(null);
   // B248: the issue columns the company's COL_MAST 'WH_ISU' hides (entry-helps; TR_WH_SALE.cs:8228-8245).
@@ -199,7 +194,9 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const issueHiddenRef = useRef(issueHidden);
   issueHiddenRef.current = issueHidden;
   /** The company's setup of the three grids (COL_MAST) and the item type it opens on, from the entry helps. */
-  const [gridSetup, setGridSetup] = useState<GridSetups>(NO_SETUP);
+  const [gridSetup, setGridSetup] = useState<GridSetups>(() =>
+    whSale ? { issue: liteSetup('issue'), receive: liteSetup('receive'), detail: [] } : NO_SETUP,
+  );
   const setupRef = useRef(gridSetup);
   setupRef.current = gridSetup;
   const companyItemType = useRef<'G' | 'S'>('G');
@@ -507,7 +504,6 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     setOthWtLess(false); // :12009
     setHiddenNo('');
     setDetailLine(null);
-    closePrint(); // U281: Cancel closes the saved voucher's print over the form
     // CLEAR_DATA writes the book's next number into Voucher No (TR_WH_SALE.cs:12151-12176); B244.
     next.reset(loadedVoucherNo ? '' : next.nextNo);
     setLoadedVoucherNo('');
@@ -528,7 +524,6 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     setHiddenNo(String(view.hiddenVoucherNo ?? ''));
     address.reset();
     setDetailLine(null);
-    closePrint(); // U281: opening a voucher closes the saved voucher's print over the form
     return view;
   }
 
@@ -580,29 +575,6 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     zoom: setCoBook, // the Ledger Report's zoom: RP_LEDR.cs:10774, TR_WH_SALE.cs:13894-13903
   });
 
-  /**
-   * B147: BtnPrint_Click refuses a user without the print right ("You Have No Print Rights.....", TR_WH_SALE.cs:13614-13618)
-   * and otherwise prints the voucher. A window cannot open once the save has answered (popup blockers allow it only inside
-   * the click), so the print shows in the page, as the Purchase / Purchase Return save does (B122).
-   */
-  async function printSaved(vchNo: string) {
-    closePrint();
-    const seq = printSeq.current;
-    if (!rights.canPrint) {
-      setError('You Have No Print Rights.....');
-      return;
-    }
-    try {
-      const { blob } = await getDownload(
-        `${cfg.endpoint}/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html${itemImage && hasPrintFiles ? '&pictures=1' : ''}`,
-      );
-      const doc = await blob.text();
-      if (seq === printSeq.current) setPrintDoc(doc);
-    } catch {
-      if (seq === printSeq.current) setPrintDoc('');
-    }
-  }
-
   /** FormVchNo (:13421-13425; WHS-400): the form a report opened closes after the save, without printing. */
   const fromReport = useRef(false);
   useEffect(() => {
@@ -620,7 +592,6 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     setBusy(true);
     setError('');
     setStatus('');
-    closePrint();
     try {
       const body = {
         ...voucherPayload(voucher, { coBook, coYear, lcCode }),
@@ -652,9 +623,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           `Current Voucher No has been changd New Voucher No is  '${saved.padStart(5, '0')}'`,
         );
       if (fromReport.current) return router.back();
-      // B147: then BtnPrint_Click on the saved voucher (CurPrnVch, TR_WH_SALE.cs:13427, :13438-13439 of the NextDm Lite
-      // build), as Purchase Return does after its save (B122). Tour Sales has no print (TR_TOUR_SALE).
-      if (workflow !== 'tour-sale') void printSaved(saved);
+      // B147: then BtnPrint_Click on the saved voucher (CurPrnVch, TR_WH_SALE.cs:13427, :13438-13439): the print right
+      // (:13614-13618), then the Print Menu (:13623). Tour Sales has no print (TR_TOUR_SALE).
+      if (workflow === 'tour-sale') return;
+      if (rights.canPrint) setSavedNo(saved.padStart(5, '0'));
+      else setError('You Have No Print Rights.....');
     } catch (caught) {
       const refusal = refusalOf(caught, `${cfg.title} save failed`);
       setError(refusal);
@@ -1042,15 +1015,17 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   function grid(side: Side, lines: VoucherLine[], view: GridPreview, full: boolean) {
     const offered = columnSet(side, whForm, lotStock);
     // B248, B129: the columns the company hides are not in the grid (:8237-8240; receive :6266-6274).
-    const columns = shownColumns(
-      [...offered[0]!, ...(full ? offered[1]! : []), { kind: 'remove' }],
-      gridSetup[side],
-    ).filter(
-      (column) =>
-        (column.kind !== 'detail' || residual) &&
-        (side !== 'issue' ||
-          !(workflow === 'tour-sale' ? WH_SALE_ONLY : TOUR_SALE_ONLY).has(columnName(column))),
-    );
+    const columns = whSale
+      ? whSaleColumns(side, lotStock, gridSetup[side])
+      : shownColumns(
+          [...offered[0]!, ...(full ? offered[1]! : []), { kind: 'remove' }],
+          gridSetup[side],
+        ).filter(
+          (column) =>
+            (column.kind !== 'detail' || residual) &&
+            (side !== 'issue' ||
+              !(workflow === 'tour-sale' ? WH_SALE_ONLY : TOUR_SALE_ONLY).has(columnName(column))),
+        );
     const results = view.lines;
     const sum = (pick: (line: VoucherLine, result: WholesaleLineResult) => number) =>
       lines.reduce((total, line, i) => (results[i] ? total + pick(line, results[i]!) : total), 0);
@@ -1345,12 +1320,14 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             id={id}
           />
           {rowInfo('issue')}
-          <GridModeToggle
-            full={fullIssue}
-            setFull={setFullIssue}
-            extendedCount={columnSet('issue', whForm, lotStock)[1].length}
-            testId={id('issue-grid-mode')}
-          />
+          {whSale ? null : (
+            <GridModeToggle
+              full={fullIssue}
+              setFull={setFullIssue}
+              extendedCount={columnSet('issue', whForm, lotStock)[1].length}
+              testId={id('issue-grid-mode')}
+            />
+          )}
         </div>
         {grid('issue', voucher.issued, preview.issued, fullIssue)}
         {detailLine !== null && voucher.issued[detailLine] ? (
@@ -1376,12 +1353,14 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         <div className="toolbar" style={{ justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0 }}>Receive</h2>
           {rowInfo('receive')}
-          <GridModeToggle
-            full={fullReceive}
-            setFull={setFullReceive}
-            extendedCount={columnSet('receive', whForm, lotStock)[1].length}
-            testId={id('receive-grid-mode')}
-          />
+          {whSale ? null : (
+            <GridModeToggle
+              full={fullReceive}
+              setFull={setFullReceive}
+              extendedCount={columnSet('receive', whForm, lotStock)[1].length}
+              testId={id('receive-grid-mode')}
+            />
+          )}
         </div>
         {grid('receive', voucher.received, preview.received, fullReceive)}
       </div>
@@ -1425,6 +1404,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             endpoint={cfg.endpoint}
             coBook={coBook}
             vchNo={loadedVoucherNo}
+            savedNo={savedNo}
+            onSavedDone={() => setSavedNo('')}
             canPrint={rights.canPrint}
             busy={busy}
             newPrint={newPrint}
@@ -1444,19 +1425,6 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         deleteDisabled={!loadedVoucherNo}
         onExit={() => router.back()}
       />
-      {/* U281 (Win(2) round 5, V12-01): the saved voucher's print opens over the form, above the action bar, as the
-          desktop's print window does after the save (TR_WH_SALE.cs:13427, :13438-13439 of the NextDm build), so the
-          form keeps its size; Close, Cancel or opening a voucher takes it away. */}
-      {printDoc ? (
-        <SavedOverForm testId={id('saved')} onClose={closePrint}>
-          <iframe
-            title={`${cfg.title} print`}
-            data-testid={id('saved-print')}
-            srcDoc={printDoc}
-            style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
-          />
-        </SavedOverForm>
-      ) : null}
       {workflow !== 'tour-sale' && cursorRow?.side === 'issue' ? (
         <RowPicture
           endpoint={`${cfg.endpoint}/entry-helps`}

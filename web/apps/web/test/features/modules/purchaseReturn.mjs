@@ -1101,6 +1101,7 @@ export const purchaseReturn = {
         const { response: unchanged, blocked } = await submit(page, `Update #${vchNo}`);
         assert(unchanged, `reopened return not saved: ${blocked}`);
         assert.equal(unchanged.status(), 200, await unchanged.text());
+        await closePrintMenu(page);
         assert.deepEqual(
           (await header(ctx, vchNo))[0],
           before,
@@ -1130,7 +1131,8 @@ export const purchaseReturn = {
         const [after] = await header(ctx, vchNo);
         const [l] = await lines(ctx, vchNo);
         // fine 8 x 1,600 = 12,800, labour 400 -> 13,200; 3% 396 -> 13,596.
-        assert.deepEqual([l.fine, l.amt, l.lbr, after.tot], [8, 12800, 400, 13596]);
+        const edit = [l.fine, l.amt, l.lbr, after.tot];
+        assert.deepEqual(edit, [8, 12800, 400, 13596], JSON.stringify(edit));
         assert.deepEqual(
           [after.VCH_NO, after.HD_VCH_NO, after.mu],
           [before.VCH_NO, before.HD_VCH_NO, before.mu],

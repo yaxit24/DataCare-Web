@@ -132,7 +132,7 @@ export function PurchaseReturnGrid({
     }
   }
 
-  /** Ctrl+D and the ×: the desktop asks, then empties the row where it stands; an empty row is not saved (:3248-3262). */
+  /** Ctrl+D: the desktop asks, then empties the row where it stands; an empty row is not saved (:3248-3262). */
   const askAndEmpty = (row: number) => {
     if (!window.confirm(ROW_QUESTION)) return;
     setRow(row, () => blank());

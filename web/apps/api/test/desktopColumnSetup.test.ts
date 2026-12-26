@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   DESKTOP_COLUMN_SETUP,
+  UPDATE_COLUMN_SETUP,
   seedDesktopColumnSetup,
 } from '../src/modules/ops/desktopColumnSetup.js';
 
@@ -74,7 +75,7 @@ describe('B234 desktop column setup (COL_MAST)', () => {
       {
         async $executeRawUnsafe(sql: string, ...values: unknown[]) {
           calls.push({ sql, values });
-          return 371;
+          return 372;
         },
       },
       'isolated-unit-tenant',
@@ -83,7 +84,10 @@ describe('B234 desktop column setup (COL_MAST)', () => {
     expect(calls).toHaveLength(1);
     const [tenant, coCode, ...columns] = calls[0]!.values as [string, string, ...string[][]];
     expect([tenant, coCode]).toEqual(['isolated-unit-tenant', '73']);
-    expect(columns).toEqual([0, 1, 2, 3, 4].map((i) => DESKTOP_COLUMN_SETUP.map((r) => r[i])));
+    // The update's own row after them: Purchase has no BagTot (MS_UPDATE.cs:6353).
+    expect(UPDATE_COLUMN_SETUP).toEqual([['PURC_AC', 'BagTot', 'N', 'BagTot', 'N']]);
+    const rows = [...DESKTOP_COLUMN_SETUP, ...UPDATE_COLUMN_SETUP];
+    expect(columns).toEqual([0, 1, 2, 3, 4].map((i) => rows.map((r) => r[i])));
     expect(calls[0]!.sql).toContain(
       'WHERE NOT EXISTS (SELECT 1 FROM "COL_MAST" c WHERE c.tenant_id=$1::text AND c."CO_CODE"=$2::text)',
     );

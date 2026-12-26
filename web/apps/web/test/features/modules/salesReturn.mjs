@@ -176,7 +176,7 @@ async function createReturn(
   await pickParty(page, party);
   if (tax) await pickTax(page, tax);
   for (const [i, line] of lines.entries()) {
-    if (i) await newRow(page);
+    if (i) await newRow(page, grid(page));
     await fillLine(page, i, line);
   }
   if (cash) await field(page, 'Cash Amt').fill(cash);
@@ -1059,7 +1059,7 @@ export const salesReturn = {
             'Sr RecCode TagNo Receive_Item Counter Design Size HmId Pcs GrWt OthWt NetWt Rate ItAmt Lbr% Ltype LRate LAmt LDisc% LDiscAmt OthAmt RtnMrp Tag% TagLRate TagLAmt TagOtAmt TagCost TagMrp TotAmt TaxPrc NetAmt Karigar'
               .split(' ')
               .map((t) => t.replace('_', ' '));
-          assert.deepEqual(headers.slice(0, -1), expected);
+          assert.deepEqual(headers, expected);
           await cell(page, 0, 'Item').fill(ITEMS.gold.code);
           await cell(page, 0, 'Item').press('Escape');
           for (const [label, value] of [
@@ -1068,7 +1068,7 @@ export const salesReturn = {
             ['LRate', '450'],
           ])
             await cell(page, 0, label).fill(value);
-          await newRow(page);
+          await newRow(page, grid(page));
           await cell(page, 1, 'Item').fill(ITEMS.gold.code);
           await cell(page, 1, 'Item').press('Escape');
           await cell(page, 1, 'GrWt').fill('1.5');
@@ -1114,7 +1114,7 @@ export const salesReturn = {
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, { item: ITEMS.gold.code, gross: '5.5' });
         await cell(page, 0, 'LAmt').fill('25000');
-        await newRow(page);
+        await newRow(page, grid(page));
         await fillLine(page, 1, { item: ITEMS.gold.code });
         await cell(page, 1, 'RtnMrp').fill('9999');
         const response = await saveReturn(page);
@@ -1697,7 +1697,7 @@ export const salesReturn = {
         await openReturn(page);
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_R);
-        await newRow(page);
+        await newRow(page, grid(page));
         await fillLine(page, 1, LINE_SV);
         const response = await saveReturn(page);
         assert.equal(response.status(), 201, await response.text());
@@ -2668,7 +2668,7 @@ export const salesReturn = {
         assert.equal(await cell(page, 0, 'Rate').inputValue(), '5888.00');
         assert.equal(await cell(page, 0, 'LRate').inputValue(), '120.00');
         // Row 2: the other sold tag typed in the Tag cell fills from its sale line (W1-05: it came back at rate 0).
-        await newRow(page);
+        await newRow(page, grid(page));
         const tagCell = cell(page, 1, 'Tag');
         await tagCell.fill(one.tag);
         // SRT-060: plain text, no list under it (TR_SALE_RTN.cs:4137-4361, :4449-4452).

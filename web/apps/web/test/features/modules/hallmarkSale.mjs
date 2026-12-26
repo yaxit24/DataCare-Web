@@ -715,7 +715,7 @@ export const hallmarkSale = {
             await page.getByText(`Editing #${vchNo}`).waitFor();
             await page.getByRole('button', { name: 'Old Silver purchase…', exact: true }).click();
             await dialog.waitFor();
-            await cell(8).fill('100');
+            await cell('rate').fill('100');
             await dialog.getByRole('button', { name: 'Done', exact: true }).click();
             await dialog.waitFor({ state: 'detached' });
             const edited = await save(page, 'Update Hallmark Sale');

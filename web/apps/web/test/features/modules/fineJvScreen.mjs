@@ -188,7 +188,11 @@ export const screenCases = [
     async (ctx) => {
       const { page } = await ctx.session();
       await openFineJv(page);
-      for (let i = 0; i < 2; i++) await newRow(page);
+      // A zero weight keeps the cursor in its cell (TR_CONTRA.cs:2033-2043).
+      for (const n of [1, 2]) {
+        await label(page, `Fine row ${n}`).fill('1');
+        await newRow(page);
+      }
       assert.deepEqual(
         (await gridValues(page)).map((row) => row.crdr),
         ['DR', 'CR', 'CR'],

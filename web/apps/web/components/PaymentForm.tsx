@@ -409,8 +409,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         if (!lines.length && (!loadedVch || unfinished)) {
           setErr(
             unfinished
-              ? `line ${unfinished} has no account`
-              : 'add at least one line (party + amount)',
+              ? `Please Insert Party In Row ${unfinished} and try.....`
+              : 'Please Insert Party and Amount and try.....',
           );
           return;
         }

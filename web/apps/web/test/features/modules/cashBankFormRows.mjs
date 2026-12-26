@@ -1,3 +1,4 @@
+import { closePrintMenu } from './printMenu.mjs';
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -152,6 +153,7 @@ export const formRowCases = [
         assert.equal(saved.status(), 201, await saved.text());
         const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
         await page.getByText(`Saved — Voucher #${Number(vchNo)}`, { exact: false }).waitFor();
+        await closePrintMenu(page);
         await reopen(page, vchNo);
         // Alt+P opens the Print Menu.
         await page.keyboard.press('Alt+p');

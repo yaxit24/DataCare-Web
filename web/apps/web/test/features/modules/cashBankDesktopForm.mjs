@@ -160,7 +160,7 @@ export const desktopFormCases = [
       ]) {
         await openForm(page, path);
         await page.getByRole('button', { name: 'Save', exact: true }).click();
-        await page.getByText('add at least one line (party + amount)', { exact: true }).waitFor();
+        await page.getByText('Please Insert Party and Amount and try.....', { exact: true }).waitFor();
         await pickParty(page, PARTIES.local.code);
         await box(page, 'Line 1 amount').fill('64');
         const vchNo = await savedNo(await save(page, 'Save'));
@@ -168,7 +168,7 @@ export const desktopFormCases = [
         // A row whose account was cleared and whose amount stands is not empty.
         await box(page, 'Line 1 party').fill('');
         await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).click();
-        await page.getByText('line 1 has no account', { exact: true }).waitFor();
+        await page.getByText('Please Insert Party In Row 1 and try.....', { exact: true }).waitFor();
         assert.equal((await rowsOf(ctx, book, vchNo)).length, 1);
         await box(page, 'Line 1 amount').fill('');
         const response = await save(page, `Update #${vchNo}`);

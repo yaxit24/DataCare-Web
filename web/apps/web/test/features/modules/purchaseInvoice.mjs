@@ -18,6 +18,7 @@ import { purchaseLeftoverCases } from './purchaseUiLeftovers.mjs';
 import { purchaseDesktopEntryCases } from './purchaseDesktopEntry.mjs';
 import { purchaseTagOrderCases } from './purchaseTagOrder.mjs';
 import { purchaseProofCases } from './purchaseProofs.mjs';
+import { purchaseGridWalkCases } from './purchaseGridWalk.mjs';
 import { closePrintMenu, printedFromMenu } from './printMenu.mjs';
 
 /**
@@ -659,7 +660,7 @@ export const purchaseInvoice = {
           (el) => document.activeElement === el,
           await party.elementHandle(),
         );
-        const item = cell(page, 0, 1);
+        const item = cell(page, 0, COL.item);
         await item.fill('');
         await item.press('Enter');
         const itemHelp = page.getByRole('dialog', { name: 'Item help' });
@@ -1031,23 +1032,33 @@ export const purchaseInvoice = {
       'formula.non-f-rate-types-round-trip',
       'T03',
       'mutation',
-      'N188/G198: loaded PR_AMT_TYPE=G drives real UI preview and RATE_TYPE P/1/K persists across reload',
+      'N188/G198: loaded PR_AMT_TYPE=G drives real UI preview; the item RATE_TYPE P/1/K goes with the row, which has no cell for it (TR_PURC.cs:10208, :13010), and persists across an edit',
       async (ctx) => {
         return withPurchaseSettings(ctx, NON_F_SETTINGS, async () => {
           const { page } = await ctx.session();
           await openPurchase(page);
           await pickSupplier(page, PARTIES.local.code);
-          await fillLine(page, 0, LINE_GROSS_RATE_TYPE);
-          for (let row = 1; row < 3; row++) {
-            await newRow(page);
-            await fillLine(page, row, LINE_GROSS_RATE_TYPE);
+          const itemRateType = (value) =>
+            ctx.owner.$executeRawUnsafe(
+              `UPDATE "ITEM_MAST" SET "RATE_TYPE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$3`,
+              ctx.tenantId,
+              value,
+              LINE_GROSS_RATE_TYPE.item,
+            );
+          const [own] = await ctx.rows(
+            `SELECT "RATE_TYPE" rt FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+            LINE_GROSS_RATE_TYPE.item,
+          );
+          try {
+            for (const [row, rateType] of ['P', '1', 'K'].entries()) {
+              await itemRateType(rateType);
+              if (row) await newRow(page);
+              await fillLine(page, row, LINE_GROSS_RATE_TYPE);
+            }
+          } finally {
+            await itemRateType(own.rt);
           }
-          for (const [row, rateType] of [
-            [1, 'P'],
-            [2, '1'],
-            [3, 'K'],
-          ])
-            await page.getByLabel(`Rate Type row ${row}`, { exact: true }).fill(rateType);
+          assert.equal(await page.getByLabel(/^Rate Type row/).count(), 0, 'no cell for the unit');
 
           const rows = grid(page).locator('tbody tr');
           await rows.nth(0).filter({ hasText: /3,000/ }).waitFor();
@@ -1076,14 +1087,6 @@ export const purchaseInvoice = {
 
           await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await loadVoucher(page, vchNo);
-          assert.deepEqual(
-            await Promise.all(
-              [1, 2, 3].map((row) =>
-                page.getByLabel(`Rate Type row ${row}`, { exact: true }).inputValue(),
-              ),
-            ),
-            ['P', '1', 'K'],
-          );
           const updateResponse = await save(page, 'Update Purchase');
           assert.equal(updateResponse.status(), 200, await updateResponse.text());
           const after = await purchaseWriteSet(ctx, vchNo);
@@ -2081,9 +2084,9 @@ export const purchaseInvoice = {
         await loadVoucher(first.page, vchNo);
         await openPurchase(second.page);
         await loadVoucher(second.page, vchNo);
-        await cell(first.page, 0, 7).fill('6200');
+        await cell(first.page, 0, COL.rate).fill('6200');
         assert.equal((await save(first.page, 'Update Purchase')).status(), 200);
-        await cell(second.page, 0, 7).fill('6400');
+        await cell(second.page, 0, COL.rate).fill('6400');
         const two = await save(second.page, 'Update Purchase');
         const [l] = await lines(ctx, vchNo);
         assert.equal(two.status(), 409, `stale save answered ${two.status()}; line now ${l.amt}`);
@@ -2883,7 +2886,11 @@ export const purchaseInvoice = {
           await page.waitForTimeout(600);
           offered = await page.locator('[data-lookup-open]').count();
           assert.equal(offered, 0, 'the tag cell lists no existing tags');
-          assert.equal(await cell(page, 0, 1).inputValue(), LINE_G.item, 'the line item is kept');
+          assert.equal(
+            await cell(page, 0, COL.item).inputValue(),
+            LINE_G.item,
+            'the line item is kept',
+          );
           response = await save(page);
         } finally {
           await itemRateType(own.rt);
@@ -3487,5 +3494,6 @@ export const purchaseInvoice = {
     ...purchaseDesktopEntryCases(C, purchaseInvoiceSetup),
     ...purchaseTagOrderCases(C, purchaseInvoiceSetup),
     ...purchaseProofCases(C, purchaseInvoiceSetup),
+    ...purchaseGridWalkCases(C, purchaseInvoiceSetup),
   ],
 };

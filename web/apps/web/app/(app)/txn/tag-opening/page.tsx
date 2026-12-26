@@ -464,7 +464,7 @@ export default function TagOpeningPage() {
       ),
     );
   const scopeQuery = `coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&lcCode=${encodeURIComponent(lcCode)}`;
-  // B18: Ctrl+D / × on a row (TR_TAG_OPBL.cs:7671-7730): the desktop asks first, then, for a saved tag, refuses an
+  // B18: Ctrl+D on a row (TR_TAG_OPBL.cs:7671-7730): the desktop asks first, then, for a saved tag, refuses an
   // operator without the delete right ("You Have No Rights.....") and a tag another voucher issued; otherwise the row
   // goes with its stones and the desktop says to save. The row stays when refused.
   async function removeTagRow(row: number) {

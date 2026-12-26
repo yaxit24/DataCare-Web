@@ -1,4 +1,4 @@
-import { newRow, removeRow } from './gridRows.mjs';
+import { removeRow } from './gridRows.mjs';
 import { returnRowCases } from './tagFormRows.mjs';
 import { approvalReturnC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
@@ -948,7 +948,6 @@ export const approvalReturn = {
         const two = await seedApprovalTag(ctx, 'ARJ');
         const { page } = await openApproval(ctx);
         await fillIssue(page, one.tag, 'partial return source');
-        await newRow(page);
         const second = label(page, 'TagNo line 2');
         await second.fill(two.tag);
         await second.locator('xpath=..').getByText(two.tag, { exact: false }).first().waitFor();
@@ -992,7 +991,6 @@ export const approvalReturn = {
         const two = await seedApprovalTag(ctx, 'ARQ');
         const { page } = await openApproval(ctx);
         await fillIssue(page, one.tag, 'picker source');
-        await newRow(page);
         const second = label(page, 'TagNo line 2');
         await second.fill(two.tag);
         await second.locator('xpath=..').getByText(two.tag, { exact: false }).first().waitFor();

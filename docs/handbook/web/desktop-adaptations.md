@@ -685,9 +685,9 @@ Ok....". What differs:
   the bank account and keep it in REC_AC_CODE.
 - **F1 list (B107)** opens in the page under the form, one line per CASH_DATA row (TR_CASH.cs:3406-3434), instead of
   the MS_HELP dialog (the shared dialog is X06, WP-X2).
-- **Print after save (G101).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
-  the web keeps the saved confirmation and shows the voucher print in the page (as Contra does). The MS_PRINT
-  print/preview choice and printer settings are a local-printer mechanic (plan §1).
+- **Print after save (G101, U350).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
+  the web does the same: the Print Menu opens for the saved voucher, the cursor in it, and Print opens the document in a
+  new window. The MS_PRINT print/preview choice and printer settings are a local-printer mechanic (plan §1).
 
 ## Cash/Bank rules of the function ledger (WP-FX7)
 
@@ -797,8 +797,8 @@ Ok....". What differs:
   the cash purchase party 00050. The second Bill No box is gone: Ref No in the voucher header is the bill number
   (`tBillNo`, `:15664`).
 - **After the save (B122).** `TR_PURC.cs:13777-13778` and `TR_KR_ISU.cs:5308-5309` clear the form and run BtnPrint_Click.
-  The web clears the form and shows the saved bill's print in the page, as Sales does; the MS_PRINT preview and printer
-  choice are a local-printer mechanic.
+  The web clears the form and opens the Print Menu for the saved bill, as Sales does (U350); the MS_PRINT preview and
+  printer choice are a local-printer mechanic.
 - **Bill discount ledger (B207).** Purc_Ledr credits the party TOT_AMT + DISC_AMT (key 01), debits the purchase accounts
   with NET_AMT and posts the discount as party Dr 27 / slot 5 Cr 28 (`Ac_Ledr.cs:377`, `:410-421`, `:462-464`). The web
   numbers those two legs 27/28 as the source does; its other purchase keys follow the 2024-25 build (open question D10).
@@ -851,9 +851,9 @@ Ok....". What differs:
   the Lite web does not read it on a return.
 - **New account (PRT-009).** The desktop opens Account Master from the party help (`:5832-5850`); F1 in
   the web's help opens a small New Account window over the bill, which is kept, and saves through Account Master's rules.
-- **Web extras.** Inter-state shows what the supplier's GST type gives and cannot be typed; "+ Add line", the row's
-  delete button and the "All columns" switch are web additions, and a row that is not saved (no item, or no weight and
-  no amount, `:5090`) is named after the save, where the desktop leaves it out without a word.
+- **Web extras.** Inter-state shows what the supplier's GST type gives and cannot be typed, and a row
+  that is not saved (no item, or no weight and no amount, `:5090`) is named after the save, where the desktop leaves it
+  out without a word.
 
 ### Purchase entry figures (per-function ledger, Purchase)
 
@@ -869,7 +869,7 @@ Ok....". What differs:
 - **TDS code without an account.** Purc_Ledr joins TAX_MAST for leg 15 (`Ac_Ledr.cs:436-438`) and posts nothing when the
   code has no TAX_AC, which leaves the voucher unbalanced. The web refuses the save and names the code, as it does for TCS.
 - **Column Setup.** Hidden and renamed columns of COL_MAST `PURC_AC` (`:6266-6290`) apply to the main view. WthStk always
-  shows, because its default N keeps a line out of stock (B260). Hidden columns stay reachable under All columns.
+  shows, because its default N keeps a line out of stock (B260). A hidden column's stored value is kept on an edit (C10).
 - **Narration in REMARK_DATA.** `Ac_Tax.Vch_Remark` runs after the commit (`:13280`); the web writes the row in the same
   transaction as the voucher.
 
@@ -999,8 +999,8 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
 - **Unused voucher number.** Enter on a number no voucher has goes on to the date as a new entry (`:2599-2602`). The server
   numbers the save, so when the number is not the one shown the screen says the desktop's "Current Voucher No has been
   changd New Voucher No is ..." (`:2713-2724`) with the saved line, not before it.
-- **After-save print.** The desktop opens the Print Menu after a save (`:2902`, `:3005`); the web shows the report in the page
-  at once, and Print opens the menu with Original, Duplicate and Triplicate (`:3070-3088`), printed as one document.
+- **After-save print.** The Print Menu opens after a save and from Print (`:2902`, `:3005`, U350), with Original, Duplicate and
+  Triplicate (`:3070-3088`), printed as one document.
 - **F1 help.** The desktop's help window (`TR_CONTRA.cs:3135-3156`) is a panel under the form, as on every web voucher
   screen: one line per voucher, account and description with the summed CrFine and DrFine (CrAmt and DrAmt on Contra),
   Up and Down move between the lines and Load opens the voucher. Three differences, all deliberate:
@@ -1036,7 +1036,7 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
   time it is saved, as if it had been retyped on the desktop form).
 - **Voucher steps (`<` and `>`).** The desktop draws `BtnFirst` and `BtnLast` at the left of the bottom bar
   (`TR_CONTRA.cs:1231-1254`), and the voucher number box calls the same two handlers for Down and Up
-  (`tVchNo_KeyDown`, `:3227-3234`). Both screens draw the same two buttons in the same place, ahead of "+ Add line"
+  (`tVchNo_KeyDown`, `:3227-3234`). Both screens draw the same two buttons in the same place
   (these two forms are not on the shared voucher shell, whose ◀ ▶ sit at the head of the header band, see
   [Transaction shell](#transaction-shell-wp-a2)). A button presses its key in the Vch No box
   (`web/apps/web/components/ContraStepButtons.tsx`), so it takes the keyboard's walk (`GET /vouchers/neighbour`, which
@@ -1274,8 +1274,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
   divides LBR_AMT by the desktop's own switch (`:11145-11186`): pieces for P, net (+ ghat unless LBR_WITH_GHT is N) for N,
   (net + ghat) / 1000 for K and the gross weight for every other code. No difference.
 - **After the save (B122).** `TR_SALE.cs:16263-16264` clears the form and runs BtnPrint_Click. The web clears the form to the
-  next number and shows the saved bill's print in the page (as Cash/Bank does, G101); the MS_PRINT preview and printer
-  choice are a local-printer mechanic. Purchase is WP-T1's.
+  next number and opens the Print Menu for the saved bill (U333, U350); the MS_PRINT preview and printer choice are a
+  local-printer mechanic.
 - **Employee of a new bill (G108).** `TR_SALE.cs:14103-14111`: 001 unless CO_SET.EMP_CODE_MANDATORY = 'Y' (blank). With
   CO_SET_NEW.EMP_AS_USER = 'Y' it is the logged-in user's employee (EMP_MAST.USER_NAME, `MS_OPNCOMP.cs:1438-1446`), blank
   when the user has none (`:14110-14114`); the web reads it from `GET /sales/entry-helps`. The desktop also puts that
@@ -1578,8 +1578,8 @@ keeps the old number in SF_NO. The web has it as `Tag Re Number` on an opened vo
   the margins, MainMrp, Remark) stand at their desktop place when the company's setup shows them. The company's column
   setup (`COL_MAST`, BOOK_NAME `TAG_DETL`) hides a column whose YES_NO is N and renames one by COL_NEW_NAME
   (`:5385-5400`); the Enter order skips a hidden cell (`MSG_EnterCell`, `:5657-5675`), and the Item cell is never hidden.
-  A column without a setup row that the installer hides stays in the "more fields" panel and the Full grid; one the
-  company's setup hides is in neither, as on the desktop. Differences: Fine is worked out and takes no cursor; the
+  A column the installer or the company hides is not on the screen, as on the desktop; its stored value is kept on an
+  edit (C10). Differences: Fine is worked out and takes no cursor; the
   picture has its own panel beside the Image cell.
 - **L Type.** A new row starts with the company's labour type, `CO_SET.LBR_TYPE`, `G` when it is blank
   (`CommPassAdd`, `:5555`; the item pick, `:8174`), and an item pick sets `P` for a piece-rated item. A row made before
@@ -2324,10 +2324,19 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   the Lbr% column is shown (`TR_SALE_ORD.cs:7149-7156`); the Lite setup hides it (`COL_MAST` SALE_ORDER Lbr% N). Where it is
   shown, the next cell takes the rounded percentage for a typed one and works the rate out from it (`:6803-6814`): with the
   rate 6000 a typed labour rate of 455 becomes 7.58 % and then 454.80. The web keeps the rate that was typed.
-- **Two Purchase columns no Lite operator can reach (PUR-070, PUR-122), left out.** The Lite column setup hides NetFine
-  (`COL_MAST` PURC_AC NetFine N) and Lite has no menu that changes it; LesTch% has a width only on the OLD ITEM SALES grid
-  (`TR_PURC.cs:6191-6193`). A desktop that is moved to the web keeps both stored values.
-  Wh Sales' NetFine, on the issue and the receive grid (WHS-108, WHS-173), is left out for the same reason (`WH_ISU` and `WH_REC` NetFine N).
+- **A Purchase column no Lite operator can reach (PUR-122), left out.** LesTch% has a width only on the OLD ITEM SALES grid
+  (`TR_PURC.cs:6191-6193`). A desktop that is moved to the web keeps the stored value. NetFine shows when the company's
+  setup shows it (`COL_MAST` PURC_AC NetFine, N in the Lite setup; PUR-070).
+  Wh Sales' NetFine, on the issue and the receive grid (WHS-108, WHS-173), is left out because the Lite column setup hides
+  it (`WH_ISU` and `WH_REC` NetFine N) and Lite has no menu that changes it.
+- **Rows and columns of the Lite voucher grids (C10).** As on the desktop, Enter on the last cell opens the next row, Ctrl+D
+  removes one after "This Row Record will Removed permantley ?" (`TR_SALE.cs:11825-11832`, `TR_PURC.cs:6398-6403`,
+  `TR_CASH.cs:2104-2126`), and the company's column setup alone decides which columns show. The earlier web additions, the
+  row's × button, "+ Add line" and "All columns", are gone; they stay on the menus outside Lite. A value of a column that
+  is not shown comes back unchanged on an edit.
+- **The Print Menu after a save takes the cursor (U350).** MS_PRINT is a modal window (`ShowDialog`). The web's menu is a
+  panel over the form that keeps the cursor and gives it back to the form when it closes. The document opens in a browser
+  window, which the browser allows only from the operator's own key or click: that is Print in the menu.
 - **Item grid scrolls in its own box (WP-S5, U02).** The desktop's item grid is a fixed control inside a 1366x768 form
   (`TR_SALE.cs`, `TR_PURC.cs`, `TR_SALE_ORD.cs`, `TR_KR_ISU.cs`, `TR_SALE_RTN.cs`, `TR_TAG_OPBL.cs`, `TR_APR_ISU.cs`) and
   scrolls inside itself. The web draws the grid in a box whose height follows the window (`web/apps/web/lib/itemsBox.ts`,
@@ -2347,7 +2356,7 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   title line; the recent-voucher list (`VoucherList`, the desktop's F1 list) opens from the action bar over the form, as the
   F1 window does; Sales Order's own web list "Recent Sales Orders" is a toggle under the form. The web-only panels that were
   already behind toggles (Sales "Settlement and invoice fields" and "Posting accounts and flags", Purchase "More header
-  fields", per-row "more fields") stay behind them; no desktop field was dropped. Purchase's settlement hint text
+  fields") stay behind them; no desktop field was dropped. Purchase's settlement hint text
   ("blank = full on credit") is not drawn in this layout. Sales (Win(2) round 4, U02): the web-only "Saved — Voucher #"
   note with its document buttons and the saved bill's print (the desktop opens the print window over the form after the
   save, BtnPrint_Click, `TR_SALE.cs:16263-16264`) open together in one panel over the form above the action bar, with a
@@ -2368,9 +2377,9 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
 - **Wh Sales after Save (B244, B147).** Like the desktop, Save and Update clear the form, Voucher No shows the book's
   next number, and BtnPrint_Click runs on the saved voucher (`CurPrnVch`, `CLEAR_DATA`, `BtnPrint_Click`,
   `TR_WH_SALE.cs:13427`, `:13438-13439` of the NextDm build; Rate Cut and Wh Quotation are the same form). A user without
-  the print right gets "You Have No Print Rights.....". The web shows the saved voucher's print in the page, as the
-  Purchase and Sales saves do (B122): the MS_PRINT dialog and printer choice are a local-printer mechanic, and a window
-  cannot open once the save has answered. The Print Menu (copies, print file) stays on the Print button after Load.
+  the print right gets "You Have No Print Rights.....". Otherwise the Print Menu opens over the cleared form for the
+  saved voucher (`:13623`, U350), with the print file chosen last. The MS_PRINT dialog and printer choice are a
+  local-printer mechanic. Wh Quotation has one layout, so its menu has no Duplicate.
 - **Purchase refuses a hallmark charge without hallmark tax (WP-H3, B243).** With `PURC_WITH_HMTAX` N the Purchase menu
   opens TR_PURC (`MDI_FORM.cs:7866-7890`), which has no Hallmark Amt, Hallmark GST % or Hm Tax code (`HM_AMT` / `HM_TAX_*`
   are written only by `TR_PURC_HM.cs:7853-7856`), so the web screen shows none of them. The desktop cannot receive such a
