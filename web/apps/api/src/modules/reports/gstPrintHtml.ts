@@ -41,7 +41,7 @@ const CSS = `
   h1{font-size:16px;margin:0 0 2px;text-align:center}.sub{text-align:center;font-size:12px;margin:2px 0}
   .title{text-align:center;font-weight:700;margin:4px 0 8px}
   .form td{border:0;padding:2px 6px}.form td.n{width:26px}.form td.k{width:26px;padding-left:22px}
-  table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:3px 5px;vertical-align:top}
+  table{border-collapse:collapse;width:calc(100% - 1px)}th,td{border:1px solid #888;padding:3px 5px;vertical-align:top}
   th{background:#eee}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
   thead{display:table-header-group}tr{page-break-inside:avoid}
   tr.total td{font-weight:700;background:#f3f3f3}.caption{font-weight:700;margin:10px 0 4px}

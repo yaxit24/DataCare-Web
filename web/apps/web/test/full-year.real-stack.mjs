@@ -27,6 +27,8 @@ import { crawlRoute, instrument, menuRoutes } from './features/surface/crawl.mjs
 
 const scale = Number(process.env.FULL_YEAR_SCALE || 1);
 const LIMIT = Number(process.env.FULL_YEAR_LIMIT_MS || 5000);
+/** A year on paper is hundreds of pages: it may take this long. */
+const PAPER_LIMIT = 60_000;
 const COUNTS = Object.fromEntries(
   Object.entries({
     tags: 30000,
@@ -428,6 +430,33 @@ try {
     await page.close();
   }
 
+  // The year on paper: the PDF of each report as it stood on the screen, and the three GST prints.
+  phase = 'year-on-paper';
+  const papers = times
+    .filter((t) => t.phase === 'year-on-screen' && /^\/reports\/[a-z-]+\?/.test(t.url))
+    .map((t) => t.url.replace('?', '/export.pdf?'));
+  // Tag Stock prints from its own page, without a PDF; the GST report has its three prints instead.
+  const printed = papers.filter((url) => !/tag-stock|gst-report/.test(url));
+  const gst = times.find(
+    (t) => t.phase === 'year-on-screen' && t.url.startsWith('/reports/gst-report/print?'),
+  );
+  assert(gst, 'the GST report was opened');
+  for (const doc of ['gstr1', 'gstr2', 'gstr3'])
+    printed.push(gst.url.replace(/doc=[^&]*/, `doc=${doc}`).replace('section=B2B', 'section=B2CS'));
+  for (const url of new Set(printed)) {
+    const c = await authenticatedContext(stack, { user: USERS.admin.user, password });
+    const at = Date.now();
+    const r = await c.request.get(`${stack.target.webOrigin}/api${url}`, { timeout: 180000 });
+    const body = await r.body();
+    const pages = body.toString('latin1').match(/\/Type \/Page\b/g)?.length ?? 0;
+    log(
+      `${url.slice(0, 90)}: ${r.status()} ${Date.now() - at} ms, ${pages} pages ${r.ok() ? '' : body.toString().slice(0, 160)}`,
+    );
+    if (r.ok() && pages) writeFileSync(resolve(out, `${url.split('/')[2]}-${pages}.pdf`), body);
+    if (r.status() === 413 || r.status() === 422 || Date.now() - at > PAPER_LIMIT) exitCode = 1;
+    await c.close();
+  }
+
   phase = 'whole-year';
   const asked = new Set();
   for (const { method, url } of times.filter((x) => x.method === 'GET' && x.phase === 'screens')) {
@@ -483,6 +512,6 @@ for (const g of table.slice(0, 45))
   console.log(
     `  ${String(g.max).padStart(6)} ms ${String(Math.round(g.size / 1024)).padStart(6)} KB x${g.n} ${g.key}${g.bad ? `  5xx ${g.badUrl}` : ''}${g.refused ? ` refused ${[...g.refused]}` : ''}`,
   );
-if (table.some((g) => g.bad || g.max > LIMIT)) exitCode = 1;
+if (table.some((g) => g.bad || (g.max > LIMIT && !g.key.startsWith('year-on-paper')))) exitCode = 1;
 await stopStack(stack);
 process.exit(exitCode);

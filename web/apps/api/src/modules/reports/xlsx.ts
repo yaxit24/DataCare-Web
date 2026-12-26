@@ -46,7 +46,8 @@ export interface XlsxSheet {
   totals?: Record<string, unknown>;
 }
 
-const MAX_ROWS = 100_000;
+/** A sheet holds 1,048,576 rows; every report stays far below it, so no row is left out. */
+const MAX_ROWS = 1_048_000;
 const MAX_SHEET_NAME = 31;
 
 /** Excel forbids : \ / ? * [ ] in a sheet name and caps it at 31 characters. */
