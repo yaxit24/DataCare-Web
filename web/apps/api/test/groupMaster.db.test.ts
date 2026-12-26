@@ -372,8 +372,8 @@ type GroupRow = {
           'purchase account must be at most 10 characters',
         ],
         [
-          { code: 'NEW', name: 'NEW GROUP', tradeType: 'GOLD' },
-          'trade type must be at most 2 characters (the items of the group keep it in ITEM_MAST.TRAD_TYPE)',
+          { code: 'NEW', name: 'NEW GROUP', tradeType: 'T'.repeat(51) },
+          'trade type must be at most 50 characters',
         ],
         [
           { code: 'NEW', name: 'NEW GROUP', itemType: 'X' },
@@ -388,6 +388,31 @@ type GroupRow = {
       }
       expect(await allGroups()).toEqual(before);
       expect(await itemRows()).toEqual(items);
+    });
+
+    it('MGR-007 keeps a trade type longer than 2 characters as typed while the group has no item (MS_GROUP.cs:1871)', async () => {
+      const before = await allGroups();
+      try {
+        const response = await request(
+          adminCookie,
+          'POST',
+          '/masters/group-master',
+          gold({ code: 'GNT', name: 'LONG TRADE TYPE', tradeType: 'GOLD COINS' }),
+        );
+        expect(response.statusCode, response.body).toBe(201);
+        const opened = await request(adminCookie, 'GET', '/masters/group-master/GNT');
+        expect(opened.json()).toMatchObject({ tradeType: 'GOLD COINS' });
+        // With an item, the item update (:1887) would not take it: ITEM_MAST.TRAD_TYPE holds 2 characters.
+        const refused = await request(adminCookie, 'PUT', '/masters/group-master/SLV', {
+          ...gold({ code: 'SLV', name: 'SILVER ORNAMENT', tradeType: 'SILVER' }),
+          expectedVersion: await versionOf('SLV'),
+        });
+        expect(refused.statusCode, refused.body).toBe(400);
+        expect(refused.json().message).toMatch(/^trade type must be at most 2 characters/);
+      } finally {
+        await request(adminCookie, 'DELETE', '/masters/group-master/GNT');
+      }
+      expect(await allGroups()).toEqual(before);
     });
 
     it('stores the sales and purchase account boxes as typed: Save has no account-existence check (B137)', async () => {

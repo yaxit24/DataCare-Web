@@ -32,20 +32,20 @@ describe('Data Refresh operator surface', () => {
     }
   });
 
-  it('does not expose Ctrl+O, manufacturing, scheme, or vendor repair controls', () => {
+  it('shows two of the Ctrl+O buttons after the key only (DRF-042, DRF-044) and no other vendor control', () => {
+    expect(page).toContain("const HIDDEN = ['serial-master', 'active-stock-type'] as const;");
+    expect(page).toContain('...(hiddenShown ? HIDDEN : [])');
+    expect(page).toContain('[hiddenShown, setHiddenShown] = useState(false)');
     for (const forbidden of [
-      'Ctrl+O',
       'Mfg Refresh',
       'Scheme Data',
       'Crm Data',
       'Problem Qry',
       'TagDiff Set',
       'All Tag Stock Delete',
-      'SrNo Mast Update',
       'Bar Idtl SrNo Update',
       'Sl Wt Diff Set',
       'OpBal Update',
-      'A Stock Set',
     ]) {
       expect(page).not.toContain(forbidden);
     }

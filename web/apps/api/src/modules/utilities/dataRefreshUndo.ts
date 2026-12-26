@@ -27,7 +27,7 @@ import {
  * `undoes_run_id`), so the applied run stays on the ledger untouched, and a run can be undone once.
  *
  * Which runs: the Account repairs (a voucher's ledger, day book and GST rows), Approval Adj (two flags) and Field Update
- * (two account columns). Image Data writes no row, so it has nothing to undo. Each of the three has an undo adapter here,
+ * (two account columns), A Stock Set (the tag's stock type) and SrNo Mast Update (the records it added). Image Data writes no row, so it has nothing to undo. Each of the others has an undo adapter here,
  * so the framework refuses (and rolls back) an apply of any of them that changed rows and left no before-image.
  *
  * Scope: a run belongs to the company, location and year it was applied in. The undo looks the run up by the SESSION's
@@ -190,10 +190,14 @@ export interface ValueImage {
 /** The only columns a value image may name: the tables and columns these repairs write. */
 const IMAGE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   APR_DETL: ['ISU_REC'],
-  BAR_DETL: ['APR_ISU'],
+  BAR_DETL: ['APR_ISU', 'DATA_TYPE'],
   AC_MAST: ['AC_MAIN_GR', 'DEFAULTER_AC'],
 };
-const IMAGE_OPERATIONS = new Set(['approval-reconcile', 'data-refresh-field-update']);
+const IMAGE_OPERATIONS = new Set([
+  'approval-reconcile',
+  'data-refresh-field-update',
+  'active-stock-type',
+]);
 
 registerUndoAdapter({
   handles: (operationId) => IMAGE_OPERATIONS.has(operationId),
@@ -234,6 +238,39 @@ registerUndoAdapter({
     }
     // A row whose two columns were both repaired is one record, counted once.
     return [...rowsByTable].map(([table, ids]) => diff(table, { update: ids.size }));
+  },
+});
+
+// ---- SrNo Mast Update: the serial records it added --------------------------------------------------------------------
+
+async function addedSerialsTx(tx: any, beforeRows: unknown, lock = false) {
+  const ids = ((beforeRows as { ids?: string[] } | null)?.ids ?? []).map(String);
+  const rows: Array<{ r: Record<string, unknown> }> = await tx.$queryRawUnsafe(
+    `SELECT to_jsonb(t) AS r FROM "SRNO_MAST" t
+      WHERE t.tenant_id=current_setting('app.tenant_id',true) AND t.row_id=ANY($1::bigint[])
+      ORDER BY t.row_id${lock ? ' FOR UPDATE' : ''}`,
+    ids,
+  );
+  return { ids, hash: sha(rows.map((row) => row.r)) };
+}
+
+registerUndoAdapter({
+  handles: (operationId) => operationId === 'serial-master',
+  async capture(tx, _scope, beforeRows) {
+    return { kind: 'added', hash: (await addedSerialsTx(tx, beforeRows)).hash };
+  },
+  async restore(tx, _scope, run) {
+    const { ids, hash } = await addedSerialsTx(tx, run.beforeRows, true);
+    if (hash !== (run.afterMarks as { hash?: string } | null)?.hash)
+      throw new RepairError(
+        'changed-since',
+        'The serial records were changed after the repair, so it cannot be undone.',
+      );
+    const removed: number = await tx.$executeRawUnsafe(
+      `DELETE FROM "SRNO_MAST" WHERE tenant_id=current_setting('app.tenant_id',true) AND row_id=ANY($1::bigint[])`,
+      ids,
+    );
+    return [diff('SRNO_MAST', { delete: removed })];
   },
 });
 

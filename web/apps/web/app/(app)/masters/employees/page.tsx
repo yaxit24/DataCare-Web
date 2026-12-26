@@ -170,8 +170,11 @@ export default function EmployeeMasterPage() {
     return wanted ? rows.filter((row) => row.name.toUpperCase().startsWith(wanted)) : rows;
   }, [rows, search]);
 
+  /** The address of an employee; one saved without a code (MEM-012) is `(blank)`. */
+  const addressOf = (code: string) =>
+    `/masters/employee-master/${encodeURIComponent(code || '(blank)')}`;
+
   async function open(code: string) {
-    if (!code) return;
     setBusy(true);
     setMsg(null);
     try {
@@ -184,7 +187,7 @@ export default function EmployeeMasterPage() {
         amount: number;
         dayHours: number;
         version: string;
-      }>(`/masters/employee-master/${encodeURIComponent(code)}`);
+      }>(addressOf(code));
       setEntry({
         code: found.code,
         name: found.name,
@@ -258,7 +261,7 @@ export default function EmployeeMasterPage() {
         dayHours: entry.dayHours,
       };
       if (entryMode === 'E')
-        await put(`/masters/employee-master/${encodeURIComponent(payload.code)}`, {
+        await put(addressOf(payload.code), {
           ...payload,
           expectedVersion: version,
         });

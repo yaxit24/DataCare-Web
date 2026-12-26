@@ -1521,14 +1521,13 @@ export const books = {
       'edit.direction-locked',
       'T09',
       'refusal',
-      'MS_BOOK.cs:2564 direction disabled; :2853-2857 Ctrl+O not ported (D6); the API refuses a direction or invoice-type change of a saved book (G5)',
+      'MS_BOOK.cs:2564 direction disabled; the API refuses a direction or invoice-type change of a saved book that Ctrl+O did not open (G5, BKS-009)',
       async (ctx) =>
         withBooks(ctx, async () => {
           const { page } = await ctx.session();
           await apiBook(page, 'Z01', 'Zeta Sales', 'SALES', SALE_SLOTS);
           await openScreen(page);
           const opened = await openBook(page, 'Z01');
-          await page.keyboard.press('Control+o');
           assert.equal(await label(page, 'Tran In / Out').isDisabled(), true);
           assert.equal(await label(page, 'Invoice Type').isDisabled(), true);
           const before = await headerRows(ctx, 'Z01');
@@ -1545,9 +1544,41 @@ export const books = {
           }
           assert.deepEqual(await headerRows(ctx, 'Z01'), before);
           return {
-            observation: 'still disabled after Ctrl+O; the API refused both changes',
+            observation: 'both boxes closed; the API refused both changes',
             expected: 'locked',
             database: { before },
+          };
+        }),
+    ),
+    C(
+      'edit.ctrl-o-opens-the-types',
+      'T09',
+      'mutation',
+      'MS_BOOK.cs:2896-2900 Ctrl+O opens Tran In / Out and Invoice Type of a saved book (BKS-009); another book is closed again',
+      async (ctx) =>
+        withBooks(ctx, async () => {
+          const { page } = await ctx.session();
+          await apiBook(page, 'Z01', 'Zeta Sales', 'SALES', SALE_SLOTS);
+          await openScreen(page);
+          await openBook(page, 'Z01');
+          await page.keyboard.press('Control+o');
+          await label(page, 'Tran In / Out').selectOption('I');
+          await label(page, 'Invoice Type').selectOption('M');
+          await page.getByRole('button', { name: 'Save', exact: true }).click();
+          await page.locator('.msg.ok').waitFor();
+          const [row] = await ctx.rows(
+            `SELECT "BOOK_INOUT" io,"BOOK_TYPE" type FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='Z01'`,
+          );
+          assert.deepEqual(row, { io: 'I', type: 'M' });
+          await openBook(page, 'Z01');
+          assert.equal(await label(page, 'Tran In / Out').isDisabled(), true, 'closed again');
+          const shown = await label(page, 'Tran In / Out').inputValue();
+          assert.equal(shown, 'I');
+          return {
+            observation: 'Ctrl+O opened both boxes; In and Mix saved; the book opens closed again',
+            expected: { io: 'I', type: 'M' },
+            database: row,
+            downstream: { reopened: shown },
           };
         }),
     ),
@@ -2347,7 +2378,7 @@ export const books = {
       'keys.f1-esc-ctrl-o',
       'T17',
       'read-only',
-      'F1 to Search (:2992-2994, :2895-2897); Esc closes without a prompt (:2849-2851); Ctrl+O not ported (D6)',
+      'F1 to Search (:2992-2994, :2895-2897); Esc closes without a prompt (:2849-2851); Ctrl+O opens the two type boxes (:2896-2900)',
       async (ctx) =>
         withBooks(ctx, async () => {
           const { page } = await ctx.session();
@@ -2359,7 +2390,7 @@ export const books = {
           await waitFocus(page, 'Search record');
           await openBook(page, 'Z01');
           await page.keyboard.press('Control+o');
-          assert.equal(await label(page, 'Tran In / Out').isDisabled(), true);
+          assert.equal(await label(page, 'Tran In / Out').isDisabled(), false);
           await label(page, 'Book Name').fill('Unsaved Edit');
           const asked = answerQuestions(page, true);
           await Promise.all([
@@ -2369,7 +2400,7 @@ export const books = {
           assert.deepEqual(asked, [], 'no prompt');
           assert.equal((await headerRows(ctx, 'Z01'))[0].name, 'Zeta Sales');
           return {
-            observation: 'F1 to search, Ctrl+O inert, Esc left without a prompt',
+            observation: 'F1 to search, Ctrl+O opened the types, Esc left without a prompt',
             expected: 'desktop keys',
           };
         }),

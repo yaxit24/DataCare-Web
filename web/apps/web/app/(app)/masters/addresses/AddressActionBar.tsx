@@ -1,5 +1,5 @@
 'use client';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { VoucherAction } from '../../../../lib/voucherMnemonics';
 import { MasterActionBar } from '../MasterActionBar';
 
@@ -12,11 +12,26 @@ export function AddressActionBar({
   busy,
   saveRef,
   run,
+  onPanelDoubleClick,
+  children,
 }: {
   busy: boolean;
   saveRef: Ref<HTMLButtonElement>;
   /** What each button does on this screen. Exit stays enabled while a request runs, as it did. */
   run: Record<VoucherAction, () => void>;
+  /** PnlBotam_DoubleClick (:4663-4666) shows Exel Import. */
+  onPanelDoubleClick: () => void;
+  children?: ReactNode;
 }) {
-  return <MasterActionBar label="Address master actions" busy={busy} saveRef={saveRef} run={run} />;
+  return (
+    <MasterActionBar
+      label="Address master actions"
+      busy={busy}
+      saveRef={saveRef}
+      run={run}
+      onPanelDoubleClick={onPanelDoubleClick}
+    >
+      {children}
+    </MasterActionBar>
+  );
 }

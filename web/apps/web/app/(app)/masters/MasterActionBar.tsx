@@ -1,5 +1,5 @@
 'use client';
-import type { MouseEvent, Ref } from 'react';
+import type { MouseEvent, ReactNode, Ref } from 'react';
 import { VOUCHER_ACTION_BAR, type VoucherAction } from '../../../lib/voucherMnemonics';
 
 /**
@@ -25,6 +25,7 @@ export function MasterActionBar({
   run,
   testId,
   onPanelDoubleClick,
+  children,
 }: {
   /** The toolbar's accessible name, for example "Party master actions". */
   label: string;
@@ -35,6 +36,8 @@ export function MasterActionBar({
   testId?: string;
   /** A double click on the panel itself, not on one of its buttons (the Item master's PnlBotam_DoubleClick). */
   onPanelDoubleClick?: () => void;
+  /** A button the panel shows on demand (Exel Import), at its left end: the flow is right to left. */
+  children?: ReactNode;
 }) {
   return (
     <div className="voucher-chrome" style={{ gridArea: 'buttons' }}>
@@ -51,6 +54,7 @@ export function MasterActionBar({
             : undefined
         }
       >
+        {children}
         {VOUCHER_ACTION_BAR.map(({ action, caption, key }) => {
           const at = caption.toLowerCase().indexOf(key.toLowerCase());
           return (

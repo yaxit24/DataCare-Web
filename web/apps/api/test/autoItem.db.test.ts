@@ -262,18 +262,30 @@ type Cookie = string;
       });
     });
 
-    it('refuses a code another group has, an added unknown product and an unknown group, writing nothing', async () => {
+    it('MAI-016 makes the item of an added row whose product is not in the product master (MS_AUTO_ITEM.cs:2885-2914)', async () => {
+      const response = await save(adminCookie, [
+        { prCode: 'ZZ', prName: 'NOTHING', yn: 'Y', added: true },
+      ]);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(
+        await query(
+          `SELECT "PR_CODE" pr FROM "ITEM_MAST" WHERE tenant_id=$1 AND "PR_CODE"='ZZ'`,
+          tenantId,
+        ),
+      ).toEqual([{ pr: 'ZZ' }]);
+      expect(
+        await query(`SELECT 1 FROM "PRODUCT_MAST" WHERE tenant_id=$1 AND "PR_CODE"='ZZ'`, tenantId),
+      ).toEqual([]);
+      await exec(`DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "PR_CODE"='ZZ'`, tenantId);
+    });
+
+    it('refuses a code another group has and an unknown group, writing nothing', async () => {
       const before = await items();
       const cases: Array<[unknown[], Record<string, unknown>, string]> = [
         [
           [{ prCode: 'BG', prName: 'BANGLE', yn: 'Y' }],
           { grCode: 'S9' },
           'group S9 is not in the group master',
-        ],
-        [
-          [{ prCode: 'ZZ', prName: 'NOTHING', yn: 'Y', added: true }],
-          {},
-          'product ZZ is not in the product master',
         ],
         [
           [{ prCode: 'BG', prName: 'BANGLE', yn: 'Y' }],

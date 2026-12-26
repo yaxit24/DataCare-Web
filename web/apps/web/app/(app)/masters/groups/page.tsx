@@ -158,6 +158,8 @@ export default function GroupMasterPage() {
   const [list, setList] = useState<ListRow[]>([]);
   const [rights, setRights] = useState<Rights | null>(null);
   const [fields, setFields] = useState<Fields>(blankFields);
+  /** An account taken from its help puts the form in edit mode (:2222, :2260), so Save asks for the Edit right (MGR-012). */
+  const [helpUsed, setHelpUsed] = useState(false);
   const [entryMode, setEntryMode] = useState<'A' | 'E'>('A');
   const [version, setVersion] = useState('');
   const [items, setItems] = useState(0);
@@ -203,7 +205,9 @@ export default function GroupMasterPage() {
         text: error instanceof ApiError && error.status === 403 ? NO_RIGHTS : messageOf(error),
       });
     } finally {
-      setFields(blankFields);
+      // CLEAR_DATA blanks the text boxes only: the Rate Display tick stays as it was (:1713-1735; MGR-002).
+      setFields((f) => ({ ...blankFields, rateDisplay: f.rateDisplay }));
+      setHelpUsed(false);
       setEntryMode('A');
       setVersion('');
       setItems(0);
@@ -300,7 +304,7 @@ export default function GroupMasterPage() {
 
   async function save() {
     setMsg(null);
-    if (entryMode === 'E' && rights && !rights.canUpdate)
+    if ((entryMode === 'E' || helpUsed) && rights && !rights.canUpdate)
       return setMsg({ kind: 'err', text: NO_RIGHTS });
     if (!fields.saleAc.trim() || !fields.purcAc.trim()) {
       setMsg({ kind: 'err', text: ACCOUNTS_REQUIRED });
@@ -595,6 +599,14 @@ export default function GroupMasterPage() {
                     saleAcName: String(row.name ?? ''),
                   }))
                 }
+                onHelpPick={(row) => {
+                  setHelpUsed(true);
+                  setFields((f) => ({
+                    ...f,
+                    saleAc: String(row.code),
+                    saleAcName: String(row.name ?? ''),
+                  }));
+                }}
                 style={{ width: 80 }}
               />
               <input
@@ -632,6 +644,14 @@ export default function GroupMasterPage() {
                     purcAcName: String(row.name ?? ''),
                   }))
                 }
+                onHelpPick={(row) => {
+                  setHelpUsed(true);
+                  setFields((f) => ({
+                    ...f,
+                    purcAc: String(row.code),
+                    purcAcName: String(row.name ?? ''),
+                  }));
+                }}
                 style={{ width: 80 }}
               />
               <input
