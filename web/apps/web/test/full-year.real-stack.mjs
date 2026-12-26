@@ -5,7 +5,8 @@
  *
  * One voucher of each kind is saved through the API and copied in the database over the year, with its own number, date,
  * party and tag. Then every Lite page is opened and its safe buttons are pressed (the surface crawler), every report it
- * asked for is asked again from the year's first day to its last, and saves are timed. The times go to
+ * asked for is asked again from the year's first day to its last, and saves are timed. At the end the year is lost and
+ * restored twice (full-year-recovery.mjs). The times go to
  * test-results/full-year/result.json; the run fails on a server error or an answer over the limit.
  */
 import assert from 'node:assert/strict';
@@ -23,6 +24,7 @@ import {
 } from './features/harness.mjs';
 import { ITEMS, PARTIES, USERS, seedCatalogue } from './features/fixtures/catalogue.mjs';
 import { businessToday, fiscalYearStart } from './features/fixtures/businessClock.mjs';
+import { serverIsLost, shopIsSpoiled } from './full-year-recovery.mjs';
 import { crawlRoute, instrument, menuRoutes } from './features/surface/crawl.mjs';
 
 const scale = Number(process.env.FULL_YEAR_SCALE || 1);
@@ -453,12 +455,23 @@ try {
       .catch((e) => log(`${url}: ${e.message.split('\n')[0]}`));
     await c.close();
   }
+
+  phase = 'recovery';
+  log('the server is lost');
+  await serverIsLost(log);
+  log('one shop spoils its data');
+  const admin = await authenticatedContext(stack, { user: USERS.admin.user, password });
+  await shopIsSpoiled({
+    ...{ owner, password, log, tenant: TENANT },
+    ...{ request: admin.request, origin: stack.target.webOrigin },
+  });
+  await admin.close();
 } catch (error) {
   console.error(error);
   exitCode = 1;
 }
 const groups = new Map();
-for (const t of times.filter((x) => x.phase !== 'setup')) {
+for (const t of times.filter((x) => !['setup', 'recovery'].includes(x.phase))) {
   const key = `${t.phase} ${t.method} ${t.url.split('?')[0].replace(/\/\d{3,}/g, '/:no')}`;
   const g = groups.get(key) ?? { key, n: 0, max: 0, bad: 0, size: 0 };
   g.n++;

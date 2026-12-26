@@ -10,7 +10,6 @@ services:
       POSTGRES_DB: datacare
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./sql/perf-indexes.sql:/docker-entrypoint-initdb.d/20-perf-indexes.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U datacare -d datacare']
       interval: 10s

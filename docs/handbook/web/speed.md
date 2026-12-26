@@ -38,7 +38,8 @@ FEATURE_E2E_EDITION=L node scripts/parity-test-env.mjs -- node apps/web/test/ful
 It saves one voucher of each kind through the API, copies them in the database over the year, opens every Lite page, asks
 every report again for the whole year, times the reports on the screen and the saves, and scrolls through the whole Tag
 Stock list to prove that no row is missing. It fails on a server error or an answer over 5 seconds. `FULL_YEAR_SCALE=0.01`
-makes a small year; `FULL_YEAR_SKIP_PAGES=1` times only the reports on the screen. It is not part of CI: run it before a
+makes a small year; `FULL_YEAR_SKIP_PAGES=1` times only the reports on the screen. At the end it loses the
+year and restores it twice ([data-backup.md](data-backup.md), "Recovery drill"). It is not part of CI: run it before a
 release and after a change to a report or to a list that grows with the year.
 
 ## Open point

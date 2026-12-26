@@ -107,11 +107,26 @@ Idle was about 340 MB for the API and 225 MB for the web server. The peaks do no
 
 **Evidence.** `web/apps/api/test/backupRestoreRoute.db.test.ts` (route level: preview without writes, exact round trip with the other company and tenant untouched, passwords and keys kept and sign-in afterwards, ledger and archive rows, tenant configuration loaded into empty tables only, the refusals that change nothing including a changed and re-sealed file and an unknown field, the opaque 422, a cut-off file, parts missing, repeated or changed, another session's upload, a file changed on the server after its check, version 2 and unpacked files, the version 2 limit, a download the browser leaves, rollback of the archive and ledger rows with the data), `backupUploads.test.ts` (when uploads are deleted, disk space, the 202 answer), `backupLimits.test.ts`, `backupDownload.test.ts` (broken, unrecorded and stalled downloads), `routePolicy.test.ts` (the actions), `backupRestoreOps.test.ts` (readiness gate), `backupRestore.db.test.ts` (the WP-02A engine, unchanged), the browser cases `download.broken-has-no-success`, `restore.file-sent-once-in-parts`, `rollback.restore-refusals-change-nothing`, `rights.restore-admin-only`, `journey.restore-panel-states` and `journey.scratch-zero-diff` in `web/apps/web/test/features/modules/dataBackupRestore.mjs` (1366×768, through the real screen), and `web/scripts/restore-drill.mjs` on the isolated database (161 tables, 0 mismatches). The drill refuses to start unless it is pointed at the isolated test database (`web/scripts/lib/isolated-database.mjs`, `RESTORE_DRILL_REFUSED`; tested by `restoreDrillGuard.test.mjs`) and binds the tenant in every statement that changes data.
 
+## Recovery drill
+
+The full-year test (`web/apps/web/test/full-year-recovery.mjs`, run as in [speed.md](speed.md)) loses a whole year of a busy
+shop twice and compares every row of all 180 tables afterwards. Measured on 27 Dec 2026 on an 8 GB Mac, 499,160 rows:
+
+| Loss | Way back | File | Time |
+|---|---|---|---|
+| The server | `web/deploy/backup.sh`, then `web/deploy/restore.sh` on an empty database server | 6.4 MB | backup 1.4 s, restore 9 s |
+| One shop's data: sale lines and stock deleted, ledger changed, items renamed | Data Backup, then Restore Data through the web server | 12.5 MB | backup 10 s, restore 96 s |
+
+On the new server the row-level security, rights, indexes, constraints, triggers and functions are compared too (1,568), and
+number sequences go on after the last number. A backup that breaks off leaves no file, a cut-off file is refused, and a
+database with data is never written over. The rows are copies of a few vouchers, so real files are larger. What happened
+after the last nightly file is lost with the server: up to one day of work.
+
 ## Open work
 
 - **An API process that is killed during a download.** The web server leaves the browser waiting: no file, no `Backup Process Complete.` and nothing recorded, but no message either until the page is loaded again.
 - **The browser's own memory.** The page writes the download into the browser's own storage on the disk as it arrives (origin private file system, `web/apps/web/lib/backupDownload.ts`) and hands it to the Save dialog from there when it is known to be complete. The copy is removed when the download breaks, 5 minutes after it was handed over, or at the next visit. A browser without that storage, or a page opened without https, keeps the file in memory: a 1 GB file then took Chromium to 1.4 GB (B3, 26 December 2026). For its short life the file needs its size twice on that disk.
 - **A reset or a restore keeps photos at about twice their size** in `company_reset_archive`, as text (B3-06: 2.27 GB for 1.09 GB). Accepted: both are rare, and the rows are the only way back.
-- **Production-sized recovery (N80 / G64 / X31).** A restore of a real year, timed against the agreed RPO/RTO, with the physical `pg_dump` recovery as the disaster-recovery path; encrypted off-site retention, upgrade, rollback and outage evidence.
+- **Recovery (N80 / G64 / X31).** Still to do on the real server: the encrypted copy of the nightly files in another place, an upgrade and its way back, and a decision whether one day of lost work is acceptable or the database must be copied all the time.
 - **Browser/desktop runtime:** confirm physical save and overwrite behavior, and run the frozen matrix against the original Windows desktop. Desktop-match coverage remains 0%.
 - **Fixture breadth:** populate every included table in a representative full-Lite fixture for the restore as well as the download.

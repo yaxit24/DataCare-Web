@@ -5,7 +5,7 @@ network, built from the pnpm + turbo monorepo.
 
 | Service    | Image source         | Port (host:container) | Notes                                                     |
 | ---------- | -------------------- | --------------------- | --------------------------------------------------------- |
-| `postgres` | `postgres:16-alpine` | `5433:5432`           | healthcheck + `pgdata` volume                             |
+| `postgres` | `postgres:16-alpine` | `127.0.0.1:5433:5432` | healthcheck + `pgdata` volume                             |
 | `api`      | `Dockerfile.api`     | `127.0.0.1:4000:4000` | Fastify, `/health` liveness + `/ready` security readiness |
 | `web`      | `Dockerfile.web`     | `4001:4001`           | `@datacare/web` (Next.js 15)                              |
 
@@ -111,7 +111,6 @@ docker compose ps          # api + web should report "healthy"
   every row carries it and RLS isolates it. Run the ETL against the same Postgres instance
   (host port `5433`) using the **superuser** connection, then re-run the parity sign-off
   before go-live.
-- Optional performance indexes: `docker compose exec -T postgres psql -U datacare -d datacare < deploy/sql/perf-indexes.sql`.
 
 ## 7. Web ↔ API origin (build-time!)
 
@@ -165,27 +164,50 @@ app.example.com {
 
 ## 9. Backups
 
-Logical backups use `deploy/backup.sh` (`pg_dump -Fc` + retention pruning). Schedule it via
-cron on the host (or a sidecar) with the DB env pointed at the compose Postgres:
+Two kinds, for two kinds of loss:
+
+- **A shop spoiled its own data:** its administrator downloads and restores the company in the app (Company → Data
+  Backup, `docs/handbook/web/data-backup.md`). The other shops are not touched.
+- **The server or its disk is lost:** the nightly file of the whole database, below.
 
 ```bash
-# nightly at 01:00 — runs pg_dump inside the postgres container
-0 1 * * *  cd /path/to/web && PGUSER=datacare PGDATABASE=datacare \
-  docker compose exec -T postgres pg_dump -U datacare -d datacare -Fc \
-  > /var/backups/datacare/datacare-$(date +\%Y\%m\%d-\%H\%M\%S).dump
+# nightly at 01:00, on the host; the files go to /var/backups/datacare, 14 days are kept
+0 1 * * *  cd /path/to/web && deploy/backup.sh >> /var/log/datacare-backup.log 2>&1
 ```
 
-Restore:
+A file gets its name only after it was read back to its end, old files go only after a good new one, and a failure ends
+with a status other than 0. **Copy the folder to another place every night**: a backup on the lost server is lost with
+it. The files hold every shop's data and password hashes, so keep them encrypted there and let nobody else read them.
+
+Recovery on a new server, after steps 1 to 3 (with the same `.env`; steps 4b to 4d are part of the file and the script):
 
 ```bash
-docker compose exec -T postgres pg_restore -U datacare -d datacare --clean --if-exists < <dump-file>
+docker compose up -d postgres
+APP_DB_PASSWORD='<same value configured in .env>' deploy/restore.sh /var/backups/datacare/datacare-<time>.dump
+docker compose up -d
 ```
 
-- Keep the `pgdata` named volume on durable storage; snapshot it as a second line of defence.
-- Copy dumps **off-host** (object storage such as S3/B2) — deferred lever per ADR-0002.
-- Test a restore into a scratch database periodically; an untested backup is not a backup.
+`restore.sh` refuses a database that already has tables, writes everything in one transaction, creates `app_user`, which
+no dump contains, and lets `app_user` prove that one shop cannot see another. To go back to an older file on the same
+server, first make a new backup, then stop the stack and start it on a new, empty `pgdata` volume; keep the old volume
+until the shops have looked at their last vouchers.
+
+The full-year test does both recoveries on a whole year of a busy shop and compares every row
+(`docs/handbook/web/data-backup.md`, "Recovery drill"). Run it before a release that changes the database.
 
 ## 10. Operations
+
+**Monitoring.** `deploy/check.sh` asks every 5 minutes whether the web server, the API, the database, the separation of the
+shops and the PDF renderer work, and looks at the API's error log, the age of the last backup, the disk and the
+certificate. It tells a person when a problem starts, every 6 hours while it lasts, and when it is over.
+
+```bash
+cp deploy/check.env.example deploy/check.env && chmod 600 deploy/check.env   # say how a message is sent
+*/5 * * * *  cd /path/to/web && deploy/check.sh >> /var/log/datacare-check.log 2>&1
+```
+
+Set `HEARTBEAT_URL` too: a server that is off cannot report itself. Try it once by stopping the API
+(`docker compose stop api`) and waiting for the message.
 
 ```bash
 docker compose logs -f api          # tail API logs
