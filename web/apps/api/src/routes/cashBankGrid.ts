@@ -48,7 +48,7 @@ export function registerCashBankGridRoutes(
       chqPrintName: b.chqPrintName,
       bankName: b.bankName,
       expectedVersion: sentVersion(req.body, req.query),
-      lines: b.lines ?? [],
+      lines: b.lines, // a missing list is refused, not taken for an emptied grid (gridLines.ts)
     };
   };
   // B107: the F1 voucher help of TR_CASH, one line per CASH_DATA row (TR_CASH.cs:3406-3434).

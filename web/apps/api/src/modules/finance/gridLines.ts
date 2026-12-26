@@ -12,13 +12,32 @@ export class FinanceValidationError extends Error {
 const figures = (l: ReceiptPaymentLine | undefined): number =>
   round((Number(l?.amount) || 0) + (Number(l?.kasar) || 0), 2);
 
+const readable = (value: unknown): boolean =>
+  value == null ||
+  (typeof value === 'number' && Number.isFinite(value)) ||
+  (typeof value === 'string' && Number.isFinite(Number(value.trim())));
+
+/** Nothing is taken for an empty grid but one that says so: the rows as a list, each figure blank or a number. */
+function assertReadableGrid(lines: unknown): asserts lines is ReceiptPaymentLine[] {
+  if (!Array.isArray(lines))
+    throw new FinanceValidationError('lines is required: the rows of the voucher, as a list');
+  lines.forEach((line, i) => {
+    if (!line || typeof line !== 'object' || Array.isArray(line))
+      throw new FinanceValidationError(`line ${i + 1} is not a row`);
+    for (const key of ['amount', 'kasar'] as const)
+      if (!readable(line[key]))
+        throw new FinanceValidationError(`line ${i + 1}: ${key} is not a number`);
+  });
+}
+
 /**
  * Whether the save of an opened voucher removes it: BtnSave_Click deletes the voucher's rows (TR_CASH.cs:2988-2989) before it
  * looks at the totals (:2990), so a grid whose Amounts and Kasars add up to 0, or which has no rows, leaves no voucher.
  * A row with a figure and no account is not that: it is a row the operator has not finished, and the save refuses it.
+ * A request that cannot be read is refused, so it never removes a voucher.
  */
-export function gridIsEmptied(rawLines: ReceiptPaymentLine[] | undefined): boolean {
-  const lines = (rawLines ?? []).filter(Boolean);
+export function gridIsEmptied(lines: ReceiptPaymentLine[] | undefined): boolean {
+  assertReadableGrid(lines);
   if (lines.some((l) => !String(l.partyAc ?? '').trim() && figures(l) !== 0)) return false;
   return (
     round(

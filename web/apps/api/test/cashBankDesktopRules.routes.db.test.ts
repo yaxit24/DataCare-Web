@@ -534,6 +534,14 @@ const TYPE_B = 'You Cant Save This Voucher Becouse This Company Type is B......'
       // Not nothing: a figure whose account is still missing. And the guards of a save and of a delete.
       const unfinished = await put({ lines: [{ partyAc: '', amount: 5 }] });
       expect(unfinished.statusCode, unfinished.body).toBe(400);
+      // Nor a request that cannot be read: no list, or a figure that is no number.
+      const noNumber = [{ partyAc: 'CUST01', amount: '1,000' }];
+      const kasar = [{ partyAc: 'CUST01', amount: 0, kasar: 'x' }];
+      for (const lines of [undefined, null, 'none', [null], noNumber, kasar]) {
+        const unread = await put({ lines });
+        expect(unread.statusCode, `${JSON.stringify(lines)}: ${unread.body}`).toBe(400);
+      }
+      expect(await leftOf(coBook, vch)).toMatchObject({ cash: 1, logged });
       const outside = await put({ lines: [], vchDate: `${startYear - 1}-04-15` });
       expect(outside.statusCode, outside.body).toBe(400);
       await exec(`UPDATE "CO_SET" SET "LOCK_DATE"=$2::date WHERE tenant_id=$1`, tenantId, DAY);
