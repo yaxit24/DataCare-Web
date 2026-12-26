@@ -86,8 +86,9 @@ run('Sales Order desktop writes', () => {
       YEAR,
     );
     await sql(
+      // The standard Sales Order books are 'I' (MS_UPDATE.cs:31987); only such a book looks a tag up (TR_SALE_ORD.cs:7492).
       `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","MAIN_BOOK","BOOK_INOUT","BOOK_SNAME","BOOK_NAME","CUR_USE","BOOK_TBL_NAME")
-       VALUES($1,'01','01','S95','SALES ORDER','O','SORD','Sales Order','Y','SL_ORD_DATA'),
+       VALUES($1,'01','01','S95','SALES ORDER','I','SORD','Sales Order','Y','SL_ORD_DATA'),
              ($1,'01','01','SAL','SALES','O','CSB','Sales Book','Y','SL_DATA'),
              ($1,'01','01','ORA','ORDER ADJUST','O','OADJ','Order Adjust','Y','SL_ORD_ADJ')`,
       tenantId,
