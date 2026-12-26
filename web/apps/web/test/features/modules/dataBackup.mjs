@@ -542,6 +542,48 @@ export const dataBackup = {
       { requiredEvidence: ['browser', 'expected', 'database', 'output'] },
     ),
     C(
+      'output.tag-photo-in-archive',
+      'T16',
+      'output',
+      'UT_BKP.cs:1216-1250 backs up the whole database, the pictures included: a company with a tag photo gets its backup, and the archive holds every byte of the photo',
+      async (ctx) => {
+        // A photo's size: the database breaks its base64 into lines, which a picture of a few bytes never shows.
+        const photo = Buffer.from(Array.from({ length: 75_001 }, (_, i) => (i * 31) % 256));
+        const key = 'BKPHOTO';
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE","IMAGE_TYPE",
+             "MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER")
+           VALUES ($1,'01','01','TAG',$2,1,'T','image/png',$3,$4,'e2e')`,
+          ctx.tenantId,
+          key,
+          photo.length,
+          photo,
+        );
+        try {
+          const { page } = await ctx.session();
+          await open(page);
+          await select(page);
+          const result = await download(page);
+          verifyArchive(result.document);
+          const row = result.document.tables.ENTITY_IMAGE.rows.find((r) => r.ENTITY_KEY === key);
+          assert.ok(row, 'the photo is in the archive');
+          assert.ok(Buffer.from(row.IMAGE_BYTES.value, 'base64').equals(photo), 'byte for byte');
+          return {
+            observation: `a backup with a photo of ${photo.length} bytes completed, and the archive holds the same bytes`,
+            expected: { bytes: photo.length },
+            output: result.bytes,
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "ENTITY_IMAGE" WHERE tenant_id=$1 AND "ENTITY_KEY"=$2`,
+            ctx.tenantId,
+            key,
+          );
+        }
+      },
+      { requiredEvidence: ['browser', 'expected', 'output'] },
+    ),
+    C(
       'output.full-lite-fixture',
       'T16',
       'output',
@@ -651,6 +693,51 @@ export const dataBackup = {
           observation: 'keyboard Select → Backup initiated the named download',
           expected: { filename: artifact.suggestedFilename() },
           output: bytes,
+        };
+      },
+    ),
+    C(
+      'login.refresh-answer-lost',
+      'T13',
+      'refusal',
+      'docs/handbook/web/web-conditions.md: the answer to a login refresh is lost; the page asks again and the user stays signed in',
+      async (ctx) => {
+        // Its own login slot: the refresh changes this slot's token.
+        const session = await ctx.session(as(USERS.admin.user, 'refresh-answer-lost'));
+        const { page, context } = session;
+        const attempts = [];
+        await page.route('**/api/auth/refresh', async (route) => {
+          attempts.push(route.request().headers()['x-refresh-attempt']);
+          if (attempts.length > 1) return route.continue();
+          // The server exchanges the token; neither its answer nor the new cookies reach the browser.
+          const held = await context.cookies();
+          assert.equal((await route.fetch()).status(), 200);
+          await context.clearCookies();
+          await context.addCookies(held.filter((cookie) => cookie.name !== 'access'));
+          return route.abort();
+        });
+        await context.clearCookies({ name: 'access' });
+        await page.goto('/backup');
+        await page.waitForFunction(() => sessionStorage.getItem('datacare-refresh-attempt'));
+        for (let i = 0; i < 50 && attempts.length < 1; i++) await page.waitForTimeout(100);
+        await page.waitForTimeout(500);
+        await open(page);
+        assert.equal(new URL(page.url()).pathname, '/backup');
+        assert.equal(attempts.length, 2);
+        assert.ok(attempts[0]);
+        assert.equal(attempts[1], attempts[0]);
+        const database = await ctx.rows(
+          `SELECT count(*) FILTER (WHERE revoke_reason='refresh-reuse')::int reused FROM auth_session WHERE tenant_id=$1`,
+        );
+        assert.deepEqual(database, [{ reused: 0 }]);
+        // The browser logs the cut request itself.
+        const own = session.consoleErrors.filter((text) => !/ERR_FAILED/.test(text));
+        session.consoleErrors.splice(0, session.consoleErrors.length, ...own);
+        return {
+          observation:
+            'the first refresh lost its answer; the second, under the same number, kept the login',
+          expected: { requests: 2, reused: 0 },
+          database,
         };
       },
     ),

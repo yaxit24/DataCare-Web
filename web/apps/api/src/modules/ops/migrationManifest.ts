@@ -389,6 +389,11 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     checksum: '002b181139a85616516cdfbd1158230b91557a8fd0d80a79f029850e5f459335',
   },
   {
+    // A lost answer of a token refresh: the page that asked may ask once more within a minute (sessionContextRefresh.ts).
+    name: '20261226120000_refresh_retry',
+    checksum: '71eb0a3603c0854cb80d494984b60c33e0df7469be71de404e3fc63229550301',
+  },
+  {
     // PUR-207: the employee of a purchase tag (TR_PURC.cs:13006).
     name: '20261226130030_purchase_tag_employee',
     checksum: '2b9164336e314ca63a93c1e29f185414d26a0115eb9633284b166733ca15ebfc',

@@ -6,18 +6,19 @@ conditions, for every Lite menu that writes data, and where the rule lives.
 
 ## The rules, and where they are
 
-| Condition | Rule | Code |
-| --------- | ---- | ---- |
-| Save or Delete pressed twice | The second press joins the first request; one request leaves the browser. A different entry sent while the first is under way is refused with a message | `web/apps/web/lib/saveCommand.ts` |
-| The request or its answer is lost | The entry stays on the screen. The next Save sends the same `Idempotency-Key`; the server answers a request it already carried out from its receipt | `web/apps/web/lib/saveCommand.ts`, `web/apps/api/src/modules/shared/idempotency.ts` |
-| The entry is changed after a lost answer | The server names the voucher that was saved; nothing is written until Save is pressed once more | `web/apps/api/src/modules/shared/idempotency.ts` |
-| Which writes carry a key | One table for the browser and the server | `web/packages/core/src/guardedCommands.ts` |
-| The login ended | The entry stays. After signing in again in another tab, to the same company, year and data type, Save goes through; to another one it is refused | `web/apps/web/lib/api.ts` |
-| Two users on one record | A change or a delete carries the version that was read; the second one gets `409` and a message | `web/apps/api/src/modules/vouchers/version.ts` |
-| Two users on one tag, advance or number | Locks inside the voucher's transaction; the second is refused, or gets the next number | `web/apps/api/src/modules/vouchers/numbering.ts` and each writer |
-| Two tabs on different companies or years | Each request names the company its page was opened for; a page whose login moved to another company stops | `web/apps/web/lib/pageContext.ts` |
-| The database refuses, or the server stops | One transaction for each command, the receipt included | `web/apps/api/src/modules/shared/idempotencyContext.ts` |
-| Back, reload, close | The first Back stays and says so in a line, the second leaves; for reload and close the browser asks. The program's own keys (Esc, F-keys, menu) are not held up | `web/apps/web/components/UnsavedEntryGuard.tsx` |
+| Condition                                 | Rule                                                                                                                                                             | Code                                                                                        |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Save or Delete pressed twice              | The second press joins the first request; one request leaves the browser. A different entry sent while the first is under way is refused with a message          | `web/apps/web/lib/saveCommand.ts`                                                           |
+| The request or its answer is lost         | The entry stays on the screen. The next Save sends the same `Idempotency-Key`; the server answers a request it already carried out from its receipt              | `web/apps/web/lib/saveCommand.ts`, `web/apps/api/src/modules/shared/idempotency.ts`         |
+| The entry is changed after a lost answer  | The server names the voucher that was saved; nothing is written until Save is pressed once more                                                                  | `web/apps/api/src/modules/shared/idempotency.ts`                                            |
+| Which writes carry a key                  | One table for the browser and the server                                                                                                                         | `web/packages/core/src/guardedCommands.ts`                                                  |
+| The login ended                           | The entry stays. After signing in again in another tab, to the same company, year and data type, Save goes through; to another one it is refused                 | `web/apps/web/lib/api.ts`                                                                   |
+| The answer to a login refresh is lost     | The page asks again under the same number within a minute and stays signed in. Any other use of an exchanged token ends the session                              | `web/apps/web/lib/refreshLock.ts`, `web/apps/api/src/modules/auth/sessionContextRefresh.ts` |
+| Two users on one record                   | A change or a delete carries the version that was read; the second one gets `409` and a message                                                                  | `web/apps/api/src/modules/vouchers/version.ts`                                              |
+| Two users on one tag, advance or number   | Locks inside the voucher's transaction; the second is refused, or gets the next number                                                                           | `web/apps/api/src/modules/vouchers/numbering.ts` and each writer                            |
+| Two tabs on different companies or years  | Each request names the company its page was opened for; a page whose login moved to another company stops                                                        | `web/apps/web/lib/pageContext.ts`                                                           |
+| The database refuses, or the server stops | One transaction for each command, the receipt included                                                                                                           | `web/apps/api/src/modules/shared/idempotencyContext.ts`                                     |
+| Back, reload, close                       | The first Back stays and says so in a line, the second leaves; for reload and close the browser asks. The program's own keys (Esc, F-keys, menu) are not held up | `web/apps/web/components/UnsavedEntryGuard.tsx`                                             |
 
 ## Menu against condition
 
@@ -25,35 +26,35 @@ conditions, for every Lite menu that writes data, and where the rule lives.
 run one after the other. `same`: doing it twice gives the same result. The columns "Lost login" and "Back, reload, close"
 hold for every screen through the shared code above and are not repeated.
 
-| Menu | Twice / lost answer | Two users, one record | Two users, one source | Database refuses |
-| ---- | ------------------- | --------------------- | --------------------- | ---------------- |
-| Sales | key | version | tag, order advance, number: lock | nothing left |
-| Wh Sales | key | version | tag, number: lock | nothing left |
-| Sales Order | key | version | number: lock | nothing left |
-| Sales Return | key | version | number: lock | nothing left |
-| Purchase | key | version | number: lock | nothing left |
-| Purchase Rtn | key | version | tag, number: lock | nothing left |
-| Approval Isu | key | version | tag, number: lock | nothing left |
-| Approval Rtn | key | version | issue line, number: lock | nothing left |
-| Fine Jv Entry | key | version | number: lock | nothing left |
-| Cash Received, Bank Received | key | version | number: lock | nothing left |
-| Cash Payment, Bank Payment | key | version | number: lock | nothing left |
-| Contra Entry | key | version | number: lock | nothing left |
-| Order Cancel | key | version | advance, number: lock | nothing left |
-| Tag Opening, Only Tag Entry | key | version | number: lock | nothing left |
-| Tag Cancel | key | version | tag, number: lock | nothing left |
-| Stock Adjust | key | version | tag, number: lock | nothing left |
-| Item Opening | key | version | one sheet for each metal | nothing left |
-| Party Opening | key | version | one opening for each party | nothing left |
-| Daily Rate | key | version | one day for each location | nothing left |
-| Party, Address, Item, Group, Product, Tax, Employee, Books | key | version | code: refused if taken | one transaction |
-| Data Import | key | not applicable | lock | one transaction |
-| Company | same | version | lock | one transaction |
-| Auto Item | same | not applicable | lock | one transaction |
-| Users | same; a second create is refused | the last save stays | lock | one transaction |
-| Balance Transfer | same (the target is written again) | not applicable | lock | one transaction |
-| Data Refresh | same (an applied check is answered again) | refused if the data moved since the check | lock on each voucher | one transaction |
-| Year Create | same: the year is written again, as the desktop does | the last save stays | lock | one transaction |
+| Menu                                                       | Twice / lost answer                                  | Two users, one record                     | Two users, one source            | Database refuses |
+| ---------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------- | -------------------------------- | ---------------- |
+| Sales                                                      | key                                                  | version                                   | tag, order advance, number: lock | nothing left     |
+| Wh Sales                                                   | key                                                  | version                                   | tag, number: lock                | nothing left     |
+| Sales Order                                                | key                                                  | version                                   | number: lock                     | nothing left     |
+| Sales Return                                               | key                                                  | version                                   | number: lock                     | nothing left     |
+| Purchase                                                   | key                                                  | version                                   | number: lock                     | nothing left     |
+| Purchase Rtn                                               | key                                                  | version                                   | tag, number: lock                | nothing left     |
+| Approval Isu                                               | key                                                  | version                                   | tag, number: lock                | nothing left     |
+| Approval Rtn                                               | key                                                  | version                                   | issue line, number: lock         | nothing left     |
+| Fine Jv Entry                                              | key                                                  | version                                   | number: lock                     | nothing left     |
+| Cash Received, Bank Received                               | key                                                  | version                                   | number: lock                     | nothing left     |
+| Cash Payment, Bank Payment                                 | key                                                  | version                                   | number: lock                     | nothing left     |
+| Contra Entry                                               | key                                                  | version                                   | number: lock                     | nothing left     |
+| Order Cancel                                               | key                                                  | version                                   | advance, number: lock            | nothing left     |
+| Tag Opening, Only Tag Entry                                | key                                                  | version                                   | number: lock                     | nothing left     |
+| Tag Cancel                                                 | key                                                  | version                                   | tag, number: lock                | nothing left     |
+| Stock Adjust                                               | key                                                  | version                                   | tag, number: lock                | nothing left     |
+| Item Opening                                               | key                                                  | version                                   | one sheet for each metal         | nothing left     |
+| Party Opening                                              | key                                                  | version                                   | one opening for each party       | nothing left     |
+| Daily Rate                                                 | key                                                  | version                                   | one day for each location        | nothing left     |
+| Party, Address, Item, Group, Product, Tax, Employee, Books | key                                                  | version                                   | code: refused if taken           | one transaction  |
+| Data Import                                                | key                                                  | not applicable                            | lock                             | one transaction  |
+| Company                                                    | same                                                 | version                                   | lock                             | one transaction  |
+| Auto Item                                                  | same                                                 | not applicable                            | lock                             | one transaction  |
+| Users                                                      | same; a second create is refused                     | the last save stays                       | lock                             | one transaction  |
+| Balance Transfer                                           | same (the target is written again)                   | not applicable                            | lock                             | one transaction  |
+| Data Refresh                                               | same (an applied check is answered again)            | refused if the data moved since the check | lock on each voucher             | one transaction  |
+| Year Create                                                | same: the year is written again, as the desktop does | the last save stays                       | lock                             | one transaction  |
 
 ## Tests
 

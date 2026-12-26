@@ -5,6 +5,7 @@ import {
   previewLiteImport,
   type DataImportScope,
 } from '../modules/utilities/dataImport.js';
+import { databaseFaultText, isDatabaseFault, logRefusal } from '../modules/shared/databaseFault.js';
 import { MAX_SOURCE_BYTES } from '../modules/utilities/dataImportSource.js';
 
 interface DataImportRouteDeps {
@@ -60,15 +61,11 @@ export function registerDataImportRoutes(app: FastifyInstance, deps: DataImportR
         });
       }
       // A failed write rolled the whole import back; answer it as the other writers do (dataRepair.ts apply).
-      const text = String((error as any)?.message ?? '');
-      if (
-        (error as any)?.code === 'P2010' ||
-        /Raw query failed|violates|not-null|duplicate key/i.test(text)
-      ) {
-        const detail = text.match(/Message: `([^`]+)`/)?.[1] ?? text;
+      if (isDatabaseFault(error)) {
+        logRefusal(reply.request, error, 'the data import failed; rolled back');
         return reply.code(400).send({
           error: 'data-import-failed',
-          message: `The import failed and nothing was imported: ${detail.replace(/^ERROR:\s*/, '').slice(0, 200)}`,
+          message: `The import failed and nothing was imported: ${databaseFaultText(error).replace(/ Nothing was saved\.$/, '')}`,
         });
       }
       throw error;

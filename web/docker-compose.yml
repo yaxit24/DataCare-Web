@@ -65,8 +65,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Only this host reaches the API; browsers go through the web container (DEPLOY.md §8).
     ports:
-      - '4000:4000'
+      - '${API_BIND:-127.0.0.1}:4000:4000'
     healthcheck:
       # Readiness verifies DB connectivity, a non-bypass runtime role, and FORCE RLS coverage.
       test:

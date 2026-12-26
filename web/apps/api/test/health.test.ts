@@ -102,8 +102,36 @@ describe('ops health', () => {
   });
 });
 
+describe('readiness parts', () => {
+  it('name the role that is not safe', async () => {
+    const { prisma } = prismaWith(
+      [{ ok: 1 }],
+      [{ name: 'postgres', rolsuper: true, rolbypassrls: false }],
+      [{ tenant_tables: 167, protected_tables: 167 }],
+    );
+    expect(await readiness(prisma, 'readiness', rendererReady)).toMatchObject({
+      ready: false,
+      db: 'up',
+      role: { name: 'postgres', safe: false },
+    });
+  });
+});
+
 describe('GET /ready', () => {
-  it('returns HTTP 503 when the runtime database is not security-ready', async () => {
+  it('answers only that it is ready', async () => {
+    const { prisma } = prismaWith(
+      [{ ok: 1 }],
+      [{ name: 'app_user', rolsuper: false, rolbypassrls: false }],
+      [{ tenant_tables: 167, protected_tables: 167 }],
+    );
+    const app = await buildApp({ prisma, secret: 'test-secret', rendererProbe: rendererReady });
+    const response = await app.inject({ method: 'GET', url: '/ready' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ ready: true });
+    await app.close();
+  });
+
+  it('returns HTTP 503, without the parts, when the runtime database is not security-ready', async () => {
     const { prisma } = prismaWith(
       [{ ok: 1 }],
       [{ name: 'postgres', rolsuper: true, rolbypassrls: false }],
@@ -116,11 +144,7 @@ describe('GET /ready', () => {
     });
     const response = await app.inject({ method: 'GET', url: '/ready' });
     expect(response.statusCode).toBe(503);
-    expect(response.json()).toMatchObject({
-      ready: false,
-      db: 'up',
-      role: { name: 'postgres', safe: false },
-    });
+    expect(response.json()).toEqual({ ready: false });
     await app.close();
   });
 });

@@ -11,7 +11,7 @@ import { notifyDataChanged } from './dataChanged';
 import { createOpenedVersions } from './openedVersions';
 import { noAnswerMessage, withPlainMessage, type FailedRequest } from './plainErrors';
 import { createSaveLedger, guardedAddress, SaveUnderWayError } from './saveCommand';
-import { oneRefreshAtATime } from './refreshLock';
+import { refreshTokens } from './refreshLock';
 export { PageContextError } from './pageContext';
 export type { BrowserSessionContext, PageContextState, PageContextTicket } from './pageContext';
 
@@ -84,14 +84,7 @@ async function continueAfterSignIn(ticket: PageContextTicket): Promise<PageConte
     const readMe = () => fetch('/api/me', { credentials: 'include' });
     let response = await readMe();
     if (response.status === 401) {
-      await oneRefreshAtATime(() =>
-        fetch('/api/auth/refresh', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'content-type': 'application/json' },
-          body: '{}',
-        }),
-      );
+      await refreshTokens({ 'content-type': 'application/json' });
       response = await readMe();
     }
     if (!response.ok) return null;
@@ -178,14 +171,7 @@ async function refreshAccess(ticket: PageContextTicket): Promise<RefreshResult> 
   if (refreshInFlight?.ticket.revision === ticket.revision) return refreshInFlight.promise;
   const promise = (async (): Promise<RefreshResult> => {
     try {
-      const response = await oneRefreshAtATime(() =>
-        fetch('/api/auth/refresh', {
-          method: 'POST',
-          credentials: 'include',
-          headers: headersFor({}, ticket),
-          body: '{}',
-        }),
-      );
+      const response = await refreshTokens(headersFor({}, ticket));
       const body = await readBody(response);
       page.assertCurrent(ticket);
       if (!response.ok) {

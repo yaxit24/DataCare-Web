@@ -3845,6 +3845,11 @@ model AuthSession {
   lastContextRequestSha256 String? @map("last_context_request_sha256") @db.Char(64)
   lastContextFromEpoch     BigInt? @map("last_context_from_epoch") @db.BigInt
 
+  /// The last exchanged refresh token and the page's number for that exchange (SHA-256), for one lost answer.
+  previousRefreshJtiHash String?   @map("previous_refresh_jti_hash") @db.Char(64)
+  refreshAttemptHash     String?   @map("refresh_attempt_hash") @db.Char(64)
+  refreshRotatedAt       DateTime? @map("refresh_rotated_at") @db.Timestamptz(6)
+
   @@id([tenantId, sessionId])
   @@index([tenantId, loginName, loginCoCode], map: "auth_session_login_idx")
   @@index([tenantId, expiresAt], map: "auth_session_expiry_idx")

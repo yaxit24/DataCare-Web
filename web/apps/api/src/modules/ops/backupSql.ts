@@ -41,7 +41,9 @@ export const losslessColumnExpression = (
   const identifier = quoteIdentifier(column.name);
   // D37: an excluded secret never leaves the database; the archive carries null in its place.
   if (isExcludedSecretColumn(tableName, column.name)) return `NULL::text AS ${identifier}`;
-  if (column.dataType === 'bytea') return `encode(${identifier},'base64') AS ${identifier}`;
+  // encode() breaks its base64 into lines of 76 characters; the archive holds one unbroken text (validBase64).
+  if (column.dataType === 'bytea')
+    return `translate(encode(${identifier},'base64'),E'\\n','') AS ${identifier}`;
   if (
     column.dataType === 'bigint' ||
     column.dataType === 'numeric' ||

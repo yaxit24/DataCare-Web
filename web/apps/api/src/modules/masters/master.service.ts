@@ -1,4 +1,5 @@
-import { withTxBudget } from '../shared/txBudget.js';
+import { databaseFaultText } from '../shared/databaseFault.js';
+import { isTransactionTimeout, withTxBudget } from '../shared/txBudget.js';
 import {
   ColumnSettingsError,
   createColumnSetting,
@@ -199,8 +200,11 @@ export class ReferencedError extends Error {
   }
 }
 export class DataError extends Error {
-  constructor(public detail: string) {
-    super(detail);
+  constructor(
+    public detail: string,
+    options?: ErrorOptions,
+  ) {
+    super(detail, options);
     this.name = 'DataError';
   }
 }
@@ -211,11 +215,9 @@ export class NotFoundError extends Error {
   }
 }
 
-/** Extract a human-readable message from a Prisma raw-query DB error. */
-function dbErrorDetail(e: unknown): string {
-  const msg = String((e as { message?: string })?.message ?? '');
-  const m = msg.match(/Message: `([^`]+)`/) ?? msg.match(/ERROR:\s*([^\n]+)/);
-  return (m?.[1] ?? 'invalid-data').replace(/^ERROR:\s*/, '').trim();
+/** A write the database refused: plain words for the screen, the original as `cause` for the server log. */
+function refusedWrite(e: unknown): unknown {
+  return isTransactionTimeout(e) ? e : new DataError(databaseFaultText(e), { cause: e });
 }
 
 /** Quote an identifier. Every name comes from a config or the allowlist; any other spelling is refused, never altered. */
@@ -524,7 +526,7 @@ export async function createMaster(
     try {
       await tx.$executeRawUnsafe(ins.sql, ...ins.params);
     } catch (e) {
-      throw new DataError(dbErrorDetail(e));
+      throw refusedWrite(e);
     }
     return { created: true };
   });
@@ -567,7 +569,7 @@ export async function updateMaster(
     try {
       await tx.$executeRawUnsafe(update.sql, ...update.params);
     } catch (e) {
-      throw new DataError(dbErrorDetail(e));
+      throw refusedWrite(e);
     }
     return { updated: true };
   });
@@ -790,13 +792,14 @@ async function exportOnly(
 }
 
 /** Bulk import master rows (CSV) — each row is its own tx via createMaster, so failures are isolated.
- *  Returns counts + the first 20 per-row errors, and the read-only columns that were left out. Desktop UT_IMPORT. */
+ *  Returns counts + the first 20 per-row errors, and the read-only columns that were left out. Desktop UT_IMPORT.
+ *  `onRefused` gets the error of a row the database or a fault stopped, for the server log. */
 export async function importMaster(
   prisma: any,
   scope: MasterScope,
   config: MasterConfig,
   rows: Record<string, unknown>[],
-  actor: { user?: string } = {},
+  actor: { user?: string; onRefused?: (row: number, error: unknown) => void } = {},
 ): Promise<{
   created: number;
   failed: number;
@@ -833,6 +836,7 @@ export async function importMaster(
                 : e instanceof DataError
                   ? e.detail
                   : 'error';
+      if (e instanceof DataError ? e.cause : msg === 'error') actor.onRefused?.(i + 1, e);
       if (errors.length < 20) errors.push({ row: i + 1, error: msg });
     }
   }

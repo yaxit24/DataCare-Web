@@ -2480,11 +2480,18 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   (`web/apps/api/src/modules/rbac/authorization.ts`, `formRights.ts`). Migration `20261222100000_user_rights_per_company`
   gives each active login that has no rights of its own in its company a copy of the ones it was using there. Run the same
   statement again after loading `USER_SET` rows from a desktop database: it adds only what is missing.
+- **The user type comes from the login that signed in.** The desktop reads it once, at sign-in (`MS_LOGIN.cs:605-610`), and
+  Company → Open keeps it (`MDI_FORM.cs:7473`). The web has a login per company: a user of the sign-in company stays a user
+  in every company opened from it, also where the same name is an administrator; to work there as one, sign in to that
+  company. The sign-in login must still be active (`web/apps/api/src/modules/rbac/authorization.ts`).
 - **Master saves name their own columns.** `POST`/`PUT /masters/:name` accept the master's keys, required columns and form
   fields by their exact names and answer 400 `unknown-columns` to any other key. A CSV import leaves out the read-only
   columns an export carries and says so.
 - **Stored credentials are write-only.** A master list answers `<COLUMN>_IS_SET` instead of an integration password or key;
   a save with the box left blank keeps the stored one, a typed value replaces it.
+- **A refused entry is told in plain words.** The desktop shows the SQL Server text; the web says what to correct (too
+  long, already used, not a number) and keeps the database's own text in the server log under the request id
+  (`web/apps/api/src/modules/shared/databaseFault.ts`).
 
 ## Mac audit: Stock Report and Tag Stock lows (WP-A5, U150, U153)
 
