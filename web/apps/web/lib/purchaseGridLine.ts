@@ -54,6 +54,8 @@ export interface PurchaseLine {
   grossWt: string;
   bagWt: string;
   bagTot: string;
+  /** PsWt, the weight of one piece: it only works GrWt out and is not saved (TR_PURC.cs:7057-7060). */
+  psWt: string;
   lessWt: string;
   lossWt: string;
   netWt: string;
@@ -91,6 +93,7 @@ const COLUMN = {
   grossWt: 'grossWt',
   bagWt: 'bagWt',
   bagTot: 'bagTot',
+  psWt: 'psWt',
   lessWt: 'otherWt',
   lossWt: 'lossWt',
   netWt: 'netWt',

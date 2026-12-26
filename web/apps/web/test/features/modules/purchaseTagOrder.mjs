@@ -163,5 +163,127 @@ export function purchaseTagOrderCases(C, s) {
         }
       },
     ),
+    C(
+      'desk.line-f1-lots-touch-and-pswt',
+      'T04',
+      'mutation',
+      'PUR-075, 076, 078, 116: F1 in LotNo and ItmLot makes the next number; F1 in Touch, West % and LRate keeps the figure for the party; PsWt times the pieces is GrWt',
+      async (ctx) => {
+        const run = (sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
+        const [item] = await ctx.rows(
+          `SELECT "PR_CODE" pr FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          ITEMS.gold.code,
+        );
+        const [was] = await ctx.rows(
+          `SELECT "PURC_LOT" lot,"ITM_WITH_LOT_STK" item FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        );
+        const settings = (lot, own) =>
+          run(
+            `UPDATE "CO_SET_NEW" SET "PURC_LOT"=$2,"ITM_WITH_LOT_STK"=$3 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+            lot,
+            own,
+          );
+        const product = (pr) =>
+          run(
+            `UPDATE "ITEM_MAST" SET "PR_CODE"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"='${ITEMS.gold.code}'`,
+            pr,
+          );
+        const column = `tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='PURC_AC' AND "COL_NAME"='PsWt'`;
+        const had = await ctx.rows(`SELECT "YES_NO" shown FROM "COL_MAST" WHERE ${column}`);
+        const showWeight = async (shown) => {
+          await run(`DELETE FROM "COL_MAST" WHERE ${column}`);
+          await run(
+            `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_NEW_NAME","COL_RPT","YES_NO") VALUES ($1,'01','PURC_AC','PsWt','PsWt','N',$2)`,
+            shown,
+          );
+        };
+        const party = `tenant_id=$1 AND "AC_CODE"='${PARTIES.local.code}' AND "AC_IT_CODE"='${ITEMS.gold.code}'`;
+        const touch = () =>
+          ctx.rows(
+            `SELECT "AC_TOUCH"::float touch,"AC_WEST"::float west,"AC_LBR_RATE"::float labour FROM "TOUCH_MAST" WHERE ${party}`,
+          );
+        const kept = await ctx.rows(`SELECT * FROM "TOUCH_MAST" WHERE ${party}`);
+        assert.equal(kept.length, 0, 'the fixture party has no touch of its own');
+        try {
+          await product('GL');
+          await settings('N', 'N');
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openPurchase(page);
+          const extra = (label) => page.getByLabel(`${label} row 1`, { exact: true });
+          for (const label of ['Lot No', 'Item Lot', 'Ps Wt'])
+            assert.equal(await extra(label).count(), 0, `${label} is off in the Lite layout`);
+
+          await settings('Y', 'Y');
+          await showWeight('Y');
+          await openPurchase(page);
+          await pickSupplier(page, PARTIES.local.code);
+          await fillLine(page, 0, { ...LINE_G, pcs: '4' });
+          await extra('Ps Wt').fill('2.5');
+          await extra('Ps Wt').press('Tab');
+          const gross = page
+            .locator('[data-testid="purchase-line-grid"] [data-cell="grossWt"]')
+            .first();
+          assert.equal(Number(await gross.inputValue()), 10, '4 pieces of 2.5');
+
+          const month = await page.getByLabel(/^Date/).first().inputValue();
+          const digits = {};
+          for (const label of ['Lot No', 'Item Lot']) {
+            await extra(label).focus();
+            await page.keyboard.press('F1');
+            await page.waitForFunction(
+              (name) => document.querySelector(`[aria-label="${name} row 1"]`)?.value,
+              label,
+            );
+            digits[label] = await extra(label).inputValue();
+          }
+          assert.match(digits['Lot No'], /^GL1\d{5}$/, 'product, location 01, five digits');
+          assert.match(
+            digits['Item Lot'],
+            new RegExp(`^GL(0[1-9]|1[0-2])${year.slice(3, 4)}1\\d{4}$`),
+            `product, month (${month}), year digit, location, four digits`,
+          );
+
+          const grid = page.getByTestId('purchase-line-grid');
+          for (const [cell, figure] of [
+            ['touch', '92'],
+            ['westPct', '1.5'],
+            ['making', '140'],
+          ]) {
+            const box = grid.locator(`[data-cell="${cell}"]`).first();
+            await box.fill(figure);
+            const [answer] = await Promise.all([
+              page.waitForResponse((r) => r.url().endsWith('/purchases/touch')),
+              box.press('F1'),
+            ]);
+            assert.equal(answer.status(), 200, await answer.text());
+          }
+          await page.getByText('Touch Update...', { exact: true }).waitFor();
+          assert.deepEqual(await touch(), [{ touch: 92, west: 1.5, labour: 140 }]);
+          await ctx.shot(page, 'line-f1-keys');
+
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+          const [stored] = await ctx.rows(
+            `SELECT "LOT_NO" lot,"ITM_LOT" own,"ITM_GWT"::float gwt FROM "PR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(stored, { lot: digits['Lot No'], own: digits['Item Lot'], gwt: 10 });
+          return {
+            observation: `voucher ${vchNo}: lots ${stored.lot} and ${stored.own}, gross 10 from 4 x 2.5, the party's touch kept`,
+            expected: { stored },
+            database: { stored },
+            downstream: { touch: await touch() },
+          };
+        } finally {
+          await settings(was.lot, was.item);
+          await product(item.pr);
+          if (had.length) await showWeight(had[0].shown);
+          else await run(`DELETE FROM "COL_MAST" WHERE ${column}`);
+          await run(`DELETE FROM "TOUCH_MAST" WHERE ${party}`);
+        }
+      },
+    ),
   ];
 }

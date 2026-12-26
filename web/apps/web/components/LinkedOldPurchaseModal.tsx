@@ -737,6 +737,7 @@ function LinkedOldPurchaseModal({
             onRemoveLine={(i) => setLines((ls) => ls.filter((_, j) => j !== i))}
             vchDate={sale.vchDate}
             itmType={metal}
+            acCode={purchaseParty(sale).acCode}
             book={bookCode}
           />
           <PurchaseLineDetails lines={lines} fullGrid={fullGrid} setLine={setLine} />

@@ -932,6 +932,7 @@ function PlainPurchasePage() {
                 }}
                 vchDate={vchDate}
                 itmType={itmType}
+                acCode={acCode}
                 book={coBook}
                 columns={columns}
                 lotLocked={!!loadedVchNo}

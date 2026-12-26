@@ -981,6 +981,61 @@ const TAGGED = {
     expect(await list()).toEqual([]);
   });
 
+  const lotNo = async (query: Record<string, string>) => {
+    const answer = await call('GET', `/purchases/next-lot-no?${new URLSearchParams(query)}`);
+    expect(answer.statusCode, answer.body).toBe(200);
+    return answer.json().lotNo as string;
+  };
+
+  it('PUR-075: F1 in LotNo is the product, the location and the next five-digit serial (TR_PURC.cs:10748-10778)', async () => {
+    const shown = async () =>
+      (await call('GET', '/purchases/entry-helps')).json().columns.LOTNO.shown;
+    expect(await shown()).toBe(false);
+    await exec(`DELETE FROM "CO_SET_NEW" WHERE tenant_id=$1`, tenantId);
+    await exec(
+      `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","PURC_LOT") VALUES ($1,'01','Y')`,
+      tenantId,
+    );
+    expect(await shown()).toBe(true); // :6078-6090
+    const ask = { kind: 'lot', itCode: 'ORG', date: DAY };
+    expect(await lotNo(ask)).toBe('OR100001');
+    await create('/purchases', purchase('PR', [{ ...LINE, lotNo: 'OR100007' }]));
+    expect(await lotNo(ask)).toBe('OR100008');
+    // A blank cell goes past the grid's other rows of the product; a filled one does not (:10760).
+    const others = JSON.stringify([{ itCode: 'ORG', lot: 'OR100008' }]);
+    expect(await lotNo({ ...ask, others })).toBe('OR100009');
+    expect(await lotNo({ ...ask, others, own: 'OR100009' })).toBe('OR100008');
+  });
+
+  it('PUR-076: F1 in ItmLot adds the month and the year digit before a four-digit serial (TR_PURC.cs:10780-10811)', async () => {
+    const ask = { kind: 'item', itCode: 'ORG', date: DAY };
+    const digit = YEAR.slice(3, 4);
+    expect(await lotNo(ask)).toBe(`OR05${digit}10001`);
+    await create('/purchases', purchase('PR', [{ ...LINE, itmLot: `OR05${digit}10004` }]));
+    expect(await lotNo(ask)).toBe(`OR05${digit}10005`);
+  });
+
+  it('PUR-078: only F1 saves the touch of the party, one cell at a time (TR_PURC.cs:6481-6518)', async () => {
+    const saved = () =>
+      query(
+        `SELECT "AC_TOUCH"::float8 touch,"AC_WEST"::float8 west,"AC_LBR_RATE"::float8 labour FROM "TOUCH_MAST" WHERE tenant_id=$1`,
+        tenantId,
+      );
+    await exec(`UPDATE "CO_SET" SET "TOUCH_AUTO_SAVE"='Y' WHERE tenant_id=$1`, tenantId);
+    await create('/purchases', purchase('PR', [LINE]));
+    expect(await saved()).toEqual([]); // TR_PURC never reads TOUCH_AUTO_SAVE
+    const press = async (column: string, value: number, touch = 0) => {
+      const cell = { acCode: 'SUPT1', itCode: 'ORG', column, value, touch };
+      const answer = await call('POST', '/purchases/touch', cell);
+      expect(answer.json(), answer.body).toEqual({ message: 'Touch Update...' });
+    };
+    await press('west', 2, 91.6);
+    expect(await saved()).toEqual([{ touch: 91.6, west: 2, labour: 0 }]);
+    await press('labour', 120);
+    await press('touch', 92);
+    expect(await saved()).toEqual([{ touch: 92, west: 2, labour: 120 }]);
+  });
+
   it('PUR-098: HuId 2 to 4 and the four weights are kept (TR_PURC.cs:13021-13027, :12231-12237)', async () => {
     const marks = { huid2: 'HU2', huid3: 'HU3', huid4: 'HU4' };
     const weights = { huidWt: 1.25, huid2Wt: 0.5, huid3Wt: 0.25, huid4Wt: 0.125 };

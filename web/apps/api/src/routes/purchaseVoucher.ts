@@ -1,4 +1,6 @@
 import { openOrderIssues } from '../modules/purchase/purchaseTagOrders.js';
+import { nextPurchaseLotNo } from '../modules/purchase/purchaseLotNumber.js';
+import { saveWholesaleTouch } from '../modules/sales/wholesaleLinks.js';
 import { deleteStrayPurchase } from '../modules/purchase/strayLink.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
@@ -155,6 +157,36 @@ export function registerPurchaseVoucherRoutes(
     if (!guard(req, reply, 'view')) return;
     const q = req.query as { q?: string };
     return run(reply, 200, () => openOrderIssues(prisma, scopeOf(req), String(q.q ?? '')));
+  });
+  // PUR-075, PUR-076: F1 in LotNo or ItmLot makes the next number (TR_PURC.cs:6472-6479); `others` is the grid's other
+  // rows as JSON [{itCode,lot}].
+  app.get('/purchases/next-lot-no', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'view')) return;
+    const q = req.query as Record<string, string | undefined>;
+    return run(reply, 200, async () => {
+      let others: unknown = [];
+      try {
+        others = JSON.parse(q.others || '[]');
+      } catch {
+        others = [];
+      }
+      return nextPurchaseLotNo(prisma, scopeOf(req), {
+        kind: q.kind === 'item' ? 'item' : 'lot',
+        itCode: String(q.itCode ?? '').trim(),
+        own: String(q.own ?? '').trim(),
+        date: String(q.date ?? ''),
+        others: Array.isArray(others) ? others.slice(0, 500) : [],
+      });
+    });
+  });
+  // PUR-078: F1 on Touch, West % or LRate saves the party's default for the item (TR_PURC.cs:6481-6518), the statements
+  // of TR_WH_SALE.cs:10345-10382.
+  app.post('/purchases/touch', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'create')) return;
+    const { acCode, itCode, column, value, touch } = body(req);
+    return run(reply, 200, () =>
+      saveWholesaleTouch(prisma, scopeOf(req), { acCode, itCode, column, value, touch }),
+    );
   });
   // G200: the TagNo NewTagNo fills when Enter leaves a tag-grid row's ItCode (TR_PURC.cs:9302, :11177-11302); `taken` is
   // the grid's other rows as JSON [{itCode,tagNo,tagSrno}], whose serials push the number past them (:11280-11295).

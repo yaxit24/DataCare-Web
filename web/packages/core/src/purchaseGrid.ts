@@ -22,6 +22,7 @@ export interface PurchaseGridCells {
   /** 8 */ bagWt: number;
   /** 9 */ pcs: number;
   /** 10 */ bagTot: number;
+  /** 11, shown only where the company switches the column on; not stored */ psWt: number;
   /** 12 */ grossWt: number;
   /** 13 */ otherWt: number;
   /** 14 */ lossWt: number;
@@ -94,6 +95,7 @@ const PLACES: Record<PurchaseGridColumn, number> = {
   bagWt: 3,
   pcs: 0,
   bagTot: 3,
+  psWt: 3,
   grossWt: 3,
   otherWt: 3,
   lossWt: 3,
@@ -204,7 +206,8 @@ function pass(
     r.bagTot = f3(r.bagWt * r.pcs);
     if (r.grossWt !== 0) r.netWt = net();
   }
-  // :7057-7060 (GrWt = Pcs x PsWt) runs only with the PsWt column shown, which the Lite layout hides.
+  // :7057-7060, with the PsWt column shown (the Lite layout hides it, so PsWt stays 0): GrWt = Pcs x PsWt.
+  if (r.pcs !== 0 && r.psWt !== 0) r.grossWt = f3(r.pcs * r.psWt);
   if (r.grossWt !== r.was.grossWt) {
     r.was.grossWt = f3(r.grossWt);
     r.netWt = net();

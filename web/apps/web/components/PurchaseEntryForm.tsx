@@ -9,7 +9,8 @@ import {
   purchaseDefaultLabourType,
   purchaseGridTotals,
 } from '@datacare/core';
-import { get } from '../lib/api';
+import { get, post } from '../lib/api';
+import { TOUCH_UPDATE_MESSAGE } from '../lib/wholesaleLinks';
 import { companyFlag, companySetting, useCompanySettingsState } from '../lib/companySettings';
 import {
   applyPurchaseItem,
@@ -48,6 +49,7 @@ export const purchaseExtendedLineFields: Array<[keyof PurchaseLine, string, stri
   ['lotNo', 'Lot No', 'LOTNO'],
   ['itmLot', 'Item Lot', 'ITMLOT'],
   ['bagWt', 'Bag Wt', 'BAGWT'],
+  ['psWt', 'Ps Wt', 'PSWT'],
   ['lossWt', 'Loss Wt', 'LOSSWT'],
   ['ghtPct', 'Ghat %', 'GHT%'],
   ['ghtWt', 'Ghat Wt', 'GHTWT'],
@@ -220,6 +222,7 @@ export function PurchaseLineGrid({
   onRemoveLine,
   vchDate,
   itmType = '',
+  acCode,
   book = '',
   columns = {},
   lotLocked = false,
@@ -237,6 +240,8 @@ export function PurchaseLineGrid({
   vchDate: string;
   /** The metal the book takes (FormItmType): blank or A for all. */
   itmType?: string;
+  /** The bill's party, whose touch F1 keeps. */
+  acCode: string;
   book?: string;
   columns?: PurchaseColumnSetup;
   /** LotNo and ItmLot are read-only on a saved bill (TR_PURC.cs:6870-6884). */
@@ -299,15 +304,63 @@ export function PurchaseLineGrid({
       setNote('The rate of the day could not be read');
     }
   }
+  /** F1 in LotNo or ItmLot: the next lot of the item's product (TR_PURC.cs:6472-6479). */
+  async function nextLot(i: number, field: 'lotNo' | 'itmLot') {
+    const line = lines[i];
+    if (!line?.itCode.trim() || lotLocked) return;
+    const others = lines
+      .filter((row, j) => j !== i && row[field].trim())
+      .map((row) => ({ itCode: row.itCode.trim(), lot: row[field].trim() }));
+    const query = new URLSearchParams({
+      kind: field === 'lotNo' ? 'lot' : 'item',
+      itCode: line.itCode.trim(),
+      own: line[field].trim(),
+      date: vchDate,
+      others: JSON.stringify(others),
+    });
+    try {
+      const { lotNo } = await get<{ lotNo: string }>(`/purchases/next-lot-no?${query}`);
+      setLine(i, field, lotNo);
+    } catch {
+      setNote('The next lot number could not be read');
+    }
+  }
+  /** F1 on Touch, West % or LRate keeps the cell as the party's default for the item (TR_PURC.cs:6481-6518). */
+  async function keepTouch(i: number, field: 'touch' | 'westPct' | 'making') {
+    const line = lines[i];
+    if (!line) return;
+    try {
+      const { message } = await post<{ message: string }>('/purchases/touch', {
+        acCode: acCode.trim(),
+        itCode: line.itCode.trim(),
+        column: { touch: 'touch', westPct: 'west', making: 'labour' }[field],
+        value: n(line[field]),
+        touch: n(line.touch),
+      });
+      setNote(message);
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : 'The touch was not saved');
+    }
+  }
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     const input = event.target as HTMLElement;
     const row = input.closest('tr');
     const i = row?.parentElement ? Array.from(row.parentElement.children).indexOf(row) : -1;
     const line = lines[i];
-    const field = input.getAttribute('data-cell');
+    const field = input.closest('[data-cell]')?.getAttribute('data-cell');
     if (line && event.key === 'F1' && field === 'rate') {
       event.preventDefault();
       void dayRate(i);
+      return;
+    }
+    if (event.key === 'F1' && (field === 'lotNo' || field === 'itmLot')) {
+      event.preventDefault();
+      void nextLot(i, field);
+      return;
+    }
+    if (event.key === 'F1' && (field === 'touch' || field === 'westPct' || field === 'making')) {
+      event.preventDefault();
+      void keepTouch(i, field);
       return;
     }
     if (line && event.key === 'Enter') {
@@ -502,6 +555,7 @@ export function PurchaseLineGrid({
                     row={i}
                     baseColumns={0}
                     setValue={(row, key, value) => setLine(row, key, value)}
+                    cellProps={(_, column) => ({ 'data-cell': extraCells[column]?.[0] })}
                     readOnlyFields={lotLocked ? (['lotNo', 'itmLot'] as const) : undefined}
                   />
                   <td className="num">
@@ -550,7 +604,7 @@ export function PurchaseLineGrid({
             : 'Item Wt'}
         </span>
         {note && (
-          <span className="msg err" role="alert">
+          <span className={note === TOUCH_UPDATE_MESSAGE ? 'msg ok' : 'msg err'} role="alert">
             {note}
           </span>
         )}

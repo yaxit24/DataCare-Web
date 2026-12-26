@@ -1343,30 +1343,7 @@ async function writePurchaseTx(
       String(key.VCH_NO),
     );
 
-  if (behavior.touchAutoSave) {
-    // TR_BUL_SALE.cs:7684 and purchase equivalents persist party/item defaults in the voucher tx.
-    for (const c of computed) {
-      await tx.$executeRawUnsafe(
-        `INSERT INTO "TOUCH_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_IT_CODE","AC_TOUCH","AC_WEST","AC_LBR_RATE","AC_LBR_TYPE","MAIN_USER")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-         ON CONFLICT (tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_IT_CODE") DO UPDATE SET
-          "AC_TOUCH"=excluded."AC_TOUCH","AC_WEST"=excluded."AC_WEST",
-          "AC_LBR_RATE"=excluded."AC_LBR_RATE","AC_LBR_TYPE"=excluded."AC_LBR_TYPE","MAIN_USER"=excluded."MAIN_USER"`,
-        tenantId,
-        key.CO_CODE,
-        key.LC_CODE,
-        input.acCode,
-        String(c.in.itCode).slice(0, 5),
-        num(c.in.touch),
-        num(c.in.westPct),
-        num(c.in.labourRate),
-        desktopLabourTypeFor(c.in.labourType, purchaseDefaultLabourType(behavior.labourType)) ||
-          null,
-        ctx.mainUser || null,
-      );
-    }
-  }
-
+  // TOUCH_AUTO_SAVE is not read by TR_PURC: a purchase saves the party's touch only on F1 (PUR-078, :6481-6518).
   return { vchNo, totals: { ...totals, total: grandTotal } };
 }
 
