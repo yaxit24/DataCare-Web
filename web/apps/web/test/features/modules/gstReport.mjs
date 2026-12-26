@@ -1669,7 +1669,11 @@ export const gstReport = {
           assert.equal(await page.getByTestId('gst-report-error').count(), 0, name);
         }
         assert.deepEqual(seen, { reversed: 0, 'another year': 0 });
-        return { observation: seen, expected: { reversed: 0, 'another year': 0 } };
+        return {
+          observation:
+            'an empty report and no message for dates the wrong way round or in another year',
+          expected: { reversed: 0, 'another year': 0 },
+        };
       },
     ),
 

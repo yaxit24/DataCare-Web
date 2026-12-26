@@ -888,7 +888,10 @@ export const cashBankReport = {
           assert.ok(seen.inside.includes('Z0003'), 'the period itself lists its vouchers');
           assert.equal(await alert.count(), 0, 'no message for any of them');
           assert.equal(requests.filter((r) => r.status >= 400).length, 0);
-          return { observation: seen, expected: { empty: ['reversed', 'after', 'before'] } };
+          return {
+            observation: `no voucher and no message for dates the wrong way round or in another year; the period itself lists ${seen.inside.join(', ')}`,
+            expected: { empty: ['reversed', 'after', 'before'] },
+          };
         }),
     ),
     C(
@@ -927,7 +930,10 @@ export const cashBankReport = {
           await page.waitForFunction(
             () => document.querySelector('#cb-from')?.value === '10/04/2024',
           );
-          return { observation: { typed, done: '10/04/2024' }, expected: { kept: true } };
+          return {
+            observation: `"${typed}" typed before the first answer stayed and was completed to 10/04/2024`,
+            expected: { kept: true },
+          };
         }),
     ),
     notApplicable(
