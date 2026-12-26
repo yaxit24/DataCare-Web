@@ -669,15 +669,17 @@ double-clicked (`:4663-4666`), stays out of the web.
 
 ## Cash/Bank rules of the function ledger (WP-FX7)
 
-- **Refused where the desktop stores.** An employee code that is not in the master (`TR_CASH.cs:2907-2910` stores what was
-  typed), a negative Amount, Kasar or Charges (`:3014`, `:3041-3043` store and post it negative), and a Kasar or Charges
-  whose account is missing or is the settlement account itself (`Ac_Ledr.cs:571-574` posts one leg, or both to one account).
-  Each would leave a wrong or unbalanced ledger, so the web says why and writes nothing.
+- **Refused where the desktop stores.** A Kasar or Charges whose account is missing or is the settlement account itself
+  (`Ac_Ledr.cs:571-574` posts one leg, or both to one account). It would leave an unbalanced ledger, so the web says why and
+  writes nothing. A negative Amount, Kasar or Charges (`TR_CASH.cs:3014`, `:3041-3043`) and an employee code that is not in
+  the master (`:3050`) are stored as typed, as on the desktop.
+- **Nothing to save.** A voucher whose Amount and Kasar totals add up to 0 is not written by the desktop, which says nothing
+  (`TR_CASH.cs:2990`). The web does not write it either, and says so.
 - **Voucher number.** Enter on an unused number starts a new entry (`TR_CASH.cs:2838-2843`), but the server gives the number
   at the save, so a typed number is not kept. When the voucher got another number than the one shown, the saved line says
   "Current Voucher No has been changd New Voucher No is ..." (`:2962-2973`).
-- **Kasar-only voucher.** The one-party form saves a voucher with Kasar and no Amount (`:3014`); it posts the kasar pair
-  alone. The web's card and UPI receipts still need an Amount.
+- **Kasar-only voucher.** The grid saves a voucher with Kasar and no Amount (`:3014`); it posts the kasar pair alone. The
+  web's card and UPI receipts still need an Amount.
 - **Blank cash limit.** `CO_SET.CASH_LIMIT` empty is 0, and 0 is no limit (`Ac_Image.cs:7715`, `:7719`; `TR_CASH.cs:2913`),
   on every form that reads it. The web used 200,000 for an empty setting before.
 - **One right for the cash and the bank menu.** The web form catalogue has one entry for each direction; the desktop
@@ -697,26 +699,22 @@ double-clicked (`:4663-4666`), stays out of the web.
   refuses a voucher with Charges ("bank-charges account is not configured") and writes nothing. Lite import keeps the
   account with the other web system accounts (`SYSTEM_ACCOUNT_CODES`, which `dataImport.db.test.ts` requires of every
   seeded account).
-- **One party in the bank layout (U117).** The desktop has one grid, and a BANK REC / BANK PAY book always lays out Chq
-  No, Clearing Dt and Charges (`TR_CASH.cs:1754-1772`). The web's one-party form is that grid's single row: in BANK mode
-  it shows Cheque No and Clearing Date before Amount, Charges after it, and the Chq Ac Name and Bank Name boxes after
-  Narration. An empty Clearing Date saves the voucher date (`:3022-3029`). A voucher saved in a BANK REC / BANK PAY book
-  reopens as BANK whatever its cheque number; the generic RECEIPT / PAYMENT books still tell BANK and CHEQUE apart by the
-  cheque number, as the mode is not stored. The older CHEQUE mode is not part of this change: it keeps the three boxes it
-  always had (Cheque No, Chq Ac Name, Bank Name; no clearing date or charges). Card and UPI keep their own boxes (D17).
+- **The grid is the entry (U117).** The desktop has one grid (`TR_CASH.cs:1730-1828`), and a BANK REC / BANK PAY book always
+  lays out Chq No, Clearing Dt and Charges (`:1754-1772`); the web form is that grid. An empty Clearing Date saves the voucher
+  date (`:3022-3029`). The Mode box, which the desktop does not have, shows only where Card or UPI is switched on (D17): these
+  two keep boxes for one party. There is no CHEQUE mode: a cheque is a BANK voucher with its Chq No, and an older voucher of
+  the generic RECEIPT / PAYMENT books with a cheque number opens as BANK.
 - **Payee (B118).** Picking the account of the last row of a BANK PAY voucher sets Chq Ac Name to the account name every
-  time (`TR_CASH.cs:2297-2300`); BANK REC and the cash books leave the box alone. The one-party form shows one row, which
-  is that last row also when the voucher was read back (`DISPLAY_DATA` ends with `Rows -= 1`, `:2782-2826`), so a change
-  of party on a saved cheque names its new payee. The multi-line grid does the same for its last row; the pick on another row
-  leaves that row's payee alone, as the desktop does.
+  time (`TR_CASH.cs:2297-2300`); BANK REC and the cash books leave the box alone. The one row of a voucher is that last row
+  also when the voucher was read back (`DISPLAY_DATA` ends with `Rows -= 1`, `:2782-2826`), so a change of party on a saved
+  cheque names its new payee. The pick on another row leaves that row's payee alone, as the desktop does.
 - **After every save (B118, U116).** `CLEAR_DATA` runs after every successful save, a new voucher or an edit (`TR_CASH.cs:
-3092-3103`): every box blank (`:2609-2619`), the voucher date back to the system date (`:2623`), Employee blank
-  (`:2669-2673`), no voucher open, and the next number in Voucher No with the cursor in it (`:2674-2683`, `:2738`). The web
-  does the same after Save, an edit, New and Delete, with the number selected so typing replaces it; Enter on that number
-  moves to the date (`DISPLAY_DATA` finds no voucher, `:2840-2844`). Its Mode and Book boxes, which the desktop does not
-  have, stay as they were. The company's "Employee as user" setting (`EMP_AS_USER`, `MS_OPNCOMP.cs:999`), which would put
-  the user's own employee in the box, is stored but no web screen reads it, so Employee is blank, as it is when the screen
-  opens. The saved confirmation and the in-page print stay up.
+  3092-3103`): every box blank (`:2609-2619`), the voucher date back to the system date (`:2623`), Employee blank or, with
+  Employee as User = Y, the user's own (`:2669-2673`), no voucher open, and the next number in Voucher No with the cursor in
+  it (`:2674-2683`, `:2738`). The web does the same after Save, an edit, New and Delete. Voucher No is read-only until a
+  double click and again once a voucher is shown (`:2837`, `:3428-3430`); Enter on the number moves to the date
+  (`DISPLAY_DATA` finds no voucher, `:2840-2844`). The Mode and Book boxes, which the desktop does not have, stay as they
+  were. The saved confirmation and the in-page print stay up.
 - **Delete (U122).** The desktop checks the Lock Date, then the delete right (the voucher's own `USER_DELETE` = Y, or the
   form's `FRM_DELETE`), then asks "Are You Sure To Delete This Voucher now?" (`TR_CASH.cs:3207-3215`; `UsDelete` is read
   with the voucher, `:2765`, and `UserDelete` from `USER_SET`, `:2384`). The voucher read carries the company Lock Date
@@ -913,27 +911,27 @@ double-clicked (`:4663-4666`), stays out of the web.
   answer for both) and draws the label top right, on open, on a book change and after every save, update and delete (the
   desktop's CLEAR_DATA runs then). The figure is the desktop's `0.00` text, with no thousands separator: `1000.00 : Dr
 Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SHOW`.
-- **Time and Day (U204).** `mTime` and `mDay` sit beside Vch Date (`TR_CASH.cs:1282-1283`, `:1364-1381`), read-only, last in the
-  tab order, outside every Enter walk; the web draws them as read-only boxes with no cursor stop (WP-V2G's
-  `ContraClockBoxes`, the pair Contra and Fine Jv draw). `mTime` is `Now` as
-  "HH:mm:ss" when the form clears (`:2624`), and Save writes `VCH_TIME = mVchDate + " " + mTime` (`:3048`), so the voucher
-  holds the clock the header showed. The web server is the one clock (Business clock, above): the same `entry-state` answer
-  carries the shop's clock, the form sends it back with a create as `vchTime` (`HH:mm:ss`, refused otherwise; a clock ahead of the
-  shop's now on the shop's today is the shop's now), and the writer stores it with the voucher date, the ledger legs copying it
-  as ENTRY_TIME. An edit keeps the saved clock, and a voucher read back is shown with it (`DISPLAY_DATA`, `:2762-2763`).
-  `mDay` is `Format(date, "dddd")`, filled when the form clears or a voucher is shown (`:2625`, `:2762`); the desktop does not
-  refresh it when the date is typed over, the web reads it from the date box, so it never shows another date's weekday.
+- **Time and Day (U204).** `mTime` and `mDay` sit beside Vch Date (`TR_CASH.cs:1282-1283`, `:1364-1381`), read-only, last in
+  the tab order, outside every Enter walk; the web draws them as read-only boxes with no cursor stop (WP-V2G's
+  `ContraClockBoxes`, the pair Contra and Fine Jv draw). `mTime` is `Now` as "HH:mm:ss" when the form clears (`:2624`), and
+  Save writes `VCH_TIME = mVchDate + " " + mTime` (`:3048`), so the voucher holds the clock the header showed. The web
+  server is the one clock (Business clock, above): the same `entry-state` answer carries the shop's clock, the form sends it
+  back with a create as `vchTime` (`HH:mm:ss`, refused otherwise; a clock ahead of the shop's now on the shop's today is the
+  shop's now), and the writer stores it with the voucher date, the ledger legs copying it as ENTRY_TIME. An edit keeps the
+  saved clock, and a voucher read back is shown with it (`DISPLAY_DATA`, `:2762-2763`). `mDay` is `Format(date, "dddd")`,
+  filled when the form clears or a voucher is shown (`:2625`, `:2762`); a date typed after that leaves it, on the four
+  Cash/Bank menus as on the desktop.
 - **Enter walk (U203).** The desktop's walk is AcCode, It Desc (the Remark box under the grid), then in a BANK book Bank Name and
   Chq Ac Name (the boxes under the grid), Chq No, Clearing Dt, then Amount, Charges, Kasar and the next row's AcCode
   (`TEXT_ENTRY_KeyDown`, `TR_CASH.cs:2222-2326`; `tItDesc_KeyDown`, `tbankName_KeyDown`, `tChqPrintName_KeyDown`,
-  `:3699-3797`); Ac Name is never a stop and Employee follows only Esc (`TR_CASH_KeyDown`, `:3229-3248`). The web follows it: one
-  party's boxes and the grid's columns are drawn in that order (Remark moves from the last column of the grid to the third), Party
-  Name is read-only and out of the walk, the grid hands the cursor to the Bank Name and Chq Ac Name boxes under it and back to
-  the row's Chq No, and Employee sits under the entry, where the desktop has it. Two things the web does differently: one
-  party has no next row, so Enter on Kasar goes to Save (a grid still adds its row), and Esc closes a screen with nothing entered
-  but, with something entered or a voucher open, goes to Employee (the desktop closes whenever the totals are unchanged, which
-  would drop a typed remark). PAN (a web-only box that nothing saves) is the last box of the entry and no Enter stop; Time and
-  Day, which the desktop's tab order has last, take no cursor either.
+  `:3699-3797`); Ac Name is never a stop and Employee follows only Esc (`TR_CASH_KeyDown`, `:3229-3248`). The web follows it: the
+  grid's columns are drawn in that order (Remark moves from the last column to the third), the grid hands the cursor to the Bank
+  Name and Chq Ac Name boxes under it and back to the row's Chq No, and Employee sits under the entry, where the desktop has
+  it. Ac Name takes another name of up to 50 letters by a click or an arrow key (`:1940-1943`, `:3040`). Two things the web does
+  differently: a card or UPI receipt (D17) has one party and so no next row, and Enter on its Kasar goes to Save; and Esc closes
+  a screen with nothing entered but, with something entered or a voucher open, goes to Employee (the desktop closes whenever
+  the totals are unchanged, which would drop a typed remark). Time and Day, which the desktop's tab order has last, take no
+  cursor.
 - **A zero Amount (U215).** `TEXT_ENTRY_KeyDown` column 5 keeps the cursor in an Amount cell whose `Val` is 0 (`TR_CASH.cs:2305-2310`).
   The web does the same in one party's Amount and in the grid's; a row with no Amount is not walked past, and Save still refuses
   it (`amount must be positive`).
