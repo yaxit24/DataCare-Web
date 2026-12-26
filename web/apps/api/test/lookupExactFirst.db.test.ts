@@ -111,5 +111,38 @@ const CO = '96';
       const rows = await lookupAvailableTags(runtime, TENANT, '1', CO, 20, { lcCode: '01' });
       expect(codes(rows)).toEqual(['1', '01', '11']);
     });
+    it('SAL-059: a TAG_STOCK row under another id is not a second piece of a tag in stock (TR_SALE.cs:12230-12234)', async () => {
+      await exec(
+        `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","IT_CODE","TAG_NO","VCH_SRNO","ITM_PCS","EMP_ISU")
+       VALUES ($1,$2,'01','2026-2027','TOP','00001','RNG','700001',12,1,'N'),
+              ($1,$2,'01','2026-2027','TOP','00001','RNG','700002',13,1,'N'),
+              ($1,$2,'01','2026-2027','TOP','00001','RNG','700002',14,1,'N'),
+              ($1,$2,'01','2026-2027','TOP','00001','RNG','700003',15,1,'N')`,
+        TENANT,
+        CO,
+      );
+      // 700003 has a tag record but no stock balance, so its TAG_STOCK row still stands for it.
+      await exec(
+        `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","IT_CODE","TAG_NO","VCH_SRNO","ITM_SIGN","ITM_PCS")
+       VALUES ($1,$2,'01','2026-2027','TOP','00001','RNG','700001',12,'+',1),
+              ($1,$2,'01','2026-2027','TOP','00001','RNG','700002',13,'+',1),
+              ($1,$2,'01','2026-2027','TOP','00001','RNG','700002',14,'+',1)`,
+        TENANT,
+        CO,
+      );
+      await exec(
+        `INSERT INTO "TAG_STOCK"(tenant_id,"CO_CODE","LC_CODE","TAG_NO","VCH_SRNO","ITM_PCS")
+       VALUES ($1,$2,'01','700001',5,1),($1,$2,'01','700003',6,1)`,
+        TENANT,
+        CO,
+      );
+      const rows = await lookupAvailableTags(runtime, TENANT, '70000', CO, 20, { lcCode: '01' });
+      expect(rows.map((row) => [String(row.code), Number(row.VCH_SRNO)])).toEqual([
+        ['700001', 12],
+        ['700002', 13],
+        ['700002', 14],
+        ['700003', 6],
+      ]);
+    });
   },
 );

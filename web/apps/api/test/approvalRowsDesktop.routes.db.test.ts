@@ -41,8 +41,12 @@ const DIA = 'DIA01';
     for (const row of found)
       await exec(`DELETE FROM "${row.table_name}" WHERE tenant_id=$1`, tenantId);
   };
-  const inject = (method: 'POST' | 'PUT' | 'GET' | 'DELETE', url: string, payload?: unknown) =>
-    app.inject({ method, url, headers: { cookie }, payload: payload as any });
+  const inject = (
+    method: 'POST' | 'PUT' | 'GET' | 'DELETE',
+    url: string,
+    payload?: unknown,
+    headers: Record<string, string> = {},
+  ) => app.inject({ method, url, headers: { cookie, ...headers }, payload: payload as any });
   const ok = async (status: number, ...args: Parameters<typeof inject>) => {
     const answer = await inject(...args);
     expect(answer.statusCode, answer.body).toBe(status);
@@ -83,6 +87,10 @@ const DIA = 'DIA01';
     isuYrcd: YEAR,
     isuDbcd: 'TUR',
     isuSrNo: origSrNo,
+  });
+  /** The operator's Yes to what stays out of an issue line (approvalPartReturn.ts). */
+  const rest = (issueNo: string, restPcs: number, restGross: number, restNet = restGross) => ({
+    partReturnAck: [{ issueKey: `${YEAR}/TUR/${issueNo}/1`, restPcs, restGross, restNet }],
   });
   const stock = async (itCode: string) =>
     (
@@ -182,7 +190,7 @@ const DIA = 'DIA01';
     // 3 pieces, 6.000 g: fine 6.000 x 91.60 / 100 = 5.496; labour 3 x 5 = 15.00.
     const first = await giveBack(
       [{ ...from(out.voucherNo), itCode: LOOSE, pcs: 3, grossWt: 6, netWt: 6, labourAmount: 15 }],
-      { origBook: 'TUR', origYear: YEAR, origVchNo: out.voucherNo },
+      { origBook: 'TUR', origYear: YEAR, origVchNo: out.voucherNo, ...rest(out.voucherNo, 2, 4) },
     );
     expect(first.statusCode, first.body).toBe(201);
     expect(await details('TRR')).toEqual([
@@ -210,8 +218,8 @@ const DIA = 'DIA01';
     expect(await stock(LOOSE)).toEqual({ pcs: -2, gwt: -4, nwt: -4 });
 
     // ...the rest comes back as a row typed by hand, which names no issue (:5224-5262, :6192-6195).
-    const rest = await giveBack([{ itCode: LOOSE, pcs: 2, grossWt: 4, netWt: 4, touch: 91.6 }]);
-    expect(rest.statusCode, rest.body).toBe(201);
+    const byHand = await giveBack([{ itCode: LOOSE, pcs: 2, grossWt: 4, netWt: 4, touch: 91.6 }]);
+    expect(byHand.statusCode, byHand.body).toBe(201);
     expect(await stock(LOOSE)).toEqual({ pcs: 0, gwt: 0, nwt: 0 });
     expect((await details('TRR'))[1]).toMatchObject({
       item: LOOSE,
@@ -222,7 +230,7 @@ const DIA = 'DIA01';
     });
 
     // It opens, is edited, and is deleted; the first return's delete opens the issue line again.
-    const restNo = rest.json().voucherNo;
+    const restNo = byHand.json().voucherNo;
     const view = await ok(200, 'GET', `/tour/return/${restNo}?coBook=TRR`);
     expect(view.lines[0]).toMatchObject({ itCode: LOOSE, itName: 'Loose Chain', pcs: 2 });
     const edited = await ok(200, 'PUT', `/tour/return/${restNo}`, {
@@ -253,11 +261,85 @@ const DIA = 'DIA01';
     expect(await pending()).toHaveLength(1);
   });
 
+  it('asks before a part return closes the issue line in full, and saves nothing until the answer (:6412-6417)', async () => {
+    const out = await issue([loose]);
+    const line = { ...from(out.voucherNo), itCode: LOOSE, pcs: 3, grossWt: 6, netWt: 6 };
+    const key = { 'idempotency-key': 'part-return-draft-0001' };
+    const send = (lines: unknown[], extra: object = {}) =>
+      inject('POST', '/tour/return', { coBook: 'TRR', ...head, ...extra, lines }, key);
+    const nothing = async () => {
+      expect(await details('TRR')).toEqual([]);
+      expect(await stock(LOOSE)).toEqual({ pcs: -5, gwt: -10, nwt: -10 });
+      expect((await details('TUR'))[0]!.rec).toBe('N');
+      expect(await pending()).toHaveLength(1);
+    };
+    const asked = await send([line]);
+    expect(asked.statusCode, asked.body).toBe(409);
+    const refusal = asked.json();
+    expect(refusal.error).toBe('approval-part-return');
+    expect(refusal.details).toMatchObject({
+      reason: 'confirm',
+      rows: [
+        {
+          issueKey: `${YEAR}/TUR/${out.voucherNo}/1`,
+          line: 1,
+          restPcs: 2,
+          restGross: 4,
+          restNet: 4,
+        },
+      ],
+    });
+    expect(refusal.details.rows[0].question).toBe(
+      `Loose Chain (${LOOSE}) of Approval Isu ${out.voucherNo}: 10.000 g went out and 6.000 g comes back. The other 4.000 g, 2 pcs will no longer be offered for a return or appear in any report.`,
+    );
+    await nothing();
+    // A Yes to other figures, or to another line, is no answer.
+    const stale = await send([line], rest(out.voucherNo, 2, 3));
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json().details.reason).toBe('stale');
+    expect((await send([line], rest('99999', 2, 4))).statusCode).toBe(409);
+    await nothing();
+    // The Yes goes under the draft's own key; the same request again answers with the saved voucher.
+    const yes = await send([line], rest(out.voucherNo, 2, 4));
+    expect(yes.statusCode, yes.body).toBe(201);
+    const replay = await send([line], rest(out.voucherNo, 2, 4));
+    expect(replay.json().voucherNo).toBe(yes.json().voucherNo);
+    expect(await details('TRR')).toHaveLength(1);
+    expect((await details('TUR'))[0]!.rec).toBe('Y');
+  });
+
+  it('asks for a changed rest on an edit, not for the one already accepted, and never for a whole return', async () => {
+    const out = await issue([loose]);
+    const whole = { ...from(out.voucherNo), itCode: LOOSE };
+    const made = await giveBack([whole]);
+    expect(made.statusCode, made.body).toBe(201);
+    const no = made.json().voucherNo;
+    const put = (version: string, extra: object) =>
+      inject('PUT', `/tour/return/${no}`, {
+        coBook: 'TRR',
+        ...head,
+        expectedVersion: version,
+        ...extra,
+      });
+    const less = { ...whole, oldSrNo: 1, pcs: 5, grossWt: 9, netWt: 9, fineWt: 8.244 };
+    const { version } = made.json();
+    const asked = await put(version, { lines: [less] });
+    expect(asked.statusCode).toBe(409);
+    expect(asked.json().details.rows[0]).toMatchObject({ restPcs: 0, restGross: 1 });
+    expect((await details('TRR'))[0]).toMatchObject({ gwt: 10 });
+    const saved = await put(version, { lines: [less], ...rest(out.voucherNo, 0, 1) });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const again = await put(saved.json().version, { lines: [less], vchDesc: 'AGAIN' });
+    expect(again.statusCode, again.body).toBe(200);
+    expect((await details('TRR'))[0]).toMatchObject({ gwt: 9 });
+  });
+
   it('keeps a changed part return on an edit of its remark, and takes a changed weight on an edit', async () => {
     const out = await issue([loose]);
-    const made = await giveBack([
-      { ...from(out.voucherNo), itCode: LOOSE, pcs: 3, grossWt: 6, netWt: 6, labourAmount: 15 },
-    ]);
+    const made = await giveBack(
+      [{ ...from(out.voucherNo), itCode: LOOSE, pcs: 3, grossWt: 6, netWt: 6, labourAmount: 15 }],
+      rest(out.voucherNo, 2, 4),
+    );
     const no = made.json().voucherNo;
     const view = await ok(200, 'GET', `/tour/return/${no}?coBook=TRR`);
     const row = { oldSrNo: 1, ...from(out.voucherNo), itCode: LOOSE };
@@ -274,6 +356,7 @@ const DIA = 'DIA01';
       ...head,
       expectedVersion: same.version,
       lines: [{ ...row, pcs: 4, grossWt: 8, netWt: 8, fineWt: 7.328 }],
+      ...rest(out.voucherNo, 1, 2),
     });
     expect(await stock(LOOSE)).toEqual({ pcs: -1, gwt: -2, nwt: -2 });
   });

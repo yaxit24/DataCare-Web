@@ -132,8 +132,9 @@ export function editIssuedLine(
  * SRT-130: a typed NetAmt is the price asked for, and the labour takes the difference: LbrAmt = NetAmt - OthAmt - ItAmt,
  * then its LbrRate when the row had one (CommPassTotal, column 24, TR_SALE_RTN.cs:6982-7090). A row with an MRP keeps the
  * MRP as its net, and a difference below 0 is no labour. Two points differ, so that the row reopens as it was saved: a
- * row left without labour has no rate either, and a K rate is per kg (the desktop divides by 1000 where it should
- * multiply, :7051, which would price the labour at 0).
+ * row left without labour has no rate either, and a K rate is per kg. The desktop keeps the typed LbrAmt too, but works
+ * LBR_RATE with / 1000 (:7051; :5024 the same) where :4936 and TR_SALE.cs:11043 have x 1000, so it stores 0, or a tiny
+ * figure when labour rates keep decimals; a later pass over the row then works LbrAmt from that figure (:6862).
  */
 export function typeIssuedNet(line: IssuedLine, shown: IssuedPreview, typed: string): IssuedLine {
   const net = round(num(typed), 2);

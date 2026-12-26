@@ -3,9 +3,125 @@
  * runs beside the postings (books without a data type, voucher remarks).
  */
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
 export const accountCases = ({ C, exec, as, openScreen, checkFamily, isApi, apiPath, YEAR }) => [
+  C(
+    'refusal.older-build-cash-day-book',
+    'T06',
+    'refusal',
+    'B269 (owner decision): on a year whose cash day book has the party and the cash account the other way round (Ac_Rojmel.cs:181, :187 write them the current way), Cash/Bank shows the differences, says why it is not applied and offers no Apply; the server refuses a direct apply too',
+    async (ctx) => {
+      const operation = 'data-refresh-account-cash-bank';
+      // The desktop writes cash payments to a CASH PAY book. The catalogue's PAY is the web's own generic PAYMENT book, which
+      // no desktop build wrote, so the case makes it a CASH PAY book while it runs.
+      const [{ main }] = await ctx.rows(
+        `SELECT "MAIN_BOOK" main FROM "BOOK_DATA"
+          WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK"='PAY'`,
+      );
+      const setMainBook = (value) =>
+        exec(
+          ctx,
+          `UPDATE "BOOK_DATA" SET "MAIN_BOOK"=$2
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK"='PAY'`,
+          value,
+        );
+      const { page } = await ctx.session(as(USERS.admin.user, operation));
+      await openScreen(page);
+      let vchNo = '';
+      const dayBook = () =>
+        ctx.rows(
+          `SELECT "LEDR_KEY" k,"AC_CODE" ac,"LD_CODE" ld FROM "ROJ_MEL_DATA"
+            WHERE tenant_id=$1 AND "CO_YEAR"=$2 AND "CO_BOOK"='PAY' AND "VCH_NO"=$3 ORDER BY 1`,
+          YEAR,
+          vchNo,
+        );
+      const checksum = `${'f'.repeat(48)}${String(Date.now()).slice(-16).padStart(16, '0')}`;
+      try {
+        await setMainBook('CASH PAY');
+        const created = await page.request.post('/api/payments', {
+          data: {
+            coBook: 'PAY',
+            vchDate: businessToday(),
+            partyAc: PARTIES.local.code,
+            partyName: PARTIES.local.name,
+            amount: 91.5,
+            mode: 'cash',
+            itDesc: 'DRF older build',
+          },
+        });
+        assert.equal(created.status(), 201, await created.text());
+        vchNo = String((await created.json()).vchNo).padStart(5, '0');
+        await exec(
+          ctx,
+          `INSERT INTO "company_backup_run"(tenant_id,co_code,checksum,document_version,generated_at,table_count,row_count,operator)
+           VALUES ($1,'01',$2,1,now(),1,0,$3)`,
+          checksum,
+          USERS.admin.user,
+        );
+        await exec(
+          ctx,
+          `UPDATE "ROJ_MEL_DATA" SET "AC_CODE"="LD_CODE","LD_CODE"="AC_CODE"
+            WHERE tenant_id=$1 AND "CO_YEAR"=$2 AND "CO_BOOK"='PAY' AND "VCH_NO"=$3`,
+          YEAR,
+          vchNo,
+        );
+        const older = await dayBook();
+        assert.ok(older.length > 0);
+        await Promise.all([
+          page.waitForResponse((value) =>
+            isApi(value, '/utilities/data-refresh/data-refresh-account/preview'),
+          ),
+          page.getByRole('button', { name: 'Account', exact: true }).click(),
+        ]);
+        await page.locator('#account-family').selectOption('cash-bank');
+        const preview = await checkFamily(page, 'cash-bank');
+        assert.equal(preview.applyAvailable, false);
+        await page.locator(`tr[data-voucher="PAY/${vchNo}"]`).waitFor();
+        await page.getByText(/an older version of the desktop program wrote this year's/).waitFor();
+        assert.equal(
+          await page.getByRole('button', { name: 'Apply Cash/Bank repair', exact: true }).count(),
+          0,
+        );
+        const refused = await page.request.post(`/api/utilities/data-refresh/${operation}/apply`, {
+          // Full authority, so the only thing left to refuse it is the year's own data.
+          data: {
+            previewHash: preview.previewHash,
+            confirmation: preview.requiresConfirmation,
+            reason: 'older build year',
+            operatorPassword: process.env.FEATURE_E2E_PASSWORD ?? '',
+            backupReference: checksum,
+          },
+        });
+        const answer = await refused.json();
+        assert.equal(refused.status(), 400, JSON.stringify(answer));
+        assert.equal(answer.code, 'refused-for-this-data');
+        assert.deepEqual(await dayBook(), older, 'nothing is changed');
+        return {
+          observation: `PAY/${vchNo} listed; ${preview.blockedReason}`,
+          expected: 'shown, not applied',
+          database: { older },
+        };
+      } finally {
+        await setMainBook(main);
+        await ctx.owner.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge"='on'`);
+          await tx.$executeRawUnsafe(
+            `DELETE FROM "company_backup_run" WHERE tenant_id=$1 AND checksum=$2`,
+            ctx.tenantId,
+            checksum,
+          );
+        });
+        for (const table of ['CASH_DATA', 'AC_DATA', 'ROJ_MEL_DATA', 'TEMP_BOOK_DATA'])
+          await exec(
+            ctx,
+            `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='PAY' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+      }
+    },
+  ),
   C(
     'account.party-opening-check-and-repair',
     'T07',

@@ -232,6 +232,24 @@ export async function saveApproval(page, kind = 'issue', method = 'POST') {
   return response;
 }
 
+/** Save a return that brings back less than went out: the web asks first, and Yes sends the same save again. */
+export async function savePartReturn(page) {
+  const asked = await saveApproval(page, 'return');
+  assert.equal(asked.status(), 409, await asked.text());
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (answer) =>
+        answer.request().method() === 'POST' &&
+        new URL(answer.url()).pathname === '/api/tour/return',
+    ),
+    page
+      .getByRole('alertdialog', { name: 'Confirm part return', exact: true })
+      .getByRole('button', { name: 'Yes', exact: true })
+      .click(),
+  ]);
+  return response;
+}
+
 export async function createIssue(ctx, tag, description = 'browser approval', session) {
   const { page } = await openApproval(ctx, 'issue', session);
   await fillIssue(page, tag, description);

@@ -59,6 +59,7 @@ import {
   PurchaseTagGrid,
   regroupTagRows,
   tagRowsAfterLineRemoved,
+  tagPhotoKey,
   tagRowsFromView,
   tagsBodyFor,
   type PurchaseTagRow,
@@ -146,6 +147,9 @@ function PlainPurchasePage() {
   // G200: the tag grid (TR_PURC MSG), one list for the voucher; each row belongs to the item line it was typed after.
   const [tagRows, setTagRows] = useState<PurchaseTagRow[]>(() => [blankTagRow(0, '')]);
   const [tagLine, setTagLine] = useState(0);
+  // The desktop's image buttons act on the CURRENT tag-grid row, so the row that last held focus
+  // owns the photograph. It persists after blur so clicking the panel does not clear it.
+  const [tagAt, setTagAt] = useState(0);
   /** Esc from the item grid goes to the tag grid's open last row (TR_PURC.cs, `MSG` after `MSG_PR`). */
   function enterTagGrid() {
     setTagRows((rs) => {
@@ -191,9 +195,6 @@ function PlainPurchasePage() {
     },
     onEscape: enterTagGrid,
   });
-  // The desktop's image buttons act on the CURRENT grid row, so the row that last held focus
-  // owns the photograph. It persists after blur so clicking the panel does not clear it.
-  const [imageRow, setImageRow] = useState(0);
   const [tender, setTender] = useState<Tender>({});
   const [result, setResult] = useState<any>(null);
   const [voucherLookup, setVoucherLookup] = useState('');
@@ -395,6 +396,7 @@ function PlainPurchasePage() {
     setLines([blank()]);
     stones.load([[]]);
     setTagRows([blankTagRow(0, pricing.defaultLType)]);
+    setTagAt(0);
     setTagLine(0);
     setTender({});
     setEmpCode('');
@@ -551,6 +553,7 @@ function PlainPurchasePage() {
       const loadedLines: Line[] = (view.lines ?? []).map(purchaseLineFromView);
       setLines(loadedLines.length ? loadedLines : [blank()]);
       setTagRows(tagRowsFromView(view.lines ?? [], pricing.defaultLType));
+      setTagAt(0);
       // Repopulate the stone sub-detail per line. Without this the API returns the stones and the
       // screen still shows none, so an unchanged save posts an empty array and deletes them —
       // the reader fix alone does not close the loss, the round trip has to be closed at both ends.
@@ -937,6 +940,8 @@ function PlainPurchasePage() {
                 rows={tagRows}
                 setRows={setTagRows}
                 currentLine={tagLine}
+                current={tagAt}
+                setCurrent={setTagAt}
                 lineItem={(line) => lines[line]?.itCode ?? ''}
                 defaultLType={pricing.defaultLType}
                 vchDate={vchDate}
@@ -1307,8 +1312,7 @@ function PlainPurchasePage() {
       {/* Desktop BtnImgS / BtnImgC / BtnImgD photograph the tag on the current grid row. */}
       <EntityImagePanel
         entityType="TAG"
-        entityKey={lines[imageRow]?.tagNo ?? ''}
-        instance={imageRow + 1}
+        {...tagPhotoKey(tagRows[Math.min(tagAt, tagRows.length - 1)])}
         label="Tag image"
         testId="purchase-image"
       />

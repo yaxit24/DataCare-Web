@@ -442,7 +442,9 @@ export async function lookupBullionBookings(
  * sold tag and only learn at save that it is gone.
  *
  * One row per tag INSTANCE (TAG_NO, VCH_SRNO, IT_CODE), with the first BAR_DETL row's figures, as the save path
- * resolves it (`availableBarTags`); tags that exist only in TAG_STOCK (created on the web) are listed too. The
+ * resolves it (`availableBarTags`); tags that exist only in TAG_STOCK (created on the web) are listed too, but not next
+ * to a piece in stock with the same number: the desktop knows only the BAR_DETL pieces with a MAIN_STOCK balance
+ * (TR_SALE.cs:12230-12234), and a sale deleted under a tag id that is not the tag's own leaves such a row behind. The
  * figures returned are the ones the grid shows before save — weights, purity, stored fine, labour and amounts.
  */
 export async function lookupAvailableTags(
@@ -507,6 +509,7 @@ export async function lookupAvailableTags(
                               AND b."CO_CODE"=s."CO_CODE" AND b."LC_CODE"=s."LC_CODE"
                               AND b."TAG_NO"=s."TAG_NO"
                               AND coalesce(b."VCH_SRNO",0)=coalesce(s."VCH_SRNO",0))
+            AND ($3::text='' OR s."TAG_NO" NOT IN (SELECT "TAG_NO" FROM bar WHERE "TAG_NO" IS NOT NULL))
        )
        SELECT * FROM (SELECT * FROM bar UNION ALL SELECT * FROM web) t
         WHERE $6::text IN ('','A') OR upper(btrim("IT_TYPE"::text))=$6

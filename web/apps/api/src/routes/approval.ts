@@ -20,6 +20,7 @@ import {
   approvalVoucherList,
   pendingApprovalIssues,
 } from '../modules/tour/approvalHelp.js';
+import { parsePartReturnAck } from '../modules/tour/approvalPartReturn.js';
 import { approvalDesignHelp, approvalEntryHelps } from '../modules/tour/approvalEntry.js';
 import { readApprovalTagRate } from '../modules/tour/approvalTagRate.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
@@ -185,6 +186,18 @@ const ISSUE_SCHEMA = {
   required: ['coBook', 'lines'],
   properties: COMMON_PROPERTIES,
 } as const;
+/** The operator's Yes to a row that brings back less than went out (approvalPartReturn.ts). */
+const PART_RETURN_ACK_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['issueKey', 'restPcs', 'restGross', 'restNet'],
+  properties: {
+    issueKey: { type: 'string', maxLength: 40 },
+    restPcs: PCS,
+    restGross: WEIGHT,
+    restNet: WEIGHT,
+  },
+} as const;
 const RETURN_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -202,6 +215,7 @@ const RETURN_SCHEMA = {
         { type: 'number', minimum: 1, maximum: 99_999_999 },
       ],
     },
+    partReturnAck: { type: 'array', maxItems: 200, items: PART_RETURN_ACK_SCHEMA },
   },
 } as const;
 const PARAMS = {
@@ -393,6 +407,7 @@ export function registerApprovalRoutes(app: FastifyInstance, h: ApprovalRouteHel
       origBook: b.origBook,
       origYear: b.origYear,
       origVchNo: b.origVchNo,
+      partReturnAck: parsePartReturnAck(b.partReturnAck),
     };
   };
   const no = (req: FastifyRequest) => (req.params as { vchNo: string }).vchNo;

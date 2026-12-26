@@ -289,8 +289,9 @@ function cellsOf(source: Record<string, unknown>): Partial<ReceivedLine> {
 export function importedLine(l: Record<string, any>): ReceivedLine {
   const itType = text(l.itType);
   const taxed = num(l.lineTaxPct) > 0;
-  // WEB-CHANGE (SRT-097): the sale took ITM_FINE out of stock (Ac_Stock.cs:108, RP_STOCK.cs:2896), so a sold line
-  // without a karigar fine brings that back with its touch and wastage. The desktop brings back its 0 (:16464-16470).
+  // WEB-CHANGE (SRT-097): KR_FINE when there is one, as the desktop's import (:16470). When it is 0, the sale's ITM_FINE,
+  // which the sale took out of stock (Ac_Stock.cs:108), with its touch and wastage, as the desktop's F1 pick of one sold
+  // line (:3929). What the desktop saves in that case awaits a live measurement (issue #480, Win(2) question 41).
   const own = num(l.karigarFine) === 0 && num(l.fine) !== 0;
   const line: ReceivedLine = {
     ...blankReceivedLine(),

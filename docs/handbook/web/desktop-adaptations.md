@@ -864,6 +864,9 @@ double-clicked (`:4663-4666`), stays out of the web.
   and the per-row Ctrl+D delete of a stored tag before saving (TR_PURC.cs:10160-10210: the web deletes the row from the
   grid and the save rewrites the voucher).
   VCH_SRNO follows the web's one counter per location, as for Tag Opening.
+- **Photograph of a tag (G212).** The panel follows the tag row the cursor was last on, keyed by TagNo and VCH_SRNO
+  (`TR_PURC.cs:13951`). The desktop gives a new row its VCH_SRNO while it is typed (`:8772`); the web gives it at the save, so
+  the photograph of a new tag is taken after the save, on the reopened bill.
 - **SRNO_MAST per tag (B235).** Each saved grid tag gets the desktop's SRNO_MAST row (CO_CODE, LC_CODE, TAG_SRNO, VCH_SRNO,
   TAG_NO, IT_CODE), the row of the same TAG_SRNO + TAG_NO deleted first (NextDm `TR_PURC.cs:13052-13055`), and a voucher
   delete removes each tag's row by VCH_SRNO + TAG_NO (`:13462`); an edit rewrites them the same way, and a tag removed
@@ -1265,7 +1268,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
   Hallmark Sale form writes neither tag weight (TR_SALE_HM has no TAG_GWT / TAG_NWT); the web's Hallmark Sale saves
   through the Sales writer and stores the Sales values.
 - **Tag scan instance.** A typed number that several pieces in stock have opens the help over those pieces, as on the
-  desktop (`TR_SALE.cs:12311-12342`, SAL-059). The desktop's MsCoStockMerge option (the help over every company of the location) is not
+  desktop (`TR_SALE.cs:12311-12342`, SAL-059). A piece is a tag record with a positive stock balance (`:12230-12234`); a
+  row of the web's own TAG_STOCK stands only for a number that has no such piece. The desktop's MsCoStockMerge option (the help over every company of the location) is not
   ported; the web reads the session company.
 - **Sales Order narration help (U14).** F1 on the description box lists earlier narrations only in the A and E editions
   (`TR_SALE_ORD.cs:10594`); Lite has no such help, so the web adds none.
@@ -1617,9 +1621,11 @@ entry on a T book while the bill has a tax. The deliberate differences:
   `saleReturnSettlement`, the function the writer posts). The web keeps its tender boxes below the grid; they go to the
   active column. Columns the Lite screen hides (Touch, West%, Ght%, Fine, Lbr%, Mrp, the karigar block) are not shown;
   a picked tag still carries them. A typed NetAmt
-  gives the labour back (`:6982-7090`, SRT-130), with two differences, so that the row reopens as it was saved: a K rate is
-  worked per kg (the desktop divides by 1000 where it should multiply, `:7051`, which prices the labour at 0), and a row
-  left without labour has no labour rate.
+  gives the labour back (`:6982-7090`, SRT-130), with two differences, so that the row reopens as it was saved. A row left
+  without labour has no labour rate. A K rate is worked per kg: the desktop divides by 1000 on this path (`:7051`, and
+  `:5024` in the returned items) where `:4936` in the same form and `TR_SALE.cs:11043` multiply. The typed LbrAmt stays on
+  the desktop; it is LBR_RATE that becomes 0, or a tiny figure when labour rates keep decimals, and in that second case a
+  later pass over the row works LbrAmt from the rate again (`:6862`), which can reduce the amount.
 - **Tag of an item given.** The TagNo cell lists the location's tags in stock (`available-tags`, the desktop tag help of
   `:8842`). A tag that exists only in the web's TAG_STOCK has no desktop stock and is refused at save. A tag given twice
   on one voucher is "Duplicate Tag No" (`:9313`). The karigar block of a tagged item given is the tag's (KR_NET_WT,
@@ -1638,10 +1644,12 @@ entry on a T book while the bill has a tax. The deliberate differences:
   does the web. A company created on the web has that account under the code `GST`, so its row names `GST`; a company with
   neither gets the tax code's own account (`web/apps/api/src/modules/sales/saleReturnDayBook.ts`).
 - **An imported line without a karigar fine (SRT-097).** The bill import takes the sold line's karigar touch, wastage and
-  fine as the returned line's (`:16464-16470`). A sold line often has KR_FINE 0. The sale still took its ITM_FINE out of the
-  fine stock (Sale_Stk, `Ac_Stock.cs:108`; the stock report reads ITM_FINE going out and KR_FINE coming in,
-  `RP_STOCK.cs:2896`), and the desktop's return brings 0 back, so the metal is lost from the fine. The web returns such a
-  line with the sale's own touch, wastage and ITM_FINE.
+  fine as the returned line's (`:16464-16470`), and so does the web when there is a karigar fine. A sold line can have
+  KR_FINE 0 while the sale took its ITM_FINE out of the fine stock (Sale_Stk, `Ac_Stock.cs:108`; the stock report reads
+  ITM_FINE going out and KR_FINE coming in, `RP_STOCK.cs:2896`). Only then the web takes the sale's own touch, wastage and
+  ITM_FINE. The desktop has other ways to a fine: the F1 pick of a single sold line copies ITM_FINE (`:3929`), and leaving
+  a cell of a row without touch and wastage sets the fine to net + ghat (`:4838`). So this is not a proven desktop defect:
+  what the desktop saves for such a line awaits the live measurement, Win(2) question 41 on issue #480.
 - **Untaxed interstate returns reopen.** A reopened return takes its inter-state flag from the stored `AC_GST_TYPE`, so
   an exchange the customer paid (no IGST) can be edited.
 - **Tags taken back (B214).** As on the desktop, every line taken back gets an id of its own when it is added or
@@ -2780,3 +2788,17 @@ these refusals (`web/apps/api/src/modules/sales/orderCancel.ts`, `orderCancelTag
   `ORDADV`. Both are taken as the counter party, for the question about the address and for the cash limit.
 - **A tax saved with an empty percentage (MTX-005).** The desktop deletes the old rows, then fails on the empty number, and the
   tax is gone (`MS_TAX.cs:1875-1876`). The web saves 0.
+
+## Older-build years and part returns (WP-FX18)
+
+- **Data Refresh, Account, on a year an older desktop build wrote (B269).** The desktop's Account button rebuilds every posting
+  in the running program's shape. An older build kept the party and the cash account of a cash day-book row the other way
+  round (`Ac_Rojmel.cs:181`, `:187` are the current order), and numbered the ledger lines of a sale differently
+  (`Ac_Ledr.cs:90-94`). On such a year the web still shows the differences of Cash/Bank or Sales, says why they are not
+  applied, and the server refuses the apply; no money depends on them. The other families keep working, and a year written by
+  the current program or by the web is never refused (`accountRefreshOlderBuild.ts`).
+- **Approval Rtn with less than went out (ART-019).** Both close the issue line in full (`TR_APR_ISU.cs:6412-6417`), so the rest
+  is no longer offered on a return nor shown in a pending report. The desktop says nothing. The web first asks, naming the
+  item and the weight or pieces that stay out; No saves nothing and puts the cursor back on the row. The server asks too: it
+  refuses the save with 409 `approval-part-return` until the request carries `partReturnAck` with exactly those figures
+  (`approvalPartReturn.ts`). An edit does not ask again for a rest that is already saved.

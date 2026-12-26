@@ -45,6 +45,8 @@ interface Preview {
   previewHash: string;
   applyAvailable: boolean;
   blockedReason: string | null;
+  /** The family can be applied, but not to this year: `blockedReason` says why (B269). */
+  refused: boolean;
   completionText: string | null;
   clean: boolean;
   diffs: TableDiff[];
@@ -319,7 +321,8 @@ export function AccountCheck({
           )}
           {!preview.applyAvailable && (
             <div className="msg err" role="status">
-              Apply not available until verified: {preview.blockedReason}
+              {preview.refused ? '' : 'Apply not available until verified: '}
+              {preview.blockedReason}
             </div>
           )}
           {preview.applyAvailable && !preview.clean && (

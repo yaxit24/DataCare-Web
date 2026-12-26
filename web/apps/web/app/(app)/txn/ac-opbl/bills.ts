@@ -83,14 +83,15 @@ export const n = (v: string) => Number(v || 0) || 0;
 export const fixed = (v: number, places: number) => (v ? v.toFixed(places) : '');
 /**
  * CommPassTotal (TR_AC_OPBL.cs:1853-1880): a G row's gold fine and an S row's silver fine are the net weight times
- * (touch + wastage) / 100, or the net weight when touch is blank. A gross weight fills a blank net weight (case 7).
+ * (touch + wastage) / 100, or the net weight when touch is blank.
  * The desktop runs it when any figure or Cr/Dr is left (MSG_LeaveCell, :1799-1828), so a typed fine gives way to the worked-out
- * one: `left` is that, the cell being left.
+ * one: `left` is that, the cell being left. Only then does the gross weight fill a blank net weight (case 7, :1816-1822): filled
+ * while typing, the net weight kept the first digit alone (B272).
  */
 export function recalc(b: Bill, changed: BillField, left = false): Bill {
   const next = { ...b };
-  if (changed === 'grossWt' && !n(next.netWt)) next.netWt = next.grossWt;
-  if (left || ['grossWt', 'netWt', 'touch', 'wastage', 'itType'].includes(changed)) {
+  if (left && changed === 'grossWt' && !n(next.netWt)) next.netWt = fixed(n(next.grossWt), 3);
+  if (left || ['netWt', 'touch', 'wastage', 'itType'].includes(changed)) {
     const fine = n(next.touch)
       ? (n(next.netWt) * (n(next.touch) + n(next.wastage))) / 100
       : n(next.netWt);

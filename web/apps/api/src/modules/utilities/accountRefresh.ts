@@ -66,6 +66,7 @@ import {
   type VoucherCheck,
   type VoucherStatus,
 } from './accountRefreshCompare.js';
+import { olderBuildRefusalTx } from './accountRefreshOlderBuild.js';
 import {
   diff,
   registerRepair,
@@ -162,7 +163,10 @@ export interface AccountRefreshFamily {
  *   (4 older ledger numbering, 2 on a book that is not a tax-register book), none differs.
  * - Sales (G46), replay of 28 Nov 2026: all 189 real desktop sales post the same money as the builder (account,
  *   contra account, debit and credit on every leg) and their day book and GST register match; they differ only in
- *   the older desktop build's leg numbering, and owner decision D10 says a repair writes the current source's keys.
+ *   the older desktop build's leg numbering.
+ *
+ * Sales and Cash/Bank refuse a year an older desktop build wrote, whose rows they would only re-shape (B269, which
+ * replaces D10's re-keying of such a year; accountRefreshOlderBuild.ts).
  *
  * - Sales Order, as-stored checks of 20 and 21 Dec 2026 (WIN2-VERIFY-3, -4, -6): 38 of 42 real orders match, 4 are
  *   unverified by design (a scheme settlement, whose day-book account is not stored), none differs.
@@ -719,6 +723,7 @@ export function registerAccountRefreshFamily(family: AccountRefreshFamily): void
           .map(sampleOf),
         candidateFingerprint: check.fingerprint,
         detail: pageOf(check, { limit: 100 }),
+        refusal: await olderBuildRefusalTx(tx, family.id, completeScope(scope)),
       };
     },
     async apply(tx, scope) {
