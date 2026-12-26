@@ -1,5 +1,5 @@
 import type { UserRights } from '@datacare/types';
-import { verifyWithMigration } from './password.js';
+import { spendPasswordCheck, verifyWithMigration } from './password.js';
 
 export interface LoginMastRow {
   CO_CODE: string;
@@ -66,6 +66,7 @@ export async function authenticate(deps: AuthDeps, input: AuthInput): Promise<Se
   const base = { tenantId: input.tenantId, coCode: input.coCode, loginName: input.loginName };
   const user = await deps.loadUser(input.tenantId, input.coCode, input.loginName);
   if (!user) {
+    await spendPasswordCheck(input.password);
     await deps.audit({ ...base, success: false, reason: 'unknown-user' });
     throw new AuthError('invalid-credentials');
   }

@@ -1,6 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
+import { verify } from '@node-rs/argon2';
 import { authenticate, AuthError, rightsOf } from '../src/modules/auth/auth.service.js';
 import { hashPassword } from '../src/modules/auth/password.js';
+
+vi.mock('@node-rs/argon2', async (original) => {
+  const real = await original<typeof import('@node-rs/argon2')>();
+  return { ...real, verify: vi.fn(real.verify) };
+});
 
 function deps(user: any) {
   return { loadUser: vi.fn().mockResolvedValue(user), audit: vi.fn().mockResolvedValue(undefined) };
@@ -39,6 +45,23 @@ describe('authenticate', () => {
       authenticate(d, { tenantId: 't1', coCode: '01', loginName: 'ghost', password: 'x' }),
     ).rejects.toBeInstanceOf(AuthError);
     expect(d.audit).toHaveBeenCalledWith(expect.objectContaining({ reason: 'unknown-user' }));
+  });
+
+  it('checks one password whoever is refused, so the time does not tell which names exist', async () => {
+    const input = { tenantId: 't1', coCode: '01', loginName: 'x', password: 'no' };
+    const hashed = { CO_CODE: '01', LOGIN_NAME: 'x', LOGIN_PWD: await hashPassword('pw') };
+    for (const user of [null, hashed, { ...hashed, LOGIN_PWD: 'legacy' }]) {
+      vi.mocked(verify).mockClear();
+      await expect(authenticate(deps(user), input)).rejects.toBeInstanceOf(AuthError);
+      expect(verify).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('refuses a wrong plaintext legacy password', async () => {
+    const d = deps({ CO_CODE: '01', LOGIN_NAME: 'old', LOGIN_PWD: 'legacy' });
+    await expect(
+      authenticate(d, { tenantId: 't1', coCode: '01', loginName: 'old', password: 'legacY' }),
+    ).rejects.toBeInstanceOf(AuthError);
   });
 
   it('flags forcedReset for plaintext legacy login', async () => {

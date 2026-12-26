@@ -17,6 +17,20 @@ describe('runtime configuration', () => {
     expect(cfg.demoPassword).toBeUndefined();
   });
 
+  it('lets a request name its tenant only on a development server that asks for it', () => {
+    const allowed = (env: NodeJS.ProcessEnv) => resolveRuntimeConfig(env).allowTenantHeader;
+    expect(allowed({ NODE_ENV: 'development' })).toBe(false);
+    expect(allowed({ NODE_ENV: 'development', ALLOW_TENANT_HEADER: '1' })).toBe(true);
+    expect(
+      allowed({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://app_user:strong@db:5432/datacare',
+        JWT_SECRET: 'a-random-production-key-with-more-than-32-characters',
+        ALLOW_TENANT_HEADER: '1',
+      }),
+    ).toBe(false);
+  });
+
   it('accepts a complete production configuration', () => {
     const cfg = resolveRuntimeConfig({
       NODE_ENV: 'production',

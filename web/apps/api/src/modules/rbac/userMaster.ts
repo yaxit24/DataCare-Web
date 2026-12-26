@@ -312,7 +312,9 @@ export async function updateDesktopUser(
           SET "LOGIN_CATG"=$1,
               "LOGIN_PWD"=COALESCE($2,"LOGIN_PWD"),
               "PASSWORD_CHANGED_AT"=CASE WHEN $2::text IS NULL THEN "PASSWORD_CHANGED_AT" ELSE clock_timestamp() END,
-              "PASSWORD_RESET_REQUIRED"=CASE WHEN $2::text IS NULL THEN "PASSWORD_RESET_REQUIRED" ELSE 'N' END
+              "PASSWORD_RESET_REQUIRED"=CASE WHEN $2::text IS NULL THEN "PASSWORD_RESET_REQUIRED" ELSE 'N' END,
+              "FAILED_LOGIN_COUNT"=CASE WHEN $2::text IS NULL THEN "FAILED_LOGIN_COUNT" ELSE 0 END,
+              "LOGIN_BLOCKED_UNTIL"=CASE WHEN $2::text IS NULL THEN "LOGIN_BLOCKED_UNTIL" END
         WHERE "row_id"=$3::bigint`,
       sameType ? row.LOGIN_CATG : userType,
       nextHash,

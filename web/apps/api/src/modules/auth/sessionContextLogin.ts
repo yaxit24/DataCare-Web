@@ -113,8 +113,8 @@ export async function loginSessionContext(
           // Explicit web admission: duplicate credential identities never select an arbitrary owner.
           if (rows.length !== 1 || !rows[0]?.LOGIN_PWD) return null;
           // D34 back-off: inside the window even the right password is refused, with the same generic answer, and
-          // the password is not even checked (no oracle while blocked).
-          if (rows[0].blocked) throw new AuthError('invalid-credentials');
+          // the password is not even checked (no oracle while blocked). It takes as long as for an unknown name.
+          if (rows[0].blocked) return null;
           refusedRowId = rows[0].rowId;
           observed = { ...rows[0] };
           return observed;

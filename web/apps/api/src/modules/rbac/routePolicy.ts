@@ -962,11 +962,7 @@ route('Masters/Year Create', [
   'GET /years/print',
   'POST /years',
 ]);
-route('Masters/Accounts', [
-  'GET /party/:acCode/photo',
-  'POST /party/:acCode/photo',
-  'GET /party/:acCode/family',
-]);
+route('Masters/Accounts', ['GET /party/:acCode/family']);
 
 route('Reports/Sales Register', [
   'GET /reports/sales-register',
@@ -1304,7 +1300,6 @@ const UPDATE_POST_ROUTES = new Set([
   'POST /masters/diamond-sizes',
   'POST /masters/item-stock-limits',
   'POST /years/carry-forward',
-  'POST /party/:acCode/photo',
   'POST /stock/physical-reconcile',
   'POST /bank-recon/clear',
   'POST /einvoice/:vchNo',

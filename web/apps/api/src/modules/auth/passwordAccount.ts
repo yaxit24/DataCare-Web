@@ -115,7 +115,8 @@ export async function resetUserPassword(
       const updated = Number(
         await tx.$executeRawUnsafe(
           `UPDATE "LOGIN_MAST"
-              SET "LOGIN_PWD"=$1,"PASSWORD_RESET_REQUIRED"='Y',"PASSWORD_CHANGED_AT"=NOW()
+              SET "LOGIN_PWD"=$1,"PASSWORD_RESET_REQUIRED"='Y',"PASSWORD_CHANGED_AT"=NOW(),
+                  "FAILED_LOGIN_COUNT"=0,"LOGIN_BLOCKED_UNTIL"=NULL
             WHERE "CO_CODE"=$2 AND "LOGIN_NAME"=$3 AND "LOGIN_ACTIVE"='Y'`,
           nextHash,
           input.coCode,

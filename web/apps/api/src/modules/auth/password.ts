@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { COMMON_PASSWORDS } from './commonPasswords.js';
 
@@ -13,6 +14,15 @@ export async function verifyPassword(stored: string, candidate: string): Promise
     return false;
   }
 }
+
+let noOnesHash: Promise<string> | undefined;
+/** Takes as long as checking a password, so a refusal does not tell whether the login name exists. */
+export async function spendPasswordCheck(candidate: string): Promise<void> {
+  noOnesHash ??= hash('the password of no one');
+  await verifyPassword(await noOnesHash, candidate);
+}
+
+const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
 
 export function isHashed(stored: string): boolean {
   return typeof stored === 'string' && stored.startsWith('$argon2');
@@ -31,7 +41,8 @@ export async function verifyWithMigration(
   if (isHashed(stored)) {
     return { ok: await verifyPassword(stored, candidate), forcedReset: false };
   }
-  const ok = stored === candidate;
+  const ok = timingSafeEqual(digest(stored), digest(candidate));
+  if (!ok) await spendPasswordCheck(candidate);
   return { ok, forcedReset: ok };
 }
 

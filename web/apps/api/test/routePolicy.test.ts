@@ -273,8 +273,9 @@ describe('route policy registry', () => {
     // Tag ReNumber of the Tag Opening form (TR_TAG_OPBL.cs:13085-13148; TOP-088): 978 + 1 = 979.
     // Exel Import of the Address, Party and Item masters (MAD-028, MPA-058, MIT-038): 979 + 3 = 982.
     // Every bill of a Sales Report bill button in one print (RP_ALL.cs:9049-9064; RSL-056): 982 + 1 = 983.
-    expect(routes).toHaveLength(983);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(983);
+    // The two old party photo routes, which no screen used, are gone (F-11): 983 - 2 = 981.
+    expect(routes).toHaveLength(981);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(981);
 
     const policies = routes.map((route) => ({
       ...route,
