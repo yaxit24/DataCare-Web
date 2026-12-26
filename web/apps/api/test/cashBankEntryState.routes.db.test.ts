@@ -3,6 +3,7 @@ import { postReceipt } from '../src/modules/finance/cashBank.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { snapshotTenant, diffTenant } from './support/tenantSnapshot.js';
 import {
+  CASHIER,
   DAY,
   YEAR,
   openCashBankFixture,
@@ -232,6 +233,36 @@ const OTHER_DAY = '2025-06-15';
           slot!.AC_CODE,
           slot!.AC_NAME,
           slot!.DATA_TYPE,
+        );
+      }
+    });
+
+    it('carries the employee of the user when Employee as User is Y, else none (TR_CASH.cs:2669-2672)', async () => {
+      const employee = async () =>
+        (await f.request('GET', '/receipts/entry-state?coBook=RCT')).json().employee;
+      expect(await employee()).toBe('');
+      const [flag] = await f.query<Array<{ was: string | null }>>(
+        `SELECT "EMP_AS_USER" was FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        tenantId,
+      );
+      await f.owner.$executeRawUnsafe(
+        `UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        tenantId,
+      );
+      try {
+        expect(await employee()).toBe('');
+        await f.owner.$executeRawUnsafe(
+          `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME","USER_NAME")
+             VALUES ($1,'01','E17','Own employee',$2)`,
+          tenantId,
+          CASHIER,
+        );
+        expect(await employee()).toBe('E17');
+      } finally {
+        await f.owner.$executeRawUnsafe(
+          `UPDATE "CO_SET_NEW" SET "EMP_AS_USER"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+          tenantId,
+          flag!.was,
         );
       }
     });

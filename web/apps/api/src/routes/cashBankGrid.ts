@@ -63,7 +63,11 @@ export function registerCashBankGridRoutes(
   const entryState = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!guard(req, reply, 'view')) return;
     return run(reply, 200, () =>
-      cashBankEntryState(prisma, { ...scopeOf(req), dataType: dataTypeOf(req) }),
+      cashBankEntryState(prisma, {
+        ...scopeOf(req),
+        dataType: dataTypeOf(req),
+        user: mainUserOf(req),
+      }),
     );
   };
   app.get('/receipts/entry-state', auth, entryState);

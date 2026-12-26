@@ -30,11 +30,19 @@ export function CashBankSettlementBoxes({
       <>
         <div className="field">
           <label>Card commission %</label>
-          <input value={cardCommissionPct} onChange={(e) => onCardCommissionPct(e.target.value)} />
+          <input
+            aria-label="Card commission %"
+            value={cardCommissionPct}
+            onChange={(e) => onCardCommissionPct(e.target.value)}
+          />
         </div>
         <div className="field">
           <label>Acquiring bank</label>
-          <input value={bankName} onChange={(e) => onBankName(cashBankTyped(e.target.value))} />
+          <input
+            aria-label="Acquiring bank"
+            value={bankName}
+            onChange={(e) => onBankName(cashBankTyped(e.target.value))}
+          />
         </div>
       </>
     );
@@ -43,11 +51,19 @@ export function CashBankSettlementBoxes({
       <>
         <div className="field">
           <label>UPI txn / VPA</label>
-          <input value={upiId} onChange={(e) => onUpiId(e.target.value)} />
+          <input
+            aria-label="UPI txn / VPA"
+            value={upiId}
+            onChange={(e) => onUpiId(e.target.value)}
+          />
         </div>
         <div className="field">
           <label>UPI handle</label>
-          <input value={bankName} onChange={(e) => onBankName(cashBankTyped(e.target.value))} />
+          <input
+            aria-label="UPI handle"
+            value={bankName}
+            onChange={(e) => onBankName(cashBankTyped(e.target.value))}
+          />
         </div>
       </>
     );

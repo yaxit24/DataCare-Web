@@ -1025,11 +1025,13 @@ export const voucherShell = {
         await page.getByLabel('Voucher date', { exact: true }).fill(day.toISOString().slice(0, 10));
         await pickAccount(
           page,
-          page.getByLabel('Party account', { exact: true }),
+          page.getByLabel('Line 1 party', { exact: true }),
           PARTIES.local.code,
         );
-        await page.getByLabel('Amount', { exact: true }).fill('900');
-        const answer = await answerOf(page, /^\/api\/(receipts|payments)$/, () => pressSave(page));
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('900');
+        const answer = await answerOf(page, /^\/api\/(receipts|payments)\/multi$/, () =>
+          pressSave(page),
+        );
         const facts = await pinnedRefusal(page);
         const after = await footprint(ctx);
         assert.deepEqual(after, before, 'nothing written');

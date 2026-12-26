@@ -6,8 +6,6 @@ import {
   buildSingleBody,
   deleteRefusal,
   gridLinesBody,
-  hasBankCells,
-  hasChequeCells,
   linesFromVoucher,
   lockedMessage,
   numberAfterSave,
@@ -20,7 +18,6 @@ import {
  *
  *   B118  picking the account of the last row of a BANK PAY voucher always sets the Chq Ac Name box (TR_CASH.cs:2297-2300),
  *         a voucher that was read back included (DISPLAY_DATA leaves its rows as the grid's rows, :2782-2826)
- *   U117  the bank layout always has Chq No, Clearing Dt and Charges (TR_CASH.cs:1754-1772)
  *   U116  after every save the next number goes into Voucher No (TR_CASH.cs:2674-2683)
  *   U122  Delete checks the Lock Date, then the delete right, then asks (TR_CASH.cs:3207-3215), in the desktop's words
  *
@@ -32,11 +29,6 @@ const blank: SingleEntry = {
   amount: '',
   kasar: '',
   narration: '',
-  pan: '',
-  chqNo: '',
-  clrDate: '',
-  charges: '',
-  chqPrintName: '',
   bankName: '',
   cardCommissionPct: '',
   upiId: '',
@@ -48,18 +40,6 @@ const head = (kind: 'receipt' | 'payment', mode: string) => ({
   mode,
   bankAc: '',
   empCode: '',
-});
-
-describe('the layouts of one party (U117)', () => {
-  const modes = ['bank', 'cheque', 'cash', 'card', 'upi'];
-
-  it('lays out the whole bank grid in BANK mode only; cash, card and UPI have their own boxes', () => {
-    expect(modes.map(hasBankCells)).toEqual([true, false, false, false, false]);
-  });
-
-  it('keeps the three boxes the web has always shown in CHEQUE mode: cheque no, payee and bank', () => {
-    expect(modes.map(hasChequeCells)).toEqual([false, true, false, false, false]);
-  });
 });
 
 describe('payeeAfterPick (B118, TR_CASH.cs:2297-2300)', () => {
@@ -90,8 +70,7 @@ describe('payeeAfterPick (B118, TR_CASH.cs:2297-2300)', () => {
     expect(payeeAfterPick(at({ mainBook: 'CASH PAY', mode: 'cash' }), 'B', 'A')).toBe('A');
   });
 
-  it("treats the web's generic PAYMENT book as BANK PAY in the bank and cheque modes only", () => {
-    expect(payeeAfterPick(at({ mainBook: 'PAYMENT', mode: 'cheque' }), 'B', 'A')).toBe('B');
+  it("treats the web's generic PAYMENT book as BANK PAY in the bank mode only", () => {
     expect(payeeAfterPick(at({ mainBook: 'PAYMENT', mode: 'bank' }), 'B', 'A')).toBe('B');
     expect(payeeAfterPick(at({ mainBook: 'PAYMENT', mode: 'cash' }), 'B', 'A')).toBe('A');
     expect(
@@ -153,88 +132,44 @@ describe('numberAfterSave (U116, TR_CASH.cs:2674-2683)', () => {
   });
 });
 
-describe('buildSingleBody (U117, B118)', () => {
-  const stale: SingleEntry = {
+describe('buildSingleBody, the card and UPI receipt (a web addition, D17)', () => {
+  const typed: SingleEntry = {
     ...blank,
     partyAc: 'P1',
     partyName: 'FIRST PARTY',
     amount: '1000',
     narration: 'march',
-    chqNo: ' 123456 ',
-    clrDate: '2026-06-20',
-    charges: '18',
-    chqPrintName: ' FIRST PARTY LTD ',
     bankName: ' HDFC ',
     cardCommissionPct: '2',
     upiId: 'p@upi',
-    pan: 'ABCDE1234F',
     kasar: '10',
   };
 
-  it('sends the whole bank layout in BANK mode: cheque, clearing date, charges, payee, bank', () => {
-    expect(buildSingleBody(head('payment', 'bank'), stale)).toEqual({
+  it('sends the one party with the boxes of its mode', () => {
+    expect(buildSingleBody(head('receipt', 'card'), typed)).toEqual({
       coBook: 'BKP',
       vchDate: '2026-06-15',
       partyAc: 'P1',
       partyName: 'FIRST PARTY',
       amount: 1000,
-      mode: 'bank',
+      mode: 'card',
       bankAc: undefined,
-      pan: 'ABCDE1234F',
       kasar: 10,
       empCode: undefined,
       itDesc: 'march',
-      chqNo: '123456',
-      clrDate: '2026-06-20',
-      bankCharges: 18,
-      chqPrintName: 'FIRST PARTY LTD',
-      bankName: 'HDFC',
-    });
-  });
-
-  it('sends only the three boxes of CHEQUE mode, with no clearing date or charges', () => {
-    const body = buildSingleBody(head('payment', 'cheque'), stale);
-    expect(body).toMatchObject({
-      mode: 'cheque',
-      chqNo: '123456',
-      chqPrintName: 'FIRST PARTY LTD',
-      bankName: 'HDFC',
-    });
-    for (const cell of ['clrDate', 'bankCharges']) expect(body).not.toHaveProperty(cell);
-  });
-
-  it('sends an empty bank cell as an empty cell, so an edit can clear it', () => {
-    const body = buildSingleBody(head('receipt', 'bank'), { ...blank, partyAc: 'P1', amount: '5' });
-    expect(body).toMatchObject({
-      chqNo: undefined,
-      clrDate: '',
-      bankCharges: 0,
-      chqPrintName: '',
-      bankName: '',
-      itDesc: '',
-    });
-  });
-
-  it('sends no bank cell outside the bank layout, whatever stale text the boxes hold', () => {
-    for (const mode of ['cash', 'card', 'upi']) {
-      const body = buildSingleBody(head('receipt', mode), stale);
-      for (const cell of ['chqNo', 'clrDate', 'bankCharges', 'chqPrintName'])
-        expect(body, `${mode} ${cell}`).not.toHaveProperty(cell);
-    }
-    expect(buildSingleBody(head('receipt', 'cash'), stale)).not.toHaveProperty('bankName');
-  });
-
-  it('keeps the card and UPI boxes of a receipt (a web addition, D17)', () => {
-    expect(buildSingleBody(head('receipt', 'card'), stale)).toMatchObject({
       cardCommissionPct: 2,
       bankName: ' HDFC ',
     });
-    expect(buildSingleBody(head('receipt', 'upi'), stale)).toMatchObject({
+    expect(buildSingleBody(head('receipt', 'upi'), typed)).toMatchObject({
       upiId: 'p@upi',
       bankName: ' HDFC ',
     });
     // A payment has neither.
-    expect(buildSingleBody(head('payment', 'card'), stale)).not.toHaveProperty('cardCommissionPct');
+    expect(buildSingleBody(head('payment', 'card'), typed)).not.toHaveProperty('cardCommissionPct');
+  });
+
+  it('sends no PAN: the desktop has no such box and nothing stored it (TR_CASH.cs:2913-2925)', () => {
+    expect(buildSingleBody(head('receipt', 'card'), typed)).not.toHaveProperty('pan');
   });
 });
 
@@ -291,6 +226,12 @@ describe('gridLinesBody', () => {
     expect(gridLinesBody([{ ...row, amount: '15x', kasar: 'abc' }], false)).toMatchObject([
       { amount: 15, kasar: undefined },
     ]);
+  });
+
+  it('sends an Ac Name typed over the account name, and negative figures as typed (TR_CASH.cs:3040-3043)', () => {
+    expect(
+      gridLinesBody([{ ...row, partyName: 'OTHER PAYEE', amount: '-5', kasar: '-1' }], false),
+    ).toMatchObject([{ partyName: 'OTHER PAYEE', amount: -5, kasar: -1 }]);
   });
 
   it('carries the bank cells of every row in the bank layout', () => {

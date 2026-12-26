@@ -49,8 +49,8 @@ export const zoomCases = [
           .getByRole('combobox', { name: 'Configured book', exact: true })
           .inputValue(),
         voucherNo: await box(page, 'Voucher No'),
-        party: await box(page, 'Party account'),
-        amount: Number(await box(page, 'Amount')),
+        party: await box(page, 'Line 1 party'),
+        amount: Number(await box(page, 'Line 1 amount')),
       };
       assert.deepEqual(shown, {
         book: RECEIPT_BOOK,
@@ -75,8 +75,8 @@ export const zoomCases = [
       await page.setViewportSize({ width: 1366, height: 768 });
       await openForm(page, '/txn/payment?mode=BANK');
       await pickParty(page, PARTIES.local.code);
-      await page.getByLabel('Cheque No', { exact: true }).fill('445566');
-      await page.getByLabel('Amount', { exact: true }).fill('1234');
+      await page.getByLabel('Line 1 chq no', { exact: true }).fill('445566');
+      await page.getByLabel('Line 1 amount', { exact: true }).fill('1234');
       const response = await save(page, 'Save');
       assert.equal(response.status(), 201, await response.text());
       const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -99,9 +99,9 @@ export const zoomCases = [
           .getByRole('combobox', { name: 'Configured book', exact: true })
           .inputValue(),
         voucherNo: await box(page, 'Voucher No'),
-        party: await box(page, 'Party account'),
-        cheque: await box(page, 'Cheque No'),
-        amount: Number(await box(page, 'Amount')),
+        party: await box(page, 'Line 1 party'),
+        cheque: await box(page, 'Line 1 chq no'),
+        amount: Number(await box(page, 'Line 1 amount')),
       };
       assert.deepEqual(shown, {
         mode: 'bank',

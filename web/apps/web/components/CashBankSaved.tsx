@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { openDocument } from '../lib/openDocument';
 import type { CashBankPrint } from '../lib/cashBankPrint';
 
@@ -50,14 +49,11 @@ export function CashBankSaved({
   res,
   title,
   cheques,
-  chequeLink,
   print,
 }: {
   res: { vchNo: number; total?: number; coBook: string; notice?: string } | null;
   title: string;
   cheques: boolean;
-  /** The Cheque Print page for the cheque just saved, when the screen is in the cheque mode. */
-  chequeLink?: string;
   print: CashBankPrint;
 }) {
   return (
@@ -77,11 +73,6 @@ export function CashBankSaved({
               cheques={cheques}
               print={print}
             />
-            {chequeLink && (
-              <Link className="ghost" href={chequeLink}>
-                Cheque Print
-              </Link>
-            )}
           </div>
         </div>
       )}

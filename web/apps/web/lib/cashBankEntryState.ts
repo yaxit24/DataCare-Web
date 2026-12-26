@@ -13,6 +13,7 @@ interface EntryStateAnswer {
   time: string;
   bookAcCode: string;
   bookBalance: number;
+  employee: string;
 }
 
 /**
@@ -24,6 +25,7 @@ interface EntryStateAnswer {
  *   server then stamps its own at the save. It changes only when the form clears, as the desktop's `mTime` does.
  * - `book` is the label's figure, null until the first answer. It is read on open, when the book changes and after every
  *   save, update and delete (the data-changed signal of lib/api.ts), as CLEAR_DATA runs then.
+ * - `employee` is the user's own employee when Employee as User is Y, else blank (:2669-2672).
  * - `restart` is the blank form that follows a save, a delete or New: it asks again, for the clock too.
  * - `show` is the clock a reopened voucher was saved with (:2763). While a voucher is open an answer never replaces it.
  * - An answer that arrives after a newer one of its kind is dropped, so a slow read never overwrites a reopened voucher or
@@ -36,6 +38,7 @@ export function useCashBankEntryState(
 ) {
   const [time, setTime] = useState('');
   const [book, setBook] = useState<BookBalance | null>(null);
+  const [employee, setEmployee] = useState('');
   const latest = useRef({ clock: 0, balance: 0 });
   const open = useRef(voucherOpen);
   open.current = voucherOpen;
@@ -49,6 +52,7 @@ export function useCashBankEntryState(
       const clockCurrent = () => withClock && latest.current.clock === mine.clock && !open.current;
       void get<EntryStateAnswer>(`${endpoint}/entry-state?coBook=${encodeURIComponent(coBook)}`)
         .then((answer) => {
+          setEmployee(String(answer.employee ?? ''));
           if (latest.current.balance === mine.balance)
             setBook({
               acCode: String(answer.bookAcCode ?? ''),
@@ -70,6 +74,7 @@ export function useCashBankEntryState(
   return {
     time,
     book,
+    employee,
     restart: () => {
       setTime('');
       issue(true);

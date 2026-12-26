@@ -62,22 +62,6 @@ export function escapeAction(at: {
   return at.entered ? 'employee' : 'close';
 }
 
-/** The cash amount above which the web-only PAN box is an Enter stop. It is not the company's cash limit (CO_SET.CASH_LIMIT), which the server checks. */
-export const PAN_CASH_LIMIT = 200000;
-
-/**
- * Kasar Enter on one party: the desktop goes on to the next row, the web to Save (TR_CASH.cs:2312-2326). The web-only PAN
- * box is a stop only for a cash amount over the limit with PAN still empty; everything else keeps the desktop order.
- */
-export function kasarEnterTarget(at: {
-  mode: string;
-  amount: string;
-  pan: string;
-}): 'pan' | 'save' {
-  const over = at.mode === 'cash' && vbVal(at.amount) > PAN_CASH_LIMIT;
-  return over && at.pan.trim() === '' ? 'pan' : 'save';
-}
-
 /**
  * Something is typed on the entry: in a box of the one party (`SingleEntry` and Employee) or in a cell of the grid. A
  * Clearing Dt that still holds the voucher date is the default the screen put there (U241), not typed text, and so is the
@@ -96,20 +80,6 @@ export function entryHasText(single: object, lines: MLine[], vchDate = ''): bool
 }
 
 /**
- * The bank layout of a single-party entry: Chq No, Clearing Dt and Charges, and the Chq Ac Name and Bank Name boxes. A
- * BANK REC / BANK PAY book always lays them out (TR_CASH.cs:1754-1772), which is the web's BANK mode. The web's CHEQUE
- * mode is an older label that keeps the three boxes it always had (`hasChequeCells`); card and UPI are web additions
- * with their own boxes (D17).
- */
-export const hasBankCells = (mode: string): boolean => mode === 'bank';
-
-/** The three boxes the web's CHEQUE mode has always shown: Cheque No, Chq Ac Name and Bank Name. */
-export const hasChequeCells = (mode: string): boolean => mode === 'cheque';
-
-/** The modes that settle through a bank book: the generic PAYMENT book is a BANK PAY book in them. */
-const bankFamily = (mode: string): boolean => hasBankCells(mode) || hasChequeCells(mode);
-
-/**
  * U241: a Clearing Dt cell holds the voucher date until the operator types another over it. The desktop fills the cell
  * with the voucher date when a row is appended (`CommPassAdd`, TR_CASH.cs:1861-1868, run by MSG_CLEAR :1811 at open and
  * after every save) and again when the date is entered on a new voucher (`mVchDate_KeyDown`, :3503-3509), so the cell a
@@ -122,9 +92,9 @@ export function followVoucherDate(held: string, before: string, now: string): st
 
 /**
  * TR_CASH.cs:2297-2300: picking the account of the last row of a BANK PAY voucher sets the Chq Ac Name box to the account
- * name, whether the box is empty or not; a BANK REC or cash book leaves it alone. The one-party form shows one row, which
- * is that last row also when the voucher was read back (DISPLAY_DATA ends with `Rows -= 1`, :2782-2826), so a change of
- * party on a saved cheque names its new payee. The web's generic PAYMENT book is a BANK PAY book in the bank modes.
+ * name, whether the box is empty or not; a BANK REC or cash book leaves it alone. The one row of a voucher that was read
+ * back is that last row (DISPLAY_DATA ends with `Rows -= 1`, :2782-2826), so a change of party on a saved cheque names its
+ * new payee. The web's generic PAYMENT book is a BANK PAY book in the bank mode.
  */
 export function payeeAfterPick(
   at: { kind: 'receipt' | 'payment'; mainBook: string; mode: string },
@@ -133,7 +103,7 @@ export function payeeAfterPick(
 ): string {
   const bankPay =
     at.kind === 'payment' &&
-    (at.mainBook === 'BANK PAY' || (at.mainBook === 'PAYMENT' && bankFamily(at.mode)));
+    (at.mainBook === 'BANK PAY' || (at.mainBook === 'PAYMENT' && at.mode === 'bank'));
   return bankPay ? accountName : current;
 }
 
@@ -206,27 +176,20 @@ export function gridLinesBody(lines: MLine[], bankLayout: boolean) {
     }));
 }
 
-/** The boxes of a single-party entry, as the operator typed them. */
+/** The boxes of a card or UPI receipt (the web's modes, one party), as the operator typed them. */
 export interface SingleEntry {
   partyAc: string;
   partyName: string;
   amount: string;
   kasar: string;
   narration: string;
-  pan: string;
-  chqNo: string;
-  clrDate: string;
-  charges: string;
-  chqPrintName: string;
   bankName: string;
   cardCommissionPct: string;
   upiId: string;
 }
 
 /**
- * The request body of a single-party save. The bank layout's cells go back whole, an empty box as an empty cell, so an
- * edit that clears one clears it (the writer keeps a saved value only for a cell the request omits). An empty Clearing
- * Dt saves the voucher date (TR_CASH.cs:3022-3029).
+ * The request body of a card or UPI save. Every other voucher is a grid (`gridLinesBody`).
  */
 export function buildSingleBody(
   head: {
@@ -251,27 +214,9 @@ export function buildSingleBody(
     amount: nn(e.amount),
     mode,
     bankAc: head.bankAc || undefined,
-    pan: e.pan || undefined,
     kasar: nn(e.kasar) || undefined,
     empCode: head.empCode || undefined,
     itDesc: e.narration,
-    ...(hasBankCells(mode)
-      ? {
-          chqNo: e.chqNo.trim() || undefined,
-          clrDate: e.clrDate,
-          bankCharges: nn(e.charges),
-          chqPrintName: e.chqPrintName.trim(),
-          bankName: e.bankName.trim(),
-        }
-      : {}),
-    // The cheque's payee and the bank box (TR_CASH.cs:3041-3044); the saved voucher's cheque print reads them.
-    ...(hasChequeCells(mode)
-      ? {
-          chqNo: e.chqNo.trim() || undefined,
-          chqPrintName: e.chqPrintName.trim() || undefined,
-          bankName: e.bankName.trim() || undefined,
-        }
-      : {}),
     ...(kind === 'receipt' && mode === 'card'
       ? {
           cardCommissionPct: e.cardCommissionPct ? Number(e.cardCommissionPct) : undefined,

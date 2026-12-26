@@ -1234,7 +1234,7 @@ export const partyOpening = {
         try {
           await enter(page, { amount: '25000', sign: 'D' });
           await page.goto('/txn/receipt');
-          const party = page.getByLabel('Party account', { exact: true });
+          const party = page.getByLabel('Line 1 party', { exact: true });
           await party.waitFor();
           // The balance is read 300 ms after the code stops changing (PartyBalance, G182), which a slow lookup can outlast:
           // the wait starts before the code is typed, so that read is not missed.
@@ -1245,8 +1245,17 @@ export const partyOpening = {
           await party.locator('xpath=..').getByText(PARTY.code, { exact: true }).first().waitFor();
           await party.press('Enter');
           await balanceRead;
-          const balance = await balanceText(ctx);
-          await page.getByText(balance, { exact: true }).waitFor();
+          // The label under the grid (LOpAmt, TR_CASH.cs:2275-2289): the figure as 0.00, then "Dr Amt" for a debit balance.
+          const [{ bal }] = await ctx.rows(
+            `SELECT coalesce(sum(coalesce("DR_AMT",0)-coalesce("CR_AMT",0)),0)::float bal FROM "AC_DATA" WHERE tenant_id=$1 AND "AC_CODE"=$2`,
+            PARTY.code,
+          );
+          assert.ok(bal > 0, `the opening is a debit balance: ${bal}`);
+          const balance = `${bal.toFixed(2)} : Dr Amt`;
+          await page
+            .getByTestId('cash-grid-party-balance')
+            .getByText(balance, { exact: true })
+            .waitFor();
           return {
             observation: `Cash Received shows ${balance}, the party's ledger balance with the opening counted once`,
             expected: 'the AC_DATA balance, not that balance plus the opening again',

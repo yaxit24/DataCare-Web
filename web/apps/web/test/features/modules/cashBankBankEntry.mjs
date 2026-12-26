@@ -29,13 +29,6 @@ import {
  *              (:3092-3103).
  */
 
-/** The value of a single-party box that has a visible caption but no accessible name. */
-const captioned = (page, caption) =>
-  page
-    .locator('.field', { has: page.locator('label', { hasText: new RegExp(`^${caption}$`) }) })
-    .locator('input')
-    .inputValue();
-
 /** Wait until a labelled box holds a value: a pick fills the payee a moment after Enter. */
 const boxHolds = (page, label, value) =>
   page.waitForFunction(
@@ -46,25 +39,24 @@ const boxHolds = (page, label, value) =>
     [label, value],
   );
 
-/** Every box of the single-party entry (TR_CASH CLEAR_DATA blanks them all, :2609-2619). */
+/** Every box of the entry's one row (TR_CASH CLEAR_DATA blanks them all, :2609-2619). */
 async function entryBoxes(page) {
   const named = async (label) => page.getByLabel(label, { exact: true }).inputValue();
   return {
-    party: await named('Party account'),
-    partyName: await captioned(page, 'Party Name'),
-    amount: await named('Amount'),
-    narration: await named('Narration'),
-    cheque: await named('Cheque No'),
-    clearing: isoOfBox(await named('Clearing date')),
-    charges: await named('Charges'),
-    payee: await named('Chq Ac Name'),
-    bank: await named('Bank Name'),
-    pan: await named('PAN'),
-    kasar: await named('Kasar ₹ (write-off)'),
+    party: await named('Line 1 party'),
+    partyName: await named('Line 1 name'),
+    amount: await named('Line 1 amount'),
+    narration: await named('Line 1 remark'),
+    cheque: await named('Line 1 chq no'),
+    clearing: isoOfBox(await named('Line 1 clearing date')),
+    charges: await named('Line 1 charges'),
+    payee: await named('Row chq ac name'),
+    bank: await named('Row bank name'),
+    kasar: await named('Line 1 kasar'),
   };
 }
 
-/** Every box of the single-party entry blank, except the Clearing Dt, which holds the voucher date again (U241): what CLEAR_DATA leaves (TR_CASH.cs:2609-2619, the row CommPassAdd appends :1861-1868). */
+/** Every box of the entry's one row blank, except the Clearing Dt, which holds the voucher date again (U241): what CLEAR_DATA leaves (TR_CASH.cs:2609-2619, the row CommPassAdd appends :1861-1868). */
 const BLANK_BOXES = {
   party: '',
   partyName: '',
@@ -74,7 +66,6 @@ const BLANK_BOXES = {
   charges: '',
   payee: '',
   bank: '',
-  pan: '',
   kasar: '',
 };
 /** The first day of the company's newest year: a day inside the year that is not today. */
@@ -97,7 +88,13 @@ export const bankEntryCases = [
       try {
         await openForm(page, '/txn/receipt?mode=BANK');
         assert.equal(await page.getByLabel('Mode', { exact: true }).inputValue(), 'bank');
-        for (const label of ['Cheque No', 'Clearing date', 'Charges', 'Chq Ac Name', 'Bank Name'])
+        for (const label of [
+          'Line 1 chq no',
+          'Line 1 clearing date',
+          'Line 1 charges',
+          'Row chq ac name',
+          'Row bank name',
+        ])
           await page.getByLabel(label, { exact: true }).waitFor();
         const voucherDate = isoOfBox(
           await page.getByLabel('Voucher date', { exact: true }).inputValue(),
@@ -106,12 +103,12 @@ export const bankEntryCases = [
         clearing.setUTCDate(clearing.getUTCDate() + 5);
         const clr = clearing.toISOString().slice(0, 10);
         await pickParty(page, PARTIES.local.code);
-        await page.getByLabel('Cheque No', { exact: true }).fill('987654');
-        await page.getByLabel('Clearing date', { exact: true }).fill(clr);
-        await page.getByLabel('Amount', { exact: true }).fill('2500');
-        await page.getByLabel('Charges', { exact: true }).fill('18.5');
-        await page.getByLabel('Chq Ac Name', { exact: true }).fill('E2E PAYER');
-        await page.getByLabel('Bank Name', { exact: true }).fill('E2E BANK ONE');
+        await page.getByLabel('Line 1 chq no', { exact: true }).fill('987654');
+        await page.getByLabel('Line 1 clearing date', { exact: true }).fill(clr);
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('2500');
+        await page.getByLabel('Line 1 charges', { exact: true }).fill('18.5');
+        await page.getByLabel('Row chq ac name', { exact: true }).fill('E2E PAYER');
+        await page.getByLabel('Row bank name', { exact: true }).fill('E2E BANK ONE');
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
@@ -165,14 +162,14 @@ export const bankEntryCases = [
         assert.equal(await page.getByLabel('Mode', { exact: true }).inputValue(), 'bank');
         assert.deepEqual(
           {
-            cheque: await page.getByLabel('Cheque No', { exact: true }).inputValue(),
+            cheque: await page.getByLabel('Line 1 chq no', { exact: true }).inputValue(),
             clearing: isoOfBox(
-              await page.getByLabel('Clearing date', { exact: true }).inputValue(),
+              await page.getByLabel('Line 1 clearing date', { exact: true }).inputValue(),
             ),
-            charges: await page.getByLabel('Charges', { exact: true }).inputValue(),
-            payee: await page.getByLabel('Chq Ac Name', { exact: true }).inputValue(),
-            bank: await page.getByLabel('Bank Name', { exact: true }).inputValue(),
-            amount: await page.getByLabel('Amount', { exact: true }).inputValue(),
+            charges: await page.getByLabel('Line 1 charges', { exact: true }).inputValue(),
+            payee: await page.getByLabel('Row chq ac name', { exact: true }).inputValue(),
+            bank: await page.getByLabel('Row bank name', { exact: true }).inputValue(),
+            amount: await page.getByLabel('Line 1 amount', { exact: true }).inputValue(),
           },
           {
             cheque: '987654',
@@ -192,9 +189,9 @@ export const bankEntryCases = [
         // The save cleared the screen (CLEAR_DATA, TR_CASH.cs:3092-3103): open the voucher again for the edit.
         await loadReceipt(page, vchNo);
         // Edit: other charges, the cheque number and the clearing date cleared.
-        await page.getByLabel('Charges', { exact: true }).fill('20');
-        await page.getByLabel('Cheque No', { exact: true }).fill('');
-        await page.getByLabel('Clearing date', { exact: true }).fill('');
+        await page.getByLabel('Line 1 charges', { exact: true }).fill('20');
+        await page.getByLabel('Line 1 chq no', { exact: true }).fill('');
+        await page.getByLabel('Line 1 clearing date', { exact: true }).fill('');
         const edited = await save(page, `Update #${vchNo}`);
         assert.equal(edited.status(), 200, await edited.text());
         const after = await cashRows();
@@ -220,7 +217,7 @@ export const bankEntryCases = [
     'entry.bank-payment-clears-and-refocuses',
     'T02',
     'mutation',
-    'TR_CASH.cs:2297-2300 (a BANK PAY pick always sets Chq Ac Name), :2609-2619 (CLEAR_DATA blanks every box), :2674-2683 and :2738 (the next number goes into Voucher No and takes the focus): after a cheque is saved no box keeps the old payee, bank or PAN, and the next party pick names the next payee',
+    'TR_CASH.cs:2297-2300 (a BANK PAY pick always sets Chq Ac Name), :2609-2619 (CLEAR_DATA blanks every box), :2674-2683 and :2738 (the next number goes into Voucher No and takes the focus): after a cheque is saved no box keeps the old payee or bank, and the next party pick names the next payee',
     async (ctx) => {
       const { page } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
@@ -234,14 +231,13 @@ export const bankEntryCases = [
         // The pick names the payee; the operator overtypes it, as a cheque to another name.
         await pickParty(page, PARTIES.local.code);
         // A BANK PAY pick sets the Chq Ac Name box to the account name (TR_CASH.cs:2299).
-        await boxHolds(page, 'Chq Ac Name', PARTIES.local.name);
-        await page.getByLabel('Chq Ac Name', { exact: true }).fill('E2E PAYEE ONE');
-        await page.getByLabel('Bank Name', { exact: true }).fill('E2E BANK ONE');
-        await page.getByLabel('PAN', { exact: true }).fill('ABCDE1234F');
-        await page.getByLabel('Cheque No', { exact: true }).fill('555111');
-        await page.getByLabel('Amount', { exact: true }).fill('120');
-        await page.getByLabel('Charges', { exact: true }).fill('3');
-        await page.getByLabel('Narration', { exact: true }).fill('FIRST CHEQUE');
+        await boxHolds(page, 'Row chq ac name', PARTIES.local.name);
+        await page.getByLabel('Row chq ac name', { exact: true }).fill('E2E PAYEE ONE');
+        await page.getByLabel('Row bank name', { exact: true }).fill('E2E BANK ONE');
+        await page.getByLabel('Line 1 chq no', { exact: true }).fill('555111');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('120');
+        await page.getByLabel('Line 1 charges', { exact: true }).fill('3');
+        await page.getByLabel('Line 1 remark', { exact: true }).fill('FIRST CHEQUE');
         const sideways = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
@@ -268,7 +264,6 @@ export const bankEntryCases = [
           charges: '',
           payee: '',
           bank: '',
-          pan: '',
           kasar: '',
         });
         // Enter on the number the next save takes is a new entry: on to the date, no "not found".
@@ -285,14 +280,14 @@ export const bankEntryCases = [
         // The next cheque: the pick names its own payee, also over a payee already typed (TR_CASH.cs:2297-2300).
         await pickParty(page, PARTIES.interState.code);
         // The old rule filled the box only when it was empty, so this cheque would have kept the first payee.
-        await boxHolds(page, 'Chq Ac Name', PARTIES.interState.name);
-        await page.getByLabel('Chq Ac Name', { exact: true }).fill('SOMEONE ELSE');
+        await boxHolds(page, 'Row chq ac name', PARTIES.interState.name);
+        await page.getByLabel('Row chq ac name', { exact: true }).fill('SOMEONE ELSE');
         await pickParty(page, PARTIES.local.code);
         // A pick sets the payee whether the box is empty or not.
-        await boxHolds(page, 'Chq Ac Name', PARTIES.local.name);
-        assert.equal(await page.getByLabel('Bank Name', { exact: true }).inputValue(), '');
-        await page.getByLabel('Cheque No', { exact: true }).fill('555112');
-        await page.getByLabel('Amount', { exact: true }).fill('130');
+        await boxHolds(page, 'Row chq ac name', PARTIES.local.name);
+        assert.equal(await page.getByLabel('Row bank name', { exact: true }).inputValue(), '');
+        await page.getByLabel('Line 1 chq no', { exact: true }).fill('555112');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('130');
         const two = await save(page, 'Save');
         assert.equal(two.status(), 201, await two.text());
         const rows = await ctx.rows(
@@ -345,12 +340,12 @@ export const bankEntryCases = [
           BANK_PAYMENT_BOOK,
         );
         await pickParty(page, PARTIES.local.code);
-        await boxHolds(page, 'Chq Ac Name', PARTIES.local.name);
-        await page.getByLabel('Chq Ac Name', { exact: true }).fill('E2E FIRST PAYEE');
-        await page.getByLabel('Bank Name', { exact: true }).fill('E2E BANK ONE');
-        await page.getByLabel('Cheque No', { exact: true }).fill('777001');
-        await page.getByLabel('Amount', { exact: true }).fill('300');
-        await page.getByLabel('Charges', { exact: true }).fill('4');
+        await boxHolds(page, 'Row chq ac name', PARTIES.local.name);
+        await page.getByLabel('Row chq ac name', { exact: true }).fill('E2E FIRST PAYEE');
+        await page.getByLabel('Row bank name', { exact: true }).fill('E2E BANK ONE');
+        await page.getByLabel('Line 1 chq no', { exact: true }).fill('777001');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('300');
+        await page.getByLabel('Line 1 charges', { exact: true }).fill('4');
         const employee = page.getByPlaceholder('search employees… (F1)', { exact: true });
         await employee.fill(EMP);
         await employee.locator('xpath=..').getByText(EMP, { exact: true }).first().waitFor();
@@ -362,12 +357,12 @@ export const bankEntryCases = [
         // Open it again (the save cleared the screen): the boxes hold what was saved.
         await loadReceipt(page, vchNo);
         assert.equal(
-          await page.getByLabel('Chq Ac Name', { exact: true }).inputValue(),
+          await page.getByLabel('Row chq ac name', { exact: true }).inputValue(),
           'E2E FIRST PAYEE',
         );
         // A change of party on the voucher read back names its new payee: its one row is the grid's last row.
         await pickParty(page, PARTIES.interState.code);
-        await boxHolds(page, 'Chq Ac Name', PARTIES.interState.name);
+        await boxHolds(page, 'Row chq ac name', PARTIES.interState.name);
         const opening = await yearOpening(ctx);
         const today = businessToday(); // the browser runs in the business zone (harness.mjs)
         assert.notEqual(
@@ -376,7 +371,7 @@ export const bankEntryCases = [
           'the edited date differs from the day the screen resets to',
         );
         await page.getByLabel('Voucher date', { exact: true }).fill(opening);
-        await page.getByLabel('Amount', { exact: true }).fill('310');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('310');
         await ctx.shot(page, 'bank-payment-edit-1366x768');
         const updated = await save(page, `Update #${vchNo}`);
         assert.equal(updated.status(), 200, await updated.text());
@@ -436,7 +431,6 @@ export const bankEntryCases = [
     async (ctx) => {
       const { page } = await ctx.session();
       await openForm(page, '/txn/receipt');
-      await page.getByRole('checkbox', { name: 'Multi-line' }).check();
       await page.getByRole('button', { name: '+ Add line', exact: true }).click();
       const fillLine = async (n, party, amount) => {
         const box = page.getByLabel(`Line ${n} party`, { exact: true });
@@ -476,38 +470,6 @@ export const bankEntryCases = [
         database: { rows },
         downstream: { next: await nextNumber(ctx, RECEIPT_BOOK) },
       };
-    },
-  ),
-  C(
-    'layout.cheque-mode-keeps-its-three-boxes',
-    'T02',
-    'read-only',
-    "TR_CASH.cs:1754-1772: a BANK PAY book lays out Chq No, Clearing Dt and Charges, which is the web's BANK mode; the older CHEQUE mode keeps the three boxes it always had (cheque no, payee, bank), with no clearing date or charges",
-    async (ctx) => {
-      const { page } = await ctx.session();
-      await page.setViewportSize({ width: 1366, height: 768 });
-      try {
-        await openForm(page, '/txn/payment?mode=BANK');
-        const labels = ['Cheque No', 'Clearing date', 'Charges', 'Chq Ac Name', 'Bank Name'];
-        const shown = async () =>
-          Promise.all(
-            labels.map(
-              async (label) => (await page.getByLabel(label, { exact: true }).count()) > 0,
-            ),
-          );
-        assert.deepEqual(await shown(), [true, true, true, true, true]);
-        await page.getByLabel('Mode', { exact: true }).selectOption('cheque');
-        await page.getByLabel('Clearing date', { exact: true }).waitFor({ state: 'detached' });
-        assert.deepEqual(await shown(), [true, false, false, true, true]);
-        await ctx.shot(page, 'cheque-mode-three-boxes-1366x768');
-        return {
-          observation:
-            'BANK mode shows the five cells; CHEQUE mode shows cheque no, payee and bank only',
-          expected: 'the bank layout in BANK mode, the old three boxes in CHEQUE mode',
-        };
-      } finally {
-        await page.setViewportSize({ width: 1600, height: 1000 });
-      }
     },
   ),
 ];
