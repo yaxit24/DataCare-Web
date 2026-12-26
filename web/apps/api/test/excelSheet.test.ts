@@ -118,7 +118,7 @@ describe('Exel Import file reader', () => {
     // Any single damaged byte of the header, the tables or the records: read, or refused in words.
     for (let at = 0; at < small.length; at += 7) {
       const damaged = Buffer.from(small);
-      damaged[at] ^= 0xff;
+      damaged[at] = damaged.readUInt8(at) ^ 0xff;
       try {
         readExcelTable(damaged);
       } catch (error) {

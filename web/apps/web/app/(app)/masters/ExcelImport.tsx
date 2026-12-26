@@ -27,7 +27,6 @@ export function ExcelImport({
   onError: (error: unknown) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
   /** One key per press of the button: a repeated request answers the first import. */
   const command = useIdempotencyKey();
@@ -51,7 +50,6 @@ export function ExcelImport({
   return (
     <>
       <button
-        ref={button}
         type="button"
         className="ghost"
         disabled={busy}
@@ -76,7 +74,6 @@ export function ExcelImport({
           onAnswer={(yes) => {
             setAsking(false);
             if (yes) input.current?.click();
-            else button.current?.focus();
           }}
         />
       )}

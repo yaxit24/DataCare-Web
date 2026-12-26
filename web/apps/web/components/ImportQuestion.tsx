@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 /**
  * The desktop's question before an import (MsgBox style 4: Yes and No, Yes first). In the page, not `window.confirm`: a
@@ -13,7 +13,8 @@ export function ImportQuestion({
   onAnswer: (yes: boolean) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // A layout effect closes the dialog while it is still in the page, so the browser gives the focus back to the button.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();

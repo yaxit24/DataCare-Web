@@ -223,6 +223,12 @@ export const companyGenericMasterCases = [
         assert.deepEqual(seen, { boxes: 1, hint: 'Saved — leave blank to keep' });
         const kept = await stored();
         assert.deepEqual(kept, { key: 'E2E-STORED', conv: 2 });
+        // The list reads the row again after the save; an Edit before that would open the earlier Gold Conv.
+        await page
+          .locator('table.grid tbody tr')
+          .filter({ has: page.locator('td', { hasText: /^QK$/ }) })
+          .filter({ has: page.locator('td', { hasText: /^2(\.0+)?$/ }) })
+          .waitFor();
         await edit({ API_KEY: 'E2E-REPLACED' });
         const replaced = await stored();
         assert.deepEqual(replaced, { key: 'E2E-REPLACED', conv: 2 });

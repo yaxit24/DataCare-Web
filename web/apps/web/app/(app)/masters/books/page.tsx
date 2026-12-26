@@ -49,7 +49,7 @@ import {
  *   cursor in the code. Enter on a code a book has opens it (:2996-3003); Enter on the list or a double click opens the
  *   selected book with the cursor in the name (:2895-2903, :3015).
  * - An opened book's code and mobile-entry box are read-only and its direction and invoice type disabled
- *   (:2526, :2564-2566). Ctrl+O, which re-enables them on the desktop, is not ported (decision D6); nor are the
+ *   (:2526, :2564-2566); Ctrl+O opens the two (:2896-2900; BKS-009). Not ported are the
  *   edition A/E Data Type box and Reset All button or the edition E employee boxes (:2113, :3064).
  * - Enter moves through the boxes (:2917); a blank name refuses Enter in Book Name and Book Short (:2875-2882); the
  *   Transaction Name Enter rebuilds the grid from the family's template and, for a new book, sets the direction from

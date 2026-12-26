@@ -1,5 +1,6 @@
 import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
 import assert from 'node:assert/strict';
+import { groupC3Cases } from './mastersC3.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { escLeavesWithNoFocus, SECOND_TENANT } from '../harness.mjs';
@@ -80,7 +81,7 @@ const TRADES = [
 ];
 /** Codes the cases create; the catalogue's E1 and E2 are never changed. */
 const CASE_CODES = ['GM1', 'GM2', 'GM3', 'GMT'];
-const CASE_ITEMS = ['GMI01', 'GMI02', 'GMI03'];
+const CASE_ITEMS = ['GM2A', 'GMI01', 'GMI02', 'GMI03'];
 const TYPES = ['Gold', 'Silver', 'Diamond', 'Real Stone', 'Emitation', 'Other', 'Platinum'];
 
 const path = (r) => new URL(r.url()).pathname;
@@ -1720,5 +1721,6 @@ export const groupMaster = {
           }
         }),
     ),
+    ...groupC3Cases({ C, withMasters, openScreen, save }),
   ],
 };

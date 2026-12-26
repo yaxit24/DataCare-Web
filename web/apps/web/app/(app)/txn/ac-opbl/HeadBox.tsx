@@ -28,8 +28,7 @@ export function HeadBox({
       onKeyDown={(e) => {
         if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
         e.preventDefault();
-        if (value && Number.isFinite(Number(value)))
-          onChange(Number(value).toFixed(places));
+        if (value && Number.isFinite(Number(value))) onChange(Number(value).toFixed(places));
         document.querySelector<HTMLElement>(`select[aria-label="${next}"]`)?.focus();
       }}
       style={{ textAlign: 'right' }}

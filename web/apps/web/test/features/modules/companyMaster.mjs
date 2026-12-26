@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { companyC3Cases } from './mastersC3.mjs';
 import { SECOND_TENANT, TENANT, purgeCompany } from '../harness.mjs';
 import { changedTables, tenantFingerprint, withWriteFault } from '../faults.mjs';
 import { businessToday, dmy } from '../fixtures/businessClock.mjs';
@@ -1889,5 +1890,6 @@ export const companyMaster = {
     ...companyBoxCases,
     ...companyMetalRateCases,
     ...companyGenericMasterCases,
+    ...companyC3Cases(C),
   ],
 };

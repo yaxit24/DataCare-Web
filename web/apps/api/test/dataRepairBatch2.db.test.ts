@@ -9,6 +9,7 @@ import {
   previewRepair,
 } from '../src/modules/utilities/dataRepair.js';
 import '../src/modules/utilities/dataRepairOps.js';
+import { undoRun } from '../src/modules/utilities/dataRefreshUndo.js';
 
 const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const d = RUN ? describe : describe.skip;
@@ -268,6 +269,102 @@ d('data repair operations (batch 2)', () => {
       ]);
       const again = await previewRepair(prisma, 'serial-master', scope, OPERATOR);
       expect(again.diffs).toEqual([]);
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------------
+  describe('active-stock-type (DRF-044) and the undo of the two Ctrl+O buttons', () => {
+    const stock = (tag: string, id: number, sign: string, extra: Record<string, unknown> = {}) =>
+      run((tx) => {
+        const row: Record<string, unknown> = {
+          tenant_id: tenantId,
+          CO_CODE: CO,
+          LC_CODE: LC,
+          CO_YEAR: YR,
+          TAG_NO: tag,
+          IT_CODE: 'RNG',
+          VCH_SRNO: id,
+          ITM_SIGN: sign,
+          ...extra,
+        };
+        const keys = Object.keys(row);
+        return tx.$executeRawUnsafe(
+          `INSERT INTO "MAIN_STOCK"(${keys.map((k) => `"${k}"`).join(',')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(',')})`,
+          ...Object.values(row),
+        );
+      });
+    const types = () =>
+      run((tx) =>
+        tx.$queryRawUnsafe(
+          `SELECT "TAG_NO" tag,"VCH_SRNO"::int id,"DATA_TYPE" t FROM "BAR_DETL" WHERE tenant_id=$1 ORDER BY 1,2`,
+          tenantId,
+        ),
+      );
+    const applyOne = async (id: string) => {
+      const p = await previewRepair(prisma, id, scope, OPERATOR);
+      const done = await applyRepair(prisma, id, scope, {
+        previewHash: p.previewHash,
+        operator: OPERATOR,
+      });
+      const [last]: any[] = await run((tx) =>
+        tx.$queryRawUnsafe(
+          `SELECT max(row_id)::text id FROM "data_repair_run" WHERE tenant_id=$1 AND state='applied'`,
+          tenantId,
+        ),
+      );
+      return { p, done, runId: String(last.id) };
+    };
+
+    it('sets type A on the tag row of a tag in stock, by number and id, in the open location and year only (MS_UPDATE.cs:32489-32518)', async () => {
+      // In stock under id 21; the same number under id 22 was sold; another location and year are not touched.
+      await bar('ST1', 21, { DATA_TYPE: 'B' });
+      await bar('ST1', 22, { DATA_TYPE: 'B', SR_NO: 2 });
+      await bar('ST2', 23, { DATA_TYPE: 'B', LC_CODE: '02' });
+      await bar('ST3', 24, { DATA_TYPE: 'B', CO_YEAR: '2324' });
+      await stock('ST1', 21, '+');
+      await stock('ST1', 22, '+');
+      await stock('ST1', 22, '-');
+      await stock('ST2', 23, '+', { LC_CODE: '02' });
+      await stock('ST3', 24, '+', { CO_YEAR: '2324' });
+      const before = await types();
+      const { p, done, runId } = await applyOne('active-stock-type');
+      expect(p.completionText).toBe('Data are Update....');
+      expect(p.diffs).toEqual([{ table: 'BAR_DETL', insert: 0, update: 1, delete: 0 }]);
+      expect(done.applied).toEqual(p.diffs);
+      expect(await types()).toEqual([
+        { tag: 'ST1', id: 21, t: 'A' },
+        { tag: 'ST1', id: 22, t: 'B' },
+        { tag: 'ST2', id: 23, t: 'B' },
+        { tag: 'ST3', id: 24, t: 'B' },
+      ]);
+      await undoRun(prisma, runId, scope, { operator: OPERATOR });
+      expect(await types()).toEqual(before);
+    });
+
+    it('takes away the serial records it added, and refuses when one was changed since', async () => {
+      const serials = () =>
+        run((tx) =>
+          tx.$queryRawUnsafe(
+            `SELECT "TAG_NO" tag FROM "SRNO_MAST" WHERE tenant_id=$1 ORDER BY 1`,
+            tenantId,
+          ),
+        );
+      await bar('UN1', 31, { TAG_SRNO: 31, IT_CODE: 'RNG' });
+      const first = await applyOne('serial-master');
+      expect(await serials()).toEqual([{ tag: 'UN1' }]);
+      await undoRun(prisma, first.runId, scope, { operator: OPERATOR });
+      expect(await serials()).toEqual([]);
+      const second = await applyOne('serial-master');
+      await run((tx) =>
+        tx.$executeRawUnsafe(
+          `UPDATE "SRNO_MAST" SET "IT_CODE"='CHN' WHERE tenant_id=$1 AND "TAG_NO"='UN1'`,
+          tenantId,
+        ),
+      );
+      await expect(undoRun(prisma, second.runId, scope, { operator: OPERATOR })).rejects.toThrow(
+        'changed after the repair',
+      );
+      expect(await serials()).toEqual([{ tag: 'UN1' }]);
     });
   });
 
