@@ -2875,3 +2875,13 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
   puts both figures in the bill.
 - **Double click on Description (SAL-660).** It makes Save usable again after a save attempt (`TR_SALE.cs:21265-21270`). The web
   Save is off only while a save runs and comes back by itself, so there is nothing to unlock.
+
+## Purchase Return and Sales Order functions that work differently on the web
+
+- **Time of a purchase return (PRT-004).** The desktop writes the time the form was cleared (`TR_KR_ISU.cs:4463`, `:5056`). The
+  web shows that time, and the server writes its own at the save, so returns that several operators enter together stand in
+  the order they were saved.
+- **Message for the party after a purchase return (PRT-203).** The desktop prepares the text and sends nothing from this form
+  (`TR_KR_ISU.cs:5170-5178`). The web leaves it out.
+- **Picture rows of an order print (SOR-206).** The desktop copies the pictures to the scratch table IMAGE_DATA for its report
+  viewer (`TR_SALE_ORD.cs:9316-9368`). The web reads the pictures when it prints and writes no copy.

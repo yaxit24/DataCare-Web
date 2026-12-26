@@ -134,12 +134,12 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Party Opening](party-opening.md) | 42 | 6 | 2 | 0 | 0 | 1 | 51 |
 | [Party](party.md) | 50 | 5 | 2 | 1 | 1 | 0 | 59 |
 | [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
-| [Purchase Rtn](purchase-return.md) | 216 | 15 | 0 | 0 | 0 | 28 | 259 |
+| [Purchase Rtn](purchase-return.md) | 242 | 17 | 0 | 0 | 0 | 0 | 259 |
 | [Purchase Rpt](purchase-rpt.md) | 26 | 2 | 2 | 0 | 0 | 0 | 30 |
 | [Purchase](purchase.md) | 262 | 28 | 1 | 0 | 0 | 2 | 293 |
-| [Sales Order](sales-order.md) | 238 | 7 | 1 | 1 | 0 | 27 | 274 |
+| [Sales Order](sales-order.md) | 264 | 8 | 1 | 1 | 0 | 0 | 274 |
 | [Sales Report](sales-report.md) | 50 | 6 | 2 | 0 | 0 | 0 | 58 |
-| [Sales Return](sales-return.md) | 234 | 25 | 1 | 0 | 1 | 20 | 281 |
+| [Sales Return](sales-return.md) | 254 | 25 | 1 | 0 | 1 | 0 | 281 |
 | [Sales](sales.md) | 456 | 37 | 3 | 4 | 1 | 1 | 502 |
 | [Stock Adjust](stock-adjust.md) | 42 | 4 | 0 | 0 | 0 | 0 | 46 |
 | [Stock Report](stock-report.md) | 78 | 3 | 2 | 0 | 0 | 1 | 84 |
@@ -151,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 7 | 2 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 388 | 25 | 4 | 0 | 0 | 0 | 417 |
 | [Year Create](year-create.md) | 14 | 9 | 1 | 0 | 0 | 3 | 27 |
-| **Total** | 3698 | 400 | 60 | 9 | 8 | 149 | 4324 |
+| **Total** | 3770 | 403 | 60 | 9 | 8 | 74 | 4324 |
 
 <!-- totals:end -->
