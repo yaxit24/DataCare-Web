@@ -14,21 +14,22 @@ export const accountCases = ({ C, exec, as, openScreen, checkFamily, isApi, apiP
     'B269 (owner decision): on a year whose cash day book has the party and the cash account the other way round (Ac_Rojmel.cs:181, :187 write them the current way), Cash/Bank shows the differences, says why it is not applied and offers no Apply; the server refuses a direct apply too',
     async (ctx) => {
       const operation = 'data-refresh-account-cash-bank';
+      // The desktop writes cash payments to a CASH PAY book. The catalogue's PAY is the web's own generic PAYMENT book, which
+      // no desktop build wrote, so the case makes it a CASH PAY book while it runs.
+      const [{ main }] = await ctx.rows(
+        `SELECT "MAIN_BOOK" main FROM "BOOK_DATA"
+          WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK"='PAY'`,
+      );
+      const setMainBook = (value) =>
+        exec(
+          ctx,
+          `UPDATE "BOOK_DATA" SET "MAIN_BOOK"=$2
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01' AND "CO_BOOK"='PAY'`,
+          value,
+        );
       const { page } = await ctx.session(as(USERS.admin.user, operation));
       await openScreen(page);
-      const created = await page.request.post('/api/payments', {
-        data: {
-          coBook: 'PAY',
-          vchDate: businessToday(),
-          partyAc: PARTIES.local.code,
-          partyName: PARTIES.local.name,
-          amount: 91.5,
-          mode: 'cash',
-          itDesc: 'DRF older build',
-        },
-      });
-      assert.equal(created.status(), 201, await created.text());
-      const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+      let vchNo = '';
       const dayBook = () =>
         ctx.rows(
           `SELECT "LEDR_KEY" k,"AC_CODE" ac,"LD_CODE" ld FROM "ROJ_MEL_DATA"
@@ -38,6 +39,20 @@ export const accountCases = ({ C, exec, as, openScreen, checkFamily, isApi, apiP
         );
       const checksum = `${'f'.repeat(48)}${String(Date.now()).slice(-16).padStart(16, '0')}`;
       try {
+        await setMainBook('CASH PAY');
+        const created = await page.request.post('/api/payments', {
+          data: {
+            coBook: 'PAY',
+            vchDate: businessToday(),
+            partyAc: PARTIES.local.code,
+            partyName: PARTIES.local.name,
+            amount: 91.5,
+            mode: 'cash',
+            itDesc: 'DRF older build',
+          },
+        });
+        assert.equal(created.status(), 201, await created.text());
+        vchNo = String((await created.json()).vchNo).padStart(5, '0');
         await exec(
           ctx,
           `INSERT INTO "company_backup_run"(tenant_id,co_code,checksum,document_version,generated_at,table_count,row_count,operator)
@@ -89,6 +104,7 @@ export const accountCases = ({ C, exec, as, openScreen, checkFamily, isApi, apiP
           database: { older },
         };
       } finally {
+        await setMainBook(main);
         await ctx.owner.$transaction(async (tx) => {
           await tx.$executeRawUnsafe(`SET LOCAL "app.allow_repair_purge"='on'`);
           await tx.$executeRawUnsafe(
