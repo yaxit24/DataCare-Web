@@ -26,7 +26,7 @@ const WORDS = [
     'missing',
     'noWebHome',
   ],
-  ...['duplicateKeys', 'firstOf1900', 'rounded', 'netMillionths', 'largestMillionths'],
+  ...['duplicateKeys', 'firstOf1900', 'leftOut', 'rounded', 'netMillionths', 'largestMillionths'],
 ];
 
 export function parseArguments(args) {

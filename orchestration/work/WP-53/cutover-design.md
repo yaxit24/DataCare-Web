@@ -671,7 +671,8 @@ per table and column with the number of rows:
 | `tooLong`, `tooLarge`, `zeroByte`, `missing` | does not fit, or NULL where the web needs a value | look at the rows on the machine |
 | `duplicateKeys` | two rows with the same key after `upper(rtrim())` | clean up on the desktop |
 
-Told but no stop: `trimmed` (trailing blanks of a key or code), `firstOf1900`, and `respelled`. The last one is new against §2.3:
+Told but no stop: `trimmed` (trailing blanks of a key or code), `firstOf1900`, `leftOut` (the few desktop columns named with
+their reason in `transform.mjs`, `LEFT_OUT`; only with a value that says nothing) and `respelled`. The last one is new against §2.3:
 SQL Server joins `a01` with `A01`, Postgres does not, so a code in a voucher that differs from its master only in case is
 written the way the master spells it. Party dates (`AC_MAST` and `ADD_MAST`) become dd/mm/yyyy text, as those screens save them;
 every other date kept as text becomes yyyy-mm-dd.
