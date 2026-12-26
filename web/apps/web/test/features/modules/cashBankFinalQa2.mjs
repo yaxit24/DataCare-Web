@@ -86,7 +86,6 @@ export const finalQa2Cases = [
       const seen = {};
       for (const path of ['/txn/receipt', '/txn/payment?mode=BANK']) {
         await openForm(page, path);
-        await page.getByRole('checkbox', { name: 'Multi-line' }).check();
         await page.getByLabel('Line 1 party', { exact: true }).waitFor();
         await labelIs(page, ': Amt');
         // The voucher's moment: other cases leave vouchers dated later in the year, which MsAcBal leaves out.

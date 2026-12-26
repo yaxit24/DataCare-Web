@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { openDocument } from '../lib/openDocument';
 import type { CashBankPrint } from '../lib/cashBankPrint';
 
@@ -50,19 +49,28 @@ export function CashBankSaved({
   res,
   title,
   cheques,
-  chequeLink,
   print,
 }: {
-  res: { vchNo: number; total?: number; coBook: string; notice?: string } | null;
+  res: {
+    vchNo: number;
+    total?: number;
+    coBook: string;
+    notice?: string;
+    /** An opened voucher was saved with nothing in its grid and is deleted: there is nothing to print. */
+    emptied?: boolean;
+  } | null;
   title: string;
   cheques: boolean;
-  /** The Cheque Print page for the cheque just saved, when the screen is in the cheque mode. */
-  chequeLink?: string;
   print: CashBankPrint;
 }) {
   return (
     <>
-      {res && (
+      {res?.emptied && (
+        <div className="panel">
+          <div className="msg ok">Voucher #{res.vchNo} was saved without rows and is deleted</div>
+        </div>
+      )}
+      {res && !res.emptied && (
         <div className="panel">
           <div className="msg ok">
             Saved — Voucher #{res.vchNo}
@@ -77,11 +85,6 @@ export function CashBankSaved({
               cheques={cheques}
               print={print}
             />
-            {chequeLink && (
-              <Link className="ghost" href={chequeLink}>
-                Cheque Print
-              </Link>
-            )}
           </div>
         </div>
       )}

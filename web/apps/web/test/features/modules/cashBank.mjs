@@ -29,6 +29,7 @@ import { isoOfBox } from './dateBox.mjs';
 import { win2KeyCases } from './cashBankWin2Keys.mjs';
 import { finalQa2Cases } from './cashBankFinalQa2.mjs';
 import { desktopRuleCases } from './cashBankDesktopRules.mjs';
+import { desktopFormCases } from './cashBankDesktopForm.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
 /**
@@ -93,6 +94,7 @@ export const cashBank = {
     'web/apps/web/test/features/modules/cashBank.mjs',
     'web/apps/web/test/features/modules/cashBankWin2.mjs',
     'web/apps/web/test/features/modules/cashBankWin2Keys.mjs',
+    'web/apps/web/test/features/modules/cashBankDesktopForm.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
@@ -142,10 +144,10 @@ export const cashBank = {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         await openForm(page, '/txn/receipt');
-        const party = page.getByLabel('Party account', { exact: true });
+        const party = page.getByLabel('Line 1 party', { exact: true });
         await party.fill('');
         await party.press('Enter');
-        const help = page.getByRole('dialog', { name: 'Party account help' });
+        const help = page.getByRole('dialog', { name: 'Line 1 party help' });
         await help.waitFor();
         assert.equal(await party.inputValue(), '', 'a blank code picks nothing');
         await page.keyboard.press('Escape');
@@ -158,7 +160,7 @@ export const cashBank = {
         return {
           observation:
             'blank Enter in Party opened the party help; Esc closed it, the box still blank',
-          expected: { help: 'Party account help', party: '' },
+          expected: { help: 'Line 1 party help', party: '' },
         };
       },
     ),
@@ -171,7 +173,6 @@ export const cashBank = {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         await openForm(page, '/txn/receipt');
-        await page.getByRole('checkbox', { name: 'Multi-line' }).check();
         const party = page.getByLabel('Line 1 party', { exact: true });
         await party.fill('');
         await party.press('Enter');
@@ -279,10 +280,10 @@ export const cashBank = {
           label: 'Save',
         });
         await loadReceipt(page, vchNo);
-        const amount = page.getByLabel('Amount', { exact: true });
+        const amount = page.getByLabel('Line 1 amount', { exact: true });
         await page.waitForFunction(
           // "0.00" (TR_CASH.cs:2812).
-          () => document.querySelector('input[aria-label="Amount"]')?.value === '1200.00',
+          () => document.querySelector('input[aria-label="Line 1 amount"]')?.value === '1200.00',
         );
         await amount.fill('1500');
         const updated = await save(page, `Update #${vchNo}`);
@@ -350,7 +351,7 @@ export const cashBank = {
         try {
           await openForm(page, '/txn/receipt');
           await pickParty(page, party.code);
-          await page.getByLabel('Amount', { exact: true }).fill('10500');
+          await page.getByLabel('Line 1 amount', { exact: true }).fill('10500');
           const before = await ctx.rows(
             `SELECT count(*)::int n FROM "CASH_DATA" WHERE tenant_id=$1`,
           );
@@ -485,7 +486,6 @@ export const cashBank = {
         const balances = async () => Promise.all(grid.map((l) => partyBalance(ctx, l.party)));
         const before = await balances();
         await openForm(page, '/txn/receipt');
-        await page.getByRole('checkbox', { name: 'Multi-line' }).check();
         await page.getByRole('button', { name: '+ Add line', exact: true }).click();
         for (const [i, l] of grid.entries()) {
           const n = i + 1;
@@ -568,8 +568,8 @@ export const cashBank = {
         assert.equal(await page.getByLabel('Mode', { exact: true }).inputValue(), 'bank');
         await pickBankIfAsked(page);
         await pickParty(page, PARTIES.local.code);
-        await page.getByLabel('Amount', { exact: true }).fill(String(amount));
-        await page.getByLabel('Kasar ₹ (write-off)', { exact: true }).fill(String(kasar));
+        await page.getByLabel('Line 1 amount', { exact: true }).fill(String(amount));
+        await page.getByLabel('Line 1 kasar', { exact: true }).fill(String(kasar));
         const response = await save(page, 'Save');
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -610,6 +610,11 @@ export const cashBank = {
           page.locator('.field', { has: page.getByText(label, { exact: true }) }).locator('input');
         const modes = async (page) =>
           page.getByLabel('Mode', { exact: true }).locator('option').allTextContents();
+        // The one-party request, which carries a mode; a grid saves through /multi, which has none.
+        const oneParty = (request) => {
+          const { coBook, vchDate } = JSON.parse(request.postData() ?? '{}');
+          return { coBook, vchDate, partyAc: PARTIES.local.code, amount: 1200 };
+        };
         const pickBank = pickBankIfAsked;
         const detail = async (vchNo) =>
           (
@@ -622,10 +627,16 @@ export const cashBank = {
           )[0];
         const receiptBy = async (page, mode, extra = async () => {}) => {
           await openForm(page, '/txn/receipt?mode=BANK');
-          await page.getByLabel('Mode', { exact: true }).selectOption(mode);
-          await pickBank(page);
-          await pickParty(page, PARTIES.local.code);
-          await page.getByLabel('Amount', { exact: true }).fill('1200');
+          if (mode === 'bank') {
+            await pickParty(page, PARTIES.local.code);
+            await page.getByLabel('Line 1 amount', { exact: true }).fill('1200');
+          } else {
+            // The web's own boxes for one party: the desktop grid has no card or UPI cell.
+            await page.getByLabel('Mode', { exact: true }).selectOption(mode);
+            await pickBank(page);
+            await pickParty(page, PARTIES.local.code, 'Party account');
+            await page.getByLabel('Amount', { exact: true }).fill('1200');
+          }
           await extra();
           const response = await save(page, 'Save');
           assert.equal(response.status(), 201, await response.text());
@@ -636,17 +647,9 @@ export const cashBank = {
           await flag(false);
           const off = await ctx.session();
           await openForm(off.page, '/txn/receipt?mode=BANK');
-          assert.deepEqual(
-            await modes(off.page),
-            ['CASH', 'BANK', 'CHEQUE'],
-            'receipt: no CARD/UPI',
-          );
+          assert.deepEqual(await modes(off.page), [], 'receipt: no Mode box');
           await openForm(off.page, '/txn/payment?mode=BANK');
-          assert.deepEqual(
-            await modes(off.page),
-            ['CASH', 'BANK', 'CHEQUE'],
-            'payment: no CARD/UPI',
-          );
+          assert.deepEqual(await modes(off.page), [], 'payment: no Mode box');
           const bank = await receiptBy(off.page, 'bank');
           assert.deepEqual(
             await detail(bank.vchNo),
@@ -656,11 +659,11 @@ export const cashBank = {
           // The API refuses the mode too: the screen's own request, replayed with mode card under a new key.
           const before = await receiptCount(ctx, BANK_RECEIPT_BOOK);
           const request = bank.response.request();
-          const body = JSON.parse(request.postData() ?? '{}');
+          const body = oneParty(request);
           const headers = { ...request.headers(), 'idempotency-key': randomUUID() };
           delete headers['content-length'];
           for (const mode of ['card', 'upi']) {
-            const refused = await off.page.request.post(request.url(), {
+            const refused = await off.page.request.post(request.url().replace(/\/multi$/, ''), {
               headers,
               data: { ...body, mode },
             });
@@ -682,7 +685,7 @@ export const cashBank = {
           );
           const on = await ctx.session();
           await openForm(on.page, '/txn/receipt?mode=BANK');
-          assert.deepEqual(await modes(on.page), ['CASH', 'BANK', 'CARD', 'UPI', 'CHEQUE']);
+          assert.deepEqual(await modes(on.page), ['CASH', 'BANK', 'CARD', 'UPI']);
           const card = await receiptBy(on.page, 'card', () =>
             boxed(on.page, 'Card commission %').fill('1.5'),
           );
@@ -692,10 +695,10 @@ export const cashBank = {
           );
           assert.deepEqual(await detail(upi.vchNo), { cash: 1, card: 0, upi: 1 });
           return {
-            observation: `flag off: modes CASH/BANK/CHEQUE, bank receipt ${bank.vchNo} wrote CASH_DATA only, API refused card/upi (400); flag on: card receipt ${card.vchNo} + CARD_DATA, UPI receipt ${upi.vchNo} + UPI_DATA`,
+            observation: `flag off: no Mode box, bank receipt ${bank.vchNo} wrote CASH_DATA only, API refused card/upi (400); flag on: card receipt ${card.vchNo} + CARD_DATA, UPI receipt ${upi.vchNo} + UPI_DATA`,
             expected: {
-              off: { modes: ['CASH', 'BANK', 'CHEQUE'], writes: ['CASH_DATA'], apiCardUpi: 400 },
-              on: { modes: ['CASH', 'BANK', 'CARD', 'UPI', 'CHEQUE'] },
+              off: { modes: [], writes: ['CASH_DATA'], apiCardUpi: 400 },
+              on: { modes: ['CASH', 'BANK', 'CARD', 'UPI'] },
             },
             database: {
               bank: await detail(bank.vchNo),
@@ -724,7 +727,7 @@ export const cashBank = {
         await openForm(page, '/txn/receipt');
         await page.getByLabel('Voucher date', { exact: true }).fill(date);
         await pickParty(page, PARTIES.local.code);
-        await page.getByLabel('Amount', { exact: true }).fill('900');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('900');
         const response = await save(page, 'Save');
         const body = await response.text();
         assert.equal(response.status(), 400, body);
@@ -834,13 +837,13 @@ export const cashBank = {
         let status = null;
         if (
           await clerk.page
-            .getByLabel('Party account', { exact: true })
+            .getByLabel('Line 1 party', { exact: true })
             .isVisible()
             .catch(() => false)
         ) {
           await pickParty(clerk.page, PARTIES.local.code).catch(() => {});
           await clerk.page
-            .getByLabel('Amount', { exact: true })
+            .getByLabel('Line 1 amount', { exact: true })
             .fill('100')
             .catch(() => {});
           status = (await save(clerk.page, 'Save').catch(() => null))?.status() ?? null;
@@ -893,13 +896,13 @@ export const cashBank = {
         for (const { page } of [first, second]) {
           await loadReceipt(page, vchNo);
           await page.waitForFunction(
-            () => document.querySelector('input[aria-label="Amount"]')?.value === '1200.00',
+            () => document.querySelector('input[aria-label="Line 1 amount"]')?.value === '1200.00',
           );
         }
-        await first.page.getByLabel('Amount', { exact: true }).fill('1500');
+        await first.page.getByLabel('Line 1 amount', { exact: true }).fill('1500');
         assert.equal((await save(first.page, `Update #${vchNo}`)).status(), 200);
         const saved = await legs(ctx, RECEIPT_BOOK, vchNo);
-        await second.page.getByLabel('Amount', { exact: true }).fill('1600');
+        await second.page.getByLabel('Line 1 amount', { exact: true }).fill('1600');
         const late = await save(second.page, `Update #${vchNo}`);
         assert.equal(late.status(), 409, await late.text());
         await second.page
@@ -907,7 +910,7 @@ export const cashBank = {
           .first()
           .waitFor();
         assert.equal(
-          Number(await second.page.getByLabel('Amount', { exact: true }).inputValue()),
+          Number(await second.page.getByLabel('Line 1 amount', { exact: true }).inputValue()),
           1600,
         );
         const gone = (await deleteLoaded(second.page, vchNo)).response;
@@ -931,7 +934,7 @@ export const cashBank = {
         const before = await receiptCount(ctx);
         await openForm(page, '/txn/receipt');
         await pickParty(page, PARTIES.local.code);
-        await page.getByLabel('Amount', { exact: true }).fill('750');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('750');
         await page.getByRole('button', { name: 'Save', exact: true }).dblclick();
         await page.waitForTimeout(2500);
         const after = await receiptCount(ctx);
@@ -966,7 +969,7 @@ export const cashBank = {
           const before = await count();
           await openForm(page, path);
           await pickParty(page, PARTIES.local.code);
-          await page.getByLabel('Amount', { exact: true }).fill('615');
+          await page.getByLabel('Line 1 amount', { exact: true }).fill('615');
           const first = await save(page, label);
           assert.equal(first.status(), 201, await first.text());
           assert.match(first.request().headers()['idempotency-key'] ?? '', /^[0-9a-f-]{36}$/);
@@ -1010,7 +1013,7 @@ export const cashBank = {
           const before = await receiptCount(ctx);
           await openForm(page, '/txn/receipt');
           await pickParty(page, PARTIES.local.code);
-          await page.getByLabel('Amount', { exact: true }).fill('777.77');
+          await page.getByLabel('Line 1 amount', { exact: true }).fill('777.77');
           const response = await save(page, 'Save');
           assert.ok(response.status() >= 400, `the save failed: ${response.status()}`);
           assert.deepEqual(await receiptCount(ctx), before);
@@ -1060,7 +1063,7 @@ export const cashBank = {
           const before = await receiptCount(ctx);
           await openForm(page, '/txn/receipt');
           await pickParty(page, PARTIES.local.code);
-          await page.getByLabel('Amount', { exact: true }).fill('640');
+          await page.getByLabel('Line 1 amount', { exact: true }).fill('640');
           const refused = await save(page, 'Save');
           assert.equal(refused.status(), 400, await refused.text());
           await page.getByText(EMPLOYEE_REQUIRED_MESSAGE, { exact: false }).first().waitFor();
@@ -1168,7 +1171,7 @@ export const cashBank = {
         assert.equal(await page.getByLabel('Bank account', { exact: true }).count(), 0);
         await pickBankIfAsked(page);
         await pickParty(page, PARTIES.local.code);
-        await page.getByLabel('Amount', { exact: true }).fill('2500');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('2500');
         const response = await save(page, 'Save');
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -1194,14 +1197,10 @@ export const cashBank = {
       async (ctx) => {
         const { page } = await ctx.session();
         await openForm(page, '/txn/receipt?mode=BANK');
-        await page.getByLabel('Mode', { exact: true }).selectOption('cheque');
         await pickBankIfAsked(page);
-        await page
-          .locator('.field', { has: page.locator('label', { hasText: /^Cheque No$/ }) })
-          .locator('input')
-          .fill('123456');
         await pickParty(page, PARTIES.local.code);
-        await page.getByLabel('Amount', { exact: true }).fill('4000');
+        await page.getByLabel('Line 1 chq no', { exact: true }).fill('123456');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('4000');
         const response = await save(page, 'Save');
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -1245,7 +1244,6 @@ export const cashBank = {
             const box = document.querySelector('[aria-label="Voucher No"]');
             return box?.getAttribute('placeholder') === n && box?.value === n;
           }, next);
-          await page.getByRole('checkbox', { name: 'Multi-line' }).check();
           await page.getByRole('button', { name: '+ Add line', exact: true }).click();
           const fillLine = async (n, party, amount, remark) => {
             const p = page.getByLabel(`Line ${n} party`, { exact: true });
@@ -1377,8 +1375,8 @@ export const cashBank = {
         await row.getByRole('button', { name: 'Load', exact: true }).click();
         await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
         assert.equal(await page.getByText(/edit is not available/i).count(), 0, 'no false banner');
-        await page.getByLabel('Amount', { exact: true }).fill('950');
-        await page.getByLabel('Narration', { exact: true }).fill('E2E NARRATION');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('950');
+        await page.getByLabel('Line 1 remark', { exact: true }).fill('E2E NARRATION');
         const response = await save(page, `Update #${vchNo}`);
         assert.equal(response.status(), 200, await response.text());
         const [r] = await ctx.rows(
@@ -1405,7 +1403,6 @@ export const cashBank = {
         try {
           await openForm(page, '/txn/payment?mode=BANK');
           await pickBankIfAsked(page);
-          await page.getByRole('checkbox', { name: 'Multi-line' }).check();
           await page.getByRole('button', { name: '+ Add line', exact: true }).click();
           for (const h of ['Chq No', 'Clearing Dt', 'Charges'])
             await page.getByRole('columnheader', { name: h, exact: true }).waitFor();
@@ -1582,5 +1579,6 @@ export const cashBank = {
     ...win2KeyCases,
     ...finalQa2Cases,
     ...desktopRuleCases,
+    ...desktopFormCases,
   ],
 };

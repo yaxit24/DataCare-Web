@@ -28,7 +28,7 @@ import {
 } from './lifecycle.js';
 import { CASH_BANK_CARD_UPI, tenantFeatureEnabledTx } from '../rbac/tenantFeatures.js';
 import { tenderThresholdDecision } from './tender.js';
-import { FinanceValidationError, gridLinesToSave } from './gridLines.js';
+import { FinanceValidationError, gridIsEmptied, gridLinesToSave } from './gridLines.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import { cashBankPostInput, type CashGridRow, type CashLayout } from './cashBankLegs.js';
 import { deleteFactsTx } from './cashBankLock.js';
@@ -367,6 +367,8 @@ export type PaymentInput = CashVoucherFields;
 
 export interface FinanceResult {
   vchNo: number;
+  /** The edit left nothing in the grid, so the voucher was removed (gridIsEmptied). */
+  emptied?: true;
 }
 
 type FinanceWriteContext = { tx: any; identity: VoucherIdentity; reTrfr?: 'Y' | 'N' };
@@ -459,19 +461,19 @@ async function writeCashVoucherTx(w: CashWrite): Promise<FinanceResult & { total
     clrDate: line.clrDate ? new Date(line.clrDate) : vchDate,
   }));
   const totalAmt = round2(rows.reduce((s, r) => s + r.recAmt, 0));
-  const totalKasar = round2(rows.reduce((s, r) => s + r.kasar, 0));
-  const totalCharges = round2(rows.reduce((s, r) => s + r.charges, 0));
-  if (rows.some((r) => r.charges < 0))
-    throw new FinanceValidationError('bank charges cannot be negative');
-  if (totalCharges !== 0 && layout !== 'bank')
+  // Each row posts its own legs, so the accounts are needed when any row has the figure, also where the rows' figures,
+  // which may be negative (TR_CASH.cs:3041-3043), cancel out.
+  const kasarRow = rows.find((r) => r.kasar !== 0);
+  const hasCharges = rows.some((r) => r.charges !== 0);
+  if (hasCharges && layout !== 'bank')
     throw new FinanceValidationError(
       `bank charges belong to a bank ${direction}; book ${scope.coBook} is a cash book`,
     );
-  const kasarAc =
-    totalKasar > 0 ? await kasarAccountTx(tx, scope, w.kasarAc, settleAc, totalKasar) : '';
+  const kasarAc = kasarRow
+    ? await kasarAccountTx(tx, scope, w.kasarAc, settleAc, kasarRow.kasar)
+    : '';
   // The bank layout's Charges column posts against BOOK_DETL slot 3 (Ac_Ledr.cs:597, :609; Ac_Rojmel.cs:205, :217).
-  const chargesAc =
-    totalCharges !== 0 ? await resolveBookSlotAccountTx(tx, scope, 'bank-charges', 3) : '';
+  const chargesAc = hasCharges ? await resolveBookSlotAccountTx(tx, scope, 'bank-charges', 3) : '';
   const key: VoucherKey = {
     CO_CODE: scope.coCode,
     LC_CODE: scope.lcCode,
@@ -581,14 +583,12 @@ async function postCash(
   if (!input.partyAc) throw new FinanceValidationError('party account is required');
   const mode = String(input.mode || 'cash').toLowerCase() as PayMode;
   // TR_CASH.cs:3014 saves a row whose Amount + Kasar is not zero, so a balance written off with no money moving is a
-  // voucher. A card or UPI receipt (a web mode) records the money that moved, so it needs an Amount.
+  // voucher, and a negative figure is saved as typed (:3041-3043). A card or UPI receipt (a web mode) records the money
+  // that moved, so it needs an Amount above 0.
   const [amount, kasar] = [round2(numv(input.amount)), round2(numv(input.kasar))];
-  if (!(amount >= 0) || (amount === 0 && (!(kasar > 0) || mode === 'card' || mode === 'upi')))
+  const webMode = mode === 'card' || mode === 'upi';
+  if (round2(amount + kasar) === 0 || (webMode && !(amount > 0)))
     throw new FinanceValidationError('amount must be positive');
-  if (!(kasar >= 0))
-    throw new FinanceValidationError(
-      `amount and kasar cannot be negative (account ${input.partyAc})`,
-    );
   const scope = completeFinanceScope(input.scope);
   const vchDate = voucherDate(input.vchDate);
   // U204: a create stores the clock its form opened with (an edit keeps the saved one, TR_CASH.cs:2763, :3048).
@@ -949,7 +949,8 @@ export async function editPayment(
  * count (DISPLAY_DATA, TR_CASH.cs:2742-2834), and Save in edit mode deletes the voucher's write set and writes it
  * again from the grid as it stands (:2995-3069, :3217-3223). The grid replaces the voucher: a cell the request omits
  * is an empty cell (the desktop's own default), so a client must send back every cell it read. The voucher keeps its
- * number, hidden number, user and time; it may shrink or grow, and a one-line voucher may become a grid.
+ * number, hidden number, user and time; it may shrink or grow, and a one-line voucher may become a grid. A grid with
+ * nothing left in it removes the voucher (gridIsEmptied), logged as the Delete button logs it.
  */
 async function editCashLines(
   prisma: any,
@@ -957,10 +958,10 @@ async function editCashLines(
   input: ReceiptPaymentLinesInput,
   requestedVoucherNo: number | string,
 ): Promise<FinanceResult & { total: number }> {
-  const lines = gridLinesToSave(
-    input.lines,
-    `at least one ${direction} line (party + amount) is required`,
-  );
+  const emptied = gridIsEmptied(input.lines);
+  const lines = emptied
+    ? []
+    : gridLinesToSave(input.lines, `at least one ${direction} line (party + amount) is required`);
   const mode = String(input.mode || 'cash').toLowerCase() as PayMode;
   const scope = completeFinanceScope(input.scope);
   const requestedDate = voucherDate(input.vchDate);
@@ -973,6 +974,16 @@ async function editCashLines(
       throw new FinanceValidationError(
         'Cannot edit this legacy payment grid: it was saved in PAY_DATA/PAY_DETL before payments moved to CASH_DATA. Delete it and enter it again.',
       );
+    if (emptied) {
+      await financeEmployeeTx(tx, scope, input.empCode); // :2907-2911, before anything is deleted
+      await deleteCashTx(tx, scope, direction, {
+        voucherNo,
+        requestedDate,
+        deleteUser: input.mainUser,
+        expectedVersion: input.expectedVersion,
+      });
+      return { vchNo: Number(voucherNo), total: 0, emptied: true as const };
+    }
     // No SR_NO in the identity columns: every row of a grid voucher shares its number, date, time and user.
     const { identity } = await editIdentityTx(tx, {
       table,
@@ -1037,133 +1048,147 @@ async function deleteCash(
   },
 ): Promise<{ reversed: true }> {
   const scope = completeFinanceScope(input.scope);
-  const voucherNo = formatVoucherNo(input.vchNo);
-  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
-    const table = await headerTableTx(tx, scope, voucherNo, direction);
-    const book = await configuredBookTx(tx, scope);
-    let header: Record<string, unknown>;
-    let hiddenVoucherNo: string;
-    let rows: Array<{
-      srNo: number;
-      acCode: unknown;
-      acName: unknown;
-      valueDr: number;
-      valueCr: number;
-      description: string;
-    }>;
-    let tables: readonly string[];
-    if (table === 'CASH_DATA') {
-      const edit = await editIdentityTx(tx, {
-        table,
-        scope,
-        requestedVoucherNo: voucherNo,
-        requestedDate: businessDate(),
-        extraColumns: ['INOUT_TYPE'],
-      });
-      await assertOpenedVersionTx(tx, table, scope, voucherNo, input.expectedVersion);
-      header = edit.persisted;
-      hiddenVoucherNo = edit.identity.hiddenVoucherNo;
-      const lineRows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-        `SELECT "SR_NO","AC_CODE","AC_NAME","REC_AMT","IT_DESC" FROM "CASH_DATA" WHERE tenant_id=$1
-          AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6
-          ORDER BY "SR_NO" NULLS FIRST, row_id`,
-        scope.tenantId,
-        scope.coCode,
-        scope.lcCode,
-        scope.coYear,
-        scope.coBook,
-        voucherNo,
-      );
-      const card: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-        `SELECT "CARD_AMT","IT_DESC" FROM "CARD_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2
-         AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 FOR UPDATE`,
-        scope.tenantId,
-        scope.coCode,
-        scope.lcCode,
-        scope.coYear,
-        scope.coBook,
-        voucherNo,
-      );
-      const source = card[0];
-      const inout = text(header.INOUT_TYPE);
-      rows = lineRows.map((r, i) => ({
-        srNo: Number(r.SR_NO ?? 0) || i + 1,
-        acCode: r.AC_CODE,
-        acName: r.AC_NAME,
-        valueDr: source ? 0 : inout === 'O' ? numv(r.REC_AMT) : 0,
-        valueCr: source ? numv(source.CARD_AMT) : inout === 'I' ? numv(r.REC_AMT) : 0,
-        description: text(source?.IT_DESC ?? r.IT_DESC),
-      }));
-      tables = CASH_WRITE_TABLES;
-    } else {
-      // A payment saved in PAY_DATA before payments moved to CASH_DATA: one audit row per allocation line.
-      const detail: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-        `SELECT "SR_NO","AC_CODE","IT_NAME","NET_AMT","IT_REMARK" FROM "PAY_DETL" WHERE tenant_id=$1
-          AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
-        scope.tenantId,
-        scope.coCode,
-        scope.lcCode,
-        scope.coYear,
-        scope.coBook,
-        voucherNo,
-      );
-      const head: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-        `SELECT "VCH_DATE","VCH_TIME","HD_VCH_NO","MAIN_USER","AC_CODE","AC_NAME","NET_AMT","VCH_DESC"
-           FROM "PAY_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2
-          AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 LIMIT 1 FOR UPDATE`,
-        scope.tenantId,
-        scope.coCode,
-        scope.lcCode,
-        scope.coYear,
-        scope.coBook,
-        voucherNo,
-      );
-      await assertOpenedVersionTx(tx, table, scope, voucherNo, input.expectedVersion);
-      // Older payments have no hidden number (it is what an edit needs), but they can still be deleted.
-      header = { VCH_NO: voucherNo, ...head[0] };
-      hiddenVoucherNo = text(head[0]?.HD_VCH_NO);
-      rows = detail.length
-        ? detail.map((r, i) => ({
-            srNo: Number(r.SR_NO ?? 0) || i + 1,
-            acCode: r.AC_CODE,
-            acName: r.IT_NAME,
-            valueDr: numv(r.NET_AMT),
-            valueCr: 0,
-            description: text(r.IT_REMARK),
-          }))
-        : [
-            {
-              srNo: 1,
-              acCode: head[0]?.AC_CODE,
-              acName: head[0]?.AC_NAME,
-              valueDr: numv(head[0]?.NET_AMT),
-              valueCr: 0,
-              description: text(head[0]?.VCH_DESC),
-            },
-          ];
-      tables = LEGACY_WRITE_TABLES;
-    }
-    await reverseVoucherTx(tx, scope.tenantId, {
-      tables: [...tables],
-      key: voucherKey(scope, voucherNo),
+  return withTxBudget(prisma, scope.tenantId, 'voucher', (tx: any) =>
+    deleteCashTx(tx, scope, direction, {
+      voucherNo: formatVoucherNo(input.vchNo),
+      requestedDate: businessDate(),
+      deleteUser: input.deleteUser,
+      expectedVersion: input.expectedVersion,
+    }),
+  );
+}
+
+async function deleteCashTx(
+  tx: any,
+  scope: VoucherScope & { coYear: string; coBook: string },
+  direction: CashDirection,
+  input: { voucherNo: string; requestedDate: Date; deleteUser?: string; expectedVersion?: string },
+): Promise<{ reversed: true }> {
+  const { voucherNo } = input;
+  const table = await headerTableTx(tx, scope, voucherNo, direction);
+  const book = await configuredBookTx(tx, scope);
+  let header: Record<string, unknown>;
+  let hiddenVoucherNo: string;
+  let rows: Array<{
+    srNo: number;
+    acCode: unknown;
+    acName: unknown;
+    valueDr: number;
+    valueCr: number;
+    description: string;
+  }>;
+  let tables: readonly string[];
+  if (table === 'CASH_DATA') {
+    const edit = await editIdentityTx(tx, {
+      table,
+      scope,
+      requestedVoucherNo: voucherNo,
+      requestedDate: input.requestedDate,
+      extraColumns: ['INOUT_TYPE'],
     });
-    await tx.$executeRawUnsafe(
-      `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,
+    await assertOpenedVersionTx(tx, table, scope, voucherNo, input.expectedVersion);
+    header = edit.persisted;
+    hiddenVoucherNo = edit.identity.hiddenVoucherNo;
+    const lineRows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT "SR_NO","AC_CODE","AC_NAME","REC_AMT","IT_DESC" FROM "CASH_DATA" WHERE tenant_id=$1
+        AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6
+        ORDER BY "SR_NO" NULLS FIRST, row_id`,
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
+      scope.coYear,
       scope.coBook,
-      hiddenVoucherNo,
+      voucherNo,
     );
-    await insertDesktopDeleteAuditTx(tx, {
-      scope,
-      configuredBook: book,
-      header,
-      rows: rows.map((r) => ({ ...r, fineType: 'A' })),
-      deleteUser: input.deleteUser,
-    });
-    return { reversed: true as const };
+    const card: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT "CARD_AMT","IT_DESC" FROM "CARD_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2
+       AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 FOR UPDATE`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      scope.coYear,
+      scope.coBook,
+      voucherNo,
+    );
+    const source = card[0];
+    const inout = text(header.INOUT_TYPE);
+    rows = lineRows.map((r, i) => ({
+      srNo: Number(r.SR_NO ?? 0) || i + 1,
+      acCode: r.AC_CODE,
+      acName: r.AC_NAME,
+      valueDr: source ? 0 : inout === 'O' ? numv(r.REC_AMT) : 0,
+      valueCr: source ? numv(source.CARD_AMT) : inout === 'I' ? numv(r.REC_AMT) : 0,
+      description: text(source?.IT_DESC ?? r.IT_DESC),
+    }));
+    tables = CASH_WRITE_TABLES;
+  } else {
+    // A payment saved in PAY_DATA before payments moved to CASH_DATA: one audit row per allocation line.
+    const detail: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT "SR_NO","AC_CODE","IT_NAME","NET_AMT","IT_REMARK" FROM "PAY_DETL" WHERE tenant_id=$1
+        AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO"`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      scope.coYear,
+      scope.coBook,
+      voucherNo,
+    );
+    const head: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+      `SELECT "VCH_DATE","VCH_TIME","HD_VCH_NO","MAIN_USER","AC_CODE","AC_NAME","NET_AMT","VCH_DESC"
+         FROM "PAY_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2
+        AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 LIMIT 1 FOR UPDATE`,
+      scope.tenantId,
+      scope.coCode,
+      scope.lcCode,
+      scope.coYear,
+      scope.coBook,
+      voucherNo,
+    );
+    await assertOpenedVersionTx(tx, table, scope, voucherNo, input.expectedVersion);
+    // Older payments have no hidden number (it is what an edit needs), but they can still be deleted.
+    header = { VCH_NO: voucherNo, ...head[0] };
+    hiddenVoucherNo = text(head[0]?.HD_VCH_NO);
+    rows = detail.length
+      ? detail.map((r, i) => ({
+          srNo: Number(r.SR_NO ?? 0) || i + 1,
+          acCode: r.AC_CODE,
+          acName: r.IT_NAME,
+          valueDr: numv(r.NET_AMT),
+          valueCr: 0,
+          description: text(r.IT_REMARK),
+        }))
+      : [
+          {
+            srNo: 1,
+            acCode: head[0]?.AC_CODE,
+            acName: head[0]?.AC_NAME,
+            valueDr: numv(head[0]?.NET_AMT),
+            valueCr: 0,
+            description: text(head[0]?.VCH_DESC),
+          },
+        ];
+    tables = LEGACY_WRITE_TABLES;
+  }
+  await reverseVoucherTx(tx, scope.tenantId, {
+    tables: [...tables],
+    key: voucherKey(scope, voucherNo),
   });
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coBook,
+    hiddenVoucherNo,
+  );
+  await insertDesktopDeleteAuditTx(tx, {
+    scope,
+    configuredBook: book,
+    header,
+    rows: rows.map((r) => ({ ...r, fineType: 'A' })),
+    deleteUser: input.deleteUser,
+  });
+  return { reversed: true as const };
 }
 
 export async function deleteReceipt(

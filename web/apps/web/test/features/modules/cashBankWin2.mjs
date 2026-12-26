@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
 import {
   BANK_PAYMENT_BOOK,
@@ -124,19 +125,19 @@ export const win2Cases = [
         assert.equal(await page.getByLabel('Mode', { exact: true }).inputValue(), 'bank');
         const payFirst = await nextNumber(ctx, BANK_PAYMENT_BOOK);
         await pickParty(page, PARTIES.local.code);
-        await boxHolds(page, 'Chq Ac Name', PARTIES.local.name);
-        await page.getByLabel('Narration', { exact: true }).fill("c3 ramesh's rct");
-        await boxHolds(page, 'Narration', 'C3 RAMESHS RCT');
-        await page.getByLabel('Bank Name', { exact: true }).fill('hdfc');
-        await boxHolds(page, 'Bank Name', 'HDFC');
+        await boxHolds(page, 'Row chq ac name', PARTIES.local.name);
+        await page.getByLabel('Line 1 remark', { exact: true }).fill("c3 ramesh's rct");
+        await boxHolds(page, 'Line 1 remark', 'C3 RAMESHS RCT');
+        await page.getByLabel('Row bank name', { exact: true }).fill('hdfc');
+        await boxHolds(page, 'Row bank name', 'HDFC');
         // Typing key by key drops the apostrophe as it is typed.
-        const payee = page.getByLabel('Chq Ac Name', { exact: true });
+        const payee = page.getByLabel('Row chq ac name', { exact: true });
         await payee.fill('');
         await payee.pressSequentially("c3 suresh's");
-        await boxHolds(page, 'Chq Ac Name', 'C3 SURESHS');
-        await page.getByLabel('Cheque No', { exact: true }).fill('900100');
-        await page.getByLabel('Amount', { exact: true }).fill('900');
-        await page.getByLabel('Kasar ₹ (write-off)', { exact: true }).fill('20');
+        await boxHolds(page, 'Row chq ac name', 'C3 SURESHS');
+        await page.getByLabel('Line 1 chq no', { exact: true }).fill('900100');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('900');
+        await page.getByLabel('Line 1 kasar', { exact: true }).fill('20');
         await ctx.shot(page, 'bank-payment-typed-1366x768');
         const paid = await save(page, 'Save');
         assert.equal(paid.status(), 201, await paid.text());
@@ -159,11 +160,11 @@ export const win2Cases = [
         await openForm(page, '/txn/receipt?mode=BANK');
         const recFirst = await nextNumber(ctx, BANK_RECEIPT_BOOK);
         await pickParty(page, PARTIES.interState.code);
-        await page.getByLabel('Narration', { exact: true }).fill('c3 br one');
-        await page.getByLabel('Bank Name', { exact: true }).fill('hdfc');
-        await page.getByLabel('Chq Ac Name', { exact: true }).fill('c3 ramesh');
-        await boxHolds(page, 'Chq Ac Name', 'C3 RAMESH');
-        await page.getByLabel('Amount', { exact: true }).fill('2000');
+        await page.getByLabel('Line 1 remark', { exact: true }).fill('c3 br one');
+        await page.getByLabel('Row bank name', { exact: true }).fill('hdfc');
+        await page.getByLabel('Row chq ac name', { exact: true }).fill('c3 ramesh');
+        await boxHolds(page, 'Row chq ac name', 'C3 RAMESH');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('2000');
         const received = await save(page, 'Save');
         assert.equal(received.status(), 201, await received.text());
         const rec = await textsOf(ctx, BANK_RECEIPT_BOOK, recFirst);
@@ -174,7 +175,6 @@ export const win2Cases = [
         // A grid in Cash Received (the Win(2) scenario): each row's remark is typed into its own cell.
         await openForm(page, '/txn/receipt');
         const gridFirst = await nextNumber(ctx, RECEIPT_BOOK);
-        await page.getByRole('checkbox', { name: 'Multi-line' }).check();
         await page.getByRole('button', { name: '+ Add line', exact: true }).click();
         const fillLine = async (n, party, remark, amount, kasar) => {
           const box = page.getByLabel(`Line ${n} party`, { exact: true });
@@ -238,7 +238,7 @@ export const win2Cases = [
         const opened = await labelText(page);
         const dr0 = drOf(opened);
         await pickParty(page, PARTIES.local.code);
-        await page.getByLabel('Amount', { exact: true }).fill('1000');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('1000');
         await ctx.shot(page, 'cash-received-balance-before-1366x768');
         const received = await save(page, 'Save');
         assert.equal(received.status(), 201, await received.text());
@@ -257,7 +257,7 @@ export const win2Cases = [
         const payOpened = await labelText(page);
         assert.equal(payOpened, afterReceipt, 'both menus show the cash account');
         await pickParty(page, PARTIES.interState.code);
-        await page.getByLabel('Amount', { exact: true }).fill('400');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('400');
         const paid = await save(page, 'Save');
         assert.equal(paid.status(), 201, await paid.text());
         await labelChangedFrom(page, payOpened);
@@ -271,7 +271,7 @@ export const win2Cases = [
         await openForm(page, '/txn/receipt?mode=BANK');
         const bankOpened = await labelText(page);
         await pickParty(page, PARTIES.local.code);
-        await page.getByLabel('Amount', { exact: true }).fill('2500');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('2500');
         const banked = await save(page, 'Save');
         assert.equal(banked.status(), 201, await banked.text());
         await labelChangedFrom(page, bankOpened);
@@ -298,7 +298,7 @@ export const win2Cases = [
     'win2.header-time-and-day',
     'T02',
     'mutation',
-    'mTime and mDay sit beside Vch Date (TR_CASH.cs:1282-1283, :1364-1381): CLEAR_DATA fills mTime with Now and mDay with the weekday of the date (:2624-2625), Save writes VCH_TIME = mVchDate + " " + mTime (:3048) and DISPLAY_DATA shows a saved voucher\'s clock and weekday (:2762-2763); neither is a stop of the Enter walk (U204)',
+    'mTime and mDay sit beside Vch Date (TR_CASH.cs:1282-1283, :1364-1381): CLEAR_DATA fills mTime with Now and mDay with the weekday of the date (:2624-2625), a date typed after that leaves mDay alone (mVchDate_KeyDown, :3503-3509), Save writes VCH_TIME = mVchDate + " " + mTime (:3048) and DISPLAY_DATA shows a saved voucher\'s clock and weekday (:2762-2763); neither is a stop of the Enter walk (U204)',
     async (ctx) => {
       const { page } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
@@ -316,11 +316,12 @@ export const win2Cases = [
           { name: 'Time', readOnly: true, tabIndex: -1 },
           { name: 'Day', readOnly: true, tabIndex: -1 },
         ]);
-        // The weekday follows the date box.
+        // The weekday is the one the form opened with, whatever date is typed after that.
         const opening = await yearOpening(ctx);
+        const openedOn = weekdayOfIso(businessToday());
         for (const iso of [opening, addDays(opening, 1), addDays(opening, 2)]) {
           await page.getByLabel('Voucher date', { exact: true }).fill(iso);
-          await boxHolds(page, 'Day', weekdayOfIso(iso));
+          await boxHolds(page, 'Day', openedOn);
         }
         const dated = addDays(opening, 1);
         await page.getByLabel('Voucher date', { exact: true }).fill(dated);
@@ -328,10 +329,10 @@ export const win2Cases = [
         await page.getByLabel('Voucher date', { exact: true }).focus();
         await page.keyboard.press('Enter');
         await page.waitForFunction(
-          () => document.activeElement?.getAttribute('aria-label') === 'Party account',
+          () => document.activeElement?.getAttribute('aria-label') === 'Line 1 party',
         );
         await pickParty(page, PARTIES.local.code);
-        await page.getByLabel('Amount', { exact: true }).fill('11');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('11');
         const header = await clockOf(page);
         assert.match(header, /^\d{2}:\d{2}:\d{2}$/);
         await ctx.shot(page, 'header-time-day-1366x768');
@@ -495,13 +496,13 @@ export const win2Cases = [
         });
         await openForm(page, '/txn/payment');
         await loadReceipt(page, vchNo);
-        await page.getByLabel('Amount', { exact: true }).fill('450');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('450');
         const updated = await save(page, `Update #${vchNo}`);
         assert.equal(updated.status(), 200, await updated.text());
         await voucherNoHolds(page, await nextNumber(ctx, PAYMENT_BOOK));
         await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
         assert.equal(await page.getByRole('button', { name: `Update #${vchNo}` }).count(), 0);
-        for (const label of ['Party account', 'Amount', 'Narration', 'Kasar ₹ (write-off)'])
+        for (const label of ['Line 1 party', 'Line 1 amount', 'Line 1 remark', 'Line 1 kasar'])
           assert.equal(await page.getByLabel(label, { exact: true }).inputValue(), '', label);
         const [row] = await ctx.rows(
           `SELECT "REC_AMT"::float amt FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${PAYMENT_BOOK}' AND "VCH_NO"=$2`,

@@ -225,22 +225,138 @@ const TYPE_B = 'You Cant Save This Voucher Becouse This Company Type is B......'
       ]);
     });
 
-    it('nothing at all, a negative figure, and a card or UPI receipt without an Amount stay refused', async () => {
+    it('nothing at all, figures that cancel out, and a card or UPI receipt without an Amount stay refused', async () => {
       const at = { coBook: 'RCT', partyAc: 'CUST01', mode: 'cash' };
       expect(await refused('POST', '/receipts', { ...at, amount: 0 })).toBe(
         'amount must be positive',
       );
-      expect(await refused('POST', '/receipts', { ...at, amount: -5, kasar: 10 })).toBe(
+      // BtnSave_Click writes the voucher only when the Amount and Kasar totals do not add up to 0 (TR_CASH.cs:2990).
+      expect(await refused('POST', '/receipts', { ...at, amount: -10, kasar: 10 })).toBe(
         'amount must be positive',
       );
-      expect(await refused('POST', '/receipts', { ...at, amount: 100, kasar: -5 })).toBe(
-        'amount and kasar cannot be negative (account CUST01)',
-      );
+      await refused('POST', '/receipts/multi', {
+        coBook: 'RCT',
+        mode: 'cash',
+        lines: [
+          { partyAc: 'CUST01', amount: 50 },
+          { partyAc: 'CUST02', amount: -50 },
+        ],
+      });
       for (const mode of ['card', 'upi'])
         expect(
           await refused('POST', '/receipts', { ...at, mode, bankAc: 'BANK', amount: 0, kasar: 10 }),
         ).toBe('amount must be positive');
     });
+  });
+
+  describe('negative figures are saved and posted as typed (TR_CASH.cs:3014, :3041-3043)', () => {
+    it('CRC-068: a cash receipt posts a negative Amount and a negative Kasar in both of their legs', async () => {
+      const vch = await save('/receipts', {
+        coBook: 'RCT',
+        partyAc: 'CUST01',
+        amount: -5,
+        kasar: 12,
+        mode: 'cash',
+      });
+      expect(await cashRows('RCT', vch)).toEqual([[1, 'CUST01', -5, 12]]);
+      expect(await legs('RCT', vch)).toEqual([
+        ['101', 'CUST01', 'CASH', 0, -5],
+        ['102', 'CASH', 'CUST01', -5, 0],
+        ['103', 'CUST01', 'KASAR', 0, 12],
+        ['104', 'KASAR', 'CUST01', 12, 0],
+      ]);
+      const edit = await request('PUT', `/receipts/${vch}`, {
+        coBook: 'RCT',
+        vchDate: DAY,
+        partyAc: 'CUST01',
+        amount: 100,
+        kasar: -5,
+        mode: 'cash',
+      });
+      expect(edit.statusCode, edit.body).toBe(200);
+      expect((await legs('RCT', vch)).slice(2)).toEqual([
+        ['103', 'CUST01', 'KASAR', 0, -5],
+        ['104', 'KASAR', 'CUST01', -5, 0],
+      ]);
+    });
+
+    it('CPY-065: rows of a payment grid whose Kasar cancels out still post their own pairs', async () => {
+      const vch = await save('/payments/multi', {
+        coBook: 'PAY',
+        mode: 'cash',
+        lines: [
+          { partyAc: 'CUST01', amount: 100, kasar: 5 },
+          { partyAc: 'CUST02', amount: -40, kasar: -5 },
+        ],
+      });
+      expect(await cashRows('PAY', vch)).toEqual([
+        [1, 'CUST01', 100, 5],
+        [2, 'CUST02', -40, -5],
+      ]);
+      expect((await legs('PAY', vch)).map((l) => [l[0], l[3], l[4]])).toEqual([
+        ['105', 100, 0],
+        ['106', 0, 100],
+        ['107', 5, 0],
+        ['108', 0, 5],
+        ['205', -40, 0],
+        ['206', 0, -40],
+        ['207', -5, 0],
+        ['208', 0, -5],
+      ]);
+    });
+
+    it('BPY-075, BPY-076, BRC-073, BRC-074: the bank books post negative Charges too', async () => {
+      const paid = await save('/payments', {
+        coBook: 'BKP',
+        partyAc: 'CUST01',
+        amount: -20,
+        kasar: -1,
+        bankCharges: -2,
+        mode: 'bank',
+      });
+      expect((await legs('BKP', paid)).map((l) => [l[0], l[3], l[4]])).toEqual([
+        ['107', -20, 0],
+        ['108', 0, -20],
+        ['109', -1, 0],
+        ['110', 0, -1],
+        ['111', 0, -2],
+        ['112', -2, 0],
+      ]);
+      const got = await save('/receipts/multi', {
+        coBook: 'BKR',
+        mode: 'bank',
+        lines: [
+          { partyAc: 'CUST01', amount: 30, bankCharges: 2 },
+          { partyAc: 'CUST02', amount: -10, bankCharges: -2 },
+        ],
+      });
+      expect((await legs('BKR', got)).map((l) => [l[0], l[3], l[4]])).toEqual([
+        ['101', 0, 30],
+        ['102', 30, 0],
+        ['105', 0, 2],
+        ['106', 2, 0],
+        ['201', 0, -10],
+        ['202', -10, 0],
+        ['205', 0, -2],
+        ['206', -2, 0],
+      ]);
+      // Ac_Rojmel.cs:199: the bank row of a receipt is REC_AMT - BANK_CHARGES, -10 - -2.
+      expect((await dayBook('BKR', got)).find((r) => r[0] === '022')?.slice(3)).toEqual([-8, 0]);
+    });
+  });
+
+  it('BPY-066, BRC-064, CPY-056, CRC-058: an employee code that is not in the master is stored as typed', async () => {
+    for (const [url, coBook, mode] of [
+      ['/receipts', 'RCT', 'cash'],
+      ['/payments', 'PAY', 'cash'],
+      ['/receipts', 'BKR', 'bank'],
+      ['/payments', 'BKP', 'bank'],
+    ] as const) {
+      // TR_CASH.cs:3050 `EMP_CODE = tEmpCode.Text`, a box of three letters.
+      const vch = await save(url, { coBook, mode, partyAc: 'CUST01', amount: 10, empCode: 'Z99' });
+      const read = (await request('GET', `${url}/${vch}?coBook=${coBook}`)).json();
+      expect(read.empCode, coBook).toBe('Z99');
+    }
   });
 
   it('Q12: a company of type B cannot save a new voucher in any of the four menus, but can edit and delete', async () => {
@@ -377,6 +493,94 @@ const TYPE_B = 'You Cant Save This Voucher Becouse This Company Type is B......'
       mode: 'cash',
     });
     expect(await dayBook('PAY', vch)).toEqual([['041', 'CUST01', 'CASH', 60, 0]]);
+  });
+
+  it('CRC-070, CPY-067, BRC-075, BPY-077: an opened voucher saved with nothing in its grid is removed (TR_CASH.cs:2988-2990, :3071 on)', async () => {
+    const total = { partyAc: 'CUST01', amount: 40, kasar: 2 };
+    const leftOf = async (book: string, vchNo: string) =>
+      (
+        await query(
+          `SELECT (SELECT count(*)::int FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3) cash,
+                  (SELECT count(*)::int FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3) legs,
+                  (SELECT count(*)::int FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3) AS day_rows,
+                  (SELECT count(*)::int FROM "DELETE_DATA" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3) AS logged`,
+          tenantId,
+          book,
+          vchNo,
+        )
+      )[0];
+    // No rows at all; a row without figures; figures that cancel out in one row; and in two.
+    const nothing = [
+      [],
+      [{ partyAc: 'CUST01', amount: 0 }],
+      [{ partyAc: 'CUST01', amount: 5, kasar: -5 }],
+      [
+        { partyAc: 'CUST01', amount: 5 },
+        { partyAc: 'CUST02', amount: -5 },
+      ],
+    ];
+    const menus = [
+      ['/receipts/multi', 'RCT', 'cash'],
+      ['/payments/multi', 'PAY', 'cash'],
+      ['/receipts/multi', 'BKR', 'bank'],
+      ['/payments/multi', 'BKP', 'bank'],
+    ] as const;
+    for (const [i, [url, coBook, mode]] of menus.entries()) {
+      const vch = await save(url, { coBook, mode, lines: [total] });
+      const logged = (await leftOf(coBook, vch))!.logged;
+      const put = (payload: Record<string, unknown>) =>
+        request('PUT', `${url}/${vch}`, { coBook, mode, vchDate: DAY, ...payload });
+
+      // Not nothing: a figure whose account is still missing. And the guards of a save and of a delete.
+      const unfinished = await put({ lines: [{ partyAc: '', amount: 5 }] });
+      expect(unfinished.statusCode, unfinished.body).toBe(400);
+      // Nor a request that cannot be read: no list, or a figure that is no number.
+      const noNumber = [{ partyAc: 'CUST01', amount: '1,000' }];
+      const kasar = [{ partyAc: 'CUST01', amount: 0, kasar: 'x' }];
+      for (const lines of [undefined, null, 'none', [null], noNumber, kasar]) {
+        const unread = await put({ lines });
+        expect(unread.statusCode, `${JSON.stringify(lines)}: ${unread.body}`).toBe(400);
+      }
+      expect(await leftOf(coBook, vch)).toMatchObject({ cash: 1, logged });
+      const outside = await put({ lines: [], vchDate: `${startYear - 1}-04-15` });
+      expect(outside.statusCode, outside.body).toBe(400);
+      await exec(`UPDATE "CO_SET" SET "LOCK_DATE"=$2::date WHERE tenant_id=$1`, tenantId, DAY);
+      const locked = await put({ lines: [] });
+      const lockedLater = await put({ lines: [], vchDate: `${startYear}-04-20` });
+      await exec(`UPDATE "CO_SET" SET "LOCK_DATE"=NULL WHERE tenant_id=$1`, tenantId);
+      expect(locked.statusCode, locked.body).toBeGreaterThanOrEqual(400);
+      expect(lockedLater.statusCode, lockedLater.body).toBeGreaterThanOrEqual(400);
+      await exec(`UPDATE "CO_SET" SET "EMP_CODE_MANDATORY"='Y' WHERE tenant_id=$1`, tenantId);
+      const noEmployee = await put({ lines: [] });
+      await exec(`UPDATE "CO_SET" SET "EMP_CODE_MANDATORY"=NULL WHERE tenant_id=$1`, tenantId);
+      expect(noEmployee.body).toContain('Please Select Employee Code and Try......');
+      const stale = await put({ lines: [], expectedVersion: 'not-the-version' });
+      expect(stale.statusCode, stale.body).toBeGreaterThanOrEqual(400);
+      expect((await cashRows(coBook, vch)).length, 'each refusal keeps the voucher').toBe(1);
+
+      // It needs the edit right, not the delete right.
+      await exec(
+        `UPDATE "USER_SET" SET "FRM_DELETE"='N' WHERE tenant_id=$1 AND "USER_NAME"=$2`,
+        tenantId,
+        LOGIN,
+      );
+      const gone = await put({ lines: nothing[i] });
+      await exec(
+        `UPDATE "USER_SET" SET "FRM_DELETE"='Y' WHERE tenant_id=$1 AND "USER_NAME"=$2`,
+        tenantId,
+        LOGIN,
+      );
+      expect(gone.statusCode, gone.body).toBe(200);
+      expect(gone.json()).toMatchObject({ vchNo: Number(vch), emptied: true });
+      expect(await leftOf(coBook, vch)).toEqual({
+        cash: 0,
+        legs: 0,
+        day_rows: 0,
+        logged: logged + 1,
+      });
+      // The number is the highest plus one, so it is given again.
+      expect(await save(url, { coBook, mode, lines: [total] })).toBe(vch);
+    }
   });
 
   it('CRC-125: a print carries one report per ticked copy, each with the desktop caption', async () => {

@@ -117,15 +117,15 @@ const addDays = (iso, days) => {
  */
 async function postPayment(page, party, amount, date) {
   await page.goto('/txn/payment');
-  await page.getByLabel('Party account', { exact: true }).waitFor();
+  await page.getByLabel('Line 1 party', { exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
-  const input = page.getByLabel('Party account', { exact: true });
+  const input = page.getByLabel('Line 1 party', { exact: true });
   await input.fill(party);
   await input.locator('xpath=..').getByText(party, { exact: true }).first().waitFor();
   await input.press('Enter');
   await page.getByLabel('Voucher date', { exact: true }).fill(date);
-  await page.getByLabel('Amount', { exact: true }).fill(String(amount));
+  await page.getByLabel('Line 1 amount', { exact: true }).fill(String(amount));
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>

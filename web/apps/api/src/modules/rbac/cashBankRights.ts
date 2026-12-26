@@ -1,4 +1,4 @@
-import { CASH_BANK_FORMS, cashBankForms, type CashBankKind } from '@datacare/core';
+import { cashBankForms, type CashBankKind } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { booksOfRequest } from '../auth/bookDataType.js';
 
@@ -13,7 +13,7 @@ const KIND_OF_PATH: ReadonlyArray<readonly [RegExp, CashBankKind]> = [
 /**
  * The rights a request needs: every inner list must be met by one of its forms. Any route but those of TR_CASH needs
  * its policy's form. A Cash/Bank route needs the right of the menu that owns the book it names, for every book it names
- * (core cashBankRight.ts); the grid of a receipt needs the Multi-Party Receipt right too, as it always has.
+ * (core cashBankRight.ts), for the one-party form and the grid alike: on the desktop the grid is the form.
  */
 export async function formsRequired(
   prisma: any,
@@ -23,13 +23,9 @@ export async function formsRequired(
 ): Promise<string[][]> {
   const kind = KIND_OF_PATH.find(([path]) => path.test(req.routeUrl ?? ''))?.[1];
   if (!kind) return [[policyForm]];
-  const own = Object.values(CASH_BANK_FORMS).some(
-    ({ cash, bank }) => cash === policyForm || bank === policyForm,
-  );
-  const also = own ? [] : [[policyForm]];
   const books = booksOfRequest(req);
   const mode = (req.body as { mode?: unknown } | undefined)?.mode;
-  if (!books.length) return [...also, cashBankForms(kind, '', mode)];
+  if (!books.length) return [cashBankForms(kind, '', mode)];
   const rows: Array<{ book: string; main: string | null }> = await withTxBudget(
     prisma,
     scope.tenantId,
@@ -47,5 +43,5 @@ export async function formsRequired(
       ),
   );
   const mainOf = new Map(rows.map((row) => [String(row.book).trim(), row.main]));
-  return [...also, ...books.map((book) => cashBankForms(kind, mainOf.get(book), mode))];
+  return books.map((book) => cashBankForms(kind, mainOf.get(book), mode));
 }

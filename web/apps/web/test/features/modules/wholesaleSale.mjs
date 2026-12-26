@@ -3028,17 +3028,19 @@ export const wholesaleSale = {
           Math.round(((await partyBalance(ctx, PARTY)) - balance0) * 100) / 100;
         assert.equal(await delta(), 9500, 'the party owes the Wh Sales outstanding');
         await page.goto('/txn/receipt');
-        await page.getByLabel('Party account', { exact: true }).waitFor();
+        await page.getByLabel('Line 1 party', { exact: true }).waitFor();
         const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
         for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
-        const party = page.getByLabel('Party account', { exact: true });
+        const party = page.getByLabel('Line 1 party', { exact: true });
         await party.fill(PARTY);
         await party.locator('xpath=..').getByText(PARTY, { exact: true }).first().waitFor();
         await party.press('Enter');
-        await page.getByLabel('Amount', { exact: true }).fill('9500');
+        await page.getByLabel('Line 1 amount', { exact: true }).fill('9500');
         const [receipt] = await Promise.all([
           page.waitForResponse(
-            (r) => new URL(r.url()).pathname === '/api/receipts' && r.request().method() === 'POST',
+            (r) =>
+              new URL(r.url()).pathname === '/api/receipts/multi' &&
+              r.request().method() === 'POST',
           ),
           page.getByRole('button', { name: 'Save', exact: true }).click(),
         ]);
