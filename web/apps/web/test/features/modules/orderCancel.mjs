@@ -1,4 +1,5 @@
 import { fillVoucherNo } from './voucherBox.mjs';
+import { cancelNumberCase } from './returnFormProofs.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
@@ -338,10 +339,15 @@ export const orderCancel = {
     'web/apps/web/lib/acBalance.ts',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
     'web/apps/web/test/features/modules/orderCancel.mjs',
+    'web/apps/web/test/features/modules/returnFormProofs.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    cancelNumberCase(C, {
+      ...{ source: 'TR_SL_ORD_ADJ.cs:3851-3856, :3155-3165', open: openCancel, label: 'Vch No' },
+      ...{ table: 'SL_ORD_ADJ', book: BOOK },
+    }),
     blankEnterHelpCase(C, {
       source: 'TR_SL_ORD_ADJ.cs:4098 tEmpCode_KeyDown',
       boxes: [['/txn/order-cancel', 'Employee', 'label']],

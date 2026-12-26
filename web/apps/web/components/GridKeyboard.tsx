@@ -220,16 +220,28 @@ function walkEnter(
   );
   if (plan.type === 'append') {
     onAppendRow();
-    focusAfterRender(container, plan.row, 0);
+    focusAfterRender(container, plan.row, 0, true);
     return;
   }
   focusEditableCell(container, plan.row, plan.column);
 }
 
-function focusAfterRender(container: HTMLElement, row: number, column: number): void {
+function focusAfterRender(
+  container: HTMLElement,
+  row: number,
+  column: number,
+  /** A new row whose first cell takes no cursor (its serial number): the first cell that does. */
+  orNext = false,
+): void {
+  const place = (): boolean => {
+    if (focusGridCell(container, row, column)) return true;
+    for (let next = column + 1; orNext && next < column + 6; next++)
+      if (focusEditableCell(container, row, next)) return true;
+    return false;
+  };
   // Row removal shrinks an existing grid, so the target cell is usually already mounted: focus it
   // synchronously and leave no pending retry that could later fight a deliberate focus move.
-  if (focusGridCell(container, row, column)) return;
+  if (place()) return;
   // Row append only mounts after React commits, and one frame is not always enough once a page
   // carries extra state (e.g. a loaded voucher). Retry across a few frames, but only while focus
   // remains on the element that requested the append. A deliberate move within or outside the grid
@@ -239,7 +251,7 @@ function focusAfterRender(container: HTMLElement, row: number, column: number): 
   const attempt = (): void => {
     const active = document.activeElement;
     if (active != null && active !== document.body && active !== origin) return;
-    if (focusGridCell(container, row, column)) return;
+    if (place()) return;
     if (attempts++ >= 10) return;
     window.requestAnimationFrame(attempt);
   };

@@ -631,26 +631,27 @@ export function salesInvoiceWpT3Cases(h) {
           .allInnerTexts();
         assert.deepEqual(headers.slice(0, 18), [
           'Sr', // MSG column 0 (TR_SALE.cs:9063)
-          'Tag',
-          'Item',
+          // SAL-022: the desktop's captions (TR_SALE.cs:8690-8950)
+          'TagNo',
+          'ItCode',
           'Design',
           'Size',
           'HuId',
           'Pcs',
-          'Gross',
-          'Ls Wt',
-          'Net Wt',
-          'Rate',
-          'Amount',
+          'GrWt',
+          'LsWt',
+          'NetWt',
+          'ItRate',
+          'ItAmt',
           'LType',
-          'Making/g',
+          'LbrRate',
           'LbrAmt',
-          'Oth Amt',
-          'Touch%',
+          'OthAmt',
+          'Touch',
           'Lbr%',
         ]);
         // U209: Tot Amt, Tax% and Net Amt follow (compact grid: no full-grid cells between).
-        assert.deepEqual(headers.slice(18, 21), ['Tot Amt', 'Tax%', 'Net Amt']);
+        assert.deepEqual(headers.slice(18, 21), ['TotAmt', 'Tax%', 'NetAmt']);
         await ctx.shot(page, 'sales-item-enter-order');
         return {
           observation: `focus path ${path.join(' > ')}; Net Wt ${net}`,

@@ -5,6 +5,7 @@ import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.m
 import { rollbackMatrix } from '../faults.mjs';
 import { purchaseInvoiceSetup } from './purchaseInvoice.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { blankGstTypeCase, cancelNumberCase } from './returnFormProofs.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
 import { purchaseReturnFormCases } from './purchaseReturnForm.mjs';
 import { purchaseReturnNewYearCases } from './purchaseReturnNewYear.mjs';
@@ -379,6 +380,7 @@ export const purchaseReturn = {
     'web/apps/api/src/modules/purchase/purchaseReturnLifecycle.ts',
     'web/packages/core/src/purchaseReturnAmount.ts',
     'web/apps/web/test/features/modules/purchaseReturn.mjs',
+    'web/apps/web/test/features/modules/returnFormProofs.mjs',
     'web/apps/web/test/features/faults.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
   ],
@@ -388,6 +390,14 @@ export const purchaseReturn = {
     PURCHASE_RETURN_AMOUNTS: 'whole-rupee half-even regardless of TOT_AMT_ROF/LBR_ROF',
   },
   cases: [
+    cancelNumberCase(C, {
+      ...{ source: 'TR_KR_ISU.cs:5551-5560, :4525-4535', open: openReturn },
+      ...{ table: 'PR_DATA', book: BOOK },
+    }),
+    blankGstTypeCase(C, {
+      ...{ source: 'TR_KR_ISU.cs', create: createReturn, reopen: loadReturn },
+      ...{ table: 'PR_DATA', book: BOOK },
+    }),
     blankEnterHelpCase(C, {
       source: 'TR_KR_ISU.cs:5992 tEmpCode_KeyDown, :5863 tAcCode_KeyDown',
       boxes: [

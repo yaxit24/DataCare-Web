@@ -14,6 +14,7 @@ import { get } from '../lib/api';
 import { companyFlag } from '../lib/companySettings';
 import { carryPurchaseHeader } from '../lib/purchaseCarry';
 import { useGridKeyboard } from './GridKeyboard';
+import { useOldPurchasePrint, type OldPurchaseRef } from './OldPurchasePrintQuestion';
 import { TaxCodeField, useTaxCodes } from './PurchaseVoucherHelps';
 import { stoneRowFromApi, subDetailInputs } from './SubDetailGrid';
 import {
@@ -297,8 +298,12 @@ export function useLinkedOldPurchase(
     };
   };
 
-  /** After a save: the stored amounts (POST/PUT `linkedOldPurchases`) become the rows and the new baseline. */
-  const saved = (response: { linkedOldPurchases?: LinkedSummary[] }, sent: boolean) => {
+  /**
+   * After a save: the stored amounts (POST/PUT `linkedOldPurchases`) become the rows and the new baseline, and each
+   * purchase entered or changed asks for its print (TR_PURC.cs:13283-13318).
+   */
+  const print = useOldPurchasePrint();
+  const saved = async (response: { linkedOldPurchases?: LinkedSummary[] }, sent: boolean) => {
     if (!sent || !sale.enabled || locked) return;
     const found = Array.isArray(response.linkedOldPurchases) ? response.linkedOldPurchases : [];
     setBase({ metals: found.map(metalOf), party: sale.acCode, date: sale.vchDate });
@@ -323,6 +328,15 @@ export function useLinkedOldPurchase(
       }
       return next;
     });
+    const written: OldPurchaseRef[] = [];
+    for (const metal of ['G', 'S'] as const)
+      found
+        .filter((x) => metalOf(x) === metal)
+        .forEach((x, i) => {
+          if (drafts[metal]?.[i]?.dirty)
+            written.push({ metal, coBook: String(x.coBook ?? ''), vchNo: String(x.vchNo ?? '') });
+        });
+    await print.ask(written);
   };
 
   // While the purchase is open the sale form is inert (as OrderAdvanceConfirm): no book switch or save behind it.
@@ -374,6 +388,7 @@ export function useLinkedOldPurchase(
 
   const node = sale.enabled ? (
     <div className="row" style={{ marginTop: 10 }} data-testid="sales-linked-old" ref={rowsRef}>
+      {print.node}
       {rows.map((row) => (
         <div className="field" key={row.metal}>
           <label>Old {WORD[row.metal]}</label>

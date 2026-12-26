@@ -1,0 +1,760 @@
+import assert from 'node:assert/strict';
+import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
+import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
+import { seedApprovalTag } from './approvalHelpers.mjs';
+import { deleteSale } from './inventoryFlows.mjs';
+import { fillVoucherNo } from './voucherBox.mjs';
+
+/**
+ * Rows of docs/parity/functions/sales.md that had no case of their own (TR_SALE), at 1366x768. Each expected figure is
+ * worked out from the cited desktop lines. A case that changes a setting, book, item, party or rate puts it back, and its
+ * bills are deleted, so the modules after this one find the stock they count on.
+ *
+ * `h` carries the screen helpers of salesInvoice.mjs.
+ */
+export function salesProofCases(h) {
+  const { C, BOOK, LINE_A } = h;
+  const HELP = '[role="dialog"][data-lookup-open]';
+  const WEEKDAYS = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ');
+  const weekday = (iso) => WEEKDAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()];
+  const shownDate = (iso) => iso.split('-').reverse().join('/');
+  const exec = (ctx, sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
+  const box = (page, name) => page.getByLabel(name, { exact: true });
+  const value = (page, name) => box(page, name).inputValue();
+  const partyBox = (page) => page.getByPlaceholder('search accounts… (F1)').first();
+  const becomes = async (page, read, want, what) => {
+    let got = await read();
+    for (let i = 0; i < 80 && got !== want; i++) {
+      await page.waitForTimeout(100);
+      got = await read();
+    }
+    assert.equal(got, want, what);
+  };
+  /** The caption (or name) of the box the cursor is in. */
+  const focused = (page) =>
+    page.evaluate(() => {
+      const at = document.activeElement;
+      const caption = at?.closest('.field')?.querySelector('label')?.textContent;
+      return at?.getAttribute('aria-label') ?? caption ?? at?.textContent?.trim() ?? '';
+    });
+  const selected = (page) =>
+    page.evaluate(() => {
+      const at = document.activeElement;
+      return at?.value?.slice(at.selectionStart ?? 0, at.selectionEnd ?? 0) ?? '';
+    });
+  const open = async (ctx, party = PARTIES.local.code) => {
+    const { page } = await ctx.session();
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await h.openSales(page);
+    if (party) await h.pickParty(page, party);
+    return page;
+  };
+  const saved = async (page) => {
+    const response = await h.save(page);
+    assert.ok([200, 201].includes(response.status()), await response.text());
+    return String((await response.json()).vchNo).padStart(5, '0');
+  };
+  const dialogs = (page) => {
+    const seen = [];
+    page.removeAllListeners('dialog');
+    page.on('dialog', (dialog) => {
+      seen.push(dialog.message());
+      void dialog.accept();
+    });
+    return seen;
+  };
+  const remove = async (page, vchNo) => {
+    dialogs(page);
+    await deleteSale(page, vchNo);
+  };
+  const cancel = (page) => page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const addLine = (page) => page.getByRole('button', { name: '+ Add line', exact: true }).click();
+  const readHelp = async (page) => {
+    const help = page.locator(HELP);
+    await help.waitFor();
+    await help.locator('tbody tr[data-row]').first().waitFor();
+    const heads = (await help.locator('thead th').allInnerTexts()).map((t) => t.trim());
+    const rows = await help
+      .locator('tbody tr[data-row]')
+      .evaluateAll((trs) =>
+        trs.map((tr) => Array.from(tr.children).map((td) => td.textContent.trim())),
+      );
+    return { heads, rows, codes: rows.map((r) => r[1]) };
+  };
+  const closeHelp = async (page) => {
+    await page.keyboard.press('Escape');
+    await page.locator(HELP).waitFor({ state: 'detached' });
+  };
+  /** Set columns of the one row `where` names (its only parameter is the tenant), run, and put them back. */
+  const having = async (ctx, table, where, values, run) => {
+    const names = Object.keys(values);
+    const scope = `tenant_id=$1 AND "CO_CODE"='01'${where ? ` AND ${where}` : ''}`;
+    const before = await ctx.rows(
+      `SELECT ${names.map((n) => `"${n}"`).join(',')} FROM "${table}" WHERE ${scope}`,
+    );
+    assert.equal(before.length, 1, `one ${table} row for ${where || 'the company'}`);
+    const plain = (v) => (v != null && typeof v === 'object' ? Number(v) : v);
+    const write = (row) =>
+      exec(
+        ctx,
+        `UPDATE "${table}" SET ${names.map((n, i) => `"${n}"=$${i + 2}`).join(',')} WHERE ${scope}`,
+        ...names.map((n) => plain(row[n])),
+      );
+    await write(values);
+    try {
+      return await run();
+    } finally {
+      await write(before[0]);
+    }
+  };
+  const book = `"CO_BOOK"='${BOOK}'`;
+  const party = (code) => `"AC_CODE"='${code}'`;
+  /** Type the date with Enter; `rates` waits for the day's fine rates too. */
+  const typeDate = async (page, iso, rates = false) => {
+    await box(page, 'Date').fill(shownDate(iso));
+    const read = (r) => r.url().includes('/rate?fine=Y') && r.url().includes(iso);
+    await Promise.all([
+      rates ? page.waitForResponse(read) : null,
+      box(page, 'Date').press('Enter'),
+    ]);
+    if (rates) await page.waitForTimeout(200);
+  };
+  /** A stone item with a labour rate, for the stone grid. */
+  const STONE = 'PFDIA';
+  const withStone = async (ctx, run) => {
+    await exec(
+      ctx,
+      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE") VALUES ($1,'01',$2,'PROOF DIAMOND','D',$3)`,
+      STONE,
+      ITEMS.gold.group,
+    );
+    try {
+      return await run();
+    } finally {
+      await exec(ctx, `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"=$2`, STONE);
+    }
+  };
+  const stone = async (page, row, cells) => {
+    for (const [name, text] of Object.entries(cells)) {
+      await box(page, `Stone ${name} ${row}`).fill(text);
+      if (name === 'ItCode') await box(page, `Stone ItCode ${row}`).press('Escape');
+    }
+  };
+
+  return [
+    C(
+      'proof.old-gold-touch-of-the-day',
+      'T03',
+      'mutation',
+      'SAL-169, SAL-174, SAL-418: TR_SALE.cs:7911-7917 the amount of an OG row works its touch back with FINE_GL_RATE / 10, an OS row with FINE_SL_RATE / 1000 of the bill date (:16929-16932, read at Enter in the date); :7720-7785 the cells as "0", "0.000", "0.00"; :7403-7412 no Con% nor ConWt',
+      async (ctx) => {
+        const [first, second] = [`${fiscalYearStart()}-04-06`, `${fiscalYearStart()}-04-08`];
+        const rate = (day, gold, silver) =>
+          exec(
+            ctx,
+            `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","GR_CODE","VCH_DATE","SR_NO","FINE_GL_RATE","FINE_SL_RATE")
+             VALUES ($1,'01','01','',$2::date,1,$3,$4)`,
+            ...[day, gold, silver],
+          );
+        await rate(first, 62500, 80000);
+        await rate(second, 75000, 100000);
+        const cell = (i, title) => box(page, `Exchange ${i} ${title}`);
+        let page;
+        try {
+          return await having(ctx, 'BOOK_DATA', book, { BOOK_TYPE: 'M' }, async () => {
+            page = await open(ctx);
+            await typeDate(page, first);
+            await h.fillLine(page, 0, LINE_A);
+            const add = page.getByRole('button', { name: '+ Add exchange', exact: true });
+            await add.click();
+            await cell(1, 'ItCode').fill('OG');
+            await cell(1, 'Pcs').fill('2.5');
+            await cell(1, 'NetWt').fill('10');
+            await cell(1, 'RTyp').fill('N');
+            await cell(1, 'NetAmt').fill('50000');
+            await cell(1, 'NetAmt').blur();
+            const og = {};
+            for (const title of ['Pcs', 'NetWt', 'Touch', 'Rate', 'NetAmt'])
+              og[title] = await cell(1, title).inputValue();
+            // 62,500 / 10 = 6,250 a gram; 50,000 / 6,250 / 10 x 100 = 80; the rate is 50,000 / 10.
+            assert.deepEqual(og, {
+              ...{ Pcs: '3', NetWt: '10.000', Touch: '80', Rate: '5000', NetAmt: '50000.00' },
+            });
+            await cell(1, 'NetAmt').press('Enter');
+            await cell(2, 'ItCode').fill('OS');
+            await cell(2, 'NetWt').fill('250');
+            await cell(2, 'RTyp').fill('N');
+            await cell(2, 'NetAmt').fill('15000');
+            await cell(2, 'NetAmt').blur();
+            // 80,000 / 1,000 = 80 a gram; 15,000 / 80 / 250 x 100 = 75; the rate is 15,000 / 250.
+            assert.deepEqual(
+              [await cell(2, 'Touch').inputValue(), await cell(2, 'Rate').inputValue()],
+              ['75', '60'],
+            );
+            const heads = await page
+              .getByRole('table', { name: 'Old gold and silver' })
+              .locator('thead th')
+              .allInnerTexts();
+            assert.deepEqual(heads.slice(0, 12), [
+              ...['Sr', 'ItCode', 'ItName', 'Pcs', 'GrWt', 'LsWt', 'NetWt', 'Touch', 'Fine'],
+              ...['Rate', 'RTyp', 'NetAmt'],
+            ]);
+            const lengths = [];
+            for (const title of ['Pcs', 'GrWt', 'Touch', 'Rate'])
+              lengths.push(await cell(1, title).evaluate((el) => el.maxLength));
+            assert.deepEqual(lengths, [6, 10, 10, 10]);
+            // Another date takes its own rates at Enter: 50,001 / 7,500 / 10 x 100 = 66.67.
+            await typeDate(page, second, true);
+            await cell(1, 'NetAmt').fill('50001');
+            await cell(1, 'NetAmt').blur();
+            assert.equal(await cell(1, 'Touch').inputValue(), '66.67');
+            await ctx.shot(page, 'sales-old-gold-day-rate');
+            await typeDate(page, first, true);
+            await cell(1, 'NetAmt').fill('50000');
+            await cell(1, 'NetAmt').blur();
+            assert.equal(Number(await cell(1, 'Touch').inputValue()), 80);
+            const vchNo = await saved(page);
+            const rows = await ctx.rows(
+              `SELECT btrim("IT_CODE") it,"ITM_PCS"::float pcs,"ITM_NWT"::float nwt,"ITM_TOUCH"::float touch,"ITM_RATE"::float rate,"NET_AMT"::float net
+                 FROM "SL_PR_DETL" WHERE tenant_id=$1 AND ${book} AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+              vchNo,
+            );
+            const want = [
+              { it: 'OG', pcs: 3, nwt: 10, touch: 80, rate: 5000, net: 50000 },
+              { it: 'OS', pcs: 0, nwt: 250, touch: 75, rate: 60, net: 15000 },
+            ];
+            assert.deepEqual(rows, want);
+            await remove(page, vchNo);
+            return {
+              observation: `OG ${JSON.stringify(og)}; saved ${JSON.stringify(rows)}`,
+              expected: { rows: want, otherDay: 66.67 },
+              database: { rows },
+              downstream: { deleted: vchNo },
+            };
+          });
+        } finally {
+          await exec(
+            ctx,
+            `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "GR_CODE"='' AND "VCH_DATE" IN ($2::date,$3::date)`,
+            ...[first, second],
+          );
+        }
+      },
+    ),
+
+    C(
+      'proof.blank-gst-type-is-local',
+      'T02',
+      'mutation',
+      'Ac_Tax.cs:92-128, TR_SALE.cs:15109-15122: only AC_GST_TYPE I is inter-state, a blank one is local: "No (CGST+SGST)", saved half and half and reopened the same',
+      async (ctx) =>
+        having(ctx, 'AC_MAST', party(PARTIES.local.code), { AC_GST_TYPE: null }, async () => {
+          const page = await open(ctx);
+          const inter = () => h.field(page, 'Inter-state').inputValue();
+          await becomes(page, inter, 'No (CGST+SGST)');
+          await h.fillLine(page, 0, LINE_A);
+          const vchNo = await saved(page);
+          const [bill] = await ctx.rows(
+            `SELECT "TAX_AMT"::float tax,"CGST_TAX"::float cgst,"SGST_TAX"::float sgst,"IGST_TAX"::float igst
+               FROM "SL_DATA" WHERE tenant_id=$1 AND ${book} AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          // 63,609 x 3% = 1,908.27, halved without rounding.
+          const want = { tax: 1908.27, cgst: 954.135, sgst: 954.135, igst: 0 };
+          assert.deepEqual(bill, want);
+          await cancel(page);
+          await h.pickParty(page, PARTIES.interState.code);
+          await becomes(page, inter, 'Yes (IGST)', 'an I party is inter-state');
+          await h.loadVoucher(page, vchNo);
+          await becomes(page, inter, 'No (CGST+SGST)', 'reopened as saved');
+          const again = await h.save(page);
+          assert.equal(again.status(), 200, await again.text());
+          await remove(page, vchNo);
+          return {
+            observation: `saved ${JSON.stringify(bill)}, reopened and saved again`,
+            expected: want,
+            database: { bill },
+            downstream: { reopened: 'No (CGST+SGST)' },
+          };
+        }),
+    ),
+
+    C(
+      'proof.rate-with-fine',
+      'T03',
+      'mutation',
+      'SAL-020: TR_SALE.cs:10740-10800 ItAmt = ItRate x NetWt, or x Fine under RtWith F; :9090 a new row takes SL_AMT_TYPE; the installer hides the cell, on the web it stands under All columns',
+      async (ctx) => {
+        const page = await open(ctx);
+        await h.fillLine(page, 0, {
+          ...{ item: ITEMS.gold.code, pcs: '1', gross: '10', net: '10', touch: '91.6' },
+          ...{ rate: '6000' },
+        });
+        await becomes(page, () => value(page, 'Amount line 1'), '60000', '6,000 x 10');
+        await page.getByTestId('sales-grid-mode').click();
+        await box(page, 'Rate With row 1').fill('F');
+        // Fine 10 x 91.6% = 9.160; 6,000 x 9.16 = 54,960.
+        await becomes(page, () => value(page, 'Amount line 1'), '54960', '6,000 x 9.16');
+        const vchNo = await saved(page);
+        const [line] = await ctx.rows(
+          `SELECT "RATE_WITH" w,"ITM_FINE"::float fine,"ITM_AMT"::float amt FROM "SL_DETL"
+            WHERE tenant_id=$1 AND ${book} AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(line, { w: 'F', fine: 9.16, amt: 54960 });
+        await remove(page, vchNo);
+        return {
+          observation: `N 60,000, F ${JSON.stringify(line)}`,
+          expected: { amt: 54960 },
+          database: { line },
+          downstream: { perGram: 60000 },
+        };
+      },
+    ),
+
+    C(
+      'proof.tag-brings-huids-cost-picture',
+      'T05',
+      'mutation',
+      'SAL-021, SAL-080: TR_SALE.cs:12479, :12508-12510, :12526-12533 a scanned tag brings HM_ID2 to 4 with their weights, TAG_COST, PR_CODE and DESIGN_IMG_ID, and the bill keeps them; the label names Hu2 to Hu4 (:16575-16589)',
+      async (ctx) => {
+        const source = await seedApprovalTag(ctx, 'HU');
+        const tag = {
+          ...{ HM_ID: 'HUIDA1', HM_ID2: 'HUIDB2', HM_ID3: 'HUIDC3', HM_ID4: 'HUIDD4' },
+          ...{ HM_ID_WT: 4, HM_ID2_WT: 3, HM_ID3_WT: 2, HM_ID4_WT: 1 },
+          ...{ TAG_COST: 45678.9, PR_CODE: 'P7', DESIGN_IMG_ID: '3' },
+        };
+        const names = Object.keys(tag);
+        await exec(
+          ctx,
+          `UPDATE "BAR_DETL" SET ${names.map((n, i) => `"${n}"=$${i + 3}`).join(',')} WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+          source.tag,
+          ...Object.values(tag),
+        );
+        const page = await open(ctx);
+        await box(page, 'Tag line 1').fill(source.tag);
+        await box(page, 'Tag line 1').press('Enter');
+        await becomes(page, () => value(page, 'Item line 1'), ITEMS.gold.code);
+        const label = page.getByTestId('sales-item-label');
+        await becomes(
+          page,
+          () => label.innerText(),
+          `Itm : ${ITEMS.gold.name} Hu2 : HUIDB2 Hu3 : HUIDC3 Hu4 : HUIDD4`,
+        );
+        assert.equal(await value(page, 'HuId line 1'), 'HUIDA1');
+        await box(page, 'Rate line 1').fill('6000');
+        await ctx.shot(page, 'sales-tag-huids');
+        const vchNo = await saved(page);
+        const [line] = await ctx.rows(
+          `SELECT ${names.map((n) => `"${n}"`).join(',')} FROM "SL_DETL" WHERE tenant_id=$1 AND ${book} AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        const stored = Object.fromEntries(
+          names.map((n) => [n, typeof tag[n] === 'number' ? Number(line[n]) : line[n]?.trim()]),
+        );
+        assert.deepEqual(stored, tag);
+        await remove(page, vchNo);
+        return {
+          observation: `the bill line keeps ${JSON.stringify(stored)}`,
+          expected: tag,
+          database: { stored },
+          downstream: { label: 'Hu2 to Hu4' },
+        };
+      },
+    ),
+
+    C(
+      'proof.grid-headings',
+      'T01',
+      'read-only',
+      "SAL-022, SAL-023: TR_SALE.cs:8690-8958 the grid's captions, figures to the right and texts to the left, nothing after NetAmt; :8963-8979 COL_NEW_NAME renames a column",
+      async (ctx) => {
+        const page = await open(ctx, '');
+        const heads = () =>
+          page
+            .locator('table:has([data-testid="sales-items-grid"]) thead th')
+            .evaluateAll((ths) =>
+              ths.map((th) => [th.textContent.trim(), th.classList.contains('num')]),
+            );
+        const got = await heads();
+        const text = ['TagNo', 'ItCode', 'Design', 'Size', 'HuId', 'LType'];
+        const want = [
+          ...['Sr', 'TagNo', 'ItCode', 'Design', 'Size', 'HuId', 'Pcs', 'GrWt', 'LsWt', 'NetWt'],
+          ...['ItRate', 'ItAmt', 'LType', 'LbrRate', 'LbrAmt', 'OthAmt', 'Touch', 'Lbr%'],
+          ...['TotAmt', 'Tax%', 'NetAmt'],
+        ].map((name) => [name, !text.includes(name)]);
+        assert.deepEqual(got.slice(0, -1), want);
+        assert.equal(got.at(-1)[0], '', 'the delete button has no heading');
+        const align = {};
+        for (const name of ['Design line 1', 'Gross line 1', 'Net Amt line 1'])
+          align[name] = await box(page, name).evaluate((el) => getComputedStyle(el).textAlign);
+        assert.equal(align['Gross line 1'], 'right');
+        assert.equal(align['Net Amt line 1'], 'right');
+        assert.notEqual(align['Design line 1'], 'right');
+        await ctx.shot(page, 'sales-grid-headings');
+        await exec(
+          ctx,
+          `INSERT INTO "COL_MAST"(tenant_id,"CO_CODE","BOOK_NAME","COL_NAME","COL_RPT","COL_NEW_NAME","YES_NO")
+           VALUES ($1,'01','SALES','LbrRate','Y','Mk/Gm','Y'),($1,'01','SALES','Lbr%','N','Lbr%','N')`,
+        );
+        try {
+          await h.openSales(page);
+          await becomes(page, async () => (await heads()).some(([n]) => n === 'Mk/Gm'), true);
+          const after = (await heads()).map(([name]) => name);
+          assert.equal(after.includes('LbrRate'), false);
+          assert.equal(after.includes('Lbr%'), false);
+          return {
+            observation: `${got.map(([name]) => name).join(', ')}; LbrRate renamed Mk/Gm`,
+            expected: { headings: want.map(([name]) => name) },
+          };
+        } finally {
+          await exec(ctx, `DELETE FROM "COL_MAST" WHERE tenant_id=$1 AND "BOOK_NAME"='SALES'`);
+        }
+      },
+    ),
+
+    C(
+      'proof.click-recalc-remove-row',
+      'T03',
+      'mutation',
+      'SAL-043: TR_SALE.cs:9118-9141 a click on a cell opens it with its text selected; SAL-221, :16649: a changed row is worked out again; SAL-046, SAL-047, :11845-11880: Ctrl+D takes the row with its stones out of the bill; SAL-051, :12994-13001: a new row from the button, as from Enter',
+      async (ctx) =>
+        withStone(ctx, async () => {
+          const page = await open(ctx);
+          await h.fillLine(page, 0, LINE_A);
+          await box(page, 'Gross line 1').press('Enter');
+          await stone(page, 1, { ItCode: STONE, Pcs: '1', Weight: '0.5', Rate: '1000' });
+          await addLine(page);
+          assert.equal(await box(page, 'Tag line 2').count(), 1);
+          await h.fillLine(page, 1, {
+            ...{ item: ITEMS.gold.code, pcs: '1', gross: '5', net: '5', rate: '6000' },
+          });
+          assert.equal(await value(page, 'Net Amt line 2'), '30000');
+          const cell = box(page, 'Rate line 2');
+          await box(page, 'Item line 1').focus();
+          await cell.click();
+          assert.equal(await selected(page), '6000', 'the whole figure is selected');
+          await page.keyboard.type('6100');
+          assert.equal(await cell.inputValue(), '6100');
+          // 5 x 6,100 = 30,500.
+          await becomes(page, () => value(page, 'Net Amt line 2'), '30500');
+          await cell.click();
+          assert.equal(await selected(page), '', 'a click in the open cell sets the caret');
+          const seen = dialogs(page);
+          await box(page, 'Pcs line 1').press('Control+d');
+          await becomes(page, () => value(page, 'Net Amt line 1'), '30500');
+          assert.deepEqual(seen, ['This Row Record will Removed permantley ?']);
+          const vchNo = await saved(page);
+          const lines = await ctx.rows(
+            `SELECT btrim("IT_CODE") it,"ITM_RATE"::float rate,"NET_AMT"::float net FROM "SL_DETL" WHERE tenant_id=$1 AND ${book} AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          const stones = await ctx.rows(
+            `SELECT 1 FROM "SL_IDTL" WHERE tenant_id=$1 AND ${book} AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(lines, [{ it: ITEMS.gold.code, rate: 6100, net: 30500 }]);
+          assert.deepEqual(stones, [], 'the stones went with their row');
+          await remove(page, vchNo);
+          return {
+            observation: `row 1 and its stone removed; saved ${JSON.stringify(lines)}`,
+            expected: { rate: 6100, net: 30500, stones: 0 },
+            database: { lines, stones },
+            downstream: { net: 30500 },
+          };
+        }),
+    ),
+
+    C(
+      'proof.item-helps-and-row-panels',
+      'T02',
+      'read-only',
+      'SAL-086, SAL-089: TR_SALE.cs:12659-12695 a blank or unknown ItCode opens ItemName, ItCode, Group by name without the BULK_SALE N items; SAL-110, :8208-8234: an unknown stone code opens the same over all items; SAL-096, SAL-106, :16591-16631: Print Name and the stones are those of the row the cursor is on; SAL-123, :8528-8536: stone LbrAmt = LbrRate x Pcs, else x Weight',
+      async (ctx) =>
+        withStone(ctx, async () =>
+          having(ctx, 'ITEM_MAST', `"IT_CODE"='${STONE}'`, { BULK_SALE: 'N' }, async () => {
+            const page = await open(ctx);
+            const item = box(page, 'Item line 1');
+            const seen = {};
+            for (const typed of ['', 'ZZZZ9']) {
+              await item.fill(typed);
+              if (typed) await page.waitForTimeout(400);
+              await item.press('Enter');
+              const help = await readHelp(page);
+              assert.deepEqual(help.heads, ['ItemName', 'ItCode', 'Group']);
+              const names = help.rows.map((r) => r[0]);
+              assert.deepEqual(
+                names,
+                [...names].sort((a, b) => (a < b ? -1 : 1)),
+                'ORDER BY IT_NAME',
+              );
+              assert(help.codes.includes(ITEMS.gold.code));
+              assert.equal(help.codes.includes(STONE), false, 'BULK_SALE N needs its tag');
+              seen[typed || 'blank'] = help.codes.length;
+              await ctx.shot(page, 'sales-item-help');
+              await closeHelp(page);
+            }
+            assert.equal(seen.blank, seen.ZZZZ9);
+            await h.fillLine(page, 0, LINE_A);
+            await box(page, 'Print Name').fill('RING ONE');
+            await box(page, 'Gross line 1').press('Enter');
+            await box(page, 'Stone ItCode 1').fill('ZZZZ9');
+            await page.waitForTimeout(400);
+            await box(page, 'Stone ItCode 1').press('Enter');
+            const stones = await readHelp(page);
+            assert(stones.codes.includes(STONE), 'the stone help lists every item');
+            await closeHelp(page);
+            await stone(page, 1, { ItCode: STONE, Pcs: '3', Weight: '0.5', LbrRate: '40' });
+            await becomes(page, async () => Number(await value(page, 'Stone LbrAmt 1')), 120);
+            await stone(page, 1, { Pcs: '0' });
+            await becomes(page, async () => Number(await value(page, 'Stone LbrAmt 1')), 20);
+            assert.equal(Number(await value(page, 'Stone NetAmt 1')), 20);
+            await addLine(page);
+            await h.fillLine(page, 1, { ...LINE_A });
+            await box(page, 'Gross line 2').focus();
+            await becomes(page, () => value(page, 'Print Name'), ITEMS.gold.name, 'its own name');
+            await box(page, 'Print Name').fill('RING TWO');
+            assert.equal(await value(page, 'Stone ItCode 1'), '', 'row 2 has no stones');
+            await box(page, 'Gross line 1').focus();
+            await becomes(page, () => value(page, 'Print Name'), 'RING ONE');
+            assert.equal(await value(page, 'Stone ItCode 1'), STONE);
+            await box(page, 'Gross line 2').focus();
+            await becomes(page, () => value(page, 'Print Name'), 'RING TWO');
+            return {
+              observation: `help of ${seen.blank} items twice; LbrAmt 3 x 40 = 120, then 0.5 x 40 = 20; the panels follow the row`,
+              expected: { heads: ['ItemName', 'ItCode', 'Group'], labour: [120, 20] },
+            };
+          }),
+        ),
+    ),
+
+    C(
+      'proof.number-date-and-day',
+      'T01',
+      'read-only',
+      'SAL-406: TR_SALE.cs:14681-14684 Enter on a number no bill has is a new bill with the cursor in the date, without a message; SAL-417, :16924-16929 and DC_Main.cs:1549-1683: the date is completed in the open year and an impossible one refused; SAL-420, :14088-14089: the day as "dddd"',
+      async (ctx) => {
+        const page = await open(ctx, '');
+        const day = page.getByTestId('sales-day');
+        await becomes(page, () => day.innerText(), weekday(businessToday()));
+        assert.match(await page.getByTestId('sales-time').innerText(), /^\d\d:\d\d:\d\d$/);
+        const next = await value(page, 'Voucher No');
+        await fillVoucherNo(page, '09876');
+        await box(page, 'Voucher No').press('Enter');
+        await becomes(page, () => focused(page), 'Date', 'the cursor in the date');
+        assert.equal(await page.getByTestId('sales-loaded').count(), 0);
+        assert.equal(await page.getByText(/not found/i).count(), 0, 'no message');
+        assert.equal(await value(page, 'Voucher No'), next, 'the number the server will give');
+        // 5 April, day and month only: the year is the open one's.
+        await box(page, 'Date').fill('0504');
+        await box(page, 'Date').press('Enter');
+        const typed = `${fiscalYearStart()}-04-05`;
+        assert.equal(await value(page, 'Date'), shownDate(typed));
+        await becomes(page, () => day.innerText(), weekday(typed));
+        await box(page, 'Date').fill('0513');
+        await box(page, 'Date').press('Enter');
+        const refusal = page.getByRole('alertdialog', { name: 'Month Not Valid...' });
+        await refusal.waitFor();
+        await refusal.getByRole('button', { name: 'OK' }).click();
+        assert.equal(await focused(page), 'Date', 'the date keeps the cursor');
+        return {
+          observation: `09876 is a new bill under ${next}; 0504 became ${shownDate(typed)} (${weekday(typed)}); month 13 refused`,
+          expected: { date: shownDate(typed), day: weekday(typed) },
+        };
+      },
+    ),
+
+    C(
+      'proof.party-and-employee',
+      'T02',
+      'mutation',
+      'SAL-428: TR_SALE.cs:17535-17556 a party brings its name, city, mobile and Cr Days, which the bill keeps; its address lines stay as typed; SAL-444, :17648-17689: Enter on a wrong or blank employee lists EmpName and Emp by name, the pick fills code and name and keeps the cursor; SAL-459, :20717-20777: the arrows select the text of the box they come to',
+      async (ctx) => {
+        const facts = {
+          ...{ AC_ADD1: '12 PROOF STREET', AC_ADD2: 'NEAR LAKE', AC_ADD3: 'EAST' },
+          ...{ AC_CITY: 'PROOFPUR', AC_MOBILE: '9000000001', AC_CR_DAYS: 21 },
+        };
+        const wipe = () =>
+          exec(ctx, `DELETE FROM "EMP_MAST" WHERE tenant_id=$1 AND "EMP_CODE" IN ('E81','E82')`);
+        await wipe();
+        for (const [code, name] of [
+          ['E81', 'PROOF SELLER'],
+          ['E82', 'PROOF ALPHA'],
+        ])
+          await exec(
+            ctx,
+            `INSERT INTO "EMP_MAST"(tenant_id,"CO_CODE","EMP_CODE","EMP_NAME") VALUES ($1,'01',$2,$3)`,
+            code,
+            name,
+          );
+        try {
+          return await having(ctx, 'AC_MAST', party(PARTIES.local.code), facts, async () => {
+            const page = await open(ctx);
+            await becomes(
+              page,
+              () => h.field(page, 'Customer Name').inputValue(),
+              PARTIES.local.name,
+            );
+            await becomes(page, () => h.field(page, 'CR Days').inputValue(), '21');
+            await h.fillLine(page, 0, LINE_A);
+            const employee = box(page, 'Employee').first();
+            for (const typed of ['', 'ZZ9']) {
+              await employee.fill(typed);
+              await employee.press('Enter');
+              const help = await readHelp(page);
+              assert.deepEqual(help.heads, ['EmpName', 'Emp']);
+              assert.deepEqual(
+                help.codes.filter((c) => ['E81', 'E82'].includes(c)),
+                ['E82', 'E81'],
+                'ORDER BY EMP_NAME',
+              );
+              if (!typed) await closeHelp(page);
+            }
+            await page.keyboard.type('PROOF SELLER');
+            await page.keyboard.press('Enter');
+            await page.locator(HELP).waitFor({ state: 'detached' });
+            await becomes(page, () => employee.inputValue(), 'E81');
+            await becomes(
+              page,
+              () => page.getByTestId('employee-name').innerText(),
+              'PROOF SELLER',
+            );
+            assert.equal(await focused(page), 'Employee');
+            await ctx.shot(page, 'sales-employee');
+            await h.field(page, 'Cash ₹').fill('1000');
+            await h.field(page, 'Cash Paid').fill('250');
+            await h.field(page, 'Cash ₹').focus();
+            await page.keyboard.press('ArrowDown');
+            const down = [await focused(page), await selected(page)];
+            await page.keyboard.press('ArrowUp');
+            const up = [await focused(page), await selected(page)];
+            assert.deepEqual(
+              [down, up],
+              [
+                ['Cash Paid', '250'],
+                ['Cash ₹', '1000'],
+              ],
+            );
+            await h.field(page, 'Cash Paid').fill('');
+            await h.field(page, 'Cash ₹').fill('');
+            const vchNo = await saved(page);
+            const [bill] = await ctx.rows(
+              `SELECT "AC_NAME","ADD1" "AC_ADD1","ADD2" "AC_ADD2","ADD3" "AC_ADD3","CITY" "AC_CITY","MOBILE" "AC_MOBILE","CR_DAYS"::int days,btrim("EMP_CODE") emp
+                 FROM "SL_DATA" WHERE tenant_id=$1 AND ${book} AND "VCH_NO"=$2`,
+              vchNo,
+            );
+            const { AC_CR_DAYS: days, AC_CITY, AC_MOBILE } = facts;
+            const address = { AC_ADD1: '', AC_ADD2: '', AC_ADD3: '', AC_CITY, AC_MOBILE };
+            assert.deepEqual(bill, { AC_NAME: PARTIES.local.name, ...address, days, emp: 'E81' });
+            await remove(page, vchNo);
+            return {
+              observation: `bill keeps ${JSON.stringify(bill)}; arrows ${JSON.stringify([down, up])}`,
+              expected: { ...address, days, emp: 'E81' },
+              database: { bill },
+              downstream: { help: ['EmpName', 'Emp'] },
+            };
+          });
+        } finally {
+          await wipe();
+        }
+      },
+    ),
+
+    C(
+      'proof.report-opens-in-its-book',
+      'T17',
+      'read-only',
+      'SAL-661, SAL-662: TR_SALE.cs:13711-13740, :13829-13836, :14679 a bill opened from a report row comes up in its own book whatever book the user has, and the cursor is in the date',
+      async (ctx) => {
+        const page = await open(ctx);
+        await h.fillLine(page, 0, LINE_A);
+        const vchNo = await saved(page);
+        // With the Lite Estimate book in use the form has two books and picks none by itself.
+        await having(ctx, 'BOOK_DATA', `"CO_BOOK"='032'`, { CUR_USE: 'Y' }, async () => {
+          await page.goto('/reports/sales-report');
+          await page.waitForLoadState('networkidle');
+          await page.goto(`/txn/sales?coBook=${BOOK}&vchNo=${vchNo}`);
+          await page.getByTestId('sales-loaded').filter({ hasText: vchNo }).waitFor();
+          const chosen = page.getByRole('combobox', { name: 'Configured book', exact: true });
+          assert((await chosen.locator('option').count()) > 1, 'more than one book');
+          assert.equal(await chosen.inputValue(), BOOK);
+          await becomes(page, () => focused(page), 'Date');
+          assert.equal(await value(page, 'Net Amt line 1'), '63609');
+        });
+        await h.openSales(page);
+        await remove(page, vchNo);
+        return {
+          observation: `${vchNo} opened in ${BOOK}, cursor in Date`,
+          expected: { book: BOOK, focus: 'Date', net: 63609 },
+        };
+      },
+    ),
+
+    C(
+      'proof.refusals-one-by-one',
+      'T07',
+      'refusal',
+      'SAL-552: TR_SALE.cs:14811-14963 with every fault at once the refusals come one by one: cash limit, item code, employee, cheque account, card account, date outside the year, party',
+      async (ctx) =>
+        having(ctx, 'CO_SET', '', { CASH_LIMIT: 1000000, EMP_CODE_MANDATORY: 'Y' }, async () => {
+          const before = await h.counts(ctx);
+          const page = await open(ctx, '');
+          dialogs(page);
+          const message = async () => {
+            const response = await h.save(page);
+            assert.equal(response.status(), 400, await response.text());
+            const text = (await response.json()).message;
+            await page.waitForFunction(
+              () => !document.querySelector('button[data-mnemonic="save"]')?.disabled,
+            );
+            return text;
+          };
+          await partyBox(page).fill('');
+          await box(page, 'Date').fill(`05/04/${fiscalYearStart() - 1}`);
+          await h.fillLine(page, 0, { item: '', pcs: '1', gross: '10', net: '10', rate: '6000' });
+          await box(page, 'Employee').first().fill('');
+          await box(page, 'Employee').first().press('Escape');
+          await h.field(page, 'Cash ₹').fill('1500000');
+          await h.field(page, 'Cheque ₹').fill('10');
+          await h.field(page, 'Card ₹').fill('10');
+          const said = [];
+          const fault = async (pattern, repair) => {
+            const text = await message();
+            assert.match(text, pattern);
+            said.push(text.split('\r\n')[0].trim());
+            await repair();
+          };
+          await fault(/^Cash Recieved Limit Amount = 1000000/, () =>
+            h.field(page, 'Cash ₹').fill(''),
+          );
+          await fault(/^Please Select Item Code In Row 1 and Try/, async () => {
+            await h.cell(page, 0, 0).fill(ITEMS.gold.code);
+            await h.cell(page, 0, 0).press('Escape');
+          });
+          await fault(/^Please Select Employee Code and Try/, async () => {
+            await box(page, 'Employee').first().fill('001');
+            await box(page, 'Employee').first().press('Escape');
+          });
+          await fault(/^Please Select Bank Account And Try Because Chq/, () =>
+            h.field(page, 'Cheque ₹').fill(''),
+          );
+          await fault(/^Please Select Card Bank Account And Try/, () =>
+            h.field(page, 'Card ₹').fill(''),
+          );
+          await fault(/^You Cant Save Entry Because Voucher Date Not In Current Year/, () =>
+            box(page, 'Date').fill(shownDate(`${fiscalYearStart()}-04-05`)),
+          );
+          await fault(/^Please Insert Party and try/, () => h.pickParty(page, PARTIES.local.code));
+          assert.deepEqual(await h.counts(ctx), before, 'nothing was written');
+          await ctx.shot(page, 'sales-refusals');
+          const vchNo = await saved(page);
+          await remove(page, vchNo);
+          return {
+            observation: said.join(' | '),
+            expected: { refusals: 7, then: 'saved' },
+            database: { before },
+          };
+        }),
+    ),
+  ];
+}

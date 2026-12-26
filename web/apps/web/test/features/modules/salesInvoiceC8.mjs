@@ -54,7 +54,7 @@ export function salesInvoiceC8Cases(h) {
           const heads = await page
             .locator('table:has([data-testid="sales-items-grid"]) thead th')
             .allInnerTexts();
-          for (const gone of ['Touch%', 'Lbr%'])
+          for (const gone of ['Touch', 'Touch%', 'Lbr%'])
             assert.equal(heads.includes(gone), false, `${gone} in ${heads.join(', ')}`);
           const stones = await page
             .locator('table:has([data-testid="sales-stone-grid"]) thead th')

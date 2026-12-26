@@ -13,7 +13,6 @@ import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { recordFieldChangesTx } from '../vouchers/fieldAudit.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
-import { assertCompanyTypeAndYearTx } from '../shared/saveGuards.js';
 import { businessNow, voucherDate as voucherDay } from '../shared/businessClock.js';
 import {
   deleteVoucherWriteSetTx,
@@ -62,13 +61,10 @@ import {
   storedSaleLinesTx,
   type SaleEntryRights,
 } from './saleEntryGuards.js';
+import { assertSaleSaveOrderTx } from './saleSaveOrder.js';
 import { resolveSaleItemMastersTx } from './saleItemMasters.js';
 import { assertNoLinkedReturnTx, linkedReturnGuardTx } from '../shared/linkedReturns.js';
-import {
-  assertSaleItemCodes,
-  assertSaleSaveChecksTx,
-  assertSettlementAccountsTx,
-} from './saleSaveChecks.js';
+import { assertSaleSaveChecksTx, assertSettlementAccountsTx } from './saleSaveChecks.js';
 import {
   postedSaleLine,
   saleLineBasis,
@@ -93,11 +89,7 @@ import { saleStockFactsTx, saleStockSet } from './saleStockRows.js';
 import { issueLoosePiecesTx, saleLineTag } from './saleLoosePieces.js';
 export { getSale };
 import { fineWt } from '../shared/fine.js';
-import {
-  optionalBookAccountTx,
-  resolveBookAccountTx,
-  resolveBookPolicyTx,
-} from '../shared/bookPolicy.js';
+import { resolveBookAccountTx, resolveBookPolicyTx } from '../shared/bookPolicy.js';
 import {
   assertCounterCodes,
   assertHallmarkWeights,
@@ -112,8 +104,6 @@ import {
   stockMovementWeights,
   type LineAmountType,
 } from '../shared/settingsBehavior.js';
-import { partyCashReceivedTx } from '../finance/finance.js';
-import { tenderThresholdDecision } from '../finance/tender.js';
 import type { LineLeg } from '../posting/lineLegs.js';
 import { clearedSaleLegsTx, restoreSaleClearingTx } from './saleBankClearing.js';
 import { SALE_LEG, buildSaleLedger, saleRoundingBound, saleRoundingResidue } from './saleLedger.js';
@@ -642,10 +632,6 @@ async function writeSaleTx(
   lines: SaleLineInput[],
   ctx: WriteSaleContext,
 ): Promise<SaleResult> {
-  assertSaleItemCodes(lines ?? []); // TR_SALE.cs:14848-14852 (NextDm), before the party check
-  if (!input.acCode) throw new SaleValidationError('Please Insert Party and try'); // TR_SALE.cs:15076-15081
-  if (!lines || lines.length === 0)
-    throw new SaleValidationError('Please Insert Item Value Nat Amount  = 0 and try'); // TR_SALE.cs:15090-15094, U100
   assertSaleTaxRate(input.taxRatePct);
   input = resolveSaleTenders(input, (msg) => new SaleValidationError(msg)); // WP-26 D1, D2, G8a
   completeSaleScope(input.scope);
@@ -675,6 +661,16 @@ async function writeSaleTx(
       `book ${input.scope.coBook} is SL QUOT; use the sales quotation workflow`,
     );
   }
+  const bookPolicy = await resolveBookPolicyTx(
+    tx,
+    input.scope,
+    isSalesQuotation ? 'SALES QUOTATION' : 'SALES',
+  );
+  const behavior = await resolveSettingsBehaviorTx(tx, input.scope);
+  // SAL-552: the desktop's refusals in its order, before anything is worked out.
+  await assertSaleSaveOrderTx(tx, input, lines, {
+    ...{ isEdit: ctx.isEdit === true, quotation: isSalesQuotation, bookPolicy, behavior },
+  });
   // B157: a Sales row on a Lite company saves as the walked desktop row: its hidden cells blank and a hidden MRP in
   // the labour (saleLiteMrp.ts). Hallmark Sale (TR_SALE_HM) and Sales Quotation are not walked here.
   lines = lines.map(({ mrpPriced: _sent, ...line }) => saleLineTag(line)); // only the walk sets it (B265)
@@ -689,11 +685,6 @@ async function writeSaleTx(
         lines,
         SaleValidationError,
       );
-  const bookPolicy = await resolveBookPolicyTx(
-    tx,
-    input.scope,
-    isSalesQuotation ? 'SALES QUOTATION' : 'SALES',
-  );
   const roundingPolicy = await resolveRoundingPolicyTx(tx, input.scope);
 
   // Resolve the sale-income account now the book is known: explicit request wins, else BOOK_DETL
@@ -719,7 +710,6 @@ async function writeSaleTx(
   );
   // A filled hallmark ID must carry a weight.
   for (const l of lines) assertHallmarkWeights(l);
-  const behavior = await resolveSettingsBehaviorTx(tx, input.scope);
   const saleFlagRows: Array<{ SL_TDS_TAX: unknown; OS_BILL_ORNA_ISU: unknown }> =
     await tx.$queryRawUnsafe(
       `SELECT "SL_TDS_TAX","OS_BILL_ORNA_ISU" FROM "CO_SET_NEW"
@@ -734,21 +724,6 @@ async function writeSaleTx(
   // MS_OPNCOMP.cs:1144-1147 defaults blank OS_BILL_ORNA_ISU to Y.
   const osBillOrnamentIssue =
     (text(saleFlagRows[0]?.OS_BILL_ORNA_ISU).toUpperCase() || 'Y') === 'Y';
-  // G12 / TR_SALE.cs:15028: a sale bill refuses to save without a salesperson when the company sets
-  // CO_SET.EMP_CODE_MANDATORY='Y'. The other writers already enforce this (eBillWriter.ts:745,
-  // locationAmount.ts:227); the sale writer did not. A quotation is not a bill, so it is exempt — the
-  // desktop runs this guard in the bill save path only.
-  if (!isSalesQuotation) {
-    const empRows: Array<{ EMP_CODE_MANDATORY: unknown }> = await tx.$queryRawUnsafe(
-      `SELECT "EMP_CODE_MANDATORY" FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text`,
-      tenantId,
-      input.scope.coCode,
-    );
-    const employeeMandatory = text(empRows[0]?.EMP_CODE_MANDATORY).toUpperCase() === 'Y';
-    if (employeeMandatory && !String(input.empCode ?? '').trim()) {
-      throw new SaleValidationError('Please Select Employee Code and Try......');
-    }
-  }
   const configuredBookName = await configuredSaleBookNameTx(tx, input.scope);
   const taxPolicy = await resolveTaxPolicyTx(tx, input.scope, {
     acCode: input.acCode,
@@ -931,31 +906,6 @@ async function writeSaleTx(
       await resolveBookAccountTx(tx, input.scope, bookPolicy, 2),
     );
   }
-  // DC_Main.cs:2137-2152 LedrCash + TR_SALE.cs:14811-14822: on every save, with or without cash on this bill, the party's
-  // cumulative cash strictly above CASH_LIMIT refuses; the cash party is exempt and limit 0 disables the gate.
-  if (!isSalesQuotation && behavior.cashLimit > 0 && !isWalkInAccount(input.acCode)) {
-    const limitAc =
-      round2s(num(input.cashAmt)) !== 0
-        ? cashAc
-        : await optionalBookAccountTx(tx, input.scope, bookPolicy, 2);
-    const priorCash = limitAc
-      ? await partyCashReceivedTx(tx, input.scope, input.acCode, limitAc)
-      : 0;
-    if (
-      tenderThresholdDecision({
-        cashAmount: num(input.cashAmt),
-        priorCash,
-        billValue: grandWithTcs,
-        cashLimit: behavior.cashLimit,
-        panCardVal: behavior.panCardVal,
-      }).cashBlocked
-    ) {
-      throw new SaleValidationError(
-        `Cash Recieved Limit Amount = ${behavior.cashLimit} \r\nOld Ledr Value Is ${priorCash} \r\nAnd Total Cash Amount Is ${round2s(num(input.cashAmt) + priorCash)} You Can Not Receive More Then Cash Limit ...`,
-      );
-    }
-  }
-
   // TR_SALE.cs: the order-pick grid rejects the same order line twice
   // (`mSG_ORD[X,5] + mSG_ORD[X,1]` equal at a different row). Enforced here across the request's
   // lines so an order line cannot be consumed twice in one bill.
@@ -968,19 +918,6 @@ async function writeSaleTx(
     orderKeys.add(key);
   }
 
-  // TR_SALE.cs settlement guards, desktop wording preserved verbatim:
-  //   row 6: Val(MSG2_TOTAL[6,3]) != 0 AND MSG2_TOTAL[6,4] = ''  -> cheque amount without bank a/c
-  //   row 7: Val(MSG2_TOTAL[7,3]) != 0 AND MSG2_TOTAL[7,4] = '' AND CardCommAdj = 'N'
-  if (round2s(num(input.chequeAmt)) !== 0 && !text(input.bankAc)) {
-    throw new SaleValidationError(DESKTOP_MESSAGES.CHEQUE_WITHOUT_BANK);
-  }
-  if (
-    round2s(num(input.cardAmt)) !== 0 &&
-    !text(input.cardAc) &&
-    !behavior.cardCommissionAdjustment
-  ) {
-    throw new SaleValidationError(DESKTOP_MESSAGES.CARD_WITHOUT_BANK);
-  }
   if (!isSalesQuotation)
     await assertSettlementAccountsTx(tx, input.scope, [
       {
@@ -995,12 +932,6 @@ async function writeSaleTx(
         message: `UPI row ${i + 1}: ${row.acCode} is not an account`,
       })),
     ]);
-  // X01 / G09: TR_SALE.cs:15046-15063, company type B on a new bill and the date inside the year.
-  if (!isSalesQuotation)
-    await assertCompanyTypeAndYearTx(tx, input.scope as VoucherScope & { coYear: string }, {
-      isNew: !ctx.isEdit,
-      date: voucherDay(input.vchDate),
-    });
   let roundAc = requestedRoundAc ?? controlAc;
   // BOOK_DETL is a per-book account SLOT table: SR_NO 1 sale, 2 cash, 3 kasar, 4 advance, 5 discount,
   // 6 labour income, 7 cash purchase, 8 scheme bonus. The Rojmel's advance row names slot 4.

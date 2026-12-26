@@ -8,6 +8,7 @@ const label = (name) => (page) => page.getByLabel(name, { exact: true }).first()
 const FORMS = [
   ['PUR-014', '/txn/purchase', any, '05'], // TR_PURC.cs:14255-14267
   ['PRT-009', '/txn/purchase-return', label('Supplier account'), '10'], // TR_KR_ISU.cs:5832-5850
+  ['SAL-426', '/txn/sales', any, '20'], // TR_SALE.cs:17508-17512
   ['SRT-013', '/txn/sale-return', any, '20'], // TR_SALE_RTN.cs:15566-15572
   ['SOR-012', '/txn/sales-order', label('Customer account'), '20'], // TR_SALE_ORD.cs:10452-10458
   ['WHS-022', '/txn/wholesale-sale', label('Party'), '20'], // TR_WH_SALE.cs:14555-14561
@@ -27,7 +28,7 @@ export const newAccountCase = (C) =>
     'help.new-account-from-every-form',
     'T04',
     'mutation',
-    'PUR-014, PRT-009, SRT-013, SOR-012, WHS-022, CRC-034, CPY-034, BRC-033, BPY-034, CON-029, FJV-030, POP-006, AIS-010, ORC-023: F1 in the account help opens a new account with the group of the form (MS_HELP.cs:2240-2253), and the saved code and name come back to the box',
+    'PUR-014, PRT-009, SAL-426, SRT-013, SOR-012, WHS-022, CRC-034, CPY-034, BRC-033, BPY-034, CON-029, FJV-030, POP-006, AIS-010, ORC-023: F1 in the account help opens a new account with the group of the form (MS_HELP.cs:2240-2253), and the saved code and name come back to the box',
     async (ctx) => {
       const { page } = await ctx.session();
       const made = [];
