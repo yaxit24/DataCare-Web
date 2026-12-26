@@ -42,12 +42,12 @@ const PAGE_KEYS: Record<string, { page: string; sends: RegExp }> = {
   'POST /tour/issue': {
     page: 'components/ApprovalVoucherForm.tsx',
     sends:
-      /postCommand<[^>]*>\(\s*returning \? '\/tour\/return' : '\/tour\/issue',\s*payload\(\),\s*command\.key,?\s*\)/,
+      /postCommand<[^>]*>\(\s*returning \? '\/tour\/return' : '\/tour\/issue',\s*body,\s*command\.key,?\s*\)/,
   },
   'POST /tour/return': {
     page: 'components/ApprovalVoucherForm.tsx',
     sends:
-      /postCommand<[^>]*>\(\s*returning \? '\/tour\/return' : '\/tour\/issue',\s*payload\(\),\s*command\.key,?\s*\)/,
+      /postCommand<[^>]*>\(\s*returning \? '\/tour\/return' : '\/tour\/issue',\s*body,\s*command\.key,?\s*\)/,
   },
   'POST /stock/stock-adjust': {
     page: 'components/TagCancelForm.tsx',

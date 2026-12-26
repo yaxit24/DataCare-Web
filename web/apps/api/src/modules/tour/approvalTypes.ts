@@ -4,6 +4,7 @@ import { businessToday } from '../shared/businessClock.js';
 import type { StoneSubDetailInput } from '../shared/stoneSubDetail.js';
 import { completeFinanceScope, num, text } from '../finance/lifecycle.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
+import type { PartReturnAck } from './approvalPartReturn.js';
 
 export type ApprovalKind = 'issue' | 'return';
 export type CompleteApprovalScope = VoucherScope & { coYear: string; coBook: string };
@@ -147,6 +148,8 @@ export interface TourReturnInput extends TourIssueInput {
   origVchNo?: number | string;
   origBook?: string;
   origYear?: string;
+  /** The operator's Yes to the rows that bring back less than went out (approvalPartReturn.ts). */
+  partReturnAck?: PartReturnAck[];
 }
 
 export type TourReturnLine = TourIssueLine & { origSrNo?: number };
