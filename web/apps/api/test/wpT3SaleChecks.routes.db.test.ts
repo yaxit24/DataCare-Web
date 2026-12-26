@@ -957,6 +957,16 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     );
     // The template's EMP_AS_USER is 'N': nothing is proposed, the screen keeps 001 (:14103-14108).
     // `edition` is the deployment's, this app's A (issue #480 D2: it gates the Lite walk of the hidden cells).
+    // SAL-022, TR_SALE.cs:8963-8979: the installer's COL_NEW_NAME of each 'SALES' column, by its COL_NAME.
+    const columnCaptions = Object.fromEntries(
+      (
+        await owner.$queryRawUnsafe<Array<{ name: string; caption: string }>>(
+          `SELECT "COL_NAME" AS name,"COL_NEW_NAME" AS caption FROM "COL_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='SALES'`,
+          tenantId,
+        )
+      ).map((row) => [row.name.trim().toUpperCase(), row.caption.trim()]),
+    );
+    expect(columnCaptions).toMatchObject({ LBRRATE: 'LbrRate', FINE: 'Fine' });
     expect(await helps()).toEqual({
       employee: null,
       hiddenColumns,
@@ -964,7 +974,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       rowChange: false, // B265: the installer's SL_ROW_CHANGE is 'N' (MS_OPNCOMP.cs:673)
       edition: 'A',
       upiTypes: [], // SAL-135: the UPI types saved so far (TR_SALE.cs:6983), none here
-      columnCaptions: {}, // no 'SALES' column is renamed here (TR_SALE.cs:8963-8979)
+      columnCaptions,
     });
     await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`, tenantId);
     try {
@@ -975,7 +985,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
         rowChange: false,
         edition: 'A',
         upiTypes: [],
-        columnCaptions: {},
+        columnCaptions,
       });
     } finally {
       await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`, tenantId);
