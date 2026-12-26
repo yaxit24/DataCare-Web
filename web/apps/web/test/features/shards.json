@@ -15,8 +15,7 @@
       "company-master",
       "product-master",
       "address-master",
-      "party-master",
-      "item-master"
+      "party-master"
     ],
     "f2": [
       "year-create",
@@ -49,6 +48,7 @@
     ],
     "f4": [
       "tag-print",
+      "item-master",
       "wholesale-sale",
       "data-refresh",
       "account-ledger",

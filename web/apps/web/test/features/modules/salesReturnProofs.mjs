@@ -404,7 +404,8 @@ export function salesReturnProofCases(s) {
           await reaches(ofBill, 'Orig Bill No');
           const asked = dialogs(ofBill, () => false);
           await s.fillLine(ofBill, 0, LINE_X);
-          await saved(ofBill);
+          // The save closes this page, so its answer cannot be read here; the question below comes only after a save.
+          await button(ofBill, 'Save').click();
           await becomes(page, async () => ofBill.isClosed(), true, 'No closes the return');
           assert.deepEqual(asked, ['Sales Return Print... ?']);
           return {
