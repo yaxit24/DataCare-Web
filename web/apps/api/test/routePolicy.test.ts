@@ -268,8 +268,9 @@ describe('route policy registry', () => {
     // GET /purchases/next-lot-no and POST /purchases/touch: 968 + 2 = 970.
     // B275 sends a backup file in parts and names the newest one: POST, PUT, GET and DELETE /backup/restore/uploads and GET
     // /backup/last: 970 + 5 = 975.
-    expect(routes).toHaveLength(975);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(975);
+    // A new print name on Wh Sales and Rate Cut (TR_WH_SALE.cs:17308-17332): POST .../print-files on both: 975 + 2 = 977.
+    expect(routes).toHaveLength(977);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(977);
 
     const policies = routes.map((route) => ({
       ...route,

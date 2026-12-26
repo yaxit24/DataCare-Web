@@ -52,13 +52,19 @@ export function useWholesalePartyNav(
     // typed code on leaving the box, must not pull the cursor back from where the operator went.
     if (document.activeElement?.id !== `${testId}-party`) return;
     if (row.isWalkIn === true) document.getElementById(`${testId}-party-name`)?.focus();
-    else focusIssueLine();
+    else {
+      // The Oth Wt Less box, where it shows, comes before the grid (TR_WH_SALE.cs:14643-14645).
+      const box = document.getElementById(`${testId}-oth-wt-less`);
+      if (box) box.focus();
+      else focusIssueLine();
+    }
   };
-  /** Enter in the party name goes to the grid. The desktop first asks "Creat New Addres ?" (desktop-adaptations.md). */
-  const onNameKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  /** Enter in the party name asks "Creat New Addres ?" (`ask`, :15758-15850; WHS-030), then goes to the grid. */
+  const onNameKeyDown = (event: KeyboardEvent<HTMLInputElement>, ask?: () => void) => {
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    focusIssueLine();
+    if (ask) ask();
+    else focusIssueLine();
   };
   /** The party of an opened voucher; its name may be typed when the lookup marks it as the walk-in. */
   const setOldCode = (code: string) => {
@@ -80,5 +86,5 @@ export function useWholesalePartyNav(
     const code = acCode.trim();
     return testId !== 'tour-sale' && !!code && code !== walkIn;
   };
-  return { issueTable, nameLocked, onPick, onNameKeyDown, setOldCode, oldCode };
+  return { issueTable, focusIssueLine, nameLocked, onPick, onNameKeyDown, setOldCode, oldCode };
 }

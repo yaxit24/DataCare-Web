@@ -18,7 +18,7 @@ Everything here is a party's money or metal balance.
 | POP-008 | Enter in the locked code reads the saved opening again and drops typed changes | TR_AC_OPBL.cs:2917-2987 | `apps/web/app/(app)/txn/ac-opbl/page.tsx:323` | SAME | apps/web/test/features/modules/partyOpening.mjs (keyboard.enter-in-locked-code-rereads-the-party) | - |
 | POP-009 | A failed read keeps the party on the screen | TR_AC_OPBL.cs:2520-2532 | `apps/web/app/(app)/txn/ac-opbl/page.tsx:191-209` | SAME | apps/web/test/features/modules/partyOpening.mjs (lookup.load-failure-keeps-the-loaded-party) | - |
 | POP-010 | Reload shows amount with 2 and fine with 3 places and the saved Cr/Dr | TR_AC_OPBL.cs:2541-2570 | `apps/api/src/modules/finance/partyOpening.ts:657-706`; `apps/web/app/(app)/txn/ac-opbl/page.tsx:89-99` | SAME | apps/api/test/partyOpening.db.test.ts (reads the opening back) | A zero shows blank on the web, "0.00" on the desktop. |
-| POP-011 | Party's running balance under the code | TR_AC_OPBL.cs:1193-1484 | `apps/web/app/(app)/txn/ac-opbl/page.tsx:313` | DIFFERENT | - | Desktop shows the opening balance in one small label (`TR_SALE.cs:17569-17590`), and Party Opening shows none. Web adds a banner line under the party. ([audit](../web-change-audit.md), class D.) Recorded until then as: The web shows one line with the chosen party's balance; the desktop form has none. Display only (desktop-adaptations.md, "Party Opening and Item Opening (WP-FX11)"). |
+| POP-011 | Party's running balance under the code | TR_AC_OPBL.cs:1193-1484 | `apps/web/app/(app)/txn/ac-opbl/page.tsx:315` | SAME | `apps/web/test/features/modules/partyOpening.mjs` | The form shows no running balance. |
 
 ## Bill grid
 

@@ -148,9 +148,24 @@ describe('order lock order (review of #250)', () => {
       orderLockKeys([{ ordNo: '2' }, { ordNo: '1' }]),
     );
   });
-  it('refuses negative rows', () => {
-    expect(() => resolveSaleTenders({ creditNotes: [{ crntNo: 'C', amount: -1 }] }, fail)).toThrow(
-      /cannot be negative/,
-    );
+  // SAL-549: the grids add any figure that is not 0 (TR_SALE.cs:6792-6794, :15680). This pinned a web-only refusal.
+  it('takes negative rows into their totals', () => {
+    expect(
+      resolveSaleTenders(
+        {
+          upiRows: [
+            { acCode: 'U1', amount: 100 },
+            { acCode: 'U2', amount: -30 },
+          ],
+          creditNotes: [{ crntNo: 'C', amount: -1 }],
+          orders: [{ ordNo: '1', amount: -5 }],
+        },
+        fail,
+      ),
+    ).toMatchObject({
+      upiAmt: 70,
+      currentAdjustmentAmount: -1,
+      orders: [{ ordNo: '1', amount: -5 }],
+    });
   });
 });

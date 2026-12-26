@@ -46,12 +46,14 @@ export async function partyItemRatesTx(
  * - a stone with no item keeps a blank code (:10871).
  * `clearsOthAmt`: a tag with one stone only, and that one marked, loses its OthAmt (:10943-10946).
  *
- * The "OthItm Wt Remove" box itself (:10893-10910) is not on the web form.
+ * `othWtLess` is the "Oth Wt Less" box (:10893-10910; WHS-049): ticked, a marked stone comes with Con% 1.00, its whole
+ * weight as ConWt, and the tag's own rate and amounts, and the screen rolls the rows into the line (:14026-14035).
  */
 export async function pickedTagStonesTx(
   tx: any,
   tenantId: string,
   key: TagKey,
+  othWtLess = false,
 ): Promise<{ stones: Row[]; clearsOthAmt: boolean }> {
   const found: Row[] = await tx.$queryRawUnsafe(
     `SELECT s.*, i."IT_NAME" AS item_name, i."OTH_ITM_WT_REMOVE" AS removed
@@ -76,7 +78,13 @@ export async function pickedTagStonesTx(
       KR_LESS_PRC: round(n(row.KR_LESS_PRC), 2),
       IT_RATE: rates.get(t(row.IT_CODE).trim()) ?? n(row.IT_RATE),
     };
-    if (marked(row))
+    if (marked(row) && othWtLess)
+      Object.assign(out, {
+        IT_CON_PRC: 1,
+        IT_RATE: n(row.IT_RATE),
+        IT_CON_WT: n(row.IT_GWT),
+      });
+    else if (marked(row))
       for (const column of [
         'IT_CON_PRC',
         'IT_RATE',
@@ -89,14 +97,14 @@ export async function pickedTagStonesTx(
         out[column] = 0;
     return out;
   });
-  return { stones, clearsOthAmt: found.length === 1 && marked(found[0]!) };
+  return { stones, clearsOthAmt: !othWtLess && found.length === 1 && marked(found[0]!) };
 }
 
 /** The Detail panel's rows of a tag just picked, in the shape the reopen returns stored rows (`readStoredDetails`). */
 export function wholesaleTagPick(
   prisma: any,
   scope: Pick<VoucherScope, 'tenantId' | 'coCode' | 'lcCode'>,
-  query: { acCode?: string; tagNo?: string; vchSrno?: string },
+  query: { acCode?: string; tagNo?: string; vchSrno?: string; othWtLess?: string },
 ): Promise<{
   partyRates: Record<string, number>;
   /** AC_CR_DAYS, which a new voucher takes with the party (TR_WH_SALE.cs:14580-14583). */
@@ -119,13 +127,18 @@ export function wholesaleTagPick(
     );
     const crDays = n(party[0]?.days);
     if (!tagNo) return { partyRates, crDays, details: [], clearsOthAmt: false };
-    const { stones, clearsOthAmt } = await pickedTagStonesTx(tx, scope.tenantId, {
-      coCode: scope.coCode,
-      lcCode: scope.lcCode,
-      tagNo,
-      vchSrno: n(query.vchSrno),
-      acCode,
-    });
+    const { stones, clearsOthAmt } = await pickedTagStonesTx(
+      tx,
+      scope.tenantId,
+      {
+        coCode: scope.coCode,
+        lcCode: scope.lcCode,
+        tagNo,
+        vchSrno: n(query.vchSrno),
+        acCode,
+      },
+      query.othWtLess === '1',
+    );
     const text = (value: unknown) => t(value).trim();
     const details = stones.map((s) => ({
       itCode: text(s.IT_CODE),
