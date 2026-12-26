@@ -6,6 +6,8 @@ interface StockCtx {
   key: Record<string, unknown>;
   cls: { vchType?: string | null; bookName?: string | null; dataType?: string | null };
   vchDate: Date;
+  /** The lines' VCH_TIME, which Wh_Sale_Stk copies (Ac_Stock.cs:146-175). */
+  vchTime: Date;
 }
 
 const num = (v: unknown): number => (v == null || v === '' ? 0 : Number(v));
@@ -80,7 +82,7 @@ export function buildStockRows(
     KR_LBR_AMT: 0,
     KR_OTH_AMT: 0,
     EMP_CODE: txt(row.EMP_CODE, 3),
-    ENTRY_TIME: ctx.vchDate,
+    ENTRY_TIME: ctx.vchTime,
     MAIN_USER: txt(row.MAIN_USER, 15),
     DATA_TYPE: txt(cls.dataType, 1) ?? 'A',
     DESIGN_NO: row.DESIGN_NO ?? null,
@@ -153,7 +155,7 @@ export function buildStockRows(
             VCH_TYPE: txt(cls.vchType, 6),
             BOOK_NAME: cls.bookName,
             AC_CODE: issuedRows[0]?.AC_CODE ?? null,
-            ENTRY_TIME: ctx.vchDate,
+            ENTRY_TIME: ctx.vchTime,
             MAIN_USER: txt(issuedRows[0]?.MAIN_USER, 15),
             DATA_TYPE: txt(cls.dataType, 1) ?? 'A',
           },
