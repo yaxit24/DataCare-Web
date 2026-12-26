@@ -511,6 +511,46 @@ export const cellCases = ({
       },
     ),
     C(
+      'edit.worked-out-rate-rounds-on-enter',
+      'T09',
+      'mutation',
+      'U326: the rate worked out from amount and fine has three decimals and is stored so; Enter on it writes two (TR_WH_SALE.cs:16038), and the voucher stores that',
+      async (ctx) => {
+        const stored = {};
+        for (const enter of [false, true]) {
+          const { page } = await open(ctx);
+          const box = (name) => cell(page, name);
+          await pick(page, 'Party', PARTIES.local.code);
+          await box('Ac Amt Dr').fill('10000');
+          await box('Ac Fine Cr').fill('3.1');
+          await box('Ac Fine Cr').press('Enter');
+          if (enter) {
+            await box('1gm Rate').press('Enter');
+            await value(page, '1gm Rate', '3225.81');
+          }
+          await value(page, 'Ac Amt Dr', '10000');
+          await value(page, 'Ac Fine Cr', '3.100');
+          const response = await save(page);
+          assert.equal(response.status(), 201, await response.text());
+          const row = await one(
+            ctx,
+            `SELECT "FINE_RATE"::text rate,"DR_AMT"::float8 amt,"CR_FINE"::float8 fine FROM "RATE_CUT_DATA"
+              WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+            await voucherOf(response),
+          );
+          assert.deepEqual([row.amt, row.fine], [10000, 3.1]);
+          stored[enter ? 'entered' : 'left'] = row.rate;
+        }
+        assert.deepEqual(stored, { left: '3225.806', entered: '3225.810' });
+        return {
+          observation: `the rate left as worked out is stored as ${stored.left}, after Enter as ${stored.entered}`,
+          expected: { left: '3225.806', entered: '3225.810' },
+          database: stored,
+          downstream: { amount: 10000, fine: 3.1 },
+        };
+      },
+    ),
+    C(
       'layout.balance-words',
       'T17',
       'read-only',

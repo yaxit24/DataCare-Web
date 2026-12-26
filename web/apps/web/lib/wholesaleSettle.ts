@@ -46,7 +46,11 @@ export function setSettleField(
 ): VoucherState {
   const anchor = state.settle;
   const header = { ...state.header, [field]: value };
-  if (field === 'fineRate') return { ...state, header, settle: { ...anchor, rate: value } };
+  if (field === 'fineRate') {
+    // A new rate empties the figures nobody typed, and they are worked out again (:16017-16036).
+    for (const box of Object.keys(PAIR) as SettleMoneyField[]) if (!anchor[box]) header[box] = '';
+    return { ...state, header };
+  }
   if (field === 'convPct') {
     if (n(header.convRate) !== 0) header.fineRate = '';
   } else if (field === 'convRate') {
@@ -57,6 +61,22 @@ export function setSettleField(
     const changed = anchor[field] !== 0 && n(value) !== anchor[field];
     header.fineRate = changed && anchor[PAIR[field]] !== 0 ? '' : anchor.rate;
   }
+  return { ...state, header };
+}
+
+/**
+ * Enter on the rate writes it with two decimals (:16038). A rate that was not typed anew changes nothing else: the figures
+ * worked out before (`worked`, as their boxes show them) stay as they are, though the rounded rate would give others.
+ */
+export function enterRate(
+  state: VoucherState,
+  text: string,
+  worked: Partial<Record<SettleMoneyField, string>>,
+): VoucherState {
+  if (state.header.fineRate !== state.settle.rate) return setSettleField(state, 'fineRate', text);
+  const header = { ...state.header, fineRate: text };
+  for (const box of Object.keys(PAIR) as SettleMoneyField[])
+    if (!header[box].trim() && worked[box]) header[box] = worked[box]!;
   return { ...state, header };
 }
 

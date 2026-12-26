@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { commitSettleField, setSettleField, type SettleField } from '../lib/wholesaleSettle';
+import {
+  commitSettleField,
+  enterRate,
+  setSettleField,
+  type SettleField,
+} from '../lib/wholesaleSettle';
 import {
   itemRatePlaces,
   lineFromTag,
@@ -56,6 +61,19 @@ describe('WHS-228, 232, 233: the rate-cut boxes of a reopened voucher always agr
   });
   it('typing the old figure back leaves the rate as it was', () => {
     expect(cut(type(opened(), 'settleDrAmt', '1000', '100000'))).toEqual([100000, 16, 6250]);
+  });
+  it('Enter on a rate nobody retyped rounds it alone; a new rate works the other figure out again (:16017-16038)', () => {
+    // 50000 at 6200.125 is 8.064 fine, worked out; the rounded 6200.13 leaves it and the amount.
+    const blank = voucherFromSaved({ voucherNo: '00001' });
+    const cutAt = type(type(blank, 'settleDrAmt', '50000'), 'fineRate', '6200.125');
+    const [, fine] = cut(cutAt);
+    const worked = { settleCrFine: String(fine) };
+    const entered = commitSettleField(enterRate(cutAt, '6200.13', worked), 'fineRate');
+    expect(cut(entered)).toEqual([50000, fine, 6200.13]);
+    expect(entered.header.settleCrFine).toBe(String(fine));
+    // The figure is still nobody's: another rate works it out again.
+    const again = type(entered, 'fineRate', '5000');
+    expect(cut(again)).toEqual([50000, 10, 5000]);
   });
   it('a changed fine does the same (:15886-15915)', () => {
     expect(cut(type(opened(), 'settleCrFine', '20'))).toEqual([100000, 20, 5000]);
