@@ -654,6 +654,51 @@ export const dataBackup = {
         };
       },
     ),
+    C(
+      'login.refresh-answer-lost',
+      'T13',
+      'refusal',
+      'docs/handbook/web/web-conditions.md: the answer to a login refresh is lost; the page asks again and the user stays signed in',
+      async (ctx) => {
+        // Its own login slot: the refresh changes this slot's token.
+        const session = await ctx.session(as(USERS.admin.user, 'refresh-answer-lost'));
+        const { page, context } = session;
+        const attempts = [];
+        await page.route('**/api/auth/refresh', async (route) => {
+          attempts.push(route.request().headers()['x-refresh-attempt']);
+          if (attempts.length > 1) return route.continue();
+          // The server exchanges the token; neither its answer nor the new cookies reach the browser.
+          const held = await context.cookies();
+          assert.equal((await route.fetch()).status(), 200);
+          await context.clearCookies();
+          await context.addCookies(held.filter((cookie) => cookie.name !== 'access'));
+          return route.abort();
+        });
+        await context.clearCookies({ name: 'access' });
+        await page.goto('/backup');
+        await page.waitForFunction(() => sessionStorage.getItem('datacare-refresh-attempt'));
+        for (let i = 0; i < 50 && attempts.length < 1; i++) await page.waitForTimeout(100);
+        await page.waitForTimeout(500);
+        await open(page);
+        assert.equal(new URL(page.url()).pathname, '/backup');
+        assert.equal(attempts.length, 2);
+        assert.ok(attempts[0]);
+        assert.equal(attempts[1], attempts[0]);
+        const database = await ctx.rows(
+          `SELECT count(*) FILTER (WHERE revoke_reason='refresh-reuse')::int reused FROM auth_session WHERE tenant_id=$1`,
+        );
+        assert.deepEqual(database, [{ reused: 0 }]);
+        // The browser logs the cut request itself.
+        const own = session.consoleErrors.filter((text) => !/ERR_FAILED/.test(text));
+        session.consoleErrors.splice(0, session.consoleErrors.length, ...own);
+        return {
+          observation:
+            'the first refresh lost its answer; the second, under the same number, kept the login',
+          expected: { requests: 2, reused: 0 },
+          database,
+        };
+      },
+    ),
     ...restoreJourneyCases,
   ],
 };

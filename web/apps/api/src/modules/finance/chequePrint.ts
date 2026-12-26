@@ -1,4 +1,5 @@
 import { voucherDate } from '../shared/businessClock.js';
+import { AUTO_PRINT_TAG } from '../shared/documentPolicy.js';
 /** Cheque printing (desktop cheque-print): amount-in-words (Indian system) + a print-ready cheque HTML. */
 
 const ONES = [
@@ -92,5 +93,5 @@ export function renderCheque(input: ChequeInput): string {
       <div class="amtbox">₹ ${amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
       ${input.chqNo ? `<div style="position:absolute;bottom:14px;left:18px;font-family:monospace">Chq: ${esc(input.chqNo)}</div>` : ''}
     </div>
-      ${input.autoPrint ? '<script>window.addEventListener("load",function(){setTimeout(function(){window.print();},50);});</script>' : ''}</body></html>`;
+      ${input.autoPrint ? AUTO_PRINT_TAG : ''}</body></html>`;
 }

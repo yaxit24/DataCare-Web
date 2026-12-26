@@ -1,10 +1,41 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PHASE_PRODUCTION_SERVER } from 'next/constants.js';
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_SERVER } from 'next/constants.js';
 import { clearRouteCache } from './scripts/clearRouteCache.mjs';
 
 /** @type {import('next').NextConfig} */
 const API = process.env.API_ORIGIN || 'http://localhost:4000';
+/**
+ * The browser policy of every page. Everything comes from the app's own address, and no other site can show a page in a
+ * frame. Next writes its page data as inline scripts and the prerendered pages have no per-request nonce, so
+ * script-src keeps 'unsafe-inline'; connect-src and form-action still keep a script from sending anything elsewhere. The API's
+ * documents (/api) carry their own, stricter policy (apps/api/src/modules/shared/documentPolicy.ts).
+ */
+export const pagePolicy = (development) =>
+  [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline'${development ? " 'unsafe-eval'" : ''}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self'${development ? ' ws: wss:' : ''}`,
+    "media-src 'self' blob:",
+    "worker-src 'self' blob:",
+    "frame-src 'self' blob:",
+    "object-src 'self' blob:",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+const pageHeaders = (development) => [
+  { key: 'Content-Security-Policy', value: pagePolicy(development) },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'same-origin' },
+  // Read by browsers over https only; a shop on plain http is not affected.
+  { key: 'Strict-Transport-Security', value: 'max-age=15552000' },
+];
+
 const nextConfig = {
   reactStrictMode: true,
   // Parallel local test stacks (scripts/ci-local.mjs) each need a build with their own API origin, so each builds
@@ -26,5 +57,9 @@ const nextConfig = {
  */
 export default function config(phase) {
   if (phase === PHASE_PRODUCTION_SERVER) clearRouteCache();
-  return nextConfig;
+  const development = phase === PHASE_DEVELOPMENT_SERVER;
+  return {
+    ...nextConfig,
+    headers: async () => [{ source: '/((?!api/).*)', headers: pageHeaders(development) }],
+  };
 }

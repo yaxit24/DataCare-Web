@@ -173,8 +173,36 @@ const DAY = `${startYear}-06-15`;
       taxRatePct: 0,
       lines: 'not-an-array',
     });
-    expect(refused.statusCode, refused.body).toBeLessThan(500);
     expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json()).toEqual({
+      error: 'invalid-request',
+      message: 'The entry could not be read, so nothing was saved. Check the values and try again.',
+    });
+  });
+
+  it('a value the database refuses is told in plain words, without a table or column', async () => {
+    await owner.$executeRawUnsafe(
+      `ALTER TABLE "SL_DATA" ADD CONSTRAINT ck_basis_probe CHECK (tenant_id<>'${tenantId}') NOT VALID`,
+    );
+    try {
+      const refused = await post('/sales', {
+        coBook: 'SL',
+        acCode: 'CUST01',
+        vchDate: DAY,
+        taxRatePct: 3,
+        interState: false,
+        lines: [line()],
+      });
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(refused.body).not.toMatch(/ck_basis_probe|SL_DATA|violates|relation/);
+      const body = refused.json();
+      expect(body).toEqual({ error: 'invalid-data', message: body.detail, detail: body.detail });
+      expect(body.detail).toBe(
+        'A value is not allowed in its field. Correct it and save again. Nothing was saved.',
+      );
+    } finally {
+      await owner.$executeRawUnsafe(`ALTER TABLE "SL_DATA" DROP CONSTRAINT ck_basis_probe`);
+    }
   });
 
   it('a non-object body is a 400 invalid-request, not a 500', async () => {

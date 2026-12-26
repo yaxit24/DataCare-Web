@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { PrismaClient, withTenant } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
@@ -53,6 +54,11 @@ const YEAR = `${startYear}-${startYear + 1}`;
       tenantId,
       user,
     ) as Promise<Array<{ co: string | null; lc: string; menu: string; f: string }>>;
+  const cookiesOf = (response: { headers: Record<string, unknown> }) =>
+    [response.headers['set-cookie'] ?? '']
+      .flat()
+      .map((part) => String(part).split(';', 1)[0])
+      .join('; ');
   const login = async (user: string, coCode: string) => {
     const response = await app.inject({
       method: 'POST',
@@ -61,12 +67,23 @@ const YEAR = `${startYear}-${startYear + 1}`;
       payload: { coCode, lcCode: '01', coYear: YEAR, loginName: user, password: PASSWORD },
     });
     expect(response.statusCode, response.body).toBe(200);
-    const setCookie = response.headers['set-cookie'];
-    const cookie = (Array.isArray(setCookie) ? setCookie : [setCookie ?? ''])
-      .map((part) => part.split(';', 1)[0])
-      .join('; ');
-    return (method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) =>
-      app.inject({ method, url, headers: { cookie }, payload: payload as never });
+    const send =
+      (cookie: string) => (method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) =>
+        app.inject({ method, url, headers: { cookie }, payload: payload as never });
+    const first = send(cookiesOf(response));
+    /** The same sign-in in another company (Company → Open), without its password. */
+    const open = async (to: string) => {
+      const selected = await first('POST', '/context/select', {
+        coCode: to,
+        lcCode: '01',
+        coYear: YEAR,
+        expectedContextEpoch: response.json().context.contextEpoch,
+        selectionId: randomUUID(),
+      });
+      expect(selected.statusCode, selected.body).toBe(200);
+      return send(cookiesOf(selected));
+    };
+    return Object.assign(first, { open });
   };
 
   beforeAll(async () => {
@@ -82,6 +99,10 @@ const YEAR = `${startYear}-${startYear + 1}`;
       ['01', 'ram', 'USER'],
       ['02', 'ram', 'USER'],
       ['03', 'ram', 'USER'],
+      ['01', 'sita', 'USER'],
+      ['02', 'sita', 'ADMIN'],
+      ['01', 'old', 'ADMIN'],
+      ['02', 'old', 'ADMIN'],
     ])
       await exec(
         `INSERT INTO "LOGIN_MAST"(tenant_id,"CO_CODE","LOGIN_NAME","LOGIN_PWD","LOGIN_CATG","USER_UPDATE","USER_DELETE","USER_PRINT","PASSWORD_RESET_REQUIRED")
@@ -125,6 +146,39 @@ const YEAR = `${startYear}-${startYear + 1}`;
     expect(b.allowedForms).not.toContain('Masters/Taxes');
     expect(a.formActions['Masters/Products']).toEqual({ canDelete: true, canPrint: true });
     expect(b.formActions['Masters/Products']).toEqual({ canDelete: false, canPrint: false });
+  });
+
+  it('a user of the sign-in company stays a user in the company it opens', async () => {
+    const staff = await login('sita', '01');
+    const opened = await staff.open('02');
+    const me = (await opened('GET', '/me')).json();
+    expect(me).toMatchObject({ coCode: '02', isAdmin: false });
+    expect((await opened('GET', '/admin/users')).statusCode).toBe(403);
+    // Signing in to that company itself checks that company's own login.
+    const direct = await login('sita', '02');
+    expect((await direct('GET', '/me')).json()).toMatchObject({ coCode: '02', isAdmin: true });
+    expect((await direct('GET', '/admin/users')).statusCode).toBe(200);
+  });
+
+  it('an administrator of both companies is one after opening the other, while the sign-in login is active', async () => {
+    const admin = await login('old', '01');
+    const opened = await admin.open('02');
+    expect((await opened('GET', '/me')).json()).toMatchObject({ coCode: '02', isAdmin: true });
+    await exec(
+      `UPDATE "LOGIN_MAST" SET "LOGIN_ACTIVE"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LOGIN_NAME"='old'`,
+    );
+    expect((await opened('GET', '/admin/users')).statusCode).toBeGreaterThanOrEqual(401);
+  });
+
+  it('Balance Transfer runs with View on its own menu only, as the desktop opens it (MDI_FORM.cs:7034-7046)', async () => {
+    const staff = await login('ram', '01');
+    const run = () => staff('POST', '/balance-transfer/ac-balance', { toYear: '1999-2000' });
+    expect((await run()).statusCode).toBe(403);
+    await right('01', 'ram', 'Balance TrFr', 'NYYY');
+    expect((await run()).statusCode).toBe(403);
+    await exec(`DELETE FROM "USER_SET" WHERE tenant_id=$1`);
+    await right('01', 'ram', 'Balance TrFr', 'YNNN');
+    expect((await run()).statusCode).not.toBe(403);
   });
 
   it("reading and saving the rights grid touches only the session company's rows", async () => {
