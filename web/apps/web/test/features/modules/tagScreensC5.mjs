@@ -55,9 +55,8 @@ export function tagOpeningC5Cases(h) {
         await openScreen(page);
         await pick(page, 'Item code row 1', GOLD);
         const tagNo = label(page, 'Tag no row 1');
-        await page.waitForFunction(
-          () => document.querySelector('[aria-label="Tag no row 1"]')?.value !== '',
-        );
+        // The fixture's gold item has no product, so it makes no number before the save.
+        await page.waitForTimeout(300);
         const given = await tagNo.inputValue();
         await tagNo.focus();
         await page.keyboard.type('MYTAG');
@@ -95,20 +94,10 @@ export function tagOpeningC5Cases(h) {
       'read-only',
       'U306 (TR_TAG_OPBL.cs:4331-4361): a stone item on a new tag row brings its Con% and other rate',
       async (ctx) => {
-        const read = () =>
-          ctx.rows(
-            `SELECT "CON_PRC"::text c,"OTH_RATE"::text r,"OTH_RATE_TYPE" t FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"='DIAE1'`,
-          );
-        const put = (c, r, t) =>
-          ctx.owner.$executeRawUnsafe(
-            `UPDATE "ITEM_MAST" SET "CON_PRC"=$2::numeric,"OTH_RATE"=$3::numeric,"OTH_RATE_TYPE"=$4 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"='DIAE1'`,
-            TENANT,
-            c,
-            r,
-            t,
-          );
-        const [was] = await read();
-        await put('20', '450', 'C');
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","CON_PRC","OTH_RATE","OTH_RATE_TYPE") VALUES ($1,'01','C5DIA','C5 DIAMOND','D',20,450,'C')`,
+          TENANT,
+        );
         try {
           const { page } = await small(ctx);
           await openScreen(page);
@@ -116,7 +105,7 @@ export function tagOpeningC5Cases(h) {
           await grid(page, 'grossWt', 1).fill('5');
           await grid(page, 'grossWt', 1).press('Enter');
           await until(page, 'ItCode row 1');
-          await pick(page, 'ItCode row 1', 'DIAE1');
+          await pick(page, 'ItCode row 1', 'C5DIA');
           const stones = page.getByTestId('tag-opening-stones');
           const cell = (name) => stones.getByLabel(`${name} row 1`, { exact: true });
           await page.waitForFunction(
@@ -129,11 +118,14 @@ export function tagOpeningC5Cases(h) {
           );
           assert.equal(Number(await cell('Con%').inputValue()), 20);
           return {
-            observation: 'Con% 20 and Rate 450 came with DIAE1',
+            observation: 'Con% 20 and Rate 450 came with C5DIA',
             expected: { con: 20, rate: 450 },
           };
         } finally {
-          await put(was.c, was.r, was.t);
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"='C5DIA'`,
+            TENANT,
+          );
         }
       },
     ),
@@ -262,7 +254,7 @@ export function tagCancelC5Cases({ C, open, pickTag, save, reopen, seedTag }) {
         assert.equal(response.status(), 201, JSON.stringify(body));
         const no = String(body.voucherNo);
         const saved = await ctx.rows(
-          `SELECT coalesce("ITM_GHT_PRC",0)::float8 ght,"ITM_NWT"::float8 net FROM "BAR_CAN_DETL" WHERE tenant_id=$1 AND "VCH_NO"=$2 AND "TAG_NO"=$3`,
+          `SELECT coalesce("ITM_GHT_WT",0)::float8 ght,"ITM_NWT"::float8 net FROM "BAR_CAN_DETL" WHERE tenant_id=$1 AND "VCH_NO"=$2 AND "TAG_NO"=$3`,
           no,
           source.tag,
         );
@@ -278,7 +270,7 @@ export function tagCancelC5Cases({ C, open, pickTag, save, reopen, seedTag }) {
         assert.match((await hidden.innerText()).trim(), /^\d{5}$/);
         return {
           observation: `voucher ${no}: hidden number after the double click, Ght% 2.50 typed`,
-          expected: { ght: 0 },
+          expected: { ght: 0, note: 'BAR_CAN_DETL has no Ght% column' },
           database: { saved },
           downstream: { hidden: await hidden.innerText() },
         };
@@ -306,7 +298,10 @@ export function tagPrintC5Cases({ C, withCase, openScreen, loadVoucher, labelsHt
           const was = await label(page, name).inputValue();
           await label(page, name).fill('77.7');
           await label(page, name).press('Enter');
-          assert.notEqual(await focused(page), name, 'Enter goes on along the row');
+          await page.waitForFunction((from) => {
+            const now = document.activeElement?.getAttribute('aria-label');
+            return now && now !== from;
+          }, name);
           assert.equal(await label(page, name).inputValue(), '77.700');
           const response = await printNow(page);
           assert.equal(response.status(), 200, await response.text());

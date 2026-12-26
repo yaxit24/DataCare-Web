@@ -293,7 +293,7 @@ export const blank = (lbrType = ''): Line => ({
   ghtPct: '',
   itmAmt: '',
   remark: '',
-  image: '',
+  image: 'N', // :5479
   prCode: '',
   tagType: '',
   rateType: '',

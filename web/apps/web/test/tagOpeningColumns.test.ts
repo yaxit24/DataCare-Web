@@ -138,9 +138,9 @@ describe('Tag Opening main row: the company column setup (TR_TAG_OPBL.cs:5385-54
       'karigarName',
     ]);
     expect(columns.map((column) => column.cell)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
     ]);
-    expect(cellCount(columns)).toBe(18);
+    expect(cellCount(columns)).toBe(19);
   });
 
   it("shows the company's own caption for a renamed column and keeps the web's for a blank one", () => {

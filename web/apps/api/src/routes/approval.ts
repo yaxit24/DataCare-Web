@@ -149,6 +149,8 @@ const LINE_SCHEMA = {
     mrp: MONEY,
     discountPct: PERCENT,
     discountAmount: MONEY,
+    // ART-010: the Net cell of an imported row still as the import set it (TR_APR_ISU.cs:7750-7753).
+    netAsImported: { type: 'boolean' },
     netAmount: MONEY,
     itType: text(1),
     karigarNetWt: WEIGHT,

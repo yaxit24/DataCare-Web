@@ -103,9 +103,9 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | Menu | SAME | WEB-CHANGE | DIFFERENT | MISSING | ASK-WIN | NOT-PROVEN | Rows |
 |---|---|---|---|---|---|---|---|
 | [Address](address.md) | 23 | 3 | 1 | 0 | 1 | 0 | 28 |
-| [Approval Isu](approval-isu.md) | 76 | 9 | 2 | 1 | 0 | 6 | 94 |
+| [Approval Isu](approval-isu.md) | 78 | 9 | 0 | 1 | 0 | 6 | 94 |
 | [Approval Rpt](approval-rpt.md) | 27 | 1 | 0 | 0 | 0 | 0 | 28 |
-| [Approval Rtn](approval-rtn.md) | 35 | 5 | 2 | 0 | 0 | 2 | 44 |
+| [Approval Rtn](approval-rtn.md) | 37 | 5 | 0 | 0 | 0 | 2 | 44 |
 | [AutoItem](auto-item.md) | 17 | 2 | 1 | 0 | 0 | 0 | 20 |
 | [Balance TrFr](balance-trfr.md) | 30 | 13 | 2 | 0 | 0 | 0 | 45 |
 | [Bank Payment](bank-payment.md) | 118 | 15 | 0 | 0 | 0 | 8 | 141 |
@@ -128,7 +128,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Item Opening](item-opening.md) | 31 | 7 | 1 | 0 | 0 | 2 | 41 |
 | [Item](item.md) | 36 | 2 | 0 | 1 | 0 | 0 | 39 |
 | [Ledger Report](ledger-report.md) | 68 | 1 | 2 | 0 | 0 | 1 | 72 |
-| [Only Tag Entry](only-tag-entry.md) | 15 | 0 | 1 | 0 | 0 | 0 | 16 |
+| [Only Tag Entry](only-tag-entry.md) | 16 | 0 | 0 | 0 | 0 | 0 | 16 |
 | [Order Cancel](order-cancel.md) | 56 | 9 | 0 | 0 | 0 | 1 | 66 |
 | [Order Report](order-report.md) | 26 | 0 | 3 | 0 | 0 | 0 | 29 |
 | [Party Opening](party-opening.md) | 40 | 6 | 4 | 0 | 0 | 1 | 51 |
@@ -141,16 +141,16 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Sales Report](sales-report.md) | 50 | 6 | 2 | 0 | 0 | 0 | 58 |
 | [Sales Return](sales-return.md) | 221 | 25 | 1 | 0 | 1 | 33 | 281 |
 | [Sales](sales.md) | 398 | 34 | 15 | 4 | 1 | 49 | 501 |
-| [Stock Adjust](stock-adjust.md) | 40 | 3 | 3 | 0 | 0 | 0 | 46 |
+| [Stock Adjust](stock-adjust.md) | 40 | 4 | 2 | 0 | 0 | 0 | 46 |
 | [Stock Report](stock-report.md) | 78 | 3 | 2 | 0 | 0 | 1 | 84 |
-| [Tag Cancel](tag-cancel.md) | 66 | 5 | 4 | 0 | 0 | 4 | 79 |
-| [Tag Opening](tag-opening.md) | 77 | 6 | 4 | 1 | 0 | 3 | 91 |
-| [Tag Print](tag-print.md) | 31 | 7 | 4 | 0 | 1 | 0 | 43 |
+| [Tag Cancel](tag-cancel.md) | 70 | 5 | 0 | 0 | 0 | 4 | 79 |
+| [Tag Opening](tag-opening.md) | 81 | 7 | 0 | 0 | 0 | 3 | 91 |
+| [Tag Print](tag-print.md) | 34 | 7 | 1 | 0 | 1 | 0 | 43 |
 | [Tag Stock](tag-stock.md) | 42 | 3 | 3 | 0 | 0 | 1 | 49 |
 | [Tax](tax.md) | 20 | 2 | 0 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 7 | 2 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 305 | 22 | 23 | 10 | 0 | 57 | 417 |
 | [Year Create](year-create.md) | 14 | 9 | 1 | 0 | 0 | 3 | 27 |
-| **Total** | 3403 | 389 | 142 | 22 | 8 | 359 | 4323 |
+| **Total** | 3419 | 391 | 125 | 21 | 8 | 359 | 4323 |
 
 <!-- totals:end -->

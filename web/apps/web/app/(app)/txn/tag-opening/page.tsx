@@ -333,10 +333,13 @@ export default function TagOpeningPage() {
       const row = Number(cell?.getAttribute('data-grid-row'));
       if (cell && Number(cell.getAttribute('data-grid-column')) === cellOf('grossWt')) {
         // A GrWt of 0 keeps the cursor, unless the item is sold by the piece (:8781-8785).
-        const zero = n(lines[row]?.grossWt ?? '') === 0;
-        if (zero ? lines[row]?.rateType !== 'P' : enterStoneGrid(row)) {
+        if (n(lines[row]?.grossWt ?? '') === 0 && lines[row]?.rateType !== 'P') {
           event.preventDefault();
-          if (zero) (event.target as HTMLInputElement).select();
+          (event.target as HTMLInputElement).select();
+          return;
+        }
+        if (enterStoneGrid(row)) {
+          event.preventDefault();
           return;
         }
       }
