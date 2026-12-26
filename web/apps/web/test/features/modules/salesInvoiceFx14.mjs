@@ -147,7 +147,8 @@ export function salesInvoiceFx14Cases(h) {
           assert.equal(listed, 2);
           assert.equal(await value(page, 'Item line 1'), '');
           await ctx.shot(page, 'sales-tag-on-two-pieces');
-          await help.getByText('12.000').first().dblclick();
+          await page.keyboard.press('ArrowDown');
+          await page.keyboard.press('Enter');
           await becomes(page, () => value(page, 'Gross line 1'), '12');
           assert.equal(await value(page, 'Tag line 1'), tag);
           return {

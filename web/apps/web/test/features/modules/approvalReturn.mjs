@@ -658,7 +658,8 @@ export const approvalReturn = {
       async (ctx) => {
         const issue = await issueFor(ctx, 'ARG');
         const returned = await createReturn(ctx, issue);
-        for (const table of ['APR_DATA', 'APR_DETL', 'APR_IDTL', 'MAIN_STOCK'])
+        // Its number is free again, so nothing of it may stay behind.
+        for (const table of ['APR_DATA', 'APR_DETL', 'APR_IDTL', 'MAIN_STOCK', 'REMARK_DATA'])
           await ctx.owner.$executeRawUnsafe(
             `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
             ctx.tenantId,
@@ -666,7 +667,6 @@ export const approvalReturn = {
             issue.voucherNo,
           );
         await reopenApproval(returned.page, 'return', returned.voucherNo);
-        returned.page.once('dialog', (dialog) => void dialog.accept());
         const [response] = await Promise.all([
           returned.page.waitForResponse((r) =>
             isApi(r, 'DELETE', `/tour/return/${returned.voucherNo}`),
