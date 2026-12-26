@@ -63,6 +63,7 @@ const TABLE_NAMES: Record<string, string> = {
   ROJ_MEL_DATA: 'Day book',
   TAX_DATA: 'GST register',
 };
+const isGstRegister = (table: string) => TABLE_NAMES[table] === 'GST register';
 const errorText = (error: unknown, fallback: string) =>
   error instanceof ApiError ? error.body?.message || error.body?.error || fallback : fallback;
 
@@ -77,7 +78,7 @@ const money = (value: unknown) => Number(value ?? 0).toFixed(2);
 
 /** The old and new GST figures a repair writes: they move the GST returns of the month (WIN2-VERIFY-12, X1-04). */
 export function gstFigureChanges(v: VoucherCheck): string[] {
-  const register = v.tables.find((t) => t.table === 'TAX_DATA');
+  const register = v.tables.find((t) => isGstRegister(t.table));
   if (!register) return [];
   return register.changed
     .filter((c) => c.col in GST_FIGURES)
@@ -91,7 +92,7 @@ const movesGstReturns = (v: VoucherCheck) =>
   ['differs', 'missing'].includes(v.status) &&
   v.tables.some(
     (t) =>
-      t.table === 'TAX_DATA' &&
+      isGstRegister(t.table) &&
       (t.onlyStored.length > 0 ||
         t.onlyExpected.length > 0 ||
         t.changed.some((c) => c.col in GST_FIGURES)),
@@ -364,7 +365,7 @@ export function AccountCheck({
           )}
           {preview.applyAvailable && !preview.clean && (
             <>
-              {preview.diffs.some((d) => d.table === 'TAX_DATA') && (
+              {preview.diffs.some((d) => isGstRegister(d.table)) && (
                 <div className="msg err" role="note">
                   This repair changes the GST register, so GST returns of the periods of these
                   vouchers change too. {page.vouchers.some(movesGstReturns) && GST_LOOK} Check with
