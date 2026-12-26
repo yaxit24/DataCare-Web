@@ -338,6 +338,7 @@ Desktop form `TR_PURC` opened with a book whose `MAIN_BOOK` is `PURCHASE` (insta
 | PUR-288 | Print question for old gold made from a sale | `TR_PURC.cs:13283-13318` | `apps/web/app/(app)/txn/purchase/page.tsx:555-562` | NOT-PROVEN | - | The linked window belongs to the Sales screen; its print question was not traced here. |
 | PUR-289 | Print from the recent list | `TR_PURC.cs:13786-13814` | `apps/web/components/VoucherList.tsx:189-204` | WEB-CHANGE | `apps/web/test/features/modules/purchaseInvoice.mjs:1915-1952` | Web extra beside each bill in the recent list. |
 | PUR-290 | WhatsApp or e-mail of the bill | `TR_PURC.cs:13556-13598` | `apps/web/components/VoucherList.tsx:205-217` | WEB-CHANGE | - | The desktop path needs its messaging setup or the report type switch. The web opens a WhatsApp message with the bill's details. |
+| PUR-293 | Tag grid of a purchase opened from a sale or an order | `TR_PURC.cs:8890-8899` | `apps/web/components/LinkedOldPurchaseModal.tsx:1` | DIFFERENT | - | The desktop opens the whole purchase form there, so a tag can be given to an old gold line. The web window has the item lines without the tag grid. Package C10. |
 
 ## Unreachable in Lite
 
