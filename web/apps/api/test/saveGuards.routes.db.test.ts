@@ -218,6 +218,13 @@ const tagOpening = (tagNo: string, extra: Record<string, unknown> = {}) => ({
       SAVE_GUARD_MESSAGES.chequeBank,
     );
     await refused('POST', '/purchases', purchase({ cardAmt: 100 }), SAVE_GUARD_MESSAGES.cardBank);
+    // PUR-177: the cheque's account does not stand in for the card's (TR_PURC.cs:12414-12419 NextDm).
+    await refused(
+      'POST',
+      '/purchases',
+      purchase({ cardAmt: 100, bankAc: 'BANK' }),
+      SAVE_GUARD_MESSAGES.cardBank,
+    );
     await setEmployeeMandatory('Y');
     await refused('POST', '/purchases', purchase(), SAVE_GUARD_MESSAGES.employee);
     const withEmployee = await send('POST', '/purchases', purchase({ empCode: 'E01' }));

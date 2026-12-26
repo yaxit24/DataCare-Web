@@ -46,7 +46,7 @@ type SavedTag = TagItem & { vchSrno: number; tagSrno: number; itCode: string; ma
 
 /** A saved return's BAR_DETL rows, read before an edit rewrites the voucher. */
 export interface SavedReturnTags {
-  /** Its tagged rows by number; `made` when the tag is not a line of the voucher's bill, so the return made it. */
+  /** Its tagged rows by number; `made` when no bill sold another piece of the number, so the return made it. */
   tags: Map<string, SavedTag>;
   /** The ids of its loose ('N') rows. */
   loose: Set<number>;
@@ -72,7 +72,10 @@ export async function savedReturnTagsTx(
                AND d."CO_YEAR"=h."ISU_YRCD" AND d."CO_BOOK"=h."ISU_DBCD" AND d."VCH_NO"=h."ISU_NO"
              WHERE h.tenant_id=b.tenant_id AND h."CO_CODE"=b."CO_CODE" AND h."LC_CODE"=b."LC_CODE"
                AND h."CO_YEAR"=b."CO_YEAR" AND h."CO_BOOK"=b."CO_BOOK" AND h."VCH_NO"=b."VCH_NO"
-               AND d."TAG_NO"::text=b."TAG_NO"::text) AS made
+               AND d."TAG_NO"::text=b."TAG_NO"::text)
+            AND NOT EXISTS (
+              SELECT 1 FROM "SL_DETL" d WHERE d.tenant_id=b.tenant_id AND d."CO_CODE"=b."CO_CODE" AND d."LC_CODE"=b."LC_CODE"
+               AND d."TAG_NO"::text=b."TAG_NO"::text AND coalesce(d."VCH_SRNO",0)<>coalesce(b."VCH_SRNO",0)) AS made
        FROM "BAR_DETL" b
       WHERE b.tenant_id=$1 AND b."CO_CODE"=$2 AND b."LC_CODE"=$3 AND b."CO_YEAR"=$4 AND b."CO_BOOK"=$5
         AND b."VCH_NO"=$6

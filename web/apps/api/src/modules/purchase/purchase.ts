@@ -1104,10 +1104,10 @@ async function writePurchaseTx(
           upiAmt: input.upiAmt,
           kasar: input.kasar,
           cashAc,
-          bankAc: input.bankAc,
+          bankAc: input.bankAc || input.cardAc,
           kasarAc,
-          // Amounts only: the posted settlement legs are purchasePosting.ts purchaseSettlementLegs (B252,
-          // Ac_Ledr.cs:444-458).
+          // Amounts only: the posted settlement legs, each with its own account, are purchasePosting.ts
+          // purchaseSettlementLegs (B252, Ac_Ledr.cs:444-458).
         },
       );
   Object.assign(header, {
@@ -1381,7 +1381,7 @@ export async function createPurchase(
 
 /**
  * The shared save refusals of TR_PURC.cs:12802-12832 (employee, cheque bank, card bank, company type B, year).
- * The web posts card tender through `bankAc`, so a card amount is accepted with either the card or the bank account.
+ * A card amount needs the card's own account; the cheque's does not stand in (TR_PURC.cs:12414-12419 NextDm).
  */
 function purchaseGuardInput(input: PurchaseInput, isNew: boolean) {
   return {
@@ -1391,7 +1391,7 @@ function purchaseGuardInput(input: PurchaseInput, isNew: boolean) {
     chequeAmt: input.chequeAmt,
     chequeBank: input.bankAc,
     cardAmt: input.cardAmt,
-    cardBank: input.cardAc || input.bankAc,
+    cardBank: input.cardAc,
   };
 }
 

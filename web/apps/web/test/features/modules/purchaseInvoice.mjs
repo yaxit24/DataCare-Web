@@ -1530,6 +1530,43 @@ export const purchaseInvoice = {
     ),
 
     C(
+      'refusal.card-without-account',
+      'T06',
+      'refusal',
+      'PUR-177, TR_PURC.cs:12414-12419: a card amount needs the card account, whatever bank the cheque has; with it the purchase is saved and posted there',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_G);
+        const before = await counts(ctx);
+        await page
+          .locator('.field')
+          .filter({ has: page.getByText('Card Amt', { exact: true }) })
+          .locator('input')
+          .first()
+          .fill('100');
+        const refused = await save(page);
+        assert.equal(refused.status(), 400, await refused.text());
+        const text = 'Please Select Card Bank Account And Try Because Card Amt <> 0......';
+        assert.equal((await refused.json()).message, text);
+        assert.deepEqual(await counts(ctx), before);
+        await page.getByLabel('Card A/c', { exact: true }).fill(PARTIES.bank.code);
+        await page.getByLabel('Card A/c', { exact: true }).press('Escape');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const posted = (await ledger(ctx, vchNo)).filter((row) => row.ac === PARTIES.bank.code);
+        assert.deepEqual(posted, [{ ac: PARTIES.bank.code, dr: 0, cr: 100 }]);
+        return {
+          observation: `${text}; saved ${vchNo} with the card account`,
+          expected: 'refused without the account, posted to it with one',
+          database: { posted },
+        };
+      },
+    ),
+
+    C(
       'refusal.linked-sale-delete',
       'T10',
       'refusal',

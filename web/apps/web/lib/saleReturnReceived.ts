@@ -289,6 +289,10 @@ function cellsOf(source: Record<string, unknown>): Partial<ReceivedLine> {
 export function importedLine(l: Record<string, any>): ReceivedLine {
   const itType = text(l.itType);
   const taxed = num(l.lineTaxPct) > 0;
+  // WEB-CHANGE (SRT-097): KR_FINE when there is one, as the desktop's import (:16470). When it is 0, the sale's ITM_FINE,
+  // which the sale took out of stock (Ac_Stock.cs:108), with its touch and wastage, as the desktop's F1 pick of one sold
+  // line (:3929). What the desktop saves in that case awaits a live measurement (issue #480, Win(2) question 41).
+  const own = num(l.karigarFine) === 0 && num(l.fine) !== 0;
   const line: ReceivedLine = {
     ...blankReceivedLine(),
     ...cellsOf(l),
@@ -299,9 +303,9 @@ export function importedLine(l: Record<string, any>): ReceivedLine {
     tagNo: text(l.TAG_NO) || 'N',
     remark: text(l.itemName),
     pcs: String(l.pcs || 1),
-    touch: receivedFigure('touch', l.karigarTouch),
-    westPct: receivedFigure('westPct', l.karigarWestPct),
-    fineWt: receivedFigure('fineWt', l.karigarFine),
+    touch: receivedFigure('touch', own ? l.touch : l.karigarTouch),
+    westPct: receivedFigure('westPct', own ? l.westPct : l.karigarWestPct),
+    fineWt: receivedFigure('fineWt', own ? l.fine : l.karigarFine),
     labourCode: returnLabourCode(l.labourCode),
     tagLabourPct: '',
     tagLabourRate: receivedFigure('tagLabourRate', l.labourRate),

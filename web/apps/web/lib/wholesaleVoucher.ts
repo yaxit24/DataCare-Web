@@ -379,8 +379,8 @@ export interface VoucherHeader {
   convRate: string;
   convPct: string;
   /**
-   * `nWestPrc`, the header West % (U237). Transient like the desktop's: TR_WH_SALE never writes it on save and
-   * DISPLAY_DATA never refills it, so a new voucher starts blank and a reopened one shows nothing. Enter on it
+   * `nWestPrc`, the header West % (U237). TR_WH_SALE never writes it on save and neither CLEAR_DATA (:11964-12155) nor
+   * DISPLAY_DATA (:12156) touches the box, so it stays until the operator changes it (`carryWestPct`, WHS-018). Enter on it
    * seeds the issue grid's last row, every new issue row takes it and a picked tag's West % is overwritten by it
    * (`:8372-8374`, `:10686-10692`, `:17335-17355`).
    */
@@ -638,6 +638,22 @@ export const seededWestPct = (text: string): string => {
   const x = n(text);
   return x !== 0 ? money(x) : '';
 };
+
+/**
+ * WHS-018: a new, saved or opened voucher keeps the West % in the header box (no form code clears nWestPrc), and its
+ * spare issue row takes it as CommPassAdd gives it to a row (TR_WH_SALE.cs:8265, :8372-8374).
+ */
+export function carryWestPct(voucher: VoucherState, westPct: string): VoucherState {
+  const spare = voucher.issued.length - 1;
+  const seeded = seededWestPct(westPct);
+  return {
+    ...voucher,
+    header: { ...voucher.header, westPct },
+    issued: voucher.issued.map((line, index) =>
+      index === spare && seeded && !isActiveLine(line) ? { ...line, westPct: seeded } : line,
+    ),
+  };
+}
 
 /**
  * F1 on the header West % of an opened voucher, after "Are You Sure To Update All Item Westage Adjust As Per
@@ -1382,7 +1398,7 @@ export function voucherFromSaved(view: SavedVoucher): VoucherState {
     fineRate: cell(view.fineRate),
     convRate: cell(view.convRate),
     convPct: cell(view.convPct),
-    // The header West % is never saved, so a reopened voucher shows none (no nWestPrc fill in DISPLAY_DATA).
+    // Never saved: the form keeps the one in its box (carryWestPct).
     westPct: '',
     settleDrAmt: cell(view.settleDrAmt),
     settleCrAmt: cell(view.settleCrAmt),

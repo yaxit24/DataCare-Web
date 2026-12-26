@@ -426,6 +426,8 @@ export function SaleItemsGrid<T extends SaleGridLine>({
                   // U238, TR_SALE.cs:12369-12399: Enter looks the tag up in stock; one that is not opens the list of
                   // tags in stock and the cursor stays in the cell.
                   resolveTypedCode
+                  // SAL-059, :12311-12342: a number on several pieces in stock asks which one.
+                  asksWhichRow
                 />
               </td>
               <td

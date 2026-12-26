@@ -46,7 +46,14 @@ const facts = (
       row: { NET_AMT: 6450, IT_CODE: 'G', IT_TYPE: 'G', ITM_PCS: 1, ITM_GWT: 4, ITM_NWT: 4 },
     },
   ],
-  accounts: { control: 'CTRL', tax: 'GSTOUT', cash: 'CASH', slot3: 'RKASAR', slot4: 'KASAR' },
+  accounts: {
+    control: 'CTRL',
+    tax: 'GSTOUT',
+    dayBookTax: '00085',
+    cash: 'CASH',
+    slot3: 'RKASAR',
+    slot4: 'KASAR',
+  },
   ...overrides,
 });
 const legs = (f: SaleReturnPostingFacts) =>
@@ -171,7 +178,7 @@ describe('SaleReturn_RojMel (Ac_Rojmel.cs:584-613)', () => {
       // '09' KASAR_AMT on slot 3 and '10' RTN_KASAR_AMT on slot 4: the day book has the ledger's slots the other way.
       ['09', 'RKASAR', 'CUST', 9, 0, '', 'KSR - CUSTOMER'],
       ['10', 'KASAR', 'CUST', 0, 10, '', 'KSR - CUSTOMER'],
-      ['11', 'GSTOUT', 'CUST', 193.5, 0, '', 'GST - CUSTOMER'],
+      ['11', '00085', 'CUST', 193.5, 0, '', 'GST - CUSTOMER'],
     ]);
   });
 });

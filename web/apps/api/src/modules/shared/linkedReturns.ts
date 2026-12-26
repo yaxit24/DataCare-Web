@@ -37,6 +37,8 @@ interface Family {
   sign: '+' | '-';
   /** The returned lines `l` and their voucher `r`; $1 tenant, $2 company, $3 location, $4 year, $5 book, $6 number. */
   returned: string;
+  /** More of them, whose return does not name this voucher. */
+  unnamed?: string;
 }
 
 const text = (value: unknown): string => String(value ?? '').trim();
@@ -57,6 +59,17 @@ const FAMILIES = {
       WHERE ${names('r', 'ISU_NO', 'ISU_DBCD', 'ISU_YRCD')} AND EXISTS (
         SELECT 1 FROM "SL_DETL_RTN" d WHERE d.tenant_id=r.tenant_id AND d."CO_CODE"=r."CO_CODE" AND d."LC_CODE"=r."LC_CODE"
            AND d."CO_YEAR"=r."CO_YEAR" AND d."CO_BOOK"=r."CO_BOOK" AND d."VCH_NO"=r."VCH_NO" AND d."IT_CODE"=l."IT_CODE")`,
+    // SRT-170: a tag taken back without its bill is this one's when it came back under another id, not before the sale.
+    unnamed: `"SL_DATA" r JOIN "SL_DETL_RTN" l ON ${OF_VOUCHER}
+      JOIN "MAIN_STOCK" m ON m.tenant_id=l.tenant_id AND m."CO_CODE"=l."CO_CODE" AND m."LC_CODE"=l."LC_CODE"
+       AND m."TAG_NO"=l."TAG_NO" AND m."IT_CODE"=l."IT_CODE" AND m."ITM_SIGN"='-'
+       AND m."CO_YEAR"=$4 AND m."CO_BOOK"=$5 AND m."VCH_NO"=$6
+      WHERE upper(btrim(l."TAG_NO"::text)) NOT IN ('','N') AND coalesce(l."VCH_SRNO",0)<>coalesce(m."VCH_SRNO",0)
+        AND l."VCH_DATE"::date>=m."VCH_DATE"::date AND NOT (r."CO_YEAR"=$4 AND r."CO_BOOK"=$5 AND r."VCH_NO"=$6)
+        AND NOT EXISTS (
+          SELECT 1 FROM "SL_DETL" d WHERE d.tenant_id=r.tenant_id AND d."CO_CODE"=r."CO_CODE" AND d."LC_CODE"=r."LC_CODE"
+             AND d."CO_YEAR"::text=coalesce(nullif(btrim(r."ISU_YRCD"::text),''),r."CO_YEAR"::text)
+             AND d."CO_BOOK"::text=r."ISU_DBCD"::text AND d."VCH_NO"::text=r."ISU_NO"::text AND d."TAG_NO"=l."TAG_NO")`,
   },
   // PR_DATA.SL_BILL_* names the purchase on a return (TR_KR_ISU.cs:5074) and the sale on a linked old gold purchase.
   purchase: {
@@ -93,12 +106,14 @@ async function returnedLinesTx(
   family: Family,
   voucher: VoucherRef,
 ): Promise<ReturnedLine[]> {
+  const lines = (from: string) => `SELECT l."IT_CODE" AS it_code, l."TAG_NO" AS tag_no,
+                    coalesce(l."ITM_NWT",0)::float8 AS net_wt, r."CO_BOOK" AS book, r."VCH_NO" AS no,
+                    to_char(r."VCH_DATE",'DD/MM/YYYY') AS day
+               FROM ${from} AND r.tenant_id=$1 AND r."CO_CODE"=$2 AND r."LC_CODE"=$3`;
   const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `SELECT x.*, coalesce((SELECT b."BOOK_NAME" FROM "BOOK_DATA" b WHERE b.tenant_id=$1 AND b."CO_CODE"=$2
               AND b."LC_CODE"=$3 AND b."CO_BOOK"=x.book LIMIT 1),'return') AS book_name
-       FROM (SELECT l."IT_CODE" AS it_code, l."TAG_NO" AS tag_no, coalesce(l."ITM_NWT",0)::float8 AS net_wt,
-                    r."CO_BOOK" AS book, r."VCH_NO" AS no, to_char(r."VCH_DATE",'DD/MM/YYYY') AS day
-               FROM ${family.returned} AND r.tenant_id=$1 AND r."CO_CODE"=$2 AND r."LC_CODE"=$3) x
+       FROM (${[family.returned, ...(family.unnamed ? [family.unnamed] : [])].map(lines).join(' UNION ALL ')}) x
       ORDER BY x.day, x.book, x.no`,
     ...keyParams(voucher),
   );

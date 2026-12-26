@@ -105,7 +105,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Address](address.md) | 23 | 3 | 1 | 0 | 1 | 0 | 28 |
 | [Approval Isu](approval-isu.md) | 76 | 9 | 2 | 1 | 0 | 6 | 94 |
 | [Approval Rpt](approval-rpt.md) | 27 | 1 | 0 | 0 | 0 | 0 | 28 |
-| [Approval Rtn](approval-rtn.md) | 35 | 4 | 3 | 0 | 0 | 2 | 44 |
+| [Approval Rtn](approval-rtn.md) | 35 | 5 | 2 | 0 | 0 | 2 | 44 |
 | [AutoItem](auto-item.md) | 17 | 2 | 1 | 0 | 0 | 0 | 20 |
 | [Balance TrFr](balance-trfr.md) | 30 | 13 | 2 | 0 | 0 | 0 | 45 |
 | [Bank Payment](bank-payment.md) | 108 | 15 | 10 | 0 | 0 | 8 | 141 |
@@ -136,11 +136,11 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
 | [Purchase Rtn](purchase-return.md) | 196 | 13 | 2 | 0 | 0 | 48 | 259 |
 | [Purchase Rpt](purchase-rpt.md) | 26 | 2 | 2 | 0 | 0 | 0 | 30 |
-| [Purchase](purchase.md) | 182 | 25 | 8 | 12 | 0 | 65 | 292 |
-| [Sales Order](sales-order.md) | 208 | 7 | 20 | 3 | 0 | 36 | 274 |
+| [Purchase](purchase.md) | 183 | 25 | 7 | 12 | 0 | 65 | 292 |
+| [Sales Order](sales-order.md) | 210 | 7 | 18 | 3 | 0 | 36 | 274 |
 | [Sales Report](sales-report.md) | 50 | 6 | 2 | 0 | 0 | 0 | 58 |
-| [Sales Return](sales-return.md) | 207 | 20 | 15 | 5 | 1 | 33 | 281 |
-| [Sales](sales.md) | 397 | 34 | 16 | 4 | 1 | 49 | 501 |
+| [Sales Return](sales-return.md) | 209 | 24 | 9 | 5 | 1 | 33 | 281 |
+| [Sales](sales.md) | 398 | 34 | 15 | 4 | 1 | 49 | 501 |
 | [Stock Adjust](stock-adjust.md) | 40 | 3 | 3 | 0 | 0 | 0 | 46 |
 | [Stock Report](stock-report.md) | 78 | 3 | 2 | 0 | 0 | 1 | 84 |
 | [Tag Cancel](tag-cancel.md) | 66 | 5 | 4 | 0 | 0 | 4 | 79 |
@@ -149,8 +149,8 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tag Stock](tag-stock.md) | 42 | 3 | 3 | 0 | 0 | 1 | 49 |
 | [Tax](tax.md) | 20 | 2 | 0 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 7 | 2 | 0 | 0 | 0 | 27 |
-| [Wh Sales](wh-sales.md) | 304 | 22 | 24 | 10 | 0 | 57 | 417 |
+| [Wh Sales](wh-sales.md) | 305 | 22 | 23 | 10 | 0 | 57 | 417 |
 | [Year Create](year-create.md) | 14 | 9 | 1 | 0 | 0 | 3 | 27 |
-| **Total** | 3323 | 383 | 210 | 39 | 8 | 359 | 4322 |
+| **Total** | 3330 | 388 | 198 | 39 | 8 | 359 | 4322 |
 
 <!-- totals:end -->

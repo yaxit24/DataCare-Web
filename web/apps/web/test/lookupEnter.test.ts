@@ -6,6 +6,7 @@ import {
   lookupF1Opens,
   resolvesTypedCode,
   rowForEnter,
+  severalCodeRows,
 } from '../lib/lookupEnter';
 
 /** G185: Enter in a lookup never picks from a list fetched for different text (TR_PURC.cs:14619-14628). */
@@ -181,6 +182,20 @@ describe('rowForEnter', () => {
     expect(
       rowForEnter({ rows: [], highlighted: 0, explicit: false, typed: 'RNG' }),
     ).toBeUndefined();
+  });
+});
+
+/** SAL-059: one tag number on two pieces in stock (TR_SALE.cs:12311-12342 lists only the pieces of the typed number). */
+describe('severalCodeRows', () => {
+  const rows = [
+    { code: 'ORG00001', VCH_SRNO: 7 },
+    { code: 'ORG00001', VCH_SRNO: 9 },
+    { code: 'ORG000012', VCH_SRNO: 11 },
+  ];
+  it('answers the pieces of the typed number, and nothing for a number of one piece', () => {
+    expect(severalCodeRows(rows, ' org00001').map((row) => row.VCH_SRNO)).toEqual([7, 9]);
+    expect(severalCodeRows(rows, 'ORG000012')).toEqual([]);
+    expect(severalCodeRows(rows, '')).toEqual([]);
   });
 });
 

@@ -132,7 +132,7 @@ export function purchaseReturnRefreshSuite(tenant: string) {
       ['ordinary', {}, undefined],
       ['cash refund', { cashAmt: 500 }, undefined],
       ['cheque refund', { chequeAmt: 700, bankAc: 'BANKAC' }, undefined],
-      ['card refund', { cardAmt: 300, bankAc: 'BANKAC' }, undefined],
+      ['card refund', { cardAmt: 300, cardAc: 'BANKAC' }, undefined],
       ['kasar', { cashAmt: 11000, kasar: 1 }, undefined],
       [
         'two groups and labour',

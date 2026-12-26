@@ -47,6 +47,8 @@ export interface IssuedLine {
   labourRate: string;
   /** LbrAmt typed by the operator; blank = rate x the LType basis. */
   labourAmount: string;
+  /** The labour keeps its paise: a typed NetAmt gave it, or the row is stored so (SRT-130). */
+  exactLabour?: boolean;
   otherAmount: string;
   mrp: string;
   /** Hidden tag columns a picked tag carries (counter, karigar, product, types, cost). */
@@ -106,10 +108,15 @@ export function editIssuedLine(
     next.netWt = w3(gross - other);
   }
   if (['grossWt', 'otherWt', 'netWt', 'ghtWt', 'pcs', 'rate'].includes(key)) next.metalAmount = '';
-  if (['grossWt', 'otherWt', 'netWt', 'ghtWt', 'pcs', 'labourCode', 'labourRate'].includes(key))
+  if (['grossWt', 'otherWt', 'netWt', 'ghtWt', 'pcs', 'labourCode', 'labourRate'].includes(key)) {
     next.labourAmount = '';
+    next.exactLabour = false;
+  }
   // A typed LbrAmt gives its rate back (:7104-7144), so the rate is derived again.
-  if (key === 'labourAmount') next.labourRate = '';
+  if (key === 'labourAmount') {
+    next.labourRate = '';
+    next.exactLabour = false;
+  }
   if (key === 'metalAmount') next.rate = issuedRateFor(next, amountType) ?? next.rate;
   if (key === 'mrp' && num(value) !== 0) {
     next.rate = '';
@@ -119,6 +126,27 @@ export function editIssuedLine(
     next.otherAmount = '';
   }
   return next;
+}
+
+/**
+ * SRT-130: a typed NetAmt is the price asked for, and the labour takes the difference: LbrAmt = NetAmt - OthAmt - ItAmt,
+ * then its LbrRate when the row had one (CommPassTotal, column 24, TR_SALE_RTN.cs:6982-7090). A row with an MRP keeps the
+ * MRP as its net, and a difference below 0 is no labour. Two points differ, so that the row reopens as it was saved: a
+ * row left without labour has no rate either, and a K rate is per kg. The desktop keeps the typed LbrAmt too, but works
+ * LBR_RATE with / 1000 (:7051; :5024 the same) where :4936 and TR_SALE.cs:11043 have x 1000, so it stores 0, or a tiny
+ * figure when labour rates keep decimals; a later pass over the row then works LbrAmt from that figure (:6862).
+ */
+export function typeIssuedNet(line: IssuedLine, shown: IssuedPreview, typed: string): IssuedLine {
+  const net = round(num(typed), 2);
+  if (num(line.mrp) !== 0 || typed.trim() === '' || net === shown.net) return line;
+  const labour = round(net - num(line.otherAmount) - shown.metal, 2);
+  if (labour <= 0) return { ...line, labourAmount: '0', labourRate: '0', exactLabour: false };
+  return {
+    ...line,
+    labourAmount: String(labour),
+    labourRate: shown.labourRate === 0 ? '0' : '',
+    exactLabour: true,
+  };
 }
 
 /**
@@ -263,7 +291,9 @@ export function issuedLinePreview(
   const returnPolicy = salesReturnRoundingPolicy(policy);
   const typedLabour = line.labourAmount.trim() !== '';
   const labour = typedLabour
-    ? returnPolicy.roundLabourAmount(num(line.labourAmount))
+    ? line.exactLabour
+      ? round(num(line.labourAmount), 2)
+      : returnPolicy.roundLabourAmount(num(line.labourAmount))
     : saleReturnLabourAmount(line.labourCode, weights, num(line.labourRate), labourWithGhat);
   // A reopened row holds both its stored rate and amount; a typed amount alone gives the rate back.
   const labourRate =
@@ -361,6 +391,7 @@ export function issuedLineFromSaved(saved: Record<string, unknown>): IssuedLine 
     // An amount stored without a rate (SRT-131) reopens at rate 0, so an unchanged save keeps LBR_RATE 0.
     labourRate: cell(saved.labourRate) || (cell(saved.labourFixed) ? '0' : ''),
     labourAmount: cell(saved.labourFixed),
+    exactLabour: true,
     otherAmount: cell(saved.otherAmount),
     mrp: cell(saved.mrp),
     extra: {},

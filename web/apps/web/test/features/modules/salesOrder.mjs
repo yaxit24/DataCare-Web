@@ -195,15 +195,26 @@ async function trySave(page, label = 'Save') {
   });
   return { response: null, blocked };
 }
+/** The rate cell is read-only (SOR-140, TR_SALE_ORD.cs:10762-10770): the operator picks the tax with that rate. */
+async function pickTax(page, pct) {
+  const list = page.locator('#sales-order-tax-code');
+  const rate = page.locator('#sales-order-tax');
+  await list.locator('option').nth(1).waitFor({ state: 'attached' });
+  for (const option of await list.locator('option').all()) {
+    await list.selectOption(await option.getAttribute('value'));
+    if (Number(await rate.inputValue()) === Number(pct)) return;
+  }
+  throw new Error(`no ${pct}% tax in the list`);
+}
 async function enterOrder(
   page,
   { customer = PARTIES.local.code, lines = [LINE_W], advance, date, tax = '3' } = {},
 ) {
   await openOrder(page);
   if (date) await page.getByLabel('Order date', { exact: true }).fill(date);
-  // The provisioned SOR book is not a 'T' book, so an order opens tax-free (B210); these cases type 3%, as the
+  // The provisioned SOR book is not a 'T' book, so an order opens tax-free (B210); these cases pick 3%, as the
   // operator may (TR_SALE_ORD.cs:11054-11059 offers the tax list).
-  if (tax != null) await page.locator('#sales-order-tax').fill(tax);
+  if (tax != null) await pickTax(page, tax);
   if (customer) await pickCustomer(page, customer);
   else {
     // A new order opens on the counter party (CLEAR_DATA, TR_SALE_ORD.cs:8447); '' is the operator emptying the box.
@@ -3004,7 +3015,10 @@ export const salesOrder = {
         await enterOrder(page, { tax: null });
         // Options are keyed code|SR_NO: the list carries the head and its parts (TR_SALE_ORD.cs:11013).
         await page.locator('#sales-order-tax-code').selectOption(`${head.code}|0`);
-        const pct = await page.locator('#sales-order-tax').inputValue();
+        const rate = page.locator('#sales-order-tax');
+        const pct = await rate.inputValue();
+        // SOR-140: the rate comes from the head and cannot be typed over (:10762-10770).
+        assert.equal(await rate.isEditable(), false);
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
@@ -3027,7 +3041,7 @@ export const salesOrder = {
       'wp-t3b2.linked-old-gold',
       'T06',
       'mutation',
-      "G06, TR_SALE_ORD.cs:11158-11240, :10010-10030, :9136-9144, :9708-9716: on a T order book (the template's 320 Order Booking, switched on) the Old Gold row opens the URD purchase 043 on the order's party; Done brings its amount into Tot Adv; the save writes both (OLD_GL_AMT / OLD_GL, ADV_AMT, PR_DATA linked by SL_BILL_* = the order); deleting the order deletes the purchase",
+      "G06, TR_SALE_ORD.cs:11158-11240, :10010-10030, :9136-9144, :9708-9716: on a T order book (the template's 320 Order Booking, switched on) the Old Gold row opens the URD purchase 043 on the order's party; Done brings its amount into Tot Adv; the save writes both (OLD_GL_AMT / OLD_GL, ADV_AMT, PR_DATA linked by SL_BILL_* = the order); deleting the order deletes the purchase. SOR-152, :11145-11150: with PURC_WITH_HMTAX Y the purchase is TR_PURC_HM, whose Hm Amt and Hm Tax are in the amount",
       async (ctx) => {
         const exec = (sql, ...params) => ctx.owner.$executeRawUnsafe(sql, ctx.tenantId, ...params);
         const copyBook = async (from, to, set) => {
@@ -3068,6 +3082,9 @@ export const salesOrder = {
         await exec(
           `UPDATE "BOOK_DATA" SET "CUR_USE"='Y' WHERE tenant_id=$1 AND "CO_BOOK" IN ('320','043')`,
         );
+        const hallmark = (value) =>
+          exec(`UPDATE "CO_SET_NEW" SET "PURC_WITH_HMTAX"='${value}' WHERE tenant_id=$1`);
+        await hallmark('Y');
         try {
           const { page } = await ctx.session();
           await page.setViewportSize({ width: 1366, height: 768 });
@@ -3104,9 +3121,15 @@ export const salesOrder = {
             [9, '5000'],
           ])
             await cell(column).fill(value);
+          // Hm Amt 100 and Hm Tax 3% of it = 3 (TR_PURC_HM.cs:9985-10023).
+          await dialog.getByLabel('Hm Amt', { exact: true }).fill('100');
+          const hmTax = dialog.getByLabel('Hm Tax code', { exact: true });
+          const gst = hmTax.locator('option', { hasText: '(3%)' }).first();
+          await hmTax.selectOption(await gst.getAttribute('value'));
+          await ctx.shot(page, 'order-old-gold-hallmark-1366');
           await dialog.getByRole('button', { name: 'Done', exact: true }).click();
           await dialog.waitFor({ state: 'detached' });
-          // PR_AMT_TYPE F: fine 2 x 90% = 1.8 x 5,000 = 9,000.00, which joins Tot Adv Amt (:11368).
+          // PR_AMT_TYPE F: fine 2 x 90% = 1.8 x 5,000 = 9,000.00 and 103 hallmark, which joins Tot Adv Amt (:11368).
           const totAdv = (
             await page.getByLabel('Tot Adv Amt', { exact: true }).textContent()
           ).trim();
@@ -3124,9 +3147,9 @@ export const salesOrder = {
               WHERE tenant_id=$1 AND "SL_BILL_DBCD"='320' AND "SL_BILL_NO"=$2`,
             vchNo,
           );
-          assert.equal(totAdv, '9,000.00');
-          assert.deepEqual(h, { amt: 9000, wt: 2, adv: 9000 });
-          assert.deepEqual(linked, [{ book: '043', ac: PARTIES.local.code, os: 9000 }]);
+          assert.equal(totAdv, '9,103.00');
+          assert.deepEqual(h, { amt: 9103, wt: 2, adv: 9103 });
+          assert.deepEqual(linked, [{ book: '043', ac: PARTIES.local.code, os: 9103 }]);
           // Reopen shows the stored purchase on the row; Delete removes the order and its purchase (:9708-9716).
           await loadOrder(page, vchNo);
           const reopened = (await page.getByTestId('sales-old-gold-amount').innerText()).trim();
@@ -3136,15 +3159,16 @@ export const salesOrder = {
             `SELECT count(*)::int n FROM "PR_DATA" WHERE tenant_id=$1 AND "SL_BILL_DBCD"='320' AND "SL_BILL_NO"=$2`,
             vchNo,
           );
-          assert.equal(reopened, '9,000.00');
+          assert.equal(reopened, '9,103.00');
           assert.equal(left[0].n, 0);
           return {
             observation: `order 320/${vchNo}: OLD_GL_AMT ${h.amt}, OLD_GL ${h.wt}, ADV_AMT ${h.adv}; purchase ${linked[0].book} on ${linked[0].ac} ${linked[0].os}; reopened ${reopened}; deleted with its purchase`,
-            expected: { oldGoldAmount: 9000, oldGoldWt: 2, advance: 9000, purchaseBook: '043' },
+            expected: { oldGoldAmount: 9103, oldGoldWt: 2, advance: 9103, purchaseBook: '043' },
             database: { header: h, purchases: linked },
             downstream: { purchaseLeftAfterDelete: left[0].n },
           };
         } finally {
+          await hallmark('N');
           await exec(
             `UPDATE "BOOK_DATA" SET "CUR_USE"='N' WHERE tenant_id=$1 AND "CO_BOOK" IN ('320','043')`,
           );

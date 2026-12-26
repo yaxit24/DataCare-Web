@@ -1189,27 +1189,110 @@ type Cookie = string;
       async () => exec(`DELETE FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO"=$2`, tenantId, TAG),
     ],
     ['ambiguous', async () => seedTag(TAG, TAG_SRNO)],
-  ])('fails closed when a return has a %s BAR instance', async (_case, corruptBar) => {
-    // TR_APR_ISU.cs:6664-6669 reopens exactly the TAG_NO + VCH_SRNO instance. Updating zero or
-    // multiple BAR_DETL rows would silently leave an invalid reversal, so runtime must refuse it.
-    const issue = await createIssue();
-    const returned = await admin('POST', '/tour/return', returnBody(issue.voucherNo));
-    expect(returned.statusCode, returned.body).toBe(201);
-    await corruptBar();
-    const before = await snapshotTenant(owner, tenantId, BUSINESS_TABLES);
+  ])(
+    'ART-042: a return with a %s BAR instance is deleted and its piece comes back again',
+    async (_case, corruptBar) => {
+      // TR_APR_ISU.cs:6664-6670: the updates touch whatever rows there are and the voucher goes (:6101-6103).
+      const issue = await createIssue();
+      const returned = await admin('POST', '/tour/return', returnBody(issue.voucherNo));
+      expect(returned.statusCode, returned.body).toBe(201);
+      await corruptBar();
+      const balance = await stockBalance(TAG);
 
-    const removed = await admin(
-      'DELETE',
-      `/tour/return/${returned.json().voucherNo}?coBook=TRR&expectedVersion=${returned.json().version}`,
-    );
+      const removed = await admin(
+        'DELETE',
+        `/tour/return/${returned.json().voucherNo}?coBook=TRR&expectedVersion=${returned.json().version}`,
+      );
 
-    expect(removed.statusCode, removed.body).toBe(400);
-    expect(removed.json().message).toBe(
-      'Approval Return source or tag link is missing, ambiguous, or inconsistent; repair this legacy voucher before edit or delete.',
-    );
-    expect(diffTenant(before, await snapshotTenant(owner, tenantId, BUSINESS_TABLES))).toEqual({
-      added: {},
-      removed: {},
+      expect(removed.statusCode, removed.body).toBe(200);
+      // The piece is on approval again, on an open issue line, so it can be returned.
+      expect(await stockBalance(TAG)).toBe(balance - 1);
+      const again = await admin('POST', '/tour/return', returnBody(issue.voucherNo));
+      expect(again.statusCode, again.body).toBe(201);
+      expect(await stockBalance(TAG)).toBe(balance);
+    },
+  );
+
+  describe('ART-042: a return whose issue line is gone (TR_APR_ISU.cs:6101-6103, :6412-6417, :6664-6670)', () => {
+    const returnedThen = async (change: (issueNo: string) => Promise<unknown>) => {
+      const issue = await createIssue();
+      const returned = await admin('POST', '/tour/return', returnBody(issue.voucherNo));
+      expect(returned.statusCode, returned.body).toBe(201);
+      await change(issue.voucherNo);
+      const no = returned.json().voucherNo as string;
+      const view = (await admin('GET', `/tour/return/${no}?coBook=${RETURN_BOOK}`)).json();
+      return { no, view };
+    };
+    const issueGone = (issueNo: string) =>
+      Promise.all(
+        ['APR_DATA', 'APR_DETL', 'APR_IDTL', 'MAIN_STOCK'].map((table) =>
+          exec(
+            `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+            tenantId,
+            ISSUE_BOOK,
+            issueNo,
+          ),
+        ),
+      );
+    const stored = (no: string) =>
+      query(
+        `SELECT "TAG_NO" tag,"ISU_NO" isu,"ISU_YRCD" yr,"ISU_DBCD" book,"ISU_SRNO"::int sr,"ITM_NWT"::float nwt
+           FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+        tenantId,
+        RETURN_BOOK,
+        no,
+      );
+
+    it('is changed, keeping its rows and their link, and deleted', async () => {
+      const { no, view } = await returnedThen(issueGone);
+      const before = await stored(no);
+      const saved = await admin('PUT', `/tour/return/${no}`, {
+        coBook: RETURN_BOOK,
+        expectedVersion: view.version,
+        origBook: view.origBook,
+        origYear: view.origYear,
+        origVchNo: view.origVchNo,
+        vchDate: view.vchDate,
+        partyAc: view.partyAc,
+        empCode: view.empCode,
+        vchDesc: 'ANOTHER TEXT',
+        lines: view.lines,
+      });
+      expect(saved.statusCode, saved.body).toBe(200);
+      expect(await stored(no)).toEqual(before);
+      expect(await stockBalance(TAG)).toBe(2);
+
+      const removed = await admin(
+        'DELETE',
+        `/tour/return/${no}?coBook=TRR&expectedVersion=${saved.json().version}`,
+      );
+      expect(removed.statusCode, removed.body).toBe(200);
+      expect(await stored(no)).toEqual([]);
+      // The piece is in stock by its opening row, once.
+      expect(await stockBalance(TAG)).toBe(1);
+    });
+
+    it('stays when the piece would then be neither in stock nor on an open issue line', async () => {
+      // The closed issue line has another number now, so the delete cannot open it.
+      const { no, view } = await returnedThen((issueNo) =>
+        exec(
+          `UPDATE "APR_DETL" SET "OLD_SRNO"=9 WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+          tenantId,
+          ISSUE_BOOK,
+          issueNo,
+        ),
+      );
+      const before = await snapshotTenant(owner, tenantId, BUSINESS_TABLES);
+      const removed = await admin(
+        'DELETE',
+        `/tour/return/${no}?coBook=TRR&expectedVersion=${view.version}`,
+      );
+      expect(removed.statusCode, removed.body).toBe(400);
+      expect(removed.json().message).toContain('source or tag link is missing');
+      expect(diffTenant(before, await snapshotTenant(owner, tenantId, BUSINESS_TABLES))).toEqual({
+        added: {},
+        removed: {},
+      });
     });
   });
 
@@ -1239,9 +1322,8 @@ type Cookie = string;
     });
   });
 
-  it('refuses an unchanged return PUT after its exact BAR item link becomes invalid', async () => {
-    // DISPLAY_DATA can reopen a legacy row, but TR_APR_ISU.cs:5044-5061 still resolves the exact BAR
-    // instance. Validation must run before the web's unchanged-save fast path.
+  it('ART-042: an unchanged return PUT is taken after its BAR item link becomes invalid', async () => {
+    // The desktop saves such a return again (TR_APR_ISU.cs:6101-6103, :6412-6417); nothing changed, nothing is written.
     const issue = await createIssue();
     const returned = await admin('POST', '/tour/return', returnBody(issue.voucherNo));
     expect(returned.statusCode, returned.body).toBe(201);
@@ -1274,10 +1356,7 @@ type Cookie = string;
       lines: view.lines,
     });
 
-    expect(response.statusCode, response.body).toBe(400);
-    expect(response.json().message).toBe(
-      'Approval Return source or tag link is missing, ambiguous, or inconsistent; repair this legacy voucher before edit or delete.',
-    );
+    expect(response.statusCode, response.body).toBe(200);
     expect(diffTenant(before, await snapshotTenant(owner, tenantId, BUSINESS_TABLES))).toEqual({
       added: {},
       removed: {},

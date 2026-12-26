@@ -21,6 +21,7 @@ import {
   isActiveLine,
   money,
   previewVoucher,
+  carryWestPct,
   seededWestPct,
   adjustAllWestage,
   voucherFromSaved,
@@ -472,7 +473,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     command.renew();
     setFreshKey((key) => key + 1);
     const blank = blankVoucher();
-    setVoucher({ ...blank, header: { ...blank.header, itType: companyItemType.current } });
+    const fresh = { ...blank, header: { ...blank.header, itType: companyItemType.current } };
+    setVoucher((v) => carryWestPct(fresh, v.header.westPct));
     party.setOldCode('');
     setDetailLine(null);
     closePrint(); // U281: Cancel closes the saved voucher's print over the form
@@ -490,7 +492,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     );
     const stored = voucherFromSaved(view);
     party.setOldCode(stored.header.acCode); // TR_WH_SALE.cs:12200
-    setVoucher(stored);
+    setVoucher((v) => carryWestPct(stored, v.header.westPct));
     setVoucherNo(view.voucherNo);
     setLoadedVoucherNo(view.voucherNo);
     setDetailLine(null);

@@ -108,7 +108,7 @@ describe('Sales Return received row (CommPassTotal_Pr)', () => {
     });
   });
 
-  it('a typed amount beside a rate stays until the weight, pieces or LType change', () => {
+  it('SRT-106: the labour amount stays until LRate changes, whatever the weight or LType (TR_SALE_RTN.cs:4891-4918)', () => {
     const typed = type(row(), [
       ['grossWt', 10],
       ['labourRate', 100],
@@ -116,8 +116,10 @@ describe('Sales Return received row (CommPassTotal_Pr)', () => {
       ['otherAmount', 5],
     ]);
     expect(typed).toMatchObject({ labourAmount: 900, totalAmount: 905 });
-    expect(type(typed, [['grossWt', 8]]).labourAmount).toBe(800);
-    expect(type(typed, [['labourCode', 'P']]).labourAmount).toBe(100);
+    const lighter = type(typed, [['grossWt', 8]]);
+    expect(lighter).toMatchObject({ netWt: 8, labourRate: 100, labourAmount: 900 });
+    expect(type(typed, [['labourCode', 'P']]).labourAmount).toBe(900);
+    expect(type(lighter, [['labourRate', 110]]).labourAmount).toBe(880);
   });
 
   it('LBR_RATE_GEN Y works the rate out from a typed amount (:4918-4943)', () => {

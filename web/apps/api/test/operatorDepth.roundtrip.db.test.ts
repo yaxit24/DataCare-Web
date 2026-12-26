@@ -343,6 +343,7 @@ databaseDescribe('operator depth — lossless round trips', () => {
       cardAmt: 22,
       chequeAmt: 33,
       bankAc: 'BANKAC',
+      cardAc: 'CARDAC',
     };
     const lines = [
       {

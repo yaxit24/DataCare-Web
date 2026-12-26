@@ -968,6 +968,34 @@ export const purchaseReturn = {
     ),
 
     C(
+      'refusal.card-without-account',
+      'T06',
+      'refusal',
+      'PRT-146: a card amount without the card account is refused; TR_KR_ISU would post it to no account (Ac_Ledr.cs:540-543)',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const before = await counts(ctx);
+        await openReturn(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_W);
+        await page
+          .locator('.field')
+          .filter({ has: page.getByText('Card Amt', { exact: true }) })
+          .locator('input')
+          .first()
+          .fill('100');
+        const response = await save(page);
+        assert.equal(response.status(), 400, await response.text());
+        assert.equal((await response.json()).message, 'the card amount needs its account');
+        assert.deepEqual(await counts(ctx), before);
+        return {
+          observation: `answered ${response.status()}`,
+          expected: 'refused, no write',
+          database: { before },
+        };
+      },
+    ),
+    C(
       'refusal.no-lines',
       'T06',
       'refusal',
