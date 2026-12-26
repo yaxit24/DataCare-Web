@@ -1456,6 +1456,28 @@ export const sharedLookup = {
         }
       },
     ),
+    C(
+      'help.counter-columns',
+      'T04',
+      'read-only',
+      'TR_SALE_RTN.cs:4186-4190: the Counter cell of a voucher opens Counter and Code over the counters of the location',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const [{ n }] = await ctx.rows(
+          `SELECT count(*)::int n FROM "TABLE_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LC_CODE"='01'`,
+        );
+        await page.goto('/txn/sale-return');
+        await page.getByLabel('Counter row 1', { exact: true }).press('F1');
+        await page.locator('[data-testid="lookup-help"]').waitFor();
+        const heads = await page.getByRole('dialog').locator('thead th').allInnerTexts();
+        assert.deepEqual(
+          heads.map((text) => text.trim()),
+          ['Counter', 'Code'],
+        );
+        assert.equal(await helpRows(page).count(), n);
+        return { observation: `${heads.join(', ')}: ${n} rows`, expected: ['Counter', 'Code'] };
+      },
+    ),
     newAccountCase(C),
   ],
 };

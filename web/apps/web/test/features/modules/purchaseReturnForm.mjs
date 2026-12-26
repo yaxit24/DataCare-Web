@@ -463,7 +463,7 @@ export const purchaseReturnFormCases = (C, setup) => {
         const { openReturn, pickSupplier, fillLine, cell, save, LINE_W } = S();
         await openReturn(page);
         assert.match(
-          await page.getByTestId('purchase-return-weekday').innerText(),
+          await page.getByTestId('purchase-return-day').innerText(),
           /^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/,
         );
         const name = page.locator('#purchase-return-supplier-name');

@@ -38,6 +38,8 @@ const PARTY: Spec = {
  * to 140, and PanNoL 110 after the six hidden columns. The server leaves out account group 15 outside the Standard edition.
  */
 export const SALE_PARTY_PATH = '/lookup/accounts?form=sale';
+/** SOR-090: the Sales Order's UPI account help, the party help over the bank and card groups (TR_SALE_ORD.cs:3828-3877). */
+export const ORDER_UPI_PATH = '/lookup/accounts?form=order-upi';
 /** Approval Isu and Rtn: the party help without account group 15 (TR_APR_ISU.cs:7376-7387). */
 export const APPROVAL_PARTY_PATH = '/lookup/accounts?form=approval';
 /**
@@ -126,6 +128,14 @@ const BY_ENTITY: Record<string, Spec> = {
     columns: [
       ['name', 'PrNameL', 300],
       ['code', 'PrCodeL', 100],
+    ],
+  },
+  // The Counter cells of the vouchers (TR_SALE_RTN.cs:4186-4190, and the same in every other form).
+  counters: {
+    title: 'Counter',
+    columns: [
+      ['name', 'CounterL', 400],
+      ['code', 'CodeL', 100],
     ],
   },
   // TR_CASH.cs:3612-3616.
@@ -345,6 +355,7 @@ const TAGS_BY_ITEM: Spec = {
 
 const BY_PATH: Record<string, Spec> = {
   [TAG_BY_ITEM_PATH]: TAGS_BY_ITEM,
+  [ORDER_UPI_PATH]: PARTY,
   [BANK_HELP_PATH]: SETTLEMENT_ACCOUNT,
   [CARD_HELP_PATH]: SETTLEMENT_ACCOUNT,
   // TR_PURC.cs:10018-10034: F1 in OrdNo of a tag row (the columns without a width are hidden).

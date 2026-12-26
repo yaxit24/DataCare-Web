@@ -86,6 +86,14 @@ const GIVEN_COLUMNS: ReadonlyArray<{ key: GivenKey | 'net'; caption: string; rig
   { key: 'net', caption: 'NetAmt', right: true },
 ];
 
+/** TEXT_ENTRY's MaxLength of the cells that are not 10 wide (:6106-6187). */
+const LENGTHS: Partial<Record<string, number>> = {
+  itName: 50,
+  designNo: 20,
+  itmSize: 20,
+  pcs: 8,
+};
+
 /** NetAmt: typed as a whole and taken when the cell is left (CommPassTotal, column 24). A row with an MRP shows it. */
 function NetCell({
   label,
@@ -104,6 +112,7 @@ function NetCell({
       aria-label={label}
       value={draft ?? (net ? net.toFixed(2) : '')}
       readOnly={readOnly}
+      maxLength={10}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => {
         if (draft !== null) onType(draft);
@@ -221,6 +230,7 @@ export function SaleReturnIssuedGrid({
       aria-label={`${label} given row ${row + 1}`}
       value={String(lines[row]![key] ?? '')}
       readOnly={readOnly}
+      maxLength={LENGTHS[key] ?? 10}
       onChange={(event) =>
         edit(
           row,
@@ -246,6 +256,7 @@ export function SaleReturnIssuedGrid({
             // DESIGN_HELP 'Y' lists the design first (:8497-8504).
             searchPath={designFirst ? RETURN_TAG_DESIGN_PATH : undefined}
             value={line.tagNo}
+            maxLength={15}
             onChange={(value) => set(row, { ...line, tagNo: value, vchSrno: '' })}
             onPick={(tag) => void pickTag(row, tag)}
             ariaLabel={`TagNo given row ${row + 1}`}
@@ -261,6 +272,7 @@ export function SaleReturnIssuedGrid({
             searchPath="/lookup/items?form=return-given"
             readOnly={line.tagNo.trim() !== ''}
             value={line.itCode}
+            maxLength={5}
             onChange={(value) => set(row, { ...line, itCode: value })}
             onPick={(item) =>
               set(row, {
@@ -297,6 +309,7 @@ export function SaleReturnIssuedGrid({
           <input
             aria-label={`ItAmt given row ${row + 1}`}
             value={line.metalAmount}
+            maxLength={10}
             placeholder={preview.metal ? String(preview.metal) : ''}
             onChange={(event) => edit(row, 'metalAmount', event.target.value)}
             style={{ width: WIDTHS.lg, textAlign: 'right' }}
@@ -322,6 +335,7 @@ export function SaleReturnIssuedGrid({
           <input
             aria-label={`LbrRate given row ${row + 1}`}
             value={line.labourRate}
+            maxLength={10}
             placeholder={preview.labourRate ? String(preview.labourRate) : ''}
             onChange={(event) => edit(row, 'labourRate', event.target.value)}
             style={{ width: WIDTHS.md, textAlign: 'right' }}
@@ -333,6 +347,7 @@ export function SaleReturnIssuedGrid({
           <input
             aria-label={`LbrAmt given row ${row + 1}`}
             value={line.labourAmount}
+            maxLength={10}
             placeholder={preview.labour ? String(preview.labour) : ''}
             onChange={(event) => edit(row, 'labourAmount', event.target.value)}
             style={{ width: WIDTHS.md, textAlign: 'right' }}

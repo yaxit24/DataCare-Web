@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useRef, useState } from 'react';
+import { useCameraCapture } from './CameraCapture';
 import { get, post } from '../lib/api';
 import { MAX_PHOTO_BYTES, shrinkPhoto } from '../lib/shrinkPhoto';
 
@@ -62,6 +63,12 @@ export function SalesOrderNewPicture({
   onFile: (file: File | null) => void;
 }) {
   const [error, setError] = useState('');
+  const camera = useCameraCapture({ fileName: `order-item-${index + 1}.jpg` });
+  /** Both buttons ask for the number that names the picture (:11420-11424, :11472-11476). */
+  const unnamed = () => {
+    if (!named) window.alert('Please Insert Design No and Try..');
+    return !named;
+  };
   /** BtnImgS_Click makes a large photograph smaller before it keeps it (TR_SALE_ORD.cs:11468-11541). */
   async function choose(chosen: File) {
     const refuse = () => setError('Select a JPEG or PNG image up to 4 MB.');
@@ -85,9 +92,7 @@ export function SalesOrderNewPicture({
             accept="image/jpeg,image/png"
             data-testid="sales-order-new-image-file"
             onClick={(event) => {
-              if (named) return;
-              event.preventDefault();
-              window.alert('Please Insert Design No and Try..'); // :11472-11476
+              if (unnamed()) event.preventDefault();
             }}
             onChange={(event) => {
               const chosen = event.target.files?.[0];
@@ -96,6 +101,34 @@ export function SalesOrderNewPicture({
             }}
           />
         </label>
+        {camera.status === 'live' ? (
+          <>
+            <button
+              type="button"
+              onClick={async () => {
+                const photo = await camera.capture();
+                camera.stop();
+                if (photo) await choose(photo);
+              }}
+            >
+              Capture photo
+            </button>
+            <button type="button" className="ghost" onClick={camera.stop}>
+              Stop camera
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="ghost"
+            disabled={camera.status === 'unsupported' || camera.status === 'requesting'}
+            onClick={() => {
+              if (!unnamed()) void camera.start();
+            }}
+          >
+            Use camera
+          </button>
+        )}
         {file && (
           <>
             <span data-testid="sales-order-new-image-name">
@@ -107,6 +140,18 @@ export function SalesOrderNewPicture({
           </>
         )}
       </div>
+      <video
+        ref={camera.videoRef}
+        muted
+        playsInline
+        hidden={camera.status !== 'live'}
+        style={{ maxWidth: 220 }}
+      />
+      {camera.message && camera.status !== 'unsupported' && (
+        <p className="msg err" role="alert">
+          {camera.message}
+        </p>
+      )}
       {error && (
         <p className="msg err" role="alert">
           {error}
