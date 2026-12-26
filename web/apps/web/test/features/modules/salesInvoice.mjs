@@ -1437,7 +1437,7 @@ export const salesInvoice = {
       'print.date-with-year',
       'T16',
       'output',
-      'G36 (D19): the printed invoice and the recent list show the voucher date as dd/MM/yyyy, with its year',
+      'G36 (D19): the printed invoice and the recent list show the voucher date as dd/MM/yyyy, with its year; U334, U335: the invoice is headed with its book and numbered with the book series',
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createOneLine(ctx, page);
@@ -1445,6 +1445,10 @@ export const salesInvoice = {
         const [bill] = await ctx.rows(
           `SELECT to_char("VCH_DATE",'DD/MM/YYYY') shown FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
           vchNo,
+        );
+        const [book] = await ctx.rows(
+          `SELECT btrim("BOOK_NAME") name, btrim(coalesce("BOOK_SR_NAME",'')) series FROM "BOOK_DATA"
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}' LIMIT 1`,
         );
         const documentRequest = page
           .context()
@@ -1456,6 +1460,14 @@ export const salesInvoice = {
         const html = await response.text();
         await popup.close();
         assert.ok(html.includes(bill.shown), `the invoice shows ${bill.shown}`);
+        assert.ok(
+          html.includes(`${book.series}-${vchNo}`),
+          "U334: the book's series and the number",
+        );
+        assert.ok(
+          html.toLowerCase().includes(`>${book.name.toLowerCase()}<`),
+          'U335: headed with the book',
+        );
         assert.ok(
           !/(Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Z][a-z]{2} \d{2}/.test(html),
           'no "Thu Oct 01" date',
