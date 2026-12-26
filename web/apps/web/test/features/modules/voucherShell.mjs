@@ -1,3 +1,5 @@
+import { closePrintMenu } from './printMenu.mjs';
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
@@ -623,7 +625,7 @@ const salesStateFitCases = [
     'chrome.fits-1366x768.sales-after-save',
     'T17',
     'mutation',
-    'U02. TR_SALE.cs:16263-16264: after the save CLEAR_DATA and BtnPrint_Click (the print window over the form); at 1366x768 the "Saved" note and the saved bill open over the form, the work area does not scroll and the note is whole in the window',
+    'U02. TR_SALE.cs:16263-16264: after the save CLEAR_DATA and BtnPrint_Click (the Print Menu over the form); at 1366x768 the "Saved" note opens over the form, the work area does not scroll and the note is whole in the window',
     async (ctx) => {
       const page = await openSales(ctx);
       const before = await footprint(ctx);
@@ -650,7 +652,7 @@ const salesStateFitCases = [
       const { vchNo } = await response.json();
       const note = page.getByText(`Saved — Voucher #${vchNo}`, { exact: false });
       await note.waitFor();
-      await page.getByTestId('sales-saved-print').waitFor();
+      await closePrintMenu(page);
       await settle(page);
       const facts = await chromeFacts(page);
       const box = await note.boundingBox();
@@ -1054,7 +1056,7 @@ export const voucherShell = {
           [2, 'CR', 'CASH', '2500'],
         ]) {
           if (!(await page.getByLabel(`Account row ${row}`, { exact: true }).count()))
-            await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+            await newRow(page);
           if (row === 1)
             await page.getByLabel(`Dr/Cr row ${row}`, { exact: true }).selectOption(crdr);
           const picker = page.getByLabel(`Account row ${row}`, { exact: true });

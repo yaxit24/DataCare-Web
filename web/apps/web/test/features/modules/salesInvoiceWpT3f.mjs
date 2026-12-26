@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 import { createIssue as createApprovalIssue, seedApprovalTag } from './approvalHelpers.mjs';
@@ -67,7 +68,7 @@ export function salesInvoiceWpT3fCases(h) {
           gross: await page.getByLabel('Gross line 1', { exact: true }).inputValue(),
         };
         assert.deepEqual(filled, { tag: inStock.tag, item: ITEMS.gold.code, gross: '10.5' });
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         const tag2 = page.getByLabel('Tag line 2', { exact: true });
         await tag2.fill(inStock.tag);
         await tag2.locator('xpath=..').getByText(inStock.tag, { exact: true }).first().waitFor();
@@ -268,7 +269,7 @@ export function salesInvoiceWpT3fCases(h) {
           return focused(page);
         };
         const weighed = await grossEnter(1, ITEMS.gold.code);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         const perPiece = await grossEnter(2, 'T3PCS');
         assert.equal(weighed, 'Gross line 1', 'a weighed item stays on Gross 0');
         assert.equal(perPiece, 'Stone ItCode 1', 'a per-piece item goes on to the stone grid');

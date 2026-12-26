@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import { checkPicture, withTagPicture } from './rowPictureCases.mjs';
 import { checkVoucherHelp } from './voucherHelpShared.mjs';
 import assert from 'node:assert/strict';
@@ -93,6 +94,9 @@ const GIVEN_W = { item: ITEMS.gold.code, pcs: '1', gross: '4', rate: '1500', lab
 // The customer pays: 4 g at 5,000 = 20,000 given, 12,900 back, Received 7,100 (column 4, no tax, :16387-16391).
 const GIVEN_DEAR = { item: ITEMS.gold.code, pcs: '1', gross: '4', rate: '5000' };
 /** A cell of the items-given grid (components/SaleReturnIssuedGrid.tsx), by its desktop column name. */
+/** The grid of the items given (MSG). */
+const givenGrid = (page) =>
+  page.locator('table.grid', { has: page.getByLabel('TagNo given row 1', { exact: true }) });
 const given = (page, label, row = 0) =>
   page.getByLabel(`${label} given row ${row + 1}`, { exact: true });
 async function fillGiven(page, row, line) {
@@ -172,7 +176,7 @@ async function createReturn(
   await pickParty(page, party);
   if (tax) await pickTax(page, tax);
   for (const [i, line] of lines.entries()) {
-    if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+    if (i) await newRow(page);
     await fillLine(page, i, line);
   }
   if (cash) await field(page, 'Cash Amt').fill(cash);
@@ -1064,7 +1068,7 @@ export const salesReturn = {
             ['LRate', '450'],
           ])
             await cell(page, 0, label).fill(value);
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          await newRow(page);
           await cell(page, 1, 'Item').fill(ITEMS.gold.code);
           await cell(page, 1, 'Item').press('Escape');
           await cell(page, 1, 'GrWt').fill('1.5');
@@ -1110,7 +1114,7 @@ export const salesReturn = {
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, { item: ITEMS.gold.code, gross: '5.5' });
         await cell(page, 0, 'LAmt').fill('25000');
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await fillLine(page, 1, { item: ITEMS.gold.code });
         await cell(page, 1, 'RtnMrp').fill('9999');
         const response = await saveReturn(page);
@@ -1409,7 +1413,7 @@ export const salesReturn = {
         await given(page, 'ItAmt').fill('60000');
         const rate = await given(page, 'ItRate').inputValue();
         assert.equal(Number(rate), Math.round(60000 / net));
-        await page.getByRole('button', { name: '+ Add item given', exact: true }).click();
+        await newRow(page, givenGrid(page));
         await pickTag(1);
         for (let i = 0; i < 50 && !said.length; i++) await page.waitForTimeout(100);
         assert.deepEqual(said, ['Duplicate Tag No']);
@@ -1693,7 +1697,7 @@ export const salesReturn = {
         await openReturn(page);
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_R);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await fillLine(page, 1, LINE_SV);
         const response = await saveReturn(page);
         assert.equal(response.status(), 201, await response.text());
@@ -2664,7 +2668,7 @@ export const salesReturn = {
         assert.equal(await cell(page, 0, 'Rate').inputValue(), '5888.00');
         assert.equal(await cell(page, 0, 'LRate').inputValue(), '120.00');
         // Row 2: the other sold tag typed in the Tag cell fills from its sale line (W1-05: it came back at rate 0).
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         const tagCell = cell(page, 1, 'Tag');
         await tagCell.fill(one.tag);
         // SRT-060: plain text, no list under it (TR_SALE_RTN.cs:4137-4361, :4449-4452).

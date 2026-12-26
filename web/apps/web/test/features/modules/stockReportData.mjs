@@ -1,3 +1,4 @@
+import { newRow, purchaseCell } from './gridRows.mjs';
 import { nextTagNumber } from '../tagNumbers.mjs';
 import assert from 'node:assert/strict';
 import { fillReturnLine } from './returnGrid.mjs';
@@ -305,7 +306,7 @@ export async function saveTagOpening(page, date, tags) {
   for (const [i, t] of tags.entries()) {
     const row = i + 1;
     if (row > 1) {
-      await page.getByRole('button', { name: '+ Add tag', exact: true }).click();
+      await newRow(page);
       await page.getByLabel(`Tag no row ${row}`, { exact: true }).waitFor();
     }
     await nextTagNumber(page, row, t.tag);
@@ -323,12 +324,11 @@ export async function saveTagOpening(page, date, tags) {
     };
     for (const [field, value] of Object.entries(fields))
       if (value !== undefined) await toCell(page, field, row).fill(value);
-    await page.getByText(`Tag row ${row}, more fields`, { exact: true }).click();
     const other = (Number(t.gross) - Number(t.net)).toFixed(3);
-    await page.getByLabel(`KrOthWt row ${row}`, { exact: true }).fill(other);
-    await page.getByLabel(`KrTouch row ${row}`, { exact: true }).fill(t.krTouch ?? '90');
+    await toCell(page, 'karigarOthWt', row).fill(other);
+    await toCell(page, 'karigarTouch', row).fill(t.krTouch ?? '90');
     // Leaving the cell runs CommPassTotal, which fills KrNwt and KrFine.
-    await page.getByLabel(`KrTouch row ${row}`, { exact: true }).press('Tab');
+    await toCell(page, 'karigarTouch', row).press('Tab');
   }
   const [response] = await Promise.all([
     page.waitForResponse(
@@ -387,35 +387,20 @@ async function typeItem(cell, code) {
   await cell.fill(code);
   await cell.press('Escape');
 }
-/**
- * A purchase-style grid cell. The Purchase screen's row follows TR_PURC (U220): 1 item, 2 WthStk, 3 pcs, 4 gross,
- * 5 oth wt, 6 net, 7 touch, 8 west %, 9 rate. The Purchase Return grid is returnGrid.mjs.
- */
-const PURCHASE_COLS = { pcs: 3, gross: 4, net: 6, touch: 7, rate: 9 };
-const RETURN_COLS = { pcs: 3, gross: 4, net: 5, touch: 6, rate: 7 };
-const lineGrid = (page) =>
-  page.locator('[data-testid="purchase-line-grid"], table:has(th:text-is("Making/g"))').first();
-export const lineCell = (page, row, n) =>
-  lineGrid(page).locator('tbody tr').nth(row).locator(`td:nth-child(${n}) input`).first();
-export const fillLine = async (page, row, l) => {
-  const purchase = (await page.getByTestId('purchase-line-grid').count()) > 0;
-  const cols = purchase ? PURCHASE_COLS : RETURN_COLS;
-  await typeItem(lineCell(page, row, 1), l.item);
-  if (l.tag && !purchase) {
-    await lineCell(page, row, 2).fill(l.tag);
-    await lineCell(page, row, 2).press('Escape');
-  }
-  for (const [n, value] of [
-    [cols.pcs, l.pcs],
-    [cols.gross, l.gross],
-    [cols.net, l.net],
-    [cols.touch, l.touch],
-    [cols.rate, l.rate],
+/** One line of the Purchase grid. */
+const fillLine = async (page, row, l) => {
+  await typeItem(purchaseCell(page, row, 'itCode'), l.item);
+  for (const [field, value] of [
+    ['pcs', l.pcs],
+    ['grossWt', l.gross],
+    ['netWt', l.net],
+    ['touch', l.touch],
+    ['rate', l.rate],
     // B260: a new purchase row starts WthStk N (NextDm TR_PURC.cs:6325-6334); these loose lots are stocked, so the
     // operator types Y (Purc_Stk moves only 'Y', Ac_Stock.cs:140). A tagged line stocks through its tag.
-    [purchase && !l.tag ? 2 : 0, purchase && !l.tag ? (l.withStock ?? 'Y') : undefined],
+    ['withStock', l.tag ? undefined : (l.withStock ?? 'Y')],
   ])
-    if (value !== undefined) await lineCell(page, row, n).fill(value);
+    if (value !== undefined) await purchaseCell(page, row, field).fill(value);
 };
 
 /** Purchase of loose stock (Purchase Invoice, book PR). */

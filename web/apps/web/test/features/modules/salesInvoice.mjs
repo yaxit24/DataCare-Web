@@ -1,3 +1,5 @@
+import { closePrintMenu } from './printMenu.mjs';
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
@@ -172,7 +174,8 @@ async function screenTotals(page) {
   return { net: read('Net Amt :'), tax: read('Tax Amt :'), total: read('Total Amt :') };
 }
 
-async function save(page, label = 'Save') {
+/** Saves; the Print Menu the save opens is closed unless `keepMenu`. */
+async function save(page, label = 'Save', { keepMenu = false } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -181,6 +184,7 @@ async function save(page, label = 'Save') {
     ),
     page.getByRole('button', { name: label, exact: true }).click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page);
   return response;
 }
 
@@ -881,12 +885,10 @@ export const salesInvoice = {
         await openSales(page);
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_A);
-        // SAL-023: the row ends at NetAmt as on the desktop; its fine stands under All columns.
+        // SAL-023: the row ends at NetAmt as on the desktop; its fine is the Fine column a company's setup shows.
         await valueIs(page.getByLabel('Net Amt line 1', { exact: true }), '63609');
-        await page.getByTestId('sales-grid-mode').click();
-        const fine = page.getByLabel('Fine Wt (override) row 1', { exact: true });
+        const fine = page.getByLabel('Fine line 1', { exact: true });
         assert.equal(await fine.getAttribute('placeholder'), '9.160');
-        await page.getByTestId('sales-grid-mode').click();
         const totals = await screenTotals(page);
         await ctx.shot(page, 'single-line-preview');
         assert.equal(totals.net, ONE_LINE.net);
@@ -992,7 +994,7 @@ export const salesInvoice = {
         await openSales(page);
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_A);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await fillLine(page, 1, LINE_B);
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
@@ -1965,14 +1967,14 @@ export const salesInvoice = {
       'u02.saved-panel-over-the-form',
       'T17',
       'mutation',
-      'U02 (Win(2) round 4), TR_SALE.cs:16263-16264: after the save BtnPrint_Click opens the print window over the form; the web\'s "Saved" note and the saved bill open in one panel over the form (fixed, above the action bar; components/SavedOverForm.tsx, shared with Wh Sales since U281) and Close takes them away',
+      'U02 (Win(2) round 4), TR_SALE.cs:16263-16264: after the save BtnPrint_Click opens the Print Menu over the form; the web\'s "Saved" note opens in one panel over the form (fixed, above the action bar; components/SavedOverForm.tsx, shared with Wh Sales since U281) and Close takes it away',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
         const before = await counts(ctx);
         const vchNo = await createOneLine(ctx, page);
         const panel = page.getByTestId('sales-saved');
-        await panel.getByTestId('sales-saved-print').waitFor();
+        await panel.waitFor();
         const facts = await panel.evaluate((el) => {
           const box = el.getBoundingClientRect();
           const bar = document.querySelector('.voucher-actions')?.getBoundingClientRect();

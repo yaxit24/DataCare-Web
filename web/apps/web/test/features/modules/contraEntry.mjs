@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -413,9 +414,9 @@ export const contraEntry = {
           .inputValue();
         assert.equal(await page.getByLabel(/^Dr\/Cr row /).count(), 1);
         const sides = [await page.getByLabel('Dr/Cr row 1', { exact: true }).inputValue()];
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         sides.push(await page.getByLabel('Dr/Cr row 2', { exact: true }).inputValue());
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         sides.push(await page.getByLabel('Dr/Cr row 3', { exact: true }).inputValue());
         assert.equal(book, BOOK);
         assert.deepEqual(sides, ['DR', 'CR', 'CR']);
@@ -914,8 +915,7 @@ export const contraEntry = {
       async (ctx) => {
         const { page } = await ctx.session();
         await openContra(page);
-        for (let i = 0; i < 2; i++)
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        for (let i = 0; i < 2; i++) await newRow(page);
         for (const row of [2, 3])
           assert.equal(
             await page.getByLabel(`Dr/Cr row ${row}`, { exact: true }).isEditable(),
@@ -1157,7 +1157,7 @@ export const contraEntry = {
         const { page } = await ctx.session();
         await openContra(page);
         await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 50 });
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         const credit = page.getByLabel('Amount row 2', { exact: true });
         await credit.fill('0');
         await credit.press('Enter');

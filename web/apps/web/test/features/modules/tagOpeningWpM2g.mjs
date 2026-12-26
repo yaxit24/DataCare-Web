@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
@@ -404,16 +405,15 @@ export function tagOpeningWpM2gCases(h) {
       },
     ),
     C(
-      'wpm2g.full-grid-continues-the-row',
+      'wpm2g.last-cell-starts-the-next-row',
       'T17',
       'read-only',
-      'TR_TAG_OPBL.cs:5060-5230: the columns the main row does not show (the karigar block, hallmark ids, order and manufacturing links) follow the last of its cells in the Full grid; LCode, LType and LbrAmt are in the main row and no longer repeat there',
+      'TR_TAG_OPBL.cs:5060-5230: KrCod is the last cell and Enter on it starts the next row at ItCode; LCode, LType and LbrAmt stand in the row once',
       async (ctx) => {
         const { page } = await ctx.session();
         await at1366(page);
         await openScreen(page);
-        await page.getByTestId('tag-opening-grid-mode').click();
-        // The three labour fields moved to the main row: one box each, none left among the extra columns.
+        // The three labour fields are in the row: one box each.
         const counts = {};
         for (const label of [
           'Tag opening lbrCode row 1',
@@ -432,31 +432,12 @@ export function tagOpeningWpM2gCases(h) {
           'Lbr Type row 1': 0,
           'Lbr Amt row 1': 0,
         });
-        // Enter on KrCod goes on to the first extra column, and the walk ends on a new row's Item cell.
         await grid(page, 'karigarName', 1).focus();
-        const first = await page
-          .getByTestId('tag-opening-grid')
-          .locator('tr')
-          .first()
-          .locator(
-            'input[aria-label="Tag opening karigarName row 1"] >> xpath=ancestor::td/following-sibling::td[1]//input',
-          )
-          .getAttribute('aria-label');
-        const after = await step(page, null, first);
-        assert.equal(after, first);
-        const last = await page
-          .locator('[data-testid="tag-opening-grid"] tr')
-          .first()
-          .locator('input')
-          .last()
-          .getAttribute('aria-label');
-        // The grid's own cell: the hidden "more fields" panel holds an input of the same label.
-        await page.getByTestId('tag-opening-grid').getByLabel(last, { exact: true }).focus();
         const next = await step(page, null, 'Item code row 2');
         assert.equal(next, 'Item code row 2');
         return {
-          observation: `KrCod > ${after}; ${last} > ${next}; labour boxes ${JSON.stringify(counts)}`,
-          expected: { afterKrCod: first, afterLast: 'Item code row 2' },
+          observation: `KrCod > ${next}; labour boxes ${JSON.stringify(counts)}`,
+          expected: { afterKrCod: 'Item code row 2' },
         };
       },
     ),
@@ -536,7 +517,7 @@ export function tagOpeningWpM2gCases(h) {
           await grid(page, 'lbrRate', 1).fill('450');
           assert.equal(await grid(page, 'lbrType', 1).inputValue(), 'N', 'the item pick keeps N');
           assert.equal(await grid(page, 'lbrAmt', 1).inputValue(), '2250.00');
-          await page.getByRole('button', { name: '+ Add tag', exact: true }).click();
+          await newRow(page);
           assert.equal(
             await grid(page, 'lbrType', 2).inputValue(),
             'N',

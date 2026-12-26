@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { tagPurchaseLine, withTagProduct } from './purchaseLineTag.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -156,7 +157,7 @@ async function createReturn(ctx, page, { supplier = PARTIES.local.code, lines = 
   await openReturn(page);
   await pickSupplier(page, supplier);
   for (const [i, line] of lines.entries()) {
-    if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+    if (i) await newRow(page);
     await fillLine(page, i, line);
   }
   const response = await save(page);

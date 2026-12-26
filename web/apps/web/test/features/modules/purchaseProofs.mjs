@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessTimeZone, businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -61,10 +62,6 @@ export function purchaseProofCases(C, s) {
     )
       await page.waitForTimeout(100);
     await bookBox(page).selectOption(code);
-  };
-  const allColumns = async (page) => {
-    const toggle = page.getByTestId('purchase-grid-mode');
-    if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
   };
   /** The open help: its headers and the text of each row's cells. */
   const readHelp = async (page) => {
@@ -401,11 +398,9 @@ export function purchaseProofCases(C, s) {
         await at(COL.touch).fill('');
         await at(COL.touch).press('Tab');
         await waitValue(page, fine, '20', 'no touch, no west: the net weight');
-        await allColumns(page);
         await box(page, 'Ghat Wt row 1').fill('0.5');
         await box(page, 'Ghat Wt row 1').press('Tab');
         await waitValue(page, fine, '20.5', 'net 20 + ghat 0.5');
-        await page.getByTestId('purchase-grid-mode').click();
         // LAmt typed 500, then LRate 200 on L Type N: (20 + 0.5) x 200 = 4,100.
         await at(COL.lAmt).fill('500');
         await at(COL.lAmt).press('Tab');
@@ -506,16 +501,15 @@ export function purchaseProofCases(C, s) {
         await having(ctx, 'CO_SET_NEW', '', { ITM_FINE_LOCK: 'Y' }, async () => {
           await openPurchase(page);
           assert.equal(await fine.count(), 1);
-          await waitReadOnly(page, fine, true, 'Fine in the main view');
-          await allColumns(page);
-          assert.equal(await fine.count(), 1);
-          await waitReadOnly(page, fine, true, 'Fine among all columns');
+          await waitReadOnly(page, fine, true, 'Fine under Y');
         });
         const heads = async () =>
           (await page.getByTestId('purchase-line-grid').locator('thead th').allInnerTexts()).map(
             (t) => t.trim(),
           );
         await openPurchase(page);
+        // A company without a setup shows every column (TR_PURC.cs:6266-6290).
+        await page.getByRole('columnheader', { name: 'Counter', exact: true }).waitFor();
         const before = await heads();
         assert(before.includes('Oth Wt') && before.includes('Rate'), before.join());
         const mine = `tenant_id=$1 AND "CO_CODE"='01' AND "BOOK_NAME"='PURC_AC'`;
@@ -546,7 +540,7 @@ export function purchaseProofCases(C, s) {
           before.filter((h) => h !== 'Oth Wt').map((h) => (h === 'Rate' ? 'Bhav' : h)),
         );
         return {
-          observation: 'Fine locked in both views; Oth Wt hidden and Rate shown as Bhav',
+          observation: 'Fine locked; Oth Wt hidden and Rate shown as Bhav',
           expected: { hidden: 'Oth Wt', renamed: 'Bhav' },
         };
       },
@@ -558,10 +552,8 @@ export function purchaseProofCases(C, s) {
       'PUR-077, PUR-079, PUR-081: TR_PURC.cs:6870-6884 LotNo and ItmLot are read-only in Edit mode; :6722-6746 Enter in the last cell goes to ItCode of the next row, a new one after the last; :6711-6715 RTyp takes N or F',
       async (ctx) => {
         const page = await desk(ctx);
-        await allColumns(page);
         for (const label of ['Lot No row 1', 'Item Lot row 1'])
           await waitReadOnly(page, box(page, label), false, `${label} of a new bill`);
-        await page.getByTestId('purchase-grid-mode').click();
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_G);
         const rows = page.getByTestId('purchase-line-grid').locator('tbody tr');
@@ -573,7 +565,11 @@ export function purchaseProofCases(C, s) {
             return tr ? [Array.from(tr.parentElement.children).indexOf(tr), td.cellIndex] : null;
           });
         const enterLast = async (row) => {
-          await box(page, `Line Tax % row ${row}`).focus();
+          await rows
+            .nth(row - 1)
+            .locator('[data-enter-stop]')
+            .last()
+            .focus();
           await page.keyboard.press('Enter');
         };
         assert.equal(await rows.count(), 1);
@@ -586,7 +582,6 @@ export function purchaseProofCases(C, s) {
         assert.equal(await rows.count(), 2, 'no third row');
         const vchNo = await savedNo(await save(page));
         await loadVoucher(page, vchNo);
-        await allColumns(page);
         for (const label of ['Lot No row 1', 'Item Lot row 1'])
           await waitReadOnly(page, box(page, label), true, `${label} of a saved bill`);
 
@@ -603,7 +598,7 @@ export function purchaseProofCases(C, s) {
           await ctx.shot(page, 'rate-type-message');
           await type.fill('n');
           await type.press('Enter');
-          await focused(page, 'Fine Wt row 1');
+          await focused(page, 'Metal Amt row 1');
           assert.equal(await page.getByText(MESSAGE, { exact: true }).count(), 0);
         });
         const [{ n }] = await ctx.rows(
@@ -650,7 +645,7 @@ export function purchaseProofCases(C, s) {
             await waitValue(page, stone('Rate'), '4000', 'OTH_RATE');
             await waitValue(page, stone('Con%'), '1.5', 'CON_PRC');
             await ctx.shot(page, 'stone-item');
-            await stones.getByRole('button', { name: 'Add stone row', exact: true }).click();
+            await newRow(page, stones.locator('table').first());
             await stone('Rate', 2).fill('250');
             await stone('Con%', 2).fill('2');
             await pick(2);
@@ -1090,7 +1085,7 @@ export function purchaseProofCases(C, s) {
         };
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_G);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await fillLine(page, 1, LINE_S);
         // Net 113,836 + 7,400 = 121,236; tax 3% = 3,637.08, kept when only the discount is typed (B217).
         await waitValue(page, page.getByTestId('purchase-total-tax'), '3,637.08', 'Tax Amt');

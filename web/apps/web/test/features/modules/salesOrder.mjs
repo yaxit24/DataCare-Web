@@ -1,3 +1,5 @@
+import { closePrintMenu, printMenu } from './printMenu.mjs';
+import { newRow, removeRow } from './gridRows.mjs';
 import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { salesOrderC6Cases } from './salesOrderC6.mjs';
@@ -171,11 +173,13 @@ const saveResponse = (page) =>
       /^\/api\/sales-orders(\/\d+)?$/.test(new URL(r.url()).pathname) &&
       ['POST', 'PUT'].includes(r.request().method()),
   );
-async function save(page, label = 'Save') {
+/** Saves; the Print Menu the save opens (:9640) is closed unless `keepMenu`. */
+async function save(page, label = 'Save', { keepMenu = false } = {}) {
   const [response] = await Promise.all([
     saveResponse(page),
     page.getByRole('button', { name: label, exact: true }).click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page);
   return response;
 }
 /** Clicks Save and reports the response, or what the browser blocked. */
@@ -227,7 +231,7 @@ async function enterOrder(
     await party.blur(); // an Esc here closes the unchanged order (SOR-161)
   }
   for (const [i, line] of lines.entries()) {
-    if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+    if (i) await newRow(page);
     await fillLine(page, i + 1, line);
   }
   if (advance !== undefined)
@@ -270,9 +274,7 @@ async function openDetails(page) {
   if (!(await summary.locator('..').evaluate((element) => element.open))) await summary.click();
 }
 /** U02: the recent-orders list is shown on demand (a toggle under the form); open it before reading a row. */
-/** The order just saved prints over the form (:9634-9640); the operator closes it before using the list under it. */
 async function openRecentOrders(page) {
-  await page.getByTestId('sales-order-saved-close').click();
   const list = page.locator('details.panel', {
     has: page.getByRole('heading', { name: 'Recent Sales Orders' }),
   });
@@ -3304,7 +3306,6 @@ export const salesOrder = {
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
-        await page.getByTestId('sales-order-saved-close').click();
         await loadOrder(page, vchNo);
         const deleted = await deleteLoaded(page, vchNo);
         assert.equal(deleted.status(), 200, await deleted.text());
@@ -3370,12 +3371,17 @@ export const salesOrder = {
         const typed = await read();
         assert.equal(pieces, '1', 'a new row opens with 1 piece (:5541)');
         assert.deepEqual(typed, expected);
-        const response = await save(page);
+        const response = await save(page, 'Save', { keepMenu: true });
         assert.equal(response.status(), 201, await response.text());
         const vchNo = String((await response.json()).vchNo).padStart(5, '0');
-        const print = page.frameLocator('[data-testid="sales-order-saved-print"]');
+        // U322: the Print Menu for the saved order (TR_SALE_ORD.cs:9640, :9794); View opens its print.
+        await ctx.shot(page, 'sales-order-print-menu');
+        const [print] = await Promise.all([
+          page.context().waitForEvent('page'),
+          printMenu(page).getByRole('button', { name: 'View', exact: true }).click(),
+        ]);
         await print.getByText(vchNo, { exact: false }).first().waitFor();
-        await ctx.shot(page, 'sales-order-saved-print');
+        await print.close();
         const [row] = await ctx.rows(
           `SELECT "ITM_PCS"::float pcs,"ITM_RATE"::float rate,"ITM_AMT"::float metal,"LBR_AMT"::float labour,"TOT_AMT"::float total,
                   "TAX_PRC"::float tax,"NET_AMT"::float net FROM "SL_ORD_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
@@ -3586,8 +3592,8 @@ export const salesOrder = {
             () => document.querySelector('input[aria-label="Rate item 1"]')?.value !== '',
           );
           const dayRate = await rate.inputValue();
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
-          await page.getByRole('button', { name: 'Remove item 2', exact: true }).click();
+          await newRow(page);
+          await removeRow(page, 2, editor(page).locator('table.grid').first());
           const rowsLeft = await editor(page)
             .locator('table.grid')
             .first()
@@ -3603,7 +3609,7 @@ export const salesOrder = {
               Number(document.querySelector('input[aria-label="Old metal rate line 1"]')?.value) ===
               6123,
           );
-          await page.getByRole('button', { name: 'Remove old metal line 1', exact: true }).click();
+          await page.getByLabel('Old metal pcs line 1', { exact: true }).press('Control+d');
           await fillUpi(page, 1, {
             ac: PARTIES.bank.code,
             type: 'GPAY',
@@ -3612,8 +3618,8 @@ export const salesOrder = {
           });
           await page.getByLabel('UPI Amt line 1', { exact: true }).press('Enter');
           await page.getByLabel('UPI AcCode line 2', { exact: true }).waitFor();
-          await page.getByRole('button', { name: 'Remove UPI line 2', exact: true }).click();
-          await page.getByRole('button', { name: 'Remove UPI line 1', exact: true }).click();
+          for (const line of [2, 1])
+            await page.getByLabel(`UPI Id line ${line}`, { exact: true }).press('Control+d');
 
           const bank = page.locator('#sales-header-bankAc');
           const [accounts] = await Promise.all([

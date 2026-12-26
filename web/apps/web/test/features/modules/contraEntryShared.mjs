@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 
 export const BOOK = 'CON';
@@ -98,8 +99,7 @@ export async function pickAccount(page, row, code) {
 
 /** Fill grid row `row` (1-based): Dr/Cr, account and amount; adds the row when it does not exist yet. */
 export async function fillRow(page, row, { crdr, account, amount }) {
-  if (!(await page.getByLabel(`Account row ${row}`, { exact: true }).count()))
-    await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+  if (!(await page.getByLabel(`Account row ${row}`, { exact: true }).count())) await newRow(page);
   // TR_CONTRA.cs:1538, :1630: only row 1 takes a side; every later row is read-only and opposite.
   const side = page.getByLabel(`Dr/Cr row ${row}`, { exact: true });
   if (row === 1) await side.selectOption(crdr);

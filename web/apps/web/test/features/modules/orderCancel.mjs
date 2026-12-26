@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { cancelNumberCase } from './returnFormProofs.mjs';
 import assert from 'node:assert/strict';
@@ -205,7 +206,7 @@ async function setPaidAc(page, row, code) {
 }
 
 async function addRow(page) {
-  await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+  await newRow(page);
 }
 
 async function fillRow(page, row, { ordNo, desc, adj, kasar, paidAc }) {

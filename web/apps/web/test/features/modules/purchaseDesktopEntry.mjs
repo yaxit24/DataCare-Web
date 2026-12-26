@@ -1,3 +1,4 @@
+import { newRow, removeRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 
@@ -143,7 +144,7 @@ export function purchaseDesktopEntryCases(C, s) {
         await waitValue(page, cell(page, 0, COL.othAmt), '500', 'Oth Amt from the stones');
         await ctx.shot(page, 'stones-to-line');
         // The second row has an amount and no item.
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await page.getByLabel('Metal Amt row 2', { exact: true }).fill('900');
         await page.getByRole('button', { name: 'Save', exact: true }).click();
         await page.getByText('Item row 2 has figures but no item.', { exact: false }).waitFor();
@@ -219,7 +220,7 @@ export function purchaseDesktopEntryCases(C, s) {
         page.on('dialog', (dialog) => asked.push(dialog.message()));
         const stones = page.getByTestId('purchase-line-stones');
         await stones.getByLabel('Pcs row 1', { exact: true }).fill('2');
-        await stones.getByLabel('Remove stone row 1', { exact: true }).click();
+        await removeRow(page, 1, stones.locator('table').first());
         assert.deepEqual(asked, ['This Row Record will Removed permantley ?']);
         await ctx.shot(page, 'totals-and-guards');
         return {

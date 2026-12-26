@@ -1,5 +1,6 @@
 'use client';
 
+import { PurchaseTagHuIds, type HuIdKey } from '../../../../components/PurchaseTagHuIds';
 import { useScaleCapture } from '../../../../components/ScaleCapture';
 import { EntityImagePanel } from '../../../../components/EntityImagePanel';
 
@@ -36,7 +37,7 @@ import {
   applyStones,
 } from './tagOpeningGrid';
 import { cellCount, TAG_COLUMNS, visibleTagColumns, type ColumnSetting } from './tagOpeningColumns';
-import { blank, fromSaved, lineInput, newRow, type Line } from './tagOpeningLine';
+import { blank, fromSaved, HUID_FIELDS, lineInput, newRow, type Line } from './tagOpeningLine';
 import {
   columnTotal,
   editCell,
@@ -320,6 +321,16 @@ export default function TagOpeningPage() {
           event.preventDefault();
           return;
         }
+      }
+      // Enter on a HuId goes to its weight box under the grid (:8773-8779).
+      if (
+        cell &&
+        Number(cell.getAttribute('data-grid-column')) === cellOf('hallmarkId') &&
+        lines[row]?.hallmarkId.trim()
+      ) {
+        event.preventDefault();
+        focusLabel('Tag HuWt');
+        return;
       }
     }
     if (event.key === 'Enter' && setup && (setup.autoSave || setup.autoRowPrint)) {
@@ -1264,6 +1275,24 @@ export default function TagOpeningPage() {
           <div className="muted" data-testid="tag-opening-item-name">
             {itemNames[currentItem] ? `${itemNames[currentItem]} : It Name` : ''}
           </div>
+
+          {/* TOP-015: the HuId weights and HuId2 to HuId4 of the current row (TR_TAG_OPBL.cs:3599-3670). */}
+          {lines[imageRow] && (
+            <PurchaseTagHuIds
+              testId="tag-opening-huids"
+              row={
+                Object.fromEntries(
+                  Object.entries(HUID_FIELDS).map(([box, field]) => [box, lines[imageRow]![field]]),
+                ) as Record<HuIdKey, string>
+              }
+              onChange={(cells) =>
+                Object.entries(cells).forEach(([box, value]) =>
+                  setLine(imageRow, HUID_FIELDS[box as HuIdKey], value),
+                )
+              }
+              onDone={() => focusLabel(`Tag opening pcs row ${imageRow + 1}`)}
+            />
+          )}
 
           {/* G103: the stone/component grid of the current tag row (MSG_IDTL, TR_TAG_OPBL.cs:3303-3308), saved to
               BAR_IDTL; rows with no Pcs, Weight, KrWt or NetAmt are not written (:11206). */}

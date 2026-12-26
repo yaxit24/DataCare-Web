@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
@@ -196,7 +197,7 @@ export function salesInvoiceResidualCases(h) {
           await page.reload(); // the company reopened: the screen now reads F
           await h.openSales(page);
           await h.loadVoucher(page, vchNo);
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          await newRow(page);
           await h.fillLine(page, 1, { ...LINE_A, making: undefined });
           await saved(page, 'Save');
           const after = await ctx.rows(

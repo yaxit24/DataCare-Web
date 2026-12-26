@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -86,11 +87,10 @@ export async function pickByKeyboard(page, row, code) {
 
 /** Fill the TR_CONTRA grid; `code: null` types nothing, `typed` types a code without picking it. */
 export async function fillGrid(page, rows, { metal } = {}) {
-  // The form opens with one row (TR_CONTRA.cs:1417), a loaded voucher with its own.
-  for (let i = await page.getByLabel(/^AcCode row /).count(); i < rows.length; i++)
-    await page.getByRole('button', { name: '+ Add line', exact: true }).click();
   for (const [index, row] of rows.entries()) {
     const n = index + 1;
+    // The form opens with one row (TR_CONTRA.cs:1417); DrFine of the last row gives the next (:2044-2060).
+    if (!(await label(page, `AcCode row ${n}`).count())) await newRow(page);
     // TR_CONTRA.cs:1625-1631: only row 1's Cr/Dr is the operator's; every later row is read-only and takes the other side.
     if (n === 1) await label(page, 'Cr/Dr row 1').selectOption(row.crdr);
     else assert.equal(await label(page, `Cr/Dr row ${n}`).inputValue(), row.crdr, `row ${n} side`);

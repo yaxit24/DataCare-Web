@@ -1,3 +1,4 @@
+import { withTagColumns } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, USERS } from '../fixtures/catalogue.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
@@ -79,14 +80,14 @@ export function tagOpeningDesktopCases(h) {
       'T07',
       'mutation',
       'TR_TAG_OPBL.cs:10291-10347 reads and :10762-10867 writes back HM_ID, BAG_WT, ITM_GHT_PRC, ITM_AMT and ITM_REMARK: an edit of another cell leaves them as they were (TOP-072)',
-      async (ctx) => {
+      withTagColumns(['BagWt', 'Ght%', 'Remark'], async (ctx) => {
         const { page } = await small(ctx);
         await openScreen(page);
         await fillTag(page, 1, {
           gross: '10.5',
           net: '10',
           touch: '91.6',
-          extra: { BagWt: '0.35', 'Ght%': '2.5', Remark: 'TWO STONES' },
+          extra: { bagWt: '0.35', ghtPct: '2.5', remark: 'TWO STONES' },
         });
         await grid(page, 'hallmarkId', 1).fill('AB12CD');
         const { vchNo } = await saved(page);
@@ -122,7 +123,7 @@ export function tagOpeningDesktopCases(h) {
         } finally {
           await removeVoucher(page, vchNo);
         }
-      },
+      }),
     ),
     C(
       'desktop.hidden-touch-fine-is-net',

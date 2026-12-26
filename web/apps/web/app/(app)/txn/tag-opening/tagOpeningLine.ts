@@ -115,6 +115,16 @@ export interface Line {
   /** The number is the one the screen made when the item was entered (TOP-026), not a typed one. */
   tagNoProposed?: boolean;
 }
+/** The row's fields behind the boxes under the grid: HuWt, then HuId2 to HuId4 with their weights (:12467-12477). */
+export const HUID_FIELDS = {
+  huidWt: 'hallmarkIdWt',
+  huid2: 'hallmarkId2',
+  huid2Wt: 'hallmarkId2Wt',
+  huid3: 'hallmarkId3',
+  huid3Wt: 'hallmarkId3Wt',
+  huid4: 'hallmarkId4',
+  huid4Wt: 'hallmarkId4Wt',
+} as const;
 /**
  * A new row (CommPassAdd, NextDm TR_TAG_OPBL.cs:5452-5530): one piece, the company's labour type, the lot's touch and
  * wastage as the karigar's once the lot has one, and no counter (TOP-019). Then the cells the column setup marks

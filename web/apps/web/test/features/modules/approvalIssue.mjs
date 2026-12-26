@@ -1,3 +1,4 @@
+import { newRow, removeRow } from './gridRows.mjs';
 import { issueRowCases } from './tagFormRows.mjs';
 import assert from 'node:assert/strict';
 import { approvalIssueC5Cases } from './tagScreensC5.mjs';
@@ -171,7 +172,6 @@ export const approvalIssue = {
         const tag = await seedApprovalTag(ctx, 'AIA');
         const { page } = await openApproval(ctx);
         await fillIssue(page, tag.tag, 'amount rounding');
-        await page.getByTestId('approval-issue-grid-mode').click();
         const itemGrid = page.locator('table.grid').first();
         await itemGrid.getByLabel('ItAmt line 1', { exact: true }).fill('100.04');
         await itemGrid.getByLabel('LbrAmt line 1', { exact: true }).fill('20.05');
@@ -462,7 +462,6 @@ export const approvalIssue = {
         assert.equal(await label(page, 'ItCode row 1').inputValue(), 'DIAE1');
         assert.equal(await label(page, 'DmCode row 1').inputValue(), 'RD');
         assert.equal(Number(await label(page, 'Weight row 1').inputValue()), 0.25);
-        await page.getByTestId('approval-issue-grid-mode').click();
         assert.equal(await label(page, 'LotNo row 1').inputValue(), 'LOT-E2E');
         assert.equal(await label(page, 'HmId2 row 1').inputValue(), 'HUID2');
         assert.equal(
@@ -604,7 +603,7 @@ export const approvalIssue = {
         const { page, voucherNo } = created;
         await pageNew(page);
         await reopenApproval(page, 'issue', voucherNo);
-        await page.getByRole('button', { name: 'Remove line 1', exact: true }).click();
+        await removeRow(page, 1);
         await page.waitForFunction(
           () => !document.querySelector('input[aria-label="ItCode line 1"]')?.value,
         );
@@ -718,7 +717,7 @@ export const approvalIssue = {
         const appended = await seedApprovalTag(ctx, 'AIGC');
         const { page } = await openApproval(ctx);
         await fillIssue(page, first.tag, 'stable ids');
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         const second = label(page, 'TagNo line 2');
         await second.fill(retained.tag);
         await second
@@ -732,8 +731,8 @@ export const approvalIssue = {
         const result = await created.json();
         const voucherNo = String(result.voucherNo);
         await reopenApproval(page, 'issue', voucherNo);
-        await page.getByRole('button', { name: 'Remove line 1', exact: true }).click();
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await removeRow(page, 1);
+        await newRow(page);
         const third = label(page, 'TagNo line 2');
         await third.fill(appended.tag);
         await third.locator('xpath=..').getByText(appended.tag, { exact: false }).first().waitFor();
@@ -1229,7 +1228,7 @@ export const approvalIssue = {
         const tag = await seedApprovalTag(ctx, 'AID');
         const { page } = await openApproval(ctx);
         await fillIssue(page, tag.tag);
-        await page.getByRole('button', { name: /Add line/ }).click();
+        await newRow(page);
         const second = label(page, 'TagNo line 2');
         await second.focus();
         await second.press('Enter');
@@ -1384,7 +1383,6 @@ export const approvalIssue = {
         const tag = await seedApprovalTag(ctx, 'AIM');
         const { page } = await openApproval(ctx);
         await fillIssue(page, tag.tag, 'mrp discount');
-        await page.getByTestId('approval-issue-grid-mode').click();
         const itemGrid = page.locator('table.grid').first();
         await itemGrid.getByLabel('LbrAmt line 1', { exact: true }).fill('500');
         await itemGrid.getByLabel('Mrp line 1', { exact: true }).fill('1000');
@@ -1618,7 +1616,7 @@ export const approvalIssue = {
         await preview.waitFor();
         assert.equal(await preview.getAttribute('alt'), `Tag ${plain.tag}`);
         assert.ok(await preview.evaluate((img) => img.complete && img.naturalWidth === 1));
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         const second = label(page, 'TagNo line 2');
         await second.fill(designed.tag);
         await second

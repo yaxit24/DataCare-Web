@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { seedLegacyVoucher } from '../fixtures/legacyVouchers.mjs';
@@ -182,8 +183,7 @@ export const screenCases = [
     async (ctx) => {
       const { page } = await ctx.session();
       await openFineJv(page);
-      for (let i = 0; i < 2; i++)
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+      for (let i = 0; i < 2; i++) await newRow(page);
       assert.deepEqual(
         (await gridValues(page)).map((row) => row.crdr),
         ['DR', 'CR', 'CR'],

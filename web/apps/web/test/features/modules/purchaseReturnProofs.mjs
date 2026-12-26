@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
@@ -105,7 +106,7 @@ export function purchaseReturnProofCases(C, setup) {
       'proof.grid-cells-and-tax',
       'T03',
       'mutation',
-      "PRT-031, TR_KR_ISU.cs:2952-2954 the Sr column; PRT-045, :3502-3533, :3712-3714 ItCode of 5 with the item help; PRT-046, :3726-3729 ItName typed over, 50; PRT-049, PRT-055 BagWt and GhtWt (hidden by the installer, under All columns); PRT-070, :3268-3303 the arrows; PRT-073 the row's x and + Add line; PRT-114, :6366-6373 a blank tax is TAX FREE, code 00, on a book that is not T; PRT-116, :6456 the Tax Amt is worked out; PRT-127, :6460-6465 the totals are blank while the net is 0",
+      "PRT-031, TR_KR_ISU.cs:2952-2954 the Sr column; PRT-045, :3502-3533, :3712-3714 ItCode of 5 with the item help; PRT-046, :3726-3729 ItName typed over, 50; PRT-049, PRT-055 BagWt and GhtWt (hidden by the installer, shown by a company's setup); PRT-070, :3268-3303 the arrows; PRT-073 Enter on the last cell gives a row and Ctrl+D empties one; PRT-114, :6366-6373 a blank tax is TAX FREE, code 00, on a book that is not T; PRT-116, :6456 the Tax Amt is worked out; PRT-127, :6460-6465 the totals are blank while the net is 0",
       async (ctx) => {
         const free = `"TAX_CODE"='00' AND "SR_NO"=0`;
         const run = async () => {
@@ -122,7 +123,7 @@ export function purchaseReturnProofCases(C, setup) {
             lengths[name] = await cell(page, 0, name).evaluate((el) => el.maxLength);
           assert.deepEqual(lengths, { TagNo: 15, ItCode: 5, ItName: 50 });
           await fillLine(page, 0, LINE_W);
-          await button(page, '+ Add line').click();
+          await newRow(page);
           await fillLine(page, 1, LINE_W);
           const sr = () =>
             page
@@ -135,16 +136,14 @@ export function purchaseReturnProofCases(C, setup) {
           await press(page, 'ArrowUp', 'Pcs line 1');
           await press(page, 'ArrowRight', 'GrWt line 1');
           await press(page, 'ArrowLeft', 'Pcs line 1');
-          await button(page, 'Remove line 2').click();
+          await cell(page, 1, 'Pcs').press('Control+d');
           assert.deepEqual(asked.splice(0), ['This Row Record will Removed permantley ?']);
           await becomes(page, () => cell(page, 1, 'ItCode').inputValue(), '', 'row 2 is emptied');
           await cell(page, 0, 'ItName').fill('RETURNED CHAIN');
-          const all = page.getByTestId('purchase-return-grid-mode');
-          await all.click();
           await cell(page, 0, 'BagWt').fill('0.25');
           await cell(page, 0, 'GhtWt').fill('0.5');
           await cell(page, 0, 'BagWt').focus();
-          await ctx.shot(page, 'purchase-return-all-columns');
+          await ctx.shot(page, 'purchase-return-bag-and-ghat');
           const tax = box(page, 'Tax');
           await tax.fill('');
           await tax.press('Enter');

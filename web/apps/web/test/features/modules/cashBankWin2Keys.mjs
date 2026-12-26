@@ -1,3 +1,4 @@
+import { newRow, removeRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
@@ -477,7 +478,7 @@ export const win2KeyCases = [
         };
         await fillLine(1, PARTIES.local.code, '300');
         // An appended row takes the voucher date of its moment.
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await boxHolds(page, 'Line 2 clearing date', dated);
         await fillLine(2, PARTIES.interState.code, '400');
         // A date typed over row 2 stays when the voucher date changes again; the untouched row 1 follows.
@@ -505,20 +506,16 @@ export const win2KeyCases = [
           { sr: 1, ac: PARTIES.local.code, amt: 300, vd: voucherDate, clr: voucherDate },
           { sr: 2, ac: PARTIES.interState.code, amt: 400, vd: voucherDate, clr: typed },
         ]);
-        // The cleared grid is one blank row that holds today again, while × empties its row.
+        // The cleared grid is one blank row that holds today again, while Ctrl+D empties its row.
         await voucherNoHolds(page, await nextNumber(ctx, BANK_RECEIPT_BOOK));
         await boxHolds(page, 'Line 1 clearing date', today);
         await page.getByLabel('Voucher date', { exact: true }).fill(dated);
         await boxHolds(page, 'Line 1 clearing date', dated);
-        await page
-          .locator('table.grid tbody tr')
-          .first()
-          .getByRole('button', { name: 'Blank line 1', exact: true })
-          .click();
-        // Ctrl+D and × empty every cell of the row, the Clearing Dt too (TR_CASH.cs:2116-2121).
+        await removeRow(page, 1);
+        // Ctrl+D empties every cell of the row, the Clearing Dt too (TR_CASH.cs:2116-2121).
         await boxHolds(page, 'Line 1 clearing date', '__/__/____');
         return {
-          observation: `grid voucher ${vchNo} saved on ${voucherDate}: row 1 untouched stored ${voucherDate}, row 2 typed stored ${typed}; the blank row held ${today} after the save, followed ${dated}, and × left the row empty`,
+          observation: `grid voucher ${vchNo} saved on ${voucherDate}: row 1 untouched stored ${voucherDate}, row 2 typed stored ${typed}; the blank row held ${today} after the save, followed ${dated}, and Ctrl+D left the row empty`,
           expected:
             'an untouched Clearing Dt is the voucher date, on screen and as stored; a typed one stays',
           database: { rows },

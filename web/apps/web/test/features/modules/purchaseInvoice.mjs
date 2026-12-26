@@ -1,3 +1,4 @@
+import { newRow, purchaseCell } from './gridRows.mjs';
 import { tagPurchaseLine, withTagProduct } from './purchaseLineTag.mjs';
 import { checkVoucherHelp, pickVoucher } from './voucherHelpShared.mjs';
 import { salesScreen } from './salesInvoice.mjs';
@@ -126,27 +127,22 @@ const field = (page, label) =>
     .locator('input,select')
     .first();
 const grid = (page) => page.getByTestId('purchase-line-grid').first();
-const cell = (page, row, n) =>
-  grid(page).locator('tbody tr').nth(row).locator(`td:nth-child(${n}) input`).first();
-/**
- * U220: the purchase row's cells in the desktop's Enter order (TR_PURC.cs:6540-6970). Fine and Amount follow the
- * extended columns and are not inputs.
- */
+/** The purchase row's cells by the field they hold; the grid's order is TR_PURC's (TR_PURC.cs:6065-6230). */
+const cell = purchaseCell;
 const COL = Object.freeze({
-  item: 1,
-  // B260: WthStk (mSG_PR col 7, NextDm TR_PURC.cs:6104) follows the item.
-  withStock: 2,
-  pcs: 3,
-  gross: 4,
-  othWt: 5,
-  net: 6,
-  touch: 7,
-  west: 8,
-  rate: 9,
-  lType: 10,
-  lRate: 11,
-  lAmt: 12,
-  othAmt: 13,
+  item: 'itCode',
+  withStock: 'withStock',
+  pcs: 'pcs',
+  gross: 'grossWt',
+  othWt: 'lessWt',
+  net: 'netWt',
+  touch: 'touch',
+  west: 'westPct',
+  rate: 'rate',
+  lType: 'lType',
+  lRate: 'making',
+  lAmt: 'labourAmount',
+  othAmt: 'otherAmount',
 });
 
 /** Tax Amt is a cell the operator may type over (TR_PURC.cs:14636-14652), so its figure is an input value. */
@@ -1038,10 +1034,9 @@ export const purchaseInvoice = {
           await pickSupplier(page, PARTIES.local.code);
           await fillLine(page, 0, LINE_GROSS_RATE_TYPE);
           for (let row = 1; row < 3; row++) {
-            await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+            await newRow(page);
             await fillLine(page, row, LINE_GROSS_RATE_TYPE);
           }
-          await page.getByTestId('purchase-grid-mode').click();
           for (const [row, rateType] of [
             [1, 'P'],
             [2, '1'],
@@ -1148,7 +1143,7 @@ export const purchaseInvoice = {
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_G);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await fillLine(page, 1, LINE_S);
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());
@@ -1370,10 +1365,9 @@ export const purchaseInvoice = {
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_ROUND);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         // The amount follows a typed fine only when the rate comes after it (TR_PURC.cs:7172-7192).
         await fillLine(page, 1, { ...LINE_FINE_BOUNDARY, rate: undefined });
-        await page.getByTestId('purchase-grid-mode').click();
         await page.getByLabel('Ghat Wt row 1', { exact: true }).fill('0.5');
         await page.getByLabel('West % row 1', { exact: true }).fill('0.4');
         await page.getByLabel('Labour % row 1', { exact: true }).fill('2.5');
@@ -1484,7 +1478,6 @@ export const purchaseInvoice = {
 
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
-        await page.getByTestId('purchase-grid-mode').click();
         await cell(page, 0, COL.net).fill('21');
         assert.equal(
           await page.getByLabel('L Amt row 1', { exact: true }).inputValue(),
@@ -3081,7 +3074,6 @@ export const purchaseInvoice = {
         await openPurchase(page);
         await pickSupplier(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_G);
-        await page.getByTestId('purchase-grid-mode').click();
         await grid(page).getByLabel('Line Tax % row 1', { exact: true }).fill('5');
         const response = await save(page);
         assert.equal(response.status(), 201, await response.text());

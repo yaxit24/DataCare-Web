@@ -284,7 +284,7 @@ export default function SalesEntryPage() {
   const [busy, setBusy] = useState(false);
   // B122: Print and the saved bill's print (BtnPrint_Click), useSalePrint.tsx.
   const billPrint = useSalePrint({ coBook, coYear, lcCode, loadedVchNo }, setErr);
-  const { printGate, printDoc, setPrintDoc } = billPrint;
+  const { printGate } = billPrint;
   const cashRef = useRef<HTMLInputElement>(null);
   const creditParty = useRef('WALKIN');
   const partyFieldRef = useRef<HTMLDivElement>(null);
@@ -536,7 +536,6 @@ export default function SalesEntryPage() {
     setHiddenNo('');
     setShowHidden(false);
     pan.hide();
-    setPrintDoc('');
     row.setActiveRow(0);
     walkIn.reset();
     setLoadedVchNo('');
@@ -635,7 +634,6 @@ export default function SalesEntryPage() {
       setResult(null);
       setVchTime(String(view.vchTime ?? ''));
       setHiddenNo(String(view.hiddenVoucherNo ?? ''));
-      setPrintDoc(''); // U02: opening a bill closes the saved panel over the form
       setVchDate(String(view.vchDate));
       setRefNo(String(view.billNo ?? ''));
       setAcCode(String(view.acCode ?? ''));
@@ -752,9 +750,8 @@ export default function SalesEntryPage() {
     ],
     voucher: loadedVersion,
     close: () => {
-      if (!result && !printDoc) return router.back();
+      if (!result) return router.back();
       setResult(null);
-      setPrintDoc('');
     },
   });
   /** SAL-553: the cursor goes to the box the refusal is about, once the form is open again. */
@@ -928,7 +925,7 @@ export default function SalesEntryPage() {
       if (!saved) return; // No: nothing saved, back at the order amount
       await linked.saved(saved, !!linkedBody);
       // B122, TR_SALE.cs:16263-16264: after the save CLEAR_DATA, then BtnPrint_Click. The form starts the next bill
-      // (Voucher No shows the next number) and the saved bill's print shows in the page.
+      // (Voucher No shows the next number) and the Print Menu opens for the saved bill (U333).
       newSale();
       // The box holds the next number at once; the book is read again and refreshes it (lib/useSaleNextNumber).
       next.clear(saved.vchNo);
@@ -938,7 +935,7 @@ export default function SalesEntryPage() {
         window.alert(`Current Voucher No has been changd New Voucher No is '${savedNo}'`);
       if (fromReport.current) return router.back();
       setResult(saved);
-      void billPrint.printSaved(savedNo);
+      billPrint.printSaved(savedNo);
     } catch (e) {
       const message =
         e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed';
@@ -1333,82 +1330,65 @@ export default function SalesEntryPage() {
       {pan.node}
       {rowHelps.dialog}
       {billPrint.menu}
-      {/* U02 (Win(2) round 4): the saved note and the saved bill's print open over the form, as the desktop's print
-          window does after the save (BtnPrint_Click, TR_SALE.cs:16263-16264), so they never push the form below the
-          window; Close takes them away. */}
-      {(result || printDoc) && (
-        <SavedOverForm
-          testId="sales-saved"
-          onClose={() => {
-            setResult(null);
-            setPrintDoc('');
-          }}
-        >
-          {result && (
-            <div>
-              <div className="toolbar">
-                <span className="msg ok">Saved — Voucher #{result.vchNo}</span>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() =>
-                    printGate.open(
-                      `/api/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}`,
-                    )
-                  }
-                >
-                  View Invoice PDF
-                </button>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() =>
-                    openDocument(
-                      `/api/sales/quotation?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}&format=html`,
-                    )
-                  }
-                >
-                  Estimate / Quotation
-                </button>
-              </div>
-              <div className="tiles">
-                {Object.entries(result.totals).map(([k, v]) => (
-                  <div className="tile" key={k}>
-                    <div className="muted">{k}</div>
-                    <div className="big kpi">{Number(v).toLocaleString('en-IN')}</div>
-                  </div>
-                ))}
-              </div>
-              {result.billProfit && (
-                <div className="tiles">
-                  <div className="tile" data-testid="sales-bill-profit">
-                    <div className="muted">Bill profit</div>
-                    <div className="big kpi">
-                      {result.billProfit.total.toLocaleString('en-IN', {
-                        minimumFractionDigits: 2,
-                      })}
-                    </div>
-                    {/* A line whose cost basis is unknown contributes nothing, so it is called out rather than
-                    quietly counted as pure margin. */}
-                    {result.billProfit.lines.some((l) => l.basis === 'none') && (
-                      <div className="muted">
-                        {result.billProfit.lines.filter((l) => l.basis === 'none').length} line(s)
-                        have no cost basis and are excluded
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+      {/* U02 (Win(2) round 4): the saved note opens over the form, under the Print Menu, so it never pushes the form
+          below the window; Close takes it away. */}
+      {result && (
+        <SavedOverForm testId="sales-saved" onClose={() => setResult(null)}>
+          <div>
+            <div className="toolbar">
+              <span className="msg ok">Saved — Voucher #{result.vchNo}</span>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() =>
+                  printGate.open(
+                    `/api/sales/invoice?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}`,
+                  )
+                }
+              >
+                View Invoice PDF
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() =>
+                  openDocument(
+                    `/api/sales/quotation?coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&vchNo=${encodeURIComponent(String(result.vchNo))}&format=html`,
+                  )
+                }
+              >
+                Estimate / Quotation
+              </button>
             </div>
-          )}
-          {printDoc && (
-            <iframe
-              title="Sales Invoice print"
-              data-testid="sales-saved-print"
-              srcDoc={printDoc}
-              style={{ width: '100%', height: 360, border: '1px solid #ccc' }}
-            />
-          )}
+            <div className="tiles">
+              {Object.entries(result.totals).map(([k, v]) => (
+                <div className="tile" key={k}>
+                  <div className="muted">{k}</div>
+                  <div className="big kpi">{Number(v).toLocaleString('en-IN')}</div>
+                </div>
+              ))}
+            </div>
+            {result.billProfit && (
+              <div className="tiles">
+                <div className="tile" data-testid="sales-bill-profit">
+                  <div className="muted">Bill profit</div>
+                  <div className="big kpi">
+                    {result.billProfit.total.toLocaleString('en-IN', {
+                      minimumFractionDigits: 2,
+                    })}
+                  </div>
+                  {/* A line whose cost basis is unknown contributes nothing, so it is called out rather than
+                    quietly counted as pure margin. */}
+                  {result.billProfit.lines.some((l) => l.basis === 'none') && (
+                    <div className="muted">
+                      {result.billProfit.lines.filter((l) => l.basis === 'none').length} line(s)
+                      have no cost basis and are excluded
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </SavedOverForm>
       )}
       <VoucherList

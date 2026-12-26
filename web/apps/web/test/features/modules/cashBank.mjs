@@ -1,3 +1,4 @@
+import { newRow, removeRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { randomUUID } from 'node:crypto';
@@ -488,7 +489,7 @@ export const cashBank = {
         const balances = async () => Promise.all(grid.map((l) => partyBalance(ctx, l.party)));
         const before = await balances();
         await openForm(page, '/txn/receipt');
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         for (const [i, l] of grid.entries()) {
           const n = i + 1;
           const party = page.getByLabel(`Line ${n} party`, { exact: true });
@@ -1246,7 +1247,7 @@ export const cashBank = {
             const box = document.querySelector('[aria-label="Voucher No"]');
             return box?.getAttribute('placeholder') === n && box?.value === n;
           }, next);
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          await newRow(page);
           const fillLine = async (n, party, amount, remark) => {
             const p = page.getByLabel(`Line ${n} party`, { exact: true });
             await p.fill(party);
@@ -1292,8 +1293,8 @@ export const cashBank = {
           );
           // Edit: line 1 600 -> 650, blank line 2, enter in its place the local party 125.
           await page.getByLabel('Line 1 amount', { exact: true }).fill('650');
-          // × blanks the row in place after the question (TR_CASH.cs:2111-2124); the next entry goes into it.
-          await page.getByRole('button', { name: 'Blank line 2', exact: true }).click();
+          // Ctrl+D blanks the row in place after the question (TR_CASH.cs:2111-2124); the next entry goes into it.
+          await removeRow(page, 2);
           assert.equal(await page.getByLabel('Line 2 amount', { exact: true }).inputValue(), '');
           await fillLine(2, PARTIES.local.code, '125', 'THIRD');
           assert.equal(
@@ -1405,7 +1406,7 @@ export const cashBank = {
         try {
           await openForm(page, '/txn/payment?mode=BANK');
           await pickBankIfAsked(page);
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          await newRow(page);
           for (const h of ['Chq No', 'Clearing Dt', 'Charges'])
             await page.getByRole('columnheader', { name: h, exact: true }).waitFor();
           const voucherDate = isoOfBox(

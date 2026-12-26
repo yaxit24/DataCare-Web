@@ -158,11 +158,11 @@ export const headerCases = [
       const next = page.getByRole('button', { name: 'Next voucher', exact: true });
       assert.equal((await previous.innerText()).trim(), '<');
       assert.equal((await next.innerText()).trim(), '>');
-      // At the left of the bar, ahead of + Add line.
+      // At the left of the bar.
       const bar = page.locator('form .toolbar').last();
       assert.deepEqual(
-        (await bar.getByRole('button').allInnerTexts()).slice(0, 3).map((t) => t.trim()),
-        ['<', '>', '+ Add line'],
+        (await bar.getByRole('button').allInnerTexts()).slice(0, 2).map((t) => t.trim()),
+        ['<', '>'],
       );
       const loaded = (vchNo) =>
         page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();

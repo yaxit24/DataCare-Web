@@ -1,3 +1,5 @@
+import { printMenu } from './printMenu.mjs';
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { seedApprovalTag } from './approvalHelpers.mjs';
@@ -331,7 +333,7 @@ export function salesInvoiceWpT3Cases(h) {
         });
         await page.getByLabel('LType line 1', { exact: true }).selectOption('G');
         await h.cell(page, 0, 12).fill('25');
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         // Line 2: 5 g x 6,000 = 30,000; fixed labour 1,250 with LType K beside it (G107: TR_SALE.cs:15425 saves column
         // 25 whatever priced the amount; a LbrAmt with no LbrRate is not recomputed, :11072-11077).
         await h.fillLine(page, 1, {
@@ -417,7 +419,7 @@ export function salesInvoiceWpT3Cases(h) {
       'wp-t3.save-clears-and-prints',
       'T01',
       'mutation',
-      'B122/G108, TR_SALE.cs:16263-16264: after the save CLEAR_DATA (next number, Employee 001 as :14103-14111 when the employee is not mandatory) then BtnPrint_Click shows the saved bill',
+      'B122/G108, TR_SALE.cs:16263-16264: after the save CLEAR_DATA (next number, Employee 001 as :14103-14111 when the employee is not mandatory) then BtnPrint_Click opens the Print Menu for the saved bill (U333)',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
@@ -425,10 +427,21 @@ export function salesInvoiceWpT3Cases(h) {
         assert.equal(await h.field(page, 'Employee').inputValue(), '001');
         await h.pickParty(page, PARTIES.local.code);
         await h.fillLine(page, 0, h.LINE_A);
-        const saved = await h.save(page);
+        const saved = await h.save(page, 'Save', { keepMenu: true });
         assert.equal(saved.status(), 201, await saved.text());
         const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
-        await page.getByTestId('sales-saved-print').waitFor();
+        // U333: MS_PRINT for the saved bill, Original ticked (:16249-16260).
+        assert.equal(
+          await printMenu(page).getByLabel('Original', { exact: true }).isChecked(),
+          true,
+        );
+        const [printed] = await Promise.all([
+          page.context().waitForEvent('page'),
+          printMenu(page).getByRole('button', { name: 'Print', exact: true }).click(),
+        ]);
+        assert.match(printed.url(), new RegExp(`/api/sales/${vchNo}/print\\?`));
+        await printed.close();
+        await printMenu(page).waitFor({ state: 'detached' });
         const next = String(Number(vchNo) + 1).padStart(5, '0');
         await page.waitForFunction(
           (want) =>

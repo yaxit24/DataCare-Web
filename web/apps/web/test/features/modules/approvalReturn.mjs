@@ -1,3 +1,4 @@
+import { newRow, removeRow } from './gridRows.mjs';
 import { returnRowCases } from './tagFormRows.mjs';
 import { approvalReturnC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
@@ -947,7 +948,7 @@ export const approvalReturn = {
         const two = await seedApprovalTag(ctx, 'ARJ');
         const { page } = await openApproval(ctx);
         await fillIssue(page, one.tag, 'partial return source');
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         const second = label(page, 'TagNo line 2');
         await second.fill(two.tag);
         await second.locator('xpath=..').getByText(two.tag, { exact: false }).first().waitFor();
@@ -957,7 +958,7 @@ export const approvalReturn = {
         const issueResult = await issueResponse.json();
         const issue = { voucherNo: String(issueResult.voucherNo), tag: one.tag };
         const returnPage = await prepareReturn(ctx, issue);
-        await returnPage.getByRole('button', { name: 'Remove line 2', exact: true }).click();
+        await removeRow(returnPage, 2);
         const response = await saveApproval(returnPage, 'return');
         assert.equal(response.status(), 201, await response.text());
         assert.deepEqual(await tagState(ctx, one.tag), { apr: 'N', transfer: 'N', balance: 1 });
@@ -991,7 +992,7 @@ export const approvalReturn = {
         const two = await seedApprovalTag(ctx, 'ARQ');
         const { page } = await openApproval(ctx);
         await fillIssue(page, one.tag, 'picker source');
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         const second = label(page, 'TagNo line 2');
         await second.fill(two.tag);
         await second.locator('xpath=..').getByText(two.tag, { exact: false }).first().waitFor();
@@ -1000,7 +1001,7 @@ export const approvalReturn = {
         assert.equal(saved.status(), 201, await saved.text());
         const issue = { voucherNo: String((await saved.json()).voucherNo), tag: one.tag };
         const returnPage = await prepareReturn(ctx, issue);
-        await returnPage.getByRole('button', { name: 'Remove line 2', exact: true }).click();
+        await removeRow(returnPage, 2);
         assert.equal((await saveApproval(returnPage, 'return')).status(), 201);
         await returnPage.getByTestId('approval-return-new').click();
         await Promise.all([

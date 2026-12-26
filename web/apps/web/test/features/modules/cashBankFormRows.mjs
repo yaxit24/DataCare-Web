@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { readHelp } from './codeHelpShared.mjs';
@@ -97,7 +98,7 @@ export const formRowCases = [
         await page.keyboard.press('F1');
         const { heads } = await readHelp(page);
         await pickParty(page, PARTIES.local.code);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await box(page, 'Line 1 party').focus();
         await page.keyboard.press('End');
         await page.keyboard.press('ArrowRight');

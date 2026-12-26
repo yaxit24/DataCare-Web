@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
@@ -68,7 +69,6 @@ export function salesProofCases(h) {
     await deleteSale(page, vchNo);
   };
   const cancel = (page) => page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  const addLine = (page) => page.getByRole('button', { name: '+ Add line', exact: true }).click();
   const readHelp = async (page) => {
     const help = page.locator(HELP);
     await help.waitFor();
@@ -283,7 +283,7 @@ export function salesProofCases(h) {
       'proof.rate-with-fine',
       'T03',
       'mutation',
-      'SAL-020: TR_SALE.cs:10740-10800 ItAmt = ItRate x NetWt, or x Fine under RtWith F; :9090 a new row takes SL_AMT_TYPE; the installer hides the cell, on the web it stands under All columns',
+      'SAL-020: TR_SALE.cs:10740-10800 ItAmt = ItRate x NetWt, or x Fine under RtWith F; :9090 a new row takes SL_AMT_TYPE; the installer hides the cell, the column setup shows it',
       async (ctx) => {
         const page = await open(ctx);
         await h.fillLine(page, 0, {
@@ -291,8 +291,7 @@ export function salesProofCases(h) {
           ...{ rate: '6000' },
         });
         await becomes(page, () => value(page, 'Amount line 1'), '60000', '6,000 x 10');
-        await page.getByTestId('sales-grid-mode').click();
-        await box(page, 'Rate With row 1').fill('F');
+        await box(page, 'Rate With line 1').fill('F');
         // Fine 10 x 91.6% = 9.160; 6,000 x 9.16 = 54,960.
         await becomes(page, () => value(page, 'Amount line 1'), '54960', '6,000 x 9.16');
         const vchNo = await saved(page);
@@ -424,7 +423,7 @@ export function salesProofCases(h) {
           await h.fillLine(page, 0, LINE_A);
           await box(page, 'Gross line 1').press('Enter');
           await stone(page, 1, { ItCode: STONE, Pcs: '1', Weight: '0.5', Rate: '1000' });
-          await addLine(page);
+          await newRow(page);
           assert.equal(await box(page, 'Tag line 2').count(), 1);
           await h.fillLine(page, 1, {
             ...{ item: ITEMS.gold.code, pcs: '1', gross: '5', net: '5', rate: '6000' },
@@ -509,7 +508,7 @@ export function salesProofCases(h) {
             await stone(page, 1, { Pcs: '0' });
             await becomes(page, async () => Number(await value(page, 'Stone LbrAmt 1')), 20);
             assert.equal(Number(await value(page, 'Stone NetAmt 1')), 20);
-            await addLine(page);
+            await newRow(page);
             await h.fillLine(page, 1, { ...LINE_A });
             await box(page, 'Gross line 2').focus();
             await becomes(page, () => value(page, 'Print Name'), ITEMS.gold.name, 'its own name');
