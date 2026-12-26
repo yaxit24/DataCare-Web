@@ -2,6 +2,7 @@ import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { salesOrderC6Cases } from './salesOrderC6.mjs';
 import { salesOrderOpeningCases } from './salesOrderOpeningCases.mjs';
+import { salesOrderProofCases } from './salesOrderProofs.mjs';
 import { checkVoucherHelp } from './voucherHelpShared.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
@@ -223,7 +224,7 @@ async function enterOrder(
     // A new order opens on the counter party (CLEAR_DATA, TR_SALE_ORD.cs:8447); '' is the operator emptying the box.
     const party = page.getByLabel('Customer account', { exact: true });
     await party.fill('');
-    await party.press('Escape');
+    await party.blur(); // an Esc here closes the unchanged order (SOR-161)
   }
   for (const [i, line] of lines.entries()) {
     if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
@@ -516,6 +517,7 @@ const C = (id, group, kind, source, run, extra = {}) => ({
   ...extra,
 });
 
+const SCREEN = { C, BOOK, LINE_W, openOrder, pickCustomer, fillLine, loadOrder, save };
 export const salesOrder = {
   feature: 'sales-order',
   title: 'Transaction → Sales Order (TR_SALE_ORD)',
@@ -533,6 +535,10 @@ export const salesOrder = {
     'web/apps/web/test/features/modules/salesOrder.mjs',
     'web/apps/web/test/features/modules/oldPurchasePrint.mjs',
     'web/apps/web/test/features/modules/salesOrderC6.mjs',
+    'web/apps/web/test/features/modules/salesOrderProofs.mjs',
+    'web/apps/web/test/features/modules/proofShared.mjs',
+    'web/apps/web/components/SalesOrderDetails.tsx',
+    'web/apps/web/lib/salesOrderEscape.ts',
     'web/apps/web/test/features/faults.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
   ],
@@ -3662,8 +3668,7 @@ export const salesOrder = {
       },
     ),
     ...salesOrderOpeningCases({ C, openOrder, createOrder, loadOrder }),
-    ...salesOrderC6Cases({
-      ...{ C, BOOK, LINE_W, openOrder, pickCustomer, fillLine, loadOrder, save, seedApprovalTag },
-    }),
+    ...salesOrderC6Cases({ ...SCREEN, seedApprovalTag }),
+    ...salesOrderProofCases({ ...SCREEN, createOrder, deleteLoaded, openDetails }),
   ],
 };

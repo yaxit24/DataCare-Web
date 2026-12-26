@@ -26,7 +26,15 @@ export function leaveSalesOrderCell(
   policy: Policy,
   keepNet = false,
 ): Row {
-  let next = commitSalesOrderLabour(previous, row, field, policy);
+  // Pcs is shown and kept without decimals (:5678-5685).
+  const pcs = field === 'pcs' && row.pcs.trim() ? Number(row.pcs) : 0;
+  const whole = Number.isInteger(pcs) || !Number.isFinite(pcs);
+  let next = commitSalesOrderLabour(
+    previous,
+    whole ? row : setSalesOrderCell(row, 'pcs', round(pcs, 0).toFixed(0)),
+    field,
+    policy,
+  );
   // A weight that is not a number stays a draft (refused on save); it never rewrites the others.
   if (
     ![next.grossWt, next.lessWt, next.netWt, next.ghtPct].every((cell) =>

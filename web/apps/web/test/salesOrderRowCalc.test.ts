@@ -31,6 +31,13 @@ describe('Sales Order row weights', () => {
     expect(row.ghtWt).toBe('0.250');
     expect(row.orderEdits.at(-1)).toEqual({ kind: 'field', field: 'ghtWt', value: 0.25 });
   });
+  it('Pcs is kept without decimals (SOR-059, :5678-5685)', () => {
+    const row = leave(blank(1), 'pcs', '2.5');
+    expect(row.pcs).toBe('3');
+    expect(row.orderEdits.at(-1)).toEqual({ kind: 'field', field: 'pcs', value: 3 });
+    expect(leave(blank(1), 'pcs', '1.4').pcs).toBe('1');
+    expect(leave(blank(1), 'pcs', '2').pcs).toBe('2');
+  });
   it('a new row opens with Pcs 1, in the cell and in the journal (SOR-035, :5541)', () => {
     const row = newRowDefaults(blank(1), 'G');
     expect([row.pcs, row.rateFix, row.labourType]).toEqual(['1', 'N', 'G']);

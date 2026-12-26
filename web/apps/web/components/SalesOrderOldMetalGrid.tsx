@@ -114,7 +114,7 @@ export function SalesOrderOldMetalGrid({
     />
   );
   return (
-    <fieldset style={{ marginTop: 8 }}>
+    <fieldset id="sales-order-old-metal" style={{ marginTop: 8 }}>
       <legend>Old gold / old silver</legend>
       {rows.length > 0 && (
         <table>

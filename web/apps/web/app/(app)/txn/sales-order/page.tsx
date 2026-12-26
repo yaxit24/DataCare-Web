@@ -22,7 +22,6 @@ import { SalesOrderStones } from '../../../../components/SalesOrderStones';
 import {
   blank,
   blankOrderHeader,
-  extendedHeaderFields,
   hydrateSalesOrder,
   salesOrderPayload,
   salesOrderQuery,
@@ -30,8 +29,6 @@ import {
   salesOrderLineNet,
   salesOrderRowKept,
   selectSalesOrderDesign,
-  readonlyHeaderFields,
-  salesOrderTenderFields,
   upiTotal,
   type Row,
   type UpiRow,
@@ -80,10 +77,9 @@ import {
 } from '../../../../lib/salesOrderRowCalc';
 import { orderDayRate } from '../../../../lib/orderDayRate';
 import { PartyBalance } from '../../../../components/PartyBalance';
-import {
-  SalesOrderHeaderField,
-  isSalesOrderHeaderField,
-} from '../../../../components/SalesOrderHeaderField';
+import { SalesOrderDetails } from '../../../../components/SalesOrderDetails';
+import { SalesOrderHeaderField } from '../../../../components/SalesOrderHeaderField';
+import { useOrderEscape } from '../../../../lib/salesOrderEscape';
 import { SavedOverForm } from '../../../../components/SavedOverForm';
 import { openDocument } from '../../../../lib/openDocument';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
@@ -99,12 +95,6 @@ import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 const NO_COLUMNS: OrderColumn[] = [];
 const r2 = (x: number) => round(x, 2);
 /** The row cells the grid shows (U222); the specifications section shows the others. */
-/** The header fields with a cell of their own: the totals grid's, Employee and Description beside it, Ref No above. */
-const placedHeaderFields = new Set<string>([
-  ...['taxCode', 'billNo', 'rateCutRate', 'rateCutFine', 'bankAc', 'chequeNo', 'chequeAmount'],
-  ...['cardAc', 'cardAmount', 'upiAmount', 'oldGoldAmount', 'oldGoldFine', 'oldSilverAmount'],
-  ...['oldSilverFine', 'schemeAmount', 'empCode', 'vchDesc'],
-]);
 const money = (value: number) =>
   value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -837,6 +827,10 @@ export default function SalesOrderPage() {
       setMsg({ kind: 'err', text: selected.blocked });
       return;
     }
+    if (!selected && !voucherLookup.trim()) {
+      setMsg({ kind: 'err', text: 'Please Insert VchNo and try' }); // :9045-9049
+      return;
+    }
     if (selected && !selected.version) {
       setMsg({ kind: 'err', text: 'Reload this order before saving' });
       return;
@@ -860,8 +854,7 @@ export default function SalesOrderPage() {
       if (!payload.lines.length && !(Number(f.advanceAmount) || otherAdvance))
         throw new Error('Enter at least one item line');
       // SOR-005: a new order is saved under the number in the box; a taken one gets the next (salesOrder.ts).
-      if (!selected && voucherLookup.trim())
-        payload = { ...payload, vchNo: voucherLookup.trim() } as typeof payload;
+      if (!selected) payload = { ...payload, vchNo: voucherLookup.trim() } as typeof payload;
       let result: any;
       for (;;) {
         try {
@@ -964,8 +957,14 @@ export default function SalesOrderPage() {
   const printHref = (voucherNo: string) =>
     `/api/sales/order-confirmation?${scopeQuery}&vchNo=${encodeURIComponent(voucherNo)}&format=html`;
 
+  const screen = useOrderEscape(
+    gridTotals.gross + gridTotals.net + gridTotals.labour + gridTotals.other + gridTotals.gridTotal,
+    selected ? `${selected.voucherNo}/${selected.version}` : '',
+    () => (fromReport.current ? router.back() : router.push('/')),
+  );
+
   return (
-    <div style={{ minWidth: 0, maxWidth: '100%' }} className="desk-form">
+    <div {...screen} style={{ minWidth: 0, maxWidth: '100%' }} className="desk-form">
       <h1>Sales Order</h1>
       {msg && <div className={`msg ${msg.kind}`}>{msg.text}</div>}
       <div className="panel">
@@ -1108,6 +1107,7 @@ export default function SalesOrderPage() {
                 <label htmlFor="sales-order-customer-name">Customer Name</label>
                 <input
                   id="sales-order-customer-name"
+                  maxLength={50}
                   value={f.acName}
                   onChange={(e) => set('acName', e.target.value)}
                   onKeyDown={(e) => {
@@ -1263,60 +1263,12 @@ export default function SalesOrderPage() {
               />
             )}
             {linked.node}
-            <details style={{ marginTop: 8 }} ref={orderDetails}>
-              <summary>Order details</summary>
-              <div className="row">
-                {[...extendedHeaderFields, ...salesOrderTenderFields]
-                  .filter(([key]) => !placedHeaderFields.has(key))
-                  .map(([key, label]) => (
-                    <div className="field" key={key}>
-                      <label htmlFor={`sales-header-${key}`}>
-                        {key === 'netAmount' ? 'Saved Net Amount' : label}
-                        {readonlyHeaderFields.has(key) && (
-                          <span aria-hidden="true" className="muted">
-                            {' '}
-                            · Read only
-                          </span>
-                        )}
-                      </label>
-                      {isSalesOrderHeaderField(key) ? (
-                        <SalesOrderHeaderField
-                          id={`sales-header-${key}`}
-                          field={key}
-                          label={label}
-                          value={String(header[key] ?? '')}
-                          coYear={scope.coYear}
-                          onChange={(value) => setHeaderField(key, value)}
-                        />
-                      ) : (
-                        <input
-                          id={`sales-header-${key}`}
-                          value={header[key] ?? ''}
-                          readOnly={readonlyHeaderFields.has(key)}
-                          style={
-                            readonlyHeaderFields.has(key)
-                              ? {
-                                  backgroundColor: '#eef2f6',
-                                  color: '#374151',
-                                  borderStyle: 'dashed',
-                                  cursor: 'default',
-                                }
-                              : undefined
-                          }
-                          aria-description={
-                            key === 'netAmount'
-                              ? 'Saved calculated amount; update the item values to change the order.'
-                              : readonlyHeaderFields.has(key)
-                                ? 'Saved value; settlement workflow is not available here'
-                                : undefined
-                          }
-                          onChange={(e) => setHeaderField(key, e.target.value)}
-                        />
-                      )}
-                    </div>
-                  ))}
-              </div>
-            </details>
+            <SalesOrderDetails
+              header={header}
+              coYear={scope.coYear}
+              onField={setHeaderField}
+              detailsRef={orderDetails}
+            />
             {(editorCurrent ? rows : []).map((row, index) => (
               <details
                 key={row.clientKey}
