@@ -718,7 +718,18 @@ export const salesReturn = {
         await fillGiven(page, 0, GIVEN_W);
         // NetWt follows GrWt - OthWt (CommPassTotal :6683) and the row's NetAmt is 6,450.
         assert.equal(await given(page, 'NetWt').inputValue(), '4');
-        await page.getByTestId('issued-net-1').getByText('6,450.00').waitFor();
+        const net = given(page, 'NetAmt');
+        assert.equal(await net.inputValue(), '6450.00');
+        // SRT-130: a typed NetAmt is the price asked for and the labour takes the difference, paise too (:6982-7090).
+        for (const [typed, labour] of [
+          ['6300.5', '300.5'],
+          ['6450', '450'],
+        ]) {
+          await net.fill(typed);
+          await net.press('Tab');
+          assert.equal(await net.inputValue(), Number(typed).toFixed(2));
+          assert.equal(await given(page, 'LbrAmt').inputValue(), labour);
+        }
         await fillLine(page, 0, LINE_X);
         const settlement = page.getByTestId('sale-return-settlement');
         await settlement.getByTestId('payment-Net Amt').getByText('6,450.00').waitFor();

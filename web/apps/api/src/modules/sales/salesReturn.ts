@@ -65,12 +65,13 @@ import {
   walkIssuedMrpTx,
 } from './saleReturnIssued.js';
 import { typedSaleTax } from './saleTaxAccounts.js';
-import { withReturnLabour } from './saleReturnLabour.js';
+import { returnLabourCode, withReturnLabour } from './saleReturnLabour.js';
 import {
   priceReturnedLine,
   returnLabourCodeFor,
   type SaleReturnLineInput,
 } from './saleReturnReceived.js';
+import { saleReturnDayBookTaxAcTx } from './saleReturnDayBook.js';
 import { assertSaleReturnReceivedTx } from './saleReturnReceivedChecks.js';
 import { returnFineShownTx } from './saleReturnHelps.js';
 import {
@@ -113,7 +114,7 @@ export interface SaleReturnInput {
   taxAmount?: number;
   /** SL_DATA.CHQ_NO (:12724). */
   chequeNo?: string;
-  /** SL_DATA.CARD_AC, the card's own bank account; the bank account when absent. */
+  /** SL_DATA.CARD_AC, the card's own account; a card amount needs it (TR_SALE_RTN.cs:12113-12120). */
   cardAc?: string;
   vchDate?: Date | string;
   discountAmount?: number;
@@ -387,22 +388,25 @@ export async function createSaleReturn(
           : basis.quantity > 0 && rounded.rate != null
             ? saleItemAmountWhole(basis, rounded.rate)
             : 0;
-      return {
-        in: rounded,
-        calc: computeLine(
-          // B222, G202: a line may carry the desktop LType (G/N/K/P) with LbrRate and a typed or imported LbrAmt.
-          { ...withReturnLabour(rounded, behavior.labourIncludesGhat), metalAmount },
-          returnRoundingPolicy,
-          amountType,
-          behavior.labourIncludesGhat,
-          // TR_SALE_RTN.cs:4963 derives a percentage line's rate from the item rate like the Sale, but its basis
-          // switch falls back to GROSS weight (:4975-4993), not to net + ghat.
-          {
-            basis: desktopLabourTypeFor(rounded.labourType, behavior.labourType),
-            rule: 'saleReturn',
-          },
-        ),
-      };
+      const calc = computeLine(
+        // B222, G202: a line may carry the desktop LType (G/N/K/P) with LbrRate and a typed or imported LbrAmt.
+        { ...withReturnLabour(rounded, behavior.labourIncludesGhat), metalAmount },
+        returnRoundingPolicy,
+        amountType,
+        behavior.labourIncludesGhat,
+        // TR_SALE_RTN.cs:4963 derives a percentage line's rate from the item rate like the Sale, but its basis
+        // switch falls back to GROSS weight (:4975-4993), not to net + ghat.
+        {
+          basis: desktopLabourTypeFor(rounded.labourType, behavior.labourType),
+          rule: 'saleReturn',
+        },
+      );
+      // The LbrAmt cell is saved as it stands: one that a typed NetAmt gave has paise (:6982-6999).
+      if (returnLabourCode(rounded) && rounded.labourFixed != null) {
+        calc.labour = round2(num(rounded.labourFixed));
+        calc.net = round2(calc.metal + calc.labour + num(rounded.otherAmount));
+      }
+      return { in: rounded, calc };
     };
     // The item master fills what choosing the item fills in the grid: IT_TYPE, TAG_TYPE, RATE_TYPE and PR_CODE of a
     // received row (TR_SALE_RTN.cs:4172-4177), and of an item given (its columns 30, 32 and 39), a tag's own first.
@@ -672,8 +676,8 @@ export async function createSaleReturn(
       AC_NAME: input.acName ?? null,
       EMP_CODE: str(input.empCode) || null,
       BANK_AC: str(input.bankAc) || null,
-      // Card settles to its own account when one is given, else to the bank account; the card legs read CARD_AC (Ac_Ledr.cs:1361-1367).
-      CARD_AC: tender.card !== 0 ? str(input.cardAc) || str(input.bankAc) : '',
+      // MSG2_TOTAL[5,5], kept without a card amount too (TR_SALE_RTN.cs:12716); the card legs read it (Ac_Ledr.cs:1361-1367).
+      CARD_AC: str(input.cardAc),
       CHQ_NO: str(input.chequeNo).slice(0, 10),
       VCH_DESC: str(input.description),
       VCH_DATE: vchDate,
@@ -732,7 +736,12 @@ export async function createSaleReturn(
         itemName: itemNameOf(row.IT_CODE),
         row,
       })),
-      accounts: { control: controlAc, tax: taxAc, ...accounts },
+      accounts: {
+        control: controlAc,
+        tax: taxAc,
+        dayBookTax: await saleReturnDayBookTaxAcTx(tx, input.scope, taxAc),
+        ...accounts,
+      },
     };
     const ledger = buildSaleReturnLedger(facts);
     const rojmelRows = buildSaleReturnRojmel(facts);

@@ -115,9 +115,9 @@ describe('Sales Return received line', () => {
       labourFixed: 210,
       lineNet: 4210,
     });
-    // Another cell leaves the typed amount; the weight prices it again (4.5 x 50 = 225).
+    // Another cell leaves the typed amount, a weight too, until LRate changes (SRT-106, TR_SALE_RTN.cs:4891-4918).
     expect(type(line, [['otherAmount', '10']]).netAmount).toBe('4220.00');
-    expect(type(line, [['grossWt', '4.5']]).labourAmount).toBe('225.00');
+    expect(type(line, [['grossWt', '4.5']]).labourAmount).toBe('210.00');
   });
 
   it('choosing an item of another product clears the tag (:4137-4179)', () => {

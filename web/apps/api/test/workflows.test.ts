@@ -138,7 +138,14 @@ describe('double-entry workflow — sale, purchase, and reversals', () => {
       partyMasterName: '',
       returned: [{ srNo: 1, saleAc: 'SALES', itemName: 'Gold', row: { NET_AMT: totals.taxable } }],
       issued: [],
-      accounts: { control: 'CTRL', tax: 'GST', cash: null, slot3: null, slot4: null },
+      accounts: {
+        control: 'CTRL',
+        tax: 'GST',
+        dayBookTax: 'GST',
+        cash: null,
+        slot3: null,
+        slot4: null,
+      },
     });
     expect(() => assertBalanced(ret)).not.toThrow();
     const net: Record<string, number> = {};
