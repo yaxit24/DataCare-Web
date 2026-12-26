@@ -298,7 +298,9 @@ export function contraPostInput(
   ctx: ContraPostingContext,
 ): PostInput {
   const { key, book, vchDate } = ctx;
-  const ledger = contraPostsLedger(book) ? contraLedger(key, book.shortName, rows, vchDate) : [];
+  const ledger = contraPostsLedger(book)
+    ? contraLedger(key, book.shortName, rows, vchDate, ctx)
+    : [];
   const rojmelRows = buildJournalRojmel(
     {
       scope: { coCode: key.CO_CODE, lcCode: key.LC_CODE, coYear: key.CO_YEAR },

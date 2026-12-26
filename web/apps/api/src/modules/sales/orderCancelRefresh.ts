@@ -1,16 +1,20 @@
 import { createHash } from 'node:crypto';
 import { round } from '@datacare/core';
 import { type RefreshCandidate, type RefreshVoucherScope } from '../finance/contraRefresh.js';
-import { PostingAccountValidationError, resolveBookSlotRowsTx } from '../shared/postingAccounts.js';
+import { PostingAccountValidationError } from '../shared/postingAccounts.js';
 import { onOrAfterOpening, openingDateTx } from './refreshOpeningDate.js';
-import { cashAccountTx, orderCancelPostings, type OrderCancelPostingRow } from './orderCancel.js';
+import {
+  cancelKasarAccountTx,
+  cashAccountTx,
+  DESKTOP_CASH_AC,
+  orderCancelPostings,
+  type OrderCancelPostingRow,
+} from './orderCancel.js';
 
 type Row = Record<string, any>;
 const text = (v: unknown) => String(v ?? '').trim();
 const num = (v: unknown) => Number(v ?? 0);
 const r2 = (n: number) => round(n, 2);
-/** Ac_Rojmel.cs:396 `A.PAID_AC <> '00001'`: the desktop's cash account, compared, never posted to. */
-const DESKTOP_CASH_AC = '00001';
 
 /**
  * Data Refresh > Account for Order Cancel (preview only). AcRefresh runs Order_Adj_Ledr and Order_Adj_Rojmel over the
@@ -19,7 +23,8 @@ const DESKTOP_CASH_AC = '00001';
  * orderCancelPostings, the builder writeOrderCancelTx posts through. Nothing is written, no order or tag is read.
  *
  * Accounts: the desktop posts kasar to the literal '00042' and leaves the day-book refund row out when PAID_AC is
- * '00001'. The web uses slot 2 (kasar) and slot 1 (cash) of the cancel book. SL_ORD_ADJ does not store the kasar
+ * '00001'. The web uses slot 2 (kasar) and slot 1 (cash) of the cancel book, and those two in a book without slots, as
+ * the desktop's own is (B289). SL_ORD_ADJ does not store the kasar
  * account, so a voucher with kasar whose stored kasar leg names another account, or whose book has no usable slot 2,
  * is unverified rather than re-posted to today's slot.
  */
@@ -58,8 +63,10 @@ export async function deriveOrderCancelPostingsTx(
     return refuse('older shape: rows disagree on the voucher date, time, hidden number or user');
   if (!text(head.VCH_DATE)) return refuse('older shape: missing VCH_DATE');
   const serials = stored.map((r) => num(r.SR_NO));
+  // The desktop never sets SR_NO: its one-order cancel holds 0 (TR_SL_ORD_ADJ.cs:3526-3582). Several rows with 0 share
+  // their row keys and cannot be told apart.
   if (
-    serials.some((n) => !Number.isInteger(n) || n < 1) ||
+    serials.some((n) => !Number.isInteger(n) || n < 0) ||
     new Set(serials).size !== serials.length
   )
     return refuse('older shape: missing or repeated serials');
@@ -73,17 +80,13 @@ export async function deriveOrderCancelPostingsTx(
   const hasKasar = stored.some((r) => r2(num(r.KASAR_AMT)) !== 0);
   // Slot 1 is the cash account whose own day-book row is left out (blank when the book has none, as the writer does).
   const cashAc = await cashAccountTx(tx, scope);
-  let slots: Awaited<ReturnType<typeof resolveBookSlotRowsTx>>;
-  try {
-    slots = await resolveBookSlotRowsTx(tx, scope, 'kasar');
-  } catch (error) {
-    if (error instanceof PostingAccountValidationError)
-      return refuse('configuration drift: the cancel book has repeated BOOK_DETL slots');
-    throw error;
-  }
   let kasarAc = '';
   if (hasKasar) {
-    kasarAc = slots.get(2)?.accountCode ?? '';
+    try {
+      kasarAc = await cancelKasarAccountTx(tx, scope, 0);
+    } catch (error) {
+      if (!(error instanceof PostingAccountValidationError)) throw error;
+    }
     if (!kasarAc || kasarAc === cashAc)
       return refuse(
         'kasar account not settled: SL_ORD_ADJ does not store it (desktop 00042) and slot 2 is not usable',

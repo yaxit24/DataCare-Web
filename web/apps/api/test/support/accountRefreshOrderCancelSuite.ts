@@ -136,6 +136,50 @@ export function orderCancelRefreshSuite(tenant: string) {
       expect(await source()).toEqual(before);
     });
 
+    describe("B289: a cancel book without account slots, as the desktop's own (081)", () => {
+      beforeEach(async () => {
+        await exec(`DELETE FROM "BOOK_DETL" WHERE tenant_id=$1`);
+        await exec(
+          `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE") VALUES ($1,'01','00','00042','KASAR A/C','L')`,
+        );
+      });
+      it('a cancel posts kasar to 00042 and leaves the cash refund row out of the day book', async () => {
+        await cancel([rowA, rowB]);
+        const legs = await query(
+          `SELECT right(rtrim("LEDR_KEY"),3) k,"AC_CODE" ac,"DR_AMT"::float8 dr,"CR_AMT"::float8 cr FROM "AC_DATA"
+            WHERE tenant_id=$1 AND "AC_CODE" IN ('00001','00042') ORDER BY k`,
+        );
+        expect(legs).toEqual([
+          { k: '102', ac: '00001', dr: 0, cr: 900 },
+          { k: '104', ac: '00042', dr: 0, cr: 100 },
+        ]);
+        const dayBook = await query(
+          `SELECT "AC_CODE" ac FROM "ROJ_MEL_DATA" WHERE tenant_id=$1 AND "AC_CODE" IN ('00001','00042','BANK') ORDER BY ac`,
+        );
+        expect(dayBook).toEqual([{ ac: '00042' }, { ac: 'BANK' }]);
+        expect((await all()).map((v) => [v.status, v.reason ?? ''])).toEqual([['match', '']]);
+      });
+      it('a desktop voucher with SR_NO 0 checks clean, a negative kasar too', async () => {
+        await cancel([{ ...rowA, kasarAmt: -200 }]);
+        await exec(`UPDATE "SL_ORD_ADJ" SET "SR_NO"=0 WHERE tenant_id=$1`);
+        // The ledger key ends in STR(SR_NO) and the leg, the day-book key in STR(SR_NO).
+        await exec(
+          `UPDATE "AC_DATA" SET "LEDR_KEY"=regexp_replace("LEDR_KEY",' 1([0-9]{2})$',' 0\\1') WHERE tenant_id=$1`,
+        );
+        await exec(
+          `UPDATE "ROJ_MEL_DATA" SET "LEDR_KEY"=regexp_replace("LEDR_KEY",' 1$',' 0') WHERE tenant_id=$1`,
+        );
+        expect((await all()).map((v) => [v.status, v.reason ?? '', v.tables])).toEqual([
+          ['match', '', []],
+        ]);
+      });
+      it('without the account 00042 a kasar is refused and nothing is written', async () => {
+        await exec(`DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE"='00042'`);
+        await expect(cancel([rowA])).rejects.toThrow(/kasar/i);
+        expect(await source()).toEqual([]);
+      });
+    });
+
     it.each(['AC_DATA', 'ROJ_MEL_DATA'])('detects damaged %s', async (table) => {
       await cancel([rowA, rowB]);
       await exec(`DELETE FROM "${table}" WHERE tenant_id=$1 AND right(rtrim("LEDR_KEY"),1)='1'`);

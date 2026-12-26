@@ -72,9 +72,12 @@ export async function derivePurchaseReturnPostingsTx(
     text(b?.BOOK_INOUT).toUpperCase() !== 'O'
   )
     return refuse('unsupported or ambiguous purchase-return book coverage');
-  // Purc_Rtn_GST posts the GST register only for a tax-invoice book (Ac_Tax.cs:229-246, BOOK_TYPE 'T').
-  if (num(h.TAX_AMT) && text(b!.BOOK_TYPE).toUpperCase() !== 'T')
-    return refuse('unsupported tax-register book coverage: Purc_Rtn_GST requires BOOK_TYPE T');
+  // The tax leg and its day-book row are posted on every book (Ac_Ledr.cs:532, Ac_Rojmel.cs:777; B292); only the GST
+  // register asks for a tax-invoice book (Ac_Tax.cs:229-246). A register on another book means the book was changed.
+  if (text(b!.BOOK_TYPE).toUpperCase() !== 'T' && (await load('TAX_DATA')).length)
+    return refuse(
+      'configuration drift: Purc_Rtn_GST requires BOOK_TYPE T, the voucher has a GST register',
+    );
   // Branches the web writer never takes: Purc_Rtn_Ledr's RATE_UNFIX 'Y' legs (:487-517, :554), hallmark, TCS and TDS.
   if (text(h.RATE_UNFIX).toUpperCase() === 'Y')
     return refuse('rate-unfixed return (RATE_UNFIX Y) is not re-derived');

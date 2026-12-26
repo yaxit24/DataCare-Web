@@ -267,7 +267,11 @@ export function saleReturnRefreshSuite(tenant: string) {
           WHERE tenant_id=$1`,
         'payment ambiguity',
       ],
-      ['gapped serial', `UPDATE "SL_DETL_RTN" SET "SR_NO"=2 WHERE tenant_id=$1`, 'serials'],
+      [
+        'a line without a serial',
+        `UPDATE "SL_DETL_RTN" SET "SR_NO"=0 WHERE tenant_id=$1`,
+        'serials',
+      ],
       ['missing item', `DELETE FROM "ITEM_MAST" WHERE tenant_id=$1`, 'item'],
       ['stored totals', `UPDATE "SL_DATA" SET "CGST_TAX"=99 WHERE tenant_id=$1`, 'stored totals'],
       ['rate unfixed', `UPDATE "SL_DATA" SET "RATE_UNFIX"='Y' WHERE tenant_id=$1`, 'RATE_UNFIX'],
@@ -314,6 +318,30 @@ export function saleReturnRefreshSuite(tenant: string) {
       expect(v.reason ?? '').toBe('');
       expect(v.status).toBe('match');
     });
+    it("B290: the desktop's TAX_CODE 0 on a return without tax is no tax code", async () => {
+      await save({ taxRatePct: 0, taxCode: undefined });
+      await exec(`UPDATE "SL_DATA" SET "TAX_CODE"='0' WHERE tenant_id=$1`);
+      const v = await first();
+      expect([v.status, v.reason ?? '']).toEqual(['match', '']);
+    });
+
+    it('B291: a note whose first line was taken off holds line 2 alone and is still checked', async () => {
+      const vchNo = await save();
+      await exec(`UPDATE "SL_DETL_RTN" SET "SR_NO"=2 WHERE tenant_id=$1`);
+      // Its line rows carry that serial too, as Win(2) read them on 346/00008: the ledger ends in STR(2), the day book in
+      // STR(2) and the type.
+      await exec(
+        `UPDATE "AC_DATA" SET "LEDR_KEY"=regexp_replace("LEDR_KEY",' 1$',' 2') WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+        vchNo,
+      );
+      await exec(
+        `UPDATE "ROJ_MEL_DATA" SET "LEDR_KEY"=regexp_replace("LEDR_KEY",' 1([0-9]{2})$',' 2\\1') WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+        vchNo,
+      );
+      const v = await first();
+      expect([v.status, v.reason ?? '', v.tables]).toEqual(['match', '', []]);
+    });
+
     it('treats a NULL RATE_UNFIX as N, as SaleReturn_Ledr sets it first (Ac_Ledr.cs:1323)', async () => {
       await save();
       await exec(`UPDATE "SL_DATA" SET "RATE_UNFIX"=NULL WHERE tenant_id=$1`);
