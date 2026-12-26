@@ -106,7 +106,7 @@ export async function exerciseSalesOrder(page, { checkpoint } = {}) {
     await page.getByLabel('Order date', { exact: true }).fill('2024-07-10');
     await page.getByLabel('Customer account', { exact: true }).fill('TOURAC');
     await page.getByLabel('Customer Name', { exact: true }).fill('Real browser tour customer');
-    await page.getByLabel('Tax %', { exact: true }).fill('0');
+    await page.getByLabel('Tax', { exact: true }).selectOption({ label: 'TAX FREE' });
     await page.getByLabel('Upi / Cash Amt', { exact: true }).fill('12.34');
     await page.getByLabel('Item code 1', { exact: true }).fill('GOLD');
     // U222: LType is a grid cell (the new row's MsLbrType); this journey's labour is on the net weight.
