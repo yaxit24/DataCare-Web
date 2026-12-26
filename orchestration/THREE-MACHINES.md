@@ -46,7 +46,7 @@ On #480, post:
 | Post | When |
 |---|---|
 | Started | You begin a package: its name and branch |
-| Ready | The pull request is green and complete: number, rows done, rows left with the reason |
+| Ready | The pull request is green and complete: number, rows done, rows left with the reason, and the menus walked in a real browser ([`PRACTICAL-TEST.md`](PRACTICAL-TEST.md), section 2) |
 | Question | The source does not settle something. Ask, and go on with other rows; do not guess |
 | Blocked | You wait for another machine |
 | Paused | Your user ends the session: state of every open branch, everything pushed |
@@ -128,11 +128,9 @@ Commits and pull requests end with the attribution lines your own session gives 
    and sections 5 and 6 (the desktop stays on Win(2)). Your user signs in to GitHub (`gh auth login`), with an account that
    can write to this repository.
 2. Use a short folder such as `C:\datacare` or `D:\datacare`; worktrees go beside the clone in `wt\`.
-3. **The Lite source** is made from `NextDm.exe`, which is in the repository: `git lfs pull --include "NextDm.exe"`, then the .NET tool
-   `ilspycmd` with `-p -o <folder> NextDm.exe`. Put it **outside** the clone, for example in `D:\datacare\lite-source`, and never commit
-   it. The copy our citations come from was made by an older version of the tool: `TR_PURC.cs` there has the SHA-256
-   `2214b2fd12eb272c33e840a42f77e26e897490a5fff7174cf6f67f02903d1dd7`. Version 10.1.0.8386 gives the same code with other line numbers. Try an
-   older one first (9.x, 8.x); when none matches, find a citation by its routine and text, and cite new lines as `File.cs, routine`.
+3. **The Lite source** with the line numbers we cite is in the repository: `unified/src/csharp_nextdm/DataCareNext/`. Nothing has to be
+   decompiled. Cite `FILE.cs:line` from there (`TR_PURC.cs` has the SHA-256
+   `2214b2fd12eb272c33e840a42f77e26e897490a5fff7174cf6f67f02903d1dd7`; a Windows checkout with CRLF hashes differently).
 4. Ask your user to stop the laptop from sleeping while it is plugged in and to pause Windows Update. An update restarted a
    machine in the middle of the night before.
 5. How many packages at once, by memory: 8 GB one; 16 GB two; 32 GB or more four. Fewer when the machine gets slow. Each
