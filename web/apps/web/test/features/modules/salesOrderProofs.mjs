@@ -393,6 +393,48 @@ export function salesOrderProofCases(h) {
       },
     ),
     C(
+      'proof.next-number-stays',
+      'T05',
+      'mutation',
+      'SOR-005, B38: CLEAR_DATA writes MAX(VCH_NO) + 1 into the number box on every clear (TR_SALE_ORD.cs:8496-8507): Cancel on a new order shows it again, and a book setup that answers after the number does not empty the box',
+      async (ctx) => {
+        const page = await open(ctx, '');
+        const number = page.locator('#sales-order-number');
+        const shows = (expected, when) =>
+          becomes(page, () => number.inputValue(), expected, `the number ${when}`);
+        await becomes(page, async () => /^\d{5}$/.test(await number.inputValue()), true);
+        const next = await number.inputValue();
+        for (const time of ['first', 'second']) {
+          await button(page, 'Cancel').click();
+          await page.waitForTimeout(800);
+          await shows(next, `after the ${time} Cancel`);
+        }
+        const setup = '**/api/sales-orders/configuration*';
+        await page.route(setup, async (route) => {
+          await new Promise((done) => setTimeout(done, 2500));
+          await route.continue();
+        });
+        try {
+          await page.reload();
+          await h.openOrder(page);
+          await page.waitForTimeout(3500);
+          await shows(next, 'when the setup of the book answers late');
+        } finally {
+          await page.unroute(setup);
+        }
+        const vchNo = await h.createOrder(ctx, page);
+        assert.equal(vchNo, next, 'the order is saved under the number shown');
+        const rows = await ctx.rows(`SELECT "VCH_NO" vch FROM "SL_ORD_DATA" WHERE ${ORDER}`, vchNo);
+        assert.deepEqual(rows, [{ vch: next }]);
+        return {
+          observation: `the box kept ${next} through Cancel and a late setup, and the order took it`,
+          expected: { next },
+          database: { rows },
+          downstream: { saved: vchNo },
+        };
+      },
+    ),
+    C(
       'proof.escape-and-blank-number',
       'T05',
       'refusal',
