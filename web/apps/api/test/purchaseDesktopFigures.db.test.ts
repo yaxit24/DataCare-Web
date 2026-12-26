@@ -194,7 +194,7 @@ const TABLES =
     balanced(await legs(saved.vchNo));
   });
 
-  it('the GST register: a nil-rated code still writes its rows, and row 1 leaves the other amount out', async () => {
+  it('the GST register: a nil-rated code still writes its rows, and both rows hold the bill total (B280)', async () => {
     const line = { itCode: 'GOLD', pcs: 1, grossWt: 1, netWt: 1, touch: 100, metalAmount: 1000 };
     const nil = await createPurchase(
       runtime,
@@ -209,15 +209,15 @@ const TABLES =
         `SELECT "SR_NO"::int sr,"TAX_AMT"::float tax,"TOT_AMT"::float total FROM "TAX_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
         no(vchNo),
       );
-    // Purc_GST (Ac_Tax.cs:122-126) has no test of the tax amount. Row 1 holds TOT_AMT less the other amount (:122), row 2
-    // the whole TOT_AMT (:124).
+    // Purc_GST (Ac_Tax.cs:122-126) has no test of the tax amount. Both rows hold the bill's total with the other
+    // amount in it, as :124; the March 2026 build's row 1 (:122) leaves it out and is not copied (B280).
     expect(await register(nil.vchNo)).toEqual([
-      { sr: 1, tax: 0, total: 1000 },
+      { sr: 1, tax: 0, total: 1020 },
       { sr: 2, tax: 0, total: 1020 },
     ]);
-    // 1020 x 3% = 30.60; total 1050.60 less 20 = 1030.60.
+    // 1020 x 3% = 30.60; total 1050.60.
     expect(await register(taxed.vchNo)).toEqual([
-      { sr: 1, tax: 15.3, total: 1030.6 },
+      { sr: 1, tax: 15.3, total: 1050.6 },
       { sr: 2, tax: 15.3, total: 1050.6 },
     ]);
   });

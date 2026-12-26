@@ -454,9 +454,8 @@ databaseDescribe('database-backed purchase voucher lifecycle', () => {
         String(saved.vchNo).padStart(5, '0'),
       );
       expect(taxes.length).toBeGreaterThan(0);
-      // Purc_GST: row 1 is TOT_AMT less OTH_AMT (Ac_Tax.cs:122), here 206329.60 - 20; rows 2 and 3 keep the bill's
-      // total (:124, :126).
-      for (const row of taxes) expect(row.total).toBe(row.sr === 1 ? 206309.6 : 206329.6);
+      // B280: every Purc_GST row holds the bill's total, the other amount of 20 inside (Ac_Tax.cs:124, :126).
+      for (const row of taxes) expect(row.total).toBe(206329.6);
     },
   );
 

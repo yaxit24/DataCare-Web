@@ -2833,3 +2833,12 @@ these refusals (`web/apps/api/src/modules/sales/orderCancel.ts`, `orderCancelTag
   item and the weight or pieces that stay out; No saves nothing and puts the cursor back on the row. The server asks too: it
   refuses the save with 409 `approval-part-return` until the request carries `partReturnAck` with exactly those figures
   (`approvalPartReturn.ts`). An edit does not ask again for a rest that is already saved.
+
+## Differences between the two NextDm builds
+
+The desktop source in the repository is the March 2026 `NextDm.exe`; the test laptop runs the build of 12 July 2025.
+
+- **GST register of a purchase with an other amount (PUR-240, B280).** The March 2026 build takes `OTH_AMT + OTH_TAX_AMT` off the
+  bill total on tax row 1 only (`Ac_Tax.cs:122` against `:124`, `:126`). One bill then has two totals, and the GSTR 2 grid,
+  which groups by the total (`RP_GST.cs:2642`), has two lines for it. The July 2025 build and real data hold the bill's total on
+  both rows, and so does the web (`purchasePosting.ts`).
