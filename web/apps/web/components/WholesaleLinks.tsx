@@ -17,6 +17,7 @@ import {
 import {
   blankLine,
   isActiveLine,
+  carryWestPct,
   voucherFromSaved,
   type LineField,
   type SavedVoucher,
@@ -234,7 +235,8 @@ export function useWholesaleLinks(options: {
       const vchDate = latest.current.header.vchDate;
       const loaded = voucherFromSaved(view);
       // The bill keeps its own date (the import does not set mVchDate) and is a new voucher.
-      setVoucher({ ...loaded, header: { ...loaded.header, vchDate }, version: '' });
+      const bill = { ...loaded, header: { ...loaded.header, vchDate }, version: '' };
+      setVoucher((v) => carryWestPct(bill, v.header.westPct));
       setQuotation({ coBook: book, vchNo: view.voucherNo });
       setStatus(`Quotation ${view.voucherNo} imported`);
     } catch (caught) {
