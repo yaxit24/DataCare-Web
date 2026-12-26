@@ -71,6 +71,17 @@ describe('WhSalesBill print', () => {
     expect(html).toContain('Gst No : 24ABCDE1234F1Z5');
   });
 
+  it('names the item alone and the copy word without a caption (U327: @ItDesc and @InVoiceType, WhSalesBill.spec.json)', () => {
+    const loose = wholesaleSaleBillHtml(
+      { ...voucher, lines: [{ ...voucher.lines[0], tagNo: 'N' }, voucher.lines[0]] },
+      band,
+      { invoiceType: 'ORIGINAL' },
+    );
+    expect(text(loose)).not.toMatch(/\((N|T1)\)/);
+    expect(loose).not.toContain('Bill Type');
+    expect(text(loose)).toContain('|ORIGINAL|');
+  });
+
   it('prints an Issue Item group and a Received Item group with a running serial and the gross weight of each', () => {
     const flat = text(html);
     expect(flat).toMatch(/Issue Item\|1\|Gold Chain/);

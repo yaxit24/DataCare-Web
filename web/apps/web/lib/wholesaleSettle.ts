@@ -4,7 +4,7 @@ import type { VoucherHeader, VoucherState } from './wholesaleVoucher';
 /**
  * The rate-cut boxes of TR_WH_SALE (nAcDrAmt, nAcCrAmt, nAcDrFine, nAcCrFine, nConvPrc, nConvRate, nFineRate).
  *
- * A box holds only what was typed or stored; a figure the desktop works out into an empty box is shown beside it and
+ * The state holds only what was typed or stored; a figure the desktop works out into an empty box is shown in that box and
  * worked out again by the save (`settleMoneyMetal`). What is left for this module is when a rate already in its box no
  * longer stands (TR_WH_SALE.cs:15853-15983, :16104-16154): changing the amount or the fine of a pair that held both, or
  * clearing or changing Convrt Rate, empties the rate, so amount, fine and rate always agree.
@@ -46,7 +46,10 @@ export function setSettleField(
 ): VoucherState {
   const anchor = state.settle;
   const header = { ...state.header, [field]: value };
-  if (field === 'fineRate') return { ...state, header, settle: { ...anchor, rate: value } };
+  // The figures nobody entered are emptied, and worked out again (:15865-15980, :16017-16036, :16131-16146).
+  for (const box of Object.keys(PAIR) as SettleMoneyField[])
+    if (box !== field && !anchor[box]) header[box] = '';
+  if (field === 'fineRate') return { ...state, header };
   if (field === 'convPct') {
     if (n(header.convRate) !== 0) header.fineRate = '';
   } else if (field === 'convRate') {

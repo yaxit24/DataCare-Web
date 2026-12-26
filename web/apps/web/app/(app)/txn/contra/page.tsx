@@ -297,9 +297,11 @@ export default function ContraPage() {
         : await post<{ vchNo: number; emptied?: boolean }>('/contra', payload);
       // FormVchNo: a voucher the Ledger Report opened closes the form after its save, without a print (:2891-2895).
       if (openedByZoom()) return closeZoomed(router);
-      // An opened voucher saved with both totals 0 is gone (:2739-2740): there is nothing to print.
+      // An opened voucher saved with both totals 0 is gone (:2739-2740): there is nothing to print. A new one was not
+      // written, and the form clears without a word (U329).
       if (saved.emptied) {
         resetForm();
+        if (!loadedVch) return;
         return setRes(saved);
       }
       const savedNo = String(saved.vchNo).padStart(5, '0');

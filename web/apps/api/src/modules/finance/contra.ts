@@ -230,7 +230,7 @@ async function accountNamesTx(
 async function checkedGridTx(
   tx: any,
   input: ContraInput,
-  options: { creating: boolean; vchDate: Date },
+  options: { creating: boolean; vchDate: Date; emptied?: boolean },
 ): Promise<{ lines: ContraLine[]; empCode: string }> {
   const scope = completeFinanceScope(input.scope);
   const empCode = await financeEmployeeTx(tx, scope, input.empCode);
@@ -239,6 +239,7 @@ async function checkedGridTx(
   await assertPeriodOpen(tx, scope.tenantId, {
     ledger: { table: 'AC_DATA', lines: [{ CO_CODE: scope.coCode, VCH_DATE: options.vchDate }] },
   });
+  if (options.emptied) return { empCode, lines: [] };
   const checked = contraLines(input);
   const names = await accountNamesTx(tx, scope, checked);
   return {
@@ -426,10 +427,13 @@ export async function postContra(prisma: any, input: ContraInput): Promise<Finan
   const scope = completeFinanceScope(input.scope);
   const vchDate = voucherDate(input.vchDate);
   const voucherTime = entryVoucherTime(vchDate, input.vchTime);
+  const emptied = contraGridIsEmptied(input.lines, 'amount');
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const book = await configuredBookTx(tx, scope);
     requireBookFamily(book, 'CONTRA', 'contra');
-    const checked = await checkedGridTx(tx, input, { creating: true, vchDate });
+    const checked = await checkedGridTx(tx, input, { creating: true, vchDate, emptied });
+    // TR_CONTRA.cs:2692, :2740: totals of 0 are equal, nothing is written and the form clears without a word (U329).
+    if (emptied) return { vchNo: 0, emptied: true as const };
     const created = await createIdentityTx(tx, scope, vchDate, input.mainUser);
     // U216: VCH_TIME is the voucher date with the clock the form opened with, not the clock of the save.
     const identity = voucherTime ? { ...created, voucherTime } : created;

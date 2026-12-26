@@ -169,7 +169,7 @@ export function rateCutBillHtml(
     title: context.bookName || 'Rate Cut',
     company: context.company,
     fallbackName: 'Company',
-    meta: [{ k: 'Bill Type', v: context.invoiceType || 'ORIGINAL' }],
+    copy: context.invoiceType || 'ORIGINAL',
     body,
   });
 }
