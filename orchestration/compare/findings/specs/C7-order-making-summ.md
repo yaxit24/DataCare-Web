@@ -18,7 +18,7 @@ Crystal file `OrdDesignSumm.RPT` (RptName `OrdDesignSumm`), title `Order Design 
 [AND {AC_MAST.AC_CITY}=city] [AND {AC_MAST.AC_AREA}=area] [AND {SL_ORD_DATA.AC_NAME}=cust name]
 [AND {BOOK_DATA.DATA_TYPE}=session data type when A or B]
 ```
-`DESIGN_ISU = 'N'` is the order line whose design has not been issued to the workshop yet (the line is 'N' until a design is issued; a registration-specific branch `SSRegSrNo = "HM310NEPK"` sets it to 'Y' for fully adjusted orders first, not Lite).
+`DESIGN_ISU = 'N'` is the order line whose design has not been issued to the workshop yet (the line is 'N' until a design is issued; a registration-specific branch `SSRegSrNo = "one customer's registration"` sets it to 'Y' for fully adjusted orders first, not Lite).
 
 ## 4. Layout (seen)
 Columns: Design No | Item Name | Book | Ord No | Ord Date | (customer name) | Size | Pcs | Net Wt. Grouped by Design No (a blank design prints as `N`): a bold group line with Pcs and Net Wt, then (OnlySumm = 'N' only) one line per order line, then `Total :` (Pcs, Net Wt).

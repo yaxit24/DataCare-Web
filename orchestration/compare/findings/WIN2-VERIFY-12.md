@@ -118,7 +118,7 @@ otherwise). SQL read-only via `lanes\D7\q.ps1` / `scripts\sql-desktop.ps1 Next23
 |---|---|---|---|
 | 39 | New Sales bill: F1 on the party | **The mobile-entry bill list, not the party help.** F1 on Party Code (Gold Tax Invoice, new bill) **clears Party Code (00045) and name** and opens an **empty `DataCare HD Help`** (no rows, not even column headers). Esc closes it, focus back on an empty Party Code; Enter then opens the normal party help. | `TR_SALE.cs` NextDm :17190-17215, auth :17418: F1 in add mode → `SL_DATA ... WHERE (CO_BOOK = '033' OR BOOK_DATA.WITH_MOBILE_ENTRY = 'Y')`; book 033 has no SL_DATA and no book is Y → empty. Screens [`D8-q39-f1.png`](../evidence/desktop/D8-q39-f1.png), [`D8-q39-esc.png`](../evidence/desktop/D8-q39-esc.png) |
 | 40 | Does BOOK_DATA.WITH_MOBILE_ENTRY change anything on Lite without the phone app? | **Only the Sales F1 list (and what a pick does).** Values: company 01 every book **N** (164 rows), one row `C61 C6 TEST` blank. In the Lite source the column is read only by `TR_SALE` / `TR_SALE_HM` F1 (above) and by Book Master load/save. A book set to Y makes its sale vouchers appear in the F1 list; picking one **copies that voucher into the new bill** and **on Save deletes that voucher's SL_DATA and SL_DETL only** (not its AC_DATA, MAIN_STOCK, TAX_DATA). Not switched (not harmless: changes what Save deletes). | `TR_SALE.cs` NextDm :17222-17272 (load), :15957-15960 (delete), auth :16133; `MS_BOOK.cs` :2525/:2655; read-only SQL |
-| 41a | Whole-bill import, saved untouched | Sale: tag ORG00010 ITM_FINE **3**, KR_FINE **0**; loose N ITM_FINE **2**, KR_FINE **0**. Return SL_DETL_RTN ITM_TOUCH 0 / **ITM_FINE 0** (both rows); MAIN_STOCK `+` rows **ITM_FINE 0**; new BAR_DETL rows KR_FINE 0 / ITM_FINE 0. **Stock fine after the return stays 5 g low** (−28.172 → −33.172 → **−33.172**; net weight goes back −4 → −9 → −4) | import col 18 ← **SL_DETL.KR_FINE** unless `SSRegSrNo = "VS014NSBU"` and ITM_TOUCH ≠ 0 (NextDm :16456-16470, auth :16581); save `ITM_FINE`/`KR_FINE` ← col 18 |
+| 41a | Whole-bill import, saved untouched | Sale: tag ORG00010 ITM_FINE **3**, KR_FINE **0**; loose N ITM_FINE **2**, KR_FINE **0**. Return SL_DETL_RTN ITM_TOUCH 0 / **ITM_FINE 0** (both rows); MAIN_STOCK `+` rows **ITM_FINE 0**; new BAR_DETL rows KR_FINE 0 / ITM_FINE 0. **Stock fine after the return stays 5 g low** (−28.172 → −33.172 → **−33.172**; net weight goes back −4 → −9 → −4) | import col 18 ← **SL_DETL.KR_FINE** unless `SSRegSrNo = "one customer's registration"` and ITM_TOUCH ≠ 0 (NextDm :16456-16470, auth :16581); save `ITM_FINE`/`KR_FINE` ← col 18 |
 | 41b | Rows brought in by F1 on the ItCode cell | SL_DETL_RTN ITM_FINE **3** (tag) and **2** (N); MAIN_STOCK `+` fine 3 / 2; stock fine back to −33.172 (sale −5, return +5) | F1 help copies **SL_DETL.ITM_FINE** into col 18 (NextDm :3929, auth ~:3936; help query auth :3882) |
 | 41c | As a), then Enter through every cell of each row | SL_DETL_RTN ITM_FINE **3** / **2**; MAIN_STOCK fine 3 / 2; stock fine back to −33.172 | the walk runs `CommPassTotal_Pr`: Touch+West = 0 → **Fine = NetWt + GhtWt** (NextDm :4836-4838, auth :4910) |
 | 41 touch | ITM_TOUCH ≠ 0 | **Not possible on Lite**: Sales and Credit Note grids have no Touch/Fine column (COL_MAST, D4 Q4). Got ITM_FINE ≠ 0 / KR_FINE = 0 by: tag ORG00010 (BAR_DETL KR_FINE 0, the walk sets Fine = Net 3) and a loose N line (KR_FINE col 48 never filled). All ITM_TOUCH = 0 | `TR_SALE.cs` NextDm :10583-10587 (fine = net when touch 0) |
@@ -148,7 +148,7 @@ Enter then works normally (C1 RAMESH, balance shown).
 
 Source (NextDm `TR_SALE.cs` :17190-17215, auth :17418-17432): `else if (KeyCode == F1 && EntryMode == "A")` → `tAcCode.Text = ""; tAcName.Text = "";`
 then the bill list `VchNo | VchDate | PartyName | VchDesc | RefBy | BillAmt | MBook` of `SL_DATA` in the year `WHERE (A.CO_BOOK = '033' OR
-C.WITH_MOBILE_ENTRY = 'Y')` (registration VK178NEVK: only the Y books). Lab data: book 033 `Mix Sales - 1` CUR_USE N with no SL_DATA, no book Y →
+C.WITH_MOBILE_ENTRY = 'Y')` (registration one customer's registration: only the Y books). Lab data: book 033 `Mix Sales - 1` CUR_USE N with no SL_DATA, no book Y →
 empty list. The typed-mobile search on the same box is off (`CO_SET_NEW.MOBILE_HELP = N`, KeyUp returns at NextDm :17042).
 
 ### Q40: WITH_MOBILE_ENTRY (read-only + source; not changed)
@@ -188,7 +188,7 @@ on the empty row 2 or Down does not move; F1 only works on an empty ItCode cell,
 
 Source:
 - Whole-bill import (NextDm `tIsuNo_KeyDown` :16397-16480, auth :16554-16595): col 16 Touch ← **KR_TOUCH**, col 17 West ← KR_WEST_PRC, col 18 Fine ←
-  **KR_FINE**, except registration `VS014NSBU` with ITM_TOUCH ≠ 0 (then ITM_*). Loose sale lines never fill KR_FINE (`TR_SALE.cs` col 48 only set on tag
+  **KR_FINE**, except registration one customer's registration with ITM_TOUCH ≠ 0 (then ITM_*). Loose sale lines never fill KR_FINE (`TR_SALE.cs` col 48 only set on tag
   pick, NextDm :12465), so a loose line always imports fine 0.
 - F1 row import (NextDm :3874-3929): col 16 ← ITM_TOUCH, col 18 ← **ITM_FINE**.
 - Walk: `CommPassTotal_Pr` (NextDm :4792-4850, auth ~:4866-4925): NetWt ≠ shadow 45 or touch = 0 → **Fine = NetWt + GhtWt** (:4836-4838).
