@@ -1,3 +1,4 @@
+import { notStockCorrection } from '../shared/carriedStock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 
 /**
@@ -168,7 +169,7 @@ export async function closingStockValuationTx(
          FROM "MAIN_STOCK" a
          LEFT JOIN "ITEM_MAST" b ON a."CO_CODE"=b."CO_CODE" AND a."IT_CODE"=b."IT_CODE"
          LEFT JOIN "BAL_GR"    c ON b."CO_CODE"=c."CO_CODE" AND b."TRAD_TYPE"=c."TRAD_TYPE"
-        WHERE a."CO_CODE"=$1${lcFilter}${yrFilter} AND coalesce(b."TRAD_TYPE",'') <> ''
+        WHERE a."CO_CODE"=$1${lcFilter}${yrFilter}${yrFilter ? ` AND ${notStockCorrection('a')}` : ''} AND coalesce(b."TRAD_TYPE",'') <> ''
         GROUP BY b."TRAD_TYPE", c."TRAD_NAME", c."IT_TYPE", c."AVG_FINE", c."AVG_AMT",
                  c."CLG_AC", c."CLOSING_AC"
         ORDER BY c."TRAD_NAME"`,

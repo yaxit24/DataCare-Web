@@ -70,6 +70,7 @@ export function registerItemOpeningRoutes(
         scope(req),
         typeOf(req),
         requiredVersion((req.query as any)?.expectedVersion),
+        mainUserOf(req),
       ),
     );
   });

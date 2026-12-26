@@ -10,7 +10,7 @@ import {
 import { withTxBudget } from '../shared/txBudget.js';
 import { insertRowTx } from '../posting/posting.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
-import { carriedOpeningMessage } from '../finance/partyOpening.js';
+import { STOCK_CORRECTION_BOOK_NAME } from '../shared/carriedStock.js';
 import { assertVoucherVersionTx, versionKeyOf, voucherVersionTx } from '../vouchers/version.js';
 
 /**
@@ -219,7 +219,7 @@ export async function getItemOpening(
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const items = await itemsTx(tx, coCode, type);
     const saved: any[] = await tx.$queryRawUnsafe(
-      `SELECT DISTINCT ON ("IT_CODE") "IT_CODE" code, coalesce("ITM_PCS",0)::float pcs, coalesce("ITM_GWT",0)::float gwt,
+      `SELECT DISTINCT ON ("IT_CODE") "IT_CODE" code, "CARRIED_FROM" cf, coalesce("ITM_PCS",0)::float pcs, coalesce("ITM_GWT",0)::float gwt,
               coalesce("ITM_NWT",0)::float nwt, coalesce("ITM_TOUCH",0)::float touch,
               coalesce("ITM_WEST_PRC",0)::float west, coalesce("ITM_FINE",0)::float fine,
               coalesce("ITM_RATE",0)::float rate, coalesce("ITM_AMT",0)::float amt, coalesce("LBR_TYPE",'') lt,
@@ -243,7 +243,9 @@ export async function getItemOpening(
         itName: String(item.name ?? ''),
         rateType: text(item.rt),
         itType: text(item.it),
-        saved: Boolean(r),
+        // A carried item taken off the opening keeps a row of zeros (emptyCarriedRowsTx): on the grid it has no opening.
+        saved:
+          Boolean(r) && (!r.cf || [r.pcs, r.gwt, r.nwt, r.amt, r.na].some((v) => Number(v) !== 0)),
         // A saved row shows as stored: the grid reloads the columns, it does not recompute them.
         pcs: r ? Number(r.pcs) : 0,
         grossWt: r ? Number(r.gwt) : 0,
@@ -269,25 +271,83 @@ export async function getItemOpening(
   });
 }
 
+/** The figures of an item opening its stock row holds, in MAIN_STOCK's column order. */
+interface OpeningFigures {
+  pcs: number;
+  gwt: number;
+  nwt: number;
+  fine: number;
+  amt: number;
+  lbr: number;
+  oth: number;
+  net: number;
+}
+const FIGURES: readonly (keyof OpeningFigures)[] = [
+  'pcs',
+  'gwt',
+  'nwt',
+  'fine',
+  'amt',
+  'lbr',
+  'oth',
+  'net',
+];
+const NO_FIGURES: OpeningFigures = {
+  pcs: 0,
+  gwt: 0,
+  nwt: 0,
+  fine: 0,
+  amt: 0,
+  lbr: 0,
+  oth: 0,
+  net: 0,
+};
+
 /**
- * The type's rows carried by Balance TrFr (ITM_OPBL.CARRIED_FROM), with the figures the screen must not change. Only
- * the session's opening data type: Balance TrFr carries item stock as 'A' (BtmSchm.cs:2921-3002), so a B session's
- * own opening is neither refused nor marked carried because of A's carried rows.
+ * New minus carried as stock rows: one '+' row, one '-' row when some figure went down, both when they moved in opposite
+ * directions, none when they agree.
+ */
+export function openingCorrection(
+  now: OpeningFigures,
+  carried: OpeningFigures,
+): Array<{ sign: '+' | '-'; figures: OpeningFigures }> {
+  const change = (key: keyof OpeningFigures) => round(now[key] - carried[key], 3);
+  return (['+', '-'] as const)
+    .map((sign) => ({
+      sign,
+      figures: Object.fromEntries(
+        FIGURES.map((key) => [key, Math.max(0, sign === '+' ? change(key) : -change(key))]),
+      ) as unknown as OpeningFigures,
+    }))
+    .filter((row) => FIGURES.some((key) => row.figures[key] !== 0));
+}
+
+/**
+ * The type's rows carried by Balance TrFr (ITM_OPBL.CARRIED_FROM) with the figures the carry gave them: ITM_OPBL's less
+ * the corrections made since (shared/carriedStock.ts). Only the session's opening data type: Balance TrFr carries item
+ * stock as 'A' (BtmSchm.cs:2921-3002), so a B session's own opening is not marked carried because of A's carried rows.
  */
 async function carriedRowsTx(
   tx: any,
   scope: ItemOpeningScope,
   type: string,
-): Promise<
-  Map<string, { from: string; pcs: number; gwt: number; nwt: number; fine: number; amt: number }>
-> {
+): Promise<Map<string, { from: string; srNo: number; carried: OpeningFigures }>> {
   const { coCode, lcCode, coYear } = scopeOf(scope);
+  const key = `"CO_CODE"=$1 AND "LC_CODE"=$2 AND "CO_YEAR"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5 AND ${rowDataTypeSql()}=$6`;
+  const signed = (column: string) =>
+    `sum(CASE WHEN "ITM_SIGN"='-' THEN -1 ELSE 1 END * coalesce("${column}",0))`;
   const rows: any[] = await tx.$queryRawUnsafe(
-    `SELECT "IT_CODE" it, "CARRIED_FROM" cf, coalesce("ITM_PCS",0)::float pcs, coalesce("ITM_GWT",0)::float gwt,
-            coalesce("ITM_NWT",0)::float nwt, coalesce("ITM_FINE",0)::float fine, coalesce("ITM_AMT",0)::float amt
-       FROM "ITM_OPBL"
-      WHERE "CO_CODE"=$1 AND "LC_CODE"=$2 AND "CO_YEAR"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5 AND "CARRIED_FROM" IS NOT NULL
-        AND ${rowDataTypeSql()}=$6`,
+    `SELECT o."IT_CODE" it, o."CARRIED_FROM" cf, coalesce(o."SR_NO",0)::int sr,
+            (coalesce(o."ITM_PCS",0)-coalesce(c.pcs,0))::float pcs, (coalesce(o."ITM_GWT",0)-coalesce(c.gwt,0))::float gwt,
+            (coalesce(o."ITM_NWT",0)-coalesce(c.nwt,0))::float nwt, (coalesce(o."ITM_FINE",0)-coalesce(c.fine,0))::float fine,
+            (coalesce(o."ITM_AMT",0)-coalesce(c.amt,0))::float amt, (coalesce(o."LBR_AMT",0)-coalesce(c.lbr,0))::float lbr,
+            (coalesce(o."OTH_AMT",0)-coalesce(c.oth,0))::float oth, (coalesce(o."NET_AMT",0)-coalesce(c.net,0))::float net
+       FROM (SELECT * FROM "ITM_OPBL" WHERE ${key} AND "CARRIED_FROM" IS NOT NULL) o
+       LEFT JOIN (SELECT "IT_CODE", ${signed('ITM_PCS')} pcs, ${signed('ITM_GWT')} gwt, ${signed('ITM_NWT')} nwt,
+                         ${signed('ITM_FINE')} fine, ${signed('ITM_AMT')} amt, ${signed('LBR_AMT')} lbr,
+                         ${signed('OTH_AMT')} oth, ${signed('NET_AMT')} net
+                    FROM "MAIN_STOCK" WHERE ${key} AND "BOOK_NAME"='${STOCK_CORRECTION_BOOK_NAME}'
+                   GROUP BY "IT_CODE") c ON c."IT_CODE"=o."IT_CODE"`,
     coCode,
     lcCode,
     coYear,
@@ -298,7 +358,13 @@ async function carriedRowsTx(
   return new Map(
     rows.map((r) => [
       String(r.it),
-      { from: String(r.cf), pcs: r.pcs, gwt: r.gwt, nwt: r.nwt, fine: r.fine, amt: r.amt },
+      {
+        from: String(r.cf),
+        srNo: Number(r.sr),
+        carried: Object.fromEntries(
+          FIGURES.map((f) => [f, round(Number(r[f]), 3)]),
+        ) as unknown as OpeningFigures,
+      },
     ]),
   );
 }
@@ -320,6 +386,150 @@ async function deleteTypeTx(tx: any, scope: ItemOpeningScope, type: string): Pro
     ...args,
   );
   return Number(await tx.$executeRawUnsafe(`DELETE FROM "ITM_OPBL" WHERE ${where}`, ...args));
+}
+
+const figuresOf = (row: ItemOpeningRow): OpeningFigures => ({
+  pcs: row.pcs,
+  gwt: row.grossWt,
+  nwt: row.netWt,
+  fine: row.fineWt,
+  amt: row.amount,
+  lbr: row.lbrAmt,
+  oth: row.othAmt,
+  net: row.netAmt,
+});
+
+/**
+ * One stock row of an item opening. Ac_Stock.Itm_Opbl_Stk (NextDm Ac_Stock.cs:15, :17): SR_NO = the line's SR_NO, ISR_NO 1
+ * for data type A and 2 for B (the unified copy swaps the two; the desktop's own rows, 72 in the migrated data, follow
+ * NextDm). `correction` marks the rows of a changed carried opening (web-only, ISR_NO 3 and 4).
+ */
+function openingStockRow(
+  scope: ItemOpeningScope,
+  type: string,
+  line: { srNo: number; itCode: string; touch: number; rate: number },
+  stockDate: Date | null,
+  mainUser: string,
+  { sign, figures: f }: { sign: '+' | '-'; figures: OpeningFigures },
+  correction = false,
+): Record<string, unknown> {
+  const { coCode, lcCode, coYear } = scopeOf(scope);
+  const dataType = openingDataType(scope.dataType);
+  return {
+    CO_CODE: coCode,
+    LC_CODE: lcCode,
+    CO_YEAR: coYear,
+    CO_BOOK: ITEM_OPENING_BOOK,
+    VCH_NO: type,
+    SR_NO: line.srNo,
+    ISR_NO: correction ? (sign === '+' ? 3 : 4) : dataType === 'B' ? 2 : 1,
+    VCH_DATE: stockDate,
+    STK_DATE: isoDay(stockDate),
+    VCH_TYPE,
+    BOOK_NAME: correction ? STOCK_CORRECTION_BOOK_NAME : STOCK_BOOK_NAME,
+    AC_CODE: OPENING_AC_CODE,
+    IT_CODE: line.itCode,
+    TAG_NO: 'N',
+    VCH_SRNO: 0,
+    TBL_CODE: '',
+    TR_TYPE: 'P',
+    ITM_SIGN: sign,
+    ITM_QTY: f.pcs,
+    ITM_PCS: f.pcs,
+    ITM_GWT: f.gwt,
+    ITM_NWT: f.nwt,
+    ITM_TOUCH: line.touch,
+    ITM_WEST: 0,
+    ITM_FINE: f.fine,
+    ITM_RATE: line.rate,
+    ITM_AMT: f.amt,
+    LBR_RATE: 0,
+    LBR_AMT: f.lbr,
+    OTH_AMT: f.oth,
+    ITM_MRP: 0,
+    NET_AMT: f.net,
+    KR_NWT: f.nwt,
+    KR_TOUCH: line.touch,
+    KR_WEST: 0,
+    KR_FINE: f.fine,
+    KR_LBR_AMT: f.lbr,
+    KR_OTH_AMT: f.oth,
+    KR_COST: f.net,
+    EMP_CODE: '',
+    ENTRY_TIME: stockDate,
+    MAIN_USER: mainUser,
+    DATA_TYPE: dataType,
+    DESIGN_NO: '',
+    ITM_SIZE: '',
+    ITM_DESC: '',
+    GHT_PRC: 0,
+  };
+}
+
+/** Post new minus carried for one carried item (IOP-032); `row` null empties it. */
+async function postCorrectionTx(
+  tx: any,
+  scope: ItemOpeningScope,
+  type: string,
+  itCode: string,
+  srNo: number,
+  row: ItemOpeningRow | null,
+  carried: OpeningFigures,
+  mainUser: string,
+): Promise<void> {
+  const changes = openingCorrection(row ? figuresOf(row) : NO_FIGURES, carried);
+  if (!changes.length) return;
+  const stockDate = await stockDateTx(tx, scope);
+  if (!stockDate)
+    throw new ItemOpeningValidationError(
+      `year ${scopeOf(scope).coYear || '(none)'} has no opening date; open the company year first`,
+    );
+  const line = { srNo, itCode, touch: row?.touch ?? 0, rate: row?.rate ?? 0 };
+  for (const change of changes)
+    await insertRowTx(
+      tx,
+      'MAIN_STOCK',
+      scope.tenantId,
+      openingStockRow(scope, type, line, stockDate, mainUser, change, true),
+    );
+}
+
+/** Carried items taken off the opening: a row of zeros that keeps the marker, and the correction down to zero. */
+async function emptyCarriedRowsTx(
+  tx: any,
+  scope: ItemOpeningScope,
+  type: string,
+  items: Map<string, { from: string; srNo: number; carried: OpeningFigures }>,
+  mainUser: string,
+): Promise<void> {
+  const { coCode, lcCode, coYear } = scopeOf(scope);
+  for (const [itCode, item] of items) {
+    await insertRowTx(tx, 'ITM_OPBL', scope.tenantId, {
+      CO_CODE: coCode,
+      LC_CODE: lcCode,
+      CO_YEAR: coYear,
+      CO_BOOK: ITEM_OPENING_BOOK,
+      VCH_NO: type,
+      SR_NO: item.srNo,
+      IT_CODE: itCode,
+      ITM_PCS: 0,
+      ITM_GWT: 0,
+      ITM_NWT: 0,
+      ITM_TOUCH: 0,
+      ITM_FINE: 0,
+      ITM_RATE: 0,
+      ITM_AMT: 0,
+      LBR_RATE: 0,
+      LBR_AMT: 0,
+      OTH_AMT: 0,
+      NET_AMT: 0,
+      MAIN_USER: mainUser,
+      DATA_TYPE: openingDataType(scope.dataType),
+      DATA_TRFR: 'Y',
+      CARRIED_FROM: item.from,
+    });
+    await postCorrectionTx(tx, scope, type, itCode, item.srNo, null, item.carried, mainUser);
+  }
 }
 
 /** Save the grid of one metal type (BtnSave_Click, TR_ITM_OPBL.cs:1380-1490). */
@@ -360,20 +570,9 @@ export async function saveItemOpening(
         `year ${coYear || '(none)'} has no opening date; open the company year first`,
       );
     // An item carried by Balance TrFr (ITM_OPBL.CARRIED_FROM) is already in stock through the closing year's MAIN_STOCK,
-    // which the web reads across years: its row is kept unchanged with its marker and posts no stock leg, and a change
-    // or removal of it is refused (WP-23; architect, 2026-11-22, owner may override; the desktop edits it freely).
+    // which the web reads across years. Its row keeps the marker with the figures typed, and only new minus carried is
+    // posted (shared/carriedStock.ts); a carried item whose row is emptied keeps a row of zeros, so it stays corrected.
     const carried = await carriedRowsTx(tx, input.scope, type);
-    for (const [itCode, c] of carried) {
-      const line = lines.find((l) => l.itCode === itCode);
-      const same =
-        line &&
-        line.row.pcs === c.pcs &&
-        line.row.grossWt === c.gwt &&
-        line.row.netWt === c.nwt &&
-        line.row.fineWt === c.fine &&
-        line.row.amount === c.amt;
-      if (!same) throw new ItemOpeningValidationError(carriedOpeningMessage(c.from));
-    }
     await deleteTypeTx(tx, input.scope, type);
     const key = {
       CO_CODE: coCode,
@@ -407,55 +606,35 @@ export async function saveItemOpening(
         ...(carried.has(itCode) ? { CARRIED_FROM: carried.get(itCode)!.from } : {}),
       });
     }
+    await emptyCarriedRowsTx(
+      tx,
+      input.scope,
+      type,
+      new Map([...carried].filter(([itCode]) => !lines.some((l) => l.itCode === itCode))),
+      mainUser,
+    );
     for (const { srNo, itCode, row, oth } of lines) {
-      if (carried.has(itCode)) continue;
-      // Ac_Stock.Itm_Opbl_Stk (NextDm Ac_Stock.cs:15, :17): SR_NO = the line's SR_NO, ISR_NO 1 for data type A and 2
-      // for B (the unified copy swaps the two; the desktop's own rows, 72 in the migrated data, follow NextDm).
-      await insertRowTx(tx, 'MAIN_STOCK', input.scope.tenantId, {
-        ...key,
-        SR_NO: srNo,
-        ISR_NO: openingDataType(input.scope.dataType) === 'B' ? 2 : 1,
-        VCH_DATE: stockDate,
-        STK_DATE: isoDay(stockDate),
-        VCH_TYPE,
-        BOOK_NAME: STOCK_BOOK_NAME,
-        AC_CODE: OPENING_AC_CODE,
-        IT_CODE: itCode,
-        TAG_NO: 'N',
-        VCH_SRNO: 0,
-        TBL_CODE: '',
-        TR_TYPE: 'P',
-        ITM_SIGN: '+',
-        ITM_QTY: row.pcs,
-        ITM_PCS: row.pcs,
-        ITM_GWT: row.grossWt,
-        ITM_NWT: row.netWt,
-        ITM_TOUCH: row.touch,
-        ITM_WEST: 0,
-        ITM_FINE: row.fineWt,
-        ITM_RATE: row.rate,
-        ITM_AMT: row.amount,
-        LBR_RATE: 0,
-        LBR_AMT: row.lbrAmt,
-        OTH_AMT: row.othAmt,
-        ITM_MRP: 0,
-        NET_AMT: row.netAmt,
-        KR_NWT: row.netWt,
-        KR_TOUCH: row.touch,
-        KR_WEST: 0,
-        KR_FINE: row.fineWt,
-        KR_LBR_AMT: row.lbrAmt,
-        KR_OTH_AMT: row.othAmt,
-        KR_COST: row.netAmt,
-        EMP_CODE: '',
-        ENTRY_TIME: stockDate,
-        MAIN_USER: mainUser,
-        DATA_TYPE: openingDataType(input.scope.dataType),
-        DESIGN_NO: '',
-        ITM_SIZE: '',
-        ITM_DESC: '',
-        GHT_PRC: 0,
-      });
+      const from = carried.get(itCode);
+      if (from) {
+        await postCorrectionTx(tx, input.scope, type, itCode, srNo, row, from.carried, mainUser);
+        continue;
+      }
+      await insertRowTx(
+        tx,
+        'MAIN_STOCK',
+        input.scope.tenantId,
+        openingStockRow(
+          input.scope,
+          type,
+          { srNo, itCode, touch: row.touch, rate: row.rate },
+          stockDate,
+          mainUser,
+          {
+            sign: '+',
+            figures: figuresOf(row),
+          },
+        ),
+      );
       if (!oth) continue;
       // Ac_Stock.Dm_Itm_Opbl_Detl (Ac_Stock.cs:734-741): only items posting other details (OTH_DETL_POSTING 'Y').
       await insertRowTx(tx, 'DM_DATA', input.scope.tenantId, {
@@ -500,15 +679,16 @@ export async function deleteItemOpening(
   scope: ItemOpeningScope,
   typeRaw: string,
   expectedVersion: string,
+  deleteUser = 'system',
 ): Promise<{ type: ItemOpeningTypeCode; deleted: number }> {
   const type = text(typeRaw).slice(0, 1).toUpperCase();
   if (!isItemOpeningType(type))
     throw new ItemOpeningValidationError(DESKTOP_MESSAGES.ITEM_SELECT_FOR_DELETE);
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
-    const carried = await carriedRowsTx(tx, scope, typeOf(typeRaw));
-    const first = carried.values().next().value;
-    if (first) throw new ItemOpeningValidationError(carriedOpeningMessage(first.from));
     await lockTx(tx, scope, type, expectedVersion);
-    return { type, deleted: await deleteTypeTx(tx, scope, type) };
+    const carried = await carriedRowsTx(tx, scope, type);
+    const deleted = await deleteTypeTx(tx, scope, type);
+    await emptyCarriedRowsTx(tx, scope, type, carried, deleteUser);
+    return { type, deleted };
   });
 }

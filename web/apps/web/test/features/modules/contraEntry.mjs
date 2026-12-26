@@ -54,7 +54,8 @@ export const contraEntry = {
   feature: 'contra',
   title: 'Transaction → Contra Entry (TR_CONTRA)',
   defaultUser: as(USERS.admin.user),
-  inputs: CONTRA_ENTRY_INPUTS,
+  // gridLines.ts holds the rule that an opened voucher saved empty is removed (CON-053).
+  inputs: [...CONTRA_ENTRY_INPUTS, 'web/apps/api/src/modules/finance/gridLines.ts'],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [

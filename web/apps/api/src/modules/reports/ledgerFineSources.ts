@@ -1,4 +1,4 @@
-import { notCarriedOpening } from '../shared/carriedOpening.js';
+import { notCarriedOpening, OPENING_CORRECTION_BOOK_NAME } from '../shared/carriedOpening.js';
 import { upToYear } from '../shared/sessionYear.js';
 
 /**
@@ -352,7 +352,7 @@ export const GOLD_SOURCES: readonly string[] = [
     12,
     "'903'",
     FINE_LEG,
-    `d."IT_TYPE"='G' AND coalesce(d."FINE_WT",0)<>0 AND d."BOOK_NAME"='TR_AC_OPBL'`,
+    `d."IT_TYPE"='G' AND coalesce(d."FINE_WT",0)<>0 AND d."BOOK_NAME" IN ('TR_AC_OPBL','${OPENING_CORRECTION_BOOK_NAME}')`,
   ),
   // RP_LEDR.cs:8280 {{FROM RATE_CUT_ISU}}
   select(
@@ -495,7 +495,7 @@ export const SILVER_SOURCES: readonly string[] = [
     13,
     'right(d."LEDR_KEY",1)',
     { it: "'FSL'", desc: "'FINE SILVER'", ...FINE_LEG },
-    `d."IT_TYPE"='S' AND coalesce(d."FINE_WT",0)<>0 AND d."BOOK_NAME"='TR_AC_OPBL'`,
+    `d."IT_TYPE"='S' AND coalesce(d."FINE_WT",0)<>0 AND d."BOOK_NAME" IN ('TR_AC_OPBL','${OPENING_CORRECTION_BOOK_NAME}')`,
   ),
   leg(
     14,

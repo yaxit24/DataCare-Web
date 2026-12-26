@@ -1,3 +1,4 @@
+import { notStockCorrection } from '../shared/carriedStock.js';
 import { dec, vbFormat } from './balanceTransferRules.js';
 
 /**
@@ -95,7 +96,7 @@ function stockRowsSql(at: { location?: string; year: string }): string {
   const own = `SELECT m."IT_CODE", m."ITM_SIGN", m."ITM_NWT", m."ITM_FINE", m."KR_NWT", m."KR_FINE", m."ITM_MRP",
                       m."TR_TYPE", m."VCH_DATE"
                  FROM "MAIN_STOCK" m
-                WHERE m.tenant_id=$1 AND m."CO_CODE"=$2 AND m."CO_YEAR"=${at.year}${
+                WHERE m.tenant_id=$1 AND m."CO_CODE"=$2 AND m."CO_YEAR"=${at.year} AND ${notStockCorrection('m')}${
                   at.location ? ` AND m."LC_CODE"=${at.location}` : ''
                 }`;
   // Itm_Opbl_Stk (Ac_Stock.cs:11-17): a carried opening is a '+' purchase row with KR_NWT = ITM_NWT, KR_FINE = ITM_FINE and

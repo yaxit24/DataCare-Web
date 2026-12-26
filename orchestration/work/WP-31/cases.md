@@ -12,6 +12,7 @@ Rule used: the desktop first; the web adds only what a hosted multi-user service
 - D1 Empty grid (study Open question 1): refused with the desktop text `Cr Value and Dr Value is not same`. The desktop saves an
   empty voucher (TR_CONTRA.cs:2692 {{Conversion.Val(MSG_TOT[0, 5]) != Conversion.Val(MSG_TOT[0, 6])}} passes at 0 = 0); an empty voucher
   has no number worth keeping in a shared service.
+  Since C9 an opened voucher saved with both totals 0 is removed, as on the desktop (CON-053, FJV-054; `:2739-2740`).
 - D2 Row 1 is positional and its side is the user's choice (DR default). Every later row takes the opposite side (G1). A row i >= 2 with
   no account AND no amount is skipped as the desktop does (TR_CONTRA.cs:2765 {{Conversion.Val(mSG[DC_Main.i, 6]) + Conversion.Val(mSG[DC_Main.i, 5]) != 0.0}}).
   The web adds: a row with an amount but no account, and an account that is not in this company's AC_MAST are refused

@@ -471,6 +471,42 @@ const LINE = { itCode: 'GT1', pcs: 1, grossWt: 10, netWt: 10, touch: 75, rate: 6
     await create('/purchase-returns', purchase('PRT', [LINE]));
   });
 
+  it('B320: a loose return of goods carried from the year before is saved (TR_KR_ISU.cs:7028-7043)', async () => {
+    const last = `${startYear - 1}-${startYear}`;
+    await exec(
+      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","IT_CODE","TAG_NO","ITM_SIGN","ITM_PCS","ITM_GWT","ITM_NWT")
+       VALUES ($1,'01','01',$2,'PR','90001',$3::date,'GT1','N','+',1,10,10)`,
+      tenantId,
+      last,
+      `${startYear}-03-20`,
+    );
+    await exec(
+      `INSERT INTO "ITM_OPBL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","IT_CODE","ITM_PCS","ITM_GWT","ITM_NWT","DATA_TYPE","CARRIED_FROM")
+       VALUES ($1,'01','01',$2,'000','G',1,'GT1',1,10,10,'A',$3)`,
+      tenantId,
+      YEAR,
+      last,
+    );
+    await setFlag('CO_SET_NEW', 'NEGATIVE_STK_SALE', 'N');
+    try {
+      const refused = await call(
+        'POST',
+        '/purchase-returns',
+        purchase('PRT', [{ ...LINE, grossWt: 10.001, netWt: 10.001 }]),
+      );
+      expect(refused.statusCode).toBe(400);
+      expect(refused.body).toContain('Negative Stock is Not Allow Curent Stock = 10.000 ');
+      await create('/purchase-returns', purchase('PRT', [LINE]));
+    } finally {
+      await setFlag('CO_SET_NEW', 'NEGATIVE_STK_SALE', 'Y');
+      for (const table of ['MAIN_STOCK', 'ITM_OPBL'])
+        await exec(
+          `DELETE FROM "${table}" WHERE tenant_id=$1 AND "IT_CODE"='GT1' AND ("VCH_NO"='90001' OR "CO_BOOK"='000')`,
+          tenantId,
+        );
+    }
+  });
+
   it('B113: with two tax masters at 3% the purchase and the return save by code; GET entry-helps lists the parents (TR_PURC.cs:15211)', async () => {
     await exec(
       `INSERT INTO "TAX_MAST"(tenant_id,"CO_CODE","TAX_CODE","SR_NO","TAX_NAME","TAX_PRC","TAX_AC")

@@ -74,9 +74,12 @@ export default function ContraPage() {
   const [empCode, setEmpCode] = useState('');
   const [empName, setEmpName] = useState('');
   // `updated`: the save was an edit of a voucher, which the cleared form no longer shows (CLEAR_DATA, U242).
-  const [res, setRes] = useState<{ vchNo: number; updated?: boolean; notice?: string } | null>(
-    null,
-  );
+  const [res, setRes] = useState<{
+    vchNo: number;
+    updated?: boolean;
+    notice?: string;
+    emptied?: boolean;
+  } | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -287,13 +290,18 @@ export default function ContraPage() {
       };
       const shown = loadedVch ? '' : voucherLookup;
       const saved = loadedVch
-        ? await put<{ vchNo: number; version?: string }>(
+        ? await put<{ vchNo: number; version?: string; emptied?: boolean }>(
             `/contra/${encodeURIComponent(loadedVch)}`,
             payload,
           )
-        : await post<{ vchNo: number }>('/contra', payload);
+        : await post<{ vchNo: number; emptied?: boolean }>('/contra', payload);
       // FormVchNo: a voucher the Ledger Report opened closes the form after its save, without a print (:2891-2895).
       if (openedByZoom()) return closeZoomed(router);
+      // An opened voucher saved with both totals 0 is gone (:2739-2740): there is nothing to print.
+      if (saved.emptied) {
+        resetForm();
+        return setRes(saved);
+      }
       const savedNo = String(saved.vchNo).padStart(5, '0');
       // TR_CONTRA.cs:2713-2724: another user took the number shown; the desktop's words, once saved.
       const notice = renumberNotice(shown, savedNo, 'changed') ?? undefined;
@@ -640,7 +648,9 @@ export default function ContraPage() {
       {res && (
         <div className="panel">
           <div className="msg ok">
-            Contra {res.updated ? 'updated' : 'posted'} — Voucher #{res.vchNo}
+            {res.emptied
+              ? `Voucher #${res.vchNo} was saved without rows and is deleted`
+              : `Contra ${res.updated ? 'updated' : 'posted'} — Voucher #${res.vchNo}`}
           </div>
           {res.notice && <div className="msg">{res.notice}</div>}
         </div>

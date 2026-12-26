@@ -103,7 +103,7 @@ Packages OW1 to OW3 need the owner's answer before anything is built.
 | Package | About | Rows | By effect (1 / 2 / 3) | Row IDs |
 |---|---|---:|---|---|
 | W1 | Money, tax and tenders (done) | 8 | 8 / 0 / 0 | PUR-177; SOR-140, 152; SRT-106, 130, 182, 220; WHS-018 |
-| W2 | Vouchers the operator cannot save, and stock (done except IOP-032 and POP-043) | 6 | 6 / 0 / 0 | ART-042; IOP-032; POP-043; SRT-097, 170; SAL-059 |
+| W2 | Vouchers the operator cannot save, and stock (done) | 6 | 6 / 0 / 0 | ART-042; IOP-032; POP-043; SRT-097, 170; SAL-059 |
 | W3 | Order Cancel: cells that can be typed (done, with ORC-041 of W4) | 2 | 2 / 0 / 0 | ORC-017, 032 |
 | W4 | Values the web refuses and the desktop saves | 25 | 11 / 14 / 0 | BPY-075, 076, 066; BRC-073, 074, 064; CPY-065, 056; CRC-068, 058; CON-055, 046; FJV-052, 050; SAL-549; WHS-223, 261; AIS-059; DRT-021, 028; ORC-041; STA-037, 038; TCN-053, 055 |
 | W5 | Cash and Bank form | 16 | 0 / 16 / 0 | BPY-002, 003, 036, 063; BRC-002, 003, 035, 061; CPY-002, 003, 036, 053; CRC-002, 003, 036, 055 |
@@ -126,8 +126,8 @@ Packages OW1 to OW3 need the owner's answer before anything is built.
   Keep them?
 - **OW2:** the desktop asks no right for these prints and for the Tag Print save; the web does. Keep the right?
 - **OW3:** should companies made on the web use the desktop's account codes (cash party 00045 and the accounts 00001 to 00100)?
-- **W2:** an opening carried from the year before can be changed on the desktop (POP-043, IOP-032). The web refuses. An
-  architect decided this and noted that the owner may override it.
+- **W2:** an opening carried from the year before can be changed on the desktop (POP-043, IOP-032). The web refused it;
+  since C9 it is changed and deleted there too.
 - **Class B, but the figures on paper differ from the desktop:** RGS-040 (returns in Gstr 3), RSL-028 and RSL-029 (Sales
   Register totals). Only an architect decided these so far.
 
@@ -376,7 +376,7 @@ for D rows; the ledger row has the sources of the others.
 | CON-042 | D | **Done (C2).** Nothing is said about the totals before Save. The second line of sums under the grid is gone too. As audited: Desktop says nothing before Save (`TR_CONTRA.cs:2692-2694`). Web shows a balance line under the grid while typing: an extra that changes the look of the form. | `TR_CONTRA.cs:2692-2694` | `apps/web/app/(app)/txn/contra/page.tsx:619-623` | 3 | S | W11 |
 | CON-046 | D | **Done (C2).** Stored as typed (done with C1). As audited: Desktop save (`TR_CONTRA.cs:2803`) stores the code as typed; the web refuses the save. No loss could be named: the name is only looked up for display. It would be settled by an employee report that drops such a voucher. | `TR_CONTRA.cs:2803` | `apps/api/src/modules/finance/lifecycle.ts:68` | 2 | S | W4 |
 | CON-052 | A | The server gives the number of a new voucher at save, because two users would otherwise hold the same number; a number typed or missing in the box has no meaning. | | | | | |
-| CON-053 | B | The desktop's save deletes the voucher's rows first and writes back nothing when all is empty, so an opened voucher is erased without the Delete right and without the DELETE_DATA record. | | | | | |
+| CON-053 | B | **Done (C9): removed as on the desktop, with the guards of the save, and logged.** As audited: The desktop's save deletes the voucher's rows first and writes back nothing when all is empty, so an opened voucher is erased without the Delete right and without the DELETE_DATA record. | | | | | |
 | CON-054 | B | The desktop counts the row in the totals and then leaves it out (`TR_CONTRA.cs:2765`): the voucher is posted for less than was typed and nobody is told. | | | | | |
 | CON-055 | D | **Done (C2).** Saved with its sign in the row, its mirror, both ledger legs and the day book. As audited: Desktop saves a negative amount (`TR_CONTRA.cs:2765`, `:2787-2797`) and its mirror leg; the web refuses. No loss could be named: the desktop writes the negative figure in both ledger legs, which still balance. It would be settled by a report that goes wrong on such a row. | `TR_CONTRA.cs:2765` | `apps/api/src/modules/finance/contra.ts:136-137` | 1 | S | W4 |
 | CON-056 | B | The amount is posted to a code that no account has, so it is missing from every account list and the trial balance is out by it. | | | | | |
@@ -477,7 +477,7 @@ for D rows; the ledger row has the sources of the others.
 | FJV-049 | A | The server gives the number of a new voucher at save, because two users would otherwise hold the same number; a number typed or missing in the box has no meaning. | | | | | |
 | FJV-050 | D | **Done (C2).** Stored as typed (done with C1). As audited: Desktop save (`TR_CONTRA.cs:2803`) stores the code as typed; the web refuses the save. No loss could be named: the name is only looked up for display. It would be settled by an employee report that drops such a voucher. | `TR_CONTRA.cs:2803` | `apps/api/src/modules/finance/fineJv.ts:265-271` | 2 | S | W4 |
 | FJV-052 | D | **Done (C2).** Saved with its sign in the row, its mirror and both ledger legs. As audited: Desktop saves a negative fine (`TR_CONTRA.cs:2765`, `:2787-2788`) and its mirror leg; the web refuses. No loss could be named: the desktop writes the negative figure in both ledger legs, which still balance. It would be settled by a report that goes wrong on such a row. | `TR_CONTRA.cs:2765` | `apps/api/src/modules/finance/fineJv.ts:181` | 1 | S | W4 |
-| FJV-054 | B | The desktop's save deletes the voucher's rows first and writes back nothing when all is empty, so an opened voucher is erased without the Delete right and without the DELETE_DATA record. | | | | | |
+| FJV-054 | B | **Done (C9): removed as on the desktop, with the guards of the save, and logged.** As audited: The desktop's save deletes the voucher's rows first and writes back nothing when all is empty, so an opened voucher is erased without the Delete right and without the DELETE_DATA record. | | | | | |
 | FJV-064 | A | One transaction. The desktop deletes first and writes afterwards, so a failure half way leaves the voucher or the run half gone. | | | | | |
 | FJV-071 | B | The desktop compares only the date now on the form with the Lock Date, so a voucher can be moved out of a locked period: the figures of a closed period change without a trace. | | | | | |
 | FJV-072 | A | Two users at once: the desktop writes the whole record again, so the later save erases the other user's change. The version check is needed in a multi-user web app. | | | | | |
@@ -519,7 +519,7 @@ for D rows; the ledger row has the sources of the others.
 | IOP-026 | B | Desktop saves the rows on the screen under the type now chosen (`TR_ITM_OPBL.cs:1414-1431`): gold openings replace the silver ones. | | | | | |
 | IOP-028 | B | Desktop writes opening stock for a blank item code (`TR_ITM_OPBL.cs:1423-1431`): the weight belongs to no item. | | | | | |
 | IOP-031 | B | Desktop deletes every stock row of book 000 with that letter (`TR_ITM_OPBL.cs:1453`): openings that came from Tag Opening leave the stock. | | | | | |
-| IOP-032 | D | Desktop lets the shop change or delete a carried item opening (`TR_ITM_OPBL.cs:1414-1455`). Web refuses every save of that type and sends the operator to the closed year. An architect's decision, "owner may override". The operator is stuck when the closed year is wrong. May move with #556. | `TR_ITM_OPBL.cs:1414-1455` | `apps/api/src/modules/stock/itemOpening.ts:362-376` | 1 | M | W2 |
+| IOP-032 | D | **Done (C9).** Changed, emptied and deleted there. The new figures stand in ITM_OPBL and the difference is posted as a correction, so the closed year keeps its stock. As audited: Desktop lets the shop change or delete a carried item opening (`TR_ITM_OPBL.cs:1414-1455`). Web refuses every save of that type and sends the operator to the closed year. An architect's decision, "owner may override". The operator is stuck when the closed year is wrong. May move with #556. | `TR_ITM_OPBL.cs:1414-1455` | `apps/api/src/modules/stock/itemOpening.ts:362-376` | 1 | M | W2 |
 | IOP-034 | A | Two users at once: the desktop writes the whole record again, so the later save erases the other user's change. The version check is needed in a multi-user web app. | | | | | |
 | IOP-037 | N | No difference in Lite: only data type A exists there, so there is no second type whose rows could be taken along. | | | | | |
 
@@ -577,7 +577,7 @@ for D rows; the ledger row has the sources of the others.
 | POP-027 | C | The desktop has no key to take a bill row off. Ctrl+D does it on the web; the other keys are unchanged. | | | | | |
 | POP-037 | A | The desktop cannot reach Save with an unknown code; a server cannot rely on the form and checks again. | | | | | |
 | POP-040 | N | No difference in Lite: only data type A exists there, so there is no second type whose rows could be taken along. | | | | | |
-| POP-043 | D | Desktop lets the shop change or delete a carried party opening (`TR_AC_OPBL.cs:2625-2840`). Web refuses and sends the operator to the closed year. An architect's decision, "owner may override". May move with #556. | `TR_AC_OPBL.cs:2625-2809` | `apps/api/src/modules/finance/partyOpening.ts:470-495` | 1 | M | W2 |
+| POP-043 | D | **Done (C9).** Changed and deleted there, money, gold and silver. The new figures stand in OP_DATA and the difference is posted as a correction, so the closed year keeps its closing. As audited: Desktop lets the shop change or delete a carried party opening (`TR_AC_OPBL.cs:2625-2840`). Web refuses and sends the operator to the closed year. An architect's decision, "owner may override". May move with #556. | `TR_AC_OPBL.cs:2625-2809` | `apps/api/src/modules/finance/partyOpening.ts:470-495` | 1 | M | W2 |
 | POP-050 | B | Desktop compares only the three boxes and closes (`TR_AC_OPBL.cs:2878-2882`): changed bill rows are lost without a question. | | | | | |
 | POP-051 | N | No effect in Lite: it merges data types A and B, and Lite has only A. | | | | | |
 

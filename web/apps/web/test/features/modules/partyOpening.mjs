@@ -196,6 +196,7 @@ export const partyOpening = {
     'web/apps/web/app/(app)/txn/ac-opbl/useOpeningCursor.ts',
     'web/apps/api/src/modules/finance/partyOpening.ts',
     'web/apps/api/src/modules/finance/partyOpeningContra.ts',
+    'web/apps/api/src/modules/shared/carriedOpening.ts',
     'web/apps/api/src/routes/partyOpening.ts',
     'web/apps/web/test/features/modules/partyOpening.mjs',
   ],

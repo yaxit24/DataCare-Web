@@ -410,8 +410,9 @@ describe.skipIf(!RUN)('Item Opening = desktop TR_ITM_OPBL (N209, G222)', () => {
     await deleteItemOpening(runtime, asB, 'G', await bver());
     expect(await count('ITM_OPBL', `"DATA_TYPE"='B'`)).toBe(0);
     expect(await count('ITM_OPBL', `"DATA_TYPE"='A' AND "CARRIED_FROM" IS NOT NULL`)).toBe(1);
-    // A is still refused a change of its carried row.
-    await expect(deleteItemOpening(runtime, scope, 'G', await ver('G'))).rejects.toThrow();
+    // A's carried opening is deleted down to zero (IOP-032): the row stays with its marker.
+    await deleteItemOpening(runtime, scope, 'G', await ver('G'));
+    expect(await count('ITM_OPBL', `"CARRIED_FROM" IS NOT NULL AND "ITM_PCS"=0`)).toBe(1);
   });
 
   it('keeps stored cells on an unchanged save, and replaces the type without duplicating it', async () => {

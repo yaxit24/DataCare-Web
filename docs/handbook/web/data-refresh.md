@@ -195,7 +195,9 @@ the year opens. Every party's opening is book '000' voucher '00000', so this fam
 it takes one unit per OP_DATA party and data type (shown as `000/<party>/<type>`), builds the legs with the Party
 Opening writer's own `openingLegs` (a head whose sign is neither C nor D posts nothing, as the desktop filters), and
 compares them with the party's book-'000' AC_DATA legs. A carried opening (DATA_TRFR 'Y') whose legs all carry
-'BAL TRFR' (the web's carried-opening marker, `carriedOpening.ts`) is compared under that name. Unverified: two OP_DATA
+'BAL TRFR' (the web's carried-opening marker, `carriedOpening.ts`) is compared under that name.
+When the shop changed it (POP-043), the carried legs stand and the 'OPBL CORR' legs are checked against OP_DATA less the
+carried legs. Unverified: two OP_DATA
 rows for one party and type, a row outside '000'/'00000' or without DATA_TYPE, a carried row with no legs, a year with
 no opening date. 'TR_AC_OPBL' legs with no OP_DATA row are orphans; the Year-End Close's 'BAL TRFR' legs of non-party
 accounts are not this family's. The desktop applies AcOp_Ledr on every refresh. The web posts again only the openings that differ or
