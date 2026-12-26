@@ -532,7 +532,7 @@ export default function SalesOrderPage() {
   };
 
   // The next-number hook is declared below this callback; its reset is read through a ref.
-  const resetNextNumber = useRef<(value: string) => void>(() => undefined);
+  const resetNextNumber = useRef<() => void>(() => undefined);
   const resetForm = useCallback(() => {
     setPrintDoc('');
     documentRequest.current += 1;
@@ -558,7 +558,7 @@ export default function SalesOrderPage() {
     clearPictures();
     setRows([newRow(1)]);
     setSelected(null);
-    resetNextNumber.current('');
+    resetNextNumber.current();
     setImageRow(0);
   }, [setRows, scopeQuery, newRow, clearPictures]);
   const lineNet = (r: Row) => {
@@ -771,7 +771,8 @@ export default function SalesOrderPage() {
     setVoucherLookup,
     'SL_ORD_DATA',
   );
-  resetNextNumber.current = next.reset;
+  // CLEAR_DATA writes the next number again (:8496-8507); a blank would stay when the book answers the same number.
+  resetNextNumber.current = () => next.reset(selected ? '' : next.nextNo);
   // U14: the number box's F1 list, Up / Down and Enter (TR_SALE_ORD.cs:10295-10298, BtnF1_Click :10089-10117).
   const refNoRef = useRef<HTMLInputElement>(null);
   const customerWrap = useRef<HTMLDivElement>(null);
