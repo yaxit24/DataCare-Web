@@ -83,6 +83,21 @@ const SALE_PARTY: Spec = {
   ],
 };
 
+/**
+ * The Cheque and Card rows' account help of Purchase and Wh Sales: AcNameL 400, AcCodeL 100, GrNameL 250, the group's name
+ * (TR_PURC.cs:14756-14766, TR_WH_SALE.cs:15077-15086).
+ */
+export const BANK_HELP_PATH = '/lookup/accounts?acGroups=02,22,03,23';
+export const CARD_HELP_PATH = '/lookup/accounts?acGroups=19,22,23';
+const bankOrCard = (title: string): Spec => ({
+  title,
+  columns: [
+    ['name', 'AcNameL', 400],
+    ['code', 'AcCodeL', 100],
+    ['group', 'GrNameL', 250],
+  ],
+});
+
 const BY_ENTITY: Record<string, Spec> = {
   accounts: PARTY,
   customers: PARTY,
@@ -317,6 +332,8 @@ const TAGS_BY_DESIGN: Spec = {
 };
 
 const BY_PATH: Record<string, Spec> = {
+  [BANK_HELP_PATH]: bankOrCard('Bank'),
+  [CARD_HELP_PATH]: bankOrCard('Card'),
   // TR_PURC.cs:10018-10034: F1 in OrdNo of a tag row (the columns without a width are hidden).
   '/purchases/order-issues': {
     title: 'Order',

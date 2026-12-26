@@ -282,6 +282,26 @@ async function partyHelpTx(
   }));
 }
 
+/** The Cheque and Card rows' help (TR_PURC.cs:14756-14766, TR_WH_SALE.cs:15077-15086): name, code and group name, by name. */
+async function bankHelpTx(
+  tx: any,
+  coCode: string,
+  acGroups: readonly string[],
+): Promise<Record<string, unknown>[]> {
+  const rows: any[] = await tx.$queryRawUnsafe(
+    `SELECT a."AC_CODE",a."AC_NAME",
+            (SELECT g."AC_GR_NAME" FROM "AC_GROUP" g
+              WHERE g.tenant_id=a.tenant_id AND g."CO_CODE"=a."CO_CODE" AND g."AC_GR"=a."AC_GR"
+              ORDER BY g.row_id LIMIT 1) AS "AC_GR_NAME"
+       FROM "AC_MAST" a
+      WHERE a."CO_CODE"=$1 AND btrim(a."AC_GR"::text)=ANY($2::text[])
+      ORDER BY a."AC_NAME",a.row_id`,
+    coCode,
+    [...acGroups],
+  );
+  return rows.map((r) => ({ code: r.AC_CODE, name: r.AC_NAME, group: text(r.AC_GR_NAME) }));
+}
+
 /**
  * The voucher grids' item help (TEXT_ENTRY_KeyDown, TR_PURC.cs:10463-10471): ItemNameL, ItCodeL and GroupL, the item's
  * group name, of every item of the company by name. The rows also carry the type-ahead's fields. A book of one metal lists
@@ -690,14 +710,16 @@ export async function lookup(
         edition: options.edition,
       }),
     );
+  if (help && entity === 'accounts' && options.acGroups?.length)
+    return withTxBudget(prisma, tenantId, 'read', (tx: any) =>
+      bankHelpTx(tx, coCode, options.acGroups!),
+    );
   if (help && entity === 'items')
     return withTxBudget(prisma, tenantId, 'read', (tx: any) =>
       itemHelpTx(tx, coCode, text(options.itType), options.form),
     );
   const n = help ? 'ALL' : (lookupRowLimit(limit) ?? 'ALL');
-  const order = (help ? (s.help ?? [options.acGroups?.length ? s.name : s.code]) : [s.code])
-    .map(q)
-    .join(',');
+  const order = (help ? (s.help ?? [s.code]) : [s.code]).map(q).join(',');
   const t = `%${(term || '').trim()}%`;
   const cols = [s.code, s.name, ...(s.extra ?? [])].filter((c, i, a) => a.indexOf(c) === i);
   const sel = cols.map((c) => `${q(c)}`).join(',');

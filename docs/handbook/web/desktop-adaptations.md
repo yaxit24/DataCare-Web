@@ -2361,6 +2361,9 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **New Print Insert refuses an empty name (WHS-055).** The desktop adds whatever the box holds to `PRINT_MAST` under company
   01, the list every company reads (`TR_WH_SALE.cs:17320-17328`), so an empty box leaves an empty print name there. The web
   asks for a name.
+- **Wh Sales tag without its id (WHS-256).** On an opened voucher the desktop asks the operator to enter a tag again when the
+  row lost the tag's internal id (`TR_WH_SALE.cs:12847-12856`); on a new one it looks the id up. The web finds the tag by its
+  number at the save in both cases, under a lock, because other users may have moved it since the voucher was opened.
 - **Wh Sales bill pictures (C8, WHS-369).** With `WH_BILL_IMG = Y` the desktop copies the pictures of the bill to
   `IMAGE_DATA` (`TR_WH_SALE.cs:13380-13417`) for its report to read. The web reads the same pictures when it prints: one
   shared scratch table would mix the prints of two users.

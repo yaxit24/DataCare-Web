@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { lookupHelp, LOOKUP_HELP_QUERY, RETURN_TAG_DESIGN_PATH } from '../lib/lookupHelp';
+import {
+  BANK_HELP_PATH,
+  CARD_HELP_PATH,
+  lookupHelp,
+  LOOKUP_HELP_QUERY,
+  RETURN_TAG_DESIGN_PATH,
+} from '../lib/lookupHelp';
 
 /**
  * U125: F1 in a code box opens MS_HELP over the box's whole help query (`help=Y`). The server answers the desktop
@@ -169,6 +175,17 @@ describe("lookupHelp: a screen's own source by its path", () => {
       ['name', 'NameL', 300],
     ]);
     expect(help.rows).toEqual(rows);
+  });
+});
+
+describe('the Cheque and Card account help', () => {
+  it('shows the group name beside name and code (TR_PURC.cs:14756-14766, TR_WH_SALE.cs:15077-15086)', () => {
+    for (const path of [BANK_HELP_PATH, CARD_HELP_PATH])
+      expect(cols(lookupHelp('accounts', path, []))).toEqual([
+        ['name', 'AcNameL', 400],
+        ['code', 'AcCodeL', 100],
+        ['group', 'GrNameL', 250],
+      ]);
   });
 });
 
