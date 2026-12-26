@@ -22,9 +22,14 @@ const EXPLICIT: Record<string, { count: number; reason: string }> = {
     count: 1,
     reason: 'explicit BACKUP_TRANSACTION_TIMEOUT_MS (120 s), longer than the heavy class',
   },
-  'modules/ops/backup.ts:restoreCompany': {
+  'modules/ops/backup.ts:streamCompanyBackup': {
     count: 1,
-    reason: 'explicit RESTORE_TRANSACTION_TIMEOUT_MS (300 s), longer than the heavy class',
+    reason:
+      'the snapshot lives as long as its download; a stalled one is ended (backupDownload.ts)',
+  },
+  'modules/ops/backup.ts:withRestoreTransaction': {
+    count: 1,
+    reason: 'explicit RESTORE_TRANSACTION_TIMEOUT_MS: a restore of gigabytes of pictures (B275)',
   },
 };
 

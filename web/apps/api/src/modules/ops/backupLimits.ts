@@ -1,18 +1,15 @@
 /**
- * The largest company backup file, for the download and the restore alike (B12 review).
+ * Sizes of Data Backup and Restore Data (B275). The desktop's Backup and Restore have no ceiling of their own
+ * (`UT_BKP.cs:1198-1273`), and neither has the web's file (version 3, backupArchiveFormat.ts): it is written and read as a
+ * stream, so only free disk space limits it.
  *
- * The desktop's Restore has no size ceiling of its own (`UT_BKP.cs:1253-1273`), but the web holds a whole archive in
- * memory, as text and as rows, while it is made and while it is checked. Both ends therefore read this one limit:
- * a file that Backup Data hands out is a file that Restore accepts, and a company too large for it is told so when the
- * file is asked for, not when the day comes to restore. Such a company is recovered by support from the physical
- * database backup (`pg_dump`, docs/handbook/web/data-backup.md).
- *
- * `DATACARE_COMPANY_BACKUP_MAX_BYTES` raises or lowers it for an installation (1 MiB to 1 GiB); it is read when the API
- * starts, so the two ends cannot disagree.
+ * A version 2 file, made before, is one JSON document that has to be held in memory to be read. It keeps the limit it was
+ * made under: 256 MiB, or `DATACARE_COMPANY_BACKUP_MAX_BYTES` (1 MiB to 1 GiB, read when the API starts).
  */
 export const COMPANY_BACKUP_MAX_BYTES = 256 * 1024 * 1024;
-/** What a restore request carries besides the archive: the company code, the password, the reason and the JSON around them. */
-export const RESTORE_REQUEST_ENVELOPE_BYTES = 64 * 1024;
+
+/** The parts a backup file is sent in: the web server in front of the API holds a request in memory. */
+export const RESTORE_PART_BYTES = 8 * 1024 * 1024;
 
 const MINIMUM_BYTES = 1024 * 1024;
 const MAXIMUM_BYTES = 1024 * 1024 * 1024;
@@ -31,17 +28,13 @@ export function companyBackupMaxBytes(env: Environment = process.env): number {
   return value;
 }
 
-/** The body limit of a restore request: the archive at the limit, and the envelope around it. */
-export const restoreRequestLimit = (env: Environment = process.env): number =>
-  companyBackupMaxBytes(env) + RESTORE_REQUEST_ENVELOPE_BYTES;
-
-/** The company's backup would be larger than the restore accepts: nothing was handed out or recorded. */
+/** An old (version 2) file that is too large to be read in memory. */
 export class BackupTooLargeError extends Error {
   readonly code = 'backup-too-large';
   readonly statusCode = 413;
   constructor(readonly limitBytes: number) {
     super(
-      `This company's backup file would be larger than ${Math.floor(limitBytes / (1024 * 1024))} MB, the most that can be restored here, so no file was made. Ask your administrator for a full backup of the system.`,
+      `This backup file was made by an older version and is larger than ${Math.floor(limitBytes / (1024 * 1024))} MB, the most of that kind that can be restored here. Nothing was changed. Ask your administrator to restore a full backup of the system.`,
     );
     this.name = 'BackupTooLargeError';
   }

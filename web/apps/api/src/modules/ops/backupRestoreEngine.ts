@@ -2,7 +2,6 @@ import type { Tx } from '@datacare/db';
 import { companyWriteLockKey } from '../shared/companyWriteScope.js';
 import {
   CompanyBackupValidationError,
-  assertCompanyBackupIntegrity,
   checksumBackupRows,
   decodeBackupCell,
   loadBackupSchemaManifest,
@@ -11,8 +10,11 @@ import {
   type BackupColumnManifest,
   type BackupSchemaManifest,
   type BackupTableManifest,
-  type CompanyBackupDocument,
+  type BackupEnvelope,
+  type EncodedCell,
 } from './backupManifest.js';
+import { TableChecksum, type ArchiveTableSeal } from './backupArchiveFormat.js';
+import { ArchiveFacts, type ArchiveSummary, type RestoreSource } from './backupSource.js';
 import {
   keepPendingPasswordChanges,
   readLiveSecrets,
@@ -21,33 +23,20 @@ import {
   restoreSecretPlan,
 } from './backupRestoreSecrets.js';
 import {
+  BATCH_BYTES,
   quoteIdentifier,
+  readCompanyRowBatches,
   readEncodedCompanyRows,
   companyFilter,
   type RestoreCompanyTarget,
 } from './backupSql.js';
 
 /**
- * The restore engine: everything `restoreCompanyTx` does inside the transaction its caller opened, and the checks that
- * run before one is opened. The entry points that own a transaction (`restoreCompany`, `backupCompany`) are in
+ * The restore engine: everything `restoreCompanyTx` does inside the transaction its caller opened. The checks that need no
+ * database, and the reading of the file, are in `backupSource.ts` and `backupArchiveFormat.ts`. The entry points that own a transaction (`restoreCompany`, `backupCompany`) are in
  * `backup.ts`; the live-secret and pending-password handling is in `backupRestoreSecrets.ts`; the SQL helpers are in
  * `backupSql.ts`.
  */
-
-export const assertRestoreDocument = (value: unknown): CompanyBackupDocument => {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new CompanyBackupValidationError('company backup document must be an object');
-  const document = value as CompanyBackupDocument;
-  try {
-    assertCompanyBackupIntegrity(document);
-  } catch (error) {
-    if (error instanceof CompanyBackupValidationError) throw error;
-    throw new CompanyBackupValidationError(
-      `malformed company backup: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  return document;
-};
 
 export interface RestoreCompanyResult {
   mode: 'replace';
@@ -80,57 +69,9 @@ export interface RestoreCompanyOptions {
    * reset's archive, D4). Without it nothing is archived (the drill and the engine tests).
    */
   archiveRunId?: string;
+  /** Asked once the whole archive has been read and proved, before the first live row is touched; it refuses by throwing. */
+  accept?: (archive: ArchiveSummary) => Promise<void>;
 }
-
-export interface PreparedTable {
-  table: BackupTableManifest;
-  columns: BackupColumnManifest[];
-  rows: unknown[][];
-}
-
-/** The schema-level reasons a company table cannot be restored by this version; the same refusals for the file check. */
-export const assertRestorableTables = (document: CompanyBackupDocument): void => {
-  for (const table of orderedCompanyTables(document.manifest)) {
-    if (
-      table.columns.some(
-        (column) =>
-          column.sequence !== null &&
-          (column.sequence.cycle ||
-            !/^\d+$/.test(column.sequence.increment) ||
-            BigInt(column.sequence.increment) <= 0n),
-      )
-    )
-      throw new CompanyBackupValidationError(
-        `${table.name} contains an unsupported cycling or non-positive owned sequence`,
-      );
-    if (table.triggers.length)
-      throw new CompanyBackupValidationError(
-        `${table.name} contains restore-side-effect triggers, which are not supported`,
-      );
-    if (table.columns.some((column) => column.generated))
-      throw new CompanyBackupValidationError(
-        `${table.name} contains generated columns, which this restore version cannot preserve`,
-      );
-  }
-};
-
-const prepareRestoreRows = (
-  document: CompanyBackupDocument,
-  target: RestoreCompanyTarget,
-): PreparedTable[] => {
-  assertRestorableTables(document);
-  return orderedCompanyTables(document.manifest).map((table) => {
-    const columns = table.columns;
-    const rows = document.tables[table.name]!.rows.map((row) =>
-      columns.map((column) => {
-        if (column.name === 'tenant_id') return target.tenantId;
-        if (column.name === 'CO_CODE') return target.companyCode;
-        return decodeBackupCell(row[column.name] ?? null, column);
-      }),
-    );
-    return { table, columns, rows };
-  });
-};
 
 const parameterCast = (column: BackupColumnManifest): string =>
   column.dataType === 'character varying' ||
@@ -139,44 +80,44 @@ const parameterCast = (column: BackupColumnManifest): string =>
     ? 'text'
     : column.formattedType;
 
+/** A checked cell as a statement parameter. A picture stays the base64 text it is in the file; PostgreSQL decodes it. */
+const cellValue = (cell: EncodedCell, column: BackupColumnManifest): unknown =>
+  column.dataType === 'bytea' && cell !== null
+    ? (cell as { value: string }).value
+    : decodeBackupCell(cell, column);
+
 const insertRows = async (
   tx: Tx,
-  prepared: PreparedTable,
-  destinationName = prepared.table.name,
-  destinationSchema?: string,
+  qTable: string,
+  columns: readonly BackupColumnManifest[],
+  rows: readonly unknown[][],
 ): Promise<number> => {
-  if (!prepared.rows.length) return 0;
-  const qTable = destinationSchema
-    ? `${quoteIdentifier(destinationSchema)}.${quoteIdentifier(destinationName)}`
-    : quoteIdentifier(destinationName);
-  const qColumns = prepared.columns.map((column) => quoteIdentifier(column.name)).join(',');
-  const overrideIdentity = prepared.columns.some((column) => column.identity)
+  if (!rows.length) return 0;
+  const overrideIdentity = columns.some((column) => column.identity)
     ? ' OVERRIDING SYSTEM VALUE'
     : '';
-  const rowsPerBatch = Math.max(
-    1,
-    Math.min(250, Math.floor(30_000 / Math.max(prepared.columns.length, 1))),
-  );
-  let inserted = 0;
-  for (let start = 0; start < prepared.rows.length; start += rowsPerBatch) {
-    const batch = prepared.rows.slice(start, start + rowsPerBatch);
-    const values: unknown[] = [];
-    const tuples = batch.map((row) => {
-      const placeholders = row.map((value, columnIndex) => {
-        values.push(value);
-        const column = prepared.columns[columnIndex]!;
-        return `$${values.length}::${parameterCast(column)}`;
-      });
-      return `(${placeholders.join(',')})`;
+  const values: unknown[] = [];
+  const tuples = rows.map((row) => {
+    const placeholders = row.map((value, index) => {
+      values.push(value);
+      const column = columns[index]!;
+      return column.dataType === 'bytea'
+        ? `decode($${values.length}::text,'base64')`
+        : `$${values.length}::${parameterCast(column)}`;
     });
-    const count = await tx.$executeRawUnsafe(
-      `INSERT INTO ${qTable} (${qColumns})${overrideIdentity} VALUES ${tuples.join(',')}`,
-      ...values,
-    );
-    inserted += count;
-  }
-  return inserted;
+    return `(${placeholders.join(',')})`;
+  });
+  return tx.$executeRawUnsafe(
+    `INSERT INTO ${qTable} (${columnList(columns)})${overrideIdentity} VALUES ${tuples.join(',')}`,
+    ...values,
+  );
 };
+
+const columnList = (columns: readonly BackupColumnManifest[]): string =>
+  columns.map((column) => quoteIdentifier(column.name)).join(',');
+
+const rowsPerInsert = (columns: number): number =>
+  Math.max(1, Math.min(250, Math.floor(30_000 / Math.max(columns, 1))));
 
 const advanceOwnedSequences = async (tx: Tx, table: BackupTableManifest): Promise<void> => {
   for (const column of table.columns.filter((entry) => entry.sequence !== null)) {
@@ -232,7 +173,7 @@ const deleteCompanyRows = async (
  */
 const loadTenantConfigIntoEmptyTables = async (
   tx: Tx,
-  document: CompanyBackupDocument,
+  document: BackupEnvelope,
   target: RestoreCompanyTarget,
 ): Promise<TenantConfigLoad> => {
   const result: TenantConfigLoad = { loaded: {}, kept: [] };
@@ -255,12 +196,18 @@ const loadTenantConfigIntoEmptyTables = async (
     );
     const rows = data.rows.map((row) =>
       columns.map((column) =>
-        column.name === 'tenant_id'
-          ? target.tenantId
-          : decodeBackupCell(row[column.name] ?? null, column),
+        column.name === 'tenant_id' ? target.tenantId : cellValue(row[column.name] ?? null, column),
       ),
     );
-    const inserted = await insertRows(tx, { table, columns, rows });
+    let inserted = 0;
+    const step = rowsPerInsert(columns.length);
+    for (let start = 0; start < rows.length; start += step)
+      inserted += await insertRows(
+        tx,
+        quoteIdentifier(table.name),
+        columns,
+        rows.slice(start, start + step),
+      );
     if (inserted !== rows.length)
       throw new CompanyBackupValidationError(
         `tenantConfig ${entry.table} inserted ${inserted} rows; expected ${rows.length}`,
@@ -270,43 +217,33 @@ const loadTenantConfigIntoEmptyTables = async (
   return result;
 };
 
-/** Checks the archive and that it belongs to the signed-in tenant and company; no transaction, no write. */
-export function parseRestoreDocument(
-  target: RestoreCompanyTarget,
-  value: unknown,
-): CompanyBackupDocument {
-  if (!target.tenantId || !target.companyCode)
-    throw new CompanyBackupValidationError('authenticated tenant and company are required');
-  const document = assertRestoreDocument(value);
-  if (document.source.tenantId !== target.tenantId)
-    throw new CompanyBackupValidationError('backup tenant does not match the authenticated tenant');
-  if (document.source.companyCode !== target.companyCode)
+const assertLiveManifest = async (tx: Tx, manifest: BackupSchemaManifest): Promise<void> => {
+  const live = await loadBackupSchemaManifest(tx);
+  if (
+    live.fingerprint !== manifest.fingerprint ||
+    stableStringify(live.tables) !== stableStringify(manifest.tables)
+  )
     throw new CompanyBackupValidationError(
-      'backup company does not match the authenticated company',
+      'live database schema does not exactly match the backup manifest',
     );
-  return document;
-}
-
-/** `parseRestoreDocument`, then the archive's rows decoded for the insert: the refusals before any transaction opens. */
-export function parseRestoreTarget(
-  target: RestoreCompanyTarget,
-  value: unknown,
-): { document: CompanyBackupDocument; prepared: PreparedTable[] } {
-  const document = parseRestoreDocument(target, value);
-  return { document, prepared: prepareRestoreRows(document, target) };
-}
+};
 
 /**
  * The restore inside a transaction its caller opened (`restoreCompany`, or the guarded restore of
  * `backupRestoreOps.ts`, which writes its ledger row in the same transaction).
+ *
+ * The archive is read once, a batch of rows at a time, into temporary tables with every constraint of the real ones
+ * (`stageArchive`). Only when its last line has proved the whole file, and the caller's own `accept` has agreed to it, is
+ * the first live row touched; the rows then go from the temporary tables to the real ones inside the database.
  */
 export async function restoreCompanyTx(
   tx: Tx,
   target: RestoreCompanyTarget,
-  document: CompanyBackupDocument,
-  prepared: PreparedTable[],
+  source: RestoreSource,
   options: RestoreCompanyOptions = { mode: 'replace' },
 ): Promise<RestoreCompanyResult> {
+  const { manifest } = source.envelope;
+  const tables = orderedCompanyTables(manifest);
   await tx.$executeRawUnsafe(`SET LOCAL TIME ZONE 'UTC'`);
   // Same exclusive company key as reset, before restore's advisory and table locks.
   // An in-flight writer/reset gets 10 seconds to finish, then the API returns a retryable 503.
@@ -316,57 +253,58 @@ export async function restoreCompanyTx(
     companyWriteLockKey(target.tenantId, target.companyCode),
   );
   await tx.$executeRawUnsafe(`SELECT set_config('lock_timeout', '0', true)`);
-  await lockRestoreTables(tx, target, prepared);
-  const liveManifest = await loadBackupSchemaManifest(tx);
-  if (
-    liveManifest.fingerprint !== document.manifest.fingerprint ||
-    stableStringify(liveManifest.tables) !== stableStringify(document.manifest.tables)
-  )
-    throw new CompanyBackupValidationError(
-      'live database schema does not exactly match the backup manifest',
-    );
-  await preflightRestoreRows(tx, prepared, document.manifest);
+  // The archive's table and column names go into statements, so they must be the live ones before the first is built.
+  await assertLiveManifest(tx, manifest);
+  const { summary, staged } = await stageArchive(tx, target, source, tables);
+  await options.accept?.(summary);
+  // The table locks stop every company's writers: they are taken once the file is in, not while it is read.
+  await lockRestoreTables(tx, target, tables);
+  await assertLiveManifest(tx, manifest);
 
-  const liveSecrets = await readLiveSecrets(
-    tx,
-    restoreSecretPlan(document.manifest.tables),
-    target,
-  );
+  const liveSecrets = await readLiveSecrets(tx, restoreSecretPlan(manifest.tables), target);
   const pendingChanges = await readPendingPasswordChanges(tx, target);
   const deleted: Record<string, number> = {};
   const inserted: Record<string, number> = {};
   let archived = 0;
-  for (const item of [...prepared].reverse()) {
-    const gone = await deleteCompanyRows(tx, item.table, target, options.archiveRunId);
-    deleted[item.table.name] = gone.deleted;
+  for (const table of [...tables].reverse()) {
+    const gone = await deleteCompanyRows(tx, table, target, options.archiveRunId);
+    deleted[table.name] = gone.deleted;
     archived += gone.archived;
   }
-  for (const item of prepared) inserted[item.table.name] = await insertRows(tx, item);
+  for (const table of tables) {
+    const columns = columnList(table.columns);
+    const overrideIdentity = table.columns.some((column) => column.identity)
+      ? ' OVERRIDING SYSTEM VALUE'
+      : '';
+    inserted[table.name] = await tx.$executeRawUnsafe(
+      `INSERT INTO ${quoteIdentifier(table.name)} (${columns})${overrideIdentity}
+       SELECT ${columns} FROM pg_temp.${quoteIdentifier(staged.get(table.name)!)}`,
+    );
+  }
   const keptSecrets = await reapplyLiveSecrets(tx, liveSecrets, target);
 
   const tableChecksums: Record<string, string> = {};
-  for (const item of prepared) {
-    const expected = document.tables[item.table.name]!;
-    if (inserted[item.table.name] !== expected.rowCount)
+  for (const table of tables) {
+    const expected = summary.seal.tables[table.name]!;
+    if (inserted[table.name] !== expected.rowCount)
       throw new CompanyBackupValidationError(
-        `${item.table.name} inserted ${inserted[item.table.name]} rows; expected ${expected.rowCount}`,
+        `${table.name} inserted ${inserted[table.name]} rows; expected ${expected.rowCount}`,
       );
-    const restoredRows = await readEncodedCompanyRows(tx, item.table, target);
-    const restoredChecksum = checksumBackupRows(restoredRows);
-    if (restoredRows.length !== expected.rowCount || restoredChecksum !== expected.checksum)
+    const restored = await readBack(tx, table, target, source.tableChecksums);
+    if (restored.rowCount !== expected.rowCount || restored.checksum !== expected.checksum)
       throw new CompanyBackupValidationError(
-        `${item.table.name} restored rows do not match the backup checksum`,
+        `${table.name} restored rows do not match the backup checksum`,
       );
-    tableChecksums[item.table.name] = restoredChecksum;
+    tableChecksums[table.name] = restored.checksum;
   }
   await keepPendingPasswordChanges(tx, pendingChanges, target);
-  for (const item of prepared) await advanceOwnedSequences(tx, item.table);
-  const tenantConfig = await loadTenantConfigIntoEmptyTables(tx, document, target);
+  for (const table of tables) await advanceOwnedSequences(tx, table);
+  const tenantConfig = await loadTenantConfigIntoEmptyTables(tx, source.envelope, target);
   return {
     mode: 'replace' as const,
     tenant: target.tenantId,
     company: target.companyCode,
-    schemaFingerprint: document.manifest.fingerprint,
+    schemaFingerprint: manifest.fingerprint,
     restored: Object.values(inserted).reduce((sum, count) => sum + count, 0),
     cleared: Object.values(deleted).reduce((sum, count) => sum + count, 0),
     deleted,
@@ -378,18 +316,34 @@ export async function restoreCompanyTx(
   };
 }
 
+/** The restored rows of one table read from the database again, with the checksum the archive's version uses. */
+const readBack = async (
+  tx: Tx,
+  table: BackupTableManifest,
+  target: RestoreCompanyTarget,
+  method: RestoreSource['tableChecksums'],
+): Promise<ArchiveTableSeal> => {
+  if (method === 'sorted') {
+    const rows = await readEncodedCompanyRows(tx, table, target);
+    return { rowCount: rows.length, checksum: checksumBackupRows(rows) };
+  }
+  const checksum = new TableChecksum();
+  for await (const rows of readCompanyRowBatches(tx, table, target)) checksum.addRows(rows);
+  return checksum.seal();
+};
+
 const lockRestoreTables = async (
   tx: Tx,
   target: RestoreCompanyTarget,
-  prepared: readonly PreparedTable[],
+  restored: readonly BackupTableManifest[],
 ): Promise<void> => {
   await tx.$executeRawUnsafe(
     `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,
     `${target.tenantId.length}:${target.tenantId}${target.companyCode}`,
   );
-  const names = new Set(prepared.map((item) => item.table.name));
-  for (const item of prepared)
-    for (const constraint of item.table.constraints)
+  const names = new Set(restored.map((table) => table.name));
+  for (const table of restored)
+    for (const constraint of table.constraints)
       if (constraint.type === 'f' && constraint.referencedSchema === 'public')
         if (constraint.referencedTable) names.add(constraint.referencedTable);
   const tables = [...names]
@@ -399,12 +353,20 @@ const lockRestoreTables = async (
   if (tables) await tx.$executeRawUnsafe(`LOCK TABLE ${tables} IN SHARE ROW EXCLUSIVE MODE`);
 };
 
-const preflightRestoreRows = async (
+/**
+ * Reads the archive into temporary copies of the company tables, with their constraints, indexes and foreign keys (also to
+ * copies of the shared parents), so that a row the database would refuse is refused before a live row is deleted. While
+ * the rows go in, the copies carry the real names, as the foreign keys need; then they are renamed, so that a table's name
+ * means the live table again for every statement that follows. They are dropped at commit.
+ */
+const stageArchive = async (
   tx: Tx,
-  prepared: readonly PreparedTable[],
-  manifest: BackupSchemaManifest,
-): Promise<void> => {
-  if (prepared.some((item) => item.table.columns.some((column) => column.sequence !== null))) {
+  target: RestoreCompanyTarget,
+  source: RestoreSource,
+  tables: readonly BackupTableManifest[],
+): Promise<{ summary: ArchiveSummary; staged: Map<string, string> }> => {
+  const { manifest } = source.envelope;
+  if (tables.some((table) => table.columns.some((column) => column.sequence !== null))) {
     const [guard] = await tx.$queryRawUnsafe<Array<{ installed: boolean; executable: boolean }>>(
       `WITH function_oid AS (
          SELECT to_regprocedure('public.datacare_advance_owned_sequence(regclass,name)') AS oid
@@ -420,21 +382,21 @@ const preflightRestoreRows = async (
       );
   }
 
-  for (const item of prepared) {
+  for (const table of tables) {
     await tx.$executeRawUnsafe(
-      `CREATE TEMP TABLE ${quoteIdentifier(item.table.name)}
-         (LIKE public.${quoteIdentifier(item.table.name)} INCLUDING ALL)
+      `CREATE TEMP TABLE ${quoteIdentifier(table.name)}
+         (LIKE public.${quoteIdentifier(table.name)} INCLUDING ALL)
          ON COMMIT DROP`,
     );
   }
 
-  const companyNames = new Set(prepared.map((item) => item.table.name));
+  const companyNames = new Set(tables.map((table) => table.name));
   const externalNames = new Set<string>();
-  for (const item of prepared) {
-    for (const constraint of item.table.constraints.filter((entry) => entry.type === 'f')) {
+  for (const table of tables) {
+    for (const constraint of table.constraints.filter((entry) => entry.type === 'f')) {
       if (constraint.referencedSchema !== 'public' || !constraint.referencedTable)
         throw new CompanyBackupValidationError(
-          `${item.table.name} has an unsupported cross-schema foreign key`,
+          `${table.name} has an unsupported cross-schema foreign key`,
         );
       if (!companyNames.has(constraint.referencedTable))
         externalNames.add(constraint.referencedTable);
@@ -442,20 +404,20 @@ const preflightRestoreRows = async (
   }
 
   for (const name of [...externalNames].sort()) {
-    const table = manifest.tables.find((entry) => entry.name === name);
-    if (!table)
+    const parent = manifest.tables.find((entry) => entry.name === name);
+    if (!parent)
       throw new CompanyBackupValidationError(
         `${name} foreign-key parent is absent from the manifest`,
       );
-    if (table.columns.some((column) => column.generated))
+    if (parent.columns.some((column) => column.generated))
       throw new CompanyBackupValidationError(`${name} generated FK parent cannot be preflighted`);
     await tx.$executeRawUnsafe(
       `CREATE TEMP TABLE ${quoteIdentifier(name)}
          (LIKE public.${quoteIdentifier(name)} INCLUDING ALL)
          ON COMMIT DROP`,
     );
-    const columns = table.columns.map((column) => quoteIdentifier(column.name)).join(',');
-    const overrideIdentity = table.columns.some((column) => column.identity)
+    const columns = parent.columns.map((column) => quoteIdentifier(column.name)).join(',');
+    const overrideIdentity = parent.columns.some((column) => column.identity)
       ? ' OVERRIDING SYSTEM VALUE'
       : '';
     await tx.$executeRawUnsafe(
@@ -465,12 +427,12 @@ const preflightRestoreRows = async (
   }
 
   const temporaryNames = new Set([...companyNames, ...externalNames]);
-  for (const item of prepared) {
-    for (const constraint of item.table.constraints.filter((entry) => entry.type === 'f')) {
+  for (const table of tables) {
+    for (const constraint of table.constraints.filter((entry) => entry.type === 'f')) {
       const referenced = constraint.referencedTable!;
       if (!temporaryNames.has(referenced))
         throw new CompanyBackupValidationError(
-          `${item.table.name} foreign-key parent cannot be preflighted safely`,
+          `${table.name} foreign-key parent cannot be preflighted safely`,
         );
       const escaped = referenced.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const reference = new RegExp(
@@ -483,24 +445,96 @@ const preflightRestoreRows = async (
       );
       if (definition === constraint.definition)
         throw new CompanyBackupValidationError(
-          `${item.table.name} foreign-key definition cannot be preflighted safely`,
+          `${table.name} foreign-key definition cannot be preflighted safely`,
         );
       await tx.$executeRawUnsafe(
-        `ALTER TABLE pg_temp.${quoteIdentifier(item.table.name)}
+        `ALTER TABLE pg_temp.${quoteIdentifier(table.name)}
            ADD CONSTRAINT ${quoteIdentifier(constraint.name)} ${definition}`,
       );
     }
   }
 
-  for (const item of prepared) {
-    const inserted = await insertRows(tx, item, item.table.name, 'pg_temp');
-    if (inserted !== item.rows.length)
-      throw new CompanyBackupValidationError(
-        `${item.table.name} preflight inserted ${inserted} rows; expected ${item.rows.length}`,
-      );
+  const summary = await stageRows(tx, target, source);
+  const staged = new Map<string, string>();
+  for (const [index, name] of [...temporaryNames].entries()) {
+    staged.set(name, `dc_restore_${index}`);
+    await tx.$executeRawUnsafe(
+      `ALTER TABLE pg_temp.${quoteIdentifier(name)} RENAME TO ${quoteIdentifier(staged.get(name)!)}`,
+    );
   }
-  for (const item of [...prepared].reverse())
-    await tx.$executeRawUnsafe(`DROP TABLE pg_temp.${quoteIdentifier(item.table.name)}`);
-  for (const name of [...externalNames].sort())
-    await tx.$executeRawUnsafe(`DROP TABLE pg_temp.${quoteIdentifier(name)}`);
+  return { summary, staged };
+};
+
+/** How much of the archive may lie in the database client's list of its last statements, see `forgetStatements`. */
+const REMEMBERED_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Prisma (7.10) keeps its last 100 log entries with every value of their statements, also when logging is off: hundreds of
+ * megabytes when those are pictures. It has no call to empty that list, so as many empty statements push them out of it.
+ */
+const forgetStatements = async (tx: Tx): Promise<void> => {
+  for (let i = 0; i < 100; i++) await tx.$executeRawUnsafe('SELECT 1');
+};
+
+/** The archive's rows into the temporary tables, in batches of limited size; the seal proves the file at the end. */
+const stageRows = async (
+  tx: Tx,
+  target: RestoreCompanyTarget,
+  source: RestoreSource,
+): Promise<ArchiveSummary> => {
+  const facts = new ArchiveFacts();
+  let table: BackupTableManifest | null = null;
+  let batch: unknown[][] = [];
+  let bytes = 0;
+  let remembered = 0;
+  const flush = async (): Promise<void> => {
+    if (!table || !batch.length) return;
+    const inserted = await insertRows(
+      tx,
+      `pg_temp.${quoteIdentifier(table.name)}`,
+      table.columns,
+      batch,
+    );
+    if (inserted !== batch.length)
+      throw new CompanyBackupValidationError(
+        `${table.name} preflight inserted ${inserted} rows; expected ${batch.length}`,
+      );
+    remembered += bytes;
+    batch = [];
+    bytes = 0;
+    if (remembered < REMEMBERED_BYTES) return;
+    await forgetStatements(tx);
+    remembered = 0;
+  };
+  const rows = source.rows();
+  try {
+    for (let next = await rows.next(); ; next = await rows.next()) {
+      if (next.done) {
+        await flush();
+        return { seal: next.value, facts };
+      }
+      const { table: owner, row } = next.value;
+      if (owner !== table) {
+        await flush();
+        table = owner;
+      }
+      facts.see(owner.name, row);
+      const values = owner.columns.map((column) => {
+        if (column.name === 'tenant_id') return target.tenantId;
+        if (column.name === 'CO_CODE') return target.companyCode;
+        return cellValue(row[column.name] ?? null, column);
+      });
+      const size = values.reduce<number>(
+        (sum, value) => sum + (typeof value === 'string' ? value.length : 8),
+        0,
+      );
+      if (batch.length && bytes + size > BATCH_BYTES) await flush();
+      batch.push(values);
+      bytes += size;
+      if (batch.length >= rowsPerInsert(owner.columns.length)) await flush();
+    }
+  } finally {
+    // A refusal by the database leaves the file open otherwise.
+    await rows.return(undefined as never);
+  }
 };

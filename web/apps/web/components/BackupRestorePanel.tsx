@@ -1,14 +1,15 @@
 'use client';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { get, post, ApiError } from '../lib/api';
+import * as uploads from '../lib/backupUpload';
 
 /**
  * Company → Data Backup, Restore (B12, WP-C3; docs/handbook/web/desktop-adaptations.md "Data Backup restore").
  *
  * The desktop keeps a Restore button on UT_BKP that is never shown (UT_BKP.cs:859). Its handler refuses without the
  * Print right (:1258-1261) and without a chosen file, "Please Select Path and Try" (:1264-1267), then restores the
- * company database from the chosen file (:1271). The web restores the JSON file Backup Data downloads, for
- * administrators: the file is checked first, then the company code, the operator's own password and a reason are
+ * company database from the chosen file (:1271). The web restores the file Backup Data downloads, for
+ * administrators: the file is sent to the server once, in parts (lib/backupUpload.ts), and checked first, then the company code, the operator's own password and a reason are
  * asked for, as the company reset does. The server enforces every check; this panel only collects and explains them.
  */
 interface Preview {
@@ -40,11 +41,9 @@ const NO_FILE = 'Please Select Path and Try'; // UT_BKP.cs:1265
 const COMPLETE = 'Restore Process Complete.'; // the Backup button's "Backup Process Complete." (UT_BKP.cs:1250)
 const MAX_CHANGES = 6;
 const count = (n: number) => n.toLocaleString('en-IN');
+const percent = (share: number) => `${Math.floor(share * 100)}%`;
 const when = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 const errorText = (e: unknown): string => {
-  // The server owns the size limit and may change it, so no number is named here.
-  if (e instanceof ApiError && e.status === 413)
-    return 'This backup file is larger than this system can restore. Nothing was changed.';
   return e instanceof ApiError
     ? String(e.body?.message || e.body?.error || e.message)
     : String((e as Error).message);
@@ -179,7 +178,10 @@ export function BackupRestorePanel() {
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [message, setMessage] = useState<string>('');
-  const archive = useRef<unknown>(null);
+  const [sent, setSent] = useState<number | null>(null);
+  /** The file on the server, for as long as it is there, and the file it was sent from. */
+  const upload = useRef<{ id: string; file: File } | null>(null);
+  const sending = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const restoreButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -191,6 +193,13 @@ export function BackupRestorePanel() {
       active = false;
     };
   }, []);
+  /** Forgets the file that was sent; the server deletes it. */
+  const discard = () => {
+    sending.current?.abort();
+    if (upload.current) uploads.cancelUpload(upload.current.id);
+    upload.current = null;
+  };
+  useEffect(() => discard, []);
   useEffect(() => {
     if (preview) restoreButton.current?.focus();
   }, [preview]);
@@ -207,28 +216,45 @@ export function BackupRestorePanel() {
       return;
     }
     setBusy(true);
+    sending.current = null;
     try {
-      let doc: unknown;
-      try {
-        doc = JSON.parse(await file.text());
-      } catch {
+      if (!(await uploads.looksLikeBackup(file)))
         throw new Error(
           'This file is not a DataCare company backup: it could not be read. Nothing was changed.',
         );
+      if (upload.current?.file !== file) {
+        discard();
+        sending.current = new AbortController();
+        setSent(0);
+        const id = await uploads.uploadBackupFile(file, setSent, sending.current.signal);
+        upload.current = { id, file };
+        setSent(null);
       }
-      archive.current = doc;
-      setPreview(await post<Preview>('/backup/restore/preview', { doc }));
+      setPreview(await onUpload<Preview>('preview', '/backup/restore/preview'));
     } catch (e) {
-      archive.current = null;
-      setMessage(errorText(e));
+      if (!sending.current?.signal.aborted) setMessage(errorText(e));
     } finally {
+      setSent(null);
       setBusy(false);
     }
   }
 
+  /** Runs a step on the sent file. When the server no longer has it, the next Check File sends it again. */
+  const onUpload = <T extends object>(step: 'preview' | 'restore', path: string, answers = {}) =>
+    uploads
+      .runOnUpload<T>(
+        step,
+        (uploadId) => post<T>(path, { uploadId, ...answers }),
+        upload.current?.id ?? '',
+      )
+      .catch((e) => {
+        if (uploads.uploadIsGone(e)) upload.current = null;
+        throw e;
+      });
+
   async function restore(input: { coCode: string; password: string; reason: string }) {
-    const done = await post<Result>('/backup/restore', { doc: archive.current as never, ...input });
-    archive.current = null; // the file is large; keep it only until it has been restored
+    const done = await onUpload<Result>('restore', '/backup/restore', input);
+    upload.current = null; // the server deleted the file with the restore
     setConfirming(false);
     setResult(done);
     setPreview(null);
@@ -247,14 +273,14 @@ export function BackupRestorePanel() {
           id="backup-restore-file"
           ref={fileInput}
           type="file"
-          accept=".json,application/json"
+          accept=".gz,.json,application/gzip,application/json"
           disabled={busy}
           onChange={(e) => {
             setFile(e.target.files?.[0] ?? null);
             setPreview(null);
             setResult(null);
             setMessage('');
-            archive.current = null;
+            discard();
           }}
         />
       </div>
@@ -262,13 +288,21 @@ export function BackupRestorePanel() {
         <progress
           role="progressbar"
           aria-label="Restore progress"
-          aria-valuetext="Checking the file"
+          {...(sent === null
+            ? { 'aria-valuetext': 'Checking the file' }
+            : { value: sent, max: 1, 'aria-valuetext': `Sending the file: ${percent(sent)}` })}
         />
       )}
+      {busy && <p>{sent === null ? 'Checking the file…' : `Sending the file… ${percent(sent)}`}</p>}
       <div className="row">
         <button type="button" className="ghost" disabled={busy} onClick={check}>
           Check File
         </button>
+        {sent !== null && (
+          <button type="button" className="ghost" onClick={discard}>
+            Stop Sending
+          </button>
+        )}
       </div>
       {message && (
         <p className="msg err" role="alert">

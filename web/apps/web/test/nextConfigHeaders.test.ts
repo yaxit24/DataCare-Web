@@ -42,19 +42,16 @@ describe('the browser policy of the pages', () => {
 });
 
 describe('requests passed on to the API (B1-01)', () => {
-  it('takes the largest backup file and waits for a long restore', async () => {
+  it('takes the largest request there is, holds no more than that in memory, and waits for a long answer', async () => {
     const { default: config, apiPassThrough } = await import('../next.config.mjs');
-    const { restoreRequestLimit } = await import('../../api/src/modules/ops/backupLimits');
+    const { RESTORE_PART_BYTES } = await import('../../api/src/modules/ops/backupLimits');
     expect(config(PHASE_PRODUCTION_SERVER).experimental).toEqual(apiPassThrough());
-    expect(apiPassThrough({}).middlewareClientMaxBodySize).toBe(restoreRequestLimit({}));
-    const raised = { DATACARE_COMPANY_BACKUP_MAX_BYTES: String(512 * 1024 * 1024) };
-    expect(apiPassThrough(raised).middlewareClientMaxBodySize).toBe(restoreRequestLimit(raised));
-    // A smaller backup limit does not shut out a Data Import file of 32 MB, sent as base64.
-    const lowered = { DATACARE_COMPANY_BACKUP_MAX_BYTES: String(1024 * 1024) };
-    expect(apiPassThrough(lowered).middlewareClientMaxBodySize).toBeGreaterThan(
-      (32 * 1024 * 1024 * 4) / 3,
-    );
-    expect(() => apiPassThrough({ DATACARE_COMPANY_BACKUP_MAX_BYTES: '256MB' })).toThrow();
-    expect(apiPassThrough({}).proxyTimeout).toBeGreaterThanOrEqual(10 * 60 * 1000);
+    const most = apiPassThrough().middlewareClientMaxBodySize;
+    // A Data Import file of 32 MB, sent as base64 with what surrounds it (apps/api/src/routes/dataImport.ts).
+    expect(most).toBeGreaterThan((32 * 1024 * 1024 * 4) / 3 + 64 * 1024);
+    // A backup file has no size limit, and comes in parts (B275), so it needs no more than that either.
+    expect(most).toBeGreaterThan(RESTORE_PART_BYTES);
+    expect(most).toBeLessThanOrEqual(64 * 1024 * 1024);
+    expect(apiPassThrough().proxyTimeout).toBeGreaterThanOrEqual(10 * 60 * 1000);
   });
 });

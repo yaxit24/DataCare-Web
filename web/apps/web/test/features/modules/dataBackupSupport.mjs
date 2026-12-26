@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 /**
  * Helpers shared by the Data Backup browser cases (dataBackup.mjs) and its restore cases (dataBackupRestore.mjs):
- * the case constructors, the page steps, and what the test needs to read a downloaded archive (its checksums are
- * plain SHA-256, recomputed here the way the server does).
+ * the case constructors, the page steps, and what the test needs to read a downloaded archive (lines of JSON, packed; its
+ * checksums are plain SHA-256, recomputed here from docs/handbook/web/data-backup.md, not with the server's code).
  */
 export const as = (user, slot) => ({
   user,
@@ -62,11 +63,54 @@ export const archivedRows = async (ctx) =>
 export const companyName = async (ctx) =>
   (await ctx.rows(`SELECT "CO_NAME" name FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`))[0]
     .name;
-export const jsonFile = (name, value) => ({
+export const backupFile = (name, value) => ({
   name,
-  mimeType: 'application/json',
-  buffer: Buffer.isBuffer(value) ? value : Buffer.from(JSON.stringify(value)),
+  mimeType: 'application/gzip',
+  buffer: Buffer.isBuffer(value) ? value : gzipSync(archiveText(value)),
 });
+/** The lines of a read archive before its last one, as the file has them. */
+const archiveLines = ({ tables, totals: _totals, checksum: _checksum, ...header }) => [
+  JSON.stringify(header),
+  ...Object.entries(tables).flatMap(([table, { rows }]) =>
+    rows.map((row) => `{"table":${JSON.stringify(table)},"row":${JSON.stringify(row)}}`),
+  ),
+];
+const sealsOf = (tables) =>
+  Object.fromEntries(
+    Object.entries(tables).map(([name, { rowCount, checksum }]) => [name, { rowCount, checksum }]),
+  );
+export const archiveText = (document) =>
+  [
+    ...archiveLines(document),
+    JSON.stringify({
+      end: true,
+      totals: document.totals,
+      tables: sealsOf(document.tables),
+      checksum: document.checksum,
+    }),
+    '',
+  ].join('\n');
+/** Reads a downloaded file: its header, and under `tables` the rows with what the last line says of them. */
+export function readArchive(bytes) {
+  const lines = gunzipSync(bytes).toString('utf8').split('\n');
+  assert.equal(lines.pop(), '', 'the file ends with a whole line');
+  const header = JSON.parse(lines[0]);
+  const { end, totals, tables, checksum } = JSON.parse(lines.at(-1));
+  assert.equal(end, true, 'the file has its last line');
+  const read = Object.fromEntries(
+    Object.entries(tables).map(([name, seal]) => [name, { ...seal, rows: [] }]),
+  );
+  for (const line of lines.slice(1, -1)) {
+    const { table, row } = JSON.parse(line);
+    read[table].rows.push(row);
+  }
+  return { ...header, tables: read, totals, checksum };
+}
+const tableChecksum = (rows) => hashText(rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
+const fileChecksum = (document) =>
+  hashText(
+    `${archiveLines(document).join('\n')}\n${stable({ totals: document.totals, tables: sealsOf(document.tables) })}`,
+  );
 /** Chooses the file on the Restore Data panel and presses Check File. */
 export async function checkFile(page, file) {
   await page.getByLabel('Backup File', { exact: true }).setInputFiles(file);
@@ -99,12 +143,10 @@ export const stable = (value) => {
     .join(',')}}`;
 };
 export const verifyArchive = (document) => {
-  for (const table of Object.values(document.tables))
-    assert.equal(
-      table.checksum,
-      hashText(table.rows.map(stable).sort().join('\n')),
-      'table checksum',
-    );
+  for (const table of Object.values(document.tables)) {
+    assert.equal(table.rowCount, table.rows.length, 'table row count');
+    assert.equal(table.checksum, tableChecksum(table.rows), 'table checksum');
+  }
   const schemaTables = [...document.manifest.tables]
     .sort((left, right) => left.name.localeCompare(right.name))
     .map((table) => ({
@@ -123,16 +165,19 @@ export const verifyArchive = (document) => {
       columns: table.columns,
     }));
   assert.equal(document.manifest.fingerprint, hashText(stable(schemaTables)), 'schema fingerprint');
-  const { checksum, ...payload } = document;
-  assert.equal(checksum, hashText(stable(payload)), 'document checksum');
-  return { checksum, schemaFingerprint: document.manifest.fingerprint };
+  assert.equal(document.checksum, fileChecksum(document), 'file checksum');
+  return { checksum: document.checksum, schemaFingerprint: document.manifest.fingerprint };
 };
+/** A company as a downloaded file or as `backupCompany` reads it: the same rows give the same result, in any order. */
 export const normalize = (document) => ({
   schema: document.manifest.fingerprint,
   tables: Object.fromEntries(
     Object.entries(document.tables)
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([name, table]) => [name, { rows: table.rowCount, checksum: table.checksum }]),
+      .map(([name, table]) => [
+        name,
+        { rows: table.rows.length, checksum: hashText(table.rows.map(stable).sort().join('\n')) },
+      ]),
   ),
 });
 export async function bytesOf(download) {
@@ -173,7 +218,10 @@ export async function download(page) {
   const artifact = await pending;
   const bytes = await bytesOf(artifact);
   await page.getByText('Backup Process Complete.', { exact: true }).waitFor();
-  return { artifact, bytes, document: JSON.parse(bytes.toString('utf8')) };
+  const document = readArchive(bytes);
+  // Data Refresh asks for this checksum; the operator cannot read it in a packed file.
+  await page.getByText(document.checksum, { exact: true }).waitFor();
+  return { artifact, bytes, document };
 }
 export async function seedScopeSentinels(ctx) {
   await ctx.owner.$executeRawUnsafe(
@@ -207,10 +255,7 @@ export async function seedScopeSentinels(ctx) {
 export const resealed = (document, change) => {
   const copy = structuredClone(document);
   change(copy);
-  for (const table of Object.values(copy.tables))
-    table.checksum = hashText(table.rows.map(stable).sort().join('\n'));
-  const payload = { ...copy };
-  delete payload.checksum;
-  copy.checksum = hashText(stable(payload));
+  for (const table of Object.values(copy.tables)) table.checksum = tableChecksum(table.rows);
+  copy.checksum = fileChecksum(copy);
   return copy;
 };

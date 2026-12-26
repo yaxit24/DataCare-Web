@@ -263,8 +263,10 @@ describe('route policy registry', () => {
     // WP-FX14 adds the Sales form's own helps (routes/saleHelps.ts; TR_SALE.cs:11891, :12069, :12234, :13043, :14274, :16534,
     // :16666, :20367): 958 + 8 = 966.
     // Tag Stock's Adjust and F1 in TagNo (RP_TAG.cs:9746-9857, :10669-10692): POST /reports/tag-stock/adjust: 966 + 1 = 967.
-    expect(routes).toHaveLength(967);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(967);
+    // B275 sends a backup file in parts and names the newest one: POST, PUT, GET and DELETE /backup/restore/uploads and GET
+    // /backup/last: 967 + 5 = 972.
+    expect(routes).toHaveLength(972);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(972);
 
     const policies = routes.map((route) => ({
       ...route,
@@ -1304,6 +1306,23 @@ describe('desktop Print-right boundary of the Company utilities (G225)', () => {
         adminOnly: true,
         businessScope: false,
       });
+    // B275: the parts of the file are the restore's own too.
+    for (const [method, path] of [
+      ['POST', '/backup/restore/uploads'],
+      ['PUT', '/backup/restore/uploads/:id'],
+      ['GET', '/backup/restore/uploads/:id'],
+      ['DELETE', '/backup/restore/uploads/:id'],
+    ] as const)
+      expect(routePolicyFor(method, path), `${method} ${path}`).toMatchObject({
+        form: 'Utilities/Backup',
+        adminOnly: true,
+        businessScope: false,
+      });
+    expect(routePolicyFor('GET', '/backup/last')).toMatchObject({
+      form: 'Utilities/Backup',
+      action: 'print',
+      adminOnly: false,
+    });
   });
 
   it('puts the six Data Refresh actions on the caption Print right and leaves Data Repair administrator-only (MS_UPDATE.cs:2042-2050)', () => {

@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { Prisma } from '@datacare/db';
-import { withTxBudget, type TxProfile } from '../shared/txBudget.js';
+import { withTxBudget } from '../shared/txBudget.js';
 import { isAdminRole } from '../rbac/users.js';
 import {
   REPAIR_REASON_MIN_LENGTH,
@@ -13,15 +12,12 @@ import {
   loadBackupSchemaManifest,
   orderedCompanyTables,
   stableStringify,
-  type CompanyBackupDocument,
+  type BackupEnvelope,
 } from './backupManifest.js';
-import {
-  assertRestorableTables,
-  parseRestoreDocument,
-  parseRestoreTarget,
-  restoreCompanyTx,
-  type TenantConfigLoad,
-} from './backupRestoreEngine.js';
+import { restoreCompanyTx, type TenantConfigLoad } from './backupRestoreEngine.js';
+import { withRestoreTransaction } from './backup.js';
+import { BackupRestoreError } from './backupRestoreError.js';
+import { scanArchive, type ArchiveSummary, type RestoreSource } from './backupSource.js';
 import { countCompanyRows, isRecordedBackup, readCompanyLoginNames } from './backupSql.js';
 import { readiness, type PdfRendererProbe, type Readiness } from './health.js';
 
@@ -31,7 +27,8 @@ import { readiness, type PdfRendererProbe, type Readiness } from './health.js';
  * Desktop: UT_BKP keeps a Restore button that is never shown (`UT_BKP.cs:859`, `Visible = false`). Its handler refuses
  * without the Print right ("You Have No Print Rights.....", :1258-1261), refuses without a chosen file ("Please Select
  * Path and Try", :1264-1267) and then runs `RESTORE DATABASE <company database> FROM disk='<file>'` (:1271) with no
- * further question. NextMain is never restored. The web restores the JSON archive that Backup Data downloads:
+ * further question. NextMain is never restored. The web restores the file that Backup Data downloads, sent once and read as a
+ * stream (backupUploads.ts, backupSource.ts), so its size does not matter:
  *
  *  * Administrators only (the route policy), and the file is checked first (`previewBackupRestore`): integrity, the
  *    tenant and company it belongs to, the live schema it was made on, what it would replace.
@@ -51,16 +48,7 @@ import { readiness, type PdfRendererProbe, type Readiness } from './health.js';
  */
 export const COMPANY_RESTORE_OPERATION = 'company-restore';
 
-export class BackupRestoreError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly statusCode = 400,
-  ) {
-    super(message);
-    this.name = 'BackupRestoreError';
-  }
-}
+export { BackupRestoreError };
 
 export interface BackupRestoreScope {
   tenantId: string;
@@ -116,12 +104,6 @@ export interface BackupRestoreOutcome {
   tenantConfig: TenantConfigLoad;
 }
 
-/** The whole company in one transaction for up to five minutes, serializable, like the engine itself. */
-const RESTORE_PROFILE: TxProfile = Object.freeze({
-  budget: 'maintenance',
-  isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-});
-
 const NO_RENDERER: PdfRendererProbe = async () => ({
   available: true,
   engine: 'playwright-chromium',
@@ -159,7 +141,7 @@ const asRestoreError = (error: unknown): never => {
 };
 
 /** The refusal the restore itself makes: an archive made on another schema cannot be loaded. */
-async function assertLiveSchema(tx: any, document: CompanyBackupDocument): Promise<void> {
+async function assertLiveSchema(tx: any, document: BackupEnvelope): Promise<void> {
   const live = await loadBackupSchemaManifest(tx);
   if (
     live.fingerprint !== document.manifest.fingerprint ||
@@ -170,24 +152,21 @@ async function assertLiveSchema(tx: any, document: CompanyBackupDocument): Promi
     );
 }
 
-const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+/** Opens the archive for the signed-in company; asked only once the database is known to be ready. */
+export type OpenArchive = () => Promise<RestoreSource>;
 
 /**
  * The checksum of a restorable file is in the backup ledger of this tenant and company (`recordCompanyBackup`, written
- * by `GET /backup` before the file is handed out). The document checksum covers every table and row, so a file that was
+ * by `GET /backup` before the file's last line is handed out). The document checksum covers every table and row, so a file that was
  * edited and resealed has another checksum and is not there.
  */
 async function assertRecordedBackup(
   tx: any,
   scope: BackupRestoreScope,
-  document: CompanyBackupDocument,
+  checksum: string,
 ): Promise<void> {
   if (
-    !(await isRecordedBackup(
-      tx,
-      { tenantId: scope.tenantId, companyCode: scope.coCode },
-      document.checksum,
-    ))
+    !(await isRecordedBackup(tx, { tenantId: scope.tenantId, companyCode: scope.coCode }, checksum))
   )
     throw new BackupRestoreError(
       'backup-not-recorded',
@@ -198,52 +177,51 @@ async function assertRecordedBackup(
 
 /**
  * What a restore of this file would do, and whether it would be accepted: reads only. Runs every refusal the restore
- * makes before it writes (integrity, scope, restorable tables, live schema), so the screen can say so before the
+ * makes before it writes (integrity, scope, restorable tables, live schema, ledger), so the screen can say so before the
  * operator is asked for a password.
  */
 export async function previewBackupRestore(
   prisma: any,
   scope: BackupRestoreScope,
-  value: unknown,
+  openArchive: OpenArchive,
   deps: BackupRestoreDeps = {},
 ): Promise<BackupRestorePreview> {
   await assertRestoreReady(prisma, deps.readiness);
   const target = { tenantId: scope.tenantId, companyCode: scope.coCode };
-  const document = parseRestoreDocument(target, value);
-  assertRestorableTables(document);
-  const listed = orderedCompanyTables(document.manifest);
+  const source = await openArchive();
+  const { envelope } = source;
+  const { seal, facts } = await scanArchive(source);
+  const listed = orderedCompanyTables(envelope.manifest);
   const tables = listed.map((table) => table.name);
   return withTxBudget(prisma, scope.tenantId, 'maintenance', async (tx: any) => {
-    await assertLiveSchema(tx, document);
-    await assertRecordedBackup(tx, scope, document);
+    await assertLiveSchema(tx, envelope);
+    await assertRecordedBackup(tx, scope, seal.checksum);
     const now = await countCompanyRows(tx, listed, target);
     const changes = tables
       .map((table) => ({
         table,
         now: now.get(table) ?? 0,
-        backup: document.tables[table]?.rowCount ?? 0,
+        backup: seal.tables[table]?.rowCount ?? 0,
       }))
       .filter((entry) => entry.now !== entry.backup)
       .sort((a, b) => a.table.localeCompare(b.table));
-    const named = new Set(
-      (document.tables.LOGIN_MAST?.rows ?? []).map((row) => text(row.LOGIN_NAME)),
-    );
+    const named = new Set(facts.logins.map((login) => login.name));
     const logins = await readCompanyLoginNames(tx, target);
     return {
       archive: {
-        company: document.source.companyCode,
-        companyName: text(document.tables.CO_MAST?.rows[0]?.CO_NAME),
-        generatedAt: document.generatedAt,
-        checksum: document.checksum,
-        tables: document.totals.companyTables,
-        rows: document.totals.rows,
+        company: envelope.source.companyCode,
+        companyName: facts.companyName,
+        generatedAt: envelope.generatedAt,
+        checksum: seal.checksum,
+        tables: seal.totals.companyTables,
+        rows: seal.totals.rows,
       },
       current: { rows: [...now.values()].reduce((sum, count) => sum + count, 0) },
       changes,
-      logins: { removed: logins.filter((name) => !named.has(text(name))).length },
+      logins: { removed: logins.filter((name) => !named.has(name ?? '')).length },
       tenantConfig: {
-        tables: document.tenantConfig?.totals.tables ?? 0,
-        rows: document.tenantConfig?.totals.rows ?? 0,
+        tables: envelope.tenantConfig?.totals.tables ?? 0,
+        rows: envelope.tenantConfig?.totals.rows ?? 0,
       },
       reasonMinLength: REPAIR_REASON_MIN_LENGTH,
     };
@@ -256,14 +234,12 @@ export async function previewBackupRestore(
  * archive's. When their login lives in another company this restore does not touch it.
  */
 function assertOperatorKeepsLogin(
-  document: CompanyBackupDocument,
+  { logins }: ArchiveSummary['facts'],
   scope: BackupRestoreScope,
 ): void {
   if (scope.loginCoCode !== scope.coCode) return;
-  const mine = (document.tables.LOGIN_MAST?.rows ?? []).find(
-    (row) => text(row.LOGIN_NAME) === scope.operator,
-  );
-  if (!mine || text(mine.LOGIN_ACTIVE) !== 'Y' || !isAdminRole(text(mine.LOGIN_CATG)))
+  const mine = logins.find((login) => login.name === scope.operator);
+  if (!mine || mine.active !== 'Y' || !isAdminRole(mine.category))
     throw new BackupRestoreError(
       'operator-not-in-backup',
       `This backup has no active administrator login named ${scope.operator}. Restoring it would lock you out of company ${scope.coCode}. Nothing was changed.`,
@@ -275,13 +251,12 @@ function assertOperatorKeepsLogin(
 export async function applyBackupRestore(
   prisma: any,
   scope: BackupRestoreScope,
-  value: unknown,
+  openArchive: OpenArchive,
   input: BackupRestoreInput,
   deps: BackupRestoreDeps = {},
 ): Promise<BackupRestoreOutcome> {
   await assertRestoreReady(prisma, deps.readiness);
   const target = { tenantId: scope.tenantId, companyCode: scope.coCode };
-  const { document, prepared } = parseRestoreTarget(target, value);
   let reason = '';
   try {
     reason = requireReason(input.reason);
@@ -293,7 +268,9 @@ export async function applyBackupRestore(
       'confirmation-mismatch',
       'Type the company code exactly as shown.',
     );
-  return withTxBudget(prisma, scope.tenantId, RESTORE_PROFILE, async (tx: any) => {
+  const source = await openArchive();
+  const { envelope } = source;
+  return withRestoreTransaction(prisma, scope.tenantId, async (tx: any) => {
     // Authority before the lock, as the company reset does: an unauthorised caller must not hold it.
     try {
       await requireReauthentication(
@@ -310,17 +287,22 @@ export async function applyBackupRestore(
       asRestoreError(error);
     }
     const reauthenticatedAt = new Date();
-    await assertRecordedBackup(tx, scope, document);
-    assertOperatorKeepsLogin(document, scope);
 
     // The run row is written last with the final counts (it is immutable once applied); the archive's foreign key to
     // it is deferred to commit.
     const [{ id: runId }] = await tx.$queryRawUnsafe(
       `SELECT nextval(pg_get_serial_sequence('"data_repair_run"','row_id'))::text AS id`,
     );
-    const result = await restoreCompanyTx(tx, target, document, prepared, {
+    let checksum = '';
+    const result = await restoreCompanyTx(tx, target, source, {
       mode: 'replace',
       archiveRunId: runId,
+      // The file as it was read now, not as it was when it was checked: nothing of the company has been touched yet.
+      accept: async ({ seal, facts }) => {
+        checksum = seal.checksum;
+        await assertRecordedBackup(tx, scope, checksum);
+        assertOperatorKeepsLogin(facts, scope);
+      },
     });
     const diffs = Object.keys(result.inserted)
       .map((table) => ({
@@ -332,7 +314,7 @@ export async function applyBackupRestore(
       .filter((entry) => entry.insert || entry.delete);
     // preview_hash is unique per applied operation; bind it to this run and the archive that was restored.
     const runHash = createHash('sha256')
-      .update(JSON.stringify({ archive: document.checksum, run: randomUUID() }))
+      .update(JSON.stringify({ archive: checksum, run: randomUUID() }))
       .digest('hex');
     await tx.$executeRawUnsafe(
       `INSERT INTO "data_repair_run"
@@ -347,7 +329,7 @@ export async function applyBackupRestore(
       runHash,
       JSON.stringify(diffs),
       JSON.stringify([
-        `archive ${document.checksum} generated ${document.generatedAt}`,
+        `archive ${checksum} generated ${envelope.generatedAt}`,
         `archived ${result.archived} replaced rows to company_reset_archive`,
         `kept ${result.keptSecrets} live passwords and keys`,
         `tenant configuration loaded ${JSON.stringify(result.tenantConfig.loaded)}`,
@@ -359,8 +341,8 @@ export async function applyBackupRestore(
     return {
       runId: String(runId),
       company: scope.coCode,
-      generatedAt: document.generatedAt,
-      checksum: document.checksum,
+      generatedAt: envelope.generatedAt,
+      checksum,
       restored: result.restored,
       cleared: result.cleared,
       archived: result.archived,

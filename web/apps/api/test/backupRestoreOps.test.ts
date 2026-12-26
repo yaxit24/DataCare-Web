@@ -62,17 +62,21 @@ describe('Data Backup restore readiness gate', () => {
 
   it('is asked before the archive is read, by the file check and by the restore', async () => {
     const unsafe = async () => ({ ...green, db: 'down' as const });
+    const unread = vi.fn(async () => {
+      throw new Error('the archive must not be opened');
+    });
     await expect(
-      previewBackupRestore(untouchedPrisma, scope, { not: 'an archive' }, { readiness: unsafe }),
+      previewBackupRestore(untouchedPrisma, scope, unread, { readiness: unsafe }),
     ).rejects.toMatchObject({ code: 'not-ready', statusCode: 503 });
     await expect(
       applyBackupRestore(
         untouchedPrisma,
         scope,
-        { not: 'an archive' },
+        unread,
         { coCode: '01', password: 'x', reason: 'a long enough reason' },
         { readiness: unsafe },
       ),
     ).rejects.toMatchObject({ code: 'not-ready', statusCode: 503 });
+    expect(unread).not.toHaveBeenCalled();
   });
 });

@@ -1,67 +1,123 @@
+import { randomBytes } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
-import type { CompanyBackupDocument } from '../src/modules/ops/backupManifest.js';
-import { prepareBackupDownload } from '../src/modules/ops/backupDownload.js';
+import type { BackupRunRecord } from '../src/modules/ops/backup.js';
+import { startBackupDownload } from '../src/modules/ops/backupDownload.js';
 
-const archive = (generatedAt: string) =>
-  ({
-    kind: 'datacare.company-backup',
-    version: 2,
-    generatedAt,
-  }) as CompanyBackupDocument;
+const run: BackupRunRecord = {
+  version: 3,
+  generatedAt: '2026-11-02T18:00:00.001Z',
+  tenant: 't',
+  company: '01',
+  totals: { schemaTables: 1, companyTables: 1, excludedTables: 0, rows: 1 },
+  tables: { AC_MAST: { rowCount: 1, checksum: 'a'.repeat(64) } },
+  checksum: 'b'.repeat(64),
+};
+const collect = async (stream: AsyncIterable<Buffer>): Promise<Buffer> => {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  return Buffer.concat(chunks);
+};
+const base = {
+  loadCompanyType: async () => 'R' as string | undefined,
+  record: async () => undefined,
+};
 
 describe('Data Backup download orchestration', () => {
   it('captures 17:59 before generation completes after 18:00 and keeps filename hour 17', async () => {
-    const document = archive('2026-11-02T18:00:00.001Z');
     const events: string[] = [];
-    const record = vi.fn(async () => {
-      events.push('record');
-    });
-
-    const result = await prepareBackupDownload('2024-2025', {
+    const download = await startBackupDownload('2024-2025', {
       now: () => {
         events.push('clock');
         return new Date(2026, 10, 2, 17, 59, 59, 999);
-      },
-      generate: async () => {
-        events.push('generate');
-        return document;
       },
       loadCompanyType: async () => {
         events.push('company-type');
         return 'R';
       },
-      record,
+      generate: async (write) => {
+        events.push('generate');
+        await write(Buffer.from('header\nrow\n'));
+        return run;
+      },
+      record: async (recorded) => {
+        events.push('record');
+        expect(recorded).toBe(run);
+      },
     });
-
-    expect(events).toEqual(['clock', 'generate', 'company-type', 'record']);
-    expect(result.filename).toBe('Next24_R_021126_17.json');
-    expect(result.data).toBe(document);
-    expect(result.data.generatedAt).toBe('2026-11-02T18:00:00.001Z');
-    expect(record).toHaveBeenCalledWith(document);
+    const text = gunzipSync(await collect(download.stream)).toString('utf8');
+    expect(events).toEqual(['clock', 'company-type', 'generate', 'record']);
+    expect(download.filename).toBe('Next24_R_021126_17.json.gz');
+    expect(text.startsWith('header\nrow\n')).toBe(true);
+    expect(JSON.parse(text.trimEnd().split('\n').at(-1)!)).toMatchObject({
+      end: true,
+      checksum: run.checksum,
+    });
   });
 
-  it('hands out a file of exactly the limit, and refuses one byte more before anything is recorded (B12 review)', async () => {
-    // The restore accepts what the download hands out, so the download refuses what the restore could not accept.
-    const document = archive('2026-11-02T10:00:00.000Z');
-    const size = Buffer.byteLength(JSON.stringify(document), 'utf8');
+  it('answers a failure before the first line as an error, not as a file', async () => {
     const record = vi.fn(async () => undefined);
-    const dependencies = (maxBytes: number) => ({
-      generate: async () => document,
-      loadCompanyType: async () => 'R' as string | undefined,
-      record,
-      maxBytes,
-    });
+    await expect(
+      startBackupDownload('2024-2025', {
+        ...base,
+        record,
+        generate: async () => {
+          throw new Error('no snapshot');
+        },
+      }),
+    ).rejects.toThrow('no snapshot');
+    expect(record).not.toHaveBeenCalled();
+  });
 
-    const exact = await prepareBackupDownload('2024-2025', dependencies(size));
-    expect(exact.serialized).toBe(JSON.stringify(document));
-    expect(record).toHaveBeenCalledTimes(1);
+  it.each([
+    ['the database fails part-way', { failAfter: true, recordFails: false }],
+    ['the run cannot be recorded', { failAfter: false, recordFails: true }],
+  ])(
+    'ends the file without its last line when %s, so it is never taken for whole',
+    async (_name, { failAfter, recordFails }) => {
+      const record = vi.fn(async () => {
+        if (recordFails) throw new Error('not recorded');
+      });
+      const { stream, finished } = await startBackupDownload('2024-2025', {
+        ...base,
+        record,
+        generate: async (write) => {
+          await write(randomBytes(300_000));
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          if (failAfter) throw new Error('lost the database');
+          return run;
+        },
+      });
+      // The answer ends, it does not hang: the web server in front would not pass a broken one on to the browser.
+      const file = await collect(stream);
+      expect(file.length).toBeGreaterThan(0);
+      expect(() => gunzipSync(file)).toThrow(/unexpected end of file/);
+      expect(await finished).toMatchObject({
+        message: failAfter ? 'lost the database' : 'not recorded',
+      });
+      expect(record).toHaveBeenCalledTimes(recordFails ? 1 : 0);
+    },
+  );
 
-    await expect(prepareBackupDownload('2024-2025', dependencies(size - 1))).rejects.toMatchObject({
-      name: 'BackupTooLargeError',
-      code: 'backup-too-large',
-      statusCode: 413,
-      limitBytes: size - 1,
-    });
-    expect(record).toHaveBeenCalledTimes(1);
+  it('waits for the receiver, holds little meanwhile, and stops when it goes away or takes nothing', async () => {
+    for (const leave of [true, false]) {
+      let written = 0;
+      const record = vi.fn(async () => undefined);
+      const { stream, finished } = await startBackupDownload('2024-2025', {
+        ...base,
+        record,
+        stallMs: leave ? 60_000 : 200,
+        generate: async (write) => {
+          for (; written < 100; written++) await write(randomBytes(1024 * 1024));
+          return run;
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(written).toBeLessThan(3);
+      if (leave) stream.destroy();
+      expect(await finished).toBeInstanceOf(Error);
+      expect(written).toBeLessThan(3);
+      expect(record).not.toHaveBeenCalled();
+    }
   });
 });

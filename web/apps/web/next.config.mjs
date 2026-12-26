@@ -38,21 +38,14 @@ const pageHeaders = (development) => [
 
 /**
  * Everything the browser sends to the API passes this server, which on its own cuts a request at 10 MB and gives up after
- * 30 seconds without an answer: a shop with photos could not restore its backup (B1-01), and a long save would look
- * failed while it went on. The API holds the real limits, per route. The most any of them takes is a backup file
- * (apps/api/src/modules/ops/backupLimits.ts, the same variable) and the 64 KiB around it.
- * @param {Record<string, string | undefined>} env
+ * 30 seconds without an answer. It also holds each request in memory, so the limit is what the routes need and no more:
+ * the largest is a Data Import file of 32 MB as base64 (apps/api/src/routes/dataImport.ts). A backup file has no limit; it
+ * is sent in parts of 8 MB (apps/api/src/modules/ops/backupUploads.ts). The API holds the real limits, per route.
  */
-export function apiPassThrough(env = process.env) {
-  const backup = Number(env.DATACARE_COMPANY_BACKUP_MAX_BYTES?.trim() || 256 * 1024 * 1024);
-  if (!Number.isSafeInteger(backup) || backup <= 0)
-    throw new Error('DATACARE_COMPANY_BACKUP_MAX_BYTES must be a whole number of bytes');
-  // Not below 48 MiB: a Data Import file of 32 MB travels as base64.
-  return {
-    middlewareClientMaxBodySize: Math.max(backup, 48 * 1024 * 1024) + 64 * 1024,
-    proxyTimeout: 10 * 60 * 1000,
-  };
-}
+export const apiPassThrough = () => ({
+  middlewareClientMaxBodySize: 48 * 1024 * 1024,
+  proxyTimeout: 10 * 60 * 1000,
+});
 
 const nextConfig = {
   reactStrictMode: true,

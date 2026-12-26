@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { ApiError, get, getDownload } from '../../../lib/api';
+import { ApiError, PageContextError, get, getDownload } from '../../../lib/api';
 import { BackupRestorePanel } from '../../../components/BackupRestorePanel';
 import { fetchCanPrint } from '../../../lib/formRights';
 
@@ -9,17 +9,26 @@ const DESTINATION = 'Browser Save dialog';
 const NO_PRINT_RIGHTS = 'You Have No Print Rights.....';
 /** The web form of the Data Backup caption (formCatalog 'Utilities/Backup'). */
 const BACKUP_FORM = 'Utilities/Backup';
+const NOT_COMPLETE =
+  'The backup did not finish: the file is not complete and was not saved. Check the connection and press Backup again.';
+
+/** The checksum of the newest backup file of the company the server has handed out. */
+const lastBackup = async (): Promise<string | null> =>
+  (await get<{ last: { checksum: string } | null }>('/backup/last')).last?.checksum ?? null;
 
 export default function BackupPage() {
   const pathname = usePathname();
   const router = useRouter();
   const [destinationSelected, setDestinationSelected] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** The checksum of the file just made: Data Refresh asks for it before it repairs anything. */
+  const [checksum, setChecksum] = useState('');
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const busyRef = useRef(false);
   const selectButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    setChecksum('');
     setDestinationSelected(false);
     setMessage(null);
   }, [pathname]);
@@ -46,6 +55,7 @@ export default function BackupPage() {
     if (busyRef.current) return;
     busyRef.current = true;
     setMessage(null);
+    setChecksum('');
     // BtnBkp_Click refuses without the Print right before it looks at the path (UT_BKP.cs:1203-1212, U162). The right
     // is the session's USER_SET row of Data Backup (the route checks it again).
     if (!(await printRight())) {
@@ -62,7 +72,12 @@ export default function BackupPage() {
 
     setBusy(true);
     try {
+      const before = await lastBackup();
       const { blob, filename } = await getDownload('/backup');
+      // The server records a file when its last row was taken. When it could not finish, the download ends early without
+      // an error, and nothing was recorded: what arrived could never be restored, so it is not saved as a backup.
+      const made = await lastBackup();
+      if (!made || made === before) throw new Error(NOT_COMPLETE);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       try {
@@ -74,6 +89,7 @@ export default function BackupPage() {
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
+      setChecksum(made);
       setMessage({ kind: 'ok', text: 'Backup Process Complete.' });
     } catch (error) {
       setMessage({
@@ -82,9 +98,9 @@ export default function BackupPage() {
         text:
           error instanceof ApiError && error.body?.message
             ? String(error.body.message)
-            : error instanceof Error
+            : error instanceof ApiError || error instanceof PageContextError
               ? error.message
-              : 'Could not download the company backup.',
+              : NOT_COMPLETE,
       });
     } finally {
       busyRef.current = false;
@@ -158,6 +174,11 @@ export default function BackupPage() {
         {message && (
           <p className={`msg ${message.kind}`} role={message.kind === 'err' ? 'alert' : 'status'}>
             {message.text}
+          </p>
+        )}
+        {checksum && (
+          <p>
+            Backup checksum (Data Refresh asks for it): <code>{checksum}</code>
           </p>
         )}
       </div>
