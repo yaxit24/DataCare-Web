@@ -141,6 +141,7 @@ ratcheted (G22, N48).
   queued in `web/apps/api/test/idempotencyRoutePolicy.test.ts`.
 - Version tokens for change and delete (D17, N51): `web/apps/api/src/modules/vouchers/version.ts`.
 - What holds for each menu under double clicks, a lost line, two users and a lost login: [web-conditions.md](web-conditions.md).
+- What a full year of data costs, how it is measured, and how long report grids are drawn: [speed.md](speed.md).
 
 ## 9. Frontend
 

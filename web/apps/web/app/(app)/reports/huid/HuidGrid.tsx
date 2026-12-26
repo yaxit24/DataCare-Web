@@ -1,6 +1,7 @@
 'use client';
 import { forwardRef } from 'react';
 import { formatDesktopDate, type GridSort } from '@datacare/core';
+import { WindowedRows } from '../../../../components/WindowedRows';
 import { ariaSort, sortMark } from '../tag-stock/TagStockGrid';
 import { HUID_TOTAL_KEYS, type HuidResult, type HuidRow } from './types';
 
@@ -86,28 +87,31 @@ export const HuidGrid = forwardRef<
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, index) => (
-            <tr
-              role="row"
-              key={`${row.tagNo}-${row.tagId ?? index}-${index}`}
-              onDoubleClick={() => onOpen?.(row)}
-            >
-              {visible.map((column) => (
-                <td
-                  data-col={column.key}
-                  key={column.key}
-                  style={{
-                    textAlign: column.total || column.key === 'qty' ? 'right' : 'left',
-                    borderBottom: '1px solid var(--border,#eee)',
-                    padding: '3px 8px',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {cellText(row, column.key)}
-                </td>
-              ))}
-            </tr>
-          ))}
+          <WindowedRows
+            rows={rows}
+            row={(row, index) => (
+              <tr
+                role="row"
+                key={`${row.tagNo}-${row.tagId ?? index}-${index}`}
+                onDoubleClick={() => onOpen?.(row)}
+              >
+                {visible.map((column) => (
+                  <td
+                    data-col={column.key}
+                    key={column.key}
+                    style={{
+                      textAlign: column.total || column.key === 'qty' ? 'right' : 'left',
+                      borderBottom: '1px solid var(--border,#eee)',
+                      padding: '3px 8px',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {cellText(row, column.key)}
+                  </td>
+                ))}
+              </tr>
+            )}
+          />
           {result && (
             <tr role="row" data-testid="huid-totals">
               <td

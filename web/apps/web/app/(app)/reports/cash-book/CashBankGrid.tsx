@@ -1,3 +1,4 @@
+import { WindowedRows } from '../../../../components/WindowedRows';
 import { formatDesktopDate } from '@datacare/core';
 import type { CashBankResult, CashBankRow } from './types';
 
@@ -47,33 +48,36 @@ export function CashBankGrid({
           </tr>
         </thead>
         <tbody>
-          {result.rows.map((row) => (
-            <tr
-              key={row.srNo}
-              data-kind={row.kind}
-              // The Op Balance row opens no voucher; Enter is a web addition for the keyboard.
-              tabIndex={row.kind === 'entry' ? 0 : undefined}
-              onDoubleClick={() => onZoom(row)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  onZoom(row);
-                }
-              }}
-            >
-              <td>{row.srNo}</td>
-              <td>{row.book}</td>
-              <td>{row.vchNo}</td>
-              <td>{row.date ? formatDesktopDate(row.date) : ''}</td>
-              <td>{row.party}</td>
-              <td>{row.area}</td>
-              <td className="num">{amount(row.drAmt)}</td>
-              <td className="num">{amount(row.crAmt)}</td>
-              <td className="num">{amount(row.balAmt)}</td>
-              {/* U159: CrDr is centred (Columns[9] Alignment MiddleCenter, RP_CASH_BANK.cs:3207). */}
-              <td style={{ textAlign: 'center' }}>{row.side}</td>
-            </tr>
-          ))}
+          <WindowedRows
+            rows={result.rows}
+            row={(row) => (
+              <tr
+                key={row.srNo}
+                data-kind={row.kind}
+                // The Op Balance row opens no voucher; Enter is a web addition for the keyboard.
+                tabIndex={row.kind === 'entry' ? 0 : undefined}
+                onDoubleClick={() => onZoom(row)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    onZoom(row);
+                  }
+                }}
+              >
+                <td>{row.srNo}</td>
+                <td>{row.book}</td>
+                <td>{row.vchNo}</td>
+                <td>{row.date ? formatDesktopDate(row.date) : ''}</td>
+                <td>{row.party}</td>
+                <td>{row.area}</td>
+                <td className="num">{amount(row.drAmt)}</td>
+                <td className="num">{amount(row.crAmt)}</td>
+                <td className="num">{amount(row.balAmt)}</td>
+                {/* U159: CrDr is centred (Columns[9] Alignment MiddleCenter, RP_CASH_BANK.cs:3207). */}
+                <td style={{ textAlign: 'center' }}>{row.side}</td>
+              </tr>
+            )}
+          />
           {showTotal && (
             <tr className="totals" data-kind="total">
               <td />

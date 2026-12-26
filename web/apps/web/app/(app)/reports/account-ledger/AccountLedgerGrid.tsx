@@ -1,4 +1,5 @@
 'use client';
+import { WindowedRows } from '../../../../components/WindowedRows';
 import { formatDesktopDate } from '@datacare/core';
 import { narrowSummary, NO_SEARCH, type LedgerSearch } from './ledgerSearch';
 import type { AccountLedgerResult, AgeingRow, DetailRow, SummaryRow } from './types';
@@ -91,29 +92,32 @@ function SummaryGrid({
         </tr>
       </thead>
       <tbody>
-        {rows.map((r) => (
-          <tr
-            key={r.acCode}
-            data-account={r.acCode}
-            tabIndex={0}
-            style={{ cursor: 'pointer' }}
-            onFocus={() => onRow(r)}
-            onDoubleClick={() => onOpenAccount(r.acCode)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') onOpenAccount(r.acCode);
-            }}
-          >
-            <td>{r.srNo}</td>
-            <td>{r.acName ?? r.acCode}</td>
-            <td>{r.mobile ?? ''}</td>
-            <td className="num">{money(r.drAmt)}</td>
-            <td className="num">{money(r.crAmt)}</td>
-            <td className="num">{wt(r.drGold)}</td>
-            <td className="num">{wt(r.crGold)}</td>
-            <td className="num">{silverWt(r.drSilver, silverWt3)}</td>
-            <td className="num">{silverWt(r.crSilver, silverWt3)}</td>
-          </tr>
-        ))}
+        <WindowedRows
+          rows={rows}
+          row={(r) => (
+            <tr
+              key={r.acCode}
+              data-account={r.acCode}
+              tabIndex={0}
+              style={{ cursor: 'pointer' }}
+              onFocus={() => onRow(r)}
+              onDoubleClick={() => onOpenAccount(r.acCode)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') onOpenAccount(r.acCode);
+              }}
+            >
+              <td>{r.srNo}</td>
+              <td>{r.acName ?? r.acCode}</td>
+              <td>{r.mobile ?? ''}</td>
+              <td className="num">{money(r.drAmt)}</td>
+              <td className="num">{money(r.crAmt)}</td>
+              <td className="num">{wt(r.drGold)}</td>
+              <td className="num">{wt(r.crGold)}</td>
+              <td className="num">{silverWt(r.drSilver, silverWt3)}</td>
+              <td className="num">{silverWt(r.crSilver, silverWt3)}</td>
+            </tr>
+          )}
+        />
         {rows.length === 0 && (
           <tr>
             <td colSpan={9} className="muted">
@@ -188,46 +192,49 @@ function DetailGrid({
         </tr>
       </thead>
       <tbody>
-        {rows.map((r) => (
-          <tr
-            key={r.srNo}
-            // The Op Balance row opens no voucher (it has no book or number); the other rows open theirs on a double
-            // click (RP_LEDR.cs:10624, :11120) or, as a web addition for the keyboard, Enter.
-            tabIndex={r.isOpening ? undefined : 0}
-            data-opening={r.isOpening ? 'true' : undefined}
-            onDoubleClick={() => onZoom(r)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                onZoom(r);
-              }
-            }}
-          >
-            <td>{r.srNo}</td>
-            <td>{r.bookName ?? r.book ?? ''}</td>
-            <td>{r.vchNo ?? ''}</td>
-            <td>{r.date ? formatDesktopDate(r.date) : ''}</td>
-            {showBill && <td>{r.billNo ?? ''}</td>}
-            {showParty && <td>{r.party ?? ''}</td>}
-            <td className="num">{money(r.crAmt)}</td>
-            <td className="num">{money(r.drAmt)}</td>
-            <td className="num">{money(r.balAmt)}</td>
-            <td>{r.amtSide}</td>
-            {gold && (
-              <>
-                <td className="num">{wt(r.crGold)}</td>
-                <td className="num">{wt(r.drGold)}</td>
-                <td className="num">{wt(r.balGold)}</td>
-                <td>{r.goldSide}</td>
-              </>
-            )}
-            <td className="num">{wt(r.crSilver)}</td>
-            <td className="num">{wt(r.drSilver)}</td>
-            <td className="num">{wt(r.balSilver)}</td>
-            <td>{r.silverSide}</td>
-            <td>{r.remark ?? ''}</td>
-          </tr>
-        ))}
+        <WindowedRows
+          rows={rows}
+          row={(r) => (
+            <tr
+              key={r.srNo}
+              // The Op Balance row opens no voucher (it has no book or number); the other rows open theirs on a double
+              // click (RP_LEDR.cs:10624, :11120) or, as a web addition for the keyboard, Enter.
+              tabIndex={r.isOpening ? undefined : 0}
+              data-opening={r.isOpening ? 'true' : undefined}
+              onDoubleClick={() => onZoom(r)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  onZoom(r);
+                }
+              }}
+            >
+              <td>{r.srNo}</td>
+              <td>{r.bookName ?? r.book ?? ''}</td>
+              <td>{r.vchNo ?? ''}</td>
+              <td>{r.date ? formatDesktopDate(r.date) : ''}</td>
+              {showBill && <td>{r.billNo ?? ''}</td>}
+              {showParty && <td>{r.party ?? ''}</td>}
+              <td className="num">{money(r.crAmt)}</td>
+              <td className="num">{money(r.drAmt)}</td>
+              <td className="num">{money(r.balAmt)}</td>
+              <td>{r.amtSide}</td>
+              {gold && (
+                <>
+                  <td className="num">{wt(r.crGold)}</td>
+                  <td className="num">{wt(r.drGold)}</td>
+                  <td className="num">{wt(r.balGold)}</td>
+                  <td>{r.goldSide}</td>
+                </>
+              )}
+              <td className="num">{wt(r.crSilver)}</td>
+              <td className="num">{wt(r.drSilver)}</td>
+              <td className="num">{wt(r.balSilver)}</td>
+              <td>{r.silverSide}</td>
+              <td>{r.remark ?? ''}</td>
+            </tr>
+          )}
+        />
         {rows.length === 0 && (
           <tr>
             <td colSpan={leading + (gold ? 13 : 9)} className="muted">
