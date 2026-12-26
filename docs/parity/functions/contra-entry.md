@@ -60,7 +60,7 @@ routes `/contra`, `/contra/list`, `/contra/clock`. The Fine Jv menu uses the sam
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
 | CON-043 | Order: employee, company type, year, lock date, totals | TR_CONTRA.cs:2666-2696 | apps/api/src/modules/finance/contra.ts:233-251 | SAME | apps/api/test/contraResiduals.routes.db.test.ts (check-order); apps/api/test/contraDelete.db.test.ts (checks the year before the lock date) | - |
-| CON-044 | The edit right is checked after the totals | TR_CONTRA.cs:2698-2702 | apps/api/src/routes/contra.ts:114-117 | NOT-PROVEN | - | The web checks the right first; only the first message of a doubly wrong edit changes. |
+| CON-044 | The edit right is checked after the totals | TR_CONTRA.cs:2698-2702 | apps/api/src/routes/contra.ts:114-117 | WEB-CHANGE | source: `apps/api/src/routes/contra.ts:114-117` | The right is checked at the server before the voucher is read, so a voucher with two faults may name the other one first; every check and its text is there. desktop-adaptations "Order of the save checks". |
 | CON-045 | "Please Select Employee Code and Try......" | TR_CONTRA.cs:2666-2671 | apps/api/src/modules/finance/contra.ts:239 | SAME | apps/api/test/contraResiduals.routes.db.test.ts (contra.refusal.employee-mandatory) | - |
 | CON-046 | An employee code that is not in the master | TR_CONTRA.cs:2803 | `apps/api/src/modules/finance/lifecycle.ts:52-80` | SAME | `apps/api/test/contraResiduals.routes.db.test.ts` | Stored as typed (done with C1). |
 | CON-047 | "...Company Type is B......" on a new voucher | TR_CONTRA.cs:2673-2677 | apps/api/src/modules/finance/contra.ts:195-205 | SAME | apps/api/test/contraResiduals.routes.db.test.ts (company-type-b) | - |

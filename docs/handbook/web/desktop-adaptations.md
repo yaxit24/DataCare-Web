@@ -1340,6 +1340,13 @@ entry on a T book while the bill has a tax. The deliberate differences:
   figures. A typed OthAmt also moves the total of a row with a Tax%. The LType K rate is kept
   (next entry). Lbr% is shown again only on a row with a Tax% (SOR-125). The Enter walk that blanks hidden columns
   (`:5593-5622`) runs when a tag is picked.
+- **Order of the save checks (CON-044, CPY-054, CRC-056, BPY-064, BRC-062).** The desktop checks the edit right last
+  (`TR_CASH.cs:2944`, `TR_CONTRA.cs:2698`). The web server checks it first, before it reads the voucher, and the cash limit after
+  the year. Every check and its text is kept; only a voucher with two faults may name the other one first.
+- **Data Refresh keeps earlier years (DRF-015).** `MS_UPDATE.cs:2414` deletes `SL_ORD_ADJ` rows dated before the year,
+  because a desktop year is its own database. The web keeps all years in one, so it deletes nothing there.
+- **Fine Jv: a fine without an account (FJV-051).** `TR_CONTRA.cs:2765` leaves the row out of a voucher whose totals counted it
+  (`:1505-1517`) and saves it out of balance. The web refuses the save, as on Contra (CON-054).
 - **Sales Order labour per kilogram (SOR-121).** Enter on LbrAmt of an LType K row turns LbrRate into 0.00 on the
   desktop, and the order saves LBR_RATE 0 with LBR_AMT 500 (`TR_SALE_ORD.cs:6783`, `:6950-6967`: it divides by 1000
   where the amount, `:6866`, needs it multiplied; measured live, Win(2) D4, order 020/00004). The web does not copy
