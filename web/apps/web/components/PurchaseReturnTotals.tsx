@@ -1,5 +1,6 @@
 'use client';
-import { TaxCodeField, type TaxCodeRow } from './PurchaseVoucherHelps';
+import type { TaxCodeRow } from './PurchaseVoucherHelps';
+import { PurchaseReturnTax } from './PurchaseReturnTax';
 import { billOutstanding, discountOfLabour } from '../lib/purchaseReturnForm';
 
 /** An account of the cheque's or the card's help (TR_KR_ISU.cs:6283-6289). */
@@ -64,6 +65,7 @@ export function PurchaseReturnTotals({
   labour,
   bill,
   taxCodes,
+  taxBook,
   chequeAccounts,
   cardAccounts,
 }: {
@@ -73,6 +75,8 @@ export function PurchaseReturnTotals({
   labour: number;
   bill: { net: number; tax: number; total: number };
   taxCodes: TaxCodeRow[];
+  /** BOOK_TYPE T: a blank tax cell is not turned into TAX FREE. */
+  taxBook: boolean;
   chequeAccounts: readonly ReturnAccountOption[];
   cardAccounts: readonly ReturnAccountOption[];
 }) {
@@ -142,9 +146,10 @@ export function PurchaseReturnTotals({
             onChange={(event) => set({ discountAmount: event.target.value })}
           />
         </div>
-        <TaxCodeField
+        <PurchaseReturnTax
           rows={taxCodes}
           code={value.taxCode}
+          taxBook={taxBook}
           onChange={(code, pct) =>
             set({ taxCode: code, taxRatePct: pct == null ? value.taxRatePct : pct })
           }

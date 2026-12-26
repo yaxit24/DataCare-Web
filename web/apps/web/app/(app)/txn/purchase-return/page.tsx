@@ -798,6 +798,7 @@ export default function PurchaseReturnPage() {
           labour={grid.labourAmount}
           bill={bill}
           taxCodes={taxCodes}
+          taxBook={booksRef.current.find((b) => b.CO_BOOK === coBook)?.BOOK_TYPE === 'T'}
           chequeAccounts={helps?.chequeAccounts ?? []}
           cardAccounts={helps?.cardAccounts ?? []}
         />

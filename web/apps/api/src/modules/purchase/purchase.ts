@@ -424,6 +424,11 @@ async function writePurchaseTx(
   lines: PurchaseLineInput[],
   ctx: WritePurchaseContext,
 ): Promise<PurchaseResult> {
+  // TR_PURC has no UPI amount and PR_DATA no column for one: it would be posted, then lost when the bill is opened again.
+  if (round2(num(input.upiAmt)) !== 0)
+    throw new PurchaseValidationError(
+      'a purchase has no UPI amount; enter the payment as cheque or card',
+    );
   completePurchaseScope(input.scope);
   const behavior = await resolveSettingsBehaviorTx(tx, input.scope);
   // TR_PURC.cs:11977: enabled cash purchase defaults the persisted party to desktop account 00050.
@@ -1867,11 +1872,11 @@ export async function getPurchaseTx(
   );
   // Stone sub-detail (PR_IDTL): an edit rebuilds it from the request, so the reader must return every row.
   const stoneRows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT * FROM "PR_IDTL" ${where} ORDER BY "SR_NO","ISR_NO"`,
+    `SELECT d.*, ${ITEM_NAME_SQL} FROM "PR_IDTL" d ${where} ORDER BY "SR_NO","ISR_NO"`,
     ...params,
   );
   const tagStones: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-    `SELECT * FROM "BAR_IDTL" ${where} ORDER BY "SR_NO","ISR_NO"`,
+    `SELECT d.*, ${ITEM_NAME_SQL} FROM "BAR_IDTL" d ${where} ORDER BY "SR_NO","ISR_NO"`,
     ...params,
   );
   const stonesBySrNo = new Map<number, Array<Record<string, unknown>>>();

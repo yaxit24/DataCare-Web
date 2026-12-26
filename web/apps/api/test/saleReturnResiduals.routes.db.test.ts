@@ -210,6 +210,25 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     if (owner) await owner.$disconnect();
   });
 
+  it('SRT-254, 253: a typed number is kept on a new return; a taken one takes MAX + 1 (TR_SALE_RTN.cs:12320-12362)', async () => {
+    const first = Number(await create());
+    const own = String(first + 7);
+    expect(Number(await create({ vchNo: own }))).toBe(first + 7);
+    // The same number again is taken: the book's next one, which the screen names in its notice.
+    expect(Number(await create({ vchNo: own }))).toBe(first + 8);
+    // A free number below the highest is kept; a blank box or other text takes the next.
+    expect(Number(await create({ vchNo: String(first + 3) }))).toBe(first + 3);
+    expect(Number(await create({ vchNo: 'A12' }))).toBe(first + 9);
+    expect(Number(await create({ vchNo: '' }))).toBe(first + 10);
+    // SRT-031: the reopened return carries its hidden number.
+    const [stored] = await rows<{ hd: string }>(
+      `SELECT btrim("HD_VCH_NO") hd FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"=$2`,
+      tenantId,
+      own.padStart(5, '0'),
+    );
+    expect((await reopen(own.padStart(5, '0'))).hdVchNo).toBe(stored!.hd);
+  });
+
   it('sales-return.reopen.lossless-no-op: GET then PUT unchanged rewrites identical rows and no USER_DATA', async () => {
     const voucherNo = await create({
       empCode: 'E7',

@@ -20,6 +20,7 @@ import SubDetailGrid, {
 /** MSG_IDTL's cells in its Enter order (TR_PURC.cs:7568-7678) with the COL_MAST name that hides one ('TAG_IDTL'). */
 const STONE_CELLS: ReadonlyArray<readonly [field: SubDetailField, column: string]> = [
   ['itCode', 'ITCODE'],
+  ['itName', 'ITNAME'],
   ['dmCode', 'DMCODE'],
   ['dmName', 'DMNAME'],
   ['dmColor', 'DMCOLOR'],
@@ -198,6 +199,7 @@ export function PurchaseTagStones({
             settle(list.map((r, i) => (i === index ? workedTagStone(row, columns) : r)));
             return;
           }
+          row.itName = String(picked.name ?? '');
           const filled = stoneItemCells(
             row,
             {

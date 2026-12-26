@@ -136,7 +136,7 @@ export function SaleReturnTenders({
         {amount('cardAmt', 'Card Amt', (event) => toAccount(event, 'cardAc', value.cardAmt))}
         {account('cardAc', 'Card A/c', 'card')}
         {amount('cashAmt', 'Cash Amt')}
-        {amount('upiAmt', 'UPI Amt')}
+        {value.hasUpi && amount('upiAmt', 'UPI Amt')}
         {amount('kasar', 'Kasar (round-off)', (event) => {
           if (event.key !== 'Enter') return;
           event.preventDefault();

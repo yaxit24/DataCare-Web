@@ -285,5 +285,89 @@ export function purchaseTagOrderCases(C, s) {
         }
       },
     ),
+    C(
+      'desk.one-number-stones-party-and-no-upi',
+      'T04',
+      'mutation',
+      'PUR-005, 015, 055, 086, 171: one Voucher No box, locked until a double click; a double click on the supplier offers Update; Enter in GrWt goes to the stones, which show the item name, and an empty ItCode there goes back; no UPI amount in the settlement',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await openPurchase(page);
+        const box = page.getByLabel('Voucher No', { exact: true });
+        assert.equal(await page.locator('input[data-vch-no]').count(), 0, 'one number box');
+        assert.equal(await box.evaluate((el) => el.readOnly), true);
+        await box.dblclick();
+        assert.equal(await box.evaluate((el) => el.readOnly), false);
+
+        await pickSupplier(page, PARTIES.local.code);
+        const update = page.getByRole('button', { name: 'Update', exact: true });
+        assert.equal(await update.count(), 0);
+        const party = page.getByPlaceholder('search accounts… (F1)').first();
+        await party.dblclick();
+        const [account] = await Promise.all([page.waitForEvent('popup'), update.click()]);
+        await account.waitForURL(new RegExp(`/masters/party\\?code=${PARTIES.local.code}$`));
+        await account.close();
+        assert.equal(await update.count(), 0, 'the button goes with the click');
+
+        assert.equal(await page.getByText('UPI Amt', { exact: true }).count(), 0);
+
+        await fillLine(page, 0, LINE_G);
+        const at = (label) =>
+          page.waitForFunction(
+            (name) => document.activeElement?.getAttribute('aria-label') === name,
+            label,
+          );
+        const gross = page
+          .locator('[data-testid="purchase-line-grid"] [data-cell="grossWt"]')
+          .first();
+        await gross.press('Enter');
+        await at('ItCode row 1');
+        const stones = page.getByTestId('purchase-line-stones');
+        await page.keyboard.press('Enter');
+        await at('Oth Wt row 1').catch(async () => {
+          const cell = await page.evaluate(() => document.activeElement?.getAttribute('data-cell'));
+          assert.equal(cell, 'lessWt', 'an empty ItCode goes back to the cell after GrWt');
+        });
+        await gross.press('Enter');
+        await at('ItCode row 1');
+        const code = stones.getByLabel('ItCode row 1', { exact: true });
+        await code.fill(ITEMS.gold.code);
+        await code.locator('xpath=..').getByText(ITEMS.gold.code, { exact: true }).first().click();
+        const name = stones.getByLabel('ItName row 1', { exact: true });
+        await page.waitForFunction(
+          () =>
+            document.querySelector(
+              '[data-testid="purchase-line-stones"] [aria-label="ItName row 1"]',
+            )?.value,
+        );
+        const shown = await name.inputValue();
+        await stones.getByLabel('Weight row 1', { exact: true }).fill('0.25');
+        await stones.getByLabel('Weight row 1', { exact: true }).press('Tab');
+        await ctx.shot(page, 'stones-item-name');
+
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [stored] = await ctx.rows(
+          `SELECT i."IT_CODE" it,i."IT_GWT"::float gwt,m."IT_NAME" name FROM "PR_IDTL" i
+             JOIN "ITEM_MAST" m ON m.tenant_id=i.tenant_id AND m."CO_CODE"=i."CO_CODE" AND m."IT_CODE"=i."IT_CODE"
+            WHERE i.tenant_id=$1 AND i."CO_BOOK"='${BOOK}' AND i."VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(stored, { it: ITEMS.gold.code, gwt: 0.25, name: shown });
+
+        await openPurchase(page);
+        await loadVoucher(page, vchNo);
+        assert.equal(await box.evaluate((el) => el.readOnly), true, 'locked again');
+        assert.equal(await name.inputValue(), shown, 'the name is read back');
+        return {
+          observation: `voucher ${vchNo}: a stone ${stored.it} (${shown}) of 0.25`,
+          expected: { stored },
+          database: { stored },
+          downstream: {},
+        };
+      },
+    ),
   ];
 }

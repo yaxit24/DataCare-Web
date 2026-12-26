@@ -91,6 +91,16 @@ const DELETE_TAG_SOLD = 'You Cant Delete This Voucher Because  Tag Use in Sales 
  * MDI_FORM.cs:7866 opens TR_PURC_HM when `MsPurcWithHmTax` is Y, else TR_PURC (MDI_FORM.cs:7884). A blank setting is
  * N (MS_OPNCOMP.cs:1114). The setting is read when the screen opens.
  */
+/** The row's cell after GrWt: Oth Wt, or the next one the company shows. */
+function focusAfterGross(line: number) {
+  const row = document.querySelectorAll('[data-testid="purchase-line-grid"] tbody tr')[line];
+  const cells = Array.from(row?.querySelectorAll<HTMLInputElement>('input:not([readonly])') ?? []);
+  const gross = cells.findIndex((cell) => cell.getAttribute('data-cell') === 'grossWt');
+  const next = cells[gross + 1];
+  next?.focus();
+  next?.select();
+}
+
 export default function PurchaseEntryPage() {
   const settings = useCompanySettingsState();
   if (settings.status === 'loading') return <div className="muted">Loading purchase settings…</div>;
@@ -259,6 +269,7 @@ function PlainPurchasePage() {
   const [fullGrid, setFullGrid] = useState(false);
   const setLine = pricing.lineSetter(setLines);
   const supplierRef = useRef<HTMLDivElement>(null);
+  const [accountOffered, setAccountOffered] = useState(false);
   const supplierNameRef = useRef<HTMLInputElement>(null);
   const { canDelete } = useFormRights('Purchase/Purchase Invoice');
   /** Ctrl+D on a saved bill needs the delete right (TR_PURC.cs:6398-6403, :5490-5495). */
@@ -365,6 +376,8 @@ function PlainPurchasePage() {
     n(tender.kasar ?? '');
 
   function newPurchase() {
+    setNumberOpen(false);
+    setAccountOffered(false);
     setLoadedVchNo('');
     setLoadedVersion('');
     setLoadedView(null);
@@ -547,6 +560,7 @@ function PlainPurchasePage() {
         chequeAmt: str(view.chequeAmt),
         cardAmt: str(view.cardAmt),
         upiAmt: str(view.upiAmt),
+        hasUpi: Number(view.upiAmt || 0) !== 0,
         kasar: str(view.kasar),
         bankAc: String(view.bankAc ?? ''),
       });
@@ -577,6 +591,10 @@ function PlainPurchasePage() {
 
   // N172 (G179): the voucher number box's F1, Up, Down and Enter (tVchNo_KeyDown, TR_PURC.cs:14407-14432).
   const numberRef = useRef<HTMLInputElement>(null);
+  // The box is read-only until a double click (tVchNo_DoubleClick, TR_PURC.cs:13981-13984) and again once the form clears
+  // or a voucher is shown (:11535, :12323). Its keys (F1, Up, Down, Enter) work either way.
+  const [numberOpen, setNumberOpen] = useState(false);
+  useEffect(() => setNumberOpen(false), [loadedVchNo, savedVch]);
   const numberKeys = useVoucherNumberKeys({
     table: 'PR_DATA',
     book: coBook,
@@ -761,8 +779,8 @@ function PlainPurchasePage() {
         <form onSubmit={submit}>
           <VoucherChrome
             title="Purchase Invoice"
-            // B122: after a save the form is a new voucher again (CLEAR_DATA), so its number is the next one.
-            vchNo={loadedVchNo ? Number(loadedVchNo) : null}
+            // PUR-005: one number box, Voucher No below (tVchNo, TR_PURC.cs:4178-4185).
+            hideVchNo
             date={vchDate}
             onDateChange={setVchDate}
             showTime={!!loadedView?.vchTime}
@@ -793,7 +811,10 @@ function PlainPurchasePage() {
                 <input
                   ref={numberRef}
                   aria-label="Voucher No"
+                  data-initial-focus
                   value={voucherLookup}
+                  readOnly={!numberOpen}
+                  onDoubleClick={() => setNumberOpen(true)}
                   onChange={(e) => next.type(e.target.value)}
                   onKeyDown={numberKeys.onKeyDown}
                 />
@@ -836,7 +857,15 @@ function PlainPurchasePage() {
           <PurchaseEntryFields view={loadedView}>
             <div className="panel">
               <div className="row">
-                <div className="field" ref={supplierRef}>
+                {/* PUR-015: a double click in the supplier box shows Update, which opens the account (TR_PURC.cs:16389-16410). */}
+                <div
+                  className="field"
+                  ref={supplierRef}
+                  onDoubleClick={(e) => {
+                    if ((e.target as HTMLElement).matches('input'))
+                      setAccountOffered((offered) => !offered);
+                  }}
+                >
                   <label>Supplier (AC_CODE)</label>
                   <PartyPicker
                     value={acCode}
@@ -867,6 +896,23 @@ function PlainPurchasePage() {
                     }}
                   />
                 </div>
+                {accountOffered && (
+                  <button
+                    type="button"
+                    className="ghost"
+                    style={{ alignSelf: 'flex-end' }}
+                    onClick={() => {
+                      setAccountOffered(false);
+                      // A tab of its own keeps the bill, as the desktop's second window does.
+                      window.open(
+                        `/masters/party?code=${encodeURIComponent(acCode.trim())}`,
+                        '_blank',
+                      );
+                    }}
+                  >
+                    Update
+                  </button>
+                )}
                 <div className="field">
                   <label>Supplier Name</label>
                   <input
@@ -936,6 +982,16 @@ function PlainPurchasePage() {
                 book={coBook}
                 columns={columns}
                 lotLocked={!!loadedVchNo}
+                // The stone grid takes the cursor in the ItCode of its last row (TR_PURC.cs:6698-6708).
+                onStones={(i) => {
+                  stones.setActiveLine(i);
+                  setTimeout(() => {
+                    const codes = document.querySelectorAll<HTMLInputElement>(
+                      '[data-testid="purchase-line-stones"] input[aria-label^="ItCode row"]',
+                    );
+                    codes[codes.length - 1]?.focus();
+                  });
+                }}
               />
               <PurchaseTagGrid
                 rows={tagRows}
@@ -1012,6 +1068,7 @@ function PlainPurchasePage() {
                   )
                 }
                 parentLabel={`item line ${stones.activeLine + 1}`}
+                onLeave={() => focusAfterGross(stones.activeLine)}
                 canRemove={mayRemoveRow}
               />
               {/* U02: the toggles and + Add line share one line, as the desktop's footer has no rows for them. */}

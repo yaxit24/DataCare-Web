@@ -505,5 +505,89 @@ export const purchaseReturnFormCases = (C, setup) => {
         };
       },
     ),
+    C(
+      'form.tax-typed-and-voucher-list',
+      'T05',
+      'mutation',
+      'PRT-110, 226: the Tax cell takes a typed tax name, opens the help with name and % when TAX_MAST does not have it, and goes to Cheque Amt (TR_KR_ISU.cs:6319-6376); F1 in Voucher No lists the saved vouchers and a pick opens one (:5598-5624)',
+      async (ctx) => {
+        const taxes = await ctx.rows(
+          `SELECT btrim("TAX_CODE") code,btrim("TAX_NAME") name,"TAX_PRC"::float pct FROM "TAX_MAST"
+            WHERE tenant_id=$1 AND "CO_CODE"='01' AND "SR_NO"=0 ORDER BY "TAX_CODE"`,
+        );
+        const tax = taxes.find((t) => t.pct > 0 && t.name);
+        assert(tax, 'the company has a named tax with a percent');
+        const { page } = await ctx.session();
+        await wide(page);
+        const { openReturn, pickSupplier, fillLine, save, LINE_W, EXPECT_W, billTotal } = S();
+        await openReturn(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_W);
+        const cellTax = box(page, 'Tax');
+
+        await cellTax.fill('no such tax');
+        await cellTax.press('Enter');
+        const help = page.getByRole('dialog', { name: 'Tax help', exact: true });
+        await help.waitFor();
+        const heads = (await help.locator('thead th').allInnerTexts()).map((t) => t.trim());
+        assert.deepEqual(heads, ['TaxName', 'TaxPrc']);
+        const row = help.locator(`tr[data-code="${tax.code}"]`);
+        assert.match(await row.innerText(), new RegExp(tax.pct.toFixed(2).replace('.', '\\.')));
+        await ctx.shot(page, 'purchase-return-tax-help');
+        await row.dblclick();
+        await help.waitFor({ state: 'detached' });
+        await reaches(page, 'Cheque Amt');
+        assert.equal(await cellTax.inputValue(), tax.name);
+        assert.equal(Number(await box(page, 'Tax %').inputValue()), tax.pct);
+
+        // The same name typed is taken without the help; a wrong name left by Esc keeps the tax that stood.
+        await cellTax.fill(tax.name.toLowerCase());
+        await cellTax.press('Enter');
+        await reaches(page, 'Cheque Amt');
+        assert.equal(await help.count(), 0);
+        await cellTax.fill('WRONG');
+        await cellTax.press('Enter');
+        await help.waitFor();
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        assert.equal(await cellTax.inputValue(), tax.name);
+        const total = Math.round(EXPECT_W.net * (1 + tax.pct / 100));
+        assert.equal(Number(await billTotal(page).innerText()), total);
+
+        const vchNo = await savedNo(await save(page));
+        const [h] = await ctx.rows(
+          `SELECT btrim("TAX_CODE") code,"TOT_AMT"::float tot FROM "PR_DATA"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${S().BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(h, { code: tax.code, tot: total });
+
+        await page.waitForLoadState('networkidle');
+        await box(page, 'Voucher No').focus();
+        await page.keyboard.press('F1');
+        const list = page.getByRole('dialog').filter({ hasText: 'VchNo' });
+        await list.waitFor();
+        const columns = (await list.locator('thead th').allInnerTexts()).map((t) => t.trim());
+        assert.deepEqual(columns, [
+          'VchNo',
+          'VchDate',
+          'PartyName',
+          'RefNo',
+          'VchDesc',
+          'User',
+          'Grwt',
+        ]);
+        await ctx.shot(page, 'purchase-return-voucher-list');
+        await list.locator('tbody tr').filter({ hasText: vchNo }).first().dblclick();
+        await page.getByTestId('purchase-return-loaded').getByText(`Loaded #${vchNo}`).waitFor();
+        assert.equal(await cellTax.inputValue(), tax.name, 'the opened voucher shows its tax');
+        return {
+          observation: `tax ${tax.name} picked from the help and typed; voucher ${vchNo} opened from the F1 list`,
+          expected: { taxCode: tax.code, total },
+          database: { header: h },
+          downstream: { columns },
+        };
+      },
+    ),
   ];
 };

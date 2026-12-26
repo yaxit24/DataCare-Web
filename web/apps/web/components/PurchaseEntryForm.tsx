@@ -226,6 +226,7 @@ export function PurchaseLineGrid({
   book = '',
   columns = {},
   lotLocked = false,
+  onStones,
 }: {
   lines: PurchaseLine[];
   setLines: Dispatch<SetStateAction<PurchaseLine[]>>;
@@ -246,6 +247,8 @@ export function PurchaseLineGrid({
   columns?: PurchaseColumnSetup;
   /** LotNo and ItmLot are read-only on a saved bill (TR_PURC.cs:6870-6884). */
   lotLocked?: boolean;
+  /** Enter in GrWt opens the stones of the row (TR_PURC.cs:6698-6708). */
+  onStones?: (i: number) => void;
 }) {
   const { fineLocked, settingsReady, defaultLType, policy } = pricing;
   const [stock, setStock] = useState<{ code: string; gross: number; net: number } | null>(null);
@@ -380,6 +383,15 @@ export function PurchaseLineGrid({
         return;
       }
       setNote('');
+      if (
+        field === 'grossWt' &&
+        onStones &&
+        !(event.target as HTMLElement).closest('[role="dialog"]')
+      ) {
+        event.preventDefault();
+        onStones(i);
+        return;
+      }
     }
     onGridKey(event);
   }

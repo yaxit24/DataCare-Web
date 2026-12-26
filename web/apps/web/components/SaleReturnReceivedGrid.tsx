@@ -7,6 +7,7 @@ import { LookupPicker, type LookupRow } from './LookupPicker';
 import { focusSaleStoneCell, SaleStoneGrid } from './SaleStoneGrid';
 import {
   applyReceivedStones,
+  designChosen,
   itemChosen,
   leaveReceivedCell,
   RECEIVED_COLUMNS,
@@ -63,6 +64,7 @@ export function SaleReturnReceivedGrid({
   setLines,
   rules,
   newLine,
+  fresh,
   setup,
   onBillLineHelp,
   onTagPicked,
@@ -72,6 +74,8 @@ export function SaleReturnReceivedGrid({
   setLines: Dispatch<SetStateAction<ReceivedLine[]>>;
   rules: SaleReturnGridRules;
   newLine: () => ReceivedLine;
+  /** A new voucher (EntryMode not E): a design pick brings its touch, wastage and labour (:4065-4083). */
+  fresh: boolean;
   /** COL_MAST 'SALES RETURNE'. */
   setup: readonly GridColumnSetup[];
   /** F1 on a blank item cell; true when the bill's lines were listed (:3872-3874). */
@@ -188,6 +192,21 @@ export function SaleReturnReceivedGrid({
             ariaLabel={`Counter row ${row + 1}`}
             value={line.tblCode}
             onChange={(value) => change(row, (now) => ({ ...now, tblCode: value }))}
+            style={{ width: column.width }}
+          />
+        );
+      case 'designNo':
+        return (
+          // F1 lists the Design Book of the item's product (:4029-4083); any other text stands.
+          <LookupPicker
+            entity="item-designs"
+            searchPath={`/lookup/item-designs?itCode=${encodeURIComponent(line.itCode.trim())}`}
+            ariaLabel={`Design row ${row + 1}`}
+            value={line.designNo}
+            onChange={(value) => change(row, (now) => ({ ...now, designNo: value }))}
+            onPick={(design) => change(row, (now) => designChosen(now, design, fresh, rules))}
+            freeText
+            placeholder="F1"
             style={{ width: column.width }}
           />
         );

@@ -1036,6 +1036,21 @@ const TAGGED = {
     expect(await saved()).toEqual([{ touch: 92, west: 2, labour: 120 }]);
   });
 
+  it('PUR-171: a UPI amount is refused and writes nothing: neither TR_PURC nor PR_DATA has one', async () => {
+    const paid = purchase('PR', [LINE], { upiAmt: 100, bankAc: 'BANK' });
+    const refused = await call('POST', '/purchases', paid);
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.body).toContain('a purchase has no UPI amount');
+    expect(await query(`SELECT 1 FROM "PR_DATA" WHERE tenant_id=$1`, tenantId)).toEqual([]);
+  });
+
+  it('PUR-086: a stone comes back with the name of its item (TR_PURC.cs:12090-12099)', async () => {
+    const stones = [{ itCode: 'ORG', pcs: 1, grossWt: 0.5 }];
+    const vchNo = await create('/purchases', purchase('PR', [{ ...LINE, stones }]));
+    const view = (await call('GET', `/purchases/${vchNo}?coBook=PR`)).json();
+    expect(view.lines[0].stones[0]).toMatchObject({ itCode: 'ORG', itName: 'WPT1G ORNAMENT' });
+  });
+
   it('PUR-098: HuId 2 to 4 and the four weights are kept (TR_PURC.cs:13021-13027, :12231-12237)', async () => {
     const marks = { huid2: 'HU2', huid3: 'HU3', huid4: 'HU4' };
     const weights = { huidWt: 1.25, huid2Wt: 0.5, huid3Wt: 0.25, huid4Wt: 0.125 };

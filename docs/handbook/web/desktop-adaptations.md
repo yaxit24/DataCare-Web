@@ -55,8 +55,8 @@ back to the desktop way.
 | Data Refresh: Old Field                                                         | `btnFildUpdate2_Click` runs 1,768 upgrade statements on the database with no preview, transaction or row count, then ends the program (`MS_UPDATE.cs:9412-32332`, `:16362`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Never run. The 427 statements that change or add business records are read against the session company's data as counting queries (values bound, names quoted, each under its own savepoint), and the preview lists by table how many records each kind of statement would change; the statement at `:23431` is not valid T-SQL (a missing comma) and is reported as such; there is no Apply                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | The web's migrations and seeds own its structure, and a script that ends the program cannot run on a shared server; the owner default of G109 is that web rows may not hold the empty values the script fills, so any that do are shown for review (WP-D3F)                                                                                                                                                                                                                                         |
 | Cash Bank report                                                                | The form opens on account `00001`, refills its grid whenever it is activated again, writes "Total :" into the grid's last row and prints AcLedger.RPT from its own queries (`RP_CASH_BANK.cs:3117-3132,3315-3336,3541-3585`)                                                                                                                                                                                                                                                                                                                                                                                                                                     | The company's cash account when it has no `00001`, a refill on each committed box, a separate Total row, and a refusal of a From after To and of a date outside the session year (see Cash Bank report); the print runs the desktop's queries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | A web-provisioned company names its cash account by role; there is no other window to return from; the web keeps every year in one database                                                                                                                                                                                                                                                                                                                                                         |
 | Gst Report prints                                                               | The Lite edition hides the grid and the bottom buttons, and its Gstr 1, Gstr 2 and Gstr 3 buttons print the Crystal forms for the whole company (`RP_GST.cs:1698-1710,2640-2653,3148-3181,3479-3485`)                                                                                                                                                                                                                                                                                                                                                                                                                                                            | The Gstr buttons keep their grids (WP-19); Print Gstr 1, Print Gstr 2 and Print Gstr 3 save the same forms as PDFs for the whole company (see Gst Report statutory prints)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | The grids were exposed on purpose for the Lite web; the extra print buttons await the owner's approval                                                                                                                                                                                                                                                                                                                                                                                              |
-| Two users on one voucher, opening or day's rate | One computer: whoever saves last replaces the rows (`TR_AC_OPBL.cs:2694`, `:2710`; `MS_RATE.cs:1867-1947`), with no check | The second save or delete is refused with "This ... was changed by someone else after you opened it. Reload it before saving or deleting."; what was typed stays | Two operators on a shared server would overwrite each other's money and stock without a word ([web-conditions.md](web-conditions.md), `web/apps/api/test/webConditions.routes.db.test.ts`) |
-| Leaving an entry that is not saved | The form has no Back or reload; Esc and the menu close it | Esc, the F-keys and the menu work as on the desktop. The browser's Back stays once and says so in a line; the browser itself asks before a reload or a close | A key or a gesture of the browser would drop a voucher the desktop cannot lose that way ([web-conditions.md](web-conditions.md), `web/apps/web/test/features/modules/webConditions.mjs`) |
+| Two users on one voucher, opening or day's rate                                 | One computer: whoever saves last replaces the rows (`TR_AC_OPBL.cs:2694`, `:2710`; `MS_RATE.cs:1867-1947`), with no check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | The second save or delete is refused with "This ... was changed by someone else after you opened it. Reload it before saving or deleting."; what was typed stays                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Two operators on a shared server would overwrite each other's money and stock without a word ([web-conditions.md](web-conditions.md), `web/apps/api/test/webConditions.routes.db.test.ts`)                                                                                                                                                                                                                                                                                                          |
+| Leaving an entry that is not saved                                              | The form has no Back or reload; Esc and the menu close it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Esc, the F-keys and the menu work as on the desktop. The browser's Back stays once and says so in a line; the browser itself asks before a reload or a close                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | A key or a gesture of the browser would drop a voucher the desktop cannot lose that way ([web-conditions.md](web-conditions.md), `web/apps/web/test/features/modules/webConditions.mjs`)                                                                                                                                                                                                                                                                                                            |
 
 ## Wh Sales interest fine and silver cut
 
@@ -744,8 +744,9 @@ double-clicked (`:4663-4666`), stays out of the web.
 - **Entry helps in one read.** The proposed employee (MsEmpAsUser), the tax help and the narration list come from one
   `GET /purchases/entry-helps` (or `/purchase-returns/entry-helps`) instead of three desktop queries.
 - **Tax row (B113).** The desktop's tax row is a grid cell with an F1 help over TAX_MAST parent rows
-  (TR_PURC.cs:15211, TR_KR_ISU.cs:6396). The web shows a Tax select over the same rows beside the editable Tax %; the
-  picked code is sent, so two masters at one rate are told apart.
+  (TR_PURC.cs:15211, TR_KR_ISU.cs:6396). Purchase shows a Tax select over the same rows beside the editable Tax %; the
+  picked code is sent, so two masters at one rate are told apart. Purchase Return takes the typed tax name and opens the
+  help with name and % when it is not found, as the desktop does (`TR_KR_ISU.cs:6319-6376`, PRT-110).
 - **BAR_DATA.RE_TRFR (B06).** TR_PURC writes RE_TRFR on the tags' BAR_DATA header (TR_PURC.cs:13317-13324); the web
   table has no such column, so the flag is not stored. DATA_TRFR 'N' is.
 - **Tag cell (B39).** The purchase Tag cell is a plain box: a purchase creates its tags (NewTagNo, TR_PURC.cs:9302),
@@ -1599,8 +1600,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
   select by `RTN_NET_AMT <> 0` (`SaleRtnReport`) see them only after that save.
 - **Blank date.** The desktop date box always holds a date (`CLEAR_DATA`, `:9969`). The web box can be cleared; a save
   with a blank or impossible date is refused with SetDate's "Date Not Valid..." instead of being dated by the server.
-- **UPI.** The desktop return has no UPI column; a UPI refund is kept in `UPI_AMT` and taken off `RTN_BILL_OS`, as
-  the ledger does.
+- **UPI.** The desktop return has no UPI amount, so the box is shown only when an opened return already holds one
+  (SRT-147). That amount stays in `UPI_AMT` and is taken off `RTN_BILL_OS`, as the ledger does.
 - **Blank party (U100).** TR_SALE_RTN's save has no party check and, on an empty form, says "Please Insert Item Value
   and try" (`TR_SALE_RTN.cs:12398-12405`); its party box opens the help on a blank code, so the desktop cannot reach a
   save without one. The server cannot rely on the box, so a bill that has a value and no party is refused with "Please
@@ -1633,13 +1634,12 @@ entry on a T book while the bill has a tax. The deliberate differences:
   KR_TOUCH, KR_FINE, as a sale line copies it); a typed item given has CommPassTotal's: KrNwt = GrWt and, with no karigar
   touch, KrFine = KrNwt (`:6687`, `:6758-6784`).
 - **LType with a blank company labour type.** A new row of the items-given grid takes `CO_SET.LBR_TYPE`. When it is
-  blank the desktop's switch falls to its default branch, gross weight (`:6936`); the web saves that row's LBR_TYPE as
-  'G', which prices the same.
+  blank both hold 'G': the desktop sets it when the company opens (`MS_OPNCOMP.cs:745-748`, SRT-089).
 - **No bill discount.** The desktop return has no discount row and saves `DISC_PRC` and `DISC_AMT` 0
   (`:12627-12631`). The web form has no Discount box and the API refuses a discount ("A sales return has no bill
   discount: TR_SALE_RTN saves DISC_AMT 0"), so an exchange's tax is always on the Payment net.
-- **UPI on either side.** The desktop has no UPI column on the return. A UPI amount is kept in `UPI_AMT` on the active
-  side and posted as a web-only pair in the reserved key band (60/61 refunded, 62/63 received), taken off the outstanding
+- **UPI on either side.** The desktop has no UPI column on the return, and a new return offers none. The UPI amount of an
+  older web return is kept in `UPI_AMT` on the active side and posted as a web-only pair in the reserved key band (60/61 refunded, 62/63 received), taken off the outstanding
   like the other tenders.
 - **The day book's GST row (SRT-220).** SaleReturn_RojMel names the literal account `00085` (`Ac_Rojmel.cs:608`), and so
   does the web. A company created on the web has that account under the code `GST`, so its row names `GST`; a company with
@@ -1697,8 +1697,10 @@ entry on a T book while the bill has a tax. The deliberate differences:
 The Receive Item grid has the desktop's columns, arithmetic and stones (core `saleReturnGrid.ts`, CommPassTotal_Pr
 `TR_SALE_RTN.cs:4770-5117`). What stays different:
 
-- **Two Import buttons (SRT-228).** Import and Import remaining stand for Yes and No of "All Sales Tag In This Voucher
-  Import?" (`:16429`).
+- **Import button (SRT-228).** Import does what Enter on the bill number does: it brings the party and asks "All Sales Tag
+  In This Voucher Import?" (`:16429`). The lines not yet returned are the F1 list of RecCode, as on the desktop.
+- **Esc on the form (SRT-075).** The desktop compares the totals of the given items and the Kasar (`:15038-15040`). The web
+  counts the received lines too, so Esc never drops a typed row.
 - **Hallmark numbers on an import (SRT-231).** Each returned line gets the HmId 2 to 4 and the hallmark weights of its own
   sale line. The desktop copies those of the bill's first line to every line (`:16508-16517`), which puts the number of
   one piece on another.
@@ -2441,8 +2443,7 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   need the print right (`RP_LEDR.cs:6101`), the InOut print and its Excel the view right only (`RP_STOCK.cs:5855-5976`).
 - **Purchase settlement legs: UPI (B252).** Purc_Ledr posts cheque 18/19 on
   `PR_DATA.BANK_AC` and card 20/21 on `PR_DATA.CARD_AC` (`Ac_Ledr.cs:444-450`). TR_PURC has no UPI cell and PR_DATA no
-  UPI column, so a web UPI amount settles with the cheque pair on `BANK_AC` (`purchaseSettlementLegs` in
-  `web/apps/api/src/modules/purchase/purchasePosting.ts`). A card amount without a card account is refused as on the
+  UPI column, so the screen shows none and the server refuses a UPI amount on a purchase (PUR-171). A card amount without a card account is refused as on the
   desktop (`TR_PURC.cs:12414-12419`, PUR-177). Every other leg and day-book row takes the source's own code
   (`Ac_Ledr.cs:377-468`, `Ac_Rojmel.cs:119-175`; coordinator decision B255), not the older build of the 2024-25 data.
 - **Sale on the walk-in party with old metal above the bill (B254).** `TR_SALE.cs:19359-19373` tests the cash party code
@@ -2483,6 +2484,7 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   columns an export carries and says so.
 - **Stored credentials are write-only.** A master list answers `<COLUMN>_IS_SET` instead of an integration password or key;
   a save with the box left blank keeps the stored one, a typed value replaces it.
+
 ## Mac audit: Stock Report and Tag Stock lows (WP-A5, U150, U153)
 
 - **Stock Report G / I / P (U150, coordinator decision).** The desktop form previews every key (`KeyPreview`, NextDm
@@ -2524,15 +2526,15 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 
 - **Cash party's Cash.** For the cash party (`00045`, on a web company `WALKIN`) Cash is `Round(Tot Amt - old metal - advance
   - kasar - UPI, 0)`, written again over a typed one (`TR_SALE.cs:19125-19148`; `web/packages/core/src/saleBill.ts`
-  `walkInCashFigures`). The desktop leaves a cheque, card, scheme or credit-note amount in that figure, so a card payment
-  would be booked as cash too; the web takes them off. Measured on the desktop (issue #480, question 17): a bill on
-  `00045` with a part card payment posts the full total as cash and the card on top, so the party ends in credit and the
-  cash book holds money that was never received. The architect decided on 22 Dec that the web does not copy it. The same
-  holds for a T-book bill with a linked URD purchase: its Cash, and the `CASH_AMT` it stores grossed up by the old metal,
-  are less the card, cheque, scheme and credit-note amounts (`web/apps/api/src/modules/sales/linkedOldMetal.ts`). The
-  bill print takes the same amounts and UPI off its "Cash Amount" row, where the file's `@Cashamt` leaves them in; a bill
-  moved over from the desktop with a card on `00045` therefore prints the cash less the card. Such a bill saved on the web
-  before this keeps its stored figures until it is saved again.
+`walkInCashFigures`). The desktop leaves a cheque, card, scheme or credit-note amount in that figure, so a card payment
+would be booked as cash too; the web takes them off. Measured on the desktop (issue #480, question 17): a bill on
+`00045`with a part card payment posts the full total as cash and the card on top, so the party ends in credit and the
+cash book holds money that was never received. The architect decided on 22 Dec that the web does not copy it. The same
+holds for a T-book bill with a linked URD purchase: its Cash, and the`CASH_AMT` it stores grossed up by the old metal,
+are less the card, cheque, scheme and credit-note amounts (`web/apps/api/src/modules/sales/linkedOldMetal.ts`). The
+bill print takes the same amounts and UPI off its "Cash Amount" row, where the file's `@Cashamt`leaves them in; a bill
+moved over from the desktop with a card on`00045` therefore prints the cash less the card. Such a bill saved on the web
+    before this keeps its stored figures until it is saved again.
 - **Credit notes of a return book without a type.** The desktop help lists the returns of books whose `BOOK_TYPE` is the sale
   book's (F for an estimate, `TR_SALE.cs:6529-6540`). The web's own Sales Return book `SRT` was provisioned without a type
   while its Sales book is a T book, so a return book without a type offers its notes to every sale book. The server looks
@@ -2585,6 +2587,7 @@ in any year (`web/apps/api/src/modules/shared/linkedReturns.ts`):
   Note 00001 (book 346) of 30/03/2026. Delete that voucher first."
 - **Edit** that takes a returned tag off, or brings a loose item below the weight that came back. Other changes are saved.
 - **Approval Isu** needs nothing new: the desktop refuses the delete (`TR_APR_ISU.cs:6627-6643`) and the web the edit.
+
 ## Sales: where the web is safer (WP-FX14)
 
 What Lite cannot reach, so it is not built:

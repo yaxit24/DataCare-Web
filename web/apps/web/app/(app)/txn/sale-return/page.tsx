@@ -63,6 +63,8 @@ import { SaleReturnPrintMenu } from '../../../../components/SaleReturnPrintMenu'
 import { SaleTaxField, useSaleTax } from '../../../../components/SaleTaxField';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useRouter } from 'next/navigation';
+import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
+import { renumberNotice } from '../../../../lib/voucherRenumber';
 
 /** TR_SALE_RTN.cs:9969 CLEAR_DATA: `mVchDate.Text = MsSysDate`, the PC's own date (B40). */
 const today = (): string => {
@@ -172,7 +174,12 @@ function LegacySaleReturnForm() {
   const [editing, setEditing] = useState<{
     vchNo: string;
     version: string;
+    hdVchNo: string;
   } | null>(null);
+  // lblBook_DoubleClick shows the hidden voucher number (TR_SALE_RTN.cs:15690-15694).
+  const [hiddenShown, setHiddenShown] = useState(false);
+  // Vch No is read-only until a double click (:16710-16715) and again once a voucher is shown or saved (:10426).
+  const [numberOpen, setNumberOpen] = useState(false);
   // TR_SALE_RTN.cs:2345 "Vch Date"; CLEAR_DATA sets it to today (:9969, B40) and a reopened return keeps its stored
   // date (:10104, :12607).
   const [vchDate, setVchDate] = useState(today);
@@ -320,22 +327,26 @@ function LegacySaleReturnForm() {
   }
 
   // Import-from-bill: pull the original sale's customer + items so the return is a click away.
-  // `remaining` is the desktop's single-item picker (TR_SALE_RTN.cs:3882): the lines not yet returned. The whole-bill
-  // Import is refused once the bill has a return (:16540), and its message points the operator here.
-  async function importBill(remaining = false) {
+  // The whole-bill import is refused once the bill has a return (:16540), and its message points the operator to F1 in
+  // RecCode, the list of the bill's lines not yet returned (:3882).
+  async function importBill() {
     if (!origBook || !billNo.trim()) {
       setErr('select the original sale book and enter its bill no first');
       return;
     }
     setErr('');
     try {
-      const d: any = await get(`${billPath()}${remaining ? '&remaining=1' : ''}`);
+      const d: any = await get(billPath());
       setAcCode(d.acCode || '');
       setAcName(d.acName || '');
       // B211: the import keeps the voucher's tax (tIsuNo_KeyDown, TR_SALE_RTN.cs:16521-16709).
       setInterState(!!d.interState);
-      const ls: ReceivedLine[] = (d.lines || []).map(importedLine);
-      setLines(ls.length ? ls : [newLine()]);
+      // :16429: the party stands either way; Yes brings the lines, and the cursor goes to the party box.
+      if (window.confirm('All Sales Tag In This Voucher Import?')) {
+        const ls: ReceivedLine[] = (d.lines || []).map(importedLine);
+        setLines(ls.length ? ls : [newLine()]);
+      }
+      partyField.current?.querySelector('input')?.focus();
     } catch (e) {
       setErr(failure(e, 'import failed'));
       const reason = failure(e, '');
@@ -401,6 +412,7 @@ function LegacySaleReturnForm() {
         chequeAmt: d.chequeAmt || '',
         cardAmt: d.cardAmt || '',
         upiAmt: d.upiAmt || '',
+        hasUpi: Number(d.upiAmt || 0) !== 0,
         kasar: d.kasar || '',
         bankAc: d.bankAc || '',
         cardAc: d.cardAc || '',
@@ -414,6 +426,7 @@ function LegacySaleReturnForm() {
       setEditing({
         vchNo: String(d.voucherNo),
         version: String(d.version),
+        hdVchNo: String(d.hdVchNo ?? ''),
       });
       setOpenVch(String(d.voucherNo));
       return true;
@@ -509,6 +522,7 @@ function LegacySaleReturnForm() {
     setBusy(true);
     try {
       const body = {
+        vchNo: openVch.trim(),
         coBook,
         coYear,
         acCode,
@@ -556,6 +570,8 @@ function LegacySaleReturnForm() {
         : await post('/sales-returns', body);
       // TR_SALE_RTN.cs:13612-13616: after a save the form is cleared and BtnPrint_Click runs: the print right first
       // (:15172-15176), then the Print Menu (U20).
+      const notice = editing ? null : renumberNotice(openVch, String(saved.vchNo), 'changed');
+      if (notice) window.alert(notice); // :12355
       resetForm();
       next.clear(Number(saved.vchNo));
       setSavedVch(Number(saved.vchNo));
@@ -589,8 +605,27 @@ function LegacySaleReturnForm() {
     }
   }
 
+  // TR_SALE_RTN_KeyDown (:14984-15041): the grids and the totals take their own Esc; elsewhere Esc closes the form, but not
+  // while its totals differ from the opened ones.
+  const valueTotal = totals.issuedNet + totals.returnedNet + n(tender.kasar);
+  const openedTotal = useRef(0);
+  useEffect(() => {
+    openedTotal.current = editing ? valueTotal : 0;
+    setNumberOpen(false);
+    // The totals of the voucher as it was opened, or 0 on a new one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, savedVch]);
+  const onScreenKeyDown = (event: ScreenKeyEvent) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.ctrlKey) return;
+    if (document.querySelector('[role="dialog"],[data-lookup-open]')) return;
+    if (Math.abs(valueTotal - openedTotal.current) >= 0.005) return;
+    event.preventDefault();
+    router.back();
+  };
+  const screenRef = useScreenEscape<HTMLDivElement>(onScreenKeyDown);
+
   return (
-    <div>
+    <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       {err && <div className="msg err">{err}</div>}
       {result && (
         <div className="panel">
@@ -624,7 +659,12 @@ function LegacySaleReturnForm() {
         <div className="panel">
           <div className="row">
             <div className="field">
-              <label>Book</label>
+              <label onDoubleClick={() => setHiddenShown(true)}>Book</label>
+              {hiddenShown && editing?.hdVchNo && (
+                <small className="muted" data-testid="sale-return-hidden-no">
+                  {editing.hdVchNo}
+                </small>
+              )}
               {/* CurBookHelp("SALES RETURNE") (MDI_FORM.cs:7969); the writer accepts only that MAIN_BOOK. */}
               <BookSelect
                 value={coBook}
@@ -651,6 +691,8 @@ function LegacySaleReturnForm() {
                   ref={numberRef}
                   aria-label="Vch No"
                   value={openVch}
+                  readOnly={!numberOpen}
+                  onDoubleClick={() => setNumberOpen(true)}
                   onChange={(e) => next.type(e.target.value)}
                   onKeyDown={numberKeys.onKeyDown}
                   style={{ flex: 1, minWidth: 0 }}
@@ -751,7 +793,7 @@ function LegacySaleReturnForm() {
                 required={false}
               />
             </div>
-            {/* Two buttons (Import, Import remaining) need room beside the bill number. */}
+            {/* The Import button needs room beside the bill number. */}
             <div className="field" style={{ minWidth: 340 }}>
               <label>Orig Bill No</label>
               {/* The input shrinks so Import stays inside this field; at its default width it spilled
@@ -763,10 +805,13 @@ function LegacySaleReturnForm() {
                   value={billNo}
                   onChange={(e) => setBillNo(typed(e.target.value))}
                   onKeyDown={(e) => {
-                    if (e.key !== 'F1' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+                    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+                    // tIsuNo_KeyDown (:16398-16429): Enter imports the bill; an empty or unknown number opens the list.
+                    if (e.key !== 'F1' && e.key !== 'Enter') return;
                     e.preventDefault();
                     e.stopPropagation();
-                    void openBillHelp();
+                    if (e.key === 'Enter' && origBook && billNo.trim()) void importBill();
+                    else void openBillHelp();
                   }}
                   style={{ flex: 1, minWidth: 0 }}
                 />
@@ -795,16 +840,6 @@ function LegacySaleReturnForm() {
                 >
                   Import
                 </button>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() => importBill(true)}
-                  title="Lines already returned are not offered. As on the desktop picker, once one loose line of this bill is returned its other loose lines are not offered either."
-
-                  style={{ flex: 'none' }}
-                >
-                  Import remaining
-                </button>
               </div>
             </div>
             {/* The desktop return has no bill discount: its totals grid has none and the save writes DISC_AMT 0
@@ -812,13 +847,14 @@ function LegacySaleReturnForm() {
             <SaleTaxField tax={tax} />
             <div className="field">
               <label>Inter-state</label>
-              <select
-                value={interState ? 'y' : 'n'}
-                onChange={(e) => setInterState(e.target.value === 'y')}
-              >
-                <option value="n">No (CGST+SGST)</option>
-                <option value="y">Yes (IGST)</option>
-              </select>
+              {/* From the party's AC_GST_TYPE (:15589); the desktop has no choice here. */}
+              <input
+                aria-label="Inter-state"
+                value={interState ? 'Yes (IGST)' : 'No (CGST+SGST)'}
+                readOnly
+                tabIndex={-1}
+                style={{ width: 132 }}
+              />
             </div>
           </div>
         </div>
@@ -843,6 +879,7 @@ function LegacySaleReturnForm() {
             setLines={setLines}
             rules={rules}
             newLine={newLine}
+            fresh={!editing}
             setup={entry.receivedColumns}
             onBillLineHelp={(row) => {
               if (!origBook || !billNo.trim()) return false;

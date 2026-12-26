@@ -21,6 +21,7 @@ export function purchaseStoneView(row: Record<string, unknown>): Record<string, 
   return {
     isrNo: num(row.ISR_NO),
     itCode: text(row.IT_CODE),
+    itName: text(row.ITEM_NAME),
     dmCode: text(row.DM_CODE),
     dmName: text(row.DM_NAME),
     dmColor: text(row.DM_COLOR),
