@@ -104,4 +104,60 @@ describe('isolated PDF renderer (real Chromium)', () => {
     });
     expect((await first).subarray(0, 5).toString('latin1')).toBe('%PDF-');
   }, 30_000);
+
+  const longReport = (rows: number) => {
+    const line = (i: number) =>
+      `<tr><td>${i}</td><td>GOLD 22K ORNAMENT ${i % 97}</td><td class="n">${(i * 1.5).toFixed(2)}</td></tr>`;
+    const lines = Array.from({ length: rows }, (_, i) => line(i));
+    const half = Math.floor(rows / 3);
+    return `<!doctype html><html><head><style>table{width:100%;border-collapse:collapse}td,th{border:1px solid #999}</style></head>
+      <body><table><thead><tr><th>Sr</th><th>Item</th><th>Amount</th></tr></thead>
+      <tbody class="a">${lines.slice(0, half).join('')}</tbody><tbody class="b">${lines.slice(half).join('')}</tbody>
+      <tfoot><tr><td colspan="2">Total</td><td>1</td></tr></tfoot></table></body></html>`;
+  };
+
+  it('prints a whole year in pieces: every row once and in order, one heading a piece, equal columns, one total', async () => {
+    let seen: any;
+    const renderer = new PlaywrightPdfRenderer({
+      inspect: async (page) => {
+        seen = await page.evaluate(`(() => {
+          const tables = [...document.querySelectorAll('table')];
+          const rows = [...document.querySelectorAll('tbody tr')];
+          return {
+            tables: tables.length,
+            rows: rows.length,
+            inOrder: rows.every((r, i) => r.cells[0].textContent === String(i)),
+            heads: tables.every((t) => t.tHead && t.tHead.rows.length === 1),
+            feet: tables.map((t) => (t.tFoot ? 1 : 0)).reduce((a, b) => a + b, 0),
+            lastHasFoot: Boolean(tables.at(-1).tFoot),
+            bodies: [...new Set([...document.querySelectorAll('tbody')].map((b) => b.className))],
+            widths: new Set(tables.map((t) => [...t.tHead.rows[0].cells].map((c) => Math.round(c.getBoundingClientRect().width)).join())).size,
+          };
+        })()`);
+      },
+    });
+    const pdf = await renderer.render(longReport(40_000));
+    expect(seen).toEqual({
+      tables: 40,
+      rows: 40_000,
+      inOrder: true,
+      heads: true,
+      feet: 1,
+      lastHasFoot: true,
+      bodies: ['a', 'b'],
+      widths: 1,
+    });
+    expect(pdf.toString('latin1').match(/\/Type \/Page\b/g)!.length).toBeGreaterThan(400);
+  }, 120_000);
+
+  it('leaves a short report as it is', async () => {
+    let tables = 0;
+    const renderer = new PlaywrightPdfRenderer({
+      inspect: async (page) => {
+        tables = await page.evaluate("document.querySelectorAll('table').length");
+      },
+    });
+    await renderer.render(longReport(900));
+    expect(tables).toBe(1);
+  }, 30_000);
 });

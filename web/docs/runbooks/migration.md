@@ -7,7 +7,7 @@ parity sign-off and rollback. Each customer = one tenant (`tenant_id`).
 
 - Confirm the customer's desktop DB backups (`.mdf`/`.bak`) and the active CO_CODE/LC_CODE/CO_YEAR set.
 - Provision the tenant: pick a `tenant_id`; ensure infra is up (`deploy/docker-compose.prod.yml`) with `.env` from `deploy/.env.example` (real `JWT_SECRET`, `APP_DB_PASSWORD`, `POSTGRES_PASSWORD`).
-- Verify the app DB is migrated and hardened: Prisma schema applied, `rls.sql` applied, `app_user` created (`packages/db/setup_roles.sql`), `deploy/sql/perf-indexes.sql` applied.
+- Verify the app DB is migrated and hardened: Prisma schema applied, `rls.sql` applied, `app_user` created (`packages/db/setup_roles.sql`).
 - Freeze window agreed with the customer (desktop read-only during cutover).
 
 ## 1. Restore the customer golden-master (staging)
