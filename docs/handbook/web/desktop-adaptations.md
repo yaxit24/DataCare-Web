@@ -2320,6 +2320,10 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   same link as in the other vouchers' lists; it is greyed for a party without a mobile. Nothing is sent by itself.
 - **Stones on a Tag Cancel line without a tag (TCN-042).** The desktop writes the blank tag id into a number column, so its
   whole save fails (`TR_TAG_CAN.cs:5227`). The web greys the stone grid of such a line and refuses it. Neither saves.
+- **Sales Order: Lbr% worked out again from LbrRate (SOR-125), left out.** On a row without tax the desktop does it only while
+  the Lbr% column is shown (`TR_SALE_ORD.cs:7149-7156`); the Lite setup hides it (`COL_MAST` SALE_ORDER Lbr% N). Where it is
+  shown, the next cell takes the rounded percentage for a typed one and works the rate out from it (`:6803-6814`): with the
+  rate 6000 a typed labour rate of 455 becomes 7.58 % and then 454.80. The web keeps the rate that was typed.
 - **Two Purchase columns no Lite operator can reach (PUR-070, PUR-122), left out.** The Lite column setup hides NetFine
   (`COL_MAST` PURC_AC NetFine N) and Lite has no menu that changes it; LesTch% has a width only on the OLD ITEM SALES grid
   (`TR_PURC.cs:6191-6193`). A desktop that is moved to the web keeps both stored values.
@@ -2865,8 +2869,8 @@ these refusals (`web/apps/api/src/modules/sales/orderCancel.ts`, `orderCancelTag
 - **Returns in Gstr 3 (RGS-040).** Measured on the Lite desktop: a sales or purchase return writes no `TAX_DATA`, so Gstr 3
   leaves it out and shows more tax than is due. The web writes the rows and counts a sales return with the inward and a
   purchase return with the outward supplies (`gstPrintFigures.ts`).
-- **Print right on reports (ROR-028, RPU-011).** The desktop buttons of Order Report and Purchase Rpt open the printable
-  report with the menu right alone. On the web the report shows with the menu right; Print and every export need the
+- **Print right on reports (ROR-028, RPU-011, RLD-066).** The desktop buttons of Order Report and Purchase Rpt open the printable
+  report with the menu right alone, and Ac Purc of the Ledger Report asks none (`RP_LEDR.cs:10481-10483`). On the web the report shows with the menu right; Print and every export need the
   Print right, as on the other reports.
 - **Item Type of the Order Report (ROR-010).** The desktop lets the operator open a list that has no effect; the web shows it
   greyed out.

@@ -235,6 +235,9 @@ const REPLAY_SAFE = new Set([
   'POST /purchases/touch',
   // Sales' PAN box (SAL-451, TR_SALE.cs:20367-20378): fills a blank AC_PANNO only, so a replay writes nothing.
   'POST /sales/party-pan',
+  // Tag Print's Save (TPR-030, UT_TAG_PRINT.cs:5051-5074): sets the typed values on tags that exist and adds no row;
+  // a replay writes the same values.
+  'POST /stock/tag-print-screen/hm-update',
 ]);
 
 function voucherCreateRoutes(): string[] {

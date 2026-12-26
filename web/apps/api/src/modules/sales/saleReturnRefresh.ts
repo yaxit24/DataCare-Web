@@ -110,14 +110,18 @@ export async function deriveSaleReturnPostingsTx(
     (x, y) => num(x.SR_NO) - num(y.SR_NO),
   );
   const identity = ['CO_CODE', 'LC_CODE', 'CO_YEAR', 'CO_BOOK', 'VCH_NO', 'AC_CODE'];
+  // A row taken off the grid leaves a gap: a note can hold only line 2 (B291). A serial names one line all the same.
   const shaped = (rows: Row[]) =>
     rows.every(
-      (d, i) => num(d.SR_NO) === i + 1 && identity.every((c) => text(d[c]) === text(h[c])),
+      (d, i) =>
+        Number.isInteger(num(d.SR_NO)) &&
+        num(d.SR_NO) > (i ? num(rows[i - 1]!.SR_NO) : 0) &&
+        identity.every((c) => text(d[c]) === text(h[c])),
     );
   if (!returned.length && !issued.length)
-    return refuse('older shape: missing details, conflicting identity or non-contiguous serials');
+    return refuse('older shape: missing details, conflicting identity or repeated serials');
   if (!shaped(returned) || !shaped(issued))
-    return refuse('older shape: missing details, conflicting identity or non-contiguous serials');
+    return refuse('older shape: missing details, conflicting identity or repeated serials');
   const finite = (r: Row, cols: readonly string[]) => cols.every((c) => Number.isFinite(num(r[c])));
   if (
     !finite(h, [...SETTLEMENT_COLUMNS, 'TAX_PRC', 'UPI_AMT', 'BILL_OS', 'RTN_BILL_OS']) ||
@@ -127,13 +131,15 @@ export async function deriveSaleReturnPostingsTx(
   )
     return refuse('older shape: nonfinite posting facts');
 
+  // The desktop stores TAX_CODE '0', which TAX_MAST does not have, on a return without tax (B290).
+  const untaxed = text(h.TAX_CODE) === '0' && !num(h.TAX_PRC) && !num(h.TAX_AMT);
+  const taxCode = untaxed ? '' : text(h.TAX_CODE);
   const taxPolicy = await resolveTaxPolicyTx(tx, scope, {
     acCode: text(h.AC_CODE),
     taxPct: num(h.TAX_PRC),
-    taxCode: text(h.TAX_CODE) || undefined,
+    taxCode: taxCode || undefined,
   });
-  if (text(taxPolicy.taxCode) !== text(h.TAX_CODE))
-    return refuse('configuration drift: tax identity');
+  if (text(taxPolicy.taxCode) !== taxCode) return refuse('configuration drift: tax identity');
   if (text(taxPolicy.accountGstType ?? '') !== text(h.AC_GST_TYPE))
     return refuse('configuration drift: customer GST type');
   // The writer falls back to a request-typed account (input.taxAc ?? 'GST') when TAX_MAST names none.

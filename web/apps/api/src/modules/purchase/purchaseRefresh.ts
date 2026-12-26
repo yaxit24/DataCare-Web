@@ -14,6 +14,7 @@ import {
   purchaseHallmarkChargePosts,
   purchasePostInput,
 } from './purchasePosting.js';
+import { bookWritesGstRegisterTx, PURC_GST_MAIN_BOOKS } from './purchaseBookRules.js';
 
 type Row = Record<string, any>;
 const text = (v: unknown) => String(v ?? '').trim();
@@ -89,8 +90,6 @@ export async function derivePurchasePostingsTx(
   )
     return refuse('unsupported or ambiguous purchase book coverage');
   const b = books[0]!;
-  if (num(h.TAX_AMT) && text(b.BOOK_TYPE) !== 'T')
-    return refuse('unsupported tax-register book coverage: Purc_GST requires BOOK_TYPE T');
   if (!/^\d{5}$/.test(text(voucherNo))) return refuse('older shape: unsupported voucher numbering');
   if (!details.length || !text(h.VCH_DATE) || !text(h.VCH_TIME) || !text(h.AC_CODE))
     return refuse('older shape: missing source identity/date/time/details');
@@ -154,6 +153,13 @@ export async function derivePurchasePostingsTx(
   const ac = await load('AC_DATA'),
     roj = await load('ROJ_MEL_DATA'),
     taxRows = await load('TAX_DATA');
+  // Purc_Ledr and Purc_Rojmel post the tax on every book; only the GST register asks for a tax-invoice book
+  // (Ac_Tax.cs:111-132; B292). A register on another book means the book was changed since the save.
+  const gstRegister = await bookWritesGstRegisterTx(tx, scope, PURC_GST_MAIN_BOOKS);
+  if (!gstRegister && taxRows.length)
+    return refuse(
+      'configuration drift: Purc_GST requires BOOK_TYPE T, the voucher has a GST register',
+    );
   const prefix = args.slice(1).map(text).join('');
   if (
     [...ac, ...roj, ...taxRows].some(
@@ -372,6 +378,7 @@ export async function derivePurchasePostingsTx(
     roundBillTotal: rounding.roundBillTotal,
     roundTaxAmount: rounding.roundTaxAmount,
     billTotalDecimals: rounding.billTotalDecimals,
+    gstRegister,
   };
   let posting = purchasePostInput(h, details, settings);
   let expected = await materializeVoucherRowsTx(tx, scope.tenantId, posting);

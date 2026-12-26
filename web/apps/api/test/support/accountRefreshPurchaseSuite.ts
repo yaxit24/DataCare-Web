@@ -144,6 +144,13 @@ export function purchaseRefreshSuite(tenant: string) {
       await save({ interState: true, taxRatePct: 0, taxCode: undefined });
       expect((await check()).summary.match).toBe(2);
     });
+    it('B292: a taxed purchase on a book that is not a tax-invoice book checks clean, without a register', async () => {
+      await exec(`UPDATE "BOOK_DATA" SET "BOOK_TYPE"='N' WHERE tenant_id=$1`);
+      await save();
+      expect(await query(`SELECT 1 FROM "TAX_DATA" WHERE tenant_id=$1`)).toEqual([]);
+      const v = await first();
+      expect([v.status, v.reason ?? '']).toEqual(['match', '']);
+    });
     it('checks a legacy single-row GST master without inventing a parent', async () => {
       await exec(`DELETE FROM "TAX_MAST" WHERE tenant_id=$1 AND "TAX_CODE"='10'`);
       await exec(
@@ -337,9 +344,9 @@ export function purchaseRefreshSuite(tenant: string) {
     });
     const mutations: Array<[string, string, string]> = [
       [
-        'tax book coverage',
+        'a GST register on a book that is not a tax-invoice book',
         `UPDATE "BOOK_DATA" SET "BOOK_TYPE"='N' WHERE tenant_id=$1`,
-        'book coverage',
+        'requires BOOK_TYPE T',
       ],
       [
         'group drift',
