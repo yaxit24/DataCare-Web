@@ -565,15 +565,15 @@ export const itemMaster = {
           const { page } = await ctx.session();
           await openScreen(page);
           const group = label(page, 'Gr Code');
-          // A piece of the group's code: it finds the group in the list under the box, and is no group's code itself.
+          // Part of the group's name: it finds the group in the list under the box, and is no group's code.
           await group.click();
-          await page.keyboard.type('MG');
+          await page.keyboard.type('im gold');
           const list = page.locator('[data-lookup-open="true"]');
           await list.waitFor();
           await page.keyboard.press('Enter');
           const help = page.getByRole('dialog');
           await help.waitFor();
-          assert.equal(await group.inputValue(), 'MG', 'no group was taken');
+          assert.equal((await group.inputValue()).toUpperCase(), 'IM GOLD', 'no group was taken');
           assert.equal(await page.locator('#item-code').inputValue(), '', 'no item code was made');
           await page.keyboard.press('Escape');
           await help.waitFor({ state: 'detached' });
@@ -586,8 +586,8 @@ export const itemMaster = {
           assert.equal(await page.getByRole('dialog').count(), 0);
           return {
             observation:
-              'MG + Enter opened the group help and took nothing; IMG + Enter took the group',
-            expected: { typed: 'MG', taken: '' },
+              'IM GOLD + Enter opened the group help and took nothing; IMG + Enter took the group',
+            expected: { typed: 'IM GOLD', taken: '' },
           };
         }),
     ),
@@ -825,6 +825,8 @@ export const itemMaster = {
           const productHelp = (await product.locator('xpath=..').locator('b').allInnerTexts()).map(
             (t) => t.trim(),
           );
+          // Part of a name is no code: the operator chooses the row in the list (B273).
+          await product.press('ArrowDown');
           await product.press('Enter');
           await page.waitForFunction(
             () => document.activeElement?.getAttribute('aria-label') === 'Gr Code',
