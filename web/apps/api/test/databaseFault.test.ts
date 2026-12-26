@@ -6,6 +6,7 @@ import {
   sendDatabaseFault,
   sendRequestShapeFault,
 } from '../src/modules/shared/databaseFault.js';
+import { registerDataImportRoutes } from '../src/routes/dataImport.js';
 
 /** What the driver throws: the SQLSTATE, and PostgreSQL's text with the names of tables, columns and constraints. */
 const fault = (code: string, message: string) =>
@@ -81,6 +82,31 @@ describe('the text of a refused write', () => {
     expect(response.json()).toMatchObject({
       error: 'invalid-request',
       message: expect.stringMatching(told),
+    });
+    await app.close();
+  });
+
+  it('Data Import tells it in the same words', async () => {
+    const app = Fastify();
+    const refuse = () => {
+      throw fault(...(cases[7]!.slice(0, 2) as [string, string]));
+    };
+    registerDataImportRoutes(app, {
+      prisma: {},
+      auth: { preHandler: async () => undefined },
+      guard: () => true,
+      sess: refuse,
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/utilities/data-import/lite/preview',
+      payload: { fileName: 'lite.mdb', data: Buffer.from('x').toString('base64') },
+    });
+    expect(response.statusCode, response.body).toBe(400);
+    expect(response.json()).toEqual({
+      error: 'data-import-failed',
+      message:
+        'The import failed and nothing was imported: A number or code in this entry is already used.',
     });
     await app.close();
   });

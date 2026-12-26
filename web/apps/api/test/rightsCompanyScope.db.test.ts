@@ -112,7 +112,12 @@ const YEAR = `${startYear}-${startYear + 1}`;
         hash,
         type,
       );
-    app = await buildApp({ prisma: runtime, secret: SECRET, secureCookies: false });
+    app = await buildApp({
+      prisma: runtime,
+      secret: SECRET,
+      secureCookies: false,
+      rendererProbe: async () => ({ available: true, engine: 'playwright-chromium' }),
+    });
   });
   beforeEach(async () => {
     await exec(`DELETE FROM "USER_SET" WHERE tenant_id=$1`);
@@ -168,6 +173,12 @@ const YEAR = `${startYear}-${startYear + 1}`;
       `UPDATE "LOGIN_MAST" SET "LOGIN_ACTIVE"='N' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "LOGIN_NAME"='old'`,
     );
     expect((await opened('GET', '/admin/users')).statusCode).toBeGreaterThanOrEqual(401);
+  });
+
+  it('only an administrator reads the parts of the readiness check', async () => {
+    const parts = await (await login('boss', '01'))('GET', '/ops/invariants');
+    expect(parts.json().readiness).toMatchObject({ ready: true, db: 'up', role: { safe: true } });
+    expect((await (await login('ram', '01'))('GET', '/ops/invariants')).statusCode).toBe(403);
   });
 
   it('Balance Transfer runs with View on its own menu only, as the desktop opens it (MDI_FORM.cs:7034-7046)', async () => {
