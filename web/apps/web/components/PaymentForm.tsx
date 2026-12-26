@@ -121,6 +121,8 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   // P1-5: mounted once here so both /txn/payment and /txn/receipt honour the keyboard contract.
   const handleGridKey = useGridKeyboard({
     rowCount: mlines.length,
+    // Kasar is the last stop of a row; Remark after it takes no Enter (TR_CASH.cs:2311-2327).
+    columnCount: bankLayout ? 7 : 4,
     onAppendRow: () => setMlines((rows) => [...rows, newLine()]),
     onRemoveRow: (row) => {
       blankRow(row);
@@ -695,14 +697,6 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
               // and the server completes it with the business clock it will stamp (desktop-adaptations, Account balance label).
               vchTime={loadedVch ? entry.time : ''}
             />
-            <button
-              type="button"
-              className="ghost"
-              style={{ marginTop: 8 }}
-              onClick={() => setMlines((ls) => [...ls, newLine()])}
-            >
-              + Add line
-            </button>
             <div className="row" style={{ marginTop: 8 }}>
               {employeeBox}
             </div>

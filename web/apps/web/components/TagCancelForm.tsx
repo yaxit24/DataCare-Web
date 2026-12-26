@@ -1314,6 +1314,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
             parentLabel={`line ${activeIndex + 1}${current?.tagNo ? ` — ${current.tagNo}` : ''}`}
             disabled={!current?.fromTag}
             testId={id('stone')}
+            keysOnly
           />
         </div>
         <div style={{ flex: '0 1 360px', minWidth: 260 }}>

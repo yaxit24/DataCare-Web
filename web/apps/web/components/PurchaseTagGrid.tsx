@@ -117,6 +117,16 @@ export function blankTagRow(
   };
 }
 
+/**
+ * A tag row with a weight or an amount of its own (what the save keeps, TR_PURC.cs:13335). A new row only copies cells of
+ * the row above, so until then it is no tag: it stands in no total and Esc takes it away.
+ */
+export const tagRowCounts = (row: PurchaseTagRow): boolean =>
+  !!row.vchSrno ||
+  (!!row.itCode.trim() && n(row.grossWt) + n(row.mrp) + n(row.otherAmount) !== 0) ||
+  (row.lType.toUpperCase() === 'P' && n(row.lbrAmt) !== 0) ||
+  (row.lType.toUpperCase() === 'P' && row.rateType === 'P' && tagLabour(row) !== 0);
+
 /** NetWt = GrWt - LsWt (TR_PURC.cs:9706, :9722) unless typed. */
 export function tagNet(row: PurchaseTagRow): number {
   if (row.netWt !== '') return n(row.netWt);
@@ -269,6 +279,18 @@ export function tagsBodyFor(rows: PurchaseTagRow[], line: number) {
 export function regroupTagRows(rows: PurchaseTagRow[], keptLines: number[]): PurchaseTagRow[] {
   if (!keptLines.length) return rows;
   return rows.map((r) => (keptLines.includes(r.line) ? r : { ...r, line: keptLines[0]! }));
+}
+
+/** Esc from the item grid: the tag grid's open last row belongs to `line`, or a new one does (TR_PURC.cs:13504-13513). */
+export function withOpenTagRow(
+  rows: PurchaseTagRow[],
+  line: number,
+  defaultLType: string,
+): PurchaseTagRow[] {
+  const last = rows.at(-1);
+  return last && !last.itCode.trim()
+    ? [...rows.slice(0, -1), { ...last, line, lType: last.lType || defaultLType }]
+    : [...rows, blankTagRow(line, defaultLType, last)];
 }
 
 /** Tag-row line indexes after item line `removed` is taken out of the grid. */
@@ -445,7 +467,11 @@ export function PurchaseTagGrid({
       );
       return true;
     },
-    onEscape,
+    onEscape: () => {
+      // The open last row that was never filled goes, so its copied cells and its number do not stay on the bill (U312).
+      setRows((rs) => (rs.length > 1 && !tagRowCounts(rs.at(-1)!) ? rs.slice(0, -1) : rs));
+      onEscape();
+    },
   });
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     const input = event.target as HTMLElement;
@@ -512,7 +538,7 @@ export function PurchaseTagGrid({
   const leading = CELLS.filter((c) => shown(c.label));
   const trailing = FIGURE_CELLS.filter(([, label]) => shown(label));
   /** MSG_TOT (TR_PURC.cs:8680-8727), of the rows with an item. */
-  const typed = rows.filter((r) => r.itCode.trim());
+  const typed = rows.filter(tagRowCounts);
   const sum = (of: (r: PurchaseTagRow) => number, digits: number, key?: string) => {
     const total = round(
       typed.reduce((t, r) => t + of(r), 0),
@@ -528,6 +554,8 @@ export function PurchaseTagGrid({
     <input
       aria-label={`Tag ${label} row ${i + 1}`}
       data-cell={key}
+      // Enter stops on the number and on a locked figure too (U321).
+      data-enter-stop
       // The number comes from NewTagNo and is not typed (TR_PURC.cs:8885-8898).
       // A labour code locks the figures it filled (:8926-8937).
       readOnly={

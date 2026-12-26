@@ -133,10 +133,13 @@ function focusGridCell(container: HTMLElement, row: number, column: number): boo
   return focusPositionalCell(container, row, column);
 }
 
-/** A control the operator can type into or choose from — never a button, a read-only or a disabled field. */
+/**
+ * A control the operator can type into or choose from — never a button, a read-only or a disabled field, unless the desktop's
+ * cursor stops in that read-only cell too (`data-enter-stop`).
+ */
 const EDITABLE_CONTROL =
   'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([disabled]):not([readonly]),' +
-  'select:not([disabled]),textarea:not([disabled]):not([readonly])';
+  'select:not([disabled]),textarea:not([disabled]):not([readonly]),[data-enter-stop]';
 
 function gridCellElement(container: HTMLElement, row: number, column: number): HTMLElement | null {
   const tagged = container.querySelector<HTMLElement>(

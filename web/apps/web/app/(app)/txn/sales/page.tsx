@@ -1,20 +1,8 @@
 'use client';
 
-import {
-  ExtendedBodyCells,
-  ExtendedHeaderCells,
-  extendedGridColumnCount,
-  GridModeToggle,
-} from '../../../../components/ExtendedGrid';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import {
-  allExtendedLineFields,
-  blank,
-  extendedHeaderFields,
-  saleLinesToSave,
-  type Line,
-} from './saleLine';
+import { blank, extendedHeaderFields, saleLinesToSave, type Line } from './saleLine';
 import { useSaleDiscountPct } from '../../../../lib/useSaleDiscountPct';
 import { SaleTotalsTiles } from './SaleTotalsTiles';
 import { useSalePrint } from './useSalePrint';
@@ -57,13 +45,12 @@ import {
   type SaleRowSetup,
   saleRowWalk,
   saleRowsWithTag,
-  saleShownLineFields,
   saleTagOpensRow,
 } from '../../../../lib/saleLiteMrp';
 import { isMissingVoucher, useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import {
   derivedNetWt,
-  SALE_GRID_BASE_COLUMNS,
+  SALE_GRID_COLUMNS,
   SALE_GRID_COLUMN,
   SaleItemsGrid,
 } from '../../../../components/SaleItemsGrid';
@@ -155,10 +142,6 @@ const storedOnly = (
 ): Array<[string, string, (value: string) => void, number]> =>
   shown || n(value) ? [[label, value, setter, 12]] : [];
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
-const gridCell = (row: number, column: number) => ({
-  'data-grid-row': row,
-  'data-grid-column': column,
-});
 
 /** Another tag is another piece: the old one's serial goes, and the order line it was picked from (F1). */
 const noTagLinks = (line: Line): Partial<Line> => ({
@@ -251,11 +234,6 @@ export default function SalesEntryPage() {
       .catch(() => setUserEmp(''));
   }, []);
   const lite = rowWalk.edition === 'L';
-  const extendedLineFields = saleShownLineFields(
-    allExtendedLineFields,
-    rowWalk.hidden,
-    rowWalk.edition,
-  );
   const defaultEmpCode = empAsUser
     ? (userEmp ?? '')
     : companyFlag(companySettings, 'EMP_CODE_MANDATORY', 'N')
@@ -312,14 +290,9 @@ export default function SalesEntryPage() {
   const partyFieldRef = useRef<HTMLDivElement>(null);
   const voucherNoRef = useRef<HTMLInputElement>(null);
   const customerNameRef = useRef<HTMLInputElement>(null);
-  // Desktop parity: TR_SALE's main item grid (MSG) exposes every operator-typed field as a grid
-  // COLUMN, so an operator tabs across ~30 cells per line. Full grid mode promotes the same fields
-  // from the per-row panel into real cells; compact stays the default for narrow screens.
-  const [fullGrid, setFullGrid] = useState(false);
-  const baseItemColumns = SALE_GRID_BASE_COLUMNS;
   const handleItemGridKey = useGridKeyboard({
     rowCount: lines.length,
-    columnCount: extendedGridColumnCount(fullGrid, baseItemColumns, extendedLineFields.length),
+    columnCount: SALE_GRID_COLUMNS,
     onAppendRow: () => setLines((current) => [...current, newLine()]),
     onRemoveRow: (row) => removeRow(row),
     onEscape: () => focusSaleTotals(), // SAL-655, TR_SALE.cs:16215-16225
@@ -1297,12 +1270,6 @@ export default function SalesEntryPage() {
           <div className="toolbar" style={{ marginBottom: 6 }}>
             <h2 style={{ margin: 0 }}>Items</h2>
             <span className="spacer" />
-            <GridModeToggle
-              full={fullGrid}
-              setFull={setFullGrid}
-              extendedCount={extendedLineFields.length}
-              testId="sales-grid-mode"
-            />
           </div>
           {/* U209: the desktop grid's column and Enter order (components/SaleItemsGrid). */}
           <div className="desk-items">
@@ -1312,7 +1279,6 @@ export default function SalesEntryPage() {
               setLine={(i, key, value) => setLine(i, key, value)}
               onTotalsDraft={totalsDraft}
               onCellLeave={leaveTotalsCell}
-              onRemove={removeRow}
               onTagPick={(i, r) => void scanTag(i, r)}
               onItemPick={row.itemPicked}
               onTaggedItemEnter={row.printNameEntered}
@@ -1325,24 +1291,8 @@ export default function SalesEntryPage() {
               hidden={rowWalk.hidden}
               captions={rowWalk.captions}
               companyLabourType={companyLabourType}
-              extendedHeader={<ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />}
-              extendedBody={(l, i) => (
-                <ExtendedBodyCells
-                  full={fullGrid}
-                  fields={extendedLineFields}
-                  line={l}
-                  row={i}
-                  baseColumns={baseItemColumns}
-                  setValue={(row, key, value) => setLine(row, key, value)}
-                  cellProps={gridCell}
-                  hints={{ fineWt: calc(l).fine ? calc(l).fine.toFixed(3) : '' }}
-                />
-              )}
-              columnCount={extendedGridColumnCount(
-                fullGrid,
-                baseItemColumns,
-                extendedLineFields.length,
-              )}
+              edition={rowWalk.edition}
+              setupRead={rowWalk.read === true}
               onAppendRow={() => setLines((current) => [...current, newLine()])}
               onKeyDown={handleItemGridKey}
               onKeyDownCapture={rowHelps.onKeyDownCapture}
@@ -1369,31 +1319,7 @@ export default function SalesEntryPage() {
               ))}
             </div>
           </details>
-          {!fullGrid &&
-            lines.map((line, index) => (
-              <details key={`line-extra-${index}`} style={{ marginTop: 8 }}>
-                <summary>Item row {index + 1}, more fields</summary>
-                <div className="row">
-                  {extendedLineFields.map(([key, label]) => (
-                    <div className="field" key={String(key)}>
-                      <label>{label}</label>
-                      <input
-                        value={String(line[key] ?? '')}
-                        onChange={(e) => setLine(index, key, e.target.value)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </details>
-            ))}
           <div className="toolbar" style={{ marginTop: 10 }}>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setLines((ls) => [...ls, newLine()])}
-            >
-              + Add line
-            </button>
             <span className="spacer" />
             <span className="muted" style={{ marginRight: 16 }}>
               Taxable ₹{taxable.toLocaleString('en-IN')} · Tax ₹{taxPrev.toLocaleString('en-IN')} ·{' '}

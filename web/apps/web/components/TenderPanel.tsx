@@ -1,4 +1,5 @@
 'use client';
+import { type KeyboardEvent, type ReactNode, useRef } from 'react';
 import { LookupPicker } from './LookupPicker';
 
 /** Shared settlement/tender panel (F2). Cash/Cheque/Card/UPI/Kasar + Bank/Cash a/c pickers + live
@@ -55,8 +56,30 @@ export function TenderPanel({
   const settled = cashRow == null ? value : { ...value, cashAmt: cashRow };
   const paid = tenderPaid(settled);
   const os = tenderOutstanding(total, settled);
+  const row = useRef<HTMLDivElement>(null);
+  /**
+   * Purchase only (`card`): Enter on a cheque or card amount goes to its account, and an empty amount goes on to the next
+   * amount (TR_PURC.cs, TEXT_ENTRY_2_KeyDown rows 6 and 7).
+   */
+  const pastAccount = (event: KeyboardEvent, amount: unknown, next: string) => {
+    if (!card || event.key !== 'Enter' || n(amount) !== 0) return;
+    const box = row.current?.querySelector<HTMLInputElement>(`input[data-amount="${next}"]`);
+    if (!box || box.readOnly) return;
+    event.preventDefault();
+    event.stopPropagation();
+    box.focus();
+    box.select();
+  };
   const num = (k: keyof Tender, fixed?: string, locked = false) => (
     <input
+      data-amount={k}
+      onKeyDown={
+        k === 'chequeAmt'
+          ? (event) => pastAccount(event, value.chequeAmt, 'cardAmt')
+          : k === 'cardAmt'
+            ? (event) => pastAccount(event, value.cardAmt, 'cashAmt')
+            : undefined
+      }
       value={fixed ?? (value[k] as string) ?? ''}
       readOnly={fixed != null || locked}
       onChange={(e) => set(k, e.target.value)}
@@ -64,58 +87,68 @@ export function TenderPanel({
       inputMode="decimal"
     />
   );
+  const amount = (label: string, box: ReactNode) => (
+    <div className="field">
+      <label>{label}</label>
+      {box}
+    </div>
+  );
+  const cash = amount('Cash Amt', num('cashAmt', cashRow));
+  const cheque = amount('Cheque Amt', num('chequeAmt', undefined, bankLocked));
+  const cardAmount = amount('Card Amt', num('cardAmt', undefined, bankLocked));
+  const last = (
+    <>
+      {value.hasUpi && amount('UPI Amt', num('upiAmt'))}
+      {amount('Kasar (round-off)', num('kasar'))}
+    </>
+  );
+  const bank = (
+    <div className="field" style={{ minWidth: card ? 130 : 180 }}>
+      <label>{`Bank A/c (cheque${card ? '' : '/card'}${value.hasUpi ? '/upi' : ''})`}</label>
+      <LookupPicker
+        entity="accounts"
+        searchPath={bankPath}
+        value={value.bankAc ?? ''}
+        onChange={(v) => set('bankAc', v)}
+        placeholder="default BANK"
+      />
+    </div>
+  );
   return (
     <div className="panel desk-flow" data-testid="tender-panel">
       <h2>
         Settlement <span className="muted">— {title ?? 'pay now (blank = full outstanding)'}</span>
       </h2>
-      <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
-        <div className="field">
-          <label>Cash Amt</label>
-          {num('cashAmt', cashRow)}
-        </div>
-        <div className="field">
-          <label>Cheque Amt</label>
-          {num('chequeAmt', undefined, bankLocked)}
-        </div>
-        <div className="field">
-          <label>Card Amt</label>
-          {num('cardAmt', undefined, bankLocked)}
-        </div>
-        {value.hasUpi && (
-          <div className="field">
-            <label>UPI Amt</label>
-            {num('upiAmt')}
-          </div>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 12 }} ref={row}>
+        {card ? (
+          <>
+            {/* MSG2_TOTAL's rows in their order: Cheque and Card each with its account, then Cash and Kasar. */}
+            {cheque}
+            {bank}
+            {cardAmount}
+            <div className="field" style={{ minWidth: 130 }}>
+              <label>Card A/c</label>
+              <LookupPicker
+                entity="accounts"
+                ariaLabel="Card A/c"
+                searchPath={card.path}
+                value={card.value}
+                onChange={card.onChange}
+              />
+            </div>
+            {cash}
+          </>
+        ) : (
+          <>
+            {cash}
+            {cheque}
+            {cardAmount}
+          </>
         )}
-        <div className="field">
-          <label>Kasar (round-off)</label>
-          {num('kasar')}
-        </div>
+        {last}
       </div>
       <div className="row" style={{ flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
-        <div className="field" style={{ minWidth: 180 }}>
-          <label>{`Bank A/c (cheque${card ? '' : '/card'}${value.hasUpi ? '/upi' : ''})`}</label>
-          <LookupPicker
-            entity="accounts"
-            searchPath={bankPath}
-            value={value.bankAc ?? ''}
-            onChange={(v) => set('bankAc', v)}
-            placeholder="default BANK"
-          />
-        </div>
-        {card && (
-          <div className="field" style={{ minWidth: 150 }}>
-            <label>Card A/c</label>
-            <LookupPicker
-              entity="accounts"
-              ariaLabel="Card A/c"
-              searchPath={card.path}
-              value={card.value}
-              onChange={card.onChange}
-            />
-          </div>
-        )}
+        {!card && bank}
         <div className="field" style={{ minWidth: 150 }}>
           <label>Cash A/c</label>
           <LookupPicker

@@ -41,7 +41,6 @@ import { applyStoneTotals } from '../../../../lib/purchaseGridLine';
 import { companyFlag, useCompanySettingsState } from '../../../../lib/companySettings';
 import {
   blankPurchaseLine as blank,
-  PurchaseLineDetails,
   PurchaseLineGrid,
   PurchaseTotalsPanel,
   purchaseDayRates,
@@ -62,6 +61,7 @@ import {
   tagPhotoKey,
   tagRowsFromView,
   tagsBodyFor,
+  withOpenTagRow,
   type PurchaseTagRow,
 } from '../../../../components/PurchaseTagGrid';
 import { todayLocal } from '../../../../lib/localDate';
@@ -166,15 +166,7 @@ function PlainPurchasePage() {
   const [tagAt, setTagAt] = useState(0);
   /** Esc from the item grid goes to the tag grid's open last row (TR_PURC.cs, `MSG` after `MSG_PR`). */
   function enterTagGrid() {
-    setTagRows((rs) => {
-      const last = rs.at(-1);
-      if (last && !last.itCode.trim())
-        return [
-          ...rs.slice(0, -1),
-          { ...last, line: tagLine, lType: last.lType || pricing.defaultLType },
-        ];
-      return [...rs, blankTagRow(tagLine, pricing.defaultLType, last)];
-    });
+    setTagRows((rs) => withOpenTagRow(rs, tagLine, pricing.defaultLType));
     const focusLast = () =>
       document
         .querySelector<HTMLInputElement>(
@@ -246,7 +238,7 @@ function PlainPurchasePage() {
   const [rateUnfix, setRateUnfix] = useState(false);
   // chkRateUnFix is Visible = false in the designer and shown only for a UAE company (TR_PURC_HM.cs:3703, :6941-6944).
   const [rateUnfixOffered, setRateUnfixOffered] = useState(false);
-  const [columns, setColumns] = useState<PurchaseColumnSetup>({}); // COL_MAST PURC_AC (TR_PURC.cs:6266-6290)
+  const [columns, setColumns] = useState<PurchaseColumnSetup>(); // COL_MAST PURC_AC (TR_PURC.cs:6266-6290)
   const [tagSetup, setTagSetup] = useState<Record<'tags' | 'stones', PurchaseColumnSetup>>();
   useEffect(() => {
     void get<{
@@ -259,7 +251,7 @@ function PlainPurchasePage() {
       .then((helps) => {
         setRateUnfixOffered(!!helps.rateUnfixOffered);
         setDuplicateCopy(!!helps.duplicatePrint);
-        setColumns(helps.columns ?? {});
+        setColumns(helps.columns);
         setTagSetup({ tags: helps.tagColumns ?? {}, stones: helps.tagStoneColumns ?? {} });
       })
       .catch((e) => {
@@ -273,8 +265,6 @@ function PlainPurchasePage() {
   const [duplicateCopy, setDuplicateCopy] = useState(false); // CO_SET.DUP_PRINT
   const [printDoc, setPrintDoc] = useState(''); // B122: the saved bill's print (BtnPrint_Click)
 
-  // Desktop parity: TR_PURC's item grid exposes the operator-typed fields as columns.
-  const [fullGrid, setFullGrid] = useState(false);
   const setLine = pricing.lineSetter(setLines);
   const supplierRef = useRef<HTMLDivElement>(null);
   const [accountOffered, setAccountOffered] = useState(false);
@@ -999,7 +989,13 @@ function PlainPurchasePage() {
                     setEmpName(name);
                   }}
                 />
-                <NarrationField basePath="/purchases" value={vchDesc} onChange={setVchDesc} />
+                {/* U314: the tags' BAR_DATA.VCH_DESC holds 100 (TR_PURC.cs:12912); a longer one stops the desktop's save. */}
+                <NarrationField
+                  basePath="/purchases"
+                  value={vchDesc}
+                  onChange={setVchDesc}
+                  maxLength={100}
+                />
               </div>
               <PurchaseBalances
                 acCode={acCode}
@@ -1027,16 +1023,7 @@ function PlainPurchasePage() {
                 setLines={setLines}
                 setLine={setLine}
                 pricing={pricing}
-                fullGrid={fullGrid}
-                setFullGrid={setFullGrid}
-                testId="purchase-grid-mode"
                 onGridKey={handleGridKey}
-                onRemoveLine={(i) => {
-                  if (!mayRemoveRow() || !window.confirm(REMOVE_ROW_QUESTION)) return;
-                  setLines((ls) => (ls.length === 1 ? [blank()] : ls.filter((_, j) => j !== i)));
-                  stones.removeLine(i);
-                  setTagRows((rs) => tagRowsAfterLineRemoved(rs, i));
-                }}
                 vchDate={vchDate}
                 itmType={itmType}
                 acCode={acCode}
@@ -1136,8 +1123,9 @@ function PlainPurchasePage() {
                 parentLabel={`item line ${stones.activeLine + 1}`}
                 onLeave={() => focusAfterGross(stones.activeLine)}
                 canRemove={mayRemoveRow}
+                columns={tagSetup?.stones}
               />
-              {/* U02: the toggles and + Add line share one line, as the desktop's footer has no rows for them. */}
+              {/* U02: one line, as the desktop's footer has no rows for it. */}
               <div className="desk-line">
                 <details style={{ marginTop: 8 }}>
                   <summary>More header fields</summary>
@@ -1301,24 +1289,7 @@ function PlainPurchasePage() {
                     </div>
                   </div>
                 </details>
-                <PurchaseLineDetails
-                  lines={lines}
-                  fullGrid={fullGrid}
-                  setLine={setLine}
-                  columns={columns}
-                  lotLocked={!!loadedVchNo}
-                />
                 <div className="toolbar" style={{ marginTop: 10 }}>
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => {
-                      setLines((ls) => [...ls, blank()]);
-                      stones.appendLine();
-                    }}
-                  >
-                    + Add line
-                  </button>
                   <span className="spacer" />
                   {!settingsReady && (
                     <span className="muted" style={{ marginRight: 16 }}>
@@ -1330,7 +1301,7 @@ function PlainPurchasePage() {
                 </div>
               </div>
               {/* The settlement rows (the desktop's Cheque/Card/Cash/Kasar/Os Amt, MSG2_TOTAL) under the stones,
-                  beside the totals list; still after + Add line in the Enter order. */}
+                  beside the totals list; last in the Enter order. */}
               {settingsReady && (
                 <TenderPanel
                   total={totalPrev}

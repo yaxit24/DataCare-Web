@@ -1,8 +1,8 @@
-import type { ApprovalExtendedField, ApprovalLine } from '../components/ApprovalGrid';
+import type { ApprovalLine } from '../components/ApprovalGrid';
 
 /**
- * The item grid of Approval Isu and Approval Rtn: the columns the desktop shows, in its order (TR_APR_ISU.cs:3068-3228),
- * and the further saved fields behind "All columns".
+ * The item grid of Approval Isu and Approval Rtn: the columns the desktop shows, in its order (TR_APR_ISU.cs:3068-3228).
+ * The further saved fields (LotNo, Color, TagCost, KrNwt and the rest) have no width there (:6158-6240): a line keeps and sends them.
  */
 export interface ApprovalColumn {
   field: keyof ApprovalLine;
@@ -57,37 +57,6 @@ export const APPROVAL_COLUMNS: readonly ApprovalColumn[] = [
 
 export const approvalColumns = (kind: 'issue' | 'return'): readonly ApprovalColumn[] =>
   kind === 'return' ? APPROVAL_COLUMNS : APPROVAL_COLUMNS.filter((column) => !column.onlyReturn);
-
-/** The saved fields the desktop grid keeps without a width (:6158-6240), shown by "All columns". */
-export const APPROVAL_EXTRA_FIELDS: ApprovalExtendedField[] = [
-  ['lotNo', 'LotNo'],
-  ['itmColor', 'Color'],
-  ['tagCost', 'TagCost'],
-  ['itType', 'ItType'],
-  ['remark', 'Remark'],
-  ['karigarNetWt', 'KrNwt'],
-  ['karigarTouch', 'KrTouch'],
-  ['karigarWestPct', 'KrWst%'],
-  ['karigarFine', 'KrFine'],
-  ['prCode', 'PrCost'],
-  ['hallmarkId2', 'HmId2'],
-  ['hallmarkId3', 'HmId3'],
-  ['hallmarkId4', 'HmId4'],
-  ['hallmarkIdWt', 'HmIdWt'],
-  ['hallmarkId2Wt', 'HmId2Wt'],
-  ['hallmarkId3Wt', 'HmId3Wt'],
-  ['hallmarkId4Wt', 'HmId4Wt'],
-  ['adjustGrossWt', 'AdjGwt'],
-  ['adjustNetWt', 'AdjNwt'],
-  ['lessTouch', 'LTouch'],
-  ['lossWt', 'LossWt'],
-  ['metalColor', 'MtlColor'],
-  ['isuAcCode', 'IsuAc'],
-  ['isuAcName', 'IsuAcName'],
-  ['rateType', 'RateType'],
-  ['isuLcCode', 'IsuLc'],
-  ['designImageId', 'Image'],
-];
 
 /** A row that takes part in the totals and the save; the trailing empty row, with its Pcs of 1, does not (U261). */
 export const approvalRowFilled = (line: ApprovalLine): boolean =>

@@ -485,7 +485,6 @@ export default function ContraPage() {
                 <th>It Desc</th>
                 <th className="num">CrAmt</th>
                 <th className="num">DrAmt</th>
-                <th></th>
               </tr>
             </thead>
             <tbody
@@ -593,18 +592,6 @@ export default function ContraPage() {
                     <td className="num" data-cell={`dr-${i + 1}`}>
                       {side === 'DR' ? amountInput : zeroCell('dr')}
                     </td>
-                    <td>
-                      {rows.length > 2 && (
-                        <button
-                          type="button"
-                          className="ghost"
-                          aria-label={`Remove row ${i + 1}`}
-                          onClick={() => blankRowAt(i)}
-                        >
-                          ×
-                        </button>
-                      )}
-                    </td>
                   </tr>
                 );
               })}
@@ -620,19 +607,11 @@ export default function ContraPage() {
                 <td className="num" style={{ fontWeight: 600 }}>
                   <span aria-label="Total DrAmt">{total('DR').toFixed(2)}</span>
                 </td>
-                <td></td>
               </tr>
             </tfoot>
           </table>
           <ActionBar
-            lead={
-              <>
-                <ContraStepButtons numberBox={vchNoRef} disabled={busy} />
-                <button type="button" className="ghost" onClick={addRow}>
-                  + Add line
-                </button>
-              </>
-            }
+            lead={<ContraStepButtons numberBox={vchNoRef} disabled={busy} />}
             busy={busy}
             saving={busy}
             saveDisabled={!coBook}

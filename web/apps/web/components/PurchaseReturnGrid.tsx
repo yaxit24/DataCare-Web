@@ -5,14 +5,7 @@ import { LookupPicker, type LookupRow } from './LookupPicker';
 import { TAG_BY_ITEM_PATH } from '../lib/lookupHelp';
 import { useGridKeyboard } from './GridKeyboard';
 import {
-  ExtendedBodyCells,
-  ExtendedHeaderCells,
-  extendedGridColumnCount,
-  GridModeToggle,
-} from './ExtendedGrid';
-import {
   blank,
-  extendedLineFields,
   gridColumns,
   gridTotals,
   leaveCell,
@@ -58,8 +51,6 @@ export function PurchaseReturnGrid({
   settings,
   columns,
   rowChange,
-  full,
-  setFull,
   onRow,
   onEscape,
   onMessage,
@@ -70,8 +61,6 @@ export function PurchaseReturnGrid({
   columns: readonly ReturnColumnSetup[];
   /** SL_ROW_CHANGE 'Y': a picked tag goes straight to a new row (:3470-3482). */
   rowChange: boolean;
-  full: boolean;
-  setFull: Dispatch<SetStateAction<boolean>>;
   /** The row the cursor is on: the tag image and the item stock label follow it. */
   onRow: (row: number) => void;
   /** Esc goes to the totals (:5341-5367). */
@@ -91,10 +80,10 @@ export function PurchaseReturnGrid({
     () =>
       gridColumns
         .map((c) => ({ ...c, setup: setup.get(c.name.toUpperCase()) }))
-        .filter((c) => full || c.setup?.shown !== false),
-    [setup, full],
+        .filter((c) => c.setup?.shown !== false),
+    [setup],
   );
-  const columnCount = extendedGridColumnCount(full, shown.length, extendedLineFields.length);
+  const columnCount = shown.length;
 
   const setRow = (row: number, change: (line: Line) => Line) =>
     setLines((rows) => rows.map((line, i) => (i === row ? change(line) : line)));
@@ -171,14 +160,6 @@ export function PurchaseReturnGrid({
   return (
     <div className="panel">
       <h2>Returned Items</h2>
-      <GridModeToggle
-        labels={{ full: 'All columns', compact: 'Main columns' }}
-        full={full}
-        setFull={setFull}
-        extendedCount={extendedLineFields.length}
-        testId="purchase-return-grid-mode"
-        skipTab
-      />
       {/* U02: the item grid (TR_KR_ISU MSG) scrolls in its own box. */}
       <div className="desk-items">
         <table
@@ -209,8 +190,6 @@ export function PurchaseReturnGrid({
                   {c.setup?.caption || c.name}
                 </th>
               ))}
-              <ExtendedHeaderCells full={full} fields={extendedLineFields} />
-              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -281,29 +260,6 @@ export function PurchaseReturnGrid({
                     </td>
                   );
                 })}
-                <ExtendedBodyCells
-                  full={full}
-                  fields={extendedLineFields}
-                  line={line}
-                  row={row}
-                  baseColumns={shown.length}
-                  setValue={(at, key, value) => type(at, key, value)}
-                  cellProps={(at, column) => ({
-                    'data-grid-row': at,
-                    'data-grid-column': column,
-                  })}
-                />
-                <td>
-                  <button
-                    type="button"
-                    className="danger"
-                    aria-label={`Remove line ${row + 1}`}
-                    tabIndex={-1}
-                    onClick={() => askAndEmpty(row)}
-                  >
-                    ×
-                  </button>
-                </td>
               </tr>
             ))}
           </tbody>
@@ -319,8 +275,6 @@ export function PurchaseReturnGrid({
                   <b>{c.key === 'itDesc' ? 'Total :' : totalText(c.key)}</b>
                 </td>
               ))}
-              {full && <td colSpan={extendedLineFields.length}></td>}
-              <td></td>
             </tr>
           </tfoot>
         </table>

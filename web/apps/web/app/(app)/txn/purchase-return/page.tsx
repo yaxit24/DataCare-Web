@@ -121,7 +121,6 @@ export default function PurchaseReturnPage() {
   const [totals, setTotals] = useState<ReturnTotals>(blankReturnTotals);
   const [interState, setInterState] = useState(false);
   const [lines, setLines] = useState<Line[]>([blank()]);
-  const [fullGrid, setFullGrid] = useState(false);
   const settings = useMemo(
     () => ({
       itemRateDecimals: roundingPolicy.itemRateDecimals,
@@ -777,8 +776,6 @@ export default function PurchaseReturnPage() {
           settings={settings}
           columns={helps?.columns ?? []}
           rowChange={helps?.rowChange ?? false}
-          full={fullGrid}
-          setFull={setFullGrid}
           onRow={setImageRow}
           onEscape={() => focusBox('Disc Amt')}
           onMessage={(message, bad) => {
@@ -798,16 +795,6 @@ export default function PurchaseReturnPage() {
           onDone={() => focusBox('Employee')}
         />
         <ActionBar
-          lead={
-            <button
-              type="button"
-              className="ghost"
-              tabIndex={-1}
-              onClick={() => setLines((ls) => [...ls, blank()])}
-            >
-              + Add line
-            </button>
-          }
           busy={busy}
           saving={busy}
           saveLabel={loadedVchNo ? `Update #${loadedVchNo}` : 'Save'}

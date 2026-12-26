@@ -86,10 +86,13 @@ export function NarrationField({
   basePath,
   value,
   onChange,
+  maxLength,
 }: {
   basePath: '/purchases' | '/purchase-returns';
   value: string;
   onChange: (value: string) => void;
+  /** The most characters the box takes; a longer stored or picked text is kept until it is edited. */
+  maxLength?: number;
 }) {
   const [list, setList] = useState<string[] | null>(null);
   const [error, setError] = useState('');
@@ -115,6 +118,7 @@ export function NarrationField({
         ref={inputRef}
         aria-label="Narration"
         value={value}
+        maxLength={maxLength}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'F1') {

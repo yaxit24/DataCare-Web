@@ -43,14 +43,6 @@ const other = (side: Side): Side => (side === 'DR' ? 'CR' : 'DR');
 const r3 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
 const f3 = (n: number) => r3(n).toFixed(3);
 const NO_FACTS = { lockDate: '', userDelete: false, hiddenNo: '' };
-const VISUALLY_HIDDEN: React.CSSProperties = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  overflow: 'hidden',
-  clip: 'rect(0 0 0 0)',
-  whiteSpace: 'nowrap',
-};
 
 /**
  * Fine Jv Entry (TR_CONTRA in FINE JV mode). The grid is the Contra grid with fine weights: row 1 is the main
@@ -590,9 +582,6 @@ export default function FineJvPage() {
                 <th>It Desc</th>
                 <th className="num">CrFine</th>
                 <th className="num">DrFine</th>
-                <th>
-                  <span style={VISUALLY_HIDDEN}>Remove</span>
-                </th>
               </tr>
             </thead>
             <tbody
@@ -723,18 +712,6 @@ export default function FineJvPage() {
                     <td className="num" data-cell={`dr-${i + 1}`}>
                       {derived ? derivedCell('dr') : fineCell('dr')}
                     </td>
-                    <td>
-                      {rows.length > 2 && (
-                        <button
-                          type="button"
-                          className="ghost"
-                          aria-label={`Remove row ${i + 1}`}
-                          onClick={() => blankRowAt(i)}
-                        >
-                          ×
-                        </button>
-                      )}
-                    </td>
                   </tr>
                 );
               })}
@@ -750,19 +727,11 @@ export default function FineJvPage() {
                 <td className="num" aria-label="DrFine total">
                   {f3(total('DR'))}
                 </td>
-                <td></td>
               </tr>
             </tfoot>
           </table>
           <ActionBar
-            lead={
-              <>
-                <ContraStepButtons numberBox={vchNoRef} disabled={busy} />
-                <button type="button" className="ghost" onClick={addRow}>
-                  + Add line
-                </button>
-              </>
-            }
+            lead={<ContraStepButtons numberBox={vchNoRef} disabled={busy} />}
             busy={busy}
             saving={busy}
             saveDisabled={!canSave}

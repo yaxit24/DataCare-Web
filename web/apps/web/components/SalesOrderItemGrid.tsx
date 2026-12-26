@@ -43,7 +43,6 @@ export function SalesOrderItemGrid({
   onStones,
   designRef,
   onDesign,
-  onRemove,
   onRemark,
   onReissue,
 }: {
@@ -66,7 +65,6 @@ export function SalesOrderItemGrid({
   onStones: (index: number) => void;
   designRef: (row: Row, element: HTMLInputElement | null) => void;
   onDesign: (index: number) => void;
-  onRemove: (index: number) => void;
   /** Enter in Size goes to the Remark box under the grid (:7802-7806; SOR-031). */
   onRemark: () => void;
   /** F1 in DelDate (SOR-073). */
@@ -104,7 +102,6 @@ export function SalesOrderItemGrid({
             {head('TotAmt')}
             {head('Tax%')}
             {head('NetAmt')}
-            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -272,16 +269,6 @@ export function SalesOrderItemGrid({
                     {salesOrderRowKept(r) && ready ? money(rowNet(r)) : '—'}
                   </td>
                 )}
-                <td>
-                  <button
-                    type="button"
-                    className="danger"
-                    aria-label={`Remove item ${i + 1}`}
-                    onClick={() => onRemove(i)}
-                  >
-                    ×
-                  </button>
-                </td>
               </tr>
             );
           })}

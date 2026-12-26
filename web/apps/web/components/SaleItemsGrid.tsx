@@ -1,5 +1,5 @@
 'use client';
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { round } from '@datacare/core';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import { atTextEnd, atTextStart } from '../lib/gridCaret';
@@ -9,9 +9,9 @@ import { saleRowTagged } from '../lib/saleLineEdit';
 /**
  * The Sales item grid in the desktop's column and Enter order (U209; TR_SALE.cs MSG columns :8733-8970, Enter walk
  * TEXT_ENTRY_KeyDown :11896-13173): Tag, Item, Design, Size, HuId, Pcs, Gross, Ls Wt, Net Wt, Rate, Amount (column 23,
- * computed or typed over: SAL-012), LType, Making/g, LbrAmt, Oth Amt, the full-grid cells, then Tot Amt, Tax% and Net Amt (columns 35-37,
- * captions :8950-8958), whose Enter goes to the next row (:13138-13158). Touch% and Lbr% are off the path, and only shown
- * when the company's column setup shows them.
+ * computed or typed over: SAL-012), LType, Making/g, LbrAmt, Oth Amt, then Tot Amt, Tax% and Net Amt (columns 35-37,
+ * captions :8950-8958), whose Enter goes to the next row (:13138-13158). The columns of `SALE_SETUP_COLUMNS` stand between
+ * them, in their desktop place, when the company's column setup shows them (:8963-8979); a shown one is a stop of the walk.
  *
  * Two Enters leave the row, as the desktop's do: Item Enter goes to the Print Name box under the grid (`tItDesc.Focus()`,
  * :12968; the page's `onItemPick`), and Gross Enter to the stone sub-grid (:13104-13112; the page's `onGrossEnter`), whose
@@ -39,40 +39,112 @@ export const SALE_GRID_COLUMN = {
   lbrAmt: 14,
   huid: 15,
   metalAmount: 134,
-  // U209: columns 35-37 of the desktop grid; numbered past the full-grid cells so those keep their numbers.
+  // The columns only the company's setup shows (the installer hides them all).
+  tblCode: 16,
+  style: 17,
+  bagWt: 18,
+  ghtPct: 19,
+  ghtWt: 20,
+  westPct: 21,
+  fineWt: 22,
+  rateWith: 23,
+  ghatAmount: 24,
+  mrp: 25,
+  discountPct: 26,
+  discountAmount: 27,
+  employeeCode: 28,
+  tagCost: 29,
+  // U209: columns 35-37 of the desktop grid.
   totAmt: 135,
   taxPct: 136,
   netAmt: 137,
 } as const;
-export const SALE_GRID_BASE_COLUMNS = 16;
-export const SALE_GRID_ENTER_ORDER = [
+export const SALE_GRID_COLUMNS = 30;
+/** Every column in the desktop's order (:8690-8958). */
+export const SALE_GRID_ORDER = [
   'tagNo',
   'itCode',
+  'tblCode',
   'designNo',
+  'style',
   'itmSize',
   'huid',
+  'bagWt',
   'pcs',
   'grossWt',
   'lessWt',
   'netWt',
+  'ghtPct',
+  'ghtWt',
+  'touch',
+  'westPct',
+  'fineWt',
+  'rateWith',
   'rate',
   'metalAmount',
+  'lbrPct',
   'lbrType',
   'making',
   'lbrAmt',
+  'ghatAmount',
   'othAmt',
+  'mrp',
+  'discountPct',
+  'discountAmount',
+  'employeeCode',
+  'totAmt',
+  'taxPct',
+  'netAmt',
+  'tagCost',
 ] as const;
+
+/**
+ * The columns the installer hides, by the COL_NAME a company shows them with (:8690-8958). Style is a column of the
+ * larger editions only (:8720-8729) and EmpCod of the largest (:8895-8904).
+ */
+export const SALE_SETUP_COLUMNS = {
+  tblCode: { name: 'Counter', label: 'Counter', width: 48, max: 3 },
+  style: { name: 'Style', label: 'Style', width: 64, max: 50, editions: 'AE' },
+  bagWt: { name: 'BagWt', label: 'Bag Wt', width: 54, numeric: true },
+  ghtPct: { name: 'Ght%', label: 'Ght%', width: 48, numeric: true },
+  ghtWt: { name: 'GhtWt', label: 'Ght Wt', width: 54, numeric: true },
+  westPct: { name: 'West%', label: 'West%', width: 48, numeric: true },
+  fineWt: { name: 'Fine', label: 'Fine', width: 64, numeric: true },
+  rateWith: { name: 'RtWith', label: 'Rate With', width: 40, max: 1 },
+  ghatAmount: { name: 'GhtAmt', label: 'Ght Amt', width: 64, numeric: true },
+  mrp: { name: 'Mrp', label: 'MRP', width: 70, numeric: true },
+  discountPct: { name: 'LDisc%', label: 'Line Disc%', width: 48, numeric: true },
+  discountAmount: { name: 'LDiscAmt', label: 'Line Disc Amt', width: 64, numeric: true },
+  employeeCode: { name: 'EmpCod', label: 'Line Employee', width: 50, max: 5, editions: 'E' },
+  tagCost: { name: 'PrCost', label: 'Tag Cost', width: 70, numeric: true },
+} as const satisfies Record<
+  string,
+  { name: string; label: string; width: number; max?: number; numeric?: true; editions?: string }
+>;
+export type SaleSetupKey = keyof typeof SALE_SETUP_COLUMNS;
+const isSetupKey = (key: string): key is SaleSetupKey => key in SALE_SETUP_COLUMNS;
+
+/** The columns the company shows, in order. Until its setup is read (`setupRead`) the installer's columns stand. */
+export function saleGridColumns(
+  hidden: ReadonlySet<string>,
+  edition: string | null | undefined,
+  setupRead: boolean,
+): Key[] {
+  return SALE_GRID_ORDER.filter((key) => {
+    if (key === 'touch' || key === 'lbrPct') return !hidden.has(HEADING[key].toUpperCase());
+    if (!isSetupKey(key)) return true;
+    const column: { name: string; editions?: string } = SALE_SETUP_COLUMNS[key];
+    if (!setupRead || hidden.has(column.name.toUpperCase())) return false;
+    return !column.editions || column.editions.includes(String(edition ?? '') || '-');
+  });
+}
 
 /** U209: the row's last stops, Tot Amt, Tax% and Net Amt (TR_SALE.cs:13138: Net Amt Enter starts the next row). */
 export const SALE_GRID_TOTALS_ORDER = ['totAmt', 'taxPct', 'netAmt'] as const;
 
-/** The column numbers in walk order: the base cells, the full-grid cells by number, then Tot Amt / Tax% / Net Amt. */
-export function saleGridWalk(columnCount: number): number[] {
-  const base = SALE_GRID_ENTER_ORDER.map((key) => SALE_GRID_COLUMN[key]) as number[];
-  for (let c = SALE_GRID_BASE_COLUMNS; c < columnCount; c++) base.push(c);
-  for (const key of SALE_GRID_TOTALS_ORDER) base.push(SALE_GRID_COLUMN[key]);
-  return base;
-}
+/** The column numbers in walk order. The walk ends at Net Amt (MsgLastCol 37), so PrCost after it is no stop. */
+export const saleGridWalk = (columns: readonly Key[]): number[] =>
+  columns.filter((key) => key !== 'tagCost').map((key) => SALE_GRID_COLUMN[key]);
 
 /**
  * Where Enter (step 1) or Left (step -1) / Right goes from `column` of `row`: the next cell in walk order whose control
@@ -141,11 +213,26 @@ export interface SaleGridLine {
   metalAmount: string;
   /** U209: column 36 as stored and the cells 35-37 being typed (lib/saleLineTotals.ts). */
   taxPct?: string;
+  /** The columns only the company's setup shows. */
+  tblCode?: string;
+  style?: string;
+  bagWt?: string;
+  ghtPct?: string;
+  ghtWt?: string;
+  westPct?: string;
+  fineWt?: string;
+  rateWith?: string;
+  ghatAmount?: string;
+  mrp?: string;
+  discountPct?: string;
+  discountAmount?: string;
+  employeeCode?: string;
+  tagCost?: string;
   totalsDraft?: Partial<Record<TotalsKey, string>>;
 }
 type Key = keyof typeof SALE_GRID_COLUMN;
 type TotalsKey = (typeof SALE_GRID_TOTALS_ORDER)[number];
-type InputKey = Exclude<Key, TotalsKey>;
+type InputKey = Exclude<Key, TotalsKey | SaleSetupKey>;
 
 const WIDTH: Partial<Record<Key, number>> = {
   pcs: 44,
@@ -166,7 +253,7 @@ const WIDTH: Partial<Record<Key, number>> = {
   itmSize: 44,
   huid: 70,
 };
-const LABEL: Record<Key, string> = {
+const LABEL: Record<Exclude<Key, SaleSetupKey>, string> = {
   tagNo: 'Tag',
   itCode: 'Item',
   designNo: 'Design',
@@ -189,7 +276,7 @@ const LABEL: Record<Key, string> = {
   netAmt: 'Net Amt',
 };
 /** SAL-022: the desktop's captions (TR_SALE.cs:8690-8950), which are also the COL_NAME of the company's setup. */
-const HEADING: Record<Key, string> = {
+const HEADING: Record<Exclude<Key, SaleSetupKey>, string> = {
   tagNo: 'TagNo',
   itCode: 'ItCode',
   designNo: 'Design',
@@ -211,7 +298,11 @@ const HEADING: Record<Key, string> = {
   taxPct: 'Tax%',
   netAmt: 'NetAmt',
 };
+const heading = (key: Key) => (isSetupKey(key) ? SALE_SETUP_COLUMNS[key].name : HEADING[key]);
 const NUMERIC = new Set<Key>([
+  ...(Object.keys(SALE_SETUP_COLUMNS) as SaleSetupKey[]).filter(
+    (key) => 'numeric' in SALE_SETUP_COLUMNS[key],
+  ),
   'pcs',
   'grossWt',
   'lessWt',
@@ -232,7 +323,6 @@ const NUMERIC = new Set<Key>([
 const MAX_LENGTH: Partial<Record<Key, number>> = { designNo: 20, itmSize: 20, huid: 10, pcs: 8 };
 const NO_COLUMNS: ReadonlySet<string> = new Set();
 const NO_CAPTIONS: Readonly<Record<string, string>> = {};
-const TOTAL_WEIGHTS = ['grossWt', 'lessWt', 'netWt'] as const;
 
 export function SaleItemsGrid<T extends SaleGridLine>({
   lines,
@@ -240,7 +330,6 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   setLine,
   onTotalsDraft,
   onCellLeave,
-  onRemove,
   onTagPick,
   onItemPick,
   onTaggedItemEnter,
@@ -253,21 +342,19 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   hidden = NO_COLUMNS,
   captions = NO_CAPTIONS,
   companyLabourType,
-  extendedHeader,
-  extendedBody,
-  columnCount,
+  edition,
+  setupRead,
   onAppendRow,
   onKeyDown,
   onKeyDownCapture,
 }: {
   lines: T[];
-  calc: (line: T) => { metal: number; labour: number; net: number; tot: number };
-  setLine: (row: number, key: InputKey, value: string) => void;
+  calc: (line: T) => { metal: number; labour: number; net: number; tot: number; fine: number };
+  setLine: (row: number, key: InputKey | SaleSetupKey, value: string) => void;
   /** U209: a key typed in Tot Amt / Tax% / Net Amt; the figure is taken when the cell is left. */
   onTotalsDraft: (row: number, cell: TotalsKey, value: string) => void;
   /** U209: a cell of `row` was left (CommPassTotal, TR_SALE.cs MSG_LeaveCell): the totals cell, or null for another. */
   onCellLeave: (row: number, cell: TotalsKey | null) => void;
-  onRemove: (row: number) => void;
   onTagPick: (row: number, picked: LookupRow) => void;
   /** U209: an item looked up in the Item cell (Enter or a pick); the page fills Print Name and moves to it. */
   onItemPick: (row: number, picked: LookupRow) => void;
@@ -287,19 +374,17 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   /** SAL-022: the company's own names of the columns (COL_NEW_NAME, :8963-8979), by the desktop caption in upper case. */
   captions?: Readonly<Record<string, string>>;
   companyLabourType: string;
-  extendedHeader: ReactNode;
-  extendedBody: (line: T, row: number) => ReactNode;
-  /** Base plus visible full-grid columns. */
-  columnCount: number;
+  /** The company's edition (CO_MAST SOFT_TYPE), and whether its column setup has been read. */
+  edition?: string | null;
+  setupRead: boolean;
   onAppendRow: () => void;
   /** Everything but Enter / Left / Right (Up, Down, Esc, Ctrl+D): the shared grid keyboard. */
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   /** The form's helps on a cell's key (N or F1 in Tag, F1 in Rate), before the cell's own. */
   onKeyDownCapture?: (event: KeyboardEvent<HTMLElement>) => void;
 }) {
-  const walk = saleGridWalk(columnCount);
-  const touchShown = !hidden.has('TOUCH');
-  const labourPctShown = !hidden.has('LBR%');
+  const columns = saleGridColumns(hidden, edition, setupRead);
+  const walk = saleGridWalk(columns);
   // SAL-030: Ctrl+I opens the locked cell the cursor is in, until it is left (TR_SALE.cs:11814-11822).
   const [unlocked, setUnlocked] = useState<string | null>(null);
   const locked = (l: T, row: number, key: 'itCode' | 'pcs') =>
@@ -324,7 +409,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
     const horizontal =
       // SAL-041: a cell just entered has its text selected and one press leaves it (TR_SALE.cs:12112-12160).
       (key === 'ArrowLeft' && atTextStart(target)) || (key === 'ArrowRight' && atTextEnd(target));
-    // Cells off the Enter path (Touch%, Lbr%) keep the shared grid keys.
+    // A cell off the Enter path (PrCost) keeps the shared grid keys.
     const offPath = at != null && !walk.includes(Number(at.dataset.gridColumn));
     if (!at || offPath || !plain || event.defaultPrevented || (key !== 'Enter' && !horizontal)) {
       onKeyDown(event);
@@ -376,7 +461,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
     className: NUMERIC.has(key) ? 'num' : undefined,
   });
   const input = (l: T, i: number, key: InputKey, extra: Record<string, unknown> = {}) => (
-    <td {...cell(i, key)}>
+    <td key={key} {...cell(i, key)}>
       <input
         aria-label={`${LABEL[key]} line ${i + 1}`}
         style={{ width: WIDTH[key] ?? 60, textAlign: NUMERIC.has(key) ? 'right' : undefined }}
@@ -387,26 +472,71 @@ export function SaleItemsGrid<T extends SaleGridLine>({
       />
     </td>
   );
-  const heading = (key: Key) => (
-    <th key={key} className={NUMERIC.has(key) ? 'num' : undefined}>
-      {captions[HEADING[key].toUpperCase()] || HEADING[key]}
-    </th>
-  );
-  const offPathColumns =
-    Number(touchShown) + Number(labourPctShown) + columnCount - SALE_GRID_BASE_COLUMNS;
+  /** A row that counts: the next row, whose Pcs is 1 before anything is entered, does not (U316). */
+  const entered = (l: T) =>
+    !!(l.itCode.trim() || l.tagNo.trim()) ||
+    [l.grossWt, l.netWt, l.mrp].some((v) => Number(v || 0));
   const sum = (pick: (line: T, figures: ReturnType<typeof calc>) => number) =>
-    lines.reduce((total, line) => total + (pick(line, calc(line)) || 0), 0);
+    lines.filter(entered).reduce((total, line) => total + (pick(line, calc(line)) || 0), 0);
+  /** SAL-024, SAL-025: MSG_TOT, the live sums under the grid (MSG_TOT_FILL, TR_SALE.cs:9007-9057). */
+  const total = (key: Key): string => {
+    const own = (places: number) =>
+      sum((l) => Number((l as Partial<Record<Key, string>>)[key] || 0)).toFixed(places);
+    switch (key) {
+      case 'designNo':
+        return 'Total :';
+      case 'pcs':
+        return own(0);
+      case 'grossWt':
+      case 'lessWt':
+      case 'netWt':
+      case 'bagWt':
+      case 'ghtWt':
+        return own(3);
+      case 'fineWt':
+        return sum((l, c) => Number(l.fineWt || 0) || c.fine).toFixed(3);
+      case 'metalAmount':
+        return sum((_, c) => c.metal).toFixed(2);
+      case 'lbrAmt':
+        return sum((_, c) => c.labour).toFixed(2);
+      case 'othAmt':
+      case 'ghatAmount':
+      case 'mrp':
+      case 'tagCost':
+        return own(2);
+      case 'totAmt':
+        return sum((_, c) => c.tot).toFixed(2);
+      case 'netAmt':
+        return sum((_, c) => c.net).toFixed(2);
+      default:
+        return '';
+    }
+  };
+  const setupCell = (l: T, i: number, key: SaleSetupKey, fine: number) => {
+    const column: { label: string; width: number; max?: number } = SALE_SETUP_COLUMNS[key];
+    return (
+      <td key={key} {...cell(i, key)}>
+        <input
+          aria-label={`${column.label} line ${i + 1}`}
+          style={{ width: column.width, textAlign: NUMERIC.has(key) ? 'right' : undefined }}
+          maxLength={column.max ?? 10}
+          value={l[key] ?? ''}
+          placeholder={key === 'fineWt' && fine ? fine.toFixed(3) : undefined}
+          onChange={(e) => setLine(i, key, e.target.value)}
+        />
+      </td>
+    );
+  };
   return (
     <table className="grid">
       <thead>
         <tr>
           <th className="num">Sr</th>
-          {SALE_GRID_ENTER_ORDER.map(heading)}
-          {touchShown && heading('touch')}
-          {labourPctShown && heading('lbrPct')}
-          {extendedHeader}
-          {SALE_GRID_TOTALS_ORDER.map(heading)}
-          <th></th>
+          {columns.map((key) => (
+            <th key={key} className={NUMERIC.has(key) ? 'num' : undefined}>
+              {captions[heading(key).toUpperCase()] || heading(key)}
+            </th>
+          ))}
         </tr>
       </thead>
       <tbody
@@ -431,90 +561,96 @@ export function SaleItemsGrid<T extends SaleGridLine>({
       >
         {lines.map((l, i) => {
           const c = calc(l);
-          return (
-            <tr key={i}>
-              <td className="num">{i + 1}</td>
-              <td {...cell(i, 'tagNo')}>
-                <LookupPicker
-                  entity="available-tags"
-                  searchPath={tagPath}
-                  ariaLabel={`Tag line ${i + 1}`}
-                  maxLength={15}
-                  value={l.tagNo}
-                  onChange={(v) => setLine(i, 'tagNo', v)}
-                  style={{ width: 110 }}
-                  onPick={(r) => onTagPick(i, r)}
-                  // U238, TR_SALE.cs:12369-12399: Enter looks the tag up in stock; one that is not opens the list of
-                  // tags in stock and the cursor stays in the cell.
-                  resolveTypedCode
-                  // SAL-059, :12311-12342: a number on several pieces in stock asks which one.
-                  asksWhichRow
-                />
-              </td>
-              <td
-                {...cell(i, 'itCode')}
-                data-locked={locked(l, i, 'itCode') ? 'itCode' : undefined}
-              >
-                <LookupPicker
-                  readOnly={locked(l, i, 'itCode')}
-                  entity="items"
-                  searchPath={itemPath}
-                  ariaLabel={`Item line ${i + 1}`}
-                  maxLength={5}
-                  value={l.itCode}
-                  onChange={(v) => setLine(i, 'itCode', v)}
-                  style={{ width: 80 }}
-                  // TR_SALE.cs:12890-12930: Enter looks the code up, a blank or unknown code opens the item help.
-                  required
-                  resolveTypedCode
-                  advanceOnPick={false}
-                  onPick={(r) => onItemPick(i, r)}
-                />
-              </td>
-              {input(l, i, 'designNo')}
-              {input(l, i, 'itmSize')}
-              {input(l, i, 'huid')}
-              {input(l, i, 'pcs', { readOnly: locked(l, i, 'pcs') })}
-              {input(l, i, 'grossWt')}
-              {input(l, i, 'lessWt')}
-              {input(l, i, 'netWt', {
-                readOnly: netWeightLocked,
-                'aria-readonly': netWeightLocked,
-                title: netWeightLocked
-                  ? 'Net weight is locked by company setting SL_NWT_LOCK'
-                  : undefined,
-              })}
-              {input(l, i, 'rate')}
-              {/* Column 23, ITM_AMT: worked out, or typed over and then the rate follows (SAL-012, SAL-202). */}
-              {input(l, i, 'metalAmount', {
-                value: l.metalAmount || (c.metal ? String(c.metal) : ''),
-                inputMode: 'decimal',
-              })}
-              <td {...cell(i, 'lbrType')}>
-                <select
-                  aria-label={`LType line ${i + 1}`}
-                  value={saleRowBasis(l, companyLabourType)}
-                  onChange={(e) => setLine(i, 'lbrType', e.target.value)}
-                >
-                  <option value="">-</option>
-                  {/* A stored code outside G / N / K / P (an approval's 'W') stays as it came (TR_SALE.cs:20249). */}
-                  {[...new Set(['G', 'N', 'K', 'P', saleRowBasis(l, companyLabourType)])]
-                    .filter(Boolean)
-                    .map((code) => (
-                      <option key={code} value={code}>
-                        {code}
-                      </option>
-                    ))}
-                </select>
-              </td>
-              {input(l, i, 'making')}
-              {input(l, i, 'lbrAmt', { placeholder: c.labour ? String(c.labour) : '' })}
-              {input(l, i, 'othAmt')}
-              {/* Touch% and Lbr% are off the desktop's Enter path (Win(2) C1-02); click or Tab reaches them. */}
-              {touchShown && input(l, i, 'touch')}
-              {labourPctShown && input(l, i, 'lbrPct', { onBlur: () => onLbrPctBlur(l) })}
-              {extendedBody(l, i)}
-              {SALE_GRID_TOTALS_ORDER.map((key) => {
+          const show = (key: Key) => {
+            if (isSetupKey(key)) return setupCell(l, i, key, c.fine);
+            switch (key) {
+              case 'tagNo':
+                return (
+                  <td key={key} {...cell(i, 'tagNo')}>
+                    <LookupPicker
+                      entity="available-tags"
+                      searchPath={tagPath}
+                      ariaLabel={`Tag line ${i + 1}`}
+                      maxLength={15}
+                      value={l.tagNo}
+                      onChange={(v) => setLine(i, 'tagNo', v)}
+                      style={{ width: 110 }}
+                      onPick={(r) => onTagPick(i, r)}
+                      // U238, TR_SALE.cs:12369-12399: Enter looks the tag up in stock; one that is not opens the list of
+                      // tags in stock and the cursor stays in the cell.
+                      resolveTypedCode
+                      // SAL-059, :12311-12342: a number on several pieces in stock asks which one.
+                      asksWhichRow
+                    />
+                  </td>
+                );
+              case 'itCode':
+                return (
+                  <td
+                    key={key}
+                    {...cell(i, 'itCode')}
+                    data-locked={locked(l, i, 'itCode') ? 'itCode' : undefined}
+                  >
+                    <LookupPicker
+                      readOnly={locked(l, i, 'itCode')}
+                      entity="items"
+                      searchPath={itemPath}
+                      ariaLabel={`Item line ${i + 1}`}
+                      maxLength={5}
+                      value={l.itCode}
+                      onChange={(v) => setLine(i, 'itCode', v)}
+                      style={{ width: 80 }}
+                      // TR_SALE.cs:12890-12930: Enter looks the code up, a blank or unknown code opens the item help.
+                      required
+                      resolveTypedCode
+                      advanceOnPick={false}
+                      onPick={(r) => onItemPick(i, r)}
+                    />
+                  </td>
+                );
+              case 'pcs':
+                return input(l, i, 'pcs', { readOnly: locked(l, i, 'pcs') });
+              case 'netWt':
+                return input(l, i, 'netWt', {
+                  readOnly: netWeightLocked,
+                  'aria-readonly': netWeightLocked,
+                  title: netWeightLocked
+                    ? 'Net weight is locked by company setting SL_NWT_LOCK'
+                    : undefined,
+                });
+              case 'metalAmount':
+                // Column 23, ITM_AMT: worked out, or typed over and then the rate follows (SAL-012, SAL-202).
+                return input(l, i, 'metalAmount', {
+                  value: l.metalAmount || (c.metal ? String(c.metal) : ''),
+                  inputMode: 'decimal',
+                });
+              case 'lbrType':
+                return (
+                  <td key={key} {...cell(i, 'lbrType')}>
+                    <select
+                      aria-label={`LType line ${i + 1}`}
+                      value={saleRowBasis(l, companyLabourType)}
+                      onChange={(e) => setLine(i, 'lbrType', e.target.value)}
+                    >
+                      <option value="">-</option>
+                      {/* A stored code outside G / N / K / P (an approval's 'W') stays as it came (TR_SALE.cs:20249). */}
+                      {[...new Set(['G', 'N', 'K', 'P', saleRowBasis(l, companyLabourType)])]
+                        .filter(Boolean)
+                        .map((code) => (
+                          <option key={code} value={code}>
+                            {code}
+                          </option>
+                        ))}
+                    </select>
+                  </td>
+                );
+              case 'lbrAmt':
+                return input(l, i, 'lbrAmt', { placeholder: c.labour ? String(c.labour) : '' });
+              case 'lbrPct':
+                return input(l, i, 'lbrPct', { onBlur: () => onLbrPctBlur(l) });
+              case 'totAmt':
+              case 'taxPct':
+              case 'netAmt': {
                 const shown =
                   key === 'taxPct' ? String(l.taxPct ?? '') : c[key === 'totAmt' ? 'tot' : 'net'];
                 return (
@@ -528,49 +664,27 @@ export function SaleItemsGrid<T extends SaleGridLine>({
                     />
                   </td>
                 );
-              })}
-              <td>
-                <button type="button" className="danger" onClick={() => onRemove(i)}>
-                  x
-                </button>
-              </td>
+              }
+              default:
+                return input(l, i, key);
+            }
+          };
+          return (
+            <tr key={i}>
+              <td className="num">{i + 1}</td>
+              {columns.map(show)}
             </tr>
           );
         })}
       </tbody>
       <tfoot>
-        {/* SAL-024, SAL-025: MSG_TOT, the live sums under the grid (MSG_TOT_FILL, TR_SALE.cs:9007-9057). */}
         <tr data-testid="sales-items-total">
           <td></td>
-          <td colSpan={5}>Total :</td>
-          <td className="num" data-total="pcs">
-            {sum((l) => Number(l.pcs || 0)).toFixed(0)}
-          </td>
-          {TOTAL_WEIGHTS.map((key) => (
-            <td key={key} className="num" data-total={key}>
-              {sum((l) => Number(l[key] || 0)).toFixed(3)}
+          {columns.map((key) => (
+            <td key={key} className={NUMERIC.has(key) ? 'num' : undefined} data-total={key}>
+              {total(key)}
             </td>
           ))}
-          <td></td>
-          <td className="num" data-total="metalAmount">
-            {sum((_, c) => c.metal).toFixed(2)}
-          </td>
-          <td colSpan={2}></td>
-          <td className="num" data-total="lbrAmt">
-            {sum((_, c) => c.labour).toFixed(2)}
-          </td>
-          <td className="num" data-total="othAmt">
-            {sum((l) => Number(l.othAmt || 0)).toFixed(2)}
-          </td>
-          {offPathColumns > 0 && <td colSpan={offPathColumns}></td>}
-          <td className="num" data-total="totAmt">
-            {sum((_, c) => c.tot).toFixed(2)}
-          </td>
-          <td></td>
-          <td className="num" data-total="netAmt">
-            {sum((_, c) => c.net).toFixed(2)}
-          </td>
-          <td></td>
         </tr>
       </tfoot>
     </table>
