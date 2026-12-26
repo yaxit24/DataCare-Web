@@ -651,6 +651,41 @@ export const approvalReturn = {
       },
     ),
     C(
+      'delete.issue-line-gone',
+      'T10',
+      'mutation',
+      'ART-042, TR_APR_ISU.cs:6101-6103, :6664-6670: a return whose issue line is gone is deleted like any other; the piece stays in stock once.',
+      async (ctx) => {
+        const issue = await issueFor(ctx, 'ARG');
+        const returned = await createReturn(ctx, issue);
+        for (const table of ['APR_DATA', 'APR_DETL', 'APR_IDTL', 'MAIN_STOCK'])
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+            ctx.tenantId,
+            ISSUE_BOOK,
+            issue.voucherNo,
+          );
+        await reopenApproval(returned.page, 'return', returned.voucherNo);
+        returned.page.once('dialog', (dialog) => void dialog.accept());
+        const [response] = await Promise.all([
+          returned.page.waitForResponse((r) =>
+            isApi(r, 'DELETE', `/tour/return/${returned.voucherNo}`),
+          ),
+          returned.page.getByTestId('approval-return-delete').click(),
+        ]);
+        assert.equal(response.status(), 200, await response.text());
+        assert.deepEqual(await approvalRows(ctx, RETURN_BOOK, returned.voucherNo), []);
+        const state = await tagState(ctx, issue.tag);
+        assert.equal(state.balance, 1);
+        return {
+          observation: 'return without its issue line deleted',
+          expected: 'the tag in stock once',
+          database: { state },
+          downstream: {},
+        };
+      },
+    ),
+    C(
       'rights.print-denied',
       'T11',
       'refusal',

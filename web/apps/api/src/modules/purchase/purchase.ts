@@ -1104,10 +1104,10 @@ async function writePurchaseTx(
           upiAmt: input.upiAmt,
           kasar: input.kasar,
           cashAc,
-          bankAc: input.bankAc,
+          bankAc: input.bankAc || input.cardAc,
           kasarAc,
-          // Amounts only: the posted settlement legs are purchasePosting.ts purchaseSettlementLegs (B252,
-          // Ac_Ledr.cs:444-458).
+          // Amounts only: the posted settlement legs, each with its own account, are purchasePosting.ts
+          // purchaseSettlementLegs (B252, Ac_Ledr.cs:444-458).
         },
       );
   Object.assign(header, {
