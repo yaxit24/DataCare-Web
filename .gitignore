@@ -62,3 +62,6 @@ tmp/
 
 # Generated tool caches; extraction logs and evidence logs are intentionally retained
 *.cache
+
+# The Lite source, made by each machine (orchestration/THREE-MACHINES.md)
+NextDm-lite-source.zip
