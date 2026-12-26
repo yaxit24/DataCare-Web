@@ -1667,6 +1667,7 @@ export async function editSalesOrderInSession(
     {
       form: 'Sales/Sales Order',
       action: 'update',
+      voucherNo: String(request.voucherNo),
       scope: prepared.scope,
     },
     (tx) => runSalesOrderEditTx(tx, input, prepared),
@@ -1918,6 +1919,7 @@ function cancelOrderInSession(
     {
       form: family === 'SALES ORDER' ? 'Sales/Sales Order' : 'Karigar/Tour Order',
       action: 'delete',
+      voucherNo: String(input.vchNo),
       scope,
     },
     (tx) => runSalesOrderCancelTx(tx, input, prepared),
