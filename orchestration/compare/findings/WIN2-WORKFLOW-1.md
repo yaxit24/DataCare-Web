@@ -196,7 +196,7 @@ needs a workaround on the web and a typed sold tag returns at rate 0 (W1-05).
   as N, so Purc_Stk writes no MAIN_STOCK row for the line. Seen: 043/00003 `PR_DETL.WITH_STOCK N`, MAIN_STOCK 0 rows.
   (On 041 I typed Y on the lot line so the chain could go on; the C2 spec's voucher 041/00005 shows the N default
   saving no stock.) Source: `TR_PURC.cs:6508-6517` (CommPassAdd_Pr: when the WthStk column is visible the new row gets
-  `"N"`, `"Y"` only for registration DM007NEDM), saved as typed `:13149-13155`; `Ac_Stock.cs:140` moves only `'Y'`.
+  `"N"`, `"Y"` only for registration one customer's registration), saved as typed `:13149-13155`; `Ac_Stock.cs:140` moves only `'Y'`.
 - Web (actual): the purchase grid has no WthStk cell (only under "Item row n, more fields", blank) and the URD modal
   has none; a blank cell is saved as **Y** and stocked: 043/00007 `PR_DETL.WITH_STOCK Y`, MAIN_STOCK OG `+` 2 g fine
   1.5; on 041/00022 the untagged line also went to Y. Code: `web/apps/api/src/modules/purchase/purchaseBookRules.ts:66-69`
@@ -204,7 +204,7 @@ needs a workaround on the web and a typed sold tag returns at rate 0 (W1-05).
 - Evidence: [`WF-1-3i-desk.png`](../evidence/workflow/WF-1-3i-desk.png), [`WF-1-4-web.png`](../evidence/workflow/WF-1-4-web.png), [`WF-3-4f-desk.png`](../evidence/workflow/WF-3-4f-desk.png), [`WF-3-3c-web.png`](../evidence/workflow/WF-3-3c-web.png); SQL `SELECT WITH_STOCK FROM
   PR_DETL WHERE CO_BOOK='043' AND VCH_NO='00003'` (N) vs web 043/00007 (Y); MAIN_STOCK 0 vs 1 row.
 - Edition check: Lite shows the WthStk column (its COL_MAST makes `mSG_PR[7] > 0`), so the `"N"` default branch runs;
-  DM007NEDM is another registration.
+  one customer's registration is another registration.
 - Needed: a new purchase line (041 and the linked 043 URD entry) starts with With Stock `N`, shown in the grid where
   the desktop shows it (after ItName); `N` writes no MAIN_STOCK row; the operator types Y to stock a loose lot. Why:
   otherwise every loose line and every old-gold exchange silently adds stock (Stock Report, Data Refresh G47 checks).

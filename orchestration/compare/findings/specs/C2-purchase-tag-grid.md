@@ -6,7 +6,7 @@ Changed in place:
 - Section 3 serial: the query depends on the company type. `MCo_Type` blank or `P` reads `BAR_DETL.TAG_SRNO` of company + location + PR_CODE + TAG_TYPE, top 2 descending (`TR_PURC.cs:11225-11228`; this is what the lab saw: ORG00004). Any other company type reads the highest numeric part (characters 4 on) of `SRNO_MAST.TAG_NO` of that location and product (`:11222-11224`). The web should read the same tables according to `CO_TYPE`, or document that Lite uses the BAR_DETL branch only.
 - Tag fine: `BAR_DETL` / `MAIN_STOCK` `ITM_FINE` and `KR_FINE` are the tag grid's own Fine column (`:13375-13393`); the tag grid has no Touch cell, so a tag created in the grid has fine = net weight.
 - The `csharp_nextdm` copy has the same logic about 410 lines earlier (`NewTagNo` at `:10813`).
-Checked and unchanged: 5-digit padding (4 with `MsVbImport = Y`), location digit only when the location is not 00, bump past rows already in the grid (`:11282-11293`), `SRNO_MAST` row per tag, `WITH_STOCK = N` on the item line, Lite exclusion of the `KJ005NEKJ`, `MsTagRpt`, `MsRendomTag`, `MsLastYearTagSires` variants.
+Checked and unchanged: 5-digit padding (4 with `MsVbImport = Y`), location digit only when the location is not 00, bump past rows already in the grid (`:11282-11293`), `SRNO_MAST` row per tag, `WITH_STOCK = N` on the item line, Lite exclusion of the one customer's registration, `MsTagRpt`, `MsRendomTag`, `MsLastYearTagSires` variants.
 Web status on `origin/main` 1b7f9b08: no tag grid; `purchase.ts:775-779` draws `nextTagNoTx` (3-letter prefix, global per location) only for `VCH_SRNO`; Tag Opening already has the per-product rule (`modules/stock/tagOpeningNumbers.ts`), reuse it.
 
 
@@ -36,7 +36,7 @@ Esc again goes to the totals panel (`TEXT_ENTRY_2`): Disc, Tax name (`GST 3%`), 
 `TagNo = PR_CODE + TAG_TYPE + [Val(MLc_code) only when the location is not "00"] + serial`.
 - `PR_CODE` and `TAG_TYPE` come from the item master (`ITEM_MAST.PR_CODE`, `TAG_TYPE`): item `ORG` has `OR` + `G`, so the prefix is `ORG`; item `999` has `FN` + `G`, prefix `FNG`.
 - Serial: highest `BAR_DETL.TAG_SRNO` for the same `PR_CODE` + `TAG_TYPE` (this location) plus 1, formatted `00000` (5 digits; `0000` when `DC_Main.MsVbImport = 'Y'`). Rows already typed in the same grid bump the serial so two rows never get the same number (`:11280-11295`).
-- Variants outside Lite: repeat-tag mode `MsTagRpt = Y` (`RepitTagNo`, `:10937`), random tags `MsRendomTag = Y` (`RendomTagGen`), last-year series `MsLastYearTagSires = Y`, and the year-series of registration `KJ005NEKJ` with software type P. None of them was active in the Lite company.
+- Variants outside Lite: repeat-tag mode `MsTagRpt = Y` (`RepitTagNo`, `:10937`), random tags `MsRendomTag = Y` (`RendomTagGen`), last-year series `MsLastYearTagSires = Y`, and the year-series of registration one customer's registration with software type P. None of them was active in the Lite company.
 - Worked example (location 00, `BAR_DETL` already had ORG serials 0-3): first tag `ORG00004`, second `ORG00005`. Location 01 would give `ORG100004`.
 
 ## 4. Calculations of the example (party `C2 MEHTA`, bill `C2T1`, date 01/12/2023, 3 % GST, same state)
@@ -57,4 +57,4 @@ Totals: Net 86738; Tax `GST 3%` = round(86738 x 3 %, 2) = 2602.14; Total 89340 (
 Typing TagNo `ORG00004` in the return grid and Enter fills ItCode, ItName, Counter 001, Pcs 1, GrWt 10, NetWt 10, Touch 0.00, Fine 10, LType G, LRate 100 (LAmt 1000). With Rate 6000: ItAmt 60000 (Fine 10 x 6000), Total 61000, no tax on this book. `PR_DETL` carries `TAG_NO, TBL_CODE, WITH_STOCK=Y, VCH_SRNO` of the purchase; `MAIN_STOCK` `TR_TYPE=O, ITM_SIGN=-`; the tag's `BAR_DETL` row stays. No original purchase voucher is needed.
 
 ## 7. Edition branches
-Lite runs everything above. Pro-only or registration-only: year-series tag numbers (`KJ005NEKJ` + software type P), random tags, repeat tags, `UAE`/`VK195NEPH` ledger variants. Hallmark purchase has its own form (`TR_PURC_HM`).
+Lite runs everything above. Pro-only or registration-only: year-series tag numbers (one customer's registration + software type P), random tags, repeat tags, `UAE`/one customer's registration ledger variants. Hallmark purchase has its own form (`TR_PURC_HM`).
