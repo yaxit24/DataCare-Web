@@ -413,6 +413,9 @@ export const restoreJourneyCases = [
         );
         const artifact = await download(page);
         assert.equal(asked, 3, 'before the backup, after it without an answer, and again');
+        // While a route is set the browser hands every request to the test first, and a request sent as the page closes is
+        // then lost now and again (7 of 150 tries; 0 of 300 without a route). An operator's browser has none.
+        await page.unroute('**/api/backup/last');
         assert.deepEqual(await copiesInBrowser(page), [artifact.bytes.length]);
         const after = await backupRuns(ctx);
         assert.equal(after.length, before.length + 1);

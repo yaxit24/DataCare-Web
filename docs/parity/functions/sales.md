@@ -245,7 +245,7 @@ SAL-001 to SAL-399 are the item, stone, UPI, credit note, order and old gold gri
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
 | SAL-192 | GrWt change: NetWt = GrWt - LsWt | `TR_SALE.cs:10311-10330` | `apps/web/components/SaleItemsGrid.tsx:562-570`, `apps/web/app/(app)/txn/sales/page.tsx:300-314` | SAME | `apps/web/test/features/modules/salesInvoiceWpT3.mjs` | - |
-| SAL-193 | GrWt change: KrNwt = GrWt - stone weight for the karigar | `TR_SALE.cs:10334` | `apps/api/src/modules/sales/sales.ts:1198-1201` | NOT-PROVEN | - | The web works it out at Save. After a stone edit the cell keeps the value of that moment, so a later GrWt change is not followed. |
+| SAL-193 | GrWt change: KrNwt = GrWt - stone weight for the karigar | `TR_SALE.cs:10334` | `apps/api/src/modules/sales/sales.ts:1198-1201` | SAME | apps/web/test/features/modules/salesInvoiceFx4.mjs (fx4.stone-kr-wt); apps/web/test/saleStones.test.ts | - |
 | SAL-194 | LsWt change: NetWt = GrWt - LsWt | `TR_SALE.cs:10376-10394` | `apps/web/components/SaleItemsGrid.tsx:562-570` | SAME | `apps/web/test/features/modules/salesInvoiceWpT3.mjs` | - |
 | SAL-195 | NetWt typed: LsWt = GrWt - NetWt | `TR_SALE.cs:10541-10568` | `apps/web/lib/saleLineEdit.ts:51` | SAME | `apps/web/test/features/modules/salesInvoiceFx12.mjs fx12.item-amount-lswt-totals`, `apps/web/test/saleLineEdit.test.ts` | - |
 | SAL-196 | Fine = NetWt on Lite, where touch and wastage are hidden | `TR_SALE.cs:10576-10587` | `apps/api/src/modules/sales/saleLiteMrp.ts:40-104` | SAME | `apps/api/test/saleLiteMrp.routes.db.test.ts` | - |

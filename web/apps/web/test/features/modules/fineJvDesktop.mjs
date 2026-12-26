@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { USERS } from '../fixtures/catalogue.mjs';
+import { readHelp } from './codeHelpShared.mjs';
 import {
   BOOK,
   C,
@@ -387,6 +388,36 @@ export const desktopCases = [
     },
   ),
   C(
+    'save.fine-without-account',
+    'T07',
+    'refusal',
+    'TR_CONTRA.cs:1505-1517, :2692-2697: a fine typed on a row without an account counts in the totals, so the save is refused with the desktop text; the web never drops the row (FJV-051)',
+    async (ctx) => {
+      const { page } = await small(ctx);
+      const count = async () =>
+        (
+          await ctx.rows(
+            `SELECT count(*)::int n FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "ENTRY_TYPE"='J'`,
+          )
+        )[0].n;
+      const before = await count();
+      await openFineJv(page);
+      await fillGrid(page, twoRows({ fine: '3' }));
+      await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+      await label(page, 'Fine row 3').fill('1');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      const text = 'You Cant Save This Voucher Becouse Cr Value and Dr Value is not same....';
+      await page.getByText(text, { exact: true }).waitFor();
+      assert.equal(await label(page, 'Fine row 3').inputValue(), '1.000');
+      assert.equal(await count(), before);
+      return {
+        observation: 'refused with the desktop text; the typed row stays on the screen',
+        expected: { message: text },
+        database: { rows: before },
+      };
+    },
+  ),
+  C(
     'entry.locked-number-one-row-and-balance-label',
     'T01',
     'read-only',
@@ -469,6 +500,22 @@ export const desktopCases = [
         expected: captions,
         output: Buffer.from(printed),
       };
+    },
+  ),
+  C(
+    'grid.account-help-columns',
+    'T05',
+    'read-only',
+    'TR_CONTRA.cs:1930-1951: the account help of the grid has seven columns (FJV-029)',
+    async (ctx) => {
+      const { page } = await small(ctx);
+      await openFineJv(page);
+      await label(page, 'AcCode row 1').focus();
+      await page.keyboard.press('Enter');
+      const { heads } = await readHelp(page);
+      const expected = ['AcName', 'AcCode', 'Group', 'Area', 'Address', 'City', 'Mobile'];
+      assert.deepEqual(heads, expected);
+      return { observation: 'seven columns in the desktop order', expected };
     },
   ),
 ];

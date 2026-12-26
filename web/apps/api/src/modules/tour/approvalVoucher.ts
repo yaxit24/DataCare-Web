@@ -254,6 +254,11 @@ async function rowsTx(tx: any, scope: CompleteApprovalScope, voucherNo: string, 
             (SELECT a."AC_NAME" FROM "AC_MAST" a
               WHERE a.tenant_id=h.tenant_id AND a."CO_CODE"=h."CO_CODE" AND a."AC_CODE"=h."AC_CODE"
               ORDER BY CASE WHEN a."LC_CODE"=h."LC_CODE" THEN 0 ELSE 1 END,a.row_id LIMIT 1) "PARTY_NAME",
+            (SELECT a."AC_MOBILE" FROM "AC_MAST" a
+              WHERE a.tenant_id=h.tenant_id AND a."CO_CODE"=h."CO_CODE" AND a."AC_CODE"=h."AC_CODE"
+              ORDER BY CASE WHEN a."LC_CODE"=h."LC_CODE" THEN 0 ELSE 1 END,a.row_id LIMIT 1) "PARTY_MOBILE",
+            (SELECT c."CO_NAME" FROM "CO_MAST" c
+              WHERE c.tenant_id=h.tenant_id AND c."CO_CODE"=h."CO_CODE" LIMIT 1) "COMPANY_NAME",
             (SELECT e."EMP_NAME" FROM "EMP_MAST" e
               WHERE e.tenant_id=h.tenant_id AND e."CO_CODE"=h."CO_CODE" AND e."EMP_CODE"=h."EMP_CODE"
               ORDER BY e.row_id LIMIT 1) "EMP_NAME"
@@ -322,6 +327,9 @@ function viewOf(
     vchTime: text(header.VCH_CLOCK),
     partyAc: text(header.AC_CODE),
     partyName: text(header.PARTY_NAME),
+    // For the WhatsApp link beside Print (chkWapp, TR_APR_ISU.cs:6771-6781).
+    partyMobile: text(header.PARTY_MOBILE),
+    coName: text(header.COMPANY_NAME),
     empCode: text(header.EMP_CODE),
     empName: text(header.EMP_NAME),
     vchDesc: text(header.VCH_DESC),

@@ -60,10 +60,10 @@ items: every row is stock, metal and value.
 | IOP-035 | Delete: right, "Please Select Item For Delete.", "Are You Sure To Delete All Item Opening From This Record now?", "Delete Success." | TR_ITM_OPBL.cs:1499-1515 | `apps/web/app/(app)/txn/item-opening/page.tsx:371-394` | SAME | apps/web/test/features/modules/itemOpening.mjs (delete.type); apps/api/test/itemOpening.db.test.ts (refuses with the desktop messages) | - |
 | IOP-036 | Delete removes stock, other details and the opening of the type | TR_ITM_OPBL.cs:1509-1513 | `apps/api/src/modules/stock/itemOpening.ts:677-694` | SAME | apps/api/test/itemOpening.db.test.ts (reaches stock on hand, and a delete takes it back out) | - |
 | IOP-037 | Delete covers both data types | TR_ITM_OPBL.cs:1513 | `apps/api/src/modules/stock/itemOpening.ts:378-388` | WEB-CHANGE | - | The desktop deletes A's and B's opening of the type together; the web only the session's type, so one set of books cannot remove the other's stock (desktop-adaptations.md, WP-FX11). |
-| IOP-038 | Lock date | TR_ITM_OPBL.cs:1380-1455 | `apps/api/src/modules/stock/itemOpening.ts:544-576` | NOT-PROVEN | - | Neither side tests the lock date here. |
+| IOP-038 | Lock date | TR_ITM_OPBL.cs:1380-1455 | `apps/api/src/modules/stock/itemOpening.ts:544-576` | SAME | `apps/api/test/itemOpening.db.test.ts` (IOP-038) | TR_ITM_OPBL has no lock date check in its save or delete; the web has none either. |
 | IOP-039 | Cancel clears the form | TR_ITM_OPBL.cs:1524-1526 | `apps/web/app/(app)/txn/item-opening/page.tsx:278-287` | SAME | apps/web/test/features/modules/itemOpening.mjs (keyboard.desktop-keys) | - |
 | IOP-040 | Print only checks the right ("You Have No Print Rights.....") and prints nothing | TR_ITM_OPBL.cs:1371-1377 | `apps/web/app/(app)/txn/item-opening/page.tsx:396-399` | SAME | apps/web/test/features/modules/itemOpening.mjs (rights.view-only) | - |
-| IOP-041 | Exit closes the form | TR_ITM_OPBL.cs:1519-1521 | `apps/web/app/(app)/txn/item-opening/page.tsx:554` | NOT-PROVEN | - | No test presses it. |
+| IOP-041 | Exit closes the form | TR_ITM_OPBL.cs:1519-1521 | `apps/web/app/(app)/txn/item-opening/page.tsx:554` | SAME | `apps/web/test/features/modules/smallScreenRows.mjs` (rows.exit-closes) | - |
 
 ## Unreachable in Lite
 

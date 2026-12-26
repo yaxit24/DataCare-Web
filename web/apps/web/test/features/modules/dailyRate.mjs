@@ -1,3 +1,4 @@
+import { exitCase } from './smallScreenRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { isoOfBox } from './dateBox.mjs';
@@ -404,6 +405,7 @@ export const dailyRate = {
     'web/apps/web/app/select/page.tsx',
     'web/apps/web/app/(app)/dashboard/page.tsx',
     'web/apps/web/test/features/modules/dailyRate.mjs',
+    'web/apps/web/test/features/modules/smallScreenRows.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {
@@ -411,6 +413,11 @@ export const dailyRate = {
       'catalogue defaults; the module adds three rate groups R18, R22 and RSV, locations 00 and 02, employee E01 and the Daily Rate copy entitlement',
   },
   cases: [
+    exitCase(C, {
+      source: 'MS_RATE.cs:2111-2114 (DRT-038)',
+      path: '/txn/daily-rate',
+      heading: 'Rate Master',
+    }),
     C(
       'entry.rate-master-grid',
       'T01',

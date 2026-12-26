@@ -1,3 +1,4 @@
+import { issueRowCases } from './tagFormRows.mjs';
 import assert from 'node:assert/strict';
 import { approvalIssueC5Cases } from './tagScreensC5.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -82,6 +83,7 @@ export const approvalIssue = {
     'web/apps/api/src/modules/tour/approvalTagRate.ts',
     'web/apps/api/src/routes/approval.ts',
     'web/apps/web/test/features/modules/approvalIssue.mjs',
+    'web/apps/web/test/features/modules/tagFormRows.mjs',
     'web/apps/web/test/features/modules/approvalFormKeys.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
@@ -89,6 +91,7 @@ export const approvalIssue = {
   cases: [
     ...approvalIssueC5Cases({ C, openApproval, fillIssue, saveApproval, seedApprovalTag }),
     ...issueFormCases(C),
+    ...issueRowCases(C),
     blankEnterHelpCase(C, {
       source: 'TR_APR_ISU.cs:7355, :7467',
       boxes: [

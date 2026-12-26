@@ -11,6 +11,7 @@ import type { VoucherListScope } from './list.js';
  * - wholesale       TR_WH_SALE.cs:13874-13900: RefNo, VchDesc, User, FineCr, FineDr, CrAmt, DrAmt; name from AC_MAST
  * - order           TR_SALE_ORD.cs:10054-10066: VchDesc, User, OrdAmt, AdjAmt, only orders whose advance is still open
  * - order-all       TR_SALE_ORD.cs:11673-11686: the same for every order (BtnAll)
+ * - tag-opening     TR_TAG_OPBL.cs:11445-11456: StkItCode, Remark (VCH_DESC), User; no party
  *
  * Read-only and scoped to the session's company, location and year (RLS keeps the tenant).
  */
@@ -73,6 +74,11 @@ const LAYOUTS: Record<string, Layout> = {
     name: text('a."AC_NAME"'),
     columns: ORDER_COLUMNS,
     where: `${orderSum(`CASE WHEN b."ORD_SIGN"='+' THEN b."ORD_AMT" ELSE -b."ORD_AMT" END`)} > 0`,
+  },
+  'tag-opening': {
+    table: 'BAR_DATA',
+    name: `''`,
+    columns: { stkItCode: text('a."STK_IT_CODE"') },
   },
   'order-all': { table: 'SL_ORD_DATA', name: text('a."AC_NAME"'), columns: ORDER_COLUMNS },
 };

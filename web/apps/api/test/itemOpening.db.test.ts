@@ -438,6 +438,23 @@ describe.skipIf(!RUN)('Item Opening = desktop TR_ITM_OPBL (N209, G222)', () => {
     expect((await stock()).map((r) => [r.it, r.fine])).toEqual([['RING', 4.5]]);
   });
 
+  it('IOP-038: a lock date does not stop an opening; TR_ITM_OPBL has no MsLockDt check, in its save or its delete', async () => {
+    await exec(
+      `UPDATE "CO_SET" SET "LOCK_DATE"='2025-03-31' WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+      TENANT,
+      CO,
+    );
+    await saveItemOpening(runtime, {
+      scope,
+      type: 'G',
+      expectedVersion: await ver('G'),
+      rows: GOLD_GRID,
+    });
+    expect((await opbl()).length).toBeGreaterThan(0);
+    await deleteItemOpening(runtime, scope, 'G', await ver('G'));
+    expect(await opbl()).toEqual([]);
+  });
+
   it('drops a row cleared to zero and leaves other types and Tag Opening rows alone', async () => {
     await saveItemOpening(runtime, {
       scope,

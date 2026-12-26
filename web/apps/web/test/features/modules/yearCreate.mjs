@@ -1,3 +1,4 @@
+import { yearCreateRowCases } from './smallScreenRows.mjs';
 import assert from 'node:assert/strict';
 import { TENANT } from '../harness.mjs';
 import { changedTables, tenantFingerprint } from '../faults.mjs';
@@ -290,6 +291,7 @@ export const yearCreate = {
     'web/apps/api/src/routes/yearCreate.ts',
     'web/packages/core/src/fiscalYear.ts',
     'web/apps/web/test/features/modules/yearCreate.mjs',
+    'web/apps/web/test/features/modules/smallScreenRows.mjs',
     'web/apps/web/test/features/modules/yearCreateShared.mjs',
     'web/apps/web/test/features/modules/yearCreateDefaults.mjs',
     'web/apps/web/test/features/modules/yearCreateBar.mjs',
@@ -379,6 +381,7 @@ export const yearCreate = {
         ctx.rows(`SELECT "CO_YEAR" FROM "YEAR_MAST" WHERE tenant_id=$1 ORDER BY "CO_YEAR"`),
     },
     ...yearCreateDefaultCases,
+    ...yearCreateRowCases(base),
     base(
       'field.explicit-dates-route',
       'T02',

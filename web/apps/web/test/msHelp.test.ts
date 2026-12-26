@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  helpCell,
   helpColumnStep,
   helpHeader,
   helpSearchMode,
@@ -214,5 +215,20 @@ describe('helpColumnStep: Left and Right clear the text and show every row again
           mode,
         ),
       ).toEqual({ rows: groups, current: 1, col: 2, text: '' });
+  });
+});
+
+describe('the cells of the help grid (MS_HELP.cs:1289-1335, :727-743, :1005)', () => {
+  const cell = (name: string, value: unknown) => helpCell({ x: value }, { key: 'x', name });
+  it('shows weights with three decimals and amounts with two, on the right', () => {
+    expect(cell('GrWtW', 10.5)).toEqual({ text: '10.500', align: 'right' });
+    expect(cell('MrpR', 0)).toEqual({ text: '0.00', align: 'right' });
+    expect(cell('NetWtW', '7.25')).toEqual({ text: '7.250', align: 'right' });
+  });
+  it('leaves texts and blanks as they are', () => {
+    expect(cell('ItNameL', 'RING')).toEqual({ text: 'RING', align: 'left' });
+    expect(cell('UnitM', 'G')).toEqual({ text: 'G', align: 'center' });
+    expect(cell('OrdNoR', '00012')).toEqual({ text: '00012', align: 'right' });
+    expect(cell('NetWtW', null)).toEqual({ text: '', align: 'right' });
   });
 });

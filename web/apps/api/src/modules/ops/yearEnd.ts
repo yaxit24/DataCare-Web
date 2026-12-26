@@ -1,4 +1,4 @@
-import { notStockCorrection } from '../shared/carriedStock.js';
+import { yearStockRowsSql } from '../shared/carriedStock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { insertRowTx } from '../posting/posting.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
@@ -40,7 +40,7 @@ import {
  *
  * Closing-stock fine is reported (and shown in the preview) as the net MAIN_STOCK fine for the year
  * — Σ ITM_FINE with in '+' minus out '-' (desktop Trading_Stock parity) — falling back to the
- * on-hand tag inventory (BAR_DETL minus sold) when the company has no MAIN_STOCK movements.
+ * on-hand tag inventory (BAR_DETL minus sold) when the year has no stock row, own or carried.
  *
  * The carry-forward is idempotent: a re-run first DELETEs any existing toYear ACOP '000' rows, then
  * re-writes them, so closing a year twice yields the same opening (no doubling). All writes happen
@@ -183,14 +183,20 @@ async function computeClosingsTx(
 
 /**
  * Net closing-stock fine for fromYear: Σ MAIN_STOCK ITM_FINE with in '+' minus out '-' (desktop
- * Trading_Stock parity). Falls back to the on-hand tag inventory (BAR_DETL minus sold tags) when the
- * company has no MAIN_STOCK movements for the year.
+ * Trading_Stock parity), its carried opening included: the desktop's year holds that as rows (Ac_Stock.cs:11-29), the
+ * web's carry posts none (shared/carriedStock.ts, B321). Falls back to the on-hand tag inventory (BAR_DETL minus sold tags) when the
+ * year has no stock row, own or carried.
  */
 async function closingStockFineTx(tx: any, scope: VoucherScope, fromYear: string): Promise<number> {
+  const yearRows = yearStockRowsSql(
+    { tenant: '$1', company: '$2', location: null, year: '$3' },
+    { tags: true },
+  );
   const ms: any[] = await tx.$queryRawUnsafe(
     `SELECT coalesce(sum(CASE WHEN "ITM_SIGN"::text='-' THEN -${NN('"ITM_FINE"')} ELSE ${NN('"ITM_FINE"')} END),0) AS fine,
             count(*)::int AS n
-       FROM "MAIN_STOCK" WHERE "CO_CODE"=$1 AND "CO_YEAR"=$2 AND ${notStockCorrection()}`,
+       FROM ${yearRows} s`,
+    scope.tenantId,
     scope.coCode,
     fromYear,
   );
