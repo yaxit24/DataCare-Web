@@ -188,9 +188,23 @@ export const contraEntry = {
           const red = await page.locator('.msg.err').allTextContents();
           assert.deepEqual(red, [], `after the save by ${key}`);
         }
+        // Save once more, on the form the save emptied: 0 equals 0 (:2692) and nothing is written (:2740), without a word.
+        const count = async () =>
+          (await ctx.rows(`SELECT count(*)::int n FROM "CONTRA_DATA" WHERE tenant_id=$1`))[0].n;
+        const before = await count();
+        const [again] = await Promise.all([
+          page.waitForResponse(
+            (r) => new URL(r.url()).pathname === '/api/contra' && r.request().method() === 'POST',
+          ),
+          page.getByRole('button', { name: 'Save', exact: true }).click(),
+        ]);
+        assert.equal(again.status(), 201, await again.text());
+        await page.getByText(/Contra posted/).waitFor({ state: 'detached' });
+        assert.deepEqual(await page.locator('.msg').allTextContents(), []);
+        assert.equal(await count(), before);
         const rows = await contraRows(ctx, saved[0]);
         return {
-          observation: `vouchers ${saved.join(', ')} saved after the refusal; no red line left`,
+          observation: `vouchers ${saved.join(', ')} saved after the refusal; no red line left, nor after a Save on the empty form`,
           expected: { red: [] },
           database: { rows },
           downstream: { legs: await legs(ctx, saved[0]) },
