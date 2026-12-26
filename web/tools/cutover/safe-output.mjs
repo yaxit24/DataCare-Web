@@ -35,8 +35,17 @@ const MESSAGES = {
     'internal check: a query result that should be a count is not one; nothing was printed',
   'report-not-totals-only':
     'internal check: the report holds something that is not a total or a known name; nothing was printed',
+  'extract-usage':
+    'usage: node tools/cutover/extract.mjs extract --db=<year database> --main=<main database> --co=<company code> --local-dir=<new folder outside any repository> [--leave-out-other-editions]',
+  'company-code-invalid': 'give --co=<company code>, one or two letters or digits',
+  'company-not-in-database': 'the main database has no such company',
+  'collation-not-expected': 'the database has another collation than the one this tool can read',
+  'not-a-year-database': 'the --db database is not a desktop year database',
+  'not-a-main-database': 'the --main database is not a desktop main database',
+  'rows-changed-while-reading':
+    'a table changed while it was read; restore a copy nobody works in and start again',
   unexpected:
-    'the inventory stopped on an unexpected error; its text is withheld because it could quote data',
+    'the tool stopped on an unexpected error; its text is withheld because it could quote data',
 };
 
 export class InventoryError extends Error {
@@ -48,6 +57,7 @@ export class InventoryError extends Error {
     super(`${known}: ${MESSAGES[known]}${table}${number}`);
     this.name = 'InventoryError';
     this.code = known;
+    if (number) this.sqlError = details.sqlError;
     this.stack = `${this.name}: ${this.message}`;
   }
 }
