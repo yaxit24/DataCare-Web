@@ -21,7 +21,8 @@ import {
   persistedVoucherHeaderTx,
   voucherTimestamp,
 } from '../vouchers/lifecycle.js';
-import { issueTagTx, restoreTagTx, TagNotAvailableError } from '../stock/stock.js';
+import { tagWithoutId } from './saleTagScan.js';
+import { issueTagTx, restoreTagTx } from '../stock/stock.js';
 import {
   assertVoucherBalanced,
   assertPeriodOpen,
@@ -1052,15 +1053,7 @@ async function writeSaleTx(
         TAG_NO: line.tagNo,
         VCH_SRNO: line.vchSrno,
         IT_CODE: line.itCode,
-      }).catch((error: unknown) => {
-        // SAL-528, TR_SALE.cs:14827-14834: a tag on the grid without its serial is refused with the desktop's words.
-        if (error instanceof TagNotAvailableError && line.vchSrno == null)
-          throw new TagNotAvailableError(
-            line.tagNo!,
-            ` ${line.tagNo}  This TagNo Has No Tag Id Please Re Enter This Tag and Try...`,
-          );
-        throw error;
-      }),
+      }).catch(tagWithoutId(line.tagNo, line.vchSrno)),
     );
   }
 

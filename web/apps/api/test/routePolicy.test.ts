@@ -266,8 +266,9 @@ describe('route policy registry', () => {
     // F1 in OrdNo of a Purchase tag row (TR_PURC.cs:10016-10060; PUR-111): GET /purchases/order-issues: 967 + 1 = 968.
     // F1 in LotNo, ItmLot, Touch, West % and LRate of a Purchase row (TR_PURC.cs:6472-6518; PUR-075, 076, 078):
     // GET /purchases/next-lot-no and POST /purchases/touch: 968 + 2 = 970.
-    expect(routes).toHaveLength(970);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(970);
+    // A new print name on Wh Sales and Rate Cut (TR_WH_SALE.cs:17308-17332): POST .../print-files on both: 970 + 2 = 972.
+    expect(routes).toHaveLength(972);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(972);
 
     const policies = routes.map((route) => ({
       ...route,

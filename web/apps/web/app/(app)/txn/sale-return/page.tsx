@@ -5,7 +5,7 @@ import { usePrintGate } from '../../../../lib/formRights';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { companyFlag, companySetting, useCompanySettings } from '../../../../lib/companySettings';
 import { BookSelect } from '../../../../components/BookSelect';
-import { LookupPicker } from '../../../../components/LookupPicker';
+import { LookupPicker, type LookupRow } from '../../../../components/LookupPicker';
 import { HelpDialog } from '../../../../components/HelpDialog';
 import { VoucherList } from '../../../../components/VoucherList';
 import { SaleReturnTenders, type ReturnTender } from '../../../../components/SaleReturnTenders';

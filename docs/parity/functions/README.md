@@ -149,8 +149,8 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tag Stock](tag-stock.md) | 42 | 3 | 3 | 0 | 0 | 1 | 49 |
 | [Tax](tax.md) | 20 | 2 | 0 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 7 | 2 | 0 | 0 | 0 | 27 |
-| [Wh Sales](wh-sales.md) | 308 | 22 | 21 | 9 | 0 | 57 | 417 |
+| [Wh Sales](wh-sales.md) | 333 | 23 | 4 | 0 | 0 | 57 | 417 |
 | [Year Create](year-create.md) | 14 | 9 | 1 | 0 | 0 | 3 | 27 |
-| **Total** | 3419 | 390 | 127 | 21 | 8 | 359 | 4324 |
+| **Total** | 3444 | 391 | 110 | 12 | 8 | 359 | 4324 |
 
 <!-- totals:end -->

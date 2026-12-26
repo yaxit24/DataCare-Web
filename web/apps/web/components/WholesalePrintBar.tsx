@@ -24,8 +24,11 @@ export function WholesalePrintBar({
   vchNo,
   canPrint,
   busy = false,
+  pictures = null,
   onMessage,
 }: {
+  /** The Itm Img box of a company with WH_BILL_IMG = Y; Exit of the Print Menu clears it (:13633-13636). */
+  pictures?: { on: boolean; clear: () => void } | null;
   /** Wh Sales or, on a RATE CUT book, Rate Cut (the same TR_WH_SALE print, WP-W1). */
   endpoint?: '/wholesale-sales' | '/rate-cut';
   coBook: string;
@@ -57,7 +60,7 @@ export function WholesalePrintBar({
   }, [scope, coBook, endpoint]);
   const open = (copies: string) =>
     openDocument(
-      `/api${endpoint}/${encodeURIComponent(vchNo)}/print?${scope}&file=${encodeURIComponent(file)}&copies=${copies}&format=html`,
+      `/api${endpoint}/${encodeURIComponent(vchNo)}/print?${scope}&file=${encodeURIComponent(file)}&copies=${copies}&format=html${pictures?.on ? '&pictures=1' : ''}`,
     );
   return (
     <>
@@ -104,7 +107,10 @@ export function WholesalePrintBar({
         <PrintMenu
           duplicate={duplicate}
           onPrint={(copies) => open(copies)}
-          onExit={() => setMenu(false)}
+          onExit={(printed) => {
+            setMenu(false);
+            if (!printed) pictures?.clear();
+          }}
         />
       )}
     </>
@@ -123,7 +129,8 @@ export function PrintMenu({
   onPrint: (copies: string) => void;
   /** &View when the form shows the report without a copy caption (TR_CONTRA.cs:3089-3096); default: the Original. */
   onView?: () => void;
-  onExit: () => void;
+  /** `printed` after Print and View. */
+  onExit: (printed?: boolean) => void;
 }) {
   const [copies, setCopies] = useState({ O: true, D: duplicate, T: false });
   const printButton = useRef<HTMLButtonElement>(null);
@@ -167,7 +174,7 @@ export function PrintMenu({
           accessKey="p"
           onClick={() => {
             if (ticked) onPrint(ticked);
-            onExit();
+            onExit(true);
           }}
         >
           Print
@@ -178,12 +185,12 @@ export function PrintMenu({
           onClick={() => {
             if (onView) onView();
             else onPrint('O');
-            onExit();
+            onExit(true);
           }}
         >
           View
         </button>
-        <button type="button" className="ghost" accessKey="x" onClick={onExit}>
+        <button type="button" className="ghost" accessKey="x" onClick={() => onExit()}>
           Exit
         </button>
       </div>

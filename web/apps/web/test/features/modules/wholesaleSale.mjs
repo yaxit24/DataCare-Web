@@ -8,6 +8,7 @@ import { pick, value } from '../fixtures/pickers.mjs';
 import { partyCases } from './wholesaleSaleParty.mjs';
 import { headerCases } from './wholesaleSaleHeader.mjs';
 import { cellCases } from './wholesaleSaleCells.mjs';
+import { c8Cases, openAddress } from './wholesaleSaleC8.mjs';
 import { zoomCases } from './wholesaleSaleZoom.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
@@ -365,7 +366,6 @@ const ROW_A = {
   pcs: '2',
   pcsWt: '1.5',
   conPct: '0.1',
-  krConPct: '0.05',
   rate: '101',
   discPct: '5',
   lbrRate: '237.5',
@@ -382,7 +382,6 @@ const DETAIL_LABELS = {
   rate: 'Rate',
   discPct: 'Disc%',
   lbrRate: 'LbrRate',
-  krConPct: 'KrCon%',
   netAmt: 'NetAmt',
 };
 async function openDetail(page, line = 1) {
@@ -419,6 +418,12 @@ async function typeDetails(page, rows, line = 1) {
     await detailCaretMoved(page, i + 2);
   }
 }
+/** The import question's Yes (:16558, WHS-043). */
+const importAll = (page) =>
+  page
+    .getByRole('alertdialog', { name: 'All Approval Tag In This Voucher Import?' })
+    .getByRole('button', { name: 'Yes', exact: true })
+    .click();
 /** A loose issue line (no tag) and its rows, then the Received cash; returns the save response. */
 async function looseSale(
   page,
@@ -477,7 +482,7 @@ const LOOSE_ROWS = [
     sr: 1,
     isr: 1,
     et: 'W',
-    tag: 'N',
+    tag: '', // the grid's own text (:13187, WHS-318)
     it: ITEMS.gold.code,
     pcs: 2,
     pcswt: 1.5,
@@ -492,14 +497,14 @@ const LOOSE_ROWS = [
     lr: 237.5,
     la: 475,
     net: 763,
-    krcon: 0.05,
+    krcon: 0, // KrCon% is hidden on this form (:7236-7238, WHS-157)
     krconwt: 0,
   },
   {
     sr: 1,
     isr: 2,
     et: 'W',
-    tag: 'N',
+    tag: '',
     it: '',
     pcs: 2,
     pcswt: 0,
@@ -820,18 +825,18 @@ const linkCases = [
         )[0];
       const { page } = await open(ctx);
       await page.getByLabel('Date', { exact: true }).fill(DAY);
-      let question = '';
-      page.removeAllListeners('dialog');
-      page.on('dialog', (dialog) => {
-        question = dialog.message();
-        void dialog.accept();
-      });
       await page.getByRole('button', { name: 'A', exact: true }).click();
       await helpPick(page, 'Approval Help', aprNo);
+      const question = 'All Approval Tag In This Voucher Import?';
+      const box = page.getByRole('alertdialog', { name: question });
+      await box.waitFor();
+      // WHS-043: the question starts on No (MsgBoxStyle 260, :16558), so a quick Enter imports nothing.
+      await page.keyboard.press('Enter');
+      await box.waitFor({ state: 'detached' });
+      await value(page, 'TagNo Issue line 1', '');
+      await page.locator('#wholesale-sale-apr-no').press('Enter');
+      await box.getByRole('button', { name: 'Yes', exact: true }).click();
       await value(page, 'TagNo Issue line 1', t.tag);
-      page.removeAllListeners('dialog');
-      page.on('dialog', (dialog) => void dialog.accept());
-      assert.equal(question, 'All Approval Tag In This Voucher Import?');
       await value(page, 'Party', PARTIES.local.code);
       const response = await settleOneTag(page);
       assert.equal(response.status(), 201, await response.text());
@@ -961,6 +966,7 @@ const linkCases = [
       page.on('dialog', (dialog) => void dialog.accept());
       await page.getByRole('button', { name: 'A', exact: true }).click();
       await helpPick(page, 'Approval Help', aprNo);
+      await importAll(page);
       await value(page, 'TagNo Issue line 1', t.tag);
       await page.getByLabel('1gm Rate', { exact: true }).fill('6500');
       await page.getByLabel('Ac Fine Cr', { exact: true }).fill('9.389');
@@ -1043,6 +1049,7 @@ const linkCases = [
         page.on('dialog', (dialog) => void dialog.accept());
         await page.getByRole('button', { name: 'A', exact: true }).click();
         await helpPick(page, 'Approval Help', aprNo);
+        await importAll(page);
         await value(page, 'TagNo Issue line 1', t.tag);
         await page.getByLabel('1gm Rate', { exact: true }).fill('6500');
         await page.getByLabel('Ac Fine Cr', { exact: true }).fill('9.16');
@@ -2066,8 +2073,10 @@ export const wholesaleSale = {
           before: async () => {
             await page.getByLabel('Bill No', { exact: true }).fill('WB-77');
             await page.getByLabel('Vch Desc', { exact: true }).fill('E2E WHOLESALE');
+            await openAddress(page);
             await page.getByLabel('City', { exact: true }).fill('SURAT');
             await page.getByLabel('Mobile', { exact: true }).fill('9824000001');
+            await page.getByLabel('Mobile', { exact: true }).press('Enter');
           },
         });
         assert.equal(response.status(), 201, await response.text());
@@ -2086,6 +2095,7 @@ export const wholesaleSale = {
         await load(page, vchNo);
         await value(page, 'Bill No', 'WB-77');
         await value(page, 'Vch Desc', 'E2E WHOLESALE');
+        await openAddress(page);
         await value(page, 'City', 'SURAT');
         await value(page, 'Mobile', '9824000001');
         return {
@@ -3073,7 +3083,6 @@ export const wholesaleSale = {
         const captions = await panel.getByRole('columnheader').allTextContents();
         for (const caption of [
           'ItCode',
-          'DmCode',
           'Pcs',
           'PcsWt',
           'Weight',
@@ -3081,14 +3090,16 @@ export const wholesaleSale = {
           'Rate',
           'Disc%',
           'LbrRate',
-          'KrCon%',
           'NetAmt',
         ])
           assert(captions.includes(caption), `caption ${caption}`);
+        // WHS-152, 157: no width on a form with TagNo (:7155-7171, :7236-7238).
+        for (const hidden of ['DmCode', 'DmColor', 'DmSize', 'KrCon%'])
+          assert(!captions.includes(hidden), `${hidden} is hidden`);
         await page.keyboard.press('Escape');
         return {
           observation: `captions ${captions.join(',')}`,
-          expected: { hidden: true, captions: 11 },
+          expected: { hidden: true, captions: 9 },
         };
       },
     ),
@@ -3182,13 +3193,13 @@ export const wholesaleSale = {
             sent.discPct,
             sent.lbrRate,
           ],
-          [2, 1.5, 0.1, 0.05, '', 101, 5, 237.5],
+          [2, 1.5, 0.1, 0, '', 101, 5, 237.5],
         );
         const vchNo = await voucherOf(created);
         const [first] = await slidtl(ctx, vchNo);
         assert.deepEqual(
           [first.pcs, first.pcswt, first.con, first.krcon, first.rate, first.disc, first.lr],
-          [2, 1.5, 0.1, 0.05, 101, 5, 237.5],
+          [2, 1.5, 0.1, 0, 101, 5, 237.5],
         );
         return {
           observation: 'row A typed values in the request and the stored row',
@@ -3948,7 +3959,7 @@ export const wholesaleSale = {
         let popups = 0;
         viewer.context().on('page', () => popups++);
         const box = viewer.getByLabel('Voucher No', { exact: true });
-        await box.fill(String(Number(no)));
+        await fillVoucherNo(viewer, String(Number(no)));
         await box.press('Enter');
         await text(viewer, 'wholesale-quotation-status', `Loaded voucher ${no}`);
         await viewer.getByRole('button', { name: 'Print', exact: true }).click();
@@ -4007,6 +4018,7 @@ export const wholesaleSale = {
     ...partyCases({ C, open, seedTag, sell, voucherOf, load, header }),
     ...headerCases({ C, open, seedTag, sell, voucherOf }),
     ...cellCases({ C, open, seedTag, sell, save, voucherOf, load, legs, day: DAY }),
+    ...c8Cases({ C, open, seedTag, sell, save, voucherOf, load, setFlag, day: DAY }),
     ...zoomCases({ C, open, seedTag, sell, voucherOf, BOOK }),
   ],
 };

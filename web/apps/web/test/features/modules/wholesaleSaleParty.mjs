@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { answerAddress } from './wholesaleSaleC8.mjs';
 import { isoOfBox } from './dateBox.mjs';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { PARTIES } from '../fixtures/catalogue.mjs';
@@ -112,6 +113,7 @@ export const partyCases = ({ C, open: openScreen, seedTag, sell, voucherOf, load
         const name = page.getByLabel('Party name', { exact: true });
         await name.fill('Counter customer');
         await name.press('Enter');
+        await answerAddress(page, 'No');
         const atTag = await focusedControl(page, 'TagNo Issue line 1');
         return {
           observation: `Party Enter focused ${atName}; Party Name Enter focused ${atTag}`,
@@ -136,7 +138,7 @@ export const partyCases = ({ C, open: openScreen, seedTag, sell, voucherOf, load
       'keyboard.party-name-enter-goes-to-issue-line-1',
       'T17',
       'read-only',
-      'TR_WH_SALE.cs:15802-15833 tAcName_KeyDown: Enter in Party Name goes to the grid, MSG.Row = 1, TagNo (after "Creat New Addres ?" is answered No); the web has no address panel to open, so it goes straight on (U221)',
+      'TR_WH_SALE.cs:15802-15833 tAcName_KeyDown: Enter in Party Name goes to the grid, MSG.Row = 1, TagNo after "Creat New Addres ?" is answered No (U221)',
       async (ctx) => {
         const { page } = await open(ctx);
         await pick(page, 'Party', PARTIES.local.code);
@@ -150,6 +152,7 @@ export const partyCases = ({ C, open: openScreen, seedTag, sell, voucherOf, load
           'only the walk-in name is typed (:15740-15752)',
         );
         await name.press('Enter');
+        await answerAddress(page, 'No');
         const focused = await focusedControl(page, 'TagNo Issue line 1');
         return { observation: `focused ${focused}`, expected: { focus: 'TagNo Issue line 1' } };
       },

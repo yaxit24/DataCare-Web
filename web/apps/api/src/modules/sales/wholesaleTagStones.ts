@@ -9,7 +9,7 @@
  * MAIN_SRNO 1, ENTRY_TYPE 'S', DM_SIGN '-', INOUT_TYPE 'S', MAIN_IT_CODE and TBL_CODE from the issued line.
  *
  * A loose line has no tag instance and so no stones; its hand-typed item-detail rows (WP-30, `wholesaleDetailRows.ts`)
- * are written the same way, TAG_NO 'N' and VCH_SRNO 0 from the line, and projected into DM_DATA by the same rule
+ * are written the same way, TAG_NO '' (:13187) and VCH_SRNO 0, and projected into DM_DATA by the same rule
  * (the tag cell of the DM_DATA select is 'N' where SL_IDTL holds an empty tag, Ac_Stock.cs:857). Rows copied with a
  * line from the Approval or quotation import or the reopen (B144) are written as they came, under the line's tag, and so
  * are the rows of a tag opened and changed in the item-detail grid (:7109-7277, :7744-7959).
@@ -57,13 +57,13 @@ export async function buildWholesaleStoneRows(
     }
     return posting.get(itCode)!;
   };
-  for (const line of issued) {
+  for (const [index, line] of issued.entries()) {
     const tag = String(line.TAG_NO ?? '').trim();
     const instance = n(line.VCH_SRNO);
     const tagged = !!tag && tag.toUpperCase() !== 'N';
     // SL_IDTL.SR_NO is the line's OLD_SRNO, grid col 62 (:13199-13205); DM_DATA takes it from SL_IDTL (Ac_Stock.cs:859).
     const serial = line.OLD_SRNO ?? line.SR_NO;
-    const own = loose.get(n(line.SR_NO));
+    const own = loose.get(index + 1);
     // A tagged line with rows of its own (copied from the approval, the quotation or the stored voucher, B144) writes
     // those, as the desktop writes whatever DtIdtl holds; only a freshly picked tag reads its BAR_IDTL.
     if (!tagged || own) {
@@ -85,7 +85,7 @@ export async function buildWholesaleStoneRows(
           ENTRY_TYPE: 'W',
           BOOK_NAME: line.BOOK_NAME,
           SR_NO: serial,
-          TAG_NO: tagged ? tag : 'N',
+          TAG_NO: tagged ? tag : '', // the grid's own cell, empty on a loose line (:13187)
           VCH_SRNO: tagged ? instance : 0,
           ISR_NO: isr,
           IT_CODE: itCode,

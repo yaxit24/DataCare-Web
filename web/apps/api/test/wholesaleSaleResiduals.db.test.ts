@@ -213,7 +213,7 @@ const looseLine = (details: unknown[] = [rowA, rowB]) => ({
     expect(d[0]).toMatchObject({
       ENTRY_TYPE: 'W',
       AC_CODE: 'WHCUST',
-      TAG_NO: 'N',
+      TAG_NO: '', // the empty tag cell of a loose line (TR_WH_SALE.cs:13187)
       IT_CODE: 'DST',
       MAIN_USER: 'wholesaler',
       HD_VCH_NO: expect.any(String),

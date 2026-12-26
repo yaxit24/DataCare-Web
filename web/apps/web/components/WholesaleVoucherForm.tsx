@@ -23,7 +23,6 @@ import {
   previewVoucher,
   carryWestPct,
   seededWestPct,
-  adjustAllWestage,
   voucherFromSaved,
   voucherPayload,
   weight,
@@ -44,6 +43,7 @@ import {
   lineWithItem,
   pickedTagLine,
   spareLine,
+  withOthWtLess,
   withTypedFine,
   withTypedItemAmount,
 } from '../lib/wholesalePicks';
@@ -58,6 +58,7 @@ import {
   WH_SALE_ONLY,
   columnName,
   columnTitle,
+  issueColumnSet,
   repeatedFields,
   shownColumns,
   type Column,
@@ -67,23 +68,33 @@ import {
 import { companyFlag, companySetting } from '../lib/companySettings';
 import { CommitCell } from './CommitCell';
 import { WholesaleSettlement } from './WholesaleSettlement';
+import { WholesaleWestField } from './WholesaleWestField';
+import {
+  TourAddressBoxes,
+  WholesaleBookLabel,
+  WholesaleLotCell,
+  WholesaleOthWtLess,
+  WholesaleVoucherNo,
+  lastRowEntered,
+  useWholesaleAddress,
+} from './WholesaleHeaderBoxes';
+import { VoucherDayTime } from './VoucherDayTime';
+import { useFormEscape } from './useFormEscape';
 import { WholesalePartyBalance } from './WholesalePartyBalance';
 import { WholesaleRowInfo } from './WholesaleRowInfo';
 import { RowPicture } from './RowPicture';
 import { EmployeeName } from './EmployeeName';
-import { weekdayOf } from '../lib/contraKeys';
 import { BookSelect } from './BookSelect';
 import { flushSync } from 'react-dom';
 import { focusNext } from './focus';
 import { WholesaleDetailPanel } from './WholesaleDetailPanel';
-import { WholesalePrintBar } from './WholesalePrintBar';
+import { WholesalePrintArea } from './WholesalePrintArea';
 import { useBusinessScope } from './BusinessScope';
 import { ActionBar } from './ActionBar';
 import { useRouter } from 'next/navigation';
 import { GridModeToggle } from './ExtendedGrid';
 import { useGridKeyboard } from './GridKeyboard';
 import { LookupPicker, type LookupRow } from './LookupPicker';
-import { openDocument } from '../lib/openDocument';
 import { VoucherHelp } from './VoucherHelp';
 import { ContraStepButtons } from './ContraStepButtons';
 import { VoucherList } from './VoucherList';
@@ -145,6 +156,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   );
   /** Item-detail rows and fine kasar are Wh Sales (and its quotation document); Rate Cut and Tour Sales keep their form. */
   const residual = workflow === 'wholesale-sale' || workflow === 'wholesale-quotation';
+  /** The forms that are TR_WH_SALE; Tour Sales is TR_TOUR_SALE. */
+  const whForm = workflow !== 'tour-sale';
   const router = useRouter();
   const { lcCode, coYear } = useBusinessScope();
   const companyValues = useCompanySettings();
@@ -153,6 +166,13 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     // B148: TR_WH_SALE prices a row with an Mrp at it (NextDm :9823-9845); Tour Sales is its own form.
     return workflow === 'tour-sale' ? base : { ...base, line: { ...base.line, mrpPricing: true } };
   }, [companyValues, workflow]);
+  const setting = (column: string) => whForm && companyFlag(companyValues, column);
+  const lotStock = setting('ITM_WITH_LOT_STK');
+  const [itemImage, setItemImage] = useState(false); // chkItmImage, WH_BILL_IMG (:11830; WHS-051)
+  const [othWtLess, setOthWtLess] = useState(false); // chkOthItmWtRemove, OTH_ITM_WT_REMOVE (:11834; WHS-049)
+  const [newPrint, setNewPrint] = useState(false); // tNewPrint (:17308; WHS-055)
+  const [hiddenNo, setHiddenNo] = useState('');
+  const hasPrintFiles = workflow === 'wholesale-sale' || workflow === 'rate-cut';
   /** `MsItmRateRof` (MS_OPNCOMP.cs): CO_SET.ITM_RATE_ROF, 0 when it is out of range. */
   const ratePlaces = itemRatePlaces(
     companySetting(companyValues, 'ITM_RATE_ROF'),
@@ -317,6 +337,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
         : ('othWt' as const);
   const isShown = (side: Side, name: string) =>
     !setupRef.current[side].find((row) => row.name === name)?.hidden;
+  const address = useWholesaleAddress(h, setHeader, party.focusIssueLine);
   /** A spare issue row takes the header West % (CommPassAdd, TR_WH_SALE.cs:8372-8374) and either grid's repeated columns. */
   const newRow = (side: Side, v: VoucherState): VoucherLine =>
     spareLine(
@@ -359,9 +380,17 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     setDetailLine(null);
     setVoucher((v) => {
       const key = linesKey(side);
+      // The row stays as an empty numbered one (:10240-10256; WHS-140), so the rows below keep their numbers.
+      if (whForm)
+        return { ...v, [key]: v[key].map((line, i) => (i === index ? blankLine() : line)) };
       const lines = v[key].filter((_, i) => i !== index);
       return { ...v, [key]: lines.length ? lines : [blankLine()] };
     });
+    // :10256, receive :6402.
+    if (whForm && row && isActiveLine(row))
+      setStatus(
+        side === 'issue' ? 'Please Save This Voucher Then Effect....' : 'Record is Deleted....',
+      );
     return true;
   };
   // B248, B148: a hidden cell is blank on the walked desktop row (:8423-8449), with the desktop's effect on the amounts.
@@ -396,6 +425,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       acCode: latest.current.header.acCode.trim(),
       tagNo,
       vchSrno: picked.vchSrno,
+      ...(othWtLess ? { othWtLess: '1' } : {}),
     });
     try {
       const answer = await get<TagPick>(`${cfg.endpoint}/entry-helps?${query}`);
@@ -403,11 +433,13 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       updateLine('issue', index, (line) =>
         line.tagNo.trim() !== tagNo || line.details.length
           ? line
-          : {
-              ...line,
-              details: answer.details.map(detailFromSaved),
-              ...(answer.clearsOthAmt ? { othAmt: '' } : {}),
-            },
+          : othWtLess
+            ? withOthWtLess(line, answer.details.map(detailFromSaved))
+            : {
+                ...line,
+                details: answer.details.map(detailFromSaved),
+                ...(answer.clearsOthAmt ? { othAmt: '' } : {}),
+              },
       );
     } catch {
       // The save reads the tag's stones itself.
@@ -476,6 +508,9 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     const fresh = { ...blank, header: { ...blank.header, itType: companyItemType.current } };
     setVoucher((v) => carryWestPct(fresh, v.header.westPct));
     party.setOldCode('');
+    address.reset();
+    setOthWtLess(false); // :12009
+    setHiddenNo('');
     setDetailLine(null);
     closePrint(); // U281: Cancel closes the saved voucher's print over the form
     // CLEAR_DATA writes the book's next number into Voucher No (TR_WH_SALE.cs:12151-12176); B244.
@@ -495,6 +530,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     setVoucher((v) => carryWestPct(stored, v.header.westPct));
     setVoucherNo(view.voucherNo);
     setLoadedVoucherNo(view.voucherNo);
+    setHiddenNo(String(view.hiddenVoucherNo ?? ''));
+    address.reset();
     setDetailLine(null);
     closePrint(); // U281: opening a voucher closes the saved voucher's print over the form
     return view;
@@ -556,7 +593,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     }
     try {
       const { blob } = await getDownload(
-        `${cfg.endpoint}/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`,
+        `${cfg.endpoint}/${encodeURIComponent(vchNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html${itemImage && hasPrintFiles ? '&pictures=1' : ''}`,
       );
       const doc = await blob.text();
       if (seq === printSeq.current) setPrintDoc(doc);
@@ -564,6 +601,19 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       if (seq === printSeq.current) setPrintDoc('');
     }
   }
+
+  /** FormVchNo (:13421-13425; WHS-400): the form a report opened closes after the save, without printing. */
+  const fromReport = useRef(false);
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    fromReport.current = whForm && !!query.get('vchNo') && !!query.get('coBook');
+  }, [whForm]);
+
+  /** The desktop's own words where the server only says "forbidden" (:12822-12826, :13508-13520; WHS-253, WHS-386). */
+  const refusalOf = (caught: unknown, fallback: string) =>
+    whForm && caught instanceof ApiError && caught.body?.error === 'forbidden'
+      ? 'You Have No Rights.....'
+      : message(caught, fallback);
 
   async function save() {
     setBusy(true);
@@ -590,14 +640,22 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       // B244: the desktop clears the form at once after a save (CLEAR_DATA, TR_WH_SALE.cs:13467-13482) and the
       // box shows the book's next number; the saved voucher opens again with Load on its number.
       const saved = String(result.vchNo);
+      const shown = next.nextNo;
+      const added = !loadedVoucherNo;
       reset();
       next.clear(Number(saved));
       setStatus(`${verb} voucher ${saved.padStart(5, '0')}`);
+      // Another user took the number this voucher showed (:12887; WHS-393).
+      if (whForm && added && shown && Number(shown) !== Number(saved))
+        window.alert(
+          `Current Voucher No has been changd New Voucher No is  '${saved.padStart(5, '0')}'`,
+        );
+      if (fromReport.current) return router.back();
       // B147: then BtnPrint_Click on the saved voucher (CurPrnVch, TR_WH_SALE.cs:13427, :13438-13439 of the NextDm Lite
       // build), as Purchase Return does after its save (B122). Tour Sales has no print (TR_TOUR_SALE).
       if (workflow !== 'tour-sale') void printSaved(saved);
     } catch (caught) {
-      const refusal = message(caught, `${cfg.title} save failed`);
+      const refusal = refusalOf(caught, `${cfg.title} save failed`);
       setError(refusal);
       // tAcCode.Focus() after the party refusal (TR_WH_SALE.cs:12854-12858).
       if (refusal === 'Please Insert Party and try') document.getElementById(id('party'))?.focus();
@@ -621,9 +679,9 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
       );
       const deleted = loadedVoucherNo;
       reset();
-      setStatus(`Deleted voucher ${deleted}`);
+      setStatus(whForm ? 'Delete Success.' : `Deleted voucher ${deleted}`); // :13548
     } catch (caught) {
-      setError(message(caught, `${cfg.title} delete failed`));
+      setError(refusalOf(caught, `${cfg.title} delete failed`));
     } finally {
       setBusy(false);
     }
@@ -633,17 +691,37 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
   const canSave = !!coBook && !busy;
 
   // ---- grids -----------------------------------------------------------------------------------
+  // Esc steps on: the issue grid to the first receive row, that grid to Ac Amt Dr, the totals to the Employee
+  // (:13552-13605; WHS-143). Anywhere else it closes the form while its figures are those it opened with (:8345, :13603).
+  const focusLabel = (label: string) => {
+    setError('');
+    document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)?.focus();
+  };
+  const formEscape = useFormEscape({
+    figures: [...preview.issued.lines, ...preview.received.lines].flatMap((line) =>
+      line ? [line.netWt, line.otherAmount, line.labourAmount, line.netAmount] : [],
+    ),
+    voucher: loadedVoucherNo,
+    close: () => router.back(),
+  });
+  /** Enter on the last cell of the last issue row (:11305-11323; WHS-137), before the grid opens the next row. */
+  const touchAutoSave = (event: KeyboardEvent<HTMLElement>) => {
+    const line = setting('TOUCH_AUTO_SAVE') ? lastRowEntered(event, voucher.issued) : null;
+    if (!line) return;
+    const basis = line.lbrTypeFromCompany ? settings.line.companyLabourType : line.lbrType;
+    links.saveTouchRow(line, basis);
+  };
   const issueKeys = useGridKeyboard({
     rowCount: voucher.issued.length,
     onAppendRow: () => appendLine('issue'),
     onRemoveRow: (row) => removeLine('issue', row),
-    onEscape: () => setError(''),
+    onEscape: () => focusLabel('ItCode Receive line 1'),
   });
   const receiveKeys = useGridKeyboard({
     rowCount: voucher.received.length,
     onAppendRow: () => appendLine('receive'),
     onRemoveRow: (row) => removeLine('receive', row),
-    onEscape: () => setError(''),
+    onEscape: () => document.getElementById(id('settleDrAmt'))?.focus(),
   });
 
   /**
@@ -742,7 +820,8 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           >
             <LookupPicker
               entity="available-tags"
-              searchPath={`/lookup/available-tags?itType=${h.itType}`}
+              // DESIGN_HELP = Y lists by design, design first (:10500-10538; WHS-061).
+              searchPath={`/lookup/available-tags?itType=${h.itType}${setting('DESIGN_HELP') ? '&first=design' : ''}`}
               value={line.tagNo}
               onChange={(value) => setLine('issue', index, 'tagNo', value)}
               advanceOnPick={false}
@@ -810,6 +889,27 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
                 style={{ width: column.width }}
               />
             </td>
+          );
+        if (column.field === 'itemLot' && side === 'issue' && lotStock)
+          return (
+            <WholesaleLotCell
+              key={position}
+              ariaLabel={`ItmLot ${where}`}
+              endpoint={cfg.endpoint}
+              itType={h.itType}
+              value={line.itemLot}
+              tagged={filled(line.tagNo)}
+              onType={(value) => setLine('issue', index, 'itemLot', value)}
+              onLot={(lot) =>
+                updateLine('issue', index, (current) => ({
+                  ...editLine(current, 'grossWt', lot.grossWt, { side, bagInto: null }),
+                  itemLot: lot.itemLot,
+                  netWt: lot.grossWt,
+                  ...(lot.itCode ? { itCode: lot.itCode } : {}),
+                }))
+              }
+              onError={setError}
+            />
           );
         return typed(column.field, column.label, column.width, column.text);
       case 'computed':
@@ -936,7 +1036,11 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
 
   function grid(side: Side, lines: VoucherLine[], view: GridPreview, full: boolean) {
     const offered =
-      side === 'issue' ? [ISSUE_BASE, ISSUE_EXTENDED] : [RECEIVE_BASE, RECEIVE_EXTENDED];
+      side === 'receive'
+        ? [RECEIVE_BASE, RECEIVE_EXTENDED]
+        : whForm
+          ? issueColumnSet(lotStock)
+          : [ISSUE_BASE, ISSUE_EXTENDED];
     // B248, B129: the columns the company hides are not in the grid (:8237-8240; receive :6266-6274).
     const columns = shownColumns(
       [...offered[0]!, ...(full ? offered[1]! : []), { kind: 'remove' }],
@@ -969,7 +1073,10 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             ref={side === 'issue' ? party.issueTable : undefined}
             className="grid"
             aria-label={side === 'issue' ? 'Issue lines' : 'Receive lines'}
-            onKeyDown={side === 'issue' ? issueKeys : receiveKeys}
+            onKeyDown={(event) => {
+              if (side === 'issue') touchAutoSave(event);
+              (side === 'issue' ? issueKeys : receiveKeys)(event);
+            }}
           >
             <thead>
               <tr>{columns.map(header(side))}</tr>
@@ -1011,27 +1118,35 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
     ) : null;
 
   return (
-    <div className="desk-form">
+    <div
+      className="desk-form"
+      ref={formEscape.ref}
+      onKeyDown={whForm ? formEscape.onKeyDown : undefined}
+      onDoubleClick={(event) => {
+        if ((event.target as HTMLElement).closest('input, select, button, label, table, span'))
+          return;
+        if (hasPrintFiles) setNewPrint(true);
+      }}
+    >
+      {address.question}
       <h1>{cfg.title}</h1>
       <div className="panel">
         <div className="row">
           <div className="field">
             <label>
-              Book
+              {whForm ? <WholesaleBookLabel hiddenNo={hiddenNo} /> : 'Book'}
               <BookSelect value={coBook} onChange={setCoBook} mainBooks={[cfg.mainBook]} />
             </label>
           </div>
           <div className="field">
             <label htmlFor={id('voucher-no')}>Voucher No</label>
             <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-              <input
+              <WholesaleVoucherNo
                 id={id('voucher-no')}
-                ref={voucherNoRef}
-                data-initial-focus
+                inputRef={voucherNoRef}
                 value={voucherNo}
-                onChange={(event) => setVoucherNo(event.target.value)}
-                onKeyDown={numberKeys.onKeyDown}
-                style={{ width: 90 }}
+                onType={setVoucherNo}
+                keys={numberKeys}
               />
               <button
                 type="button"
@@ -1057,9 +1172,14 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               onAdvance={() => itemTypeRef.current?.focus()}
             />
             {workflow === 'tour-sale' ? null : (
-              <span className="muted" data-testid={id('weekday')} style={{ fontSize: 11 }}>
-                {weekdayOf(h.vchDate)}
-              </span>
+              // The time the blank form opened, or the saved one (:11984; WHS-012).
+              <VoucherDayTime
+                key={freshKey}
+                date={h.vchDate}
+                savedTime={voucher.vchTime}
+                voucher={loadedVoucherNo}
+                testId={cfg.testId}
+              />
             )}
           </div>
           <div className="field">
@@ -1081,47 +1201,14 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             </select>
           </div>
           <div className="field">
-            <label htmlFor={id('header-west')}>West %</label>
-            <input
+            <WholesaleWestField
               id={id('header-west')}
-              ref={westRef}
-              inputMode="decimal"
-              maxLength={6}
+              inputRef={westRef}
               value={h.westPct}
-              onChange={(event) => setHeader('westPct', event.target.value)}
-              onKeyDown={(event) => {
-                // F1 on an opened voucher: "Update All Item Westage Adjust" (TR_WH_SALE.cs:17275-17334).
-                if (event.key === 'F1') {
-                  event.preventDefault();
-                  if (!loadedVoucherNo) return;
-                  const box = event.currentTarget.value;
-                  if (
-                    !window.confirm(
-                      'Are You Sure To Update All Item Westage Adjust As Per West % ?',
-                    )
-                  )
-                    return;
-                  const { lines, refused } = adjustAllWestage(latest.current.issued, box);
-                  for (let i = 0; i < refused; i++)
-                    window.alert('You Cant Adjust Negative West % Please Change West %...');
-                  setVoucher((v) => ({ ...v, issued: lines }));
-                  return;
-                }
-                // nWestPrc_KeyDown (TR_WH_SALE.cs:17335-17355): Enter formats the box "0.00", copies it into
-                // the issue grid's last row and moves to Ref No — in add mode only; an opened voucher just moves.
-                if (event.key !== 'Enter') return;
-                event.preventDefault();
-                const formatted = money(Number(event.currentTarget.value) || 0);
-                setHeader('westPct', formatted);
-                if (!loadedVoucherNo)
-                  setVoucher((v) => {
-                    const lines = v.issued.slice();
-                    lines[lines.length - 1] = { ...lines[lines.length - 1]!, westPct: formatted };
-                    return { ...v, issued: lines };
-                  });
-                billRef.current?.focus();
-              }}
-              style={{ width: 64, textAlign: 'right' }}
+              editing={!!loadedVoucherNo}
+              latest={latest}
+              setVoucher={setVoucher}
+              onDone={() => billRef.current?.focus()}
             />
           </div>
           <div className="field">
@@ -1170,37 +1257,31 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
               value={h.acName}
               readOnly={party.nameLocked(h.acCode)}
               onChange={(event) => setHeader('acName', event.target.value)}
-              onKeyDown={party.onNameKeyDown}
+              onKeyDown={(event) => party.onNameKeyDown(event, whForm ? address.ask : undefined)}
             />
           </div>
-          <div className="field">
-            <label htmlFor={id('mobile')}>Mobile</label>
-            <input
-              id={id('mobile')}
-              value={h.mobile}
-              onChange={(event) => setHeader('mobile', event.target.value)}
+          {whForm ? null : (
+            <TourAddressBoxes id={id} header={h} set={setHeader} fields={['mobile', 'city']} />
+          )}
+          {setting('OTH_ITM_WT_REMOVE') ? (
+            <WholesaleOthWtLess
+              id={id('oth-wt-less')}
+              checked={othWtLess}
+              onChange={setOthWtLess}
+              onDone={party.focusIssueLine}
             />
-          </div>
-          <div className="field">
-            <label htmlFor={id('city')}>City</label>
-            <input
-              id={id('city')}
-              value={h.city}
-              onChange={(event) => setHeader('city', event.target.value)}
-            />
-          </div>
+          ) : null}
         </div>
+        {address.panel}
         <div className="row">
-          {(['add1', 'add2', 'add3'] as const).map((field, i) => (
-            <div className="field" key={field}>
-              <label htmlFor={id(field)}>Address {i + 1}</label>
-              <input
-                id={id(field)}
-                value={h[field]}
-                onChange={(event) => setHeader(field, event.target.value)}
-              />
-            </div>
-          ))}
+          {whForm ? null : (
+            <TourAddressBoxes
+              id={id}
+              header={h}
+              set={setHeader}
+              fields={['add1', 'add2', 'add3']}
+            />
+          )}
           <div className="field">
             <label>Employee</label>
             {/* tEmpCode_KeyDown (TR_WH_SALE.cs:14753-14788): a code EMP_MAST does not have, blank included, opens the employee help (B141). */}
@@ -1285,6 +1366,7 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
             onClose={() => closeDetail(true)}
             columns={gridSetup.detail}
             itemRates={partyRates}
+            tagColumn={isShown('issue', 'TAGNO')}
           />
         ) : null}
       </div>
@@ -1337,39 +1419,19 @@ export function WholesaleVoucherForm({ workflow }: { workflow: WholesaleWorkflow
           ) : undefined
         }
         print={
-          <>
-            {(workflow === 'wholesale-sale' || workflow === 'rate-cut') && loadedVoucherNo ? (
-              // G14: print file choice, Set and the Print Menu (TR_WH_SALE.cs:11929-11990, :13654-13845); Rate Cut is the
-              // same form on a RATE CUT book (MDI_FORM.cs:8112-8118), WP-W1.
-              <WholesalePrintBar
-                endpoint={workflow === 'rate-cut' ? '/rate-cut' : '/wholesale-sales'}
-                coBook={coBook}
-                vchNo={loadedVoucherNo}
-                canPrint={rights.canPrint}
-                busy={busy}
-                onMessage={(text, failed) => (failed ? setError(text) : setStatus(text))}
-              />
-            ) : null}
-            {workflow === 'wholesale-quotation' && loadedVoucherNo ? (
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => {
-                  // TR_WH_SALE.cs:13658-13660. Server independently enforces the print right.
-                  if (!rights.canPrint) {
-                    setError('You Have No Print Rights.....');
-                    return;
-                  }
-                  openDocument(
-                    `/api/wholesale-quotations/${encodeURIComponent(loadedVoucherNo)}/print?coBook=${encodeURIComponent(coBook)}&format=html`,
-                  );
-                }}
-                disabled={busy}
-              >
-                Print
-              </button>
-            ) : null}
-          </>
+          <WholesalePrintArea
+            workflow={workflow}
+            endpoint={cfg.endpoint}
+            coBook={coBook}
+            vchNo={loadedVoucherNo}
+            canPrint={rights.canPrint}
+            busy={busy}
+            newPrint={newPrint}
+            pictures={
+              setting('WH_BILL_IMG') ? { on: itemImage, set: (on) => setItemImage(on) } : null
+            }
+            onMessage={(text, failed) => (failed ? setError(text) : setStatus(text))}
+          />
         }
         busy={busy}
         saving={busy}

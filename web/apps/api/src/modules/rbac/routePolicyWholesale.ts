@@ -22,6 +22,7 @@ export const WHOLESALE_FORM_ROUTES: ReadonlyArray<readonly [string, readonly str
       'POST /wholesale-sales/touch',
       // WP-P1 (G14): PrintVchSet's file list (TR_WH_SALE.cs:11929-11990) and BtnTagSet_Click's Set (:17401-17410).
       'GET /wholesale-sales/print-files',
+      'POST /wholesale-sales/print-files', // a new print name (:17308-17332)
       'POST /wholesale-sales/print-files/default',
       // WP-T4G (B219): the Employee a new voucher opens with (:12013-12020, :12146-12150).
       'GET /wholesale-sales/entry-helps',
@@ -48,6 +49,7 @@ export const WHOLESALE_FORM_ROUTES: ReadonlyArray<readonly [string, readonly str
       'GET /rate-cut/entry-helps',
       'GET /rate-cut/:vchNo/print',
       'GET /rate-cut/print-files',
+      'POST /rate-cut/print-files',
       'POST /rate-cut/print-files/default',
     ],
   ],
@@ -62,3 +64,11 @@ export const WHOLESALE_FORM_ROUTES: ReadonlyArray<readonly [string, readonly str
     ],
   ],
 ];
+
+/** Set, and a new print name, change PRINT_MAST: the edit right. */
+export const WHOLESALE_UPDATE_POSTS = [
+  'POST /wholesale-sales/print-files',
+  'POST /wholesale-sales/print-files/default',
+  'POST /rate-cut/print-files',
+  'POST /rate-cut/print-files/default',
+] as const;

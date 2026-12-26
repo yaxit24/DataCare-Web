@@ -144,6 +144,22 @@ function copiedDetail(v: Row): ComputedDetail {
 }
 
 /**
+ * Each line's SR_NO, grid column 0 (TR_WH_SALE.cs:13058; receive :13254; WHS-140). A row removed on the form stays as an
+ * empty numbered row (:10240-10256) and is left out of the save, so the rows below keep their numbers: the form sends them
+ * as `srNo`. Without them, or on another form, a line's number is its place.
+ */
+export function lineRowNos(lines: any[], carried = true): number[] {
+  if (!carried || lines.every((line) => line?.srNo == null)) return lines.map((_, i) => i + 1);
+  let last = 0;
+  return lines.map((line, i) => {
+    const value = Number(line?.srNo);
+    if (!Number.isSafeInteger(value) || value <= last || value > 9999)
+      throw new WholesaleDetailValidationError(`line ${i + 1}: srNo must rise from row to row`);
+    return (last = value);
+  });
+}
+
+/**
  * Each issued line's `OLD_SRNO`, grid column 62 (TR_WH_SALE.cs:13079 writes it; SL_IDTL hangs off it, :13199-13205,
  * and Dm_Wh_Tour_Sale_Detl joins on it, Ac_Stock.cs:859). A line that brings its own keeps it: the Approval import
  * copies `APR_DETL.OLD_SRNO` (:16702), the quotation import and the reopen the stored `OLD_SRNO` (:17709, :12448).
@@ -152,7 +168,12 @@ function copiedDetail(v: Row): ComputedDetail {
  * the save hangs both rows' detail rows on the last; the web takes the next free number instead
  * (desktop-adaptations.md, "Wh Sales line serial after an import"). Two lines naming one number are refused.
  */
-export function lineOldSrNos(lines: any[], editing: boolean, carried = true): number[] {
+export function lineOldSrNos(
+  lines: any[],
+  editing: boolean,
+  carried = true,
+  rowNos: readonly number[] = lines.map((_, i) => i + 1),
+): number[] {
   // Col 62 travels with a line on the TR_WH_SALE form (Wh Sales, Wh Quotation, Rate Cut: MDI_FORM.cs:8113-8116, :8242,
   // B146); elsewhere (Tour Sales, the bullion sale) it is the row number.
   if (!carried) return lines.map((_, i) => i + 1);
@@ -173,7 +194,7 @@ export function lineOldSrNos(lines: any[], editing: boolean, carried = true): nu
       out.push(value);
       continue;
     }
-    let next = editing ? (out[i - 1] ?? 0) + 1 : i + 1;
+    let next = editing ? (out[i - 1] ?? 0) + 1 : rowNos[i]!;
     if (used.has(next)) next = Math.max(...used) + 1;
     used.add(next);
     out.push(next);
@@ -190,6 +211,8 @@ export interface CopiedLineFields {
   detailsCopied?: boolean;
   /** Grid col 62, stored as OLD_SRNO: kept from the line's source or the reopen (`lineOldSrNos`). */
   oldSrNo?: number;
+  /** Grid col 0, stored as SR_NO: the row's number while a removed row above it stays empty (`lineRowNos`). */
+  srNo?: number;
   /**
    * B146: cols 11 BagWt, 33 Lbr%, 50 KrTouch, 51 KrWst% and 52 KrFine as the Approval import (TR_WH_SALE.cs:16757,
    * :16836, :16868-16876) or the reopen (:12467, :12515-12520) filled them; saved as BAG_WT, LBR_PRC, KR_TOUCH,
