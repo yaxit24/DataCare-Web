@@ -49,6 +49,8 @@ export const WH_INVOICE_TYPES: Record<string, string> = {
   O: 'ORIGINAL',
   D: 'DUPLICATE',
   T: 'TRIPLICATE',
+  // Wh Summ's bills on the Sales Report (RP_ALL.cs:11042).
+  S: 'DUPLICATE FOR SUPPLIER',
 };
 
 export async function wholesalePrintFiles(

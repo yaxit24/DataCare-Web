@@ -106,18 +106,11 @@ export function parseGstReportQuery(
   }
   const fromDate = date(query.fromDate);
   const toDate = date(query.toDate);
-  if (fromDate > toDate) throw new GstReportRequestError('invalid-date-range', 400);
-  // RP_GST sends both dates through DC_Main.SetDate before querying (RP_GST.cs:3033-3063).
-  // The exact desktop refusal text is not in this form, but a report must never silently widen into
-  // another financial year. Enforce the selected session year's April-March bounds at the API edge.
+  // Any two dates are taken (RP_GST.cs:1721): every query also names the session year, so From after To or dates of
+  // another year find nothing and the form prints empty.
   const year = /^(\d{4})-(\d{4})$/.exec(scope.coYear);
   if (!year || Number(year[2]) !== Number(year[1]) + 1) {
     throw new GstReportRequestError('scope-incomplete', 400, { field: 'coYear' });
-  }
-  const fiscalFrom = `${year[1]}-04-01`;
-  const fiscalTo = `${year[2]}-03-31`;
-  if (fromDate < fiscalFrom || toDate > fiscalTo) {
-    throw new GstReportRequestError('date-outside-year', 400, { fiscalFrom, fiscalTo });
   }
   const partyCode = scalar(query, 'partyCode', 8);
   const acCode = scalar(query, 'acCode', 8);

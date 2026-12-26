@@ -973,6 +973,7 @@ route('Reports/Sales Register', [
   'GET /reports/sales-report/export.csv',
   'GET /reports/sales-report/export.xlsx',
   'GET /reports/sales-report/export.pdf',
+  'GET /reports/sales-report/bills.html',
 ]);
 // WP-14: RP_ALL Order Report on its own caption's USER_SET row (MDI_FORM.cs:7034), never Sales Order (D6).
 route('Reports/Order Report', [
@@ -1235,6 +1236,7 @@ const PRINT_ROUTES = new Set<string>([
   'GET /reports/sales-report/export.csv',
   'GET /reports/sales-report/export.xlsx',
   'GET /reports/sales-report/export.pdf',
+  'GET /reports/sales-report/bills.html',
   'GET /reports/stock-report/export.csv',
   'GET /reports/stock-report/export.xlsx',
   'GET /reports/stock-report/export.pdf',

@@ -113,11 +113,11 @@ const DIM: Record<Dimension, DimSpec> = {
 };
 
 /**
- * The WHERE clause shared by the summary and the drill-down, so a cell and its detail total agree. The business scope
+ * The WHERE clause shared by the summary and the drill-down. The business scope
  * (tenant, company, location, year) is the relation's: `stockRows` applies it inside every branch, so a predicate
  * repeated here would only hide the branches' row counts from the planner (no statistics reach a union's columns).
  */
-function where(f: StockFilters, values: unknown[]): string {
+function where(f: StockFilters, values: unknown[], hidden = false): string {
   const bind = (v: unknown) => {
     values.push(v);
     return `$${values.length}`;
@@ -128,7 +128,9 @@ function where(f: StockFilters, values: unknown[]): string {
   // has no ITEM_MAST row is dropped: the LEFT JOIN leaves B.STK_DISPLAY NULL and `NULL <> 'N'` is not true (B150).
   // Written without a strict test on b so the planner keeps the LEFT JOIN plan (an `IS NOT NULL` would turn it into
   // an inner join, whose plan over the year's stock relation runs past the read budget on a large company).
-  c.push(`COALESCE(b."STK_DISPLAY", CASE WHEN b."IT_CODE" IS NULL THEN 'N' ELSE 'Y' END) <> 'N'`);
+  // The drill-down has no such condition and lists the hidden items too (RP_STOCK.cs:2896-2957).
+  const listed = `CASE WHEN b."IT_CODE" IS NULL THEN 'N' ELSE 'Y' END`;
+  c.push(hidden ? `${listed} <> 'N'` : `COALESCE(b."STK_DISPLAY", ${listed}) <> 'N'`);
   if (f.dataType && f.dataType !== 'C') c.push(`a."DATA_TYPE" = ${bind(f.dataType)}`);
   if (f.stockType === 'tag') c.push(`COALESCE(a."TAG_NO", 'N') <> 'N'`);
   if (f.stockType === 'item') c.push(`COALESCE(a."TAG_NO", 'N') = 'N'`);
@@ -209,9 +211,8 @@ function columnPredicate(column: Column, from: string, to: string): string {
 
 /**
  * Movements behind one summary cell. Fine is KR_FINE for '+' rows and ITM_FINE for '-' rows (RP_STOCK.cs:2896
- * `CASE WHEN A.ITM_SIGN = '+' THEN KR_FINE ELSE ITM_FINE END`). The summary's own filters (item type and the
- * hidden-item rule included) are repeated so the detail total equals the cell: the desktop omits them
- * (desktop weakness 5), which is not ported.
+ * `CASE WHEN A.ITM_SIGN = '+' THEN KR_FINE ELSE ITM_FINE END`). The summary's own filters are repeated, but
+ * for the hidden-item rule: a cell with a hidden item behind it lists more than it adds up to, as on the desktop.
  */
 export function movementsQuery(
   dimension: Dimension,
@@ -227,7 +228,7 @@ export function movementsQuery(
       ? { key: LOT, name: LOT, keyJoins: '', nameJoins: '' }
       : DIM[dimension];
   const rows = stockRows(scope, values);
-  const where_ = where(f, values);
+  const where_ = where(f, values, true);
   values.push(key, rowType, f.fromDate, f.toDate);
   const n = values.length;
   const text = `SELECT bd."BOOK_SNAME" AS "vchType", bd."MAIN_BOOK" AS "mainBook", a."CO_BOOK" AS "coBook",

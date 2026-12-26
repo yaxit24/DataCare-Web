@@ -146,11 +146,14 @@ export function SalesReportGrid({
   report,
   onZoom,
   onPrintBill,
+  onPrintAll,
 }: {
   report: SalesResult;
   onZoom: (voucherKey: string) => void;
   /** A bill-print row: open its voucher print (`print` is the API path the server built). */
   onPrintBill: (print: string) => void;
+  /** Every bill of the list as one print, what the desktop's button does (RP_ALL.cs:9049-9064). */
+  onPrintAll: () => void;
 }) {
   const lines = buildLines(report);
   const { foot } = reportTable(report);
@@ -159,6 +162,11 @@ export function SalesReportGrid({
   return (
     <div className="panel" style={{ overflow: 'auto' }}>
       <h2 style={{ marginTop: 0 }}>{report.title}</h2>
+      {report.bills && report.bills.length > 0 && (
+        <button type="button" onClick={onPrintAll}>
+          Print All
+        </button>
+      )}
       <table className="grid rp-grid">
         <thead>
           <tr>

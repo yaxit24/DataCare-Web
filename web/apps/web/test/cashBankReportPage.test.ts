@@ -49,12 +49,6 @@ describe('Cash Bank screen', () => {
   it('says what the server refused, in the words of the Gst Report and the desktop', () => {
     const refused = (status: number, body: Record<string, unknown>) =>
       cashBankMessage(new ApiError('failed', status, body));
-    expect(refused(400, { error: 'invalid-date-range' })).toBe(
-      'From Date must not be after To Date.',
-    );
-    expect(refused(400, { error: 'date-outside-year' })).toBe(
-      'Date must be inside the selected financial year.',
-    );
     expect(refused(400, { error: 'invalid-date' })).toBe('Date Not Valid...');
     expect(refused(404, { error: 'account-not-found' })).toBe('Party Code not found.');
     expect(refused(404, { error: 'book-not-found' })).toBe('Book not found.');

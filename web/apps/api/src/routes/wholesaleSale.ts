@@ -10,13 +10,18 @@ import {
 import { wholesaleBalancesTx } from '../modules/sales/wholesaleBalances.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
 import { addPrintFile, setSalePrintDefault } from '../modules/sales/salePrintChoice.js';
-import { withBillPictures } from '../modules/sales/wholesaleBillPictures.js';
+import { billPictures } from '../modules/sales/wholesaleBillPictures.js';
 import { joinDocumentCopies } from '../modules/documents/documentCopies.js';
 import {
   WH_INVOICE_TYPES,
   chooseWholesaleTemplate,
   wholesalePrintFiles,
 } from '../modules/sales/wholesalePrintChoice.js';
+import {
+  printedCompany,
+  wholesaleHuidHtml,
+  wholesaleImageHtml,
+} from '../modules/sales/wholesaleExtraPrints.js';
 import {
   registerWholesaleLinkRoutes,
   type WholesaleLinkRouteHelpers,
@@ -214,17 +219,37 @@ export function registerWholesaleSaleRoutes(
           : chosen.template === 'wh-sales-bill-summ'
             ? wholesaleBillSummHtml(voucher, layout)
             : wholesaleSaleBillHtml(voucher, band, { ...layout, invoiceType, file: chosen.file });
-      const document = copies.length
-        ? joinDocumentCopies(copies.map((copy) => bill(WH_INVOICE_TYPES[copy])))
-        : bill();
-      return sendVoucherDocument(
-        reply,
-        // The Itm Img box of a company with WH_BILL_IMG = Y (:11830-11833, :13735).
+      const captions = copies.length ? copies.map((copy) => WH_INVOICE_TYPES[copy]) : [undefined];
+      // The HuId Prn box, and the Itm Img box of a company with WH_BILL_IMG = Y (:11830-11833), print their own layout in
+      // place of the bill; with both ticked the picture print follows the HuId print (:13730-13737, :13808-13815).
+      const pictures =
         q.pictures === '1'
-          ? await withBillPictures(prisma, scope, document, voucher.lines ?? [])
-          : document,
-        { format: q.format, filename: `${label}-${voucherNo}` },
-      );
+          ? await billPictures(prisma, scope, [
+              ...(voucher.lines ?? []),
+              ...(voucher.receivedLines ?? []),
+            ])
+          : null;
+      const huid = q.huid === '1';
+      const documents: string[] = [];
+      if (huid) {
+        const company = await printedCompany(prisma, scope, context.company);
+        documents.push(
+          ...captions.map((invoiceType) =>
+            wholesaleHuidHtml(voucher, { ...layout, company, invoiceType }),
+          ),
+        );
+      }
+      if (pictures) documents.push(wholesaleImageHtml(voucher, pictures, layout));
+      if (!documents.length) documents.push(...captions.map((caption) => bill(caption)));
+      if (huid || pictures)
+        reply.header(
+          'X-Print-Template',
+          [huid && 'WhHuidPrint', pictures && 'WhSalesImage'].filter(Boolean).join('+'),
+        );
+      return sendVoucherDocument(reply, joinDocumentCopies(documents), {
+        format: q.format,
+        filename: `${label}-${voucherNo}`,
+      });
     };
   app.get('/wholesale-sales/:vchNo/print', auth, printVoucher(getWholesaleSale, 'wholesale-sale'));
   app.get('/rate-cut/:vchNo/print', auth, printVoucher(getRateCut, 'rate-cut'));

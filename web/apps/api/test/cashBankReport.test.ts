@@ -6,6 +6,7 @@ import {
   parseCashBankHelpQuery,
   parseCashBankPrintQuery,
   parseCashBankQuery,
+  openingBefore,
   resolvePeriod,
   CashBankRequestError,
   type CashBankEntry,
@@ -228,8 +229,8 @@ describe('request parsing', () => {
 
 /**
  * The period the report runs for. The desktop opens one database per financial year, so its rows can only be that
- * year's; the web keeps every year together, so the request is held to the session year here (the Gst Report's rule,
- * parseGstReportQuery: invalid-date-range, then date-outside-year). The form's start state is today in the shop
+ * year's; the web keeps every year together and holds the opening to the session year (openingBefore). Any two dates are
+ * taken, as the desktop takes them (RP_CASH_BANK.cs:3160-3162, RCB-004). The form's start state is today in the shop
  * (RP_CASH_BANK.cs:3103-3105), kept inside the year the session opened.
  */
 describe('the period (resolvePeriod)', () => {
@@ -271,30 +272,20 @@ describe('the period (resolvePeriod)', () => {
     });
   });
 
-  it('refuses From after To, also when only one of them was given', () => {
-    for (const query of [
-      { fromDate: '2024-04-20', toDate: '2024-04-10' },
-      // To alone: From starts on the shop day, 15 April, which is after it.
-      { toDate: '2024-04-10' },
-    ]) {
-      expect(() => resolvePeriod(query, year, '2024-04-15')).toThrowError(
-        expect.objectContaining({ code: 'invalid-date-range', statusCode: 400 }),
-      );
-    }
-  });
-
   it.each([
+    [{ fromDate: '2024-04-20', toDate: '2024-04-10' }],
     [{ fromDate: '2024-03-31', toDate: '2024-04-10' }],
     [{ fromDate: '2024-04-10', toDate: '2025-04-01' }],
     [{ fromDate: '2023-01-01', toDate: '2023-01-31' }],
-  ])('refuses %j, outside the year 2024-2025, and names its bounds', (query) => {
-    expect(() => resolvePeriod(query, year, '2024-04-15')).toThrowError(
-      expect.objectContaining({
-        code: 'date-outside-year',
-        statusCode: 400,
-        details: { fiscalFrom: '2024-04-01', fiscalTo: '2025-03-31' },
-      }),
-    );
+  ])('takes %j as given: From after To, or outside the year (RP_CASH_BANK.cs:3160)', (query) => {
+    expect(resolvePeriod(query, year, '2024-04-15')).toEqual(query);
+  });
+
+  it('reads the opening inside the session year', () => {
+    expect(openingBefore('2024-04-20', year)).toBe('2024-04-20');
+    expect(openingBefore('2023-01-01', year)).toBe('2024-04-01');
+    expect(openingBefore('2025-03-31', year)).toBe('2025-03-31');
+    expect(openingBefore('2025-06-01', year)).toBe('2025-04-01');
   });
 
   it.each([[undefined], [''], ['2024'], ['2024-2026'], ['24-25']])(
