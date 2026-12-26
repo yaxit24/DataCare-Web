@@ -1911,6 +1911,9 @@ export const partyOpening = {
           const box = page.getByLabel('Party Code', { exact: true });
           await box.fill(party.slice(0, 5));
           await box.locator('xpath=..').getByText(party, { exact: true }).first().waitFor();
+          // Down and up: the operator chooses the first row (B273: Enter alone takes only an exact code).
+          await box.press('ArrowDown');
+          await box.press('ArrowUp');
           const [response] = await Promise.all([
             page.waitForResponse((r) => isApi(r, 'GET', `/ac-opbl/${party}`)),
             box.press('Enter'),

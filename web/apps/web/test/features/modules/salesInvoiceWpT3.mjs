@@ -717,6 +717,9 @@ export function salesInvoiceWpT3Cases(h) {
           .getByText(PARTIES.bank.code, { exact: true })
           .first()
           .waitFor();
+        // Down and up: the operator chooses the first row (B273: Enter alone takes only an exact code).
+        await account.press('ArrowDown');
+        await account.press('ArrowUp');
         await account.press('Enter');
         await page.getByTestId('sales-card-account-name').waitFor();
         const shown = {
