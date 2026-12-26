@@ -151,15 +151,7 @@ async function assertSaveAllowedTx(
     options.partyAc,
   );
   if (!parties.length) throw new TourValidationError(`party not found: ${options.partyAc}`);
-  if (options.empCode) {
-    const employees: unknown[] = await tx.$queryRawUnsafe(
-      `SELECT 1 FROM "EMP_MAST" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "EMP_CODE"=$3 LIMIT 1`,
-      scope.tenantId,
-      scope.coCode,
-      options.empCode,
-    );
-    if (!employees.length) throw new TourValidationError(`employee not found: ${options.empCode}`);
-  }
+  // An employee code that EMP_MAST does not have is saved as typed (TR_APR_ISU.cs:6131).
 }
 
 async function rebuildRemarkTx(

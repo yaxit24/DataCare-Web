@@ -20,7 +20,7 @@ export interface ApprovalColumn {
   onlyReturn?: boolean;
 }
 
-/** The widths keep the desktop's proportions (15 twips a pixel) and bring Fine inside 1366 (U261). Ght% stands between NetWt and GhtWt on the desktop; no formula reads it and no row saves it (desktop-adaptations.md). */
+/** The widths keep the desktop's proportions (15 twips a pixel) and bring Fine inside 1366 (U261). */
 export const APPROVAL_COLUMNS: readonly ApprovalColumn[] = [
   { field: 'tagNo', caption: 'TagNo', width: 94 },
   { field: 'itCode', caption: 'ItCode', width: 72 },
@@ -33,6 +33,7 @@ export const APPROVAL_COLUMNS: readonly ApprovalColumn[] = [
   { field: 'grossWt', caption: 'GrWt', width: 66, numeric: true, total: 3 },
   { field: 'lessWt', caption: 'LsWt', width: 56, numeric: true, total: 3 },
   { field: 'netWt', caption: 'NetWt', width: 66, numeric: true, total: 3 },
+  { field: 'ghtPct', caption: 'Ght%', width: 44, numeric: true, maxLength: 10 },
   { field: 'ghtWt', caption: 'GhtWt', width: 52, numeric: true, total: 3 },
   { field: 'touch', caption: 'Touch', width: 50, numeric: true },
   { field: 'westPct', caption: 'West%', width: 50, numeric: true },

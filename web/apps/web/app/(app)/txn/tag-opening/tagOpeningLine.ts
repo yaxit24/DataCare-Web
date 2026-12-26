@@ -101,6 +101,8 @@ export interface Line {
   ghtPct: string;
   itmAmt: string;
   remark: string;
+  /** The Image cell (mSG 51): Y and Enter opens the camera; not saved. */
+  image: string;
   /** The item's PR_CODE, TAG_TYPE and RATE_TYPE (mSG 66, 65, 63), which its number and ItAmt follow. */
   prCode: string;
   tagType: string;
@@ -291,6 +293,7 @@ export const blank = (lbrType = ''): Line => ({
   ghtPct: '',
   itmAmt: '',
   remark: '',
+  image: '',
   prCode: '',
   tagType: '',
   rateType: '',

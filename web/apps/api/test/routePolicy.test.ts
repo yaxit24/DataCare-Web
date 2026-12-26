@@ -268,8 +268,9 @@ describe('route policy registry', () => {
     // GET /purchases/next-lot-no and POST /purchases/touch: 968 + 2 = 970.
     // B275 sends a backup file in parts and names the newest one: POST, PUT, GET and DELETE /backup/restore/uploads and GET
     // /backup/last: 970 + 5 = 975.
-    expect(routes).toHaveLength(975);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(975);
+    // Tag ReNumber of the Tag Opening form (TR_TAG_OPBL.cs:13085-13148; TOP-088): 975 + 1 = 976.
+    expect(routes).toHaveLength(976);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(976);
 
     const policies = routes.map((route) => ({
       ...route,

@@ -59,6 +59,7 @@ const DESKTOP_COLUMN: Record<string, number> = {
   MainMrp: 48,
   Margin: 49,
   Mrp: 50,
+  Image: 51,
   Remark: 52,
   KrCod: 53,
 };
@@ -96,12 +97,13 @@ describe('Tag Opening main row: the desktop columns in the desktop order', () =>
       'OthAmt',
       'PrCost',
       'MRP',
+      'Image',
       'KrCod',
     ]);
     expect(columns.map((column) => column.cell)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, -1, 12, 13, 14, 15, 16, 17, 18, 19,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, -1, 12, 13, 14, 15, 16, 17, 18, 19, 20,
     ]);
-    expect(cellCount(columns)).toBe(20);
+    expect(cellCount(columns)).toBe(21);
   });
 });
 
@@ -132,6 +134,7 @@ describe('Tag Opening main row: the company column setup (TR_TAG_OPBL.cs:5385-54
       'othAmt',
       'karigarCost',
       'mrp',
+      'image',
       'karigarName',
     ]);
     expect(columns.map((column) => column.cell)).toEqual([

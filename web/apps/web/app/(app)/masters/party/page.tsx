@@ -1,4 +1,5 @@
 'use client';
+import { shrinkPhoto } from '../../../../lib/shrinkPhoto';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
@@ -877,10 +878,11 @@ export default function PartyMasterPage() {
     }
   }
 
-  async function savePhoto(file: File | undefined) {
-    if (!file) return;
-    if (!/^image\/(jpeg|jpg|png)$/.test(file.type))
+  async function savePhoto(chosen: File | undefined) {
+    if (!chosen) return;
+    if (!/^image\/(jpeg|jpg|png)$/.test(chosen.type))
       return setMsg({ kind: 'err', text: 'Please pick a JPEG image.' });
+    const file = await shrinkPhoto(chosen);
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result ?? ''));

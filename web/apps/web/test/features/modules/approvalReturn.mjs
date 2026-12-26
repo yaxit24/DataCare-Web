@@ -1,3 +1,4 @@
+import { approvalReturnC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { returnFormCases } from './approvalFormKeys.mjs';
@@ -96,6 +97,7 @@ export const approvalReturn = {
     companySettings: 'catalogue defaults; every return starts from a real screen-created issue',
   },
   cases: [
+    ...approvalReturnC5Cases({ C, issueFor, openApproval, prepareReturn, isApi, YEAR }),
     ...returnFormCases(C),
     blankEnterHelpCase(C, {
       source: 'TR_APR_ISU.cs:7355, :7467 (the return form)',

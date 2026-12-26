@@ -16,6 +16,7 @@ export type TagColumnKey =
   | 'tblCode'
   | 'designNo'
   | 'itmStyle'
+  | 'image'
   | 'itmColor'
   | 'itmSize'
   | 'hallmarkId'
@@ -118,6 +119,7 @@ export const TAG_COLUMNS: readonly TagColumn[] = [
   col('mainMrp', 'MainMrp', 'MainMrp', 64, true, true),
   col('itmMargin', 'Margin', 'Margin', 50, true, true),
   col('mrp', 'MRP', 'Mrp', 56, true),
+  col('image', 'Image', 'Image', 24, false),
   col('remark', 'Remark', 'Remark', 120, false, true),
   col('karigarName', 'KrCod', 'KrCod', 38, false),
 ];

@@ -534,6 +534,7 @@ route('Inventory/Tag Opening', [
   'GET /stock/tag-opening/:vchNo/tag-use', // B18: TR_TAG_OPBL.cs:7671-7682
   'POST /stock/tag-opening/:vchNo/print',
   'POST /stock/tag-opening/default-file',
+  'POST /stock/tag-opening/:vchNo/renumber', // TR_TAG_OPBL.cs:13085-13148
   'POST /stock/tag-opening/excel', // TR_TAG_OPBL.cs:12633-12981
 ]);
 route('Masters/Design Book', [
@@ -1273,6 +1274,7 @@ const UPDATE_POST_ROUTES = new Set([
   'POST /rate-cut/print-files/default',
   'POST /stock/tag-print-screen/hm-update',
   'POST /stock/tag-print-screen/default-file',
+  'POST /stock/tag-opening/:vchNo/renumber',
   'POST /stock/tag-opening/default-file', // Set rewrites PRINT_MAST, as UT_TAG_PRINT's (TR_TAG_OPBL.cs:12345).
   'POST /masters/item-master/:code/tag-values',
   'POST /masters/auto-item',

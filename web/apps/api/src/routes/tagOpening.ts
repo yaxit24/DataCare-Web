@@ -6,6 +6,8 @@ import {
   tagOpeningStockItem,
   tagRowUse,
 } from '../modules/stock/tagOpeningLinks.js';
+import { renumberTagOpening } from '../modules/stock/tagOpeningRenumber.js';
+import { requiredVersion } from '../modules/vouchers/version.js';
 import {
   TAG_CELL_HELPS,
   tagCellHelp,
@@ -75,6 +77,17 @@ export function registerTagOpeningRoutes(app: FastifyInstance, h: CrmRouteHelper
       tagRowUse(prisma, scopeOf(req), {
         tagNo: String(q.tagNo ?? ''),
         vchSrno: Number(q.vchSrno) || 0,
+      }),
+    );
+  });
+  // TOP-088: BtnTagReNumber_Click (TR_TAG_OPBL.cs:13085-13148).
+  app.post('/stock/tag-opening/:vchNo/renumber', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'update')) return;
+    return run(reply, 200, () =>
+      renumberTagOpening(prisma, {
+        scope: scopeOf(req),
+        vchNo: (req.params as any).vchNo,
+        expectedVersion: requiredVersion((req.body as any)?.expectedVersion),
       }),
     );
   });

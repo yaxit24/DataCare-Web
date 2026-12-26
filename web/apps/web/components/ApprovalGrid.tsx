@@ -72,6 +72,8 @@ export interface ApprovalLine {
   huid: string;
   bagWt: string;
   lessWt: string;
+  /** Ght%: typed, used in no formula and never saved (TR_APR_ISU.cs:3583). */
+  ghtPct: string;
   ghtWt: string;
   westPct: string;
   labourPct: string;
@@ -142,6 +144,7 @@ export const blankApprovalLine = (): ApprovalLine => ({
   huid: '',
   bagWt: '',
   lessWt: '',
+  ghtPct: '',
   ghtWt: '',
   westPct: '',
   labourPct: '',
@@ -174,7 +177,7 @@ export const blankApprovalLine = (): ApprovalLine => ({
   reopened: '',
 });
 
-const SCREEN_ONLY = new Set<keyof ApprovalLine>(['itName', 'reopened', 'karigarLessWt']);
+const SCREEN_ONLY = new Set<keyof ApprovalLine>(['itName', 'reopened', 'karigarLessWt', 'ghtPct']);
 const fields = Object.keys(blankApprovalLine()) as Array<keyof ApprovalLine>;
 export function approvalLineFromApi(raw: Record<string, unknown>): ApprovalLine {
   const line = blankApprovalLine();
@@ -266,6 +269,13 @@ export function approvalLineInput(line: ApprovalLine, stones?: Record<string, un
     if (!value && !TYPED_CELLS.has(field)) continue;
     out[field] = NUMERIC.has(field) ? Number(value || 0) : value;
   }
+  // The Net cell of a row imported into a return, before a cell of it was left: the Mrp, or empty.
+  if (
+    line.isuNo.trim() &&
+    number(line.netAmount) === number(line.mrp) &&
+    number(line.netAmount) !== approvalNetAmount(line)
+  )
+    out.netAsImported = true;
   out.stones = approvalStonesWithStableIds((stones ?? []).map(approvalStoneInput));
   return out;
 }
@@ -870,6 +880,17 @@ export function ApprovalGrid({
           )
         }
         onKeyDown={(event) => cellKey(event, row, field)}
+        // Leaving a number cell works the row's Net (CommPassTotal, :3695-3720): an imported row's starts at the Mrp.
+        onBlur={
+          kind === 'return' && column.numeric && !lock
+            ? () =>
+                change(row, (current) =>
+                  current.isuNo && number(current.netAmount) !== approvalNetAmount(current)
+                    ? withNetAmount(current)
+                    : current,
+                )
+            : undefined
+        }
         style={{ width: column.width, ...(column.numeric ? { textAlign: 'right' } : {}) }}
       />
     );
