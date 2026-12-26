@@ -1157,7 +1157,7 @@ export const tagPrint = {
       'rights.print-and-edit',
       'T11',
       'refusal',
-      'BtnPrint_Click: "You Have No Print Rights....." without the print right (:5124-5128); Hm Id Update and Set need the edit right here (the desktop checks none); reading the stock needs the view right only',
+      'BtnPrint_Click: "You Have No Print Rights....." without the print right (:5124-5128); Set needs the edit right here (the desktop checks none); reading the stock and Hm Id Update need the view right only: Save writes the tags and the print after it is refused (:5051-5074)',
       async (ctx) =>
         withCase(ctx, async () => {
           await exec(
@@ -1174,10 +1174,14 @@ export const tagPrint = {
             await message(page, 'You Have No Print Rights.....');
             await button(page, 'Set').click();
             await message(page, 'You Have No Rights.....');
-            await label(page, 'Hm Id Update').check();
-            await button(page, 'Save').click();
-            await message(page, 'You Have No Rights.....');
             assert.equal(requests.filter((r) => r.method === 'POST').length, 0);
+            await label(page, 'Hm Id Update').check();
+            const [written] = await Promise.all([
+              page.waitForResponse((r) => isApi(r, 'POST', `${API}/hm-update`)),
+              button(page, 'Save').click(),
+            ]);
+            assert.equal(written.status(), 200);
+            await message(page, 'You Have No Print Rights.....');
             const direct = [
               (
                 await page.request.post(`/api${API}/print`, {
@@ -1190,11 +1194,11 @@ export const tagPrint = {
                 await page.request.post(`/api${API}/default-file`, { data: { file: FILES[1] } })
               ).status(),
             ];
-            assert.deepEqual(direct, [403, 403, 403, 403]);
+            assert.deepEqual(direct, [403, 403, 200, 403]);
             assert.deepEqual(await staged(ctx), []);
             return {
               observation: `refused on screen; direct ${direct.join('/')}`,
-              expected: 'the desktop texts and 403s',
+              expected: 'the desktop texts; Hm Id Update written, the others 403',
               database: { staged: 0 },
             };
           } finally {

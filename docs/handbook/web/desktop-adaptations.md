@@ -2865,8 +2865,8 @@ these refusals (`web/apps/api/src/modules/sales/orderCancel.ts`, `orderCancelTag
 - **Returns in Gstr 3 (RGS-040).** Measured on the Lite desktop: a sales or purchase return writes no `TAX_DATA`, so Gstr 3
   leaves it out and shows more tax than is due. The web writes the rows and counts a sales return with the inward and a
   purchase return with the outward supplies (`gstPrintFigures.ts`).
-- **Print right on reports (ROR-028, RPU-011).** The desktop buttons of Order Report and Purchase Rpt open the printable
-  report with the menu right alone. On the web the report shows with the menu right; Print and every export need the
+- **Print right on reports (ROR-028, RPU-011, RLD-066).** The desktop buttons of Order Report and Purchase Rpt open the printable
+  report with the menu right alone, and Ac Purc of the Ledger Report asks none (`RP_LEDR.cs:10481-10483`). On the web the report shows with the menu right; Print and every export need the
   Print right, as on the other reports.
 - **Item Type of the Order Report (ROR-010).** The desktop lets the operator open a list that has no effect; the web shows it
   greyed out.

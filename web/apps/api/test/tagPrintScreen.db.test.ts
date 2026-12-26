@@ -570,15 +570,13 @@ type Cookie = string;
       expect(other[0]!.n).toBe(1);
     });
 
-    it('Hm Id Update writes the HM ids, weights, Lbr%, Mrp and LRate of rows that qualify, behind the edit right', async () => {
+    it('Hm Id Update writes the HM ids, weights, Lbr%, Mrp and LRate of rows that qualify, for a user who may only open the screen', async () => {
       const before = await query<any[]>(
         `SELECT "TAG_NO","HM_ID","LBR_PRC"::float lbr,"ITM_MRP"::float mrp FROM "BAR_DETL" WHERE tenant_id=$1 ORDER BY row_id`,
         tenantId,
       );
-      let response = await request(clerkCookie, 'POST', `${API}/hm-update`, { rows: [] });
-      // The clerk's USER_SET row has FRM_EDIT N.
-      expect(response.statusCode).toBe(403);
-      response = await request(adminCookie, 'POST', `${API}/hm-update`, {
+      // The clerk's USER_SET row has FRM_VIEW Y and FRM_EDIT N: the desktop's Save asks no more (TPR-030).
+      let response = await request(clerkCookie, 'POST', `${API}/hm-update`, {
         rows: [
           {
             tagNo: 'R001',
@@ -620,6 +618,25 @@ type Cookie = string;
         rows: [{ tagNo: 'R001', vchSrno: 1, hmIds: ['ELEVENCHARS'] }],
       });
       expect(response.statusCode).toBe(400);
+    });
+
+    it('Hm Id Update is refused without the right to open Tag Print', async () => {
+      const setRight = (value: string) =>
+        exec(
+          `UPDATE "USER_SET" SET "FRM_VIEW"=$3 WHERE tenant_id=$1 AND "USER_NAME"=$2 AND "SUB_MENU"='Tag Print'`,
+          tenantId,
+          CLERK,
+          value,
+        );
+      await setRight('N');
+      try {
+        const response = await request(clerkCookie, 'POST', `${API}/hm-update`, {
+          rows: [{ tagNo: 'R001', vchSrno: 1, hmIds: ['NO'], lbrPrc: '1', mrp: '1' }],
+        });
+        expect(response.statusCode).toBe(403);
+      } finally {
+        await setRight('Y');
+      }
     });
 
     it('Set marks the chosen file PRINT_SET_A Y and the others N, and refuses an unknown file', async () => {
