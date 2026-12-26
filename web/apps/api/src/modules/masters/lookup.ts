@@ -751,6 +751,9 @@ export async function lookup(
     }
     if (entity === 'items' && options.form === 'sale')
       typeClause += `"BULK_SALE" IS DISTINCT FROM 'N' AND `;
+    // The typed code of an item given without a tag too (TR_SALE_RTN.cs:8338), as its help (itemHelpTx).
+    if (entity === 'items' && options.form === 'return-given')
+      typeClause += `"BULK_SALE"<>'N' AND `;
     if (options.acGroups?.length && s.table === 'AC_MAST') {
       params.push([...options.acGroups]);
       typeClause += `btrim("AC_GR"::text)=ANY($${params.length}::text[]) AND `;
