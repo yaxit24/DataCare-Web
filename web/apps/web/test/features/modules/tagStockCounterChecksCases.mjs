@@ -138,6 +138,13 @@ export const counterCheckCases = [
           return { doc, questions };
         };
         const title = `Counter Wise Tag Stock As on Date ${ui(iso(5, 31))}`;
+        // RTG-041: the To box as it stands names the print, without a new run (RP_TAG.cs:8618-8620, :8692).
+        await setDates(page, iso(4, 1), iso(5, 30));
+        assert.equal(
+          (await answer(false)).doc.title,
+          `Counter Wise Tag Stock As on Date ${ui(iso(5, 30))}`,
+        );
+        await setDates(page, iso(4, 1), iso(5, 31));
         // No: the detail print.
         const detail = await answer(false);
         assert.deepEqual(detail.questions, ["'Yes' Then Counter Wise Summ Report?"]);

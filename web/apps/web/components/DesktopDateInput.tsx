@@ -49,25 +49,45 @@ export const DesktopDateInput = forwardRef<
     bare?: boolean;
     /** The box keeps its text and the focus but takes no edit and no Enter, for a save that is under way (not `disabled`, which blurs). */
     readOnly?: boolean;
+    /** While true, a date that arrives from outside leaves digits already typed in the box: the form's first fill. */
+    keepTyped?: boolean;
     onChange: (iso: string) => void;
     onAdvance?: () => void;
   }
 >(function DesktopDateInput(
-  { id, label, value, coYear, autoFocus, inputRef, bare, readOnly, onChange, onAdvance },
+  {
+    id,
+    label,
+    value,
+    coYear,
+    autoFocus,
+    inputRef,
+    bare,
+    readOnly,
+    keepTyped = false,
+    onChange,
+    onAdvance,
+  },
   ref,
 ) {
   const input = useRef<HTMLInputElement | null>(null);
   const [text, setText] = useState(() => (value ? formatDesktopDate(value) : DESKTOP_DATE_MASK));
   const [message, setMessage] = useState<SetDateMessage | null>(null);
   const okButton = useRef<HTMLButtonElement>(null);
+  /** `keepTyped` as it stood before this render: the arriving date ends it in the same one. */
+  const keep = useRef(keepTyped);
 
   useEffect(() => {
     // An outside change (defaults, a reset, a blanked grid row) replaces the text; the box's own edits, a half-typed date
     // included, arrive here as the same ISO.
+    if (keep.current && digitsOf(text)) return;
     if (isoOf(text) !== (value || ''))
       setText(value ? formatDesktopDate(value) : DESKTOP_DATE_MASK);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  useEffect(() => {
+    keep.current = keepTyped;
+  }, [keepTyped]);
   useEffect(() => {
     if (message) okButton.current?.focus();
   }, [message]);
@@ -126,6 +146,11 @@ export const DesktopDateInput = forwardRef<
         placeholder={DESKTOP_DATE_MASK}
         style={{ width: '13ch', fontFamily: 'monospace' }}
         onFocus={(event) => event.currentTarget.select()}
+        // The mask refuses a letter and keeps the date, also when the whole date is selected.
+        onBeforeInput={(event) => {
+          if (!/\d/.test((event as unknown as { data?: string }).data ?? ''))
+            event.preventDefault();
+        }}
         onChange={(event) => {
           // A pasted ISO date (2026-12-20) is the same day as 20/12/2026.
           const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(event.target.value.trim());

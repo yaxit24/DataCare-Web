@@ -718,13 +718,20 @@ class CapturingRenderer implements PdfRenderer {
     expect(blocked.json()).toMatchObject({ error: 'forbidden' });
     expect((await print('viewer', 'doc=gstr9&format=html')).statusCode).toBe(400);
     expect((await print('viewer', 'doc=gstr1&section=NOPE&format=html')).statusCode).toBe(400);
+    // Dates outside the year, or From after To, print what lies between them (RP_GST.cs:1721, RGS-003).
     const outside = await app.inject({
       method: 'GET',
       url: `/reports/gst-report/print?doc=gstr1&fromDate=${startYear - 1}-01-01&toDate=${TO}&format=html`,
       headers: { cookie: cookies.viewer! },
     });
-    expect(outside.statusCode).toBe(400);
-    expect(outside.json()).toMatchObject({ error: 'date-outside-year' });
+    expect(outside.statusCode).toBe(200);
+    const reversed = await app.inject({
+      method: 'GET',
+      url: `/reports/gst-report/print?doc=gstr1&fromDate=${TO}&toDate=${FROM}&format=html`,
+      headers: { cookie: cookies.viewer! },
+    });
+    expect(reversed.statusCode).toBe(200);
+    expect(ids(reversed.body)).toEqual([]);
   });
 
   it('renders the PDF from the same document', async () => {

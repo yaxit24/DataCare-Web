@@ -755,6 +755,24 @@ const W3 = { from: D(10), to: D(14) };
       }
     });
 
+    it('the drill-down lists a hidden item all the same (RP_STOCK.cs:2896-2957, RST-052)', async () => {
+      const shown = await movements('item', W1, ITEMS.B.code, 'G', 'closing');
+      expect(shown.rows.length).toBeGreaterThan(0);
+      const hide = (flag: string) =>
+        exec(
+          `UPDATE "ITEM_MAST" SET "STK_DISPLAY"=$3 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          TENANT,
+          ITEMS.B.code,
+          flag,
+        );
+      await hide('N');
+      try {
+        expect(await movements('item', W1, ITEMS.B.code, 'G', 'closing')).toEqual(shown);
+      } finally {
+        await hide('Y');
+      }
+    });
+
     it("B150: a movement whose item has no ITEM_MAST row is dropped, as B.STK_DISPLAY <> 'N' is not true on NULL (NextDm RP_STOCK.cs:4370)", async () => {
       // One purchase of 9 pcs / 90 net of an item code ITEM_MAST does not hold, inside W1, design D9, counter 001.
       await exec(

@@ -395,6 +395,13 @@ describe('Item Wise → PurcItem', () => {
       lineNetAmt: '121236.00',
     });
   });
+  it('sums only the fine, the net weight and the bill amount in the last line (PurcItem Section11, RPU-020)', () => {
+    expect(Object.keys(r.totals).sort()).toEqual(['fine', 'lineNetAmt', 'nwt']);
+    const last = r.table.lines[r.table.lines.length - 1]!;
+    expect(last).toMatchObject({ nwt: '120.000', fine: '110.820', lineNetAmt: '121236.00' });
+    expect(last.pcs ?? '').toBe('');
+    expect(last.itmAmtLine ?? '').toBe('');
+  });
   it('prints the detail line with the voucher, party and line values', () => {
     const line = r.table.lines.find((l) => l._kind === 'line' && l.vchNo === '00002');
     expect(line).toMatchObject({

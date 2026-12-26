@@ -915,17 +915,7 @@ class CapturingRenderer implements PdfRenderer {
       [url('gstr2', 'HSN'), 422, 'section-not-supported'],
       [url('gstr1', 'B2B', '&unexpected=x'), 400, 'invalid-query'],
       [url('gstr1', 'B2B', '&bookCode=LONG'), 400, 'invalid-query'],
-      [
-        `/reports/gst-report?view=gstr1&section=B2B&fromDate=${startYear - 1}-03-31&toDate=${TO}`,
-        400,
-        'date-outside-year',
-      ],
       [`/reports/gst-report?view=gstr1&section=B2B&fromDate=no&toDate=${TO}`, 400, 'invalid-date'],
-      [
-        `/reports/gst-report?view=gstr1&section=B2B&fromDate=${TO}&toDate=${FROM}`,
-        400,
-        'invalid-date-range',
-      ],
       [
         `/reports/gst-report?view=gstr3b&section=B2B&fromDate=${FROM}&toDate=${TO}`,
         400,

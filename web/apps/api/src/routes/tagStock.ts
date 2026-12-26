@@ -283,7 +283,24 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
   app.get('/reports/tag-stock/print', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;
     try {
-      const { kind: kindRaw, ...query } = (req.query ?? {}) as Record<string, unknown>;
+      const {
+        kind: kindRaw,
+        printFrom,
+        printTo,
+        ...query
+      } = (req.query ?? {}) as Record<string, unknown>;
+      // The rows are the last run's; the title and the last day printed are the From and To boxes as they stand
+      // (RP_TAG.cs:8618-8620, :8692; RTG-041).
+      const boxes = (ran: { fromDate?: string; toDate?: string }) => {
+        if (printFrom === undefined && printTo === undefined) return ran;
+        const { filters } = parseTagStockQuery({
+          tab: 'in',
+          view: 'tag',
+          fromDate: printFrom,
+          toDate: printTo,
+        });
+        return { fromDate: filters.fromDate, toDate: filters.toDate };
+      };
       if (kindRaw === 'wt-change') {
         // BtnTagWtChange_Click (RP_TAG.cs:10188-10241) reads the form's dates; it needs no report on screen (U153).
         const s = scopeOf(req);
@@ -310,8 +327,11 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
           tab,
           filters,
         );
+        const { toDate } = boxes(filters);
         const model = buildCounterPrint(
-          rep.rows as unknown as CounterPrintRow[],
+          (rep.rows as unknown as Array<CounterPrintRow & { vchDate?: string | null }>).filter(
+            (r) => !toDate || !r.vchDate || r.vchDate.slice(0, 10) <= toDate,
+          ),
           await counterNameMap(prisma, s.tenantId, s.coCode),
         );
         const dated = (iso?: string) => (iso ? formatDesktopDate(iso) : '');
@@ -319,7 +339,7 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
           counterPrintHtml({
             company: await companyName(req),
             // U290: the CRYSTAL_RPT 'O' title, the text and the To date (NextDm RP_TAG.cs:3279-3286), as the Tag Stock prints.
-            title: `${COUNTER_PRINT_TITLE}${dated(filters.toDate)}`,
+            title: `${COUNTER_PRINT_TITLE}${dated(toDate)}`,
             template: counterPrintTemplate(summary),
             summary,
             model,
@@ -340,12 +360,13 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
         tab,
         filters,
       );
+      const dates = boxes(filters);
       const { title, template } = tagStockPrintTitle({
         kind,
         view: rep.view,
         lcCode: filters.lcCode,
-        fromDate: filters.fromDate,
-        toDate: filters.toDate,
+        fromDate: dates.fromDate,
+        toDate: dates.toDate,
       });
       if (kind !== 'print') {
         const groups = await itemGroupMap(prisma, s.tenantId, s.coCode);
@@ -359,11 +380,7 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
             company: await companyName(req),
             title,
             template,
-            model: buildSummPrint(
-              rows,
-              kind === 'summ-product' ? 'product' : 'item',
-              filters.toDate,
-            ),
+            model: buildSummPrint(rows, kind === 'summ-product' ? 'product' : 'item', dates.toDate),
           }),
         );
       }
@@ -389,7 +406,7 @@ export function registerTagStockRoutes(app: FastifyInstance, h: TagStockRouteHel
       return reply
         .type('text/html; charset=utf-8')
         .send(
-          tagStkRptHtml({ company, address, title, lines: buildTagStkRpt(rows, filters.toDate) }),
+          tagStkRptHtml({ company, address, title, lines: buildTagStkRpt(rows, dates.toDate) }),
         );
     } catch (error) {
       if (fail(reply, error)) return reply;

@@ -90,6 +90,7 @@ const orderReportLayout: RpAllLayout = {
   sort: [{ key: 'acCode' }],
   keys: { voucher: ORDER_KEY, line: ['srNo'] },
   rowLevels: ['voucher', 'line'],
+  voucherRowPerGroup: true,
   columns: [
     col('vchNo', 'Ord No', 'text', 'voucher'),
     col('vchDate', 'Ord Date', 'date', 'voucher'),

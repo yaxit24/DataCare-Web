@@ -10,7 +10,7 @@ const filters = {
 };
 
 /**
- * Gst Report -> Print Gstr 1, Print Gstr 2, Print Gstr 3: the statutory forms (RP_GST.cs:1758, :1997, :2162). The query
+ * Gst Report -> Gstr 1, Gstr 2, Gstr 3: the statutory forms (RP_GST.cs:1758, :1997, :2162). The query
  * carries the screen's dates, Book and Party; the Section Type box belongs to Gstr 1 alone (:2025-2130).
  */
 describe('statutory print query', () => {

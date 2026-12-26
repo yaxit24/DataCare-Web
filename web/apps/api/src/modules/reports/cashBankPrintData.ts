@@ -7,6 +7,7 @@ import {
   lcFirst,
   loadAccount,
   loadBook,
+  openingBefore,
   resolvePeriod,
   type CashBankPeriod,
   type CashBankQuery,
@@ -142,7 +143,12 @@ export async function cashBankPrintData(
     if (q.bookCode && !book)
       throw new CashBankRequestError('book-not-found', 404, { bookCode: q.bookCode });
     if (!account) return { account, book, period, openingNet: 0, records: [] };
-    const openingNet = await printOpening(tx, s, account.acCode, period.fromDate);
+    const openingNet = await printOpening(
+      tx,
+      s,
+      account.acCode,
+      openingBefore(period.fromDate, s.coYear),
+    );
     const rows = await printRecords(tx, s, account.acCode, book?.coBook, period);
     return {
       account,

@@ -152,7 +152,7 @@ export default function TagStockPage() {
   const zoom = async (index: number) => {
     const row = rows[index];
     if (!row || summ || report?.view !== 'tag') return;
-    // A tag carried from an earlier year: the desktop's copy sits in book 000, which opens nothing (RP_TAG.cs:8924).
+    // A tag of an earlier year has no opening voucher of this year on the web (RTG-034, desktop-adaptations.md).
     if (row.carried) return;
     await openVoucher(String(row.book ?? ''), String(row.vchNo ?? ''));
   };

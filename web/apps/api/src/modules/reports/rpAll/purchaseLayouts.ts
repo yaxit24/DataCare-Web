@@ -197,6 +197,8 @@ const itemLayout: RpAllLayout = {
     col('lineNetAmt', 'BillAmt', 'money', 'line', { total: true }),
   ],
   grandTotal: true,
+  // Section11 sums the fine, the net weight and the bill amount only; Section10, per book, sums all five.
+  grandTotalColumns: ['nwt', 'fine', 'lineNetAmt'],
   grandTotalCaption: 'Total :',
 };
 

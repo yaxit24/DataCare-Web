@@ -192,7 +192,7 @@ const counterLayout: RpAllLayout = {
 
 // ---- Bill prints ---------------------------------------------------------------------------------------------------
 
-/** One row per printed document; the screen prints each through the row's `printPath`. */
+/** One row per printed document, each through its `printPath`: all together (Print All) or one by one. */
 const billLayout = (template: string, titlePrefix: string, amountCaption: string): RpAllLayout => ({
   template,
   titlePrefix,
@@ -212,13 +212,11 @@ const billLayout = (template: string, titlePrefix: string, amountCaption: string
 
 const q = (value: string) => encodeURIComponent(value);
 /**
- * The copy text of every RP_ALL bill print: the N path's MaPirntCopy = "'ACCOUNT COPY'" (RP_ALL.cs:9118 Sales Bill,
- * :9881 Cash/Bank Bill, :11102 Wh Summ). The O path prints InVoiceType = 'DUPLICATE FOR SUPPLIER' instead (:9124,
- * :9888, :11108); the web has no CO_SET.CRYSTAL_RPT setting and follows the N path for all four (desktop-adaptations.md).
+ * The copy text of every RP_ALL bill print: InVoiceType = 'DUPLICATE FOR SUPPLIER' (RP_ALL.cs:9059 Sales Bill, :9823
+ * Cash/Bank Bill, :11042 Wh Summ). The other branch, ACCOUNT COPY, runs only when CO_SET.CRYSTAL_RPT is N; the installer
+ * leaves it empty and an empty value is O (MS_OPNCOMP.cs:1283-1286).
  */
-const BILL_COPY = 'A';
-/** The same text on the Receipt/Payment voucher print, which takes the label itself (cashBankCheque.ts). */
-const FINANCE_COPY = 'ACCOUNT COPY';
+const BILL_COPY = 'D';
 
 /** The PRINT_MAST file the selection prints with (the PRINT_SET_A = 'Y' row the query read), else a name. */
 const printFileOr = (fallback: string) => (records: readonly RpAllRecord[]) => {
@@ -269,20 +267,20 @@ const wholesaleBill: SalesVariant = {
   // RATE_CUT_DATA.DR_AMT is the bill amount the PRINT_MAST layouts print in words (@WordRuppes).
   derive: (r) => ({ amount: n(r, 'drAmt') }),
   printPath: (r) =>
-    `/wholesale-sales/${q(t(r, 'vchNo'))}/print?coBook=${q(t(r, 'coBook'))}&format=html&copy=${BILL_COPY}`,
+    `/wholesale-sales/${q(t(r, 'vchNo'))}/print?coBook=${q(t(r, 'coBook'))}&format=html&copy=S`,
   // The PRINT_MAST 'WH SALES' file with PRINT_SET_A = 'Y' (RP_ALL.cs:11020-11059); the web prints the Wh Sales bill.
   templateOf: printFileOr('WhSalesBill'),
   filters: BILL_FILTERS,
   cite: 'RP_ALL.cs:11009-11122',
 };
 
-/** CashBankBill(.Ac): the copy the N print path passes (RP_ALL.cs:9879 MaPirntCopy = "'ACCOUNT COPY'"). */
+/** CashBankBill(.Ac), one print per voucher. */
 const cashBill: SalesVariant = {
   layout: billLayout('CashBankBill', 'Cash/Bank Bill', 'Amount'),
   query: { from: 'bills', kind: 'cash' },
   derive: (r) => ({ amount: n(r, 'recAmt') }),
   printPath: (r) =>
-    `/finance/${t(r, 'inoutType') === 'I' ? 'receipt' : 'payment'}-voucher?vchNo=${q(t(r, 'vchNo'))}&coBook=${q(t(r, 'coBook'))}&format=html&copy=${q(FINANCE_COPY)}`,
+    `/finance/${t(r, 'inoutType') === 'I' ? 'receipt' : 'payment'}-voucher?vchNo=${q(t(r, 'vchNo'))}&coBook=${q(t(r, 'coBook'))}&format=html&copy=${BILL_COPY}`,
   // BOOK_TYPE 'T' prints CashBankBillAc, any other CashBankBill (RP_ALL.cs:9815-9839).
   templateOf: (records) =>
     records.some((r) => t(r, 'bookType') === 'T') ? 'CashBankBillAc' : 'CashBankBill',

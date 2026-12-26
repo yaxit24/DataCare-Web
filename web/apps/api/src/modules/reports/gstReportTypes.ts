@@ -122,8 +122,6 @@ export class GstReportRequestError extends Error {
       | 'csv-not-emitted'
       | 'csv-not-settled'
       | 'invalid-date'
-      | 'invalid-date-range'
-      | 'date-outside-year'
       | 'scope-incomplete',
     readonly statusCode: 400 | 422,
     readonly details: Record<string, unknown> = {},

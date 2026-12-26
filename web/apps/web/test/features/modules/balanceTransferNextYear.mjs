@@ -188,6 +188,18 @@ const itemBalance = async (ctx) =>
     )
   )[0];
 
+/** Item Opening's answer is there before its grid is drawn: wait for the carried item's row. The case then asserts it. */
+const itemRowDrawn = (page) =>
+  page
+    .waitForFunction(
+      (code) =>
+        [...document.querySelectorAll('input[aria-label^="ItCode row "]')].some(
+          (box) => box.value === code,
+        ),
+      ITEM.code,
+    )
+    .catch(() => undefined);
+
 export const nextYearCases = [
   C(
     'reopen.party-opening-screen-shows-carry',
@@ -313,6 +325,7 @@ export const nextYearCases = [
           // The answer's headers are here before its rows are drawn: the grid is read once the screen says it is loaded.
           await page.getByTestId('item-opening-loaded').waitFor();
           // The type's items are listed in GR_CODE, IT_CODE order; find the carried one.
+          await itemRowDrawn(page);
           let at = 0;
           for (let r = 1; r <= 40; r++) {
             const cell = page.getByLabel(`ItCode row ${r}`, { exact: true });
@@ -426,6 +439,7 @@ export const nextYearCases = [
             ),
             type.press('Enter'),
           ]);
+          await itemRowDrawn(page);
           let at = 0;
           for (let r = 1; r <= 40; r++) {
             const cell = page.getByLabel(`ItCode row ${r}`, { exact: true });

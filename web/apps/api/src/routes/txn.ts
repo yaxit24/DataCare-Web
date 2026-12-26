@@ -914,8 +914,10 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       .trim()
       .toUpperCase();
     if (!code) return undefined;
-    // A: the "ACCOUNT COPY" the RP_ALL bill buttons pass on the N print path (RP_ALL.cs:9118, :9881, :11102).
+    // A: the "ACCOUNT COPY" of the desktop's other print path (RP_ALL.cs:9053), which a Lite shop does not reach.
     if (code === 'A') return ORDER_REPORT_COPIES.ACCOUNT;
+    // S: the RP_ALL bill buttons' copy on the Wh Sales bill, whose own Duplicate says only DUPLICATE (RP_ALL.cs:11042).
+    if (code === 'S') return ORDER_REPORT_COPIES.D;
     if (code !== 'O' && code !== 'D' && code !== 'T') {
       void reply.code(400).send({
         error: 'DocumentCopyError',

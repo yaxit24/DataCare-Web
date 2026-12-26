@@ -240,7 +240,8 @@ export function runLayout(layout: RpAllLayout, records: readonly RpAllRecord[]):
     const voucherKey = levelKey(record, voucherFields) ?? '';
     const shows = (level: RpAllLevel) =>
       layout.rowLevels.includes(level) && !layout.suppress?.[level]?.(record);
-    if (voucherKey !== lastVoucher && shows('voucher')) {
+    const headed = layout.voucherRowPerGroup === true && lastVoucher !== null;
+    if (voucherKey !== lastVoucher && !headed && shows('voucher')) {
       rows.push({
         level: 'voucher',
         groupPath: path,
@@ -281,10 +282,14 @@ export function runLayout(layout: RpAllLayout, records: readonly RpAllRecord[]):
     const key = levelKey(record, voucherFields);
     if (key !== null) vouchers.add(key);
   }
+  const totals = countOnceTotals(layout, sorted, layout.grandTotalKeys);
+  if (layout.grandTotalColumns)
+    for (const key of Object.keys(totals))
+      if (!layout.grandTotalColumns.includes(key)) delete totals[key];
   return {
     rows: layout.voucherRowAfter ? voucherRowsAfterLines(rows) : rows,
     groups,
-    totals: countOnceTotals(layout, sorted, layout.grandTotalKeys),
+    totals,
     voucherCount: vouchers.size,
   };
 }

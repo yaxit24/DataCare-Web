@@ -42,8 +42,8 @@ export function salesQuery(
   // `bookCode`, not `coBook`: `coBook` is also the session's book and would refuse a typed unknown book (409).
   const set = (name: string, value: string) => value.trim() && query.set(name, value.trim());
   set('bookCode', filters.bookCode);
-  // Select Book only counts while its check box is ticked and at least one book was picked (RP_ALL.cs:11392).
-  if (filters.selectBook && filters.books.length) query.set('books', filters.books.join(','));
+  // The chosen books stay in force when the tick is taken off, which only hides the list (RP_ALL.cs:11287-11303, :11392).
+  if (filters.books.length) query.set('books', filters.books.join(','));
   set('prCode', filters.prCode);
   set('grCode', filters.grCode);
   set('acCode', filters.partyCode);
