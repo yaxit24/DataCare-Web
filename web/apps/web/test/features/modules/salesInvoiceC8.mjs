@@ -80,11 +80,21 @@ export function salesInvoiceC8Cases(h) {
           );
           const want = { line: own.emp, bill: '001' };
           assert.deepEqual(rows, [want, want]);
+          // The bill goes again: the modules after this one sell from the same loose stock.
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+          await h.loadVoucher(page, vchNo);
+          const [deleted] = await Promise.all([
+            page.waitForResponse(
+              (r) => r.request().method() === 'DELETE' && /\/api\/sales\//.test(r.url()),
+            ),
+            page.getByRole('button', { name: 'Delete', exact: true }).click(),
+          ]);
+          assert.equal(deleted.status(), 200, await deleted.text());
           return {
             observation: `grid ${heads.join(', ')}; stones ${stones.join(', ')}; saved ${vchNo} ${JSON.stringify(rows)}`,
             expected: { lines: [want, want] },
             database: { rows },
-            downstream: { saved: vchNo },
+            downstream: { saved: vchNo, deletedAgain: true },
           };
         } finally {
           await run(ctx, `UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`);
