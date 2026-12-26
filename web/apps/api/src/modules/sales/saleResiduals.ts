@@ -104,16 +104,7 @@ export function resolveSaleTenders<T extends TenderInput>(
     if (error) throw fail(error);
   }
   const out: T & TenderInput = { ...input };
-  // A negative tender or adjustment row would raise the bill outstanding instead of settling it (review of #250).
-  const negative = (rows: Array<{ amount?: unknown }> | undefined, what: string) => {
-    const i = (rows ?? []).findIndex((r) => num(r?.amount) < 0);
-    if (i >= 0) throw fail(`${what} row ${i + 1}: the amount cannot be negative`);
-  };
-  negative(input.upiRows, 'UPI');
-  negative(input.creditNotes, 'Credit note');
-  negative(input.orders, 'Order');
-  if (input.orderRef?.adjustAmt != null && num(input.orderRef.adjustAmt) < 0)
-    throw fail('Order row 1: the amount cannot be negative');
+  // SAL-549: a negative UPI, credit note or order amount is taken as typed (TR_SALE.cs:6792-6794, :15670-15748).
   if (input.upiRows) {
     const rows = input.upiRows.filter((r) => text(r?.acCode) !== '' && num(r?.amount) !== 0);
     const sum = r2(rows.reduce((s, r) => s + num(r.amount), 0));

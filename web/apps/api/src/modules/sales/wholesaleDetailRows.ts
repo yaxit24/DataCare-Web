@@ -12,8 +12,7 @@ import {
  * previews with; this module validates what arrives, resolves the item's type, rolls the rows into the line and reads
  * the stored rows back for the reopen.
  *
- * The hosted service refuses a negative or non-numeric figure (the desktop has no check; a web request is not a
- * keyboard). A line that names a tag and sends no rows takes its stones from the tag (`wholesaleTagStones.ts`); rows typed
+ * The hosted service refuses a non-numeric figure (the desktop's `Val` reads it as 0); a negative one is taken as typed. A line that names a tag and sends no rows takes its stones from the tag (`wholesaleTagStones.ts`); rows typed
  * over them (the item-detail grid opens on a tagged row too, TR_WH_SALE.cs:7109-7277, :11264-11286) roll into the line as a
  * loose line's do.
  * Rows copied from a source document (`detailsCopied`: the Approval or quotation import, or the reopen) travel with
@@ -85,8 +84,6 @@ function validateDetail(raw: unknown, line: number, index: number): Row {
     const parsed = value == null || value === '' ? 0 : Number(value);
     if (!Number.isFinite(parsed))
       throw new WholesaleDetailValidationError(`${where}: ${field} is not a number`);
-    if (parsed < 0)
-      throw new WholesaleDetailValidationError(`${where}: ${field} cannot be negative`);
     out[field] = parsed;
   }
   for (const [field, limit] of Object.entries(TEXT_LIMITS)) {
@@ -381,12 +378,11 @@ export async function assertDetailsSent(
   }
 }
 
-/** Fine kasar from the request: absent means 0; a negative or non-numeric value is refused; stored to 3 places. */
+/** Fine kasar from the request: absent means 0, either sign (TR_WH_SALE.cs:15985-16005), 3 places; a non-number is refused. */
 export function kasarFine(raw: unknown, label: string): number {
   if (raw == null || raw === '') return 0;
   const value = Number(raw);
   if (!Number.isFinite(value)) throw new WholesaleDetailValidationError(`${label} is not a number`);
-  if (value < 0) throw new WholesaleDetailValidationError(`${label} cannot be negative`);
   return round(value, 3);
 }
 

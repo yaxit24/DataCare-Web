@@ -2151,9 +2151,7 @@ export async function writeRateCut(
       issuedRows,
       detailPlan?.rows,
     );
-    const stockRows = movesStock
-      ? buildStockRows(rowCtx, issuedRows, receivedRows, settings.oldGoldType)
-      : [];
+    const stockRows = movesStock ? buildStockRows(rowCtx, issuedRows, receivedRows, settings) : [];
     await insertRowTx(tx, 'TEMP_BOOK_DATA', tenantId, {
       CO_CODE: key.CO_CODE,
       LC_CODE: key.LC_CODE,

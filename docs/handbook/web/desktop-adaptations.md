@@ -2330,7 +2330,7 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   auto-save (U18, `TempSave`) keeps the voucher open, as before.
 - **Wh Sales, safer answers (WP-FX6).** Where the desktop accepts or drops something without a word, the web says so and
   saves nothing: a receive row with a weight or value but no item (`TR_WH_SALE.cs:13240` leaves it out), a form with
-  nothing in it (`:12914` clears it), a negative stone figure (`:7744-7959`) or fine kasar (`:15985-16005`), and a leg
+  nothing in it (`:12914` clears it), and a leg
   whose account the book does not have (`Ac_Ledr.cs:613-779` leaves it out, and the voucher does not balance). The two
   silver legs 07 and 14 are the exception: a book without the silver accounts posts none, as on the desktop. The
   question of the approval import (`:16558`) opens with the cursor on No; a browser's question opens on OK.
@@ -2571,7 +2571,6 @@ moved over from the desktop with a card on`00045` therefore prints the cash less
   (`TR_SALE.cs:14827-14844`). The web refuses any tag that is not in stock, with its own words.
 - **Lock date on an edit (SAL-534).** The desktop checks the new date only (`TR_SALE.cs:14897`), so a bill can be moved out
   of a locked period. The web checks the old date too.
-- **Negative UPI, credit note or order rows (SAL-549)** are refused; they would raise the outstanding.
 - **Loose stock below zero (SAL-550)** is checked again in the save, not only when the row is typed.
 - **Approval line of a removed row (SAL-049).** The desktop frees it at once, before the bill is saved
   (`TR_SALE.cs:11834-11842`); a bill that is then left unsaved keeps a line that is free. The web frees it in the save.

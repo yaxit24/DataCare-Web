@@ -3333,7 +3333,7 @@ export const wholesaleSale = {
       'refusal.kasar-any-number',
       'T06',
       'refusal',
-      'The kasar boxes take any number and format it "0.000" (TR_WH_SALE.cs:16035): -1 is -1.000, 12.3456 is 12.346, text is 0.000; the hosted service refuses a negative kasar on save',
+      'The kasar boxes take any number and format it "0.000" (TR_WH_SALE.cs:16035): -1 is -1.000, 12.3456 is 12.346, text is 0.000; the save keeps -1.000 (WHS-223, :15985-16005)',
       async (ctx) => {
         const t = await seedTag(ctx);
         const { page } = await open(ctx);
@@ -3347,16 +3347,19 @@ export const wholesaleSale = {
           await value(page, 'Ksr Fine Dr', shown);
         }
         await typeKasar(page, 'Ksr Fine Dr', '-1');
-        const before = await counts(ctx);
-        const response = await sell(page, { tag: t.tag, cutFine: t.fine, cash: 59540 });
-        assert.equal(response.status(), 400, await response.text());
-        assert.deepEqual(await counts(ctx), before, 'nothing written');
         assert.equal(await box.inputValue(), '-1.000');
+        const response = await sell(page, { tag: t.tag, cutFine: t.fine, cash: 59540 });
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [row] = await ctx.rows(
+          `SELECT "KSR_FINE_DR"::float8 AS dr FROM "RATE_CUT_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.equal(row.dr, -1);
         return {
-          observation:
-            'formatted as the desktop does; the save of -1.000 is refused, nothing written',
-          expected: { status: 400 },
-          database: { before },
+          observation: 'formatted as the desktop does; the save keeps -1.000',
+          expected: { status: 201, ksrFineDr: -1 },
+          database: { row },
         };
       },
     ),

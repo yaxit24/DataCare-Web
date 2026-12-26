@@ -1804,6 +1804,7 @@ async function writeSaleTx(
         issuedTags.get(idx)?.stock,
         behavior.stockWeightSource,
       ),
+    tagWeightDiff: behavior.saleTagWeightDiffReconciled,
     ctx: { key, vchDate: voucherDate, bookPolicy, acCode: input.acCode, mainUser: ctx.mainUser },
   });
 
