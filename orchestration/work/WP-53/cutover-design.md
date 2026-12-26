@@ -683,6 +683,7 @@ Against the web's own database on the same machine (`MIGRATE_DATABASE_URL` the o
 
 ```powershell
 node tools/cutover/load.mjs load --from=D:\cutover-local\x24 --tenant=trial-r24
+node tools/cutover/load.mjs open --tenant=trial-r24 --co=01 --login=<administrator> --password-file=D:\cutover-local\r24.txt
 node tools/cutover/load.mjs clear --tenant=trial-r24
 ```
 
@@ -690,7 +691,10 @@ node tools/cutover/load.mjs clear --tenant=trial-r24
 - The checks of §7.3 run first. One transaction loads the company, or nothing; the rows of everybody else are counted before
   and after, and the runtime role counts the company again after the commit.
 - `STATE_MAST` and `COUNTRY_MAST` belong to the whole tenant: a second company adds only what is missing.
-- Imported logins have no password and must get one (S7). Both commands leave a row in `data_repair_run`.
+- Imported logins have no password. `open` gives the administrator a one-time one, which is only in the file and must be
+  changed at the first login; the administrator sets the others on User Create. It also gives every login its rights.
+  It needs `pnpm --filter @datacare/api build` first. The web shows the tenant that `APP_TENANT_ID` names.
+- Both commands leave a row in `data_repair_run`.
 - An error names the table and the Postgres code (`23505` is a duplicate key), never a value.
 
 ---

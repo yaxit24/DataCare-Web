@@ -4,16 +4,18 @@
  * trial away again. Section 6 of orchestration/work/WP-53/cutover-design.md.
  *
  *   node tools/cutover/load.mjs load --from=<folder written by extract> --tenant=trial-<name> [--accept-rounding]
+ *   node tools/cutover/load.mjs open --tenant=trial-<name> --co=<code> --login=<administrator> --password-file=<new file>
  *   node tools/cutover/load.mjs clear --tenant=trial-<name>
  *
  *  - Trials only: the tenant's name begins with "trial-" and the database is on this machine. Loading a live shop stays
  *    blocked (production-cutover-load in packages/core/containment.mjs); there is no switch for it here.
  *  - One transaction. It counts the rows of everybody else before and after; a difference takes everything back.
  *  - After the commit the runtime role, which sees one tenant only, counts again.
+ *  - `open` gives the administrator a one-time password, written to the file and never printed, and every login its rights.
  *  - Every load and clearing is a row of data_repair_run.
  */
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadKnowledge } from './inventory.mjs';
@@ -238,22 +240,49 @@ export async function clearTrial({ owner, app, tenant }) {
   return { tenant, tables: Object.keys(removed).length, rows };
 }
 
+/** Gives the company's administrator a one-time password. `openCompany` is the web's own openImportedCompany. */
+export async function openTrial({ app, tenant, co, login, passwordFile, openCompany }) {
+  const password = randomBytes(12).toString('base64url');
+  try {
+    writeFileSync(passwordFile, `${password}\n`, { flag: 'wx', mode: 0o600 });
+  } catch {
+    throw new InventoryError('password-file');
+  }
+  let opened = null;
+  try {
+    opened = await openCompany(
+      app,
+      { tenantId: tenant, coCode: co },
+      { loginName: login, password },
+    );
+  } finally {
+    if (!opened) rmSync(passwordFile, { force: true });
+  }
+  if (!opened) throw new InventoryError('login-not-found');
+  return { tenant, logins: opened.logins };
+}
+
+const NEEDS = { load: ['from'], open: ['co', 'login', 'password-file'], clear: [] };
+
 export function parseArguments(args) {
   const [command, ...rest] = args;
-  if (command !== 'load' && command !== 'clear') throw new InventoryError('load-usage');
+  if (!Object.hasOwn(NEEDS, command ?? '')) throw new InventoryError('load-usage');
   const options = { command, acceptRounding: false };
   for (const argument of rest) {
-    const [, name, value] = argument.match(/^--(from|tenant)=(.+)$/s) ?? [];
-    if (argument === '--accept-rounding') options.acceptRounding = true;
+    const [, name, value] = argument.match(/^--(from|tenant|co|login|password-file)=(.+)$/s) ?? [];
+    if (argument === '--accept-rounding' && command === 'load') options.acceptRounding = true;
     else if (name && options[name] === undefined) options[name] = value.trim();
     else throw new InventoryError('argument-not-allowed');
   }
-  if (!options.tenant || (command === 'load') !== Boolean(options.from))
+  const given = Object.keys(options).filter(
+    (name) => !['command', 'acceptRounding'].includes(name),
+  );
+  if (given.sort().join() !== ['tenant', ...NEEDS[command]].sort().join())
     throw new InventoryError('load-usage');
   return options;
 }
 
-export async function main(args, env, { open, out, err }) {
+export async function main(args, env, { open, openCompany, out, err }) {
   const clients = [];
   try {
     const options = parseArguments(args);
@@ -262,10 +291,11 @@ export async function main(args, env, { open, out, err }) {
     for (const url of [ownerUrl, appUrl]) assertTrial(options.tenant, url);
     for (const url of [ownerUrl, appUrl]) clients.push(await open(url));
     const [owner, app] = clients;
-    const result =
-      options.command === 'load'
-        ? await loadTrial({ ...options, owner, app })
-        : await clearTrial({ ...options, owner, app });
+    const run = { load: loadTrial, clear: clearTrial, open: openTrial }[options.command];
+    const result = await run({
+      ...{ ...options, owner, app, openCompany },
+      passwordFile: options['password-file'],
+    });
     out(`${JSON.stringify(result, null, 1)}\n`);
     return 0;
   } catch (error) {
@@ -283,6 +313,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
     open: async (url) => {
       const { PrismaClient } = await import('../../packages/db/dist/index.js');
       return new PrismaClient({ datasourceUrl: url, errorFormat: 'minimal', log: [] });
+    },
+    openCompany: async (...input) => {
+      const { openImportedCompany } =
+        await import('../../apps/api/dist/modules/rbac/userMaster.js');
+      return openImportedCompany(...input);
     },
     out: (text) => process.stdout.write(text),
     err: (text) => process.stderr.write(text),

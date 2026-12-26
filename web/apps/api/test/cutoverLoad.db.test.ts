@@ -1,10 +1,13 @@
 /** WP-53 S4: a trial load of a synthetic extraction, seen through both database roles. */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { clearTrial, loadTrial } from '../../../tools/cutover/load.mjs';
+import { openImportedCompany } from '../src/modules/rbac/userMaster.js';
+import { FORM_CATALOG } from '../src/modules/rbac/formCatalog.js';
+import { verifyPassword } from '../src/modules/auth/password.js';
+import { clearTrial, loadTrial, openTrial } from '../../../tools/cutover/load.mjs';
 import { writeExtraction } from '../../../tools/cutover/test/extraction.mjs';
 
 const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
@@ -38,8 +41,11 @@ const TABLES = {
     ],
   },
   LOGIN_MAST: {
-    columns: { CO_CODE: text, LOGIN_NAME: text, LOGIN_PWD: text },
-    rows: [['01', 'Counter', null]],
+    columns: { CO_CODE: text, LOGIN_NAME: text, LOGIN_PWD: text, LOGIN_CATG: text },
+    rows: [
+      ['01', 'Counter', null, 'U'],
+      ['01', 'Owner', null, 'A'],
+    ],
     secret: ['LOGIN_PWD'],
   },
   STATE_MAST: {
@@ -72,7 +78,7 @@ const TABLES = {
   it('stores every value exactly, for its own tenant only', async () => {
     await loadTrial({ owner, app, from: from(TABLES), tenant: OTHER });
     const result = await loadTrial({ owner, app, from: from(TABLES), tenant: TENANT });
-    expect(result).toMatchObject({ tables: 3, rows: 5 });
+    expect(result).toMatchObject({ tables: 3, rows: 6 });
     const rows = await read(
       TENANT,
       `SELECT tenant_id, "AC_CODE" ac, "DR_AMT"::text dr, "FINE_WT"::text fine, "VCH_DATE"::text d,
@@ -93,9 +99,40 @@ const TABLES = {
   it('nobody can log in with an imported account until a password is set', async () => {
     const [login] = await read(
       TENANT,
-      'SELECT "LOGIN_NAME" name, "LOGIN_PWD" pwd, "PASSWORD_RESET_REQUIRED" reset FROM "LOGIN_MAST"',
+      'SELECT "LOGIN_NAME" name, "LOGIN_PWD" pwd, "PASSWORD_RESET_REQUIRED" reset FROM "LOGIN_MAST" ORDER BY 1',
     );
     expect(login).toEqual({ name: 'Counter', pwd: null, reset: 'Y' });
+  });
+
+  it('opens the company for its administrator with a one-time password that is only in the file', async () => {
+    const open = (login: string, passwordFile: string) =>
+      openTrial({
+        app,
+        tenant: TENANT,
+        co: '01',
+        login,
+        passwordFile,
+        openCompany: openImportedCompany,
+      });
+    const refused = join(folder, 'refused.txt');
+    await expect(open('Counter', refused)).rejects.toMatchObject({ code: 'login-not-found' });
+    expect(existsSync(refused)).toBe(false);
+
+    const file = join(folder, 'owner.txt');
+    // The name as the owner types it; the desktop finds it without regard to case.
+    expect(await open('OWNER', file)).toEqual({ tenant: TENANT, logins: 2 });
+    const [login] = await read(
+      TENANT,
+      `SELECT "LOGIN_PWD" pwd, "PASSWORD_RESET_REQUIRED" reset FROM "LOGIN_MAST" WHERE "LOGIN_NAME"='Owner'`,
+    );
+    expect(login?.reset).toBe('Y');
+    expect(await verifyPassword(String(login?.pwd), readFileSync(file, 'utf8').trim())).toBe(true);
+    const rights = await read(
+      TENANT,
+      `SELECT "USER_NAME" name, count(*)::int n FROM "USER_SET" WHERE "FRM_VIEW"='Y' GROUP BY 1 ORDER BY 1`,
+    );
+    expect(rights).toEqual(['Counter', 'Owner'].map((name) => ({ name, n: FORM_CATALOG.length })));
+    await expect(open('Owner', file)).rejects.toMatchObject({ code: 'password-file' });
   });
 
   it('refuses a company that is already there, and keeps nothing of a load that fails', async () => {
@@ -148,7 +185,7 @@ const TABLES = {
 
   it('a clearing takes this trial away, leaves the other one, and both are on record', async () => {
     const cleared = await clearTrial({ owner, app, tenant: TENANT });
-    expect(cleared.rows).toBe(5);
+    expect(cleared.rows).toBeGreaterThan(6);
     expect(await read(TENANT, 'SELECT 1 FROM "AC_DATA"')).toEqual([]);
     expect(await read(OTHER, 'SELECT 1 FROM "AC_DATA"')).toHaveLength(3);
     await loadTrial({ owner, app, from: from(TABLES), tenant: TENANT });
