@@ -859,9 +859,10 @@ double-clicked (`:4663-4666`), stays out of the web.
   desktop): ItCode, TagNo, Counter, Design, Size, HuId, Pcs, GrWt, LsWt, NetWt, LCode, LType, LbrRate, LbrAmt, OthAmt,
   PrCost, Mrp, Image, KrCod. The hidden ones are saved 0, as their blank cells are, so fine = net weight and KR_FINE =
   the row's Fine (the Lite desktop saved KR_FINE 10 / 5.5, C2 spec). Image is not saved (no BAR_DETL column; the
-  desktop opens the image capture). EMP_CODE has no BAR_DETL column in the web schema.
-- **Not built.** The HuId weight boxes (HM_ID2..4 and weights), order-linked tag rows (ORD_*, hidden in the Lite template)
-  and the per-row Ctrl+D delete of a stored tag before saving (TR_PURC.cs:10160-10210: the web deletes the row from the
+  desktop opens the image capture). EMP_CODE is kept (migration 20261226130030), its hidden cell is not drawn.
+- **Order-linked tags and HuId weights (PUR-098, 111, 144, 207, 213, 214).** OrdNo with its F1 help shows where the company
+  switched the column on; the seven HuId boxes stand under the grid, as on the desktop.
+- **Not built.** The per-row Ctrl+D delete of a stored tag before saving (TR_PURC.cs:10160-10210: the web deletes the row from the
   grid and the save rewrites the voucher).
   VCH_SRNO follows the web's one counter per location, as for Tag Opening.
 - **Photograph of a tag (G212).** The panel follows the tag row the cursor was last on, keyed by TagNo and VCH_SRNO
@@ -1648,8 +1649,13 @@ entry on a T book while the bill has a tax. The deliberate differences:
   KR_FINE 0 while the sale took its ITM_FINE out of the fine stock (Sale_Stk, `Ac_Stock.cs:108`; the stock report reads
   ITM_FINE going out and KR_FINE coming in, `RP_STOCK.cs:2896`). Only then the web takes the sale's own touch, wastage and
   ITM_FINE. The desktop has other ways to a fine: the F1 pick of a single sold line copies ITM_FINE (`:3929`), and leaving
-  a cell of a row without touch and wastage sets the fine to net + ghat (`:4838`). So this is not a proven desktop defect:
-  what the desktop saves for such a line awaits the live measurement, Win(2) question 41 on issue #480.
+  a cell of a row without touch and wastage sets the fine to net + ghat (`:4838`). Measured on the live desktop (Win(2)
+  question 41, 26 December 2026): a whole-bill import saved untouched puts the sold fine back as 0, while the F1 pick and the
+  walk through the cells restore it. The first is a desktop fault and is not copied; the web restores the fine in every case.
+- **A NetAmt typed on a K line (SRT-117, SRT-130).** The labour takes the difference and its rate is worked per kg, so net 10
+  and labour 500 give LbrRate 50,000. The desktop divides by 1000 here (`:5024`, `:7051`) where it multiplies elsewhere
+  (`:4936`): measured, it shows and saves LbrRate 0, and 50,000 once ItRate is left again; the amount is 500 both times (Win(2)
+  question 42). A desktop fault, not copied, in the received and the given grid.
 - **Untaxed interstate returns reopen.** A reopened return takes its inter-state flag from the stored `AC_GST_TYPE`, so
   an exchange the customer paid (no IGST) can be edited.
 - **Tags taken back (B214).** As on the desktop, every line taken back gets an id of its own when it is added or
@@ -2202,8 +2208,8 @@ for the same content in a web layout. What the web does and where it differs:
     `InVoiceType = ...` (`TR_PURC.cs:13613`, `:13658`), so a bill sent straight to the printer shows 0.00 (measured, WIN2
     D4). Not copied: the web prints the real closing balance.
   - Balances print as the desktop passes them (PUR-285, WIN2 D4): the signed Sum(CR - DR), then Cr above zero and Dr
-    otherwise, as "-500.00 Dr" (`DC_Main.cs:1451-1466`). The number format of the Crystal field was not seen. Silver prints with 3 decimals (the desktop
-    formats 0.00 unless `MsSilverWt3Digit = Y`). `MsAcBal`'s DATA_TYPE filter is not applied (a Lite company is 'C').
+    otherwise, as "-500.00 Dr" (`DC_Main.cs:1451-1466`). The number format of the Crystal field was not seen. Silver has two
+    decimals unless `SILVER_THREE_DIGIT` is Y (PUR-286). `MsAcBal`'s DATA_TYPE filter is not applied (a Lite company is 'C').
   - The item name falls back to the item code and the HSN to the group's HSN; the file prints ITEM_MAST.IT_NAME and
     ITEM_MAST.HSN_CODE only.
   - Not built: KrRecVch / KrRecVchGst (Karigar Receive, edition B), OldItmSaleVch (Old Item Sales, edition S), and the

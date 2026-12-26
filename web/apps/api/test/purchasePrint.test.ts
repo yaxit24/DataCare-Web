@@ -64,6 +64,7 @@ const data = (file: PurchasePrintData['file']): PurchasePrintData => ({
   bookSrName: 'PR',
   bookType: file.endsWith('Gst') ? 'T' : '',
   mainBook: 'PURCHASE',
+  silverThreeDigit: false,
   balances: { opAmt: -500, clAmt: 5800, opGold: 1.25, clGold: -2.5, opSilver: 0, clSilver: 0 },
 });
 
@@ -129,5 +130,16 @@ describe('PurcBillA4', () => {
     const d = data('PurcBillA4');
     d.header.TAX_AMT = 0;
     expect(purchasePrintHtml(d)).not.toContain('Tax : ');
+  });
+  it('PUR-286: the silver balances have two decimals, three when SILVER_THREE_DIGIT is Y (TR_PURC.cs:13618-13619)', () => {
+    const d = data('PurcBillA4');
+    Object.assign(d.balances, { opSilver: -1.234, clSilver: 2.345 });
+    const two = purchasePrintHtml(d);
+    expect(two).toContain('<b>Silver Bal :</b> -1.23 Dr');
+    expect(two).toMatch(/<b>Silver Bal :<\/b> 2\.3[45] Cr/);
+    expect(two).toContain('1.250 Cr'); // gold keeps three
+    const three = purchasePrintHtml({ ...d, silverThreeDigit: true });
+    expect(three).toContain('<b>Silver Bal :</b> -1.234 Dr');
+    expect(three).toContain('<b>Silver Bal :</b> 2.345 Cr');
   });
 });

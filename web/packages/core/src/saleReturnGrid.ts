@@ -195,7 +195,7 @@ function pass(
     const labour = formatCell(typedTotal - c.otherAmount - c.metalAmount + c.discountAmount, 2);
     c.labourAmount = labour < 0 ? 0 : labour;
     if (c.labourAmount !== 0 && c.labourRate !== 0) {
-      c.labourRate = rateOf(c, rules, upper(c.labourCode) === 'K' ? 1 / 1000 : 1);
+      c.labourRate = rateOf(c, rules, upper(c.labourCode) === 'K' ? 1000 : 1);
       c.seen.labourRate = c.labourRate;
     }
     c.totalAmount = formatCell(typedTotal, 2);
