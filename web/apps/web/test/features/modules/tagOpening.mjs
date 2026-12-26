@@ -165,6 +165,11 @@ async function removeVoucher(page, vchNo, { tagGen = false } = {}) {
   ]);
   return response;
 }
+/** The form's own message box: the tag photo panel has another one, for the Tag Print right (B287). */
+const ownMessage = (page, text) =>
+  page
+    .locator('.msg.err[role="alert"]:not([data-testid])')
+    .and(page.getByText(text, { exact: true }));
 /**
  * A Delete the desktop refuses before its question (NextDm TR_TAG_OPBL.cs:11171-11194): the screen says the text and sends
  * nothing; the server refuses the same delete when it is asked directly.
@@ -175,7 +180,7 @@ async function refusedDelete(page, vchNo, text) {
   const count = (request) => (sent += request.method() === 'DELETE' ? 1 : 0);
   page.on('request', count);
   await deleteButton(page).click();
-  await page.getByText(text, { exact: true }).first().waitFor();
+  await ownMessage(page, text).waitFor();
   page.off('request', count);
   assert.equal(sent, 0, 'the screen refuses before it asks');
   const read = await page.request.get(`/api/stock/tag-opening/${vchNo}?coBook=${OPEN_BOOK}`);
@@ -1064,7 +1069,7 @@ export const tagOpening = {
           await grid(page, 'grossWt', 1).fill('12');
           const update = await save(page);
           assert.equal(update.status(), 403);
-          await page.getByText('You Have No Rights.....', { exact: true }).waitFor();
+          await ownMessage(page, 'You Have No Rights.....').waitFor();
           const remove = await refusedDelete(page, saved.vchNo, 'You Have No Rights.....');
           assert.equal(remove.status(), 403);
           const print = await page.request.post(

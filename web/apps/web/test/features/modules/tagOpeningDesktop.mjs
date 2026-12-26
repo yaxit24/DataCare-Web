@@ -408,7 +408,9 @@ export function tagOpeningDesktopCases(h) {
           who.on('dialog', note);
           await reopen(who, vchNo);
           await deleteButton(who).click();
-          await who.getByText(text, { exact: true }).waitFor();
+          // The form's own message box: the tag photo panel has another one, for the Tag Print right (B287).
+          const box = who.locator('.msg.err[role="alert"]:not([data-testid])');
+          await box.and(who.getByText(text, { exact: true })).waitFor();
           who.off('dialog', note);
           assert.deepEqual(asked, []);
         };
