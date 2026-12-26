@@ -49,7 +49,13 @@ const C = (id, group, kind, source, run) => ({
   run,
 });
 const startYear = fiscalYearStart();
-const WINDOW = { from: `01/04/${startYear}`, to: dmy(businessToday()) };
+/** `to` is read when it is used: a run that passes midnight saves its vouchers on the new day. */
+const WINDOW = {
+  from: `01/04/${startYear}`,
+  get to() {
+    return dmy(businessToday());
+  },
+};
 /** JT-1 and JT-2 are typed in Tag Opening; JT-3 and JT-4 take the numbers the purchase gives them (makeTags). */
 const TAGS = [1, 2, 3, 4].map((n) => `JT${RUN}${n}`);
 
