@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { boxCases } from './lookupFocusBoxes.mjs';
 import { screenCases } from './lookupFocusScreens.mjs';
@@ -102,6 +103,38 @@ export const lookupFocus = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    C(
+      'focus.first-click-in-a-grid-cell-selects',
+      'T17',
+      'read-only',
+      'MSG_ClickEvent, TR_SALE.cs:9118-9141: the first click on a grid cell selects its text, so typing replaces it; a click inside the open cell sets the caret, and so does a click in a header box',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await page.goto('/txn/sales');
+        const cell = page.getByLabel('Net Wt line 1', { exact: true });
+        const header = page
+          .locator('.field')
+          .filter({ has: page.locator('label', { hasText: /^Description$/ }) })
+          .locator('input')
+          .first();
+        await cell.fill('12.5');
+        await header.fill('counter sale');
+        const marked = (box) =>
+          box.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd));
+        const seen = [];
+        await cell.click();
+        seen.push(await marked(cell));
+        await cell.click();
+        seen.push(await marked(cell));
+        await header.click();
+        seen.push(await marked(header));
+        await cell.click();
+        await page.keyboard.type('9');
+        seen.push(await cell.inputValue());
+        assert.deepEqual(seen, ['12.5', '', '', '9']);
+        return { observation: JSON.stringify(seen), expected: { typed: '9' } };
+      },
+    ),
     ...boxCases({ C, withParty, PARTY }),
     ...screenCases({ C }),
     ...[

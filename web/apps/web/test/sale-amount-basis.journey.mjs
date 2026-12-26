@@ -112,12 +112,15 @@ export async function exerciseSaleAmountBasis(page, { checkpoint, owner, tenantI
     .locator('xpath=.//label[normalize-space()="Rate With"]/following-sibling::input[1]')
     .fill('F');
 
-  // The preview now prices each line the way the server will save it. The line-net cell carries no grid
-  // attribute, so the row is found through its input cells.
-  const row = (index) =>
-    page.locator('tr').filter({ has: page.locator(`[data-grid-row="${index}"]`) });
-  await row(0).filter({ hasText: '60,000' }).waitFor();
-  await row(1).filter({ hasText: '54,960' }).waitFor();
+  // The preview prices each line the way the server will save it: the row's own NetAmt, its last cell as on the desktop.
+  for (const [line, amount] of [
+    [1, 60000],
+    [2, 54960],
+  ])
+    await page.waitForFunction(
+      ([label, want]) => Number(document.querySelector(`[aria-label="${label}"]`)?.value) === want,
+      [`Net Amt line ${line}`, amount],
+    );
   await checkpoint('sale-amount-basis-before-save', page);
 
   await page.getByRole('button', { name: 'Save', exact: true }).click();

@@ -8,6 +8,7 @@ import {
   nextTotalsCell,
   type TotalsCellAt,
 } from '../../../../lib/saleTotalsWalk';
+import { EmployeeName } from '../../../../components/EmployeeName';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { SaleOrderAdvanceField } from '../../../../components/SaleOrderAdvanceField';
 import { SaleSettlementAmount } from '../../../../components/SaleSettlementAmount';
@@ -291,6 +292,7 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
               ariaLabel="Employee"
               required
             />
+            <EmployeeName code={p.employee[0]} />
           </div>
         </Cells>
         <Cells row={EMPLOYEE_ROW + 1} columns="3">

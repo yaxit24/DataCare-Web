@@ -8,6 +8,7 @@ import { pick, value } from '../fixtures/pickers.mjs';
 import { partyCases } from './wholesaleSaleParty.mjs';
 import { headerCases } from './wholesaleSaleHeader.mjs';
 import { cellCases } from './wholesaleSaleCells.mjs';
+import { wholesaleProofCases } from './wholesaleSaleProofs.mjs';
 import { c8Cases, openAddress } from './wholesaleSaleC8.mjs';
 import { zoomCases } from './wholesaleSaleZoom.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
@@ -1224,6 +1225,7 @@ export const wholesaleSale = {
     'web/apps/web/test/features/modules/wholesaleSale.mjs',
     'web/apps/web/test/features/modules/wholesaleSaleParty.mjs',
     'web/apps/web/test/features/modules/wholesaleSaleHeader.mjs',
+    'web/apps/web/test/features/modules/wholesaleSaleProofs.mjs',
     'web/apps/web/components/VoucherList.tsx',
     'web/apps/web/app/globals.css',
   ],
@@ -4018,6 +4020,7 @@ export const wholesaleSale = {
     ...partyCases({ C, open, seedTag, sell, voucherOf, load, header }),
     ...headerCases({ C, open, seedTag, sell, voucherOf }),
     ...cellCases({ C, open, seedTag, sell, save, voucherOf, load, legs, day: DAY }),
+    ...wholesaleProofCases({ C, open, seedTag, save, voucherOf, load, legs, day: DAY }),
     ...c8Cases({ C, open, seedTag, sell, save, voucherOf, load, setFlag, day: DAY }),
     ...zoomCases({ C, open, seedTag, sell, voucherOf, BOOK }),
   ],

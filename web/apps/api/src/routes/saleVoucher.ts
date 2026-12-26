@@ -25,7 +25,10 @@ import { resolveUrdPurchaseBookTx, UrdBookValidationError } from '../modules/pur
 import { saleTaxesTx } from '../modules/shared/taxPolicy.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
 import { employeeForUserTx } from '../modules/purchase/purchaseBookRules.js';
-import { readSalesHiddenColumnsTx } from '../modules/sales/saleLiteMrp.js';
+import {
+  readSalesColumnCaptionsTx,
+  readSalesHiddenColumnsTx,
+} from '../modules/sales/saleLiteMrp.js';
 import { reissueOrderDesign } from '../modules/sales/salesOrder.js';
 import { usedUpiTypesTx } from '../modules/sales/salesOrderColumns.js';
 import { readRowChangeTx } from '../modules/sales/saleRowChange.js';
@@ -284,6 +287,7 @@ export function registerSaleVoucherRoutes(
         employee: await employeeForUserTx(tx, scope, mainUserOf(req)),
         // B157: the Sales grid columns the company hides (COL_MAST 'SALES', TR_SALE.cs:8963-8979 NextDm).
         hiddenColumns: [...(await readSalesHiddenColumnsTx(tx, scope.tenantId, scope.coCode))],
+        columnCaptions: await readSalesColumnCaptionsTx(tx, scope.tenantId, scope.coCode),
         // SAL-105: the stone grid's own setup (:8038-8053).
         hiddenStoneColumns: [
           ...(await readSalesHiddenColumnsTx(tx, scope.tenantId, scope.coCode, 'TAG_IDTL')),

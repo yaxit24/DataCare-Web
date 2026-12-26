@@ -238,7 +238,7 @@ export default function PurchaseReturnPage() {
   function newReturn() {
     setTimeout(() => numberRef.current?.focus()); // CLEAR_DATA ends in Vch No (TR_KR_ISU.cs:4551)
     waiting.current = null;
-    next.reset('');
+    next.reset(loadedVchNo ? '' : next.nextNo); // CLEAR_DATA writes the next number again
     setLoadedVchNo('');
     setLoadedVersion('');
     setVchDate(today());

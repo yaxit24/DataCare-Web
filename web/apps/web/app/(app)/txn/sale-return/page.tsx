@@ -243,7 +243,7 @@ function LegacySaleReturnForm() {
     setLines([newLine()]);
     setIssued([blankIssuedLine()]);
     setEmpCode(ownEmployee);
-    next.reset('');
+    next.reset(editing ? '' : next.nextNo); // CLEAR_DATA writes the next number again
     setEditing(null);
     setVchDate(today());
     setSavedTime('');

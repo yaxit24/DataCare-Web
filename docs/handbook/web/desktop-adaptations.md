@@ -1158,7 +1158,8 @@ only when the code is not found, blank included, then fills the box from the ope
   cursor with `focus()` (Enter-advance, an opened record, a cleared form). It leaves single-line text and number boxes
   only: a read-only or disabled box, a check box, a date, a select and a text area keep what the browser does. A click
   puts the caret where the mouse is, as a Windows TextBox does: the Win(2) row lists a click among the ways of getting the
-  focus, but a click into the middle of a name to mend one letter would then replace the name with that letter. A window
+  focus, but a click into the middle of a name to mend one letter would then replace the name with that letter. A grid cell takes the
+  first click as the desktop's grids do, with its text selected (`MSG_ClickEvent`, `TR_SALE.cs:9118-9141`). A window
   that gets the focus back (Alt+Tab, another tab) leaves the text as it was. To go on from a value instead of replacing
   it the operator presses End, as on the desktop. **The help dialog's search box** (`data-keep-caret`) is a web
   adaptation of its own: the web gives the search box the focus back when a grid row is clicked
@@ -2868,3 +2869,16 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
   tag's photograph (`imageRights.ts`), as the desktop's image buttons sit on each form (`TR_TAG_OPBL.cs:11742`, `:11803`).
 - **Sales Return, a returned row that is removed (U320).** The desktop says "Please Save This Voucher Then Effect...." and
   corrects the totals only once the cursor has gone through a remaining row. The web corrects them at once.
+
+## Sales and Wh Sales functions that work differently on the web
+
+- **Print question of an old gold or silver purchase made from a bill (PUR-288).** TR_PURC saves that purchase at once and then
+  asks "Old Gold Purchase Print... ?" or "Old Silver Purchase Print... ?", No first: No closes the purchase, Yes leaves it
+  open for its Print button (`TR_PURC.cs:13283-13318`). On the web the purchase is written in one transaction with the bill
+  or the order, so it has no number to print before. The question comes right after that save, once for each purchase entered
+  or changed, and Yes opens its print (`OldPurchasePrintQuestion.tsx`).
+- **Coming back to the bill from its old gold purchase (SAL-468).** The desktop opens a second form and reads its amount and
+  weight when the bill's window is activated again (`TR_SALE.cs:16446-16521`). The web has a dialog over the bill, and Done
+  puts both figures in the bill.
+- **Double click on Description (SAL-660).** It makes Save usable again after a save attempt (`TR_SALE.cs:21265-21270`). The web
+  Save is off only while a save runs and comes back by itself, so there is nothing to unlock.

@@ -1,3 +1,4 @@
+import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import { runWithoutCashLimit, withCashLimit } from './inventoryFlows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
@@ -232,6 +233,7 @@ export const hallmarkSale = {
     'web/packages/core/src/hallmarkSaleForm.ts',
     'web/apps/api/src/modules/sales/hallmarkSettlementAccounts.ts',
     'web/apps/web/test/features/modules/hallmarkSale.mjs',
+    'web/apps/web/test/features/modules/oldPurchasePrint.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
@@ -629,6 +631,7 @@ export const hallmarkSale = {
           assert.equal(response.status(), 201, await response.text());
           const sent = response.request().postDataJSON();
           assert.equal(sent.linkedOldPurchase.gold.lines.length, 1);
+          await answerOldPurchasePrint(page);
           assert.equal(sent.oldGold, undefined);
           const vchNo = String((await response.json()).vchNo).padStart(5, '0');
           const row = await header(ctx, vchNo);
@@ -693,6 +696,7 @@ export const hallmarkSale = {
               response.request().postDataJSON().linkedOldPurchase.silver.lines.length,
               1,
             );
+            await answerOldPurchasePrint(page, { metal: 'Silver' });
             const vchNo = String((await response.json()).vchNo).padStart(5, '0');
             const purchases = async () =>
               ctx.rows(
@@ -726,6 +730,7 @@ export const hallmarkSale = {
             await dialog.waitFor({ state: 'detached' });
             const edited = await save(page, 'Update Hallmark Sale');
             assert.equal(edited.status(), 200, await edited.text());
+            await answerOldPurchasePrint(page, { metal: 'Silver' });
             const after = { header: await silverHeader(), purchases: await purchases() };
             assert.deepEqual(after.header, { amt: 925, wt: 10, os: 60875 });
             assert.deepEqual(

@@ -93,6 +93,7 @@ export function ExtendedBodyCells<K extends string, L extends object>({
   onLeave,
   cellProps,
   readOnlyFields,
+  hints,
 }: {
   full: boolean;
   /**
@@ -118,6 +119,8 @@ export function ExtendedBodyCells<K extends string, L extends object>({
    * operator simply may not overtype it, which is why this belongs on the input and not in the API.
    */
   readOnlyFields?: readonly K[];
+  /** The worked-out figure of an empty cell. */
+  hints?: Partial<Record<K, string>>;
 }) {
   if (!full) return null;
   const locked = new Set(readOnlyFields ?? []);
@@ -135,6 +138,7 @@ export function ExtendedBodyCells<K extends string, L extends object>({
             value={String((line as Record<string, unknown>)[key] ?? '')}
             onChange={(event) => setValue(row, key, event.target.value)}
             onBlur={onLeave ? () => onLeave(row, key) : undefined}
+            placeholder={hints?.[key]}
             readOnly={locked.has(key)}
             aria-readonly={locked.has(key)}
             title={locked.has(key) ? `${label} is locked by a company setting` : undefined}

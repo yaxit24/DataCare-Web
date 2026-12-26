@@ -337,7 +337,7 @@ export default function HallmarkSalePage() {
       setLoadedVchNo(savedNo);
       setVoucherLookup(savedNo);
       setLoadedVersion(String(saved.version ?? ''));
-      linked.saved(saved, !!linkedBody);
+      await linked.saved(saved, !!linkedBody);
       setResult(saved);
     } catch (e) {
       setErr(message(e, 'failed'));

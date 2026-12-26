@@ -596,7 +596,8 @@ export const purchaseReturnFormCases = (C, setup) => {
           'Grwt',
         ]);
         await ctx.shot(page, 'purchase-return-voucher-list');
-        await list.locator('tbody tr').filter({ hasText: vchNo }).first().dblclick();
+        // The number's own cell: "00003" beside "26/12" also reads 00032.
+        await list.getByText(vchNo, { exact: true }).first().dblclick();
         await page.getByTestId('purchase-return-loaded').getByText(`Loaded #${vchNo}`).waitFor();
         assert.equal(await cellTax.inputValue(), tax.name, 'the opened voucher shows its tax');
         return {

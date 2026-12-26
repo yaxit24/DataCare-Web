@@ -147,7 +147,6 @@ type Key = keyof typeof SALE_GRID_COLUMN;
 type TotalsKey = (typeof SALE_GRID_TOTALS_ORDER)[number];
 type InputKey = Exclude<Key, TotalsKey>;
 
-const num = (v: number) => v.toLocaleString('en-IN');
 const WIDTH: Partial<Record<Key, number>> = {
   pcs: 44,
   grossWt: 64,
@@ -189,6 +188,29 @@ const LABEL: Record<Key, string> = {
   taxPct: 'Tax%',
   netAmt: 'Net Amt',
 };
+/** SAL-022: the desktop's captions (TR_SALE.cs:8690-8950), which are also the COL_NAME of the company's setup. */
+const HEADING: Record<Key, string> = {
+  tagNo: 'TagNo',
+  itCode: 'ItCode',
+  designNo: 'Design',
+  itmSize: 'Size',
+  huid: 'HuId',
+  pcs: 'Pcs',
+  grossWt: 'GrWt',
+  lessWt: 'LsWt',
+  netWt: 'NetWt',
+  touch: 'Touch',
+  rate: 'ItRate',
+  metalAmount: 'ItAmt',
+  lbrPct: 'Lbr%',
+  lbrType: 'LType',
+  making: 'LbrRate',
+  lbrAmt: 'LbrAmt',
+  othAmt: 'OthAmt',
+  totAmt: 'TotAmt',
+  taxPct: 'Tax%',
+  netAmt: 'NetAmt',
+};
 const NUMERIC = new Set<Key>([
   'pcs',
   'grossWt',
@@ -209,6 +231,7 @@ const NUMERIC = new Set<Key>([
 /** SAL-026, SAL-027: MSG_EnterCell's MaxLength (TR_SALE.cs:9193-9242, :9279-9317); every other figure cell takes 10. */
 const MAX_LENGTH: Partial<Record<Key, number>> = { designNo: 20, itmSize: 20, huid: 10, pcs: 8 };
 const NO_COLUMNS: ReadonlySet<string> = new Set();
+const NO_CAPTIONS: Readonly<Record<string, string>> = {};
 const TOTAL_WEIGHTS = ['grossWt', 'lessWt', 'netWt'] as const;
 
 export function SaleItemsGrid<T extends SaleGridLine>({
@@ -228,6 +251,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onLbrPctBlur,
   netWeightLocked,
   hidden = NO_COLUMNS,
+  captions = NO_CAPTIONS,
   companyLabourType,
   extendedHeader,
   extendedBody,
@@ -237,7 +261,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   onKeyDownCapture,
 }: {
   lines: T[];
-  calc: (line: T) => { fine: number; metal: number; labour: number; net: number; tot: number };
+  calc: (line: T) => { metal: number; labour: number; net: number; tot: number };
   setLine: (row: number, key: InputKey, value: string) => void;
   /** U209: a key typed in Tot Amt / Tax% / Net Amt; the figure is taken when the cell is left. */
   onTotalsDraft: (row: number, cell: TotalsKey, value: string) => void;
@@ -260,6 +284,8 @@ export function SaleItemsGrid<T extends SaleGridLine>({
   netWeightLocked: boolean;
   /** SAL-018, SAL-019: the columns the company hides (COL_MAST 'SALES', TR_SALE.cs:8963-8979), upper case. */
   hidden?: ReadonlySet<string>;
+  /** SAL-022: the company's own names of the columns (COL_NEW_NAME, :8963-8979), by the desktop caption in upper case. */
+  captions?: Readonly<Record<string, string>>;
   companyLabourType: string;
   extendedHeader: ReactNode;
   extendedBody: (line: T, row: number) => ReactNode;
@@ -361,6 +387,11 @@ export function SaleItemsGrid<T extends SaleGridLine>({
       />
     </td>
   );
+  const heading = (key: Key) => (
+    <th key={key} className={NUMERIC.has(key) ? 'num' : undefined}>
+      {captions[HEADING[key].toUpperCase()] || HEADING[key]}
+    </th>
+  );
   const offPathColumns =
     Number(touchShown) + Number(labourPctShown) + columnCount - SALE_GRID_BASE_COLUMNS;
   const sum = (pick: (line: T, figures: ReturnType<typeof calc>) => number) =>
@@ -370,30 +401,11 @@ export function SaleItemsGrid<T extends SaleGridLine>({
       <thead>
         <tr>
           <th className="num">Sr</th>
-          <th>Tag</th>
-          <th>Item</th>
-          <th>Design</th>
-          <th>Size</th>
-          <th>HuId</th>
-          <th className="num">Pcs</th>
-          <th className="num">Gross</th>
-          <th className="num">Ls Wt</th>
-          <th className="num">Net Wt</th>
-          <th className="num">Rate</th>
-          <th className="num">Amount</th>
-          <th>LType</th>
-          <th className="num">Making/g</th>
-          <th className="num">LbrAmt</th>
-          <th className="num">Oth Amt</th>
-          {touchShown && <th className="num">Touch%</th>}
-          {labourPctShown && <th className="num">Lbr%</th>}
+          {SALE_GRID_ENTER_ORDER.map(heading)}
+          {touchShown && heading('touch')}
+          {labourPctShown && heading('lbrPct')}
           {extendedHeader}
-          <th className="num">Tot Amt</th>
-          <th className="num">Tax%</th>
-          <th className="num">Net Amt</th>
-          {/* Derived roll-ups the desktop recomputes on every cell exit (TR_SALE.cs:9400-9522). */}
-          <th className="num">Fine</th>
-          <th className="num">Total</th>
+          {SALE_GRID_TOTALS_ORDER.map(heading)}
           <th></th>
         </tr>
       </thead>
@@ -517,8 +529,6 @@ export function SaleItemsGrid<T extends SaleGridLine>({
                   </td>
                 );
               })}
-              <td className="num">{num(c.fine)}</td>
-              <td className="num">{num(c.net)}</td>
               <td>
                 <button type="button" className="danger" onClick={() => onRemove(i)}>
                   x
@@ -560,10 +570,7 @@ export function SaleItemsGrid<T extends SaleGridLine>({
           <td className="num" data-total="netAmt">
             {sum((_, c) => c.net).toFixed(2)}
           </td>
-          <td className="num" data-total="fine">
-            {sum((_, c) => c.fine).toFixed(3)}
-          </td>
-          <td colSpan={2}></td>
+          <td></td>
         </tr>
       </tfoot>
     </table>

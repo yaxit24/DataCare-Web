@@ -132,6 +132,8 @@ export interface SaleRowWalk {
   hidden: ReadonlySet<string>;
   /** SAL-105: the stone grid's hidden columns (COL_MAST 'TAG_IDTL'); undefined until they are read. */
   hiddenStones?: ReadonlySet<string>;
+  /** SAL-022: the company's names of the grid columns (COL_NEW_NAME), by the desktop caption in upper case. */
+  captions?: Readonly<Record<string, string>>;
   edition: string | null;
   /** CO_SET.SL_ROW_CHANGE is 'Y'. */
   rowChange: boolean;
@@ -143,6 +145,7 @@ export interface SaleRowWalk {
 export interface SaleRowSetup {
   hiddenColumns?: string[];
   hiddenStoneColumns?: string[];
+  columnCaptions?: Record<string, string>;
   edition?: string | null;
   rowChange?: boolean;
   upiTypes?: string[];
@@ -151,6 +154,7 @@ export interface SaleRowSetup {
 export const saleRowWalk = (setup: SaleRowSetup): SaleRowWalk => ({
   hidden: hiddenColumnSet(setup.hiddenColumns ?? []),
   hiddenStones: setup.hiddenStoneColumns && hiddenColumnSet(setup.hiddenStoneColumns),
+  captions: setup.columnCaptions ?? {},
   edition: setup.edition ?? null,
   rowChange: setup.rowChange === true,
   upiTypes: setup.upiTypes ?? [],

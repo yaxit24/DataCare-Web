@@ -266,7 +266,7 @@ export function salesInvoiceFx14Cases(h) {
           `SELECT to_char("VCH_TIME",'HH24:MI:SS') t,"HD_VCH_NO" hd FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
           vchNo,
         );
-        await page.getByText(`${stored.t})`).first().waitFor();
+        await becomes(page, () => page.getByTestId('sales-time').innerText(), stored.t);
         await page.locator('.field > label', { hasText: /^Book$/ }).dblclick();
         assert.equal(await value(page, 'Hidden voucher no'), String(stored.hd ?? ''));
         // The bill's own name is the master's: Ctrl+V does not list it until it differs.
@@ -512,7 +512,7 @@ export function salesInvoiceFx14Cases(h) {
       'fx14.stone-grid-keys',
       'T17',
       'read-only',
-      'SAL-113, TR_SALE.cs:8125-8150: Ctrl+D asks "This Row Record will Removed permantley ?" and says "Record is Deleted...."; SAL-114, :8156-8189: the arrows; SAL-115, :8379-8431: lengths; SAL-655, :16227-16233: Esc back to the item row',
+      'SAL-113, TR_SALE.cs:8125-8150: Ctrl+D asks "This Row Record will Removed permantley ?" and says "Record is Deleted...."; SAL-114, :8156-8189: the arrows; SAL-115, :8379-8431: lengths; SAL-656, :16227-16233: Esc back to the item row, on the cell after GrWt (MSG.Col += 1), LsWt',
       async (ctx) => {
         const page = await open(ctx);
         const seen = dialogs(page);
@@ -544,10 +544,10 @@ export function salesInvoiceFx14Cases(h) {
         ]);
         await becomes(page, () => cell(0, 'IT_NAME').inputValue(), '');
         await cell(0, 'IT_NAME').press('Escape');
-        await becomes(page, () => focused(page), 'Net Wt line 1');
+        await becomes(page, () => focused(page), 'Ls Wt line 1');
         return {
           observation: `row removed after ${JSON.stringify(seen)}; lengths ${lengths}`,
-          expected: { lengths: [5, 50, 6, 1], esc: 'Net Wt line 1' },
+          expected: { lengths: [5, 50, 6, 1], esc: 'Ls Wt line 1' },
         };
       },
     ),
