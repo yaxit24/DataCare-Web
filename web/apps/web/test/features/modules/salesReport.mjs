@@ -382,6 +382,11 @@ const exercises = {
       await button(page, 'Ok').click();
       await page.getByText('Book Selection is Ok...', { exact: true }).waitFor();
       assertIds((await runReport(page)).result, [a, b]);
+      // Taking the tick off only hides the list: the chosen book stays in force (RP_ALL.cs:11287-11303, RSL-014).
+      await field(page, 'Select Book').uncheck();
+      const hidden = await runReport(page);
+      assert.equal(new URLSearchParams(hidden.query).get('books'), 'SL');
+      assertIds(hidden.result, [a, b]);
       return {
         observation: 'Independent selector results and ignored group selector checked',
         expected: { gold: 1, silver: 1, book: 2, employee: 0 },

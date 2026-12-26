@@ -2508,6 +2508,26 @@ export const wholesaleSale = {
         ];
         for (const expected of shows) assert(body.includes(expected), `the bill shows ${expected}`);
         assert.equal(await doc.title(), bookName, 'the bill is titled with the book name');
+        // HuId Prn (chkHuIdPrint, TR_WH_SALE.cs:13730-13733; WHS-411) prints WhHuidPrint in place of the bill.
+        await doc.close();
+        await page.getByRole('checkbox', { name: 'HuId Prn' }).check();
+        const list = await printFromMenu(page);
+        await list.waitForURL(/huid=1/);
+        await list.waitForLoadState();
+        assert.equal(await list.title(), `${bookName} - Huid Print`);
+        assert.deepEqual(
+          (await list.locator('table[data-huid-print] th').allTextContents()).slice(0, 4),
+          ['SNO', 'Item Name', 'HuId', 'HuIdWt'],
+        );
+        assert.match(
+          await list.locator('table[data-huid-print] td').nth(1).innerText(),
+          new RegExp(`^${t.tag} - `),
+        );
+        await ctx.shot(list, 'wh-huid-print');
+        await list.close();
+        // The box is cleared with the form (:11998).
+        await load(page, await voucherOf(response));
+        assert.equal(await page.getByRole('checkbox', { name: 'HuId Prn' }).isChecked(), false);
         return {
           observation: `the bill, titled ${bookName}, shows the party, the tag, the net amount and the four-column band`,
           expected: { title: bookName, shows },

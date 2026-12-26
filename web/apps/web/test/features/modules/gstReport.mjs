@@ -235,7 +235,7 @@ function desiredCase(id, group, kind, source, expected, exercise) {
   );
 }
 
-async function chooseAndRun(page, sectionName, action = 'Gstr 1') {
+async function chooseAndRun(page, sectionName, action = 'Grid Gstr 1') {
   await page
     .getByRole('combobox', { name: 'Section Type', exact: true })
     .selectOption({ label: sectionName });
@@ -245,7 +245,7 @@ async function chooseAndRun(page, sectionName, action = 'Gstr 1') {
 // --- WP-19 helpers: the cases below compute every expectation from the desktop source and the seeded vouchers ----
 
 /** Run one section through the real button and wait for the report request it makes. */
-async function runSection(page, sectionName, action = 'Gstr 1') {
+async function runSection(page, sectionName, action = 'Grid Gstr 1') {
   if (sectionName)
     await page
       .getByRole('combobox', { name: 'Section Type', exact: true })
@@ -658,7 +658,7 @@ const WP19_CASES = [
       const unregistered = await saleThroughScreen(ctx, page, 'WP19UNR', { interState: true });
       const page2 = await openFromNavigation(ctx);
       const before = await businessFootprint(ctx);
-      const response = await runSection(page2, '', 'Gstr 3');
+      const response = await runSection(page2, '', 'Grid Gstr 3');
       await page2.getByRole('heading', { name: 'GSTR 3B', exact: true }).waitFor();
       const params = new URL(response.url()).searchParams;
       const expected = await expectedGstr3b(ctx, {
@@ -940,7 +940,7 @@ const WP19_CASES = [
         `the TCS amount ${tcsText} appears nowhere in B2B`,
       );
       // GSTR-3B: 6.2 TDS and TCS are bare labels.
-      await runSection(report, '', 'Gstr 3');
+      await runSection(report, '', 'Grid Gstr 3');
       const threeB = await screenGrid(report);
       for (const label of ['TDS', 'TCS']) {
         const row = threeB.rows.find((r) => r[0] === '6.2' && r[1] === label);
@@ -1502,7 +1502,7 @@ export const gstReport = {
               new URL(r.url()).pathname === '/api/reports/gst-report' &&
               r.request().method() === 'GET',
           );
-          await page.getByRole('button', { name: 'Gstr 1', exact: true }).click();
+          await page.getByRole('button', { name: 'Grid Gstr 1', exact: true }).click();
           const response = await ran;
           assert.equal(response.status(), 200, `HSN must not be refused: ${await response.text()}`);
           await page.locator('table.grid tbody tr').first().waitFor();
@@ -1633,7 +1633,7 @@ export const gstReport = {
         focus: 'Section Type',
         database: 'unchanged',
       },
-      ({ page }) => page.getByRole('button', { name: 'Gstr 1', exact: true }).click(),
+      ({ page }) => page.getByRole('button', { name: 'Grid Gstr 1', exact: true }).click(),
     ),
     desiredCase(
       'invalid.no-record',
@@ -1642,19 +1642,35 @@ export const gstReport = {
       'RP_GST.cs:2732-2745,3246-3251: an implemented empty section says “No Record Found....” and focuses From Date',
       { message: 'No Record Found....', focus: 'From Date', gridRows: [], database: 'unchanged' },
     ),
-    desiredCase(
-      'invalid.from-after-to',
+    C(
+      'entry.any-two-dates',
       'T06',
-      'refusal',
-      'RP_GST.cs:3033-3063 sends both dates through DC_Main.SetDate before report execution',
-      { refusal: 'From Date after To Date', database: 'unchanged', crash: false },
-    ),
-    desiredCase(
-      'invalid.date-outside-company-year',
-      'T06',
-      'refusal',
-      'RP_GST.cs:2662-2730 constrains report data to MCo_year; RP_GST.cs:3033-3063 delegates date acceptance to SetDate',
-      { refusal: 'date outside selected financial year', database: 'unchanged', crash: false },
+      'read-only',
+      'RP_GST.cs:1721: the dates only choose the rows; From after To, or dates of another year, give an empty report (RGS-003)',
+      async (ctx) => {
+        const page = await openFromNavigation(ctx);
+        const type = async (label, digits) => {
+          const box = page.getByLabel(label, { exact: true });
+          await box.focus();
+          await box.press('ControlOrMeta+a');
+          await box.pressSequentially(digits);
+          await box.press('Enter');
+        };
+        const seen = {};
+        for (const [name, from, to] of [
+          ['reversed', '31052026', '01052026'],
+          ['another year', '01052019', '31052019'],
+        ]) {
+          await type('From Date', from);
+          await type('To Date', to);
+          const answer = await runSection(page, SECTION_OPTIONS[1]);
+          seen[name] = (await answer.json()).rows.length;
+          await page.getByText('No Record Found....', { exact: true }).first().waitFor();
+          assert.equal(await page.getByTestId('gst-report-error').count(), 0, name);
+        }
+        assert.deepEqual(seen, { reversed: 0, 'another year': 0 });
+        return { observation: seen, expected: { reversed: 0, 'another year': 0 } };
+      },
     ),
 
     desiredCase(
@@ -1812,7 +1828,7 @@ export const gstReport = {
                 new URL(r.url()).pathname === '/api/reports/gst-report' &&
                 r.request().method() === 'GET',
             ),
-            page.getByRole('button', { name: 'Gstr 1', exact: true }).click(),
+            page.getByRole('button', { name: 'Grid Gstr 1', exact: true }).click(),
           ]);
           await alert.waitFor();
           return { status: response.status(), message: await alert.textContent() };
@@ -1999,7 +2015,7 @@ export const gstReport = {
         'output.gstr1-crystal-pdf',
         "RP_GST.cs:1997-2160 BtnGstr1_Click prints Gstr_1.RPT; Lite's Gstr 1 button is this print (:2640-2653)",
         'gstr1',
-        'Print Gstr 1',
+        'Gstr 1',
         'FORM GSTR 1',
         'Gstr_1',
       ],
@@ -2007,7 +2023,7 @@ export const gstReport = {
         'output.gstr2-crystal-pdf',
         "RP_GST.cs:1758-1819 BtnPrint_Click prints Gstr_2.RPT; Lite's Gstr 2 button is this print (:3148-3181)",
         'gstr2',
-        'Print Gstr 2',
+        'Gstr 2',
         'FORM GSTR 2',
         'Gstr_2',
       ],
@@ -2015,7 +2031,7 @@ export const gstReport = {
         'output.gstr3-crystal-pdf',
         "RP_GST.cs:2162-2207 BtnSave_Click prints GSTR_3.RPT; Lite's Gstr 3 button is this print (:3479-3485)",
         'gstr3',
-        'Print Gstr 3',
+        'Gstr 3',
         'FORM GSTR 3',
         'GSTR_3',
       ],
@@ -2040,7 +2056,7 @@ export const gstReport = {
           try {
             await openOn(page);
             // All three prints sit on the 1366x768 screen beside the grid buttons.
-            for (const name of ['Print Gstr 1', 'Print Gstr 2', 'Print Gstr 3']) {
+            for (const name of ['Gstr 1', 'Gstr 2', 'Gstr 3']) {
               const box = await page.getByRole('button', { name, exact: true }).boundingBox();
               assert.ok(
                 box && box.y + box.height <= 768 && box.x + box.width <= 1366,
@@ -2213,7 +2229,7 @@ export const gstReport = {
         });
         try {
           await openOn(page);
-          const gstr1 = await pressPrintForm(page, 'Print Gstr 1');
+          const gstr1 = await pressPrintForm(page, 'Gstr 1');
           const row1 = printedRow(gstr1.html, `${sale.prefix ?? ''}-${header.VCH_NO}`);
           // U158: a web-provisioned SL book carries the series of the template's tax sale book 026 ('T1'), so the print
           // reads T1-<VCH_NO> as the desktop (C7-gst-gstr1-nosection-desk.png), not -<VCH_NO>.
@@ -2225,7 +2241,7 @@ export const gstReport = {
             'GJ',
             "the sale's State Code prints GJ from the seeded row (B226)",
           );
-          const gstr2 = await pressPrintForm(page, 'Print Gstr 2');
+          const gstr2 = await pressPrintForm(page, 'Gstr 2');
           const row2 = printedRow(gstr2.html, 'ZSTINV');
           assert.equal(
             row2[12],

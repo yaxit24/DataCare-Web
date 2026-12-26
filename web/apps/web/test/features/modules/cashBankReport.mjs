@@ -225,17 +225,8 @@ async function typeDate(page, label, digits) {
   await box.press('Enter');
 }
 
-/** Run the report for the worked period on the cash box account. */
-async function runCashBox(page) {
-  await openScreen(page);
-  await typeDate(page, 'From Date', '10042024');
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (r) => new URL(r.url()).pathname === '/api/reports/cash-book' && r.status() === 200,
-    ),
-    typeDate(page, 'To Date', '20042024'),
-  ]);
-  void response;
+/** Choose the cash box account. */
+async function setCashBox(page) {
   const party = page.getByLabel('Party Code', { exact: true });
   await party.fill('ZCASH');
   await Promise.all([
@@ -247,6 +238,20 @@ async function runCashBox(page) {
     ),
     party.press('Enter'),
   ]);
+}
+
+/** Run the report for the worked period on the cash box account. */
+async function runCashBox(page) {
+  await openScreen(page);
+  await typeDate(page, 'From Date', '10042024');
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (r) => new URL(r.url()).pathname === '/api/reports/cash-book' && r.status() === 200,
+    ),
+    typeDate(page, 'To Date', '20042024'),
+  ]);
+  void response;
+  await setCashBox(page);
   await page.getByRole('cell', { name: 'Op Balance', exact: true }).waitFor();
 }
 
@@ -849,62 +854,80 @@ export const cashBankReport = {
         }),
     ),
     C(
-      'refuse.range-and-year',
+      'entry.any-two-dates',
       'T06',
-      'refusal',
-      'the desktop opens one database per year, so no other year shows (MS_OPNCOMP.cs:1366); the web holds every year and holds the request to the session year and to From before To, as the Gst Report does (parseGstReportQuery)',
+      'read-only',
+      'RP_CASH_BANK.cs:3160-3162: any two dates are taken; From after To, or dates of another year, list no voucher (RCB-004)',
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
           const { page, requests } = await ctx.session(inHistoricYear(USERS.admin.user));
           await openScreen(page);
+          await setCashBox(page);
           const alert = page.getByTestId('cash-bank-error');
-          const ran = (status) =>
-            page.waitForResponse(
-              (r) =>
-                new URL(r.url()).pathname === '/api/reports/cash-book' && r.status() === status,
-            );
-          // From after To.
-          await typeDate(page, 'From Date', '20042024');
-          await Promise.all([ran(400), typeDate(page, 'To Date', '10042024')]);
-          await alert.waitFor();
-          assert.equal((await alert.innerText()).trim(), 'From Date must not be after To Date.');
-          // A date after the last day of the year.
-          await Promise.all([ran(400), typeDate(page, 'To Date', '20042025')]);
-          await page.waitForFunction(
-            () =>
-              document.querySelector('[data-testid="cash-bank-error"]')?.textContent ===
-              'Date must be inside the selected financial year.',
-          );
-          // A date before the first day of the year.
-          await typeDate(page, 'From Date', '15032024');
-          await Promise.all([ran(400), typeDate(page, 'To Date', '30042024')]);
-          await page.waitForFunction(
-            () =>
-              document.querySelector('[data-testid="cash-bank-error"]')?.textContent ===
-              'Date must be inside the selected financial year.',
-          );
-          const refused = requests.filter(
-            (r) => r.path === '/api/reports/cash-book' && r.status === 400,
-          ).length;
-          assert.equal(refused, 3, 'each refused period reached the API and was answered 400');
-          // A period inside the year runs again and clears the message.
-          await typeDate(page, 'From Date', '10042024');
-          await Promise.all([ran(200), typeDate(page, 'To Date', '20042024')]);
-          await alert.waitFor({ state: 'detached' });
-          await ctx.shot(page, 'range-and-year-refused');
-          return {
-            observation:
-              'From after To, a date after the year and a date before it are each refused with a message; a period inside the year runs',
-            expected: {
-              messages: [
-                'From Date must not be after To Date.',
-                'Date must be inside the selected financial year.',
-              ],
-              refused: 3,
-            },
-            database: { unchanged: true },
+          const between = async (from, to) => {
+            await typeDate(page, 'From Date', from);
+            const [answer] = await Promise.all([
+              page.waitForResponse(
+                (r) =>
+                  new URL(r.url()).pathname === '/api/reports/cash-book' &&
+                  r.url().includes(`toDate=${to.slice(4)}-${to.slice(2, 4)}-${to.slice(0, 2)}`),
+              ),
+              typeDate(page, 'To Date', to),
+            ]);
+            assert.equal(answer.status(), 200, await answer.text());
+            return (await answer.json()).rows.map((r) => r.vchNo).filter(Boolean);
           };
+          const seen = {
+            reversed: await between('20042024', '10042024'),
+            after: await between('10042025', '20042025'),
+            before: await between('10032023', '20032023'),
+            inside: await between('10042024', '20042024'),
+          };
+          assert.deepEqual([seen.reversed, seen.after, seen.before], [[], [], []]);
+          assert.ok(seen.inside.includes('Z0003'), 'the period itself lists its vouchers');
+          assert.equal(await alert.count(), 0, 'no message for any of them');
+          assert.equal(requests.filter((r) => r.status >= 400).length, 0);
+          return { observation: seen, expected: { empty: ['reversed', 'after', 'before'] } };
+        }),
+    ),
+    C(
+      'entry.date-typed-before-the-first-answer',
+      'T03',
+      'read-only',
+      'RP_CASH_BANK.cs:3103-3105 fills both dates before the form takes a key; what is typed after stays (U330)',
+      async (ctx) =>
+        withCase(ctx, async () => {
+          const { page } = await ctx.session(inHistoricYear(USERS.admin.user));
+          let release;
+          const held = new Promise((done) => (release = done));
+          const slow = async (route) => {
+            await held;
+            await route.continue();
+          };
+          await page.route('**/api/reports/cash-book?**', slow);
+          await page.goto(ROUTE);
+          const from = page.getByLabel('From Date', { exact: true });
+          await from.click();
+          await page.keyboard.type('1004');
+          const typed = await from.inputValue();
+          const [answer] = await Promise.all([
+            page.waitForResponse((r) => new URL(r.url()).pathname === '/api/reports/cash-book'),
+            release(),
+          ]);
+          await answer.finished();
+          const to = page.getByLabel('To Date', { exact: true });
+          await page.waitForFunction(() =>
+            /\d{4}$/.test(document.querySelector('#cb-to')?.value ?? ''),
+          );
+          await page.unroute('**/api/reports/cash-book?**', slow);
+          assert.equal(await from.inputValue(), typed, 'the half-typed date is still there');
+          assert.match(await to.inputValue(), /^\d{2}\/\d{2}\/\d{4}$/, 'the other box is filled');
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(
+            () => document.querySelector('#cb-from')?.value === '10/04/2024',
+          );
+          return { observation: { typed, done: '10/04/2024' }, expected: { kept: true } };
         }),
     ),
     notApplicable(

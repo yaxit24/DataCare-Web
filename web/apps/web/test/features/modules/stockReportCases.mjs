@@ -1172,25 +1172,37 @@ export const dataCases = [
         await gridRow(page, 'ZR RING').waitFor();
         await page.keyboard.press('i');
         await gridRow(page, A).waitFor();
-        // The recorded adaptation (U150): a letter typed in a box or drop-down stays there; the tick box takes none.
+        // From every box too (RP_STOCK.cs:3959-3978, RST-079): the letter lands in the box and the report runs at once.
         const runs = [];
         page.on('request', (r) => {
           if (new URL(r.url()).pathname === '/api/reports/stock-report') runs.push(r.url());
         });
         await page.locator(FIELD.search).fill('');
         await page.locator(FIELD.search).press('g');
-        await page.locator(FIELD.type).focus();
-        await page.keyboard.press('p');
-        await page.waitForTimeout(300);
+        await page.waitForFunction(() => /group/i.test(document.activeElement?.textContent ?? ''));
         assert.equal(await page.locator(FIELD.search).inputValue(), 'g');
-        assert.deepEqual(runs, [], 'typing ran nothing');
-        await page.locator(FIELD.type).selectOption('');
-        await page.getByLabel('Gross Wise Weight').focus();
-        await page.keyboard.press('g');
+        assert.equal(runs.length, 1, 'G in the search box ran Group');
+        await page.locator(FIELD.search).fill('');
         await gridRow(page, 'ZR GOLD ORNAMENTS').waitFor();
-        assert.equal(runs.length, 1);
+        await page.getByLabel('Gross Wise Weight').focus();
+        await page.keyboard.press('i');
+        await gridRow(page, A).waitFor();
+        assert.equal(runs.length, 2);
+        // A letter that names no button only types.
+        await page.locator(FIELD.search).press('z');
+        await page.waitForTimeout(300);
+        assert.equal(runs.length, 2);
+        await page.locator(FIELD.search).fill('');
+        // The date box's mask refuses the letter: the date stays and the report runs with it.
+        const from = page.getByLabel('From', { exact: true });
+        const date = await from.inputValue();
+        await from.focus();
+        await page.keyboard.press('p');
+        await gridRow(page, 'ZR RING').waitFor();
+        assert.equal(await from.inputValue(), date);
+        assert.equal(runs.length, 3);
         return {
-          observation: 'G, P, I ran Group, Product, Item; typed in a box they stay text',
+          observation: 'G, P, I ran Group, Product, Item, also from a box',
           expected: { keys: ['g', 'p', 'i'] },
         };
       }),
