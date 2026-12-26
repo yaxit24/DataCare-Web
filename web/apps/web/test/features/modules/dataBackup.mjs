@@ -542,6 +542,48 @@ export const dataBackup = {
       { requiredEvidence: ['browser', 'expected', 'database', 'output'] },
     ),
     C(
+      'output.tag-photo-in-archive',
+      'T16',
+      'output',
+      'UT_BKP.cs:1216-1250 backs up the whole database, the pictures included: a company with a tag photo gets its backup, and the archive holds every byte of the photo',
+      async (ctx) => {
+        // A photo's size: the database breaks its base64 into lines, which a picture of a few bytes never shows.
+        const photo = Buffer.from(Array.from({ length: 75_001 }, (_, i) => (i * 31) % 256));
+        const key = 'BKPHOTO';
+        await ctx.owner.$executeRawUnsafe(
+          `INSERT INTO "ENTITY_IMAGE"(tenant_id,"CO_CODE","LC_CODE","ENTITY_TYPE","ENTITY_KEY","INSTANCE","IMAGE_TYPE",
+             "MIME_TYPE","IMAGE_SIZE","IMAGE_BYTES","MAIN_USER")
+           VALUES ($1,'01','01','TAG',$2,1,'T','image/png',$3,$4,'e2e')`,
+          ctx.tenantId,
+          key,
+          photo.length,
+          photo,
+        );
+        try {
+          const { page } = await ctx.session();
+          await open(page);
+          await select(page);
+          const result = await download(page);
+          verifyArchive(result.document);
+          const row = result.document.tables.ENTITY_IMAGE.rows.find((r) => r.ENTITY_KEY === key);
+          assert.ok(row, 'the photo is in the archive');
+          assert.ok(Buffer.from(row.IMAGE_BYTES.value, 'base64').equals(photo), 'byte for byte');
+          return {
+            observation: `a backup with a photo of ${photo.length} bytes completed, and the archive holds the same bytes`,
+            expected: { bytes: photo.length },
+            output: result.bytes,
+          };
+        } finally {
+          await ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "ENTITY_IMAGE" WHERE tenant_id=$1 AND "ENTITY_KEY"=$2`,
+            ctx.tenantId,
+            key,
+          );
+        }
+      },
+      { requiredEvidence: ['browser', 'expected', 'output'] },
+    ),
+    C(
       'output.full-lite-fixture',
       'T16',
       'output',
