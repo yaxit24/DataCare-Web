@@ -138,6 +138,9 @@ async function pickParty(page, code) {
   await party.fill(code);
   await party.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
   await party.press('Enter');
+  // The cursor goes on to TagNo (or the name); a cell filled before that would lose its item list again.
+  const box = await party.elementHandle();
+  await page.waitForFunction((el) => document.activeElement !== el, box);
 }
 
 async function fillLine(page, row, line) {
