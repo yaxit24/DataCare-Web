@@ -1250,6 +1250,46 @@ export const purchaseInvoice = {
     ),
 
     C(
+      'create.other-amount-gst-total',
+      'T02',
+      'mutation',
+      'B280: every GST register row of a purchase holds the bill total with Oth Amt in it (Ac_Tax.cs:124, :126); GSTR 2 groups by it (RP_GST.cs:2642), so one bill is one line',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openPurchase(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_G);
+        await cell(page, 0, COL.othAmt).fill('500');
+        await cell(page, 0, COL.othAmt).press('Tab');
+        // 113,836 + 500 = 114,336; x 3% = 3,430.08; total 117,766.08.
+        await taxShown(page, '3,430.08');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const [h] = await header(ctx, vchNo);
+        assert.deepEqual([h.net, h.tax, h.tot], [114336, 3430.08, 117766.08]);
+        const register = await ctx.rows(
+          `SELECT "SR_NO"::int sr,"NET_AMT"::float net,"TAX_AMT"::float tax,"TOT_AMT"::float total
+             FROM "TAX_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          vchNo,
+        );
+        const expected = [
+          { sr: 1, net: 114336, tax: 1715.04, total: 117766.08 },
+          { sr: 2, net: 114336, tax: 1715.04, total: 117766.08 },
+        ];
+        assert.deepEqual(register, expected);
+        const g = await ledger(ctx, vchNo);
+        assert(balanced(g));
+        return {
+          observation: `voucher ${vchNo}: Oth Amt 500, bill total ${h.tot} on both GST register rows`,
+          expected: { register: expected },
+          database: { header: h, register },
+          downstream: { balanced: true },
+        };
+      },
+    ),
+
+    C(
       'create.discount',
       'T02',
       'mutation',
