@@ -189,6 +189,7 @@ export default function CompanyPage() {
   const pick = (code: string) =>
     void act(async () => {
       await open(code);
+      setTab(0); // Co Name is on the first tab, which must show before it can take the cursor.
       nameAfterClear.current = true;
     });
   const setLock = (iso: string) => {
