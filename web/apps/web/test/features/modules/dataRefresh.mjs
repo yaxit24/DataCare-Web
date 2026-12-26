@@ -479,7 +479,7 @@ const ACCOUNT_FAMILIES = {
     title: 'Purchase Return',
     coBook: 'PRT',
     endpoint: '/api/purchase-returns',
-    applies: false,
+    applies: true,
     body: (date) => ({
       coBook: 'PRT',
       vchDate: date,
@@ -504,7 +504,7 @@ const ACCOUNT_FAMILIES = {
     title: 'Sales Return',
     coBook: 'SRT',
     endpoint: '/api/sales-returns',
-    applies: false,
+    applies: true,
     body: (date) => ({
       coBook: 'SRT',
       vchDate: date,
@@ -1503,7 +1503,7 @@ export const dataRefresh = {
       'journey.account-full-builder',
       'T18',
       'MS_UPDATE.cs:2334-2669; playbook J23',
-      'Partly built: per the owner decision of 27 Nov 2026 Account is check-and-repair per voucher family, and Contra and Fine Jv apply (case account.contra-check-and-repair), Cash/Bank, Purchase and Sales apply too after their real desktop replay check (cases account.cash-bank-check-and-repair, account.purchase-check-and-repair, account.sales-check-and-repair), and Purchase Return and Sales Return check only; the other families remain. The desktop Account button deletes AC_DATA, ROJ_MEL_DATA, TAX_DATA, DHRN_DATA and re-posts every voucher of the year through about 120 builder methods (Ac_Ledr 55, Ac_Rojmel 44, Ac_Tax 48; MS_UPDATE.cs:2401-2663). The web writes those rows inside each voucher save with its own posting rules, so an equal rebuild needs a per-voucher-type re-posting engine the web does not have. D-REF-3 (owner, 2 Nov 2026) says ship preview-only when the effect cannot be reproduced exactly. The proven prefix (book flags, clearing dates, bank reconciliation) is applied by the advanced operation ledger-normalise, covered by dataRepair.db.test.ts. Owner question: approve a re-posting engine, or accept preview-only for good.',
+      'Partly built: per the owner decision of 27 Nov 2026 Account is check-and-repair per voucher family, and Contra and Fine Jv apply (case account.contra-check-and-repair), Cash/Bank, Purchase and Sales apply too after their real desktop replay check (cases account.cash-bank-check-and-repair, account.purchase-check-and-repair, account.sales-check-and-repair), and so do the returns, Order Cancel, Sales Order, Party Opening and Wh Sales; Wh Sales Return checks only. The desktop Account button deletes AC_DATA, ROJ_MEL_DATA, TAX_DATA, DHRN_DATA and re-posts every voucher of the year through about 120 builder methods (Ac_Ledr 55, Ac_Rojmel 44, Ac_Tax 48; MS_UPDATE.cs:2401-2663). The web writes those rows inside each voucher save with its own posting rules, so an equal rebuild needs a per-voucher-type re-posting engine the web does not have. D-REF-3 (owner, 2 Nov 2026) says ship preview-only when the effect cannot be reproduced exactly. The proven prefix (book flags, clearing dates, bank reconciliation) is applied by the advanced operation ledger-normalise, covered by dataRepair.db.test.ts. Owner question: approve a re-posting engine, or accept preview-only for good.',
     ),
     C(
       'stock.check-by-area',
@@ -2239,35 +2239,35 @@ export const dataRefresh = {
       },
     ),
     C(
-      'account.purchase-return-preview-only',
+      'account.purchase-return-check-and-repair',
       'T07',
       'mutation',
-      'G45: Purc_Rtn_Ledr Ac_Ledr.cs:481-564; Purc_Rtn_Rojmel Ac_Rojmel.cs:763-796; Purc_Rtn_GST Ac_Tax.cs:229-250; check only until a real-year replay (D11)',
+      'G45: Purc_Rtn_Ledr Ac_Ledr.cs:481-564; Purc_Rtn_Rojmel Ac_Rojmel.cs:763-796; Purc_Rtn_GST Ac_Tax.cs:229-250; Apply since the check of a real year (D11)',
       async (ctx) => {
         const result = await accountFamilyLifecycle(ctx, 'purchase-return');
         return {
-          observation: `Purchase Return PRT/${result.vchNo}: the check showed the damaged DR_AMT; Apply was unavailable and a direct apply was refused`,
+          observation: `Purchase Return PRT/${result.vchNo}: the check showed the damaged DR_AMT; Apply restored the writer's rows`,
           expected: result.first.diffs,
-          database: { writer: result.writer, unchangedDamaged: result.repaired },
-          downstream: { preview: result.second.detail.summary },
+          database: { writer: result.writer, repaired: result.repaired },
+          downstream: { secondCheck: result.second.detail.summary },
         };
       },
     ),
     ...accountCases({ C, exec, as, openScreen, checkFamily, isApi, apiPath, YEAR }),
     C(
-      'account.sales-return-preview-only',
+      'account.sales-return-check-and-repair',
       'T07',
       'mutation',
-      'G45: SaleReturn_Ledr Ac_Ledr.cs:1321-1396; SaleReturn_RojMel Ac_Rojmel.cs:584-616; Sales_Rtn_GST Ac_Tax.cs:179-204; check only until a real-year replay (D11)',
+      'G45: SaleReturn_Ledr Ac_Ledr.cs:1321-1396; SaleReturn_RojMel Ac_Rojmel.cs:584-616; Sales_Rtn_GST Ac_Tax.cs:179-204; Apply since the check of a real year (D11)',
       async (ctx) => {
         const result = await withoutCashLimit(ctx, () =>
           accountFamilyLifecycle(ctx, 'sales-return'),
         );
         return {
-          observation: `Sales Return SRT/${result.vchNo}: the check showed the damaged DR_AMT; Apply was unavailable and a direct apply was refused`,
+          observation: `Sales Return SRT/${result.vchNo}: the check showed the damaged DR_AMT; Apply restored the writer's rows`,
           expected: result.first.diffs,
-          database: { writer: result.writer, unchangedDamaged: result.repaired },
-          downstream: { preview: result.second.detail.summary },
+          database: { writer: result.writer, repaired: result.repaired },
+          downstream: { secondCheck: result.second.detail.summary },
         };
       },
     ),

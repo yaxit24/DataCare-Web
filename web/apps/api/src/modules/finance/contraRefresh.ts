@@ -112,6 +112,7 @@ export async function deriveContraPostingsTx(
     DR_AMT: num(row.DR_AMT),
     CR_AMT: num(row.CR_AMT),
     IT_DESC: (row.IT_DESC ?? null) as string | null,
+    MAIN_USER: String(row.MAIN_USER ?? ''),
   })) as ReturnType<typeof contraRows>;
   const posting = contraPostInput(rows, {
     key: keyOf(scope, voucherNo),
