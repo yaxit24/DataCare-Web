@@ -485,7 +485,7 @@ All parties used: 000203 C1 RAMESH (customer), 000202 C3 SURESH (supplier). No m
 ### Lab incidents
 - **Keystrokes into the coordinator's console (23:50)**: after closing Sales Return, the Claude console window took the foreground and my
   `{DOWN}{ENTER}` and `^a00013{ENTER}` went into it; `00013` was **queued as a message** in that console. I pulled it back with Up and deleted the
-  5 characters with Backspace ([`D7-z2.png`](../evidence/desktop/D7-z2.png), [`D7-z3.png`](../evidence/desktop/D7-z3.png)) — nothing was sent. My helper now refuses to send keys/clicks unless DataCare (or its
+  5 characters with Backspace — nothing was sent. My helper now refuses to send keys/clicks unless DataCare (or its
   report preview) is the foreground window.
 - Esc on the Wh Sales Ac Code field (help already closed) **closed the Wh Sales form without a prompt** (nothing saved).
 - Gold URD Purchase opened from the sale writes a temporary PR_DATA header (NET_AMT 1, system date) before Save; Enter on its Vch No reloads it
