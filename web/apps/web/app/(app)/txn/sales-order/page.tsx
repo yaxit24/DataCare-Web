@@ -1,21 +1,28 @@
 'use client';
-import { formatDesktopDate } from '@datacare/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
-import { get, getDownload, postCommand, put, del, ApiError } from '../../../../lib/api';
+import { get, getDownload, post, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
 import { PartyPicker } from '../../../../components/LookupPicker';
 import { BookSelect } from '../../../../components/BookSelect';
 import { useBusinessScope, useEditionCode } from '../../../../components/BusinessScope';
 import { userRequestOffered } from '../../../../lib/userRequestGate';
 import { SalesOrderItemGrid } from '../../../../components/SalesOrderItemGrid';
+import { SalesOrderRecentList } from '../../../../components/SalesOrderRecentList';
+import { SalesOrderRowSpecs } from '../../../../components/SalesOrderRowSpecs';
+import { SalesOrderRowStrip } from '../../../../components/SalesOrderRowStrip';
+import {
+  SalesOrderNewPicture,
+  useNewOrderPictures,
+} from '../../../../components/SalesOrderNewPicture';
+import { renumberNotice } from '../../../../lib/voucherRenumber';
 import { SalesOrderStones } from '../../../../components/SalesOrderStones';
 import {
   blank,
   blankOrderHeader,
   extendedHeaderFields,
-  extendedRowFields,
   hydrateSalesOrder,
   salesOrderPayload,
   salesOrderQuery,
@@ -23,7 +30,6 @@ import {
   salesOrderLineNet,
   salesOrderRowKept,
   selectSalesOrderDesign,
-  readonlyRowFields,
   readonlyHeaderFields,
   salesOrderTenderFields,
   upiTotal,
@@ -35,7 +41,11 @@ import { SalesOrderOldMetalGrid } from '../../../../components/SalesOrderOldMeta
 import { oldMetalGridTotals, type OldMetalRow } from '../../../../lib/salesOrderOldMetal';
 import { OrderImagePanel } from '../../../../components/OrderImagePanel';
 import { useLinkedOldPurchase } from '../../../../components/LinkedOldPurchaseModal';
-import { SalesOrderTotals, focusSave } from '../../../../components/SalesOrderTotals';
+import {
+  SalesOrderTotals,
+  focusOrderCell,
+  focusSave,
+} from '../../../../components/SalesOrderTotals';
 import {
   newRowDefaults,
   hiddenOrderColumns,
@@ -89,25 +99,17 @@ import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 const NO_COLUMNS: OrderColumn[] = [];
 const r2 = (x: number) => round(x, 2);
 /** The row cells the grid shows (U222); the specifications section shows the others. */
-const gridRowFields = new Set<string>([
-  'itmSize',
-  'lessWt',
-  'rateFix',
-  'labourType',
-  'labourAmount',
-  'otherAmount',
-  'orderDeliveryDate',
+/** The header fields with a cell of their own: the totals grid's, Employee and Description beside it, Ref No above. */
+const placedHeaderFields = new Set<string>([
+  ...['taxCode', 'billNo', 'rateCutRate', 'rateCutFine', 'bankAc', 'chequeNo', 'chequeAmount'],
+  ...['cardAc', 'cardAmount', 'upiAmount', 'oldGoldAmount', 'oldGoldFine', 'oldSilverAmount'],
+  ...['oldSilverFine', 'schemeAmount', 'empCode', 'vchDesc'],
 ]);
 const money = (value: number) =>
   value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** The header totals the old metal grid fills (BILL_TOTAL, `TR_SALE_ORD.cs:11345-11365`). */
-const oldMetalTotalFields = {
-  oldGoldAmount: 'goldAmount',
-  oldSilverAmount: 'silverAmount',
-  oldGoldFine: 'goldFine',
-  oldSilverFine: 'silverFine',
-} as const;
+/** BtnExit, BtnPrint and BtnCancel (TR_SALE_ORD.cs:8890, :9787, :9937; SOR-164). */
+const UPI_CHANGED = 'Please First Save Voucher... Because Upi Entery is Change In Upi Form...';
 
 export default function SalesOrderPage() {
   const router = useRouter();
@@ -133,6 +135,7 @@ export default function SalesOrderPage() {
     stoneColumns: OrderColumn[];
     upiTypes: string[];
     opening?: OrderOpening;
+    tagLookup: boolean;
   } | null>(null);
   const entryDefaultsRef = useRef(entryDefaults);
   entryDefaultsRef.current = entryDefaults;
@@ -155,6 +158,10 @@ export default function SalesOrderPage() {
     original: Record<string, any>;
   } | null>(null);
   const [voucherLookup, setVoucherLookup] = useState('');
+  /** SOR-005: the number is read-only until a double click, and again after a clear (TR_SALE_ORD.cs:8388). */
+  const [numberOpen, setNumberOpen] = useState(false);
+  const pictures = useNewOrderPictures();
+  const clearPictures = pictures.clear;
   const [listError, setListError] = useState('');
   const scopeQuery = salesOrderQuery(scope, coBook);
   const selected = selection?.scope === scopeQuery ? selection : null;
@@ -260,6 +267,9 @@ export default function SalesOrderPage() {
   const [upiRows, setUpiRows] = useState<UpiRow[]>([]);
   // G206: the old gold / old silver grid (TR_SALE_ORD MSG_OLD); Old Gold / Old Silver Amt show its totals.
   const [oldMetalRows, setOldMetalRows] = useState<OldMetalRow[]>([]);
+  /** PnlUpi, and the old metal grid: both open from the totals grid. The number rises with each opening. */
+  const [upiOpen, setUpiOpen] = useState(false);
+  const [oldMetalOpened, setOldMetalOpened] = useState(0);
   const [orderList, setOrderList] = useState<{ scope: string; rows: Record<string, any>[] }>({
     scope: scopeQuery,
     rows: [],
@@ -300,9 +310,16 @@ export default function SalesOrderPage() {
    * :11158-11240), whose amount comes back into the order and its advance; the in-bill old metal grid is not used.
    */
   const taxInvoiceBook = !!orderTaxes?.taxInvoice;
-  // SOR-162, TR_SALE_ORD.cs:10780-10784: ESTMATE_BANK_LOCK on a book that is not a tax invoice.
-  const tenderLocked = (key: string): boolean =>
-    !!entryDefaults?.opening?.bankLocked && ['chequeAmount', 'cardAmount'].includes(key);
+  /** UPI Amt: the grid's total. SOR-164: OldUpiAmt is the saved one, 0 on a new order. */
+  const upiAmount = upiRows.length ? r2(upiTotal(upiRows)) : Number(header.upiAmount) || 0;
+  const upiChanged = () => {
+    if (upiAmount === r2(Number(selected?.original.upiAmount) || 0)) return false;
+    window.alert(UPI_CHANGED);
+    return true;
+  };
+  const oldMetal = oldMetalGridTotals(oldMetalRows);
+  const metalText = (grid: number, field: string) =>
+    taxInvoiceBook ? (header[field] ?? '') : String(grid || '');
   const advanceRef = useRef<HTMLInputElement>(null);
   const linked = useLinkedOldPurchase(
     {
@@ -320,14 +337,31 @@ export default function SalesOrderPage() {
   linkedRef.current = linked;
   /** An order saved with old-metal amounts and no linked purchase left keeps them (salesOrderLinkedPurchase.ts). */
   const savedMetalKept = !!selected && !selected.original.linkedOldPurchases?.length;
-  /** The settlement amounts of the order details that join the advance in Tot Adv Amt (:11368). */
+  const linkedShown = taxInvoiceBook && (linked.amount !== 0 || !savedMetalKept);
+  const metals = {
+    goldFine: metalText(oldMetal.goldFine, 'oldGoldFine'),
+    goldAmount: linkedShown
+      ? String(linked.amounts.G || '')
+      : metalText(oldMetal.goldAmount, 'oldGoldAmount'),
+    silverFine: metalText(oldMetal.silverFine, 'oldSilverFine'),
+    silverAmount: linkedShown
+      ? String(linked.amounts.S || '')
+      : metalText(oldMetal.silverAmount, 'oldSilverAmount'),
+  };
+  /** Enter on an old metal amount: the URD purchase on a T book (false: nothing to open), else the grid. */
+  const openMetal = (metal: 'G' | 'S', typed: number): boolean => {
+    if (taxInvoiceBook) return linked.openTyped(metal, typed);
+    setOldMetalOpened((count) => count + 1);
+    return true;
+  };
+  /** The settlement amounts that join the advance in Tot Adv Amt (:11368). */
   const otherAdvance = (() => {
     const metal = oldMetalRows.length ? oldMetalGridTotals(oldMetalRows) : null;
     const amount = (key: string) => Number(header[key]) || 0;
     return r2(
       amount('chequeAmount') +
         amount('cardAmount') +
-        (upiRows.length ? upiTotal(upiRows) : amount('upiAmount')) +
+        upiAmount +
         (taxInvoiceBook
           ? linked.amount !== 0 || !savedMetalKept
             ? linked.amount
@@ -415,6 +449,25 @@ export default function SalesOrderPage() {
   };
   const savedRow = (row: Row) =>
     !!selected?.original?.lines?.some((line: any) => String(line.srNo) === row.srNo);
+  /** SOR-073: F1 in DelDate marks the saved row's design not issued, so it can be issued again (:7297-7303). */
+  const reissueDesign = async (index: number) => {
+    const row = rowsRef.current[index];
+    if (!row || !window.confirm('This Design Re Isu For Ghat...?')) return;
+    try {
+      if (selected && savedRow(row))
+        await post<{ previousVersion: string; version: string }>(
+          `/sales-orders/${encodeURIComponent(selected.voucherNo)}/design-issue?${scopeQuery}`,
+          { srNo: Number(row.srNo) },
+        ).then(({ previousVersion, version }) =>
+          setSelected((current) =>
+            current?.version === previousVersion ? { ...current, version } : current,
+          ),
+        );
+      window.alert('Design Re Isu Is UPdate...');
+    } catch (error) {
+      setMsg({ kind: 'err', text: errorText(error) });
+    }
+  };
   /** Ctrl+D or the row's button (:7235-7291). */
   const removeRow = (index: number) => {
     if (!window.confirm('This Row Record will Removed permantley ?')) return false;
@@ -442,11 +495,26 @@ export default function SalesOrderPage() {
       );
       const before = rowsRef.current[index];
       if (!before || !scan.found) return;
-      priorLabourCell.current[before.clientKey] = before;
-      let next = applyOrderTagScan(before, scan);
+      // SOR-052: a saved row that takes a tag starts afresh but for the cells the tag does not fill (:7579-7690); the server
+      // releases the old tag.
+      const base: Row = savedRow(before)
+        ? {
+            ...newRow(Number(before.srNo)),
+            clientKey: before.clientKey,
+            srNo: before.srNo,
+            oldSrNo: before.oldSrNo,
+            itmColor: before.itmColor,
+            rateFix: before.rateFix,
+            taxPct: before.taxPct,
+            remark: before.remark,
+            orderDeliveryDate: before.orderDeliveryDate,
+          }
+        : before;
+      priorLabourCell.current[before.clientKey] = base;
+      let next = applyOrderTagScan(base, scan);
       if (labourPolicy && labourPolicy.scope === scopeQuery)
         next = walkHiddenOrderCells(
-          priceOrderTagRow(before, next, labourPolicy),
+          priceOrderTagRow(base, next, labourPolicy),
           hiddenOrderColumns(itemColumns),
           labourPolicy,
         );
@@ -494,11 +562,15 @@ export default function SalesOrderPage() {
     setHeader(openingDetails(opening ? { taxCode: opening.code } : {}, start));
     setUpiRows([]);
     setOldMetalRows([]);
+    setUpiOpen(false);
+    setOldMetalOpened(0);
+    setNumberOpen(false);
+    clearPictures();
     setRows([newRow(1)]);
     setSelected(null);
     resetNextNumber.current('');
     setImageRow(0);
-  }, [setRows, scopeQuery, newRow]);
+  }, [setRows, scopeQuery, newRow, clearPictures]);
   const lineNet = (r: Row) => {
     try {
       return salesOrderLineNet(r, labourPolicy ?? { includesGhat: true, rateDecimals: 2 });
@@ -563,6 +635,7 @@ export default function SalesOrderPage() {
         stoneColumns?: unknown;
         upiTypes?: string[];
         opening?: OrderOpening;
+        tagLookup?: boolean;
       }>(`/sales-orders/configuration?${scopeQuery}`)
         .then((configuration) => {
           if (cancelled || request !== policyRequest.current || scopeRef.current !== scopeQuery)
@@ -575,6 +648,7 @@ export default function SalesOrderPage() {
             stoneColumns: parseOrderColumns(configuration.stoneColumns),
             upiTypes: configuration.upiTypes ?? [],
             opening: configuration.opening,
+            tagLookup: configuration.tagLookup !== false,
           };
           entryDefaultsRef.current = defaults;
           setEntryDefaults(defaults);
@@ -625,6 +699,7 @@ export default function SalesOrderPage() {
 
   async function openOrder(voucherNo: string) {
     if (!coBook || !voucherNo.trim()) return;
+    const typed = numberOpen && voucherNo === voucherLookup;
     resetForm();
     const generation = documentRequest.current;
     setBusy(true);
@@ -684,10 +759,16 @@ export default function SalesOrderPage() {
       // G06: the linked purchases come back with the order (GET linkedOldPurchases, the reopen view).
       linkedRef.current.load({ ...document, vchDate: hydrated.f.vchDate });
     } catch (error) {
-      if (generation === documentRequest.current && scopeRef.current === scopeQuery)
-        setMsg({ kind: 'err', text: errorText(error) });
+      if (generation !== documentRequest.current || scopeRef.current !== scopeQuery) return;
+      // DISPLAY_DATA finds no order: a new one, under the number typed (SOR-005).
+      if (typed && errorText(error).startsWith('sales order voucher not found')) {
+        setNumberOpen(true);
+        next.type(voucherNo.trim());
+      } else setMsg({ kind: 'err', text: errorText(error) });
     } finally {
-      if (generation === documentRequest.current && scopeRef.current === scopeQuery) setBusy(false);
+      // Enabled again at once: the caller moves the cursor into the form.
+      if (generation === documentRequest.current && scopeRef.current === scopeQuery)
+        flushSync(() => setBusy(false));
     }
   }
 
@@ -720,6 +801,12 @@ export default function SalesOrderPage() {
     },
     zoom: setCoBook, // the Ledger Report's zoom: RP_LEDR.cs:10667, TR_SALE_ORD _Activated
   });
+  /** SOR-233: opened from a report's zoom, the order goes back to the report after its save. */
+  const fromReport = useRef(false);
+  useEffect(() => {
+    const zoom = new URLSearchParams(window.location.search);
+    fromReport.current = !!zoom.get('vchNo') && !!zoom.get('coBook');
+  }, []);
   const [userRequestOpen, setUserRequestOpen] = useState(false);
   // U14 / D33: the date F1 user request only where the edition has User Request (lib/userRequestGate.ts).
   const requestOffered = userRequestOffered(useEditionCode());
@@ -772,6 +859,9 @@ export default function SalesOrderPage() {
       // Neither a row nor an advance: the desktop writes no order then (TR_SALE_ORD.cs:9089); the web says so.
       if (!payload.lines.length && !(Number(f.advanceAmount) || otherAdvance))
         throw new Error('Enter at least one item line');
+      // SOR-005: a new order is saved under the number in the box; a taken one gets the next (salesOrder.ts).
+      if (!selected && voucherLookup.trim())
+        payload = { ...payload, vchNo: voucherLookup.trim() } as typeof payload;
       let result: any;
       for (;;) {
         try {
@@ -797,6 +887,13 @@ export default function SalesOrderPage() {
       }
       if (!selected) command.renew();
       if (scopeRef.current !== scopeQuery) return;
+      const savedNo = String(result.vchNo).padStart(5, '0');
+      const pictureError = await pictures.store(savedNo, scopeQuery, rowsRef.current);
+      const notice = selected ? null : renumberNotice(voucherLookup, savedNo, 'changed');
+      if (notice) window.alert(notice);
+      if (pictureError) window.alert(pictureError);
+      if (scopeRef.current !== scopeQuery) return;
+      if (fromReport.current) return router.back();
       resetForm();
       next.clear(Number(result.vchNo));
       setMsg({
@@ -857,6 +954,7 @@ export default function SalesOrderPage() {
     !!savedImageRow &&
     String(savedImageRow.designNo ?? '') === rows[imageRow]?.designNo &&
     String(savedImageRow.designImageId ?? '') === rows[imageRow]?.designImageId;
+  const stripRow = Math.min(Math.max(imageRow, 0), rows.length - 1);
   const printHref = (voucherNo: string) =>
     `/api/sales/order-confirmation?${scopeQuery}&vchNo=${encodeURIComponent(voucherNo)}&format=html`;
 
@@ -884,6 +982,8 @@ export default function SalesOrderPage() {
               data-initial-focus
               ref={numberRef}
               value={voucherLookup}
+              readOnly={!numberOpen}
+              onDoubleClick={() => setNumberOpen(true)}
               onChange={(event) => next.type(event.target.value)}
               onKeyDown={numberKeys.onKeyDown}
               disabled={busy}
@@ -934,57 +1034,57 @@ export default function SalesOrderPage() {
           disabled={busy || !!selected?.blocked || !previewReady || !editorCurrent}
           style={{ border: 0, padding: 0, minWidth: 0 }}
         >
-          <div className="field">
-            <div
-              style={{ display: 'contents' }}
-              onKeyDown={(event) => {
-                // U14: F1 on the date of a saved order opens the user request (TR_SALE_ORD.cs:10326-10332).
-                if (event.key !== 'F1' || !selected || !requestOffered) return;
-                event.preventDefault();
-                setUserRequestOpen(true);
-              }}
-            >
-              <DesktopDateInput
-                id="sales-order-date"
-                label="Order date"
-                value={editorCurrent ? f.vchDate : ''}
-                coYear={scope.coYear}
-                inputRef={numberKeys.dateRef}
-                onChange={(iso) => set('vchDate', iso)}
-                // mVchDate_KeyDown: Enter runs SetDate then {TAB} (TR_SALE_ORD.cs:10334-10341) to Ref No (tBillNo, TabIndex 2).
-                onAdvance={() => refNoRef.current?.focus()}
-              />
-            </div>
-            <VoucherDayTime
-              date={editorCurrent ? f.vchDate : ''}
-              savedTime={String(selected?.original.vchTime ?? '')}
-              voucher={selected?.voucherNo ?? ''}
-              testId="sales-order"
-            />
-          </div>
-          <div className="field">
-            {/* tBillNo: Ref No sits between the date and the party, Enter is {TAB} (TR_SALE_ORD.cs:3293-3301, :11403-11411). */}
-            <label htmlFor="sales-header-billNo">Ref No</label>
-            <input
-              id="sales-header-billNo"
-              ref={refNoRef}
-              maxLength={20}
-              value={header.billNo ?? ''}
-              onChange={(e) => {
-                headerDirty.current.add('billNo');
-                setHeader((h) => ({ ...h, billNo: e.target.value }));
-              }}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                e.stopPropagation();
-                customerWrap.current?.querySelector('input')?.focus();
-              }}
-            />
-          </div>
           <div className="panel">
             <div className="row">
-              <div className="field" style={{ flex: 2 }} ref={customerWrap}>
+              <div className="field">
+                <div
+                  style={{ display: 'contents' }}
+                  onKeyDown={(event) => {
+                    // U14: F1 on the date of a saved order opens the user request (TR_SALE_ORD.cs:10326-10332).
+                    if (event.key !== 'F1' || !selected || !requestOffered) return;
+                    event.preventDefault();
+                    setUserRequestOpen(true);
+                  }}
+                >
+                  <DesktopDateInput
+                    id="sales-order-date"
+                    label="Order date"
+                    value={editorCurrent ? f.vchDate : ''}
+                    coYear={scope.coYear}
+                    inputRef={numberKeys.dateRef}
+                    onChange={(iso) => set('vchDate', iso)}
+                    // mVchDate_KeyDown: Enter runs SetDate then {TAB} (TR_SALE_ORD.cs:10334-10341) to Ref No (tBillNo, TabIndex 2).
+                    onAdvance={() => refNoRef.current?.focus()}
+                  />
+                </div>
+                <VoucherDayTime
+                  date={editorCurrent ? f.vchDate : ''}
+                  savedTime={String(selected?.original.vchTime ?? '')}
+                  voucher={selected?.voucherNo ?? ''}
+                  testId="sales-order"
+                />
+              </div>
+              <div className="field">
+                {/* tBillNo: Ref No sits between the date and the party, Enter is {TAB} (TR_SALE_ORD.cs:3293-3301, :11403-11411). */}
+                <label htmlFor="sales-header-billNo">Ref No</label>
+                <input
+                  id="sales-header-billNo"
+                  ref={refNoRef}
+                  maxLength={20}
+                  value={header.billNo ?? ''}
+                  onChange={(e) => {
+                    headerDirty.current.add('billNo');
+                    setHeader((h) => ({ ...h, billNo: e.target.value }));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    customerWrap.current?.querySelector('input')?.focus();
+                  }}
+                />
+              </div>
+              <div className="field" ref={customerWrap}>
                 <label>Customer</label>
                 <PartyPicker
                   advanceOnPick={false}
@@ -1036,7 +1136,7 @@ export default function SalesOrderPage() {
               ready={previewReady}
               total={total}
               totals={gridTotals}
-              savedRow={savedRow}
+              tagLookup={entryDefaults?.scope !== scopeQuery || entryDefaults.tagLookup}
               onKeyDown={handleGridKey}
               onRowFocus={setImageRow}
               onCell={setRow}
@@ -1055,41 +1155,113 @@ export default function SalesOrderPage() {
               }}
               onDesign={openDesign}
               onRemove={removeRow}
+              onRemark={() => focusOrderCell('sales-order-remark')}
+              onReissue={(i) => void reissueDesign(i)}
             />
-            <SalesOrderTotals
-              taxes={orderTaxes}
-              taxCode={header.taxCode ?? ''}
-              taxPct={f.taxRatePct}
-              lineNet={total}
-              advance={f.advanceAmount}
-              otherAdvance={otherAdvance}
-              ready={previewReady}
-              taxRef={taxSelect}
-              onTax={setTax}
-              onAdvance={(amount) => set('advanceAmount', amount)}
-              advanceRef={advanceRef}
-              hasItems={total !== 0}
-              rateCut={{ rate: header.rateCutRate ?? '', fine: header.rateCutFine ?? '' }}
-              onRateCut={(rateCutRate, rateCutFine) => {
-                headerDirty.current.add('rateCutRate').add('rateCutFine');
-                setHeader((current) => ({ ...current, rateCutRate, rateCutFine }));
-              }}
-              opening={partyCredit}
+            <SalesOrderRowStrip
+              index={stripRow}
+              itCode={rows[stripRow]?.itCode ?? ''}
+              remark={rows[stripRow]?.remark ?? ''}
+              onRemark={(remark) => setRow(stripRow, 'remark', remark)}
             />
+            <div className="row" style={{ alignItems: 'flex-start' }}>
+              <SalesOrderTotals
+                taxes={orderTaxes}
+                taxCode={header.taxCode ?? ''}
+                taxPct={f.taxRatePct}
+                lineNet={total}
+                advance={f.advanceAmount}
+                otherAdvance={otherAdvance}
+                ready={previewReady}
+                taxRef={taxSelect}
+                onTax={setTax}
+                onAdvance={(amount) => set('advanceAmount', amount)}
+                advanceRef={advanceRef}
+                hasItems={total !== 0}
+                header={header}
+                onHeader={setHeaderField}
+                bankLocked={!!entryDefaults?.opening?.bankLocked}
+                upiAmount={String(upiAmount || '')}
+                onUpi={() => setUpiOpen(true)}
+                metals={metals}
+                metalGrid={!taxInvoiceBook}
+                onMetal={openMetal}
+                onRateCut={(rateCutRate, rateCutFine) => {
+                  headerDirty.current.add('rateCutRate').add('rateCutFine');
+                  setHeader((current) => ({ ...current, rateCutRate, rateCutFine }));
+                }}
+                opening={partyCredit}
+              />
+              <div style={{ flex: '1 1 260px' }}>
+                <div className="field">
+                  <label htmlFor="sales-header-empCode">Employee</label>
+                  <SalesOrderHeaderField
+                    id="sales-header-empCode"
+                    field="empCode"
+                    label="Employee"
+                    value={String(header.empCode ?? '')}
+                    coYear={scope.coYear}
+                    onChange={(value) => setHeaderField('empCode', value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="sales-header-vchDesc">Description</label>
+                  <input
+                    id="sales-header-vchDesc"
+                    maxLength={250}
+                    style={{ width: 380 }}
+                    value={header.vchDesc ?? ''}
+                    onChange={(e) => setHeaderField('vchDesc', e.target.value)}
+                    onKeyDown={(e) => {
+                      // Enter in the description goes to Save (:10547-10557).
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault();
+                      focusSave(e.currentTarget);
+                    }}
+                  />
+                </div>
+                <button type="button" className="ghost" onClick={appendRow}>
+                  + Add line
+                </button>
+                {editorCurrent && rows[stripRow] && !savedRow(rows[stripRow]!) && (
+                  <SalesOrderNewPicture
+                    index={stripRow}
+                    named={!!(rows[stripRow]!.designNo.trim() || rows[stripRow]!.tagNo.trim())}
+                    file={pictures.of(rows[stripRow]!.clientKey)}
+                    onFile={(file) => pictures.put(rows[stripRow]!.clientKey, file)}
+                  />
+                )}
+              </div>
+            </div>
+            {upiOpen && (
+              <SalesOrderUpiGrid
+                rows={upiRows}
+                onChange={setUpiRows}
+                disabled={busy}
+                types={entryDefaults?.upiTypes ?? []}
+                onClose={() => {
+                  setUpiRows((all) => all.filter((row) => row.upiAc.trim() || Number(row.amount)));
+                  setUpiOpen(false);
+                  focusOrderCell('sales-order-advance');
+                }}
+              />
+            )}
+            {!taxInvoiceBook && (oldMetalOpened > 0 || oldMetalRows.length > 0) && (
+              <SalesOrderOldMetalGrid
+                rows={oldMetalRows}
+                onChange={setOldMetalRows}
+                vchDate={f.vchDate}
+                disabled={busy}
+                openSignal={oldMetalOpened}
+                onLeave={() => focusOrderCell('sales-header-schemeAmount')}
+              />
+            )}
             {linked.node}
             <details style={{ marginTop: 8 }} ref={orderDetails}>
               <summary>Order details</summary>
-              <p className="muted">
-                Read-only values are saved settlement values, shown for reference: allocations are
-                not taken here. Scheme Amt joins the advance. UPI Amt is the total of the UPI rows
-                below, and Old Gold / Old Silver Amt and Fine are the totals of the old metal rows.
-              </p>
               <div className="row">
                 {[...extendedHeaderFields, ...salesOrderTenderFields]
-                  // B210: the tax code is the Tax row of the totals panel.
-                  .filter(
-                    ([key]) => !['taxCode', 'billNo', 'rateCutRate', 'rateCutFine'].includes(key),
-                  )
+                  .filter(([key]) => !placedHeaderFields.has(key))
                   .map(([key, label]) => (
                     <div className="field" key={key}>
                       <label htmlFor={`sales-header-${key}`}>
@@ -1113,18 +1285,8 @@ export default function SalesOrderPage() {
                       ) : (
                         <input
                           id={`sales-header-${key}`}
-                          value={
-                            key === 'upiAmount' && upiRows.length
-                              ? String(upiTotal(upiRows) || '')
-                              : !taxInvoiceBook && key in oldMetalTotalFields
-                                ? String(
-                                    oldMetalGridTotals(oldMetalRows)[
-                                      oldMetalTotalFields[key as keyof typeof oldMetalTotalFields]
-                                    ] || '',
-                                  )
-                                : (header[key] ?? '')
-                          }
-                          readOnly={readonlyHeaderFields.has(key) || tenderLocked(key)}
+                          value={header[key] ?? ''}
+                          readOnly={readonlyHeaderFields.has(key)}
                           style={
                             readonlyHeaderFields.has(key)
                               ? {
@@ -1138,40 +1300,16 @@ export default function SalesOrderPage() {
                           aria-description={
                             key === 'netAmount'
                               ? 'Saved calculated amount; update the item values to change the order.'
-                              : key === 'upiAmount'
-                                ? 'Total of the UPI rows below'
-                                : key in oldMetalTotalFields
-                                  ? 'Total of the old metal rows below'
-                                  : readonlyHeaderFields.has(key)
-                                    ? 'Saved value; settlement workflow is not available here'
-                                    : undefined
+                              : readonlyHeaderFields.has(key)
+                                ? 'Saved value; settlement workflow is not available here'
+                                : undefined
                           }
                           onChange={(e) => setHeaderField(key, e.target.value)}
-                          onKeyDown={(e) => {
-                            // Enter in the description goes to Save (:10547-10557).
-                            if (key !== 'vchDesc' || e.key !== 'Enter') return;
-                            e.preventDefault();
-                            focusSave(e.currentTarget);
-                          }}
                         />
                       )}
                     </div>
                   ))}
               </div>
-              <SalesOrderUpiGrid
-                rows={upiRows}
-                onChange={setUpiRows}
-                disabled={busy}
-                types={entryDefaults?.upiTypes ?? []}
-              />
-              {!taxInvoiceBook && (
-                <SalesOrderOldMetalGrid
-                  rows={oldMetalRows}
-                  onChange={setOldMetalRows}
-                  vchDate={f.vchDate}
-                  disabled={busy}
-                />
-              )}
             </details>
             {(editorCurrent ? rows : []).map((row, index) => (
               <details
@@ -1181,59 +1319,14 @@ export default function SalesOrderPage() {
                 onFocusCapture={() => setImageRow(index)}
               >
                 <summary>Item {index + 1} specifications and components</summary>
-                <div className="row">
-                  <div className="field">
-                    <label htmlFor={`sales-line-${index}-touch`}>Touch</label>
-                    <input
-                      id={`sales-line-${index}-touch`}
-                      aria-label={`Touch item ${index + 1}`}
-                      value={row.touch}
-                      onFocus={() => focusLabour(index)}
-                      onBlur={() => commitLabour(index, 'touch')}
-                      onChange={(e) => setRow(index, 'touch', e.target.value)}
-                    />
-                  </div>
-                  {extendedRowFields
-                    // U222: these are cells of the grid row now.
-                    .filter(([key]) => !gridRowFields.has(key))
-                    .map(([key, label]) => (
-                      <div className="field" key={String(key)}>
-                        <label htmlFor={`sales-line-${index}-${String(key)}`}>{label}</label>
-                        {key === 'labourType' ? (
-                          <select
-                            id={`sales-line-${index}-${String(key)}`}
-                            value={row.labourType}
-                            onChange={(event) => setRow(index, key, event.target.value)}
-                          >
-                            <option value="">Net weight (default)</option>
-                            <option value="N">Net weight</option>
-                            <option value="G">Gross weight</option>
-                            <option value="P">Pieces</option>
-                            <option value="K">Kilograms</option>
-                            {row.labourType && !['N', 'G', 'P', 'K'].includes(row.labourType) && (
-                              <option value={row.labourType}>
-                                {row.labourType} — saved default basis
-                              </option>
-                            )}
-                          </select>
-                        ) : (
-                          <input
-                            id={`sales-line-${index}-${String(key)}`}
-                            value={String(row[key] ?? '')}
-                            readOnly={readonlyRowFields.has(String(key))}
-                            aria-description={
-                              readonlyRowFields.has(String(key))
-                                ? 'Saved source identity'
-                                : undefined
-                            }
-                            onFocus={() => focusLabour(index)}
-                            onBlur={() => commitLabour(index, key)}
-                            onChange={(e) => setRow(index, key, e.target.value)}
-                          />
-                        )}
-                      </div>
-                    ))}
-                </div>
+                <SalesOrderRowSpecs
+                  row={row}
+                  index={index}
+                  columns={itemColumns}
+                  onCell={(field, value) => setRow(index, field, value)}
+                  onFocusCell={() => focusLabour(index)}
+                  onLeave={(field) => commitLabour(index, field)}
+                />
                 <SalesOrderStones
                   row={row}
                   index={index}
@@ -1247,11 +1340,6 @@ export default function SalesOrderPage() {
                 />
               </details>
             ))}
-            <div className="toolbar" style={{ marginTop: 10 }}>
-              <button type="button" className="ghost" onClick={appendRow}>
-                + Add line
-              </button>
-            </div>
           </div>
         </fieldset>
         {/* U04, U102: the screen's one action bar (TR_SALE_ORD.cs, the desktop's Print Save Cancel Delete Exit). */}
@@ -1262,18 +1350,23 @@ export default function SalesOrderPage() {
           saveLabel={selected ? 'Update' : 'Save'}
           onPrint={
             selected
-              ? () =>
+              ? () => {
+                  if (upiChanged()) return;
                   printGate.canPrint
                     ? setPrintMenu(true)
-                    : setMsg({ kind: 'err', text: 'You Have No Print Rights.....' })
+                    : setMsg({ kind: 'err', text: 'You Have No Print Rights.....' });
+                }
               : undefined
           }
           onCancel={() => {
+            if (upiChanged()) return;
             resetForm();
             setMsg(null);
           }}
           onDelete={selected && !selected.blocked ? () => void removeOrder() : undefined}
-          onExit={() => router.push('/')}
+          onExit={() => {
+            if (!upiChanged()) router.push('/');
+          }}
         />
       </form>
 
@@ -1323,59 +1416,14 @@ export default function SalesOrderPage() {
         acCode={f.acCode}
         onClose={() => setUserRequestOpen(false)}
       />
-      {/* U02: the web's own list of saved orders (the desktop lists them on F1, as VoucherList does) is shown on
-          demand, so the form fits the window (desktop-adaptations.md). */}
-      <details className="panel" style={{ overflow: 'auto' }}>
-        <summary>
-          <h2 style={{ display: 'inline' }}>Recent Sales Orders</h2>
-        </summary>
-        {listError && <p className="msg err">{listError}</p>}
-        {coBook && (
-          <button type="button" className="ghost" onClick={load} disabled={busy}>
-            Refresh orders
-          </button>
-        )}
-        <table className="grid">
-          <thead>
-            <tr>
-              <th>Order #</th>
-              <th>Date</th>
-              <th>Customer</th>
-              <th>Name</th>
-              <th className="num">Total</th>
-              <th className="num">Advance</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {orders.map((o, i) => (
-              <tr key={i}>
-                <td>{o.vchNo}</td>
-                <td>{formatDesktopDate(o.vchDate)}</td>
-                <td>{o.acCode}</td>
-                <td>{o.acName}</td>
-                <td className="num">{Number(o.total).toLocaleString('en-IN')}</td>
-                <td className="num">{Number(o.advance).toLocaleString('en-IN')}</td>
-                <td>
-                  <button type="button" onClick={() => void openOrder(o.vchNo)} disabled={busy}>
-                    Edit #{o.vchNo}
-                  </button>{' '}
-                  <a href={printHref(o.vchNo)} target="_blank" rel="noreferrer">
-                    Print
-                  </a>
-                </td>
-              </tr>
-            ))}
-            {orders.length === 0 && (
-              <tr>
-                <td colSpan={7} className="muted">
-                  No sales orders.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </details>
+      <SalesOrderRecentList
+        orders={orders}
+        error={listError}
+        busy={busy}
+        onRefresh={coBook ? () => void load() : undefined}
+        onOpen={(vchNo) => void openOrder(vchNo)}
+        printHref={printHref}
+      />
       {selected && (
         <div className="panel" data-testid="sales-order-saved-images">
           <label>
@@ -1426,16 +1474,18 @@ export default function SalesOrderPage() {
           Save and reload this order to use saved image actions for the changed design.
         </p>
       )}
-      <OrderImagePanel
-        family="sales-orders"
-        scope={scope}
-        coBook={coBook}
-        voucherNo={savedImageCurrent && selected?.scope === scopeQuery ? selected.voucherNo : ''}
-        srNo={savedImageCurrent ? String(savedImageRow.srNo) : undefined}
-        revision={selected?.version ?? ''}
-        disabled={busy || !savedImageCurrent}
-        testId="sales-order-image"
-      />
+      {savedImageRow && (
+        <OrderImagePanel
+          family="sales-orders"
+          scope={scope}
+          coBook={coBook}
+          voucherNo={savedImageCurrent && selected?.scope === scopeQuery ? selected.voucherNo : ''}
+          srNo={savedImageCurrent ? String(savedImageRow.srNo) : undefined}
+          revision={selected?.version ?? ''}
+          disabled={busy || !savedImageCurrent}
+          testId="sales-order-image"
+        />
+      )}
     </div>
   );
 }

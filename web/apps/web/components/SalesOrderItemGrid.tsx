@@ -29,7 +29,7 @@ export function SalesOrderItemGrid({
   ready,
   total,
   totals,
-  savedRow,
+  tagLookup,
   onKeyDown,
   onRowFocus,
   onCell,
@@ -43,13 +43,16 @@ export function SalesOrderItemGrid({
   designRef,
   onDesign,
   onRemove,
+  onRemark,
+  onReissue,
 }: {
   rows: Row[];
   columns: readonly OrderColumn[];
   ready: boolean;
   total: number;
   totals: OrderGridTotals;
-  savedRow: (row: Row) => boolean;
+  /** BOOK_INOUT 'I': the TagNo cell reads the stock; on another book it takes any text (:7492; SOR-039). */
+  tagLookup: boolean;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   onRowFocus: (index: number) => void;
   onCell: (index: number, field: keyof Row, value: string) => void;
@@ -63,6 +66,10 @@ export function SalesOrderItemGrid({
   designRef: (row: Row, element: HTMLInputElement | null) => void;
   onDesign: (index: number) => void;
   onRemove: (index: number) => void;
+  /** Enter in Size goes to the Remark box under the grid (:7802-7806; SOR-031). */
+  onRemark: () => void;
+  /** F1 in DelDate (SOR-073). */
+  onReissue: (index: number) => void;
 }) {
   const hidden = hiddenOrderColumns(columns);
   const shown = (name: string) => !hidden.has(name);
@@ -71,7 +78,7 @@ export function SalesOrderItemGrid({
       <th className={numeric ? 'num' : undefined}>{orderColumnCaption(columns, name)}</th>
     );
   const foot = (name: string, value: string) => shown(name) && <td className="num">{value}</td>;
-  const lead = ['TagNo', 'ItCode', 'Design', 'Size'].filter(shown).length + 1;
+  const lead = ['TagNo', 'ItCode', 'Design', 'Size'].filter(shown).length;
   return (
     <div className="desk-items">
       <table className="grid" onKeyDown={onKeyDown}>
@@ -81,7 +88,6 @@ export function SalesOrderItemGrid({
             {head('ItCode', false)}
             {head('Design', false)}
             {head('Size', false)}
-            <th>Remark</th>
             {head('Pcs')}
             {head('GrWt')}
             {head('LsWt')}
@@ -143,15 +149,18 @@ export function SalesOrderItemGrid({
               <tr key={r.clientKey} onFocus={() => onRowFocus(i)}>
                 {shown('TagNo') && (
                   <td>
-                    {/* U248: the TagNo cell comes first (TR_SALE_ORD.cs:7490-7690); a saved row's tag is its identity. */}
+                    {/* U248: the TagNo cell comes first (TR_SALE_ORD.cs:7490-7690). A number not in stock opens the help
+                        (:7500-7531), one in stock twice the help over those (:7548-7577; SOR-042, SOR-044). */}
                     <LookupPicker
                       entity="available-tags"
                       ariaLabel={`Tag item ${i + 1}`}
                       value={r.tagNo}
                       onChange={(v) => onTagText(i, v)}
                       onPick={(picked) => onTagPick(i, picked)}
-                      readOnly={savedRow(r)}
-                      resolveTypedCode
+                      maxLength={15}
+                      freeText={!tagLookup}
+                      asksWhichRow
+                      resolveTypedCode={tagLookup}
                       style={{ width: 100 }}
                     />
                   </td>
@@ -202,19 +211,18 @@ export function SalesOrderItemGrid({
                     <input
                       aria-label={`Size item ${i + 1}`}
                       value={r.itmSize}
+                      maxLength={20}
                       onChange={(e) => onCell(i, 'itmSize', e.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' || event.ctrlKey || event.metaKey) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onRemark();
+                      }}
                       style={{ width: 50 }}
                     />
                   </td>
                 )}
-                <td>
-                  <input
-                    aria-label={`Remark item ${i + 1}`}
-                    value={r.remark}
-                    onChange={(e) => onCell(i, 'remark', e.target.value)}
-                    style={{ width: 100 }}
-                  />
-                </td>
                 {numberCell('Pcs', 'pcs', 'Pieces', 44, { readOnly: tagged })}
                 {numberCell('GrWt', 'grossWt', 'Gross weight', 64, {
                   onKeyDown: (event) => {
@@ -247,6 +255,7 @@ export function SalesOrderItemGrid({
                       label={`Delivery date item ${i + 1}`}
                       value={r.orderDeliveryDate}
                       onChange={(iso) => onCell(i, 'orderDeliveryDate', iso)}
+                      onReissue={() => onReissue(i)}
                     />
                   </td>
                 )}

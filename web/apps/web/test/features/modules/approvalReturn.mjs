@@ -97,7 +97,17 @@ export const approvalReturn = {
     companySettings: 'catalogue defaults; every return starts from a real screen-created issue',
   },
   cases: [
-    ...approvalReturnC5Cases({ C, issueFor, openApproval, prepareReturn, isApi, YEAR }),
+    ...approvalReturnC5Cases({
+      C,
+      issueFor,
+      openApproval,
+      prepareReturn,
+      isApi,
+      YEAR,
+      seedApprovalTag,
+      fillIssue,
+      saveApproval,
+    }),
     ...returnFormCases(C),
     blankEnterHelpCase(C, {
       source: 'TR_APR_ISU.cs:7355, :7467 (the return form)',
@@ -110,7 +120,7 @@ export const approvalReturn = {
       'b249.imports-rate-master-rate',
       'T03',
       'mutation',
-      'B249 (final QA Q2-03): an issue priced from RATE_MAST (TR_APR_ISU.cs:5073-5111: GR_RATE 70420 / 10 = 7042.00, ItAmt 35,210, NetAmt 35,710) comes back through the Isu No import with that rate and those amounts (tIsuNo_KeyDown :7599-7774), and the return saves them on APR_DETL, its Net at the Mrp (:7750-7753).',
+      'B249 (final QA Q2-03): an issue priced from RATE_MAST (TR_APR_ISU.cs:5073-5111: GR_RATE 70420 / 10 = 7042.00, ItAmt 35,210, NetAmt 35,710) comes back through the Isu No import with that rate and those amounts (tIsuNo_KeyDown :7599-7774), and the return saves them on APR_DETL, its one row worked by the import (:7814-7815).',
       async (ctx) => {
         const rated = await seedRatedApprovalTag(ctx, 'ARR', businessToday());
         try {
@@ -135,10 +145,9 @@ export const approvalReturn = {
           const issueRows = await amounts(ISSUE_BOOK, issue.voucherNo);
           const returnRows = await amounts(RETURN_BOOK, returned.voucherNo);
           assert.deepEqual(issueRows, expected);
-          // ART-010: a return row not touched after the import saves its Net at the Mrp, 0 without one (TR_APR_ISU.cs:7750-7753, :6225).
-          assert.deepEqual(returnRows, [{ ...expected[0], net: 0 }]);
+          assert.deepEqual(returnRows, expected);
           return {
-            observation: `issue ${issue.voucherNo} and return ${returned.voucherNo} both carry ItRate 7042, ItAmt 35210; NetAmt 35710 on the issue`,
+            observation: `issue ${issue.voucherNo} and return ${returned.voucherNo} both carry ItRate 7042, ItAmt 35210; NetAmt 35710`,
             expected: expected[0],
             database: { issueRows, returnRows },
             downstream: await tagState(ctx, rated.tag),

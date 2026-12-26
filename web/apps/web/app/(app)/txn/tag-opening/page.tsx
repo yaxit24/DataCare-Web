@@ -365,6 +365,9 @@ export default function TagOpeningPage() {
   };
   /** TOP-085: Esc closes the form while the grid is as it was opened (:11247-11250); true when it did. */
   const openedLines = useRef('');
+  /** The header as the voucher was opened: Tag Re Number works on the saved voucher and opens it again. */
+  const openedHeader = useRef('');
+  const headerText = (values: string[]) => JSON.stringify(values.map((value) => value.trim()));
   function leaveForm(): boolean {
     const now = lines.filter((line) => line.itCode.trim()).map(lineInput);
     if (now.length && JSON.stringify(now) !== openedLines.current) return false;
@@ -705,11 +708,22 @@ export default function TagOpeningPage() {
       setLotNo(String(view.lotNo ?? ''));
       // Beside a saved voucher the stock item shows by name alone (:10219-10225; OTE-007).
       setStockShown('name');
-      setLotTouch(view.lotSource ? Number(view.lotSource.touch).toFixed(2) : '');
-      setLotWestPrc(view.lotSource ? Number(view.lotSource.westPct).toFixed(2) : '');
+      const openedTouch = view.lotSource ? Number(view.lotSource.touch).toFixed(2) : '';
+      const openedWest = view.lotSource ? Number(view.lotSource.westPct).toFixed(2) : '';
+      setLotTouch(openedTouch);
+      setLotWestPrc(openedWest);
       // Every field the API returns goes back into the row (G214): copying only the 15 visible columns made an
       // unchanged save blank the other 50 (hallmark ids, karigar costing, JDT weights, order and mfg links).
       const loaded = (view.lines ?? []).map((line: any): Line => fromSaved(line));
+      openedHeader.current = headerText([
+        String(view.vchDate),
+        String(view.empCode ?? ''),
+        String(view.vchDesc ?? ''),
+        String(view.stockItCode ?? ''),
+        String(view.lotNo ?? ''),
+        openedTouch,
+        openedWest,
+      ]);
       openedLines.current = JSON.stringify(
         loaded.filter((line: Line) => line.itCode.trim()).map(lineInput),
       );
@@ -1389,8 +1403,17 @@ export default function TagOpeningPage() {
                     })
                   }
                   changed={() =>
+                    headerText([
+                      vchDate,
+                      empCode,
+                      vchDesc,
+                      stockItCode,
+                      lotNo,
+                      lotTouch,
+                      lotWestPrc,
+                    ]) !== openedHeader.current ||
                     JSON.stringify(lines.filter((line) => line.itCode.trim()).map(lineInput)) !==
-                    openedLines.current
+                      openedLines.current
                   }
                   reopen={() => openVoucher(loadedVchNo)}
                   say={setErr}

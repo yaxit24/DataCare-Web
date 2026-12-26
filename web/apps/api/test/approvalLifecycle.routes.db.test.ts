@@ -680,27 +680,33 @@ type Cookie = string;
     ).toEqual([{ emp: 'ZZ9' }]);
   });
 
-  it('ART-010: a return row untouched since the import saves its Net at the Mrp, 0 without one (TR_APR_ISU.cs:7750-7753)', async () => {
-    const net = async (line: Record<string, unknown>) => {
-      const issue = await createIssue(twoLineIssueBody());
-      const returned = await admin(
-        'POST',
-        '/tour/return',
-        returnBody(issue.voucherNo, {
-          lines: [
-            { origSrNo: 2, itCode: ITEM, tagNo: TAG2, vchSrno: TAG_SRNO + 1, amount: 100, ...line },
-          ],
-        }),
-      );
-      expect(returned.statusCode, returned.body).toBe(201);
-      const [row] = await query<Array<{ net: number }>>(
-        `SELECT "NET_AMT"::float8 net FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='TRR' AND "VCH_NO"=$2`,
-        tenantId,
-        returned.json().voucherNo,
-      );
-      return row!.net;
-    };
-    expect(await net({ mrp: 250, netAsImported: true })).toBe(250);
+  const NO_VALUE = { mrp: 0, labourAmount: 0, otherAmount: 0, discountPct: 0, discountAmount: 0 };
+  it.each([
+    [
+      'untouched since the import: the Mrp (:7750-7753)',
+      { mrp: 250.75, netAsImported: true },
+      250.75,
+    ],
+    ['untouched and without an Mrp: 0', { ...NO_VALUE, netAsImported: true }, 0],
+    ['worked: the cell is "0.0" (:3942)', { ...NO_VALUE, amount: 100.25 }, 100.3],
+  ])('ART-010: Net of a return row %s (TR_APR_ISU.cs)', async (_name, line, expected) => {
+    const issue = await createIssue(twoLineIssueBody());
+    const returned = await admin(
+      'POST',
+      '/tour/return',
+      returnBody(issue.voucherNo, {
+        lines: [
+          { origSrNo: 2, itCode: ITEM, tagNo: TAG2, vchSrno: TAG_SRNO + 1, amount: 100, ...line },
+        ],
+      }),
+    );
+    expect(returned.statusCode, returned.body).toBe(201);
+    const [row] = await query<Array<{ net: number }>>(
+      `SELECT "NET_AMT"::float8 net FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='TRR' AND "VCH_NO"=$2`,
+      tenantId,
+      returned.json().voucherNo,
+    );
+    expect(row!.net).toBe(expected);
   });
 
   it('uses the desktop save-refusal order and exact texts without a partial write', async () => {

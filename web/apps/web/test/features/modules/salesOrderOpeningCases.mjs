@@ -65,7 +65,6 @@ export const salesOrderOpeningCases = ({ C, openOrder, createOrder, loadOrder })
       try {
         await openOrder(page);
         await holds(party, 'ORDADV');
-        await page.getByText('Order details', { exact: true }).click();
         await holds(page.locator('#sales-header-empCode'), employee.code);
         const locked = [];
         for (const label of ['Cheque Amt', 'Card Amt', 'Upi / Cash Amt'])

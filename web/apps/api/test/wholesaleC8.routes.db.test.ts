@@ -298,6 +298,17 @@ const DAY = `${startYear}-06-15`;
     expect(saved).toEqual([{ CO_CODE: '01', PRINT_TYPE: 'WH SALES', PRINT_SET_A: 'N' }]);
     const list = await call('GET', '/wholesale-sales/print-files?coBook=WHS');
     expect(list.json().files).toContain('C8NewBill');
+    // Web change: an empty name would stand in the list every company reads (TR_WH_SALE.cs:17320-17328 saves it).
+    for (const file of ['', '   ']) {
+      const empty = await call('POST', '/wholesale-sales/print-files?coBook=WHS', { file });
+      expect(empty.statusCode, empty.body).toBe(400);
+      expect(empty.json().message).toBe('Please Enter Print Name.....');
+    }
+    const [count]: any[] = await owner.$queryRawUnsafe(
+      `SELECT count(*)::int c FROM "PRINT_MAST" WHERE tenant_id=$1 AND btrim("PRINT_FILE")=''`,
+      tenantId,
+    );
+    expect(count.c).toBe(0);
   });
 
   it('WHS-051: the Itm Img print carries the pictures of the tagged rows, only where WH_BILL_IMG = Y', async () => {

@@ -188,6 +188,15 @@ export function tagOpeningC5Cases(h) {
             `the saved photograph has ${bytes} bytes`,
           );
 
+          // A change of the header would be lost when the voucher is opened again.
+          const narration = label(page, 'Narration');
+          const written = await narration.inputValue();
+          await narration.fill('NOT SAVED');
+          await page.getByRole('button', { name: 'Tag Re Number', exact: true }).click();
+          await page.getByText('Save or cancel the changes of this voucher first.').waitFor();
+          assert.ok(!asked.includes('This Item Tag No Re Numbaring ?'));
+          await narration.fill(written);
+
           const [answer] = await Promise.all([
             page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/renumber')),
             page.getByRole('button', { name: 'Tag Re Number', exact: true }).click(),
@@ -329,7 +338,75 @@ export const approvalReturnC5Cases = ({
   prepareReturn,
   isApi,
   YEAR,
+  seedApprovalTag,
+  fillIssue,
+  saveApproval,
 }) => [
+  C(
+    'c5.net-of-an-import-of-three',
+    'T07',
+    'mutation',
+    'ART-010 (TR_APR_ISU.cs:7750-7753, :7814-7815, :6932-7028, :6225): the import works the Net of row 1; every other row starts at its Mrp, or empty, saves so when it is not touched, and is worked when the cursor enters it',
+    async (ctx) => {
+      const nets = (book, vchNo) =>
+        ctx
+          .rows(
+            `SELECT "NET_AMT"::float8 net FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY "SR_NO"`,
+            book,
+            vchNo,
+          )
+          .then((rows) => rows.map((row) => row.net));
+      const run = async (enterRowTwo) => {
+        const tags = [];
+        for (const mrp of [0, 300, 0]) {
+          const source = await seedApprovalTag(ctx, 'ANT');
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "BAR_DETL" SET "LBR_TYPE"='G',"LBR_RATE"=50,"LBR_AMT"=500,"ITM_MRP"=$3 WHERE tenant_id=$1 AND "TAG_NO"=$2`,
+            ctx.tenantId,
+            source.tag,
+            mrp,
+          );
+          tags.push(source.tag);
+        }
+        const { page } = await openApproval(ctx);
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await fillIssue(page, tags[0], 'three rows');
+        for (const row of [2, 3]) {
+          await label(page, `TagNo line ${row}`).fill(tags[row - 1]);
+          await label(page, `TagNo line ${row}`)
+            .locator('xpath=..')
+            .getByText(tags[row - 1])
+            .first()
+            .waitFor();
+          await label(page, `TagNo line ${row}`).press('Enter');
+          await page.waitForFunction(
+            (at) => document.querySelector(`input[aria-label="ItCode line ${at}"]`)?.value,
+            row,
+          );
+        }
+        const issued = await saveApproval(page);
+        assert.equal(issued.status(), 201, await issued.text());
+        const voucherNo = String((await issued.json()).voucherNo);
+        const back = await prepareReturn(ctx, { voucherNo, tag: tags[0] });
+        if (enterRowTwo) await label(back, 'Ght% line 2').focus();
+        const returned = await saveApproval(back, 'return');
+        assert.equal(returned.status(), 201, await returned.text());
+        const returnNo = String((await returned.json()).voucherNo);
+        return { issue: await nets('TUR', voucherNo), returned: await nets('TRR', returnNo) };
+      };
+      const untouched = await run(false);
+      assert.ok(untouched.issue[0] >= 500, JSON.stringify(untouched));
+      assert.deepEqual(untouched.returned, [untouched.issue[0], 300, 0]);
+      const entered = await run(true);
+      assert.deepEqual(entered.returned, [entered.issue[0], entered.issue[1], 0]);
+      return {
+        observation: JSON.stringify({ untouched, entered }),
+        expected: 'row 1 worked, row 2 at the Mrp until it is entered, row 3 at 0',
+        database: { untouched, entered },
+        downstream: { issue: untouched.issue },
+      };
+    },
+  ),
   C(
     'c5.issue-help-columns-and-ght',
     'T04',

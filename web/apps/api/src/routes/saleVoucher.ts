@@ -26,6 +26,7 @@ import { saleTaxesTx } from '../modules/shared/taxPolicy.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
 import { employeeForUserTx } from '../modules/purchase/purchaseBookRules.js';
 import { readSalesHiddenColumnsTx } from '../modules/sales/saleLiteMrp.js';
+import { reissueOrderDesign } from '../modules/sales/salesOrder.js';
 import { usedUpiTypesTx } from '../modules/sales/salesOrderColumns.js';
 import { readRowChangeTx } from '../modules/sales/saleRowChange.js';
 import {
@@ -201,6 +202,18 @@ export function registerSaleVoucherRoutes(
         settlementKind(q.kind),
         String(q.q ?? '').slice(0, 50),
         Number(q.limit ?? 20),
+      ),
+    );
+  });
+  // F1 in DelDate, "This Design Re Isu For Ghat...?" (TR_SALE_ORD.cs:7297-7303): the row's design can be issued again.
+  app.post('/sales-orders/:vchNo/design-issue', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'update')) return;
+    return run(reply, 200, () =>
+      reissueOrderDesign(
+        prisma,
+        scopeOf(req),
+        String((req.params as { vchNo: string }).vchNo),
+        Number((body(req) as { srNo?: unknown }).srNo),
       ),
     );
   });

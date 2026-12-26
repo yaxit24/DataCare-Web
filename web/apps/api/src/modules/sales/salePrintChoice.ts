@@ -167,6 +167,12 @@ export async function addPrintFile(
   file: string,
 ): Promise<{ message: string }> {
   const name = String(file ?? '').slice(0, 50);
+  // Web change (WHS-055): the desktop saves an empty name in company 01's list, which every company reads (:17320-17328).
+  if (!name.trim()) {
+    const error = new Error('Please Enter Print Name.....');
+    error.name = 'SaleValidationError';
+    throw error;
+  }
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const book = await bookTypeTx(tx, scope);
     const known: any[] = await tx.$queryRawUnsafe(

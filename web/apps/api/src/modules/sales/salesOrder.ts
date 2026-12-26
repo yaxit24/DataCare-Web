@@ -7,6 +7,7 @@ import {
   type StoneSubDetailInput,
 } from '../shared/stoneSubDetail.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
+import { newOrderNumberTx } from './saleReturnNumber.js';
 import {
   postVoucherTx,
   assertBalanced,
@@ -90,6 +91,7 @@ export interface SalesOrderInput {
   billNo?: string;
   netAmount?: number;
   lines?: SalesOrderLine[];
+  requestedVchNo?: string | number; // the Order number box of a new order (saleReturnNumber.ts)
   taxRatePct: number;
   interState?: boolean;
   advanceAmount?: number; // the cash tender
@@ -395,7 +397,7 @@ async function orderLabourConfigurationTx(tx: any, scope: VoucherScope) {
 export async function getSalesOrderConfiguration(prisma: any, scope: VoucherScope, user = '') {
   completeOrderScope(scope);
   return withTxBudget(prisma, scope.tenantId, SNAPSHOT_READ, async (tx: any) => {
-    await resolveOrderBookTx(tx, scope, requestedMode('SALES ORDER'));
+    const book = await resolveOrderBookTx(tx, scope, requestedMode('SALES ORDER'));
     return {
       ...(await orderLabourConfigurationTx(tx, scope)),
       ...(await salesOrderFiscalConfigurationTx(tx, scope)),
@@ -403,6 +405,7 @@ export async function getSalesOrderConfiguration(prisma: any, scope: VoucherScop
       ...(await pricing.salesOrderEntryDefaultsTx(tx, scope, user)), // B210 tax row, U222 LType, SOR-015 party
       ...(await salesOrderColumnsTx(tx, scope)),
       upiTypes: await usedUpiTypesTx(tx, scope.tenantId),
+      tagLookup: book.inoutType === 'I', // SOR-039: TR_SALE_ORD.cs:7492
     };
   });
 }
@@ -674,6 +677,16 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
     const tagStockLessSetting = salesOrderForm
       ? await orderTags.orderTagStockLessSettingTx(tx, input.scope)
       : 'N';
+    // SOR-052: a saved row whose TagNo cell now holds another tag is filled as a new row under its own numbers.
+    const retagged = salesOrderForm
+      ? await orderTags.retagSavedLinesTx(
+          tx,
+          input.scope as CompleteOrderScope,
+          text(lifecycle?.previousHeader?.VCH_NO),
+          orderLines.map((line, index) => ({ line, srNo: parentNumbers[index]! })),
+          previousLines,
+        )
+      : new Map<number, Record<string, any>>();
     for (const [index, line] of orderLines.entries()) {
       const previous = previousLines.get(parentNumbers[index]!);
       const savedTag = tagIdentity(previous?.TAG_NO);
@@ -687,7 +700,12 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
           throw new SaleValidationError(
             'Changing an order tag identity is not supported in this editor.',
           );
-        newTags.set(index, await orderTags.pickOrderTagTx(tx, input.scope, line, newTags));
+        newTags.set(
+          index,
+          book.inoutType === 'I'
+            ? await orderTags.pickOrderTagTx(tx, input.scope, line, newTags)
+            : orderTags.typedOrderTag(line.tagNo), // SOR-039
+        );
       }
       if (savedTag && line.vchSrno != null && Number(line.vchSrno) !== Number(previous!.VCH_SRNO))
         throw new SaleValidationError(
@@ -757,7 +775,11 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
       };
 
     const scoped = { ...input.scope, coBook: book.coBook };
-    const no = lifecycle?.vchNo ?? (await nextVoucherNoTx(tx, scoped));
+    const no =
+      lifecycle?.vchNo ??
+      (await (salesOrderForm
+        ? newOrderNumberTx(tx, scoped, input.requestedVchNo)
+        : nextVoucherNoTx(tx, scoped)));
     const hdVchNo = lifecycle?.hdVchNo ?? (await nextHiddenVoucherNoTx(tx, scoped));
     const mainUser = lifecycle?.mainUser ?? String(input.mainUser ?? '').trim();
     const key = keyOf(scoped, no, mode.defaultCoBook);
@@ -1023,13 +1045,16 @@ function prepareSalesOrderCreate(input: SalesOrderInput, lifecycle?: OrderWriteC
         parentDirty[i]!,
       ),
     );
+    orderTags.keepRowMarks(detl, retagged);
     if (salesOrderForm) orderTags.markReservedOrderLines(detl); // :9270-9278
     // B220: the advance spread over the lines after the save (TR_SALE_ORD.cs:9568-9593, TR_TOUR_ORD.cs:7618-7645).
     lineDefaults.spreadOrderAdvance(header, detl, (index) =>
       previousLines.get(parentNumbers[index]!),
     );
     const previousComponents = new Map(
-      (lifecycle?.previousComponents ?? []).map((row) => [`${row.SR_NO}:${row.ISR_NO}`, row]),
+      (lifecycle?.previousComponents ?? [])
+        .filter((row) => !retagged.has(n(row.SR_NO)))
+        .map((row) => [`${row.SR_NO}:${row.ISR_NO}`, row]),
     );
     const componentDirty = new Map<string, Set<string>>();
     const idtl = computed.flatMap((c, i) => {
@@ -1494,6 +1519,26 @@ export async function getSalesOrder(
       }
     });
     return options.extra ? { ...dto, ...(await options.extra(tx, voucherNo)) } : dto;
+  });
+}
+
+/**
+ * SOR-073 with the order's version before and after, under the lock an edit takes: the open screen moves on to `version` only
+ * from the one it loaded, so a save made elsewhere is never passed over.
+ */
+export async function reissueOrderDesign(
+  prisma: any,
+  scope: VoucherScope,
+  requestedVoucherNo: number | string,
+  srNo: number,
+): Promise<{ previousVersion: string; version: string }> {
+  completeOrderScope(scope);
+  const voucherNo = formatVoucherNo(requestedVoucherNo);
+  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
+    await lockOrderMutationTx(tx, scope, voucherNo);
+    const previousVersion = orderVersion(await orderStateTx(tx, scope, voucherNo));
+    await lineDefaults.reopenOrderDesignIssueTx(tx, scope, voucherNo, srNo);
+    return { previousVersion, version: orderVersion(await orderStateTx(tx, scope, voucherNo)) };
   });
 }
 

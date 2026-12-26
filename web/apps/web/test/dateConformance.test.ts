@@ -38,7 +38,7 @@ const displayOwners: Record<string, number> = {
   'app/(app)/txn/e-invoice/page.tsx': 1,
   'app/(app)/txn/reminders/page.tsx': 1,
   'app/(app)/txn/repair-karigar-issue/page.tsx': 1,
-  'app/(app)/txn/sales-order/page.tsx': 1,
+  'components/SalesOrderRecentList.tsx': 1,
   'app/(app)/txn/tour-order/page.tsx': 1,
   'app/(app)/utilities/e-invoice/page.tsx': 1,
   'app/(app)/utilities/estimate-reset/page.tsx': 1,

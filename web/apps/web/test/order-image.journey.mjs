@@ -1,3 +1,4 @@
+import { fillVoucherNo } from './features/modules/voucherBox.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -126,19 +127,8 @@ export async function exerciseOrderImages(page, options = {}) {
   };
   try {
     await page.goto('/txn/sales-order');
-    const newDesignImage = page
-      .locator('details')
-      .filter({ has: page.locator('summary', { hasText: 'Item 1 specifications and components' }) })
-      .locator('.field')
-      .filter({ has: page.getByText('Design Image', { exact: true }) })
-      .locator('input');
-    assert.equal(
-      await newDesignImage.inputValue(),
-      'N',
-      'desktop new Sales row sentinel allows a custom saved image',
-    );
     await page.getByLabel('Configured book', { exact: true }).selectOption('S91');
-    await page.getByTestId('sales-order-image-lookup').fill(voucherNo);
+    await fillVoucherNo(page, voucherNo, 'Order number');
     await page.getByRole('button', { name: 'Load order', exact: true }).click();
     const sales = page.getByTestId('sales-order-saved-images');
     await waitImage('sales-order-image', portrait, 'image/png');

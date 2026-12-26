@@ -1,3 +1,5 @@
+import { fillVoucherNo } from './voucherBox.mjs';
+import { salesOrderC6Cases } from './salesOrderC6.mjs';
 import { salesOrderOpeningCases } from './salesOrderOpeningCases.mjs';
 import { checkVoucherHelp } from './voucherHelpShared.mjs';
 import assert from 'node:assert/strict';
@@ -238,7 +240,7 @@ async function createOrder(ctx, page, options = {}) {
   return String(body.vchNo).padStart(5, '0');
 }
 async function loadOrder(page, vchNo) {
-  await page.getByLabel('Order number', { exact: true }).fill(vchNo);
+  await fillVoucherNo(page, vchNo, 'Order number');
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -333,7 +335,14 @@ const latest = (ctx) =>
 /** A UPI Id unique to this run (UPI_DATA.UPI_ID is checked company-wide). */
 const RUN = Date.now().toString(36).slice(-6).toUpperCase();
 const upiId = (tag) => `E2E${RUN}${tag}`;
+/** SOR-089: the UPI rows sit in PnlUpi, opened by F1 on the UPI amount (TR_SALE_ORD.cs:10868-10878). */
+async function openUpi(page) {
+  if (await page.getByLabel('UPI AcCode line 1', { exact: true }).count()) return;
+  await page.locator('#sales-header-upiAmount').press('F1');
+  await page.getByLabel('UPI AcCode line 1', { exact: true }).waitFor();
+}
 async function fillUpi(page, n, { ac, type, id, amount }) {
+  await openUpi(page);
   if (!(await page.getByLabel(`UPI AcCode line ${n}`, { exact: true }).count()))
     await page.getByRole('button', { name: '+ Add UPI row', exact: true }).click();
   await page.getByLabel(`UPI AcCode line ${n}`, { exact: true }).fill(ac);
@@ -377,6 +386,10 @@ const keyedLegs = (ctx, table, v) =>
  */
 async function fillOldMetal(page, n, row) {
   const label = (name) => `Old metal ${name} line ${n}`;
+  // SOR-097: the grid opens from the Old Gold / Old Silver rows of the totals (:11203-11207).
+  if (!(await page.getByLabel('Old metal item line 1', { exact: true }).count()))
+    await page.getByRole('button', { name: 'Old Gold entry', exact: true }).click();
+  await page.getByLabel('Old metal item line 1', { exact: true }).waitFor();
   if (!(await page.getByLabel(label('item'), { exact: true }).count()))
     await page.getByRole('button', { name: '+ Add old metal row', exact: true }).click();
   const item = page.getByLabel(label('item'), { exact: true });
@@ -905,7 +918,7 @@ export const salesOrder = {
           ],
         );
         await loadOrder(page, vchNo);
-        await openDetails(page);
+        await openUpi(page);
         const reopened = {
           cash: await page.getByLabel('Upi / Cash Amt', { exact: true }).inputValue(),
           upi: await page.locator('#sales-header-upiAmount').inputValue(),
@@ -941,7 +954,7 @@ export const salesOrder = {
         assert.equal(created.status(), 201, await created.text());
         const vchNo = String((await created.json()).vchNo).padStart(5, '0');
         await loadOrder(page, vchNo);
-        await openDetails(page);
+        await openUpi(page);
         await page.getByLabel('UPI Amt line 1', { exact: true }).fill('2500');
         const edited = await save(page, 'Update');
         assert.equal(edited.status(), 200, await edited.text());
@@ -2945,7 +2958,7 @@ export const salesOrder = {
         for (let i = 0; i < 20 && (await focused()) !== 'Tag item 2'; i++)
           await page.waitForTimeout(50);
         const next = await focused();
-        await page.getByLabel('Remark item 2', { exact: true }).focus();
+        await page.getByLabel('Size item 2', { exact: true }).focus();
         await page.keyboard.press('Escape');
         const escaped = await focused();
         assert.deepEqual(
@@ -3643,5 +3656,8 @@ export const salesOrder = {
       },
     ),
     ...salesOrderOpeningCases({ C, openOrder, createOrder, loadOrder }),
+    ...salesOrderC6Cases({
+      ...{ C, BOOK, LINE_W, openOrder, pickCustomer, fillLine, loadOrder, save, seedApprovalTag },
+    }),
   ],
 };

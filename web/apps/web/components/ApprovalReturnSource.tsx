@@ -5,6 +5,7 @@ import { formatDesktopDate } from '@datacare/core';
 import { ApiError, get } from '../lib/api';
 import {
   approvalLineFromApi,
+  importedApprovalRows,
   approvalStonesFromApi,
   blankApprovalLine,
   focusCell,
@@ -126,11 +127,7 @@ export function useApprovalReturnSource({
         focusParty();
         return;
       }
-      // The Net cell starts at the Mrp, or empty without one, until a cell of the row is left (TR_APR_ISU.cs:7750-7753).
-      const loaded = source.lines.map((line) => ({
-        ...approvalLineFromApi(line),
-        netAmount: Number(line.mrp ?? 0) ? String(line.mrp) : '',
-      }));
+      const loaded = importedApprovalRows(source.lines.map((line) => approvalLineFromApi(line)));
       setLines([...loaded, blankApprovalLine()]);
       sub.load([...source.lines.map((line) => approvalStonesFromApi(line)), [{}]]);
       setStatus({ kind: 'ok', text: `Loaded ${loaded.length} open line(s) from issue ${no}` });

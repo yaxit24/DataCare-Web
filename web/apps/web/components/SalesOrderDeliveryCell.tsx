@@ -17,10 +17,13 @@ export function SalesOrderDeliveryCell({
   value,
   label,
   onChange,
+  onReissue,
 }: {
   value: string;
   label: string;
   onChange: (iso: string) => void;
+  /** F1: "This Design Re Isu For Ghat...?" (:7297-7303; SOR-073). */
+  onReissue: () => void;
 }) {
   const [text, setText] = useState(() => deliveryDateShown(value));
   useEffect(() => {
@@ -42,6 +45,12 @@ export function SalesOrderDeliveryCell({
         onChange(deliveryDateIso(next));
       }}
       onKeyDown={(event) => {
+        if (event.key === 'F1') {
+          event.preventDefault();
+          event.stopPropagation();
+          onReissue();
+          return;
+        }
         // The input's own text: a key typed just before Enter may not have re-rendered the state yet.
         if (
           event.key !== 'Enter' ||

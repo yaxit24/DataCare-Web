@@ -1,3 +1,4 @@
+import { fillVoucherNo } from './voucherBox.mjs';
 import assert from 'node:assert/strict';
 import { checkHelp, pickHelpRow } from './codeHelpShared.mjs';
 import { assertGridAligned } from './gridAlignment.mjs';
@@ -1719,7 +1720,7 @@ export const orderReportRp = {
           assertCodes(await readGrid(report), [header.vch, '10.500', '5.250'], []);
           // Step 3: edit line 2 to 6.000 on the Sales Order screen; mode 1 rises by 0.750.
           await openSalesOrder(page);
-          await page.getByLabel('Order number', { exact: true }).fill(header.vch);
+          await fillVoucherNo(page, header.vch, 'Order number');
           await page.getByRole('button', { name: 'Load order', exact: true }).click();
           await page.getByText(`Editing order #${header.vch}`, { exact: true }).waitFor();
           await page.waitForFunction(() => {
@@ -1744,7 +1745,7 @@ export const orderReportRp = {
           assert.equal(cellOf(adjusted, band, 'Panding Amt'), '5000.00');
           // Step 4: delete the order on its own screen; every mode drops it.
           await openSalesOrder(page);
-          await page.getByLabel('Order number', { exact: true }).fill(header.vch);
+          await fillVoucherNo(page, header.vch, 'Order number');
           await page.getByRole('button', { name: 'Load order', exact: true }).click();
           await page.getByText(`Editing order #${header.vch}`, { exact: true }).waitFor();
           const [deleted] = await Promise.all([

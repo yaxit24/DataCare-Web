@@ -1,3 +1,4 @@
+import { fillVoucherNo } from './voucherBox.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
@@ -133,18 +134,13 @@ async function createOrder(page, { customer = CUSTOMER.code, advance = 0, upi, c
     await label(page, `${name} item 1`).fill(LINE[key]);
   await label(page, 'Labour rate item 1').press('Tab');
   if (advance) await label(page, 'Upi / Cash Amt').fill(String(advance));
-  if (upi || cheque) {
-    const summary = page.getByText('Order details', { exact: true });
-    if (!(await summary.locator('..').evaluate((element) => element.open))) await summary.click();
-  }
   if (cheque) {
     await label(page, 'Cheque Amt').fill(String(cheque));
     await label(page, 'Bank A/c').fill(BANK.code);
     await label(page, 'Cheque No').fill('654321');
   }
   if (upi) {
-    if (!(await label(page, 'UPI AcCode line 1').count()))
-      await page.getByRole('button', { name: '+ Add UPI row', exact: true }).click();
+    await page.locator('#sales-header-upiAmount').press('F1'); // PnlUpi (TR_SALE_ORD.cs:10868-10878)
     await label(page, 'UPI AcCode line 1').fill(BANK.code);
     await label(page, 'UPI Type line 1').fill('GPAY');
     await label(page, 'UPI Id line 1').fill(`OC${RUN}${Math.random().toString(36).slice(2, 7)}`);
@@ -1093,7 +1089,7 @@ export const orderCancel = {
           const input = document.querySelector('[aria-label="Labour rate item 1"]');
           return input && !input.matches(':disabled');
         });
-        await label(page, 'Order number').fill(ordNo);
+        await fillVoucherNo(page, ordNo, 'Order number');
         await page.getByRole('button', { name: 'Load order', exact: true }).click();
         await page.getByText(`Editing order #${ordNo}`, { exact: true }).waitFor();
         const [deleted] = await Promise.all([
@@ -1898,6 +1894,7 @@ export const orderCancel = {
         await openCancel(page);
         await pickOrder(page, 1, ordNo);
         const box = label(page, 'Employee');
+        assert.equal(await box.getAttribute('maxlength'), '3', 'U303: TR_SL_ORD_ADJ.cs:1396');
         await box.focus();
         await page.keyboard.type('ZQ9');
         await page.keyboard.press('Enter');

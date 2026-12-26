@@ -1308,14 +1308,19 @@ entry on a T book while the bill has a tax. The deliberate differences:
   only fill TAX FREE on other books), so the saved code and rate stay; the web's list cannot be blanked, which saves
   the same code and rate.
 - **Sales Order grid and totals (U222, U239).** The row's cells follow the Lite grid's Enter order (ItCode, Design,
-  Size, Remark, Pcs, GrWt, LsWt, NetWt, RtFix, ItRate, ItAmt, LType, LbrRate, LbrAmt, OthAmt, DelDate, TotAmt;
-  `TR_SALE_ORD.cs:7894-7900`). The desktop's Remark is a box under the grid visited after Size; the web keeps it as the
-  row's cell in that place. TotAmt and Tax% follow it (`:7906-7924`). DelDate takes dd/MM/yyyy and Enter stays in it until it holds a whole calendar date (the
-  desktop's ten characters, `:7900-7905`; the web also refuses a non-date it could not save). Touch and the other
-  hidden desktop columns sit in the line's specifications. Leaving GrWt straight into NetWt leaves NetWt to the
-  operator; otherwise GrWt / LsWt fill NetWt = GrWt - LsWt (`:6328`). Esc goes to the totals panel (Net Amt, Tax,
-  Total Amt, Upi / Cash Amt, Tot Adv Amt, Panding Amt; `:10716-10728`, `:11371`); cheque, card, UPI rows, old metal
-  and scheme stay in "Order details" and count in Tot Adv Amt.
+  Size, Pcs, GrWt, LsWt, NetWt, RtFix, ItRate, ItAmt, LType, LbrRate, LbrAmt, OthAmt, DelDate, TotAmt;
+  `TR_SALE_ORD.cs:7894-7900`). Remark is a box under the grid beside the item's name, visited after Size
+  (`:7802-7806`, SOR-031). TotAmt and Tax% follow it (`:7906-7924`). DelDate takes dd/MM/yyyy and Enter stays in it until it holds a whole calendar date (the
+  desktop's ten characters, `:7900-7905`; the web also refuses a non-date it could not save). The columns the desktop
+  grid can show beyond these (Counter, Color, BagWt, Ght%, GhtWt, Touch, West%, Lbr%, Mrp) sit under the row, each only
+  while the company's column setup shows it (SOR-104); the columns the desktop never shows are not offered. Leaving GrWt straight into NetWt leaves NetWt to the
+  operator; otherwise GrWt / LsWt fill NetWt = GrWt - LsWt (`:6328`). Esc goes to the totals grid,
+  which has the desktop's eleven rows and its Enter walk (`:10943-11289`, SOR-159). The UPI rows open with F1 on the UPI
+  amount, the old metal rows with Enter on an Old Gold or Old Silver amount. Print, Cancel and Exit are refused while the
+  UPI total is not the saved one (`:8890`); the desktop's refusals while its UPI panel is open can never be reached, as
+  nothing sets `UpiEntry` to true (SOR-164).
+- **Sales Order picture before the save (SOR-269).** The desktop writes the file at once under the design number; on the
+  web the picture waits with the row and is stored right after the save, so an order that is never saved leaves none.
 - **Sales Order line defaults (B221).** A new row opens with RtFix 'N' and LType MsLbrType (`:5537-5558`); the server
   fills a new line's blank PR_CODE, RATE_TYPE and IT_TYPE from ITEM_MAST (`:7796-7799`; a tagged line keeps the tag's),
   KR_NET_WT = GrWt - the stone grid's KrConWt (`:6332`) and KR_FINE as `:6500-6504`. KrGht (column 34) is not a field
@@ -1350,8 +1355,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
   this: a typed rate stays, a typed LbrAmt or TotAmt gives labour / weight x 1000, and the amount is the same.
 - **Sales Order tagged rows (SOR-052, SOR-079, SOR-081).** Removing a saved tagged row frees the tag with the save, and
   only while the tag's order link is this order's; the desktop clears the link at Ctrl+D, before the save, and whoever
-  holds it. A tag in SL_DETL is refused with the desktop's text at the save. The tag cell of a saved row stays read
-  only: remove the row and add the new tag.
+  holds it. A tag in SL_DETL is refused with the desktop's text at the save. A saved row can also take
+  another tag: the row keeps its number and the first tag is released with the save.
 - **Sales Order narration row (SOR-209).** REMARK_DATA is written with the order and removed with it (`:9567`, `:9726`),
   in the same transaction; a row left behind by an order deleted earlier on the web is replaced when its number is used
   again.
@@ -2353,6 +2358,9 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   nothing in it (`:12914` clears it), and a leg
   whose account the book does not have (`Ac_Ledr.cs:613-779` leaves it out, and the voucher does not balance). The two
   silver legs 07 and 14 are the exception: a book without the silver accounts posts none, as on the desktop.
+- **New Print Insert refuses an empty name (WHS-055).** The desktop adds whatever the box holds to `PRINT_MAST` under company
+  01, the list every company reads (`TR_WH_SALE.cs:17320-17328`), so an empty box leaves an empty print name there. The web
+  asks for a name.
 - **Wh Sales bill pictures (C8, WHS-369).** With `WH_BILL_IMG = Y` the desktop copies the pictures of the bill to
   `IMAGE_DATA` (`TR_WH_SALE.cs:13380-13417`) for its report to read. The web reads the same pictures when it prints: one
   shared scratch table would mix the prints of two users.
