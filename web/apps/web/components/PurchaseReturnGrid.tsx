@@ -237,6 +237,7 @@ export function PurchaseReturnGrid({
                           searchPath={TAG_BY_ITEM_PATH}
                           ariaLabel={label}
                           value={line.tagNo}
+                          maxLength={c.maxLength}
                           onChange={(value) => type(row, 'tagNo', value)}
                           onPick={(tag) => tagPicked(row, tag)}
                           style={{ width: c.width }}
@@ -250,6 +251,7 @@ export function PurchaseReturnGrid({
                           entity="items"
                           ariaLabel={label}
                           value={line.itCode}
+                          maxLength={c.maxLength}
                           onChange={(value) => type(row, 'itCode', value)}
                           onPick={(item) => setRow(row, (current) => pickItem(current, item))}
                           resolveTypedCode
