@@ -2,6 +2,7 @@ import { roundHalfEven, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
 import { businessToday } from '../shared/businessClock.js';
+import { TagNotAvailableError } from '../stock/stock.js';
 import { SaleValidationError } from './sales.js';
 
 /**
@@ -263,3 +264,15 @@ export async function saleTagScan(
     };
   });
 }
+
+/** SAL-528, TR_SALE.cs:14827-14834: a tag on the grid without its serial is refused with the desktop's words. */
+export const tagWithoutId =
+  (tagNo: string, vchSrno: number | null | undefined) =>
+  (error: unknown): never => {
+    if (error instanceof TagNotAvailableError && vchSrno == null)
+      throw new TagNotAvailableError(
+        tagNo,
+        ` ${tagNo}  This TagNo Has No Tag Id Please Re Enter This Tag and Try...`,
+      );
+    throw error;
+  };

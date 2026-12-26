@@ -10,7 +10,9 @@ import {
   itemAmountKey,
   n,
   seededWestPct,
+  withRollup,
   withoutHiddenCells,
+  type DetailRow,
   type Row,
   type VoucherLine,
   type WholesaleSettings,
@@ -217,6 +219,17 @@ export function withTypedFine(
     out.storedItemAmountKey = itemAmountKey(out, side);
   }
   return out;
+}
+
+/**
+ * The stones of a tag picked with the Oth Wt Less box ticked, rolled into its row (TR_WH_SALE.cs:14026-14045): their ConWt is
+ * the row's OthWt, and without any the row has none and its net is its gross (WHS-049).
+ */
+export function withOthWtLess(line: VoucherLine, details: DetailRow[]): VoucherLine {
+  const out = withRollup({ ...line, details, detailsTyped: true });
+  return details.some((row) => n(row.conWt) !== 0)
+    ? out
+    : { ...out, othWt: '', netWt: line.grossWt };
 }
 
 /** The new row under `above` (CommPassAdd): the header West %, and the columns the company repeats (COL_RPT 'Y', :8375-8390). */

@@ -68,7 +68,7 @@ export function WholesaleSettlement({
   settings: WholesaleSettings;
   /** Ksr Fine Dr / Cr: Wh Sales and its quotation. */
   kasarBoxes: boolean;
-  /** Enter on the last cell of a column goes to the Employee (:16240-16275). */
+  /** Enter on the last cell of a column goes to the Employee (:16240-16275), and so does Escape (:13594-13599). */
   onLast: () => void;
 }) {
   const { band, settlement } = preview;
@@ -271,7 +271,16 @@ export function WholesaleSettlement({
       </div>
 
       <div className="panel" style={{ flex: '0 1 auto' }}>
-        <table className="grid" aria-label="Settlement" style={{ width: 'auto' }}>
+        <table
+          className="grid"
+          aria-label="Settlement"
+          style={{ width: 'auto' }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            event.preventDefault();
+            onLast();
+          }}
+        >
           <thead>
             <tr>
               <th />

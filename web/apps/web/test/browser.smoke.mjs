@@ -998,7 +998,7 @@ try {
   await page.getByRole('button', { name: 'Load', exact: true }).click();
   await page.getByTestId('sales-loaded').waitFor();
   assert.match(await page.getByTestId('sales-loaded').textContent(), /00001/);
-  await page.getByRole('button', { name: 'Update Invoice' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForFunction(() => true);
   await page.getByText('Saved — Voucher #1').waitFor();
   assert.equal(salesEditPath, '/sales/00001');

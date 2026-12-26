@@ -1,24 +1,32 @@
 /** Master-data reads of the rate-cut family writer (moved out of rateCut.ts to hold its size ceiling). */
 
-/** `CO_SET.TRAD_FINE` (blank → N, MS_OPNCOMP.cs:813-816) and `CO_SET_NEW.OLD_GOLD_TYPE` (blank → N, :1132-1135). */
+/**
+ * `CO_SET.TRAD_FINE` (blank → N, MS_OPNCOMP.cs:813-816) and `CO_SET_NEW.OLD_GOLD_TYPE` (blank → N, :1132-1135),
+ * `SL_TAG_WT_DIFF` (blank → N, :1127-1130). */
 export async function readWholesaleSettingsTx(
   tx: any,
   tenantId: string,
   coCode: string,
-): Promise<{ tradeFine: boolean; oldGoldType: string }> {
-  const rows: Array<{ trad_fine: string | null; old_gold_type: string | null }> =
-    await tx.$queryRawUnsafe(
-      `SELECT (SELECT upper(btrim(coalesce("TRAD_FINE"::text,''))) FROM "CO_SET"
+): Promise<{ tradeFine: boolean; oldGoldType: string; tagWeightDiff: boolean }> {
+  const rows: Array<{
+    trad_fine: string | null;
+    old_gold_type: string | null;
+    tag_wt_diff: string | null;
+  }> = await tx.$queryRawUnsafe(
+    `SELECT (SELECT upper(btrim(coalesce("TRAD_FINE"::text,''))) FROM "CO_SET"
                 WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text ORDER BY row_id LIMIT 1) AS trad_fine,
               (SELECT upper(btrim(coalesce("OLD_GOLD_TYPE"::text,''))) FROM "CO_SET_NEW"
-                WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text LIMIT 1) AS old_gold_type`,
-      tenantId,
-      String(coCode),
-    );
+                WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text LIMIT 1) AS old_gold_type,
+              (SELECT upper(btrim(coalesce("SL_TAG_WT_DIFF"::text,''))) FROM "CO_SET_NEW"
+                WHERE tenant_id=$1 AND "CO_CODE"::text=$2::text LIMIT 1) AS tag_wt_diff`,
+    tenantId,
+    String(coCode),
+  );
   const row = rows[0];
   return {
     tradeFine: String(row?.trad_fine ?? '') === 'Y',
     oldGoldType: String(row?.old_gold_type ?? '') || 'N',
+    tagWeightDiff: String(row?.tag_wt_diff ?? '') === 'Y',
   };
 }
 

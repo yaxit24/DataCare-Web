@@ -32,6 +32,7 @@ import { salesInvoiceWpT3gCases } from './salesInvoiceWpT3g.mjs';
 import { salesInvoiceLiteMrpCases } from './salesInvoiceLiteMrp.mjs';
 import { salesInvoiceFx4Cases } from './salesInvoiceFx4.mjs';
 import { salesInvoiceFx12Cases } from './salesInvoiceFx12.mjs';
+import { salesInvoiceC8Cases } from './salesInvoiceC8.mjs';
 import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
 import { salesInvoiceFx14Cases } from './salesInvoiceFx14.mjs';
 
@@ -161,7 +162,8 @@ async function screenTotals(page) {
     const match = text.match(new RegExp(`${caption}\\s*\\n?\\s*([-0-9,\\.]+)`));
     return match ? Number(match[1].replace(/,/g, '')) : null;
   };
-  return { net: read('Net'), taxable: read('Taxable'), tax: read('Tax 3%'), total: read('Total') };
+  // SAL-526: the labels of MSG2_TOTAL (TR_SALE.cs:17826-17871).
+  return { net: read('Net Amt :'), tax: read('Tax Amt :'), total: read('Total Amt :') };
 }
 
 async function save(page, label = 'Save') {
@@ -1204,7 +1206,7 @@ export const salesInvoice = {
         };
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
-        const response = await save(page, 'Update Invoice');
+        const response = await save(page, 'Save');
         assert.equal(response.status(), 200, await response.text());
         const after = {
           h: await header(ctx, vchNo),
@@ -1236,7 +1238,7 @@ export const salesInvoice = {
         await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await loadVoucher(page, vchNo);
         await cell(page, 0, 6).fill('6500');
-        const response = await save(page, 'Update Invoice');
+        const response = await save(page, 'Save');
         assert.equal(response.status(), 200, await response.text());
         const [h] = await header(ctx, vchNo);
         const [l] = await lines(ctx, vchNo);
@@ -1774,10 +1776,10 @@ export const salesInvoice = {
         await openSales(second.page);
         await loadVoucher(second.page, vchNo);
         await cell(first.page, 0, 6).fill('6500');
-        const one = await save(first.page, 'Update Invoice');
+        const one = await save(first.page, 'Save');
         assert.equal(one.status(), 200, await one.text());
         await cell(second.page, 0, 6).fill('7000');
-        const two = await save(second.page, 'Update Invoice');
+        const two = await save(second.page, 'Save');
         const [l] = await lines(ctx, vchNo);
         assert.equal(
           two.status(),
@@ -2258,7 +2260,7 @@ export const salesInvoice = {
           await removeOrder();
           await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await loadVoucher(page, vchNo);
-          const edited = await save(page, 'Update Invoice');
+          const edited = await save(page, 'Save');
           assert.equal(edited.status(), 200, await edited.text());
           assert.deepEqual(await used(), row, "the sale's row is written back");
           assert.deepEqual(await ledger(ctx, vchNo), legsBefore, 'the ledger is written the same');
@@ -2280,6 +2282,10 @@ export const salesInvoice = {
       ...{ save, field, cell, loadVoucher },
     }),
     ...salesInvoiceFx12Cases({
+      ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
+      ...{ save, field, cell, loadVoucher },
+    }),
+    ...salesInvoiceC8Cases({
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher },
     }),

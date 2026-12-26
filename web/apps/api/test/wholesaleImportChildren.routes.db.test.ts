@@ -468,7 +468,8 @@ type Row = Record<string, any>;
 
     const DIA = expectedRow(2, 1, 'APRB0001', 4002, DIAMOND);
     const BEAD2 = expectedRow(2, 2, 'APRB0001', 4002, BEAD(2, 0.1));
-    const BEAD3 = expectedRow(3, 1, 'N', 0, BEAD(3, 0.15));
+    // A loose row's tag cell is empty (TR_WH_SALE.cs:16666-16673) and SL_IDTL stores the cell (:13187).
+    const BEAD3 = expectedRow(3, 1, '', 0, BEAD(3, 0.15));
     const created = await writeSet(vchNo);
     expect(created.idtl).toEqual([DIA, BEAD2, BEAD3]);
     // OLD_SRNO is col 62; the ghat weight and the approval's fine stay; OTH_AMT is the approval line's (no roll-up).
@@ -543,7 +544,7 @@ type Row = Record<string, any>;
     expect(edited.idtl[3]).toMatchObject({
       sr: 4,
       isr: 1,
-      tag: 'N',
+      tag: '', // TR_WH_SALE.cs:13187
       it: 'STN01',
       pcs: 1,
       gwt: 0.01,
@@ -605,7 +606,7 @@ type Row = Record<string, any>;
     const quoted = await idtl('WHQ', qtNo);
     expect(quoted.map((r) => [r.sr, r.tag, r.it, r.pcs])).toEqual([
       [2, 'QUOB0001', 'DIA01', 4],
-      [3, 'N', 'STN01', 2],
+      [3, '', 'STN01', 2], // the loose row's empty tag cell (TR_WH_SALE.cs:13187)
     ]);
     const receiveCols = `"IT_CODE","ITM_PCS"::float8 pcs,"ITM_GWT"::float8 gwt,"ITM_OTH_WT"::float8 oth,
       "ITM_NWT"::float8 nwt,"ITM_GHT_WT"::float8 ght,"ITM_TOUCH"::float8 touch,"LESS_TOUCH"::float8 lt,

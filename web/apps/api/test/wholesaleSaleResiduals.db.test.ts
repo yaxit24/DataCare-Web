@@ -213,7 +213,7 @@ const looseLine = (details: unknown[] = [rowA, rowB]) => ({
     expect(d[0]).toMatchObject({
       ENTRY_TYPE: 'W',
       AC_CODE: 'WHCUST',
-      TAG_NO: 'N',
+      TAG_NO: '', // the empty tag cell of a loose line (TR_WH_SALE.cs:13187)
       IT_CODE: 'DST',
       MAIN_USER: 'wholesaler',
       HD_VCH_NO: expect.any(String),
@@ -302,20 +302,39 @@ const looseLine = (details: unknown[] = [rowA, rowB]) => ({
     expect(bad.statusCode, bad.body).toBe(400);
   });
 
-  it('refuses negative figures in a detail row and a negative kasar', async () => {
-    for (const details of [
-      [{ ...rowA, pcs: -1 }],
-      [{ ...rowA, rate: -5 }],
-      [{ ...rowA, netAmt: -1 }],
-    ]) {
-      const res = await inject('POST', '/wholesale-sales', body([looseLine(details)]));
-      expect(res.statusCode, res.body).toBe(400);
-    }
+  // WHS-261, WHS-223: the desktop takes both as typed (TR_WH_SALE.cs:7744-7959, :15985-16005) and posts a kasar that
+  // is `<> 0` (Ac_Ledr.cs:685-705). These pinned a web-only refusal before.
+  it('saves a negative stone row and a negative kasar as typed, and an unchanged save keeps them', async () => {
+    // Pcs -1 at 101 a piece: ItAmt -101; the line's OthAmt and OthWt roll up with that sign.
+    const v = await create(
+      body([
+        looseLine([
+          { itCode: 'DST', pcs: -1, grossWt: -0.5, conPct: 0.2, rateType: 'P', rate: 101 },
+        ]),
+      ]),
+    );
+    const [stone] = await idtl(v);
+    expect([stone.IT_PCS, stone.IT_GWT, stone.IT_CON_WT, stone.IT_AMT].map(Number)).toEqual([
+      -1, -0.5, -0.1, -101,
+    ]);
+    const [line] = (await open(v)).lines;
+    expect([line.othWt, line.netWt, line.othAmt].map(Number)).toEqual([-0.1, 5.1, -101]);
     const t = await seedTag('PLN');
-    for (const k of ['ksrFineDr', 'ksrFineCr']) {
-      const res = await inject('POST', '/wholesale-sales', tagBody(t.tag, { [k]: -0.1 }));
-      expect(res.statusCode, res.body).toBe(400);
-    }
+    const k = await create(tagBody(t.tag, { ksrFineDr: -0.5, ksrFineCr: -0.1 }));
+    const h = await header(k);
+    expect([Number(h.KSR_FINE_DR), Number(h.KSR_FINE_CR)]).toEqual([-0.5, -0.1]);
+    const fine = async (code: string) => {
+      const l = await leg(k, code);
+      return [l.AC_CODE, l.SIGN, Number(l.FINE_WT)];
+    };
+    expect(await Promise.all(['27', '28', '33', '34'].map(fine))).toEqual([
+      ['WHCUST', '+', -0.1],
+      ['FINEKSR', '-', -0.1],
+      ['WHCUST', '-', -0.5],
+      ['FINEKSR', '+', -0.5],
+    ]);
+    const view = await open(k);
+    expect([view.ksrFineDr, view.ksrFineCr]).toEqual([-0.5, -0.1]);
   });
 
   it('GET returns the rows, an unchanged save is identical to the stored footprint, and the version token guards edit and delete', async () => {

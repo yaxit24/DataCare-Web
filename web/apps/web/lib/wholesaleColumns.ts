@@ -223,8 +223,23 @@ export function shownColumns(columns: Column[], setup: readonly GridSetupRow[]):
   });
 }
 
-/** The issue row's Tax% has no width on TR_WH_SALE (:8160-8162; WHS-125), and Wh Sales takes no tax from it. */
-export const TOUR_SALE_ONLY = new Set(['Tax%']);
+/**
+ * Issue cells without a width on TR_WH_SALE, so its forms leave them out: Tax% (:8160-8162; WHS-125), the tag's cost and
+ * details, and the row's source voucher, which a pick or an import fills (:7966-8226; WHS-124, WHS-126).
+ */
+export const TOUR_SALE_ONLY = new Set([
+  ...['Tax%', 'TagCost', 'LotNo', 'KrName', 'PrCode', 'TagGwt', 'TagNwt', 'McxRate', 'AdjWt'],
+  ...['IsuLc', 'IsuYear', 'IsuBook', 'OrdNo', 'IsuSr'],
+]);
+const LOT_CELL = txt('itemLot', 'ItmLot');
+/**
+ * The issue columns of a TR_WH_SALE form: ItmLot stands beside TagNo on a company with ITM_WITH_LOT_STK = Y and has no
+ * width on any other (:7988-7998; WHS-074).
+ */
+export function issueColumnSet(lotStock: boolean): [Column[], Column[]] {
+  const base = lotStock ? ISSUE_BASE.toSpliced(2, 0, LOT_CELL) : ISSUE_BASE;
+  return [base, ISSUE_EXTENDED.filter((column) => columnName(column) !== 'ItmLot')];
+}
 /** Tour Sales is its own form without these two (TR_TOUR_SALE). */
 export const WH_SALE_ONLY = new Set([
   'PsWt',

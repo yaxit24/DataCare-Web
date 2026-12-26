@@ -1368,4 +1368,64 @@ d('wholesale sale / rate cut: stock movement and desktop ledger legs (X16)', () 
       { sr: 2, kr: 2, krf: 2, size: null, lot: '' },
     ]);
   });
+
+  it('WHS-366: SL_TAG_WT_DIFF keeps the difference between a tag and its line in stock, and a delete removes it', async () => {
+    const lines = [
+      { tagNo: 'LRG00001', grossWt: 12.1, netWt: 12.1 },
+      { tagNo: 'LRG00002', grossWt: 13.25, netWt: 13.25 },
+    ];
+    const differences = () =>
+      rows(
+        `SELECT "SR_NO"::int AS sr,"ISR_NO"::int AS isr,"TAG_NO","VCH_SRNO"::int AS vs,"TBL_CODE" AS tbl,
+                "TR_TYPE" AS t,"ITM_SIGN" AS s,"ITM_QTY"::float8 AS qty,"ITM_GWT"::float8 AS gwt,
+                "ITM_NWT"::float8 AS nwt,"KR_NWT"::float8 AS kr
+           FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='034' AND "SR_NO" IN (5,6) ORDER BY "SR_NO"`,
+      );
+    const without = await postWholesaleSale(runtime, { ...base(WH), lines });
+    expect(await differences()).toEqual([]);
+    await deleteWholesaleSale(runtime, {
+      scope: WH,
+      vchNo: without.vchNo,
+      deleteUser: USER,
+      expectedVersion: await versionOf(without.vchNo),
+    });
+    await sql(`UPDATE "CO_SET_NEW" SET "SL_TAG_WT_DIFF"='Y' WHERE tenant_id=$1`);
+    const sale = await postWholesaleSale(runtime, { ...base(WH), lines });
+    // Wh_Sale_Stk SR_NO 5 and 6 (Ac_Stock.cs:158-164).
+    expect(await differences()).toEqual([
+      {
+        sr: 5,
+        isr: 1,
+        TAG_NO: 'LRG00001',
+        vs: 111,
+        tbl: '001',
+        t: 'O',
+        s: '-',
+        qty: 0,
+        gwt: 0.2,
+        nwt: 0.2,
+        kr: 0,
+      },
+      {
+        sr: 6,
+        isr: 2,
+        TAG_NO: 'LRG00002',
+        vs: 222,
+        tbl: '',
+        t: 'I',
+        s: '+',
+        qty: 0,
+        gwt: 0.25,
+        nwt: 0.25,
+        kr: 0,
+      },
+    ]);
+    await deleteWholesaleSale(runtime, {
+      scope: WH,
+      vchNo: sale.vchNo,
+      deleteUser: USER,
+      expectedVersion: await versionOf(sale.vchNo),
+    });
+    expect(await differences()).toEqual([]);
+  });
 });

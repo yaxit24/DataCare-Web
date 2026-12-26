@@ -421,7 +421,7 @@ export function salesInvoiceFx12Cases(h) {
           const totals = page.locator('.panel', {
             has: page.getByRole('heading', { name: 'Totals', exact: true }),
           });
-          assert.match(await totals.innerText(), /Balance Due\s*\n?\s*4,767\.27/);
+          assert.match(await totals.innerText(), /Os Amt :\s*\n?\s*4767\.27/);
           const vchNo = await saved(page);
           const [stored] = await ctx.rows(
             `SELECT "BILL_OS"::float os,"CR_DAYS"::int days,"SCHM_AMT"::float scheme FROM "SL_DATA"

@@ -799,7 +799,7 @@ async function lifecycle(ctx, reconcile) {
     };
     await load();
     await salesScreen.cell(page, 0, 6).fill('6100');
-    assert.equal((await salesScreen.save(page, 'Update Invoice')).status(), 200);
+    assert.equal((await salesScreen.save(page, 'Save')).status(), 200);
     v.lines = [{ ...v.lines[0], rate: 6100 }, v.lines[1]];
     await check();
     await load();

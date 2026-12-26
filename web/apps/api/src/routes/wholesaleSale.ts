@@ -9,7 +9,8 @@ import {
 } from '../modules/sales/wholesaleSaleBill.js';
 import { wholesaleBalancesTx } from '../modules/sales/wholesaleBalances.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
-import { setSalePrintDefault } from '../modules/sales/salePrintChoice.js';
+import { addPrintFile, setSalePrintDefault } from '../modules/sales/salePrintChoice.js';
+import { withBillPictures } from '../modules/sales/wholesaleBillPictures.js';
 import { joinDocumentCopies } from '../modules/documents/documentCopies.js';
 import {
   WH_INVOICE_TYPES,
@@ -76,6 +77,13 @@ export function registerWholesaleSaleRoutes(
       setSalePrintDefault(prisma, scopeOf(req), String(body(req).file ?? '')),
     );
   };
+  // F1 in the box a double click on the form opens (tNewPrint_KeyDown, :17308-17332; WHS-055).
+  const printNew = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!guard(req, reply, 'update')) return;
+    return run(reply, 200, () => addPrintFile(prisma, scopeOf(req), String(body(req).file ?? '')));
+  };
+  app.post('/wholesale-sales/print-files', auth, printNew);
+  app.post('/rate-cut/print-files', auth, printNew);
   app.get('/wholesale-sales/print-files', auth, printFiles);
   app.post('/wholesale-sales/print-files/default', auth, printDefault);
   app.get('/rate-cut/print-files', auth, printFiles);
@@ -206,11 +214,15 @@ export function registerWholesaleSaleRoutes(
           : chosen.template === 'wh-sales-bill-summ'
             ? wholesaleBillSummHtml(voucher, layout)
             : wholesaleSaleBillHtml(voucher, band, { ...layout, invoiceType, file: chosen.file });
+      const document = copies.length
+        ? joinDocumentCopies(copies.map((copy) => bill(WH_INVOICE_TYPES[copy])))
+        : bill();
       return sendVoucherDocument(
         reply,
-        copies.length
-          ? joinDocumentCopies(copies.map((copy) => bill(WH_INVOICE_TYPES[copy])))
-          : bill(),
+        // The Itm Img box of a company with WH_BILL_IMG = Y (:11830-11833, :13735).
+        q.pictures === '1'
+          ? await withBillPictures(prisma, scope, document, voucher.lines ?? [])
+          : document,
         { format: q.format, filename: `${label}-${voucherNo}` },
       );
     };

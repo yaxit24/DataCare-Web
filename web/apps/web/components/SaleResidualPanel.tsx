@@ -25,7 +25,7 @@ export function SaleResidualPanel({
   /** The UPI types used before (GET /sales/entry-helps). */
   upiTypes: readonly string[];
   /** The bill whose party's open sales returns the credit-note help lists (TR_SALE.cs:6529-6559). */
-  notes: { acCode: string; coBook: string; vchNo: string };
+  notes: { acCode: string; acName: string; coBook: string; vchNo: string };
   onChange: (next: SaleResidual, totals: { upi: number; credit: number; advance: number }) => void;
   /** Enter on a blank first cell goes back to the totals (TR_SALE.cs:6902-6912, :6514-6523, :7211-7219). */
   onLeave?: () => void;

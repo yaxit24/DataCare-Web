@@ -495,7 +495,13 @@
         "web/apps/api/src/modules/images/rowPicture.ts",
         "web/apps/web/components/WholesaleRowInfo.tsx",
         "web/apps/web/components/EmployeeName.tsx",
-        "web/apps/web/lib/wholesaleColumns.ts"
+        "web/apps/web/lib/wholesaleColumns.ts",
+        "web/apps/web/components/WholesaleHeaderBoxes.tsx",
+        "web/apps/web/components/WholesaleWestField.tsx",
+        "web/apps/web/components/WholesalePrintArea.tsx",
+        "web/apps/api/src/modules/sales/wholesaleLots.ts",
+        "web/apps/api/src/modules/sales/wholesaleTouchRow.ts",
+        "web/apps/api/src/modules/sales/wholesaleBillPictures.ts"
       ]
     },
     "dataImport": {

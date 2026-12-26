@@ -41,6 +41,7 @@ import {
   kasarFine,
   planWholesaleDetails,
   lineOldSrNos,
+  lineRowNos,
   storedLineDetails,
   type CopiedLineFields,
   WholesaleDetailValidationError,
@@ -1319,6 +1320,7 @@ interface RowCtx {
   /** `CO_SET.LBR_TYPE` — the receive grid's labour basis when a line names none. */
   companyLabourType: string;
   oldSrNos: number[]; // each issued line's OLD_SRNO, grid col 62 (`lineOldSrNos`)
+  rowNos: { issued: number[]; received: number[] }; // SR_NO, grid col 0 (`lineRowNos`)
 }
 
 const isTagged = (tagNo: unknown): boolean => {
@@ -1341,7 +1343,7 @@ function buildLineRows(
       ...key,
       // VCH_SRNO: the tag instance, col 57 from the tag (TR_WH_SALE.cs:10095, :13136; 034/4: 100312000009); loose 0.
       VCH_SRNO: tag ? tag.VCH_SRNO : isTagged(l.tagNo) ? num(l.vchSrno) : 0,
-      SR_NO: i + 1,
+      SR_NO: ctx.rowNos.issued[i] ?? i + 1,
       // OLD_SRNO is grid col 62 (TR_WH_SALE.cs:13079): the row number (SR_NO on 20 of 20 real rows) unless kept.
       OLD_SRNO: ctx.oldSrNos[i] ?? i + 1,
       VCH_DATE: vchDate,
@@ -1510,8 +1512,8 @@ function buildReceivedLineRows(
       INOUT_TYPE: cls.inoutType,
       ENTRY_TYPE: 'P',
       BOOK_NAME: cls.bookName,
-      SR_NO: i + 1,
-      OLD_SRNO: i + 1,
+      SR_NO: ctx.rowNos.received[i] ?? i + 1,
+      OLD_SRNO: ctx.rowNos.received[i] ?? i + 1,
       VCH_SRNO: 0,
       OLD_VCH_SRNO: wholesale ? 0 : i + 1,
       IT_CODE: l.itCode ?? null,
@@ -2073,6 +2075,11 @@ export async function writeRateCut(
     if (desktopSaveChecks) await wholesaleChecksOnBand(tx, input, headerTotals, figures);
     const vchTime = voucherTimestamp(vchDate, persistedClock);
     const mainUser = persistedUser ?? (String(input.mainUser ?? '').trim() || null);
+    const whForm = wc.whSaleForm(options.bookGuard);
+    const rowNos = {
+      issued: lineRowNos(issuedInput, whForm),
+      received: lineRowNos(receivedInput, whForm),
+    };
     const rowCtx: RowCtx = {
       key,
       input: voucherInput,
@@ -2082,7 +2089,8 @@ export async function writeRateCut(
       mainUser,
       workflow,
       companyLabourType: companyLabourType(behavior.labourType),
-      oldSrNos: lineOldSrNos(issuedInput, options.vchNo != null, wc.whSaleForm(options.bookGuard)),
+      oldSrNos: lineOldSrNos(issuedInput, options.vchNo != null, whForm, rowNos.issued),
+      rowNos,
     };
 
     const bankAc = String(p.bankAc ?? '').trim();
@@ -2151,9 +2159,7 @@ export async function writeRateCut(
       issuedRows,
       detailPlan?.rows,
     );
-    const stockRows = movesStock
-      ? buildStockRows(rowCtx, issuedRows, receivedRows, settings.oldGoldType)
-      : [];
+    const stockRows = movesStock ? buildStockRows(rowCtx, issuedRows, receivedRows, settings) : [];
     await insertRowTx(tx, 'TEMP_BOOK_DATA', tenantId, {
       CO_CODE: key.CO_CODE,
       LC_CODE: key.LC_CODE,
