@@ -227,7 +227,7 @@ export function saleReturnRefreshSuite(tenant: string) {
           previewHash: p.previewHash,
           operator: 'test',
           confirmation: `${OP} 01`,
-          reason: 'must refuse',
+          reason: 'repair a damaged posting without a password',
         } as any),
       ).rejects.toMatchObject({ code: 'reauthentication-required' });
       expect(await snapshot()).toEqual(before);
