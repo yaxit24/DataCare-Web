@@ -607,6 +607,8 @@ export async function writePurchaseReturnTx(
     ROF_AMT: roundOff, // the typed row 3 (:5014)
     TOT_AMT: totals.total,
     MAIN_USER: ctx.mainUser,
+    // :5057-5068 (RE_TRFR: no web column, ORC-046). An edit opened by USER_UPDATE 'Y' closes again with this save.
+    ...{ DATA_TRFR: 'N', USER_UPDATE: 'N', USER_DELETE: 'N' },
     HD_VCH_NO: hdVchNo,
     VCH_TIME: voucherTime,
     EMP_CODE: text(input.empCode).slice(0, 3) || null, // tEmpCode :5112

@@ -2768,7 +2768,7 @@ The function ledgers in `docs/parity/functions` name each row. Everything not li
   delete by hidden number can then take another voucher's row. The tags of a second order are added below those of the
   first (ORC-029), Ctrl+D also works in the order grid (ORC-026), and an edited voucher keeps the order line of each tag
   (ORC-053). The desktop overwrites the rows or the link, and the tag stays blocked.
-- **`RE_TRFR` (ORC-046, TCN-059).** The web tables have no such column; only the branch transfer reads it, which Lite does not have.
+- **`RE_TRFR` (ORC-046, TCN-059, PRT-164).** The web tables have no such column; only the branch transfer reads it, which Lite does not have.
 - **A lot chosen on a tag's row of Stock Adjust (STA-020).** The desktop puts the item and weights of the lot over those of the
   tag (`TR_TAG_CAN.cs:4113-4137`), so the tag's own item stays in stock and another goes short. The web keeps the tag's and
   adds the lot number.
