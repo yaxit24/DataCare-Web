@@ -76,7 +76,7 @@ export interface TagColumn {
  *  12 BagWt, 13 Pcs to 16 NetWt, 17 KrOthWt to 23 KrFine, 24 LCode, 25 Ght% to 34 OthAmt, 35 KrLRate to 37 KrOthAmt,
  *  43 ItRate to 50 Mrp, 52 Remark, 53 KrCod. */
 export const TAG_COLUMNS: readonly TagColumn[] = [
-  col('itCode', 'Item', 'ItCode', 68, false),
+  col('itCode', 'Item', 'ItCode', 64, false),
   col('ordNo', 'OrdNo', 'OrdNo', 56, false, true),
   col('tagNo', 'Tag No', 'TagNo', 72, false),
   col('tblCode', 'Ctr', 'Counter', 32, false),
