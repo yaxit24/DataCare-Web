@@ -190,6 +190,22 @@ test('a filled column without a home on the web stops the run, an empty one does
   assert.equal(check(table(null)).report.ready, true);
 });
 
+test('a desktop column the web does without is counted, and only with the value that says nothing', () => {
+  const table = (reset, flag) => ({
+    CO_MAST: {
+      columns: { CO_CODE: 'varchar', CO_NAME: 'varchar', RTGS_TYPE: 'varchar' },
+      rows: [['01', 'Shop', reset]],
+    },
+    BAR_DATA: { columns: { CO_CODE: 'varchar', RE_TRFR: 'varchar' }, rows: [['01', flag]] },
+  });
+  const plain = check(table('N', 'Y')).report;
+  assert.equal(plain.ready, true, JSON.stringify(plain));
+  assert.deepEqual(plain.findings.CO_MAST.leftOut, { RTGS_TYPE: 1 });
+  assert.deepEqual(plain.findings.BAR_DATA.leftOut, { RE_TRFR: 1 });
+  // This shop's desktop would empty the company at the next login: nobody should carry that over unseen.
+  assert.deepEqual(check(table('Y', 'N')).report.findings.CO_MAST.noWebHome, { RTGS_TYPE: 1 });
+});
+
 test('a password column is not handed over at all', () => {
   const result = check({
     CO_MAST: {

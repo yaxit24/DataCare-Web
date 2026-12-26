@@ -41,6 +41,28 @@ const DAY_FIRST = {
   ADD_MAST: ['BR_DATE', 'AN_DATE'],
 };
 
+/**
+ * Desktop columns the web does without, by name (`*` is any table). With `only`, just these values: they are what the
+ * desktop's own update puts there and say nothing. Any other value stops the run as `noWebHome`.
+ */
+const LEFT_OUT = {
+  // Set for the transfer between branches, which Lite does not have.
+  '*.RE_TRFR': {},
+  // The zoom of the desktop's print preview (MS_OPNCOMP.cs:1029).
+  'CO_SET_NEW.PRINT_ZOOM': {},
+  // Which report files the desktop prints with; the web follows "O" (MS_OPNCOMP.cs:1283-1285).
+  'CO_SET_NEW.CRYSTAL_RPT': { only: ['O'] },
+  // "Y" asks the next login to empty the company (MS_COMPANY.cs:6116, :6162).
+  'CO_MAST.RTGS_TYPE': { only: ['N'] },
+  // Written by TR_SL_PR_ITEM only, not a Lite form; TR_PURC leaves the defaults (MS_UPDATE.cs:31738, :6588).
+  'PR_DETL.RATE_WITH': { only: ['F'] },
+  'PR_DETL.TAX_CODE': { only: ['00'] },
+};
+const isLeftOut = (table, name, value) => {
+  const rule = LEFT_OUT[`${table}.${name}`] ?? LEFT_OUT[`*.${name}`];
+  return Boolean(rule) && (!rule.only || rule.only.includes(trimBlanks(value)));
+};
+
 const isText = (type) => /char$|text$/.test(type);
 const isNumber = (type) => /int$|^(bit|float|real|decimal|numeric|(small)?money)$/.test(type);
 const isDate = (type) => /^(date|(small)?datetime2?)$/.test(type);
@@ -229,7 +251,8 @@ export function prepare(extract, { entries, web }, { acceptRounding = false } = 
     const account = place.get('AC_CODE');
     for (const row of extract.rows(table)) {
       for (const { name, type, index } of plan.homeless)
-        if (says(type, row[index])) count('noWebHome', name);
+        if (says(type, row[index]))
+          count(isLeftOut(table, name, row[index]) ? 'leftOut' : 'noWebHome', name);
       const values = plan.columns.map((column) => {
         const value = row[column.index];
         if (value === null) {
