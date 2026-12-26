@@ -64,6 +64,11 @@ export const balanceTransfer = {
     'web/apps/web/test/features/modules/balanceTransferFaults.mjs',
     'web/apps/web/test/features/modules/balanceTransferOpenItems.mjs',
     'web/apps/api/src/modules/ops/balanceTransferSelect.ts',
+    // The carried openings are changed on these screens (reopen.* cases).
+    'web/apps/api/src/modules/finance/partyOpening.ts',
+    'web/apps/api/src/modules/stock/itemOpening.ts',
+    'web/apps/api/src/modules/shared/carriedOpening.ts',
+    'web/apps/api/src/modules/shared/carriedStock.ts',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: {

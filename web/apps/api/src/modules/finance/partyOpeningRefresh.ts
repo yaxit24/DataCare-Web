@@ -1,4 +1,7 @@
-import { CARRIED_OPENING_BOOK_NAME } from '../shared/carriedOpening.js';
+import {
+  CARRIED_OPENING_BOOK_NAME,
+  OPENING_CORRECTION_BOOK_NAME,
+} from '../shared/carriedOpening.js';
 import {
   compareTable,
   differs,
@@ -11,6 +14,8 @@ import {
 import { diff, RepairError, type RepairTableDiff } from '../utilities/dataRepair.js';
 import { assertPeriodOpen, insertRowTx, PeriodLockValidationError } from '../posting/posting.js';
 import {
+  correctionLegs,
+  legsBalance,
   OPENING_BOOK,
   OPENING_VCH_NO,
   openingLegDateTx,
@@ -45,12 +50,12 @@ function postedHead(value: unknown, sign: unknown): { value: number; sign: CrDr 
   return s === 'C' || s === 'D' ? { value: num(value), sign: s } : { value: 0, sign: 'C' };
 }
 
-/** AcOp_Ledr's legs for one stored OP_DATA row, built with the writer's own `openingLegs`. */
-export function acOpLedrLegs(op: Row, legDate: Date, bookName: string): Row[] {
+/** The heads of one stored OP_DATA row as AcOp_Ledr reads them. */
+function postedHeads(op: Row): PartyOpeningHeads {
   const amount = postedHead(op.OP_AMT, op.OP_SIGN);
   const gold = postedHead(op.FINE_BAL, op.FINE_SIGN);
   const silver = postedHead(op.SL_FINE_BAL, op.SL_FINE_SIGN);
-  const heads: PartyOpeningHeads = {
+  return {
     amount: amount.value,
     sign: amount.sign,
     gold: gold.value,
@@ -58,10 +63,14 @@ export function acOpLedrLegs(op: Row, legDate: Date, bookName: string): Row[] {
     silver: silver.value,
     silverSign: silver.sign,
   };
+}
+
+/** AcOp_Ledr's legs for one stored OP_DATA row, built with the writer's own `openingLegs`. */
+export function acOpLedrLegs(op: Row, legDate: Date, bookName: string): Row[] {
   return openingLegs(
     { tenantId: '', coCode: text(op.CO_CODE), lcCode: text(op.LC_CODE), coYear: text(op.CO_YEAR) },
     text(op.AC_CODE),
-    heads,
+    postedHeads(op),
     legDate,
     (op.MAIN_USER ?? null) as string,
     text(op.DATA_TYPE),
@@ -86,7 +95,8 @@ interface OpeningTarget {
  *
  * A party carried by Balance TrFr keeps its legs under BOOK_NAME 'BAL TRFR' (the web's carried-opening marker,
  * carriedOpening.ts; AcOp_Ledr itself writes 'TR_AC_OPBL'): an OP_DATA row with DATA_TRFR 'Y' whose stored legs all
- * carry that name is checked against it. What the stored rows cannot settle is unverified: two OP_DATA rows for one
+ * carry that name is checked against it. When the shop changed such an opening (POP-043), the carried legs stand and the
+ * 'OPBL CORR' legs are checked against OP_DATA less the carried legs. What the stored rows cannot settle is unverified: two OP_DATA rows for one
  * party and type (AcOp_Ledr would post duplicate keys), a row outside book '000' / voucher '00000' or without a data
  * type, a carried row with no legs left (which writer to expect is not recorded), and a year without an opening date.
  * '000' legs named 'TR_AC_OPBL' with no OP_DATA row are listed as orphans, never deleted.
@@ -164,8 +174,9 @@ export async function checkPartyOpeningsTx(
       continue;
     }
     const carried = text(op.DATA_TRFR).toUpperCase() === 'Y';
-    const allCarried =
-      stored.length > 0 && stored.every((r) => text(r.BOOK_NAME) === CARRIED_OPENING_BOOK_NAME);
+    const carriedLegs = stored.filter((r) => text(r.BOOK_NAME) === CARRIED_OPENING_BOOK_NAME);
+    const corrected = stored.some((r) => text(r.BOOK_NAME) === OPENING_CORRECTION_BOOK_NAME);
+    const allCarried = stored.length > 0 && carriedLegs.length === stored.length;
     if (carried && !stored.length) {
       checks.push(
         unverified(
@@ -175,7 +186,22 @@ export async function checkPartyOpeningsTx(
       continue;
     }
     const bookName = carried && allCarried ? CARRIED_OPENING_BOOK_NAME : PARTY_OPENING_LEG_BOOK;
-    const opLegs = acOpLedrLegs(op, legDate, bookName);
+    const correction = carriedLegs.length
+      ? correctionLegs(
+          scope,
+          text(op.AC_CODE),
+          postedHeads(op),
+          legsBalance(carriedLegs),
+          legDate,
+          (op.MAIN_USER ?? null) as string,
+          text(op.DATA_TYPE),
+        )
+      : [];
+    // Carried legs stand as Balance TrFr wrote them when the shop's correction is beside them, or none is needed.
+    const opLegs =
+      carriedLegs.length && (corrected || (allCarried && !correction.length))
+        ? [...carriedLegs.map(({ row_id: _row, tenant_id: _tenant, ...leg }) => leg), ...correction]
+        : acOpLedrLegs(op, legDate, bookName);
     const expected = await normalisedTx(tx, 'AC_DATA', opLegs);
     const table = compareTable('AC_DATA', 'LEDR_KEY', stored, expected);
     const tables = differs(table) ? [table] : [];

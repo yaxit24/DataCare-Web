@@ -1,6 +1,10 @@
 import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { openingLegs, savePartyOpening } from '../../src/modules/finance/partyOpening.js';
+import {
+  deletePartyOpening,
+  openingLegs,
+  savePartyOpening,
+} from '../../src/modules/finance/partyOpening.js';
 import {
   accountCheck,
   ACCOUNT_REFRESH_VERIFIED,
@@ -314,6 +318,39 @@ export function partyOpeningRefreshSuite(tenant: string) {
         { ac: 'P1', bn: 'TR_AC_OPBL', cr: 5000, dr: 0 },
         { ac: 'P3', bn: 'BAL TRFR', cr: 0, dr: 800 },
       ]);
+    });
+
+    it('checks a carried opening the shop changed: the carried leg stands and a damaged correction is posted again (POP-043)', async () => {
+      await seedOp('P3', { OP_AMT: 800, OP_SIGN: 'D', DATA_TRFR: 'Y', MAIN_USER: 'seed' });
+      await seedLegs(
+        'P3',
+        { amount: 800, sign: 'D', gold: 0, goldSign: 'C', silver: 0, silverSign: 'C' },
+        'BAL TRFR',
+      );
+      await save('P3', { amount: 950.5, sign: 'D' });
+      const legs = () =>
+        query(
+          `SELECT "BOOK_NAME" bn,"CR_AMT"::float cr,"DR_AMT"::float dr FROM "AC_DATA"
+            WHERE tenant_id=$1 ORDER BY "BOOK_NAME"`,
+        );
+      const right = [
+        { bn: 'BAL TRFR', cr: 0, dr: 800 },
+        { bn: 'OPBL CORR', cr: 0, dr: 150.5 },
+      ];
+      expect(await legs()).toEqual(right);
+      expect((await unit('P3/A'))?.status).toBe('match');
+      await exec(`UPDATE "AC_DATA" SET "DR_AMT"=1 WHERE tenant_id=$1 AND "BOOK_NAME"='OPBL CORR'`);
+      expect((await unit('P3/A'))?.status).toBe('differs');
+      const p = await previewRepair(runtime, OP, scope, 'test');
+      await applyAccountRefresh(runtime, owner, scope, OP, p.previewHash);
+      expect(await legs()).toEqual(right);
+      expect((await unit('P3/A'))?.status).toBe('match');
+      // Deleted and typed again with the carried figure: still the carried opening, so its leg is left as it is.
+      await deletePartyOpening(runtime, scope as any, 'P3', 'U1');
+      await save('P3', { amount: 800, sign: 'D' });
+      expect(await legs()).toEqual([right[0]]);
+      expect((await unit('P3/A'))?.status).toBe('match');
+      expect((await previewRepair(runtime, OP, scope, 'test')).diffs).toEqual([]);
     });
 
     it('refuses a repair whose opening was saved again after the review', async () => {

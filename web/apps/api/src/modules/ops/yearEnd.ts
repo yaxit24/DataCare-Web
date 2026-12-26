@@ -1,9 +1,13 @@
+import { notStockCorrection } from '../shared/carriedStock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { insertRowTx } from '../posting/posting.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
 import type { VoucherScope } from '../vouchers/numbering.js';
 import { openingLegs } from '../finance/partyOpening.js';
-import { CARRIED_OPENING_BOOK_NAME } from '../shared/carriedOpening.js';
+import {
+  CARRIED_OPENING_BOOK_NAME,
+  OPENING_CORRECTION_BOOK_NAME,
+} from '../shared/carriedOpening.js';
 import {
   carryPartiesTx,
   isPartySql,
@@ -186,7 +190,7 @@ async function closingStockFineTx(tx: any, scope: VoucherScope, fromYear: string
   const ms: any[] = await tx.$queryRawUnsafe(
     `SELECT coalesce(sum(CASE WHEN "ITM_SIGN"::text='-' THEN -${NN('"ITM_FINE"')} ELSE ${NN('"ITM_FINE"')} END),0) AS fine,
             count(*)::int AS n
-       FROM "MAIN_STOCK" WHERE "CO_CODE"=$1 AND "CO_YEAR"=$2`,
+       FROM "MAIN_STOCK" WHERE "CO_CODE"=$1 AND "CO_YEAR"=$2 AND ${notStockCorrection()}`,
     scope.coCode,
     fromYear,
   );
@@ -299,7 +303,7 @@ export async function carryOpeningsTx(
     `DELETE FROM "AC_DATA" d
       WHERE d."CO_CODE"=$1 AND d."CO_YEAR"=$2 AND coalesce(d."CO_BOOK"::text,'')=$3
         AND ($6::text IS NULL OR d."LC_CODE"=$6) AND NOT ${isPartySql('d')}
-        AND (d."BOOK_NAME"=$4 OR (d."VCH_TYPE"::text=$5 AND d."BOOK_NAME"=$7 AND d."VCH_NO"=$8))`,
+        AND (d."BOOK_NAME" IN ($4,$9) OR (d."VCH_TYPE"::text=$5 AND d."BOOK_NAME"=$7 AND d."VCH_NO"=$8))`,
     scope.coCode,
     toYear,
     YE_BOOK,
@@ -308,6 +312,7 @@ export async function carryOpeningsTx(
     scope.lcCode ?? null,
     LEGACY_BOOK_NAME,
     LEGACY_VCH_NO,
+    OPENING_CORRECTION_BOOK_NAME,
   );
   const deleted = num(deletedRaw);
   const carryScope = {

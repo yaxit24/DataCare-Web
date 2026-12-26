@@ -193,7 +193,7 @@ export const nextYearCases = [
     'reopen.party-opening-screen-shows-carry',
     'T08',
     'mutation',
-    'BtmSchm.cs:2801 OP_DATA of the Transfer Year is what TR_AC_OPBL.cs:2534-2546 reloads; web: a carried opening is not editable (partyOpening.ts refuseCarriedOpeningTx, architect 2026-11-22)',
+    'BtmSchm.cs:2801 OP_DATA of the Transfer Year is what TR_AC_OPBL.cs:2534-2546 reloads; saved and deleted there like any other (:2625-2840; POP-043)',
     async (ctx) => {
       const { page } = await admin(ctx, 'bt-reopen-party');
       return withNextYears(ctx, page, 1, async ({ current, clDate, next }) => {
@@ -222,31 +222,62 @@ export const nextYearCases = [
             await page.getByLabel('Opening Amount Cr or Dr', { exact: true }).inputValue(),
             'C',
           );
-          // Saving the carried opening again is refused (the closing year is the balance); nothing moves.
-          const [save] = await Promise.all([
-            page.waitForResponse(
-              (r) =>
-                new URL(r.url()).pathname === '/api/ac-opbl' && r.request().method() === 'POST',
-            ),
-            page.getByRole('button', { name: 'Save', exact: true }).click(),
-          ]);
-          assert.equal(save.status(), 400, await save.text());
-          await page
-            .getByText(
-              `This opening was carried from ${current}; correct the closing year and run Balance TrFr again`,
-              {
-                exact: true,
-              },
-            )
-            .waitFor();
+          const write = async (method, label) => {
+            const [answer] = await Promise.all([
+              page.waitForResponse(
+                (r) =>
+                  new URL(r.url()).pathname.startsWith('/api/ac-opbl') &&
+                  r.request().method() === method,
+              ),
+              page.getByRole('button', { name: label, exact: true }).click(),
+            ]);
+            assert.ok(answer.ok(), await answer.text());
+          };
+          const load = async (shown) => {
+            await page.goto('/txn/ac-opbl');
+            await code.fill(P1.code);
+            await code.locator('xpath=..').getByText(P1.code, { exact: true }).first().waitFor();
+            await code.press('Enter');
+            await page.waitForFunction(
+              (v) => Number(document.getElementById('opening-amount')?.value) === v,
+              shown,
+            );
+          };
+          const from = next[0].opDate;
+          const opensWith = async () =>
+            (await ledgerDetail(page, P1.code, from, addDays(from, 30))).opening;
+          // Saved unchanged, the balance stays.
+          await write('POST', 'Save');
+          const unchanged = await opensWith();
+          assert.equal(unchanged, 3499.25);
+          // The shop corrects it to 4000.00 Cr: the new year opens with that.
+          await load(3499.25);
+          await page.locator('#opening-amount').fill('4000');
+          await write('POST', 'Save');
+          const edited = await opData(ctx, P1.code);
+          assert.deepEqual(
+            edited.map((r) => [r.yr, r.amt, r.sg]),
+            [[next[0].year, 4000, 'C']],
+          );
+          const changed = await opensWith();
+          assert.equal(changed, 4000);
+          await load(4000);
+          await ctx.shot(page, 'carried-opening-changed');
+          // Deleted, it opens with nothing.
+          await write('DELETE', 'Delete');
+          const deleted = await opensWith();
+          assert.equal(deleted, 0);
           const after = await opData(ctx, P1.code);
-          assert.deepEqual(after, before);
+          assert.deepEqual(after, []);
+          // The closed year keeps its own closing.
+          await switchYear(page, current);
+          const closed = (await ledgerDetail(page, P1.code, clDate, clDate)).closing;
+          assert.equal(closed, 3499.25);
           return {
-            observation:
-              'Party Opening of the Transfer Year shows 3499.25 Cr; a save is refused and OP_DATA is unchanged',
-            expected: { amount: 3499.25, sign: 'C', saveRefused: 400 },
-            database: { before, after },
-            downstream: { shownAmount: '3499.25 C' },
+            observation: `Party Opening shows 3499.25 Cr; the ledger opens with ${unchanged} after an unchanged save, ${changed} after the change, ${deleted} after the delete; ${current} closes at ${closed}`,
+            expected: { shown: 3499.25, changed: 4000, deleted: 0, closedYear: 3499.25 },
+            database: { before, edited, after },
+            downstream: { unchanged, changed, deleted, closed },
           };
         } finally {
           await dropParty(ctx);
@@ -300,15 +331,52 @@ export const nextYearCases = [
             amount: Number(await at_('ItmAmt')),
           };
           assert.deepEqual(shown, { pcs: 6, gross: 60.3, net: 58.95, amount: 300 });
+          // The shop corrects it: 7 pieces, 50 g (TR_ITM_OPBL.cs:1414-1455; IOP-032).
+          for (const [header, value] of [
+            ['Pcs', '7'],
+            ['GrWt', '50'],
+            ['NetWt', '48'],
+          ]) {
+            const box = page.getByLabel(`${header} row ${at}`, { exact: true });
+            await box.fill(value);
+            await box.press('Enter');
+          }
+          await ctx.shot(page, 'carried-item-changed');
+          const write = async (method, label) => {
+            const [answer] = await Promise.all([
+              page.waitForResponse(
+                (r) =>
+                  new URL(r.url()).pathname === '/api/stock/item-opening/type/G' &&
+                  r.request().method() === method,
+              ),
+              button(page, label).click(),
+            ]);
+            assert.equal(answer.status(), 200, await answer.text());
+          };
+          const closed = await itemBalance(ctx);
+          assert.deepEqual(closed, { pcs: 6, net: 58.95 });
+          await write('PUT', 'Save');
+          // Stock on hand reads every year: the closed year's history and the correction.
+          const changed = await itemBalance(ctx);
+          assert.deepEqual(changed, { pcs: 7, net: 48 });
+          await page.reload();
+          await type.selectOption('G');
+          await type.press('Enter');
+          await page.getByTestId('item-opening-loaded').waitFor();
+          assert.equal(Number(await at_('Pcs')), 7);
+          assert.equal(Number(await at_('NetWt')), 48);
+          await write('DELETE', 'Delete');
+          const deleted = await itemBalance(ctx);
+          assert.deepEqual(deleted, { pcs: 0, net: 0 });
           return {
-            observation: `Item Opening of ${next[0].year} shows ${JSON.stringify(shown)} for ${ITEM.code}`,
+            observation: `Item Opening of ${next[0].year} shows ${JSON.stringify(shown)} for ${ITEM.code}; stock ${JSON.stringify(changed)} after the change, ${JSON.stringify(deleted)} after the delete`,
             expected: { pcs: 6, gross: 60.3, net: 58.95, amount: 300 },
             database: await ctx.rows(
               `SELECT "CO_YEAR" yr,"ITM_PCS"::float pcs,"ITM_GWT"::float gwt,"ITM_NWT"::float nwt,"ITM_AMT"::float amt
                  FROM "ITM_OPBL" WHERE tenant_id=$1 AND "IT_CODE"=$2`,
               ITEM.code,
             ),
-            downstream: { shown },
+            downstream: { shown, closed, changed, deleted },
           };
         } finally {
           await dropItemStock(ctx);

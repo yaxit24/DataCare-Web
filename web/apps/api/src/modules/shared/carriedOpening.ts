@@ -12,8 +12,24 @@
  * per account) is an AC_DATA leg in book '000' with BOOK_NAME 'BAL TRFR': year-scoped readers count it, cross-year
  * readers exclude it with `notCarriedOpening`. A hand-keyed opening (Party Opening, BOOK_NAME 'TR_AC_OPBL', or Account
  * Opening, 'OPENING') is real history and stays visible to both.
+ *
+ * A carried opening the shop changes on Party Opening (TR_AC_OPBL.cs:2625-2840; POP-043) keeps its carried legs. The
+ * difference, new minus carried, is posted beside them as legs of their own (BOOK_NAME 'OPBL CORR'). A year-scoped
+ * reader counts carried + correction and a cross-year reader history + correction: both give the new figure. A delete is
+ * a correction down to zero. The correction has the year it belongs to and the carry's date, the day before that year
+ * opens, so a reader that stops at the closed year's last day by date alone must leave it out (`dateUpTo`).
  */
 export const CARRIED_OPENING_BOOK_NAME = 'BAL TRFR';
+export const OPENING_CORRECTION_BOOK_NAME = 'OPBL CORR';
+
+/**
+ * SQL: the row's date is not after `param`, for a reader across years that has no year to stop at. The correction of a
+ * year's opening is dated the day before that year opens and is not part of the closed year.
+ */
+export function dateUpTo(param: string, alias = ''): string {
+  const a = alias ? `${alias}.` : '';
+  return `${a}"VCH_DATE"::date <= ${param}::date - (CASE WHEN ${a}"CO_BOOK"='000' AND ${a}"BOOK_NAME"='${OPENING_CORRECTION_BOOK_NAME}' THEN 1 ELSE 0 END)`;
+}
 
 /** SQL: the row is not a carried opening leg. `alias` is a table alias (no quotes) or empty. */
 export function notCarriedOpening(alias = ''): string {

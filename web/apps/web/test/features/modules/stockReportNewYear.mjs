@@ -77,10 +77,58 @@ export const stockReportNewYearCases = [
             [carried[M.pcs], carried[M.nwt], carried[M.sign], carried[M.date]],
             ['6', '58.950', '+', dmy(addDays(from, -1))],
           );
+
+          // The shop corrects the carried opening (IOP-032): the new year opens with the corrected figures.
+          await page.goto('/txn/item-opening');
+          const type = page.getByLabel('Item Type', { exact: true });
+          await type.selectOption('G');
+          await type.press('Enter');
+          await page.getByTestId('item-opening-loaded').waitFor();
+          const codes = page.getByLabel(/^ItCode row \d+$/);
+          let at = 0;
+          for (let r = 1; r <= (await codes.count()) && !at; r++)
+            if (
+              (await page.getByLabel(`ItCode row ${r}`, { exact: true }).inputValue()) === ITEM.code
+            )
+              at = r;
+          assert.ok(at, 'the carried item is on the Item Opening grid');
+          for (const [column, value] of [
+            ['Pcs', '7'],
+            ['GrWt', '70'],
+            ['NetWt', '69'],
+          ]) {
+            const box = page.getByLabel(`${column} row ${at}`, { exact: true });
+            await box.fill(value);
+            await box.press('Enter');
+          }
+          const [written] = await Promise.all([
+            page.waitForResponse(
+              (r) =>
+                new URL(r.url()).pathname === '/api/stock/item-opening/type/G' &&
+                r.request().method() === 'PUT',
+            ),
+            page.getByRole('button', { name: 'Save', exact: true }).first().click(),
+          ]);
+          assert.equal(written.status(), 200, await written.text());
+          await openScreen(page, { from, to, itemType: 'G' });
+          await run(page, 'Item');
+          await gridRow(page, ITEM.name).waitFor();
+          const corrected = await cellsOf(gridRow(page, ITEM.name));
+          assertFig(
+            corrected,
+            [7, 69, 0, 0, 0, 0, 0, 0, 0, 0, 7, 69],
+            'Stock Report after the carried opening was changed',
+          );
           return {
-            observation: `${year.year} Stock Report of ${ITEM.code} from ${dmy(from)}: opening 6 pcs / 58.950 = closing; the Opening cell shows the carried row dated ${dmy(addDays(from, -1))}`,
-            expected: { opening: { pcs: 6, net: 58.95 }, closing: { pcs: 6, net: 58.95 } },
-            output: Buffer.from(JSON.stringify({ cells, opening: opening.rows }, null, 2)),
+            observation: `${year.year} Stock Report of ${ITEM.code} from ${dmy(from)}: opening 6 pcs / 58.950 = closing; the Opening cell shows the carried row dated ${dmy(addDays(from, -1))}; 7 pcs / 69.000 after the opening is changed`,
+            expected: {
+              opening: { pcs: 6, net: 58.95 },
+              closing: { pcs: 6, net: 58.95 },
+              corrected: { pcs: 7, net: 69 },
+            },
+            output: Buffer.from(
+              JSON.stringify({ cells, opening: opening.rows, corrected }, null, 2),
+            ),
           };
         } finally {
           await dropItemStock(ctx);

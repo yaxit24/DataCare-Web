@@ -33,7 +33,7 @@ import {
   assertFinanceVoucherDateTx,
   FinanceLifecycleValidationError,
 } from './lifecycle.js';
-import { FinanceValidationError } from './gridLines.js';
+import { contraGridIsEmptied, FinanceValidationError } from './gridLines.js';
 import type { FinanceResult } from './cashBank.js';
 import { captureClearingTx, dropClearingTx, restoreClearingTx } from './contraClearing.js';
 import { contraLedger, contraPostsLedger } from './contraLedger.js';
@@ -128,7 +128,7 @@ export function contraLines(input: Pick<ContraInput, 'lines'>): ContraLine[] {
       filled.filter((l) => l.crdr === side).reduce((sum, l) => sum + l.amount, 0),
       2,
     );
-  if (filled.every((l) => l.amount === 0) || total('DR') !== total('CR'))
+  if (total('DR') === 0 || total('DR') !== total('CR'))
     throw new FinanceValidationError(DESKTOP_MESSAGES.CONTRA_DR_CR_NOT_SAME);
   if (filled.slice(1).some((l) => l.crdr === filled[0]!.crdr))
     throw new FinanceValidationError(CONTRA_MESSAGES.SAME_SIDE);
@@ -546,6 +546,7 @@ export async function editContra(
 ) {
   const scope = completeFinanceScope(input.scope);
   const voucherNo = formatVoucherNo(requestedVoucherNo);
+  const emptied = contraGridIsEmptied(input.lines, 'amount');
   return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     const book = await configuredBookTx(tx, scope);
     requireBookFamily(book, 'CONTRA', 'contra');
@@ -594,6 +595,16 @@ export async function editContra(
       );
       withEmp = { ...input, empCode: text(saved[0]?.e) };
     }
+    if (emptied) {
+      await financeEmployeeTx(tx, scope, withEmp.empCode); // :2666-2672, before anything is deleted
+      await deleteContraTx(tx, {
+        scope,
+        voucherNo,
+        expectedVersion: expected,
+        deleteUser: input.mainUser,
+      });
+      return { vchNo: Number(voucherNo), emptied: true as const };
+    }
     const checked = await checkedGridTx(tx, withEmp, { creating: false, vchDate });
     const reTrfr = await reTransferredTx(tx, scope, voucherNo);
     const marks = await captureClearingTx(tx, scope, voucherNo);
@@ -627,63 +638,81 @@ export async function deleteContra(
   completeFinanceScope(input.scope);
   const scope = input.scope;
   const voucherNo = formatVoucherNo(input.vchNo);
-  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
-    const book = await configuredBookTx(tx, scope);
-    requireBookFamily(book, 'CONTRA', 'contra');
-    const expected = requiredVersion(input.expectedVersion);
-    await lockContraVoucherTx(tx, scope, voucherNo);
-    // A contra has a row per grid row (TR_CONTRA.cs:2760-2866), so only the shared identity columns are locked as
-    // the header; the audit takes the row columns from SR_NO 1. The desktop checks the lock date of the SAVED
-    // voucher on delete (TR_CONTRA.cs:2951) and has no year check there.
-    const { persisted, identity } = await editIdentityTx(tx, {
-      table: 'CONTRA_DATA',
+  return withTxBudget(prisma, scope.tenantId, 'voucher', (tx: any) =>
+    deleteContraTx(tx, {
       scope,
-      requestedVoucherNo: voucherNo,
-      requestedDate: businessDate(),
-      checkRequestedDate: false,
-    });
-    await assertVoucherVersionTx(tx, CONTRA_WRITE_TABLES, versionKeyOf(scope, voucherNo), expected);
-    const details: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-      `SELECT "SR_NO","AC_CODE","AC_NAME","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC" FROM "CONTRA_DATA"
-       WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" FOR UPDATE`,
-      scope.tenantId,
-      scope.coCode,
-      scope.lcCode,
-      scope.coYear,
-      scope.coBook,
       voucherNo,
-    );
-    const header = { ...persisted, ...details[0] };
-    await dropClearingTx(tx, scope, voucherNo);
-    await reverseVoucherTx(tx, scope.tenantId, {
-      tables: [...CONTRA_DELETE_TABLES],
-      key: voucherKey(scope, voucherNo),
-    });
-    await tx.$executeRawUnsafe(
-      `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,
-      scope.tenantId,
-      scope.coCode,
-      scope.lcCode,
-      scope.coBook,
-      identity.hiddenVoucherNo,
-    );
-    await insertDesktopDeleteAuditTx(tx, {
-      scope,
-      configuredBook: book,
-      header,
-      rows: details.map((r) => ({
-        srNo: numv(r.SR_NO),
-        valueDr: numv(r.DR_AMT),
-        valueCr: numv(r.CR_AMT),
-        fineType: text(r.IT_TYPE) || 'A',
-        fineDr: numv(r.DR_FINE),
-        fineCr: numv(r.CR_FINE),
-        description: text(r.IT_DESC),
-        acCode: r.AC_CODE,
-        acName: r.AC_NAME,
-      })),
+      expectedVersion: input.expectedVersion,
       deleteUser: input.deleteUser,
-    });
-    return { reversed: true as const };
+    }),
+  );
+}
+
+/** The delete itself: the Delete button's, and that of an opened voucher saved with nothing in it. */
+async function deleteContraTx(
+  tx: any,
+  {
+    scope,
+    voucherNo,
+    expectedVersion,
+    deleteUser,
+  }: { scope: VoucherScope; voucherNo: string; expectedVersion: unknown; deleteUser?: string },
+) {
+  const book = await configuredBookTx(tx, scope);
+  requireBookFamily(book, 'CONTRA', 'contra');
+  const expected = requiredVersion(expectedVersion);
+  await lockContraVoucherTx(tx, scope, voucherNo);
+  // A contra has a row per grid row (TR_CONTRA.cs:2760-2866), so only the shared identity columns are locked as
+  // the header; the audit takes the row columns from SR_NO 1. The desktop checks the lock date of the SAVED
+  // voucher on delete (TR_CONTRA.cs:2951) and has no year check there.
+  const { persisted, identity } = await editIdentityTx(tx, {
+    table: 'CONTRA_DATA',
+    scope,
+    requestedVoucherNo: voucherNo,
+    requestedDate: businessDate(),
+    checkRequestedDate: false,
   });
+  await assertVoucherVersionTx(tx, CONTRA_WRITE_TABLES, versionKeyOf(scope, voucherNo), expected);
+  const details: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT "SR_NO","AC_CODE","AC_NAME","DR_AMT","CR_AMT","DR_FINE","CR_FINE","IT_TYPE","IT_DESC" FROM "CONTRA_DATA"
+     WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO" FOR UPDATE`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coYear,
+    scope.coBook,
+    voucherNo,
+  );
+  const header = { ...persisted, ...details[0] };
+  await dropClearingTx(tx, scope, voucherNo);
+  await reverseVoucherTx(tx, scope.tenantId, {
+    tables: [...CONTRA_DELETE_TABLES],
+    key: voucherKey(scope, voucherNo),
+  });
+  await tx.$executeRawUnsafe(
+    `DELETE FROM "TEMP_BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,
+    scope.tenantId,
+    scope.coCode,
+    scope.lcCode,
+    scope.coBook,
+    identity.hiddenVoucherNo,
+  );
+  await insertDesktopDeleteAuditTx(tx, {
+    scope,
+    configuredBook: book,
+    header,
+    rows: details.map((r) => ({
+      srNo: numv(r.SR_NO),
+      valueDr: numv(r.DR_AMT),
+      valueCr: numv(r.CR_AMT),
+      fineType: text(r.IT_TYPE) || 'A',
+      fineDr: numv(r.DR_FINE),
+      fineCr: numv(r.CR_FINE),
+      description: text(r.IT_DESC),
+      acCode: r.AC_CODE,
+      acName: r.AC_NAME,
+    })),
+    deleteUser: deleteUser,
+  });
+  return { reversed: true as const };
 }
