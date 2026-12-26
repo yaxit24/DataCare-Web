@@ -499,6 +499,32 @@ export const dailyRate = {
       },
     ),
     C(
+      'field.typed-date-no-message',
+      'T02',
+      'read-only',
+      'MS_RATE.cs:2286-2300: the day is read on Enter; a date being typed gives no message (P1-04: the web asked the server for the half-typed date and showed its refusal)',
+      async (ctx) => {
+        const page = await open(ctx, nextDay());
+        const asked = [];
+        page.on('request', (r) => {
+          const url = new URL(r.url());
+          if (url.pathname === '/api/daily-rate') asked.push(url.searchParams.get('date'));
+        });
+        const day = nextDay();
+        await label(page, 'Vch Date').focus();
+        await page.keyboard.type(day.split('-').reverse().join(''), { delay: 40 });
+        await label(page, 'Touch R22').waitFor();
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => document.activeElement?.id === 'daily-rate-goldRate');
+        assert.equal(await page.getByText('a valid date').count(), 0, 'no message');
+        assert.deepEqual([...new Set(asked)], [day], 'only the whole date was asked for');
+        return {
+          observation: `typed ${day} digit by digit: no message, one day read`,
+          expected: { asked: [day] },
+        };
+      },
+    ),
+    C(
       'formula.enter-on-silver-recomputes',
       'T03',
       'read-only',

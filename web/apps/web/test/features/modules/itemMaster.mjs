@@ -556,6 +556,42 @@ export const itemMaster = {
         }),
     ),
     C(
+      'lookup.part-of-a-name-opens-the-help',
+      'T04',
+      'read-only',
+      'MS_ITEM.cs:3407-3420: Enter in Gr Code looks the typed text up as a code (GR_CODE = text) and opens the help when there is none (P1-07); the web took the first group that contained the text',
+      async (ctx) =>
+        withMasters(ctx, async () => {
+          const { page } = await ctx.session();
+          await openScreen(page);
+          const group = label(page, 'Gr Code');
+          // A piece of the group's code: it finds the group in the list under the box, and is no group's code itself.
+          await group.click();
+          await page.keyboard.type('MG');
+          const list = page.locator('[data-lookup-open="true"]');
+          await list.waitFor();
+          await page.keyboard.press('Enter');
+          const help = page.getByRole('dialog');
+          await help.waitFor();
+          assert.equal(await group.inputValue(), 'MG', 'no group was taken');
+          assert.equal(await page.locator('#item-code').inputValue(), '', 'no item code was made');
+          await page.keyboard.press('Escape');
+          await help.waitFor({ state: 'detached' });
+          // The exact code goes through as before.
+          await group.fill('IMG');
+          await group.press('Enter');
+          await page.waitForFunction(
+            () => document.querySelector('[aria-label="Gr Code"]')?.value === 'IMG',
+          );
+          assert.equal(await page.getByRole('dialog').count(), 0);
+          return {
+            observation:
+              'MG + Enter opened the group help and took nothing; IMG + Enter took the group',
+            expected: { typed: 'MG', taken: '' },
+          };
+        }),
+    ),
+    C(
       'entry.unit-blank-sorts-first',
       'T01',
       'mutation',
