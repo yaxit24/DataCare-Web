@@ -34,9 +34,15 @@ const WORDS =
   duplicateRows collidingKeys widths sourceBytes longest webWidth tooLong firstOf1900 noWebHome mustBeEmptyRows schema
   differsFromBaseline type maxLength precision scale nullable identity hasDefault primaryKey unknown
   roundingRows duplicateKeyRows collidingKeyRows trimmedKeyRows tooLongRows firstOf1900Rows noWebHomeRows
-  tablesWithRows mustBeEmptyTablesWithRows`
+  tablesWithRows mustBeEmptyTablesWithRows settingNotOnWeb settingNotOnWebRows`
     .split(/\s+/)
     .concat(SQL_TYPES);
+
+/**
+ * Company settings that open a desktop function the web does not have. A shop that uses one must hear of it before it moves.
+ * CARD_COM_ADJ Y: the card commission receipt after a Sales Order save (TR_SALE_ORD.cs:11064-11100; SOR-149).
+ */
+const SETTINGS_NOT_ON_WEB = [{ table: 'CO_SET', column: 'CARD_COM_ADJ', letter: 'Y' }];
 
 const isText = (type) => /^n?(var)?char$/.test(type);
 const isDate = (type) => /^(small)?date(time2?)?$/.test(type);
@@ -117,6 +123,9 @@ function planProfile(entry, columns, web) {
     plan.push({ expression, section, column, field });
   const secret = new Set(entry.secretColumns ?? []);
   const keyColumns = new Set([...entry.keys, ...(entry.webUnique ?? []).flat()]);
+  for (const { table, column, letter } of SETTINGS_NOT_ON_WEB)
+    if (table === entry.table && columns.has(column) && !secret.has(column))
+      add(sql.letterCount(column, letter), 'settingNotOnWeb', column);
   for (const [name, { type, maxLength }] of columns) {
     if (secret.has(name)) continue;
     const target = web?.columns[name];
@@ -305,6 +314,7 @@ export async function runInventory(rawQuery, knowledge = loadKnowledge()) {
       tooLongRows: total((table) => sumOf(table.widths, (w) => w.tooLong)),
       firstOf1900Rows: total((table) => sumOf(table.firstOf1900)),
       noWebHomeRows: total((table) => sumOf(table.noWebHome)),
+      settingNotOnWebRows: total((table) => sumOf(table.settingNotOnWeb)),
     },
     mustBeEmptyRows: Object.fromEntries(mustBeEmpty.map(([name, table]) => [name, table.rows])),
     missingTables: expected.map((entry) => entry.table).filter((table) => !known.has(table)),

@@ -687,8 +687,7 @@ export default function TagPrintPage() {
   /** BtnSave_Click (:5073-5096): only with Hm Id Update ticked; without it the click returns at once (:5075-5078). */
   async function save() {
     if (!hm) return;
-    setMsg(null);
-    if (rights && !rights.canUpdate) return setMsg({ kind: 'err', text: M.NO_RIGHTS });
+    setMsg(null); // no right is asked before the tags are written, only for the print after it (TPR-030)
     setBusy(true);
     try {
       await post('/stock/tag-print-screen/hm-update', {

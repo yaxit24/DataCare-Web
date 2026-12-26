@@ -98,7 +98,7 @@ interface OpeningTarget {
  * carry that name is checked against it. When the shop changed such an opening (POP-043), the carried legs stand and the
  * 'OPBL CORR' legs are checked against OP_DATA less the carried legs. What the stored rows cannot settle is unverified: two OP_DATA rows for one
  * party and type (AcOp_Ledr would post duplicate keys), a row outside book '000' / voucher '00000' or without a data
- * type, a carried row with no legs left (which writer to expect is not recorded), and a year without an opening date.
+ * type, a carried row with an amount and no legs left (which writer to expect is not recorded), and a year without an opening date.
  * '000' legs named 'TR_AC_OPBL' with no OP_DATA row are listed as orphans, never deleted.
  */
 export async function checkPartyOpeningsTx(
@@ -177,7 +177,9 @@ export async function checkPartyOpeningsTx(
     const carriedLegs = stored.filter((r) => text(r.BOOK_NAME) === CARRIED_OPENING_BOOK_NAME);
     const corrected = stored.some((r) => text(r.BOOK_NAME) === OPENING_CORRECTION_BOOK_NAME);
     const allCarried = stored.length > 0 && carriedLegs.length === stored.length;
-    if (carried && !stored.length) {
+    // DATA_TRFR is Y on every opening the desktop's party master writes (MS_ACCT.cs:7883), so an opening of nothing, for
+    // which AcOp_Ledr posts nothing, is right without legs (B295).
+    if (carried && !stored.length && acOpLedrLegs(op, legDate, PARTY_OPENING_LEG_BOOK).length) {
       checks.push(
         unverified(
           "a carried opening (DATA_TRFR Y) with no legs: Balance TrFr ('BAL TRFR') or Party Opening ('TR_AC_OPBL') is not recorded",

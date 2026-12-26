@@ -146,7 +146,8 @@ Fixture suites: `accountRefreshOrderCancel`, `accountRefreshSalesOrder`, `accoun
 
 - **Order Cancel** reads `SL_ORD_ADJ` (`ORDER CANCEL` books). The desktop posts kasar to the literal
   `00042` and leaves out the day-book refund row when `PAID_AC` is `00001`; the web uses slots 2 and
-  1 of the cancel book; a refund to either account is unverified when slot 1 is not `00001`.
+  1 of the cancel book, and those two accounts themselves when the book has no slot at all, as the
+  desktop's own book 081 has none (B289; the save does the same). `SR_NO` 0 is the desktop's normal value. A refund to either account is unverified when slot 1 is not `00001`.
   `SL_ORD_ADJ` does not store the kasar account, so a voucher with kasar is
   unverified when slot 2 is unusable or its stored kasar legs name another account. Rows that
   disagree on date, time, hidden number or user, and a refund without `PAID_AC`, are unverified.
@@ -179,7 +180,7 @@ yet run over the real year (G59 stays open).
 Real desktop replay, 28 Nov 2026 (the owner's 2024-25 year, loaded as stored, aggregate results only):
 
 - Purchase: 45 of 51 vouchers match exactly; 6 are unverified by design (4 older ledger numbering, 2 on a book
-  that is not a tax-register book). No `differs`.
+  that is not a tax-register book; such a voucher is checked since B292). No `differs`.
 - Sales: all 189 vouchers post the same money as the builder (the same account, contra account, debit and credit
   on every leg) and their day book and GST register match. Every one is still `differs` because the older desktop
   build that saved that year keyed its ledger legs differently (party 01, revenue 03, tax 04, cash 19/20, …); the
@@ -200,7 +201,8 @@ compares them with the party's book-'000' AC_DATA legs. A carried opening (DATA_
 'BAL TRFR' (the web's carried-opening marker, `carriedOpening.ts`) is compared under that name.
 When the shop changed it (POP-043), the carried legs stand and the 'OPBL CORR' legs are checked against OP_DATA less the
 carried legs. Unverified: two OP_DATA
-rows for one party and type, a row outside '000'/'00000' or without DATA_TYPE, a carried row with no legs, a year with
+rows for one party and type, a row outside '000'/'00000' or without DATA_TYPE, a carried row with an amount and no legs
+(one of nothing needs none, B295), a year with
 no opening date. 'TR_AC_OPBL' legs with no OP_DATA row are orphans; the Year-End Close's 'BAL TRFR' legs of non-party
 accounts are not this family's. The desktop applies AcOp_Ledr on every refresh. The web posts again only the openings that differ or
 have no legs (WP-FX11, after 108 of 108 real openings matched): the party's book-'000' legs are replaced by the ones its
@@ -221,7 +223,7 @@ the sale columns when it was saved before B04.
 `10`/`11` per item given, `12`/`13` tax, `14`-`29` tenders), SaleReturn_RojMel's rows per book type and Sales_Rtn_GST
 only on a `BOOK_TYPE` 'T' book (B43, B223), and an exchange (items given in `SL_DETL`, G202) is one voucher. The check
 re-derives the settlement with `saleReturnSettlement` (BILL_TOTAL, `TR_SALE_RTN.cs:16381-16429`) from both grids'
-stored line nets, so an exchange, a taxed interstate return and a taxed return on book 099 or 199 are checked (the
+stored line nets (serials may have gaps, B291; `TAX_CODE` '0' without tax is no code, B290), so an exchange, a taxed interstate return and a taxed return on book 099 or 199 are checked (the
 099/199 and IGST exclusions of `Ac_Tax.cs:183-187` belong to the UAE branch). A discount is now only an older web
 return (the desktop return has none) and stays unverified, as does a GST register on a book that is not a tax-invoice
 book.
@@ -244,8 +246,9 @@ layout); an exchange sale on the return voucher (amounts on both sides, or `SL_D
 hallmark, TCS, TDS or a typed round-off; for Purchase Return a book whose `ITM_TYPE` is not 'A' (Purc_Rtn_Ledr posts slot 1 there, `Ac_Ledr.cs:522-527`, the web writer the group accounts); a bill discount (Purc_Rtn_GST and Sales_Rtn_GST write the GST register
 before discount with their own discount row, `Ac_Tax.cs:233-244` and `:187-199`, the web writers after it; B42, B43,
 B128); for Sales Return a taxed interstate return (its IGST row takes `TOT_AMT` from the sale side, `:183`) or a taxed
-return on book 099/199 (excluded from some rows only, `:183-199`); a tax amount on a book that is not a tax-invoice book (Purc_Rtn_GST and
-Sales_Rtn_GST post only for `BOOK_TYPE` 'T', `Ac_Tax.cs:229-246` and `:183-201`); a tax master without `TAX_AC` (the
+return on book 099/199 (excluded from some rows only, `:183-199`); a GST register on a book that is not a tax-invoice book (Purc_Rtn_GST and
+Sales_Rtn_GST post only for `BOOK_TYPE` 'T', `Ac_Tax.cs:229-246` and `:183-201`; the tax leg and its day-book row are
+posted on every book, so a taxed voucher there without a register is checked, Purchase too: B292); a tax master without `TAX_AC` (the
 writer then took the request's account); negative tenders, an outstanding that disagrees with the tender, a missing
 bank account; stored totals that disagree with the lines; and a changed group account, book short name, item metal
 or name, which shows as an account or layout difference on a row both sides share.

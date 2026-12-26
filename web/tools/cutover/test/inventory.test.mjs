@@ -173,6 +173,22 @@ test('the counters land where they belong', async () => {
   assert.ok(!report.missingTables.includes('USER_SET'));
 });
 
+test('a setting of a function the web does not have is counted (SOR-149)', async () => {
+  const catalog = [
+    catalogRow('CO_SET', 'CO_CODE', 'varchar', 2),
+    catalogRow('CO_SET', 'CARD_COM_ADJ', 'varchar', 1),
+  ];
+  const run = async (values) =>
+    (await runInventory(fakeQuery({ catalog, values }), knowledge)).report;
+  const used = await run({ "[CARD_COM_ADJ] = 'Y'": 2 });
+  assert.deepEqual(used.tables.CO_SET.settingNotOnWeb, { CARD_COM_ADJ: 2 });
+  assert.equal(used.summary.settingNotOnWebRows, 2);
+  const unused = await run({});
+  assert.equal(unused.tables.CO_SET.settingNotOnWeb, undefined);
+  assert.equal(unused.summary.settingNotOnWebRows, 0);
+  assert.throws(() => sql.letterCount('CARD_COM_ADJ', "Y' OR 1=1"));
+});
+
 test('every statement is a SELECT and no secret column is ever named in one', async () => {
   const seen = [];
   const catalog = knowledge.manifest.tables.flatMap(({ table, secretColumns = [] }) => [

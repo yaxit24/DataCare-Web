@@ -437,7 +437,7 @@ export interface PurchasePostingSettings {
   upiAmt?: number;
   /**
    * B24: false on a book that is not a tax-invoice purchase book (BOOK_TYPE 'T', Ac_Tax.cs:111-132): no TAX_DATA
-   * rows. Absent means true (Data Refresh refuses such a voucher before it gets here, purchaseRefresh.ts:79).
+   * rows. Absent means true.
    */
   gstRegister?: boolean;
 }

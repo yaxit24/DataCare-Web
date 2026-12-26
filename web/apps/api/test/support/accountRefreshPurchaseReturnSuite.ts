@@ -131,6 +131,8 @@ export function purchaseReturnRefreshSuite(tenant: string) {
     it.each([
       ['ordinary', {}, undefined],
       ['cash refund', { cashAmt: 500 }, undefined],
+      // B292: the tax leg and its day-book row on every book (Ac_Ledr.cs:532, Ac_Rojmel.cs:777), the register on a T book.
+      ['taxed on a non-tax book', { scope: { ...scope, coBook: 'PRN' } }, undefined],
       ['cheque refund', { chequeAmt: 700, bankAc: 'BANKAC' }, undefined],
       ['card refund', { cardAmt: 300, cardAc: 'BANKAC' }, undefined],
       ['kasar', { cashAmt: 11000, kasar: 1 }, undefined],

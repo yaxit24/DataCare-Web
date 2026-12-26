@@ -1277,7 +1277,6 @@ const UPDATE_POST_ROUTES = new Set([
   'POST /reports/tag-stock/adjust', // BtnAdjust and F1 of RP_TAG rewrite saved voucher lines
   'POST /sales/print-files/default',
   ...WHOLESALE_UPDATE_POSTS,
-  'POST /stock/tag-print-screen/hm-update',
   'POST /stock/tag-print-screen/default-file',
   'POST /stock/tag-opening/:vchNo/renumber',
   'POST /stock/tag-opening/default-file', // Set rewrites PRINT_MAST, as UT_TAG_PRINT's (TR_TAG_OPBL.cs:12345).

@@ -3,6 +3,7 @@ import { withTxBudget } from '../shared/txBudget.js';
 import {
   resolveBookSlotAccountTx,
   PostingAccountValidationError,
+  slotlessBookAccountTx,
 } from '../shared/postingAccounts.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import {
@@ -524,14 +525,31 @@ function otherPartyFacts(rows: readonly CheckedRow[]): OrderAdvanceFacts[] {
 const orderKeyOf = (o: { ordYear: string; ordBook: string; ordNo: string }): string =>
   `${o.ordYear}|${o.ordBook}|${o.ordNo}`;
 
+/** The accounts the desktop names itself: cash (Ac_Rojmel.cs:396) and kasar (Ac_Ledr.cs:934-936). */
+export const DESKTOP_CASH_AC = '00001';
+const DESKTOP_KASAR_AC = '00042';
+
 /** Slot 1 of the cancel book is the cash account; its own Rojmel row is left out (Ac_Rojmel.cs, PAID_AC <> '00001'). */
 export async function cashAccountTx(tx: any, scope: VoucherScope): Promise<string> {
   try {
     return await resolveBookSlotAccountTx(tx, scope, 'cash-settlement', 1);
   } catch (error) {
-    if (error instanceof PostingAccountValidationError) return '';
+    if (error instanceof PostingAccountValidationError)
+      return slotlessBookAccountTx(tx, scope, DESKTOP_CASH_AC);
     throw error;
   }
+}
+
+/** Slot 2 of the cancel book is the kasar account, the desktop's own in a book without slots; else it is refused. */
+export async function cancelKasarAccountTx(
+  tx: any,
+  scope: VoucherScope,
+  kasar: number,
+): Promise<string> {
+  return (
+    (await slotlessBookAccountTx(tx, scope, DESKTOP_KASAR_AC)) ||
+    kasarAccountTx(tx, scope, undefined, '', kasar)
+  );
 }
 
 /**
@@ -719,8 +737,7 @@ async function writeOrderCancelTx(
     return { vchNo: identity.vchNo, emptied: true };
   }
   const kasarRow = rows.find((r) => r.kasarAmt !== 0);
-  // The kasar account is slot 2 of the cancel book; unconfigured is refused, never replaced by a literal.
-  const kasarAc = kasarRow ? await kasarAccountTx(tx, scope, undefined, '', kasarRow.kasarAmt) : '';
+  const kasarAc = kasarRow ? await cancelKasarAccountTx(tx, scope, kasarRow.kasarAmt) : '';
   const cashAc = await cashAccountTx(tx, scope);
   const key = voucherKey(scope, identity.voucherNo);
   const { ledger, rojmelRows } = orderCancelPostings(
