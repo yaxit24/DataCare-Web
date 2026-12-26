@@ -1,3 +1,4 @@
+import { splitLongTables } from './longTables.js';
 import type { Register } from './reports.js';
 
 /**
@@ -135,6 +136,7 @@ export interface PdfRendererReadiness {
  *  - JavaScript is disabled and the context is offline. Every network request is aborted before the
  *    content is set, so a stored `<img src="http://…">` or `<link>` cannot reach the network or the
  *    instance metadata service. Embedded `data:` images (order photographs) still render.
+ *  - A long document (a whole year's report) is cut into pieces (longTables.ts) and made one at a time.
  *  - HTML, output size and time are bounded, and at most `maxConcurrent` renders run at once; beyond
  *    `maxQueued` waiting renders the server answers 503 instead of queueing without limit.
  *  - Chromium's OS sandbox is opt-in with PDF_RENDERER_SANDBOX=1. It needs kernel support (user namespaces,
@@ -147,13 +149,20 @@ export interface PdfRenderLimits {
   timeoutMs: number;
   maxConcurrent: number;
   maxQueued: number;
+  /** From this size on a document is a long one (a whole year's report): made one at a time, with its own time limit. */
+  longHtmlBytes: number;
+  longTimeoutMs: number;
+  maxLongQueued: number;
 }
 export const PDF_RENDER_LIMITS: Readonly<PdfRenderLimits> = Object.freeze({
-  maxHtmlBytes: 2 * 1024 * 1024,
-  maxPdfBytes: 20 * 1024 * 1024,
+  maxHtmlBytes: 64 * 1024 * 1024,
+  maxPdfBytes: 64 * 1024 * 1024,
   timeoutMs: 15_000,
   maxConcurrent: 2,
   maxQueued: 8,
+  longHtmlBytes: 2 * 1024 * 1024,
+  longTimeoutMs: 120_000,
+  maxLongQueued: 3,
 });
 
 /** The document is outside a size limit: 413 for oversized input, 422 for an oversized result. */
@@ -279,6 +288,11 @@ export interface PdfRenderInspection {
 export class PlaywrightPdfRenderer implements PdfRenderer {
   /** The process-wide bound on concurrent renders. */
   private static readonly sharedGate = new RenderGate(() => PDF_RENDER_LIMITS);
+  /** Long documents take a second, single place, so they cannot fill the memory together. */
+  private static readonly longGate = new RenderGate(() => ({
+    maxConcurrent: 1,
+    maxQueued: PDF_RENDER_LIMITS.maxLongQueued,
+  }));
   /** A renderer with its own limits (tests) has its own gate; every other renderer shares one. */
   private readonly gate: RenderGate;
 
@@ -304,18 +318,33 @@ export class PlaywrightPdfRenderer implements PdfRenderer {
 
   async render(html: string): Promise<Buffer> {
     const limits = this.limits;
-    if (Buffer.byteLength(html, 'utf8') > limits.maxHtmlBytes) {
+    const bytes = Buffer.byteLength(html, 'utf8');
+    if (bytes > limits.maxHtmlBytes) {
       throw new PdfRenderLimitError('html-too-large', limits.maxHtmlBytes);
     }
-    const release = await this.gate.acquire();
+    const long = bytes > limits.longHtmlBytes;
+    const releaseLong = long ? await PlaywrightPdfRenderer.longGate.acquire() : undefined;
     try {
-      return await this.renderIsolated(html, limits);
+      const release = await this.gate.acquire();
+      try {
+        return await this.renderIsolated(
+          html,
+          limits,
+          long ? limits.longTimeoutMs : limits.timeoutMs,
+        );
+      } finally {
+        release();
+      }
     } finally {
-      release();
+      releaseLong?.();
     }
   }
 
-  private async renderIsolated(html: string, limits: PdfRenderLimits): Promise<Buffer> {
+  private async renderIsolated(
+    html: string,
+    limits: PdfRenderLimits,
+    timeoutMs: number,
+  ): Promise<Buffer> {
     const playwright = await loadPlaywright();
     let browser: any;
     try {
@@ -325,10 +354,7 @@ export class PlaywrightPdfRenderer implements PdfRenderer {
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new PdfRenderTimeoutError(limits.timeoutMs)),
-        limits.timeoutMs,
-      );
+      timer = setTimeout(() => reject(new PdfRenderTimeoutError(timeoutMs)), timeoutMs);
     });
     const inspection: PdfRenderInspection = { blockedRequests: [] };
     try {
@@ -344,7 +370,8 @@ export class PlaywrightPdfRenderer implements PdfRenderer {
           inspection.blockedRequests.push(String(route.request().url()));
           return route.abort();
         });
-        await page.setContent(html, { waitUntil: 'load', timeout: limits.timeoutMs });
+        await page.setContent(html, { waitUntil: 'load', timeout: timeoutMs });
+        await splitLongTables(page, html);
         if (this.options.inspect) await this.options.inspect(page, inspection);
         const buffer = Buffer.from(
           await page.pdf({ format: 'A4', printBackground: true, ...this.optionsForPdf() }),

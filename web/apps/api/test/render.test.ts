@@ -1,3 +1,4 @@
+import { printWidth } from '../src/modules/reports/longTables.js';
 import { describe, it, expect } from 'vitest';
 import {
   escapeHtml,
@@ -61,5 +62,14 @@ describe('report rendering', () => {
     const pdf = await renderToPdf('<html></html>', new FakePdfRenderer());
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdf.toString().trimEnd().endsWith('%%EOF')).toBe(true);
+  });
+});
+
+describe('the printed width of a page', () => {
+  it('is the A4 paper without the side margins the document asks for', () => {
+    expect(printWidth('<p>no rule</p>')).toBe(794);
+    expect(printWidth('<style>@page{size:A4 landscape;margin:10mm}</style>')).toBe(1047);
+    expect(printWidth('<style>@page { margin: 0 0 14mm 0 }</style>')).toBe(794);
+    expect(printWidth('<style>@page{margin:5mm 1cm;}</style>')).toBe(718);
   });
 });

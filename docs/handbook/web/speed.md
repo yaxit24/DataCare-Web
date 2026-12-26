@@ -36,13 +36,24 @@ FEATURE_E2E_EDITION=L node scripts/parity-test-env.mjs -- node apps/web/test/ful
 ```
 
 It saves one voucher of each kind through the API, copies them in the database over the year, opens every Lite page, asks
-every report again for the whole year, times the reports on the screen and the saves, and scrolls through the whole Tag
-Stock list to prove that no row is missing. It fails on a server error or an answer over 5 seconds. `FULL_YEAR_SCALE=0.01`
+every report again for the whole year, times the reports on the screen, their PDFs and the saves, and scrolls through the whole Tag
+Stock list to prove that no row is missing. It fails on a server error, an answer over 5 seconds, a refused PDF or one over 60 seconds. `FULL_YEAR_SCALE=0.01`
 makes a small year; `FULL_YEAR_SKIP_PAGES=1` times only the reports on the screen. It is not part of CI: run it before a
 release and after a change to a report or to a list that grows with the year.
 
-## Open point
+## A year on paper
 
-A PDF is made in one piece and is refused over 5,000 rows or 2 MB: the whole-year PDF of the GST print and of the HuId Report
-is refused, while the desktop prints it. Making it in one larger piece is no answer: 20,000 rows took 39 seconds and 40,000
-rows failed. It has to be made in parts.
+Chromium's print of one long table grows much faster than its length: 5,000 rows take a second, 20,000 up to 39 seconds, and
+40,000 fail. The PDF maker therefore cuts a table of more than 1,000 rows into tables of 1,000 with the same heading and column
+widths (`web/apps/api/src/modules/reports/longTables.ts`). Where two meet, the heading is printed once more. A document over
+2 MB is made one at a time, within two minutes; a report over 60,000 rows is refused and Excel is the export.
+
+| Whole year as PDF | Pages | Time |
+| --- | --- | --- |
+| Sales Report | 742 | 20 s |
+| GST print, Gstr 1 | 558 | 7 s |
+| HuId Report | 427 | 6 s |
+| Order Report | 181 | 4 s |
+| Purchase Report | 94 | 2 s |
+
+Tag Stock prints from the browser.
