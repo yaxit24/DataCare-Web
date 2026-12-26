@@ -5,7 +5,13 @@ import { hashPassword } from '../../src/modules/auth/password.js';
 import '../../src/modules/utilities/dataRefreshOps.js';
 import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
 import { undoRun } from '../../src/modules/utilities/dataRefreshUndo.js';
-import { stockCheck } from '../../src/modules/utilities/stockRefresh.js';
+import {
+  checkStockAreaTx,
+  completeStockScope,
+  stockCheck,
+  stockSettingsTx,
+} from '../../src/modules/utilities/stockRefresh.js';
+import { STOCK_AREAS } from '../../src/modules/utilities/stockRefreshSpecs.js';
 import { STOCK_REFRESH_VERIFIED } from '../../src/modules/utilities/stockRefreshApply.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
@@ -462,6 +468,31 @@ export function stockRefreshApplySuite(T: string, OTHER: string): void {
       // A second preview is clean: nothing left to rebuild.
       const again = await previewRepair(runtime, 'data-refresh-stock-sales', scope, OPERATOR);
       expect(again.diffs).toEqual([]);
+    });
+
+    it('gives the same fingerprint when the database returns the same rows in another order', async () => {
+      await seedSale();
+      await exec(T, `UPDATE "MAIN_STOCK" SET "ITM_NWT"=2.5 WHERE tenant_id=$1 AND "SR_NO"=3`);
+      const area = STOCK_AREAS.find((a) => a.id === 'sales')!;
+      let reversed = 0;
+      const check = (backwards: boolean) =>
+        withTenant(owner, T, async (tx: any) => {
+          const reader = {
+            $queryRawUnsafe: async (sql: string, ...args: unknown[]) => {
+              const rows = await tx.$queryRawUnsafe(sql, ...args);
+              if (!backwards || rows.length < 2 || !('r' in rows[0])) return rows;
+              reversed += 1;
+              return [...rows].reverse();
+            },
+          } as any;
+          const settings = await stockSettingsTx(reader, scope);
+          return checkStockAreaTx(reader, area, completeStockScope(scope), settings, true);
+        });
+      const forwards = await check(false);
+      const backwards = await check(true);
+      expect(reversed).toBeGreaterThan(0);
+      expect(forwards.vouchers.map((v) => v.status)).toEqual(['differs']);
+      expect(backwards.fingerprint).toBe(forwards.fingerprint);
     });
 
     it("writes the desktop's line correction back before rebuilding (SL_DETL.TBL_CODE, MS_UPDATE.cs:2896)", async () => {
