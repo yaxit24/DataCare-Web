@@ -6,6 +6,10 @@ every session.
 
 ## Which kind of session are you?
 
+**Since 26 December 2026 the Mac, Win(2) and Win(3) share the work as
+[`orchestration/THREE-MACHINES.md`](orchestration/THREE-MACHINES.md) says: the Mac reviews and merges, Win(3) builds, Win(2)
+compares with the real desktop.** Read that page first. Where it differs from the roles below, it wins; the hard rules stay.
+
 **The main agent.** The owner opened you to run the remaining work ("you are the main agent"). Your job:
 
 1. Run [`orchestration/LITE-FINISH-PLAN.md`](orchestration/LITE-FINISH-PLAN.md) wave by wave, in the order of

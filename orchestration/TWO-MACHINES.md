@@ -1,5 +1,7 @@
 # Two machines, one plan
 
+> **Replaced on 26 December 2026** by [`THREE-MACHINES.md`](THREE-MACHINES.md). Kept as history.
+
 Written 1 December 2026. Two machines work on the Lite finish at the same time:
 
 | Machine | Who runs there | Role |
