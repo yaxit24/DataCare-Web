@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react';
+import { useRef, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react';
 import { dotNetRoundDouble, round } from '@datacare/core';
 import { get } from '../lib/api';
 import { useGridKeyboard } from './GridKeyboard';
@@ -206,6 +206,20 @@ export function tagRowsFromView(lines: any[], defaultLType: string): PurchaseTag
   return [...rows, blankTagRow(Math.max(lines.length - 1, 0), defaultLType, rows.at(-1))];
 }
 
+/**
+ * The photograph of a tag row: TAG_IMAGE_DATA is keyed by the row's TagNo and VCH_SRNO (TR_PURC.cs:13951, :15562, :15817). A
+ * row gets its serial at the save on the web, so a tag not saved yet has no photograph to show or take.
+ */
+export function tagPhotoKey(row: PurchaseTagRow | undefined): {
+  entityKey: string;
+  instance: number;
+} {
+  const tagNo = row?.tagNo.trim() ?? '';
+  return row?.vchSrno && tagNo
+    ? { entityKey: tagNo, instance: row.vchSrno }
+    : { entityKey: '', instance: 0 };
+}
+
 /** The request `tags` of item line `line`: its rows with an ItCode (an empty row is the grid's open last row). */
 export function tagsBodyFor(rows: PurchaseTagRow[], line: number) {
   const mine = rows.filter((r) => r.line === line && r.itCode.trim());
@@ -281,6 +295,8 @@ export function PurchaseTagGrid({
   rows,
   setRows,
   currentLine,
+  current,
+  setCurrent,
   lineItem,
   defaultLType,
   onEscape,
@@ -292,6 +308,9 @@ export function PurchaseTagGrid({
   setRows: Dispatch<SetStateAction<PurchaseTagRow[]>>;
   /** The item line the operator came from: a new row belongs to it. */
   currentLine: number;
+  /** The row the cursor was last on: its stones and photograph show (MSG_RowColChange, TR_PURC.cs:13820-13975). */
+  current: number;
+  setCurrent: (row: number) => void;
   /** ItCode of an item line (the first row's ItCode is typed; this only labels the line). */
   lineItem: (line: number) => string;
   defaultLType: string;
@@ -303,8 +322,6 @@ export function PurchaseTagGrid({
   stoneColumns?: PurchaseColumnSetup;
 }) {
   const gridRef = useRef<HTMLDivElement>(null);
-  /** The row whose stones show (MSG_RowColChange, TR_PURC.cs:13820-13887). */
-  const [current, setCurrent] = useState(0);
   const active = Math.min(current, rows.length - 1);
   const shown = (label: string) => columns[label.toUpperCase()]?.shown !== false;
   const caption = (label: string) => columns[label.toUpperCase()]?.caption || label;
@@ -400,7 +417,11 @@ export function PurchaseTagGrid({
     });
   const handleKey = useGridKeyboard({
     rowCount: rows.length,
-    onAppendRow: () => setRows((rs) => [...rs, blankTagRow(currentLine, defaultLType, rs.at(-1))]),
+    // Enter on KrCod of the last row: the new row, with the cursor on its ItCode (Row + 1, Col 2, TR_PURC.cs:10531-10549).
+    onAppendRow: () => {
+      setRows((rs) => [...rs, blankTagRow(currentLine, defaultLType, rs.at(-1))]);
+      setTimeout(() => focusCell('ItCode', rows.length));
+    },
     onRemoveRow: (row) => {
       setRows((rs) =>
         rs.length === 1 ? [blankTagRow(currentLine, defaultLType)] : rs.filter((_, j) => j !== row),

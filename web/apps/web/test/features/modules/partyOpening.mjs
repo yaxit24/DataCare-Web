@@ -1576,6 +1576,30 @@ export const partyOpening = {
       },
     ),
     C(
+      'field.net-from-gross-on-leave',
+      'T02',
+      'read-only',
+      'B272: TR_AC_OPBL.cs:1816-1822 MSG_LeaveCell: a blank NetWt takes the GrWt when the cursor leaves GrWt, not while it is typed; a NetWt already there stays',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openScreen(page);
+        await pickParty(page, PARTIES.local.code);
+        const cell = (name) => page.getByLabel(`${name} row 1`, { exact: true });
+        await cell('VchNo').fill('00062');
+        await cell('GrWt').focus();
+        await page.keyboard.type('10');
+        assert.equal(Number(await cell('NetWt').inputValue()), 0, 'nothing while typing');
+        await page.keyboard.press('Enter');
+        const net = await cell('NetWt').inputValue();
+        assert.equal(Number(net), 10);
+        await cell('GrWt').focus();
+        await cell('GrWt').fill('12');
+        await page.keyboard.press('Enter');
+        assert.equal(Number(await cell('NetWt').inputValue()), 10, 'a net already there stays');
+        return { observation: `GrWt 10 gave NetWt ${net} on leaving the cell`, expected: 10 };
+      },
+    ),
+    C(
       'grid.column-setup',
       'T03',
       'read-only',

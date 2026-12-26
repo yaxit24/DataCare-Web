@@ -3,6 +3,7 @@ import {
   blankTagRow,
   tagItemLocked,
   tagLabour,
+  tagPhotoKey,
   tagRowsFromView,
   withLabourCode,
 } from '../components/PurchaseTagGrid';
@@ -34,5 +35,16 @@ describe('the Purchase tag grid (TR_PURC MSG)', () => {
     expect(tagItemLocked({ ...stored!, itCode: 'GLD18' })).toBe(false);
     expect(tagItemLocked({ ...stored!, itCode: 'SLV92' })).toBe(true);
     expect(tagItemLocked({ ...row, itCode: 'SLV92' })).toBe(false);
+  });
+
+  it('G212: the photograph belongs to the tag row, by TagNo and VCH_SRNO (TR_PURC.cs:13951)', () => {
+    const [stored] = tagRowsFromView(
+      [{ tags: [{ itCode: 'GLD22', tagNo: 'T1', vchSrno: 7, grossWt: 10, netWt: 10 }] }],
+      'G',
+    );
+    expect(tagPhotoKey(stored)).toEqual({ entityKey: 'T1', instance: 7 });
+    // No serial before the save: no photograph under a made-up key.
+    expect(tagPhotoKey({ ...row, tagNo: 'T2' }).entityKey).toBe('');
+    expect(tagPhotoKey(undefined).entityKey).toBe('');
   });
 });

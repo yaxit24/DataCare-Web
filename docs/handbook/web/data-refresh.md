@@ -64,9 +64,9 @@ Families and their state (`ACCOUNT_REFRESH_VERIFIED` in `web/apps/api/src/module
 | --------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----- | --------------------- |
 | Contra    | `data-refresh-account-contra`    | `contraPostInput` (Contra_Ledr `Ac_Ledr.cs:840-848`, Contra_Rojmel `Ac_Rojmel.cs:336-340`)                             | yes   | yes                   |
 | Fine Jv   | `data-refresh-account-fine-jv`   | `fineJvPostInput` (Contra_Ledr `Ac_Ledr.cs:846-848`, Contra_Rojmel `Ac_Rojmel.cs:342-344`)                             | yes   | yes                   |
-| Cash/Bank | `data-refresh-account-cash-bank` | `cashBankPostInput` (Cash_Ledr / Bank_Ledr `Ac_Ledr.cs:565-610`, Cash_Rojmel / Bank_Rojmel `Ac_Rojmel.cs:179-219`)     | yes   | yes                   |
+| Cash/Bank | `data-refresh-account-cash-bank` | `cashBankPostInput` (Cash_Ledr / Bank_Ledr `Ac_Ledr.cs:565-610`, Cash_Rojmel / Bank_Rojmel `Ac_Rojmel.cs:179-219`)     | yes   | yes, but not on an older-build year (B269) |
 | Purchase  | `data-refresh-account-purchase`  | `purchasePostInput` (Purc_Ledr `Ac_Ledr.cs:377-476`, Purc_Rojmel `Ac_Rojmel.cs:115-177`, Purc_GST `Ac_Tax.cs:111-132`) | yes   | yes (G46)             |
-| Sales     | `data-refresh-account-sales`     | `salePostInput` (Sales_Ledr `Ac_Ledr.cs:61-172`, Sales_Rojmel `Ac_Rojmel.cs:61-113`, Sales_GST `Ac_Tax.cs:92-98`)      | yes   | yes (G46, D10)        |
+| Sales     | `data-refresh-account-sales`     | `salePostInput` (Sales_Ledr `Ac_Ledr.cs:61-172`, Sales_Rojmel `Ac_Rojmel.cs:61-113`, Sales_GST `Ac_Tax.cs:92-98`)      | yes   | yes (G46), but not on an older-build year (B269) |
 | Purchase Return | `data-refresh-account-purchase-return` | the return writer's `buildPurchaseReturnLedger`, `buildPurchaseReturnDayBook` (`purchaseReturnPosting.ts`) and `gstTaxRows`, which post the desktop's Purc_Rtn_Ledr `Ac_Ledr.cs:481-564`, Purc_Rtn_Rojmel `Ac_Rojmel.cs:763-796` and Purc_Rtn_GST `Ac_Tax.cs:229-250` (B42) | yes | **no — preview only** |
 | Party Opening | `data-refresh-account-party-opening` | `checkPartyOpeningsTx` (`partyOpeningRefresh.ts`) with the writer's `openingLegs`: AcOp_Ledr `Ac_Ledr.cs:9-26` from OP_DATA (AcRefresh `MS_UPDATE.cs:2452`), one unit per party and data type (G45); `applyPartyOpeningsTx` posts the wrong ones again | yes | yes |
 | Sales Return | `data-refresh-account-sales-return` | the return writer's `buildSaleReturnLedger`, `buildSaleReturnRojmel`, `saleReturnGstRows` (`saleReturnPosting.ts`, `saleReturnTax.ts`), which post the desktop's SaleReturn_Ledr `Ac_Ledr.cs:1321-1396`, SaleReturn_RojMel `Ac_Rojmel.cs:584-613` and Sales_Rtn_GST `Ac_Tax.cs:191-195` (WP-T2G: B43, B223, G202) | yes | **no — preview only** |
@@ -77,9 +77,15 @@ Families and their state (`ACCOUNT_REFRESH_VERIFIED` in `web/apps/api/src/module
 
 Purchase and Sales Apply were enabled on 1 Dec 2026 (plan item G46) on the evidence of the real-year replay of 28 Nov
 2026 below: Purchase showed no `differs`; Sales posts the same money on all 189 vouchers and differs only in the older
-desktop build's leg numbering, which owner decision D10 says a repair rewrites to the current source's keys. A Sales
-Apply over that year therefore rewrites the ledger keys of every sale it lists as `differs`; the money, day book and GST
-register stay the same. The replaced rows stay on the run record.
+desktop build's leg numbering. Owner decision D10 let a repair rewrite those keys; **B269 replaces it**, see the next
+paragraph.
+
+**Years an older desktop build wrote (B269).** Cash/Bank is refused on a year with a cash day-book row whose `AC_CODE` and
+`LD_CODE` are the other way round (row 01 of a CASH REC book, row 04 of a CASH PAY book, read against the party of its
+`CASH_DATA` line), and Sales on a year with a sale leg numbered 02 (line), 03 or 04 (book), which the current source writes
+as 07, 08 and 09. The preview lists the differences as before, returns `refused: true` with the reason in `blockedReason`,
+and `applyRepair` answers `refused-for-this-data` before anything is written. The tests are in
+`web/apps/api/src/modules/utilities/accountRefreshOlderBuild.ts`; no row of the current source or of the web matches them.
 
 **Bank clearing across a re-key.** A leg's `CLR_DATE` and its `BANK_RECONCILE` row (keyed by the whole `LEDR_KEY`)
 follow the leg, not only the key, in the Purchase, Sales, Purchase Return and Sales Return families: the apply reads
@@ -90,7 +96,7 @@ the voucher `unverified` ("a repair would drop its clearing"), so it is never re
 clearing by key and warn in the preview when a cleared or reconciled leg's key would disappear. The run record keeps
 the cleared legs as they were (`clearing`), for an undo.
 
-**Apply over a copy of the real year, 1 Dec 2026** (`web/apps/api/integration/replay-check/apply-check.mjs` on the replay tenant
+**Apply over a copy of the real year, 1 Dec 2026, before B269** (now refused for Sales on that year; `web/apps/api/integration/replay-check/apply-check.mjs` on the replay tenant
 in the throw-away parity database; aggregates only): Purchase 45 match, 6 unverified, nothing to apply. Sales 189
 `differs` before; the apply replaced 648 and updated 183 AC_DATA rows; afterwards 189 match, 0 differs. The sales
 books' ledger kept 1,020 legs with the same debit and credit totals; the year has no cleared sale leg, and its 476

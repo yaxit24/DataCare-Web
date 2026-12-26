@@ -29,6 +29,7 @@ import {
   prepareReturn,
   reopenApproval,
   saveApproval,
+  savePartReturn,
   seedApprovalTag,
   seedRatedApprovalTag,
   waitForTagRate,
@@ -82,6 +83,8 @@ export const approvalReturn = {
     'web/apps/api/src/modules/tour/approvalVoucher.ts',
     'web/apps/api/src/modules/tour/approvalEntry.ts',
     'web/apps/api/src/modules/tour/approvalRows.ts',
+    'web/apps/api/src/modules/tour/approvalPartReturn.ts',
+    'web/apps/web/components/ApprovalPartReturnConfirm.tsx',
     'web/apps/api/src/modules/tour/approvalTypes.ts',
     'web/apps/api/src/modules/tour/approvalBill.ts',
     'web/apps/api/src/routes/approval.ts',
@@ -196,7 +199,24 @@ export const approvalReturn = {
         for (let i = 0; i < 50 && Number(await label(page, 'NetWt line 1').inputValue()) !== 5; i++)
           await page.waitForTimeout(100);
         assert.equal(Number(await label(page, 'NetWt line 1').inputValue()), 5);
-        const first = await saveApproval(page, 'return');
+        // The web asks first, naming what will no longer be offered (owner decision; the desktop closes the line silently).
+        const ask = page.getByRole('alertdialog', { name: 'Confirm part return', exact: true });
+        const asked = await saveApproval(page, 'return');
+        assert.equal(asked.status(), 409, await asked.text());
+        await ask.waitFor();
+        const question = await ask.innerText();
+        assert.match(question, /7\.500/);
+        await ask.getByRole('button', { name: 'No', exact: true }).click();
+        await ask.waitFor({ state: 'detached' });
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'GrWt line 1',
+        );
+        assert.deepEqual(
+          (await approvalRows(ctx, ISSUE_BOOK, issue.voucherNo)).map((row) => row.received),
+          ['N'],
+          'No saves nothing',
+        );
+        const first = await savePartReturn(page);
         assert.equal(first.status(), 201, await first.text());
         const firstNo = String((await first.json()).voucherNo);
         const source = await approvalRows(ctx, ISSUE_BOOK, issue.voucherNo);
@@ -243,7 +263,7 @@ export const approvalReturn = {
         const page = await prepareReturn(ctx, issue);
         await label(page, 'GrWt line 1').fill('4');
         await label(page, 'GrWt line 1').press('Tab');
-        const response = await saveApproval(page, 'return');
+        const response = await savePartReturn(page);
         assert.equal(response.status(), 201, await response.text());
         const no = String((await response.json()).voucherNo);
         const returned = await karigarRows(ctx, RETURN_BOOK, no);

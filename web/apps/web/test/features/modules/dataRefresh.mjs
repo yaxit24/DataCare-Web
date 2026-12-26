@@ -773,6 +773,8 @@ export const dataRefresh = {
     'web/apps/api/src/modules/shared/postingAccounts.ts',
     'web/apps/api/src/modules/utilities/accountRefresh.ts',
     'web/apps/api/src/modules/utilities/accountRefreshCompare.ts',
+    'web/apps/api/src/modules/utilities/accountRefreshOlderBuild.ts',
+    'web/apps/web/app/(app)/utilities/data-refresh/AccountCheck.tsx',
     'web/apps/api/src/modules/finance/partyOpeningRefresh.ts',
     'web/apps/api/src/modules/purchase/purchaseReturnRefresh.ts',
     'web/apps/api/src/modules/finance/cashBankRefresh.ts',
