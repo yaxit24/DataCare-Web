@@ -162,6 +162,14 @@ async function soldAnywhereTx(
     tagNo,
     itCode,
   );
-  if (!last.length) return { mrp: 0 };
+  if (!last.length) {
+    // A tag made on the web may be in stock by its TAG_STOCK row alone.
+    const web: unknown[] = await tx.$queryRawUnsafe(
+      `SELECT 1 FROM "TAG_STOCK" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND btrim("TAG_NO"::text)=$4 LIMIT 1`,
+      ...place,
+      tagNo,
+    );
+    return web.length ? null : { mrp: 0 };
+  }
   return last[0]!.sold ? { mrp: last[0]!.mrp } : null;
 }

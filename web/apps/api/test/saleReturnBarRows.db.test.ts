@@ -521,6 +521,15 @@ databaseDescribe(
             DAY,
             sign,
           );
+        await sql(
+          `INSERT INTO "TAG_STOCK"(tenant_id,"CO_CODE","LC_CODE","TAG_NO","VCH_SRNO") VALUES ($1,$2,$3,'WEB00001',5)`,
+          TENANT,
+          CO,
+          LC,
+        );
+        await expect(back(noBill, { ...TAG, tagNo: 'WEB00001' })).rejects.toThrow(
+          'already returned: WEB00001',
+        );
         const other = { ...TAG, tagNo: 'ORG00009' };
         await move('+', 'TOP');
         await expect(back(noBill, other)).rejects.toThrow('already returned: ORG00009');

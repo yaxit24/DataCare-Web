@@ -161,7 +161,8 @@ export function buildSaleReturnLedger(f: SaleReturnPostingFacts): LedgerLine[] {
  *   11  TAX_AMT Dr, 'GST - ' + the party's master name (:608)
  *
  * The money rows' IT_DESC is SL_DATA.VCH_DESC. Cash has no row: the day book is the cash book. The '11' row's account
- * is the literal 00085, not the code's TAX_MAST.TAX_AC (saleReturnDayBook.ts). A slot the book does not have writes no row, as the desktop's join on B.SR_NO does.
+ * is the literal 00085, not the code's TAX_MAST.TAX_AC (saleReturnDayBook.ts). A slot the book does not have writes no row, as the
+ * desktop's join on B.SR_NO does.
  */
 export function buildSaleReturnRojmel(f: SaleReturnPostingFacts): RojmelRow[] {
   const h = f.header;
