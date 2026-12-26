@@ -116,16 +116,16 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Cash Received](cash-received.md) | 113 | 14 | 0 | 0 | 0 | 0 | 127 |
 | [Company](company.md) | 34 | 9 | 2 | 0 | 0 | 0 | 45 |
 | [Contra Entry](contra-entry.md) | 87 | 12 | 0 | 0 | 0 | 0 | 99 |
-| [Daily Rate](daily-rate.md) | 33 | 2 | 2 | 0 | 0 | 1 | 38 |
+| [Daily Rate](daily-rate.md) | 34 | 2 | 2 | 0 | 0 | 0 | 38 |
 | [Data Backup](data-backup.md) | 7 | 7 | 0 | 1 | 0 | 0 | 15 |
 | [Data Import](data-import.md) | 16 | 8 | 4 | 0 | 0 | 1 | 29 |
 | [Data Refresh](data-refresh.md) | 15 | 25 | 5 | 0 | 0 | 1 | 46 |
 | [Employee](employee.md) | 19 | 3 | 1 | 0 | 1 | 0 | 24 |
 | [Fine Jv Entry](fine-jv-entry.md) | 83 | 9 | 0 | 0 | 0 | 0 | 92 |
 | [Group](group.md) | 22 | 2 | 3 | 0 | 1 | 0 | 28 |
-| [Gst Report](gst-report.md) | 33 | 3 | 4 | 0 | 0 | 1 | 41 |
+| [Gst Report](gst-report.md) | 34 | 3 | 4 | 0 | 0 | 0 | 41 |
 | [HuId Report](huid-report.md) | 29 | 2 | 1 | 0 | 0 | 0 | 32 |
-| [Item Opening](item-opening.md) | 33 | 7 | 0 | 0 | 0 | 1 | 41 |
+| [Item Opening](item-opening.md) | 34 | 7 | 0 | 0 | 0 | 0 | 41 |
 | [Item](item.md) | 36 | 2 | 0 | 1 | 0 | 0 | 39 |
 | [Ledger Report](ledger-report.md) | 68 | 1 | 2 | 0 | 0 | 1 | 72 |
 | [Only Tag Entry](only-tag-entry.md) | 16 | 0 | 0 | 0 | 0 | 0 | 16 |
@@ -146,11 +146,11 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tag Cancel](tag-cancel.md) | 70 | 5 | 0 | 0 | 0 | 4 | 79 |
 | [Tag Opening](tag-opening.md) | 81 | 7 | 0 | 0 | 0 | 3 | 91 |
 | [Tag Print](tag-print.md) | 34 | 7 | 1 | 0 | 1 | 0 | 43 |
-| [Tag Stock](tag-stock.md) | 42 | 3 | 3 | 0 | 0 | 1 | 49 |
+| [Tag Stock](tag-stock.md) | 43 | 3 | 3 | 0 | 0 | 0 | 49 |
 | [Tax](tax.md) | 20 | 2 | 0 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 7 | 2 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 352 | 25 | 4 | 0 | 0 | 36 | 417 |
-| [Year Create](year-create.md) | 14 | 9 | 1 | 0 | 0 | 3 | 27 |
-| **Total** | 3665 | 404 | 61 | 9 | 8 | 177 | 4324 |
+| [Year Create](year-create.md) | 17 | 9 | 1 | 0 | 0 | 0 | 27 |
+| **Total** | 3672 | 404 | 61 | 9 | 8 | 170 | 4324 |
 
 <!-- totals:end -->
