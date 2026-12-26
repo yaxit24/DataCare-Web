@@ -5,7 +5,6 @@ import {
   TENANT,
   createIssue,
   createReturn,
-  ensureApprovalFixture,
   fillDate,
   fillIssue,
   label,
@@ -324,7 +323,7 @@ export const tagOpeningRowCases = ({ C, openScreen, grid, fillTag }) => [
     'read-only',
     'TR_TAG_OPBL.cs:4304-4356 (TOP-054): the stone item gives Con%, P/W and Rate, and one with rate type F its rate as the NetAmt; :4216-4249 (TOP-057): Ctrl+D asks, then "Record is Deleted...."',
     async (ctx) => {
-      await ensureApprovalFixture(ctx);
+      await seedApprovalStone(ctx, await seedApprovalTag(ctx, 'TOS'));
       const [was] = await ctx.rows(
         `SELECT "CON_PRC" con,"OTH_RATE" rate,"OTH_RATE_TYPE" type FROM "ITEM_MAST" WHERE tenant_id=$1 AND "IT_CODE"='DIAE1' LIMIT 1`,
       );
@@ -337,7 +336,10 @@ export const tagOpeningRowCases = ({ C, openScreen, grid, fillTag }) => [
           type,
         );
       const { page } = await ctx.session();
-      const stone = (field) => page.getByTestId(`tag-opening-stone-${field}-0`);
+      const stone = (field) =>
+        field === 'itCode'
+          ? label(page, 'ItCode row 1')
+          : page.getByTestId(`tag-opening-stone-${field}-0`);
       const pickStone = async () => {
         await openScreen(page);
         await fillTag(page, 1, { gross: '10.5', touch: '91.6' });
