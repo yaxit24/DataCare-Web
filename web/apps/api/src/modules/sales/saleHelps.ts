@@ -116,12 +116,16 @@ export function saleItemStock(
       scope.coCode,
       itCode,
     );
+    const yearRows = yearStockRowsSql(
+      { tenant: '$1', company: '$2', location: '$3', year: '$4' },
+      { tags: query.tagged },
+    );
     const [stock]: Row[] = await tx.$queryRawUnsafe(
       `SELECT count(*)::int n,
               sum(CASE WHEN "ITM_SIGN"='+' THEN 1 ELSE -1 END*coalesce("ITM_PCS",0))::float8 pcs,
               to_char(sum(CASE WHEN "ITM_SIGN"='+' THEN 1 ELSE -1 END*coalesce("ITM_GWT",0)),'${MONEY}') gwt,
               to_char(sum(CASE WHEN "ITM_SIGN"='+' THEN 1 ELSE -1 END*coalesce("ITM_NWT",0)),'${MONEY}') nwt
-         FROM ${yearStockRowsSql({ tenant: '$1', company: '$2', location: '$3', year: '$4' }, { tags: query.tagged })} y
+         FROM ${yearRows} y
         WHERE btrim("IT_CODE"::text)=$5
           AND "VCH_DATE"::date<=$6::date AND ($7::boolean OR "TAG_NO"='N')`,
       scope.tenantId,

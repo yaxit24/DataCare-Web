@@ -70,7 +70,8 @@ export const fineJv = {
   feature: 'fine-jv',
   title: 'ExtraTran → Fine Jv Entry (TR_CONTRA, FINE JV)',
   defaultUser: as(USERS.admin.user),
-  inputs: FINE_JV_INPUTS,
+  // gridLines.ts holds the rule that an opened voucher saved empty is removed (FJV-054).
+  inputs: [...FINE_JV_INPUTS, 'web/apps/api/src/modules/finance/gridLines.ts'],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [

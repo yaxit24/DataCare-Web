@@ -129,9 +129,13 @@ export async function purchaseReturnItemStock(
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const signed = (column: string) =>
       `sum(CASE WHEN "ITM_SIGN"='+' THEN coalesce("${column}",0) ELSE -coalesce("${column}",0) END)::float8`;
+    const yearRows = yearStockRowsSql(
+      { tenant: '$1', company: '$2', location: '$3', year: '$4' },
+      { tags: !loose },
+    );
     const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
       `SELECT count(*)::int n,${signed('ITM_PCS')} pcs,${signed('ITM_GWT')} gwt,${signed('ITM_NWT')} nwt
-         FROM ${yearStockRowsSql({ tenant: '$1', company: '$2', location: '$3', year: '$4' }, { tags: !loose })} y
+         FROM ${yearRows} y
         WHERE "IT_CODE"=$5
           AND "VCH_DATE"::date <= $6::date ${loose ? `AND btrim(coalesce("TAG_NO"::text,''))='N'` : ''}`,
       scope.tenantId,
