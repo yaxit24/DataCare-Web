@@ -691,6 +691,7 @@ export default function FineJvPage() {
                         }}
                         ariaLabel={`AcCode row ${i + 1}`}
                         placeholder="search accounts…"
+                        newAccountGroup="" // TR_CONTRA.cs:1957-1963: the group is the operator's
                         required // Enter on a blank code opens the account help (TR_CONTRA.cs:1928-1971; FJV-028).
                         resolveTypedCode
                         style={{ width: 170 }}

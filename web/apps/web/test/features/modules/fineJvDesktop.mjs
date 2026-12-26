@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { USERS } from '../fixtures/catalogue.mjs';
+import { readHelp } from './codeHelpShared.mjs';
 import {
   BOOK,
   C,
@@ -499,6 +500,22 @@ export const desktopCases = [
         expected: captions,
         output: Buffer.from(printed),
       };
+    },
+  ),
+  C(
+    'grid.account-help-columns',
+    'T05',
+    'read-only',
+    'TR_CONTRA.cs:1930-1951: the account help of the grid has seven columns (FJV-029)',
+    async (ctx) => {
+      const { page } = await small(ctx);
+      await openFineJv(page);
+      await label(page, 'AcCode row 1').focus();
+      await page.keyboard.press('Enter');
+      const { heads } = await readHelp(page);
+      const expected = ['AcName', 'AcCode', 'Group', 'Area', 'Address', 'City', 'Mobile'];
+      assert.deepEqual(heads, expected);
+      return { observation: 'seven columns in the desktop order', expected };
     },
   ),
 ];
