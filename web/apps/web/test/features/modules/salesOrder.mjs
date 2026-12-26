@@ -1,3 +1,4 @@
+import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { salesOrderC6Cases } from './salesOrderC6.mjs';
 import { salesOrderOpeningCases } from './salesOrderOpeningCases.mjs';
@@ -530,6 +531,7 @@ export const salesOrder = {
     'web/apps/web/components/SalesOrderNewPicture.tsx',
     'web/apps/web/lib/shrinkPhoto.ts',
     'web/apps/web/test/features/modules/salesOrder.mjs',
+    'web/apps/web/test/features/modules/oldPurchasePrint.mjs',
     'web/apps/web/test/features/modules/salesOrderC6.mjs',
     'web/apps/web/test/features/faults.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
@@ -2519,7 +2521,7 @@ export const salesOrder = {
           .waitFor();
         await customer.press('Enter');
         const grid = page
-          .locator('table', { has: page.locator('th', { hasText: 'Making/g' }) })
+          .locator('table', { has: page.locator('th', { hasText: 'LbrRate' }) })
           .first();
         const cell = (n) =>
           // sales/page.tsx data-grid-column (SaleItemsGrid SALE_GRID_COLUMN), as td:nth-child was before U209.
@@ -2637,7 +2639,7 @@ export const salesOrder = {
           .waitFor();
         await customer.press('Enter');
         const grid = page
-          .locator('table', { has: page.locator('th', { hasText: 'Making/g' }) })
+          .locator('table', { has: page.locator('th', { hasText: 'LbrRate' }) })
           .first();
         const cell = (n) =>
           // sales/page.tsx data-grid-column (SaleItemsGrid SALE_GRID_COLUMN), as td:nth-child was before U209.
@@ -3152,6 +3154,7 @@ export const salesOrder = {
           const response = await save(page);
           assert.equal(response.status(), 201, await response.text());
           assert.equal(response.request().postDataJSON().linkedOldPurchase.gold.lines.length, 1);
+          await answerOldPurchasePrint(page);
           const vchNo = String((await response.json()).vchNo).padStart(5, '0');
           const [h] = await ctx.rows(
             `SELECT "OLD_GL_AMT"::float amt,"OLD_GL"::float wt,"ADV_AMT"::float adv FROM "SL_ORD_DATA"

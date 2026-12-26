@@ -892,6 +892,12 @@ export default function SalesOrderPage() {
       const notice = selected ? null : renumberNotice(voucherLookup, savedNo, 'changed');
       if (notice) window.alert(notice);
       if (pictureError) window.alert(pictureError);
+      // The linked purchases' numbers come with the order; each new or changed one asks for its print.
+      if (linkedBody)
+        await linkedRef.current.saved(
+          await get<any>(`/sales-orders/${savedNo}?${scopeQuery}`).catch(() => ({})),
+          true,
+        );
       if (scopeRef.current !== scopeQuery) return;
       if (fromReport.current) return router.back();
       resetForm();

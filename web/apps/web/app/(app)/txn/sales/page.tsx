@@ -39,6 +39,7 @@ import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { RateTicker } from '../../../../components/RateTicker';
 import { VoucherChrome } from '../../../../components/VoucherChrome';
 import { VoucherList, type VoucherIdentity } from '../../../../components/VoucherList';
+import { VoucherDayTime } from '../../../../components/VoucherDayTime';
 import { useVoucherNumberKeys } from '../../../../components/VoucherNumberKeys';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { companyFlag, useCompanySettings, companySetting } from '../../../../lib/companySettings';
@@ -59,7 +60,7 @@ import {
   saleShownLineFields,
   saleTagOpensRow,
 } from '../../../../lib/saleLiteMrp';
-import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
+import { isMissingVoucher, useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import {
   derivedNetWt,
   SALE_GRID_BASE_COLUMNS,
@@ -591,11 +592,7 @@ export default function SalesEntryPage() {
     setCrDays('');
     setEmpCode(defaultEmpCode);
     setDiscountPct('');
-    setTcsCode('');
-    setTdsCode('');
-    setTdsPct('');
-    setCardAc('');
-    setBankAc('');
+    [setTcsCode, setTdsCode, setTdsPct, setCardAc, setBankAc].forEach((set) => set(''));
     setChequeNo('');
     setBankName('');
     setCardCommissionAmount('');
@@ -604,11 +601,7 @@ export default function SalesEntryPage() {
     setSchemeAc('');
     setSchemeAmount('');
     setPointValue('');
-    setAddress1('');
-    setAddress2('');
-    setAddress3('');
-    setCity('');
-    setMobile('');
+    [setAddress1, setAddress2, setAddress3, setCity, setMobile].forEach((set) => set(''));
     apr.reset();
     setDescription('');
     setOrnamentIssued(true);
@@ -629,7 +622,10 @@ export default function SalesEntryPage() {
     if (!vchNo || !book) return;
     setVoucherLookup(vchNo);
     fromReport.current = true;
-    void openSale({ coBook: book, coYear, lcCode: q.get('lcCode') || lcCode, vchNo });
+    // The bill, then the cursor in the date (TR_SALE.cs:13829-13836, :14679).
+    void openSale({ coBook: book, coYear, lcCode: q.get('lcCode') || lcCode, vchNo }).then(
+      (ok) => ok && numberKeys.dateRef.current?.focus(),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -645,6 +641,7 @@ export default function SalesEntryPage() {
    */
   async function openSale(
     identity: Pick<VoucherIdentity, 'coBook' | 'coYear' | 'lcCode' | 'vchNo'>,
+    typed = false,
   ): Promise<boolean> {
     const vchNo = identity.vchNo.trim();
     if (!vchNo || !identity.coBook) return false;
@@ -722,6 +719,12 @@ export default function SalesEntryPage() {
       setLines(loadedLines.length ? loadedLines : [newLine()]);
       return true;
     } catch (e) {
+      // SAL-406, TR_SALE.cs:14681-14684: Enter on an unused number is a new bill, without a message.
+      if (typed && isMissingVoucher(e)) {
+        if (loadedVchNo) newSale();
+        else next.reset(nextNo);
+        return true;
+      }
       setErr(e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed');
       return false;
     } finally {
@@ -739,7 +742,9 @@ export default function SalesEntryPage() {
     book: coBook,
     value: voucherLookup,
     open: (vchNo) =>
-      isNextNumber(vchNo) ? Promise.resolve(true) : openSale({ coBook, coYear, lcCode, vchNo }),
+      isNextNumber(vchNo)
+        ? Promise.resolve(true)
+        : openSale({ coBook, coYear, lcCode, vchNo }, true),
     fresh: newSale,
   });
 
@@ -944,7 +949,7 @@ export default function SalesEntryPage() {
       };
       const saved = await orderAdvance.saveSale<Saved>(loadedVchNo, loadedVersion, body);
       if (!saved) return; // No: nothing saved, back at the order amount
-      linked.saved(saved, !!linkedBody);
+      await linked.saved(saved, !!linkedBody);
       // B122, TR_SALE.cs:16263-16264: after the save CLEAR_DATA, then BtnPrint_Click. The form starts the next bill
       // (Voucher No shows the next number) and the saved bill's print shows in the page.
       newSale();
@@ -998,8 +1003,12 @@ export default function SalesEntryPage() {
           date={vchDate}
           onDateChange={setVchDate}
           dateInputRef={numberKeys.dateRef}
-          showTime
-          storedTime={vchTime}
+          dayTime={
+            <VoucherDayTime
+              key={`${next.cleared}:${result?.vchNo}`}
+              {...{ date: vchDate, savedTime: vchTime, voucher: loadedVchNo, testId: 'sales' }}
+            />
+          }
           // SAL-411: BtnFirst and BtnLast beside the number (TR_SALE.cs:16937-16994).
           onPrev={() => numberKeys.run('previous')}
           onNext={() => numberKeys.run('next')}
@@ -1068,6 +1077,7 @@ export default function SalesEntryPage() {
               <PartyPicker
                 // B142: TR_SALE's own party help (PanNo, no loans-and-advances group outside Standard).
                 searchPath={SALE_PARTY_PATH}
+                newAccountGroup="20" // TR_SALE.cs:17508-17512
                 value={acCode}
                 onChange={setAcCode}
                 resolveTypedCode
@@ -1090,9 +1100,7 @@ export default function SalesEntryPage() {
                             ?.focus(),
                     );
                   setAcName(String(r.name || ''));
-                  setAddress1(String(r.AC_ADD1 ?? ''));
-                  setAddress2(String(r.AC_ADD2 ?? ''));
-                  setAddress3(String(r.AC_ADD3 ?? ''));
+                  // City and mobile only: the bill's address lines are the operator's (TR_SALE.cs:17553-17556).
                   setCity(String(r.AC_CITY ?? ''));
                   setMobile(String(r.AC_MOBILE ?? ''));
                   // The party's own type decides the split (TR_SALE.cs:17546-17551, :15109-15122), as on the server.
@@ -1311,6 +1319,7 @@ export default function SalesEntryPage() {
               onLbrPctBlur={(l) => void warnMinLabour(l)}
               netWeightLocked={netWeightLocked}
               hidden={rowWalk.hidden}
+              captions={rowWalk.captions}
               companyLabourType={companyLabourType}
               extendedHeader={<ExtendedHeaderCells full={fullGrid} fields={extendedLineFields} />}
               extendedBody={(l, i) => (
@@ -1322,6 +1331,7 @@ export default function SalesEntryPage() {
                   baseColumns={baseItemColumns}
                   setValue={(row, key, value) => setLine(row, key, value)}
                   cellProps={gridCell}
+                  hints={{ fineWt: calc(l).fine ? calc(l).fine.toFixed(3) : '' }}
                 />
               )}
               columnCount={extendedGridColumnCount(

@@ -9,6 +9,7 @@ import { salesScreen as S } from './salesInvoice.mjs';
 import { DAY as TAG_DAY, seedApprovalTag } from './approvalHelpers.mjs';
 import { mustSet } from './settingsEffects.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { blankGstTypeCase, cancelNumberCase } from './returnFormProofs.mjs';
 import { salesReturnFormCases } from './salesReturnForm.mjs';
 
 /**
@@ -310,6 +311,7 @@ export const salesReturn = {
     'web/apps/web/lib/salesReturnCalculation.ts',
     'web/apps/api/src/modules/sales/saleReturnPrint.ts',
     'web/apps/web/test/features/modules/salesReturn.mjs',
+    'web/apps/web/test/features/modules/returnFormProofs.mjs',
     'web/apps/web/test/features/faults.mjs',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
   ],
@@ -320,6 +322,14 @@ export const salesReturn = {
     RETURN_AMOUNTS: 'whole-rupee half-even regardless of TOT_AMT_ROF',
   },
   cases: [
+    cancelNumberCase(C, {
+      ...{ source: 'TR_SALE_RTN.cs:15115-15123, :9980-9991', open: openReturn, label: 'Vch No' },
+      ...{ table: 'SL_DATA', book: BOOK },
+    }),
+    blankGstTypeCase(C, {
+      ...{ source: 'TR_SALE_RTN.cs:15589', create: createReturn, reopen: openSaved },
+      ...{ table: 'SL_DATA', book: BOOK },
+    }),
     C(
       'b38.next-voucher-number',
       'T01',

@@ -168,9 +168,9 @@ export function SaleItemRowExtras<L extends RowLine>({
             focusSaleGridCell(at, SALE_GRID_COLUMN.netWt) ||
             focusSaleGridCell(at, SALE_GRID_COLUMN.rate)
           }
-          // TR_SALE.cs:16227-16233: Esc shows the item row's next cell after Gross.
+          // TR_SALE.cs:16227-16233: Esc shows the item row's next cell after Gross, LsWt.
           onEscape={() =>
-            focusSaleGridCell(at, SALE_GRID_COLUMN.netWt) ||
+            focusSaleGridCell(at, SALE_GRID_COLUMN.lessWt) ||
             focusSaleGridCell(at, SALE_GRID_COLUMN.rate)
           }
         />

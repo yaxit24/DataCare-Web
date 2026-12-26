@@ -34,6 +34,23 @@ export async function readSalesHiddenColumnsTx(
   return hiddenColumnSet(rows.map((row) => String(row.name ?? '')));
 }
 
+/** SAL-022: the names the company gave the Sales grid's columns, by their desktop caption (TR_SALE.cs:8963-8979). */
+export async function readSalesColumnCaptionsTx(
+  tx: any,
+  tenantId: string,
+  coCode: string,
+): Promise<Record<string, string>> {
+  const rows: Array<{ name: string; caption: string }> = await tx.$queryRawUnsafe(
+    `SELECT upper(btrim("COL_NAME")) AS name, btrim("COL_NEW_NAME") AS caption FROM "COL_MAST"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND upper(btrim("BOOK_NAME"))=$3
+        AND btrim(coalesce("COL_NEW_NAME",''))<>''`,
+    tenantId,
+    coCode,
+    SALES_COLUMN_BOOK,
+  );
+  return Object.fromEntries(rows.map((row) => [row.name, row.caption]));
+}
+
 const num = (v: unknown): number => (v == null ? 0 : Number(v) || 0);
 
 /**

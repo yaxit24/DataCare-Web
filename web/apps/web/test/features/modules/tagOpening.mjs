@@ -2,6 +2,7 @@ import { tagOpeningC5Cases } from './tagScreensC5.mjs';
 import { nextTagNumber } from '../tagNumbers.mjs';
 import assert from 'node:assert/strict';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { cancelNumberCase } from './returnFormProofs.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { changedTables, rollbackMatrix, tenantFingerprint, withWriteFault } from '../faults.mjs';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -278,6 +279,7 @@ export const tagOpening = {
     'web/apps/web/app/(app)/txn/tag-opening/page.tsx',
     'web/apps/api/src/modules/stock/stockVoucherLifecycle.ts',
     'web/apps/web/test/features/modules/tagOpening.mjs',
+    'web/apps/web/test/features/modules/returnFormProofs.mjs',
     'web/apps/web/test/features/modules/tagOpeningWpM2.mjs',
     'web/apps/web/test/features/modules/tagOpeningWpM2g.mjs',
     'web/apps/web/test/features/modules/tagOpeningDesktop.mjs',
@@ -294,6 +296,10 @@ export const tagOpening = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; no setting is changed' },
   cases: [
+    cancelNumberCase(C, {
+      ...{ source: 'TR_TAG_OPBL.cs:11374-11394, :10167-10177', open: openScreen },
+      ...{ table: 'BAR_DATA', book: OPEN_BOOK },
+    }),
     blankEnterHelpCase(C, {
       source: 'TR_TAG_OPBL.cs:12437, :12375',
       boxes: [

@@ -14,8 +14,11 @@
  * wants the value left alone says so with `data-keep-caret` (the help dialog's search box: a web adaptation, see
  * HelpDialog.tsx).
  *
+ * A grid cell is the exception to the mouse: the first click on it opens its editor with the text selected (MSG_ClickEvent's
+ * SelectAll, TR_SALE.cs:9118-9141, and the same in every desktop grid); a click inside the open cell sets the caret.
+ *
  * Nothing is selected when:
- * - the box is the one the mouse was pressed on: the click's own caret stands;
+ * - the box is the one the mouse was pressed on, outside a grid: the click's own caret stands;
  * - the window has just got the focus back (Alt+Tab, another tab): the operator returns to the text they were typing;
  * - the control is not a single line of text (a check box, a date, a select, a text area), or takes no typing.
  *
@@ -34,6 +37,9 @@ export interface SelectableBox {
   disabled?: boolean;
   hasAttribute?: (name: string) => boolean;
   select?: () => void;
+  closest?: (selector: string) => unknown;
+  selectionStart?: number | null;
+  selectionEnd?: number | null;
 }
 
 /** Whether the control takes its whole value selected when it gets the focus. */
@@ -57,10 +63,13 @@ export function installSelectOnFocus(
 ): () => void {
   /** What the mouse is pressed on, until the task that handles the press ends (the focus comes within it). */
   let pressedOn: unknown = null;
+  /** The grid cell the press put the cursor in, until its click. */
+  let opened: SelectableBox | null = null;
   /** The window has just got the focus back: its focused box gets a focus event of its own. */
   let returning = false;
 
   const onPress = (event: { target?: unknown }) => {
+    opened = null;
     pressedOn = event.target ?? null;
     later(() => {
       pressedOn = null;
@@ -74,16 +83,25 @@ export function installSelectOnFocus(
   };
   const onFocusIn = (event: { target?: unknown }) => {
     const box = event.target as SelectableBox | null | undefined;
-    if (returning || !box || box === pressedOn || !selectsOnFocus(box)) return;
-    box.select?.();
+    if (returning || !box || !selectsOnFocus(box)) return;
+    if (box !== pressedOn) box.select?.();
+    else if (box.closest?.('td')) opened = box;
+  };
+  const onClick = (event: { target?: unknown }) => {
+    const box = opened;
+    opened = null;
+    // Text dragged over with the mouse stays as the operator marked it.
+    if (box && box === event.target && box.selectionStart === box.selectionEnd) box.select?.();
   };
 
   doc.addEventListener('pointerdown', onPress, true);
   doc.addEventListener('focusin', onFocusIn);
+  doc.addEventListener('click', onClick);
   win.addEventListener('focus', onWindowFocus);
   return () => {
     doc.removeEventListener('pointerdown', onPress, true);
     doc.removeEventListener('focusin', onFocusIn);
+    doc.removeEventListener('click', onClick);
     win.removeEventListener('focus', onWindowFocus);
   };
 }

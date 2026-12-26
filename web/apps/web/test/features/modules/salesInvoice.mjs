@@ -34,6 +34,7 @@ import { salesInvoiceFx4Cases } from './salesInvoiceFx4.mjs';
 import { salesInvoiceFx12Cases } from './salesInvoiceFx12.mjs';
 import { salesInvoiceC8Cases } from './salesInvoiceC8.mjs';
 import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
+import { salesProofCases } from './salesProofs.mjs';
 import { salesInvoiceFx14Cases } from './salesInvoiceFx14.mjs';
 
 /**
@@ -153,6 +154,11 @@ async function fillLine(page, row, line) {
 }
 
 /** The Totals panel values as numbers, keyed by their caption. */
+async function valueIs(box, want) {
+  for (let i = 0; i < 80 && (await box.inputValue()) !== want; i++)
+    await box.page().waitForTimeout(100);
+  assert.equal(await box.inputValue(), want);
+}
 async function screenTotals(page) {
   const panel = page.locator('.panel', {
     has: page.getByRole('heading', { name: 'Totals', exact: true }),
@@ -307,12 +313,15 @@ export const salesInvoice = {
     'web/apps/web/test/features/modules/salesInvoice.mjs',
     'web/apps/web/test/features/modules/salesInvoiceResiduals.mjs',
     'web/apps/web/test/features/modules/salesInvoiceFx14.mjs',
+    'web/apps/web/test/features/modules/salesProofs.mjs',
     'web/apps/web/app/(app)/txn/sales/SaleSettlementPanel.tsx',
     'web/apps/web/app/(app)/txn/sales/SaleVoucherNo.tsx',
     'web/apps/web/app/(app)/txn/sales/useSaleRowHelps.tsx',
     'web/apps/api/src/modules/sales/saleHelps.ts',
     'web/apps/web/test/features/modules/voucherShell.mjs',
     'web/apps/web/test/features/modules/salesInvoiceLinkedOld.mjs',
+    'web/apps/web/test/features/modules/oldPurchasePrint.mjs',
+    'web/apps/web/components/OldPurchasePrintQuestion.tsx',
     'web/apps/web/test/features/modules/salesInvoicePrint.mjs',
     'web/apps/api/src/modules/sales/invoice.ts',
     'web/apps/api/src/modules/documents/docChrome.ts',
@@ -872,9 +881,12 @@ export const salesInvoice = {
         await openSales(page);
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_A);
-        const row = page.locator('tr').filter({ has: page.locator('[data-grid-row="0"]') });
-        await row.filter({ hasText: '63,609' }).waitFor();
-        await row.filter({ hasText: '9.16' }).waitFor();
+        // SAL-023: the row ends at NetAmt as on the desktop; its fine stands under All columns.
+        await valueIs(page.getByLabel('Net Amt line 1', { exact: true }), '63609');
+        await page.getByTestId('sales-grid-mode').click();
+        const fine = page.getByLabel('Fine Wt (override) row 1', { exact: true });
+        assert.equal(await fine.getAttribute('placeholder'), '9.160');
+        await page.getByTestId('sales-grid-mode').click();
         const totals = await screenTotals(page);
         await ctx.shot(page, 'single-line-preview');
         assert.equal(totals.net, ONE_LINE.net);
@@ -1057,8 +1069,7 @@ export const salesInvoice = {
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, { ...LINE_B, gross: '1000.4', net: '1000', rate: '85.55' });
         await cell(page, 0, 11).fill('12.5');
-        const row = page.locator('tr').filter({ has: page.locator('[data-grid-row="0"]') });
-        await row.filter({ hasText: '96,240' }).waitFor();
+        await valueIs(page.getByLabel('Net Amt line 1', { exact: true }), '96240');
         const preview = await screenTotals(page);
         assert.equal(preview.net, 96240);
         const response = await save(page);
@@ -2296,6 +2307,10 @@ export const salesInvoice = {
     ...salesInvoiceFx14Cases({
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher },
+    }),
+    ...salesProofCases({
+      ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
+      ...{ save, field, cell, loadVoucher, counts },
     }),
   ],
 };

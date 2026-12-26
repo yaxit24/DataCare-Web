@@ -79,8 +79,11 @@ export function SaleStoneGrid({
   const cells = saleStoneCells(hidden);
   const rows: SaleStone[] = [...stones, {}];
   const entered = useRef<SaleStone>({});
+  // The rows as they stand when an item looked up over the network answers: figures typed meanwhile stay.
+  const latest = useRef(stones);
+  latest.current = stones;
   const edit = (i: number, next: SaleStone) => {
-    const list = [...stones];
+    const list = [...latest.current];
     list[i] = recalc(next, entered.current);
     onChange(list);
   };
@@ -199,8 +202,15 @@ export function SaleStoneGrid({
                       onPick={(r: LookupRow) => {
                         // The desktop's current row is its grid's last (MSG_IDTL.Rows - 1, :8270); here the row being typed is the last
                         // stone row or the blank one under it.
-                        edit(i, saleStoneItem(s, r, i >= stones.length - 1));
+                        edit(
+                          i,
+                          saleStoneItem(latest.current[i] ?? s, r, i >= latest.current.length - 1),
+                        );
                         window.requestAnimationFrame(() => {
+                          // An answer after the cursor went to another figure leaves it there.
+                          const at =
+                            document.activeElement?.closest<HTMLElement>('[data-stone-cell]');
+                          if (at && at.dataset.stoneCell !== 'IT_CODE') return;
                           const root = document.querySelector<HTMLElement>(
                             `[data-testid="${testId}"]`,
                           );

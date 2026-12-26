@@ -1,3 +1,4 @@
+import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 
@@ -209,7 +210,7 @@ export function salesInvoiceLinkedOldCases(h) {
       'linked-old.gold-create-reopen-edit-remove',
       'T06',
       'mutation',
-      'Owner 2B: T book Old Gold row opens the URD purchase (043, party = sale party, date = sale date, sale bill read-only); Done brings back amount and net weight (TR_PURC.cs:13283-13312); the sale save writes both; reopen shows it, edit changes it, removal deletes it',
+      'Owner 2B: T book Old Gold row opens the URD purchase (043, party = sale party, date = sale date, sale bill read-only); Done brings back amount and net weight (TR_PURC.cs:13283-13312); the sale save writes both; reopen shows it, edit changes it, removal deletes it; PUR-288, TR_PURC.cs:13283-13318: a written purchase asks for its print, No first, Yes opens it',
       async (ctx) => {
         return withUrdBook(ctx, async () => {
           const browserDialogs = [];
@@ -269,6 +270,7 @@ export function salesInvoiceLinkedOldCases(h) {
 
           const created = await h.save(page);
           assert.equal(created.status(), 201, await created.text());
+          await answerOldPurchasePrint(page);
           const sent = created.request().postDataJSON();
           assert.equal(sent.linkedOldPurchase.gold.lines.length, 1);
           assert.equal(sent.oldGold, undefined, 'no in-bill rows beside the linked purchase');
@@ -339,6 +341,13 @@ export function salesInvoiceLinkedOldCases(h) {
           assert.equal(await rowAmount(page), 9900);
           const edited = await h.save(page, 'Save');
           assert.equal(edited.status(), 200, await edited.text());
+          const printed = await answerOldPurchasePrint(page, { yes: true });
+          assert.equal(printed.key, `(${URD}/${purchaseNo})`);
+          assert.match(
+            printed.text,
+            new RegExp(`${purchaseNo}[^]*9,?900`),
+            'the purchase is printed',
+          );
           const afterEdit = {
             sale: await sale(ctx, vchNo),
             purchases: await linkedPurchases(ctx, vchNo),
@@ -446,6 +455,7 @@ export function salesInvoiceLinkedOldCases(h) {
           await cashValue('15720');
           const created = await h.save(page);
           assert.equal(created.status(), 201, await created.text());
+          await answerOldPurchasePrint(page);
           const vchNo = String((await created.json()).vchNo).padStart(5, '0');
           const head = await sale(ctx, vchNo);
           const purchases = await linkedPurchases(ctx, vchNo);
@@ -566,6 +576,7 @@ export function salesInvoiceLinkedOldCases(h) {
           await dialog(page).waitFor({ state: 'detached' });
           const created = await h.save(page);
           assert.equal(created.status(), 201, await created.text());
+          await answerOldPurchasePrint(page);
           assert.equal(created.request().postDataJSON().linkedOldPurchase.gold.interState, true);
           assert.equal(created.request().postDataJSON().linkedOldPurchase.gold.taxCode, '10');
           const vchNo = String((await created.json()).vchNo).padStart(5, '0');
@@ -613,6 +624,7 @@ export function salesInvoiceLinkedOldCases(h) {
           assert.equal(shown, 7200, 'the row holds the last purchase');
           const created = await h.save(page);
           assert.equal(created.status(), 201, await created.text());
+          await answerOldPurchasePrint(page, { times: 2 });
           const sent = created.request().postDataJSON().linkedOldPurchase.gold;
           assert.equal(Array.isArray(sent) && sent.length, 2);
           const vchNo = String((await created.json()).vchNo).padStart(5, '0');

@@ -136,11 +136,11 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Product](product.md) | 13 | 1 | 0 | 0 | 0 | 0 | 14 |
 | [Purchase Rtn](purchase-return.md) | 216 | 15 | 0 | 0 | 0 | 28 | 259 |
 | [Purchase Rpt](purchase-rpt.md) | 26 | 2 | 2 | 0 | 0 | 0 | 30 |
-| [Purchase](purchase.md) | 262 | 27 | 2 | 0 | 0 | 2 | 293 |
+| [Purchase](purchase.md) | 262 | 28 | 1 | 0 | 0 | 2 | 293 |
 | [Sales Order](sales-order.md) | 238 | 7 | 1 | 1 | 0 | 27 | 274 |
 | [Sales Report](sales-report.md) | 50 | 6 | 2 | 0 | 0 | 0 | 58 |
 | [Sales Return](sales-return.md) | 234 | 25 | 1 | 0 | 1 | 20 | 281 |
-| [Sales](sales.md) | 422 | 35 | 3 | 4 | 1 | 37 | 502 |
+| [Sales](sales.md) | 456 | 37 | 3 | 4 | 1 | 1 | 502 |
 | [Stock Adjust](stock-adjust.md) | 42 | 4 | 0 | 0 | 0 | 0 | 46 |
 | [Stock Report](stock-report.md) | 78 | 3 | 2 | 0 | 0 | 1 | 84 |
 | [Tag Cancel](tag-cancel.md) | 70 | 5 | 0 | 0 | 0 | 4 | 79 |
@@ -149,8 +149,8 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Tag Stock](tag-stock.md) | 42 | 3 | 3 | 0 | 0 | 1 | 49 |
 | [Tax](tax.md) | 20 | 2 | 0 | 0 | 1 | 0 | 23 |
 | [User Create](user-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
-| [Wh Sales](wh-sales.md) | 352 | 25 | 4 | 0 | 0 | 36 | 417 |
+| [Wh Sales](wh-sales.md) | 388 | 25 | 4 | 0 | 0 | 0 | 417 |
 | [Year Create](year-create.md) | 15 | 9 | 0 | 0 | 0 | 3 | 27 |
-| **Total** | 3687 | 410 | 36 | 6 | 8 | 177 | 4324 |
+| **Total** | 3757 | 413 | 35 | 6 | 8 | 105 | 4324 |
 
 <!-- totals:end -->

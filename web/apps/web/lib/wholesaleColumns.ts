@@ -166,6 +166,24 @@ export const RECEIVE_EXTENDED: Column[] = [
   num('issueSrno', 'IsuSr', 56),
 ];
 
+/** The lengths of the typed cells (MSG_EnterCell, TR_WH_SALE.cs:8455-8608; receive, :6698-6745); a number takes 10. */
+const CELL_LENGTH: Partial<Record<LineField, number>> = {
+  itemName: 150,
+  itemLot: 10,
+  designNo: 20,
+  itemSize: 20,
+  itemStyle: 50,
+  itemColor: 15,
+  hallmarkId: 10,
+  issueNo: 10,
+  pcs: 8,
+};
+const RECEIVE_LENGTH: Partial<Record<LineField, number>> = { itemName: 50, designNo: 15 };
+export const cellLength = (side: Side, field: LineField, text: boolean) =>
+  (side === 'receive' ? RECEIVE_LENGTH[field] : undefined) ??
+  CELL_LENGTH[field] ??
+  (text ? undefined : 10);
+
 export const LABOUR_OPTIONS: Array<[string, string]> = [
   ['', '—'],
   ['G', 'Gross'],
@@ -233,12 +251,34 @@ export const TOUR_SALE_ONLY = new Set([
 ]);
 const LOT_CELL = txt('itemLot', 'ItmLot');
 /**
+ * The columns TR_WH_SALE shows are on the grid at once: ItName and HuId have a width and the installer's COL_MAST does not
+ * hide them (:8000-8002, :8025-8027; receive ItName, :6133-6160). The item's rate unit has no column there (:11099), so
+ * it stands with the hidden ones.
+ */
+function asOnTheForm(base: Column[], extended: Column[]): [Column[], Column[]] {
+  const early = extended.filter((column) => ['ItName', 'HuId'].includes(columnName(column)));
+  const unit: Column[] = base.filter((column) => column.kind === 'rateType');
+  const at = base.findIndex((column) => column.kind === 'item') + 1;
+  return [
+    base.toSpliced(at, 0, ...early).filter((column) => !unit.includes(column)),
+    [...extended.filter((column) => !early.includes(column)), ...unit],
+  ];
+}
+/**
  * The issue columns of a TR_WH_SALE form: ItmLot stands beside TagNo on a company with ITM_WITH_LOT_STK = Y and has no
  * width on any other (:7988-7998; WHS-074).
  */
 export function issueColumnSet(lotStock: boolean): [Column[], Column[]] {
-  const base = lotStock ? ISSUE_BASE.toSpliced(2, 0, LOT_CELL) : ISSUE_BASE;
-  return [base, ISSUE_EXTENDED.filter((column) => columnName(column) !== 'ItmLot')];
+  const [base, extended] = asOnTheForm(ISSUE_BASE, ISSUE_EXTENDED);
+  return [
+    lotStock ? base.toSpliced(2, 0, LOT_CELL) : base,
+    extended.filter((column) => columnName(column) !== 'ItmLot'),
+  ];
+}
+/** The columns a grid shows and those behind "more columns"; Tour Sales (TR_TOUR_SALE) has its own order. */
+export function columnSet(side: Side, whForm: boolean, lotStock: boolean): [Column[], Column[]] {
+  if (side === 'issue') return whForm ? issueColumnSet(lotStock) : [ISSUE_BASE, ISSUE_EXTENDED];
+  return whForm ? asOnTheForm(RECEIVE_BASE, RECEIVE_EXTENDED) : [RECEIVE_BASE, RECEIVE_EXTENDED];
 }
 /** Tour Sales is its own form without these two (TR_TOUR_SALE). */
 export const WH_SALE_ONLY = new Set([
