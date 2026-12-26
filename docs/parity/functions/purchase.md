@@ -148,7 +148,7 @@ Desktop form `TR_PURC` opened with a book whose `MAIN_BOOK` is `PURCHASE` (insta
 | PUR-130 | Labour amount by L Type G, N, K, P | `TR_PURC.cs:7220-7238` | `packages/core/src/purchaseAmount.ts:112-153` | SAME | `packages/core/test/purchaseAmount.test.ts:87-160` | - |
 | PUR-131 | Labour amount when only the weight changes later | `TR_PURC.cs:7220-7238` | `packages/core/src/purchaseGrid.ts:288` | SAME | `packages/core/test/purchaseGrid.test.ts:109` | - |
 | PUR-132 | Typed labour amount after a later L Rate change | `TR_PURC.cs:7220-7238` | `apps/web/components/PurchaseEntryForm.tsx:272-275` | NOT-PROVEN | - | Both work it out again; no case types an amount first. |
-| PUR-133 | Labour rate worked back from the amount (LBR_RATE_GEN Y) | `TR_PURC.cs:7239-7257` | `apps/api/src/modules/purchase/purchase.ts:590-603` | NOT-PROVEN | - | The web does it at save only. No Purchase case turns the setting on. |
+| PUR-133 | Labour rate worked back from the amount (LBR_RATE_GEN Y) | `TR_PURC.cs:7239-7257` | `apps/api/src/modules/purchase/purchase.ts:590-603` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | Worked out at save; P, N, K and G. |
 | PUR-134 | Old purchase touch worked back (OLD_PURC_TOUCH Y) | `TR_PURC.cs:7212-7219` | `packages/core/src/purchaseGrid.ts:273` | SAME | `packages/core/test/purchaseGrid.test.ts:171` | - |
 | PUR-135 | Typed line total works the rate back | `TR_PURC.cs:7258-7316` | `packages/core/src/purchaseGrid.ts:313` | SAME | `packages/core/test/purchaseGrid.test.ts:151` | - |
 | PUR-136 | Commission % gives a commission amount | `TR_PURC.cs:7318-7321` | `packages/core/src/purchaseGrid.ts:340` | SAME | `packages/core/test/purchaseGrid.test.ts:160` | - |
@@ -200,17 +200,17 @@ Desktop form `TR_PURC` opened with a book whose `MAIN_BOOK` is `PURCHASE` (insta
 
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
-| PUR-175 | Employee is compulsory when EMP_CODE_MANDATORY is on | `TR_PURC.cs:12402-12407` | `apps/api/src/modules/shared/saveGuards.ts:44-47` | NOT-PROVEN | `apps/api/test/purchaseWpT1.routes.db.test.ts:424` | Same message in the shared guard; the opened case is for Purchase Rtn. |
-| PUR-176 | Cheque amount without a bank account | `TR_PURC.cs:12408-12413` | `apps/api/src/modules/shared/saveGuards.ts:51-65` | NOT-PROVEN | - | Same message; no Purchase case opened. |
+| PUR-175 | Employee is compulsory when EMP_CODE_MANDATORY is on | `TR_PURC.cs:12402-12407` | `apps/api/src/modules/shared/saveGuards.ts:44-47` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | - |
+| PUR-176 | Cheque amount without a bank account | `TR_PURC.cs:12408-12413` | `apps/api/src/modules/shared/saveGuards.ts:51-65` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | The card bank too (:12414-12419). |
 | PUR-177 | Card amount without a card account | `TR_PURC.cs:12414-12419` | `apps/api/src/modules/shared/saveGuards.ts:51-65` | SAME | `apps/api/test/saveGuards.routes.db.test.ts` `Purchase (G02)` | The desktop's refusal and text; the bank account no longer stands in. |
-| PUR-178 | Company type B refuses a new bill | `TR_PURC.cs:12420-12425` | `apps/api/src/modules/shared/saveGuards.ts:67-74` | NOT-PROVEN | - | Same message; no Purchase case opened. |
-| PUR-179 | Date outside the year | `TR_PURC.cs:12427-12432` | `apps/api/src/modules/shared/saveGuards.ts:76-90` | NOT-PROVEN | - | Same message; no Purchase case opened. |
+| PUR-178 | Company type B refuses a new bill | `TR_PURC.cs:12420-12425` | `apps/api/src/modules/shared/saveGuards.ts:67-74` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | An old bill can still be changed. |
+| PUR-179 | Date outside the year | `TR_PURC.cs:12427-12432` | `apps/api/src/modules/shared/saveGuards.ts:76-90` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | The first and the last day of the year are taken. |
 | PUR-180 | Lock date refuses saving | `TR_PURC.cs:12433-12438` | `apps/api/src/modules/purchase/purchase.ts:2263-2271` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:992-1053` | - |
-| PUR-181 | Edit right missing | `TR_PURC.cs:12439-12444` | `apps/api/src/modules/shared/saveGuards.ts:97-105` | NOT-PROVEN | - | Same message in the shared guard; no Purchase case opened. |
-| PUR-182 | Party missing | `TR_PURC.cs:12445-12451` | `apps/api/src/modules/purchase/purchase.ts:482` | NOT-PROVEN | - | "Please Insert Party and try" on both, with one capital letter different. |
+| PUR-181 | Edit right missing | `TR_PURC.cs:12439-12444` | `apps/api/src/modules/shared/saveGuards.ts:97-105` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | The bill's own USER_UPDATE Y lets it through, as on the desktop. The refusal reads as the desktop's since 26 Dec (it read "forbidden"). |
+| PUR-182 | Party missing | `TR_PURC.cs:12445-12451` | `apps/api/src/modules/purchase/purchase.ts:482` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | "Please Insert Party and try" on both, with one capital letter different. |
 | PUR-183 | Voucher number missing | `TR_PURC.cs:12452-12457` | `apps/api/src/modules/purchase/purchase.ts:1451-1493` | WEB-CHANGE | - | The web numbers a new bill itself at save, so the box may be empty (B122, #515). |
-| PUR-184 | Counter compulsory on tag rows (COUNTER_STK Y) | `TR_PURC.cs:12460-12478` | `apps/api/src/modules/purchase/purchase.ts:487` | NOT-PROVEN | - | Only with COUNTER_STK Y; no Purchase case sets it. |
-| PUR-185 | Counter not needed on item lines (COUNTER_STK Y) | `TR_PURC.cs:12460-12478` | `apps/api/src/modules/purchase/purchase.ts:487` | NOT-PROVEN | - | Only with COUNTER_STK Y; no Purchase case sets it. |
+| PUR-184 | Counter compulsory on tag rows (COUNTER_STK Y) | `TR_PURC.cs:12460-12478` | `apps/api/src/modules/purchase/purchase.ts:487` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | On the tag grid and on a tag typed on the item line; the counter and design reach BAR_DETL. |
+| PUR-185 | Counter not needed on item lines (COUNTER_STK Y) | `TR_PURC.cs:12460-12478` | `apps/api/src/modules/purchase/purchase.ts:487` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | - |
 | PUR-186 | Nothing entered at all | `TR_PURC.cs:12498-12503` | `apps/api/src/modules/purchase/purchase.ts:483-545` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1757-1781` | - |
 | PUR-187 | A line with an amount but no weight and no rate | `TR_PURC.cs:12683` | `apps/web/lib/purchaseGridLine.ts:368` | SAME | `apps/web/test/purchaseGridLine.test.ts:82` | An amount alone is saved. A row with figures and no item is refused with a message. |
 | PUR-188 | Voucher number already used | `TR_PURC.cs:12505-12518` | `apps/api/src/modules/purchase/purchase.ts:1451-1493` | WEB-CHANGE | - | The web gives the number at save, so "Current Voucher No has been changd" is not needed (#515). |
@@ -228,8 +228,8 @@ Desktop form `TR_PURC` opened with a book whose `MAIN_BOOK` is `PURCHASE` (insta
 | PUR-195 | PR_DATA: address, bank, cheque, credit days | `TR_PURC.cs:12613-12646` | `apps/api/src/modules/purchase/purchase.ts:1091-1099` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:1127` | - |
 | PUR-196 | PR_DATA: CGST, SGST, IGST split | `TR_PURC.cs:12622-12642` | `apps/api/src/modules/purchase/purchase.ts:606-615` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1172-1203` | - |
 | PUR-197 | PR_DATA: PARTY_FINE when some lines have no amount | `TR_PURC.cs:12579` | `apps/api/src/modules/purchase/purchaseDesktopRows.ts:43` | SAME | `apps/api/test/purchaseDesktopFigures.db.test.ts:169` | - |
-| PUR-198 | PR_DATA: PARTY_FINE when all lines are unpriced | `TR_PURC.cs:12579` | `apps/api/src/modules/purchase/purchase.ts:1071-1073` | NOT-PROVEN | - | Same rule in code; no opened case reads the header figure. |
-| PUR-199 | PR_DATA: TDS code, % and amount | `TR_PURC.cs:12590-12597` | `apps/api/src/modules/purchase/purchase.ts:1112-1114` | NOT-PROVEN | `apps/api/test/purchase.lifecycle.db.test.ts:1127` | The columns are written; the case does not set PR_TDS_TAX, and the total rule differs (see Totals). |
+| PUR-198 | PR_DATA: PARTY_FINE when all lines are unpriced | `TR_PURC.cs:12579` | `apps/api/src/modules/purchase/purchase.ts:1071-1073` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | - |
+| PUR-199 | PR_DATA: TDS code, % and amount | `TR_PURC.cs:12590-12597` | `apps/api/src/modules/purchase/purchase.ts:1112-1114` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | - |
 | PUR-200 | PR_DATA: item type G or S | `TR_PURC.cs:12572` | `apps/api/src/modules/purchase/purchase.ts:1059` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:1492` | - |
 | PUR-201 | PR_DETL: weights, touch, rate, amounts | `TR_PURC.cs:12678-12745` | `apps/api/src/modules/purchase/purchase.ts:777-847` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
 | PUR-202 | PR_DETL: rate type | `TR_PURC.cs:12742` | `apps/api/src/modules/purchase/purchase.ts:872` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1009-1079` | - |
@@ -255,27 +255,27 @@ Desktop form `TR_PURC` opened with a book whose `MAIN_BOOK` is `PURCHASE` (insta
 | PUR-221 | Stock: only lines with WthStk Y | `Ac_Stock.cs:131` | `apps/api/src/modules/purchase/purchaseBookRules.ts:75-83` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:3082-3123` | - |
 | PUR-222 | Ledger: supplier credit | `Ac_Ledr.cs:377` | `apps/api/src/modules/purchase/purchasePosting.ts:27-164` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
 | PUR-223 | Ledger: purchase account by book | `Ac_Ledr.cs:414` | `apps/api/src/modules/purchase/purchasePosting.ts:482-500` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
-| PUR-224 | Ledger: purchase account per line on Other Purchase | `Ac_Ledr.cs:410` | `apps/api/src/modules/purchase/purchasePosting.ts:490-500` | NOT-PROVEN | `apps/api/test/purchaseTwoGroupLegs.routes.db.test.ts:165` | Only the titles of the two-group cases were read, not their checks. |
-| PUR-225 | Ledger: labour to its own account (PURC_WITH_LBR N) | `Ac_Ledr.cs:419-421` | `apps/api/src/modules/purchase/purchasePosting.ts:486-489` | NOT-PROVEN | - | Code read on both sides; no opened Purchase case sets it to N. |
+| PUR-224 | Ledger: purchase account per line on Other Purchase | `Ac_Ledr.cs:410` | `apps/api/src/modules/purchase/purchasePosting.ts:490-500` | SAME | `apps/api/test/purchaseTwoGroupLegs.routes.db.test.ts:165` | - |
+| PUR-225 | Ledger: labour to its own account (PURC_WITH_LBR N) | `Ac_Ledr.cs:419-421` | `apps/api/src/modules/purchase/purchasePosting.ts:486-489` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | Only on a book whose Item Type is not A, on both. |
 | PUR-226 | Ledger: GST debit | `Ac_Ledr.cs:431` | `apps/api/src/modules/purchase/purchasePosting.ts:284-310` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
-| PUR-227 | Ledger: TCS | `Ac_Ledr.cs:434` | `apps/api/src/modules/purchase/purchase.ts:641-646` | NOT-PROVEN | `apps/api/test/purchase.lifecycle.db.test.ts:287-331` | The amounts are proven, the ledger leg is not. The web refuses a TCS code that has no account. |
+| PUR-227 | Ledger: TCS | `Ac_Ledr.cs:434` | `apps/api/src/modules/purchase/purchase.ts:641-646` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | The web refuses a TCS code that has no account. |
 | PUR-228 | Ledger: TDS off the supplier | `Ac_Ledr.cs:436-438` | `apps/api/src/modules/purchase/purchasePosting.ts:578` | SAME | `apps/api/test/purchaseDesktopFigures.db.test.ts:291` | - |
 | PUR-229 | Ledger: cash and kasar | `Ac_Ledr.cs:452-458` | `apps/api/src/modules/purchase/purchasePosting.ts:320-385` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:778-838` | - |
-| PUR-230 | Ledger: cheque and card | `Ac_Ledr.cs:444-450` | `apps/api/src/modules/purchase/purchasePosting.ts:320-385` | NOT-PROVEN | - | Code read on both sides; no opened case checks these legs for Purchase. |
+| PUR-230 | Ledger: cheque and card | `Ac_Ledr.cs:444-450` | `apps/api/src/modules/purchase/purchasePosting.ts:320-385` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | - |
 | PUR-231 | Ledger: negative kasar or payment | `Ac_Ledr.cs:444-458` | `apps/api/src/modules/purchase/purchasePosting.ts:385` | SAME | `apps/api/test/purchaseDesktopFigures.db.test.ts:309` | - |
 | PUR-232 | Ledger: typed round-off | `Ac_Ledr.cs:460` | `apps/api/src/modules/purchase/purchasePosting.ts:301-304` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:777` | - |
 | PUR-233 | Ledger: bill discount | `Ac_Ledr.cs:462-464` | `apps/api/src/modules/purchase/purchasePosting.ts:466-477` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:612` | - |
-| PUR-234 | Ledger: metal owed, gold and silver | `Ac_Ledr.cs:466-468` | `apps/api/src/modules/purchase/purchasePosting.ts:200-261` | NOT-PROVEN | - | Code read on both sides; no opened ledger case has an unpriced line. |
+| PUR-234 | Ledger: metal owed, gold and silver | `Ac_Ledr.cs:466-468` | `apps/api/src/modules/purchase/purchasePosting.ts:200-261` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | - |
 | PUR-235 | Ledger: bill number on the rows | `Ac_Ledr.cs:377` | `apps/api/src/modules/purchase/purchasePosting.ts:612-618` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:590` | - |
 | PUR-236 | Day book (ROJ_MEL_DATA) rows | `Ac_Rojmel.cs:115-177` | `apps/api/src/modules/shared/purchaseRojmel.ts:84-256` | SAME | `WIN2-WORKFLOW-1` chain 1 | - |
-| PUR-237 | Day book: TDS row | `Ac_Rojmel.cs:140` | `apps/api/src/modules/shared/purchaseRojmel.ts:155` | NOT-PROVEN | - | Written on the web although the ledger has no TDS, so the two books disagree when TDS is used. |
+| PUR-237 | Day book: TDS row | `Ac_Rojmel.cs:140` | `apps/api/src/modules/shared/purchaseRojmel.ts:155` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | The ledger has its own pair (PUR-228). |
 | PUR-238 | GST register: taxed bill on a tax book | `Ac_Tax.cs:122-126` | `apps/api/src/modules/purchase/purchasePosting.ts:620-644` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:210` | - |
 | PUR-239 | GST register: zero-tax bill on a tax book | `Ac_Tax.cs:122-126` | `apps/api/src/modules/purchase/purchasePosting.ts:658` | SAME | `apps/api/test/purchaseDesktopFigures.db.test.ts:197` | The ledger row held only for a code with child rows: code 00 has none, so it writes no rows on either side. |
 | PUR-240 | GST register: bill total on row 1 when there is an other amount | `Ac_Tax.cs:122` | `apps/api/src/modules/purchase/purchasePosting.ts:646` | WEB-CHANGE | `apps/api/test/purchaseDesktopFigures.db.test.ts:197` | B280: both rows hold the bill's total, as the July 2025 build writes and as real data has it. The March 2026 source takes the other amount off row 1 only |
 | PUR-241 | Hidden voucher number (TEMP_BOOK_DATA) | `TR_PURC.cs:11715-11724` | `apps/api/src/modules/purchase/purchase.ts:1273-1279` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:532` | - |
 | PUR-242 | Narration copied to the voucher remarks (REMARK_DATA) | `TR_PURC.cs:13280`, `Ac_Tax.cs:722` | `apps/api/src/modules/shared/voucherRemark.ts:15` | SAME | `apps/api/test/purchaseDesktopFigures.db.test.ts:225` | - |
 | PUR-243 | Change log of edited fields | `TR_PURC.cs:13320-13350` | `apps/api/src/modules/purchase/purchase.ts:1282-1299` | WEB-CHANGE | `apps/api/test/purchase.lifecycle.db.test.ts:1355` | The desktop logs only in Enterprise. The web logs always, for the edit report. |
-| PUR-244 | All tables in one transaction | `TR_PURC.cs:12557-13279` | `apps/api/src/modules/purchase/purchase.ts:1451-1493` | NOT-PROVEN | `apps/api/test/purchase.lifecycle.db.test.ts:1634` | The case proves which tables are written, not that a failed save leaves nothing behind. |
+| PUR-244 | All tables in one transaction | `TR_PURC.cs:12557-13279` | `apps/api/src/modules/purchase/purchase.ts:1451-1493` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | A failure at the commit leaves no row in any table. |
 
 ## Edit and delete
 
@@ -288,8 +288,8 @@ Desktop form `TR_PURC` opened with a book whose `MAIN_BOOK` is `PURCHASE` (insta
 | PUR-249 | Tagged item code locked in edit | `TR_PURC.cs:10181-10191` | `apps/api/src/modules/purchase/purchase.ts:2249-2260` | SAME | `apps/api/test/purchase.lifecycle.db.test.ts:961` | - |
 | PUR-250 | New bill after Cancel or Save starts with an empty footer | `TR_PURC.cs:11511-11727` | `apps/web/app/(app)/txn/purchase/page.tsx:368` | SAME | `apps/web/test/features/modules/purchaseDesktopEntry.mjs:37` | - |
 | PUR-251 | Delete: question and done message | `TR_PURC.cs:13450-13488` | `apps/web/app/(app)/txn/purchase/page.tsx:411-434` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2745-2826` | - |
-| PUR-252 | Delete: lock date | `TR_PURC.cs:13424-13428` | `apps/api/src/modules/purchase/purchase.ts:2370-2372` | NOT-PROVEN | - | Same rule in code; the opened lock cases are for edit. |
-| PUR-253 | Delete: rights | `TR_PURC.cs:13429-13433` | `apps/api/src/modules/shared/saveGuards.ts:266-300` | NOT-PROVEN | - | The voucher flag or the user's Delete right is read; no Purchase case opened. |
+| PUR-252 | Delete: lock date | `TR_PURC.cs:13424-13428` | `apps/api/src/modules/purchase/purchase.ts:2370-2372` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | - |
+| PUR-253 | Delete: rights | `TR_PURC.cs:13429-13433` | `apps/api/src/modules/shared/saveGuards.ts:266-300` | SAME | `apps/api/test/purchaseProofs.routes.db.test.ts` | The bill's own USER_DELETE Y lets it through, as on the desktop. |
 | PUR-254 | Delete: refused when a tag is sold | `TR_PURC.cs:13436-13441` | `apps/api/src/modules/purchase/purchase.ts:1834-1892` | SAME | `apps/api/test/purchaseWpT1.routes.db.test.ts:338` | - |
 | PUR-255 | Delete: refused when linked to a sale | `TR_PURC.cs:13443-13448` | `apps/api/src/modules/purchase/purchase.ts:2373-2375` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:1501-1591` | - |
 | PUR-292 | A purchase with a Purchase Return: delete, or an edit that takes the returned goods off | `TR_PURC.cs:13415-13460` | `apps/api/src/modules/shared/linkedReturns.ts:1-10` | WEB-CHANGE | `apps/api/test/wholeDay2Corrections.routes.db.test.ts` (purchase 1) | desktop-adaptations.md "Linked returns (WP-FX15)". Stock. A returned tag was refused already (PUR-254); the web refuses for loose goods too and names the return. |
