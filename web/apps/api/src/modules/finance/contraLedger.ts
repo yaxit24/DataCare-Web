@@ -8,6 +8,8 @@ export interface ContraLedgerRow {
   DR_AMT: number;
   CR_AMT: number;
   IT_DESC: string | null;
+  /** The row's own user, which Contra_Ledr copies (A.MAIN_USER); without it the voucher's. */
+  MAIN_USER?: string;
 }
 
 /**
@@ -29,6 +31,7 @@ export function contraLedger(
   /** A.HD_VCH_NO and A.MAIN_USER of the voucher (Ac_Ledr.cs:842-844; B293). */
   identity: { hiddenVoucherNo?: string; mainUser?: string } = {},
 ): LedgerLine[] {
+  const user = (row: ContraLedgerRow) => row.MAIN_USER ?? identity.mainUser;
   return rows.map((row) => ({
     ...key,
     VCH_TYPE: vchType,
@@ -41,6 +44,6 @@ export function contraLedger(
     IT_TYPE: 'A',
     IT_DESC: row.IT_DESC ?? '',
     ...(identity.hiddenVoucherNo ? { HD_VCH_NO: identity.hiddenVoucherNo } : {}),
-    ...(identity.mainUser ? { MAIN_USER: identity.mainUser } : {}),
+    ...(user(row) ? { MAIN_USER: user(row) } : {}),
   }));
 }

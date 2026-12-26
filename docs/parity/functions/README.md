@@ -119,7 +119,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Daily Rate](daily-rate.md) | 36 | 2 | 0 | 0 | 0 | 0 | 38 |
 | [Data Backup](data-backup.md) | 8 | 7 | 0 | 0 | 0 | 0 | 15 |
 | [Data Import](data-import.md) | 18 | 9 | 2 | 0 | 0 | 0 | 29 |
-| [Data Refresh](data-refresh.md) | 18 | 27 | 1 | 0 | 0 | 0 | 46 |
+| [Data Refresh](data-refresh.md) | 18 | 28 | 0 | 0 | 0 | 0 | 46 |
 | [Employee](employee.md) | 20 | 3 | 0 | 0 | 1 | 0 | 24 |
 | [Fine Jv Entry](fine-jv-entry.md) | 83 | 9 | 0 | 0 | 0 | 0 | 92 |
 | [Group](group.md) | 25 | 2 | 0 | 0 | 1 | 0 | 28 |
@@ -151,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 391 | 25 | 1 | 0 | 0 | 0 | 417 |
 | [Year Create](year-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
-| **Total** | 3879 | 422 | 9 | 6 | 8 | 0 | 4324 |
+| **Total** | 3879 | 423 | 8 | 6 | 8 | 0 | 4324 |
 
 <!-- totals:end -->

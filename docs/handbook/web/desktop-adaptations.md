@@ -868,6 +868,10 @@ Ok....". What differs:
   for the item of such a row instead of saving a line without one.
 - **TDS code without an account.** Purc_Ledr joins TAX_MAST for leg 15 (`Ac_Ledr.cs:436-438`) and posts nothing when the
   code has no TAX_AC, which leaves the voucher unbalanced. The web refuses the save and names the code, as it does for TCS.
+- **Tax picked after the lines.** The desktop's help and a code typed blank set `OldNetAmt = 0` and work the tax out
+  (`TR_PURC.cs:14809`, `:14818`). A tax whose name was typed whole does not (`:14828-14832`), and as the tax is worked out
+  only when the net amount changes (`:15068-15073`) it stays 0.00 until the operator types it (seen on the desktop,
+  27 Dec 2026). The web works it out each time a tax is picked.
 - **Column Setup.** Hidden and renamed columns of COL_MAST `PURC_AC` (`:6266-6290`) apply to the main view. WthStk always
   shows, because its default N keeps a line out of stock (B260). A hidden column's stored value is kept on an edit (C10).
 - **Narration in REMARK_DATA.** `Ac_Tax.Vch_Remark` runs after the commit (`:13280`); the web writes the row in the same
@@ -2716,6 +2720,9 @@ Where the web differs on purpose:
   its postings.
 - **Older day-book row of a wholesale voucher (DRF-009).** An older desktop build wrote row 13 as a metal row; the present
   one writes money (`Ac_Rojmel.cs:247`). The web does not rewrite such a voucher.
+- **Wh Sales Return is checked, not repaired (DRF-009).** The desktop's Account button posts these vouchers again
+  (`MS_UPDATE.cs:2624-2626`). The desktop company has no `WH RTN` book, so no voucher of it exists to compare with; the web
+  lists what differs and changes nothing until one has been seen.
 - **Remarks (DRF-016).** The desktop deletes every remark of a book and writes those of its vouchers (`Ac_Tax.cs:534-760`).
   The web writes the missing and different ones and leaves a remark that no voucher has.
 - **Support tools behind Ctrl+O (DRF-036 to DRF-041, DRF-043).** The desktop shows these one-press correction buttons to any operator who
@@ -2841,6 +2848,9 @@ The function ledgers in `docs/parity/functions` name each row. Everything not li
   (`web/apps/api/src/modules/tour/approvalReturnLinks.ts`).
 - **Order Cancel amounts (ORC-020).** AdjAmt has no bound on either side. The web refuses an AdjAmt above the open advance only
   when another voucher used the advance after the screen showed it, so two operators do not pay one advance back twice.
+- **Two orders on one Order Cancel.** The desktop never sets SR_NO (`TR_SL_ORD_ADJ.cs:3526-3582`), so the second row has the
+  key of the first: the save stops with a key error and leaves the first row without its postings (seen on the desktop,
+  27 Dec 2026). The web numbers the rows and saves both orders.
 - **Order Cancel tags.** A voucher of tags alone also gets its `TEMP_BOOK_DATA` row (ORC-043); the desktop writes none, and its
   delete by hidden number can then take another voucher's row. The tags of a second order are added below those of the
   first (ORC-029), Ctrl+D also works in the order grid (ORC-026), and an edited voucher keeps the order line of each tag

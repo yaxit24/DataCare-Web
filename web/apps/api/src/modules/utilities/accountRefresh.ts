@@ -175,17 +175,23 @@ export interface AccountRefreshFamily {
  *   older desktop build (SIGN '-', metal type and fine, where Ac_Rojmel.cs:247 now writes a money row); they are
  *   unverified, so a repair leaves them alone (wholesaleRefresh.ts).
  *
- * Purchase Return, Sales Return, Order Cancel and Wh Sales Return check only. Their checks and repairs are proved on
- * fixtures, but neither real year holds a voucher that could show it: no purchase return and no Wh Sales return, one
- * sales return and one order cancel, both in an older shape (D11).
+ * - Purchase Return, Sales Return and Order Cancel, as-stored check of 27 Dec 2026 on a desktop year with every kind
+ *   (Win(2), R10): 6 of 7, 10 of 16 and 6 of 6 match, none unverified, and every amount and account is equal. What
+ *   differs is an older desktop build's: the party name left blank on 6 returns' day-book row (Ac_Rojmel.cs:590 writes
+ *   it) and the leg numbers of one purchase return of 2020.
+ *
+ * Wh Sales Return checks only: the desktop company has no `WH RTN` book, so no voucher of it exists to compare (D11).
  */
 export const ACCOUNT_REFRESH_VERIFIED: ReadonlySet<string> = new Set([
   'contra',
   'fine-jv',
   'cash-bank',
   'purchase',
+  'purchase-return',
   'sales',
+  'sales-return',
   'sales-order',
+  'order-cancel',
   'party-opening',
   'wholesale',
 ]);
@@ -275,6 +281,9 @@ async function lockedTx(tx: any, scope: RefreshVoucherScope, vchDate: string): P
     throw error;
   }
 }
+
+export const NOTHING_POSTED =
+  'nothing of this voucher is posted; Apply posts it whole, its cash and bank amounts too. If its saving was never completed, open the voucher and correct or delete it first';
 
 /** Check one voucher: derive, materialize, normalise and compare. */
 async function checkVoucherTx(
@@ -380,6 +389,9 @@ async function checkVoucherTx(
     if (vchDate && (await lockedTx(tx, scope, vchDate))) status = 'locked';
     else status = storedCount === 0 ? 'missing' : 'differs';
   }
+  // Nothing at all is posted: lost postings, or a desktop save that broke off after the voucher's own rows (B297). The
+  // data cannot tell which. The desktop posts every stored voucher again (MS_UPDATE.cs:2354-2562), and so does Apply.
+  if (status === 'missing') warnings.push(NOTHING_POSTED);
   return {
     check: { ...base, status, tables, expectedHash, ...(warnings.length ? { warnings } : {}) },
     expected,

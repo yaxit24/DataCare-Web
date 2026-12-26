@@ -223,10 +223,10 @@ export function purchaseReturnRefreshSuite(tenant: string) {
         await exec(`DELETE FROM "${table}" WHERE tenant_id=$1`);
       expect((await first()).status).toBe('missing');
     });
-    it('previews the damage and refuses apply: the family is check-only (D11)', async () => {
+    it('previews the damage and refuses an apply without the operator password and a backup', async () => {
       await save();
       await exec(`UPDATE "AC_DATA" SET "CR_AMT"="CR_AMT"+1 WHERE tenant_id=$1 AND "CR_AMT">0`);
-      expect(ACCOUNT_REFRESH_VERIFIED.has('purchase-return')).toBe(false);
+      expect(ACCOUNT_REFRESH_VERIFIED.has('purchase-return')).toBe(true);
       const p = await previewRepair(runtime, OP, scope, 'test');
       expect(p.diffs.map((d) => d.table)).toEqual(['AC_DATA']);
       const before = await snapshot();
@@ -235,12 +235,12 @@ export function purchaseReturnRefreshSuite(tenant: string) {
           previewHash: p.previewHash,
           operator: 'test',
           confirmation: `${OP} 01`,
-          reason: 'must refuse',
+          reason: 'repair a damaged posting without a password',
         } as any),
-      ).rejects.toMatchObject({ code: 'preview-only' });
+      ).rejects.toMatchObject({ code: 'reauthentication-required' });
       expect(await snapshot()).toEqual(before);
     });
-    it('the repair behind the switch leaves right vouchers alone and puts damaged ones back', async () => {
+    it('the repair leaves right vouchers alone and puts damaged ones back', async () => {
       await save();
       await save();
       await proveAccountRepair({

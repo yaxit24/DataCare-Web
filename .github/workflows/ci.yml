@@ -508,6 +508,11 @@ jobs:
         working-directory: web
         run: node scripts/parity-test-env.mjs -- node apps/web/test/edition.real-stack.mjs
 
+      - name: Server stopped in the middle of a save
+        if: ${{ !cancelled() && steps.journeys.conclusion != 'skipped' }}
+        working-directory: web
+        run: node scripts/parity-test-env.mjs -- node apps/web/test/server-stop.real-stack.mjs
+
       - name: UI surface crawl (every page; main-action and missing-voucher probes; shrink-only baseline)
         if: ${{ !cancelled() && steps.journeys.conclusion != 'skipped' }}
         working-directory: web

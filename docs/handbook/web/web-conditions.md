@@ -63,6 +63,8 @@ hold for every screen through the shared code above and are not repeated.
   openings; an account refresh beside a save.
 - `web/apps/web/test/saveCommand.test.ts`: the browser's side (joining, keys, versions, messages, sign-in, Back).
 - `web/apps/web/test/features/modules/webConditions.mjs`: the same on a real screen, with the line cut in the browser.
+- `web/apps/web/test/server-stop.real-stack.mjs`: the server process is killed twenty times while five menus save at once;
+  each voucher is in the books whole or not at all, and the same saves sent again after the restart write nothing twice.
 - `web/apps/api/test/idempotencyRoutePolicy.test.ts`: which writes must carry a key.
 
 A new voucher or master gets its create, change and delete in `guardedCommands.ts` and a row in
