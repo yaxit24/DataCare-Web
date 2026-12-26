@@ -61,6 +61,7 @@ import {
   type TourReturnInput,
   type TourReturnResult,
 } from './approvalTypes.js';
+import { assertGoodsKeptTx, removedReturnRows } from './approvalReturnLinks.js';
 
 export * from './approvalTypes.js';
 
@@ -500,55 +501,6 @@ function comparableView(view: ApprovalView): string {
   });
 }
 
-async function assertReturnLinksTx(tx: any, tenantId: string, details: Row[]): Promise<void> {
-  for (const row of details) {
-    // A row typed by hand on the return has no issue and no tag (TR_APR_ISU.cs:5224-5262): nothing to check.
-    if (!text(row.ISU_NO) && !num(row.ISU_SRNO) && !isApprovalTag(row.TAG_NO)) continue;
-    if (
-      !text(row.ISU_YRCD) ||
-      !text(row.ISU_DBCD) ||
-      !text(row.ISU_LC_CODE) ||
-      !text(row.ISU_NO) ||
-      !num(row.ISU_SRNO)
-    )
-      throw new TourValidationError(APPROVAL_MESSAGES.LEGACY_RETURN_UNLINKED);
-    const sources: Row[] = await tx.$queryRawUnsafe(
-      `SELECT "row_id","TAG_NO","VCH_SRNO","IT_CODE" FROM "APR_DETL"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
-          AND "CO_BOOK"=$5 AND "VCH_NO"=$6 AND "OLD_SRNO"::numeric=$7::numeric
-          AND coalesce("TAG_NO",'N')=coalesce($8,'N')
-          AND coalesce("IT_CODE"::text,'')=coalesce($9::text,'')
-          AND coalesce("VCH_SRNO",0)::numeric=$10::numeric
-        ORDER BY row_id FOR UPDATE`,
-      tenantId,
-      row.CO_CODE,
-      row.ISU_LC_CODE,
-      row.ISU_YRCD,
-      row.ISU_DBCD,
-      row.ISU_NO,
-      num(row.ISU_SRNO),
-      text(row.TAG_NO) || 'N',
-      text(row.IT_CODE),
-      num(row.VCH_SRNO),
-    );
-    if (sources.length !== 1)
-      throw new TourValidationError(APPROVAL_MESSAGES.LEGACY_RETURN_UNLINKED);
-    if (!isApprovalTag(row.TAG_NO)) continue;
-    const bars: Row[] = await tx.$queryRawUnsafe(
-      `SELECT row_id FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
-        AND "TAG_NO"=$4 AND coalesce("VCH_SRNO",0)::numeric=$5::numeric
-        AND coalesce("IT_CODE"::text,'')=coalesce($6::text,'') ORDER BY row_id FOR UPDATE`,
-      tenantId,
-      row.CO_CODE,
-      row.LC_CODE,
-      row.TAG_NO,
-      num(row.VCH_SRNO),
-      text(row.IT_CODE),
-    );
-    if (bars.length !== 1) throw new TourValidationError(APPROVAL_MESSAGES.LEGACY_RETURN_UNLINKED);
-  }
-}
-
 async function clearEffectsTx(
   tx: any,
   scope: CompleteApprovalScope,
@@ -561,7 +513,7 @@ async function clearEffectsTx(
     await setBarFlagsTx(tx, scope.tenantId, details, 'issue');
   } else {
     for (const row of details.filter((line) => isApprovalTag(line.TAG_NO))) {
-      const affected = await tx.$executeRawUnsafe(
+      await tx.$executeRawUnsafe(
         `UPDATE "BAR_DETL" SET "APR_ISU"='N' WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
           AND "TAG_NO"=$4 AND coalesce("VCH_SRNO",0)::numeric=$5::numeric
           AND coalesce("IT_CODE"::text,'')=coalesce($6::text,'')`,
@@ -572,7 +524,6 @@ async function clearEffectsTx(
         num(row.VCH_SRNO),
         text(row.IT_CODE),
       );
-      if (affected !== 1) throw new TourValidationError(APPROVAL_MESSAGES.LEGACY_RETURN_UNLINKED);
     }
   }
 }
@@ -629,7 +580,6 @@ async function edit(
         versionKeyOf(scope, voucherNo),
         requiredVersion(input.expectedVersion),
       );
-      if (kind === 'return') await assertReturnLinksTx(tx, scope.tenantId, current.state.details);
       const emptied = Array.isArray(input.lines) && input.lines.length === 0;
       if (!emptied && comparable(input, current.view) === comparableView(current.view)) {
         const fine = approvalRound3(
@@ -681,6 +631,12 @@ async function edit(
         key: { scope, voucherNo },
         tempBook: { voucherNo: identity.hiddenVoucherNo },
       });
+      if (kind === 'return')
+        await assertGoodsKeptTx(
+          tx,
+          scope,
+          removedReturnRows(current.state.details, emptied ? [] : lines),
+        );
       if (emptied) {
         // Save with every row taken off: the desktop deletes the voucher's rows and writes none back, the header included
         // (TR_APR_ISU.cs:6101-6142). It logs nothing; the web keeps the deletion in DELETE_DATA and gives the issue lines
@@ -716,7 +672,7 @@ async function edit(
           origYear: current.view.origYear,
           origVchNo: current.view.origVchNo,
         };
-        lines = await sourceLinesTx(tx, scope, { ...rtn, lines }, true);
+        lines = await sourceLinesTx(tx, scope, { ...rtn, lines }, true, current.view.lines);
         lines = await resolveStoneItemsTx(tx, scope, lines);
         source = returnHeaderSource(rtn, scope.coYear);
       }
@@ -837,7 +793,6 @@ async function remove(
   return withTxBudget(prisma, scope.tenantId, 'voucher', (tx: any) =>
     withDesktopLockText(async () => {
       const current = await getTx(tx, scope, kind, voucherNo, true);
-      if (kind === 'return') await assertReturnLinksTx(tx, scope.tenantId, current.state.details);
       const { persisted, identity } = await editIdentityTx(tx, {
         table: 'APR_DATA',
         scope,
@@ -861,6 +816,7 @@ async function remove(
         key: { scope, voucherNo },
         tempBook: { voucherNo: identity.hiddenVoucherNo },
       });
+      if (kind === 'return') await assertGoodsKeptTx(tx, scope, current.state.details);
       await insertApprovalDeleteAuditTx(
         tx,
         scope,
