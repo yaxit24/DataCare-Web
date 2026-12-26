@@ -1,4 +1,5 @@
 import { masterPrintDocumentCase } from './masterPrintDocument.mjs';
+import { partyC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
 import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
@@ -363,6 +364,7 @@ export const partyMaster = {
       'catalogue defaults (AC_LC_CODE_LEN blank = 1, VB_IMPORT N); T06 turns BRANCH_ALL_AC_SHOW on and off again',
   },
   cases: [
+    ...partyC5Cases({ C, withCase, seedParty, openScreen, openParty }),
     masterPrintDocumentCase({
       C,
       openScreen,

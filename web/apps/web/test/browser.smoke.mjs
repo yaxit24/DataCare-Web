@@ -1499,13 +1499,12 @@ try {
     1,
     'tag-opening must expose the tag image panel',
   );
-  await page.getByLabel('Tag no row 1').fill('SMOKETAG');
+  // TagNo takes no typing (TR_TAG_OPBL.cs:5639-5641); the panel following a numbered row is covered by the tag-opening
+  // feature module (c5.renumber-with-a-large-photo).
+  await page.getByLabel('Tag no row 1').focus();
+  await page.keyboard.type('SMOKETAG');
+  assert.equal(await page.getByLabel('Tag no row 1').inputValue(), '');
   await page.waitForTimeout(400);
-  assert.match(
-    (await page.getByTestId('tag-opening-image-tag').innerText()).trim(),
-    /SMOKETAG/,
-    'the image panel must follow the focused tag row',
-  );
   // Delete must be inert while no image exists, and the camera must report an honest status.
   assert.equal(
     await page.getByTestId('tag-opening-image-delete').isDisabled(),

@@ -71,7 +71,7 @@ export function tagOpeningWpM2gCases(h) {
       'wpm2g.enter-order-from-item-code',
       'T17',
       'read-only',
-      'TR_TAG_OPBL.cs:5060-5230 and :7606-10250: from ItCode the cursor visits TagNo, Counter, Design, Size, HuId, Pcs, GrWt, the stone grid, LsWt, NetWt, LCode, Touch, Lbr%, LType, LbrRate, LbrAmt, OthAmt, PrCost, Mrp, KrCod and then the next row at ItCode, on Tag Opening and on Only Tag Entry',
+      'TR_TAG_OPBL.cs:5060-5230 and :7606-10250: from ItCode the cursor visits TagNo, Counter, Design, Size, HuId, Pcs, GrWt, the stone grid, LsWt, NetWt, LCode, Touch, Lbr%, LType, LbrRate, LbrAmt, OthAmt, PrCost, Mrp, Image (:5179-5181), KrCod and then the next row at ItCode, on Tag Opening and on Only Tag Entry',
       async (ctx) => {
         const { page } = await ctx.session();
         await at1366(page);
@@ -95,6 +95,7 @@ export function tagOpeningWpM2gCases(h) {
           'Tag opening othAmt row 1',
           'Tag opening karigarCost row 1',
           'Tag opening mrp row 1',
+          'Tag opening image row 1',
           'Tag opening karigarName row 1',
           'Item code row 2',
         ];
@@ -127,6 +128,7 @@ export function tagOpeningWpM2gCases(h) {
             [null, 'Tag opening othAmt row 1'],
             [null, 'Tag opening karigarCost row 1'],
             [null, 'Tag opening mrp row 1'],
+            [null, 'Tag opening image row 1'],
             [null, 'Tag opening karigarName row 1'],
             [null, 'Item code row 2'],
           ])
@@ -297,6 +299,7 @@ export function tagOpeningWpM2gCases(h) {
           'OthAmt',
           'PrCost',
           'MRP',
+          'Image',
           'KrCod',
           '',
         ]);
@@ -357,6 +360,7 @@ export function tagOpeningWpM2gCases(h) {
             'OthAmt',
             'PrCost',
             'Sale Mrp',
+            'Image',
             'KrCod',
             '',
           ]);

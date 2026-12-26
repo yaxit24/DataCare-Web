@@ -669,6 +669,46 @@ type Cookie = string;
     ).toEqual([{ discount: 2.01, net: 118.1 }]);
   });
 
+  it('AIS-059: an employee code that EMP_MAST does not have is saved as typed (TR_APR_ISU.cs:6131)', async () => {
+    const issue = await createIssue(issueBody({ empCode: 'ZZ9' }));
+    expect(
+      await query(
+        `SELECT btrim("EMP_CODE") emp FROM "APR_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
+        tenantId,
+        issue.voucherNo,
+      ),
+    ).toEqual([{ emp: 'ZZ9' }]);
+  });
+
+  const NO_VALUE = { mrp: 0, labourAmount: 0, otherAmount: 0, discountPct: 0, discountAmount: 0 };
+  it.each([
+    [
+      'untouched since the import: the Mrp (:7750-7753)',
+      { mrp: 250.75, netAsImported: true },
+      250.75,
+    ],
+    ['untouched and without an Mrp: 0', { ...NO_VALUE, netAsImported: true }, 0],
+    ['worked: the cell is "0.0" (:3942)', { ...NO_VALUE, amount: 100.25 }, 100.3],
+  ])('ART-010: Net of a return row %s (TR_APR_ISU.cs)', async (_name, line, expected) => {
+    const issue = await createIssue(twoLineIssueBody());
+    const returned = await admin(
+      'POST',
+      '/tour/return',
+      returnBody(issue.voucherNo, {
+        lines: [
+          { origSrNo: 2, itCode: ITEM, tagNo: TAG2, vchSrno: TAG_SRNO + 1, amount: 100, ...line },
+        ],
+      }),
+    );
+    expect(returned.statusCode, returned.body).toBe(201);
+    const [row] = await query<Array<{ net: number }>>(
+      `SELECT "NET_AMT"::float8 net FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"='TRR' AND "VCH_NO"=$2`,
+      tenantId,
+      returned.json().voucherNo,
+    );
+    expect(row!.net).toBe(expected);
+  });
+
   it('uses the desktop save-refusal order and exact texts without a partial write', async () => {
     const message = async (payload: Record<string, unknown>) => {
       const response = await admin('POST', '/tour/issue', issueBody(payload));

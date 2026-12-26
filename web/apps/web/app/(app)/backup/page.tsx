@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { ApiError, PageContextError, get, getDownload } from '../../../lib/api';
+import { ApiError, PageContextError } from '../../../lib/api';
+import { downloadBackup, dropCopy, lastBackup, removeOldCopies } from '../../../lib/backupDownload';
 import { BackupRestorePanel } from '../../../components/BackupRestorePanel';
 import { fetchCanPrint } from '../../../lib/formRights';
 
@@ -12,10 +13,6 @@ const BACKUP_FORM = 'Utilities/Backup';
 const NOT_COMPLETE =
   'The backup did not finish: the file is not complete and was not saved. Check the connection and press Backup again.';
 
-/** The checksum of the newest backup file of the company the server has handed out. */
-const lastBackup = async (): Promise<string | null> =>
-  (await get<{ last: { checksum: string } | null }>('/backup/last')).last?.checksum ?? null;
-
 export default function BackupPage() {
   const pathname = usePathname();
   const router = useRouter();
@@ -23,6 +20,8 @@ export default function BackupPage() {
   const [busy, setBusy] = useState(false);
   /** The checksum of the file just made: Data Refresh asks for it before it repairs anything. */
   const [checksum, setChecksum] = useState('');
+  /** Whole megabytes that have arrived. */
+  const [received, setReceived] = useState(0);
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const busyRef = useRef(false);
   const selectButton = useRef<HTMLButtonElement>(null);
@@ -32,6 +31,8 @@ export default function BackupPage() {
     setDestinationSelected(false);
     setMessage(null);
   }, [pathname]);
+
+  useEffect(() => void removeOldCopies(), []);
 
   // USER_SET print right for Data Backup, read when the operator acts (UT_BKP: the Print right is checked first).
   function printRight(): Promise<boolean> {
@@ -71,13 +72,19 @@ export default function BackupPage() {
     }
 
     setBusy(true);
+    setReceived(0);
     try {
       const before = await lastBackup();
-      const { blob, filename } = await getDownload('/backup');
+      const { blob, filename } = await downloadBackup((bytes) =>
+        setReceived(Math.floor(bytes / 1_000_000)),
+      );
       // The server records a file when its last row was taken. When it could not finish, the download ends early without
       // an error, and nothing was recorded: what arrived could never be restored, so it is not saved as a backup.
-      const made = await lastBackup();
-      if (!made || made === before) throw new Error(NOT_COMPLETE);
+      const made = await lastBackup().catch(() => null);
+      if (!made || made === before) {
+        await dropCopy(blob);
+        throw new Error(NOT_COMPLETE);
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       try {
@@ -87,7 +94,7 @@ export default function BackupPage() {
         a.click();
       } finally {
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
       }
       setChecksum(made);
       setMessage({ kind: 'ok', text: 'Backup Process Complete.' });
@@ -154,6 +161,7 @@ export default function BackupPage() {
             aria-valuetext="Preparing backup"
           />
         )}
+        {busy && received > 0 && <p>Received {received.toLocaleString('en-IN')} MB</p>}
         <div className="row" style={{ marginTop: 12 }}>
           <button type="button" className="primary" onClick={backup} disabled={busy}>
             Backup

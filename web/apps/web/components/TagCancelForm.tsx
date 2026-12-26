@@ -64,6 +64,7 @@ import { EntityImagePanel } from './EntityImagePanel';
 import { useGridKeyboard } from './GridKeyboard';
 import { HelpDialog } from './HelpDialog';
 import { lookupHelp } from '../lib/lookupHelp';
+import { VoucherDayTime } from './VoucherDayTime';
 import { LookupPicker, type LookupRow } from './LookupPicker';
 import { SaleReturnPrintMenu } from './SaleReturnPrintMenu';
 import SubDetailGrid, { type SubDetailRow } from './SubDetailGrid';
@@ -187,6 +188,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
   const numberTouched = useRef(0);
   const [loaded, setLoaded] = useState<SavedVoucherView | null>(null);
   const [showList, setShowList] = useState(false);
+  const [hiddenShown, setHiddenShown] = useState(false);
   /** U231: the modal helps the cells open: stocked tags (:3866-3935) and the location's counters (:4234-4258). */
   const [tagHelp, setTagHelp] = useState<{ index: number; rows: LookupRow[] } | null>(null);
   const [counterHelp, setCounterHelp] = useState<{ index: number; rows: LookupRow[] } | null>(null);
@@ -909,18 +911,6 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
           </td>
         );
       }
-      case 'display':
-        return (
-          <td key={position} className="num">
-            <input
-              readOnly
-              tabIndex={-1}
-              aria-label={`${column.label} ${where}`}
-              value={showCell(String(row[field] ?? ''), 2)}
-              style={{ width: column.width, ...computedStyle }}
-            />
-          </td>
-        );
       case 'transferItem':
         return (
           <td key={position} onBlur={() => void resolveTransferItem(index)}>
@@ -1109,7 +1099,8 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       <div className="panel">
         <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className="field">
-            <label>Book</label>
+            {/* lblBook_DoubleClick (TR_TAG_CAN.cs:5944-5947): the hidden number shows. */}
+            <label onDoubleClick={() => setHiddenShown(true)}>Book</label>
             <BookSelect value={coBook} onChange={setCoBook} mainBooks={[cfg.mainBook]} />
           </div>
           <div className="field" style={{ flex: '0 0 auto' }}>
@@ -1189,6 +1180,13 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               onChange={(iso) => setHeader((h) => ({ ...h, vchDate: iso }))}
               onAdvance={() => focusCell('TagNo line 1')}
             />
+            {/* mTime, beside the date (:1521-1529). */}
+            <VoucherDayTime
+              date={header.vchDate}
+              savedTime={loaded?.voucherTime ?? ''}
+              voucher={loaded ? voucherNo : ''}
+              testId={id('voucher')}
+            />
           </div>
           <div className="field">
             <label>Employee</label>
@@ -1225,11 +1223,11 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               }
             />
           </div>
-          {loaded ? (
+          {loaded && hiddenShown ? (
             <div className="field">
-              <label>Hidden No / User</label>
+              <label>Hidden No</label>
               <span className="muted" data-testid={id('hidden-no')}>
-                {loaded.hiddenVoucherNo} · {loaded.mainUser} · {loaded.voucherTime}
+                {loaded.hiddenVoucherNo}
               </span>
             </div>
           ) : null}
@@ -1260,12 +1258,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
           <thead>
             <tr>
               {columns.map((column) => (
-                <th
-                  key={column.label}
-                  className={
-                    column.kind === 'number' || column.kind === 'display' ? 'num' : undefined
-                  }
-                >
+                <th key={column.label} className={column.kind === 'number' ? 'num' : undefined}>
                   {column.caption ?? column.label}
                 </th>
               ))}

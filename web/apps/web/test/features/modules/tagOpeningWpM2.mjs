@@ -263,10 +263,12 @@ export function tagOpeningWpM2Cases(h) {
           GOLD,
           date,
         );
-        const text = await shown.innerText();
-        const want = `${sum.name} · Pcs ${sum.pcs} · Gross ${sum.gwt.toFixed(3)} · Net ${sum.nwt.toFixed(3)}`;
-        assert.ok(text.includes(want), `${text} shows ${want}`);
-        return { observation: text, expected: want };
+        // Four boxes that take no typing: tItName, nPcs, nitGwt and nItNwt (TR_TAG_OPBL.cs:10124-10132; OTE-002).
+        const boxes = shown.locator('input[readonly]');
+        const text = await boxes.evaluateAll((all) => all.map((box) => box.value));
+        const want = [sum.name, String(sum.pcs), sum.gwt.toFixed(3), sum.nwt.toFixed(3)];
+        assert.deepEqual(text, want);
+        return { observation: text.join(' | '), expected: want };
       },
     ),
     C(

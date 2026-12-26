@@ -1,8 +1,7 @@
 'use client';
 import { useCallback, useRef, useState } from 'react';
 import { get, post } from '../lib/api';
-
-const LIMIT = 4 * 1024 * 1024;
+import { MAX_PHOTO_BYTES, shrinkPhoto } from '../lib/shrinkPhoto';
 
 /**
  * SOR-269: the picture of a row chosen before the order is saved (BtnImgS_Click, TR_SALE_ORD.cs:11468-11541). The desktop
@@ -63,6 +62,19 @@ export function SalesOrderNewPicture({
   onFile: (file: File | null) => void;
 }) {
   const [error, setError] = useState('');
+  /** BtnImgS_Click makes a large photograph smaller before it keeps it (TR_SALE_ORD.cs:11468-11541). */
+  async function choose(chosen: File) {
+    const refuse = () => setError('Select a JPEG or PNG image up to 4 MB.');
+    if (!['image/jpeg', 'image/png'].includes(chosen.type) || !chosen.size) return refuse();
+    try {
+      const photo = await shrinkPhoto(chosen);
+      if (photo.size > MAX_PHOTO_BYTES) return refuse();
+      setError('');
+      onFile(photo);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    }
+  }
   return (
     <div data-testid="sales-order-new-image">
       <div className="toolbar">
@@ -80,14 +92,7 @@ export function SalesOrderNewPicture({
             onChange={(event) => {
               const chosen = event.target.files?.[0];
               event.target.value = '';
-              if (!chosen) return;
-              const right = ['image/jpeg', 'image/png'].includes(chosen.type);
-              setError(
-                right && chosen.size && chosen.size <= LIMIT
-                  ? ''
-                  : 'Select a JPEG or PNG image up to 4 MB.',
-              );
-              if (right && chosen.size && chosen.size <= LIMIT) onFile(chosen);
+              if (chosen) void choose(chosen);
             }}
           />
         </label>

@@ -43,11 +43,10 @@ const MAX_CHANGES = 6;
 const count = (n: number) => n.toLocaleString('en-IN');
 const percent = (share: number) => `${Math.floor(share * 100)}%`;
 const when = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
-const errorText = (e: unknown): string => {
-  return e instanceof ApiError
+const errorText = (e: unknown): string =>
+  e instanceof ApiError
     ? String(e.body?.message || e.body?.error || e.message)
     : String((e as Error).message);
-};
 
 function ConfirmDialog(props: {
   preview: Preview;
@@ -200,6 +199,7 @@ export function BackupRestorePanel() {
     upload.current = null;
   };
   useEffect(() => discard, []);
+  useEffect(() => uploads.deleteOnLeave(), []);
   useEffect(() => {
     if (preview) restoreButton.current?.focus();
   }, [preview]);

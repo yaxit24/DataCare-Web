@@ -1,3 +1,4 @@
+import { tagCancelC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
@@ -449,6 +450,7 @@ export const tagCancel = {
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { companySettings: 'catalogue defaults; cases seed their own live tags' },
   cases: [
+    ...tagCancelC5Cases({ C, open, pickTag, save, reopen, seedTag }),
     blankEnterHelpCase(C, {
       source: 'TR_TAG_CAN.cs:5879 tEmpCode_KeyDown',
       boxes: [['/txn/tag-cancel', 'Employee', 'label']],

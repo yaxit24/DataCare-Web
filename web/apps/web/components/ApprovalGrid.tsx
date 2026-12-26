@@ -72,6 +72,8 @@ export interface ApprovalLine {
   huid: string;
   bagWt: string;
   lessWt: string;
+  /** Ght%: typed, used in no formula and never saved (TR_APR_ISU.cs:3583). */
+  ghtPct: string;
   ghtWt: string;
   westPct: string;
   labourPct: string;
@@ -85,6 +87,8 @@ export interface ApprovalLine {
   discountPct: string;
   discountAmount: string;
   netAmount: string;
+  /** Y while the Net cell is as the import set it, the cursor not having entered the row (TR_APR_ISU.cs:6932-7028). */
+  netAsImported: string;
   itType: string;
   karigarNetWt: string;
   /** The karigar less weight (col 43, no width): KrNwt = GrWt - it; worked with, never saved nor sent. */
@@ -142,6 +146,7 @@ export const blankApprovalLine = (): ApprovalLine => ({
   huid: '',
   bagWt: '',
   lessWt: '',
+  ghtPct: '',
   ghtWt: '',
   westPct: '',
   labourPct: '',
@@ -155,6 +160,7 @@ export const blankApprovalLine = (): ApprovalLine => ({
   discountPct: '',
   discountAmount: '',
   netAmount: '',
+  netAsImported: '',
   itType: '',
   karigarNetWt: '',
   karigarLessWt: '',
@@ -174,7 +180,13 @@ export const blankApprovalLine = (): ApprovalLine => ({
   reopened: '',
 });
 
-const SCREEN_ONLY = new Set<keyof ApprovalLine>(['itName', 'reopened', 'karigarLessWt']);
+const SCREEN_ONLY = new Set<keyof ApprovalLine>([
+  'itName',
+  'reopened',
+  'karigarLessWt',
+  'ghtPct',
+  'netAsImported',
+]);
 const fields = Object.keys(blankApprovalLine()) as Array<keyof ApprovalLine>;
 export function approvalLineFromApi(raw: Record<string, unknown>): ApprovalLine {
   const line = blankApprovalLine();
@@ -266,6 +278,7 @@ export function approvalLineInput(line: ApprovalLine, stones?: Record<string, un
     if (!value && !TYPED_CELLS.has(field)) continue;
     out[field] = NUMERIC.has(field) ? Number(value || 0) : value;
   }
+  if (line.netAsImported) out.netAsImported = true;
   out.stones = approvalStonesWithStableIds((stones ?? []).map(approvalStoneInput));
   return out;
 }
@@ -305,6 +318,35 @@ export const approvalNetAmount = (line: ApprovalLine) =>
       approvalDiscountAmount(line),
     1,
   );
+
+/** CommPassTotal's Net of a row (TR_APR_ISU.cs:3942), its LDiscAmt with it. */
+export const withNetAmount = (line: ApprovalLine): ApprovalLine => {
+  const next = { ...line, discountAmount: String(approvalDiscountAmount(line)), netAsImported: '' };
+  return { ...next, netAmount: String(approvalNetAmount(next)) };
+};
+
+/**
+ * The rows of an issue as the import leaves them: Net at the Mrp, or empty without one (TR_APR_ISU.cs:7750-7753). The
+ * import ends in MSG_RowColChange on row 1 (:7814-7815), which works that row; every other row is worked when the cursor
+ * enters it (:6932-6948, :7028).
+ */
+export const importedApprovalRows = (lines: ApprovalLine[]): ApprovalLine[] =>
+  lines.map((line, row) =>
+    row === 0
+      ? withNetAmount(line)
+      : { ...line, netAmount: number(line.mrp) ? line.mrp : '', netAsImported: 'Y' },
+  );
+
+/** The rows of a saved return: one saved with its Net as imported keeps it until it is entered; row 1 is (:5960-5961). */
+export const reopenedApprovalRows = (lines: ApprovalLine[]): ApprovalLine[] =>
+  lines.map((line, row) => {
+    const imported =
+      !!line.isuNo.trim() &&
+      number(line.netAmount) === number(line.mrp) &&
+      number(line.netAmount) !== approvalNetAmount(line);
+    if (!imported) return line;
+    return row === 0 ? withNetAmount(line) : { ...line, netAsImported: 'Y' };
+  });
 
 const NET_AMOUNT_FIELDS = new Set<keyof ApprovalLine>([
   'amount',
@@ -531,10 +573,6 @@ export function ApprovalGrid({
         : current,
     );
   }, [lines.length, rowSettings.companyLabourType, setLines]);
-  const withNetAmount = (next: ApprovalLine) => {
-    const withDiscount = { ...next, discountAmount: String(approvalDiscountAmount(next)) };
-    return { ...withDiscount, netAmount: String(approvalNetAmount(withDiscount)) };
-  };
   /** CommPassTotal over a changed row (TR_APR_ISU.cs:3724-4314). */
   const work = (next: ApprovalLine, previous: ApprovalLine) =>
     withNetAmount(workApprovalRow(next, previous, rowSettings));
@@ -910,7 +948,14 @@ export function ApprovalGrid({
           </thead>
           <tbody>
             {lines.map((line, row) => (
-              <tr key={row} onFocus={() => sub.setActiveLine(row)}>
+              <tr
+                key={row}
+                onFocus={() => {
+                  sub.setActiveLine(row);
+                  // MSG_RowColChange works the row the cursor enters (TR_APR_ISU.cs:6932-7028).
+                  if (line.netAsImported) change(row, withNetAmount);
+                }}
+              >
                 {kind === 'return' && (
                   <td>
                     {/* U285: a shown column the cursor never enters; Party goes straight to TagNo (TR_APR_ISU.cs:7441-7445). */}

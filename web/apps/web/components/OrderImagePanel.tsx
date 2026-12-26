@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, del, get, post } from '../lib/api';
+import { MAX_PHOTO_BYTES, shrinkPhoto } from '../lib/shrinkPhoto';
 import { useCameraCapture } from './CameraCapture';
 import type { BusinessScope } from './BusinessScope';
 
@@ -110,7 +111,7 @@ export function OrderImagePanel({
   }, [identity, path, attempt, stopCamera]);
 
   async function upload(
-    file: File,
+    chosen: File,
     selectedIdentity = identity,
     selectedRequest = generation.current,
   ) {
@@ -126,10 +127,11 @@ export function OrderImagePanel({
     setBusyIdentity(selectedIdentity);
     setProblem(null);
     try {
+      const file = await shrinkPhoto(chosen);
       if (
         !['image/jpeg', 'image/png'].includes(file.type) ||
         !file.size ||
-        file.size > 4 * 1024 * 1024
+        file.size > MAX_PHOTO_BYTES
       )
         throw new Error('Select a JPEG or PNG image up to 4 MB.');
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -243,7 +245,7 @@ export function OrderImagePanel({
           )}
           <div className="toolbar">
             <label>
-              JPEG / PNG (max 4 MB){' '}
+              JPEG / PNG{' '}
               <input
                 ref={fileRef}
                 type="file"

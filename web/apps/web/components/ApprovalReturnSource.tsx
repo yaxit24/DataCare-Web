@@ -5,6 +5,7 @@ import { formatDesktopDate } from '@datacare/core';
 import { ApiError, get } from '../lib/api';
 import {
   approvalLineFromApi,
+  importedApprovalRows,
   approvalStonesFromApi,
   blankApprovalLine,
   focusCell,
@@ -24,9 +25,8 @@ interface PendingIssue {
   vchDate: string | null;
   partyAc: string;
   partyName: string;
-  issued: number;
-  adjusted: number;
-  balance: number;
+  /** TagQtyM: the lines still out (TR_APR_ISU.cs:7566). */
+  tagQty: number;
   year: string;
   book: string;
 }
@@ -127,7 +127,7 @@ export function useApprovalReturnSource({
         focusParty();
         return;
       }
-      const loaded = source.lines.map((line) => approvalLineFromApi(line));
+      const loaded = importedApprovalRows(source.lines.map((line) => approvalLineFromApi(line)));
       setLines([...loaded, blankApprovalLine()]);
       sub.load([...source.lines.map((line) => approvalStonesFromApi(line)), [{}]]);
       setStatus({ kind: 'ok', text: `Loaded ${loaded.length} open line(s) from issue ${no}` });
@@ -161,9 +161,7 @@ export function useApprovalReturnSource({
             { key: 'vch', label: 'Vch No', value: (r) => r.vchNo },
             { key: 'date', label: 'Vch Date', value: (r) => formatDesktopDate(r.vchDate) },
             { key: 'party', label: 'Party Name', value: (r) => r.partyName || r.partyAc },
-            { key: 'issued', label: 'Issued', value: (r) => r.issued, numeric: true },
-            { key: 'adjusted', label: 'Adjusted', value: (r) => r.adjusted, numeric: true },
-            { key: 'balance', label: 'Balance', value: (r) => r.balance, numeric: true },
+            { key: 'tagQty', label: 'Tag Qty', value: (r) => r.tagQty, numeric: true },
             { key: 'year', label: 'Year', value: (r) => r.year },
             { key: 'book', label: 'Book', value: (r) => r.book },
           ]}

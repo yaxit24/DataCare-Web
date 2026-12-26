@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { stockAdjustC5Cases } from './tagScreensC5.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, ITEMS, USERS } from '../fixtures/catalogue.mjs';
 import { runTemplateBackfill } from '../fixtures/templateBackfill.mjs';
@@ -346,6 +347,7 @@ export const stockAdjust = {
       'catalogue defaults; T15 covers Purchase LOT and legacy-number isolation, restoring both fixtures',
   },
   cases: [
+    ...stockAdjustC5Cases({ C, open, pickTag, seedTag, save, balance }),
     C(
       'entry.one-action-bar-with-typed-date',
       'T01',

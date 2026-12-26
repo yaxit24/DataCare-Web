@@ -52,7 +52,6 @@ import {
   stonesFromInput,
   tempBookRow,
   typedText,
-  TAG_CANCEL_VERBS,
   type TagCancelBookPolicy,
   type TagCancelItem,
   type TagCancelLineInput,
@@ -294,8 +293,8 @@ async function employeeTx(tx: any, scope: CompleteScope, code: unknown): Promise
     scope.coCode,
     empCode,
   );
-  if (!rows.length) throw new TagCancelValidationError(`employee ${empCode} not found`);
-  return dbText(rows[0]!.EMP_CODE);
+  // A code that EMP_MAST does not have is saved as typed (TR_TAG_CAN.cs:5080).
+  return rows.length ? dbText(rows[0]!.EMP_CODE) : empCode;
 }
 
 async function itemsTx(
@@ -967,7 +966,7 @@ async function saveTx(
 
   // The save's row filter (TR_TAG_CAN.cs:5099) and the item check (:5006).
   const writeCandidates = resolved.filter(({ cells, row }) => {
-    const tagged = isTagged(cells.tagNo);
+    // A tag without pieces, weight or amount is left out of the save without a word (TR_TAG_CAN.cs:5108).
     const qualifies = tagCancelLineQualifies({
       itCode: cells.itCode,
       tagNo: cells.tagNo,
@@ -978,12 +977,6 @@ async function saveTx(
       lbrAmt: cells.lbrAmt,
       othAmt: cells.othAmt,
     });
-    if (!qualifies && tagged) {
-      // Web adaptation: the desktop skips such a row and leaves the tag in stock without saying so.
-      throw new TagCancelValidationError(
-        `row ${row}: tag ${cells.tagNo} has no pieces, weight or amount to ${TAG_CANCEL_VERBS[mode]}`,
-      );
-    }
     if (qualifies && !cells.itCode.trim()) {
       throw new TagCancelValidationError(`Please Select Item Code In Row ${row} and Try......`);
     }

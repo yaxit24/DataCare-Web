@@ -1060,3 +1060,20 @@ button.danger {
   flex: none;
   padding: 3px 6px;
 }
+
+/* A list shown over a form prints alone, without the form behind it (TOP-088). */
+@media print {
+  body:has([data-print-list]) > :not(:has([data-print-list])) {
+    display: none;
+  }
+  :has(> [data-print-list]) {
+    position: static !important;
+    background: none !important;
+  }
+  [data-print-body] {
+    max-height: none !important;
+  }
+  [data-print-hide] {
+    display: none !important;
+  }
+}

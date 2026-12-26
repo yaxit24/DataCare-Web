@@ -277,7 +277,11 @@ export default function TagStockPage() {
   };
 
   const field = (label: string, id: string, node: React.ReactNode, wide = false) => (
-    <div className="field" style={wide ? { flex: 2 } : undefined}>
+    // The two date boxes keep their room beside Tag Search (U304).
+    <div
+      className="field"
+      style={wide ? { flex: 2 } : id === 'ts-from' ? { flex: 'none' } : undefined}
+    >
       <label htmlFor={id}>{label}</label>
       {node}
     </div>

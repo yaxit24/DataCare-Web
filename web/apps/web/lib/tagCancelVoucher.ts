@@ -70,6 +70,8 @@ export type NumericCell =
   | 'grossWt'
   | 'lessWt'
   | 'netWt'
+  /** Typed, used in no formula and never saved (TR_TAG_CAN.cs:3061-3069). */
+  | 'ghtPct'
   | 'ghtWt'
   | 'touch'
   | 'westPct'
@@ -98,6 +100,7 @@ export const CELL_DECIMALS: Record<NumericCell, number> = {
   grossWt: 3,
   lessWt: 3,
   netWt: 3,
+  ghtPct: 2,
   ghtWt: 3,
   touch: 2,
   westPct: 2,
@@ -303,7 +306,10 @@ export function blankRow(
 /** A row the operator has put anything into; the spare last row is not sent. */
 export function isActiveRow(row: GridRow): boolean {
   if (row.tagNo.trim() || row.itCode.trim() || row.oldSrNo) return true;
-  return (Object.keys(CELL_DECIMALS) as NumericCell[]).some((field) => n(row[field]) !== 0);
+  // Ght% alone makes no line: nothing uses or saves it (TR_TAG_CAN.cs:3061-3069).
+  return (Object.keys(CELL_DECIMALS) as NumericCell[]).some(
+    (field) => field !== 'ghtPct' && n(row[field]) !== 0,
+  );
 }
 
 /**

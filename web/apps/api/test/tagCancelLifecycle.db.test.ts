@@ -1582,8 +1582,8 @@ databaseDescribe('N18 tag cancel and tag transfer (TR_TAG_CAN) — contract vect
     await expect(attempt('cancel', [{}, { itCode: '' }])).rejects.toThrow(
       'enter at least one tag or item line',
     );
-    // Web adaptation A2: a live tag with no pieces, weight or amount fails the save filter (:5099); the desktop would
-    // skip the row and leave the tag in stock without saying so.
+    // TCN-055: a live tag with no pieces, weight or amount fails the save filter and is left out without a word
+    // (TR_TAG_CAN.cs:5108); alone it leaves nothing to save, beside another line that line is saved.
     const empty = bar({
       TAG_NO: 'RNG00006',
       VCH_SRNO: 100100000010,
@@ -1599,7 +1599,7 @@ databaseDescribe('N18 tag cancel and tag transfer (TR_TAG_CAN) — contract vect
     await insert('BAR_DETL', empty);
     await insert('MAIN_STOCK', stockRow(empty, '+', { ITM_PCS: 0 }));
     await expect(attempt('cancel', [{ tagNo: 'RNG00006' }])).rejects.toThrow(
-      'row 1: tag RNG00006 has no pieces, weight or amount to cancel',
+      'enter at least one tag or item line',
     );
     expect(await live('RNG00006', 100100000010)).toBe(true);
     await expect(
@@ -1610,15 +1610,18 @@ databaseDescribe('N18 tag cancel and tag transfer (TR_TAG_CAN) — contract vect
         lines: [{ tagNo: 'RNG00001' }],
       }),
     ).rejects.toMatchObject({ name: 'FiscalDateValidationError' });
-    await expect(
-      saveTagCancel(runtime, 'cancel', {
-        scope: scope('TGC'),
-        vchDate: DAY,
-        empCode: '999',
-        mainUser: USER,
-        lines: [{ tagNo: 'RNG00001' }],
-      }),
-    ).rejects.toThrow('employee 999 not found');
+    // TCN-053: a code EMP_MAST does not have is saved as typed (TR_TAG_CAN.cs:5080).
+    await saveTagCancel(runtime, 'cancel', {
+      scope: scope('TGC'),
+      vchDate: DAY,
+      empCode: '999',
+      mainUser: USER,
+      lines: [{ tagNo: 'RNG00006' }, { tagNo: 'RNG00001' }],
+    });
+    const saved = await getTagCancel(runtime, 'cancel', scope('TGC'), '1');
+    expect(saved.empCode).toBe('999');
+    expect(saved.lines.map((line: { tagNo: string }) => line.tagNo)).toEqual(['RNG00001']);
+    expect(await live('RNG00006', 100100000010)).toBe(true);
   });
 
   it('reads a voucher back as DISPLAY_DATA shows it, lists the book, and previews a tag without taking it', async () => {

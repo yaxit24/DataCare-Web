@@ -745,7 +745,9 @@ export async function exerciseTagCancelTransfer(page, { checkpoint, owner, tenan
   await value(page, 'TagNo line 1', '');
   await openByHelp(page, '00001');
   await page.getByRole('button', { name: 'Update', exact: true }).waitFor();
-  await text(page, 'tag-cancel-hidden-no', /^00001 · browser · /);
+  // The hidden number shows after a double click on Book (TR_TAG_CAN.cs:5944-5947).
+  await page.getByText('Book', { exact: true }).first().dblclick();
+  await text(page, 'tag-cancel-hidden-no', /^00001$/);
   await value(page, 'TagNo line 3', 'JTAG004');
   await value(page, 'Fine line 4', '1.500');
   await checkpoint('tag-cancel-saved', page);

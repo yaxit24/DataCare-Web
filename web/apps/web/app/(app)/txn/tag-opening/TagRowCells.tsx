@@ -28,6 +28,10 @@ export interface TagRowCellsProps {
   onFocusCell: (key: EditedKey) => void;
   /** A cell is left: the row is worked out (MSG_LeaveCell, CommPassTotal, NextDm TR_TAG_OPBL.cs:5757-5846). */
   onBlurCell: (key: EditedKey) => void;
+  /** F1 in GrWt reads the scale (:7714-7728). */
+  onReadScale: () => void;
+  /** Enter on Y in the Image cell. */
+  onCamera: () => void;
   /** F1 in a cell with a help of its own. */
   onHelp: (kind: CellHelpKind) => void;
   /** Whether the company has the counter code; Enter on any other text opens the counter help (:8748-8771). */
@@ -47,6 +51,7 @@ const MAX_LENGTH: Partial<Record<EditedKey, number>> = {
   hallmarkId: 10,
   pcs: 8,
   lbrType: 1,
+  image: 1,
   remark: 150,
   karigarName: 5,
 };
@@ -75,6 +80,8 @@ export function TagRowCells({
   onLabourPick,
   onFocusCell,
   onBlurCell,
+  onReadScale,
+  onCamera,
   onHelp,
   knownCounter,
 }: TagRowCellsProps) {
@@ -129,7 +136,9 @@ export function TagRowCells({
             </td>
           );
         // KrFine is worked out and takes no typing (:5723-5727).
-        const locked = key === 'karigarFine' || (hasLabourCode && LABOUR_CODE_LOCKS.has(key));
+        // The number is always given: TagNo takes no typing (:5637-5641).
+        const locked =
+          key === 'tagNo' || key === 'karigarFine' || (hasLabourCode && LABOUR_CODE_LOCKS.has(key));
         const help = HELP_OF[key];
         return (
           <td key={key} {...cell}>
@@ -143,7 +152,7 @@ export function TagRowCells({
               // A locked cell shows its value and stays a stop of the Enter walk; it takes no typing.
               aria-readonly={locked || undefined}
               title={
-                locked
+                locked && key !== 'tagNo'
                   ? key === 'karigarFine'
                     ? 'Worked out from the karigar weights'
                     : 'Given by the labour code'
@@ -151,12 +160,26 @@ export function TagRowCells({
               }
               onChange={(e) => {
                 if (locked) return;
-                onChange(key, key === 'lbrType' ? e.target.value.toUpperCase() : e.target.value);
+                onChange(
+                  key,
+                  key === 'lbrType' || key === 'image'
+                    ? e.target.value.toUpperCase()
+                    : e.target.value,
+                );
               }}
               onFocus={() => onFocusCell(key)}
               onBlur={() => onBlurCell(key)}
               onKeyDown={(e) => {
-                if (!help || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+                if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+                if (key === 'grossWt' && e.key === 'F1') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onReadScale();
+                  return;
+                }
+                // Enter on Y opens the camera for a tag without a photograph (:8934-8949).
+                if (key === 'image' && e.key === 'Enter' && line.image === 'Y') onCamera();
+                if (!help) return;
                 if (
                   e.key === 'F1' ||
                   (e.key === 'Enter' && key === 'tblCode' && !knownCounter(line[key]))

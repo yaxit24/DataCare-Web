@@ -46,6 +46,14 @@ const dropCutRequests = (session) => {
   const own = session.consoleErrors.filter((text) => !/ERR_|Failed to load resource/.test(text));
   session.consoleErrors.splice(0, session.consoleErrors.length, ...own);
 };
+/** The copies the page keeps in the browser's own storage: the size of each. */
+const copiesInBrowser = (page) =>
+  page.evaluate(async () => {
+    const sizes = [];
+    for await (const [name, handle] of (await navigator.storage.getDirectory()).entries())
+      if (name.startsWith('datacare-backup-')) sizes.push((await handle.getFile()).size);
+    return sizes;
+  });
 /** Camera photos on tags for the run: the backup file of a shop with photos, larger than 10 MB. */
 async function withTagPhotos(ctx, run, photos = 3) {
   const drop = () =>
@@ -284,6 +292,7 @@ export const restoreJourneyCases = [
             0,
           );
           assert.equal(downloads, 0);
+          assert.deepEqual(await copiesInBrowser(page), [], 'the part that arrived is gone');
           assert.deepEqual(await backupRuns(ctx), before);
           await line.send('Network.disable');
           dropCutRequests(session);
@@ -382,6 +391,54 @@ export const restoreJourneyCases = [
           observation: `${artifact.bytes.length} bytes went in ${parts} parts of 8 MB: Stop Sending deleted the first try, a lost answer sent its part again, a second Check File sent nothing, another file deleted the upload`,
           expected: { parts, sentAgain: 1, changed: false },
           database: { before, after },
+        };
+      }),
+  ),
+  C(
+    'download.over-the-disk-and-leaving',
+    'T13',
+    'refusal',
+    'UT_BKP.cs:1216-1250 writes straight to the disk; web B3-01 to B3-04: the page writes the download to the disk as it arrives, a lost answer to its last question does not throw the file away, and closing the page deletes a file sent for a restore',
+    async (ctx) =>
+      withTagPhotos(ctx, async () => {
+        const session = await ctx.session();
+        const { page } = session;
+        await page.setViewportSize(DESKTOP_SCREEN);
+        await open(page);
+        await select(page);
+        const before = await backupRuns(ctx);
+        let asked = 0;
+        await page.route('**/api/backup/last', (route) =>
+          ++asked === 2 ? route.abort() : route.fallback(),
+        );
+        const artifact = await download(page);
+        assert.equal(asked, 3, 'before the backup, after it without an answer, and again');
+        assert.deepEqual(await copiesInBrowser(page), [artifact.bytes.length]);
+        const after = await backupRuns(ctx);
+        assert.equal(after.length, before.length + 1);
+
+        const started = page.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' && new URL(response.url()).pathname === UPLOADS,
+        );
+        await checkFile(page, backupFile('backup.json.gz', artifact.bytes));
+        const { uploadId } = await (await started).json();
+        await page.getByTestId('backup-restore-preview').waitFor();
+        const ask = async () =>
+          (await page.request.get(`${UPLOADS}/${uploadId}?step=preview`)).status();
+        assert.equal(await ask(), 200, 'the file is on the server');
+        await page.goto('about:blank');
+        let status = 200;
+        for (let look = 0; look < 50 && status === 200; look += 1) {
+          await page.waitForTimeout(100);
+          status = await ask();
+        }
+        assert.equal(status, 404, 'the server deleted the file');
+        dropCutRequests(session);
+        return {
+          observation: `${artifact.bytes.length} bytes went over the browser's own storage; the lost last answer was asked for again and the file was saved; after the page was left the uploaded file was gone from the server`,
+          expected: { asked: 3, uploadAfterLeaving: 404 },
+          database: { before: before.length, after: after.length },
         };
       }),
   ),

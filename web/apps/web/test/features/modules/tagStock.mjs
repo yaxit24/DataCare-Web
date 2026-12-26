@@ -1,3 +1,4 @@
+import { tagStockC5Cases } from './tagScreensC5.mjs';
 import assert from 'node:assert/strict';
 import { pressWhileLoading } from './pressWhileLoading.mjs';
 import { pickHelpRow } from './codeHelpShared.mjs';
@@ -61,6 +62,7 @@ import { summCases } from './tagStockSummCases.mjs';
  * contains the case prefix). Journeys below operate the real voucher screens.
  */
 const tagStockCases = [
+  ...tagStockC5Cases({ C }),
   blankEnterHelpCase(C, {
     source: 'RP_TAG.cs:9582, :9544',
     boxes: [

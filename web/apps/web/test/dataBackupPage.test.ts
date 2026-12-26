@@ -32,14 +32,17 @@ describe('Data Backup operator page source contract', () => {
 
   it('uses the guarded server filename and refuses before issuing a request', () => {
     const text = source();
-    expect(text).toContain("getDownload('/backup')");
+    expect(text).toContain('await downloadBackup(');
+    expect(readFileSync(resolve(process.cwd(), 'lib/backupDownload.ts'), 'utf8')).toContain(
+      "getDownload('/backup', ",
+    );
     expect(text).toContain('a.download = filename');
     expect(text).toContain('selectButton.current?.focus()');
     expect(text).toContain('if (!destinationSelected)');
     expect(text).toContain('useEffect(() =>');
     expect(text).toContain('}, [pathname]);');
     expect(text.indexOf('if (!destinationSelected)')).toBeLessThan(
-      text.indexOf("getDownload('/backup')"),
+      text.indexOf('await downloadBackup('),
     );
     expect(text).toContain('busyRef.current');
   });

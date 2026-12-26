@@ -4,7 +4,10 @@ import {
   approvalLineFromApi,
   approvalLineInput,
   blankApprovalLine,
+  importedApprovalRows,
   lineFromTag,
+  reopenedApprovalRows,
+  withNetAmount,
   type ApprovalLine,
 } from '../components/ApprovalGrid';
 import { DEFAULT_APPROVAL_ROW_SETTINGS, workApprovalRow } from '../lib/approvalRow';
@@ -19,6 +22,41 @@ const work = (patch: Record<string, string>, base = blankApprovalLine()) => {
   const next = { ...base, ...patch };
   return workApprovalRow(next, base, DEFAULT_APPROVAL_ROW_SETTINGS);
 };
+
+describe('the Net cell of an imported row (TR_APR_ISU.cs:7750-7753, :7814-7815, :6932-7028)', () => {
+  const issue = [
+    { itCode: 'ORG', isuNo: '00001', labourAmount: 100.25 },
+    { itCode: 'ORG', isuNo: '00001', labourAmount: 50, mrp: 250.75 },
+    { itCode: 'ORG', isuNo: '00001', labourAmount: 50 },
+  ].map(approvalLineFromApi);
+
+  it('is worked on row 1, the Mrp on another row, and empty without one', () => {
+    const rows = importedApprovalRows(issue);
+    expect(rows.map((row) => row.netAmount)).toEqual(['100.3', '250.75', '']);
+    expect(rows.map((row) => approvalLineInput(row).netAsImported)).toEqual([
+      undefined,
+      true,
+      true,
+    ]);
+  });
+
+  it('is worked when the cursor enters the row', () => {
+    const entered = withNetAmount(importedApprovalRows(issue)[1]!);
+    expect(entered.netAmount).toBe('300.8');
+    expect(approvalLineInput(entered)).not.toHaveProperty('netAsImported');
+  });
+
+  it('stays as saved on a reopened return, row 1 worked (:5960-5961)', () => {
+    const saved = [
+      { itCode: 'ORG', isuNo: '00001', labourAmount: 50, netAmount: 0 },
+      { itCode: 'ORG', isuNo: '00001', labourAmount: 50, netAmount: 0 },
+      { itCode: 'ORG', isuNo: '00001', labourAmount: 50, netAmount: 50 },
+    ].map(approvalLineFromApi);
+    const rows = reopenedApprovalRows(saved);
+    expect(rows.map((row) => row.netAsImported)).toEqual(['', 'Y', '']);
+    expect(rows[0]!.netAmount).toBe('50');
+  });
+});
 
 describe('workApprovalRow', () => {
   it('works Net, Fine and LbrAmt of the desktop example', () => {

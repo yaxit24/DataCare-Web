@@ -1186,8 +1186,8 @@ export async function getPartyPhoto(
   });
 }
 
-/** The largest photo the screen takes (a 178×146 picture box; JPEG files of a few hundred KB). */
-export const PARTY_PHOTO_MAX_BYTES = 2_000_000;
+/** The largest photo taken, as every photo box; the screen makes a larger one smaller first (G301). */
+export const PARTY_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
 
 /** BtnImgS_Click / BtnImgC_Click (:8181-8392): the picked JPEG replaces the code's photo at once. */
 export async function setPartyPhoto(
@@ -1202,7 +1202,7 @@ export async function setPartyPhoto(
   if (!m) throw new PartyMasterValidationError('the photo must be a JPEG or PNG image');
   const buf = Buffer.from(m[2] ?? '', 'base64');
   if (!buf.length || buf.length > PARTY_PHOTO_MAX_BYTES)
-    throw new PartyMasterValidationError('the photo must be at most 2 MB');
+    throw new PartyMasterValidationError('the photo must be at most 4 MB');
   await withTxBudget(prisma, scope.tenantId, 'voucher', async (tx: any) => {
     await tx.$executeRawUnsafe(
       `DELETE FROM "AC_IMAGE" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "AC_CODE"=$4`,

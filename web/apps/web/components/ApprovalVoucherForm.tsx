@@ -16,6 +16,7 @@ import {
   approvalFine,
   approvalLineFromApi,
   approvalLineInput,
+  reopenedApprovalRows,
   approvalStonesFromApi,
   blankApprovalLine,
   type ApprovalDesignRow,
@@ -198,10 +199,9 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
       userDelete: view.userDelete === true,
       refusal: view.deleteRefusal ?? '',
     });
-    const loaded = (view.lines ?? []).map((line) => ({
-      ...approvalLineFromApi(line),
-      reopened: 'E',
-    }));
+    const loaded = reopenedApprovalRows(
+      (view.lines ?? []).map((line) => ({ ...approvalLineFromApi(line), reopened: 'E' })),
+    );
     setHidden({ no: String(view.hiddenVoucherNo ?? ''), shown: false });
     openedTotal.current = approvalValueTotal(loaded);
     setLines(loaded.length ? loaded : [blankApprovalLine()]);

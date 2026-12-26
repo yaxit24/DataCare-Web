@@ -143,7 +143,7 @@ export function RepairImagePanel({
             </div>
             <div>
               <div className="field">
-                <label htmlFor={`${testId}-file`}>Attach JPEG / PNG (max 4 MB)</label>
+                <label htmlFor={`${testId}-file`}>Attach JPEG / PNG</label>
                 <input
                   key={identity}
                   id={`${testId}-file`}

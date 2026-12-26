@@ -1,3 +1,4 @@
+import { nextTagNumber } from '../tagNumbers.mjs';
 import assert from 'node:assert/strict';
 import { tagPurchaseLine } from './purchaseLineTag.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
@@ -46,7 +47,7 @@ export async function openTags(page, tags) {
       await page.getByRole('button', { name: '+ Add tag', exact: true }).click();
       await page.getByLabel(`Tag no row ${row}`, { exact: true }).waitFor();
     }
-    if (t.tag) await page.getByLabel(`Tag no row ${row}`, { exact: true }).fill(t.tag);
+    if (t.tag) await nextTagNumber(page, row, t.tag);
     await pickCode(page, `Item code row ${row}`, t.item ?? ITEMS.gold.code);
     const fields = {
       tblCode: t.counter,

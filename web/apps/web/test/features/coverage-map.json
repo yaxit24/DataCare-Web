@@ -594,7 +594,8 @@
         "web/apps/api/src/routes/backupDownload.ts",
         "web/apps/api/src/routes/backupRestore.ts",
         "web/apps/web/components/BackupRestorePanel.tsx",
-        "web/apps/web/lib/backupUpload.ts"
+        "web/apps/web/lib/backupUpload.ts",
+        "web/apps/web/lib/backupDownload.ts"
       ]
     },
     "accountLedger": {

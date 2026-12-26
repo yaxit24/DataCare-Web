@@ -409,12 +409,14 @@ describe('payload', () => {
         /\{ label: '[^']+', kind: '(?:tag|item|text|number|transferItem)', field: '(\w+)'/g,
       ),
     ].map((match) => match[1]!);
-    expect(editable).toHaveLength(20);
+    expect(editable).toHaveLength(21);
     const cancel = linePayload(tagRow(), 'cancel');
     const transfer = linePayload({ ...tagRow('transfer'), trfrItCode: 'OG' }, 'transfer');
-    for (const field of editable) expect(field in cancel || field in transfer, field).toBe(true);
-    // Ght% and TrfrItmName are display-only; nothing else is left out.
-    expect(form).toContain("{ label: 'Ght%', kind: 'display', field: 'ghtPct'");
+    // Ght% is typed and stops there: nothing uses or saves it (TR_TAG_CAN.cs:3061-3069, :5110-5183).
+    expect('ghtPct' in cancel || 'ghtPct' in transfer).toBe(false);
+    for (const field of editable.filter((name) => name !== 'ghtPct'))
+      expect(field in cancel || field in transfer, field).toBe(true);
+    // TrfrItmName is display-only; nothing else is left out.
     expect(form).toContain("{ label: 'TrfrItmName', kind: 'transferName', field: 'trfrItName'");
   });
 

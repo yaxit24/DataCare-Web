@@ -141,7 +141,7 @@ const n = (value: unknown): number => (value == null || value === '' ? 0 : Numbe
 const text = (value: unknown): string => String(value ?? '').trim();
 const r2 = (value: number): number => Math.round((value + 1e-9) * 100) / 100;
 
-function completeScope(scope: VoucherScope): asserts scope is CompleteScope {
+export function completeScope(scope: VoucherScope): asserts scope is CompleteScope {
   if (!scope.tenantId || !scope.coCode || !scope.lcCode || !scope.coYear || !scope.coBook) {
     throw new StockVoucherValidationError(
       'stock voucher requires tenant, company, location, fiscal year, and configured book',
@@ -149,7 +149,7 @@ function completeScope(scope: VoucherScope): asserts scope is CompleteScope {
   }
 }
 
-function businessDate(value: Date | string | undefined): { date: Date; iso: string } {
+export function businessDate(value: Date | string | undefined): { date: Date; iso: string } {
   const raw =
     value instanceof Date ? value.toISOString().slice(0, 10) : text(value) || businessToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
@@ -176,7 +176,11 @@ function params(scope: CompleteScope, voucherNo: string): unknown[] {
   return [scope.tenantId, scope.coCode, scope.lcCode, scope.coYear, scope.coBook, voucherNo];
 }
 
-async function resolveBookTx(tx: any, scope: CompleteScope, kind: Kind): Promise<BookPolicy> {
+export async function resolveBookTx(
+  tx: any,
+  scope: CompleteScope,
+  kind: Kind,
+): Promise<BookPolicy> {
   const rows: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
     `WITH candidates AS (
        SELECT "BOOK_NAME","BOOK_SNAME","MAIN_BOOK","BOOK_INOUT","DATA_TYPE",row_id,
@@ -209,7 +213,7 @@ async function resolveBookTx(tx: any, scope: CompleteScope, kind: Kind): Promise
   };
 }
 
-async function assertDatesOpenTx(
+export async function assertDatesOpenTx(
   tx: any,
   scope: CompleteScope,
   requested: { date: Date; iso: string },
@@ -237,7 +241,7 @@ async function assertDatesOpenTx(
   });
 }
 
-async function headerTx(
+export async function headerTx(
   tx: any,
   scope: CompleteScope,
   voucherNo: string,

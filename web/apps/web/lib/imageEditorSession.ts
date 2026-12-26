@@ -1,4 +1,5 @@
 import { ApiError } from './api';
+import { MAX_PHOTO_BYTES, shrinkPhoto } from './shrinkPhoto';
 
 export type EditableImage =
   | { state: 'absent' }
@@ -75,7 +76,7 @@ function validatePayload(payload: ImageEditorPayload): ImageEditorPayload {
 }
 
 function validateFile(file: File) {
-  if (!file.size || file.size > 4 * 1024 * 1024)
+  if (!file.size || file.size > MAX_PHOTO_BYTES)
     throw new Error('Select a JPEG or PNG image up to 4 MB.');
   // Some file choosers omit MIME. The server always checks the actual bytes and decodes the image.
   if (file.type && !['image/jpeg', 'image/png'].includes(file.type))
@@ -186,14 +187,15 @@ export class ImageEditorSession {
     this.set({ pendingFile: file, writing: true, error: '', conflict: false });
     let committed = false;
     try {
-      validateFile(file);
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      const photo = await shrinkPhoto(file);
+      validateFile(photo);
+      const bytes = new Uint8Array(await photo.arrayBuffer());
       if (!this.current(generation) || !this.canMutate()) return false;
       let binary = '';
       for (let index = 0; index < bytes.length; index += 8192)
         binary += String.fromCharCode(...bytes.subarray(index, index + 8192));
       await this.transport.upload(
-        { data: btoa(binary), mimeType: file.type || undefined },
+        { data: btoa(binary), mimeType: photo.type || undefined },
         lease.version,
       );
       committed = true;

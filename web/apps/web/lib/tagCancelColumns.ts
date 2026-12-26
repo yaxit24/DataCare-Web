@@ -4,16 +4,7 @@ import type { GridRow } from './tagCancelVoucher';
 /** The columns of TR_TAG_CAN's two grids for Tag Cancel, Tag Transfer and Stock Adjust, and the company's setup of them. */
 
 type ColumnKind =
-  | 'index'
-  | 'tag'
-  | 'item'
-  | 'text'
-  | 'number'
-  | 'display'
-  | 'transferItem'
-  | 'transferName'
-  | 'sign'
-  | 'lot';
+  'index' | 'tag' | 'item' | 'text' | 'number' | 'transferItem' | 'transferName' | 'sign' | 'lot';
 
 export interface GridColumn {
   /** The desktop's original caption: the `COL_NAME` of the company column setup (TR_TAG_CAN.cs:2717) and the cell names. */
@@ -41,7 +32,7 @@ export const CANCEL_COLUMNS: readonly GridColumn[] = [
   { label: 'GrWt', kind: 'number', field: 'grossWt', width: 72 },
   { label: 'LsWt', kind: 'number', field: 'lessWt', width: 64 },
   { label: 'NetWt', kind: 'number', field: 'netWt', width: 72 },
-  { label: 'Ght%', kind: 'display', field: 'ghtPct', width: 48 },
+  { label: 'Ght%', kind: 'number', field: 'ghtPct', width: 48 },
   { label: 'GhtWt', kind: 'number', field: 'ghtWt', width: 64 },
   { label: 'Touch', kind: 'number', field: 'touch', width: 60 },
   { label: 'West%', kind: 'number', field: 'westPct', width: 60 },

@@ -468,6 +468,12 @@ type Cookie = string;
       await holder01;
       expect(busy.statusCode, busy.body).toBe(503);
       expect(busy.json()).toMatchObject({ error: 'company-busy', retryable: true });
+      // The trail has the refused request too: its row does not wait for the company's lock (B3-05).
+      const trail = await owner.$queryRawUnsafe(
+        `SELECT 1 FROM "audit_log" WHERE tenant_id=$1 AND action='PUT' AND path='/company-identity' AND status=503`,
+        tenantId,
+      );
+      expect(trail).toHaveLength(1);
     } finally {
       release();
       await holder;

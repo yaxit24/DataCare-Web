@@ -1,3 +1,4 @@
+import { nextTagNumber } from '../tagNumbers.mjs';
 import assert from 'node:assert/strict';
 import { fillReturnLine } from './returnGrid.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
@@ -307,7 +308,7 @@ export async function saveTagOpening(page, date, tags) {
       await page.getByRole('button', { name: '+ Add tag', exact: true }).click();
       await page.getByLabel(`Tag no row ${row}`, { exact: true }).waitFor();
     }
-    await page.getByLabel(`Tag no row ${row}`, { exact: true }).fill(t.tag);
+    await nextTagNumber(page, row, t.tag);
     const item = page.getByLabel(`Item code row ${row}`, { exact: true });
     await item.fill(t.item);
     await pickFromList(item, t.item);

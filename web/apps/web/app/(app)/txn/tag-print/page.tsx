@@ -36,8 +36,7 @@ import type { HelpColumn } from '../../../../lib/msHelp';
  * Label.
  *
  * Deliberate differences: Print shows the web's HTML label sheet (one layout per Crystal label file, the SubTagPrint lines
- * from BAR_DETL's BAR_IDTL) and the QR picture is generated into it; F1 keeps the Book (the desktop's CLEAR_DATA clears it); the typed cells of ItCode, Counter and GrWt are not editable because a label is copied from
- * BAR_DETL; the RFID button and the Print Type box (named registrations only) are left out; a name PRINT_MAST lacks is
+ * from BAR_DETL's BAR_IDTL) and the QR picture is generated into it; what is typed over in the grid is, as on the desktop, neither printed nor saved: a label is copied from BAR_DETL; the RFID button and the Print Type box (named registrations only) are left out; a name PRINT_MAST lacks is
  * refused. Delete and Save outside Hm Id Update do nothing, as the desktop's empty BtnDelete_Click (:5097-5099) and its
  * BtnSave_Click, which returns at once (:5073-5078) (U232).
  */
@@ -47,7 +46,6 @@ const M = {
   HM_FIRST: 'Please First Update Hmid Data and Then print',
   DUPLICATE: 'Duplicate Tag No',
   REMOVE: 'This Row Record will Removed permantley ?',
-  NOTHING: 'Please select the tags to print (Y) and try.',
   DEFAULT_SET: 'Tag Print Report Default Set',
 } as const;
 
@@ -80,6 +78,8 @@ interface Row {
 }
 interface GridRow extends Row {
   y: boolean;
+  /** Cells typed over: shown, never printed nor saved (MSG_LeaveCell, UT_TAG_PRINT.cs:2241-2320). */
+  over?: Record<string, string>;
 }
 interface Rights {
   canUpdate: boolean;
@@ -237,6 +237,16 @@ const blankRow = (): GridRow => ({
   hmIds: ['', '', '', ''],
   hmWts: ['', '', '', ''],
 });
+/** The entry box's length per text cell (MSG_EnterCell, :2155-2191); a number cell takes 10. */
+const TEXT_LENGTH: Record<string, number> = {
+  itCode: 5,
+  counter: 3,
+  design: 20,
+  size: 20,
+  lCode: 10,
+  krCode: 5,
+};
+const DECIMALS: Record<string, number> = { pcs: 0, grossWt: 3, netWt: 3, ghatWt: 3, fine: 3 };
 /** MS_ACCT-style KeyPress: every typed key upper-cased. */
 const typed = (value: string) => value.toUpperCase().replace(/'/g, '');
 const messageOf = (error: unknown) =>
@@ -328,8 +338,10 @@ export default function TagPrintPage() {
     })();
   }, [focus]);
 
-  /** CLEAR_DATA's boxes and grid without the Book and the combos (BtnF1_Click's clear, UT_TAG_PRINT.cs:5014-5042). */
+  /** CLEAR_DATA's boxes and grid without the combos (BtnF1_Click's clear, UT_TAG_PRINT.cs:4992-5019, :5231). */
   function clearForVoucher() {
+    setBook('');
+    setBookName('');
     setGroup('');
     setGroupName('');
     setProduct('');
@@ -412,8 +424,8 @@ export default function TagPrintPage() {
     const { kind } = help;
     setHelp(null);
     if (kind === 'vouchers') {
-      // F1 (BtnF1_Click :5256-5263) runs CLEAR_DATA before it sets Vch No: the grid, the Hm Id Update tick, the boxes
-      // (:5014-5042); the Book stays (see above). Enter on an unknown Vch No only sets it (:5333-5337).
+      // F1 (BtnF1_Click :5256-5263) runs CLEAR_DATA before it sets Vch No: the grid, the Hm Id Update tick and the
+      // boxes, the Book too (:4992-5019). Enter on an unknown Vch No only sets it (:5333-5337).
       if (help.clear) clearForVoucher();
       setVchNo(row.vchNo ?? '');
       return focus('vchNo');
@@ -576,6 +588,12 @@ export default function TagPrintPage() {
     );
   }
 
+  /** A cell typed over (UT_TAG_PRINT.cs:3883-4088); leaving a number cell gives it its decimals (:2262-2315). */
+  const typeOver = (index: number, key: string, value: string) =>
+    setRows((list) =>
+      list.map((r, i) => (i === index ? { ...r, over: { ...r.over, [key]: value } } : r)),
+    );
+
   function onCellKeyDown(event: KeyboardEvent<HTMLElement>, index: number, key: string) {
     if (event.ctrlKey && (event.key === 'd' || event.key === 'D')) {
       event.preventDefault();
@@ -620,9 +638,7 @@ export default function TagPrintPage() {
       setCurrent(index);
       return void addTag(rows[index]!.tagNo);
     }
-    const editable = cols.filter(
-      (c) => c.key === 'y' || c.key === 'tagNo' || (hm && HM_EDITABLE.has(c.key)),
-    );
+    const editable = cols.filter((c) => c.key !== 'sr');
     const at = editable.findIndex((c) => c.key === key);
     const nextCol = editable[at + 1];
     if (nextCol) return focus(`cell-${index}-${nextCol.key}`);
@@ -639,7 +655,7 @@ export default function TagPrintPage() {
 
   async function stageAndShow() {
     const tags = filled.filter((r) => r.y).map((r) => ({ tagNo: r.tagNo, vchSrno: r.vchSrno }));
-    if (!tags.length && !Number(skip)) return setMsg({ kind: 'err', text: M.NOTHING });
+    // With no row marked Y the print box opens all the same, with nothing in it (UT_TAG_PRINT.cs:5133-5169).
     const { notice } = await post<{ notice?: string }>('/stock/tag-print-screen/print', {
       bookCode: book.trim(),
       labelSkip: skip,
@@ -1001,9 +1017,33 @@ export default function TagPrintPage() {
                           />
                         </td>
                       );
+                    if (!r.tagNo) return <td key={c.key} />;
+                    const isText = c.key in TEXT_LENGTH;
                     return (
-                      <td key={c.key} style={{ textAlign: c.align }}>
-                        {value}
+                      <td key={c.key}>
+                        <input
+                          ref={reg(id)}
+                          aria-label={`${c.title} row ${i + 1}`}
+                          value={r.over?.[c.key] ?? value}
+                          maxLength={TEXT_LENGTH[c.key] ?? (c.key === 'pcs' ? 8 : 10)}
+                          style={{ width: c.width - 12, textAlign: c.align }}
+                          onFocus={() => setCurrent(i)}
+                          onChange={(e) =>
+                            typeOver(
+                              i,
+                              c.key,
+                              isText
+                                ? typed(e.target.value)
+                                : e.target.value.replace(/[^0-9.]/g, ''),
+                            )
+                          }
+                          onBlur={() => {
+                            const now = r.over?.[c.key];
+                            if (now !== undefined && !isText)
+                              typeOver(i, c.key, (Number(now) || 0).toFixed(DECIMALS[c.key] ?? 2));
+                          }}
+                          onKeyDown={(e) => onCellKeyDown(e, i, c.key)}
+                        />
                       </td>
                     );
                   })}

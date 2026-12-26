@@ -542,10 +542,13 @@ type Cookie = string;
       expect(response.body).toContain('R002');
       expect(response.body).toContain('C001');
       expect(response.body).not.toContain('R001');
-      // Nothing marked Y and no skip: refused, and the staging is left alone.
+      // TPR-035: nothing marked Y and no skip clears the staging and prints an empty sheet (UT_TAG_PRINT.cs:5121-5169).
       response = await request(adminCookie, 'POST', `${API}/print`, { bookCode: 'TOP', tags: [] });
-      expect(response.statusCode).toBe(400);
-      expect((await staged()).length).toBe(4);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(await staged()).toEqual([]);
+      response = await request(adminCookie, 'GET', `${API}/labels`);
+      expect(response.statusCode).toBe(200);
+      expect(response.body).not.toContain('class="lbl');
       response = await request(adminCookie, 'POST', `${API}/print`, {
         bookCode: 'TOP',
         labelSkip: 501,
