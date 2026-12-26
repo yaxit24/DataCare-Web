@@ -3,6 +3,8 @@ import { businessTimeZone, businessTimeZoneProblems } from '../shared/businessCl
 
 export interface RuntimeConfig {
   isProduction: boolean;
+  /** Whether a request may name its tenant (x-tenant-id) at sign-in: only a development server that asks for it. */
+  allowTenantHeader: boolean;
   port: number;
   jwtSecret: string;
   databaseUrl?: string;
@@ -91,6 +93,7 @@ export function resolveRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runt
 
   return {
     isProduction,
+    allowTenantHeader: !isProduction && isEnabled(env.ALLOW_TENANT_HEADER),
     port,
     jwtSecret,
     databaseUrl: env.DATABASE_URL?.trim() || undefined,

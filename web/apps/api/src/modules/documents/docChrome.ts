@@ -1,14 +1,11 @@
 import { round } from '@datacare/core';
+import { escapeHtml } from '../reports/render.js';
 /** Shared A4 print-document chrome for faithful customer/vendor/karigar-facing
  *  documents (GST tax invoice, purchase bill, karigar issue voucher…), mirroring
  *  the desktop Crystal bills (company GSTIN header, bill-to w/ GSTIN + state,
  *  line table, tax split, bank/UPI footer, signatory). One shell, many documents. */
 
-export const esc = (s: any): string =>
-  String(s ?? '').replace(
-    /[&<>]/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c] as string,
-  );
+export const esc = escapeHtml;
 export const num = (v: any): number => Number(v ?? 0) || 0;
 export const money = (v: any): string =>
   num(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

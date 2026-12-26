@@ -273,7 +273,7 @@ import {
 } from '../modules/vouchers/version.js';
 import { listYears, createYear, carryForwardOpenings } from '../modules/masters/year.js';
 import { reminders } from '../modules/finance/reminders.js';
-import { getPartyPhoto, setPartyPhoto, familyMembers } from '../modules/masters/party.js';
+import { familyMembers } from '../modules/masters/party.js';
 import {
   listLabourItems,
   applyLabourUpdate,
@@ -6306,26 +6306,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     const s = readScope(req);
     return run(reply, 200, () =>
       dataRefresh(prisma, { tenantId: s.tenantId, coCode: s.coCode, coYear: sess(req).coYear }),
-    );
-  });
-  app.get('/party/:acCode/photo', auth, async (req) => {
-    const s = readScope(req);
-    return getPartyPhoto(
-      prisma,
-      { tenantId: s.tenantId, coCode: s.coCode },
-      String((req.params as any).acCode),
-    );
-  });
-  app.post('/party/:acCode/photo', auth, async (req, reply) => {
-    if (!guard(req, reply, 'update')) return;
-    const s = readScope(req);
-    return run(reply, 200, () =>
-      setPartyPhoto(
-        prisma,
-        { tenantId: s.tenantId, coCode: s.coCode, lcCode: s.lcCode },
-        String((req.params as any).acCode),
-        body(req).dataUrl,
-      ),
     );
   });
   app.get('/party/:acCode/family', auth, async (req) => {

@@ -16,7 +16,7 @@ async function main() {
     logger: config.logger,
     secureCookies: config.secureCookies,
     defaultTenantId: config.tenantId,
-    allowTenantHeader: !config.isProduction,
+    allowTenantHeader: config.allowTenantHeader,
     edition: config.edition,
     trustProxy: process.env.TRUST_PROXY?.trim() || undefined,
   });

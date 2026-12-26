@@ -67,6 +67,10 @@ So inside a Lite tenant the only real privilege boundary is **admin (`LOGIN_CATG
 
 ---
 
+**State on 27 December 2026.** Closed: F-01 to F-07, F-09 and F-12 (earlier packages), F-08, F-10, F-11, F-15 and F-16 (this
+change). F-13 is no secret: the field holds a three-digit code (`Ac_Image.cs:6591`). Accepted: F-14, because the runtime role may lock those tables and read their sequences anyway, so the helper
+gives it nothing more. Plaintext desktop passwords are never imported (`tools/cutover`: `LOGIN_PWD` is a secret column).
+
 ## 2. Findings in detail
 
 ### F-01 High: the generic master list returns integration secrets to every Lite user

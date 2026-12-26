@@ -2,6 +2,7 @@ import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { resetUserPassword } from '../src/modules/auth/passwordAccount.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { FORM_CATALOG } from '../src/modules/rbac/formCatalog.js';
@@ -602,5 +603,20 @@ type Row = Record<string, any>;
     );
     expect((await login(T, 'kamal-sona-chandi')).statusCode).toBe(200);
     expect(await state(T)).toEqual({ n: 0, blocked: null });
+  });
+
+  it('a new password from the administrator ends the block at once', async () => {
+    await owner.$executeRawUnsafe(
+      `UPDATE "LOGIN_MAST" SET "FAILED_LOGIN_COUNT"=9,"LOGIN_BLOCKED_UNTIL"=clock_timestamp() + interval '15 minutes'
+        WHERE tenant_id=$1 AND "LOGIN_NAME"='KAMAL'`,
+      T,
+    );
+    expect((await login(T, 'kamal-sona-chandi')).statusCode).toBe(401);
+    await resetUserPassword(runtime, {
+      ...{ tenantId: T, coCode: '01', loginName: 'KAMAL' },
+      newPassword: 'nava-varas-mangal',
+    });
+    expect(await state(T)).toEqual({ n: 0, blocked: null });
+    expect((await login(T, 'nava-varas-mangal')).statusCode).toBe(200);
   });
 });
