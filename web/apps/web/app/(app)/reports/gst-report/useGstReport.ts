@@ -59,8 +59,6 @@ const messageOf = (error: unknown): string => {
   if (error.status >= 500) return 'Unable to run the GST report.';
   const code = String(error.body?.error ?? '');
   if (code === 'missing-section') return 'Please Select Section Type And Try...';
-  if (code === 'date-outside-year') return 'Date must be inside the selected financial year.';
-  if (code === 'invalid-date-range') return 'From Date must not be after To Date.';
   if (code === 'section-not-supported')
     return `The ${String(error.body?.section ?? 'selected')} section is not settled by the desktop source.`;
   if (code === 'csv-not-settled') return EXP_CSV_BLOCKED;
@@ -171,7 +169,7 @@ export function useGstReport(coYear: string) {
   );
   /**
    * "Gstr 1", "Gstr 2" and "Gstr 3" of the desktop's Lite edition print the Crystal forms (RP_GST.cs:2640-2653,
-   * :3148-3181, :3479-3485). The screen's own buttons keep the grids, so the prints have their own: the form for the
+   * :3148-3181, :3479-3485), and so do the screen's. The web's grids have buttons of their own: the form for the
    * dates, Book, Party and (Gstr 1) Section Type on the screen, saved as a PDF.
    */
   const printDoc = useCallback(

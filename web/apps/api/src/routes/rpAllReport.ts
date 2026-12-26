@@ -1,3 +1,4 @@
+import { joinDocumentCopies } from '../modules/documents/documentCopies.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   orderReport,
@@ -22,6 +23,7 @@ import { renderXlsx } from '../modules/reports/xlsx.js';
  *   GET /reports/sales-report/export.csv   the same dataset, every row, as CSV  (Print right)
  *   GET /reports/sales-report/export.xlsx  the same dataset as Excel             (Print right)
  *   GET /reports/sales-report/export.pdf   the same dataset as PDF               (Print right, G54)
+ *   GET /reports/sales-report/bills.html   every bill of a bill button as one document (Print right, RSL-056)
  *   GET /reports/order-report[/export.csv|.xlsx|.pdf]  the Order Report caption, the same way
  *
  * Company, location and year come from the session; the query may only narrow them (filters.ts). Rights are
@@ -133,6 +135,37 @@ export function registerRpAllReportRoutes(app: FastifyInstance, h: RpAllRouteHel
       if (fail(reply, error)) return reply;
       throw error;
     }
+  });
+
+  /**
+   * Sales Bill, Cash/Bank Bill and Wh Summ's bills print every chosen bill in one go (RP_ALL.cs:9049-9064, :9812-9827,
+   * :11033-11048). Each bill is its own voucher print, asked for with the caller's session, so the voucher's own Print
+   * right and layout hold; the pages are joined in the order of the list. One refused bill refuses the whole print.
+   */
+  app.get('/reports/sales-report/bills.html', auth as any, async (req, reply) => {
+    if (!guard(req, reply, 'print')) return;
+    let result: RpAllResult;
+    try {
+      result = await build('sales', req);
+    } catch (error) {
+      if (fail(reply, error)) return reply;
+      throw error;
+    }
+    if (!result.bills?.length) return reply.code(404).send({ error: 'no-bills' });
+    const pages: string[] = [];
+    for (const bill of result.bills) {
+      const page = await app.inject({
+        method: 'GET',
+        url: bill.print,
+        headers: { cookie: req.headers.cookie ?? '' },
+      });
+      if (page.statusCode !== 200)
+        return reply.code(page.statusCode).type('application/json').send(page.body);
+      if (!page.body.includes('<div class="page">'))
+        throw new Error(`The print of ${bill.voucherKey} has no page to join.`);
+      pages.push(page.body);
+    }
+    return reply.type('text/html; charset=utf-8').send(joinDocumentCopies(pages));
   });
 
   app.get('/reports/order-report', auth as any, async (req, reply) => {

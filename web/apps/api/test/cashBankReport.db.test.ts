@@ -341,19 +341,32 @@ async function seed() {
     });
   });
 
-  it('refuses From after To and dates outside the session year before it runs a query', async () => {
-    await expect(run({ fromDate: '2024-04-20', toDate: '2024-04-10' })).rejects.toMatchObject({
-      code: 'invalid-date-range',
-      statusCode: 400,
+  it('lists nothing for From after To or for dates of another year (RP_CASH_BANK.cs:3160-3162, RCB-004)', async () => {
+    const usual = await run({ partyCode: '00001' });
+    const reversed = await run({
+      partyCode: '00001',
+      fromDate: '2024-04-20',
+      toDate: '2024-04-10',
     });
-    await expect(run({ fromDate: '2024-03-31' })).rejects.toMatchObject({
-      code: 'date-outside-year',
-      statusCode: 400,
-      details: { fiscalFrom: '2024-04-01', fiscalTo: '2025-03-31' },
+    expect(reversed.rows.filter((r) => r.vchNo)).toEqual([]);
+    const before = await run({
+      partyCode: '00001',
+      fromDate: '2023-01-01',
+      toDate: '2023-01-31',
     });
-    await expect(run({ toDate: '2025-04-01' })).rejects.toMatchObject({
-      code: 'date-outside-year',
+    expect(before.rows.filter((r) => r.vchNo)).toEqual([]);
+    const after = await run({
+      partyCode: '00001',
+      fromDate: '2025-04-01',
+      toDate: '2025-04-30',
     });
+    expect(after.rows.filter((r) => r.vchNo)).toEqual([]);
+    // A period reaching past both ends of the year lists the year's own rows, the opening being that of its first day.
+    const wide = await run({ partyCode: '00001', fromDate: '2024-03-01', toDate: '2025-04-30' });
+    expect(wide.rows.length).toBeGreaterThanOrEqual(usual.rows.length);
+    expect(wide.opening.net).toBe(
+      (await run({ partyCode: '00001', fromDate: '2024-04-01', toDate: '2025-03-31' })).opening.net,
+    );
     // A session without a readable year runs nothing at all.
     await expect(run({}, { coYear: undefined })).rejects.toMatchObject({
       code: 'scope-incomplete',
@@ -630,13 +643,8 @@ async function seed() {
     expect(other.records.map((r) => r.crAmt)).toEqual([123456]);
   });
 
-  it('holds the request to the session year and refuses what the screen refuses', async () => {
-    await expect(print({ fromDate: '2024-04-20', toDate: '2024-04-10' })).rejects.toMatchObject({
-      code: 'invalid-date-range',
-    });
-    await expect(print({ fromDate: '2024-03-31' })).rejects.toMatchObject({
-      code: 'date-outside-year',
-    });
+  it('prints an empty list for From after To and refuses what the screen refuses', async () => {
+    expect((await print({ fromDate: '2024-04-20', toDate: '2024-04-10' })).records).toEqual([]);
     await expect(print({ partyCode: 'NOPE' })).rejects.toMatchObject({
       code: 'account-not-found',
       statusCode: 404,

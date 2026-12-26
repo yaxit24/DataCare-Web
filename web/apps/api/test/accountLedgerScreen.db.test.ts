@@ -510,6 +510,27 @@ const shopDay = (instant = new Date()): string =>
     ]);
   });
 
+  it('Date is the day the entry was made, not the voucher date (RP_LEDR.cs:7097, :7915, RLD-036)', async () => {
+    await seedAccount('A971', 'NU');
+    await seedLeg('A971', {
+      date: '2026-10-05',
+      entry: '2026-10-09 09:00:00',
+      book: 'S1',
+      vchNo: '00001',
+      dr: 700,
+    });
+    for (const view of ['detail', 'voucher-summary']) {
+      const res = await get(
+        `/reports/account-ledger?view=${view}&acCode=A971&fromDate=2026-10-01&toDate=2026-10-06&coYear=${YEAR}`,
+      );
+      expect(res.statusCode, res.body).toBe(200);
+      expect(
+        res.json().rows.map((r: any) => r.date),
+        view,
+      ).toEqual(['2026-10-09']);
+    }
+  });
+
   it('Book shows the name of the book, not its family (B.BOOK_NAME, RP_LEDR.cs:6889, :7716)', async () => {
     // Two sales books of one shop: AC_DATA keeps the family SALES for both, BOOK_DATA the two names.
     await seedAccount('A970', 'NU');

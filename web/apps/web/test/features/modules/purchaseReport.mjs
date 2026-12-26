@@ -409,7 +409,11 @@ export const purchaseReport = {
           const response = await runMode(page, mode);
           const text = await reportText(page);
           const foot = await page.getByTestId('purchase-report-selection').innerText();
-          const after = (await response.json()).selection;
+          const answer = await response.json();
+          const after = answer.selection;
+          // The last line of Item Wise sums the fine, the net weight and the bill amount only (PurcItem.RPT, RPU-020).
+          if (mode === 'item')
+            assert.deepEqual(Object.keys(answer.totals).sort(), ['fine', 'lineNetAmt', 'nwt']);
           for (const expected of [after.netAmt, after.taxAmt, after.totAmt])
             assert.ok(foot.includes(inr(expected)), `${mode}: ${inr(expected)} in ${foot}`);
           observations[mode] = text;

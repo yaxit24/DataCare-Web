@@ -352,7 +352,7 @@ export async function detailDataset(
   // LEDR_KEY is unique so each row is its own key. Stable order: entry time, book name, voucher, book, key.
   const sql = `
     SELECT d."CO_BOOK" AS book, ${BOOK_NAME} AS book_name, d."VCH_NO" AS vch_no,
-           max(d."VCH_TYPE") AS vch_type, min(d."VCH_DATE")::text AS vch_date,
+           max(d."VCH_TYPE") AS vch_type, max(d."ENTRY_TIME")::date::text AS entry_date,
            max(d."ENTRY_TIME") AS entry_time, d."LEDR_KEY" AS ledr_key, max(d."CO_YEAR") AS co_year,
            max(coalesce(NULLIF(d."LDR_NAME",''), lm."AC_NAME")) AS party,
            ${SIGNED_MONEY} AS money, ${SIGNED_GOLD} AS gold, ${SIGNED_SILVER} AS silver,
@@ -375,7 +375,8 @@ export async function detailDataset(
       bookName: txt(r.book_name),
       vchNo: txt(r.vch_no),
       vchType: txt(r.vch_type),
-      date: toIsoDate(r.vch_date) || null,
+      // The Date column is the day of ENTRY_TIME (RP_LEDR.cs:7097, :7915).
+      date: toIsoDate(r.entry_date) || null,
       billNo: null,
       party: txt(r.party),
       crAmt: a.cr,
@@ -418,7 +419,7 @@ export async function voucherSummaryDataset(
   // another year is another voucher, never merged into this one and never given its remark.
   const sql = `
     SELECT d."CO_BOOK" AS book, ${BOOK_NAME} AS book_name, d."VCH_NO" AS vch_no,
-           max(d."VCH_TYPE") AS vch_type, min(d."VCH_DATE")::text AS vch_date,
+           max(d."VCH_TYPE") AS vch_type, d."ENTRY_TIME"::date::text AS entry_date,
            d."ENTRY_TIME" AS entry_time, d."CO_YEAR" AS co_year,
            coalesce(sum(coalesce(d."DR_AMT",0)),0) AS dr,
            coalesce(sum(coalesce(d."CR_AMT",0)),0) AS cr,
@@ -442,7 +443,8 @@ export async function voucherSummaryDataset(
       bookName: txt(r.book_name),
       vchNo: txt(r.vch_no),
       vchType: txt(r.vch_type),
-      date: toIsoDate(r.vch_date) || null,
+      // The Date column is the day of ENTRY_TIME (RP_LEDR.cs:7097, :7915).
+      date: toIsoDate(r.entry_date) || null,
       billNo: null,
       party: account.acName,
       crAmt: r2(num(r.cr)),

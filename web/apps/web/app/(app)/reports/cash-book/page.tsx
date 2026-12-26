@@ -116,6 +116,7 @@ export default function CashBankReportPage() {
                 autoFocus
                 coYear={coYear}
                 value={filters.fromDate}
+                keepTyped={!result}
                 onChange={(iso) => iso && setFilters({ fromDate: iso })}
                 onAdvance={() => toDate.current?.focus()}
               />
@@ -126,6 +127,7 @@ export default function CashBankReportPage() {
                 bare
                 coYear={coYear}
                 value={filters.toDate}
+                keepTyped={!result}
                 onChange={(iso) => iso && setFilters({ toDate: iso })}
                 onAdvance={datesDone}
               />

@@ -124,6 +124,13 @@ export interface RpAllLayout {
   grandTotal: boolean;
   /** As `RpAllGroupLevel.totalKeys`, for the grand total band. */
   grandTotalKeys?: Readonly<Record<string, string>>;
+  /** The columns the report footer sums, where it prints fewer than the group footers do (PurcItem Section11). */
+  grandTotalColumns?: readonly string[];
+  /**
+   * The voucher band is the group header, so it prints once per group, with the first voucher's figures, even when two
+   * vouchers share the group's key (OrdDetlRpt groups on VCH_NO alone).
+   */
+  voucherRowPerGroup?: boolean;
   /**
    * Print each voucher's own band after its last line instead of before its first (AcPurcRpt prints the
    * voucher sums in the group footer, AcPurcSummRpt in the group header).

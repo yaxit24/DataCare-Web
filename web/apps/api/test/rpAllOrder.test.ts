@@ -203,6 +203,23 @@ describe('Order Report (BtnOrdRpt → OrdDetlRpt)', () => {
     const o1 = r.rows.find((x) => x.level === 'voucher' && x.cells.vchNo === 'O1')!;
     expect(o1.cells).toMatchObject({ vchDate: '2026-01-05', acName: 'ALPHA JEWELS', advAmt: 5000 });
   });
+  it('prints one head line for a number two books share, all their items under it (OrdDetlRpt group VCH_NO, ROR-016)', () => {
+    const own = lineRecords();
+    const twin = own
+      .filter((x) => x.vchNo === 'O2')
+      .map((x) => ({ ...x, coBook: 'B1', acCode: 'P9', acName: 'SECOND BOOK', pcs: 4 }));
+    const shared = run('report', [...own, ...twin]);
+    const from = shared.rows.findIndex((x) => x.level === 'voucher' && x.cells.vchNo === 'O2');
+    expect(shared.rows.filter((x) => x.level === 'voucher' && x.cells.vchNo === 'O2')).toHaveLength(
+      1,
+    );
+    expect(shared.rows[from]!.cells.acName).toBe('BETA TRADERS');
+    expect(shared.rows.slice(from + 1, from + 3).map((x) => [x.level, x.cells.pcs])).toEqual([
+      ['line', 3],
+      ['line', 4],
+    ]);
+    expect(shared.totals.pcs).toBe(Number(r.totals.pcs) + 4);
+  });
   it('report footer "Total :" sums ITM_PCS and ITM_NWT once per line (OrdDetlRpt.xml Sum fields)', () => {
     expect(r.totals.pcs).toBe(lines.reduce((s, l) => s + l.pcs, 0));
     expect(r.totals.nwt).toBe(

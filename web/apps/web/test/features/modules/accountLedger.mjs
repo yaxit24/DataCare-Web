@@ -209,6 +209,11 @@ export const accountLedger = {
       async (ctx) =>
         withCase(ctx, async () => {
           await seedAlpha(ctx);
+          // Voucher Z0002 of 2 April was entered on 9 May.
+          await exec(
+            ctx,
+            `UPDATE "AC_DATA" SET "ENTRY_TIME"='2024-05-09 10:00:00' WHERE tenant_id=$1 AND "VCH_NO"='Z0002'`,
+          );
           const { page } = await ctx.session();
           await openScreen(page);
           await page.locator('#al-view').selectOption('detail');
@@ -221,6 +226,10 @@ export const accountLedger = {
           await grid.locator('tbody tr').first().waitFor();
           const count = await grid.locator('tbody tr').count();
           assert.ok(count >= 5, `detail shows the legs (got ${count})`);
+          // The Date column is the day of the entry; the period went by the voucher date (RP_LEDR.cs:7097, RLD-036).
+          const late = await grid.locator('tbody tr', { hasText: 'Z0002' }).first().innerText();
+          assert.match(late, /09\/05\/2024/);
+          assert.doesNotMatch(late, /02\/04\/2024/);
           return { observation: `detail drill shows ${count} rows`, expected: { atLeast: 5 } };
         }),
     ),

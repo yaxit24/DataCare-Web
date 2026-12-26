@@ -44,6 +44,9 @@ export function WholesalePrintBar({
   const [duplicate, setDuplicate] = useState(false);
   const [noWebLayout, setNoWebLayout] = useState<string[]>([]);
   const [menu, setMenu] = useState(false);
+  // HuId Prn (chkHuIdPrint, :13730-13733): cleared with the form, so with every other voucher (:11998).
+  const [huid, setHuid] = useState(false);
+  useEffect(() => setHuid(false), [vchNo]);
   const scope = `coBook=${encodeURIComponent(coBook)}`;
   useEffect(() => {
     if (!coBook) return;
@@ -60,7 +63,7 @@ export function WholesalePrintBar({
   }, [scope, coBook, endpoint]);
   const open = (copies: string) =>
     openDocument(
-      `/api${endpoint}/${encodeURIComponent(vchNo)}/print?${scope}&file=${encodeURIComponent(file)}&copies=${copies}&format=html${pictures?.on ? '&pictures=1' : ''}`,
+      `/api${endpoint}/${encodeURIComponent(vchNo)}/print?${scope}&file=${encodeURIComponent(file)}&copies=${copies}&format=html${huid ? '&huid=1' : ''}${pictures?.on ? '&pictures=1' : ''}`,
     );
   return (
     <>
@@ -98,6 +101,10 @@ export function WholesalePrintBar({
       >
         Print
       </button>
+      <label>
+        <input type="checkbox" checked={huid} onChange={(e) => setHuid(e.target.checked)} /> HuId
+        Prn
+      </label>
       {file && noWebLayout.includes(file) && (
         <span role="status" data-testid="wh-print-layout-note" style={{ fontSize: 12 }}>
           No web layout for {file}: the WhSalesBill layout prints.

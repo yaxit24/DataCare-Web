@@ -559,9 +559,10 @@ export async function tagStockReport(
       const k = fromC('c');
       k.vchDate = stkDate('c');
       k.day = `(${sys()} - ${stkDate('c')})`;
-      // A row of an earlier year is a tag the year rollover carried. The desktop copies it into the new year under
-      // CO_BOOK '000' (BtmSchm.cs:2378), which BOOK_DATA does not hold, so its double click opens nothing
-      // (RP_TAG.cs:8924-8926); here the row is the earlier year's own voucher, so it is marked and never zoomed.
+      // A row of an earlier year is a tag the year rollover carried. The desktop copies it into an opening voucher of the
+      // new year (CO_BOOK '000', BtmSchm.cs:2299-2301), which its double click opens (RP_TAG.cs:8867-8908). The web keeps
+      // every year in one database and makes no copy: the row is the earlier year's own voucher, which the open year's
+      // screen cannot show, so it is marked and never zoomed (RTG-034).
       const carriedCol = year ? `(c."CO_YEAR"<${p.add(year)})` : 'false';
       sql = `SELECT ${selectList(k)}, ${carriedCol} AS "carried"
         FROM "BAR_DETL" c ${itemJoin('c')}`;

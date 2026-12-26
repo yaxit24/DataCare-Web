@@ -272,8 +272,9 @@ describe('route policy registry', () => {
     // F1 in DelDate of a Sales Order row (TR_SALE_ORD.cs:7297-7303): POST /sales-orders/:vchNo/design-issue: 977 + 1 = 978.
     // Tag ReNumber of the Tag Opening form (TR_TAG_OPBL.cs:13085-13148; TOP-088): 978 + 1 = 979.
     // Exel Import of the Address, Party and Item masters (MAD-028, MPA-058, MIT-038): 979 + 3 = 982.
-    expect(routes).toHaveLength(982);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(982);
+    // Every bill of a Sales Report bill button in one print (RP_ALL.cs:9049-9064; RSL-056): 982 + 1 = 983.
+    expect(routes).toHaveLength(983);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(983);
 
     const policies = routes.map((route) => ({
       ...route,

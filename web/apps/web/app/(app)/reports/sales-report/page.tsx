@@ -452,6 +452,7 @@ export default function SalesReportPage() {
           report={result}
           onZoom={zoom}
           onPrintBill={(print) => openDocument(`/api${print}`)}
+          onPrintAll={() => openDocument(`/api/reports/sales-report/bills.html?${report.ranQuery}`)}
         />
       )}
     </div>
