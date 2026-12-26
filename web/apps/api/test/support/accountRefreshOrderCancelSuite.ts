@@ -4,6 +4,7 @@ import { postOrderCancel } from '../../src/modules/sales/orderCancel.js';
 import {
   accountCheck,
   ACCOUNT_REFRESH_VERIFIED,
+  NOTHING_POSTED,
 } from '../../src/modules/utilities/accountRefresh.js';
 import { previewRepair } from '../../src/modules/utilities/dataRepair.js';
 import { proveAccountRepair } from './accountRefreshApply.js';
@@ -218,7 +219,17 @@ export function orderCancelRefreshSuite(tenant: string) {
       await cancel([rowA]);
       await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1`);
       await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
-      expect((await check()).vouchers[0]?.status).toBe('missing');
+      const lost = (await check()).vouchers[0]!;
+      expect(lost.status).toBe('missing');
+      // B297: a desktop save that broke off looks the same as lost postings, so the operator is told before Apply.
+      expect(lost.warnings).toEqual([NOTHING_POSTED]);
+    });
+
+    it('a voucher with some of its postings carries no such warning', async () => {
+      await cancel([rowA]);
+      await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
+      const part = (await check()).vouchers[0]!;
+      expect([part.status, part.warnings]).toEqual(['differs', undefined]);
     });
 
     const unverified: Array<[string, string, string]> = [

@@ -282,6 +282,9 @@ async function lockedTx(tx: any, scope: RefreshVoucherScope, vchDate: string): P
   }
 }
 
+export const NOTHING_POSTED =
+  'nothing of this voucher is posted; Apply posts it whole, its cash and bank amounts too. If its saving was never completed, open the voucher and correct or delete it first';
+
 /** Check one voucher: derive, materialize, normalise and compare. */
 async function checkVoucherTx(
   tx: any,
@@ -386,6 +389,9 @@ async function checkVoucherTx(
     if (vchDate && (await lockedTx(tx, scope, vchDate))) status = 'locked';
     else status = storedCount === 0 ? 'missing' : 'differs';
   }
+  // Nothing at all is posted: lost postings, or a desktop save that broke off after the voucher's own rows (B297). The
+  // data cannot tell which. The desktop posts every stored voucher again (MS_UPDATE.cs:2354-2562), and so does Apply.
+  if (status === 'missing') warnings.push(NOTHING_POSTED);
   return {
     check: { ...base, status, tables, expectedHash, ...(warnings.length ? { warnings } : {}) },
     expected,
