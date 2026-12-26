@@ -1155,6 +1155,38 @@ export const fineJv = {
       },
     ),
     C(
+      'create.unknown-employee-stored',
+      'T02',
+      'mutation',
+      'TR_CONTRA.cs:2803: every row of a Fine Jv carries the employee code as typed; the Employee box is not checked against the master at the save',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openFineJv(page);
+        // No employee has this code. Tab leaves the box; Enter would open the employee help.
+        const box = page.getByLabel('Employee', { exact: true });
+        await box.fill('ZZ9');
+        await box.press('Tab');
+        await fillGrid(page, twoRows({ fine: '2' }));
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const vchNo = String((await response.json()).vchNo).padStart(5, '0');
+        const rows = await ctx.rows(
+          `SELECT btrim("EMP_CODE") emp FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "SR_NO"`,
+          vchNo,
+        );
+        assert.deepEqual(
+          rows.map((r) => r.emp),
+          ['ZZ9', 'ZZ9'],
+        );
+        return {
+          observation: `voucher ${vchNo} saved with employee ZZ9 on both rows`,
+          expected: 'the code as typed',
+          database: { rows },
+          downstream: { rows: rows.length },
+        };
+      },
+    ),
+    C(
       'edit.re-trfr-flag',
       'T09',
       'mutation',
