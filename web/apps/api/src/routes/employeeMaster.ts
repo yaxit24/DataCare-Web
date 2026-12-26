@@ -39,7 +39,11 @@ export function registerEmployeeMasterRoutes(
     const s = scopeOf(req);
     return { tenantId: s.tenantId, coCode: s.coCode };
   };
-  const codeOf = (req: FastifyRequest) => String((req.params as any).code ?? '');
+  /** An address cannot end in a blank code (MEM-012): `(blank)` stands for it, longer than any code can be. */
+  const codeOf = (req: FastifyRequest) => {
+    const code = String((req.params as any).code ?? '');
+    return code === '(blank)' ? '' : code;
+  };
   /** run(), with a stale version answered 409 as the voucher routes answer theirs. */
   const write = async (reply: FastifyReply, okCode: number, fn: () => Promise<unknown>) => {
     try {

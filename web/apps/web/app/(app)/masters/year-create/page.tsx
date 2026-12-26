@@ -72,9 +72,8 @@ export default function YearCreatePage() {
   const scope = useBusinessScope();
   // The Start Month box exists only for a company that counts alternate years (MS_YEAR.cs:884-893).
   const [alternate, setAlternate] = useState(false);
-  // A date the operator has typed is kept when the year code changes; the others follow the code. `opIso` is the
-  // Opening Date box's latest value, read by the Enter that commits it before the next render.
-  const typed = useRef({ op: false, cl: false, opIso: '' });
+  // The Opening Date box's latest typed value, read by the Enter that commits it before the next render.
+  const typed = useRef({ opIso: '' });
   // The form is drawn once it has the values it opens with, so nothing typed can be overwritten by them.
   const [ready, setReady] = useState(false);
 
@@ -102,16 +101,13 @@ export default function YearCreatePage() {
     }
   }, []);
 
-  // A typed year code shows its stored dates, else the ones the server would store for it (the same @datacare/core rule
-  // as the preview below), for each date the operator has not typed.
-  const followCode = (code: string, month: string) => {
-    const derived = fiscalYearDates({ coYear: code, yearMonth: month });
-    const dates =
-      storedDates(code, month, years) ??
-      (derived.error === undefined ? { opDate: derived.opDate, clDate: derived.clDate } : null);
+  // Enter on the year code shows the dates of a year that exists; any other code leaves the dates on the form as they are
+  // (tYearCode_KeyDown -> DISPLAY_DATA, MS_YEAR.cs:899-915, :1079-1088; YCR-005).
+  const showStored = (code: string, month: string) => {
+    const dates = storedDates(code, month, years);
     if (!dates) return;
-    if (!typed.current.op) setOpDate(dates.opDate);
-    if (!typed.current.cl) setClDate(dates.clDate);
+    setOpDate(dates.opDate);
+    setClDate(dates.clDate);
   };
 
   // The values the form opens with and Cancel restores (CLEAR_DATA → BtnCancel_Click, MS_YEAR.cs:917-919, :993-1055): the
@@ -123,7 +119,7 @@ export default function YearCreatePage() {
   );
   const fillForm = useCallback((rows: Year[], start: Opening) => {
     const stored = storedDates(start.coYear, start.yearMonth, rows);
-    typed.current = { op: false, cl: false, opIso: '' };
+    typed.current = { opIso: '' };
     setAlternate(start.alternateYear);
     setCoYear(start.coYear);
     setYearMonth(start.yearMonth);
@@ -205,7 +201,7 @@ export default function YearCreatePage() {
     if (event.key !== 'Enter' || at < 0 || at === order.length - 1) return;
     if (at === 0 && !coYear.trim()) return;
     event.preventDefault();
-    if (at === 0) followCode(coYear, yearMonth); // tYearCode_KeyDown → DISPLAY_DATA (MS_YEAR.cs:1083-1086)
+    if (at === 0) showStored(coYear, yearMonth); // tYearCode_KeyDown → DISPLAY_DATA (MS_YEAR.cs:1083-1086)
     document.getElementById(order[at + 1]!)?.focus();
   };
   const screenRef = useScreenEscape<HTMLDivElement>(onScreenKeyDown);
@@ -248,7 +244,6 @@ export default function YearCreatePage() {
                   // MS_YEAR_KeyPress (MS_YEAR.cs:936-949): capitals, no apostrophe.
                   const code = e.target.value.toUpperCase().replaceAll("'", '');
                   setCoYear(code);
-                  followCode(code, yearMonth);
                 }}
                 placeholder="e.g. 2027-2028"
                 maxLength={9}
@@ -263,7 +258,6 @@ export default function YearCreatePage() {
                   value={yearMonth}
                   onChange={(e) => {
                     setYearMonth(e.target.value);
-                    followCode(coYear, e.target.value);
                   }}
                   inputMode="numeric"
                   maxLength={2}
@@ -278,7 +272,6 @@ export default function YearCreatePage() {
                 coYear={scope.coYear}
                 value={opDate}
                 onChange={(iso) => {
-                  typed.current.op = true;
                   typed.current.opIso = iso;
                   setOpDate(iso);
                 }}
@@ -296,10 +289,7 @@ export default function YearCreatePage() {
                 label="Closing Date"
                 coYear={scope.coYear}
                 value={clDate}
-                onChange={(iso) => {
-                  typed.current.cl = true;
-                  setClDate(iso);
-                }}
+                onChange={setClDate}
                 onAdvance={() => document.getElementById(`${id}-create`)?.focus()}
               />
             </div>

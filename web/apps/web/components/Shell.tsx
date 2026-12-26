@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { DataTypesFeature, DataTypeBadge } from './DataTypeControls';
 import type { TenantFeatureFlags } from './BusinessScope';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { NAV } from '../lib/nav';
 import { activeNavHrefs } from '../lib/navActive';
@@ -11,6 +11,7 @@ import { get, post } from '../lib/api';
 import type { BrowserSessionContext } from '../lib/pageContext';
 import { routeAvailability, type EditionCode, type RoundingFlagValues } from '@datacare/core';
 import { clearUnsavedEntry } from '../lib/unsavedEntry';
+import { backupTaken, setBackupTaken, TAKE_BACKUP_QUESTION } from '../lib/takeBackup';
 import { useOperationLease } from './useOperationLease';
 import {
   createPendingContextSelection,
@@ -67,6 +68,7 @@ export default function Shell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   // N171: only the running edition's menus, as MDI_FORM loads MENU_DATA by SM_TYPE; Beta collects the rest.
   const edition = session.edition
     ? { code: session.edition.code, beta: session.edition.beta }
@@ -213,14 +215,21 @@ export default function Shell({
     }
   }
 
+  /** BtnExit_Click (MDI_FORM.cs:10861-10885): one question before the program ends; Yes opens Data Backup instead. */
   async function logout() {
     if (operationBusy.current) return;
+    if (!backupTaken() && window.confirm(TAKE_BACKUP_QUESTION)) {
+      setBackupTaken(true);
+      router.push('/backup');
+      return;
+    }
     const isCurrent = beginOperation();
     if (!isCurrent()) return;
     operationBusy.current = true;
     setSwitching(true);
     await post('/auth/logout').catch(() => {});
     if (isCurrent()) {
+      setBackupTaken(false);
       clearUnsavedEntry();
       window.location.assign('/login');
     }

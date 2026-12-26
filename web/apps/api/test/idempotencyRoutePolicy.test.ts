@@ -133,6 +133,7 @@ const GUARDED = [
   'POST /daily-rate',
   'DELETE /daily-rate',
   'POST /utilities/data-import/lite/apply',
+  ...['party', 'address', 'item'].map((name) => `POST /masters/${name}-master/excel-import`),
 ];
 
 /** WP-04 follow-ups, in the plan's order first (Contra, Sales, Sales Order, ... Tag Cancel), then the rest. */
