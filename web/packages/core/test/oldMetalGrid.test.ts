@@ -4,7 +4,6 @@ import {
   OLD_METAL_RATE_TYPE_MESSAGE,
   oldMetalHeaderTotals,
   oldMetalRateTypeError,
-  oldMetalTodayRates,
   oldMetalTouchFromAmount,
 } from '../src/oldMetalGrid.js';
 
@@ -51,16 +50,6 @@ describe('sales-invoice.oldmetal.rate-type-refusal-text (TR_SALE.cs:7667-7669)',
     expect(oldMetalRateTypeError('N')).toBeNull();
     expect(oldMetalRateTypeError('F')).toBeNull();
     expect(oldMetalRateTypeError('')).toBeNull();
-  });
-});
-
-describe("today's per-gram rates (TR_SALE.cs:20833, :20854)", () => {
-  it('FINE_GL_RATE 60,000 / 10 = 6,000.00; FINE_SL_RATE 80,000 / 1000 = 80.00; no row = 0', () => {
-    expect(oldMetalTodayRates({ fineGoldRate: 60000, fineSilverRate: 80000 })).toEqual({
-      gold: 6000,
-      silver: 80,
-    });
-    expect(oldMetalTodayRates(null)).toEqual({ gold: 0, silver: 0 });
   });
 });
 

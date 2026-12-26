@@ -62,7 +62,6 @@ export {
   OLD_METAL_RATE_TYPE_MESSAGE,
   oldMetalHeaderTotals,
   oldMetalRateTypeError,
-  oldMetalTodayRates,
   oldMetalTouchFromAmount,
 } from './oldMetalGrid.js';
 export {

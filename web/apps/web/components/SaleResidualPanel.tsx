@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { oldMetalTodayRates } from '@datacare/core';
 import { get, post, ApiError } from '../lib/api';
 import { openDocument } from '../lib/openDocument';
 import { SaleCreditNoteGrid, SaleOrderGrid } from './SaleAdjustmentGrids';
@@ -92,19 +91,16 @@ export function SaleResidualPanel({
   );
 }
 
-/** Today's per-gram gold and silver rates for the old-metal touch back-calculation (TR_SALE.cs:20833, :20854). */
+/**
+ * The per-gram fine gold and silver rates of the bill's date for the old-metal touch back-calculation (TR_SALE.cs:20603,
+ * :7911-7917): RATE_MAST SR_NO 1 of the last day on or before it, at this location; 0 without one.
+ */
 export function useOldMetalTodayRates(vchDate: string) {
   const [rates, setRates] = useState({ gold: 0, silver: 0 });
   useEffect(() => {
     let live = true;
-    get<any>(`/rate?date=${encodeURIComponent(vchDate)}`)
-      .then(
-        (r) =>
-          live &&
-          setRates(
-            oldMetalTodayRates({ fineGoldRate: r?.fineGold, fineSilverRate: r?.fineSilver }),
-          ),
-      )
+    get<{ gold: number; silver: number }>(`/rate?fine=Y&date=${encodeURIComponent(vchDate)}`)
+      .then((r) => live && setRates({ gold: Number(r?.gold) || 0, silver: Number(r?.silver) || 0 }))
       .catch(() => live && setRates({ gold: 0, silver: 0 }));
     return () => {
       live = false;

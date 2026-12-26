@@ -70,6 +70,7 @@ import HallmarkPurchasePage from '../purchase-hm/page';
 import { openDocument } from '../../../../lib/openDocument';
 import { useVoucherZoom } from '../../../../lib/voucherZoom';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
+import { isInterStateType } from '../../../../lib/interState';
 
 const n = (v: string | number) => Number(v || 0);
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
@@ -894,7 +895,8 @@ function PlainPurchasePage() {
                         );
                       setAcName(String(r.name || ''));
                       void takeParty(String(r.code ?? ''));
-                      if (r.AC_GST_TYPE) setInterState(String(r.AC_GST_TYPE) !== 'L');
+                      if (r.AC_GST_TYPE !== undefined)
+                        setInterState(isInterStateType(r.AC_GST_TYPE));
                     }}
                   />
                 </div>
