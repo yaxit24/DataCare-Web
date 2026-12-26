@@ -2170,7 +2170,9 @@ for the same content in a web layout. What the web does and where it differs:
   columns only. SalesRtnA4Gst's "Ledger Opening Bal :" and "Ledger Closing Bal :" are suppressed by
   `{SL_DATA.AC_CODE} = '00045' OR {@OsPrint} = 'N'` and `@OsPrint` is the constant `'N'` that no desktop form sets, so a
   credit note never shows them (TR_SALE_RTN passes OpAmt / ClAmt, `:13613-13621`, and the web does not print them
-  either); it has the caption "Date Of Invoice :" with no field beside it, which the web prints empty. Its HSN summary
+  either); it has the caption "Date Of Invoice :" with no field beside it, which the web prints empty. The total of
+  Taxable Value and the amount in words read SL_DATA.NET_AMT and TOT_AMT, which a return leaves at 0, so the desktop
+  prints 0.00 and no words; the web prints the return's own figures (U331). Its HSN summary
   is a web addition (the layout has none): each group takes its share of `SL_DATA.DISC_AMT`, the return's own discount
   (`TR_SALE_RTN.cs:12631` stores 0 for a desktop return), so the column adds up to the value taxed.
 
