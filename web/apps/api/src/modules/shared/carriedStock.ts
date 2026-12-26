@@ -20,9 +20,22 @@
  *     '+' row (counter, design, size and weights as the tag stands). A tag instance the year already holds an opening row
  *     for (a desktop new-year database imported with its own 'TAGOP' rows) is not added a second time.
  *
+ * A carried item the shop changes on Item Opening (TR_ITM_OPBL.cs:1414-1455; IOP-032) has the new figures in ITM_OPBL, and
+ * new minus carried as MAIN_STOCK rows of their own (BOOK_NAME 'ITM CORR', dated as the opening): the readers of every
+ * year count history + correction. A reader of one year takes the new figures from ITM_OPBL, so it leaves those rows out
+ * (`notStockCorrection`); this relation does.
+ *
  * The Item Stock carry reads this same relation for the year it closes, without the tag branch: a year that itself
  * opened with a carry closes with that carry included, so the carry of the third year is right, not just the second.
  */
+
+export const STOCK_CORRECTION_BOOK_NAME = 'ITM CORR';
+
+/** SQL: the MAIN_STOCK row is not the correction of a carried item opening, for a reader of one year's own rows. */
+export function notStockCorrection(alias = ''): string {
+  const a = alias ? `${alias}.` : '';
+  return `NOT (coalesce(${a}"CO_BOOK"::text,'')='000' AND coalesce(${a}"BOOK_NAME"::text,'')='${STOCK_CORRECTION_BOOK_NAME}')`;
+}
 
 /** The `$n` placeholders the caller has bound for the year to read. */
 export interface YearStockBinds {
@@ -99,7 +112,8 @@ export function yearStockRowsSql(b: YearStockBinds, opts: { tags: boolean }): st
 
   const own = `SELECT ${columnsOf('m')}
     FROM "MAIN_STOCK" m
-   WHERE m.tenant_id = ${b.tenant}${forCompany('m')} AND m."LC_CODE" = ${b.location} AND m."CO_YEAR" = ${b.year}`;
+   WHERE m.tenant_id = ${b.tenant}${forCompany('m')} AND m."LC_CODE" = ${b.location} AND m."CO_YEAR" = ${b.year}
+     AND ${notStockCorrection('m')}`;
 
   const items = `SELECT o.tenant_id, o.row_id, o."CO_CODE", o."LC_CODE", o."CO_YEAR", o."CO_BOOK", o."VCH_NO", o."SR_NO",
          y.op - 1, '${OPENING_PARTY}'::text, o."IT_CODE", 'N'::text, ''::text, 'P'::text, '+'::text,

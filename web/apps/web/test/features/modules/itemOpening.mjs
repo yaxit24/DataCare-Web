@@ -218,6 +218,7 @@ export const itemOpening = {
     'web/apps/web/app/(app)/txn/item-opening/page.tsx',
     'web/apps/web/lib/screenEscape.ts',
     'web/apps/api/src/modules/stock/itemOpening.ts',
+    'web/apps/api/src/modules/shared/carriedStock.ts',
     'web/apps/api/src/routes/itemOpening.ts',
     'web/packages/core/src/itemOpening.ts',
     'web/apps/web/test/features/modules/itemOpening.mjs',

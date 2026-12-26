@@ -335,7 +335,7 @@ Status: executable (gap 7)
 Layer: database
 Seed: run once; edit P1's opening to 1.00 Dr in the Party Opening screen of N+1; run again.
 Expected: P1 is back to 3499.25 C (the carry replaces the manual edit; as the desktop deletes then rewrites). One row, one set of ledger legs.
-Status: executable, deliberate difference (architect, 2026-11-22, owner may override): editing or deleting a carried opening on Party Opening (or Item Opening) is refused with "This opening was carried from <year>; correct the closing year and run Balance TrFr again"; the desktop edits OP_DATA freely, the one-database web cannot without showing two balances. Passes at the database layer.
+Status: executable. The refusal of 2026-11-22 is replaced (C9, POP-043 and IOP-032): a carried opening is changed and deleted on Party Opening and Item Opening as on the desktop; the change is kept as a correction beside the carried rows (desktop-adaptations.md).
 
 ### balance-transfer.rerun.no-double-ledger-legs   (T09 Edit)
 Layer: database
