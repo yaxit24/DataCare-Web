@@ -1,4 +1,5 @@
 'use client';
+import type { KeyboardEvent } from 'react';
 import type { TaxCodeRow } from './PurchaseVoucherHelps';
 import { PurchaseReturnTax } from './PurchaseReturnTax';
 import { billOutstanding, discountOfLabour } from '../lib/purchaseReturnForm';
@@ -68,6 +69,7 @@ export function PurchaseReturnTotals({
   taxBook,
   chequeAccounts,
   cardAccounts,
+  onDone,
 }: {
   value: ReturnTotals;
   onChange: (next: ReturnTotals) => void;
@@ -79,11 +81,33 @@ export function PurchaseReturnTotals({
   taxBook: boolean;
   chequeAccounts: readonly ReturnAccountOption[];
   cardAccounts: readonly ReturnAccountOption[];
+  /** Enter on Kasar Amt leaves the grid for the employee (:6413-6417). */
+  onDone: () => void;
 }) {
   const set = (patch: Partial<ReturnTotals>) => onChange({ ...value, ...patch });
   // All totals are blank while the net is 0 (:6460-6465).
   const show = (amount: number) => (bill.net === 0 ? '' : amount.toFixed(2));
-  const amount = (key: keyof ReturnTotals, label: string, maxLength = 12) => (
+  /** Enter goes to the named box of the panel, its text selected; '' leaves the panel. */
+  const enterTo = (label: string) => (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!label) return onDone();
+    const box = event.currentTarget
+      .closest('[data-testid="purchase-return-totals"]')
+      ?.querySelector<HTMLInputElement | HTMLSelectElement>(`[aria-label="${label}"]`);
+    box?.focus();
+    if (box instanceof HTMLInputElement) box.select();
+  };
+  // :6381-6418: a cheque or card amount asks for its account, an empty one goes to the next amount.
+  const orAccount = (amount: string, account: string, next: string) =>
+    enterTo(n(amount) !== 0 ? account : next);
+  const amount = (
+    key: keyof ReturnTotals,
+    label: string,
+    maxLength = 12,
+    onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void,
+  ) => (
     <div className="field">
       <label>{label}</label>
       <input
@@ -93,6 +117,7 @@ export function PurchaseReturnTotals({
         style={{ width: 96, textAlign: 'right' }}
         value={value[key]}
         onChange={(event) => set({ [key]: event.target.value })}
+        onKeyDown={onKeyDown}
       />
     </div>
   );
@@ -100,6 +125,7 @@ export function PurchaseReturnTotals({
     key: 'chequeAc' | 'cardAc',
     label: string,
     options: readonly ReturnAccountOption[],
+    next: string,
   ) => (
     <div className="field">
       <label>{label}</label>
@@ -107,6 +133,7 @@ export function PurchaseReturnTotals({
         aria-label={label}
         value={value[key]}
         onChange={(event) => set({ [key]: event.target.value })}
+        onKeyDown={enterTo(next)}
       >
         <option value=""></option>
         {value[key] && !options.some((o) => o.code === value[key]) && (
@@ -163,13 +190,18 @@ export function PurchaseReturnTotals({
         {figure('Total Amt', show(bill.total), 'purchase-return-total')}
       </div>
       <div className="row">
-        {amount('chequeAmt', 'Cheque Amt')}
-        {account('chequeAc', 'Cheque A/c', chequeAccounts)}
-        {amount('chequeNo', 'Cheque No', 10)}
-        {amount('cardAmt', 'Card Amt')}
-        {account('cardAc', 'Card A/c', cardAccounts)}
-        {amount('cashAmt', 'Cash Amt')}
-        {amount('kasar', 'Kasar Amt')}
+        {amount(
+          'chequeAmt',
+          'Cheque Amt',
+          12,
+          orAccount(value.chequeAmt, 'Cheque A/c', 'Card Amt'),
+        )}
+        {account('chequeAc', 'Cheque A/c', chequeAccounts, 'Cheque No')}
+        {amount('chequeNo', 'Cheque No', 10, enterTo('Card Amt'))}
+        {amount('cardAmt', 'Card Amt', 12, orAccount(value.cardAmt, 'Card A/c', 'Cash Amt'))}
+        {account('cardAc', 'Card A/c', cardAccounts, 'Cash Amt')}
+        {amount('cashAmt', 'Cash Amt', 12, enterTo('Kasar Amt'))}
+        {amount('kasar', 'Kasar Amt', 12, enterTo(''))}
         {figure(
           'Os Amt',
           show(returnOutstanding(value, bill.total)),
