@@ -1,0 +1,48 @@
+# Speed with a full year of data
+
+A busy shop's year: 30,000 tags, 20,000 sales, 2,000 purchases, 3,000 orders, 15,000 receipts and payments, 2,000 parties.
+Measured on 27 Dec 2026 on an 8 GB Mac that ran the database, the server and the browser together.
+
+| What | Result |
+| --- | --- |
+| Answers over 5 seconds, server errors | none in 1,148 answers over 51 Lite pages |
+| Save of a sale, purchase, receipt or tag | 0.1 to 0.2 seconds |
+| Entry screens and masters | every answer within 0.12 seconds |
+| Slowest reports for the whole year | Tag Stock 2.3 s, Order Report 1.3 s, Sales Report 1.0 s, GST print 1.2 s |
+| Slowest file | Tag Stock to Excel 2.7 s |
+
+## Long reports draw the rows in view
+
+From 400 rows on, a report grid keeps only the rows in view and some around them in the page
+(`web/apps/web/components/WindowedRows.tsx`, `web/apps/web/lib/rowWindow.ts`). Every row is still reached by scrolling, the
+totals are the server's, and Print, PDF, Excel and CSV carry all rows. Shorter reports are drawn whole.
+
+| Whole year on the screen | All rows drawn | Rows in view | Next key before | Next key now |
+| --- | --- | --- | --- | --- |
+| Sales Report | 6.9 s | 1.2 s | 1.5 s | 0.01 s |
+| HuId Report | 4.8 s | 0.5 s | 0.04 s | 0.01 s |
+| Tag Stock | 3.9 s | 2.2 s | 0.11 s | 0.02 s |
+| Order Report | 2.0 s | 1.3 s | 0.11 s | 0.01 s |
+
+The browser's own search (Ctrl+F) finds only drawn rows in such a list; the report's filters search all of them. A new
+report grid that can grow long uses `WindowedRows` for its rows.
+
+## Run it
+
+From `web/`, after building the API and the web:
+
+```bash
+FEATURE_E2E_EDITION=L node scripts/parity-test-env.mjs -- node apps/web/test/full-year.real-stack.mjs
+```
+
+It saves one voucher of each kind through the API, copies them in the database over the year, opens every Lite page, asks
+every report again for the whole year, times the reports on the screen and the saves, and scrolls through the whole Tag
+Stock list to prove that no row is missing. It fails on a server error or an answer over 5 seconds. `FULL_YEAR_SCALE=0.01`
+makes a small year; `FULL_YEAR_SKIP_PAGES=1` times only the reports on the screen. It is not part of CI: run it before a
+release and after a change to a report or to a list that grows with the year.
+
+## Open point
+
+A PDF is made in one piece and is refused over 5,000 rows or 2 MB: the whole-year PDF of the GST print and of the HuId Report
+is refused, while the desktop prints it. Making it in one larger piece is no answer: 20,000 rows took 39 seconds and 40,000
+rows failed. It has to be made in parts.

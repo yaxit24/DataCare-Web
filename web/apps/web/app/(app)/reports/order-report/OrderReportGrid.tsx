@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+import { WindowedRows } from '../../../../components/WindowedRows';
 import { bandCell, type RpAllBand } from '../../../../lib/rpAllBandCell';
 import { labelRow } from '../../../../lib/rpAllLabel';
 import { formatCell, type OrderResult, type OrderRowLevel } from './types';
@@ -76,7 +78,7 @@ function buildLines(report: OrderResult): DisplayLine[] {
 }
 
 export function OrderReportGrid({ report }: { report: OrderResult }) {
-  const lines = buildLines(report);
+  const lines = useMemo(() => buildLines(report), [report]);
   return (
     <div className="panel" style={{ overflow: 'auto' }}>
       <h2 style={{ marginTop: 0 }}>{report.title}</h2>
@@ -90,20 +92,23 @@ export function OrderReportGrid({ report }: { report: OrderResult }) {
           </tr>
         </thead>
         <tbody>
-          {lines.map((line, index) => (
-            <tr
-              key={`${line.kind}-${index}`}
-              className={`rp-line rp-${line.kind}`}
-              data-band={line.label ?? line.level ?? ''}
-            >
-              {labelRow(
-                line.label,
-                report.columns.map((column) => line.cells[column.key] ?? ''),
-              ).map((value, cell) => (
-                <td key={report.columns[cell]!.key}>{value}</td>
-              ))}
-            </tr>
-          ))}
+          <WindowedRows
+            rows={lines}
+            row={(line, index) => (
+              <tr
+                key={`${line.kind}-${index}`}
+                className={`rp-line rp-${line.kind}`}
+                data-band={line.label ?? line.level ?? ''}
+              >
+                {labelRow(
+                  line.label,
+                  report.columns.map((column) => line.cells[column.key] ?? ''),
+                ).map((value, cell) => (
+                  <td key={report.columns[cell]!.key}>{value}</td>
+                ))}
+              </tr>
+            )}
+          />
         </tbody>
         {report.grandTotal && (
           <tfoot>

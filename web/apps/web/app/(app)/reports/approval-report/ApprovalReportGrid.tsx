@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+import { WindowedRows } from '../../../../components/WindowedRows';
 import { bandCell, type RpAllBand } from '../../../../lib/rpAllBandCell';
 import { labelRow } from '../../../../lib/rpAllLabel';
 import { formatCell, type ApprovalResult, type ApprovalRowLevel } from './types';
@@ -75,7 +77,7 @@ function buildLines(report: ApprovalResult): DisplayLine[] {
 }
 
 export function ApprovalReportGrid({ report }: { report: ApprovalResult }) {
-  const lines = buildLines(report);
+  const lines = useMemo(() => buildLines(report), [report]);
   return (
     <div className="panel" style={{ overflow: 'auto' }}>
       {/* The shared new preview's window caption (Module_Save.cs:362 {{Text = "Report Preview - " + DC_Main.RptName,}}). */}
@@ -93,20 +95,23 @@ export function ApprovalReportGrid({ report }: { report: ApprovalResult }) {
           </tr>
         </thead>
         <tbody>
-          {lines.map((line, index) => (
-            <tr
-              key={`${line.kind}-${index}`}
-              className={`rp-line rp-${line.kind}`}
-              data-band={line.label ?? line.level ?? ''}
-            >
-              {labelRow(
-                line.label,
-                report.columns.map((column) => line.cells[column.key] ?? ''),
-              ).map((value, cell) => (
-                <td key={report.columns[cell]!.key}>{value}</td>
-              ))}
-            </tr>
-          ))}
+          <WindowedRows
+            rows={lines}
+            row={(line, index) => (
+              <tr
+                key={`${line.kind}-${index}`}
+                className={`rp-line rp-${line.kind}`}
+                data-band={line.label ?? line.level ?? ''}
+              >
+                {labelRow(
+                  line.label,
+                  report.columns.map((column) => line.cells[column.key] ?? ''),
+                ).map((value, cell) => (
+                  <td key={report.columns[cell]!.key}>{value}</td>
+                ))}
+              </tr>
+            )}
+          />
         </tbody>
         {report.grandTotal && (
           <tfoot>
