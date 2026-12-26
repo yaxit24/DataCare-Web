@@ -3104,7 +3104,7 @@ export const salesOrder = {
           await page.getByRole('button', { name: 'Old Gold purchase…', exact: true }).click();
           const dialog = page.getByRole('dialog', { name: 'Old Gold purchase' });
           await dialog.waitFor();
-          // Inputs of the purchase grid: Item 0, Tag 1, WthStk 2 (B260), Pcs 3, Gross 4, Oth Wt 5, Net Wt 6, Touch % 7, West % 8, Rate 9.
+          // Inputs of the purchase grid: Item 0, WthStk 1 (B260), Pcs 2, Gross 3, Oth Wt 4, Net Wt 5, Touch % 6, West % 7, Rate 8.
           const cell = (column) =>
             dialog
               .locator('table.grid tbody tr')
@@ -3114,11 +3114,11 @@ export const salesOrder = {
           await cell(0).fill(ITEMS.gold.code);
           await cell(0).press('Escape');
           for (const [column, value] of [
-            [3, '1'],
-            [4, '2.1'],
-            [5, '0.1'],
-            [7, '90'],
-            [9, '5000'],
+            [2, '1'],
+            [3, '2.1'],
+            [4, '0.1'],
+            [6, '90'],
+            [8, '5000'],
           ])
             await cell(column).fill(value);
           // Hm Amt 100 and Hm Tax 3% of it = 3 (TR_PURC_HM.cs:9985-10023).
