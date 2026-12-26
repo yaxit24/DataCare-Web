@@ -500,6 +500,31 @@ d('Data Refresh Account check-and-repair (Contra, Fine Jv)', () => {
     expect((await preview()).clean).toBe(true);
   });
 
+  it('a voucher with another user on its second row checks clean: each leg has the user of its row (Ac_Ledr.cs:842-848)', async () => {
+    for (const [op, coBook, vchNo] of [
+      [CONTRA, 'CON', fixtures.contra[0]!.vchNo],
+      [FINE, 'FJV', fixtures.fine[0]!.vchNo],
+    ] as const) {
+      const where = `WHERE tenant_id=$1 AND "CO_BOOK"='${coBook}' AND "VCH_NO"='${vchNo}'`;
+      const user = (row: string, leg: string) =>
+        exec(`UPDATE "CONTRA_DATA" SET "MAIN_USER"=${row} ${where} AND "SR_NO"=2`, T).then(() =>
+          exec(
+            `UPDATE "AC_DATA" SET "MAIN_USER"=${leg} ${where} AND substr("LEDR_KEY",length("LEDR_KEY")-2,1)='2'`,
+            T,
+          ),
+        );
+      const [was]: any[] = await withTenant(owner, T, (tx: any) =>
+        tx.$queryRawUnsafe(`SELECT "MAIN_USER" u FROM "CONTRA_DATA" ${where} AND "SR_NO"=2`, T),
+      );
+      const back = was.u === null ? 'NULL' : `'${was.u}'`;
+      await user(`'ABC'`, `'ABC'`);
+      expect(detailOf(await preview(op)).vouchers).toEqual([]);
+      await user(`'ABC'`, `'XYZ'`);
+      expect(detailOf(await preview(op)).vouchers.map((v: any) => v.vchNo)).toEqual([vchNo]);
+      await user(back, back);
+    }
+  });
+
   it('reports orphans and untouched books without changing them, and repairs Fine Jv', async () => {
     const orphanNo = '09999';
     await exec(

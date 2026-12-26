@@ -4,8 +4,9 @@ import { postOrderCancel } from '../../src/modules/sales/orderCancel.js';
 import {
   accountCheck,
   ACCOUNT_REFRESH_VERIFIED,
+  NOTHING_POSTED,
 } from '../../src/modules/utilities/accountRefresh.js';
-import { applyRepair, previewRepair } from '../../src/modules/utilities/dataRepair.js';
+import { previewRepair } from '../../src/modules/utilities/dataRepair.js';
 import { proveAccountRepair } from './accountRefreshApply.js';
 import { assertIsolatedTestDatabase } from './isolatedDatabase.js';
 
@@ -188,31 +189,16 @@ export function orderCancelRefreshSuite(tenant: string) {
       expect(v?.tables.map((t) => t.table)).toEqual([table]);
     });
 
-    it('detects a changed amount and refuses apply for this preview-only family', async () => {
+    it('detects a changed amount', async () => {
       await cancel([rowA]);
       await exec(`UPDATE "AC_DATA" SET "DR_AMT"="DR_AMT"+1 WHERE tenant_id=$1 AND "DR_AMT">0`);
       const [v] = (await check()).vouchers;
       expect(v?.status).toBe('differs');
       expect(v?.tables[0]?.changed.map((c) => c.col)).toEqual(['DR_AMT', 'DR_AMT']);
-      expect(ACCOUNT_REFRESH_VERIFIED.has('order-cancel')).toBe(false);
-      const p = await previewRepair(runtime, 'data-refresh-account-order-cancel', scope, 'test');
-      const before = await query(
-        `SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`,
-      );
-      await expect(
-        applyRepair(runtime, 'data-refresh-account-order-cancel', scope, {
-          previewHash: p.previewHash,
-          operator: 'test',
-          confirmation: 'data-refresh-account-order-cancel 01',
-          reason: 'must refuse',
-        } as any),
-      ).rejects.toMatchObject({ code: 'preview-only' });
-      expect(
-        await query(`SELECT to_jsonb(t) r FROM "AC_DATA" t WHERE tenant_id=$1 ORDER BY "LEDR_KEY"`),
-      ).toEqual(before);
+      expect(ACCOUNT_REFRESH_VERIFIED.has('order-cancel')).toBe(true);
     });
 
-    it('the repair behind the switch leaves right vouchers alone and puts damaged ones back', async () => {
+    it('the repair leaves right vouchers alone and puts damaged ones back', async () => {
       await cancel([rowA]);
       await proveAccountRepair({
         runtime,
@@ -233,7 +219,17 @@ export function orderCancelRefreshSuite(tenant: string) {
       await cancel([rowA]);
       await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1`);
       await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
-      expect((await check()).vouchers[0]?.status).toBe('missing');
+      const lost = (await check()).vouchers[0]!;
+      expect(lost.status).toBe('missing');
+      // B297: a desktop save that broke off looks the same as lost postings, so the operator is told before Apply.
+      expect(lost.warnings).toEqual([NOTHING_POSTED]);
+    });
+
+    it('a voucher with some of its postings carries no such warning', async () => {
+      await cancel([rowA]);
+      await exec(`DELETE FROM "ROJ_MEL_DATA" WHERE tenant_id=$1`);
+      const part = (await check()).vouchers[0]!;
+      expect([part.status, part.warnings]).toEqual(['differs', undefined]);
     });
 
     const unverified: Array<[string, string, string]> = [

@@ -2,7 +2,7 @@
 
 ## Milestone state
 
-Company → Data Refresh remains **PARTIAL**. PR-1 exposes the six operator-visible `MS_UPDATE` actions in desktop tab order and implements Approval Adj as a complete writer; Account adds check-and-repair for the Contra, Fine Jv, Cash/Bank, Purchase, Sales, Sales Order, Wholesale and Party Opening families and a check for Purchase Return, Sales Return, Order Cancel and Wh Sales Return (below). WP-D3 adds a Stock check by area, the statement-by-statement **Old Field sorting** and **undo of an applied run** (Account families, Approval Adj and Field Update); every text the operator reads on the Data Refresh and Data Backup screens is plain wording (U103). WP-D3F finishes the **Stock check for every voucher type the Lite edition makes** (MAIN_STOCK, DM_DATA and LOT_DETL, twelve areas, 27 of the desktop's 74 builders, after the corrections the desktop makes first; the 47 builders of other voucher types are named as not checked; it writes nothing and Apply waits for a real-year replay, D11) and checks **Old Field's 427 data statements against the data**. Desktop-match coverage remains 0% because no case has run on the original Windows desktop.
+Company → Data Refresh remains **PARTIAL**. PR-1 exposes the six operator-visible `MS_UPDATE` actions in desktop tab order and implements Approval Adj as a complete writer; Account adds check-and-repair for the Contra, Fine Jv, Cash/Bank, Purchase, Sales, Sales Order, Wholesale, Party Opening, Purchase Return, Sales Return and Order Cancel families and a check for Wh Sales Return (below). WP-D3 adds a Stock check by area, the statement-by-statement **Old Field sorting** and **undo of an applied run** (Account families, Approval Adj and Field Update); every text the operator reads on the Data Refresh and Data Backup screens is plain wording (U103). WP-D3F finishes the **Stock check for every voucher type the Lite edition makes** (MAIN_STOCK, DM_DATA and LOT_DETL, twelve areas, 27 of the desktop's 74 builders, after the corrections the desktop makes first; the 47 builders of other voucher types are named as not checked; it writes nothing and Apply waits for a real-year replay, D11) and checks **Old Field's 427 data statements against the data**. Desktop-match coverage remains 0% because no case has run on the original Windows desktop.
 
 The web deliberately uses preview-first, audited, idempotent execution. A preview of a repair writes no business row, but it appends a `data_repair_run` audit row, so it is not literally read-only. The two pure checks (Stock, Old Field) have nothing to apply, so their preview records nothing: they are read over `GET /utilities/data-refresh/checks/:id`, which is not an audited mutation either, and leave every row of the tenant as it was. Apply re-derives the candidate set under the repair lock and writes the business changes plus the applied audit record in one transaction.
 
@@ -49,7 +49,7 @@ A voucher whose repair would change its GST rows shows the old and the new taxab
 The desktop's Account button deletes the year's `AC_DATA`, `ROJ_MEL_DATA`, `TAX_DATA` and derived tables and re-posts every voucher (`MS_UPDATE.cs:2334-2398` btnAc_Click, `:2401-2669` AcRefresh). The owner decided on 27 Nov 2026 that the web does **not** copy that wipe-and-rebuild. Account is instead _check and repair_, one voucher family at a time:
 
 1. **Check.** For every voucher of the family in scope, the web re-derives what its `AC_DATA`, `ROJ_MEL_DATA` and `TAX_DATA` rows should be from the voucher's own stored rows, using the same pure builders the family's writer posts with, and materialises them exactly as the posting layer would insert them (`materializeVoucherRowsTx`: DATA_TYPE, provenance, ledger enrichment, measured column defaults). Nothing is written. Each expected value is cast to its column type through the same parameter path as an INSERT, then compared with the stored row by key (`LEDR_KEY` for `AC_DATA` and `ROJ_MEL_DATA`, `SR_NO` for `TAX_DATA`), only on the columns the writer sets; `row_id`, timestamps, `CLR_DATE` and the audit columns (`ADD_USER`, `USER_UPDATE`, `USER_DELETE`, `OLD_VCH_NO`, `NEW_VCH_NO`) are not compared.
-2. **Preview.** Each voucher gets a status: `match`, `differs`, `missing` (no posting rows at all), `locked`, `orphan` or `unverified` (the builders cannot re-derive it, e.g. a contra whose rows do not pair into a balanced ledger). A differing voucher lists its rows only stored, only expected, and changed columns with both values. The screen shows the counts by status and a paged list (`GET /utilities/data-refresh/account/:family/vouchers`). The preview hash binds every voucher's key, stored-rows hash, expected-rows hash, status and version token, so any save between preview and apply makes the apply stale.
+2. **Preview.** Each voucher gets a status: `match`, `differs`, `missing` (no posting rows at all), `locked`, `orphan` or `unverified` (the builders cannot re-derive it, e.g. a contra whose rows do not pair into a balanced ledger). A differing voucher lists its rows only stored, only expected, and changed columns with both values. A `missing` voucher carries a warning: its postings were lost, or its save on the desktop broke off after the voucher's own rows (B297); the stored data cannot tell which. The desktop posts every stored voucher again (`MS_UPDATE.cs:2354-2562`), and so does Apply. The screen shows the counts by status and a paged list (`GET /utilities/data-refresh/account/:family/vouchers`). The preview hash binds every voucher's key, stored-rows hash, expected-rows hash, status and version token, so any save between preview and apply makes the apply stale.
 3. **Apply.** Through the shared repair framework, risk `danger` (typed confirmation, reason, password, backup under 24 hours). Under a company-level advisory lock, for each `differs`/`missing` voucher: take the writer's lock and the header rows `FOR UPDATE`, re-derive and refuse with `stale-preview` if anything moved, check the period is open, keep the voucher's current rows, delete its rows in the three tables and insert the materialised rows. One transaction; any failure rolls every voucher back. The replaced rows are stored in `data_repair_run.before_rows` (per voucher and table) so the repair is audited and can be undone. A second preview is clean; the same hash replays the earlier run; a stale hash is refused.
 
 Defaults chosen with the decision:
@@ -69,10 +69,10 @@ Families and their state (`ACCOUNT_REFRESH_VERIFIED` in `web/apps/api/src/module
 | Cash/Bank | `data-refresh-account-cash-bank` | `cashBankPostInput` (Cash_Ledr / Bank_Ledr `Ac_Ledr.cs:565-610`, Cash_Rojmel / Bank_Rojmel `Ac_Rojmel.cs:179-219`)     | yes   | yes, but not on an older-build year (B269) |
 | Purchase  | `data-refresh-account-purchase`  | `purchasePostInput` (Purc_Ledr `Ac_Ledr.cs:377-476`, Purc_Rojmel `Ac_Rojmel.cs:115-177`, Purc_GST `Ac_Tax.cs:111-132`) | yes   | yes (G46)             |
 | Sales     | `data-refresh-account-sales`     | `salePostInput` (Sales_Ledr `Ac_Ledr.cs:61-172`, Sales_Rojmel `Ac_Rojmel.cs:61-113`, Sales_GST `Ac_Tax.cs:92-98`)      | yes   | yes (G46), but not on an older-build year (B269) |
-| Purchase Return | `data-refresh-account-purchase-return` | the return writer's `buildPurchaseReturnLedger`, `buildPurchaseReturnDayBook` (`purchaseReturnPosting.ts`) and `gstTaxRows`, which post the desktop's Purc_Rtn_Ledr `Ac_Ledr.cs:481-564`, Purc_Rtn_Rojmel `Ac_Rojmel.cs:763-796` and Purc_Rtn_GST `Ac_Tax.cs:229-250` (B42) | yes | **no — preview only** |
+| Purchase Return | `data-refresh-account-purchase-return` | the return writer's `buildPurchaseReturnLedger`, `buildPurchaseReturnDayBook` (`purchaseReturnPosting.ts`) and `gstTaxRows`, which post the desktop's Purc_Rtn_Ledr `Ac_Ledr.cs:481-564`, Purc_Rtn_Rojmel `Ac_Rojmel.cs:763-796` and Purc_Rtn_GST `Ac_Tax.cs:229-250` (B42) | yes | yes (R10, 27 Dec 2026) |
 | Party Opening | `data-refresh-account-party-opening` | `checkPartyOpeningsTx` (`partyOpeningRefresh.ts`) with the writer's `openingLegs`: AcOp_Ledr `Ac_Ledr.cs:9-26` from OP_DATA (AcRefresh `MS_UPDATE.cs:2452`), one unit per party and data type (G45); `applyPartyOpeningsTx` posts the wrong ones again | yes | yes |
-| Sales Return | `data-refresh-account-sales-return` | the return writer's `buildSaleReturnLedger`, `buildSaleReturnRojmel`, `saleReturnGstRows` (`saleReturnPosting.ts`, `saleReturnTax.ts`), which post the desktop's SaleReturn_Ledr `Ac_Ledr.cs:1321-1396`, SaleReturn_RojMel `Ac_Rojmel.cs:584-613` and Sales_Rtn_GST `Ac_Tax.cs:191-195` (WP-T2G: B43, B223, G202) | yes | **no — preview only** |
-| Order Cancel | `data-refresh-account-order-cancel` | `orderCancelPostings` (Order_Adj_Ledr `Ac_Ledr.cs:928-937`, Order_Adj_Rojmel `Ac_Rojmel.cs:392-400`) | yes | **no — preview only** |
+| Sales Return | `data-refresh-account-sales-return` | the return writer's `buildSaleReturnLedger`, `buildSaleReturnRojmel`, `saleReturnGstRows` (`saleReturnPosting.ts`, `saleReturnTax.ts`), which post the desktop's SaleReturn_Ledr `Ac_Ledr.cs:1321-1396`, SaleReturn_RojMel `Ac_Rojmel.cs:584-613` and Sales_Rtn_GST `Ac_Tax.cs:191-195` (WP-T2G: B43, B223, G202) | yes | yes (R10, 27 Dec 2026) |
+| Order Cancel | `data-refresh-account-order-cancel` | `orderCancelPostings` (Order_Adj_Ledr `Ac_Ledr.cs:928-937`, Order_Adj_Rojmel `Ac_Rojmel.cs:392-400`) | yes | yes (R10, 27 Dec 2026) |
 | Sales Order | `data-refresh-account-sales-order` | `orderPostingRowsTx` (Order_Ledr `Ac_Ledr.cs:28-58`, Order_Rojmel `Ac_Rojmel.cs:9-26`) | yes | yes |
 | Wholesale | `data-refresh-account-wholesale` | `buildRateCutLedger`, `rateCutRojmelRows` (Wh_Sales_Ledr `Ac_Ledr.cs:613-779`, Wh_Sales_Rojmel `Ac_Rojmel.cs:221-311`) | yes | yes |
 | Wh Sales Return | `data-refresh-account-wholesale-return` | built in the check from Wh_Sales_Rtn_Ledr `Ac_Ledr.cs:780-839` and Wh_Sales_Rtn_Rojmel `Ac_Rojmel.cs:312-335` (the writer differs, B44) | yes | **no - preview only** |
@@ -138,8 +138,9 @@ opening date (`VCH_DATE >= MOp_dt`, YEAR_MAST.OP_DATE); a year without one is un
 Sales Order and Wholesale apply since WP-FX11: the as-stored checks of 20 and 21 December 2026 over the real years
 found 38 of 42 orders matching and 4 unverified (a scheme settlement), and 37 of 40 and 2 of 2 wholesale vouchers matching
 with 3 unverified, none `differs`. The 3 hold the day-book row 13 of an older desktop build (SIGN '-', metal type and fine,
-where `Ac_Rojmel.cs:247` writes a money row now); the check names them and a repair leaves them as they are. Order Cancel and
-Wh Sales Return stay check only (D11): the real years hold one order cancel, in an older shape, and no Wh Sales return.
+where `Ac_Rojmel.cs:247` writes a money row now); the check names them and a repair leaves them as they are. Order Cancel
+applies since 27 December 2026 (6 of 6 desktop vouchers match). Wh Sales Return stays check only (D11): the desktop company
+has no `WH RTN` book, so no voucher of it exists to compare.
 A voucher dated before the year opens is `unverified`: the desktop's rebuild deletes its postings and does not select it again.
 Fixture suites: `accountRefreshOrderCancel`, `accountRefreshSalesOrder`, `accountRefreshWholesale`
 (`*.db.test.ts` and `*Tz.db.test.ts`, the API in UTC and Asia/Kolkata).
@@ -209,7 +210,13 @@ have no legs (WP-FX11, after 108 of 108 real openings matched): the party's book
 OP_DATA row gives, a clearing mark stays, orphans and unverified openings are left, an opening in a locked period is listed as
 locked, and the undo puts the earlier legs back. Fixture suite: `accountRefreshPartyOpening(.db|Tz.db).test.ts`.
 
-#### Purchase Return and Sales Return (check only)
+#### Purchase Return and Sales Return
+
+**Apply since 27 December 2026 (D11).** The as-stored check of a desktop year with every kind of return left none
+unverified: 6 of 7 purchase returns and 10 of 16 sales returns match, and every amount and account is equal. A repair of the
+others does what the desktop's own Account button does: it writes the party name into the return line's day-book row, which
+the 2025 build left blank (`Ac_Rojmel.cs:590`), and gives one 2020 purchase return the present leg numbers
+(`Ac_Ledr.cs:520-529`).
 
 Both families check the vouchers of their own books only: `PURC RETURN` books with `BOOK_INOUT` 'O' in `PR_DATA`
 (the inward purchase books stay with Purchase) and `SALES RETURNE` books with `BOOK_INOUT` 'I' in `SL_DATA` (the
@@ -236,7 +243,7 @@ Purc_Rtn_Rojmel's rows `01`-`11`. No leg carries `DISC_AMT`, so a discounted ret
 desktop. The check feeds the same builders the stored rows, so a non-'A' book and a discounted return are now checked,
 and a return saved in the older web layout (legs 51, 52, ...) reports `differs`. Still unverified: `RATE_UNFIX` 'Y'
 (the UAE legs 02-09 and 25), hallmark, TCS and TDS amounts, a card amount without `CARD_AC`, header labour/other totals
-the lines do not give, and the drift cases below. Apply stays off until the real-year replay (Windows, D11).
+the lines do not give, and the drift cases below.
 
 The paragraph below describes the Purchase Return and Sales Return checks before B42 and WP-T2G.
 
@@ -253,9 +260,7 @@ writer then took the request's account); negative tenders, an outstanding that d
 bank account; stored totals that disagree with the lines; and a changed group account, book short name, item metal
 or name, which shows as an account or layout difference on a row both sides share.
 
-These checks compare each return with what the **web return writer** posts; a `match` there is not a desktop match. Apply stays off: the web return writers do not post the desktop's layout (plan items B42 and B43: leg keys, per-line
-pairs, `HD_VCH_NO` / `MAIN_USER` on the legs, and for Sales Return the GST register on a non-tax book), and no
-real-year replay has checked these families (D11).
+These checks compare each return with what the **web return writer** posts; at that time a `match` was not a desktop match. B42 and B43 gave the writers the desktop's layout since.
 
 Coverage limitation: enumeration follows **current** BOOK_DATA membership. A book moved out of
 these families (or out of inward direction) is not covered; a clean summary is not proof that such
@@ -397,4 +402,4 @@ Every statement of the desktop handler is schema work in a side database: it cre
 
 `/utilities/data-repair` remains the advanced operation/history console. Preview-only operations publish neutral authority metadata: no confirmation, reason, reauthentication or backup requirement. Both consoles independently gate Apply and authority inputs on `applyAvailable`, and direct API calls are refused with `code: preview-only` before a transaction starts.
 
-Field Update is classified statement by statement (WP-24); Old Field is sorted statement by statement (WP-D3) and its 427 data statements are checked against the data (WP-D3F). Account check-and-repair is extended family by family (WP-D1: Purchase Return and Sales Return check only; WP-D2 and WP-FX11: sales order, wholesale and party opening apply, order cancel and wholesale return check only). Stock is checked for every Lite voucher type and not applied (above, plan G47 and G109; Apply waits for a real-year replay, D11). No current record claims FULL, accepted, verified desktop parity, or a non-zero desktop match.
+Field Update is classified statement by statement (WP-24); Old Field is sorted statement by statement (WP-D3) and its 427 data statements are checked against the data (WP-D3F). Account check-and-repair is extended family by family (WP-D1: Purchase Return and Sales Return; WP-D2 and WP-FX11: sales order, wholesale and party opening apply, order cancel and wholesale return check only). Stock is checked for every Lite voucher type and not applied (above, plan G47 and G109; Apply waits for a real-year replay, D11). No current record claims FULL, accepted, verified desktop parity, or a non-zero desktop match.

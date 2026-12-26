@@ -15,21 +15,29 @@ describe('Account refresh rollout (G45, G46)', () => {
     expect(ACCOUNT_REFRESH_VERIFIED.has('purchase')).toBe(true);
     expect(ACCOUNT_REFRESH_VERIFIED.has('sales')).toBe(true);
   });
-  it('registers purchase-return and sales-return for preview without granting apply', () => {
+  it('grants purchase-return, sales-return and order-cancel apply after the check of a real year (D11)', () => {
     expect(
-      accountRefreshFamilies().filter((f) => ['purchase-return', 'sales-return'].includes(f.id)),
+      accountRefreshFamilies().filter((f) =>
+        ['purchase-return', 'sales-return', 'order-cancel'].includes(f.id),
+      ),
     ).toEqual([
       {
         id: 'purchase-return',
         title: 'Purchase Return',
         operationId: 'data-refresh-account-purchase-return',
-        verified: false,
+        verified: true,
       },
       {
         id: 'sales-return',
         title: 'Sales Return',
         operationId: 'data-refresh-account-sales-return',
-        verified: false,
+        verified: true,
+      },
+      {
+        id: 'order-cancel',
+        title: 'Order Cancel',
+        operationId: 'data-refresh-account-order-cancel',
+        verified: true,
       },
     ]);
   });
@@ -285,7 +293,7 @@ describe('positional ledger evidence (purchase-return, sales-return)', () => {
 });
 
 import { applyRepair } from '../src/modules/utilities/dataRepair.js';
-it.each(['purchase-return', 'sales-return'])(
+it.each(['wholesale-return'])(
   'refuses %s apply before opening a database transaction',
   async (family) => {
     await expect(
