@@ -8,11 +8,16 @@ import { pageContextHeaders } from './pageContext';
  * the check or the restore when that takes longer than one request should. The file is never read into memory as a whole.
  */
 const UPLOADS = '/backup/restore/uploads';
-const TRIES = 4;
+/** A part is sent again for about 40 seconds while the line is down. */
+const TRIES = 14;
+const LINE_DOWN =
+  'The file could not be sent completely. Nothing was changed. Check the connection and press Check File again.';
 const POLL_MS = 2_000;
 /** How often in a row the end of a step is asked for without an answer. */
 const ASK_AGAIN = 30;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The files this page has on the server. */
+const onServer = new Set<string>();
 
 /** The start of the file, unpacked when it is packed: enough to tell a backup from any other file. */
 async function beginning(file: File): Promise<string> {
@@ -52,9 +57,9 @@ async function sendPart(path: string, part: Blob, signal: AbortSignal): Promise<
         body: part,
         signal,
       });
-    } catch (error) {
+    } catch {
       signal.throwIfAborted();
-      if (attempt >= TRIES) throw error;
+      if (attempt >= TRIES) throw new Error(LINE_DOWN);
     }
     assertPageContextTicket(ticket);
     if (response?.ok) return;
@@ -66,7 +71,8 @@ async function sendPart(path: string, part: Blob, signal: AbortSignal): Promise<
       // A long upload outlives the sign-in token; this request renews it.
       if (response.status === 401) await get('/me');
     }
-    await pause(500 * attempt);
+    await pause(Math.min(500 * attempt, 5_000));
+    signal.throwIfAborted();
   }
 }
 
@@ -79,6 +85,7 @@ export async function uploadBackupFile(
   const { uploadId, partBytes } = await post<{ uploadId: string; partBytes: number }>(UPLOADS, {
     size: file.size,
   });
+  onServer.add(uploadId);
   try {
     for (let offset = 0; offset < file.size; offset += partBytes) {
       signal.throwIfAborted();
@@ -95,7 +102,33 @@ export async function uploadBackupFile(
 
 /** The server deletes the file; when this does not reach it, it deletes it by itself after an hour. */
 export function cancelUpload(uploadId: string): void {
+  onServer.delete(uploadId);
   void del(`${UPLOADS}/${uploadId}`).catch(() => undefined);
+}
+
+/** The browser or its tab is closed: these requests outlive the page. A restore that has begun goes on. */
+export function cancelUploadsOnLeave(): void {
+  if (!onServer.size) return;
+  let headers: HeadersInit;
+  try {
+    headers = pageContextHeaders(capturePageContextTicket());
+  } catch {
+    return; // another company was opened in this browser: the server deletes the file after an hour
+  }
+  for (const uploadId of onServer)
+    void fetch(`/api${UPLOADS}/${uploadId}`, {
+      method: 'DELETE',
+      credentials: 'include',
+      keepalive: true,
+      headers,
+    }).catch(() => undefined);
+  onServer.clear();
+}
+
+/** For the panel's effect: watches for the page being closed. */
+export function deleteOnLeave(): () => void {
+  window.addEventListener('pagehide', cancelUploadsOnLeave);
+  return () => window.removeEventListener('pagehide', cancelUploadsOnLeave);
 }
 
 export const uploadIsGone = (error: unknown): boolean =>
@@ -118,7 +151,10 @@ export async function runOnUpload<T extends object>(
   for (;;) {
     try {
       const answer = await ask();
-      if (!('running' in answer)) return answer;
+      if (!('running' in answer)) {
+        if (step === 'restore') onServer.delete(uploadId); // deleted with the restore
+        return answer;
+      }
       lost = 0;
     } catch (error) {
       if (!noAnswer(error) || ++lost > ASK_AGAIN) throw error;
