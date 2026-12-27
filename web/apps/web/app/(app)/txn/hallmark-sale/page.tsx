@@ -427,7 +427,7 @@ export default function HallmarkSalePage() {
               />
             </div>
             <SaleApprovalImport
-              apr={apr}
+              {...{ apr, vchDate }}
               party={{
                 setAcCode: (acCode) => set({ acCode }),
                 setAcName: (acName) => set({ acName }),

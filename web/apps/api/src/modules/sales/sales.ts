@@ -386,8 +386,8 @@ export function computeLine(
 } {
   if (labourBasis.rule === 'sale') line = withSaleGhat(line);
   const fine = lineFine(line);
-  const rate =
-    line.rate == null ? undefined : policy ? policy.roundItemRate(line.rate) : Number(line.rate);
+  // As typed or picked: ITM_RATE_ROF rounds only a rate worked back from an amount (NextDm TR_SALE.cs:10795-10870).
+  const rate = line.rate == null ? undefined : Number(line.rate);
   // Legacy and Sales Return pricing; `amountType === ''` (no CO_SET resolved) keeps the fine basis (saleAmountBase).
   const metal = (() => {
     if (line.metalAmount != null) return Number(line.metalAmount);
@@ -749,9 +749,7 @@ async function writeSaleTx(
 
   // compute lines + totals
   const computed = lines.map((line) => {
-    const ghat = withSaleGhat(line); // persisted as ITM_GHT_WT too
-    const rounded =
-      ghat.rate == null ? ghat : { ...ghat, rate: roundingPolicy.roundItemRate(ghat.rate) };
+    const rounded = withSaleGhat(line); // persisted as ITM_GHT_WT too
     const effective = input.rateUnfix ? { ...rounded, metalAmount: 0, rate: undefined } : rounded;
     const lbrType = saleLineBasis(rounded, behavior.labourType); // the LBR_TYPE written
     const parts = computeLine(

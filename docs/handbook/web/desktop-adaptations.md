@@ -2936,8 +2936,11 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
 - **A sale on a date without a Daily Rate (B282).** The desktop takes the rate of the bill date, else the rates its session
   still holds: today's from login (`MS_OPNCOMP.cs:1373-1392`), those of a date typed in the main window
   (`MDI_FORM.cs:14126-14133`) or the last Daily Rate saved (`MS_RATE.cs:2001-2006`). The web takes the bill date's, else
-  today's (`saleItemPick.ts`), on the Sales tag scan and item pick and on Approval Isu; the bill date's rates count although
+  today's (`saleItemPick.ts`), on the Sales tag scan and item pick and on Approval Isu; the Apr No import, which reads the session's rates only, takes today's, else the bill date's (B342); the bill date's rates count although
   today has none (B285), as after a save on the desktop's Daily Rate. It does not price a bill with what happens to be left over from other work in the session.
+- **Sales Report without the Cust Name box (G220).** The desktop has one form for all these reports. Its Cust Name filters only
+  the reports read from the order tables (`RP_ALL.cs:8333-8335`, `:8399-8401`); on every other report Enter empties the box again
+  (`:9645-9651`). The web has it on Order Report, where it works, and not on Sales Report, where it does nothing.
 - **Two report viewers (PRT-256).** With CRYSTAL_RPT N the desktop prints the same layouts through its own viewer form
   (`TR_KR_ISU.cs:5390-5421`). The web has one print page for them.
 - **A tag's photograph (B287).** One set of routes serves it for every form. It opens with the right of any form that shows a

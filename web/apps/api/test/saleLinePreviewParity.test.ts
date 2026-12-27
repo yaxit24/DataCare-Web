@@ -43,7 +43,7 @@ describe('Sale preview = API posting (200 random rows)', () => {
   it.each(cases)('row %i', () => {
     const flags = {
       LBR_ROF: pick(['0', '2', '3']),
-      ITM_RATE_ROF: '2',
+      ITM_RATE_ROF: pick(['0', '2']),
       ALL_ROF_REMOVE: pick(['N', 'Y']),
     };
     const policy = resolveRoundingPolicy(flags);
@@ -93,7 +93,7 @@ describe('Sale preview = API posting (200 random rows)', () => {
       grossWt: Number(row.grossWt),
       netWt: Number(row.netWt),
       touch: Number(row.touch),
-      rate: policy.roundItemRate(Number(row.rate)),
+      rate: Number(row.rate),
       rateWith: row.rateWith || undefined,
       rateType: row.rateType || undefined,
       labourPct: n(row.lbrPct),

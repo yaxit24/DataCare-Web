@@ -149,5 +149,34 @@ export function salesInvoiceWpT3gCases(h) {
         };
       },
     ),
+    C(
+      'b341.rate-with-paise',
+      'T01',
+      'mutation',
+      'TR_SALE.cs:10795-10811: ItAmt is the weight x the rate as the cell shows it; ITM_RATE_ROF (0 here) rounds only a rate worked back from an amount (:10854-10870). 20 g x 61.60 = 1,232, not 20 x 62 = 1,240',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await h.openSales(page);
+        await h.pickParty(page, PARTIES.local.code);
+        await h.fillLine(page, 0, { ...LINE, gross: '20', net: '20', rate: '61.60', making: '' });
+        const shown = await page.getByLabel('Tot Amt line 1', { exact: true }).inputValue();
+        assert.equal(shown, '1232');
+        const saved = await h.save(page);
+        assert.equal(saved.status(), 201, await saved.text());
+        const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+        const lines = await ctx.rows(
+          `SELECT "ITM_RATE"::float rate,"ITM_AMT"::float amt FROM "SL_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(lines, [{ rate: 61.6, amt: 1232 }]);
+        return {
+          observation: `Tot Amt ${shown}; saved ${vchNo}`,
+          expected: { rate: 61.6, amount: 1232 },
+          database: { lines },
+          downstream: { saved: vchNo },
+        };
+      },
+    ),
   ];
 }

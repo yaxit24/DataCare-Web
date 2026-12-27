@@ -817,7 +817,9 @@ async function writePurchaseTx(
       CONV_PRC: num(c.in.convPct), // mSG_PR[i,28] :13132
       // The item's RATE_TYPE, copied when it is picked (TR_PURC.cs:6602); a caller that names none keeps 'G'.
       RATE_TYPE: c.in.rateType ?? 'G',
-      URD_RATE_TYPE: text(c.in.urdRateType).slice(0, 1) || null, // mSG_PR[i,30] :13137
+      // RTyp: every new row starts as F, fine wise (CommPassAdd_Pr, NextDm TR_PURC.cs:6324; saved :12734). A stored blank
+      // that comes back as '' stays blank.
+      URD_RATE_TYPE: c.in.urdRateType == null ? 'F' : text(c.in.urdRateType).slice(0, 1) || null,
       // 'N' on 78/78 captured lines (APR_ISU, EMP_ISU and, via hallmarkDetailColumns, DESIGN_IMG_ID).
       APR_ISU: 'N',
       EMP_ISU: 'N',
