@@ -126,7 +126,7 @@ export function salesInvoiceLinkedOldCases(h) {
   const purchaseCell = (page, field) => linkedPurchaseCell(dialog(page), field);
   async function enterOldGold(page, rate = '5000') {
     await purchaseCell(page, 'itCode').fill(ITEMS.gold.code);
-    await purchaseCell(page, 'itCode').press('Escape'); // closes the item list, not the dialog
+    // No Esc here: before the item list has opened it goes on to the tag grid, and the cursor lands there a moment later.
     for (const [field, value] of [
       ['pcs', '1'],
       ['grossWt', '2.1'],
