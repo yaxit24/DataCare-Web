@@ -90,7 +90,7 @@ function cellsOf(
     fineWt: p.fineWt,
     rateWith: effectiveSaleRateWith(row.rateWith, ctx.saleAmountType),
     rateType: row.rateType,
-    rate: ctx.policy.roundItemRate(n(row.rate)),
+    rate: n(row.rate),
     amount: p.metal,
     lbrPct: n(row.lbrPct),
     lbrType: ctx.lbrType,

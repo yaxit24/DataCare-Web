@@ -78,7 +78,7 @@ export interface SaleApprovalImport {
 
 /**
  * The rate column of an imported line (TR_SALE.cs:20290-20330). Only a line with no rate and no MRP is priced, and only
- * from today's RATE_MAST row of the item's group (DC_Main.RtView, MS_OPNCOMP.cs:1373): RATE_TYPE G is GR_RATE / 10 at
+ * from the rate view's RATE_MAST row of the item's group (DC_Main.RtView, see `saleApprovalImport`): RATE_TYPE G is GR_RATE / 10 at
  * two places, K is GR_RATE / 10 at none, 1 is GR_RATE at none (.NET Math.Round, half to even). Any other rate type
  * leaves the rate blank; a group without a rate that day blanks it.
  */
@@ -129,7 +129,7 @@ export function approvalImportLabour(
 export async function saleApprovalImport(
   prisma: any,
   scope: Scope,
-  query: { year: string; book: string; vchNo: string },
+  query: { year: string; book: string; vchNo: string; vchDate?: string },
 ): Promise<SaleApprovalImport> {
   let voucherNo: string;
   try {
@@ -139,9 +139,13 @@ export async function saleApprovalImport(
   }
   const year = text(query.year);
   const book = text(query.book);
-  // The desktop's MsSysDate: the working date the rate view was loaded for at login (MS_OPNCOMP.cs:1366-1386,
-  // MDI_FORM.cs:14297-14302), i.e. today in the shop, never the voucher date.
-  const rateDate = businessToday();
+  // DC_Main.RtView holds today's rates from login (MS_OPNCOMP.cs:1373-1390), or those of the date whose Daily Rate was
+  // saved last (MS_RATE.cs:2001-2006). The import reads that view alone, not the bill date's rates as a scanned tag does.
+  // The web has no such session: today's rates when today has any, else those of the bill's date (B342).
+  const today = businessToday();
+  const billDate = text(query.vchDate) || today;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(billDate))
+    throw new SaleValidationError('vchDate must be YYYY-MM-DD');
   return withTxBudget(prisma, scope.tenantId, 'read', async (tx: any) => {
     const details: Row[] = await tx.$queryRawUnsafe(
       `SELECT a.*,i."IT_NAME" it_name,i."GR_CODE" rate_gr
@@ -181,15 +185,18 @@ export async function saleApprovalImport(
       scope.lcCode,
     );
     const rates: Row[] = await tx.$queryRawUnsafe(
-      `SELECT "GR_CODE" gr,"GR_RATE"::float8 rate FROM "RATE_MAST"
-        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "VCH_DATE"::date=$4::date
+      `SELECT "VCH_DATE"::date::text d,"GR_CODE" gr,"GR_RATE"::float8 rate FROM "RATE_MAST"
+        WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "VCH_DATE"::date IN ($4::date,$5::date)
         ORDER BY "SR_NO"`,
       scope.tenantId,
       scope.coCode,
       scope.lcCode,
-      rateDate,
+      billDate,
+      today,
     );
-    const groupRate = (group: string) => rates.find((r) => text(r.gr) === group)?.rate as number;
+    const viewDate = rates.some((r) => text(r.d) === today) ? today : billDate;
+    const groupRate = (group: string) =>
+      rates.find((r) => text(r.d) === viewDate && text(r.gr) === group)?.rate as number;
     const stones: Row[] = await tx.$queryRawUnsafe(
       `SELECT * FROM "APR_IDTL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
           AND "CO_BOOK"=$5 AND "VCH_NO"=$6 ORDER BY "SR_NO","ISR_NO",row_id`,
@@ -300,6 +307,7 @@ export async function approvalSaleBill(
     year: issueYear,
     book: issueBook,
     vchNo: rawVoucherNo,
+    vchDate: input.vchDate ? toIsoDate(input.vchDate) : undefined,
   });
   if (!imported.found)
     throw new SaleValidationError(

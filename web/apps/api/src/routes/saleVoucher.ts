@@ -314,6 +314,7 @@ export function registerSaleVoucherRoutes(
         year: String(q.aprYear ?? ''),
         book: String(q.aprBook ?? ''),
         vchNo: String(q.aprNo ?? ''),
+        vchDate: String(q.vchDate ?? ''),
       }),
     );
   });

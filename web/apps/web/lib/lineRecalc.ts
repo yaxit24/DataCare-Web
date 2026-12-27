@@ -195,7 +195,9 @@ export function recalcLine(
     line.rateType,
   );
   const rounding = options.roundingPolicy;
-  const itemRate = rounding ? rounding.roundItemRate(n(line.rate)) : n(line.rate);
+  // The rate as the cell holds it (`CommPassTotal`, NextDm TR_SALE.cs:10795-10811); ITM_RATE_ROF rounds only a rate worked
+  // back from an amount (:10854-10870, :11304-11320).
+  const itemRate = n(line.rate);
   const metal = rounding
     ? saleItemAmountRounded(basis, itemRate, rounding)
     : saleItemAmount(basis, itemRate);
@@ -312,7 +314,7 @@ export function recalcSaleGridRow(
       fineWt: r.fineWt,
       rateWith: effectiveSaleRateWith(row.rateWith, options.saleAmountType),
       rateType: row.rateType,
-      itemRate: policy ? policy.roundItemRate(n(row.rate)) : n(row.rate),
+      itemRate: n(row.rate),
       itemAmount: supplied(row.metalAmount) && n(row.metalAmount) !== 0 ? n(row.metalAmount) : null,
       labourMode: percentage
         ? 'percentage'
@@ -440,9 +442,7 @@ export function editSaleGridRow<T extends SaleGridLabourCells>(
   value: string,
   policy?: RoundingPolicy,
 ): T {
-  return applySaleGridEdit(row, key, value, policy?.labourDecimals ?? 2, (v) =>
-    policy ? policy.roundItemRate(v) : v,
-  );
+  return applySaleGridEdit(row, key, value, policy?.labourDecimals ?? 2);
 }
 
 /** The tag cells a Sale / Sales Quotation tag pick fills. */

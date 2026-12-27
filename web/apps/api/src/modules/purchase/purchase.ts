@@ -532,20 +532,13 @@ async function writePurchaseTx(
     (taxPct ? await builtInAccountTx(tx, input.scope, 'GSTINPUT') : '');
 
   const computed = lines.map((line) => {
-    const priced =
-      line.rate == null ? line : { ...line, rate: roundingPolicy.roundPurchaseRate(line.rate) };
     // B205: a line with a labour rate and no L Type takes MsLbrType = CO_SET.LBR_TYPE, blank -> G
     // (TR_PURC.cs:6506; MS_OPNCOMP.cs:664, :733-735).
     const rounded =
-      priced.labourType == null && num(priced.labourRate) !== 0
-        ? { ...priced, labourType: purchaseDefaultLabourType(behavior.labourType) }
-        : priced;
-    const calc = computeLine(
-      rounded,
-      roundingPolicy,
-      behavior.purchaseAmountType,
-      behavior.labourIncludesGhat,
-    );
+      line.labourType == null && num(line.labourRate) !== 0
+        ? { ...line, labourType: purchaseDefaultLabourType(behavior.labourType) }
+        : line;
+    const calc = computeLine(rounded, behavior.purchaseAmountType, behavior.labourIncludesGhat);
     // MsLbrGen derives LRate back from LAmt on the line's own basis (TR_PURC.cs:7470-7482).
     const basis =
       rounded.labourType === 'per_piece' || rounded.labourType === 'P'
@@ -820,7 +813,9 @@ async function writePurchaseTx(
       CONV_PRC: num(c.in.convPct), // mSG_PR[i,28] :13132
       // The item's RATE_TYPE, copied when it is picked (TR_PURC.cs:6602); a caller that names none keeps 'G'.
       RATE_TYPE: c.in.rateType ?? 'G',
-      URD_RATE_TYPE: text(c.in.urdRateType).slice(0, 1) || null, // mSG_PR[i,30] :13137
+      // RTyp: every new row starts as F, fine wise (CommPassAdd_Pr, NextDm TR_PURC.cs:6324; saved :12734). A stored blank
+      // that comes back as '' stays blank.
+      URD_RATE_TYPE: c.in.urdRateType == null ? 'F' : text(c.in.urdRateType).slice(0, 1) || null,
       // 'N' on 78/78 captured lines (APR_ISU, EMP_ISU and, via hallmarkDetailColumns, DESIGN_IMG_ID).
       APR_ISU: 'N',
       EMP_ISU: 'N',

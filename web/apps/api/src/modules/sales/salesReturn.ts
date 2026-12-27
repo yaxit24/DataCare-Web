@@ -236,8 +236,7 @@ export async function createSaleReturn(
     // gross weight by default (:6922-6960). An MRP is the line's net and clears its rate, labour and other amount
     // (:7166-7191). A line taken back is priced by saleReturnReceived.ts.
     const price = (line: SaleLineInput) => {
-      const rounded =
-        line.rate == null ? line : { ...line, rate: roundingPolicy.roundItemRate(line.rate) };
+      const rounded = line; // TR_SALE_RTN.cs never rounds the rate
       const fine = lineFine(rounded);
       if (round2(num(rounded.mrp)) !== 0) {
         const mrp = round2(num(rounded.mrp));

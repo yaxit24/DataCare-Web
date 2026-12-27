@@ -475,6 +475,19 @@ const tagStockCases = [
       await from.fill('30/02/2026');
       await from.press('Enter');
       await page.getByRole('alert').filter({ hasText: 'Date Not Valid...' }).waitFor();
+      // The box is selected again a moment later, but only while the cursor is still in it: a quick operator who has gone
+      // on to the other box is not pulled back.
+      await from.fill('30/02/2026');
+      const held = await page.evaluate(async () => {
+        const [first, second] = ['ts-from', 'ts-to'].map((id) => document.getElementById(id));
+        first.focus();
+        first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        const stayed = document.activeElement?.id;
+        second.focus();
+        await new Promise((go) => setTimeout(go, 50));
+        return [stayed, document.activeElement?.id];
+      });
+      assert.deepEqual(held, ['ts-from', 'ts-to']);
       assert.deepEqual(calls, []);
       return {
         observation: 'three bad dates refused with the desktop texts',

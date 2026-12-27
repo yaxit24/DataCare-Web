@@ -249,7 +249,7 @@ function returnLineAmounts(
     line.labourAmount != null
       ? round(line.labourAmount, 2)
       : webOnly
-        ? computeLine({ ...line, metalAmount: metal }, policy, '', true).labour
+        ? computeLine({ ...line, metalAmount: metal }, '', true).labour
         : purchaseReturnLabourAmount({
             labourType: desktopLabourTypeFor(line.labourType, undefined),
             labourRate: num(line.labourRate),
