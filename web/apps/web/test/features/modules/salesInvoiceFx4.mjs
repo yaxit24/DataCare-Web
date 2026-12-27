@@ -1,3 +1,4 @@
+import { openSettlement } from './salesFold.mjs';
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
@@ -59,7 +60,7 @@ export function salesInvoiceFx4Cases(h) {
       async (ctx) => {
         const page = await billFor(ctx, PARTIES.local.code);
         const amount = h.field(page, 'Discount ₹');
-        await page.getByText('Settlement and invoice fields', { exact: true }).click();
+        await openSettlement(page);
         await h.field(page, 'Discount %').fill('8');
         await becomes(page, amount, '190');
         await amount.fill('100');
@@ -101,7 +102,7 @@ export function salesInvoiceFx4Cases(h) {
         await becomes(page, cash, '65517');
         await cash.fill('100');
         await becomes(page, cash, '65517');
-        await page.getByText('Settlement and invoice fields', { exact: true }).click();
+        await openSettlement(page);
         await h.field(page, 'Card ₹').fill('5000');
         await becomes(page, cash, '60517');
         await h.field(page, 'Card ₹').fill('');

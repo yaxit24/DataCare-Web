@@ -128,10 +128,19 @@ export const printCases = [
           return name;
         };
         await page.locator(FIELD.from).focus();
-        assert.equal(await runs('i'), 'item');
         assert.equal(await runs('s'), 'safe');
         assert.equal(await runs('c'), 'counter');
         assert.equal(await focused(), FIELD.from.slice(1), 'the cursor stays');
+        // The form's own keys G, I and P go to their button, with Alt too (RP_STOCK.cs:3954-3978).
+        for (const [key, dimension, name] of [
+          ['g', 'group', 'Group'],
+          ['i', 'item', 'Item'],
+          ['p', 'product', 'Product'],
+        ]) {
+          await page.locator(FIELD.from).focus();
+          assert.equal(await runs(key), dimension);
+          await page.waitForFunction((text) => document.activeElement?.textContent === text, name);
+        }
         // On the first of the two, the letter goes on to the second, and from there round to the first.
         await from('Safe');
         assert.equal(await runs('s'), 'size');
@@ -152,7 +161,7 @@ export const printCases = [
         await page.waitForFunction((tag) => document.querySelector(tag).value === '', FIELD.tag);
         return {
           observation:
-            'I: Item, then InOut; S: Safe, then Size, then Safe; C: Counter, then Cancel; the cursor stays where it is',
+            'I: Item, then InOut; S: Safe, then Size, then Safe; C: Counter, then Cancel; the cursor stays; G, I and P put it on their button',
           expected: { next: 'the next button after the focused control' },
         };
       }),

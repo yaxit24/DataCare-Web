@@ -156,7 +156,7 @@ const DESKTOP_ACTIONS = ['Csv Fil', 'Gstr 1', 'Gstr 2', 'Gstr 3', 'Gsrt1 Csv'];
 async function openFromNavigation(ctx, credentials) {
   const { page } = await ctx.session(credentials);
   await page.goto('/dashboard');
-  const link = page.getByRole('link', { name: 'GST Report', exact: true });
+  const link = page.getByRole('link', { name: /^GST Report$/i });
   await link.waitFor();
   await link.click();
   await page.waitForURL('**/reports/gst-report');
@@ -176,7 +176,7 @@ async function assertRpGstShell(page) {
 /** Open GST Report from the navigation on an existing session's page. */
 async function openOn(page) {
   await page.goto('/dashboard');
-  await page.getByRole('link', { name: 'GST Report', exact: true }).click();
+  await page.getByRole('link', { name: /^GST Report$/i }).click();
   await page.waitForURL('**/reports/gst-report');
   await assertRpGstShell(page);
 }
@@ -2353,7 +2353,7 @@ export const gstReport = {
         const response = await salesScreen.save(page);
         assert.equal(response.status(), 201, await response.text());
         await page.goto('/dashboard');
-        await page.getByRole('link', { name: 'GST Report', exact: true }).click();
+        await page.getByRole('link', { name: /^GST Report$/i }).click();
         await assertRpGstShell(page);
         const taxRows = await ctx.rows(
           `SELECT "CO_BOOK","VCH_NO","TAX_TYPE","TAX_SIGN","NET_AMT"::float net,"TAX_AMT"::float tax

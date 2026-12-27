@@ -1667,6 +1667,13 @@ const tagStockCases = [
         TENANT,
       );
       resetMasters();
+      const [left] = await ctx.rows(
+        `SELECT (SELECT count(*) FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE" IN ('TS1','TS2'))::int items,
+                (SELECT count(*) FROM "BAR_DETL" WHERE tenant_id=$1 AND "TAG_NO" LIKE $2)::int tags,
+                (SELECT count(*) FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "TAG_NO" LIKE $2)::int stock`,
+        `T${RUN}%`,
+      );
+      assert.deepEqual(left, { items: 0, tags: 0, stock: 0 });
       return {
         observation: 'tag-stock fixtures removed',
         expected: 'no rows left for other modules',

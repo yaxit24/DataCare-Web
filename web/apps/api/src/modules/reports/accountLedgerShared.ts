@@ -212,9 +212,12 @@ export function splitSigned(signed: number, dp: number): { dr: number; cr: numbe
   return { dr: 0, cr: 0 };
 }
 
-/** The six display components of a summary row (RP_LEDR nonzero HAVING, :6421). */
+/**
+ * An account the list leaves out: the HAVING of RP_LEDR.cs:6422 rounds money to 2 places, gold to '0.000' and silver to
+ * '0.00', whatever the Silver Three Digit setting shows (U351).
+ */
 export function summaryIsZero(money: number, gold: number, silver: number): boolean {
-  return r2(money) === 0 && r3(gold) === 0 && r3(silver) === 0;
+  return r2(money) === 0 && r3(gold) === 0 && r2(silver) === 0;
 }
 
 /** The Book column text of the balance-brought-forward row (RP_LEDR.cs:7029, :7860). */
