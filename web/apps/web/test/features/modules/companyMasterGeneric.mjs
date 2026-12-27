@@ -96,6 +96,12 @@ const press = async (page, button, method, name, status) => {
   ]);
   assert.equal(response.status(), status, `${name}: ${await response.text()}`);
   await page.locator('form.panel').waitFor({ state: 'detached' });
+  await says(page, name, button === 'Save' ? 'Record created' : 'Record updated');
+};
+/** What the screen says stays after the list was read again. */
+const says = async (page, name, text) => {
+  await page.waitForLoadState('networkidle');
+  assert.equal((await page.locator('.msg').allInnerTexts()).join('|'), text, name);
 };
 
 export const companyGenericMasterCases = [
@@ -234,6 +240,17 @@ export const companyGenericMasterCases = [
         assert.deepEqual(replaced, { key: 'E2E-REPLACED', conv: 2 });
         await openMaster(page, 'gold-rate');
         assert.equal((await page.locator('main').innerText()).includes('E2E-REPLACED'), false);
+        // The page answers the harness's dialog with Yes; the message of a delete stays too.
+        const [removed] = await Promise.all([
+          page.waitForResponse((r) => isMaster(r, 'DELETE', 'gold-rate')),
+          page
+            .locator('table.grid tbody tr')
+            .filter({ has: page.locator('td', { hasText: /^QK$/ }) })
+            .getByRole('button', { name: /^(Delete|Del|×)$/ })
+            .click(),
+        ]);
+        assert.equal(removed.status(), 200, await removed.text());
+        await says(page, 'gold-rate', 'Deleted');
         return {
           observation: `the Api Key box was empty with "${seen.hint}"; a blank save kept the key, a typed one replaced it`,
           expected: seen,
