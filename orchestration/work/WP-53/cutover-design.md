@@ -716,6 +716,11 @@ node tools/cutover/compare.mjs compare --tenant=trial-r24 --from=D:\cutover-loca
 
 ---
 
+What `open` writes besides the password (S6): the rights of every login at every location, and one tag counter per
+location. The desktop keeps no counter (it takes the highest six-digit `TAG_SRNO` of `SRNO_MAST` plus 1,
+`TR_PURC.cs:8763-8772`); without one the web would number the first new tag 1 again. `TAG_SUM_DATA` needs no rebuild: no
+web report reads it (`reports/tagStock.ts:30`).
+
 ## 8. Open questions for the owner
 
 | # | Question | Default if no answer |

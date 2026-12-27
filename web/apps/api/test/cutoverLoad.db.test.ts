@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openImportedCompany } from '../src/modules/rbac/userMaster.js';
 import { FORM_CATALOG } from '../src/modules/rbac/formCatalog.js';
 import { verifyPassword } from '../src/modules/auth/password.js';
+import { nextTagNoTx } from '../src/modules/vouchers/numbering.js';
 import { compareTrial } from '../../../tools/cutover/compare.mjs';
 import {
   FIGURES,
@@ -56,6 +57,15 @@ const TABLES = {
     ],
     secret: ['LOGIN_PWD'],
   },
+  // The desktop has one row per tag and no counter; a serial that is not six digits long is not counted.
+  SRNO_MAST: {
+    columns: { CO_CODE: text, LC_CODE: text, TAG_SRNO: text, VCH_SRNO: text, TAG_NO: text },
+    rows: [
+      ['01', '00', '000041', '100404000041', 'GR00041'],
+      ['01', '00', '000117', '100404000117', 'GR00117'],
+      ['01', '00', '9000001', '1', 'OLD1'],
+    ],
+  },
   STATE_MAST: {
     columns: { STATE_CODE: text, STATE_NAME: text, STATE_SHORT: text },
     rows: [['24', 'GUJARAT', 'GJ']],
@@ -86,7 +96,7 @@ const TABLES = {
   it('stores every value exactly, for its own tenant only', async () => {
     await loadTrial({ owner, app, from: from(TABLES), tenant: OTHER });
     const result = await loadTrial({ owner, app, from: from(TABLES), tenant: TENANT });
-    expect(result).toMatchObject({ tables: 3, rows: 6 });
+    expect(result).toMatchObject({ tables: 4, rows: 9 });
     const rows = await read(
       TENANT,
       `SELECT tenant_id, "AC_CODE" ac, "DR_AMT"::text dr, "FINE_WT"::text fine, "VCH_DATE"::text d,
@@ -120,6 +130,7 @@ const TABLES = {
         ...none(FIGURES),
         ledgerPerAccount: [row([...year, '', ''], ['3', '12345681.5000', '0.0000', '10.1230'])],
         ledgerPerDay: [row([...year, '2024-04-01'], ['3', '12345681.5000', '0.0000'])],
+        tagSerials: [row(['00'], ['3', '9000001'])],
       },
       vouchers: {
         ...none(voucherFigures(loadKnowledge())),
@@ -131,7 +142,7 @@ const TABLES = {
       compareTrial({ owner, app, tenant: TENANT, from: from(TABLES), figures: folder });
     const { report, local } = await compare();
     expect(local).toEqual({ rows: {}, figures: {}, vouchers: {} });
-    expect(report).toMatchObject({ equal: true, tables: 3, rows: 6 });
+    expect(report).toMatchObject({ equal: true, tables: 4, rows: 9 });
     expect(report.figures.ledgerPerAccount).toEqual({ desktop: 1, web: 1, different: 0 });
 
     const add = (paise: string) =>
@@ -188,6 +199,15 @@ const TABLES = {
     );
     expect(rights).toEqual(['Counter', 'Owner'].map((name) => ({ name, n: FORM_CATALOG.length })));
     await expect(open('Owner', file)).rejects.toMatchObject({ code: 'password-file' });
+    // The next tag follows the desktop's last one.
+    const next = await withTenant(app, TENANT, (tx) =>
+      nextTagNoTx(tx, {
+        ...{ tenantId: TENANT, coCode: '01', lcCode: '00' },
+        coYear: '',
+        coBook: '',
+      }),
+    );
+    expect(next.srno).toBe(118);
   });
 
   it('refuses a company that is already there, and keeps nothing of a load that fails', async () => {

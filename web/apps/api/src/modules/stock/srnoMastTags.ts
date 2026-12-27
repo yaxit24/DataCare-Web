@@ -176,3 +176,28 @@ export async function deleteDetailTagSerialsTx(
     })),
   );
 }
+
+/**
+ * The tag-serial counter of a company moved over from a desktop, which has none: it takes the highest serial of six
+ * digits among its per-tag rows at the location, and the next tag is one above it (TR_PURC.cs:8763-8772). Without the
+ * counter the first tag made in the web would start again at 1 (numbering.ts nextTagNoTx).
+ */
+export async function startTagCounterTx(
+  tx: any,
+  scope: { tenantId: string; coCode: string },
+  locations: string[],
+): Promise<void> {
+  await tx.$executeRawUnsafe(
+    `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE")
+     SELECT $1::varchar,$2::varchar,l.code,
+            (SELECT coalesce(max(s."TAG_SRNO"::int),0) FROM "SRNO_MAST" s
+              WHERE s.tenant_id=$1::varchar AND s."CO_CODE"=$2::varchar AND s."LC_CODE"=l.code AND s."TAG_SRNO" ~ '^[0-9]{6}$')::text,
+            '0','',''
+       FROM unnest($3::text[]) AS l(code)
+      WHERE NOT EXISTS (SELECT 1 FROM "SRNO_MAST" c WHERE c.tenant_id=$1::varchar AND c."CO_CODE"=$2::varchar AND c."LC_CODE"=l.code
+                           AND coalesce(c."TAG_NO",'')='')`,
+    scope.tenantId,
+    scope.coCode,
+    locations,
+  );
+}

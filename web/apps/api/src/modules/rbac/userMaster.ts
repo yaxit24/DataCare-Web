@@ -1,6 +1,7 @@
 import { validateDataTypeAccess } from '../auth/dataTypePolicy.js';
 import { withTxBudget, type Tx } from '../shared/txBudget.js';
 import { assertStrongPassword, hashPassword, verifyWithMigration } from '../auth/password.js';
+import { startTagCounterTx } from '../stock/srnoMastTags.js';
 import { FORM_CATALOG } from './formCatalog.js';
 import { isAdminRole, LastAdministratorValidationError } from './users.js';
 
@@ -236,8 +237,8 @@ export async function createDesktopUser(
 /**
  * The first login of a company moved over from a desktop (tools/cutover/load.mjs, `open`). Passwords are not carried, so
  * its administrator gets a one-time one here, to be changed at the first login, and sets the others on User Create.
- * Every login of the company gets the rights a new user gets, at each of its locations. Returns the stored name, or null
- * when the company has no such administrator.
+ * Every login of the company gets the rights a new user gets, at each of its locations, and each location its tag
+ * counter. Returns the stored name, or null when the company has no such administrator.
  */
 export async function openImportedCompany(
   prisma: any,
@@ -268,9 +269,10 @@ export async function openImportedCompany(
         WHERE "CO_CODE"=$1 AND btrim(coalesce("LC_CODE",''))<>''`,
       scope.coCode,
     );
+    const codes = [...new Set(['00', ...locations.map(({ code }) => code)])];
     for (const { name } of names)
-      for (const lcCode of new Set(['00', ...locations.map(({ code }) => code)]))
-        await seedRights(tx, at, lcCode, name);
+      for (const lcCode of codes) await seedRights(tx, at, lcCode, name);
+    await startTagCounterTx(tx, scope, codes);
     return { loginName: login.LOGIN_NAME ?? input.loginName, logins: names.length };
   });
 }
