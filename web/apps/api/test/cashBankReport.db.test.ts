@@ -19,7 +19,8 @@ import { cashBankPrintData } from '../src/modules/reports/cashBankPrintData.js';
  *   rows      one per ledger key in From..To, in VCH_DATE, BOOK_NAME order; Dr when the sum is negative, else Cr
  *   names     SALES and PURCHASE books show the voucher's own party (SL_DATA / PR_DATA), MEMB ENTRY books the member
  *
- * A carried opening (book 000, BAL TRFR) is a copy of earlier years and is left out (carriedOpening.ts).
+ * A carried opening (book 000, BAL TRFR) is a copy of earlier years and is left out (carriedOpening.ts), except when the
+ * Book asked for is 000 itself.
  */
 const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const TENANT = 'cash-bank-report';
@@ -291,6 +292,19 @@ async function seed() {
     expect(out.opening.net).toBe(1000);
     expect(out.rows.map((r) => r.vchNo)).toEqual(['', '00003', '00010', '00008']);
     expect(out.totals).toEqual({ drAmt: 0, crAmt: 1261, balAmt: 1261, side: 'Cr' });
+  });
+
+  it("opens a book with that book's rows of the year; the carried balance is of book 000 (B331)", async () => {
+    // Last year's receipt of 700 is in the carried 5000, not in the year's own book 001 (RP_CASH_BANK.cs:3160).
+    await leg({ book: '001', vch: '00030', date: '2024-03-30', cr: 700, year: '2023-2024' });
+    try {
+      expect((await run({ partyCode: '00001', bookCode: '001' })).opening.net).toBe(1000);
+      expect((await run({ partyCode: '00001', bookCode: '000' })).opening.net).toBe(5000);
+      // Without a book the history of every year is read, so the carried copy stays out: 1000 - 300 + 700.
+      expect((await run({ partyCode: '00001' })).opening.net).toBe(1400);
+    } finally {
+      await exec(TENANT, `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO"='00030'`, TENANT);
+    }
   });
 
   it('shows the Dr side once payments pass the receipts', async () => {

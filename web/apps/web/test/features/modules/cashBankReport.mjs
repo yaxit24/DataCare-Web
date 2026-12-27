@@ -475,6 +475,8 @@ export const cashBankReport = {
       async (ctx) =>
         withCase(ctx, async () => {
           await seedCashBox(ctx);
+          // The same book before From in the year itself: the one row its opening may count (B331).
+          await seedLeg(ctx, { book: 'ZB1', vchNo: 'Z0007', date: '2024-04-06', cr: 40 });
           const { page, requests } = await ctx.session(inHistoricYear(USERS.admin.user));
           await runCashBox(page);
           const ours = requests.filter((r) => r.path === '/api/reports/cash-book');
@@ -495,14 +497,15 @@ export const cashBankReport = {
           // The grid repaints from the same response: wait for its last book row before reading it.
           await page.getByRole('cell', { name: 'Z0006', exact: true }).waitFor();
           const rows = await readGrid(page);
-          // Book ZB1 before From: Cr 1,000 (the Dr 300 is in ZB2); Z0003 Cr 250; the zero row; no Z0004 or Z0005.
+          // Book ZB1 before From: Cr 40 of this year. Not last year's Cr 1,000: a desktop year has its own database, where
+          // that is one carried row of book 000 (RP_CASH_BANK.cs:3160). Then Z0003 Cr 250 and the zero row; no Z0004 or Z0005.
           assert.deepEqual(
             rows.map((r) => [r[1], r[2], r[7], r[8], r[9]]),
             [
-              ['Op Balance', '', '1,000.00', '1,000.00', 'Cr'],
-              ['ZZ CASH IN', 'Z0003', '250.00', '1,250.00', 'Cr'],
-              ['ZZ CASH IN', 'Z0006', '', '1,250.00', 'Cr'],
-              ['', '', '1,250.00', '1,250.00', 'Cr'],
+              ['Op Balance', '', '40.00', '40.00', 'Cr'],
+              ['ZZ CASH IN', 'Z0003', '250.00', '290.00', 'Cr'],
+              ['ZZ CASH IN', 'Z0006', '', '290.00', 'Cr'],
+              ['', '', '290.00', '290.00', 'Cr'],
             ],
           );
           // A blank book clears the filter and refills the whole account.

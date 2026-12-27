@@ -1931,7 +1931,9 @@ differences:
 - **Years.** The desktop keeps one database per year, so its Op Balance (`:3160`) is that database's history. The web
   keeps every year in one database: the rows are the session year's (`CO_YEAR`), and the Op Balance is the account's
   history before From across years, with a carried opening copy (book `000`, BAL TRFR) left out so a year's history
-  is not counted twice, and the shop's change of it (`OPBL CORR`) counted (`carriedOpening.ts`).
+  is not counted twice, and the shop's change of it (`OPBL CORR`) counted (`carriedOpening.ts`). With a Book the Op
+  Balance is that book's rows of the session year only, as in the year's own database: the carried balance counts for
+  book `000` and for no other (B331).
 - **Data Type.** The session's Data Type (A or B) narrows the screen's opening and rows as in the desktop's queries
   (`:3160-3162`); All reads every row, and a blank `DATA_TYPE` reads as `A` (`reportDataType.ts`).
 - **Print.** BtnPrint_Click prints AcLedger.RPT from its own queries, not from the grid (`:3541-3559`), and the web
