@@ -1,6 +1,10 @@
 {
   "_comment": "Feature E2E modules and cases about a screen the Lite edition does not have, each with that screen. The suites run as Lite; these run in the group beyond-lite, without an edition gate. Not a place for a case that fails as Lite for another reason.",
-  "modules": {},
+  "modules": {
+    "settings": "Company Settings",
+    "hallmark-sale": "Hallmark Sale",
+    "old-item-sales": "Old Item Sales"
+  },
   "cases": {
     "sales-invoice.journey.sale-to-register-and-ledger": "Sales Register, Day Book",
     "purchase-invoice.settings.labour-to-slot-4": "Company Settings",
