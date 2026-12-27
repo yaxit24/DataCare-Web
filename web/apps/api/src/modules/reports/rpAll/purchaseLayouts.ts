@@ -110,7 +110,8 @@ const reportLayout: RpAllLayout = {
     col('taxAmt', 'Tax', 'money', 'voucher', { total: true }),
     col('vchAmt', 'Bill Tot', 'money', 'voucher', { total: true }),
     col('rofAmt', 'Rof Amt', 'money', 'voucher'),
-    col('tagNo', 'Tag No', 'text', 'line'),
+    // Section5: EnableSuppress "{PR_DETL.TAG_NO}='N'".
+    col('tagNo', 'Tag No', 'text', 'line', { hiddenValue: 'N' }),
     col('itName', 'Item Code & Name', 'text', 'line'),
     col('pcs', 'Pcs', 'pcs', 'line', { total: true }),
     col('gwt', 'GrossWt', 'weight', 'line', { total: true }),
@@ -126,6 +127,8 @@ const reportLayout: RpAllLayout = {
     field('subNetAmt', 'Net Amt', 'money', 'sub'),
   ],
   grandTotal: true,
+  // Section6: EnableSuppress "{PR_DETL.OTH_AMT} = 0".
+  suppress: { sub: (r) => n(r, 'othAmt') === 0 },
 };
 
 // ---- Purc Reg → PurcSumm ------------------------------------------------------------------------------------

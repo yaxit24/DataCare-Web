@@ -233,6 +233,17 @@ describe('Purchase Rpt request (RP_ALL.cs:7946-8187)', () => {
     expect(q.values).toEqual(expect.arrayContaining(['SURAT', 'ADAJAN']));
   });
 
+  it('U427: rows the layout leaves equal come in the order of the voucher', () => {
+    const r = parsePurchaseRequest({ mode: 'item', ...Q }, SESSION);
+    const { text } = buildPurchaseQuery({
+      shape: PURCHASE_SPECS.item.query,
+      scope: SESSION,
+      filters: r.filters,
+      applied: new Set(PURCHASE_SPECS.item.filters),
+    });
+    expect(text).toMatch(/ORDER BY "lcCode", "coBook", "vchNo", "srNo"$/);
+  });
+
   it('B10: adds the session data type on the book only for an A or B session', () => {
     const r = parsePurchaseRequest({ mode: 'report', ...Q }, SESSION);
     const build = (dataType?: string) =>

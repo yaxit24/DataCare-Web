@@ -228,8 +228,9 @@ const PRINTED: Record<Mode, Printed> = {
       ...{ discAmt: m(b.disc), taxAmt: m(b.tax), vchAmt: m(b.total) },
     }),
     lines: (_, l) => ({
-      ...{ tagNo: l.tag, itName: ITEM[l.it].name, pcs: String(l.pcs), gwt: w(l.gwt) },
-      ...{ nwt: w(l.nwt), rate: m(l.rate), lbrRate: m(l.lbrRate), lbrAmt: m(l.lbr) },
+      // PurcReport Section5 hides the N of a line without a tag.
+      ...{ tagNo: l.tag === 'N' ? '' : l.tag, itName: ITEM[l.it].name, pcs: String(l.pcs) },
+      ...{ gwt: w(l.gwt), nwt: w(l.nwt), rate: m(l.rate), lbrRate: m(l.lbrRate), lbrAmt: m(l.lbr) },
       lineNetAmt: m(net(l)),
     }),
     bands: (kept) => [

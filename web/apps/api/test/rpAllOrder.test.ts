@@ -279,15 +279,8 @@ describe('Order Wise Bill (BtnOrdWithBill → OrdAdjBillWise)', () => {
   });
   it('detail rows carry the adjusting voucher, @AcName and the bill amount', () => {
     const o3 = r.rows.filter((x) => x.voucherKey.endsWith('|O3')).map((x) => x.cells);
+    // OrdAdjBillWise Section5: the order's own advance (ORD_SIGN '+') is not a line under it.
     expect(o3).toEqual([
-      {
-        adjBook: 'B1',
-        adjVchNo: 'O3',
-        adjVchDate: '2026-01-15',
-        billParty: null,
-        billTotAmt: 0,
-        adjAmt: 0,
-      },
       {
         adjBook: 'SB',
         adjVchNo: 'S2',

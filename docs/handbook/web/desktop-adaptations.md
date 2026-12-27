@@ -1489,9 +1489,11 @@ entry on a T book while the bill has a tax. The deliberate differences:
   the grid, and Print in the bottom panel opens the print of the last run as a PDF. It is drawn as the desktop's: company,
   address and title on every page, and every heading, value, sum and rule at the place, size and colour of the `.rpt` file
   (`docs/tools/rpt_print_forms.py` reads them from `extraction_output/rpt_xml`;
-  `web/apps/api/src/modules/reports/rpAll/printHtml.ts` draws them), with the figures of the grid. Two differences: a number
-  wider than its box is printed whole, where the desktop may cut or overlap it, and a long mobile or Gst number runs on over
-  free room. The buttons that print bills (Sales Bill, Cash/Bank Bill, Purc Bill Print) have no list on the desktop; the web's
+  `web/apps/api/src/modules/reports/rpAll/printHtml.ts` draws them), with the figures of the grid. The page
+  number stands on the title line, on the registers there is none (U397), and where the file asks for it each party, book or employee starts on a new page
+  (G341). Three differences: a number wider than its box is printed whole, where the desktop may cut or overlap it; a long
+  mobile or Gst number runs on over free room; and a name too long for its box prints in smaller letters (down to 0.6 of
+  the size), where the desktop cuts its end off (U399). The buttons that print bills (Sales Bill, Cash/Bank Bill, Purc Bill Print) have no list on the desktop; the web's
   list of them prints as a plain table.
 - **Purchase Rpt buttons (U106).** PanelPurc's seven buttons run on click, with no prompt (`RP_ALL.cs:5021-5130`);
   Print, Cancel (`CLEAR_DATA`, `RP_ALL.cs:7208-7225`) and Exit sit in the bottom panel (`RP_ALL.cs:4284-4343`). The

@@ -121,6 +121,9 @@ export function rpAllPrintHtml(result: PrintableResult, company: PrintCompany): 
   };
   const alignOf = (item: Item) => (item.align !== 'd' ? item.align : isNumber(item) ? 'r' : 'l');
 
+  // `@page` is the page number, which only the page's own margin box can count.
+  const number = bands.get('head')?.items.find((i) => i.content === '@page');
+
   // One class per item keeps a year's report small.
   const css: string[] = [];
   for (const [name, band] of bands) {
@@ -176,7 +179,17 @@ export function rpAllPrintHtml(result: PrintableResult, company: PrintCompany): 
     });
     return `<div class="${name}">${items.join('')}</div>`;
   };
-  const line = (html: string) => (html ? `<tr><td>${html}</td></tr>` : '');
+  // Some templates start each party, book or employee on a new page (EnableNewPageBefore), but for the first.
+  const newPage = new Set(form.newPage);
+  let begun = false;
+  let turn = false;
+  const line = (html: string) => {
+    if (!html) return '';
+    const cls = turn && begun ? ' class="np"' : '';
+    begun = true;
+    turn = false;
+    return `<tr${cls}><td>${html}</td></tr>`;
+  };
 
   const rowValue = (row: RpAllRow) => (item: Item) => {
     const column = columnOf(item, row.level);
@@ -223,6 +236,7 @@ export function rpAllPrintHtml(result: PrintableResult, company: PrintCompany): 
       if (band.at === 'grand')
         return line(draw('grand', (item) => totalValue(result.totals, 'grand', item)));
       if (band.at !== 'row') {
+        if (band.at === 'header' && newPage.has(band.group.depth)) turn = true;
         const name = `${band.at === 'header' ? 'g' : 'f'}${band.group.depth}`;
         return line(draw(name, groupValue(band.group, band.at)));
       }
@@ -239,6 +253,21 @@ export function rpAllPrintHtml(result: PrintableResult, company: PrintCompany): 
     })
     .join('');
 
+  /**
+   * The number stands at the right end of the title line; a register has none (SalesSumm, PurcSumm). The margin box
+   * is only as high as the margin, so an empty first line of the right height carries the number down to the title.
+   */
+  const numberAt = (item?: Item): string => {
+    if (!item) return '';
+    const middle = 24 + (item.y / 20 + item.size * 0.57) * scale;
+    const right =
+      ROOM[form.landscape ? 'landscape' : 'portrait'] - ((item.x + item.width) / 20) * scale;
+    return (
+      `content:"\\A" counter(page);white-space:pre;vertical-align:top;text-align:right;` +
+      `font:${(item.size * scale).toFixed(1)}pt Arial,sans-serif;line-height:${(middle / 1.5).toFixed(1)}pt;` +
+      `color:#${item.colour || '000000'};padding-right:${right.toFixed(1)}pt`
+    );
+  };
   const heading: Record<string, string> = {
     '@company': company.name,
     '@address': company.address,
@@ -247,10 +276,10 @@ export function rpAllPrintHtml(result: PrintableResult, company: PrintCompany): 
   return (
     `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(result.title)}</title><style>` +
     `@page{size:A4${form.landscape ? ' landscape' : ''};margin:24pt 10pt 24pt 10pt}` +
-    `@page{@top-right{content:counter(page);font:9pt Arial,sans-serif}}` +
+    `@page{@top-right{${numberAt(number)}}}` +
     `body{margin:0;font-family:Arial,sans-serif;color:#000}table{border-collapse:collapse;width:100%}` +
     `td{padding:0}tr{break-inside:avoid}thead{display:table-header-group}` +
-    `td>div{position:relative;overflow:hidden}` +
+    `.np{break-before:page}td>div{position:relative;overflow:hidden}` +
     `td b,td i{position:absolute;font-weight:normal;white-space:pre;overflow:hidden}` +
     `${css.join('')}</style></head><body>` +
     `<table><thead><tr><td>${draw('head', (item) => heading[item.content])}</td></tr></thead>` +
