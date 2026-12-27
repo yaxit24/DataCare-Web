@@ -201,7 +201,7 @@ const DATE_OUTSIDE_YEAR =
 /** Every MDI accelerator the desktop binds: VK 113-120, 122-123 and the eight Ctrl chords (MDI_FORM.cs:12458-12530). */
 const DESKTOP_ACCELERATORS = 18;
 /** Lite has the thirteen whose screens it has (U424, strip.lite-shortcuts). */
-const STRIP_KEYS = process.env.FEATURE_E2E_EDITION === 'L' ? 13 : DESKTOP_ACCELERATORS;
+const stripKeys = () => (process.env.FEATURE_E2E_EDITION === 'L' ? 13 : DESKTOP_ACCELERATORS);
 
 // --- page helpers -----------------------------------------------------------------------------------------------
 const settle = async (page) => {
@@ -455,9 +455,9 @@ async function stripFacts(page) {
   });
   // Close the list with its own button: Esc is also a screen key (Tag Opening leaves the screen on Esc).
   if ((await more.count()) > 0 && (await more.isVisible())) await more.click();
-  return `one row ${facts.oneRow}, clipped ${facts.clipped}, accelerators ${facts.keys}/${STRIP_KEYS}`;
+  return `one row ${facts.oneRow}, clipped ${facts.clipped}, accelerators ${facts.keys}/${stripKeys()}`;
 }
-const STRIP_OK = `one row true, clipped 0, accelerators ${STRIP_KEYS}/${STRIP_KEYS}`;
+const stripOk = () => `one row true, clipped 0, accelerators ${stripKeys()}/${stripKeys()}`;
 
 // --- WP-S4A: U02 fit, U04/U102 one action bar, U08 typed dates, U104 first focus, at 1366x768 --------------------
 /**
@@ -1300,7 +1300,7 @@ export const voucherShell = {
           facts.push(`${path}: ${await stripFacts(page)}`);
         }
         const observation = facts.join('; ');
-        const expected = STRIP_HOSTS.map((path) => `${path}: ${STRIP_OK}`).join('; ');
+        const expected = STRIP_HOSTS.map((path) => `${path}: ${stripOk()}`).join('; ');
         assert.equal(observation, expected);
         return { observation, expected };
       },
@@ -1320,7 +1320,7 @@ export const voucherShell = {
         }
         const observation = facts.join('; ');
         const expected = ['/txn/sales', '/masters/books']
-          .map((path) => `${path}: ${STRIP_OK}`)
+          .map((path) => `${path}: ${stripOk()}`)
           .join('; ');
         assert.equal(observation, expected);
         return { observation, expected };
@@ -1340,7 +1340,10 @@ export const voucherShell = {
         await strip.getByRole('button', { name: 'More shortcuts', exact: true }).click();
         await page.getByRole('button', { name: 'Ctrl+F8: Bank receipt', exact: true }).click();
         await page.waitForURL('**/txn/receipt?mode=BANK', { timeout: 5000 });
-        await page.getByRole('heading', { name: /Bank/ }).first().waitFor();
+        await page
+          .getByRole('option', { name: /Bank Received/ })
+          .first()
+          .waitFor({ state: 'attached' });
         assert.equal(new URL(page.url()).search, '?mode=BANK');
         return {
           observation: 'More → Ctrl+F8 opened the bank receipt',
