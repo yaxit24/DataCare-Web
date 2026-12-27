@@ -369,6 +369,13 @@ export async function openSession(stack, credentials) {
   };
 }
 
+/** The lines of the feature modules a failure came through: a timeout's message does not say which step waited. */
+const placeOf = (error) =>
+  [...String(error?.stack ?? '').matchAll(/features\/(modules\/[\w.-]+\.mjs:\d+)/g)]
+    .slice(0, 3)
+    .map((found) => found[1])
+    .join(' < ');
+
 /** Run every case of a module; never stop on a failed case. */
 export async function runModule(stack, module, { onlyCases } = {}) {
   const moduleDir = resolve(stack.artifacts, module.feature);
@@ -468,6 +475,7 @@ export async function runModule(stack, module, { onlyCases } = {}) {
       outcome = {
         status: 'failed',
         observation: `FAILED: ${String(error?.message ?? error).slice(0, 2000)}`,
+        where: placeOf(error),
         expected: testCase.expected ?? { note: 'see the case source and assertions' },
         database: observed,
         downstream: observed,
@@ -513,6 +521,7 @@ export async function runModule(stack, module, { onlyCases } = {}) {
     });
     console.log(`  ${outcome.status === 'passed' ? 'PASS' : 'FAIL'} ${testCase.id}`);
     if (outcome.status !== 'passed') console.log(`       ${outcome.observation.split('\n')[0]}`);
+    if (outcome.where) console.log(`       at ${outcome.where}`);
   }
   // A module's own data goes when the module is over, whichever of its cases ran.
   let finishProblem = null;
