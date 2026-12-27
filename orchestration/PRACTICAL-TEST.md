@@ -144,15 +144,26 @@ deleting, every filter and print, settings, users and unusual input. Section 2 i
 | **E6 User login** | the desktop signed in as type User once through all menus: what is hidden, refused and allowed | Win(2) |
 | **E7 Settings** | every setting of Settings Main and Settings New that Lite reads: on and off, what changes on which screen and in which row. **Web against the source only**; no setting is changed on the lab desktop | Mac |
 | **E8 Rough handling** | full-length text, quotes, Gujarati, minus and zero, pasted text, a double press on Save, two people on one voucher, Back and reload in the middle, a bill of 60 lines | Mac, web |
+| **E9 A changed voucher equals a fresh one** | every voucher family: save A, change it on the screen to B, one field at a time; every row must be what B typed as a new voucher gives. Lines without a tag, tag lines, lines added later | Win(3) |
+| **E10 Installer numbers** | every installer book or account number named in our code (081, 018, 00045) proved in a company made on the web, whose codes differ | Win(3) |
 | **Fixes** | C13, U337-U340, C14, C15, then what the lanes find | Win(3); small ones the Mac |
 
-**Order for Win(2): E1, E2, E3, Win(3)'s list from E5 and E4, E6.** Money, stock and tax come first; one voucher family at a time, reported when it is done.
+**Order for Win(2): E1, E2, E3, Win(3)'s list from E5 and E4, E6.** **For Win(3): E5, E4, E9, E10.** Money, stock and tax come first; one voucher family at a time, reported when it is done.
 
 - What is already decided (`docs/handbook/web/desktop-adaptations.md`, the function ledger) is not a finding. Check there first.
 - A difference that exists only because this is a web application is written down as one, with the reason, and stays.
 - The lab rules stay: no Year Create, Balance TrFr, Data Refresh, Data Backup, setting, book or COL_MAST change on the desktop.
 - Ranges for round 2: Win(2) **B360-B399, U380-U419, G340-G359**; Win(3) goes on in its own; Mac **B400-B429, U420-U449**.
 - A lane is done when every cell of its menus in section 4 has a result with its commit and no `again`.
+
+### Results of the lanes of Win(2) and Win(3)
+
+| Lane | Result |
+|---|---|
+| E1 | done. B360, U380, U381, U384-U387 fixed (#641); U382, U383 differ because of the web |
+| E2 | done. **B361** and **B364** fixed (#648); B362, B363 written down |
+| E3 | done. **B365** a loose Wh Sales line weighed again kept its first fine weight in stock, **B366** old gold typed as 0 stayed on the bill, B367, B369, U388: fixed (#655); B368, B370 written down |
+| E5 | Stock Report (#647), Tag Stock (#650), GST (#651), Sales (#652), Purchase (#653) and HuId (#654): expected figures written by hand from the vouchers, every filter alone and two together, both years. Approval Report **B328**, Order Report **B329, B330** and Cash Bank **B331** had faults in a closed year or in a company made on the web: #656, #657, #658 |
 
 ### Results of the Mac lanes
 

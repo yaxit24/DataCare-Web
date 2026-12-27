@@ -64,11 +64,6 @@ const notApplicable = (id, group, source, reason) => ({
   reason,
 });
 
-const blocked = (id, group, kind, source, reason, expected = { pending: true }) => ({
-  ...C(id, group, kind, source, async () => ({}), { expected }),
-  blocked: reason,
-});
-
 const START_YEAR = YEAR.slice(0, 4);
 const D = (day) => `${START_YEAR}-07-${day}`;
 const FROM = '2010-01-01';
@@ -369,6 +364,56 @@ async function withFixture(ctx, exercise) {
   } finally {
     await clearFixture(ctx);
   }
+}
+
+/** Accounts by number at two locations, and CO_SET_NEW.BRANCH_ALL_AC_SHOW as `show` sets it (MsAllBranchAcShow). */
+const BRANCH_PARTIES = Object.freeze([
+  ['81', '01', 'BRANCH COMMON'],
+  ['94210', '01', 'BRANCH OWN'],
+  // A code from 100 to 199 is neither common nor a party of a location.
+  ['194', '02', 'BRANCH MIDDLE'],
+  ['94220', '02', 'BRANCH OTHER'],
+]);
+async function withBranchParties(ctx, exercise) {
+  const codes = BRANCH_PARTIES.map(([code]) => code);
+  const clear = () =>
+    ctx.rows(`DELETE FROM "AC_MAST" WHERE tenant_id=$1 AND "AC_CODE" = ANY($2::text[])`, codes);
+  const [old] = await ctx.rows(
+    `SELECT "BRANCH_ALL_AC_SHOW" show FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+  );
+  assert.ok(old, 'the company has its CO_SET_NEW row');
+  const show = (value) =>
+    ctx.rows(
+      `UPDATE "CO_SET_NEW" SET "BRANCH_ALL_AC_SHOW"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+      value,
+    );
+  await clear();
+  for (const [code, lc, name] of BRANCH_PARTIES)
+    await ctx.rows(
+      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME") VALUES($1,'01',$2,$3,$4)`,
+      lc,
+      code,
+      name,
+    );
+  try {
+    return await exercise(show);
+  } finally {
+    await show(old.show);
+    await clear();
+  }
+}
+
+/** The codes of BRANCH_PARTIES the open party help lists, in its order. */
+async function partyHelp(page) {
+  const party = page.getByLabel('Party Code', { exact: true });
+  await party.fill('ZZQ');
+  await party.press('Enter');
+  const help = page.getByRole('dialog', { name: 'Party Code help' });
+  await help.waitFor();
+  const codes = await help
+    .locator('tbody tr[data-code]')
+    .evaluateAll((all) => all.map((tr) => tr.getAttribute('data-code')));
+  return codes.filter((code) => BRANCH_PARTIES.some(([own]) => own === code));
 }
 
 /** Open Report → Approval Report from the menu; a head-office run switches to 00 on the Open Company screen. */
@@ -1099,12 +1144,44 @@ export const approvalReportRp = {
       },
     ),
 
-    blocked(
+    desiredCase(
       'lookup.party-enter-and-branch-setting',
       'T04',
       'read-only',
-      'RP_ALL.cs:7386 {{if (Operators.CompareString(DC_Main.MsAllBranchAcShow, "Y", false) == 0)}}; RP_ALL.cs:7392 {{CAST(C.AC_CODE AS INT) < 100}}; RP_ALL.cs:7396 {{AND A.LC_CODE = \'}}',
-      'MsAllBranchAcShow has no web setting: the party help always lists every company account (the desktop Y branch). Owner question: which company setting carries MsAllBranchAcShow, and should a non-00 branch with N see only codes below 100 plus its own codes from 200? Unblocks: an accepted setting contract on the shared account lookup. The party Enter fill/tab flow itself is exercised by keyboard.enter-walk-and-tab-order and lookup.cancel-and-stale.',
+      'RP_ALL.cs:7318 {{if (Operators.CompareString(DC_Main.MsAllBranchAcShow, "Y", false) == 0)}}; RP_ALL.cs:7324 {{CAST(C.AC_CODE AS INT) < 100}} and {{CAST(A.AC_CODE AS INT) >=200}}; MS_OPNCOMP.cs:1009 {{Rows[0]["BRANCH_ALL_AC_SHOW"]}}, :1215 any other value is N',
+      {
+        own: 'codes below 100 of the company, codes from 200 of the location',
+        allBranches: 'every account of the company',
+      },
+      async ({ ctx, page }) => {
+        await withBranchParties(ctx, async (show) => {
+          await show('N');
+          const party = field(page, 'Party Code');
+          assert.deepEqual(await partyHelp(page), ['81', '94210'], 'N: common and own accounts');
+          await pickHelpRow(page, '94210');
+          assert.equal(await party.inputValue(), '94210');
+          await focusIs(page, 'Party Code');
+          await nameShown(page, 'Party Code', 'BRANCH OWN');
+          await party.press('Enter');
+          await focusIs(page, 'Cust Name');
+          // A typed code asks AC_MAST by company and code alone (RP_ALL.cs:7313): another branch's account is taken.
+          await party.fill('94220');
+          await party.press('Enter');
+          await focusIs(page, 'Cust Name');
+          await nameShown(page, 'Party Code', 'BRANCH OTHER');
+          await show('Y');
+          assert.deepEqual(
+            await partyHelp(page),
+            ['81', '94210', '194', '94220'],
+            'Y: every account, by location and name',
+          );
+          await page.keyboard.press('Escape');
+        });
+        return {
+          observation:
+            'Party help: N lists 81 and the own 94210; Y lists 194 and 94220 of location 02 too',
+        };
+      },
     ),
 
     desiredCase(
@@ -1572,12 +1649,35 @@ export const approvalReportRp = {
       'RP_ALL.cs:8199 {{DC_Main.RptName = "AprPartyWise";}} (AprPartyWise.xml:571 AC_MAST.AC_NAME)',
       'The browser grid prints the live AC_MAST name (output.issue-layout-and-title asserts "APR PARTY ONE", not the "SNAPSHOT AP1" stored on the line).',
     ),
-    blocked(
+    desiredCase(
       'history.setting-between-runs',
       'T15',
       'read-only',
-      'RP_ALL.cs:7386 {{if (Operators.CompareString(DC_Main.MsAllBranchAcShow, "Y", false) == 0)}}; RP_ALL.cs:7087 {{SELECT AC_CITY FROM AC_MAST WHERE CO_CODE}}',
-      'The setting half needs MsAllBranchAcShow, which has no web setting (same owner question as lookup.party-enter-and-branch-setting). The live City half is proved inside entry.selector-lists (a new city appears on the next open).',
+      'RP_ALL.cs:7318 {{if (Operators.CompareString(DC_Main.MsAllBranchAcShow, "Y", false) == 0)}}; UT_SETTING_MAIN.cs:9320 {{DC_Main.MsAllBranchAcShow = Strings.Mid(cboAllBrancAcShow.Text, 1, 1);}}; RP_ALL.cs:8073-8297 (the selections do not read it)',
+      { nextHelp: 'the new setting at once', report: 'the same lines before and after' },
+      async ({ ctx, page }) => {
+        await withFixture(ctx, () =>
+          withBranchParties(ctx, async (show) => {
+            await show('N');
+            const before = (await runMode(page, 'pending', { Book: BOOK })).body;
+            assert.equal(before.totals.pcs, EXPECT.grand.pcs);
+            assert(!(await partyHelp(page)).includes('94220'));
+            await page.keyboard.press('Escape');
+            await show('Y');
+            assert(
+              (await partyHelp(page)).includes('94220'),
+              'the open screen follows the setting',
+            );
+            await page.keyboard.press('Escape');
+            const after = (await runMode(page, 'pending', { Book: BOOK })).body;
+            assert.deepEqual(after.rows, before.rows);
+            assert.deepEqual(after.totals, before.totals);
+          }),
+        );
+        return {
+          observation: `The help changed with the setting; the report kept its ${EXPECT.grand.pcs} pieces`,
+        };
+      },
     ),
 
     // ---- T16 Report/output ------------------------------------------------------------------------------
@@ -1741,19 +1841,62 @@ export const approvalReportRp = {
       },
     ),
 
-    blocked(
+    desiredCase(
       'output.numeric-display-precision',
       'T16',
       'output',
-      'RP_ALL.cs:8274 {{DC_Main.RptName = "AprInOut";}} (no numeric ObjectFormat metadata extracted)',
-      'D1: MISSING Crystal numeric display rounding/decimal metadata and original-Windows output. Owner question: what precision and tie handling do AprPartyWise, AprInOut and AprPan print? Unblocks: an original-Windows render or extracted ObjectFormat metadata. The web prints 3/2/0 places, not certified as desktop.',
+      'Q-appr-approval-isu-viewer-desk.png (the desktop print: Pcs 1, Gr Wt 5.250, Net Wt 5.000, ItmAmt blank on the line and 0.00 in the sums, Lbr Amt 2362.00, Oth Amt 100.00); APR_DETL keeps three places of weight and two of money, so no print rounds a tie',
+      { line: ['1', '10.125', '9.005', '', '7.50', '0.25'], total: '0.00' },
+      async ({ ctx, page }) => {
+        const printed = ['Pcs', 'Gr Wt', 'Net Wt', 'ItmAmt', 'Lbr Amt', 'Oth Amt'];
+        const seen = [];
+        await withFixture(ctx, async () => {
+          await insertLine(
+            ctx,
+            line(OVERFLOW[0], 1, D(11), 'AP3', 'AI1', 'APREC', {
+              ...{ pcs: 1, gwt: 10.125, nwt: 9.005, itm: 0, lbr: 7.5, oth: 0.25, net: 7.8 },
+            }),
+          );
+          const run = await runMode(page, 'issue', { Book: BOOK, 'Party Code': 'AP3' });
+          const grid = await readGrid(page);
+          const own = grid.rows.find((row) => cellOf(grid, row, 'Tag No') === 'APREC');
+          seen.push(...printed.map((caption) => cellOf(grid, own, caption)));
+          assert.deepEqual(seen, ['1', '10.125', '9.005', '', '7.50', '0.25']);
+          const party = grid.rows.find((row) => row[0] === 'Party Total :');
+          assert.equal(cellOf(grid, party, 'ItmAmt'), '0.00');
+          const csv = await page.request.get(`${API_PATH}/export.csv?${run.query}`);
+          const rows = parseCsv(await csv.text());
+          const at = (caption) => rows[0].indexOf(caption);
+          const exported = rows.find((row) => row[at('Tag No')] === 'APREC');
+          assert.deepEqual(
+            printed.map((caption) => exported[at(caption)]),
+            seen,
+          );
+        });
+        return {
+          observation: `Line on screen and in the file: ${seen.join(' | ')}; ItmAmt total 0.00`,
+        };
+      },
     ),
-    blocked(
+    desiredCase(
       'output.drilldown',
       'T16',
       'read-only',
-      'RP_ALL.cs:8276 {{Module_Save.ShowReportPreview();}}; Module_Save.cs:367 {{val3.ToolPanelView = (ToolPanelViewType)0;}}',
-      'D2: MISSING runtime proof of Crystal built-in drill-down. Owner question: does the generic Crystal viewer drill into vouchers at runtime, and how? Unblocks: original-Windows runtime evidence. No voucher link is claimed.',
+      'Module_Save.cs:355-371 (the viewer gets a report, a zoom and two buttons, and no event of its own: a click in the print opens no voucher)',
+      { doubleClick: 'the report stays, no voucher opens' },
+      async ({ ctx, page }) => {
+        await withFixture(ctx, async () => {
+          await runMode(page, 'issue', { Book: BOOK });
+          const before = await readGrid(page);
+          const lineRow = page.locator('table.grid tbody tr', { hasText: 'AT1' }).first();
+          await lineRow.dblclick();
+          await page.waitForTimeout(500);
+          assert.equal(new URL(page.url()).pathname, '/reports/approval-report');
+          assert.equal(await page.getByRole('dialog').count(), 0);
+          assert.deepEqual(await readGrid(page), before);
+        });
+        return { observation: 'Double click on the line of tag AT1 opened nothing' };
+      },
     ),
 
     // ---- T17 Keyboard/usability -------------------------------------------------------------------------

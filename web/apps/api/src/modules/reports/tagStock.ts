@@ -1,3 +1,4 @@
+import { approvalOutInYearSql } from '../shared/carriedOpenRows.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { businessToday } from '../shared/businessClock.js';
 import {
@@ -546,9 +547,11 @@ export async function tagStockReport(
       lcWhere('a');
       where.push(`a."TAG_NO"<>'N'`);
       dateRange('a."VCH_DATE"', false);
+      where.push(`a."BOOK_NAME"='${aprKind === 'employee' ? 'EMP ISU' : 'APR ISU'}'`);
+      // B328: what was still out in the open year's database, which holds no line of a later year.
+      const open = year && aprKind === 'party' ? p.add(year) : undefined;
       where.push(
-        `a."BOOK_NAME"='${aprKind === 'employee' ? 'EMP ISU' : 'APR ISU'}'`,
-        `a."ISU_REC"='N'`,
+        open ? `a."CO_YEAR"<=${open} AND ${approvalOutInYearSql('a', open)}` : `a."ISU_REC"='N'`,
       );
       itemFilters('c', 'a."TAG_NO"', 'c."ITM_SIZE"', 'a."CO_BOOK"');
       sql += ` WHERE ${where.join(' AND ')} ORDER BY a."CO_YEAR", a."VCH_NO", ${
