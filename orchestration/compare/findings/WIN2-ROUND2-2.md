@@ -1,8 +1,8 @@
-# Win(2) round 2, part 2: User login (E6), web report prints beside the desktop previews (W2, W2b), report-file number formats (W3) (27-28 Dec 2026)
+# Win(2) round 2, part 2: User login (E6), web report prints beside the desktop previews (W2, W2b), report-file number formats (W3), the system-default fields on desktop pictures (W4) (27-28 Dec 2026)
 
 Follow-up of [WIN2-ROUND2-1](WIN2-ROUND2-1.md) (E1, E2, E3, LB, W1). This is the rest of round 2 of `PRACTICAL-TEST.md` section 6 that Win(2)
 ran on 27-28 December: the User login lane E6, and three lanes the Mac asked for on issue #480 after W1: the web report prints set beside W1's
-desktop Crystal previews (W2 on #663, W2b on #664) and the exact number formats of the report files (W3, PR #668). Lab data only (Next23 is
+desktop Crystal previews (W2 on #663, W2b on #664) the exact number formats of the report files (W3, PR #668) and the Mac's follow-up question on its 130 system-default fields (W4). Lab data only (Next23 is
 invented lab data, so voucher numbers and lab party names are shown). Asked, numbered and ruled on issue #480.
 
 | Lane | What | Build tested |
@@ -11,6 +11,7 @@ invented lab data, so voucher numbers and lab party names are shown). Asked, num
 | W2 | web prints of Sales Report, Purchase Rpt, Order Report and Approval Rpt (#663) beside the W1 desktop previews; G340 | web `main` **3e654f86** (contains #663); desktop pictures are W1's (26-27 Dec, published in part 1) |
 | W2b | web prints of the Ledger list, Stock Report Item, HuId Report and the Approval Isu voucher (#664), a second look at Tag Stock, Cash Bank and Gstr 3; U389, U390; the Sales Return check with credit notes = No | web `main` **6f702a0c** (contains #664 468f72ea0); desktop pictures are W1's |
 | W3 | the number format of every field of the `unified/reports` files a Lite menu prints (U395), read with Crystal's own print engine from copies of the files | no web build; [PR #668](https://github.com/yaxit24/DataCare-Web/pull/668) (`docs/tools/rpt_formats.ps1`, `extraction_output/rpt_formats.json`), merged 28 Dec |
+| W4 | the 130 number fields W3 found with "use system defaults" set: which of them a desktop picture already shows, and how they print (Mac question on #480 after #668) | paper work only: `rpt_formats.json`, `rpt_xml`, `RP_ALL.cs` and the desktop pictures already taken; no app started |
 
 **The lab desktop is down since 27 Dec 20:20 (licence check, not worked around).** After E6's approved close and restart, NextDm stops at every
 login, for F1USER and abc alike, right after the year is accepted: a box titled `DataCareNext` says the program is a demo version and names the
@@ -29,15 +30,16 @@ COL_MAST or PRINT_MAST changed; the web vouchers E6 made were deleted again thro
 
 ## Summary
 
-**No money, stock or tax fault was found in these four lanes.** E6 found no difference in rights; W2 and W2b found print-layout differences
-only (place, order, zero, number format, colour, rules, page breaks), which the Mac takes; W3 gave the formats those prints need.
+**No money, stock or tax fault was found in these five lanes.** E6 found no difference in rights; W2 and W2b found print-layout differences
+only (place, order, zero, number format, colour, rules, page breaks), which the Mac takes; W3 gave the formats those prints need, and W4 checked the doubtful ones against the pictures.
 
 | Lane | Result | Rows (Mac rulings on #480) |
 |---|---|---|
 | E6 (3c050095) | Web as F1USER: all 49 Lite pages open (48 in the side bar, Data Import after Ctrl+O, as for admin); only User Create is refused (`You Have No Rights.....`, decided P1-05); Party save, edit and delete PASS; an old-date Cash Received (01/04/2026) saves, edits, prints (View) and deletes with MAIN_USER F1USER. Desktop from the source: F1USER (type U) has a USER_SET row with all rights Y for every Lite caption, so nothing is hidden or refused; no old-date rule by user type (only LOCK_DATE and the open year); the User-type branches a Lite screen reaches are the User Create F1 password view and the Party short-name help (Admin only, the web already does the same), the login location help and two locks that are always off in Lite | **E6 accepted: PASS, no gap.** **U393** (Backup Data tells a User "Restore Data below", a section only administrators see): **fixed in #664**. Still there and known: the dashboard's trial-balance 403 for a User (C11). Desktop half BLOCKED by the demo licence check (above), owner decides |
 | W2 (3e654f86) | **G340 PASS** (the bottom Print of Approval Rpt and Order Report opens the desktop-style print). Sales Report: title, both heading lines, book > bill > item > stone grouping, colours and page header SAME; Purchase Rpt: the web follows the repository's PurcReport layout; Order Report: headings, places, grouping, zeros and total SAME; Approval Rpt: the layout now matches (11 columns, grouping, zero cells), W1-04 settled | **U394** (apply the report files' "suppress if" rules: Tag No `N` blank and others), **U397** (page number at the right end of the title line, not the page corner), **U398b** (Order print: navy Pcs, single rule above `Total :`), **U399** (long names print smaller: written down in `desktop-adaptations.md`), **G341** (Approval print: a new page per party): **the Mac builds them**; **U395** (each field with its report-file number format): agreed, formats from W3; **U396, U398 closed**: the authority is `unified/reports/*.rpt` (the lab install has older SaleReport and PurcReport files), the `Lbr Amt` label and the Purchase layout stay; found by the Mac on the way: **U425** (Bill Wise Adjust listed the order's own advance) and **U426** (Sale With Order and Labour Work printed as plain tables) |
 | W2b (6f702a0c) | **U389 PASS** (zero prints `-` on Ledger list lines and totals, Stock lines, HuId tag weights and Approval voucher Rate / Item Amt; Stock totals `0` / `0.000` and Approval Oth / Net `0.00` stay, as on the desktop); **U390 PASS** (Code and Item Name last on the Stock print); the HuId print opens in its own window; Ledger list columns, order, grouping and zeros SAME; Stock and HuId mostly SAME; Tag Stock, Cash Bank and Gstr 3 content SAME | **U399b** (the Approval Isu voucher print shows a STONE row the desktop's AprBill suppresses), **U400** (company, address and title on every page of the prints outside RP_ALL), **U397 widened** (page number also on Cash Bank and Gstr 3, missing there now), **U401** (colours and rules of the Ledger list, Tag Stock, HuId and Stock prints), **U402** (Cash Bank print as AcLedger.rpt, ruled Gstr 3 header), **U403** (AprBill frame and footer), **U406** (Ledger list silver weights: 2 decimals on a line, 3 in totals): **the Mac takes them all, the low ones too** (the owner wants the prints as the desktop's); **U404 no web change** (the lab's TagStkRpt.rpt; `unified/reports` is the authority, as U398); **U392 closed** (the Cash Bank title is the sources'); **the Sales Return check (credit notes = No) closed**: only returns with given items are listed, as the desktop (`RP_ALL.cs:7541`) |
-| W3 (#668) | 112 report files, 3,832 field objects (2,343 number, 87 date, 1,397 string, 5 picture); the three-field check against W1's Sales Report picture explains Disc `0`, Tax blank at zero and stone weight `0.50` | **PR #668 merged**; the Mac checked it against another desktop picture (all 15 figures agree) and it proves U406. Route: Crystal's print engine `CRPE32.DLL` 8.5 from 32-bit PowerShell on copies of `unified/reports`; the .NET 13.0.31 engine fails (missing `ReportAppServer.CommLayer`), RAS and the COM `CrystalRuntime.Application` are absent: **only the Crystal 8.5 runtime is really installed on the lab laptop** (LAB-SETUP; it also explains A2's failing .NET master prints). Open for the Mac: 130 fields on system defaults, 434 with zero shown as `-` |
+| W3 (#668) | 112 report files, 3,832 field objects (2,343 number, 87 date, 1,397 string, 5 picture); the three-field check against W1's Sales Report picture explains Disc `0`, Tax blank at zero and stone weight `0.50` | **PR #668 merged**; the Mac checked it against another desktop picture (all 15 figures agree) and it proves U406. Route: Crystal's print engine `CRPE32.DLL` 8.5 from 32-bit PowerShell on copies of `unified/reports`; the .NET 13.0.31 engine fails (missing `ReportAppServer.CommLayer`), RAS and the COM `CrystalRuntime.Application` are absent: **only the Crystal 8.5 runtime is really installed on the lab laptop** (LAB-SETUP; it also explains A2's failing .NET master prints). Open for the Mac: 130 fields on system defaults (answered by W4), 434 with zero shown as `-` |
+| W4 (paper) | 14 of the 130 fields print on a desktop picture we have, 116 do not (77 can never print: section suppressed or object hidden; 39 could, but no picture shows them). On all 14 the print follows the field's **own** decimals (pcs `1`, not `1.00`), zero prints `0` / `0.00`, the comma groups by three (`2,811,383.00`), so the flag did not bring in the Windows format (2 decimals, 3,2 grouping) on the lab laptop. Not explained: Approval InOut / Pending Oth Amt prints `1200.00` without the comma its stored format asks for. No negative value seen | answer to the Mac's question; no new row. Recommendation: do not treat id 17 as "use system defaults" in the web specs without a print that shows it; to check when the desktop is back: an Approval InOut line with Oth Amt of 1,000 or more, a negative (return) value, one more value of 1,00,000 or more |
 
 **Rulings (Mac, #480):**
 - **E6:** accepted, PASS, no gap. U393 fixed in #664. The lab desktop: stopping was right; no TRY_DATE write, no clock change, no other way
@@ -48,6 +50,7 @@ only (place, order, zero, number format, colour, rules, page breaks), which the 
 - **W2b:** accepted. The Mac takes U399b, U400, U397 (Cash Bank, Gstr 3), U401, U402, U403 and U406. U404: no web change. U392 and the return
   check: closed. U389 and U390 PASS.
 - **W3:** #668 merged; the formats are the input for U395 and U406.
+- **W4:** sent to the Mac as the answer to its question; no ruling yet.
 
 **Desktop pictures used.** W2 and W2b set every web print beside the W1 desktop previews already published in part 1 (`evidence/round2/W1-*-desk.png`);
 the links in the reports below go to those files. Pictures new in this part are web screens and web prints only, plus four desktop pictures of E6
@@ -726,3 +729,187 @@ Also explained by the same file: no thousands separators anywhere on the page (`
 - Id 65 `-` (zero shows as `-`) on 434 fields (AprInOut In/Out Pcs, stock and GST reports): check on a desktop print when the desktop is back.
 
 PR #668 (branch `agent/win-rpt-formats`, commit a71e2ae67): CI all green (G5 harness skipped); merged on 28 Dec.
+
+
+## Lane W4
+
+## W4: the 130 "use system defaults" number fields on desktop pictures (Mac question #480, PR #668)
+
+28 Dec 2026, Win(2) lane W4. Paper work only: the desktop was not started (licence check, see E6). Sources: `extraction_output/rpt_formats.json` (PR #668, read from the W3 worktree), `extraction_output/rpt_xml/*.xml` (column labels, section suppression), `unified/src/csharp/DataCareNext/RP_ALL.cs` (which button opens which .rpt), and the desktop pictures of the lab (all folders; the ones published in the repository are linked). Nothing in the repo was changed.
+
+### Short answer
+
+- 130 fields have id 17 (W3: "use system defaults") = true. **14 of them are printed on a desktop picture we have; 116 are not** (77 can never print: their section is suppressed or the object is hidden; 39 could print but no picture shows them).
+- **Decimals: on all 14 the print follows the field's own decimal places, not the machine's 2.** Five int pcs fields with own 0 decimals print `1`, `2`, `0` (with the machine format they would print `1.00`). Fields with own 2 decimals print 2 decimals.
+- **Grouping:** two fields with large values print a comma in groups of three: `1,200.00` (AprBill Oth Amt) and `2,811,383.00` (PurcItem book total). en-IN 3,2 grouping would print `28,11,383.00`. **Exception not explained:** AprInOut and AprPan Oth Amt (`{@TagOth}`, same format values: separator on, `,`) print `1200.00` with **no** comma. The lab install has the same AprInOut.rpt (same md5) and its AprPan.rpt gives the same Field20 format when read with W3's script (CRPE32, copies in the scratch folder, deleted afterwards).
+- **Zero:** shown as `0` (0-decimal pcs) or `0.00`. Never blank and never `-` (all 130 have suppress-if-zero false, except SalesRtnA4 Da Field49/50/52, and "show zero as" `<Default Format>`).
+- **Negative:** none of the 14 shows a negative value on any picture. Not seen.
+- So for these fields, id 17 = true did **not** make Crystal use the Windows number format (2 decimals, 3,2 grouping) on the lab laptop. Either the name of id 17 is wrong, or Crystal 8.5 ignores it here. Decimals and the comma character match the field's own stored values. The only miss is the TagOth comma.
+- All 130 have `useThousandsSeparator` = true, `thousandSymbol` `,` and `LeadingMinus` stored. Only 14 of them have been seen in print.
+
+### Seen on a desktop picture (14)
+
+| rpt | field | data source | picture | values printed | what they show |
+|---|---|---|---|---|---|
+| AprPartyWise | Da Field10 (Pcs), own 0 dec | `{APR_DETL.ITM_PCS}` (int) | [`W1-a-isu-desk.png`](../evidence/round2/W1-a-isu-desk.png), [`W1-a-isu-last-desk.png`](../evidence/round2/W1-a-isu-last-desk.png) (Party Wise Approval Issue) | `1` on every line | 0 decimals (own), not `1.00`; no zero / large / negative |
+| AprBill | GH2a Field13 (Oth Amt), own 2 dec | `{APR_DETL.OTH_AMT}` | [`W1-b-7view-desk.png`](../evidence/round2/W1-b-7view-desk.png) (Approval Issue 00007) | `1,200.00`, `0.00`, `0.00` (total row `1200.00` is another field, #RTotal5, separator off) | 2 decimals; **comma grouping**; zero `0.00` |
+| AprInOut | Da Field20 (Oth Amt), own 2 dec | `{@TagOth}` = APR_DETL.OTH_AMT on APR ISU | a lab desktop picture (not published); [`Q-appr-approval-inout-viewer-desk.png`](../evidence/finalqa/Q-appr-approval-inout-viewer-desk.png) | `0.00`, `1200.00`, `0.00`, `0.00`; `100.00` | 2 decimals; **no comma at 1200** (stored format says comma); zero `0.00` |
+| AprPan | Da Field20 (Oth Amt), own 2 dec | `{@TagOth}` (+ on issue, - on return) | a lab desktop picture (not published) ([`Q-appr-approval-panding-viewer-desk.png`](../evidence/finalqa/Q-appr-approval-panding-viewer-desk.png) is empty) | `1200.00` | 2 decimals; **no comma**; no zero / negative on the page |
+| PurcItem | Da Field10 (Pcs), own 0 dec | `{PR_DETL.ITM_PCS}` (int) | [`Q-purch2-item-wise-viewer-desk.png`](../evidence/finalqa/Q-purch2-item-wise-viewer-desk.png) (Item Wise Purchase Report) | `1`, `2` | 0 decimals (own) |
+| PurcItem | GF1a Field19 (BillAmt book total), own 2 dec | `Sum({PR_DETL.NET_AMT},{PR_DATA.CO_BOOK})` | same | `2,811,383.00` (Gold Purchase Tax Total) | 2 decimals; comma in **groups of 3**, not en-IN `28,11,383.00` |
+| AcPurcRpt | Da Field10 (Pcs), own 0 dec | `{PR_DETL.ITM_PCS}` (int) | [`Q-purch2-party-purc-viewer-desk.png`](../evidence/finalqa/Q-purch2-party-purc-viewer-desk.png) (Party Purchase Report; Party Purc = `btnAcPurc_Click` → AcPurcRpt.RPT, RP_ALL.cs:11204-11213) | `1` | 0 decimals (own) |
+| CounterSale | Da Field17 (Pcs), own 0 dec | `{MAIN_STOCK.ITM_PCS}` (int) | [`Q-salesrpt-counter-sales-viewer-desk.png`](../evidence/finalqa/Q-salesrpt-counter-sales-viewer-desk.png) (Counter Wise Sales Report, RP_ALL.cs:11658-11667) | `1` on 9 lines | 0 decimals (own) |
+| SaleRtnReport | GH3a Field15 (Pcs), own 2 dec | `{SL_DETL_RTN.ITM_PCS}` | [`Q-salesrpt-sales-report-yes-viewer-desk.png`](../evidence/finalqa/Q-salesrpt-sales-report-yes-viewer-desk.png) (Sales Return Report) | `1.00` on 7 lines | 2 decimals (own = machine, so it does not tell them apart) |
+| SalesRtnA4Gst | GH2a Field8 (SNo), own 2 dec | `{SL_DETL_RTN.SR_NO}` | [`P6-r-view-desk.png`](../evidence/practical/P6-r-view-desk.png) (Credit Note CR-00009), [`F3-p6-b-view-desk.png`](../evidence/final/F3-p6-b-view-desk.png) (CR-00012) | `1.00` | 2 decimals (own = machine) |
+| SalesRtnA4Gst | GH2a Field9 (Pcs), own 2 dec | `{SL_DETL_RTN.ITM_PCS}` | same two | `1.00` | 2 decimals (own = machine) |
+| WhSalesBill | GH3a Field9 (Pcs.), own 0 dec | `{RATE_CUT_ISU_REC.ITM_PCS}` | [`P5-w1-view-desk.png`](../evidence/practical/P5-w1-view-desk.png) (Wh Sales 00006); [`P5-w2-view-desk.png`](../evidence/practical/P5-w2-view-desk.png) (00007, received line) | `2`, `1`; `0` | 0 decimals (own); **zero prints `0`** |
+| WhSalesBill | GH3a Field13 (West), own 2 dec | `{RATE_CUT_ISU_REC.ITM_WEST_PRC}` | same | `1.00`, `1.00`; `0.00` | 2 decimals; zero `0.00` |
+| WhSalesBill | GF2a Field65 (Gr Wt sub-total), own 2 dec | `Sum({RATE_CUT_ISU_REC.ITM_GWT},{RATE_CUT_ISU_REC.ENTRY_TYPE})` | same | `28.20`; `5.00` | 2 decimals (weights elsewhere 3); no zero / large |
+
+Report → picture matches: by the title printed on the picture and the RptTitel the source sets (RP_ALL.cs), and by the column labels and positions in `rpt_xml` (the object's Left/Width under the column heading). AprBill / WhSalesBill / Credit Note pictures as named in W2b, F3, P5 and P6.
+
+### Pictures exist, but the field does not print (the Mac's examples ItemStkRpt, OrdAdvAdj)
+
+| rpt | 130-fields in it | picture | what is printed in those columns instead |
+|---|---|---|---|
+| ItemStkRpt | Da Field6/7/8/10/11, Db Field42/51 (section **suppressed**: Detail Section7, Section14) | [`W1-stk-print-desk.png`](../evidence/round2/W1-stk-print-desk.png) (also a lab desktop picture (not published), [`P7-stk-print-desk.png`](../evidence/practical/P7-stk-print-desk.png), [`F3-p7-stk-print-desk.png`](../evidence/final/F3-p7-stk-print-desk.png)) | item lines are GF3a sums (own 0 / 3 decimals, separator off, zero `-`): `4  18.500`, `-  -`, `-1  -5.000`, totals `0  0.000` (GF2a, `<Default Format>`) |
+| OrdAdvAdj | Da Field12/13/14 (Detail Section5 **suppressed**) | [`Q-order-order-adjust-viewer-desk.png`](../evidence/finalqa/Q-order-order-adjust-viewer-desk.png) (also C7, a lab desktop picture (not published)) | order lines are GH1a sums Field15/16/17 (2 decimals, separator off): `5000.00  5000.00  0.00`; TOTAL RFa `15000.00  10000.00  5000.00` |
+
+So for ItemStkRpt and OrdAdvAdj the 130-fields never reach the page. Their system-default flag does not change the print.
+
+### Not seen on any picture (116)
+
+#### A. Printable (section and object shown) but no desktop picture: 39
+
+Bill views that failed on the lab laptop (0x800A5023 / 0x800A5036: [`P2-prt-view-desk.png`](../evidence/practical/P2-prt-view-desk.png) Purchase Return, a lab desktop picture (not published) / D4 Purchase, [`P4-so-view-desk.png`](../evidence/practical/P4-so-view-desk.png) and a lab desktop picture (not published) Sales Order, [`F2-p3-b1-view-desk.png`](../evidence/final/F2-p3-b1-view-desk.png) / [`P6-a3-view-desk.png`](../evidence/practical/P6-a3-view-desk.png) Sales) give no print for PrRtnBill, PurcBillA4, OrderBill / OrdVchImg, SalesBillHz / SalesBillVr. SalesQuotation's rpt_xml is cut short (parse error at line 2908), so its section state is not known; it is listed here.
+
+| rpt | area | object | data source | own dec |
+|---|---|---|---|---|
+| AcPurcSummRpt | Da | Field10 | `{PR_DETL.ITM_PCS}` | 0 |
+| AcPurcWhRpt | Da | Field10 | `{MAIN_STOCK.ITM_PCS}` | 0 |
+| AcSaleWhRpt | Da | Field10 | `{MAIN_STOCK.ITM_PCS}` | 0 |
+| BalanceHz | RFa | Field7 | `{@2Amt}` | 2 |
+| ItemInOut | Da | Field17 | `{MAIN_STOCK.ITM_PCS}` | 0 |
+| ItemInOutSumm | Da | Field17 | `{MAIN_STOCK.ITM_PCS}` | 0 |
+| ItemLedger | GH1b | Field29 | `{@ResetGrWt}` | 2 |
+| LedrInOut | Da | Field12 | `{@CrAmt}` | 2 |
+| LedrInOutWh | Da | Field12 | `{@CrAmt}` | 2 |
+| OrderBill | GH2a | Field12 | `{SL_ORD_DETL.LBR_RATE}` | 2 |
+| OrderBill | GH2a | Field13 | `{SL_ORD_DETL.OTH_AMT}` | 2 |
+| OrdVchImg | GH2a | Field12 | `{SL_ORD_DETL.LBR_RATE}` | 2 |
+| OrdVchImg | GH2a | Field13 | `{SL_ORD_DETL.OTH_AMT}` | 2 |
+| PrRtnBill | Da | Field8 | `{PR_DETL.SR_NO}` | 0 |
+| PrRtnBill | Da | Field12 | `{PR_DETL.ITM_TOUCH}` | 2 |
+| PrRtnBill | Da | Field13 | `{PR_DETL.ITM_WEST_PRC}` | 2 |
+| PrRtnBill | Da | Field15 | `{PR_DETL.ITM_RATE}` | 2 |
+| PrRtnBill | Da | Field16 | `{PR_DETL.NET_AMT}` | 2 |
+| PurcBillA4 | Da | Field8 | `{PR_DETL.SR_NO}` | 0 |
+| PurcBillA4 | Da | Field12 | `{PR_DETL.ITM_TOUCH}` | 2 |
+| PurcBillA4 | Da | Field13 | `{PR_DETL.ITM_WEST_PRC}` | 2 |
+| PurcBillA4 | Da | Field15 | `{PR_DETL.ITM_RATE}` | 2 |
+| PurcBillA4 | Da | Field16 | `{PR_DETL.NET_AMT}` | 2 |
+| RojMelCash | GH1a | Field9 | `{@OpenCashAmt}` | 2 |
+| SalesBillHz | GH2a | Field12 | `{SL_DETL.LBR_RATE}` | 2 |
+| SalesBillHz | GH2a | Field13 | `{SL_DETL.OTH_AMT}` | 2 |
+| SalesBillVr | PHa | Field7 | `{@OpAmt}` | 2 |
+| SalesBillVr | GF1p | Field54 | `{@ClAmt}` | 2 |
+| SalesQuotation | PFb | Field75 | `{SL_DATA.CR_DAYS}` | 0 |
+| SalesRtnA4 | GH3a | Field9 | `{RATE_CUT_ISU_REC.ITM_PCS}` | 0 |
+| SalesRtnA4 | GH3a | Field12 | `{RATE_CUT_ISU_REC.LBR_RATE}` | 2 |
+| SalesRtnA4 | Da | Field49 | `{LBR_ISU_IDTL.IT_PCS}` | 0 |
+| SalesRtnA4 | Da | Field50 | `{LBR_ISU_IDTL.IT_GWT}` | 2 |
+| SalesRtnA4 | Da | Field52 | `{LBR_ISU_IDTL.IT_AMT}` | 2 |
+| SalesRtnA4 | PFg | Field54 | `{@ClAmt}` | 2 |
+| WhSalesIsuRec | Da | Field9 | `{RATE_CUT_ISU_REC.ITM_PCS}` | 0 |
+| WhSalesIsuRec | Da | Field13 | `{RATE_CUT_ISU_REC.ITM_WEST_PRC}` | 2 |
+| WhSalesRtnBill | GH3a | Field9 | `{RATE_CUT_ISU_REC.ITM_PCS}` | 0 |
+| WhSalesRtnBill | GH3a | Field13 | `{RATE_CUT_ISU_REC.ITM_WEST_PRC}` | 2 |
+
+#### B. Never printed (section suppressed or object hidden in the rpt): 77
+
+| rpt | area | object | data source | own dec | why |
+|---|---|---|---|---|---|
+| AcFineGold | GF1a | Field29 | `Sum ({@DrGold}, {AC_GROUP.AC_GR})` | 2 | section suppressed |
+| AcFineGold | GF1a | Field30 | `Sum ({@CrGold}, {AC_GROUP.AC_GR})` | 2 | section suppressed |
+| AcFineSilver | GF1a | Field29 | `Sum ({@DrGold}, {AC_GROUP.AC_GR})` | 2 | section suppressed |
+| AcFineSilver | GF1a | Field30 | `Sum ({@CrGold}, {AC_GROUP.AC_GR})` | 2 | section suppressed |
+| AcLedger | GH1a | Field24 | `{@ReSetAcBal}` | 2 | object hidden |
+| AcLedgerSelected | GH2a | Field24 | `{@ReSetAcBal}` | 2 | object hidden |
+| AcPurcRpt | Db | Field47 | `{@Pcs}` | 2 | section suppressed |
+| AcPurcRpt | Db | Field48 | `{@Grwt}` | 2 | section suppressed |
+| AcPurcRpt | Db | Field49 | `{@NetWt}` | 2 | section suppressed |
+| AcPurcRpt | Db | Field50 | `{@Finewt}` | 2 | section suppressed |
+| AcPurcRpt | Db | Field51 | `{@OtherTot}` | 2 | section suppressed |
+| AcPurcRpt | Db | Field52 | `{@NetAmt}` | 2 | section suppressed |
+| AcPurcSummRpt | Db | Field47 | `{@Pcs}` | 2 | section suppressed |
+| AcPurcSummRpt | Db | Field48 | `{@Grwt}` | 2 | section suppressed |
+| AcPurcSummRpt | Db | Field49 | `{@NetWt}` | 2 | section suppressed |
+| AcPurcSummRpt | Db | Field50 | `{@Finewt}` | 2 | section suppressed |
+| AcPurcSummRpt | Db | Field51 | `{@OtherTot}` | 2 | section suppressed |
+| AcPurcSummRpt | Db | Field52 | `{@NetAmt}` | 2 | section suppressed |
+| AcPurcWhRpt | Db | Field47 | `{@Pcs}` | 2 | section suppressed |
+| AcPurcWhRpt | Db | Field48 | `{@Grwt}` | 2 | section suppressed |
+| AcPurcWhRpt | Db | Field49 | `{@NetWt}` | 2 | section suppressed |
+| AcPurcWhRpt | Db | Field50 | `{@Finewt}` | 2 | section suppressed |
+| AcPurcWhRpt | Db | Field51 | `{@OtherTot}` | 2 | section suppressed |
+| AcPurcWhRpt | Db | Field52 | `{@NetAmt}` | 2 | section suppressed |
+| AcSaleWhRpt | Db | Field47 | `{@Pcs}` | 2 | section suppressed |
+| AcSaleWhRpt | Db | Field48 | `{@Grwt}` | 2 | section suppressed |
+| AcSaleWhRpt | Db | Field49 | `{@NetWt}` | 2 | section suppressed |
+| AcSaleWhRpt | Db | Field50 | `{@Finewt}` | 2 | section suppressed |
+| AcSaleWhRpt | Db | Field51 | `{@OtherTot}` | 2 | section suppressed |
+| AcSaleWhRpt | Db | Field52 | `{@NetAmt}` | 2 | section suppressed |
+| AcSumm | GF1a | Field27 | `Sum ({@DrRs}, {AC_GROUP.AC_GR})` | 2 | section suppressed |
+| AcSumm | GF1a | Field28 | `Sum ({@CrRs}, {AC_GROUP.AC_GR})` | 2 | section suppressed |
+| AcSumm | GF1a | Field29 | `Sum ({@DrGold}, {AC_GROUP.AC_GR})` | 2 | section suppressed |
+| AcSumm | GF1a | Field30 | `Sum ({@CrGold}, {AC_GROUP.AC_GR})` | 2 | section suppressed |
+| AcSumm | GF1a | Field31 | `Sum ({@DrSl}, {AC_GROUP.AC_GR})` | 2 | section suppressed |
+| AcSumm | GF1a | Field32 | `Sum ({@CrSl}, {AC_GROUP.AC_GR})` | 2 | section suppressed |
+| AcWithWtGold | GH1a | Field24 | `{@ReSetAcBal}` | 2 | object hidden |
+| AcWithWtSumm | GH1a | Field24 | `{@ReSetAcBal}` | 2 | object hidden |
+| BalanceHz | GH2a | Field13 | `{@RunTotal}` | 2 | section suppressed, object hidden |
+| BalanceHz | RFa | Field6 | `{@1Amt}` | 2 | section suppressed |
+| GroupStkRpt | Da | Field6 | `{@InQty}` | 2 | section suppressed |
+| GroupStkRpt | Da | Field7 | `{@InNet}` | 2 | section suppressed |
+| GroupStkRpt | Da | Field8 | `{@OutQty}` | 2 | section suppressed |
+| GroupStkRpt | Da | Field10 | `{@ClQty}` | 2 | section suppressed |
+| GroupStkRpt | Da | Field11 | `{@ClNet}` | 2 | section suppressed |
+| GroupStkRpt | Db | Field42 | `{@PcsOpAmt}` | 2 | section suppressed |
+| ItemLedger | GH1a | Field24 | `{@ReSetAcBal}` | 2 | object hidden |
+| ItemLedger | Da | Field11 | `{@OpDrItm}` | 2 | object hidden |
+| ItemLedger | Da | Field17 | `{@OpCrItm}` | 2 | object hidden |
+| ItemStkRpt | Da | Field6 | `{@InQty}` | 2 | section suppressed |
+| ItemStkRpt | Da | Field7 | `{@InNet}` | 2 | section suppressed |
+| ItemStkRpt | Da | Field8 | `{@OutQty}` | 2 | section suppressed |
+| ItemStkRpt | Da | Field10 | `{@ClQty}` | 2 | section suppressed |
+| ItemStkRpt | Da | Field11 | `{@ClNet}` | 2 | section suppressed |
+| ItemStkRpt | Db | Field42 | `{@PcsOpAmt}` | 2 | section suppressed |
+| ItemStkRpt | Db | Field51 | `{@PcsClAmt}` | 2 | section suppressed |
+| LedrInOut | Da | Field13 | `{@DrAmt}` | 2 | section suppressed |
+| LedrInOutWh | Da | Field13 | `{@DrAmt}` | 2 | section suppressed |
+| OrdAdvAdj | Da | Field12 | `{@OrdAmt}` | 2 | section suppressed |
+| OrdAdvAdj | Da | Field13 | `{@OrdAdjAmt}` | 2 | section suppressed |
+| OrdAdvAdj | Da | Field14 | `{@BalAmt}` | 2 | section suppressed |
+| ProfitLossHz | GH2a | Field8 | `{@ResetDrNew}` | 2 | object hidden |
+| ProfitLossHz | GH2a | Field9 | `{@RestetcrNew}` | 2 | object hidden |
+| ProfitLossHz | GH4a | Field17 | `Sum ({@Amount}, {LEDR_AC_DATA.AC_CODE})` | 2 | object hidden |
+| ProfitLossHz | GH4a | Field19 | `{@TradingDr}` | 2 | object hidden |
+| ProfitLossHz | GH4a | Field20 | `{@TaradingCr}` | 2 | object hidden |
+| ProfitLossHz | Da | Field24 | `{@Credite}` | 2 | section suppressed, object hidden |
+| ProfitLossHz | Da | Field25 | `{@debit}` | 2 | section suppressed, object hidden |
+| ProfitLossHz | Da | Field26 | `{@Amount}` | 2 | section suppressed, object hidden |
+| TaxInOutRpt | Db | Field19 | `{@SaleVatAmt}` | 2 | section suppressed |
+| TaxInOutRpt | Db | Field20 | `{@PurchaseVatAmt}` | 2 | section suppressed |
+| TRialBalHz | GH2a | Field11 | `{@RunTotal}` | 2 | section suppressed, object hidden |
+| WhSalesBillSumm | Da | Field9 | `{RATE_CUT_ISU_REC.ITM_PCS}` | 0 | section suppressed |
+| WhSalesBillSumm | Da | Field13 | `{RATE_CUT_ISU_REC.ITM_WEST_PRC}` | 2 | section suppressed |
+| WhSalesEmp | Da | Field9 | `{RATE_CUT_ISU_REC.ITM_PCS}` | 0 | section suppressed |
+| WhSalesSumm | Da | Field9 | `{RATE_CUT_ISU_REC.ITM_PCS}` | 0 | section suppressed |
+| WhSalesSumm | Da | Field13 | `{RATE_CUT_ISU_REC.ITM_WEST_PRC}` | 2 | section suppressed |
+
+### Open points
+
+- AprInOut / AprPan `{@TagOth}` prints `1200.00` (no comma), while AprBill `OTH_AMT` with the same stored values prints `1,200.00`. Not explained by the stored format or the machine format. To check on a print when the desktop is back: an AprInOut line with Oth Amt ≥ 1,000, and a negative TagOth (AprPan approval-return line).
+- No negative value of any of the 130 is on a picture. Candidates when the desktop is back: AprPan TagOth on a return, WhSalesBill West% / Gr Wt on a return.
+- No value ≥ 1,00,000 on a 130-field except PurcItem's book total (`2,811,383.00`, groups of 3). One more large value on another field (for example AprBill Oth Amt or WhSalesBill Gr Wt sum) would confirm the 3-digit grouping.
+- Id 17 should not be called "use system defaults" in the web specs without a print that shows it. On the 14 fields seen, the field's own decimals win.
