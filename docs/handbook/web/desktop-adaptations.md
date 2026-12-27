@@ -3025,5 +3025,5 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
 ## A grouped number in a number box (B402)
 
 `1,000.00` typed or pasted into a number box is 1000.00: the grouping, blanks and the rupee sign are left out as they go in,
-and the box shows the plain number (`apps/web/lib/numberTyping.ts`). The desktop's `Conversion.Val` stops at the comma and
+and the box shows the plain number (`web/apps/web/lib/numberTyping.ts`). The desktop's `Conversion.Val` stops at the comma and
 reads 1, which is not copied: it sells the line for almost nothing. A text such as Description keeps its commas.
