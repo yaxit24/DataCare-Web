@@ -312,6 +312,58 @@ const by = <T extends unknown[]>(rows: T[]) =>
       }
   });
 
+  it('Gold, Silver, JmaUdr and In Out of every account open and close with the posted rows, for the year and one day', async () => {
+    await shop.openYear(YEAR);
+    const wrong: string[] = [];
+    const lines: Record<string, number> = {};
+    for (const [ac] of summary(YEAR, { withZero: 'true' }))
+      for (const [from, to] of [
+        ['2025-04-01', DAY2],
+        ['2026-03-30', '2026-03-30'],
+        [DAY2, DAY2],
+      ])
+        for (const [kind, metal] of [
+          ['gold-fine', 1],
+          ['silver-fine', 2],
+          ['jama-udhar', 0],
+          ['in-out', 1],
+        ] as const) {
+          const mine = own(YEAR).filter((x) => x.ac === ac);
+          const before = worth(mine.filter((x) => x.date < from!));
+          const until = worth(mine.filter((x) => x.date <= to!));
+          const got = await ask({ acCode: ac, fromDate: from!, toDate: to! }, `/${kind}`);
+          lines[kind] = (lines[kind] ?? 0) + got.rows.length;
+          const pair = (b: Json) => [Number(b.amount), metal ? Number(b.fine) : 0];
+          const a = [pair(got.opening), pair(got.closing)];
+          const b = [before, until].map((w) => [
+            w[0]!,
+            metal ? r(w[metal]!, metal === 2 || kind === 'in-out' ? 2 : 3) : 0,
+          ]);
+          if (JSON.stringify(a) !== JSON.stringify(b))
+            wrong.push(
+              `${ac} ${kind} ${from}..${to} got ${JSON.stringify(a)} want ${JSON.stringify(b)}`,
+            );
+          // In Out leaves the sales and purchase accounts out and prints the stock rows with their own amount, 0 on a
+          // purchased tag (RP_LEDR.cs:9151-9161, Ac_Stock.cs:133), so only the other three add up to the movement.
+          if (kind === 'in-out') continue;
+          const added = (of: (x: Json) => number, dp: number) =>
+            r(
+              (got.rows as Json[]).reduce((t, x) => t + of(x), 0),
+              dp,
+            );
+          const moved = [
+            added((x) => x.crAmt - x.drAmt, 2),
+            metal ? added((x) => (x.sign === '+' ? x.fine : -x.fine), 3) : 0,
+          ];
+          const want = [0, 1].map((c) => r(b[1]![c]! - b[0]![c]!, c ? 3 : 2));
+          if (JSON.stringify(moved) !== JSON.stringify(want))
+            wrong.push(`${ac} ${kind} ${from}..${to} rows ${moved.join()} balance ${want.join()}`);
+        }
+    expect(wrong.slice(0, 6)).toEqual([]);
+    for (const kind of ['gold-fine', 'silver-fine', 'jama-udhar', 'in-out'])
+      expect(lines[kind], kind).toBeGreaterThan(100);
+  });
+
   it('an account left with less silver than the list shows is not in it (RP_LEDR.cs:6422)', async () => {
     await shop.openYear(YEAR);
     const add = (ac: string, metal: string, fine: number) =>
