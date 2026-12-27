@@ -1,5 +1,6 @@
 /**
- * Read-only connections for the inventory. `query(sql)` resolves to an array of row objects. Nothing here logs, and
+ * Read-only connections for the cutover tools. `query(sql)` resolves to an array of row objects; with `query(sql, onRow)`
+ * each row is handed over as it arrives and none is kept, so a large table is never in memory. Nothing here logs, and
  * no driver message leaves this module: errors become `InventoryError` with SQL Server's error number.
  *
  *  - Windows login (default): a small PowerShell process using .NET's own SQL client, because the Node driver has no
@@ -80,7 +81,26 @@ async function openSqlLoginAdapter(connection, database) {
     throw new InventoryError('connection-failed', { sqlError: sqlErrorNumber(error) });
   }
   return {
-    async query(text) {
+    async query(text, onRow) {
+      if (onRow)
+        return new Promise((resolve, reject) => {
+          const request = pool.request();
+          request.stream = true;
+          let failure = null;
+          request.on('row', (row) => {
+            try {
+              if (!failure) onRow(row);
+            } catch (error) {
+              failure = error;
+              request.cancel();
+            }
+          });
+          request.on('error', (error) => {
+            failure ??= new InventoryError('query-failed', { sqlError: sqlErrorNumber(error) });
+          });
+          request.on('done', () => (failure ? reject(failure) : resolve([])));
+          request.query(text);
+        });
       try {
         return (await pool.request().query(text)).recordset;
       } catch (error) {
@@ -132,25 +152,32 @@ export async function openWindowsAdapter(connection, database, start = spawnBrid
     if (error) current.reject(error);
     else current.resolve(current.rows);
   };
-  const receive = (failure) =>
+  const receive = (failure, onRow) =>
     new Promise((resolve, reject) => {
       if (ended) reject(new InventoryError(failure));
-      else pending = { rows: [], columns: [], failure, resolve, reject };
+      else pending = { rows: [], columns: [], failure, onRow, resolve, reject };
     });
   const onLine = (line) => {
     if (!pending) return;
     const [kind, ...cells] = line.trimEnd().split(' ');
     if (kind === 'C') pending.columns = cells.map((cell) => decode(cell.slice(1)));
-    else if (kind === 'R')
-      pending.rows.push(
-        Object.fromEntries(
-          pending.columns.map((name, i) => [
-            name,
-            cells[i]?.startsWith('=') ? decode(cells[i].slice(1)) : null,
-          ]),
-        ),
+    else if (kind === 'R') {
+      const row = Object.fromEntries(
+        pending.columns.map((name, i) => [
+          name,
+          cells[i]?.startsWith('=') ? decode(cells[i].slice(1)) : null,
+        ]),
       );
-    else if (kind === 'E') settle();
+      if (!pending.onRow) pending.rows.push(row);
+      else
+        try {
+          pending.onRow(row);
+        } catch (error) {
+          // The rest of the answer still has to be read; it is dropped, and the query ends with this error.
+          pending.onRow = () => {};
+          pending.stopped = error;
+        }
+    } else if (kind === 'E') settle(pending.stopped);
     else if (kind === 'X')
       settle(new InventoryError(pending.failure, { sqlError: Number.parseInt(cells[0], 10) }));
   };
@@ -172,8 +199,8 @@ export async function openWindowsAdapter(connection, database, start = spawnBrid
   child.on('close', stop);
   await receive('connection-failed');
   return {
-    query(text) {
-      const answer = receive('query-failed');
+    query(text, onRow) {
+      const answer = receive('query-failed', onRow);
       child.stdin.write(`${encode(text)}\n`);
       return answer;
     },

@@ -49,7 +49,7 @@ export function tagOpeningC5Cases(h) {
       'c5.tagno-gross-and-narration',
       'T04',
       'read-only',
-      'TOP-027 (TR_TAG_OPBL.cs:5639-5641): TagNo takes no typing; TOP-035 (:8781-8785): a GrWt of 0 keeps the cursor; TOP-037 (:7714-7728): F1 in GrWt takes the sum of the hallmark weights where there is no scale; U305 (:3492): the narration takes 100 characters',
+      'TOP-027 (TR_TAG_OPBL.cs:5639-5641): TagNo takes no typing; TOP-035 (:8781-8785): a GrWt of 0 keeps the cursor; TOP-015 (:8773-8779, :12358-12541): the HuId boxes under the grid; TOP-037 (:7714-7728): F1 in GrWt takes the sum of the hallmark weights where there is no scale; U305 (:3492): the narration takes 100 characters',
       async (ctx) => {
         const { page } = await small(ctx);
         await openScreen(page);
@@ -67,9 +67,21 @@ export function tagOpeningC5Cases(h) {
         await page.waitForTimeout(150);
         assert.equal(await focused(page), 'Tag opening grossWt row 1', 'GrWt 0 keeps the cursor');
 
-        await page.getByText('Tag row 1, more fields', { exact: true }).click();
-        await label(page, 'Hallmark Id Wt row 1').fill('4.125');
-        await label(page, 'Hallmark Id2 Wt row 1').fill('1.250');
+        // TOP-015: Enter on a HuId goes to its weight box under the grid, a filled box to the next, an empty one to Pcs.
+        await grid(page, 'hallmarkId', 1).fill('AB12CD');
+        await grid(page, 'hallmarkId', 1).press('Enter');
+        await until(page, 'Tag HuWt');
+        await page.keyboard.type('4.125');
+        await page.keyboard.press('Enter');
+        await until(page, 'Tag HuId2');
+        await page.keyboard.type('EF34GH');
+        await page.keyboard.press('Enter');
+        await until(page, 'Tag HuId2 weight');
+        await page.keyboard.type('1.25');
+        await page.keyboard.press('Enter');
+        await until(page, 'Tag HuId3');
+        await page.keyboard.press('Enter');
+        await until(page, 'Tag opening pcs row 1');
         await grid(page, 'grossWt', 1).focus();
         await page.keyboard.press('F1');
         await page.waitForFunction(

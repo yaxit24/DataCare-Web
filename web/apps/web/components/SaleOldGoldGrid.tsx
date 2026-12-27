@@ -76,6 +76,7 @@ export function SaleOldGoldGrid({
   todayRates,
   vchDate,
   onLeave,
+  rowButtons = false,
 }: {
   rows: OgRow[];
   setRows: Dispatch<SetStateAction<OgRow[]>>;
@@ -83,6 +84,8 @@ export function SaleOldGoldGrid({
   /** The bill date, whose group rate F1 puts in an empty Rate (:7485-7504). */
   vchDate?: string;
   onLeave?: () => void;
+  /** The × and the add button of every row (Hallmark Sale); the Sales grid has the desktop's keys alone. */
+  rowButtons?: boolean;
 }) {
   const table = useRef<HTMLTableElement>(null);
   /** The NetAmt cell while it is typed in: its text, and the rate and touch the row had. */
@@ -258,7 +261,7 @@ export function SaleOldGoldGrid({
                   {c.title}
                 </th>
               ))}
-              <th></th>
+              {rowButtons && <th></th>}
             </tr>
           </thead>
           <tbody>
@@ -275,27 +278,31 @@ export function SaleOldGoldGrid({
                     {cell(o, i, c)}
                   </td>
                 ))}
-                <td>
-                  <button
-                    type="button"
-                    className="danger"
-                    data-og-remove
-                    aria-label={`Remove exchange ${i + 1}`}
-                    onClick={() => removeRow(i)}
-                  >
-                    ×
-                  </button>
-                </td>
+                {rowButtons && (
+                  <td>
+                    <button
+                      type="button"
+                      className="danger"
+                      data-og-remove
+                      aria-label={`Remove exchange ${i + 1}`}
+                      onClick={() => removeRow(i)}
+                    >
+                      ×
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <div className="toolbar" style={{ marginTop: 8 }}>
-        <button type="button" className="ghost" data-add-row="old" onClick={addRow}>
-          + Add exchange
-        </button>
-      </div>
+      {(rowButtons || ogRows.length === 0) && (
+        <div className="toolbar" style={{ marginTop: 8 }}>
+          <button type="button" className="ghost" data-add-row="old" onClick={addRow}>
+            + Add exchange
+          </button>
+        </div>
+      )}
     </div>
   );
 }

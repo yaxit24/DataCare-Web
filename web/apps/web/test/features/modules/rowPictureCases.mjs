@@ -74,7 +74,6 @@ export const wholesaleRowCase = ({ C, open, seedTag }) =>
         const label = page.getByTestId('wholesale-sale-row-item');
         await label.filter({ hasText: 'Tag Remark : E2E OLD POLISH' }).waitFor();
         const zoom = await checkPicture(page, 'wholesale-sale-row-picture', tag);
-        await page.getByTestId('wholesale-sale-issue-grid-mode').click();
         const heads = await page.locator('table thead th').allTextContents();
         assert.ok(heads.includes('Lbr%'), 'every column is shown');
         assert.ok(!heads.includes('Tax%'), 'no Tax% column');

@@ -204,8 +204,8 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
       KR_OTH_AMT: 0,
       KR_COST: 0,
       EMP_CODE: '',
-      // The desktop copies the voucher's time (A.VCH_TIME, Ac_Stock.cs:115); the web column holds the date only.
-      ENTRY_TIME: D,
+      // The desktop copies the voucher's time (A.VCH_TIME, Ac_Stock.cs:115).
+      ENTRY_TIME: `${D}T10:30:00`,
       MAIN_USER: 'u1',
       DATA_TYPE: 'A',
       DESIGN_NO: '',
@@ -387,25 +387,27 @@ export function stockRefreshSuite(T: string, OTHER: string): void {
       let [v] = await allVouchers('sales');
       // The desktop copies the voucher's time (Ac_Stock.cs:115); an empty cell is what the web writers stored before B131.
       expect(v).toMatchObject({ status: 'minor' });
-      // MAIN_STOCK.ENTRY_TIME is a date column in the web (a deviation from the desktop's datetime), so the date is compared.
       expect(v!.changed).toEqual([
         {
           key: '3/1',
           table: 'MAIN_STOCK',
           col: 'ENTRY_TIME',
           stored: null,
-          expected: D,
+          expected: `${D}T10:30:00`,
           kind: 'entry-time',
         },
       ]);
       await exec(
         T,
-        `UPDATE "MAIN_STOCK" SET "ENTRY_TIME"='${y}-06-11' WHERE tenant_id=$1 AND "SR_NO"=3`,
+        `UPDATE "MAIN_STOCK" SET "ENTRY_TIME"='${D} 00:00:00' WHERE tenant_id=$1 AND "SR_NO"=3`,
       );
       [v] = await allVouchers('sales');
       expect(v).toMatchObject({ status: 'minor' });
       expect(v!.changed.map((c) => [c.col, c.kind])).toEqual([['ENTRY_TIME', 'entry-time']]);
-      await exec(T, `UPDATE "MAIN_STOCK" SET "ENTRY_TIME"='${D}' WHERE tenant_id=$1 AND "SR_NO"=3`);
+      await exec(
+        T,
+        `UPDATE "MAIN_STOCK" SET "ENTRY_TIME"='${D} 10:30:00' WHERE tenant_id=$1 AND "SR_NO"=3`,
+      );
       expect((await allVouchers('sales'))[0]).toMatchObject({ status: 'match' });
     });
 

@@ -56,19 +56,6 @@ export function useSaleApprovalNo() {
   };
 }
 
-/** The imported columns the shared reopen mapping (saleLineFromView) leaves out: counter, HUID, MRP, wastage, ghat. */
-function approvalLineExtras(line: Record<string, unknown>): Record<string, string> {
-  const s = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
-  return {
-    tblCode: String(line.tblCode ?? ''),
-    huid: String(line.huid ?? ''),
-    mrp: s(line.mrp),
-    westPct: s(line.westPct),
-    ghtWt: s(line.ghtWt),
-    metal: String(line.metal ?? ''),
-  };
-}
-
 export function SaleApprovalImport<T>({
   apr,
   blank,
@@ -116,11 +103,7 @@ export function SaleApprovalImport<T>({
       party.setAcName(got.acName);
       party.setInterState(got.acGstType === 'I'); // the save's own rule
       if (!window.confirm('All Approval Tag In This Voucher Import?')) return;
-      onLines(
-        got.lines.map(
-          (l) => ({ ...blank(), ...saleLineFromView(l), ...approvalLineExtras(l) }) as T,
-        ),
-      );
+      onLines(got.lines.map((l) => ({ ...blank(), ...saleLineFromView(l) }) as T));
     } catch (e) {
       fail(e);
     }

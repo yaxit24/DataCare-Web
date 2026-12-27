@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
 
@@ -68,7 +69,7 @@ export function salesInvoiceWpT3gCases(h) {
           making: '310.7',
           focus: 'Net Amt line 1',
         });
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await h.fillLine(page, 1, LINE);
         await cell('LType', 2).selectOption('G');
         await cell('Tot Amt', 2).fill('66000');

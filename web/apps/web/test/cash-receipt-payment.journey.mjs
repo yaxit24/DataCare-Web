@@ -1,3 +1,4 @@
+import { newRow } from './features/modules/gridRows.mjs';
 import assert from 'node:assert/strict';
 
 /**
@@ -177,7 +178,8 @@ export async function exerciseCashReceiptPayment(page, { checkpoint, owner, tena
   await page.getByLabel('Dr/Cr row 1', { exact: true }).selectOption('DR');
   await pickAccount(page, 'Account row 1', 'BANKB');
   await page.getByLabel('Amount row 1', { exact: true }).fill('500');
-  await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+  // Enter on the last cell opens the next row (TR_CONTRA), as on the desktop; there is no button for it.
+  await newRow(page);
   // A later row always takes the side opposite row 1 and is not editable (TR_CONTRA.cs:1538, :1630).
   assert.equal(await page.getByLabel('Dr/Cr row 2', { exact: true }).inputValue(), 'CR');
   await pickAccount(page, 'Account row 2', 'CASH');

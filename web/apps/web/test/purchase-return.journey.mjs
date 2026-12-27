@@ -1,3 +1,4 @@
+import { closePrintMenu, printFromMenu } from './features/modules/printMenu.mjs';
 import assert from 'node:assert/strict';
 import { fillReturnLine, returnCell, returnGrid } from './features/modules/returnGrid.mjs';
 
@@ -208,7 +209,9 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   const created = await saveAndWait(page, 'Save', 'POST');
   assert.equal(created.status(), 201, await created.text());
   await page.getByText('Return saved — Voucher #1', { exact: false }).waitFor();
-  // B122, TR_KR_ISU.cs:5308-5309: the save clears the form (CLEAR_DATA) and prints the saved return (BtnPrint_Click).
+  // B122, TR_KR_ISU.cs:5308-5309: the save clears the form (CLEAR_DATA) and opens the Print Menu for the saved return
+  // (BtnPrint_Click, :5385; U350); its Print shows the return.
+  await printFromMenu(page);
   await page.getByTestId('purchase-return-saved-print').waitFor();
   // B38: the cleared form's Voucher No holds the book's next number (CLEAR_DATA); this book held only voucher 1.
   const box = page.getByLabel('Voucher No', { exact: true });
@@ -271,6 +274,7 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   const beforeUnchanged = await voucherRows();
   const unchanged = await saveAndWait(page, 'Update #00001', 'PUT');
   assert.equal(unchanged.status(), 200, await unchanged.text());
+  await closePrintMenu(page);
   await page.getByText('Return saved — Voucher #1', { exact: false }).waitFor();
   assert.deepEqual(
     await voucherRows(),
@@ -297,6 +301,7 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   await checkpoint('purchase-return-edited', page);
   const edited = await saveAndWait(page, 'Update #00001', 'PUT');
   assert.equal(edited.status(), 200, await edited.text());
+  await closePrintMenu(page);
   await page.getByText('Return saved — Voucher #1', { exact: false }).waitFor();
   assert.deepEqual(await header(), {
     ...saved,

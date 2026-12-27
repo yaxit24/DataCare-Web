@@ -1,3 +1,4 @@
+import { newRow, removeRow, stoneGrid } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, USERS } from '../fixtures/catalogue.mjs';
 import {
@@ -130,14 +131,14 @@ export const issueFormCases = (C) => [
         // GrWt -> the stones -> back to the cell after GrWt.
         await label(page, 'GrWt line 1').press('Enter');
         await focused(page, 'ItCode row 1');
-        await page.getByRole('button', { name: /Add stone/ }).click();
+        await newRow(page, stoneGrid(page));
         await label(page, 'ItCode row 2').focus();
         await label(page, 'ItCode row 2').press('Enter');
         await focused(page, 'LsWt line 1');
         // Ctrl+D on a stone and on the row.
         const asked = [];
         page.on('dialog', (dialog) => asked.push(dialog.message()));
-        await page.getByRole('button', { name: 'Remove stone row 1', exact: true }).click();
+        await removeRow(page, 1, stoneGrid(page));
         await page.getByText('Record is Deleted....', { exact: true }).first().waitFor();
         await label(page, 'Pcs line 1').press('Control+d');
         await page.getByText('Please Save This Voucher Then Effect....', { exact: true }).waitFor();

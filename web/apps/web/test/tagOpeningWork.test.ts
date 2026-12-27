@@ -241,6 +241,21 @@ describe('the item of a row (:8015-8140)', () => {
     expect(proposedTagNo({ ...ITEM, prCode: '' }, [])).toBe('');
   });
 
+  it('C10: a BagWt and a labour type typed while the item was being read stay', () => {
+    const asked = row({ itCode: 'GR22' });
+    const shows = [...plain, { key: 'bagWt', caption: 'BagWt' }] as typeof plain;
+    const late = { ...asked, bagWt: '0.35', lbrType: 'P' };
+    expect(withItem([late], 0, ITEM, 'N', shows, shown, asked)).toMatchObject({
+      bagWt: '0.35',
+      lbrType: 'P',
+    });
+    // An untouched cell takes the item's.
+    expect(withItem([asked], 0, { ...ITEM, bagWt: 0.2 }, 'N', shows, shown, asked)).toMatchObject({
+      bagWt: '0.200',
+      lbrType: 'N',
+    });
+  });
+
   it('a typed number stays, and typing over a proposed one makes it a typed one', () => {
     const line = at(row({ itCode: 'GR22', tagNo: 'MY-1' }));
     expect([line.tagNo, line.tagNoProposed]).toEqual(['MY-1', undefined]);

@@ -599,9 +599,9 @@ All new code under `web/tools/cutover/` (Node, ESM, same toolchain as `apps/api/
 | S0 | Inventory (aggregate-only profiler) | `cutover inventory --db`: per table and `(CO_CODE, LC_CODE, CO_YEAR)` row counts, sub-paise counts per float column, duplicate keys after `upper(rtrim)`, max text length vs web width, Premium-family rows, collation, `1900-01-01` counts. Captures the **NextMain** schema into `project-memory/parity/DESKTOP-REAL-SCHEMA-NEXTMAIN.json`. Prints aggregates only. **Built 2026-12-22**; how to run it: §7.1. | S | Low | — |
 | S1 | Ownership manifest v1 (Lite) | `web/migration/datacare-next/v1/ownership-manifest.json` (path from N78): every table of the 145 + NextMain with source database, disposition (§3), scope columns, keys, secret columns, transforms, validators, Lite rule (must-be-empty). Test: exact coverage of the baseline, no duplicates. **Built 2026-12-22**; NextMain columns wait for S0. | M | Low | S0 (NextMain list) |
 | S9 | Synthetic desktop fixture | T-SQL script that creates `NextMain` + `Next24` + `Next25` from the real schema with synthetic rows: 2 companies, 2 years, carried openings/tags/orders/approvals, sub-paise floats, trailing-space and case-duplicate codes, `1900-01-01` dates, a stale derived row, Premium rows in a "former Premium" variant. Runs in the CI `mssql/server:2022` service. Gives the isolation test of the containment gate. | M | Medium (fixture fidelity) | S1 |
-| S2 | Extractor | Restore helper (`RESTORE ... WITH MOVE` under run names), text-exact scoped SELECT (§2.1), chunk table with SHA-256, absent ≠ empty, read-only connection. | M | Medium | S1, S9 |
-| S3 | Transforms + fail-closed validator | Numeric canonicalization, key `rtrim` + collision check, dates, secret nulling, widths, web-only defaults; validator failure modes each with a test (N78 step 3). Golden files per transform. | M | **High** (money precision) | S2 |
-| S4 | Promotion + `cutover_run` + rollback | Migration for `cutover_run` (forced RLS); promotion transaction with preflight, scope guard, sentinels, post-commit `app_user` recount; `cutover rollback --run`. Replaces `cutover.mjs` load path (`cutover.mjs` keeps `--dry-run` only, or is deleted). | L | **High** (RLS bypass) | S3 |
+| S2 | Extractor | Restore helper (`RESTORE ... WITH MOVE` under run names), text-exact scoped SELECT (§2.1), chunk table with SHA-256, absent ≠ empty, read-only connection. **Built 2026-12-27** without the restore helper (restore by hand, §7.1) and before S9, because restored copies of a real year exist on Windows; how to run it: §7.2. | M | Medium | S1 |
+| S3 | Transforms + fail-closed validator | Numeric canonicalization, key `rtrim` + collision check, dates, secret nulling, widths, web-only defaults; validator failure modes each with a test (N78 step 3). Golden files per transform. **Built 2026-12-27** as a pure conversion of the extractor's files (no staging tables in Postgres; the loader takes its rows); how to run it: §7.3. | M | **High** (money precision) | S2 |
+| S4 | Promotion + `cutover_run` + rollback | Migration for `cutover_run` (forced RLS); promotion transaction with preflight, scope guard, sentinels, post-commit `app_user` recount; `cutover rollback --run`. Replaces `cutover.mjs` load path (`cutover.mjs` keeps `--dry-run` only, or is deleted). **Built 2026-12-27 for trials** (`load.mjs`, §7.4): `data_repair_run` is the run record, so no new table; `clear` is the rollback. Loading a live shop stays blocked until S10. | L | **High** (RLS bypass) | S3 |
 | S5 | Reconciliation suite | R1-R10 as paired SQL files (`recon/<id>.mssql.sql`, `recon/<id>.pg.sql`) + L3 calls into the web report functions; runner and `cutover-report.{json,md}`. Test on the S9 fixture: green; then on a mutated fixture (one paisa changed, one tag removed, one day shifted): each detected by the right R-check. | L | Medium | S4 |
 | S6 | Post-load completion | Web-only rows with no desktop source (explicit list; Lite `USER_SET` all `Y` per D36; settings defaults); `TAG_SUM_DATA` rebuild; web Data Refresh preview must be empty; no literal chart. | M | Medium | S4 |
 | S7 | Credentials | Import with `LOGIN_PWD NULL` + reset required; `cutover set-admin-password`; remove the plaintext branch of `verifyWithMigration` (password.ts:27-36) with a test that a non-Argon2 stored value never verifies; update docs/runbooks/migration.md:37. | S | Medium (auth) | S4 |
@@ -637,7 +637,118 @@ run needs a new folder outside any repository.
   it moves. Today that is one setting, `CO_SET.CARD_COM_ADJ` = Y: the card commission receipt that opens after a Sales
   Order save (`TR_SALE_ORD.cs:11064-11100`, SOR-149).
 
+### 7.2 Running the extraction (S2) on Windows
+
+Same machine, same environment variables and same restored copies as §7.1, both databases in one run:
+
+```powershell
+node tools/cutover/extract.mjs extract --db=Next24_copy --main=NextMain_copy --co=01 --local-dir=D:\cutover-local\x24
+```
+
+- It checks both databases first. Exit code 2 means refused and nothing written: `refused` names tables of other editions that
+  have rows, or tables with a filled column our schema files do not know. `--leave-out-other-editions` goes on without the
+  first kind, once the shop has agreed; `leftOutTables` keeps their counts.
+- The folder then holds the shop's own rows (`<TABLE>.<n>.ndjson.gz`, one JSON array of exact texts per row) and, written
+  last, `extract.json` with columns, counts and a SHA-256 per file. **All of it stays on that machine.** Only the printed
+  text, totals and known names, may be shared.
+- `absentTables` are tables the database does not have (not the same as empty), `leftOutRows` filled columns without a home
+  on the web, `noCompanyRows` rows that belong to no company; none of them is dropped silently.
+
+### 7.3 Checking an extraction (S3)
+
+```powershell
+node tools/cutover/check.mjs check --from=D:\cutover-local\x24
+```
+
+Reads the files of §7.2 only; no database is needed. Exit code 0: every value can be stored as it is. 2: `stops` says why not,
+per table and column with the number of rows:
+
+| Name | Meaning | Way on |
+|---|---|---|
+| `rounded` | the value has more decimals than the web column (§2.3 rule 3); `netMillionths` is what rounding adds to the column in total | owner decision Q4, then `--accept-rounding`; `LOCAL-ONLY-rounding.json` has the effect per account and stays on the machine |
+| `noWebHome` | a filled column the web does not have | the web gets the column first |
+| `timeLost` | a time of day in a column the web keeps as a date (`ENTRY_TIME` of `MAIN_STOCK`, `SL_DATA`, `PR_DATA`, `SL_ORD_DATA`, `RATE_CUT_DATA`) | widen the web column |
+| `tooLong`, `tooLarge`, `zeroByte`, `missing` | does not fit, or NULL where the web needs a value | look at the rows on the machine |
+| `duplicateKeys` | two rows with the same key after `upper(rtrim())` | clean up on the desktop |
+
+Told but no stop: `trimmed` (trailing blanks of a key or code), `firstOf1900`, `leftOut` (the few desktop columns named with
+their reason in `transform.mjs`, `LEFT_OUT`; only with a value that says nothing) and `respelled`. The last one is new against §2.3:
+SQL Server joins `a01` with `A01`, Postgres does not, so a code in a voucher that differs from its master only in case is
+written the way the master spells it. Party dates (`AC_MAST` and `ADD_MAST`) become dd/mm/yyyy text, as those screens save them;
+every other date kept as text becomes yyyy-mm-dd.
+
+### 7.4 Loading a trial (S4)
+
+Against the web's own database on the same machine (`MIGRATE_DATABASE_URL` the owner role, `DATABASE_URL` the runtime role):
+
+```powershell
+node tools/cutover/load.mjs load --from=D:\cutover-local\x24 --tenant=trial-r24
+node tools/cutover/load.mjs open --tenant=trial-r24 --co=01 --login=<administrator> --password-file=D:\cutover-local\r24.txt
+node tools/cutover/load.mjs clear --tenant=trial-r24
+```
+
+- Refused unless the tenant's name begins with `trial-` and the database is on this machine; no switch changes that.
+- The checks of §7.3 run first. One transaction loads the company, or nothing; the rows of everybody else are counted before
+  and after, and the runtime role counts the company again after the commit.
+- `STATE_MAST` and `COUNTRY_MAST` belong to the whole tenant: a second company adds only what is missing.
+- Imported logins have no password. `open` gives the administrator a one-time one, which is only in the file and must be
+  changed at the first login; the administrator sets the others on User Create. It also gives every login its rights.
+  It needs `pnpm --filter @datacare/api build` first. The web shows the tenant that `APP_TENANT_ID` names.
+- Both commands leave a row in `data_repair_run`.
+- An error names the table and the Postgres code (`23505` is a duplicate key), never a value.
+
+### 7.5 Comparing a trial (S5)
+
+```powershell
+node tools/cutover/figures.mjs figures --db=Next24 --co=01 --local-dir=D:\cutover-local\figures-r24
+node tools/cutover/compare.mjs compare --tenant=trial-r24 --from=D:\cutover-local\r24 --figures=D:\cutover-local\figures-r24 --local-dir=D:\cutover-local\compare-r24
+```
+
+- `figures` asks SQL Server for the shop's totals (R1 to R9 of §4.3) and shares nothing with the extractor. `compare`
+  sets every row of the extraction against the web's (L1) and those totals against the same ones in Postgres (L2).
+- Run `compare` after `load` and before `open`: opening a company changes its logins. `--accept-rounding` as for `load`.
+- Exit code 0 is equal, 2 is compared with differences. The local folder names what differs; only the printed text may
+  be shared.
+- Built differently from §4: rows are compared in Postgres (`EXCEPT ALL`, both ways) and not by checksums, so every
+  differing row is found; values are read from the float itself, because SQL Server does not turn `1.0e+007` text into a
+  decimal; every account is compared per day, not only cash and bank.
+- Not built yet: what the web's own screens and reports show (L3), and the previous year against the opening (R9).
+
 ---
+
+What `open` writes besides the password (S6): the rights of every login at every location, and one tag counter per
+location. The desktop keeps no counter (it takes the highest six-digit `TAG_SRNO` of `SRNO_MAST` plus 1,
+`TR_PURC.cs:8763-8772`); without one the web would number the first new tag 1 again. `TAG_SUM_DATA` needs no rebuild: no
+web report reads it (`reports/tagStock.ts:30`).
+
+**No other row is missing after a move (S6, checked 2026-12-27).** What the web adds to its own companies, by
+`seedCompany` and by the migrations that insert rows, against a company that comes from the desktop:
+
+| Rows the web adds | For a moved shop |
+|---|---|
+| Accounts `CASH`, `BANK`, `SALES`, `HMEXP`, `CARD`, `TDS`, `DISCOUNT`, ... | not added: the shop has them under its numbers (00040, 00050, 00096, ...); the web accepts both (package C13) |
+| Slots and books for `SL`, `SRT`, `PR`, `PRT`, `BKR`, `BKP`, `CON` | not added: those are the web's own book codes; `BOOK_DATA` and `BOOK_DETL` come from the desktop |
+| `TAX_MAST` row SR_NO 0, `PRINT_MAST`, `COL_MAST` | come from the desktop; a shop without rows had none there either |
+| `USER_SET`, tag counter in `SRNO_MAST` | written by `open` |
+| `company_urd_book` | not needed: without a row the web takes books 043 and 044, as the desktop (`purchase/urdBook.ts`) |
+| `tenant_feature` | not needed: no row means on |
+| `daily_rate_copy_entitlement` | not needed: no row means off. The desktop copies the day's rates to the other locations for one registered install only (`MS_RATE.cs:1937`); if that shop moves, an operator switches it on |
+
+For later migrations: one that inserts a row "for every company" also reaches shops moved before it. It must look for
+the desktop's number as well as the web's code, or the shop gets a second account for the same thing. Still open for
+S6: the Data Refresh preview of a moved shop (§7.4), which is part of the trial on the real copies.
+
+**Layer L3, what the operator sees** (`tools/cutover/screens.mjs`, after `compare` is equal):
+
+```sh
+node tools/cutover/screens.mjs screens --tenant=trial-<name> --figures=<folder of figures> --local-dir=<new folder>
+```
+
+It asks the API's own report functions and holds the answers against SQL Server's totals, per location and year:
+Account Ledger summary (money, gold, silver per account), Stock Report item wise (closing pieces and net weight), Tag
+Stock (which tags are in stock) and the next voucher number of every book. Items the desktop hides in its Stock Report
+(`STK_DISPLAY` 'N', or no item master) are counted as `notShown`. Exit 0 equal, 2 differences, 1 stopped. Not covered
+here: GST Report, Cash Bank, orders and approvals; their rows and totals are compared in L1 and L2, their screens in S8.
 
 ## 8. Open questions for the owner
 

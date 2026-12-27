@@ -236,8 +236,8 @@ for D rows; the ledger row has the sources of the others.
 | BPY-106 | A | One transaction. The desktop deletes first and writes afterwards, so a failure half way leaves the voucher or the run half gone. | | | | | |
 | BPY-118 | B | With no voucher open the box holds the next number. When another user has saved that number meanwhile, the desktop's Delete (`TR_CASH.cs:3200-3225`) erases that user's voucher. | | | | | |
 | BPY-130 | C | Extra list under the form. The voucher help on F1 works beside it and the Enter walk does not touch the list. | | | | | |
-| BPY-134 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
-| BPY-135 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| BPY-134 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. **Done (C10).** | | | | | |
+| BPY-135 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. | | | | | |
 | BPY-139 | E | Owner decision D8 (30 Nov, LITE-FINISH-PLAN section 3): prints have the same content, fields, totals and order, in a clean web layout. | | | | | |
 | BPY-140 | E | Owner decision D8 (30 Nov, LITE-FINISH-PLAN section 3): prints have the same content, fields, totals and order, in a clean web layout. | | | | | |
 | BPY-141 | E | Owner decision D6 (30 Nov, LITE-FINISH-PLAN section 3): WhatsApp is a simple share button, no automatic send. | | | | | |
@@ -266,8 +266,8 @@ for D rows; the ledger row has the sources of the others.
 | BRC-104 | A | One transaction. The desktop deletes first and writes afterwards, so a failure half way leaves the voucher or the run half gone. | | | | | |
 | BRC-116 | B | With no voucher open the box holds the next number. When another user has saved that number meanwhile, the desktop's Delete (`TR_CASH.cs:3200-3225`) erases that user's voucher. | | | | | |
 | BRC-127 | C | Extra list under the form. The voucher help on F1 works beside it and the Enter walk does not touch the list. | | | | | |
-| BRC-131 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
-| BRC-132 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| BRC-131 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. **Done (C10).** | | | | | |
+| BRC-132 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. | | | | | |
 | BRC-136 | E | Owner decision D8 (30 Nov, LITE-FINISH-PLAN section 3): prints have the same content, fields, totals and order, in a clean web layout. | | | | | |
 | BRC-137 | E | Owner decision D6 (30 Nov, LITE-FINISH-PLAN section 3): WhatsApp is a simple share button, no automatic send. | | | | | |
 
@@ -314,8 +314,8 @@ for D rows; the ledger row has the sources of the others.
 | CPY-091 | A | One transaction. The desktop deletes first and writes afterwards, so a failure half way leaves the voucher or the run half gone. | | | | | |
 | CPY-103 | B | With no voucher open the box holds the next number. When another user has saved that number meanwhile, the desktop's Delete (`TR_CASH.cs:3200-3225`) erases that user's voucher. | | | | | |
 | CPY-114 | C | Extra list under the form. The voucher help on F1 works beside it and the Enter walk does not touch the list. | | | | | |
-| CPY-118 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
-| CPY-119 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| CPY-118 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. **Done (C10).** | | | | | |
+| CPY-119 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. | | | | | |
 | CPY-123 | E | Owner decision D8 (30 Nov, LITE-FINISH-PLAN section 3): prints have the same content, fields, totals and order, in a clean web layout. | | | | | |
 | CPY-124 | E | Owner decision D6 (30 Nov, LITE-FINISH-PLAN section 3): WhatsApp is a simple share button, no automatic send. | | | | | |
 
@@ -341,8 +341,8 @@ for D rows; the ledger row has the sources of the others.
 | CRC-094 | A | One transaction. The desktop deletes first and writes afterwards, so a failure half way leaves the voucher or the run half gone. | | | | | |
 | CRC-106 | B | With no voucher open the box holds the next number. When another user has saved that number meanwhile, the desktop's Delete (`TR_CASH.cs:3200-3225`) erases that user's voucher. | | | | | |
 | CRC-117 | C | Extra list under the form. The voucher help on F1 works beside it and the Enter walk does not touch the list. | | | | | |
-| CRC-121 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
-| CRC-122 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| CRC-121 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. **Done (C10).** | | | | | |
+| CRC-122 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. | | | | | |
 | CRC-126 | E | Owner decision D8 (30 Nov, LITE-FINISH-PLAN section 3): prints have the same content, fields, totals and order, in a clean web layout. | | | | | |
 | CRC-127 | E | Owner decision D6 (30 Nov, LITE-FINISH-PLAN section 3): WhatsApp is a simple share button, no automatic send. | | | | | |
 
@@ -384,7 +384,7 @@ for D rows; the ledger row has the sources of the others.
 | CON-076 | A | Two users at once: the desktop writes the whole record again, so the later save erases the other user's change. The version check is needed in a multi-user web app. | | | | | |
 | CON-077 | B | Desktop deletes and writes the ledger rows of every edit (`TR_CONTRA.cs:2884-2885`), so an unchanged bank leg loses its cleared mark and turns up as uncleared. | | | | | |
 | CON-084 | A | The voucher is gone only because another user deleted it; the web says so instead of "Delete Success.". | | | | | |
-| CON-097 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| CON-097 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. | | | | | |
 
 ### daily-rate
 
@@ -480,7 +480,7 @@ for D rows; the ledger row has the sources of the others.
 | FJV-064 | A | One transaction. The desktop deletes first and writes afterwards, so a failure half way leaves the voucher or the run half gone. | | | | | |
 | FJV-071 | B | The desktop compares only the date now on the form with the Lock Date, so a voucher can be moved out of a locked period: the figures of a closed period change without a trace. | | | | | |
 | FJV-072 | A | Two users at once: the desktop writes the whole record again, so the later save erases the other user's change. The version check is needed in a multi-user web app. | | | | | |
-| FJV-090 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| FJV-090 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. | | | | | |
 
 ### group
 
@@ -614,7 +614,7 @@ for D rows; the ledger row has the sources of the others.
 | PRT-225 | A | The server gives the number of a new voucher at save, because two users would otherwise hold the same number; a number typed or missing in the box has no meaning. | | | | | |
 | PRT-226 | D | Desktop opens the list of saved vouchers with F1 in Voucher No (`TR_KR_ISU.cs:5598-5624`). Web has only the Recent vouchers panel on the page. | `TR_KR_ISU.cs:5598-5624` | `apps/web/app/(app)/txn/purchase-return/page.tsx:856-869` | 2 | S | W6 |
 | PRT-235 | N | Not reachable: `USER_UPDATE` is set to Y only by the Enterprise reminder screen (`RP_REMINDER.cs:4488`); every Lite save writes N. | | | | | |
-| PRT-243 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| PRT-243 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. | | | | | |
 
 ### purchase-rpt
 
@@ -636,7 +636,7 @@ for D rows; the ledger row has the sources of the others.
 | PUR-037 | C | Extra boxes behind a toggle that is closed at the start. Left closed, the form, the keys and the postings are the desktop's. | | | | | |
 | PUR-038 | C | Extra boxes behind a toggle that is closed at the start. Left closed, the form, the keys and the postings are the desktop's. | | | | | |
 | PUR-055 | D | Desktop: Enter in the gross cell opens the stone grid of that line (`TR_PURC.cs:6698-6708`). Web shows one stone grid under the lines, with a selector. | `TR_PURC.cs:6698-6708` | `apps/web/app/(app)/txn/purchase/page.tsx:742-766` | 2 | M | W8 |
-| PUR-074 | C | Extra boxes behind a toggle that is closed at the start. Left closed, the form, the keys and the postings are the desktop's. | | | | | |
+| PUR-074 | C | Extra boxes behind a toggle that is closed at the start. Left closed, the form, the keys and the postings are the desktop's. **Done (C10).** | | | | | |
 | PUR-082 | D | Desktop gives tags only in the tag grid (`TR_PURC.cs:8895-8898`). Web also has a tag cell on the item line, which changes the row and its Tab path. | `TR_PURC.cs:8895-8898` | `apps/web/components/PurchaseEntryForm.tsx:442` | 3 | S | W8 |
 | PUR-110 | B | Desktop deletes the stored tag at Ctrl+D (`TR_PURC.cs:9861-9908`). When the bill is then left without saving, the piece is on the bill but gone from stock. | | | | | |
 | PUR-143 | N | No difference in Lite: touch and west are hidden and empty, so the desktop's fine is the net weight too (`TR_PURC.cs:9462`). | | | | | |
@@ -654,7 +654,7 @@ for D rows; the ledger row has the sources of the others.
 | PUR-261 | B | Follows from PUR-110: the desktop must hold the operator because it has already deleted the tag. The web deletes at Save, so nothing is lost by leaving. | | | | | |
 | PUR-284 | B | Desktop prints a closing balance of 0.00 on the supplier's bill, because another value takes its place (`TR_PURC.cs:13613`, `:13658`): a false balance on a paper that is given away. | | | | | |
 | PUR-286 | D | Desktop prints silver balances with 2 decimals unless SILVER_WT_3DIGIT is Y (`TR_PURC.cs:13618-13619`). Web always prints 3. | `TR_PURC.cs:13618-13619` | `apps/api/src/modules/purchase/purchasePrint.ts:91-129` | 3 | S | W10 |
-| PUR-287 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| PUR-287 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. | | | | | |
 | PUR-289 | C | Extra buttons on the row of the saved list. The desktop's own way, open the voucher and print, works beside it; the key path of the form is unchanged. | | | | | |
 | PUR-290 | E | Owner decision D6 (30 Nov, LITE-FINISH-PLAN section 3): WhatsApp is a simple share button, no automatic send. | | | | | |
 
@@ -677,7 +677,7 @@ for D rows; the ledger row has the sources of the others.
 | SOR-163 | A | The PC licence (`MsSoftNoUse`, trial date) belongs to one Windows PC. The owner also decided not to port the refusals (D5, LITE-FINISH-PLAN section 3). | | | | | |
 | SOR-164 | D | **Done (C6).** Print, Cancel and Exit are refused while the UPI total is not the saved one. The refusals while the panel is open cannot be reached: nothing in the desktop source sets `UpiEntry` to true (only false, `TR_SALE_ORD.cs:8389`, `:10035`, `:10040`). As audited: Desktop keeps the UPI rows in a panel with its own Save and refuses to save, print or leave while it is open (`TR_SALE_ORD.cs:8950-8953`, `:9668-9671`). Web saves them with the order. Follows from SOR-089. | `TR_SALE_ORD.cs:8950-8953` | `apps/web/components/SalesOrderUpiGrid.tsx:61-148` | 2 | S | W7 |
 | SOR-173 | B | The desktop compares only the date now on the form with the Lock Date, so a voucher can be moved out of a locked period: the figures of a closed period change without a trace. | | | | | |
-| SOR-262 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| SOR-262 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. | | | | | |
 
 ### sales-report
 
@@ -703,7 +703,7 @@ for D rows; the ledger row has the sources of the others.
 | SRT-060 | D | Desktop: tag cell typed, or F1 for the lines of the bill (`TR_SALE_RTN.cs:3870-3890`). Web: a search list opens under the cell while typing. | `TR_SALE_RTN.cs:4137-4179` | `apps/web/components/SaleReturnReceivedGrid.tsx:170-177` | 2 | S | W8 |
 | SRT-061 | A | Two users would be given the same new tag number, so the server gives it at save. | | | | | |
 | SRT-089 | D | Desktop keeps a blank labour type and prices it by gross weight. Web saves the letter G. The price is the same, the stored letter is not. | `TR_SALE_RTN.cs:6011-6060` | `apps/web/app/(app)/txn/sale-return/page.tsx:130` | 3 | S | W8 |
-| SRT-092 | D | Desktop rows have no delete button and no remark, lot or hallmark cells of the kind (`TR_SALE_RTN.cs:3804-3840`). Web adds them to the grid: the look and the Tab path change. | `TR_SALE_RTN.cs:3804-3840` | `apps/web/components/SaleReturnReceivedGrid.tsx:257` | 3 | S | W8 |
+| SRT-092 | D | Desktop rows have no delete button and no remark, lot or hallmark cells of the kind (`TR_SALE_RTN.cs:3804-3840`). Web adds them to the grid: the look and the Tab path change. **Done (C10).** | `TR_SALE_RTN.cs:3804-3840` | `apps/web/components/SaleReturnReceivedGrid.tsx:257` | 3 | S | W8 |
 | SRT-097 | D | **Done (WP-W2).** Settled: the audit was wrong that the sale took 0 out. Sale_Stk takes ITM_FINE out (`Ac_Stock.cs:108`, `RP_STOCK.cs:2896`) and the return puts its own fine back (`:238`). The web follows KR_FINE when there is one and uses the sale's ITM_FINE only when it is 0. Not a proven desktop defect: the import copies KR_FINE (`:16470`), but the F1 pick of one sold line copies ITM_FINE (`:3929`) and leaving a cell of a row without touch and wastage sets net + ghat (`:4838`). Stays WEB-CHANGE, awaiting the live measurement, Win(2) question 41 on issue #480. As audited: Desktop copies the sold line's karigar fine, also when it is 0 (`TR_SALE_RTN.cs:16473`). Web works a fine out from weight and touch. Metal: the sale took 0 out of the fine stock, so it is open whether giving more back is right. Settled by comparing the MAIN_STOCK fine of the sale and of its return. | `TR_SALE_RTN.cs:16464-16470` | `apps/web/lib/saleReturnReceived.ts:293-308` | 1 | S | W2 |
 | SRT-106 | D | **Done (WP-W1).** LAmt stays until LRate changes. As audited: Desktop works the received labour amount out from the rate cells and leaves LAmt when only the weight changes (`TR_SALE_RTN.cs:4891-4918`). Web works it out at once, so the money given back differs. The Windows note C1-09 calls the desktop's way a defect, but no owner said so. | `TR_SALE_RTN.cs:4891-4918` | `apps/web/lib/salesReturnCalculation.ts:13` | 1 | S | W1 |
 | SRT-130 | D | **Done (WP-W1).** NetAmt can be typed and gives the labour back. A K rate is worked per kg, where the desktop's `:7051` divides by 1000: its typed LbrAmt stays, but LBR_RATE becomes 0 or a tiny figure. As audited: Desktop lets NetAmt of a given line be typed and works the labour back from it (`TR_SALE_RTN.cs:6982-7083`). Web shows NetAmt read-only, so a round price agreed with the customer cannot be entered. | `TR_SALE_RTN.cs:6982-7083` | `apps/web/components/SaleReturnIssuedGrid.tsx:357` | 1 | M | W1 |
@@ -724,8 +724,8 @@ for D rows; the ledger row has the sources of the others.
 | SRT-242 | A | Two users at once: the desktop writes the whole record again, so the later save erases the other user's change. The version check is needed in a multi-user web app. | | | | | |
 | SRT-243 | B | Desktop deletes the returned tag's stock row although the piece has been sold again: the later sale takes out a piece that never came in. | | | | | |
 | SRT-266 | C | The desktop needs the double click to free a Save button that stayed locked. The web never leaves it locked, so nothing is missing. | | | | | |
-| SRT-270 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
-| SRT-279 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| SRT-270 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. | | | | | |
+| SRT-279 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. | | | | | |
 | SRT-280 | A | The desktop fills a shared table before each print; two users printing at once would mix their bills. | | | | | |
 | SRT-281 | C | Extra buttons on the row of the saved list. The desktop's own way, open the voucher and print, works beside it; the key path of the form is unchanged. | | | | | |
 
@@ -767,12 +767,12 @@ for D rows; the ledger row has the sources of the others.
 | SAL-558 | B | With Cash blank the desktop stores the bill total as cash although it was paid by UPI (`TR_SALE.cs:15071-15080`): the money is booked twice. | | | | | |
 | SAL-579 | B | Desktop leaves the old party's row in BILL_OS_DATA (`TR_SALE.cs:15562-15564`): he still owes a bill that is no longer his. | | | | | |
 | SAL-621 | A | One transaction. The desktop spreads tax and discount after the commit, so a failure leaves a bill whose rows do not add up. The figures are the same. | | | | | |
-| SAL-623 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| SAL-623 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. **Done (C10).** | | | | | |
 | SAL-635 | B | Desktop never sets the order line free again (`TR_SALE.cs:15936-15937`): the ordered piece can not be delivered on another bill. | | | | | |
 | SAL-636 | C | The desktop writes the change log only in Enterprise. The web writes it always; the operator sees nothing of it. | | | | | |
 | SAL-648 | N | Not reachable: no Lite menu writes such card or member receipts. Only imported rows could be met; the web leaves them, the desktop deletes them. | | | | | |
 | SAL-649 | N | Not reachable: no Lite menu writes such card or member receipts. Only imported rows could be met; the web leaves them, the desktop deletes them. | | | | | |
-| SAL-666 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| SAL-666 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. | | | | | |
 | SAL-677 | E | Owner decision D6 (30 Nov, LITE-FINISH-PLAN section 3): WhatsApp is a simple share button, no automatic send. | | | | | |
 
 ### stock-adjust
@@ -894,7 +894,7 @@ for D rows; the ledger row has the sources of the others.
 | WHS-379 | A | Two users at once: the desktop writes the whole record again, so the later save erases the other user's change. The version check is needed in a multi-user web app. | | | | | |
 | WHS-380 | B | Desktop frees the approval or order line when the row is deleted (`TR_WH_SALE.cs:10161-10275`) and must then lock Cancel. When the program ends before the save, the piece is billed and open on approval at once. | | | | | |
 | WHS-381 | B | Desktop frees the approval or order line when the row is deleted (`TR_WH_SALE.cs:10161-10275`) and must then lock Cancel. When the program ends before the save, the piece is billed and open on approval at once. | | | | | |
-| WHS-404 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web shows the print in the page and the browser prints it. | | | | | |
+| WHS-404 | A | The print window with printer, zoom and copies (`MS_PRINT`) drives a printer of the PC. The web opens the Print Menu and the browser prints the document. **Done (C10).** | | | | | |
 | WHS-410 | A | The print is a Crystal file on the PC. A browser app cannot run it, and the file is not in the installation we have; the web prints its nearest layout. | | | | | |
 | WHS-411 | D | **Done (C4).** WhHuidPrint has a web layout. As audited: Desktop has a HuId Prn box that prints WhHuidPrint (`TR_WH_SALE.cs:11998`, `:13730-13733`). Web has neither the box nor the print. D8 asks for the same content, so it is missing. | `TR_WH_SALE.cs:13730-13733` | `apps/web/components/WholesalePrintBar.tsx:62` | 2 | M | W10 |
 | WHS-412 | D | **Done (C4).** WhSalesImage has a web layout, printed in place of the bill. As audited: Desktop prints the bill with pictures, WhSalesImage (`TR_WH_SALE.cs:13735-13737`). Web has no such print. D8 asks for the same content, so it is missing. | `TR_WH_SALE.cs:13735-13737` | `apps/web/components/WholesalePrintBar.tsx:62` | 2 | M | W10 |

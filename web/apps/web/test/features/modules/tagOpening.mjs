@@ -1,3 +1,5 @@
+import { closePrintMenu } from './printMenu.mjs';
+import { newRow, withTagColumns } from './gridRows.mjs';
 import { tagOpeningC5Cases } from './tagScreensC5.mjs';
 import { nextTagNumber } from '../tagNumbers.mjs';
 import assert from 'node:assert/strict';
@@ -78,6 +80,8 @@ async function openScreen(page, { tagGen = false } = {}) {
 }
 async function pick(page, label, code) {
   const input = page.getByLabel(label, { exact: true });
+  // A new row brings the item of the row above (TR_TAG_OPBL.cs:5504-5508): the same code typed again opens no list.
+  await input.fill('');
   await input.fill(code);
   await input.locator('xpath=..').getByText(code, { exact: true }).first().waitFor();
   await input.press('Enter');
@@ -86,7 +90,7 @@ const grid = (page, field, row) =>
   page.getByLabel(`Tag opening ${field} row ${row}`, { exact: true });
 async function fillTag(page, row, t) {
   if (row > 1) {
-    await page.getByRole('button', { name: '+ Add tag', exact: true }).click();
+    await newRow(page);
     await page.getByLabel(`Tag no row ${row}`, { exact: true }).waitFor();
   }
   if (t.tag) await nextTagNumber(page, row, t.tag);
@@ -102,10 +106,11 @@ async function fillTag(page, row, t) {
   };
   for (const [field, value] of Object.entries(fields))
     if (value !== undefined) await grid(page, field, row).fill(value);
+  // The box under the grid of the row the cursor was last on (TR_TAG_OPBL.cs:12470).
+  if (t.huid2) await page.getByLabel('Tag HuId2', { exact: true }).fill(t.huid2);
   if (t.extra) {
-    await page.getByText(`Tag row ${row}, more fields`, { exact: true }).click();
-    for (const [label, value] of Object.entries(t.extra))
-      await page.getByLabel(`${label} row ${row}`, { exact: true }).fill(value);
+    // Columns the installer hides: the case shows them (withTagColumns).
+    for (const [field, value] of Object.entries(t.extra)) await grid(page, field, row).fill(value);
   }
 }
 async function save(page, trigger) {
@@ -119,20 +124,6 @@ async function save(page, trigger) {
   ]);
   if (response.ok()) await closePrintMenu(page);
   return response;
-}
-/**
- * U265: a good Save clears the form and opens the print choice (TR_TAG_OPBL.cs:11133-11138); Exit closes it without a
- * print, so a case that goes on with the screen starts from the cleared form.
- */
-async function closePrintMenu(page) {
-  const menu = page.getByRole('dialog', { name: 'Print Menu' });
-  try {
-    await menu.waitFor({ timeout: 5000 });
-  } catch {
-    return;
-  }
-  await menu.getByRole('button', { name: 'Exit', exact: true }).click();
-  await menu.waitFor({ state: 'detached' });
 }
 async function enter(page, tags, { tagGen = false, stockItem } = {}) {
   await openScreen(page, { tagGen });
@@ -398,7 +389,6 @@ export const tagOpening = {
           await page.waitForTimeout(100);
         assert.equal(await box.inputValue(), want, 'Voucher No holds the next number');
         assert.equal(await box.getAttribute('placeholder'), null, 'a value, not a grey hint');
-        await page.getByText('Tag row 1, more fields', { exact: true }).waitFor();
         const text = await page.locator('main').innerText();
         for (const dev of ['MSG_IDTL', 'TR_TAG_OPBL', 'desktop fields', 'more columns', ' cols)'])
           assert.ok(!text.includes(dev), `no "${dev}" on the screen`);
@@ -414,14 +404,13 @@ export const tagOpening = {
       'T03',
       'mutation',
       'TR_TAG_OPBL.cs:6590: fine = (net + ghat) × (touch + wastage) / 100 — 10 × (91.6 + 2) / 100 = 9.36',
-      async (ctx) => {
+      withTagColumns(['West%'], async (ctx) => {
         const { page } = await ctx.session();
         await openScreen(page);
         await fillTag(page, 1, { gross: '10.5', less: '0.5', net: '10', touch: '91.6' });
         const fineCell = page.getByTestId('tag-opening-fine-row-1');
         const shownBefore = (await fineCell.innerText()).trim();
-        await page.getByText('Tag row 1, more fields', { exact: true }).click();
-        await page.getByLabel('West Pct row 1', { exact: true }).fill('2');
+        await grid(page, 'westPct', 1).fill('2');
         const shownAfter = (await fineCell.innerText()).trim();
         const response = await save(page);
         const body = await response.json();
@@ -443,82 +432,84 @@ export const tagOpening = {
         } finally {
           await removeVoucher(page, vchNo);
         }
-      },
+      }),
     ),
     C(
       'formula.karigar-block',
       'T03',
       'mutation',
       'TR_TAG_OPBL.cs:6679-6826 and :10975-11022 (N204): KrNwt = gross − KrOthWt = 10.5 − 0.5 = 10; KrFine = (10 + 0.25) × (92 + 1.5) / 100 = 9.584; BAR_DETL keeps the block and Tag_Opbl_Stk copies it to MAIN_STOCK (Ac_Stock.cs:28)',
-      async (ctx) => {
-        const { page } = await ctx.session();
-        await openScreen(page);
-        await fillTag(page, 1, { gross: '10.5', less: '0.5', net: '10', touch: '91.6' });
-        await page.getByText('Tag row 1, more fields', { exact: true }).click();
-        const cell = (label) => page.getByLabel(`${label} row 1`, { exact: true });
-        for (const [label, value] of [
-          ['KrOthWt', '0.5'],
-          ['KrGht%', '2.5'],
-          ['KrGht', '0.25'],
-          ['KrTouch', '92'],
-          ['KrWst%', '1.5'],
-        ])
-          await cell(label).fill(value);
-        // Leaving the cell runs CommPassTotal, which fills KrNwt and KrFine.
-        await cell('KrWst%').press('Tab');
-        const shown = {
-          net: await cell('KrNwt').inputValue(),
-          fine: await cell('KrFine').inputValue(),
-        };
-        const response = await save(page);
-        const body = await response.json();
-        assert.equal(response.status(), 201, JSON.stringify(body));
-        const vchNo = pad(body.vchNo);
-        try {
-          const [bar] = await ctx.rows(
-            `SELECT coalesce("KR_OTH_WT",0)::float oth, coalesce("KR_NET_WT",0)::float net,
+      withTagColumns(
+        ['KrOthWt', 'KrNwt', 'KrGht%', 'KrGht', 'KrTouch', 'KrWst%', 'KrFine'],
+        async (ctx) => {
+          const { page } = await ctx.session();
+          await openScreen(page);
+          await fillTag(page, 1, { gross: '10.5', less: '0.5', net: '10', touch: '91.6' });
+          const cell = (field) => grid(page, field, 1);
+          for (const [label, value] of [
+            ['karigarOthWt', '0.5'],
+            ['karigarGhtPct', '2.5'],
+            ['karigarGhtWt', '0.25'],
+            ['karigarTouch', '92'],
+            ['karigarWestPct', '1.5'],
+          ])
+            await cell(label).fill(value);
+          // Leaving the cell runs CommPassTotal, which fills KrNwt and KrFine.
+          await cell('karigarWestPct').press('Tab');
+          const shown = {
+            net: await cell('karigarNetWt').inputValue(),
+            fine: await cell('karigarFine').inputValue(),
+          };
+          const response = await save(page);
+          const body = await response.json();
+          assert.equal(response.status(), 201, JSON.stringify(body));
+          const vchNo = pad(body.vchNo);
+          try {
+            const [bar] = await ctx.rows(
+              `SELECT coalesce("KR_OTH_WT",0)::float oth, coalesce("KR_NET_WT",0)::float net,
                     coalesce("KR_GHT_PRC",0)::float ghtp, coalesce("KR_GHT_WT",0)::float ght,
                     coalesce("KR_TOUCH",0)::float touch, coalesce("KR_WEST_PRC",0)::float west,
                     coalesce("KR_FINE",0)::float fine
                FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
-            OPEN_BOOK,
-            vchNo,
-          );
-          const [kr] = await ctx.rows(
-            `SELECT coalesce("KR_NWT",0)::float net, coalesce("KR_TOUCH",0)::float touch,
+              OPEN_BOOK,
+              vchNo,
+            );
+            const [kr] = await ctx.rows(
+              `SELECT coalesce("KR_NWT",0)::float net, coalesce("KR_TOUCH",0)::float touch,
                     coalesce("KR_WEST",0)::float west, coalesce("KR_FINE",0)::float fine
                FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "TAG_NO"<>'N'`,
-            OPEN_BOOK,
-            vchNo,
-          );
-          assert.deepEqual(shown, { net: '10.000', fine: '9.584' });
-          assert.deepEqual(bar, {
-            oth: 0.5,
-            net: 10,
-            ghtp: 2.5,
-            ght: 0.25,
-            touch: 92,
-            west: 1.5,
-            fine: 9.584,
-          });
-          assert.deepEqual(kr, { net: 10, touch: 92, west: 1.5, fine: 9.584 });
-          return {
-            observation: `grid KrNwt ${shown.net}, KrFine ${shown.fine}; BAR_DETL ${JSON.stringify(bar)}; MAIN_STOCK ${JSON.stringify(kr)}`,
-            expected: 'KrNwt 10.000 and KrFine 9.584 on the grid, in BAR_DETL and in MAIN_STOCK',
-            database: { detail: bar, stock: kr },
-            downstream: { karigarFine: kr.fine },
-          };
-        } finally {
-          await removeVoucher(page, vchNo);
-        }
-      },
+              OPEN_BOOK,
+              vchNo,
+            );
+            assert.deepEqual(shown, { net: '10.000', fine: '9.584' });
+            assert.deepEqual(bar, {
+              oth: 0.5,
+              net: 10,
+              ghtp: 2.5,
+              ght: 0.25,
+              touch: 92,
+              west: 1.5,
+              fine: 9.584,
+            });
+            assert.deepEqual(kr, { net: 10, touch: 92, west: 1.5, fine: 9.584 });
+            return {
+              observation: `grid KrNwt ${shown.net}, KrFine ${shown.fine}; BAR_DETL ${JSON.stringify(bar)}; MAIN_STOCK ${JSON.stringify(kr)}`,
+              expected: 'KrNwt 10.000 and KrFine 9.584 on the grid, in BAR_DETL and in MAIN_STOCK',
+              database: { detail: bar, stock: kr },
+              downstream: { karigarFine: kr.fine },
+            };
+          } finally {
+            await removeVoucher(page, vchNo);
+          }
+        },
+      ),
     ),
     C(
       'formula.lot-blank-touch',
       'T03',
       'mutation',
       'TR_TAG_OPBL.cs:10990-10996: a source-A row with blank KrTouch takes the lot touch/wastage and formats lot-derived KrFine to two decimals; the lot box is only on Only Tag Entry with PURC_LOT Y (:10133-10136), so a Tag Opening row without a lot stays without',
-      async (ctx) => {
+      withTagColumns(['KrOthWt', 'KrTouch'], async (ctx) => {
         const observations = [];
         const [had] = await ctx.rows(
           `SELECT "PURC_LOT" was FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
@@ -547,7 +538,7 @@ export const tagOpening = {
               gross: '10.5',
               less: '0.5',
               net: '10',
-              extra: { KrOthWt: '0.5', KrTouch: '' },
+              extra: { karigarOthWt: '0.5', karigarTouch: '' },
             });
             const response = await save(page);
             const body = await response.json();
@@ -583,7 +574,7 @@ export const tagOpening = {
           database: observations,
           downstream: { modes: 2 },
         };
-      },
+      }),
     ),
     C(
       'settings.default-label-file',
@@ -838,9 +829,15 @@ export const tagOpening = {
           `SELECT count(*)::int n FROM "BAR_DATA" WHERE tenant_id=$1`,
         );
         await openScreen(page);
-        const extra = { 'Mfg No': '00007', 'Mfg Srno': '3' };
-        await fillTag(page, 1, { tag: 'TODE1', gross: '1', net: '1', touch: '91.6', extra });
-        await fillTag(page, 2, { tag: 'TODE2', gross: '2', net: '2', touch: '91.6', extra });
+        await fillTag(page, 1, { tag: 'TODE1', gross: '1', net: '1', touch: '91.6' });
+        await fillTag(page, 2, { tag: 'TODE2', gross: '2', net: '2', touch: '91.6' });
+        // The columns are on the desktop's MFG TAG books only (:5269-5291), which Lite has not: the server still
+        // refuses the line twice, so the case puts it in what the screen sends.
+        await page.route('**/api/stock/tag-opening', (route) => {
+          const body = route.request().postDataJSON();
+          for (const line of body.lines) Object.assign(line, { mfgNo: '00007', mfgSrno: 3 });
+          return route.continue({ postData: JSON.stringify(body) });
+        });
         const response = await save(page);
         assert.equal(response.status(), 400);
         await page.getByText('Duplicate Entry', { exact: true }).waitFor();
@@ -939,13 +936,13 @@ export const tagOpening = {
             net: '10',
             touch: '91.6',
             cost: '1200',
-            extra: { 'Hallmark Id2': 'HUID2A9Z' },
+            huid2: 'HUID2A9Z',
           },
         ]);
         try {
           const before = await detl(ctx, OPEN_BOOK, saved.vchNo);
           // Each layer in turn, so a failure names the one that lost the field: the saved row, the reopen answer, the
-          // grid.
+          // box.
           assert.deepEqual(
             [before[0]?.hm2, before[0]?.krcost],
             ['HUID2A9Z', 1200],
@@ -957,16 +954,8 @@ export const tagOpening = {
             ['HUID2A9Z', 1200],
             'the reopen answer carries the fields',
           );
-          await page.getByText('Tag row 1, more fields', { exact: true }).click();
-          await page.waitForFunction(
-            () =>
-              document.querySelector('input[aria-label="Hallmark Id2 row 1"]')?.value ===
-              'HUID2A9Z',
-            undefined,
-            { timeout: 5000 },
-          );
           assert.equal(
-            await page.getByLabel('Hallmark Id2 row 1', { exact: true }).inputValue(),
+            await page.getByLabel('Tag HuId2', { exact: true }).inputValue(),
             'HUID2A9Z',
           );
           // V17-01: DISPLAY_DATA writes weights as "0.000", purity and amounts as "0.00" (NextDm TR_TAG_OPBL.cs:10294-10346).

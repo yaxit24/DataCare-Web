@@ -493,7 +493,7 @@ export default function HallmarkSalePage() {
         {linked.node}
         {/* A T book takes old metal through the linked purchase only; rows already stored stay visible. */}
         {(!taxInvoiceBook || ogRows.length > 0) && (
-          <SaleOldGoldGrid rows={ogRows} setRows={setOgRows} todayRates={todayRates} />
+          <SaleOldGoldGrid rows={ogRows} setRows={setOgRows} todayRates={todayRates} rowButtons />
         )}
         {orderAdvance.node}
         <div className="panel">

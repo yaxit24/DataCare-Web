@@ -41,8 +41,11 @@ export async function tagPurchaseLine(page, line, { item, gross, net, huid }) {
   const row = Number((await arrived.jsonValue()).split(' ').pop());
   const cell = (label) =>
     page.getByTestId('purchase-tag-grid').getByLabel(`Tag ${label} row ${row}`, { exact: true });
-  await cell('ItCode').fill(item);
-  await cell('ItCode').press('Escape');
+  // A new row has the item of the row above already; Esc with no item list open would leave the grid.
+  if ((await cell('ItCode').inputValue()) !== item) {
+    await cell('ItCode').fill(item);
+    await cell('ItCode').press('Escape');
+  }
   await cell('TagNo').focus();
   for (let i = 0; i < 100 && (await cell('TagNo').inputValue()) === ''; i++)
     await page.waitForTimeout(100);

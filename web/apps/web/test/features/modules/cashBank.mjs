@@ -1,3 +1,4 @@
+import { newRow, removeRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { randomUUID } from 'node:crypto';
@@ -32,6 +33,7 @@ import { finalQa2Cases } from './cashBankFinalQa2.mjs';
 import { desktopRuleCases } from './cashBankDesktopRules.mjs';
 import { desktopFormCases } from './cashBankDesktopForm.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { printedFromMenu } from './printMenu.mjs';
 
 /**
  * Feature: Transaction → Cash Received, Cash Payment, Bank Received and Bank Payment (desktop TR_CASH; web
@@ -488,7 +490,7 @@ export const cashBank = {
         const balances = async () => Promise.all(grid.map((l) => partyBalance(ctx, l.party)));
         const before = await balances();
         await openForm(page, '/txn/receipt');
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         for (const [i, l] of grid.entries()) {
           const n = i + 1;
           const party = page.getByLabel(`Line ${n} party`, { exact: true });
@@ -1246,7 +1248,7 @@ export const cashBank = {
             const box = document.querySelector('[aria-label="Voucher No"]');
             return box?.getAttribute('placeholder') === n && box?.value === n;
           }, next);
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          await newRow(page);
           const fillLine = async (n, party, amount, remark) => {
             const p = page.getByLabel(`Line ${n} party`, { exact: true });
             await p.fill(party);
@@ -1257,12 +1259,14 @@ export const cashBank = {
           };
           await fillLine(1, PARTIES.local.code, '600', 'FIRST');
           await fillLine(2, PARTIES.interState.code, '400', 'SECOND');
-          const created = await save(page, 'Save');
+          const created = await save(page, 'Save', { keepMenu: true });
           assert.equal(created.status(), 201, await created.text());
           const vchNo = String((await created.json()).vchNo).padStart(5, '0');
           assert.equal(next, vchNo, 'the Voucher No box showed the number the save took (B38)');
-          // G101: the save prints the voucher at once (TR_CASH.cs:3103).
-          await page.locator('iframe[title="Receipt voucher print"]').waitFor();
+          // G101, U350: the save opens the Print Menu for the saved voucher (TR_CASH.cs:3103, :3262).
+          const print = await printedFromMenu(page);
+          assert.equal(new URL(print.url).searchParams.get('vchNo'), vchNo);
+          assert.ok(print.html.includes('SECOND'), 'the print is the saved voucher');
           // B107: F1 in the voucher number box lists every CASH_DATA row (TR_CASH.cs:3406-3434).
           await page.getByLabel('Voucher No', { exact: true }).focus();
           await page.keyboard.press('F1');
@@ -1292,8 +1296,8 @@ export const cashBank = {
           );
           // Edit: line 1 600 -> 650, blank line 2, enter in its place the local party 125.
           await page.getByLabel('Line 1 amount', { exact: true }).fill('650');
-          // × blanks the row in place after the question (TR_CASH.cs:2111-2124); the next entry goes into it.
-          await page.getByRole('button', { name: 'Blank line 2', exact: true }).click();
+          // Ctrl+D blanks the row in place after the question (TR_CASH.cs:2111-2124); the next entry goes into it.
+          await removeRow(page, 2);
           assert.equal(await page.getByLabel('Line 2 amount', { exact: true }).inputValue(), '');
           await fillLine(2, PARTIES.local.code, '125', 'THIRD');
           assert.equal(
@@ -1347,7 +1351,9 @@ export const cashBank = {
           assert.equal(await page.getByLabel('Line 1 amount', { exact: true }).inputValue(), '');
           assert.equal(await page.getByLabel('Line 2 amount', { exact: true }).count(), 0);
           await page.getByRole('button', { name: 'Save', exact: true }).click();
-          await page.getByText('add at least one line (party + amount)', { exact: true }).waitFor();
+          await page
+            .getByText('Please Insert Party and Amount and try.....', { exact: true })
+            .waitFor();
           return {
             observation: `voucher ${vchNo} edited: ${JSON.stringify(rows)}`,
             expected: 'two rows 650 + 125, interstate line reversed',
@@ -1405,7 +1411,7 @@ export const cashBank = {
         try {
           await openForm(page, '/txn/payment?mode=BANK');
           await pickBankIfAsked(page);
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          await newRow(page);
           for (const h of ['Chq No', 'Clearing Dt', 'Charges'])
             await page.getByRole('columnheader', { name: h, exact: true }).waitFor();
           const voucherDate = isoOfBox(

@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
@@ -201,7 +202,7 @@ export function salesInvoiceFx4Cases(h) {
           await becomes(page, h.cell(page, 0, 6), '6543.00'); // 65,430 per 10 g
           await h.cell(page, 0, 3).fill('10');
           await h.cell(page, 0, 4).fill('10');
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+          await newRow(page);
           await pickItem(1);
           await becomes(page, h.cell(page, 1, 7), '275.00');
           await h.cell(page, 1, 6).fill('');
@@ -297,7 +298,7 @@ export function salesInvoiceFx4Cases(h) {
       'SAL-044, TR_SALE.cs:11827-11870: a row of a saved bill goes after the desktop question, with "Please Save This Voucher Then Effect....", and leaves the bill when it is saved',
       async (ctx) => {
         const page = await billFor(ctx, PARTIES.local.code);
-        await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        await newRow(page);
         await h.fillLine(page, 1, { ...LINE_A, gross: '5', net: '5' });
         const vchNo = await ok(await h.save(page), 201);
         await reopen(page, vchNo);

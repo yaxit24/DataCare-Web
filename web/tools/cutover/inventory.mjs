@@ -7,7 +7,7 @@
  *
  *   node tools/cutover/inventory.mjs inventory --db=<database name> --local-dir=<new folder outside any repository>
  */
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadBaseline, loadDesktopUpdates, loadManifest, loadWebSchema } from './schemas.mjs';
@@ -77,7 +77,7 @@ export function loadKnowledge() {
 }
 
 /** Splits the database's catalog into what we know by name and what we may only count. */
-function readCatalog(rows, knowledge) {
+export function readCatalog(rows, knowledge) {
   const known = new Map();
   const unknown = { tables: new Set(), columns: new Map() };
   const structure = new Map();
@@ -109,7 +109,7 @@ function readCatalog(rows, knowledge) {
   return { known, unknown, structure };
 }
 
-const databaseKind = (known) =>
+export const databaseKind = (known) =>
   known.has('AC_DATA')
     ? 'year'
     : known.has('USER_SET') || known.has('MENU_DATA')
@@ -339,6 +339,14 @@ export async function runInventory(rawQuery, knowledge = loadKnowledge()) {
 
 const SYSTEM_DATABASES = ['master', 'model', 'msdb', 'tempdb'];
 
+export function checkDatabaseName(database) {
+  if (!database) throw new InventoryError('database-not-named');
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,127}$/.test(database))
+    throw new InventoryError('database-name-invalid');
+  if (SYSTEM_DATABASES.includes(database.toLowerCase()))
+    throw new InventoryError('system-database');
+}
+
 export function parseArguments(args) {
   if (args[0] !== 'inventory') throw new InventoryError('usage');
   const options = {};
@@ -348,18 +356,20 @@ export function parseArguments(args) {
     options[match[1]] = match[2].trim();
   }
   const database = options.db;
-  if (!database) throw new InventoryError('database-not-named');
-  if (!/^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,127}$/.test(database))
-    throw new InventoryError('database-name-invalid');
-  if (SYSTEM_DATABASES.includes(database.toLowerCase()))
-    throw new InventoryError('system-database');
+  checkDatabaseName(database);
   if (!options['local-dir']) throw new InventoryError('local-dir-missing');
   return { database, localDirectory: resolve(options['local-dir']) };
 }
 
 const REPORT_FILE = 'inventory-report.json';
+const RESULT_FILES = [
+  REPORT_FILE,
+  'LOCAL-ONLY-unknown-names.json',
+  'LOCAL-ONLY-nextmain-schema.json',
+];
 
-function prepareLocalDirectory(directory) {
+/** Creates the folder outside any repository; refuses one that has a file `isResult` knows. Returns the writer. */
+export function prepareLocalDirectory(directory, isResult) {
   let real;
   try {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -371,9 +381,7 @@ function prepareLocalDirectory(directory) {
     if (existsSync(resolve(at, '.git'))) throw new InventoryError('local-dir-in-repository');
     if (dirname(at) === at) break;
   }
-  const names = [REPORT_FILE, 'LOCAL-ONLY-unknown-names.json', 'LOCAL-ONLY-nextmain-schema.json'];
-  if (names.some((name) => existsSync(resolve(real, name))))
-    throw new InventoryError('local-dir-has-results');
+  if (readdirSync(real).some(isResult)) throw new InventoryError('local-dir-has-results');
   return (name, content) => {
     try {
       writeFileSync(resolve(real, name), content, { flag: 'wx', mode: 0o600 });
@@ -389,7 +397,7 @@ export async function main(args, env, { open = openAdapter, out, err, platform }
   try {
     const { database, localDirectory } = parseArguments(args);
     const connection = connectionFromEnvironment(env, platform);
-    const write = prepareLocalDirectory(localDirectory);
+    const write = prepareLocalDirectory(localDirectory, (name) => RESULT_FILES.includes(name));
     adapter = await open(connection, database);
     const { report, localFiles } = await runInventory((text) => adapter.query(text));
     const text = `${JSON.stringify(report, null, 1)}\n`;

@@ -1,3 +1,5 @@
+import { closePrintMenu, printMenu } from './printMenu.mjs';
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
@@ -623,7 +625,7 @@ const salesStateFitCases = [
     'chrome.fits-1366x768.sales-after-save',
     'T17',
     'mutation',
-    'U02. TR_SALE.cs:16263-16264: after the save CLEAR_DATA and BtnPrint_Click (the print window over the form); at 1366x768 the "Saved" note and the saved bill open over the form, the work area does not scroll and the note is whole in the window',
+    'U02. TR_SALE.cs:16263-16264: after the save CLEAR_DATA and BtnPrint_Click (the Print Menu over the form); at 1366x768 the "Saved" note opens over the form, the work area does not scroll and the note is whole in the window',
     async (ctx) => {
       const page = await openSales(ctx);
       const before = await footprint(ctx);
@@ -650,7 +652,7 @@ const salesStateFitCases = [
       const { vchNo } = await response.json();
       const note = page.getByText(`Saved — Voucher #${vchNo}`, { exact: false });
       await note.waitFor();
-      await page.getByTestId('sales-saved-print').waitFor();
+      await closePrintMenu(page);
       await settle(page);
       const facts = await chromeFacts(page);
       const box = await note.boundingBox();
@@ -670,40 +672,36 @@ const salesStateFitCases = [
   ),
 ];
 /**
- * U281 (Win(2) round 5, V12-01): Wh Sales after the save. TR_WH_SALE clears the form (CLEAR_DATA, :13467-13482) and
- * prints the saved voucher (BtnPrint_Click on CurPrnVch, :13427, :13438-13439 of the NextDm build) in a window over the
- * form; the web opens that print in the one panel over the form (components/SavedOverForm.tsx, the Sales #506 way), so the
- * work area keeps its size (it grew 724 -> 1102 px when the print was drawn under the form). Rate Cut and Wh Quotation
- * share the form (components/WholesaleVoucherForm.tsx).
+ * U281, U350: Wh Sales after the save. TR_WH_SALE clears the form (CLEAR_DATA, :13467-13482) and opens the Print Menu for
+ * the saved voucher (BtnPrint_Click, :13438-13439, :13623) over the form, so the work area keeps its size. Rate Cut and
+ * Wh Quotation share the form (components/WholesaleVoucherForm.tsx).
  */
 const wholesaleStateFitCases = [
   C(
     'chrome.fits-1366x768.wholesale-after-save',
     'T17',
     'mutation',
-    'U281. TR_WH_SALE.cs:13427, :13438-13439 (NextDm): after the save the print window opens over the form; at 1366x768 the saved print is one panel over the form, whole in the window, the work area does not scroll, and Close takes it away',
+    'U281. TR_WH_SALE.cs:13427, :13438-13439 (NextDm): after the save the Print Menu opens over the form; at 1366x768 it is whole in the window, the work area does not scroll, and Exit takes it away',
     async (ctx) => {
       const t = await seedWholesaleTag(ctx, { net: 5, touch: 92 });
       const { page } = await openWholesale(ctx);
       await page.setViewportSize({ width: 1366, height: 768 });
       await settle(page);
       const before = await chromeFacts(page);
-      const response = await sellWholesale(page, { tag: t.tag, cash: 1000 });
+      const response = await sellWholesale(page, { tag: t.tag, cash: 1000, keepMenu: true });
       assert.equal(response.status(), 201, await response.text());
       const vchNo = String((await response.json()).vchNo).padStart(5, '0');
-      const panel = page.getByTestId('wholesale-sale-saved');
-      await page.getByTestId('wholesale-sale-saved-print').waitFor({ timeout: 15000 });
+      const panel = printMenu(page);
+      await panel.waitFor();
       await settle(page);
       const facts = await chromeFacts(page);
       const box = await panel.boundingBox();
       const whole = Boolean(box && box.y >= 0 && box.y + box.height <= 768);
       await ctx.shot(page, 'fits-wholesale-after-save');
-      await page.getByTestId('wholesale-sale-saved-close').click();
-      await panel.waitFor({ state: 'detached' });
+      await closePrintMenu(page);
       const scroll = (f) => (f.vScroll <= 2 ? 'none' : f.vScroll + 'px');
-      const observation = `saved 201; scroll before ${scroll(before)}; print whole ${whole}; vertical scroll ${scroll(facts)}; Close closes true`;
-      const expected =
-        'saved 201; scroll before none; print whole true; vertical scroll none; Close closes true';
+      const observation = `saved 201; scroll before ${scroll(before)}; menu whole ${whole}; vertical scroll ${scroll(facts)}`;
+      const expected = 'saved 201; scroll before none; menu whole true; vertical scroll none';
       assert.equal(observation, expected, await blockHeights(page));
       return {
         observation,
@@ -725,19 +723,18 @@ const wholesaleStateFitCases = [
       await settle(page);
       const exact = async () => (await chromeFacts(page)).vScroll;
       const before = await exact();
-      const response = await sellWholesale(page, { tag: t.tag, cash: 1000 });
+      const response = await sellWholesale(page, { tag: t.tag, cash: 1000, keepMenu: true });
       assert.equal(response.status(), 201, await response.text());
       const vchNo = String((await response.json()).vchNo).padStart(5, '0');
       const status = page.getByTestId('wholesale-sale-status');
       await status.filter({ hasText: `Saved voucher ${vchNo}` }).waitFor();
-      await page.getByTestId('wholesale-sale-saved-print').waitFor({ timeout: 15000 });
+      await printMenu(page).waitFor();
       await settle(page);
       const saved = await exact();
       const lineBox = await status.boundingBox();
       const lineWhole = Boolean(lineBox && lineBox.y >= 0 && lineBox.y + lineBox.height <= 768);
       await ctx.shot(page, 'fits-wholesale-status-saved');
-      await page.getByTestId('wholesale-sale-saved-close').click();
-      await page.getByTestId('wholesale-sale-saved').waitFor({ state: 'detached' });
+      await closePrintMenu(page);
       await settle(page);
       const closed = await exact();
       await page.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -1054,7 +1051,7 @@ export const voucherShell = {
           [2, 'CR', 'CASH', '2500'],
         ]) {
           if (!(await page.getByLabel(`Account row ${row}`, { exact: true }).count()))
-            await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+            await newRow(page);
           if (row === 1)
             await page.getByLabel(`Dr/Cr row ${row}`, { exact: true }).selectOption(crdr);
           const picker = page.getByLabel(`Account row ${row}`, { exact: true });

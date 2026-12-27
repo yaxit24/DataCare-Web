@@ -14,6 +14,7 @@ import {
   loadFromList,
 } from './contraEntryShared.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
+import { printFromMenu } from './printMenu.mjs';
 
 export const directionCases = [
   C(
@@ -64,10 +65,14 @@ export const directionCases = [
       const { page } = await ctx.session();
       await page.setViewportSize({ width: 1366, height: 768 });
       const [bank0, cash0] = [await balance(ctx, 'BANK'), await balance(ctx, 'CASH')];
-      const vchNo = await enter(page, [
-        { crdr: 'DR', account: 'BANK', amount: 410.25 },
-        { crdr: 'CR', account: 'CASH', amount: 410.25 },
-      ]);
+      const vchNo = await enter(
+        page,
+        [
+          { crdr: 'DR', account: 'BANK', amount: 410.25 },
+          { crdr: 'CR', account: 'CASH', amount: 410.25 },
+        ],
+        { keepMenu: true },
+      );
       const rows = await contraRows(ctx, vchNo);
       assert.deepEqual(
         rows.map((r) => [r.sr, r.ldr, r.crdr, r.ac, r.ld, r.dr, r.cr]),
@@ -89,6 +94,7 @@ export const directionCases = [
       // The ledger did not move, and the saved voucher is printed and reopened as on any other book.
       assert.equal(await balance(ctx, 'BANK'), bank0);
       assert.equal(await balance(ctx, 'CASH'), cash0);
+      await printFromMenu(page);
       const frame = page.locator('iframe[title="Contra voucher print"]');
       await frame.waitFor();
       assert.ok((await frame.getAttribute('srcdoc')).includes('410.25'));

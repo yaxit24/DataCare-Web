@@ -1,3 +1,5 @@
+import { newRow } from './gridRows.mjs';
+import { hiddenColumnCase } from './hiddenColumns.mjs';
 import assert from 'node:assert/strict';
 import { tagPurchaseLine, withTagProduct } from './purchaseLineTag.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -11,6 +13,7 @@ import { purchaseReturnFormCases } from './purchaseReturnForm.mjs';
 import { purchaseReturnProofCases } from './purchaseReturnProofs.mjs';
 import { purchaseReturnNewYearCases } from './purchaseReturnNewYear.mjs';
 import { fillReturnLine, returnCell, returnGrid } from './returnGrid.mjs';
+import { closePrintMenu } from './printMenu.mjs';
 
 /**
  * Feature: Purchase → Purchase Return (desktop TR_KR_ISU in PURC RETURN mode, MDI_FORM.cs:7893-7917). WP-S5: shared bar, item-grid box and Vch Date cases run in voucher-shell.
@@ -141,7 +144,7 @@ async function pickSupplier(page, code) {
   await input.press('Enter');
 }
 const fillLine = fillReturnLine;
-async function save(page, label = 'Save') {
+async function save(page, label = 'Save', { keepMenu = false } = {}) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -150,32 +153,28 @@ async function save(page, label = 'Save') {
     ),
     page.getByRole('button', { name: label, exact: true }).click(),
   ]);
+  if (response.ok() && !keepMenu) await closePrintMenu(page, response);
   return response;
 }
-async function createReturn(ctx, page, { supplier = PARTIES.local.code, lines = [LINE_W] } = {}) {
+async function createReturn(
+  ctx,
+  page,
+  { supplier = PARTIES.local.code, lines = [LINE_W], keepMenu } = {},
+) {
   await openReturn(page);
   await pickSupplier(page, supplier);
   for (const [i, line] of lines.entries()) {
-    if (i) await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+    if (i) await newRow(page);
     await fillLine(page, i, line);
   }
-  const response = await save(page);
+  const response = await save(page, 'Save', { keepMenu });
   assert.equal(response.status(), 201, await response.text());
   const vchNo = String((await response.json()).vchNo).padStart(5, '0');
   await page.getByText(`Return saved — Voucher #${Number(vchNo)}`, { exact: false }).waitFor();
   return vchNo;
 }
-/**
- * B122: a save prints the return at once; its preview is fetched and drawn above the recent list a moment later and
- * pushes the list down, so a click aimed at the list's Print link before it lands hits the preview (CI: no popup in
- * 30 s, the preview's GET answered after the list's). Wait for the preview first.
- */
-async function savedPrintShown(page) {
-  await page.getByTestId('purchase-return-saved-print').waitFor();
-}
 /** Open the print popup of a saved return from the recent list and return the HSN summary table's HTML. */
 async function printedHsnTable(page, vchNo) {
-  await savedPrintShown(page);
   await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
   // The row whose Vch cell is exactly this number: a text match can resolve to another voucher's row once the
   // list holds a dozen returns (seen after the Purchase Report module: 00013 printed voucher 00001).
@@ -1103,6 +1102,7 @@ export const purchaseReturn = {
         const { response: unchanged, blocked } = await submit(page, `Update #${vchNo}`);
         assert(unchanged, `reopened return not saved: ${blocked}`);
         assert.equal(unchanged.status(), 200, await unchanged.text());
+        await closePrintMenu(page);
         assert.deepEqual(
           (await header(ctx, vchNo))[0],
           before,
@@ -1119,7 +1119,6 @@ export const purchaseReturn = {
         for (let i = 0; i < 50 && (await box.inputValue()) !== nextNo; i++)
           await page.waitForTimeout(100);
         assert.equal(await box.inputValue(), nextNo);
-        await page.getByTestId('purchase-return-saved-print').waitFor();
         await loadReturn(page, vchNo);
         await page.waitForLoadState('networkidle');
         const afterSave = await field(page, 'Orig Purchase Book').inputValue();
@@ -1133,7 +1132,8 @@ export const purchaseReturn = {
         const [after] = await header(ctx, vchNo);
         const [l] = await lines(ctx, vchNo);
         // fine 8 x 1,600 = 12,800, labour 400 -> 13,200; 3% 396 -> 13,596.
-        assert.deepEqual([l.fine, l.amt, l.lbr, after.tot], [8, 12800, 400, 13596]);
+        const edit = [l.fine, l.amt, l.lbr, after.tot];
+        assert.deepEqual(edit, [8, 12800, 400, 13596], JSON.stringify(edit));
         assert.deepEqual(
           [after.VCH_NO, after.HD_VCH_NO, after.mu],
           [before.VCH_NO, before.HD_VCH_NO, before.mu],
@@ -1199,7 +1199,6 @@ export const purchaseReturn = {
       async (ctx) => {
         const { page } = await ctx.session();
         const vchNo = await createReturn(ctx, page);
-        await savedPrintShown(page);
         await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
         const row = page
           .locator('table.grid tr')
@@ -1795,7 +1794,6 @@ export const purchaseReturn = {
           assert.deepEqual([h, tax[0].n], [{ tax: 0, tot: EXPECT_W.net }, 0]);
           // The save prints the return at once (B122); let that preview land before the cleanup removes the
           // temporary book, or the print GET races the delete and the browser logs its failure.
-          await savedPrintShown(page);
           return {
             observation: `book ${NT}: proposed tax ${proposed}, voucher ${vchNo} total ${h.tot}, TAX_DATA rows ${tax[0].n}`,
             expected: { proposedTax: '0', tax: 0, total: EXPECT_W.net, taxRows: 0 },
@@ -1887,7 +1885,6 @@ export const purchaseReturn = {
           );
           assert.equal(legs.filter((l) => l.k === '14').length, 0, 'no tax leg');
           assert.equal(taxRows.n, 0, 'no GST-register row');
-          await savedPrintShown(page);
           return {
             observation: `provisioned PRT ${provisioned.t}: proposed tax ${proposed}; voucher ${vchNo} NET ${h.net} TAX ${h.tax} TOT ${h.tot}; legs ${legs.map((l) => l.k).join(',')}; TAX_DATA ${taxRows.n}`,
             expected: {
@@ -2013,6 +2010,17 @@ export const purchaseReturn = {
     ),
     ...purchaseReturnFormCases(C, () => purchaseReturnSetup),
     ...purchaseReturnProofCases(C, () => purchaseReturnSetup),
+    hiddenColumnCase(C, {
+      ...{ grid: 'PURC RETURN', table: 'PR_DETL', book: BOOK, source: 'TR_KR_ISU.cs:3154-3181' },
+      enter: async (page) => {
+        await openReturn(page);
+        await pickSupplier(page, PARTIES.local.code);
+        await fillLine(page, 0, LINE_W);
+      },
+      open: loadReturn,
+      save,
+      again: (vchNo) => `Update #${vchNo}`,
+    }),
     ...purchaseReturnNewYearCases(C, { openReturn, pickSupplier, fillLine, save }),
   ],
 };

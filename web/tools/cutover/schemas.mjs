@@ -57,6 +57,8 @@ export function parsePrismaSchema(text) {
       fieldToColumn[name] = column;
       columns[column] = {
         type,
+        // Date, Timestamp or Timestamptz; Prisma's undecorated DateTime is a timestamp without a zone.
+        native: attributes.match(/@db\.(\w+)/)?.[1] ?? null,
         width: width ? Number(width[1]) : null,
         // Prisma's undecorated Decimal is numeric(65,30); a Float is a double and rounds nothing.
         scale: decimal ? Number(decimal[2]) : null,

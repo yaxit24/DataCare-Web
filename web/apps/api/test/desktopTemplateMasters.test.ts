@@ -61,7 +61,8 @@ describe('installer provisioning data against desktop new-company SQL', () => {
     expect(Object.keys(inserted).sort()).toEqual([...Object.keys(authority), 'COL_MAST'].sort());
     expect(inserted.COL_MAST).toHaveLength(1);
     expect(inserted.COL_MAST![0]!.CO_CODE).toBe('73');
-    expect(inserted.COL_MAST![0]!.BOOK_NAME).toHaveLength(371);
+    // The installer's 371 rows and the update's PURC_AC BagTot row (MS_UPDATE.cs:6353).
+    expect(inserted.COL_MAST![0]!.BOOK_NAME).toHaveLength(372);
     for (const [table, line] of Object.entries(authority)) {
       const source = desktop[line - 1]!;
       const columns = /INSERT INTO \w+ \(([^)]*)\)/

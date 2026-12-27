@@ -292,48 +292,22 @@ databaseDescribe('atomic login context on real PostgreSQL', () => {
     });
   });
 
-  it('upgrades the exact legacy credential inside the committed context and reports forced reset', async () => {
-    await owner.$executeRawUnsafe(
-      `UPDATE "LOGIN_MAST" SET "LOGIN_PWD"=$2,"PASSWORD_CHANGED_AT"=NULL WHERE "tenant_id"=$1`,
-      tenant,
-      password,
-    );
-    const result = await loginSessionContext(runtime, input, dependencies());
-    const rows = await loginRows();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.password).toMatch(/^\$argon2/);
-    expect(await verifyPassword(rows[0]!.password, password)).toBe(true);
-    expect(rows[0]?.reset).toBe('Y');
-    expect(rows[0]?.changed).not.toBeNull();
-    expect(result.principal.passwordResetRequired).toBe(true);
-    expect(await sessionRow()).toBeDefined();
+  it('local signer failure restores complete credential/session snapshots', async () => {
+    const before = await snapshot();
+    const failure = new Error('login-local-sign-failure');
+    await expect(
+      loginSessionContext(
+        runtime,
+        input,
+        dependencies({
+          issueTokens: async () => {
+            throw failure;
+          },
+        }),
+      ),
+    ).rejects.toBe(failure);
+    expect(await snapshot()).toEqual(before);
   });
-
-  it.each(['modern', 'legacy'] as const)(
-    'local signer failure restores complete %s credential/session snapshots',
-    async (kind) => {
-      if (kind === 'legacy')
-        await owner.$executeRawUnsafe(
-          `UPDATE "LOGIN_MAST" SET "LOGIN_PWD"=$2,"PASSWORD_CHANGED_AT"=NULL WHERE "tenant_id"=$1`,
-          tenant,
-          password,
-        );
-      const before = await snapshot();
-      const failure = new Error('login-local-sign-failure');
-      await expect(
-        loginSessionContext(
-          runtime,
-          input,
-          dependencies({
-            issueTokens: async () => {
-              throw failure;
-            },
-          }),
-        ),
-      ).rejects.toBe(failure);
-      expect(await snapshot()).toEqual(before);
-    },
-  );
 
   it.each(['wrong-password', 'missing-credential', 'duplicate-credential'] as const)(
     'refuses %s before signing/session insertion; only the D34 failure counter is written',
@@ -387,12 +361,7 @@ databaseDescribe('atomic login context on real PostgreSQL', () => {
     },
   );
 
-  it('rolls legacy upgrade back if the explicitly requested configured year is missing', async () => {
-    await owner.$executeRawUnsafe(
-      `UPDATE "LOGIN_MAST" SET "LOGIN_PWD"=$2,"PASSWORD_CHANGED_AT"=NULL WHERE "tenant_id"=$1`,
-      tenant,
-      password,
-    );
+  it('writes nothing if the explicitly requested configured year is missing', async () => {
     const before = await snapshot();
     await expect(
       loginSessionContext(runtime, { ...input, coYear: '2099-2100' }, dependencies()),

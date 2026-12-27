@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { PARTIES } from '../fixtures/catalogue.mjs';
 import { C, enter, openForm } from './cashBankSupport.mjs';
@@ -96,8 +97,7 @@ export const finalQa2Cases = [
         const tone = await balanceLabel(page).getAttribute('data-tone');
         assert.equal(tone, local > 0 ? 'cr' : 'dr');
         // Row 2: the next pick replaces the label with its party's balance.
-        if (!(await page.getByLabel('Line 2 party', { exact: true }).count()))
-          await page.getByRole('button', { name: '+ Add line', exact: true }).click();
+        if (!(await page.getByLabel('Line 2 party', { exact: true }).count())) await newRow(page);
         const otherCut = await pickLine(page, 2, PARTIES.interState.code);
         const other = await balanceOf(ctx, PARTIES.interState.code, otherCut);
         await labelIs(page, labelOf(other));

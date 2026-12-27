@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { COMMON_PASSWORDS } from './commonPasswords.js';
 
@@ -7,7 +6,15 @@ export async function hashPassword(plain: string): Promise<string> {
   return hash(plain);
 }
 
+/**
+ * The desktop keeps LOGIN_MAST.LOGIN_PWD as plain text; the web holds and accepts an Argon2 hash only. Anything else in the
+ * column matches no password: a moved-over login gets its password from `cutover open` or an administrator's reset.
+ */
 export async function verifyPassword(stored: string, candidate: string): Promise<boolean> {
+  if (!isHashed(stored)) {
+    await spendPasswordCheck(candidate);
+    return false;
+  }
   try {
     return await verify(stored, candidate);
   } catch {
@@ -22,28 +29,8 @@ export async function spendPasswordCheck(candidate: string): Promise<void> {
   await verifyPassword(await noOnesHash, candidate);
 }
 
-const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
-
 export function isHashed(stored: string): boolean {
   return typeof stored === 'string' && stored.startsWith('$argon2');
-}
-
-/**
- * Desktop `LOGIN_MAST.LOGIN_PWD` is stored as PLAINTEXT. On login:
- *  - if already hashed → verify with Argon2.
- *  - if plaintext and it matches → authenticate but flag `forcedReset` so the app rehashes
- *    and forces a password change (ADR-0001 security upgrade).
- */
-export async function verifyWithMigration(
-  stored: string,
-  candidate: string,
-): Promise<{ ok: boolean; forcedReset: boolean }> {
-  if (isHashed(stored)) {
-    return { ok: await verifyPassword(stored, candidate), forcedReset: false };
-  }
-  const ok = timingSafeEqual(digest(stored), digest(candidate));
-  if (!ok) await spendPasswordCheck(candidate);
-  return { ok, forcedReset: ok };
 }
 
 export class PasswordPolicyError extends Error {

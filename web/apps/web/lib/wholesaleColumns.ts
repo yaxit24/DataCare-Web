@@ -280,6 +280,57 @@ export function columnSet(side: Side, whForm: boolean, lotStock: boolean): [Colu
   if (side === 'issue') return whForm ? issueColumnSet(lotStock) : [ISSUE_BASE, ISSUE_EXTENDED];
   return whForm ? asOnTheForm(RECEIVE_BASE, RECEIVE_EXTENDED) : [RECEIVE_BASE, RECEIVE_EXTENDED];
 }
+/** The columns with a width on TR_WH_SALE, in its order: the issue grid (:7987-8182) and the receive grid (:6138-6253). */
+const WH_SALE_ORDER: Record<Side, readonly string[]> = {
+  issue: [
+    ...['Sr', 'TagNo', 'ItmLot', 'ItCode', 'ItName', 'Counter', 'Design', 'Color', 'Size', 'HuId'],
+    ...['BagWt', 'Pcs', 'BagTot', 'PsWt', 'GrWt', 'OthWt', 'NetWt', 'Ght%', 'GhtWt', 'Touch'],
+    ...['West%', 'FixWst%', 'LTouch', 'LessWt', 'HmFine', 'Fine', 'SlvrFine', 'ConRate', 'Con%'],
+    ...['ItRate', 'ItAmt', 'Lbr%', 'LType', 'LbrRate', 'LbrAmt', 'OthAmt', 'ORate', 'OFine', 'Mrp'],
+    ...['NetAmt', 'Detail'],
+  ],
+  receive: [
+    ...['Sr', 'ItCode', 'ItName', 'Counter', 'Design', 'BagWt', 'Pcs', 'PsWt', 'GrWt', 'OthWt'],
+    ...['NetWt', 'GhtWt', 'Touch', 'West%', 'LTouch', 'Fine', 'SlvFine', 'ConRate', 'Con%', 'Rate'],
+    ...['ItAmt', 'Lbr%', 'Ltype', 'LRate', 'LAmt', 'OthAmt', 'ORate', 'OFine', 'Mrp', 'NetAmt'],
+  ],
+};
+/**
+ * The columns of Wh Sales as the company's setup shows them; there is no other way to the rest, which keep their values
+ * (C10). ItmLot has a width only with ITM_WITH_LOT_STK = Y (:7988-7998; WHS-074).
+ */
+export function whSaleColumns(
+  side: Side,
+  lotStock: boolean,
+  setup: readonly GridSetupRow[],
+): Column[] {
+  const known =
+    side === 'issue' ? [...ISSUE_BASE, ...ISSUE_EXTENDED] : [...RECEIVE_BASE, ...RECEIVE_EXTENDED];
+  const ordered = WH_SALE_ORDER[side]
+    .filter((name) => name !== 'ItmLot' || lotStock)
+    .map((name) => known.find((column) => columnName(column) === name)!);
+  return shownColumns(ordered, setup);
+}
+/** The columns the installer hides (COL_MAST YES_NO 'N'), until the company's own setup is read. */
+const LITE_HIDDEN: Record<Side, readonly string[]> = {
+  issue: [
+    ...['BagTot', 'BagWt', 'Color', 'Con%', 'ConRate', 'Counter', 'Design', 'Ght%', 'GhtWt'],
+    ...['HmFine', 'Lbr%', 'LbrAmt', 'LbrRate', 'LessWt', 'LTouch', 'LType', 'Mrp', 'OFine'],
+    ...['ORate', 'Size', 'SlvrFine'],
+  ],
+  receive: [
+    ...['BagWt', 'Con%', 'ConRate', 'Counter', 'Design', 'GhtWt', 'LAmt', 'Lbr%', 'LRate'],
+    ...['LTouch', 'Ltype', 'Mrp', 'OFine', 'ORate', 'PsWt', 'SlvFine'],
+  ],
+};
+export const liteSetup = (side: Side): GridSetupRow[] =>
+  LITE_HIDDEN[side].map((name) => ({
+    name: name.toUpperCase(),
+    caption: name,
+    hidden: true,
+    repeat: false,
+  }));
+
 /** Tour Sales is its own form without these two (TR_TOUR_SALE). */
 export const WH_SALE_ONLY = new Set([
   'PsWt',

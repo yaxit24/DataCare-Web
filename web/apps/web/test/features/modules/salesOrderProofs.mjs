@@ -1,3 +1,4 @@
+import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
@@ -210,7 +211,7 @@ export function salesOrderProofCases(h) {
           assert.equal(Number(await value(page, 'Labour rate item 1')), 80, '400 / 5 g');
           await row.scrollIntoViewIfNeeded();
           await ctx.shot(page, 'sales-order-labour');
-          await button(page, '+ Add line').click();
+          await newRow(page);
           await h.fillLine(page, 2, { ...LINE_W, pcs: '2', gross: '6', net: '6' });
           await type(page, 'Less weight item 2', '1');
           await type(page, 'Other amount item 2', '25');
@@ -294,7 +295,6 @@ export function salesOrderProofCases(h) {
         assert.deepEqual(said.splice(0), [REMOVE, 'Record is Deleted....']);
         await becomes(page, () => stone('ItCode', 1).inputValue(), '', 'the stone is gone');
         await ctx.shot(page, 'sales-order-stone-row');
-        await button(page, '+ Add old metal row').isVisible();
         await box(page, 'Old Gold Amt').focus();
         await page.keyboard.type('1');
         await page.keyboard.press('Enter');

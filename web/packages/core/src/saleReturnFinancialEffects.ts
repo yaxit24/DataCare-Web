@@ -39,7 +39,7 @@ export type SaleReturnFinancialStorage =
       readonly values: Readonly<
         Record<
           | 'acEntryTime'
-          | 'stockEntryDate'
+          | 'stockEntryTime'
           | 'stockDateText'
           | 'customerLedgerKey'
           | 'saleLedgerKey'
@@ -368,7 +368,7 @@ const MASTER = {
 } as const;
 const STORAGE = [
   'acEntryTime',
-  'stockEntryDate',
+  'stockEntryTime',
   'stockDateText',
   'customerLedgerKey',
   'saleLedgerKey',
@@ -427,7 +427,7 @@ function context(v: unknown): SaleReturnFinancialContext {
       !hash(z.observationIdentity) ||
       Object.values(x).some((v) => typeof v !== 'string' || v.length > 128) ||
       !clock(x.acEntryTime) ||
-      !day(x.stockEntryDate) ||
+      !clock(x.stockEntryTime) ||
       !day(x.stockDateText) ||
       x.stockDiscountText !== '0' ||
       x.taxZeroRatedText !== '0'
@@ -507,7 +507,7 @@ function validateContext(
     !vchClock ||
     vchClock !== headerClock ||
     vchClock !== s.acEntryTime ||
-    s.stockEntryDate !== vchClock.slice(0, 10) ||
+    s.stockEntryTime !== vchClock ||
     s.stockDateText !== a.VCH_DATE
   )
     fail('unsupported-context', 'Supplied storage witnesses differ from source raw values.');
@@ -710,7 +710,7 @@ function project(
     KR_OTH_AMT: '0',
     KR_COST: a.TAG_COST!,
     EMP_CODE: a.EMP_CODE!,
-    ENTRY_TIME: s.stockEntryDate,
+    ENTRY_TIME: s.stockEntryTime,
     MAIN_USER: a.MAIN_USER!,
     DATA_TYPE: a.DATA_TYPE!,
     DESIGN_NO: a.DESIGN_NO!,
@@ -915,8 +915,11 @@ export function planSaleReturnFinancialEffects(input: unknown): SaleReturnFinanc
         );
       physical.add(pid);
       const patch: Record<string, string> = {};
+      // MAIN_STOCK.ENTRY_TIME was a date until migration 20261227120000: a row saved before it holds midnight of the
+      // voucher's day. An edit leaves that cell as it is.
+      const dayOnly = table === 'MAIN_STOCK' ? `${before.ENTRY_TIME?.slice(0, 10)}T00:00:00` : null;
       for (const [k, v] of Object.entries(before)) {
-        if (!equals(table, k, o.raw[k]!, v))
+        if (!equals(table, k, o.raw[k]!, v) && !(k === 'ENTRY_TIME' && o.raw[k] === dayOnly))
           fail(
             'observation-value-mismatch',
             'Existing source-owned field differs from the complete old projection.',
@@ -1421,7 +1424,7 @@ const TARGET: Readonly<Record<string, Readonly<Record<string, Target>>>> = {
     KR_OTH_AMT: { type: 'Float', nullable: true },
     KR_COST: { type: 'Float', nullable: true },
     EMP_CODE: { type: 'String', nullable: true, maxLength: 3 },
-    ENTRY_TIME: { type: 'DateTime', nullable: true, storage: 'date' },
+    ENTRY_TIME: { type: 'DateTime', nullable: true, storage: 'timestamp6' },
     MAIN_USER: { type: 'String', nullable: true, maxLength: 15 },
     DATA_TYPE: { type: 'String', nullable: true, maxLength: 1 },
     DESIGN_NO: { type: 'String', nullable: true },

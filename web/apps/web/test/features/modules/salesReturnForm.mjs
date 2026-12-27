@@ -183,8 +183,8 @@ export function salesReturnFormCases(C, s) {
             LRate: '150.00',
           };
           assert.deepEqual(got, expected);
-          // The × asks the question of Ctrl+D (:3835-3837); No keeps the row.
-          await box(page, 'Remove received row 1').click();
+          // Ctrl+D asks (:3835-3837); No keeps the row.
+          await box(page, 'Design row 1').press('Control+d');
           assert.deepEqual(said, [question, 'This Row Record will Removed permantley ?']);
           assert.equal(await box(page, 'Design row 1').inputValue(), 'C7D1');
 

@@ -32,7 +32,7 @@ export interface SaleReturnEffectContextInput {
 }
 export interface SaleReturnEffectStorageValues {
   readonly acEntryTime: string;
-  readonly stockEntryDate: string;
+  readonly stockEntryTime: string;
   readonly stockDateText: string;
   readonly customerLedgerKey: string;
   readonly saleLedgerKey: string;
@@ -329,7 +329,7 @@ export function projectSavedSaleReturnEffectContext(value: unknown): SaleReturnE
       observationIdentity: observation.provenance.observationIdentity,
       values: {
         acEntryTime: header.VCH_TIME.slice(0, 19),
-        stockEntryDate: line.VCH_DATE,
+        stockEntryTime: line.VCH_TIME.slice(0, 19),
         stockDateText: text.stockDateText,
         customerLedgerKey,
         saleLedgerKey,
