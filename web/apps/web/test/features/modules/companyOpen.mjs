@@ -1,6 +1,7 @@
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { withWriteFault } from '../faults.mjs';
+import { switchCompany } from '../harness.mjs';
 import { addDays, businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 

@@ -133,7 +133,19 @@ export const balanceTransfer = {
         const { page } = await ctx.session();
         await openScreen(page);
         await page.getByLabel('Transfer Year', { exact: true }).waitFor();
-        return { observation: 'heading Balance TrFr, label Transfer Year', expected: 'same' };
+        const captions = {
+          heading: await page.locator('main h1').first().innerText(),
+          labels: await page.locator('main label').allInnerTexts(),
+        };
+        assert.equal(captions.heading.trim(), 'Balance TrFr');
+        assert.ok(
+          captions.labels.some((l) => l.trim() === 'Transfer Year'),
+          captions.labels.join('|'),
+        );
+        return {
+          observation: `heading ${captions.heading}; labels ${captions.labels.join(', ')}`,
+          expected: 'heading Balance TrFr, label Transfer Year',
+        };
       },
     ),
     C(
@@ -161,7 +173,9 @@ export const balanceTransfer = {
         return withNextYears(ctx, page, 1, async () => {
           await openScreen(page);
           await page.waitForFunction(() => document.activeElement?.textContent === 'Ac Balence');
-          return { observation: 'focus on Ac Balence', expected: 'Ac Balence' };
+          const focus = await page.evaluate(() => document.activeElement?.textContent);
+          assert.equal(focus, 'Ac Balence');
+          return { observation: `focus on ${focus}`, expected: 'focus on Ac Balence' };
         });
       },
     ),

@@ -200,6 +200,8 @@ const DATE_OUTSIDE_YEAR =
   'You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...';
 /** Every MDI accelerator the desktop binds: VK 113-120, 122-123 and the eight Ctrl chords (MDI_FORM.cs:12458-12530). */
 const DESKTOP_ACCELERATORS = 18;
+/** Lite has the thirteen whose screens it has (U424, strip.lite-shortcuts). */
+const STRIP_KEYS = process.env.FEATURE_E2E_EDITION === 'L' ? 13 : DESKTOP_ACCELERATORS;
 
 // --- page helpers -----------------------------------------------------------------------------------------------
 const settle = async (page) => {
@@ -453,9 +455,9 @@ async function stripFacts(page) {
   });
   // Close the list with its own button: Esc is also a screen key (Tag Opening leaves the screen on Esc).
   if ((await more.count()) > 0 && (await more.isVisible())) await more.click();
-  return `one row ${facts.oneRow}, clipped ${facts.clipped}, accelerators ${facts.keys}/${DESKTOP_ACCELERATORS}`;
+  return `one row ${facts.oneRow}, clipped ${facts.clipped}, accelerators ${facts.keys}/${STRIP_KEYS}`;
 }
-const STRIP_OK = `one row true, clipped 0, accelerators ${DESKTOP_ACCELERATORS}/${DESKTOP_ACCELERATORS}`;
+const STRIP_OK = `one row true, clipped 0, accelerators ${STRIP_KEYS}/${STRIP_KEYS}`;
 
 // --- WP-S4A: U02 fit, U04/U102 one action bar, U08 typed dates, U104 first focus, at 1366x768 --------------------
 /**
@@ -1328,7 +1330,7 @@ export const voucherShell = {
       'strip.more-runs-shortcut',
       'T17',
       'read-only',
-      'U101. A shortcut under More still runs: Ctrl+F5 Bill Wise Rec opens TR_BILL_TO (MDI_FORM.cs ShoCtrlF5BillRec, "F5 + Ctrl Bill Wise Rec")',
+      'U101. A shortcut under More still runs: Ctrl+F8 opens the bank receipt (MDI_FORM.cs:12458-12530)',
       async (ctx) => {
         const page = await openSales(ctx);
         const strip = page.locator('nav.form-key-hints');
@@ -1336,11 +1338,13 @@ export const voucherShell = {
           document.querySelector('nav.form-key-hints')?.hasAttribute('data-fitted'),
         );
         await strip.getByRole('button', { name: 'More shortcuts', exact: true }).click();
-        await page.getByRole('button', { name: 'Ctrl+F5: Bill-wise receipt', exact: true }).click();
-        await page.waitForURL('**/txn/bill-to-bill', { timeout: 5000 });
+        await page.getByRole('button', { name: 'Ctrl+F8: Bank receipt', exact: true }).click();
+        await page.waitForURL('**/txn/receipt?mode=BANK', { timeout: 5000 });
+        await page.getByRole('heading', { name: /Bank/ }).first().waitFor();
+        assert.equal(new URL(page.url()).search, '?mode=BANK');
         return {
-          observation: 'More → Ctrl+F5 opened /txn/bill-to-bill',
-          expected: 'More → Ctrl+F5 opened /txn/bill-to-bill',
+          observation: 'More → Ctrl+F8 opened the bank receipt',
+          expected: 'More → Ctrl+F8 opened the bank receipt',
         };
       },
     ),

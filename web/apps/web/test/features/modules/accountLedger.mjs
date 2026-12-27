@@ -199,7 +199,16 @@ export const accountLedger = {
           await lookup.fill('ZZ');
           // the dropdown lists the matching account
           await page.getByText('ZZ ALPHA', { exact: false }).first().waitFor();
-          return { observation: 'account lookup lists ZZ ALPHA', expected: { typed: 'ZZ' } };
+          const listed = await page.getByRole('option').allInnerTexts();
+          assert.ok(
+            listed.some((t) => t.includes('ZZ ALPHA')),
+            listed.join('|'),
+          );
+          assert.ok(!listed.some((t) => t.includes('CASH ON HAND')), 'only what matches is listed');
+          return {
+            observation: `typing ZZ lists ${listed.length} account(s), ZZ ALPHA among them`,
+            expected: { typed: 'ZZ' },
+          };
         }),
     ),
     C(
@@ -375,6 +384,11 @@ export const accountLedger = {
           await row.dblclick();
           await page.waitForFunction(() => document.querySelector('#al-view')?.value === 'detail');
           await page.locator('table.grid tbody tr').first().waitFor();
+          assert.match(
+            await page.getByLabel('Account', { exact: true }).inputValue(),
+            /ALPHA|ZZ/i,
+            'the detail is of the account that was opened',
+          );
           return {
             observation: 'double-click on a summary row drills into its detail',
             expected: { view: 'detail' },

@@ -1209,6 +1209,7 @@ export const books = {
           await label(page, 'Book Short').focus();
           await label(page, 'Book Short').press('Enter');
           await waitFocus(page, 'book-name');
+          assert.deepEqual(await headerRows(ctx, 'Z08'), [], 'nothing is saved');
           return {
             observation: 'Enter on a blank name refused from Name and Short',
             expected: NAME_FIRST,
@@ -2431,6 +2432,11 @@ export const books = {
           await waitFocus(page, 'AcName row 6');
           await page.keyboard.press('Enter');
           await waitFocus(page, 'Save');
+          assert.deepEqual(
+            await headerRows(ctx, 'Z32'),
+            [],
+            'Enter stops on Save and saves nothing',
+          );
           return {
             observation: 'edges hold; Enter on AcName walks to the next AcCode and to Save',
             expected: 'MSG_KeyDown',

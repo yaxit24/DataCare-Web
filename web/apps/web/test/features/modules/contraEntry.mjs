@@ -1266,6 +1266,11 @@ export const contraEntry = {
         await page.waitForFunction(
           () => document.activeElement?.getAttribute('aria-label') === 'Employee',
         );
+        assert.equal(
+          new URL(page.url()).pathname,
+          '/txn/contra',
+          'the typed grid keeps the screen',
+        );
         const second = await ctx.session(as(USERS.admin.user, 'operator-esc'));
         await openContra(second.page);
         await second.page.getByLabel('Amount row 1', { exact: true }).press('Escape');

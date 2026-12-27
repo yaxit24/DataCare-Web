@@ -1916,7 +1916,7 @@ export const salesOrder = {
     C(
       'wp-t3.number-box-focus-and-keys',
       'T17',
-      'mutation',
+      'read-only',
       'U104 / B38 / U14: the form opens with the cursor in the number box holding the next number (TR_SALE_ORD.cs:8361, :8496-8521); Down / Up / F1 there step and list the book (:10295-10310)',
       async (ctx) => {
         const { page } = await ctx.session();
