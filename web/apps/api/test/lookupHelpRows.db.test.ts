@@ -416,7 +416,7 @@ const YEAR = `${startYear}-${startYear + 1}`;
         ],
         [
           '/masters/tax-master/accounts?kind=header&q=&help=Y',
-          `SELECT count(*)::int n FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND ("AC_GR"='12' OR "AC_CODE"='00013')`,
+          `SELECT count(*)::int n FROM "AC_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND ("AC_GR"='12' OR "AC_CODE" IN ('00013','TDS'))`,
         ],
         [
           '/masters/group-master/accounts?kind=sale&q=&help=Y',
