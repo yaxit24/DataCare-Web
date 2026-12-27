@@ -78,7 +78,13 @@ import { runSurface } from './surface/runner.mjs';
  * Env:
  *   FEATURE_E2E_MODULES   comma list of module ids (default: all)
  *   FEATURE_E2E_CASES     comma list of case ids to run (others are recorded "untested")
+ *   FEATURE_E2E_EDITION   the edition the shop runs: L (default), a higher one, or ALL for no edition gate
+ *   FEATURE_E2E_SHARD     one group of shards.json, or beyond-lite
  *   PARITY_API_PORT / PARITY_WEB_PORT / PARITY_TEST_PORT as for the other real-stack suites
+ *
+ * A shop runs Lite, so the suites do too. beyond-lite.json names the modules and cases about a screen Lite does not
+ * have, and which screen; as Lite they are left out, and the group beyond-lite runs exactly those, without an edition
+ * gate. Every case therefore runs in one of the two.
  *
  * Gate: every applicable case must pass, except cases listed in baseline.json (known defects, each with a gap
  * id). A new failure fails the run; a baseline case that now passes also fails the run until it is removed.
@@ -147,6 +153,7 @@ const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
  * starts, every module must belong to exactly one shard, so a module added to MODULES but not to a shard fails every
  * shard job instead of silently never running.
  */
+const BEYOND_LITE = 'beyond-lite';
 function shardModules(name) {
   const { shards } = JSON.parse(
     readFileSync(resolve(webRoot, 'apps/web/test/features/shards.json'), 'utf8'),
@@ -160,6 +167,7 @@ function shardModules(name) {
     !missing.length && !unknown.length && !twice.length,
     `shards.json must list every feature module exactly once: missing [${missing}], unknown [${unknown}], twice [${twice}]`,
   );
+  if (name === BEYOND_LITE) return all;
   assert(shards[name], `unknown FEATURE_E2E_SHARD ${name}; shards: ${Object.keys(shards)}`);
   return shards[name];
 }
@@ -174,7 +182,29 @@ const selected = new Set(
 const onlyCases = process.env.FEATURE_E2E_CASES
   ? new Set(process.env.FEATURE_E2E_CASES.split(',').map((s) => s.trim()))
   : undefined;
-const modules = MODULES.filter((m) => selected.size === 0 || selected.has(m.feature));
+const beyondLite = process.env.FEATURE_E2E_SHARD === BEYOND_LITE;
+const edition = beyondLite ? 'ALL' : process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() || 'L';
+// The harness and a few cases read the edition; empty means no edition gate.
+process.env.FEATURE_E2E_EDITION = edition === 'ALL' ? '' : edition;
+const beyond = JSON.parse(
+  readFileSync(resolve(webRoot, 'apps/web/test/features/beyond-lite.json'), 'utf8'),
+);
+const isBeyond = (module, testCase) =>
+  module.feature in beyond.modules || testCase.id in beyond.cases;
+const caseIds = new Set(MODULES.flatMap((m) => m.cases.map((c) => c.id)));
+const unknownBeyond = [
+  ...Object.keys(beyond.modules).filter((f) => !MODULES.some((m) => m.feature === f)),
+  ...Object.keys(beyond.cases).filter((id) => !caseIds.has(id)),
+];
+assert.deepEqual(unknownBeyond, [], 'beyond-lite.json names modules or cases that do not exist');
+const modules = MODULES.filter((m) => selected.size === 0 || selected.has(m.feature))
+  .map((m) => ({
+    ...m,
+    cases: m.cases.filter((c) =>
+      beyondLite ? isBeyond(m, c) : edition !== 'L' || !isBeyond(m, c),
+    ),
+  }))
+  .filter((m) => m.cases.length);
 assert(modules.length, 'no feature module selected');
 
 const password = `E2e-${randomBytes(12).toString('hex')}!`;
@@ -201,7 +231,7 @@ try {
     console.log(`\n=== ${module.feature}: ${module.title} (${module.cases.length} cases) ===`);
     const { run, moduleDir, weak } = await runModule(stack, module, { onlyCases });
     const { summary } = validateBundle(moduleDir);
-    const gate = compareBaseline(module.feature, run, baseline);
+    const gate = compareBaseline(module.feature, run, beyondLite ? {} : baseline);
     report.modules.push({ feature: module.feature, summary, gate });
     console.log(
       `  -> applicable ${summary.applicableCases}, passed ${summary.counts?.passed}, failed ${summary.counts?.failed}, blocked ${summary.counts?.blocked}, untested ${summary.counts?.untested}; browser pass ${summary.browserBusinessPassPct}%`,
