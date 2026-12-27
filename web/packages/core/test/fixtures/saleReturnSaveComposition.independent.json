@@ -4,7 +4,7 @@
   "inputs": [
     {
       "path": "/tmp/datacare-round15-financial-effects/web/packages/core/test/fixtures/saleReturnFinancialEffects.joint.independent.json",
-      "sha256": "d1d96417de35b406d8b50d47b8547dc0e788f323f953e3d26d71a9b77323390f"
+      "sha256": "24ea86def9381cc165d279a3760c40059560ae6ad12f8446468700c95c656217"
     },
     {
       "path": "/Users/yakshitsavaliya/Desktop/imodule-extracted/web/packages/core/test/fixtures/saleReturnNBarCompanions.independent.json",
@@ -20,7 +20,7 @@
     },
     {
       "path": "/tmp/datacare-round15-financial-effects/web/packages/core/test/fixtures/saleReturnFinancialEffects.independent.json",
-      "sha256": "635e1e251837c0c5acc6acd39f2b7e2932ad19850b976d3a1f2d59cf5229a09b"
+      "sha256": "d98419303c50f4a61ae97bd33604777380a35991798c85fca0a12d20e82c0162"
     }
   ],
   "replayInput": {
@@ -320,7 +320,7 @@
         "observationIdentity": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
         "values": {
           "acEntryTime": "2024-07-10T12:34:56",
-          "stockEntryDate": "2024-07-10",
+          "stockEntryTime": "2024-07-10T12:34:56",
           "stockDateText": "2024-07-10",
           "customerLedgerKey": "01012024-2025R110001701         1",
           "saleLedgerKey": "01012024-2025R110001702         1",
@@ -913,7 +913,7 @@
             "KR_OTH_AMT": "0",
             "KR_COST": "0",
             "EMP_CODE": "001",
-            "ENTRY_TIME": "2024-07-10",
+            "ENTRY_TIME": "2024-07-10T12:34:56",
             "MAIN_USER": "fixture",
             "DATA_TYPE": "A",
             "DESIGN_NO": " D-raw ",
@@ -1180,7 +1180,7 @@
         "KR_OTH_AMT": "0",
         "KR_COST": "0",
         "EMP_CODE": "001",
-        "ENTRY_TIME": "2024-07-10",
+        "ENTRY_TIME": "2024-07-10T12:34:56",
         "MAIN_USER": "fixture",
         "DATA_TYPE": "A",
         "DESIGN_NO": " D-raw ",
@@ -1417,7 +1417,7 @@
         "KR_OTH_AMT": "0",
         "KR_COST": "0",
         "EMP_CODE": "001",
-        "ENTRY_TIME": "2024-07-10",
+        "ENTRY_TIME": "2024-07-10T12:34:56",
         "MAIN_USER": "fixture",
         "DATA_TYPE": "A",
         "DESIGN_NO": " D-raw ",
@@ -1537,7 +1537,7 @@
     "observationIdentity": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
     "values": {
       "acEntryTime": "2024-07-10T12:34:56",
-      "stockEntryDate": "2024-07-10",
+      "stockEntryTime": "2024-07-10T12:34:56",
       "stockDateText": "2024-07-10",
       "customerLedgerKey": "01012024-2025R110001701         1",
       "saleLedgerKey": "01012024-2025R110001702         1",
@@ -2159,7 +2159,7 @@
         "KR_OTH_AMT": "0",
         "KR_COST": "0",
         "EMP_CODE": "001",
-        "ENTRY_TIME": "2024-07-10",
+        "ENTRY_TIME": "2024-07-10T12:34:56",
         "MAIN_USER": "fixture",
         "DATA_TYPE": "A",
         "DESIGN_NO": " D-raw ",
@@ -2396,7 +2396,7 @@
         "KR_OTH_AMT": "0",
         "KR_COST": "0",
         "EMP_CODE": "001",
-        "ENTRY_TIME": "2024-07-10",
+        "ENTRY_TIME": "2024-07-10T12:34:56",
         "MAIN_USER": "fixture",
         "DATA_TYPE": "A",
         "DESIGN_NO": " D-raw ",
