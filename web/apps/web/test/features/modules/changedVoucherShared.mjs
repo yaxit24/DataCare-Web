@@ -11,7 +11,7 @@ import { closePrintMenu } from './printMenu.mjs';
  * equal fresh entries (clock, serial, version) are found by typing A twice; they are not a list somebody wrote.
  */
 const TRACES =
-  /^(DELETE_DATA|api_command_receipt|audit|outbox|idempotency|session|refresh|user_session|.*_log|.*_event.*)$/i;
+  /^(DELETE_DATA|api_command_receipt|auth_.*|audit|outbox|idempotency|session|refresh|user_session|.*_log|.*_event.*)$/i;
 
 /** Every row of every table of the shop: table -> rows. */
 export async function shopRows(ctx) {
@@ -101,7 +101,7 @@ export async function saveScreen(page, api, press) {
     const body = await answer.json();
     if (!answer.ok()) throw new Refused(`${answer.status()}: ${body.message ?? body.error}`);
     await closePrintMenu(page, answer);
-    return String(body.vchNo).padStart(5, '0');
+    return String(body.vchNo ?? body.voucherNo).padStart(5, '0');
   } finally {
     page.off('dialog', hear);
   }
@@ -114,13 +114,17 @@ const alertOf = async (page) =>
  * `voucher`: { open(page), type(page), save(page) -> number, load(page, number), remove(page, number) }.
  * `later`: a second line, added when the voucher is opened again; the fresh one has it from the start.
  * `kept`: { 'TABLE.COLUMN': reason } where the desktop itself keeps the first value.
+ * `keeps`: { 'box': desktop lines } where a change of a saved voucher works out otherwise on the desktop too; that the two
+ * differ is then expected.
+ * With `auto` an empty box is also filled in the first save and emptied in the second: the voucher then equals one that
+ * never had it. All boxes of a screen take minutes, so CI runs those named in `ci`, and E9_FULL=1 runs every one.
  */
 export async function changedEqualsFresh(
   ctx,
   page,
   voucher,
   changes,
-  { kept = {}, later, auto } = {},
+  { kept = {}, keeps = {}, later, auto, ci = [] } = {},
 ) {
   const before = await shopRows(ctx);
   const enter = async (...steps) => {
@@ -141,10 +145,16 @@ export async function changedEqualsFresh(
     const gone = Object.entries(newRows(now, before)).map(([t, rows]) => [`gone ${t}`, rows]);
     return { ...newRows(before, now), ...Object.fromEntries(gone) };
   };
+  /** Deletes the voucher, unless its last save left nothing of it (a row without an amount: TR_CASH.cs:3014). */
+  const drop = async (no, rows) => {
+    const numbered = no !== 'undefined' && rows;
+    const there = numbered && Object.values(rows).some((t) => t.some((row) => row.VCH_NO === no));
+    if (!numbered || there) await voucher.remove(page, no);
+  };
   const fresh = async (change) => {
     const no = await enter(later, change);
     const rows = await recorded();
-    await voucher.remove(page, no);
+    await drop(no, rows);
     return rows;
   };
   /** What a step ends in: its rows, or the words it was refused with. */
@@ -174,21 +184,32 @@ export async function changedEqualsFresh(
     Object.assign(steps, found.changes);
     left = found.left;
   }
-  const only = process.env.E9_ONLY?.split(',');
+  const only = process.env.E9_ONLY?.split(',') ?? (auto && !process.env.E9_FULL ? ci : undefined);
+  const asOnDesktop = [];
   const found = {};
   const idle = [];
   const refused = {};
-  for (const [name, change] of Object.entries(steps)) {
+  for (const [name, step] of Object.entries(steps)) {
     if (only && !only.includes(name)) continue;
+    const { first, change } = typeof step === 'function' ? { change: step } : step;
+    const newOne = (...typed) =>
+      fresh(async (at) => {
+        for (const box of typed) await box(at);
+      });
     try {
-      const no = await enter();
+      const saved = await outcome(async () => ({ no: await enter(first) }));
+      if (saved.refused) {
+        refused[name] = saved.refused;
+        continue;
+      }
+      const { no } = saved.rows;
       if (later) await reopened(no, later);
       const changed = await outcome(async () => {
         await reopened(no, change);
         return recorded();
       });
-      await voucher.remove(page, no);
-      const again = await outcome(() => fresh(change));
+      await drop(no, changed.rows);
+      const again = first ? { rows: one } : await outcome(() => newOne(change));
       if (changed.refused || again.refused) {
         if (changed.refused === again.refused) refused[name] = again.refused;
         else
@@ -196,9 +217,14 @@ export async function changedEqualsFresh(
             `changed: ${changed.refused ?? 'saved'}; fresh: ${again.refused ?? 'saved'}`;
         continue;
       }
-      if (!differences(one, again.rows, volatile).length) idle.push(name);
-      const wrong = differences(changed.rows, again.rows, volatile);
-      if (wrong.length) found[name] = wrong;
+      if (!first && !differences(one, again.rows, volatile).length) idle.push(name);
+      let wrong = differences(changed.rows, again.rows, volatile);
+      // Filled and emptied before the first save, a box can leave figures worked out from it; that is no fault either.
+      if (first && wrong.length)
+        wrong = differences(changed.rows, await newOne(first, change), volatile);
+      if (keeps[name] && wrong.length) asOnDesktop.push(name);
+      else if (keeps[name]) found[name] = `the desktop keeps figures here (${keeps[name]})`;
+      else if (wrong.length) found[name] = wrong;
     } catch (error) {
       found[name] = `did not run: ${String(error?.message ?? error).slice(0, 600)}`;
       await ctx.shot(page, `stopped-${name.replace(/\W+/g, '-')}`).catch(() => {});
@@ -207,12 +233,13 @@ export async function changedEqualsFresh(
     const rest = differences({}, await recorded(), volatile);
     if (rest.length) await voucher.clear?.(page, newRows(before, await shopRows(ctx)));
   }
-  const boxes = Object.keys(steps).length;
+  const boxes = Object.keys(steps).filter((name) => !only || only.includes(name)).length;
   return {
     found,
     idle,
     refused,
     left,
+    asOnDesktop,
     volatile: [...volatile].sort(),
     tables: Object.keys(one),
     boxes,

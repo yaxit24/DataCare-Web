@@ -25,7 +25,7 @@ import { salePrintFiles, setSalePrintDefault } from '../modules/sales/salePrintC
 import { resolveUrdPurchaseBookTx, UrdBookValidationError } from '../modules/purchase/urdBook.js';
 import { saleTaxesTx } from '../modules/shared/taxPolicy.js';
 import { withTxBudget } from '../modules/shared/txBudget.js';
-import { employeeForUserTx } from '../modules/purchase/purchaseBookRules.js';
+import { companyIsUaeTx, employeeForUserTx } from '../modules/purchase/purchaseBookRules.js';
 import {
   readSalesColumnCaptionsTx,
   readSalesHiddenColumnsTx,
@@ -296,6 +296,8 @@ export function registerSaleVoucherRoutes(
         ],
         // B265: CO_SET.SL_ROW_CHANGE 'Y' (TR_SALE.cs:12716-12733): a tag on the last row opens a new row, not walked.
         rowChange: await readRowChangeTx(tx, scope),
+        // chkRateUnFix is drawn for a UAE company only (TR_SALE.cs:13741-13744).
+        rateUnfixOffered: await companyIsUaeTx(tx, scope),
         // The UpiType help and check (TR_SALE.cs:6965-6993): the types used before.
         upiTypes: await usedUpiTypesTx(tx, scope.tenantId),
         // C13: the counter party of a new bill, 00045 or WALKIN, whichever the company has.

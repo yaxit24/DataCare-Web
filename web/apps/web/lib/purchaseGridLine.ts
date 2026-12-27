@@ -327,7 +327,8 @@ export function purchaseLineFromView(line: any): PurchaseLine {
     lType: desktopType ? String(line.lType) : line.labourType === 'per_gram' ? 'N' : '',
     labourType: line.labourType,
     labourPct: text(line.labourPct),
-    labourRate: line.labourRate == null ? undefined : Number(line.labourRate),
+    // The rate shown in LRate is the cell's; only a rate the grid cannot show travels here (B340).
+    labourRate: grid.labourRate || line.labourRate == null ? undefined : Number(line.labourRate),
     labourFixed: line.labourFixed == null ? undefined : Number(line.labourFixed),
     silverFineWt: num(line.silverFineWt) || undefined,
     rateType: text(line.rateType),
@@ -396,7 +397,8 @@ export function purchaseLinesBody(
         otherAmount: g.otherAmount,
         tblCode: l.tblCode || undefined,
         designNo: l.designNo || undefined,
-        itDesc: l.itDesc || undefined,
+        // Emptied, the name is saved blank (TR_PURC.cs:12700; B341); until the item has answered the server names it.
+        itDesc: l.itDesc || (l.itemFor.trim() ? '' : undefined),
         lotNo: l.lotNo || undefined,
         itmLot: l.itmLot || undefined,
         withStock: l.withStock || undefined,
@@ -434,7 +436,7 @@ export function purchaseLinesBody(
             }
           : l.labourType
             ? {
-                labourType: l.labourType,
+                labourType: (l.lType || l.labourType) as typeof l.labourType,
                 labourRate: l.labourRate,
                 labourFixed: l.labourFixed,
               }

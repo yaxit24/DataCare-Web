@@ -795,7 +795,7 @@ async function writePurchaseTx(
       // mSG_PR[i,2] :12700, the item's name unless typed over (:6596-6599); a reopened blank stays blank
       IT_DESC:
         text(c.in.itDesc).slice(0, 100) ||
-        (priorRows[idx] ? '' : itemNameByItem[text(c.in.itCode)]) ||
+        (priorRows[idx] || c.in.itDesc === '' ? '' : itemNameByItem[text(c.in.itCode)]) ||
         null,
       TBL_CODE: text(c.in.tblCode).slice(0, 3) || null, // mSG_PR[i,3]  :13102
       DESIGN_NO: text(c.in.designNo).slice(0, 20) || null, // mSG_PR[i,4]  :13103

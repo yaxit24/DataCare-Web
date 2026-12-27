@@ -1062,11 +1062,13 @@ export function voucherPayload(
 ): Record<string, unknown> {
   const h = state.header;
   const text = (value: string) => value.trim() || undefined;
+  // Bill No, Employee, Cr Days, the fine kasar and the advance: a body that leaves one out keeps the stored figure, so an
+  // emptied box is sent as blank or 0 (TR_WH_SALE.cs:12951-13003; B342).
   const tender = (t: VoucherTender) => ({
     cash: amount(t.cash),
     chq: amount(t.cheque),
     card: amount(t.card),
-    advance: amount(t.advance),
+    advance: n(t.advance),
     kasar: amount(t.kasar),
   });
   return {
@@ -1074,7 +1076,7 @@ export function voucherPayload(
     coYear: scope.coYear || undefined,
     lcCode: scope.lcCode || undefined,
     vchDate: h.vchDate || undefined,
-    billNo: text(h.billNo),
+    billNo: h.billNo.trim(),
     acCode: h.acCode.trim(),
     acName: text(h.acName),
     mobile: text(h.mobile),
@@ -1082,9 +1084,9 @@ export function voucherPayload(
     add2: text(h.add2),
     add3: text(h.add3),
     city: text(h.city),
-    empCode: text(h.empCode),
+    empCode: h.empCode.trim(),
     vchDesc: text(h.vchDesc),
-    crDays: amount(h.crDays),
+    crDays: n(h.crDays),
     itType: h.itType,
     fineRate: amount(h.fineRate),
     convRate: amount(h.convRate),
@@ -1093,8 +1095,8 @@ export function voucherPayload(
     settleCrAmt: amount(h.settleCrAmt),
     settleDrFine: amount(h.settleDrFine),
     settleCrFine: amount(h.settleCrFine),
-    ksrFineDr: amount(h.ksrFineDr),
-    ksrFineCr: amount(h.ksrFineCr),
+    ksrFineDr: n(h.ksrFineDr),
+    ksrFineCr: n(h.ksrFineCr),
     lines: numberedLines(state.issued, 'issue'),
     receivedLines: numberedLines(state.received, 'receive'),
     // BANK_AC / CHQ_NO / CARD_AC are one per voucher; the server applies them to both columns.

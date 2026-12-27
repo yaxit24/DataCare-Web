@@ -78,7 +78,14 @@ export async function changesOfScreen(page, skip = /^$/) {
     if (skip.test(box.key)) continue;
     const value = another(box);
     if (value === undefined) left.push(box.key);
-    else changes[box.key] = setBox(box, value);
+    else {
+      changes[box.key] = setBox(box, value);
+      if (['text', 'textarea', 'number'].includes(box.kind) && !box.value)
+        changes[`${box.key} filled, then emptied`] = {
+          first: setBox(box, value),
+          change: setBox(box, ''),
+        };
+    }
     if (['text', 'textarea', 'number'].includes(box.kind) && box.value)
       changes[`${box.key} emptied`] = setBox(box, '');
   }

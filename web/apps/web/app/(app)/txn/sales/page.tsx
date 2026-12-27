@@ -545,7 +545,8 @@ export default function SalesEntryPage() {
   });
 
   /** SAL-460: TR_SALE stores no hallmark charge (:15131-15134); its accounts show with a stored one only. */
-  const shownHeaderField = ([key]: [string, string]) => !key.startsWith('hm') || hmAmt !== 0;
+  const shownHeaderField = ([key]: [string, string]) =>
+    key === 'rateUnfix' ? rowWalk.rateUnfixOffered : !key.startsWith('hm') || hmAmt !== 0;
 
   function newSale() {
     setVchTime('');

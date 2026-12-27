@@ -288,7 +288,7 @@ async function purchaseTaxCodesTx(
 }
 
 /** CO_MAST.CO_SNAME = 'UAE' (DC_Main.MCo_SName, MS_OPNCOMP.cs:472). */
-async function companyIsUaeTx(
+export async function companyIsUaeTx(
   tx: any,
   scope: Pick<VoucherScope, 'tenantId' | 'coCode'>,
 ): Promise<boolean> {

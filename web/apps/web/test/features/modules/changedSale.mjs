@@ -4,6 +4,7 @@ import { changedEqualsFresh, saveScreen, withInstallerSettings } from './changed
 import { deleteSale } from './inventoryFlows.mjs';
 import { salesScreen } from './salesInvoice.mjs';
 import { newRow } from './gridRows.mjs';
+import { inUae } from './uaeCompany.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
 const { openSales, pickParty, fillLine, field, cell, LINE_A } = salesScreen;
@@ -177,6 +178,16 @@ const ROW_EMPLOYEE = {
 };
 
 export const changedSaleCases = (C) => [
+  C('sale.rate-unfixed', (ctx) =>
+    inUae(ctx, () =>
+      sale(loose, {
+        'rate unfixed': async (page) => {
+          await page.getByText('Posting accounts and flags', { exact: true }).click();
+          await field(page, 'Rate Unfix').fill('Y');
+        },
+      })(ctx),
+    ),
+  ),
   C('sale.every-box', sale(loose, {}, { auto: OWN, kept: ROW_EMPLOYEE })),
   C('sale.loose-line', sale(loose, { ...lineChanges(0), ...billChanges })),
   C('sale.tag-line', sale(tagged, lineChanges(0, true))),

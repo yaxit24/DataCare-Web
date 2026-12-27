@@ -18,7 +18,7 @@ const voucher = (ctx, type) => ({
   type,
   save: (page) =>
     saveScreen(page, /^\/api\/purchases?(\/\d+)?$/, () =>
-      page.getByRole('button', { name: 'Save', exact: true }).click(),
+      page.locator('form [data-save-mnemonic]').first().click(),
     ),
   load: loadVoucher,
   remove: (page, no) => deletePurchase(ctx, page, no),

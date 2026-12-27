@@ -7,6 +7,8 @@ import {
   editPurchaseLine,
   leavePurchaseCell,
   purchaseLineCounts,
+  purchaseLineFromView,
+  purchaseLinesBody,
   purchaseLineWithoutItem,
   type PurchaseLine,
 } from '../lib/purchaseGridLine';
@@ -85,4 +87,44 @@ test('a row with an amount only is saved, and one without an item is told', () =
   const named = type(amount, [['itCode', 'X1']]);
   assert.equal(purchaseLineCounts(named), true);
   assert.equal(purchaseLineWithoutItem(named), false);
+});
+
+const sent = (line: PurchaseLine) =>
+  purchaseLinesBody([line], () => undefined)[0] as unknown as Record<string, unknown>;
+
+test('B340: an emptied LRate or a changed L Type of a saved line is what the update sends (TR_PURC.cs:12723)', () => {
+  const saved = purchaseLineFromView({
+    ...{
+      itCode: 'X1',
+      itDesc: 'Item One',
+      metal: 'G',
+      pcs: 1,
+      grossWt: 10,
+      netWt: 10,
+      touch: 91.6,
+    },
+    ...{ rate: 6000, lType: 'G', labourType: 'G', labourRate: 100, labourAmount: 1000 },
+  });
+  const kept = sent(saved);
+  assert.deepEqual([kept.labourType, kept.labourRate], ['G', 100]);
+  const emptied = sent(type(saved, [['making', '']]));
+  assert.deepEqual([emptied.labourType, emptied.labourRate ?? 0], ['G', 0]);
+  const other = sent(
+    type(saved, [
+      ['making', ''],
+      ['lType', 'N'],
+    ]),
+  );
+  assert.deepEqual([other.labourType, other.labourRate ?? 0], ['N', 0]);
+});
+
+test('B341: an emptied item name is sent blank; before the item is known the server names it (TR_PURC.cs:12700)', () => {
+  const line = type(blankPurchaseLine(), [
+    ['itCode', 'X1'],
+    ['grossWt', '10'],
+  ]);
+  assert.equal(sent(line).itDesc, undefined);
+  const named = applyPurchaseItem(line, item({}), asked, true, policy);
+  assert.equal(sent(named).itDesc, 'Item One');
+  assert.equal(sent(type(named, [['itDesc', '']])).itDesc, '');
 });

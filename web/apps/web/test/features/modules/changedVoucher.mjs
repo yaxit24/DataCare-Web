@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { as } from './contraEntryShared.mjs';
 import { changedPurchaseCases } from './changedPurchase.mjs';
+import { changedScreenCases } from './changedScreens.mjs';
+import { changedStockCases } from './changedStock.mjs';
 import { changedSaleCases } from './changedSale.mjs';
 
 /** E9: every voucher screen of Lite, one box changed after the save against the same voucher typed new. */
@@ -14,15 +16,17 @@ const C = (id, compare) => ({
   applicable: true,
   requiredEvidence: ['browser', 'expected', 'database', 'downstream'],
   run: async (ctx) => {
-    const { found, idle, refused, left, volatile, tables, boxes } = await compare(ctx);
+    const { found, idle, refused, left, asOnDesktop, volatile, tables, boxes } = await compare(ctx);
     if (process.env.E9_SHOW)
-      console.log(JSON.stringify({ id, found, idle, refused, left, volatile, tables }));
+      console.log(
+        JSON.stringify({ id, found, idle, refused, left, asOnDesktop, volatile, tables }),
+      );
     assert.deepEqual(found, {}, 'cells a changed voucher kept from its first save');
     assert.ok(idle.length < boxes, 'the changes must move something');
     return {
       observation: `${boxes} boxes changed one at a time in ${id}: each voucher equals the one typed new, in ${tables.join(', ')}`,
       expected: 'no table differs, but for the columns two equal entries do not share either',
-      database: { tables, volatile, idle, refused, left },
+      database: { tables, volatile, idle, refused, left, asOnDesktop },
       downstream: { boxes },
     };
   },
@@ -38,12 +42,16 @@ export const changedVoucher = {
     'web/apps/web/test/features/modules/changedSale.mjs',
     'web/apps/web/test/features/modules/changedPurchase.mjs',
     'web/apps/web/test/features/modules/changedBoxes.mjs',
+    'web/apps/web/test/features/modules/changedScreens.mjs',
+    'web/apps/web/test/features/modules/changedStock.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { settings: 'as seedCompany provisions them' },
   cases: [
     ...changedSaleCases(C),
     ...changedPurchaseCases(C),
+    ...changedScreenCases(C),
+    ...changedStockCases(C),
     ...[
       ['T01', 'Each screen opens in its own module.'],
       ['T02', 'Each box is proved in the module of its screen.'],
