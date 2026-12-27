@@ -59,7 +59,7 @@ async function longest(count: number, tagNos = TAG_NOS): Promise<PrintableTag[]>
       krName: 'KWMW9',
       shopName: 'SHREE MAHALAXMI JEWELLERS',
       grCode: 'WMG',
-      subLines: ['WMWMW / 99999', 'DIAMD / 12345'],
+      subLines: ['WMWMW / 99,999', 'DIAMD / 12,345'],
       qrSvg: await tagQrSvg(tagNo),
     });
   }
@@ -233,7 +233,7 @@ describe('G29 no text is cut or printed over another with the longest values', (
         const [first, ...rest] = await longest(TAG_NOS.length);
         const tags = [first!, ...rest].map((t) => ({
           ...t,
-          subLines: ['WMWMW / 99999', 'DIAMD / 12345', 'STONE / 1250'].slice(0, stones),
+          subLines: ['WMWMW / 99,999', 'DIAMD / 12,345', 'STONE / 1,250'].slice(0, stones),
         }));
         await page.setContent(renderTagLabels(tags, 0, file));
         await page.emulateMedia({ media: 'print' });

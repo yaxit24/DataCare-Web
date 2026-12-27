@@ -98,19 +98,19 @@ export function tagCellsFromStones(rows: readonly SubDetailRow[]): {
 }
 
 /**
- * The item's own cells of a stone row (TR_PURC.cs:7863-7885): item type, Con% into an empty cell, and on a tag of type A
- * its OTH_RATE: a fixed price (F) into an empty NetAmt, any other into an empty Rate, and its type into an
+ * The item's own cells of a stone row (TR_PURC.cs:7863-7885): item type, Con% into an empty cell, and on a tag row added
+ * here (`MSG[53]` = 'A', set by CommPassAdd :8744; a reopened tag has 'E', :12246; U337) its OTH_RATE: a fixed price (F) into an empty NetAmt, any other into an empty Rate, and its type into an
  * empty P/W.
  */
 export function stoneItemCells(
   row: SubDetailRow,
   item: { itType?: unknown; conPct?: unknown; rate?: unknown; rateType?: unknown },
-  tagType: string,
+  newTag: boolean,
 ): SubDetailRow {
   const next: SubDetailRow = { ...row, itType: String(item.itType ?? '') };
   const con = formatCell(Number(item.conPct ?? 0) || 0, 3);
   if (!Number(row.conPct || 0) && con) next.conPct = String(con);
-  if (tagType !== 'A') return next;
+  if (!newTag) return next;
   const rate = formatCell(Number(item.rate ?? 0) || 0, 2);
   const type = String(item.rateType ?? '').trim();
   if (type === 'F') {
@@ -129,7 +129,7 @@ export function stoneItemCells(
 export function PurchaseTagStones({
   rows,
   onRows,
-  tagType,
+  newTag,
   parentLabel,
   columns,
   onBack,
@@ -138,7 +138,8 @@ export function PurchaseTagStones({
   rows: SubDetailRow[];
   /** The rows, and the tag cells they give when the row was worked out. */
   onRows: (rows: SubDetailRow[], cells?: ReturnType<typeof tagCellsFromStones>) => void;
-  tagType: string;
+  /** The tag row is not saved yet. */
+  newTag: boolean;
   parentLabel: string;
   columns: PurchaseColumnSetup;
   onBack: () => void;
@@ -207,7 +208,7 @@ export function PurchaseTagStones({
               ...{ itType: picked.IT_TYPE, conPct: picked.CON_PRC },
               ...{ rate: picked.OTH_RATE, rateType: picked.OTH_RATE_TYPE },
             },
-            tagType,
+            newTag,
           );
           settle(list.map((r, i) => (i === index ? workedTagStone(filled, columns) : r)));
         }}

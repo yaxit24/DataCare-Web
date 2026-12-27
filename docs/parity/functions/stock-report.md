@@ -107,7 +107,7 @@ Proof case names without another file are in `stockReportCases.mjs`.
 
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
-| RST-079 | G, I, P run Group, Item, Product from any box | RP_STOCK.cs:3959-3978 | `apps/web/app/(app)/reports/stock-report/page.tsx:145` | SAME | apps/web/test/features/modules/stockReportCases.mjs (keyboard.dimension-letters) | Fixed (C4): from every box; the letter lands in the box too. |
+| RST-079 | G, I, P run Group, Item, Product | RP_STOCK.cs:3959-3978 | `apps/web/app/(app)/reports/stock-report/page.tsx:145` | SAME | apps/web/test/features/modules/stockReportCases.mjs (keyboard.dimension-letters) | Fixed (C4, U338): not from a text box, where the running desktop keeps the letter as text although the source previews it. |
 | RST-080 | Up and Down go to the grid | RP_STOCK.cs:3997-3999 | `apps/web/app/(app)/reports/stock-report/page.tsx:122-129` | SAME | apps/web/test/features/modules/stockReportEntryCases.mjs (keyboard.arrows-and-escape) | - |
 | RST-081 | Alt letters of the buttons | RP_STOCK.cs:1977-2542; RP_STOCK.cs:2706 | `apps/web/app/(app)/reports/stock-report/page.tsx:54-63`; `apps/web/app/(app)/reports/stock-report/page.tsx:353-360` | SAME | apps/web/test/features/modules/stockReportCases.mjs (keyboard.alt-mnemonics) | - |
 | RST-082 | Cancel empties the text boxes, resets dates and Item Type, keeps Stock Type, Safe, Counter and Gross | RP_STOCK.cs:3709-3751 | `apps/web/app/(app)/reports/stock-report/useStockReport.ts:187-213`; `apps/web/app/(app)/reports/stock-report/page.tsx:372-385` | SAME | apps/web/test/features/modules/stockReportCases.mjs (reopen.cancel-clears) | - |
