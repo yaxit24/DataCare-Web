@@ -583,6 +583,18 @@ export const partyMaster = {
             'Anv Dt': '29/02/2023',
             Email: "A.B'@X.IN",
           });
+          // A typed state is kept as the list writes it (AutoCompleteMode, MS_ACCT.cs:4892-4893; U387).
+          const state = await page
+            .locator('#party-states option')
+            .evaluateAll((all) =>
+              all.map((o) => o.value).find((v) => v !== v.toUpperCase() && v.length <= 20),
+            );
+          await label(page, 'State').fill(state.toUpperCase());
+          await label(page, 'State').press('Tab');
+          await page.waitForFunction(
+            (want) => document.getElementById('party-state')?.value === want,
+            state,
+          );
           await label(page, 'Amount').fill('1500.5');
           await label(page, 'Amount').press('Enter');
           await waitFocus(page, 'Amount Cr/Dr');

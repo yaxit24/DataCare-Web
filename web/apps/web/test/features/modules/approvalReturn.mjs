@@ -1020,6 +1020,13 @@ export const approvalReturn = {
         });
         // The list renders after its response arrives; allInnerTexts does not wait for the row.
         await help.locator(`tr[data-row-key="${YEAR}/${ISSUE_BOOK}/${issue.voucherNo}"]`).waitFor();
+        // HelpSelect = 0 (TR_APR_ISU.cs:7577): the cursor is on the last issue (U380).
+        await returnPage.waitForFunction(() => {
+          const rows = document.querySelectorAll(
+            '[data-testid="approval-return-issue-help"] button[data-help-row]',
+          );
+          return rows.length > 0 && document.activeElement === rows[rows.length - 1];
+        });
         const cells = await help
           .locator(`tr[data-row-key="${YEAR}/${ISSUE_BOOK}/${issue.voucherNo}"] td`)
           .allInnerTexts();

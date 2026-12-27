@@ -689,6 +689,13 @@ async function sessionHeaders(page) {
 async function helpPick(page, title, text) {
   const dialog = page.getByRole('dialog', { name: title });
   await dialog.waitFor();
+  // The approval and quotation lists open on their last row (HelpSelect = 0, U380).
+  if (title === 'Approval Help' || title === 'Quotation')
+    assert.equal(
+      await dialog.locator('tbody tr').last().getAttribute('aria-selected'),
+      'true',
+      `the last row of ${title} is current`,
+    );
   await dialog.getByLabel(`Search ${title}`, { exact: true }).fill(text);
   await dialog.locator('tbody tr').first().waitFor();
   await page.keyboard.press('Enter');

@@ -1264,6 +1264,11 @@ export const salesReturn = {
           await help.waitFor({ state: 'detached' });
           await bill.press('F1');
           await help.waitFor();
+          assert.equal(
+            await help.locator('tr[data-code]').last().getAttribute('aria-selected'),
+            'true',
+            'the last bill is current (HelpSelect = 0, U380)',
+          );
           const row = page
             .getByTestId('sale-return-bill-help')
             .locator(`tr[data-code="SL/${last}/00077"]`);
