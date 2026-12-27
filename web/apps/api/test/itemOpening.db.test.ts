@@ -224,7 +224,7 @@ describe.skipIf(!RUN)('Item Opening = desktop TR_ITM_OPBL (N209, G222)', () => {
       isr: 1,
       dt: STOCK_DATE,
       sd: STOCK_DATE,
-      et: STOCK_DATE,
+      et: `${STOCK_DATE} 00:00:00`,
       vt: 'ITOBL',
       bn: 'ITM OPBL',
       ac: '00000',

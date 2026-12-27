@@ -21,6 +21,8 @@ export function stockRefreshAreasSuite(T: string): void {
   const y = 2026;
   const YEAR = `${y}-${y + 1}`;
   const D = `${y}-06-10`;
+  /** The lines' VCH_TIME, which every builder but Item Opening's copies. */
+  const TIME = `${D}T10:30:00`;
   const STK = `${y}-06-12`;
   /** MOp_dt.AddDays(-1): the item opening is dated the day before the year opens (Ac_Stock.cs:15). */
   const EVE = `${y}-03-31`;
@@ -195,14 +197,14 @@ export function stockRefreshAreasSuite(T: string): void {
           desktop(
             `01|01|${YEAR}|SR|00001|1|3|${D}|${D}|SRT|SALES RETURNE|CUST|G|TAG001|77|002|O|-`,
             '1|4|10.5|10.25|91.6|0|9.466|6100|62525|12|123|7|0|62655',
-            `10.2|92.5|1.25|9.562|0|0|0|E1|${D}|u1|B|D1|S2||3.5||0`,
+            `10.2|92.5|1.25|9.562|0|0|0|E1|${TIME}|u1|B|D1|S2||3.5||0`,
           ),
           // :248 SL_DETL_RTN: 'I','+', the line's own net, touch, wastage and fine as karigar values, its tag cost, its
           // own data type.
           desktop(
             `01|01|${YEAR}|SR|00001|2|1|${D}|${D}|SRT|SALES RETURNE|CUST|G|TAG001|77|002|I|+`,
             '1|4|10.5|10.25|91.6|0.75|9.466|6100|62525|12|123|7|0|62655',
-            `10.25|91.6|0.75|9.466|0|0|34000|E1|${D}|u1|A|D1|S2||3.5||0`,
+            `10.25|91.6|0.75|9.466|0|0|34000|E1|${TIME}|u1|A|D1|S2||3.5||0`,
           ),
         ]);
       });
@@ -232,37 +234,37 @@ export function stockRefreshAreasSuite(T: string): void {
           desktop(
             `01|01|${YEAR}|WS|00001|1|1|${D}|${D}|WHS|WH SALES|CUST|G|TAG001|77|002|S|-`,
             issue,
-            `10.2|92.5|1.25|9.562|0|0|34000|E1|${D}|u1|B|D1|S2|RMK|0|L1|0`,
+            `10.2|92.5|1.25|9.562|0|0|34000|E1|${TIME}|u1|B|D1|S2|RMK|0|L1|0`,
           ),
           desktop(
             `01|01|${YEAR}|WS|00001|1|2|${D}|${D}|WHS|WH SALES|CUST|G|TAG002|78|002|S|-`,
             issue,
-            `10.2|92.5|1.25|9.562|0|0|34000|E1|${D}|u1|B|D1|S2|RMK|0|L1|0`,
+            `10.2|92.5|1.25|9.562|0|0|34000|E1|${TIME}|u1|B|D1|S2|RMK|0|L1|0`,
           ),
           // :156 RATE_CUT_REC 'P','+': tag 'N' serial 0; the old-metal net is the gross (10.5), while the karigar net
           // is the line's own net (10.25); no MRP, no cost, no lot.
           desktop(
             `01|01|${YEAR}|WS|00001|2|1|${D}|${D}|WHS|WH SALES|CUST|OG|N|0|002|P|+`,
             '1|4|10.5|10.5|91.6|0.75|9.466|6100|62525|12|123|7|0|62655',
-            `10.25|91.6|0.75|9.466|0|0|0|E1|${D}|u1|B|D1|S2|RMK|0||0`,
+            `10.25|91.6|0.75|9.466|0|0|0|E1|${TIME}|u1|B|D1|S2|RMK|0||0`,
           ),
           // :170 SR_NO 5, the tag above the line: serial 111, FORMAT(tag - line, '0.000') = 0.1 and 0.05, all else 0.
           desktop(
             `01|01|${YEAR}|WS|00001|5|1|${D}|${D}|WHS|WH SALES|CUST|G|TAG001|111|002|O|-`,
             `0|0|0.1|0.05|${zero}`,
-            `0|0|0|0|0|0|0||${D}|u1|B|D1|S2||0||0`,
+            `0|0|0|0|0|0|0||${TIME}|u1|B|D1|S2||0||0`,
           ),
           // :172 SR_NO 6, the line above the tag: serial 222, table '' (so '001', MS_UPDATE.cs:3047), 'I','+'.
           desktop(
             `01|01|${YEAR}|WS|00001|6|2|${D}|${D}|WHS|WH SALES|CUST|G|TAG002|222|001|I|+`,
             `0|0|0.1|0.05|${zero}`,
-            `0|0|0|0|0|0|0||${D}|u1|B|D1|S2||0||0`,
+            `0|0|0|0|0|0|0||${TIME}|u1|B|D1|S2||0||0`,
           ),
           // :160 SR_NO 7, the approval line comes back: 'APRTN', 'I','+', no employee, data type 'A', its lot.
           desktop(
             `01|01|${YEAR}|WS|00001|7|1|${D}|${D}|APRTN|WH SALES|CUST|G|TAG001|77|002|I|+`,
             issue,
-            `10.2|92.5|1.25|9.562|0|0|34000||${D}|u1|A|D1|S2|RMK|0|L1|0`,
+            `10.2|92.5|1.25|9.562|0|0|34000||${TIME}|u1|A|D1|S2|RMK|0|L1|0`,
           ),
         ]);
         // A tour sale is a voucher type no Lite menu opens (Ac_Stock.cs:165): none of its rows is in the Lite result.
@@ -293,13 +295,13 @@ export function stockRefreshAreasSuite(T: string): void {
           desktop(
             `01|01|${YEAR}|SO|00001|1|1|${D}|${D}|SOR|SALES ORDER|CUST|OG|N|0|001|P|+`,
             '1|1|5.5|5.25|80|0|4.2|5500|23100|0|0|0|0|23100',
-            `5.25|80|0|4.2|0|0|0||${D}|u1|B||||0||0`,
+            `5.25|80|0|4.2|0|0|0||${TIME}|u1|B||||0||0`,
           ),
           // :95 SL_ORD_DETL: 'O','-', no wastage, the MRP, the tag cost as karigar cost, data type 'A'.
           desktop(
             `01|01|${YEAR}|SO|00001|2|3|${D}|${D}|SOR|SALES ORDER|CUST|G|TAG001|77|002|O|-`,
             '1|4|10.5|10.25|91.6|0|9.466|6100|62525|12|123|7|8|62655',
-            `10.2|92.5|1.25|9.562|0|0|34000|E1|${D}|u1|A|D1|S2||3.5||0`,
+            `10.2|92.5|1.25|9.562|0|0|34000|E1|${TIME}|u1|A|D1|S2||3.5||0`,
           ),
         ]);
       });
@@ -312,13 +314,13 @@ export function stockRefreshAreasSuite(T: string): void {
           desktop(
             `01|01|${YEAR}|OC|00001|1|3|${D}|${D}|OCN|ORDER CANCEL|CUST|G|TAG001|77|002|I|+`,
             '1|4|10.5|10.25|91.6|0|9.466|6100|62525|12|123|7|0|0',
-            `10.2|92.5|1.25|9.562|0|0|0||${D}|u1|B|D1|S2||0||0`,
+            `10.2|92.5|1.25|9.562|0|0|0||${TIME}|u1|B|D1|S2||0||0`,
           ),
           // :619 BAR_DETL: the tag's stock date, wastage, MRP, karigar labour, other amount and cost, its data type.
           desktop(
             `01|01|${YEAR}|OC|00001|2|1|${D}|${STK}|OCN|ORDER CANCEL|CUST|G|TAG001|77|002|I|+`,
             '1|4|10.5|10.25|91.6|0.75|9.466|6100|62525|12|123|7|8|0',
-            `10.2|92.5|1.25|9.562|31|32|33000||${D}|u1|A|D1|S2||3.5||0`,
+            `10.2|92.5|1.25|9.562|31|32|33000||${TIME}|u1|A|D1|S2||3.5||0`,
           ),
         ]);
       });
@@ -329,7 +331,7 @@ export function stockRefreshAreasSuite(T: string): void {
           desktop(
             `01|01|${YEAR}|PT|00001|1|3|${D}|${D}|PRT|PURC RETURN|CUST|G|TAG001|77|002|O|-`,
             '1|4|10.5|10.25|91.6|0.75|9.466|6100|62525|12|123|7|0|62655',
-            `10.25|91.6|0.75|9.466|0|0|0||${D}|u1|B|D1|S2||3.5||0`,
+            `10.25|91.6|0.75|9.466|0|0|0||${TIME}|u1|B|D1|S2||3.5||0`,
           ),
         ]);
       });
@@ -340,7 +342,7 @@ export function stockRefreshAreasSuite(T: string): void {
         await ins('APR_DETL', line('AI', { SR_NO: 4, TAG_NO: 'TAG002', VCH_DATE: `${y}-03-20` }));
         await ins('APR_DETL', line('AR'));
         const values = '1|4|10.5|10.25|91.6|0.75|9.466|6100|62525|12|123|7|8|0';
-        const rest = `10.2|92.5|1.25|9.562|0|0|0||${D}|u1|A|D1|S2||0||0`;
+        const rest = `10.2|92.5|1.25|9.562|0|0|0||${TIME}|u1|A|D1|S2||0||0`;
         // SR_NO is the line's, ISR_NO 1; no employee, data type 'A'.
         expect(await built('approval', 'AI/00001')).toEqual([
           desktop(
@@ -382,7 +384,7 @@ export function stockRefreshAreasSuite(T: string): void {
             KR_FINE: 1.7,
           }),
         );
-        const rest = `92.5|1.25|9.562|31|32|33000||${D}|u1|A|D1|S2||3.5||0`;
+        const rest = `92.5|1.25|9.562|31|32|33000||${TIME}|u1|A|D1|S2||3.5||0`;
         // :29 'TAGOP' / 'TAG OPBL', no account, the tag's stock date, 'P','+', its MRP, no net amount, its data type.
         expect(await built('tag-opening', '000/00001')).toEqual([
           desktop(
@@ -398,7 +400,7 @@ export function stockRefreshAreasSuite(T: string): void {
           desktop(
             `01|01|${YEAR}|TG|00001|0|3|${D}|${D}|TGN|TAG GEN||GS|N|0|001|O|-`,
             '1|5|12.5|12.15|0|0|11.176|0|0|0|0|0|0|0',
-            `12.1|0|0|11.262|0|0|0||${D}|u9|B||||0||0`,
+            `12.1|0|0|11.262|0|0|0||${D}T11:00:00|u9|B||||0||0`,
           ),
           // :31 ISR_NO 2: each generated tag comes in under the book's short name and main book.
           desktop(
@@ -409,7 +411,7 @@ export function stockRefreshAreasSuite(T: string): void {
           desktop(
             `01|01|${YEAR}|TG|00001|2|2|${D}|${STK}|TGN|TAG GEN||G|TAG002|78|002|I|+`,
             '1|1|2|1.9|91.6|0.75|1.71|6100|62525|12|123|7|8|0',
-            `1.9|92.5|1.25|1.7|31|32|33000||${D}|u1|A|D1|S2||3.5||0`,
+            `1.9|92.5|1.25|1.7|31|32|33000||${TIME}|u1|A|D1|S2||3.5||0`,
           ),
         ]);
       });
@@ -419,7 +421,7 @@ export function stockRefreshAreasSuite(T: string): void {
         // A tag number of 5 characters or fewer is 'N' first (MS_UPDATE.cs:2752).
         await ins('BAR_CAN_DETL', line('TT', { TAG_NO: 'T12', TRFR_IT_CODE: 'S' }));
         const values = '1|4|10.5|10.25|91.6|0.75|9.466|6100|62525|12|123|7|8|0';
-        const rest = `10.2|92.5|1.25|9.562|0|0|0||${D}|u1|B|D1|S2||0|L1|0`;
+        const rest = `10.2|92.5|1.25|9.562|0|0|0||${TIME}|u1|B|D1|S2||0|L1|0`;
         // :55 no account, TR_TYPE from the sign ('-' is 'O'), no karigar amounts, B.DATA_TYPE, the line's lot.
         expect(await built('tag-cancel', 'TC/00001')).toEqual([
           desktop(
@@ -444,12 +446,12 @@ export function stockRefreshAreasSuite(T: string): void {
           desktop(
             `01|01|${YEAR}|000|00001|2|1|${EVE}|${EVE}|ITOBL|ITM OPBL|00000|G|N|0|001|P|+`,
             values,
-            `10.25|91.6|0|9.466|123|7|62655||${EVE}|u1|A||||0||0`,
+            `10.25|91.6|0|9.466|123|7|62655||${EVE}T00:00:00|u1|A||||0||0`,
           ),
           desktop(
             `01|01|${YEAR}|000|00001|3|2|${EVE}|${EVE}|ITOBL|ITM OPBL|00000|S|N|0|001|P|+`,
             values,
-            `10.25|91.6|0|9.466|123|7|62655||${EVE}|u1|B||||0||0`,
+            `10.25|91.6|0|9.466|123|7|62655||${EVE}T00:00:00|u1|B||||0||0`,
           ),
         ]);
       });

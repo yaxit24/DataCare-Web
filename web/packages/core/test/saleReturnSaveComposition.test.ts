@@ -56,7 +56,7 @@ function calculate(x: any, events = ['1']) {
 describe('one supplied saved Return fixture across the separate pure Save prerequisites', () => {
   it('pins the independently frozen joint fixture and its complete financial target denominator', () => {
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(
-      '1707748615eed0f437e6d129abf0257187950b821173a860440eefeed7230883',
+      'b85a099329dbb4fbce328ef83d3c39d383b9e866629cc679637b7e7ae2321ec7',
     );
     expect(
       Object.values(fixture.expectedFinancial.before).reduce(

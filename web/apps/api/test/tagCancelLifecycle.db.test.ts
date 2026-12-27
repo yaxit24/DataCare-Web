@@ -798,8 +798,8 @@ databaseDescribe('N18 tag cancel and tag transfer (TR_TAG_CAN) — contract vect
       DATA_TYPE: 'A',
     });
 
-    // One clock for the voucher: header and lines share VCH_TIME, dated the voucher day. MAIN_STOCK.ENTRY_TIME
-    // is a DATE column, so Tag_Can_Stk's `A.VCH_TIME` keeps only the day there.
+    // One clock for the voucher: header and lines share VCH_TIME, dated the voucher day. Tag_Can_Stk copies it
+    // (`A.VCH_TIME`) into MAIN_STOCK.ENTRY_TIME.
     const clocks = await query<Array<{ t: string }>>(
       `SELECT DISTINCT to_char(t,'YYYY-MM-DD HH24:MI:SS.MS') AS t FROM (
          SELECT "VCH_TIME" t FROM "BAR_CAN_DATA" WHERE tenant_id=$1
@@ -808,11 +808,11 @@ databaseDescribe('N18 tag cancel and tag transfer (TR_TAG_CAN) — contract vect
     );
     expect(clocks, JSON.stringify(clocks)).toHaveLength(1);
     expect(clocks[0]!.t.slice(0, 10)).toBe(DAY);
-    const entryDays = await query<Array<{ d: string }>>(
-      `SELECT DISTINCT "ENTRY_TIME"::text AS d FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='TGC'`,
+    const entryTimes = await query<Array<{ t: string }>>(
+      `SELECT DISTINCT to_char("ENTRY_TIME",'YYYY-MM-DD HH24:MI:SS.MS') AS t FROM "MAIN_STOCK" WHERE tenant_id=$1 AND "CO_BOOK"='TGC'`,
       TENANT,
     );
-    expect(entryDays).toEqual([{ d: DAY }]);
+    expect(entryTimes).toEqual(clocks);
 
     // The tags are gone from stock; the other instances of the same numbers are not touched.
     expect(await live('RNG00001', 100100000001)).toBe(false);

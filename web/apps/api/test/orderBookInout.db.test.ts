@@ -160,7 +160,7 @@ run('Sales Order on an I book follows the desktop', () => {
            A."ITM_RATE"::float,A."NET_AMT"::float AS "ITM_AMT",0 AS "LBR_RATE",0 AS "LBR_AMT",0 AS "OTH_AMT",0 AS "ITM_MRP",
            A."NET_AMT"::float,A."ITM_NWT"::float AS "KR_NWT",A."ITM_TOUCH"::float AS "KR_TOUCH",0 AS "KR_WEST",
            A."ITM_FINE"::float AS "KR_FINE",0 AS "KR_LBR_AMT",0 AS "KR_OTH_AMT",0 AS "KR_COST",'' AS "EMP_CODE",
-           A."VCH_TIME"::date AS "ENTRY_TIME",A."MAIN_USER",B."DATA_TYPE",'' AS "DESIGN_NO",'' AS "ITM_SIZE",'' AS "ITM_DESC",
+           A."VCH_TIME" AS "ENTRY_TIME",A."MAIN_USER",B."DATA_TYPE",'' AS "DESIGN_NO",'' AS "ITM_SIZE",'' AS "ITM_DESC",
            0 AS "GHT_PRC",'' AS "ITM_LOT",0 AS "ITM_DISC"
       FROM "SL_PR_DETL" A LEFT JOIN "BOOK_DATA" B ON A.tenant_id=B.tenant_id AND A."CO_CODE"=B."CO_CODE"
        AND A."LC_CODE"=B."LC_CODE" AND A."CO_BOOK"=B."CO_BOOK"

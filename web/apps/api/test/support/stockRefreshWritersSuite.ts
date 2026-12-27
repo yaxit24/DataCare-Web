@@ -32,7 +32,7 @@ export function stockWriterSuite(prefix: string): void {
     const entryTimes = async (): Promise<string[]> => {
       const rows: Array<{ d: string }> = await withTenant(owner, tenant, (tx: any) =>
         tx.$queryRawUnsafe(
-          `SELECT DISTINCT coalesce("ENTRY_TIME"::text,'NULL') AS d FROM "MAIN_STOCK" WHERE tenant_id=$1`,
+          `SELECT DISTINCT coalesce(to_char("ENTRY_TIME",'YYYY-MM-DD HH24:MI:SS'),'NULL') AS d FROM "MAIN_STOCK" WHERE tenant_id=$1`,
           tenant,
         ),
       );
@@ -171,8 +171,8 @@ export function stockWriterSuite(prefix: string): void {
       expect(vouchers.flatMap((v) => v.changed.map((c) => [c.stored, c.expected]))).toEqual([
         ['', '001'],
       ]);
-      // The voucher's date (the line's VCH_TIME), not the night it was saved on (1 December in India).
-      expect(await h.entryTimes()).toEqual([`${y}-06-10`]);
+      // The line's VCH_TIME: the voucher's date and the shop's clock, not the night it was saved on (1 December in India).
+      expect(await h.entryTimes()).toEqual([`${y}-06-10 00:53:45`]);
     });
 
     it('matches a sale billed in cash and one with an unfixed rate', async () => {
@@ -523,7 +523,7 @@ export function stockWriterSuite(prefix: string): void {
           vouchers.map((v) => [v.status, v.storedRows, v.changed.map((c) => `${c.col} ${c.kind}`)]),
           JSON.stringify(vouchers),
         ).toEqual([['minor', 1, ['TBL_CODE blank']]]);
-        expect(await h.entryTimes()).toEqual([`${y}-06-10`]);
+        expect(await h.entryTimes()).toEqual([`${y}-06-10 00:53:45`]);
         const disc: Array<{ d: string | null }> = await withTenant(
           h.owner,
           h.scope.tenantId,

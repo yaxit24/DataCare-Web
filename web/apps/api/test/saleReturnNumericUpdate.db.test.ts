@@ -371,6 +371,28 @@ run('sale return numeric write coordinator', () => {
     await seedSentinels();
   });
 
+  it('edits a return saved while the stock column was a date (midnight), and refuses one with another time', async () => {
+    // The seeded row carries the voucher's time; every other case edits that one.
+    const edit = async () =>
+      updateSaleReturnNumeric(runtime, scope(), VCH, {
+        version: (await get()).version,
+        otherAmount: '1',
+        actor,
+      });
+    const setTime = (time: string) =>
+      query(
+        `UPDATE "MAIN_STOCK" m SET "ENTRY_TIME"=${time} FROM "SL_DATA" h
+          WHERE m.tenant_id=$1 AND h.tenant_id=$1 AND m."VCH_NO"=$2 AND h."VCH_NO"=$2
+            AND m."CO_BOOK"=h."CO_BOOK" AND m."CO_YEAR"=h."CO_YEAR" RETURNING m.row_id::text`,
+        tenantId,
+        VCH,
+      );
+    expect(await setTime(`h."VCH_TIME" + interval '1 minute'`)).toHaveLength(1);
+    await expect(edit()).rejects.toThrow('differs from the complete old projection');
+    expect(await setTime(`h."VCH_DATE"::timestamp`)).toHaveLength(1);
+    expect((await edit()).committed).toBe(true);
+  });
+
   it('applies the ordinary Other 0->1 edit changing exactly the nine expected rows', async () => {
     const saved = await get();
     const foreignBefore = await snapshot(otherTenant);

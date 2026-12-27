@@ -51,7 +51,7 @@ function refuse(input: unknown) {
 describe('independent source literals', () => {
   it('preserves the pre-implementation30-case fixture pin', () => {
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(
-      '635e1e251837c0c5acc6acd39f2b7e2932ad19850b976d3a1f2d59cf5229a09b',
+      'd98419303c50f4a61ae97bd33604777380a35991798c85fca0a12d20e82c0162',
     );
     expect(fixture.cases).toHaveLength(30);
   });
@@ -87,7 +87,7 @@ describe('independent source literals', () => {
       new URL('./fixtures/saleReturnFinancialEffects.joint.independent.json', import.meta.url),
     );
     expect(createHash('sha256').update(jointBytes).digest('hex')).toBe(
-      'd1d96417de35b406d8b50d47b8547dc0e788f323f953e3d26d71a9b77323390f',
+      '18c4029e0140ab0cc85b91a292aa2b613df1964ad8a02abfce975c2adda44b5b',
     );
     const j = JSON.parse(jointBytes.toString()) as { case: Case };
     const r = planSaleReturnFinancialEffects(j.case.input);
