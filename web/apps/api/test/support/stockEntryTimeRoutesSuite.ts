@@ -17,8 +17,8 @@ import { snapshotTenant, tenantTables } from './tenantSnapshot.js';
  * Purc_Stk :140, SaleReturn_Stk :247, Purc_Rtn_Stk :331, Tag_Opbl_Stk :28, Apr_Isu_Stk :68, Apr_Rtn_Stk :81, Tag_Can_Stk
  * :54, Wh_Sale_Stk :153). Every form writes that time as the voucher date and the time of day, `mVchDate.Text + " " +
  * mTime.Text` (TR_SALE.cs:15472, :15666; TR_PURC.cs:13148; TR_SALE_RTN.cs:13108; TR_KR_ISU.cs:5211), and keeps the saved
- * time when the voucher is reopened (TR_SALE.cs:14242). MAIN_STOCK.ENTRY_TIME is a `date` in the web, so the expected
- * value of every stock row is the date of its source row's VCH_TIME, read back from the database, and the voucher date.
+ * time when the voucher is reopened (TR_SALE.cs:14242). The expected value of every stock row is its
+ * source row's VCH_TIME, read back from the database: the voucher date and the shop's clock at the first save.
  *
  * Sales, the hallmark sale, Purchase, Sales Return and Purchase Rtn leave ENTRY_TIME to the posting layer (B131); the
  * other writers set it themselves, and are here so that no Lite stock writer goes unasserted. The clock is fixed: 00:53 on
@@ -27,6 +27,8 @@ import { snapshotTenant, tenantTables } from './tenantSnapshot.js';
  */
 const FROZEN = new Date('2026-11-30T19:23:45.678Z');
 const TODAY = '2026-12-01';
+/** FROZEN on a clock in India. */
+const CLOCK = '00:53:45';
 const DAY = '2026-11-28';
 const DAY2 = '2026-11-29';
 const CO = '01';
@@ -50,11 +52,11 @@ const SOURCE_TABLES = [
   'RATE_CUT_ISU',
 ] as const;
 type SourceTable = (typeof SOURCE_TABLES)[number];
-const SOURCE_DAYS: Readonly<Record<SourceTable, string>> = Object.freeze(
+const SOURCE_TIMES: Readonly<Record<SourceTable, string>> = Object.freeze(
   Object.fromEntries(
     SOURCE_TABLES.map((table) => [
       table,
-      `SELECT DISTINCT coalesce("VCH_TIME"::date::text,'NULL') AS d FROM "${table}"
+      `SELECT DISTINCT coalesce(to_jsonb("VCH_TIME")#>>'{}','NULL') AS d FROM "${table}"
         WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4 AND "CO_BOOK"=$5 AND "VCH_NO"=$6
         ORDER BY 1`,
     ]),
@@ -180,8 +182,8 @@ export function stockEntryTimeRoutesSuite(
             vchNo,
           )
         ).map((row) => row.r);
-      const sourceDays = async (table: SourceTable, book: string, vchNo: string) => {
-        const sql = SOURCE_DAYS[table];
+      const sourceTimes = async (table: SourceTable, book: string, vchNo: string) => {
+        const sql = SOURCE_TIMES[table];
         if (!sql) throw new Error(`${table} is not a stock source table`);
         return (await query<{ d: string }>(sql, tenant, CO, LC, YEAR, book, vchNo)).map(
           (row) => row.d,
@@ -229,13 +231,15 @@ export function stockEntryTimeRoutesSuite(
         }
         throw new Error(`the Stock check does not list ${book}/${vchNo}`);
       };
-      /** The stock rows of the voucher all carry `day`, the date of their source rows' VCH_TIME. */
+      /** The stock rows of the voucher all carry one time, that of their source rows: `day` and the clock of the first save. */
       const expectStamped = async (family: Family, vchNo: string, day: string) => {
         const rows = await stockRows(family.book, vchNo);
         expect(rows.length, `${family.name}: stock rows`).toBeGreaterThan(0);
-        expect(rows.map((row) => row.ENTRY_TIME)).toEqual(rows.map(() => day));
+        const time = String(rows[0]!.ENTRY_TIME);
+        expect(time.slice(0, 19)).toBe(`${day}T${CLOCK}`);
+        expect(rows.map((row) => row.ENTRY_TIME)).toEqual(rows.map(() => time));
         for (const source of family.sources)
-          expect(await sourceDays(source, family.book, vchNo), source).toEqual([day]);
+          expect(await sourceTimes(source, family.book, vchNo), source).toEqual([time]);
         expect((await stockCheckOf(family.area, family.book, vchNo)).entryTime).toEqual([]);
         return rows;
       };
@@ -773,8 +777,8 @@ export function stockEntryTimeRoutesSuite(
       it.each([...stamped, ...ownTime])(
         '$name: create, reopen and unchanged save, a new date and delete keep ENTRY_TIME at the voucher time',
         async (family) => {
-          // Create: every stock row carries the voucher date, the date of its source rows' VCH_TIME, never the night
-          // it was saved on (1 December in India); the Stock check finds no ENTRY_TIME cell to differ.
+          // Create: every stock row carries its source rows' VCH_TIME: the voucher date, never the night it was
+          // saved on (1 December in India), and the clock; the Stock check finds no ENTRY_TIME cell to differ.
           const vchNo = await family.create();
           const created = await expectStamped(family, vchNo, DAY);
 

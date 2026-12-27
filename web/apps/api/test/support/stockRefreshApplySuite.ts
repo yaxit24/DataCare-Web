@@ -198,7 +198,7 @@ export function stockRefreshApplySuite(T: string, OTHER: string): void {
       KR_OTH_AMT: 0,
       KR_COST: 0,
       EMP_CODE: '',
-      ENTRY_TIME: D,
+      ENTRY_TIME: `${D}T10:30:00`,
       MAIN_USER: 'u1',
       DATA_TYPE: 'A',
       DESIGN_NO: '',

@@ -20,10 +20,10 @@ import { tenantTables } from './tenantSnapshot.js';
  * :375, Fan_InWord_Stk :768, Fine_CUT_Stk :564, Tag_Wt_Diff_Stk :217-221, Tag_Counter_trfr_Stk :551-553), written as the
  * voucher date and the time of day (`mVchDate.Text + " " + mTime.Text`, TR_KR_ISU.cs:5211, TR_INOUT.cs:8648,
  * TR_FN_INOUT.cs:5258, TR_FINE_SL_PR.cs:4564, :4594, :4649); Item_Lot_Stk copies the line's date, `A.VCH_DATE` (:42),
- * as ITM_LOT_DETL has no VCH_TIME. MAIN_STOCK.ENTRY_TIME is a `date` in the web, so every case expects the voucher date.
+ * as ITM_LOT_DETL has no VCH_TIME. Every case expects the voucher date.
  *
- * Where the web writer stores the voucher time on its source rows (Karigar Issue, Stock In, Fine In/Out) the stock row's
- * date is that time's date. Where it does not (Item Lot as the desktop; Fine Sale, which leaves CUT_DATA, CUT_DETL and
+ * Where the web writer stores the voucher time on its source rows (Karigar Issue, Stock In, Fine In/Out) the stock row
+ * carries that time. Where it does not (Item Lot as the desktop; Fine Sale, which leaves CUT_DATA, CUT_DETL and
  * CUT_STK_DETL without the time the desktop writes; Counter Trfr and Tag Wt Change, which post no source row at all) the
  * stock row takes its own VCH_DATE, the date part of the desktop's VCH_TIME. Run with the API process in UTC and in
  * Asia/Kolkata, on a frozen clock. Synthetic data only.
@@ -39,11 +39,11 @@ const YEAR = '2026-2027';
 /** The source tables whose VCH_TIME a stock row copies: a closed list, each with its own static query. */
 const SOURCE_TABLES = ['KR_DETL', 'INOUT_DETL'] as const;
 type SourceTable = (typeof SOURCE_TABLES)[number];
-const SOURCE_DAYS: Readonly<Record<SourceTable, string>> = Object.freeze(
+const SOURCE_TIMES: Readonly<Record<SourceTable, string>> = Object.freeze(
   Object.fromEntries(
     SOURCE_TABLES.map((table) => [
       table,
-      `SELECT DISTINCT coalesce("VCH_TIME"::date::text,'NULL') AS d FROM "${table}"
+      `SELECT DISTINCT coalesce("VCH_TIME"::text,'NULL') AS d FROM "${table}"
         WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 ORDER BY 1`,
     ]),
   ) as Record<SourceTable, string>,
@@ -96,8 +96,8 @@ export function stockEntryTimeSuite(tenant: string, processZone: string): void {
           coBook,
           formatVoucherNo(vchNo),
         )) as Array<{ entry: string; day: string }>;
-      const sourceDays = async (table: SourceTable, coBook: string, vchNo: number | string) => {
-        const sql = SOURCE_DAYS[table];
+      const sourceTimes = async (table: SourceTable, coBook: string, vchNo: number | string) => {
+        const sql = SOURCE_TIMES[table];
         if (!sql) throw new Error(`${table} is not a stock source table`);
         return (await query(sql, tenant, coBook, formatVoucherNo(vchNo))).map(
           (row) => row.d as string,
@@ -290,9 +290,11 @@ export function stockEntryTimeSuite(tenant: string, processZone: string): void {
         const vchNo = await family.create();
         const stock = await stockOf(family.book, vchNo);
         expect(stock.length).toBeGreaterThan(0);
-        expect(stock).toEqual(stock.map(() => ({ entry: DAY, day: DAY })));
+        const entry = family.source ? stock[0]!.entry : `${DAY} 00:00:00`;
+        expect(stock).toEqual(stock.map(() => ({ entry, day: DAY })));
+        expect(entry.slice(0, 10)).toBe(DAY);
         if (family.source)
-          expect(await sourceDays(family.source, family.book, vchNo)).toEqual([DAY]);
+          expect(await sourceTimes(family.source, family.book, vchNo)).toEqual([entry]);
       });
     },
   );

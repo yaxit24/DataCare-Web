@@ -6,8 +6,8 @@
  * form writes that time as the voucher date and the time of day, `mVchDate.Text + " " + mTime.Text` (TR_SALE.cs:15472,
  * TR_PURC.cs:13148, TR_SALE_RTN.cs:13108, TR_KR_ISU.cs:5211, TR_INOUT.cs:8648). Nine copy the line's date instead,
  * `A.VCH_DATE` (Item_Lot_Stk :42, InWord_Stk :379, the MFG_IDTL rows :478-:538), and Itm_Opbl_Stk writes the day
- * before the year opens (:15, :17). The web column holds the date only (MAIN_STOCK.ENTRY_TIME is a `date`), so what is
- * stored is the voucher's day.
+ * before the year opens (:15, :17). The web column was a `date` until migration 20261227120000, so a row saved before it
+ * holds the voucher's day at midnight.
  *
  * The rule, applied by the posting layer to every MAIN_STOCK row of a write set (posting.ts):
  *   - a value the writer supplies wins (Item Opening's day before the year, the rate cut's voucher date);
