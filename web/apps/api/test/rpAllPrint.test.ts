@@ -163,6 +163,13 @@ describe('RP_ALL prints in the desktop layout', () => {
     );
     expect(named.length).toBeGreaterThan(20);
     expect(names.filter((t) => rule(t).includes('"\\A"'))).toEqual(named);
+    // The registers print no number at all (Q-purch2-purc-reg-viewer-desk.png).
+    expect(names.filter((t) => !named.includes(t))).toEqual([
+      'SalesSumm',
+      'SalesRtnSumm',
+      'PurcSumm',
+    ]);
+    expect(rule('PurcSumm')).toBe('');
   });
 
   it('no digit of a wide amount is cut: numbers stand by their right edge', () => {

@@ -993,6 +993,18 @@ async function outputs(ctx) {
         .flat()
         .filter((cell) => /^-?\d+\.\d{2,3}$/.test(cell) && !printed.includes(cell));
       assert.deepEqual(missing, [], `${caption}: every figure of the grid is on the print`);
+      // U397: the page number stands at the end of the title line; Sales Reg prints none.
+      const numbered = /@top-right\{content:"\\A" counter\(page\)/.test(paper);
+      assert.equal(numbered, caption !== 'Sales Reg', `${caption}: page number`);
+      if (caption === 'Sales Report') {
+        // U394: SaleReport hides the N of a line without a tag; it stays on the bill itself.
+        const [stored] = await ctx.rows(
+          `SELECT count(*)::int n FROM "SL_DETL" WHERE tenant_id=$1 AND "VCH_NO"=ANY($2::text[]) AND "TAG_NO"='N'`,
+          vouchers.map((v) => v.no),
+        );
+        assert.ok(stored.n > 0, 'bills without a tag are in the report');
+        assert.ok(!printed.includes('N') && !gridRows.flat().includes('N'), 'no N for a tag');
+      }
       const pdf = await (await page.request.get(asked.url())).body();
       assert.ok(pdf.subarray(0, 5).equals(Buffer.from('%PDF-')));
       captures.push({

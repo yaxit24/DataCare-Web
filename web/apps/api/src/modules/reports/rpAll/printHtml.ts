@@ -254,11 +254,11 @@ export function rpAllPrintHtml(result: PrintableResult, company: PrintCompany): 
     .join('');
 
   /**
-   * The number stands at the right end of the title line; without a place in the template, in the corner. The margin box
+   * The number stands at the right end of the title line; a register has none (SalesSumm, PurcSumm). The margin box
    * is only as high as the margin, so an empty first line of the right height carries the number down to the title.
    */
   const numberAt = (item?: Item): string => {
-    if (!item) return 'content:counter(page);font:9pt Arial,sans-serif';
+    if (!item) return '';
     const middle = 24 + (item.y / 20 + item.size * 0.57) * scale;
     const right =
       ROOM[form.landscape ? 'landscape' : 'portrait'] - ((item.x + item.width) / 20) * scale;

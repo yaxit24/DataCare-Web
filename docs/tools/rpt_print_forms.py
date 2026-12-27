@@ -31,7 +31,8 @@ SECTIONS = {
     'PurcSumm': {'Section6': 'voucher', 'Section7': 'f0', 'Section8': 'grand'},
     'SalesItem': ITEM, 'SalesRtnItem': ITEM, 'SalesGroupWise': ITEM, 'PurcGroupWise': ITEM,
     'EmpSaleReport': {'Section12': 'g0', 'Section4': 'voucher', 'Section6': 'sub', 'Section13': 'f0'},
-    'WhSalesIsuRec': WH, 'WhSalesSumm': WH,
+    'SalesWithOrder': {'Section7': 'line', 'Section11': 'grand'},
+    'WhSalesIsuRec': WH, 'WhSalesSumm': WH, 'LbrWorkRpt': WH,
     'WhSalesEmp': {'Section16': 'g1', 'Section6': 'g2', 'Section17': 'f1'},
     'CounterSale': {'Section5': 'g0', 'Section13': 'g1', 'Section7': 'line', 'Section11': 'grand'},
     'PurcItem': {'Section6': 'g0', 'Section7': 'g1', 'Section8': 'line', 'Section10': 'f0', 'Section11': 'grand'},
@@ -76,6 +77,7 @@ FIELDS = {
     '@PandingTot': 'pendingAmt', '@AcName': 'billParty', '@ItemAmt': 'itemAmt', '@NetAmt': 'netAmt,lineNetAmt',
     '@TagPcs': 'pcs', '@TagGwt': 'grossWt', '@TagNwt': 'netWt', '@TagOth': 'otherAmount', '@OutPcs': 'outPcs',
     '@InPcs': 'inPcs', '@PanPcs': 'pendingPcs', '@Pcs': 'pcs', '@Grwt': 'gwt', '@Finewt': 'fine', '@OtherTot': 'lbrOth',
+    'ORD_NO': 'ordNo', 'ORD_YRCD': 'ordYrcd', 'ORD_DBCD': 'ordDbcd',
     'IT_PCS': 'subPcs', 'IT_GWT': 'subGwt', 'IT_RATE': 'subRate', 'IT_NET_AMT': 'subNetAmt',
 }
 # Where one name means another column in one band of one layout.
