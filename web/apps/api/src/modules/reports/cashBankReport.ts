@@ -440,9 +440,11 @@ function legScope(
   coBook: string | undefined,
   params: unknown[],
   year?: string,
+  withCarried = false,
 ) {
   params.push(s.tenantId, s.coCode, acCode);
-  let sql = `d.tenant_id=$1 AND d."CO_CODE"=$2 AND d."AC_CODE"=$3 AND ${notCarriedOpening('d')}`;
+  let sql = `d.tenant_id=$1 AND d."CO_CODE"=$2 AND d."AC_CODE"=$3`;
+  if (!withCarried) sql += ` AND ${notCarriedOpening('d')}`;
   if (s.lcCode) {
     params.push(s.lcCode);
     sql += ` AND d."LC_CODE"=$${params.length}`;
@@ -459,7 +461,11 @@ function legScope(
   return sql + dataTypeSql(s.dataType, 'd."DATA_TYPE"');
 }
 
-/** RP_CASH_BANK.cs:3160: Σ(Cr - Dr) of the account before the From date, as the desktop's two CASE columns. */
+/**
+ * RP_CASH_BANK.cs:3160: Σ(Cr - Dr) of the account before the From date, as the desktop's two CASE columns. With a Book it
+ * is that book's rows in the session year only: the desktop's year has its own database, where what came before is one
+ * carried row of book 000, so it counts for that book and for no other (B331).
+ */
 async function openingNet(
   tx: Tx,
   s: CashBankScope,
@@ -468,7 +474,9 @@ async function openingNet(
   fromDate: string,
 ): Promise<number> {
   const params: unknown[] = [];
-  const scope = legScope(s, acCode, coBook, params);
+  const scope = coBook
+    ? legScope(s, acCode, coBook, params, s.coYear, true)
+    : legScope(s, acCode, coBook, params);
   params.push(fromDate);
   const rows = await tx.$queryRawUnsafe<Array<{ net: string }>>(
     `SELECT coalesce(sum(coalesce(d."CR_AMT",0)-coalesce(d."DR_AMT",0)),0)::text AS net
