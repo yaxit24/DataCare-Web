@@ -1,4 +1,4 @@
-import { removeRow } from './gridRows.mjs';
+import { removeRow, showColumns } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { addDays, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { isoOfBox } from './dateBox.mjs';
@@ -238,6 +238,57 @@ export function tagOpeningWpM2Cases(h) {
           await removeVoucher(page, saved.vchNo);
         }
       },
+    ),
+    C(
+      'wpm2.stone-typed-weight',
+      'T05',
+      'mutation',
+      'NextDm TR_TAG_OPBL.cs:4673-4677: a stone entered by its Weight and Rate keeps the Weight, KrWt takes it, and the stone is saved with its amount; KrAWt hidden as the installer leaves it (B340)',
+      (ctx) =>
+        showColumns(
+          ctx,
+          'TAG_IDTL',
+          ['KrAWt'],
+          async () => {
+            const { page } = await ctx.session();
+            await at1366(page);
+            await openScreen(page);
+            await fillTag(page, 1, { gross: '10.5', touch: '91.6' });
+            const stone = (field) => page.getByTestId(`tag-opening-stone-${field}-0`);
+            assert.equal(await stone('karigarActWt').count(), 0);
+            for (const [field, value] of [
+              ['grossWt', '0.300'],
+              ['rate', '3000'],
+            ]) {
+              await stone(field).fill(value);
+              await stone(field).blur();
+            }
+            assert.equal(await stone('grossWt').inputValue(), '0.300');
+            assert.equal(await stone('amount').inputValue(), '900.00');
+            assert.equal(await grid(page, 'othAmt', 1).inputValue(), '900.00');
+            const saved = await saveNew(page);
+            try {
+              const stored = await ctx.rows(
+                `SELECT s."IT_GWT"::float gwt, s."KR_WT"::float kr, s."IT_AMT"::float amt, t."OTH_AMT"::float oth
+                   FROM "BAR_DETL" t LEFT JOIN "BAR_IDTL" s ON s.tenant_id=t.tenant_id AND s."CO_BOOK"=t."CO_BOOK"
+                        AND s."VCH_NO"=t."VCH_NO" AND s."TAG_NO"=t."TAG_NO"
+                  WHERE t.tenant_id=$1 AND t."CO_BOOK"=$2 AND t."VCH_NO"=$3`,
+                OPEN_BOOK,
+                saved.vchNo,
+              );
+              assert.deepEqual(stored, [{ gwt: 0.3, kr: 0.3, amt: 900, oth: 900 }]);
+              return {
+                observation: `stored ${JSON.stringify(stored)}`,
+                expected: 'Weight 0.300 x 3000 = 900.00 on the stone and on the tag',
+                database: { stored },
+                downstream: { voucher: saved.vchNo },
+              };
+            } finally {
+              await removeVoucher(page, saved.vchNo);
+            }
+          },
+          'N',
+        ),
     ),
     C(
       'wpm2.stock-item-header',
