@@ -230,6 +230,7 @@ import {
   tagOpeningSetDefaultLabelFile,
   tagOpeningSetup,
 } from '../modules/stock/tagOpeningPrint.js';
+import { labelPrinterOf } from '../modules/stock/tagLabelSheet.js';
 import { tagOpeningEntryFacts } from '../modules/stock/tagOpeningHelps.js';
 import { registerTagOpeningRoutes } from './tagOpening.js';
 import { registerVoucherNavigationRoutes } from './voucherNavigation.js';
@@ -4842,7 +4843,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
         labelSkip: b.labelSkip,
         labelFile: b.labelFile,
         srNo: b.srNo,
-        printer: { x: b.printer?.x, y: b.printer?.y, dpi: b.printer?.dpi },
+        printer: labelPrinterOf(b.printer),
       });
       return reply.code(200).type('text/html; charset=utf-8').send(out.html);
     } catch (e: any) {

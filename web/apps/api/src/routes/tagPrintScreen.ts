@@ -16,6 +16,9 @@ import {
   tagPrintVoucher,
   tagPrintVouchers,
 } from '../modules/stock/tagPrintScreen.js';
+import { labelPrinterOf } from '../modules/stock/tagLabelSheet.js';
+import { LabelRollValidationError } from '../modules/stock/tagLabelRoll.js';
+import { esc } from '../modules/stock/tagPrint.js';
 
 /** The rights row of the screen (routePolicy 'Inventory/Tag Print', desktop SUB_MENU 'Tag Print'). */
 const FORM = 'Inventory/Tag Print';
@@ -129,10 +132,20 @@ export function registerTagPrintScreenRoutes(
   });
   app.get('/stock/tag-print-screen/labels', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;
-    // The device's own printer setup (web addition): position in mm and resolution; `test=1` is the Test Label.
-    const printer = { x: q(req, 'x'), y: q(req, 'y'), dpi: q(req, 'dpi') };
+    // The device's own printer setup (web addition): position, resolution, label roll; `test=1` is the Test Label.
+    const printer = labelPrinterOf(req.query);
     const render = q(req, 'test') === '1' ? tagPrintTestLabel : tagPrintLabels;
-    const html = await render(prisma, scope(req), q(req, 'file'), printer);
+    let html: string;
+    try {
+      html = await render(prisma, scope(req), q(req, 'file'), printer);
+    } catch (e) {
+      // The sheet opens in a window of its own, so a refused label size answers as a page that says why.
+      if (!(e instanceof LabelRollValidationError)) throw e;
+      return reply
+        .code(400)
+        .type('text/html; charset=utf-8')
+        .send(`<!doctype html><title>Tag Labels</title><p role="alert">${esc(e.message)}</p>`);
+    }
     return reply.code(200).type('text/html; charset=utf-8').send(html);
   });
 }

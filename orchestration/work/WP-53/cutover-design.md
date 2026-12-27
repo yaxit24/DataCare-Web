@@ -712,7 +712,20 @@ node tools/cutover/compare.mjs compare --tenant=trial-r24 --from=D:\cutover-loca
 - Built differently from §4: rows are compared in Postgres (`EXCEPT ALL`, both ways) and not by checksums, so every
   differing row is found; values are read from the float itself, because SQL Server does not turn `1.0e+007` text into a
   decimal; every account is compared per day, not only cash and bank.
-- Not built yet: what the web's own screens and reports show (L3), and the previous year against the opening (R9).
+- What the web's own screens show (L3) and the year before against the opening (R9) follow below.
+
+**The year before (R9)**, only when last year's backup is there too. `figures` is run on both year databases; then:
+
+```sh
+node tools/cutover/carry.mjs carry --previous=<figures of last year> --live=<figures of this year> --local-dir=<new folder>
+```
+
+It needs no web database. Closing against opening: money, gold and silver of every account of main groups 1 and 2
+(`BtmSchm.cs:2699-2724`), pieces, gross and net of every untagged item (`:2887`), and every tag that was in stock
+(`:2281`). It checks the shop's own Balance TrFr, not the move: exit code 2 is told to the shop and stops nothing. The
+usual reason is a voucher of the old year changed after the carry. `withoutAccount` counts codes with a balance and no
+account in Party Master, which the desktop leaves behind without a word. Figures written before 27 Dec 2026 lack three
+totals this needs: run `figures` again.
 
 ---
 

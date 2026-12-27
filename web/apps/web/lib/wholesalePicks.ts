@@ -105,6 +105,9 @@ export function lineFromTag(
     rateType: RATE_TYPES.has(rateType) ? rateType : '',
     mrp: cell(row.ITM_MRP),
     tagCost: cell(row.KR_COST),
+    // B345: the tag's own weights stay on the line when its weights are typed over (:10632-10634, saved :13076-13077).
+    tagGrossWt: cell(row.ITM_GWT),
+    tagNetWt: cell(row.ITM_NWT),
     explicit: true,
   };
   // A BAR_DETL tag carries its fine; a web-created tag (TAG_STOCK only) has none and is computed.
