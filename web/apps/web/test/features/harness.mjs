@@ -514,6 +514,19 @@ export async function runModule(stack, module, { onlyCases } = {}) {
     console.log(`  ${outcome.status === 'passed' ? 'PASS' : 'FAIL'} ${testCase.id}`);
     if (outcome.status !== 'passed') console.log(`       ${outcome.observation.split('\n')[0]}`);
   }
+  // A module's own data goes when the module is over, whichever of its cases ran.
+  let finishProblem = null;
+  if (module.finish)
+    try {
+      await module.finish({
+        stack,
+        owner: stack.owner,
+        tenantId: TENANT,
+        rows: (sql, ...params) => stack.owner.$queryRawUnsafe(sql, TENANT, ...params),
+      });
+    } catch (error) {
+      finishProblem = String(error?.message ?? error);
+    }
   const run = {
     feature: module.feature,
     candidate: matrix.candidate,
@@ -530,7 +543,7 @@ export async function runModule(stack, module, { onlyCases } = {}) {
   };
   writeFileSync(resolve(moduleDir, 'run.json'), `${JSON.stringify(run, null, 2)}\n`);
   assert.equal(interceptions, 0, `${module.feature}: request interception is not allowed`);
-  return { matrix, run, moduleDir, weak };
+  return { matrix, run, moduleDir, weak, finishProblem };
 }
 
 /** The contract's own validator, so the suite cannot drift from it. */

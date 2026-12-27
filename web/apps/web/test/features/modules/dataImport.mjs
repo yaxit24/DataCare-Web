@@ -176,12 +176,19 @@ async function importThroughScreen(page, file) {
   });
   const preview = await choose(page, file);
   assert.equal(preview.status, 200, JSON.stringify(preview.body));
-  const applied = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === '/api/utilities/data-import/lite/apply',
-  );
   await acknowledge(page);
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
-  const r = await applied;
+  const importButton = page.getByRole('button', { name: 'Import', exact: true });
+  assert.equal(
+    await importButton.isEnabled(),
+    true,
+    `Import is offered: ${await page.locator('main').innerText()}`,
+  );
+  const [r] = await Promise.all([
+    page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/utilities/data-import/lite/apply',
+    ),
+    importButton.click(),
+  ]);
   return {
     status: r.status(),
     body: await r.json(),
@@ -1042,23 +1049,17 @@ export const dataImport = {
     C(
       'source.real-lite-mdb',
       'T07',
-      'mutation',
-      'UT_IMPORT.cs:3193-3202 TrfrConn opens the .mdb with Jet OLEDB 4.0; :8413-8445 the five steps. A Jet 4 file made by orchestration/compare/lab/litesoft-synthetic/make_litesoft_synthetic.py, its rows are the expectation',
+      'refusal',
+      'UT_IMPORT.cs:3193-3202 TrfrConn opens the .mdb with Jet OLEDB 4.0. A Jet 4 file made by orchestration/compare/lab/litesoft-synthetic/make_litesoft_synthetic.py is read by the real reader; it holds the companies 01 and 02, so company 07 gets nothing. Its import into a company 01 is apps/api/test/dataImportRealFile.db.test.ts',
       async (ctx) => {
         // The real reader, not the table fixture of the other cases.
         delete process.env.DATACARE_IMPORT_FIXTURE_READER;
         try {
           await freshCompany(ctx);
-          // The file is of the year 2026-2027 and the import takes that year's rows only, whatever today is.
-          await ctx.owner.$executeRawUnsafe(
-            `UPDATE "YEAR_MAST" SET "CO_YEAR"='2026-2027',"OP_DATE"='2026-04-01',"CL_DATE"='2027-03-31'
-              WHERE tenant_id=$1 AND "CO_CODE"=$2`,
-            TENANT,
-            CO,
-          );
           const s = await companySession(ctx, 'real-mdb');
           await openScreen(s.page);
-          const file = {
+          const before = await companyCounts(ctx);
+          const preview = await choose(s.page, {
             name: 'litesoft-synthetic.mdb',
             mimeType: 'application/octet-stream',
             buffer: readFileSync(
@@ -1067,59 +1068,23 @@ export const dataImport = {
                 '../orchestration/compare/lab/litesoft-synthetic/litesoft-synthetic.mdb',
               ),
             ),
-          };
-          const result = await importThroughScreen(s.page, file);
-          assert.equal(result.status, 200, JSON.stringify(result.body));
-          await s.page.waitForURL('**/login', { timeout: 20_000 });
-          const count = async (table, where) =>
-            (
-              await ctx.rows(
-                `SELECT count(*)::int n FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND ${where}`,
-                CO,
-              )
-            )[0].n;
-          const openings = await ctx.rows(
-            `SELECT btrim("AC_CODE") ac,"OP_AMT"::float8 amt,"OP_SIGN" s,"FINE_BAL"::float8 gold,"FINE_SIGN" gs,"SL_FINE_BAL"::float8 silver,"SL_FINE_SIGN" ss
-               FROM "OP_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE" LIKE '0010%' OR tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE" LIKE '0011%' ORDER BY 1`,
-            CO,
-          );
-          const side = (value, sign) => (value ? `${value} ${sign}` : '');
-          const read = Object.fromEntries(
-            openings.map((o) => [
-              o.ac,
-              [side(o.amt, o.s), side(o.gold, o.gs), side(o.silver, o.ss)].join('|'),
-            ]),
-          );
-          const expected = {
-            // 00108 nets to nothing, 00111 and 00112 are left out (:4333-4350; after the closing date).
-            openings: {
-              '00106': '12500.5 C||',
-              '00107': '8400.25 D||',
-              '00109': '|12.345 C|',
-              '00110': '||250.5 D',
-              '00113': '749.9 C|4.25 C|100 C',
-            },
-            accounts: 13,
-            items: 6,
-            tags: 4,
-          };
-          const database = {
-            openings: read,
-            accounts: await count('AC_MAST', `"AC_NAME" LIKE 'M1 %'`),
-            items: await count('ITEM_MAST', `"IT_CODE" LIKE 'M1%'`),
-            tags: (
-              await ctx.rows(
-                `SELECT DISTINCT "TAG_NO" t FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2`,
-                CO,
-              )
-            ).length,
-          };
-          assert.deepEqual(database, expected);
+          });
+          assert.equal(preview.status, 200);
+          const shown = await s.page.locator('main').innerText();
+          // The rows the script inserts, table by table.
+          const tables =
+            'AC_MAST 15, AREA_MAST 3, PRODUCT_MAST 3, GROUP_MAST 4, TABLE_MAST 2, ITEM_MAST 7, AC_DATA 17, MAIN_STOCK 11, MAIN_TAG_DATA 6, BAR_DETL 7, BAR_IDTL 5, BOOK_DATA 2';
+          assert.ok(shown.includes(`Tables read: ${tables}`), shown);
+          const refusal = `The file has no rows for company ${CO} (it holds company 01, 02); nothing was imported.`;
+          assert.ok(shown.includes(refusal), shown);
+          const importButton = s.page.getByRole('button', { name: 'Import', exact: true });
+          assert.equal(await importButton.isDisabled(), true);
+          const after = await companyCounts(ctx);
+          assert.deepEqual(after, before);
           return {
-            observation: `an Access file imported through the screen: ${JSON.stringify(database)}`,
-            expected,
-            database,
-            downstream: { steps: steps(result.preview) },
+            observation: `a real Access file is read (${tables}); ${refusal}`,
+            expected: { tables, refusal },
+            database: { before, after },
           };
         } finally {
           fixtureOn();

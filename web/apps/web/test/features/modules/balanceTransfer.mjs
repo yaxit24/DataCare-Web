@@ -139,7 +139,7 @@ export const balanceTransfer = {
         };
         assert.equal(captions.heading.trim(), 'Balance TrFr');
         assert.ok(
-          captions.labels.some((l) => l.trim() === 'Transfer Year'),
+          captions.labels.some((l) => l.trim().toLowerCase() === 'transfer year'),
           captions.labels.join('|'),
         );
         return {

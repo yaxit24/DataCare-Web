@@ -1566,10 +1566,10 @@ export const companyMaster = {
         });
         const mark = async () => [
           await ctx.rows(
-            `SELECT "AC_GR" c,"AC_GR_NAME" n FROM "AC_GROUP" WHERE tenant_id=$1 AND "AC_GR" LIKE 'Z%' ORDER BY 1`,
+            `SELECT "AC_GR" c,"AC_GR_NAME" n FROM "AC_GROUP" WHERE tenant_id=$1 AND "AC_GR" IN ('Z1','Z2') ORDER BY 1`,
           ),
           await ctx.rows(
-            `SELECT "GR_CODE" c,"GR_NAME" n FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE" LIKE 'Z%' ORDER BY 1`,
+            `SELECT "GR_CODE" c,"GR_NAME" n FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE" IN ('Z1','Z2') ORDER BY 1`,
           ),
         ];
         try {
@@ -1624,11 +1624,11 @@ export const companyMaster = {
           };
         } finally {
           await ctx.owner.$executeRawUnsafe(
-            `DELETE FROM "AC_GROUP" WHERE tenant_id=$1 AND "AC_GR" LIKE 'Z%'`,
+            `DELETE FROM "AC_GROUP" WHERE tenant_id=$1 AND "AC_GR" IN ('Z1','Z2')`,
             TENANT,
           );
           await ctx.owner.$executeRawUnsafe(
-            `DELETE FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE" LIKE 'Z%'`,
+            `DELETE FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE" IN ('Z1','Z2')`,
             TENANT,
           );
         }

@@ -238,14 +238,16 @@ try {
   resetSavedLogins();
   for (const module of modules) {
     console.log(`\n=== ${module.feature}: ${module.title} (${module.cases.length} cases) ===`);
-    const { run, moduleDir, weak } = await runModule(stack, module, { onlyCases });
+    const { run, moduleDir, weak, finishProblem } = await runModule(stack, module, { onlyCases });
     const { summary } = validateBundle(moduleDir);
     const gate = compareBaseline(module.feature, run, beyondLite ? {} : baseline);
     report.modules.push({ feature: module.feature, summary, gate });
     console.log(
       `  -> applicable ${summary.applicableCases}, passed ${summary.counts?.passed}, failed ${summary.counts?.failed}, blocked ${summary.counts?.blocked}, untested ${summary.counts?.untested}; browser pass ${summary.browserBusinessPassPct}%`,
     );
-    for (const line of weak) console.log(`  WEAK ${line}`);
+    if (finishProblem) gateProblems.push(`${module.feature}: ${finishProblem}`);
+    // A case that compares nothing proves nothing (caseChecks.mjs).
+    gateProblems.push(...weak.map((line) => `${module.feature}: WEAK ${line}`));
     const whole = wholeModule.get(module.feature);
     const isPart = module.cases.length < whole.size;
     const errors = (summary.errors ?? []).filter((e) => !(isPart && e === NOT_EVERY_GROUP));
