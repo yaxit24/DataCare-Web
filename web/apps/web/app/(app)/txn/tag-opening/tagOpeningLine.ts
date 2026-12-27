@@ -1,3 +1,4 @@
+import { vbVal } from '@datacare/core';
 import {
   stoneRowFromApi,
   subDetailInputs,
@@ -12,7 +13,7 @@ import type { TagColumnView } from './tagOpeningColumns';
  * sends it (TR_TAG_OPBL).
  */
 
-const n = (value: string): number => Number(value || 0);
+const n = (value: string): number => vbVal(value); // Val(cell.Text), B338
 
 /** One grid row: every BAR_DETL field the form keeps, as typed text. */
 export interface Line {

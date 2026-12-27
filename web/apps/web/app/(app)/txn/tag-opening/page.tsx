@@ -62,7 +62,7 @@ import { CELL_HELPS, withHelpPick, type CellHelpKind, type HelpRow } from './tag
 import { HelpDialog } from '../../../../components/HelpDialog';
 import { gridArrow } from '../../../../lib/gridArrow';
 import { deleteRefusal } from '../../../../lib/cashBankEntry';
-import { tagStoneColumns } from '@datacare/core';
+import { tagStoneColumns, vbVal } from '@datacare/core';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { TagRenumber } from './TagRenumber';
 import { ActionBar } from '../../../../components/ActionBar';
@@ -157,7 +157,7 @@ interface SavedOpening {
   version: string;
   notice?: string;
 }
-const n = (v: string) => Number(v || 0);
+const n = (v: string) => vbVal(v); // Val(cell.Text), B338
 const currentDate = () => todayLocal();
 const gridCell = (row: number, column: number) => ({
   'data-grid-row': row,

@@ -3,7 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { PurchaseSaleLink, PurchaseEntryFields } from '../../../../components/PurchaseSaleLink';
 import { useRouter } from 'next/navigation';
-import { purchaseCashPartyCash, purchaseGridTotals, PURCHASE_CASH_PARTY } from '@datacare/core';
+import {
+  purchaseCashPartyCash,
+  purchaseGridTotals,
+  PURCHASE_CASH_PARTY,
+  vbVal,
+} from '@datacare/core';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useFormRights, usePrintGate } from '../../../../lib/formRights';
 import { PrintMenu } from '../../../../components/WholesalePrintBar';
@@ -75,7 +80,7 @@ import { BANK_HELP_PATH, CARD_HELP_PATH } from '../../../../lib/lookupHelp';
 import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { isInterStateType } from '../../../../lib/interState';
 
-const n = (v: string | number) => Number(v || 0);
+const n = (v: string | number) => vbVal(v); // Val(cell.Text), B338
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
 const editableString = (v: unknown) => (v == null ? '' : String(v));
 /** TR_PURC.cs:13859, :13897. */

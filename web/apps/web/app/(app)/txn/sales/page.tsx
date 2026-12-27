@@ -55,7 +55,7 @@ import {
   SALE_GRID_COLUMN,
   SaleItemsGrid,
 } from '../../../../components/SaleItemsGrid';
-import { billTotals, lineNet as lineNetAmount, walkInCashFigures } from '@datacare/core';
+import { billTotals, lineNet as lineNetAmount, walkInCashFigures, vbVal } from '@datacare/core';
 import {
   oldGoldBody,
   oldGoldValue,
@@ -135,7 +135,7 @@ interface Totals {
   roundOff: number;
   total: number;
 }
-const n = (v: string) => Number(v || 0);
+const n = (v: string) => vbVal(v); // Val(cell.Text): letters or a lone "-" are 0 (B338)
 /** A box this form shows (`shown`), or that a saved bill has a figure in. */
 const storedOnly = (
   label: string,
@@ -1346,7 +1346,11 @@ export default function SalesEntryPage() {
                   <label>{label}</label>
                   <input
                     value={headerExtra[key] ?? ''}
-                    onChange={(e) => setHeaderExtra((h) => ({ ...h, [key]: e.target.value }))}
+                    onChange={(e) => {
+                      setHeaderExtra((h) => ({ ...h, [key]: e.target.value }));
+                      // An unfixed bill has no metal amount, so the saved bill's tax no longer fits (B339).
+                      if (key === 'rateUnfix') setTypedTax(null);
+                    }}
                   />
                 </div>
               ))}

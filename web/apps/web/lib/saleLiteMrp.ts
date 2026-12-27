@@ -6,6 +6,7 @@ import {
   saleMrpHidden,
   saleMrpPricesRow,
   saleMrpRowTotals,
+  vbVal,
 } from '@datacare/core';
 import { editSaleGridRow } from './lineRecalc';
 import { applySaleTagScan, type SaleScanRow, type SaleTagScanCells } from './saleTagScan';
@@ -38,7 +39,7 @@ export interface SaleLiteMrpRow {
   labourFixed?: number;
 }
 
-const n = (v: string | undefined) => Number(v || 0);
+const n = (v: string | undefined) => vbVal(v); // Val(cell.Text), B338
 
 export function walkSaleLiteMrpRow<T extends SaleLiteMrpRow>(
   row: T,

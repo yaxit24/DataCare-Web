@@ -1,3 +1,4 @@
+import { vbVal } from '@datacare/core';
 /**
  * SAL-497: the bill's tax rupees typed over, or stored on a reopened bill. BILL_TOTAL works the tax out again only when
  * Net + Disc or the Tax % is another than at the last time (TR_SALE.cs:18962-18967; a reopened bill sets both, :14097,
@@ -14,7 +15,7 @@ export const saleTaxKey = (net: number, discount: number, pct: number): string =
 
 /** The held tax while its key still fits the bill; undefined = work it out. An emptied cell is 0 (`Val("")`, :18006). */
 export const heldSaleTax = (held: HeldSaleTax | null, key: string): number | undefined =>
-  held && held.key === key ? Number(held.amount || 0) : undefined;
+  held && held.key === key ? vbVal(held.amount) : undefined;
 
 /** A reopened bill's stored tax. */
 export const heldTaxOfView = (view: {
