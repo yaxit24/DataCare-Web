@@ -126,6 +126,10 @@ export function linkedOldPurchaseRequest(
   return out;
 }
 
+/** The body's `oldMetalOff` (B366): 'gold' / 'silver' typed as 0 on the bill while the linked purchase stays. */
+export const oldMetalOff = (raw: unknown): UrdMetal[] =>
+  (['G', 'S'] as const).filter((m) => Array.isArray(raw) && raw.includes(METAL_KEY[m]));
+
 /** The operator's Purchase right on the session location (USER_SET, as the route guard checks a form). */
 export function purchaseRightCheck(session: {
   tenantId: string;
@@ -216,13 +220,16 @@ async function summarizeTx(
 function totalsOf(
   all: Array<LinkedOldPurchaseSummary & { acCode?: string; vchDate?: string }>,
   cashDigits: 0 | 2,
+  off: readonly UrdMetal[] = [],
 ): LinkedOldMetal {
   const purchases: LinkedOldPurchaseSummary[] = all.map(({ acCode: _a, vchDate: _d, ...p }) => p);
   // The sale's Old Gold / Silver cell holds the amount and weight of the purchase taken LAST: each TR_PURC save writes
   // its own into MSG2_TOTAL[9|10] (TR_PURC.cs:13283-13312), and the sale stores that cell as OLD_GL_AMT / OLD_GL and
   // reduces BILL_OS by it (TR_SALE.cs:15064-15065, :19150). Earlier purchases settle the party through their own
   // Purc_Ledr only. With one purchase per metal this is that purchase.
+  // B366: a cell typed as 0 saves 0; the purchase stays posted and linked (:18756-18842 opens it only for an amount).
   const sum = (metal: UrdMetal, pick: (p: LinkedOldPurchaseSummary) => number) => {
+    if (off.includes(metal)) return 0;
     const mine = purchases.filter((p) => p.metal === metal);
     const last = mine[mine.length - 1];
     return last ? pick(last) : 0;
@@ -298,6 +305,7 @@ export function linkedOldPurchaseHook(
   input: SaleInput,
   request: LinkedOldPurchaseRequest | undefined,
   authorize: PurchaseRightCheck,
+  off: readonly UrdMetal[] = [],
 ): LinkedSaleHook {
   return async (tx, saleVoucherNo, isEdit) => {
     const scope = input.scope as VoucherScope & { coYear: string; coBook: string };
@@ -336,7 +344,7 @@ export function linkedOldPurchaseHook(
           );
         kept.push(stored);
       }
-      return totalsOf(kept, cashDigits);
+      return totalsOf(kept, cashDigits, off);
     }
 
     const metals = (['G', 'S'] as const).filter((m) => request[METAL_KEY[m]]);
@@ -417,7 +425,7 @@ export function linkedOldPurchaseHook(
       await authorize(tx, 'delete', await metalOfBookTx(tx, scope, ref.coBook));
       await deleteLinkedPurchaseTx(tx, scopedRef(ref), link, input.mainUser);
     }
-    return written.length ? totalsOf(written, cashDigits) : undefined;
+    return written.length ? totalsOf(written, cashDigits, off) : undefined;
   };
 }
 
@@ -530,11 +538,13 @@ export function linkedSaleHookFor(
   raw: unknown,
   purchaseInput: (body: Record<string, any>) => Record<string, any>,
   session: Parameters<typeof purchaseRightCheck>[0],
+  off?: unknown,
 ): LinkedSaleHook {
   const hook = linkedOldPurchaseHook(
     input,
     linkedOldPurchaseRequest(raw, purchaseInput),
     purchaseRightCheck(session),
+    oldMetalOff(off),
   );
   return async (tx, saleVoucherNo, isEdit) => {
     const linked = await hook(tx, saleVoucherNo, isEdit);

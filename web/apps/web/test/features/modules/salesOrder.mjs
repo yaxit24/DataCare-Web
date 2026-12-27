@@ -1,6 +1,7 @@
 import { closePrintMenu, cursorInNumber, printMenu } from './printMenu.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { newRow, removeRow, linkedPurchaseCell } from './gridRows.mjs';
+import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { salesOrderC6Cases } from './salesOrderC6.mjs';
@@ -3194,6 +3195,21 @@ export const salesOrder = {
           // Reopen shows the stored purchase on the row; Delete removes the order and its purchase (:9708-9716).
           await loadOrder(page, vchNo);
           const reopened = (await page.getByTestId('sales-old-gold-amount').innerText()).trim();
+          // B366: a typed 0 takes the amount off the order and its advance; the purchase stays (TR_SALE_ORD.cs:11127).
+          const goldBox = page.getByLabel('Old Gold Amt', { exact: true });
+          await goldBox.fill('0');
+          await goldBox.press('Enter');
+          const takenOff = await save(page, 'Update');
+          assert.equal(takenOff.status(), 200, await takenOff.text());
+          const [off] = await ctx.rows(
+            `SELECT "OLD_GL_AMT"::float amt,"OLD_GL"::float wt,"ADV_AMT"::float adv,
+                    (SELECT count(*)::int FROM "PR_DATA" p WHERE p.tenant_id=o.tenant_id AND p."SL_BILL_DBCD"='320' AND p."SL_BILL_NO"=o."VCH_NO") purchases
+               FROM "SL_ORD_DATA" o WHERE tenant_id=$1 AND "CO_BOOK"='320' AND "VCH_NO"=$2`,
+            vchNo,
+          );
+          assert.deepEqual(off, { amt: 0, wt: 0, adv: 0, purchases: 1 });
+          await loadOrder(page, vchNo);
+          assert.equal(Number(await goldBox.inputValue()), 0);
           const deleted = await deleteLoaded(page, vchNo);
           assert.equal(deleted.status(), 200, await deleted.text());
           const left = await ctx.rows(
@@ -3216,6 +3232,11 @@ export const salesOrder = {
         }
       },
     ),
+    // B369: a blank ItCode opens the item help, so no line is saved without an item by an Enter too many.
+    blankEnterHelpCase(C, {
+      source: 'TR_SALE_ORD.cs:7764-7790',
+      boxes: [['/txn/sales-order', 'Item code 1', 'label']],
+    }),
     C(
       'wp-u3.order-tag-first',
       'T07',

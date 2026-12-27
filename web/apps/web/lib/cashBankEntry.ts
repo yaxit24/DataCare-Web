@@ -167,11 +167,12 @@ export function gridLinesBody(lines: MLine[], bankLayout: boolean) {
       amount: nn(l.amount),
       kasar: nn(l.kasar) || undefined,
       itDesc: l.itDesc || undefined,
+      // B367: a cash row's hidden Clearing Dt goes back too; a saved row keeps its first date (TR_CASH.cs:3026-3029).
+      clrDate: l.clrDate || undefined,
       // The bank grid's own cells. An edit replaces the grid, so every cell goes back.
       ...(bankLayout
         ? {
             chqNo: l.chqNo.trim(),
-            clrDate: l.clrDate || undefined,
             bankCharges: nn(l.charges),
             chqPrintName: l.chqPrintName.trim(),
             bankName: l.bankName.trim(),

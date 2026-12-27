@@ -8,6 +8,7 @@ import type { VoucherScope } from '../vouchers/numbering.js';
 import {
   linkedOldPurchaseHook,
   linkedOldPurchaseRequest,
+  oldMetalOff,
   purchaseRightCheck,
   type LinkedOldPurchaseRequest,
   type PurchaseRightCheck,
@@ -36,11 +37,13 @@ export function salesOrderLinkedHook(
   raw: unknown,
   purchaseInput: (body: Record<string, any>) => Record<string, any>,
   session: Parameters<typeof purchaseRightCheck>[0],
+  off?: unknown,
 ): LinkedSaleHook {
   return orderLinkedHook(
     input,
     linkedOldPurchaseRequest(raw, purchaseInput),
     purchaseRightCheck(session),
+    oldMetalOff(off),
   );
 }
 
@@ -59,6 +62,7 @@ export function orderLinkedHook(
   input: OrderLinkInput,
   request: LinkedOldPurchaseRequest | undefined,
   authorize: PurchaseRightCheck,
+  off?: ReturnType<typeof oldMetalOff>,
 ): LinkedSaleHook {
   const rows = Array.isArray(input.oldMetalRows) ? (input.oldMetalRows as any[]) : [];
   const saleView = {
@@ -72,7 +76,7 @@ export function orderLinkedHook(
       amount: Number(row?.netAmt ?? 0),
     })),
   } as unknown as SaleInput;
-  return linkedOldPurchaseHook(saleView, request, authorize);
+  return linkedOldPurchaseHook(saleView, request, authorize, off);
 }
 
 /** A T order book takes old metal only through the linked purchase: the refusal when it would be typed instead. */

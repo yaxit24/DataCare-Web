@@ -386,6 +386,26 @@ const CHARGES_AC = 'BCHG';
     expect(legs).toEqual([{ n: 6 }]);
   });
 
+  it('B367: a one-line cash voucher moved to another date keeps its first CLR_DATE (TR_CASH.cs:2821, :3026-3029)', async () => {
+    const body = { coBook: 'RCT', partyAc: 'CUST01', amount: 400, mode: 'cash' };
+    const made = await request('POST', '/receipts', { ...body, vchDate: DAY });
+    expect(made.statusCode, made.body).toBe(201);
+    const no = String(made.json().vchNo).padStart(5, '0');
+    const next = new Date(`${DAY}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    const moved = next.toISOString().slice(0, 10);
+    const put = await request('PUT', `/receipts/${no}`, { ...body, vchDate: moved });
+    expect(put.statusCode, put.body).toBe(200);
+    const rows = await query<Array<Record<string, unknown>>>(
+      `SELECT "VCH_DATE"::text v,"CLR_DATE"::text c FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='RCT' AND "VCH_NO"=$2`,
+      tenantId,
+      no,
+    );
+    expect(rows).toEqual([{ v: moved, c: DAY }]);
+    const gone = await request('DELETE', `/receipts/${no}`, { coBook: 'RCT' });
+    expect(gone.statusCode, gone.body).toBe(200);
+  });
+
   it('B09: deleting the edited grid reverses every row and audits each line', async () => {
     const del = await request('DELETE', '/payments/multi/00001', { coBook: 'PAY' });
     expect(del.statusCode, del.body).toBe(200);

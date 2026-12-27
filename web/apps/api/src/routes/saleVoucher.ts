@@ -91,6 +91,7 @@ export function registerSaleVoucherRoutes(
       b.linkedOldPurchase,
       (x) => purchaseInputOf(req, x),
       sessionOf(req, input.scope.lcCode),
+      b.oldMetalOff,
     );
   registerSaleHelpRoutes(app, h);
   app.post('/sales', auth as any, async (req, reply) => {

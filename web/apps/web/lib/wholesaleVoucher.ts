@@ -552,6 +552,8 @@ export function fineKey(line: VoucherLine, side: 'issue' | 'receive'): string {
     .join('|');
 }
 
+const isTagged = (tagNo: string): boolean => !['', 'N'].includes(tagNo.trim().toUpperCase());
+
 /**
  * Apply one typed cell, with the desktop's cascades:
  * - gross or other weight → net = gross − other (`CommPassTotal` col 17, TR_WH_SALE.cs:9190; receive col 10);
@@ -587,6 +589,12 @@ export function editLine(
     n(next.grossWt) !== 0;
   if (bag) next[row.bagInto!] = digits3(n(next.bagWt) * n(next.pcs));
   const netMoved = grossMoved || bag || field === 'othWt';
+  // B365: the KrFine, TagGwt and TagNwt of a row without a tag are the row's own weights, so what the save stored gives
+  // way to the new ones (the live desktop, 034/00010: gross 4 → 5 saves 5 in all three). A tag's stay the tag's.
+  if (!isTagged(next.tagNo)) {
+    if (grossMoved) Object.assign(next, { krFine: '', tagGrossWt: '' });
+    if (netMoved || field === 'netWt') next.tagNetWt = '';
+  }
   if (netMoved) {
     next.netWt =
       filled(next.grossWt) || filled(next.othWt)
@@ -841,6 +849,9 @@ const NUMBER_FIELDS = [
   'hallmarkId4Wt',
 ] as const;
 
+/** Left out when blank on a row without a tag: the server then saves the row's own weights (B365). */
+const TAG_WEIGHTS = new Set<string>(['tagGrossWt', 'tagNetWt']);
+
 /** Fields the receive grid does not have (no tags, no hallmark fine or id, no size, style, colour or karigar). */
 const ISSUE_ONLY = new Set<string>([
   'hallmarkFine',
@@ -881,7 +892,7 @@ export function linePayload(line: VoucherLine, side: 'issue' | 'receive'): LineP
   for (const field of NUMBER_FIELDS) {
     if (side === 'receive' && ISSUE_ONLY.has(field)) continue;
     if (filled(line[field])) out[field] = n(line[field]);
-    else if (line.explicit) out[field] = 0;
+    else if (line.explicit && !(TAG_WEIGHTS.has(field) && !isTagged(line.tagNo))) out[field] = 0;
   }
   if (filled(line.netWt)) out.netWt = n(line.netWt);
   if (filled(line.ghtPct)) out.ghtPct = n(line.ghtPct);
