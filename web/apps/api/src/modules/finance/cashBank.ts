@@ -205,7 +205,7 @@ export async function partyCashReceivedTx(
   tx: any,
   scope: VoucherScope,
   partyAc: string,
-  cashAc = 'CASH',
+  cashAc: string,
 ): Promise<number> {
   // DC_Main.cs:2149-2165 LedrCash: cumulative AC_DATA CR for party whose contra is cash.
   const r: any[] = await tx.$queryRawUnsafe(

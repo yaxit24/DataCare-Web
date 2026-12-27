@@ -536,6 +536,102 @@ export function salesInvoiceLinkedOldCases(h) {
     ),
 
     C(
+      'linked-old.walkin-of-a-web-company',
+      'T06',
+      'mutation',
+      'C13: WALKIN, the cash party of a company made on the web, buys the old gold as 00050 and pays in cash as 00045 does (TR_PURC.cs:13724-13740, :15087-15090); a company with the number only opens its new bill on 00045',
+      async (ctx) =>
+        withUrdBook(ctx, async () => {
+          // The bill of a web company opens on WALKIN by itself.
+          const { page } = await ctx.session();
+          await h.openSales(page);
+          const party = page.getByPlaceholder('search accounts… (F1)').first();
+          assert.equal(await party.inputValue(), 'WALKIN');
+          await h.fillLine(page, 0, SALE_LINE);
+          const cashValue = (v) =>
+            page.waitForFunction(
+              (want) => document.querySelector('[data-testid="sales-cash"]')?.value === want,
+              v,
+            );
+          await openOldGold(page);
+          assert.equal(await roField(page, 'Party').inputValue(), '00050 (cash purchase)');
+          await enterOldGold(page);
+          await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+          await dialog(page).waitFor({ state: 'detached' });
+          await cashValue('15720');
+          const created = await h.save(page);
+          assert.equal(created.status(), 201, await created.text());
+          await answerOldPurchasePrint(page);
+          const vchNo = String((await created.json()).vchNo).padStart(5, '0');
+          const stored = async () => ({
+            head: await sale(ctx, vchNo),
+            purchases: await linkedPurchases(ctx, vchNo),
+            ledger: await ctx.rows(
+              `SELECT "CO_BOOK" book, btrim("AC_CODE") ac, sum("DR_AMT")::float dr, sum("CR_AMT")::float cr
+                 FROM "AC_DATA" WHERE tenant_id=$1 AND (("CO_BOOK"='${BOOK}' AND "VCH_NO"=$2)
+                   OR ("CO_BOOK"='${URD}' AND "VCH_NO" IN (SELECT "VCH_NO" FROM "PR_DATA" WHERE tenant_id=$1
+                        AND "CO_BOOK"='${URD}' AND "SL_BILL_DBCD"='${BOOK}' AND "SL_BILL_NO"=$2)))
+                GROUP BY 1,2 ORDER BY 1,2`,
+              vchNo,
+            ),
+          });
+          const first = await stored();
+          assert.deepEqual(
+            [first.head.AC_CODE, first.head.cash, first.head.old_amt],
+            ['WALKIN', 24720, 9000],
+          );
+          assert.deepEqual(
+            first.purchases.map((p) => [p.AC_CODE, p.tot, p.os]),
+            [['00050', 9000, 0]],
+          );
+          assert.deepEqual(
+            first.ledger.filter((l) => l.book === URD && l.ac === 'WALKIN'),
+            [],
+          );
+
+          // Reopened and saved unchanged: nothing moves.
+          await h.loadVoucher(page, vchNo);
+          const again = await h.save(page);
+          assert.equal(again.status(), 200, await again.text());
+          assert.deepEqual(await stored(), first);
+          await h.loadVoucher(page, vchNo);
+          await page.locator('form').getByRole('button', { name: 'Delete', exact: true }).click();
+          await page.getByTestId('sales-loaded').waitFor({ state: 'detached' });
+          const afterDelete = await linkedPurchases(ctx, vchNo);
+          assert.deepEqual(afterDelete, []);
+
+          // A company moved over from the desktop has 00045 and no WALKIN: the new bill opens on its own account.
+          const rename = (from, to) =>
+            exec(
+              ctx,
+              `UPDATE "AC_MAST" SET "AC_CODE"=$3 WHERE tenant_id=$1 AND btrim("AC_CODE")=$2::text`,
+              from,
+              to,
+            );
+          await rename('WALKIN', 'WALKINX');
+          let opened;
+          try {
+            await page.reload();
+            await page.waitForFunction(
+              () =>
+                document.querySelector('input[placeholder="search accounts… (F1)"]')?.value ===
+                '00045',
+            );
+            opened = await party.inputValue();
+            assert.equal(opened, '00045');
+          } finally {
+            await rename('WALKINX', 'WALKIN');
+          }
+          return {
+            observation: `saved ${vchNo} ${JSON.stringify(first)}; the same after an unchanged save; ${afterDelete.length} purchases after the delete; with numbers only the bill opens on ${opened}`,
+            expected: { cash: 15720, storedCash: 24720, purchaseParty: '00050', opensOn: '00045' },
+            database: { first, afterDelete },
+            downstream: { deleteCascade: afterDelete.length === 0 },
+          };
+        }),
+    ),
+
+    C(
       'linked-old.no-purchase-right',
       'T11',
       'refusal',

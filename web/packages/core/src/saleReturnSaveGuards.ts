@@ -1,3 +1,4 @@
+import { isCashSaleParty } from './accountPairs.js';
 import { Decimal } from 'decimal.js';
 
 /** Pure supplied-observation evaluator for TR_SALE_RTN:12117–12407.
@@ -464,7 +465,7 @@ export function evaluateSavedSaleReturnSaveGuards(input: unknown): SaleReturnSav
     });
     check('cash-limit', () => {
       const limit = numeric(read('cashLimit'), false);
-      if (limit.gt(0) && text(read('defaulter').accountCode) !== '00045')
+      if (limit.gt(0) && !isCashSaleParty(read('defaulter').accountCode))
         unsupported('cash-ledger-observation-required');
       return 'not-applicable';
     });
@@ -544,7 +545,7 @@ export function evaluateSavedSaleReturnSaveGuards(input: unknown): SaleReturnSav
       }
       if (items !== 1) unsupported('unsupported-row-profile');
       const account = canonicalCode(read('defaulter').accountCode);
-      if (account === '00045') unsupported('special-account');
+      if (isCashSaleParty(account)) unsupported('special-account');
       if (!numeric(read('cashLimit'), false).isZero()) unsupported('unsupported-cash-limit');
       const edition = read('edition');
       if (edition === 'E') unsupported('edition-audit-required');
