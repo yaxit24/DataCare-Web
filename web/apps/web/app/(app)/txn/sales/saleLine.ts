@@ -151,7 +151,6 @@ export const extendedHeaderFields: Array<[string, string]> = [
   ['salesAc', 'Sales Ac'],
   ['taxAc', 'Tax Ac'],
   ['tcsAc', 'Tcs Ac'],
-  ['tcsAmount', 'Tcs Amount'],
 ];
 
 /**

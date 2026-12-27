@@ -12,7 +12,7 @@ import { EmployeeName } from '../../../../components/EmployeeName';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { SaleOrderAdvanceField } from '../../../../components/SaleOrderAdvanceField';
 import { SaleSettlementAmount } from '../../../../components/SaleSettlementAmount';
-import { SaleTaxField, type SaleTax } from '../../../../components/SaleTaxField';
+import { SaleTaxField, SaleTcsCode, type SaleTax } from '../../../../components/SaleTaxField';
 import { SaleTdsAmount } from '../../../../components/SaleTdsAmount';
 
 type Metal = 'G' | 'S';
@@ -24,8 +24,8 @@ export interface SaleSettlementProps {
   discountAmount: Box;
   tax: SaleTax;
   taxAmount: Box;
-  tcsCode: Box;
-  tcsPct: Box;
+  /** Row 3: the TCS heads (codes 20 and 00), the picked code, its % and the rupees (:18489-18553, :18014). */
+  tcs: { code: string; pick: (code: string, pct: string) => void; pct: Box; amount: Box };
   /** Row 4: TDS under SL_TDS_TAX (or on a bill that has one), else the typed round-off; neither on an unfixed sale. */
   tds?: { code: Box; pct: Box; amount: number };
   roundOff?: Box;
@@ -216,9 +216,10 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
           <SaleTaxField tax={p.tax} />
           {field('Tax ₹', p.taxAmount, 12, { inputMode: 'decimal' })}
         </Cells>
-        <Cells row={3} columns="1,2">
-          {field('TCS Code', p.tcsCode, 50, { style: { width: 44 } })}
-          {field('TCS %', p.tcsPct, 10)}
+        <Cells row={3} columns="1,2,3">
+          <SaleTcsCode rows={p.tax.rows} code={p.tcs.code} onPick={p.tcs.pick} />
+          {field('TCS %', p.tcs.pct, 10)}
+          {field('TCS ₹', p.tcs.amount, 12, { inputMode: 'decimal' })}
         </Cells>
         {p.tds && (
           <Cells row={4} columns="1,2,3">

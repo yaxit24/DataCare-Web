@@ -31,3 +31,28 @@ export const heldTaxOfView = (view: {
         amount: String(view.totals.tax ?? 0),
       }
     : null;
+
+/**
+ * SAL-500: the TCS rupees, typed or stored. With a TCS % BILL_TOTAL works them out again when the net, the discount, the
+ * tax or the % changes (TR_SALE.cs:18961-18966, :19014-19023); rupees typed without a % stand.
+ */
+export const saleTcsKey = (taxKey: string, tcsPct: number): string =>
+  tcsPct ? `${taxKey}|${tcsPct}` : '';
+
+/** A reopened bill's stored TCS, beside its tax key. */
+export const heldTcsOfView = (
+  view: { tcsPct?: unknown; tcsAmount?: unknown } & Parameters<typeof heldTaxOfView>[0],
+): HeldSaleTax | null =>
+  Number(view.tcsAmount ?? 0) || Number(view.tcsPct ?? 0)
+    ? {
+        key: saleTcsKey(
+          saleTaxKey(
+            Number(view.totals?.net ?? 0),
+            Number(view.totals?.discount ?? 0),
+            Number(view.taxRatePct ?? 0),
+          ),
+          Number(view.tcsPct ?? 0),
+        ),
+        amount: String(view.tcsAmount ?? 0),
+      }
+    : null;

@@ -2243,7 +2243,7 @@ export const salesInvoice = {
       field,
     }),
     // WP-T3G: Tot Amt / Tax% / Net Amt cells and the empty line GST columns (U209, U25).
-    ...salesInvoiceWpT3gCases({ C, BOOK, openSales, pickParty, fillLine, save }),
+    ...salesInvoiceWpT3gCases({ C, BOOK, openSales, pickParty, fillLine, save, loadVoucher }),
     C(
       'b264.edit-after-order-deleted',
       'T03',
