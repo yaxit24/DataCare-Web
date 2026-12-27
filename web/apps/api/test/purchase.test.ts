@@ -164,7 +164,6 @@ it.each([
 ] as const)('computeLine applies PR_AMT_TYPE=%s to metal amount', (type, expected) => {
   const c = computeLine(
     { itCode: 'I1', grossWt: 12, netWt: 10, ghtWt: 1, fineWt: 9, rate: 100 },
-    undefined,
     type,
   );
   expect(c.metal).toBe(expected);
@@ -186,7 +185,7 @@ describe('TR_PURC whole-rupee component stages (G198/N188)', () => {
   const policy = resolveRoundingPolicy({ PR_RATE_ROF: 2, TAX_ROF: 2, TOT_AMT_ROF: 0 });
 
   it('computes the primary desktop vector without a paise intermediate', () => {
-    expect(computeLine(line, policy, 'F', true)).toEqual({
+    expect(computeLine(line, 'F', true)).toEqual({
       fine: 9.16,
       metal: 56091,
       labour: 2375,
@@ -195,7 +194,7 @@ describe('TR_PURC whole-rupee component stages (G198/N188)', () => {
   });
 
   it('normalizes four-decimal explicit fine before the whole-rupee item stage', () => {
-    expect(computeLine({ ...line, fineWt: 9.1605, rate: 1000 }, policy, 'F', true)).toEqual({
+    expect(computeLine({ ...line, fineWt: 9.1605, rate: 1000 }, 'F', true)).toEqual({
       fine: 9.161,
       metal: 9161,
       labour: 2375,
@@ -204,7 +203,7 @@ describe('TR_PURC whole-rupee component stages (G198/N188)', () => {
   });
 
   it('preserves a 0.40 other charge in the detail net', () => {
-    expect(computeLine({ ...line, otherAmount: 0.4 }, policy, 'F', true)).toEqual({
+    expect(computeLine({ ...line, otherAmount: 0.4 }, 'F', true)).toEqual({
       fine: 9.16,
       metal: 56091,
       labour: 2375,
@@ -214,7 +213,7 @@ describe('TR_PURC whole-rupee component stages (G198/N188)', () => {
 
   it('leaves explicit item and labour amount overrides unchanged', () => {
     expect(
-      computeLine({ ...line, metalAmount: 56090.8, labourAmount: 2375.25 }, policy, 'F', true),
+      computeLine({ ...line, metalAmount: 56090.8, labourAmount: 2375.25 }, 'F', true),
     ).toEqual({ fine: 9.16, metal: 56090.8, labour: 2375.25, net: 58466.05 });
   });
 

@@ -48,7 +48,7 @@ export interface SaleLineCells {
   /** The line's effective RtWith (column 21: N, G, F or P) and the item RATE_TYPE (column 58). */
   rateWith: string;
   rateType?: string;
-  /** ITM_RATE, column 22, as the grid holds it (already rounded by ITM_RATE_ROF). */
+  /** ITM_RATE, column 22, as the grid holds it; it is never rounded before it is multiplied. */
   itemRate: number;
   /** A TYPED ITM_AMT (column 23). Absent: the amount is computed from the rate. */
   itemAmount?: number | null;
@@ -215,7 +215,6 @@ export function applySaleGridEdit<T extends SaleGridLabourCells>(
   key: keyof T,
   value: string,
   labourRateDecimals: number,
-  roundItemRate: (v: number) => number = (v) => v,
 ): T {
   const next: T = { ...row, [key]: value };
   const cur = row[key] as unknown as string | undefined;
@@ -229,7 +228,7 @@ export function applySaleGridEdit<T extends SaleGridLabourCells>(
     next.lbrPctApplied = '';
     return next;
   }
-  const itemRate = roundItemRate(val(next.rate));
+  const itemRate = val(next.rate);
   if (val(next.lbrPct) !== 0 && val(next.lbrPct) !== val(next.lbrPctApplied) && itemRate !== 0) {
     next.making = derivedLabourRate(itemRate, val(next.lbrPct), labourRateDecimals).toFixed(2);
     next.lbrPctApplied = String(next.lbrPct);

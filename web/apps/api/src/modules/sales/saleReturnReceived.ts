@@ -76,8 +76,7 @@ export function priceReturnedLine(
     };
   }
   const code = isDesktopLabourType(ctx.companyLabourType) ? ctx.companyLabourType! : 'G';
-  const rated: SaleReturnLineInput =
-    line.rate == null ? line : { ...line, rate: ctx.policy.roundItemRate(line.rate) };
+  const rated: SaleReturnLineInput = line;
   // A typed labour amount, rate or percentage without a type is the company's LType (:3777-3797, :4884-4943).
   const typed =
     num(rated.labourFixed) !== 0 || num(rated.labourRate) !== 0 || num(rated.labourPct) !== 0;
