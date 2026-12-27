@@ -19,7 +19,7 @@
     "lint": "node --test scripts/sql-interpolation.test.mjs && node scripts/lint-workspace.mjs && eslint . && turbo run typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "restore-drill": "pnpm --filter @datacare/db build && pnpm --filter @datacare/api build && node scripts/restore-drill.mjs",
+    "restore-drill": "pnpm --filter \"@datacare/api...\" build && node scripts/restore-drill.mjs",
     "load:profile": "pnpm --filter @datacare/db build && pnpm --filter @datacare/api build && node scripts/load-profile.mjs",
     "dev": "turbo run dev",
     "report-baselines": "node scripts/report-baselines.mjs",
