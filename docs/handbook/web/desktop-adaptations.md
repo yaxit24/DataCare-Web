@@ -302,7 +302,10 @@ copies nothing, so three reports add the rows of earlier years that the desktop 
 - **HuId Report, Stock Tag:** the tags in stock when the year opened (`Rtl_BarData`, `BtmSchm.cs:2242-2562`). In Tag and
   Out Tag keep the year of the session, as their queries do (`RP_HUID.cs:1761`, `:1799`).
 - **Approval Report:** the issue lines still out when the year opened (`Rtl_Approval`, `:3963-3969`). A line returned or
-  sold in the open year was still out then, so it is listed with its state of today.
+  sold in the open year was still out then, so it is listed with its state of today. Opened from the old year, a line that
+  a later year took back is still out (B328): the desktop writes `ISU_REC = 'Y'` in the database of the return only
+  (`TR_APR_ISU.cs:6414`), the web has one row and reads the year of the closing voucher (`approvalOutInYearSql`). Tag Stock,
+  Apr Pending follows the same rule.
 - **Order Report:** the orders whose advance was not used up when the year opened (`Rtl_Order`, `:2944`: the `+` rows of
   SL_ORD_ADJ less the others above 0). An order without an advance is not carried, as on the desktop, even when its goods
   are not delivered. The desktop does not copy the SL_ORD_ADJ rows (`MS_YEAR.cs:1483`); the web shows the adjustments of

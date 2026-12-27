@@ -31,6 +31,23 @@ export const APPROVAL_CLOSERS = [
   ['RATE_CUT_ISU', `'WH SALES','RATE CUT'`],
 ] as const;
 
+const closedInYears = (line: string, op: '<' | '<=' | '>' | '>=', year: string): string =>
+  APPROVAL_CLOSERS.map(
+    ([table, books]) =>
+      `EXISTS (${approvalCloserSql(table, books, line, (r) => `${r}."CO_YEAR"${op}${year}`)})`,
+  ).join(' OR ');
+
+/**
+ * B328: an approval issue line still out in the database of `year`. A return or a bill writes ISU_REC 'Y' in the database of
+ * its own year only (TR_APR_ISU.cs:6414), so in a year already closed the line stays out for ever; here the one row is 'Y'
+ * from that day on, and its closing rows tell the year. They are read only when a later year exists.
+ */
+export function approvalOutInYearSql(line: string, year: string): string {
+  return `(${line}."ISU_REC"='N' OR (${line}."ISU_REC"='Y'
+      AND EXISTS (SELECT 1 FROM "YEAR_MAST" later WHERE later."CO_YEAR">${year})
+      AND (${closedInYears(line, '>', year)}) AND NOT (${closedInYears(line, '<=', year)})))`;
+}
+
 /**
  * An approval issue line the open year's database holds: one of the year, or one of an earlier year still out when that
  * year closed (Rtl_Approval, BtmSchm.cs:3963-3969: `MAIN_BOOK = 'APR ISU' AND ISU_REC = 'N'`, copied with its old
@@ -38,11 +55,7 @@ export const APPROVAL_CLOSERS = [
  * it has a closing row of such a year and none of an earlier one.
  */
 export function approvalOfYearSql(line: string, year: string): string {
-  const closed = (op: '<' | '>=') =>
-    APPROVAL_CLOSERS.map(
-      ([table, books]) =>
-        `EXISTS (${approvalCloserSql(table, books, line, (r) => `${r}."CO_YEAR"${op}${year}`)})`,
-    ).join(' OR ');
+  const closed = (op: '<' | '>=') => closedInYears(line, op, year);
   return `(${line}."CO_YEAR"=${year} OR (${line}."CO_YEAR"<${year}
       AND NOT (${closed('<')})
       AND (${line}."ISU_REC"='N' OR ${closed('>=')})))`;
