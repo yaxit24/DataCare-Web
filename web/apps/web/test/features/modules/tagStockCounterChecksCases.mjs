@@ -116,7 +116,7 @@ export const counterCheckCases = [
             template: document.body.dataset.template,
             title: document.querySelector('[data-testid="print-title"]').textContent,
             heads: [...document.querySelectorAll('thead th')].map((th) => th.textContent.trim()),
-            rows: [...document.querySelectorAll('tbody tr')].map((tr) => ({
+            rows: [...document.querySelectorAll('tr[data-row]')].map((tr) => ({
               kind: tr.dataset.row,
               cells: [...tr.querySelectorAll('th,td')].map((c) => c.textContent.trim()),
             })),

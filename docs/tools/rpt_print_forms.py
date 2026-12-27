@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Build web/apps/api/src/modules/reports/rpAll/printForms.ts: the bands of the RP_ALL prints, read from the
-extracted Crystal files (extraction_output/rpt_xml): where each heading, value and rule stands, its size and colour.
+"""Build web/apps/api/src/modules/reports/rpAll/printForms.ts and listForms.ts: the bands of the RP_ALL and the list prints,
+read from the extracted Crystal files (extraction_output/rpt_xml, number formats from extraction_output/rpt_formats.json): where each heading, value and rule stands, its size and colour.
 
     python3 docs/tools/rpt_print_forms.py          # write the file
     python3 docs/tools/rpt_print_forms.py --check  # fail when the file is not what the sources give
@@ -8,6 +8,7 @@ extracted Crystal files (extraction_output/rpt_xml): where each heading, value a
 SECTIONS says which Crystal section is which band of the web's layout (rpAll/*Layouts.ts); FIELDS which of its columns a
 Crystal field is. A field without a column stops the script, so no printed value is lost without a word.
 """
+import json
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -103,14 +104,70 @@ for name in SECTIONS:
         OVERRIDES[(name, 'g0')].update({'CO_BOOK': '@key', 'BOOK_NAME': '@name'})
         OVERRIDES[(name, 'sub')] = {'IT_NAME': 'subItName'}
 
+# The list prints outside RP_ALL (listForms.ts). `FIELD@x` tells two copies of one field in a band apart by their place.
+STOCK = {'Section4': 'main', 'Section5': 'group', 'Section8': 'line', 'Section17': 'linePiece', 'Section9': 'groupTotal',
+         'Section11': 'mainTotal', 'Section18': 'mainTotalPiece', 'Section12': 'end'}
+LISTS = {
+    'AcSummLdr': {'Section4': 'group', 'Section6': 'line', 'Section8': 'groupTotal', 'Section9': 'grand'},
+    'AcLedger': {'Section5': 'account', 'Section4': 'opening', 'Section6': 'line', 'Section8': 'desc', 'Section7': 'total',
+                 'Section10': 'closing'},
+    'TagHuIdRpt': {'Section4': 'product', 'Section5': 'group', 'Section8': 'line', 'Section11': 'groupTotal',
+                   'Section13': 'productTotal', 'Section14': 'grand'},
+    'TagStkRpt': {'Section4': 'product', 'Section5': 'group', 'Section8': 'line', 'Section11': 'groupTotal',
+                  'Section13': 'productTotal', 'Section14': 'grand'},
+    'TagItmSumm': {'Section5': 'group', 'Section8': 'line', 'Section14': 'grand'},
+    'ItemStkRpt': STOCK,
+    'GroupStkRpt': {k: v for k, v in STOCK.items() if k not in ('Section5', 'Section9')},
+    'ProdStkRpt': {k: v for k, v in STOCK.items() if k not in ('Section5', 'Section9')},
+    'TableStkGwtRpt': {'Section5': 'counter', 'Section8': 'line', 'Section11': 'mainTotal', 'Section18': 'mainTotalPiece',
+                       'Section9': 'counterTotal', 'Section12': 'end'},
+    'SafeStkSumm': {'Section11': 'mainTotal', 'Section12': 'end'},
+    'Gstr_3': {'Section9': 'set', 'Section4': 'line', 'Section11': 'setTotal', 'Section15': 'payable', 'Section3': 'balance',
+               'Section7': 'declaration', 'Section18': 'sign'},
+    'AprBill': {'Section9': 'line', 'Section7': 'total', 'Section8': 'desc', 'Section2': 'sign'},
+}
+# The heading of Gstr_3 is its report header: the whole return is one page.
+HEAD_SECTION = {'Gstr_3': 'Section1'}
+# The fill of a box, which the extracted files leave out (AprBill: C4-ai-view-desk.png).
+FILL = {('AprBill', 'Section1'): 'c0c0c0'}
+LIST_FIELDS = {
+    **{k: FIELDS[k] for k in ('CO_NAME', '@Company', '@CoAdd', '@RptTitel')}, '@CoAdd1': '@address',
+    'AC_GR': 'code', 'PR_CODE': 'code', 'GR_CODE': 'code', 'AC_GR_NAME': 'name', 'AC_NAME': 'name', '@AcName': 'name',
+    '@DrRs': 'dr', '@CrRs': 'cr', '@DrGold': 'drGold', '@CrGold': 'crGold', '@DrSl': 'drSilver', '@CrSl': 'crSilver',
+    '@AcOpAmt@6616': 'dr', '@AcOpAmt@8101': 'cr', '@DrTotAmt': 'dr', '@CrTotAmt': 'cr', '@BalDiff@6616': 'dr',
+    '@BalDiff@8101': 'cr', '@BalDiff@9420': 'balance', '@AcBalance': 'balance', '@RsCrDr': 'side',
+    'VCH_TYPE': 'type', 'VCH_NO': 'vchNo', 'VCH_DATE': 'date', 'IT_DESC': 'desc',
+    'PR_NAME': 'name', 'GR_NAME': 'name', 'TAG_NO': 'tagNo', 'DESIGN_NO': 'design', 'ITM_SIZE': 'size', 'IT_NAME': 'name',
+    'IT_CODE': 'code', '@TagQty': 'pcs', '@TagPcs': 'tags', '@TagGwt': 'gross', '@TagNwt': 'net', '@ItType': 'name',
+    **{f'HM_ID{n}': f'huId{n}' for n in ('', 2, 3, 4)}, **{f'HM_ID{n}_WT': f'huWt{n}' for n in ('', 2, 3, 4)},
+    '@MainGrName': 'name', '@ItemMainGr': 'name', 'TABLE_NAME': 'name', 'SAFE_NAME': 'name', '@SafeName': 'name',
+    **{f'@{p}{f}': f'{k}{q}' for f, k in (('Pcs', 'pcs'), ('Qty', 'pcs'), ('Net', 'net'), ('Gwt', 'gwt'))
+       for p, q in (('Op', 'Op'), ('In', 'In'), ('Out', 'Out'), ('Cl', 'Cl'))},
+    'CO_GST_NO': 'gstNo', '@TaxTypeName': 'name', '@PartyType': 'name', '@SrNo': 'srNo', '@GrossVal': 'taxable',
+    '@IGST': 'igst', '@CGST': 'cgst', '@SGST': 'sgst',
+    '@RptTitle': '@title', '@CoName': '@company', '@CoAdd2': 'address2', '@CoCity': 'city', '@InVoiceType': 'copy',
+    '@RefNo': 'refNo', '@AcAdd1': 'add1', '@AcAdd2': 'add2', '@AcMobile': 'mobile', 'SR_NO': 'srNo', '@ItemName': 'name',
+    'ITM_PCS': 'pcs', 'ITM_GWT': 'gross', 'ITM_NWT': 'net', 'ITM_RATE': 'rate', 'ITM_AMT': 'amount', 'OTH_AMT': 'other',
+    'NET_AMT': 'total', 'VCH_DESC': 'desc', '@for': 'for',
+    **{f'#RTotal{i}': k for i, k in enumerate(('pcs', 'gross', 'net', 'amount', 'other', 'total'), 1)},
+    '@OutGWt': 'gwtOut', **{f'@Pcs{p}Amt': f'amt{p}' for p in ('Op', 'In', 'Out', 'Cl')},
+}
+FORMATS = {(f['report'], f['section'], f['source'], f['left']): f.get('number')
+           for f in json.loads((XML.parent / 'rpt_formats.json').read_text(encoding='utf-8-sig'))['fieldObjects']}
+
 ALIGN = {'LeftAlign': 'l', 'RightAlign': 'r', 'HorizontalCenterAlign': 'c'}
 
 
-def column(name, band, source):
+def column(name, band, source, x=0):
     m = re.search(r'\{(?:[A-Z_0-9]+\.)?([#@]?\w+)\}', source)
     if not m:
         raise SystemExit(f'{name} {band}: no field in {source!r}')
     field = m.group(1)
+    if name in LISTS:
+        content = LIST_FIELDS.get(f'{field}@{x}') or LIST_FIELDS.get(field)
+        if not content:
+            raise SystemExit(f'{name} {band}: no value for {source!r} at {x}')
+        return content
     for scope in ((name, band), (name, None)):
         if field in OVERRIDES.get(scope, {}):
             return OVERRIDES[scope][field]
@@ -125,40 +182,67 @@ def colour(e, tag='Color'):
     return '' if rgb == '000000' else rgb
 
 
+def number_format(name, s, source, x):
+    """Decimals, then `b` (a zero prints nothing) or `-` (a zero prints a dash), then `,` (thousands); '' for a text."""
+    if (name, s.get('Name'), source, x) not in FORMATS:
+        raise SystemExit(f'{name} {s.get("Name")}: no format for {source!r} at {x}')
+    n = FORMATS[(name, s.get('Name'), source, x)]
+    if not n:
+        return ''
+    # AprInOut and AprPan print it without the comma of the stored format (P4-aprpt-inout, P4-aprpt-pend: 1200.00).
+    comma = n['useThousandsSeparator'] and source != '{@TagOth}'
+    zero = 'b' if n['suppressIfZero'] else '-' if n['zeroValueText'] == '-' else ''
+    return f":{n['decimalPlaces']}{zero}{',' if comma else ''}"
+
+
 def section(name, band, s, top=0):
-    """`T` text and `F` field: x y width size bold align colour content; `L` rule: x y width colour."""
+    """`T` text and `F` field: x y width size bold align colour content; `L` rule: x y width colour; `V` rule down: x y
+    height (0 = to the end of the band) colour; `B` box: x y width height fill. The align of a number carries its format (number_format)."""
     rows = []
     for e in s.iter():
-        if e.tag not in ('TextObject', 'FieldObject', 'LineObject'):
+        if e.tag not in ('TextObject', 'FieldObject', 'LineObject') and not (e.tag == 'BoxObject' and name in LISTS):
             continue
         fmt = e.find('ObjectFormat')
         if fmt is not None and fmt.get('EnableSuppress') == 'True':
             continue
         x, y, w = int(e.get('Left')), int(e.get('Top')) + top, int(e.get('Width'))
+        if e.tag == 'BoxObject':
+            rows.append((y, x, f"B|{x}|{y}|{w}|{int(e.get('Height'))}|{FILL.get((name, s.get('Name')), '')}"))
+            continue
         if e.tag == 'LineObject':
             if w > 0:
                 rows.append((y, x, f"L|{x}|{y}|{w}|{colour(e, 'LineColor')}"))
+            elif name in LISTS:
+                own = e.get('EndSectionName') == s.get('Name')
+                rows.append((y, x, f"V|{x}|{y}|{int(e.get('Height')) if own else 0}|{colour(e, 'LineColor')}"))
             continue
         source = e.get('DataSource') or ''
-        if source.startswith('GroupName'):
+        if source.startswith('GroupName') and name not in LISTS:
             continue  # it repeats the day the lines print
         page = 'CurPag' in source or source == 'PageNumber'
-        content = '@page' if page else column(name, band, source) if e.tag == 'FieldObject' else (e.findtext('Text') or '').strip().split('\n')[0]
+        content = '@page' if page else column(name, band, source, x) if e.tag == 'FieldObject' else (e.findtext('Text') or '').strip().split('\n')[0]
         if not content:
             continue
         font = e.find('Font')
         align = ALIGN.get(fmt.get('HorizontalAlignment') if fmt is not None else '', 'd')
+        if e.tag == 'FieldObject' and not page:
+            align += number_format(name, s, source, x)
         rows.append((y, x, '|'.join(map(str, (
             'F' if e.tag == 'FieldObject' else 'T', x, y, w, f"{float(font.get('SizeinPoints')):g}",
             'b' if font.get('Bold') == 'True' else '', align, colour(e), content)))))
-    return [r for _, _, r in sorted(rows)]
+    if name in LISTS and band != 'head':
+        rows.sort(key=lambda row: (row[1], row[0]))  # one line each: its columns from left to right
+    else:
+        rows.sort()
+    return [r for _, _, r in rows]
 
 
 def form(name):
     root = ET.parse(XML / f'{name}.xml').getroot()
     options = root.find('.//PrintOptions')
     bands, top, head, pages, depth = {}, 0, [], [], -1
-    known = SECTIONS[name]
+    known = SECTIONS.get(name) or LISTS[name]
+    heads = set()
     for area in root.iter('Area'):
         if area.get('Kind') == 'GroupHeader':
             depth += 1
@@ -167,27 +251,45 @@ def form(name):
                 pages.append(depth)
         for s in area.iter('Section'):
             fmt = s.find('SectionFormat')
-            if area.get('Kind') == 'PageHeader' and fmt.get('EnableSuppress') != 'True':
+            is_head = s.get('Name') == HEAD_SECTION[name] if name in HEAD_SECTION else area.get('Kind') == 'PageHeader'
+            if is_head and fmt.get('EnableSuppress') != 'True':
+                heads.add(s.get('Name'))
                 head += section(name, 'head', s, top)
                 top += int(s.get('Height'))
             elif s.get('Name') in known:
                 bands[known[s.get('Name')]] = (int(s.get('Height')), section(name, known[s.get('Name')], s))
+    # A rule down runs from its own section through those that follow to the one it ends in.
+    order = [s for s in root.iter('Section')]
+    names = [s.get('Name') for s in order]
+    for at, s in enumerate(order if name in LISTS else []):
+        for e in s.iter('LineObject'):
+            if e.get('Width') != '0' or s.get('Name') not in {*known, *heads}:
+                continue
+            last = names.index(e.get('EndSectionName'))
+            for k in range(at + 1, last + 1):
+                height = int(e.get('Bottom')) if k == last else 0
+                if names[k] in known and (k < last or height):
+                    bands[known[names[k]]][1].append(f"V|{e.get('Left')}|0|{height}|{colour(e, 'LineColor')}")
     missing = set(known.values()) - set(bands) - {'rof'}
     if missing:
         raise SystemExit(f'{name}: no section for {missing}')
     return int(options.get('PageContentWidth')), options.get('PaperOrientation') == 'Landscape', {'head': (top, head), **bands}, pages
 
 
-def render():
-    out = ['// Written by docs/tools/rpt_print_forms.py from extraction_output/rpt_xml. Do not edit by hand.', '',
-           '/** One band: its height and its items (T text, F field, L rule), all in twips (1/20 pt); see printHtml.ts. */',
-           'export type PrintBand = readonly [height: number, ...items: string[]];', '',
-           'export interface PrintForm {', '  width: number;', '  landscape: boolean;',
-           '  /** The groups (by depth) that each start on a new page: EnableNewPageBefore of the group header. */',
-           '  newPage?: readonly number[];',
-           '  bands: Readonly<Record<string, PrintBand>>;', '}', '',
-           '// prettier-ignore', 'export const PRINT_FORMS: Readonly<Record<string, PrintForm>> = {']
-    for name in SECTIONS:
+HEADER = '// Written by docs/tools/rpt_print_forms.py from extraction_output/rpt_xml. Do not edit by hand.'
+TYPES = [
+    '/** One band: its height and its items (T text, F field, L rule, V rule down), all in twips; see crystalPage.ts. */',
+    'export type PrintBand = readonly [height: number, ...items: string[]];', '',
+    'export interface PrintForm {', '  width: number;', '  landscape: boolean;',
+    '  /** The groups (by depth) that each start on a new page: EnableNewPageBefore of the group header. */',
+    '  newPage?: readonly number[];',
+    '  bands: Readonly<Record<string, PrintBand>>;', '}', '']
+
+
+def render(names, const, top):
+    out = [HEADER, '', *top, '// prettier-ignore',
+           f'export const {const}: Readonly<Record<string, PrintForm>> = {{']
+    for name in names:
         width, landscape, bands, pages = form(name)
         out.append(f"  {name}: {{ width: {width}, landscape: {str(landscape).lower()},{f' newPage: {pages},' if pages else ''} bands: {{")
         for band, (height, items) in bands.items():
@@ -198,10 +300,15 @@ def render():
 
 
 if __name__ == '__main__':
-    text = render()
-    if '--check' in sys.argv:
-        if not OUT.exists() or OUT.read_text(encoding='utf-8') != text:
-            raise SystemExit('printForms.ts is not what the Crystal files give: run docs/tools/rpt_print_forms.py')
-    else:
-        OUT.write_text(text, encoding='utf-8')
-        print(f'{len(SECTIONS)} forms, {len(text)} characters')
+    files = {
+        OUT: render(SECTIONS, 'PRINT_FORMS', TYPES),
+        OUT.parent.parent / 'listForms.ts':
+            render(LISTS, 'LIST_FORMS', ["import type { PrintForm } from './rpAll/printForms.js';", '']),
+    }
+    for path, text in files.items():
+        if '--check' in sys.argv:
+            if not path.exists() or path.read_text(encoding='utf-8') != text:
+                raise SystemExit(f'{path.name} is not what the Crystal files give: run docs/tools/rpt_print_forms.py')
+        else:
+            path.write_text(text, encoding='utf-8')
+            print(path.name, len(text), 'characters')

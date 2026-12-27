@@ -11,6 +11,7 @@ import {
   type HuidTagRow,
 } from '../src/modules/reports/huidTagReport.js';
 import { huidPrintHtml, huidPrintLines } from '../src/modules/reports/huidPrint.js';
+import { printHeads, printRowsOf } from './printRows.js';
 
 describe('inventory report output contracts', () => {
   it('RP_TAG:8847/8851 chooses the product or item summary template and dated title', () => {
@@ -70,7 +71,7 @@ describe('inventory report output contracts', () => {
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;Tag&gt;');
     expect(html).toContain('A&amp;B');
-    expect(html).toContain('P&amp;Q TOTAL :');
+    expect(html).toContain('>P&amp;Q<');
     // the tag line, the group sums, the product TOTAL and the report TOTAL
     expect(html.match(/1\.250/g)).toHaveLength(4);
   });
@@ -156,7 +157,7 @@ describe('inventory report output contracts', () => {
         ]),
       },
     );
-    // Pcs print whole (RP_HUID.cs:2068-2078 `{0}`), weights with three decimals, a zero weight of a tag as `-` (U389).
+    // Pcs print whole (RP_HUID.cs:2068-2078 `{0}`), weights with three decimals.
     const tag = (no: string, wt: string) => [
       'line',
       no,
@@ -165,12 +166,7 @@ describe('inventory report output contracts', () => {
       wt,
       `H${no}`,
       '0.100',
-      '',
-      '-',
-      '',
-      '-',
-      '',
-      '-',
+      ...['', '', '', '', '', ''],
     ];
     const sums = (kind: string, label: string, pcs: string, wt: string, huWt: string) => [
       kind,
@@ -210,24 +206,16 @@ describe('inventory report output contracts', () => {
       title: 'Tag Wise Huid Report As on Date 31/05/2026',
       lines,
     });
-    expect(html).toContain('<h1>A &amp; B</h1>');
+    expect(html).toContain('>A &amp; B</b>');
     expect(html).toContain('1 MARKET ROAD');
-    // TagHuIdRpt.xml Section3: these columns only, in this order.
-    expect(
-      [...html.split('</thead>')[0]!.matchAll(/<th(?: [^>]*)?>(.*?)<\/th>/g)].map((m) => m[1]),
-    ).toEqual([
-      'TagNo',
-      'Pcs',
-      'Gr Wt',
-      'Net Wt',
-      'HuId',
-      'HuWt',
-      'HuId2',
-      'HuWt2',
-      'HuId3',
-      'HuWt3',
-      'HuId4',
-      'HuWt4',
+    expect(printHeads(html)).toEqual([
+      ...['TagNo', 'Pcs', 'Gr  Wt', 'Net  Wt', 'HuId', 'HuWt', 'HuId2', 'HuWt2'],
+      ...['HuId3', 'HuWt3', 'HuId4', 'HuWt4'],
+    ]);
+    // A zero weight prints `-` on a tag's line and 0.000 in a total (U389 and the formats of TagHuIdRpt.rpt).
+    expect(printRowsOf(html, 'line')[0]!.filter((t) => t === '-')).toHaveLength(3);
+    expect(printRowsOf(html, 'report-total')).toEqual([
+      ['TOTAL :', '4', '15.000', '15.000', '0.400', '0.000', '0.000', '0.000'],
     ]);
     expect(html.match(/<tr data-row/g)).toHaveLength(lines.length);
   });

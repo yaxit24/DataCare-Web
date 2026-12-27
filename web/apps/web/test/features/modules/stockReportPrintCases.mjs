@@ -3,6 +3,7 @@ import * as data from './stockReportData.mjs';
 import { C, onData } from './stockReportCases.mjs';
 import { FIELD, button, dmy, openScreen, rowNames, run, totalRow } from './stockReportScreen.mjs';
 import { pressPrint } from './stockReportZoomCases.mjs';
+import { printRows } from '../printRows.mjs';
 
 /** The prints of every button, the Safe print, and the Alt letters two buttons share (RP_STOCK.cs:4015-4232). */
 const PERIOD = `${dmy(data.W1[0])} To ${dmy(data.W1[1])}`;
@@ -22,11 +23,22 @@ async function printed(page) {
   const { url, response } = await pressPrint(page);
   assert.equal(response.status(), 200, await response.text());
   const html = await (await page.request.get(`${url}&format=html`)).text();
-  const rows = [...html.matchAll(/<tr data-row="([a-z-]+)"[^>]*>(.*?)<\/tr>/gs)].map((m) => ({
-    kind: m[1],
-    cells: [...m[2].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => c[1].replace(/,/g, '')),
+  // A zero of a total prints `-`.
+  const rows = printRows(html).map(([kind, ...cells]) => ({
+    kind,
+    cells: cells.map((c) => (c === '-' ? '0' : c.replace(/,/g, ''))),
   }));
+  // Closing pieces and net (the amount of an item sold by the piece) of every main total, by the names of the columns.
+  const closing = [...html.matchAll(/<tr[^>]* data-row="main-total"[^>]*>(.*?)<\/tr>/gs)].map(
+    ([, line]) => ({
+      cells: ['pcsCl', '(?:net|amt)Cl'].map((col) => {
+        const text = new RegExp(`data-col="${col}">([^<]*)<`).exec(line)?.[1] ?? '';
+        return text === '-' ? '0' : text;
+      }),
+    }),
+  );
   return {
+    closing,
     file: /data-template="([^"]+)"/.exec(html)?.[1],
     title: /data-testid="print-title">([^<]*)</.exec(html)?.[1],
     rows,
@@ -60,10 +72,8 @@ export const printCases = [
           assert.equal(print.title, `${title}${PERIOD}`, name);
           const totals = print.rows.filter((r) => r.kind === 'main-total');
           assert.ok(totals.length, `${name}: the print has rows`);
-          // Code and Item Name end every print but the counter's, which has a Gross column before each Net.
-          const at = { Counter: [-3, -1], Safe: [-3, -2] }[name] ?? [-4, -3];
           assert.deepEqual(
-            at.map((i) => sum(totals, i)),
+            [sum(print.closing, 0), sum(print.closing, 1)],
             await closing(page),
             `${name}: the printed closing is the closing on screen`,
           );
@@ -92,7 +102,7 @@ export const printCases = [
         assert.equal(print.file, 'SafeStkSumm');
         // One line a safe, whatever its metals, and no other line (every other section is suppressed).
         assert.deepEqual(
-          print.rows.map((r) => [r.kind, r.cells.at(-1)]),
+          print.rows.filter((r) => r.kind !== 'end').map((r) => [r.kind, r.cells.at(-1)]),
           [...new Set(safes)].sort().map((safe) => ['main-total', safe]),
         );
         return {

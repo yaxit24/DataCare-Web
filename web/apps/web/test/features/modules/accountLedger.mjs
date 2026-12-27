@@ -28,6 +28,7 @@ import {
   printData,
 } from './accountLedgerShared.mjs';
 import { screenCases } from './accountLedgerScreenCases.mjs';
+import { printHeads, printRows } from '../printRows.mjs';
 
 /**
  * Feature: Reports → Ledger Report (desktop RP_LEDR, web /reports/account-ledger).
@@ -776,9 +777,7 @@ export const accountLedger = {
           assert.equal(data.body.openingNet, 100);
           const html = await printedHtml(page, url);
           assert.ok(html.includes('data-template="AcLedger"'));
-          const rows = [...html.matchAll(/<tr data-row="([a-z-]+)"[^>]*>(.*?)<\/tr>/gs)].map(
-            (m) => [m[1], ...[...m[2].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => c[1])],
-          );
+          const rows = printRows(html);
           const row = (kind) => rows.filter((r) => r[0] === kind);
           assert.deepEqual(row('account')[0].slice(1), ['ZZ PRINT']);
           // opening 100 Cr: Debit Rs blank, Credit Rs 100.00
@@ -856,9 +855,9 @@ export const accountLedger = {
               await sheet.setContent(html);
               return await sheet.evaluate(() =>
                 Object.fromEntries(
-                  [...document.querySelectorAll('table[data-table="AcLedger"] thead th')]
+                  [...document.querySelectorAll('[data-template="AcLedger"] thead b')]
                     .filter((th) => ['Debit Rs', 'Credit Rs', 'Balance'].includes(th.textContent))
-                    .map((th) => [th.textContent, Math.round(th.getBoundingClientRect().left)]),
+                    .map((th) => [th.textContent, Math.round(th.getBoundingClientRect().right)]),
                 ),
               );
             } finally {
@@ -869,11 +868,10 @@ export const accountLedger = {
           const openingAt = await measure(openingOnly);
           assert.deepEqual(Object.keys(linesAt), ['Debit Rs', 'Credit Rs', 'Balance']);
           assert.deepEqual(openingAt, linesAt, 'Debit / Credit / Balance at the same x');
-          // Debit Rs starts at 6616 - 165 = 6451 of 11025 twips, about 58.5% across the table.
-          const table = 794 - 2 * 10;
+          // Debit Rs ends at 6616 + 1439 = 8055 twips of the page; 15 twips are a CSS pixel.
           assert.ok(
-            Math.abs(linesAt['Debit Rs'] - 10 - table * (6451 / 11025)) < 6,
-            'Debit Rs at the Crystal x',
+            Math.abs(linesAt['Debit Rs'] - 8055 / 15) < 3,
+            `Debit Rs at the Crystal x: ${linesAt['Debit Rs']}`,
           );
           return {
             observation: `Debit/Credit/Balance x: movement page ${JSON.stringify(linesAt)}, opening-only page ${JSON.stringify(openingAt)}`,
@@ -923,8 +921,7 @@ export const accountLedger = {
           const html = await printedHtml(page, url);
           assert.ok(html.includes('data-template="AcSummLdr"'));
           assert.ok(html.includes('Ledr Report As On 30/06/2024'));
-          const heads = [...html.matchAll(/<th(?: [^>]*)?>(.*?)<\/th>/g)].map((m) => m[1]);
-          assert.deepEqual(heads, [
+          assert.deepEqual(printHeads(html), [
             'Ac Name',
             'Debit Rs',
             'Credit Rs',
@@ -933,9 +930,7 @@ export const accountLedger = {
             'Sl Dr Wt',
             'Sl Cr Wt',
           ]);
-          const rows = [...html.matchAll(/<tr data-row="([a-z-]+)"[^>]*>(.*?)<\/tr>/gs)].map(
-            (m) => [m[1], ...[...m[2].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => c[1])],
-          );
+          const rows = printRows(html);
           // ZZ PRINT on 30/06: money 100 - 40 + 60 = 120 Cr; gold 1.5 - 0.5 + 2 = 3.000 Cr; silver 2.256 - 1 = 1.256 Cr
           const mine = rows.find((r) => r[0] === 'account' && r[1] === 'ZZ PRINT');
           assert.ok(mine, 'the account prints under its group');

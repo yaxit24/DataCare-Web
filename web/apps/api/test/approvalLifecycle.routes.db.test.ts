@@ -10,6 +10,7 @@ import { businessToday } from '../src/modules/shared/businessClock.js';
 import { createSale, deleteSale } from '../src/modules/sales/sales.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
+import { printRowsOf } from './printRows.js';
 
 /**
  * N229 / G242: Approval Isu and Approval Rtn through the real HTTP routes and forced-RLS database.
@@ -26,7 +27,7 @@ import { diffTenant, snapshotTenant } from './support/tenantSnapshot.js';
  * - TR_APR_ISU.cs:6618-6642 refuses deletion of an outward issue after Approval Return or Wh Sales;
  *   :6648 audits each detail row; :6650-6704 reverses flags and removes the complete write set.
  * - TR_APR_ISU.cs:6712-6772 requires UserPrint and selects AprBill/AprBillImg. AprBill.spec.json
- *   fixes the header, item/stone columns, totals, Vch Desc and signature footer asserted below.
+ *   fixes the header, item columns, totals, Vch Desc and signature footer asserted below.
  */
 const enabled = process.env.RUN_DB_INTEGRITY_TESTS === '1';
 const tenantId = 'n229-approval-routes';
@@ -668,19 +669,17 @@ type Cookie = string;
       ),
     ).toEqual([{ discount: 2.01, net: 118.1 }]);
     // U389: the line has no rate, which prints `-`; so does a zero Item Amt, while the totals print 0.00.
-    const cellsOf = async (row: RegExp) => {
+    const cellsOf = async (kind: string) => {
       const page = await admin('GET', '/tour/00001/print?coBook=TUR&format=html');
-      const cells = row.exec(page.body)![1]!.matchAll(/<td[^>]*>(.*?)<\/td>/g);
-      return [...cells].map((m) => m[1]);
+      return printRowsOf(page.body, kind)[0]!;
     };
-    const LINE = /<tr class="grp">(.*?)<\/tr>/s;
-    expect((await cellsOf(LINE)).slice(5, 8)).toEqual(['-', '100.04', '0.02']);
+    expect((await cellsOf('line')).slice(5, 8)).toEqual(['-', '100.04', '0.02']);
     await query(
       `UPDATE "APR_DETL" SET "ITM_AMT"=0,"OTH_AMT"=0 WHERE tenant_id=$1 AND "CO_BOOK"='TUR'`,
       tenantId,
     );
-    expect((await cellsOf(LINE)).slice(5, 8)).toEqual(['-', '-', '0.00']);
-    expect(await cellsOf(/<tfoot>(.*?)<\/tfoot>/s)).toContain('0.00');
+    expect((await cellsOf('line')).slice(5, 8)).toEqual(['-', '-', '0.00']);
+    expect(await cellsOf('total')).toContain('0.00');
   });
 
   it('AIS-059: an employee code that EMP_MAST does not have is saved as typed (TR_APR_ISU.cs:6131)', async () => {
@@ -1075,7 +1074,6 @@ type Cookie = string;
       'Oth Amt',
       'Net Amount',
       `${TAG} - Approval Ring`,
-      'Round Diamond',
       'Total :',
       'Vch Desc :',
       'EDITED APPROVAL NOTE',
@@ -1083,6 +1081,8 @@ type Cookie = string;
       '>signature.<',
     ])
       expect(printed.body, text).toContain(text);
+    // U399b: AprBill.rpt suppresses Section5 (APR_IDTL), so the stones of a line print no row of their own.
+    expect(printed.body).not.toContain('Round Diamond');
   });
 
   it('migrates a legacy web return pair so issue/delete dependency and return reversal stay lifecycle-safe', async () => {

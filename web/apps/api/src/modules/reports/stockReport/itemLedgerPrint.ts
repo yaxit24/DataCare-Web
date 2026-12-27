@@ -1,5 +1,5 @@
 import { round } from '@datacare/core';
-import { escapeHtml as esc } from '../render.js';
+import { escapeHtml as esc, everyPage } from '../render.js';
 import type { XlsxSheet } from '../xlsx.js';
 import type { ItemLedger, LedgerRow } from './index.js';
 
@@ -106,7 +106,7 @@ const tr = (kind: string, cells: string, cls = ''): string =>
   `<tr data-row="${kind}"${cls ? ` class="${cls}"` : ''}>${cells}</tr>`;
 const dmy = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-const STYLE = `@page{size:A4 landscape;margin:8mm}@page{@top-right{content:counter(page);font:10px Arial}}
+const STYLE = `@page{size:A4 landscape;margin:8mm}
 body{font:11px Arial,Helvetica,sans-serif;color:#111;margin:10px}
 h1{font-size:15px;margin:0;text-align:center}.sub{text-align:center;margin:1px 0}.ttl{text-align:center;font-weight:bold;margin:3px 0 6px}
 table{border-collapse:collapse;width:100%}th,td{padding:2px 4px;white-space:nowrap;vertical-align:top}
@@ -178,10 +178,12 @@ export function itemLedgerPrintHtml(
   }
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(ledger.title)}</title><style>${STYLE}</style></head>
 <body data-template="ItemLedger">
-<h1 data-section="company">${esc(company.name)}</h1>
+${everyPage(
+  `<h1 data-section="company">${esc(company.name)}</h1>
 <div class="sub" data-section="address">${esc(company.address)}</div>
-<div class="ttl" data-section="title">${esc(ledger.title)}</div>
-<table data-table="ItemLedger"><thead><tr>${head}</tr></thead><tbody>${out.join('')}</tbody></table>
+<div class="ttl" data-section="title">${esc(ledger.title)}</div>`,
+  `<table data-table="ItemLedger"><thead><tr>${head}</tr></thead><tbody>${out.join('')}</tbody></table>`,
+)}
 </body></html>`;
 }
 

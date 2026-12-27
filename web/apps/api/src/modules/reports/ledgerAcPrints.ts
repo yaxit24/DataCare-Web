@@ -1,11 +1,12 @@
 import { round, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { acDataScope, num, txt, type LedgerScope, type SummaryRow } from './accountLedgerShared.js';
+import { acLedgerPage } from './acLedgerPage.js';
 import { assembleCashBankPrint, type CashBankPrintFigures } from './cashBankOutput.js';
 import type { CashBankPrintRecord } from './cashBankPrintData.js';
+import { crystalPage, fieldsOf, headingOf } from './crystalPage.js';
 import { balanceAt, dmy, loadAccountName, type FinePrintQuery } from './ledgerFinePrints.js';
-import { shell } from './ledgerSummPrint.js';
-import { escapeHtml as esc } from './render.js';
+import { LIST_FORMS } from './listForms.js';
 import type { XlsxSheet } from './xlsx.js';
 
 /**
@@ -26,8 +27,8 @@ import type { XlsxSheet } from './xlsx.js';
  *              suppressed when CR_AMT + DR_AMT = 0) with IT_DESC under it, "Transaction Total :" and "Closing Balance :".
  *              The figures are the ones the Cash Bank AcLedger print already computes (cashBankOutput.ts).
  *
- * MsLcBoxShow is false in Lite (MS_OPNCOMP.cs:1417-1426), so neither title takes the "Branch - " prefix. The Crystal
- * positions are not reproduced, except AcLedger's column widths (U289); sections, groups, captions, suppress rules,
+ * MsLcBoxShow is false in Lite (MS_OPNCOMP.cs:1417-1426), so neither title takes the "Branch - " prefix. The pages
+ * are drawn from the layout files (crystalPage.ts); sections, groups, captions, suppress rules,
  * totals and number formats are.
  */
 
@@ -123,96 +124,13 @@ export function acLedgerFigures(r: AcLedgerResult): CashBankPrintFigures {
   );
 }
 
-const f2 = (v: number): string => round(v, 2).toFixed(2);
-const f3 = (v: number): string => round(v, 3).toFixed(3);
-export const td = (v: string, cls = '', colspan = 0): string =>
-  `<td${cls ? ` class="${cls}"` : ''}${colspan ? ` colspan="${colspan}"` : ''}>${esc(v)}</td>`;
-const num2 = (v: string): string => td(v, 'num');
-export const tr = (kind: string, cells: string, cls = ''): string =>
-  `<tr data-row="${kind}"${cls ? ` class="${cls}"` : ''}>${cells}</tr>`;
-export const PAGE_NO = '<style>@page{@top-right{content:counter(page);font:10px Arial}}</style>';
-
-/**
- * U289: AcLedger.rpt places every column at a fixed x (extraction_output/rpt_xml/AcLedger.xml, twips from the left margin):
- * VCH_TYPE 165, VCH_NO 1110, VCH_DATE 1920, the counter AC_NAME 3000, Debit Rs 6616, Credit Rs 8101, Balance 9420 (@AcBalance,
- * Field22) and @RsCrDr 10695, to the page band's right edge 11190 (165 + 11025). The widths below are those spans, so a page
- * with only the opening and closing rows keeps Debit / Credit / Balance where a page with movement rows has them
- * (WIN2-VERIFY-7 V13-03); a cell clips its text as the Crystal fields (CanGrow False) do.
- */
-export const ACLEDGER_COLUMN_TWIPS = [945, 810, 1080, 3616, 1485, 1319, 1275, 495] as const;
-const ACLEDGER_TOTAL_TWIPS = ACLEDGER_COLUMN_TWIPS.reduce((a, b) => a + b, 0);
-const ACLEDGER_COLGROUP = `<colgroup>${ACLEDGER_COLUMN_TWIPS.map(
-  (w) => `<col style="width:${round((w * 100) / ACLEDGER_TOTAL_TWIPS, 2)}%">`,
-).join('')}</colgroup>`;
-const ACLEDGER_COLUMNS =
-  '<style>table.acledger{table-layout:fixed}table.acledger td,table.acledger th{overflow:hidden;text-overflow:clip}</style>';
-
 export function acLedgerHtml(r: AcLedgerResult): string {
-  const fig = acLedgerFigures(r);
-  const op = fig.openingNet;
-  const head = ['Ac Name', '', '', '', 'Debit Rs', 'Credit Rs', 'Balance', '']
-    .map((h, i) => `<th${i >= 4 && i <= 6 ? ' class="num"' : ''}>${esc(h)}</th>`)
-    .join('');
-  const out: string[] = [];
-  // Section5: the account name; Section4: "Opening Balance :" with @AcOpAmt in Debit (not > 0) and Credit (not < 0)
-  out.push(tr('account', td(r.account.acName ?? r.account.acCode, '', 8), 'grp'));
-  out.push(
-    tr(
-      'opening',
-      td('Opening Balance :', 'num', 4) +
-        num2(op > 0 ? '' : f2(Math.abs(op))) +
-        num2(op < 0 ? '' : f2(op)) +
-        td('', '', 2),
-      'tot',
-    ),
-  );
-  for (const l of fig.lines) {
-    out.push(
-      tr(
-        'line',
-        td(l.vchType) +
-          td(l.vchNo) +
-          td(l.date ? dmy(l.date) : '') +
-          td(l.party) +
-          num2(l.drAmt ? f2(l.drAmt) : '') +
-          num2(l.crAmt ? f2(l.crAmt) : '') +
-          num2(f2(l.balAmt)) +
-          td(l.side),
-      ),
-    );
-    // Section8: IT_DESC under the counter account, suppressed when blank
-    if (l.desc) out.push(tr('desc', td('', '', 3) + td(l.desc, '', 5)));
-  }
-  const bal = fig.balDiff;
-  out.push(
-    tr(
-      'transaction-total',
-      td('Transaction Total :', 'num', 4) +
-        num2(f2(fig.drTotal)) +
-        num2(f2(fig.crTotal)) +
-        td('', '', 2),
-      'tot',
-    ),
-  );
-  // Section10: @BalDiff in Debit when not < 0, in Credit when not > 0, and in Balance with @RsCrDr
-  out.push(
-    tr(
-      'closing',
-      td('Closing Balance :', 'num', 4) +
-        num2(bal < 0 ? '' : f2(bal)) +
-        num2(bal > 0 ? '' : f2(Math.abs(bal))) +
-        num2(f2(Math.abs(bal))) +
-        td(bal < 0 ? 'Dr' : 'Cr'),
-      'big',
-    ),
-  );
-  return shell(
-    r.title,
-    r.report,
-    r.company,
-    `${PAGE_NO}${ACLEDGER_COLUMNS}<table data-table="AcLedger" class="acledger">${ACLEDGER_COLGROUP}<thead><tr>${head}</tr></thead><tbody>${out.join('')}</tbody></table>`,
-    false,
-  );
+  return acLedgerPage({
+    company: r.company,
+    title: r.title,
+    account: r.account.acName ?? r.account.acCode,
+    figures: assembleCashBankPrint(r.openingNet, r.records),
+  });
 }
 
 export function acLedgerSheet(r: AcLedgerResult): XlsxSheet {
@@ -381,41 +299,25 @@ export async function acSummLdrPrint(
   });
 }
 
-export const sixCells = (s: AcSummLdrSums): string =>
-  num2(f2(s.drAmt)) +
-  num2(f2(s.crAmt)) +
-  num2(f3(s.drGold)) +
-  num2(f3(s.crGold)) +
-  num2(f3(s.drSilver)) +
-  num2(f3(s.crSilver));
-
-/** A zero prints `-`, on an account's line and in the totals (U389, W1-led-last-desk.png). */
-const dashCells = (s: AcSummLdrSums): string =>
-  [f2(s.drAmt), f2(s.crAmt), f3(s.drGold), f3(s.crGold), f3(s.drSilver), f3(s.crSilver)]
-    .map((v) => num2(Number(v) === 0 ? '-' : v))
-    .join('');
-
-// prettier-ignore
-export const SUMM_HEAD = ['Ac Name', 'Debit Rs', 'Credit Rs', 'G Dr Wt', 'G Cr Wt', 'Sl Dr Wt', 'Sl Cr Wt']
-  .map((h, i) => `<th${i >= 1 ? ' class="num"' : ''}>${esc(h)}</th>`)
-  .join('');
+/** The figures of a line of AcSummLdr.rpt under the names of its form. */
+export const ldrFields = (s: AcSummLdrSums) => ({ ...s, dr: s.drAmt, cr: s.crAmt });
 
 export function acSummLdrHtml(r: AcSummLdrResult): string {
-  const out: string[] = [];
-  for (const g of r.groups) {
-    // Section4: AC_GR and AC_GR_NAME
-    out.push(tr('group', td(`${g.acGr} ${g.acGrName}`.trim(), '', 7), 'grp'));
-    for (const l of g.lines) out.push(tr('account', td(l.acName) + dashCells(l)));
-    out.push(tr('group-total', td('Group Total :', 'num') + dashCells(g.total), 'tot'));
-  }
-  out.push(tr('grand-total', td('Grand Total :', 'num') + dashCells(r.total), 'big'));
-  return shell(
-    r.title,
-    r.report,
-    r.company,
-    `${PAGE_NO}<table data-table="AcSummLdr"><thead><tr>${SUMM_HEAD}</tr></thead><tbody>${out.join('')}</tbody></table>`,
-    false,
-  );
+  const page = crystalPage(LIST_FORMS.AcSummLdr!, undefined, true);
+  const line = (name: string, values: Record<string, unknown>, kind: string) =>
+    page.line(name, fieldsOf(values), { kind });
+  const body = r.groups.flatMap((g) => [
+    line('group', { code: g.acGr, name: g.acGrName }, 'group'),
+    ...g.lines.map((l) => line('line', { name: l.acName, ...ldrFields(l) }, 'account')),
+    line('groupTotal', ldrFields(g.total), 'group-total'),
+  ]);
+  body.push(line('grand', ldrFields(r.total), 'grand-total'));
+  return page.html({
+    title: r.title,
+    heading: headingOf(r.company, r.title),
+    body: body.join(''),
+    template: r.report,
+  });
 }
 
 export function acSummLdrSheet(r: AcSummLdrResult): XlsxSheet {

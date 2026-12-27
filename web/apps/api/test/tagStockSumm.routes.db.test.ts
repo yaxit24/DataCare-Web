@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import { printHeads, printRowsOf } from './printRows.js';
 
 /**
  * The Summ print of Report -> Tag Stock over HTTP (desktop RP_TAG `BtnSumm_Click` :8755-8850, G206). `Stk_Insert()`
@@ -59,10 +60,7 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
   };
   const get = (user: string, url: string) =>
     app.inject({ method: 'GET', url, headers: { cookie: cookies.get(user) ?? '' } });
-  const rowsOf = (html: string, kind: string): string[][] =>
-    [...html.matchAll(new RegExp(`<tr data-row="${kind}"[^>]*>(.*?)</tr>`, 'gs'))].map((m) =>
-      [...m[1]!.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/gs)].map((c) => c[1]!),
-    );
+  const rowsOf = printRowsOf;
   const kindsOf = (html: string): string[] =>
     [...html.matchAll(/<tr data-row="([a-z-]+)"/g)].map((m) => m[1]!);
 
@@ -321,7 +319,7 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
     const html = res.body;
     expect(html).toContain('data-template="TagStkRpt"');
     expect(html).toContain('Tag Wise Stock As on Date 31/05/2026');
-    expect([...html.matchAll(/<th(?: [^>]*)?>(.*?)<\/th>/g)].map((m) => m[1])).toEqual([
+    expect(printHeads(html)).toEqual([
       'TagNo',
       'Design',
       'Size',
@@ -361,14 +359,14 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
       ['T7', 'Silver Bowl', '1', '1', '10.000', '9.500'],
     ]);
     // G1: 1+2+1+1 = 5 pcs, 6+5+3+2 = 16, 5.8+4.8+2.9+1.9 = 15.4; G2 1 / 10 / 9.99; G3 4 / 40 / 38.5
-    expect(rowsOf(html, 'group-total').map((r) => r.slice(1))).toEqual([
+    expect(rowsOf(html, 'group-total')).toEqual([
       ['5', '16.000', '15.400'],
       ['1', '10.000', '9.990'],
       ['4', '40.000', '38.500'],
     ]);
     expect(rowsOf(html, 'product-total')).toEqual([
-      ['JEWELLERY TOTAL :', '6', '26.000', '25.390'],
-      ['UTENSIL TOTAL :', '4', '40.000', '38.500'],
+      ['JEWELLERY', 'TOTAL :', '6', '26.000', '25.390'],
+      ['UTENSIL', 'TOTAL :', '4', '40.000', '38.500'],
     ]);
     expect(rowsOf(html, 'grand-total')).toEqual([['TOTAL :', '10', '66.000', '63.890']]);
   });
@@ -391,10 +389,10 @@ const TAGS: Array<[string, string, number, number, number, string]> = [
       'item',
       'grand-total',
     ]);
-    // Gold: 1 + 1 + 3 tags = 5, pcs 1 + 1 + 4 = 6, gross 6 + 10 + 10 = 26, net 5.8 + 9.99 + 9.6 = 25.39
+    // Gold: 1 + 1 + 3 tags = 5, pcs 1 + 1 + 4 = 6, gross 6 + 10 + 10 = 26, net 5.8 + 9.99 + 9.6 = 25.39; whole in TagItmSumm.rpt
     expect(rowsOf(html, 'item-type')).toEqual([
-      ['Gold', '5', '6', '26.000', '25.390'],
-      ['Silver', '2', '4', '40.000', '38.500'],
+      ['Gold', '5', '6', '26', '25'],
+      ['Silver', '2', '4', '40', '39'],
     ]);
     // the grid's order (by item name): Gold Chain, Gold Coin, Gold Ring
     expect(rowsOf(html, 'item')).toEqual([

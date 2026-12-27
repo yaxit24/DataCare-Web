@@ -1,4 +1,6 @@
 import { formatDesktopDate, round } from '@datacare/core';
+import { crystalPage as drawnPage, fieldsOf, headingOf } from './crystalPage.js';
+import { LIST_FORMS } from './listForms.js';
 import { escapeHtml } from './render.js';
 
 /**
@@ -145,7 +147,7 @@ export function buildTagStkRpt(allRows: readonly TagStkRptRow[], toDate?: string
           for (const row of inTag) out.push({ kind: 'tag', row });
       out.push({ kind: 'group-total', label: '', sums: s3(inGroup) });
     }
-    out.push({ kind: 'product-total', label: `${prName} TOTAL :`, sums: s3(inProduct) });
+    out.push({ kind: 'product-total', label: prName, sums: s3(inProduct) });
   }
   out.push({ kind: 'grand-total', label: 'TOTAL :', sums: s3(rows) });
   return out;
@@ -231,45 +233,45 @@ export function tagStkRptHtml(input: {
   title: string;
   lines: TagStkRptLine[];
 }): string {
-  const three = (s: ThreeSums): string =>
-    cell(String(s.itemPcs), true) + cell(wt3(s.grossWt), true) + cell(wt3(s.netWt), true);
-  const body = input.lines
-    .map((l) => {
+  const page = drawnPage(LIST_FORMS.TagStkRpt!, undefined, true);
+  const sums = (s: ThreeSums) => ({ pcs: s.itemPcs, gross: s.grossWt, net: s.netWt });
+  const body = input.lines.map((l) => {
+    const [band, values] = ((): [string, Record<string, unknown>] => {
       switch (l.kind) {
         case 'product':
         case 'group':
-          return row(l.kind, cell(l.label, false, 8), 'grp');
-        case 'tag':
-          return row(
-            'tag',
-            cell(str(l.row.tagNo)) +
-              cell(str(l.row.design)) +
-              cell(str(l.row.size)) +
-              cell(str(l.row.itName) || str(l.row.itCode)) +
-              cell('1', true) +
-              cell(String(Number(l.row.pcs || 0)), true) +
-              cell(wt3(l.row.grossWt), true) +
-              cell(wt3(l.row.netWt), true),
-          );
+          return [l.kind, { name: l.label }];
+        case 'tag': {
+          const { tagNo, design, size, itName, itCode, pcs, grossWt, netWt } = l.row;
+          return [
+            'line',
+            {
+              tagNo: str(tagNo),
+              design: str(design),
+              size: str(size),
+              name: str(itName) || str(itCode),
+              tags: 1,
+              pcs: Number(pcs || 0),
+              gross: Number(grossWt || 0),
+              net: Number(netWt || 0),
+            },
+          ];
+        }
         case 'group-total':
-          return row(l.kind, cell('', false, 5) + three(l.sums), 'tot');
+          return ['groupTotal', sums(l.sums)];
+        case 'product-total':
+          return ['productTotal', { name: l.label, ...sums(l.sums) }];
         default:
-          return row(
-            l.kind,
-            cell(l.label, true, 5) + three(l.sums),
-            l.kind === 'grand-total' ? 'big' : 'tot',
-          );
+          return ['grand', sums(l.sums)];
       }
-    })
-    .join('');
-  return crystalPage({
-    company: input.company,
-    address: input.address,
+    })();
+    return page.line(band, fieldsOf(values), { kind: l.kind });
+  });
+  return page.html({
     title: input.title,
+    heading: headingOf({ name: input.company, address: input.address }, input.title),
+    body: body.join(''),
     template: 'TagStkRpt',
-    head: ['TagNo', 'Design', 'Size', 'Item Name', 'Tag Pcs', 'Item Pcs', 'Gross  Wt', 'Net  Wt'],
-    numFrom: 4,
-    body,
   });
 }
 
@@ -279,36 +281,34 @@ export function tagItmSummHtml(input: {
   title: string;
   model: TagItmSummModel;
 }): string {
-  const four = (s: FourSums): string =>
-    cell(String(s.tagPcs), true) +
-    cell(String(s.itemPcs), true) +
-    cell(wt3(s.grossWt), true) +
-    cell(wt3(s.netWt), true);
-  const body: string[] = [];
-  for (const g of input.model.groups) {
-    body.push(row('item-type', cell(g.label, false, 2) + four(g.sums), 'grp'));
-    for (const r of g.rows)
-      body.push(
-        row(
-          'item',
-          cell(str(r.key)) +
-            cell(str(r.name)) +
-            cell(String(Number(r.qty || 0)), true) +
-            cell(String(Number(r.pcs || 0)), true) +
-            cell(wt3(r.grossWt), true) +
-            cell(wt3(r.netWt), true),
-        ),
-      );
-  }
-  body.push(row('grand-total', cell('TOTAL :', true, 2) + four(input.model.total), 'big'));
-  return crystalPage({
-    company: input.company,
-    address: input.address,
+  const page = drawnPage(LIST_FORMS.TagItmSumm!, undefined, true);
+  const line = (band: string, kind: string, values: Record<string, unknown>) =>
+    page.line(band, fieldsOf(values), { kind });
+  const sums = (s: FourSums) => ({
+    tags: s.tagPcs,
+    pcs: s.itemPcs,
+    gross: s.grossWt,
+    net: s.netWt,
+  });
+  const body = input.model.groups.flatMap((g) => [
+    line('group', 'item-type', { name: g.label, ...sums(g.sums) }),
+    ...g.rows.map((r) =>
+      line('line', 'item', {
+        code: str(r.key),
+        desc: str(r.name),
+        tags: Number(r.qty || 0),
+        pcs: Number(r.pcs || 0),
+        gross: Number(r.grossWt || 0),
+        net: Number(r.netWt || 0),
+      }),
+    ),
+  ]);
+  body.push(line('grand', 'grand-total', sums(input.model.total)));
+  return page.html({
     title: input.title,
-    template: 'TagItmSumm',
-    head: ['Code', 'Name', 'Tag Pcs', 'Item Pcs', 'Gross Wt', 'Net Wt'],
-    numFrom: 2,
+    heading: headingOf({ name: input.company, address: input.address }, input.title),
     body: body.join(''),
+    template: 'TagItmSumm',
   });
 }
 

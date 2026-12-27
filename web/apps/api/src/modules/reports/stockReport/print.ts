@@ -1,6 +1,7 @@
 import { round } from '@datacare/core';
 import { withTxBudget } from '../../shared/txBudget.js';
-import { escapeHtml } from '../render.js';
+import { crystalPage, fieldsOf } from '../crystalPage.js';
+import { LIST_FORMS } from '../listForms.js';
 import { ddmmyyyy, scopeOf, TITLE_PREFIX, type StockSession } from './index.js';
 import { parseStockRequest, type Dimension } from './parse.js';
 import { printQuery } from './sql.js';
@@ -286,114 +287,41 @@ export async function stockPrint(
   });
 }
 
-const td = (text: string, num = false) =>
-  `<td${num ? ' class="num"' : ''}>${escapeHtml(text)}</td>`;
-/** A line prints a zero as `-`, a total as 0 or 0.000; no figure has a thousands comma (F3-p7-stk-print-desk.png). */
-const figure = (n: number, places: number, line: boolean) => {
-  const v = round(n, places);
-  return td(line && v === 0 ? '-' : v.toFixed(places), true);
-};
-
-/**
- * The columns in the template's header order: Op, In, Out, Cl, each Pcs then Net; the counter print has its Gwt between
- * the two (TableStkGwtRpt.xml Section3). A piece-rate footer (Section17 / Section18) shows the amount sums in the Net
- * positions.
- */
-function figureCells(s: StockPrintSums, gross: boolean, piece: boolean, line: boolean): string {
-  const cells: string[] = [];
-  for (const p of ['Op', 'In', 'Out', 'Cl'] as const) {
-    cells.push(figure(s[`pcs${p}`], 0, line));
-    if (gross) cells.push(figure(s[`gwt${p}`], 3, line));
-    cells.push(piece ? figure(s[`amt${p}`], 2, line) : figure(s[`net${p}`], 3, line));
-  }
-  return cells.join('');
-}
-
-const HEAD = ['Op Pcs', 'Op Net', 'In Pcs', 'In Net', 'Out Pcs', 'Out Net', 'Cl. Pcs', 'Cl. Net'];
-// prettier-ignore
-const HEAD_GROSS = [
-  'Op Pcs', 'Op Gwt', 'Op Net', 'In Pcs', 'In Gwt', 'In Net',
-  'Out Pcs', 'Out. Gwt', 'Out Net', 'Cl. Pcs', 'Cl. Gwt', 'Cl. Net',
-];
-
+/** The page of the template: which band each line of the model is, and what its fields hold. */
 export function stockPrintHtml(doc: StockPrintDocument): string {
-  const gross = doc.template === 'TableStkGwtRpt';
-  const safe = doc.template === 'SafeStkSumm';
-  const span = 2 + (gross ? 12 : 8);
+  const page = crystalPage(LIST_FORMS[doc.template]!, undefined, true);
   const lines: string[] = [];
-  /** Code and Item Name stand after the figures, but before them on the counter print (Section3 of each file). */
-  const row = (
-    kind: string,
-    names: string,
-    sums: StockPrintSums,
-    { piece = false, cls = '' } = {},
-  ) => {
-    const cells = figureCells(sums, gross, piece, kind === 'line');
+  const row = (band: string, kind: string, values: object, piece = false) =>
     lines.push(
-      `<tr data-row="${kind}"${cls ? ` class="${cls}"` : ''}${piece ? ' data-piece="Y"' : ''}>${gross ? names + cells : cells + names}</tr>`,
+      page.line(`${band}${piece ? 'Piece' : ''}`, fieldsOf({ ...values }), {
+        kind,
+        attrs: piece ? ' data-piece="Y"' : '',
+      }),
     );
-  };
-  const head = (kind: string, text: string) =>
-    lines.push(
-      `<tr data-row="${kind}"><th colspan="${gross ? span : 2}">${escapeHtml(text)}</th>${gross ? '' : '<td></td>'.repeat(span - 2)}</tr>`,
-    );
-  /** A total's label: under Item Name, with the Code cell empty; one cell on the counter and the safe print. */
-  const label = (text: string) =>
-    gross
-      ? `<td colspan="2" class="num">${escapeHtml(text)}</td>`
-      : safe
-        ? `<td colspan="2">${escapeHtml(text)}</td>`
-        : `<td></td>${td(text)}`;
   const mainRows = (mains: StockPrintMain[]) => {
     for (const main of mains) {
-      // Section4 (the main group header) prints in every template but the counter's and Safe's, which suppress it.
-      if (!gross && !safe) head('main', main.name);
-      // SafeStkSumm suppresses every group and line, so only the safe's total prints (Section11).
-      if (!safe)
-        for (const sub of main.subGroups) {
-          if (sub.header) head('group', sub.header);
-          for (const l of sub.lines)
-            row('line', td(l.code) + td(l.name), l.sums, { piece: l.piece });
-          if (sub.total) row('group-total', label('Item Group Total'), sub.total, { cls: 'total' });
-        }
-      // Section11 (Net) or, for a piece-rate last record, Section18 (Amt). The label: ItemStkRpt "Main Group Total ";
-      // Group and Product Section11 "Item Group Total" and Section18 "Main Group Total "; the counter "Main Group Total  :"
-      // (Section18 has no text); SafeStkSumm the safe's name.
-      const text = safe
-        ? main.name
-        : gross
-          ? main.piece
-            ? ''
-            : 'Main Group Total  :'
-          : doc.template === 'ItemStkRpt' || main.piece
-            ? 'Main Group Total '
-            : 'Item Group Total';
-      row('main-total', label(text), main.total, { piece: main.piece, cls: 'total' });
+      // The counter's and Safe's layouts have no main header band, and Safe's no line: `line` then draws nothing.
+      row('main', 'main', { name: main.name });
+      for (const sub of main.subGroups) {
+        if (sub.header) row('group', 'group', { name: sub.header });
+        for (const l of sub.lines)
+          row('line', 'line', { ...l.sums, code: l.code, name: l.name }, l.piece);
+        if (sub.total) row('groupTotal', 'group-total', sub.total);
+      }
+      row('mainTotal', 'main-total', { ...main.total, name: main.name }, main.piece);
     }
   };
-  if (gross) {
-    for (const c of doc.model.counters) {
-      head('counter', c.name || c.code);
-      mainRows(c.mains);
-      row('counter-total', label('Table Total  :'), c.total, { cls: 'total' });
-    }
-  } else mainRows(doc.model.mains);
-  const figures = (gross ? HEAD_GROSS : HEAD).map((h) => `<th class="num">${h}</th>`).join('');
-  const names = '<th>Code</th><th>Item Name</th>';
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(doc.title)}</title><style>
-@page{size:A4${gross ? ' landscape' : ''};margin:10mm;@top-right{content:counter(page);font:9pt Arial}}
-body{font:9pt Arial,Helvetica,sans-serif;color:#000;margin:0}
-h1{font-size:14pt;margin:0;text-align:center}h2{font-size:10pt;margin:2px 0 4px;text-align:center}
-table{border-collapse:collapse;width:100%;border:1px solid #000}th,td{padding:3px 5px;white-space:nowrap;text-align:left;font-weight:normal}
-thead th{border-bottom:1px solid #000}td.num,th.num{text-align:right}tr{page-break-inside:avoid}
-${gross ? '' : 'thead th:nth-child(2n):not(:last-child),tr[data-row="line"] td:nth-child(2n):not(:last-child),tr.total td:nth-child(2n):not(:last-child),tr[data-row="main"] td:nth-child(2n+1):not(:last-child),tr[data-row="group"] td:nth-child(2n+1):not(:last-child){border-right:1px solid #000}'}
-tr[data-row="line"] td{border-bottom:1px solid #999}
-tr[data-row="main"] th{font-size:10pt;font-weight:bold;color:#000080;border-right:1px solid #000}
-tr[data-row="group"] th,tr[data-row="counter"] th{font-weight:bold;color:#800000}tr[data-row="group"] th{border-right:1px solid #000}
-tr.total td{font-weight:bold;color:#800000;border-top:1px solid #000}tr[data-row="main-total"] td{color:#000080}
-</style></head><body data-template="${escapeHtml(doc.template)}">
-<h1 data-testid="print-company">${escapeHtml(doc.company)}</h1>
-<h2 data-testid="print-title">${escapeHtml(doc.title)}</h2>
-<table data-testid="print-table"><thead><tr>${gross ? names + figures : figures + names}</tr></thead><tbody>${lines.join('')}</tbody></table>
-</body></html>`;
+  for (const c of doc.model.counters) {
+    row('counter', 'counter', { name: c.name || c.code });
+    mainRows(c.mains);
+    row('counterTotal', 'counter-total', c.total);
+  }
+  mainRows(doc.model.mains);
+  row('end', 'end', {});
+  return page.html({
+    title: doc.title,
+    heading: { '@company': doc.company, '@title': doc.title },
+    body: lines.join(''),
+    template: doc.template,
+  });
 }

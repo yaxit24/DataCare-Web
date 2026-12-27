@@ -77,7 +77,7 @@ export const summCases = [
           template: document.body.dataset.template,
           title: document.querySelector('[data-testid="print-title"]').textContent,
           heads: [...document.querySelectorAll('thead th')].map((th) => th.textContent.trim()),
-          rows: [...document.querySelectorAll('tbody tr')].map((tr) => ({
+          rows: [...document.querySelectorAll('tr[data-row]')].map((tr) => ({
             kind: tr.dataset.row,
             cells: [...tr.querySelectorAll('th,td')].map((c) => c.textContent.trim()),
           })),
@@ -250,10 +250,12 @@ export const summCases = [
         const doc = await popup.evaluate(() => ({
           template: document.body.dataset.template,
           title: document.querySelector('[data-testid="print-title"]').textContent,
-          heads: [...document.querySelectorAll('thead th')].map((th) => th.textContent.trim()),
+          heads: [...document.querySelectorAll('thead b:not([data-section]):not([data-col])')].map(
+            (b) => b.textContent.trim(),
+          ),
           lines: [...document.querySelectorAll('tr[data-row]')].map((tr) => [
             tr.dataset.row,
-            ...[...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+            ...[...tr.querySelectorAll('b')].map((b) => b.textContent.trim()),
           ]),
         }));
         await popup.close();
@@ -265,7 +267,14 @@ export const summCases = [
       for (const doc of [printed, summ]) {
         assert.equal(doc.template, 'TagItmSumm');
         assert.equal(doc.title, `Tag Wise Stock Summary As on Date ${ui(iso(5, 31))}`);
-        assert.deepEqual(doc.heads, ['Code', 'Name', 'Tag Pcs', 'Item Pcs', 'Gross Wt', 'Net Wt']);
+        assert.deepEqual(doc.heads, [
+          'Code',
+          'Name',
+          'Tag Pcs',
+          'Item Pcs',
+          'Gross  Wt',
+          'Net  Wt',
+        ]);
       }
       const items = printed.lines.filter((l) => l[0] === 'item');
       const types = printed.lines.filter((l) => l[0] === 'item-type');
@@ -287,7 +296,11 @@ export const summCases = [
       assert.ok(Math.abs(num(grand[4]) - num(grid.footer.grossWt)) < 1e-6, 'TOTAL gross');
       assert.ok(Math.abs(num(grand[5]) - num(grid.footer.netWt)) < 1e-6, 'TOTAL net');
       assert.equal(col(types, 2), num(grand[2]));
-      assert.ok(Math.abs(col(types, 4) - num(grand[4])) < 1e-6, 'type headers sum to TOTAL');
+      // The file prints the weights of an item type whole, so each may be half a gram off.
+      assert.ok(
+        Math.abs(col(types, 4) - num(grand[4])) <= types.length / 2,
+        'type headers sum to TOTAL',
+      );
       assert.deepEqual(summ.lines, printed.lines, 'Summ prints the same page as Print');
       return {
         observation: `TagItmSumm: ${types.map((t) => `${t[1]} ${t.slice(2).join('/')}`).join('; ')}; ${grand.slice(1).join(' / ')}`,

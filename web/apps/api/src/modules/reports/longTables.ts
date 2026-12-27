@@ -28,7 +28,7 @@ const SPLIT = `((size) => {
   for (const table of [...document.querySelectorAll('table')]) {
     const bodies = [...table.tBodies];
     const rows = bodies.reduce((n, body) => n + body.rows.length, 0);
-    if (rows <= size || table.querySelector('[rowspan]') || table.parentElement.closest('table')) continue;
+    if (rows <= size || table.querySelector('[rowspan]') || table.parentElement.closest('table:not(.sheet)')) continue;
     // Every piece gets the widths the whole table has.
     let widest = null;
     for (const row of table.rows)

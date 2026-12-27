@@ -1,14 +1,16 @@
 import { formatDesktopDate } from '@datacare/core';
 import { esc, money } from '../documents/docChrome.js';
+import { crystalPage, fieldsOf } from './crystalPage.js';
 import type { GstBillPrint, GstPrintDoc, GstReturnPrint, GstSupplySet } from './gstPrintFigures.js';
+import { LIST_FORMS } from './listForms.js';
 
 /**
  * The statutory GST prints as documents: Gstr 1, Gstr 2 and Gstr 3 (RP_GST.cs:1758-2207), with the text, the columns and
  * the order of Gstr_1.RPT, Gstr_2.RPT and GSTR_3.RPT (web/apps/api/report-specs/Gstr_*.spec.json), as the Win(2) Lite
  * desktop prints them (B224, B225; the Jun 2026 layout differences are recorded on the plan rows). A zero rate or
  * amount prints '-' in the bill rows and the Gstr 3 summary lines (U244: the desktop's Crystal number format; the
- * grand totals keep their numbers). The layout is the web's: a table instead of the Crystal page, A4 landscape for the
- * two bill lists as the .RPT is.
+ * grand totals keep their numbers). The two bill lists are the web's: a table on A4 landscape,
+ * as the .RPT is; Gstr 3 is the page of GSTR_3.RPT (crystalPage.ts).
  */
 export interface GstPrintContext {
   company: { CO_NAME?: string | null; CO_GST_NO?: string | null } | null;
@@ -23,15 +25,14 @@ export function gstPrintTitle(fromDate: string, toDate: string): string {
   return `YEAR : ${Number(fromDate.slice(0, 4))} / MONTH : ${Number(toDate.slice(5, 7))}`;
 }
 
-const DECLARATION: Record<GstPrintDoc, string> = {
+type BillDoc = Exclude<GstPrintDoc, 'gstr3'>;
+
+const DECLARATION: Record<BillDoc, string> = {
   gstr1:
     'I hereby solemnly affirm and declare that the information given herein above is true and correct to the best of my ' +
     'knowledge and belief and nothing has been concealed there from and in case of any reduction in output tax liability ' +
     'the benefit thereof has been/will be passed on to the recipient of supply.',
   gstr2:
-    'I hereby solemnly affirm and declare that the information given herein above is true and correct to the best of my ' +
-    'knowledge and belief and nothing has been concealed therefrom',
-  gstr3:
     'I hereby solemnly affirm and declare that the information given herein above is true and correct to the best of my ' +
     'knowledge and belief and nothing has been concealed therefrom',
 };
@@ -48,8 +49,31 @@ const CSS = `
   .decl{margin:14px 0 6px}.sign{display:flex;justify-content:space-between;margin-top:26px}
   .sign div{min-width:40%}
 `;
-const LANDSCAPE = '@page{size:A4 landscape;margin:8mm}';
-const PORTRAIT = '@page{size:A4 portrait;margin:8mm}';
+const FORM: Record<BillDoc, [string, string]> = {
+  gstr1: ['FORM GSTR 1', 'Details of outward supplies of goods or services'],
+  gstr2: ['FORM GSTR 2', 'Details of inward supplies of goods or services'],
+};
+
+/** A text as a CSS string. */
+const cssText = (text: string): string =>
+  `"${text.replace(/[^A-Za-z0-9 :/.,-]/gu, (c) => `\\${c.codePointAt(0)!.toString(16)} `)}"`;
+
+/**
+ * The number on every page, and from page 2 the short heading of the layout's page header (Gstr_1.xml Section2,
+ * suppressed while PageNumber = 1): the form, the period and the company.
+ */
+const pageRules = (doc: BillDoc, ctx: GstPrintContext): string => {
+  const heading = [
+    ...FORM[doc],
+    gstPrintTitle(ctx.fromDate, ctx.toDate),
+    ctx.company?.CO_NAME ?? '',
+  ];
+  return (
+    `@page{size:A4 landscape;margin:22mm 8mm 8mm;@top-right{content:counter(page);font:10pt Arial;vertical-align:top;padding-top:6mm}` +
+    `@top-center{content:${heading.map(cssText).join('"\\A"')};white-space:pre;text-align:center;font:9pt Arial}}` +
+    `@page :first{margin-top:8mm;@top-center{content:none}@top-right{padding-top:2mm}}`
+  );
+};
 
 const form = (rows: Array<[string, string, string, string]>): string =>
   `<table class="form">${rows
@@ -59,26 +83,21 @@ const form = (rows: Array<[string, string, string, string]>): string =>
     )
     .join('')}</table>`;
 
-const verification = (doc: GstPrintDoc): string =>
-  `${doc === 'gstr3' ? '' : `<div class="caption">${doc === 'gstr2' ? 'Verification (by authorized signatory)' : 'Verification'}</div>`}` +
+const verification = (doc: BillDoc): string =>
+  `<div class="caption">${doc === 'gstr2' ? 'Verification (by authorized signatory)' : 'Verification'}</div>` +
   `<div class="decl">${esc(DECLARATION[doc])}</div>` +
   `<div class="sign"><div>Place :<br><br>Date :</div><div>Full Singature of the authorised signatory<br><br>Name :<br><br>Status:</div></div>`;
 
-function shell(doc: GstPrintDoc, title: string, body: string): string {
+function shell(title: string, body: string, rules: string): string {
   return (
     `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>` +
-    `<style>${CSS}${doc === 'gstr3' ? PORTRAIT : LANDSCAPE}</style></head><body>${body}</body></html>`
+    `<style>${CSS}${rules}</style></head><body>${body}</body></html>`
   );
 }
 
-const header = (doc: GstPrintDoc, ctx: GstPrintContext, extra: string): string => {
+const header = (doc: BillDoc, ctx: GstPrintContext, extra: string): string => {
   const title = gstPrintTitle(ctx.fromDate, ctx.toDate);
-  const heading =
-    doc === 'gstr3'
-      ? ['FORM GSTR 3', 'Monthly Return']
-      : doc === 'gstr1'
-        ? ['FORM GSTR 1', 'Details of outward supplies of goods or services']
-        : ['FORM GSTR 2', 'Details of inward supplies of goods or services'];
+  const heading = FORM[doc];
   const gstNo = ctx.company?.CO_GST_NO ?? '';
   const rows: Array<[string, string, string, string]> = [
     ['1', '', 'GST No :', gstNo],
@@ -139,25 +158,11 @@ export function gstBillsHtml(
     `<td class="r">${money(totals.sgst)}</td><td class="r">${money(totals.total)}</td><td></td></tr></tfoot></table>` +
     verification(doc);
   return shell(
-    doc,
     `${doc === 'gstr1' ? 'GSTR 1' : 'GSTR 2'} ${gstPrintTitle(ctx.fromDate, ctx.toDate)}`,
     body,
+    pageRules(doc, ctx),
   );
 }
-
-const setTable = (set: GstSupplySet): string =>
-  `<div class="caption">${esc(set.caption)}</div><table><thead><tr><th>Sr No</th><th>Section Name</th>` +
-  `<th class="r">Total Taxable Value</th><th class="r">Total IGST</th><th class="r">Total CGST</th>` +
-  `<th class="r">Total SGST</th></tr></thead><tbody>${set.lines
-    .map(
-      (line) =>
-        `<tr><td>${line.srNo}</td><td>${esc(line.name)}</td><td class="r">${moneyOrDash(line.taxable)}</td>` +
-        `<td class="r">${moneyOrDash(line.igst)}</td><td class="r">${moneyOrDash(line.cgst)}</td><td class="r">${moneyOrDash(line.sgst)}</td></tr>`,
-    )
-    .join(
-      '',
-    )}</tbody><tfoot><tr class="total"><td></td><td></td><td class="r">${money(set.taxable)}</td>` +
-  `<td class="r">${money(set.igst)}</td><td class="r">${money(set.cgst)}</td><td class="r">${money(set.sgst)}</td></tr></tfoot></table>`;
 
 /**
  * GSTR_3.RPT as the Lite desktop prints it (B225): every supply figure positive, "Payable Tax :" each net sum from
@@ -165,21 +170,36 @@ const setTable = (set: GstSupplySet): string =>
  * suppresses a payable figure below zero and a balance figure above it).
  */
 export function gstr3Html(print: GstReturnPrint, ctx: GstPrintContext): string {
-  const net = print.net;
-  const cells = (keep: (value: number) => boolean) =>
-    [net.taxable, net.igst, net.cgst, net.sgst]
-      .map((value) => `<td class="r">${keep(value) ? money(value) : ''}</td>`)
-      .join('');
-  const balance = [net.taxable, net.igst, net.cgst, net.sgst]
-    .map((value) => `<td class="r">${value <= 0 ? money(-value) : ''}</td>`)
-    .join('');
-  const body =
-    header('gstr3', ctx, '') +
-    print.sets.map(setTable).join('') +
-    `<table style="margin-top:10px"><tbody>` +
-    `<tr class="total"><td colspan="2" class="r">Payable Tax :</td>${cells((value) => value >= 0)}</tr>` +
-    `<tr class="total"><td colspan="2" class="r">Balance Tax :</td>${balance}</tr>` +
-    `</tbody></table>` +
-    verification('gstr3');
-  return shell('gstr3', `GSTR 3 ${gstPrintTitle(ctx.fromDate, ctx.toDate)}`, body);
+  const page = crystalPage(LIST_FORMS.Gstr_3!, undefined, true);
+  const line = (band: string, kind: string, values: Record<string, unknown> = {}) =>
+    page.line(band, fieldsOf(values), { kind });
+  const net = ({ taxable, igst, cgst, sgst }: GstReturnPrint['net'], sign: 1 | -1) =>
+    Object.fromEntries(
+      Object.entries({ taxable, igst, cgst, sgst }).map(([k, v]) => [
+        k,
+        v * sign >= 0 ? Math.abs(v) : undefined,
+      ]),
+    );
+  const body = print.sets.flatMap(({ caption, lines, ...sums }: GstSupplySet) => [
+    line('set', 'set', { name: caption }),
+    ...lines.map((l) => line('line', 'line', { ...l })),
+    line('setTotal', 'set-total', sums),
+  ]);
+  body.push(
+    line('payable', 'payable', net(print.net, 1)),
+    line('balance', 'balance', net(print.net, -1)),
+    line('declaration', 'declaration'),
+    line('sign', 'sign'),
+  );
+  const title = gstPrintTitle(ctx.fromDate, ctx.toDate);
+  return page.html({
+    title: `GSTR 3 ${title}`,
+    heading: {
+      '@company': ctx.company?.CO_NAME ?? '',
+      '@title': title,
+      gstNo: ctx.company?.CO_GST_NO ?? '',
+    },
+    body: body.join(''),
+    template: 'Gstr_3',
+  });
 }

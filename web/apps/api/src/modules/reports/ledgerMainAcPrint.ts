@@ -15,17 +15,14 @@ import {
 } from './accountLedgerShared.js';
 import {
   coAdd1Header,
-  PAGE_NO,
-  sixCells,
-  SUMM_HEAD,
+  ldrFields,
   sumsOf,
-  td,
-  tr,
   type AcSummLdrSums,
   type PrintCompany,
 } from './ledgerAcPrints.js';
 import { dmy } from './ledgerFinePrints.js';
-import { shell } from './ledgerSummPrint.js';
+import { crystalPage, fieldsOf, headingOf } from './crystalPage.js';
+import { LIST_FORMS } from './listForms.js';
 
 /**
  * The Main button of a Ledger Report drill-down (BtnCancel_Click with the caption "&Main", NextDm RP_LEDR.cs:11648-11718):
@@ -108,13 +105,15 @@ export async function mainAcSummPrint(
 }
 
 export function mainAcSummHtml(r: MainAcSummResult): string {
-  const lines = r.lines.map((l) => tr('account', td(l.acName) + sixCells(l)));
-  lines.push(tr('grand-total', td('Grand Total :', 'num') + sixCells(r.total), 'big'));
-  return shell(
-    r.title,
-    r.report,
-    r.company,
-    `${PAGE_NO}<table data-table="MainAcSumm"><thead><tr>${SUMM_HEAD}</tr></thead><tbody>${lines.join('')}</tbody></table>`,
-    false,
+  const page = crystalPage(LIST_FORMS.AcSummLdr!, undefined, true);
+  const body = r.lines.map((l) =>
+    page.line('line', fieldsOf({ name: l.acName, ...ldrFields(l) }), { kind: 'account' }),
   );
+  body.push(page.line('grand', fieldsOf(ldrFields(r.total)), { kind: 'grand-total' }));
+  return page.html({
+    title: r.title,
+    heading: headingOf(r.company, r.title),
+    body: body.join(''),
+    template: r.report,
+  });
 }
