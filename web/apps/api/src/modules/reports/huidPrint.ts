@@ -1,3 +1,4 @@
+import { withTxBudget } from '../shared/txBudget.js';
 import { escapeHtml as esc } from './render.js';
 import { huidTagTotals, pcsText, type HuidTagReport } from './huidTagReport.js';
 
@@ -120,6 +121,29 @@ export function huidPrintLines(
   }
   total('report-total', 'TOTAL :', rows);
   return lines;
+}
+
+/** The company of the heading: @CoAdd is the three address lines, the city and " Ph-" with the phone. */
+export async function huidPrintCompany(
+  prisma: any,
+  scope: { tenantId: string; coCode: string },
+): Promise<{ name: string; address: string }> {
+  const rows: Record<string, unknown>[] = await withTxBudget(
+    prisma,
+    scope.tenantId,
+    'read',
+    (tx: any) =>
+      tx.$queryRawUnsafe(
+        `SELECT "CO_NAME" AS n, "CO_ADD1" AS a1, "CO_ADD2" AS a2, "CO_ADD3" AS a3, "CO_CITY" AS city, "CO_PHONE" AS phone
+           FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
+        scope.tenantId,
+        scope.coCode,
+      ),
+  );
+  const t = (v: unknown): string => String(v ?? '').trim();
+  const r = rows[0] ?? {};
+  const lines = [r.a1, r.a2, r.a3, r.city].map(t).filter(Boolean).join(' ');
+  return { name: t(r.n), address: [lines, t(r.phone)].filter(Boolean).join(' Ph-') };
 }
 
 /** The printed page: Section2 (company, address, title), then the lines, in the sizes and colours of TagHuIdRpt.xml. */

@@ -13,11 +13,11 @@ import {
   type HuidTagReport,
 } from '../modules/reports/huidTagReport.js';
 import {
+  huidPrintCompany,
   huidPrintHtml,
   huidPrintLines,
   type HuidPrintNames,
 } from '../modules/reports/huidPrint.js';
-import { printCompany } from '../modules/reports/rpAll/printHtml.js';
 import { sendVoucherDocument } from '../modules/documents/voucherPrint.js';
 import { gridSortOf, sortedReport } from '../modules/reports/gridSortQuery.js';
 import { toCsv } from '../modules/reports/reportCsv.js';
@@ -281,8 +281,7 @@ export function registerHuidReportRoutes(app: FastifyInstance, h: HuidReportRout
       // The desktop title (RP_HUID.cs:2192 `Tag Wise Huid Report As on Date ` + the To date).
       const lines = huidPrintLines(result, await printNames(req, result));
       const title = `Tag Wise Huid Report As on Date ${result.to.split('-').reverse().join('/')}`;
-      const { name, addressPhone } = await printCompany(prisma, readScope(req));
-      const company = { name, address: addressPhone };
+      const company = await huidPrintCompany(prisma, readScope(req));
       return sendVoucherDocument(reply, huidPrintHtml({ company, title, lines }), {
         format: (req.query as Record<string, unknown>).format,
         filename: 'huid-report',
