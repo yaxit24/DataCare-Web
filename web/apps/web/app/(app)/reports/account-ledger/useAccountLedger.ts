@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, downloadPdf, ApiError } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
 import { NO_SEARCH, type LedgerSearch } from './ledgerSearch';
-import { ledgerReturn, ledgerReturned } from './ledgerReturn';
+import { ledgerReturn } from './ledgerReturn';
 import type {
   AccountLedgerResult,
   AccountLedgerView,
@@ -158,7 +158,6 @@ function needsAccount(view: AccountLedgerView): boolean {
 export function useAccountLedger(): UseAccountLedger {
   // U342: back from a voucher it opened, the report shows what it showed then.
   const [back] = useState(ledgerReturn);
-  useEffect(ledgerReturned, []);
   const [filters, setFiltersState] = useState<LedgerFilters>(back?.filters ?? DEFAULTS);
   const [defaults, setDefaults] = useState<LedgerDefaults | null>(null);
   const [result, setResult] = useState<AccountLedgerResult | null>(null);

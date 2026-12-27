@@ -2500,12 +2500,12 @@ export const wholesaleSale = {
           'Sales Fine',
           'Purchase Amt',
           'Sales Amt',
-          'Kasar Fine',
           // InVoiceType = 'ORIGINAL' for the Original copy (TR_WH_SALE.cs:13824-13826).
           'ORIGINAL',
         ];
         for (const expected of shows) assert(body.includes(expected), `the bill shows ${expected}`);
-        for (const none of [t.tag, 'Bill Type'])
+        for (const none of [t.tag, 'Bill Type', 'Kasar Fine'])
+          // no kasar on it (U341)
           assert(!body.includes(none), `the bill has no ${none}`);
         assert.equal(await doc.title(), bookName, 'the bill is titled with the book name');
         // HuId Prn (chkHuIdPrint, TR_WH_SALE.cs:13730-13733; WHS-411) prints WhHuidPrint in place of the bill.

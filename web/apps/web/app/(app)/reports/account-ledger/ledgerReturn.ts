@@ -13,29 +13,22 @@ export interface LedgerReturn {
   typed: Record<LedgerSearch['searchIn'], string>;
 }
 
-let kept: { path: string; state: LedgerReturn } | null = null;
-let cameBack = false;
-let listening = false;
+const MARK = 'datacareLedger';
+let kept: { mark: number; state: LedgerReturn } | null = null;
 
+/** The history entry of the ledger is marked: the browser gives the mark back with it, and a new visit has none. */
 export function keepLedger(state: LedgerReturn): void {
-  kept = { path: window.location.pathname, state };
-  cameBack = false;
-  if (listening) return;
-  listening = true;
-  // Before the router's own listener: it draws the page of a Back at once.
-  window.addEventListener(
-    'popstate',
-    () => {
-      cameBack = window.location.pathname === kept?.path;
-    },
-    true,
+  kept = { mark: Date.now(), state };
+  // The browser's own replaceState: the router's renders the page again.
+  History.prototype.replaceState.call(
+    window.history,
+    { ...(window.history.state as object | null), [MARK]: kept.mark },
+    '',
   );
 }
 
 /** What the ledger showed when it opened the voucher, when this visit is the way back from it. */
-export const ledgerReturn = (): LedgerReturn | null => (cameBack && kept ? kept.state : null);
-
-/** The page has taken it: the next visit from the menu starts afresh. */
-export function ledgerReturned(): void {
-  cameBack = false;
-}
+export const ledgerReturn = (): LedgerReturn | null =>
+  kept && (window.history.state as Record<string, unknown> | null)?.[MARK] === kept.mark
+    ? kept.state
+    : null;

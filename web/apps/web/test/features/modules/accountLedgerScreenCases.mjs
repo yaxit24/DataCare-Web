@@ -837,6 +837,9 @@ export const screenCases = [
         // From the voucher through the menu: a new Ledger Report.
         await page.locator('tr[data-account="Z100"]').dblclick();
         await grid.waitFor();
+        // The drill moved From to the year's opening (B149).
+        await setDates(page, '2024-04-03', TO_2024);
+        await button(page, 'Run').click();
         await grid.locator('tbody tr', { hasText: 'Z0003' }).first().dblclick();
         await page.waitForURL(/\/txn\/sales\?/);
         await page.evaluate(() => {
