@@ -65,8 +65,6 @@ export interface PurchaseTagRow extends PurchaseTagExtras {
   krCode: string;
   /** The item's RATE_TYPE, once the row's item was read. */
   rateType?: string;
-  /** The item's TAG_TYPE ([53]): a tag of type A takes its stones' own rate (TR_PURC.cs:7867). */
-  tagType?: string;
   /** The item a stored tag was saved with. */
   savedItem?: string;
   /** The item code whose defaults the row has. */
@@ -422,7 +420,7 @@ export function PurchaseTagGrid({
     if (!row || !itCode || row.itemFor === itCode) return;
     try {
       const { item } = await get<{
-        item: { rateType: string; labourRate: number; tagType?: string } | null;
+        item: { rateType: string; labourRate: number } | null;
       }>(
         `/purchases/item-info?date=${encodeURIComponent(vchDate)}&itCode=${encodeURIComponent(itCode)}`,
       );
@@ -430,7 +428,7 @@ export function PurchaseTagGrid({
       setRows((rs) =>
         rs.map((r, j) => {
           if (j !== i || r.itCode.trim() !== itCode) return r;
-          const next = { ...r, rateType: item.rateType, tagType: item.tagType, itemFor: itCode };
+          const next = { ...r, rateType: item.rateType, itemFor: itCode };
           if (r.vchSrno) return next;
           if (item.rateType === 'P' && i === rs.length - 1) next.lType = 'P';
           if (item.labourRate && !n(r.lbrRate)) next.lbrRate = String(item.labourRate);
@@ -790,7 +788,7 @@ export function PurchaseTagGrid({
         <PurchaseTagStones
           rows={rows[active]?.stones ?? []}
           columns={stoneColumns}
-          tagType={rows[active]?.tagType ?? ''}
+          newTag={!rows[active]?.vchSrno}
           parentLabel={`tag ${rows[active]?.tagNo || `row ${active + 1}`}`}
           onRows={(stones, cells) =>
             patch(active, (r) => ({
