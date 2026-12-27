@@ -1,5 +1,5 @@
 import { round } from '@datacare/core';
-import { escapeHtml as esc } from './render.js';
+import { escapeHtml as esc, everyPage } from './render.js';
 import { dmy } from './ledgerFinePrints.js';
 import type { InOutResult, InOutRow } from './ledgerInOut.js';
 
@@ -56,10 +56,12 @@ function shell(r: InOutResult, body: string, landscape: boolean): string {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>
 ${landscape ? '@page{size:A4 landscape;margin:8mm}' : '@page{size:A4;margin:10mm}'}
 ${STYLE}</style></head><body data-template="${esc(r.report)}">
-<h1 data-section="company">${esc(r.company.name)}</h1>
+${everyPage(
+  `<h1 data-section="company">${esc(r.company.name)}</h1>
 <div class="sub" data-section="address">${esc(r.company.address)}</div>
-<div class="ttl" data-section="title">${esc(r.title)}</div>
-${body}</body></html>`;
+<div class="ttl" data-section="title">${esc(r.title)}</div>`,
+  body,
+)}</body></html>`;
 }
 
 // ---------------------------------------------------------------------------------------------- LedrInOut

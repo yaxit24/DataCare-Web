@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Json, Shop } from './support/wholeDay.js';
 import { DAY3, NEXT, openEveryWayShop, YEAR } from './support/everyWayShop.js';
+import { printRowsOf } from './printRows.js';
 
 /**
  * PRACTICAL-TEST.md E5, Gst Report every way: Gstr 1, 2 and 3 as Lite prints them (RP_GST.cs:1649-1656), every section, every
@@ -324,36 +325,33 @@ const PERIODS: [year: string, from: string, to: string][] = [
         const sets = [bills.filter(outward), bills.filter((b) => !outward(b))].filter(
           (set) => set.length,
         );
-        const tables = html.slice(html.indexOf('Total Taxable Value'));
-        const bodies = sets.length ? rowsIn(tables, 'tbody') : [];
-        const feet = sets.length ? rowsIn(tables, 'tfoot') : [];
+        // GSTR_3.RPT groups by three: the taxable value of a line and every total; a zero is `-`.
+        const by3 = (v: number) =>
+          v === 0 ? '-' : v.toLocaleString('en-US', { minimumFractionDigits: 2 });
+        const plain = (v: number) => (v === 0 ? '-' : v.toFixed(2));
+        const lines = printRowsOf(html, 'line');
+        const feet = printRowsOf(html, 'set-total');
+        expect(feet.length, what).toBe(sets.length);
         let serial = 0;
         sets.forEach((set, at) => {
           const classes = [...new Set(set.map(classOf))].sort().reverse();
-          expect(bodies[at], what).toEqual(
+          expect(lines.splice(0, classes.length), what).toEqual(
             classes.map((cls) => [
               String((serial += 1)),
               cls,
-              ...figures(set.filter((b) => classOf(b) === cls)).map(money),
+              ...figures(set.filter((b) => classOf(b) === cls)).map((v, i) => (i ? plain : by3)(v)),
             ]),
           );
-          expect(feet[at]![0]!.slice(2), what).toEqual(
-            figures(set).map((v) => (v === 0 ? '0.00' : money(v))),
-          );
+          expect(feet[at], what).toEqual(figures(set).map(by3));
           seen += set.length;
         });
         const out = figures(bills.filter(outward));
         const back = figures(bills.filter((b) => !outward(b)));
         const net = out.map((v, i) => cents(v - back[i]!));
-        const show = (v: number) => (v === 0 ? '0.00' : money(v));
-        const foot = (label: string) =>
-          cellsOf(
-            [...html.matchAll(/<tr class="total">(.*?)<\/tr>/gs)].find((m) =>
-              m[1]!.includes(label),
-            )![1]!,
-          ).slice(1);
-        expect(foot('Payable Tax :'), what).toEqual(net.map((v) => (v >= 0 ? show(v) : '')));
-        expect(foot('Balance Tax :'), what).toEqual(net.map((v) => (v <= 0 ? show(-v) : '')));
+        expect(lines, what).toEqual([]);
+        const foot = (kind: string) => printRowsOf(html, kind)[0]!.slice(1);
+        expect(foot('payable'), what).toEqual(net.map((v) => (v >= 0 ? by3(v) : '')));
+        expect(foot('balance'), what).toEqual(net.map((v) => (v <= 0 ? by3(Math.abs(v)) : '')));
       }
     }
     expect(seen).toBeGreaterThan(20);

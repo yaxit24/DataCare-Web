@@ -422,3 +422,12 @@ export function pdfRenderFailure(error: unknown): {
 export async function renderToPdf(html: string, renderer: PdfRenderer): Promise<Buffer> {
   return renderer.render(html);
 }
+
+/**
+ * A page whose heading the browser repeats on every sheet, as a Crystal page header: the head of an outer table. The number of
+ * the page stands in the corner of the paper.
+ */
+export const everyPage = (heading: string, body: string): string =>
+  '<style>@page{@top-right{content:counter(page);font:10px Arial}}table.sheet>*>tr>td{padding:0;border:0;white-space:normal}' +
+  'table.sheet>thead{display:table-header-group}table.sheet>tbody>tr{break-inside:auto;page-break-inside:auto}</style>' +
+  `<table class="sheet"><thead><tr><td>${heading}</td></tr></thead><tbody><tr><td>${body}</td></tr></tbody></table>`;

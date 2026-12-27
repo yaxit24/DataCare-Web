@@ -6,6 +6,7 @@ import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import type { PdfRenderer } from '../src/modules/reports/render.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import { printRows } from './printRows.js';
 
 /**
  * Gst Report -> the Gstr 1, Gstr 2 and Gstr 3 prints over HTTP and forced RLS (RP_GST.cs:1758-2207). The figures are
@@ -75,6 +76,8 @@ class CapturingRenderer implements PdfRenderer {
         .map((value) => `<td[^>]*>${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</td>`)
         .join(''),
     );
+  /** The lines of Gstr 3, drawn from GSTR_3.RPT: the kind of the line before its texts. */
+  const rows3 = (body: string) => printRows(body).map((r) => r.slice(1));
   /** The printed bill numbers of a Gstr 1 document, in print order. */
   const ids = (body: string) =>
     [...body.matchAll(/<tr><td>((?:S|SR|OA)-\d+)<\/td>/g)].map((m) => m[1]);
@@ -533,27 +536,47 @@ class CapturingRenderer implements PdfRenderer {
     );
     // Outward: registered 1,000 (the zero IGST cell prints '-', U244); consumers within the state 250,000 + 300;
     // out of state 500, IGST 15.
-    expect(body).toMatch(
-      cells('1', 'Intra State Registered Taxpayer', '1,000.00', '-', '14.85', '14.85'),
-    );
-    expect(body).toMatch(
-      cells('2', 'Intra State Consumers', '2,50,300.00', '-', '3,754.50', '3,754.50'),
-    );
-    expect(body).toMatch(cells('3', 'Inter State Consumers', '500.00', '15.00', '-', '-'));
+    expect(rows3(body)).toContainEqual([
+      '1',
+      'Intra State Registered Taxpayer',
+      '1,000.00',
+      '-',
+      '14.85',
+      '14.85',
+    ]);
+    expect(rows3(body)).toContainEqual([
+      '2',
+      'Intra State Consumers',
+      '250,300.00',
+      '-',
+      '3,754.50',
+      '3,754.50',
+    ]);
+    expect(rows3(body)).toContainEqual(['3', 'Inter State Consumers', '500.00', '15.00', '-', '-']);
     // Inward: purchases and the sales return (all TAX_SIGN '-') positive: -(100 + 400) now 500, CGST / SGST 7.50;
     // inter-state purchase 800 with IGST 20.
-    expect(body).toMatch(
-      cells('4', 'Intra State Registered Taxpayer', '500.00', '-', '7.50', '7.50'),
-    );
-    expect(body).toMatch(
-      cells('5', 'Inter State Registered Taxpayer', '800.00', '20.00', '-', '-'),
-    );
+    expect(rows3(body)).toContainEqual([
+      '4',
+      'Intra State Registered Taxpayer',
+      '500.00',
+      '-',
+      '7.50',
+      '7.50',
+    ]);
+    expect(rows3(body)).toContainEqual([
+      '5',
+      'Inter State Registered Taxpayer',
+      '800.00',
+      '20.00',
+      '-',
+      '-',
+    ]);
     // The set totals print positive on both sides: outward 2,51,800 / 15 / 3,769.35; inward 1,300 / 20 / 7.50.
-    expect(body).toMatch(cells('1,300.00', '20.00', '7.50', '7.50'));
+    expect(rows3(body)).toContainEqual(['1,300.00', '20.00', '7.50', '7.50']);
     // Net (outward - inward): taxable 2,50,500, IGST 15 - 20, CGST / SGST 3,761.85: the rest are payable and the
     // IGST balance prints positive (B225: inward - outward), as the desktop's 1,372,075.00-style line does.
-    expect(body).toMatch(cells('Payable Tax :', '2,50,500.00', '', '3,761.85', '3,761.85'));
-    expect(body).toMatch(cells('Balance Tax :', '', '5.00', '', ''));
+    expect(rows3(body)).toContainEqual(['Payable Tax :', '250,500.00', '', '3,761.85', '3,761.85']);
+    expect(rows3(body)).toContainEqual(['Balance Tax :', '', '5.00', '', '']);
   });
 
   it('prints the bills of every location of the company, as the Lite desktop does', async () => {
@@ -605,12 +628,22 @@ class CapturingRenderer implements PdfRenderer {
       // Gstr 3: outward first and positive (registered 1,000 + 700 with CGST and SGST 14.85 + 10.50), then the inward
       // set positive as well (purchases and the sales return: 400 + 100 + 200, CGST and SGST 7.50 + 3.00).
       const gstr3 = await html('doc=gstr3');
-      expect(gstr3).toMatch(
-        cells('1', 'Intra State Registered Taxpayer', '1,700.00', '-', '25.35', '25.35'),
-      );
-      expect(gstr3).toMatch(
-        cells('4', 'Intra State Registered Taxpayer', '700.00', '-', '10.50', '10.50'),
-      );
+      expect(rows3(gstr3)).toContainEqual([
+        '1',
+        'Intra State Registered Taxpayer',
+        '1,700.00',
+        '-',
+        '25.35',
+        '25.35',
+      ]);
+      expect(rows3(gstr3)).toContainEqual([
+        '4',
+        'Intra State Registered Taxpayer',
+        '700.00',
+        '-',
+        '10.50',
+        '10.50',
+      ]);
     } finally {
       await exec(
         `DELETE FROM "TAX_DATA" WHERE tenant_id=$1 AND "LC_CODE"='02' AND "VCH_NO" IN ('00031','00032')`,
@@ -639,9 +672,14 @@ class CapturingRenderer implements PdfRenderer {
         expect(ids(await html(`doc=gstr1&section=${section}`)), section).not.toContain('S-00033');
       }
       // Gstr 3 has none either: an unregistered consumer in the state, 250,300 + 400 with CGST and SGST 3,754.50 + 6.
-      expect(await html('doc=gstr3')).toMatch(
-        cells('2', 'Intra State Consumers', '2,50,700.00', '-', '3,760.50', '3,760.50'),
-      );
+      expect(rows3(await html('doc=gstr3'))).toContainEqual([
+        '2',
+        'Intra State Consumers',
+        '250,700.00',
+        '-',
+        '3,760.50',
+        '3,760.50',
+      ]);
     } finally {
       await exec(`DELETE FROM "TAX_DATA" WHERE tenant_id=$1 AND "VCH_NO"='00033'`, TENANT);
     }
@@ -741,6 +779,6 @@ class CapturingRenderer implements PdfRenderer {
     expect(response.headers['content-type']).toBe('application/pdf');
     expect(renderer.html).toHaveLength(1);
     expect(renderer.html[0]).toContain('FORM GSTR 3');
-    expect(renderer.html[0]).toContain('@page{size:A4 portrait');
+    expect(renderer.html[0]).toContain('@page{size:A4;');
   });
 });

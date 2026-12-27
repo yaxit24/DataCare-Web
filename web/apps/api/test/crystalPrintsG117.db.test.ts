@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import { printRows } from './printRows.js';
 
 /**
  * G117 / G120 over HTTP: the Ledger Report Print (AcSummLdr, AcLedger; RP_LEDR.cs:6097-6380) and the Stock Report InOut
@@ -55,11 +56,7 @@ const TO = '2024-06-30';
           tenantId,
         );
     };
-    const rowsOf = (html: string): string[][] =>
-      [...html.matchAll(/<tr data-row="([a-z-]+)"[^>]*>(.*?)<\/tr>/gs)].map((m) => [
-        m[1]!,
-        ...[...m[2]!.matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => c[1]!),
-      ]);
+    const rowsOf = printRows;
     let seq = 0;
     const leg = (ac: string, date: string, cr: number, dr: number, desc: string | null = null) => {
       seq += 1;
@@ -252,7 +249,7 @@ const TO = '2024-06-30';
         'group-total',
         'grand-total',
       ]);
-      expect(rows[0]!.slice(1)).toEqual(['Y1 YY DEBTORS']);
+      expect(rows[0]!.slice(1)).toEqual(['Y1', 'YY DEBTORS']);
       // accounts by name: YY ANOTHER (Dr 30), YY PARTY (Cr 120); the counter account has no balance
       expect(rows[1]!.slice(1, 4)).toEqual(['YY ANOTHER', '30.00', '-']);
       expect(rows[2]!.slice(1, 4)).toEqual(['YY PARTY', '-', '120.00']);
@@ -281,12 +278,12 @@ const TO = '2024-06-30';
       // Search: the name starts with the text. YY PARTY alone, Cr 100 - 40 + 60 = 120; the totals are of the printed rows.
       const byName = await print('search=yy%20p');
       expect(byName.filter((r) => r[0] === 'account').map((r) => r[1])).toEqual(['YY PARTY']);
-      expect(byName.at(-1)!.slice(1, 4)).toEqual(['Grand Total :', '-', '120.00']);
+      expect(byName.at(-1)!.slice(1, 4)).toEqual(['Grand Total :', '0.00', '120.00']);
       expect((await print('search=PARTY')).some((r) => r[0] === 'account')).toBe(false);
       // Ac Or Mobile: anywhere in the name.
       const any = await print('search=other&searchIn=any');
       expect(any.filter((r) => r[0] === 'account').map((r) => r[1])).toEqual(['YY ANOTHER']);
-      expect(any.at(-1)!.slice(1, 4)).toEqual(['Grand Total :', '30.00', '-']);
+      expect(any.at(-1)!.slice(1, 4)).toEqual(['Grand Total :', '30.00', '0.00']);
       const csv = (
         await get('g117print', '/reports/account-ledger/export.csv?view=summary&search=YY%20A')
       ).body;
@@ -314,8 +311,8 @@ const TO = '2024-06-30';
         expect(page.body).toContain('MAIN ACCOUNT WISE SUMMERY AS ON  31/05/2024');
         // Up to 31/05: YY PARTY Cr 100 - 40 = 60 (the 60 of 15/06 is later), YY ANOTHER Dr 30.
         expect(rowsOf(page.body).map((r) => r.slice(0, 4))).toEqual([
-          ['account', 'YY ANOTHER', '30.00', '0.00'],
-          ['account', 'YY PARTY', '0.00', '60.00'],
+          ['account', 'YY ANOTHER', '30.00', '-'],
+          ['account', 'YY PARTY', '-', '60.00'],
           ['grand-total', 'Grand Total :', '30.00', '60.00'],
         ]);
         const surat = rowsOf((await main('Y802', '&city=SURAT')).body);

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Shop } from './support/wholeDay.js';
 import { DAY3, NEXT, openEveryWayShop, YEAR } from './support/everyWayShop.js';
+import { printRowsOf } from './printRows.js';
 
 /**
  * PRACTICAL-TEST.md E5, Cash Bank every way: the cash, the bank and a party's account, every book alone, the year, one
@@ -218,24 +219,16 @@ const side = (net: number) => (net > 0 ? 'Cr' : net < 0 ? 'Dr' : '');
           const list = within(ac, year, fromDate, toDate, book);
           const opening = before(ac, year, fromDate);
           const html = await call('/print', { ...query, format: 'html' });
-          const rows = [...html.matchAll(/<tr(?: class="group")?>(.*?)<\/tr>/g)].map((m) =>
-            [...m[1]!.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((c) => c[1]!),
-          );
-          const amounts = (label: string) =>
-            rows
-              .find((r) => r[0] === label)!
-              .slice(1, 3)
-              .map(money);
-          expect(amounts('Opening Balance :'), what).toEqual(drCr(opening));
+          const amounts = (kind: string) => printRowsOf(html, kind)[0]!.slice(1, 3).map(money);
+          expect(amounts('opening'), what).toEqual(drCr(opening));
           const [dr, cr] = [0, 1].map(
             (i) => drCr(opening)[i]! + list.reduce((n, e) => n + drCr(e.net)[i]!, 0),
           );
-          expect(amounts('Transaction Total :'), what).toEqual([dr, cr]);
+          expect(amounts('transaction-total'), what).toEqual([dr, cr]);
           // The balancing figure: a Dr balance stands under Credit.
-          expect(amounts('Closing Balance :'), what).toEqual(drCr(dr! - cr!));
+          expect(amounts('closing'), what).toEqual(drCr(dr! - cr!));
           expect(
-            rows
-              .filter((r) => r.length === 8 && r[1] !== '')
+            printRowsOf(html, 'line')
               .map((r) => [r[1], r[2], r[3], money(r[4]!), money(r[5]!)].join('|'))
               .sort(),
             what,

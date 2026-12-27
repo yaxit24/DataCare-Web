@@ -6,6 +6,7 @@ import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import { printHeads, printRowsOf } from './printRows.js';
 
 /**
  * WP-16 Report -> Stock Report (desktop RP_STOCK) through the real Fastify routes under forced RLS.
@@ -1049,10 +1050,7 @@ const W3 = { from: D(10), to: D(14) };
           expect(res.statusCode, res.body).toBe(200);
           return res.body as string;
         };
-        const cells = (body: string, row: string) =>
-          [...body.matchAll(new RegExp(`<tr data-row="${row}"[^>]*>(.*?)</tr>`, 'g'))].map((m) =>
-            [...m[1]!.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((c) => c[1]),
-          );
+        const cells = printRowsOf;
         // Item (and every dimension without its own template): ItemStkRpt, main group > item group > item. Op is the
         // signed sum before From, In every '+' row and Out every '-' row inside From..To whatever its TR_TYPE, Cl the
         // signed sum to To (@OpPcs, @InQty, @OutQty, @ClQty). GRNG pcs: Op 13 (M01, M04-M06), In 7 (M07, M09, M14, M16),
@@ -1060,9 +1058,7 @@ const W3 = { from: D(10), to: D(14) };
         const item = await html('item');
         expect(item).toContain('data-template="ItemStkRpt"');
         // Code and Item Name are the last columns; a zero prints `-` on a line and 0 in a total (U389, U390).
-        expect(
-          [...item.matchAll(/<th[^>]*>(Code|Item Name|Cl\. Net)<\/th>/g)].map((m) => m[1]),
-        ).toEqual(['Cl. Net', 'Code', 'Item Name']);
+        expect(printHeads(item).slice(-3)).toEqual(['Cl. Net', 'Code', 'Item Name']);
         expect(cells(item, 'line')).toEqual([
           ['5', '50.000', '2', '30.000', '1', '10.000', '6', '70.000', 'GCHN', 'GOLD CHAIN 22K'],
           ['13', '126.000', '7', '60.000', '6', '48.000', '14', '138.000', 'GRNG', 'GOLD RING 22K'],
@@ -1070,23 +1066,12 @@ const W3 = { from: D(10), to: D(14) };
         ]);
         expect(cells(item, 'main').map((r) => r[0])).toEqual(['Gold', 'Silver']);
         expect(cells(item, 'group-total')).toEqual([
-          ['18', '176.000', '9', '90.000', '7', '58.000', '20', '208.000', '', 'Item Group Total'],
-          [
-            '100',
-            '950.000',
-            '10',
-            '95.000',
-            '0',
-            '0.000',
-            '110',
-            '1045.000',
-            '',
-            'Item Group Total',
-          ],
+          ['18', '176.000', '9', '90.000', '7', '58.000', '20', '208.000', 'Item Group Total'],
+          ['100', '950.000', '10', '95.000', '0', '0.000', '110', '1045.000', 'Item Group Total'],
         ]);
-        expect(cells(item, 'main-total').map((r) => [r[0], r[9]])).toEqual([
-          ['18', 'Main Group Total '],
-          ['100', 'Main Group Total '],
+        expect(cells(item, 'main-total').map((r) => [r[0], r[8]])).toEqual([
+          ['18', 'Main Group Total'],
+          ['100', 'Main Group Total'],
         ]);
         // Group and Product: the footer lines are the group's and the product's own.
         const group = await html('group');
@@ -1103,7 +1088,7 @@ const W3 = { from: D(10), to: D(14) };
           ['100', 'PS', 'BOWL'],
         ]);
         // Section11 of Group and Product is the text "Item Group Total"; "Main Group Total " is the piece-rate Section18.
-        expect(cells(product, 'main-total').map((r) => r[9])).toEqual([
+        expect(cells(product, 'main-total').map((r) => r[8])).toEqual([
           'Item Group Total',
           'Item Group Total',
         ]);
@@ -1151,11 +1136,7 @@ const W3 = { from: D(10), to: D(14) };
             `/reports/stock-report/export.pdf?${qs({ dimension: 'item', fromDate: W1.from, toDate: W1.to })}${extra}&format=html`,
           );
           expect(res.statusCode, res.body).toBe(200);
-          return [
-            ...(res.body as string).matchAll(
-              /<tr data-row="line"[^>]*>(?:<td class="num">.*?<\/td>)+<td>(.*?)<\/td>/g,
-            ),
-          ].map((m) => m[1]);
+          return printRowsOf(res.body as string, 'line').map((r) => r[8]);
         };
         // An item code on screen narrows the grid to one item; the print still lists every item.
         expect(await lines(`&itCode=${ITEMS.A.code}`)).toEqual(['GCHN', 'GRNG', 'SBWL']);
@@ -1199,30 +1180,31 @@ const W3 = { from: D(10), to: D(14) };
             [...body.matchAll(new RegExp(`<tr data-row="${kind}"([^>]*)>(.*?)</tr>`, 'g'))].map(
               (m) => [
                 m[1]!.includes('data-piece="Y"'),
-                [...m[2]!.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((c) => c[1]),
+                [...m[2]!.matchAll(/<b[^>]*>(.*?)<\/b>/g)].map((c) => c[1]),
               ],
             );
-          // SBWL: Op 100 pcs, In 10, Cl 110; amounts are 10 a piece: Op 1000.00, In 100.00, Out nothing, Cl 1100.00.
+          // SBWL: Op 100 pcs, In 10, Cl 110; amounts are 10 a piece: Op 1000, In 100, Out nothing, Cl 1100, all
+          // whole (ItemStkRpt.rpt).
           const sbwl = row('line').find((r) => (r[1] as string[])[8] === 'SBWL')!;
           expect(sbwl[0]).toBe(true);
           expect((sbwl[1] as string[]).slice(0, 8)).toEqual([
             '100',
-            '1000.00',
+            '1000',
             '10',
-            '100.00',
+            '100',
             '-',
             '-',
             '110',
-            '1100.00',
+            '1100',
           ]);
           // The Gold lines stay Section8, and the Silver main group (last record SBWL, RATE_TYPE P) is Section18.
           expect(row('line').filter((r) => r[0]).length).toBe(1);
           expect(row('main-total').map((r) => r[0])).toEqual([false, true]);
-          expect((row('main-total')[1]![1] as string[]).filter((_, i) => i < 3 || i > 8)).toEqual([
+          expect((row('main-total')[1]![1] as string[]).filter((_, i) => i < 3 || i > 7)).toEqual([
             '100',
-            '1000.00',
+            '1000',
             '10',
-            'Main Group Total ',
+            'Main Group Total',
           ]);
         } finally {
           await exec(

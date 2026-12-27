@@ -1,6 +1,6 @@
 import { sumRounded } from '@datacare/core';
 import { withTxBudget, type TxBudgetPrisma } from '../shared/txBudget.js';
-import { escapeHtml } from './render.js';
+import { escapeHtml, everyPage } from './render.js';
 import { counterNameRows } from './tagStockSql.js';
 
 /**
@@ -238,8 +238,10 @@ tr[data-row="counter"] th{background:#dde6f0;text-align:left}tr[data-row="produc
 tr.total td{font-weight:bold;background:#f5f5f5}
 @media print{body{margin:0}}
 </style></head><body data-template="${escapeHtml(input.template)}">
-<h1 data-testid="print-company">${escapeHtml(input.company)}</h1>
-<h2 data-testid="print-title">${escapeHtml(input.title)}</h2>
-<table data-testid="print-table"><thead><tr>${head}</tr></thead><tbody>${lines.join('')}</tbody></table>
+${everyPage(
+  `<h1 data-testid="print-company">${escapeHtml(input.company)}</h1>
+<h2 data-testid="print-title">${escapeHtml(input.title)}</h2>`,
+  `<table data-testid="print-table"><thead><tr>${head}</tr></thead><tbody>${lines.join('')}</tbody></table>`,
+)}
 </body></html>`;
 }

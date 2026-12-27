@@ -514,7 +514,7 @@ const ORIGINS: Origin[] = [
     );
     const page = await run({ ...STOCK, format: 'html' }, cookieA, '/export.pdf');
     expect(page.statusCode, page.body).toBe(200);
-    expect(page.body).toContain('<div class="sub">1 MARKET ROAD SURAT Ph-0261234</div>');
+    expect(page.body).toContain('data-section="address">1 MARKET ROAD SURAT Ph-0261234</b>');
   });
 
   // RP_HUID.cs:1815 {{DC_Main.RsQry = DC_Main.RsQry + "AND B.GR_CODE =  '" + AryGrCode[cboGroup.SelectedIndex] + "'";}}: matched by code, so a renamed group keeps its rows.

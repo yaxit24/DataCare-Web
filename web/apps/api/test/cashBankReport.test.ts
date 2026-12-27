@@ -21,6 +21,7 @@ import {
   cashBankSheet,
   CASH_BANK_COLUMNS,
 } from '../src/modules/reports/cashBankOutput.js';
+import { printRowsOf } from './printRows.js';
 
 /**
  * Report -> Cash Bank (desktop RP_CASH_BANK, "Cash Bank" menu). Every expected figure below is worked out by hand
@@ -490,10 +491,8 @@ describe('printed document (AcLedger.RPT layout)', () => {
     expect(html).toContain('MG ROAD RAJKOT');
     expect(html).toContain('Cash and Bank Report From 01/04/2024 To 30/04/2024');
     expect(html).toContain('CASH ON HAND');
-    // Opening Dr 1,000.00 stands in the Debit column (Field6 shows for @AcOpAmt <= 0), nothing in Credit.
-    expect(html).toMatch(
-      /Opening Balance :<\/td><td class="r">1,000\.00<\/td><td class="r"><\/td>/,
-    );
+    // Opening Dr 1000.00 stands in the Debit column (Field6 shows for @AcOpAmt <= 0), nothing in Credit.
+    expect(printRowsOf(html, 'opening')).toEqual([['Opening Balance :', '1000.00', '']]);
     // AcLedger prints the voucher type and the counter account, not the book or the voucher's party.
     expect(html).toContain('RCT');
     expect(html).toContain('PAY');
@@ -502,36 +501,43 @@ describe('printed document (AcLedger.RPT layout)', () => {
     expect(html).toContain('ADVANCE &lt;RENT&gt;');
     expect(html).toContain('A &lt;B&gt; &amp; C');
     expect(html).not.toContain('A <B> & C');
-    // Running balance: -1000 + 250.50 = 749.50 Dr, then -400.25 -> 1,149.75 Dr.
-    expect(html).toMatch(/250\.50<\/td><td class="r">749\.50<\/td><td>Dr<\/td>/);
-    expect(html).toMatch(
-      /400\.25<\/td><td class="r"><\/td><td class="r">1,149\.75<\/td><td>Dr<\/td>/,
-    );
-    // Transaction total: Dr 1,000 + 400.25 = 1,400.25 and Cr 250.50.
-    expect(html).toMatch(
-      /Transaction Total :<\/td><td class="r">1,400\.25<\/td><td class="r">250\.50<\/td>/,
-    );
-    // BalDiff = 250.50 - 1,400.25 = -1,149.75: a Dr balance stands in the Credit column.
-    expect(html).toMatch(
-      /Closing Balance :<\/td><td class="r"><\/td><td class="r">1,149\.75<\/td><td class="r">1,149\.75<\/td><td>Dr<\/td>/,
-    );
+    // Running balance: -1000 + 250.50 = 749.50 Dr, then -400.25 -> 1149.75 Dr.
+    expect(printRowsOf(html, 'line').map((r) => r.slice(4))).toEqual([
+      ['', '250.50', '749.50', 'Dr'],
+      ['400.25', '', '1149.75', 'Dr'],
+    ]);
+    // Transaction total: Dr 1000 + 400.25 = 1400.25 and Cr 250.50.
+    expect(printRowsOf(html, 'transaction-total')).toEqual([
+      ['Transaction Total :', '1400.25', '250.50'],
+    ]);
+    // BalDiff = 250.50 - 1400.25 = -1149.75: a Dr balance stands in the Credit column.
+    expect(printRowsOf(html, 'closing')).toEqual([
+      ['Closing Balance :', '', '1149.75', '1149.75', 'Dr'],
+    ]);
   });
 
   it('stands a Cr closing balance in the Debit column', () => {
     const html = cashBankPrintHtml(build(0, [record({ crAmt: 500 })]), { company });
-    expect(html).toMatch(
-      /Closing Balance :<\/td><td class="r">500\.00<\/td><td class="r"><\/td><td class="r">500\.00<\/td><td>Cr<\/td>/,
-    );
+    expect(printRowsOf(html, 'closing')).toEqual([
+      ['Closing Balance :', '500.00', '', '500.00', 'Cr'],
+    ]);
   });
 
   it('prints a zero opening and a zero closing as 0.00, as the suppress formulas allow both sides', () => {
     const html = cashBankPrintHtml(build(0, []), { company });
-    expect(html).toMatch(
-      /Opening Balance :<\/td><td class="r">0\.00<\/td><td class="r">0\.00<\/td>/,
+    expect(printRowsOf(html, 'opening')).toEqual([['Opening Balance :', '0.00', '0.00']]);
+    expect(printRowsOf(html, 'closing')).toEqual([
+      ['Closing Balance :', '0.00', '0.00', '0.00', 'Cr'],
+    ]);
+  });
+
+  it('prints no line for a record without money, but its description (Section6 and Section8 of AcLedger.xml)', () => {
+    const html = cashBankPrintHtml(
+      build(0, [record({ vchNo: '00015', desc: 'GOLD ONLY' }), record({ crAmt: 5 })]),
+      { company },
     );
-    expect(html).toMatch(
-      /Closing Balance :<\/td><td class="r">0\.00<\/td><td class="r">0\.00<\/td>/,
-    );
+    expect(printRowsOf(html, 'line')).toHaveLength(1);
+    expect(printRowsOf(html, 'desc')).toEqual([['GOLD ONLY']]);
   });
 
   it('prints two records of one voucher as two lines, each with its description', () => {
@@ -544,14 +550,12 @@ describe('printed document (AcLedger.RPT layout)', () => {
     );
     expect(html).toContain('FIRST LEG');
     expect(html).toContain('SECOND LEG');
-    expect(html.match(/<td>00014<\/td>/g)).toHaveLength(2);
+    expect(printRowsOf(html, 'line').map((r) => r[1])).toEqual(['00014', '00014']);
   });
 
-  it('names a book filter in the header', () => {
-    const html = cashBankPrintHtml(
-      build(0, [], { book: { coBook: '001', bookName: 'CASH RECEIVED' } }),
-      { company: { CO_NAME: 'X' } },
-    );
-    expect(html).toContain('Book : CASH RECEIVED');
+  it('names the account alone, with or without a book (AcLedger.xml has no field for a book)', () => {
+    const book = { coBook: '001', bookName: 'CASH RECEIVED' };
+    const html = cashBankPrintHtml(build(0, [], { book }), { company: { CO_NAME: 'X' } });
+    expect(printRowsOf(html, 'account')).toEqual([['CASH ON HAND']]);
   });
 });
