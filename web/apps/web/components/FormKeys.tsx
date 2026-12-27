@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { isEditionCode, routeTier, tierIncluded } from '@datacare/core';
+import { useEditionCode } from './BusinessScope';
 import { fittingShortcuts } from '../lib/formKeyStrip';
 
 /**
@@ -62,6 +64,8 @@ export type FormKeyActionId =
 export interface FormKeyAction {
   id: FormKeyActionId;
   label: string;
+  /** The screen it opens; a shortcut without one belongs to every edition. */
+  href?: string;
   run: () => void;
 }
 
@@ -116,15 +120,30 @@ function overlayOpen(): boolean {
   );
 }
 
+/**
+ * U424: a shortcut to a screen of a higher edition is neither shown nor bound. In Lite the desktop hides F11 Rojmel
+ * (MDI_FORM.cs:11169) and Ctrl+F2 Order Zoom (:5559), and those keys and Ctrl+F12 Tag Estmate do nothing
+ * (`MsSoftType <> "L"`, :14053, :14653, :14157). Bill Wise Rec and Rate Cut are not Lite menus either
+ * (desktop-adaptations.md "MDI shortcuts"). Without an edition gate every shortcut is offered.
+ */
+export function inEdition(action: FormKeyAction, edition: string | null): boolean {
+  if (!action.href || !isEditionCode(edition)) return true;
+  const tier = routeTier(action.href);
+  return tier !== undefined && tierIncluded(tier, edition);
+}
+
 /** Installs page-scoped accelerators. Inert keys retain their native browser behavior. */
 export function useFormKeys(actions: FormKeyActions): void {
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
+  const edition = useEditionCode();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       const current = actionsRef.current;
-      const registeredKeys = ALL_FORM_KEYS.filter((key) => Boolean(current[key]));
+      const registeredKeys = ALL_FORM_KEYS.filter(
+        (key) => current[key] && inEdition(current[key], edition),
+      );
       const decision = resolveFormKey({
         key: event.key,
         registeredKeys,
@@ -144,7 +163,7 @@ export function useFormKeys(actions: FormKeyActions): void {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [edition]);
 }
 
 /**
@@ -153,19 +172,20 @@ export function useFormKeys(actions: FormKeyActions): void {
  * MDI_FORM.cs:13918-14238.
  */
 export function desktopGlobalFormKeyActions(navigate: (href: string) => void): FormKeyActions {
+  const open = (href: string) => ({ href, run: () => navigate(href) });
   return {
     F2: {
       id: 'ledger-report',
       label: 'Ledger report',
-      run: () => navigate('/reports/account-ledger'),
+      ...open('/reports/account-ledger'),
     },
     F3: {
       id: 'stock-report',
       label: 'Stock report',
-      run: () => navigate('/reports/stock-report'),
+      ...open('/reports/stock-report'),
     },
-    F4: { id: 'sales-order', label: 'Sales order', run: () => navigate('/txn/sales-order') },
-    F5: { id: 'sales-bill', label: 'Sales bill', run: () => navigate('/txn/sales') },
+    F4: { id: 'sales-order', label: 'Sales order', ...open('/txn/sales-order') },
+    F5: { id: 'sales-bill', label: 'Sales bill', ...open('/txn/sales') },
     /**
      * P1-4. The desktop binds VK 117 at MDI_FORM.cs:12486-12489 to `ShoF6WhSales_Click`, which
      * opens `TR_WH_SALE` after checking the "Wh Sales" user right, scoped to WH SALES books. Ctrl+F6
@@ -181,15 +201,15 @@ export function desktopGlobalFormKeyActions(navigate: (href: string) => void): F
     F6: {
       id: 'wholesale-sales',
       label: 'Wholesale sales',
-      run: () => navigate('/txn/wholesale-sale'),
+      ...open('/txn/wholesale-sale'),
     },
-    F7: { id: 'purchase-bill', label: 'Purchase bill', run: () => navigate('/txn/purchase') },
-    F8: { id: 'cash-received', label: 'Cash received', run: () => navigate('/txn/receipt') },
-    F9: { id: 'cash-payment', label: 'Cash payment', run: () => navigate('/txn/payment') },
+    F7: { id: 'purchase-bill', label: 'Purchase bill', ...open('/txn/purchase') },
+    F8: { id: 'cash-received', label: 'Cash received', ...open('/txn/receipt') },
+    F9: { id: 'cash-payment', label: 'Cash payment', ...open('/txn/payment') },
     // Points at the real Rojmel now. It used to open /reports/day-book, which reads AC_DATA and shows
     // money only - not the same report: the desktop's Rojmel carries metal weights beside the money.
-    F11: { id: 'rojmel', label: 'Rojmel', run: () => navigate('/reports/rojmel') },
-    F12: { id: 'tag-stock', label: 'Tag stock', run: () => navigate('/reports/tag-stock') },
+    F11: { id: 'rojmel', label: 'Rojmel', ...open('/reports/rojmel') },
+    F12: { id: 'tag-stock', label: 'Tag stock', ...open('/reports/tag-stock') },
 
     // ---- Ctrl-modified accelerators (MDI_FORM.cs:12458-12530) ----
     // Each destination was read from the handler body rather than inferred from the caption:
@@ -201,12 +221,12 @@ export function desktopGlobalFormKeyActions(navigate: (href: string) => void): F
     'Ctrl+F1': {
       id: 'daily-rate',
       label: 'Daily rate',
-      run: () => navigate('/txn/daily-rate'),
+      ...open('/txn/daily-rate'),
     },
     'Ctrl+F5': {
       id: 'bill-wise-receipt',
       label: 'Bill-wise receipt',
-      run: () => navigate('/txn/bill-to-bill'),
+      ...open('/txn/bill-to-bill'),
     },
     // ShoCtrlF6RateCut checks the "Rate Cut" right and opens TR_WH_SALE on a RATE CUT book
     // (`CurBookHelp("RATE CUT")`, MDI_FORM.cs:16107-16121). The web keeps that book scope on its own page:
@@ -214,24 +234,24 @@ export function desktopGlobalFormKeyActions(navigate: (href: string) => void): F
     'Ctrl+F6': {
       id: 'rate-cut',
       label: 'Rate cut',
-      run: () => navigate('/txn/rate-cut'),
+      ...open('/txn/rate-cut'),
     },
     // TR_CASH serves both; the desktop opens it in bank mode, which the web models as a mode on the
     // receipt/payment forms.
     'Ctrl+F8': {
       id: 'bank-receipt',
       label: 'Bank receipt',
-      run: () => navigate('/txn/receipt?mode=BANK'),
+      ...open('/txn/receipt?mode=BANK'),
     },
     'Ctrl+F9': {
       id: 'bank-payment',
       label: 'Bank payment',
-      run: () => navigate('/txn/payment?mode=BANK'),
+      ...open('/txn/payment?mode=BANK'),
     },
     'Ctrl+F11': {
       id: 'cash-bank-report',
       label: 'Cash / bank book',
-      run: () => navigate('/reports/cash-book'),
+      ...open('/reports/cash-book'),
     },
     // Previously unmapped because their destinations did not exist. Both report families are now built,
     // so the chords point at the real screens rather than a near-miss page.
@@ -239,12 +259,12 @@ export function desktopGlobalFormKeyActions(navigate: (href: string) => void): F
     'Ctrl+F2': {
       id: 'order-zoom',
       label: 'Order zoom',
-      run: () => navigate('/reports/order-lot-zoom'),
+      ...open('/reports/order-lot-zoom'),
     },
     'Ctrl+F12': {
       id: 'tag-estimate',
       label: 'Tag estimate',
-      run: () => navigate('/reports/tag-estimate'),
+      ...open('/reports/tag-estimate'),
     },
   };
 }
@@ -258,7 +278,8 @@ export function desktopGlobalFormKeyActions(navigate: (href: string) => void): F
  */
 export function FormKeyHints({ actions }: { actions: FormKeyActions }) {
   useFormKeys(actions);
-  const keys = ALL_FORM_KEYS.filter((key) => Boolean(actions[key]));
+  const edition = useEditionCode();
+  const keys = ALL_FORM_KEYS.filter((key) => actions[key] && inEdition(actions[key], edition));
   const strip = useRef<HTMLElement>(null);
   const widths = useRef<number[]>([]);
   const moreWidth = useRef(0);

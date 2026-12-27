@@ -1306,6 +1306,39 @@ export const voucherShell = {
         };
       },
     ),
+    C(
+      'strip.lite-shortcuts',
+      'T17',
+      'read-only',
+      'U424. Lite hides F11 Rojmel and Ctrl+F2 Order Zoom (MDI_FORM.cs:11169, :5559) and those keys and Ctrl+F12 open nothing (:14053, :14653, :14157); F3 still opens the Stock Report',
+      async (ctx) => {
+        const page = await openSales(ctx);
+        // The test server has no edition gate: this page is told it runs Lite, as a shop's server says it.
+        await page.route('**/api/me', async (route) => {
+          const response = await route.fetch();
+          await route.fulfill({
+            response,
+            json: { ...(await response.json()), edition: { code: 'L', name: 'Lite', beta: false } },
+          });
+        });
+        await page.reload();
+        await page.waitForFunction(() =>
+          document.querySelector('nav.form-key-hints')?.hasAttribute('data-fitted'),
+        );
+        const observation = await page
+          .locator('nav.form-key-hints [data-form-key]')
+          .evaluateAll((all) => all.map((button) => button.getAttribute('data-form-key')));
+        for (const key of ['F11', 'Control+F2', 'Control+F12']) await page.keyboard.press(key);
+        await page.waitForTimeout(500);
+        assert.equal(new URL(page.url()).pathname, '/txn/sales');
+        await page.keyboard.press('F3');
+        await page.waitForURL('**/reports/stock-report', { timeout: 5000 });
+        const plain = ['F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F12'];
+        const expected = [...plain, 'Ctrl+F1', 'Ctrl+F8', 'Ctrl+F9', 'Ctrl+F11'];
+        assert.deepEqual(observation, expected);
+        return { observation, expected };
+      },
+    ),
 
     // ---- WP-S4A: the action bar, typed dates, fit and first focus of the transaction screens ----
     ...chromeCases,
