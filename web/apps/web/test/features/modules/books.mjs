@@ -1044,6 +1044,8 @@ export const books = {
           await openBook(page, 'Z12');
           await chooseFamily(page, 'ITEM PURC');
           await chooseFamily(page, 'ITEM SALES');
+          // The grid of six rows is drawn from the template's answer.
+          await page.getByTestId('book-slots').locator('tr').nth(5).waitFor();
           const grid = await gridShown(page);
           assert.deepEqual(grid[5].slice(0, 3), ['6', 'ORDER ADVANCE', '00004']);
           return { observation: 'slot 6 still shows the saved 00004', expected: '00004' };

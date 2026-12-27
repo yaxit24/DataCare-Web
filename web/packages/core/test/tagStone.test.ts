@@ -72,6 +72,27 @@ describe('tag stone row, KrAWt column hidden (:4779-4843)', () => {
     });
   });
 
+  it('a typed Weight stays and fills an empty KrWt, so the stone has its amount (B340)', () => {
+    // NextDm TR_TAG_OPBL.cs:4673-4677. 0.300 x 3000 = 900.00
+    const first = tagStoneRow({ pcs: 1, grossWt: 0.3 }, hidden);
+    expect(first).toMatchObject({ grossWt: 0.3, karigarWt: 0.3 });
+    const priced = tagStoneRow({ ...first, rate: 3000 }, hidden);
+    expect(priced).toMatchObject({ grossWt: 0.3, amount: 900, netAmount: 900 });
+    // A correction of the Weight stays too, also when another cell is left afterwards; KrWt keeps its value.
+    const corrected = tagStoneRow({ ...priced, grossWt: 0.4 }, hidden);
+    expect(tagStoneRow({ ...corrected, rate: 2000 }, hidden)).toMatchObject({
+      grossWt: 0.4,
+      karigarWt: 0.3,
+      amount: 800,
+    });
+    // KrWt changed or emptied afterwards decides the Weight again.
+    expect(tagStoneRow({ ...priced, karigarWt: 0.5 }, hidden).grossWt).toBe(0.5);
+    expect(tagStoneRow({ ...priced, karigarWt: 0 }, hidden)).toMatchObject({
+      grossWt: 0,
+      karigarWt: 0,
+    });
+  });
+
   it('with KrLsWt hidden too, a new KrWt is copied into Weight (:4794-4806)', () => {
     expect(
       tagStoneRow({ pcs: 10, pcsWt: 0.02 }, { ...hidden, karigarLessWt: false }),
