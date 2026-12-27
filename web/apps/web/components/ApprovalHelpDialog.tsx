@@ -21,6 +21,7 @@ export function ApprovalHelpDialog<T>({
   onClose,
   testId,
   rowKey,
+  startAtLast = false,
 }: {
   title: string;
   columns: Array<ApprovalHelpColumn<T>>;
@@ -30,14 +31,15 @@ export function ApprovalHelpDialog<T>({
   testId: string;
   /** Identifies a row for the operator's tests and screen readers (data-row-key). */
   rowKey?: (row: T) => string;
+  /** HelpSelect = 0 (MS_HELP.cs:1243-1258): the last row is current on opening (U380). */
+  startAtLast?: boolean;
 }) {
   const body = useRef<HTMLTableSectionElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    (
-      body.current?.querySelector<HTMLButtonElement>('button[data-help-row]') ?? closeRef.current
-    )?.focus();
-  }, [rows]);
+    const buttons = body.current?.querySelectorAll<HTMLButtonElement>('button[data-help-row]');
+    (buttons?.[startAtLast ? buttons.length - 1 : 0] ?? closeRef.current)?.focus();
+  }, [rows, startAtLast]);
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();

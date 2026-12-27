@@ -34,7 +34,7 @@ import {
 import { useOrderAdvanceConfirm } from '../../../../components/OrderAdvanceConfirm';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
 import { AcBalanceLabel } from '../../../../components/AcBalanceLabel';
-import { OrderCancelF1List, type F1Row } from '../../../../components/OrderCancelF1List';
+import { VoucherLinesHelp, type OrderCancelF1Row } from '../../../../components/VoucherLinesHelp';
 import { todayLocal } from '../../../../lib/localDate';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
 import { resolveGridKey } from '../../../../components/GridKeyboard';
@@ -125,7 +125,7 @@ export default function OrderCancelPage() {
   const [tags, setTags] = useState<OrderTag[]>([]);
   const [pending, setPending] = useState<PendingOrder[]>([]);
   const [helpRow, setHelpRow] = useState<number | null>(null);
-  const [f1, setF1] = useState<F1Row[] | null>(null);
+  const [f1, setF1] = useState<OrderCancelF1Row[] | null>(null);
   // The grid row the cursor is on: its customer's balance is the LOpAmt label (TR_SL_ORD_ADJ.cs:2674, :3917).
   const [activeRow, setActiveRow] = useState(0);
   const [loadedVch, setLoadedVch] = useState('');
@@ -416,7 +416,7 @@ export default function OrderCancelPage() {
   // F1 in the voucher number box (TR_SL_ORD_ADJ.BtnF1_Click): the book's vouchers with party, description, user and amounts.
   useEffect(() => {
     if (!numberKeys.listKey || !coBook) return;
-    void get<F1Row[]>(`/order-cancel/list?${bookQuery}`)
+    void get<OrderCancelF1Row[]>(`/order-cancel/list?${bookQuery}`)
       .then(setF1)
       .catch((e) => setErr(errorText(e, 'failed')));
   }, [numberKeys.listKey, coBook, bookQuery]);
@@ -772,7 +772,20 @@ export default function OrderCancelPage() {
           }}
         />
       )}
-      {f1 && <OrderCancelF1List rows={f1} onLoad={(vchNo) => void loadVoucher(vchNo)} />}
+      {f1 && (
+        <VoucherLinesHelp
+          form="order-cancel"
+          rows={f1}
+          onPick={(vchNo) => {
+            setF1(null);
+            void loadVoucher(vchNo).then((ok) => ok && numberKeys.dateRef.current?.focus());
+          }}
+          onClose={() => {
+            setF1(null);
+            focusNumber();
+          }}
+        />
+      )}
       {coBook && (
         <VoucherList
           table="SL_ORD_ADJ"

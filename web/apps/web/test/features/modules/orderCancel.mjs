@@ -3,6 +3,7 @@ import { newRow } from './gridRows.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { cancelNumberCase } from './returnFormProofs.mjs';
 import assert from 'node:assert/strict';
+import { pickVoucher, readVoucherHelp } from './voucherHelpShared.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import {
@@ -338,7 +339,7 @@ export const orderCancel = {
     'web/apps/api/src/modules/sales/orderCancelList.ts',
     'web/apps/api/src/modules/finance/acBalance.ts',
     'web/apps/web/components/AcBalanceLabel.tsx',
-    'web/apps/web/components/OrderCancelF1List.tsx',
+    'web/apps/web/components/VoucherLinesHelp.tsx',
     'web/apps/web/lib/acBalance.ts',
     'web/apps/web/test/features/fixtures/catalogue.mjs',
     'web/apps/web/test/features/modules/orderCancel.mjs',
@@ -2346,21 +2347,17 @@ export const orderCancel = {
         const vchNo = await create(page, [{ ordNo, desc: 'F1 LIST ROW', adj: 650 }]);
         await openCancel(page);
         await page.locator('#order-cancel-vch-no').press('F1');
-        await page.locator('[data-f1-list] thead th').first().waitFor();
-        const heads = (await page.locator('[data-f1-list] thead th').allInnerTexts()).map((x) =>
-          x.trim(),
-        );
-        assert.deepEqual(heads, [
-          'Vch No',
-          'Vch Date',
-          'Party Name',
-          'Vch Desc',
+        const help = await readVoucherHelp(page);
+        assert.deepEqual(help.heads, [
+          'VchNo',
+          'VchDate',
+          'PartyName',
+          'VchDesc',
           'User',
           'OrdAmt',
           'PaidAmt',
-          '',
         ]);
-        const mine = page.locator('[data-f1-list] tbody tr', { hasText: 'F1 LIST ROW' });
+        const mine = page.getByTestId('voucher-help').locator('tr', { hasText: 'F1 LIST ROW' });
         assert.equal(await mine.count(), 1);
         const cells = (await mine.locator('td').allInnerTexts()).map((x) => x.trim());
         assert.equal(cells[0], vchNo);
@@ -2374,7 +2371,7 @@ export const orderCancel = {
           () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
         );
         assert.equal(overflow, false, 'no horizontal overflow at 1366x768');
-        await mine.getByRole('button', { name: 'Load', exact: true }).click();
+        await pickVoucher(page, vchNo);
         await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
         assert.equal(await label(page, 'OrdNo row 1').inputValue(), ordNo);
         return {

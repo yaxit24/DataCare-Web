@@ -12,17 +12,20 @@ export function WholesaleLinkHelp({
   title,
   columns,
   rows,
+  startAtLast = false,
   onPick,
   onClose,
 }: {
   title: string;
   columns: HelpColumn[];
   rows: Row[];
+  /** HelpSelect = 0 (MS_HELP.cs:1243-1258): the last row is current on opening (U380). */
+  startAtLast?: boolean;
   onPick: (row: Row) => void;
   onClose: () => void;
 }) {
   const [filter, setFilter] = useState('');
-  const [hi, setHi] = useState(0);
+  const [hi, setHi] = useState(startAtLast ? Math.max(0, rows.length - 1) : 0);
   const input = useRef<HTMLInputElement>(null);
   const shown = useMemo(() => {
     const f = filter.trim().toUpperCase();
@@ -31,7 +34,6 @@ export function WholesaleLinkHelp({
       : rows;
   }, [rows, columns, filter]);
   useEffect(() => input.current?.focus(), []);
-  useEffect(() => setHi(0), [filter]);
 
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'ArrowDown') {
@@ -75,7 +77,10 @@ export function WholesaleLinkHelp({
             ref={input}
             aria-label={`Search ${title}`}
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              setHi(0);
+            }}
             style={{ marginLeft: 12, width: 240 }}
           />
           <span className="spacer" />

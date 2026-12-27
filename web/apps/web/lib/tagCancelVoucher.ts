@@ -340,11 +340,20 @@ export function changeRow(
   change: (row: GridRow) => GridRow,
   mode: TagCancelMode,
 ): GridRow[] {
-  return rows.map((row, i) => {
+  const before = rows[index];
+  const changed = rows.map((row, i) => {
     if (i !== index) return row;
     const next = change(row);
     return !isActiveRow(row) && isActiveRow(next) ? withPreviousRow(next, rows[i - 1], mode) : next;
   });
+  // B360: the spare row was made with this row's sign while its tag was still being typed. The desktop adds it only once
+  // the tag is found and its Sign is '-', so a sign the operator did not type in the spare row follows this row's.
+  const spare = changed[index + 1];
+  const after = changed[index];
+  if (mode === 'adjust' && before && after && spare && !isActiveRow(spare))
+    if (spare.itmSign === before.itmSign && spare.itmSign !== after.itmSign)
+      changed[index + 1] = { ...spare, itmSign: after.itmSign };
+  return changed;
 }
 
 /** The desktop grid always keeps a spare row under the last one typed. */

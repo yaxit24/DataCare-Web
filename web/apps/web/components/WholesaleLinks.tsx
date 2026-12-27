@@ -32,6 +32,7 @@ interface HelpState {
   title: string;
   columns: HelpColumn[];
   rows: Row[];
+  startAtLast?: boolean;
   onPick: (row: Row) => void;
 }
 export interface IssueVoucher {
@@ -118,6 +119,7 @@ export function useWholesaleLinks(options: {
       const rows = await get<Row[]>('/wholesale-sales/help/approvals');
       open({
         title: 'Approval Help',
+        startAtLast: true, // HelpSelect = 0, TR_WH_SALE.cs:16169
         columns: APPROVAL_COLUMNS,
         rows,
         onPick: (row) => {
@@ -220,6 +222,7 @@ export function useWholesaleLinks(options: {
       const rows = await get<Row[]>('/wholesale-sales/help/quotations');
       open({
         title: 'Quotation',
+        startAtLast: true, // HelpSelect = 0, TR_WH_SALE.cs:17386
         columns: QUOTATION_COLUMNS,
         rows,
         onPick: (row) => {
@@ -288,6 +291,7 @@ export function useWholesaleLinks(options: {
       title={help.title}
       columns={help.columns}
       rows={help.rows}
+      startAtLast={help.startAtLast}
       onPick={help.onPick}
       onClose={close}
     />

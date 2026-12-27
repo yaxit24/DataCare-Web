@@ -16,7 +16,8 @@ export function EntityImagePanel({
   instance = 0,
   imageType,
   label = 'Image',
-  disabled = false,
+  disabled: locked = false,
+  viewOnly = false,
   testId = 'entity-image',
   endpoint = '/stock/tag-image',
   cameraRequest = 0,
@@ -27,12 +28,15 @@ export function EntityImagePanel({
   imageType?: string;
   label?: string;
   disabled?: boolean;
+  /** The picture without its buttons, where the desktop form only shows it. */
+  viewOnly?: boolean;
   testId?: string;
   /** Design Book keeps its own saved-parent validation and form authority. */
   endpoint?: string;
   /** Each new number opens the camera for a record that has no photograph yet (TR_PURC.cs:10515-10530). */
   cameraRequest?: number;
 }) {
+  const disabled = locked || viewOnly;
   const scope = useBusinessScope();
   const scopeBarrier = useImageScopeBarrier(scope);
   const imageCode = imageType || 'T';
@@ -129,91 +133,96 @@ export function EntityImagePanel({
             : 'no record selected'}
         </span>
         <span className="spacer" />
-        <input
-          key={`${identity}:${disabled}`}
-          ref={fileRef}
-          type="file"
-          accept="image/jpeg,image/png"
-          disabled={!canUpdate}
-          style={{ display: 'none' }}
-          data-testid={`${testId}-file`}
-          onClick={() => {
-            chooser.current = { lease: session.lease() };
-          }}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            const lease = chooser.current ? chooser.current.lease : session.lease();
-            chooser.current = null;
-            if (file) void session.upload(file, lease);
-            event.target.value = '';
-          }}
-        />
-        <button
-          type="button"
-          className="ghost"
-          disabled={!canUpdate}
-          data-testid={`${testId}-select`}
-          onClick={() => {
-            chooser.current = { lease: session.lease() };
-            if (chooser.current.lease) fileRef.current?.click();
-          }}
-        >
-          Select
-        </button>
-        {camera.status !== 'live' ? (
-          <button
-            type="button"
-            className="ghost"
-            disabled={!canUpdate || ['unsupported', 'requesting'].includes(camera.status)}
-            data-testid={`${testId}-capture`}
-            onClick={() => {
-              cameraLease.current = session.lease();
-              if (cameraLease.current) void camera.start();
-            }}
-          >
-            Camera
-          </button>
-        ) : (
+        {!viewOnly && (
           <>
+            <input
+              key={`${identity}:${disabled}`}
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png"
+              disabled={!canUpdate}
+              style={{ display: 'none' }}
+              data-testid={`${testId}-file`}
+              onClick={() => {
+                chooser.current = { lease: session.lease() };
+              }}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                const lease = chooser.current ? chooser.current.lease : session.lease();
+                chooser.current = null;
+                if (file) void session.upload(file, lease);
+                event.target.value = '';
+              }}
+            />
             <button
               type="button"
               className="ghost"
               disabled={!canUpdate}
-              data-testid={`${testId}-camera-capture`}
-              onClick={async () => {
-                const lease = cameraLease.current;
-                const file = await camera.capture();
-                if (!lease || cameraLease.current !== lease || !session.isCurrentContext()) return;
-                cameraLease.current = null;
-                stopCamera();
-                if (file) void session.upload(file, lease);
+              data-testid={`${testId}-select`}
+              onClick={() => {
+                chooser.current = { lease: session.lease() };
+                if (chooser.current.lease) fileRef.current?.click();
               }}
             >
-              Capture photo
+              Select
             </button>
-            <button type="button" className="ghost" onClick={stopCamera}>
-              Stop camera
+            {camera.status !== 'live' ? (
+              <button
+                type="button"
+                className="ghost"
+                disabled={!canUpdate || ['unsupported', 'requesting'].includes(camera.status)}
+                data-testid={`${testId}-capture`}
+                onClick={() => {
+                  cameraLease.current = session.lease();
+                  if (cameraLease.current) void camera.start();
+                }}
+              >
+                Camera
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="ghost"
+                  disabled={!canUpdate}
+                  data-testid={`${testId}-camera-capture`}
+                  onClick={async () => {
+                    const lease = cameraLease.current;
+                    const file = await camera.capture();
+                    if (!lease || cameraLease.current !== lease || !session.isCurrentContext())
+                      return;
+                    cameraLease.current = null;
+                    stopCamera();
+                    if (file) void session.upload(file, lease);
+                  }}
+                >
+                  Capture photo
+                </button>
+                <button type="button" className="ghost" onClick={stopCamera}>
+                  Stop camera
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="ghost"
+              disabled={!canDelete}
+              data-testid={`${testId}-delete`}
+              onClick={() => void session.remove()}
+            >
+              Delete
+            </button>
+            <button
+              type="button"
+              className="ghost"
+              disabled={!ready || busy || disabled}
+              data-testid={`${testId}-reload`}
+              onClick={reload}
+            >
+              Reload image
             </button>
           </>
         )}
-        <button
-          type="button"
-          className="ghost"
-          disabled={!canDelete}
-          data-testid={`${testId}-delete`}
-          onClick={() => void session.remove()}
-        >
-          Delete
-        </button>
-        <button
-          type="button"
-          className="ghost"
-          disabled={!ready || busy || disabled}
-          data-testid={`${testId}-reload`}
-          onClick={reload}
-        >
-          Reload image
-        </button>
       </div>
 
       <p className="muted" data-testid={`${testId}-scope`}>
@@ -237,10 +246,12 @@ export function EntityImagePanel({
           width: 260,
         }}
       />
-      <div className="muted" data-testid={`${testId}-camera-status`}>
-        camera: {camera.status}
-        {camera.message ? ` — ${camera.message}` : ''}
-      </div>
+      {!viewOnly && (
+        <div className="muted" data-testid={`${testId}-camera-status`}>
+          camera: {camera.status}
+          {camera.message ? ` — ${camera.message}` : ''}
+        </div>
+      )}
       {busy && <p role="status">{state.writing ? 'Saving image…' : 'Loading image…'}</p>}
       {error && (
         <div className="msg err" role="alert" data-testid={`${testId}-error`}>
