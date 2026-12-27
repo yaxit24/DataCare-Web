@@ -154,7 +154,7 @@ Desktop form `TR_PURC` opened with a book whose `MAIN_BOOK` is `PURCHASE` (insta
 | PUR-136 | Commission % gives a commission amount | `TR_PURC.cs:7318-7321` | `packages/core/src/purchaseGrid.ts:340` | SAME | `packages/core/test/purchaseGrid.test.ts:160` | - |
 | PUR-137 | Commission included in the bill net | `TR_PURC.cs:7322-7325` | `apps/api/src/modules/purchase/purchaseDesktopRows.ts:17` | SAME | `apps/api/test/purchaseDesktopFigures.db.test.ts:169` | - |
 | PUR-138 | Line tax % works the amount back | `TR_PURC.cs:7326-7371` | `packages/core/src/purchaseGrid.ts:344` | SAME | `packages/core/test/purchaseGrid.test.ts:166` | - |
-| PUR-139 | Rate type N on old gold books | `TR_PURC.cs:7376-7390` | `packages/core/src/purchaseAmount.ts:160-191` | SAME | `packages/core/test/purchaseAmount.test.ts:87-100` | - |
+| PUR-139 | Rate type N on old gold books | `TR_PURC.cs:7376-7390` | `packages/core/src/purchaseAmount.ts:160-187` | SAME | `packages/core/test/purchaseAmount.test.ts:87-100` | - |
 | PUR-140 | Mrp sets the line total | `TR_PURC.cs:7391-7395` | `apps/api/src/modules/purchase/purchaseDesktopRows.ts:17` | SAME | `apps/api/test/purchaseDesktopFigures.db.test.ts:169` | - |
 | PUR-141 | Tag net weight | `TR_PURC.cs:9359-9450` | `apps/web/components/PurchaseTagGrid.tsx:83-87` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2956-3086` | - |
 | PUR-142 | Tag labour amount by type | `TR_PURC.cs:9600-9787` | `apps/web/components/PurchaseTagGrid.tsx:89-98` | SAME | `apps/web/test/features/modules/purchaseInvoice.mjs:2956-3086` | - |

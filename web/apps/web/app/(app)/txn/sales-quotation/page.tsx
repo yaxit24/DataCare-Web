@@ -6,9 +6,10 @@ import {
   extendedGridColumnCount,
   GridModeToggle,
 } from '../../../../components/ExtendedGrid';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
+import { useOwnCashParty } from '../../../../lib/ownCashParty';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
@@ -292,16 +293,7 @@ export default function SalesQuotationPage() {
   const [vchDate, setVchDate] = useState(() => todayLocal());
   const [refNo, setRefNo] = useState('');
   const [acCode, setAcCode] = useState('WALKIN');
-  // C13: the counter party under the code this company has.
-  const cashParty = useRef('WALKIN');
-  useEffect(() => {
-    get<{ cashParty?: string | null }>('/sales/entry-helps')
-      .then((r) => {
-        cashParty.current = r.cashParty ?? '';
-        setAcCode((code) => (code === 'WALKIN' ? cashParty.current : code));
-      })
-      .catch(() => {});
-  }, []);
+  const cashParty = useOwnCashParty(setAcCode);
   const [acName, setAcName] = useState('');
   const [taxRatePct, setTaxRatePct] = useState('3');
   const [discountAmount, setDiscountAmount] = useState('');
