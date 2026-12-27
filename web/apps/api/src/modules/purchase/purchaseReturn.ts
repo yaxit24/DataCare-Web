@@ -21,7 +21,7 @@ import {
   type PurchaseLineInput,
   PurchaseValidationError,
 } from './purchase.js';
-import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
+import { PARTY_GST_TYPE_CHANGED, resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { gstTaxRows } from '../shared/taxDataRows.js';
 import {
   BookPolicyValidationError,
@@ -363,7 +363,7 @@ export async function writePurchaseReturnTx(
     taxCode: input.taxCode,
   });
   if (input.interState !== taxPolicy.interState)
-    throw new PurchaseValidationError('interState does not match the persisted supplier GST type');
+    throw new PurchaseValidationError(PARTY_GST_TYPE_CHANGED);
   const taxAc =
     taxPolicy.taxAc ??
     input.taxAc ??
