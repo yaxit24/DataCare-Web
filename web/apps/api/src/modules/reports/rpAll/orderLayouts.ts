@@ -265,11 +265,14 @@ const orderSummaryLayout = (onlySummary: boolean): RpAllLayout => ({
 const designOf = (r: RpAllRecord): string | null =>
   r.designNo === '' ? txt(r, 'tagNo') : txt(r, 'designNo');
 
-/** @AcName of OrdAdjBillWise: fixed texts for the cancel and cash-payment books. */
+/**
+ * @AcName of OrdAdjBillWise: fixed texts for the cancel and cash-payment books. The template names the installer's Order
+ * Cancel (081) and Labour Work (088); a company made on the web has them as ORC and LBR (seedCompany.ts, B329).
+ */
 const billPartyOf = (r: RpAllRecord): string | null => {
-  if (r.adjBook === '081') return 'ORDER CANCEL';
+  if (r.adjBook === '081' || r.adjBook === 'ORC') return 'ORDER CANCEL';
   if (r.adjBook === '001') return 'CASH PAYMENT';
-  if (r.adjBook === '088') return txt(r, 'adjAcName');
+  if (r.adjBook === '088' || r.adjBook === 'LBR') return txt(r, 'adjAcName');
   return txt(r, 'billPartyName');
 };
 

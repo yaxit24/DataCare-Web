@@ -107,7 +107,11 @@ import {
   contraVoucherHtml,
   journalVoucherHtml,
 } from '../modules/finance/contraVoucher.js';
-import { sendVoucherDocument, resolvePrintScope } from '../modules/documents/voucherPrint.js';
+import {
+  documentRefusal,
+  sendVoucherDocument,
+  resolvePrintScope,
+} from '../modules/documents/voucherPrint.js';
 import { joinDocumentCopies, requestedCopies } from '../modules/documents/documentCopies.js';
 import { karigarIssueData, karigarIssueHtml } from '../modules/manufacturing/karigarVoucher.js';
 import { financeVoucherData, financeVoucherHtml } from '../modules/finance/financeVoucher.js';
@@ -1046,17 +1050,6 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
       throw e;
     }
   };
-  // A document route's reader refusal (wrong book family, malformed number) is a 400, as `run` answers.
-  const documentRefusal = async (reply: FastifyReply, read: () => Promise<unknown>) => {
-    try {
-      await read();
-      return false;
-    } catch (e: any) {
-      if (!/(ValidationError|NumberingConfigurationError)$/.test(e?.name ?? '')) throw e;
-      await reply.code(400).send({ error: e.name, message: e.message });
-      return true;
-    }
-  };
   const imageCapabilities = async (req: FastifyRequest, entityType?: string) => {
     const on = await Promise.all(
       imageForms(entityType, 'update').map((form) => formCapabilities(req, form)),
@@ -1464,7 +1457,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (!copies) return reply;
     const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
     if (!scope) return reply;
-    await getSale(prisma, scope, scope.vchNo);
+    if (await documentRefusal(reply, () => getSale(prisma, scope, scope.vchNo))) return reply;
     // WP-26 (D6): HUID box, then book 099, then the chosen PRINT_MAST file, each mapped to a web template.
     const choice = chooseSaleTemplate({
       huid: q.huid === '1' || q.huid === 'true',
@@ -7297,7 +7290,7 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
     if (copyLabel === null) return reply;
     const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
     if (!scope) return reply;
-    await getSaleReturn(prisma, scope, scope.vchNo);
+    if (await documentRefusal(reply, () => getSaleReturn(prisma, scope, scope.vchNo))) return reply;
     // G10: SalesRtnA4Gst on a T book, SalesRtnA4 on any other (TR_SALE_RTN.cs:15192-15212).
     const data = await saleReturnPrintData(prisma, scope);
     if (!data) return reply.code(404).send({ error: 'sales-return-not-found' });

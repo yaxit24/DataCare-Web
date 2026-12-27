@@ -46,6 +46,13 @@ export async function gstCompanyNameTx(tx: Tx, input: GstReportInput): Promise<s
 }
 
 /**
+ * The rate of the bill's tax: the head row of the tax master, as RP_GST reads it (RP_GST.cs:2610). The desktop asks for that
+ * row in its WHERE, so once the tax is deleted (MS_TAX.cs:1952 asks no bill) its bills leave the return without a word. The
+ * web keeps them, at the rate their own rows hold: a CGST and a SGST row carry half of it (B332).
+ */
+const TAX_RATE = `COALESCE(tm."TAX_PRC",a."TAX_PRC"*(CASE WHEN a."TAX_TYPE" IN ('CGST','SGST') THEN 2 ELSE 1 END),0)`;
+
+/**
  * TAX_DATA source used by B2B/B2CL/B2CS/CDNR/CDNUR/AT/ATADJ. Every joined identity includes tenant_id;
  * STATE_MAST joins compare the state names as SQL Server does, without case and with trailing blanks ignored
  * (RP_GST.cs:2665 LEFT JOIN STATE_MAST ... ON B.AC_STATE = C.STATE_NAME; B226).
@@ -100,7 +107,7 @@ export async function gstTaxRowsTx(tx: Tx, input: GstReportInput): Promise<RawTa
             COALESCE(to_char(a."VCH_DATE",'YYYY-MM-DD'),'') AS "voucherDate",
             COALESCE(a."TOT_AMT",0)::text AS "invoiceValue",
             COALESCE(a."R_CHARG",'') AS "reverseCharge",
-            COALESCE(tm."TAX_PRC",a."TAX_PRC",0)::text AS "taxRate",
+            ${TAX_RATE}::text AS "taxRate",
             COALESCE(a."TAX_CODE",'') AS "taxCode",
             COALESCE(a."NET_AMT",0)::text AS "netAmount",
             COALESCE(a."DISC_AMT",0)::text AS "discountAmount",
@@ -147,7 +154,7 @@ export async function gstTaxRowsTx(tx: Tx, input: GstReportInput): Promise<RawTa
       WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3 AND a."CO_YEAR"=$4
         AND a."VCH_DATE">=$5::date AND a."VCH_DATE"<=$6::date
         ${sectionSql}${optional}
-      ORDER BY a."VCH_DATE",a."CO_BOOK",a."VCH_NO",COALESCE(tm."TAX_PRC",a."TAX_PRC",0),a.row_id`,
+      ORDER BY a."VCH_DATE",a."CO_BOOK",a."VCH_NO",${TAX_RATE},a.row_id`,
     ...params,
   );
 }

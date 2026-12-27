@@ -6,6 +6,7 @@
 /** The boxes on the screen now: a key that finds each again, what it holds and whether it takes a number. */
 export const boxesOf = (page) =>
   page.evaluate(() => {
+    for (const fold of document.querySelectorAll('main details')) fold.open = true;
     const seen = {};
     const text = (el) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
     const out = [];
@@ -52,7 +53,8 @@ export const setBox =
     if (kind === 'list') return box.selectOption(value);
     if (kind === 'tick') return box.setChecked(value);
     await box.fill(value);
-    await box.press('Tab');
+    // By the keyboard: a box may be drawn anew once it holds a figure of the operator's own.
+    await page.keyboard.press('Tab');
     await page.waitForTimeout(150);
   };
 

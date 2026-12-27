@@ -1,7 +1,7 @@
 import { gstSplit, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { voucherDate } from '../shared/businessClock.js';
-import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
+import { PARTY_GST_TYPE_CHANGED, resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { gstTaxRows } from '../shared/taxDataRows.js';
 import { formatVoucherNo, nextVoucherNoTx, type VoucherScope } from '../vouchers/numbering.js';
 import { resolveBookAccountTx, type BookPolicy } from '../shared/bookPolicy.js';
@@ -153,7 +153,7 @@ export async function createFineSalePurchase(
         ? await resolveTaxPolicyTx(tx, input.scope, { acCode: input.partyAc, taxPct })
         : null;
     if (policy && policy.interState !== inter)
-      throw new FineSaleValidationError('interState does not match the persisted party GST type');
+      throw new FineSaleValidationError(PARTY_GST_TYPE_CHANGED);
     // G121 / P0-04: the fine metal account is the FSL/FPR book's BOOK_DETL slot 1 (seed FINESALE/FINEPURC),
     // not a literal; an explicit caller override wins.
     const metalAc =

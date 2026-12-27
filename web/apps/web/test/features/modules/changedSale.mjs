@@ -170,8 +170,14 @@ const tagged = (ctx, seen) => async (page) => {
 const OWN =
   /^(Voucher No|Vch No|Vch Date|Date|Book|Configured book|Year|Location|Tag line|Item line)/;
 
+/** A row keeps the employee it was saved with; the header's is only for a row without one (TR_SALE.cs:14410, :15306-15312). */
+const ROW_EMPLOYEE = {
+  'SL_DETL.EMP_CODE': 'the row keeps its employee',
+  'MAIN_STOCK.EMP_CODE': 'the stock row is written from the row',
+};
+
 export const changedSaleCases = (C) => [
-  C('sale.every-box', sale(loose, {}, { auto: OWN })),
+  C('sale.every-box', sale(loose, {}, { auto: OWN, kept: ROW_EMPLOYEE })),
   C('sale.loose-line', sale(loose, { ...lineChanges(0), ...billChanges })),
   C('sale.tag-line', sale(tagged, lineChanges(0, true))),
   C(
