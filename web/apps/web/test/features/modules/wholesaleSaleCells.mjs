@@ -308,10 +308,13 @@ export const cellCases = ({
         assert.deepEqual(stones, [{ tag: t.tag, dm: 'RD', pcs: 4, rate: 150, net: 600 }]);
         const line = await one(
           ctx,
-          `SELECT "TAG_NO" tag,"OTH_AMT"::float8 oth FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+          `SELECT "TAG_NO" tag,"OTH_AMT"::float8 oth,"ITM_GWT"::float8>0 weighed,
+                  "TAG_GWT"::float8="ITM_GWT"::float8 AND "TAG_NWT"::float8="ITM_NWT"::float8 tag_weights
+             FROM "RATE_CUT_ISU" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
           no,
         );
-        assert.deepEqual(line, { tag: t.tag, oth: 600 });
+        // B345: TAG_GWT and TAG_NWT are the picked tag's weights (:10632-10634, :13076-13077).
+        assert.deepEqual(line, { tag: t.tag, oth: 600, weighed: true, tag_weights: true });
         return {
           observation: `voucher ${no}: the stone of ${t.tag} billed at 600 in place of 500`,
           expected: { net: 600, othAmt: 600 },
