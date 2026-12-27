@@ -10,6 +10,7 @@ import { changedTables, rollbackMatrix, tenantFingerprint, withWriteFault } from
 import { FIXTURE_MANIFEST, ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { TENANT } from '../harness.mjs';
 import { tagOpeningRowCases } from './tagFormRows.mjs';
+import { tagOpeningWeightCases } from './tagOpeningWeight.mjs';
 import { tagOpeningWpM2Cases } from './tagOpeningWpM2.mjs';
 import { tagOpeningDesktopCases } from './tagOpeningDesktop.mjs';
 import { tagOpeningWpM2gCases } from './tagOpeningWpM2g.mjs';
@@ -249,6 +250,21 @@ const desktopCases = tagOpeningDesktopCases({
   TAG_GEN_BOOK,
   GOLD,
 });
+// B361 / B364: a saved tag weighed again, and the cursor after Ctrl+D.
+const weightCases = tagOpeningWeightCases({
+  C,
+  openScreen,
+  pick,
+  grid,
+  fillTag,
+  save,
+  reopen,
+  removeVoucher,
+  pad,
+  OPEN_BOOK,
+  TAG_GEN_BOOK,
+  GOLD,
+});
 const c5Cases = tagOpeningC5Cases({
   C,
   as,
@@ -276,6 +292,7 @@ export const tagOpening = {
     'web/apps/web/test/features/modules/tagFormRows.mjs',
     'web/apps/web/test/features/modules/tagOpeningWpM2g.mjs',
     'web/apps/web/test/features/modules/tagOpeningDesktop.mjs',
+    'web/apps/web/test/features/modules/tagOpeningWeight.mjs',
     'web/apps/web/test/features/modules/tagScreensC5.mjs',
     'web/apps/web/app/(app)/txn/tag-opening/TagRenumber.tsx',
     'web/apps/api/src/modules/stock/tagOpeningRenumber.ts',
@@ -1650,5 +1667,6 @@ export const tagOpening = {
     ...wpM2gCases,
     ...desktopCases,
     ...c5Cases,
+    ...weightCases,
   ],
 };

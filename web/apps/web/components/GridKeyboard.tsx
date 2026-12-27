@@ -220,7 +220,7 @@ function walkEnter(
   focusEditableCell(container, plan.row, plan.column);
 }
 
-function focusAfterRender(
+export function focusAfterRender(
   container: HTMLElement,
   row: number,
   column: number,

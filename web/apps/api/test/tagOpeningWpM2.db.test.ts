@@ -717,6 +717,53 @@ describe.skipIf(!RUN)('WP-M2 Tag Opening / Only Tag Entry (B18, B20, G34, G35)',
     expect(await identity()).toEqual(expected);
   });
 
+  it('B364: the number of a removed tag is given again in a company of blank type or P, and never in another (TR_TAG_OPBL.cs:9543-9559)', async () => {
+    await exec(
+      `UPDATE "ITEM_MAST" SET "PR_CODE"='GL',"TAG_TYPE"='A',"RATE_TYPE"='G' WHERE tenant_id=$1 AND "IT_CODE"='GOLD'`,
+      TENANT,
+    );
+    await exec(`DELETE FROM "CO_MAST" WHERE tenant_id=$1`, TENANT);
+    await exec(`INSERT INTO "CO_MAST"(tenant_id,"CO_CODE") VALUES ($1,$2)`, TENANT, CO);
+    for (const [type, numbers] of [
+      ['', ['GLA100001', 'GLA100002', 'GLA100002', 'GLA100003']],
+      ['P', ['GLA100001', 'GLA100002', 'GLA100002', 'GLA100003']],
+      ['R', ['GLA100001', 'GLA100002', 'GLA100003', 'GLA100004']],
+    ] as const) {
+      await exec(`UPDATE "CO_MAST" SET "CO_TYPE"=$2 WHERE tenant_id=$1`, TENANT, type);
+      await exec(`DELETE FROM "SRNO_MAST" WHERE tenant_id=$1 AND "TAG_NO"<>''`, TENANT);
+      await exec(`DELETE FROM "BAR_DETL" WHERE tenant_id=$1`, TENANT);
+      const saved = await tagOpening(runtime, {
+        scope: scopeOf('000'),
+        vchDate: DAY,
+        lines: [line('', 5, 5), line('', 6, 6)],
+      });
+      const vchNo = String(saved.vchNo).padStart(5, '0');
+      // The second tag is taken off: its BAR_DETL row goes and its SRNO_MAST row stays, as the desktop's save leaves it.
+      const view = (await getTagOpening(runtime, scopeOf('000'), vchNo)) as any;
+      await editTagOpening(
+        runtime,
+        { scope: scopeOf('000'), vchDate: DAY, lines: view.lines.slice(0, 1) },
+        vchNo,
+        view.version,
+      );
+      const left = await rows(
+        `SELECT btrim("TAG_NO") t FROM "SRNO_MAST" WHERE tenant_id=$1 AND "TAG_NO"<>'' ORDER BY 1`,
+      );
+      expect(left.map((r) => r.t)).toEqual(['GLA100001', 'GLA100002']);
+      const more = await tagOpening(runtime, {
+        scope: scopeOf('000'),
+        vchDate: DAY,
+        lines: [line('', 7, 7), line('', 8, 8)],
+      });
+      expect([type, ...saved.tagNos, ...more.tagNos]).toEqual([type, ...numbers]);
+      // No two tags in stock have one number, whatever the company type.
+      const live = await rows(
+        `SELECT count(*)::int n, count(DISTINCT "TAG_NO")::int d FROM "BAR_DETL" WHERE tenant_id=$1`,
+      );
+      expect(live[0]).toEqual({ n: 3, d: 3 });
+    }
+  });
+
   it('G35: a date before the year opening is allowed; only the closing and lock dates refuse (TR_TAG_OPBL.cs:10767-10778)', async () => {
     const saved = await tagOpening(runtime, {
       scope: scopeOf('000'),

@@ -38,7 +38,7 @@ proved for it.
 | ART-021 | Pieces of a loose line can be changed | TR_APR_ISU.cs:3570-3577 | `apps/web/components/ApprovalGrid.tsx:752-759` | SAME | apps/api/test/approvalRowsDesktop.routes.db.test.ts (takes 3 of 5 loose pieces back, closes the issue line) | - |
 | ART-022 | Stones of a return line can be changed | TR_APR_ISU.cs:2544-2749 | `apps/web/components/ApprovalGrid.tsx:958-964` | SAME | apps/api/test/approvalRowsDesktop.routes.db.test.ts (returns with a stone lowered or taken off) | - |
 | ART-023 | Orig Sr column | TR_APR_ISU.cs:3068-3228 | `apps/web/components/ApprovalGrid.tsx:521`; `apps/web/components/ApprovalGrid.tsx:534-544` | SAME | apps/web/test/features/modules/approvalReturn.mjs (enter.date-to-isu-no-and-grid-fit) | IsuNo, Year and Book stand at the end of the row, as on the desktop. |
-| ART-024 | Ctrl+D asks before it empties a row | TR_APR_ISU.cs:4357-4399 | `apps/web/components/ApprovalGrid.tsx:549-561` | SAME | apps/web/test/features/modules/approvalFormKeys.mjs (source.issue-returned-in-full) | - |
+| ART-024 | Ctrl+D asks before it empties a row | TR_APR_ISU.cs:4357-4399 | `apps/web/components/ApprovalGrid.tsx:549-561` | SAME | apps/web/test/features/modules/approvalFormKeys.mjs (source.issue-returned-in-full) | Taking the line off opens its issue line again (B363, desktop-adaptations.md). |
 | ART-025 | Return of a piece of another party | TR_APR_ISU.cs:4739-4822; TR_APR_ISU.cs:6156-6258 | `apps/api/src/modules/tour/approvalRows.ts:366-367` | WEB-CHANGE | - | desktop-adaptations.md "Approval, Order Cancel and Tag Cancel rows (WP-FX9)": the return must be of the party that holds the piece. |
 
 ## Save, reopen, delete

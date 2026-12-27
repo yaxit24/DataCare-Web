@@ -4,7 +4,7 @@ import {
   type SubDetailRow,
 } from '../../../../components/SubDetailGrid';
 import { savedFigure } from '../../../../lib/savedFigure';
-import { withStoneHistory } from './tagOpeningGrid';
+import { weight3, withStoneHistory } from './tagOpeningGrid';
 import type { TagColumnView } from './tagOpeningColumns';
 
 /**
@@ -112,6 +112,8 @@ export interface Line {
   /** The margins the Mrp and MainMrp were last worked out with (mSG 96, 98); not saved. */
   marginApplied: string;
   mainMarginApplied: string;
+  /** The gross weight KrNwt was last worked out with (mSG 72); not saved. */
+  grossApplied: string;
   /** The number is the one the screen made when the item was entered (TOP-026), not a typed one. */
   tagNoProposed?: boolean;
 }
@@ -244,6 +246,7 @@ export const blank = (lbrType = ''): Line => ({
   savedItCode: '',
   marginApplied: '',
   mainMarginApplied: '',
+  grossApplied: '',
 });
 /** The decimals DISPLAY_DATA gives the cells of a reopened row (NextDm TR_TAG_OPBL.cs:10292-10379); Pcs shows as stored. */
 const SAVED_DECIMALS: Partial<Record<keyof Line, 2 | 3>> = {
@@ -323,11 +326,31 @@ export function fromSaved(saved: Record<string, unknown>): Line {
   line.savedItCode = line.itCode;
   line.marginApplied = line.itmMargin;
   line.mainMarginApplied = line.mainMarginPct;
+  // The gross weight the saved KrNwt stands on (:10295).
+  line.grossApplied = line.grossWt;
   return line;
 }
 
-/** The row as POST and PUT /stock/tag-opening take it. */
-export const lineInput = (line: Line) => ({
+/**
+ * B361: a gross weight other than the one KrNwt was last worked out with gives KrNwt = GrWt - KrOthWt again
+ * (CommPassTotal, NextDm TR_TAG_OPBL.cs:6417-6432), and with it KrFine (:6605-6625), which is emptied here so that it is
+ * worked out. A KrNwt typed for the same gross weight stays.
+ */
+export function withGrossApplied(line: Line): Line {
+  if (n(line.grossWt) === n(line.grossApplied)) return line;
+  const net = n(line.grossWt) - n(line.karigarOthWt);
+  return {
+    ...line,
+    grossApplied: line.grossWt,
+    karigarNetWt: net === 0 ? '' : weight3(net),
+    karigarFine: '',
+  };
+}
+
+/** The row as POST and PUT /stock/tag-opening take it, also when the cursor is still in the gross weight. */
+export const lineInput = (row: Line) => savedCells(withGrossApplied(row));
+
+const savedCells = (line: Line) => ({
   tagNo: line.tagNo || undefined,
   tagNoProposed: line.tagNoProposed || undefined,
   // Sent blank too: these five keep what is saved when a request leaves them out.

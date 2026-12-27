@@ -332,3 +332,74 @@ describe('the helps and the total line', () => {
     ).toEqual(['3', '15.750', '15.000', '13.740', '675.50', '', '']);
   });
 });
+
+describe('B361: a changed gross weight works the karigar weight out again (CommPassTotal, :6417-6432, :6605-6625)', () => {
+  // A tag of 5 g as it was saved: KrTouch 92 and KrWst% 2 give KrFine 5 x 94 / 100 = 4.7.
+  const saved = (cells: Record<string, unknown> = {}) =>
+    fromSaved({
+      tagNo: 'GRA100001',
+      vchSrno: 7,
+      itCode: 'GR22',
+      grossWt: 5,
+      netWt: 5,
+      karigarNetWt: 5,
+      karigarTouch: 92,
+      karigarWestPct: 2,
+      karigarFine: 4.7,
+      ...cells,
+    });
+
+  it('5 g to 6 g gives KrNwt 6 and KrFine 5.64', () => {
+    const line = type(saved(), [['grossWt', '6']]);
+    expect(line).toMatchObject({ netWt: '6.000', karigarNetWt: '6.000', karigarFine: '5.640' });
+    expect(lineInput(line)).toMatchObject({ netWt: 6, karigarNetWt: 6, karigarFine: 5.64 });
+  });
+
+  it('is saved also when the cursor never left the cell', () => {
+    const line = editCell(saved(), 'grossWt', '6', shown);
+    // KrFine goes blank and the save works it out from the new weight (tagKarigarColumns).
+    expect(lineInput(line)).toMatchObject({ grossWt: 6, karigarNetWt: 6, karigarFine: undefined });
+  });
+
+  it('takes KrOthWt off, and not LsWt: 6 - 0.4 = 5.6 with LsWt 1', () => {
+    expect(
+      type(saved({ karigarOthWt: 0.4, karigarNetWt: 4.6, lessWt: 1, netWt: 4 }), [
+        ['grossWt', '6'],
+      ]),
+    ).toMatchObject({ netWt: '5.000', karigarNetWt: '5.600' });
+    expect(type(saved({ lessWt: 1, netWt: 4, karigarNetWt: 4 }), [['grossWt', '6']])).toMatchObject(
+      {
+        netWt: '5.000',
+        karigarNetWt: '6.000',
+      },
+    );
+  });
+
+  it('a KrNwt typed by hand stays when the same gross is entered again, or another cell is left', () => {
+    const typed = saved({ karigarNetWt: 4.9, karigarFine: 4.6 });
+    const same = type(typed, [
+      ['grossWt', ''],
+      ['grossWt', '5'],
+    ]);
+    expect(same).toMatchObject({ karigarNetWt: '4.900', karigarFine: '4.600' });
+    expect(type(typed, [['remark', 'X']])).toMatchObject({ karigarNetWt: '4.900' });
+  });
+
+  it('a KrNwt typed after the new gross stays', () => {
+    const line = type(type(saved(), [['grossWt', '6']]), [['karigarNetWt', '5.8']]);
+    expect(leaveCell(line, shown)).toMatchObject({ karigarNetWt: '5.800', karigarFine: '5.452' });
+  });
+
+  it('the karigar labour and the cost follow: 6 g x 45 = 270', () => {
+    const line = type(saved({ lbrType: 'N', karigarLbrRate: 45, karigarLbrAmt: 225 }), [
+      ['grossWt', '6'],
+    ]);
+    expect(line).toMatchObject({ karigarLbrAmt: '270.00', karigarCost: '270.00' });
+  });
+
+  it('a saved tag that is only opened stays as it was saved', () => {
+    const line = saved({ karigarNetWt: 4.9 });
+    expect(lineInput(line)).toEqual(lineInput(leaveCell(line, shown)));
+    expect(lineInput(line)).not.toHaveProperty('grossApplied');
+  });
+});
