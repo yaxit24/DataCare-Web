@@ -280,9 +280,12 @@ export const focusedName = (page) =>
     () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.id ?? '',
   );
 
-/** Press Enter and wait for the focus to reach `expected` (the grid moves it after the render). */
-export async function enterTo(page, expected) {
-  await page.keyboard.press('Enter');
+/** Press Enter and wait for the focus to reach `expected`. */
+export const enterTo = (page, expected) => pressTo(page, 'Enter', expected);
+
+/** Press `key` and wait for the focus to reach `expected` (the grid moves it after the render). */
+export async function pressTo(page, key, expected) {
+  await page.keyboard.press(key);
   try {
     await page.waitForFunction(
       (name) =>
@@ -292,7 +295,7 @@ export async function enterTo(page, expected) {
     );
   } catch (error) {
     throw new Error(
-      `Enter should reach "${expected}", the focus is on "${await focusedName(page)}"`,
+      `${key} should reach "${expected}", the focus is on "${await focusedName(page)}"`,
       { cause: error },
     );
   }
