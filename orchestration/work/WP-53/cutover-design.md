@@ -721,6 +721,23 @@ location. The desktop keeps no counter (it takes the highest six-digit `TAG_SRNO
 `TR_PURC.cs:8763-8772`); without one the web would number the first new tag 1 again. `TAG_SUM_DATA` needs no rebuild: no
 web report reads it (`reports/tagStock.ts:30`).
 
+**No other row is missing after a move (S6, checked 2026-12-27).** What the web adds to its own companies, by
+`seedCompany` and by the migrations that insert rows, against a company that comes from the desktop:
+
+| Rows the web adds | For a moved shop |
+|---|---|
+| Accounts `CASH`, `BANK`, `SALES`, `HMEXP`, `CARD`, `TDS`, `DISCOUNT`, ... | not added: the shop has them under its numbers (00040, 00050, 00096, ...); the web accepts both (package C13) |
+| Slots and books for `SL`, `SRT`, `PR`, `PRT`, `BKR`, `BKP`, `CON` | not added: those are the web's own book codes; `BOOK_DATA` and `BOOK_DETL` come from the desktop |
+| `TAX_MAST` row SR_NO 0, `PRINT_MAST`, `COL_MAST` | come from the desktop; a shop without rows had none there either |
+| `USER_SET`, tag counter in `SRNO_MAST` | written by `open` |
+| `company_urd_book` | not needed: without a row the web takes books 043 and 044, as the desktop (`purchase/urdBook.ts`) |
+| `tenant_feature` | not needed: no row means on |
+| `daily_rate_copy_entitlement` | not needed: no row means off. The desktop copies the day's rates to the other locations for one registered install only (`MS_RATE.cs:1937`); if that shop moves, an operator switches it on |
+
+For later migrations: one that inserts a row "for every company" also reaches shops moved before it. It must look for
+the desktop's number as well as the web's code, or the shop gets a second account for the same thing. Still open for
+S6: the Data Refresh preview of a moved shop (§7.4), which is part of the trial on the real copies.
+
 **Layer L3, what the operator sees** (`tools/cutover/screens.mjs`, after `compare` is equal):
 
 ```sh
