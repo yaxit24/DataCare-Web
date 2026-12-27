@@ -1363,7 +1363,7 @@ export const voucherShell = {
         await page.waitForFunction(() =>
           document.querySelector('nav.form-key-hints')?.hasAttribute('data-fitted'),
         );
-        const observation = await page
+        const keys = await page
           .locator('nav.form-key-hints [data-form-key]')
           .evaluateAll((all) => all.map((button) => button.getAttribute('data-form-key')));
         for (const key of ['F11', 'Control+F2', 'Control+F12']) await page.keyboard.press(key);
@@ -1373,8 +1373,8 @@ export const voucherShell = {
         await page.waitForURL('**/reports/stock-report', { timeout: 5000 });
         const plain = ['F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F12'];
         const expected = [...plain, 'Ctrl+F1', 'Ctrl+F8', 'Ctrl+F9', 'Ctrl+F11'];
-        assert.deepEqual(observation, expected);
-        return { observation, expected };
+        assert.deepEqual(keys, expected);
+        return { observation: `shortcuts of a Lite shop: ${keys.join(', ')}`, expected };
       },
     ),
 
