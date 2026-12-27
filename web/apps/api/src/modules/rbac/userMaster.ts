@@ -1,6 +1,7 @@
 import { validateDataTypeAccess } from '../auth/dataTypePolicy.js';
 import { withTxBudget, type Tx } from '../shared/txBudget.js';
 import { assertStrongPassword, hashPassword, verifyWithMigration } from '../auth/password.js';
+import { startTagCounterTx } from '../stock/srnoMastTags.js';
 import { FORM_CATALOG } from './formCatalog.js';
 import { isAdminRole, LastAdministratorValidationError } from './users.js';
 
@@ -230,6 +231,49 @@ export async function createDesktopUser(
     );
     for (const lcCode of seededLocations(scope)) await seedRights(tx, scope, lcCode, storedName);
     return { created: true as const, loginName: storedName, userType, message: USER_TEXT.CREATED };
+  });
+}
+
+/**
+ * The first login of a company moved over from a desktop (tools/cutover/load.mjs, `open`). Passwords are not carried, so
+ * its administrator gets a one-time one here, to be changed at the first login, and sets the others on User Create.
+ * Every login of the company gets the rights a new user gets, at each of its locations, and each location its tag
+ * counter. Returns the stored name, or null when the company has no such administrator.
+ */
+export async function openImportedCompany(
+  prisma: any,
+  scope: Pick<UserMasterScope, 'tenantId' | 'coCode'>,
+  input: { loginName: string; password: string },
+): Promise<{ loginName: string; logins: number } | null> {
+  assertStrongPassword(input.password, { loginName: input.loginName, coCode: scope.coCode });
+  const passwordHash = await hashPassword(input.password);
+  return withTxBudget(prisma, scope.tenantId, 'voucher', async (tx) => {
+    const at = { ...scope, lcCode: '00' } as UserMasterScope;
+    await lockCompanyLogins(tx, at);
+    const [login, ...more] = await findLogin(tx, at, input.loginName);
+    if (!login || more.length || desktopUserType(login.LOGIN_CATG) !== 'A') return null;
+    await tx.$executeRawUnsafe(
+      `UPDATE "LOGIN_MAST" SET "LOGIN_PWD"=$1,"PASSWORD_RESET_REQUIRED"='Y',
+              "PASSWORD_CHANGED_AT"=clock_timestamp(),"FAILED_LOGIN_COUNT"=0,"LOGIN_BLOCKED_UNTIL"=NULL
+        WHERE "row_id"=$2::bigint`,
+      passwordHash,
+      login.rowId,
+    );
+    const names = await tx.$queryRawUnsafe<{ name: string }[]>(
+      `UPDATE "LOGIN_MAST" SET "USER_UPDATE"='Y',"USER_DELETE"='Y',"USER_PRINT"='Y'
+        WHERE "CO_CODE"=$1 AND "LOGIN_NAME" IS NOT NULL RETURNING "LOGIN_NAME" AS name`,
+      scope.coCode,
+    );
+    const locations = await tx.$queryRawUnsafe<{ code: string }[]>(
+      `SELECT DISTINCT "LC_CODE" AS code FROM "LOCT_MAST"
+        WHERE "CO_CODE"=$1 AND btrim(coalesce("LC_CODE",''))<>''`,
+      scope.coCode,
+    );
+    const codes = [...new Set(['00', ...locations.map(({ code }) => code)])];
+    for (const { name } of names)
+      for (const lcCode of codes) await seedRights(tx, at, lcCode, name);
+    await startTagCounterTx(tx, scope, codes);
+    return { loginName: login.LOGIN_NAME ?? input.loginName, logins: names.length };
   });
 }
 

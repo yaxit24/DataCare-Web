@@ -683,6 +683,7 @@ Against the web's own database on the same machine (`MIGRATE_DATABASE_URL` the o
 
 ```powershell
 node tools/cutover/load.mjs load --from=D:\cutover-local\x24 --tenant=trial-r24
+node tools/cutover/load.mjs open --tenant=trial-r24 --co=01 --login=<administrator> --password-file=D:\cutover-local\r24.txt
 node tools/cutover/load.mjs clear --tenant=trial-r24
 ```
 
@@ -690,10 +691,35 @@ node tools/cutover/load.mjs clear --tenant=trial-r24
 - The checks of §7.3 run first. One transaction loads the company, or nothing; the rows of everybody else are counted before
   and after, and the runtime role counts the company again after the commit.
 - `STATE_MAST` and `COUNTRY_MAST` belong to the whole tenant: a second company adds only what is missing.
-- Imported logins have no password and must get one (S7). Both commands leave a row in `data_repair_run`.
+- Imported logins have no password. `open` gives the administrator a one-time one, which is only in the file and must be
+  changed at the first login; the administrator sets the others on User Create. It also gives every login its rights.
+  It needs `pnpm --filter @datacare/api build` first. The web shows the tenant that `APP_TENANT_ID` names.
+- Both commands leave a row in `data_repair_run`.
 - An error names the table and the Postgres code (`23505` is a duplicate key), never a value.
 
+### 7.5 Comparing a trial (S5)
+
+```powershell
+node tools/cutover/figures.mjs figures --db=Next24 --co=01 --local-dir=D:\cutover-local\figures-r24
+node tools/cutover/compare.mjs compare --tenant=trial-r24 --from=D:\cutover-local\r24 --figures=D:\cutover-local\figures-r24 --local-dir=D:\cutover-local\compare-r24
+```
+
+- `figures` asks SQL Server for the shop's totals (R1 to R9 of §4.3) and shares nothing with the extractor. `compare`
+  sets every row of the extraction against the web's (L1) and those totals against the same ones in Postgres (L2).
+- Run `compare` after `load` and before `open`: opening a company changes its logins. `--accept-rounding` as for `load`.
+- Exit code 0 is equal, 2 is compared with differences. The local folder names what differs; only the printed text may
+  be shared.
+- Built differently from §4: rows are compared in Postgres (`EXCEPT ALL`, both ways) and not by checksums, so every
+  differing row is found; values are read from the float itself, because SQL Server does not turn `1.0e+007` text into a
+  decimal; every account is compared per day, not only cash and bank.
+- Not built yet: what the web's own screens and reports show (L3), and the previous year against the opening (R9).
+
 ---
+
+What `open` writes besides the password (S6): the rights of every login at every location, and one tag counter per
+location. The desktop keeps no counter (it takes the highest six-digit `TAG_SRNO` of `SRNO_MAST` plus 1,
+`TR_PURC.cs:8763-8772`); without one the web would number the first new tag 1 again. `TAG_SUM_DATA` needs no rebuild: no
+web report reads it (`reports/tagStock.ts:30`).
 
 ## 8. Open questions for the owner
 

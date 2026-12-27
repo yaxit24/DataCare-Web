@@ -3936,7 +3936,7 @@ model MAIN_STOCK {
   KR_OTH_AMT  Float?
   KR_COST     Float?
   EMP_CODE    String?   @db.VarChar(3)
-  ENTRY_TIME  DateTime? @db.Date
+  ENTRY_TIME  DateTime? @db.Timestamp(6)
   MAIN_USER   String?   @db.VarChar(15)
   DATA_TYPE   String?   @db.VarChar(1)
   DESIGN_NO   String?

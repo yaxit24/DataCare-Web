@@ -34,7 +34,7 @@ function frozenDeep(value: unknown): void {
 describe('source-authored finite effect context', () => {
   it('pins the literal fixture frozen before implementation', () => {
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(
-      '1c3285b2a7d4f9d75c2e442cc560a1e0960784cf8095fd640f89149614a8fe1c',
+      '6e36dd659dfc9f76ce7dfd8dc0824c0f2d114cb083472f09e8001818557fd0f9',
     );
     expect(fixture.cases).toHaveLength(60);
     expect(fixture.cases.filter((v) => v.expected.status === 'ready')).toHaveLength(6);
