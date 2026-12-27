@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js';
-import type { LabourType, MoneyRoundingPolicy } from './calc.js';
+import type { LabourType } from './calc.js';
 import { dotNetRoundDouble, round, roundHalfEven, PRECISION } from './money.js';
 import type { SaleAmountBasis } from './saleAmount.js';
 
@@ -160,15 +160,11 @@ export function purchaseLabourAmount(
 export function purchaseLineAmounts(
   line: PurchaseAmountLine,
   companyAmountType: unknown,
-  policy?: MoneyRoundingPolicy,
   labourWithGhat: boolean = true,
 ): PurchaseLineAmounts {
-  const rate =
-    line.rate == null
-      ? undefined
-      : policy
-        ? policy.roundPurchaseRate(Number(line.rate))
-        : Number(line.rate);
+  // The rate as the cell shows it (NextDm TR_PURC.cs:7168-7188); PR_RATE_ROF rounds only a rate worked back from an
+  // amount (:7198-7207, :7301-7310).
+  const rate = line.rate == null ? undefined : Number(line.rate);
   const item =
     line.itemAmount != null
       ? Number(line.itemAmount)

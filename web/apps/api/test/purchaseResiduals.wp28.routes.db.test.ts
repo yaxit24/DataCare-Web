@@ -352,6 +352,36 @@ const SILVER_FULL = { ...SILVER, hmIdAmount: 40, itmColor: 'WHT' };
     expect(await stored('N')).toEqual(['N']);
   });
 
+  it('B344: a rate with paise is multiplied and stored as typed although PR_RATE_ROF is 0 (TR_PURC.cs:7168-7188)', async () => {
+    const [set] = await owner.$queryRawUnsafe<Array<{ rof: string | null }>>(
+      `SELECT "PR_RATE_ROF"::text rof FROM "CO_SET_NEW" WHERE tenant_id=$1 LIMIT 1`,
+      tenantId,
+    );
+    expect(set).toBeDefined();
+    await exec(`UPDATE "CO_SET_NEW" SET "PR_RATE_ROF"=0 WHERE tenant_id=$1`, tenantId);
+    try {
+      // 20 g fine x 61.60 = 1,232; the rounded rate 62 gave 1,240.
+      const vchNo = await create(
+        purchase([{ ...SILVER, grossWt: 20, netWt: 20, touch: 100, rate: 61.6 }]),
+      );
+      expect(
+        await owner.$queryRawUnsafe(
+          `SELECT "ITM_RATE"::float rate,"ITM_AMT"::float amt FROM "PR_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3`,
+          tenantId,
+          BOOK,
+          vchNo,
+        ),
+      ).toEqual([{ rate: 61.6, amt: 1232 }]);
+    } finally {
+      await exec(
+        `UPDATE "CO_SET_NEW" SET "PR_RATE_ROF"=$2::numeric WHERE tenant_id=$1`,
+        tenantId,
+        set!.rof,
+      );
+    }
+  });
+
   it('lossless reopen keeps a desktop-stored empty string as stored', async () => {
     const vchNo = await create(purchase([GOLD, SILVER]));
     await exec(

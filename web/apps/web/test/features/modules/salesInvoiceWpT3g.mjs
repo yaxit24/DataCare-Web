@@ -1,3 +1,4 @@
+import { deleteSale } from './inventoryFlows.mjs';
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
@@ -170,6 +171,8 @@ export function salesInvoiceWpT3gCases(h) {
           vchNo,
         );
         assert.deepEqual(lines, [{ rate: 61.6, amt: 1232 }]);
+        // The 20 g go back: the settings module sells from the same loose stock.
+        await deleteSale(page, vchNo);
         return {
           observation: `Tot Amt ${shown}; saved ${vchNo}`,
           expected: { rate: 61.6, amount: 1232 },

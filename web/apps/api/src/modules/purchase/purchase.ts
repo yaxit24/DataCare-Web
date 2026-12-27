@@ -529,20 +529,13 @@ async function writePurchaseTx(
   const taxAc = taxPolicy.taxAc ?? fallbackTaxAc;
 
   const computed = lines.map((line) => {
-    const priced =
-      line.rate == null ? line : { ...line, rate: roundingPolicy.roundPurchaseRate(line.rate) };
     // B205: a line with a labour rate and no L Type takes MsLbrType = CO_SET.LBR_TYPE, blank -> G
     // (TR_PURC.cs:6506; MS_OPNCOMP.cs:664, :733-735).
     const rounded =
-      priced.labourType == null && num(priced.labourRate) !== 0
-        ? { ...priced, labourType: purchaseDefaultLabourType(behavior.labourType) }
-        : priced;
-    const calc = computeLine(
-      rounded,
-      roundingPolicy,
-      behavior.purchaseAmountType,
-      behavior.labourIncludesGhat,
-    );
+      line.labourType == null && num(line.labourRate) !== 0
+        ? { ...line, labourType: purchaseDefaultLabourType(behavior.labourType) }
+        : line;
+    const calc = computeLine(rounded, behavior.purchaseAmountType, behavior.labourIncludesGhat);
     // MsLbrGen derives LRate back from LAmt on the line's own basis (TR_PURC.cs:7470-7482).
     const basis =
       rounded.labourType === 'per_piece' || rounded.labourType === 'P'
