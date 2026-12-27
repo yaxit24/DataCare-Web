@@ -721,6 +721,18 @@ location. The desktop keeps no counter (it takes the highest six-digit `TAG_SRNO
 `TR_PURC.cs:8763-8772`); without one the web would number the first new tag 1 again. `TAG_SUM_DATA` needs no rebuild: no
 web report reads it (`reports/tagStock.ts:30`).
 
+**Layer L3, what the operator sees** (`tools/cutover/screens.mjs`, after `compare` is equal):
+
+```sh
+node tools/cutover/screens.mjs screens --tenant=trial-<name> --figures=<folder of figures> --local-dir=<new folder>
+```
+
+It asks the API's own report functions and holds the answers against SQL Server's totals, per location and year:
+Account Ledger summary (money, gold, silver per account), Stock Report item wise (closing pieces and net weight), Tag
+Stock (which tags are in stock) and the next voucher number of every book. Items the desktop hides in its Stock Report
+(`STK_DISPLAY` 'N', or no item master) are counted as `notShown`. Exit 0 equal, 2 differences, 1 stopped. Not covered
+here: GST Report, Cash Bank, orders and approvals; their rows and totals are compared in L1 and L2, their screens in S8.
+
 ## 8. Open questions for the owner
 
 | # | Question | Default if no answer |
