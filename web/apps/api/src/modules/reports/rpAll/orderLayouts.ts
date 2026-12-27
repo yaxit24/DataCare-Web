@@ -113,6 +113,8 @@ const orderReportLayout: RpAllLayout = {
   ],
   grandTotal: true,
   grandTotalCaption: 'Total :',
+  // Section5: EnableSuppress "{SL_ORD_DATA.TOT_AMT} = 0"; the pieces and weight still count in the total.
+  suppress: { line: (r) => r.totAmt === 0 },
 };
 
 // ---- Order Advance (BtnOrdAdvance, RP_ALL.cs:8435-8500) → OrdAdvRpt ------------------------
@@ -201,6 +203,8 @@ const orderWiseBillLayout: RpAllLayout = {
     col('adjAmt', 'Adjust Amt', 'money', 'line', { total: true }),
     col('pendingAmt', 'Panding Amt', 'money', 'voucher', { total: true }),
   ],
+  // Section5: EnableSuppress "{SL_ORD_ADJ.ORD_SIGN} = '+'": the advance itself is no adjustment line.
+  suppress: { line: (r) => r.ordSign === '+' },
   grandTotal: false,
 };
 

@@ -55,6 +55,8 @@ export interface RpAllColumn {
    * prints the number.
    */
   zeroText?: Readonly<Partial<Record<RpAllBand, string>>>;
+  /** The value the template does not print: EnableSuppress of the field (a stock tag without a number, TAG_NO = 'N'). */
+  hiddenValue?: string;
   /** A date column the template prints dd/MM/yy (SalesItem `01/12/23`, WIN2-QA-3 Q5-02) instead of dd/MM/yyyy. */
   shortYear?: boolean;
 }

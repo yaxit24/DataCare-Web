@@ -51,7 +51,7 @@ describe('RP_ALL prints in the desktop layout', () => {
     const known = new Set([
       ...layout!.columns.map((c) => c.key),
       ...layout!.groups.flatMap((g) => (g.labelFields || g.labelInColumns ? g.labelKeys : [])),
-      ...['@key', '@name', '@company', '@address', '@title'],
+      ...['@key', '@name', '@company', '@address', '@title', '@page'],
     ]);
     const lost = Object.entries(PRINT_FORMS[template]!.bands).flatMap(([band, [, ...items]]) =>
       items
@@ -114,6 +114,55 @@ describe('RP_ALL prints in the desktop layout', () => {
     expect(html).toContain('Party Wise Approval Issue From 01/12/2026 To 31/12/2026');
     // The web's own columns (Party Code, Book, Sr No, Status) are for the grid, not for the paper.
     expect(html).not.toContain('Status');
+  });
+
+  // U394, U397, G341: the rules the Crystal files carry besides the places of their fields.
+  const bill = { lcCode: '01', coBook: '046', bookName: 'Purchase', vchDate: '2026-12-01' };
+  const purchase = (over: Partial<Record<string, string | number>>) => ({
+    ...bill,
+    ...{ vchNo: '00001', vchGroup: '04600001', acName: 'RAMESH', srNo: 1, subSrNo: 1 },
+    ...{ tagNo: 'ORG00002', itName: 'GOLD ORNAMENTS', subItName: 'RUBY', othAmt: 100, subPcs: 1 },
+    ...over,
+  });
+
+  it('a purchase line without a tag prints no N, and its stones only with an Other Amt (PurcReport)', () => {
+    const printed = (record: RpAllRecord) => bands(print(layouts.get('PurcReport')!, [record]));
+    const names = (record: RpAllRecord) => printed(record).map(([name]) => name);
+    expect(printed(purchase({})).find(([name]) => name === 'line')).toContain('ORG00002');
+    expect(printed(purchase({ tagNo: 'N' })).find(([name]) => name === 'line')).not.toContain('N');
+    expect(names(purchase({}))).toContain('sub');
+    expect(names(purchase({ othAmt: 0 }))).not.toContain('sub');
+  });
+
+  it('every party starts on a new page but the first (AprPartyWise)', () => {
+    const issue = (acName: string, vchNo: string) => ({
+      ...bill,
+      ...{ acCode: acName, acName, vchNo, vchGroup: vchNo, coYear: '2026', srNo: 1, status: 'N' },
+    });
+    const html = print(layouts.get('AprPartyWise')!, [
+      issue('AMIT', '1'),
+      issue('AMIT', '2'),
+      issue('BHARAT', '3'),
+      issue('CHETAN', '4'),
+    ]);
+    const starts = [...html.matchAll(/<tr class="np"><td><div class="(\w+)">.*?<\/b>/g)];
+    expect(starts.map((m) => m[1])).toEqual(['g0', 'g0']);
+    expect(starts.map((m) => m[0].replace(/<[^>]+>/g, ''))).toEqual(['BHARAT', 'CHETAN']);
+    expect(
+      print(layouts.get('PurcReport')!, [purchase({}), purchase({ vchNo: '2' })]),
+    ).not.toContain('class="np"');
+  });
+
+  it('the page number stands on the title line, not in the corner of the paper', () => {
+    const rule = (template: string) =>
+      print(layouts.get(template)!, []).match(/@top-right\{([^}]*)\}/)![1]!;
+    expect(rule('SaleReport')).toMatch(/content:"\\A" counter\(page\).*line-height:\d/);
+    const names = Object.keys(PRINT_FORMS);
+    const named = names.filter((t) =>
+      PRINT_FORMS[t]!.bands.head!.some((item) => String(item).endsWith('|@page')),
+    );
+    expect(named.length).toBeGreaterThan(20);
+    expect(names.filter((t) => rule(t).includes('"\\A"'))).toEqual(named);
   });
 
   it('no digit of a wide amount is cut: numbers stand by their right edge', () => {

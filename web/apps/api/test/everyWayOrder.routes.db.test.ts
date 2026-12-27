@@ -336,15 +336,8 @@ const inYear = (o: Order, year: string) =>
               .filter((x) => !ofBill.length || x.uses.length > 0);
             same(
               cells('line'),
-              rows.flatMap(({ o, uses }) => [
-                ...(advance(o) && !ofBill.length
-                  ? [
-                      {
-                        ...{ adjBook: 'SOR', adjVchNo: o.vch, adjVchDate: o.date },
-                        ...{ billParty: null, billTotAmt: 0, adjAmt: 0 },
-                      },
-                    ]
-                  : []),
+              // The advance itself (ORD_SIGN '+') prints no line: OrdAdjBillWise Section5.
+              rows.flatMap(({ uses }) => [
                 ...uses.map((u) => ({
                   ...{ adjBook: u.book, adjVchNo: u.vch, adjVchDate: u.date },
                   ...{ billParty: u.party, billTotAmt: u.bill, adjAmt: u.amt },

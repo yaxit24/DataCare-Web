@@ -148,7 +148,8 @@ const saleReportLayout = (ret: boolean): RpAllLayout => ({
     col('taxAmt', 'Tax', 'money', 'voucher', { total: true }),
     col('vchAmt', 'Bill Tot', 'money', 'voucher', { total: true }),
     ...(ret ? [] : [col('rofAmt', 'Rof Amt', 'money', 'voucher')]),
-    col('tagNo', 'Tag No', 'text', 'line'),
+    // Section5: EnableSuppress "{SL_DETL.TAG_NO}='N'".
+    col('tagNo', 'Tag No', 'text', 'line', { hiddenValue: 'N' }),
     col('itName', 'Item Code & Name', 'text', 'line'),
     col('pcs', 'Pcs', 'pcs', 'line', { total: true }),
     col('gwt', 'GrossWt', 'weight', 'line', { total: true }),

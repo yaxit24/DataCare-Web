@@ -138,9 +138,10 @@ def section(name, band, s, top=0):
                 rows.append((y, x, f"L|{x}|{y}|{w}|{colour(e, 'LineColor')}"))
             continue
         source = e.get('DataSource') or ''
-        if 'CurPag' in source or source == 'PageNumber' or source.startswith('GroupName'):
-            continue  # the page number is set by the page; GroupName repeats the day the lines print
-        content = column(name, band, source) if e.tag == 'FieldObject' else (e.findtext('Text') or '').strip().split('\n')[0]
+        if source.startswith('GroupName'):
+            continue  # it repeats the day the lines print
+        page = 'CurPag' in source or source == 'PageNumber'
+        content = '@page' if page else column(name, band, source) if e.tag == 'FieldObject' else (e.findtext('Text') or '').strip().split('\n')[0]
         if not content:
             continue
         font = e.find('Font')
@@ -154,9 +155,14 @@ def section(name, band, s, top=0):
 def form(name):
     root = ET.parse(XML / f'{name}.xml').getroot()
     options = root.find('.//PrintOptions')
-    bands, top, head = {}, 0, []
+    bands, top, head, pages, depth = {}, 0, [], [], -1
     known = SECTIONS[name]
     for area in root.iter('Area'):
+        if area.get('Kind') == 'GroupHeader':
+            depth += 1
+            formats = [area.find('AreaFormat')] + [s.find('SectionFormat') for s in area.iter('Section')]
+            if any(f is not None and f.get('EnableNewPageBefore') == 'True' for f in formats):
+                pages.append(depth)
         for s in area.iter('Section'):
             fmt = s.find('SectionFormat')
             if area.get('Kind') == 'PageHeader' and fmt.get('EnableSuppress') != 'True':
@@ -167,7 +173,7 @@ def form(name):
     missing = set(known.values()) - set(bands) - {'rof'}
     if missing:
         raise SystemExit(f'{name}: no section for {missing}')
-    return int(options.get('PageContentWidth')), options.get('PaperOrientation') == 'Landscape', {'head': (top, head), **bands}
+    return int(options.get('PageContentWidth')), options.get('PaperOrientation') == 'Landscape', {'head': (top, head), **bands}, pages
 
 
 def render():
@@ -175,11 +181,13 @@ def render():
            '/** One band: its height and its items (T text, F field, L rule), all in twips (1/20 pt); see printHtml.ts. */',
            'export type PrintBand = readonly [height: number, ...items: string[]];', '',
            'export interface PrintForm {', '  width: number;', '  landscape: boolean;',
+           '  /** The groups (by depth) that each start on a new page: EnableNewPageBefore of the group header. */',
+           '  newPage?: readonly number[];',
            '  bands: Readonly<Record<string, PrintBand>>;', '}', '',
            '// prettier-ignore', 'export const PRINT_FORMS: Readonly<Record<string, PrintForm>> = {']
     for name in SECTIONS:
-        width, landscape, bands = form(name)
-        out.append(f"  {name}: {{ width: {width}, landscape: {str(landscape).lower()}, bands: {{")
+        width, landscape, bands, pages = form(name)
+        out.append(f"  {name}: {{ width: {width}, landscape: {str(landscape).lower()},{f' newPage: {pages},' if pages else ''} bands: {{")
         for band, (height, items) in bands.items():
             quoted = ', '.join("'" + i.replace('\\', '\\\\').replace("'", "\\'") + "'" for i in items)
             out.append(f"    {band}: [{height}{', ' if quoted else ''}{quoted}],")

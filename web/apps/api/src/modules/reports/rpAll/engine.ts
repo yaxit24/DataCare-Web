@@ -136,7 +136,8 @@ function cellsFor(
     if (column.level !== level) continue;
     const raw = record[column.key] ?? null;
     const dp = PRECISION[column.kind];
-    cells[column.key] = dp === null || raw === null ? raw : round(num(raw), dp);
+    if (column.hiddenValue !== undefined && raw === column.hiddenValue) cells[column.key] = null;
+    else cells[column.key] = dp === null || raw === null ? raw : round(num(raw), dp);
   }
   return cells;
 }
