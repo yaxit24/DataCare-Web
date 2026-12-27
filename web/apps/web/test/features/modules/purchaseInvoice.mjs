@@ -3138,8 +3138,10 @@ export const purchaseInvoice = {
         );
         try {
           const [{ s: last }] = await ctx.rows(
-            `SELECT coalesce(max("TAG_SRNO"),0)::int s FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"='01'
-               AND "LC_CODE"='01' AND "PR_CODE"='GL' AND "TAG_TYPE"='T'`,
+            // By the numbers in use: wp-t1.tag-cell-and-bar-data leaves a GLT1 tag whose item has no product any more, and its
+            // number must not be given a second time (B364).
+            `SELECT coalesce(max(substr(btrim("TAG_NO"),5)::int),0)::int s FROM "BAR_DETL" WHERE tenant_id=$1
+               AND "CO_CODE"='01' AND "LC_CODE"='01' AND btrim("TAG_NO") ~ '^GLT1[0-9]{5}$'`,
           );
           // PR_CODE + TAG_TYPE + Val(location 01) + 5-digit serial (TR_PURC.cs:11296-11300).
           const tagNo = (serial) => `GLT1${String(serial).padStart(5, '0')}`;
