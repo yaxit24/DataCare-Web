@@ -36,7 +36,7 @@
         "status": "ready",
         "values": {
           "acEntryTime": "2026-09-12T13:04:05",
-          "stockEntryDate": "2026-09-12",
+          "stockEntryTime": "2026-09-12T13:04:05",
           "stockDateText": "2026-09-12",
           "customerLedgerKey": "01012026-2027R150000101         1",
           "saleLedgerKey": "01012026-2027R150000102         1",
@@ -79,7 +79,7 @@
         "status": "ready",
         "values": {
           "acEntryTime": "2026-09-12T13:04:05",
-          "stockEntryDate": "2026-09-12",
+          "stockEntryTime": "2026-09-12T13:04:05",
           "stockDateText": "2026-09-12",
           "customerLedgerKey": "01012026-2027R150000101         1",
           "saleLedgerKey": "01012026-2027R150000102         1",
@@ -122,7 +122,7 @@
         "status": "ready",
         "values": {
           "acEntryTime": "2000-02-29T00:00:00",
-          "stockEntryDate": "2000-02-29",
+          "stockEntryTime": "2000-02-29T00:00:00",
           "stockDateText": "2000-02-29",
           "customerLedgerKey": "01012026-2027R150000101         1",
           "saleLedgerKey": "01012026-2027R150000102         1",
@@ -165,7 +165,7 @@
         "status": "ready",
         "values": {
           "acEntryTime": "2026-11-01T01:30:00",
-          "stockEntryDate": "2026-11-01",
+          "stockEntryTime": "2026-11-01T01:30:00",
           "stockDateText": "2026-11-01",
           "customerLedgerKey": "01012026-2027R150000101         1",
           "saleLedgerKey": "01012026-2027R150000102         1",
@@ -208,7 +208,7 @@
         "status": "ready",
         "values": {
           "acEntryTime": "2026-09-12T23:59:59",
-          "stockEntryDate": "2026-09-12",
+          "stockEntryTime": "2026-09-12T23:59:59",
           "stockDateText": "2026-09-12",
           "customerLedgerKey": "01012026-2027R150000101         1",
           "saleLedgerKey": "01012026-2027R150000102         1",
@@ -251,7 +251,7 @@
         "status": "ready",
         "values": {
           "acEntryTime": "2026-09-12T13:04:05",
-          "stockEntryDate": "2026-09-12",
+          "stockEntryTime": "2026-09-12T13:04:05",
           "stockDateText": "2026-09-12",
           "customerLedgerKey": "AB1234567890R9999901         1",
           "saleLedgerKey": "AB1234567890R9999902         1",

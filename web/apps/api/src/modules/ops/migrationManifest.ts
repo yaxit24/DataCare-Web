@@ -398,4 +398,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261226130030_purchase_tag_employee',
     checksum: '2b9164336e314ca63a93c1e29f185414d26a0115eb9633284b166733ca15ebfc',
   },
+  {
+    // MAIN_STOCK.ENTRY_TIME keeps the voucher's time (Ac_Stock.cs:114).
+    name: '20261227120000_stock_entry_time',
+    checksum: '1be06700200084531e8a7c0bee5c0091deb1f679850ad0adf708c42fad8d0fbf',
+  },
 ];

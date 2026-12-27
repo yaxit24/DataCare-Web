@@ -42,6 +42,35 @@ const MESSAGES = {
   'collation-not-expected': 'the database has another collation than the one this tool can read',
   'not-a-year-database': 'the --db database is not a desktop year database',
   'not-a-main-database': 'the --main database is not a desktop main database',
+  'check-usage':
+    'usage: node tools/cutover/check.mjs check --from=<folder written by extract> [--accept-rounding]',
+  'load-usage':
+    'usage: node tools/cutover/load.mjs load --from=<folder written by extract> --tenant=<trial-...> [--accept-rounding], or: node tools/cutover/load.mjs open --tenant=<trial-...> --co=<company code> --login=<administrator> --password-file=<new file>, or: node tools/cutover/load.mjs clear --tenant=<trial-...>',
+  'figures-usage':
+    'usage: node tools/cutover/figures.mjs figures --db=<year database> --co=<company code> --local-dir=<new folder outside any repository>',
+  'figures-not-complete': 'the folder holds no finished figures; run figures.mjs again',
+  'figures-other-company': 'the figures and the extraction are of different companies',
+  'compare-usage':
+    'usage: node tools/cutover/compare.mjs compare --tenant=<trial-...> --from=<folder written by extract> --figures=<folder written by figures> --local-dir=<new folder outside any repository> [--accept-rounding]',
+  'compare-failed': 'the web database refused the comparison',
+  'login-not-found': 'the company has no administrator with this login name',
+  'password-file': 'the password file exists already or could not be written',
+  'target-not-a-trial':
+    'only a trial can be loaded: a tenant named trial-... in a database on this machine. Production Migration load is unavailable in web parity containment (production-cutover-load)',
+  'target-not-named':
+    'set MIGRATE_DATABASE_URL (the owner role) and DATABASE_URL (the runtime role) of the web database',
+  'target-role':
+    'MIGRATE_DATABASE_URL must be a role that sees every tenant, DATABASE_URL one that does not',
+  'target-not-empty':
+    'this company already has rows in the tenant; clear the trial first or use another tenant',
+  'extraction-not-ready': 'the extraction cannot be loaded as it is; run check.mjs on it',
+  'load-failed': 'the web database refused the load; nothing was kept',
+  'load-touched-others':
+    'internal check: the load changed rows outside its company; nothing was kept',
+  'load-count-differs': 'internal check: the web database does not hold the rows of the extraction',
+  'extract-not-complete': 'the folder holds no finished extraction (extract.json is missing)',
+  'extract-damaged': 'a file of the extraction is missing or is not the one that was written',
+  'value-not-readable': 'a value is not of the type its column has',
   'rows-changed-while-reading':
     'a table changed while it was read; restore a copy nobody works in and start again',
   unexpected:
@@ -49,12 +78,13 @@ const MESSAGES = {
 };
 
 export class InventoryError extends Error {
-  /** `details` may hold only `table` (a known name) and `sqlError` (SQL Server's error number). */
+  /** `details` may hold only `table` (a known name), `sqlError` (SQL Server's number) and `state` (Postgres' SQLSTATE). */
   constructor(code, details = {}) {
     const known = Object.hasOwn(MESSAGES, code) ? code : 'unexpected';
     const table = typeof details.table === 'string' ? ` [table ${details.table}]` : '';
     const number = Number.isSafeInteger(details.sqlError) ? ` [SQL error ${details.sqlError}]` : '';
-    super(`${known}: ${MESSAGES[known]}${table}${number}`);
+    const state = /^[0-9A-Z]{5}$/.test(details.state ?? '') ? ` [Postgres ${details.state}]` : '';
+    super(`${known}: ${MESSAGES[known]}${table}${number}${state}`);
     this.name = 'InventoryError';
     this.code = known;
     if (number) this.sqlError = details.sqlError;
