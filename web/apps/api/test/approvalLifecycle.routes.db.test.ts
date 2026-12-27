@@ -2322,7 +2322,7 @@ type Cookie = string;
     ]);
     const imported = await admin(
       'GET',
-      `/sales/approval-import?coBook=SL&aprYear=${YEAR}&aprBook=${ISSUE_BOOK}&aprNo=${issue.voucherNo}`,
+      `/sales/approval-import?coBook=SL&aprYear=${YEAR}&aprBook=${ISSUE_BOOK}&aprNo=${issue.voucherNo}&vchDate=${DAY}`,
     );
     expect(imported.statusCode, imported.body).toBe(200);
     const body = imported.json();
@@ -2396,8 +2396,8 @@ type Cookie = string;
         saleNo,
       ),
     ).toEqual([
-      // The writer then applies the company's item-rate rounding (whole rupees on this company).
-      { tag: TAG, rate: 6123, sr: 1 },
+      // As imported: ITM_RATE_ROF (0 here) rounds only a rate worked back from an amount (B341).
+      { tag: TAG, rate: 6123.46, sr: 1 },
       { tag: TAG2, rate: 6000, sr: 2 },
     ]);
     const received = () =>

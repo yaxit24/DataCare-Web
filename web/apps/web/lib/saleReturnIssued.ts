@@ -281,7 +281,7 @@ export function issuedLinePreview(
     netWt: num(line.netWt),
     ghtWt: num(line.ghtWt),
   };
-  const rate = policy.roundItemRate(num(line.rate));
+  const rate = num(line.rate);
   const basis = saleReturnIssuedAmountBasis(weights, amountType, line.extra.rateType);
   const metal = line.metalAmount.trim()
     ? round(num(line.metalAmount), 2)

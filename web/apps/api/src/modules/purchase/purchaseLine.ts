@@ -4,7 +4,6 @@
  */
 import { normalizePurchaseExplicitFine, purchaseLineAmounts } from '@datacare/core';
 import { fineFor } from '../shared/finePolicy.js';
-import type { RoundingPolicy } from '../shared/roundingPolicy.js';
 import type { LineAmountType } from '../shared/settingsBehavior.js';
 import type { PurchaseLineInput } from './purchase.js';
 import { PurchaseValidationError } from './purchaseValidation.js';
@@ -22,7 +21,6 @@ export function lineFine(line: PurchaseLineInput): number {
 /** Compute a purchase line's metal/labour/net (pure). */
 export function computeLine(
   line: PurchaseLineInput,
-  policy?: RoundingPolicy,
   amountType: LineAmountType = '',
   /** CO_SET_NEW.LBR_WITH_GHT; defaults to the desktop's blank default of true. */
   labourWithGhat: boolean = true,
@@ -52,7 +50,6 @@ export function computeLine(
       otherAmount: line.otherAmount,
     },
     amountType,
-    policy,
     labourWithGhat,
   );
   return { fine, metal: amounts.item, labour: amounts.labour, net: amounts.net };

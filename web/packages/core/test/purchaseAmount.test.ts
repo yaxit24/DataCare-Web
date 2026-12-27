@@ -6,7 +6,6 @@ import {
   purchaseLabourAmount,
   purchaseLineAmounts,
   purchaseDefaultLabourType,
-  resolveRoundingPolicy,
 } from '../src/index.js';
 
 const primary = {
@@ -20,16 +19,9 @@ const primary = {
   labourRate: 237.5,
 };
 
-const policy = resolveRoundingPolicy({
-  PR_RATE_ROF: '2',
-  LBR_ROF: '2',
-  TAX_ROF: '2',
-  TOT_AMT_ROF: '0',
-});
-
 describe('TR_PURC ordinary Purchase amount stages (G198/N188)', () => {
   it('pins the desktop-derived fine-basis vector', () => {
-    expect(purchaseLineAmounts(primary, 'F', policy)).toEqual({
+    expect(purchaseLineAmounts(primary, 'F')).toEqual({
       item: 56091,
       labour: 2375,
       net: 58466,
@@ -39,12 +31,8 @@ describe('TR_PURC ordinary Purchase amount stages (G198/N188)', () => {
   it('normalizes explicit fine before the whole-rupee item stage', () => {
     const fine = normalizePurchaseExplicitFine(9.1605);
     expect(fine).toBe(9.161);
-    expect(purchaseLineAmounts({ ...primary, fineWt: fine, rate: 1000 }, 'F', policy).item).toBe(
-      9161,
-    );
-    expect(purchaseLineAmounts({ ...primary, fineWt: 9.1605, rate: 1000 }, 'F', policy).item).toBe(
-      9160,
-    );
+    expect(purchaseLineAmounts({ ...primary, fineWt: fine, rate: 1000 }, 'F').item).toBe(9161);
+    expect(purchaseLineAmounts({ ...primary, fineWt: 9.1605, rate: 1000 }, 'F').item).toBe(9160);
   });
 
   it('rounds exact item and labour midpoints to the even whole rupee', () => {
@@ -106,7 +94,7 @@ describe('TR_PURC ordinary Purchase amount stages (G198/N188)', () => {
   });
 
   it('preserves a fractional other charge in the two-decimal detail net', () => {
-    expect(purchaseLineAmounts({ ...primary, otherAmount: 0.4 }, 'F', policy)).toEqual({
+    expect(purchaseLineAmounts({ ...primary, otherAmount: 0.4 }, 'F')).toEqual({
       item: 56091,
       labour: 2375,
       net: 58466.4,
@@ -115,7 +103,7 @@ describe('TR_PURC ordinary Purchase amount stages (G198/N188)', () => {
 
   it('does not alter explicit operator-supplied item or labour amounts', () => {
     expect(
-      purchaseLineAmounts({ ...primary, itemAmount: 56090.8, labourAmount: 2375.25 }, 'F', policy),
+      purchaseLineAmounts({ ...primary, itemAmount: 56090.8, labourAmount: 2375.25 }, 'F'),
     ).toEqual({ item: 56090.8, labour: 2375.25, net: 58466.05 });
   });
 });

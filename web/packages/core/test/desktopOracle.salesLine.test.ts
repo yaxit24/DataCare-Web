@@ -108,7 +108,7 @@ function sharedLine(v: Vector, d: Record<string, string>) {
       fineWt: cell(d, 20),
       rateWith: text(input, 21),
       rateType: text(input, 58),
-      itemRate: policy.roundItemRate(cell(input, 22)),
+      itemRate: cell(input, 22),
       labourMode: pct !== 0 ? 'percentage' : typedRate !== 0 ? 'rate' : 'none',
       labourBasis: text(input, 25),
       labourPct: pct,
