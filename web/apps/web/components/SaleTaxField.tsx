@@ -186,6 +186,9 @@ export function SaleTcsCode({
       <label>TCS Code</label>
       <select
         aria-label="TCS Code"
+        // As wide as the code box it replaces: the settlement rests on six lines (U02); the open list shows the names.
+        style={{ width: 44 }}
+        title={listed.find((row) => row.code === code)?.name || undefined}
         value={code}
         onChange={(e) => {
           const head = listed.find((row) => row.code === e.target.value);
