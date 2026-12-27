@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
 import { useScreenEscape, type ScreenKeyEvent } from '../../../../lib/screenEscape';
+import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { ExcelImport } from '../ExcelImport';
@@ -83,6 +84,7 @@ import {
 
 export default function ItemMasterPage() {
   const router = useRouter();
+  const noFirst = useNoFirstQuestion();
   const formKeys = desktopGlobalFormKeyActions((href) => router.push(href));
   /** Exel Import is hidden until Ctrl+O (MS_ITEM.cs:3151-3155; MIT-038). */
   const [excelImport, setExcelImport] = useState(false);
@@ -275,13 +277,11 @@ export default function ItemMasterPage() {
     const existing = list.find((r) => r.code === code);
     if (!existing) return setFields({ ...next, code, name: `${fields.productName} ${group.code}` });
     // MsgBoxStyle 260: Yes / No with No as the default; Yes clears the code and name for a new code.
-    if (window.confirm(existsQuestion(existing.name))) {
-      setFields({ ...next, code: '', name: '' });
-      setTimeout(() => focus('code'), 0);
-    } else {
-      setFields({ ...next, groupCode: '', groupName: '', code: '', name: '' });
-      setTimeout(() => focus('groupCode'), 0);
-    }
+    void noFirst.ask(existsQuestion(existing.name)).then((yes) => {
+      if (yes) setFields({ ...next, code: '', name: '' });
+      else setFields({ ...next, groupCode: '', groupName: '', code: '', name: '' });
+      setTimeout(() => focus(yes ? 'code' : 'groupCode'), 0);
+    });
   }
 
   const refusal = (error: unknown, forbidden: string) =>
@@ -514,6 +514,7 @@ export default function ItemMasterPage() {
   return (
     <div ref={screenRef} onKeyDown={onScreenKeyDown}>
       <h1>Item Master</h1>
+      {noFirst.question}
       <MasterBanner msg={msg} dismiss={() => setMsg(null)} />
       <datalist id="item-units">
         {combos.units.filter(Boolean).map((v) => (

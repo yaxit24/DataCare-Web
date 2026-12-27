@@ -228,6 +228,14 @@ export async function zoomFromLedger(ctx, page, { account, book, vchNo }) {
     .locator('tbody tr')
     .filter({ has: page.locator('td:nth-child(2)', { hasText: literally(leg.name) }) })
     .filter({ has: page.locator('td:nth-child(3)', { hasText: literally(vchNo) }) });
+  // A ledger of 400 lines and more draws only the lines in view (lib/rowWindow.ts): page down to the voucher.
+  const lines = page.getByTestId('ledger-detail-grid').locator('tbody tr');
+  await lines.first().waitFor();
+  if (!(await row.count())) await lines.first().hover();
+  for (let turns = 0; turns < 200 && !(await row.count()); turns += 1) {
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(60);
+  }
   await row.first().waitFor();
   await Promise.all([
     page.waitForURL((url) => url.pathname !== ROUTE, { timeout: 15_000 }),

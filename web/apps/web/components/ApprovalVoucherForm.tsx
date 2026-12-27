@@ -647,6 +647,7 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
                 <input
                   aria-label="Vch Desc"
                   value={vchDesc}
+                  maxLength={200} // tVchDesc, TR_APR_ISU.cs:2244
                   onChange={(e) => setVchDesc(e.target.value)}
                 />
               </label>

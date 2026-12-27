@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
+import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
 import { ActionBar } from '../../../../components/ActionBar';
 import { get, post, postCommand, put, del, ApiError } from '../../../../lib/api';
 import { useIdempotencyKey } from '../../../../lib/idempotencyKey';
@@ -103,6 +104,7 @@ const UPI_CHANGED = 'Please First Save Voucher... Because Upi Entery is Change I
 
 export default function SalesOrderPage() {
   const router = useRouter();
+  const noFirst = useNoFirstQuestion();
   const scope = useBusinessScope();
   const command = useIdempotencyKey();
   const [coBook, setCoBook] = useState('');
@@ -1119,13 +1121,16 @@ export default function SalesOrderPage() {
                     e.preventDefault();
                     e.stopPropagation();
                     // tAcName_KeyDown (:11703-11738): on the counter party the question, then the address or the grid.
-                    if (isOrderCounter(f.acCode) && window.confirm(NEW_ADDRESS_QUESTION)) {
-                      if (orderDetails.current) orderDetails.current.open = true;
-                      document.getElementById('sales-header-address1')?.focus();
-                    } else
+                    const toGrid = () =>
                       document
                         .querySelector<HTMLElement>('input[aria-label="Tag item 1"]')
                         ?.focus();
+                    if (!isOrderCounter(f.acCode)) return toGrid();
+                    void noFirst.ask(NEW_ADDRESS_QUESTION).then((yes) => {
+                      if (!yes) return toGrid();
+                      if (orderDetails.current) orderDetails.current.open = true;
+                      document.getElementById('sales-header-address1')?.focus();
+                    });
                   }}
                 />
               </div>
@@ -1329,6 +1334,7 @@ export default function SalesOrderPage() {
       </form>
 
       {/* MS_PRINT: a sheet per ticked copy; View is the report without a caption (TR_SALE_ORD.cs:9794, :9899-9924; SOR-261). */}
+      {noFirst.question}
       {printMenu && (
         <PrintMenu
           duplicate={false}

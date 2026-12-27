@@ -391,7 +391,9 @@ async function save(page, method = 'POST') {
 
 async function create(ctx, tags, { desc } = {}) {
   const page = await open(ctx);
-  if (desc) await page.getByLabel('Vch Desc', { exact: true }).fill(desc);
+  const narration = page.getByLabel('Vch Desc', { exact: true });
+  assert.equal(await narration.getAttribute('maxlength'), '100', 'TR_TAG_CAN.cs:1813');
+  if (desc) await narration.fill(desc);
   for (const [i, t] of tags.entries()) await pickTag(page, i + 1, t.tag);
   const response = await save(page);
   assert.equal(response.status(), 201, await response.text());

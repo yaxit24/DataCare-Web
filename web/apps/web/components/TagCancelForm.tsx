@@ -1216,7 +1216,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               id={id('vch-desc')}
               data-testid={id('vch-desc')}
               value={header.vchDesc}
-              maxLength={255}
+              maxLength={100} // tVchDesc, TR_TAG_CAN.cs:1813
               style={{ textTransform: 'uppercase' }}
               onChange={(event) =>
                 setHeader((h) => ({ ...h, vchDesc: typedText(event.target.value) }))

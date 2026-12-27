@@ -41,10 +41,15 @@ export function SaleNewAddressQuestion({
         boxShadow: '0 4px 16px rgba(0,0,0,0.25)',
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          onAnswer(false);
-        }
+        // The form below keeps its own keys: Enter there goes to the next box.
+        e.stopPropagation();
+        const key = e.key.toLowerCase();
+        if (key === 'escape' || key === 'n') onAnswer(false);
+        else if (key === 'y') onAnswer(true);
+        else if (key === 'arrowleft' || key === 'arrowright' || key === 'tab')
+          e.currentTarget.querySelector<HTMLButtonElement>('button:not(:focus)')?.focus();
+        else return;
+        e.preventDefault();
       }}
     >
       <p style={{ margin: '8px 0 14px' }}>{text}</p>

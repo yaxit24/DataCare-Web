@@ -1083,7 +1083,7 @@ export default function TagOpeningPage() {
                 <input
                   aria-label="Lot No"
                   value={lotNo}
-                  maxLength={15}
+                  maxLength={10} // tLotNo, TR_TAG_OPBL.cs:3712
                   onChange={(e) => setLotNo(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;

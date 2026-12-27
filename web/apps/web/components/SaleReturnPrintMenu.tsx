@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { PrintMenuButtons, usePrintMenuStart } from './PrintMenuButtons';
 
 /**
  * The desktop "Print Menu" (MS_PRINT) that TR_SALE_RTN opens after every save (U20): BtnSave_Click clears the form
  * and calls BtnPrint_Click (TR_SALE_RTN.cs:13612-13616), which opens MS_PRINT (:15180) once the print right is
  * checked (:15172-15176). The menu has Original (ticked, MS_PRINT.cs:314), Duplicate (ticked when CO_SET.DUP_PRINT
- * is Y, MS_PRINT.cs:388-396, TR_SALE_RTN.cs:15178) and Triplicate, and the buttons &Print, &View and E&xit
+ * is Y, MS_PRINT.cs:388-396, TR_SALE_RTN.cs:15178) and Triplicate, and the buttons &View, &Print and E&xit
  * (MS_PRINT.cs:283-310). Print prints one copy per ticked box with its InVoiceType caption (TR_SALE_RTN.cs:15228-15259);
  * View shows the document once without a caption (:15262-15266); Exit prints nothing (MsPrintOpt CANCEL, :15187).
  *
@@ -24,10 +25,9 @@ export function SaleReturnPrintMenu({
   onExit: () => void;
 }) {
   const [copies, setCopies] = useState({ O: true, D: duplicate, T: false });
-  const printButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    printButton.current?.focus();
-  }, []);
+  const start = usePrintMenuStart();
+  const startButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => startButton.current?.focus(), [start]);
   const print = () => {
     for (const copy of ['O', 'D', 'T'] as const) if (copies[copy]) onPrint(copy);
     onExit();
@@ -61,23 +61,16 @@ export function SaleReturnPrintMenu({
         {box('D', 'Duplicate')}
         {box('T', 'Triplicate')}
       </div>
-      <div className="toolbar">
-        <button type="button" className="primary" ref={printButton} onClick={print}>
-          Print
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onPrint();
-            onExit();
-          }}
-        >
-          View
-        </button>
-        <button type="button" className="ghost" onClick={onExit}>
-          Exit
-        </button>
-      </div>
+      <PrintMenuButtons
+        start={start}
+        startRef={startButton}
+        onPrint={print}
+        onView={() => {
+          onPrint();
+          onExit();
+        }}
+        onExit={onExit}
+      />
     </div>
   );
 }
