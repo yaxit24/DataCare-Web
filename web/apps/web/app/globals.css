@@ -518,16 +518,17 @@ button.danger {
 .desk-form .desk-settle > .row > .desk-totals-row .field.long input {
   width: 100px;
 }
-/* A rate, a three-digit employee code and the two free texts need less, which makes room for the TCS rupees. */
+/* A rate, a three-digit employee code and the two free texts need less. That makes room for the TCS rupees and for
+   the wider text of other systems' fonts. */
 .desk-form .desk-settle > .row > [data-totals-row='2'] .field:nth-child(2) input {
-  width: 44px;
+  width: 40px;
 }
 .desk-form .desk-settle > .row > [data-totals-row='21'] .field > div {
-  width: 56px;
+  width: 46px;
 }
 .desk-form .desk-settle > .row > [data-totals-row='22'] .field.long input,
 .desk-form .desk-settle > .row > [data-totals-row='24'] .field.long input {
-  width: 72px;
+  width: 58px;
 }
 .desk-form button.ghost,
 .desk-form button.danger {
