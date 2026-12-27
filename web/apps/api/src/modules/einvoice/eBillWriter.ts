@@ -1,3 +1,4 @@
+import { isOrderCounterAccount, isWalkInAccount } from '../masters/walkInParty.js';
 import { createHash } from 'node:crypto';
 import { voucherDate } from '../shared/businessClock.js';
 import { withTxBudget, SNAPSHOT_READ } from '../shared/txBudget.js';
@@ -502,15 +503,14 @@ async function itemTx(tx: any, scope: VoucherScope, code: string) {
 }
 
 /**
- * AcTcsAmt (tAcCode_KeyDown 8417): the party's AC_DATA debits (DATA_TYPE 'A') since the year opened,
- * across every book and branch of the company. Party 00045 is never read (the desktop keeps 0).
+ * AcTcsAmt (tAcCode_KeyDown 8417): the party's debits of the year, all books and branches; 0 for the cash party 00045.
  */
 async function priorPartyDebitsTx(
   tx: any,
   scope: CompleteFinanceScope,
   partyCode: string,
 ): Promise<number> {
-  if (partyCode === '00045') return 0;
+  if (isWalkInAccount(partyCode)) return 0;
   const rows: Row[] = await tx.$queryRawUnsafe(
     `SELECT coalesce(sum(a."DR_AMT"),0)::float8 AS debits
        FROM "AC_DATA" a
@@ -731,7 +731,7 @@ async function resolveTx(
   });
 
   // TR_SL_EBILL.cs 7366-7455, in desktop order.
-  if (settings.behavior.cashLimit > 0 && party.code !== '00020') {
+  if (settings.behavior.cashLimit > 0 && !isOrderCounterAccount(party.code)) {
     const cashSlot = book.slots.get(2);
     const prior = cashSlot?.accountCode
       ? await partyCashReceivedTx(tx, scope, party.code, cashSlot.accountCode)

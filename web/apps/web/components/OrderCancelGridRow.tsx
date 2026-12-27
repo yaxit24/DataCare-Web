@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
-import { round } from '@datacare/core';
+import { isOrderCounterParty, round } from '@datacare/core';
 import { LookupPicker } from './LookupPicker';
 
 /** One row of the Order Cancel grid (MSG, TR_SL_ORD_ADJ.cs:2140-2218). */
@@ -83,7 +83,7 @@ export function OrderCancelGridRow({
           onPick={(picked) => {
             if (!acAsked.current) return;
             acAsked.current = false;
-            if (String(picked.code) !== '00020') setRow(i, { acName: String(picked.name || '') });
+            if (!isOrderCounterParty(picked.code)) setRow(i, { acName: String(picked.name || '') });
             // Enter has moved on to Ac Name: its new text is selected, so typing replaces it.
             requestAnimationFrame(() => {
               const at = document.activeElement;

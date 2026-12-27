@@ -1,3 +1,5 @@
+import { builtInAccountTx } from '../masters/builtInAccounts.js';
+import { purchaseHallmarkChargePosts } from './purchasePosting.js';
 import { purchasePostInput } from './purchasePosting.js';
 export {
   buildPurchaseLedger,
@@ -438,11 +440,9 @@ async function writePurchaseTx(
     throw new PurchaseValidationError('Please Insert Party Entry And Try.....'); // TR_PURC.cs:12897-12904, U100
 
   // N59/G166: the purchase expense account is the book's slot-1 account, resolved below once the book
-  // policy is known (explicit request wins, fail-closed when a posting purchase needs it). The tax-input
-  // account stays a literal fallback for now — like the sale GST account it depends on the documented
-  // TAX_MAST SR_NO provisioning gap, so removing it is out of scope here.
+  // policy is known (explicit request wins, fail-closed when a posting purchase needs it). The input tax goes to
+  // the tax policy's account, else to the company's own GST account (builtInAccounts.ts).
   let purchaseAc = input.purchaseAc ?? '';
-  const fallbackTaxAc = input.taxAc ?? 'GSTINPUT';
   const requestedRoundAc = input.roundAc;
   const taxPct = input.urd ? 0 : input.taxRatePct;
   const tenantId = input.scope.tenantId;
@@ -526,7 +526,10 @@ async function writePurchaseTx(
     throw new PurchaseValidationError('interState does not match the persisted supplier GST type');
   }
   const interState = taxPolicy.interState;
-  const taxAc = taxPolicy.taxAc ?? fallbackTaxAc;
+  const taxAc =
+    taxPolicy.taxAc ??
+    input.taxAc ??
+    (taxPct ? await builtInAccountTx(tx, input.scope, 'GSTINPUT') : '');
 
   const computed = lines.map((line) => {
     const priced =
@@ -1285,7 +1288,11 @@ async function writePurchaseTx(
           roundAc,
           cashAc,
           kasarAc,
-          hmChargeAc: input.hmChargeAc,
+          hmChargeAc:
+            input.hmChargeAc ??
+            (purchaseHallmarkChargePosts(header)
+              ? await builtInAccountTx(tx, input.scope, 'HMEXP')
+              : undefined),
           partyName: supplierName,
           partyMasterName: masterName,
           labourAc: labourLeg?.ac,

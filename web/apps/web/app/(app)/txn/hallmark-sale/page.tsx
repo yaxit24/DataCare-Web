@@ -194,10 +194,16 @@ export default function HallmarkSalePage() {
   // G108, TR_SALE_HM.cs (CLEAR_DATA) / TR_SALE.cs:14103-14114: a new bill's Employee is 001 unless the employee is
   // mandatory (then blank); with EMP_AS_USER it is the logged-in user's employee.
   const empAsUser = companyFlag(companySettings, 'EMP_AS_USER', 'N');
+  const cashParty = useRef('WALKIN');
   const [userEmp, setUserEmp] = useState<string | null>(null);
   useEffect(() => {
-    get<{ employee: { empCode: string } | null }>('/sales/entry-helps')
-      .then((r) => setUserEmp(r.employee?.empCode ?? ''))
+    get<{ employee: { empCode: string } | null; cashParty?: string | null }>('/sales/entry-helps')
+      .then((r) => {
+        setUserEmp(r.employee?.empCode ?? '');
+        // C13: the counter party under the code this company has.
+        cashParty.current = r.cashParty ?? '';
+        setHeader((h) => (h.acCode === 'WALKIN' ? { ...h, acCode: cashParty.current } : h));
+      })
       .catch(() => setUserEmp(''));
   }, []);
   const defaultEmpCode = empAsUser
@@ -218,7 +224,11 @@ export default function HallmarkSalePage() {
     setVoucherLookup('');
     setResult(null);
     setErr('');
-    setHeader({ ...blankHallmarkHeader(), empCode: defaultEmpCode });
+    setHeader({
+      ...blankHallmarkHeader(),
+      acCode: cashParty.current,
+      empCode: defaultEmpCode,
+    });
     setVchDate(todayLocal());
     tax.reset();
     apr.reset();

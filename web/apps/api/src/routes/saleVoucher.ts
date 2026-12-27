@@ -1,3 +1,4 @@
+import { findBuiltInAccountTx } from '../modules/masters/builtInAccounts.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { CrmRouteHelpers } from './crm.js';
 import { createSale, deleteSale, editSale } from '../modules/sales/sales.js';
@@ -296,6 +297,8 @@ export function registerSaleVoucherRoutes(
         rowChange: await readRowChangeTx(tx, scope),
         // The UpiType help and check (TR_SALE.cs:6965-6993): the types used before.
         upiTypes: await usedUpiTypesTx(tx, scope.tenantId),
+        // C13: the counter party of a new bill, 00045 or WALKIN, whichever the company has.
+        cashParty: (await findBuiltInAccountTx(tx, scope, 'WALKIN'))?.ac ?? null,
         // The deployment's edition (APP_EDITION), which gates the Lite walk of the hidden cells (issue #480 D2).
         edition: (app as any).editionPolicy?.code ?? null,
       })),

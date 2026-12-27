@@ -1,3 +1,4 @@
+import { builtInAccountTx } from '../masters/builtInAccounts.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { assertCommonSaveGuardsTx } from '../shared/saveGuards.js';
@@ -341,7 +342,6 @@ export async function writePurchaseReturnTx(
   ctx: PurchaseReturnWriteContext,
 ): Promise<PurchaseReturnResult> {
   assertReturnRequest(input, lines);
-  const fallbackTaxAc = input.taxAc ?? 'GSTINPUT';
   const tenantId = input.scope.tenantId;
   const { vchNo, hdVchNo, bookPolicy } = ctx;
   const key = keyOf(input.scope, vchNo);
@@ -364,7 +364,10 @@ export async function writePurchaseReturnTx(
   });
   if (input.interState !== taxPolicy.interState)
     throw new PurchaseValidationError('interState does not match the persisted supplier GST type');
-  const taxAc = taxPolicy.taxAc ?? fallbackTaxAc;
+  const taxAc =
+    taxPolicy.taxAc ??
+    input.taxAc ??
+    (input.taxRatePct ? await builtInAccountTx(tx, input.scope, 'GSTINPUT') : '');
   const itCodes = [...new Set(lines.map((line) => String(line.itCode).trim()))];
   const rows: any[] = await tx.$queryRawUnsafe(
     `SELECT i."IT_CODE" ic,i."IT_NAME" iname,i."IT_TYPE" itype,i."RATE_TYPE" rtype,
