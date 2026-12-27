@@ -571,3 +571,25 @@ export const karigarRows = async (ctx, book, voucherNo) =>
       voucherNo,
     )
   ).map((row) => [row.gross, row.net, row.fine]);
+
+/**
+ * Rate, Item Amt and Oth Amt of the printed line against the stored one: a zero Rate or Item Amt prints `-`, a zero Oth
+ * Amt 0.00 (U389, C4-ai-view-desk.png).
+ */
+export async function assertPrintedLine(ctx, html, tag, coBook) {
+  const [stored] = await ctx.rows(
+    `SELECT coalesce("ITM_RATE",0)::float rate, coalesce("ITM_AMT",0)::float amount, coalesce("OTH_AMT",0)::float other
+       FROM "APR_DETL" WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "TAG_NO"=$3 ORDER BY row_id DESC LIMIT 1`,
+    coBook,
+    tag,
+  );
+  const line = [...html.matchAll(/<tr class="grp">(.*?)<\/tr>/gs)].find((m) => m[1].includes(tag));
+  const cells = [...(line?.[1] ?? '').matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((m) => m[1]);
+  const plain = (v) => String(v).replace(/,/g, '');
+  const dash = (v) => (v === 0 ? '-' : v.toFixed(2));
+  assert.deepEqual(cells.slice(5, 8).map(plain), [
+    dash(stored.rate),
+    dash(stored.amount),
+    stored.other.toFixed(2),
+  ]);
+}

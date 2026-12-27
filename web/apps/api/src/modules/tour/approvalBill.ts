@@ -125,11 +125,14 @@ export async function approvalBillHtml(
               `<td></td><td class="r">${money(stone.net)}</td></tr>`,
           )
           .join('');
+        // A zero Rate or Item Amt of a line prints `-`; Oth Amt, Net Amount and the totals print 0.00 (U389,
+        // C4-ai-view-desk.png).
+        const dash = (v: unknown) => (num(v) === 0 ? '-' : money(v));
         return (
           `<tr class="grp"><td>${num(line.SR_NO)}</td><td>${esc(name)}</td>` +
           `<td class="r">${num(line.pcs)}</td><td class="r">${wt(line.gwt)}</td>` +
-          `<td class="r">${wt(line.nwt)}</td><td class="r">${money(line.rate)}</td>` +
-          `<td class="r">${money(line.amount)}</td><td class="r">${money(line.other)}</td>` +
+          `<td class="r">${wt(line.nwt)}</td><td class="r">${dash(line.rate)}</td>` +
+          `<td class="r">${dash(line.amount)}</td><td class="r">${money(line.other)}</td>` +
           `<td class="r">${money(line.net)}</td></tr>${components}`
         );
       })

@@ -397,6 +397,64 @@ export const outputCases = [
     },
   ),
   C(
+    'huid-report.output.print-formula-totals',
+    'T16',
+    'TagHuIdRpt.xml: one page with product and group headings, a line for every tag up to To, and the sums of the group, the product and the report ("TOTAL :"); RP_HUID.cs:2192 the title',
+    async (ctx) => {
+      await grant(ctx, USERS.admin.user, 'Y');
+      const { page } = await ctx.session(as(USERS.admin.user));
+      await open(page);
+      await setWindow(page);
+      await runView(page, 'In Tag');
+      await expectTags(page, GOLD_WINDOW);
+      const [popup, asked] = await Promise.all([
+        page.waitForEvent('popup'),
+        page
+          .context()
+          .waitForEvent('request', (r) => EXPORT.test(r.url()) && !r.url().includes('format=html')),
+        button(page, 'Print').click(),
+      ]);
+      await popup.close().catch(() => {});
+      const { status, body } = await fetchText(page, `${asked.url()}&format=html`);
+      assert.equal(status, 200, body);
+      assert.match(body, /<h2>Tag Wise Huid Report As on Date 30\/06\/2026<\/h2>/);
+      const rows = [...body.matchAll(/<tr data-row="([a-z-]+)">(.*?)<\/tr>/gs)].map((m) => ({
+        kind: m[1],
+        cells: [...m[2].matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/gs)].map((c) => c[1]),
+      }));
+      const of = (kind) => rows.filter((r) => r.kind === kind).map((r) => r.cells);
+      assert.deepEqual(
+        of('line')
+          .map((c) => c[0])
+          .sort(),
+        GOLD_WINDOW,
+        'every tag of the grid once',
+      );
+      // Pcs, Gr Wt, Net Wt and the four HuId weights: each kind of total adds up to the lines.
+      const sums = (kind) =>
+        [1, 2, 3, 5, 7, 9, 11].map((i) =>
+          of(kind)
+            .reduce((t, c) => t + (c[i] === '-' ? 0 : Number(c[i])), 0)
+            .toFixed(3),
+        );
+      for (const kind of ['group-total', 'product-total', 'report-total'])
+        assert.deepEqual(sums(kind), sums('line'), kind);
+      assert.ok(Number(sums('line')[1]) > 0);
+      assert.ok(of('product').length > 0 && of('group').length >= of('product').length);
+      assert.equal(
+        of('line')
+          .flat()
+          .some((cell) => cell === '0.000'),
+        false,
+        'a zero weight prints -',
+      );
+      return {
+        observation: `${of('line').length} tags in ${of('group').length} groups; totals ${sums('report-total')}`,
+        expected: { tags: GOLD_WINDOW },
+      };
+    },
+  ),
+  C(
     'huid-report.rights.print-refusal-text',
     'T11',
     'RP_HUID.cs:1361 {{Interaction.MsgBox((object)"You Have No Print Rights.....", (MsgBoxStyle)0, (object)null);}}',

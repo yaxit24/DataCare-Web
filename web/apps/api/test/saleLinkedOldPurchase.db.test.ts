@@ -640,7 +640,9 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
       ['G'],
     );
     const now = await header(saved.vchNo);
-    expect([now.gl_amt, now.gl]).toEqual([0, 0]);
+    // B371: the weight of the purchase stays in OLD_GL.
+    expect(was.gl).toBeGreaterThan(0);
+    expect([now.gl_amt, now.gl]).toEqual([0, was.gl]);
     expect(now.os).toBe(was.os + was.gl_amt);
     expect(await purchases('043')).toEqual(before);
     expect(await count('AC_DATA', '043')).toBe(purchaseLegs);

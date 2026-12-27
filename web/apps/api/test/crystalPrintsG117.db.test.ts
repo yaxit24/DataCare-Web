@@ -254,8 +254,8 @@ const TO = '2024-06-30';
       ]);
       expect(rows[0]!.slice(1)).toEqual(['Y1 YY DEBTORS']);
       // accounts by name: YY ANOTHER (Dr 30), YY PARTY (Cr 120); the counter account has no balance
-      expect(rows[1]!.slice(1, 4)).toEqual(['YY ANOTHER', '30.00', '0.00']);
-      expect(rows[2]!.slice(1, 4)).toEqual(['YY PARTY', '0.00', '120.00']);
+      expect(rows[1]!.slice(1, 4)).toEqual(['YY ANOTHER', '30.00', '-']);
+      expect(rows[2]!.slice(1, 4)).toEqual(['YY PARTY', '-', '120.00']);
       expect(rows[3]!.slice(1, 4)).toEqual(['Group Total :', '30.00', '120.00']);
       expect(rows[4]!.slice(1, 4)).toEqual(['Grand Total :', '30.00', '120.00']);
       // The screen's summary Print is the same page
@@ -281,12 +281,12 @@ const TO = '2024-06-30';
       // Search: the name starts with the text. YY PARTY alone, Cr 100 - 40 + 60 = 120; the totals are of the printed rows.
       const byName = await print('search=yy%20p');
       expect(byName.filter((r) => r[0] === 'account').map((r) => r[1])).toEqual(['YY PARTY']);
-      expect(byName.at(-1)!.slice(1, 4)).toEqual(['Grand Total :', '0.00', '120.00']);
+      expect(byName.at(-1)!.slice(1, 4)).toEqual(['Grand Total :', '-', '120.00']);
       expect((await print('search=PARTY')).some((r) => r[0] === 'account')).toBe(false);
       // Ac Or Mobile: anywhere in the name.
       const any = await print('search=other&searchIn=any');
       expect(any.filter((r) => r[0] === 'account').map((r) => r[1])).toEqual(['YY ANOTHER']);
-      expect(any.at(-1)!.slice(1, 4)).toEqual(['Grand Total :', '30.00', '0.00']);
+      expect(any.at(-1)!.slice(1, 4)).toEqual(['Grand Total :', '30.00', '-']);
       const csv = (
         await get('g117print', '/reports/account-ledger/export.csv?view=summary&search=YY%20A')
       ).body;

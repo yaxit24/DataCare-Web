@@ -20,7 +20,7 @@ describe('Data Backup operator page source contract', () => {
     // who can use it and still claims no cover for the whole system.
     const flat = text.replace(/\s+/g, ' ');
     expect(flat).toContain(
-      'This file is a copy of your company&apos;s data for safe-keeping. It does not replace the regular backup of the whole system, and it holds no passwords. An administrator can restore it with Restore Data below.',
+      'This file is a copy of your company&apos;s data for safe-keeping. It does not replace the regular backup of the whole system, and it holds no passwords. An administrator can restore it with Restore Data.',
     );
     expect(text).not.toMatch(/JSON|integrity-checked|disaster-recovery/i);
     expect(text).toContain('<BackupRestorePanel />');

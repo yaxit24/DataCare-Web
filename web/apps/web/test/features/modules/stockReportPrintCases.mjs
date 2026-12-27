@@ -60,10 +60,10 @@ export const printCases = [
           assert.equal(print.title, `${title}${PERIOD}`, name);
           const totals = print.rows.filter((r) => r.kind === 'main-total');
           assert.ok(totals.length, `${name}: the print has rows`);
-          // The counter print has a Gross column after each Net.
-          const net = name === 'Counter' ? -2 : -1;
+          // Code and Item Name end every print but the counter's, which has a Gross column before each Net.
+          const at = { Counter: [-3, -1], Safe: [-3, -2] }[name] ?? [-4, -3];
           assert.deepEqual(
-            [sum(totals, net - 1), sum(totals, net)],
+            at.map((i) => sum(totals, i)),
             await closing(page),
             `${name}: the printed closing is the closing on screen`,
           );
@@ -92,7 +92,7 @@ export const printCases = [
         assert.equal(print.file, 'SafeStkSumm');
         // One line a safe, whatever its metals, and no other line (every other section is suppressed).
         assert.deepEqual(
-          print.rows.map((r) => [r.kind, r.cells[0]]),
+          print.rows.map((r) => [r.kind, r.cells.at(-1)]),
           [...new Set(safes)].sort().map((safe) => ['main-total', safe]),
         );
         return {

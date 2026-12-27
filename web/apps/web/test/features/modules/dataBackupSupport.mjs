@@ -47,7 +47,7 @@ export const backupRuns = (ctx) =>
   );
 export const hashText = (value) => createHash('sha256').update(value, 'utf8').digest('hex');
 export const RECOVERY_WARNING =
-  "Please note: This file is a copy of your company's data for safe-keeping. It does not replace the regular backup of the whole system, and it holds no passwords. An administrator can restore it with Restore Data below.";
+  "Please note: This file is a copy of your company's data for safe-keeping. It does not replace the regular backup of the whole system, and it holds no passwords. An administrator can restore it with Restore Data.";
 export const DESKTOP_SCREEN = { width: 1366, height: 768 };
 export const restoreRuns = (ctx) =>
   ctx.rows(

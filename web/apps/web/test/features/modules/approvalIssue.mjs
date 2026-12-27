@@ -29,6 +29,7 @@ import {
   label,
   openApproval,
   pick,
+  assertPrintedLine,
   reopenApproval,
   saveApproval,
   seedApprovalStone,
@@ -1037,6 +1038,7 @@ export const approvalIssue = {
           'Party signature.',
         ])
           assert(html.includes(text), `AprBill contains ${text}`);
+        await assertPrintedLine(ctx, html, tag.tag, 'TUR');
         return {
           observation: `AprBill ${html.length} bytes`,
           expected: 'AprBill layout',

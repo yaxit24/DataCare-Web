@@ -140,7 +140,7 @@ export default function BackupPage() {
       <aside className="msg err" aria-label="Backup recovery limitation">
         <strong>Please note:</strong> This file is a copy of your company&apos;s data for
         safe-keeping. It does not replace the regular backup of the whole system, and it holds no
-        passwords. An administrator can restore it with Restore Data below.
+        passwords. An administrator can restore it with Restore Data.
       </aside>
       <div className="panel" aria-busy={busy}>
         <p>The browser Save dialog chooses the download location. No path is sent or stored.</p>
