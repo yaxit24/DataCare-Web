@@ -175,6 +175,10 @@ export interface SaleGridLabourCells {
   metalAmount?: string;
   pcs?: string;
   grossWt?: string;
+  ghtPct?: string;
+  /** Cells 17 and 28, ghat weight and amount; '' is worked out from the percentage, the net weight and the rate. */
+  ghtWt?: string;
+  ghatAmount?: string;
 }
 
 const val = (v: string | number | undefined | null): number => {
@@ -210,14 +214,33 @@ const AMOUNT_INPUTS = new Set([
   'rateWith',
 ]);
 
+/** The weights whose edit changes cell 14, Net Wt. */
+const NET_INPUTS = new Set(['grossWt', 'lessWt', 'netWt']);
+
+/**
+ * B335: a changed Ghat % gives the ghat weight anew, 0 when it is emptied (TR_SALE.cs:10456-10471), and so does a changed net
+ * weight on a row with a percentage (:10505-10520). The ghat amount is ghat weight x rate again after either, a typed ghat
+ * weight or another rate (:10483-10537). A reopened row holds both as stored, so they are emptied here and worked out.
+ */
+function withGhatAnew<T extends SaleGridLabourCells>(row: T, key: string): T {
+  const anew = key === 'ghtPct' || (NET_INPUTS.has(key) && val(row.ghtPct) !== 0);
+  if (!anew && key !== 'ghtWt' && key !== 'rate') return row;
+  return {
+    ...row,
+    ...(anew && row.ghtWt !== undefined ? { ghtWt: '' } : {}),
+    ...(row.ghatAmount !== undefined ? { ghatAmount: '' } : {}),
+  };
+}
+
 export function applySaleGridEdit<T extends SaleGridLabourCells>(
   row: T,
   key: keyof T,
   value: string,
   labourRateDecimals: number,
 ): T {
-  const next: T = { ...row, [key]: value };
   const cur = row[key] as unknown as string | undefined;
+  const edited: T = { ...row, [key]: value };
+  const next = val(value) !== val(cur) ? withGhatAnew(edited, String(key)) : edited;
   const repriced = AMOUNT_INPUTS.has(String(key)) && String(value ?? '') !== String(cur ?? '');
   if (repriced && val(next.grossWt) + val(next.pcs) !== 0) {
     next.lbrPctApplied = '';
