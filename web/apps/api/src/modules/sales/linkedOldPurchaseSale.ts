@@ -1,3 +1,4 @@
+import { linkedPurchaseParty } from '@datacare/core';
 import { round, toIsoDate } from '@datacare/core';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 import { withTxBudget } from '../shared/txBudget.js';
@@ -319,7 +320,7 @@ export function linkedOldPurchaseHook(
       );
     if (!existing.length && !request) return undefined;
     // TR_PURC.cs:13724-13740: the party is the sale's, the cash party 00045 becoming 00050; the date is the sale's.
-    const acCode = text(input.acCode) === '00045' ? '00050' : text(input.acCode);
+    const acCode = linkedPurchaseParty(input.acCode);
     const saleDate = input.vchDate ? toIsoDate(input.vchDate) : '';
     const cashDigits = await cashDigitsTx(tx, scope);
 

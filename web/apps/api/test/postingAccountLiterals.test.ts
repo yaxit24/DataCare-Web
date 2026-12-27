@@ -79,15 +79,13 @@ const ACCOUNT_LITERALS = [
  * so those two cannot post at all until that containment is lifted.
  */
 const REMAINING: Readonly<Record<string, number>> = {
-  'modules/sales/sales.ts': 6,
-  'modules/purchase/purchase.ts': 1,
+  // C13: sales, sales return, purchase and purchase return left; a fallback is the company's own account now
+  // (masters/builtInAccounts.ts), refused by name when it has neither code.
   // modules/purchase/purchasePosting.ts left the register (G48): its two hallmark-charge fallbacks now name the desktop's
   // fixed account, 00096 HALLMARK EXP A/C (Ac_Ledr.cs:440), through PURCHASE_HALLMARK_EXPENSE_AC.
   'modules/dhrn/dhrn.ts': 1,
   'modules/dhrn/dhrnInterest.ts': 1,
   'modules/finance/billToBill.ts': 5,
-  'modules/purchase/purchaseReturn.ts': 1,
-  'modules/sales/salesReturn.ts': 1,
   'modules/manufacturing/karigar.ts': 4,
   'modules/sales/labourInvoice.ts': 1,
   'modules/finance/employeeJv.ts': 3,
@@ -97,7 +95,7 @@ const REMAINING: Readonly<Record<string, number>> = {
 };
 
 /** The total at the time P0-04's first slice landed. It may fall; it may not rise. */
-const REMAINING_TOTAL = 32;
+const REMAINING_TOTAL = 23;
 
 /**
  * Files this slice cleaned. Listing them explicitly means a regression names itself instead of hiding inside

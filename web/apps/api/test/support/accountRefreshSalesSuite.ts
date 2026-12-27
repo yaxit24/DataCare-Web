@@ -57,7 +57,9 @@ export function salesRefreshSuite(tenant: string) {
                 -- The cheque and card accounts: the totals grid takes only AC_MAST codes (B228, TR_SALE.cs:18618-18650).
                 ($1,'01','01','BANKAC','Synthetic Bank','L'),($1,'01','01','CARDAC','Synthetic Card','L'),
                 -- So does the UPI grid (:6914-6963).
-                ($1,'01','01','UPIA','Synthetic UPI A','L'),($1,'01','01','UPIB','Synthetic UPI B','L')`,
+                ($1,'01','01','UPIA','Synthetic UPI A','L'),($1,'01','01','UPIB','Synthetic UPI B','L'),
+                -- The company's own hallmark income account (C13; Ac_Ledr.cs:107).
+                ($1,'01','01','HMCHRG','Hallmark Charges','L')`,
       );
       await exec(
         `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","SALE_AC","PURC_AC")
@@ -190,6 +192,24 @@ export function salesRefreshSuite(tenant: string) {
         { itCode: 'O', pcs: 1, grossWt: 0, netWt: 0, otherAmount: 300 },
       ]);
       expect((await check()).summary.match).toBe(2);
+    });
+    it('leaves a WALKIN bill of an older web build alone: its cash paid has a pair 00045 never gets (C13)', async () => {
+      await exec(
+        `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE")
+         VALUES ($1,'01','01','WALKIN','Walk In','L')`,
+      );
+      // The older build posted it as a named party's bill: the same rows under another party, renamed.
+      await save({ cashAmt: 200, cashPaid: 40 });
+      for (const [table, column] of [
+        ['SL_DATA', 'AC_CODE'],
+        ['SL_DETL', 'AC_CODE'],
+        ['AC_DATA', 'AC_CODE'],
+        ['AC_DATA', 'LD_CODE'],
+      ])
+        await exec(
+          `UPDATE "${table}" SET "${column}"='WALKIN' WHERE tenant_id=$1 AND btrim("${column}"::text)='CUST'`,
+        );
+      expect((await first()).reason).toContain('open the bill and save it');
     });
     it('checks a counter-cash sale', async () => {
       await save({ acCode: '00045', acName: 'Counter Cash', cashAmt: 11000 });

@@ -79,7 +79,8 @@ databaseDescribe('settings that must change an outcome', () => {
     );
     await owner.$executeRawUnsafe(
       `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_TYPE")
-       VALUES ($1,$2,$3,'CUST','Settings Customer','L'),($1,$2,$3,'SUPP','Settings Supplier','L')`,
+       VALUES ($1,$2,$3,'CUST','Settings Customer','L'),($1,$2,$3,'SUPP','Settings Supplier','L'),
+              ($1,$2,$3,'HMCHRG','Hallmark Income','L'),($1,$2,$3,'HMEXP','Hallmark Expense','L')`,
       TENANT,
       CO,
       LC,

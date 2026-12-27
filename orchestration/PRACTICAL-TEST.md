@@ -127,3 +127,29 @@ proven.
 A difference gets the next free number of the finder's range and goes to #480 **the same hour** when money, stock or tax is wrong; others once per
 day. Findings follow `orchestration/compare/lab/LAB.md`: what the desktop showed, what the web showed, how to repeat it, pictures of both. Never real
 customer data. The lab rules on what must not be run on the desktop stay in force.
+
+## 6. Round 2: what the shop days did not touch (from 27 December 2026)
+
+The owner parked moving desktop shops until real users need it. Everything goes into the web app itself: each function and feature works as on
+the desktop, gaps and bugs are found and fixed. The shop days proved **entering** vouchers. Round 2 proves the rest: menus no day used, changing and
+deleting, every filter and print, settings, users and unusual input. Section 2 is the method; results go into section 4.
+
+| Lane | What | Who |
+|---|---|---|
+| **E1 Menus never walked** | Stock Adjust, Tag Cancel, HuId Report, Product, AutoItem, Data Import; Address and Group (only their prints were compared) | Win(2) |
+| **E2 Changing a stock voucher** | Purchase, Purchase Rtn, Tag Opening, Item Opening, Only Tag Entry, Approval Isu and Rtn: change party, date, weight, rate and tax; add, change and remove a line in the middle; delete; enter again. All posted rows of both apps after **each** step | Win(2) |
+| **E3 Changing a sale or money voucher** | the same for Sales, Sales Return, Sales Order, Order Cancel, Wh Sales, Cash and Bank (one-line and multi-line), Contra, Fine Jv, Party Opening; one tender exchanged for another; old gold added to and taken off a saved bill | Win(2) |
+| **E4 Masters in use** | Item, Group, Product, Tax, Party, Employee, Address, Daily Rate: change and delete while vouchers use them, double names and codes, every F1 list, what a change does to old bills | Win(2) |
+| **E5 Reports, every way** | each report: every filter alone and two together, every view and sort, an empty result, one day and the year, drill to the voucher **and back**, screen against print | Win(2) |
+| **E6 User login** | the desktop signed in as type User once through all menus: what is hidden, refused and allowed | Win(2) |
+| **E7 Settings** | every setting of Settings Main and Settings New that Lite reads: on and off, what changes on which screen and in which row. **Web against the source only**; no setting is changed on the lab desktop | Mac |
+| **E8 Rough handling** | full-length text, quotes, Gujarati, minus and zero, pasted text, a double press on Save, two people on one voucher, Back and reload in the middle, a bill of 60 lines | Mac, web |
+| **Fixes** | C13, U337-U340, C14, C15, then what the lanes find | Win(3); small ones the Mac |
+
+**Order for Win(2): E1, E2, E3, E5, E4, E6.** Money, stock and tax come first; one voucher family at a time, reported when it is done.
+
+- What is already decided (`docs/handbook/web/desktop-adaptations.md`, the function ledger) is not a finding. Check there first.
+- A difference that exists only because this is a web application is written down as one, with the reason, and stays.
+- The lab rules stay: no Year Create, Balance TrFr, Data Refresh, Data Backup, setting, book or COL_MAST change on the desktop.
+- Ranges for round 2: Win(2) **B360-B399, U380-U419, G340-G359**; Win(3) goes on in its own; Mac **B400-B429, U420-U449**.
+- A lane is done when every cell of its menus in section 4 has a result with its commit and no `again`.

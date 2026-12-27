@@ -125,7 +125,8 @@ disagree with the stored details under the rounding policy, inconsistent tax spl
 scheme or outstanding-adjustment settlements; UPI or order-advance rows that disagree with the
 header; missing bank/card accounts; and observable item, group, tax rate, customer GST type, card
 commission or hallmark-tax drift. Accounts the save takes from the request (a tax code without
-`TAX_AC`, a custom hallmark charge account) are read from the stored leg, and refused without it.
+`TAX_AC`, a custom hallmark charge account) are read from the stored leg, and refused without it. A save without a
+configured account takes the company's own one of the pair (GST or 00085, HMCHRG or 00097, OLDGOLD or 00010; C13).
 
 #### Order Cancel, Sales Order, Wholesale, Wh Sales Return (WP-D2)
 

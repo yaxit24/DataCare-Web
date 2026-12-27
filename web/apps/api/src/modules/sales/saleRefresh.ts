@@ -1,3 +1,5 @@
+import { postedBuiltInAccountTx } from '../masters/builtInAccounts.js';
+import { isWalkInAccount } from '../masters/walkInParty.js';
 import { createHash } from 'node:crypto';
 import { round, type BillTotals } from '@datacare/core';
 import { type RefreshCandidate, type RefreshVoucherScope } from '../finance/contraRefresh.js';
@@ -249,8 +251,19 @@ export async function deriveSalePostingsTx(
     if (!leg || !text(leg.AC_CODE)) return refuse('ambiguous tax account evidence');
     taxAc = text(leg.AC_CODE);
   }
+  // C13: a WALKIN bill saved before the web treated it as the cash party has a cash-paid pair that 00045 never gets, and
+  // its old metal may stand on WALKIN itself. Only a new save of the bill puts both right, so it is not rewritten here.
+  if (
+    cashPaid &&
+    bookType === 'T' &&
+    isWalkInAccount(h.AC_CODE) &&
+    storedAc(String(SALE_LEG.cashPaidTax).padStart(2, '0'))
+  )
+    return refuse(
+      'older shape: cash paid of the cash sale party has its own ledger pair; open the bill and save it',
+    );
   // The hallmark charge account and the old-metal fallback are request-typed; only the stored leg can name them.
-  let hmChargeAc = 'HMCHRG';
+  let hmChargeAc = '';
   if (hmAmt) {
     const leg = storedAc(String(SALE_LEG.hallmark).padStart(2, '0'));
     if (!leg || !text(leg.AC_CODE)) return refuse('ambiguous hallmark charge account evidence');
@@ -258,7 +271,8 @@ export async function deriveSalePostingsTx(
   }
   const oldMetal: SalePostingFacts['oldMetal'] = [];
   for (const g of oldRows) {
-    const purcAc = text(itemOf(g.IT_CODE)?.PURC_AC);
+    const purcAc =
+      text(itemOf(g.IT_CODE)?.PURC_AC) || (await postedBuiltInAccountTx(tx, scope, 'OLDGOLD', ac));
     if (!purcAc)
       return refuse('old metal without a group purchase account (request-typed fallback)');
     oldMetal.push({ row: g, ac: purcAc, amount: num(g.NET_AMT) });
@@ -351,7 +365,7 @@ export async function deriveSalePostingsTx(
     kasar,
     pointValue,
     cashPaidLegs:
-      bookType === 'M' || (bookType === 'T' && text(h.AC_CODE) !== '00045') ? cashPaid : 0,
+      bookType === 'M' || (bookType === 'T' && !isWalkInAccount(h.AC_CODE)) ? cashPaid : 0,
     billOS: num(h.BILL_OS),
     tax: {
       policy: taxPolicy,
