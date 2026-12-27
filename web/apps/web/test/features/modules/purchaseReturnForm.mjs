@@ -1,3 +1,4 @@
+import { answerNoFirst } from './printMenu.mjs';
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { hold } from './holdAnswers.mjs';
@@ -502,8 +503,18 @@ export const purchaseReturnFormCases = (C, setup) => {
         await pickSupplier(page, WALK_IN);
         await box(page, 'Add1').waitFor();
         await name.fill('COUNTER SELLER');
+        // tAcName_KeyDown (TR_KR_ISU.cs:6600-6625): Enter asks, starting on No; No goes to the grid, Yes to the address.
+        const at = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+        await name.press('Enter');
+        await answerNoFirst(page, 'Creat New Addres ?', false);
+        assert.equal(await at(), 'TagNo line 1');
+        await name.press('Enter');
+        await answerNoFirst(page, 'Creat New Addres ?', true);
+        assert.equal(await at(), 'Add1');
         await box(page, 'Add1').fill('LANE 1');
         await box(page, 'City').fill('TOWN');
+        await box(page, 'Mobile').press('Enter');
+        assert.equal(await at(), 'TagNo line 1');
         await newRow(page);
         await cell(page, 1, 'Pcs').fill('3');
         const vchNo = await savedNo(await save(page));

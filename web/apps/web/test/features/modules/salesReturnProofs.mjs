@@ -1,3 +1,4 @@
+import { answerNoFirst } from './printMenu.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -71,17 +72,16 @@ export function salesReturnProofCases(s) {
           await s.pickParty(page, 'WALKIN');
           const name = box(page, 'Customer Name');
           assert.equal(await typedLength(page, name, 50), 50);
-          let yes = false;
-          const asked = dialogs(page, () => yes);
           await name.press('Enter');
+          await answerNoFirst(page, 'Creat New Addres ?', false);
           await reaches(page, 'TagNo given row 1', 'No goes to the items given');
-          yes = true;
           await name.focus();
           await name.press('Enter');
+          await answerNoFirst(page, 'Creat New Addres ?', true);
           await becomes(page, async () => (await focused(page)) !== 'Customer Name', true);
           const onYes = await focused(page);
           assert.notEqual(onYes, 'TagNo given row 1', 'Yes goes on to the next box');
-          assert.deepEqual(asked.splice(0), ['Creat New Addres ?', 'Creat New Addres ?']);
+          dialogs(page, () => true);
           await ctx.shot(page, 'sales-return-walk-in');
 
           await s.fillLine(page, 0, LINE_X);
@@ -402,12 +402,18 @@ export function salesReturnProofCases(s) {
             ),
           ]);
           await reaches(ofBill, 'Orig Bill No');
-          const asked = dialogs(ofBill, () => false);
           await s.fillLine(ofBill, 0, LINE_X);
           // The save closes this page, so its answer cannot be read here; the question below comes only after a save.
           await button(ofBill, 'Save').click();
+          const asks = ofBill.getByRole('alertdialog', { name: 'Sales Return Print... ?' });
+          await asks.waitFor();
+          assert.equal(await asks.locator('button:focus').innerText(), 'No');
+          // The key press closes the window, sometimes before the key is up again; that it closed is asserted next.
+          await asks
+            .locator('button:focus')
+            .press('Enter')
+            .catch((error) => assert.match(String(error), /has been closed/));
           await becomes(page, async () => ofBill.isClosed(), true, 'No closes the return');
-          assert.deepEqual(asked, ['Sales Return Print... ?']);
           return {
             observation: `the ledger row opened ${url.pathname} ${vchNo}; the Print Menu ticked ${JSON.stringify(ticks)} and printed ${copies.join(', ')}; a blank number was refused`,
             expected: { ticks, message: 'Please Insert VchNo and try' },

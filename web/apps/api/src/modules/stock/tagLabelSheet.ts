@@ -457,5 +457,5 @@ export const TEST_TAG: PrintableTag = {
   lbrRate: 1250,
   krName: 'K0001',
   grCode: 'GO',
-  subLines: ['STONE / 1250', 'DIAMD / 9999'],
+  subLines: ['STONE / 1,250', 'DIAMD / 9,999'],
 };

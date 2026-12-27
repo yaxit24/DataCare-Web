@@ -1,4 +1,4 @@
-import { dotNetRoundDouble } from '@datacare/core';
+import { dotNetRoundDouble, saleTcsAmount } from '@datacare/core';
 
 /** Round to paise, as the sales screen shows money. */
 export const r2 = (x: number) => Math.round((x + 1e-9) * 100) / 100;
@@ -11,14 +11,16 @@ export const r2 = (x: number) => Math.round((x + 1e-9) * 100) / 100;
  * :15051), added; the bill total's own rounding is posted nowhere (owner decision 1B, 2026-11-27).
  */
 export function saleBillTotal(
-  items: { net: number; tax: number; discount: number; total: number },
+  items: { net: number; tax: number; discount: number },
   hmAmt: number,
   [tdsPct, taxRatePct, tcsPct, roundOff = 0]: number[],
   tdsOn: boolean,
   roundBillTotal: (value: number) => number,
+  /** The TCS rupees typed over, or stored on a reopened bill. */
+  heldTcs?: number,
 ): { hmTax: number; tcsAmt: number; tdsAmt: number; total: number } {
   const hmTax = r2((hmAmt * taxRatePct) / 100);
-  const tcsAmt = r2((items.total * tcsPct) / 100);
+  const tcsAmt = heldTcs ?? saleTcsAmount(items, tcsPct ?? 0);
   const extras = hmAmt + hmTax + tcsAmt;
   const tdsAmt =
     tdsOn && tdsPct !== 0 && items.net !== 0

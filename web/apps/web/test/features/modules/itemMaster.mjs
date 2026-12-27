@@ -1,3 +1,4 @@
+import { answerNoFirst } from './printMenu.mjs';
 import assert from 'node:assert/strict';
 import { itemC3Cases } from './mastersC3.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
@@ -810,8 +811,7 @@ export const itemMaster = {
         withMasters(ctx, async () => {
           await seedItem(ctx, 'INIMG', 'E2E EXISTING CHAIN', { pr: 'IN' });
           const { page } = await ctx.session();
-          // The first question is answered No, the second Yes.
-          const questions = answerQuestions(page, (index) => index === 1);
+
           await openScreen(page);
           const product = label(page, 'Pr Code');
           // Typed in lower case: the box shows E2E IN while the search went out for e2e in; the help must be the
@@ -834,9 +834,12 @@ export const itemMaster = {
           );
           assert.equal(await product.inputValue(), 'IN');
           const group = label(page, 'Gr Code');
+          const expectedQuestion =
+            "This Item already Exist in  'E2E EXISTING CHAIN' Item Name...You Want to Creat New Item...";
           // First answer No: the group, code and name are cleared and the cursor goes back to the group.
           await group.fill('IMG');
           await group.press('Enter');
+          await answerNoFirst(page, expectedQuestion, false);
           await page.waitForFunction(
             () =>
               document.activeElement?.getAttribute('aria-label') === 'Gr Code' &&
@@ -846,6 +849,7 @@ export const itemMaster = {
           // Then Yes: the group stays, the code and name are cleared for a new code.
           await group.fill('IMG');
           await group.press('Enter');
+          await answerNoFirst(page, expectedQuestion, true);
           await page.waitForFunction(() => document.activeElement?.id === 'item-code');
           const after = {
             group: await group.inputValue(),
@@ -865,12 +869,9 @@ export const itemMaster = {
             code: '',
             name: '',
           });
-          const expectedQuestion =
-            "This Item already Exist in  'E2E EXISTING CHAIN' Item Name...You Want to Creat New Item...";
-          assert.deepEqual(questions, [expectedQuestion, expectedQuestion]);
           return {
             observation: `product help ${productHelp.join(',')}; No then Yes on the question; after Yes ${JSON.stringify(after)}`,
-            expected: { after, questions },
+            expected: { after, question: expectedQuestion },
           };
         }),
     ),

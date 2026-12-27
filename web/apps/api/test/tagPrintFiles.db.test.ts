@@ -437,7 +437,7 @@ type Cookie = string;
       expect(response.statusCode).toBe(200);
       const labels = response.body.split(/<div class="lbl[ "]/).slice(1);
       expect(labels).toHaveLength(2);
-      expect(labelOf(labels, 'TP0001')).toContain('GLD1 / 1235');
+      expect(labelOf(labels, 'TP0001')).toContain('GLD1 / 1,235');
     });
   });
 
@@ -512,7 +512,7 @@ type Cookie = string;
       ({ labels } = await sheet('BarPrint10'));
       expect(labelOf(labels, 'TP0001')).toContain('*TP0001*');
       expect(labelOf(labels, 'TP0001')).not.toContain('L.0.500');
-      expect(labelOf(labels, 'TP0001')).toContain('GLD1 / 1235');
+      expect(labelOf(labels, 'TP0001')).toContain('GLD1 / 1,235');
     });
 
     it('QrPrint10 prints a QR picture of the tag number instead of the *tag* text and writes no IMAGE_DATA', async () => {
@@ -531,15 +531,15 @@ type Cookie = string;
     });
 
     it('the sub-report link and amount differ per file: QR uses net, barcode and ghat use IT_AMT', async () => {
-      const lines = (label: string) => label.match(/GLD\d \/ \d+/g) ?? [];
+      const lines = (label: string) => label.match(/GLD\d \/ [\d,]+/g) ?? [];
       let { labels } = await sheet('BarPrint10');
-      expect(lines(labelOf(labels, 'TP0001'))).toEqual(['GLD1 / 1235']);
+      expect(lines(labelOf(labels, 'TP0001'))).toEqual(['GLD1 / 1,235']);
       expect(lines(labelOf(labels, 'TP0002'))).toEqual(['GLD2 / 99']);
       ({ labels } = await sheet('QrPrint10'));
-      expect(lines(labels[0]!)).toEqual(['GLD1 / 1100']);
+      expect(lines(labels[0]!)).toEqual(['GLD1 / 1,100']);
       expect(lines(labels[1]!)).toEqual(['GLD2 / 81']);
       ({ labels } = await sheet('GhatTagPrnt'));
-      for (const label of labels) expect(lines(label)).toEqual(['GLD1 / 1235', 'GLD2 / 99']);
+      for (const label of labels) expect(lines(label)).toEqual(['GLD1 / 1,235', 'GLD2 / 99']);
     });
 
     it('the Lable Skip blanks print no sub-report line, the real labels all of them (GhatTagPrnt)', async () => {
@@ -547,7 +547,7 @@ type Cookie = string;
       expect(labels).toHaveLength(4);
       for (const blank of labels.slice(0, 2)) expect(blank).not.toContain('GLD');
       for (const label of labels.slice(2)) {
-        expect(label).toContain('GLD1 / 1235');
+        expect(label).toContain('GLD1 / 1,235');
         expect(label).toContain('GLD2 / 99');
       }
     });
@@ -563,7 +563,7 @@ type Cookie = string;
       expect(html).not.toContain('LEAK');
       await request(admin, 'POST', `${API}/default-file`, { file: 'BarPrint13' });
       const again = await request(admin, 'GET', `${API}/labels?file=BarPrint10`);
-      expect(again.body).toContain('GLD1 / 1235');
+      expect(again.body).toContain('GLD1 / 1,235');
       expect(again.body).not.toContain('L.0.500');
     });
 

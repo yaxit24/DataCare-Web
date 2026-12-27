@@ -51,11 +51,14 @@ export function EmployeeField({
   empCode,
   empName,
   maxLength,
+  enterTo,
   onChange,
 }: {
   empCode: string;
   empName: string;
   maxLength?: number;
+  /** Where Enter on a found code goes when that is not the next box. */
+  enterTo?: React.RefObject<HTMLElement | null>;
   onChange: (empCode: string, empName: string) => void;
 }) {
   return (
@@ -66,7 +69,14 @@ export function EmployeeField({
         ariaLabel="Employee"
         value={empCode}
         onChange={(code) => onChange(code, '')}
-        onPick={(row) => onChange(String(row.code ?? ''), String(row.name ?? ''))}
+        advanceOnPick={!enterTo}
+        onPick={(row) => {
+          onChange(String(row.code ?? ''), String(row.name ?? ''));
+          // Only Enter leaves the cursor in the box; a code resolved on leaving it does not take the cursor back.
+          if (document.activeElement?.getAttribute('aria-label') === 'Employee')
+            enterTo?.current?.focus();
+        }}
+        onHelpPick={(row) => onChange(String(row.code ?? ''), String(row.name ?? ''))}
         resolveTypedCode
         required
         maxLength={maxLength}

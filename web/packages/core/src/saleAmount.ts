@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js';
-import { round, roundHalfEven, PRECISION } from './money.js';
+import { dotNetRoundDouble, round, roundHalfEven, PRECISION } from './money.js';
 import { roundSaleLineAmount, type RoundingPolicy } from './roundingPolicy.js';
 
 /**
@@ -215,4 +215,16 @@ export function salesReturnRoundingPolicy(policy: RoundingPolicy): RoundingPolic
     roundLabourAmount: (value) => roundHalfEven(value, 0),
     roundBillTotal: (value) => roundHalfEven(value, 0),
   };
+}
+
+/**
+ * TCS of a sale from its typed %: Math.Round((net + tax - discount) x TCS% / 100, 0), nothing without a % or a net
+ * (TR_SALE.cs:19014-19023).
+ */
+export function saleTcsAmount(
+  bill: { net: number; tax: number; discount: number },
+  tcsPct: number,
+): number {
+  if (!tcsPct || !bill.net) return 0;
+  return dotNetRoundDouble(((bill.net + bill.tax - bill.discount) * tcsPct) / 100, 0);
 }

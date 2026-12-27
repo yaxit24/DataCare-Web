@@ -1,6 +1,6 @@
 'use client';
 
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { formatCell, stoneGridRow, stoneGridTotals, type StoneGridRow } from '@datacare/core';
 import { get } from '../lib/api';
 import { balanceAsOf, balanceLabel } from '../lib/acBalance';
@@ -88,7 +88,11 @@ export function PurchaseStoneGrid({
     () => STONE_COLUMNS.filter(([, name]) => columns[name]?.shown !== false),
     [columns],
   );
+  // Enter on an item picks it and leaves its cell in one key press: the leave reads the row as the pick left it.
+  const latest = useRef(rows);
+  latest.current = rows;
   const settle = (next: SubDetailRow[]) => {
+    latest.current = next;
     onRows(next);
     onTotals(stoneGridTotals(next.map(figures)));
   };
@@ -115,16 +119,22 @@ export function PurchaseStoneGrid({
           }),
         )}
         keysOnly
-        onRowsChange={onRows}
+        onRowsChange={(next) => {
+          latest.current = next;
+          onRows(next);
+        }}
         parentLabel={parentLabel}
         onCellCommit={(index) => {
-          const next = rows.map((row, i) => (i === index ? worked(row) : row));
-          if (next.some((row, i) => FIGURES.some((key) => row[key] !== rows[i]![key])))
+          const now = latest.current;
+          const next = now.map((row, i) => (i === index ? worked(row) : row));
+          if (next.some((row, i) => FIGURES.some((key) => row[key] !== now[i]![key]))) {
+            latest.current = next;
             onRows(next);
+          }
           onTotals(stoneGridTotals(next.map(figures)));
         }}
         onCodePick={(index, field, picked) => {
-          const row = { ...rows[index], [field]: String(picked.code ?? '') };
+          const row = { ...latest.current[index], [field]: String(picked.code ?? '') };
           if (field === 'dmCode') row.dmName = String(picked.name ?? '');
           else {
             row.itName = String(picked.name ?? '');
@@ -134,7 +144,7 @@ export function PurchaseStoneGrid({
             if (!Number(row.rate || 0) && rate) row.rate = String(rate);
             if (!Number(row.conPct || 0) && con) row.conPct = String(con);
           }
-          settle(rows.map((r, i) => (i === index ? worked(row) : r)));
+          settle(latest.current.map((r, i) => (i === index ? worked(row) : r)));
         }}
         confirmRemove={(proceed) => {
           if (canRemove() && window.confirm(REMOVE_ROW_QUESTION)) proceed();
