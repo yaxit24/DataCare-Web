@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Json, Shop } from './support/wholeDay.js';
-import { openEveryWayShop, YEAR } from './support/everyWayShop.js';
+import { NEXT, openEveryWayShop, YEAR } from './support/everyWayShop.js';
 
 /**
  * PRACTICAL-TEST.md E4, masters in use: a master changed or deleted while vouchers use it. After every change the rows of
@@ -24,7 +24,10 @@ const ORDER = report('order-report', [
 ]);
 const APPROVAL = report('approval-report', ['issue', 'return', 'pending', 'inout', 'summary']);
 const GSTR1 = report('gst-report', ['B2CS', 'CDNUR', 'HSN', 'DOCS'], 'view=gstr1&section');
+const GSTR3B = `/reports/gst-report?view=gstr3b&${RANGE}`;
 const [B2CS, CDNUR, HSN] = GSTR1 as [string, string, string];
+const OPEN_B2CS =
+  '/reports/gst-report?view=gstr1&section=B2CS&fromDate=2026-04-01&toDate=2027-03-31';
 const TAG = report('tag-stock', ['stock', 'in', 'out'], 'tab');
 const STOCK = `/reports/stock-report?${RANGE}`;
 const LEDGER = `/reports/account-ledger?${RANGE}`;
@@ -33,7 +36,7 @@ const CASH = `/reports/cash-book?partyCode=CASH&${RANGE}`;
 const BILL = '/sales/00004?coBook=SL';
 const REPORTS = [
   ...[...SALES, ...PURCHASE, ...ORDER, ...APPROVAL, ...GSTR1, ...TAG],
-  ...[`/reports/gst-report?view=gstr3b&${RANGE}`, STOCK, LEDGER, PARTY_LEDGER, CASH, BILL],
+  ...[GSTR3B, STOCK, LEDGER, PARTY_LEDGER, CASH, BILL],
 ];
 
 /** A bill's line keeps the text written on it, which a wholesale report prints (RP_ALL.cs:8857): a new name does not reach it. */
@@ -241,6 +244,27 @@ const KEPT = (url: string, from: string | RegExp) =>
     expect((await saveAgain({ interState: false })).status).toBe(200);
   }, 120_000);
 
+  it('a closed year keeps the tax rate and the Gst Type of its bills, the open year reads the masters (B334)', async () => {
+    const closed = async () => {
+      const out = await read([...GSTR1, GSTR3B]);
+      for (const doc of ['gstr1', 'gstr2', 'gstr3'])
+        out[doc] = await get(`/reports/gst-report/print?doc=${doc}&${RANGE}&format=html`);
+      return out;
+    };
+    const rates = async (url: string) =>
+      [...(await get(url)).matchAll(/"rate":"([\d.]+)"/g)].map((m) => m[1]);
+    const before = await closed();
+    await change('tax', '10', { pct: 5 });
+    await change('party', PARTY, { gstType: 'I' });
+    expect(await closed()).toEqual(before);
+    await shop.openYear(NEXT);
+    expect(await rates(OPEN_B2CS)).toEqual(['5.00']);
+    await shop.openYear(YEAR);
+    await change('party', PARTY, { gstType: 'L' });
+    await change('tax', '10', { pct: 3 });
+    expect(await closed()).toEqual(before);
+  }, 120_000);
+
   it('a tax with bills deleted: the Gst return keeps the bills at their rate (B332)', async () => {
     const rates = async (url: string) =>
       [...(await get(url)).matchAll(/"rate":"([\d.]+)"/g)].map((m) => m[1]);
@@ -251,6 +275,10 @@ const KEPT = (url: string, from: string | RegExp) =>
       BILL,
     ]);
     expect([await rates(B2CS), await rates(CDNUR)]).toEqual(before);
+    // The open year has no other source than the bill's own rows once the tax is gone.
+    await shop.openYear(NEXT);
+    expect(await rates(OPEN_B2CS)).toEqual(['3.00']);
+    await shop.openYear(YEAR);
     expect(await saveAgain()).toMatchObject({
       ...{ status: 400, message: 'tax code is not configured: 10' },
     });

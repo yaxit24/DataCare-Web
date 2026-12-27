@@ -3096,6 +3096,11 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
 - **A tax with bills is deleted (B332).** Both sides delete it without asking (`MS_TAX.cs:1952`). The desktop's Gst Report then
   leaves its bills out without a word, because it asks for the head row of the tax master in its WHERE (`RP_GST.cs:2610`). The
   web keeps the bills, at the rate their own `TAX_DATA` rows hold.
+- **A closed year's Gst return keeps its tax rate and Gst Type (B334).** The desktop's closed year has its own masters. The web
+  has one set for all years, so once a later year exists the return of the earlier one reads the rate from the bills' own
+  `TAX_DATA` rows and the Gst Type from their headers (`SL_DATA`, `PR_DATA`). The open year reads the masters, as `RP_GST` does.
+  **Not kept, because no voucher holds it:** the Hsn of an item, and the GSTIN and state of a party. Changed today, they also show
+  in the return of a closed year. The Gst Type of a labour bill is not stored either (`LBR_DATA`). Names follow the master.
 - **The Gst Type of a party is changed (U354).** The desktop opens an old bill with the type it was saved with
   (`TR_SALE.cs:14095`) and saves it so, but writes its Gst register rows by the party's type of today (`Ac_Tax.cs`), so bill and
   register disagree. The web does not save that: it asks for the party again, which sets the type of today on both.
