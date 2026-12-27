@@ -40,6 +40,7 @@ export function salesOrderLinkRoutes(h: {
           h.body(req).linkedOldPurchase,
           (x) => h.purchaseInputOf(req, x),
           sessionOf(req, input.scope.lcCode),
+          h.body(req).oldMetalOff,
         ),
       };
     },

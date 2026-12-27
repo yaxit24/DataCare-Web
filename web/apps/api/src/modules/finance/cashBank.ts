@@ -145,7 +145,7 @@ async function financeSettlementAccountTx(
   const chosen = String(explicit ?? '').trim();
   if (!chosen)
     throw new FinanceValidationError(
-      `a ${mode} ${direction} in book ${scope.coBook} needs the bank account it ${direction === 'receipt' ? 'is paid into' : 'is paid from'}`,
+      `Please Select the Bank A/c this ${mode} ${direction} is paid ${direction === 'receipt' ? 'into' : 'from'}`,
     );
   const cashAc = await resolveBookSlotAccountTx(tx, scope, 'cash-settlement', 1).catch(() => '');
   if (cashAc && chosen === cashAc)
@@ -893,7 +893,7 @@ async function editCash(
     let merged = input;
     if (table === 'CASH_DATA') {
       const saved: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
-        `SELECT "IT_DESC","BANK_CHARGES","BANK_NAME","CHQ_PRINT_NAME","VCH_DATE"::text vd,"CLR_DATE"::text cd
+        `SELECT "IT_DESC","BANK_CHARGES","BANK_NAME","CHQ_PRINT_NAME","CLR_DATE"::text cd
            FROM "CASH_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_YEAR"=$4
             AND "CO_BOOK"=$5 AND "VCH_NO"=$6 LIMIT 1`,
         scope.tenantId,
@@ -905,7 +905,7 @@ async function editCash(
       );
       const s = saved[0];
       if (s) {
-        const keptClr = s.cd && s.cd !== s.vd ? toIsoDate(s.cd) : undefined;
+        const keptClr = s.cd ? toIsoDate(s.cd) : undefined; // the cell is read back (TR_CASH.cs:2821, B367)
         merged = {
           ...input,
           itDesc: input.itDesc ?? text(s.IT_DESC),

@@ -2150,6 +2150,50 @@ export const wholesaleSale = {
       },
     ),
     C(
+      'edit.loose-line-weighed-again',
+      'T09',
+      'mutation',
+      'B365: a saved row without a tag that is weighed again writes the new weight in its KrFine, TagGwt, TagNwt and in stock (live desktop 034/00010, gross 4 → 5: 5 in all)',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        await page.getByLabel('Date', { exact: true }).fill(DAY);
+        await pick(page, 'Party', PARTIES.local.code);
+        await pick(page, 'ItCode Issue line 1', ITEMS.gold.code);
+        await page.getByLabel('GrWt Issue line 1', { exact: true }).fill('4');
+        await page.getByLabel('Touch Issue line 1', { exact: true }).fill('92');
+        const created = await save(page);
+        assert.equal(created.status(), 201, await created.text());
+        const vchNo = await voucherOf(created);
+        const cells = async () =>
+          (
+            await ctx.rows(
+              `SELECT r."TAG_GWT"::float8 tag_g,r."TAG_NWT"::float8 tag_n,r."KR_FINE"::float8 kr,m."KR_FINE"::float8 stock_kr
+                 FROM "RATE_CUT_ISU" r JOIN "MAIN_STOCK" m ON m.tenant_id=r.tenant_id AND m."CO_BOOK"=r."CO_BOOK" AND m."VCH_NO"=r."VCH_NO"
+                WHERE r.tenant_id=$1 AND r."CO_BOOK"='WHS' AND r."VCH_NO"=$2`,
+              vchNo,
+            )
+          )[0];
+        const before = await cells();
+        await load(page, vchNo);
+        await page.getByLabel('GrWt Issue line 1', { exact: true }).fill('5');
+        assert.equal(
+          Number(await page.getByLabel('NetWt Issue line 1', { exact: true }).inputValue()),
+          5,
+        );
+        const response = await save(page);
+        assert.equal(response.status(), 200, await response.text());
+        const after = await cells();
+        assert.deepEqual(before, { tag_g: 4, tag_n: 4, kr: 4, stock_kr: 4 });
+        assert.deepEqual(after, { tag_g: 5, tag_n: 5, kr: 5, stock_kr: 5 });
+        return {
+          observation: `voucher ${vchNo}: 4 g ${JSON.stringify(before)}, weighed again at 5 g ${JSON.stringify(after)}`,
+          expected: { before: 4, after: 5 },
+          database: { before, after },
+          downstream: { voucher: vchNo },
+        };
+      },
+    ),
+    C(
       'edit.drop-a-tag',
       'T09',
       'mutation',

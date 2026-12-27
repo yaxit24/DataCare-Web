@@ -57,7 +57,7 @@ export function linkedSaleCashAmount(p: {
   /** Card, cheque, UPI, scheme and credit notes: received outside the cash, so never booked as cash. */
   otherTenders?: number;
 }): number {
-  if (p.bookType !== 'T' || !isCashSaleParty(p.acCode)) return p.cashAmt;
+  if (p.bookType !== 'T' || !isCashSaleParty(p.acCode) || p.oldAmt === 0) return p.cashAmt;
   if (p.oldAmt < p.cashAmt) return dotNetRoundDouble(p.cashAmt + p.oldAmt, 0);
   return round(p.total - p.advance - p.kasar - (p.otherTenders ?? 0), 2);
 }

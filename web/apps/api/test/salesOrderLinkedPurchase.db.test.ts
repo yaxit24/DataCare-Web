@@ -92,9 +92,14 @@ d('Sales Order linked URD purchase on a T order book (G06)', () => {
       ],
       ...over,
     }) as any;
-  const withLink = (input: any, request?: LinkedOldPurchaseRequest, authorize = allow) => ({
+  const withLink = (
+    input: any,
+    request?: LinkedOldPurchaseRequest,
+    authorize = allow,
+    off?: Array<'G' | 'S'>,
+  ) => ({
     ...input,
-    linkedHook: orderLinkedHook(input, request, authorize),
+    linkedHook: orderLinkedHook(input, request, authorize, off),
   });
   const header = async (vchNo: number | string, book = 'OBK') =>
     (
@@ -307,6 +312,25 @@ d('Sales Order linked URD purchase on a T order book (G06)', () => {
       deleteUser: 'g06clerk',
     } as any);
     expect(await count('SL_ORD_DATA', 'OBK')).toBe(0);
+  });
+
+  it('B366: old gold typed as 0 leaves the order and its advance, and the purchase stays (TR_SALE_ORD.cs:11127-11175)', async () => {
+    const saved = await createSalesOrder(
+      prisma,
+      withLink(order(), { gold: goldPurchase() as any }),
+    );
+    const before = await purchases('043');
+    const read = await getSalesOrder(prisma, scopeOf('OBK'), saved.vchNo);
+    await editSalesOrder(
+      prisma,
+      withLink({ ...order(), expectedVersion: read.version }, undefined, allow, ['G']),
+      saved.vchNo,
+    );
+    expect(await header(saved.vchNo)).toMatchObject({ adv: 1000, cash: 1000, gl_amt: 0, gl: 0 });
+    expect(await purchases('043')).toEqual(before);
+    expect(await getSalesOrder(prisma, scopeOf('OBK'), saved.vchNo)).toMatchObject({
+      oldGoldAmount: 0,
+    });
   });
 
   it('deleting the order deletes its linked purchases (TR_SALE_ORD.cs:9708-9716)', async () => {
