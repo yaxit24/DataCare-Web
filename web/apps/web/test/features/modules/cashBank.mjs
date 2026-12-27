@@ -767,6 +767,41 @@ export const cashBank = {
       },
     ),
     C(
+      'edit.date-keeps-clearing-date',
+      'T09',
+      'mutation',
+      'B367, TR_CASH.cs:2821, :3026-3029: the hidden Clearing Dt of a saved cash row is read back into the grid, so a receipt moved to another date keeps its first CLR_DATE; its legs move to the new date',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const vchNo = await receipt(page, 700);
+        const dates = async () =>
+          (
+            await ctx.rows(
+              `SELECT c."VCH_DATE"::date::text vch,c."CLR_DATE"::date::text clr,
+                      (SELECT string_agg(DISTINCT a."VCH_DATE"::date::text,',') FROM "AC_DATA" a
+                        WHERE a.tenant_id=c.tenant_id AND a."CO_BOOK"=c."CO_BOOK" AND a."VCH_NO"=c."VCH_NO") legs
+                 FROM "CASH_DATA" c WHERE c.tenant_id=$1 AND c."CO_BOOK"='${RECEIPT_BOOK}' AND c."VCH_NO"=$2`,
+              vchNo,
+            )
+          )[0];
+        const before = await dates();
+        assert.deepEqual(before, { vch: before.vch, clr: before.vch, legs: before.vch });
+        const moved = dayBefore(before.vch);
+        await loadReceipt(page, vchNo);
+        await page.getByLabel('Voucher date', { exact: true }).fill(moved);
+        const response = await save(page, `Update #${vchNo}`);
+        assert.equal(response.status(), 200, await response.text());
+        const after = await dates();
+        assert.deepEqual(after, { vch: moved, clr: before.vch, legs: moved });
+        return {
+          observation: `receipt ${vchNo} moved from ${before.vch} to ${moved}: CLR_DATE ${after.clr}`,
+          expected: 'the first date stays in CLR_DATE',
+          database: { before, after },
+          downstream: { legs: after.legs },
+        };
+      },
+    ),
+    C(
       'edit.unchanged-save',
       'T08',
       'mutation',
