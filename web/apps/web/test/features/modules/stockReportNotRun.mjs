@@ -430,18 +430,6 @@ const REST = [
     'the Crystal templates are not rendered; Print uses the browser print of the grid',
   ],
   [
-    'output.titles-by-dimension',
-    'T16',
-    'blocked',
-    'the Crystal templates are not rendered; Print uses the browser print of the grid',
-  ],
-  [
-    'output.safe-summary-question',
-    'T16',
-    'blocked',
-    'the Crystal templates (GroupStkRpt, SafeStkRpt, SafeStkSumm) are not rendered; Print uses the browser print of the grid',
-  ],
-  [
     'output.print-uses-screen-filters',
     'T16',
     'blocked',
@@ -469,7 +457,6 @@ const REST = [
   ['output.opening-print-layout', 'T16', 'na'],
   ['keyboard.arrows-and-escape', 'T17', 'blocked', 'not run in this PR'],
   ['keyboard.full-run-without-mouse', 'T17', 'blocked', 'not run in this PR'],
-  ['keyboard.alt-accelerators', 'T17', 'blocked', 'not run in this PR'],
   [
     'journey.build-and-reconcile',
     'T18',
@@ -515,15 +502,6 @@ const NA_REASON = {
   'config.emp-isu-adjustment':
     'the only form that writes `EMP ISU` rows is the Stock Isu menu (`MDI_FORM.cs:9299 {{DC_Main.CurBookHelp("EMP ISU");}}`), which is edition E (Enterprise) in docs/handbook/menu-editions.json (Karigar/Stock Isu), not Lite, so no Lite company holds the rows the adjustment (`RP_STOCK.cs:4907-4994`) reads; the web report does not carry that adjustment.',
 };
-/** Blocked in the frozen case list itself (orchestration/work/WP-16/cases.md), with the reason written there. */
-const FROZEN_BLOCKED = {
-  'output.titles-by-dimension':
-    'the case prints the Safe dimension through the Crystal template `SafeStkRpt`, which is MISSING from `extraction_output/rpt_xml/`, so its title and layout cannot be read. The web prints the grid as a PDF (the other dimensions share the desktop title strings, asserted by `stock-report.output.group-print`).',
-  'output.safe-summary-question':
-    'the question chooses between the Crystal templates `SafeStkRpt` (missing from `extraction_output/rpt_xml/`) and `SafeStkSumm`; the web prints one table for both, so the answer has no web effect to assert.',
-  'keyboard.alt-accelerators':
-    'the desktop gives two buttons the same Alt letter (&I Item and InOut, &C Counter and Cancel, &S Safe and Size: RP_STOCK.cs:1977, 1991, 2438, 2490, 2516, 2706). Which one an Alt press reaches is WinForms mnemonic cycling (focus-order dependent), which RP_STOCK.cs does not state. Question for the owner: copy the WinForms cycle (the next matching button after the focused control), or give each duplicated letter to one button?',
-};
 const generate = (implemented) =>
   REST.filter(([id]) => !implemented.has(`stock-report.${id}`)).map(
     ([id, group, status, reason]) => {
@@ -542,7 +520,7 @@ const generate = (implemented) =>
         };
       return {
         ...base,
-        blocked: FROZEN_BLOCKED[id] ? `WP-16 cases.md: ${FROZEN_BLOCKED[id]}` : `WP-16: ${reason}`,
+        blocked: `WP-16: ${reason}`,
       };
     },
   );

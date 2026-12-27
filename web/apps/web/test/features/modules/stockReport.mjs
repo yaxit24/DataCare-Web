@@ -4,6 +4,7 @@ import * as data from './stockReportData.mjs';
 import { dataCases } from './stockReportCases.mjs';
 import { moreCases } from './stockReportMoreCases.mjs';
 import { focusCases } from './stockReportFocusCases.mjs';
+import { printCases } from './stockReportPrintCases.mjs';
 import { notRunCases } from './stockReportNotRun.mjs';
 import { stockReportNewYearCases } from './stockReportNewYear.mjs';
 
@@ -44,7 +45,7 @@ const rightsCase = {
       probe: '/api/reports/stock-report/defaults',
     }),
 };
-const cases = [...dataCases, ...moreCases, ...focusCases, rightsCase];
+const cases = [...dataCases, ...moreCases, ...focusCases, ...printCases, rightsCase];
 // Every case signs in at the stock-report location, which must exist before the first sign-in.
 for (const c of cases) {
   const body = c.run;
