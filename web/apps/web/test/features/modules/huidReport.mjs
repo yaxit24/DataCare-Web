@@ -68,7 +68,7 @@ const blockedCases = [
   notRun(
     'huid-report.config.stock-merge-y-company-scope',
     'T15',
-    'blocked: `CO_STK_MERGE` has no entry in the settings catalogue (study Open question 3, `MS_OPNCOMP.cs:706 {{Rows[0][\"CO_STK_MERGE\"]}}`). It unblocks when the owner states the meaning of the flag.',
+    "N/A: no Lite company can have CO_STK_MERGE = Y. No desktop screen writes it: the column is made with 'N' (Ac_Image.cs:7257, :7272), a new year copies it (MS_YEAR.cs:1529, :1568) and any blank is read as 'N' (MS_OPNCOMP.cs:891); the settings screen (UT_SETTING_MAIN.cs) does not name it. The one place where it is seen on the web, the double click, is drill.disabled-when-stock-merge-y.",
   ),
   notRun(
     'huid-report.output.headers-desktop-aliases',
@@ -89,11 +89,6 @@ const blockedCases = [
     'huid-report.labels.hallmark-options',
     'T16',
     'blocked: the owner must confirm the wording (study Gap 27). The web wording is intended, per the study.',
-  ),
-  notRun(
-    'huid-report.keys.tab-order-ties-blocked',
-    'T17',
-    'blocked: the tie order is not in the source (study Open question 12). It unblocks when the owner accepts a tie-break rule, or a desktop run records the order.',
   ),
   notRun(
     'huid-report.lifecycle.create-not-applicable',
