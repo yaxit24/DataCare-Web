@@ -87,7 +87,8 @@ the P-lane rows that exist on both.
 Redactions in this document: one realistic customer name typed on an old lab cash bill of 17/12 (desktop 026/00017, web SL/00026, both from
 another lane) is covered by a white box marked "(name hidden)" in the two pictures that showed it, [`W1-sr-print-desk.png`](../evidence/round2/W1-sr-print-desk.png)
 and [`W1-sr-printfull-web.png`](../evidence/round2/W1-sr-printfull-web.png); every other picture was read by OCR and shows lab names only. The lab
-company's GST number is masked in the desktop Gstr 3 preview [`W1-gst3-print-desk.png`](../evidence/round2/W1-gst3-print-desk.png). Desktop pictures show the DataCare window only, cropped above the taskbar.
+company's GST number is masked in the desktop Gstr 3 preview [`W1-gst3-print-desk.png`](../evidence/round2/W1-gst3-print-desk.png). The company's phone number in the heading of the desktop Approval Isu voucher prints is masked
+([`W1-b-6view-desk.png`](../evidence/round2/W1-b-6view-desk.png), [`W1-b-7view-desk.png`](../evidence/round2/W1-b-7view-desk.png)); the other phone numbers shown are invented lab mobiles. Desktop pictures show the DataCare window only, cropped above the taskbar.
 
 
 ## Lane E1
