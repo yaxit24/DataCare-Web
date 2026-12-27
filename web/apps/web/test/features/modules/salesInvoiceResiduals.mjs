@@ -1,3 +1,4 @@
+import { openSettlement } from './salesFold.mjs';
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
@@ -99,7 +100,7 @@ export function salesInvoiceResidualCases(h) {
   const exchangeCell = (page, i, title) =>
     page.getByLabel(`Exchange ${i + 1} ${title}`, { exact: true });
   const setBank = async (page) => {
-    await page.getByText('Settlement and invoice fields', { exact: true }).click();
+    await openSettlement(page);
     await h.field(page, 'Cheque Bank A/c').fill(PARTIES.bank.code);
   };
   return [

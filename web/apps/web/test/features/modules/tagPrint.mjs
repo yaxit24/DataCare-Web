@@ -1962,7 +1962,17 @@ export const tagPrint = {
           await label(page, 'Print file Name').selectOption('BarPrint13');
           await button(page, 'Set').click();
           await message(page, 'Tag Print Report Default Set');
-          return { observation: 'the desktop text', expected: 'Tag Print Report Default Set' };
+          const files = await ctx.rows(
+            `SELECT "PRINT_FILE" file,"PRINT_SET_A" flag FROM "PRINT_MAST" WHERE tenant_id=$1 AND "PRINT_TYPE"='TAG' ORDER BY 1`,
+          );
+          assert.deepEqual(files, [
+            { file: 'BarPrint10', flag: 'N' },
+            { file: 'BarPrint13', flag: 'Y' },
+          ]);
+          return {
+            observation: 'the desktop text; BarPrint13 is the default',
+            expected: 'Tag Print Report Default Set',
+          };
         }),
     ),
     C(

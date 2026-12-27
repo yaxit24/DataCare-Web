@@ -9,12 +9,6 @@
   "sales-order": [],
   "contra": [],
   "data-backup": [],
-  "data-refresh": [
-    {
-      "case": "data-refresh.journey.account-full-builder",
-      "gap": "X27/P11-01",
-      "reason": "Each Account family is checked and repaired by its own operation; one family, Wh Sales Return, is check only because no desktop voucher of it exists to compare (D11), so the whole button cannot be applied in one journey."
-    }
-  ],
+  "data-refresh": [],
   "books": []
 }

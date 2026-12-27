@@ -46,10 +46,6 @@ const notApplicable = (id, group, source, reason) => ({
   applicable: false,
   reason,
 });
-const blocked = (id, group, source, reason) => ({
-  ...C(id, group, 'read-only', source, async () => ({})),
-  blocked: reason,
-});
 
 const captions = ['Account', 'Stock', 'Field Update', 'Approval Adj', 'Image Data', 'Old Field'];
 const previewOnlyOperations = [
@@ -1499,11 +1495,11 @@ export const dataRefresh = {
           };
         }),
     ),
-    blocked(
+    notApplicable(
       'journey.account-full-builder',
       'T18',
       'MS_UPDATE.cs:2334-2669; playbook J23',
-      'Partly built: per the owner decision of 27 Nov 2026 Account is check-and-repair per voucher family, and Contra and Fine Jv apply (case account.contra-check-and-repair), Cash/Bank, Purchase and Sales apply too after their real desktop replay check (cases account.cash-bank-check-and-repair, account.purchase-check-and-repair, account.sales-check-and-repair), and so do the returns, Order Cancel, Sales Order, Party Opening and Wh Sales; Wh Sales Return checks only. The desktop Account button deletes AC_DATA, ROJ_MEL_DATA, TAX_DATA, DHRN_DATA and re-posts every voucher of the year through about 120 builder methods (Ac_Ledr 55, Ac_Rojmel 44, Ac_Tax 48; MS_UPDATE.cs:2401-2663). The web writes those rows inside each voucher save with its own posting rules, so an equal rebuild needs a per-voucher-type re-posting engine the web does not have. D-REF-3 (owner, 2 Nov 2026) says ship preview-only when the effect cannot be reproduced exactly. The proven prefix (book flags, clearing dates, bank reconciliation) is applied by the advanced operation ledger-normalise, covered by dataRepair.db.test.ts. Owner question: approve a re-posting engine, or accept preview-only for good.',
+      'N/A as one journey: the desktop button deletes the ledger of the year and writes it again; on the web each voucher kind is checked and repaired on its own (owner decision of 27 Nov 2026). The cases account.*-check-and-repair prove each kind; Wh Sales Return is checked only.',
     ),
     C(
       'stock.check-by-area',

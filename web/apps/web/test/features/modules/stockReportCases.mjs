@@ -76,7 +76,10 @@ export const dataCases = [
       assert.equal(await stock.count(), 1);
       assert.equal(((await stock.first().textContent()) ?? '').trim(), 'Stock Report');
       assert.equal(await tag.count(), 1);
-      assert.equal(((await tag.first().textContent()) ?? '').trim(), 'Tag-Stock Report');
+      assert.equal(
+        ((await tag.first().textContent()) ?? '').trim(),
+        process.env.FEATURE_E2E_EDITION === 'L' ? 'Tag Stock' : 'Tag-Stock Report',
+      );
       await page.goto(ROUTE);
       await page.getByRole('heading', { name: 'Stock Report', exact: true }).waitFor();
       assert.equal(new URL(page.url()).pathname, ROUTE);

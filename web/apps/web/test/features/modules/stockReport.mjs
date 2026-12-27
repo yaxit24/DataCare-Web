@@ -54,27 +54,14 @@ for (const c of cases) {
   };
 }
 
-// The location, its vouchers and masters are removed after the last case that runs (all of them, or the
-// FEATURE_E2E_CASES subset), and the tenant is proven to be back to the row counts it had.
-const selected = process.env.FEATURE_E2E_CASES
-  ? new Set(process.env.FEATURE_E2E_CASES.split(',').map((id) => id.trim()))
-  : null;
-const last = cases.filter((c) => !c.blocked && (!selected || selected.has(c.id))).at(-1);
-if (last) {
-  const body = last.run;
-  last.run = async (ctx) => {
-    try {
-      return await body(ctx);
-    } finally {
-      const { leaked } = await data.teardown(ctx);
-      if (leaked?.length)
-        throw new Error(`the stock-report data set left rows behind: ${leaked.join('; ')}`);
-    }
-  };
-}
-
 export const stockReport = {
   feature: 'stock-report',
+  // The location, its vouchers and masters go, and the tenant is proven to be back to the row counts it had.
+  finish: async (ctx) => {
+    const { leaked } = await data.teardown(ctx);
+    if (leaked?.length)
+      throw new Error(`the stock-report data set left rows behind: ${leaked.join('; ')}`);
+  },
   title: 'Reports -> Stock Report (RP_STOCK)',
   defaultUser: data.at(USERS.admin.user),
   inputs: [
