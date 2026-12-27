@@ -127,6 +127,8 @@ export function salesInvoiceFx15Cases(h) {
         const text = 'Enter the party again, then save.';
         await page.getByText(text, { exact: false }).first().waitFor();
         await ctx.shot(page, 'gst-type-changed');
+        // Typed again as a clerk does: the box emptied, then the code; the same text over itself is no typing.
+        await page.getByPlaceholder('search accounts… (F1)').first().fill('');
         await h.pickParty(page, code);
         const again = await h.save(page);
         assert.equal(again.status(), 200, await again.text());

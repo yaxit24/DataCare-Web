@@ -105,7 +105,7 @@ const KEPT = (url: string, from: string | RegExp) =>
       BILL,
       bill({ interState, expectedVersion: version, ...extra }),
     );
-    return { status: r.status, ...(JSON.parse(r.body) as Json) };
+    return { ...(JSON.parse(r.body) as Json), status: r.status } as Json;
   };
 
   beforeAll(async () => {

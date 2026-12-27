@@ -1,3 +1,4 @@
+import { PARTY_GST_TYPE_CHANGED } from '../src/modules/shared/taxPolicy.js';
 import { PrismaClient } from '@datacare/db';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -177,7 +178,7 @@ interface TaxRow {
   it("refuses a labour invoice whose inter-state flag contradicts the party's GST type", async () => {
     const refused = await labour('CUSI', false);
     expect(refused.statusCode, refused.body).toBe(400);
-    expect(refused.json().message).toMatch(/interState does not match/);
+    expect(refused.json().message).toBe(PARTY_GST_TYPE_CHANGED);
   });
 
   it('fine sale and purchase (Fine_Cut_GST): SR_NO 1/2 or 3 with equal unrounded halves and the code stored', async () => {
