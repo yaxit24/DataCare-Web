@@ -22,9 +22,14 @@ export function keepLedger(state: LedgerReturn): void {
   cameBack = false;
   if (listening) return;
   listening = true;
-  window.addEventListener('popstate', () => {
-    cameBack = window.location.pathname === kept?.path;
-  });
+  // Before the router's own listener: it draws the page of a Back at once.
+  window.addEventListener(
+    'popstate',
+    () => {
+      cameBack = window.location.pathname === kept?.path;
+    },
+    true,
+  );
 }
 
 /** What the ledger showed when it opened the voucher, when this visit is the way back from it. */
