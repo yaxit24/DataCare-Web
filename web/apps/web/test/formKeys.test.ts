@@ -4,6 +4,7 @@ import {
   CTRL_FORM_KEYS,
   desktopGlobalFormKeyActions,
   FORM_KEYS,
+  inEdition,
   resolveFormKey,
   type FormKey,
 } from '../components/FormKeys';
@@ -145,5 +146,23 @@ describe('desktop global function-key decision table', () => {
         type: 'none',
       });
     }
+  });
+});
+
+describe('U424: shortcuts of a higher edition', () => {
+  const offered = (edition: string | null) => {
+    const actions = desktopGlobalFormKeyActions(vi.fn());
+    return ALL_FORM_KEYS.filter((key) => actions[key] && inEdition(actions[key], edition));
+  };
+
+  it('Lite has no Rojmel, Order Zoom, Tag Estmate, Bill Wise Rec and Rate Cut', () => {
+    expect(ALL_FORM_KEYS.filter((key) => !offered('L').includes(key)).sort()).toEqual(
+      ['F11', 'Ctrl+F2', 'Ctrl+F5', 'Ctrl+F6', 'Ctrl+F12'].sort(),
+    );
+  });
+
+  it('the highest edition, and a server without an edition gate, have all of them', () => {
+    expect(offered('E')).toEqual([...ALL_FORM_KEYS]);
+    expect(offered(null)).toEqual([...ALL_FORM_KEYS]);
   });
 });
