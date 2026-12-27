@@ -353,16 +353,10 @@ export const companyOpen = {
     NA('unchanged-save', 'T08', 'No record save.'),
     NA('edit', 'T09', 'No stored record editor.'),
     NA('delete', 'T10', 'No delete action.'),
-    C(
+    NA(
       'rights.location-scope',
       'T11',
-      'read-only',
-      'WP-35 cases.md; MS_OPNCOMP.cs:4401-4405 home location precedes user type.',
-      async () => ({}),
-      {
-        blocked:
-          'Requires second location, non-A user and home-location fixtures; catalogue has only one location.',
-      },
+      'Location Master is not one of the 49 Lite menus (apps/web/lib/liteMenus.ts): a Lite company has one location, so a home location (MS_OPNCOMP.cs:4401-4405) has nothing to choose from.',
     ),
     C(
       'retry.replayed-selection',
@@ -503,12 +497,51 @@ export const companyOpen = {
     C(
       'settings.settings-in-force',
       'T15',
-      'read-only',
-      'WP-35 cases.md; MS_OPNCOMP.cs:668, :691 loads company-specific rounding.',
-      async () => ({}),
-      {
-        blocked:
-          'G174: requires a second company with different settings in the fixture catalogue.',
+      'mutation',
+      'WP-35 cases.md; MS_OPNCOMP.cs:671-691 reads CO_SET of the company being opened (TAX_ROF, LBR_ROF): each company rounds its own way',
+      async (ctx) => {
+        const { page } = await ctx.session(as(USERS.admin.user, 'wp35-settings'));
+        const clean = () =>
+          ctx.owner.$executeRawUnsafe(
+            `DELETE FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='02'`,
+            ctx.tenantId,
+          );
+        const inForce = async () => {
+          const me = await (await page.request.get('/api/me')).json();
+          return {
+            company: me.coCode,
+            tax: me.roundingFlags?.TAX_ROF ?? null,
+            labour: me.roundingFlags?.LBR_ROF ?? null,
+          };
+        };
+        await clean();
+        try {
+          return await withSecondCompany(ctx, async () => {
+            await ctx.owner.$executeRawUnsafe(
+              `INSERT INTO "CO_SET"(tenant_id,"CO_CODE","TAX_ROF","LBR_ROF") VALUES ($1,'02',0,1)`,
+              ctx.tenantId,
+            );
+            await page.goto('/dashboard');
+            const seen = [await inForce()];
+            await switchCompany(page, '02');
+            seen.push(await inForce());
+            await switchCompany(page, '01');
+            seen.push(await inForce());
+            // The catalogue's company 01 has no rounding of its own.
+            const expected = [
+              { company: '01', tax: null, labour: null },
+              { company: '02', tax: '0', labour: '1' },
+              { company: '01', tax: null, labour: null },
+            ];
+            assert.deepEqual(seen, expected);
+            return {
+              observation: `rounding in force as the company changes: ${JSON.stringify(seen)}`,
+              expected,
+            };
+          });
+        } finally {
+          await clean();
+        }
       },
     ),
     NA('output', 'T16', 'No print or export.'),
