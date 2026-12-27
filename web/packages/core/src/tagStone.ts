@@ -160,12 +160,16 @@ export function tagStoneRow(
     // :4781-4784
     if (r.pcs !== 0 && r.pcsWt !== 0) r.karigarWt = w(r.pcs * r.pcsWt);
     if (columns.karigarLessWt) {
-      // :4787-4792 (OldGrWt takes the Weight from before this pass)
-      if (r.karigarLessPct !== 0) {
-        r.karigarLessWt = w((r.karigarWt * r.karigarLessPct) / 100);
-        r.oldGrWt = w(r.grossWt);
-      }
-      r.grossWt = w(r.karigarWt - r.karigarLessWt);
+      // :4787-4792: Weight = KrWt - KrLsWt, when one of the two changed.
+      const typed = r.grossWt !== r.oldGrWt && r.grossWt !== 0;
+      if (r.karigarLessPct !== 0) r.karigarLessWt = w((r.karigarWt * r.karigarLessPct) / 100);
+      // A Weight the operator typed stays, and fills an empty KrWt (NextDm TR_TAG_OPBL.cs:4673-4677). That build has no
+      // KrLsWt; worked out here in every pass, the typed Weight became 0 and the save left the stone out (B340).
+      if (typed && r.karigarWt === 0) r.karigarWt = w(r.grossWt + r.karigarLessWt);
+      const left = w(r.karigarWt - r.karigarLessWt);
+      if (!typed && left !== r.oldKrWt) r.grossWt = left;
+      r.oldKrWt = left;
+      r.oldGrWt = r.grossWt;
     } else {
       // :4796-4805
       if (r.karigarLessPct !== 0) {
