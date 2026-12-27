@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  everyPage,
   pdfRenderFailure,
   PdfRenderLimitError,
   PdfRendererBusyError,
@@ -167,6 +168,31 @@ describe('isolated PDF renderer (real Chromium)', () => {
     });
     expect(pdf.toString('latin1').match(/\/Type \/Page\b/g)!.length).toBeGreaterThan(400);
   }, 120_000);
+
+  it('prints a total once, and cuts a long table under a heading of every page too (U428)', async () => {
+    let seen: unknown;
+    const renderer = new PlaywrightPdfRenderer({
+      inspect: async (page) => {
+        seen = await page.evaluate(`({
+          foot: getComputedStyle(document.querySelector('tfoot')).display,
+          head: getComputedStyle(document.querySelector('table.sheet').tHead).display,
+          sheets: document.querySelectorAll('table.sheet').length,
+          pieces: document.querySelectorAll('table.sheet table').length,
+        })`);
+      },
+    });
+    const table = /<body>(.*)<\/body>/s.exec(longReport(2_500))![1]!;
+    await renderer.render(
+      `<!doctype html><html><head></head><body>${everyPage('<h1>COMPANY</h1>', table)}</body></html>`,
+    );
+    // Chromium repeats a footer that stays a table-footer-group on every sheet.
+    expect(seen).toEqual({
+      foot: 'table-row-group',
+      head: 'table-header-group',
+      sheets: 1,
+      pieces: 3,
+    });
+  }, 60_000);
 
   it('leaves a short report as it is', async () => {
     let tables = 0;

@@ -28,6 +28,7 @@ import {
   printData,
 } from './accountLedgerShared.mjs';
 import { screenCases } from './accountLedgerScreenCases.mjs';
+import { printHeads, printRows } from '../printRows.mjs';
 
 /**
  * Feature: Reports → Ledger Report (desktop RP_LEDR, web /reports/account-ledger).
@@ -776,9 +777,7 @@ export const accountLedger = {
           assert.equal(data.body.openingNet, 100);
           const html = await printedHtml(page, url);
           assert.ok(html.includes('data-template="AcLedger"'));
-          const rows = [...html.matchAll(/<tr data-row="([a-z-]+)"[^>]*>(.*?)<\/tr>/gs)].map(
-            (m) => [m[1], ...[...m[2].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => c[1])],
-          );
+          const rows = printRows(html);
           const row = (kind) => rows.filter((r) => r[0] === kind);
           assert.deepEqual(row('account')[0].slice(1), ['ZZ PRINT']);
           // opening 100 Cr: Debit Rs blank, Credit Rs 100.00
@@ -856,7 +855,7 @@ export const accountLedger = {
               await sheet.setContent(html);
               return await sheet.evaluate(() =>
                 Object.fromEntries(
-                  [...document.querySelectorAll('table[data-table="AcLedger"] thead th')]
+                  [...document.querySelectorAll('[data-template="AcLedger"] thead b')]
                     .filter((th) => ['Debit Rs', 'Credit Rs', 'Balance'].includes(th.textContent))
                     .map((th) => [th.textContent, Math.round(th.getBoundingClientRect().left)]),
                 ),
@@ -923,8 +922,7 @@ export const accountLedger = {
           const html = await printedHtml(page, url);
           assert.ok(html.includes('data-template="AcSummLdr"'));
           assert.ok(html.includes('Ledr Report As On 30/06/2024'));
-          const heads = [...html.matchAll(/<th(?: [^>]*)?>(.*?)<\/th>/g)].map((m) => m[1]);
-          assert.deepEqual(heads, [
+          assert.deepEqual(printHeads(html), [
             'Ac Name',
             'Debit Rs',
             'Credit Rs',
@@ -933,9 +931,7 @@ export const accountLedger = {
             'Sl Dr Wt',
             'Sl Cr Wt',
           ]);
-          const rows = [...html.matchAll(/<tr data-row="([a-z-]+)"[^>]*>(.*?)<\/tr>/gs)].map(
-            (m) => [m[1], ...[...m[2].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => c[1])],
-          );
+          const rows = printRows(html);
           // ZZ PRINT on 30/06: money 100 - 40 + 60 = 120 Cr; gold 1.5 - 0.5 + 2 = 3.000 Cr; silver 2.256 - 1 = 1.256 Cr
           const mine = rows.find((r) => r[0] === 'account' && r[1] === 'ZZ PRINT');
           assert.ok(mine, 'the account prints under its group');

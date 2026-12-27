@@ -49,7 +49,31 @@ const CSS = `
   .decl{margin:14px 0 6px}.sign{display:flex;justify-content:space-between;margin-top:26px}
   .sign div{min-width:40%}
 `;
-const LANDSCAPE = '@page{size:A4 landscape;margin:8mm}';
+const FORM: Record<BillDoc, [string, string]> = {
+  gstr1: ['FORM GSTR 1', 'Details of outward supplies of goods or services'],
+  gstr2: ['FORM GSTR 2', 'Details of inward supplies of goods or services'],
+};
+
+/** A text as a CSS string. */
+const cssText = (text: string): string =>
+  `"${text.replace(/[^A-Za-z0-9 :/.,-]/gu, (c) => `\\${c.codePointAt(0)!.toString(16)} `)}"`;
+
+/**
+ * The number on every page, and from page 2 the short heading of the layout's page header (Gstr_1.xml Section2,
+ * suppressed while PageNumber = 1): the form, the period and the company.
+ */
+const pageRules = (doc: BillDoc, ctx: GstPrintContext): string => {
+  const heading = [
+    ...FORM[doc],
+    gstPrintTitle(ctx.fromDate, ctx.toDate),
+    ctx.company?.CO_NAME ?? '',
+  ];
+  return (
+    `@page{size:A4 landscape;margin:22mm 8mm 8mm;@top-right{content:counter(page);font:10pt Arial;vertical-align:top;padding-top:6mm}` +
+    `@top-center{content:${heading.map(cssText).join('"\\A"')};white-space:pre;text-align:center;font:9pt Arial}}` +
+    `@page :first{margin-top:8mm;@top-center{content:none}@top-right{padding-top:2mm}}`
+  );
+};
 
 const form = (rows: Array<[string, string, string, string]>): string =>
   `<table class="form">${rows
@@ -64,19 +88,16 @@ const verification = (doc: BillDoc): string =>
   `<div class="decl">${esc(DECLARATION[doc])}</div>` +
   `<div class="sign"><div>Place :<br><br>Date :</div><div>Full Singature of the authorised signatory<br><br>Name :<br><br>Status:</div></div>`;
 
-function shell(title: string, body: string): string {
+function shell(title: string, body: string, rules: string): string {
   return (
     `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>` +
-    `<style>${CSS}${LANDSCAPE}</style></head><body>${body}</body></html>`
+    `<style>${CSS}${rules}</style></head><body>${body}</body></html>`
   );
 }
 
 const header = (doc: BillDoc, ctx: GstPrintContext, extra: string): string => {
   const title = gstPrintTitle(ctx.fromDate, ctx.toDate);
-  const heading =
-    doc === 'gstr1'
-      ? ['FORM GSTR 1', 'Details of outward supplies of goods or services']
-      : ['FORM GSTR 2', 'Details of inward supplies of goods or services'];
+  const heading = FORM[doc];
   const gstNo = ctx.company?.CO_GST_NO ?? '';
   const rows: Array<[string, string, string, string]> = [
     ['1', '', 'GST No :', gstNo],
@@ -139,6 +160,7 @@ export function gstBillsHtml(
   return shell(
     `${doc === 'gstr1' ? 'GSTR 1' : 'GSTR 2'} ${gstPrintTitle(ctx.fromDate, ctx.toDate)}`,
     body,
+    pageRules(doc, ctx),
   );
 }
 

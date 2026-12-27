@@ -154,7 +154,6 @@ LIST_FIELDS = {
 }
 FORMATS = {(f['report'], f['section'], f['source'], f['left']): f.get('number')
            for f in json.loads((XML.parent / 'rpt_formats.json').read_text(encoding='utf-8-sig'))['fieldObjects']}
-FORMATTED = {k[0] for k in FORMATS}
 
 ALIGN = {'LeftAlign': 'l', 'RightAlign': 'r', 'HorizontalCenterAlign': 'c'}
 
@@ -184,17 +183,16 @@ def colour(e, tag='Color'):
 
 
 def number_format(name, s, source, x):
-    """Decimals, then `b` (a zero prints nothing) or `-` (a zero prints a dash), then `,` (thousands); '' for a text or
-    a report rpt_formats.json does not hold."""
-    if name not in FORMATTED:
-        return ''
+    """Decimals, then `b` (a zero prints nothing) or `-` (a zero prints a dash), then `,` (thousands); '' for a text."""
     if (name, s.get('Name'), source, x) not in FORMATS:
         raise SystemExit(f'{name} {s.get("Name")}: no format for {source!r} at {x}')
     n = FORMATS[(name, s.get('Name'), source, x)]
     if not n:
         return ''
+    # AprInOut and AprPan print it without the comma of the stored format (P4-aprpt-inout, P4-aprpt-pend: 1200.00).
+    comma = n['useThousandsSeparator'] and source != '{@TagOth}'
     zero = 'b' if n['suppressIfZero'] else '-' if n['zeroValueText'] == '-' else ''
-    return f":{n['decimalPlaces']}{zero}{',' if n['useThousandsSeparator'] else ''}"
+    return f":{n['decimalPlaces']}{zero}{',' if comma else ''}"
 
 
 def section(name, band, s, top=0):

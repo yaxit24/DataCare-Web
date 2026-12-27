@@ -371,6 +371,10 @@ export class PlaywrightPdfRenderer implements PdfRenderer {
           return route.abort();
         });
         await page.setContent(html, { waitUntil: 'load', timeout: timeoutMs });
+        // Chromium prints a table's footer on every sheet; a total belongs under the last line, once.
+        await page.evaluate(
+          "document.head.append(Object.assign(document.createElement('style'), { textContent: 'tfoot{display:table-row-group}' }))",
+        );
         await splitLongTables(page, html);
         if (this.options.inspect) await this.options.inspect(page, inspection);
         const buffer = Buffer.from(

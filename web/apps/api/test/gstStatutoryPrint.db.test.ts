@@ -549,8 +549,8 @@ class CapturingRenderer implements PdfRenderer {
       'Intra State Consumers',
       '250,300.00',
       '-',
-      '3,754.50',
-      '3,754.50',
+      '3754.50',
+      '3754.50',
     ]);
     expect(rows3(body)).toContainEqual(['3', 'Inter State Consumers', '500.00', '15.00', '-', '-']);
     // Inward: purchases and the sales return (all TAX_SIGN '-') positive: -(100 + 400) now 500, CGST / SGST 7.50;
@@ -677,8 +677,8 @@ class CapturingRenderer implements PdfRenderer {
         'Intra State Consumers',
         '250,700.00',
         '-',
-        '3,760.50',
-        '3,760.50',
+        '3760.50',
+        '3760.50',
       ]);
     } finally {
       await exec(`DELETE FROM "TAX_DATA" WHERE tenant_id=$1 AND "VCH_NO"='00033'`, TENANT);

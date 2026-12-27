@@ -1,10 +1,10 @@
 import { withTxBudget } from '../../shared/txBudget.js';
-import { crystalPage, type Item } from '../crystalPage.js';
+import { crystalPage, printed, type Item } from '../crystalPage.js';
 import { formatColumn } from './engine.js';
 import { exportTable, printedBands, type ExportableResult } from './exportRows.js';
 import { PRINT_FORMS, type PrintForm } from './printForms.js';
 import { rpAllReportHtml } from './reportHtml.js';
-import type { RpAllBand, RpAllColumn, RpAllGroup, RpAllRow } from './types.js';
+import type { RpAllBand, RpAllColumn, RpAllGroup, RpAllRow, RpAllValue } from './types.js';
 
 /**
  * The print of an RP_ALL report as the desktop's Crystal preview draws it (RP_ALL.cs:7665-7677): company, address and
@@ -72,14 +72,19 @@ export function rpAllPrintHtml(result: PrintableResult, company: PrintCompany): 
   // Some templates start each party, book or employee on a new page (EnableNewPageBefore), but for the first.
   const newPage = new Set(form.newPage);
 
+  // A figure prints in the number format of its field in the template, which is not always the one of the screen's column.
+  const textOf = (column: RpAllColumn, value: RpAllValue, item: Item, where: RpAllBand): string =>
+    item.format && isNumber(item) && value !== null && value !== undefined
+      ? printed(Number(value), item.format)
+      : formatColumn(column, value, where);
   const rowValue = (row: RpAllRow) => (item: Item) => {
     const column = columnOf(item, row.level);
-    return column ? formatColumn(column, row.cells[column.key] ?? null, 'row') : undefined;
+    return column ? textOf(column, row.cells[column.key] ?? null, item, 'row') : undefined;
   };
   const totalValue = (totals: Record<string, number>, where: RpAllBand, item: Item) => {
     const column = columnOf(item);
     const total = column && totals[column.key];
-    return column && total !== undefined ? formatColumn(column, total, where) : undefined;
+    return column && total !== undefined ? textOf(column, total, item, where) : undefined;
   };
   // The first row under a group holds the fields its bands print beside the sums (voucher number, date, tag).
   const firstRow = new Map<string, RpAllRow>();
@@ -103,7 +108,7 @@ export function rpAllPrintHtml(result: PrintableResult, company: PrintCompany): 
       if (own !== undefined) return own;
       const column = columns.get(key);
       if (column && first?.cells[key] !== undefined)
-        return formatColumn(column, first.cells[key] ?? null, 'row');
+        return textOf(column, first.cells[key] ?? null, item, 'row');
     }
     return undefined;
   };
