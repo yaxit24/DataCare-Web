@@ -22,6 +22,13 @@ import {
   twipsToPx,
   type LabelDpi,
 } from './tagLabelFit.js';
+import {
+  LabelRollValidationError,
+  labelRoll,
+  placeOnRoll,
+  type LabelRoll,
+  type RollPlace,
+} from './tagLabelRoll.js';
 import { esc, tagLabelFile, tagLabelLines, type PrintableTag } from './tagPrint.js';
 
 /** The printer of this device (web additions, desktop-adaptations.md "Label printer setup"). */
@@ -33,7 +40,18 @@ export interface LabelPrinterOptions {
   dpi?: unknown;
   /** The Test Label: a frame round the first label, then the settings and a 40 mm line in the next position. */
   test?: boolean;
+  /** `roll`: every page is one label of `width` x `height` mm, printed on its first `printed` mm. Else the file's A4. */
+  paper?: unknown;
+  width?: unknown;
+  height?: unknown;
+  printed?: unknown;
 }
+
+/** The device's setup as a request carries it (query or body); the Test Label is asked for separately. */
+export const labelPrinterOf = (from: any): LabelPrinterOptions => ({
+  ...{ x: from?.x, y: from?.y, dpi: from?.dpi, paper: from?.paper },
+  ...{ width: from?.width, height: from?.height, printed: from?.printed },
+});
 
 const QR_MODULES = 29; // 21 modules of a version 1 symbol and the 4-module quiet zone on each side
 const n4 = (value: number): string => String(Number(value.toFixed(4)));
@@ -57,6 +75,7 @@ function placeTexts(
   objects: TagLabelObject[],
   subLines: string[],
   qrRight: number,
+  scale = 1,
 ): Placed[] {
   const lines = tagLabelLines(t);
   const textOf: Partial<Record<TagLabelObject['field'], string>> = {
@@ -70,7 +89,7 @@ function placeTexts(
     grCode: t.grCode ?? '',
   };
   const sub = objects.find((o) => o.field === 'sub');
-  const subBottom = sub ? sub.top + subLines.length * SUB_LINE_TWIPS : 0;
+  const subBottom = sub ? sub.top + subLines.length * SUB_LINE_TWIPS * scale : 0;
   let tagEnd = 0;
   const placed: Placed[] = [];
   for (const object of objects) {
@@ -81,7 +100,7 @@ function placeTexts(
       sub &&
       subLines.length &&
       object.left < sub.left &&
-      object.top + object.height > sub.top + 20 &&
+      object.top + object.height > sub.top + 20 * scale &&
       object.top < subBottom
     )
       width = Math.min(width, sub.left - object.left - 10);
@@ -106,11 +125,18 @@ function placeTexts(
 const box = (o: TagLabelObject): string =>
   `top:${pt(o.top)};left:${pt(o.left)};width:${pt(o.width)};height:${pt(o.height)}`;
 
-function textBox({ object: o, text, indent, size }: Placed): string {
+/** On a roll nothing is cut: a text still too long at the smallest readable size is set narrower at that height. */
+function whole(text: string, size: number, bold: boolean, room: number, roll: boolean): string {
+  const width = textEm(text, bold) * size * 20;
+  if (!roll || width <= room) return esc(text);
+  return `<span class="narrow" style="transform:scaleX(${n4((room * 0.97) / width)})">${esc(text)}</span>`;
+}
+
+function textBox({ object: o, text, indent, size }: Placed, roll: boolean): string {
   const align = indent ? 'left' : (o.align ?? 'left');
   return (
     `<div class="o ${o.field}" style="${box(o)};font-size:${size}pt;font-weight:${o.bold ? 700 : 400};text-align:${align}` +
-    `${indent ? `;padding-left:${pt(Number(indent.toFixed(1)))}` : ''}">${esc(text)}</div>`
+    `${indent ? `;padding-left:${pt(Number(indent.toFixed(1)))}` : ''}">${whole(text, size, Boolean(o.bold), o.width - indent, roll)}</div>`
   );
 }
 
@@ -188,6 +214,9 @@ function labelObjects(
   t: PrintableTag,
   at: { left: number; top: number },
   dpi: LabelDpi,
+  subLines: string[],
+  scale = 1,
+  roll = false,
 ): string {
   const objects = place.objects.filter(
     (o) =>
@@ -197,7 +226,6 @@ function labelObjects(
         (o.suppress === 'tag' && !t.tagNo)
       ),
   );
-  const subLines = linesThatFit(place, t);
   const qr = objects.find((o) => o.field === 'qr');
   // The right edge of the symbol itself and one module: the shop name's box reaches over the QR picture.
   const qrRight =
@@ -205,24 +233,96 @@ function labelObjects(
       ? qr.left + qr.width / 2 + (qrSide(qr, dpi) / QR_MODULES) * (QR_MODULES / 2 - 4 + 1)
       : 0;
   const texts = new Map(
-    placeTexts(t, objects, subLines, qrRight).map((p) => [p.object, textBox(p)]),
+    placeTexts(t, objects, subLines, qrRight, scale).map((p) => [p.object, textBox(p, roll)]),
   );
   return objects
     .map((o) => {
       if (o.field === 'barcode') return barcodeBox(t, o, at, dpi);
       if (o.field === 'qr') return qrBox(t, o, at, dpi);
       if (o.field !== 'sub') return texts.get(o) ?? '';
-      const height = Math.max(o.height, subLines.length * SUB_LINE_TWIPS);
+      const step = SUB_LINE_TWIPS * scale;
+      const room = SUB_FIELD_TWIPS * scale;
+      const height = Math.max(o.height, subLines.length * step);
       const lines = subLines
         .map((line) => {
-          const size = fitFontSize(line, 6, false, SUB_FIELD_TWIPS);
-          return `<div class="sl" style="height:${pt(SUB_LINE_TWIPS)}${size === 6 ? '' : `;font-size:${size}pt`}">${esc(line)}</div>`;
+          const size = fitFontSize(line, 6 * scale, false, room);
+          return `<div class="sl" style="height:${pt(step)}${size === 6 ? '' : `;font-size:${size}pt`}${roll ? `;line-height:${n4(7.5 * scale)}pt` : ''}">${whole(line, size, false, room, roll)}</div>`;
         })
         .join('');
       return `<div class="o sub" style="${box({ ...o, height })}">${lines}</div>`;
     })
     .join('');
 }
+
+/** The narrowest bar printed on a roll: 0.12 mm (one dot at 203 dpi, two at 300), about the least a hand scanner reads. */
+const MIN_BAR_MM = 0.12;
+
+/** The bar code with bars that can be scanned fits this many twips. */
+function codeFits(tagNo: string, width: number, dpi: LabelDpi): boolean {
+  const { total, narrow } = code39Dots(tagNo, width, dpi);
+  return total <= Math.floor((width * dpi) / 1440) && (narrow * 25.4) / dpi >= MIN_BAR_MM;
+}
+
+/**
+ * The layout with a code that can be read: in its own box, else in the whole half of the tag right of the fold. A label
+ * too small for that is refused: without its code it is worth nothing.
+ */
+function withCode(t: PrintableTag, at: RollPlace, file: string, roll: LabelRoll, dpi: LabelDpi) {
+  const objects = at.place.objects.map((o) => {
+    if (o.field === 'qr' && qrSide(o, dpi) >= (2 * QR_MODULES * 1440) / dpi) return o;
+    if (o.field === 'barcode' && codeFits(t.tagNo, o.width, dpi)) return o;
+    if (o.field === 'barcode' && codeFits(t.tagNo, at.codeRoom.width, dpi))
+      return { ...o, ...at.codeRoom };
+    if (o.field !== 'barcode' && o.field !== 'qr') return o;
+    throw new LabelRollValidationError(
+      `The label (${roll.printed} x ${roll.height} mm printed) is too small for the code of tag ${t.tagNo} in ${file} at ${dpi} dpi. Choose a larger label${o.field === 'qr' ? '' : ' or the print file QrPrint10'}.`,
+    );
+  });
+  return { ...at.place, objects };
+}
+
+/** The Test Label's edges on a roll. Only the corners: a line down the side would stand in the bar code's quiet zone. */
+const CORNERS = ['top:0;left:0', 'top:0;right:0', 'bottom:0;left:0', 'bottom:0;right:0']
+  .map((at) => {
+    const sides = at.replaceAll(':0', '').split(';');
+    return `<div class="corner" style="${at};${sides.map((side) => `border-${side}:0.5pt solid #000`).join(';')}"></div>`;
+  })
+  .join('');
+
+/** The labels of a roll: one page a label, the page as large as the label. */
+function rollPages(
+  tags: Array<PrintableTag | null>,
+  file: string,
+  roll: LabelRoll,
+  shift: { x: number; y: number },
+  dpi: LabelDpi,
+  test: boolean,
+): string {
+  const layout = TAG_LABEL_LAYOUTS[file]!;
+  const pages = tags.map((t) => {
+    if (!t) return '<div class="page"><div class="lbl blank" aria-hidden="true"></div></div>';
+    const subLines = linesThatFit(layout, t);
+    const at = placeOnRoll(file, layout, subLines.length, roll, shift);
+    const place = withCode(t, at, file, roll, dpi);
+    const { scale } = at;
+    const [left, top] = [n2(at.left), n2(at.top)];
+    return (
+      `<div class="page"><div class="lbl" data-file="${esc(file)}" style="top:${pt(top)};left:${pt(left)}">` +
+      `${labelObjects(place, t, { left, top }, dpi, subLines, scale, true)}</div>` +
+      `${test ? CORNERS : ''}</div>`
+    );
+  });
+  // The Test Label's second label: the settings, and a line to measure that a short label has room for.
+  const line = roll.width >= 45 ? 40 : 15;
+  if (test)
+    pages.push(
+      `<div class="page"><div class="o" style="top:3pt;left:4pt;font-size:5pt">${esc(file)} ${dpi} dpi, right ${shift.x.toFixed(1)}, down ${shift.y.toFixed(1)} mm</div>` +
+        `<div class="scale" style="top:11pt;left:4pt;width:${line}mm"></div>` +
+        `<div class="o" style="top:12pt;left:6pt;font-size:5pt">this line is ${line} mm</div></div>`,
+    );
+  return pages.join('');
+}
+const n2 = (value: number): number => Number(value.toFixed(2));
 
 /** The Test Label's frame (the label's own edges) and the line of the next position: settings and a 40 mm scale. */
 function testMarks(place: TagLabelLayout, layoutName: string, x: number, y: number, dpi: LabelDpi) {
@@ -274,6 +374,18 @@ export function renderTagLabels(
     height: place.height,
   }));
   const count = tags.filter(Boolean).length;
+  const roll = labelRoll(printer);
+  if (roll) {
+    const body = rollPages(
+      labels.map(({ t }) => t),
+      layout.name,
+      roll,
+      { x, y },
+      dpi,
+      Boolean(printer.test),
+    );
+    return sheetHtml(body, count, roll);
+  }
   const marks = printer.test ? testMarks(place, layout.name, x, y, dpi) : null;
   const pages = paginate(labels, PAGE_HEIGHT_TWIPS - mt - mb)
     .map((page) => {
@@ -283,7 +395,7 @@ export function renderTagLabels(
         top += height;
         const style = `style="height:${pt(height)}"`;
         return t
-          ? `<div class="lbl" data-file="${esc(layout.name)}" ${style}>${labelObjects(place, t, at, dpi)}${marks?.frame ?? ''}</div>`
+          ? `<div class="lbl" data-file="${esc(layout.name)}" ${style}>${labelObjects(place, t, at, dpi, linesThatFit(place, t))}${marks?.frame ?? ''}</div>`
           : `<div class="lbl blank" aria-hidden="true" ${style}></div>`;
       });
       const note = marks
@@ -292,10 +404,23 @@ export function renderTagLabels(
       return `<div class="page" style="padding:${pt(Number(topEdge.toFixed(2)))} 0 0 ${pt(Number(left.toFixed(2)))}">${cells.join('')}${note}</div>`;
     })
     .join('');
+  return sheetHtml(pages, count, null);
+}
+
+/** The page box is a hair lower than the paper, as on A4, so no empty label follows a rounded-up page. */
+const rollCss = (roll: LabelRoll): string =>
+  `      .page{position:relative;width:${roll.width}mm;height:${n2(roll.height - 0.2)}mm}
+      .page .lbl{position:absolute}
+      .narrow{display:inline-block;transform-origin:0 50%}
+      .corner{position:absolute;width:4mm;height:1.5mm}
+`;
+
+/** The document round the pages: A4, or a page of one label. */
+function sheetHtml(pages: string, count: number, roll: LabelRoll | null): string {
   return `<!doctype html><html><head><meta charset="utf-8"><title>Tag Labels (${count})</title>
     <style>
       *{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}
-      @page{size:A4;margin:0}
+      @page{size:${roll ? `${roll.width}mm ${roll.height}mm` : 'A4'};margin:0}
       body{margin:0}
       .page{width:210mm;height:296mm;overflow:hidden;break-after:page}
       .page:last-child{break-after:auto}
@@ -308,7 +433,7 @@ export function renderTagLabels(
       .bctext{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
       .frame{position:absolute;top:0;left:0;border:0.5pt solid #000}
       .scale{position:absolute;width:40mm;height:4pt;border:solid #000;border-width:0.75pt 0.75pt 0}
-      @media screen{.page{background:#fff;outline:1px solid #ccc;margin-bottom:8px}.lbl{outline:1px dashed #bbb}}
+${roll ? rollCss(roll) : ''}      @media screen{.page{background:#fff;outline:1px solid #ccc;margin-bottom:8px}.lbl{outline:1px dashed #bbb}}
       @media print{.noprint{display:none}}
     </style></head><body>
     <div class="noprint" style="margin-bottom:8px"><button onclick="window.print()">Print</button> ${count} label(s)</div>

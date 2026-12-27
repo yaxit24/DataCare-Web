@@ -2327,6 +2327,78 @@ export const tagPrint = {
         }),
     ),
     C(
+      'output.label-roll',
+      'T16',
+      'output',
+      "C12, web addition (desktop-adaptations.md, Labels on a roll): the desktop's label files are A4 (BarPrint10.xml PrintOptions PaperSize PaperA4) and UT_TAG_PRINT.cs:5174-5199 sets no paper, so A4 is the choice until another is made. Label roll makes every page one label of the chosen or typed size, kept in this browser; a label too small for the code answers with a page that says so; A4 again prints the plain sheet",
+      async (ctx) =>
+        withCase(ctx, async () => {
+          await putFiles(ctx, fourFiles('BarPrint10'));
+          const { page } = await ctx.session();
+          await page.setViewportSize({ width: 1366, height: 768 });
+          await openScreen(page);
+          const setup = page.getByTestId('label-printer-setup');
+          const printed = async () => {
+            const [popup] = await Promise.all([
+              page.context().waitForEvent('page', { timeout: 15000 }),
+              button(page, 'Print').click(),
+            ]);
+            await popup.waitForURL(/tag-print-screen\/labels/);
+            const html = await popup.content();
+            await popup.close();
+            return html;
+          };
+          const paper = (html) => /@page\s*{\s*size:\s*([^;]+);/.exec(html)?.[1];
+          const pages = (html) => html.split('class="page"').length - 1;
+          try {
+            await loadVoucher(page);
+            await setup.locator('summary').click();
+            assert.equal(await label(page, 'Paper').inputValue(), 'A4', 'the desktop page first');
+            const plain = await printed();
+            const tags = (plain.match(/class="lbl"/g) ?? []).length;
+            assert.ok(tags > 1, 'more than one tag on the A4 page');
+            assert.equal(pages(plain), 1);
+            await label(page, 'Paper').selectOption('roll');
+            const usual = await label(page, 'Label size').inputValue();
+            await label(page, 'Label size').selectOption('81 x 12 mm, 55 printed');
+            const preset = await printed();
+            await label(page, 'Label height (mm)').fill('14');
+            await label(page, 'Label height (mm)').press('Enter');
+            assert.equal(
+              await label(page, 'Label size').inputValue(),
+              '',
+              'a typed size is an own size',
+            );
+            await setup.getByText('Saved on this computer.', { exact: true }).waitFor();
+            await ctx.shot(page, 'label-roll');
+            await openScreen(page);
+            await setup
+              .getByText('Label printer setup (label roll 81 x 14 mm, 55 printed)', { exact: true })
+              .click();
+            await loadVoucher(page);
+            const own = await printed();
+            await label(page, 'Printed part (mm)').fill('25');
+            await label(page, 'Printed part (mm)').press('Enter');
+            const refused = await printed();
+            await label(page, 'Paper').selectOption('A4');
+            const again = await printed();
+            const observation = [
+              `first ${usual}`,
+              `preset ${paper(preset)} ${pages(preset) === tags}`,
+              `own ${paper(own)} ${pages(own) === tags}`,
+              `25 mm refused ${/is too small for the code of tag \w+ in BarPrint10/.test(refused)}`,
+              `A4 again the same ${again === plain}`,
+            ].join('; ');
+            const expected =
+              'first 100 x 15 mm, 55 printed; preset 81mm 12mm true; own 81mm 14mm true; 25 mm refused true; A4 again the same true';
+            assert.equal(observation, expected);
+            return sheetResult(observation, expected, own);
+          } finally {
+            await page.evaluate(() => localStorage.removeItem('datacare.labelPrinter'));
+          }
+        }),
+    ),
+    C(
       'output.u283-nine-character-tag-fits',
       'T16',
       'output',

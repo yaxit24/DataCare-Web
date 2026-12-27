@@ -105,12 +105,24 @@ export const FIGURES = {
     keys: [...PLACE, 'CO_BOOK', 'AC_CODE', 'ISU_REC'],
     sums: [...stock, 'ADJ_GWT', 'ADJ_NWT'],
   },
-  // R9: what the year began with.
+  // R9: what the year began with; carry.mjs holds it against the figures of the year before.
   openingBalances: {
     table: 'OP_DATA',
     keys: [...PLACE, 'AC_CODE', 'OP_SIGN', 'FINE_SIGN', 'SL_FINE_SIGN'],
     sums: ['OP_AMT', 'FINE_BAL', 'SL_FINE_BAL'],
   },
+  openingStock: {
+    table: 'ITM_OPBL',
+    keys: [...PLACE, 'IT_CODE'],
+    sums: ['ITM_PCS', 'ITM_GWT', 'ITM_NWT'],
+  },
+  tagsSeen: {
+    table: 'MAIN_STOCK',
+    keys: ['LC_CODE', 'TAG_NO', number('VCH_SRNO')],
+    sums: [],
+    only: TAGGED,
+  },
+  accountGroups: { table: 'AC_MAST', keys: ['AC_CODE', 'AC_MAIN_GR'], sums: [] },
 };
 
 /** R7: how many rows each book has and its last voucher number, for every table that holds vouchers. */
