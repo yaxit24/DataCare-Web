@@ -1,5 +1,5 @@
 import type { UserRights } from '@datacare/types';
-import { spendPasswordCheck, verifyWithMigration } from './password.js';
+import { spendPasswordCheck, verifyPassword } from './password.js';
 
 export interface LoginMastRow {
   CO_CODE: string;
@@ -40,7 +40,6 @@ export interface Session {
   lcCode?: string;
   rights: UserRights;
   forcedReset: boolean;
-  legacyPassword: boolean;
 }
 
 export class AuthError extends Error {
@@ -70,8 +69,7 @@ export async function authenticate(deps: AuthDeps, input: AuthInput): Promise<Se
     await deps.audit({ ...base, success: false, reason: 'unknown-user' });
     throw new AuthError('invalid-credentials');
   }
-  const migrated = await verifyWithMigration(user.LOGIN_PWD, input.password);
-  if (!migrated.ok) {
+  if (!(await verifyPassword(user.LOGIN_PWD, input.password))) {
     await deps.audit({ ...base, success: false, reason: 'bad-password' });
     throw new AuthError('invalid-credentials');
   }
@@ -81,7 +79,6 @@ export async function authenticate(deps: AuthDeps, input: AuthInput): Promise<Se
     coCode: user.CO_CODE,
     lcCode: input.lcCode,
     rights: rightsOf(user),
-    forcedReset: migrated.forcedReset || flag(user.PASSWORD_RESET_REQUIRED),
-    legacyPassword: migrated.forcedReset,
+    forcedReset: flag(user.PASSWORD_RESET_REQUIRED),
   };
 }

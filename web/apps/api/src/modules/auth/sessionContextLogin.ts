@@ -3,7 +3,6 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { withTxBudget, READ_COMMITTED_VOUCHER, type TxBudgetPrisma } from '../shared/txBudget.js';
 import { authenticate, AuthError, type AuthInput, type LoginMastRow } from './auth.service.js';
 import { resolveLoginScopeTx } from './businessScope.js';
-import { hashPassword } from './password.js';
 import { loadPrincipalTx, type Principal } from '../rbac/authorization.js';
 import { parseContextEpoch, SESSION_LEDGER_CONTEXT_VERSION } from './sessionContextValue.js';
 import type {
@@ -128,7 +127,6 @@ export async function loginSessionContext(
   );
   const proof = observed;
   if (!proof) throw new AuthError('invalid-credentials');
-  const upgradedHash = authenticated.legacyPassword ? await hashPassword(request.password) : null;
   const sessionId = dependencies.newSessionId?.() ?? randomUUID();
   const refreshJti = dependencies.newRefreshJti?.() ?? randomBytes(32).toString('base64url');
   if (
@@ -166,18 +164,6 @@ export async function loginSessionContext(
       request.tenantId,
       proof.rowId,
     );
-    if (upgradedHash !== null) {
-      const changed = await tx.$executeRawUnsafe(
-        `UPDATE "LOGIN_MAST" SET "LOGIN_PWD"=$1,"PASSWORD_RESET_REQUIRED"='Y',
-          "PASSWORD_CHANGED_AT"=clock_timestamp()
-         WHERE "tenant_id"=$2 AND "row_id"=$3::bigint AND "LOGIN_PWD"=$4`,
-        upgradedHash,
-        request.tenantId,
-        proof.rowId,
-        proof.LOGIN_PWD,
-      );
-      if (changed !== 1) throw new AuthError('invalid-credentials');
-    }
     const scope = await resolveLoginScopeTx(tx, {
       tenantId: request.tenantId,
       coCode: authenticated.coCode,

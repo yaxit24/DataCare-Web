@@ -16,32 +16,6 @@ export class PasswordChangeError extends Error {
   }
 }
 
-export async function upgradeLegacyPassword(
-  prisma: any,
-  input: {
-    tenantId: string;
-    coCode: string;
-    loginName: string;
-    legacyPassword: string;
-  },
-): Promise<void> {
-  const passwordHash = await hashPassword(input.legacyPassword);
-  const changed = Number(
-    await withTxBudget(prisma, input.tenantId, 'voucher', (tx: any) =>
-      tx.$executeRawUnsafe(
-        `UPDATE "LOGIN_MAST"
-            SET "LOGIN_PWD"=$1,"PASSWORD_RESET_REQUIRED"='Y',"PASSWORD_CHANGED_AT"=NOW()
-          WHERE "CO_CODE"=$2 AND "LOGIN_NAME"=$3 AND "LOGIN_PWD"=$4`,
-        passwordHash,
-        input.coCode,
-        input.loginName,
-        input.legacyPassword,
-      ),
-    ),
-  );
-  if (changed !== 1) throw new PasswordChangeError('user-not-found');
-}
-
 export async function changeOwnPassword(
   prisma: any,
   input: {

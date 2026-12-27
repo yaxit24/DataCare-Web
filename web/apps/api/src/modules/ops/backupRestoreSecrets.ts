@@ -108,8 +108,8 @@ export const reapplyLiveSecrets = async (
 };
 
 /**
- * A login whose live password is a temporary one carries PASSWORD_RESET_REQUIRED='Y': an administrator's reset, or a
- * desktop password migrated at its first sign-in (auth/passwordAccount.ts). The restored row carries the archive's
+ * A login whose live password is a temporary one carries PASSWORD_RESET_REQUIRED='Y': an administrator's reset, or the
+ * one-time password of a moved-over company. The restored row carries the archive's
  * flag, which may predate that, so the kept hash would stay valid with no forced change. A pending change is therefore
  * kept: read before the delete, set again after the rows are verified (the archive's own flag is what the checksum
  * proves, so the verification runs first).

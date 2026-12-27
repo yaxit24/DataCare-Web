@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { withTxBudget } from '../shared/txBudget.js';
-import { verifyWithMigration } from '../auth/password.js';
+import { verifyPassword } from '../auth/password.js';
 
 /**
  * Data-repair framework — the safety protocol shared by every operation in the desktop's `MS_UPDATE`
@@ -401,7 +401,7 @@ export async function requireReauthentication(
   );
   const stored = rows[0]?.LOGIN_PWD;
   // A missing login row fails exactly like a wrong password: the caller learns nothing about which it was.
-  const ok = stored ? (await verifyWithMigration(String(stored), candidate)).ok : false;
+  const ok = stored ? await verifyPassword(String(stored), candidate) : false;
   if (!ok) {
     throw new RepairError(
       'reauthentication-failed',
