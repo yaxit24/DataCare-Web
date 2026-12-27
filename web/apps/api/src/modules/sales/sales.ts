@@ -1,3 +1,4 @@
+import { builtInAccountTx } from '../masters/builtInAccounts.js';
 import { valueOldGoldLine } from './oldGoldValuation.js';
 import { walkLiteMrpLinesTx } from './saleLiteMrp.js';
 import { effectiveLabourRate, legacyLabourModeFor } from '../shared/labourDesktop.js';
@@ -640,11 +641,7 @@ async function writeSaleTx(
   // N59/G165: the income account is the book's slot-1 sale-income account (resolved below, once the
   // book policy is known). An explicit request account always wins; it fails closed when needed.
   let salesAc = input.salesAc ?? '';
-  // Tax account authority is the tax policy (TAX_MAST.TAX_AC). It stays a literal fallback for now
-  // because a web-only provisioning gap (TAX_MAST rows at SR_NO 1, code lookup pins SR_NO 0) can leave
-  // the policy account null while tax is still charged by rate — removing it needs that gap closed
-  // first, which is out of scope here. Tracked in the posting-account-literals REMAINING ledger.
-  const fallbackTaxAc = input.taxAc ?? 'GST';
+  // The tax account is the tax policy's (TAX_MAST.TAX_AC); a code without one posts to the company's own GST account.
   const requestedRoundAc = input.roundAc;
 
   const tenantId = input.scope.tenantId;
@@ -745,7 +742,10 @@ async function writeSaleTx(
     );
   }
   const interState = taxPolicy.interState;
-  const taxAc = taxPolicy.taxAc ?? fallbackTaxAc;
+  const taxAc =
+    taxPolicy.taxAc ??
+    input.taxAc ??
+    (input.taxRatePct ? await builtInAccountTx(tx, input.scope, 'GST') : '');
 
   // compute lines + totals
   const computed = lines.map((line) => {
@@ -864,7 +864,7 @@ async function writeSaleTx(
   const tdsAc =
     !isSalesQuotation && tdsAmt !== 0
       ? (await saleTaxAccountTx(tx, input.scope, input.tdsCode, 'TDS')).ac
-      : 'TDS';
+      : '';
 
   // A 100% discount leaves TOT_AMT 0 with priced items: Sales_Ledr then skips the party leg (Ac_Ledr.cs:64
   // `A.TOT_AMT <> 0`) but still credits the lines (:90) and tax (:94), an unbalanced voucher the web refuses.
@@ -1581,7 +1581,8 @@ async function writeSaleTx(
   if (!isSalesQuotation && cashPaidAmt !== 0 && cashAmt === 0)
     cashPaidAc = await resolveBookAccountTx(tx, input.scope, bookPolicy, 2);
   const cashPaidLegs =
-    saleBookTypes.bookType === 'M' || (saleBookTypes.bookType === 'T' && input.acCode !== '00045')
+    saleBookTypes.bookType === 'M' ||
+    (saleBookTypes.bookType === 'T' && !isWalkInAccount(input.acCode))
       ? cashPaidAmt
       : 0;
   // The discount pair and the round-off leg 35 post to the book's slot 5 (Ac_Ledr.cs:155-159 `B.SR_NO = 5`).
@@ -1806,6 +1807,15 @@ async function writeSaleTx(
         input.scope.lcCode,
       )
     : [];
+  // Sales_Ledr's fixed accounts (Ac_Ledr.cs:107 '00097' for the hallmark charge); old metal takes its group's PURC_AC.
+  const hmChargeAc =
+    input.hmChargeAc ??
+    (hmAmt && !isSalesQuotation ? await builtInAccountTx(tx, input.scope, 'HMCHRG') : '');
+  const oldGoldAc =
+    input.oldGoldAc ??
+    (oldMetalItems.some((item) => !purcAcByItem.get(item)) && !isSalesQuotation
+      ? await builtInAccountTx(tx, input.scope, 'OLDGOLD')
+      : '');
   const { ledger, rojmelRows, taxRows } = salePostingRows({
     key,
     acCode: input.acCode,
@@ -1850,9 +1860,9 @@ async function writeSaleTx(
       taxAc,
       roundAc,
       tdsAc,
-      tcsAc: tcsAccount?.ac ?? 'TCS',
+      tcsAc: tcsAccount?.ac ?? '',
       tcsName: tcsAccount?.name ?? '',
-      hmChargeAc: input.hmChargeAc ?? 'HMCHRG',
+      hmChargeAc,
       discountAc,
       cashAc,
       cashPaidAc,
@@ -1878,7 +1888,7 @@ async function writeSaleTx(
     orderAdjust,
     oldMetal: oldGoldDetl.map((g, i) => ({
       row: g as Record<string, unknown>,
-      ac: purcAcByItem.get(oldMetalItems[i] ?? '') ?? input.oldGoldAc ?? 'OLDGOLD',
+      ac: purcAcByItem.get(oldMetalItems[i] ?? '') ?? oldGoldAc,
       amount: valuedOldMetal[i]!.amount,
     })),
     partyMasterName: text(oldMetalParty[0]?.name),

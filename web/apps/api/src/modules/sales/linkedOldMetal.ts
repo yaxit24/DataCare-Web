@@ -1,3 +1,4 @@
+import { isCashSaleParty } from '@datacare/core';
 import { dotNetRoundDouble, round, walkInCashFigures } from '@datacare/core';
 
 /**
@@ -56,7 +57,7 @@ export function linkedSaleCashAmount(p: {
   /** Card, cheque, UPI, scheme and credit notes: received outside the cash, so never booked as cash. */
   otherTenders?: number;
 }): number {
-  if (p.bookType !== 'T' || String(p.acCode).trim() !== '00045') return p.cashAmt;
+  if (p.bookType !== 'T' || !isCashSaleParty(p.acCode)) return p.cashAmt;
   if (p.oldAmt < p.cashAmt) return dotNetRoundDouble(p.cashAmt + p.oldAmt, 0);
   return round(p.total - p.advance - p.kasar - (p.otherTenders ?? 0), 2);
 }
@@ -81,7 +82,7 @@ export function linkedCashPartyRefusal(p: {
   otherTenders?: number;
   digits: 0 | 2;
 }): string | null {
-  if (p.bookType !== 'T' || String(p.acCode).trim() !== '00045') return null;
+  if (p.bookType !== 'T' || !isCashSaleParty(p.acCode)) return null;
   const over = p.oldAmt > p.total;
   const { cash, paid } = walkInCashFigures({ ...p, oldAmount: p.oldAmt });
   if (round(p.cashAmt, 2) === cash && round(p.cashPaid, 2) === paid) return null;

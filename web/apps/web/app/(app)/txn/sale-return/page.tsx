@@ -37,7 +37,7 @@ import type { GridColumnSetup } from '../../../../lib/gridColumnSetup';
 import { balanceLabel } from '../../../../lib/acBalance';
 import { estimateBankLocked } from '../../../../lib/saleEntryRules';
 import { useMasterName } from '../../../../lib/useMasterName';
-import { saleReturnRowSaved, type SaleReturnGridRules } from '@datacare/core';
+import { isCashSaleParty, saleReturnRowSaved, type SaleReturnGridRules } from '@datacare/core';
 import { SaleReturnSavedPanel } from '../../../../components/SaleReturnSavedPanel';
 import { saleReturnAmountType } from '../../../../lib/salesReturnCalculation';
 import {
@@ -81,7 +81,7 @@ const returnPrintUrl = (coBook: string, coYear: string, vchNo: string, copy?: st
 const NO_RIGHTS = 'You Have No Rights.....'; // TR_SALE_RTN.cs:12188-12207, :14946-14950
 const n = (v: unknown) => Number(v || 0);
 /** The parties whose name is typed: 00045 (TR_SALE_RTN.cs:16335-16343), WALKIN in a company the web provisioned. */
-const typedName = (acCode: string) => ['00045', 'WALKIN'].includes(acCode.trim().toUpperCase());
+const typedName = isCashSaleParty;
 /** The form turns letters into capitals and drops the apostrophe (KeyPress, TR_SALE_RTN.cs:10451-10462). */
 const typed = (value: string) => value.toUpperCase().replaceAll("'", '');
 

@@ -1,3 +1,4 @@
+import { isWalkInAccount } from '../masters/walkInParty.js';
 import { round } from '@datacare/core';
 import { DESKTOP_MESSAGES } from '../shared/desktopMessages.js';
 import { partyCashReceivedTx } from '../finance/finance.js';
@@ -44,7 +45,7 @@ export async function assertSaleReturnReceivedTx(
     )
       throw new SaleValidationError(DESKTOP_MESSAGES.PARTY_IN_DEFAULTER_LIST);
   }
-  if (!(input.cashLimit > 0) || !acCode || acCode === '00045') return;
+  if (!(input.cashLimit > 0) || !acCode || isWalkInAccount(acCode)) return;
   const cashAc = await input.cashAc();
   // An edit has already removed the voucher's own rows (deleteVoucherWriteSetTx), as LedrCash takes them off.
   const prior = cashAc ? await partyCashReceivedTx(tx, scope, acCode, cashAc) : 0;

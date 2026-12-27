@@ -2535,6 +2535,33 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   `00045`; the web applies the same Os Amt 0 rule to the web-provisioned company's walk-in account `WALKIN`, which holds
   00045's role (`web/apps/api/src/modules/masters/walkInParty.ts`).
 
+## Built-in accounts under both codes (C13)
+
+The desktop names some accounts by number in its source or its `TAX_MAST`. A company made on the web has the same
+accounts under names; a company moved over from the desktop keeps the numbers, which are never renamed.
+
+| Account | Number | Web | Desktop line |
+| --- | --- | --- | --- |
+| Cash on hand | 00001 | `CASH` | `BOOK_DETL` slot 2 |
+| Purchase old gold | 00010 | `OLDGOLD` | `GROUP_MAST.PURC_AC` |
+| TDS | 00013 | `TDS` | `Ac_Ledr.cs:112-114` |
+| Order advance | 00020 | `ORDADV` | `Ac_Ledr.cs:131-133` |
+| Cash sales (cash party) | 00045 | `WALKIN` | `TR_SALE.cs:19125` |
+| TCS | 00081 | `TCS` | `Ac_Ledr.cs:96` |
+| GST | 00085 | `GST`, on a purchase `GSTINPUT` | `Ac_Ledr.cs:94, :397` |
+| Hallmark expense | 00096 | `HMEXP` | `Ac_Ledr.cs:440` |
+| Hallmark income | 00097 | `HMCHRG` | `Ac_Ledr.cs:107` |
+
+- **One list** (`web/packages/core/src/accountPairs.ts`) for the API and the screens. The cash party and the order counter
+  party are the same party under either code: old metal against a sale of `WALKIN` is bought on 00050 and paid in cash as
+  on 00045 (`TR_PURC.cs:13724-13740, :15087-15090`), and an order advance held on `ORDADV` gets its ledger pair.
+- **A posting without a configured account** takes whichever code Party Master has
+  (`web/apps/api/src/modules/masters/builtInAccounts.ts`). With neither, the save is refused and names the account; the
+  web used to post to a code the company did not have.
+- **Sales, Hallmark Sale and Sales Quotation** open on the company's own cash party.
+- **Data Refresh** leaves a `WALKIN` bill of an older web version alone when it has a cash-paid ledger pair, which 00045
+  never gets: open the bill and save it. Its old metal moves to 00050 with that save.
+
 ## Mac audit: reports and company utilities (WP-A4, U154-U161, G123)
 
 - **RP_ALL band labels (U155).** A Crystal band prints its group label or total caption at the x-position the template
