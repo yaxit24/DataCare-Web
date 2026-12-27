@@ -227,12 +227,20 @@ export default function SalesEntryPage() {
   const empAsUser = companyFlag(companySettings, 'EMP_AS_USER', 'N');
   const [userEmp, setUserEmp] = useState<string | null>(null);
   // B157, B265: COL_MAST 'SALES', APP_EDITION, SL_ROW_CHANGE
+  const cashParty = useRef('WALKIN');
+  const creditParty = useRef('WALKIN');
   const [rowWalk, setRowWalk] = useState(saleRowWalk({}));
   useEffect(() => {
-    get<{ employee: { empCode: string } | null } & SaleRowSetup>('/sales/entry-helps')
+    get<{ employee: { empCode: string } | null; cashParty?: string | null } & SaleRowSetup>(
+      '/sales/entry-helps',
+    )
       .then((r) => {
         setUserEmp(r.employee?.empCode ?? '');
         setRowWalk(saleRowWalk(r));
+        // C13: the counter party a new bill opens with, under the code this company has.
+        cashParty.current = r.cashParty ?? '';
+        setAcCode((code) => (code === 'WALKIN' ? cashParty.current : code));
+        if (creditParty.current === 'WALKIN') creditParty.current = cashParty.current;
       })
       .catch(() => setUserEmp(''));
   }, []);
@@ -290,7 +298,6 @@ export default function SalesEntryPage() {
   const billPrint = useSalePrint({ coBook, coYear, lcCode, loadedVchNo }, setErr);
   const { printGate } = billPrint;
   const cashRef = useRef<HTMLInputElement>(null);
-  const creditParty = useRef('WALKIN');
   const partyFieldRef = useRef<HTMLDivElement>(null);
   const voucherNoRef = useRef<HTMLInputElement>(null);
   const backToNumber = useNumberAfterSave(voucherNoRef, busy || !!billPrint.menu);
@@ -555,8 +562,8 @@ export default function SalesEntryPage() {
     setErr('');
     setVchDate(todayLocal());
     setRefNo('');
-    setAcCode('WALKIN');
-    creditParty.current = 'WALKIN';
+    setAcCode(cashParty.current);
+    creditParty.current = cashParty.current;
     setAcName('');
     tax.reset();
     setTypedTax(null);

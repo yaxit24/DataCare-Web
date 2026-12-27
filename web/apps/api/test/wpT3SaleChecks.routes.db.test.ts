@@ -1063,6 +1063,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
       edition: 'A',
       upiTypes: [], // SAL-135: the UPI types saved so far (TR_SALE.cs:6983), none here
       columnCaptions,
+      cashParty: 'WALKIN', // C13: this company's own cash party
     });
     await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='Y' WHERE tenant_id=$1`, tenantId);
     try {
@@ -1074,6 +1075,7 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
         edition: 'A',
         upiTypes: [],
         columnCaptions,
+        cashParty: 'WALKIN',
       });
     } finally {
       await exec(`UPDATE "CO_SET_NEW" SET "EMP_AS_USER"='N' WHERE tenant_id=$1`, tenantId);

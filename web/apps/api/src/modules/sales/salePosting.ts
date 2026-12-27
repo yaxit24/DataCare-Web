@@ -3,6 +3,7 @@
  * values it saves; the Data Refresh account check (saleRefresh.ts) feeds it the stored SL_* rows, so both post one
  * way: Sales_Ledr (Ac_Ledr.cs:61-172), Sales_Rojmel (Ac_Rojmel.cs:61-113), Sales_GST (Ac_Tax.cs:92-98).
  */
+import { isOrderCounterAccount } from '../masters/walkInParty.js';
 import { round, type BillTotals } from '@datacare/core';
 import type { LedgerLine, PostInput } from '../posting/posting.js';
 import type { LineLeg } from '../posting/lineLegs.js';
@@ -183,10 +184,10 @@ export function salePostingRows(f: SalePostingFacts): {
       card: { ac: a.cardAc, amount: f.cardLegs },
       scheme: f.scheme,
       upi: f.upiLegs,
-      // SL_ORD_ADJ rows whose order account is the advance account 00020 (Ac_Ledr.cs:131-133).
+      // SL_ORD_ADJ rows whose order account is the advance account, 00020 or ORDADV (C13; Ac_Ledr.cs:131-133).
       orders: f.orders.map((row) => ({
         ac: row.ordAcCode,
-        amount: row.ordAcCode === '00020' ? row.amount : 0,
+        amount: isOrderCounterAccount(row.ordAcCode) ? row.amount : 0,
       })),
       oldMetal: f.oldMetal.map((metal) => ({ ac: metal.ac, amount: metal.amount })),
       // KASAR_AMT + POINT_VAL (Ac_Ledr.cs:151-153).

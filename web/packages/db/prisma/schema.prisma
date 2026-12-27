@@ -1321,7 +1321,7 @@ model CONV_MAST {
   CON_NAME       String?  @db.VarChar(255)
   RATE_DATE      String?  @db.VarChar(255)
   SILVER_OZ_RATE Float?
-  CURRENCY_RATE  Decimal? @db.Decimal(18, 2)
+  CURRENCY_RATE  Float?
   OUNCES_CONV    Float?
   GOLD_PR_RATE   Float?
   GOLD_SL_RATE   Float?

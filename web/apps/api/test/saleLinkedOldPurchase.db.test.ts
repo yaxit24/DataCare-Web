@@ -4,7 +4,6 @@ import { PrismaClient, withTenant } from '@datacare/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
-import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { createSale, deleteSale, editSale } from '../src/modules/sales/sales.js';
 import {
   linkedOldPurchaseHook,
@@ -14,6 +13,7 @@ import {
 } from '../src/modules/sales/linkedOldPurchaseSale.js';
 import { deletePurchase, editPurchase, getPurchase } from '../src/modules/purchase/purchase.js';
 import { formatVoucherNo as fmt } from '../src/modules/vouchers/numbering.js';
+import { seedLinked } from './support/linkedSaleCompany.js';
 import { tenantTables } from './support/tenantSnapshot.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
 
@@ -74,77 +74,6 @@ const PURCHASE_TABLES = [
   'ROJ_MEL_DATA',
   'TEMP_BOOK_DATA',
 ];
-
-/** Seed a company with a T sale book SL, an M sale book EST, URD books 043/044 and synthetic parties and items. */
-async function seedLinked(owner: PrismaClient, runtime: PrismaClient, tenant: string) {
-  await seedCompany(runtime, tenant, CO, { coName: 'OG2', lcCode: LC });
-  const copyBook = async (from: string, to: string, set: Record<string, string>) => {
-    for (const table of ['BOOK_DATA', 'BOOK_DETL']) {
-      const cols: string[] = (
-        await owner.$queryRawUnsafe<Array<{ c: string }>>(
-          `SELECT column_name c FROM information_schema.columns
-            WHERE table_schema='public' AND table_name=$1 AND column_name<>'row_id' ORDER BY ordinal_position`,
-          table,
-        )
-      ).map((r) => r.c);
-      const select = cols
-        .map((c) =>
-          c === 'CO_BOOK' ? '$3' : table === 'BOOK_DATA' && c in set ? `'${set[c]}'` : `"${c}"`,
-        )
-        .join(',');
-      // G104: seedCompany provisions 043 / 044 itself; these cases keep their PR copy, so the seeded row goes first.
-      await owner.$executeRawUnsafe(
-        `DELETE FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
-        tenant,
-        to,
-      );
-      await owner.$executeRawUnsafe(
-        `INSERT INTO "${table}"(${cols.map((c) => `"${c}"`).join(',')})
-         SELECT ${select} FROM "${table}" WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
-        tenant,
-        from,
-        to,
-      );
-    }
-  };
-  await copyBook('PR', '043', { BOOK_NAME: 'Gold URD Purchase', BOOK_SNAME: 'GLURD' });
-  await copyBook('PR', '044', { BOOK_NAME: 'Silver URD Purchase', BOOK_SNAME: 'SLURD' });
-  await copyBook('SL', 'EST', { BOOK_NAME: 'Estimate', BOOK_TYPE: 'M' });
-  await withTenant(runtime, tenant, async (tx: any) => {
-    await tx.$executeRawUnsafe(
-      `UPDATE "CO_SET_NEW" SET "TOT_AMT_ROF"=2 WHERE tenant_id=$1 AND "CO_CODE"=$2`,
-      tenant,
-      CO,
-    );
-    await tx.$executeRawUnsafe(
-      `UPDATE "CO_SET" SET "TAX_ROF"=NULL,"LBR_ROF"=NULL,"ITM_RATE_ROF"=NULL,"CASH_LIMIT"=NULL,"LOCK_DATE"=NULL
-        WHERE tenant_id=$1 AND "CO_CODE"=$2`,
-      tenant,
-      CO,
-    );
-    await tx.$executeRawUnsafe(
-      `INSERT INTO "AC_MAST"(tenant_id,"CO_CODE","LC_CODE","AC_CODE","AC_NAME","AC_GST_TYPE","AC_GR")
-       VALUES ($1,$2,$3,'OGCUST','Synthetic Old Gold Buyer','L','20'),
-              ($1,$2,$3,'00045','SYNTHETIC CASH SALES','L','20')`,
-      tenant,
-      CO,
-      LC,
-    );
-    await tx.$executeRawUnsafe(
-      `INSERT INTO "GROUP_MAST"(tenant_id,"CO_CODE","GR_CODE","GR_NAME","SALE_AC","PURC_AC")
-       VALUES ($1,$2,'OG1','Synthetic Gold','SALES','PURCHASE'),($1,$2,'OS1','Synthetic Silver','SALES','PURCHASE')`,
-      tenant,
-      CO,
-    );
-    await tx.$executeRawUnsafe(
-      `INSERT INTO "ITEM_MAST"(tenant_id,"CO_CODE","IT_CODE","IT_NAME","IT_TYPE","GR_CODE")
-       VALUES ($1,$2,'OGS22','Synthetic Gold 22','G','OG1'),($1,$2,'OLDG','Synthetic Old Gold','G','OG1'),
-              ($1,$2,'OLDS','Synthetic Old Silver','S','OS1')`,
-      tenant,
-      CO,
-    );
-  });
-}
 
 d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
   const TENANT = 'og2-linked-sale';
@@ -350,102 +279,106 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
         vchNo,
       )
     )[0].n as number;
-  const walkIn = (over: Record<string, unknown> = {}) =>
-    sale({ acCode: '00045', acName: 'Walk In', ...over });
+  // C13: 00045 and the web company's WALKIN are one party.
+  describe.each(['00045', 'WALKIN'])('cash party %s', (PARTY) => {
+    const walkIn = (over: Record<string, unknown> = {}) =>
+      sale({ acCode: PARTY, acName: 'Walk In', ...over });
 
-  it('cash party 00045: the purchase is booked on 00050, pays itself in cash, and CASH_AMT is grossed up', async () => {
-    const probe = await create(walkIn({ cashAmt: 1 }));
-    const total = (await header(probe.vchNo)).tot;
-    const cash = Math.round(total - 3000); // TR_SALE.cs:19125-19150: Round(TOT − old − adv − kasar − UPI, 0)
-    // The purchase is sent without any cash: the server sets it (TR_PURC.cs:15087-15090).
-    const saved = await create(walkIn({ cashAmt: cash }), { gold: goldPurchase(3000) as any });
-    const [pr] = await purchases('043');
-    expect(pr.AC_CODE).toBe('00050');
-    expect(pr.os).toBe(0);
-    const stored = await rows(
-      `SELECT "CASH_AMT"::float c FROM "PR_DATA" WHERE tenant_id=$T AND "CO_BOOK"='043' AND "VCH_NO"=$1`,
-      pr.VCH_NO,
-    );
-    expect(stored[0].c).toBe(3000);
-    expect(await cashOf('043', pr.VCH_NO)).toBe(-3000); // the purchase credits cash 3000
-    expect(await partyNet('00050')).toBeCloseTo(0, 2);
-    const h = await header(saved.vchNo);
-    expect(h.gl_amt).toBe(pr.tot); // TOT_AMT for 00050 (TR_PURC.cs:13285)
-    expect(h.os).toBeCloseTo(total - cash - pr.tot, 2);
-    // old (3000) < cash → CASH_AMT = Math.Round(cash + old, 0) (TR_SALE.cs:15071-15080), posted on the cash leg.
-    expect(h.cash).toBe(Math.round(cash + 3000));
-    expect(await cashOf('SL', fmt(saved.vchNo))).toBe(Math.round(cash + 3000));
-    // The cash book nets to the cash the customer actually paid.
-    expect((await cashOf('SL', fmt(saved.vchNo))) + (await cashOf('043', pr.VCH_NO))).toBe(cash);
-  });
-
-  it('cash party 00045: any other cash or cash paid is refused with the expected figure', async () => {
-    const probe = await create(walkIn({ cashAmt: 1 }));
-    const total = (await header(probe.vchNo)).tot;
-    const cash = Math.round(total - 3000);
-    await expect(
-      create(walkIn({ cashAmt: cash + 50 }), { gold: goldPurchase(3000) as any }),
-    ).rejects.toThrow(`the cash must be ${cash.toFixed(2)} and cash paid 0.00`);
-    // Old metal above the bill: no cash, the difference is paid back (TR_SALE.cs:19127-19138).
-    const big = Math.round((total + 500) * 100) / 100;
-    const paid = 500;
-    await expect(
-      create(walkIn({ cashAmt: 0 }), { gold: goldPurchase(big) as any }),
-    ).rejects.toThrow(`cash must be 0.00 and cash paid ${paid.toFixed(2)}`);
-    await expect(
-      create(walkIn({ cashAmt: 0, cashPaid: paid }), {
-        gold: goldPurchase(big, { chequeAmt: 10 }) as any,
-      }),
-    ).rejects.toThrow(/paid in cash only/);
-    const saved = await create(walkIn({ cashAmt: 0, cashPaid: paid }), {
-      gold: goldPurchase(big) as any,
-    });
-    const h = await header(saved.vchNo);
-    expect(h.os).toBeCloseTo(0, 2);
-    const party = await rows(
-      `SELECT coalesce(sum(coalesce("DR_AMT",0)-coalesce("CR_AMT",0)),0)::float n FROM "AC_DATA"
-        WHERE tenant_id=$T AND "CO_BOOK"='SL' AND "VCH_NO"=$1 AND btrim("AC_CODE")='00045'`,
-      fmt(saved.vchNo),
-    );
-    expect(party[0].n).toBeCloseTo(0, 2);
-    expect(await count('PR_DATA', '043')).toBe(1);
-  });
-
-  it.each([
-    ['old metal below the cash', 1000],
-    ['old metal above the cash', 'most'],
-  ] as const)(
-    'cash party 00045 paying a part by card (%s): the card comes off the cash, so nothing is booked twice',
-    async (_name, part) => {
+    it('the purchase is booked on 00050, pays itself in cash, and CASH_AMT is grossed up', async () => {
       const probe = await create(walkIn({ cashAmt: 1 }));
       const total = (await header(probe.vchNo)).tot;
-      const cardAmt = part === 'most' ? Math.round(total) - 3000 - 100 : part;
-      const cash = Math.round(total - 3000 - cardAmt);
-      const card = { cardAmt, cardAc: 'BANK' };
-      // TR_SALE.cs:19140-19148 leaves the card in the cash (Round(TOT − old)), which books money never received.
+      const cash = Math.round(total - 3000); // TR_SALE.cs:19125-19150: Round(TOT − old − adv − kasar − UPI, 0)
+      // The purchase is sent without any cash: the server sets it (TR_PURC.cs:15087-15090).
+      const saved = await create(walkIn({ cashAmt: cash }), { gold: goldPurchase(3000) as any });
+      const [pr] = await purchases('043');
+      expect(pr.AC_CODE).toBe('00050');
+      expect(pr.os).toBe(0);
+      const stored = await rows(
+        `SELECT "CASH_AMT"::float c FROM "PR_DATA" WHERE tenant_id=$T AND "CO_BOOK"='043' AND "VCH_NO"=$1`,
+        pr.VCH_NO,
+      );
+      expect(stored[0].c).toBe(3000);
+      expect(await cashOf('043', pr.VCH_NO)).toBe(-3000); // the purchase credits cash 3000
+      expect(await partyNet('00050')).toBeCloseTo(0, 2);
+      const h = await header(saved.vchNo);
+      expect(h.gl_amt).toBe(pr.tot); // TOT_AMT for 00050 (TR_PURC.cs:13285)
+      expect(h.os).toBeCloseTo(total - cash - pr.tot, 2);
+      // old (3000) < cash → CASH_AMT = Math.Round(cash + old, 0) (TR_SALE.cs:15071-15080), posted on the cash leg.
+      expect(h.cash).toBe(Math.round(cash + 3000));
+      expect(await cashOf('SL', fmt(saved.vchNo))).toBe(Math.round(cash + 3000));
+      // The cash book nets to the cash the customer actually paid.
+      expect((await cashOf('SL', fmt(saved.vchNo))) + (await cashOf('043', pr.VCH_NO))).toBe(cash);
+    });
+
+    it('any other cash or cash paid is refused with the expected figure', async () => {
+      const probe = await create(walkIn({ cashAmt: 1 }));
+      const total = (await header(probe.vchNo)).tot;
+      const cash = Math.round(total - 3000);
       await expect(
-        create(walkIn({ ...card, cashAmt: Math.round(total - 3000) }), {
-          gold: goldPurchase(3000) as any,
-        }),
+        create(walkIn({ cashAmt: cash + 50 }), { gold: goldPurchase(3000) as any }),
       ).rejects.toThrow(`the cash must be ${cash.toFixed(2)} and cash paid 0.00`);
-      const saved = await create(walkIn({ ...card, cashAmt: cash }), {
-        gold: goldPurchase(3000) as any,
+      // Old metal above the bill: no cash, the difference is paid back (TR_SALE.cs:19127-19138).
+      const big = Math.round((total + 500) * 100) / 100;
+      const paid = 500;
+      await expect(
+        create(walkIn({ cashAmt: 0 }), { gold: goldPurchase(big) as any }),
+      ).rejects.toThrow(`cash must be 0.00 and cash paid ${paid.toFixed(2)}`);
+      await expect(
+        create(walkIn({ cashAmt: 0, cashPaid: paid }), {
+          gold: goldPurchase(big, { chequeAmt: 10 }) as any,
+        }),
+      ).rejects.toThrow(/paid in cash only/);
+      const saved = await create(walkIn({ cashAmt: 0, cashPaid: paid }), {
+        gold: goldPurchase(big) as any,
       });
       const h = await header(saved.vchNo);
-      expect(Math.abs(h.os)).toBeLessThan(1);
-      expect(Math.abs(h.cash - (total - cardAmt))).toBeLessThan(1);
-      const [pr] = await purchases('043');
-      // The cash book holds the cash the customer paid, and the card stands beside it once.
-      const net = (await cashOf('SL', fmt(saved.vchNo))) + (await cashOf('043', String(pr.VCH_NO)));
-      expect(Math.abs(net - cash)).toBeLessThan(1);
+      expect(h.os).toBeCloseTo(0, 2);
       const party = await rows(
         `SELECT coalesce(sum(coalesce("DR_AMT",0)-coalesce("CR_AMT",0)),0)::float n FROM "AC_DATA"
-          WHERE tenant_id=$T AND "CO_BOOK"='SL' AND "VCH_NO"=$1 AND btrim("AC_CODE")='00045'`,
+        WHERE tenant_id=$T AND "CO_BOOK"='SL' AND "VCH_NO"=$1 AND btrim("AC_CODE")='${PARTY}'`,
         fmt(saved.vchNo),
       );
-      expect(Math.abs(party[0].n)).toBeLessThan(1);
-    },
-  );
+      expect(party[0].n).toBeCloseTo(0, 2);
+      expect(await count('PR_DATA', '043')).toBe(1);
+    });
+
+    it.each([
+      ['old metal below the cash', 1000],
+      ['old metal above the cash', 'most'],
+    ] as const)(
+      'paying a part by card (%s): the card comes off the cash, so nothing is booked twice',
+      async (_name, part) => {
+        const probe = await create(walkIn({ cashAmt: 1 }));
+        const total = (await header(probe.vchNo)).tot;
+        const cardAmt = part === 'most' ? Math.round(total) - 3000 - 100 : part;
+        const cash = Math.round(total - 3000 - cardAmt);
+        const card = { cardAmt, cardAc: 'BANK' };
+        // TR_SALE.cs:19140-19148 leaves the card in the cash (Round(TOT − old)), which books money never received.
+        await expect(
+          create(walkIn({ ...card, cashAmt: Math.round(total - 3000) }), {
+            gold: goldPurchase(3000) as any,
+          }),
+        ).rejects.toThrow(`the cash must be ${cash.toFixed(2)} and cash paid 0.00`);
+        const saved = await create(walkIn({ ...card, cashAmt: cash }), {
+          gold: goldPurchase(3000) as any,
+        });
+        const h = await header(saved.vchNo);
+        expect(Math.abs(h.os)).toBeLessThan(1);
+        expect(Math.abs(h.cash - (total - cardAmt))).toBeLessThan(1);
+        const [pr] = await purchases('043');
+        // The cash book holds the cash the customer paid, and the card stands beside it once.
+        const net =
+          (await cashOf('SL', fmt(saved.vchNo))) + (await cashOf('043', String(pr.VCH_NO)));
+        expect(Math.abs(net - cash)).toBeLessThan(1);
+        const party = await rows(
+          `SELECT coalesce(sum(coalesce("DR_AMT",0)-coalesce("CR_AMT",0)),0)::float n FROM "AC_DATA"
+          WHERE tenant_id=$T AND "CO_BOOK"='SL' AND "VCH_NO"=$1 AND btrim("AC_CODE")='${PARTY}'`,
+          fmt(saved.vchNo),
+        );
+        expect(Math.abs(party[0].n)).toBeLessThan(1);
+      },
+    );
+  });
 
   it('an edit without linkedOldPurchase is refused when the party or date no longer match the purchase', async () => {
     const saved = await create(sale({ cashAmt: 1000 }), { gold: goldPurchase() as any });
@@ -455,9 +388,9 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     ).rejects.toThrow(
       `The old gold purchase 043/${pr.VCH_NO} is on party OGCUST dated ${DAY}, but this sale now needs party OGCUST dated ${startYear}-06-16: reopen the old-gold purchase`,
     );
-    await expect(edit(saved.vchNo, saved.version, walkIn({ cashAmt: 1000 }))).rejects.toThrow(
-      /now needs party 00050/,
-    );
+    await expect(
+      edit(saved.vchNo, saved.version, sale({ acCode: '00045', cashAmt: 1000 })),
+    ).rejects.toThrow(/now needs party 00050/);
     expect((await header(saved.vchNo)).gl_amt).toBe(pr.os);
   });
 

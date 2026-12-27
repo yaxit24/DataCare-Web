@@ -1,3 +1,4 @@
+import { ACCOUNT_PAIRS } from '@datacare/core';
 import { createHash } from 'node:crypto';
 import { round } from '@datacare/core';
 import { type RefreshCandidate, type RefreshVoucherScope } from '../finance/contraRefresh.js';
@@ -391,7 +392,7 @@ export async function derivePurchasePostingsTx(
     if (
       !debit ||
       !text(debit.AC_CODE) ||
-      text(debit.AC_CODE) === 'HMCHRG' ||
+      ['HMCHRG', ACCOUNT_PAIRS.HMCHRG.number].includes(text(debit.AC_CODE)) ||
       text(debit.LD_CODE) !== text(h.AC_CODE)
     )
       return refuse('ambiguous hallmark expense account evidence');

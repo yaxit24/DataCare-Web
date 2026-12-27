@@ -4,6 +4,7 @@
  * rows it saves; the Data Refresh account check (saleReturnRefresh.ts) feeds them the stored rows, so both post one way
  * (G202, B43).
  */
+import { isWalkInAccount } from '../masters/walkInParty.js';
 import { round, toIsoDate } from '@datacare/core';
 import type { LedgerLine } from '../posting/posting.js';
 import { blank, rojmelLedrKey, type RojmelContext, type RojmelRow } from '../shared/rojmel.js';
@@ -329,7 +330,7 @@ export function buildSaleReturnStock(f: SaleReturnPostingFacts): Row[] {
 export function buildSaleReturnOutstanding(f: SaleReturnPostingFacts & { inout: string }): Row[] {
   const h = f.header;
   const total = num(h.TOT_AMT);
-  if (text(h.AC_CODE) === '00045' || r2(total) === 0) return [];
+  if (isWalkInAccount(h.AC_CODE) || r2(total) === 0) return [];
   return [
     {
       ...f.key,
