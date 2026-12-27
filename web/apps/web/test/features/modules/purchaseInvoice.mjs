@@ -2301,12 +2301,12 @@ export const purchaseInvoice = {
         const [{ itemType }] = await ctx.rows(
           `SELECT coalesce("ITM_TYPE",'') "itemType" FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
         );
-        // An all-metal 'A' book keeps labour in each line's group leg whatever the setting (Ac_Ledr.cs:410).
-        await ctx.rows(
-          `UPDATE "BOOK_DATA" SET "ITM_TYPE"='G' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
-        );
-        await setLabourSetting('N');
         try {
+          // An all-metal 'A' book keeps labour in each line's group leg whatever the setting (Ac_Ledr.cs:410).
+          await ctx.rows(
+            `UPDATE "BOOK_DATA" SET "ITM_TYPE"='G' WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
+          );
+          await setLabourSetting('N');
           const vchNo = await createOne(ctx, page); // 20 g x 150 making = 3,000 labour
           const legs = await ctx.rows(
             `SELECT "AC_CODE" ac,"DR_AMT"::float dr FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2 ORDER BY "LEDR_KEY"`,
@@ -2325,11 +2325,11 @@ export const purchaseInvoice = {
             downstream: { labour },
           };
         } finally {
-          await setLabourSetting(before === 'N' ? 'N' : 'Y');
           await ctx.rows(
             `UPDATE "BOOK_DATA" SET "ITM_TYPE"=nullif($2,'') WHERE tenant_id=$1 AND "CO_CODE"='01' AND "CO_BOOK"='${BOOK}'`,
             itemType,
           );
+          await setLabourSetting(before === 'N' ? 'N' : 'Y');
         }
       },
     ),

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
@@ -9,6 +11,7 @@ import {
   escLeavesWithNoFocus,
   purgeCompany,
   switchCompany,
+  webRoot,
 } from '../harness.mjs';
 import { changedTables, tenantFingerprint } from '../faults.mjs';
 
@@ -57,8 +60,6 @@ const notApplicable = (name, group, source, reason) => ({
   applicable: false,
   reason,
 });
-const blocked = (name, group, source, reason) =>
-  C(name, group, 'read-only', source, async () => ({}), { blocked: reason });
 
 const QUESTION = 'Are You Sure To Import Old Software Data In Next Software ?';
 const COMPLETE = 'Process Are Complete....';
@@ -175,12 +176,19 @@ async function importThroughScreen(page, file) {
   });
   const preview = await choose(page, file);
   assert.equal(preview.status, 200, JSON.stringify(preview.body));
-  const applied = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === '/api/utilities/data-import/lite/apply',
-  );
   await acknowledge(page);
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
-  const r = await applied;
+  const importButton = page.getByRole('button', { name: 'Import', exact: true });
+  assert.equal(
+    await importButton.isEnabled(),
+    true,
+    `Import is offered: ${await page.locator('main').innerText()}`,
+  );
+  const [r] = await Promise.all([
+    page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/utilities/data-import/lite/apply',
+    ),
+    importButton.click(),
+  ]);
   return {
     status: r.status(),
     body: await r.json(),
@@ -1038,11 +1046,51 @@ export const dataImport = {
         }
       },
     ),
-    blocked(
+    C(
       'source.real-lite-mdb',
       'T07',
-      'UT_IMPORT.cs:3193-3202 TrfrConn opens the .mdb with Jet OLEDB 4.0',
-      'no sample file in the repository; the owner must supply one sanitized or synthetic file',
+      'refusal',
+      'UT_IMPORT.cs:3193-3202 TrfrConn opens the .mdb with Jet OLEDB 4.0. A Jet 4 file made by orchestration/compare/lab/litesoft-synthetic/make_litesoft_synthetic.py is read by the real reader; it holds the companies 01 and 02, so company 07 gets nothing. Its import into a company 01 is apps/api/test/dataImportRealFile.db.test.ts',
+      async (ctx) => {
+        // The real reader, not the table fixture of the other cases.
+        delete process.env.DATACARE_IMPORT_FIXTURE_READER;
+        try {
+          await freshCompany(ctx);
+          const s = await companySession(ctx, 'real-mdb');
+          await openScreen(s.page);
+          const before = await companyCounts(ctx);
+          const preview = await choose(s.page, {
+            name: 'litesoft-synthetic.mdb',
+            mimeType: 'application/octet-stream',
+            buffer: readFileSync(
+              resolve(
+                webRoot,
+                '../orchestration/compare/lab/litesoft-synthetic/litesoft-synthetic.mdb',
+              ),
+            ),
+          });
+          assert.equal(preview.status, 200);
+          const shown = await s.page.locator('main').innerText();
+          // The rows the script inserts, table by table.
+          const tables =
+            'AC_MAST 15, AREA_MAST 3, PRODUCT_MAST 3, GROUP_MAST 4, TABLE_MAST 2, ITEM_MAST 7, AC_DATA 17, MAIN_STOCK 11, MAIN_TAG_DATA 6, BAR_DETL 7, BAR_IDTL 5, BOOK_DATA 2';
+          assert.ok(shown.includes(`Tables read: ${tables}`), shown);
+          const refusal = `The file has no rows for company ${CO} (it holds company 01, 02); nothing was imported.`;
+          assert.ok(shown.includes(refusal), shown);
+          const importButton = s.page.getByRole('button', { name: 'Import', exact: true });
+          assert.equal(await importButton.isDisabled(), true);
+          const after = await companyCounts(ctx);
+          assert.deepEqual(after, before);
+          return {
+            observation: `a real Access file is read (${tables}); ${refusal}`,
+            expected: { tables, refusal },
+            database: { before, after },
+          };
+        } finally {
+          fixtureOn();
+          await dropCompany(ctx);
+        }
+      },
     ),
   ],
 };

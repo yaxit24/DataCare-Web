@@ -132,8 +132,15 @@ FEATURE_E2E_MODULES=sales-invoice FEATURE_E2E_CASES=sales-invoice.print.pdf \
   node scripts/parity-test-env.mjs -- node apps/web/test/features/run-features.mjs
 ```
 
+**Edition.** A shop runs Lite, so the suites run as Lite. `beyond-lite.json` names the modules and cases about a screen
+Lite does not have, each with that screen. As Lite they are left out; the group `beyond-lite` (`FEATURE_E2E_SHARD=beyond-lite`,
+a CI job of its own) runs exactly those, without an edition gate. A case that fails as Lite for any other reason is a
+fault to look at, not a line for that file. `FEATURE_E2E_EDITION` sets another edition; `ALL` means none.
+
 **Gate.** Every applicable case must pass, except the cases in `baseline.json`. A new failure fails the run,
-and so does a baseline entry whose case now passes: remove it in the change that fixed it. Blocked cases need a
+and so does a baseline entry whose case now passes: remove it in the change that fixed it. A case that passes without one
+`assert.*` call, or whose `observation` and `expected` are values of the same shape and differ, fails the run as WEAK
+(`caseChecks.mjs`): waiting for something to appear is not a comparison. Blocked cases need a
 reason in the module and stay in the denominator; the run prints executed, browser-pass and desktop-match
 coverage separately, as the [evidence contract](../../../.kiro/skills/datacare-feature-browser-validation/references/evidence-contract.md)
 requires. The CI step runs inside the `real-stack-browser` job.

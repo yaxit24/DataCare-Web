@@ -54,10 +54,6 @@ const C = (id, group, kind, source, run, extra = {}) => ({
   run,
   ...extra,
 });
-const blocked = (id, group, source, reason) => ({
-  ...C(id, group, 'read-only', source, async () => ({})),
-  blocked: reason,
-});
 const notApplicable = (id, group, source, reason) => ({
   ...C(id, group, 'read-only', source, async () => ({})),
   applicable: false,
@@ -1051,11 +1047,46 @@ export const books = {
           return { observation: 'slot 6 still shows the saved 00004', expected: '00004' };
         }),
     ),
-    blocked(
+    C(
       'children.template-sr0-excluded',
       'T05',
-      'MS_BOOK.cs:2936 AND SR_NO <> 0; :2650 the save loop starts at row 1',
-      'blocked: whether the installed baseline has an SR_NO 0 template row is MISSING (study open question); unblocks when the baseline BOOK_IDTL is supplied.',
+      'read-only',
+      "MS_BOOK.cs:2936 AND SR_NO <> 0: a new book's grid leaves the template's row 0 out; :2541-2556 a reopen reads the template with it",
+      async (ctx) =>
+        withBooks(ctx, async () => {
+          const { page } = await ctx.session();
+          const rows = [
+            [0, 'ROW ZERO', '90001'],
+            [1, 'ROW ONE', '90002'],
+            [2, 'ROW TWO', '90003'],
+          ];
+          try {
+            for (const [sr, name, ac] of rows)
+              await exec(
+                ctx,
+                `INSERT INTO "BOOK_IDTL"(tenant_id,"MAIN_BOOK","SR_NO","INOUT_TYPE","AC_CODE","AC_NAME") VALUES ($1,'ITEM SALES',$2::int,'O',$3,$4)`,
+                sr,
+                ac,
+                name,
+              );
+            await openScreen(page);
+            await chooseFamily(page, 'ITEM SALES');
+            await page.getByTestId('book-slots').locator('tr').nth(1).waitFor();
+            const grid = (await gridShown(page)).filter((row) => row[1]);
+            const shown = grid.map((row) => row.slice(0, 3));
+            const expected = [
+              ['1', 'ROW ONE', '90002'],
+              ['2', 'ROW TWO', '90003'],
+            ];
+            assert.deepEqual(shown, expected);
+            return { observation: `the grid of a new book: ${JSON.stringify(shown)}`, expected };
+          } finally {
+            await exec(
+              ctx,
+              `DELETE FROM "BOOK_IDTL" WHERE tenant_id=$1 AND "AC_NAME" LIKE 'ROW %'`,
+            );
+          }
+        }),
     ),
     // ---------------------------------------------------------------- T06 Required/invalid
     ...['218', '888', '999'].map((code) =>
@@ -1178,6 +1209,7 @@ export const books = {
           await label(page, 'Book Short').focus();
           await label(page, 'Book Short').press('Enter');
           await waitFocus(page, 'book-name');
+          assert.deepEqual(await headerRows(ctx, 'Z08'), [], 'nothing is saved');
           return {
             observation: 'Enter on a blank name refused from Name and Short',
             expected: NAME_FIRST,
@@ -2007,11 +2039,11 @@ export const books = {
       'DC_Main.cs:1514 USER_EMP_CODE filter',
       'N/A: employee controls and employee matching exist for edition E only (MS_BOOK.cs:2113 {{if (Operators.CompareString(DC_Main.MsSoftType, "E", false) == 0)}}).',
     ),
-    blocked(
+    notApplicable(
       'history.branch-clone',
       'T15',
       'MS_LOCT.cs:3609-3614 location add copies the books of location 00',
-      'blocked: the Location Master add path in Lite is another work package (out of scope here) and its reachability in Lite is unverified; unblocks when a Location Master add is available in the test stack. If locations are not reachable in Lite, this case becomes N/A with the citation above.',
+      'N/A: Location Master is not one of the 49 Lite menus (apps/web/lib/liteMenus.ts), so a Lite shop adds no location.',
     ),
     notApplicable(
       'formula.browser-sequence',
@@ -2019,11 +2051,41 @@ export const books = {
       'MS_BOOK.cs:2256 and :2661 (Sr cell formatted "0", SR_NO = Val); MS_BOOK.cs:2152 is pixel scaling',
       'N/A in the browser layer: this master has no monetary formula; the one T03 sequence (books.formula.sr-no-val) is a stored-value check run at the database layer in web/apps/api/test/booksMaster.db.test.ts ("T03 the Sr cell is stored as its number").',
     ),
-    blocked(
+    C(
       'concurrency.browser-two-sessions',
       'T12',
-      'MS_BOOK.cs:2778 and :2800 duplicate-code and duplicate-name texts; cases.md T12',
-      'blocked: two simultaneous browser sessions cannot be ordered deterministically in this harness; the four T12 cases are database-layer cases run in web/apps/api/test/booksMaster.db.test.ts ("T12/T13 one book per code under concurrent and repeated creates"). Unblocks when the harness gains a two-session barrier.',
+      'refusal',
+      'MS_BOOK.cs:2778 and :2800 duplicate-code and duplicate-name texts; two people type the same new code, the second to save is refused',
+      async (ctx) =>
+        withBooks(ctx, async () => {
+          const first = (await ctx.session()).page;
+          const second = (await ctx.session({ ...ctx.module.defaultUser, slot: 'books-second' }))
+            .page;
+          const typed = [
+            [first, 'First Person', 'FP'],
+            [second, 'Second Person', 'SP'],
+          ];
+          // Both screens find the code free before either saves.
+          for (const [page, name, short] of typed) {
+            await openScreen(page);
+            await fillHeader(page, { code: 'Z01', name, short, family: 'ITEM SALES' });
+          }
+          assert.equal((await save(first)).status(), 201);
+          await saved(first);
+          const before = await footprint(ctx);
+          const refused = await save(second);
+          assert.equal(refused.status(), 400);
+          await message(second, codeTaken('First Person'));
+          assert.equal(await label(second, 'Book Name').inputValue(), 'Second Person');
+          assert.deepEqual(await footprint(ctx), before);
+          const database = (await headerRows(ctx, 'Z01')).map((r) => String(r.name).trim());
+          assert.deepEqual(database, ['First Person']);
+          return {
+            observation: 'the second save of the same new code is refused and keeps what was typed',
+            expected: codeTaken('First Person'),
+            database,
+          };
+        }),
     ),
     // ---------------------------------------------------------------- T16 Output
     C(
@@ -2370,6 +2432,11 @@ export const books = {
           await waitFocus(page, 'AcName row 6');
           await page.keyboard.press('Enter');
           await waitFocus(page, 'Save');
+          assert.deepEqual(
+            await headerRows(ctx, 'Z32'),
+            [],
+            'Enter stops on Save and saves nothing',
+          );
           return {
             observation: 'edges hold; Enter on AcName walks to the next AcCode and to Save',
             expected: 'MSG_KeyDown',
@@ -2864,11 +2931,11 @@ export const books = {
           };
         }),
     ),
-    blocked(
+    notApplicable(
       'journey.tag-split-slots',
       'T18',
       'MS_UPDATE.cs:32098-32110 TAG SPLIT slots 6 to 9',
-      'blocked: the desktop posting code that reads Tag Split slots 6 to 9 is not in the study; unblocks when the Tag Split study (another work package) states which leg uses which slot.',
+      'N/A: Tag Split is not one of the 49 Lite menus (apps/web/lib/liteMenus.ts); the family keeps its template slots.',
     ),
     C(
       'b247.provisioned-purchase-return-book-type',

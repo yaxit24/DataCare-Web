@@ -1,0 +1,73 @@
+# The two tests that are too long for a pull request: a full year of a busy shop (docs/handbook/web/speed.md) and the
+# restore drill (docs/handbook/web/data-backup.md). Every Sunday night, and by hand before a release.
+name: Weekly long tests
+
+on:
+  schedule:
+    - cron: '30 20 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-long-tests
+  cancel-in-progress: false
+
+jobs:
+  full-year:
+    name: A full year of a busy shop
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      PARITY_TEST_PORT: '55433'
+      PARITY_API_PORT: '4410'
+      PARITY_WEB_PORT: '4411'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-web
+      - name: Install Chromium and its system dependencies
+        working-directory: web
+        run: pnpm --filter @datacare/web exec playwright install --with-deps chromium
+      - name: Build the API
+        working-directory: web
+        run: |
+          pnpm --filter @datacare/db db:generate
+          pnpm --filter "@datacare/api..." run build
+      - name: Build the web app against the suite's API origin
+        working-directory: web
+        env:
+          API_ORIGIN: http://127.0.0.1:4410
+        run: pnpm --filter "@datacare/web..." run build
+      - name: Every Lite screen and report on a full year, then the year lost and restored
+        working-directory: web
+        env:
+          FEATURE_E2E_EDITION: L
+        run: node scripts/parity-test-env.mjs -- node apps/web/test/full-year.real-stack.mjs
+      - name: Upload the times
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-year-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: web/test-results/full-year/
+          if-no-files-found: ignore
+          retention-days: 90
+
+  restore-drill:
+    name: Restore drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PARITY_TEST_PORT: '55433'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-web
+      - name: Back a company up, lose it and bring it back
+        working-directory: web
+        run: |
+          pnpm --filter @datacare/db db:generate
+          node scripts/parity-test-env.mjs -- pnpm restore-drill
