@@ -3,6 +3,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { useGridKeyboard } from '../../../../components/GridKeyboard';
 import { useBusinessScope } from '../../../../components/BusinessScope';
 import { DesktopDateInput } from '../../../../components/DesktopDateInput';
+import { REMOVE_ROW_QUESTION } from '../../../../components/PurchaseEntryForm';
 import { gridColumns, type GridColumnSetup } from '../../../../lib/gridColumnSetup';
 import { billGridKeyDown } from './billGridKeys';
 import {
@@ -62,6 +63,7 @@ export function BillGrid({
     onAppendRow: () =>
       setBills((rows) => [...rows, blankBill(billDate, rows[rows.length - 1]?.itType)]),
     onRemoveRow: (row) => {
+      if (!window.confirm(REMOVE_ROW_QUESTION)) return false; // as every other voucher grid asks
       setBills((rows) =>
         rows.length === 1 ? [blankBill(billDate)] : rows.filter((_, i) => i !== row),
       );

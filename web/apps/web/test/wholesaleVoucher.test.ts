@@ -350,6 +350,33 @@ describe('payload: what the screen sends is what it shows', () => {
     expect([sent.grossWt, sent.tagGrossWt, sent.tagNetWt].map(Number)).toEqual([9, 8.25, 8.1]);
   });
 
+  it('B365: a saved loose line that is weighed again sends no old tag weights or KrFine (034/00010: 4 → 5 saves 5)', () => {
+    const saved = {
+      itCode: 'LR916',
+      grossWt: 4,
+      netWt: 4,
+      krNetWt: 4,
+      krFine: 4,
+      tagGrossWt: 4,
+      tagNetWt: 4,
+    };
+    for (const tagNo of ['N', '']) {
+      const line = voucherFromSaved({ lines: [{ ...saved, tagNo }] } as never).issued[0]!;
+      const sent = linePayload(editLine(line, 'grossWt', '5'), 'issue');
+      expect([sent.grossWt, sent.netWt]).toEqual([5, 5]);
+      expect([sent.krFine, sent.tagGrossWt, sent.tagNetWt]).toEqual([
+        undefined,
+        undefined,
+        undefined,
+      ]);
+      const untouched = linePayload(line, 'issue');
+      expect([untouched.krFine, untouched.tagGrossWt, untouched.tagNetWt]).toEqual([4, 4, 4]);
+    }
+    const tagged = voucherFromSaved({ lines: [{ ...saved, tagNo: 'T1' }] } as never).issued[0]!;
+    const sent = linePayload(editLine(tagged, 'grossWt', '5'), 'issue');
+    expect([sent.krFine, sent.tagGrossWt, sent.tagNetWt]).toEqual([4, 4, 4]);
+  });
+
   it('drops the stored fine once weight or purity is edited, so the formula decides', () => {
     const edited = editLine(lineFromTag(CHG00002), 'grossWt', '12.5');
     const payload = linePayload(edited, 'issue');

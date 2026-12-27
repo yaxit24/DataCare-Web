@@ -337,6 +337,40 @@ export const partyOpening = {
       },
     ),
     C(
+      'children.remove-asks',
+      'T05',
+      'read-only',
+      'POP-027 (web only: the desktop grid has no key to remove a row): Ctrl+D asks "This Row Record will Removed permantley ?" as the other voucher grids do (TR_TAG_OPBL.cs:4223); No keeps the row, Yes removes it',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openScreen(page);
+        await pickParty(page, PARTY.code);
+        const bill = (row) => page.getByLabel(`BillNo row ${row}`, { exact: true });
+        await bill(1).fill('B12');
+        const asked = [];
+        page.removeAllListeners('dialog'); // the harness answers every question with Yes
+        const press = async (answer) => {
+          page.once('dialog', (d) => {
+            asked.push(d.message());
+            void d[answer]();
+          });
+          await bill(1).press('Control+d');
+          await settle(page);
+          return bill(1).inputValue();
+        };
+        const kept = await press('dismiss');
+        const removed = await press('accept');
+        page.on('dialog', (d) => void d.accept());
+        assert.deepEqual([kept, removed], ['B12', '']);
+        const question = 'This Row Record will Removed permantley ?';
+        assert.deepEqual(asked, [question, question]);
+        return {
+          observation: `No kept "${kept}", Yes removed the row`,
+          expected: { question, no: 'the row stays', yes: 'the row goes' },
+        };
+      },
+    ),
+    C(
       'children.bill-rows',
       'T05',
       'mutation',

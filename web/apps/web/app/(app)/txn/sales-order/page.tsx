@@ -852,6 +852,8 @@ export default function SalesOrderPage() {
       // G06: sent only when the linked purchase was entered or changed (absent keeps the stored one).
       const linkedBody = taxInvoiceBook ? linkedRef.current.body() : undefined;
       if (linkedBody) payload = { ...payload, linkedOldPurchase: linkedBody } as typeof payload;
+      const oldMetalOff = taxInvoiceBook ? linkedRef.current.offBody : undefined; // B366
+      if (oldMetalOff) payload = { ...payload, oldMetalOff } as typeof payload;
       // Neither a row nor an advance: the desktop writes no order then (TR_SALE_ORD.cs:9089); the web says so.
       if (!payload.lines.length && !(Number(f.advanceAmount) || otherAdvance))
         throw new Error('Enter at least one item line');

@@ -238,6 +238,14 @@ describe('gridLinesBody', () => {
     expect(lines[0]).not.toHaveProperty('chqNo');
   });
 
+  it('B367: a saved cash row keeps its first Clearing Dt when the voucher date is changed (TR_CASH.cs:2821, :3026-3029)', () => {
+    const [read] = linesFromVoucher(
+      [{ partyAc: 'C1', partyName: 'ONE', amount: 100, kasar: 0, itDesc: '' }],
+      '2026-04-05',
+    );
+    expect(gridLinesBody([read!], false)[0]).toMatchObject({ clrDate: '2026-04-05' });
+  });
+
   it('sends each row with its number in the grid, which a blanked row above does not change (TR_CASH.cs:3034)', () => {
     const blank = { ...row, partyAc: '', amount: '', itDesc: '' };
     expect(gridLinesBody([row, blank, { ...row, partyAc: 'C3' }], false)).toMatchObject([
