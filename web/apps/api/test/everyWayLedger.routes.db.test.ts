@@ -273,12 +273,17 @@ const by = <T extends unknown[]>(rows: T[]) =>
       expect(want.length, JSON.stringify(q)).toBeGreaterThan(0);
       const print = texts(await file('/ac-summ-ldr/export.pdf', { ...q, format: 'html' }));
       const at = (label: string, from = 0) => print.indexOf(label, from);
-      const six = (i: number) => print.slice(i + 1, i + 7).map(Number);
+      // AcSummLdr prints a zero as `-` (W1, U389), never as a figure.
+      const six = (i: number) =>
+        print.slice(i + 1, i + 7).map((x) => {
+          if (x !== '-') expect(Number(x), `${JSON.stringify(q)} ${x}`).not.toBe(0);
+          return x === '-' ? 0 : Number(x);
+        });
       const names = new Set(want.map(([name]) => name as string));
       const printed = by(
         print
           .map((t, i): [string, number] => [t, i])
-          .filter(([t, i]) => names.has(t) && /^-?[\d.]+$/.test(print[i + 1] ?? ''))
+          .filter(([t, i]) => names.has(t) && /^(-|-?[\d.]+)$/.test(print[i + 1] ?? ''))
           .map(([t, i]): unknown[] => [t, ...six(i)]),
       );
       expect(printed, JSON.stringify(q)).toEqual(want);
