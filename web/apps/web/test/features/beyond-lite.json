@@ -57,6 +57,7 @@
     "account-ledger.zoom.family-other-income": "Other Income",
     "account-ledger.zoom.family-other-commission": "Other Commission",
     "account-ledger.zoom.family-wholesale-return": "Wholesale Sale Return",
-    "account-ledger.zoom.family-tour-sales": "Tour Sales"
+    "account-ledger.zoom.family-tour-sales": "Tour Sales",
+    "shared-lookup.help.labour-code": "Item Stock Limits"
   }
 }

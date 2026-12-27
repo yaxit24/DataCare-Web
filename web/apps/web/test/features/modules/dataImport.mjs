@@ -11,6 +11,7 @@ import {
   escLeavesWithNoFocus,
   purgeCompany,
   switchCompany,
+  webRoot,
 } from '../harness.mjs';
 import { changedTables, tenantFingerprint } from '../faults.mjs';
 

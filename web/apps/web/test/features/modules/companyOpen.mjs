@@ -498,7 +498,7 @@ export const companyOpen = {
     C(
       'settings.settings-in-force',
       'T15',
-      'mutation',
+      'read-only',
       'WP-35 cases.md; MS_OPNCOMP.cs:671-691 reads CO_SET of the company being opened (TAX_ROF, LBR_ROF): each company rounds its own way',
       async (ctx) => {
         const { page } = await ctx.session(as(USERS.admin.user, 'wp35-settings'));
