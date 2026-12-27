@@ -13,6 +13,11 @@
     "sales-return.config.amount-type": "Company Settings",
     "sales-return.config.all-rof-remove-keeps-whole-rupees": "Company Settings",
     "cash-bank.refusal.cash-limit": "Company Settings",
-    "sales-order.wp-t3.date-f1-user-request": "User Request"
+    "sales-order.wp-t3.date-f1-user-request": "User Request",
+    "wholesale-sale.defaults.employee-001-on-rate-cut-quotation-tour": "Rate Cut, Wh Quotation, Tour Sales",
+    "wholesale-sale.output.print-rate-cut-book": "Rate Cut",
+    "wholesale-sale.rights.quotation-print-needs-frm-print": "Wh Quotation",
+    "wholesale-sale.links.quotation-import-consumes-quotation": "Wh Quotation",
+    "wholesale-sale.links.quotation-import-children": "Wh Quotation"
   }
 }

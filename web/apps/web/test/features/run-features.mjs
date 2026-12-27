@@ -197,6 +197,15 @@ const unknownBeyond = [
   ...Object.keys(beyond.cases).filter((id) => !caseIds.has(id)),
 ];
 assert.deepEqual(unknownBeyond, [], 'beyond-lite.json names modules or cases that do not exist');
+// A module split between Lite and beyond-lite has every T01-T18 group in the two together, not in each part.
+const GROUPS = Array.from({ length: 18 }, (_, i) => `T${String(i + 1).padStart(2, '0')}`);
+const NOT_EVERY_GROUP = 'matrix must disposition every T01-T18 group';
+const wholeModule = new Map(
+  MODULES.map((m) => {
+    const groups = new Set(m.cases.map((c) => c.group));
+    return [m.feature, { size: m.cases.length, missing: GROUPS.filter((g) => !groups.has(g)) }];
+  }),
+);
 const modules = MODULES.filter((m) => selected.size === 0 || selected.has(m.feature))
   .map((m) => ({
     ...m,
@@ -237,8 +246,11 @@ try {
       `  -> applicable ${summary.applicableCases}, passed ${summary.counts?.passed}, failed ${summary.counts?.failed}, blocked ${summary.counts?.blocked}, untested ${summary.counts?.untested}; browser pass ${summary.browserBusinessPassPct}%`,
     );
     for (const line of weak) console.log(`  WEAK ${line}`);
-    if (summary.errors?.length)
-      gateProblems.push(...summary.errors.map((e) => `${module.feature}: bundle: ${e}`));
+    const whole = wholeModule.get(module.feature);
+    const isPart = module.cases.length < whole.size;
+    const errors = (summary.errors ?? []).filter((e) => !(isPart && e === NOT_EVERY_GROUP));
+    if (isPart && whole.missing.length) errors.push(`${NOT_EVERY_GROUP}: ${whole.missing}`);
+    gateProblems.push(...errors.map((e) => `${module.feature}: bundle: ${e}`));
     gateProblems.push(...gate.newFailures.map((id) => `${module.feature}: NEW failure ${id}`));
     gateProblems.push(
       ...gate.fixed.map(

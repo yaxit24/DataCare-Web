@@ -1965,11 +1965,7 @@ export const salesOrder = {
         const { page } = await ctx.session();
         // An advance gives the order its party ledger row, which the request reads.
         const vchNo = await createOrder(ctx, page, { advance: ADVANCE });
-        await page.reload();
-        await openOrder(page);
-        await page.getByLabel('Order number', { exact: true }).fill(vchNo);
-        await page.getByLabel('Order number', { exact: true }).press('Enter');
-        await page.getByText(`Editing order #${vchNo}`, { exact: true }).waitFor();
+        await loadOrder(page, vchNo);
         await page.getByLabel('Order date', { exact: true }).press('F1');
         const dialog = page.getByRole('dialog', { name: 'User Request' });
         await dialog.waitFor();
