@@ -96,7 +96,9 @@ const issueLayout: RpAllLayout = {
     col('pcs', 'Pcs', 'pcs', 'line', { total: true }),
     col('grossWt', 'Gr Wt', 'weight', 'line', { total: true }),
     col('netWt', 'Net Wt', 'weight', 'line', { total: true }),
-    col('itemAmount', 'ItmAmt', 'money', 'line', { total: true }),
+    // U353: a zero ItmAmt prints blank on the line and 0.00 in the sums (Q-appr-approval-isu-viewer-desk.png; the save
+    // writes the number, TR_APR_ISU.cs:6221).
+    col('itemAmount', 'ItmAmt', 'money', 'line', { total: true, zeroText: { row: '' } }),
     col('labourAmount', 'Lbr Amt', 'money', 'line', { total: true }),
     col('otherAmount', 'Oth Amt', 'money', 'line', { total: true }),
     col('netAmount', 'BillAmt', 'money', 'line'),
