@@ -1,6 +1,6 @@
 import { validateDataTypeAccess } from '../auth/dataTypePolicy.js';
 import { withTxBudget, type Tx } from '../shared/txBudget.js';
-import { assertStrongPassword, hashPassword, verifyWithMigration } from '../auth/password.js';
+import { assertStrongPassword, hashPassword, verifyPassword } from '../auth/password.js';
 import { startTagCounterTx } from '../stock/srnoMastTags.js';
 import { FORM_CATALOG } from './formCatalog.js';
 import { isAdminRole, LastAdministratorValidationError } from './users.js';
@@ -317,8 +317,7 @@ export async function updateDesktopUser(
     await lockCompanyLogins(tx, scope);
     const row = (await findLogin(tx, scope, name)).find((r) => r.LOGIN_ACTIVE === 'Y');
     if (!row) throw new UserMasterNotFoundError(USER_TEXT.SELECT_FOR_DELETE);
-    // A desktop-era plaintext password still compares (verifyWithMigration); it is replaced only by a new password.
-    if (!row.LOGIN_PWD || !(await verifyWithMigration(row.LOGIN_PWD, oldPassword)).ok)
+    if (!row.LOGIN_PWD || !(await verifyPassword(row.LOGIN_PWD, oldPassword)))
       throw new UserMasterValidationError(USER_TEXT.OLD_PASSWORD_WRONG, 'oldPassword');
     if (isAdminRole(row.LOGIN_CATG) && userType !== 'A')
       await assertAnotherAdministrator(tx, scope, row.LOGIN_NAME);

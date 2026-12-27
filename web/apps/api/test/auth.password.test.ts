@@ -5,7 +5,6 @@ import {
   hashPassword,
   verifyPassword,
   isHashed,
-  verifyWithMigration,
 } from '../src/modules/auth/password.js';
 
 describe('password', () => {
@@ -16,20 +15,9 @@ describe('password', () => {
     expect(await verifyPassword(h, 'wrong')).toBe(false);
   });
 
-  it('migrates plaintext legacy on match (forcedReset=true)', async () => {
-    expect(await verifyWithMigration('plain123', 'plain123')).toEqual({
-      ok: true,
-      forcedReset: true,
-    });
-    expect(await verifyWithMigration('plain123', 'nope')).toEqual({
-      ok: false,
-      forcedReset: false,
-    });
-  });
-
-  it('hashed verify has no forcedReset', async () => {
-    const h = await hashPassword('abc');
-    expect(await verifyWithMigration(h, 'abc')).toEqual({ ok: true, forcedReset: false });
+  it('a stored plain text matches no password, not even itself', async () => {
+    for (const stored of ['plain123', '', '$argon2id$damaged'])
+      expect(await verifyPassword(stored, stored)).toBe(false);
   });
 });
 

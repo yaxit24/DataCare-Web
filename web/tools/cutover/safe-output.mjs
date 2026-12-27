@@ -53,6 +53,9 @@ const MESSAGES = {
   'compare-usage':
     'usage: node tools/cutover/compare.mjs compare --tenant=<trial-...> --from=<folder written by extract> --figures=<folder written by figures> --local-dir=<new folder outside any repository> [--accept-rounding]',
   'compare-failed': 'the web database refused the comparison',
+  'screens-usage':
+    'usage: node tools/cutover/screens.mjs screens --tenant=<trial-...> --figures=<folder written by figures> --local-dir=<new folder outside any repository>',
+  'screens-failed': 'a report of the web could not be read for this company',
   'login-not-found': 'the company has no administrator with this login name',
   'password-file': 'the password file exists already or could not be written',
   'target-not-a-trial':
