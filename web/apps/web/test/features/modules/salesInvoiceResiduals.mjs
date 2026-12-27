@@ -1,3 +1,4 @@
+import { inUae } from './uaeCompany.mjs';
 import { openSettlement } from './salesFold.mjs';
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
@@ -231,36 +232,37 @@ export function salesInvoiceResidualCases(h) {
       'T02',
       'mutation',
       'TR_SALE.cs:15264, :15267, :15347, :15203 written; :14365, :14398, :14404, :14252 shown on reopen; the tax code is the one picked by name (:18681-18683, B100)',
-      async (ctx) => {
-        const page = await newBill(ctx);
-        await page.getByLabel('Memb Ac', { exact: true }).fill('M1');
-        await page.getByLabel('Without Comm Bill', { exact: true }).check();
-        await page.getByText('Posting accounts and flags', { exact: true }).click();
-        await h.field(page, 'Rate Unfix').fill('Y');
-        const tax = page.getByRole('combobox', { name: 'Tax', exact: true });
-        await tax.selectOption({ label: 'GST 5%' });
-        const vchNo = await saved(page);
-        const row = await sl(ctx, vchNo);
-        assert.deepEqual(
-          [row.MEMB_COM_AC_CODE, row.WHOUT_COMM_BILL, row.RATE_UNFIX, row.TAX_CODE],
-          ['M1', 'Y', 'Y', '11'],
-        );
-        await reopen(page, vchNo);
-        await page.getByText('Posting accounts and flags', { exact: true }).click();
-        const shown = [
-          await page.getByLabel('Memb Ac', { exact: true }).inputValue(),
-          await page.getByLabel('Without Comm Bill', { exact: true }).isChecked(),
-          await h.field(page, 'Rate Unfix').inputValue(),
-          await tax.inputValue(),
-        ];
-        assert.deepEqual(shown, ['M1', true, 'Y', '11']);
-        return {
-          observation: `stored ${JSON.stringify([row.MEMB_COM_AC_CODE, row.WHOUT_COMM_BILL, row.RATE_UNFIX, row.TAX_CODE])}; reopened ${JSON.stringify(shown)}`,
-          expected: ['M1', 'Y', 'Y', '11'],
-          database: { row: plain(row) },
-          downstream: { shown },
-        };
-      },
+      (ctx) =>
+        inUae(ctx, async () => {
+          const page = await newBill(ctx);
+          await page.getByLabel('Memb Ac', { exact: true }).fill('M1');
+          await page.getByLabel('Without Comm Bill', { exact: true }).check();
+          await page.getByText('Posting accounts and flags', { exact: true }).click();
+          await h.field(page, 'Rate Unfix').fill('Y');
+          const tax = page.getByRole('combobox', { name: 'Tax', exact: true });
+          await tax.selectOption({ label: 'GST 5%' });
+          const vchNo = await saved(page);
+          const row = await sl(ctx, vchNo);
+          assert.deepEqual(
+            [row.MEMB_COM_AC_CODE, row.WHOUT_COMM_BILL, row.RATE_UNFIX, row.TAX_CODE],
+            ['M1', 'Y', 'Y', '11'],
+          );
+          await reopen(page, vchNo);
+          await page.getByText('Posting accounts and flags', { exact: true }).click();
+          const shown = [
+            await page.getByLabel('Memb Ac', { exact: true }).inputValue(),
+            await page.getByLabel('Without Comm Bill', { exact: true }).isChecked(),
+            await h.field(page, 'Rate Unfix').inputValue(),
+            await tax.inputValue(),
+          ];
+          assert.deepEqual(shown, ['M1', true, 'Y', '11']);
+          return {
+            observation: `stored ${JSON.stringify([row.MEMB_COM_AC_CODE, row.WHOUT_COMM_BILL, row.RATE_UNFIX, row.TAX_CODE])}; reopened ${JSON.stringify(shown)}`,
+            expected: ['M1', 'Y', 'Y', '11'],
+            database: { row: plain(row) },
+            downstream: { shown },
+          };
+        }),
     ),
 
     C(
@@ -271,10 +273,12 @@ export function salesInvoiceResidualCases(h) {
       async (ctx) => {
         // Rate unfixed is entered on the screen, as the desktop stores it: a RATE_UNFIX bill carries no metal amount
         // (sales.ts rate-unfix path), so planting 'Y' on a fixed-rate bill would make the reopen a real change.
-        const page = await newBill(ctx);
-        await page.getByText('Posting accounts and flags', { exact: true }).click();
-        await h.field(page, 'Rate Unfix').fill('Y');
-        const vchNo = await saved(page);
+        const { page, vchNo } = await inUae(ctx, async () => {
+          const page = await newBill(ctx);
+          await page.getByText('Posting accounts and flags', { exact: true }).click();
+          await h.field(page, 'Rate Unfix').fill('Y');
+          return { page, vchNo: await saved(page) };
+        });
         await one(
           ctx,
           `UPDATE "SL_DATA" SET "MEMB_COM_AC_CODE"='M1',"WHOUT_COMM_BILL"='Y',"DATA_TRFR"='Y',
@@ -282,7 +286,12 @@ export function salesInvoiceResidualCases(h) {
           vchNo,
         );
         const { VCH_TIME: _a, row_id: _b, ...before } = plain(await sl(ctx, vchNo));
+        // No UAE company any more: the box is not drawn (TR_SALE.cs:13741-13744) and the bill keeps its mark.
+        await page.reload();
         await reopen(page, vchNo);
+        await page.getByText('Posting accounts and flags', { exact: true }).click();
+        await h.field(page, 'Cash Ac').waitFor();
+        assert.equal(await h.field(page, 'Rate Unfix').count(), 0);
         await saved(page, 'Save');
         const { VCH_TIME: _c, row_id: _d, ...after } = plain(await sl(ctx, vchNo));
         assert.deepEqual(after, before);

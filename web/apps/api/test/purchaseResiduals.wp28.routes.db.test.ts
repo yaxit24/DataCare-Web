@@ -352,6 +352,23 @@ const SILVER_FULL = { ...SILVER, hmIdAmount: 40, itmColor: 'WHT' };
     expect(await stored('N')).toEqual(['N']);
   });
 
+  it('B350: a line added to a saved purchase has no consignment year, like the same line typed new', async () => {
+    const vchNo = await create(purchase([GOLD]));
+    const view = (await call('GET', `/purchases/${vchNo}?coBook=${BOOK}`)).json();
+    const saved = await call('PUT', `/purchases/${vchNo}?coBook=${BOOK}`, {
+      ...view,
+      coBook: BOOK,
+      expectedVersion: view.version,
+      lines: [...view.lines, SILVER],
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const rows = await row('PR_DETL', BOOK, vchNo, 'ORDER BY "SR_NO"');
+    expect(rows.map((r) => [r.CONSI_NO, r.CONSI_YRCD, r.CONSI_DBCD])).toEqual([
+      [null, null, null],
+      [null, null, null],
+    ]);
+  });
+
   it('B344: a rate with paise is multiplied and stored as typed although PR_RATE_ROF is 0 (TR_PURC.cs:7168-7188)', async () => {
     const [set] = await owner.$queryRawUnsafe<Array<{ rof: string | null }>>(
       `SELECT "PR_RATE_ROF"::text rof FROM "CO_SET_NEW" WHERE tenant_id=$1 LIMIT 1`,

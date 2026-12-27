@@ -152,3 +152,29 @@ describe('desktop event order (applySaleGridEdit)', () => {
     expect(applySaleGridEdit(row, 'lbrPct', '', 2).making).toBe('');
   });
 });
+
+describe('the ghat cells of a reopened row (B335, TR_SALE.cs:10456-10537)', () => {
+  // Net 9.5 g at 3 %: ghat weight 0.285, x rate 6123.45 = 1,745.
+  const reopened = {
+    ...{ rate: '6123.45', pcs: '1', grossWt: '10.25', lessWt: '0.75', netWt: '9.5' },
+    ...{ ghtPct: '3', ghtWt: '0.285', ghatAmount: '1745' },
+  };
+  const ghat = (key: keyof typeof reopened, value: string, row = reopened) => {
+    const { ghtWt, ghatAmount } = applySaleGridEdit(row, key, value, 2);
+    return [ghtWt, ghatAmount];
+  };
+  it('are worked out again after another percentage, an emptied one and another net weight', () => {
+    expect(ghat('ghtPct', '4')).toEqual(['', '']);
+    expect(ghat('ghtPct', '')).toEqual(['', '']);
+    expect(ghat('netWt', '10')).toEqual(['', '']);
+  });
+  it('another rate gives the amount anew and keeps the weight; a typed weight stands', () => {
+    expect(ghat('rate', '6500')).toEqual(['0.285', '']);
+    expect(ghat('ghtWt', '0.3')).toEqual(['0.3', '']);
+  });
+  it('stay as stored after any other edit, the same figure typed again, or a net weight without a percentage', () => {
+    expect(ghat('pcs', '2')).toEqual(['0.285', '1745']);
+    expect(ghat('netWt', '9.500')).toEqual(['0.285', '1745']);
+    expect(ghat('netWt', '10', { ...reopened, ghtPct: '' })).toEqual(['0.285', '1745']);
+  });
+});

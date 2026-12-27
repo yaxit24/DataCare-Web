@@ -6,6 +6,7 @@ import {
   saleMrpHidden,
   saleMrpPricesRow,
   saleMrpRowTotals,
+  vbVal,
 } from '@datacare/core';
 import { editSaleGridRow } from './lineRecalc';
 import { applySaleTagScan, type SaleScanRow, type SaleTagScanCells } from './saleTagScan';
@@ -38,7 +39,7 @@ export interface SaleLiteMrpRow {
   labourFixed?: number;
 }
 
-const n = (v: string | undefined) => Number(v || 0);
+const n = (v: string | undefined) => vbVal(v); // Val(cell.Text), B338
 
 export function walkSaleLiteMrpRow<T extends SaleLiteMrpRow>(
   row: T,
@@ -106,6 +107,8 @@ export interface SaleRowWalk {
   /** SAL-022: the company's names of the grid columns (COL_NEW_NAME), by the desktop caption in upper case. */
   captions?: Readonly<Record<string, string>>;
   edition: string | null;
+  /** The company is a UAE one, which has the Rate UnFix box (TR_SALE.cs:13741-13744). */
+  rateUnfixOffered?: boolean;
   /** CO_SET.SL_ROW_CHANGE is 'Y'. */
   rowChange: boolean;
   /** The UPI types used before, for the UPI grid (TR_SALE.cs:6983). */
@@ -121,6 +124,7 @@ export interface SaleRowSetup {
   columnCaptions?: Record<string, string>;
   edition?: string | null;
   rowChange?: boolean;
+  rateUnfixOffered?: boolean;
   upiTypes?: string[];
 }
 
@@ -130,6 +134,7 @@ export const saleRowWalk = (setup: SaleRowSetup): SaleRowWalk => ({
   captions: setup.columnCaptions ?? {},
   edition: setup.edition ?? null,
   rowChange: setup.rowChange === true,
+  rateUnfixOffered: setup.rateUnfixOffered === true,
   upiTypes: setup.upiTypes ?? [],
   read: setup.hiddenColumns !== undefined,
 });

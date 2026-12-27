@@ -67,6 +67,7 @@ import { sharedLookup } from './modules/sharedLookup.mjs';
 import { lookupFocus } from './modules/lookupFocus.mjs';
 import { hallmarkSale } from './modules/hallmarkSale.mjs';
 import { webConditions } from './modules/webConditions.mjs';
+import { changedVoucher } from './modules/changedVoucher.mjs';
 import { oldItemSales } from './modules/oldItemSales.mjs';
 import { runSurface } from './surface/runner.mjs';
 
@@ -143,6 +144,7 @@ const MODULES = [
   hallmarkSale,
   oldItemSales,
   webConditions,
+  changedVoucher,
 ];
 
 const artifacts = resolve(webRoot, 'test-results/feature-e2e');

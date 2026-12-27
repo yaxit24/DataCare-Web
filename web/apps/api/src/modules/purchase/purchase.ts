@@ -795,7 +795,7 @@ async function writePurchaseTx(
       // mSG_PR[i,2] :12700, the item's name unless typed over (:6596-6599); a reopened blank stays blank
       IT_DESC:
         text(c.in.itDesc).slice(0, 100) ||
-        (priorRows[idx] ? '' : itemNameByItem[text(c.in.itCode)]) ||
+        (priorRows[idx] || c.in.itDesc === '' ? '' : itemNameByItem[text(c.in.itCode)]) ||
         null,
       TBL_CODE: text(c.in.tblCode).slice(0, 3) || null, // mSG_PR[i,3]  :13102
       DESIGN_NO: text(c.in.designNo).slice(0, 20) || null, // mSG_PR[i,4]  :13103
@@ -836,9 +836,9 @@ async function writePurchaseTx(
       SL_BILL_LC: linkedSource.lcCode, // MLc_code
       SL_BILL_YRCD: linkedSource.coYear, // source fiscal year
       SL_BILL_DBCD: linkedSource.coBook || null, // tSlBill_DbCd/tConsiDbCd.Text
-      CONSI_NO: text(c.in.consiNo ?? input.consiNo).slice(0, 10) || null, // mSG_PR[i,36] :8278
-      CONSI_YRCD: text(c.in.consiYrcd ?? input.consiYrcd).slice(0, 9) || null, // mSG_PR[i,37]
-      CONSI_DBCD: text(c.in.consiDbcd ?? input.consiDbcd).slice(0, 3) || null, // mSG_PR[i,38]
+      CONSI_NO: text(c.in.consiNo).slice(0, 10) || null, // mSG_PR[i,36] :8278
+      CONSI_YRCD: text(c.in.consiYrcd).slice(0, 9) || null, // mSG_PR[i,37]
+      CONSI_DBCD: text(c.in.consiDbcd).slice(0, 3) || null, // mSG_PR[i,38]
       CONSI_SRNO: num(c.in.consiSrno), // mSG_PR[i,39]
       // Desktop writes these as literal blanks/zeros on the purchase book (:13106, :13133-13135).
       ITM_SIZE: '',

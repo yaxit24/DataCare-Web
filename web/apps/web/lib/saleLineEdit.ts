@@ -37,7 +37,8 @@ export function withTypedItemAmount<
     (v) => (policy ? policy.roundItemRate(v) : v),
   );
   return editSaleGridRow(
-    { ...row, rate: rate ? String(rate) : '' },
+    // The ghat amount follows the rate worked out here (TR_SALE.cs:10537; B335).
+    { ...row, rate: rate ? String(rate) : '', ...(row.ghatAmount ? { ghatAmount: '' } : {}) },
     'metalAmount',
     row.metalAmount ?? '',
     policy,

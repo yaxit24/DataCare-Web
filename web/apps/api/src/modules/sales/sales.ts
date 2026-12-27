@@ -1605,8 +1605,8 @@ async function writeSaleTx(
     TCS_PRC: tcsPct,
     KASAR_AMT: kasar,
     TOT_AMT: grandWithTcs,
-    CR_DAYS: input.crDays ?? null,
-    EMP_CODE: input.empCode ?? null,
+    CR_DAYS: num(input.crDays), // Val of the box, 0 when it is emptied (TR_SALE.cs:15103; B336)
+    EMP_CODE: input.empCode ?? '', // the box as it is, blank too (TR_SALE.cs:15147; B337)
   });
   // WP-26 lossless reopen (D8): an unchanged edit writes the stored header back as it was.
   if (ctx.isEdit && ctx.persistedHeader)

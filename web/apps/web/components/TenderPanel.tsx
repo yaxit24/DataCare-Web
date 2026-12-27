@@ -1,4 +1,5 @@
 'use client';
+import { vbVal } from '@datacare/core';
 import { type KeyboardEvent, type ReactNode, useRef } from 'react';
 import { LookupPicker } from './LookupPicker';
 
@@ -18,7 +19,7 @@ export interface Tender {
   kasarAc?: string;
 }
 
-const n = (v: unknown) => Number(v || 0);
+const n = (v: unknown) => vbVal(v); // Val(cell.Text), B338
 const money = (x: number) =>
   x.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 

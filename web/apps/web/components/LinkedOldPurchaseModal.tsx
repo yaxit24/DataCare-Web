@@ -14,6 +14,7 @@ import {
   linkedPurchaseParty,
   roundHalfEven,
   walkInCashFigures,
+  vbVal,
 } from '@datacare/core';
 import { get } from '../lib/api';
 import { companyFlag } from '../lib/companySettings';
@@ -97,7 +98,7 @@ interface Summary {
   netWt: number;
 }
 
-const n = (v: string) => Number(v || 0);
+const n = (v: string) => vbVal(v); // Val(cell.Text), B338
 const str = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;

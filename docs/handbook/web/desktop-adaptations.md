@@ -2429,7 +2429,12 @@ mobile` through a WhatsApp client, only when the mobile is longer than 5 charact
   it opens, as the desktop does, on a blank new company (see "Company opens on a new company").
 - **Rate Unfixed only for UAE (WP-S5).** `chkRateUnFix` is invisible in the designer and shown only when `MCo_SName = "UAE"`
   (`TR_PURC_HM.cs:3703`, `:6941-6944`); the Purchase screen asks `GET /purchases/entry-helps` (`rateUnfixOffered`, from
-  `CO_MAST.CO_SNAME`) and draws the box only then. A stored `RATE_UNFIX = 'Y'` still travels with the voucher.
+  `CO_MAST.CO_SNAME`) and draws the box only then. A stored `RATE_UNFIX = 'Y'` still travels with the voucher. Sales does the
+  same (`TR_SALE.cs:13741-13744`, `GET /sales/entry-helps`).
+- **Letters in a figure box (B338).** The desktop reads a box with `Val`, so letters, a lone `-` or a lone `.` are 0. The
+  Lite voucher screens read them with `vbVal` (`packages/core`). **Open, for the other editions:** screens that still read
+  with `Number(v || 0)` (bullion, estimate, labour sale, melting, manufacturing, repair and others under `app/(app)/txn`)
+  can break off when such text is typed.
 
 - **Wh Sales after Save (B244, B147).** Like the desktop, Save and Update clear the form, Voucher No shows the book's
   next number, and BtnPrint_Click runs on the saved voucher (`CurPrnVch`, `CLEAR_DATA`, `BtnPrint_Click`,

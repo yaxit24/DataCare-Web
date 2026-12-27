@@ -1,5 +1,5 @@
 'use client';
-import { toIsoDate } from '@datacare/core';
+import { toIsoDate, vbVal } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -120,7 +120,7 @@ export default function FineJvPage() {
   // G24: a reopened row 1 paired with rows on both sides shows Sum CrFine and Sum DrFine (TR_CONTRA.cs:2500-2513).
   const [bothSides, setBothSides] = useState(false);
 
-  const n = (v: string) => Number(v || 0);
+  const n = (v: string) => vbVal(v); // Val(cell.Text), B338
   // CLEAR_DATA writes the next number into Vch No whenever it is known and no voucher is open (TR_CONTRA.cs:2396-2404;
   // U242). The number stays selected, as when the cursor arrives in a box, so the operator can type over it.
   // The answer is offered: a number typed or a voucher opened while it was on its way stays.

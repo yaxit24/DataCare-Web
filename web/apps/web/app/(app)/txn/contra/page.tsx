@@ -1,5 +1,5 @@
 'use client';
-import { round, toIsoDate } from '@datacare/core';
+import { round, toIsoDate, vbVal } from '@datacare/core';
 import { useRouter } from 'next/navigation';
 import { ActionBar } from '../../../../components/ActionBar';
 import { useBusinessScope } from '../../../../components/BusinessScope';
@@ -130,7 +130,7 @@ export default function ContraPage() {
   const [activeRow, setActiveRow] = useState(0);
   // TR_CONTRA.BtnPrint_Click (:2995-3004): the print needs the print right; the preview is shown in the page.
   const voucherPrint = useVoucherPrint('/contra', coBook);
-  const n = (v: string) => Number(v || 0);
+  const n = (v: string) => vbVal(v); // Val(cell.Text), B338
   const cell = (v: string) => round(n(v), 2);
   const total = (side: Side) =>
     round(

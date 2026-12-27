@@ -3,6 +3,7 @@ import {
   oldMetalRateTypeError,
   oldMetalTouchFromAmount,
   valueOldGoldLine,
+  vbVal,
 } from '@datacare/core';
 
 /**
@@ -68,7 +69,7 @@ export const emptySaleResidual = (): SaleResidual => ({
 
 const s = (v: unknown) => (v == null ? '' : String(v));
 const amt = (v: unknown) => (v == null || Number(v) === 0 ? '' : String(v));
-const n = (v: string) => Number(v || 0);
+const n = (v: string) => vbVal(v); // Val(cell.Text), B338
 export const sumRows = (rows: Array<{ amount: string }>) =>
   Math.round(rows.reduce((t, r) => t + n(r.amount), 0) * 100) / 100;
 

@@ -61,6 +61,7 @@
       "hallmark-sale",
       "old-item-sales",
       "web-conditions"
-    ]
+    ],
+    "f5": ["changed-voucher"]
   }
 }

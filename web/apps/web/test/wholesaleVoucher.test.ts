@@ -400,6 +400,7 @@ describe('payload: what the screen sends is what it shows', () => {
       cash: 3517,
       chq: 1000,
       card: undefined,
+      advance: 0,
       kasar: 0.25,
       bankAc: '00012',
       chqNo: '445566',
@@ -409,11 +410,21 @@ describe('payload: what the screen sends is what it shows', () => {
       cash: 100,
       chq: undefined,
       card: undefined,
+      advance: 0,
       kasar: undefined,
     });
     // Only rows that carry something are sent; the grid's spare rows are not.
     expect(body.lines).toHaveLength(1);
     expect(body.receivedLines).toHaveLength(0);
+  });
+
+  it('B349: an emptied Bill No, Employee, Cr Days, fine kasar or advance is sent, so the stored one goes', () => {
+    const body = voucherPayload(withLines([typed({ itCode: 'LR916', netWt: '10' })]), {
+      coBook: '034',
+    });
+    expect([body.billNo, body.empCode, body.crDays, body.ksrFineDr, body.ksrFineCr]).toEqual([
+      ...['', '', 0, 0, 0],
+    ]);
   });
 });
 
