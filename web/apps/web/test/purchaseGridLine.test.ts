@@ -116,6 +116,12 @@ test('B347: an emptied LRate or a changed L Type of a saved line is what the upd
     ]),
   );
   assert.deepEqual([other.labourType, other.labourRate ?? 0], ['N', 0]);
+  // The reader names L Type only; the old rate must not come along from the saved line.
+  const read = purchaseLineFromView({
+    ...{ itCode: 'X1', metal: 'G', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6 },
+    ...{ rate: 6000, lType: 'G', labourRate: 100, labourAmount: 1000 },
+  });
+  assert.equal(sent(type(read, [['making', '']])).labourRate ?? 0, 0);
 });
 
 test('B348: an emptied item name is sent blank; before the item is known the server names it (TR_PURC.cs:12700)', () => {

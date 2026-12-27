@@ -441,8 +441,8 @@ export function purchaseLinesBody(
                 labourFixed: l.labourFixed,
               }
             : l.lType
-              ? { labourType: l.lType as 'G' | 'N' | 'K' | 'P' }
-              : {}),
+              ? { labourType: l.lType as 'G' | 'N' | 'K' | 'P', labourRate: l.labourRate }
+              : { labourRate: l.labourRate }),
       }),
     );
 }
