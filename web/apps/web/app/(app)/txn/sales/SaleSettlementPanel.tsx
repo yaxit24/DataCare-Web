@@ -137,7 +137,7 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
     const metal: Metal = row === 9 ? 'G' : 'S';
     const amount = Number(typed?.metal === metal ? typed.text || 0 : p.old.amounts[metal]);
     setTyped(null);
-    return amount !== 0 && p.old.open(metal, amount);
+    return p.old.open(metal, amount);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -189,7 +189,11 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
       <Cells row={row} columns="3">
         {field(label, [text, (value) => setTyped({ metal, text: value })], 12, {
           inputMode: 'decimal',
-          onBlur: () => setTyped(null),
+          // A 0 counts however the box is left (MSG2_TOTAL_LeaveCell writes the cell).
+          onBlur: () => {
+            if (typed?.metal === metal && Number(typed.text || 0) === 0) p.old.open(metal, 0);
+            setTyped(null);
+          },
         })}
       </Cells>
     );

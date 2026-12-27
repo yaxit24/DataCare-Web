@@ -110,6 +110,7 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     input: any,
     request?: LinkedOldPurchaseRequest,
     authorize = allow,
+    off: Array<'G' | 'S'> = [],
   ) =>
     editSale(
       prisma,
@@ -117,7 +118,7 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
       [LINE],
       vchNo,
       version,
-      linkedOldPurchaseHook(input, request, authorize),
+      linkedOldPurchaseHook(input, request, authorize, off),
     ) as Promise<any>;
   const header = async (vchNo: number, book = 'SL') =>
     (
@@ -620,6 +621,32 @@ d('Sale with a linked old-gold purchase (owner decision 2B, PR2)', () => {
     expect(await purchases('043')).toHaveLength(1);
     expect(h.gl_amt).toBe(after[0].os);
     expect(h.os).toBeCloseTo(h.tot - 2000 - after[0].os, 2);
+  });
+
+  it('B366: old gold typed as 0 leaves the bill and the purchase stays posted and linked (TR_SALE.cs:18756-18842)', async () => {
+    const saved = await create(sale({ cashAmt: 1000 }), { gold: goldPurchase() as any });
+    const was = await header(saved.vchNo);
+    const before = await purchases('043');
+    const purchaseLegs = await count('AC_DATA', '043');
+    const refuse = async () => {
+      throw new Error('no Purchase right is asked for');
+    };
+    const off = await edit(
+      saved.vchNo,
+      saved.version,
+      sale({ cashAmt: 1000 }),
+      undefined,
+      refuse as never,
+      ['G'],
+    );
+    const now = await header(saved.vchNo);
+    expect([now.gl_amt, now.gl]).toEqual([0, 0]);
+    expect(now.os).toBe(was.os + was.gl_amt);
+    expect(await purchases('043')).toEqual(before);
+    expect(await count('AC_DATA', '043')).toBe(purchaseLegs);
+    // Taken again, the bill is what it was.
+    await edit(saved.vchNo, off.version, sale({ cashAmt: 1000 }));
+    expect(await header(saved.vchNo)).toEqual(was);
   });
 
   it('an edit without the metal deletes its purchase through the purchase delete path', async () => {

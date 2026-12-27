@@ -844,6 +844,7 @@ export default function SalesEntryPage() {
         chequeAmt: chequeAmt ? n(chequeAmt) : undefined,
         oldGold: oldGold.length ? oldGold : undefined,
         linkedOldPurchase: linkedBody,
+        oldMetalOff: linked.offBody,
         cashAc: headerExtra.cashAc || undefined,
         hmChargeAc: headerExtra.hmChargeAc || undefined,
         hmTaxPct: headerExtra.hmTaxPct ? Number(headerExtra.hmTaxPct) : undefined,
@@ -1196,7 +1197,9 @@ export default function SalesEntryPage() {
                   ? linked.amounts
                   : { G: oldMetalOf('G'), S: oldMetalOf('S') },
                 open: (metal, typed) =>
-                  taxInvoiceBook ? linked.openTyped(metal, typed) : openOldGoldGrid(),
+                  taxInvoiceBook
+                    ? linked.openTyped(metal, typed)
+                    : typed !== 0 && openOldGoldGrid(),
               }}
               scheme={[schemeAmount, setSchemeAmount]}
               schemeAc={[schemeAc, setSchemeAc]}
