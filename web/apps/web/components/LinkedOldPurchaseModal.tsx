@@ -9,7 +9,12 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { roundHalfEven, walkInCashFigures } from '@datacare/core';
+import {
+  isCashSaleParty,
+  linkedPurchaseParty,
+  roundHalfEven,
+  walkInCashFigures,
+} from '@datacare/core';
 import { get } from '../lib/api';
 import { companyFlag } from '../lib/companySettings';
 import { carryPurchaseHeader } from '../lib/purchaseCarry';
@@ -206,10 +211,10 @@ export interface SaleContext {
   interState: boolean;
 }
 
-/** The purchase party (TR_PURC.cs:13724-13740: the cash sale party 00045 buys as 00050) and its GST split. */
+/** The purchase party (TR_PURC.cs:13724-13740: the cash sale party, 00045 or WALKIN, buys as 00050) and its GST split. */
 const purchaseParty = (sale: SaleContext) =>
-  sale.acCode.trim() === '00045'
-    ? { acCode: '00050', interState: false }
+  isCashSaleParty(sale.acCode)
+    ? { acCode: linkedPurchaseParty(sale.acCode), interState: false }
     : { acCode: sale.acCode, interState: sale.interState };
 
 /** One linked purchase as the sale read or save returns it. */
@@ -291,6 +296,8 @@ export function useLinkedOldPurchase(
           ...draftFromView(x.purchase, Number(x.amount ?? 0), Number(x.netWt ?? 0)),
           stored: `${x.coBook}/${x.vchNo}`,
           vchNo: String(x.vchNo ?? ''),
+          // C13: a WALKIN sale's purchase saved before it was booked on 00050 goes there with the next save.
+          dirty: String(x.purchase.acCode ?? '').trim() !== linkedPurchaseParty(view.acCode),
         },
       ];
     }
@@ -404,7 +411,7 @@ export function useLinkedOldPurchase(
     otherTenders: number;
     digits: 0 | 2;
   }): { cash: number; paid: number } | null => {
-    if (!sale.enabled || sale.acCode.trim() !== '00045' || amount === 0) return null;
+    if (!sale.enabled || !isCashSaleParty(sale.acCode) || amount === 0) return null;
     return walkInCashFigures({ ...p, oldAmount: amount });
   };
 

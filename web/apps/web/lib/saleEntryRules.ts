@@ -1,3 +1,4 @@
+import { isCashSaleParty } from '@datacare/core';
 /**
  * Small Sales Invoice entry rules taken from TR_SALE.cs (WP-T3F).
  */
@@ -16,12 +17,7 @@ export const saleFreeNameAccount = (code: unknown): boolean =>
   );
 
 /** The cash party whose bill is paid in full by its Cash (TR_SALE.cs:19125): 00045, on a web company WALKIN. */
-export const saleCashParty = (code: unknown): boolean =>
-  ['00045', 'WALKIN'].includes(
-    String(code ?? '')
-      .trim()
-      .toUpperCase(),
-  );
+export const saleCashParty = isCashSaleParty;
 
 /**
  * U238, TR_SALE.cs:12431-12440: the tag is already on another row of the bill ("Duplicate Tag No"). The desktop compares

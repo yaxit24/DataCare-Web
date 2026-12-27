@@ -1,3 +1,4 @@
+import { isOrderCounterParty } from '@datacare/core';
 import { salesOrderBill } from '@datacare/core';
 import type { Row } from './salesOrderForm';
 
@@ -176,12 +177,7 @@ export interface OrderOpening {
 }
 
 /** The order counter party 00020 (TR_SALE_ORD.cs:10499, :11715), ORDADV in a company the web provisioned. */
-export const isOrderCounter = (code: unknown): boolean =>
-  ['00020', 'ORDADV'].includes(
-    String(code ?? '')
-      .trim()
-      .toUpperCase(),
-  );
+export const isOrderCounter = isOrderCounterParty;
 /** TR_SALE_ORD.cs:11717, word for word. */
 export const NEW_ADDRESS_QUESTION = 'Creat New Addres ?';
 

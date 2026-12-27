@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { postedBuiltInAccountTx } from '../masters/builtInAccounts.js';
 import { billTotals, purchaseReturnRoundingPolicy, round } from '@datacare/core';
 import { type RefreshCandidate, type RefreshVoucherScope } from '../finance/contraRefresh.js';
 import { materializeVoucherRowsTx } from '../posting/posting.js';
@@ -130,10 +131,14 @@ export async function derivePurchaseReturnPostingsTx(
   if (text(taxPolicy.accountGstType ?? '') !== text(h.AC_GST_TYPE))
     return refuse('configuration drift: supplier GST type');
   const interState = taxPolicy.interState;
-  // The writer falls back to a request-typed tax account (input.taxAc ?? 'GSTINPUT') when TAX_MAST names none.
-  if (num(h.TAX_AMT) && !taxPolicy.taxAc)
+  // A tax code without TAX_AC posts to the company's own GST account; a request-typed one cannot be derived.
+  const taxAc =
+    taxPolicy.taxAc ??
+    (num(h.TAX_AMT)
+      ? await postedBuiltInAccountTx(tx, scope, 'GSTINPUT', await load('AC_DATA'))
+      : '');
+  if (num(h.TAX_AMT) && !taxAc)
     return refuse('the tax account was request-typed (TAX_MAST has no TAX_AC)');
-  const taxAc = taxPolicy.taxAc ?? '';
 
   // The writer's totals: billTotals over the stored line nets with the return rounding policy.
   const rounding = await resolveRoundingPolicyTx(tx, scope);
