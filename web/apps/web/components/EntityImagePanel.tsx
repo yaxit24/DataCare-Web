@@ -246,10 +246,12 @@ export function EntityImagePanel({
           width: 260,
         }}
       />
-      <div className="muted" data-testid={`${testId}-camera-status`}>
-        camera: {camera.status}
-        {camera.message ? ` — ${camera.message}` : ''}
-      </div>
+      {!viewOnly && (
+        <div className="muted" data-testid={`${testId}-camera-status`}>
+          camera: {camera.status}
+          {camera.message ? ` — ${camera.message}` : ''}
+        </div>
+      )}
       {busy && <p role="status">{state.writing ? 'Saving image…' : 'Loading image…'}</p>}
       {error && (
         <div className="msg err" role="alert" data-testid={`${testId}-error`}>

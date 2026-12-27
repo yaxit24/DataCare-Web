@@ -1290,7 +1290,10 @@ export const addressMaster = {
         await openScreen(page);
         const listedState = await page
           .locator('#address-states option')
-          .evaluateAll((all) => all.map((o) => o.value).find((v) => v !== v.toUpperCase()) ?? '');
+          .evaluateAll(
+            (all) =>
+              all.map((o) => o.value).find((v) => v !== v.toUpperCase() && v.length <= 20) ?? '',
+          );
         assert.ok(listedState, 'the states list has a name in small letters');
         const box = label(page, 'State');
         await box.fill(listedState.toUpperCase());

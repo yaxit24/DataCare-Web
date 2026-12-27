@@ -394,9 +394,11 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     }
   }
 
-  const focusCell = (label: string) =>
+  /** The cursor into a cell; a row that was only just added may need a moment to be drawn. */
+  const focusCell = (label: string, tries = 10) =>
     setTimeout(() => {
       const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+      if (!input && tries > 0) return void focusCell(label, tries - 1);
       input?.focus();
       input?.select();
     }, 0);
