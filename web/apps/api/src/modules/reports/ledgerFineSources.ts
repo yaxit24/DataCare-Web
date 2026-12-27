@@ -322,12 +322,13 @@ export const GOLD_SOURCES: readonly string[] = [
     METAL_MONEY,
     `coalesce(d."CR_AMT",0)+coalesce(d."DR_AMT",0)<>0 AND coalesce(d."FINE_WT",0)<>0`,
   ),
-  // RP_LEDR.cs:8270 {{AND LD_CODE = '00098' AND FINE_WT <> 0}}
+  // RP_LEDR.cs:8270 {{AND LD_CODE = '00098' AND FINE_WT <> 0}}. The fine kasar account of a company made on the web is
+  // FINEKSR, its interest account INTINC (seedBookSlots.ts slots 12 and 10; B403).
   leg(
     8,
     "'800'",
     FINE_RATE_LEG,
-    `d."IT_TYPE"<>'S' AND d."BOOK_NAME"<>'FINE JV' AND d."LD_CODE"='00098' AND coalesce(d."FINE_WT",0)<>0`,
+    `d."IT_TYPE"<>'S' AND d."BOOK_NAME"<>'FINE JV' AND d."LD_CODE" IN ('00098','FINEKSR') AND coalesce(d."FINE_WT",0)<>0`,
   ),
   leg(
     9,
@@ -377,8 +378,8 @@ export const GOLD_SOURCES: readonly string[] = [
   leg(
     14,
     "'904'",
-    { label: "'INT FINE'", ld: "'00061'", ...FINE_LEG },
-    `d."IT_TYPE"='G' AND d."LD_CODE"='00061' AND coalesce(d."FINE_WT",0)<>0`,
+    { label: "'INT FINE'", ld: 'd."LD_CODE"', ...FINE_LEG },
+    `d."IT_TYPE"='G' AND d."LD_CODE" IN ('00061','INTINC') AND coalesce(d."FINE_WT",0)<>0`,
   ),
   leg(
     15,
@@ -470,7 +471,7 @@ export const SILVER_SOURCES: readonly string[] = [
     9,
     'right(d."LEDR_KEY",1)',
     FINE_RATE_LEG,
-    `d."IT_TYPE"<>'G' AND d."BOOK_NAME"<>'FINE JV' AND d."LD_CODE"='00098' AND coalesce(d."FINE_WT",0)<>0`,
+    `d."IT_TYPE"<>'G' AND d."BOOK_NAME"<>'FINE JV' AND d."LD_CODE" IN ('00098','FINEKSR') AND coalesce(d."FINE_WT",0)<>0`,
   ),
   leg(
     10,
@@ -500,8 +501,8 @@ export const SILVER_SOURCES: readonly string[] = [
   leg(
     14,
     'right(d."LEDR_KEY",2)',
-    { label: "'INT FINE'", ld: "'00061'", ...FINE_LEG },
-    `d."IT_TYPE"='S' AND d."LD_CODE"='00061' AND coalesce(d."FINE_WT",0)<>0`,
+    { label: "'INT FINE'", ld: 'd."LD_CODE"', ...FINE_LEG },
+    `d."IT_TYPE"='S' AND d."LD_CODE" IN ('00061','INTINC') AND coalesce(d."FINE_WT",0)<>0`,
   ),
   leg(
     15,

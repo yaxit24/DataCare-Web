@@ -446,6 +446,22 @@ const looseLine = (details: unknown[] = [rowA, rowB]) => ({
     expect(shape(L[28])).toEqual(['FINEKSR', '-', 0.25, 0, 0, 'G']);
     expect(shape(L[33])).toEqual(['WHCUST', '-', 0.5, 0, 0, 'G']);
     expect(shape(L[34])).toEqual(['FINEKSR', '+', 0.5, 0, 0, 'G']);
+    // B403: RP_LEDR.cs:8270 asks for 00098, which is FINEKSR on a company made on the web. The gold ledger prints both.
+    const goldPrint = await inject(
+      'GET',
+      '/reports/account-ledger/gold-fine?acCode=WHCUST&fromDate=2000-01-01&toDate=2099-12-31&coBook=WHS',
+    );
+    expect(goldPrint.statusCode, goldPrint.body).toBe(200);
+    expect(
+      goldPrint
+        .json()
+        .rows.filter((r: any) => r.vchNo === v && r.ldCode === 'FINEKSR')
+        .map((r: any) => [r.sign, r.fine])
+        .sort(),
+    ).toEqual([
+      ['+', 0.25],
+      ['-', 0.5],
+    ]);
     const sums = await rows(
       `SELECT sum("DR_AMT")::float8 d, sum("CR_AMT")::float8 c FROM "AC_DATA" WHERE tenant_id=$1 AND "VCH_NO"=$2`,
       v,

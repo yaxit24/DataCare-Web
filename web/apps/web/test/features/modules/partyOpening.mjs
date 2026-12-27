@@ -759,7 +759,7 @@ export const partyOpening = {
       'contra.opening-location-wise',
       'T02',
       'mutation',
-      'TR_AC_OPBL.cs:2246 runs OpStk_Val when the form loads (:3314-3360): with more than one location it asks "Are You Sure To insert Opning blance Entry In Contra Data  Location Wise...?" (:3321), then for a BAL_GR row whose CLG_AC has an opening it writes CONTRA_DATA book 017, Cr CLG_AC / Dr OP_AC dated the year\'s opening date, and Contra_Ledr\'s two ledger legs; a later load updates the pair',
+      'TR_AC_OPBL.cs:2246 runs OpStk_Val when the form loads (:3314-3360): with more than one location it asks "Are You Sure To insert Opning blance Entry In Contra Data  Location Wise...?" (:3321), then for a BAL_GR row whose CLG_AC has an opening it writes CONTRA_DATA book 017, Cr CLG_AC / Dr OP_AC dated the year\'s opening date, and Contra_Ledr\'s two ledger legs; a later load updates the pair. A company made on the web has no book 017: the pair goes to its own Contra book CON (B404)',
       async (ctx) => {
         const CLG = PARTY.code;
         const OPA = PARTIES.bank.code;
@@ -768,9 +768,8 @@ export const partyOpening = {
         let onDialog;
         const cleanup = async () => {
           await owner(`DELETE FROM "BAL_GR" WHERE tenant_id=$1 AND "CLG_AC"=$2`, CLG);
-          await owner(`DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='017'`);
-          await owner(`DELETE FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='017'`);
-          await owner(`DELETE FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='017'`);
+          await owner(`DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='CON'`);
+          await owner(`DELETE FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='CON'`);
           await owner(`DELETE FROM "LOCT_MAST" WHERE tenant_id=$1 AND "LC_CODE"='99'`);
         };
         await cleanup();
@@ -780,10 +779,6 @@ export const partyOpening = {
             `INSERT INTO "BAL_GR"(tenant_id,"CO_CODE","TRAD_TYPE","TRAD_NAME","CLG_AC","OP_AC") VALUES ($1,'01','E2E','E2E',$2,$3)`,
             CLG,
             OPA,
-          );
-          await owner(
-            `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","BOOK_INOUT","MAIN_BOOK","DATA_TYPE","CUR_USE")
-             VALUES ($1,'01','01','017','Journal','JV','O','CONTRA','A','Y')`,
           );
           await owner(
             `INSERT INTO "LOCT_MAST"(tenant_id,"CO_CODE","LC_CODE","LC_NAME") VALUES ($1,'01','99','SECOND LOCATION')`,
@@ -811,12 +806,12 @@ export const partyOpening = {
             ctx.rows(
               `SELECT "VCH_NO" vch, "SR_NO" sr, "VCH_DATE"::date::text dt, "AC_CODE" ac, "LD_CODE" ld, coalesce("DR_AMT",0)::float dr,
                       coalesce("CR_AMT",0)::float cr, "CRDR_TYPE" crdr, "VCH_TYPE" vt, "BOOK_NAME" bn
-                 FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='017' ORDER BY "VCH_NO","SR_NO"`,
+                 FROM "CONTRA_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='CON' ORDER BY "VCH_NO","SR_NO"`,
             );
           const ledger = () =>
             ctx.rows(
               `SELECT "AC_CODE" ac, coalesce("DR_AMT",0)::float dr, coalesce("CR_AMT",0)::float cr, "BOOK_NAME" bn
-                 FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='017' ORDER BY "LEDR_KEY"`,
+                 FROM "AC_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='CON' ORDER BY "LEDR_KEY"`,
             );
           const [{ op }] = await ctx.rows(
             `SELECT y."OP_DATE"::date::text op FROM "YEAR_MAST" y JOIN "OP_DATA" o ON o.tenant_id=y.tenant_id AND o."CO_YEAR"=y."CO_YEAR"
@@ -826,8 +821,8 @@ export const partyOpening = {
           assert.deepEqual(
             written.map((r) => [r.vch, r.sr, r.dt, r.ac, r.ld, r.dr, r.cr, r.crdr, r.vt, r.bn]),
             [
-              ['00001', 1, op, CLG, OPA, 0, 125000, 'Cr', 'JV', 'CONTRA'],
-              ['00001', 2, op, OPA, CLG, 125000, 0, 'Dr', 'JV', 'CONTRA'],
+              ['00001', 1, op, CLG, OPA, 0, 125000, 'Cr', 'CON', 'CONTRA'],
+              ['00001', 2, op, OPA, CLG, 125000, 0, 'Dr', 'CON', 'CONTRA'],
             ],
           );
           assert.deepEqual(
@@ -858,7 +853,7 @@ export const partyOpening = {
           return {
             observation: `question "${questions[0]}"; pair ${JSON.stringify(written.map((r) => [r.vch, r.sr, r.ac, r.dr, r.cr]))}; updated to 90000 on the next load`,
             expected:
-              'Cr CLG_AC / Dr OP_AC in book 017 on the year opening date, two legs, one voucher updated in place',
+              'Cr CLG_AC / Dr OP_AC in the Contra book on the year opening date, two legs, one voucher updated in place',
             database: { contra: updated, ledger: await ledger() },
             downstream: { ledgerLegs: (await ledger()).length },
           };

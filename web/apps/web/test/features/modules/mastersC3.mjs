@@ -306,8 +306,9 @@ export const itemC3Cases = (C) => [
         assert.deepEqual(group, {
           name: 'XLG Silver Item',
           type: 'S',
-          sale: '00004',
-          purc: '00009',
+          // 00004 and 00009 of a company made on the web (B406).
+          sale: 'SLVSALE',
+          purc: 'SLVPURC',
           hsn: '7113',
         });
         const products = await ctx.rows(

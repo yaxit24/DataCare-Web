@@ -318,7 +318,7 @@ export async function deleteTax(
 
 /**
  * The account helps. The header's Ac Code (tTaxAcCode_KeyDown, MS_TAX.cs:2026-2063) takes a code found in AC_MAST
- * whatever its group, else lists group 12 and account 00013 by name (:2039). A component's Ac Code (TEXT_ENTRY_KeyDown
+ * whatever its group, else lists group 12 and account 00013 (TDS on a company made on the web, B405) by name (:2039). A component's Ac Code (TEXT_ENTRY_KeyDown
  * :1248-1268, the list at :1252) takes a code found in AC_MAST, else lists every account by name with its group's name
  * (GrNameL, `groupName`). A null limit is the F1 help: every row (U125).
  */
@@ -330,7 +330,7 @@ export async function taxAccounts(
   limit: number | null = 20,
 ): Promise<Array<{ code: string; name: string; group: string; groupName: string }>> {
   const typedTerm = text(term);
-  const filter = kind === 'header' ? `AND (a."AC_GR"='12' OR a."AC_CODE"='00013')` : '';
+  const filter = kind === 'header' ? `AND (a."AC_GR"='12' OR a."AC_CODE" IN ('00013','TDS'))` : '';
   const rows: any[] = await withTxBudget(prisma, scope.tenantId, 'read', (tx: any) =>
     tx.$queryRawUnsafe(
       `SELECT a."AC_CODE",a."AC_NAME",a."AC_GR",
