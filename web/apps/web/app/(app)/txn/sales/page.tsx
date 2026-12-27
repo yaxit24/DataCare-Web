@@ -1080,19 +1080,21 @@ export default function SalesEntryPage() {
                   // U118, TR_SALE.cs:17835-17843: from the party the cursor goes to the grid's first cell; a cash party
                   // (00045, 00040, 00100) types its name first.
                   // A pick in the party help keeps the cursor in the code box (:17746-17768); only Enter on a code moves on.
-                  if (
-                    partyFieldRef.current?.contains(document.activeElement) &&
-                    !document.activeElement?.closest('[role="dialog"]')
-                  )
-                    setTimeout(() =>
-                      saleFreeNameAccount(r.code)
-                        ? customerNameRef.current?.focus()
-                        : document
-                            .querySelector<HTMLInputElement>(
-                              `[data-grid-row="0"][data-grid-column="${SALE_GRID_COLUMN.tagNo}"] input`,
-                            )
-                            ?.focus(),
-                    );
+                  const inCodeBox = () =>
+                    !!partyFieldRef.current?.contains(document.activeElement) &&
+                    !document.activeElement?.closest('[role="dialog"]');
+                  if (inCodeBox())
+                    setTimeout(() => {
+                      // The operator may have gone to another box meanwhile: the cursor is not taken from there.
+                      if (!inCodeBox()) return;
+                      if (saleFreeNameAccount(r.code)) customerNameRef.current?.focus();
+                      else
+                        document
+                          .querySelector<HTMLInputElement>(
+                            `[data-grid-row="0"][data-grid-column="${SALE_GRID_COLUMN.tagNo}"] input`,
+                          )
+                          ?.focus();
+                    });
                   setAcName(String(r.name || ''));
                   // City and mobile only: the bill's address lines are the operator's (TR_SALE.cs:17553-17556).
                   setCity(String(r.AC_CITY ?? ''));
