@@ -469,7 +469,8 @@ export const employeeMaster = {
           'Amount 12.345': '12.35',
           'Amount  8 hrs': '8.00',
           'Amount ABC': '0.00',
-          'Amount 1,250.75': '1.00',
+          // The desktop's Val() makes 1.00 of it; the web drops the grouping as it goes in (B402, desktop-adaptations.md).
+          'Amount 1,250.75': '1250.75',
           'Day Hour 7.5': '7.50',
         });
         // A code typed over the offered one, and an amount saved without Enter: Val of the raw text is stored.

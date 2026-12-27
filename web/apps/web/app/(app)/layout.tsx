@@ -12,6 +12,7 @@ import Shell, { type Session } from '../../components/Shell';
 import { BusinessScopeProvider } from '../../components/BusinessScope';
 import { KeyboardNav } from '../../components/KeyboardNav';
 import { GlobalFormKeys } from '../../components/GlobalFormKeys';
+import NumberTyping from '../../components/NumberTyping';
 import { UnsavedEntryGuard } from '../../components/UnsavedEntryGuard';
 import { clearUnsavedEntry } from '../../lib/unsavedEntry';
 
@@ -104,6 +105,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <GlobalFormKeys />
         <Suspense fallback={null}>
           <UnsavedEntryGuard />
+          <NumberTyping />
         </Suspense>
         {children}
       </Shell>
