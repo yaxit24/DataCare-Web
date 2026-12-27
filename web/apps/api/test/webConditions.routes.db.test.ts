@@ -350,6 +350,31 @@ interface Menu {
   const statuses = (...rs: Json[]) => rs.map((r) => r.status).sort();
   const why = (...rs: Json[]) => rs.map((r) => `${r.status} ${r.body}`).join('\n');
 
+  /** Every number of a body, as a path. */
+  const numbers = (value: unknown, path: string[] = []): string[][] =>
+    typeof value === 'number'
+      ? [path]
+      : value && typeof value === 'object'
+        ? Object.entries(value).flatMap(([key, part]) => numbers(part, [...path, key]))
+        : [];
+  it.each(MENUS.map((m) => [m.menu, m] as const))(
+    '%s: words in a number box are refused with a reason, field by field, and nothing is written',
+    async (_name, m) => {
+      const body = await bodyOf(m);
+      const before = await state();
+      const wrong: string[] = [];
+      for (const path of numbers(body)) {
+        const sent = structuredClone(body);
+        const at = path.slice(0, -1).reduce((part: any, key) => part[key], sent);
+        at[path.at(-1)!] = 'abc';
+        const r = await shop.call('POST', m.url, sent);
+        if (r.status !== 400) wrong.push(`${path.join('.')}: ${r.status} ${r.body.slice(0, 90)}`);
+      }
+      expect.soft(wrong, m.menu).toEqual([]);
+      expect(await state()).toEqual(before);
+    },
+  );
+
   it.each(MENUS.map((m) => [m.menu, m] as const))(
     '%s: Save twice at once, and once more after a lost answer, is one voucher',
     async (_name, m) => {

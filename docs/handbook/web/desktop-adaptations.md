@@ -3021,3 +3021,9 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
 | Codes of the program's own accounts (DIM-017, 018, SAL-423, WHS-028) | Numbers: 00045 cash party, 00040, 00050 and so on | A shop made on the web keeps the web names (WALKIN, CASH, ...). A shop moved with its database keeps its numbers, and the web accepts both | Renaming accounts in a shop with data would change its books |
 | Grids and Csv buttons of the Gst Report (RGS-014) | Hidden in Lite (`RP_GST.cs:1649-1655`) | Shown | Useful, and nothing of Lite is missing |
 | Party Opening: code locked after a load (POP-007) | Stays locked until the form is opened again (`TR_AC_OPBL.cs:2612`) | The next clear unlocks it | The next party can be entered at once |
+
+## A grouped number in a number box (B402)
+
+`1,000.00` typed or pasted into a number box is 1000.00: the grouping, blanks and the rupee sign are left out as they go in,
+and the box shows the plain number (`apps/web/lib/numberTyping.ts`). The desktop's `Conversion.Val` stops at the comma and
+reads 1, which is not copied: it sells the line for almost nothing. A text such as Description keeps its commas.

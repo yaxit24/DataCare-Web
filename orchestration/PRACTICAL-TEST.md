@@ -153,3 +153,15 @@ deleting, every filter and print, settings, users and unusual input. Section 2 i
 - The lab rules stay: no Year Create, Balance TrFr, Data Refresh, Data Backup, setting, book or COL_MAST change on the desktop.
 - Ranges for round 2: Win(2) **B360-B399, U380-U419, G340-G359**; Win(3) goes on in its own; Mac **B400-B429, U420-U449**.
 - A lane is done when every cell of its menus in section 4 has a result with its commit and no `again`.
+
+### Results of the Mac lanes
+
+| Lane | Result |
+|---|---|
+| E7 | The settings screens are Basic-edition; a Lite shop runs on the installed values. All 128 are equal in the web's template. Found and fixed (#638): **U420** the Print Menu starts on Exit, **U421** four box lengths, **U422** questions whose default is No |
+| E8 names and texts | Gujarati, quotes and markup come back the same from the voucher, the print, the ledger and its CSV (`roughEntry.routes.db.test.ts`); the PDF has a glyph for Gujarati, Hindi and the rupee sign (`pdfRenderer.chromium.test.ts`). The desktop's VARCHAR columns cannot hold Gujarati |
+| E8 long bill | 60 lines: every line in its order, one ledger leg a line, the party with the whole bill; typed on the screen in `salesInvoiceRough.mjs` |
+| E8 minus, zero, words | A minus line lowers the bill and a bill of nothing is refused, both as on the desktop. **B400** a word in a number box ended in a server fault or was saved as 0 when it did not come from our screens: refused now with the box and the line named, on all 19 voucher menus (`numberBoxes.ts`, `webConditions.routes.db.test.ts`) |
+| E8 pasted numbers | **B402** a rate typed or pasted as `1,000.00` counted as 0 and the line was sold for nothing; the grouping is dropped as it goes in, in every number box (`numberTyping.ts`) |
+| E8 double save, two people, Back, reload | proved before by `webConditions.mjs` and `webConditions.routes.db.test.ts` |
+| E8 besides | **U423** the Old Gold / Old Silver window put the cursor in ItCode a moment after its grid was shown, so a key typed at once went to the wrong cell. **B401** the second compose file (`web/deploy/`) built the API without the Chromium that makes the PDFs; `DEPLOY.md` uses the right one |
