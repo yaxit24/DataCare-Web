@@ -60,7 +60,7 @@ import {
 } from '../vouchers/lifecycle.js';
 import { payoutLegs, receiptLegs } from '../finance/tender.js';
 import { fineFor } from '../shared/finePolicy.js';
-import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
+import { PARTY_GST_TYPE_CHANGED, resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import {
   purchaseBookPostsNothingTx,
   resolveBookAccountTx,
@@ -523,7 +523,7 @@ async function writePurchaseTx(
   const cashParty = input.acCode === PURCHASE_CASH_PARTY;
   const supplierName = (cashParty && text(input.acName).slice(0, 50)) || masterName;
   if (input.interState !== taxPolicy.interState) {
-    throw new PurchaseValidationError('interState does not match the persisted supplier GST type');
+    throw new PurchaseValidationError(PARTY_GST_TYPE_CHANGED);
   }
   const interState = taxPolicy.interState;
   const taxAc =

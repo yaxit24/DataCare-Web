@@ -52,7 +52,7 @@ import {
   saleDiscountFromPct,
   type LabourBasisRule,
 } from '@datacare/core';
-import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
+import { PARTY_GST_TYPE_CHANGED, resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import { voucherRemarkWritesTx } from '../shared/voucherRemark.js';
 import { saleDiamondRowsTx } from './saleDiamondRows.js';
 import { resolveSaleCreditNotesTx, savedCreditNoteRowsTx } from './saleCreditNotes.js';
@@ -733,7 +733,7 @@ async function writeSaleTx(
     taxCode: input.taxCode,
   });
   if (input.interState !== taxPolicy.interState) {
-    throw new SaleValidationError('interState does not match the persisted customer GST type');
+    throw new SaleValidationError(PARTY_GST_TYPE_CHANGED);
   }
   // A rate typed without a code is the bill's; 0 is a blank Hm Tax row (TR_SALE_HM.cs:13510-13514).
   const hmPct = input.hmTaxPct == null ? null : Number(input.hmTaxPct);

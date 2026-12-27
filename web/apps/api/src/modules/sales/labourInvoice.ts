@@ -11,7 +11,11 @@ import {
 import { billTotals, fineFor, toIsoDate } from '@datacare/core';
 import { receiptLegs } from '../finance/tender.js';
 import { SaleValidationError } from './sales.js';
-import { resolveTaxPolicyTx, type ResolvedTaxPolicy } from '../shared/taxPolicy.js';
+import {
+  PARTY_GST_TYPE_CHANGED,
+  resolveTaxPolicyTx,
+  type ResolvedTaxPolicy,
+} from '../shared/taxPolicy.js';
 import {
   resolveBookAccountTx,
   BookPolicyValidationError,
@@ -301,8 +305,7 @@ export async function createLabourInvoice(
         acCode: input.acCode,
         taxPct: pct,
       });
-      if (policy.interState !== inter)
-        throw new SaleValidationError('interState does not match the persisted customer GST type');
+      if (policy.interState !== inter) throw new SaleValidationError(PARTY_GST_TYPE_CHANGED);
       return policy;
     };
     const metalPolicy = await policyFor(metalBase, metalPct);

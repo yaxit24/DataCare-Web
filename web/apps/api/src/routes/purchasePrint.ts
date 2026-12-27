@@ -3,7 +3,11 @@ import type { CrmRouteHelpers } from './crm.js';
 import { getPurchase } from '../modules/purchase/purchase.js';
 import { purchasePrintData, purchasePrintHtml } from '../modules/purchase/purchasePrint.js';
 import { joinDocumentCopies } from '../modules/documents/documentCopies.js';
-import { sendVoucherDocument, resolvePrintScope } from '../modules/documents/voucherPrint.js';
+import {
+  documentRefusal,
+  sendVoucherDocument,
+  resolvePrintScope,
+} from '../modules/documents/voucherPrint.js';
 import type { VoucherScope } from '../modules/vouchers/numbering.js';
 import type { VoucherDocumentScope } from '../modules/documents/voucherDocument.js';
 
@@ -61,7 +65,7 @@ export function registerPurchasePrintRoutes(
     if (!guard(req, reply, 'view')) return;
     const scope = resolvePrintScope(reply, readScope(req), (req.params as any).vchNo);
     if (!scope) return reply;
-    await getPurchase(prisma, scope, scope.vchNo);
+    if (await documentRefusal(reply, () => getPurchase(prisma, scope, scope.vchNo))) return reply;
     return purchaseDocument(req, reply, scope, `purchase-${scope.vchNo}`);
   });
 }

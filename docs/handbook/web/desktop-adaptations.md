@@ -3073,6 +3073,15 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
 | Grids and Csv buttons of the Gst Report (RGS-014) | Hidden in Lite (`RP_GST.cs:1649-1655`) | Shown | Useful, and nothing of Lite is missing |
 | Party Opening: code locked after a load (POP-007) | Stays locked until the form is opened again (`TR_AC_OPBL.cs:2612`) | The next clear unlocks it | The next party can be entered at once |
 
+## A master changed while vouchers use it (E4)
+
+- **A tax with bills is deleted (B332).** Both sides delete it without asking (`MS_TAX.cs:1952`). The desktop's Gst Report then
+  leaves its bills out without a word, because it asks for the head row of the tax master in its WHERE (`RP_GST.cs:2610`). The
+  web keeps the bills, at the rate their own `TAX_DATA` rows hold.
+- **The Gst Type of a party is changed (U354).** The desktop opens an old bill with the type it was saved with
+  (`TR_SALE.cs:14095`) and saves it so, but writes its Gst register rows by the party's type of today (`Ac_Tax.cs`), so bill and
+  register disagree. The web does not save that: it asks for the party again, which sets the type of today on both.
+
 ## A grouped number in a number box (B402)
 
 `1,000.00` typed or pasted into a number box is 1000.00: the grouping, blanks and the rupee sign are left out as they go in,

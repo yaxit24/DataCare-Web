@@ -9,6 +9,14 @@ export class TransactionTaxValidationError extends Error {
   }
 }
 
+/**
+ * The Gst Type of the party was changed after the voucher was made. The desktop saves such a voucher with its old type
+ * and its GST register rows with the new one (TR_SALE.cs:14095, :15109; Ac_Tax.cs joins AC_MAST), so the web asks for the
+ * party again, which sets the type of today on both (U354).
+ */
+export const PARTY_GST_TYPE_CHANGED =
+  'The Gst Type of this party is not the one of this voucher. Enter the party again, then save.';
+
 export interface ResolvedTaxPolicy {
   interState: boolean;
   accountGstType: string;

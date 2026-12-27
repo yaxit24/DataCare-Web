@@ -25,7 +25,7 @@ import {
   type SaleLineInput,
   SaleValidationError,
 } from './sales.js';
-import { resolveTaxPolicyTx } from '../shared/taxPolicy.js';
+import { PARTY_GST_TYPE_CHANGED, resolveTaxPolicyTx } from '../shared/taxPolicy.js';
 import {
   optionalBookAccountTx,
   resolveBookAccountTx,
@@ -373,7 +373,7 @@ export async function createSaleReturn(
       taxCode: input.taxCode,
     });
     if (input.interState !== taxPolicy.interState)
-      throw new SaleValidationError('interState does not match the persisted customer GST type');
+      throw new SaleValidationError(PARTY_GST_TYPE_CHANGED);
     // The GST account comes from the resolved tax policy (desktop joins TAX_MAST.TAX_AC) or an
     // explicit override; a tax code without one posts to the company's own GST account.
     const taxAc =
