@@ -638,7 +638,7 @@ export const tagOpening = {
       'settings.label-printer-setup',
       'T15',
       'mutation',
-      "Web addition (desktop-adaptations.md, Label printer setup): the label position and dpi kept in this browser on Tag Print also apply to Tag Opening's labels (BtnPrint_Click, TR_TAG_OPBL.cs:11477-11551)",
+      "Web addition (desktop-adaptations.md, Label printer setup): the label position, dpi and label roll (C12) kept in this browser on Tag Print also apply to Tag Opening's labels (BtnPrint_Click, TR_TAG_OPBL.cs:11477-11551)",
       async (ctx) => {
         const { page } = await ctx.session();
         const saved = await enter(page, [{ gross: '10', net: '10', touch: '92' }]);
@@ -657,6 +657,7 @@ export const tagOpening = {
           ]);
           assert.equal(response.status(), 200);
           const html = await response.text();
+          if (/size:\s*81mm 12mm/.test(html)) return 'label roll 81 x 12 mm';
           return Number(/class="page" style="padding:([\d.]+)pt/.exec(html)?.[1]);
         };
         try {
@@ -665,11 +666,19 @@ export const tagOpening = {
             localStorage.setItem('datacare.labelPrinter', '{"x":0,"y":2,"dpi":300}'),
           );
           const moved = await printed();
-          const observation = `labels moved down ${((moved - plain) / (72 / 25.4)).toFixed(1)} mm`;
-          assert.equal(observation, 'labels moved down 2.0 mm');
+          await page.evaluate(() =>
+            localStorage.setItem(
+              'datacare.labelPrinter',
+              '{"x":0,"y":0,"dpi":203,"roll":{"width":81,"height":12,"printed":55}}',
+            ),
+          );
+          const roll = await printed();
+          const expected = 'labels moved down 2.0 mm; label roll 81 x 12 mm';
+          const observation = `labels moved down ${((moved - plain) / (72 / 25.4)).toFixed(1)} mm; ${roll}`;
+          assert.equal(observation, expected);
           return {
             observation,
-            expected: 'labels moved down 2.0 mm',
+            expected,
             database: { voucher: saved.vchNo },
             downstream: { plain, moved },
           };
