@@ -344,6 +344,12 @@ describe('payload: what the screen sends is what it shows', () => {
     expect(lineFromTag(tagRow({ code: 'X1', LBR_TYPE: 'Z' })).lbrTypeFromCompany).toBe(true);
   });
 
+  it('B345: a tag line keeps the weights of its tag when its own are typed over (TR_WH_SALE.cs:10632-10634)', () => {
+    const picked = lineFromTag(tagRow({ code: 'X1', ITM_GWT: 8.25, ITM_NWT: 8.1 }));
+    const sent = linePayload(editLine(picked, 'grossWt', '9'), 'issue');
+    expect([sent.grossWt, sent.tagGrossWt, sent.tagNetWt].map(Number)).toEqual([9, 8.25, 8.1]);
+  });
+
   it('drops the stored fine once weight or purity is edited, so the formula decides', () => {
     const edited = editLine(lineFromTag(CHG00002), 'grossWt', '12.5');
     const payload = linePayload(edited, 'issue');

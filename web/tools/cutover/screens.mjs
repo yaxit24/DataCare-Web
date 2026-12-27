@@ -25,7 +25,7 @@ const WORDS = [
 ];
 
 /** Amounts and weights as whole ten-thousandths, so that adding them is exact. */
-const units = (value) => {
+export const units = (value) => {
   const [, sign, whole, part = ''] = /^(-?)(\d+)(?:\.(\d{1,4}))?$/.exec(value);
   return BigInt(`${sign}${whole}${part.padEnd(4, '0')}`);
 };
@@ -33,14 +33,14 @@ const shown = (value) => BigInt(Math.round((Number(value) || 0) * 10_000));
 const place = (lcCode, coYear) => JSON.stringify([lcCode, coYear]);
 
 /** The rows of one figure as { key, count, sums }. */
-const rowsOf = (figures, name) =>
+export const rowsOf = (figures, name) =>
   (figures[name] ?? []).map(([key, values]) => {
     const [count, ...sums] = JSON.parse(values);
     return { key: JSON.parse(key), count: Number(count), sums };
   });
 
 /** Adds `amounts` to the entry `key` of a place's map. */
-function add(places, at, key, amounts) {
+export function add(places, at, key, amounts) {
   if (!places.has(at)) places.set(at, new Map());
   const entries = places.get(at);
   const old = entries.get(key) ?? amounts.map(() => 0n);
@@ -79,7 +79,7 @@ export function expected(desktop, today) {
 }
 
 /** Two maps of amounts against each other; an entry of zeros is the same as none. */
-export function difference(desktop, web) {
+export function difference(desktop, web, most = EXAMPLES) {
   const examples = [];
   let different = 0;
   const zero = (amounts) => !amounts || amounts.every((value) => value === 0n);
@@ -89,7 +89,7 @@ export function difference(desktop, web) {
     if (zero(a) ? zero(b) : a.length === b?.length && a.every((value, i) => value === b[i]))
       continue;
     different += 1;
-    if (examples.length < EXAMPLES) examples.push({ key, desktop: print(a), web: print(b) });
+    if (examples.length < most) examples.push({ key, desktop: print(a), web: print(b) });
   }
   return { totals: { desktop: desktop.size, web: web.size, different }, examples };
 }
