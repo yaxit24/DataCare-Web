@@ -307,21 +307,33 @@ d('Order advance confirmation (owner decision 3B)', () => {
     );
   });
 
-  it('the ORDER ADVANCE account order needs no party confirmation and posts legs 21/22', async () => {
-    const r = await createSale(
-      prisma,
-      sale({ orders: [{ ordNo: '00009', amount: 1000 }], cashAmt: TOTAL - 1000 }),
-      [LINE_A],
-    );
-    expect(await adjRows(r.vchNo)).toEqual([
-      { ORD_NO: '00009', ORD_AC_CODE: '00020', ORD_SIGN: '-', amt: 1000, AC_CODE: 'OACUST' },
-    ]);
-    // Ac_Ledr.cs:131: leg 21 Cr the sale party 1,000.00 (LD_CODE 00020); leg 22 Dr 00020.
-    expect(await legs(r.vchNo, '21')).toEqual([
-      { AC_CODE: 'OACUST', LD_CODE: '00020', cr: 1000, dr: 0 },
-    ]);
-    expect(await audit()).toEqual([]);
-  });
+  // C13: 00020 on a company moved over from the desktop, ORDADV on one made on the web.
+  it.each(['00020', 'ORDADV'])(
+    'the ORDER ADVANCE account order (%s) needs no party confirmation and posts legs 21/22',
+    async (account) => {
+      await owner.$executeRawUnsafe(
+        `UPDATE "SL_ORD_DATA" SET "AC_CODE"=$2 WHERE tenant_id=$1 AND "VCH_NO"='00009'`,
+        TENANT,
+        account,
+      );
+      const r = await createSale(
+        prisma,
+        sale({ orders: [{ ordNo: '00009', amount: 1000 }], cashAmt: TOTAL - 1000 }),
+        [LINE_A],
+      );
+      expect(await adjRows(r.vchNo)).toEqual([
+        { ORD_NO: '00009', ORD_AC_CODE: account, ORD_SIGN: '-', amt: 1000, AC_CODE: 'OACUST' },
+      ]);
+      // Ac_Ledr.cs:131: leg 21 Cr the sale party 1,000.00 (LD_CODE 00020); leg 22 Dr 00020.
+      expect(await legs(r.vchNo, '21')).toEqual([
+        { AC_CODE: 'OACUST', LD_CODE: account, cr: 1000, dr: 0 },
+      ]);
+      expect(await legs(r.vchNo, '22')).toEqual([
+        { AC_CODE: account, LD_CODE: 'OACUST', cr: 0, dr: 1000 },
+      ]);
+      expect(await audit()).toEqual([]);
+    },
+  );
 
   it("an ORD_AC_CODE in the request cannot replace the order's own party", async () => {
     await expect(

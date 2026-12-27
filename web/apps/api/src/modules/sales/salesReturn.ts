@@ -1,3 +1,4 @@
+import { builtInAccountTx } from '../masters/builtInAccounts.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { desktopLabourTypeFor } from '../shared/labourDesktop.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
@@ -374,8 +375,11 @@ export async function createSaleReturn(
     if (input.interState !== taxPolicy.interState)
       throw new SaleValidationError('interState does not match the persisted customer GST type');
     // The GST account comes from the resolved tax policy (desktop joins TAX_MAST.TAX_AC) or an
-    // explicit override; a literal 'GST' remains only as a last-resort fallback (tracked by P0-04).
-    const taxAc = taxPolicy.taxAc ?? input.taxAc ?? 'GST';
+    // explicit override; a tax code without one posts to the company's own GST account.
+    const taxAc =
+      taxPolicy.taxAc ??
+      input.taxAc ??
+      (input.taxRatePct ? await builtInAccountTx(tx, input.scope, 'GST') : '');
     // BILL_TOTAL (:16381-16429): the two grids netted into the Payment or the Received column.
     const settlement = saleReturnSettlement(
       {
