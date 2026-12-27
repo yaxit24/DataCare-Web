@@ -438,9 +438,6 @@ async function reopen(page, voucherNo) {
     .waitFor();
 }
 
-/** The screen's own steps, for changedStock.mjs (E9). */
-export const tagCancelSetup = Object.freeze({ openScreen, pickTag, reopen });
-
 export const tagCancel = {
   feature: 'tag-cancel',
   title: 'Other → Tag Cancel (TR_TAG_CAN, TAG CANCEL)',

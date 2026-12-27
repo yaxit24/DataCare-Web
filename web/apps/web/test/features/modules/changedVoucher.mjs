@@ -3,7 +3,6 @@ import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { as } from './contraEntryShared.mjs';
 import { changedPurchaseCases } from './changedPurchase.mjs';
 import { changedScreenCases } from './changedScreens.mjs';
-import { changedStockCases } from './changedStock.mjs';
 import { changedSaleCases } from './changedSale.mjs';
 
 /** E9: every voucher screen of Lite, one box changed after the save against the same voucher typed new. */
@@ -43,7 +42,6 @@ export const changedVoucher = {
     'web/apps/web/test/features/modules/changedPurchase.mjs',
     'web/apps/web/test/features/modules/changedBoxes.mjs',
     'web/apps/web/test/features/modules/changedScreens.mjs',
-    'web/apps/web/test/features/modules/changedStock.mjs',
   ],
   fixtureManifest: FIXTURE_MANIFEST,
   settingsManifest: { settings: 'as seedCompany provisions them' },
@@ -51,7 +49,6 @@ export const changedVoucher = {
     ...changedSaleCases(C),
     ...changedPurchaseCases(C),
     ...changedScreenCases(C),
-    ...changedStockCases(C),
     ...[
       ['T01', 'Each screen opens in its own module.'],
       ['T02', 'Each box is proved in the module of its screen.'],

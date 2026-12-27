@@ -324,9 +324,6 @@ const yearOf = async (ctx) =>
     )
   )[0]?.y;
 
-/** The screen's own steps, for changedStock.mjs (E9). */
-export const orderCancelSetup = Object.freeze({ createOrder, openCancel, fillRow, load });
-
 export const orderCancel = {
   feature: 'order-cancel',
   title: 'Other → Order Cancel (TR_SL_ORD_ADJ, ORDER CANCEL)',

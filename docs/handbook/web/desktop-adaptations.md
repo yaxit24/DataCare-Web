@@ -1485,13 +1485,18 @@ entry on a T book while the bill has a tax. The deliberate differences:
   `PRINT_MAST` file name picks the web template where one exists and otherwise the default tax invoice, with the
   chosen file named in the response (`web/apps/api/src/modules/sales/salePrintChoice.ts`, WP-26); the Wh Sales bill has
   one web layout. Same content in a web layout (D8), not a copy of each Crystal file.
-- **PDF (G54).** The desktop opens the Crystal preview (`RP_ALL.cs:7665-7677`). Sales and Order Report print a
-  server-built PDF of the same lines as the grid, CSV and Excel (`web/apps/api/src/modules/reports/rpAll/reportHtml.ts`), D8.
+- **PDF (G54, U391, G340).** The desktop's report buttons open the Crystal preview (`RP_ALL.cs:7665-7677`); the web's fill
+  the grid, and Print in the bottom panel opens the print of the last run as a PDF. It is drawn as the desktop's: company,
+  address and title on every page, and every heading, value, sum and rule at the place, size and colour of the `.rpt` file
+  (`docs/tools/rpt_print_forms.py` reads them from `extraction_output/rpt_xml`;
+  `web/apps/api/src/modules/reports/rpAll/printHtml.ts` draws them), with the figures of the grid. Two differences: a number
+  wider than its box is printed whole, where the desktop may cut or overlap it, and a long mobile or Gst number runs on over
+  free room. The buttons that print bills (Sales Bill, Cash/Bank Bill, Purc Bill Print) have no list on the desktop; the web's
+  list of them prints as a plain table.
 - **Purchase Rpt buttons (U106).** PanelPurc's seven buttons run on click, with no prompt (`RP_ALL.cs:5021-5130`);
   Print, Cancel (`CLEAR_DATA`, `RP_ALL.cs:7208-7225`) and Exit sit in the bottom panel (`RP_ALL.cs:4284-4343`). The
-  desktop's `BtnPrint_Click` is empty (`RP_ALL.cs:7267-7269`); the web's Print opens the PDF of the last run, kept
-  from WP-12 (before WP-R2), where the desktop's report buttons already open the Crystal preview. Owner to confirm or
-  remove. The form opens with From = `MOp_dt`, the year's opening date, and To = today, as `RP_ALL_Load` falls
+  desktop's `BtnPrint_Click` is empty (`RP_ALL.cs:7267-7269`), as its report buttons already open the Crystal preview; the
+  web's Print opens that print of the last run. The form opens with From = `MOp_dt`, the year's opening date, and To = today, as `RP_ALL_Load` falls
   through to `mFromDt.Text = MOp_dt` for this caption (`RP_ALL.cs:7175-7203`).
 - **Cancel (CLEAR_DATA).** `CLEAR_DATA` blanks every TextBox and sets every MaskedTextBox to `MMask`
   (`RP_ALL.cs:7208-7225`), so From and To (`mFromDt`, `mToDt`) and lc Code (`tLcCode`) are cleared and the combo boxes
@@ -1506,8 +1511,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **Purchase Report print (WP-R2F).** The desktop does have a print for the Purchase Report: its three report buttons
   open the Crystal preview of `PurcReport`, `PurcSumm` and `PurcItem` (`RP_ALL.cs:7991-7993`, `:8052-8054`,
   `:8125-8127`), titled "Purchase Report From dd/MM/yyyy To dd/MM/yyyy" (`RP_ALL.cs:7985`); the bottom Print button
-  is empty (`RP_ALL.cs:7267-7269`). The web already prints the same dataset as a server PDF
-  (`/reports/purchase-report/export.pdf`, `web/apps/api/src/routes/purchaseReport.ts`), so nothing was added.
+  is empty (`RP_ALL.cs:7267-7269`). The web prints the same layouts (see PDF above). The line of voucher totals under the
+  web's grid is not on the paper.
 - **HuId Report print (G61, U236).** The grid shows Pcs and its Total as whole numbers (`RP_HUID.cs:2068-2078`,
   format `{0}`); weights keep three decimals (D19). Print opens `TagHuIdRpt` (`RP_HUID.cs:2189-2240`); the web PDF now
   prints that layout, not the screen grid: columns TagNo, Pcs, Gr Wt, Net Wt, HuId, HuWt, HuId2-4 and their weights;
@@ -3093,6 +3098,11 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
 - **A tax with bills is deleted (B332).** Both sides delete it without asking (`MS_TAX.cs:1952`). The desktop's Gst Report then
   leaves its bills out without a word, because it asks for the head row of the tax master in its WHERE (`RP_GST.cs:2610`). The
   web keeps the bills, at the rate their own `TAX_DATA` rows hold.
+- **A closed year's Gst return keeps its tax rate and Gst Type (B334).** The desktop's closed year has its own masters. The web
+  has one set for all years, so once a later year exists the return of the earlier one reads the rate from the bills' own
+  `TAX_DATA` rows and the Gst Type from their headers (`SL_DATA`, `PR_DATA`). The open year reads the masters, as `RP_GST` does.
+  **Not kept, because no voucher holds it:** the Hsn of an item, and the GSTIN and state of a party. Changed today, they also show
+  in the return of a closed year. The Gst Type of a labour bill is not stored either (`LBR_DATA`). Names follow the master.
 - **The Gst Type of a party is changed (U354).** The desktop opens an old bill with the type it was saved with
   (`TR_SALE.cs:14095`) and saves it so, but writes its Gst register rows by the party's type of today (`Ac_Tax.cs`), so bill and
   register disagree. The web does not save that: it asks for the party again, which sets the type of today on both.

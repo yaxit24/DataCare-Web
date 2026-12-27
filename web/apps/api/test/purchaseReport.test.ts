@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   parsePurchaseRequest,
   purchaseOutputTable,
-  purchaseReportHtml,
   selectionTotals,
   shapePurchaseResult,
   RpAllRequestError,
   type PurchaseRequest,
 } from '../src/modules/reports/purchaseReport.js';
+import { rpAllPrintHtml } from '../src/modules/reports/rpAll/printHtml.js';
 import { exportCsv } from '../src/modules/reports/rpAll/exportRows.js';
 import { PURCHASE_SPECS, type PurchaseMode } from '../src/modules/reports/rpAll/purchaseLayouts.js';
 import { buildPurchaseQuery } from '../src/modules/reports/rpAll/purchaseQuery.js';
@@ -505,7 +505,7 @@ describe('outputs', () => {
     expect(csv).toContain('124873.08');
   });
   it('PDF html escapes the text and holds every voucher', () => {
-    const html = purchaseReportHtml(run('item'));
+    const html = rpAllPrintHtml(run('item'), { name: 'Shop', address: '' });
     expect(html).toContain('Item Wise Purchase Register From 01/11/2026 To 30/11/2026');
     expect(html).toContain('00001');
     expect(html).toContain('00002');

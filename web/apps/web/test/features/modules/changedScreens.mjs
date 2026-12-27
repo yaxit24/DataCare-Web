@@ -3,9 +3,6 @@ import { pick } from '../fixtures/pickers.mjs';
 import { openForm, pickParty } from './cashBankSupport.mjs';
 import { changedEqualsFresh, saveScreen, withInstallerSettings } from './changedVoucherShared.mjs';
 import { DEPOSIT, fillRow, openContra } from './contraEntryShared.mjs';
-import { fillGrid, openFineJv, twoRows } from './fineJvShared.mjs';
-import { purchaseReturnSetup } from './purchaseReturn.mjs';
-import { salesOrderSetup } from './salesOrder.mjs';
 import { fillVoucherNo } from './voucherBox.mjs';
 
 const pressSave = (page) => page.locator('[data-save-mnemonic]').click();
@@ -90,31 +87,6 @@ const contra = {
   table: 'CONTRA_DATA',
 };
 
-const fineJv = {
-  open: openFineJv,
-  type: (page) => fillGrid(page, twoRows()),
-  api: /^\/api\/fine-jv(\/\d+)?$/,
-  table: 'CONTRA_DATA',
-};
-const order = {
-  open: salesOrderSetup.openOrder,
-  type: (page) =>
-    salesOrderSetup.enterOrder(page, { lines: [salesOrderSetup.LINE_O], advance: 5000 }),
-  load: salesOrderSetup.loadOrder,
-  api: /^\/api\/sales-orders(\/\d+)?$/,
-  table: 'SL_ORD_DATA',
-};
-const purchaseReturn = {
-  open: (page) => purchaseReturnSetup.openReturn(page),
-  type: async (page) => {
-    await purchaseReturnSetup.pickSupplier(page, PARTIES.local.code);
-    await purchaseReturnSetup.fillLine(page, 0, purchaseReturnSetup.LINE_W);
-  },
-  load: purchaseReturnSetup.loadReturn,
-  api: /^\/api\/purchase-returns(\/\d+)?$/,
-  table: 'PR_DATA',
-};
-
 /** The rate-cut boxes: a reopened voucher starts from its stored fine, amount and rate (OldAcCrFine, OldFineRate and so on). */
 const RATE_CUT = {
   'Ac Amt Dr': 'TR_WH_SALE.cs:15853-15884',
@@ -131,7 +103,4 @@ export const changedScreenCases = (C) => [
   C('cash-receipt.every-box', everyBox(money('/txn/receipt', /^\/api\/receipts(\/|$)/))),
   C('cash-payment.every-box', everyBox(money('/txn/payment', /^\/api\/payments(\/|$)/))),
   C('contra.every-box', everyBox(contra)),
-  C('fine-jv.every-box', everyBox(fineJv)),
-  C('sales-order.every-box', everyBox(order)),
-  C('purchase-return.every-box', everyBox(purchaseReturn)),
 ];

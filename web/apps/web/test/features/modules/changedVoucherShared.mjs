@@ -185,6 +185,8 @@ export async function changedEqualsFresh(
     left = found.left;
   }
   const only = process.env.E9_ONLY?.split(',') ?? (auto && !process.env.E9_FULL ? ci : undefined);
+  if (auto && !process.env.E9_ONLY)
+    for (const name of only ?? []) assert.ok(steps[name], `the screen has no box "${name}"`);
   const asOnDesktop = [];
   const found = {};
   const idle = [];

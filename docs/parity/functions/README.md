@@ -123,7 +123,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [Employee](employee.md) | 20 | 4 | 0 | 0 | 0 | 0 | 24 |
 | [Fine Jv Entry](fine-jv-entry.md) | 83 | 9 | 0 | 0 | 0 | 0 | 92 |
 | [Group](group.md) | 25 | 3 | 0 | 0 | 0 | 0 | 28 |
-| [Gst Report](gst-report.md) | 37 | 4 | 0 | 0 | 0 | 0 | 41 |
+| [Gst Report](gst-report.md) | 37 | 5 | 0 | 0 | 0 | 0 | 42 |
 | [HuId Report](huid-report.md) | 29 | 3 | 0 | 0 | 0 | 0 | 32 |
 | [Item Opening](item-opening.md) | 34 | 7 | 0 | 0 | 0 | 0 | 41 |
 | [Item](item.md) | 37 | 2 | 0 | 0 | 0 | 0 | 39 |
@@ -151,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 392 | 26 | 0 | 0 | 0 | 0 | 418 |
 | [Year Create](year-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
-| **Total** | 3891 | 438 | 0 | 2 | 1 | 0 | 4332 |
+| **Total** | 3891 | 439 | 0 | 2 | 1 | 0 | 4333 |
 
 <!-- totals:end -->

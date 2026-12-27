@@ -179,15 +179,6 @@ async function noBalanceOnForm(page, balance) {
 }
 const legShape = (rows) => rows.map((l) => [l.code, l.dr, l.cr, l.it, l.sg, l.fine]);
 
-/** The screen's own steps, for changedStock.mjs (E9). */
-export const partyOpeningSetup = Object.freeze({
-  openScreen,
-  pickParty,
-  fillHeads,
-  removeOpening,
-  PARTY,
-});
-
 export const partyOpening = {
   feature: 'party-opening',
   title: 'Master → Party Opening (TR_AC_OPBL)',

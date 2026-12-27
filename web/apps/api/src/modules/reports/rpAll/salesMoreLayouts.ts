@@ -116,7 +116,12 @@ const empLayout: RpAllLayout = {
       subtotalCaption: '',
       captionFromLabel: true,
     },
-    { key: 'vchGroup', labelKeys: ['vchNo', 'vchDate', 'partyName'], subtotal: 'header' },
+    {
+      key: 'vchGroup',
+      labelKeys: ['vchNo', 'vchDate', 'partyName'],
+      subtotal: 'header',
+      labelFields: true,
+    },
   ],
   sort: [{ key: 'srNo' }],
   keys: STAGED_KEYS,

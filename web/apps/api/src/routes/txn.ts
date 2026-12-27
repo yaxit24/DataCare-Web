@@ -4394,7 +4394,8 @@ export function registerTxnRoutes(app: FastifyInstance, deps: TxnDeps): void {
   });
   registerHuidReportRoutes(app, { prisma, auth, guard, ...huidHelpers });
   // WP-11 Sales Report and WP-14 Order Report (RP_ALL); the PDF renderer serves their print (G54).
-  registerRpAllReportRoutes(app, { prisma, auth, guard, readScope, pdfRenderer: deps.pdfRenderer });
+  const rpAllHelpers = { prisma, auth, guard, readScope, approval: runApprovalReport };
+  registerRpAllReportRoutes(app, { ...rpAllHelpers, pdfRenderer: deps.pdfRenderer });
   registerPurchaseReportRoutes(app, {
     prisma,
     auth,

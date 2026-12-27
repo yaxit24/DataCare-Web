@@ -210,9 +210,6 @@ const r3 = (n) => Math.round(n * 1000) / 1000;
 // WP-M2G (U223): the grid at the desktop reference size 1366x768.
 const layoutCases = itemOpeningLayoutCases({ C, HEADERS, openScreen, loadType, cell });
 
-/** The screen's own steps, for changedStock.mjs (E9). */
-export const itemOpeningSetup = Object.freeze({ openScreen, loadType, enterRow, removeOpening });
-
 export const itemOpening = {
   feature: 'item-opening',
   title: 'Master → Item Opening (TR_ITM_OPBL)',

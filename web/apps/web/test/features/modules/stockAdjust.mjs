@@ -324,9 +324,6 @@ async function createMixed(ctx, user) {
   return { page, t, voucherNo: String(voucherNo), response };
 }
 
-/** The screen's own steps, for changedStock.mjs (E9). */
-export const stockAdjustSetup = Object.freeze({ open, looseLine, reopen });
-
 export const stockAdjust = {
   feature: 'stock-adjust',
   title: 'Other → Stock Adjust (TR_TAG_CAN, STOCK ADJUST)',
