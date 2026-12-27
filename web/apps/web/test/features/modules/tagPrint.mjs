@@ -2156,7 +2156,9 @@ export const tagPrint = {
           const b13 = labelFor(labelParts(htmls.BarPrint13), 'TP0001');
           assert.ok(b13.includes('*TP0001*') && b13.includes('L.0.500') && !b13.includes('GLD1'));
           const g = labelFor(labelParts(htmls.GhatTagPrnt), 'TP0001');
-          assert.ok(g.includes('*TP0001*') && g.includes('GLD1 / 1,235') && g.includes('GLD2 / 99'));
+          assert.ok(
+            g.includes('*TP0001*') && g.includes('GLD1 / 1,235') && g.includes('GLD2 / 99'),
+          );
           return sheetResult(
             'four different layouts',
             LABEL_FILES,
@@ -2380,7 +2382,7 @@ export const tagPrint = {
           await openScreen(page);
           for (const file of ['BarPrint10', 'QrPrint10', 'GhatTagPrnt']) {
             const html = await sheetFor(page, file);
-            const [l1, l2] = file === 'QrPrint10' ? ['1000', '56'] : ['1235', '99'];
+            const [l1, l2] = file === 'QrPrint10' ? ['1,000', '56'] : ['1,235', '99'];
             assert.ok(html.includes(`GLD1 / ${l1}`) && html.includes(`GLD2 / ${l2}`), file);
           }
           const none = await sheetFor(page, 'BarPrint13');
