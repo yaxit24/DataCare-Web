@@ -29,7 +29,7 @@ import { openExtract, prepare } from './transform.mjs';
 
 const COPY = 'cutover_compare';
 /** Differing keys kept per table or figure in the local file. */
-const EXAMPLES = 20;
+export const EXAMPLES = 20;
 const RESULT_FILE = 'LOCAL-ONLY-differences.json';
 const WORDS = [
   ...['kind', 'datacare.cutover-compare/1', 'equal', 'tables', 'rows', 'differences', 'figures'],
