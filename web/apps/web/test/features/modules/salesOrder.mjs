@@ -1917,11 +1917,11 @@ export const salesOrder = {
       'wp-t3.number-box-focus-and-keys',
       'T17',
       'mutation',
-      'U104 / B38 / U14: the form opens with the cursor in the number box holding the next number (TR_SALE_ORD.cs:8361, :8496-8521); Down / Up / F1 there step and list the book (:10295-10310); F1 on the date of a saved order opens the user request (:10326-10332), whose Save refuses a blank remark with "Please Insert Reseon For Edit Or Delete in Remarks..." and with a remark writes USER_REQUEST and says "Request Sent Successfully..." (UT_USER_REQUEST.cs:386-416)',
+      'U104 / B38 / U14: the form opens with the cursor in the number box holding the next number (TR_SALE_ORD.cs:8361, :8496-8521); Down / Up / F1 there step and list the book (:10295-10310)',
       async (ctx) => {
         const { page } = await ctx.session();
         await page.setViewportSize({ width: 1366, height: 768 });
-        // An advance gives the order its party ledger row, which the request reads (UT_USER_REQUEST.cs:393).
+        // Its advance is open, so the F1 list has it.
         const vchNo = await createOrder(ctx, page, { advance: ADVANCE });
         await page.reload();
         await openOrder(page);
