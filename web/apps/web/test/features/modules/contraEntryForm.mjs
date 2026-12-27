@@ -12,6 +12,7 @@ import {
   enterTo,
   fillRow,
   focusedName,
+  pressTo,
   label,
   legs,
   loadFromList,
@@ -119,18 +120,17 @@ export const formCases = [
       await openContra(page);
       await fillRow(page, 1, { crdr: 'DR', account: 'BANK', amount: 1500 });
       await newRow(page);
+      // The new row takes the cursor a moment after it is drawn; a key pressed before that starts from the old cell.
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute('aria-label') === 'Account row 2',
+      );
       await label(page, 'Amount row 1').focus();
-      await label(page, 'Amount row 1').press('ArrowDown');
-      assert.equal(await focusedName(page), 'DrAmt row 2');
+      await pressTo(page, 'ArrowDown', 'DrAmt row 2');
       assert.equal(await label(page, 'Amount row 1').inputValue(), '1500.00');
-      await page.keyboard.press('ArrowLeft');
-      assert.equal(await focusedName(page), 'Amount row 2');
-      await page.keyboard.press('ArrowLeft');
-      assert.equal(await focusedName(page), 'Narration row 2');
-      await page.keyboard.press('ArrowUp');
-      assert.equal(await focusedName(page), 'Narration row 1');
-      await page.keyboard.press('ArrowRight');
-      assert.equal(await focusedName(page), 'CrAmt row 1');
+      await pressTo(page, 'ArrowLeft', 'Amount row 2');
+      await pressTo(page, 'ArrowLeft', 'Narration row 2');
+      await pressTo(page, 'ArrowUp', 'Narration row 1');
+      await pressTo(page, 'ArrowRight', 'CrAmt row 1');
       // Ctrl+D from the Ac Name cell.
       await label(page, 'Name row 1').focus();
       await page.keyboard.press('Control+d');
