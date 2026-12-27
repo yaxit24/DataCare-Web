@@ -510,9 +510,11 @@ export class DayBooks {
     actual.advanceRows = plain(new Map(stored.map((r) => [String(r.key), n(r.amt)])));
     expected.advanceRows = plain(open);
 
+    // A closed year keeps the pieces that were out at its end: what the next year took back is written there only (B328).
+    const known = [...this.entries].filter(([key]) => key.slice(0, 9) <= shop.year);
     const out = new Set<string>();
-    for (const [, e] of this.entries) for (const tag of e.approvalOut ?? []) out.add(tag);
-    for (const [, e] of this.entries) for (const tag of e.approvalBack ?? []) out.delete(tag);
+    for (const [, e] of known) for (const tag of e.approvalOut ?? []) out.add(tag);
+    for (const [, e] of known) for (const tag of e.approvalBack ?? []) out.delete(tag);
     const approvals = await shop.ok('GET', `/reports/approval-report?mode=pending&${since}`);
     actual.openApprovals = ((approvals.rows ?? []) as Json[]).map((r) => r.cells.tagNo).sort();
     expected.openApprovals = [...out].sort();
