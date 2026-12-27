@@ -354,8 +354,8 @@ const sorted = <T>(rows: T[]) =>
                 ] as [Row[], (x: Row) => number][]
               ).flatMap(([set, s]) => [
                 add(set, (x) => s(x) * x.pcs),
-                piece ? 'amount' : add(set, (x) => s(x) * x.nwt),
                 ...(button === 'counter' ? [add(set, (x) => s(x) * x.gwt)] : []),
+                piece ? 'amount' : add(set, (x) => s(x) * x.nwt),
               ]);
             };
             const split = (g: Row[], of: (x: Row) => string) => Object.values(groupBy(g, of));
@@ -382,10 +382,13 @@ const sorted = <T>(rows: T[]) =>
               .filter((c) => want.some((w) => w[0] === c[0]))
               .map(([row, piece, ...c]) => {
                 const text = row === 'line' ? 2 : 1;
+                // The names stand after the figures, but before them on the counter print; a zero of a line is `-`.
+                const names = button === 'counter' ? c.slice(0, text) : c.slice(-text);
+                const figures = button === 'counter' ? c.slice(text) : c.slice(0, -text);
                 return [
                   row,
-                  ...(row === 'counter-total' ? [] : c.slice(0, text)),
-                  ...c.slice(text).map((v, i) => (piece && i % 2 ? 'amount' : Number(v))),
+                  ...(row === 'counter-total' ? [] : names),
+                  ...figures.map((v, i) => (piece && i % 2 ? 'amount' : v === '-' ? 0 : Number(v))),
                 ];
               });
             printed += got.length;

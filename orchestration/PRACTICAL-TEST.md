@@ -145,7 +145,7 @@ deleting, every filter and print, settings, users and unusual input. Section 2 i
 | **E7 Settings** | every setting of Settings Main and Settings New that Lite reads: on and off, what changes on which screen and in which row. **Web against the source only**; no setting is changed on the lab desktop | Mac |
 | **E8 Rough handling** | full-length text, quotes, Gujarati, minus and zero, pasted text, a double press on Save, two people on one voucher, Back and reload in the middle, a bill of 60 lines | Mac, web |
 | **E9 A changed voucher equals a fresh one** | every voucher family: save A, change it on the screen to B, one field at a time; every row must be what B typed as a new voucher gives. Lines without a tag, tag lines, lines added later | Win(3) |
-| **E10 Installer numbers** | every installer book or account number named in our code (081, 018, 00045) proved in a company made on the web, whose codes differ | Win(3) |
+| **E10 Installer numbers** | every installer book or account number named in our code (081, 018, 00045) proved in a company made on the web, whose codes differ | Mac (from 27 December) |
 | **Fixes** | C13, U337-U340, C14, C15, then what the lanes find | Win(3); small ones the Mac |
 
 **Order for Win(2): E1, E2, E3, Win(3)'s list from E5 and E4, E6.** **For Win(3): E5, E4, E9, E10.** Money, stock and tax come first; one voucher family at a time, reported when it is done.
@@ -164,6 +164,8 @@ deleting, every filter and print, settings, users and unusual input. Section 2 i
 | E2 | done. **B361** and **B364** fixed (#648); B362, B363 written down |
 | E3 | done. **B365** a loose Wh Sales line weighed again kept its first fine weight in stock, **B366** old gold typed as 0 stayed on the bill, B367, B369, U388: fixed (#655); B368, B370 written down |
 | E5 | Stock Report (#647), Tag Stock (#650), GST (#651), Sales (#652), Purchase (#653) and HuId (#654): expected figures written by hand from the vouchers, every filter alone and two together, both years. Approval Report **B328**, Order Report **B329, B330** and Cash Bank **B331** had faults in a closed year or in a company made on the web: #656, #657, #658 |
+| E4 | done. **B333**, **B334**, U354 fixed (#660, #661); B332 written down |
+| E6 | done, no gap. The desktop half was read from the source: the lab desktop reached its demo limit and does not start |
 
 ### Results of the Mac lanes
 
@@ -176,4 +178,6 @@ deleting, every filter and print, settings, users and unusual input. Section 2 i
 | E8 pasted numbers | **B402** a rate typed or pasted as `1,000.00` counted as 0 and the line was sold for nothing; the grouping is dropped as it goes in, in every number box (`numberTyping.ts`) |
 | E8 double save, two people, Back, reload | proved before by `webConditions.mjs` and `webConditions.routes.db.test.ts` |
 | E8 besides | **U423** the Old Gold / Old Silver window put the cursor in ItCode a moment after its grid was shown, so a key typed at once went to the wrong cell. **B401** the second compose file (`web/deploy/`) built the API without the Chromium that makes the PDFs; `DEPLOY.md` uses the right one |
+| E10 installer numbers | Every three-digit and five-digit number in the API and the screens read. **B403** fine kasar left out of the Gold and Silver ledger prints, **B404** Party Opening's contra pair without ledger rows, **B405** TDS not in the Tax account help, **B406** accounts of an imported silver group. All four only on a company made on the web; fixed |
+| W1 prints | Sales, Purchase, Order, Approval, Stock, Ledger list, HuId and Approval voucher prints drawn as the desktop's pages (#663, #664) |
 | Editions | **U424** in Lite the shortcut row and the keys offered Rojmel, Order Zoom, Tag Estmate, Bill Wise Rec and Rate Cut; found on the owner's demo, because the browser test server runs without an edition (`strip.lite-shortcuts` in `voucherShell.mjs`) |

@@ -30,6 +30,7 @@ import {
   pick,
   pickIssue,
   prepareReturn,
+  assertPrintedLine,
   reopenApproval,
   saveApproval,
   savePartReturn,
@@ -917,6 +918,7 @@ export const approvalReturn = {
           'Party signature.',
         ])
           assert(html.includes(text), `AprBill contains ${text}`);
+        await assertPrintedLine(ctx, html, issue.tag, 'TRR');
         return {
           observation: `AprBill ${html.length} bytes`,
           expected: 'APR RTN AprBill layout',

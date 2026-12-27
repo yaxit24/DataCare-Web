@@ -219,7 +219,7 @@ describe('AcSummLdr (Ledger Report summary Print, RP_LEDR.cs:6123-6214)', () => 
       expect(html).toContain(`>${cap}</th>`);
     expect(html).toContain('>05 CASH<');
     expect(html).toContain(
-      '<td>ZETA</td><td class="num">1000.50</td><td class="num">0.00</td><td class="num">1.234</td>',
+      '<td>ZETA</td><td class="num">1000.50</td><td class="num">-</td><td class="num">1.234</td>',
     );
     expect(html).toMatch(
       /Group Total :<\/td><td class="num">1000\.50<\/td><td class="num">250\.00<\/td>/,

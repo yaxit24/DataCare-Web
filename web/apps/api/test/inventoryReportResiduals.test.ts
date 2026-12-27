@@ -10,7 +10,7 @@ import {
   pcsText,
   type HuidTagRow,
 } from '../src/modules/reports/huidTagReport.js';
-import { printResultOf } from '../src/routes/huidReport.js';
+import { huidPrintHtml, huidPrintLines } from '../src/modules/reports/huidPrint.js';
 
 describe('inventory report output contracts', () => {
   it('RP_TAG:8847/8851 chooses the product or item summary template and dated title', () => {
@@ -131,7 +131,7 @@ describe('inventory report output contracts', () => {
         huId4: null,
         huWt4: '',
       }) as HuidTagRow;
-    const printed = printResultOf(
+    const lines = huidPrintLines(
       {
         view: 'stock',
         from: '2026-04-01',
@@ -156,18 +156,66 @@ describe('inventory report output contracts', () => {
         ]),
       },
     );
-    expect(Object.keys(printed)).toEqual([
-      'Gold Ring / Plain',
-      'Gold Ring / Stone',
-      'Gold Ring TOTAL :',
-      'Chain / Plain',
-      'Chain TOTAL :',
-      'TOTAL :',
+    // Pcs print whole (RP_HUID.cs:2068-2078 `{0}`), weights with three decimals, a zero weight of a tag as `-` (U389).
+    const tag = (no: string, wt: string) => [
+      'line',
+      no,
+      '1',
+      wt,
+      wt,
+      `H${no}`,
+      '0.100',
+      '',
+      '-',
+      '',
+      '-',
+      '',
+      '-',
+    ];
+    const sums = (kind: string, label: string, pcs: string, wt: string, huWt: string) => [
+      kind,
+      label,
+      pcs,
+      wt,
+      wt,
+      '',
+      huWt,
+      '',
+      '0.000',
+      '',
+      '0.000',
+      '',
+      '0.000',
+    ];
+    expect(lines.map((l) => [l.kind, ...l.cells])).toEqual([
+      ['product', 'Gold Ring'],
+      ['group', 'Plain'],
+      tag('T1', '1.000'),
+      tag('T9', '9.000'),
+      // Section11 has no caption; Section13 and Section14 say "TOTAL :".
+      sums('group-total', '', '2', '10.000', '0.200'),
+      ['group', 'Stone'],
+      tag('T2', '2.000'),
+      sums('group-total', '', '1', '2.000', '0.100'),
+      sums('product-total', 'TOTAL :', '3', '12.000', '0.300'),
+      ['product', 'Chain'],
+      ['group', 'Plain'],
+      tag('T3', '3.000'),
+      sums('group-total', '', '1', '3.000', '0.100'),
+      sums('product-total', 'TOTAL :', '1', '3.000', '0.100'),
+      sums('report-total', 'TOTAL :', '4', '15.000', '0.400'),
     ]);
-    const rowsOf = (key: string) => printed[key] as Array<Record<string, unknown>>;
-    const g11 = rowsOf('Gold Ring / Plain');
-    // TagHuIdRpt.xml Section3/Section8: TagNo, Pcs, Gr Wt, Net Wt, HuId, HuWt, HuId2 ... HuWt4 only.
-    expect(Object.keys(g11[0]!)).toEqual([
+    const html = huidPrintHtml({
+      company: { name: 'A & B', address: '1 MARKET ROAD' },
+      title: 'Tag Wise Huid Report As on Date 31/05/2026',
+      lines,
+    });
+    expect(html).toContain('<h1>A &amp; B</h1>');
+    expect(html).toContain('1 MARKET ROAD');
+    // TagHuIdRpt.xml Section3: these columns only, in this order.
+    expect(
+      [...html.split('</thead>')[0]!.matchAll(/<th(?: [^>]*)?>(.*?)<\/th>/g)].map((m) => m[1]),
+    ).toEqual([
       'TagNo',
       'Pcs',
       'Gr Wt',
@@ -181,31 +229,7 @@ describe('inventory report output contracts', () => {
       'HuId4',
       'HuWt4',
     ]);
-    expect(g11.map((r) => r.TagNo)).toEqual(['T1', 'T9', '']);
-    // Pcs print whole (RP_HUID.cs:2068-2078 `{0}`), weights keep their three decimals.
-    expect(g11[0]).toMatchObject({ Pcs: '1', 'Gr Wt': '1.000', HuWt: '0.100' });
-    // Section11 group footer carries no caption; its sums are the group's.
-    expect(g11[2]).toMatchObject({
-      _footer: true,
-      Pcs: '2',
-      'Gr Wt': '10.000',
-      'Net Wt': '10.000',
-      HuWt: '0.200',
-    });
-    // Section13 product footer: "TOTAL :", Section14 report footer: "TOTAL :".
-    expect(rowsOf('Gold Ring TOTAL :')[0]).toMatchObject({
-      _footer: true,
-      TagNo: 'TOTAL :',
-      Pcs: '3',
-      'Gr Wt': '12.000',
-    });
-    expect(rowsOf('TOTAL :')[0]).toMatchObject({
-      _footer: true,
-      TagNo: 'TOTAL :',
-      Pcs: '4',
-      'Gr Wt': '15.000',
-      HuWt: '0.400',
-    });
+    expect(html.match(/<tr data-row/g)).toHaveLength(lines.length);
   });
   it('whole-number Pcs text (RP_HUID.cs:2068-2078 format {0})', () => {
     expect(pcsText('1.000')).toBe('1');

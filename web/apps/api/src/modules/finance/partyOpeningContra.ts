@@ -1,6 +1,6 @@
 import { toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { formatVoucherNo } from '../vouchers/numbering.js';
+import { formatVoucherNo, nextVoucherNoTx } from '../vouchers/numbering.js';
 import { rowDataTypeSql } from '../auth/dataTypePolicy.js';
 import {
   insertMaterializedRowTx,
@@ -22,6 +22,32 @@ import { OPENING_BOOK, type PartyOpeningScope } from './partyOpening.js';
  * run is one transaction under a lock, so two screens opening at once cannot number the same voucher twice.
  */
 export const OPENING_CONTRA_BOOK = '017';
+
+/**
+ * The book of the pair (B404): 017 when the company has it, else its own outward Contra book, CON on a company made on the
+ * web (seedCompany.ts). Without this the pair went to a book the company does not have: no ledger legs, on no screen.
+ */
+async function openingContraBookTx(
+  tx: any,
+  tenantId: string,
+  coCode: string,
+  lcCode: string,
+): Promise<{ code: string; shortName: string }> {
+  const [row]: Array<{ code: string; sname: string | null }> = await tx.$queryRawUnsafe(
+    `SELECT btrim("CO_BOOK") code, btrim("BOOK_SNAME") sname FROM "BOOK_DATA"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
+        AND (btrim("CO_BOOK")=$4 OR (upper(btrim("MAIN_BOOK"))='CONTRA' AND btrim("BOOK_INOUT")='O'
+             AND coalesce("CUR_USE",'')='Y'))
+      ORDER BY (btrim("CO_BOOK")=$4) DESC, "CO_BOOK" LIMIT 1`,
+    tenantId,
+    coCode,
+    lcCode,
+    OPENING_CONTRA_BOOK,
+  );
+  if (!row || row.code === OPENING_CONTRA_BOOK)
+    return { code: OPENING_CONTRA_BOOK, shortName: 'JV' };
+  return { code: row.code, shortName: row.sname || 'JV' };
+}
 /** TR_AC_OPBL.cs:3321, the desktop's text including its spelling and the double space. */
 export const OPENING_CONTRA_CONFIRM =
   'Are You Sure To insert Opning blance Entry In Contra Data  Location Wise...?';
@@ -105,6 +131,7 @@ async function openingDateTx(tx: any, scope: PartyOpeningScope): Promise<Date> {
 async function contraLedgerTx(
   tx: any,
   tenantId: string,
+  coBook: string,
   key: { CO_CODE: string; LC_CODE: string; CO_YEAR: string; VCH_NO: string },
   vchDate: Date,
 ): Promise<void> {
@@ -114,7 +141,7 @@ async function contraLedgerTx(
       ORDER BY row_id LIMIT 1`,
     key.CO_CODE,
     key.LC_CODE,
-    OPENING_CONTRA_BOOK,
+    coBook,
   );
   if (!book.length) return;
   const stored: any[] = await tx.$queryRawUnsafe(
@@ -125,7 +152,7 @@ async function contraLedgerTx(
     key.CO_CODE,
     key.LC_CODE,
     key.CO_YEAR,
-    OPENING_CONTRA_BOOK,
+    coBook,
     key.VCH_NO,
   );
   const contraRows: ContraRow[] = stored
@@ -142,7 +169,7 @@ async function contraLedgerTx(
       VCH_TIME: r.vt,
     }));
   const lines = contraLedger(
-    { ...key, CO_BOOK: OPENING_CONTRA_BOOK },
+    { ...key, CO_BOOK: coBook },
     text(book[0].sname),
     contraRows as any,
     vchDate,
@@ -190,15 +217,15 @@ export async function postOpeningContra(
     );
     if (!groups.length) return { needsConfirmation: false, inserted: 0, updated: 0 };
     const vchDate = await openingDateTx(tx, scope);
-    const last: any[] = await tx.$queryRawUnsafe(
-      `SELECT max("VCH_NO"::int) n FROM "CONTRA_DATA"
-        WHERE "CO_CODE"=$1 AND "LC_CODE"=$2 AND "CO_YEAR"=$3 AND "CO_BOOK"=$4 AND "VCH_NO" ~ '^[0-9]+$'`,
+    const book = await openingContraBookTx(tx, scope.tenantId, coCode, lcCode);
+    // The numbering of the Contra screen, under its lock: the book is shared with the operator's own vouchers.
+    let next = await nextVoucherNoTx(tx, {
+      tenantId: scope.tenantId,
       coCode,
       lcCode,
       coYear,
-      OPENING_CONTRA_BOOK,
-    );
-    let next = Number(last[0]?.n ?? 0) + 1;
+      coBook: book.code,
+    });
     let inserted = 0;
     let updated = 0;
     for (const group of groups) {
@@ -223,7 +250,7 @@ export async function postOpeningContra(
         coCode,
         lcCode,
         coYear,
-        OPENING_CONTRA_BOOK,
+        book.code,
         group.clg,
         vchDate,
       );
@@ -237,7 +264,7 @@ export async function postOpeningContra(
           coCode,
           lcCode,
           coYear,
-          OPENING_CONTRA_BOOK,
+          book.code,
           vchNo,
           amount,
           group.clg,
@@ -248,7 +275,7 @@ export async function postOpeningContra(
           coCode,
           lcCode,
           coYear,
-          OPENING_CONTRA_BOOK,
+          book.code,
           vchNo,
           amount,
           group.op,
@@ -258,10 +285,10 @@ export async function postOpeningContra(
           coCode,
           lcCode,
           coYear,
-          OPENING_CONTRA_BOOK,
+          book.code,
           vchNo,
         );
-        await contraLedgerTx(tx, scope.tenantId, { ...key, VCH_NO: vchNo }, vchDate);
+        await contraLedgerTx(tx, scope.tenantId, book.code, { ...key, VCH_NO: vchNo }, vchDate);
         updated += 1;
         continue;
       }
@@ -269,21 +296,22 @@ export async function postOpeningContra(
       for (const row of openingContraPair(group.clg, group.op, amount, vchNo))
         await insertRowTx(tx, 'CONTRA_DATA', scope.tenantId, {
           ...key,
-          CO_BOOK: OPENING_CONTRA_BOOK,
+          CO_BOOK: book.code,
           VCH_NO: vchNo,
           VCH_DATE: vchDate,
           VCH_TIME: vchDate,
           ...row,
+          VCH_TYPE: book.shortName,
         });
       await tx.$executeRawUnsafe(
         `DELETE FROM "AC_DATA" WHERE "CO_CODE"=$1 AND "LC_CODE"=$2 AND "CO_YEAR"=$3 AND "CO_BOOK"=$4 AND "VCH_NO"=$5`,
         coCode,
         lcCode,
         coYear,
-        OPENING_CONTRA_BOOK,
+        book.code,
         vchNo,
       );
-      await contraLedgerTx(tx, scope.tenantId, { ...key, VCH_NO: vchNo }, vchDate);
+      await contraLedgerTx(tx, scope.tenantId, book.code, { ...key, VCH_NO: vchNo }, vchDate);
       next += 1;
       inserted += 1;
     }

@@ -461,7 +461,10 @@ export function salesInvoiceLinkedOldCases(h) {
           assert.deepEqual(takenOff.request().postDataJSON().oldMetalOff, ['gold']);
           assert.deepEqual(await stamp(), beforeRemark, 'the purchase is as it was');
           const afterOff = await sale(ctx, vchNo);
-          assert.deepEqual([afterOff.old_amt, afterOff.old_wt, afterOff.os], [0, 0, 24720]);
+          assert.deepEqual(
+            [afterOff.old_amt, afterOff.old_wt, afterOff.os],
+            [0, afterCreate.sale.old_wt, 24720],
+          );
           assert.deepEqual(browserDialogs, [], 'no browser alert/confirm so far');
 
           // Remove: it asks, the row is cleared and the save deletes the purchase.

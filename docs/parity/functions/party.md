@@ -93,7 +93,7 @@ Desktop form `MS_ACCT.cs` (`MDI_FORM.cs:7507`), menu Master; web screen `/master
 
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
-| MPA-058 | Ctrl+O shows Exel Import | MS_ACCT.cs:6752-6755; MS_ACCT.cs:8628-8976 | `apps/api/src/modules/masters/excelImport.ts:70`; `apps/web/app/(app)/masters/party/page.tsx:859` | SAME | apps/api/test/masterExcelImport.db.test.ts; apps/web/test/features/modules/partyMaster.mjs (create.excel-import) | desktop-adaptations.md "Exel Import of the Address, Party and Item masters": the codes and the one transaction. |
+| MPA-058 | Ctrl+O shows Exel Import | MS_ACCT.cs:6752-6755; MS_ACCT.cs:8628-8976 | `apps/api/src/modules/masters/excelImport.ts:71`; `apps/web/app/(app)/masters/party/page.tsx:859` | SAME | apps/api/test/masterExcelImport.db.test.ts; apps/web/test/features/modules/partyMaster.mjs (create.excel-import) | desktop-adaptations.md "Exel Import of the Address, Party and Item masters": the codes and the one transaction. |
 | MPA-059 | Ctrl+Y shows Old Year Ac Import | MS_ACCT.cs:6756-6759; MS_ACCT.cs:8979-9022 | - | WEB-CHANGE | - | Low. One database holds every year, so there is nothing to copy (desktop-adaptations.md "Party master: search, copy, main group"). |
 
 Not reachable in Lite: 5 groups: the Admin Setting panel with defaulter and limits, the Uae boxes, the head-office account mark for other locations, the all-branches list and its mobile rule, and the lines for single customers.

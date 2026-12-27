@@ -667,6 +667,20 @@ type Cookie = string;
         response.json().voucherNo,
       ),
     ).toEqual([{ discount: 2.01, net: 118.1 }]);
+    // U389: the line has no rate, which prints `-`; so does a zero Item Amt, while the totals print 0.00.
+    const cellsOf = async (row: RegExp) => {
+      const page = await admin('GET', '/tour/00001/print?coBook=TUR&format=html');
+      const cells = row.exec(page.body)![1]!.matchAll(/<td[^>]*>(.*?)<\/td>/g);
+      return [...cells].map((m) => m[1]);
+    };
+    const LINE = /<tr class="grp">(.*?)<\/tr>/s;
+    expect((await cellsOf(LINE)).slice(5, 8)).toEqual(['-', '100.04', '0.02']);
+    await query(
+      `UPDATE "APR_DETL" SET "ITM_AMT"=0,"OTH_AMT"=0 WHERE tenant_id=$1 AND "CO_BOOK"='TUR'`,
+      tenantId,
+    );
+    expect((await cellsOf(LINE)).slice(5, 8)).toEqual(['-', '-', '0.00']);
+    expect(await cellsOf(/<tfoot>(.*?)<\/tfoot>/s)).toContain('0.00');
   });
 
   it('AIS-059: an employee code that EMP_MAST does not have is saved as typed (TR_APR_ISU.cs:6131)', async () => {

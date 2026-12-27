@@ -389,6 +389,12 @@ export const sixCells = (s: AcSummLdrSums): string =>
   num2(f3(s.drSilver)) +
   num2(f3(s.crSilver));
 
+/** A zero prints `-`, on an account's line and in the totals (U389, W1-led-last-desk.png). */
+const dashCells = (s: AcSummLdrSums): string =>
+  [f2(s.drAmt), f2(s.crAmt), f3(s.drGold), f3(s.crGold), f3(s.drSilver), f3(s.crSilver)]
+    .map((v) => num2(Number(v) === 0 ? '-' : v))
+    .join('');
+
 // prettier-ignore
 export const SUMM_HEAD = ['Ac Name', 'Debit Rs', 'Credit Rs', 'G Dr Wt', 'G Cr Wt', 'Sl Dr Wt', 'Sl Cr Wt']
   .map((h, i) => `<th${i >= 1 ? ' class="num"' : ''}>${esc(h)}</th>`)
@@ -399,10 +405,10 @@ export function acSummLdrHtml(r: AcSummLdrResult): string {
   for (const g of r.groups) {
     // Section4: AC_GR and AC_GR_NAME
     out.push(tr('group', td(`${g.acGr} ${g.acGrName}`.trim(), '', 7), 'grp'));
-    for (const l of g.lines) out.push(tr('account', td(l.acName) + sixCells(l)));
-    out.push(tr('group-total', td('Group Total :', 'num') + sixCells(g.total), 'tot'));
+    for (const l of g.lines) out.push(tr('account', td(l.acName) + dashCells(l)));
+    out.push(tr('group-total', td('Group Total :', 'num') + dashCells(g.total), 'tot'));
   }
-  out.push(tr('grand-total', td('Grand Total :', 'num') + sixCells(r.total), 'big'));
+  out.push(tr('grand-total', td('Grand Total :', 'num') + dashCells(r.total), 'big'));
   return shell(
     r.title,
     r.report,

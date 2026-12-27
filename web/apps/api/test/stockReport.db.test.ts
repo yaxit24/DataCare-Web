@@ -1059,12 +1059,19 @@ const W3 = { from: D(10), to: D(14) };
         // Out 6 (M10, M15, M17-M19), Cl 14; net Op 126, In 60, Out 48, Cl 138.
         const item = await html('item');
         expect(item).toContain('data-template="ItemStkRpt"');
+        // Code and Item Name are the last columns; a zero prints `-` on a line and 0 in a total (U389, U390).
+        expect(
+          [...item.matchAll(/<th[^>]*>(Code|Item Name|Cl\. Net)<\/th>/g)].map((m) => m[1]),
+        ).toEqual(['Cl. Net', 'Code', 'Item Name']);
         expect(cells(item, 'line')).toEqual([
-          ['GCHN', 'GOLD CHAIN 22K', '5', '50.000', '2', '30.000', '1', '10.000', '6', '70.000'],
-          ['GRNG', 'GOLD RING 22K', '13', '126.000', '7', '60.000', '6', '48.000', '14', '138.000'],
+          ['5', '50.000', '2', '30.000', '1', '10.000', '6', '70.000', 'GCHN', 'GOLD CHAIN 22K'],
+          ['13', '126.000', '7', '60.000', '6', '48.000', '14', '138.000', 'GRNG', 'GOLD RING 22K'],
+          ['100', '950.000', '10', '95.000', '-', '-', '110', '1045.000', 'SBWL', 'SILVER BOWL'],
+        ]);
+        expect(cells(item, 'main').map((r) => r[0])).toEqual(['Gold', 'Silver']);
+        expect(cells(item, 'group-total')).toEqual([
+          ['18', '176.000', '9', '90.000', '7', '58.000', '20', '208.000', '', 'Item Group Total'],
           [
-            'SBWL',
-            'SILVER BOWL',
             '100',
             '950.000',
             '10',
@@ -1072,34 +1079,31 @@ const W3 = { from: D(10), to: D(14) };
             '0',
             '0.000',
             '110',
-            '1,045.000',
+            '1045.000',
+            '',
+            'Item Group Total',
           ],
         ]);
-        expect(cells(item, 'main').map((r) => r[0])).toEqual(['Gold', 'Silver']);
-        expect(cells(item, 'group-total')).toEqual([
-          ['Item Group Total', '18', '176.000', '9', '90.000', '7', '58.000', '20', '208.000'],
-          ['Item Group Total', '100', '950.000', '10', '95.000', '0', '0.000', '110', '1,045.000'],
-        ]);
-        expect(cells(item, 'main-total').map((r) => r.slice(0, 2))).toEqual([
-          ['Main Group Total ', '18'],
-          ['Main Group Total ', '100'],
+        expect(cells(item, 'main-total').map((r) => [r[0], r[9]])).toEqual([
+          ['18', 'Main Group Total '],
+          ['100', 'Main Group Total '],
         ]);
         // Group and Product: the footer lines are the group's and the product's own.
         const group = await html('group');
         expect(group).toContain('data-template="GroupStkRpt"');
-        expect(cells(group, 'line').map((r) => r.slice(0, 3))).toEqual([
-          ['GA', 'GOLD ORNAMENTS', '18'],
-          ['GS', 'SILVER ARTICLES', '100'],
+        expect(cells(group, 'line').map((r) => [r[0], ...r.slice(8)])).toEqual([
+          ['18', 'GA', 'GOLD ORNAMENTS'],
+          ['100', 'GS', 'SILVER ARTICLES'],
         ]);
         const product = await html('product');
         expect(product).toContain('data-template="ProdStkRpt"');
-        expect(cells(product, 'line').map((r) => r.slice(0, 3))).toEqual([
-          ['PB', 'CHAIN', '5'],
-          ['PA', 'RING', '13'],
-          ['PS', 'BOWL', '100'],
+        expect(cells(product, 'line').map((r) => [r[0], ...r.slice(8)])).toEqual([
+          ['5', 'PB', 'CHAIN'],
+          ['13', 'PA', 'RING'],
+          ['100', 'PS', 'BOWL'],
         ]);
         // Section11 of Group and Product is the text "Item Group Total"; "Main Group Total " is the piece-rate Section18.
-        expect(cells(product, 'main-total').map((r) => r[0])).toEqual([
+        expect(cells(product, 'main-total').map((r) => r[9])).toEqual([
           'Item Group Total',
           'Item Group Total',
         ]);
@@ -1110,8 +1114,8 @@ const W3 = { from: D(10), to: D(14) };
         expect(safe).toContain('data-template="SafeStkSumm"');
         expect(cells(safe, 'line')).toEqual([]);
         expect(cells(safe, 'main-total').map((r) => r.slice(0, 10))).toEqual([
-          ['MAIN', '113', '1,076.000', '17', '155.000', '6', '48.000', '124', '1,183.000'],
-          ['VAULT', '5', '50.000', '2', '30.000', '1', '10.000', '6', '70.000'],
+          ['113', '1076.000', '17', '155.000', '6', '48.000', '124', '1183.000', 'MAIN'],
+          ['5', '50.000', '2', '30.000', '1', '10.000', '6', '70.000', 'VAULT'],
         ]);
         // Counter: TableStkGwtRpt, with Gross Wt columns and "Table Total  :" per counter. Counter 002 holds M07 and M13
         // (both In inside the window): pcs 0 / 2 / 0 / 2, net 0 / 13 / 0 / 13, gross In 3.15 + 10.5.
@@ -1124,14 +1128,14 @@ const W3 = { from: D(10), to: D(14) };
           '0.000',
           '0.000',
           '2',
-          '13.000',
           '13.650',
+          '13.000',
           '0',
           '0.000',
           '0.000',
           '2',
-          '13.000',
           '13.650',
+          '13.000',
         ]);
         // Print right: the viewer is refused.
         expect(
@@ -1148,7 +1152,9 @@ const W3 = { from: D(10), to: D(14) };
           );
           expect(res.statusCode, res.body).toBe(200);
           return [
-            ...(res.body as string).matchAll(/<tr data-row="line"[^>]*><td>(.*?)<\/td>/g),
+            ...(res.body as string).matchAll(
+              /<tr data-row="line"[^>]*>(?:<td class="num">.*?<\/td>)+<td>(.*?)<\/td>/g,
+            ),
           ].map((m) => m[1]);
         };
         // An item code on screen narrows the grid to one item; the print still lists every item.
@@ -1196,27 +1202,27 @@ const W3 = { from: D(10), to: D(14) };
                 [...m[2]!.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((c) => c[1]),
               ],
             );
-          // SBWL: Op 100 pcs, In 10, Cl 110; amounts are 10 a piece: Op 1,000.00, In 100.00, Out 0.00, Cl 1,100.00.
-          const sbwl = row('line').find((r) => (r[1] as string[])[0] === 'SBWL')!;
+          // SBWL: Op 100 pcs, In 10, Cl 110; amounts are 10 a piece: Op 1000.00, In 100.00, Out nothing, Cl 1100.00.
+          const sbwl = row('line').find((r) => (r[1] as string[])[8] === 'SBWL')!;
           expect(sbwl[0]).toBe(true);
-          expect((sbwl[1] as string[]).slice(2)).toEqual([
+          expect((sbwl[1] as string[]).slice(0, 8)).toEqual([
             '100',
-            '1,000.00',
+            '1000.00',
             '10',
             '100.00',
-            '0',
-            '0.00',
+            '-',
+            '-',
             '110',
-            '1,100.00',
+            '1100.00',
           ]);
           // The Gold lines stay Section8, and the Silver main group (last record SBWL, RATE_TYPE P) is Section18.
           expect(row('line').filter((r) => r[0]).length).toBe(1);
           expect(row('main-total').map((r) => r[0])).toEqual([false, true]);
-          expect((row('main-total')[1]![1] as string[]).slice(0, 4)).toEqual([
-            'Main Group Total ',
+          expect((row('main-total')[1]![1] as string[]).filter((_, i) => i < 3 || i > 8)).toEqual([
             '100',
-            '1,000.00',
+            '1000.00',
             '10',
+            'Main Group Total ',
           ]);
         } finally {
           await exec(
