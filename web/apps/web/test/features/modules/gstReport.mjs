@@ -46,11 +46,6 @@ const C = (id, group, kind, source, run, extra = {}) => ({
   ...extra,
 });
 
-const blocked = (id, group, kind, source, reason, expected = { pending: true }) => ({
-  ...C(id, group, kind, source, async () => ({}), { expected }),
-  blocked: reason,
-});
-
 const notApplicable = (id, group, source, reason) => ({
   ...C(id, group, 'read-only', source, async () => ({})),
   applicable: false,
@@ -2286,12 +2281,11 @@ export const gstReport = {
           'display strings, generally 0.00; B2B taxable follows desktop conversion at RP_GST.cs:2781',
       }),
     ),
-    blocked(
-      'output.csv-exp.pending',
+    notApplicable(
+      'output.csv-exp.not-applicable',
       'T16',
-      'output',
-      'RP_GST.cs:3097 names EXP.csv; SaveCSV (:3113-3146) writes grid rows 3..Rows-1 of visible columns, and the EXP grid (:2472-2477, Rows = 5 from DGV_CLEAR) has one uncaptioned column and no data',
-      'Remaining (WP-19 decision Q9): the EXP.csv bytes (inferred: two empty CR LF lines) are not displayed by any source line; a Windows desktop run must confirm them. Until then the web refuses EXP.csv (422 csv-not-settled) rather than certify an inferred file.',
+      'RP_GST.cs:1649-1651 hides BtnCsvFile in Lite, the only caller of SaveCSV (:3097 names EXP.csv)',
+      'Lite never writes EXP.csv. The web keeps the Csv button of the larger editions (RGS-014) and refuses this one section, whose grid has no data (:2472-2477): gstReport.db.test.ts holds the refusal.',
     ),
     desiredCase(
       'output.csv-exempt-not-emitted',
