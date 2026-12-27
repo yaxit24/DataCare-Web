@@ -287,6 +287,7 @@ export function salesInvoiceResidualCases(h) {
         );
         const { VCH_TIME: _a, row_id: _b, ...before } = plain(await sl(ctx, vchNo));
         // No UAE company any more: the box is not drawn (TR_SALE.cs:13741-13744) and the bill keeps its mark.
+        await page.reload();
         await reopen(page, vchNo);
         await page.getByText('Posting accounts and flags', { exact: true }).click();
         await h.field(page, 'Cash Ac').waitFor();

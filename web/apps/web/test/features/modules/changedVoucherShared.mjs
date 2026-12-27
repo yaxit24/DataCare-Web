@@ -200,17 +200,20 @@ export async function changedEqualsFresh(
         for (const box of typed) await box(at);
       });
     try {
-      const saved = await outcome(async () => ({ no: await enter(later ? undefined : first) }));
+      const saved = await outcome(async () => {
+        const no = await enter(later ? undefined : first);
+        if (later)
+          await reopened(no, async (at) => {
+            await later(at);
+            await first?.(at);
+          });
+        return { no };
+      });
       if (saved.refused) {
         refused[name] = saved.refused;
         continue;
       }
       const { no } = saved.rows;
-      if (later)
-        await reopened(no, async (at) => {
-          await later(at);
-          await first?.(at);
-        });
       const changed = await outcome(async () => {
         await reopened(no, change);
         return recorded();
@@ -236,10 +239,11 @@ export async function changedEqualsFresh(
     } catch (error) {
       found[name] = `did not run: ${String(error?.message ?? error).slice(0, 600)}`;
       await ctx.shot(page, `stopped-${name.replace(/\W+/g, '-')}`).catch(() => {});
+    } finally {
+      // What a stopped or refused box left behind goes, so that the next box starts from the same shop.
+      const rest = differences({}, await recorded(), volatile);
+      if (rest.length) await voucher.clear?.(page, newRows(before, await shopRows(ctx)));
     }
-    // What a stopped or refused box left behind goes, so that the next box starts from the same shop.
-    const rest = differences({}, await recorded(), volatile);
-    if (rest.length) await voucher.clear?.(page, newRows(before, await shopRows(ctx)));
   }
   const boxes = Object.keys(steps).filter((name) => !only || only.includes(name)).length;
   return {
