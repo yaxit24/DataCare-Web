@@ -218,15 +218,22 @@ function outer(
   return w;
 }
 
+/**
+ * The approval books the wholesale prints leave out: the installer's 018 Approval Issue and 019 Approval Return, which a
+ * company made on the web has as TUR and TRR (seedCompany.ts, B330).
+ */
+const APPROVAL_ISSUE_BOOKS = ['018', 'TUR'];
+const APPROVAL_RETURN_BOOKS = ['019', 'TRR'];
+
 /** Wholesale: the account's MAIN_STOCK rows of one sign (RP_LEDR.cs:9087 {{CO_BOOK} <> '018'}}, :10497 {{'019'}}). */
 async function stockRows(
   tx: any,
   s: LedgerScope,
   q: FinePrintQuery,
   sign: '+' | '-',
-  skipBook: string,
+  skipBooks: readonly string[],
 ): Promise<InOutRow[]> {
-  const params: unknown[] = [s.coCode, q.acCode, sign, skipBook, s.coYear ?? ''];
+  const params: unknown[] = [s.coCode, q.acCode, sign, skipBooks, s.coYear ?? ''];
   const where = outer(s, q, params, {
     date: 'a."VCH_DATE"',
     lc: 'a."LC_CODE"',
@@ -242,7 +249,7 @@ async function stockRows(
        FROM "MAIN_STOCK" a
        LEFT JOIN "ITEM_MAST" b ON b."CO_CODE"=a."CO_CODE" AND b."IT_CODE"=a."IT_CODE"
        LEFT JOIN "BOOK_DATA" c ON c."CO_CODE"=a."CO_CODE" AND c."LC_CODE"=a."LC_CODE" AND c."CO_BOOK"=a."CO_BOOK"
-      WHERE a."CO_CODE"=$1 AND a."AC_CODE"=$2 AND a."ITM_SIGN"=$3 AND a."CO_BOOK" <> $4
+      WHERE a."CO_CODE"=$1 AND a."AC_CODE"=$2 AND a."ITM_SIGN"=$3 AND a."CO_BOOK" <> ALL($4::text[])
         AND ${upToYear('a', '$5')} AND ${where}`,
     ...params,
   );
@@ -362,11 +369,11 @@ export async function ledgerInOut(
     const parameters: string[] = [];
     if (kind === 'in-out' && wt === 'W') {
       // RP_LEDR.cs:9082-9120 AcSaleWhRpt
-      rows = await stockRows(tx, scope, q, '-', '018');
+      rows = await stockRows(tx, scope, q, '-', APPROVAL_ISSUE_BOOKS);
       report = 'AcSaleWhRpt';
       title = `Party Sales Report From ${range}`;
     } else if (kind === 'ac-purc' && wt === 'W') {
-      rows = await stockRows(tx, scope, q, '+', '019');
+      rows = await stockRows(tx, scope, q, '+', APPROVAL_RETURN_BOOKS);
       report = 'AcPurcWhRpt';
       title = `Party Purchase Report From ${range}`;
     } else if (kind === 'ac-purc') {

@@ -269,6 +269,28 @@ const TO = '2024-06-30';
     expect(b.totals).toMatchObject({ grossWt: 10, amount: 500 });
   });
 
+  it('wholesale: the approvals of a company made on the web (TUR and TRR) are left out too (B330)', async () => {
+    await setWork('W');
+    const rename = (from: string, to: string) =>
+      exec(
+        `UPDATE "MAIN_STOCK" SET "CO_BOOK"=$3 WHERE tenant_id=$1 AND "CO_BOOK"=$2`,
+        tenantId,
+        from,
+        to,
+      );
+    await rename('018', 'TUR');
+    await rename('019', 'TRR');
+    try {
+      const numbers = async (kind: string) =>
+        (await get(`/reports/account-ledger/${kind}?${q}`)).json().rows.map((r: any) => r.vchNo);
+      expect(await numbers('in-out')).toEqual(['00102']);
+      expect(await numbers('ac-purc')).toEqual(['00101']);
+    } finally {
+      await rename('TUR', '018');
+      await rename('TRR', '019');
+    }
+  });
+
   it('Ac Purc (retail, AcPurcRpt): an Out book subtracts, Lbr/Oth added', async () => {
     await setWork('R');
     const b = (await get(`/reports/account-ledger/ac-purc?${q}`)).json();
