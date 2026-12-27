@@ -25,6 +25,7 @@ import {
   dropParty,
 } from './balanceTransferShared.mjs';
 import { nextYearCases } from './balanceTransferNextYear.mjs';
+import { oldYearCases } from './balanceTransferOldYear.mjs';
 import { faultCases } from './balanceTransferFaults.mjs';
 import { openItemCases } from './balanceTransferOpenItems.mjs'; // Bill Os Trfr, Bill Orna Isu, Item Lot Trfr (G207-G209)
 
@@ -766,6 +767,7 @@ export const balanceTransfer = {
       'the web keeps one database across years (D7); the masters already exist',
     ),
     ...nextYearCases,
+    ...oldYearCases,
     ...faultCases,
     ...openItemCases,
   ],

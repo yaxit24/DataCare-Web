@@ -378,6 +378,38 @@ databaseDescribe('Balance TrFr: Ac Balance (Rtl_AcOpbl)', () => {
     expect(heads(await opData())).toEqual([row('P1', 100, 'C'), row('P2', 200, 'C')]);
   });
 
+  it('B324: a code with a balance and no account in Party Master stops the carry before it writes; every such code is named', async () => {
+    await leg('P1', 1000, 0);
+    await carry.ac(TO);
+    const before = await snapshotTenant(owner, TENANT);
+    await leg('CARD A/C', 0, 12960);
+    await metal('LOST', 'G', '+', 1.5);
+    await leg('EVEN', 500, 0);
+    await leg('EVEN', 0, 500);
+    await leg('LATE', 700, 0, { date: '2026-04-05' });
+    const kept = await snapshotTenant(owner, TENANT);
+    await expect(carry.ac(TO)).rejects.toThrow(
+      'No account in Party Master for CARD A/C (12,960.00 Dr), LOST (1.500 Cr gold). Nothing was transferred. Create the account and press Ac Balence again.',
+    );
+    expect(diffTenant(kept, await snapshotTenant(owner, TENANT))).toEqual(
+      diffTenant(before, before),
+    );
+    // With the accounts made, a party is carried and an income head starts at 0 as always.
+    await account('CARD A/C', '2');
+    await account('LOST', '4');
+    await carry.ac(TO);
+    expect(
+      await query(
+        `SELECT "AC_CODE" ac, "OP_AMT"::float amt, "OP_SIGN" sign FROM "OP_DATA" WHERE tenant_id=$1 AND "CO_YEAR"=$2 ORDER BY 1`,
+        TENANT,
+        TO,
+      ),
+    ).toEqual([
+      { ac: 'CARD A/C', amt: 12960, sign: 'D' },
+      { ac: 'P1', amt: 1000, sign: 'C' },
+    ]);
+  });
+
   it('balance-transfer.ac.rule.party-only: the main group comes from AC_GROUP when the account has a group', async () => {
     // BtmSchm.cs:2733 copies AC_GROUP.AC_MAIN_GR into AC_MAST before reading; the web reads it without writing.
     await exec(

@@ -712,6 +712,44 @@ const wholesaleStateFitCases = [
     },
   ),
   C(
+    'c13.cash-party-under-the-company-code',
+    'T01',
+    'read-only',
+    'C13: a voucher opens with the counter party under the code its company has: WALKIN in a company made on the web, 00045 in one with the desktop numbers (TR_SALE.cs:13986-13988); clearing the form brings the same one back',
+    async (ctx) => {
+      const seen = {};
+      for (const [code, answer] of [
+        ['WALKIN', null],
+        ['00045', '00045'],
+      ]) {
+        for (const [route, clear] of [
+          ['/txn/sales-quotation', 'New'],
+          ['/txn/hallmark-sale', 'Cancel'],
+        ]) {
+          const { page } = await ctx.session();
+          if (answer)
+            await page.route(/\/api\/sales\/entry-helps$/, async (r) => {
+              const response = await r.fetch();
+              await r.fulfill({ json: { ...(await response.json()), cashParty: answer } });
+            });
+          await page.goto(route);
+          const party = page.getByPlaceholder('search accounts… (F1)').first();
+          for (let i = 0; i < 50 && (await party.inputValue()) !== code; i++)
+            await page.waitForTimeout(100);
+          seen[`${route} ${code}`] = await party.inputValue();
+          await party.fill('ZZ');
+          await page.keyboard.press('Escape');
+          await page.getByRole('button', { name: clear, exact: true }).first().click();
+          await page.waitForTimeout(300);
+          seen[`${route} ${code}, cleared`] = await party.inputValue();
+        }
+      }
+      for (const [name, party] of Object.entries(seen))
+        assert.equal(party, name.match(/ (WALKIN|00045)/)[1], name);
+      return { observation: JSON.stringify(seen), expected: { party: ['WALKIN', '00045'] } };
+    },
+  ),
+  C(
     'chrome.fits-1366x768.wholesale-status-line',
     'T17',
     'mutation',
@@ -1304,6 +1342,39 @@ export const voucherShell = {
           observation: 'More → Ctrl+F5 opened /txn/bill-to-bill',
           expected: 'More → Ctrl+F5 opened /txn/bill-to-bill',
         };
+      },
+    ),
+    C(
+      'strip.lite-shortcuts',
+      'T17',
+      'read-only',
+      'U424. Lite hides F11 Rojmel and Ctrl+F2 Order Zoom (MDI_FORM.cs:11169, :5559) and those keys and Ctrl+F12 open nothing (:14053, :14653, :14157); F3 still opens the Stock Report',
+      async (ctx) => {
+        const page = await openSales(ctx);
+        // The test server has no edition gate: this page is told it runs Lite, as a shop's server says it.
+        await page.route('**/api/me', async (route) => {
+          const response = await route.fetch();
+          await route.fulfill({
+            response,
+            json: { ...(await response.json()), edition: { code: 'L', name: 'Lite', beta: false } },
+          });
+        });
+        await page.reload();
+        await page.waitForFunction(() =>
+          document.querySelector('nav.form-key-hints')?.hasAttribute('data-fitted'),
+        );
+        const keys = await page
+          .locator('nav.form-key-hints [data-form-key]')
+          .evaluateAll((all) => all.map((button) => button.getAttribute('data-form-key')));
+        for (const key of ['F11', 'Control+F2', 'Control+F12']) await page.keyboard.press(key);
+        await page.waitForTimeout(500);
+        assert.equal(new URL(page.url()).pathname, '/txn/sales');
+        await page.keyboard.press('F3');
+        await page.waitForURL('**/reports/stock-report', { timeout: 5000 });
+        const plain = ['F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F12'];
+        const expected = [...plain, 'Ctrl+F1', 'Ctrl+F8', 'Ctrl+F9', 'Ctrl+F11'];
+        assert.deepEqual(keys, expected);
+        return { observation: `shortcuts of a Lite shop: ${keys.join(', ')}`, expected };
       },
     ),
 

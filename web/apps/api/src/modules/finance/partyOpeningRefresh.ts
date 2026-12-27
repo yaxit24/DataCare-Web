@@ -11,6 +11,7 @@ import {
   type AccountCheck,
   type VoucherCheck,
 } from '../utilities/accountRefreshCompare.js';
+import { carryDriftTx } from '../ops/carriedYear.js';
 import { diff, RepairError, type RepairTableDiff } from '../utilities/dataRepair.js';
 import { assertPeriodOpen, insertRowTx, PeriodLockValidationError } from '../posting/posting.js';
 import {
@@ -250,6 +251,7 @@ export async function checkPartyOpeningsTx(
       expectedHash: '',
       version: '',
     });
+  await markOutdatedCarryTx(tx, scope, checks);
   const summary = {
     match: 0,
     differs: 0,
@@ -269,6 +271,35 @@ export async function checkPartyOpeningsTx(
       checks.map((c) => [c.vchNo, c.status, c.storedHash, c.expectedHash, c.version]),
     ),
   };
+}
+
+/**
+ * B326: a carried opening whose old year has changed since Balance TrFr ran. Its legs agree with OP_DATA, so it would
+ * count as a match; it is reported instead, with both figures, and never repaired here: only Balance TrFr carries.
+ */
+async function markOutdatedCarryTx(
+  tx: any,
+  scope: PartyOpeningScope,
+  checks: VoucherCheck[],
+): Promise<void> {
+  for (const d of await carryDriftTx(tx, scope)) {
+    const unit = `${text(d.acCode)}/${d.dataType}`;
+    const reason = `party ${unit}: the carried opening is out of date: ${d.fromYear} closes at ${d.closing}, carried ${d.carried}. Open ${d.fromYear} and run Balance TrFr > Ac Balence again`;
+    const at = checks.findIndex((c) => c.vchNo === unit);
+    const check: VoucherCheck = {
+      coBook: OPENING_BOOK,
+      vchNo: unit,
+      vchDate: null,
+      storedHash: checks[at]?.storedHash ?? '',
+      version: checks[at]?.version ?? '',
+      status: 'unverified',
+      reason,
+      tables: [],
+      expectedHash: sha(reason),
+    };
+    if (at < 0) checks.push(check);
+    else checks[at] = check;
+  }
 }
 
 /** The opening's legs are dated the day before the year opens: a lock date on or after that day covers them. */

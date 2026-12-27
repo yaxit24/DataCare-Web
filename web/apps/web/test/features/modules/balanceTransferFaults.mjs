@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { holdAdvisoryLock, purgeYear } from '../harness.mjs';
 import { changedTables, tenantFingerprint } from '../faults.mjs';
+import { fillYear } from './yearCreateShared.mjs';
 import {
   as,
   C,
@@ -221,7 +222,7 @@ export const faultCases = [
         // Year Create in a second tab of the same session.
         const tab = await page.context().newPage();
         await tab.goto('/masters/year-create');
-        await tab.getByLabel('Create New Year', { exact: true }).fill(target);
+        await fillYear(tab, target);
         await tab.getByRole('button', { name: 'Create Year', exact: true }).click();
         await tab
           .getByText('New Year are Created...Now ReOpen Sofware...', { exact: true })

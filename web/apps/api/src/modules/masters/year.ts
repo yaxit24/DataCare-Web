@@ -1,7 +1,8 @@
-import { fiscalYearDates, toIsoDate, yearCreateDefaults } from '@datacare/core';
+import { fiscalYearDates, formatDesktopDate, toIsoDate, yearCreateDefaults } from '@datacare/core';
 import { businessTimeZone, businessWallClock } from '../shared/businessClock.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { CLONE_TEMPLATE_CO_CODE, cloneCompanyTx } from './companyClone.js';
+import { yearsTx } from '../ops/balanceTransfer.js';
 import { carryOpeningsTx } from '../ops/yearEnd.js';
 
 /**
@@ -102,6 +103,31 @@ export const YEAR_ALREADY_EXISTS = 'Year Is Already Exist...Now ReOpen Sofware..
 export const YEAR_NO_EDIT_RIGHT = 'You Have No Rights.....';
 
 /**
+ * B325: the dates may not touch another year of the company. Each desktop year is a database of its own, so MS_YEAR
+ * checks nothing (MS_YEAR.cs:1140-1201); here the years share one, and two years with the same dates would both claim a
+ * day's vouchers (desktop-adaptations.md "Year change: C14").
+ */
+async function refuseOverlapTx(
+  tx: any,
+  coCode: string,
+  coYear: string,
+  dates: { opDate: string; clDate: string },
+): Promise<void> {
+  const other = (await yearsTx(tx, coCode)).find(
+    (y) =>
+      y.coYear !== coYear &&
+      y.opDate &&
+      y.clDate &&
+      y.opDate <= dates.clDate &&
+      dates.opDate <= y.clDate,
+  );
+  if (other)
+    throw new YearValidationError(
+      `${formatDesktopDate(dates.opDate)} to ${formatDesktopDate(dates.clDate)} overlaps the year ${other.coYear} (${formatDesktopDate(other.opDate!)} to ${formatDesktopDate(other.clDate!)}). Type the Opening and Closing Date of the year ${coYear}.`,
+    );
+}
+
+/**
  * Year Create's Save (BtnSave_Click, MS_YEAR.cs:1141-1397). A new year code inserts its YEAR_MAST row. A year code the
  * company already has (U160, coordinator decision 21 Dec: copy the desktop): DISPLAY_DATA put the form in edit mode
  * (:899-915), so Save needs the Edit right ("You Have No Rights.....", :1146-1150), then deletes the year's row and
@@ -139,6 +165,7 @@ export async function createYear(
     if (!company) throw new YearValidationError('Company is unavailable');
     const alternate = company.ALTER_YEAR === 'Y';
     if (alternate) coYear = coYear.slice(0, 4) + dates.yearMonth;
+    await refuseOverlapTx(tx, scope.coCode, coYear, dates);
     const ex: any[] = await tx.$queryRawUnsafe(
       `SELECT count(*) FILTER (WHERE "CO_YEAR"=$2)::int n, count(*)::int years
          FROM "YEAR_MAST" WHERE "CO_CODE"=$1 AND tenant_id=$3`,

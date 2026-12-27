@@ -139,14 +139,14 @@ deleting, every filter and print, settings, users and unusual input. Section 2 i
 | **E1 Menus never walked** | Stock Adjust, Tag Cancel, HuId Report, Product, AutoItem, Data Import; Address and Group (only their prints were compared) | Win(2) |
 | **E2 Changing a stock voucher** | Purchase, Purchase Rtn, Tag Opening, Item Opening, Only Tag Entry, Approval Isu and Rtn: change party, date, weight, rate and tax; add, change and remove a line in the middle; delete; enter again. All posted rows of both apps after **each** step | Win(2) |
 | **E3 Changing a sale or money voucher** | the same for Sales, Sales Return, Sales Order, Order Cancel, Wh Sales, Cash and Bank (one-line and multi-line), Contra, Fine Jv, Party Opening; one tender exchanged for another; old gold added to and taken off a saved bill | Win(2) |
-| **E4 Masters in use** | Item, Group, Product, Tax, Party, Employee, Address, Daily Rate: change and delete while vouchers use them, double names and codes, every F1 list, what a change does to old bills | Win(2) |
-| **E5 Reports, every way** | each report: every filter alone and two together, every view and sort, an empty result, one day and the year, drill to the voucher **and back**, screen against print | Win(2) |
+| **E4 Masters in use** | Item, Group, Product, Tax, Party, Employee, Address, Daily Rate: change and delete while vouchers use them, double names and codes, every F1 list, what a change does to old bills | Win(3), web against the source; Win(2) looks at what the source leaves open |
+| **E5 Reports, every way** | each report: every filter alone and two together, every view and sort, an empty result, one day and the year, drill to the voucher **and back**, screen against print | Win(3), web against the source; Win(2) looks at what the source leaves open |
 | **E6 User login** | the desktop signed in as type User once through all menus: what is hidden, refused and allowed | Win(2) |
 | **E7 Settings** | every setting of Settings Main and Settings New that Lite reads: on and off, what changes on which screen and in which row. **Web against the source only**; no setting is changed on the lab desktop | Mac |
 | **E8 Rough handling** | full-length text, quotes, Gujarati, minus and zero, pasted text, a double press on Save, two people on one voucher, Back and reload in the middle, a bill of 60 lines | Mac, web |
 | **Fixes** | C13, U337-U340, C14, C15, then what the lanes find | Win(3); small ones the Mac |
 
-**Order for Win(2): E1, E2, E3, E5, E4, E6.** Money, stock and tax come first; one voucher family at a time, reported when it is done.
+**Order for Win(2): E1, E2, E3, Win(3)'s list from E5 and E4, E6.** Money, stock and tax come first; one voucher family at a time, reported when it is done.
 
 - What is already decided (`docs/handbook/web/desktop-adaptations.md`, the function ledger) is not a finding. Check there first.
 - A difference that exists only because this is a web application is written down as one, with the reason, and stays.
@@ -165,3 +165,4 @@ deleting, every filter and print, settings, users and unusual input. Section 2 i
 | E8 pasted numbers | **B402** a rate typed or pasted as `1,000.00` counted as 0 and the line was sold for nothing; the grouping is dropped as it goes in, in every number box (`numberTyping.ts`) |
 | E8 double save, two people, Back, reload | proved before by `webConditions.mjs` and `webConditions.routes.db.test.ts` |
 | E8 besides | **U423** the Old Gold / Old Silver window put the cursor in ItCode a moment after its grid was shown, so a key typed at once went to the wrong cell. **B401** the second compose file (`web/deploy/`) built the API without the Chromium that makes the PDFs; `DEPLOY.md` uses the right one |
+| Editions | **U424** in Lite the shortcut row and the keys offered Rojmel, Order Zoom, Tag Estmate, Bill Wise Rec and Rate Cut; found on the owner's demo, because the browser test server runs without an edition (`strip.lite-shortcuts` in `voucherShell.mjs`) |
