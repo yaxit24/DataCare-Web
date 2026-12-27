@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { get, post, put, del, ApiError } from '../../../../lib/api';
 import { usePrintGate } from '../../../../lib/formRights';
+import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { companyFlag, companySetting, useCompanySettings } from '../../../../lib/companySettings';
 import { BookSelect } from '../../../../components/BookSelect';
@@ -127,6 +128,7 @@ export default function SaleReturnPage() {
 
 function LegacySaleReturnForm() {
   const router = useRouter();
+  const noFirst = useNoFirstQuestion();
   const { coCode, coYear, lcCode } = useBusinessScope();
   const scopeQuery = new URLSearchParams({ coCode, lcCode, coYear }).toString();
   const roundingPolicy = useRoundingPolicy();
@@ -575,7 +577,8 @@ function LegacySaleReturnForm() {
       setSavedVch(Number(saved.vchNo));
       setResult(saved);
       // MsOpenSlRtn (:13484-13500): a return opened from a bill asks first, and No closes it.
-      if (fromBill.current && !window.confirm('Sales Return Print... ?')) return window.close();
+      if (fromBill.current && !(await noFirst.ask('Sales Return Print... ?')))
+        return window.close();
       if (printGate.canPrint) setPrintMenu(String(saved.vchNo));
       else setErr(NO_PRINT_RIGHTS);
     } catch (e) {
@@ -644,6 +647,7 @@ function LegacySaleReturnForm() {
           </div>
         </div>
       )}
+      {noFirst.question}
       {printMenu && (
         <SaleReturnPrintMenu
           duplicate={companyFlag(companySettings, 'DUP_PRINT', 'N')}
@@ -783,10 +787,14 @@ function LegacySaleReturnForm() {
                 onChange={(e) => setAcName(typed(e.target.value))}
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter' || !typedName(acCode)) return;
-                  if (window.confirm('Creat New Addres ?')) return;
                   e.preventDefault();
                   e.stopPropagation();
-                  focusGiven();
+                  const next = e.currentTarget
+                    .closest('.field')
+                    ?.nextElementSibling?.querySelector<HTMLElement>('select, input');
+                  void noFirst
+                    .ask('Creat New Addres ?')
+                    .then((yes) => (yes ? next?.focus() : focusGiven()));
                 }}
               />
             </div>

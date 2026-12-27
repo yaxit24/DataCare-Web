@@ -82,6 +82,8 @@ export function purchaseReturnProofCases(C, setup) {
         await employee.fill(emp.code);
         await employee.press('Enter');
         await reaches(page, 'Narration', 'a known employee goes on (:5951)');
+        const narration = page.getByLabel('Narration', { exact: true });
+        assert.equal(await narration.getAttribute('maxlength'), '230', 'TR_KR_ISU.cs:2556');
         assert.equal(await page.getByTestId('employee-name').innerText(), emp.name);
         await press(page, 'Enter', 'Save');
         const bill = box(page, 'Original purchase voucher');
