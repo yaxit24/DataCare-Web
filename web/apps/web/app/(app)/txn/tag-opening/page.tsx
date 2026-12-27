@@ -5,6 +5,7 @@ import { useScaleCapture } from '../../../../components/ScaleCapture';
 import { EntityImagePanel } from '../../../../components/EntityImagePanel';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { desktopGlobalFormKeyActions, FormKeyHints } from '../../../../components/FormKeys';
 import { del, get, post, postCommand, put, ApiError } from '../../../../lib/api';
@@ -19,7 +20,7 @@ import { useSaleNextNumber } from '../../../../lib/useSaleNextNumber';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { BookSelect } from '../../../../components/BookSelect';
 import { useBusinessScope } from '../../../../components/BusinessScope';
-import { useGridKeyboard } from '../../../../components/GridKeyboard';
+import { focusAfterRender, useGridKeyboard } from '../../../../components/GridKeyboard';
 import { ParityContainmentFieldset } from '../../../../components/ParityContainmentNotice';
 import { parityContainmentMessage, parityContainmentRule } from '@datacare/core/containment';
 import { todayLocal } from '../../../../lib/localDate';
@@ -37,7 +38,15 @@ import {
   applyStones,
 } from './tagOpeningGrid';
 import { cellCount, TAG_COLUMNS, visibleTagColumns, type ColumnSetting } from './tagOpeningColumns';
-import { blank, fromSaved, HUID_FIELDS, lineInput, newRow, type Line } from './tagOpeningLine';
+import {
+  blank,
+  fromSaved,
+  HUID_FIELDS,
+  lineInput,
+  newRow,
+  withGrossApplied,
+  type Line,
+} from './tagOpeningLine';
 import {
   columnTotal,
   editCell,
@@ -442,7 +451,7 @@ export default function TagOpeningPage() {
   /** The tag row after its stones changed: stone row `index` worked out, the totals carried, then the tag's own
    *  fine and labour follow the new weights (CommPassTotal after CommPassTotal_Idtl, :4920-4957, :8978). */
   const withStones = (l: Line, index: number): Line => {
-    const next = applyStones(l, index, stoneBranches);
+    const next = applyStones(withGrossApplied(l), index, stoneBranches);
     if (next.netWt === l.netWt && next.karigarNetWt === l.karigarNetWt) return next;
     const amount = labourAmount(next, setup?.lbrWithGht ?? true);
     return {
@@ -468,9 +477,12 @@ export default function TagOpeningPage() {
   const scopeQuery = `coBook=${encodeURIComponent(coBook)}&coYear=${encodeURIComponent(coYear)}&lcCode=${encodeURIComponent(lcCode)}`;
   // B18: Ctrl+D on a row (TR_TAG_OPBL.cs:7671-7730): the desktop asks first, then, for a saved tag, refuses an
   // operator without the delete right ("You Have No Rights.....") and a tag another voucher issued; otherwise the row
-  // goes with its stones and the desktop says to save. The row stays when refused.
+  // goes with its stones and the desktop says to save. The row stays when refused. The desktop empties the row and keeps the
+  // cursor in its cell (:7596-7615); the row below moves up here, so the cursor stands in that cell of it.
   async function removeTagRow(row: number) {
     const line = lines[row];
+    const cell = document.activeElement?.closest<HTMLElement>('[data-grid-column]');
+    const grid = cell?.closest<HTMLElement>('tbody');
     if (!line || !window.confirm(ROW_REMOVE_CONFIRM)) return;
     setErr('');
     if (loadedVchNo) {
@@ -487,10 +499,19 @@ export default function TagOpeningPage() {
         return;
       }
     }
-    setLines((current) =>
-      current.length > 1 ? current.filter((_, index) => index !== row) : [fresh()],
+    // The row is gone from the page before the cursor is put in the next one.
+    flushSync(() =>
+      setLines((current) =>
+        current.length > 1 ? current.filter((_, index) => index !== row) : [fresh()],
+      ),
     );
     setNotice(ROW_REMOVED);
+    if (grid)
+      focusAfterRender(
+        grid,
+        Math.min(row, Math.max(0, lines.length - 2)),
+        Number(cell?.dataset.gridColumn),
+      );
   }
   useEffect(() => {
     if (!coBook || !coYear || !lcCode) return;

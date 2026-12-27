@@ -1,7 +1,7 @@
 import { fineFor, roundHalfEven, tagKarigarBlock } from '@datacare/core';
 import { LABOUR_INPUTS, labourAmount, netAfterEdit, weight3 } from './tagOpeningGrid';
 import type { TagColumnView } from './tagOpeningColumns';
-import type { Line } from './tagOpeningLine';
+import { withGrossApplied, type Line } from './tagOpeningLine';
 
 /**
  * How a Tag Opening / Only Tag Entry row is worked out as its cells are entered (TR_TAG_OPBL CommPassTotal, NextDm
@@ -64,7 +64,7 @@ export function workCosts(line: Line, ctx: WorkContext, typing?: keyof Line): Li
   const put = (key: 'itmAmt' | 'karigarLbrAmt' | 'karigarCost' | 'tagCost', value: string) => {
     if (key !== typing) next[key] = value;
   };
-  const block = tagKarigarBlock(next);
+  const block = tagKarigarBlock(withGrossApplied(next));
   const fine = block.karigarFine;
   const rate = n(next.rate);
   if (rate !== 0) {
@@ -118,7 +118,7 @@ const withLabour = (line: Line, ctx: WorkContext): Line => {
   return amount === undefined ? line : { ...line, lbrAmt: amount };
 };
 
-/** The row after cell `key` was given `value`. */
+/** The row after cell `key` was given `value`. KrNwt and KrFine follow a new gross weight when the cell is left. */
 export function editCell(line: Line, key: keyof Line, value: string, ctx: WorkContext): Line {
   let next: Line = { ...line, [key]: value };
   if (key === 'tagNo') next.tagNoProposed = undefined;
@@ -131,14 +131,15 @@ export function editCell(line: Line, key: keyof Line, value: string, ctx: WorkCo
   if (LABOUR_INPUTS.has(key) || key === 'ghtPct') next = withLabour(next, ctx);
   if (
     KARIGAR_FINE_INPUTS.has(key) ||
-    tagKarigarBlock(next).karigarNetWt !== tagKarigarBlock(line).karigarNetWt
+    (key !== 'grossWt' && tagKarigarBlock(next).karigarNetWt !== tagKarigarBlock(line).karigarNetWt)
   )
     next.karigarFine = '';
   return workCosts(next, ctx, key);
 }
 
 /** Leaving a cell fills KrNwt and KrFine (:6679-6826) and works the amounts out. */
-export function leaveCell(line: Line, ctx: WorkContext): Line {
+export function leaveCell(left: Line, ctx: WorkContext): Line {
+  const line = withGrossApplied(left);
   const block = tagKarigarBlock(line);
   const cell = (current: string, worked: number) =>
     worked === 0 && !current.trim() ? current : worked.toFixed(3);
