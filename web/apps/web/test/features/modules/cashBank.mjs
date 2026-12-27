@@ -1270,7 +1270,7 @@ export const cashBank = {
           // B107: F1 in the voucher number box lists every CASH_DATA row (TR_CASH.cs:3406-3434).
           await page.getByLabel('Voucher No', { exact: true }).focus();
           await page.keyboard.press('F1');
-          const f1 = page.getByRole('table', { name: 'Cash Bank vouchers', exact: true });
+          const f1 = page.getByRole('dialog', { name: 'Voucher help' });
           await f1.waitFor();
           const f1Rows = f1.locator('tbody tr', {
             has: page.getByRole('cell', { name: vchNo, exact: true }),
@@ -1280,7 +1280,14 @@ export const cashBank = {
             (await f1Rows.nth(1).innerText()).includes('400.00'),
             'the second row shows its amount',
           );
-          await page.getByRole('button', { name: 'Close', exact: true }).click();
+          // HelpSelect = 0: the last line, the newest voucher's, is current (U380). Esc closes the list and changes nothing.
+          assert.equal(
+            await f1.locator('tbody tr').last().getAttribute('aria-selected'),
+            'true',
+            'the newest line is current',
+          );
+          await page.keyboard.press('Escape');
+          await f1.waitFor({ state: 'detached' });
           const [a0, b0] = [
             await partyBalance(ctx, PARTIES.local.code),
             await partyBalance(ctx, PARTIES.interState.code),

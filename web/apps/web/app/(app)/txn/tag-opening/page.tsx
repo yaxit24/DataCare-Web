@@ -1083,7 +1083,7 @@ export default function TagOpeningPage() {
                 <input
                   aria-label="Lot No"
                   value={lotNo}
-                  maxLength={15}
+                  maxLength={10} // tLotNo, TR_TAG_OPBL.cs:3712
                   onChange={(e) => setLotNo(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
@@ -1282,6 +1282,7 @@ export default function TagOpeningPage() {
           {lines[imageRow] && (
             <PurchaseTagHuIds
               testId="tag-opening-huids"
+              zeroMovesOn
               row={
                 Object.fromEntries(
                   Object.entries(HUID_FIELDS).map(([box, field]) => [box, lines[imageRow]![field]]),
@@ -1399,6 +1400,7 @@ export default function TagOpeningPage() {
           label={CELL_HELPS[help.kind].label}
           columns={CELL_HELPS[help.kind].columns}
           rows={help.rows}
+          startAtLast={help.kind === 'order'}
           rowKey={(row) => String(row.code)}
           onPick={(row) => endCellHelp(row)}
           onClose={() => endCellHelp()}

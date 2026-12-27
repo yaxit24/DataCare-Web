@@ -1172,27 +1172,32 @@ export const dataCases = [
         await gridRow(page, 'ZR RING').waitFor();
         await page.keyboard.press('i');
         await gridRow(page, A).waitFor();
-        // From every box too (RP_STOCK.cs:3959-3978, RST-079): the letter lands in the box and the report runs at once.
+        // In a text box the letter is text and nothing runs (U338, the running desktop).
         const runs = [];
         page.on('request', (r) => {
           if (new URL(r.url()).pathname === '/api/reports/stock-report') runs.push(r.url());
         });
         await page.locator(FIELD.search).fill('');
-        await page.locator(FIELD.search).press('g');
-        await page.waitForFunction(() => /group/i.test(document.activeElement?.textContent ?? ''));
-        assert.equal(await page.locator(FIELD.search).inputValue(), 'g');
-        assert.equal(runs.length, 1, 'G in the search box ran Group');
+        for (const [name, length] of [
+          ['group', 3],
+          ['product', 2],
+          ['item', 3],
+        ]) {
+          const box = page.locator(FIELD[name]);
+          await box.click();
+          await page.keyboard.type('gip');
+          assert.equal((await box.inputValue()).toLowerCase(), 'gip'.slice(0, length), name);
+          await box.fill('');
+          await page.keyboard.press('Tab');
+        }
+        await page.locator(FIELD.search).pressSequentially('gip');
+        assert.equal(await page.locator(FIELD.search).inputValue(), 'gip');
+        assert.equal(runs.length, 0, 'no letter typed in a box ran the report');
         await page.locator(FIELD.search).fill('');
-        await gridRow(page, 'ZR GOLD ORNAMENTS').waitFor();
         await page.getByLabel('Gross Wise Weight').focus();
         await page.keyboard.press('i');
         await gridRow(page, A).waitFor();
-        assert.equal(runs.length, 2);
-        // A letter that names no button only types.
-        await page.locator(FIELD.search).press('z');
-        await page.waitForTimeout(300);
-        assert.equal(runs.length, 2);
-        await page.locator(FIELD.search).fill('');
+        assert.equal(runs.length, 1);
         // The date box's mask refuses the letter: the date stays and the report runs with it.
         const from = page.getByLabel('From', { exact: true });
         const date = await from.inputValue();
@@ -1200,9 +1205,10 @@ export const dataCases = [
         await page.keyboard.press('p');
         await gridRow(page, 'ZR RING').waitFor();
         assert.equal(await from.inputValue(), date);
-        assert.equal(runs.length, 3);
+        assert.equal(runs.length, 2);
         return {
-          observation: 'G, P, I ran Group, Product, Item, also from a box',
+          observation:
+            'G, P, I ran Group, Product, Item; typed in a code box or the search box they are text',
           expected: { keys: ['g', 'p', 'i'] },
         };
       }),

@@ -18,7 +18,7 @@ import { todayLocal } from '../lib/localDate';
 import { useBusinessScope, useTenantFeature } from './BusinessScope';
 import { DesktopDateInput } from './DesktopDateInput';
 import { CashBankGrid, blankLine, mblank, type MLine } from './CashBankGrid';
-import { CashBankF1List, type CashBankF1Row } from './CashBankF1List';
+import { VoucherLinesHelp, type CashBankF1Row } from './VoucherLinesHelp';
 import { CashBankSettlementBoxes } from './CashBankSettlementBoxes';
 import { CashBankBookBalance } from './CashBankBookBalance';
 import { CashBankSaved, PrintButtons } from './CashBankSaved';
@@ -508,6 +508,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       empCode={empCode}
       empName={employee.name}
       maxLength={3}
+      enterTo={saveRef} // the next box of the desktop's form ({tab}, TR_CASH.cs:3619-3623; U340)
       onChange={employee.set}
     />
   );
@@ -742,12 +743,16 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
         print={print}
       />
       {f1 && (
-        <CashBankF1List
+        <VoucherLinesHelp
+          form="cash"
           rows={f1}
-          onClose={() => setF1(null)}
-          onLoad={(vchNo) => {
+          onPick={(vchNo) => {
             setF1(null);
             void loadVoucher(vchNo).then((ok) => ok && numberKeys.dateRef.current?.focus());
+          }}
+          onClose={() => {
+            setF1(null);
+            voucherNoRef.current?.focus();
           }}
         />
       )}

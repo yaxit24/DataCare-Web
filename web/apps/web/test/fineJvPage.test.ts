@@ -142,7 +142,7 @@ describe('Fine Jv Entry page (TR_CONTRA in FINE JV mode)', () => {
     // Every voucher of the book, read a page at a time (engineering standards section 3: lists are paginated).
     expect(page).toContain('readFineJvList(get, coBook)');
     expect(page).not.toContain('`/fine-jv/list?coBook=');
-    expect(page).toContain('<FineJvF1List rows={f1}');
+    expect(page).toMatch(/<VoucherLinesHelp\s+form="fine-jv"\s+rows=\{f1\}/);
     // F1 opens the help; the recent list stays a toggle, as on Contra Entry.
     expect(page).not.toContain('openKey={numberKeys.listKey}');
   });

@@ -609,7 +609,7 @@ const looseLine = (details: unknown[] = [rowA, rowB]) => ({
     }
   });
 
-  it('prints the rows under their line and the kasar row', async () => {
+  it('prints the line without its stone rows, which the report hides (U341), and the kasar row', async () => {
     const t = await seedTag('PLN');
     const v = await create(
       body([looseLine(), { tagNo: t.tag }], {
@@ -624,8 +624,8 @@ const looseLine = (details: unknown[] = [rowA, rowB]) => ({
       .replace(/<style>[\s\S]*?<\/style>/g, '')
       .replace(/<[^>]+>/g, '|')
       .replace(/\s*\|[\s|]*/g, '|');
-    expect(text.indexOf('STUDDED RING')).toBeGreaterThan(-1);
-    expect(text).toMatch(/STUDDED RING\|2\|3\.000\|.*101\.00.*\|763\.00/);
+    expect(text).toContain('PLAIN RING');
+    expect(text).not.toContain('STUDDED RING');
     expect(text).toMatch(/Kasar Fine\|0\.250\|0\.500/);
   });
 

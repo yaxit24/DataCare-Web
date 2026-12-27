@@ -79,6 +79,8 @@ import { useOrderAdvanceConfirm } from '../../../../components/OrderAdvanceConfi
 import {
   heldSaleTax,
   heldTaxOfView,
+  heldTcsOfView,
+  saleTcsKey,
   saleTaxKey,
   type HeldSaleTax,
 } from '../../../../lib/saleHeldTax';
@@ -277,6 +279,7 @@ export default function SalesEntryPage() {
   const tax = useSaleTax({ coBook, coYear, lcCode }, !loadedVchNo, setErr);
   const taxRatePct = tax.pct;
   const [typedTax, setTypedTax] = useState<HeldSaleTax | null>(null);
+  const [typedTcs, setTypedTcs] = useState<HeldSaleTax | null>(null);
   const orderAdvance = useOrderAdvanceConfirm(); // owner decision 3B
   const { canDelete } = useFormRights('Sales/Sales Invoice');
   // Ctrl+D (TR_SALE.cs:11827-11870): any row of an old bill needs the delete right; its row goes when the bill is saved.
@@ -502,12 +505,15 @@ export default function SalesEntryPage() {
   const hmAmt = n(hmCharge);
   const tdsOn = companyFlag(companySettings, 'SL_TDS_TAX', 'N');
   const rofOn = !tdsOn && !headerExtra.rateUnfix; // row 4 is TDS under SL_TDS_TAX; an unfixed sale refuses it
+  const tcsKey = saleTcsKey(taxKey, n(tcsPct));
+  const heldTcs = heldSaleTax(typedTcs, tcsKey);
   const { total: totalPrev, ...bill } = saleBillTotal(
     itemTotals,
     hmAmt,
     [tdsPct, taxRatePct, tcsPct, rofOn ? roundOff : ''].map(n),
     tdsOn,
     roundingPolicy.roundBillTotal,
+    heldTcs,
   );
   const kasarAmt = n(kasar);
   const paid = r2(n(cashAmt) + n(cardAmt) + n(upiAmt) + n(chequeAmt) + oldGoldVal);
@@ -561,6 +567,7 @@ export default function SalesEntryPage() {
     setAcName('');
     tax.reset();
     setTypedTax(null);
+    setTypedTcs(null);
     setDiscountAmount('');
     setInterState(false);
     setCashAmt('');
@@ -651,6 +658,7 @@ export default function SalesEntryPage() {
       setAcName(String(view.acName ?? ''));
       tax.load(view);
       setTypedTax(heldTaxOfView(view));
+      setTypedTcs(heldTcsOfView(view));
       setDiscountAmount(str(view.discountAmount));
       setInterState(!!view.interState);
       setCashAmt(str(view.cashAmt));
@@ -847,7 +855,7 @@ export default function SalesEntryPage() {
         taxAc: headerExtra.taxAc || undefined,
         taxCode: tax.code || undefined,
         tcsAc: headerExtra.tcsAc || undefined,
-        tcsAmount: headerExtra.tcsAmount || undefined,
+        tcsAmount: heldTcs,
         ...wp26.saleResidualBody(residual),
         lines: saleLinesToSave(lines, calc).map((l) => ({
           // U209: an edited stone grid goes as typed; a scanned tag's own rows the writer reads from BAR_IDTL.
@@ -1146,8 +1154,19 @@ export default function SalesEntryPage() {
                 heldTax === undefined ? str(taxPrev) : (typedTax?.amount ?? ''),
                 (amount) => setTypedTax({ key: taxKey, amount }),
               ]}
-              tcsCode={[tcsCode, setTcsCode]}
-              tcsPct={[tcsPct, setTcsPct]}
+              tcs={{
+                code: tcsCode,
+                pick: (code, pct) => {
+                  setTcsCode(code);
+                  setTcsPct(pct);
+                  setTypedTcs(null);
+                },
+                pct: [tcsPct, setTcsPct],
+                amount: [
+                  heldTcs === undefined ? str(bill.tcsAmt) : (typedTcs?.amount ?? ''),
+                  (amount) => setTypedTcs({ key: tcsKey, amount }),
+                ],
+              }}
               tds={
                 // SAL-461: row 4 is TDS under SL_TDS_TAX only (TR_SALE.cs:15049-15054), or on a bill that has one.
                 tdsOn || tdsCode.trim() || n(tdsPct)

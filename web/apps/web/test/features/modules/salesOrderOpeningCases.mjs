@@ -1,3 +1,4 @@
+import { answerNoFirst } from './printMenu.mjs';
 // WP-FX13: how a new Sales Order opens (CLEAR_DATA, TR_SALE_ORD.cs:8447, :8491-8494), the counter party's question
 // (:11703-11738), the bank lock of an estimate book (:10780-10784) and the copies of its Print Menu (:9794, :9899-9917).
 import assert from 'node:assert/strict';
@@ -31,27 +32,19 @@ export const salesOrderOpeningCases = ({ C, openOrder, createOrder, loadOrder })
       assert.match(day, /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day$/);
       assert.match(time, /^\d\d:\d\d:\d\d$/);
       const name = page.getByLabel('Customer Name', { exact: true });
-      const asked = [];
-      let answer = true;
-      page.removeAllListeners('dialog');
-      page.on('dialog', (dialog) => {
-        // The browser's own question about leaving an unsaved entry is not one of the program's.
-        if (dialog.type() === 'beforeunload') return void dialog.accept();
-        asked.push(dialog.message());
-        void (answer ? dialog.accept() : dialog.dismiss());
-      });
       const focus = () =>
         page.evaluate(
           () => document.activeElement?.id || document.activeElement?.getAttribute('aria-label'),
         );
       await name.fill('MEENA');
+      const question = 'Creat New Addres ?';
       await name.press('Enter');
+      await answerNoFirst(page, question, true);
       const yes = await focus();
-      answer = false;
       await name.press('Enter');
+      await answerNoFirst(page, question, false);
       const no = await focus();
       assert.deepEqual([yes, no], ['sales-header-address1', 'Tag item 1']);
-      assert.deepEqual(asked, ['Creat New Addres ?', 'Creat New Addres ?']);
       const cheque = page.getByLabel('Cheque Amt', { exact: true });
       const open = await cheque.evaluate((el) => el.readOnly);
       const employee = { code: 'SOU' };

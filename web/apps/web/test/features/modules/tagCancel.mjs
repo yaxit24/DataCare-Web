@@ -391,7 +391,9 @@ async function save(page, method = 'POST') {
 
 async function create(ctx, tags, { desc } = {}) {
   const page = await open(ctx);
-  if (desc) await page.getByLabel('Vch Desc', { exact: true }).fill(desc);
+  const narration = page.getByLabel('Vch Desc', { exact: true });
+  assert.equal(await narration.getAttribute('maxlength'), '100', 'TR_TAG_CAN.cs:1813');
+  if (desc) await narration.fill(desc);
   for (const [i, t] of tags.entries()) await pickTag(page, i + 1, t.tag);
   const response = await save(page);
   assert.equal(response.status(), 201, await response.text());
@@ -1923,7 +1925,7 @@ export const tagCancel = {
       'u228.f1-help-down-enter',
       'T01',
       'mutation',
-      'U228, BtnF1_Click (TR_TAG_CAN.cs:5475-5504): F1 opens the modal voucher help VchNo, VchDate, PartyName, VchDesc, User; Down, Enter loads the next voucher and puts the cursor on Vch Date',
+      'U228, BtnF1_Click (TR_TAG_CAN.cs:5475-5504): F1 opens the modal voucher help VchNo, VchDate, PartyName, VchDesc, User; the newest voucher is current, Enter loads it and puts the cursor on Vch Date',
       async (ctx) => {
         const first = await create(ctx, [await seedTag(ctx)]);
         const second = await create(ctx, [await seedTag(ctx)]);
@@ -1941,14 +1943,16 @@ export const tagCancel = {
             (await help.locator('thead th').allInnerTexts()).map((t) => t.trim()),
             ['VchNo', 'VchDate', 'PartyName', 'VchDesc', 'User'],
           );
-          // The help opens on its first row; Down walks to the saved vouchers (typing would filter the list under
-          // the company's HELP_SERCH 'S' mode, leaving no next row).
+          // The help opens on its last row, the newest voucher (HelpSelect = 0, U380): Up and Down walk from there.
           const codes = await help
             .locator('tr[data-code]')
             .evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-code')));
-          const at = codes.indexOf(first.voucherNo);
-          assert.ok(at >= 0 && codes[at + 1] === second.voucherNo, `help order ${codes.join(',')}`);
-          for (let n = 0; n <= at; n++) await page.keyboard.press('ArrowDown');
+          assert.deepEqual(codes.slice(-2), [first.voucherNo, second.voucherNo]);
+          const current = help.locator('tr[aria-selected="true"]');
+          assert.equal(await current.getAttribute('data-code'), second.voucherNo);
+          await page.keyboard.press('ArrowUp');
+          assert.equal(await current.getAttribute('data-code'), first.voucherNo);
+          await page.keyboard.press('ArrowDown');
           await Promise.all([
             page.waitForResponse(
               (r) => new URL(r.url()).pathname === `/api/stock/tag-cancel/${second.voucherNo}`,
@@ -2078,9 +2082,41 @@ export const tagCancel = {
         const box = page.getByRole('alert').filter({ hasText: /^Duplicate Tag No$/ });
         await box.waitFor();
         await inView(box);
+        await page.waitForTimeout(200);
+        await waitFocusLabel(page, 'TagNo line 2'); // the cursor stays in the cell (:3933, U381)
         return {
-          observation: 'Duplicate Tag No at the top',
+          observation: 'Duplicate Tag No at the top, the cursor still in TagNo',
           expected: 'visible without scrolling',
+        };
+      },
+    ),
+    C(
+      'u384.blank-tag-enter-opens-help',
+      'T04',
+      'read-only',
+      'U384, TR_TAG_CAN.cs:3866-3935: Enter on a blank TagNo opens the stocked-tag help; Esc leaves the cursor in the cell and a pick fills the line. U385: the picture beside the stones has no buttons (:5545-5634)',
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const page = await open(ctx);
+        const box = page.getByLabel('TagNo line 1', { exact: true });
+        const help = page.getByRole('dialog', { name: /^TagNo/ });
+        await box.focus();
+        await box.press('Enter');
+        await help.waitFor();
+        await page.keyboard.press('Escape');
+        await help.waitFor({ state: 'detached' });
+        await waitFocusLabel(page, 'TagNo line 1');
+        await box.press('Enter');
+        await help.waitFor();
+        await page.keyboard.type(t.tag);
+        await page.keyboard.press('Enter');
+        await waitFocusLabel(page, 'TagNo line 2');
+        assert.equal(await box.inputValue(), t.tag);
+        await page.getByTestId('tag-cancel-image').waitFor();
+        assert.equal(await page.getByTestId('tag-cancel-image').getByRole('button').count(), 0);
+        return {
+          observation: `the help opened on a blank TagNo; ${t.tag} filled line 1`,
+          expected: 'help, then the line; a picture without buttons',
         };
       },
     ),

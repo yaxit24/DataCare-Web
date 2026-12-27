@@ -1287,6 +1287,22 @@ export const stockAdjust = {
       },
     ),
     C(
+      'b360.row-after-a-tag-starts-minus',
+      'T04',
+      'read-only',
+      "B360, TR_TAG_CAN.cs:2835-2838, :3980-3982: a new row copies the Sign above it, and a found tag's Sign is '-': the row after a tag starts with '-', also below a '+' line",
+      async (ctx) => {
+        const t = await seedTag(ctx);
+        const { page } = await open(ctx);
+        await looseLine(page, 1, { gross: 5, touch: 91.6, sign: '+' });
+        await pickTag(page, 2, t.tag);
+        assert.equal(await cell(page, 'Sign', 2).inputValue(), '-', "the tag's sign");
+        await looseLine(page, 3, { gross: 1 });
+        assert.equal(await cell(page, 'Sign', 3).inputValue(), '-', 'the row after the tag');
+        return { observation: 'signs + - -', expected: ['+', '-', '-'] };
+      },
+    ),
+    C(
       'settings.purchase-lot-help-lists-every-lot',
       'T15',
       'read-only',

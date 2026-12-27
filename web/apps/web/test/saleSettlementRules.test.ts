@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { pendingOrderOf, saleOutstanding, upiTypeKnown, type UpiRow } from '../lib/saleResidual';
-import { heldSaleTax, heldTaxOfView, saleTaxKey } from '../lib/saleHeldTax';
+import {
+  heldSaleTax,
+  heldTaxOfView,
+  heldTcsOfView,
+  saleTaxKey,
+  saleTcsKey,
+} from '../lib/saleHeldTax';
+import { saleBillTotal } from '../lib/saleBillTotal';
 import { blankedSaleTaxCode } from '../lib/saleTax';
 
 const upi = (type: string): UpiRow => ({ acCode: 'B', acName: '', type, upiId: '', amount: '1' });
@@ -33,6 +40,32 @@ describe('Sales settlement rules', () => {
     expect(pendingOrderOf(orders, '8', '')).toBeUndefined();
     expect(pendingOrderOf(orders, '8', 'SOR')?.ordBook).toBe('SOR');
     expect(pendingOrderOf(orders, '', '')).toBeUndefined();
+  });
+
+  it('SAL-500: typed TCS rupees go into the bill; with a % they stand until the bill or the % changes', () => {
+    const items = { net: 63609, tax: 1908.27, discount: 0 };
+    const total = (tcsPct: number, held?: number) => {
+      const bill = saleBillTotal(items, 0, [0, 3, tcsPct, 0], false, (value) => value, held);
+      return [bill.tcsAmt, Number(bill.total.toFixed(2))];
+    };
+    expect(total(1)).toEqual([655, 66172.27]);
+    expect(total(0, 500)).toEqual([500, 66017.27]);
+    expect(total(1, 0)).toEqual([0, 65517.27]);
+
+    const key = (net: number, pct: number) => saleTcsKey(saleTaxKey(net, 0, 3), pct);
+    const withPct = { key: key(63609, 1), amount: '600' };
+    expect(heldSaleTax(withPct, key(63609, 1))).toBe(600);
+    expect(heldSaleTax(withPct, key(63610, 1))).toBeUndefined();
+    expect(heldSaleTax(withPct, key(63609, 2))).toBeUndefined();
+    // Without a % nothing works them out again (TR_SALE.cs:18969-19012, a named party under 50 lakh).
+    expect(heldSaleTax({ key: key(63609, 0), amount: '500' }, key(70000, 0))).toBe(500);
+
+    // A reopened bill keeps the rupees it was saved with.
+    const view = { taxRatePct: 3, totals: { net: 63609, discount: 0, tax: 1908.27 } };
+    expect(heldSaleTax(heldTcsOfView({ ...view, tcsPct: 1, tcsAmount: 600 }), key(63609, 1))).toBe(
+      600,
+    );
+    expect(heldTcsOfView({ ...view, tcsPct: 0, tcsAmount: 0 })).toBeNull();
   });
 
   it('SAL-497: a typed or stored tax stands until Net + Disc or the Tax % changes (TR_SALE.cs:18962-18967)', () => {

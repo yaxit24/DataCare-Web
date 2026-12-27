@@ -73,6 +73,15 @@ const FOLD_TWIPS: Record<string, number> = {
 };
 
 /**
+ * QrPrint10 has the labour line 155 twips under the N. line, less than an 8 pt line needs, so the two touch on a small
+ * label. On the roll the G. and N. lines stand a little higher and the lines are equally far apart; the A4 sheet keeps
+ * the file's own places.
+ */
+const ROLL_TOPS: Record<string, Partial<Record<TagLabelObject['field'], number>>> = {
+  QrPrint10: { gross: 230, net: 412 },
+};
+
+/**
  * The file's layout for one label of the roll: as large as the file has it, or as large as the printed part allows. A
  * jewellery tag folds in the middle of its printed part, so the gap beside the code comes there and no fold goes through
  * the code. The adjustment moves the print, but never over an edge of the label.
@@ -109,7 +118,7 @@ export function placeOnRoll(
     height: h,
     objects: file.objects.map((o) => ({
       ...o,
-      top: o.top * scale,
+      top: (ROLL_TOPS[name]?.[o.field] ?? o.top) * scale,
       left: o.left * scale,
       width: o.width * scale,
       height: o.height * scale,

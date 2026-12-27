@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, get, post } from '../lib/api';
 import { openDocument } from '../lib/openDocument';
+import { PrintMenuButtons, usePrintMenuStart } from './PrintMenuButtons';
 
 const NO_PRINT_RIGHTS = 'You Have No Print Rights.....'; // TR_WH_SALE.cs:13660
 
@@ -138,7 +139,7 @@ export function WholesalePrintBar({
   );
 }
 
-/** MS_PRINT: Original, Duplicate and Triplicate with &Print, &View and E&xit (MS_PRINT.cs:283-546). */
+/** MS_PRINT: Original, Duplicate and Triplicate with &View, &Print and E&xit (MS_PRINT.cs:283-546). */
 export function PrintMenu({
   duplicate,
   onPrint,
@@ -154,7 +155,8 @@ export function PrintMenu({
   onExit: (printed?: boolean) => void;
 }) {
   const [copies, setCopies] = useState({ O: true, D: duplicate, T: false });
-  const printButton = useRef<HTMLButtonElement>(null);
+  const start = usePrintMenuStart();
+  const startButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   // ShowDialog holds the cursor and gives it back to the form's box: a save puts its cursor in the cleared form while the
   // menu opens, so a box that takes it in that moment is the one to come back to.
@@ -165,15 +167,16 @@ export function PrintMenu({
       const box = event.target as Element;
       if (Date.now() - opened > 500 || panel.current?.contains(box)) return;
       back = box;
-      printButton.current?.focus();
+      startButton.current?.focus();
     };
-    printButton.current?.focus();
+    startButton.current?.focus();
     document.addEventListener('focusin', held);
     return () => {
       document.removeEventListener('focusin', held);
       if (back instanceof HTMLElement && back.isConnected) back.focus();
     };
   }, []);
+  useEffect(() => startButton.current?.focus(), [start]);
   const box = (copy: 'O' | 'D' | 'T', label: string) => (
     <label style={{ marginRight: 12 }}>
       <input
@@ -206,34 +209,20 @@ export function PrintMenu({
         {box('D', 'Duplicate')}
         {box('T', 'Triplicate')}
       </div>
-      <div className="toolbar">
-        <button
-          type="button"
-          className="primary"
-          ref={printButton}
-          accessKey="p"
-          onClick={() => {
-            if (ticked) onPrint(ticked);
-            onExit(true);
-          }}
-        >
-          Print
-        </button>
-        <button
-          type="button"
-          accessKey="v"
-          onClick={() => {
-            if (onView) onView();
-            else onPrint('O');
-            onExit(true);
-          }}
-        >
-          View
-        </button>
-        <button type="button" className="ghost" accessKey="x" onClick={() => onExit()}>
-          Exit
-        </button>
-      </div>
+      <PrintMenuButtons
+        start={start}
+        startRef={startButton}
+        onPrint={() => {
+          if (ticked) onPrint(ticked);
+          onExit(true);
+        }}
+        onView={() => {
+          if (onView) onView();
+          else onPrint('O');
+          onExit(true);
+        }}
+        onExit={() => onExit()}
+      />
     </div>
   );
 }

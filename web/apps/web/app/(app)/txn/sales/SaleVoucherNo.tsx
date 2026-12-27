@@ -95,6 +95,7 @@ export function SaleVoucherNo({
         <HelpDialog
           label={help.differs ? 'Bills with another party name' : 'Sales bills'}
           testId="sales-bills"
+          startAtLast
           columns={help.differs ? DIFFERING : BILLS}
           rows={help.bills}
           rowKey={(bill) => bill.vchNo ?? ''}

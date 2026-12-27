@@ -36,6 +36,7 @@ import { salesInvoiceLiteMrpCases } from './salesInvoiceLiteMrp.mjs';
 import { salesInvoiceFx4Cases } from './salesInvoiceFx4.mjs';
 import { salesInvoiceFx12Cases } from './salesInvoiceFx12.mjs';
 import { salesInvoiceC8Cases } from './salesInvoiceC8.mjs';
+import { salesInvoiceRoughCases } from './salesInvoiceRough.mjs';
 import { salesInvoiceFx15Cases } from './salesInvoiceFx15.mjs';
 import { salesProofCases } from './salesProofs.mjs';
 import { salesInvoiceFx14Cases } from './salesInvoiceFx14.mjs';
@@ -2243,7 +2244,7 @@ export const salesInvoice = {
       field,
     }),
     // WP-T3G: Tot Amt / Tax% / Net Amt cells and the empty line GST columns (U209, U25).
-    ...salesInvoiceWpT3gCases({ C, BOOK, openSales, pickParty, fillLine, save }),
+    ...salesInvoiceWpT3gCases({ C, BOOK, openSales, pickParty, fillLine, save, loadVoucher }),
     C(
       'b264.edit-after-order-deleted',
       'T03',
@@ -2327,6 +2328,10 @@ export const salesInvoice = {
       ...{ save, field, cell, loadVoucher },
     }),
     ...salesInvoiceFx12Cases({
+      ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
+      ...{ save, field, cell, loadVoucher },
+    }),
+    ...salesInvoiceRoughCases({
       ...{ C, BOOK, LINE_A, openSales, pickParty, fillLine },
       ...{ save, field, cell, loadVoucher },
     }),

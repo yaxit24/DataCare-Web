@@ -69,18 +69,6 @@ const balanceRow = (
  * (`Sum(ITM_GWT, ENTRY_TYPE)`) under the Gr Wt column.
  */
 const grid = (lines: any[], receivedLines: any[], groupWeight = true): string => {
-  /** SL_IDTL under its line (WhSalesBill area 5): item name, pieces, weight, rate and net amount, in ISR_NO order. */
-  const detailRows = (line: any): string =>
-    (Array.isArray(line.details) ? line.details : [])
-      .map(
-        (
-          d: any,
-        ) => `<tr class="idtl"><td></td><td style="padding-left:16px">${esc(d.itemName || d.itCode)}</td>
-      <td class="r">${n(d.pcs) || ''}</td><td class="r">${wt(d.grossWt)}</td>
-      <td class="r" colspan="2">Rate ${money(d.rate)}</td><td colspan="3"></td>
-      <td class="r">${money(d.netAmt)}</td></tr>`,
-      )
-      .join('');
   const row = (line: any, serial: number) => `<tr>
       <td>${serial}</td>
       <td>${esc(line.itemName || line.itCode)}</td>
@@ -89,7 +77,7 @@ const grid = (lines: any[], receivedLines: any[], groupWeight = true): string =>
       <td class="r">${blankZero(line.westPct, (x) => n(x).toFixed(2))}</td>
       <td class="r">${wt(line.fine)}</td><td class="r">${blankZero(line.lbrAmt, money)}</td>
       <td class="r">${blankZero(line.netAmount ?? line.totalAmount, money)}</td>
-    </tr>${detailRows(line)}`;
+    </tr>`;
   let serial = 0;
   const group = (title: string, group: any[]): string =>
     group.length === 0
@@ -123,8 +111,8 @@ const grid = (lines: any[], receivedLines: any[], groupWeight = true): string =>
  * Deliberate differences: `@InVoiceType`, printed without a caption as the report does, is the report's constant 'ESTIMATE' unless the print passes the MS_PRINT copy's
  * ORIGINAL, DUPLICATE or TRIPLICATE (TR_WH_SALE.cs:13824-13841, G14); the fine
  * kasar row prints the stored KSR_FINE_CR and KSR_FINE_DR; the report's `@AcMobile`
- * prints the empty mobile in its phone branch (a formula slip), the web prints the phone there. The item-detail rows
- * (SL_IDTL, WP-30) print under their line from the voucher's `details`.
+ * prints the empty mobile in its phone branch (a formula slip), the web prints the phone there. The stone rows
+ * (SL_IDTL) do not print: the report hides its detail area (`EnableHideForDrillDown`, U341).
  */
 export function wholesaleSaleBillHtml(
   voucher: any,
@@ -159,6 +147,10 @@ export function wholesaleSaleBillHtml(
       money,
     )}${cell(salesAmt, money)}</tr>`;
   };
+  /** The report leaves out a section whose two cells add to 0 (`EnableSuppress`, U341). */
+  const whenUsed = (cr: number, dr: number, html: string) => (n(cr) + n(dr) === 0 ? '' : html);
+  const tender = (label: string, purchase: number, sale: number) =>
+    whenUsed(purchase, sale, cells(label, [null, null, n(purchase), n(sale)]));
   const bandTable = `<table class="tot" style="width:100%"><thead><tr><th></th><th class="r">Purchase Fine</th>
       <th class="r">Sales Fine</th><th class="r">Purchase Amt</th><th class="r">Sales Amt</th></tr></thead><tbody>
       ${cells('Isu / Rec Fine :', [
@@ -167,24 +159,32 @@ export function wholesaleSaleBillHtml(
         n(band.PR_NET_AMT) - n(band.CR_AMT),
         n(band.SL_NET_AMT) - n(band.DR_AMT),
       ])}
-      ${cells(
-        'Rate Cut Rate :',
-        [n(band.CR_FINE), n(band.DR_FINE), n(band.CR_AMT), n(band.DR_AMT)],
-        ` ${money(band.FINE_RATE)}`,
+      ${whenUsed(
+        band.CR_FINE,
+        band.DR_FINE,
+        cells(
+          'Rate Cut Rate :',
+          [n(band.CR_FINE), n(band.DR_FINE), n(band.CR_AMT), n(band.DR_AMT)],
+          ` ${money(band.FINE_RATE)}`,
+        ),
       )}
-      ${cells('Kasar Fine', [n(band.KSR_FINE_CR), n(band.KSR_FINE_DR), null, null])}
+      ${whenUsed(
+        band.KSR_FINE_CR,
+        band.KSR_FINE_DR,
+        cells('Kasar Fine', [n(band.KSR_FINE_CR), n(band.KSR_FINE_DR), null, null]),
+      )}
       ${cells('Bill Total :', [
         n(band.TOT_FINE_CR),
         n(band.TOT_FINE_DR),
         n(band.CR_AMT) + n(band.PR_LBR_AMT),
         n(band.DR_AMT) + n(band.SL_LBR_AMT),
       ])}
-      ${cells('Cash Amount :', [null, null, n(band.PR_CASH_AMT), n(band.SL_CASH_AMT)])}
-      ${cells('Card Amount :', [null, null, n(band.PR_CARD_AMT), n(band.SL_CARD_AMT)])}
-      ${cells('Chq Amount :', [null, null, n(band.PR_CHQ_AMT), n(band.SL_CHQ_AMT)])}
-      ${cells('Kasar Amount :', [null, null, n(band.PR_KASAR_AMT), n(band.SL_KASAR_AMT)])}
+      ${tender('Cash Amount :', band.PR_CASH_AMT, band.SL_CASH_AMT)}
+      ${tender('Card Amount :', band.PR_CARD_AMT, band.SL_CARD_AMT)}
+      ${tender('Chq Amount :', band.PR_CHQ_AMT, band.SL_CHQ_AMT)}
+      ${tender('Kasar Amount :', band.PR_KASAR_AMT, band.SL_KASAR_AMT)}
       ${cells('Bill Oustanding :', [
-        n(band.TOT_FINE_CR),
+        n(band.TOT_FINE_DR) >= n(band.TOT_FINE_CR) ? null : n(band.TOT_FINE_CR),
         n(band.TOT_FINE_DR) - n(band.TOT_FINE_CR),
         n(band.PR_BILL_OS),
         n(band.SL_BILL_OS),

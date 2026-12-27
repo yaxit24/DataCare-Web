@@ -95,7 +95,7 @@ describe('G29 tag label positions follow the Crystal files', () => {
     krName: 'KARI1',
     shopName: 'E2E SHOP',
     grCode: 'E1',
-    subLines: ['GLD1 / 1235', 'GLD2 / 99'],
+    subLines: ['GLD1 / 1,235', 'GLD2 / 99'],
     ...over,
   });
 
@@ -173,7 +173,10 @@ describe('G29 tag label positions follow the Crystal files', () => {
   it('prints the sub-report lines one SubTagPrint Detail section (172 twips) apart, Arial 6', () => {
     const html = renderTagLabels([tag()], 0, 'GhatTagPrnt');
     expect(xmlOf('GhatTagPrnt')).toContain('<Section Height="172" Kind="Detail"');
-    expect(html).toContain('<div class="sl" style="height:8.6pt">GLD1 / 1235</div>');
+    expect(html).toContain(
+      // With its comma (U339) the amount is a little wider than the box: the line is made smaller, never cut.
+      '<div class="sl" style="height:8.6pt;font-size:5.8pt">GLD1 / 1,235</div>',
+    );
     expect(html).toContain('<div class="sl" style="height:8.6pt">GLD2 / 99</div>');
   });
 

@@ -364,7 +364,7 @@ async function sheetFor(page, file, extra = {}) {
 const labelParts = (html) => html.split(/<div class="lbl[ "]/).slice(1);
 const labelFor = (parts, tagNo) =>
   parts.find((p) => p.includes(`>*${tagNo}*<`) || p.includes(`>${tagNo}<`)) ?? '';
-const subLines = (part) => part.match(/[A-Z0-9]+ \/ \d+/g) ?? [];
+const subLines = (part) => part.match(/[A-Z0-9]+ \/ [\d,]+/g) ?? [];
 const sheetResult = (observation, expected, html, extra = {}) => ({
   observation,
   expected,
@@ -698,7 +698,7 @@ export const tagPrint = {
       'lookup.f1-voucher-clears-the-form',
       'T04',
       'read-only',
-      "U125: F1 on Vch No (BtnF1_Click, UT_TAG_PRINT.cs:5238-5269) lists the book's vouchers by number with HelpSelect 0; MS_HELP's Enter takes the current row (CurrentRow.Index, MS_HELP.cs:2203), which HelpSelect does not move (it only selects a cell, :1239-1254, in a cell-select grid, :309), so an immediate Enter takes the first voucher; the pick runs CLEAR_DATA before it sets Vch No (:5256-5263, :5014-5042): the grid and the Gr Code empty, the Book too (:5228-5230), and with the Book typed again Enter on Vch No loads the voucher",
+      "U125: F1 on Vch No (BtnF1_Click, UT_TAG_PRINT.cs:5238-5269) lists the book's vouchers by number with HelpSelect 0, so the last row, the newest voucher, is current (MS_HELP.cs:1239-1254; seen on the running desktop, U380) and Up goes to the one before it; the pick runs CLEAR_DATA before it sets Vch No (:5256-5263, :5014-5042): the grid and the Gr Code empty, the Book too (:5228-5230), and with the Book typed again Enter on Vch No loads the voucher",
       async (ctx) =>
         withCase(
           ctx,
@@ -729,10 +729,13 @@ export const tagPrint = {
               .locator('tr')
               .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
             assert.deepEqual(numbers, [VCH, '88002'], 'the vouchers by number');
+            const current = page.getByTestId('tag-print-help').locator('tr[aria-selected="true"]');
+            assert.equal(await current.getAttribute('data-code'), '88002', 'the newest is current');
+            await page.keyboard.press('ArrowUp');
             await page.keyboard.press('Enter');
             await dialog.waitFor({ state: 'detached' });
             await waitFocus(page, 'Vch No');
-            assert.equal(await label(page, 'Vch No').inputValue(), VCH, 'the first row');
+            assert.equal(await label(page, 'Vch No').inputValue(), VCH, 'the row above');
             assert.deepEqual(await gridTags(page), [], 'CLEAR_DATA empties the grid');
             assert.equal(await label(page, 'Gr Code').inputValue(), '');
             // CLEAR_DATA empties the Book too (UT_TAG_PRINT.cs:5228-5230); it is typed again for the load.
@@ -1711,7 +1714,7 @@ export const tagPrint = {
           assert.equal(response.request().postDataJSON().file, 'BarPrint13');
           const html = await (await page.request.get(`/api${API}/labels?file=BarPrint13`)).text();
           assert.ok(html.includes('L.0.500') && html.includes('*TP0001*'));
-          assert.ok(!html.includes('GLD1 / 1235'), 'BarPrint13 has no sub-report');
+          assert.ok(!html.includes('GLD1 / 1,235'), 'BarPrint13 has no sub-report');
           return sheetResult(
             'the print request carried BarPrint13 and the sheet is its layout',
             { file: 'BarPrint13' },
@@ -1843,15 +1846,15 @@ export const tagPrint = {
           const { page } = await ctx.session();
           await openScreen(page);
           const bar = labelParts(await sheetFor(page, 'BarPrint10'));
-          assert.deepEqual(subLines(labelFor(bar, 'TP0001')), ['GLD1 / 1235']);
+          assert.deepEqual(subLines(labelFor(bar, 'TP0001')), ['GLD1 / 1,235']);
           assert.deepEqual(subLines(labelFor(bar, 'TP0002')), ['GLD2 / 99']);
           const html = await sheetFor(page, 'QrPrint10');
           const qr = labelParts(html);
-          assert.deepEqual(subLines(qr[0]), ['GLD1 / 1000']);
+          assert.deepEqual(subLines(qr[0]), ['GLD1 / 1,000']);
           assert.deepEqual(subLines(qr[1]), ['GLD2 / 56']);
           return sheetResult(
             'each tag shows only its own line',
-            { TP0001: 'GLD1 / 1235', TP0002: 'GLD2 / 99', QR: 'GLD1 / 1000, GLD2 / 56' },
+            { TP0001: 'GLD1 / 1,235', TP0002: 'GLD2 / 99', QR: 'GLD1 / 1,000, GLD2 / 56' },
             html,
           );
         }),
@@ -1977,7 +1980,7 @@ export const tagPrint = {
             `SELECT count(*)::int n, sum("ITM_GWT")::float g FROM "BAR_DETL" WHERE tenant_id=$1 AND "VCH_NO"='88001'`,
           );
           const first = await sheetFor(page, 'BarPrint10');
-          assert.ok(first.includes('GLD1 / 1235') && !first.includes('L.0.500'));
+          assert.ok(first.includes('GLD1 / 1,235') && !first.includes('L.0.500'));
           await label(page, 'Print file Name').selectOption('BarPrint13');
           await Promise.all([
             page.waitForResponse((r) => isApi(r, 'POST', `${API}/default-file`)),
@@ -2101,7 +2104,7 @@ export const tagPrint = {
           await sheetFor(page, 'BarPrint10');
           await page.request.post(`/api${API}/default-file`, { data: { file: 'BarPrint13' } });
           const again = await (await page.request.get(`/api${API}/labels?file=BarPrint10`)).text();
-          assert.ok(again.includes('GLD1 / 1235') && !again.includes('L.0.500'));
+          assert.ok(again.includes('GLD1 / 1,235') && !again.includes('L.0.500'));
           const next = await sheetFor(page, 'BarPrint13');
           assert.ok(next.includes('L.0.500'));
           return sheetResult('BarPrint10 kept; a new print is BarPrint13', 'snapshot', again);
@@ -2147,16 +2150,18 @@ export const tagPrint = {
           for (const file of LABEL_FILES) htmls[file] = await sheetFor(page, file);
           const q = labelFor(labelParts(htmls.QrPrint10), 'TP0001');
           assert.ok(
-            q.includes('data-qr="TP0001"') && !q.includes('*TP0001*') && q.includes('GLD1 / 1000'),
+            q.includes('data-qr="TP0001"') && !q.includes('*TP0001*') && q.includes('GLD1 / 1,000'),
           );
           const b10 = labelFor(labelParts(htmls.BarPrint10), 'TP0001');
           assert.ok(
-            b10.includes('*TP0001*') && b10.includes('GLD1 / 1235') && !b10.includes('L.0.500'),
+            b10.includes('*TP0001*') && b10.includes('GLD1 / 1,235') && !b10.includes('L.0.500'),
           );
           const b13 = labelFor(labelParts(htmls.BarPrint13), 'TP0001');
           assert.ok(b13.includes('*TP0001*') && b13.includes('L.0.500') && !b13.includes('GLD1'));
           const g = labelFor(labelParts(htmls.GhatTagPrnt), 'TP0001');
-          assert.ok(g.includes('*TP0001*') && g.includes('GLD1 / 1235') && g.includes('GLD2 / 99'));
+          assert.ok(
+            g.includes('*TP0001*') && g.includes('GLD1 / 1,235') && g.includes('GLD2 / 99'),
+          );
           return sheetResult(
             'four different layouts',
             LABEL_FILES,
@@ -2452,13 +2457,13 @@ export const tagPrint = {
           await openScreen(page);
           for (const file of ['BarPrint10', 'QrPrint10', 'GhatTagPrnt']) {
             const html = await sheetFor(page, file);
-            const [l1, l2] = file === 'QrPrint10' ? ['1000', '56'] : ['1235', '99'];
+            const [l1, l2] = file === 'QrPrint10' ? ['1,000', '56'] : ['1,235', '99'];
             assert.ok(html.includes(`GLD1 / ${l1}`) && html.includes(`GLD2 / ${l2}`), file);
           }
           const none = await sheetFor(page, 'BarPrint13');
           assert.ok(!/GLD\d/.test(none));
           return sheetResult(
-            'GLD1 / 1235 and GLD2 / 99 (IT_AMT) on BarPrint10 and GhatTagPrnt, GLD1 / 1000 and GLD2 / 56 (IT_NET_AMT) on QrPrint10, none on BarPrint13',
+            'GLD1 / 1,235 and GLD2 / 99 (IT_AMT) on BarPrint10 and GhatTagPrnt, GLD1 / 1,000 and GLD2 / 56 (IT_NET_AMT) on QrPrint10, none on BarPrint13',
             'lines',
             none,
           );
@@ -2476,13 +2481,13 @@ export const tagPrint = {
           const { page } = await ctx.session();
           await openScreen(page);
           const bar = labelParts(await sheetFor(page, 'BarPrint10'));
-          assert.deepEqual(subLines(labelFor(bar, 'TP0001')), ['GLD1 / 1235']);
+          assert.deepEqual(subLines(labelFor(bar, 'TP0001')), ['GLD1 / 1,235']);
           assert.deepEqual(subLines(labelFor(bar, 'TP0002')), ['GLD2 / 99']);
           const qr = labelParts(await sheetFor(page, 'QrPrint10'));
-          assert.deepEqual(subLines(qr[0]), ['GLD1 / 1000']);
+          assert.deepEqual(subLines(qr[0]), ['GLD1 / 1,000']);
           const html = await sheetFor(page, 'GhatTagPrnt');
           for (const part of labelParts(html))
-            assert.deepEqual(subLines(part), ['GLD1 / 1235', 'GLD2 / 99']);
+            assert.deepEqual(subLines(part), ['GLD1 / 1,235', 'GLD2 / 99']);
           const none = labelParts(await sheetFor(page, 'BarPrint13'));
           for (const part of none) assert.deepEqual(subLines(part), []);
           return sheetResult('tag link, row link, voucher link, none', 'per file', html);
@@ -2508,7 +2513,7 @@ export const tagPrint = {
           for (const blank of parts.slice(0, 2))
             assert.ok(blank.includes('blank') && !blank.includes('GLD'));
           for (const real of parts.slice(2))
-            assert.deepEqual(subLines(real), ['GLD1 / 1235', 'GLD2 / 99']);
+            assert.deepEqual(subLines(real), ['GLD1 / 1,235', 'GLD2 / 99']);
           return sheetResult(
             'two blanks without lines, three labels with both',
             'blanks empty',
@@ -2734,7 +2739,7 @@ export const tagPrint = {
             await page.request.get(`/api${API}/labels?file=GhatTagPrnt`)
           ).text();
           assert.ok(
-            second.includes('GLD1 / 1235') &&
+            second.includes('GLD1 / 1,235') &&
               second.includes('GLD2 / 99') &&
               second.includes('*TP0001*'),
           );

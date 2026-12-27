@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import {
   formatCell,
   purchaseTagStoneRow,
@@ -98,19 +98,19 @@ export function tagCellsFromStones(rows: readonly SubDetailRow[]): {
 }
 
 /**
- * The item's own cells of a stone row (TR_PURC.cs:7863-7885): item type, Con% into an empty cell, and on a tag of type A
- * its OTH_RATE: a fixed price (F) into an empty NetAmt, any other into an empty Rate, and its type into an
- * empty P/W.
+ * The item's own cells of a stone row (TR_PURC.cs:7863-7885): item type, Con% into an empty cell, and on a tag row added
+ * here (`MSG[53]` = 'A', set by CommPassAdd :8744; a reopened tag has 'E', :12246; U337) its OTH_RATE: a fixed price (F)
+ * into an empty NetAmt, any other into an empty Rate, and its type into an empty P/W.
  */
 export function stoneItemCells(
   row: SubDetailRow,
   item: { itType?: unknown; conPct?: unknown; rate?: unknown; rateType?: unknown },
-  tagType: string,
+  newTag: boolean,
 ): SubDetailRow {
   const next: SubDetailRow = { ...row, itType: String(item.itType ?? '') };
   const con = formatCell(Number(item.conPct ?? 0) || 0, 3);
   if (!Number(row.conPct || 0) && con) next.conPct = String(con);
-  if (tagType !== 'A') return next;
+  if (!newTag) return next;
   const rate = formatCell(Number(item.rate ?? 0) || 0, 2);
   const type = String(item.rateType ?? '').trim();
   if (type === 'F') {
@@ -129,7 +129,7 @@ export function stoneItemCells(
 export function PurchaseTagStones({
   rows,
   onRows,
-  tagType,
+  newTag,
   parentLabel,
   columns,
   onBack,
@@ -138,7 +138,8 @@ export function PurchaseTagStones({
   rows: SubDetailRow[];
   /** The rows, and the tag cells they give when the row was worked out. */
   onRows: (rows: SubDetailRow[], cells?: ReturnType<typeof tagCellsFromStones>) => void;
-  tagType: string;
+  /** The tag row is not saved yet. */
+  newTag: boolean;
   parentLabel: string;
   columns: PurchaseColumnSetup;
   onBack: () => void;
@@ -164,7 +165,14 @@ export function PurchaseTagStones({
     [columns],
   );
   const list = rows.length ? rows : [blankSubDetailRow()];
-  const settle = (next: SubDetailRow[]) => onRows(next, tagCellsFromStones(next));
+  // Enter on an item picks it and leaves its cell in one key press, before the picked row is drawn: leaving the cell
+  // works out the row as the pick left it, not the drawn one, which would take the item's Rate and P/W away again.
+  const latest = useRef(list);
+  latest.current = list;
+  const settle = (next: SubDetailRow[]) => {
+    latest.current = next;
+    onRows(next, tagCellsFromStones(next));
+  };
   return (
     <div
       data-testid="purchase-tag-stones"
@@ -184,20 +192,25 @@ export function PurchaseTagStones({
         titles={titles}
         testId="purchase-tag-stone"
         keysOnly
-        onRowsChange={(next) => onRows(next)}
+        onRowsChange={(next) => {
+          latest.current = next;
+          onRows(next);
+        }}
         parentLabel={parentLabel}
         onCellCommit={(index) => {
-          const now = list[index];
+          const now = latest.current[index];
           if (!now || !isSubDetailRowFilled(now)) return;
-          settle(list.map((row, i) => (i === index ? workedTagStone(row, columns) : row)));
+          settle(
+            latest.current.map((row, i) => (i === index ? workedTagStone(row, columns) : row)),
+          );
         }}
         onCodePick={(index, field, picked) => {
-          const row = { ...list[index], [field]: String(picked.code ?? '') };
+          const row = { ...latest.current[index], [field]: String(picked.code ?? '') };
           if (field === 'dmCode') {
             row.dmName = String(picked.name ?? '');
             const rate = formatCell(Number(picked.SL_RATE ?? 0) || 0, 2);
             if (!Number(row.rate || 0) && rate) row.rate = String(rate); // :7937-7940
-            settle(list.map((r, i) => (i === index ? workedTagStone(row, columns) : r)));
+            settle(latest.current.map((r, i) => (i === index ? workedTagStone(row, columns) : r)));
             return;
           }
           row.itName = String(picked.name ?? '');
@@ -207,9 +220,9 @@ export function PurchaseTagStones({
               ...{ itType: picked.IT_TYPE, conPct: picked.CON_PRC },
               ...{ rate: picked.OTH_RATE, rateType: picked.OTH_RATE_TYPE },
             },
-            tagType,
+            newTag,
           );
-          settle(list.map((r, i) => (i === index ? workedTagStone(filled, columns) : r)));
+          settle(latest.current.map((r, i) => (i === index ? workedTagStone(filled, columns) : r)));
         }}
         confirmRemove={(proceed) => {
           if (window.confirm(REMOVE_ROW_QUESTION)) proceed();

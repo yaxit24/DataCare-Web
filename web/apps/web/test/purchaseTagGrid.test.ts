@@ -8,11 +8,27 @@ import {
   withLabourCode,
   tagsBodyFor,
 } from '../components/PurchaseTagGrid';
+import { stoneItemCells } from '../components/PurchaseTagStones';
 import { grossFromHuIds, withOrder } from '../components/PurchaseTagHuIds';
 
 describe('the Purchase tag grid (TR_PURC MSG)', () => {
   const row = { ...blankTagRow(0, 'G'), pcs: '2', grossWt: '10', lessWt: '1' };
   const code = (category: string, value: number) => ({ code: 'L1', category, value });
+
+  it("U337: the stone item's rate and P/W come on a tag row not saved yet (TR_PURC.cs:7867-7886, :8744, :12246)", () => {
+    const stone = { itCode: 'SN' };
+    const item = { itType: 'O', conPct: 20, rate: 450, rateType: 'W' };
+    expect(stoneItemCells(stone, item, true)).toMatchObject({
+      ...{ itType: 'O', conPct: '20', rate: '450', rateType: 'W' },
+    });
+    const typed = { ...stone, rate: '9', rateType: 'P' };
+    expect(stoneItemCells(typed, item, true)).toMatchObject({ rate: '9', rateType: 'P' });
+    const fixed = stoneItemCells(stone, { ...item, rateType: 'F' }, true);
+    expect([fixed.netAmount, fixed.rate, fixed.rateType]).toEqual(['450', undefined, undefined]);
+    // A reopened tag ('E') takes the Con% only.
+    const saved = stoneItemCells(stone, item, false);
+    expect([saved.conPct, saved.rate, saved.rateType]).toEqual(['20', undefined, undefined]);
+  });
 
   it('PUR-102, 103: LCode names the cell its value fills (:10408-10477)', () => {
     const typed = { ...row, lbrRate: '9', lbrAmt: '9', mrp: '9' };

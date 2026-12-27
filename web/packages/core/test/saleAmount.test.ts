@@ -10,6 +10,7 @@ import {
   saleLineDecimals,
   saleRateWithCode,
   salesReturnRoundingPolicy,
+  saleTcsAmount,
   resolveRoundingPolicy,
 } from '../src/index.js';
 
@@ -174,5 +175,19 @@ describe('TR_SALE item amount (CommPassTotal)', () => {
     const line = { pcs: 2, grossWt: 12, netWt: 10, ghtWt: 0.5, fineWt: 9.618 };
     const results = ['F', 'G', 'N', 'P'].map((code) => amount(line, code, 'N', 1000));
     expect(new Set(results).size).toBe(4);
+  });
+});
+
+describe('SAL-498: TCS from its typed % (TR_SALE.cs:19014-19023)', () => {
+  it('is a whole rupee of net + tax - discount', () => {
+    // (63,609 + 1,908.27) x 1% = 655.1727; less a discount of 1,000: 645.1727.
+    expect(saleTcsAmount({ net: 63609, tax: 1908.27, discount: 0 }, 1)).toBe(655);
+    expect(saleTcsAmount({ net: 63609, tax: 1908.27, discount: 1000 }, 1)).toBe(645);
+    // 0.075%: 49.1379...
+    expect(saleTcsAmount({ net: 63609, tax: 1908.27, discount: 0 }, 0.075)).toBe(49);
+  });
+  it('is nothing without a % or a net', () => {
+    expect(saleTcsAmount({ net: 63609, tax: 1908.27, discount: 0 }, 0)).toBe(0);
+    expect(saleTcsAmount({ net: 0, tax: 0, discount: 0 }, 1)).toBe(0);
   });
 });

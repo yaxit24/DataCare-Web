@@ -115,11 +115,14 @@ export function PurchaseTagHuIds({
   row,
   onChange,
   onDone,
+  zeroMovesOn = false,
   testId = 'purchase-tag-huids',
 }: {
   row: Record<HuIdKey, string>;
   onChange: (cells: Partial<Record<HuIdKey, string>>) => void;
   testId?: string;
+  /** Tag Opening's weight boxes hold 0.000, not a blank, and Enter there goes to the next box (TR_TAG_OPBL.cs:11494, :12364). */
+  zeroMovesOn?: boolean;
   /** Back to the row's Pcs. */
   onDone: () => void;
 }) {
@@ -129,12 +132,13 @@ export function PurchaseTagHuIds({
     event.stopPropagation();
     const [key] = BOXES[i]!;
     const isWeight = key.endsWith('Wt');
-    const filled = isWeight ? n(row[key]) !== 0 : row[key].trim() !== '';
+    const typed = isWeight ? n(row[key]) !== 0 : row[key].trim() !== '';
+    const filled = typed || (isWeight && zeroMovesOn);
     if (isWeight && !filled && i > 0 && row[BOXES[i - 1]![0]].trim()) {
       window.alert(`Please Insert HmId${key.charAt(4)} Weight and try...`);
       return;
     }
-    if (isWeight && filled) onChange({ [key]: weight(row[key]) });
+    if (isWeight && typed) onChange({ [key]: weight(row[key]) });
     if (!filled || i === BOXES.length - 1) return onDone();
     const boxes = event.currentTarget.closest('[data-testid]')!.querySelectorAll('input');
     boxes[i + 1]?.focus();

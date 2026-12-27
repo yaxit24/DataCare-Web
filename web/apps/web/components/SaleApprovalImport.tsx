@@ -167,7 +167,8 @@ function ApprovalHelp({
   onClose: () => void;
 }) {
   const [filter, setFilter] = useState('');
-  const [hi, setHi] = useState(0);
+  // HelpSelect = 0 (TR_SALE.cs:20339, U380): the last approval is current on opening, the first one of a search.
+  const [hi, setHi] = useState(Math.max(0, rows.length - 1));
   const input = useRef<HTMLInputElement>(null);
   const shown = useMemo(() => {
     const f = filter.trim().toUpperCase();
@@ -176,7 +177,6 @@ function ApprovalHelp({
       : rows;
   }, [rows, filter]);
   useEffect(() => input.current?.focus(), []);
-  useEffect(() => setHi(0), [filter]);
 
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'ArrowDown') {
@@ -211,7 +211,10 @@ function ApprovalHelp({
           ref={input}
           aria-label="Search approvals"
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onChange={(e) => {
+            setFilter(e.target.value);
+            setHi(0);
+          }}
           placeholder="vch no or party…"
           style={{ marginLeft: 12, width: 220 }}
         />

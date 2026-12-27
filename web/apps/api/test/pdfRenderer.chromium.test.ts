@@ -60,6 +60,24 @@ describe('isolated PDF renderer (real Chromium)', () => {
     for (const url of inspection?.blockedRequests ?? []) expect(url.startsWith(origin)).toBe(true);
   }, 30_000);
 
+  it('has a glyph for the Gujarati, Hindi and rupee text of a bill, not one empty box for all', async () => {
+    const shapes: string[] = [];
+    const letters = ['અ', 'ક', 'બ', 'આ', 'क', 'ब', '₹', '\u{10ffff}'];
+    const renderer = new PlaywrightPdfRenderer({
+      inspect: async (page) => {
+        for (const el of await page.locator('b').all())
+          shapes.push((await el.screenshot()).toString('base64'));
+      },
+    });
+    await renderer.render(
+      `<body style="font:40px Arial,Helvetica,sans-serif">${letters
+        .map((l) => `<p><b style="display:inline-block;width:80px;height:60px">${l}</b></p>`)
+        .join('')}</body>`,
+    );
+    // A letter without a font is the box the unassigned last character shows.
+    expect(new Set(shapes).size).toBe(letters.length);
+  }, 30_000);
+
   it('refuses oversized HTML before starting a browser (413)', async () => {
     const renderer = new PlaywrightPdfRenderer({ limits: { maxHtmlBytes: 1024 } });
     const error = await renderer.render('x'.repeat(1025)).catch((e) => e);

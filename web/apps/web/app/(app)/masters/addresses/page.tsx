@@ -1,4 +1,5 @@
 'use client';
+import { comboText } from '../../../../lib/comboText';
 import {
   useCallback,
   useEffect,
@@ -476,7 +477,13 @@ export default function AddressMasterPage() {
         set(f.key, value);
         if (f.key === 'name') void nameTyped(value);
       }}
-      onBlur={f.key === 'name' ? nameFree : undefined}
+      onBlur={
+        f.key === 'name'
+          ? nameFree
+          : f.combo
+            ? () => setValues((v) => ({ ...v, [f.key]: comboText(v[f.key], combos[f.combo!]) }))
+            : undefined
+      }
       onKeyDown={(event) => void onBoxKeyDown(event, f.key)}
     />
   );
