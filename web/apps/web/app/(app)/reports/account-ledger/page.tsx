@@ -10,6 +10,7 @@ import { LookupPicker } from '../../../../components/LookupPicker';
 import { useAccountLedger, type FinePrintKind } from './useAccountLedger';
 import { AccountLedgerGrid } from './AccountLedgerGrid';
 import { narrowSummary, type LedgerSearch } from './ledgerSearch';
+import { keepLedger, ledgerReturn } from './ledgerReturn';
 import type { AccountLedgerView, DetailRow, SummaryRow } from './types';
 
 /**
@@ -90,10 +91,9 @@ export default function AccountLedgerPage() {
   // The Search box (tSearch, RP_LEDR.cs:5682-5778) holds the cursor whenever the summary has just been shown: on
   // open (:4597 CurActCtrl = tSearch), after Cancel and after Esc from a drill-down (G203).
   // Each box keeps its own text; the one typed in last decides the rows (ledgerSearch.ts).
-  const [typed, setTyped] = useState<Record<LedgerSearch['searchIn'], string>>({
-    name: '',
-    any: '',
-  });
+  const [typed, setTyped] = useState<Record<LedgerSearch['searchIn'], string>>(
+    () => ledgerReturn()?.typed ?? { name: '', any: '' },
+  );
   const type = (searchIn: LedgerSearch['searchIn'], search: string) => {
     setTyped((t) => ({ ...t, [searchIn]: search }));
     l.setFound({ searchIn, search });
@@ -194,7 +194,9 @@ export default function AccountLedgerPage() {
   /** DGV_DoubleClick (RP_LEDR.cs:10624-11119): the voucher of the row opens in its own screen. */
   const zoom = async (row: DetailRow) => {
     const address = await l.zoomAddress(row);
-    if (address) router.push(address);
+    if (!address) return;
+    keepLedger({ filters, found: l.found, typed });
+    router.push(address);
   };
 
   /** Enter in a text selector re-runs the summary, like the desktop's selector key handlers (:8139-8226, :9277, :9509). */

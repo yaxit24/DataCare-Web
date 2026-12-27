@@ -271,6 +271,111 @@ export const cellCases = ({
       },
     ),
     C(
+      'entry.detail-amount-stops',
+      'T02',
+      'mutation',
+      'U343: the stone grid stops in ItName and, after Rate, in ItAmt, Disc%, DiscAmt, LbrRate and LbrAmt (TR_WH_SALE.cs:7124-7235, :7533-7536); a row without a Rate keeps the typed ItAmt and DiscAmt (:7784-7814) and stores them (:13209-13215)',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        await cell(page, 'Date').fill(day);
+        await pick(page, 'Party', PARTIES.local.code);
+        await pick(page, 'ItCode Issue line 1', ITEMS.gold.code);
+        await cell(page, 'GrWt Issue line 1').fill('10');
+        await cell(page, 'Touch Issue line 1').fill('92');
+        await page.getByRole('button', { name: 'Item detail Issue line 1', exact: true }).click();
+        const at = (name, row = 1) => cell(page, `${name} detail ${row}`);
+        await pick(page, 'ItCode detail 1', ITEMS.gold.code);
+        await value(page, 'ItName detail 1', ITEMS.gold.name);
+        await at('Rate').fill('');
+        await at('Weight').fill('0.5');
+        await at('Rate').focus();
+        const stops = [];
+        for (const name of ['ItAmt', 'Disc%', 'DiscAmt', 'LbrRate', 'LbrAmt', 'NetAmt']) {
+          await page.keyboard.press('Enter');
+          await focusOn(page, `${name} detail 1`);
+          stops.push(name);
+          if (name === 'ItAmt') await page.keyboard.type('1000');
+          if (name === 'Disc%') await page.keyboard.type('10');
+        }
+        await value(page, 'ItAmt detail 1', '1000.00');
+        await value(page, 'DiscAmt detail 1', '100.00');
+        await value(page, 'NetAmt detail 1', '900.00');
+        await page.keyboard.press('Enter');
+        await focusOn(page, 'ItCode detail 2');
+        await pick(page, 'ItCode detail 2', ITEMS.gold.code);
+        await at('Rate', 2).fill('');
+        await at('Weight', 2).fill('0.25');
+        await at('ItAmt', 2).fill('500');
+        await at('DiscAmt', 2).fill('25');
+        await at('DiscAmt', 2).press('Enter');
+        await value(page, 'NetAmt detail 2', '475.00');
+        // A Rate works the amount out again: 0.25 x 4,000.
+        await at('Rate', 2).fill('4000');
+        await value(page, 'ItAmt detail 2', '1000.00');
+        await at('Rate', 2).fill('');
+        await at('ItAmt', 2).fill('500');
+        await at('ItAmt', 2).press('Enter');
+        await value(page, 'NetAmt detail 2', '475.00');
+        await ctx.shot(page, 'c15-detail-stops');
+        await page.keyboard.press('Escape');
+        const response = await save(page);
+        assert.equal(response.status(), 201, await response.text());
+        const no = await voucherOf(response);
+        const rows = await ctx.rows(
+          `SELECT "IT_AMT"::float8 amt,"IT_DISC_PRC"::float8 prc,"IT_DISC_AMT"::float8 disc,"IT_NET_AMT"::float8 net FROM "SL_IDTL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2 ORDER BY "ISR_NO"`,
+          no,
+        );
+        const want = [
+          { amt: 1000, prc: 10, disc: 100, net: 900 },
+          { amt: 500, prc: 0, disc: 25, net: 475 },
+        ];
+        assert.deepEqual(rows, want);
+        return {
+          observation: `Enter from Rate stopped in ${stops.join(', ')}; voucher ${no}: ${JSON.stringify(rows)}`,
+          expected: { rows: want },
+          database: { rows },
+          downstream: { ledger: await legs(ctx, no) },
+        };
+      },
+    ),
+    C(
+      'keyboard.row-stays-below-the-captions',
+      'T17',
+      'read-only',
+      'U344: the issue grid is a box with its captions on top; a cell that takes the cursor, also on the way back from Item detail, stands below them (TR_WH_SALE MSG, FixedRows = 1)',
+      async (ctx) => {
+        const { page } = await open(ctx);
+        for (const line of [1, 2, 3]) {
+          await pick(page, `ItCode Issue line ${line}`, ITEMS.gold.code);
+          await cell(page, `GrWt Issue line ${line}`).fill('10');
+        }
+        const hidden = (name) =>
+          cell(page, name).evaluate((input) => {
+            const captions = input.closest('table').querySelector('thead th');
+            return captions.getBoundingClientRect().bottom - input.getBoundingClientRect().top;
+          });
+        const seen = {};
+        for (const name of ['GrWt Issue line 3', 'GrWt Issue line 2', 'GrWt Issue line 1']) {
+          await cell(page, name).focus();
+          seen[name] = await hidden(name);
+        }
+        await cell(page, 'GrWt Issue line 3').focus();
+        await cell(page, 'GrWt Issue line 1').press('Enter');
+        await focusOn(page, 'ItCode detail 1');
+        await page.keyboard.press('Enter');
+        for (let i = 0; i < 40 && !/Issue line 1$/.test(await focused(page)); i++)
+          await page.waitForTimeout(100);
+        const back = await focused(page);
+        assert.match(back, /Issue line 1$/);
+        seen[`${back}, back from the detail`] = await hidden(back);
+        await ctx.shot(page, 'c15-row-1-below-captions');
+        for (const [name, px] of Object.entries(seen))
+          assert(px <= 0.5, `${name} is ${px} px under the captions`);
+        return { observation: JSON.stringify(seen), expected: { underCaptions: 0 } };
+      },
+    ),
+    C(
       'children.stones-of-a-tag-changed',
       'T05',
       'mutation',

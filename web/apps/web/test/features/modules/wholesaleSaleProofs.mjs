@@ -396,7 +396,7 @@ export function wholesaleProofCases(h) {
             ]);
             await focusIs(page, 'ItCode detail 1');
             await pick(page, 'ItCode detail 1', 'WHD1');
-            const name = (i) => page.getByTestId(`detail-item-name-${i}`).innerText();
+            const name = (i) => box(page, `ItName detail ${i + 1}`).inputValue();
             await becomes(page, () => name(0), 'WHS STONE ONE');
             await value(page, 'Rate detail 1', '650.00');
             await value(page, 'Con% detail 1', '2.00');

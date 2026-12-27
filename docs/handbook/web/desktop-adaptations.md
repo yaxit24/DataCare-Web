@@ -1773,6 +1773,9 @@ The Receive Item grid has the desktop's columns, arithmetic and stones (core `sa
   `:6417`, `:6426`), and so does the web, with today read as the shop's day in the business time zone (B37). The From
   and To boxes, which open on the year opening and today (`:4595-4596`, from `GET /reports/account-ledger/defaults`),
   belong to the Ledger Detail and Voucher Summary views.
+- _Back from a voucher (U342)._ The desktop's form stays open under the voucher and is filled again when that closes
+  (`:6381-6401`). The web leaves the page, so it keeps the party, dates, view and search in memory and shows them when the operator
+  comes back through Exit or the browser's Back; Ledger Report from the menu starts afresh (`ledgerReturn.ts`).
 - _Voucher zoom._ Double click on a row opens its voucher where the web screen can open a voucher by number
   (`?vchNo=&coBook=`, Fine Jv `?vch=&book=`): Sales, Sales Return, Purchase, Purchase Return, Purchase HM, Fine Jv and
   Tag Transfer, and since WP-S2 Cash Received, Cash Payment, Bank Received, Bank Payment (the web company's Receipt and
@@ -2149,7 +2152,8 @@ for the same content in a web layout. What the web does and where it differs:
   `<PrintOptions>`), so a shop with a roll had to make the driver fit. A browser cannot do that. On a roll the page is one
   label of the chosen or typed size; the file's objects keep their places to each other, shrink together where the printed
   part is smaller than the file, and have the gap beside the code on the tag's fold. Nothing is cut: a text that does not
-  fit at 3.5 pt is set narrower. A label with no room for a code of 0.12 mm bars is refused (`tagLabelRoll.ts`,
+  fit at 3.5 pt is set narrower. The G. and N. lines of QrPrint10 stand a little higher than in the file, where the labour line
+  touches the N. line. A label with no room for a code of 0.12 mm bars is refused (`tagLabelRoll.ts`,
   `tagLabelSheet.ts`). Tag Opening and Only Tag Entry print with the same code and take the same choice. Proven as PDF pages
   whose codes read back at 203 dpi (`tagLabelRoll.test.ts`), not on a real printer (TPR-040).
 - **Sale bill settlement and balances (G106).** The web sale bill is SalesBillA4Gst, the file TR_SALE prints for a T book
