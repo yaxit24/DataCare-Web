@@ -148,9 +148,14 @@ export function buildPurchaseQuery(input: PurchaseQueryArgs): SqlQuery {
       joins.push(SUB_JOIN);
     }
   }
+  // Rows the layout's sort leaves equal keep the voucher's order; without it they came as the database found them (U427).
+  const order = ['lcCode', 'coBook', 'vchNo', 'srNo', 'subSrNo'].filter((key) =>
+    columns.some(([alias]) => alias === key),
+  );
   const text = `SELECT ${select(columns)}
   FROM "PR_DATA" d
      ${joins.join('\n     ')}
- WHERE ${where.join('\n   AND ')}`;
+ WHERE ${where.join('\n   AND ')}
+ ORDER BY ${order.map((key) => `"${key}"`).join(', ')}`;
   return { text, values };
 }

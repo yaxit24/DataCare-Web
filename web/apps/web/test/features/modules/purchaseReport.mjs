@@ -870,6 +870,8 @@ export const purchaseReport = {
           ...cells.filter((cell) => /^-?\d+\.\d{2,3}$/.test(cell)),
         ].filter((cell) => !printed.has(cell));
         assert.deepEqual(missing, [], 'every voucher and figure of the grid is on the print');
+        // U397: the register prints no page number (Q-purch2-purc-reg-viewer-desk.png).
+        assert.doesNotMatch(paper, /counter\(page\)/);
         await popup.close();
         return {
           observation: `grid and three exports contain the two-voucher register; ${JSON.stringify(outputs)}`,

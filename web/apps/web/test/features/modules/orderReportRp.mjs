@@ -1413,8 +1413,8 @@ export const orderReportRp = {
               `${label} advance, adjusted and pending`,
             );
           }
-          // Detail band: the "+" advance row of the order itself (no bill) and one line per "-" adjustment
-          // with the bill's own voucher, party and bill total.
+          // Detail band: one line per "-" adjustment with the bill's own voucher, party and bill total. The "+" advance
+          // row of the order itself does not print (OrdAdjBillWise.xml Section5: EnableSuppress ORD_SIGN = '+').
           const detail = grid.rows.filter((cells) => cells[0] === 'line');
           const shape = detail.map((cells) =>
             ['Book', 'Vch No', 'Bill Party Name', 'Bill Amt', 'Adjust Amt'].map((caption) =>
@@ -1422,10 +1422,8 @@ export const orderReportRp = {
             ),
           );
           for (const expected of [
-            ['B1', 'O1', '', '0.00', '0.00'],
             ['SB', 'S1', 'ALPHA JEWELS', '12000.00', '1500.00'],
             ['SB', 'S1', 'ALPHA JEWELS', '12000.00', '500.00'],
-            ['B1', 'O3', '', '0.00', '0.00'],
             ['SB', 'S2', 'ALPHA JEWELS', '9000.00', '1500.00'],
             ['SB', 'S2', 'ALPHA JEWELS', '9000.00', '1500.00'],
           ])
@@ -1433,6 +1431,7 @@ export const orderReportRp = {
               shape.some((cells) => cells.join('|') === expected.join('|')),
               `detail line ${expected.join('|')} in ${shape.map((cells) => cells.join('|')).join(' ; ')}`,
             );
+          assert.equal(shape.filter(([book]) => book === 'B1').length, 0, 'no line for an advance');
           assertCodes(grid, [], ['O5', 'O6', 'S3']);
         });
       },

@@ -216,7 +216,8 @@ const lineCells = (mode: Mode, b: Bill, l: Line): Record<string, unknown> => {
   if (mode === 'register') return { nwt: l.nwt };
   if (mode.startsWith('report'))
     return {
-      ...{ tagNo: l.tag, pcs: l.pcs, gwt: l.gwt, nwt: l.nwt, rate: l.rate },
+      // SaleReport Section5 hides the N of a line without a tag.
+      ...{ tagNo: l.tag === 'N' ? null : l.tag, pcs: l.pcs, gwt: l.gwt, nwt: l.nwt, rate: l.rate },
       ...{ lbrAmt: l.lbr, lineNetAmt: net(l) },
     };
   return {

@@ -559,7 +559,10 @@ const BILLS: Bill[] = [
         visible.map((o) => o.vch).sort(),
       );
       const lines = visible.flatMap((o) => o.lines);
-      expect(r.rows.filter((x: any) => x.level === 'line')).toHaveLength(lines.length);
+      // OrdDetlRpt Section5: the lines of an order without an amount do not print; the total still counts them.
+      const printed = visible.filter((o) => o.totAmt !== 0).flatMap((o) => o.lines);
+      expect(printed.length).toBeLessThan(lines.length);
+      expect(r.rows.filter((x: any) => x.level === 'line')).toHaveLength(printed.length);
       expect(r.totals.pcs).toBe(
         sumOf(
           lines.map((l) => l.pcs),
@@ -613,15 +616,8 @@ const BILLS: Bill[] = [
       const o1 = r.rows
         .filter((x: any) => x.voucherKey === `01|${YEAR}|B1|O1`)
         .map((x: any) => x.cells);
+      // OrdAdjBillWise Section5: the order's own advance (ORD_SIGN '+') is not a line under it.
       expect(o1).toEqual([
-        {
-          adjBook: 'B1',
-          adjVchNo: 'O1',
-          adjVchDate: '2026-01-05',
-          billParty: null,
-          billTotAmt: 0,
-          adjAmt: 0,
-        },
         {
           adjBook: 'SB',
           adjVchNo: 'S1',

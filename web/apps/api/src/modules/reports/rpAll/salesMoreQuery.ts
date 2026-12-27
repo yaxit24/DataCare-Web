@@ -95,7 +95,11 @@ export function buildSalesMoreQuery(input: SalesMoreQueryArgs): SqlQuery {
     where.push(`${h}."VCH_DATE"::date >= ${p(filters.fromDate, '::date')}`);
     where.push(`${h}."VCH_DATE"::date <= ${p(filters.toDate, '::date')}`);
   };
-  const finish = (text: string) => ({ text: `${text}\n WHERE ${where.join('\n   AND ')}`, values });
+  // Rows the layout's sort leaves equal keep the voucher's order; without it they came as the database found them (U427).
+  const finish = (text: string, order = '"lcCode", "coBook", "vchNo", "srNo"') => ({
+    text: `${text}\n WHERE ${where.join('\n   AND ')}${order && `\n ORDER BY ${order}`}`,
+    values,
+  });
 
   if (shape.from === 'staging') {
     // The staging copies only the SESSION location's rows of the company, year and dates (RP_ALL.cs:8924
@@ -117,7 +121,8 @@ export function buildSalesMoreQuery(input: SalesMoreQueryArgs): SqlQuery {
     selectors('s', true, true);
     const dt = bookTypePredicate(scope.dataType, 's');
     if (dt) where.push(dt);
-    return finish(`SELECT s."entryType", s."rowKey", s."LC_CODE" AS "lcCode", s."CO_YEAR" AS "coYear",
+    return finish(
+      `SELECT s."entryType", s."rowKey", s."LC_CODE" AS "lcCode", s."CO_YEAR" AS "coYear",
        s."CO_BOOK" AS "coBook", s."VCH_NO" AS "vchNo", s."SR_NO" AS "srNo",
        to_char(s."VCH_DATE", 'YYYY-MM-DD') AS "vchDate", s."AC_CODE" AS "acCode", s."IT_CODE" AS "itCode",
        s."IT_DESC" AS "itDesc", s."ITM_PCS" AS "pcs", s."ITM_GWT" AS "gwt", s."ITM_NWT" AS "nwt",
@@ -128,7 +133,9 @@ export function buildSalesMoreQuery(input: SalesMoreQueryArgs): SqlQuery {
      ${itemJoin('s')}
      ${partyJoin('s')}
      LEFT JOIN LATERAL (SELECT e."EMP_CODE", e."EMP_NAME" FROM "EMP_MAST" e
-       WHERE e."CO_CODE" = s."CO_CODE" AND e."EMP_CODE" = s."EMP_CODE" ORDER BY e."row_id" LIMIT 1) em ON true`);
+       WHERE e."CO_CODE" = s."CO_CODE" AND e."EMP_CODE" = s."EMP_CODE" ORDER BY e."row_id" LIMIT 1) em ON true`,
+      '"entryType", "lcCode", "coBook", "vchNo", "srNo", "rowKey"',
+    );
   }
 
   if (shape.from === 'counter') {
@@ -140,7 +147,8 @@ export function buildSalesMoreQuery(input: SalesMoreQueryArgs): SqlQuery {
     selectors('ms', true, false);
     const dt = rowTypePredicate(scope.dataType, 'ms."DATA_TYPE"');
     if (dt) where.push(dt);
-    return finish(`SELECT ms."LC_CODE" AS "lcCode", ms."CO_YEAR" AS "coYear", ms."CO_BOOK" AS "coBook",
+    return finish(
+      `SELECT ms."LC_CODE" AS "lcCode", ms."CO_YEAR" AS "coYear", ms."CO_BOOK" AS "coBook",
        ms."VCH_NO" AS "vchNo", ms."row_id"::text AS "rowKey", to_char(ms."VCH_DATE", 'YYYY-MM-DD') AS "vchDate",
        ms."VCH_TYPE" AS "vchType", ms."TAG_NO" AS "tagNo", ms."IT_CODE" AS "itCode", ms."TBL_CODE" AS "tblCode",
        ms."ITM_SIGN" AS "itmSign", im."IT_NAME" AS "itName", im."IT_TYPE" AS "itType", tm."TABLE_NAME" AS "tableName",
@@ -152,7 +160,9 @@ export function buildSalesMoreQuery(input: SalesMoreQueryArgs): SqlQuery {
      ${partyJoin('ms')}
      LEFT JOIN LATERAL (SELECT t."TABLE_NAME" FROM "TABLE_MAST" t
        WHERE t."CO_CODE" = ms."CO_CODE" AND t."LC_CODE" = ms."LC_CODE" AND t."TABLE_CODE" = ms."TBL_CODE"
-       ORDER BY t."row_id" LIMIT 1) tm ON true`);
+       ORDER BY t."row_id" LIMIT 1) tm ON true`,
+      '"lcCode", "coBook", "vchNo", "tagNo", "itCode", ms."row_id"',
+    );
   }
 
   // Bill prints: one row per voucher. Cash/Bank Bill too: the web voucher print is the whole voucher with every
@@ -196,15 +206,20 @@ export function buildSalesMoreQuery(input: SalesMoreQueryArgs): SqlQuery {
           ORDER BY pm."PRINT_FILE" DESC LIMIT 1) AS "printFile"`
         : '';
   if (shape.kind === 'cash') {
-    const { text } =
-      finish(`SELECT d."LC_CODE" AS "lcCode", d."CO_YEAR" AS "coYear", d."CO_BOOK" AS "coBook",
+    const { text } = finish(
+      `SELECT d."LC_CODE" AS "lcCode", d."CO_YEAR" AS "coYear", d."CO_BOOK" AS "coBook",
        d."VCH_NO" AS "vchNo", 0::float8 AS "srNo", to_char(min(d."VCH_DATE"), 'YYYY-MM-DD') AS "vchDate",
        string_agg(DISTINCT d."AC_NAME", ', ') AS "acName", sum(${NUM('d."REC_AMT"')}) AS "recAmt",
        max(d."INOUT_TYPE"::text) AS "inoutType", max(bk."BOOK_TYPE"::text) AS "bookType"
   FROM "CASH_DATA" d
      ${bookJoin('d')}
-     ${partyJoin('d')}`);
-    return { text: `${text}\n GROUP BY d."LC_CODE", d."CO_YEAR", d."CO_BOOK", d."VCH_NO"`, values };
+     ${partyJoin('d')}`,
+      '',
+    );
+    return {
+      text: `${text}\n GROUP BY d."LC_CODE", d."CO_YEAR", d."CO_BOOK", d."VCH_NO"\n ORDER BY "lcCode", "coBook", "vchNo"`,
+      values,
+    };
   }
   return finish(`SELECT d."LC_CODE" AS "lcCode", d."CO_YEAR" AS "coYear", d."CO_BOOK" AS "coBook",
        d."VCH_NO" AS "vchNo", 0::float8 AS "srNo",
