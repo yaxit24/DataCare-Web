@@ -2976,3 +2976,12 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
 Print on Address, Employee, Group, Party and Tax loads `PartyMast`, `EmpMast`, `GroupMast`, `AcMast` and `TaxMast` (`MS_ADD_MAST.cs:3683`,
 `MS_EMP.cs:1593`, `MS_GROUP.cs:1818`, `MS_ACCT.cs:6697`, `MS_TAX.cs:1966`). None of the five report files comes with the
 desktop, so its Print ends in an error. The web prints its own list of the same records.
+
+## Owner decisions of 27 December 2026
+
+| What | Desktop | Web | Why |
+|---|---|---|---|
+| Automatic TCS on a sale (SAL-431, 499, 501) | On a T book, when a named party's sales of the year pass 50 lakh, the bill takes tax code 20 by itself on the part above it (`TR_SALE.cs:18969-19012`, `:17556-17566`) | Not built. The TCS head, its % and its rupees can be picked and typed on any bill | Section 206C(1H) does not apply from 1 April 2025 (Income Tax Department, <https://www.incometaxindia.gov.in/w/tds-on-purchase-of-goods>). The owner confirms it with the accountant |
+| Codes of the program's own accounts (DIM-017, 018, SAL-423, WHS-028) | Numbers: 00045 cash party, 00040, 00050 and so on | A shop made on the web keeps the web names (WALKIN, CASH, ...). A shop moved with its database keeps its numbers, and the web accepts both | Renaming accounts in a shop with data would change its books |
+| Grids and Csv buttons of the Gst Report (RGS-014) | Hidden in Lite (`RP_GST.cs:1649-1655`) | Shown | Useful, and nothing of Lite is missing |
+| Party Opening: code locked after a load (POP-007) | Stays locked until the form is opened again (`TR_AC_OPBL.cs:2612`) | The next clear unlocks it | The next party can be entered at once |

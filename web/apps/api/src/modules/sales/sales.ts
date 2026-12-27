@@ -47,6 +47,7 @@ import {
   percentageLabourRate,
   roundSaleLineAmount,
   dotNetRoundDouble,
+  saleTcsAmount,
   saleDiscountFromPct,
   type LabourBasisRule,
 } from '@datacare/core';
@@ -834,9 +835,7 @@ async function writeSaleTx(
   // TCS (collected on the bill, billed to the customer) + Kasar (round-off/write-off, reduces receivable).
   const tcsPct = num(input.tcsPct);
   const tcs =
-    input.tcsAmount != null
-      ? round2s(num(input.tcsAmount))
-      : round2s((totals.total * tcsPct) / 100);
+    input.tcsAmount != null ? round2s(num(input.tcsAmount)) : saleTcsAmount(totals, tcsPct);
   const kasar = round2s(num(input.kasarAmount));
   const pointValue = round2s(num(input.pointValue));
   /**

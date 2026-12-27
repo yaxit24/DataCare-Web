@@ -261,6 +261,7 @@ export {
   saleItemAmountWhole,
   saleItemAmountRounded,
   salesReturnRoundingPolicy,
+  saleTcsAmount,
 } from './saleAmount.js';
 export type { SaleAmountLine, SaleAmountBasis } from './saleAmount.js';
 export {

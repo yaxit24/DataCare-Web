@@ -166,3 +166,40 @@ export function SaleTaxField({ tax }: { tax: SaleTax }) {
     </>
   );
 }
+
+/** The heads the TCS name help lists (TR_SALE.cs:18499). */
+const TCS_CODES = ['00', '20'];
+
+/** The TCS name cell (row 3, TR_SALE.cs:18489-18553): a picked head brings its rate, an emptied one clears the row. */
+export function SaleTcsCode({
+  rows,
+  code,
+  onPick,
+}: {
+  rows: SaleTax['rows'];
+  code: string;
+  onPick: (code: string, pct: string) => void;
+}) {
+  const listed = rows.filter((row) => TCS_CODES.includes(row.code));
+  return (
+    <div className="field">
+      <label>TCS Code</label>
+      <select
+        aria-label="TCS Code"
+        value={code}
+        onChange={(e) => {
+          const head = listed.find((row) => row.code === e.target.value);
+          onPick(e.target.value, head && Number(head.pct) ? String(head.pct) : '');
+        }}
+      >
+        <option value="" />
+        {code && !listed.some((row) => row.code === code) && <option value={code}>{code}</option>}
+        {listed.map((row) => (
+          <option key={row.code} value={row.code}>
+            {row.name || row.code}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
