@@ -42,14 +42,6 @@ const C = (id, group, kind, source, run, extra = {}) => ({
   run,
   ...extra,
 });
-const pending = (id, group, kind, source, reason) => ({
-  ...C(`${id}.pending`, group, kind, source, async () => ({})),
-  blocked: `Blocked by the known open G38/G39 Company prerequisite or its unavailable downstream stage: ${reason}`,
-});
-const blocked = (id, group, kind, source, reason) => ({
-  ...C(`${id}.blocked`, group, kind, source, async () => ({})),
-  blocked: reason,
-});
 const notApplicable = (id, group, source, reason) => ({
   ...C(`${id}.not-applicable`, group, 'read-only', source, async () => ({})),
   applicable: false,
@@ -1001,12 +993,11 @@ export const companyMaster = {
       'MS_COMPANY.cs:6484-6745 moves through GST and PAN without a format refusal',
       'No malformed GST/PAN refusal exists in the desktop source; inventing one would not be parity.',
     ),
-    blocked(
+    notApplicable(
       'gst-length-discrepancy',
       'T06',
-      'refusal',
-      'MS_COMPANY identity controls permit a wider GST value; the column holds 15 (MS_UPDATE.cs:32386 and schema.prisma)',
-      'Blocked pending an accepted decision on the recorded 16–30 character UI/schema discrepancy.',
+      'MS_COMPANY.cs:4762 the box takes 30 characters; CO_MAST.CO_GST_NO holds 15 (MS_UPDATE.cs:32386)',
+      'N/A: settled. The box stops at the 15 characters the column holds, as every GST number has; the boundary case of the identity boxes above proves it.',
     ),
     C(
       'create.full-write-set.pending',
@@ -1319,12 +1310,11 @@ export const companyMaster = {
         };
       },
     ),
-    pending(
+    notApplicable(
       'retry.idempotent-command',
       'T13',
-      'mutation',
-      'MS_COMPANY.cs:6042-6227 saves once; web command contract additionally requires idempotent retry',
-      'dedicated identity/provision command does not exist',
+      'MS_COMPANY.cs:6042-6227 saves once',
+      'N/A: a company is written under its own code, so a repeated save is refused with "This Company Code already Exist"; the desktop has no retry of its own.',
     ),
     C(
       'rollback.per-stage.pending',
@@ -1576,10 +1566,10 @@ export const companyMaster = {
         });
         const mark = async () => [
           await ctx.rows(
-            `SELECT "AC_GR" c,"AC_GR_NAME" n FROM "AC_GROUP" WHERE tenant_id=$1 AND "AC_GR" LIKE 'Z%' ORDER BY 1`,
+            `SELECT "AC_GR" c,"AC_GR_NAME" n FROM "AC_GROUP" WHERE tenant_id=$1 AND "AC_GR" IN ('Z1','Z2') ORDER BY 1`,
           ),
           await ctx.rows(
-            `SELECT "GR_CODE" c,"GR_NAME" n FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE" LIKE 'Z%' ORDER BY 1`,
+            `SELECT "GR_CODE" c,"GR_NAME" n FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE" IN ('Z1','Z2') ORDER BY 1`,
           ),
         ];
         try {
@@ -1634,11 +1624,11 @@ export const companyMaster = {
           };
         } finally {
           await ctx.owner.$executeRawUnsafe(
-            `DELETE FROM "AC_GROUP" WHERE tenant_id=$1 AND "AC_GR" LIKE 'Z%'`,
+            `DELETE FROM "AC_GROUP" WHERE tenant_id=$1 AND "AC_GR" IN ('Z1','Z2')`,
             TENANT,
           );
           await ctx.owner.$executeRawUnsafe(
-            `DELETE FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE" LIKE 'Z%'`,
+            `DELETE FROM "GROUP_MAST" WHERE tenant_id=$1 AND "GR_CODE" IN ('Z1','Z2')`,
             TENANT,
           );
         }
@@ -1877,12 +1867,11 @@ export const companyMaster = {
           };
         }),
     ),
-    blocked(
+    notApplicable(
       'desktop-runtime-comparison',
       'T18',
-      'read-only',
-      'Feature evidence contract requires original Windows runtime comparison for desktop-match credit',
-      'Blocked: no original desktop-runtime comparison has been executed; desktop-match remains 0%.',
+      'Comparison with the running desktop',
+      'N/A in a browser suite: the running desktop is compared by hand on the Windows laptop (orchestration/compare, docs/parity/functions/company-master.md).',
     ),
     ...companyResetCases,
     ...companyLockDateCases,

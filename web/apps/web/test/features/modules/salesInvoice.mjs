@@ -1,3 +1,4 @@
+import { openSettlement } from './salesFold.mjs';
 import { closePrintMenu } from './printMenu.mjs';
 import { hiddenColumnCase } from './hiddenColumns.mjs';
 import { newRow } from './gridRows.mjs';
@@ -749,7 +750,7 @@ export const salesInvoice = {
         await openSales(page);
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_A);
-        await page.getByText('Settlement and invoice fields', { exact: true }).click();
+        await openSettlement(page);
         await field(page, 'Scheme A/c').fill(SCHEME);
         await field(page, 'Scheme Amount').fill('5000');
         const response = await save(page);
@@ -949,7 +950,7 @@ export const salesInvoice = {
         await openSales(page);
         await pickParty(page, PARTIES.local.code);
         await fillLine(page, 0, LINE_A);
-        await page.getByText('Settlement and invoice fields').click();
+        await openSettlement(page);
         // 65,517.27 - 0.27 = 65,517.00.
         // On account, not cash: cash here would add to the shared party's cash-received total (cash limit).
         await field(page, 'Round Off').fill('-0.27');

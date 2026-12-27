@@ -418,7 +418,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [f1, f2, f3, f4]
+        # The suites run as the Lite edition; beyond-lite holds the cases about screens Lite does not have.
+        shard: [f1, f2, f3, f4, beyond-lite]
     env:
       PARITY_TEST_PORT: '55433'
       PARITY_API_PORT: '4410'

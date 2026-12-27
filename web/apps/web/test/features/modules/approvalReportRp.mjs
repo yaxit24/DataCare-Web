@@ -380,7 +380,7 @@ async function openReport(ctx, credentials, { lcCode } = {}) {
     await page.getByRole('button', { name: 'Open', exact: true }).click();
     await page.waitForURL('**/dashboard', { timeout: 20000 });
   } else await page.goto('/dashboard');
-  const link = page.getByRole('link', { name: 'Approval Report', exact: true });
+  const link = page.getByRole('link', { name: /^Approval (Report|Rpt)$/ });
   await link.waitFor({ timeout: 8000 });
   await link.click();
   await page.waitForURL('**/reports/approval-report', { timeout: 8000 });
@@ -843,7 +843,7 @@ export const approvalReportRp = {
         const { page } = await ctx.session(as('e2eaprnoright'));
         await page.goto('/dashboard');
         assert.equal(
-          await page.getByRole('link', { name: 'Approval Report', exact: true }).count(),
+          await page.getByRole('link', { name: /^Approval (Report|Rpt)$/ }).count(),
           0,
           'no menu entry without the Approval Report view right',
         );
@@ -952,7 +952,7 @@ export const approvalReportRp = {
             );
           const open = async () => {
             await page.goto('/dashboard');
-            await page.getByRole('link', { name: 'Approval Report', exact: true }).click();
+            await page.getByRole('link', { name: /^Approval (Report|Rpt)$/ }).click();
             await page.waitForURL('**/reports/approval-report', { timeout: 8000 });
             await page.getByRole('heading', { name: 'Approval Rpt', exact: true }).waitFor();
           };

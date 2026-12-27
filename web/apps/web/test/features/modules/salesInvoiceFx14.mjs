@@ -1,3 +1,4 @@
+import { openSettlement } from './salesFold.mjs';
 import { printMenu } from './printMenu.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
@@ -484,8 +485,9 @@ export function salesInvoiceFx14Cases(h) {
           await h.openSales(page);
         };
         await from();
-        await h.field(page, 'Point Value').evaluate((el) => (el.closest('details').open = true));
-        await h.field(page, 'Point Value').focus();
+        // Description is a box on the screen in Lite and in the folded panel of the other editions.
+        await openSettlement(page);
+        await h.field(page, 'Description').focus();
         await page.keyboard.press('Escape');
         await page.waitForURL((url) => url.pathname !== '/txn/sales');
         await from();

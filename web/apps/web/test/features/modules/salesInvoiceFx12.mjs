@@ -1,3 +1,4 @@
+import { openSettlement } from './salesFold.mjs';
 import assert from 'node:assert/strict';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
@@ -412,7 +413,7 @@ export function salesInvoiceFx12Cases(h) {
           await becomes(page, () => h.field(page, 'CR Days').inputValue(), '15');
           await h.fillLine(page, 0, LINE_A);
           await page.getByTestId('sales-cash').fill('60000');
-          await page.getByText('Settlement and invoice fields', { exact: true }).click();
+          await openSettlement(page);
           await h.field(page, 'Scheme A/c').fill(PARTIES.bank.code);
           await h.field(page, 'Scheme Amount').fill('1000');
           await h.field(page, 'Cash Paid').fill('250');
