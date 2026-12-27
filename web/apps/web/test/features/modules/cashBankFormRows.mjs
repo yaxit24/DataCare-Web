@@ -62,6 +62,7 @@ export const formRowCases = [
           await page.keyboard.type(EMP);
           await page.keyboard.press('Enter');
           await name.waitFor();
+          await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Save'); // U340
           const typed = await name.innerText();
           const vchNo = await saveOne(page, 73);
           await name.waitFor({ state: 'detached' });

@@ -237,6 +237,18 @@ export function purchaseDesktopEntryCases(C, s) {
       'PUR-095, PUR-107, PUR-113, PUR-208: F1 on Design and KrCod of a tag opens their help (TR_PURC.cs:9918-9990, :9996-10014); Enter on GrWt goes to the stones of the tag (:10401-10406), whose weight and amount go into its LsWt and OthAmt; the save writes them to BAR_IDTL under the tag (:13060-13143) and the bill reopens with them',
       async (ctx) => {
         // A tag gets its number from the product code of its item; a row without a number is not saved (TR_PURC.cs:13335).
+        const setStone = (rate, type) =>
+          ctx.owner.$executeRawUnsafe(
+            `UPDATE "ITEM_MAST" SET "OTH_RATE"=$3,"OTH_RATE_TYPE"=$4 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+            ctx.tenantId,
+            ITEMS.silver.code,
+            rate,
+            type,
+          );
+        const [stoneBefore] = await ctx.rows(
+          `SELECT "OTH_RATE"::float rate,"OTH_RATE_TYPE" type FROM "ITEM_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
+          ITEMS.silver.code,
+        );
         const setCodes = (pr, tt) =>
           ctx.owner.$executeRawUnsafe(
             `UPDATE "ITEM_MAST" SET "PR_CODE"=$3,"TAG_TYPE"=$4 WHERE tenant_id=$1 AND "CO_CODE"='01' AND "IT_CODE"=$2`,
@@ -250,6 +262,7 @@ export function purchaseDesktopEntryCases(C, s) {
           ITEMS.gold.code,
         );
         await setCodes('GL', 'T');
+        await setStone(4000, 'W');
         try {
           const page = await desk(ctx);
           await pickSupplier(page, PARTIES.local.code);
@@ -275,13 +288,14 @@ export function purchaseDesktopEntryCases(C, s) {
             document.activeElement?.closest('[data-testid="purchase-tag-stones"]'),
           );
           // A piece of the silver item stands in for a stone: 0.25 g at 4,000 a gram; Con% 1 takes all of it off the tag (:8188).
+          // U337 (:7867-7886): on a tag not saved yet the item brings its own Rate and P/W.
           await stone('ItCode').fill(ITEMS.silver.code);
-          await stone('ItCode').press('Escape');
+          await stone('ItCode').press('Enter');
+          await waitValue(page, stone('P/W'), 'W', "the stone item's P/W");
+          assert.equal(Number(await stone('Rate').inputValue()), 4000);
           await stone('Pcs').fill('5');
           await stone('Weight').fill('0.25');
           await stone('Con%').fill('1');
-          await stone('P/W').fill('W');
-          await stone('Rate').fill('4000');
           await stone('Rate').press('Enter');
           await waitValue(page, tag('LsWt'), '0.25', 'the weight of the stone');
           await waitValue(page, tag('OthAmt'), '1000', 'its amount');
@@ -291,7 +305,7 @@ export function purchaseDesktopEntryCases(C, s) {
           assert.equal(response.status(), 201, await response.text());
           const vchNo = String((await response.json()).vchNo).padStart(5, '0');
           const stored = await ctx.rows(
-            `SELECT i."IT_CODE" it,i."IT_PCS"::float pcs,i."IT_GWT"::float gwt,i."IT_NET_AMT"::float net,
+            `SELECT i."IT_CODE" it,i."IT_PCS"::float pcs,i."IT_GWT"::float gwt,i."IT_NET_AMT"::float net,i."IT_RATE_TYPE" pw,
                   b."ITM_OTH_WT"::float ls,b."OTH_AMT"::float oth,b."KR_OTH_WT"::float krls,b."KR_NET_WT"::float krnet,
                   (SELECT m."KR_NWT"::float FROM "MAIN_STOCK" m WHERE m.tenant_id=i.tenant_id AND m."CO_BOOK"=i."CO_BOOK"
                       AND m."VCH_NO"=i."VCH_NO" AND m."TAG_NO"=i."TAG_NO") stock
@@ -303,7 +317,15 @@ export function purchaseDesktopEntryCases(C, s) {
             stored,
             [
               {
-                ...{ it: ITEMS.silver.code, pcs: 5, gwt: 0.25, net: 1000, ls: 0.25, oth: 1000 },
+                ...{
+                  it: ITEMS.silver.code,
+                  pcs: 5,
+                  gwt: 0.25,
+                  net: 1000,
+                  pw: 'W',
+                  ls: 0.25,
+                  oth: 1000,
+                },
                 ...{ krls: 0, krnet: 9.75, stock: 9.75 }, // B281: KrNwt = NetWt (:9538-9545)
               },
             ],
@@ -321,6 +343,7 @@ export function purchaseDesktopEntryCases(C, s) {
           };
         } finally {
           await setCodes(before.pr, before.tt);
+          await setStone(stoneBefore.rate, stoneBefore.type);
         }
       },
     ),
