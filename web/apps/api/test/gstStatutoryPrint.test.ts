@@ -472,6 +472,10 @@ describe('the printed documents', () => {
     const html = gstr3Html(assembleReturn(records()), context);
     expect(html).toContain('FORM GSTR 3');
     expect(html).toContain('Monthly Return');
+    // U409: the one heading wider than its box stands in narrow letters of the full size, the others as they are.
+    const narrowed = [...html.matchAll(/<b class="i\d+" style="([^"]*scaleX[^"]*)">([^<]*)</g)];
+    expect(new Set(narrowed.map((found) => found[2]))).toEqual(new Set(['Total Taxable Value']));
+    expect(narrowed.every((found) => !found[1]!.includes('font-size'))).toBe(true);
     // B225: the outward caption comes first (the Lite desktop's order), the inward second.
     expect(html.indexOf('Detail Of Outward Supplies From GSTR - 1')).toBeGreaterThan(-1);
     expect(html.indexOf('Detail Of Outward Supplies From GSTR - 1')).toBeLessThan(

@@ -26,7 +26,8 @@ const PAPER = 8199;
 
 type Row = Record<string, any>;
 const text = (value: unknown): string => String(value ?? '').trim();
-const joined = (...values: unknown[]) => values.map(text).filter(Boolean).join(' , ');
+/** Two address lines as the formulas of the file join them: ' , ' stands between them also where one is empty (U408). */
+const joined = (first: unknown, second: unknown) => `${text(first)} , ${text(second)}`;
 
 export async function approvalBillHtml(
   prisma: any,
@@ -115,8 +116,8 @@ export async function approvalBillHtml(
       date: formatDesktopDate(head.VCH_DATE),
       vchNo: text(head.VCH_NO),
       name: text(party?.AC_NAME),
-      add1: joined(party?.AC_ADD1, party?.AC_ADD2),
-      add2: joined(party?.AC_ADD3, party?.AC_CITY),
+      add1: party ? joined(party.AC_ADD1, party.AC_ADD2) : '',
+      add2: party ? joined(party.AC_ADD3, party.AC_CITY) : '',
       mobile: `Mo : ${text(party?.AC_MOBILE)}`,
     };
     // The paper of AprBill.rpt has room for a fixed number of lines (PageContentHeight 8199); the frame goes down to the

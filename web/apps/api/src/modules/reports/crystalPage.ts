@@ -190,10 +190,15 @@ export function crystalPage(
   const wide = (band: { items: Item[] }, item: Item, text: string): string => {
     if (isNumber(item) || item.align === 'c') return '';
     const needs = textWidth(text, item);
+    // A right-hand heading of a list wider than its box is in Arial Narrow on the desktop: letters of the same height,
+    // 0.82 as wide (U409). textWidth guesses about an eighth too much, which is taken off here.
+    if (columns && item.kind === 'T' && item.align === 'r') {
+      const fits = (1.14 * item.width) / needs;
+      return fits < 1
+        ? ` style="transform:translateX(-100%) scaleX(${Math.min(0.82, fits).toFixed(2)});transform-origin:100% 50%"`
+        : '';
+    }
     // The declaration of a GST return is the one caption of more than a line.
-    // A right-hand heading of a list wider than its box prints smaller: Arial Narrow on the desktop.
-    if (columns && item.kind === 'T' && item.align === 'r' && needs > item.width)
-      return ` style="font-size:${((item.size * scale * item.width) / needs).toFixed(1)}pt"`;
     if (item.kind === 'T')
       return item.width > 5000 && needs > 1.5 * item.width ? ' style="white-space:normal"' : '';
     if (needs <= item.width) return '';

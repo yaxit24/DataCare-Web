@@ -514,7 +514,11 @@ const ORIGINS: Origin[] = [
     );
     const page = await run({ ...STOCK, format: 'html' }, cookieA, '/export.pdf');
     expect(page.statusCode, page.body).toBe(200);
-    expect(page.body).toContain('data-section="address">1 MARKET ROAD SURAT Ph-0261234</b>');
+    // The formula joins the empty address lines too (U407), so their blanks stand.
+    expect(page.body).toContain('data-section="address">1 MARKET ROAD   SURAT Ph-0261234</b>');
+    await exec(`UPDATE "CO_MAST" SET "CO_PHONE"='' WHERE tenant_id=$1`, T);
+    const noPhone = await run({ ...STOCK, format: 'html' }, cookieA, '/export.pdf');
+    expect(noPhone.body).toContain('data-section="address">1 MARKET ROAD   SURAT Ph-</b>');
   });
 
   // RP_HUID.cs:1815 {{DC_Main.RsQry = DC_Main.RsQry + "AND B.GR_CODE =  '" + AryGrCode[cboGroup.SelectedIndex] + "'";}}: matched by code, so a renamed group keeps its rows.
