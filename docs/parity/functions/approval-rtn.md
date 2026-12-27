@@ -63,6 +63,6 @@ proved for it.
 | ART-041 | Delete checks lock date and right before it asks | TR_APR_ISU.cs:6617-6626 | `apps/web/components/ApprovalVoucherForm.tsx:327-341` | SAME | apps/web/test/features/modules/approvalFormKeys.mjs (delete.lock-date-before-the-question) | - |
 | ART-042 | A return whose issue line or tag can no longer be found | TR_APR_ISU.cs:6412-6417; TR_APR_ISU.cs:6664-6670 | `apps/api/src/modules/tour/approvalReturnLinks.ts:55-111` | WEB-CHANGE | apps/api/test/approvalLifecycle.routes.db.test.ts (ART-042); apps/web/test/features/modules/approvalReturn.mjs (delete.issue-line-gone) | Changed and deleted as on the desktop. B, safer, in one case: a row stays when its piece would then be neither in stock nor on an open issue line; the desktop loses it. desktop-adaptations.md "Approval, Order Cancel and Tag Cancel rows (WP-FX9)". |
 | ART-043 | "You Have No Print Rights....." | TR_APR_ISU.cs:6716-6720 | `apps/web/components/ApprovalVoucherForm.tsx:263-264`; `apps/api/src/routes/approval.ts:443-444` | SAME | apps/web/test/features/modules/approvalReturn.mjs (rights.print-denied) | - |
-| ART-044 | AprBill print of a return | TR_APR_ISU.cs:6763-6770 | `apps/api/src/modules/tour/approvalBill.ts:88-167` | SAME | apps/web/test/features/modules/approvalReturn.mjs (print.apr-bill) | - |
+| ART-044 | AprBill print of a return | TR_APR_ISU.cs:6763-6770 | `apps/api/src/modules/tour/approvalBill.ts:89-168` | SAME | apps/web/test/features/modules/approvalReturn.mjs (print.apr-bill) | - |
 
 Not reachable in Lite: as in approval-isu.md.

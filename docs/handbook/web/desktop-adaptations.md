@@ -2564,6 +2564,8 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   approval voucher prints no stone rows, because the file suppresses that section. Not drawn from a file, but with the same
   heading on every page: the Gold / Silver ledger prints, In Out, ItemLedger, and the Tag Stock Summ and Counter prints. On
   every print a total stands once, under the last line (U428).
+  A right-hand heading too wide for its box prints in letters of the same height, 0.82 as wide, for the desktop's Arial
+  Narrow (U409).
 - **Data Backup Print right before the path (U162).** `BtnBkp_Click` reads the form's UserPrint before the path
   (`UT_BKP.cs:1203-1212`); the web screen asks the session's rights (`GET /me`) when Backup is pressed, then checks the
   destination, and the download route refuses again on its own.

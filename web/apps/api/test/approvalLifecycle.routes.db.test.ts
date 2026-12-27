@@ -635,6 +635,24 @@ type Cookie = string;
     const printed = await admin('GET', '/tour/00001/print?coBook=TUR&format=html');
     expect(printed.statusCode, printed.body).toBe(200);
     expect(printed.body).toContain('N - Approval Ring');
+    // AprBill.xml:438-440: ' , ' stands between two address lines of the party also where they are empty (U408).
+    const addresses = async (a1: string, a2: string, a3: string, city: string) => {
+      await query(
+        `UPDATE "AC_MAST" SET "AC_ADD1"=$2,"AC_ADD2"=$3,"AC_ADD3"=$4,"AC_CITY"=$5 WHERE tenant_id=$1
+          AND "AC_CODE"=(SELECT "AC_CODE" FROM "APR_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='TUR' LIMIT 1)`,
+        tenantId,
+        a1,
+        a2,
+        a3,
+        city,
+      );
+      const page = await admin('GET', '/tour/00001/print?coBook=TUR&format=html');
+      return ['add1', 'add2'].map(
+        (name) => page.body.match(new RegExp(`data-col="${name}">([^<]*)<`))?.[1],
+      );
+    };
+    expect(await addresses('', '', '', '')).toEqual([' , ', ' , ']);
+    expect(await addresses('12 ROAD', '', '', 'SURAT')).toEqual(['12 ROAD , ', ' , SURAT']);
   });
 
   it('derives line discount and persists NET_AMT at the desktop one-decimal stage', async () => {

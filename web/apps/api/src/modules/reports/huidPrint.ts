@@ -124,8 +124,11 @@ export async function huidPrintCompany(
   );
   const t = (v: unknown): string => String(v ?? '').trim();
   const r = rows[0] ?? {};
-  const lines = [r.a1, r.a2, r.a3, r.city].map(t).filter(Boolean).join(' ');
-  return { name: t(r.n), address: [lines, t(r.phone)].filter(Boolean).join(' Ph-') };
+  // The formula joins the parts whether they are filled or not, so " Ph-" stands without a phone too (U407).
+  return {
+    name: t(r.n),
+    address: `${t(r.a1)} ${t(r.a2)} ${t(r.a3)} ${t(r.city)} Ph-${t(r.phone)}`,
+  };
 }
 
 /** The columns of a line in the order of HuidPrintLine.cells, under the names of the form of TagHuIdRpt.rpt. */
