@@ -119,3 +119,26 @@ BarPrint10
 BarPrint13
 QrPrint10
 ItmLotPrint
+# added 28 Dec (#480 follow-up): Mac's five
+SalesWithOrder
+LbrWorkRpt
+ProdStkRpt
+TableStkGwtRpt
+SafeStkSumm
+# added 28 Dec: found by checking the Lite forms' desktop source (menu -> form -> print path)
+Company
+RateRpt
+FineJvBill
+TagCanBill
+TagReNumberVch
+SaleOrnaIsu
+TagWtChangSplit
+ItmStkWithGrid
+RateCutBill
+SlBillWapp
+ChqPrint010
+ChqPrint011
+ChqPrint012
+ChqPrint013
+ChqPrint014
+ChqPrint135
