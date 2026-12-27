@@ -320,13 +320,20 @@ d('Sales Order linked URD purchase on a T order book (G06)', () => {
       withLink(order(), { gold: goldPurchase() as any }),
     );
     const before = await purchases('043');
+    const was = await header(saved.vchNo);
     const read = await getSalesOrder(prisma, scopeOf('OBK'), saved.vchNo);
     await editSalesOrder(
       prisma,
       withLink({ ...order(), expectedVersion: read.version }, undefined, allow, ['G']),
       saved.vchNo,
     );
-    expect(await header(saved.vchNo)).toMatchObject({ adv: 1000, cash: 1000, gl_amt: 0, gl: 0 });
+    expect(await header(saved.vchNo)).toMatchObject({
+      adv: 1000,
+      cash: 1000,
+      gl_amt: 0,
+      gl: was.gl,
+    });
+    expect(was.gl).toBeGreaterThan(0);
     expect(await purchases('043')).toEqual(before);
     expect(await getSalesOrder(prisma, scopeOf('OBK'), saved.vchNo)).toMatchObject({
       oldGoldAmount: 0,

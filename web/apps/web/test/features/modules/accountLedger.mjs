@@ -939,7 +939,8 @@ export const accountLedger = {
           // ZZ PRINT on 30/06: money 100 - 40 + 60 = 120 Cr; gold 1.5 - 0.5 + 2 = 3.000 Cr; silver 2.256 - 1 = 1.256 Cr
           const mine = rows.find((r) => r[0] === 'account' && r[1] === 'ZZ PRINT');
           assert.ok(mine, 'the account prints under its group');
-          assert.deepEqual(mine.slice(2, 5), ['0.00', '120.00', '0.000']);
+          // U389: a zero of an account's line prints `-`.
+          assert.deepEqual(mine.slice(2, 5), ['-', '120.00', '-']);
           assert.equal(mine[5], '3.000');
           // its group (AC_GR DEBTOR) heads the lines and closes with Group Total; the page ends with Grand Total
           const at = rows.indexOf(mine);

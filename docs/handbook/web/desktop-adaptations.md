@@ -1516,10 +1516,12 @@ entry on a T book while the bill has a tax. The deliberate differences:
 - **HuId Report print (G61, U236).** The grid shows Pcs and its Total as whole numbers (`RP_HUID.cs:2068-2078`,
   format `{0}`); weights keep three decimals (D19). Print opens `TagHuIdRpt` (`RP_HUID.cs:2189-2240`); the web PDF now
   prints that layout, not the screen grid: columns TagNo, Pcs, Gr Wt, Net Wt, HuId, HuWt, HuId2-4 and their weights;
-  product then group sections headed by `PR_NAME` and `GR_NAME`; a caption-less group footer, "TOTAL :" product and
+  one page with the company, its address and the title, then product and group headings (`PR_NAME`, `GR_NAME`); a caption-less group footer, "TOTAL :" product and
   report footers (`TagHuIdRpt.xml` Section3-Section14, `TagHuIdRpt.spec.json`). Layout is a web page, not a copy of
   the Crystal file; the number format the `.rpt` carries is binary (Q08), so Pcs prints whole as on the screen and
-  weights at three places (verify against a desktop print: K04).
+  weights at three places; a zero weight of a tag prints `-` (U389). The desktop's print joins each row to every
+  register row of the tag with the same gross weight, so a returned tag prints two to four times; the web prints the
+  rows of the grid once.
 - **Sales Reg totals (RSL-028, RSL-029).** `SalesSumm.xml` sums `SL_DATA.NET_AMT` and the other bill amounts over the
   joined item lines, so the desktop's DATE TOTAL and GRAND TOTAL hold a bill once for every item on it: a bill of 10,300
   with two items stands there as 20,600. That is a desktop defect; the web counts each bill once (architect decision,
@@ -1883,8 +1885,9 @@ The Receive Item grid has the desktop's columns, arithmetic and stones (core `sa
   one total row per `ITEM_MAST.SAFE_NAME`) and ItemStkRpt (Item, Size, Design, Trading), with the group, sort and suppress
   definitions, the piece-rate footers (Section17 / Section18 when `RATE_TYPE = 'P'`) and the Op / In / Out / Cl formulas
   read from `extraction_output/rpt_xml/<template>.xml` (`web/apps/api/src/modules/reports/stockReport/print.ts`). The rows
-  are the desktop's own record selection (`:4121-4165`). The layout is a clean web page with the same content, not the
-  Crystal positions (D8). The Safe print is always SafeStkSumm: the question "Safe Wise Summ Report" is not asked, because
+  are the desktop's own record selection (`:4121-4165`). The page has the file's columns in their order (Code and
+  Item Name last, but first on the counter print), its lines and colours; a zero prints `-` on a line and 0 in a total (U389,
+  U390). The Safe print is always SafeStkSumm: the question "Safe Wise Summ Report" is not asked, because
   its No answer opens SafeStkRpt (`:4170-4212`), which has no template file in the install (owner question).
 
 **Hidden items (RST-052).** Under a group, product, safe, counter or design line the drill-down also lists the vouchers of

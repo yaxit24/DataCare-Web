@@ -507,6 +507,16 @@ const ORIGINS: Origin[] = [
     expect(await barChecksum()).toEqual(bar);
   });
 
+  it('TagHuIdRpt.xml {@CoAdd}: the print is headed by the company, its address and its phone', async () => {
+    await exec(
+      `UPDATE "CO_MAST" SET "CO_ADD1"='1 MARKET ROAD',"CO_ADD2"='',"CO_ADD3"='',"CO_CITY"='SURAT',"CO_PHONE"='0261234' WHERE tenant_id=$1`,
+      T,
+    );
+    const page = await run({ ...STOCK, format: 'html' }, cookieA, '/export.pdf');
+    expect(page.statusCode, page.body).toBe(200);
+    expect(page.body).toContain('<div class="sub">1 MARKET ROAD SURAT Ph-0261234</div>');
+  });
+
   // RP_HUID.cs:1815 {{DC_Main.RsQry = DC_Main.RsQry + "AND B.GR_CODE =  '" + AryGrCode[cboGroup.SelectedIndex] + "'";}}: matched by code, so a renamed group keeps its rows.
   it('huid-report.history.group-renamed-live-master', async () => {
     const first = await tags({ ...IN, group: 'LNK' });

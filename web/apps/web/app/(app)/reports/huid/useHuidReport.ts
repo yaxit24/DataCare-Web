@@ -3,6 +3,7 @@ import { nextGridSort, sortGridRows, type GridSort } from '@datacare/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, get, getDownload } from '../../../../lib/api';
 import type { HuidFilters, HuidResult, HuidView } from './types';
+import { openDocument } from '../../../../lib/openDocument';
 
 /**
  * HuId Report controller (desktop RP_HUID). Owns the filters, the last successful result and the export
@@ -195,9 +196,9 @@ export function useHuidReport(
   );
 
   /**
-   * Download an export. The pre-check reads the response so a refused export can show the desktop's
-   * message without navigating anywhere; the download itself then uses the real export URL, so what the
-   * browser saves is the file the server built for exactly the shown query.
+   * Download the Excel file, or open the print in its own window as the desktop's preview does. The pre-check reads
+   * the response so a refused export can show the desktop's message without navigating anywhere; the file or the page
+   * then comes from the real export URL, so it is what the server built for exactly the shown query.
    */
   const exportFile = useCallback(
     async (ext: 'xlsx' | 'pdf'): Promise<void> => {
@@ -205,7 +206,7 @@ export function useHuidReport(
       const order = ext === 'xlsx' && sort ? `&sort=${sort.key}&dir=${sort.dir}` : '';
       const path = `/reports/huid/export.${ext}?${ranQuery}${order}`;
       try {
-        await getDownload(path);
+        await getDownload(ext === 'pdf' ? `${path}&format=html` : path);
       } catch (e) {
         if (e instanceof ApiError && e.status === 403 && e.body?.action === 'print') {
           // RP_HUID.cs:1359-1361: the desktop's Excel button refuses without the print right.
@@ -215,6 +216,10 @@ export function useHuidReport(
             e instanceof ApiError ? e.body?.message || e.body?.error || e.message : 'failed',
           );
         }
+        return;
+      }
+      if (ext === 'pdf') {
+        openDocument(`/api${path}`);
         return;
       }
       const anchor = document.createElement('a');

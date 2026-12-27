@@ -575,9 +575,9 @@ export const printCases = [
         const lines = [...page_.matchAll(/<tr data-row="line">(.*?)<\/tr>/g)].map((m) =>
           [...m[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((c) => c[1]),
         );
-        const goldLine = lines.find((l) => l[1] === 'ZR GOLD ORNAMENTS');
+        const goldLine = lines.find((l) => l[9] === 'ZR GOLD ORNAMENTS');
         assert.deepEqual(
-          [goldLine[2], goldLine[3], goldLine[8], goldLine[9]],
+          [goldLine[0], goldLine[1], goldLine[6], goldLine[7]],
           ['18', '176.000', '20', '208.000'],
           'the printed group line: Op and Cl',
         );

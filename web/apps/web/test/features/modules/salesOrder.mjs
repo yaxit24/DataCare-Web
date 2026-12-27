@@ -3207,7 +3207,7 @@ export const salesOrder = {
                FROM "SL_ORD_DATA" o WHERE tenant_id=$1 AND "CO_BOOK"='320' AND "VCH_NO"=$2`,
             vchNo,
           );
-          assert.deepEqual(off, { amt: 0, wt: 0, adv: 0, purchases: 1 });
+          assert.deepEqual(off, { amt: 0, wt: 2, adv: 0, purchases: 1 });
           await loadOrder(page, vchNo);
           assert.equal(Number(await goldBox.inputValue()), 0);
           const deleted = await deleteLoaded(page, vchNo);

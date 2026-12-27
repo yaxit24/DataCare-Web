@@ -227,26 +227,21 @@ function totalsOf(
   // its own into MSG2_TOTAL[9|10] (TR_PURC.cs:13283-13312), and the sale stores that cell as OLD_GL_AMT / OLD_GL and
   // reduces BILL_OS by it (TR_SALE.cs:15064-15065, :19150). Earlier purchases settle the party through their own
   // Purc_Ledr only. With one purchase per metal this is that purchase.
-  // B366: a cell typed as 0 saves 0; the purchase stays posted and linked (:18756-18842 opens it only for an amount).
+  // B366: an amount typed as 0 saves 0; the purchase stays posted and linked (:18756-18842 opens it only for an amount).
+  // B371: the weight cell beside it is not touched, so OLD_GL keeps the purchase's weight (TR_SALE_ORD.cs:11120-11143 alike).
+  const amount = (metal: UrdMetal) => (off.includes(metal) ? 0 : sum(metal, (p) => p.amount));
   const sum = (metal: UrdMetal, pick: (p: LinkedOldPurchaseSummary) => number) => {
-    if (off.includes(metal)) return 0;
     const mine = purchases.filter((p) => p.metal === metal);
     const last = mine[mine.length - 1];
     return last ? pick(last) : 0;
   };
   return {
-    goldAmt: round(
-      sum('G', (p) => p.amount),
-      2,
-    ),
+    goldAmt: round(amount('G'), 2),
     goldWt: round(
       sum('G', (p) => p.netWt),
       3,
     ),
-    silverAmt: round(
-      sum('S', (p) => p.amount),
-      2,
-    ),
+    silverAmt: round(amount('S'), 2),
     silverWt: round(
       sum('S', (p) => p.netWt),
       3,

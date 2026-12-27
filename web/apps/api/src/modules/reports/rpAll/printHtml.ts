@@ -61,17 +61,18 @@ const textWidth = (text: string, item: Item): number =>
 const ALIGN: Record<string, string> = { l: 'left', r: 'right', c: 'center' };
 
 /** CO_MAST name and {@CoAdd}: ADD1 + ' ' + ADD2 + ' ' + ADD3 + ' ' + city + '-' + pin (rpt_xml/PurcReport.xml). */
-async function printCompany(
+export async function printCompany(
   prisma: any,
   scope: { tenantId: string; coCode: string },
-): Promise<PrintCompany> {
+): Promise<PrintCompany & { addressPhone: string }> {
   const rows: Record<string, unknown>[] = await withTxBudget(
     prisma,
     scope.tenantId,
     'read',
     (tx: any) =>
       tx.$queryRawUnsafe(
-        `SELECT "CO_NAME" AS n, "CO_ADD1" AS a1, "CO_ADD2" AS a2, "CO_ADD3" AS a3, "CO_CITY" AS city, "CO_PIN" AS pin
+        `SELECT "CO_NAME" AS n, "CO_ADD1" AS a1, "CO_ADD2" AS a2, "CO_ADD3" AS a3, "CO_CITY" AS city, "CO_PIN" AS pin,
+                "CO_PHONE" AS phone
            FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"::text=$2 LIMIT 1`,
         scope.tenantId,
         scope.coCode,
@@ -80,7 +81,12 @@ async function printCompany(
   const r = rows[0] ?? {};
   const t = (v: unknown): string => String(v ?? '').trim();
   const lines = [t(r.a1), t(r.a2), t(r.a3), t(r.city)].filter(Boolean).join(' ');
-  return { name: t(r.n), address: [lines, t(r.pin)].filter(Boolean).join('-') };
+  return {
+    name: t(r.n),
+    address: [lines, t(r.pin)].filter(Boolean).join('-'),
+    // @CoAdd of TagHuIdRpt ends with the phone in place of the pin.
+    addressPhone: [lines, t(r.phone)].filter(Boolean).join(' Ph-'),
+  };
 }
 
 /** The print of a run: the desktop's layout, or the plain table for a list without a template of its own (Sales Bill). */
