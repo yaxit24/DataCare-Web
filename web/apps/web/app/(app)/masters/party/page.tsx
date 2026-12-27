@@ -1,4 +1,5 @@
 'use client';
+import { comboText } from '../../../../lib/comboText';
 import { shrinkPhoto } from '../../../../lib/shrinkPhoto';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
@@ -963,7 +964,13 @@ export default function PartyMasterPage() {
           if (b.key === 'name') setTyping(true);
           if (b.key === 'group') setGroupName('');
         }}
-        onBlur={b.key === 'name' ? () => void nameFree() : undefined}
+        onBlur={
+          b.key === 'name'
+            ? () => void nameFree()
+            : b.combo
+              ? () => setValues((v) => ({ ...v, [b.key]: comboText(v[b.key], combos[b.combo!]) }))
+              : undefined
+        }
         onKeyDown={(event) => onBoxKeyDown(event, b.key)}
       />
     );

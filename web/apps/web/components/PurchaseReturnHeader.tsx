@@ -31,6 +31,7 @@ export function PurchaseBillHelp({
     <HelpDialog
       label="Purc Bill help"
       testId="purchase-bill-help"
+      startAtLast
       columns={[
         { key: 'vchNo', name: 'VchNoL', width: 100 },
         { key: 'dateText', name: 'VchDateL', width: 120 },

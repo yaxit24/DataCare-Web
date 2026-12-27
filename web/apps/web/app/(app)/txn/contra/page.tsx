@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { post, put, get, del, ApiError } from '../../../../lib/api';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
+import { VoucherLinesHelp } from '../../../../components/VoucherLinesHelp';
 import { VoucherList } from '../../../../components/VoucherList';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
 import { ContraStepButtons } from '../../../../components/ContraStepButtons';
@@ -647,40 +648,18 @@ export default function ContraPage() {
       )}
       <VoucherPrintPanel title="Contra voucher print" print={voucherPrint} />
       {f1 && (
-        <div className="panel" data-f1-list style={{ overflow: 'auto' }}>
-          <table className="grid">
-            <thead>
-              <tr>
-                <th>Vch No</th>
-                <th>Vch Date</th>
-                <th>Party Name</th>
-                <th>Vch Desc</th>
-                <th>User</th>
-                <th className="num">CrAmt</th>
-                <th className="num">DrAmt</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {f1.map((r, i) => (
-                <tr key={`${r.vchNo}-${i}`}>
-                  <td>{r.vchNo}</td>
-                  <td>{r.vchDate}</td>
-                  <td>{r.partyName}</td>
-                  <td>{r.vchDesc}</td>
-                  <td>{r.user}</td>
-                  <td className="num">{r.crAmt.toFixed(2)}</td>
-                  <td className="num">{r.drAmt.toFixed(2)}</td>
-                  <td>
-                    <button type="button" onClick={() => void loadContra(r.vchNo)}>
-                      Load
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <VoucherLinesHelp
+          form="contra"
+          rows={f1}
+          onPick={(vchNo) => {
+            setF1(null);
+            void loadContra(vchNo).then((ok) => ok && numberKeys.dateRef.current?.focus());
+          }}
+          onClose={() => {
+            setF1(null);
+            vchNoRef.current?.focus();
+          }}
+        />
       )}
       {coBook && (
         <VoucherList

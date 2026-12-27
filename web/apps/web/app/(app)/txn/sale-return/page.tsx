@@ -983,6 +983,7 @@ function LegacySaleReturnForm() {
         <HelpDialog
           label="Sale bill line help"
           testId="sale-return-bill-line-help"
+          startAtLast
           columns={BILL_LINE_HELP_COLUMNS}
           rows={billHelp.rows}
           rowKey={(row) => `${row.tagNo}/${row.vchSrno}`}
@@ -1004,6 +1005,7 @@ function LegacySaleReturnForm() {
         <HelpDialog
           label="Sale bill help"
           testId="sale-return-bill-help"
+          startAtLast
           columns={SALE_BILL_HELP_COLUMNS}
           rows={bills}
           rowKey={(row) => `${row.coBook}/${row.year}/${row.vchNo}`}

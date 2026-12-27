@@ -10,7 +10,7 @@ import { BookSelect } from '../../../../components/BookSelect';
 import { VoucherList } from '../../../../components/VoucherList';
 import { ContraStepButtons } from '../../../../components/ContraStepButtons';
 import { useContraClock, ContraClockBoxes } from '../../../../components/ContraClock';
-import { FineJvF1List } from '../../../../components/FineJvF1List';
+import { VoucherLinesHelp } from '../../../../components/VoucherLinesHelp';
 import { readFineJvList, type FineJvF1Row } from '../../../../lib/fineJvList';
 import { LookupPicker } from '../../../../components/LookupPicker';
 import { useVoucherNumberKeys, VoucherNumberNote } from '../../../../components/VoucherNumberKeys';
@@ -767,7 +767,20 @@ export default function FineJvPage() {
         />
       )}
       <VoucherPrintPanel title="Fine Jv voucher print" print={voucherPrint} />
-      {f1 && <FineJvF1List rows={f1} onLoad={(vchNo) => void loadFineJv(vchNo)} />}
+      {f1 && (
+        <VoucherLinesHelp
+          form="fine-jv"
+          rows={f1}
+          onPick={(vchNo) => {
+            setF1(null);
+            void loadFineJv(vchNo).then((ok) => ok && numberKeys.dateRef.current?.focus());
+          }}
+          onClose={() => {
+            setF1(null);
+            vchNoRef.current?.focus();
+          }}
+        />
+      )}
       {coBook && (
         <VoucherList
           table="CONTRA_DATA"
