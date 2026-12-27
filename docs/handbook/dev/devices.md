@@ -49,8 +49,8 @@ supports and shows it to the operator.
 - **How it is triggered.** Tag Print selects tags and the server renders the labels in the layout of the chosen
   `PRINT_MAST` file (`tagLabelLayouts.ts`, `tagLabelSheet.ts`), with the barcode and QR on whole printer dots
   (`tagLabelFit.ts`); the browser prints the page through the OS.
-- **How it is tested.** `web/apps/api/test/tagLabelPdf.test.ts` prints each layout to PDF, turns the page into 203 and
-  300 dpi dots and reads the codes back with ZXing. A physical printer is still to be accepted (G29, K03).
+- **How it is tested.** `web/apps/api/test/tagLabelPdf.test.ts` (A4) and `tagLabelRoll.test.ts` (one label
+  a page) print each layout to PDF, turn the page into 203 and 300 dpi dots and read the codes back with ZXing. A physical printer is still to be accepted (G29, K03).
 - **Connect to a laptop.** Install the printer in the OS (USB or network) so it appears in the print dialog. For
   dedicated label printers (for example thermal/Zebra), follow
   [label-printer-setup.md](../web/label-printer-setup.md): driver, print settings, Test Label, adjustment, checklist.

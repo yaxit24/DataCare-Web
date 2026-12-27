@@ -87,16 +87,15 @@ export function saveLabelPrinter(
   }
 }
 
+/** The setup as the server takes it (tagLabelSheet.ts labelPrinterOf), for the sheet's address and Tag Opening's print. */
+export const labelPrinterRequest = ({ roll, ...printer }: LabelPrinter) =>
+  roll ? { ...printer, paper: 'roll', ...roll } : printer;
+
 /** The label sheet's address; a device that was never set up asks for the plain sheet. */
 export function labelSheetUrl(file: string, printer: LabelPrinter, test = false): string {
   const q = new URLSearchParams({ file });
   if (test) q.set('test', '1');
-  if (printer.x) q.set('x', String(printer.x));
-  if (printer.y) q.set('y', String(printer.y));
-  if (printer.dpi !== 203) q.set('dpi', String(printer.dpi));
-  if (printer.roll) {
-    q.set('paper', 'roll');
-    for (const [name, mm] of Object.entries(printer.roll)) q.set(name, String(mm));
-  }
+  for (const [name, value] of Object.entries(labelPrinterRequest(printer)))
+    if (value && !(name === 'dpi' && value === 203)) q.set(name, String(value));
   return `/api/stock/tag-print-screen/labels?${q}`;
 }

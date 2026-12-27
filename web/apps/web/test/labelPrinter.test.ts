@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   LABEL_ROLL_SIZES,
+  labelPrinterRequest,
   labelSheetUrl,
   millimetres,
   readLabelPrinter,
@@ -45,6 +46,8 @@ describe('label printer setup of this browser', () => {
     saveLabelPrinter({ x: 0, y: 0, dpi: 203, roll }, storage);
     const printer = readLabelPrinter(storage);
     expect(printer.roll).toEqual(roll);
+    // Tag Opening posts the same names as the address carries.
+    expect(labelPrinterRequest(printer)).toEqual({ x: 0, y: 0, dpi: 203, paper: 'roll', ...roll });
     expect(labelSheetUrl('BarPrint10', printer)).toBe(
       '/api/stock/tag-print-screen/labels?file=BarPrint10&paper=roll&width=81&height=12&printed=55',
     );

@@ -2143,6 +2143,15 @@ for the same content in a web layout. What the web does and where it differs:
   this browser and used by Tag Print, Tag Opening and Only Tag Entry. Reason: the desktop printed through the Windows
   driver, where the shop set the offset and the driver knew the resolution; a browser gives a page neither. See
   [label-printer-setup.md](label-printer-setup.md).
+- **Labels on a roll (web addition, C12).** The setup's Paper is "A4 page" as on the desktop until a shop chooses "Label
+  roll"; the choice belongs to the browser of that computer. The desktop sets no paper itself: BtnPrint_Click only names the
+  file (`UT_TAG_PRINT.cs:5174-5199`), and all four files say `PaperSize="PaperA4"` with a fixed bottom margin (their
+  `<PrintOptions>`), so a shop with a roll had to make the driver fit. A browser cannot do that. On a roll the page is one
+  label of the chosen or typed size; the file's objects keep their places to each other, shrink together where the printed
+  part is smaller than the file, and have the gap beside the code on the tag's fold. Nothing is cut: a text that does not
+  fit at 3.5 pt is set narrower. A label with no room for a code of 0.12 mm bars is refused (`tagLabelRoll.ts`,
+  `tagLabelSheet.ts`). Tag Opening and Only Tag Entry print with the same code and take the same choice. Proven as PDF pages
+  whose codes read back at 203 dpi (`tagLabelRoll.test.ts`), not on a real printer (TPR-040).
 - **Sale bill settlement and balances (G106).** The web sale bill is SalesBillA4Gst, the file TR_SALE prints for a T book
   (`web/apps/api/report-specs/SalesBillA4Gst.spec.json`, `extraction_output/rpt_xml/SalesBillA4Gst.xml`). Below the totals
   it has the footer sections Section25-34, each hidden when its own `SL_DATA` column is 0: Cash `@Cashamt`
