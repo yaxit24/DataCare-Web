@@ -418,7 +418,7 @@ describe('payload: what the screen sends is what it shows', () => {
     expect(body.receivedLines).toHaveLength(0);
   });
 
-  it('B342: an emptied Bill No, Employee, Cr Days, fine kasar or advance is sent, so the stored one goes', () => {
+  it('B349: an emptied Bill No, Employee, Cr Days, fine kasar or advance is sent, so the stored one goes', () => {
     const body = voucherPayload(withLines([typed({ itCode: 'LR916', netWt: '10' })]), {
       coBook: '034',
     });

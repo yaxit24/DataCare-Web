@@ -92,7 +92,7 @@ test('a row with an amount only is saved, and one without an item is told', () =
 const sent = (line: PurchaseLine) =>
   purchaseLinesBody([line], () => undefined)[0] as unknown as Record<string, unknown>;
 
-test('B340: an emptied LRate or a changed L Type of a saved line is what the update sends (TR_PURC.cs:12723)', () => {
+test('B347: an emptied LRate or a changed L Type of a saved line is what the update sends (TR_PURC.cs:12723)', () => {
   const saved = purchaseLineFromView({
     ...{
       itCode: 'X1',
@@ -118,7 +118,7 @@ test('B340: an emptied LRate or a changed L Type of a saved line is what the upd
   assert.deepEqual([other.labourType, other.labourRate ?? 0], ['N', 0]);
 });
 
-test('B341: an emptied item name is sent blank; before the item is known the server names it (TR_PURC.cs:12700)', () => {
+test('B348: an emptied item name is sent blank; before the item is known the server names it (TR_PURC.cs:12700)', () => {
   const line = type(blankPurchaseLine(), [
     ['itCode', 'X1'],
     ['grossWt', '10'],

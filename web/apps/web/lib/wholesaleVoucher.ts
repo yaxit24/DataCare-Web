@@ -1063,7 +1063,7 @@ export function voucherPayload(
   const h = state.header;
   const text = (value: string) => value.trim() || undefined;
   // Bill No, Employee, Cr Days, the fine kasar and the advance: a body that leaves one out keeps the stored figure, so an
-  // emptied box is sent as blank or 0 (TR_WH_SALE.cs:12940-13003; B342).
+  // emptied box is sent as blank or 0 (TR_WH_SALE.cs:12940-13003; B349).
   const tender = (t: VoucherTender) => ({
     cash: amount(t.cash),
     chq: amount(t.cheque),
