@@ -1,5 +1,6 @@
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
+import { readVoucherHelp } from './voucherHelpShared.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { seedLegacyVoucher } from '../fixtures/legacyVouchers.mjs';
 import {
@@ -277,26 +278,23 @@ export const screenCases = [
       );
       await openFineJv(page);
       await label(page, 'Vch No').press('F1');
-      await page.locator('[data-f1-list] thead th').first().waitFor();
-      const heads = (await page.locator('[data-f1-list] thead th').allInnerTexts()).map((t) =>
-        t.trim(),
-      );
-      assert.deepEqual(heads, [
-        'Vch No',
-        'Vch Date',
-        'Party Name',
-        'Vch Desc',
+      const help = await readVoucherHelp(page);
+      assert.deepEqual(help.heads, [
+        'VchNo',
+        'VchDate',
+        'PartyName',
+        'VchDesc',
         'User',
         'CrFine',
         'DrFine',
-        '',
       ]);
-      await page.waitForFunction(() =>
-        document.activeElement?.matches('[data-f1-list] button[data-voucher-load]'),
-      );
-      const mine = page.locator('[data-f1-list] tbody tr').filter({
-        has: page.getByRole('cell', { name: vchNo, exact: true }),
-      });
+      assert.equal(help.current, vchNo, 'the newest voucher is current (HelpSelect = 0, U380)');
+      const mine = page
+        .getByTestId('voucher-help')
+        .locator('tr')
+        .filter({
+          has: page.getByRole('cell', { name: vchNo, exact: true }),
+        });
       assert.equal(await mine.count(), 2);
       const lines = await mine.evaluateAll((rows) =>
         rows.map((row) => [...row.querySelectorAll('td')].map((cell) => cell.innerText.trim())),
@@ -304,12 +302,15 @@ export const screenCases = [
       const date = todayLocal().split('-').reverse().join('/');
       // The receiver (CR_FINE) and the giver (DR_FINE) are separate lines, the account names in alphabetical order.
       assert.deepEqual(lines, [
-        [vchNo, date, TO.name, 'TO LINE', USERS.admin.user, '5.125', '0.000', 'Load'],
-        [vchNo, date, FROM.name, 'FROM LINE', USERS.admin.user, '0.000', '5.125', 'Load'],
+        [vchNo, date, TO.name, 'TO LINE', USERS.admin.user, '5.125', '0.000'],
+        [vchNo, date, FROM.name, 'FROM LINE', USERS.admin.user, '0.000', '5.125'],
       ]);
       await ctx.shot(page, 'f1');
-      // The recent-voucher list shows one line for the voucher and its Total is the weight moved. The F1 table above it
-      // has cells of the same voucher number, so the row is read inside the Recent vouchers panel.
+      // Enter takes the newest voucher and closes the list; the cursor goes to the date (TR_CONTRA.cs:3159-3167).
+      await page.keyboard.press('Enter');
+      await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
+      assert.equal(await page.getByRole('dialog', { name: 'Voucher help' }).count(), 0);
+      // The recent-voucher list shows one line for the voucher and its Total is the weight moved.
       await page.getByRole('button', { name: '▸ Recent vouchers', exact: true }).click();
       const panel = page
         .getByRole('button', { name: '▾ Recent vouchers', exact: true })
@@ -320,10 +321,6 @@ export const screenCases = [
       await recent.first().waitFor();
       assert.equal(await recent.count(), 1, 'one recent line per voucher');
       assert.equal((await recent.getByRole('cell').nth(3).innerText()).trim(), '5.125');
-      // Load from F1 reopens the voucher for update and closes the list.
-      await mine.first().getByRole('button', { name: 'Load', exact: true }).click();
-      await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
-      assert.equal(await page.locator('[data-f1-list]').count(), 0);
       assert.deepEqual(
         (await gridValues(page)).map((row) => [row.crdr, row.code, row.fine]),
         [

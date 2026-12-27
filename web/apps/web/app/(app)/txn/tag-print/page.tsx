@@ -1076,6 +1076,7 @@ export default function TagPrintPage() {
           <HelpDialog
             label="Tag Print help"
             testId="tag-print-help"
+            startAtLast={help.kind === 'vouchers'}
             columns={
               help.kind === 'choices'
                 ? HELP_COLUMNS.tags

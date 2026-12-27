@@ -1281,6 +1281,34 @@ export const addressMaster = {
       },
     ),
     C(
+      'u387.state-as-the-list-writes-it',
+      'T03',
+      'read-only',
+      "U387, MS_ADD_MAST.cs:2741-2742, :4457: the State combo completes from its list, so a typed GUJARAT is the list's Gujarat; a value outside the list stays as typed",
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openScreen(page);
+        const listedState = await page
+          .locator('#address-states option')
+          .evaluateAll(
+            (all) =>
+              all.map((o) => o.value).find((v) => v !== v.toUpperCase() && v.length <= 20) ?? '',
+          );
+        assert.ok(listedState, 'the states list has a name in small letters');
+        const box = label(page, 'State');
+        await box.fill(listedState.toUpperCase());
+        await box.press('Tab');
+        await page.waitForFunction(
+          (want) => document.getElementById('address-state')?.value === want,
+          listedState,
+        );
+        await box.fill('NOWHERE LAND');
+        await box.press('Tab');
+        assert.equal(await box.inputValue(), 'NOWHERE LAND');
+        return { observation: `typed capitals became ${listedState}`, expected: listedState };
+      },
+    ),
+    C(
       'journey.address-across-locations',
       'T18',
       'mutation',

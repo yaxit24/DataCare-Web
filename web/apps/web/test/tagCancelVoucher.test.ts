@@ -143,6 +143,17 @@ describe('Stock Adjust rows', () => {
     const own = [first, { ...blankRow(settings, 'adjust'), itmSign: '-' }];
     expect(changeRow(own, 1, (r) => setCell(r, 'itCode', 'g18'), 'adjust')[1]!.itmSign).toBe('-');
   });
+  it('a spare row follows the sign of the row above until it is used or typed in (B360)', () => {
+    const plus = { ...blankRow(settings, 'adjust'), tagNo: 'T1', itmSign: '+' };
+    const found = (r: typeof plus) => ({ ...r, itmSign: '-' }); // the tag fill (:3980-3982)
+    const rows = [plus, blankRow(settings, 'adjust', plus)];
+    expect(changeRow(rows, 0, found, 'adjust').map((r) => r.itmSign)).toEqual(['-', '-']);
+    const typed = [found(plus), { ...blankRow(settings, 'adjust'), itmSign: '+' }];
+    const touched = changeRow(typed, 0, (r) => setCell(r, 'grossWt', '1'), 'adjust');
+    expect(touched[1]!.itmSign).toBe('+');
+    const used = [plus, { ...blankRow(settings, 'adjust', plus), itCode: 'G22' }];
+    expect(changeRow(used, 0, found, 'adjust')[1]!.itmSign).toBe('+');
+  });
 
   it('fills a loose row from the chosen lot: item, pieces, gross, net and less weight (:4113-4122)', () => {
     const row = { ...blankRow(settings, 'adjust'), itmSign: '-' };

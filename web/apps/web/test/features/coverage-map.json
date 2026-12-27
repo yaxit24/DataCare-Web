@@ -239,7 +239,7 @@
         "web/apps/api/src/modules/finance/acBalance.ts",
         "web/apps/web/components/AcBalanceLabel.tsx",
         "web/apps/web/lib/acBalance.ts",
-        "web/apps/web/components/FineJvF1List.tsx",
+        "web/apps/web/components/VoucherLinesHelp.tsx",
         "web/apps/web/lib/contraKeys.ts",
         "web/apps/web/components/ContraStepButtons.tsx",
         "web/apps/web/components/ContraClock.tsx",
@@ -293,7 +293,7 @@
         "web/apps/api/src/modules/sales/orderCancelList.ts",
         "web/apps/api/src/modules/finance/acBalance.ts",
         "web/apps/web/components/AcBalanceLabel.tsx",
-        "web/apps/web/components/OrderCancelF1List.tsx",
+        "web/apps/web/components/VoucherLinesHelp.tsx",
         "web/apps/web/lib/acBalance.ts"
       ]
     },

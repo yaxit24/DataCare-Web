@@ -103,6 +103,7 @@ import {
 } from './modules/masters/master.service.js';
 import { DOCUMENT_CSP, isHtmlDocument } from './modules/shared/documentPolicy.js';
 import { logRefusal } from './modules/shared/databaseFault.js';
+import { numberBoxRefusal } from './modules/shared/numberBoxes.js';
 import { registerTxnRoutes } from './routes/txn.js';
 import { registerIdempotency } from './modules/shared/idempotency.js';
 import { logAudit, listAudit } from './modules/ops/audit.js';
@@ -720,6 +721,15 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
       }
       throw error;
     }
+  });
+
+  // After the rights: a number box of any voucher that holds a word (numberBoxes.ts). A PDF request saves nothing and
+  // its route names the box itself.
+  app.addHook('preHandler', async (req: FastifyRequest, reply: FastifyReply) => {
+    if (reply.sent || (req.method !== 'POST' && req.method !== 'PUT')) return;
+    if (req.routeOptions.url?.endsWith('/pdf')) return;
+    const message = numberBoxRefusal(req.body);
+    if (message) return reply.code(400).send({ error: 'not-a-number', message });
   });
 
   app.get('/health', async () => healthPayload(Date.now(), startedAt));

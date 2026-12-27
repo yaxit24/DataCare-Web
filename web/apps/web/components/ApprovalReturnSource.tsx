@@ -146,6 +146,7 @@ export function useApprovalReturnSource({
         <ApprovalHelpDialog
           title="Pending Approval Issues"
           testId="approval-return-issue-help"
+          startAtLast
           rows={rows}
           rowKey={(r) => [r.year, r.book, r.vchNo].join('/')}
           onClose={() => {

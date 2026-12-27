@@ -698,7 +698,7 @@ export const tagPrint = {
       'lookup.f1-voucher-clears-the-form',
       'T04',
       'read-only',
-      "U125: F1 on Vch No (BtnF1_Click, UT_TAG_PRINT.cs:5238-5269) lists the book's vouchers by number with HelpSelect 0; MS_HELP's Enter takes the current row (CurrentRow.Index, MS_HELP.cs:2203), which HelpSelect does not move (it only selects a cell, :1239-1254, in a cell-select grid, :309), so an immediate Enter takes the first voucher; the pick runs CLEAR_DATA before it sets Vch No (:5256-5263, :5014-5042): the grid and the Gr Code empty, the Book too (:5228-5230), and with the Book typed again Enter on Vch No loads the voucher",
+      "U125: F1 on Vch No (BtnF1_Click, UT_TAG_PRINT.cs:5238-5269) lists the book's vouchers by number with HelpSelect 0, so the last row, the newest voucher, is current (MS_HELP.cs:1239-1254; seen on the running desktop, U380) and Up goes to the one before it; the pick runs CLEAR_DATA before it sets Vch No (:5256-5263, :5014-5042): the grid and the Gr Code empty, the Book too (:5228-5230), and with the Book typed again Enter on Vch No loads the voucher",
       async (ctx) =>
         withCase(
           ctx,
@@ -729,10 +729,13 @@ export const tagPrint = {
               .locator('tr')
               .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
             assert.deepEqual(numbers, [VCH, '88002'], 'the vouchers by number');
+            const current = page.getByTestId('tag-print-help').locator('tr[aria-selected="true"]');
+            assert.equal(await current.getAttribute('data-code'), '88002', 'the newest is current');
+            await page.keyboard.press('ArrowUp');
             await page.keyboard.press('Enter');
             await dialog.waitFor({ state: 'detached' });
             await waitFocus(page, 'Vch No');
-            assert.equal(await label(page, 'Vch No').inputValue(), VCH, 'the first row');
+            assert.equal(await label(page, 'Vch No').inputValue(), VCH, 'the row above');
             assert.deepEqual(await gridTags(page), [], 'CLEAR_DATA empties the grid');
             assert.equal(await label(page, 'Gr Code').inputValue(), '');
             // CLEAR_DATA empties the Book too (UT_TAG_PRINT.cs:5228-5230); it is typed again for the load.

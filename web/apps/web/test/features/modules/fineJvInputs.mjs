@@ -15,7 +15,7 @@ export const FINE_JV_INPUTS = [
   'web/apps/api/src/modules/finance/fineJvList.ts',
   'web/apps/api/src/modules/vouchers/list.ts',
   'web/apps/web/components/AcBalanceLabel.tsx',
-  'web/apps/web/components/FineJvF1List.tsx',
+  'web/apps/web/components/VoucherLinesHelp.tsx',
   'web/apps/web/lib/acBalance.ts',
   'web/apps/web/lib/contraKeys.ts',
   'web/apps/web/test/features/fixtures/catalogue.mjs',

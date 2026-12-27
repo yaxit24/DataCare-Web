@@ -734,6 +734,7 @@ export default function ApprovalVoucherForm({ kind }: { kind: 'issue' | 'return'
         <ApprovalHelpDialog
           title={`${title} Vouchers`}
           testId={`approval-${kind}-list`}
+          startAtLast
           rows={listDialog}
           rowKey={(r) => r.vchNo}
           onClose={() => {

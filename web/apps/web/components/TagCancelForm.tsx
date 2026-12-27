@@ -299,6 +299,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     if (duplicateTag(latest.current, index, wanted)) {
       // TR_TAG_CAN.cs:3933: the box "Duplicate Tag No"; the cursor stays in the cell.
       setError('Duplicate Tag No');
+      if (advance) focusCell(`TagNo line ${index + 1}`);
       return;
     }
     filling.current.add(index);
@@ -317,6 +318,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
       // The same number on another row may have been filled while this one was read (TR_TAG_CAN.cs:3907-3915).
       if (duplicateTag(latest.current, index, wanted)) {
         setError('Duplicate Tag No');
+        if (advance) focusCell(`TagNo line ${index + 1}`);
         return;
       }
       const after = latest.current[index + 1];
@@ -392,9 +394,11 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
     }
   }
 
-  const focusCell = (label: string) =>
+  /** The cursor into a cell; a row that was only just added may need a moment to be drawn. */
+  const focusCell = (label: string, tries = 10) =>
     setTimeout(() => {
       const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+      if (!input && tries > 0) return void focusCell(label, tries - 1);
       input?.focus();
       input?.select();
     }, 0);
@@ -784,6 +788,17 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               if (event.key === 'Enter' && !event.altKey && !event.ctrlKey && row.tagNo.trim())
                 enteredTag.current.add(index);
               if (mode === 'adjust') passBlankEnter(event, row.tagNo);
+              // U384: in Tag Cancel the same Enter opens the stocked-tag help (:3866-3892).
+              else if (
+                event.key === 'Enter' &&
+                !event.altKey &&
+                !event.ctrlKey &&
+                !row.tagNo.trim()
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+                track(openTagHelp(index, ''));
+              }
             }}
           >
             <LookupPicker
@@ -1223,6 +1238,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
           <HelpDialog
             label="Voucher help"
             testId={id('voucher-list')}
+            startAtLast
             columns={VOUCHER_HELP_COLUMNS}
             rows={voucherHelpRows}
             rowKey={(row) => row.vchNo}
@@ -1324,7 +1340,7 @@ export function TagCancelForm({ mode }: { mode: TagCancelMode }) {
               entityKey={current.filledTag}
               instance={Number(current.vchSrno) || 0}
               label="Tag image"
-              disabled
+              viewOnly // the desktop only shows the picture here (TR_TAG_CAN.cs:5545-5634, U385)
               testId={id('image')}
             />
           ) : (

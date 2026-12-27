@@ -5,6 +5,8 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { tagQrSvg } from '../src/modules/integrations/barcode.js';
+import { TAG_LABEL_LAYOUTS } from '../src/modules/stock/tagLabelLayouts.js';
+import { placeOnRoll } from '../src/modules/stock/tagLabelRoll.js';
 import { TEST_TAG } from '../src/modules/stock/tagLabelSheet.js';
 import { renderTagLabels, type PrintableTag } from '../src/modules/stock/tagPrint.js';
 
@@ -205,6 +207,21 @@ describe('C12 labels on a roll', () => {
     const [d] = await printed(html, 203);
     expect(inkMm(d!, 203)!.bottom).toBeLessThan(14.8);
     expect(await readCode(d!, 'QrPrint10')).toBe('TP0001');
+  });
+
+  it('the G., N. and labour lines of QrPrint10 have room for their letters on 66 x 10 mm', () => {
+    const roll = { width: 66, height: 10, printed: 66 };
+    const file = TAG_LABEL_LAYOUTS.QrPrint10!;
+    const { place, scale } = placeOnRoll('QrPrint10', file, 3, roll, { x: 0, y: 0 });
+    const line = (field: string) => place.objects.find((o) => o.field === field)!;
+    // A line of Arial needs 1.15 of its size: 8 pt is 184 twips in the file's own measure.
+    for (const [upper, lower] of [
+      ['gross', 'net'],
+      ['net', 'labour'],
+    ] as const)
+      expect((line(lower).top - line(upper).top) / scale, `${upper} to ${lower}`).toBeGreaterThan(
+        180,
+      );
   });
 
   it('a label with room prints the file at its own size', async () => {

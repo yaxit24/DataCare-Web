@@ -656,7 +656,8 @@ function LinkedOldPurchaseModal({
       live = false;
     };
   }, [metal]);
-  useEffect(() => {
+  // Before the grid is shown: a key typed as soon as it appears must not land in another cell than the one clicked.
+  useLayoutEffect(() => {
     if (book && !('error' in book))
       box.current?.querySelector<HTMLInputElement>('table.grid tbody input')?.focus();
     else if (book) box.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();

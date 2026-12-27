@@ -645,6 +645,10 @@ window, so the buttons sat below the fold in the page's own scroll area (U111). 
 Alt+C, Alt+D and Alt+X). A double click on the panel shows the desktop's `&Exel Import` button (`btnAcImport`,
 `:4663-4666`); see the next section.
 
+The combos (State, District, City, Area, Country, Group) complete a typed value from their list as the desktop's do
+(`AutoCompleteMode`, `MS_ADD_MAST.cs:2688-2759`, `MS_ACCT.cs:4703-5082`): a typed GUJARAT is saved as the list's Gujarat, on
+Address and Party alike (U387, `web/apps/web/lib/comboText.ts`). The web does it when the box is left.
+
 ## Exel Import of the Address, Party and Item masters
 
 The hidden buttons are there: a double click on the bottom panel of the Address master (`MS_ADD_MAST.cs:4663-4666`,
@@ -683,8 +687,8 @@ Ok....". What differs:
   Bank Payment menus pick them. A desktop CASH or BANK book always settles to its slot 1, as Cash_Ledr / Bank_Ledr do (Ac_Ledr.cs:565-610); the
   screen hides the bank picker for them. Only the web's generic RECEIPT / PAYMENT books (D17 card/UPI) still ask for
   the bank account and keep it in REC_AC_CODE.
-- **F1 list (B107)** opens in the page under the form, one line per CASH_DATA row (TR_CASH.cs:3406-3434), instead of
-  the MS_HELP dialog (the shared dialog is X06, WP-X2).
+- **F1 list (B107, U380)** is the shared help dialog with one line per CASH_DATA row (TR_CASH.cs:3406-3434), the newest
+  line current.
 - **Print after save (G101, U350).** TR_CASH clears the form and runs BtnPrint_Click after every save (TR_CASH.cs:3098-3104);
   the web does the same: the Print Menu opens for the saved voucher, the cursor in it, and Print opens the document in a
   new window. The MS_PRINT print/preview choice and printer settings are a local-printer mechanic (plan §1).
@@ -1005,9 +1009,9 @@ Balance`, as the lab saw it. `MsAllBranchAcShow` is `CO_SET_NEW.BRANCH_ALL_AC_SH
   changd New Voucher No is ..." (`:2713-2724`) with the saved line, not before it.
 - **After-save print.** The Print Menu opens after a save and from Print (`:2902`, `:3005`, U350), with Original, Duplicate and
   Triplicate (`:3070-3088`), printed as one document.
-- **F1 help.** The desktop's help window (`TR_CONTRA.cs:3135-3156`) is a panel under the form, as on every web voucher
-  screen: one line per voucher, account and description with the summed CrFine and DrFine (CrAmt and DrAmt on Contra),
-  Up and Down move between the lines and Load opens the voucher. Three differences, all deliberate:
+- **F1 help.** The desktop's help window (`TR_CONTRA.cs:3135-3156`) is the shared help dialog
+  (`web/apps/web/components/VoucherLinesHelp.tsx`): one line per voucher, account and description with the summed CrFine and
+  DrFine (CrAmt and DrAmt on Contra), the newest voucher current; Enter opens it. Three differences, all deliberate:
   - The web returns the Fine Jv help a page of vouchers at a time (`GET /fine-jv/list`: `coBook` required, `limit` and
     `after` optional, nothing else accepted) with the full identity of every line, as the engineering standards require
     of a list; the screen reads the pages until there are no more, so the operator sees the whole book as in the
@@ -1098,10 +1102,11 @@ only when the code is not found, blank included, then fills the box from the ope
   `:5439-5574`) use it with their calls' columns and widths. It is modal, as `ShowDialog` is (`TR_PURC.cs:14657`): no
   key reaches the form behind it, the shell's Alt+P/S/C/D/X included; Tab, a click beside it and a focus the page moves
   leave the cursor in its search box; only a pick or Esc closes it. A help of more than 300 rows draws only the rows in
-  view; every row is in it and its search reads them all. Tag Print's F1 button sets `HelpSelect = 0`, which only
-  selects a cell of the last row (`MS_HELP.cs:1239-1254`) in a grid that selects one cell at a time (`:309`, `:1050`);
-  Enter takes the current row (`CurrentRow`, `:2203`), still the first one, so the web starts on the first row (read
-  from the code; the desktop was not run, K04). Its pick runs CLEAR_DATA before it sets Vch No
+  view; every row is in it and its search reads them all. A call with `HelpSelect = 0`
+  (`MS_HELP.cs:1239-1254`) opens on the **last** row, so Enter takes the newest voucher (seen on the running desktop, 27
+  Dec 2026, U380). The web does the same on every Lite list that is called so: the F1 voucher lists, the approval, quotation
+  and bill lists of Sales, Sales Return, Purchase Rtn and Wh Sales, the bill's lines on Sales Return and the order lines of
+  Tag Opening. Tag Print's pick runs CLEAR_DATA before it sets Vch No
   (`UT_TAG_PRINT.cs:5256-5263`, `:5014-5042`): the grid, Gr Code, Pr Code and the Hm Id Update tick empty. The web
   keeps the Book, which the desktop's CLEAR_DATA blanks with every text box, so the next Enter loads the picked voucher.
 - **F1 in a code box (U125).** `web/apps/web/components/LookupPicker.tsx` opens the same dialog on F1, on a blank Enter in
@@ -1631,8 +1636,13 @@ keeps the old number in SF_NO. The web has it as `Tag Re Number` on an opened vo
   Column Settings.
 - **Cell helps (U231).** A blank or unknown ItCode opens the item help (`:4191-4228`); a typed Counter not in
   `TABLE_MAST` opens the location's counter help CounterL / CodeL (`:4229-4258`); a typed tag with no stock opens the
-  stocked-tag help (`:3866-3935`); the box `Duplicate Tag No` (`:3933`). The web draws the refusal as a box under the
-  title instead of a modal MsgBox.
+  stocked-tag help (`:3866-3935`), and so does Enter on a blank TagNo in Tag Cancel (U384); the box `Duplicate Tag No`
+  (`:3933`) leaves the cursor in TagNo (U381). The web draws the refusal as a box under the title instead of a modal MsgBox.
+- **Loose rows in Stock Adjust (U382, U383).** The desktop's stocked-tag help also lists stock without a tag, under the
+  number `N`, and such a row can be picked into a line; a reopened loose line shows `N` in TagNo, and saving it again says
+  " N  This TagNo Has No Tag Id..." once per line and then saves. `N` is the desktop's own mark for "no tag"
+  (`TR_TAG_CAN.cs:2828`), not a tag. The web's help lists tags only, a loose line has a blank TagNo, and the save is quiet;
+  the saved rows are the same.
 - **Page wording (U233).** The Tag Cancel / Stock Adjust page shows the title and the form only.
 
 ## Sales Return header and print (WP-T2)
@@ -1774,6 +1784,9 @@ The Receive Item grid has the desktop's columns, arithmetic and stones (core `sa
   `:6417`, `:6426`), and so does the web, with today read as the shop's day in the business time zone (B37). The From
   and To boxes, which open on the year opening and today (`:4595-4596`, from `GET /reports/account-ledger/defaults`),
   belong to the Ledger Detail and Voucher Summary views.
+- _Back from a voucher (U342)._ The desktop's form stays open under the voucher and is filled again when that closes
+  (`:6381-6401`). The web leaves the page, so it keeps the party, dates, view and search in memory and shows them when the operator
+  comes back through Exit or the browser's Back; Ledger Report from the menu starts afresh (`ledgerReturn.ts`).
 - _Voucher zoom._ Double click on a row opens its voucher where the web screen can open a voucher by number
   (`?vchNo=&coBook=`, Fine Jv `?vch=&book=`): Sales, Sales Return, Purchase, Purchase Return, Purchase HM, Fine Jv and
   Tag Transfer, and since WP-S2 Cash Received, Cash Payment, Bank Received, Bank Payment (the web company's Receipt and
@@ -2150,7 +2163,8 @@ for the same content in a web layout. What the web does and where it differs:
   `<PrintOptions>`), so a shop with a roll had to make the driver fit. A browser cannot do that. On a roll the page is one
   label of the chosen or typed size; the file's objects keep their places to each other, shrink together where the printed
   part is smaller than the file, and have the gap beside the code on the tag's fold. Nothing is cut: a text that does not
-  fit at 3.5 pt is set narrower. A label with no room for a code of 0.12 mm bars is refused (`tagLabelRoll.ts`,
+  fit at 3.5 pt is set narrower. The G. and N. lines of QrPrint10 stand a little higher than in the file, where the labour line
+  touches the N. line. A label with no room for a code of 0.12 mm bars is refused (`tagLabelRoll.ts`,
   `tagLabelSheet.ts`). Tag Opening and Only Tag Entry print with the same code and take the same choice. Proven as PDF pages
   whose codes read back at 203 dpi (`tagLabelRoll.test.ts`), not on a real printer (TPR-040).
 - **Sale bill settlement and balances (G106).** The web sale bill is SalesBillA4Gst, the file TR_SALE prints for a T book
@@ -3039,3 +3053,10 @@ desktop, so its Print ends in an error. The web prints its own list of the same 
 | Codes of the program's own accounts (DIM-017, 018, SAL-423, WHS-028) | Numbers: 00045 cash party, 00040, 00050 and so on | A shop made on the web keeps the web names (WALKIN, CASH, ...). A shop moved with its database keeps its numbers, and the web accepts both | Renaming accounts in a shop with data would change its books |
 | Grids and Csv buttons of the Gst Report (RGS-014) | Hidden in Lite (`RP_GST.cs:1649-1655`) | Shown | Useful, and nothing of Lite is missing |
 | Party Opening: code locked after a load (POP-007) | Stays locked until the form is opened again (`TR_AC_OPBL.cs:2612`) | The next clear unlocks it | The next party can be entered at once |
+
+## A grouped number in a number box (B402)
+
+`1,000.00` typed or pasted into a number box is 1000.00: the grouping, blanks and the rupee sign are left out as they go in,
+and the box shows the plain number (`web/apps/web/lib/numberTyping.ts`). The desktop's `Conversion.Val` stops at the comma and
+reads 1 (seen on the running desktop, 27 Dec 2026: GrWt 1.000, Mrp 1.00), which is not copied: it sells the line for almost
+nothing. A text such as Description keeps its commas.

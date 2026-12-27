@@ -71,6 +71,10 @@ export function tagOpeningC5Cases(h) {
         await grid(page, 'hallmarkId', 1).fill('AB12CD');
         await grid(page, 'hallmarkId', 1).press('Enter');
         await until(page, 'Tag HuWt');
+        // The box holds 0.000 on the desktop, not a blank: Enter goes on (TR_TAG_OPBL.cs:11494, :12358-12371; U386).
+        await page.keyboard.press('Enter');
+        await until(page, 'Tag HuId2');
+        await label(page, 'Tag HuWt').focus();
         await page.keyboard.type('4.125');
         await page.keyboard.press('Enter');
         await until(page, 'Tag HuId2');

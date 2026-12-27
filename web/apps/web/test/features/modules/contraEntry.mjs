@@ -1,5 +1,6 @@
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
+import { readVoucherHelp } from './voucherHelpShared.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
 import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import {
@@ -1289,34 +1290,34 @@ export const contraEntry = {
         ]);
         await openContra(page);
         await page.getByLabel('Voucher No', { exact: true }).press('F1');
-        await page.locator('[data-f1-list] thead th').first().waitFor();
-        const heads = (await page.locator('[data-f1-list] thead th').allInnerTexts()).map((t) =>
-          t.trim(),
-        );
-        assert.deepEqual(heads, [
-          'Vch No',
-          'Vch Date',
-          'Party Name',
-          'Vch Desc',
+        const help = await readVoucherHelp(page);
+        assert.equal(help.current, vchNo, 'the newest voucher is current (HelpSelect = 0, U380)');
+        assert.deepEqual(help.heads, [
+          'VchNo',
+          'VchDate',
+          'PartyName',
+          'VchDesc',
           'User',
           'CrAmt',
           'DrAmt',
-          '',
         ]);
         // By the Vch No cell, not the row text: the number and the date run together in it, so 00002 beside a date that
         // begins with 1 reads "000021..." and would match voucher 00021.
-        const mine = page.locator('[data-f1-list] tbody tr').filter({
-          has: page.getByRole('cell', { name: vchNo, exact: true }),
-        });
+        const mine = page
+          .getByTestId('voucher-help')
+          .locator('tr')
+          .filter({
+            has: page.getByRole('cell', { name: vchNo, exact: true }),
+          });
         assert.equal(await mine.count(), 3);
-        await mine.first().getByRole('button', { name: 'Load' }).click();
+        await page.keyboard.press('Enter');
         await page.getByRole('button', { name: `Update #${vchNo}`, exact: true }).waitFor();
         assert.equal(
           await page.getByLabel('Amount row 1', { exact: true }).inputValue(),
           '3000.50',
         );
         return {
-          observation: `voucher ${vchNo}: 3 list lines, Load reopened it`,
+          observation: `voucher ${vchNo}: 3 list lines, Enter on the newest reopened it`,
           expected: 'desktop F1 shape',
         };
       },
