@@ -184,6 +184,7 @@ export async function changedEqualsFresh(
     Object.assign(steps, found.changes);
     left = found.left;
   }
+  if (process.env.E9_SHOW) console.log(`the boxes: ${Object.keys(steps).join(' | ')}`);
   const only = process.env.E9_ONLY?.split(',') ?? (auto && !process.env.E9_FULL ? ci : undefined);
   if (auto && !process.env.E9_ONLY)
     for (const name of only ?? []) assert.ok(steps[name], `the screen has no box "${name}"`);
