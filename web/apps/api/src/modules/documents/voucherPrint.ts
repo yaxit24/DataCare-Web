@@ -67,3 +67,18 @@ export async function sendVoucherDocument(
     .header('content-disposition', `inline; filename="${safe}.pdf"`)
     .send(pdf);
 }
+
+/** Reads the voucher of a print. One that is gone (another operator deleted it), of another book family or with a wrong number is a 400 in words, as `run` answers (B333). */
+export async function documentRefusal(
+  reply: FastifyReply,
+  read: () => Promise<unknown>,
+): Promise<boolean> {
+  try {
+    await read();
+    return false;
+  } catch (e: any) {
+    if (!/(ValidationError|NumberingConfigurationError)$/.test(e?.name ?? '')) throw e;
+    await reply.code(400).send({ error: e.name, message: e.message });
+    return true;
+  }
+}
