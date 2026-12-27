@@ -99,6 +99,11 @@ The keys, captions, field order and focus copy the desktop. Only placement and s
   plain, eight with Ctrl, `MDI_FORM.cs:12458-12530`) work whether their button is in the row or under More. The
   drop-down's "F10 Reminder" entry is not on the strip: F10 is inert on the desktop (no VK 121 branch) and Reminder
   is not a Lite menu.
+  In Lite the desktop hides F11 Rojmel and Ctrl+F2 Order Zoom, and those two keys and Ctrl+F12 Tag Estmate do nothing
+  (`MDI_FORM.cs:5559`, `:11169`, `:14047-14075`, `:14157`, `:14653`); the web neither shows nor binds them there (U424).
+  Ctrl+F5 Bill Wise Rec and Ctrl+F6 Rate Cut are left out in Lite too: their menus belong to Standard and Basic, and the
+  web opens no screen outside the running edition, while the desktop's shortcut checks the user's right only
+  (`MDI_FORM.cs:15937`, `:15966`).
 - **Date box.** The voucher date is the typed `dd/MM/yyyy` box with `DC_Main.SetDate` on Enter
   (`DC_Main.cs:1561-1683`, `DesktopDateInput`), as on the desktop. The browser's native date picker is no longer
   used there.
