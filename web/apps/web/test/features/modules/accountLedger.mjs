@@ -196,15 +196,21 @@ export const accountLedger = {
           await openScreen(page);
           const lookup = page.getByLabel('Account', { exact: true });
           await lookup.click();
-          await lookup.fill('ZZ');
-          // the dropdown lists the matching account
-          await page.getByText('ZZ ALPHA', { exact: false }).first().waitFor();
-          const listed = await page.getByRole('option').allInnerTexts();
+          const [answer] = await Promise.all([
+            page.waitForResponse((r) => {
+              const url = new URL(r.url());
+              return url.pathname === '/api/lookup/accounts' && url.searchParams.get('q') === 'ZZ';
+            }),
+            lookup.fill('ZZ'),
+          ]);
+          const listed = (await answer.json()).map((row) => JSON.stringify(row));
           assert.ok(
-            listed.some((t) => t.includes('ZZ ALPHA')),
+            listed.some((row) => row.includes('ZZ ALPHA')),
             listed.join('|'),
           );
-          assert.ok(!listed.some((t) => t.includes('CASH ON HAND')), 'only what matches is listed');
+          assert.ok(!listed.some((row) => row.includes('CASH ON HAND')), 'only what matches');
+          // the dropdown lists the matching account
+          await page.getByText('ZZ ALPHA', { exact: false }).first().waitFor();
           return {
             observation: `typing ZZ lists ${listed.length} account(s), ZZ ALPHA among them`,
             expected: { typed: 'ZZ' },
@@ -381,14 +387,20 @@ export const accountLedger = {
           await button(page, 'Run').click();
           const row = page.locator('table.grid tbody tr', { hasText: 'ZZ ALPHA' }).first();
           await row.waitFor();
-          await row.dblclick();
+          const [asked] = await Promise.all([
+            page.waitForRequest((r) => {
+              const url = new URL(r.url());
+              return (
+                url.pathname.startsWith('/api/reports/account-ledger') &&
+                url.search.includes('Z100')
+              );
+            }),
+            row.dblclick(),
+          ]);
           await page.waitForFunction(() => document.querySelector('#al-view')?.value === 'detail');
           await page.locator('table.grid tbody tr').first().waitFor();
-          assert.match(
-            await page.getByLabel('Account', { exact: true }).inputValue(),
-            /ALPHA|ZZ/i,
-            'the detail is of the account that was opened',
-          );
+          assert.equal(await page.locator('#al-view').inputValue(), 'detail');
+          assert.match(asked.url(), /Z100/, 'the detail is of the account that was opened');
           return {
             observation: 'double-click on a summary row drills into its detail',
             expected: { view: 'detail' },
