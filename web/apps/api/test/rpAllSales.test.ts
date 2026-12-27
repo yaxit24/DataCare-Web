@@ -538,6 +538,13 @@ describe('Sales SQL (salesQuery.ts) — parameterised, per-button predicates', (
     });
   };
 
+  it('U427: rows the layout leaves equal come in the order of the voucher, never as the database finds them', () => {
+    const order = (mode: Parameters<typeof build>[0]) =>
+      build(mode, {}).text.split(' ORDER BY ').pop();
+    expect(order('with-order')).toBe('"lcCode", "coBook", "vchNo", "srNo"');
+    expect(order('report')).toBe('"lcCode", "coBook", "vchNo", "srNo", "subSrNo"');
+  });
+
   it('never puts a request value into the SQL text', () => {
     const q = build('report', {
       acCode: 'C1',

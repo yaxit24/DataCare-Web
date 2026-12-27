@@ -405,7 +405,9 @@ describe('Sales Bill (BtnSalesBill) and Cash/Bank Bill (btnCashBank)', () => {
     // The SQL sums a voucher's CASH_DATA lines into one row (one print of the whole voucher).
     const sql = sqlOf('cash-bank-bill', { bookCode: 'RCT' });
     expect(sql.text).toMatch(/sum\(COALESCE\(d\."REC_AMT", 0\)::float8\) AS "recAmt"/);
-    expect(sql.text).toMatch(/GROUP BY d\."LC_CODE", d\."CO_YEAR", d\."CO_BOOK", d\."VCH_NO"$/);
+    expect(sql.text).toMatch(
+      /GROUP BY d\."LC_CODE", d\."CO_YEAR", d\."CO_BOOK", d\."VCH_NO"\n ORDER BY "lcCode", "coBook", "vchNo"$/,
+    );
     const result = shapeSalesResult(r, [{ ...rows[0]!, srNo: 0, recAmt: 1200 }]);
     expect(result.template).toBe('CashBankBill');
     expect(result.rows).toHaveLength(1);
