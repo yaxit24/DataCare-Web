@@ -3,7 +3,7 @@ import type { Shop } from './support/wholeDay.js';
 import { DAY3, NEXT, openEveryWayShop, YEAR } from './support/everyWayShop.js';
 
 /**
- * PRACTICAL-TEST.md E5, Sales Report every way: the sale buttons, sale and return, every filter alone and two together, the
+ * PRACTICAL-TEST.md E5, Sales Report every way: every button that lists goods or bills, sale and return, every filter alone and two together, the
  * year, one day, an empty month and the new year. What must come out is worked out from BILLS, every bill and line written
  * down by hand from the vouchers, not read from the tables.
  */
@@ -15,10 +15,12 @@ const TAX = { taxRatePct: 3, taxCode: '10', interState: false };
 const ITEM = {
   ORG: { type: 'G', product: 'OR', group: 'GO' },
   ORS: { type: 'S', product: 'EW', group: 'SL' },
+  '999': { type: 'G', product: 'FN', group: 'GO' },
 };
 const PARTY = {
   CUST1: { name: 'Retail One', city: 'SURAT', area: 'NORTH', state: 'GUJARAT' },
   CUST2: { name: 'Retail Two', city: 'RAJKOT', area: 'NORTH', state: 'KERALA' },
+  WHOL1: { name: 'Wholesaler', city: 'KADI', area: 'NORTH', state: 'KERALA' },
 };
 interface Line {
   it: keyof typeof ITEM;
@@ -34,6 +36,10 @@ interface Line {
   /** The line's share of the bill's tax and discount. */
   tax: number;
   disc: number;
+  /** Wholesale: the metal, and I for goods given, R for goods received. */
+  touch?: number;
+  fine?: number;
+  entry?: 'I' | 'R';
 }
 interface Bill {
   ret: boolean;
@@ -109,6 +115,28 @@ const BILLS: Bill[] = [
   ),
 ];
 
+/** The wholesale day (wholeDayWholesale.ts): all metal, no rate and no amount on a line. */
+const metal = (
+  it: Line['it'],
+  tag: string,
+  weights: number[],
+  entry: 'I' | 'R',
+  touch: number,
+  fine: number,
+): Line => ({ ...line(it, tag, [...weights, 0], [0, 0, 0, 0, 0]), entry, touch, fine });
+const WHOLESALE: Bill[] = [
+  bill(
+    ['WHS', YEAR, DAY2, '00001', 'WHOL1', ''],
+    [metal('ORG', 'DAY2', [1, 6.5, 6], 'I', 92, 5.52), metal('999', 'N', [0, 3, 3], 'R', 100, 3)],
+    {},
+  ),
+  bill(
+    ['WHS', YEAR, DAY2, '00002', 'WHOL1', ''],
+    [metal('ORS', 'N', [2, 100, 100], 'I', 80, 80)],
+    {},
+  ),
+];
+
 const MODES = [
   'report',
   'report-return',
@@ -126,12 +154,12 @@ type Test = (b: Bill, l: Line) => boolean;
 const NO_ITEM = ['report', 'register', 'employee'];
 const FILTERS: [param: string, value: string, keep: Test, unread: string[]][] = [
   ['bookCode', 'SL', (b) => b.book === 'SL', []],
-  ['books', '346,SL', () => true, []],
+  ['books', '346,SL', (b) => b.book !== 'WHS', []],
   ['acCode', 'CUST1', (b) => b.ac === 'CUST1', []],
   ['city', 'RAJKOT', (b) => PARTY[b.ac].city === 'RAJKOT', []],
   ['area', 'NORTH', (b) => PARTY[b.ac].area === 'NORTH', []],
-  ['state', 'KERALA', (b) => PARTY[b.ac].state === 'KERALA', ['with-order']],
-  ['empCode', '002', (b) => b.emp === '002', ['with-order']],
+  ['state', 'KERALA', (b) => PARTY[b.ac].state === 'KERALA', ['with-order', 'counter']],
+  ['empCode', '002', (b) => b.emp === '002', ['with-order', 'counter']],
   ['itemType', 'S', (_, l) => ITEM[l.it].type === 'S', ['register', 'employee']],
   ['prCode', 'OR', (_, l) => ITEM[l.it].product === 'OR', NO_ITEM],
   ['grCode', 'SL', (_, l) => ITEM[l.it].group === 'SL', NO_ITEM],
@@ -383,6 +411,112 @@ const BANDS: Partial<Record<Mode, ((b: Bill, l: Line) => string)[]>> = {
       }
       // The new year has one bill and no return.
       if (year === YEAR || !mode.endsWith('-return')) expect(seen).toBeGreaterThan(10);
+    }, 120_000);
+
+  // The new year first: the shop is open in it, and the sign-ins are counted.
+  for (const [year, mode] of [NEXT, YEAR].flatMap((y) =>
+    (['wh-sales', 'wh-summ', 'emp-wh-sales', 'counter'] as const).map((m) => [y, m] as const),
+  ))
+    it(`${year} ${mode}: lines, bands and totals of every filter and period`, async () => {
+      const more: Ask[] = [
+        { ask: { bookCode: 'WHS' }, keep: () => (b) => b.book === 'WHS' },
+        { ask: { acCode: 'WHOL1' }, keep: () => (b) => b.ac === 'WHOL1' },
+        { ask: { city: 'KADI' }, keep: () => (b) => PARTY[b.ac].city === 'KADI' },
+      ];
+      const all = [
+        ...asks,
+        ...more,
+        ...more.flatMap((a) =>
+          single
+            .filter((c) => !Object.keys(c.ask).some((k) => k in a.ask))
+            .map((c): Ask => ({
+              ask: { ...a.ask, ...c.ask },
+              keep: (m) => (b, l) => a.keep(m)(b, l) && c.keep(m)(b, l),
+            })),
+        ),
+      ];
+      let seen = 0;
+      await open(year);
+      for (const [, fromDate, toDate] of PERIODS.filter(([y]) => y === year)) {
+        for (const { ask, keep } of all) {
+          const what = `${mode} ${year} ${fromDate} ${toDate} ${JSON.stringify(ask)}`;
+          // Counter Sales: the goods that left on a sale, retail and wholesale. Emp WhSales: only goods given.
+          const from =
+            mode === 'counter' ? [...BILLS.filter((b) => !b.ret), ...WHOLESALE] : WHOLESALE;
+          const want = from
+            .filter((b) => b.year === year && b.date >= fromDate && b.date <= toDate)
+            .flatMap((b) => b.lines.map((l) => ({ b, l })))
+            .filter(({ l }) => mode === 'wh-sales' || mode === 'wh-summ' || l.entry !== 'R')
+            .filter(({ b, l }) => keep(mode)(b, l));
+          type Row = (typeof want)[number];
+          const sums = (rows: Row[]) => ({
+            pcs: sum(rows, ({ l }) => l.pcs),
+            gwt: sum(rows, ({ l }) => l.gwt),
+            nwt: sum(rows, ({ l }) => l.nwt),
+            netAmt: sum(rows, ({ l }) => net(l)),
+            ...(mode === 'counter'
+              ? {
+                  itemAmt: sum(rows, ({ l }) => l.itm),
+                  lbrAmt: sum(rows, ({ l }) => l.lbr),
+                  othAmt: sum(rows, ({ l }) => l.oth),
+                }
+              : { fine: sum(rows, ({ l }) => l.fine!) }),
+          });
+          const report = await get({ mode, fromDate, toDate, ...ask });
+          const list = ['wh-sales', 'counter'].includes(mode)
+            ? want.map(({ b, l }) => ({
+                ...{ vchNo: b.vch, vchDate: b.date, pcs: l.pcs, gwt: l.gwt, nwt: l.nwt },
+                ...(mode === 'counter'
+                  ? { tagNo: l.tag, rate: l.rate, itemAmt: l.itm, netAmt: net(l) }
+                  : { touch: l.touch, fine: l.fine, netAmt: 0 }),
+              }))
+            : [];
+          const text = (rows: Record<string, unknown>[]) =>
+            rows.map((row) => JSON.stringify(Object.keys(list[0] ?? {}).map((k) => row[k]))).sort();
+          const got = report.rows.map((x: { cells: Record<string, unknown> }) => x.cells);
+          expect(got.length, what).toBe(list.length);
+          expect(text(got), what).toEqual(text(list));
+          expect(report.totals, what).toMatchObject(sums(want));
+          const keys: ((row: Row) => string)[] =
+            mode === 'counter'
+              ? [() => '0']
+              : mode === 'emp-wh-sales'
+                ? [() => 'I', ({ b }) => b.emp, ({ b }) => b.book + b.vch]
+                : [
+                    ({ l }) => l.entry!,
+                    ({ b }) => b.book,
+                    ({ l }) => ITEM[l.it].type,
+                    ({ b }) => b.ac,
+                  ];
+          const path: string[] = [];
+          const bands = (
+            report.groups as { depth: number; key: string; totals: Record<string, number> }[]
+          )
+            .map((g) => {
+              path.splice(g.depth, path.length, g.key);
+              return { path: [...path], totals: g.totals };
+            })
+            .filter((g) => g.path.length <= keys.length);
+          const pathOf = (row: Row, length: number) =>
+            keys
+              .slice(0, length)
+              .map((f) => f(row))
+              .join('|');
+          expect(bands.map((g) => g.path.join('|')).sort(), what).toEqual(
+            [...new Set(keys.flatMap((_, i) => want.map((row) => pathOf(row, i + 1))))].sort(),
+          );
+          for (const band of bands)
+            // The book band of the wholesale prints and the first band of Emp WhSales carry no sums.
+            if (Object.keys(band.totals).length)
+              expect(band.totals, `${what} ${band.path}`).toMatchObject(
+                sums(want.filter((row) => pathOf(row, band.path.length) === band.path.join('|'))),
+              );
+          seen += want.length;
+        }
+      }
+      // The new year has no wholesale voucher.
+      if (year === YEAR || mode === 'counter') expect(seen).toBeGreaterThan(10);
+      else expect(seen).toBe(0);
     }, 120_000);
 
   it('the file prints the lines and the totals of the screen', async () => {
