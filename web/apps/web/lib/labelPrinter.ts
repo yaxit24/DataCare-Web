@@ -8,6 +8,42 @@ export interface LabelPrinter {
   x: number;
   y: number;
   dpi: 203 | 300;
+  /** Set when this printer has a roll: every page is one label. Absent: the desktop's A4 page. */
+  roll?: LabelRoll;
+}
+
+/** One label of the roll in mm, tail included, and how much of its width is printed (the tail is not). */
+export interface LabelRoll {
+  width: number;
+  height: number;
+  printed: number;
+}
+
+/** Jewellery tag sizes sold in India (label-printer-setup.md, section 3); any other size is typed. */
+export const LABEL_ROLL_SIZES: ReadonlyArray<LabelRoll> = [
+  { width: 100, height: 15, printed: 55 },
+  { width: 100, height: 15, printed: 65 },
+  { width: 100, height: 17, printed: 60 },
+  { width: 81, height: 12, printed: 55 },
+  { width: 66, height: 10, printed: 40 },
+];
+export const rollName = (r: LabelRoll): string =>
+  `${r.width} x ${r.height} mm, ${r.printed} printed`;
+
+const between = (raw: unknown, least: number, most: number, otherwise: number): number => {
+  const value = Number(raw);
+  if (raw === '' || raw === null || !Number.isFinite(value)) return otherwise;
+  return Number(Math.min(most, Math.max(least, value)).toFixed(1));
+};
+/** A typed label in the limits the server takes (tagLabelRoll.ts); an empty box takes the most usual size. */
+export function rollOf(raw: { width?: unknown; height?: unknown; printed?: unknown }): LabelRoll {
+  const usual = LABEL_ROLL_SIZES[0]!;
+  const width = between(raw.width, 20, 120, usual.width);
+  return {
+    width,
+    height: between(raw.height, 8, 100, usual.height),
+    printed: between(raw.printed, 20, width, Math.min(width, usual.printed)),
+  };
 }
 
 const KEY = 'datacare.labelPrinter';
@@ -30,6 +66,7 @@ export function readLabelPrinter(
       x: millimetres(saved?.x),
       y: millimetres(saved?.y),
       dpi: saved?.dpi === 300 ? 300 : 203,
+      ...(saved?.roll ? { roll: rollOf(saved.roll) } : {}),
     };
   } catch {
     return LABEL_PRINTER_DEFAULT;
@@ -57,5 +94,9 @@ export function labelSheetUrl(file: string, printer: LabelPrinter, test = false)
   if (printer.x) q.set('x', String(printer.x));
   if (printer.y) q.set('y', String(printer.y));
   if (printer.dpi !== 203) q.set('dpi', String(printer.dpi));
+  if (printer.roll) {
+    q.set('paper', 'roll');
+    for (const [name, mm] of Object.entries(printer.roll)) q.set(name, String(mm));
+  }
   return `/api/stock/tag-print-screen/labels?${q}`;
 }
