@@ -113,8 +113,8 @@ describe('WhSalesBill print', () => {
     expect(flat).toContain('Card Amount :|0.00|1,000.00');
     expect(flat).toContain('Chq Amount :|0.00|2,000.00');
     expect(flat).toContain('Kasar Amount :|0.00|40.00');
-    // @TotRecFine, @TotIsuFine = TOT_FINE_DR - TOT_FINE_CR.
-    expect(flat).toContain('Bill Oustanding :|5.000|7.000|500.00|9,135.00');
+    // @TotIsuFine = TOT_FINE_DR - TOT_FINE_CR; @TotRecFine is suppressed while TOT_FINE_DR >= TOT_FINE_CR.
+    expect(flat).toContain('Bill Oustanding :|7.000|500.00|9,135.00');
   });
 
   it('labels gold and silver Cr when above zero and Dr otherwise, and money Dr for a debit balance', () => {
@@ -127,44 +127,58 @@ describe('WhSalesBill print', () => {
     expect(flat).toContain('Vch Desc : First lot');
   });
 
-  it('prints the SL_IDTL rows under their own line in ISR_NO order: 0, 1 and 2 rows, none under the wrong line', () => {
-    const detail = (
-      itemName: string,
-      pcs: number,
-      grossWt: number,
-      rate: number,
-      netAmt: number,
-    ) => ({
-      itemName,
-      pcs,
-      grossWt,
-      rate,
-      netAmt,
-    });
-    const withRows = {
+  it('prints no stone rows: the detail area of WhSalesBill.rpt is hidden (U341, EnableHideForDrillDown)', () => {
+    const details = [{ itemName: 'Diamond', pcs: 2, grossWt: 3, rate: 101, netAmt: 763 }];
+    const withStones = {
       ...voucher,
-      lines: [
-        { ...voucher.lines[0], details: [] },
-        {
-          ...voucher.lines[1],
-          details: [detail('Diamond', 2, 3, 101, 763), detail('Zircon', 4, 0.5, 20, 80)],
-        },
-      ],
-      receivedLines: [{ ...voucher.receivedLines[0], details: [detail('Never', 1, 1, 1, 1)] }],
+      lines: [voucher.lines[0], { ...voucher.lines[1], details }],
+      receivedLines: [{ ...voucher.receivedLines[0], details }],
     };
-    const flat = text(wholesaleSaleBillHtml(withRows, band, { bookName: 'WH SALES' }));
-    // Line 1 has no rows, so its row is followed directly by line 2; line 2 is followed by its two rows in order.
-    expect(flat).toMatch(
-      /Gold Chain[^]*?\|2\|Gold Ring[^]*?\|Diamond\|2\|3\.000\|Rate 101\.00\|763\.00\|Zircon\|4\|0\.500\|Rate 20\.00\|80\.00\|/,
-    );
-    expect(flat.indexOf('Gold Chain')).toBeLessThan(flat.indexOf('Gold Ring'));
-    expect(flat.indexOf('Gold Ring')).toBeLessThan(flat.indexOf('Diamond'));
-    expect(flat.indexOf('Diamond')).toBeLessThan(flat.indexOf('Zircon'));
-    expect(flat.indexOf('Zircon')).toBeLessThan(flat.indexOf('Received Item'));
-    expect(flat.slice(flat.indexOf('Gold Chain'), flat.indexOf('Gold Ring'))).not.toContain(
-      'Diamond',
-    );
-    // The received group prints its own rows after its line.
-    expect(flat.indexOf('Old Gold')).toBeLessThan(flat.indexOf('Never'));
+    for (const file of ['WhSalesBill', 'RateCutItmBill']) {
+      const context = { bookName: 'WH SALES', file };
+      expect(wholesaleSaleBillHtml(withStones, band, context)).toBe(
+        wholesaleSaleBillHtml(voucher, band, context),
+      );
+    }
+  });
+
+  it('leaves out each row whose two cells add to 0, and prints it when one of them has a value (U341)', () => {
+    const rows = [
+      ['Rate Cut Rate :', 'CR_FINE', 'DR_FINE'],
+      ['Kasar Fine', 'KSR_FINE_CR', 'KSR_FINE_DR'],
+      ['Cash Amount :', 'PR_CASH_AMT', 'SL_CASH_AMT'],
+      ['Card Amount :', 'PR_CARD_AMT', 'SL_CARD_AMT'],
+      ['Chq Amount :', 'PR_CHQ_AMT', 'SL_CHQ_AMT'],
+      ['Kasar Amount :', 'PR_KASAR_AMT', 'SL_KASAR_AMT'],
+    ] as const;
+    const none = {
+      ...band,
+      ...Object.fromEntries(
+        rows.flatMap(([, a, b]) => [
+          [a, 0],
+          [b, 0],
+        ]),
+      ),
+    };
+    const empty = text(wholesaleSaleBillHtml(voucher, none));
+    for (const [label, cr, dr] of rows) {
+      expect(empty, label).not.toContain(label);
+      for (const key of [cr, dr]) {
+        expect(text(wholesaleSaleBillHtml(voucher, { ...none, [key]: 1 })), key).toContain(label);
+      }
+    }
+    expect(empty).toContain('Isu / Rec Fine :');
+    expect(empty).toContain('Bill Total :');
+    expect(empty).toContain('Bill Oustanding :');
+  });
+
+  it('Bill Oustanding shows the Purchase Fine only when more fine came in than went out (U341)', () => {
+    const outstanding = (cr: number, dr: number) =>
+      wholesaleSaleBillHtml(voucher, { ...band, TOT_FINE_CR: cr, TOT_FINE_DR: dr }).match(
+        /Bill Oustanding :<\/td><td class="r">([^<]*)<\/td><td class="r">([^<]*)</,
+      )!;
+    expect(outstanding(5, 12).slice(1)).toEqual(['', '7.000']);
+    expect(outstanding(5, 5).slice(1)).toEqual(['', '0.000']);
+    expect(outstanding(12, 5).slice(1)).toEqual(['12.000', '-7.000']);
   });
 });

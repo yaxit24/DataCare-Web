@@ -789,6 +789,74 @@ export const screenCases = [
       }),
   ),
   C(
+    'zoom.exit-returns-to-the-party',
+    'T05',
+    'read-only',
+    'U342: RP_LEDR.cs:6381-6401 RP_LEDR_Activated: Exit of a voucher opened from a drill-down shows the party’s ledger again, and Esc from there the summary with its search; a Ledger Report opened from the menu starts afresh',
+    async (ctx) =>
+      withCase(ctx, async () => {
+        await seedAlpha(ctx);
+        const { page } = await ctx.session();
+        const grid = page.getByTestId('ledger-detail-grid');
+        const shown = {};
+        for (const [view, vchNo] of [
+          ['detail', 'Z0003'],
+          ['voucher-summary', 'Z0004'],
+        ]) {
+          await openScreen(page);
+          await page.getByTestId('ledger-summary-grid').waitFor();
+          const search = page.getByLabel('Search', { exact: true });
+          await search.fill('zz');
+          const names = await page
+            .getByTestId('ledger-summary-grid')
+            .locator('tbody tr[data-account]')
+            .count();
+          const box = page.getByLabel('Vch Summ', { exact: true });
+          await box.setChecked(view === 'voucher-summary');
+          await page.locator('tr[data-account="Z100"]').dblclick();
+          await grid.waitFor();
+          await setDates(page, '2024-04-03', TO_2024);
+          await button(page, 'Run').click();
+          await grid.locator('tbody tr', { hasText: vchNo }).first().waitFor();
+          const before = await grid.innerText();
+          await grid.locator('tbody tr', { hasText: vchNo }).first().dblclick();
+          await page.waitForURL(/\/txn\/sales\?/);
+          await page.getByRole('button', { name: 'Exit', exact: true }).first().click();
+          await page.waitForURL(/\/reports\/account-ledger/);
+          await grid.waitFor();
+          assert.equal(await page.locator('#al-view').inputValue(), view);
+          assert.equal(await grid.innerText(), before, 'the same rows of the same party and dates');
+          await ctx.shot(page, `ledger-return-${view}`);
+          await page.keyboard.press('Escape');
+          await page.getByTestId('ledger-summary-grid').waitFor();
+          assert.equal(await search.inputValue(), 'zz');
+          const again = page.getByTestId('ledger-summary-grid').locator('tbody tr[data-account]');
+          assert.equal(await again.count(), names, 'the summary is still narrowed');
+          shown[view] = names;
+        }
+        // From the voucher through the menu: a new Ledger Report.
+        await page.locator('tr[data-account="Z100"]').dblclick();
+        await grid.waitFor();
+        // The drill moved From to the year's opening (B149).
+        await setDates(page, '2024-04-03', TO_2024);
+        await button(page, 'Run').click();
+        await grid.locator('tbody tr', { hasText: 'Z0003' }).first().dblclick();
+        await page.waitForURL(/\/txn\/sales\?/);
+        await page.evaluate(() => {
+          const link = document.querySelector('a[href="/reports/account-ledger"]');
+          if (!link) throw new Error('no menu link to the Ledger Report');
+          link.click();
+        });
+        await page.waitForURL(/\/reports\/account-ledger/);
+        await page.getByTestId('ledger-summary-grid').waitFor();
+        assert.equal(await page.getByLabel('Search', { exact: true }).inputValue(), '');
+        return {
+          observation: `back on the ledger of Z100 in both drill-downs, search kept (${JSON.stringify(shown)} accounts); from the menu it starts afresh`,
+          expected: { view: ['detail', 'voucher-summary'], search: 'zz' },
+        };
+      }),
+  ),
+  C(
     'zoom.fine-jv-bank-rec-and-no-target',
     'T05',
     'read-only',

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, downloadPdf, ApiError } from '../../../../lib/api';
 import { openDocument } from '../../../../lib/openDocument';
 import { NO_SEARCH, type LedgerSearch } from './ledgerSearch';
+import { ledgerReturn } from './ledgerReturn';
 import type {
   AccountLedgerResult,
   AccountLedgerView,
@@ -155,14 +156,16 @@ function needsAccount(view: AccountLedgerView): boolean {
 }
 
 export function useAccountLedger(): UseAccountLedger {
-  const [filters, setFiltersState] = useState<LedgerFilters>(DEFAULTS);
+  // U342: back from a voucher it opened, the report shows what it showed then.
+  const [back] = useState(ledgerReturn);
+  const [filters, setFiltersState] = useState<LedgerFilters>(back?.filters ?? DEFAULTS);
   const [defaults, setDefaults] = useState<LedgerDefaults | null>(null);
   const [result, setResult] = useState<AccountLedgerResult | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [ranQuery, setRanQuery] = useState<string | null>(null);
-  const [found, setFound] = useState<LedgerSearch>(NO_SEARCH);
+  const [found, setFound] = useState<LedgerSearch>(back?.found ?? NO_SEARCH);
   const seq = useRef(0);
 
   const filtersRef = useRef(filters);
@@ -225,19 +228,19 @@ export function useAccountLedger(): UseAccountLedger {
           ...filtersRef.current,
           fromDate: filtersRef.current.fromDate || d.fromDate,
           toDate: filtersRef.current.toDate || d.toDate,
-          vchSummary: d.voucherSummary,
+          vchSummary: back ? back.filters.vchSummary : d.voucherSummary,
         };
         filtersRef.current = f;
         setFiltersState(f);
         setDefaultsState('ready');
         // RP_LEDR_Activated runs AcSumm() whenever the form shows the summary (RP_LEDR.cs:6381-6401): the screen opens
         // on the Account Summary without Run (G203).
-        if (f.view === 'summary') void execute(f);
+        if (f.view === 'summary' || back) void execute(f);
       })
       .catch(() => {
         if (ticket === defaultsTicket.current) setDefaultsState('failed');
       });
-  }, [execute]);
+  }, [execute, back]);
   useEffect(() => {
     loadDefaults();
     return () => {

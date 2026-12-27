@@ -2500,12 +2500,12 @@ export const wholesaleSale = {
           'Sales Fine',
           'Purchase Amt',
           'Sales Amt',
-          'Kasar Fine',
           // InVoiceType = 'ORIGINAL' for the Original copy (TR_WH_SALE.cs:13824-13826).
           'ORIGINAL',
         ];
         for (const expected of shows) assert(body.includes(expected), `the bill shows ${expected}`);
-        for (const none of [t.tag, 'Bill Type'])
+        for (const none of [t.tag, 'Bill Type', 'Kasar Fine'])
+          // no kasar on it (U341)
           assert(!body.includes(none), `the bill has no ${none}`);
         assert.equal(await doc.title(), bookName, 'the bill is titled with the book name');
         // HuId Prn (chkHuIdPrint, TR_WH_SALE.cs:13730-13733; WHS-411) prints WhHuidPrint in place of the bill.
@@ -3821,10 +3821,10 @@ export const wholesaleSale = {
       },
     ),
     C(
-      'output.print-detail-under-line',
+      'output.print-without-stone-rows',
       'T16',
       'output',
-      "The bill prints a line's detail rows right under it, in ISR_NO order, with name, pieces, weight, rate and net amount (WhSalesBill area 5)",
+      'U341: WhSalesBill hides its detail area (EnableHideForDrillDown), so the bill prints the line without its stone rows, and leaves out the Cash, Card, Chq and Kasar rows that are 0 (EnableSuppress)',
       async (ctx) => {
         const { page } = await open(ctx);
         const created = await looseSale(page);
@@ -3834,12 +3834,13 @@ export const wholesaleSale = {
         await doc.waitForURL(/\/api\/wholesale-sales\/\d+\/print/);
         await doc.waitForLoadState();
         const body = ((await doc.textContent('body')) ?? '').replace(/\s+/g, ' ');
-        for (const expected of ['Rate 101.00', '763.00', 'Rate 0.00', '500.00'])
-          assert(body.includes(expected), `the bill shows ${expected}`);
-        assert(body.indexOf('763.00') < body.indexOf('500.00'), 'ISR_NO order');
+        assert(body.includes('Bill Oustanding :'), 'the bill is on the page');
+        // The stones of the line: 763.00 at rate 101.00, and 500.00.
+        for (const absent of ['Rate 101.00', '763.00', 'Card Amount :', 'Chq Amount :'])
+          assert(!body.includes(absent), `the bill leaves out ${absent}`);
         return {
-          observation: 'rows 763.00 then 500.00 under the line',
-          expected: { order: true },
+          observation: 'the line without its stones, and no empty tender rows',
+          expected: { stoneRows: 0, emptyRows: 0 },
           output: Buffer.from(body),
         };
       },
