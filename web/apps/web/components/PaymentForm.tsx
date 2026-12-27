@@ -292,7 +292,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       const rows: any[] = Array.isArray(d.lines) ? d.lines : [];
       const savedDate = toIsoDate(d.vchDate ?? todayLocal());
       const savedMode = String(d.mode ?? 'cash');
-      const grid = linesFromVoucher(rows, savedMode === 'cash' ? '' : savedDate);
+      const grid = linesFromVoucher(rows, savedDate);
       if (grid.length) setMlines(grid);
       setActiveRow(0);
       // DISPLAY_DATA shows row 1's party balance in LOpAmt (TR_CASH.cs:2786-2804).

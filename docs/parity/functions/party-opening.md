@@ -39,7 +39,7 @@ Everything here is a party's money or metal balance.
 | POP-024 | Text in capitals, apostrophe refused | TR_AC_OPBL.cs:2863-2874 | `apps/web/app/(app)/txn/ac-opbl/BillGrid.tsx:72-76`; `apps/web/app/(app)/txn/ac-opbl/page.tsx:341` | SAME | apps/web/test/features/modules/partyOpening.mjs (keyboard.bill-grid-enter-flow) | - |
 | POP-025 | Enter moves right; from Cr/Dr to VchNo of the next row, adding one after the last | TR_AC_OPBL.cs:2992-3096 | `apps/web/app/(app)/txn/ac-opbl/billGridKeys.ts:57-83`; `apps/web/app/(app)/txn/ac-opbl/BillGrid.tsx:59-71` | SAME | apps/web/test/partyOpeningGrid.test.ts; apps/web/test/features/modules/partyOpening.mjs (keyboard.bill-grid-enter-flow) | - |
 | POP-026 | Enter on a blank VchNo goes to Opening Amount | TR_AC_OPBL.cs:2992-3058 | `apps/web/app/(app)/txn/ac-opbl/billGridKeys.ts:42-49` | SAME | apps/web/test/partyOpeningGrid.test.ts (sends Enter on a blank VchNo to Opening Amount) | - |
-| POP-027 | Ctrl+D removes a bill row | TR_AC_OPBL.cs:2992-3096 | `apps/web/app/(app)/txn/ac-opbl/BillGrid.tsx:45-50` | WEB-CHANGE | - | Web only: the desktop grid has no key to remove a row, so a wrong row can only be blanked there (desktop-adaptations.md, WP-FX11). |
+| POP-027 | Ctrl+D removes a bill row | TR_AC_OPBL.cs:2992-3096 | `apps/web/app/(app)/txn/ac-opbl/BillGrid.tsx:45-50` | WEB-CHANGE | `apps/web/test/features/modules/partyOpening.mjs` (children.remove-asks) | Web only: the desktop grid has no key to remove a row, so a wrong row can only be blanked there (desktop-adaptations.md, WP-FX11). It asks first, as the other grids do. |
 
 ## Opening boxes and list
 

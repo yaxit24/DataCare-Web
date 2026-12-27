@@ -239,6 +239,11 @@ export function useLinkedOldPurchase(
   // The stored state the request is compared with: which metals are linked, on which party and date.
   const [base, setBase] = useState<{ metals: Metal[]; party: string; date: string } | null>(null);
   const [open, setOpen] = useState<{ metal: Metal; index: number } | null>(null);
+  /**
+   * B366: the metals whose amount was typed as 0. The desktop then opens nothing and saves OLD_GL_AMT 0, while the URD
+   * purchase stays posted and linked (TR_SALE.cs:18756-18842 only for an amount, :15064); its reopen shows the 0.
+   */
+  const [off, setOff] = useState<Metal[]>([]);
   const rowsRef = useRef<HTMLDivElement>(null);
   const silverRef = useRef<HTMLButtonElement>(null);
   const goldRef = useRef<HTMLButtonElement>(null);
@@ -249,8 +254,9 @@ export function useLinkedOldPurchase(
     const lockedRows = (locked ?? []).filter((s) => s.metal === metal);
     const list = drafts[metal] ?? [];
     const last = locked ? lockedRows[lockedRows.length - 1] : list[list.length - 1];
-    const amount = last?.amount ?? 0;
-    const netWt = last?.netWt ?? 0;
+    const taken = !off.includes(metal);
+    const amount = taken ? (last?.amount ?? 0) : 0;
+    const netWt = taken ? (last?.netWt ?? 0) : 0;
     const label = locked
       ? lockedRows.map((x) => `${x.coBook}/${x.vchNo}`).join(', ')
       : list.map((d) => d.stored ?? 'not saved yet').join(', ');
@@ -263,13 +269,26 @@ export function useLinkedOldPurchase(
     setLocked(null);
     setBase(null);
     setOpen(null);
+    setOff([]);
   };
 
   /** GET /sales/:vchNo `linkedOldPurchases[]`: the full purchase with the Purchase view right, else amounts only. */
-  const load = (view: { linkedOldPurchases?: any[]; acCode?: unknown; vchDate?: unknown }) => {
+  const load = (view: {
+    linkedOldPurchases?: any[];
+    acCode?: unknown;
+    vchDate?: unknown;
+    oldGoldAmount?: unknown;
+    oldSilverAmount?: unknown;
+  }) => {
     reset();
     const found = Array.isArray(view.linkedOldPurchases) ? view.linkedOldPurchases : [];
     if (!found.length) return;
+    const saved = { G: view.oldGoldAmount, S: view.oldSilverAmount };
+    setOff(
+      (['G', 'S'] as const).filter(
+        (m) => saved[m] != null && Number(saved[m]) === 0 && found.some((x) => metalOf(x) === m),
+      ),
+    );
     setBase({
       metals: found.map(metalOf),
       party: String(view.acCode ?? ''),
@@ -419,12 +438,19 @@ export function useLinkedOldPurchase(
     focusAfter.current = () => (metal === 'G' ? goldRef : silverRef).current;
     setOpen(null);
   };
-  const removeAt = (metal: Metal, index: number) =>
+  /** Asks first (B366): a purchase that was saved is deleted with the bill's save, its gold taken out of stock again. */
+  const removeAt = (metal: Metal, index: number): boolean => {
+    const stored = drafts[metal]?.[index]?.stored;
+    const what = stored ? `Purchase ${stored} is deleted when you save` : 'What you typed is lost';
+    if (!window.confirm(`Remove this Old ${WORD[metal]} purchase? ${what}.`)) return false;
+    setOff((all) => all.filter((m) => m !== metal));
     setDrafts((all) => {
       const list = (all[metal] ?? []).filter((_, i) => i !== index);
       const { [metal]: _gone, ...rest } = all;
       return list.length ? { ...rest, [metal]: list } : rest;
     });
+    return true;
+  };
   const openLatest = (metal: Metal) =>
     setOpen({ metal, index: Math.max(0, (drafts[metal]?.length ?? 0) - 1) });
 
@@ -496,12 +522,12 @@ export function useLinkedOldPurchase(
           sale={sale}
           onCancel={() => close(open.metal)}
           onRemove={() => {
-            removeAt(open.metal, open.index);
-            close(open.metal);
+            if (removeAt(open.metal, open.index)) close(open.metal);
           }}
           onDone={(d) => {
             const before = drafts[open.metal]?.[open.index];
             const dirty = !before || before.dirty || signature(before) !== signature(d);
+            setOff((all) => all.filter((m) => m !== open.metal));
             setDrafts((all) => {
               const list = [...(all[open.metal] ?? [])];
               list[open.index] = { ...d, vchNo: before?.vchNo, dirty };
@@ -517,11 +543,18 @@ export function useLinkedOldPurchase(
 
   /**
    * An amount typed in the totals' Old Gold / Old Silver row (TR_SALE.cs:18756-18834): another figure than the row's own
-   * opens a purchase; false when nothing opens.
+   * opens a purchase; false when nothing opens. A 0 takes the amount off the bill and leaves the purchase as it is; the
+   * purchase's own amount typed again brings it back (OldGoldPurcAmt, :18762).
    */
   const openTyped = (metal: Metal, typed: number): boolean => {
     const now = rows.find((row) => row.metal === metal)?.amount ?? 0;
-    if (!sale.enabled || locked || typed === now) return false;
+    if (!sale.enabled || typed === now) return false;
+    const list = locked ? locked.filter((s) => s.metal === metal) : (drafts[metal] ?? []);
+    if (typed === 0 || (now === 0 && typed === list[list.length - 1]?.amount)) {
+      setOff((all) => [...all.filter((m) => m !== metal), ...(typed === 0 ? [metal] : [])]);
+      return false;
+    }
+    if (locked) return false;
     setOpen({ metal, index: drafts[metal]?.length ?? 0 });
     return true;
   };
@@ -529,7 +562,10 @@ export function useLinkedOldPurchase(
     G: sale.enabled ? (rows[0]?.amount ?? 0) : 0,
     S: sale.enabled ? (rows[1]?.amount ?? 0) : 0,
   };
-  return { amount, amounts, openTyped, load, reset, body, saved, walkInCash, node };
+  /** The request's `oldMetalOff`: the metals taken off the bill whose purchase stays (absent without one). */
+  const taken = off.map((m) => KEY[m]);
+  const offBody = sale.enabled && taken.length ? taken : undefined;
+  return { amount, amounts, offBody, openTyped, load, reset, body, saved, walkInCash, node };
 }
 
 type UrdResolved = { coBook: string; bookName: string } | { error: string };

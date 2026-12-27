@@ -172,6 +172,7 @@ export function SalesOrderItemGrid({
                     <LookupPicker
                       entity="items"
                       ariaLabel={`Item code ${i + 1}`}
+                      required // Enter on a blank code opens the help (TR_SALE_ORD.cs:7764-7790, B369)
                       value={r.itCode}
                       maxLength={5}
                       onChange={(v) => onCell(i, 'itCode', v)}

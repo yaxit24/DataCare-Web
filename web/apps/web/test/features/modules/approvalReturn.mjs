@@ -1415,11 +1415,12 @@ export const approvalReturn = {
           png.length,
           png,
         );
-        const page = await prepareReturn(ctx, issue);
-        const [answer] = await Promise.all([
-          page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/image')),
-          label(page, 'Pcs line 1').focus(),
-        ]);
+        // The import already selects line 1, so its picture can be asked for before the cursor is put there.
+        const session = await ctx.session();
+        const answered = session.page.waitForResponse((r) => isApi(r, 'GET', '/tour/return/image'));
+        const page = await prepareReturn(ctx, issue, session);
+        await label(page, 'Pcs line 1').focus();
+        const answer = await answered;
         assert.equal(answer.status(), 200);
         assert.equal(new URL(answer.url()).searchParams.get('coBook'), RETURN_BOOK);
         const preview = page.getByTestId('approval-image-preview');
