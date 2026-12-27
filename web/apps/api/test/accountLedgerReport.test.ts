@@ -50,7 +50,9 @@ describe('account ledger — zero-balance inclusion (RP_LEDR.cs:6421)', () => {
     // a residual in any component keeps the row
     expect(summaryIsZero(0.01, 0, 0)).toBe(false);
     expect(summaryIsZero(0, 0.001, 0)).toBe(false);
-    expect(summaryIsZero(0, 0, -0.004)).toBe(false);
+    // silver counts with two decimals (the HAVING's '0.00', :6422; U351)
+    expect(summaryIsZero(0, 0, -0.005)).toBe(false);
+    expect(summaryIsZero(0, 0, -0.004)).toBe(true);
   });
 });
 
