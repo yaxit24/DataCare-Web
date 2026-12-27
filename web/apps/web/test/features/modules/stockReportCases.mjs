@@ -76,11 +76,9 @@ export const dataCases = [
       assert.equal(await stock.count(), 1);
       assert.equal(((await stock.first().textContent()) ?? '').trim(), 'Stock Report');
       assert.equal(await tag.count(), 1);
-      // The Lite menu says "Tag Stock" (MDI_FORM, liteMenus.ts).
-      const lite = process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() === 'L';
       assert.equal(
         ((await tag.first().textContent()) ?? '').trim(),
-        lite ? 'Tag Stock' : 'Tag-Stock Report',
+        process.env.FEATURE_E2E_EDITION === 'L' ? 'Tag Stock' : 'Tag-Stock Report',
       );
       await page.goto(ROUTE);
       await page.getByRole('heading', { name: 'Stock Report', exact: true }).waitFor();
