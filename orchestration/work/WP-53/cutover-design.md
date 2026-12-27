@@ -763,6 +763,12 @@ Stock (which tags are in stock) and the next voucher number of every book. Items
 (`STK_DISPLAY` 'N', or no item master) are counted as `notShown`. Exit 0 equal, 2 differences, 1 stopped. Not covered
 here: GST Report, Cash Bank, orders and approvals; their rows and totals are compared in L1 and L2, their screens in S8.
 
+**The moved shop goes on working (S8), first part.** `apps/api/test/movedShop.routes.db.test.ts` brings in the desktop's own
+template company (number codes, location 00) with `loadTrial` and `openTrial` and enters a purchase, sales with cash, card
+and old gold, a cash sale on 00045, receipts, payments and orders over the web's routes. Each posts to the accounts of the
+book's own slots. Still to come: vouchers the desktop wrote (reprint, sell its tag, receipt against its bill, adjust its
+order, return its approval, next number, tag label), which wait for the sample; and the same on the screens.
+
 ## 8. Open questions for the owner
 
 | # | Question | Default if no answer |
