@@ -2615,6 +2615,22 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
 - **An old-year voucher changed after the carry.** On both sides the carried rows stay until Balance TrFr runs again. The web's
   Ledger Report reads the parties of the earlier years, so it follows the change at once; the balance on a voucher screen
   and Party Opening follow after the next Balance TrFr. The desktop's follow only then, everywhere.
+- **The operator is told that the carry is out of date (B326; C14).** The desktop says nothing. On the web the reply to a
+  save, change or delete of a voucher names the new year when the voucher's year was already carried (header
+  `X-Year-Carried`), and the page says "The balances of 2026-2027 were already carried to 2027-2028. Run Company > Balance
+  TrFr again ..." until it is closed or Balance TrFr is opened. Data Refresh > Account > Party Opening in the new year
+  lists each account whose carried opening is no longer the closing of the year before, with both figures, instead of
+  counting it as a match; it never carries by itself (`web/apps/api/src/modules/ops/carriedYear.ts`).
+
+## Year change: C14
+
+- **A code with a balance and no account in Party Master (B324).** The desktop's carry reads `AC_DATA LEFT JOIN AC_MAST` and
+  keeps `B.AC_MAIN_GR < '3'` (`BtmSchm.cs:2695-2709`), so such a code has no main group and is dropped without a word. The
+  web looks for them before it writes anything, names each one with its balance and stops; nothing is carried until the
+  account exists. A code whose rows add up to nothing does not stop it.
+- **Dates that overlap another year (B325).** Each desktop year is a database of its own and MS_YEAR does not compare dates
+  (`MS_YEAR.cs:1140-1201`). Here the years of a company share one database, and a day may belong to one year only: Save is
+  refused, for a new year and for a changed one, and names the year in the way.
 
 ## Sales: cash party, credit notes, item type (WP-FX4)
 

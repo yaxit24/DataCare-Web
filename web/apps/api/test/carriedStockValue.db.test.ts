@@ -151,6 +151,24 @@ const RUN = process.env.RUN_DB_INTEGRITY_TESTS === '1';
     expect((await sheet(1, '02')).total).toBe(0);
   });
 
+  it('B327: a carried tag opens with its own weights and amounts, not its last stock row (Ac_Stock.cs:22-29)', async () => {
+    const tag = { CO_CODE: CO, LC_CODE: '01', IT_CODE: 'ITGB', TAG_NO: 'T1', VCH_SRNO: 7 };
+    await add('BAR_DETL', { ...tag, ITM_PCS: 1, ITM_GWT: 3, ITM_NWT: 2.5, ITM_FINE: 2.5 });
+    try {
+      expect((await sheet(1)).rows.map((x) => [x.code, x.clNwt])).toEqual([
+        ['GA', 10],
+        ['GB', 2.5],
+      ]);
+      expect(await fineOf(1)).toBe(11.7);
+      // The year the tag moved in keeps its own rows.
+      expect(await fineOf(0)).toBe(13.2);
+    } finally {
+      await run((tx: any) =>
+        tx.$executeRawUnsafe(`DELETE FROM "BAR_DETL" WHERE tenant_id=$1`, tenantId),
+      );
+    }
+  });
+
   it('Year-End Close shows the carried fine: carry, no movement, carry again', async () => {
     // The carry writes net 10 at the average touch 92 (G42): 9.2, and the tag stands with its own 4.
     expect(await fineOf(1)).toBe(13.2);

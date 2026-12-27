@@ -147,6 +147,44 @@ export const yearCreateDefaultCases = [
     },
   ),
   base(
+    'invalid.dates-of-another-year',
+    'T06',
+    'refusal',
+    'MS_YEAR.cs:1140-1201 compares no dates, each desktop year being a database; on the web Save names the year the dates overlap (B325)',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await page.goto('/masters/year-create');
+      const code = await opened(page);
+      const open = await code.inputValue();
+      const before = await yearRows(ctx);
+      try {
+        // Only the code is typed: the dates stay those the form opened with (YCR-005).
+        await code.fill('2043-2044');
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (r) => new URL(r.url()).pathname === '/api/years' && r.request().method() === 'POST',
+          ),
+          page.getByRole('button', { name: 'Create Year', exact: true }).click(),
+        ]);
+        assert.equal(response.status(), 400, await response.text());
+        const alert = page.locator('.msg.err');
+        await alert.waitFor();
+        const said = (await alert.innerText()).trim();
+        assert.match(said, /overlaps the year \d{4}-\d{4} .* of the year 2043-2044\./);
+        const database = await yearRows(ctx);
+        assert.deepEqual(database, before);
+        await ctx.shot(page, 'dates-of-another-year');
+        return {
+          observation: `${open} open, 2043-2044 typed: ${said}`,
+          expected: before,
+          database,
+        };
+      } finally {
+        await dropYears(ctx, ['2043-2044']);
+      }
+    },
+  ),
+  base(
     'entry.existing-year-shows-its-dates',
     'T01',
     'read-only',

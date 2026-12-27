@@ -7,6 +7,7 @@ import {
   PageContextError,
   type PageContextTicket,
 } from './pageContext';
+import { notifyYearCarried, YEAR_CARRIED_HEADER } from './carriedYear';
 import { notifyDataChanged } from './dataChanged';
 import { createOpenedVersions } from './openedVersions';
 import { noAnswerMessage, withPlainMessage, type FailedRequest } from './plainErrors';
@@ -261,8 +262,10 @@ async function call<T = any>(
   if (ticket && routeOf(path) === '/me') worker = workerOf(body) ?? worker;
   if (ticket && ['/me', '/auth/refresh'].includes(routeOf(path) ?? '')) observeContext(body);
   // U30: a successful write tells the read-only displays (the party balance banner) to read again.
-  if (method !== 'GET') notifyDataChanged();
-  else openedVersions.opened(path, body);
+  if (method !== 'GET') {
+    notifyDataChanged();
+    notifyYearCarried(res.headers.get(YEAR_CARRIED_HEADER));
+  } else openedVersions.opened(path, body);
   // /context/select is an intentional transition; its caller owns explicit navigation.
   return body as T;
 }

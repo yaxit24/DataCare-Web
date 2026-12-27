@@ -20,9 +20,9 @@ import { switchSessionYear } from '../../../../lib/switchYear';
  *  counts alternate years (:884-893), and the focus on the year code. The server works those values out (GET
  *  /years/defaults): today is the shop's day in the business time zone, not this browser's, and the alternate-year flag
  *  is the company's own setting, known before it has a year row. A year code that already exists shows its stored
- *  dates (DISPLAY_DATA, :899-915). The dates are typed in the desktop's masked boxes (SetDate on Enter). Unlike the
- *  desktop, which keeps the dates it opened with, they follow a typed year code until a date is typed
- *  (docs/handbook/web/desktop-adaptations.md). */
+ *  dates (DISPLAY_DATA, :899-915). The dates are typed in the desktop's masked boxes (SetDate on Enter). As on the
+ *  desktop, a new year code leaves the dates on the form as they are (:1079-1088; YCR-005); the server refuses dates
+ *  that overlap another year of the company and names that year (B325, docs/handbook/web/desktop-adaptations.md). */
 interface Year {
   coYear: string;
   opDate: string | null;
