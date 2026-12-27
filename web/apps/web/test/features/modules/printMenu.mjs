@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+
 /** The Print Menu a save opens over the cleared form (MS_PRINT; TR_SALE.cs:16079, TR_SALE_ORD.cs:9640). */
 export const printMenu = (page) => page.getByRole('dialog', { name: 'Print Menu', exact: true });
 
@@ -16,8 +18,33 @@ export async function closePrintMenu(page, saved) {
     return; // a user without the print right gets none
   }
   if (await question.count()) return;
-  await menu.getByRole('button', { name: 'Exit', exact: true }).click();
+  await leavePrintMenuByEnter(page);
+}
+
+/** A question that starts on No (MsgBoxStyle 260, 292): Enter answers No, and Yes is pressed. */
+export async function answerNoFirst(page, text, yes) {
+  const question = page.getByRole('alertdialog', { name: text });
+  await question.waitFor();
+  await page.waitForFunction(() => document.activeElement?.textContent === 'No', null, {
+    timeout: 5000,
+  });
+  if (yes) await question.getByRole('button', { name: 'Yes', exact: true }).click();
+  else await page.keyboard.press('Enter');
+  await question.waitFor({ state: 'detached' });
+}
+
+/** The menu starts on Exit (MS_PRINT.cs:398-411 with the installed PRINT_FORM_BTN = E): Enter closes it without a print. */
+export async function leavePrintMenuByEnter(page) {
+  const menu = printMenu(page);
+  await menu.waitFor();
+  assert.deepEqual(await menu.getByRole('button').allTextContents(), ['View', 'Print', 'Exit']);
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Exit', null, {
+    timeout: 5000,
+  });
+  const windows = page.context().pages().length;
+  await page.keyboard.press('Enter');
   await menu.waitFor({ state: 'detached' });
+  assert.equal(page.context().pages().length, windows, 'Enter opened a print');
 }
 
 /** The cursor is in the number box again after the menu (CLEAR_DATA: TR_SALE.cs:14069, TR_SALE_ORD.cs:8521). */

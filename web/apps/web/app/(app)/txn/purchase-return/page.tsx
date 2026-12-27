@@ -7,6 +7,7 @@ import {
   useRoundingPolicy,
   useEditionCode,
 } from '../../../../components/BusinessScope';
+import { useNoFirstQuestion } from '../../../../components/useNoFirstQuestion';
 import { companyFlag, useCompanySettingsState } from '../../../../lib/companySettings';
 import { BookSelect, type ScopeBook } from '../../../../components/BookSelect';
 import {
@@ -93,6 +94,10 @@ const IMPORT_QUESTION = 'All Item In This Voucher Import?';
 
 export default function PurchaseReturnPage() {
   const router = useRouter();
+  const noFirst = useNoFirstQuestion();
+  const add1Ref = useRef<HTMLInputElement>(null);
+  const focusFirstTag = () =>
+    document.querySelector<HTMLElement>('input[aria-label="TagNo line 1"]')?.focus();
   const settingsState = useCompanySettingsState();
   const companySettings = settingsState.values;
   const { coYear, lcCode } = useBusinessScope();
@@ -656,6 +661,15 @@ export default function PurchaseReturnPage() {
                 maxLength={50}
                 readOnly={!walkIn}
                 onChange={(e) => setAcName(e.target.value)}
+                onKeyDown={(e) => {
+                  // tAcName_KeyDown (:6600-6625): Yes goes to the address, No to the grid.
+                  if (e.key !== 'Enter' || !walkIn) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  void noFirst
+                    .ask('Creat New Addres ?')
+                    .then((yes) => (yes ? add1Ref.current?.focus() : focusFirstTag()));
+                }}
               />
             </div>
             {walkIn &&
@@ -671,8 +685,15 @@ export default function PurchaseReturnPage() {
                 <div className="field" key={key}>
                   <label>{label}</label>
                   <input
+                    ref={key === 'add1' ? add1Ref : undefined}
                     aria-label={label}
                     value={address[key]}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter' || key !== 'mobile') return; // tMobile_KeyDown (:6671-6684)
+                      e.preventDefault();
+                      e.stopPropagation();
+                      focusFirstTag();
+                    }}
                     onChange={(e) => setAddress((a) => ({ ...a, [key]: e.target.value }))}
                   />
                 </div>
@@ -744,7 +765,12 @@ export default function PurchaseReturnPage() {
                 setEmpName(name);
               }}
             />
-            <NarrationField basePath="/purchase-returns" value={vchDesc} onChange={setVchDesc} />
+            <NarrationField
+              basePath="/purchase-returns"
+              value={vchDesc}
+              onChange={setVchDesc}
+              maxLength={230} // tVchDesc, TR_KR_ISU.cs:2556
+            />
             <div className="field">
               <label>Bank Name</label>
               <input
@@ -824,6 +850,7 @@ export default function PurchaseReturnPage() {
           }}
         />
       )}
+      {noFirst.question}
       {printMenu && (
         <PrintMenu
           duplicate={helps?.duplicatePrint ?? false}
