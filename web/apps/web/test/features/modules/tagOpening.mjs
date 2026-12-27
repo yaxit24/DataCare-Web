@@ -530,7 +530,10 @@ export const tagOpening = {
             await openScreen(page, { tagGen });
             if (tagGen) {
               await pick(page, 'Stock Item Code', GOLD);
-              await page.getByLabel('Lot No', { exact: true }).fill('L32');
+              const lot = page.getByLabel('Lot No', { exact: true });
+              await lot.fill('L'.repeat(15));
+              assert.equal((await lot.inputValue()).length, 10, 'tLotNo, TR_TAG_OPBL.cs:3712');
+              await lot.fill('L32');
             }
             await page.getByLabel('Lot Touch', { exact: true }).fill('92');
             await page.getByLabel('Lot Wastage %', { exact: true }).fill('1.5');

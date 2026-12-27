@@ -1638,7 +1638,8 @@ keeps the old number in SF_NO. The web has it as `Tag Re Number` on an opened vo
 ## Sales Return header and print (WP-T2)
 
 - **Print Menu.** After a save the desktop clears the form and opens `MS_PRINT` (Original, Duplicate, Triplicate;
-  Print, View, Exit; `TR_SALE_RTN.cs:13612-13616`, `:15170-15266`, `MS_PRINT.cs:283-342`). The web shows the same
+  View, Print, Exit, the cursor on Exit as `PRINT_FORM_BTN` is installed; `TR_SALE_RTN.cs:13612-13616`, `:15170-15266`,
+  `MS_PRINT.cs:283-342`, `:398-411`). The web shows the same
   menu in the page; Print and View open the credit note (`GET /sales-returns/:vchNo/print`, `copy=O/D/T`) in a new
   window and the browser prints it, since the server has no local printer. Duplicate is ticked when `CO_SET.DUP_PRINT`
   is `Y`, as `MsSlDupPrint` does.

@@ -274,6 +274,8 @@ export const issueFormCases = (C) => [
       await page.getByText(`Loaded voucher ${savedNo}`, { exact: true }).waitFor();
       await page.getByRole('heading', { name: 'Approval Issue', exact: true }).dblclick();
       await page.getByTestId('approval-issue-hidden-no').waitFor();
+      await label(page, 'Vch Desc').fill('N'.repeat(230));
+      assert.equal((await label(page, 'Vch Desc').inputValue()).length, 200, 'TR_APR_ISU.cs:2244');
       await label(page, 'Vch Desc').fill('second, changed');
       const updated = await saveApproval(page, 'issue', 'PUT');
       assert.equal(updated.status(), 200);
