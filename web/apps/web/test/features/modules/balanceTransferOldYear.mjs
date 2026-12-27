@@ -119,6 +119,7 @@ export const oldYearCases = [
 
           await switchYear(page, next[0].year);
           await page.goto('/utilities/data-refresh');
+          await page.getByRole('button', { name: 'Account', exact: true }).click();
           await page.locator('#account-family').selectOption('party-opening');
           await page.getByRole('button', { name: 'Check vouchers', exact: true }).click();
           const row = page.locator('tr', { hasText: `${PARTY.code}/A` }).first();

@@ -89,7 +89,9 @@ const firstYearCases = [
         await page.keyboard.press('Enter');
         assert.equal(await active(), ids.year);
         // Tab order of the fields: each masked date box is one stop.
-        await year.fill('2043-2044');
+        // Its own dates: those the form opened with are another year's (B325).
+        await fillYear(page, '2043-2044');
+        await year.focus();
         const tabbed = [];
         for (let i = 0; i < 2; i += 1) {
           await page.keyboard.press('Tab');
