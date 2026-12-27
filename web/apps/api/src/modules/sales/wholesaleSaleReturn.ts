@@ -516,7 +516,7 @@ async function resolveLinesTx(
     });
     const pcs = n(source?.ITM_PCS ?? value.pcs);
     const rateType = text(value.rateType || source?.RATE_TYPE || item.RATE_TYPE);
-    const rate = rounding.roundItemRate(n(value.rate ?? source?.ITM_RATE));
+    const rate = n(value.rate ?? source?.ITM_RATE);
     const itmAmount = itemAmount(rateType, pcs, fineWt, rate);
     const labourType = text(value.labourType || source?.LBR_TYPE || 'G');
     const labourRate = money(value.labourRate ?? source?.LBR_RATE ?? item.IT_LBR_RATE);

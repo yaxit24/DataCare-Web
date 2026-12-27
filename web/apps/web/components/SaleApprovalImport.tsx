@@ -58,11 +58,14 @@ export function useSaleApprovalNo() {
 
 export function SaleApprovalImport<T>({
   apr,
+  vchDate,
   blank,
   party,
   onLines,
 }: {
   apr: ReturnType<typeof useSaleApprovalNo>;
+  /** The bill's date: its Daily Rate prices the lines when today has none (B342). */
+  vchDate: string;
   blank: () => T;
   /** The bill takes the approval's party (TR_SALE.cs:20042-20048) and, from it, the GST split. */
   party: {
@@ -96,6 +99,7 @@ export function SaleApprovalImport<T>({
         aprYear: issueYear,
         aprBook: issueBook,
         aprNo: issueNo,
+        vchDate,
       });
       const got = await get<Imported>(`/sales/approval-import?${q}`);
       if (!got.found) return openHelp();

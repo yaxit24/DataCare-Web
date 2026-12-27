@@ -598,6 +598,94 @@ const LINE = { itCode: 'GLD01', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6, rat
     }
   });
 
+  it('B342: an approval line is priced by the rates of today, and by those of the bill date when today has none', async () => {
+    const [billDay, noRates] = [`${startYear}-06-20`, `${startYear}-06-21`];
+    await exec(
+      `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
+       VALUES ($1,'01','01',$2::date,1,'E1',57040)`,
+      tenantId,
+      billDay,
+    );
+    await exec(
+      `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO","VCH_DATE","AC_CODE","IT_CODE","TAG_NO",
+          "ITM_PCS","ITM_GWT","ITM_NWT","ITM_TOUCH","RATE_TYPE","ISU_REC")
+       VALUES ($1,'01','01',$2,'TUR','00072',1,1,$3::date,'CUST01','GLD01','N',1,6.4,6.4,91.6,'G','N')`,
+      tenantId,
+      YEAR,
+      billDay,
+    );
+    const setToday = async (rate: number | null) => {
+      await exec(
+        `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "VCH_DATE"::date=$2::date`,
+        tenantId,
+        TODAY,
+      );
+      if (rate != null)
+        await exec(
+          `INSERT INTO "RATE_MAST"(tenant_id,"CO_CODE","LC_CODE","VCH_DATE","SR_NO","GR_CODE","GR_RATE")
+           VALUES ($1,'01','01',$2::date,1,'E1',$3)`,
+          tenantId,
+          TODAY,
+          rate,
+        );
+    };
+    const importedRate = async (vchDate: string) => {
+      const got = await call(
+        'GET',
+        `/sales/approval-import?aprYear=${YEAR}&aprBook=TUR&aprNo=00072&vchDate=${vchDate}`,
+      );
+      expect(got.statusCode, got.body).toBe(200);
+      return got.json().lines[0].rate as number | undefined;
+    };
+    try {
+      await setToday(71000);
+      expect(await importedRate(billDay)).toBe(7100);
+      await setToday(null);
+      expect(await importedRate(billDay)).toBe(5704);
+      expect(await importedRate(noRates)).toBeUndefined();
+      const refused = await call(
+        'GET',
+        `/sales/approval-import?aprYear=${YEAR}&aprBook=TUR&aprNo=00072&vchDate=20-06`,
+      );
+      expect(refused.statusCode).toBe(400);
+    } finally {
+      await setToday(71000); // as the tag scan case left it
+      await exec(
+        `DELETE FROM "RATE_MAST" WHERE tenant_id=$1 AND "VCH_DATE"::date=$2::date`,
+        tenantId,
+        billDay,
+      );
+      await exec(`DELETE FROM "APR_DETL" WHERE tenant_id=$1 AND "VCH_NO"='00072'`, tenantId);
+    }
+  });
+
+  it('B341: a rate with paise is multiplied as typed although ITM_RATE_ROF is 0 (TR_SALE.cs:10795-10811)', async () => {
+    const [set] = await rows<{ rof: string | null }>(
+      `SELECT "ITM_RATE_ROF"::text rof FROM "CO_SET" WHERE tenant_id=$1 LIMIT 1`,
+    );
+    await exec(`UPDATE "CO_SET" SET "ITM_RATE_ROF"=0 WHERE tenant_id=$1`, tenantId);
+    try {
+      // 20 g x 61.60 = 1,232; the rounded rate 62 gave 1,240.
+      const vchNo = await savedSale({
+        cashAmt: 1268.96,
+        lines: [{ ...LINE, grossWt: 20, netWt: 20, rate: 61.6 }],
+      });
+      expect(
+        await rows(
+          `SELECT "ITM_RATE"::float rate,"ITM_AMT"::float amt FROM "SL_DETL"
+            WHERE tenant_id=$1 AND "CO_BOOK"='SL' AND "VCH_NO"=$2`,
+          vchNo,
+        ),
+      ).toEqual([{ rate: 61.6, amt: 1232 }]);
+    } finally {
+      await exec(
+        `UPDATE "CO_SET" SET "ITM_RATE_ROF"=$2::numeric WHERE tenant_id=$1`,
+        tenantId,
+        set!.rof,
+      );
+    }
+  });
+
   it('B114/G107: an approval line imports its LBR_TYPE as stored, blank included, and the bill posts and reopens by it (TR_SALE.cs:20245-20257)', async () => {
     await exec(
       `INSERT INTO "APR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","OLD_SRNO","VCH_DATE","AC_CODE","IT_CODE","TAG_NO",
