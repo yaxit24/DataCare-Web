@@ -1,4 +1,4 @@
-import { approvalOfYearSql } from '../../shared/carriedOpenRows.js';
+import { approvalOfYearSql, approvalOutInYearSql } from '../../shared/carriedOpenRows.js';
 import type { ApprovalMode } from './approvalLayouts.js';
 import { APPROVAL_BOOK_FAMILIES, APPROVAL_RESOLVED_STATUSES } from './approvalLayouts.js';
 import type { SqlQuery } from './salesQuery.js';
@@ -68,15 +68,18 @@ export function buildApprovalQuery(args: ApprovalQueryArgs): SqlQuery {
   if (args.scope.lcCode) where.push(`a."LC_CODE"::text=${bind(args.scope.lcCode)}`);
   // The desktop asks no year (RP_ALL.cs:8152): its database holds the year's lines and those of earlier years still out,
   // which Balance Transfer copies with their old CO_YEAR (BtmSchm.cs:3963-3969). D4's per-year scope, with the carry.
-  if (args.scope.coYear) where.push(approvalOfYearSql('a', bind(args.scope.coYear)));
+  const year = args.scope.coYear ? bind(args.scope.coYear) : null;
+  if (year) where.push(approvalOfYearSql('a', year));
 
   // Every approval button requires APR ISU (RP_ALL.cs:8153, 8228, 8303); the provisioned legacy family is
   // accepted as an explicit, recorded compatibility (D6), not as a desktop rule.
   const families = APPROVAL_BOOK_FAMILIES.map((f) => bind(f));
   where.push(`bk."MAIN_BOOK"::text IN (${families.join(', ')})`);
 
-  // Pending selects exact N (RP_ALL.cs:8302 {{AND {APR_DETL.ISU_REC} = 'N'}}); a null is not N.
-  if (args.mode === 'pending') where.push(`a."ISU_REC"=${bind('N')}`);
+  // Pending selects exact N (RP_ALL.cs:8302 {{AND {APR_DETL.ISU_REC} = 'N'}}); a null is not N. The state is the one of the
+  // open year's database (B328).
+  const stillOut = year ? approvalOutInYearSql('a', year) : `a."ISU_REC"='N'`;
+  if (args.mode === 'pending') where.push(stillOut);
 
   // RP_ALL.cs:8186 {{if (Operators.CompareString(DC_Main.MsDataType, "A", false) == 0)}} and :8192 (B).
   // The setting is bound, never interpolated from a client SQL fragment (D3). The column is selected only
@@ -100,7 +103,7 @@ export function buildApprovalQuery(args: ApprovalQueryArgs): SqlQuery {
   // InOut: InPcs is ITM_PCS when ISU_REC='Y', PanPcs = OutPcs − InPcs (AprInOut.xml:293, 300, 304).
   // Legacy R is also resolved (D6). The two CASE expressions share one bound array.
   const resolved = bind([...APPROVAL_RESOLVED_STATUSES]);
-  const inPcs = `CASE WHEN a."ISU_REC"::text=ANY(${resolved}::text[]) THEN ${NUM('a."ITM_PCS"')} ELSE 0 END`;
+  const inPcs = `CASE WHEN a."ISU_REC"::text=ANY(${resolved}::text[]) AND NOT ${stillOut} THEN ${NUM('a."ITM_PCS"')} ELSE 0 END`;
 
   // LC_CODE is projected as lcCode so the layouts' voucher/line keys can tell two same-numbered vouchers in
   // two locations apart (approvalLayouts.ts VOUCHER_KEY); the desktop templates sum every selected row
@@ -120,7 +123,8 @@ export function buildApprovalQuery(args: ApprovalQueryArgs): SqlQuery {
        ${NUM('a."ITM_AMT"')} AS "itemAmount", ${NUM('a."LBR_AMT"')} AS "labourAmount",
        ${NUM('a."NET_AMT"')} AS "netAmount",
        ${NUM('a."ITM_PCS"')} AS "outPcs", ${inPcs} AS "inPcs",
-       ${NUM('a."ITM_PCS"')} - ${inPcs} AS "pendingPcs", a."ISU_REC" AS "status"
+       ${NUM('a."ITM_PCS"')} - ${inPcs} AS "pendingPcs",
+       CASE WHEN ${stillOut} THEN 'N' ELSE a."ISU_REC" END AS "status"
   FROM "APR_DETL" a
   JOIN LATERAL (
     SELECT ${bookColumns} FROM "BOOK_DATA" b0
