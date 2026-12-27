@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 import { assertPortsFree, realStackTarget } from '../real-stack-target.mjs';
 import { IS_WIN, PYTHON, killTree } from '../../../../scripts/proc.mjs';
 import { businessTimeZone, businessToday } from './fixtures/businessClock.mjs';
+import { assertionCalls, countAssertions, weakness } from './caseChecks.mjs';
 
 /**
  * Feature E2E harness (docs/handbook/web/testing.md §4a).
@@ -396,6 +397,8 @@ export async function runModule(stack, module, { onlyCases } = {}) {
   const startedAt = new Date().toISOString();
   const results = [];
   let interceptions = 0;
+  const weak = [];
+  countAssertions();
   for (const testCase of module.cases) {
     if (!testCase.applicable) {
       results.push({ id: testCase.id, status: 'not-applicable', observation: testCase.reason });
@@ -444,10 +447,13 @@ export async function runModule(stack, module, { onlyCases } = {}) {
     };
     const begun = Date.now();
     let outcome;
+    const assertedBefore = assertionCalls();
     try {
       const evidence = await testCase.run(ctx);
       assert(evidence && typeof evidence === 'object', `${testCase.id}: case must return evidence`);
       assert(evidence.observation, `${testCase.id}: case must report its observation`);
+      const why = weakness(evidence, assertionCalls() - assertedBefore);
+      if (why) weak.push(`${testCase.id}: ${why}`);
       for (const s of sessions)
         assert.deepEqual(s.consoleErrors, [], `${testCase.id}: browser console errors`);
       outcome = { status: 'passed', ...evidence };
@@ -524,7 +530,7 @@ export async function runModule(stack, module, { onlyCases } = {}) {
   };
   writeFileSync(resolve(moduleDir, 'run.json'), `${JSON.stringify(run, null, 2)}\n`);
   assert.equal(interceptions, 0, `${module.feature}: request interception is not allowed`);
-  return { matrix, run, moduleDir };
+  return { matrix, run, moduleDir, weak };
 }
 
 /** The contract's own validator, so the suite cannot drift from it. */

@@ -199,13 +199,14 @@ try {
   resetSavedLogins();
   for (const module of modules) {
     console.log(`\n=== ${module.feature}: ${module.title} (${module.cases.length} cases) ===`);
-    const { run, moduleDir } = await runModule(stack, module, { onlyCases });
+    const { run, moduleDir, weak } = await runModule(stack, module, { onlyCases });
     const { summary } = validateBundle(moduleDir);
     const gate = compareBaseline(module.feature, run, baseline);
     report.modules.push({ feature: module.feature, summary, gate });
     console.log(
       `  -> applicable ${summary.applicableCases}, passed ${summary.counts?.passed}, failed ${summary.counts?.failed}, blocked ${summary.counts?.blocked}, untested ${summary.counts?.untested}; browser pass ${summary.browserBusinessPassPct}%`,
     );
+    for (const line of weak) console.log(`  WEAK ${line}`);
     if (summary.errors?.length)
       gateProblems.push(...summary.errors.map((e) => `${module.feature}: bundle: ${e}`));
     gateProblems.push(...gate.newFailures.map((id) => `${module.feature}: NEW failure ${id}`));
