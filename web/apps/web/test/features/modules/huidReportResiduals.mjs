@@ -427,4 +427,43 @@ export const huidResidualCases = [
       };
     },
   ),
+  C(
+    'keys.tab-order-ties-blocked',
+    'T17',
+    'RP_HUID.cs:984-1048 the numbers 0 and 2 of Print and Excel are inside the bottom panel (TabIndex 13), so they tie with nothing; :1088 and :1120 the grid and Stock Tag share 7, and Windows takes the control added first (:1321 the grid, :1324 Stock Tag); :1736-1738 the arrow keys go to the grid',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      await open(page);
+      await view(page);
+      await page.getByLabel('Ac Code', { exact: true }).focus();
+      const walked = [];
+      for (let i = 0; i < 12 && walked.at(-1) !== 'Exit'; i++) {
+        await page.keyboard.press('Tab');
+        walked.push(
+          await page.evaluate(() => {
+            const el = document.activeElement;
+            return el.closest('[role="grid"]')
+              ? 'grid'
+              : el.getAttribute('aria-label') || el.textContent.trim();
+          }),
+        );
+      }
+      assert.deepEqual(
+        walked.filter((name, i) => name !== walked[i - 1]),
+        ['grid', 'Print', 'Excel', 'Cancel', 'Exit'],
+        'the grid once, then the bottom panel in its own order',
+      );
+      await page.getByLabel('Tag No', { exact: true }).focus();
+      await page.keyboard.press('ArrowDown');
+      assert.equal(
+        await page.evaluate(() => Boolean(document.activeElement.closest('[role="grid"]'))),
+        true,
+        'the arrow key goes from a box to the grid',
+      );
+      return {
+        observation: `After Ac Code: ${walked.join(' → ')}; Down from Tag No goes to the grid`,
+        expected: { bottomPanel: ['Print', 'Excel', 'Cancel', 'Exit'] },
+      };
+    },
+  ),
 ];
