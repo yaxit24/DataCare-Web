@@ -1,4 +1,5 @@
 import { ACCOUNT_PAIRS, type BuiltInAccount } from '@datacare/core';
+import { DESKTOP_DEFAULT_ACCOUNT_ROLES } from './bookTemplates.js';
 
 /** Named `...ValidationError` so that the routes answer 400 with its text. */
 export class BuiltInAccountValidationError extends Error {
@@ -57,4 +58,26 @@ export async function postedBuiltInAccountTx(
   return found && storedLedger.some((r) => String(r.AC_CODE ?? '').trim() === found.ac)
     ? found.ac
     : '';
+}
+
+/**
+ * An account the desktop names by its number in a master it writes (B406): that number when the company has it, else the
+ * account of the same role on a company made on the web (bookTemplates.ts). With neither, the number, as the desktop.
+ */
+export async function desktopRoleAccountTx(
+  tx: any,
+  scope: { tenantId?: string; coCode: string },
+  number: string,
+): Promise<string> {
+  const role = DESKTOP_DEFAULT_ACCOUNT_ROLES[number] ?? number;
+  const [row]: Array<{ ac: string }> = await tx.$queryRawUnsafe(
+    `SELECT btrim("AC_CODE"::text) ac FROM "AC_MAST"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND btrim("AC_CODE"::text) IN ($3::text,$4::text)
+      ORDER BY (btrim("AC_CODE"::text)=$3::text) DESC, row_id LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+    number,
+    role,
+  );
+  return row?.ac ?? number;
 }

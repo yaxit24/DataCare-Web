@@ -1,3 +1,4 @@
+import { desktopRoleAccountTx } from './builtInAccounts.js';
 import { insertRowTx } from '../posting/posting.js';
 import { ExcelReadValidationError, readExcelTable } from '../shared/excelSheet.js';
 import { withTxBudget } from '../shared/txBudget.js';
@@ -197,6 +198,8 @@ export async function importProductsAndGroups(
     const productNames = new Set(products.map((p) => key(p.n)));
     const groupCodes = new Set(groups.map((g) => key(g.c)));
     const made = { products: 0, groups: 0 };
+    const silverSale = await desktopRoleAccountTx(tx, scope, '00004');
+    const silverPurchase = await desktopRoleAccountTx(tx, scope, '00009');
     let number = 0;
     for (const cells of rows) {
       const name = capitals(cells, 0, 40);
@@ -230,8 +233,8 @@ export async function importProductsAndGroups(
         MELTING_PRC: 0,
         GR_RATE: 0,
         WEST_PRC: 0,
-        SALE_AC: '00004',
-        PURC_AC: '00009',
+        SALE_AC: silverSale,
+        PURC_AC: silverPurchase,
         HSN_CODE: '7113',
         MAIN_USER: 'ABC',
         TAX_PRC: 0,
