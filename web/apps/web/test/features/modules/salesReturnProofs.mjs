@@ -408,7 +408,11 @@ export function salesReturnProofCases(s) {
           const asks = ofBill.getByRole('alertdialog', { name: 'Sales Return Print... ?' });
           await asks.waitFor();
           assert.equal(await asks.locator('button:focus').innerText(), 'No');
-          await asks.locator('button:focus').press('Enter');
+          // The key press closes the window, sometimes before the key is up again; that it closed is asserted next.
+          await asks
+            .locator('button:focus')
+            .press('Enter')
+            .catch((error) => assert.match(String(error), /has been closed/));
           await becomes(page, async () => ofBill.isClosed(), true, 'No closes the return');
           return {
             observation: `the ledger row opened ${url.pathname} ${vchNo}; the Print Menu ticked ${JSON.stringify(ticks)} and printed ${copies.join(', ')}; a blank number was refused`,
