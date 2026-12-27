@@ -50,7 +50,33 @@ export async function gstCompanyNameTx(tx: Tx, input: GstReportInput): Promise<s
  * row in its WHERE, so once the tax is deleted (MS_TAX.cs:1952 asks no bill) its bills leave the return without a word. The
  * web keeps them, at the rate their own rows hold: a CGST and a SGST row carry half of it (B332).
  */
-const TAX_RATE = `COALESCE(tm."TAX_PRC",a."TAX_PRC"*(CASE WHEN a."TAX_TYPE" IN ('CGST','SGST') THEN 2 ELSE 1 END),0)`;
+const TAX_OWN_RATE = `a."TAX_PRC"*(CASE WHEN a."TAX_TYPE" IN ('CGST','SGST') THEN 2 ELSE 1 END)`;
+
+/** A later year exists than the one of the row: its return is filed, and the desktop keeps its masters in its own database. */
+const closedYearSql = (row: string): string =>
+  `EXISTS (SELECT 1 FROM "YEAR_MAST" later WHERE later.tenant_id=${row}.tenant_id
+     AND later."CO_CODE"=${row}."CO_CODE" AND later."CO_YEAR">${row}."CO_YEAR")`;
+
+/** The open year reads the tax master, a closed one the rate its bills were saved with (B334). */
+const TAX_RATE = `(CASE WHEN ${closedYearSql('a')} THEN COALESCE(${TAX_OWN_RATE},tm."TAX_PRC",0)
+  ELSE COALESCE(tm."TAX_PRC",${TAX_OWN_RATE},0) END)`;
+
+/**
+ * The Gst Type of a voucher's party (B334): of today in the open year, as RP_GST joins it; in a closed year the one the
+ * voucher was saved with. `row` is a line or tax row of the voucher, `today` the column of the party master.
+ */
+export function gstTypeOfVoucherSql(
+  row: string,
+  today: string,
+  headers: readonly string[],
+): string {
+  const saved = headers.map(
+    (table) => `(SELECT h."AC_GST_TYPE" FROM "${table}" h WHERE h.tenant_id=${row}.tenant_id
+       AND h."CO_CODE"=${row}."CO_CODE" AND h."LC_CODE"=${row}."LC_CODE" AND h."CO_YEAR"=${row}."CO_YEAR"
+       AND h."CO_BOOK"=${row}."CO_BOOK" AND h."VCH_NO"=${row}."VCH_NO" LIMIT 1)`,
+  );
+  return `(CASE WHEN ${closedYearSql(row)} THEN COALESCE(${saved.join(',')},${today}) ELSE ${today} END)`;
+}
 
 /**
  * TAX_DATA source used by B2B/B2CL/B2CS/CDNR/CDNUR/AT/ATADJ. Every joined identity includes tenant_id;
@@ -183,7 +209,7 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
   return tx.$queryRawUnsafe<RawHsnReportRow[]>(
     `WITH source AS (
        SELECT i."HSN_CODE" AS hsn,i."RATE_TYPE" AS rate_type,i."IT_TYPE" AS item_type,
-              ac."AC_GST_TYPE" AS gst_type,
+              ${gstTypeOfVoucherSql('d', 'ac."AC_GST_TYPE"', ['SL_DATA'])} AS gst_type,
               CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(d."ITM_PCS",0) ELSE COALESCE(d."ITM_NWT",0) END::numeric AS qty,
               COALESCE(d."NET_AMT",0)::numeric AS item_amount,COALESCE(d."IT_TAX_AMT",0)::numeric AS item_tax,
               COALESCE(d."IT_DISC_AMT",0)::numeric AS item_discount
@@ -194,7 +220,7 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
         WHERE ${scope('d')} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
           AND bk."MAIN_BOOK" IN ('SALES','LABOUR WORK','SERVICE INC','E INVOICE')
        UNION ALL
-       SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",ac."AC_GST_TYPE",
+       SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",${gstTypeOfVoucherSql('r', 'ac."AC_GST_TYPE"', ['SL_DATA'])},
               -(CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(r."ITM_PCS",0) ELSE COALESCE(r."ITM_NWT",0) END)::numeric,
               -COALESCE(r."NET_AMT",0)::numeric,-COALESCE(r."RTN_IT_TAX_AMT",0)::numeric,0::numeric
          FROM "SL_DETL_RTN" r
@@ -203,7 +229,7 @@ export async function gstHsnRowsTx(tx: Tx, input: GstReportInput): Promise<RawHs
          LEFT JOIN "AC_MAST" ac ON ac.tenant_id=r.tenant_id AND ac."CO_CODE"=r."CO_CODE" AND ac."LC_CODE"=r."LC_CODE" AND ac."AC_CODE"=r."AC_CODE"
         WHERE ${scope('r')} AND bk.tenant_id=$1 AND bk."BOOK_TYPE"='T'
        UNION ALL
-       SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",ac."AC_GST_TYPE",
+       SELECT i."HSN_CODE",i."RATE_TYPE",i."IT_TYPE",${gstTypeOfVoucherSql('d', 'ac."AC_GST_TYPE"', ['SL_DATA'])},
               -(CASE WHEN i."RATE_TYPE"='P' THEN COALESCE(d."ITM_PCS",0) ELSE COALESCE(d."ITM_NWT",0) END)::numeric,
               -COALESCE(d."NET_AMT",0)::numeric,-COALESCE(d."IT_TAX_AMT",0)::numeric,-COALESCE(d."IT_DISC_AMT",0)::numeric
          FROM "SL_DETL" d
