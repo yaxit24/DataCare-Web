@@ -24,43 +24,65 @@ export type OrderCancelF1Row = {
   paidAmt: number;
 };
 
-/** VchNo, VchDate, PartyName, VchDesc and User with two amounts, as the Contra and Order Cancel forms ask for them. */
-const lines = (amounts: readonly [string, string][]): HelpColumn[] => [
-  { key: 'vchNo', name: 'VchNoL', width: 100 },
-  { key: 'vchDate', name: 'VchDateL', width: 120 },
-  { key: 'partyName', name: 'PartyNameL', width: 300 },
-  { key: 'vchDesc', name: 'VchDescL', width: 250 },
-  { key: 'user', name: 'UserL', width: 100 },
-  ...amounts.map(([key, name]) => ({ key, name, width: 100 })),
-];
+/** A call's columns as the desktop has them: the aliases of the query in order, then their `ColWidth`. */
+const help = (names: Array<[string, string]>, widths: number[]): HelpColumn[] =>
+  names.map(([key, name], i) => ({ key, name, width: widths[i] }));
 
 const COLUMNS = {
   /** TR_CASH.cs:3406-3421: one line per CASH_DATA row, so a grid voucher shows each of its parties. */
-  cash: [
-    { key: 'vchNo', name: 'VchNoL', width: 80 },
-    { key: 'vchDate', name: 'VchDateL', width: 110 },
-    { key: 'partyName', name: 'PartyNameL', width: 250 },
-    { key: 'address', name: 'AddressL', width: 200 },
-    { key: 'vchDesc', name: 'VchDescL', width: 225 },
-    { key: 'user', name: 'UserL', width: 100 },
-    { key: 'recAmt', name: 'RecAmtR', width: 100 },
-    { key: 'kasarAmt', name: 'KsrAmtR', width: 90 },
-  ],
-  /** TR_CONTRA.cs:3143-3157: one line per voucher, account, description and user. */
-  contra: lines([
-    ['crAmt', 'CrAmtR'],
-    ['drAmt', 'DrAmtR'],
-  ]),
-  'fine-jv': lines([
-    ['crFine', 'CrFineW'],
-    ['drFine', 'DrFineW'],
-  ]),
+  cash: help(
+    [
+      ['vchNo', 'VchNoL'],
+      ['vchDate', 'VchDateL'],
+      ['partyName', 'PartyNameL'],
+      ['address', 'AddressL'],
+      ['vchDesc', 'VchDescL'],
+      ['user', 'UserL'],
+      ['recAmt', 'RecAmtR'],
+      ['kasarAmt', 'KsrAmtR'],
+    ],
+    [80, 110, 250, 200, 225, 100, 100, 90],
+  ),
+  /** TR_CONTRA.cs:3147-3156: one line per voucher, account, description and user. */
+  contra: help(
+    [
+      ['vchNo', 'VchNoL'],
+      ['vchDate', 'VchDateL'],
+      ['partyName', 'PartyNameL'],
+      ['vchDesc', 'VchDescL'],
+      ['user', 'UserL'],
+      ['crAmt', 'CrAmtR'],
+      ['drAmt', 'DrAmtR'],
+    ],
+    [100, 120, 300, 250, 100, 100, 100],
+  ),
+  /** TR_CONTRA.cs:3141-3156. */
+  'fine-jv': help(
+    [
+      ['vchNo', 'VchNoL'],
+      ['vchDate', 'VchDateL'],
+      ['partyName', 'PartyNameL'],
+      ['vchDesc', 'VchDescL'],
+      ['user', 'UserL'],
+      ['crFine', 'CrFineW'],
+      ['drFine', 'DrFineW'],
+    ],
+    [100, 120, 300, 250, 100, 100, 100],
+  ),
   /** TR_SL_ORD_ADJ.cs:3885-3899. */
-  'order-cancel': lines([
-    ['ordAmt', 'OrdAmtR'],
-    ['paidAmt', 'PaidAmtR'],
-  ]),
-} satisfies Record<string, HelpColumn[]>;
+  'order-cancel': help(
+    [
+      ['vchNo', 'VchNoL'],
+      ['vchDate', 'VchDateL'],
+      ['partyName', 'PartyNameL'],
+      ['vchDesc', 'VchDescL'],
+      ['user', 'UserL'],
+      ['ordAmt', 'OrdAmtR'],
+      ['paidAmt', 'PaidAmtR'],
+    ],
+    [100, 120, 300, 250, 100, 100, 100],
+  ),
+};
 
 /**
  * The F1 voucher list (BtnF1_Click) of the forms whose list has more than one line per voucher: MS_HELP over the whole
