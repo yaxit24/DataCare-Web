@@ -109,17 +109,26 @@ const WH_KEEPS = {
 };
 
 /** A saved voucher left without an amount is removed; a new one is refused. */
-const CASH_KEEPS = { 'Line 1 amount emptied': 'TR_CASH.cs:2988-2990' };
+const CASH = {
+  keeps: { 'Line 1 amount emptied': 'TR_CASH.cs:2988-2990' },
+  ci: ['Line 1 amount', 'Line 1 amount emptied', 'Line 1 remark filled, then emptied'],
+};
 
 export const changedScreenCases = (C) => [
-  C('wholesale.every-box', everyBox(wholesale, { keeps: WH_KEEPS })),
   C(
-    'cash-receipt.every-box',
-    everyBox(money('/txn/receipt', /^\/api\/receipts(\/|$)/), { keeps: CASH_KEEPS }),
+    'wholesale.every-box',
+    everyBox(wholesale, {
+      keeps: WH_KEEPS,
+      ci: [
+        'Bill No filled, then emptied',
+        'Employee emptied',
+        'Received Kasar Amt filled, then emptied',
+        'HmFine Issue line 1 filled, then emptied',
+        '1gm Rate',
+      ],
+    }),
   ),
-  C(
-    'cash-payment.every-box',
-    everyBox(money('/txn/payment', /^\/api\/payments(\/|$)/), { keeps: CASH_KEEPS }),
-  ),
-  C('contra.every-box', everyBox(contra)),
+  C('cash-receipt.every-box', everyBox(money('/txn/receipt', /^\/api\/receipts(\/|$)/), CASH)),
+  C('cash-payment.every-box', everyBox(money('/txn/payment', /^\/api\/payments(\/|$)/), CASH)),
+  C('contra.every-box', everyBox(contra, { ci: ['Name row 1', 'Amount row 1'] })),
 ];

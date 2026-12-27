@@ -188,7 +188,14 @@ export const changedSaleCases = (C) => [
       })(ctx),
     ),
   ),
-  C('sale.every-box', sale(loose, {}, { auto: OWN, kept: ROW_EMPLOYEE })),
+  C(
+    'sale.every-box',
+    sale(
+      loose,
+      {},
+      { auto: OWN, kept: ROW_EMPLOYEE, ci: ['Employee emptied', 'CR Days filled, then emptied'] },
+    ),
+  ),
   C('sale.loose-line', sale(loose, { ...lineChanges(0), ...billChanges })),
   C('sale.tag-line', sale(tagged, lineChanges(0, true))),
   C(

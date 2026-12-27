@@ -200,13 +200,17 @@ export async function changedEqualsFresh(
         for (const box of typed) await box(at);
       });
     try {
-      const saved = await outcome(async () => ({ no: await enter(first) }));
+      const saved = await outcome(async () => ({ no: await enter(later ? undefined : first) }));
       if (saved.refused) {
         refused[name] = saved.refused;
         continue;
       }
       const { no } = saved.rows;
-      if (later) await reopened(no, later);
+      if (later)
+        await reopened(no, async (at) => {
+          await later(at);
+          await first?.(at);
+        });
       const changed = await outcome(async () => {
         await reopened(no, change);
         return recorded();

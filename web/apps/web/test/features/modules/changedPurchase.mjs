@@ -47,10 +47,22 @@ const compare =
     });
 
 export const changedPurchaseCases = (C) => [
-  C('purchase.every-box', compare(LINE)),
+  C(
+    'purchase.every-box',
+    compare(LINE, {
+      ci: [
+        'Rate row 1',
+        'L Rate row 1 emptied',
+        'L Type row 1',
+        'Item Name row 1 emptied',
+        'Credit Days filled, then emptied',
+      ],
+    }),
+  ),
   C(
     'purchase.line-added-later',
     compare(LINE, {
+      ci: ['Rate row 2', 'Oth Amt row 2 filled, then emptied'],
       later: async (page) => {
         await newRow(page, page.getByTestId('purchase-line-grid').first());
         await fillLine(page, 1, LINE_B);

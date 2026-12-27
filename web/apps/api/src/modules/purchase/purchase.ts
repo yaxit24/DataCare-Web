@@ -836,9 +836,9 @@ async function writePurchaseTx(
       SL_BILL_LC: linkedSource.lcCode, // MLc_code
       SL_BILL_YRCD: linkedSource.coYear, // source fiscal year
       SL_BILL_DBCD: linkedSource.coBook || null, // tSlBill_DbCd/tConsiDbCd.Text
-      CONSI_NO: text(c.in.consiNo ?? input.consiNo).slice(0, 10) || null, // mSG_PR[i,36] :8278
-      CONSI_YRCD: text(c.in.consiYrcd ?? input.consiYrcd).slice(0, 9) || null, // mSG_PR[i,37]
-      CONSI_DBCD: text(c.in.consiDbcd ?? input.consiDbcd).slice(0, 3) || null, // mSG_PR[i,38]
+      CONSI_NO: text(c.in.consiNo).slice(0, 10) || null, // mSG_PR[i,36] :8278
+      CONSI_YRCD: text(c.in.consiYrcd).slice(0, 9) || null, // mSG_PR[i,37]
+      CONSI_DBCD: text(c.in.consiDbcd).slice(0, 3) || null, // mSG_PR[i,38]
       CONSI_SRNO: num(c.in.consiSrno), // mSG_PR[i,39]
       // Desktop writes these as literal blanks/zeros on the purchase book (:13106, :13133-13135).
       ITM_SIZE: '',
