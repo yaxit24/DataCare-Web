@@ -76,7 +76,12 @@ export const dataCases = [
       assert.equal(await stock.count(), 1);
       assert.equal(((await stock.first().textContent()) ?? '').trim(), 'Stock Report');
       assert.equal(await tag.count(), 1);
-      assert.equal(((await tag.first().textContent()) ?? '').trim(), 'Tag-Stock Report');
+      // The Lite menu says "Tag Stock" (MDI_FORM, liteMenus.ts).
+      const lite = process.env.FEATURE_E2E_EDITION?.trim().toUpperCase() === 'L';
+      assert.equal(
+        ((await tag.first().textContent()) ?? '').trim(),
+        lite ? 'Tag Stock' : 'Tag-Stock Report',
+      );
       await page.goto(ROUTE);
       await page.getByRole('heading', { name: 'Stock Report', exact: true }).waitFor();
       assert.equal(new URL(page.url()).pathname, ROUTE);
@@ -88,7 +93,7 @@ export const dataCases = [
       );
       return {
         observation:
-          'nav shows "Stock Report" -> /reports/stock-report and "Tag-Stock Report" -> /reports/tag-stock',
+          'nav shows "Stock Report" -> /reports/stock-report and the tag stock report -> /reports/tag-stock',
         expected: { stock: ROUTE, tag: '/reports/tag-stock' },
       };
     },

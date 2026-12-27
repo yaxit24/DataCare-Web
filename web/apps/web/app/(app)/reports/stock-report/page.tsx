@@ -102,12 +102,13 @@ export default function StockReportPage() {
     return needle ? result.rows.filter((r) => r.name.toLowerCase().includes(needle)) : result.rows;
   }, [result, found]);
 
-  const runDimension = (d: Dimension) => {
+  /** The letters G, I and P put the cursor on their button (RP_STOCK.cs:3966-3978); an Alt letter leaves it where it is (U352). */
+  const runDimension = (d: Dimension, toButton = true) => {
     setExitCaption('&Exit');
     setFound('');
     void s.run(d);
     // After the event: a letter pressed in a box still lands in that box before the button takes the cursor.
-    setTimeout(() => buttons.current[d]?.focus());
+    if (toButton) setTimeout(() => buttons.current[d]?.focus());
   };
   // RP_STOCK.cs:3713: the open-time warning about a movement dated after today (a MsgBox; To is already its date).
   useEffect(() => {
@@ -375,7 +376,7 @@ export default function StockReportPage() {
                 buttons.current[d.value] = el;
               }}
               disabled={!s.ready}
-              onClick={() => runDimension(d.value)}
+              onClick={() => runDimension(d.value, false)}
               {...(d.value === 'safe' && s.itemLot
                 ? {}
                 : mnemonicProps(DIMENSION_CAPTION[d.value]))}
