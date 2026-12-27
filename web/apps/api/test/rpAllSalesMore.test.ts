@@ -14,7 +14,8 @@ import { rpAllReportHtml } from '../src/modules/reports/rpAll/reportHtml.js';
 import type { SalesMode } from '../src/modules/reports/rpAll/salesLayouts.js';
 import type { RpAllRecord } from '../src/modules/reports/rpAll/types.js';
 import { shapeApprovalResult } from '../src/modules/reports/rpAll/index.js';
-import { purchaseReportHtml, shapePurchaseResult } from '../src/modules/reports/purchaseReport.js';
+import { rpAllPrintHtml } from '../src/modules/reports/rpAll/printHtml.js';
+import { shapePurchaseResult } from '../src/modules/reports/purchaseReport.js';
 import { PURCHASE_SPECS } from '../src/modules/reports/rpAll/purchaseLayouts.js';
 
 /**
@@ -510,7 +511,7 @@ describe('G58: print content of Approval Rpt and Purchase Rpt against their temp
       expect(tagLine.pcs).toBe('1');
     }
   });
-  it('Purchase Rpt PDF prints every template column caption, each band and the totals line', () => {
+  it('Purchase Rpt PDF prints every template column caption, and each band', () => {
     const response = shapePurchaseResult({ mode: 'register', filters: { ...Q, lcCode: '01' } }, [
       {
         lcCode: '01',
@@ -530,13 +531,13 @@ describe('G58: print content of Approval Rpt and Purchase Rpt against their temp
         bookName: 'Purchase',
       },
     ]);
-    const html = purchaseReportHtml(response);
+    const html = rpAllPrintHtml(response, { name: 'Shop', address: 'Road' });
     for (const column of PURCHASE_SPECS.register.layout.columns)
-      expect(html).toContain(`<th>${column.slot ?? column.caption}</th>`);
+      expect(html).toContain(`>${column.caption}</b>`);
     expect(html).toContain(response.title);
-    expect(html).toContain(
-      'Voucher totals: Vouchers 1  Net Amt 1000.00  Tax 30.00  Bill Total 1030.00',
-    );
+    // PurcSumm has no line of voucher totals; that one is the screen's (U391).
+    expect(html).not.toContain('Voucher totals');
+    expect(html).toContain('>1030.00</b>');
   });
 });
 describe('G54: the report print document', () => {

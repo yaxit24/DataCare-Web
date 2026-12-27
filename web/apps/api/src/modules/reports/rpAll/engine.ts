@@ -220,6 +220,7 @@ export function runLayout(layout: RpAllLayout, records: readonly RpAllRecord[]):
           key: path[depth]!,
           label,
           ...(inColumns ? { cells: groupCells(layout, depth, record) } : {}),
+          ...(level.labelFields ? { fields: groupCells(layout, depth, record) } : {}),
           groupPath: path.slice(0, depth + 1),
           rowCount: 0,
           subtotal: level.subtotal,

@@ -980,24 +980,20 @@ async function outputs(ctx) {
         unindent(csv.slice(1)),
         'grid pages and output rows match',
       );
-      const [popup] = await Promise.all([
+      // Print opens the page the desktop's preview shows (U391): company, title, and the figures of the grid.
+      const pdfPath = '/api/reports/sales-report/export.pdf';
+      const [popup, asked] = await Promise.all([
         page.waitForEvent('popup'),
+        page.context().waitForEvent('request', (r) => new URL(r.url()).pathname === pdfPath),
         button(page, 'Print').click(),
       ]);
-      await popup.waitForLoadState();
-      const printRows = await popup
-        .locator('table tr')
-        .evaluateAll((rows) =>
-          rows.map((row) =>
-            [...row.querySelectorAll('th,td')].map((cell) => cell.textContent.trim()),
-          ),
-        );
-      assert.deepEqual(
-        printRows,
-        [csv[0].slice(1), ...unindent(csv.slice(1))],
-        'print includes the complete report',
-      );
-      const pdf = await popup.pdf({ format: 'A4' });
+      const paper = await (await page.request.get(`${asked.url()}&format=html`)).text();
+      const printed = [...paper.matchAll(/<(b|td)[^>]*>([^<]+)<\/\1>/g)].map((m) => m[2]);
+      const missing = unindent(csv.slice(1))
+        .flat()
+        .filter((cell) => /^-?\d+\.\d{2,3}$/.test(cell) && !printed.includes(cell));
+      assert.deepEqual(missing, [], `${caption}: every figure of the grid is on the print`);
+      const pdf = await (await page.request.get(asked.url())).body();
       assert.ok(pdf.subarray(0, 5).equals(Buffer.from('%PDF-')));
       captures.push({
         caption,

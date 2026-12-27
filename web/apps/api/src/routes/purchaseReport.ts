@@ -4,12 +4,12 @@ import type { PdfRenderer } from '../modules/reports/render.js';
 import {
   purchaseOutputTable,
   purchaseReport,
-  purchaseReportHtml,
   purchaseReportOptions,
   RpAllRequestError,
   type PurchaseReportResponse,
 } from '../modules/reports/purchaseReport.js';
 import { exportCsv, exportXlsxColumns } from '../modules/reports/rpAll/exportRows.js';
+import { rpAllPrintPage } from '../modules/reports/rpAll/printHtml.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
 import type { RpAllRouteHelpers } from './rpAllReport.js';
 
@@ -61,11 +61,17 @@ export function registerPurchaseReportRoutes(
   const fileName = (r: PurchaseReportResponse) =>
     `purchase-report-${r.mode}-${r.filters.fromDate}-${r.filters.toDate}`;
   const exporter =
-    (send: (reply: FastifyReply, result: PurchaseReportResponse) => Promise<unknown> | unknown) =>
+    (
+      send: (
+        reply: FastifyReply,
+        result: PurchaseReportResponse,
+        req: FastifyRequest,
+      ) => Promise<unknown> | unknown,
+    ) =>
     async (req: FastifyRequest, reply: FastifyReply) => {
       if (!guard(req, reply, 'print')) return;
       try {
-        return await send(reply, await build(req));
+        return await send(reply, await build(req), req);
       } catch (error) {
         if (fail(reply, error)) return reply;
         throw error;
@@ -74,7 +80,9 @@ export function registerPurchaseReportRoutes(
 
   app.get('/reports/purchase-report', auth as any, async (req, reply) => {
     try {
-      return reply.send(await build(req));
+      // The screen draws `table`; the rows and bands behind it serve the print only.
+      const { rows: _rows, groups: _groups, ...screen } = await build(req);
+      return reply.send(screen);
     } catch (error) {
       if (fail(reply, error)) return reply;
       throw error;
@@ -122,13 +130,14 @@ export function registerPurchaseReportRoutes(
   app.get(
     '/reports/purchase-report/export.pdf',
     auth as any,
-    exporter(async (reply, result) => {
+    exporter(async (reply, result, req) => {
+      const html = await rpAllPrintPage(prisma, readScope(req), result);
+      if ((req.query as Record<string, unknown>).format === 'html')
+        return reply.type('text/html; charset=utf-8').send(html);
       let pdf: Buffer;
       try {
-        pdf = await renderToPdf(
-          purchaseReportHtml(result),
-          h.pdfRenderer ?? new PlaywrightPdfRenderer(),
-        );
+        const renderer = h.pdfRenderer ?? new PlaywrightPdfRenderer({ preferCSSPageSize: true });
+        pdf = await renderToPdf(html, renderer);
       } catch (error) {
         const failure = pdfRenderFailure(error);
         if (failure.retryAfter) reply.header('Retry-After', String(failure.retryAfter));

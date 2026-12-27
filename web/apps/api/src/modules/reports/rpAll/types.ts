@@ -87,6 +87,8 @@ export interface RpAllGroupLevel {
    * The engine then records the formatted cells on the group and leaves its label blank.
    */
   labelInColumns?: boolean;
+  /** Keep the label's fields one by one for the print, which gives each its own place (WhSalesEmp.xml Section6). */
+  labelFields?: boolean;
   /** Map raw key values to a printed label (Crystal formula such as @ItemType). */
   labelMap?: Readonly<Record<string, string>>;
   labelDefault?: string;
@@ -167,6 +169,8 @@ export interface RpAllGroup {
   caption?: string;
   /** Formatted label fields of a `labelInColumns` band, by column key. */
   cells?: Record<string, string>;
+  /** Formatted label fields of a `labelFields` band; the print only. */
+  fields?: Record<string, string>;
 }
 
 export interface RpAllEngineResult {

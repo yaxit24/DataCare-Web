@@ -311,7 +311,8 @@ export default function ApprovalReportPage() {
           </div>
           <div className="row" data-panel="bottom" style={{ marginTop: 8 }}>
             {/* PnlBotam (RP_ALL.cs:4266-4270). Save and Delete have no click handler (RP_ALL.cs:521, :565) and
-                the bottom Print handler is empty (RP_ALL.cs:7267-7270): none of them writes or prints. */}
+                the bottom Print handler is empty (RP_ALL.cs:7267-7270), as the report buttons open the print
+                themselves (:8133). Here they fill the grid, so Print opens that print of the last run (G340). */}
             <button type="button" className="ghost" aria-label="Save">
               <Mnemonic text="Save" at={0} />
             </button>
@@ -330,7 +331,15 @@ export default function ApprovalReportPage() {
             >
               <Mnemonic text="Cancel" at={0} />
             </button>
-            <button type="button" className="ghost" aria-label="Print">
+            <button
+              type="button"
+              className="ghost"
+              aria-label="Print"
+              onClick={() => {
+                const path = report.exportPath('pdf');
+                if (path) openDocument(`/api${path}`);
+              }}
+            >
               <Mnemonic text="Print" at={0} />
             </button>
             <button type="button" className="ghost" aria-label="Exit" onClick={() => router.back()}>

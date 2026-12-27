@@ -1818,6 +1818,21 @@ export const approvalReportRp = {
             assert.equal(pdf.status(), 200, `PDF of ${mode}`);
             assert.match(pdf.headers()['content-type'] ?? '', /pdf/);
             assert.equal((await pdf.body()).subarray(0, 4).toString(), '%PDF');
+            // The bottom Print opens that page of the last run, with every weight and amount of the grid on it (G340).
+            const [popup, asked] = await Promise.all([
+              page.waitForEvent('popup'),
+              page
+                .context()
+                .waitForEvent('request', (r) => new URL(r.url()).pathname.endsWith('/export.pdf')),
+              page.getByRole('button', { name: 'Print', exact: true }).click(),
+            ]);
+            const paper = await (await page.request.get(`${asked.url()}&format=html`)).text();
+            const onPaper = new Set([...paper.matchAll(/<b[^>]*>([^<]+)<\/b>/g)].map((m) => m[1]));
+            const missing = grid.rows
+              .flat()
+              .filter((cell) => /^-?\d+\.\d{2,3}$/.test(cell) && !onPaper.has(cell));
+            assert.deepEqual(missing, [], `${mode}: every figure of the grid is on the print`);
+            await popup.close();
           }
         });
       },

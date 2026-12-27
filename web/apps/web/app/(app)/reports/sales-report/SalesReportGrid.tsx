@@ -80,24 +80,6 @@ export function buildLines(report: SalesResult): DisplayLine[] {
   return lines;
 }
 
-/** The report as text rows: head, body and the grand-total footer, the same cells the CSV carries. */
-export function reportTable(report: SalesResult): {
-  head: string[];
-  body: string[][];
-  foot: string[][];
-} {
-  const lines = buildLines(report);
-  // U155: no Band column; a band's label prints in its first empty data cell (rpAllLabel.ts).
-  const head = report.columns.map((column) => column.caption);
-  const body = lines.map((line) =>
-    labelRow(
-      line.label,
-      report.columns.map((column) => line.cells[column.key] ?? ''),
-    ),
-  );
-  return { head, body, foot: footRows(report) };
-}
-
 /** The grand-total line. */
 function footRows(report: SalesResult): string[][] {
   const foot = report.grandTotal
@@ -113,40 +95,6 @@ function footRows(report: SalesResult): string[][] {
       ]
     : [];
   return foot.map(([caption, ...values]) => labelRow(caption, values));
-}
-
-/** Print: a preview window with the whole report as one table (the desktop opens the Crystal preview). */
-export function openPrintPreview(report: SalesResult): void {
-  const preview = window.open('', '_blank');
-  if (!preview) return;
-  const { head, body, foot } = reportTable(report);
-  const doc = preview.document;
-  doc.title = report.title;
-  const style = doc.createElement('style');
-  style.textContent =
-    'body{font:12px sans-serif;margin:16px}table{border-collapse:collapse;width:100%}' +
-    'th,td{border:1px solid #999;padding:2px 6px;text-align:left}thead{display:table-header-group}';
-  doc.head.appendChild(style);
-  const title = doc.createElement('h2');
-  title.textContent = report.title;
-  const table = doc.createElement('table');
-  const section = (tag: 'thead' | 'tbody' | 'tfoot', rows: string[][], cell: 'th' | 'td') => {
-    const element = doc.createElement(tag);
-    for (const values of rows) {
-      const tr = doc.createElement('tr');
-      for (const value of values) {
-        const td = doc.createElement(cell);
-        td.textContent = value;
-        tr.appendChild(td);
-      }
-      element.appendChild(tr);
-    }
-    table.appendChild(element);
-  };
-  section('thead', [head], 'th');
-  section('tbody', body, 'td');
-  if (foot.length) section('tfoot', foot, 'td');
-  doc.body.replaceChildren(title, table);
 }
 
 export function SalesReportGrid({
