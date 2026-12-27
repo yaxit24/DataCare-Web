@@ -364,7 +364,7 @@ async function sheetFor(page, file, extra = {}) {
 const labelParts = (html) => html.split(/<div class="lbl[ "]/).slice(1);
 const labelFor = (parts, tagNo) =>
   parts.find((p) => p.includes(`>*${tagNo}*<`) || p.includes(`>${tagNo}<`)) ?? '';
-const subLines = (part) => part.match(/[A-Z0-9]+ \/ \d+/g) ?? [];
+const subLines = (part) => part.match(/[A-Z0-9]+ \/ [\d,]+/g) ?? [];
 const sheetResult = (observation, expected, html, extra = {}) => ({
   observation,
   expected,

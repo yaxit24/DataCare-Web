@@ -1187,9 +1187,8 @@ export const dataCases = [
           await box.click();
           await page.keyboard.type('gip');
           assert.equal((await box.inputValue()).toLowerCase(), 'gip'.slice(0, length), name);
-          await page.keyboard.press('Escape'); // closes the code list
           await box.fill('');
-          await page.keyboard.press('Escape');
+          await page.keyboard.press('Tab');
         }
         await page.locator(FIELD.search).pressSequentially('gip');
         assert.equal(await page.locator(FIELD.search).inputValue(), 'gip');

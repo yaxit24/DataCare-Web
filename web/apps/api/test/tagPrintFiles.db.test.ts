@@ -531,7 +531,7 @@ type Cookie = string;
     });
 
     it('the sub-report link and amount differ per file: QR uses net, barcode and ghat use IT_AMT', async () => {
-      const lines = (label: string) => label.match(/GLD\d \/ \d+/g) ?? [];
+      const lines = (label: string) => label.match(/GLD\d \/ [\d,]+/g) ?? [];
       let { labels } = await sheet('BarPrint10');
       expect(lines(labelOf(labels, 'TP0001'))).toEqual(['GLD1 / 1,235']);
       expect(lines(labelOf(labels, 'TP0002'))).toEqual(['GLD2 / 99']);
