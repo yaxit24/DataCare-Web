@@ -783,6 +783,40 @@ export const salesInvoice = {
       },
     ),
     C(
+      'keyboard.party-jump-leaves-another-box-alone',
+      'T17',
+      'read-only',
+      'TR_SALE.cs:17835-17843 moves the cursor to the grid within the Enter on the party; on the web the move comes a moment later, and may not take the cursor out of a box the operator has gone to meanwhile',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        await openSales(page);
+        const party = page.getByPlaceholder('search accounts… (F1)').first();
+        await party.fill(PARTIES.local.code);
+        // A slow computer: what the page puts off for a moment comes half a second later.
+        await page.evaluate(() => {
+          const soon = window.setTimeout.bind(window);
+          window.setTimeout = (run, ms, ...rest) => soon(run, ms || 500, ...rest);
+        });
+        await party.press('Enter');
+        const name = field(page, 'Customer Name');
+        await page.waitForFunction(
+          ([box, value]) => box.value === value,
+          [await name.elementHandle(), PARTIES.local.name],
+        );
+        const description = field(page, 'Description');
+        await description.click();
+        await page.keyboard.type('AB');
+        await page.waitForTimeout(900);
+        await page.keyboard.type('CD');
+        const typed = await description.inputValue();
+        assert.equal(typed, 'ABCD', 'the cursor stayed in the box');
+        return {
+          observation: `Enter on the party, then Description typed across the late jump: ${typed}`,
+          expected: { typed: 'ABCD' },
+        };
+      },
+    ),
+    C(
       'lookup.code-enter-at-once',
       'T17',
       'read-only',

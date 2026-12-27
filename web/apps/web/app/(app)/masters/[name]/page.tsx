@@ -237,8 +237,8 @@ export default function MasterPage() {
   const [newTab, setNewTab] = useState('');
   const [editTab, setEditTab] = useState('');
 
+  // Leaves the message alone: a save, a delete and an import say what they did and then read the list again.
   const load = useCallback(async () => {
-    setMsg(null);
     const [m, list] = await Promise.all([
       get<Meta>(`/masters/${name}/meta`),
       get<Record<string, any>[]>(`/masters/${name}`),
@@ -256,10 +256,14 @@ export default function MasterPage() {
       ),
     );
   }, [coCode, lcCode, name]);
-
-  useEffect(() => {
+  const refresh = useCallback(() => {
+    setMsg(null);
     load().catch(() => setMsg({ kind: 'err', text: 'Failed to load' }));
   }, [load]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -385,7 +389,7 @@ export default function MasterPage() {
         <button className="primary" onClick={() => setShowNew((s) => !s)}>
           {showNew ? 'Cancel' : '+ New'}
         </button>
-        <button className="ghost" onClick={() => load()}>
+        <button className="ghost" onClick={refresh}>
           Refresh
         </button>
         <button className="ghost" disabled={!rows.length} onClick={() => downloadCsv(rows, name)}>
