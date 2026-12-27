@@ -855,6 +855,22 @@ export const purchaseReport = {
         assert.match(csvLine ?? '', /,"-","-",[^,]*,"-"$/, `CSV register line: ${csvLine}`);
         for (const name of ['Print', 'Download PDF', 'Excel', 'CSV'])
           assert.equal(await button(page, name).isVisible(), true, `${name} appears after Run`);
+        // Print opens the page of the desktop's preview (PurcSumm, U391) with the vouchers and figures of the grid.
+        const [popup, asked] = await Promise.all([
+          page.waitForEvent('popup'),
+          page
+            .context()
+            .waitForEvent('request', (r) => new URL(r.url()).pathname === `/api${API}/export.pdf`),
+          button(page, 'Print').click(),
+        ]);
+        const paper = await (await page.request.get(`${asked.url()}&format=html`)).text();
+        const printed = new Set([...paper.matchAll(/<b[^>]*>([^<]+)<\/b>/g)].map((m) => m[1]));
+        const missing = [
+          ...Object.values(vouchers),
+          ...cells.filter((cell) => /^-?\d+\.\d{2,3}$/.test(cell)),
+        ].filter((cell) => !printed.has(cell));
+        assert.deepEqual(missing, [], 'every voucher and figure of the grid is on the print');
+        await popup.close();
         return {
           observation: `grid and three exports contain the two-voucher register; ${JSON.stringify(outputs)}`,
           expected: { vouchers, totals: TOTAL_TWO },

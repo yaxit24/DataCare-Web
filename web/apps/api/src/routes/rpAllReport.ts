@@ -5,10 +5,11 @@ import {
   RpAllRequestError,
   salesReport,
   salesReportBooks,
+  type ApprovalResult,
   type RpAllResult,
 } from '../modules/reports/rpAll/index.js';
 import { exportCsv, exportTable, exportXlsxColumns } from '../modules/reports/rpAll/exportRows.js';
-import { rpAllReportHtml } from '../modules/reports/rpAll/reportHtml.js';
+import { rpAllPrintPage } from '../modules/reports/rpAll/printHtml.js';
 import { pdfRenderFailure, PlaywrightPdfRenderer, renderToPdf } from '../modules/reports/render.js';
 import type { PdfRenderer } from '../modules/reports/render.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
@@ -24,6 +25,7 @@ import { renderXlsx } from '../modules/reports/xlsx.js';
  *   GET /reports/sales-report/export.xlsx  the same dataset as Excel             (Print right)
  *   GET /reports/sales-report/export.pdf   the same dataset as PDF               (Print right, G54)
  *   GET /reports/sales-report/bills.html   every bill of a bill button as one document (Print right, RSL-056)
+ *   GET /reports/approval-report/export.pdf  the Approval Rpt caption's print; its screen and files are in txn.ts
  *   GET /reports/order-report[/export.csv|.xlsx|.pdf]  the Order Report caption, the same way
  *
  * Company, location and year come from the session; the query may only narrow them (filters.ts). Rights are
@@ -52,7 +54,10 @@ export interface RpAllRouteHelpers {
   pdfRenderer?: PdfRenderer;
 }
 
-export function registerRpAllReportRoutes(app: FastifyInstance, h: RpAllRouteHelpers): void {
+export function registerRpAllReportRoutes(
+  app: FastifyInstance,
+  h: RpAllRouteHelpers & { approval: (req: FastifyRequest) => Promise<ApprovalResult> },
+): void {
   const { prisma, auth, guard, readScope } = h;
 
   const scope = (req: FastifyRequest) => {
@@ -178,36 +183,55 @@ export function registerRpAllReportRoutes(app: FastifyInstance, h: RpAllRouteHel
   });
 
   /**
-   * G54: the Sales Report and Order Report print as PDF from the same result as the screen (exportRows.ts), the
-   * web form of the desktop's Crystal preview (RP_ALL.cs:7668-7677 Cr.Action = -1 / ShowReportPreview, D8).
+   * G54: the reports print as PDF from the same result as the screen, in the layout of the desktop's Crystal
+   * preview (rpAll/printHtml.ts; RP_ALL.cs:7668-7677 Cr.Action = -1 / ShowReportPreview).
    */
-  const pdf = (branch: 'sales' | 'order') => async (req: FastifyRequest, reply: FastifyReply) => {
-    if (!guard(req, reply, 'print')) return;
-    let result: RpAllResult;
-    try {
-      result = await build(branch, req);
-    } catch (error) {
-      if (fail(reply, error)) return reply;
-      throw error;
-    }
-    let out: Buffer;
-    try {
-      out = await renderToPdf(
-        rpAllReportHtml(result, exportTable(result)),
-        h.pdfRenderer ?? new PlaywrightPdfRenderer(),
-      );
-    } catch (error) {
-      const failure = pdfRenderFailure(error);
-      if (failure.retryAfter) reply.header('Retry-After', String(failure.retryAfter));
-      return reply.code(failure.status).send(failure.body);
-    }
-    return reply
-      .header('content-type', 'application/pdf')
-      .header('content-disposition', `inline; filename="${fileName(result)}.pdf"`)
-      .send(out);
-  };
-  app.get('/reports/sales-report/export.pdf', auth as any, pdf('sales'));
-  app.get('/reports/order-report/export.pdf', auth as any, pdf('order'));
+  const pdf =
+    <R extends RpAllResult | ApprovalResult>(
+      run: (req: FastifyRequest) => Promise<R>,
+      name: (result: R) => string,
+    ) =>
+    async (req: FastifyRequest, reply: FastifyReply) => {
+      if (!guard(req, reply, 'print')) return;
+      let result: R;
+      try {
+        result = await run(req);
+      } catch (error) {
+        if (fail(reply, error)) return reply;
+        throw error;
+      }
+      const html = await rpAllPrintPage(prisma, scope(req), result);
+      if ((req.query as Record<string, unknown>).format === 'html')
+        return reply.type('text/html; charset=utf-8').send(html);
+      let out: Buffer;
+      try {
+        const renderer = h.pdfRenderer ?? new PlaywrightPdfRenderer({ preferCSSPageSize: true });
+        out = await renderToPdf(html, renderer);
+      } catch (error) {
+        const failure = pdfRenderFailure(error);
+        if (failure.retryAfter) reply.header('Retry-After', String(failure.retryAfter));
+        return reply.code(failure.status).send(failure.body);
+      }
+      return reply
+        .header('content-type', 'application/pdf')
+        .header('content-disposition', `inline; filename="${name(result)}.pdf"`)
+        .send(out);
+    };
+  app.get(
+    '/reports/sales-report/export.pdf',
+    auth as any,
+    pdf((req) => build('sales', req), fileName),
+  );
+  app.get(
+    '/reports/order-report/export.pdf',
+    auth as any,
+    pdf((req) => build('order', req), fileName),
+  );
+  app.get(
+    '/reports/approval-report/export.pdf',
+    auth as any,
+    pdf(h.approval, () => 'approval-report'),
+  );
 
   app.get('/reports/order-report/export.csv', auth as any, async (req, reply) => {
     if (!guard(req, reply, 'print')) return;

@@ -1,5 +1,5 @@
 import { formatColumn } from './engine.js';
-import type { RpAllBand } from './types.js';
+import type { RpAllBand, RpAllGroup, RpAllRow } from './types.js';
 import type { RpAllResult } from './index.js';
 import type { XlsxColumn } from '../xlsx.js';
 
@@ -26,6 +26,57 @@ export interface ExportableResult extends Pick<
   groupLevels: (RpAllResult['groupLevels'][number] & { headerSuppressed?: boolean })[];
 }
 
+/** One printed band of a result, in report order; the export and the print are both written from these. */
+export type PrintedBand =
+  | { at: 'header' | 'footer'; group: RpAllGroup; caption?: string }
+  | { at: 'row'; row: RpAllRow }
+  | { at: 'grand' };
+
+/** Walk a result in report order: a band's header before its rows, its footer after them, the grand total last. */
+export function printedBands(result: ExportableResult): PrintedBand[] {
+  const out: PrintedBand[] = [];
+  let rowIndex = 0;
+  const pathKey = (path: string[]) => path.join('\u0000');
+  // Rows are grouped under their bands.
+  const flushRowsFor = (key: string | null) => {
+    while (
+      rowIndex < result.rows.length &&
+      (key === null || pathKey(result.rows[rowIndex]!.groupPath) === key)
+    ) {
+      out.push({ at: 'row', row: result.rows[rowIndex]! });
+      rowIndex += 1;
+    }
+  };
+  const groups = result.groups;
+  const footer = (group: RpAllGroup) =>
+    out.push({
+      at: 'footer',
+      group,
+      caption: group.caption ?? result.groupLevels[group.depth]!.subtotalCaption ?? 'Total',
+    });
+  for (let i = 0; i < groups.length; i += 1) {
+    const group = groups[i]!;
+    out.push({ at: 'header', group });
+    if (group.depth === result.groupLevels.length - 1) {
+      flushRowsFor(pathKey(group.groupPath));
+      // A conditionally suppressed footer (AprPan.xml:936) prints no band line, as on the screen; the engine
+      // records the effective placement on the group (engine.ts closeFrom).
+      if ((group.subtotal ?? result.groupLevels[group.depth]!.subtotal) === 'footer') footer(group);
+    }
+    // A footer of an outer level closes after its last inner group.
+    const next = groups[i + 1];
+    for (let depth = group.depth - 1; depth >= 0; depth -= 1) {
+      if (next && next.depth > depth) continue;
+      if (result.groupLevels[depth]!.subtotal !== 'footer') continue;
+      const outer = [...groups.slice(0, i + 1)].reverse().find((g) => g.depth === depth)!;
+      if (outer.subtotal !== 'none') footer(outer);
+    }
+  }
+  flushRowsFor(null);
+  if (result.grandTotal) out.push({ at: 'grand' });
+  return out;
+}
+
 export function exportTable(result: ExportableResult): ExportTable {
   const columns = [
     { key: '_band', caption: 'Band', kind: 'text' },
@@ -37,7 +88,6 @@ export function exportTable(result: ExportableResult): ExportTable {
     })),
   ];
   const lines: Record<string, string>[] = [];
-  const subtotalOf = new Map(result.groupLevels.map((g, depth) => [depth, g]));
   const totalLine = (
     band: string,
     totals: Record<string, number>,
@@ -50,60 +100,28 @@ export function exportTable(result: ExportableResult): ExportTable {
       if (totals[c.key] !== undefined) line[c.key] = formatColumn(c, totals[c.key]!, where);
     return line;
   };
-  let rowIndex = 0;
-  const pathKey = (path: string[]) => path.join('\u0000');
-  // Emit rows grouped under their bands: a band's line precedes ('header') or follows ('footer') its rows.
-  const flushRowsFor = (key: string | null) => {
-    while (
-      rowIndex < result.rows.length &&
-      (key === null || pathKey(result.rows[rowIndex]!.groupPath) === key)
-    ) {
-      const row = result.rows[rowIndex]!;
-      const line: Record<string, string> = { _band: row.level, _kind: row.level };
-      for (const c of result.columns) {
-        if (c.level !== row.level) continue;
-        line[c.key] = formatColumn(c, row.cells[c.key] ?? null, 'row');
-      }
+  for (const band of printedBands(result)) {
+    if (band.at === 'row') {
+      const { level, cells } = band.row;
+      const line: Record<string, string> = { _band: level, _kind: level };
+      for (const c of result.columns)
+        if (c.level === level) line[c.key] = formatColumn(c, cells[c.key] ?? null, 'row');
       lines.push(line);
-      rowIndex += 1;
-    }
-  };
-  const groups = result.groups;
-  for (let i = 0; i < groups.length; i += 1) {
-    const group = groups[i]!;
-    const declared = subtotalOf.get(group.depth)!;
-    // A conditionally suppressed footer (AprPan.xml:936) prints no band line, as on the screen; the engine
-    // records the effective placement on the group (engine.ts closeFrom).
-    const level = { ...declared, subtotal: group.subtotal ?? declared.subtotal };
-    const isLeaf = group.depth === result.groupLevels.length - 1;
-    const label = `${'  '.repeat(group.depth)}${group.label}`;
-    if (level.subtotal === 'header')
-      lines.push(totalLine(label, group.totals, 'group', 'header', group.cells));
-    // A band whose label is blank (Employ Sales without an employee) prints nothing; a blank line also cannot survive Excel.
-    else if (label.trim() !== '' && !level.headerSuppressed)
-      lines.push({ _band: label, _kind: 'group' });
-    if (isLeaf) {
-      flushRowsFor(pathKey(group.groupPath));
-      if (level.subtotal === 'footer')
-        lines.push(totalLine(group.caption ?? level.subtotalCaption ?? 'Total', group.totals));
-    }
-    // A footer of an outer level closes after its last inner group.
-    const next = groups[i + 1];
-    for (let depth = group.depth - 1; depth >= 0; depth -= 1) {
-      const outer = subtotalOf.get(depth)!;
-      const closes = !next || next.depth <= depth;
-      if (closes && outer.subtotal === 'footer') {
-        const outerGroup = [...groups.slice(0, i + 1)].reverse().find((g) => g.depth === depth)!;
-        if (outerGroup.subtotal === 'none') continue;
-        lines.push(
-          totalLine(outerGroup.caption ?? outer.subtotalCaption ?? 'Total', outerGroup.totals),
-        );
-      }
+    } else if (band.at === 'grand') {
+      lines.push(totalLine(result.grandTotalCaption ?? 'Total', result.totals, 'total', 'grand'));
+    } else if (band.at === 'footer') {
+      lines.push(totalLine(band.caption!, band.group.totals));
+    } else {
+      const { group } = band;
+      const level = result.groupLevels[group.depth]!;
+      const label = `${'  '.repeat(group.depth)}${group.label}`;
+      if ((group.subtotal ?? level.subtotal) === 'header')
+        lines.push(totalLine(label, group.totals, 'group', 'header', group.cells));
+      // A band whose label is blank (Employ Sales without an employee) prints nothing; a blank line also cannot survive Excel.
+      else if (label.trim() !== '' && !level.headerSuppressed)
+        lines.push({ _band: label, _kind: 'group' });
     }
   }
-  flushRowsFor(null);
-  if (result.grandTotal)
-    lines.push(totalLine(result.grandTotalCaption ?? 'Total', result.totals, 'total', 'grand'));
   return { columns, lines };
 }
 

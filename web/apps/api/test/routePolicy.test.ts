@@ -274,8 +274,9 @@ describe('route policy registry', () => {
     // Exel Import of the Address, Party and Item masters (MAD-028, MPA-058, MIT-038): 979 + 3 = 982.
     // Every bill of a Sales Report bill button in one print (RP_ALL.cs:9049-9064; RSL-056): 982 + 1 = 983.
     // The two old party photo routes, which no screen used, are gone (F-11): 983 - 2 = 981.
-    expect(routes).toHaveLength(981);
-    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(981);
+    // The Approval Rpt print in the desktop's layout, before the shared /reports/:report/export.pdf (G340): 981 + 1 = 982.
+    expect(routes).toHaveLength(982);
+    expect(new Set(routes.map((route) => `${route.method} ${route.path}`)).size).toBe(982);
 
     const policies = routes.map((route) => ({
       ...route,

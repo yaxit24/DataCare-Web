@@ -2137,7 +2137,7 @@ export const orderReportRp = {
         assert.equal(
           new URL(reopened.url()).pathname,
           '/reports/order-report',
-          'Print does nothing',
+          'Print without a report does nothing',
         );
         await reopened.getByRole('button', { name: 'Exit', exact: true }).click();
         await reopened.waitForURL((url) => !url.pathname.startsWith('/reports/order-report'));

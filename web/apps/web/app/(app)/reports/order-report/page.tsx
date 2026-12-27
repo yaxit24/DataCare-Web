@@ -331,7 +331,12 @@ export default function OrderReportPage() {
           </div>
           <div className="row" style={{ marginTop: 8 }}>
             {/* Form-level buttons, outside PanelOrder: &Print, &Cancel, E&xit (RP_ALL.cs:4290, :4317). */}
-            <button type="button" className="ghost" {...mnemonicProps('&Print')}>
+            <button
+              type="button"
+              className="ghost"
+              {...mnemonicProps('&Print')}
+              onClick={() => exportPathPdf && openDocument(`/api${exportPathPdf}`)}
+            >
               <u>P</u>rint
             </button>
             <button

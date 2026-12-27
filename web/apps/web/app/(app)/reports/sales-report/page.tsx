@@ -15,7 +15,7 @@ import { LookupField, focusControl, type HelpRow } from '../../../../components/
 import { codeHelp } from '../../../../components/CodeHelp';
 import { SalesButtons } from './SalesButtons';
 import { mnemonicProps, useReportMnemonics } from '../../../../components/MnemonicCaption';
-import { SalesReportGrid, openPrintPreview } from './SalesReportGrid';
+import { SalesReportGrid } from './SalesReportGrid';
 import {
   FILTER_CAPTIONS,
   ITEM_TYPES,
@@ -358,7 +358,9 @@ export default function SalesReportPage() {
               className="ghost"
               {...mnemonicProps('&Print')}
               disabled={!result}
-              onClick={() => result && openPrintPreview(result)}
+              onClick={() =>
+                openDocument(`/api/reports/sales-report/export.pdf?${report.ranQuery}`)
+              }
             >
               <u>P</u>rint
             </button>

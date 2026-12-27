@@ -18,7 +18,6 @@ import {
 } from './rpAll/purchaseLayouts.js';
 import { buildPurchaseQuery } from './rpAll/purchaseQuery.js';
 import type { RpAllRecord, RpAllValue } from './rpAll/types.js';
-import { rpAllReportHtml } from './rpAll/reportHtml.js';
 
 /**
  * Report → Purchase Rpt: the desktop RP_ALL form in its "Purchase Rpt" caption (MDI_FORM.cs:8911-8920,
@@ -54,7 +53,7 @@ export interface PurchaseSelection {
   nwt: number | null;
 }
 
-export interface PurchaseReportResponse extends Omit<RpAllResult, 'rows' | 'groups'> {
+export interface PurchaseReportResponse extends RpAllResult {
   table: ExportTable;
   selection: PurchaseSelection;
 }
@@ -189,9 +188,8 @@ export function shapePurchaseResult(
     ),
     cite: spec.cite,
   };
-  const { rows: _rows, groups: _groups, ...rest } = full;
   return {
-    ...rest,
+    ...full,
     table: exportTable(full),
     selection: selectionTotals(derived, spec.query.lines),
   };
@@ -299,8 +297,3 @@ export function purchaseOutputTable(response: PurchaseReportResponse): ExportTab
 
 /** Column slots of a result: columns of different levels with one slot header print in one table column. */
 export { slotsOf } from './rpAll/reportHtml.js';
-
-/** Print HTML for the PDF export (server-built: no client HTML reaches Chromium), the shared RP_ALL print. */
-export function purchaseReportHtml(response: PurchaseReportResponse): string {
-  return rpAllReportHtml(response, purchaseOutputTable(response));
-}

@@ -1135,7 +1135,10 @@ route('Reports/Dhiran Report', ['GET /reports/dhiran-report']);
 route('Reports/Loan Report', ['GET /reports/loan-report']);
 route('Reports/Delete Data', ['GET /reports/delete-data']);
 route('Reports/Point Report', ['GET /reports/point-report', 'GET /reports/point-report/detail']);
-route('Reports/Approval Report', ['GET /reports/approval-report']);
+route('Reports/Approval Report', [
+  'GET /reports/approval-report',
+  'GET /reports/approval-report/export.pdf',
+]);
 route('Reports/VP Report', ['GET /reports/vp-report']);
 route('Reports/Bullion Report', ['GET /reports/bullion-report']);
 route('Reports/Karigar Report', ['GET /reports/karigar-report']);
@@ -1245,6 +1248,7 @@ const PRINT_ROUTES = new Set<string>([
   'GET /reports/order-report/export.csv',
   'GET /reports/order-report/export.xlsx',
   'GET /reports/order-report/export.pdf',
+  'GET /reports/approval-report/export.pdf',
   'GET /reports/gstr2-doc',
   'GET /reports/gstr1-doc',
   'GET /reports/gstr3b-doc',
