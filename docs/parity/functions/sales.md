@@ -353,7 +353,7 @@ SAL-001 to SAL-399 are the item, stone, UPI, credit note, order and old gold gri
 
 | ID | Function | Desktop | Web | Verdict | Proof | Note |
 |---|---|---|---|---|---|---|
-| SAL-469 | Old Gold and Old Silver rows on a T book open the purchase entry | TR_SALE.cs:18756-18834 | apps/web/app/(app)/txn/sales/page.tsx:456-462 | WEB-CHANGE | - | Recorded as owner decision 2B: the linked URD purchase dialog. |
+| SAL-469 | Old Gold and Old Silver rows on a T book open the purchase entry | TR_SALE.cs:18756-18834 | apps/web/app/(app)/txn/sales/page.tsx:456-462 | WEB-CHANGE | `apps/web/test/features/modules/salesInvoiceLinkedOld.mjs` (linked-old.gold-create-reopen-edit-remove), `apps/api/test/saleLinkedOldPurchase.db.test.ts` (B366) | Recorded as owner decision 2B: the linked URD purchase dialog. A typed 0 saves 0 on the bill and leaves the purchase, as the desktop does (B366); the × is the web's own and asks first. |
 | SAL-470 | Old Gold row on a non-tax book opens the old metal grid | TR_SALE.cs:18838-18842 | apps/web/app/(app)/txn/sales/page.tsx:1197-1199 | SAME | apps/web/test/features/modules/salesInvoiceLinkedOld.mjs non-t-book-keeps-exchange-grid | - |
 | SAL-471 | Order advance row opens the order grid | TR_SALE.cs:18660-18677 | apps/web/components/SaleResidualPanel.tsx:91-92 | SAME | apps/web/test/features/modules/salesInvoiceResiduals.mjs field.order-advance-route | - |
 | SAL-472 | Credit note cell F1 opens the credit note grid | TR_SALE.cs:18329-18337 | apps/web/components/SaleAdjustmentGrids.tsx:53 | SAME | apps/web/test/features/modules/salesInvoiceResiduals.mjs field.credit-note-route | The grid is always in view on the web, so F1 is not needed. |

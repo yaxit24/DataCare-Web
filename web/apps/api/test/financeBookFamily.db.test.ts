@@ -365,7 +365,9 @@ describe.runIf(RUN)('D1 receipt/payment book family and slot-2 kasar', () => {
           vchDate: '2024-04-01',
         } as never),
       ).rejects.toThrow(
-        bankAc === 'CASH' ? /cannot settle to the cash account CASH/ : /needs the bank account/,
+        bankAc === 'CASH'
+          ? /cannot settle to the cash account CASH/
+          : /Please Select the Bank A\/c this bank payment is paid from/,
       );
     }
     await expect(
@@ -375,7 +377,7 @@ describe.runIf(RUN)('D1 receipt/payment book family and slot-2 kasar', () => {
         vchDate: '2024-04-01',
         lines: [{ partyAc: PARTY, amount: 10 }],
       } as never),
-    ).rejects.toThrow(/needs the bank account/);
+    ).rejects.toThrow(/Please Select the Bank A\/c this upi payment is paid from/);
     expect(await rowCount()).toBe(0);
 
     await postPayment(runtime, {
@@ -401,7 +403,7 @@ describe.runIf(RUN)('D1 receipt/payment book family and slot-2 kasar', () => {
         mode: 'card',
         vchDate: '2024-04-01',
       } as never),
-    ).rejects.toThrow(/needs the bank account it is paid into/);
+    ).rejects.toThrow(/Please Select the Bank A\/c this card receipt is paid into/);
     await expect(
       postReceiptLines(runtime, {
         scope: scopeFor('RCT'),

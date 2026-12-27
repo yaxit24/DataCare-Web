@@ -443,9 +443,38 @@ export function salesInvoiceLinkedOldCases(h) {
           assert.deepEqual(afterRemark, beforeRemark, 'the linked purchase row is unchanged');
           assert.equal((await sale(ctx, vchNo)).old_amt, 9900);
 
-          // Remove: the row is cleared and the save deletes the purchase.
+          // B366: a typed 0 takes the amount off the bill; the purchase stays, and the reopened bill shows the 0.
+          page.on('dialog', (d) => browserDialogs.push(d.message())); // the print question above took the first one off
           await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await h.loadVoucher(page, vchNo);
+          await openSettlement(page);
+          const amountBox = page
+            .locator('.field')
+            .filter({ has: page.locator('label', { hasText: /^Old Gold ₹$/ }) })
+            .locator('input');
+          assert.equal(await amountBox.inputValue(), '9900.00');
+          await amountBox.fill('0');
+          await amountBox.press('Enter');
+          assert.equal(await dialog(page).count(), 0, 'a 0 opens no purchase');
+          const takenOff = await h.save(page, 'Save');
+          assert.equal(takenOff.status(), 200, await takenOff.text());
+          assert.deepEqual(takenOff.request().postDataJSON().oldMetalOff, ['gold']);
+          assert.deepEqual(await stamp(), beforeRemark, 'the purchase is as it was');
+          const afterOff = await sale(ctx, vchNo);
+          assert.deepEqual([afterOff.old_amt, afterOff.old_wt, afterOff.os], [0, 0, 24720]);
+          assert.deepEqual(browserDialogs, [], 'no browser alert/confirm so far');
+
+          // Remove: it asks, the row is cleared and the save deletes the purchase.
+          await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+          await h.loadVoucher(page, vchNo);
+          await openSettlement(page);
+          assert.equal(await amountBox.inputValue(), '', 'the reopened bill shows the saved 0');
+          assert.equal(await rowAmount(page), 0);
+          assert.match(
+            await rowWeight(page),
+            new RegExp(`${URD}/${purchaseNo}`),
+            'the purchase is still named',
+          );
           await page.getByRole('button', { name: 'Remove Old Gold purchase', exact: true }).click();
           assert.equal(await rowAmount(page), 0);
           const removed = await h.save(page, 'Save');
@@ -457,7 +486,11 @@ export function salesInvoiceLinkedOldCases(h) {
           };
           assert.deepEqual([afterRemove.sale.old_amt, afterRemove.sale.os], [0, 24720]);
           assert.deepEqual(afterRemove.purchases, []);
-          assert.deepEqual(browserDialogs, [], 'no browser alert/confirm');
+          assert.equal(browserDialogs.length, 1, browserDialogs.join(' | '));
+          assert.match(
+            browserDialogs[0],
+            /^Remove this Old Gold purchase\? Purchase .* is deleted/,
+          );
           return {
             observation: `sale ${vchNo}: created ${JSON.stringify(afterCreate)}; edited ${JSON.stringify(afterEdit)}; removed ${JSON.stringify(afterRemove)}`,
             expected: { created: [9000, 15720], edited: [9900, 14820], removed: [0, 24720] },

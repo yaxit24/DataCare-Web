@@ -3028,6 +3028,13 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
   (`TR_KR_ISU.cs:5390-5421`). The web has one print page for them.
 - **A tag's photograph (B287).** One set of routes serves it for every form. It opens with the right of any form that shows a
   tag's photograph (`imageRights.ts`), as the desktop's image buttons sit on each form (`TR_TAG_OPBL.cs:11742`, `:11803`).
+- **Contra and Fine Jv, a row that is removed (B368).** Ctrl+D on the desktop leaves the totals of the removed row standing, so
+  the voucher saves although its two sides differ. The web works the totals out again and refuses it with the desktop's text.
+- **Old Gold and Old Silver of a tax invoice, the × of a linked purchase (B366).** Only the web has this ×. It asks first,
+  because the save then deletes the purchase. A typed 0 does what the desktop does: the bill saves 0 and the purchase stays
+  posted and linked (`TR_SALE.cs:18756-18842`).
+- **Order Cancel, the serial number of the adjustment (B370).** The web starts SL_ORD_ADJ.SR_NO at 1, the desktop at 0. It is
+  used only to put the rows in order.
 - **Sales Return, Purchase and Purchase Rtn, a row that is removed (U320, B362).** The desktop says "Please Save This Voucher
   Then Effect...." (Purchase Rtn: "Record is Deleted....") and corrects the totals only once the cursor has gone through a
   remaining row. Saved straight away, the header, the party and the purchase account keep the money of the removed row and the

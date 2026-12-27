@@ -324,7 +324,12 @@ export function SalesOrderTotals({
                     value={typedMetal?.metal === metal ? typedMetal.text : total}
                     style={cell}
                     onChange={(event) => setTypedMetal({ metal, text: event.target.value })}
-                    onBlur={() => setTypedMetal(null)}
+                    onBlur={() => {
+                      // B366: a typed 0 takes the linked purchase's amount off the order (a T book has no grid here).
+                      if (typedMetal?.metal === metal && !metalGrid && !Number(typedMetal.text))
+                        onMetal(metal, 0);
+                      setTypedMetal(null);
+                    }}
                     onKeyDown={(event) => {
                       const typed = Number(event.currentTarget.value) || 0;
                       if (event.key === 'Enter' && typed !== 0 && onMetal(metal, typed)) {
