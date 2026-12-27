@@ -45,7 +45,9 @@ const CO = '94';
   it('lists group 12 accounts for the Tax header help', async () => {
     const rows = await taxAccounts(runtime, scope as any, 'header', '');
     expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) expect(row.group === '12' || row.code === '00013').toBe(true);
+    // TDS is 00013 of a company made on the web (B405).
+    for (const row of rows) expect(row.group === '12' || row.code === 'TDS', row.code).toBe(true);
+    expect(rows.map((row) => row.code)).toContain('TDS');
   });
 
   it('lists accounts for the Tax component help', async () => {

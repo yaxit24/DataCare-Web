@@ -274,8 +274,9 @@ const NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
         GR_NAME: `${code} Silver Item`,
         GR_TYPE: 'S',
         TRAD_TYPE: 'SL',
-        SALE_AC: '00004',
-        PURC_AC: '00009',
+        // B406: 00004 and 00009 of a company made on the web; the numbers themselves are not in its chart.
+        SALE_AC: 'SLVSALE',
+        PURC_AC: 'SLVPURC',
         HSN_CODE: '7113',
         MAIN_USER: 'ABC',
         RATE_DISPLAY: 'N',

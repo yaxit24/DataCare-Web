@@ -114,18 +114,18 @@ const open = (ac: string, amount: number) =>
     silver: 0,
     silverSign: 'C',
   });
-const contra = () =>
+const contra = (book = '017') =>
   rows(
     `SELECT "CO_BOOK" bk, "VCH_NO" vch, "SR_NO" sr, "VCH_DATE"::date::text dt, "VCH_TYPE" vt, "INOUT_TYPE" io, "ENTRY_TYPE" et,
             "BOOK_NAME" bn, "AC_CODE" ac, "LD_CODE" ld, coalesce("DR_AMT",0)::float dr, coalesce("CR_AMT",0)::float cr,
             "CRDR_TYPE" crdr, "LDR_TYPE" ldr, "EMP_CODE" emp, "DATA_TRFR" tr, "HD_VCH_NO" hd, "IT_TYPE" it
-       FROM "CONTRA_DATA" WHERE tenant_id='${TENANT}' AND "CO_BOOK"='017' ORDER BY "VCH_NO","SR_NO"`,
+       FROM "CONTRA_DATA" WHERE tenant_id='${TENANT}' AND "CO_BOOK"='${book}' ORDER BY "VCH_NO","SR_NO"`,
   );
-const legs = () =>
+const legs = (book = '017') =>
   rows(
     `SELECT "VCH_NO" vch, "LEDR_KEY" key, "VCH_TYPE" vt, "BOOK_NAME" bn, "VCH_DATE"::date::text dt, "AC_CODE" ac, "LD_CODE" ld,
             coalesce("DR_AMT",0)::float dr, coalesce("CR_AMT",0)::float cr, "HD_VCH_NO" hd, "PARTY_AC_CODE" pac
-       FROM "AC_DATA" WHERE tenant_id='${TENANT}' AND "CO_BOOK"='017' ORDER BY "LEDR_KEY"`,
+       FROM "AC_DATA" WHERE tenant_id='${TENANT}' AND "CO_BOOK"='${book}' ORDER BY "LEDR_KEY"`,
   );
 
 describe.skipIf(!RUN)('Party Opening contra opening (TR_AC_OPBL OpStk_Val)', () => {
@@ -260,6 +260,50 @@ describe.skipIf(!RUN)('Party Opening contra opening (TR_AC_OPBL OpStk_Val)', () 
     await postOpeningContra(runtime, scope, { mainUser: 'ADMIN' });
     expect(await contra()).toHaveLength(2);
     expect(await legs()).toEqual([]);
+  });
+
+  it('B404: a company made on the web, which has no book 017, gets the pair and its legs in its own Contra book', async () => {
+    await seed({ contraBook: false });
+    await exec(
+      `INSERT INTO "BOOK_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_BOOK","BOOK_NAME","BOOK_SNAME","BOOK_INOUT","MAIN_BOOK","DATA_TYPE","CUR_USE")
+       VALUES ($1,$2,$3,'CON','Contra','CON','O','CONTRA','A','Y')`,
+      TENANT,
+      CO,
+      LC,
+    );
+    // The operator's own voucher of that book: the pair takes the next number.
+    await exec(
+      `INSERT INTO "CONTRA_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE")
+       VALUES ($1,$2,$3,$4,'CON','00004',1,'2026-05-02')`,
+      TENANT,
+      CO,
+      LC,
+      YEAR,
+    );
+    await open(CLG, 100);
+    await postOpeningContra(runtime, scope, { mainUser: 'ADMIN' });
+    expect(await contra()).toEqual([]);
+    expect((await contra('CON')).slice(1).map((r: any) => [r.vch, r.vt, r.ac, r.dr, r.cr])).toEqual(
+      [
+        ['00005', 'CON', CLG, 0, 100],
+        ['00005', 'CON', OPA, 100, 0],
+      ],
+    );
+    const posted = async () =>
+      (await legs('CON')).map((l: any) => [l.vch, l.vt, l.ac, l.ld, l.dr, l.cr]);
+    expect(await posted()).toEqual([
+      ['00005', 'CON', CLG, OPA, 0, 100],
+      ['00005', 'CON', OPA, CLG, 100, 0],
+    ]);
+    await open(CLG, 180);
+    expect(await postOpeningContra(runtime, scope, { mainUser: 'ADMIN' })).toMatchObject({
+      inserted: 0,
+      updated: 1,
+    });
+    expect(await posted()).toEqual([
+      ['00005', 'CON', CLG, OPA, 0, 180],
+      ['00005', 'CON', OPA, CLG, 180, 0],
+    ]);
   });
 
   it("does not read another location's or year's opening", async () => {

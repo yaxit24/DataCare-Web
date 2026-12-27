@@ -336,11 +336,11 @@ export function silverSummArms(): Arm[] {
       where: `b."IT_TYPE"='S' AND ${Z('ITM_AMT')}<>0 AND a."ITM_SIGN"='+'`,
       c: moneyLine('+', "'S'"),
     },
-    // RP_LEDR.cs:8813: the kasar of a wholesale sale
+    // RP_LEDR.cs:8813: the kasar of a wholesale sale; FINEKSR is 00098 on a company made on the web (B403)
     {
       sec: 10,
       from: `"AC_DATA" a`,
-      where: `a."IT_TYPE"='S' AND a."BOOK_NAME"='WH SALES' AND a."LD_CODE"='00098'`,
+      where: `a."IT_TYPE"='S' AND a."BOOK_NAME"='WH SALES' AND a."LD_CODE" IN ('00098','FINEKSR')`,
       c: { ...metalLeg("'FINE KASAR'", "'S'", false), rate: 'a."FINE_RATE"' },
     },
   ];

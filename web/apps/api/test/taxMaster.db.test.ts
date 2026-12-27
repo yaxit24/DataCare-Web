@@ -463,6 +463,7 @@ type TaxRow = {
       '00087',
       'TCS',
       '00013',
+      'TDS', // B405: 00013 of a company made on the web
     ]);
     response = await request(
       adminCookie,

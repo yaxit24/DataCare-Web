@@ -617,7 +617,7 @@ export const taxMaster = {
       'lookup.provisioned-tax-ledgers',
       'T04',
       'read-only',
-      "WP-36: on a company exactly as seedCompany leaves it, the header Ac Code help opened on a blank box lists the provisioned tax ledgers GST, GSTINPUT and TCS by name (AC_GR = '12' OR AC_CODE = '00013', :2039)",
+      "WP-36: on a company exactly as seedCompany leaves it, the header Ac Code help opened on a blank box lists the provisioned tax ledgers GST, GSTINPUT and TCS and the TDS account by name (AC_GR = '12' OR AC_CODE = '00013', :2039; 00013 is TDS there, B405)",
       async (ctx) => {
         const { page } = await ctx.session();
         await openScreen(page);
@@ -635,14 +635,14 @@ export const taxMaster = {
         const codes = await help
           .locator('tbody tr')
           .evaluateAll((rows) => rows.map((tr) => tr.dataset.code));
-        // By AC_NAME: GST INPUT CREDIT, GST OUTPUT (PAYABLE), TCS PAYABLE.
-        const provisioned = codes.filter((c) => ['GST', 'GSTINPUT', 'TCS'].includes(c));
-        assert.deepEqual(provisioned, ['GSTINPUT', 'GST', 'TCS']);
+        // By AC_NAME: GST INPUT CREDIT, GST OUTPUT (PAYABLE), TCS PAYABLE, TDS RECEIVABLE.
+        const provisioned = codes.filter((c) => ['GST', 'GSTINPUT', 'TCS', 'TDS'].includes(c));
+        assert.deepEqual(provisioned, ['GSTINPUT', 'GST', 'TCS', 'TDS']);
         for (const other of ['SALES', 'PURCHASE', 'CASH'])
           assert.ok(!codes.includes(other), `${other} is not a tax ledger`);
         return {
           observation: `header help on a blank box ${codes.join(', ')}`,
-          expected: { provisioned: ['GSTINPUT', 'GST', 'TCS'] },
+          expected: { provisioned: ['GSTINPUT', 'GST', 'TCS', 'TDS'] },
         };
       },
     ),
