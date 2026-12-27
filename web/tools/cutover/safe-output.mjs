@@ -56,6 +56,11 @@ const MESSAGES = {
   'screens-usage':
     'usage: node tools/cutover/screens.mjs screens --tenant=<trial-...> --figures=<folder written by figures> --local-dir=<new folder outside any repository>',
   'screens-failed': 'a report of the web could not be read for this company',
+  'carry-usage':
+    'usage: node tools/cutover/carry.mjs carry --previous=<figures of last year> --live=<figures of this year> --local-dir=<new folder outside any repository>',
+  'more-than-one-year':
+    'a folder of figures holds more than one year; the carry compares one with the next',
+  'years-not-in-order': 'the --previous figures are not of a year before the --live ones',
   'login-not-found': 'the company has no administrator with this login name',
   'password-file': 'the password file exists already or could not be written',
   'target-not-a-trial':
