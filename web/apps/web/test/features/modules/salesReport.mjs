@@ -80,9 +80,6 @@ const BUTTONS = [
   'Group Sales',
   'Labour Work',
 ];
-const pending = {
-  print: 'MISSING: SalesRtnA4Print template; return-bill output remains blocked (inventory §5).',
-};
 /** Today in the shop, the date the screens and the API default to (fixtures/businessClock.mjs). */
 const today = () => businessToday();
 // RP_ALL.cs:5619 {{mFromDt.Mask = "00/00/0000";}}: the date boxes are dd/MM/yyyy masks, not ISO inputs.
@@ -1011,9 +1008,9 @@ async function outputs(ctx) {
       await popup.close();
     }
     return {
-      status: 'blocked',
-      observation: `Six sale templates checked over 55 vouchers. ${pending.print}`,
-      expected: { vouchers: 55, returnBill: pending.print },
+      observation:
+        'Six sale templates over 55 vouchers: grid, CSV, Excel and print hold the same rows and totals.',
+      expected: { vouchers: 55 },
       output: Buffer.from(JSON.stringify(captures)),
     };
   });
@@ -1175,7 +1172,28 @@ Object.assign(exercises, {
         const html = await note.content();
         assert.doesNotMatch(html, /"error"/, 'the credit note opens, not a refusal');
         assert.match(html, /DUPLICATE FOR SUPPLIER/); // RP_ALL.cs:9059
+        // SalesRtnA4Print prints the return's own lines (RP_ALL.cs:8985-8998): here its weight and its total.
+        const stored = await ctx.rows(
+          `SELECT l."ITM_NWT"::float nwt, d."RTN_TOT_AMT"::float total FROM "SL_DATA" d
+             JOIN "SL_DETL_RTN" l USING (tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO")
+            WHERE d.tenant_id=$1 AND d."CO_BOOK"='SRT' AND d."VCH_NO"=$2 AND d."AC_CODE"=$3`,
+          returnNo,
+          code,
+        );
+        assert.equal(stored.length, 1);
+        assert.ok(stored[0].total > 0);
+        const printed = (await note.locator('body').innerText()).replaceAll(',', '');
+        assert.ok(printed.includes(stored[0].nwt.toFixed(3)), 'the credit note prints the weight');
+        assert.ok(printed.includes(stored[0].total.toFixed(2)), 'the credit note prints the total');
         await note.close();
+        const [notes] = await Promise.all([
+          page.waitForEvent('popup'),
+          page.getByRole('button', { name: 'Print All', exact: true }).click(),
+        ]);
+        await notes.waitForURL(/\/api\/reports\/sales-report\/bills\.html\?/);
+        await notes.waitForLoadState();
+        assert.equal(await notes.locator('.page').count(), 1);
+        await notes.close();
       } finally {
         const read = await page.request.get(`/api/sales-returns/${returnNo}?coBook=SRT`);
         if (read.status() === 200) {
@@ -1498,7 +1516,7 @@ export const salesReport = {
       'T16',
       'output',
       'SaleReport.xml, SalesSumm.xml, SalesItem.xml, SalesGroupWise.xml, EmpSaleReport.xml, SalesWithOrder.xml',
-      'Grid, CSV, Excel and print show the same rows and totals in desktop column order and captions over more rows than one page; SalesRtnA4Print is missing from the repository (blocked with that reason)',
+      'Grid, CSV, Excel and print show the same rows and totals in desktop column order and captions over more rows than one page; the return print of Sales Bill (SalesRtnA4Print, RP_ALL.cs:8985-8998) is checked in actions.further-buttons',
     ),
     C(
       'keyboard.selector-run-flow',
