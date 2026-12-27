@@ -228,7 +228,8 @@ export default function TagStockPage() {
         t.setError(parsed.error);
         setFilters({ [field]: isoToDesktop(todayLocal()) } as Partial<TagStockFilters>);
         const input = e.currentTarget;
-        setTimeout(() => input.select(), 0);
+        // select() also takes the cursor: not from an operator who has gone on by then.
+        setTimeout(() => document.activeElement === input && input.select(), 0);
         return;
       }
       t.setError('');
