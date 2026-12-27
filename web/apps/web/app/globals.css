@@ -609,6 +609,8 @@ button.danger {
   /* TR_SALE.cs:5059 MSG 1162x108: a fixed box, so added rows scroll inside it and never move the footer. */
   height: max(110px, calc(100vh - 658px));
   max-height: max(110px, calc(100vh - 658px));
+  /* U344: the captions stay on top of the box, so a cell that takes the cursor scrolls to below them, not under them. */
+  scroll-padding-top: 28px;
 }
 /* The Sales Order's eleven totals rows (TR_SALE_ORD MSG2_TOTAL) fit under the item grid at 1366x768. */
 .desk-form .order-totals th,

@@ -22,8 +22,10 @@ import { LookupPicker, type LookupRow } from './LookupPicker';
  * "This Row Record will Removed permantley ?" before removing the row (:7331); the arrow keys select the cell's text
  * (:17251). The company's `TAG_IDTL` setup hides and renames columns (:7254-7270). Every figure after the typed cells is `commPassTotalIdtl`, the function the server stores with.
  */
-const ALL_COLUMNS: Array<{ field: DetailField; label: string; width: number; text?: boolean }> = [
+type CellField = DetailField | 'itemName';
+const ALL_COLUMNS: Array<{ field: CellField; label: string; width: number; text?: boolean }> = [
   { field: 'itCode', label: 'ItCode', width: 80, text: true },
+  { field: 'itemName', label: 'ItName', width: 150, text: true },
   { field: 'dmCode', label: 'DmCode', width: 80, text: true },
   { field: 'dmColor', label: 'DmColor', width: 72, text: true },
   { field: 'dmSize', label: 'DmSize', width: 64, text: true },
@@ -36,8 +38,11 @@ const ALL_COLUMNS: Array<{ field: DetailField; label: string; width: number; tex
   { field: 'conPct', label: 'Con%', width: 60 },
   { field: 'rateType', label: 'P/W', width: 44, text: true },
   { field: 'rate', label: 'Rate', width: 76 },
+  { field: 'itAmt', label: 'ItAmt', width: 84 },
   { field: 'discPct', label: 'Disc%', width: 56 },
+  { field: 'discAmt', label: 'DiscAmt', width: 76 },
   { field: 'lbrRate', label: 'LbrRate', width: 70 },
+  { field: 'lbrAmt', label: 'LbrAmt', width: 76 },
   { field: 'krConPct', label: 'KrCon%', width: 64 },
   { field: 'netAmt', label: 'NetAmt', width: 84 },
 ];
@@ -47,12 +52,9 @@ const DIAMOND = new Set(['DmCode', 'DmColor', 'DmSize']);
 
 const isBlank = (row: DetailRow): boolean => Object.values(row).every((value) => value === '');
 
-const COMPUTED_ID: Record<string, string> = {
-  ConWt: 'con-wt',
-  ItAmt: 'it-amt',
-  DiscAmt: 'disc-amt',
-  LbrAmt: 'lbr-amt',
-};
+/** The cells the row works out: an amount can still be typed where nothing gives it (a row without a Rate, :7784-7814). */
+const isWorkedOut = (field: CellField): field is 'itAmt' | 'discAmt' | 'lbrAmt' =>
+  field === 'itAmt' || field === 'discAmt' || field === 'lbrAmt';
 
 export function WholesaleDetailPanel({
   mayDelete,
@@ -90,7 +92,9 @@ export function WholesaleDetailPanel({
       !setup(label)?.hidden && label !== 'KrCon%' && !(tagColumn && DIAMOND.has(label)),
   );
   const title = (label: string) => setup(label)?.caption || label;
-  const COMPUTED = ['ConWt', 'ItAmt', 'DiscAmt', 'LbrAmt'].filter((name) => !setup(name)?.hidden);
+  const showConWt = !setup('ConWt')?.hidden;
+  /** The worked-out cell being typed in shows what is typed until it is left. */
+  const [typing, setTyping] = useState('');
   // The grid opens with the cursor in the last row's ItCode (:11264-11286).
   useEffect(() => {
     const first = table.current?.querySelector<HTMLInputElement>(
@@ -104,10 +108,14 @@ export function WholesaleDetailPanel({
 
   const set = (index: number, change: Partial<DetailRow>) =>
     onChange(visible.map((row, i) => (i === index ? { ...row, ...change } : row)));
-  const edit = (index: number, field: DetailField, value: string) => set(index, { [field]: value });
+  const edit = (index: number, field: CellField, value: string) => {
+    if (isWorkedOut(field)) setTyping(`${index}.${field}`);
+    set(index, { [field]: value });
+  };
 
   /** The Enter-time weight rules of columns 11 and 13, then `CommPassTotal_Idtl` into the row's own cells. */
-  const afterEnter = (index: number, field: DetailField, value: string) => {
+  const afterEnter = (index: number, field: CellField, value: string) => {
+    setTyping('');
     let row: DetailRow = { ...visible[index]!, [field]: value };
     if (field === 'pcsWt') {
       const w = detailWeightFromPieces(Number(row.pcs || 0), Number(value || 0));
@@ -129,7 +137,7 @@ export function WholesaleDetailPanel({
     });
   };
 
-  const key = (event: KeyboardEvent<HTMLInputElement>, index: number, field: DetailField) => {
+  const key = (event: KeyboardEvent<HTMLInputElement>, index: number, field: CellField) => {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -229,30 +237,29 @@ export function WholesaleDetailPanel({
           <thead>
             <tr>
               <th scope="col">Sr</th>
-              {COLUMNS.flatMap((c) => [
+              {COLUMNS.map((c) => (
                 <th key={c.field} scope="col" className={c.text ? undefined : 'num'}>
                   {title(c.label)}
-                </th>,
-                c.field === 'itCode' ? (
-                  <th key="itemName" scope="col">
-                    {title('ItName')}
-                  </th>
-                ) : null,
-              ])}
-              {COMPUTED.map((name) => (
-                <th key={name} scope="col" className="num">
-                  {title(name)}
                 </th>
               ))}
+              {showConWt && (
+                <th scope="col" className="num">
+                  {title('ConWt')}
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
             {visible.map((row, index) => {
               const result = computeDetail(row);
+              const shown = (field: CellField) =>
+                isWorkedOut(field) && typing !== `${index}.${field}` && result[field] !== 0
+                  ? result[field].toFixed(2)
+                  : row[field];
               return (
                 <tr key={index} data-detail-row={index}>
                   <td>{index + 1}</td>
-                  {COLUMNS.flatMap((c) => [
+                  {COLUMNS.map((c) => (
                     <td
                       key={c.field}
                       className={c.text ? undefined : 'num'}
@@ -288,9 +295,10 @@ export function WholesaleDetailPanel({
                       ) : (
                         <input
                           aria-label={`${c.label} detail ${index + 1}`}
-                          value={row[c.field]}
+                          value={shown(c.field)}
                           inputMode={c.text ? undefined : 'decimal'}
                           onChange={(event) => edit(index, c.field, event.target.value)}
+                          onBlur={() => setTyping('')}
                           onKeyDown={(event) => key(event, index, c.field)}
                           onKeyUp={(event) => {
                             if (event.key.startsWith('Arrow')) event.currentTarget.select();
@@ -298,30 +306,9 @@ export function WholesaleDetailPanel({
                           style={{ width: c.width, textAlign: c.text ? 'left' : 'right' }}
                         />
                       )}
-                    </td>,
-                    c.field === 'itCode' ? (
-                      <td key="itemName" data-testid={`detail-item-name-${index}`}>
-                        {row.itemName}
-                      </td>
-                    ) : null,
-                  ])}
-                  {COMPUTED.map((name) => (
-                    <td
-                      key={name}
-                      className="num"
-                      data-testid={`detail-${COMPUTED_ID[name]}-${index}`}
-                    >
-                      {name === 'ConWt'
-                        ? weight(result.conWt)
-                        : money(
-                            name === 'ItAmt'
-                              ? result.itAmt
-                              : name === 'DiscAmt'
-                                ? result.discAmt
-                                : result.lbrAmt,
-                          )}
                     </td>
                   ))}
+                  {showConWt && <td className="num">{weight(result.conWt)}</td>}
                 </tr>
               );
             })}
