@@ -7,7 +7,7 @@
  * party and tag. Then every Lite page is opened and its safe buttons are pressed (the surface crawler), every report it
  * asked for is asked again from the year's first day to its last, and saves are timed. At the end the year is lost and
  * restored twice (full-year-recovery.mjs). The times go to
- * test-results/full-year/result.json; the run fails on a server error or an answer over the limit.
+ * test-results/full-year/result.json; the run fails on a server error or an answer over its limit.
  */
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -29,8 +29,12 @@ import { crawlRoute, instrument, menuRoutes } from './features/surface/crawl.mjs
 
 const scale = Number(process.env.FULL_YEAR_SCALE || 1);
 const LIMIT = Number(process.env.FULL_YEAR_LIMIT_MS || 5000);
-/** A year on paper is hundreds of pages: it may take this long. */
+/** A year on paper is hundreds of pages: a PDF of more than 1 MB may take this long, in whichever phase it is made. */
 const PAPER_LIMIT = 60_000;
+const limitOf = (url, size) =>
+  size > 1024 * 1024 && /\/export\.pdf$|\/gst-report\/print$/.test(url.split('?')[0])
+    ? PAPER_LIMIT
+    : LIMIT;
 const COUNTS = Object.fromEntries(
   Object.entries({
     tags: 30000,
@@ -505,6 +509,7 @@ for (const t of times.filter((x) => !['setup', 'recovery'].includes(x.phase))) {
   const g = groups.get(key) ?? { key, n: 0, max: 0, bad: 0, size: 0 };
   g.n++;
   g.size = Math.max(g.size, t.size);
+  if (t.ms > limitOf(t.url, t.size)) g.slow = t.url;
   if (t.ms > g.max) {
     g.max = t.ms;
     g.url = t.url;
@@ -519,12 +524,12 @@ for (const t of times.filter((x) => !['setup', 'recovery'].includes(x.phase))) {
 const table = [...groups.values()].sort((a, b) => b.max - a.max);
 writeFileSync(resolve(out, 'result.json'), JSON.stringify({ COUNTS, table }, null, 1));
 console.log(
-  `FULL_YEAR answers ${times.length}, over 1 s: ${table.filter((g) => g.max > 1000).length}, over ${LIMIT} ms: ${table.filter((g) => g.max > LIMIT).length}, server errors: ${table.filter((g) => g.bad).length}`,
+  `FULL_YEAR answers ${times.length}, over 1 s: ${table.filter((g) => g.max > 1000).length}, over the limit: ${table.filter((g) => g.slow).length}, server errors: ${table.filter((g) => g.bad).length}`,
 );
 for (const g of table.slice(0, 45))
   console.log(
-    `  ${String(g.max).padStart(6)} ms ${String(Math.round(g.size / 1024)).padStart(6)} KB x${g.n} ${g.key}${g.bad ? `  5xx ${g.badUrl}` : ''}${g.refused ? ` refused ${[...g.refused]}` : ''}`,
+    `  ${String(g.max).padStart(6)} ms ${String(Math.round(g.size / 1024)).padStart(6)} KB x${g.n} ${g.key}${g.bad ? `  5xx ${g.badUrl}` : ''}${g.refused ? ` refused ${[...g.refused]}` : ''}${g.slow ? '  TOO SLOW' : ''}`,
   );
-if (table.some((g) => g.bad || (g.max > LIMIT && !g.key.startsWith('year-on-paper')))) exitCode = 1;
+if (table.some((g) => g.bad || g.slow)) exitCode = 1;
 await stopStack(stack);
 process.exit(exitCode);

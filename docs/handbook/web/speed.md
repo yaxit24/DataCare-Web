@@ -37,7 +37,7 @@ FEATURE_E2E_EDITION=L node scripts/parity-test-env.mjs -- node apps/web/test/ful
 
 It saves one voucher of each kind through the API, copies them in the database over the year, opens every Lite page, asks
 every report again for the whole year, times the reports on the screen, their PDFs and the saves, and scrolls through the whole Tag
-Stock list to prove that no row is missing. It fails on a server error, an answer over 5 seconds, a refused PDF or one over 60 seconds. `FULL_YEAR_SCALE=0.01`
+Stock list to prove that no row is missing. It fails on a server error, an answer over 5 seconds, a refused PDF, or a PDF of more than 1 MB over 60 seconds. `FULL_YEAR_SCALE=0.01`
 makes a small year; `FULL_YEAR_SKIP_PAGES=1` times only the reports on the screen. At the end it loses the
 year and restores it twice ([data-backup.md](data-backup.md), "Recovery drill"). It is too long for a
 pull request: the workflow `weekly-long-tests.yml` runs it every Sunday with the restore drill. Start that workflow by hand
