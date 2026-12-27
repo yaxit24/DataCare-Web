@@ -267,7 +267,14 @@ export const summCases = [
       for (const doc of [printed, summ]) {
         assert.equal(doc.template, 'TagItmSumm');
         assert.equal(doc.title, `Tag Wise Stock Summary As on Date ${ui(iso(5, 31))}`);
-        assert.deepEqual(doc.heads, ['Code', 'Name', 'Tag Pcs', 'Item Pcs', 'Gross Wt', 'Net Wt']);
+        assert.deepEqual(doc.heads, [
+          'Code',
+          'Name',
+          'Tag Pcs',
+          'Item Pcs',
+          'Gross  Wt',
+          'Net  Wt',
+        ]);
       }
       const items = printed.lines.filter((l) => l[0] === 'item');
       const types = printed.lines.filter((l) => l[0] === 'item-type');

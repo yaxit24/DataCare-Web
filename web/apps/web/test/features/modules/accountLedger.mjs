@@ -857,7 +857,7 @@ export const accountLedger = {
                 Object.fromEntries(
                   [...document.querySelectorAll('[data-template="AcLedger"] thead b')]
                     .filter((th) => ['Debit Rs', 'Credit Rs', 'Balance'].includes(th.textContent))
-                    .map((th) => [th.textContent, Math.round(th.getBoundingClientRect().left)]),
+                    .map((th) => [th.textContent, Math.round(th.getBoundingClientRect().right)]),
                 ),
               );
             } finally {
@@ -868,11 +868,10 @@ export const accountLedger = {
           const openingAt = await measure(openingOnly);
           assert.deepEqual(Object.keys(linesAt), ['Debit Rs', 'Credit Rs', 'Balance']);
           assert.deepEqual(openingAt, linesAt, 'Debit / Credit / Balance at the same x');
-          // Debit Rs starts at 6616 - 165 = 6451 of 11025 twips, about 58.5% across the table.
-          const table = 794 - 2 * 10;
+          // Debit Rs ends at 6616 + 1439 = 8055 twips of the page; 15 twips are a CSS pixel.
           assert.ok(
-            Math.abs(linesAt['Debit Rs'] - 10 - table * (6451 / 11025)) < 6,
-            'Debit Rs at the Crystal x',
+            Math.abs(linesAt['Debit Rs'] - 8055 / 15) < 3,
+            `Debit Rs at the Crystal x: ${linesAt['Debit Rs']}`,
           );
           return {
             observation: `Debit/Credit/Balance x: movement page ${JSON.stringify(linesAt)}, opening-only page ${JSON.stringify(openingAt)}`,

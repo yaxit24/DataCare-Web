@@ -430,11 +430,13 @@ export const outputCases = [
       );
       // Pcs, Gr Wt, Net Wt and the four HuId weights: each kind of total adds up to the lines.
       const sums = (kind) =>
-        [1, 2, 3, 5, 7, 9, 11].map((i) =>
-          of(kind)
-            .reduce((t, c) => t + (c[i] === '-' ? 0 : Number(c[i])), 0)
-            .toFixed(3),
-        );
+        ['pcs', 'gross', 'net', 'huWt', 'huWt2', 'huWt3', 'huWt4'].map((col) => {
+          const cells = [...body.matchAll(/<tr[^>]* data-row="([a-z-]+)"[^>]*>(.*?)<\/tr>/gs)]
+            .filter((m) => m[1] === kind)
+            .map((m) => new RegExp(`data-col="${col}">([^<]*)<`).exec(m[2])?.[1]);
+          assert.ok(cells.length > 0 && cells.every((c) => c), `${kind} prints ${col}`);
+          return cells.reduce((t, c) => t + (c === '-' ? 0 : Number(c)), 0).toFixed(3);
+        });
       for (const kind of ['group-total', 'product-total', 'report-total'])
         assert.deepEqual(sums(kind), sums('line'), kind);
       assert.ok(Number(sums('line')[1]) > 0);
