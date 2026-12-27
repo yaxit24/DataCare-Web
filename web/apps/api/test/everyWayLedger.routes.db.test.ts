@@ -305,9 +305,15 @@ const by = <T extends unknown[]>(rows: T[]) =>
         const money = worth(mine)[0]!;
         const name = `${ac} ${from}: ${print.join('|')}`;
         if (!mine.length) continue;
-        expect(Number(print.slice(i + 1).findLast((t) => /^[\d.]+$/.test(t)) ?? 0), name).toBe(
-          Math.abs(money),
-        );
+        expect(
+          Number(
+            print
+              .slice(i + 1)
+              .filter((t) => /^[\d.]+$/.test(t))
+              .at(-1) ?? 0,
+          ),
+          name,
+        ).toBe(Math.abs(money));
         if (money) expect(print.at(-1), name).toBe(money < 0 ? 'Dr' : 'Cr');
       }
   });
