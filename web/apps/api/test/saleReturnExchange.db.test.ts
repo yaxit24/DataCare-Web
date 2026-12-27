@@ -440,7 +440,7 @@ databaseDescribe('WP-T2G Sales Return: book tax, new tags, exchange (writer)', (
       ).resolves.toBe(true);
     });
 
-    it('the serial follows BAR_DETL of the product and tag type, and two rows take two numbers (:4680-4719)', async () => {
+    it('the serial follows the last tag of the product and tag type, and two rows take two numbers (:4680-4719)', async () => {
       await sql(
         `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","IT_CODE","TAG_NO","VCH_SRNO","TAG_SRNO","PR_CODE","TAG_TYPE")
          VALUES ($1,$2,$3,$4,'TOP','00001',1,'ORG','ORG00007',70,7,'OR','G')`,
@@ -449,6 +449,14 @@ databaseDescribe('WP-T2G Sales Return: book tax, new tags, exchange (writer)', (
         LC,
         YEAR,
       );
+      // Every saved tag has its SRNO_MAST row (B235); a company that has a type reads the last number there (:4600-4603).
+      await sql(
+        `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE")
+         VALUES ($1,$2,$3,'000070','70','ORG00007','ORG')`,
+        TENANT,
+        CO,
+        LC,
+      );
       const saved = await createSaleReturn(runtime, input(), [TYPED_X, TYPED_X]);
       const lines = await detail(voucher(saved.vchNo));
       expect(lines.map((l) => [l.tag, l.srno])).toEqual([
@@ -456,6 +464,39 @@ databaseDescribe('WP-T2G Sales Return: book tax, new tags, exchange (writer)', (
         ['ORG00009', 9],
       ]);
       expect(new Set(lines.map((l) => l.id)).size).toBe(2);
+    });
+
+    it('B364: a company without a type reads BAR_DETL, one with a type SRNO_MAST, P too (:4600-4607)', async () => {
+      await sql(
+        `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","IT_CODE","TAG_NO","VCH_SRNO","TAG_SRNO","PR_CODE","TAG_TYPE")
+         VALUES ($1,$2,$3,$4,'TOP','00001',1,'ORG','ORG00007',70,7,'OR','G')`,
+        TENANT,
+        CO,
+        LC,
+        YEAR,
+      );
+      // ORG00011 was taken off its voucher: only its SRNO_MAST row is left.
+      await sql(
+        `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE")
+         VALUES ($1,$2,$3,'000070','70','ORG00007','ORG'),($1,$2,$3,'000074','74','ORG00011','ORG')`,
+        TENANT,
+        CO,
+        LC,
+      );
+      try {
+        for (const [type, tag] of [
+          ['', 'ORG00008'],
+          ['P', 'ORG00012'],
+          ['A', 'ORG00013'],
+        ] as const) {
+          await sql(`UPDATE "CO_MAST" SET "CO_TYPE"=$2 WHERE tenant_id=$1`, TENANT, type);
+          const saved = await createSaleReturn(runtime, input(), [TYPED_X]);
+          const [made] = await detail(voucher(saved.vchNo));
+          expect([type, made!.tag]).toEqual([type, tag]);
+        }
+      } finally {
+        await sql(`UPDATE "CO_MAST" SET "CO_TYPE"='A' WHERE tenant_id=$1`, TENANT);
+      }
     });
 
     it("'N' keeps a typed line loose, with its own BAR_DETL 'N' row and id, as a TagNo cell 'N' does (:13895-13979)", async () => {

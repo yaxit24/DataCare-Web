@@ -650,6 +650,90 @@ const TAGGED = {
     ).toEqual(['ORG100004', 4]);
   });
 
+  it('B364: two purchases that showed the same number get two numbers; an edit keeps its own', async () => {
+    await seedSerial();
+    // Both forms were open: each read ORG100004 before the other was saved.
+    const shown = (await call('GET', '/purchases/next-tag-no?itCode=ORG')).json();
+    const again = (await call('GET', '/purchases/next-tag-no?itCode=ORG')).json();
+    expect([shown.tagNo, again.tagNo]).toEqual(['ORG100004', 'ORG100004']);
+    const bought = (grossWt: number) =>
+      purchase('PR', [
+        {
+          ...LINE,
+          tags: [{ ...TAG, grossWt, tagNo: shown.tagNo, tagSrno: shown.tagSrno }],
+        },
+      ]);
+    const numbers = async (vchNo: string) =>
+      (await tagRows(vchNo)).map((r) => [String(r.TAG_NO).trim(), Number(r.TAG_SRNO)]);
+    const [first, second] = await Promise.all([
+      create('/purchases', bought(1)),
+      create('/purchases', bought(2)),
+    ]);
+    const given = [...(await numbers(first)), ...(await numbers(second))].sort();
+    expect(given).toEqual([
+      ['ORG100004', 4],
+      ['ORG100005', 5],
+    ]);
+    // Tag Opening gave the same number meanwhile: the purchase moves on too.
+    const late = await call('GET', '/purchases/next-tag-no?itCode=ORG');
+    expect(late.json().tagNo).toBe('ORG100006');
+    await exec(
+      `INSERT INTO "BAR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","TAG_NO","IT_CODE","PR_CODE","TAG_TYPE","TAG_SRNO")
+       VALUES ($1,'01','01',$2,'000','00077',1,'ORG100006','ORG','OR','G',6)`,
+      tenantId,
+      YEAR,
+    );
+    const third = await create(
+      '/purchases',
+      purchase('PR', [{ ...LINE, tags: [{ ...TAG, grossWt: 3, tagNo: 'ORG100006', tagSrno: 6 }] }]),
+    );
+    expect(await numbers(third)).toEqual([['ORG100007', 7]]);
+    // A save of the first voucher again keeps the number it has.
+    const own = await numbers(first);
+    const open = (await call('GET', `/purchases/${first}?coBook=PR`)).json();
+    const saved = await call('PUT', `/purchases/${first}`, {
+      ...bought(1),
+      expectedVersion: open.version,
+      lines: open.lines,
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(await numbers(first)).toEqual(own);
+  });
+
+  it('B364: a company of another type counts on from the numbers in SRNO_MAST (TR_PURC.cs:10848-10851)', async () => {
+    await seedSerial();
+    const [company] = await query(
+      `SELECT "CO_TYPE" t FROM "CO_MAST" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+      tenantId,
+    );
+    const setType = (type: unknown) =>
+      exec(
+        `UPDATE "CO_MAST" SET "CO_TYPE"=$2::text WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+        tenantId,
+        type,
+      );
+    // A tag that was taken off its voucher: only its SRNO_MAST row is left.
+    await exec(
+      `INSERT INTO "SRNO_MAST"(tenant_id,"CO_CODE","LC_CODE","TAG_SRNO","VCH_SRNO","TAG_NO","IT_CODE")
+       VALUES ($1,'01','01','000031','31','ORG100009','ORG')`,
+      tenantId,
+    );
+    const next = async () =>
+      (await call('GET', '/purchases/next-tag-no?itCode=ORG')).json().tagNo as string;
+    try {
+      for (const [type, tagNo] of [
+        ['', 'ORG100004'],
+        ['P', 'ORG100004'],
+        ['R', 'ORG100010'],
+      ] as const) {
+        await setType(type);
+        expect([type, await next()]).toEqual([type, tagNo]);
+      }
+    } finally {
+      await setType(company!.t);
+    }
+  });
+
   it("G200: Data Refresh's purchase check and the Stock check find the tagged voucher as the desktop would rebuild it", async () => {
     await create('/purchases', purchase('PR', [TAGGED]));
     const scope = { tenantId, coCode: '01', lcCode: '01', coYear: YEAR };

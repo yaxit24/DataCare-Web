@@ -1550,10 +1550,16 @@ entry on a T book while the bill has a tax. The deliberate differences:
   DELETE_DATA row waits for the save (see above).
 - **Tag numbers.** A blank tag number gets the desktop's PR_CODE + TAG_TYPE + location + five-digit product/type
   serial (`TR_TAG_OPBL.cs:9696-9785`), with TAG_SRNO, PR_CODE, TAG_TYPE and RATE_TYPE saved (`:11066-11070`). The
-  setting variants (MsNewTagNo, MsTagRpt, MsRendomTag, MsVbImport, MsLastYearTagSires) are not ported, and a company of
-  a type other than blank or P reads the last serial from BAR_DETL instead of the desktop's SRNO_MAST rows
-  (`:9690-9693`), a company-type variant that is not part of the Lite defaults. The tag id (VCH_SRNO) is the web's
-  SRNO_MAST counter (the row with a blank TAG_NO). A number another tag already uses is skipped.
+  setting variants (MsNewTagNo, MsTagRpt, MsRendomTag, MsVbImport, MsLastYearTagSires) are not ported. The tag id
+  (VCH_SRNO) is the web's SRNO_MAST counter (the row with a blank TAG_NO).
+- **Tag numbers: the last serial, and never one number for two tags (B364).** As on the desktop, the last serial is read
+  from BAR_DETL in a company of blank type or P, so the number of a tag that was taken off its voucher is given again, and
+  from SRNO_MAST in a company of another type, where that number stays used (`TR_TAG_OPBL.cs:9543-9559`,
+  `TR_PURC.cs:10845-10858`; the Sales Return reads SRNO_MAST for P too, `TR_SALE_RTN.cs:4600-4607`). Two differences:
+  - Two vouchers that are open at the same time show the same next number, and the desktop saves both tags with it. The web
+    gives the second one the next free number at the save, on Tag Opening, Only Tag Entry and Purchase.
+  - The desktop cuts the SRNO_MAST number after its third character and so counts the location number as part of the serial:
+    outside location 00 every next number is a digit longer. The web counts what follows the location number.
 - **SRNO_MAST per tag (B235).** Each saved tag gets the desktop's SRNO_MAST row, the row of the same TAG_SRNO + TAG_NO
   deleted first (NextDm `TR_TAG_OPBL.cs:10941-10953`): TAG_SRNO is the row's serial when the row has an SF_NO, else
   Mid(VCH_SRNO, 7, 6) as for Purchase (see the Purchase tag grid above); the delete removes each tag's row by TAG_NO +
@@ -1734,10 +1740,10 @@ keeps the old number in SF_NO. The web has it as `Tag Re Number` on an opened vo
   new tag" (the desktop fills the cell when the item is chosen, `:4596-4604`) and 'N' is the loose marker, saved with its
   BAR_DETL 'N' row as an imported or reopened loose row is; the desktop's third state, a TagNo cell cleared by hand
   (SL_DETL_RTN 'N' without a BAR_DETL row, `:14323-14330`), has no web equivalent. The new tag number is always PR_CODE + IT_TYPE + the next
-  five-digit serial of the product and tag type (`:4680-4722`); the desktop's other branches of NewTagNo are not
-  built: a repeated tag number when the company setting MsTagRpt is 'Y' (RepitTagNo, `:4668-4670`), the SRNO_MAST
-  serial of SRNO_MAST when the company has a CO_TYPE (`:4672-4678`) and the four-digit serial of an imported data set
-  (MsVbImport, `:4690`). The Lite run on Win(2) (046/00003) gave ORG00001, as the web does.
+  five-digit serial of the product and tag type (`:4680-4722`), read from SRNO_MAST when the company has a CO_TYPE
+  (`:4672-4678`, B364); the desktop's other branches of NewTagNo are not built: a repeated tag number when the company
+  setting MsTagRpt is 'Y' (RepitTagNo, `:4668-4670`) and the four-digit serial of an imported data set (MsVbImport,
+  `:4690`). The Lite run on Win(2) (046/00003) gave ORG00001, as the web does.
 - **A sold tag comes back once (SRT-170).** As on the desktop, a tag is taken back with its bill or without one, whatever
   year or party it was sold in (`:3870-3890` limits only the F1 list). The desktop checks nothing else and also takes a tag
   that is in stock already or came back before, which puts one piece in stock twice; the web refuses those ("tag is not
@@ -2913,6 +2919,10 @@ The function ledgers in `docs/parity/functions` name each row. Everything not li
 - **Rows the desktop drops or empties without a word.** A weight without an item (AIS-061) is saved by the desktop under a
   blank item; the web names the row and saves nothing. A stone without an item (AIS-068, `TR_APR_ISU.cs:2990`) is
   left out by the desktop; the web refuses the save.
+- **An Approval Rtn line that is taken off (B363, ART-024).** Taking a line off with Ctrl+D, or deleting the return, opens the
+  issue line again on the web. The desktop's own delete reopens the issue line (`TR_APR_ISU.cs:6666`); only a line taken off
+  with Ctrl+D is forgotten, because the save has already removed the row that names it. Goods that can never be returned are a
+  loss, not a rule.
 - **A tag two users take (AIS-064, TCN-057).** The desktop saves both, so one tag goes out twice. The web refuses the second.
 - **Approval links.** The web clears `BAR_DETL.APR_ISU` of a tag taken off an issue (AIS-072) and opens the issue line of a
   line taken off a return (ART-035); the desktop leaves both flags as they were. An issue line that came back or was
@@ -3021,8 +3031,10 @@ The desktop source in the repository is the March 2026 `NextDm.exe`; the test la
   (`TR_KR_ISU.cs:5390-5421`). The web has one print page for them.
 - **A tag's photograph (B287).** One set of routes serves it for every form. It opens with the right of any form that shows a
   tag's photograph (`imageRights.ts`), as the desktop's image buttons sit on each form (`TR_TAG_OPBL.cs:11742`, `:11803`).
-- **Sales Return, a returned row that is removed (U320).** The desktop says "Please Save This Voucher Then Effect...." and
-  corrects the totals only once the cursor has gone through a remaining row. The web corrects them at once.
+- **Sales Return, Purchase and Purchase Rtn, a row that is removed (U320, B362).** The desktop says "Please Save This Voucher
+  Then Effect...." (Purchase Rtn: "Record is Deleted....") and corrects the totals only once the cursor has gone through a
+  remaining row. Saved straight away, the header, the party and the purchase account keep the money of the removed row and the
+  day book does not balance (`TR_PURC.cs:6403-6432`). The web corrects them at once.
 
 ## Sales and Wh Sales functions that work differently on the web
 

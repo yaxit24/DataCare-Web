@@ -12,9 +12,10 @@ import { tagRowSoldMessage } from './tagOpeningLinks.js';
  *   above in the same grid already took (:9760-9776); the first is 00001 (:9699-9708).
  * - The number is PR_CODE + TAG_TYPE + Val(LC_CODE) + serial, and without the location when LC_CODE is '00'
  *   (:9778-9785).
- * The registration and setting variants (MsNewTagNo, MsTagRpt, MsRendomTag, MsVbImport four-digit serials,
- * MsLastYearTagSires and the company-type SRNO_MAST read of :9690-9693) are not part of the Lite defaults, so a company
- * of another type reads BAR_DETL the same way (desktop-adaptations.md).
+ * - B364: a company whose CO_TYPE is neither blank nor P reads the last serial from its SRNO_MAST rows instead
+ *   (TR_TAG_OPBL.cs:9548-9551). A tag taken off a voucher keeps that row, so its number is not given again there.
+ * The registration and setting variants (MsNewTagNo, MsTagRpt, MsRendomTag, MsVbImport four-digit serials and
+ * MsLastYearTagSires) are not part of the Lite defaults (desktop-adaptations.md).
  */
 
 /** TOP-024: the item of a saved tag moves only within its group (NextDm TR_TAG_OPBL.cs:8019, :8048). */
@@ -63,7 +64,7 @@ export const tagNoHead = (scope: VoucherScope, item: Pick<TagItem, 'prCode' | 't
   `${item.prCode}${item.tagType}${text(scope.lcCode) !== '00' ? String(Number(scope.lcCode) || '') : ''}`;
 
 /** Whether a tag of the location already has the number. */
-async function tagNoUsedTx(tx: any, scope: VoucherScope, tagNo: string): Promise<boolean> {
+export async function tagNoUsedTx(tx: any, scope: VoucherScope, tagNo: string): Promise<boolean> {
   const used: unknown[] = await tx.$queryRawUnsafe(
     `SELECT 1 FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "TAG_NO"=$4 LIMIT 1`,
     scope.tenantId,
@@ -80,8 +81,70 @@ export type TakenSerials = Map<string, number>;
 const composeTagNo = (head: string, serial: number): string =>
   `${head}${String(serial).padStart(5, '0')}`.slice(0, 15);
 
+/** One save at a time hands out the serials of a product and tag type. */
+export async function lockTagSerialTx(
+  tx: any,
+  scope: VoucherScope,
+  item: Pick<TagItem, 'prCode' | 'tagType'>,
+): Promise<void> {
+  await tx.$executeRawUnsafe(
+    'SELECT pg_advisory_xact_lock(hashtext($1))',
+    `tag-serial|${scope.tenantId}|${scope.coCode}|${scope.lcCode}|${item.prCode}|${item.tagType}`,
+  );
+}
+
 /**
- * The next serial of a product and tag type after the highest saved one and `above`, the highest a grid row already has
+ * The highest serial given to a product and tag type (NewTagNo, TR_TAG_OPBL.cs:9543-9559, TR_PURC.cs:10845-10858): of
+ * BAR_DETL.TAG_SRNO in a company of blank type or P, else of the numbers in SRNO_MAST. The desktop cuts those numbers
+ * after the third character, which leaves the location number in the serial and makes every next number a digit longer;
+ * here the serial is what follows the location number.
+ */
+export async function lastTagSerialTx(
+  tx: any,
+  scope: VoucherScope,
+  item: Pick<TagItem, 'prCode' | 'tagType'>,
+  head: string,
+  /** The company types that read BAR_DETL; the Sales Return's NewTagNo names only the blank one (TR_SALE_RTN.cs:4600). */
+  fromTags: readonly string[] = ['', 'P'],
+): Promise<number> {
+  const company: Array<{ type: unknown }> = await tx.$queryRawUnsafe(
+    `SELECT upper(btrim(coalesce("CO_TYPE"::text,''))) AS type FROM "CO_MAST"
+      WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
+    scope.tenantId,
+    scope.coCode,
+  );
+  const fromRegister = !fromTags.includes(text(company[0]?.type));
+  const rows: Array<{ max: unknown }> = fromRegister
+    ? await tx.$queryRawUnsafe(
+        `SELECT max(substr(btrim(a."TAG_NO"::text), length($6::text) + 1)::bigint)::float AS max
+           FROM "SRNO_MAST" a
+           JOIN "ITEM_MAST" b ON b.tenant_id=a.tenant_id AND b."CO_CODE"=a."CO_CODE" AND b."IT_CODE"=a."IT_CODE"
+          WHERE a.tenant_id=$1 AND a."CO_CODE"=$2 AND a."LC_CODE"=$3
+            AND coalesce(b."PR_CODE",'')=$4 AND coalesce(b."TAG_TYPE",'')=$5
+            AND length(btrim(a."TAG_NO"::text)) > 6 AND left(btrim(a."TAG_NO"::text), length($6::text))=$6::text
+            AND substr(btrim(a."TAG_NO"::text), length($6::text) + 1) ~ '^[0-9]+$'`,
+        scope.tenantId,
+        scope.coCode,
+        scope.lcCode,
+        item.prCode,
+        item.tagType,
+        head,
+      )
+    : await tx.$queryRawUnsafe(
+        `SELECT max(coalesce("TAG_SRNO",0))::float AS max FROM "BAR_DETL"
+          WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
+            AND coalesce("PR_CODE",'')=$4 AND coalesce("TAG_TYPE",'')=$5`,
+        scope.tenantId,
+        scope.coCode,
+        scope.lcCode,
+        item.prCode,
+        item.tagType,
+      );
+  return n(rows[0]?.max);
+}
+
+/**
+ * The next serial of a product and tag type after the highest given one and `above`, the highest a grid row already has
  * (:9696, :9750-9776). A number another scheme (a purchase tag, an import) already used would make a second tag with the
  * same number; the next free serial is taken instead.
  */
@@ -91,18 +154,9 @@ export async function nextFreeSerialTx(
   item: Pick<TagItem, 'prCode' | 'tagType'>,
   above = 0,
   head: string = tagNoHead(scope, item),
+  fromTags?: readonly string[],
 ): Promise<number> {
-  const rows: Array<{ max: unknown }> = await tx.$queryRawUnsafe(
-    `SELECT max(coalesce("TAG_SRNO",0))::float AS max FROM "BAR_DETL"
-      WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3
-        AND coalesce("PR_CODE",'')=$4 AND coalesce("TAG_TYPE",'')=$5`,
-    scope.tenantId,
-    scope.coCode,
-    scope.lcCode,
-    item.prCode,
-    item.tagType,
-  );
-  let serial = Math.max(n(rows[0]?.max), above) + 1;
+  let serial = Math.max(await lastTagSerialTx(tx, scope, item, head, fromTags), above) + 1;
   while (await tagNoUsedTx(tx, scope, composeTagNo(head, serial))) serial += 1;
   return serial;
 }
@@ -115,18 +169,21 @@ export async function nextOpeningTagNoTx(
   taken: TakenSerials,
   /**
    * The number before the serial when a form composes it otherwise. The Sales Return's NewTagNo takes the same serial
-   * (BAR_DETL TAG_SRNO by PR_CODE and TAG_TYPE) but writes PR_CODE + IT_TYPE + serial, with no location
-   * (TR_SALE_RTN.cs:4680, :4722).
+   * (by PR_CODE and TAG_TYPE) but writes PR_CODE + IT_TYPE + serial, with no location (TR_SALE_RTN.cs:4592-4648).
    */
   prefix?: string,
 ): Promise<{ tagNo: string; tagSrno: number }> {
   const key = `${item.prCode}|${item.tagType}`;
-  await tx.$executeRawUnsafe(
-    'SELECT pg_advisory_xact_lock(hashtext($1))',
-    `tag-serial|${scope.tenantId}|${scope.coCode}|${scope.lcCode}|${key}`,
-  );
+  await lockTagSerialTx(tx, scope, item);
   const head = prefix ?? tagNoHead(scope, item);
-  const serial = await nextFreeSerialTx(tx, scope, item, taken.get(key) ?? 0, head);
+  const serial = await nextFreeSerialTx(
+    tx,
+    scope,
+    item,
+    taken.get(key) ?? 0,
+    head,
+    prefix === undefined ? undefined : [''],
+  );
   taken.set(key, serial);
   return { tagNo: composeTagNo(head, serial), tagSrno: serial };
 }

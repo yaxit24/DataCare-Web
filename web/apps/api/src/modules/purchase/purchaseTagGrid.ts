@@ -221,7 +221,7 @@ export async function purchaseTagGridTx(
       item,
     };
   });
-  await numberBlankTagsTx(tx, scope, rows, ctx.vbImport);
+  await numberBlankTagsTx(tx, scope, rows, ctx.vbImport, ctx.persisted ?? new Map());
   const persisted = new Map(ctx.persisted ?? []);
   const vchDay = ctx.vchDate.toISOString().slice(0, 10);
   const barDetl: Record<string, unknown>[] = [];
