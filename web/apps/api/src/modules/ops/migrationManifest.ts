@@ -403,4 +403,9 @@ export const EXPECTED_MIGRATIONS: ReadonlyArray<{
     name: '20261227120000_stock_entry_time',
     checksum: '1be06700200084531e8a7c0bee5c0091deb1f679850ad0adf708c42fad8d0fbf',
   },
+  {
+    // CONV_MAST.CURRENCY_RATE keeps the desktop's three decimals (a moved shop's row).
+    name: '20261227150000_currency_rate_precision',
+    checksum: '4444756cb80e8d20d277a633187c4d7bb10f337dd908a80d4e8ba3bd97527ba4',
+  },
 ];

@@ -357,8 +357,6 @@ const COLUMN_DEFAULTS: Partial<Record<(typeof TABLES)[number], Record<string, un
  */
 function adapted(table: string, column: string, value: unknown): unknown {
   if (table === 'TABLE_MAST' && column === 'LC_CODE') return '01';
-  // The web column is numeric(18,2); the installer's 82.772 is stored as 82.77.
-  if (table === 'CONV_MAST' && column === 'CURRENCY_RATE') return Number(value).toFixed(2);
   if (
     (table === 'GROUP_MAST' || table === 'BAL_GR') &&
     ['SALE_AC', 'PURC_AC', 'CLOSING_AC', 'OP_AC', 'CLG_AC'].includes(column)
