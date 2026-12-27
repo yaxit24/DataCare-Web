@@ -182,6 +182,24 @@ const KEPT = (url: string, from: string | RegExp) =>
     expect(await differs(() => shop.ok('POST', '/daily-rate', rate))).toEqual([]);
   }, 120_000);
 
+  it('an address changed and deleted: no voucher and no report moves', async () => {
+    const card = { code: '010001', name: 'MEENA', city: 'SURAT', mobile: '9000000011' };
+    await shop.ok('POST', '/masters/address-master', card);
+    expect(await differs(() => change('address', '010001', { city: 'BHUJ' }))).toEqual([]);
+    expect(
+      await differs(async () => expect((await drop('address', '010001'))[0]).toBe(200)),
+    ).toEqual([]);
+  }, 120_000);
+
+  it('the F1 lists show the new names', async () => {
+    const list = async (kind: string, code: string) =>
+      (JSON.parse(await get(`/lookup/${kind}?q=&help=Y`)) as Json[]).find((r) => r.code === code)
+        ?.name;
+    expect(await list('items', 'ORG')).toBe('BANGLES');
+    expect(await list('accounts', PARTY)).toBe('SITA');
+    expect(await list('employees', '002')).toBe('RAVI TWO');
+  });
+
   it('what vouchers use is not deleted, with the texts of the desktop', async () => {
     const refusals = async () => [
       await drop('item', 'ORG'),
