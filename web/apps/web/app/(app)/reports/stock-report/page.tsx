@@ -142,7 +142,11 @@ export default function StockReportPage() {
         return;
       }
       const dim = KEY_DIMENSION[e.key.toLowerCase()];
-      // From every box of the form (RP_STOCK.cs:3959-3978 RP_STOCK_KeyDown); a help open over it takes its own keys.
+      // RP_STOCK_KeyDown (RP_STOCK.cs:3959-3978); a help open over it takes its own keys. A letter typed into a text box is
+      // text, as on the running desktop (U338); the date boxes take no letters.
+      const typing =
+        target instanceof HTMLInputElement && target.matches('[type="text"], :not([type])');
+      if (typing && target.id !== 'sr-from' && target.id !== 'sr-to') return;
       if (dim && !document.querySelector('[data-lookup-open], [role="alertdialog"]')) {
         latest.current.runDimension(dim);
       }

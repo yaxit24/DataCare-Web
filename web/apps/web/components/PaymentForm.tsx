@@ -508,6 +508,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
       empCode={empCode}
       empName={employee.name}
       maxLength={3}
+      enterTo={saveRef} // the next box of the desktop's form ({tab}, TR_CASH.cs:3619-3623; U340)
       onChange={employee.set}
     />
   );

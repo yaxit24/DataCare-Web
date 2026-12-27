@@ -151,6 +151,51 @@ export function salesInvoiceWpT3gCases(h) {
       },
     ),
     C(
+      'tcs.head-rate-and-typed-rupees',
+      'T01',
+      'mutation',
+      'SAL-480, SAL-498, SAL-500: TR_SALE.cs:18489-18553 the TCS help lists codes 20 and 00 and fills the rate; :19014-19023 TCS = Round((net + tax - discount) x % / 100, 0); :18014 the rupees can be typed. 60,000 + GST 1,800 = 61,800; 1.111% = 686.598 -> 687; typed 600 is saved and stays on a reopened bill',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        const settle = page.locator('.desk-settle');
+        const box = (label) =>
+          settle.locator('.field', { hasText: label }).locator('input, select').first();
+        await h.openSales(page);
+        await h.pickParty(page, PARTIES.local.code);
+        await h.fillLine(page, 0, { ...LINE, making: '' });
+        const head = box('TCS Code');
+        const listed = await head.locator('option').evaluateAll((all) => all.map((o) => o.value));
+        assert.deepEqual(listed.filter(Boolean), ['00', '20']);
+        await head.selectOption('20');
+        const rate = Number(await box('TCS %').inputValue());
+        assert.ok(rate > 0, 'the head brings its rate');
+        assert.equal(await box('TCS ₹').inputValue(), String(Math.round(618 * rate)));
+        await box('TCS %').fill('1.111');
+        assert.equal(await box('TCS ₹').inputValue(), '687');
+        await box('TCS ₹').fill('600');
+        const saved = await h.save(page);
+        assert.equal(saved.status(), 201, await saved.text());
+        const vchNo = String((await saved.json()).vchNo).padStart(5, '0');
+        const [row] = await ctx.rows(
+          `SELECT btrim("TCS_CODE") code,"TCS_PRC"::float pct,"TCS_AMT"::float amt,"TOT_AMT"::float total
+             FROM "SL_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='${BOOK}' AND "VCH_NO"=$2`,
+          vchNo,
+        );
+        assert.deepEqual(row, { code: '20', pct: 1.111, amt: 600, total: 62400 });
+        await h.openSales(page);
+        await h.loadVoucher(page, vchNo);
+        const reopened = [await head.inputValue(), await box('TCS ₹').inputValue()];
+        assert.deepEqual(reopened, ['20', '600']);
+        await deleteSale(page, vchNo);
+        return {
+          observation: `head 20 brought ${rate}%; 1.111% = 687; typed 600 saved on ${vchNo} and shown again`,
+          expected: { computed: 687, typed: 600, total: 62400 },
+          database: { row },
+          downstream: { reopened },
+        };
+      },
+    ),
+    C(
       'b341.rate-with-paise',
       'T01',
       'mutation',

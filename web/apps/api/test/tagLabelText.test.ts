@@ -97,7 +97,8 @@ describe('tag label text rules (QrPrint10 / BarPrint10 / BarPrint13 / GhatTagPrn
   });
 
   it('the SubTagPrint line is IT_CODE / totext(IT_AMT,0) (BarPrint10.xml:72)', () => {
-    expect(subTagPrintLine('GLD1', 1234.5)).toBe('GLD1 / 1235');
+    expect(subTagPrintLine('GLD1', 1234.5)).toBe('GLD1 / 1,235');
+    expect(subTagPrintLine('SN', 1500)).toBe('SN / 1,500'); // U339, as the desktop's label
     expect(subTagPrintLine('GLD2', 99.4)).toBe('GLD2 / 99');
     expect(subTagPrintLine('GLD3', 10)).toBe('GLD3 / 10');
     expect(subTagPrintLine('GLD4', null)).toBe('GLD4 / 0');
@@ -121,17 +122,17 @@ describe('tag label text rules (QrPrint10 / BarPrint10 / BarPrint13 / GhatTagPrn
       krName: 'KARI-1',
       shopName: 'E2E SHOP',
       grCode: 'E1',
-      subLines: ['GLD1 / 1235'],
+      subLines: ['GLD1 / 1,235'],
       qrSvg: '<svg id="qr"></svg>',
     });
     const q = renderTagLabels([full], 0, 'QrPrint10');
     expect(q).toContain('id="qr"');
-    expect(q).toContain('GLD1 / 1235');
+    expect(q).toContain('GLD1 / 1,235');
     expect(q).not.toContain('*TP0001*');
     expect(q).not.toContain('L.0.500');
     const b10 = renderTagLabels([full], 0, 'BarPrint10');
     expect(b10).toContain('*TP0001*');
-    expect(b10).toContain('GLD1 / 1235');
+    expect(b10).toContain('GLD1 / 1,235');
     expect(b10).not.toContain('L.0.500');
     expect(b10).not.toContain('id="qr"');
     const b13 = renderTagLabels([full], 0, 'BarPrint13');
@@ -139,7 +140,7 @@ describe('tag label text rules (QrPrint10 / BarPrint10 / BarPrint13 / GhatTagPrn
     expect(b13).toContain('*TP0001*');
     expect(b13).not.toContain('GLD1');
     const g = renderTagLabels([full], 0, 'GhatTagPrnt');
-    expect(g).toContain('GLD1 / 1235');
+    expect(g).toContain('GLD1 / 1,235');
     expect(g).toContain('*TP0001*');
     // The shop name (CO_MAST.CO_NAME) is on all four files: BarPrint13 places it in the slot of its Text1 literal.
     for (const html of [q, b10, b13, g])

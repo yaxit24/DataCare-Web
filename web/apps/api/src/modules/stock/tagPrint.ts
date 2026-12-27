@@ -1,5 +1,5 @@
 import { roundHalfEven } from '@datacare/core';
-import { decimalCellText } from '@datacare/core';
+import { decimalCellText, decimalCellTextIN } from '@datacare/core';
 import { insertRowTx } from '../posting/posting.js';
 import { withTxBudget } from '../shared/txBudget.js';
 import { barTagAvailableSql } from '../shared/stockSql.js';
@@ -364,10 +364,13 @@ const labelFileKey = (fileRaw: string | undefined) =>
 /** Whether the web has the layout of this file; without it the labels print as BarPrint10 and the screen says so. */
 export const hasLabelLayout = (file: string) => labelFileKey(file) in TAG_LABEL_FILES;
 
-/** BarPrint10.xml:72 `{BAR_IDTL.IT_CODE} & " / " & totext({BAR_IDTL.IT_AMT},0)`. */
+/**
+ * BarPrint10.xml:72 `{BAR_IDTL.IT_CODE} & " / " & totext({BAR_IDTL.IT_AMT},0)`. With a number of decimals Crystal groups the
+ * digits (`SN / 1,500`, U339); the labour line's `totext(x,'0')` has a format of its own and does not.
+ */
 export function subTagPrintLine(itCode: unknown, itAmt: unknown): string {
   const amt = typeof itAmt === 'number' && Number.isFinite(itAmt) ? itAmt : Number(itAmt) || 0;
-  return `${String(itCode ?? '').trim()} / ${decimalCellText(amt, 0)}`;
+  return `${String(itCode ?? '').trim()} / ${decimalCellTextIN(amt, 0)}`;
 }
 
 /**
