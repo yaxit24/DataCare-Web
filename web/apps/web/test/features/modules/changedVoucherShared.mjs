@@ -185,7 +185,7 @@ export async function changedEqualsFresh(
     left = found.left;
   }
   if (process.env.E9_SHOW) console.log(`the boxes: ${Object.keys(steps).join(' | ')}`);
-  const only = process.env.E9_ONLY?.split(',') ?? (auto && !process.env.E9_FULL ? ci : undefined);
+  const only = process.env.E9_ONLY?.split(';') ?? (auto && !process.env.E9_FULL ? ci : undefined);
   if (auto && !process.env.E9_ONLY)
     for (const name of only ?? []) assert.ok(steps[name], `the screen has no box "${name}"`);
   const asOnDesktop = [];
@@ -215,6 +215,7 @@ export async function changedEqualsFresh(
       const again = first ? { rows: one } : await outcome(() => newOne(change));
       if (changed.refused || again.refused) {
         if (changed.refused === again.refused) refused[name] = again.refused;
+        else if (keeps[name] && !changed.refused) asOnDesktop.push(name);
         else
           found[name] =
             `changed: ${changed.refused ?? 'saved'}; fresh: ${again.refused ?? 'saved'}`;

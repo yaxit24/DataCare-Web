@@ -87,8 +87,12 @@ const contra = {
   table: 'CONTRA_DATA',
 };
 
-/** The rate-cut boxes: a reopened voucher starts from its stored fine, amount and rate (OldAcCrFine, OldFineRate and so on). */
-const RATE_CUT = {
+/**
+ * The rate-cut boxes: a reopened voucher starts from its stored fine, amount and rate (OldAcCrFine, OldFineRate and so on).
+ * The line's boxes: DISPLAY_DATA fills the worked cell and the figure it was worked from (:12450-12506), and emptying the
+ * source leaves the worked cell (CommPassTotal); a ghat % is saved as its weight only.
+ */
+const WH_KEEPS = {
   'Ac Amt Dr': 'TR_WH_SALE.cs:15853-15884',
   'Ac Amt Dr emptied': 'TR_WH_SALE.cs:15853-15884',
   'Ac Fine Cr': 'TR_WH_SALE.cs:15886-15917',
@@ -96,11 +100,26 @@ const RATE_CUT = {
   'Convrt Rate': 'TR_WH_SALE.cs:16116-16152',
   '1gm Rate': 'TR_WH_SALE.cs:16019-16037',
   '1gm Rate emptied': 'TR_WH_SALE.cs:16009-16064',
+  'Ac Fine Dr filled, then emptied': 'TR_WH_SALE.cs:15952-15983',
+  'Convrt Rate filled, then emptied': 'TR_WH_SALE.cs:16116-16152',
+  'Ght% Issue line 1 filled, then emptied': 'TR_WH_SALE.cs:9325-9336, :12453-12454',
+  'HmFine Issue line 1 filled, then emptied': 'TR_WH_SALE.cs:9525, :12472-12473',
+  'ConRate Issue line 1 filled, then emptied': 'TR_WH_SALE.cs:9604-9641, :12505-12506',
+  'LbrRate Issue line 1 filled, then emptied': 'TR_WH_SALE.cs:9742, :12498-12499',
 };
 
+/** A saved voucher left without an amount is removed; a new one is refused. */
+const CASH_KEEPS = { 'Line 1 amount emptied': 'TR_CASH.cs:2988-2990' };
+
 export const changedScreenCases = (C) => [
-  C('wholesale.every-box', everyBox(wholesale, { keeps: RATE_CUT })),
-  C('cash-receipt.every-box', everyBox(money('/txn/receipt', /^\/api\/receipts(\/|$)/))),
-  C('cash-payment.every-box', everyBox(money('/txn/payment', /^\/api\/payments(\/|$)/))),
+  C('wholesale.every-box', everyBox(wholesale, { keeps: WH_KEEPS })),
+  C(
+    'cash-receipt.every-box',
+    everyBox(money('/txn/receipt', /^\/api\/receipts(\/|$)/), { keeps: CASH_KEEPS }),
+  ),
+  C(
+    'cash-payment.every-box',
+    everyBox(money('/txn/payment', /^\/api\/payments(\/|$)/), { keeps: CASH_KEEPS }),
+  ),
   C('contra.every-box', everyBox(contra)),
 ];
