@@ -1950,6 +1950,26 @@ export const salesOrder = {
           pick: vchNo,
         });
         await page.getByText(`Editing order #${vchNo}`, { exact: true }).waitFor();
+        return {
+          observation: `focus ${focused}, value ${expected}; Down and Up walked the orders; the F1 list opened ${vchNo}`,
+          expected: { focus: 'sales-order-number', next: expected },
+        };
+      },
+    ),
+    C(
+      'wp-t3.date-f1-user-request',
+      'T17',
+      'mutation',
+      'U14: F1 on the date of a saved order asks for a change (UT_USER_REQUEST.cs:391-416), in the editions with User Request',
+      async (ctx) => {
+        const { page } = await ctx.session();
+        // An advance gives the order its party ledger row, which the request reads.
+        const vchNo = await createOrder(ctx, page, { advance: ADVANCE });
+        await page.reload();
+        await openOrder(page);
+        await page.getByLabel('Order number', { exact: true }).fill(vchNo);
+        await page.getByLabel('Order number', { exact: true }).press('Enter');
+        await page.getByText(`Editing order #${vchNo}`, { exact: true }).waitFor();
         await page.getByLabel('Order date', { exact: true }).press('F1');
         const dialog = page.getByRole('dialog', { name: 'User Request' });
         await dialog.waitFor();
@@ -1982,8 +2002,8 @@ export const salesOrder = {
         );
         assert.deepEqual(request, { r: 'E2E CHANGE RATE', t: 'E' });
         return {
-          observation: `focus ${focused}, value ${expected}; F1 list opened; date F1 user request refused a blank remark`,
-          expected: { focus: 'sales-order-number', next: expected },
+          observation: 'the request refused a blank remark, then was sent with one',
+          expected: { r: 'E2E CHANGE RATE', t: 'E' },
           database: { request },
           downstream: { alerts },
         };

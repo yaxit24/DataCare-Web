@@ -12,6 +12,7 @@
     "purchase-invoice.entry.tag-wise-purc-opens-tag-books": "Tag Wise Purchase",
     "sales-return.config.amount-type": "Company Settings",
     "sales-return.config.all-rof-remove-keeps-whole-rupees": "Company Settings",
-    "cash-bank.refusal.cash-limit": "Company Settings"
+    "cash-bank.refusal.cash-limit": "Company Settings",
+    "sales-order.wp-t3.date-f1-user-request": "User Request"
   }
 }
