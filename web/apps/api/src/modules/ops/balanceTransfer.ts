@@ -1,4 +1,4 @@
-import { toIsoDate } from '@datacare/core';
+import { decimalCellTextIN, toIsoDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { insertRowTx } from '../posting/posting.js';
 import { openingLegs } from '../finance/partyOpening.js';
@@ -14,6 +14,7 @@ import {
   dayBefore,
   itemOpeningFigures,
   nextYearOf,
+  type AcOpeningHeads,
   type YearRow,
 } from './balanceTransferRules.js';
 import { itemAverageTouchTx } from './balanceTransferAverage.js';
@@ -212,6 +213,40 @@ export interface CarryTarget {
   opDate: string;
 }
 
+/** One account's closing sums of one data type, before acOpeningHeads rounds and signs them. */
+export interface ClosingSums {
+  ac: string;
+  dt: string;
+  money: string;
+  gold: string;
+  silver: string;
+}
+
+/** The closing sums of the year being closed (Rtl_AcOpbl, BtmSchm.cs:2709) for the accounts the condition on `a` keeps. */
+export async function closingSumsTx(
+  tx: any,
+  scope: BalanceTransferScope,
+  target: Pick<CarryTarget, 'fromYear' | 'clDate'>,
+  accounts: string,
+): Promise<ClosingSums[]> {
+  return tx.$queryRawUnsafe(
+    `SELECT a."AC_CODE" ac,
+            coalesce(NULLIF(a."DATA_TYPE",''),'A') dt,
+            coalesce(sum(coalesce(a."CR_AMT",0) - coalesce(a."DR_AMT",0)),0)::text money,
+            coalesce(sum(CASE WHEN a."IT_TYPE"='G' THEN CASE WHEN a."SIGN"='+' THEN coalesce(a."FINE_WT",0) ELSE -coalesce(a."FINE_WT",0) END ELSE 0 END),0)::text gold,
+            coalesce(sum(CASE WHEN a."IT_TYPE"='S' THEN CASE WHEN a."SIGN"='+' THEN coalesce(a."FINE_WT",0) ELSE -coalesce(a."FINE_WT",0) END ELSE 0 END),0)::text silver
+       FROM "AC_DATA" a
+      WHERE a."CO_CODE"=$1 AND a."LC_CODE"=$2 AND a."CO_YEAR"=$3 AND a."VCH_DATE" <= $4::date
+        AND coalesce(a."AC_CODE",'') <> '' AND ${accounts}
+      GROUP BY a."AC_CODE", coalesce(NULLIF(a."DATA_TYPE",''),'A')
+      ORDER BY a."AC_CODE", 2`,
+    scope.coCode,
+    lcOf(scope),
+    target.fromYear,
+    target.clDate,
+  );
+}
+
 /**
  * The one writer of party openings for a Transfer Year and location, used by Balance TrFr (Ac Balance) and by
  * Year-End Close (WP-23, decided 2026-11-22 by the architect, owner may override), so the two never both write one.
@@ -234,22 +269,7 @@ export async function carryPartiesTx(
   mainUser: string,
 ): Promise<number> {
   const lc = lcOf(scope);
-  const groups: any[] = await tx.$queryRawUnsafe(
-    `SELECT a."AC_CODE" ac,
-            coalesce(NULLIF(a."DATA_TYPE",''),'A') dt,
-            coalesce(sum(coalesce(a."CR_AMT",0) - coalesce(a."DR_AMT",0)),0)::text money,
-            coalesce(sum(CASE WHEN a."IT_TYPE"='G' THEN CASE WHEN a."SIGN"='+' THEN coalesce(a."FINE_WT",0) ELSE -coalesce(a."FINE_WT",0) END ELSE 0 END),0)::text gold,
-            coalesce(sum(CASE WHEN a."IT_TYPE"='S' THEN CASE WHEN a."SIGN"='+' THEN coalesce(a."FINE_WT",0) ELSE -coalesce(a."FINE_WT",0) END ELSE 0 END),0)::text silver
-       FROM "AC_DATA" a
-      WHERE a."CO_CODE"=$1 AND a."LC_CODE"=$2 AND a."CO_YEAR"=$3 AND a."VCH_DATE" <= $4::date
-        AND coalesce(a."AC_CODE",'') <> '' AND ${isPartySql('a')}
-      GROUP BY a."AC_CODE", coalesce(NULLIF(a."DATA_TYPE",''),'A')
-      ORDER BY a."AC_CODE", 2`,
-    scope.coCode,
-    lc,
-    target.fromYear,
-    target.clDate,
-  );
+  const groups = await closingSumsTx(tx, scope, target, isPartySql('a'));
   // Replace only what the carry owns (architect, 2026-11-22, owner may override; the desktop deletes every opening of
   // the year first, BtmSchm.cs:2764): the earlier carried rows of the location (their legs carry 'BAL TRFR'), and the
   // hand-keyed opening of an account the carry now writes. A hand-keyed opening of a party with no closing-year
@@ -328,6 +348,44 @@ export async function carryPartiesTx(
   return rows;
 }
 
+/** An opening's heads in words: `12,960.00 Dr, 1.000 Cr gold`; `nil` when there is none. */
+export function headsText(h: AcOpeningHeads | null): string {
+  if (!h) return 'nil';
+  return [
+    h.amount ? `${decimalCellTextIN(h.amount, 2)} ${h.sign}r` : '',
+    h.gold ? `${h.gold.toFixed(3)} ${h.goldSign}r gold` : '',
+    h.silver ? `${h.silver.toFixed(3)} ${h.silverSign}r silver` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/**
+ * B324: ledger rows of the closing year whose code has no account in Party Master, with a balance to lose. The desktop
+ * leaves them out without a word (`LEFT JOIN AC_MAST ... B.AC_MAIN_GR < '3'`, BtmSchm.cs:2709: no account, no group, no
+ * row); the web stops before it writes anything and names them (desktop-adaptations.md "Year change: C14").
+ */
+async function refuseCodesWithoutAccountTx(
+  tx: any,
+  scope: BalanceTransferScope,
+  target: CarryTarget,
+): Promise<void> {
+  const groups = await closingSumsTx(
+    tx,
+    scope,
+    target,
+    `NOT EXISTS (SELECT 1 FROM "AC_MAST" m WHERE m."CO_CODE"=a."CO_CODE" AND m."AC_CODE"=a."AC_CODE")`,
+  );
+  const lost = groups.flatMap((g) => {
+    const heads = acOpeningHeads(g);
+    return heads ? [`${g.ac} (${headsText(heads)})`] : [];
+  });
+  if (lost.length)
+    throw new BalanceTransferValidationError(
+      `No account in Party Master for ${lost.join(', ')}. Nothing was transferred. Create the account and press Ac Balence again.`,
+    );
+}
+
 /** Ac Balance (BtnAcBalence, BtmSchm.cs:2724-2758): the Transfer Year is checked, then the party carry runs. */
 export async function carryAcBalance(
   prisma: any,
@@ -337,6 +395,7 @@ export async function carryAcBalance(
   return withTxBudget(prisma, scope.tenantId, 'heavy', async (tx: any) => {
     const target = await checkTargetTx(tx, scope, input.toYear);
     await lockTx(tx, scope, target.toYear, 'ac-balance');
+    await refuseCodesWithoutAccountTx(tx, scope, target);
     const rows = await carryPartiesTx(tx, scope, target, input.mainUser);
     return {
       dataset: 'ac-balance' as const,

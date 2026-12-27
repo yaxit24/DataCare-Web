@@ -17,7 +17,7 @@
  *   - carried items: the year's ITM_OPBL rows marked CARRIED_FROM. A hand-keyed opening has its own 'ITOBL' MAIN_STOCK
  *     rows (stock/itemOpening.ts), which the first branch already holds, so it is never counted twice;
  *   - carried tags: each tag instance whose signed balance over the rows of the earlier years is above 0, as its latest
- *     '+' row (counter, design, size and weights as the tag stands). A tag instance the year already holds an opening row
+ *     '+' row (counter, design and size) with the weights and amounts of the tag itself (B327). A tag instance the year already holds an opening row
  *     for (a desktop new-year database imported with its own 'TAGOP' rows) is not added a second time.
  *
  * A carried item the shop changes on Item Opening (TR_ITM_OPBL.cs:1414-1455; IOP-032) has the new figures in ITM_OPBL, and
@@ -128,14 +128,19 @@ export function yearStockRowsSql(b: YearStockBinds, opts: { tags: boolean }): st
    WHERE o.tenant_id = ${b.tenant}${forCompany('o')}${atLocation('o')} AND o."CO_YEAR" = ${b.year}
      AND o."CARRIED_FROM" IS NOT NULL`;
 
+  // B327: the carried tag has the tag's own weights and amounts (Rtl_BarData copies its BAR_DETL row,
+  // BtmSchm.cs:2331-2362, and Tag_Opbl_Stk posts from it, Ac_Stock.cs:22-29), not those of its last stock row; an
+  // instance without a BAR_DETL row keeps the stock row's.
+  const tagOwn = (column: string) =>
+    `CASE WHEN g.row_id IS NULL THEN l."${column}" ELSE g."${column}" END`;
   // The inner query finds the tag instances still in stock when the year opens and the row id of each one's latest
   // '+' row; the join then reads that row's columns. Driven from YEAR_MAST, so a year with no earlier year reads
   // nothing from MAIN_STOCK, and the first condition (no row of its own) lets the planner skip the arm altogether
   // for a company that has only this year.
   const tags = `SELECT l.tenant_id, l.row_id, l."CO_CODE", l."LC_CODE", t.co_year, '${OPENING_BOOK}'::text, '${OPENING_VOUCHER}'::text, 1,
          t.op - 1, ''::text, l."IT_CODE", l."TAG_NO", l."TBL_CODE", 'P'::text, '+'::text,
-         l."ITM_PCS", l."ITM_GWT", l."ITM_NWT", l."ITM_FINE", l."KR_FINE",
-         l."DATA_TYPE", l."DESIGN_NO", l."ITM_SIZE", l."ITM_LOT", l."ITM_AMT", l."ITM_MRP"
+         ${tagOwn('ITM_PCS')}, ${tagOwn('ITM_GWT')}, ${tagOwn('ITM_NWT')}, ${tagOwn('ITM_FINE')}, ${tagOwn('KR_FINE')},
+         l."DATA_TYPE", l."DESIGN_NO", l."ITM_SIZE", l."ITM_LOT", ${tagOwn('ITM_AMT')}, ${tagOwn('ITM_MRP')}
     FROM (
       SELECT y.co_year, y.op,
              (array_agg(m.row_id ORDER BY m."VCH_DATE" DESC, m.row_id DESC) FILTER (WHERE m."ITM_SIGN" = '+'))[1] AS last_in
@@ -148,6 +153,10 @@ export function yearStockRowsSql(b: YearStockBinds, opts: { tags: boolean }): st
       HAVING sum(CASE WHEN m."ITM_SIGN" = '+' THEN COALESCE(m."VCH_SRNO", 1) ELSE -COALESCE(m."VCH_SRNO", 1) END) > 0
     ) t
     JOIN "MAIN_STOCK" l ON l.row_id = t.last_in
+    LEFT JOIN LATERAL (SELECT b.* FROM "BAR_DETL" b
+                        WHERE b.tenant_id = l.tenant_id AND b."CO_CODE" = l."CO_CODE" AND b."LC_CODE" = l."LC_CODE"
+                          AND b."TAG_NO" = l."TAG_NO" AND b."VCH_SRNO" = l."VCH_SRNO" AND b."IT_CODE" = l."IT_CODE"
+                        LIMIT 1) g ON true
    WHERE EXISTS (SELECT 1 FROM "YEAR_MAST" ex WHERE ex.tenant_id = ${b.tenant}${forCompany('ex')} AND ex."CO_YEAR" <> ${b.year})
      AND NOT EXISTS (
      SELECT 1 FROM "MAIN_STOCK" s

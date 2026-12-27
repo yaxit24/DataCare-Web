@@ -1,3 +1,4 @@
+import { registerCarriedYearNotice } from './modules/ops/carriedYear.js';
 import { createHash } from 'node:crypto';
 import { outsideCommand } from './modules/shared/idempotencyContext.js';
 import { utilityRefusalText } from './modules/rbac/utilityRefusal.js';
@@ -315,6 +316,8 @@ export async function buildApp(opts: BuildOpts): Promise<FastifyInstance> {
     }
     return payload;
   });
+
+  registerCarriedYearNotice(app, prisma);
 
   app.addHook('onResponse', async (req: FastifyRequest, reply: FastifyReply) => {
     const state = req as RequestState;

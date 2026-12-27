@@ -12,6 +12,7 @@ import type { BrowserSessionContext } from '../lib/pageContext';
 import { routeAvailability, type EditionCode, type RoundingFlagValues } from '@datacare/core';
 import { clearUnsavedEntry } from '../lib/unsavedEntry';
 import { backupTaken, setBackupTaken, TAKE_BACKUP_QUESTION } from '../lib/takeBackup';
+import { CarriedYearNotice } from './CarriedYearNotice';
 import { useOperationLease } from './useOperationLease';
 import {
   createPendingContextSelection,
@@ -408,6 +409,7 @@ export default function Shell({
               )}
             </div>
           )}
+          <CarriedYearNotice coYear={session.coYear} />
           <fieldset
             disabled={switching}
             style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}

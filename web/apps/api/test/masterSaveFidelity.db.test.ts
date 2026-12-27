@@ -258,6 +258,14 @@ databaseDescribe('master and year save fidelity (desktop blank/stamp/date rules)
     // MS_YEAR.cs:1170-1201 deletes the year's row and inserts it again with the typed dates, OLD_METHOD 'Y' and the user;
     // :1391-1395 then answers "Year Is Already Exist...Now ReOpen Sofware...". One row stays, with the new dates.
     await createYear(runtime, scope, { coYear: '2027-2028', mainUser: 'first' });
+    // B325: neither a new year nor a changed one may share a day with another year of the company.
+    for (const typed of [
+      { coYear: '2028-2029', opDate: '2027-04-01', clDate: '2028-03-31' },
+      { coYear: '2028-2029', opDate: '2028-03-31', clDate: '2029-03-31' },
+    ])
+      await expect(createYear(runtime, scope, typed)).rejects.toThrow(
+        'overlaps the year 2027-2028 (01/04/2027 to 31/03/2028). Type the Opening and Closing Date of the year 2028-2029.',
+      );
     const again = await createYear(
       runtime,
       scope,

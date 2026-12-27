@@ -115,7 +115,7 @@ const addDays = (iso, days) => {
  * party: against a carried 3499.25 Cr (the shop owes the party) it leaves 499.25 Cr. A receipt would credit the party
  * (TR_CASH.cs posts the party Cr on a receipt), which is why the frozen figures are reached with a payment.
  */
-async function postPayment(page, party, amount, date) {
+export async function postPayment(page, party, amount, date) {
   await page.goto('/txn/payment');
   await page.getByLabel('Line 1 party', { exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
