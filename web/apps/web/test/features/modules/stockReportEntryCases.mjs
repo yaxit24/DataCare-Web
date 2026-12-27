@@ -5,7 +5,6 @@ import { addDays, businessToday } from '../fixtures/businessClock.mjs';
 import { USERS } from '../fixtures/catalogue.mjs';
 import * as data from './stockReportData.mjs';
 import { C, dropRights, grantOnly, onData } from './stockReportCases.mjs';
-import { mustSet } from './settingsEffects.mjs';
 import {
   FIELD,
   ROUTE,
@@ -91,7 +90,13 @@ export const entryCases = [
             ctx,
             `UPDATE "MAIN_STOCK" SET "ITM_LOT"='ZLOT1' WHERE tenant_id=$1 AND "LC_CODE"='${data.LC}' AND "CO_BOOK"='PR'`,
           );
-          await mustSet(page, 'CO_SET_NEW.ITM_WITH_LOT_STK', 'Y');
+          // Straight into the company's settings: Lite has no Company Settings screen.
+          await exec(
+            ctx,
+            prior.length === 0
+              ? `INSERT INTO "CO_SET_NEW"(tenant_id,"CO_CODE","ITM_WITH_LOT_STK") VALUES ($1,'01','Y')`
+              : `UPDATE "CO_SET_NEW" SET "ITM_WITH_LOT_STK"='Y' WHERE tenant_id=$1 AND "CO_CODE"='01'`,
+          );
           await openScreen(page, { itemType: 'G' });
           assert.equal(await button(page, 'Safe').count(), 0, 'the Safe button is renamed');
           await run(page, 'Item Lot');
@@ -114,7 +119,7 @@ export const entryCases = [
           assert.equal(heads[5], 'Itm Lot');
           assert.equal(m.rows[0][5], 'ZLOT1');
         } finally {
-          // The settings row did not exist before the screen saved it: put the tenant back without one.
+          // The settings row did not exist before: put the tenant back without one.
           if (prior.length === 0)
             await exec(ctx, `DELETE FROM "CO_SET_NEW" WHERE tenant_id=$1 AND "CO_CODE"='01'`);
           else

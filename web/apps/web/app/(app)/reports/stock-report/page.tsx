@@ -102,12 +102,17 @@ export default function StockReportPage() {
     return needle ? result.rows.filter((r) => r.name.toLowerCase().includes(needle)) : result.rows;
   }, [result, found]);
 
+  /**
+   * The form's KeyDown takes G, I and P, with Alt too, and puts the cursor on their button (RP_STOCK.cs:3954-3978); the
+   * other Alt letters only click, and the cursor stays (U352).
+   */
   const runDimension = (d: Dimension) => {
     setExitCaption('&Exit');
     setFound('');
     void s.run(d);
     // After the event: a letter pressed in a box still lands in that box before the button takes the cursor.
-    setTimeout(() => buttons.current[d]?.focus());
+    if (d === 'group' || d === 'item' || d === 'product')
+      setTimeout(() => buttons.current[d]?.focus());
   };
   // RP_STOCK.cs:3713: the open-time warning about a movement dated after today (a MsgBox; To is already its date).
   useEffect(() => {

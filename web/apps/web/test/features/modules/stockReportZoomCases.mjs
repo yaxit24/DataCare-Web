@@ -516,7 +516,7 @@ const csvRows = (text) =>
     .split(/\r?\n/)
     .map((l) => l.split(','));
 /** Press Print and return the document's URL (the request the new tab made) and its response. */
-async function pressPrint(page) {
+export async function pressPrint(page) {
   const request = page
     .context()
     .waitForEvent('request', (r) => /export\.pdf/.test(r.url()), { timeout: 15_000 });

@@ -8,7 +8,6 @@ import * as flows from './stockReportFlows.mjs';
 import { C, onData } from './stockReportCases.mjs';
 import { entryCases, keyboardCases } from './stockReportEntryCases.mjs';
 import { inOutCases, printCases, zoomCases } from './stockReportZoomCases.mjs';
-import { mustSet } from './settingsEffects.mjs';
 import {
   FIELD,
   M,
@@ -297,6 +296,7 @@ const rawSetting = async (ctx, key) =>
       `SELECT "${key}"::text v FROM "CO_SET" WHERE tenant_id=$1 AND "CO_CODE"='01'`,
     )
   )[0]?.v ?? null;
+/** Straight into the company's settings: Lite has no Company Settings screen. */
 const putSetting = (ctx, key, value) =>
   data.exec(ctx, `UPDATE "CO_SET" SET "${key}"=$2 WHERE tenant_id=$1 AND "CO_CODE"='01'`, value);
 
@@ -311,7 +311,7 @@ export const configCases = [
         const { page } = await ctx.session();
         const original = await rawSetting(ctx, 'STK_RPT_TYPE');
         try {
-          await mustSet(page, 'CO_SET.STK_RPT_TYPE', 'G');
+          await putSetting(ctx, 'STK_RPT_TYPE', 'G');
           await openScreen(page, { filters: { item: A.code } });
           assert.equal(await page.getByLabel('Gross Wise Weight').isChecked(), true);
           await run(page);
@@ -337,13 +337,12 @@ export const configCases = [
     'RP_STOCK.cs:3647 the default is read at load; an open screen keeps its box until reopened',
     async (ctx) =>
       onData(ctx, async () => {
-        const { page, context } = await ctx.session();
+        const { page } = await ctx.session();
         const original = await rawSetting(ctx, 'STK_RPT_TYPE');
-        const other = await context.newPage();
         try {
           await openScreen(page, { filters: { item: A.code } });
           assert.equal(await page.getByLabel('Gross Wise Weight').isChecked(), false);
-          await mustSet(other, 'CO_SET.STK_RPT_TYPE', 'G');
+          await putSetting(ctx, 'STK_RPT_TYPE', 'G');
           await run(page);
           assert.equal(
             await page.getByLabel('Gross Wise Weight').isChecked(),
@@ -369,7 +368,6 @@ export const configCases = [
           );
         } finally {
           await putSetting(ctx, 'STK_RPT_TYPE', original);
-          await other.close();
         }
         return {
           observation:

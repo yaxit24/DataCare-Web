@@ -91,7 +91,7 @@ export const dataCases = [
       );
       return {
         observation:
-          'nav shows "Stock Report" -> /reports/stock-report and "Tag-Stock Report" -> /reports/tag-stock',
+          'nav shows "Stock Report" -> /reports/stock-report and the tag stock report -> /reports/tag-stock',
         expected: { stock: ROUTE, tag: '/reports/tag-stock' },
       };
     },
