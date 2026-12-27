@@ -1,6 +1,6 @@
 import { sumRounded } from '@datacare/core';
 import { withTxBudget, type TxBudgetPrisma } from '../shared/txBudget.js';
-import { escapeHtml } from './render.js';
+import { escapeHtml, everyPage } from './render.js';
 
 /**
  * The Summ print of Report -> Tag Stock (desktop RP_TAG `BtnSumm_Click` :8755-8850, G206). `Stk_Insert()` (:8523)
@@ -188,8 +188,10 @@ tr th.product{background:#dde6f0;text-align:left}tr th.group,tr th.item-type{bac
 tr.total td,tr.sub td{font-weight:bold;background:#f5f5f5}
 @media print{body{margin:0}}
 </style></head><body data-template="${escapeHtml(input.template)}">
-<h1 data-testid="print-company">${escapeHtml(input.company)}</h1>
-<h2 data-testid="print-title">${escapeHtml(input.title)}</h2>
-<table data-testid="print-table"><thead><tr>${head}</tr></thead><tbody>${lines.join('')}</tbody></table>
+${everyPage(
+  `<h1 data-testid="print-company">${escapeHtml(input.company)}</h1>
+<h2 data-testid="print-title">${escapeHtml(input.title)}</h2>`,
+  `<table data-testid="print-table"><thead><tr>${head}</tr></thead><tbody>${lines.join('')}</tbody></table>`,
+)}
 </body></html>`;
 }

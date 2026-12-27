@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { fillVoucherNo } from './voucherBox.mjs';
 import { fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { ITEMS, PARTIES } from '../fixtures/catalogue.mjs';
+import { printRowsOf } from '../printRows.mjs';
 
 export const TENANT = 'feature-e2e';
 export const ISSUE_BOOK = 'TUR';
@@ -583,8 +584,7 @@ export async function assertPrintedLine(ctx, html, tag, coBook) {
     coBook,
     tag,
   );
-  const line = [...html.matchAll(/<tr class="grp">(.*?)<\/tr>/gs)].find((m) => m[1].includes(tag));
-  const cells = [...(line?.[1] ?? '').matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((m) => m[1]);
+  const cells = printRowsOf(html, 'line').find((r) => r[1].includes(tag)) ?? [];
   const plain = (v) => String(v).replace(/,/g, '');
   const dash = (v) => (v === 0 ? '-' : v.toFixed(2));
   assert.deepEqual(cells.slice(5, 8).map(plain), [

@@ -1,3 +1,4 @@
+import { acLedgerPage } from './acLedgerPage.js';
 import { PRECISION, formatDesktopDate, round } from '@datacare/core';
 import { esc, money } from '../documents/docChrome.js';
 import { cashBankTitle, hasMovements, type CashBankResult } from './cashBankReport.js';
@@ -199,36 +200,7 @@ interface PrintCompany {
   CO_CITY?: string | null;
 }
 
-const CSS = `
-  *{box-sizing:border-box} body{font:11px Arial,sans-serif;color:#111;margin:14px}
-  h1{font-size:18px;margin:0}.addr{font-size:11px;margin:2px 0}h2{font-size:13px;margin:8px 0 2px}
-  .meta{margin:4px 0 8px;font-size:12px}
-  table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:3px 5px;vertical-align:top}
-  th{background:#eee;text-align:left}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
-  thead{display:table-header-group}tr{page-break-inside:avoid}
-  tr.group td{font-weight:700;background:#f6f6f6}tr.desc td{border-top:0;color:#444}
-  tfoot td{font-weight:700;background:#f6f6f6}
-`;
-
-/** A line's Debit or Credit cell: the other side of a one-sided record stays empty. */
-const side = (value: number): string => (value ? money(value) : '');
-
-function lineRow(line: CashBankPrintLine): string {
-  const main =
-    `<tr><td>${esc(line.vchType)}</td><td>${esc(line.vchNo)}</td><td>${esc(formatDesktopDate(line.date))}</td>` +
-    `<td>${esc(line.party)}</td><td class="r">${side(line.drAmt)}</td><td class="r">${side(line.crAmt)}</td>` +
-    `<td class="r">${money(line.balAmt)}</td><td>${line.side}</td></tr>`;
-  // AcLedger section 8 prints AC_DATA.IT_DESC on a line of its own, under the party column.
-  return line.desc
-    ? `${main}<tr class="desc"><td colspan="3"></td><td colspan="5">${esc(line.desc)}</td></tr>`
-    : main;
-}
-
-/**
- * The printed Cash and Bank Report. The closing balance is the balancing figure of AcLedger: a Cr balance
- * (`{@BalDiff} >= 0`) stands in the Debit column and a Dr balance in the Credit column, so both columns add to the
- * same total; the Balance column then carries the amount with its Cr/Dr letter.
- */
+/** The printed Cash and Bank Report is AcLedger.rpt, the page of the Ledger Report's account print. */
 export function cashBankPrintHtml(
   data: CashBankPrintData,
   context: { company?: PrintCompany | null },
@@ -238,30 +210,10 @@ export function cashBankPrintHtml(
     .map((part) => String(part ?? '').trim())
     .filter(Boolean)
     .join(' ');
-  const title = cashBankTitle(data.period);
-  const figures = assembleCashBankPrint(data.openingNet, data.records);
-  const account = data.account ? `${esc(data.account.acName)} (${esc(data.account.acCode)})` : '';
-  const book = data.book ? ` &nbsp; Book : ${esc(data.book.bookName)}` : '';
-  const opening = figures.openingNet;
-  // AcLedger section 4: the signed opening stands in the Debit column from 0 down and in the Credit column from 0 up.
-  const openingRow =
-    `<tr class="group"><td colspan="4" class="r">Opening Balance :</td>` +
-    `<td class="r">${opening <= 0 ? money(Math.abs(opening)) : ''}</td><td class="r">${opening >= 0 ? money(opening) : ''}</td>` +
-    `<td></td><td></td></tr>`;
-  const balDiff = figures.balDiff;
-  const closingSide = balDiff < 0 ? 'Dr' : 'Cr';
-  return (
-    `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>` +
-    `<h1>${esc(company.CO_NAME ?? '')}</h1><div class="addr">${esc(address)}</div><h2>${esc(title)}</h2>` +
-    `<div class="meta"><b>${account}</b>${book}</div>` +
-    `<table><thead><tr><th>Type</th><th>Vch No</th><th>Date</th><th>Ac Name</th>` +
-    `<th class="r">Debit Rs</th><th class="r">Credit Rs</th><th class="r">Balance</th><th>Cr/Dr</th></tr></thead>` +
-    `<tbody>${openingRow}${figures.lines.map(lineRow).join('')}</tbody>` +
-    `<tfoot><tr><td colspan="4" class="r">Transaction Total :</td><td class="r">${money(figures.drTotal)}</td>` +
-    `<td class="r">${money(figures.crTotal)}</td><td></td><td></td></tr>` +
-    `<tr><td colspan="4" class="r">Closing Balance :</td>` +
-    `<td class="r">${balDiff >= 0 ? money(balDiff) : ''}</td><td class="r">${balDiff <= 0 ? money(Math.abs(balDiff)) : ''}</td>` +
-    `<td class="r">${money(Math.abs(balDiff))}</td><td>${closingSide}</td></tr></tfoot></table>` +
-    `</body></html>`
-  );
+  return acLedgerPage({
+    company: { name: company.CO_NAME ?? '', address },
+    title: cashBankTitle(data.period),
+    account: data.account?.acName ?? data.account?.acCode ?? '',
+    figures: assembleCashBankPrint(data.openingNet, data.records),
+  });
 }

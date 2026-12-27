@@ -1047,14 +1047,12 @@ const tagStockCases = [
         return popup.evaluate(() => ({
           template: document.body.dataset.template,
           title: document.querySelector('[data-testid="print-title"]').textContent,
-          heads: [...document.querySelectorAll('thead th')].map((th) => th.textContent.trim()),
-          rows: [...document.querySelectorAll('tbody tr')].map((tr) =>
-            [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
-          ),
-          footer: Object.fromEntries(
-            [...document.querySelectorAll('[data-testid="print-footer"] td[data-col]')].map(
-              (td) => [td.dataset.col, td.textContent.trim()],
-            ),
+          // TagStkRpt is drawn from its layout, the Summ prints are tables.
+          heads: [
+            ...document.querySelectorAll('thead th, thead b:not([data-section]):not([data-col])'),
+          ].map((th) => th.textContent.trim()),
+          rows: [...document.querySelectorAll('tr[data-row]')].map((tr) =>
+            [...tr.querySelectorAll('td b, th, td:not(:has(b))')].map((c) => c.textContent.trim()),
           ),
         }));
       };
@@ -1065,10 +1063,10 @@ const tagStockCases = [
       const printed = await read(popup);
       const sections = await popup.evaluate(() => ({
         tags: [...document.querySelectorAll('tr[data-row="tag"]')].map((tr) =>
-          [...tr.querySelectorAll('td')].map((td) => td.textContent),
+          [...tr.querySelectorAll('b')].map((b) => b.textContent),
         ),
-        grand: [...document.querySelectorAll('tr[data-row="grand-total"] td')].map((td) =>
-          td.textContent.trim(),
+        grand: [...document.querySelectorAll('tr[data-row="grand-total"] b')].map((b) =>
+          b.textContent.trim(),
         ),
         kinds: [
           ...new Set([...document.querySelectorAll('tr[data-row]')].map((tr) => tr.dataset.row)),

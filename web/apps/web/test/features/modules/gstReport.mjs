@@ -4,6 +4,7 @@ import { inflateRawSync } from 'node:zlib';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 import { changedTables, tenantFingerprint, withReadFault } from '../faults.mjs';
 import { salesScreen } from './salesInvoice.mjs';
+import { printRowsOf } from '../printRows.mjs';
 
 /**
  * Frozen browser matrix: Report → Gst Report (desktop RP_GST, non-UAE only).
@@ -2078,8 +2079,13 @@ export const gstReport = {
             });
             if (doc === 'gstr3') {
               // B225: Payable Tax from zero up; Balance Tax is the inward-minus-outward remainder, printed positive.
-              const payable = printedRow(html, 'Payable Tax :').slice(1).map(num);
-              const balance = printedRow(html, 'Balance Tax :').slice(1).map(num);
+              // A zero of GSTR_3.RPT prints `-`.
+              const figures = (kind) =>
+                printRowsOf(html, kind)[0]
+                  .slice(1)
+                  .map((v) => num(v === '-' ? '' : v));
+              const payable = figures('payable');
+              const balance = figures('balance');
               const net = [oracle.taxable, oracle.igst, oracle.cgst, oracle.sgst];
               net.forEach((value, i) => {
                 close(payable[i], value >= 0 ? value : 0, `payable ${i}`);
@@ -2100,11 +2106,9 @@ export const gstReport = {
               // B225: every figure positive on both sides; U244: a zero tax cell prints '-'. The E2ELOC sale and the
               // ZINV-1 purchase are both unregistered intra-state, so each set's party line is Intra State Consumers.
               const lineAfter = (section, name) => {
-                const hit = new RegExp(
-                  `<tr><td>\\d+</td><td>${name}</td><td class="r">([^<]*)</td><td class="r">([^<]*)</td><td class="r">([^<]*)</td><td class="r">([^<]*)</td></tr>`,
-                ).exec(section);
+                const hit = printRowsOf(section, 'line').find((r) => r[1] === name);
                 assert(hit, `the set has a ${name} line`);
-                return hit.slice(1);
+                return hit.slice(2);
               };
               const outwardLine = lineAfter(
                 html.slice(

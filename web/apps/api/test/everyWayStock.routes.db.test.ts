@@ -318,7 +318,7 @@ const sorted = <T>(rows: T[]) =>
     [...html.matchAll(/<tr data-row="([a-z-]+)"([^>]*)>(.*?)<\/tr>/gs)].map((m) => [
       m[1]!,
       m[2]!.includes('data-piece') ? 'Y' : '',
-      ...[...m[3]!.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/gs)].map((c) => c[1]!.replace(/,/g, '')),
+      ...[...m[3]!.matchAll(/<b[^>]*>(.*?)<\/b>/gs)].map((c) => c[1]!.replace(/,/g, '')),
     ]);
 
   it.each([YEAR, NEXT])(

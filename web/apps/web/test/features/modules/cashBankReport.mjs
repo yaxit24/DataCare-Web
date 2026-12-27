@@ -3,6 +3,7 @@ import { FIXTURE_MANIFEST, PARTIES, USERS } from '../fixtures/catalogue.mjs';
 import { SECOND_TENANT } from '../harness.mjs';
 import { businessToday, dmy } from '../fixtures/businessClock.mjs';
 import { readXlsx } from './gstReport.mjs';
+import { printRowsOf } from '../printRows.mjs';
 
 /**
  * Feature: Report -> Cash Bank (desktop RP_CASH_BANK in its "Cash Bank" mode, MDI_FORM.cs:8941-8950; web
@@ -1244,27 +1245,34 @@ export const cashBankReport = {
           }, query);
           const text = html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
           assert.ok(text.includes('Cash and Bank Report From 10/04/2024 To 20/04/2024'));
-          assert.ok(text.includes('ZZ CASH BOX (ZCASH)'));
+          assert.ok(text.includes('|ZZ CASH BOX|'));
           // AcLedger: records by VCH_DATE, VCH_NO; the counter account, not the book; IT_DESC under its line.
-          const order = ['Z0003', 'Z0004', 'Z0005', 'Z0006'].map((no) => text.indexOf(`|${no}|`));
+          const order = ['Z0003', 'Z0004', 'Z0005'].map((no) => text.indexOf(`|${no}|`));
           assert.ok(
             order.every((at) => at > 0) && [...order].sort((a, b) => a - b).join() === order.join(),
             `order ${order}`,
           );
           assert.ok(text.includes('ADVANCE'));
+          // AcLedger.xml Section6 is suppressed while CR_AMT + DR_AMT = 0: the record without money prints no line.
+          assert.ok(!text.includes('Z0006'), 'a record without money has no line');
           // Opening Cr 700 stands in the Credit column; closing Dr 350 is the balancing figure in the Credit column.
-          assert.match(
-            html,
-            /Opening Balance :<\/td><td class="r"><\/td><td class="r">700\.00<\/td>/,
-          );
-          assert.match(
-            html,
-            /Transaction Total :<\/td><td class="r">1,300\.00<\/td><td class="r">950\.00<\/td>/,
-          );
-          assert.match(
-            html,
-            /Closing Balance :<\/td><td class="r"><\/td><td class="r">350\.00<\/td><td class="r">350\.00<\/td><td>Dr<\/td>/,
-          );
+          assert.deepEqual(printRowsOf(html, 'opening')[0].slice(0, 3), [
+            'Opening Balance :',
+            '',
+            '700.00',
+          ]);
+          assert.deepEqual(printRowsOf(html, 'transaction-total')[0].slice(0, 3), [
+            'Transaction Total :',
+            '1300.00',
+            '950.00',
+          ]);
+          assert.deepEqual(printRowsOf(html, 'closing')[0], [
+            'Closing Balance :',
+            '',
+            '350.00',
+            '350.00',
+            'Dr',
+          ]);
           return {
             observation:
               'Print serves the AcLedger document from the same dataset: opening 700 Cr, totals 1,300 / 950, closing 350 Dr',

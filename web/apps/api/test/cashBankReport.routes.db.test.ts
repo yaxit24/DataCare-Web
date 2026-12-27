@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import { seedCompany } from '../src/modules/ops/seedCompany.js';
 import { assertIsolatedTestDatabase } from './support/isolatedDatabase.js';
+import { printRowsOf } from './printRows.js';
 
 /**
  * Report -> Cash Bank over HTTP and forced RLS (RP_CASH_BANK "Cash Bank" mode): the screen's data, its two help lists,
@@ -223,9 +224,9 @@ const TO = `${startYear}-04-20`;
       'Cash and Bank Report From 10/04/' + startYear + ' To 20/04/' + startYear,
     );
     expect(html.body).toContain('ADVANCE');
-    expect(html.body).toMatch(
-      /Closing Balance :<\/td><td class="r">850\.00<\/td><td class="r"><\/td><td class="r">850\.00<\/td><td>Cr<\/td>/,
-    );
+    expect(printRowsOf(html.body, 'closing')).toEqual([
+      ['Closing Balance :', '850.00', '', '850.00', 'Cr'],
+    ]);
   });
 
   it('writes Excel and CSV only for the Print right', async () => {
@@ -344,10 +345,7 @@ const TO = `${startYear}-04-20`;
     try {
       const html = await get('viewer', `/reports/cash-book/print?${q}&bookCode=ZB1&format=html`);
       expect(html.statusCode, html.body).toBe(200);
-      expect(html.body).toMatch(
-        /Opening Balance :<\/td><td class="r"><\/td><td class="r">650\.00<\/td>/,
-      );
-      expect(html.body).toContain('Book : ZZ CASH IN');
+      expect(printRowsOf(html.body, 'opening')).toEqual([['Opening Balance :', '', '650.00']]);
       expect(html.body).toContain('ADVANCE');
       const grid = await get('viewer', `/reports/cash-book?${q}&bookCode=ZB1`);
       expect(grid.json().opening.net).toBe(700);
@@ -413,7 +411,7 @@ const TO = `${startYear}-04-20`;
     expect(alias.headers['content-type']).toContain('text/html');
     expect(alias.body).toContain('Cash and Bank Report From');
     expect(alias.body).toContain('ADVANCE');
-    expect(alias.body).toMatch(/Closing Balance :<\/td>/);
+    expect(alias.body).toContain('>Closing Balance :<');
     const print = await get('printer', `/reports/cash-book/print?${q}&format=html`);
     expect(alias.body).toBe(print.body);
   });

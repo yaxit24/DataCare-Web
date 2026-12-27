@@ -240,4 +240,41 @@ export const repairCases = [
       return { observation: byWeight.join(' < '), expected: 'by gross weight, then reversed' };
     },
   ),
+  C(
+    'grid.heading-stays-in-view',
+    'T03',
+    'read-only',
+    'As the desktop grid: the column headings stay in view while the rows are scrolled',
+    async (ctx) => {
+      const { page } = await ctx.session();
+      const seed = await seedB(ctx);
+      await openScreen(page);
+      await setDates(page, iso(4, 5), iso(4, 10));
+      await runMode(page, 'In Tag', 'in');
+      await filterRows(page, seed.prefix);
+      // A low window, so that these few rows are more than the list shows at once.
+      await page.setViewportSize({ width: 1366, height: 200 });
+      const seen = await page.getByTestId('tag-stock-grid').evaluate((box) => {
+        box.scrollTop = box.scrollHeight;
+        const head = box.querySelector('thead th').getBoundingClientRect();
+        const view = box.getBoundingClientRect();
+        const x = head.left + head.width / 2;
+        box.scrollIntoView({ block: 'center' });
+        const now = box.querySelector('thead th').getBoundingClientRect();
+        const top = document.elementFromPoint(x, now.top + now.height / 2);
+        return {
+          scrolled: box.scrollTop,
+          below: Math.round(head.top - view.top),
+          onTop: top?.closest('th') !== null && top !== null,
+        };
+      });
+      assert.ok(seen.scrolled > 0, `the list scrolls: ${JSON.stringify(seen)}`);
+      assert.ok(
+        seen.below >= 0 && seen.below <= 17,
+        `the heading is in view: ${JSON.stringify(seen)}`,
+      );
+      assert.equal(seen.onTop, true, 'no row is drawn over the heading');
+      return { observation: JSON.stringify(seen), expected: 'heading at the top of the list' };
+    },
+  ),
 ];

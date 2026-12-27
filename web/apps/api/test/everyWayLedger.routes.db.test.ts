@@ -273,10 +273,10 @@ const by = <T extends unknown[]>(rows: T[]) =>
       expect(want.length, JSON.stringify(q)).toBeGreaterThan(0);
       const print = texts(await file('/ac-summ-ldr/export.pdf', { ...q, format: 'html' }));
       const at = (label: string, from = 0) => print.indexOf(label, from);
-      // AcSummLdr prints a zero as `-` (W1, U389), never as a figure.
-      const six = (i: number) =>
+      // AcSummLdr prints a zero of an account as `-` (W1, U389), never as a figure; in the Grand Total as 0.00.
+      const six = (i: number, line = true) =>
         print.slice(i + 1, i + 7).map((x) => {
-          if (x !== '-') expect(Number(x), `${JSON.stringify(q)} ${x}`).not.toBe(0);
+          if (line && x !== '-') expect(Number(x), `${JSON.stringify(q)} ${x}`).not.toBe(0);
           return x === '-' ? 0 : Number(x);
         });
       const names = new Set(want.map(([name]) => name as string));
@@ -289,7 +289,7 @@ const by = <T extends unknown[]>(rows: T[]) =>
       expect(printed, JSON.stringify(q)).toEqual(want);
       const t = screen.totals as Json;
       const totals = [t.drAmt, t.crAmt, t.drGold, t.crGold, t.drSilver, t.crSilver].map(Number);
-      expect(six(at('Grand Total :')), JSON.stringify(q)).toEqual(totals);
+      expect(six(at('Grand Total :'), false), JSON.stringify(q)).toEqual(totals);
       const csv = (await file('/export.csv', q)).trim().split(/\r?\n/).slice(1);
       expect(csv.length - 1, JSON.stringify(q)).toBe(want.length);
       expect(csv.at(-1)!.split(',').slice(5, 11).map(Number), JSON.stringify(q)).toEqual(totals);

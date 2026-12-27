@@ -43,8 +43,9 @@
  * SAL-608). The 2024-25 data of an older build numbers the same rows 01, 02, 03, 04 and 11 to 19; as for Purchase (B255),
  * the current source is the authority. The code only orders the rows of one voucher; no report or refresh reads it.
  *
- * The settlement accounts come from `BOOK_DETL`, a per-book account SLOT table: `SR_NO` 1 sale, 2 cash, 3 kasar,
- * 4 advance, 5 discount, 6 labour income, 7 cash purchase, 8 scheme bonus.
+ * The settlement accounts come from `BOOK_DETL`, a per-book account SLOT table. What a `SR_NO` stands for depends on the
+ * kind of book. On a sale's book: 1 sale, 2 cash, 3 kasar (Ac_Rojmel.cs:94), 5 discount and round off (:98; Ac_Ledr.cs:159), 6 labour
+ * and hallmark charges (:82, :100); on a sales return 3 is the refund kasar and 4 the received kasar (:1377-1384).
  */
 export const ROJMEL_ROW_TYPE = {
   /** Item line, with the right-aligned line number suffix (:49). */

@@ -1,5 +1,5 @@
 import { round } from '@datacare/core';
-import { escapeHtml as esc } from './render.js';
+import { escapeHtml as esc, everyPage } from './render.js';
 import type { SummResult, SummRow } from './ledgerSumm.js';
 
 /**
@@ -65,10 +65,12 @@ export function shell(
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 ${landscape ? '@page{size:A4 landscape;margin:8mm}' : '@page{size:A4;margin:10mm}'}
 ${STYLE}</style></head><body data-template="${esc(report)}">
-<h1 data-section="company">${esc(company.name)}</h1>
+${everyPage(
+  `<h1 data-section="company">${esc(company.name)}</h1>
 <div class="sub" data-section="address">${esc(company.address)}</div>
-<div class="ttl" data-section="title">${esc(title)}</div>
-${body}</body></html>`;
+<div class="ttl" data-section="title">${esc(title)}</div>`,
+  body,
+)}</body></html>`;
 }
 
 /** @AcName of the page band: name & " ," & city when the city is not blank. */

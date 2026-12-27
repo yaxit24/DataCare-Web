@@ -1,0 +1,272 @@
+import { round } from '@datacare/core';
+import type { PrintForm } from './rpAll/printForms.js';
+import { escapeHtml } from './render.js';
+
+/**
+ * A page of a Crystal layout: each text, value and rule of a band at the place, size and colour the .rpt file gives
+ * (rpAll/printForms.ts and listForms.ts, written by docs/tools/rpt_print_forms.py), the heading with the page number on
+ * every page.
+ */
+
+/** Room between the side margins, in points: A4 less 10 pt on each side. */
+const ROOM = { portrait: 575, landscape: 822 };
+
+export interface Item {
+  kind: 'T' | 'F' | 'L' | 'V' | 'B';
+  x: number;
+  y: number;
+  width: number;
+  /** Of a rule down or a box; 0 = to the end of the band. */
+  height: number;
+  size: number;
+  bold: boolean;
+  align: string;
+  /** The number format: decimals, `b` or `-` for what a zero prints, `,` for thousands; undefined for a text. */
+  format?: string;
+  colour: string;
+  content: string;
+}
+
+function parseItem(text: string): Item {
+  const [kind, x, y, width, ...rest] = text.split('|');
+  const at = {
+    kind: kind as Item['kind'],
+    x: Number(x),
+    y: Number(y),
+    width: Number(width),
+    height: 0,
+  };
+  const drawn = { size: 0, bold: false, align: 'l', content: '' };
+  if (kind === 'V') return { ...at, ...drawn, width: 0, height: at.width, colour: rest[0]! };
+  if (kind === 'B') return { ...at, ...drawn, height: Number(rest[0]), colour: rest[1]! };
+  if (kind === 'L') return { ...at, ...drawn, colour: rest[0]! };
+  const [size, bold, align, colour, ...content] = rest;
+  const [side, format] = align!.split(':');
+  return {
+    ...at,
+    size: Number(size),
+    bold: bold === 'b',
+    align: side!,
+    format,
+    colour: colour!,
+    content: content.join('|'),
+  };
+}
+
+/** The width of a text in twips, near enough: Arial's capitals are about 0.7 of the font size wide, the rest 0.56. */
+const textWidth = (text: string, item: Item): number =>
+  [...text].reduce((sum, c) => sum + (/[A-Z&@]/.test(c) ? 14 : c === ' ' ? 5.6 : 11.2), 0) *
+  item.size *
+  (item.bold ? 1.05 : 1);
+
+const ALIGN: Record<string, string> = { l: 'left', r: 'right', c: 'center' };
+
+/** Names of the heading fields, for a reader of the page. */
+const HEADING: Record<string, string> = {
+  '@company': ' data-section="company" data-testid="print-company"',
+  '@address': ' data-section="address"',
+  '@title': ' data-section="title" data-testid="print-title"',
+};
+
+/** The text of a field, undefined when it has none. */
+export type Value = (item: Item) => string | undefined;
+
+/** A number as the layout prints it; the thousands are groups of three, as on W1-gst3-print-desk.png (1,322,147.00). */
+export function printed(value: number, format: string): string {
+  const places = Number(format[0]);
+  const n = round(value, places);
+  if (n === 0 && format.includes('b')) return '';
+  if (n === 0 && format.includes('-')) return '-';
+  return format.includes(',')
+    ? n.toLocaleString('en-US', { minimumFractionDigits: places, maximumFractionDigits: places })
+    : n.toFixed(places);
+}
+
+/** The values of a band by the names the form gives its fields; a number prints in the format of its field. */
+export const fieldsOf =
+  (values: Readonly<Record<string, unknown>>): Value =>
+  (item) => {
+    const v = values[item.content];
+    if (v === null || v === undefined) return undefined;
+    return typeof v === 'number' ? printed(v, item.format ?? '3') : String(v);
+  };
+
+export const headingOf = (company: { name: string; address: string }, title: string) => ({
+  '@company': company.name,
+  '@address': company.address,
+  '@title': title,
+});
+
+export interface CrystalPage {
+  /**
+   * One band as a line of the page, '' when the layout has no such band; `kind` names the line for a reader, `height` (twips)
+   * makes it higher than its layout.
+   */
+  line(
+    name: string,
+    value: Value,
+    options?: { kind?: string; newPage?: boolean; attrs?: string; height?: number },
+  ): string;
+  /** The height of a band, in twips. */
+  heightOf(name: string): number;
+  /** The whole document; without a heading the caller draws the band `head` itself on each page. */
+  html(input: {
+    title: string;
+    heading?: Record<string, string>;
+    body: string;
+    template?: string;
+  }): string;
+}
+
+/** `columns` draws every field, an empty one too, with its name in data-col, so a reader finds the columns of a line. */
+export function crystalPage(
+  form: PrintForm,
+  isNumber: (item: Item) => boolean = (item) => item.format !== undefined,
+  columns = false,
+): CrystalPage {
+  const bands = new Map(
+    Object.entries(form.bands).map(([name, [height, ...items]]) => [
+      name,
+      { height, items: items.map(parseItem) },
+    ]),
+  );
+  // The outermost item decides the scale, so nothing is cut at the right edge of the paper.
+  const extent = Math.max(
+    ...[...bands.values()].flatMap((b) =>
+      b.items.map((i) => (i.kind === 'V' ? i.x + 20 : i.x + i.width) / 20),
+    ),
+  );
+  const scale = Math.min(1, ROOM[form.landscape ? 'landscape' : 'portrait'] / extent);
+  const pt = (twips: number) => `${((twips / 20) * scale).toFixed(1)}pt`;
+
+  const alignOf = (item: Item) => (item.align !== 'd' ? item.align : isNumber(item) ? 'r' : 'l');
+
+  // `@page` is the page number, which only the page's own margin box can count.
+  const number = bands.get('head')?.items.find((i) => i.content === '@page');
+
+  // One class per item keeps a year's report small.
+  const css: string[] = [];
+  for (const [name, band] of bands) {
+    css.push(`.${name}{height:${pt(band.height)}}`);
+    band.items.forEach((item, i) => {
+      if (item.kind === 'L') {
+        css.push(
+          `.${name} .i${i}{left:${pt(item.x)};top:${pt(item.y)};width:${pt(item.width)};` +
+            `border-top:.6pt solid #${item.colour || '000000'}}`,
+        );
+        return;
+      }
+      if (item.kind === 'V') {
+        css.push(
+          `.${name} .i${i}{left:${pt(item.x)};top:${pt(item.y)};${item.height ? `height:${pt(item.height)}` : 'bottom:-1pt'};` +
+            `border-left:.6pt solid #${item.colour || '000000'}}`,
+        );
+        return;
+      }
+      if (item.kind === 'B') {
+        css.push(
+          `.${name} .i${i}{left:${pt(item.x)};top:${pt(item.y)};width:${pt(item.width)};height:${pt(item.height)};` +
+            `border:.6pt solid #000;box-sizing:border-box${item.colour ? `;background:#${item.colour}` : ''}}`,
+        );
+        return;
+      }
+      const align = alignOf(item);
+      // A number stands by its right edge and may grow to the left, so no digit is ever cut; so does a heading of a list.
+      const place =
+        align === 'r' && (isNumber(item) || (columns && item.kind === 'T'))
+          ? `left:${pt(item.x + item.width)};transform:translateX(-100%)`
+          : `left:${pt(item.x)};width:${pt(item.width)};text-align:${ALIGN[align]}`;
+      css.push(
+        `.${name} .i${i}{top:${pt(item.y)};${place};font-size:${(item.size * scale).toFixed(1)}pt` +
+          `${columns && item.kind === 'T' ? ';overflow:visible' : ''}${item.bold ? ';font-weight:bold' : ''}${item.colour ? `;color:#${item.colour}` : ''}}`,
+      );
+    });
+  }
+
+  /**
+   * A text wider than its box runs on to the next item of its band, and prints smaller where that is not enough: the
+   * desktop cuts the end of a mobile or a Gst number.
+   */
+  const wide = (band: { items: Item[] }, item: Item, text: string): string => {
+    if (isNumber(item) || item.align === 'c') return '';
+    const needs = textWidth(text, item);
+    // The declaration of a GST return is the one caption of more than a line.
+    // A right-hand heading of a list wider than its box prints smaller: Arial Narrow on the desktop.
+    if (columns && item.kind === 'T' && item.align === 'r' && needs > item.width)
+      return ` style="font-size:${((item.size * scale * item.width) / needs).toFixed(1)}pt"`;
+    if (item.kind === 'T')
+      return item.width > 5000 && needs > 1.5 * item.width ? ' style="white-space:normal"' : '';
+    if (needs <= item.width) return '';
+    const next = Math.min(
+      extent * 20,
+      ...band.items
+        .filter(
+          (o) => (o.kind === 'T' || o.kind === 'F') && o.x > item.x && Math.abs(o.y - item.y) < 120,
+        )
+        .map((o) => o.x),
+    );
+    const room = next - item.x - 30;
+    const size = item.size * scale * Math.max(0.6, Math.min(1, room / needs));
+    return ` style="width:${pt(room)};text-align:left;font-size:${size.toFixed(1)}pt"`;
+  };
+
+  /** One band: `value` gives the text of a field, undefined when it has none. */
+  const draw = (name: string, value: Value, height?: number): string => {
+    const band = bands.get(name);
+    if (!band) return '';
+    const items = band.items.map((item, i) => {
+      if (item.kind !== 'T' && item.kind !== 'F') return `<i class="i${i}"></i>`;
+      const text = item.kind === 'T' ? item.content : value(item);
+      const field = item.kind === 'F' ? HEADING[item.content] : undefined;
+      if (!text && !(columns && item.kind === 'F' && !HEADING[item.content])) return '';
+      const col = columns && item.kind === 'F' && !field ? ` data-col="${item.content}"` : '';
+      return `<b class="i${i}"${wide(band, item, text ?? '')}${field ?? ''}${col}>${escapeHtml(text ?? '')}</b>`;
+    });
+    const style = height ? ` style="height:${pt(height)}"` : '';
+    return `<div class="${name}"${style}>${items.join('')}</div>`;
+  };
+  let begun = false;
+  /**
+   * The number stands at the right end of the title line; a register has none (SalesSumm, PurcSumm). The margin box
+   * is only as high as the margin, so an empty first line of the right height carries the number down to the title.
+   */
+  const numberAt = (item?: Item): string => {
+    if (!item) return '';
+    const middle = 24 + (item.y / 20 + item.size * 0.57) * scale;
+    const right =
+      ROOM[form.landscape ? 'landscape' : 'portrait'] - ((item.x + item.width) / 20) * scale;
+    return (
+      `content:"\\A" counter(page);white-space:pre;vertical-align:top;text-align:right;` +
+      `font:${(item.size * scale).toFixed(1)}pt Arial,sans-serif;line-height:${(middle / 1.5).toFixed(1)}pt;` +
+      `color:#${item.colour || '000000'};padding-right:${right.toFixed(1)}pt`
+    );
+  };
+  return {
+    heightOf: (name) => bands.get(name)?.height ?? 0,
+    line(name, value, { kind, newPage = false, attrs = '', height } = {}) {
+      const drawn = draw(name, value, height);
+      if (!drawn) return '';
+      const cls = newPage && begun ? ' class="np"' : '';
+      begun = true;
+      return `<tr${cls}${kind ? ` data-row="${kind}"` : ''}${attrs}><td>${drawn}</td></tr>`;
+    },
+    html({ title, heading, body, template }) {
+      return (
+        `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>` +
+        `@page{size:A4${form.landscape ? ' landscape' : ''};margin:24pt 10pt 24pt 10pt}` +
+        (heading ? `@page{@top-right{${numberAt(number)}}}` : '') +
+        `body{margin:0;font-family:Arial,sans-serif;color:#000}table{border-collapse:collapse;width:100%}` +
+        `td{padding:0}tr{break-inside:avoid}thead{display:table-header-group}` +
+        `.np{break-before:page}td>div{position:relative${columns ? '' : ';overflow:hidden'}}` +
+        `td b,td i{position:absolute;font-weight:normal;white-space:pre;overflow:hidden}` +
+        `${css.join('')}</style></head><body${template ? ` data-template="${escapeHtml(template)}"` : ''}>` +
+        `<table${template ? ' data-testid="print-table"' : ''}>${
+          heading
+            ? `<thead><tr><td>${draw('head', (item) => heading[item.content])}</td></tr></thead>`
+            : ''
+        }` +
+        `<tbody>${body}</tbody></table></body></html>`
+      );
+    },
+  };
+}

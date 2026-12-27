@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { USERS } from '../fixtures/catalogue.mjs';
 import { HUID_LC, cleanHuid, huidUser, seedHuid, waitForDefaultDates } from './huidSeed.mjs';
+import { printRows } from '../printRows.mjs';
 /**
  * Feature: Report → HuId Report (RP_HUID.cs, /reports/huid), part B, first slice: T04, T05, T11 and T12.
  * Still to write from the frozen list: T15 history.group-renamed-live-master, T16 output (ten ids), T17 keyboard (nine ids).
@@ -417,11 +418,8 @@ export const outputCases = [
       await popup.close().catch(() => {});
       const { status, body } = await fetchText(page, `${asked.url()}&format=html`);
       assert.equal(status, 200, body);
-      assert.match(body, /<h2>Tag Wise Huid Report As on Date 30\/06\/2026<\/h2>/);
-      const rows = [...body.matchAll(/<tr data-row="([a-z-]+)">(.*?)<\/tr>/gs)].map((m) => ({
-        kind: m[1],
-        cells: [...m[2].matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/gs)].map((c) => c[1]),
-      }));
+      assert.match(body, />Tag Wise Huid Report As on Date 30\/06\/2026</);
+      const rows = printRows(body).map(([kind, ...cells]) => ({ kind, cells }));
       const of = (kind) => rows.filter((r) => r.kind === kind).map((r) => r.cells);
       assert.deepEqual(
         of('line')
@@ -432,11 +430,13 @@ export const outputCases = [
       );
       // Pcs, Gr Wt, Net Wt and the four HuId weights: each kind of total adds up to the lines.
       const sums = (kind) =>
-        [1, 2, 3, 5, 7, 9, 11].map((i) =>
-          of(kind)
-            .reduce((t, c) => t + (c[i] === '-' ? 0 : Number(c[i])), 0)
-            .toFixed(3),
-        );
+        ['pcs', 'gross', 'net', 'huWt', 'huWt2', 'huWt3', 'huWt4'].map((col) => {
+          const cells = [...body.matchAll(/<tr[^>]* data-row="([a-z-]+)"[^>]*>(.*?)<\/tr>/gs)]
+            .filter((m) => m[1] === kind)
+            .map((m) => new RegExp(`data-col="${col}">([^<]*)<`).exec(m[2])?.[1]);
+          assert.ok(cells.length > 0 && cells.every((c) => c), `${kind} prints ${col}`);
+          return cells.reduce((t, c) => t + (c === '-' ? 0 : Number(c)), 0).toFixed(3);
+        });
       for (const kind of ['group-total', 'product-total', 'report-total'])
         assert.deepEqual(sums(kind), sums('line'), kind);
       assert.ok(Number(sums('line')[1]) > 0);

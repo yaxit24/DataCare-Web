@@ -21,6 +21,7 @@ import {
   tagStkRptHtml,
   type TagStkRptRow,
 } from '../src/modules/reports/tagStockPrint.js';
+import { printHeads, printRows, printRowsOf } from './printRows.js';
 
 /**
  * The Crystal layouts of the Ledger Report, Stock Report InOut and Tag Stock prints (G117, G120, G121, G122), read
@@ -88,18 +89,18 @@ describe('AcLedger (Ledger Report drill-down Print answered No, RP_LEDR.cs:6301-
     expect(html).toContain('Ledr Report As On 02/12/2026');
     expect(html).toContain('>C1 RAMESH<');
     // opening 0 prints 0.00 in both columns (neither suppress formula is true)
-    expect(html).toMatch(
-      /Opening Balance :<\/td><td class="num">0\.00<\/td><td class="num">0\.00<\/td>/,
-    );
-    expect(html).toContain('<td>01/12/2023</td><td>CTR TGSL</td><td class="num">66420.00</td>');
+    expect(printRowsOf(html, 'opening')).toEqual([['Opening Balance :', '0.00', '0.00']]);
+    expect(printRowsOf(html, 'line')[0]!.slice(2, 5)).toEqual([
+      ...['01/12/2023', 'CTR TGSL', '66420.00'],
+    ]);
     expect(html).toContain('>GOLD 22K<');
-    expect(html).toMatch(
-      /Transaction Total :<\/td><td class="num">71420\.00<\/td><td class="num">66420\.00<\/td>/,
-    );
+    expect(printRowsOf(html, 'transaction-total')).toEqual([
+      ['Transaction Total :', '71420.00', '66420.00'],
+    ]);
     // @BalDiff -5000: Debit Rs suppressed (< 0), Credit Rs shows it, Balance 5000.00 Dr
-    expect(html).toMatch(
-      /Closing Balance :<\/td><td class="num"><\/td><td class="num">5000\.00<\/td><td class="num">5000\.00<\/td><td>Dr<\/td>/,
-    );
+    expect(printRowsOf(html, 'closing')).toEqual([
+      ['Closing Balance :', '', '5000.00', '5000.00', 'Dr'],
+    ]);
     expect(html.match(/data-row="line"/g)).toHaveLength(6);
   });
 
@@ -122,34 +123,31 @@ describe('AcLedger (Ledger Report drill-down Print answered No, RP_LEDR.cs:6301-
       openingNet: -100,
       records: [rec('2023-12-01', '1', 'X', 0, 300)],
     });
-    expect(html).toMatch(
-      /Opening Balance :<\/td><td class="num">100\.00<\/td><td class="num"><\/td>/,
-    );
-    expect(html).toMatch(
-      /Closing Balance :<\/td><td class="num">200\.00<\/td><td class="num"><\/td>/,
-    );
+    expect(printRowsOf(html, 'opening')).toEqual([['Opening Balance :', '100.00', '']]);
+    expect(printRowsOf(html, 'closing')).toEqual([
+      ['Closing Balance :', '200.00', '', '200.00', 'Cr'],
+    ]);
   });
 
   it('U289: an opening-only page keeps the Crystal column places of a page with movement rows (AcLedger.xml)', () => {
-    const colgroup = (html: string) => html.match(/<colgroup>.*?<\/colgroup>/)?.[0];
     const withLines = acLedgerHtml(result);
     const openingOnly = acLedgerHtml({ ...result, openingNet: 60000, records: [] });
-    // Type 165-1110, Vch No -1920, Date -3000, Ac Name -6616, Debit Rs -8101, Credit Rs -9420, Balance -10695, Cr/Dr
-    // -11190 twips (Field7, Field14, Field21, Field27, Field5 / Text2, Field8 / Text3, Field22, Field23): of 11025.
-    const expected =
-      '<colgroup><col style="width:8.57%"><col style="width:7.35%"><col style="width:9.8%"><col style="width:32.8%">' +
-      '<col style="width:13.47%"><col style="width:11.96%"><col style="width:11.56%"><col style="width:4.49%"></colgroup>';
-    expect(colgroup(withLines)).toBe(expected);
-    expect(colgroup(openingOnly)).toBe(expected);
-    expect(openingOnly).toContain('table.acledger{table-layout:fixed}');
-    expect(openingOnly).toContain('<table data-table="AcLedger" class="acledger"><colgroup>');
+    // Every column has its place from the layout file, not from what the page holds: Debit Rs ends at 6616 + 1439 twips,
+    // Credit Rs at 8101 + 1319, on the heading, the opening and a line alike.
+    const style = (html: string) => html.match(/<style>.*?<\/style>/s)![0];
+    expect(style(openingOnly)).toBe(style(withLines));
+    const right = (band: string, col: string) => {
+      const row = withLines.match(new RegExp(`<div class="${band}">.*?</div>`))![0];
+      const i = row.match(new RegExp(`class="(i\\d+)"[^>]*data-col="${col}"`))![1];
+      return style(withLines).match(new RegExp(`\\.${band} \\.${i}\\{[^}]*left:([\\d.]+)pt`))![1];
+    };
+    expect(right('opening', 'dr')).toBe(right('line', 'dr'));
+    expect(right('opening', 'cr')).toBe(right('line', 'cr'));
     // The opening-only figures (V13-03): Opening 60000.00 in Credit Rs, Transaction Total 0.00 / 60000.00, Closing.
-    expect(openingOnly).toMatch(
-      /Opening Balance :<\/td><td class="num"><\/td><td class="num">60000\.00<\/td>/,
-    );
-    expect(openingOnly).toMatch(
-      /Closing Balance :<\/td><td class="num">60000\.00<\/td><td class="num"><\/td><td class="num">60000\.00<\/td><td>Cr<\/td>/,
-    );
+    expect(printRowsOf(openingOnly, 'opening')).toEqual([['Opening Balance :', '', '60000.00']]);
+    expect(printRowsOf(openingOnly, 'closing')).toEqual([
+      ['Closing Balance :', '60000.00', '', '60000.00', 'Cr'],
+    ]);
     expect(openingOnly.match(/data-row="line"/g)).toBeNull();
   });
 });
@@ -207,26 +205,21 @@ describe('AcSummLdr (Ledger Report summary Print, RP_LEDR.cs:6123-6214)', () => 
       title: 'Ledr Report As On 31/03/2024',
       ...m,
     });
-    for (const cap of [
-      'Ac Name',
-      'Debit Rs',
-      'Credit Rs',
-      'G Dr Wt',
-      'G Cr Wt',
-      'Sl Dr Wt',
-      'Sl Cr Wt',
-    ])
-      expect(html).toContain(`>${cap}</th>`);
-    expect(html).toContain('>05 CASH<');
-    expect(html).toContain(
-      '<td>ZETA</td><td class="num">1000.50</td><td class="num">-</td><td class="num">1.234</td>',
-    );
-    expect(html).toMatch(
-      /Group Total :<\/td><td class="num">1000\.50<\/td><td class="num">250\.00<\/td>/,
-    );
-    expect(html).toMatch(
-      /Grand Total :<\/td><td class="num">1400\.50<\/td><td class="num">250\.00<\/td>/,
-    );
+    expect(printHeads(html)).toEqual([
+      ...['Ac Name', 'Debit Rs', 'Credit Rs', 'G Dr Wt', 'G Cr Wt', 'Sl Dr Wt', 'Sl Cr Wt'],
+    ]);
+    // Formats of AcSummLdr.rpt: a zero prints `-` on a line and in a Group Total, 0.00 / 0.000 in the Grand Total; silver has
+    // two decimals on a line and three in the totals (U406).
+    expect(printRows(html)).toEqual([
+      ['group', '05', 'CASH'],
+      ['account', 'CASH ON HAND', '400.00', '-', '-', '-', '-', '-'],
+      ['group-total', 'Group Total :', '400.00', '-', '-', '-', '-', '-'],
+      ['group', '20', 'SUNDRY DEBTORS'],
+      ['account', 'ALPHA', '-', '250.00', '-', '-', '-', '10.50'],
+      ['account', 'ZETA', '1000.50', '-', '1.234', '-', '-', '-'],
+      ['group-total', 'Group Total :', '1000.50', '250.00', '1.234', '-', '-', '10.500'],
+      ['grand-total', 'Grand Total :', '1400.50', '250.00', '1.234', '0.000', '0.000', '10.500'],
+    ]);
     expect(html).not.toContain('9999');
   });
 });
@@ -420,7 +413,7 @@ describe('TagStkRpt (Tag Stock Print, Tag Wise, RP_TAG.cs:8690-8733)', () => {
       'group GRP G9',
       'tag T9',
       'group-total',
-      'product-total PROD P0 TOTAL :',
+      'product-total PROD P0',
       'product PROD P1',
       'group GRP G1',
       'tag T1',
@@ -429,7 +422,7 @@ describe('TagStkRpt (Tag Stock Print, Tag Wise, RP_TAG.cs:8690-8733)', () => {
       'group GRP G2',
       'tag T5',
       'group-total',
-      'product-total PROD P1 TOTAL :',
+      'product-total PROD P1',
       'grand-total TOTAL :',
     ]);
     const sums = lines.filter((l) => 'sums' in l).map((l) => ('sums' in l ? l.sums : null));
@@ -449,26 +442,17 @@ describe('TagStkRpt (Tag Stock Print, Tag Wise, RP_TAG.cs:8690-8733)', () => {
       lines,
     });
     expect(html).toContain('A1 A2  SURAT Ph-999');
-    for (const cap of [
-      'TagNo',
-      'Design',
-      'Size',
-      'Item Name',
-      'Tag Pcs',
-      'Item Pcs',
-      'Gross  Wt',
-      'Net  Wt',
-    ])
-      expect(html).toContain(`>${cap}</th>`);
-    expect(html).toContain(
-      '<td>T1</td><td>D1</td><td>8</td><td>NAME I1</td><td class="num">1</td><td class="num">2</td><td class="num">2.000</td><td class="num">1.750</td>',
-    );
-    expect(html).toContain(
-      '<td colspan="5"></td><td class="num">3</td><td class="num">5.500</td><td class="num">5.000</td>',
-    );
-    expect(html).toContain(
-      '<td class="num" colspan="5">TOTAL :</td><td class="num">5</td><td class="num">15.500</td><td class="num">15.000</td>',
-    );
+    expect(printHeads(html)).toEqual([
+      ...['TagNo', 'Design', 'Size', 'Item Name', 'Tag Pcs', 'Item Pcs', 'Gross  Wt', 'Net  Wt'],
+    ]);
+    expect(printRowsOf(html, 'tag')).toContainEqual([
+      ...['T1', 'D1', '8', 'NAME I1', '1', '2', '2.000', '1.750'],
+    ]);
+    expect(printRowsOf(html, 'group-total')).toContainEqual(['3', '5.500', '5.000']);
+    expect(printRowsOf(html, 'product-total')).toContainEqual([
+      ...['PROD P1', 'TOTAL :', '4', '6.500', '6.000'],
+    ]);
+    expect(printRowsOf(html, 'grand-total')).toEqual([['TOTAL :', '5', '15.500', '15.000']]);
   });
 });
 
@@ -500,16 +484,17 @@ describe('TagItmSumm (Tag Summ Print and Summ, RP_TAG.cs:8528-8565, :8755-8790)'
       title: 'Tag Wise Stock Summary As on Date',
       model,
     });
-    for (const cap of ['Code', 'Name', 'Tag Pcs', 'Item Pcs', 'Gross Wt', 'Net Wt'])
-      expect(html).toContain(`>${cap}</th>`);
-    expect(html).toContain(
-      '<td colspan="2">Gold</td><td class="num">4</td><td class="num">4</td><td class="num">22.345</td><td class="num">20.500</td>',
-    );
-    expect(html).toContain(
-      '<td>G2</td><td>RING</td><td class="num">3</td><td class="num">3</td><td class="num">12.345</td><td class="num">11.000</td>',
-    );
-    expect(html).toContain(
-      '<td class="num" colspan="2">TOTAL :</td><td class="num">6</td><td class="num">8</td><td class="num">122.345</td><td class="num">119.000</td>',
-    );
+    expect(printHeads(html)).toEqual([
+      ...['Code', 'Name', 'Tag Pcs', 'Item Pcs', 'Gross  Wt', 'Net  Wt'],
+    ]);
+    // TagItmSumm.rpt prints the weights of an item type whole, those of an item and of the report with three decimals.
+    expect(printRows(html)).toEqual([
+      ['item-type', 'Gold', '4', '4', '22', '21'],
+      ['item', 'G2', 'RING', '3', '3', '12.345', '11.000'],
+      ['item', 'G1', 'CHAIN', '1', '1', '10.000', '9.500'],
+      ['item-type', 'Silver', '2', '4', '100', '99'],
+      ['item', 'S1', 'SILVER PAYAL', '2', '4', '100.000', '98.500'],
+      ['grand-total', 'TOTAL :', '6', '8', '122.345', '119.000'],
+    ]);
   });
 });

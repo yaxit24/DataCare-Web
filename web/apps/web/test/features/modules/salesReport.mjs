@@ -989,9 +989,16 @@ async function outputs(ctx) {
       ]);
       const paper = await (await page.request.get(`${asked.url()}&format=html`)).text();
       const printed = [...paper.matchAll(/<(b|td)[^>]*>([^<]+)<\/\1>/g)].map((m) => m[2]);
+      // The print has the number format of each field of the file (U395), so a figure may stand there with other decimals.
+      const figures = new Set(printed.map((t) => t.replaceAll(',', '')));
       const missing = unindent(csv.slice(1))
         .flat()
-        .filter((cell) => /^-?\d+\.\d{2,3}$/.test(cell) && !printed.includes(cell));
+        .filter(
+          (cell) =>
+            /^-?\d+\.\d{2,3}$/.test(cell) &&
+            Number(cell) !== 0 &&
+            ![0, 1, 2, 3].some((places) => figures.has(Number(cell).toFixed(places))),
+        );
       assert.deepEqual(missing, [], `${caption}: every figure of the grid is on the print`);
       // U397: the page number stands at the end of the title line; Sales Reg prints none.
       const numbered = /@top-right\{content:"\\A" counter\(page\)/.test(paper);
@@ -1004,6 +1011,13 @@ async function outputs(ctx) {
         );
         assert.ok(stored.n > 0, 'bills without a tag are in the report');
         assert.ok(!printed.includes('N') && !gridRows.flat().includes('N'), 'no N for a tag');
+        // Q-salesrpt-sales-report-viewer-desk.png: Net Amt, Disc, Tax and Bill Tot of the report total are whole rupees.
+        const grand = [...paper.matchAll(/<div class="grand">(.*?)<\/div>/gs)].map((m) =>
+          [...m[1].matchAll(/<b[^>]*>([^<]+)<\/b>/g)].map((c) => c[1]),
+        );
+        assert.equal(grand.length, 1, 'one report total');
+        // Pcs is whole as well.
+        assert.equal(grand[0].filter((t) => /^\d+$/.test(t)).length, 5, grand[0].join(' '));
       }
       const pdf = await (await page.request.get(asked.url())).body();
       assert.ok(pdf.subarray(0, 5).equals(Buffer.from('%PDF-')));

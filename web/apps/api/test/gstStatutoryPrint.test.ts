@@ -13,6 +13,7 @@ import {
 } from '../src/modules/reports/gstPrintHtml.js';
 import { gstr1Selection } from '../src/modules/reports/gstPrintData.js';
 import { parseGstPrintRequest } from '../src/modules/reports/gstPrintRequest.js';
+import { printRowsOf } from './printRows.js';
 
 /**
  * The statutory GST prints (RP_GST Gstr 1, Gstr 2, Gstr 3; Gstr_1.RPT, Gstr_2.RPT, GSTR_3.RPT). Every expected figure is
@@ -477,20 +478,18 @@ describe('the printed documents', () => {
       html.indexOf('Detail Of Inward Supplies From GSTR - 2'),
     );
     // U244: the summary lines print '-' in a zero cell; every figure is positive (B225).
-    expect(html).toMatch(
-      /<tr><td>1<\/td><td>Intra State Registered Taxpayer<\/td><td class="r">1,000\.00<\/td><td class="r">-<\/td><td class="r">15\.00<\/td><td class="r">15\.00<\/td><\/tr>/,
-    );
-    expect(html).toMatch(
-      /<tr><td>3<\/td><td>Inter State Registered Taxpayer<\/td><td class="r">800\.00<\/td><td class="r">20\.00<\/td><td class="r">-<\/td><td class="r">-<\/td><\/tr>/,
+    expect(printRowsOf(html, 'line')).toEqual(
+      expect.arrayContaining([
+        ['1', 'Intra State Registered Taxpayer', '1,000.00', '-', '15.00', '15.00'],
+        ['3', 'Inter State Registered Taxpayer', '800.00', '20.00', '-', '-'],
+      ]),
     );
     // Net (outward - inward): taxable 700, IGST 15 - 20 = -5, CGST 15, SGST 15: IGST is a balance, the rest payable.
-    expect(html).toMatch(
-      /Payable Tax :<\/td><td class="r">700\.00<\/td><td class="r"><\/td><td class="r">15\.00<\/td><td class="r">15\.00<\/td>/,
-    );
+    expect(printRowsOf(html, 'payable')).toEqual([
+      ['Payable Tax :', '700.00', '', '15.00', '15.00'],
+    ]);
     // B225: Balance Tax = inward - outward, printed positive (the desktop's 1,372,075.00-style line), not -5.00.
-    expect(html).toMatch(
-      /Balance Tax :<\/td><td class="r"><\/td><td class="r">5\.00<\/td><td class="r"><\/td><td class="r"><\/td>/,
-    );
+    expect(printRowsOf(html, 'balance')).toEqual([['Balance Tax :', '', '5.00', '', '']]);
   });
 
   function records(): GstTaxRecord[] {
@@ -658,7 +657,7 @@ describe('the Win(2) Lite desktop prints (C7-12 to C7-15)', () => {
   /**
    * The cells of the first row that starts with the given text, as the print wrote them. The bill and summary rows
    * start with a bare `<td>`; the form header above them has rows that start with `1` and `2` too (`<td class="n">`),
-   * so a bare cell is asked for unless the caption carries attributes (Grand Total, Payable Tax, Balance Tax).
+   * so a bare cell is asked for unless the caption carries attributes (Grand Total).
    */
   const row = (html: string, first: string, plain = true): string[] => {
     const start = plain ? '<td>' : '<td[^>]*>';
@@ -831,40 +830,22 @@ describe('the Win(2) Lite desktop prints (C7-12 to C7-15)', () => {
 
   it('Gstr 3 leaves Payable Tax blank and prints Balance Tax 1,372,075.00 / 7,320.00 / 16,913.63 (B225, U244)', () => {
     const html = gstr3Html(assembleReturn([...sales, ...purchases]), context);
-    // The summary lines show '-' in a zero cell, as the screen does (Sr 1: '-' under Total IGST).
-    expect(row(html, '1')).toEqual([
-      '1',
-      'Intra State Consumers',
-      '64,500.00',
-      '-',
-      '960.00',
-      '960.00',
+    // The summary lines show '-' in a zero cell, as the screen does (Sr 1: '-' under Total IGST). GSTR_3.RPT groups the
+    // thousands by three, in the taxable value of a line and in every total; the taxes of a line have no comma.
+    expect(printRowsOf(html, 'line')).toEqual([
+      ['1', 'Intra State Consumers', '64,500.00', '-', '960.00', '960.00'],
+      ['2', 'Inter State Consumers', '32,000.00', '960.00', '-', '-'],
+      ['3', 'Intra State Consumers', '1,192,575.00', '-', '17873.63', '17873.63'],
+      ['4', 'Inter State Consumers', '276,000.00', '8280.00', '-', '-'],
     ]);
-    expect(row(html, '2')).toEqual(['2', 'Inter State Consumers', '32,000.00', '960.00', '-', '-']);
-    expect(row(html, '3')).toEqual([
-      '3',
-      'Intra State Consumers',
-      '11,92,575.00',
-      '-',
-      '17,873.63',
-      '17,873.63',
-    ]);
-    expect(row(html, '4')).toEqual([
-      '4',
-      'Inter State Consumers',
-      '2,76,000.00',
-      '8,280.00',
-      '-',
-      '-',
+    expect(printRowsOf(html, 'set-total')).toEqual([
+      ['96,500.00', '960.00', '960.00', '960.00'],
+      ['1,468,575.00', '8,280.00', '17,873.63', '17,873.63'],
     ]);
     // Payable Tax has no figure (every net sum is below zero); Balance Tax is inward minus outward, positive.
-    expect(row(html, 'Payable Tax :', false)).toEqual(['Payable Tax :', '', '', '', '']);
-    expect(row(html, 'Balance Tax :', false)).toEqual([
-      'Balance Tax :',
-      '13,72,075.00',
-      '7,320.00',
-      '16,913.63',
-      '16,913.63',
+    expect(printRowsOf(html, 'payable')).toEqual([['Payable Tax :', '', '', '', '']]);
+    expect(printRowsOf(html, 'balance')).toEqual([
+      ['Balance Tax :', '1,372,075.00', '7,320.00', '16,913.63', '16,913.63'],
     ]);
   });
 });

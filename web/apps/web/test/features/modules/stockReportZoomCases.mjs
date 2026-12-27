@@ -3,6 +3,7 @@ import { USERS } from '../fixtures/catalogue.mjs';
 import * as data from './stockReportData.mjs';
 import { C, dropRights, onData } from './stockReportCases.mjs';
 import { M, button, drill, gridOf, movementsOf, openScreen, run } from './stockReportScreen.mjs';
+import { printRowsOf } from '../printRows.mjs';
 
 /**
  * Voucher zoom (RP_STOCK.cs:5218-5600): a double click on a movement row opens the entry screen of the row's book
@@ -572,9 +573,7 @@ export const printCases = [
         // line carries Op / In / Out / Cl Pcs and Net, In and Out being every '+' and '-' row of the window.
         const page_ = await (await page.request.get(`${printed.url}&format=html`)).text();
         assert.match(page_, /data-template="GroupStkRpt"/);
-        const lines = [...page_.matchAll(/<tr data-row="line">(.*?)<\/tr>/g)].map((m) =>
-          [...m[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((c) => c[1]),
-        );
+        const lines = printRowsOf(page_, 'line');
         const goldLine = lines.find((l) => l[9] === 'ZR GOLD ORNAMENTS');
         assert.deepEqual(
           [goldLine[0], goldLine[1], goldLine[6], goldLine[7]],

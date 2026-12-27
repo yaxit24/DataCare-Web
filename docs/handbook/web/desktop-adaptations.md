@@ -1489,7 +1489,9 @@ entry on a T book while the bill has a tax. The deliberate differences:
   the grid, and Print in the bottom panel opens the print of the last run as a PDF. It is drawn as the desktop's: company,
   address and title on every page, and every heading, value, sum and rule at the place, size and colour of the `.rpt` file
   (`docs/tools/rpt_print_forms.py` reads them from `extraction_output/rpt_xml`;
-  `web/apps/api/src/modules/reports/rpAll/printHtml.ts` draws them), with the figures of the grid. The page
+  `web/apps/api/src/modules/reports/rpAll/printHtml.ts` draws them), with the figures of the grid
+  in the number format of their field (`extraction_output/rpt_formats.json`, U395: decimals, thousands in groups of three where
+  the field has them, `-` or nothing for a zero), so a print may show 500 where the grid shows 500.00. The page
   number stands on the title line, on the registers there is none (U397), and where the file asks for it each party, book or employee starts on a new page
   (G341). Three differences: a number wider than its box is printed whole, where the desktop may cut or overlap it; a long
   mobile or Gst number runs on over free room; and a name too long for its box prints in smaller letters (down to 0.6 of
@@ -1519,9 +1521,8 @@ entry on a T book while the bill has a tax. The deliberate differences:
   format `{0}`); weights keep three decimals (D19). Print opens `TagHuIdRpt` (`RP_HUID.cs:2189-2240`); the web PDF now
   prints that layout, not the screen grid: columns TagNo, Pcs, Gr Wt, Net Wt, HuId, HuWt, HuId2-4 and their weights;
   one page with the company, its address and the title, then product and group headings (`PR_NAME`, `GR_NAME`); a caption-less group footer, "TOTAL :" product and
-  report footers (`TagHuIdRpt.xml` Section3-Section14, `TagHuIdRpt.spec.json`). Layout is a web page, not a copy of
-  the Crystal file; the number format the `.rpt` carries is binary (Q08), so Pcs prints whole as on the screen and
-  weights at three places; a zero weight of a tag prints `-` (U389). The desktop's print joins each row to every
+  report footers (`TagHuIdRpt.xml` Section3-Section14, `TagHuIdRpt.spec.json`), drawn from the
+  Crystal file with its number formats (see "List prints" below); a zero weight of a tag prints `-` (U389). The desktop's print joins each row to every
   register row of the tag with the same gross weight, so a returned tag prints two to four times; the web prints the
   rows of the grid once.
 - **Sales Reg totals (RSL-028, RSL-029).** `SalesSumm.xml` sums `SL_DATA.NET_AMT` and the other bill amounts over the
@@ -1849,7 +1850,7 @@ The Receive Item grid has the desktop's columns, arithmetic and stones (core `sa
   is suppressed in the summary (`:675`); the item footer (Section10, Item Pcs, Gross, Net, no label) prints in neither, its
   Area9 being "Hide (Drill-Down OK)" (`:736`, `:794`, G204); the
   product footer (Section13) is suppressed in the summary, whose product line carries the four sums instead
-  (Section4); the counter footer (Section11) has no label. Left out as on the other Tag Stock prints: the company
+  (Section4); the counter footer (Section11) has no label. Left out: the company
   address line (Section2) and the Crystal positions and fonts. Offered for Tag Wise, like Summ.
 - _Print right._ The desktop tests `UserPrint` in the Excel button only (`RP_TAG.cs:3257`); its Print (`:8578`), Summ
   (`:8755`) and Counter (`:3267`) buttons test nothing. The web checks the right on the server for every print route
@@ -1888,8 +1889,8 @@ The Receive Item grid has the desktop's columns, arithmetic and stones (core `sa
   definitions, the piece-rate footers (Section17 / Section18 when `RATE_TYPE = 'P'`) and the Op / In / Out / Cl formulas
   read from `extraction_output/rpt_xml/<template>.xml` (`web/apps/api/src/modules/reports/stockReport/print.ts`). The rows
   are the desktop's own record selection (`:4121-4165`). The page has the file's columns in their order (Code and
-  Item Name last, but first on the counter print), its lines and colours; a zero prints `-` on a line and 0 in a total (U389,
-  U390). The Safe print is always SafeStkSumm: the question "Safe Wise Summ Report" is not asked, because
+  Item Name last, but first on the counter print), its lines and colours; a zero prints `-`, but 0 and
+  0.000 in the total of an item group (U389, U390). The Safe print is always SafeStkSumm: the question "Safe Wise Summ Report" is not asked, because
   its No answer opens SafeStkRpt (`:4170-4212`), which has no template file in the install (owner question).
 
 **Hidden items (RST-052).** Under a group, product, safe, counter or design line the drill-down also lists the vouchers of
@@ -1953,9 +1954,9 @@ differences:
   grouped (the screen groups by voucher, ledger key and counter account), in VCH_DATE, VCH_NO order, with the counter
   account's name and the row's description under it. Below come "Opening Balance :", "Transaction Total :" (the
   opening counted on its own side) and "Closing Balance :" as the layout's balancing figure (a Cr balance stands in the
-  Debit column, a Dr balance in the Credit column). The web differs in three ways: it prints amounts unsigned with the
-  Cr or Dr letter where the layout carries the signed number, it leaves a carried opening copy out of the opening (see
-  Years), and it omits the Crystal page number.
+  Debit column, a Dr balance in the Credit column). The web differs in one way: it leaves a carried opening copy out of the
+  opening (see Years). The page is AcLedger.rpt's own (see "List prints" below): it names the account alone, and a record without
+  money prints no line, only its description (Section6, `CR_AMT + DR_AMT = 0`).
 - **Rights.** Only Excel reads `UserPrint` and refuses with "You Have No Print Rights....." (test `:2389`, message
   `:2540`); Print tests no right (`:3461`), so it needs only the View right. The web follows both.
 - **Request keys.** The report's query keys are `partyCode`, `fromDate`, `toDate` and `bookCode`; the two help lists
@@ -2019,8 +2020,8 @@ every other choice prints "Gstr 1 Total Entry". The deliberate differences:
   - _A zero rate or amount prints `-` (U244)._ In the bill rows of Gstr 1 and Gstr 2 and in the summary lines of Gstr 3
     (the desktop's Crystal number format; the extracted layouts do not record it). The Grand Total row, the set totals
     and the Payable and Balance Tax cells keep their numbers: every cell the screens show there is non-zero, so what the
-    desktop prints for a zero total is not known. Indian digit grouping (`13,72,075.00`) is the web-wide adaptation
-    and not part of this row.
+    desktop prints for a zero total of Gstr 1 and Gstr 2 is not known. Those two group digits the Indian way, the web-wide
+    adaptation; Gstr 3 prints the formats of its file: `1,372,075.00`, a tax of a line without a comma, and `-` for every zero.
 - **State Code (B226).** The joins to `STATE_MAST` compare the party's state with `STATE_NAME` as SQL Server does,
   without case and with trailing blanks ignored (`RP_GST.cs:2665, :3195, :3217`: `LEFT JOIN STATE_MAST ... ON
 B.AC_STATE = C.STATE_NAME`). The desktop's installer ships `STATE_MAST` filled (37 states, one of them
@@ -2060,7 +2061,9 @@ B2CS(7)` (`:2025`), runs only with `CRYSTAL_RPT` = N, which a Lite company does 
 - **Request keys.** The print takes `doc`, `section`, `fromDate`, `toDate`, `bookCode`, `partyCode` and `format`; a key it
   does not know is refused with 400 `invalid-request` and its name. Any two dates are taken, as on the desktop: the forms and
   the grids hold what the session year has between them, or nothing (`:1721`, RGS-003).
-- **Not reproduced.** The page number and the Crystal page header repeated from page 2.
+- **Pages.** Gstr 3 is drawn from GSTR_3.RPT (see "List prints" below). Gstr 1 and Gstr 2 are web tables with the page
+  number on every page and, from page 2, the short heading of the file's page header (`Gstr_1.xml` Section2: form, period,
+  company).
 - **Tax % follows the tax code (B113).** On Purchase, Hallmark Purchase and Purchase Rtn the Tax % box shows the rate of
   the picked tax master and is not typed; a rate with no code would be resolved by rate on the server, which two
   masters at one rate cannot answer. With no TAX_MAST code 10 a new voucher proposes no tax, as the desktop leaves the
@@ -2554,6 +2557,13 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   lines and tags of every year of the company and location. The desktop's last UPDATE joins BAR_DETL on company, tag and
   VCH_SRNO only, so it could mark a tag of the same number and serial in another location that its own reset never
   clears; the web joins the location too.
+- **List prints (U397, U399b-U403, U406).** Outside the four RP_ALL reports these pages are drawn from their Crystal files too, every
+  text, figure, line and box at its place, size, colour and number format, with the company, address and title on every page:
+  AcSummLdr, AcLedger (Ledger and Cash Bank), TagHuIdRpt, TagStkRpt, TagItmSumm, the five Stock Report files, GSTR_3 and AprBill
+  (`docs/tools/rpt_print_forms.py` writes `web/apps/api/src/modules/reports/listForms.ts`; `crystalPage.ts` draws it). The
+  approval voucher prints no stone rows, because the file suppresses that section. Not drawn from a file, but with the same
+  heading on every page: the Gold / Silver ledger prints, In Out, ItemLedger, and the Tag Stock Summ and Counter prints. On
+  every print a total stands once, under the last line (U428).
 - **Data Backup Print right before the path (U162).** `BtnBkp_Click` reads the form's UserPrint before the path
   (`UT_BKP.cs:1203-1212`); the web screen asks the session's rights (`GET /me`) when Backup is pressed, then checks the
   destination, and the download route refuses again on its own.
@@ -2563,7 +2573,7 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   (`RP_LEDR.cs:6353-6365`, `RP_STOCK.cs:5943-5973`); the web builds the same rows from the screen's own query and stages
   nothing. The pages follow `extraction_output/rpt_xml` AcSummLdr, AcLedger, ItemLedger, TagStkRpt and TagItmSumm
   (`ledgerAcPrints.ts`, `web/apps/api/src/modules/reports/stockReport/itemLedgerPrint.ts`, `tagStockPrint.ts`): sections, groups, captions, suppress rules,
-  totals and number formats, not the Crystal positions and fonts; the page number is a CSS page-margin box. The AcLedger
+  totals and number formats, and since U397 the Crystal positions and fonts for all but ItemLedger; the page number is a CSS page-margin box. The AcLedger
   title is the Crystal-control path's "Ledr Report As On <To>" (`:6337-6343`), the one the Lite desktop printed
   (`C7-ledger-print-after-no-desk.png`); the summary print's title takes the To box (`:6175`) while its figures, like the
   grid's, run through today. ItemLedger's first column is the book's short name: the year's stock relation

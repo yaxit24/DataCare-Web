@@ -1,5 +1,6 @@
 import { withTxBudget } from '../shared/txBudget.js';
-import { escapeHtml as esc } from './render.js';
+import { crystalPage, fieldsOf, headingOf } from './crystalPage.js';
+import { LIST_FORMS } from './listForms.js';
 import { huidTagTotals, pcsText, type HuidTagReport } from './huidTagReport.js';
 
 /** The product and group names a print shows in its headers. */
@@ -13,27 +14,9 @@ export type HuidPrintKind =
 
 export interface HuidPrintLine {
   kind: HuidPrintKind;
-  /** The one text of a header, or the twelve columns of HEAD. */
+  /** The one text of a header, or the twelve columns of COLUMNS. */
   cells: string[];
 }
-
-/** Section3 of TagHuIdRpt.xml. */
-export const HUID_PRINT_HEAD = [
-  'TagNo',
-  'Pcs',
-  'Gr Wt',
-  'Net Wt',
-  'HuId',
-  'HuWt',
-  'HuId2',
-  'HuWt2',
-  'HuId3',
-  'HuWt3',
-  'HuId4',
-  'HuWt4',
-];
-/** The columns that print to the right: Pcs and the weights. */
-const NUMERIC = new Set([1, 2, 3, 5, 7, 9, 11]);
 
 /**
  * The lines of the desktop's print. The desktop print selection (RP_HUID.cs:2219 `{TAG_STOCK_PRINT.VCH_DATE} <=
@@ -54,7 +37,6 @@ export function huidPrintLines(
 ): HuidPrintLine[] {
   type Rows = HuidTagReport['rows'];
   const text = (v: string | null | undefined) => String(v ?? '');
-  const wt = (v: string | null | undefined) => (Number(text(v)) === 0 ? '-' : text(v));
   const rows = result.rows
     .filter((row) => row.vchDate != null && row.vchDate <= result.to)
     .sort(
@@ -103,16 +85,16 @@ export function huidPrintLines(
           cells: [
             text(r.tagNo),
             pcsText(r.pcs),
-            wt(r.grwt),
-            wt(r.netWt),
+            text(r.grwt),
+            text(r.netWt),
             text(r.huId),
-            wt(r.huWt),
+            text(r.huWt),
             text(r.huId2),
-            wt(r.huWt2),
+            text(r.huWt2),
             text(r.huId3),
-            wt(r.huWt3),
+            text(r.huWt3),
             text(r.huId4),
-            wt(r.huWt4),
+            text(r.huWt4),
           ],
         });
       total('group-total', '', inGroup);
@@ -146,34 +128,38 @@ export async function huidPrintCompany(
   return { name: t(r.n), address: [lines, t(r.phone)].filter(Boolean).join(' Ph-') };
 }
 
-/** The printed page: Section2 (company, address, title), then the lines, in the sizes and colours of TagHuIdRpt.xml. */
+/** The columns of a line in the order of HuidPrintLine.cells, under the names of the form of TagHuIdRpt.rpt. */
+const COLUMNS = 'tagNo pcs gross net huId huWt huId2 huWt2 huId3 huWt3 huId4 huWt4'.split(' ');
+const FIGURE = /^(pcs|gross|net|huWt\d?)$/;
+const BAND: Record<HuidPrintKind, string> = {
+  product: 'product',
+  group: 'group',
+  line: 'line',
+  'group-total': 'groupTotal',
+  'product-total': 'productTotal',
+  'report-total': 'grand',
+};
+
+/** The printed page of TagHuIdRpt.rpt. */
 export function huidPrintHtml(input: {
   company: { name: string; address: string };
   title: string;
   lines: readonly HuidPrintLine[];
 }): string {
-  const cls = (i: number) => (NUMERIC.has(i) ? ' class="num"' : '');
-  const body = input.lines
-    .map((l) =>
-      l.cells.length === 1
-        ? `<tr data-row="${l.kind}"><th colspan="${HUID_PRINT_HEAD.length}">${esc(l.cells[0]!)}</th></tr>`
-        : `<tr data-row="${l.kind}">${l.cells.map((c, i) => `<td${cls(i)}>${esc(c)}</td>`).join('')}</tr>`,
-    )
-    .join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(input.title)}</title><style>
-@page{size:A4;margin:10mm;@top-right{content:counter(page);font:9pt Arial}}
-body{font:9pt Arial,Helvetica,sans-serif;color:#000;margin:0}
-h1{font-size:14pt;margin:0;text-align:center}.sub{font-size:10pt;text-align:center}h2{font-size:10pt;margin:2px 0 4px;text-align:center}
-table{border-collapse:collapse;width:100%}th,td{padding:2px 4px;white-space:nowrap;text-align:left}
-thead th{border-top:1px solid #000;border-bottom:1px solid #000}td.num,th.num{text-align:right}
-thead th:nth-child(5),thead th:nth-child(7),thead th:nth-child(9),thead th:nth-child(11){color:#f00}tr{page-break-inside:avoid}tr[data-row="line"] td{border-bottom:1px solid #999}tr[data-row="line"] td:first-child{color:#f00}
-tr[data-row="product"] th{font-size:10pt;color:#800000}tr[data-row="group"] th{font-size:10pt;color:#000080;padding-left:14px}
-tr[data-row$="total"] td{font-weight:bold}tr[data-row="group-total"] td{color:#000080}
-tr[data-row="product-total"] td{color:#800000;border-top:1px solid #000}tr[data-row="report-total"] td{border-top:1px solid #000;border-bottom:1px solid #000}
-</style></head><body data-template="TagHuIdRpt">
-<h1>${esc(input.company.name)}</h1>
-<div class="sub">${esc(input.company.address)}</div>
-<h2>${esc(input.title)}</h2>
-<table><thead><tr>${HUID_PRINT_HEAD.map((h, i) => `<th${cls(i)}>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>
-</body></html>`;
+  const page = crystalPage(LIST_FORMS.TagHuIdRpt!, undefined, true);
+  const body = input.lines.map(({ kind, cells }) => {
+    const values =
+      cells.length === 1
+        ? { name: cells[0] }
+        : Object.fromEntries(
+            COLUMNS.map((c, i) => [c, FIGURE.test(c) ? Number(cells[i]) || 0 : cells[i]]),
+          );
+    return page.line(BAND[kind], fieldsOf(values), { kind });
+  });
+  return page.html({
+    title: input.title,
+    heading: headingOf(input.company, input.title),
+    body: body.join(''),
+    template: 'TagHuIdRpt',
+  });
 }
