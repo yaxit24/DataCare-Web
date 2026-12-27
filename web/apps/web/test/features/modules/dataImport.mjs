@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
@@ -57,8 +59,6 @@ const notApplicable = (name, group, source, reason) => ({
   applicable: false,
   reason,
 });
-const blocked = (name, group, source, reason) =>
-  C(name, group, 'read-only', source, async () => ({}), { blocked: reason });
 
 const QUESTION = 'Are You Sure To Import Old Software Data In Next Software ?';
 const COMPLETE = 'Process Are Complete....';
@@ -1038,11 +1038,93 @@ export const dataImport = {
         }
       },
     ),
-    blocked(
+    C(
       'source.real-lite-mdb',
       'T07',
-      'UT_IMPORT.cs:3193-3202 TrfrConn opens the .mdb with Jet OLEDB 4.0',
-      'no sample file in the repository; the owner must supply one sanitized or synthetic file',
+      'mutation',
+      'UT_IMPORT.cs:3193-3202 TrfrConn opens the .mdb with Jet OLEDB 4.0; :8413-8445 the five steps. A Jet 4 file made by orchestration/compare/lab/litesoft-synthetic/make_litesoft_synthetic.py, its rows are the expectation',
+      async (ctx) => {
+        // The real reader, not the table fixture of the other cases.
+        delete process.env.DATACARE_IMPORT_FIXTURE_READER;
+        try {
+          await freshCompany(ctx);
+          // The file is of the year 2026-2027 and the import takes that year's rows only, whatever today is.
+          await ctx.owner.$executeRawUnsafe(
+            `UPDATE "YEAR_MAST" SET "CO_YEAR"='2026-2027',"OP_DATE"='2026-04-01',"CL_DATE"='2027-03-31'
+              WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+            TENANT,
+            CO,
+          );
+          const s = await companySession(ctx, 'real-mdb');
+          await openScreen(s.page);
+          const file = {
+            name: 'litesoft-synthetic.mdb',
+            mimeType: 'application/octet-stream',
+            buffer: readFileSync(
+              resolve(
+                webRoot,
+                '../orchestration/compare/lab/litesoft-synthetic/litesoft-synthetic.mdb',
+              ),
+            ),
+          };
+          const result = await importThroughScreen(s.page, file);
+          assert.equal(result.status, 200, JSON.stringify(result.body));
+          await s.page.waitForURL('**/login', { timeout: 20_000 });
+          const count = async (table, where) =>
+            (
+              await ctx.rows(
+                `SELECT count(*)::int n FROM "${table}" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND ${where}`,
+                CO,
+              )
+            )[0].n;
+          const openings = await ctx.rows(
+            `SELECT btrim("AC_CODE") ac,"OP_AMT"::float8 amt,"OP_SIGN" s,"FINE_BAL"::float8 gold,"FINE_SIGN" gs,"SL_FINE_BAL"::float8 silver,"SL_FINE_SIGN" ss
+               FROM "OP_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE" LIKE '0010%' OR tenant_id=$1 AND "CO_CODE"=$2 AND "AC_CODE" LIKE '0011%' ORDER BY 1`,
+            CO,
+          );
+          const side = (value, sign) => (value ? `${value} ${sign}` : '');
+          const read = Object.fromEntries(
+            openings.map((o) => [
+              o.ac,
+              [side(o.amt, o.s), side(o.gold, o.gs), side(o.silver, o.ss)].join('|'),
+            ]),
+          );
+          const expected = {
+            // 00108 nets to nothing, 00111 and 00112 are left out (:4333-4350; after the closing date).
+            openings: {
+              '00106': '12500.5 C||',
+              '00107': '8400.25 D||',
+              '00109': '|12.345 C|',
+              '00110': '||250.5 D',
+              '00113': '749.9 C|4.25 C|100 C',
+            },
+            accounts: 13,
+            items: 6,
+            tags: 4,
+          };
+          const database = {
+            openings: read,
+            accounts: await count('AC_MAST', `"AC_NAME" LIKE 'M1 %'`),
+            items: await count('ITEM_MAST', `"IT_CODE" LIKE 'M1%'`),
+            tags: (
+              await ctx.rows(
+                `SELECT DISTINCT "TAG_NO" t FROM "BAR_DETL" WHERE tenant_id=$1 AND "CO_CODE"=$2`,
+                CO,
+              )
+            ).length,
+          };
+          assert.deepEqual(database, expected);
+          return {
+            observation: `an Access file imported through the screen: ${JSON.stringify(database)}`,
+            expected,
+            database,
+            downstream: { steps: steps(result.preview) },
+          };
+        } finally {
+          fixtureOn();
+          await dropCompany(ctx);
+        }
+      },
     ),
   ],
 };

@@ -5,6 +5,9 @@
     "sales-invoice.journey.sale-to-register-and-ledger": "Sales Register, Day Book",
     "purchase-invoice.settings.labour-to-slot-4": "Company Settings",
     "purchase-invoice.journey.stock-and-register": "Purchase Register, Day Book",
-    "purchase-invoice.entry.tag-wise-purc-opens-tag-books": "Tag Wise Purchase"
+    "purchase-invoice.entry.tag-wise-purc-opens-tag-books": "Tag Wise Purchase",
+    "sales-return.config.amount-type": "Company Settings",
+    "sales-return.config.all-rof-remove-keeps-whole-rupees": "Company Settings",
+    "cash-bank.refusal.cash-limit": "Company Settings"
   }
 }
