@@ -9,6 +9,7 @@ import {
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { del, get, post, put, ApiError } from '../../../../lib/api';
+import { useOwnCashParty } from '../../../../lib/ownCashParty';
 import { useBusinessScope, useRoundingPolicy } from '../../../../components/BusinessScope';
 import { BookSelect } from '../../../../components/BookSelect';
 import { LookupPicker } from '../../../../components/LookupPicker';
@@ -292,6 +293,7 @@ export default function SalesQuotationPage() {
   const [vchDate, setVchDate] = useState(() => todayLocal());
   const [refNo, setRefNo] = useState('');
   const [acCode, setAcCode] = useState('WALKIN');
+  const cashParty = useOwnCashParty(setAcCode);
   const [acName, setAcName] = useState('');
   const [taxRatePct, setTaxRatePct] = useState('3');
   const [discountAmount, setDiscountAmount] = useState('');
@@ -432,7 +434,7 @@ export default function SalesQuotationPage() {
     setErr('');
     setVchDate(todayLocal());
     setRefNo('');
-    setAcCode('WALKIN');
+    setAcCode(cashParty.current);
     setAcName('');
     setTaxRatePct('3');
     setDiscountAmount('');

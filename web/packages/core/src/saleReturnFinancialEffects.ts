@@ -1,3 +1,4 @@
+import { isCashSaleParty } from './accountPairs.js';
 import { Decimal } from 'decimal.js';
 
 /** Seven SELECT projections only: Ac_Ledr1324/1326, Ac_Rojmel586/588,
@@ -470,7 +471,7 @@ function validateContext(
     !canonical(it.GR_CODE, 8) ||
     !canonical(a.IT_CODE, 5) ||
     !canonical(a.AC_CODE, 8) ||
-    a.AC_CODE === '00045' ||
+    isCashSaleParty(a.AC_CODE) ||
     ac.AC_GST_TYPE !== 'N' ||
     it.CO_CODE !== a.CO_CODE ||
     it.IT_CODE !== a.IT_CODE ||

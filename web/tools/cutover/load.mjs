@@ -80,7 +80,7 @@ export const asTenant = (app, tenant, work) =>
     { maxWait: 10_000, timeout: LIMIT_MS },
   );
 
-/** The rows outside this company: how many, and the sum of their ids. */
+/** The rows outside this company: how many, and a sum over what is in them (not every table has a `row_id`). */
 async function othersOf(tx, tables, tenant, coCode) {
   const seen = {};
   for (const { table, scoped } of tables) {
@@ -88,10 +88,11 @@ async function othersOf(tx, tables, tenant, coCode) {
       ? 'tenant_id=$1 AND "CO_CODE" IS NOT DISTINCT FROM $2'
       : 'tenant_id=$1 AND $2::text IS NOT NULL';
     const [row] = await tx.$queryRawUnsafe(
-      `SELECT count(*)::text AS n, coalesce(sum(row_id),0)::text AS ids FROM ${quote(table)} WHERE NOT (${own})`,
+      `SELECT count(*)::text AS n, coalesce(sum(hashtextextended(t::text,0)),0)::text AS content
+         FROM ${quote(table)} t WHERE NOT (${own})`,
       ...[tenant, coCode],
     );
-    seen[table] = `${row.n}/${row.ids}`;
+    seen[table] = `${row.n}/${row.content}`;
   }
   return JSON.stringify(seen);
 }

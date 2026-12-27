@@ -1,3 +1,4 @@
+import { isOrderCounterAccount } from '../masters/walkInParty.js';
 import { round } from '@datacare/core';
 import { SessionCommandError } from '../auth/sessionContextCommand.js';
 import { insertRowTx } from '../posting/posting.js';
@@ -21,8 +22,6 @@ import { businessNow } from '../shared/businessClock.js';
  * USER_DATA (the voucher's audit table, never part of the voucher's write set, so it survives an edit or delete).
  */
 
-/** The ORDER ADVANCE account (bookTemplates slot 4/6): an order booked to it is not another customer's. */
-export const ORDER_ADVANCE_ACCOUNT = '00020';
 export const ORDER_ADVANCE_CONFIRM = 'order-advance-confirm';
 /** USER_DATA.COL_TYPE (varchar 20) of a confirmation row. */
 export const ORDER_ADVANCE_AUDIT_COL = 'ORD_ADV_CONFIRM';
@@ -89,8 +88,9 @@ export function orderAdvanceFacts(
   sale: { acCode: string; acName: string },
 ): OrderAdvanceFacts | null {
   const orderParty = text(order.acCode);
+  // An order booked to the ORDER ADVANCE account (00020 or ORDADV) is not another customer's.
   const otherCustomer =
-    orderParty !== '' && orderParty !== ORDER_ADVANCE_ACCOUNT && orderParty !== text(sale.acCode);
+    orderParty !== '' && !isOrderCounterAccount(orderParty) && orderParty !== text(sale.acCode);
   const overBy = round(Math.max(0, adjustAmount - openAmount), 2);
   if (!otherCustomer && overBy <= TOLERANCE) return null;
   return {

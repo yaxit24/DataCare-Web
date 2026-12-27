@@ -117,7 +117,9 @@ databaseDescribe('sale writes what the desktop writes', () => {
               ($1,$2,$3,'BANKAC','Synthetic Bank','L'),($1,$2,$3,'CARDAC','Synthetic Card','L'),
               -- So does the UPI grid (:6914-6963); TCSLED names the day book's TCS row (Ac_Rojmel.cs:58).
               ($1,$2,$3,'UPIAC','Synthetic UPI','L'),($1,$2,$3,'UPIA','Synthetic UPI A','L'),
-              ($1,$2,$3,'UPIB','Synthetic UPI B','L'),($1,$2,$3,'TCSLED','TCS Collected','L')`,
+              ($1,$2,$3,'UPIB','Synthetic UPI B','L'),($1,$2,$3,'TCSLED','TCS Collected','L'),
+              -- The company's own TCS account, which a TCS code without TAX_AC posts to (C13).
+              ($1,$2,$3,'TCS','TCS Payable','L')`,
       CO,
       LC,
     );
