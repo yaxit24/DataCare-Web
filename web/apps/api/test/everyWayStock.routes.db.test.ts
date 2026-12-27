@@ -37,6 +37,11 @@ type Item = Record<
 const r3 = (v: number) => Math.round((v + Math.sign(v) * 1e-9) * 1000) / 1000 || 0;
 const add = <T>(rows: T[], of: (x: T) => number) => r3(rows.reduce((t, x) => t + of(x), 0));
 const up = (x: Row) => (x.sign === '+' ? 1 : -1);
+const groupBy = <T>(rows: T[], key: (x: T) => string): Record<string, T[]> => {
+  const out: Record<string, T[]> = {};
+  for (const x of rows) (out[key(x)] ??= []).push(x);
+  return out;
+};
 const sorted = <T>(rows: T[]) =>
   rows.map((x) => JSON.stringify(x)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
@@ -119,13 +124,13 @@ const sorted = <T>(rows: T[]) =>
     year[YEAR] = posted.filter((x) => x.year === YEAR);
     // What is left of each loose item, and each tag still there, opens the new year the day before.
     const opening: Row[] = [];
-    const left = Object.groupBy(year[YEAR], (x) => (x.tag === 'N' ? `N ${x.it}` : `T ${x.tag}`));
-    for (const [key, rows] of Object.entries(left) as [string, Row[]][]) {
+    const left = groupBy(year[YEAR], (x) => (x.tag === 'N' ? `N ${x.it}` : `T ${x.tag}`));
+    for (const [key, rows] of Object.entries(left)) {
       const pcs = add(rows, (x) => up(x) * x.pcs);
       const nwt = add(rows, (x) => up(x) * x.nwt);
       if (key.startsWith('T') ? pcs <= 0 : !pcs && !nwt) continue;
       opening.push({
-        ...rows.findLast((x) => x.sign === '+')!,
+        ...rows.filter((x) => x.sign === '+').at(-1)!,
         ...{ year: NEXT, book: '000', date: '2026-03-31', type: 'P', sign: '+', pcs, nwt },
         gwt: add(rows, (x) => up(x) * x.gwt),
         ...(key.startsWith('N')
@@ -164,9 +169,7 @@ const sorted = <T>(rows: T[]) =>
     of: (x: Row) => number,
   ) => add(behind(rows, c, from, to), (x) => (c === 'op' || c === 'cl' ? up(x) : 1) * of(x));
   const lines = (rows: Row[], button: string) =>
-    Object.values(
-      Object.groupBy(rows, (x) => JSON.stringify([...BUTTONS[button]!(x), item(x).IT_TYPE])),
-    ) as Row[][];
+    Object.values(groupBy(rows, (x) => JSON.stringify([...BUTTONS[button]!(x), item(x).IT_TYPE])));
   const chosen = (y: string, picks: number[], hidden = false) =>
     year[y]!.filter(
       (x) =>
@@ -355,8 +358,7 @@ const sorted = <T>(rows: T[]) =>
                 ...(button === 'counter' ? [add(set, (x) => s(x) * x.gwt)] : []),
               ]);
             };
-            const split = (g: Row[], of: (x: Row) => string) =>
-              Object.values(Object.groupBy(g, of)) as Row[][];
+            const split = (g: Row[], of: (x: Row) => string) => Object.values(groupBy(g, of));
             const want: unknown[][] = [];
             const kind = (x: Row) => item(x).IT_TYPE;
             if (button === 'safe')
@@ -450,7 +452,7 @@ const sorted = <T>(rows: T[]) =>
               .map(Number)
               .join();
           expect(
-            file.body.split(/\r?\n/).some((l) => numbers(l).endsWith(cells.join())),
+            file.body.split(/\r?\n/).some((l: string) => numbers(l).endsWith(cells.join())),
             `${button} ${row.name ?? 'total'} ${cells.join()}\n${file.body.slice(0, 900)}`,
           ).toBe(true);
         }

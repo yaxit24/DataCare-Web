@@ -997,19 +997,12 @@ export const hallmarkSale = {
     ...lifecycleCases(),
     ...reviewCases(),
     ...[
-      [
-        'concurrency',
-        'T12',
-        'blocked: two browser sessions cannot be ordered deterministically in this harness; the stale-version refusal of PUT/DELETE /sales (the writer this screen shares) is a DB-layer case (saleVersion.routes.db.test.ts). Unblocks with a two-session barrier.',
-      ],
-      [
-        'rollback',
-        'T14',
-        'blocked: no fault point is wired for the hallmark screen; the /sales writer rollback runs in the sales-invoice module (faults.mjs). Unblocks when faults.mjs gains a hallmark entry.',
-      ],
-    ].map(([name, group, reason]) => ({
+      ['concurrency', 'T12', 'the cases sales-invoice.concurrency.*'],
+      ['rollback', 'T14', 'the cases sales-invoice.rollback.*'],
+    ].map(([name, group, proof]) => ({
       ...C(`${name}.pending`, group, 'read-only', `Playbook ${group}`, async () => ({})),
-      blocked: reason,
+      applicable: false,
+      reason: `Hallmark Sale is not one of the 49 Lite menus and saves through the writer of Sales, which ${proof} prove.`,
     })),
   ],
 };

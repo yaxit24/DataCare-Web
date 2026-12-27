@@ -200,6 +200,8 @@ const DATE_OUTSIDE_YEAR =
   'You Cant Save Entry Because Voucher Date Not In Current Year... Please Change Date...';
 /** Every MDI accelerator the desktop binds: VK 113-120, 122-123 and the eight Ctrl chords (MDI_FORM.cs:12458-12530). */
 const DESKTOP_ACCELERATORS = 18;
+/** Lite has the thirteen whose screens it has (U424, strip.lite-shortcuts). */
+const stripKeys = () => (process.env.FEATURE_E2E_EDITION === 'L' ? 13 : DESKTOP_ACCELERATORS);
 
 // --- page helpers -----------------------------------------------------------------------------------------------
 const settle = async (page) => {
@@ -453,9 +455,9 @@ async function stripFacts(page) {
   });
   // Close the list with its own button: Esc is also a screen key (Tag Opening leaves the screen on Esc).
   if ((await more.count()) > 0 && (await more.isVisible())) await more.click();
-  return `one row ${facts.oneRow}, clipped ${facts.clipped}, accelerators ${facts.keys}/${DESKTOP_ACCELERATORS}`;
+  return `one row ${facts.oneRow}, clipped ${facts.clipped}, accelerators ${facts.keys}/${stripKeys()}`;
 }
-const STRIP_OK = `one row true, clipped 0, accelerators ${DESKTOP_ACCELERATORS}/${DESKTOP_ACCELERATORS}`;
+const stripOk = () => `one row true, clipped 0, accelerators ${stripKeys()}/${stripKeys()}`;
 
 // --- WP-S4A: U02 fit, U04/U102 one action bar, U08 typed dates, U104 first focus, at 1366x768 --------------------
 /**
@@ -1298,7 +1300,7 @@ export const voucherShell = {
           facts.push(`${path}: ${await stripFacts(page)}`);
         }
         const observation = facts.join('; ');
-        const expected = STRIP_HOSTS.map((path) => `${path}: ${STRIP_OK}`).join('; ');
+        const expected = STRIP_HOSTS.map((path) => `${path}: ${stripOk()}`).join('; ');
         assert.equal(observation, expected);
         return { observation, expected };
       },
@@ -1318,7 +1320,7 @@ export const voucherShell = {
         }
         const observation = facts.join('; ');
         const expected = ['/txn/sales', '/masters/books']
-          .map((path) => `${path}: ${STRIP_OK}`)
+          .map((path) => `${path}: ${stripOk()}`)
           .join('; ');
         assert.equal(observation, expected);
         return { observation, expected };
@@ -1328,7 +1330,7 @@ export const voucherShell = {
       'strip.more-runs-shortcut',
       'T17',
       'read-only',
-      'U101. A shortcut under More still runs: Ctrl+F5 Bill Wise Rec opens TR_BILL_TO (MDI_FORM.cs ShoCtrlF5BillRec, "F5 + Ctrl Bill Wise Rec")',
+      'U101. A shortcut under More still runs: Ctrl+F8 opens the bank receipt (MDI_FORM.cs:12458-12530)',
       async (ctx) => {
         const page = await openSales(ctx);
         const strip = page.locator('nav.form-key-hints');
@@ -1336,12 +1338,50 @@ export const voucherShell = {
           document.querySelector('nav.form-key-hints')?.hasAttribute('data-fitted'),
         );
         await strip.getByRole('button', { name: 'More shortcuts', exact: true }).click();
-        await page.getByRole('button', { name: 'Ctrl+F5: Bill-wise receipt', exact: true }).click();
-        await page.waitForURL('**/txn/bill-to-bill', { timeout: 5000 });
+        await page.getByRole('button', { name: 'Ctrl+F8: Bank receipt', exact: true }).click();
+        await page.waitForURL('**/txn/receipt?mode=BANK', { timeout: 5000 });
+        await page
+          .getByRole('option', { name: /Bank Received/ })
+          .first()
+          .waitFor({ state: 'attached' });
+        assert.equal(new URL(page.url()).search, '?mode=BANK');
         return {
-          observation: 'More → Ctrl+F5 opened /txn/bill-to-bill',
-          expected: 'More → Ctrl+F5 opened /txn/bill-to-bill',
+          observation: 'More → Ctrl+F8 opened the bank receipt',
+          expected: 'More → Ctrl+F8 opened the bank receipt',
         };
+      },
+    ),
+    C(
+      'strip.lite-shortcuts',
+      'T17',
+      'read-only',
+      'U424. Lite hides F11 Rojmel and Ctrl+F2 Order Zoom (MDI_FORM.cs:11169, :5559) and those keys and Ctrl+F12 open nothing (:14053, :14653, :14157); F3 still opens the Stock Report',
+      async (ctx) => {
+        const page = await openSales(ctx);
+        // The test server has no edition gate: this page is told it runs Lite, as a shop's server says it.
+        await page.route('**/api/me', async (route) => {
+          const response = await route.fetch();
+          await route.fulfill({
+            response,
+            json: { ...(await response.json()), edition: { code: 'L', name: 'Lite', beta: false } },
+          });
+        });
+        await page.reload();
+        await page.waitForFunction(() =>
+          document.querySelector('nav.form-key-hints')?.hasAttribute('data-fitted'),
+        );
+        const keys = await page
+          .locator('nav.form-key-hints [data-form-key]')
+          .evaluateAll((all) => all.map((button) => button.getAttribute('data-form-key')));
+        for (const key of ['F11', 'Control+F2', 'Control+F12']) await page.keyboard.press(key);
+        await page.waitForTimeout(500);
+        assert.equal(new URL(page.url()).pathname, '/txn/sales');
+        await page.keyboard.press('F3');
+        await page.waitForURL('**/reports/stock-report', { timeout: 5000 });
+        const plain = ['F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F12'];
+        const expected = [...plain, 'Ctrl+F1', 'Ctrl+F8', 'Ctrl+F9', 'Ctrl+F11'];
+        assert.deepEqual(keys, expected);
+        return { observation: `shortcuts of a Lite shop: ${keys.join(', ')}`, expected };
       },
     ),
 

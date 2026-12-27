@@ -1,6 +1,6 @@
 import { exitCase } from './smallScreenRows.mjs';
 import assert from 'node:assert/strict';
-import { businessToday, fiscalYearStart } from '../fixtures/businessClock.mjs';
+import { businessToday, dmy, fiscalYearStart } from '../fixtures/businessClock.mjs';
 import { isoOfBox } from './dateBox.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 
@@ -455,6 +455,7 @@ export const dailyRate = {
         await page.locator('nav a[href="/txn/daily-rate"]').first().click();
         await page.getByRole('heading', { name: 'Rate Master', exact: true }).waitFor();
         await page.waitForFunction(onDate);
+        assert.equal(await page.locator('#daily-rate-date').inputValue(), dmy(businessToday()));
         return {
           observation: 'the cursor is in Vch Date after a load and after the sidebar link',
           expected: 'focus: Vch Date',

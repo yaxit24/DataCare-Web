@@ -1,3 +1,4 @@
+import { openSettlement } from './salesFold.mjs';
 import { linkedPurchaseCell } from './gridRows.mjs';
 import { answerOldPurchasePrint } from './oldPurchasePrint.mjs';
 import { withTagProduct } from './purchaseLineTag.mjs';
@@ -424,7 +425,7 @@ export function salesInvoiceLinkedOldCases(h) {
           const beforeRemark = await stamp();
           await page.getByRole('button', { name: 'Cancel', exact: true }).click();
           await h.loadVoucher(page, vchNo);
-          await page.getByText('Settlement and invoice fields', { exact: true }).click();
+          await openSettlement(page);
           await page
             .locator('.field')
             .filter({ has: page.locator('label', { hasText: /^Description$/ }) })

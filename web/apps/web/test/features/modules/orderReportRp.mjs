@@ -2335,7 +2335,20 @@ export const orderReportRp = {
               [caption, prefix],
               { timeout: 10000 },
             );
-            listed[caption] = 55;
+            const values = await page.evaluate((label) => {
+              const list = document.querySelector(`[aria-label="${label}"]`);
+              const id = list?.getAttribute('list');
+              const options = id
+                ? document.querySelectorAll(`#${CSS.escape(id)} option`)
+                : (list?.querySelectorAll('option') ?? []);
+              return [...options].map((o) => o.value);
+            }, caption);
+            assert.deepEqual(
+              values.filter((v) => v.startsWith(prefix)),
+              codes.map((code) => `${prefix}${code}`),
+              `${caption}: every value once, in order`,
+            );
+            listed[caption] = codes.length;
           }
           return {
             observation: 'City and Area list all 55 seeded values (no 50-row cap)',
