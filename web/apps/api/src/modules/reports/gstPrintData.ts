@@ -1,3 +1,4 @@
+import { gstTypeOfVoucherSql } from './gstReportQueries.js';
 import { SNAPSHOT_READ, withTxBudget, type Tx, type TxBudgetPrisma } from '../shared/txBudget.js';
 import {
   assembleBills,
@@ -163,7 +164,7 @@ export async function loadGstTaxRecords(
             a."TAX_AMT"::text AS "taxAmt", a."DISC_AMT"::text AS "discAmt", a."TOT_AMT"::text AS "totAmt",
             a."ISR_NO"::text AS "isrNo", a."PARTY_NAME" AS "partyName", a."BILL_NO" AS "billNo",
             bk.sr_name AS "bookSrName", m."AC_NAME" AS "acName", m."AC_GSTNO" AS "acGstNo",
-            m."AC_GST_TYPE" AS "acGstType", st."STATE_SHORT" AS "stateShort", st."STATE_CODE" AS "stateCode"
+            ${gstTypeOfVoucherSql('a', 'm."AC_GST_TYPE"', ['SL_DATA', 'PR_DATA'])} AS "acGstType", st."STATE_SHORT" AS "stateShort", st."STATE_CODE" AS "stateCode"
        FROM "TAX_DATA" a
        JOIN LATERAL (
          SELECT d."BOOK_SR_NAME" AS sr_name FROM "BOOK_DATA" d
