@@ -11,7 +11,7 @@ import type { VoucherScope } from '../vouchers/numbering.js';
  */
 export interface SaleTemplate {
   /** The web template id. */
-  template: 'tax-invoice' | 'huid' | 'quotation';
+  template: 'tax-invoice' | 'huid' | 'quotation' | 'memo-hz' | 'memo-vr';
   /** Document title the template prints. */
   title: string;
 }
@@ -22,6 +22,8 @@ const TEMPLATES: Record<string, SaleTemplate> = {
   salesbillgst: { template: 'tax-invoice', title: 'Tax Invoice' },
   salesbilla4gst: { template: 'tax-invoice', title: 'Tax Invoice' },
   salebilla4gst: { template: 'tax-invoice', title: 'Tax Invoice' },
+  salesbillhz: { template: 'memo-hz', title: 'Sales' },
+  salesbillvr: { template: 'memo-vr', title: 'Sales' },
   rtlhuidprint: { template: 'huid', title: 'Tax Invoice (HUID)' },
   salesquotation: { template: 'quotation', title: 'Quotation' },
 };

@@ -45,8 +45,8 @@ databaseDescribe('sale bill readers attach the SL_IDTL rows to their own line', 
     book = KEY.BOOK,
   ) =>
     sql(
-      `INSERT INTO "SL_IDTL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","IT_CODE","IT_PCS","IT_GWT","IT_RATE","IT_AMT")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      `INSERT INTO "SL_IDTL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","IT_CODE","IT_PCS","IT_GWT","IT_RATE","IT_AMT","IT_NET_AMT")
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::float8,$13::float8+1)`,
       TENANT,
       KEY.CO,
       KEY.LC,
@@ -137,10 +137,10 @@ databaseDescribe('sale bill readers attach the SL_IDTL rows to their own line', 
   });
 
   const expected1 = [
-    { name: 'Diamond', pcs: 2, grossWt: 0.25, rate: 40000, amount: 10000 },
-    { name: 'Ruby', pcs: 1, grossWt: 0.5, rate: 3000, amount: 1500 },
+    { name: 'Diamond', pcs: 2, grossWt: 0.25, rate: 40000, amount: 10000, netAmount: 10001 },
+    { name: 'Ruby', pcs: 1, grossWt: 0.5, rate: 3000, amount: 1500, netAmount: 1501 },
     // ITEM_MAST has a blank name: the item code stands for it, as a line does.
-    { name: 'NONAM', pcs: 1, grossWt: 0.1, rate: 0, amount: 0 },
+    { name: 'NONAM', pcs: 1, grossWt: 0.1, rate: 0, amount: 0, netAmount: 1 },
   ];
 
   for (const [name, read] of [
@@ -158,7 +158,7 @@ databaseDescribe('sale bill readers attach the SL_IDTL rows to their own line', 
       const data = await read('00002');
       expect(data!.lines[0].SUB_ITEMS).toEqual([]);
       expect(data!.lines[1].SUB_ITEMS).toEqual([
-        { name: 'Diamond', pcs: 3, grossWt: 0.75, rate: 41000, amount: 30750 },
+        { name: 'Diamond', pcs: 3, grossWt: 0.75, rate: 41000, amount: 30750, netAmount: 30751 },
       ]);
     });
   }

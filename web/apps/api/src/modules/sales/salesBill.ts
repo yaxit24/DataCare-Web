@@ -16,6 +16,7 @@ import {
 } from '../documents/saleSettlement.js';
 import { attachSaleSubItemsTx } from '../documents/saleSubItems.js';
 import {
+  documentCompanyTx,
   documentHeadTx,
   documentPartyTx,
   requireVoucherDocumentScope,
@@ -35,7 +36,8 @@ export type SalesBillScope = VoucherDocumentScope;
 export async function salesBillData(
   prisma: any,
   scope: SalesBillScope,
-  opts: { balances?: boolean } = {},
+  /** `companyHead`: the file prints CO_MAST's name and address whatever Report Hader says (SalesBillHz, SalesBillVr). */
+  opts: { balances?: boolean; companyHead?: boolean } = {},
 ): Promise<{
   header: any;
   lines: any[];
@@ -71,7 +73,7 @@ export async function salesBillData(
          FROM "BOOK_DATA" WHERE tenant_id=$1 AND "CO_CODE"=$2 AND "LC_CODE"=$3 AND "CO_BOOK"=$4 ORDER BY row_id LIMIT 1`,
       ...[s.tenantId, s.coCode, s.lcCode, s.coBook],
     );
-    const company = await documentHeadTx(tx, s);
+    const company = await (opts.companyHead ? documentCompanyTx : documentHeadTx)(tx, s);
     const party = await documentPartyTx(tx, s, header.AC_CODE);
     // WP-26: OpAmt/ClAmt of the party at the voucher time (TR_SALE.cs:16259-16261, :16505-16506).
     const at = header.VCH_TIME instanceof Date ? header.VCH_TIME : new Date(header.VCH_DATE);
