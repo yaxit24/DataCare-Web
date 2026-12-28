@@ -2,8 +2,8 @@
 
 Follow-up of [WIN2-ROUND2-2](WIN2-ROUND2-2.md) (E6, W2, W2b, W3, W4). The Mac built the W2 / W2b rows (#671: U395, U397, U399b-U403, U406)
 and then the three rows W5 proposed (#673: U407-U409). W5 printed every report menu again on `main` **2efb2320** (#671); W6 looked at the
-three prints #673 changed on `main` **0db5fc326**. Both lanes are web only: the lab desktop is down on its demo licence check since 27 Dec
-(see part 2); it was not started, TRY_DATE and the clock were not touched. Desktop pictures are W1's (part 1) and two older P4 previews.
+three prints #673 changed on `main` **0db5fc326**. Both lanes are web only: the lab desktop does not start since 27 Dec
+(see part 2); it was not started. Desktop pictures are W1's (part 1) and two older P4 previews.
 Lab data only (lane-prefixed invented names, the lab placeholder mobile `98000001..`).
 
 | Lane | What | Build tested |
@@ -29,7 +29,7 @@ pictures are published (no PDF, text or JSON). The two P4 desktop pictures are c
 
 ## W5 — Round 2: web report prints on main 2efb2320 (#671) vs the desktop print pictures
 
-Lane W5, 28 Dec 2026. **Web only**: the lab desktop is down (licence check); it was not started, TRY_DATE and the clock were not touched,
+Lane W5, 28 Dec 2026. **Web only**: the lab desktop does not start (see part 2); it was not started,
 no desktop SQL was run. Desktop pictures are the existing ones (`evidence\round2\W1-*-desk.png`, July 2025 NextDm Lite, 26-27 Dec; older
 `evidence\practical\P4-aprpt-inout-desk.png`, [`P4-aprpt-pend-desk.png`](../evidence/practical/P4-aprpt-pend-desk.png), [`P7-ledr-print2-desk.png`](../evidence/practical/P7-ledr-print2-desk.png)). Web http://127.0.0.1:4001 = main
 **2efb2320** (served from `C:\Users\DELL\wt\lab-build`, where the source lines below were read). Filters as W1/W2/W2b, moved three years; extra
@@ -124,7 +124,7 @@ All other W5 files hold only lane-prefixed invented names (and the lab's placeho
 
 ## W6 — Round 2: U407-U409 web prints on main 0db5fc326 (#673) vs the desktop pictures
 
-Lane W6, 28 Dec 2026. **Web only**: the lab desktop is down (licence check); it was not started, TRY_DATE and the clock were not touched,
+Lane W6, 28 Dec 2026. **Web only**: the lab desktop does not start (see part 2); it was not started,
 no desktop SQL was run. Desktop pictures are the existing W1 ones (`evidence\round2\W1-*-desk.png`). Web http://127.0.0.1:4001 = main
 **0db5fc326** (`C:\Users\DELL\wt\lab-build` HEAD, #673 "HuId and Approval address lines, Gstr 3 heading at full size (U407-U409)").
 Driver: `lanes\W6\wprint.mjs huid av16 gst` (W5's driver, prefix W6), PDFs rendered with `lanes\W6\pdfshot.mjs` at 100 %. Same filters as W5:

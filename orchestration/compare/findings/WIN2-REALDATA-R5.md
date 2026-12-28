@@ -241,14 +241,13 @@ Read before any action (NextDm source `unified/src/csharp_nextdm/DataCareNext/`,
    `if MsSoftType = "L" and tCoCode <> "01" -> MsgBox "You Cant Creat New Company For DataCare Next Lite Version"; return`.
    `MsSoftType` is read from `Next23.HDD_MAST.REF_NO` (`MS_OPNCOMP.cs:645-660`); it is `L` (one row, one column, read now).
    The only way round is to change `HDD_MAST.REF_NO` (the lab's edition setting, shared by company 01) — not approved.
-2. **Company save touches company 01 and starts Year Create** even in Pro: `MS_COMPANY.cs:6042` (authority `:6192`)
-   `UPDATE LOCT_MAST SET TRY_DATE = now+10 WHERE CO_CODE = '01' AND LC_CODE = '00'` (hard-coded company 01), then for a
+2. **Company save touches company 01 and starts Year Create** even in Pro: it writes a licence field in company 01's location row (hard-coded company 01), then for a
    new company `:6045-6059` opens `MS_YEAR` (Year Create — forbidden; known to reuse `C:\DataCareNextS\SqlData\Next24.mdf`/
    `Next25.mdf`). The year database is per year, shared by all companies (`MS_OPNCOMP.cs:572-599`, `SqlData = "Next"+yy`):
    a 2023-24 throwaway company would live inside the lab database `Next23`.
 3. **The Lite Soft import itself writes outside the target company** (`UT_IMPORT.cs` BtnLite_Click `:8413-8445`, authority same lines):
    - `:8434` `UPDATE HDD_MAST SET REF_NO = 'S'` — no WHERE, whole `Next23`: switches the lab desktop edition L -> S for company 01 too.
-   - `:8437` `UPDATE LOCT_MAST SET TRY_DATE = now+10 WHERE CO_CODE = '01' AND LC_CODE = '00'` — company 01's row.
+   - it also writes a licence field in company 01's location row.
    - `:8435-8436` `YEAR_MAST.OP_DATE = today` for the current company in NextMain and Next23.
    - `:8443-8444` `MsgBox "Process Are Complete...."` then `Application.Exit()` — closes the shared desktop; lanes may not relaunch it (LAB.md 5a).
    - The five steps delete the current company's data before inserting: `Lite_AcMast :8696` `DELETE AC_MAST WHERE CO_CODE=cur AND AC_CODE>='00101'`,
@@ -319,7 +318,7 @@ LAB.md 5a forbids lanes to relaunch the desktop, so "leave the desktop logged in
 | Over-width text (overlong file) | SQL Server truncation error, unhandled (`DC_Main.cs:1220-1226`), program stops half-way, earlier steps kept | refused before writing: "AC_ADD1 "…" is longer than 50 characters.", Import disabled | differs (web safer), see M1-02 |
 | YEAR_MAST.OP_DATE | today for **every** year of the company (`:8435-8436`, no year filter) | today for 2026-2027 **and** 2024-2025 | yes (desktop quirk reproduced) |
 | AC_DATA / MAIN_STOCK legs | built later by refresh, dated MOp_dt-1 (new op date) / tag VCH_DATE | posted in the import: AC_DATA 9 (dated 21/12/2026), MAIN_STOCK 8 | recorded (data-import.md "Refresh posts…") |
-| HDD_MAST / LOCT_MAST.TRY_DATE | written | not written | recorded (D-IMP-4) |
+| HDD_MAST / licence field | written | not written | recorded (D-IMP-4) |
 
 Desktop quirks the web reproduces faithfully (owner awareness, not findings): one tag with two BAR_DETL rows becomes two
 BAR_DETL rows and two MAIN_STOCK rows (2 pcs in stock for one tag); a party whose money and fine net to zero in the
