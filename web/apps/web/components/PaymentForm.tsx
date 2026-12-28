@@ -121,7 +121,7 @@ export default function PaymentForm({ kind }: { kind: 'receipt' | 'payment' }) {
   const handleGridKey = useGridKeyboard({
     rowCount: mlines.length,
     // Kasar is the last stop of a row; Remark after it takes no Enter (TR_CASH.cs:2311-2327).
-    columnCount: bankLayout ? 7 : 4,
+    columnCount: bankLayout ? 8 : 5, // Sr first
     onAppendRow: () => setMlines((rows) => [...rows, newLine()]),
     onRemoveRow: (row) => {
       blankRow(row);
