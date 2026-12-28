@@ -506,7 +506,7 @@ function LegacySaleReturnForm() {
   const focusTenders = () =>
     document
       .querySelector<HTMLInputElement>(
-        '[data-testid="sale-return-tenders"] input:not([readonly]):not([aria-label^="Tax"])',
+        '[data-testid="sale-return-tenders"] input:not([readonly]):not([aria-label="Tax Amt"]):not(.pair input)',
       )
       ?.focus();
 

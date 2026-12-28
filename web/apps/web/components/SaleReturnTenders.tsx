@@ -1,4 +1,5 @@
 'use client';
+import { focusNext } from './focus';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SaleReturnSettlement } from '@datacare/core';
 import { LookupPicker } from './LookupPicker';
@@ -142,7 +143,13 @@ export function SaleReturnTenders({
       role="group"
       aria-label="Payment and Received"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        if (event.defaultPrevented) return;
+        // These boxes stand outside the form, so its Enter (KeyboardNav) does not reach the tax, the cheque number.
+        if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          if (focusNext(event.target as HTMLElement, event.currentTarget)) event.preventDefault();
+          return;
+        }
+        if (event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
         onDone();
@@ -164,6 +171,7 @@ export function SaleReturnTenders({
           aria-label="Tax Amt"
           value={taxAmount}
           readOnly={!onTaxAmount}
+          tabIndex={onTaxAmount ? undefined : -1}
           onChange={(event) => onTaxAmount?.(event.target.value)}
           inputMode="decimal"
         />,
