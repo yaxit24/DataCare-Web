@@ -31,13 +31,15 @@ SECTIONS = {
     'SalesRtnSumm': {'Section6': 'voucher', 'Section7': 'f0', 'Section8': 'grand'},
     'PurcSumm': {'Section6': 'voucher', 'Section7': 'f0', 'Section8': 'grand'},
     'SalesItem': ITEM, 'SalesRtnItem': ITEM, 'SalesGroupWise': ITEM, 'PurcGroupWise': ITEM,
-    'EmpSaleReport': {'Section12': 'g0', 'Section4': 'voucher', 'Section6': 'sub', 'Section13': 'f0'},
+    # Section6, the stones, is hidden for drill-down (U443).
+    'EmpSaleReport': {'Section12': 'g0', 'Section4': 'voucher', 'Section13': 'f0'},
     'SalesWithOrder': {'Section7': 'line', 'Section11': 'grand'},
     'WhSalesIsuRec': WH, 'WhSalesSumm': WH, 'LbrWorkRpt': WH,
     'WhSalesEmp': {'Section16': 'g1', 'Section6': 'g2', 'Section17': 'f1'},
     'CounterSale': {'Section5': 'g0', 'Section13': 'g1', 'Section7': 'line', 'Section11': 'grand'},
     'PurcItem': {'Section6': 'g0', 'Section7': 'g1', 'Section8': 'line', 'Section10': 'f0', 'Section11': 'grand'},
-    'AcPurcRpt': PARTY, 'AcPurcSummRpt': {**PARTY, 'Section7': 'voucher'},
+    # AcPurcSummRpt hides Section8, the lines, for drill-down (U442).
+    'AcPurcRpt': PARTY, 'AcPurcSummRpt': {**{k: v for k, v in PARTY.items() if v != 'line'}, 'Section7': 'voucher'},
     'OrdDetlRpt': {'Section4': 'voucher', 'Section5': 'line', 'Section7': 'grand'},
     'OrdAdvRpt': {'Section4': 'g0', 'Section5': 'voucher'},
     'OrdAdvAdj': {'Section4': 'g0', 'Section7': 'grand'},
@@ -121,8 +123,8 @@ LISTS = {
     'ItemStkRpt': STOCK,
     'GroupStkRpt': {k: v for k, v in STOCK.items() if k not in ('Section5', 'Section9')},
     'ProdStkRpt': {k: v for k, v in STOCK.items() if k not in ('Section5', 'Section9')},
-    'TableStkGwtRpt': {'Section5': 'counter', 'Section8': 'line', 'Section11': 'mainTotal', 'Section18': 'mainTotalPiece',
-                       'Section9': 'counterTotal', 'Section12': 'end'},
+    # Sections 11 and 18, the main group's total, are hidden for drill-down (U444).
+    'TableStkGwtRpt': {'Section5': 'counter', 'Section8': 'line', 'Section9': 'counterTotal', 'Section12': 'end'},
     'SafeStkSumm': {'Section11': 'mainTotal', 'Section12': 'end'},
     'Gstr_3': {'Section9': 'set', 'Section4': 'line', 'Section11': 'setTotal', 'Section15': 'payable', 'Section3': 'balance',
                'Section7': 'declaration', 'Section18': 'sign'},

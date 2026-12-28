@@ -20,7 +20,7 @@ import { printQuery } from './sql.js';
  * The group, sort and suppress definitions are read from extraction_output/rpt_xml/<template>.xml: the item, group and
  * product rows are the footers of the innermost group (Section8: code, name, Op / In / Out / Cl Pcs and Net); Section9
  * "Item Group Total" closes a group of ItemStkRpt, Section11 closes a main group ("Main Group Total " in ItemStkRpt,
- * "Item Group Total" in Group and Product, "Main Group Total  :" in TableStkGwtRpt), and "Table Total  :" (Section9)
+ * "Item Group Total" in Group and Product; hidden for drill-down in TableStkGwtRpt, U444), and "Table Total  :" (Section9)
  * closes a counter. Piece-rate items: SectionAreaConditionFormulas suppress Section8 when ITEM_MAST.RATE_TYPE = 'P' and
  * show Section17 (the same Pcs, with the sums of @PcsOpAmt ... @PcsClAmt in the Net positions) instead; the main group
  * footer swaps Section11 for Section18 the same way. Crystal reads those conditions on the group's last record, the
@@ -133,6 +133,8 @@ export interface StockPrintLine {
   sums: StockPrintSums;
   /** RATE_TYPE = 'P': Section17 (amounts in the Net positions) replaces Section8. */
   piece: boolean;
+  /** RATE_TYPE = 'P' in TableStkGwtRpt, which has no Section17: the Net figures are left out (U444). */
+  noNet?: boolean;
 }
 export interface StockPrintSubGroup {
   /** The group header text (ItemStkRpt: GR_NAME), blank where the template has none. */
@@ -187,6 +189,7 @@ const lineOf = (
       sums: sumOf(rows),
       // TableStkGwtRpt has no Section17: its lines are always Section8.
       piece: template !== 'TableStkGwtRpt' && pieceRate(rows),
+      noNet: template === 'TableStkGwtRpt' && pieceRate(rows),
     }),
   });
   if (template === 'GroupStkRpt') return pick('grCode', 'grName');
@@ -287,6 +290,8 @@ export async function stockPrint(
   });
 }
 
+const NO_NET = { netOp: undefined, netIn: undefined, netOut: undefined, netCl: undefined };
+
 /** The page of the template: which band each line of the model is, and what its fields hold. */
 export function stockPrintHtml(doc: StockPrintDocument): string {
   const page = crystalPage(LIST_FORMS[doc.template]!, undefined, true);
@@ -300,12 +305,18 @@ export function stockPrintHtml(doc: StockPrintDocument): string {
     );
   const mainRows = (mains: StockPrintMain[]) => {
     for (const main of mains) {
-      // The counter's and Safe's layouts have no main header band, and Safe's no line: `line` then draws nothing.
+      // The counter's and Safe's layouts have no main header band, the counter's no main total (hidden for drill-down,
+      // U444) and Safe's no line: `line` then draws nothing.
       row('main', 'main', { name: main.name });
       for (const sub of main.subGroups) {
         if (sub.header) row('group', 'group', { name: sub.header });
         for (const l of sub.lines)
-          row('line', 'line', { ...l.sums, code: l.code, name: l.name }, l.piece);
+          row(
+            'line',
+            'line',
+            { ...l.sums, ...(l.noNet && NO_NET), code: l.code, name: l.name },
+            l.piece,
+          );
         if (sub.total) row('groupTotal', 'group-total', sub.total);
       }
       row('mainTotal', 'main-total', { ...main.total, name: main.name }, main.piece);

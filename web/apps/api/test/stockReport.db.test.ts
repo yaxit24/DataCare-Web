@@ -1107,6 +1107,8 @@ const W3 = { from: D(10), to: D(14) };
         const counter = await html('counter');
         expect(counter).toContain('data-template="TableStkGwtRpt"');
         expect(cells(counter, 'counter').map((r) => r[0])).toEqual(['CNT-ONE', 'CNT-TWO']);
+        // TableStkGwtRpt.xml:1248: the main group's total is "Hide (Drill-Down OK)" (U444).
+        expect(counter).not.toContain('data-row="main-total"');
         expect(cells(counter, 'counter-total')[1]).toEqual([
           'Table Total  :',
           '0',

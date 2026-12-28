@@ -203,6 +203,41 @@ describe('Gold and Silver, question No: JmUdFine, JmUdFineSl', () => {
     expect(printField(silver, 'fineUdr')).toBe('0.000');
     expect(silver).toContain('data-template="JmUdFineSl"');
   });
+
+  it('prints no stones of book 032, the Estimate (JmUdFine.xml:1284, U445)', () => {
+    const stones = (coBook: string) =>
+      fields(
+        finePrintHtml(
+          result('JmUdFine', {
+            rows: [{ ...sale, coBook }],
+            stones: [
+              {
+                voucher: `2023-2024|01|${coBook}|00001`,
+                pcs: 3,
+                gross: 0.5,
+                net: 0.1,
+                amount: 900,
+              },
+            ],
+          }),
+        ),
+        'stone',
+      );
+    expect(stones('026')).toHaveLength(1);
+    expect(stones('032')).toEqual([]);
+  });
+
+  it('names the item of a line with a weight, and gives the text of the row to one without (JmUdFine.xml:1201, 1213, U445)', () => {
+    const both = { ...sale, label: 'RATE CUT' };
+    const [weight, none] = fields(
+      finePrintHtml(result('JmUdFine', { rows: [both, { ...both, grossWt: 0 }] })),
+      'line',
+    );
+    expect(weight).toMatchObject({ name: 'CHAIN' });
+    expect(weight).not.toHaveProperty('label');
+    expect(none).toMatchObject({ label: 'RATE CUT' });
+    expect(none).not.toHaveProperty('name');
+  });
 });
 
 describe('Gold and Silver, question Yes: JmUdFineHz, JmUdFineSlHz', () => {
@@ -299,6 +334,12 @@ describe('Prints of W7: figures and sides that keep their place', () => {
 });
 
 describe('JmaUdr: JmUdAmt', () => {
+  it('leaves the opening line out when it is 0 (JmUdAmt.xml:1197, U446)', () => {
+    const html = finePrintHtml(result('JmUdAmt', { opening: { amount: 0, fine: 0 } }));
+    expect(fields(html, 'opening')).toEqual([]);
+    expect(fields(html, 'closing')).toHaveLength(1);
+  });
+
   it('lists the credits beside the debits by date and number, with their own totals', () => {
     const html = finePrintHtml(
       result('JmUdAmt', {

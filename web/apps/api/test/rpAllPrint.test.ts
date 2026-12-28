@@ -125,6 +125,40 @@ describe('RP_ALL prints in the desktop layout', () => {
     ...over,
   });
 
+  /** Areas that are "Hide (Drill-Down OK)": on the desktop's screen after a double click, never on its paper. */
+  it('Party Summ prints no item lines, and its totals stay (AcPurcSummRpt.xml:966, U442)', () => {
+    const layout = layouts.get('AcPurcSummRpt')!;
+    const records = [
+      { srNo: 1, nwt: 7.25 },
+      { srNo: 2, nwt: 5.5 },
+    ].map((l) =>
+      purchase({ acCode: 'C1', partyName: 'RAMESH', inOut: 'I', nwtS: l.nwt, itCode: 'ORG', ...l }),
+    ) as RpAllRecord[];
+    // The grid and the Excel keep them.
+    expect(runLayout(layout, records).rows.filter((r) => r.level === 'line')).toHaveLength(2);
+    const printed = bands(print(layout, records));
+    const names = printed.map(([name]) => name);
+    expect(names).toContain('voucher');
+    expect(names).not.toContain('line');
+    for (const total of ['f1', 'f0', 'grand'])
+      expect(printed.find(([name]) => name === total)).toContain('12.750');
+  });
+
+  it('Employ Sales prints no stones, and the total of the employee stays (EmpSaleReport.xml:998, U443)', () => {
+    const layout = layouts.get('EmpSaleReport')!;
+    const records = [1, 2].map((subSrNo) =>
+      purchase({
+        ...{ empCode: 'E01', empName: 'RAVI', itCode: 'ORG', totAmt: 900, kasarAmt: 10 },
+        ...{ vchAmt: 890, subGwt: 0.25, subRate: 77, subNetAmt: 19.25, subSrNo },
+      }),
+    ) as RpAllRecord[];
+    expect(runLayout(layout, records).rows.filter((r) => r.level === 'sub')).toHaveLength(2);
+    const printed = bands(print(layout, records));
+    expect(printed.map(([name]) => name)).toEqual(['g0', 'voucher', 'f0']);
+    expect(printed[2]).toEqual(expect.arrayContaining(['900.00', '10.00', '890.00']));
+    expect(JSON.stringify(printed)).not.toContain('19.25');
+  });
+
   it('a purchase line without a tag prints no N, and its stones only with an Other Amt (PurcReport)', () => {
     const printed = (record: RpAllRecord) => bands(print(layouts.get('PurcReport')!, [record]));
     const names = (record: RpAllRecord) => printed(record).map(([name]) => name);

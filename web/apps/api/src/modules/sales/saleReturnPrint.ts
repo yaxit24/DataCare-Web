@@ -139,19 +139,20 @@ export function salesRtnA4GstHtml(d: SaleReturnPrintData, ctx: { copy?: string }
   const bank = String(h.BANK_NAME ?? '').trim();
   const chq = String(h.CHQ_NO ?? '').trim();
   const drawn = chq ? `${bank} Chq No : ${chq}` : bank;
-  const rows: Array<[string, number]> = [
-    ['Cash Amount :', num(h.RTN_CASH_AMT)],
-    ['Card Amount :', num(h.RTN_CARD_AMT)],
-    [drawn ? `${drawn} Chq Amount :` : 'Chq Amount :', num(h.RTN_CHQ_AMT)],
-    ['Kasar Amount :', num(h.RTN_KASAR_AMT)],
-    ['Bill Outstanding :', num(h.RTN_BILL_OS)],
+  // A tender section prints the RTN_* amount and is hidden by the sale's own column at 0 (SalesRtnA4Gst.xml:2198, 2241,
+  // 2284, 2339), which a plain return leaves 0 (U439). Bill Outstanding (Section34) always prints, with "Ref By :".
+  const rows: Array<[string, unknown, boolean]> = [
+    ['Cash Amount :', h.RTN_CASH_AMT, num(h.CASH_AMT) !== 0],
+    ['Card Amount :', h.RTN_CARD_AMT, num(h.CARD_AMT) !== 0],
+    [drawn ? `${drawn} Chq Amount :` : 'Chq Amount :', h.RTN_CHQ_AMT, num(h.CHQ_AMT) !== 0],
+    ['Kasar Amount :', h.RTN_KASAR_AMT, num(h.KASAR_AMT) !== 0],
+    ['Bill Outstanding :', h.RTN_BILL_OS, true],
   ];
-  // The tender sections are hidden at 0; Bill Outstanding (Section34) prints even then, with "Ref By :".
   const settle =
     `<div class="lower settle"><div style="flex:1;align-self:flex-end">Ref By : ${esc(d.party?.AC_REF_CODE ?? '')}</div>` +
     `<div class="tot"><table>` +
     rows
-      .filter(([caption, v]) => v !== 0 || caption === 'Bill Outstanding :')
+      .filter(([, , shown]) => shown)
       .map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${money(v)}</td></tr>`)
       .join('') +
     `</table></div></div>`;
@@ -230,8 +231,12 @@ export function salesRtnA4Html(d: SaleReturnPrintData, ctx: { copy?: string } = 
     group('Issue Item', bySrNo(d.sold, 'OLD_SRNO')) +
     group('Received Item', bySrNo(d.returned, 'SR_NO')) +
     `</tbody></table>`;
+  // Received tenders are hidden when `@DrTot` (NET_AMT) is 0 (SalesRtnA4.xml:1561, 1616, 1671, 1726), Paid kasar when
+  // `@CrTot` (RTN_NET_AMT) is (:1738); '' is an empty cell (U438).
+  const cell = (v: unknown) => `<td class="r">${v === '' ? '' : money(v)}</td>`;
   const row = (k: string, paid: unknown, received: unknown) =>
-    `<tr><td>${esc(k)}</td><td class="r">${money(paid)}</td><td class="r">${money(received)}</td></tr>`;
+    `<tr><td>${esc(k)}</td>${cell(paid)}${cell(received)}</tr>`;
+  const ifSold = (v: unknown) => (num(h.NET_AMT) ? v : '');
   const band =
     `<div class="lower"><div style="flex:1"><div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div>` +
     `<div><b>Amt Bal :</b> ${esc(balanceText(d.balances.opAmt))}</div>` +
@@ -240,10 +245,10 @@ export function salesRtnA4Html(d: SaleReturnPrintData, ctx: { copy?: string } = 
     `<div><span style="margin-right:4em">Cr Gold</span><span>Dr Gold</span></div></div>` +
     `<div class="tot"><table><tr><td></td><td class="r"><b>Paid Amt</b></td><td class="r"><b>Received Amt</b></td></tr>` +
     row('Total Amount :', h.RTN_NET_AMT, h.NET_AMT) +
-    row('Cash Amount :', h.RTN_CASH_AMT, h.CASH_AMT) +
-    row('Card Amount :', h.RTN_CARD_AMT, h.CARD_AMT) +
-    row('Chq Amount :', h.RTN_CHQ_AMT, h.CHQ_AMT) +
-    row('Kasar Amount :', h.KASAR_AMT, h.KASAR_AMT) +
+    row('Cash Amount :', h.RTN_CASH_AMT, ifSold(h.CASH_AMT)) +
+    row('Card Amount :', h.RTN_CARD_AMT, ifSold(h.CARD_AMT)) +
+    row('Chq Amount :', h.RTN_CHQ_AMT, ifSold(h.CHQ_AMT)) +
+    row('Kasar Amount :', num(h.RTN_NET_AMT) ? h.KASAR_AMT : '', ifSold(h.KASAR_AMT)) +
     row('Bill Oustanding :', h.RTN_BILL_OS, h.BILL_OS) +
     `</table></div></div>`;
   const c = d.company ?? {};

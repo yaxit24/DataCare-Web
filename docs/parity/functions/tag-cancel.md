@@ -111,7 +111,7 @@ form; what is special to it is in [stock-adjust.md](stock-adjust.md).
 |---|---|---|---|---|---|---|
 | TCN-077 | "You Have No Print Rights....." | TR_TAG_CAN.cs:5390-5394 | `apps/web/components/TagCancelForm.tsx:720-723`; `apps/api/src/routes/txn.ts:5110-5112` | SAME | apps/api/test/tagCancel.routes.db.test.ts (prints TagCanBill for a saved cancel behind print rights) | - |
 | TCN-078 | Print choice with Original, Duplicate, Triplicate | TR_TAG_CAN.cs:5395-5434 | `apps/web/components/TagCancelForm.tsx:1093-1102`; `apps/api/src/routes/txn.ts:5114-5115` | SAME | apps/web/test/features/modules/tagCancel.mjs (u229.save-clears-to-next-voucher-and-opens-print-menu) | From the Print button of an opened voucher the page opens without the choice. |
-| TCN-079 | TagCanBill: book, company, date, number, lines with stones, total, description, signatures | TR_TAG_CAN.cs:5400-5438 | `apps/api/src/modules/stock/tagCancelBill.ts:34-171` | SAME | apps/api/test/tagCancel.routes.db.test.ts (prints TagCanBill); apps/web/test/features/modules/tagCancel.mjs (print.tag-can-bill) | - |
+| TCN-079 | TagCanBill: book, company, date, number, lines without their stones, total, description, signatures | TR_TAG_CAN.cs:5400-5438 | `apps/api/src/modules/stock/tagCancelBill.ts:34-171` | SAME | apps/api/test/tagCancel.routes.db.test.ts (prints TagCanBill); apps/web/test/features/modules/tagCancel.mjs (print.tag-can-bill) | Fixed (U441): the web printed the stones, whose section is suppressed (TagCanBill.xml:1118). |
 
 Not reachable in Lite: the TAG TRFR and TAG ADJ books of the same form (4 branches), and the description help on F1 (`:5928-5941`,
 Advance and Enterprise only).

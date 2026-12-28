@@ -28,16 +28,19 @@ async function printed(page) {
     kind,
     cells: cells.map((c) => (c === '-' ? '0' : c.replace(/,/g, ''))),
   }));
-  // Closing pieces and net (the amount of an item sold by the piece) of every main total, by the names of the columns.
-  const closing = [...html.matchAll(/<tr[^>]* data-row="main-total"[^>]*>(.*?)<\/tr>/gs)].map(
-    ([, line]) => ({
-      cells: ['pcsCl', '(?:net|amt)Cl'].map((col) => {
-        const text = new RegExp(`data-col="${col}">([^<]*)<`).exec(line)?.[1] ?? '';
-        return text === '-' ? '0' : text;
-      }),
+  // Closing pieces and net (the amount of an item sold by the piece) of every main total, by the names of the columns; the
+  // counter print hides those (TableStkGwtRpt.xml:1248, U444) and has a total for each counter.
+  const total = html.includes('data-template="TableStkGwtRpt"') ? 'counter-total' : 'main-total';
+  const closing = [
+    ...html.matchAll(new RegExp(`<tr[^>]* data-row="${total}"[^>]*>(.*?)</tr>`, 'gs')),
+  ].map(([, line]) => ({
+    cells: ['pcsCl', '(?:net|amt)Cl'].map((col) => {
+      const text = new RegExp(`data-col="${col}">([^<]*)<`).exec(line)?.[1] ?? '';
+      return text === '-' ? '0' : text;
     }),
-  );
+  }));
   return {
+    total,
     closing,
     file: /data-template="([^"]+)"/.exec(html)?.[1],
     title: /data-testid="print-title">([^<]*)</.exec(html)?.[1],
@@ -70,7 +73,7 @@ export const printCases = [
           const print = await printed(page);
           assert.equal(print.file, file, name);
           assert.equal(print.title, `${title}${PERIOD}`, name);
-          const totals = print.rows.filter((r) => r.kind === 'main-total');
+          const totals = print.rows.filter((r) => r.kind === print.total);
           assert.ok(totals.length, `${name}: the print has rows`);
           assert.deepEqual(
             [sum(print.closing, 0), sum(print.closing, 1)],

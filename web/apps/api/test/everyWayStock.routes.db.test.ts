@@ -342,7 +342,7 @@ const sorted = <T>(rows: T[]) =>
                 x.date <= to &&
                 picks.every((i) => i < 0 || !looks.includes(FILTERS[i]![0]) || FILTERS[i]![2](x)),
             );
-            const sums = (g: Row[], piece = false) => {
+            const sums = (g: Row[], piece?: 'amount' | 0) => {
               const inside = g.filter((x) => x.date >= from);
               const before = g.filter((x) => x.date < from);
               return (
@@ -355,7 +355,7 @@ const sorted = <T>(rows: T[]) =>
               ).flatMap(([set, s]) => [
                 add(set, (x) => s(x) * x.pcs),
                 ...(button === 'counter' ? [add(set, (x) => s(x) * x.gwt)] : []),
-                piece ? 'amount' : add(set, (x) => s(x) * x.nwt),
+                piece ?? add(set, (x) => s(x) * x.nwt),
               ]);
             };
             const split = (g: Row[], of: (x: Row) => string) => Object.values(groupBy(g, of));
@@ -372,8 +372,15 @@ const sorted = <T>(rows: T[]) =>
                   want.push([
                     'line',
                     ...BUTTONS[at]!(g[0]!),
-                    // An item sold by the piece prints amounts there; those are RST-068's own test.
-                    ...sums(g, item(g[0]!).RATE_TYPE === 'P' && button !== 'counter'),
+                    // An item sold by the piece prints amounts there (RST-068's own test), and nothing by Counter (U444).
+                    ...sums(
+                      g,
+                      item(g[0]!).RATE_TYPE !== 'P'
+                        ? undefined
+                        : button === 'counter'
+                          ? 0
+                          : 'amount',
+                    ),
                   ]);
                 if (button === 'counter') want.push(['counter-total', ...sums(counter)]);
               }

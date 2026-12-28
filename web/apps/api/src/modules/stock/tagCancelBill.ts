@@ -11,8 +11,8 @@ import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
  *   copy label when printed), the company block — LOCT_MAST's when CO_MAST.REP_ADD_TYPE is 'L' — with Vch Date and
  *   Vch No, then 'Party :' with the AC_MAST name, address and mobile;
  * - columns SNO / Item Name / Pcs. / Gr Wt. / Net Wt / Rate / Item Amt / Oth Amt / Net Amount;
- * - one group row per BAR_CAN_DETL line (`{@ItemName}` = TAG_NO + ' - ' + IT_NAME when the line has a tag), then its
- *   BAR_CAN_IDTL stone rows (item name, pcs, gross, rate, amount, net amount);
+ * - one group row per BAR_CAN_DETL line (`{@ItemName}` = TAG_NO + ' - ' + IT_NAME when the line has a tag); the
+ *   BAR_CAN_IDTL stone rows are suppressed (Section5, TagCanBill.xml:1118, U441);
  * - 'Total :' with the summed Pcs, Gr Wt, Net Wt, Item Amt and Oth Amt; 'Vch Desc :'; 'For : ' + CO_NAME,
  *   'Party signature.' and 'signature.'.
  *
@@ -89,13 +89,6 @@ export async function tagCancelBillHtml(
         ORDER BY d."SR_NO"`,
       ...key,
     );
-    const stones: Row[] = await tx.$queryRawUnsafe(
-      `SELECT d."SR_NO",coalesce(${itemName},'') name,coalesce(d."IT_PCS",0)::float pcs,coalesce(d."IT_GWT",0)::float gwt,
-              coalesce(d."IT_RATE",0)::float rate,coalesce(d."IT_AMT",0)::float amt,coalesce(d."IT_NET_AMT",0)::float net
-         FROM "BAR_CAN_IDTL" d WHERE ${dWhere}
-        ORDER BY d."SR_NO",d."ISR_NO"`,
-      ...key,
-    );
     const useLocation = text(company?.REP_ADD_TYPE).toUpperCase() === 'L' && location;
     const co = useLocation
       ? {
@@ -120,19 +113,10 @@ export async function tagCancelBillHtml(
         totals.amt += num(line.amt);
         totals.oth += num(line.oth);
         const name = text(line.tag) ? `${text(line.tag)} - ${text(line.name)}` : text(line.name);
-        const own = stones.filter((s) => num(s.SR_NO) === num(line.SR_NO));
         return (
           `<tr class="grp"><td>${num(line.SR_NO)}</td><td>${esc(name)}</td><td class="r">${num(line.pcs)}</td>` +
           `<td class="r">${wt(line.gwt)}</td><td class="r">${wt(line.nwt)}</td><td class="r">${money(line.rate)}</td>` +
-          `<td class="r">${money(line.amt)}</td><td class="r">${money(line.oth)}</td><td></td></tr>` +
-          own
-            .map(
-              (s) =>
-                `<tr><td></td><td class="sub">${esc(text(s.name))}</td><td class="r">${num(s.pcs)}</td>` +
-                `<td class="r">${wt(s.gwt)}</td><td></td><td class="r">${money(s.rate)}</td>` +
-                `<td class="r">${money(s.amt)}</td><td></td><td class="r">${money(s.net)}</td></tr>`,
-            )
-            .join('')
+          `<td class="r">${money(line.amt)}</td><td class="r">${money(line.oth)}</td><td></td></tr>`
         );
       })
       .join('');
@@ -148,7 +132,7 @@ export async function tagCancelBillHtml(
       `.hd{display:flex;justify-content:space-between;border:1px solid #333;padding:6px 8px}.co .nm{font-weight:700;font-size:13px}` +
       `.ind{padding-left:58px}.party{margin:8px 0}table{border-collapse:collapse;width:100%}` +
       `th,td{padding:3px 6px;text-align:left}th{border-top:1px solid #333;border-bottom:1px solid #333}` +
-      `td.r,th.r{text-align:right}tr.grp td{border-top:1px solid #ccc}td.sub{padding-left:22px;color:#444}` +
+      `td.r,th.r{text-align:right}tr.grp td{border-top:1px solid #ccc}` +
       `tfoot td{border-top:1px solid #333;font-weight:700}.ft{margin-top:14px}.sig{display:flex;justify-content:space-between;margin-top:34px}` +
       `@page{@top-right{content:counter(page)}}</style></head><body>` +
       `<h1>${esc(title)}</h1>` +
