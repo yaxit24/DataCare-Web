@@ -560,5 +560,35 @@ type Row = Record<string, unknown>;
       expect(business(changes(refusedBefore, await snapshot()).tables)).toEqual([]);
       expect(await sentinels()).toEqual(guarded);
     });
+
+    // U476: labour and other charges have accounts of their own, and the stock row carries them too.
+    it("In Out prints labour and other charges once: its rows are the party's debit and credit", async () => {
+      const line = { itCode: 'LR916', pcs: 1, grossWt: 10, netWt: 10, touch: 91.6 };
+      const vchNo = await created({
+        ...{ coBook, vchDate: DAY, acCode: 'WHCUST', itType: 'G' },
+        // The labour cells of the issue grid are hidden in a new company; the receive grid has them.
+        lines: [{ ...line, othAmt: 200 }],
+        receivedLines: [{ ...line, grossWt: 5, netWt: 5, lbrAmt: 150, othAmt: 25 }],
+      });
+      const [party] = await query<Row[]>(
+        `SELECT sum("DR_AMT")::float8 AS dr, sum("CR_AMT")::float8 AS cr FROM "AC_DATA"
+          WHERE tenant_id=$1 AND "CO_BOOK"=$2 AND "VCH_NO"=$3 AND "AC_CODE"='WHCUST'`,
+        tenantId,
+        coBook,
+        vchNo,
+      );
+      expect(party).toEqual({ dr: 200, cr: 175 });
+      const print = await req(
+        'GET',
+        `/reports/account-ledger/in-out?acCode=WHCUST&fromDate=${DAY}&toDate=${DAY}`,
+      );
+      expect(print.statusCode, print.body).toBe(200);
+      const rows = (print.json().rows as Row[])
+        .filter((r) => r.coBook === coBook && r.vchNo === vchNo)
+        .map((r) => [r.sign, r.entryType, r.drAmt, r.crAmt].join(' '))
+        .sort();
+      expect(rows).toEqual(['+ L 0 150', '+ L 0 25', '+ S 0 0', '- L 200 0', '- S 0 0']);
+      await removed(vchNo);
+    });
   });
 });

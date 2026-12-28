@@ -127,7 +127,7 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [HuId Report](huid-report.md) | 29 | 3 | 0 | 0 | 0 | 0 | 32 |
 | [Item Opening](item-opening.md) | 34 | 7 | 0 | 0 | 0 | 0 | 41 |
 | [Item](item.md) | 37 | 2 | 0 | 0 | 0 | 0 | 39 |
-| [Ledger Report](ledger-report.md) | 70 | 2 | 0 | 0 | 0 | 0 | 72 |
+| [Ledger Report](ledger-report.md) | 69 | 3 | 0 | 0 | 0 | 0 | 72 |
 | [Only Tag Entry](only-tag-entry.md) | 16 | 0 | 0 | 0 | 0 | 0 | 16 |
 | [Order Cancel](order-cancel.md) | 57 | 9 | 0 | 0 | 0 | 0 | 66 |
 | [Order Report](order-report.md) | 28 | 1 | 0 | 0 | 0 | 0 | 29 |
@@ -151,6 +151,6 @@ on an unknown verdict, a missing or impossible citation, a repeated ID, a SAME w
 | [User Create](user-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
 | [Wh Sales](wh-sales.md) | 392 | 26 | 0 | 0 | 0 | 0 | 418 |
 | [Year Create](year-create.md) | 18 | 9 | 0 | 0 | 0 | 0 | 27 |
-| **Total** | 3896 | 438 | 0 | 2 | 1 | 0 | 4337 |
+| **Total** | 3895 | 439 | 0 | 2 | 1 | 0 | 4337 |
 
 <!-- totals:end -->

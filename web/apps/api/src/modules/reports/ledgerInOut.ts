@@ -294,6 +294,76 @@ async function purchaseRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise
     .map((x) => x.row);
 }
 
+/** The BOOK_DETL slots of a wholesale book that take labour and other charges (Ac_Ledr.cs:613-810). */
+const CHARGE_SLOTS: Readonly<Record<string, { lbrAmt: number[]; othAmt: number[] }>> = {
+  'WH SALES': { lbrAmt: [6, 7], othAmt: [11] },
+  'RATE CUT': { lbrAmt: [6, 7], othAmt: [11] },
+  'WH RTN': { lbrAmt: [4], othAmt: [6] },
+};
+
+/**
+ * U476: a wholesale voucher posts its labour and its other charges to accounts of their own, outside the groups 25 and 30
+ * the ledger lines leave out, and its stock row carries the same money in NET_AMT (Ac_Stock.cs:144). The desktop prints
+ * both, so the total of the half is more than the ledger and than the closing balance below it. Here the charge stands
+ * once, on its ledger line. `slots` has `book|account` -> the charge the account takes.
+ */
+export function chargesOnce(
+  rows: InOutRow[],
+  slots: ReadonlyMap<string, 'lbrAmt' | 'othAmt'>,
+): InOutRow[] {
+  const keyOf = (r: InOutRow) => [r.date, r.coBook, r.vchNo, r.sign].join('|');
+  const posted = new Map<string, number>();
+  for (const r of rows) {
+    const charge = r.entryType === 'L' && slots.get(`${r.coBook}|${r.ldCode}`);
+    if (!charge) continue;
+    const key = `${keyOf(r)}|${charge}`;
+    posted.set(key, round((posted.get(key) ?? 0) + (r.sign === '+' ? r.crAmt : r.drAmt), 2));
+  }
+  if (!posted.size) return rows;
+  let out = rows;
+  for (const charge of ['lbrAmt', 'othAmt'] as const) {
+    // Only a line whose net holds its charges: one priced by its MRP has them inside the price.
+    const holds = (r: InOutRow) =>
+      r.entryType === 'S' && r[charge] !== 0 && r.netAmt + 0.005 >= r.amount + r.lbrAmt + r.othAmt;
+    const carried = new Map<string, number>();
+    for (const r of out)
+      if (holds(r)) carried.set(keyOf(r), round((carried.get(keyOf(r)) ?? 0) + r[charge], 2));
+    out = out.map((r) => {
+      if (!holds(r) || carried.get(keyOf(r)) !== posted.get(`${keyOf(r)}|${charge}`)) return r;
+      const netAmt = round(r.netAmt - r[charge], 2);
+      return {
+        ...r,
+        [charge]: 0,
+        netAmt,
+        ...(r.sign === '+' ? { crAmt: netAmt } : { drAmt: netAmt }),
+      };
+    });
+  }
+  return out;
+}
+
+async function chargeSlots(tx: any, s: LedgerScope): Promise<Map<string, 'lbrAmt' | 'othAmt'>> {
+  const raw: Array<Record<string, unknown>> = await tx.$queryRawUnsafe(
+    `SELECT DISTINCT d."CO_BOOK"::text AS book, d."AC_CODE"::text AS ac, d."SR_NO"::int AS sr, b."MAIN_BOOK"::text AS main
+       FROM "BOOK_DETL" d
+       JOIN "BOOK_DATA" b ON b."CO_CODE"=d."CO_CODE" AND b."LC_CODE"=d."LC_CODE" AND b."CO_BOOK"=d."CO_BOOK"
+      WHERE d."CO_CODE"=$1 AND b."MAIN_BOOK" = ANY($2::text[])`,
+    s.coCode,
+    Object.keys(CHARGE_SLOTS),
+  );
+  const slots = new Map<string, 'lbrAmt' | 'othAmt'>();
+  for (const r of raw) {
+    const of = CHARGE_SLOTS[String(r.main)]!;
+    const charge = of.lbrAmt.includes(num(r.sr))
+      ? 'lbrAmt'
+      : of.othAmt.includes(num(r.sr))
+        ? 'othAmt'
+        : undefined;
+    if (charge && txt(r.ac)) slots.set(`${r.book}|${r.ac}`, charge);
+  }
+  return slots;
+}
+
 /** Retail In Out: the FINE_DATA rows, sorted date, voucher, counter account, item/touch/west (LedrInOut groups). */
 async function ledgerRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise<InOutRow[]> {
   const params: unknown[] = [s.coCode, q.acCode, s.coYear ?? ''];
@@ -307,17 +377,15 @@ async function ledgerRows(tx: any, s: LedgerScope, q: FinePrintQuery): Promise<I
     ...params,
   );
   const tch = (r: InOutRow) => `${r.itCode ?? ''}${r.touch}${r.west}`;
-  return raw
-    .map(mapRow)
-    .sort(
-      (a, b) =>
-        cmp(a.date, b.date) ||
-        cmp(a.vchNo, b.vchNo) ||
-        cmp(a.ldCode, b.ldCode) ||
-        cmp(tch(a), tch(b)) ||
-        cmp(a.section, b.section) ||
-        cmp(a.srNo, b.srNo),
-    );
+  return chargesOnce(raw.map(mapRow), await chargeSlots(tx, s)).sort(
+    (a, b) =>
+      cmp(a.date, b.date) ||
+      cmp(a.vchNo, b.vchNo) ||
+      cmp(a.ldCode, b.ldCode) ||
+      cmp(tch(a), tch(b)) ||
+      cmp(a.section, b.section) ||
+      cmp(a.srNo, b.srNo),
+  );
 }
 
 /**
