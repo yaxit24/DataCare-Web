@@ -35,7 +35,13 @@ export function stockRefreshApplySuite(T: string, OTHER: string): void {
   const BOOKS: Array<[string, string, string, string]> = [
     ['SL', 'SALES', 'O', 'SL'],
     ['TO', 'OPSTK', 'I', 'IOP'],
+    ['WS', 'WH SALES', 'O', 'WHSL'],
+    ['PU', 'PURCHASE', 'I', 'PURC'],
+    ['SO', 'SALES ORDER', 'I', 'SORD'],
   ];
+
+  /** The areas Lite can apply, read before the suite switches others on. */
+  const LIVE_AREAS = [...STOCK_REFRESH_VERIFIED].sort();
 
   (run ? describe : describe.skip)('Data Refresh stock apply', () => {
     const owner = new PrismaClient({
@@ -470,6 +476,235 @@ export function stockRefreshApplySuite(T: string, OTHER: string): void {
       const again = await previewRepair(runtime, 'data-refresh-stock-sales', scope, OPERATOR);
       expect(again.diffs).toEqual([]);
     });
+
+    /** What `line` gives every row of a tagged line, in the stock row's columns. */
+    const LINE_CELLS = {
+      TAG_NO: 'T1',
+      VCH_SRNO: 77,
+      TBL_CODE: '002',
+      ITM_PCS: 1,
+      ITM_GWT: 2,
+      ITM_NWT: 1.9,
+      ITM_TOUCH: 90,
+      ITM_WEST: 2,
+      ITM_FINE: 1.75,
+      ITM_RATE: 5000,
+      ITM_AMT: 9500,
+      LBR_RATE: 10,
+      LBR_AMT: 100,
+      OTH_AMT: 5,
+      ITM_MRP: 9999,
+      NET_AMT: 9605,
+      KR_NWT: 1.8,
+      KR_TOUCH: 91,
+      KR_WEST: 1,
+      KR_FINE: 1.7,
+      KR_COST: 8000,
+      EMP_CODE: 'E1',
+      DESIGN_NO: 'D1',
+      ITM_SIZE: 'S',
+    };
+    /** Every column has a value of its own, so a column filled from its neighbour shows. */
+    const distinct = {
+      TBL_CODE: '002',
+      ITM_WEST_PRC: 2,
+      ITM_FINE: 1.75,
+      ITM_MRP: 9999,
+      KR_NET_WT: 1.8,
+      ITM_GHT_PRC: 4,
+      ITM_REMARK: 'remark',
+    };
+    /**
+     * W11: Apply is on in Lite for these three areas only. Each voucher has its lines and no stock row, Apply writes the
+     * rows, and every column stands as the desktop's INSERT gives it (line numbers of the NextDm Ac_Stock.cs).
+     */
+    const LITE_EXAMPLES: Array<{
+      area: string;
+      seed: () => Promise<void>;
+      book: string;
+      rows: () => Array<Record<string, unknown>>;
+    }> = [
+      {
+        area: 'wholesale',
+        book: 'WS',
+        seed: async () => {
+          await ins('RATE_CUT_ISU', line('WS', '00001', { ...distinct, ISU_NO: 'AI-1' }));
+          await ins('RATE_CUT_REC', line('WS', '00001', { ...distinct, IT_CODE: 'R' }));
+        },
+        rows: () => [
+          // :144, the line goes out.
+          stock('WS', '00001', {
+            ...LINE_CELLS,
+            SR_NO: 1,
+            VCH_TYPE: 'WHSL',
+            BOOK_NAME: 'WH SALES',
+            TR_TYPE: 'S',
+            ITM_SIGN: '-',
+            ITM_DESC: 'remark',
+            ITM_LOT: 'L1',
+          }),
+          // :146, the received line comes in untagged, its cost weights the line's own.
+          stock('WS', '00001', {
+            ...LINE_CELLS,
+            SR_NO: 2,
+            VCH_TYPE: 'WHSL',
+            BOOK_NAME: 'WH SALES',
+            IT_CODE: 'R',
+            TAG_NO: 'N',
+            VCH_SRNO: 0,
+            TR_TYPE: 'P',
+            ITM_SIGN: '+',
+            ITM_MRP: 0,
+            KR_NWT: 1.9,
+            KR_TOUCH: 90,
+            KR_WEST: 2,
+            KR_FINE: 1.75,
+            KR_COST: 0,
+            ITM_DESC: 'remark',
+          }),
+          // :150, a line billed from an approval comes back in first.
+          stock('WS', '00001', {
+            ...LINE_CELLS,
+            SR_NO: 7,
+            VCH_TYPE: 'APRTN',
+            BOOK_NAME: 'WH SALES',
+            TR_TYPE: 'I',
+            ITM_SIGN: '+',
+            EMP_CODE: '',
+            ITM_DESC: 'remark',
+            ITM_LOT: 'L1',
+          }),
+        ],
+      },
+      {
+        area: 'purchase',
+        book: 'PU',
+        seed: async () => {
+          await ins(
+            'PR_DETL',
+            line('PU', '00001', {
+              ...distinct,
+              TAG_NO: 'N',
+              VCH_SRNO: 0,
+              RATE_TYPE: 'P',
+              ITM_PCS: 5,
+              ITM_GWT: 20,
+              ITM_NWT: 19,
+              ITM_FINE: 17.5,
+              FINE_CUT_PCS: 1,
+              FINE_CUT_GWT: 2,
+              FINE_CUT_NWT: 3,
+              FINE_CUT_FINE: 0.5,
+            }),
+          );
+          await ins(
+            'BAR_DETL',
+            line('PU', '00001', { ...distinct, KR_LBR_AMT: 11, KR_OTH_AMT: 12 }),
+          );
+        },
+        rows: () => [
+          // :131, the line comes in less its fine cut; the cost weights are the full line's.
+          stock('PU', '00001', {
+            ...LINE_CELLS,
+            SR_NO: 1,
+            VCH_TYPE: 'PURC',
+            BOOK_NAME: 'PURCHASE',
+            TAG_NO: 'N',
+            VCH_SRNO: 0,
+            TR_TYPE: 'P',
+            ITM_SIGN: '+',
+            ITM_PCS: 4,
+            ITM_GWT: 18,
+            ITM_NWT: 16,
+            ITM_FINE: 17,
+            ITM_MRP: 0,
+            KR_NWT: 19,
+            KR_TOUCH: 90,
+            KR_WEST: 2,
+            KR_FINE: 17.5,
+            KR_COST: 9605,
+            EMP_CODE: '',
+            ITM_SIZE: '',
+            GHT_PRC: 4,
+            ITM_LOT: 'L1',
+          }),
+          // :133, one row per purchased tag, net amount 0.
+          stock('PU', '00001', {
+            ...LINE_CELLS,
+            SR_NO: 2,
+            VCH_TYPE: 'PURC',
+            BOOK_NAME: 'PURCHASE',
+            TR_TYPE: 'P',
+            ITM_SIGN: '+',
+            NET_AMT: 0,
+            KR_LBR_AMT: 11,
+            KR_OTH_AMT: 12,
+            EMP_CODE: '',
+            GHT_PRC: 4,
+          }),
+        ],
+      },
+      {
+        area: 'sales-order',
+        book: 'SO',
+        seed: async () => {
+          await ins('SL_PR_DETL', line('SO', '00001', { ...distinct, IT_CODE: 'OG' }));
+          await ins('SL_ORD_DETL', line('SO', '00001', { ...distinct, TAG_STK_LESS: 'Y' }));
+          // A line that keeps its tag in stock posts nothing.
+          await ins('SL_ORD_DETL', line('SO', '00001', { SR_NO: 2, TAG_STK_LESS: 'N' }));
+        },
+        rows: () => [
+          // :86, the old gold given as an advance comes in; the amount is the net amount.
+          stock('SO', '00001', {
+            SR_NO: 1,
+            VCH_TYPE: 'SORD',
+            BOOK_NAME: 'SALES ORDER',
+            IT_CODE: 'OG',
+            TBL_CODE: '001', // written blank, then filled (NextDm MS_UPDATE.cs:3022)
+            TR_TYPE: 'P',
+            ITM_SIGN: '+',
+            ITM_PCS: 1,
+            ITM_GWT: 2,
+            ITM_NWT: 1.9,
+            ITM_TOUCH: 90,
+            ITM_FINE: 1.75,
+            ITM_RATE: 5000,
+            ITM_AMT: 9605,
+            NET_AMT: 9605,
+            KR_NWT: 1.9,
+            KR_TOUCH: 90,
+            KR_FINE: 1.75,
+          }),
+          // :88, the ordered tag leaves stock.
+          stock('SO', '00001', {
+            ...LINE_CELLS,
+            SR_NO: 2,
+            VCH_TYPE: 'SORD',
+            BOOK_NAME: 'SALES ORDER',
+            TR_TYPE: 'O',
+            ITM_SIGN: '-',
+            ITM_WEST: 0,
+            GHT_PRC: 4,
+          }),
+        ],
+      },
+    ];
+    it('has an example for every area whose apply is on', () => {
+      expect(LITE_EXAMPLES.map((e) => e.area).sort()).toEqual(LIVE_AREAS);
+    });
+    it.each(LITE_EXAMPLES)(
+      'writes every stock column of a $area voucher as the desktop does (W11)',
+      async ({ area, book, seed, rows }) => {
+        await seed();
+        expect(await statusOf(area, '00001')).toBe('missing');
+        const result = await applyArea(area);
+        expect(result.applied).toEqual([
+          { table: 'MAIN_STOCK', insert: rows().length, update: 0, delete: 0 },
+        ]);
+        expect(await storedStock(book, '00001')).toEqual(rows().map(rebuilt));
+        expect(await statusOf(area, '00001')).toBe('match');
+      },
+    );
 
     it('gives the same fingerprint when the database returns the same rows in another order', async () => {
       await seedSale();
