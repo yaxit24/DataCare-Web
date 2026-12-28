@@ -1816,11 +1816,7 @@ export const purchaseInvoice = {
       assert.equal(response.status(), 200, await response.text());
       const bytes = await response.body();
       const text = bytes.toString('utf8');
-      assert.match(
-        text,
-        /113,836|1,13,836|117,251|1,17,251/,
-        'the bill shows the line or bill total',
-      );
+      assert.match(text, />113836\.00</, 'the bill shows the line or bill total');
       return {
         observation: `voucher ${vchNo}: ${response.headers()['content-type']} ${bytes.length} bytes`,
         expected: 'bill with totals',
