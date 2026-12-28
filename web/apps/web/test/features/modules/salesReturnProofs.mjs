@@ -271,7 +271,7 @@ export function salesReturnProofCases(s) {
           await pickHelpRow(page, PARTIES.bank.code);
           assert.equal(await value(page, 'Bank A/c'), PARTIES.bank.code);
           await box(page, 'Cash Amt').fill('50');
-          await box(page, 'Kasar (round-off)').fill('5');
+          await box(page, 'Kasar Amt').fill('5');
           assert.equal(await box(page, 'Cash A/c').count(), 0, 'no account is asked');
           const vchNo = await saved(page);
           const [head] = await ctx.rows(

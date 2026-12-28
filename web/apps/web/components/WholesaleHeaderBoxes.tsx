@@ -32,6 +32,7 @@ export function WholesaleVoucherNo({
   const [unlocked, setUnlocked] = useState(false);
   return (
     <input
+      aria-label="Voucher No"
       id={id}
       ref={inputRef}
       data-initial-focus

@@ -1240,7 +1240,7 @@ button.danger {
   order: 3;
   padding: 2px 6px;
 }
-.desk-sale .totals-line {
+:is(.desk-sale, .totals-list) .totals-line {
   display: grid;
   grid-template-columns: 100px minmax(0, 1fr) 62px 96px;
   column-gap: 4px;
@@ -1249,73 +1249,93 @@ button.danger {
   min-height: 20px;
   line-height: 18px;
 }
-.desk-sale .totals-line > .muted {
+:is(.desk-sale, .totals-list) .totals-line > .muted {
   text-align: right;
   color: var(--ink);
   font-size: 12px;
   font-weight: 600;
 }
-.desk-sale .totals-line > .kpi {
+:is(.desk-sale, .totals-list) .totals-line > .kpi {
   grid-column: 4;
   text-align: right;
   padding-right: 6px;
 }
-.desk-sale .totals-line.locked {
+:is(.desk-sale, .totals-list) .totals-line.locked {
   background: #eef4fb;
 }
 /* A typed amount stands in its own box; the figure of the line stays for a screen reader. */
-.desk-sale .totals-line:not(.locked) > .kpi {
+:is(.desk-sale, .totals-list) .totals-line:not(.locked) > .kpi {
   position: absolute;
   clip-path: inset(50%);
 }
-.desk-sale .totals-line > .desk-totals-row {
+:is(.desk-sale, .totals-list) .totals-line > .desk-totals-row {
   display: contents;
 }
-.desk-sale .totals-line .field {
+:is(.desk-sale, .totals-list) .totals-line .field {
   grid-row: 1;
   min-width: 0;
 }
-.desk-sale .totals-line .field > label:not([data-totals-label]) {
+:is(.desk-sale, .totals-list) .totals-line .field > label:not([data-totals-label]) {
   position: absolute;
   clip-path: inset(50%);
 }
-.desk-form .desk-sale .totals-line .field input:not([type='checkbox']):not([type='radio']),
-.desk-form .desk-sale .totals-line .field select {
+.desk-form
+  :is(.desk-sale, .totals-list)
+  .totals-line
+  .field
+  input:not([type='checkbox']):not([type='radio']),
+.desk-form :is(.desk-sale, .totals-list) .totals-line .field select {
   width: 100% !important;
   min-width: 0;
   padding: 0 4px;
   height: 19px;
 }
-.desk-sale .totals-line .field > div {
+:is(.desk-sale, .totals-list) .totals-line .field > div {
   flex: 1;
   min-width: 0;
 }
-.desk-sale .totals-line [data-totals-columns='3'] > .field,
-.desk-sale .totals-line [data-totals-columns='3,1'] > .field:nth-of-type(1),
-.desk-sale .totals-line [data-totals-columns='2,3'] > .field:nth-of-type(2),
-.desk-sale .totals-line [data-totals-columns='1,2,3'] > .field:last-of-type {
+:is(.desk-sale, .totals-list) .totals-line [data-totals-columns='3'] > .field,
+:is(.desk-sale, .totals-list) .totals-line [data-totals-columns='3,1'] > .field:nth-of-type(1),
+:is(.desk-sale, .totals-list) .totals-line [data-totals-columns='2,3'] > .field:nth-of-type(2),
+:is(.desk-sale, .totals-list) .totals-line [data-totals-columns='1,2,3'] > .field:last-of-type {
   grid-column: 4;
 }
-.desk-sale .totals-line [data-totals-columns='3'] input,
-.desk-sale .totals-line [data-totals-columns='3,1'] > .field:nth-of-type(1) input,
-.desk-sale .totals-line [data-totals-columns='1,2,3'] > .field:last-of-type input {
+:is(.desk-sale, .totals-list) .totals-line [data-totals-columns='3'] input,
+:is(.desk-sale, .totals-list)
+  .totals-line
+  [data-totals-columns='3,1']
+  > .field:nth-of-type(1)
+  input,
+:is(.desk-sale, .totals-list)
+  .totals-line
+  [data-totals-columns='1,2,3']
+  > .field:last-of-type
+  input {
   text-align: right;
 }
-.desk-sale .totals-line [data-totals-columns='1'] > .field,
-.desk-sale .totals-line [data-totals-columns='3,1'] > .field:nth-of-type(2),
-.desk-sale .totals-line [data-totals-columns='1,2,3'] > .field:first-of-type {
+:is(.desk-sale, .totals-list) .totals-line [data-totals-columns='1'] > .field,
+:is(.desk-sale, .totals-list) .totals-line [data-totals-columns='3,1'] > .field:nth-of-type(2),
+:is(.desk-sale, .totals-list) .totals-line [data-totals-columns='1,2,3'] > .field:first-of-type {
   grid-column: 2;
 }
-.desk-sale .totals-line [data-totals-columns='2'] > .field,
-.desk-sale .totals-line [data-totals-columns='2,3'] > .field:nth-of-type(1),
-.desk-sale .totals-line [data-totals-columns='1,2,3'] > .field:nth-of-type(2):not(:last-of-type) {
+:is(.desk-sale, .totals-list) .totals-line [data-totals-columns='2'] > .field,
+:is(.desk-sale, .totals-list) .totals-line [data-totals-columns='2,3'] > .field:nth-of-type(1),
+:is(.desk-sale, .totals-list)
+  .totals-line
+  [data-totals-columns='1,2,3']
+  > .field:nth-of-type(2):not(:last-of-type) {
   grid-column: 3;
 }
-.desk-sale .totals-line [data-totals-row='1'] > .field:first-of-type {
+:is(.desk-sale, .totals-list) .totals-line [data-totals-row='1'] > .field:first-of-type {
   grid-column: 2 / span 2;
   justify-content: flex-end;
 }
-.desk-form .desk-sale .totals-line [data-totals-row='1'] > .field:first-of-type input {
+.desk-form
+  :is(.desk-sale, .totals-list)
+  .totals-line
+  [data-totals-row='1']
+  > .field:first-of-type
+  input {
   width: 62px !important;
 }
 /* Employee, Bank Name with CrDay, Vch Desc (TR_SALE.cs: 397 px boxes). */
@@ -1523,4 +1543,172 @@ button.danger {
   text-align: right;
   font-weight: 600;
   color: var(--ink);
+}
+/* Purchase Rtn: the same list from plain fields; c2 to c4 are the list's columns. */
+.desk-form .desk-split.list-right {
+  grid-template-columns: minmax(0, 1fr) 436px;
+}
+.desk-form .panel.totals-list {
+  padding: 2px 6px;
+}
+.totals-line > .c2 {
+  grid-column: 2;
+}
+.totals-line > .c3 {
+  grid-column: 3;
+}
+.totals-line > .c4 {
+  grid-column: 4;
+}
+.totals-line > :is(.c2, .c3, .c4) {
+  grid-row: 1;
+  min-width: 0;
+}
+.totals-line output {
+  flex: 1;
+}
+.totals-line > .c4 input {
+  text-align: right;
+}
+.desk-form .desk-purcrtn .desk-items,
+.desk-form.desk-purcrtn .desk-items {
+  height: max(110px, calc(100vh - 560px));
+  max-height: max(110px, calc(100vh - 560px));
+}
+/* Sales Return's list has two amount columns, Payment and Received. */
+.desk-form .totals-list.two-sides .totals-line {
+  grid-template-columns: 78px minmax(0, 1fr) 88px 88px;
+}
+.totals-line > .c5 {
+  grid-column: 4;
+  grid-row: 1;
+}
+.two-sides .totals-line > .c4 {
+  grid-column: 3;
+}
+.totals-line > .num {
+  text-align: right;
+  min-width: 0;
+}
+.totals-line.head > div {
+  text-align: right;
+  font-size: 12px;
+}
+.totals-line.head > [aria-current] {
+  font-weight: 700;
+}
+.totals-line > .pair {
+  display: flex;
+  gap: 4px;
+}
+.totals-line > .pair > .field {
+  flex: 2 1 0;
+}
+.totals-line > .pair > .field:nth-child(2) {
+  flex: 1 1 0;
+}
+.two-sides .totals-line input {
+  text-align: right;
+  width: 100% !important;
+}
+.two-sides .totals-line .pair input {
+  text-align: left;
+}
+.desk-form .return-foot {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.desk-form .return-entry {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+}
+.desk-form .return-entry .field > label {
+  min-width: 60px;
+}
+.desk-form .return-entry #sale-return-narration {
+  width: 330px;
+}
+.desk-form .return-figures {
+  display: grid;
+  gap: 2px;
+}
+.desk-form :has(> .desk-split .two-sides) .desk-items:not(.short) {
+  height: max(100px, calc(100vh - 668px));
+  max-height: max(100px, calc(100vh - 668px));
+}
+/* Sales Order: the list at the right of the remark, the picture and the employee's boxes. */
+.desk-form .panel.desk-cols.desk-order-body {
+  grid-template-columns: minmax(0, 1fr) 470px;
+}
+.desk-form .desk-order-foot {
+  display: contents;
+}
+.desk-form .desk-order-body [data-testid='sales-order-totals'] {
+  grid-column: 2;
+  grid-row: span 14;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.desk-form .desk-order-body table.order-totals {
+  width: 100%;
+}
+.desk-form .desk-order-body table.order-totals th {
+  text-align: right;
+}
+.desk-form .panel.desk-cols.desk-order-body > .desk-order-foot ~ * {
+  grid-column: 1;
+}
+.desk-form .desk-order-entry {
+  grid-column: 1;
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 3px 10px;
+}
+.desk-form .desk-order-entry > .field > label {
+  min-width: 66px;
+}
+.desk-form .desk-order-entry > :not(:nth-child(3), :nth-child(4)) {
+  grid-column: 1 / -1;
+}
+.desk-form .desk-order-entry #sales-header-bankName {
+  width: 230px;
+}
+.desk-form .desk-order-entry #sales-header-vchDesc {
+  width: 430px;
+}
+.desk-form .desk-order-body > .desk-items {
+  height: max(110px, calc(100vh - 610px));
+  max-height: max(110px, calc(100vh - 610px));
+}
+.desk-form .desk-order-body > .row {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+/* Wh Sales: the employee's boxes between the rate cut and the totals grid. */
+.desk-form .wh-entry {
+  flex: 0 0 260px;
+  display: grid;
+  gap: 3px;
+  align-content: start;
+}
+.desk-form .wh-entry .field > label {
+  min-width: 56px;
+}
+.desk-form .wh-entry .field:has([id$='vch-desc']) input:not([type='checkbox']) {
+  width: 178px;
+}
+.desk-form .wh-cut .field > label {
+  min-width: 72px;
+}
+.desk-form .wh-cut .field input:not([type='checkbox']) {
+  width: 78px;
+}
+.desk-form .field input.wh-name:not([type='checkbox']) {
+  width: 300px;
+}
+.desk-form:has(.wh-entry) .desk-items {
+  height: max(94px, calc(100vh - 646px));
+  max-height: max(94px, calc(100vh - 646px));
 }

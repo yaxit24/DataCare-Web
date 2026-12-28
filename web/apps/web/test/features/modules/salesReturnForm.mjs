@@ -47,7 +47,7 @@ export function salesReturnFormCases(C, s) {
         // The totals walk (:16128-16182): empty cheque, card, cash, kasar with no UPI box between, then the employee.
         assert.equal(await box(page, 'UPI Amt').count(), 0);
         await box(page, 'Cheque Amt').focus();
-        for (const next of ['Card Amt', 'Cash Amt', 'Kasar (round-off)', 'Employee']) {
+        for (const next of ['Card Amt', 'Cash Amt', 'Kasar Amt', 'Employee']) {
           await page.keyboard.press('Enter');
           await page.waitForFunction(
             (want) => document.activeElement?.getAttribute('aria-label') === want,

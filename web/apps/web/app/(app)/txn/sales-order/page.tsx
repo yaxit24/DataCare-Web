@@ -978,7 +978,7 @@ export default function SalesOrderPage() {
       <div className="panel">
         <div className="row">
           <div className="field">
-            <label>Sales Order book</label>
+            <label>Book</label>
             <BookSelect
               key={`${scope.coCode}/${scope.lcCode}/${scope.coYear}`}
               value={coBook}
@@ -988,9 +988,10 @@ export default function SalesOrderPage() {
             />
           </div>
           <div className="field">
-            <label htmlFor="sales-order-number">Order number</label>
+            <label htmlFor="sales-order-number">Vch No</label>
             <input
               id="sales-order-number"
+              aria-label="Order number"
               data-testid="sales-order-image-lookup"
               data-initial-focus
               ref={numberRef}
@@ -1050,6 +1051,7 @@ export default function SalesOrderPage() {
           <div className="panel">
             <div className="row">
               <div className="field">
+                <label htmlFor="sales-order-date">Vch Date</label>
                 <div
                   style={{ display: 'contents' }}
                   onKeyDown={(event) => {
@@ -1062,6 +1064,7 @@ export default function SalesOrderPage() {
                   <DesktopDateInput
                     id="sales-order-date"
                     label="Order date"
+                    bare
                     value={editorCurrent ? f.vchDate : ''}
                     coYear={scope.coYear}
                     inputRef={numberKeys.dateRef}
@@ -1098,7 +1101,7 @@ export default function SalesOrderPage() {
                 />
               </div>
               <div className="field" ref={customerWrap}>
-                <label>Customer</label>
+                <label>Party Code</label>
                 <PartyPicker
                   advanceOnPick={false}
                   ariaLabel="Customer account"
@@ -1145,7 +1148,9 @@ export default function SalesOrderPage() {
             />
           </div>
 
-          <div className="panel">
+          {/* The items over the whole width; below them the totals grid MSG2_TOTAL at the right and tEmpCode, tBankName, the
+              two dates and tVchDesc at the left (TR_SALE_ORD.cs InitializeComponent; U483). */}
+          <div className="panel desk-cols desk-order-body">
             <h2>Sales Order Items</h2>
             <SalesOrderItemGrid
               rows={editorCurrent ? rows : []}
@@ -1180,7 +1185,7 @@ export default function SalesOrderPage() {
               remark={rows[stripRow]?.remark ?? ''}
               onRemark={(remark) => setRow(stripRow, 'remark', remark)}
             />
-            <div className="row" style={{ alignItems: 'flex-start' }}>
+            <div className="desk-order-foot">
               <SalesOrderTotals
                 taxes={orderTaxes}
                 taxCode={header.taxCode ?? ''}
@@ -1208,7 +1213,7 @@ export default function SalesOrderPage() {
                 }}
                 opening={partyCredit}
               />
-              <div style={{ flex: '1 1 260px' }}>
+              <div className="desk-order-entry">
                 <div className="field">
                   <label htmlFor="sales-header-empCode">Employee</label>
                   <SalesOrderHeaderField
@@ -1221,11 +1226,38 @@ export default function SalesOrderPage() {
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="sales-header-vchDesc">Description</label>
+                  <label htmlFor="sales-header-bankName">Bank Name</label>
+                  <input
+                    id="sales-header-bankName"
+                    maxLength={50}
+                    value={header.bankName ?? ''}
+                    onChange={(e) => setHeaderField('bankName', e.target.value)}
+                  />
+                </div>
+                {(
+                  [
+                    ['deliveryDate', 'Del Date', 'Delivery Date'],
+                    ['functionDate', 'Function Date', 'Function Date'],
+                  ] as const
+                ).map(([key, caption, label]) => (
+                  <div className="field" key={key}>
+                    <label htmlFor={`sales-header-${key}`}>{caption}</label>
+                    <SalesOrderHeaderField
+                      id={`sales-header-${key}`}
+                      field={key}
+                      label={label}
+                      value={String(header[key] ?? '')}
+                      coYear={scope.coYear}
+                      onChange={(value) => setHeaderField(key, value)}
+                    />
+                  </div>
+                ))}
+                <div className="field">
+                  <label htmlFor="sales-header-vchDesc">Vch Desc</label>
                   <input
                     id="sales-header-vchDesc"
+                    aria-label="Description"
                     maxLength={250}
-                    style={{ width: 380 }}
                     value={header.vchDesc ?? ''}
                     onChange={(e) => setHeaderField('vchDesc', e.target.value)}
                     onKeyDown={(e) => {

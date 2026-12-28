@@ -152,7 +152,7 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
 
   // The only PURC RETURN book is selected by itself, as CurBookHelp does with one book.
   await page.goto('/txn/purchase-return');
-  await page.getByRole('heading', { name: 'Purchase Return', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Purchase Rtn', exact: true }).waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true }).first();
   for (let i = 0; i < 50 && (await book.inputValue()) !== BOOK; i++) await page.waitForTimeout(100);
   assert.equal(await book.inputValue(), BOOK);

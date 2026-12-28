@@ -12,6 +12,7 @@ const placedHeaderFields = new Set<string>([
   ...['taxCode', 'billNo', 'rateCutRate', 'rateCutFine', 'bankAc', 'chequeNo', 'chequeAmount'],
   ...['cardAc', 'cardAmount', 'upiAmount', 'oldGoldAmount', 'oldGoldFine', 'oldSilverAmount'],
   ...['oldSilverFine', 'schemeAmount', 'empCode', 'vchDesc'],
+  ...['bankName', 'deliveryDate', 'functionDate'],
 ]);
 
 /** The order's other header fields (SL_ORD_DATA, TR_SALE_ORD.cs:9120-9161), folded under the grid. */

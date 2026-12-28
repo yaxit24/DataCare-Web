@@ -168,16 +168,19 @@ async function valueIs(box, want) {
   assert.equal(await box.inputValue(), want);
 }
 async function screenTotals(page) {
-  const panel = page.locator('.panel', {
-    has: page.getByRole('heading', { name: 'Totals', exact: true }),
-  });
-  const text = await panel.innerText();
-  const read = (caption) => {
-    const match = text.match(new RegExp(`${caption}\\s*\\n?\\s*([-0-9,\\.]+)`));
-    return match ? Number(match[1].replace(/,/g, '')) : null;
-  };
+  const list = page.getByRole('group', { name: 'Totals', exact: true });
+  const read = async (caption) =>
+    Number(
+      (
+        await list.locator('.totals-line', { hasText: caption }).locator('.kpi').innerText()
+      ).replace(/,/g, ''),
+    );
   // SAL-526: the labels of MSG2_TOTAL (TR_SALE.cs:17826-17871).
-  return { net: read('Net Amt :'), tax: read('Tax Amt :'), total: read('Total Amt :') };
+  return {
+    net: await read('Net Amt :'),
+    tax: await read('Tax Amt :'),
+    total: await read('Total Amt :'),
+  };
 }
 
 /** Saves; the Print Menu the save opens is closed unless `keepMenu`. */

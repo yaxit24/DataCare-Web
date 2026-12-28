@@ -1,7 +1,8 @@
 'use client';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import type { SaleReturnSettlement } from '@datacare/core';
 import { LookupPicker } from './LookupPicker';
-import { tenderOutstanding, tenderPaid, type Tender } from './TenderPanel';
+import { tenderOutstanding, type Tender } from './TenderPanel';
 import { useMasterName } from '../lib/useMasterName';
 
 export interface ReturnTender extends Tender {
@@ -13,14 +14,17 @@ const money = (x: number) =>
   x.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
- * The settlement boxes of the Sales Return in the order of its totals grid (NextDm TR_SALE_RTN MSG2_TOTAL,
- * :16007-16247): Cheque with its account and number, Card with its account, Cash, Kasar. Enter on a non-zero cheque or
+ * G202, U483: the Sales Return's totals grid (TR_SALE_RTN MSG2_TOTAL, :15820-15933, :16007-16247): Net Amt, Sale Tax,
+ * Total Amt, Cheque, Card, Cash, Kasar and Os Amt under two columns, Payment (the shop pays: the items taken back are
+ * worth more) and Received (the customer pays). BILL_TOTAL fills one column and clears the other (:16381-16429); what is
+ * typed goes to that column and the save writes it to the RTN_* or the sale columns (:12623-12809). Cheque with its account and number, Card with its account, Cash, Kasar. Enter on a non-zero cheque or
  * card amount goes to its account and opens the help of the row's groups (02, 22, 03, 23 and 19, 22, 23, :16011-16035);
  * a blank one goes on. Enter in Kasar goes to the employee (:16100-16110). UPI is the web's;
  * cash and kasar post to the book's own accounts (BOOK_DETL slots, Ac_Ledr.cs:1369-1384), so no account is asked.
  */
 export function SaleReturnTenders({
-  total,
+  settlement,
+  taxBoxes,
   value,
   onChange,
   title,
@@ -29,7 +33,9 @@ export function SaleReturnTenders({
   onTaxAmount,
   onDone,
 }: {
-  total: number;
+  settlement: SaleReturnSettlement;
+  /** The tax name and rate of the Sale Tax row. */
+  taxBoxes: ReactNode;
   value: ReturnTender;
   onChange: (tender: ReturnTender) => void;
   title: string;
@@ -85,7 +91,6 @@ export function SaleReturnTenders({
           aria-readonly={readOnly || undefined}
           onChange={(event) => set(key, event.target.value)}
           onKeyDown={onKeyDown}
-          style={{ width: 100, textAlign: 'right' }}
           inputMode="decimal"
         />
       </div>
@@ -106,11 +111,34 @@ export function SaleReturnTenders({
       {names[key] ? <small data-testid={`return-${key}-name`}>{names[key]}</small> : null}
     </div>
   );
+  const { side, net, tax, total } = settlement;
   const outstanding = tenderOutstanding(total, value);
+  /** One row: its caption, then its amount in the active column, a typed box or the figure, then its account boxes. */
+  const line = (label: string, amountOf: number, box?: ReactNode, rest?: ReactNode) => {
+    const shown = amountOf === 0 ? '' : money(amountOf);
+    const cell = (column: 'payment' | 'received') => (
+      <div
+        className={`${column === 'payment' ? 'c4' : 'c5'} num`}
+        data-testid={`${column}-${label}`}
+      >
+        {column === side ? (box ?? shown) : ''}
+      </div>
+    );
+    return (
+      <div className={`totals-line${box || rest ? '' : ' locked'}`}>
+        <div className="muted">{label} :</div>
+        {cell('payment')}
+        {cell('received')}
+        {rest}
+      </div>
+    );
+  };
   return (
     <div
-      className="panel desk-flow"
+      className="panel totals-list two-sides"
       data-testid="sale-return-tenders"
+      role="group"
+      aria-label="Payment and Received"
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
         event.preventDefault();
@@ -118,67 +146,78 @@ export function SaleReturnTenders({
         onDone();
       }}
     >
-      <h2>
-        Settlement <span className="muted">— {title}</span>
-      </h2>
-      <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
-        <div className="field">
-          <label>Tax Amt</label>
-          <input
-            aria-label="Tax Amt"
-            value={taxAmount}
-            readOnly={!onTaxAmount}
-            onChange={(event) => onTaxAmount?.(event.target.value)}
-            style={{ width: 80, textAlign: 'right' }}
-            inputMode="decimal"
-          />
+      <div className="totals-line head" title={title}>
+        <div className="c4" aria-current={side === 'payment' || undefined}>
+          Payment
         </div>
-        {amount('chequeAmt', 'Cheque Amt', (event) => toAccount(event, 'bankAc', value.chequeAmt))}
-        {account('bankAc', 'Bank A/c', 'bank')}
-        <div className="field">
-          <label>Cheque No</label>
-          <input
-            aria-label="Cheque No"
-            value={value.chequeNo ?? ''}
-            maxLength={10}
-            onChange={(event) =>
-              set('chequeNo', event.target.value.toUpperCase().replaceAll("'", ''))
-            }
-            style={{ width: 110 }}
-          />
+        <div className="c5" aria-current={side === 'received' || undefined}>
+          Received
         </div>
-        {amount('cardAmt', 'Card Amt', (event) => toAccount(event, 'cardAc', value.cardAmt))}
-        {account('cardAc', 'Card A/c', 'card')}
-        {amount('cashAmt', 'Cash Amt', (event) =>
-          toBox(event, value.hasUpi ? 'UPI Amt' : 'Kasar (round-off)'),
+      </div>
+      {line('Net Amt', net)}
+      {line(
+        'Sale Tax',
+        tax,
+        <input
+          aria-label="Tax Amt"
+          value={taxAmount}
+          readOnly={!onTaxAmount}
+          onChange={(event) => onTaxAmount?.(event.target.value)}
+          inputMode="decimal"
+        />,
+        <div className="c2 pair">{taxBoxes}</div>,
+      )}
+      {line('Total Amt', total)}
+      {line(
+        'Cheque Amt',
+        0,
+        amount('chequeAmt', 'Cheque Amt', (event) => toAccount(event, 'bankAc', value.chequeAmt)),
+        <div className="c2 pair">
+          {account('bankAc', 'Bank A/c', 'bank')}
+          <div className="field">
+            <label>Cheque No</label>
+            <input
+              aria-label="Cheque No"
+              value={value.chequeNo ?? ''}
+              maxLength={10}
+              onChange={(event) =>
+                set('chequeNo', event.target.value.toUpperCase().replaceAll("'", ''))
+              }
+            />
+          </div>
+        </div>,
+      )}
+      {line(
+        'Card Amt',
+        0,
+        amount('cardAmt', 'Card Amt', (event) => toAccount(event, 'cardAc', value.cardAmt)),
+        <div className="c2 pair">{account('cardAc', 'Card A/c', 'card')}</div>,
+      )}
+      {line(
+        'Cash Amt',
+        0,
+        amount('cashAmt', 'Cash Amt', (event) =>
+          toBox(event, value.hasUpi ? 'UPI Amt' : 'Kasar Amt'),
+        ),
+      )}
+      {/* UPI is the web's addition: only a return saved with it shows the row. */}
+      {value.hasUpi &&
+        line(
+          'UPI Amt',
+          0,
+          amount('upiAmt', 'UPI Amt', (event) => toBox(event, 'Kasar Amt')),
         )}
-        {value.hasUpi && amount('upiAmt', 'UPI Amt', (event) => toBox(event, 'Kasar (round-off)'))}
-        {amount('kasar', 'Kasar (round-off)', (event) => {
+      {line(
+        'Kasar Amt',
+        0,
+        amount('kasar', 'Kasar Amt', (event) => {
           if (event.key !== 'Enter') return;
           event.preventDefault();
           event.stopPropagation();
           onDone();
-        })}
-        <div className="tiles" style={{ marginLeft: 'auto' }}>
-          <div className="tile">
-            <div className="muted">Total</div>
-            <div className="big kpi">{money(total)}</div>
-          </div>
-          <div className="tile">
-            <div className="muted">Paid + Kasar</div>
-            <div className="big kpi">{money(tenderPaid(value) + Number(value.kasar || 0))}</div>
-          </div>
-          <div className="tile">
-            <div className="muted">Outstanding</div>
-            <div
-              className="big kpi"
-              style={{ color: Math.abs(outstanding) < 0.005 ? 'var(--ok)' : undefined }}
-            >
-              {money(outstanding)}
-            </div>
-          </div>
-        </div>
-      </div>
+        }),
+      )}
+      {line('Os Amt', outstanding)}
     </div>
   );
 }

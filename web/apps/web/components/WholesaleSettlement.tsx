@@ -1,5 +1,11 @@
 'use client';
-import { useState, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react';
+import {
+  useState,
+  type Dispatch,
+  type KeyboardEvent,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import {
   fineRateCaption,
   formatKasar,
@@ -61,6 +67,7 @@ export function WholesaleSettlement({
   preview,
   settings,
   kasarBoxes,
+  entry,
   onLast,
 }: {
   id: (name: string) => string;
@@ -71,6 +78,8 @@ export function WholesaleSettlement({
   /** Ksr Fine Dr / Cr: Wh Sales and its quotation. */
   kasarBoxes: boolean;
   /** Enter on the last cell of a column goes to the Employee (:16240-16275), and so does Escape (:13594-13599). */
+  /** The boxes between the rate cut and the totals grid. */
+  entry: ReactNode;
   onLast: () => void;
 }) {
   const { band, settlement } = preview;
@@ -182,22 +191,6 @@ export function WholesaleSettlement({
   const tenderRow = ([row, label]: readonly [Row, string], index: number) => (
     <tr key={row}>
       <th scope="row">{label}</th>
-      {(['paymentTender', 'receivedTender'] as const).map((column) => (
-        <td key={column} className="num">
-          <input
-            aria-label={cellName(column, row)}
-            inputMode="decimal"
-            maxLength={12}
-            value={voucher[column][row]}
-            onChange={(event) => {
-              const { value } = event.target;
-              setVoucher((v) => ({ ...v, [column]: { ...v[column], [row]: value } }));
-            }}
-            onKeyDown={(event) => tenderKey(event, column, index)}
-            style={{ width: 120, textAlign: 'right' }}
-          />
-        </td>
-      ))}
       <td>
         {row === 'cheque' ? (
           <div className="row" style={{ gap: 8 }}>
@@ -209,7 +202,7 @@ export function WholesaleSettlement({
               onChange={(value) => setVoucher((v) => ({ ...v, bankAc: value }))}
               placeholder="bank a/c… (F1)"
               ariaLabel="Bank A/c"
-              style={{ minWidth: 160 }}
+              style={{ width: 118 }}
             />
             <input
               aria-label="Cheque No"
@@ -221,7 +214,7 @@ export function WholesaleSettlement({
                 event.preventDefault();
                 focusCell(cellName(columnOf('cheque'), 'card'));
               }}
-              style={{ width: 120 }}
+              style={{ width: 62 }}
             />
           </div>
         ) : row === 'card' ? (
@@ -234,10 +227,26 @@ export function WholesaleSettlement({
             onPick={() => focusCell(cellName(columnOf('card'), 'advance'))}
             placeholder="card a/c… (F1)"
             ariaLabel="Card A/c"
-            style={{ minWidth: 160 }}
+            style={{ width: 118 }}
           />
         ) : null}
       </td>
+      {(['paymentTender', 'receivedTender'] as const).map((column) => (
+        <td key={column} className="num">
+          <input
+            aria-label={cellName(column, row)}
+            inputMode="decimal"
+            maxLength={12}
+            value={voucher[column][row]}
+            onChange={(event) => {
+              const { value } = event.target;
+              setVoucher((v) => ({ ...v, [column]: { ...v[column], [row]: value } }));
+            }}
+            onKeyDown={(event) => tenderKey(event, column, index)}
+            style={{ width: 86, textAlign: 'right' }}
+          />
+        </td>
+      ))}
     </tr>
   );
 
@@ -251,12 +260,12 @@ export function WholesaleSettlement({
 
   return (
     <div className="row desk-footer" style={{ alignItems: 'flex-start' }}>
-      <div className="panel" style={{ flex: '1 1 460px' }}>
+      <div className="panel wh-cut" style={{ flex: '1 1 320px' }}>
         <h2 style={{ marginTop: 0 }}>Rate cut</h2>
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(2, minmax(150px, 1fr))',
+            gridTemplateColumns: 'repeat(2, minmax(140px, 1fr))',
             gap: '0 12px',
           }}
         >
@@ -275,6 +284,16 @@ export function WholesaleSettlement({
         </div>
       </div>
 
+      <div className="panel wh-entry">
+        {entry}
+        <p>
+          Diff Amount{' '}
+          <b data-testid={id('diff-amount')}>
+            {band.diffSide ? `${money(band.diffAmount)}  ${band.diffSide}` : '.'}
+          </b>
+        </p>
+      </div>
+
       <div className="panel" style={{ flex: '0 1 auto' }}>
         <table
           className="grid"
@@ -289,37 +308,31 @@ export function WholesaleSettlement({
           <thead>
             <tr>
               <th />
+              <th scope="col">Account</th>
               <th scope="col" className="num">
                 Payment
               </th>
               <th scope="col" className="num">
                 Received
               </th>
-              <th scope="col">Account</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <th scope="row">Net Amt</th>
+              <td />
               {bandValue('Payment Net Amt', band.paymentNet, 'payment-net')}
               {bandValue('Received Net Amt', band.receivedNet, 'received-net')}
-              <td />
             </tr>
             {ROWS.map(tenderRow)}
             <tr className="totals">
               <th scope="row">Os Amt</th>
+              <td />
               {bandValue('Payment Os Amt', band.paymentOs, 'payment-os')}
               {bandValue('Received Os Amt', band.receivedOs, 'received-os')}
-              <td />
             </tr>
           </tbody>
         </table>
-        <p>
-          Diff Amount{' '}
-          <b data-testid={id('diff-amount')}>
-            {band.diffSide ? `${money(band.diffAmount)}  ${band.diffSide}` : '.'}
-          </b>
-        </p>
       </div>
     </div>
   );

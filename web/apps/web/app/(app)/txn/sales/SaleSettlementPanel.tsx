@@ -14,14 +14,14 @@ import { SaleOrderAdvanceField } from '../../../../components/SaleOrderAdvanceFi
 import { SaleSettlementAmount } from '../../../../components/SaleSettlementAmount';
 import { SaleTaxField, SaleTcsCode, type SaleTax } from '../../../../components/SaleTaxField';
 import { SaleTdsAmount } from '../../../../components/SaleTdsAmount';
-import { SaleTotalsLine, type SaleTotalsRow } from './SaleTotalsLine';
+import { TotalsLine, type TotalsRow } from '../../../../components/TotalsLine';
 
 type Metal = 'G' | 'S';
 /** A box of the page: its value and its setter. */
 type Box = readonly [string, (value: string) => void];
 export interface SaleSettlementProps {
   /** The figures of MSG2_TOTAL, in its row order. */
-  figures: SaleTotalsRow[];
+  figures: TotalsRow[];
   /** MSG2_TOTAL rows 1 to 4. */
   discountPct: Box;
   discountAmount: Box;
@@ -205,7 +205,7 @@ export function SaleSettlementPanel(p: SaleSettlementProps) {
   /** A row of the list; one the bill does not have (Hallmark) is left out. */
   const line = (caption: string, boxes?: ReactNode) => {
     const row = p.figures.find(([name]) => name === caption);
-    return row ? <SaleTotalsLine row={row}>{boxes}</SaleTotalsLine> : boxes;
+    return row ? <TotalsLine row={row}>{boxes}</TotalsLine> : boxes;
   };
   return (
     <div className="desk-settle" ref={root} onKeyDown={onKeyDown}>

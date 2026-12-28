@@ -456,7 +456,7 @@ export default function FineJvPage() {
   }
 
   return (
-    <div>
+    <div className="desk-form desk-money">
       {/* lblBook_DoubleClick shows tHdVchNo, the hidden identity (TR_CONTRA.cs:3414; FJV-004). */}
       <h1 onDoubleClick={() => setShowHidden(true)}>
         Fine Jv Entry
@@ -485,23 +485,6 @@ export default function FineJvPage() {
                 style={{ width: 90 }}
               />
               <VoucherNumberNote note={numberKeys.note} />
-            </div>
-            <div className="field">
-              <label>Book</label>
-              <BookSelect
-                value={coBook}
-                onChange={setCoBook}
-                preferred="FJV"
-                mainBooks={FINE_JV_MAIN_BOOKS}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="fine-jv-year">Year</label>
-              <input id="fine-jv-year" value={coYear} readOnly />
-            </div>
-            <div className="field">
-              <label htmlFor="fine-jv-location">Location</label>
-              <input id="fine-jv-location" value={lcCode} readOnly />
             </div>
             <div className="field">
               <DesktopDateInput
@@ -538,41 +521,28 @@ export default function FineJvPage() {
                 <option value="S">Silver</option>
               </select>
             </div>
-            <div className="field" style={{ flex: 2 }}>
-              <label>Employee</label>
-              <LookupPicker
-                entity="employees"
-                value={empCode}
-                onChange={(code) => {
-                  setTouched(true);
-                  setEmpCode(code);
-                  setEmpName('');
-                }}
-                onPick={(picked) => setEmpName(String(picked.name || ''))}
-                ariaLabel="Employee"
-                placeholder="search employees…"
-                resolveTypedCode
-                required
+            <div className="field">
+              <label>Book</label>
+              <BookSelect
+                value={coBook}
+                onChange={setCoBook}
+                preferred="FJV"
+                mainBooks={FINE_JV_MAIN_BOOKS}
               />
-              {empName && (
-                <span className="muted" style={{ fontSize: 12 }}>
-                  {empName}
-                </span>
-              )}
+            </div>
+            <div className="field">
+              <label htmlFor="fine-jv-year">Year</label>
+              <input id="fine-jv-year" value={coYear} readOnly />
+            </div>
+            <div className="field">
+              <label htmlFor="fine-jv-location">Location</label>
+              <input id="fine-jv-location" value={lcCode} readOnly />
             </div>
           </div>
         </div>
 
         <div className="panel" style={{ overflow: 'auto' }}>
-          <div style={{ marginBottom: 6 }}>
-            <AcBalanceLabel
-              acCode={rows[activeRow]?.acCode ?? ''}
-              date={vchDate}
-              time={loadedVch ? time : ''}
-              unit={fineRow !== activeRow ? 'amount' : metal === 'S' ? 'silver' : 'gold'}
-            />
-          </div>
-          <table className="grid">
+          <table className="grid desk-box">
             <thead>
               <tr>
                 <th>Sr</th>
@@ -730,6 +700,39 @@ export default function FineJvPage() {
               </tr>
             </tfoot>
           </table>
+          {/* tEmpCode and the account's balance stand under the grid (TR_CONTRA.cs; U483). */}
+          <div className="row" style={{ marginTop: 8 }}>
+            <div className="field">
+              <label>Employee</label>
+              <LookupPicker
+                entity="employees"
+                value={empCode}
+                onChange={(code) => {
+                  setTouched(true);
+                  setEmpCode(code);
+                  setEmpName('');
+                }}
+                onPick={(picked) => setEmpName(String(picked.name || ''))}
+                ariaLabel="Employee"
+                placeholder="search employees…"
+                resolveTypedCode
+                required
+              />
+              {empName && (
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {empName}
+                </span>
+              )}
+            </div>
+            <div style={{ marginLeft: 'auto' }}>
+              <AcBalanceLabel
+                acCode={rows[activeRow]?.acCode ?? ''}
+                date={vchDate}
+                time={loadedVch ? time : ''}
+                unit={fineRow !== activeRow ? 'amount' : metal === 'S' ? 'silver' : 'gold'}
+              />
+            </div>
+          </div>
           <ActionBar
             lead={<ContraStepButtons numberBox={vchNoRef} disabled={busy} />}
             busy={busy}

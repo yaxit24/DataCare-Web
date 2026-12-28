@@ -417,10 +417,11 @@ export function salesInvoiceFx12Cases(h) {
           await h.field(page, 'Scheme A/c').fill(PARTIES.bank.code);
           await h.field(page, 'Scheme Amount').fill('1000');
           await h.field(page, 'Cash Paid').fill('250');
-          const totals = page.locator('.panel', {
-            has: page.getByRole('heading', { name: 'Totals', exact: true }),
-          });
-          assert.match(await totals.innerText(), /Os Amt :\s*\n?\s*4767\.27/);
+          const os = page
+            .getByRole('group', { name: 'Totals', exact: true })
+            .locator('.totals-line', { hasText: 'Os Amt :' })
+            .locator('.kpi');
+          assert.equal(await os.innerText(), '4767.27');
           const vchNo = await saved(page);
           const [stored] = await ctx.rows(
             `SELECT "BILL_OS"::float os,"CR_DAYS"::int days,"SCHM_AMT"::float scheme FROM "SL_DATA"
