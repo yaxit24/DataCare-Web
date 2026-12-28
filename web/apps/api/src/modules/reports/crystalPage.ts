@@ -25,6 +25,8 @@ export interface Item {
   format?: string;
   colour: string;
   content: string;
+  /** The end of a longer text is cut at the box, as the desktop does; `!` after the align. */
+  cut?: boolean;
 }
 
 function parseItem(text: string): Item {
@@ -41,7 +43,8 @@ function parseItem(text: string): Item {
   if (kind === 'B') return { ...at, ...drawn, height: Number(rest[0]), colour: rest[1]! };
   if (kind === 'L') return { ...at, ...drawn, colour: rest[0]! };
   const [size, bold, align, colour, ...content] = rest;
-  const [side, format] = align!.split(':');
+  const cut = align!.endsWith('!');
+  const [side, format] = align!.replace('!', '').split(':');
   return {
     ...at,
     size: Number(size),
@@ -50,6 +53,7 @@ function parseItem(text: string): Item {
     format,
     colour: colour!,
     content: content.join('|'),
+    ...(cut ? { cut } : {}),
   };
 }
 
@@ -58,6 +62,13 @@ const textWidth = (text: string, item: Item): number =>
   [...text].reduce((sum, c) => sum + (/[A-Z&@]/.test(c) ? 14 : c === ' ' ? 5.6 : 11.2), 0) *
   item.size *
   (item.bold ? 1.05 : 1);
+
+/** The letters that fit in the box, whole ones only: `GLUR` for GLURD (V-G111-silver-hz-desk.png). */
+const cutAt = (text: string, item: Item): string => {
+  let end = text.length;
+  while (end > 1 && textWidth(text.slice(0, end), item) > item.width) end -= 1;
+  return text.slice(0, end);
+};
 
 const ALIGN: Record<string, string> = { l: 'left', r: 'right', c: 'center' };
 
@@ -201,8 +212,27 @@ export function crystalPage(
    * desktop cuts the end of a mobile or a Gst number.
    */
   const wide = (band: { items: Item[] }, item: Item, text: string): string => {
-    if (isNumber(item) || item.align === 'c') return '';
+    if (item.cut || item.align === 'c') return '';
     const needs = textWidth(text, item);
+    if (isNumber(item)) {
+      if (!columns) return '';
+      // A figure as wide as its box touches the one before it (Net wt and Lbr of In Out, U410): narrower letters keep a gap.
+      const right = item.x + item.width;
+      const before = Math.max(
+        0,
+        ...band.items
+          .filter((o) => o.kind === 'F' && isNumber(o) && Math.abs(o.y - item.y) < 60)
+          .map((o) => o.x + o.width)
+          .filter((end) => end < right && end > item.x - 60),
+      );
+      const fits = before ? (right - before - 50) / needs : 1;
+      return fits < 1
+        ? ` style="transform:translateX(-100%) scaleX(${Math.max(0.5, fits).toFixed(2)});transform-origin:100% 50%"`
+        : '';
+    }
+    // `Dr` or `Cr` in a box too small for it stands beside its figure at the height of the line (AcWithWtGold, U413).
+    if (item.kind === 'F' && needs > item.width && text.length <= 2)
+      return ' style="overflow:visible;margin-left:2pt"';
     // A right-hand heading of a list wider than its box is in Arial Narrow on the desktop: letters of the same height,
     // 0.82 as wide (U409). textWidth guesses about an eighth too much, which is taken off here.
     if (columns && item.kind === 'T' && item.align === 'r') {
@@ -234,7 +264,8 @@ export function crystalPage(
     if (!band) return '';
     const items = band.items.map((item, i) => {
       if (item.kind !== 'T' && item.kind !== 'F') return `<i class="i${i}"></i>`;
-      const text = item.kind === 'T' ? item.content : value(item);
+      const whole = item.kind === 'T' ? item.content : value(item);
+      const text = item.cut && whole ? cutAt(whole, item) : whole;
       const field = item.kind === 'F' ? HEADING[item.content] : undefined;
       if (!text && !(columns && item.kind === 'F' && !HEADING[item.content])) return '';
       const col = columns && item.kind === 'F' && !field ? ` data-col="${item.content}"` : '';

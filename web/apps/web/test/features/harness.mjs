@@ -37,6 +37,24 @@ export const SECOND_TENANT = 'feature-e2e-sentinel';
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+/**
+ * The longest one case may take; the longest in CI takes under three minutes. Without a limit a step that waits for ever
+ * ended in a cancelled job that did not say where it stood. Every box of a voucher screen (E9_FULL) takes longer.
+ */
+const CASE_LIMIT_MS = process.env.E9_FULL ? 0 : 6 * 60 * 1000;
+/** `work`, or a failure after `ms`; 0 is no limit. */
+export async function within(ms, work, message) {
+  if (!ms) return work;
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** SHA-256 of the exact source bytes a run depends on, so a run record names the inputs it tested. */
 function inputsHash(files) {
@@ -475,7 +493,11 @@ export async function runModule(stack, module, { onlyCases } = {}) {
     let outcome;
     const assertedBefore = assertionCalls();
     try {
-      const evidence = await testCase.run(ctx);
+      const evidence = await within(
+        CASE_LIMIT_MS,
+        testCase.run(ctx),
+        `the case did not end within ${CASE_LIMIT_MS / 60_000} minutes`,
+      );
       assert(evidence && typeof evidence === 'object', `${testCase.id}: case must return evidence`);
       assert(evidence.observation, `${testCase.id}: case must report its observation`);
       const why = weakness(evidence, assertionCalls() - assertedBefore);
@@ -485,7 +507,11 @@ export async function runModule(stack, module, { onlyCases } = {}) {
       outcome = { status: 'passed', ...evidence };
     } catch (error) {
       const page = sessions.at(-1)?.page;
-      const state = page ? await pageState(sessions.at(-1)).catch(() => '') : '';
+      const state = page
+        ? await within(10_000, pageState(sessions.at(-1)), '').catch(
+            () => 'the page does not answer',
+          )
+        : '';
       if (page) await ctx.shot(page, 'failure').catch(() => {});
       // A failed case must still prove itself (evidence contract): the independent expectation, and what the
       // database and downstream state actually are after the failed attempt.
@@ -506,7 +532,7 @@ export async function runModule(stack, module, { onlyCases } = {}) {
     }
     for (const s of sessions) {
       interceptions += s.interceptions();
-      await s.close().catch(() => {});
+      await within(30_000, s.close(), 'the session does not close').catch(() => {});
     }
     const browserArtifact = {
       screenshots: shots,

@@ -1,29 +1,6 @@
 import type { XlsxColumn, XlsxSheet } from './xlsx.js';
 import type { FinePrintResult } from './ledgerFinePrints.js';
 
-/**
- * Layout of the Ledger Report fine prints for the PDF and Excel outputs. The PDF goes through the same
- * server-built report document as `/reports/account-ledger/export.pdf` (`reportPdfHtml` reads scalar fields as
- * summary cards and every array as a table), so this file only flattens a print result into that shape.
- */
-export function finePrintPdfResult(result: FinePrintResult): Record<string, unknown> {
-  return {
-    report: result.report,
-    title: result.title,
-    account: result.account.acCode,
-    name: result.account.acName,
-    fromDate: result.period.fromDate,
-    toDate: result.period.toDate,
-    openingAmount: result.opening.amount,
-    openingFine: result.opening.fine,
-    closingAmount: result.closing.amount,
-    closingFine: result.closing.fine,
-    parameters: result.parameters.map((text) => ({ parameter: text })),
-    rows: result.rows,
-    totals: result.totals,
-  };
-}
-
 const text = (header: string, key: string, width = 16): XlsxColumn => ({
   header,
   key,

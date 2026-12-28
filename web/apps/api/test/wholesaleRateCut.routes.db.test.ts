@@ -270,8 +270,9 @@ const DAY = `${startYear}-06-15`;
     );
     expect(printed.statusCode, printed.body).toBe(200);
     expect(printed.headers['x-print-template']).toBe('rate-cut-bill; file=RateCutBill');
-    expect(printed.body).toContain('Receive (Jama) Fine :');
-    expect(printed.body).toContain('Issue (Udhar) Fine :');
+    // U359: the received fine is 0, so its row is suppressed; the 2.050 cut prints.
+    expect(printed.body).not.toContain('Receive (Jama) Fine :');
+    expect(printed.body).toMatch(/Issue \(Udhar\) Fine :<\/td><td class="r">2\.050</);
     expect(printed.body).toContain('14,965.00');
     expect(printed.body).toContain('ORIGINAL');
     // The Wh Sales right does not print a Rate Cut voucher, and the Wh Sales print refuses the RATE CUT book.

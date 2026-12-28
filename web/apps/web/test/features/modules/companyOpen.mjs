@@ -1,7 +1,7 @@
 import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { withWriteFault } from '../faults.mjs';
-import { switchCompany } from '../harness.mjs';
+import { switchCompany, within } from '../harness.mjs';
 import { addDays, businessToday } from '../fixtures/businessClock.mjs';
 import { FIXTURE_MANIFEST, USERS } from '../fixtures/catalogue.mjs';
 
@@ -118,28 +118,36 @@ const scope = async (page) => {
 const openCompany = async (page) => {
   const selectUrl = (url) => new URL(url).pathname === '/api/context/select';
   let captured;
-  const done = new Promise((resolve) => {
+  let failed;
+  const done = new Promise((resolve, reject) => {
     captured = resolve;
+    failed = reject;
   });
   const handler = async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
-    const response = await route.fetch();
-    const text = await response.text();
-    await route.fulfill({ response, body: text });
-    captured({
-      status: () => response.status(),
-      request: () => route.request(),
-      text: async () => text,
-      json: async () => JSON.parse(text),
-    });
+    try {
+      const response = await route.fetch();
+      const text = await response.text();
+      await route.fulfill({ response, body: text });
+      captured({
+        status: () => response.status(),
+        request: () => route.request(),
+        text: async () => text,
+        json: async () => JSON.parse(text),
+      });
+    } catch (error) {
+      failed(error);
+    }
   };
   await page.route(selectUrl, handler);
-  try {
-    await page.getByRole('button', { name: 'Open', exact: true }).click();
-    return await done;
-  } finally {
-    await page.unroute(selectUrl, handler);
-  }
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  // The handler stays until the page closes. Taken away here, while the dashboard starts to load, it now and then left the
+  // browser without an answer for ever (CI, 28 Dec 2026: the job ended after 25 minutes).
+  return within(30_000, done, 'Open sent no request').catch(async (error) => {
+    // The screen can stop before it asks, and then says why.
+    const said = await page.locator('form').first().innerText({ timeout: 5000 });
+    throw new Error(`${error.message}; the screen says: ${said.replace(/\s+/g, ' ')}`);
+  });
 };
 const lockSettings = async (ctx) =>
   (
