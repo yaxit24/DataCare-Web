@@ -134,7 +134,7 @@ describe('RP_ALL prints in the desktop layout', () => {
     ].map((l) =>
       purchase({
         ...{ acCode: 'C1', partyName: 'RAMESH', inOut: 'I', nwtS: l.nwt, itCode: 'ORG' },
-        ...{ totAmt: 39503, vNwt: 12.75, ...l },
+        ...{ bookParty: 'Purchase', totAmt: 39503, vNwt: 12.75, ...l },
       }),
     ) as RpAllRecord[];
     // The grid and the Excel keep them.
@@ -143,7 +143,7 @@ describe('RP_ALL prints in the desktop layout', () => {
     const names = printed.map(([name]) => name);
     // Section7, the voucher with its sums and its bill amount (:905-964); the suppressed Section9 is not it (U473).
     expect(printed.find(([name]) => name === 'voucher')).toEqual(
-      expect.arrayContaining(['00001', '12.750', '39503.00']),
+      expect.arrayContaining(['00001', '01/12/26', 'Purchase', '12.750', '39503.00']),
     );
     expect(names).not.toContain('line');
     for (const total of ['f1', 'f0', 'grand'])

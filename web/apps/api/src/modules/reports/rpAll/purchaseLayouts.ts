@@ -265,9 +265,9 @@ const inOutName = (inout: string) =>
 
 const partyColumns = (): RpAllColumn[] => [
   col('vchNo', 'Vch No', 'text', 'voucher', { slot: 'Vch No / Item Code' }),
-  col('vchDate', 'Date', 'date', 'voucher', { slot: 'Date / Item Name' }),
-  // Section7 prints BOOK_NAME under Party_Name; the web adds the party's live master name beside it, because the
-  // party band that carries it in the template is a separate line.
+  // `01/12/23`, and BOOK_NAME alone under Party_Name: the party has its own line above (Section7 of both templates;
+  // Q-purch2-party-purc-viewer-desk.png; U477, U478).
+  col('vchDate', 'Date', 'date', 'voucher', { slot: 'Date / Item Name', shortYear: true }),
   field('bookParty', 'Party_Name', 'text', 'voucher', { slot: 'Party_Name' }),
   col('vPcs', 'Pcs', 'pcs', 'voucher', { slot: 'Pcs' }),
   col('vGwt', 'Gr Wt', 'weight', 'voucher', { slot: 'Gr Wt' }),
@@ -349,7 +349,7 @@ const partyDerive = (r: RpAllRecord): Record<string, number | string | null> => 
     inOut: inout,
     inOutName: inOutName(inout),
     lbrOth,
-    bookParty: `${t(r, 'bookName')} ${t(r, 'partyName')}`.trim(),
+    bookParty: t(r, 'bookName'),
     pcsS: sign * n(r, 'pcs'),
     gwtS: sign * n(r, 'gwt'),
     nwtS: sign * n(r, 'nwt'),

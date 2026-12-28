@@ -188,8 +188,8 @@ const partySums = (rows: Flat, signed: boolean) => {
 };
 const party: Printed = {
   bills: (b) => ({
-    ...{ vchNo: b.vch, vchDate: day(b.date) },
-    bookParty: `${BOOK[b.book]!.name} ${PARTY[b.ac].name}`,
+    ...{ vchNo: b.vch, vchDate: day(b.date).replace(/\d\d(\d\d)$/, '$1') },
+    bookParty: BOOK[b.book]!.name,
     ...{ vPcs: String(sum(b.lines, (l) => l.pcs)), vGwt: w(sum(b.lines, (l) => l.gwt)) },
     ...{ vNwt: w(sum(b.lines, (l) => l.nwt)), vFine: w(sum(b.lines, (l) => l.fine)) },
     ...{ vLbrOth: m(sum(b.lines, (l) => l.lbr + l.oth)), totAmt: m(b.total) },
