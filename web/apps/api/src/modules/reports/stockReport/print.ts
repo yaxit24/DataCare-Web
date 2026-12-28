@@ -131,10 +131,8 @@ export interface StockPrintLine {
   code: string;
   name: string;
   sums: StockPrintSums;
-  /** RATE_TYPE = 'P': Section17 (amounts in the Net positions) replaces Section8. */
+  /** RATE_TYPE = 'P': Section17 (amounts in the Net positions) replaces Section8, or its Net figures go (U444). */
   piece: boolean;
-  /** RATE_TYPE = 'P' in TableStkGwtRpt, which has no Section17: the Net figures are left out (U444). */
-  noNet?: boolean;
 }
 export interface StockPrintSubGroup {
   /** The group header text (ItemStkRpt: GR_NAME), blank where the template has none. */
@@ -187,9 +185,7 @@ const lineOf = (
       code: String(rows[0]![code]),
       name: String(rows[0]![name]),
       sums: sumOf(rows),
-      // TableStkGwtRpt has no Section17: its lines are always Section8.
-      piece: template !== 'TableStkGwtRpt' && pieceRate(rows),
-      noNet: template === 'TableStkGwtRpt' && pieceRate(rows),
+      piece: pieceRate(rows),
     }),
   });
   if (template === 'GroupStkRpt') return pick('grCode', 'grName');
@@ -303,6 +299,8 @@ export function stockPrintHtml(doc: StockPrintDocument): string {
         attrs: piece ? ' data-piece="Y"' : '',
       }),
     );
+  // TableStkGwtRpt has no Section17: a piece-rate line stays in Section8 without its Net figures (U444).
+  const inSection8 = doc.template === 'TableStkGwtRpt';
   const mainRows = (mains: StockPrintMain[]) => {
     for (const main of mains) {
       // The counter's and Safe's layouts have no main header band, the counter's no main total (hidden for drill-down,
@@ -314,8 +312,8 @@ export function stockPrintHtml(doc: StockPrintDocument): string {
           row(
             'line',
             'line',
-            { ...l.sums, ...(l.noNet && NO_NET), code: l.code, name: l.name },
-            l.piece,
+            { ...l.sums, ...(inSection8 && l.piece && NO_NET), code: l.code, name: l.name },
+            l.piece && !inSection8,
           );
         if (sub.total) row('groupTotal', 'group-total', sub.total);
       }
