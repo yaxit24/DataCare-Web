@@ -101,7 +101,7 @@ describe('SalesBillHz', () => {
       'Party signature.',
     ])
       expect(html, text).toContain(text);
-    expect(html).toContain('<b>Ledger Opening Bal :</b> -500.00 Dr');
+    expect(html).toContain('<b>Ledger Opening Bal :</b> 500.00 Dr');
     expect(html).toContain('<b>Ledger Closing Bal :</b> 700.00 Cr');
     for (const absent of ['GST', '7113', 'HSN', 'Terms'])
       expect(html, absent).not.toContain(absent);

@@ -128,7 +128,7 @@ export async function prRtnBillData(
   });
 }
 
-/** The balances print as they stand, a debit with its minus (`-500.00 Dr`): the layout has no Abs (Win(2), measured). */
+/** A debit balance prints without its minus, `500.00 Dr`: the fields are NotNegative (U450). */
 const side = (v: number) => (v > 0 ? 'Cr' : 'Dr');
 const figure = billFigures('plainPurchase');
 

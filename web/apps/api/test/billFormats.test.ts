@@ -13,7 +13,7 @@ const url = new URL('../../../../extraction_output/rpt_formats.json', import.met
 const fields: Field[] = JSON.parse(readFileSync(url, 'utf8').replace(/^\uFEFF/, '')).fieldObjects;
 
 const format = (n: Record<string, any>) =>
-  `${n.decimalPlaces}${n.suppressIfZero ? 'b' : String(n.zeroValueText ?? '').trim() === '-' ? '-' : ''}${n.useThousandsSeparator ? ',' : ''}`;
+  `${n.decimalPlaces}${n.suppressIfZero ? 'b' : String(n.zeroValueText ?? '').trim() === '-' ? '-' : ''}${n.useThousandsSeparator ? ',' : ''}${n.negativeFormat === 'NotNegative' ? 'n' : ''}`;
 
 const FOOT = 'NET_AMT@Section11 DISC_AMT TOT_AMT @Cashamt CARD_AMT CHQ_AMT KASAR_AMT BILL_OS';
 const gst = (detail: string, amount = 'ITM_AMT', foot = FOOT) => ({
@@ -77,7 +77,8 @@ const FILES: Array<[string, BillLayout, Record<string, string>]> = [
     ...(['RateCutBill', 'RateCutBill'] as const),
     {
       ...{ fine: 'TOT_FINE_CR TOT_FINE_DR', rate: 'FINE_RATE', amount: 'DR_AMT SL_BILL_OS CR_AMT' },
-      ...{ bal: '@OpAmt @ClAmt', gold: '@OpGold @ClGold', silver: '@OpSilver@Section2 @CLSilver' },
+      ...{ bal: '@OpAmt @ClAmt', gold: '@OpGold @ClGold' },
+      ...{ opSilver: '@OpSilver@Section2', clSilver: '@CLSilver' },
     },
   ],
   [

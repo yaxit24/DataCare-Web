@@ -65,7 +65,7 @@ describe('B133: a non-tax Purchase Return prints PrRtnBill', () => {
     expect(html).toContain('<td>Oustanding Amt :</td><td class="r">58995.00</td>');
     expect(html).toContain('<b>Vch Desc :</b> BACK TO MAKER');
     expect(html).toContain('Opning Bal : 1000.00 Cr');
-    expect(html).toContain('Closing Bal : -57995.00 Dr');
+    expect(html).toContain('Closing Bal : 57995.00 Dr');
     expect(html).toContain('Closing Gold : 9.160 Cr');
     // PRT-247, U360: the form passes the silver balances (TR_KR_ISU.cs:5461-5462), the file suppresses both.
     expect(html).not.toContain('Silver Bal');

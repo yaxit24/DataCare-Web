@@ -2325,8 +2325,9 @@ for the same content in a web layout. What the web does and where it differs:
   - Closing balance (PUR-284): in PRINT mode the desktop overwrites the `Cr[1]` slot that held `ClAmt = ...` with
     `InVoiceType = ...` (`TR_PURC.cs:13613`, `:13658`), so a bill sent straight to the printer shows 0.00 (measured, WIN2
     D4). Not copied: the web prints the real closing balance.
-  - Balances print as the desktop passes them (PUR-285, WIN2 D4): the signed Sum(CR - DR), then Cr above zero and Dr
-    otherwise, as "-500.00 Dr" (`DC_Main.cs:1451-1466`). The number format of the Crystal field was not seen. Silver has two
+  - Balances (PUR-285): Sum(CR - DR), then Cr above zero and Dr otherwise (`DC_Main.cs:1451-1466`). The number format of
+    each field decides on the minus (`rpt_formats.json`): PurcBillA4 has NotNegative, so a debit prints "500.00 Dr"; only
+    SalesBillVr, SalesRtnA4 and the closing silver of the wholesale bills keep it. No desktop paper seen yet. Silver has two
     decimals unless `SILVER_THREE_DIGIT` is Y (PUR-286). `MsAcBal`'s DATA_TYPE filter is not applied (a Lite company is 'C').
   - The item name falls back to the item code and the HSN to the group's HSN; the file prints ITEM_MAST.IT_NAME and
     ITEM_MAST.HSN_CODE only.

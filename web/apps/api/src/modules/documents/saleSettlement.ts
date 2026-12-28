@@ -1,6 +1,6 @@
 import { isWalkInAccount } from '../masters/walkInParty.js';
 import { printed } from '../reports/crystalPage.js';
-import { BILL_FORMATS, joinedParts, partyGstLine } from './billFormats.js';
+import { BILL_FORMATS, joinedParts, partyGstLine, billFigure } from './billFormats.js';
 import { esc, num, type DocMeta } from './docChrome.js';
 
 /**
@@ -41,11 +41,11 @@ export interface SaleBalances {
 
 /**
  * The balance as the desktop print shows it: the figure as it stands in the format of its field (U415; `b` leaves a zero
- * blank and its Dr stands alone), then Cr above 0, else Dr. The layouts have no Abs, so a debit of 500 prints "-500.00 Dr" (measured on the desktop's Sales
- * and Sales Return bills, issue #480 question 22). A credit balance is positive (Sum(CR - DR)).
+ * blank and its Dr stands alone), then Cr above 0, else Dr. Whether a debit keeps its minus is the field's
+ * own setting: `500.00 Dr` on the GST bills, `-500.00 Dr` on SalesBillVr and SalesRtnA4 (U450). A credit balance is positive (Sum(CR - DR)).
  */
 export const balanceText = (amount: number, format: string): string =>
-  `${printed(num(amount), format)} ${num(amount) > 0 ? 'Cr' : 'Dr'}`;
+  `${billFigure(num(amount), format)} ${num(amount) > 0 ? 'Cr' : 'Dr'}`;
 
 /** The tenders and the bill's balance have one format in every file of a sale. */
 const money = (value: number) => printed(value, BILL_FORMATS.gstBill.foot);

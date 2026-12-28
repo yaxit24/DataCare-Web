@@ -12,7 +12,7 @@ import { docShell, esc, num, rupeesInWords } from './docChrome.js';
  *   passes: CUSTOMER COPY / ACCOUNT COPY, TR_CASH.cs:3288-3300); Vch Date and Vch No, and Chq No when the row has one
  *   (the whole group header repeats per receipt, so Chq No sits with its own receipt);
  * - "Party Name :" CASH_DATA.AC_NAME with `@AcAdd1`, `@AcAdd2`, `@AcMobile` of its AC_MAST row, and "Amt Bal :"
- *   `@OpAmt` with `@OpAmtCrDr` (> 0 Cr, else Dr), a debit with its minus: the file has no Abs (`-500.00 Dr`, Win(2));
+ *   `@OpAmt` with `@OpAmtCrDr` (> 0 Cr, else Dr), a debit without its minus (NotNegative, U450);
  * - "Rs :" CASH_DATA.REC_AMT and `@WordRuppes` = 'Ruppes : ' + ucase(ToWords(REC_AMT, 0)) when it is not 0;
  * - "Net Due Amount :" `@ClAmt` with `@CrDrType` (< 0 Dr, else Cr) and "Vch Desc :" CASH_DATA.IT_DESC;
  * - the page footer `@for`, 'Party signature.' and 'signature.'.

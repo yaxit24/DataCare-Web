@@ -127,9 +127,14 @@ export function rateCutBillHtml(
   const side = (amount: number) => (amount > 0 ? 'Dr' : amount < 0 ? 'Cr' : 'Dr');
   const fineSide = (fine: number) => (fine > 0 ? 'Cr' : 'Dr');
   const b = context.balances;
-  // A balance of 0 is blank and its Dr stands alone; silver has 3 decimals whatever the company's own are (U418).
-  const balance = (label: string, value: number, field: 'bal' | 'gold' | 'silver', s: string) =>
-    `<tr><td>${esc(label)}</td><td class="r">${cut(field, Math.abs(value))}</td><td>${s}</td></tr>`;
+  // A balance of 0 is blank and its Dr stands alone; silver has 3 decimals whatever the company's own are (U418). Only
+  // Closing Silver keeps the minus of a debit (U450).
+  const balance = (
+    label: string,
+    value: number,
+    field: 'bal' | 'gold' | 'opSilver' | 'clSilver',
+    s: string,
+  ) => `<tr><td>${esc(label)}</td><td class="r">${cut(field, value)}</td><td>${s}</td></tr>`;
   const body = `<div style="display:flex;justify-content:space-between">
       <div><div>Party Name : <b>${esc(voucher.acName ?? party.AC_NAME ?? '')}</b></div>
         <div>${esc(joinedParts(party.AC_ADD1, party.AC_ADD2))}</div><div>${esc(joinedParts(party.AC_ADD3, party.AC_CITY))}</div>
@@ -161,8 +166,8 @@ export function rateCutBillHtml(
         ${balance('Closing Bal :', b.closing.amount, 'bal', side(b.closing.amount))}
         ${balance('OppningGold :', b.opening.gold, 'gold', fineSide(b.opening.gold))}
         ${balance('Closing Gold :', b.closing.gold, 'gold', fineSide(b.closing.gold))}
-        ${balance('Oppning Silver :', b.opening.silver, 'silver', fineSide(b.opening.silver))}
-        ${balance('Closing Silver :', b.closing.silver, 'silver', fineSide(b.closing.silver))}
+        ${balance('Oppning Silver :', b.opening.silver, 'opSilver', fineSide(b.opening.silver))}
+        ${balance('Closing Silver :', b.closing.silver, 'clSilver', fineSide(b.closing.silver))}
       </tbody></table>`
         : ''
     }

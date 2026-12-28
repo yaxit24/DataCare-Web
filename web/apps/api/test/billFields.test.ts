@@ -29,7 +29,7 @@ describe('SalesBillA4Gst and SalesBillA4', () => {
 
   it('U415: amounts have no thousands separator, and a closing balance of 0 is blank', () => {
     expect(t).toContain('|171000.00|9466.00|180466.00|');
-    expect(t).toContain('|Ledger Opening Bal :|-250000.00 Dr|');
+    expect(t).toContain('|Ledger Opening Bal :|250000.00 Dr|');
     expect(t).toContain('|Ledger Closing Bal :|Dr|');
     expect(t).not.toMatch(/\d,\d/);
   });
@@ -94,4 +94,16 @@ it('U418, U419: RateCutBill prints silver to 3 decimals, a zero balance blank, a
   expect(t).toContain('|Oppning Silver :|99.700|Cr|Closing Silver :|Dr|');
   expect(t).toContain('|1 Road ,|,|Mo :|');
   expect(t).toContain('|12 Bazar|,|Surat Mo :  Ph :|');
+});
+
+it('U450: a debit balance keeps its minus only where the field of the file does (LeadingMinus)', () => {
+  const debit = { amount: 500, gold: -1.5, silver: -20 };
+  const t = text(
+    rateCutBillHtml({ voucherNo: '3', vchDate: '2026-07-15' }, {} as any, {
+      ...{ company, party: {}, balances: { opening: debit, closing: debit } },
+    }),
+  );
+  expect(t).toContain('|Oppning Bal :|500.00|Dr|Closing Bal :|500.00|Dr|');
+  expect(t).toContain('|OppningGold :|1.500|Dr|Closing Gold :|1.500|Dr|');
+  expect(t).toContain('|Oppning Silver :|20.000|Dr|Closing Silver :|-20.000|Dr|');
 });

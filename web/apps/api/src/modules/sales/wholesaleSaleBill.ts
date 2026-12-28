@@ -49,6 +49,7 @@ export interface WholesaleBillBand {
  * above zero, else `Dr` (WhSalesBill.spec.json; the balance comes from `DC_Main.MsAcBal`, `SUM(CR_AMT-DR_AMT)`,
  * DC_Main.cs:1471). `amount` here is the ledger's debit minus credit, so a positive amount is a debit. Gold and silver
  * are the signed fine (`+` is positive): above zero is `Cr`, else `Dr` (`@OpGodCrDr`, `@OpSilverCrd`).
+ * Only Closing Silver keeps the minus of a debit; the other fields are NotNegative (U450).
  */
 const amountSide = (amount: number): string => (amount > 0 ? 'Dr' : amount < 0 ? 'Cr' : 'Dr');
 const fineSide = (fine: number): string => (fine > 0 ? 'Cr' : 'Dr');
@@ -58,7 +59,7 @@ const balanceRow = (
   field: 'bal' | 'gold' | 'opSilver' | 'clSilver',
   side: (x: number) => string,
 ): string =>
-  `<tr><td>${esc(label)}</td><td class="r">${figure(field, Math.abs(value))}</td><td>${side(value)}</td></tr>`;
+  `<tr><td>${esc(label)}</td><td class="r">${figure(field, value)}</td><td>${side(value)}</td></tr>`;
 
 /**
  * Issue rows then receive rows. RATE_CUT_ISU_REC is grouped by ENTRY_TYPE: a group header (`@Issue_Rec_Type`, "Issue

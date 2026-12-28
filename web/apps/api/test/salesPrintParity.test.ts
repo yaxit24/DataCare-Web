@@ -331,7 +331,8 @@ describe('G106: the sale bill prints SalesBillA4Gst settlement rows and the open
 
   it('balances print as amount and Cr/Dr: positive (credit) Cr, otherwise Dr', () => {
     expect(balanceText(1234.5, '2')).toBe('1234.50 Cr');
-    // Neither Abs nor a number format on @OpAmt: the desktop printed "-500.00 Dr" (issue #480, question 22).
+    // The field's own setting decides on the minus (U450): kept on SalesBillVr, dropped where it is NotNegative.
+    expect(balanceText(-500, '2n')).toBe('500.00 Dr');
     expect(balanceText(-500, '2')).toBe('-500.00 Dr');
     expect(balanceText(-40000, '2')).toBe('-40000.00 Dr');
     expect(balanceText(0, '2')).toBe('0.00 Dr');
@@ -356,8 +357,8 @@ describe('G106: the sale bill prints SalesBillA4Gst settlement rows and the open
       expect(html).toContain('Ref By :');
       // Page header (Section1): beside the invoice number and date, before the line table.
       const header = html.slice(0, html.indexOf('<table class="items">'));
-      expect(header).toContain('<td class="k">Ledger Opening Bal :</td><td>-1000.00 Dr</td>');
-      expect(header).toContain('<td class="k">Ledger Closing Bal :</td><td>-6000.00 Dr</td>');
+      expect(header).toContain('<td class="k">Ledger Opening Bal :</td><td>1000.00 Dr</td>');
+      expect(header).toContain('<td class="k">Ledger Closing Bal :</td><td>6000.00 Dr</td>');
       expect(html).not.toContain('<td>Ledger Opening Bal :</td>');
     }
   });

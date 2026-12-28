@@ -4,10 +4,11 @@ import { printed } from '../reports/crystalPage.js';
  * U415: the number format of each field a voucher bill prints, field by field as the .rpt files have it
  * (extraction_output/rpt_formats.json; billFormats.test.ts holds every entry against it). There is no rule for all of
  * them: most amounts have no thousands separator, a few do. The strings are those of `printed`: decimals, `b` a zero
- * prints nothing, `-` a zero prints a dash, `,` groups of three.
+ * prints nothing, `-` a zero prints a dash, `,` groups of three; and `n`, a figure below 0 prints without its minus (the
+ * file's NotNegative, U450): a debit balance is `500.00 Dr` there and `-500.00 Dr` where the file keeps the sign.
  */
 const GST_BILL = {
-  ...{ opAmt: '2', clAmt: '2b', srNo: '0', pcs: '0', gwt: '3', nwt: '3', rate: '2', amount: '2' },
+  ...{ opAmt: '2n', clAmt: '2bn', srNo: '0', pcs: '0', gwt: '3', nwt: '3', rate: '2', amount: '2' },
   ...{ other: '2-', taxable: '2', stonePcs: '0b', stoneGwt: '2b', stoneRate: '2b', stoneAmt: '2' },
   ...{ sumPcs: '0', sumWt: '3', sumAmt: '2', sumOther: '2', tax: '2-', foot: '2' },
 } as const;
@@ -15,7 +16,7 @@ const GST_BILL = {
 const PLAIN_PURCHASE = {
   ...{ srNo: '0,', pcs: '0', wt: '3', touch: '2,', west: '2,', rate: '2,', amount: '2,' },
   ...{ sumPcs: '0', sumWt: '3', sumAmt: '2', foot: '2' },
-  ...{ opAmt: '2', clAmt: '2b', opGold: '3', clGold: '3b' },
+  ...{ opAmt: '2n', clAmt: '2bn', opGold: '3n', clGold: '3bn' },
 } as const;
 
 export const BILL_FORMATS = {
@@ -30,7 +31,7 @@ export const BILL_FORMATS = {
   SalesBillHz: {
     ...{ srNo: '0', pcs: '0', wt: '3', rate: '2', lbrRate: '2,', oth: '2,', amount: '2' },
     ...{ stonePcs: '0b', stoneGwt: '2b', stoneRate: '2b', stoneAmt: '2b' },
-    ...{ foot: '2', opAmt: '2', clAmt: '2b' },
+    ...{ foot: '2', opAmt: '2n', clAmt: '2bn' },
   },
   SalesBillVr: {
     ...{ srNo: '0', pcs: '0', wt: '3', rate: '2', lbrRate: '2', oth: '2', amount: '2' },
@@ -40,14 +41,15 @@ export const BILL_FORMATS = {
   /** PurcBillA4 and PrRtnBill. */
   plainPurchase: PLAIN_PURCHASE,
   /** CashBankBill and CashBankBillAc. */
-  CashBankBill: { opAmt: '2', recAmt: '2', clAmt: '2' },
+  CashBankBill: { opAmt: '2n', recAmt: '2', clAmt: '2n' },
   RateCutBill: {
-    ...{ fine: '3', rate: '2', amount: '2', bal: '2b', gold: '3b', silver: '3b' },
+    ...{ fine: '3', rate: '2', amount: '2', bal: '2bn', gold: '3bn' },
+    ...{ opSilver: '3bn', clSilver: '3b' },
   },
   WhSalesBill: {
     ...{ srNo: '0', pcs: '0,', wt: '3', touch: '2', west: '2,', fine: '3', amount: '2b' },
     ...{ groupGwt: '2,', footFine: '3b', footAmt: '2b', rate: '2' },
-    ...{ bal: '2b', gold: '3b', opSilver: '3b', clSilver: '3' },
+    ...{ bal: '2bn', gold: '3bn', opSilver: '3bn', clSilver: '3' },
   },
   /** `total` is the last row, of the whole Issue or Received part. */
   WhSalesBillSumm: { pcs: '0', wt: '3', fine: '3', amount: '2', totalPcs: '2', totalFine: '2' },
@@ -58,11 +60,17 @@ export const BILL_FORMATS = {
 
 export type BillLayout = keyof typeof BILL_FORMATS;
 
+/** A value in one of the formats above. */
+export function billFigure(value: unknown, format: string): string {
+  const n = Number(value ?? 0) || 0;
+  return printed(format.includes('n') ? Math.abs(n) : n, format);
+}
+
 /** Prints a value in the format of a field of the layout. */
 export function billFigures<L extends BillLayout>(layout: L) {
   const formats = BILL_FORMATS[layout] as Record<string, string>;
   return (field: keyof (typeof BILL_FORMATS)[L] & string, value: unknown): string =>
-    printed(Number(value ?? 0) || 0, formats[field]!);
+    billFigure(value, formats[field]!);
 }
 
 const text = (value: unknown): string => String(value ?? '').trim();

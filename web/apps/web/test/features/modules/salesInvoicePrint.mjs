@@ -104,7 +104,7 @@ export function salesInvoicePrintCases(h) {
           vchNo,
         );
         const html = await printed(page, vchNo);
-        const crDr = (v, zero = '0.00') => `${v === 0 ? zero : money(v)} ${v > 0 ? 'Cr' : 'Dr'}`;
+        const crDr = (v, zero = '0.00') => `${v === 0 ? zero : money(Math.abs(v))} ${v > 0 ? 'Cr' : 'Dr'}`;
         const round2 = (v) => Math.round(v * 100) / 100;
         const expected = {
           cash: money(bill.cash),

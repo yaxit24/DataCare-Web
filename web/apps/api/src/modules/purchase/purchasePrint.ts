@@ -242,8 +242,8 @@ export function purchaseGstBillHtml(d: PurchasePrintData, ctx: { copy?: string }
   });
 }
 
-// PurcBillA4 places the signed Sum(CR - DR) and, in a field of its own, Cr above zero and Dr otherwise (@OpAmtCrDr;
-// DC_Main.cs:1451-1466): -500.00 Dr.
+// PurcBillA4 places Sum(CR - DR) in a NotNegative field and, in a field of its own, Cr above zero and Dr otherwise
+// (@OpAmtCrDr; DC_Main.cs:1451-1466): 500.00 Dr (U450).
 const figure = billFigures('plainPurchase');
 const balance = (field: 'opAmt' | 'clAmt' | 'opGold' | 'clGold', b: PurchasePrintBalances) =>
   `${figure(field, b[field])} ${num(b[field]) > 0 ? 'Cr' : 'Dr'}`;
