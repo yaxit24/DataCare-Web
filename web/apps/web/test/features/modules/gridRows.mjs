@@ -115,7 +115,8 @@ export async function stoneItemName(ctx, page, code, at = 1) {
   const heads = (await stoneGrid(page).locator('thead th').allInnerTexts()).map((t) => t.trim());
   assert.deepEqual(heads.slice(0, 3), ['Sr', 'ItCode', 'ItName'], heads.join(' '));
   const name = stoneGrid(page).getByLabel(`ItName row ${at}`, { exact: true });
-  for (let i = 0; i < 100 && (await name.inputValue()) !== want; i++) await page.waitForTimeout(100);
+  for (let i = 0; i < 100 && (await name.inputValue()) !== want; i++)
+    await page.waitForTimeout(100);
   assert.equal(await name.inputValue(), want, 'the name of the stone item');
   await name.focus();
   await page.keyboard.press('Enter');
