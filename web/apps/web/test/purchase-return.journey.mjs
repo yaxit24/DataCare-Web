@@ -255,7 +255,8 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   await printed.waitForLoadState();
   assert.match(printed.url(), new RegExp(`coBook=${BOOK}`));
   const printedHtml = await printed.content();
-  assert.match(printedHtml, /Purchase Return/);
+  // B357: PrRtnBillGst is headed by the book's name (@RptTitle = BOOK_DATA.BOOK_NAME).
+  assert.match(printedHtml, /class="doc-title">Browser Purc Return</);
   assert.match(printedHtml, /6,386/);
   await printed.close();
 
