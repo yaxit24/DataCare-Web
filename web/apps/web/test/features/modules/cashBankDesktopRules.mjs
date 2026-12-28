@@ -193,7 +193,7 @@ export const desktopRuleCases = [
       assert.equal(await amount.inputValue(), '61.00');
       await page
         .getByRole('heading', { level: 1 })
-        .getByText('Receipt', { exact: true })
+        .getByText('Cash Received', { exact: true })
         .dblclick();
       const hidden = await box(page, 'Hidden voucher No').inputValue();
       const [row] = await ctx.rows(
