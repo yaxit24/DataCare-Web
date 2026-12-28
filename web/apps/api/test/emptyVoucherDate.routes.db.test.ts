@@ -16,6 +16,10 @@ const VOUCHERS: [string, Record<string, unknown>][] = [
     { coBook: 'PRT', acCode: 'SUPP1', taxRatePct: 0, lines: [{ ...loose, rate: 6000 }] },
   ],
   ['/sales', { coBook: 'SL', acCode: 'CUST1', taxRatePct: 3, lines: [{ ...loose, rate: 6000 }] }],
+  [
+    '/wholesale-sales',
+    { coBook: 'WHS', acCode: 'WHOL1', itType: 'G', lines: [{ ...loose, tagNo: 'N' }] },
+  ],
 ];
 
 (enabled ? describe : describe.skip)('B352: a voucher without its date', () => {
@@ -27,7 +31,7 @@ const VOUCHERS: [string, Record<string, unknown>][] = [
   }, 60_000);
   afterAll(async () => shop?.close());
 
-  it.each(VOUCHERS)('%s refuses it and saves nothing', async (url, body) => {
+  it.each(VOUCHERS)('%s refuses it, new and changed, and saves nothing', async (url, body) => {
     const stock = async () =>
       (await shop.rows(`SELECT 1 FROM "MAIN_STOCK" WHERE tenant_id=$1`)).length;
     const before = await stock();
@@ -35,7 +39,15 @@ const VOUCHERS: [string, Record<string, unknown>][] = [
     expect([refused.status, JSON.parse(refused.body).message]).toEqual([400, 'Date Not Valid...']);
     expect(await stock()).toBe(before);
     // The same voucher with its date is saved.
-    await shop.ok('POST', url, { ...body, vchDate: DAY1 });
+    const saved = await shop.ok('POST', url, { ...body, vchDate: DAY1 });
     expect(await stock()).toBe(before + 1);
+    // Opened again and emptied, it is refused as well and keeps its day.
+    const at = `${url}/${Number(saved.vchNo)}?coBook=${body.coBook}&coYear=${YEAR}&lcCode=01`;
+    const { version } = await shop.ok('GET', at);
+    const change = { ...body, expectedVersion: version };
+    const changed = await shop.call('PUT', at, { ...change, vchDate: '' });
+    expect([changed.status, JSON.parse(changed.body).message]).toEqual([400, 'Date Not Valid...']);
+    expect((await shop.ok('GET', at)).version).toBe(version);
+    await shop.ok('PUT', at, { ...change, vchDate: DAY1 });
   });
 });

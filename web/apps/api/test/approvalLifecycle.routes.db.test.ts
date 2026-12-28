@@ -575,7 +575,7 @@ type Cookie = string;
       400,
       'Please Insert Party and try',
     ]);
-    // :6192-6200: an empty TagNo is saved as N, and the discount comes off a row without an amount (:4279-4297).
+    // :6192-6200: an empty TagNo is saved as N, and the discount comes off a row without an amount (:3942).
     const saved = await change({
       lines: [
         {

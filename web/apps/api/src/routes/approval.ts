@@ -151,7 +151,7 @@ const LINE_SCHEMA = {
     discountAmount: MONEY,
     // ART-010: the Net cell of an imported row still as the import set it (TR_APR_ISU.cs:7750-7753).
     netAsImported: { type: 'boolean' },
-    // A discount above the row's amounts gives a net below 0, which the desktop saves (TR_APR_ISU.cs:4279-4297, B353).
+    // A discount above the row's amounts gives a net below 0, which the desktop saves (TR_APR_ISU.cs:3942, B353).
     netAmount: { ...MONEY, minimum: -Number.MAX_SAFE_INTEGER },
     itType: text(1),
     karigarNetWt: WEIGHT,
