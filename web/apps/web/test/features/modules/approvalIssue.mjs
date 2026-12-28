@@ -1626,6 +1626,12 @@ export const approvalIssue = {
           .first()
           .waitFor();
         await second.press('Enter');
+        // The answer fills the line and moves the cursor to the next TagNo; a focus given before it is taken away again.
+        await page.waitForFunction(
+          () =>
+            document.querySelector('input[aria-label="ItCode line 2"]')?.value &&
+            document.activeElement?.getAttribute('aria-label') === 'TagNo line 3',
+        );
         await label(page, 'Pcs line 2').focus();
         await page.locator('[data-testid="approval-image-preview"][alt="Design E2E-D1"]').waitFor();
         assert.equal(await page.getByTestId('entity-image-select').count(), 0);
