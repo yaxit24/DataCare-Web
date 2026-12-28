@@ -493,7 +493,7 @@ export async function savePurchaseReturn(page, { date, supplier = SUP.code, line
   await page.getByRole('heading', { name: 'Purchase Rtn', exact: true }).waitFor();
   await waitBook(page, 'PRT');
   await pickAccount(page, supplier, page.getByLabel('Supplier account', { exact: true }));
-  await field(page, 'Date').fill(date);
+  await page.locator('#purchase-return-vch-date').fill(date);
   await fillReturnLine(page, 0, line);
   const [response] = await Promise.all([
     page.waitForResponse(
