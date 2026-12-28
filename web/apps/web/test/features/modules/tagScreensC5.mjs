@@ -301,6 +301,60 @@ export function tagCancelC5Cases({ C, open, pickTag, save, reopen, seedTag }) {
         };
       },
     ),
+    C(
+      'help.late-tag-help-over-the-voucher-help',
+      'T03',
+      'read-only',
+      'U434: MS_HELP is modal, one at a time (ShowDialog, TR_TAG_CAN.cs:3877-3905, :5475-5504). On the web a slow tag search can open its help over the voucher help; the newest one holds the cursor and gives it back',
+      async (ctx) => {
+        const page = await open(ctx);
+        const typed = page.getByLabel('TagNo line 1', { exact: true });
+        await typed.fill('ZZNOTAG');
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Network.enable');
+        await cdp.send('Network.emulateNetworkConditions', {
+          offline: false,
+          latency: 700,
+          downloadThroughput: -1,
+          uploadThroughput: -1,
+        });
+        // The cell is left for the Vch No box, so the search for the unknown tag starts; F1 opens the voucher help first.
+        const box = page.getByLabel('Vch No', { exact: true });
+        await box.focus();
+        await box.press('F1');
+        const vouchers = page.getByRole('dialog', { name: 'Voucher help' });
+        await vouchers.waitFor();
+        const tags = page.getByRole('dialog', { name: 'TagNo help' });
+        assert.equal(await tags.count(), 0, 'the voucher help is there first');
+        await tags.waitFor();
+        const moves = await page.evaluate(
+          () =>
+            new Promise((done) => {
+              let n = 0;
+              const count = () => (n += 1);
+              document.addEventListener('focusin', count, true);
+              setTimeout(() => {
+                document.removeEventListener('focusin', count, true);
+                done(n);
+              }, 500);
+            }),
+        );
+        assert.ok(moves <= 2, `the cursor rests, it moved ${moves} times in half a second`);
+        const holds = (dialog) =>
+          dialog.evaluate((el) => el.contains(document.activeElement)).catch(() => false);
+        assert.ok(await holds(tags), 'the newest help has the cursor');
+        await page.keyboard.press('Escape');
+        await tags.waitFor({ state: 'detached' });
+        await page.waitForTimeout(100);
+        assert.ok(await holds(vouchers), 'the voucher help has it again');
+        await page.keyboard.press('Escape');
+        await vouchers.waitFor({ state: 'detached' });
+        return {
+          observation: `two helps open, ${moves} cursor moves in 500 ms; Esc closes them one by one`,
+          expected: { cursor: 'in the newest help' },
+        };
+      },
+    ),
   ];
 }
 
