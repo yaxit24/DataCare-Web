@@ -235,6 +235,25 @@ describe('Gold and Silver, question Yes: JmUdFineHz, JmUdFineSlHz', () => {
     expect(fields(html, 'closing')[0]).toMatchObject({ fineJma: '3.500', amtUdr: '12500' });
   });
 
+  it('Gold: a cut and a bank leg of one voucher keep their own lines, whatever their order (U414)', () => {
+    // WHS 00030: 0.970 at 7000 with 4000 by cheque; both rows have no item, touch or west.
+    const leg = { coBook: '046', vchNo: '00030', vchType: 'WSALE', date: '2023-12-02' };
+    const cheque = row({ ...leg, ldCode: '00002', ldName: 'BANK A/C', crAmt: 4000 });
+    const fine = row({ ...cut, ...leg, fine: 0.97, rate: 7000 });
+    for (const rows of [
+      [cheque, fine],
+      [fine, cheque],
+    ]) {
+      const html = finePrintHtml(result('JmUdFineHz', { rows }));
+      expect(halfRowsOf(html, 'Jma', 'item').map((l) => [l[3], l.at(-2), l.at(-1)])).toEqual([
+        ['RATE CUT', '7000.00', '0.970'],
+      ]);
+      expect(halfRowsOf(html, 'Jma', 'ledger').map((l) => l.slice(3))).toEqual([
+        ['BANK A/C', '4000.00'],
+      ]);
+    }
+  });
+
   it('Silver: the item by its name of the master, money by the account', () => {
     const html = finePrintHtml(result('JmUdFineSlHz'));
     expect(halfRowsOf(html, 'Udr', 'item')[0]![3]).toBe('CHAIN');
