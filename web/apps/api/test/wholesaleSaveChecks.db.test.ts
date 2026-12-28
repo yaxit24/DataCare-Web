@@ -271,13 +271,13 @@ describe('assertWholesaleItemCodes', () => {
     });
     expect(printed.statusCode, printed.body).toBe(200);
     const html = printed.body;
-    for (const expected of ['Wholesale Customer', '59,540.00', '50,000.00', '9,500.00'])
+    for (const expected of ['Wholesale Customer', '59540.00', '50000.00', '9500.00'])
       expect(html).toContain(expected);
     // The item cell is @ItDesc alone (WhSalesBill.spec.json; U327).
     expect(html).not.toContain('CHK00001');
     // The party owes 9,500 after the voucher and nothing before it in this fresh company.
-    expect(html).toMatch(/Oppning Bal :<\/td><td class="r">0\.00<\/td><td>Dr/);
-    expect(html).toMatch(/Closing Bal :<\/td><td class="r">9,500\.00<\/td><td>Dr/);
+    expect(html).toMatch(/Oppning Bal :<\/td><td class="r"><\/td><td>Dr/);
+    expect(html).toMatch(/Closing Bal :<\/td><td class="r">9500\.00<\/td><td>Dr/);
     const view = await app.inject({
       method: 'GET',
       url: `/wholesale-sales/${vchNo}?coBook=WHS`,
@@ -319,6 +319,14 @@ describe('assertWholesaleItemCodes', () => {
       `${startYear - 1}-${startYear}`,
       `${startYear}-02-01`,
     );
+    // A silver balance from before all three bills.
+    await exec(
+      `INSERT INTO "AC_DATA"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","VCH_DATE","AC_CODE","DR_AMT","CR_AMT","SIGN","FINE_WT","LEDR_KEY","ENTRY_TIME","DATA_TYPE","IT_TYPE")
+       VALUES ($1,'01','01',$2,'WHS','00009',$3::date,'WHCUST',0,0,'+',1.234,'OLD-SILVER-ROW',$3::timestamp,'A','S')`,
+      tenantId,
+      YEAR,
+      `${startYear}-06-01`,
+    );
     // Web vouchers posted before AC_DATA carried the voucher time hold the bare date: still not in their own opening.
     await exec(
       `UPDATE "AC_DATA" SET "ENTRY_TIME"="VCH_DATE"::timestamp WHERE tenant_id=$1 AND "VCH_NO"=$2 AND "CO_YEAR"=$3`,
@@ -334,15 +342,16 @@ describe('assertWholesaleItemCodes', () => {
       });
       expect(printed.statusCode, printed.body).toBe(200);
       const read = (label: string) =>
-        new RegExp(`${label}<\\/td><td class="r">([\\d,.]+)<`).exec(printed.body)?.[1];
+        new RegExp(`${label}<\\/td><td class="r">([\\d,.]*)<`).exec(printed.body)?.[1];
       return [read('Oppning Bal :'), read('Closing Bal :'), read('Closing Silver :')];
     };
-    // SILVER_THREE_DIGIT blank: silver "0.00" (TR_WH_SALE.cs:13777-13778).
-    expect(await balances(numbers[2]!)).toEqual(['0.00', '250.00', '0.00']);
-    expect(await balances(numbers[0]!)).toEqual(['250.00', '9,790.00', '0.00']);
-    expect(await balances(numbers[1]!)).toEqual(['9,790.00', '10,790.00', '0.00']);
+    // SILVER_THREE_DIGIT blank: the form passes silver at two decimals (TR_WH_SALE.cs:13777-13778), and the file prints
+    // the number it gets with three. An opening balance of 0 prints nothing (U415).
+    expect(await balances(numbers[2]!)).toEqual(['', '250.00', '1.230']);
+    expect(await balances(numbers[0]!)).toEqual(['250.00', '9790.00', '1.230']);
+    expect(await balances(numbers[1]!)).toEqual(['9790.00', '10790.00', '1.230']);
     await exec(`UPDATE "CO_SET_NEW" SET "SILVER_THREE_DIGIT"='Y' WHERE tenant_id=$1`, tenantId);
-    expect((await balances(numbers[0]!))[2]).toBe('0.000');
+    expect((await balances(numbers[0]!))[2]).toBe('1.234');
     for (const no of numbers) {
       const view = await app.inject({
         method: 'GET',
@@ -357,7 +366,10 @@ describe('assertWholesaleItemCodes', () => {
       });
       expect(deleted.statusCode, deleted.body).toBe(200);
     }
-    await exec(`DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "LEDR_KEY"='OLD-YEAR-ROW'`, tenantId);
+    await exec(
+      `DELETE FROM "AC_DATA" WHERE tenant_id=$1 AND "LEDR_KEY" IN ('OLD-YEAR-ROW','OLD-SILVER-ROW')`,
+      tenantId,
+    );
   });
   it('G14: lists the print files, Set moves the default, and prints the ticked copies with their InVoiceType', async () => {
     const files = () =>

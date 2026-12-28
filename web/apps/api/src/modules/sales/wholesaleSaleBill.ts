@@ -13,8 +13,6 @@ const figure = billFigures('WhSalesBill');
 export interface WholesaleBalances {
   opening: { amount: number; gold: number; silver: number };
   closing: { amount: number; gold: number; silver: number };
-  /** Decimals of the silver lines: 3 when the company sets SILVER_THREE_DIGIT, else 2 (TR_WH_SALE.cs:13777-13778). */
-  silverDigits?: 2 | 3;
 }
 
 /** The stored RATE_CUT_DATA band the bill prints (column names as the report reads them). */

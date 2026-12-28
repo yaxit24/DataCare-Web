@@ -55,7 +55,7 @@ export async function wholesaleBalancesTx(
     acCode,
     type,
   );
-  // CO_SET_NEW.SILVER_THREE_DIGIT 'Y' prints silver "0.000", anything else "0.00" (:13777-13778, UT_SETTING_MAIN.cs:9381).
+  // CO_SET_NEW.SILVER_THREE_DIGIT 'Y' passes silver at "0.000", anything else "0.00" (:13777-13778, UT_SETTING_MAIN.cs:9381).
   const [company] = await tx.$queryRawUnsafe(
     `SELECT upper(btrim(coalesce("SILVER_THREE_DIGIT"::text,''))) AS digits FROM "CO_SET_NEW"
       WHERE tenant_id=$1 AND "CO_CODE"=$2 LIMIT 1`,
@@ -68,5 +68,5 @@ export async function wholesaleBalancesTx(
     gold: round(Number(row?.[`${prefix}_gold`] ?? 0), 3),
     silver: round(Number(row?.[`${prefix}_silver`] ?? 0), silverDigits),
   });
-  return { opening: side('op'), closing: side('cl'), silverDigits };
+  return { opening: side('op'), closing: side('cl') };
 }

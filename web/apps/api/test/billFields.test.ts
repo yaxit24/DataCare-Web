@@ -83,7 +83,7 @@ it('U418, U419: RateCutBill prints silver to 3 decimals, a zero balance blank, a
       ...{ company, party: { AC_ADD1: '1 Road' } },
       balances: {
         opening: { amount: 0, gold: 0, silver: 99.7 },
-        ...{ closing: { amount: 0, gold: 1.5, silver: 0 }, silverDigits: 2 },
+        ...{ closing: { amount: 0, gold: 1.5, silver: 0 } },
       },
     }),
   );
