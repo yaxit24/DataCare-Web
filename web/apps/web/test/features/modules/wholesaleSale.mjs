@@ -2545,7 +2545,7 @@ export const wholesaleSale = {
         );
         const shows = [
           PARTIES.local.name,
-          '59,540.00',
+          '59540.00',
           'Issue Item',
           'Purchase Fine',
           'Sales Fine',
