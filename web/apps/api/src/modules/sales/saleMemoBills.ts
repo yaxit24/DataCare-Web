@@ -12,6 +12,8 @@ import { crystalToWords } from './orderCancelPrint.js';
  * - The head is the company's name, address and phones, always CO_MAST's; no GSTIN, no HSN and no split of the tax.
  * - The columns are SNO, Item Name, Pcs., Gr Wt., Net Wt, Rate, Lbr Rate, Net Amount; Hz has Oth Amt before the last.
  *   `@ItemName` is the tag number and, on Hz, the line's remark, on Vr the item's name. No row adds the columns up.
+ * - The stones print on Vr alone, their IT_NET_AMT under Lbr Rate (Field20 at 5753, Lbr Rate at 5775). Hz hides its Detail
+ *   area (EnableHideForDrillDown, SalesBillHz.xml:1195-1196), as WhSalesBill does (U341).
  * - Below: Vch Desc, Net Amount, then Discount, one Tax row and each tender only when its column is not 0, Total Amount
  *   with the words, and Bill Oustanding always. The captions are the files'.
  * - The party's balances, not for the counter cash party: on Hz both at the foot, on Vr "Amt Bal :" in the head and
@@ -55,8 +57,8 @@ export function saleMemoBillHtml(
     right(some(d.grossWt, (v) => v.toFixed(2))) +
     right('') +
     right(some(d.rate, money)) +
-    right('').repeat(hz ? 2 : 1) +
-    right(hz ? some(d.netAmount, money) : money(d.netAmount)) +
+    right(money(d.netAmount)) +
+    right('') +
     '</tr>';
   const rows = bill.lines
     .map((l) => {
@@ -72,7 +74,7 @@ export function saleMemoBillHtml(
         (hz ? right(money(l.OTH_AMT)) : '') +
         right(money(l.NET_AMT)) +
         '</tr>' +
-        ((l.SUB_ITEMS ?? []) as SaleSubItem[]).map(stone).join('')
+        (hz ? [] : ((l.SUB_ITEMS ?? []) as SaleSubItem[])).map(stone).join('')
       );
     })
     .join('');

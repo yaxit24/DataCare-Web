@@ -48,7 +48,7 @@ const totals = (html: string) =>
   );
 
 describe('SalesBillHz', () => {
-  it('has its own columns, with the remark behind the tag, and the stone under the line', () => {
+  it('has its own columns, with the remark behind the tag, and no stones (U435)', () => {
     const html = print('hz');
     expect(heads(html)).toEqual([
       'SNO',
@@ -72,7 +72,7 @@ describe('SalesBillHz', () => {
       '500.00',
       '12,000.00',
     ]);
-    expect(cells(html, 1)).toEqual(['', 'Ruby', '3', '0.50', '', '', '', '', '500.00']);
+    expect(html).not.toContain('Ruby');
   });
   it('adds up with one Tax row, leaves out what is 0 and prints the words in capitals', () => {
     expect(totals(print('hz'))).toEqual([
@@ -109,7 +109,7 @@ describe('SalesBillHz', () => {
 });
 
 describe('SalesBillVr', () => {
-  it('has no Oth Amt column and names the item', () => {
+  it('has no Oth Amt column, names the item and prints the stone amount under Lbr Rate (U436)', () => {
     const html = print('vr');
     expect(heads(html)).not.toContain('Oth Amt');
     expect(cells(html, 0)).toEqual([
@@ -122,6 +122,7 @@ describe('SalesBillVr', () => {
       '750.00',
       '12,000.00',
     ]);
+    expect(cells(html, 1)).toEqual(['', 'Ruby', '3', '0.50', '', '', '500.00', '']);
   });
   it('prints Amt Bal in the head and Os Bal at the foot, small words, and no Ref No', () => {
     const html = print('vr');
