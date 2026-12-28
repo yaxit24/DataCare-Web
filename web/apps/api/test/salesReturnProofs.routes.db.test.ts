@@ -367,7 +367,16 @@ const body = (overrides: Record<string, unknown> = {}) => ({
       try {
         const original = await print('');
         expect(original).toContain('ORIGINAL FOR RECIPIENT');
-        expect(original).toContain('Chq No : CH778899');
+        // U439: the section is hidden by the sale's own CHQ_AMT at 0 (SalesRtnA4Gst.xml:2284), as on a plain return.
+        expect(original).not.toContain('Chq No : CH778899');
+        await sql(
+          `UPDATE "SL_DATA" SET "CHQ_AMT"=1 WHERE tenant_id=$1 AND "CO_BOOK"='SRT' AND "VCH_NO"=$2`,
+          tenantId,
+          vchNo,
+        );
+        expect(await print('')).toMatch(
+          /Chq No : CH778899 Chq Amount :<\/td><td class="r">500\.00</,
+        );
         expect(await print('&copy=D')).toContain('DUPLICATE FOR SUPPLIER');
         expect(await print('&copy=T')).toContain('TRIPLICATE FOR TRANSPORTER');
       } finally {
