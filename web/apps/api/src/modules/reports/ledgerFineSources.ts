@@ -21,8 +21,11 @@ import { upToYear } from '../shared/sessionYear.js';
 interface Cols {
   sec: number;
   isr: string;
+  year: string;
   coBook: string;
   vchNo: string;
+  /** VCH_TYPE: the short name the prints show for the book. */
+  vtype: string;
   book: string;
   date: string;
   lc: string;
@@ -41,6 +44,8 @@ interface Cols {
   amt?: string;
   cr?: string;
   dr?: string;
+  /** LBR_AMT + OTH_AMT. */
+  oth?: string;
   sign: string;
   dataType: string;
 }
@@ -56,6 +61,7 @@ function select(c: Cols, from: string, where: string): string {
     ${t(c.ld)} AS ld_code, ${t(c.it)} AS it_code, ${t(c.desc)} AS it_desc, ${t(c.tag)} AS tag_no,
     ${n(c.pcs)} AS pcs, ${n(c.gwt)} AS gwt, ${n(c.nwt)} AS nwt, ${n(c.touch)} AS touch, ${n(c.west)} AS west,
     ${n(c.fine)} AS fine, ${n(c.rate)} AS rate, ${n(c.amt)} AS amt, ${n(c.cr)} AS cr, ${n(c.dr)} AS dr,
+    ${n(c.oth)} AS oth, ${t(c.year)} AS co_year, ${t(c.vtype)} AS vch_type,
     ${t(c.sign)} AS sign, ${t(c.dataType)} AS data_type
     FROM ${from} WHERE ${where}`;
 }
@@ -72,8 +78,10 @@ function detailLine(sec: number, table: string, mainBook: string, itType: 'G' | 
     {
       sec,
       isr: 'a."SR_NO"',
+      year: 'a."CO_YEAR"',
       coBook: 'a."CO_BOOK"',
       vchNo: 'a."VCH_NO"',
+      vtype: 'a."VCH_TYPE"',
       book: 'c."MAIN_BOOK"',
       date: 'a."VCH_DATE"',
       lc: 'a."LC_CODE"',
@@ -88,6 +96,7 @@ function detailLine(sec: number, table: string, mainBook: string, itType: 'G' | 
       fine: 'a."ITM_FINE"',
       rate: 'a."ITM_RATE"',
       amt: 'a."ITM_AMT"',
+      oth: 'coalesce(a."LBR_AMT",0)+coalesce(a."OTH_AMT",0)',
       sign: "'+'",
       dataType: 'c."DATA_TYPE"',
     },
@@ -102,8 +111,10 @@ function otherFine(sec: number, table: string, mainBook: string): string {
     {
       sec,
       isr: 'a."SR_NO"',
+      year: 'a."CO_YEAR"',
       coBook: 'a."CO_BOOK"',
       vchNo: 'a."VCH_NO"',
+      vtype: 'a."VCH_TYPE"',
       book: 'c."MAIN_BOOK"',
       date: 'a."VCH_DATE"',
       lc: 'a."LC_CODE"',
@@ -129,8 +140,10 @@ function purchaseSilverFine(sec: number, mainBook: string): string {
     {
       sec,
       isr: 'a."SR_NO"',
+      year: 'a."CO_YEAR"',
       coBook: 'a."CO_BOOK"',
       vchNo: 'a."VCH_NO"',
+      vtype: 'a."VCH_TYPE"',
       book: 'c."MAIN_BOOK"',
       date: 'a."VCH_DATE"',
       lc: 'a."LC_CODE"',
@@ -154,8 +167,10 @@ function leg(sec: number, isr: string, cols: Partial<Cols>, where: string): stri
     {
       sec,
       isr,
+      year: 'd."CO_YEAR"',
       coBook: 'd."CO_BOOK"',
       vchNo: 'd."VCH_NO"',
+      vtype: 'd."VCH_TYPE"',
       book: 'd."BOOK_NAME"',
       date: 'd."VCH_DATE"',
       lc: 'd."LC_CODE"',
@@ -186,8 +201,10 @@ function mainStock(itType: 'G' | 'S', books: readonly string[]): string {
     {
       sec: 1,
       isr: 'a."ISR_NO"',
+      year: 'a."CO_YEAR"',
       coBook: 'a."CO_BOOK"',
       vchNo: 'a."VCH_NO"',
+      vtype: 'a."VCH_TYPE"',
       book: 'a."BOOK_NAME"',
       date: 'a."VCH_DATE"',
       lc: 'a."LC_CODE"',
@@ -202,6 +219,7 @@ function mainStock(itType: 'G' | 'S', books: readonly string[]): string {
       fine: 'a."ITM_FINE"',
       rate: 'a."ITM_RATE"',
       amt: 'a."ITM_AMT"',
+      oth: 'coalesce(a."LBR_AMT",0)+coalesce(a."OTH_AMT",0)',
       sign: 'a."ITM_SIGN"',
       dataType: 'a."DATA_TYPE"',
     },
@@ -216,8 +234,10 @@ function cutStock(sec: number, itType: 'G' | 'S'): string {
     {
       sec,
       isr: 'a."SR_NO"',
+      year: 'a."CO_YEAR"',
       coBook: 'a."CO_BOOK"',
       vchNo: 'a."VCH_NO"',
+      vtype: 'a."VCH_TYPE"',
       book: 'c."MAIN_BOOK"',
       date: 'a."VCH_DATE"',
       lc: 'a."LC_CODE"',
@@ -243,8 +263,10 @@ function rateCutReceipt(sec: number, itType: 'G' | 'S'): string {
     {
       sec,
       isr: 'a."SR_NO"',
+      year: 'a."CO_YEAR"',
       coBook: 'a."CO_BOOK"',
       vchNo: 'a."VCH_NO"',
+      vtype: 'a."VCH_TYPE"',
       book: 'c."MAIN_BOOK"',
       date: 'a."VCH_DATE"',
       lc: 'a."LC_CODE"',
@@ -256,6 +278,7 @@ function rateCutReceipt(sec: number, itType: 'G' | 'S'): string {
       touch: 'a."ITM_TOUCH"',
       west: 'a."ITM_WEST_PRC"',
       fine: 'a."ITM_FINE"',
+      oth: 'coalesce(a."LBR_AMT",0)+coalesce(a."OTH_AMT",0)',
       sign: "'+'",
       dataType: 'c."DATA_TYPE"',
     },
@@ -360,8 +383,10 @@ export const GOLD_SOURCES: readonly string[] = [
     {
       sec: 13,
       isr: 'r."SR_NO"',
+      year: 'r."CO_YEAR"',
       coBook: 'r."CO_BOOK"',
       vchNo: 'r."VCH_NO"',
+      vtype: 'r."VCH_TYPE"',
       book: 'r."BOOK_NAME"',
       date: 'r."VCH_DATE"',
       lc: 'r."LC_CODE"',
@@ -405,8 +430,10 @@ export const GOLD_SOURCES: readonly string[] = [
       {
         sec: side === 'DR' ? 20 : 21,
         isr: "'1'",
+        year: 'a."CO_YEAR"',
         coBook: 'a."CO_BOOK"',
         vchNo: 'a."VCH_NO"',
+        vtype: 'a."VCH_TYPE"',
         book: 'c."MAIN_BOOK"',
         date: 'a."VCH_DATE"',
         lc: 'a."LC_CODE"',
@@ -440,8 +467,10 @@ export const SILVER_SOURCES: readonly string[] = [
       {
         sec: side === 'DR' ? 5 : 6,
         isr: "'0'",
+        year: 'a."CO_YEAR"',
         coBook: 'a."CO_BOOK"',
         vchNo: 'a."VCH_NO"',
+        vtype: 'c."BOOK_SNAME"',
         book: 'c."MAIN_BOOK"',
         date: 'a."VCH_DATE"',
         lc: 'a."LC_CODE"',
