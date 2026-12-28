@@ -46,7 +46,7 @@ databaseDescribe('sale bill readers attach the SL_IDTL rows to their own line', 
   ) =>
     sql(
       `INSERT INTO "SL_IDTL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","IT_CODE","IT_PCS","IT_GWT","IT_RATE","IT_AMT","IT_NET_AMT")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13+1)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::float8,$13::float8+1)`,
       TENANT,
       KEY.CO,
       KEY.LC,

@@ -276,7 +276,7 @@ export function salesInvoicePrintCases(h) {
       'print.estimate-hz-and-vr',
       'T16',
       'output',
-      'W9 (B356), TR_SALE.cs:13780-13817, :16288-16315: a type M book offers SalesBillA4, SalesBillHz and SalesBillVr; the chosen one prints its own columns: Hz Lbr Rate and Oth Amt, Vr Lbr Rate alone, both one Tax row and no HSN',
+      'W9 (B356), TR_SALE.cs:13780-13817, :16288-16315: a type M book offers SalesBillA4, SalesBillHz and SalesBillVr; the chosen one prints its own columns: Hz Lbr Rate and Oth Amt, Vr Lbr Rate alone, both without HSN and, as the book has no tax, without a Tax row',
       async (ctx) => {
         const { page } = await ctx.session();
         const type = (value) =>
@@ -318,12 +318,13 @@ export function salesInvoicePrintCases(h) {
             };
             pages.push(await popup.content());
             await popup.close();
-            return { ...shown, totals: shown.totals.map((row) => row.split('\t')).slice(1, 3) };
+            return { ...shown, totals: shown.totals.map((row) => row.split('\t')).slice(1) };
           };
           const totals = [
-            ['Tax : 3%', money(line.tax)],
             ['Total Amount :', money(line.total)],
+            ['Bill Oustanding :', money(line.total)],
           ];
+          assert.equal(line.tax, 0);
           const hz = await read('SalesBillHz');
           assert.deepEqual(hz, {
             heads: ['Rate', 'Lbr Rate', 'Oth Amt', 'Net Amount'],
