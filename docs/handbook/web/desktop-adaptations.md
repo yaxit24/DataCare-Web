@@ -2479,7 +2479,7 @@ purchases without hallmark tax (Purchase With Hm Tax = N)`) instead of posting t
   auto-save (U18, `TempSave`) keeps the voucher open, as before.
 - **Wh Sales, safer answers (WP-FX6).** Where the desktop accepts or drops something without a word, the web says so and
   saves nothing: a receive row with a weight or value but no item (`TR_WH_SALE.cs:13240` leaves it out), a form with
-  nothing in it (`:12914` clears it), and a leg
+  nothing in it, or with received or paid money alone (`:12914` clears it; G343), and a leg
   whose account the book does not have (`Ac_Ledr.cs:613-779` leaves it out, and the voucher does not balance). The two
   silver legs 07 and 14 are the exception: a book without the silver accounts posts none, as on the desktop.
 - **New Print Insert refuses an empty name (WHS-055).** The desktop adds whatever the box holds to `PRINT_MAST` under company

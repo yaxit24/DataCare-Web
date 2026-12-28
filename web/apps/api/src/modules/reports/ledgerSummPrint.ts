@@ -154,7 +154,8 @@ function halfLines(r: SummResult, sign: '+' | '-', cfg: HalfCfg): SideLine[] {
   const amtOf = (x: SummRow): number => (jma ? x.crAmt : x.drAmt);
   const itKey = (x: SummRow): string =>
     cfg.byItem
-      ? `${cfg.byBook ? `${x.coBook ?? ''}|` : ''}${x.itCode ?? ''}${x.touch}${x.west}`
+      ? // LD_CODE is a group of its own above @ItmTchGroup (JmUdFineHz.xml:314-317), so a cut and a bank leg stay apart (U414).
+        `${x.ldCode ?? ''}|${cfg.byBook ? `${x.coBook ?? ''}|` : ''}${x.itCode ?? ''}${x.touch}${x.west}`
       : `${x.coBook ?? ''}|${x.coYear ?? ''}|${x.vchNo ?? ''}`;
   const acName = (x: SummRow): string =>
     cfg.rateCutLabel ? ((x.ldCode ?? '') === '' ? 'RATE CUT' : (x.ldName ?? '')) : (x.ldName ?? '');

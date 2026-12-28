@@ -1778,6 +1778,9 @@ export async function getBullionSale(
   return readRateCut(prisma, scope, requestedVoucherNo, { bookGuard: 'bullion-sale' });
 }
 
+/** G343: money alone leaves every figure of TR_WH_SALE.cs:12914 at 0, and the desktop then writes no voucher at all. */
+const NOTHING_TO_SAVE = 'Nothing to save: this voucher has no item, no rate cut and no fine kasar';
+
 export async function writeRateCut(
   prisma: any,
   input: RateCutInput,
@@ -1797,11 +1800,12 @@ export async function writeRateCut(
     input.settleCrAmt,
     input.settleDrFine,
     input.settleCrFine,
+    // Fine Kasar alone is saved too: it is part of nTotFineDr / nTotFineCr (TR_WH_SALE.cs:12914, :15589-15590).
+    input.ksrFineDr,
+    input.ksrFineCr,
   ].some((value) => num(value) !== 0);
   if (!issuedInput.length && !receivedInput.length && !settles) {
-    throw new RateCutValidationError(
-      'rate-cut requires at least one issued or received line, or a money/fine settlement',
-    );
+    throw new RateCutValidationError(NOTHING_TO_SAVE);
   }
   const quotation = options.bookGuard === 'wholesale-quotation';
   const workflow: RateCutWorkflow = options.bookGuard === 'bullion-sale' ? 'bullion' : 'wholesale';
@@ -2066,10 +2070,10 @@ export async function writeRateCut(
       figures.crAmt,
       figures.drFine,
       figures.crFine,
+      figures.ksrFineDr,
+      figures.ksrFineCr,
     ].some((value) => num(value) !== 0);
-    if (!postsSomething) {
-      throw new RateCutValidationError('rate-cut voucher has no fine and no value to post');
-    }
+    if (!postsSomething) throw new RateCutValidationError(NOTHING_TO_SAVE);
     const headerTotals = rateCutHeaderTotals(figures, totals.totalNet, receivedTotals.totalNet);
     // TR_WH_SALE.cs:12784-12831: defaulter outstanding, cheque and card without bank (wholesaleSaveChecks.ts).
     if (desktopSaveChecks) await wholesaleChecksOnBand(tx, input, headerTotals, figures);

@@ -218,6 +218,42 @@ describe('assertWholesaleItemCodes', () => {
     // The year comes first (TR_WH_SALE.cs:12833 before :12839).
     await refuses(sale({ vchDate: `${startYear}-03-31` }), WHOLESALE_MESSAGES.outsideYear);
   });
+  it('WHS-260: money alone is no voucher, a fine kasar alone is one (TR_WH_SALE.cs:12914, G343)', async () => {
+    const empty = { lines: [], fineRate: undefined, settleCrFine: undefined };
+    await refuses(
+      sale({ ...empty, pay: { cash: 20000 } }),
+      'Nothing to save: this voucher has no item, no rate cut and no fine kasar',
+    );
+    const saved = await post(sale({ ...empty, pay: undefined, ksrFineCr: 0.25 }));
+    expect(saved.statusCode, saved.body).toBe(201);
+    const vchNo = String(saved.json().vchNo).padStart(5, '0');
+    const header: unknown[] = await owner.$queryRawUnsafe(
+      `SELECT "KSR_FINE_CR"::float8 AS cr,"KSR_FINE_DR"::float8 AS dr,"TOT_FINE_CR"::float8 AS tot
+         FROM "RATE_CUT_DATA" WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2`,
+      tenantId,
+      vchNo,
+    );
+    expect(header).toEqual([{ cr: 0.25, dr: 0, tot: 0.25 }]);
+    const legs: unknown[] = await owner.$queryRawUnsafe(
+      `SELECT "FINE_WT"::float8 AS fine,"SIGN" AS sign FROM "AC_DATA"
+        WHERE tenant_id=$1 AND "CO_BOOK"='WHS' AND "VCH_NO"=$2 AND "AC_CODE"='WHCUST'`,
+      tenantId,
+      vchNo,
+    );
+    expect(legs).toEqual([{ fine: 0.25, sign: '+' }]);
+    const view = await app.inject({
+      method: 'GET',
+      url: `/wholesale-sales/${vchNo}?coBook=WHS`,
+      headers: { cookie },
+    });
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/wholesale-sales/${vchNo}?expectedVersion=${view.json().version}`,
+      headers: { cookie },
+      payload: { book: 'WHS' } as any,
+    });
+    expect(deleted.statusCode, deleted.body).toBe(200);
+  });
   it('refuses a receive row with weight but no item code, by its row number', async () => {
     await refuses(
       sale({ receivedLines: [{ grossWt: 5, touch: 100 }] }),
