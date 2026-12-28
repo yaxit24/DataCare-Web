@@ -104,6 +104,13 @@ export const linkedPurchaseCell = (dialog, field) =>
     ? dialog.locator('table.grid tbody tr').first().locator('input').first()
     : dialog.locator(`[data-cell="${field}"]`).first();
 
+/** U484: ItName stands right of ItCode in the stone grid. */
+export async function stoneNameHeading(page) {
+  await stoneGrid(page).waitFor();
+  const heads = (await stoneGrid(page).locator('thead th').allInnerTexts()).map((t) => t.trim());
+  assert.deepEqual(heads.slice(0, 3), ['Sr', 'ItCode', 'ItName'], heads.join(' '));
+}
+
 /** U484: the stone grid shows ItName right of ItCode, the item master's name, and Enter stops in it (MSG_IDTL col 2). */
 export async function stoneItemName(ctx, page, code, at = 1) {
   const [item] = await ctx.rows(
@@ -112,8 +119,7 @@ export async function stoneItemName(ctx, page, code, at = 1) {
   );
   const want = String(item.name).trim();
   assert.ok(want, `${code} has a name`);
-  const heads = (await stoneGrid(page).locator('thead th').allInnerTexts()).map((t) => t.trim());
-  assert.deepEqual(heads.slice(0, 3), ['Sr', 'ItCode', 'ItName'], heads.join(' '));
+  await stoneNameHeading(page);
   const name = stoneGrid(page).getByLabel(`ItName row ${at}`, { exact: true });
   for (let i = 0; i < 100 && (await name.inputValue()) !== want; i++)
     await page.waitForTimeout(100);
