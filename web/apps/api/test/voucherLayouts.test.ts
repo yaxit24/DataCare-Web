@@ -115,5 +115,12 @@ it.each([
   ['{SL_ORD_DETL.ITM_PCS}', '1', '1'],
   ['{SL_ORD_DETL.NET_AMT}', '', ''],
 ])('U357: the order files print %s %s as %s', (field, value, shown) => {
-  expect(orderNumberText(field, value)).toBe(shown);
+  expect(orderNumberText('OrderBill', field, value)).toBe(shown);
 });
+
+it.each(['TourOrdVch', 'TourOrdImg'])(
+  'U357: %s was not measured and prints as stored',
+  (report) => {
+    expect(orderNumberText(report, '{SL_ORD_IDTL.IT_GWT}', '0.123')).toBe('0.123');
+  },
+);
