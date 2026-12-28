@@ -215,8 +215,13 @@ databaseDescribe('image report binding from saved scoped order identities', () =
         const html = renderReportLayout(spec, bound!);
         expect(html.match(/<img /g)).toHaveLength(2);
         expect(html.match(/data-section="Section17"/g)).toHaveLength(3);
+        // U357: only the Sales Order file was measured; TourOrdImg prints the stored figure.
         expect(
-          html.match(/data-field="\{SL_ORD_DETL.NET_AMT\}"[^>]*>100\.00<\/div>/g),
+          html.match(
+            family.report === 'OrdVchImg'
+              ? /data-field="\{SL_ORD_DETL.NET_AMT\}"[^>]*>100\.00<\/div>/g
+              : /data-field="\{SL_ORD_DETL.NET_AMT\}"[^>]*>100<\/div>/g,
+          ),
         ).toHaveLength(1);
         expect(html).toContain('class="order-object order-image-absent" data-parent="3"');
         expect(bound?.header['#RTotal0']).toBe('6');

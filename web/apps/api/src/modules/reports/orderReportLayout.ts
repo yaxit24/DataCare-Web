@@ -66,7 +66,7 @@ export function renderOrderReportLayout(spec: RptSpec, options: OrderLayoutOptio
       o.type === 'TextObject'
         ? (o.text ?? '')
         : o.type === 'FieldObject'
-          ? orderNumberText(o.dataSource ?? '', field(o.dataSource ?? '', row))
+          ? orderNumberText(spec.report, o.dataSource ?? '', field(o.dataSource ?? '', row))
           : '';
     const font = o.font;
     const fontPx = ((font?.points ?? 9) * 4) / 3;

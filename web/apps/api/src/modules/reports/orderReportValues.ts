@@ -78,9 +78,12 @@ export function orderWholeAmountWords(value: string): string {
 
 /**
  * U357: the number formats measured in OrderBill, OrdVchImg and OrderVch (extraction_output/rpt_formats.json): weights three
- * decimals but the stones' IT_GWT two, amounts two, the counts none; LBR_RATE and OTH_AMT alone group their digits.
+ * decimals but the stones' IT_GWT two, amounts two, the counts none; LBR_RATE and OTH_AMT alone group their digits. The two
+ * Tour Order files were not measured, so their figures print as they are stored.
  */
-export function orderNumberText(source: string, value: string): string {
+const MEASURED_ORDER_REPORTS = new Set(['OrderBill', 'OrdVchImg', 'OrderVch']);
+export function orderNumberText(report: string, source: string, value: string): string {
+  if (!MEASURED_ORDER_REPORTS.has(report)) return value;
   const name = source.replace(/^\{(?:\w+\.)?|\}$/g, '');
   if (value.trim() === '' || !Number.isFinite(Number(value))) return value;
   if (name === 'ITM_GWT' || name === 'ITM_NWT' || name === '#RTotal0')
