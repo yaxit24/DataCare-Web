@@ -56,7 +56,7 @@ describe('B133: a non-tax Purchase Return prints PrRtnBill', () => {
   it('prints the Tax row only when the bill has tax (U448, PrRtnBill.xml:1210)', () => {
     expect(html).not.toContain('Tax : ');
     const taxed = prRtnBillHtml({ ...bill, header: { ...bill.header, TAX_PRC: 3, TAX_AMT: 1860 } });
-    expect(taxed).toContain('<td>Tax : 3%</td><td class="r">1860.00</td>');
+    expect(taxed).toContain('<td>Tax : 3.00%</td><td class="r">1860.00</td>');
   });
 
   it('prints Receive Amt, Vch Desc, Kasar, Outstanding and the six balances with Cr/Dr', () => {

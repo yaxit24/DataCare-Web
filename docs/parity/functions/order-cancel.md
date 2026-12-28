@@ -93,6 +93,6 @@ tags those orders held back into stock.
 | ORC-063 | Esc: order grid to tag grid, tag grid to Employee, then close when nothing changed | TR_SL_ORD_ADJ.cs:3758-3790 | `apps/web/app/(app)/txn/order-cancel/page.tsx:529-554` | SAME | apps/web/test/features/modules/orderCancel.mjs (keys.arrows-esc-delete-and-print-menu) | - |
 | ORC-064 | Print, Save, Cancel, Delete, Exit on Alt+P, S, C, D, X | TR_SL_ORD_ADJ.cs:991-1476 | `apps/web/app/(app)/txn/order-cancel/page.tsx:608-632` | SAME | WIN2-VERIFY-2.md row U04 | A saved voucher's button reads Update; Print works only on an opened voucher. |
 | ORC-065 | "You Have No Print Rights....." | TR_SL_ORD_ADJ.cs:3798-3802 | `apps/api/src/routes/orderCancel.ts:225-231` | SAME | apps/web/test/features/modules/orderCancel.mjs (rights.edit-delete-print-denied) | - |
-| ORC-066 | OrderCancelVch print | TR_SL_ORD_ADJ.cs:3808-3846 | `apps/api/src/modules/sales/orderCancelPrint.ts:1-154` | SAME | apps/web/test/features/modules/orderCancel.mjs (output.order-cancel-voucher) | Fixed (U440): no page number, its section is suppressed (OrderCancelVch.xml:357). |
+| ORC-066 | OrderCancelVch print | TR_SL_ORD_ADJ.cs:3808-3846 | `apps/api/src/modules/sales/orderCancelPrint.ts:1-156` | SAME | apps/web/test/features/modules/orderCancel.mjs (output.order-cancel-voucher) | Fixed (U440): no page number, its section is suppressed (OrderCancelVch.xml:357). Fixed (U471): amounts without a thousands separator. |
 
 Not reachable in Lite: 1 branch, the party list of all branches (`:2620-2627`).

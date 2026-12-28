@@ -108,6 +108,17 @@ const FILES: Array<[string, BillLayout, Record<string, string>]> = [
       ...{ totalFine: 'Sum ITM_FINE@Section13' },
     },
   ],
+  ['OrderCancelVch', 'OrderCancelVch', { bal: '@OpAmt @ClAmt', paid: 'PAID_AMT' }],
+  ['ContraBill', 'ContraBill', { amount: 'CR_AMT DR_AMT' }],
+  ['FineJvBill', 'FineJvBill', { fine: 'CR_FINE DR_FINE' }],
+  [
+    ...(['TagCanBill', 'TagCanBill'] as const),
+    {
+      ...{ pcs: 'ITM_PCS', wt: 'ITM_GWT ITM_NWT', rate: 'ITM_RATE', amount: 'ITM_AMT' },
+      ...{ oth: 'OTH_AMT', sumPcs: '#RTotal1', sumWt: '#RTotal2 #RTotal3' },
+      sumAmt: '#RTotal4 #RTotal5',
+    },
+  ],
   [
     ...(['TagReNumberVch', 'TagReNumberVch'] as const),
     {

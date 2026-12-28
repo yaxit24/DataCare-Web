@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contraVoucherHtml } from '../src/modules/finance/contraVoucher.js';
+import { contraVoucherHtml, fineJvVoucherHtml } from '../src/modules/finance/contraVoucher.js';
 
 /**
  * B135 (WP-P1): ContraBill (web/apps/api/report-specs/ContraBill.spec.json). Column heads Party Name, Cr Amount,
@@ -39,10 +39,10 @@ describe('B135: Contra prints as ContraBill', () => {
       '<th style="width:56%">Party Name</th><th class="r">Cr Amount</th><th class="r">Dr Amount</th>',
     );
     expect(html).toContain(
-      '<tr><td>CASH ON HAND</td><td class="r">777.00</td><td class="r">0.00</td></tr>',
+      '<tr><td>CASH ON HAND</td><td class="r">777.00</td><td class="r"></td></tr>',
     );
     expect(html).toContain(
-      '<tr><td>BANK A/C</td><td class="r">0.00</td><td class="r">777.00</td></tr>',
+      '<tr><td>BANK A/C</td><td class="r"></td><td class="r">777.00</td></tr>',
     );
     expect(html.indexOf('CASH ON HAND')).toBeLessThan(html.indexOf('TO BANK'));
     expect(html.indexOf('TO BANK')).toBeLessThan(html.indexOf('BANK A/C</td>'));
@@ -59,6 +59,23 @@ describe('B135: Contra prints as ContraBill', () => {
       'Authorised Signatory',
     ])
       expect(html).not.toContain(text);
+  });
+
+  it('U470, U471: the file’s address lines and no tax numbers; no separator; a zero side of a Fine JV is blank', () => {
+    const company = {
+      ...{ CO_NAME: 'E2E JEWELLERS', CO_ADD1: '12 Bazar', CO_CITY: 'Surat', CO_PIN: '395003' },
+      ...{ CO_GST_NO: '24ABCDE1234F1Z5', CO_PAN_NO: 'ABCDE1234F', CO_STATE: 'Gujarat' },
+    };
+    const contra = contraVoucherHtml([{ ...rows[0], CR_AMT: 123456.5 }], { company });
+    expect(contra).toContain('<td class="r">123456.50</td><td class="r"></td>');
+    const fine = fineJvVoucherHtml([{ RESOLVED_NAME: 'P1', CR_FINE: 1.5, DR_FINE: 0 }], {
+      company,
+    });
+    expect(fine).toContain('<td class="r">1.500</td><td class="r"></td>');
+    for (const page of [contra, fine]) {
+      expect(page).toContain('12 Bazar<br/> , <br/>Surat Mo :  Ph : <');
+      expect(page).not.toMatch(/24ABCDE1234F1Z5|ABCDE1234F|Gujarat|395003/);
+    }
   });
 
   it('ends with For : company, Party signature. and signature.', () => {

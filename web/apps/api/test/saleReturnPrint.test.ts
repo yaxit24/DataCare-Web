@@ -203,7 +203,7 @@ describe('G10: Sales Return print variants', () => {
       '<td>7113</td><td>12800.00</td><td>192.00</td><td>192.00</td><td>384.00</td>',
     );
     expect(html).toContain('<td>Discount Amt :</td><td class="r">100.00</td>');
-    expect(html).toContain('<td>CGST : 1.5% :</td><td class="r">192.00</td>');
+    expect(html).toContain('<td>CGST : 1.50% :</td><td class="r">192.00</td>');
     expect(html).toContain('<td>Total Amount :</td><td class="r">13184.00</td>');
   });
 

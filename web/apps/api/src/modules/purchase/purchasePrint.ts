@@ -1,7 +1,13 @@
 import { formatDesktopDate, round } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
 import { docShell, esc, gstBillBody, num, saleBillFooter } from '../documents/docChrome.js';
-import { billFigures, headLines, joinedParts, partyGstLine } from '../documents/billFormats.js';
+import {
+  billFigures,
+  headLines,
+  joinedParts,
+  partyGstLine,
+  percentText,
+} from '../documents/billFormats.js';
 import { crystalToWords } from '../documents/crystalWords.js';
 import {
   documentCompanyTx,
@@ -284,7 +290,7 @@ export function purchasePlainBillHtml(d: PurchasePrintData): string {
     `<tfoot><tr><td></td><td class="r">Total :</td><td class="r">${figure('sumPcs', sPcs)}</td><td class="r">${figure('sumWt', sGwt)}</td>` +
     `<td class="r">${figure('sumWt', sNwt)}</td><td></td><td></td><td class="r">${figure('sumWt', sFine)}</td><td></td><td class="r">${figure('sumAmt', sNet)}</td></tr></tfoot></table>` +
     (num(h.TAX_AMT) !== 0
-      ? `<div class="lower"><div style="flex:1"></div><div class="tot"><table><tr><td>Tax : ${esc(num(h.TAX_PRC))}%</td><td class="r">${figure('foot', h.TAX_AMT)}</td></tr></table></div></div>`
+      ? `<div class="lower"><div style="flex:1"></div><div class="tot"><table><tr><td>Tax : ${percentText(h.TAX_PRC)}</td><td class="r">${figure('foot', h.TAX_AMT)}</td></tr></table></div></div>`
       : '');
   const b = d.balances;
   const received = num(h.CASH_AMT) + num(h.CARD_AMT) + num(h.CHQ_AMT);

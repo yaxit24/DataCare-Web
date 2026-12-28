@@ -1,6 +1,6 @@
 import { round } from '@datacare/core';
 import { escapeHtml } from '../reports/render.js';
-import { billFigures } from './billFormats.js';
+import { billFigures, percentText } from './billFormats.js';
 import { rupeesLine } from './crystalWords.js';
 /** Shared A4 print-document chrome for faithful customer/vendor/karigar-facing
  *  documents (GST tax invoice, purchase bill, karigar issue voucher…), mirroring
@@ -127,14 +127,18 @@ function companyBlock(company: any, fallbackName: string, head?: string[]): stri
     .filter(Boolean)
     .map(esc)
     .join(' · ');
-  const reg = [
-    c.CO_GST_NO && !head?.some((l) => l.startsWith('GSTIN')) && `<b>GSTIN:</b> ${esc(c.CO_GST_NO)}`,
-    c.CO_PAN_NO && `<b>PAN:</b> ${esc(c.CO_PAN_NO)}`,
-    c.CO_STATE &&
-      `<b>State:</b> ${esc(c.CO_STATE)}${c.CO_STATE_CODE ? ` (${esc(c.CO_STATE_CODE)})` : ''}`,
-  ]
-    .filter(Boolean)
-    .join('<br/>');
+  // U470: beside the lines of `head` only the GST files print something of the company, its State.
+  const gstHead = head?.some((l) => l.startsWith('GSTIN'));
+  const reg = head
+    ? gstHead && `<b>State :</b> ${esc(c.CO_STATE)}`
+    : [
+        c.CO_GST_NO && `<b>GSTIN:</b> ${esc(c.CO_GST_NO)}`,
+        c.CO_PAN_NO && `<b>PAN:</b> ${esc(c.CO_PAN_NO)}`,
+        c.CO_STATE &&
+          `<b>State:</b> ${esc(c.CO_STATE)}${c.CO_STATE_CODE ? ` (${esc(c.CO_STATE_CODE)})` : ''}`,
+      ]
+        .filter(Boolean)
+        .join('<br/>');
   return `<div class="co-hdr">
     <div><div class="co-name">${esc(c.CO_NAME ?? fallbackName)}</div><div class="co-sub">${
       head ? head.map(esc).join('<br/>') : addr + (contact ? `<br/>${contact}` : '')
@@ -368,7 +372,7 @@ function billLowerHtml(
   const percent = (head: string) => num(h.TAX_PRC) / (head === 'IGST' ? 1 : 2);
   heads.forEach((head, i) =>
     t.push(
-      `<tr${i ? '' : ' class="sub"'}><td>${head} : ${percent(head)}% :</td>` +
+      `<tr${i ? '' : ' class="sub"'}><td>${head} : ${percentText(percent(head))} :</td>` +
         `<td class="r">${figure('tax', h[`${head}_TAX`])}</td></tr>`,
     ),
   );

@@ -1414,10 +1414,10 @@ export const salesInvoice = {
           hsnSgst: paise(rows.map((r) => amount(r[2]))) / 100,
           hsnTax: paise(rows.map((r) => amount(r[3]))) / 100,
           summaryCgst: amount(
-            /<td>CGST : 1\.5% :<\/td><td class="r">([^<]*)<\/td>/.exec(html)?.[1],
+            /<td>CGST : 1\.50% :<\/td><td class="r">([^<]*)<\/td>/.exec(html)?.[1],
           ),
           summarySgst: amount(
-            /<td>SGST : 1\.5% :<\/td><td class="r">([^<]*)<\/td>/.exec(html)?.[1],
+            /<td>SGST : 1\.50% :<\/td><td class="r">([^<]*)<\/td>/.exec(html)?.[1],
           ),
         };
         const [bill] = await ctx.rows(

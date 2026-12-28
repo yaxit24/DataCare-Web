@@ -56,7 +56,7 @@ export function crystalToWords(value: number): string {
  * LAKHS); the web says the amount.
  */
 export function rupeesLine(amount: number): string {
-  const paise = round(amount * 100, 0);
+  const paise = Math.max(0, round(amount * 100, 0)); // the formula tests every part with > 0
   let rest = Math.floor(paise / 100);
   let line = 'Rupees :';
   const crores = Math.floor(rest / 10000000);

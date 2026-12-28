@@ -84,6 +84,7 @@ export function wholesaleBillSummHtml(voucher: any, context: Context = {}): stri
   return docShell({
     title: context.bookName || 'Wholesale Sale',
     company: context.company,
+    head: headLines(context.company).slice(0, 1), // the file prints CO_ADD1 alone
     fallbackName: 'Company',
     body,
   });

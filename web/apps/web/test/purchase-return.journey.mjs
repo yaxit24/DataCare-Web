@@ -257,7 +257,7 @@ export async function exercisePurchaseReturn(page, { checkpoint, owner, tenantId
   const printedHtml = await printed.content();
   // B357: PrRtnBillGst is headed by the book's name (@RptTitle = BOOK_DATA.BOOK_NAME).
   assert.match(printedHtml, /class="doc-title">Browser Purc Return</);
-  assert.match(printedHtml, /6,386/);
+  assert.match(printedHtml, /6386\.00/);
   await printed.close();
 
   // Reopen through the recent list (still open after New) and save unchanged: no voucher row may change.

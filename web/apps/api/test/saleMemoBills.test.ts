@@ -77,7 +77,7 @@ describe('SalesBillHz', () => {
   it('adds up with one Tax row, leaves out what is 0 and prints the words in capitals', () => {
     expect(totals(print('hz'))).toEqual([
       ['Net Amount :', '12000.00'],
-      ['Tax : 3%', '360.00'],
+      ['Tax : 3.00%', '360.00'],
       ['Total Amount :', '12360.00'],
       ['Cash Amount :', '2000.00'],
       ['Scheme Amount :', '300.00'],

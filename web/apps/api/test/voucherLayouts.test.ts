@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { saleBillFooter } from '../src/modules/documents/docChrome.js';
+import { headLines } from '../src/modules/documents/billFormats.js';
 import { cashBankBillHtml } from '../src/modules/documents/cashBankBill.js';
 import { prRtnBillHtml } from '../src/modules/documents/purchaseReturnBill.js';
 import { locationHeader } from '../src/modules/documents/voucherDocument.js';
@@ -37,7 +38,9 @@ describe('B358: Report Hader = Location heads the bill with the location (@CoNam
     expect(html).toContain('<div class="co-name">BRANCH TWO</div>');
     expect(html).toContain('RING ROAD<br/>FLOOR 1 , <br/>RAJKOT Mo : 9800000002 Ph : 0281');
     expect(html).not.toContain('395001');
-    expect(html).toContain('GST-OF-COMPANY');
+    // The number stays the company's own; CashBankBill has no field for it, the GST files do (U470).
+    expect(html).not.toContain('GST-OF-COMPANY');
+    expect(headLines(branch, true)).toContain('GSTIN : GST-OF-COMPANY');
     expect(html).toContain('For : MAIN SHOP');
     expect(saleBillFooter(branch)).toContain('For : MAIN SHOP');
   });

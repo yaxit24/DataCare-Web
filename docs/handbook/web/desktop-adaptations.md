@@ -2219,6 +2219,9 @@ for the same content in a web layout. What the web does and where it differs:
   figures have no separator, as the rest of the bill. The words of a GST bill (`@WordRuppes`) keep the count of the crores
   as lakhs when no lakh follows, so the desktop writes 2,00,50,000 as TWO CRORES TWO LAKHS ONLY; the web writes TWO CRORES
   FIFTY THOUSAND ONLY.
+  Beside the company's lines the GST files print its State and no bill prints the PAN (U470). The tax per cent
+  in a caption has two decimals (`CGST : 1.50% :`, U472): the formulas join the number without a format, which Crystal writes
+  with two decimals by default; not seen on a desktop bill yet.
 - **Voucher prints from Mac QA K5 (B132-B136).** The sale bill, Purchase Return (non-T book), Cash/Bank and Contra
   prints follow the field lists and formulas of SalesBillA4Gst, PrRtnBill, CashBankBill and ContraBill
   (`web/apps/api/report-specs/`). The sale bill prints each line's `SL_IDTL` rows under it (`ITEM_MAST_IDTL.IT_NAME`,

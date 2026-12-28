@@ -1,6 +1,7 @@
 import { formatDesktopDate } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { esc, money, num, wt } from '../documents/docChrome.js';
+import { billFigures } from '../documents/billFormats.js';
+import { esc, num } from '../documents/docChrome.js';
 import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
 
 /**
@@ -16,7 +17,7 @@ import { formatVoucherNo, type VoucherScope } from '../vouchers/numbering.js';
  * - 'Total :' with the summed Pcs, Gr Wt, Net Wt, Item Amt and Oth Amt; 'Vch Desc :'; 'For : ' + CO_NAME,
  *   'Party signature.' and 'signature.'.
  *
- * The extracted spec carries no numeric formats: weights print as 0.000 and amounts as 0.00.
+ * Each figure prints in the format of its field (rpt_formats.json, U471): a rate or an item amount of 0 is a dash.
  */
 export class TagCancelBillNotFoundError extends Error {
   readonly statusCode = 404;
@@ -28,6 +29,7 @@ export class TagCancelBillNotFoundError extends Error {
 }
 
 type Row = Record<string, any>;
+const figure = billFigures('TagCanBill');
 const text = (value: unknown): string => String(value ?? '').trim();
 const joined = (...parts: unknown[]) => parts.map(text).filter(Boolean).join(' , ');
 
@@ -114,9 +116,9 @@ export async function tagCancelBillHtml(
         totals.oth += num(line.oth);
         const name = text(line.tag) ? `${text(line.tag)} - ${text(line.name)}` : text(line.name);
         return (
-          `<tr class="grp"><td>${num(line.SR_NO)}</td><td>${esc(name)}</td><td class="r">${num(line.pcs)}</td>` +
-          `<td class="r">${wt(line.gwt)}</td><td class="r">${wt(line.nwt)}</td><td class="r">${money(line.rate)}</td>` +
-          `<td class="r">${money(line.amt)}</td><td class="r">${money(line.oth)}</td><td></td></tr>`
+          `<tr class="grp"><td>${num(line.SR_NO)}</td><td>${esc(name)}</td><td class="r">${figure('pcs', line.pcs)}</td>` +
+          `<td class="r">${figure('wt', line.gwt)}</td><td class="r">${figure('wt', line.nwt)}</td><td class="r">${figure('rate', line.rate)}</td>` +
+          `<td class="r">${figure('amount', line.amt)}</td><td class="r">${figure('oth', line.oth)}</td><td></td></tr>`
         );
       })
       .join('');
@@ -144,9 +146,9 @@ export async function tagCancelBillHtml(
       `<table><thead><tr><th>SNO</th><th>Item Name</th><th class="r">Pcs.</th><th class="r">Gr Wt.</th>` +
       `<th class="r">Net Wt</th><th class="r">Rate</th><th class="r">Item Amt</th><th class="r">Oth Amt</th>` +
       `<th class="r">Net Amount</th></tr></thead><tbody>${body}</tbody>` +
-      `<tfoot><tr><td></td><td>Total :</td><td class="r">${totals.pcs}</td><td class="r">${wt(totals.gwt)}</td>` +
-      `<td class="r">${wt(totals.nwt)}</td><td></td><td class="r">${money(totals.amt)}</td>` +
-      `<td class="r">${money(totals.oth)}</td><td></td></tr></tfoot></table>` +
+      `<tfoot><tr><td></td><td>Total :</td><td class="r">${figure('sumPcs', totals.pcs)}</td><td class="r">${figure('sumWt', totals.gwt)}</td>` +
+      `<td class="r">${figure('sumWt', totals.nwt)}</td><td></td><td class="r">${figure('sumAmt', totals.amt)}</td>` +
+      `<td class="r">${figure('sumAmt', totals.oth)}</td><td></td></tr></tfoot></table>` +
       `<div class="ft"><b>Vch Desc :</b> ${esc(text(head.VCH_DESC))}</div>` +
       `<div class="sig"><div>Party signature.</div><div><div><b>For : ${esc(text(company?.CO_NAME))}</b></div>` +
       `<div style="margin-top:28px;text-align:right">signature.</div></div></div></body></html>`

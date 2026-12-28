@@ -114,7 +114,7 @@ describe('PurcBillA4', () => {
       expect(html).toContain('Touch%');
       expect(html).toContain('West%');
       expect(html).toContain('Fine Wt');
-      expect(html).toContain('Tax : 3%');
+      expect(html).toContain('Tax : 3.00%');
       expect(html).toContain('Receive Amt :');
       expect(html).toContain('Oustanding Amt :');
       expect(html).toContain(' 500.00 Dr');

@@ -1,6 +1,6 @@
 import { formatDesktopDate } from '@datacare/core';
 import { docShell } from '../documents/docChrome.js';
-import { billFigures } from '../documents/billFormats.js';
+import { billFigures, headLines } from '../documents/billFormats.js';
 
 const esc = (value: unknown): string =>
   String(value ?? '').replace(
@@ -210,24 +210,18 @@ export function wholesaleSaleBillHtml(
   const mobile = String(party.AC_MOBILE ?? voucher.mobile ?? '').trim();
   const phone = String(party.AC_PHONE ?? '').trim();
   const mobile2 = String(party.AC_MOBILE2 ?? '').trim();
-  const contact = mobile
-    ? `Mo : ${mobile}`
-    : phone
-      ? `Ph : ${phone}`
-      : mobile2
-        ? `Mo : ${mobile2}`
-        : '';
-  const gstNo = String(party.AC_GSTNO ?? '').trim();
+  const contact = mobile ? `Mo : ${mobile}` : phone ? `Ph : ${phone}` : `Mo : ${mobile2}`;
   return docShell({
     title: context.bookName || 'Wholesale Sale',
+    // U470: the page header has CO_NAME, `@CoCity`, AC_NAME and `@AcMobile`; no address, GSTIN or PAN.
+    head: headLines(context.company).slice(2),
     copy: context.copy || context.invoiceType || 'ESTIMATE',
     company: context.company,
     fallbackName: 'Company',
     billTo: {
       cap: 'Party',
-      name: String(party.AC_NAME ?? voucher.acName ?? voucher.acCode ?? ''),
-      addr: [voucher.add1, voucher.add2, voucher.add3, voucher.city].filter(Boolean),
-      extra: [contact, gstNo ? `Gst No : ${gstNo}` : ''].filter(Boolean),
+      name: String(voucher.acName || party.AC_NAME || voucher.acCode || ''),
+      addr: [contact],
     },
     meta: [
       { k: 'Vch Date', v: formatDesktopDate(voucher.vchDate) },

@@ -1122,8 +1122,8 @@ export function purchaseProofCases(C, s) {
         assert.deepEqual(bill.footer, [
           ['Net Amount :', '121236.00'],
           ['Discount Amt :', '500.00'],
-          ['CGST : 1.5% :', '1818.54'],
-          ['SGST : 1.5% :', '1818.54'],
+          ['CGST : 1.50% :', '1818.54'],
+          ['SGST : 1.50% :', '1818.54'],
           ['Total Amount :', '124373.08'],
           ['Cash Amount :', '20000.00'],
           ['Kasar Amount :', '73.08'],
@@ -1141,7 +1141,7 @@ export function purchaseProofCases(C, s) {
         const inter = await printed();
         assert.deepEqual(inter.footer, [
           ['Net Amount :', '113836.00'],
-          ['IGST : 3% :', '3415.08'],
+          ['IGST : 3.00% :', '3415.08'],
           ['Total Amount :', '117251.08'],
           ['Bill Outstanding :', '117251.08'],
         ]);

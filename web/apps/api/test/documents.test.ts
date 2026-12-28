@@ -233,8 +233,8 @@ describe('faithful A4 documents', () => {
     expect(html).toContain(
       '<td>7113</td><td>63609.50</td><td>954.15</td><td>954.15</td><td>1908.29</td>',
     );
-    expect(html).toContain('<td>CGST : 1.5% :</td><td class="r">954.15</td>');
-    expect(html).toContain('<td>SGST : 1.5% :</td><td class="r">954.15</td>');
+    expect(html).toContain('<td>CGST : 1.50% :</td><td class="r">954.15</td>');
+    expect(html).toContain('<td>SGST : 1.50% :</td><td class="r">954.15</td>');
   });
 
   it('two HSN groups: each column adds up to the summary head, the last group takes the remainder', () => {
@@ -274,7 +274,7 @@ describe('faithful A4 documents', () => {
     expect(html).toContain(
       '<td>7114</td><td>4500.17</td><td>67.51</td><td>67.51</td><td>135.01</td>',
     );
-    expect(html).toContain('<td>CGST : 1.5% :</td><td class="r">1021.65</td>');
+    expect(html).toContain('<td>CGST : 1.50% :</td><td class="r">1021.65</td>');
   });
 
   it('for any bill, the printed HSN columns add up to the printed heads and the Tax column to the bill tax', () => {
@@ -315,10 +315,10 @@ describe('faithful A4 documents', () => {
       const cents = (values: number[]) =>
         Math.round(values.reduce((sum, value) => sum + value, 0) * 100);
       const summaryCgst = amount(
-        /<td>CGST : 1.5% :<\/td><td class="r">([^<]*)<\/td>/.exec(html)![1]!,
+        /<td>CGST : 1.50% :<\/td><td class="r">([^<]*)<\/td>/.exec(html)![1]!,
       );
       const summarySgst = amount(
-        /<td>SGST : 1.5% :<\/td><td class="r">([^<]*)<\/td>/.exec(html)![1]!,
+        /<td>SGST : 1.50% :<\/td><td class="r">([^<]*)<\/td>/.exec(html)![1]!,
       );
       expect(cents(rows.map((row) => amount(row[1]!)))).toBe(Math.round(summaryCgst * 100));
       expect(cents(rows.map((row) => amount(row[2]!)))).toBe(Math.round(summarySgst * 100));

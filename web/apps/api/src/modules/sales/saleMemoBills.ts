@@ -1,5 +1,5 @@
 import { formatDesktopDate } from '@datacare/core';
-import { BILL_FORMATS, billFigures, headLines } from '../documents/billFormats.js';
+import { BILL_FORMATS, billFigures, headLines, percentText } from '../documents/billFormats.js';
 import { crystalToWords } from '../documents/crystalWords.js';
 import { docShell, esc, num } from '../documents/docChrome.js';
 import { balanceText, saleSettlementRows, type SaleBalances } from '../documents/saleSettlement.js';
@@ -90,7 +90,7 @@ export function saleMemoBillHtml(
       ? [['Discount Amt :', figure('foot', h.DISC_AMT)] as [string, string]]
       : []),
     ...(num(h.TAX_AMT)
-      ? [[`Tax : ${num(h.TAX_PRC)}%`, figure('foot', h.TAX_AMT)] as [string, string]]
+      ? [[`Tax : ${percentText(h.TAX_PRC)}`, figure('foot', h.TAX_AMT)] as [string, string]]
       : []),
     ['Total Amount :', figure('foot', h.TOT_AMT)],
     ...saleSettlementRows(h).map(([k, v]): [string, string] => [captions[k] ?? k, v]),

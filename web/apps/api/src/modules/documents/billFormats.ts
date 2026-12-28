@@ -56,6 +56,22 @@ export const BILL_FORMATS = {
   /** OrderBill and OrdVchImg. */
   OrderBill: { labour: '2,', opAmt: '2n', clAmt: '2bn' },
   OrderVch: { opAmt: '2,n', clAmt: '2,n' },
+  /** The balances are the file's own 0: the form passes none. */
+  OrderCancelVch: { bal: '2n', paid: '2' },
+  ContraBill: { amount: '2b' },
+  FineJvBill: { fine: '3b' },
+  TagCanBill: {
+    ...{
+      pcs: '0',
+      wt: '3',
+      rate: '2-',
+      amount: '2-',
+      oth: '2,',
+      sumPcs: '0',
+      sumWt: '3',
+      sumAmt: '2',
+    },
+  },
   TagReNumberVch: {
     ...{ pcs: '0,', gwt: '3', nwt: '3b', amount: '2', sumPcs: '0', sumWt: '3', sumAmt: '2' },
   },
@@ -75,6 +91,9 @@ export function billFigures<L extends BillLayout>(layout: L) {
   return (field: keyof (typeof BILL_FORMATS)[L] & string, value: unknown): string =>
     billFigure(value, formats[field]!);
 }
+
+/** U472: a formula that joins a number to a text writes it with two decimals: `'Tax : ' & TAX_PRC & '%'` is 'Tax : 3.00%'. */
+export const percentText = (value: unknown): string => `${(Number(value ?? 0) || 0).toFixed(2)}%`;
 
 const text = (value: unknown): string => String(value ?? '').trim();
 

@@ -54,6 +54,10 @@ const text = (html: string): string =>
 
 describe('WhSalesBill print', () => {
   const html = wholesaleSaleBillHtml(voucher, band, {
+    company: {
+      ...{ CO_NAME: 'Demo', CO_ADD1: '12 Bazar', CO_CITY: 'Surat', CO_GST_NO: '24AAAAA0000A1Z5' },
+      CO_PAN_NO: 'AAAAA0000A',
+    },
     party: { AC_NAME: 'Wholesale Customer', AC_MOBILE: '9876543210', AC_GSTNO: '24ABCDE1234F1Z5' },
     bookName: 'WH SALES',
     balances: {
@@ -68,7 +72,16 @@ describe('WhSalesBill print', () => {
     expect(html).toContain('B-17');
     expect(html).toContain('ESTIMATE');
     expect(html).toContain('Mo : 9876543210');
-    expect(html).toContain('Gst No : 24ABCDE1234F1Z5');
+  });
+
+  it('U470: the head is the name and the city line of the company, and the party has no address or GST number', () => {
+    const page = wholesaleSaleBillHtml({ ...voucher, add1: '5 Lane', city: 'Rajkot' }, band, {
+      company: { CO_NAME: 'Demo', CO_ADD1: '12 Bazar', CO_CITY: 'Surat', CO_PAN_NO: 'AAAAA0000A' },
+      party: { AC_NAME: 'Wholesale Customer' },
+    });
+    expect(text(page)).toContain('|Demo|Surat Mo :  Ph :|');
+    expect(text(page)).toContain('|Wholesale Customer|Mo :|');
+    expect(html + page).not.toMatch(/24A|AAAAA0000A|12 Bazar|5 Lane|Rajkot/);
   });
 
   it('names the item alone and the copy word without a caption (U327: @ItDesc and @InVoiceType, WhSalesBill.spec.json)', () => {

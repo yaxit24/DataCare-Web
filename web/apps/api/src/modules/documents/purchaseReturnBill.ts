@@ -1,6 +1,6 @@
 import { formatDesktopDate, round } from '@datacare/core';
 import { withTxBudget } from '../shared/txBudget.js';
-import { billFigures, headLines } from './billFormats.js';
+import { billFigures, headLines, percentText } from './billFormats.js';
 import { docShell, esc, num, rupeesInWords } from './docChrome.js';
 import {
   documentCompanyTx,
@@ -178,7 +178,9 @@ export function prRtnBillHtml(
     `<div><b>Rupees :</b> ${total !== 0 ? esc(rupeesInWords(total).replace(/ Rupees$/, '')) : ''}</div>` +
     `<div><b>Vch Desc :</b> ${esc(h.VCH_DESC ?? '')}</div></div>` +
     `<div class="tot"><table>` +
-    (num(h.TAX_AMT) !== 0 ? tot(`Tax : ${num(h.TAX_PRC)}%`, figure('foot', h.TAX_AMT)) : '') + // PrRtnBill.xml:1210 (U448)
+    (num(h.TAX_AMT) !== 0
+      ? tot(`Tax : ${percentText(h.TAX_PRC)}`, figure('foot', h.TAX_AMT))
+      : '') + // PrRtnBill.xml:1210 (U448)
     tot('Total Amount :', figure('foot', total)) +
     tot('Receive Amt :', figure('foot', received)) +
     tot('Kasar Amt :', figure('foot', h.KASAR_AMT)) +

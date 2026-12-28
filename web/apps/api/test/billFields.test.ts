@@ -35,14 +35,26 @@ describe('SalesBillA4Gst and SalesBillA4', () => {
   });
 
   it('U416: the captions of the tax heads and the total, and the amount in words, are the file’s', () => {
-    expect(t).toContain('|CGST : 1.5% :|2707.00|SGST : 1.5% :|2707.00|Total Amount :|185880.00|');
+    expect(t).toContain('|CGST : 1.50% :|2707.00|SGST : 1.50% :|2707.00|Total Amount :|185880.00|');
     expect(t).not.toContain('IGST');
     expect(t).not.toContain('Grand Total');
     expect(t).toContain('RUPEES : ONE LAKHS EIGHTY-FIVE THOUSAND EIGHT HUNDRED EIGHTY ONLY');
     const paise = { ...header, IGST_TAX: 5414.5, CGST_TAX: 0, SGST_TAX: 0, TOT_AMT: 20050000.5 };
     const inter = text(salesBillHtml({ ...paise, DISC_AMT: 100 }, [line], { company, party }));
-    expect(inter).toContain('|Discount Amt :|100.00|IGST : 3% :|5414.50|Total Amount :|');
+    expect(inter).toContain('|Discount Amt :|100.00|IGST : 3.00% :|5414.50|Total Amount :|');
     expect(inter).toContain('RUPEES : TWO CRORES FIFTY THOUSAND AND FIFTY PAISA ONLY');
+  });
+
+  it('U470: beside the address a GST bill prints the State of the company, and no PAN', () => {
+    const co = { ...company, CO_STATE: 'Gujarat', CO_STATE_CODE: '24', CO_PAN_NO: 'ABCDE1234F' };
+    const page = text(salesBillHtml(header, [line], { company: co, party, balances }));
+    expect(page).toContain('|State :|Gujarat|');
+    expect(page).not.toContain('ABCDE1234F');
+  });
+
+  it('a total below 0 has no words, as each part of the formula prints above 0 only', () => {
+    const minus = text(salesBillHtml({ ...header, TOT_AMT: -500 }, [line], { company, party }));
+    expect(minus).toContain('|RUPEES : ONLY|');
   });
 
   it('U416: SalesBillA4 prints a dash for an Other Charg of 0', () => {
