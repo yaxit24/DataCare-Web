@@ -126,7 +126,9 @@ yet; take the desktop print and set it beside the web one when the desktop runs 
 
 - Stock Report prints by Group, Product, Counter and Safe (only the grids have desktop pictures).
 - Tag Stock, Summ answered Yes and answered No.
-- Ledger Report, account print answered Yes (Ledger with gold and silver).
+- Ledger Report, account print answered Yes (Ledger with gold and silver), with the size of `Dr` / `Cr` on its closing line (U413).
+- Ledger Report with Vch Summ off: Gold and Silver answered No, JmaUdr (G342): the zeros of the lines, and the figures' decimals.
+- Stock Report InOut: whether `Closing Balance :` stands under the lines (`ItemLedger.xml:912` hides it when two empty formulas add up to 0).
 
 Open desktop questions from the same lanes (W3, W4, W5):
 
@@ -186,6 +188,8 @@ deleting, every filter and print, settings, users and unusual input. Section 2 i
 | E3 | done. **B365** a loose Wh Sales line weighed again kept its first fine weight in stock, **B366** old gold typed as 0 stayed on the bill, B367, B369, U388: fixed (#655); B368, B370 written down |
 | E5 | Stock Report (#647), Tag Stock (#650), GST (#651), Sales (#652), Purchase (#653) and HuId (#654): expected figures written by hand from the vouchers, every filter alone and two together, both years. Approval Report **B328**, Order Report **B329, B330** and Cash Bank **B331** had faults in a closed year or in a company made on the web: #656, #657, #658 |
 | E4 | done. **B333**, **B334**, U354 fixed (#660, #661); B332 written down |
+| E9 | done. Every voucher changed on its screen, box by box, equals a fresh one: 13 screens. **B335-B339**, **B347-B350** fixed (#667), B352-B355, U355, U356 fixed (#674) |
+| W7 last table prints | done on 49d6f387e. No difference but **G342** Gold, Silver and JmaUdr with Vch Summ off printed a plain data sheet, **U410** Lbr touched Net wt on In Out, **U411** the book's short name, **U412** the date of Ac Purc, **U413** a small `Dr` on the ledger with gold: all fixed |
 | E6 | done, no gap. The desktop half was read from the source: the lab desktop reached its demo limit and does not start |
 | W2-W6 prints | done on the web. W2 / W2b print rows fixed in #671 and #673; W3 report-file formats (#668, #670); W5 three checks PASS (two pages and more, decimals and commas, Cash Bank) on 2efb2320; W6 U407-U409 PASS on 0db5fc32. Prints and questions still needing a desktop picture: section 4, "Prints still without a desktop picture" |
 

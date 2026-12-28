@@ -9,9 +9,11 @@ import {
   type FinePrintKind,
   type FinePrintResult,
 } from '../modules/reports/ledgerFinePrints.js';
-import { finePrintPdfResult, finePrintSheet } from '../modules/reports/ledgerFinePrintsPdf.js';
+import { finePrintHtml } from '../modules/reports/ledgerFinePrintPage.js';
+import { finePrintSheet } from '../modules/reports/ledgerFinePrintsPdf.js';
 import { renderXlsx } from '../modules/reports/xlsx.js';
 import type { AccountLedgerRouteHelpers } from './accountLedger.js';
+import { sendPrintPdf } from './ledgerAcPrints.js';
 
 /**
  * Ledger Report fine prints (WP-20): the desktop JmaUdr, Gold and Silver buttons of RP_LEDR as read-only data
@@ -26,7 +28,7 @@ export function registerLedgerFinePrintRoutes(
   app: FastifyInstance,
   h: AccountLedgerRouteHelpers,
 ): void {
-  const { prisma, auth, readScope, sendReportPdf } = h;
+  const { prisma, auth, readScope } = h;
 
   const resolve = (kind: FinePrintKind, req: FastifyRequest): Promise<FinePrintResult> =>
     ledgerFinePrint(
@@ -59,12 +61,12 @@ export function registerLedgerFinePrintRoutes(
   const pdf = (kind: FinePrintKind) => async (req: FastifyRequest, reply: FastifyReply) => {
     try {
       const result = await resolve(kind, req);
-      return sendReportPdf(
+      return sendPrintPdf(
         req,
         reply,
+        finePrintHtml(result),
         `account-ledger-${kind}`,
-        'Reports/Account Ledger',
-        finePrintPdfResult(result),
+        h.pdfRenderer,
       );
     } catch (error) {
       if (fail(reply, error)) return reply;

@@ -145,8 +145,15 @@ LISTS = {
 # The ledgers of two halves: 1.rpt (Jma) and 2.rpt (Udr) stand side by side in Section7 of the page, each with its own lines.
 # `pair` holds the rules down that run past them.
 HALF = {'Section3': 'Item', 'Section2': 'Line'}
-PAIRS = {name: {'Section13': 'closing'} for name in ('JmUdFineHzSummVch', 'JmUdFineHzSumm', 'JmUdFineSlHz', 'LedrInOut')}
+PAIRS = {name: {'Section13': 'closing'} for name in ('JmUdFineHzSummVch', 'JmUdFineHzSumm', 'JmUdFineHz', 'JmUdFineSlHz', 'LedrInOut')}
+# JmaUdr: the halves have captions and lines, and no total of their own.
+PAIRS['JmUdAmt'] = {'Section5': 'account', 'Section4': 'opening', 'Section13': 'closing'}
+AMT_HALF = {'Section6': 'Head', 'Section5': 'Line'}
 LISTS.update(PAIRS)
+# Gold and Silver, question No: one table, day by day.
+DAYS = ('JmUdFine', 'JmUdFineSl')
+LISTS.update({name: {'Section6': 'opening', 'Section4': 'day', 'Section8': 'line', 'Section9': 'stone', 'Section7': 'dayTotal',
+                     'Section13': 'closing', 'Section15': 'foot'} for name in DAYS})
 LISTS['JmUdFineSlSum'] = {'Section6': 'opening', 'Section10': 'voucher', 'Section13': 'closing', 'Section15': 'foot'}
 FINE_FIELDS = {
     '@co_name': '@company', '@Co_Add1': '@address', '@RptTitel': '@title', 'AC_CODE': 'acCode', '@AcName': 'name', 'AC_NAME': 'name',
@@ -163,9 +170,24 @@ FINE_FIELDS = {
 SL_SUM = {'@RecGrWt': 'recGross', '@RecNwt': 'recNet', '@CrOthAmt': 'recOth', '@CrFine': 'crFine', '@CrAmt': 'crAmt',
           '@IsuGrWt': 'isuGross', '@IsuNwt': 'isuNet', '@Rate_OthAmt': 'isuOth', '@DrFine': 'drFine', '@DrAmt': 'drAmt',
           '@CutRate': 'cut'}
+DAY_FIELDS = {
+    **SL_SUM, '@OpBal@7800': 'opFineJma', '@OpBal@8570': 'opFineUdr', '@OpAmtBal@9477': 'opAmtJma', '@OpAmtBal@10527': 'opAmtUdr',
+    '@Rate_OthAmt': 'oth', 'ITM_RATE': 'cut', 'ITM_SIGN': 'sign', 'IT_NAME': 'name', 'AC_NAME': 'label',
+    'IT_PCS': 'pcs', 'IT_GWT': 'gross', 'IT_CON_WT': 'net', 'IT_NET_AMT': 'amount',
+    **{f'#RTotal{n}': k for n, k in ((0, 'crAmt'), (1, 'drAmt'), (2, 'drFine'), (3, 'crFine'), (5, 'oth'), (6, 'isuNet'),
+                                     (7, 'isuGross'), (10, 'recGross'), (11, 'recNet'))},
+}
+AMT_FIELDS = {
+    '@Company': '@company', '@CoAdd': '@address', '@OpBal@267': 'opAmtJma', '@OpBal@5880': 'opAmtUdr', '@CrAmt': 'amtJma',
+    '@DrAmt': 'amtUdr', 'CR_AMT': 'amount', 'DR_AMT': 'amount', '@ClBal': 'clAmt', '@BalCrDr': 'clAmtSide',
+}
+OWN_FIELDS = {'JmUdFineSlSum': SL_SUM, 'JmUdAmt': AMT_FIELDS, **{name: DAY_FIELDS for name in DAYS}}
 # rpt_formats.json has no field of the halves and none of the JmUd files. These are the formats of the desktop's prints
 # (V-G111-silver-hz-desk.png, V9-G111-gold-hz-desk.png, V9-G111-gold-yes-desk.png), by the end of the name.
-TEXTS = {'acCode', 'name', 'type', 'vchNo', 'date', 'clFineSide', 'clAmtSide'}
+TEXTS = {'acCode', 'name', 'label', 'sign', 'type', 'vchNo', 'date', 'clFineSide', 'clAmtSide'}
+# No picture of the desktop shows the day by day table. Its Receive and Issue weights stand in the same place, so a zero prints
+# nothing; the same is taken for every other figure of its lines.
+DAY_FORMATS = {'touch': '2b', 'west': '3b', 'cut': '2b', 'oth': '2b', 'crAmt': '2b', 'drAmt': '2b', 'amount': '2b', 'pcs': '0b'}
 SEEN_FORMATS = (('Total', {'gross': '3b', 'net': '3b', 'fine': '3b', 'amount': '0b'}),
                 ('', {'rate': '2b', 'lbr': '2b', 'oth': '2b', 'touch': '2', 'west': '3', 'amount': '2', 'cut': '2'}))
 # The heading of Gstr_3 is its report header: the whole return is one page.
@@ -219,7 +241,7 @@ def column(name, band, source, x=0):
         raise SystemExit(f'{name} {band}: no field in {source!r}')
     field = m.group(1)
     if name.startswith('JmUd') or name in PAIRS:
-        given = {**FINE_FIELDS, **(SL_SUM if name == 'JmUdFineSlSum' else {})}
+        given = {**FINE_FIELDS, **OWN_FIELDS.get(name, {})}
         content = given.get(f'{field}@{x}') or given.get(field)
         if not content:
             raise SystemExit(f'{name} {band}: no value for {source!r} at {x}')
@@ -260,6 +282,8 @@ def seen_format(name, band, content):
     """The format of a field that rpt_formats.json does not have."""
     if content in TEXTS or content.startswith('@'):
         return ''
+    if name in DAYS and band in ('line', 'stone', 'dayTotal'):
+        return ':' + DAY_FORMATS.get(content, '3b')
     for end, formats in SEEN_FORMATS:
         if band.endswith(end) and content in formats:
             return ':' + formats[content]
@@ -303,6 +327,8 @@ def section(name, band, s, top=0, left=0):
             stored = (name, s.get('Name'), source, at) in FORMATS and band[:3] not in ('jma', 'udr')
             seen = name.startswith('JmUd') or name in PAIRS
             align += number_format(name, s, source, at) if stored or not seen else seen_format(name, band, content)
+        if content == 'type' and band[:3] in ('jma', 'udr') and name != 'JmUdAmt':
+            align += '!'  # cut at its box: GLUR for GLURD (V-G111-silver-hz-desk.png)
         rows.append((y, x, '|'.join(map(str, (
             'F' if e.tag == 'FieldObject' else 'T', x, y, w, f"{float(font.get('SizeinPoints')):g}",
             'b' if font.get('Bold') == 'True' else '', align, colour(e), content)))))
@@ -351,9 +377,9 @@ def form(name):
         bands['pair'] = (0, [f"V|{i.split('|')[1]}|0|0|" for i in head if i[0] == 'V'])
         lefts = [int(o.get('Left')) for o in sorted(root.iter('SubreportObject'), key=lambda o: o.get('SubreportName'))]
         for half, sub, left in zip(('jma', 'udr'), report.find('SubReports'), lefts):
-            foot = {'jma': 'Section5', 'udr': 'Section14'}[half]
+            foot = {'jma': 'Section5', 'udr': 'Section14'}[half] if name != 'JmUdAmt' else None
             for s in sub.iter('Section'):
-                band = 'Total' if s.get('Name') == foot else HALF.get(s.get('Name'))
+                band = 'Total' if s.get('Name') == foot else (AMT_HALF if name == 'JmUdAmt' else HALF).get(s.get('Name'))
                 if band:
                     bands[half + band] = (int(s.get('Height')), section(name, half + band, s, 0, left))
     missing = set(known.values()) - set(bands) - {'rof'}

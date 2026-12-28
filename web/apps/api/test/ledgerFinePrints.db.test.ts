@@ -179,8 +179,8 @@ const TO = '2024-06-30';
     },
   ) =>
     exec(
-      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","BOOK_NAME","AC_CODE","IT_CODE","ITM_SIGN","ITM_FINE","ITM_AMT","DATA_TYPE")
-       VALUES($1,'01','01',$2,$3,$4,1,1,$5::date,$6,'Z600',$7,$8,$9,$10,'A')`,
+      `INSERT INTO "MAIN_STOCK"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","ISR_NO","VCH_DATE","BOOK_NAME","AC_CODE","IT_CODE","ITM_SIGN","ITM_FINE","ITM_AMT","DATA_TYPE","VCH_TYPE")
+       VALUES($1,'01','01',$2,$3,$4,1,1,$5::date,$6,'Z600',$7,$8,$9,$10,'A','TGSL')`,
       tid,
       YEAR,
       opts.book,
@@ -500,8 +500,8 @@ const TO = '2024-06-30';
     );
     const prLine = (vchNo: string, itCode: string, fine: number, amount: number) =>
       exec(
-        `INSERT INTO "PR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","AC_CODE","IT_CODE","ITM_FINE","ITM_AMT","ITM_OTH_FINE","SILVER_FINE")
-         VALUES($1,'01','01',$2,'PR',$3,1,'2024-05-20'::date,'Z600',$4,$5,$6,0,0)`,
+        `INSERT INTO "PR_DETL"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","AC_CODE","IT_CODE","ITM_FINE","ITM_AMT","ITM_OTH_FINE","SILVER_FINE","VCH_TYPE")
+         VALUES($1,'01','01',$2,'PR',$3,1,'2024-05-20'::date,'Z600',$4,$5,$6,0,0,'PURC')`,
         tenantId,
         YEAR,
         vchNo,
@@ -514,8 +514,8 @@ const TO = '2024-06-30';
     await prLine('P0003', 'SRNG', 7.125, 0); // silver item: excluded from Gold
     // RP_LEDR.cs:8280 {{FROM RATE_CUT_ISU}} with {{AND IT_TYPE <> 'S'}} and {{AND ITM_OTH_FINE <> 0}}
     await exec(
-      `INSERT INTO "RATE_CUT_ISU"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","BOOK_NAME","AC_CODE","IT_TYPE","ITM_OTH_FINE","ITM_OTH_RATE")
-       VALUES($1,'01','01',$2,'RC','R0001',1,'2024-05-21'::date,'RATE CUT','Z600','G',0.375,5000)`,
+      `INSERT INTO "RATE_CUT_ISU"(tenant_id,"CO_CODE","LC_CODE","CO_YEAR","CO_BOOK","VCH_NO","SR_NO","VCH_DATE","BOOK_NAME","AC_CODE","IT_TYPE","ITM_OTH_FINE","ITM_OTH_RATE","VCH_TYPE")
+       VALUES($1,'01','01',$2,'RC','R0001',1,'2024-05-21'::date,'RATE CUT','Z600','G',0.375,5000,'RCUT')`,
       tenantId,
       YEAR,
     );
@@ -571,6 +571,29 @@ const TO = '2024-06-30';
     expect(hasText(body, '2.26')).toBe(true);
     expect(hasText(body, '1.26')).toBe(true);
     expect(await stagingCounts()).toEqual(before);
+  });
+
+  it('G342: every print is the page of its Crystal file, with the names of the masters', async () => {
+    for (const [route, hz, template] of [
+      [routes[0], 'N', 'JmUdAmt'],
+      [routes[1], 'Y', 'JmUdFineHz'],
+      [routes[1], 'N', 'JmUdFine'],
+      [routes[2], 'Y', 'JmUdFineSlHz'],
+      [routes[2], 'N', 'JmUdFineSl'],
+    ] as const) {
+      const data = (await get(`${route}?${query}&hz=${hz}`)).json();
+      expect(data.report).toBe(template);
+      expect(data.rows.length, template).toBeGreaterThan(0);
+      expect(
+        data.rows.every((r: { coYear: string; vchType: string }) => r.coYear && r.vchType),
+      ).toBe(true);
+      const page = await get(`${route}/export.pdf?${query}&hz=${hz}&format=html`);
+      expect(page.statusCode, page.body.slice(0, 200)).toBe(200);
+      expect(page.body).toContain(`data-template="${template}"`);
+      expect(page.body).toContain(data.title);
+      // The account with its city: @AcName of the page.
+      expect(page.body).toContain(' ,RAJKOT<');
+    }
   });
 
   it('each data route answers its PDF and XLSX siblings and writes nothing on the export path', async () => {

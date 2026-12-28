@@ -17,7 +17,7 @@ import type { InOutResult, InOutRow } from './ledgerInOut.js';
  *                the report total.
  */
 
-/** The halves print dates as `01/12/23`, as their sister layouts do (V-G111-silver-hz-desk.png). */
+/** The halves and Ac Purc print dates as `01/12/23`, as their sister layouts do (V-G111-silver-hz-desk.png). */
 const shortDate = (iso: string): string =>
   `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`;
 const sum = (rows: InOutRow[], g: (r: InOutRow) => number): number =>
@@ -219,7 +219,7 @@ export function purchaseHtml(r: InOutResult): string {
         body.push(
           line('vhead', 'voucher', {
             vchNo,
-            vchDate: date ? dmy(date) : '',
+            vchDate: date ? shortDate(date) : '', // `01/12/23`: Q-purch2-party-purc-viewer-desk.png (U412)
             bookParty: bookName,
           }),
         );
