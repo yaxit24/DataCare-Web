@@ -1,4 +1,4 @@
-import { newRow } from './gridRows.mjs';
+import { newRow as newGridRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { closePrintMenu } from './printMenu.mjs';
 
@@ -88,6 +88,15 @@ export async function openContra(page) {
     .waitFor();
   const book = page.getByRole('combobox', { name: 'Configured book', exact: true });
   for (let i = 0; i < 50 && !(await book.inputValue()); i++) await page.waitForTimeout(100);
+}
+
+/** Enter on the last cell adds a row and the cursor goes to its account (TR_CONTRA.cs:2044-2060): typing waits for it. */
+export async function newRow(page) {
+  await newGridRow(page);
+  await page.waitForFunction(() => {
+    const accounts = document.querySelectorAll('[aria-label^="Account row "]');
+    return document.activeElement === accounts[accounts.length - 1];
+  });
 }
 
 export async function pickAccount(page, row, code) {

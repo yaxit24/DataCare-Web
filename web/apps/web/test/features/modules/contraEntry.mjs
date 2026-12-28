@@ -1,4 +1,3 @@
-import { newRow } from './gridRows.mjs';
 import assert from 'node:assert/strict';
 import { readVoucherHelp } from './voucherHelpShared.mjs';
 import { blankEnterHelpCase } from './blankEnterHelp.mjs';
@@ -27,6 +26,7 @@ import {
   deleteFromList,
   trySave,
   DEPOSIT,
+  newRow,
 } from './contraEntryShared.mjs';
 import { directionCases } from './contraEntryDirection.mjs';
 import { keyCases } from './contraEntryKeys.mjs';
