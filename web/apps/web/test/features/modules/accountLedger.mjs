@@ -596,7 +596,7 @@ export const accountLedger = {
           assert.ok(html.includes('data-template="JmUdAmt"'), 'JmUdAmt is drawn');
           assert.deepEqual(
             ['opAmtJma', 'amtJma', 'amtUdr', 'clAmt', 'clAmtSide'].map((n) => printField(html, n)),
-            ['100.00', '60.00', '40.00', '120.00', 'Jama'],
+            ['100.00', '60.00', '40.00', '120.000', 'Jama'], // three places: D2-jmaudr-off-p1-desk.png (U480)
           );
           return {
             observation: 'JmaUdr prints JmUdAmt with OpBal 100.00 / ClBal 120.00',

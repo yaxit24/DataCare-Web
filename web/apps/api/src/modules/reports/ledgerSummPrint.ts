@@ -251,7 +251,6 @@ export function hzHtml(r: SummResult): string {
         sum(main, (x) => x.crAmt),
       ),
     },
-    signedOpening: true,
     jma: halfLines(r, '+', cfg),
     udr: halfLines(r, '-', cfg),
   });
@@ -278,7 +277,7 @@ function slSumHtml(r: SummResult): string {
   const line = (band: string, kind: string, values: Record<string, unknown>) =>
     page.line(band, fieldsOf(values), { kind });
   // Section6: {@OpBal} / {@OpAmtBal} on the Cr side unless < 0, on the Dr side unless > 0
-  const out = [line('opening', 'opening', openingFields(r.opening, true))];
+  const out = [line('opening', 'opening', openingFields(r.opening))];
   for (const [, v] of groupBy(
     main,
     (x) => `${x.coYear ?? ''}|${x.coBook ?? ''}|${x.vchNo ?? ''}`,

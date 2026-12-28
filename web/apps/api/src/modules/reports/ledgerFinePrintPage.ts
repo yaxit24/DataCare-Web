@@ -1,12 +1,13 @@
 import { crystalPage, fieldsOf, headingOf, type HalfLine } from './crystalPage.js';
 import {
+  dmy,
   voucherKey,
   type FinePrintResult,
   type FinePrintRow,
   type FinePrintStone,
 } from './ledgerFinePrints.js';
 import { closingFields, halvesHeading, openingFields } from './ledgerHalvesPage.js';
-import { acLabel, cmp, dmy, groupBy, halfClosings, hzHtml } from './ledgerSummPrint.js';
+import { acLabel, cmp, groupBy, halfClosings, hzHtml } from './ledgerSummPrint.js';
 import { LIST_FORMS } from './listForms.js';
 
 /**
@@ -82,7 +83,7 @@ function dayByDay(r: FinePrintResult): string {
     drAmt: sum(rows, (x) => x.drAmt),
   });
   const stones = new Map<string, FinePrintStone[]>(groupBy(r.stones, (s) => s.voucher));
-  const body = [line('opening', openingFields(r.opening, true))];
+  const body = [line('opening', openingFields(r.opening))];
   const rows = [...r.rows].sort(byItemKey);
   for (const [, day] of groupBy(rows, (x) => x.date ?? '')) {
     const date = day[0]!.date ? dmy(day[0]!.date) : '';
@@ -175,7 +176,7 @@ function jamaUdhar(r: FinePrintResult): string {
     body: [
       line('account', { acCode: r.account.acCode, name: acLabel(r) }),
       // Section4 is suppressed when {@OpBal} = 0 (JmUdAmt.xml:1197).
-      r.opening.amount ? line('opening', openingFields(r.opening, true)) : '',
+      r.opening.amount ? line('opening', openingFields(r.opening)) : '',
       page.pair(head('Jma'), head('Udr')),
       ...Array.from({ length: Math.max(jma.length, udr.length) }, (_, i) =>
         page.pair(jma[i], udr[i]),

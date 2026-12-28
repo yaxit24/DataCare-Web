@@ -134,20 +134,20 @@ describe('Gold and Silver, question No: JmUdFine, JmUdFineSl', () => {
   });
 
   it('prints a day, its lines and its Issue and Receive totals', () => {
-    expect(fields(html, 'day').map((d) => d.date)).toEqual(['01/12/23', '02/12/23']);
+    expect(fields(html, 'day').map((d) => d.date)).toEqual(['01/12/2023', '02/12/2023']); // D2-gold-no-off-p1-desk.png (U480)
     const lines = fields(html, 'line');
     // The number of the source stands in the key as text: the cash of source 11 comes after the item of source 1.
     expect(lines).toHaveLength(5);
     expect(lines[0]).toEqual({
       type: 'TGSL',
-      date: '01/12/23',
+      date: '01/12/2023',
       vchNo: '00001',
       sign: '-',
       name: 'CHAIN',
       isuGross: '10.500',
       isuNet: '10.000',
       touch: '92.00',
-      west: '2.000',
+      west: '2.00', // D2-gold-no-off-p1-desk.png (U480)
       oth: '260.00',
       drFine: '9.400',
     });
@@ -156,14 +156,14 @@ describe('Gold and Silver, question No: JmUdFine, JmUdFineSl', () => {
     expect(lines[3]).toMatchObject({ label: 'RATE CUT', cut: '6000.00', crFine: '2.000' });
     expect(fields(html, 'day-total')).toEqual([
       {
-        date: '01/12/23',
+        date: '01/12/2023',
         isuGross: '10.500',
         isuNet: '10.000',
         oth: '260.00',
         drFine: '9.400',
         crAmt: '5700.00',
       },
-      { date: '02/12/23', crFine: '2.000', drAmt: '12000.00' },
+      { date: '02/12/2023', crFine: '2.000', drAmt: '12000.00' },
     ]);
   });
 
@@ -174,7 +174,7 @@ describe('Gold and Silver, question No: JmUdFine, JmUdFineSl', () => {
   });
 
   it('puts the opening on its side and adds it to the closing of that side', () => {
-    expect(fields(html, 'opening')).toEqual([{ opFineJma: '1.500', opAmtUdr: '-500.00' }]);
+    expect(fields(html, 'opening')).toEqual([{ opFineJma: '1.500', opAmtUdr: '500.00' }]);
     expect(fields(html, 'closing')).toEqual([
       {
         fineJma: '3.500',
@@ -252,7 +252,7 @@ describe('Gold and Silver, question Yes: JmUdFineHz, JmUdFineSlHz', () => {
         '10.500',
         '10.000',
         '92.00',
-        '2.000',
+        '2.00',
         '260.00',
         '9.400',
       ],
@@ -342,8 +342,33 @@ describe('Prints of W7: figures and sides that keep their place', () => {
 
   it('narrows a labour amount as wide as its box, so it does not touch the net weight (U410)', () => {
     const lbr = (html: string) => html.match(/<b class="i\d+"([^>]*)data-col="lbr"/)![1];
-    expect(lbr(inOutPrintHtml(inOut({})))).toMatch(/scaleX\(0\.[89]\d\)/);
+    expect(lbr(inOutPrintHtml(inOut({ lbrAmt: 1234567 })))).toMatch(/scaleX\(0\.[89]\d\)/);
     expect(lbr(inOutPrintHtml(inOut({ lbrAmt: 45 })))).not.toContain('scaleX');
+  });
+
+  it('In Out: a dash for no labour, other charge or fine, an empty cell for no rate (D2-inout-off-p1-desk.png, U479)', () => {
+    const cells = (over: Parameters<typeof inOut>[0]) =>
+      halfRowsOf(inOutPrintHtml(inOut(over)), 'Udr', 'item')[0]!.slice(3);
+    expect(cells({ lbrAmt: 0, othAmt: 0, rate: 0 })).toEqual([
+      'CHAIN',
+      '8.500',
+      '8.250',
+      '-',
+      '-',
+      '',
+      '-',
+      '100.00',
+    ]);
+    expect(cells({ lbrAmt: 2750, othAmt: 0, rate: 5888 })).toEqual([
+      'CHAIN',
+      '8.500',
+      '8.250',
+      '2750',
+      '-',
+      '5888',
+      '-',
+      '100.00',
+    ]);
   });
 
   it('prints the date of Ac Purc as dd/MM/yy, at the size of the line (U412)', () => {
@@ -367,17 +392,17 @@ describe('JmaUdr: JmUdAmt', () => {
       }),
     );
     expect(halfRowsOf(html, 'Jma', 'ledger')).toEqual([
-      ['5000.00', '01/12/23', '00001', 'TGSL', 'CASH ON HAND'],
-      ['700.00', '01/12/23', '00001', 'TGSL', 'HDFC BANK'],
+      ['5000.00', '01/12/2023', '00001', 'TGSL', 'CASH ON HAND'],
+      ['700.00', '01/12/2023', '00001', 'TGSL', 'HDFC BANK'],
     ]);
     expect(halfRowsOf(html, 'Udr', 'ledger')).toEqual([
-      ['12000.00', '02/12/23', '00002', 'RCUT', 'SALES A/C'],
+      ['12000.00', '02/12/2023', '00002', 'RCUT', 'SALES A/C'],
     ]);
     expect(printRowsOf(html, 'account')).toEqual([['000203', 'RAMESH ,RAJKOT']]);
-    expect(fields(html, 'opening')).toEqual([{ opAmtUdr: '-500.00' }]);
+    expect(fields(html, 'opening')).toEqual([{ opAmtUdr: '500.00' }]);
     // The file's closing of a side is the sum of its lines; the opening is in the account's balance only.
     expect(fields(html, 'closing')).toEqual([
-      { amtJma: '5700.00', amtUdr: '12000.00', clAmt: '6800.00', clAmtSide: 'Udhar' },
+      { amtJma: '5700.00', amtUdr: '12000.00', clAmt: '6800.000', clAmtSide: 'Udhar' }, // three places: D2-jmaudr-off-p1-desk.png
     ]);
   });
 });

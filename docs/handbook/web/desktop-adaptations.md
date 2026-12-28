@@ -2300,7 +2300,8 @@ for the same content in a web layout. What the web does and where it differs:
   their own. The selection of the ledger lines leaves out only the groups 25 and 30 (`:9151`), and the stock row brings the
   same money in its `NET_AMT` (`Ac_Stock.cs:144`), so the desktop's half adds a charge of 200 as 400, against the ledger and
   against the closing balance it prints itself. The web prints it once, on its ledger line, when that line has exactly the
-  sum of the voucher's item lines (`chargesOnce`, `ledgerInOut.ts`).
+  sum of the voucher's item lines (`chargesOnce`, `ledgerInOut.ts`). The Lbr and Oth cells of the item line keep the
+  figure, as on the desktop's page (`D2-inout-off-p1-desk.png`, U479); only its amount leaves it to the ledger line.
   The selections of these prints do not filter `CO_YEAR` (the desktop formulas do, `:9187`, `:10494`, `:10520`, one
   database per year): the web keeps every year in one database and every ledger print reads across years, bounded by the
   dates (WP-23), with the same carried-opening and party rules as the Ledger. An Ac Purc request with a blank account
@@ -2309,8 +2310,8 @@ for the same content in a web layout. What the web does and where it differs:
   AcSaleWhRpt / AcPurcWhRpt party and voucher groups, AcPurcRpt party / In-Out / voucher groups) and is rendered with the
   CSS page size so LedrInOut prints landscape; `format=html` on the export returns the page for the tests. Every party of
   Ac Sale and Ac Purc starts a page (U432). A return in Ac Purc prints its own figures without a minus sign on its lines, its
-  voucher and its In / Out total; only the party and the report total take it off, as in the file. LedrInOut prints no weight
-  in the Jma Wt and Udr Wt columns, because the file sets the fine of a line to 0 (U433). One line differs from the file on
+  voucher and its In / Out total; only the party and the report total take it off, as in the file. LedrInOut prints a
+  dash in the Jma Wt and Udr Wt columns, because the file sets the fine of a line to 0 (U433, U479). One line differs from the file on
   purpose: when a voucher holds the same item twice at one touch, the file prints the labour, the other charge and the
   amount of the first record beside the weights of both, so the paper lacks money that its own total has; the web adds
   them up.

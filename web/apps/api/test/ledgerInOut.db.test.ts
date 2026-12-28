@@ -435,8 +435,8 @@ const TO = '2024-06-30';
       'Udhar',
     ]);
     // under the lines: Jma 25 + 15 + 500 + 888 = 1428, Udr 40 + 11 + 300 + 777 = 1128, without the opening ({#RTotal0})
-    expect(halfRowsOf(html, 'Jma', 'half-total')[0]!.at(-1)).toBe('1428');
-    expect(halfRowsOf(html, 'Udr', 'half-total')[0]!.at(-1)).toBe('1128');
+    expect(halfRowsOf(html, 'Jma', 'half-total')[0]!.at(-1)).toBe('1428.00'); // with paise: D2-inout-off-p1-desk.png (U479)
+    expect(halfRowsOf(html, 'Udr', 'half-total')[0]!.at(-1)).toBe('1128.00');
     // each half's closing line has the opening too ({@AmtCrTot}, {@AmtDrTot}); a stock row carries its NET_AMT there (:9157)
     expect([printField(html, 'amtJma'), printField(html, 'amtUdr')]).toEqual(['1528', '1128']);
     // U433: the date, voucher and account group headers are suppressed or drill-down only (LedrInOut.xml, Areas 6, 8, 10)
