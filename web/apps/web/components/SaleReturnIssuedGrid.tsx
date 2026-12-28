@@ -308,9 +308,8 @@ export function SaleReturnIssuedGrid({
         return (
           <input
             aria-label={`ItAmt given row ${row + 1}`}
-            value={line.metalAmount}
+            value={line.metalAmount || (preview.metal ? preview.metal.toFixed(2) : '')}
             maxLength={10}
-            placeholder={preview.metal ? String(preview.metal) : ''}
             onChange={(event) => edit(row, 'metalAmount', event.target.value)}
             style={{ width: WIDTHS.lg, textAlign: 'right' }}
             inputMode="decimal"
@@ -334,9 +333,8 @@ export function SaleReturnIssuedGrid({
         return (
           <input
             aria-label={`LbrRate given row ${row + 1}`}
-            value={line.labourRate}
+            value={line.labourRate || (preview.labourRate ? preview.labourRate.toFixed(2) : '')}
             maxLength={10}
-            placeholder={preview.labourRate ? String(preview.labourRate) : ''}
             onChange={(event) => edit(row, 'labourRate', event.target.value)}
             style={{ width: WIDTHS.md, textAlign: 'right' }}
             inputMode="decimal"
@@ -346,9 +344,8 @@ export function SaleReturnIssuedGrid({
         return (
           <input
             aria-label={`LbrAmt given row ${row + 1}`}
-            value={line.labourAmount}
+            value={line.labourAmount || (preview.labour ? preview.labour.toFixed(2) : '')}
             maxLength={10}
-            placeholder={preview.labour ? String(preview.labour) : ''}
             onChange={(event) => edit(row, 'labourAmount', event.target.value)}
             style={{ width: WIDTHS.md, textAlign: 'right' }}
             inputMode="decimal"

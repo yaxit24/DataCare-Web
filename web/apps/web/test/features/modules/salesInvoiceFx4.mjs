@@ -133,8 +133,8 @@ export function salesInvoiceFx4Cases(h) {
       async (ctx) => {
         const page = await billFor(ctx, PARTIES.local.code);
         const labour = page.getByLabel('LbrAmt line 1', { exact: true });
-        // An amount priced from the rate shows as the cell's placeholder, a typed one as its value.
-        assert.equal(await labour.getAttribute('placeholder'), '2375');
+        // An amount priced from the rate stands in the cell as a typed one does (U475).
+        assert.equal(await labour.inputValue(), '2375.00');
         await labour.fill('2000');
         const vchNo = await ok(await h.save(page), 201);
         const first = await rows(ctx, vchNo);
@@ -147,8 +147,7 @@ export function salesInvoiceFx4Cases(h) {
         assert.deepEqual(await rows(ctx, vchNo), first, 'an unchanged save keeps the amount');
         await reopen(page, vchNo);
         await h.cell(page, 0, 4).fill('8');
-        await becomes(page, labour, '');
-        assert.equal(await labour.getAttribute('placeholder'), '1900'); // 8 x 237.5
+        await becomes(page, labour, '1900.00'); // 8 x 237.5
         return {
           observation: `LbrAmt 2,000 beside 237.5 a gram kept through save, reopen and save; net 8 g gave 1,900`,
           expected: { lamt: 2000, lrate: 237.5, repriced: 1900 },

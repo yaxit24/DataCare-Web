@@ -139,10 +139,13 @@ describe('AcLedger (Ledger Report drill-down Print answered No, RP_LEDR.cs:6301-
     const right = (band: string, col: string) => {
       const row = withLines.match(new RegExp(`<div class="${band}">.*?</div>`))![0];
       const i = row.match(new RegExp(`class="(i\\d+)"[^>]*data-col="${col}"`))![1];
-      return style(withLines).match(new RegExp(`\\.${band}>\\.${i}\\{[^}]*left:([\\d.]+)pt`))![1];
+      return style(withLines).match(
+        new RegExp(`\\.${band}>\\.${i}\\{[^}]*width:([\\d.]+)pt;text-align:right`),
+      )![1];
     };
     expect(right('opening', 'dr')).toBe(right('line', 'dr'));
     expect(right('opening', 'cr')).toBe(right('line', 'cr'));
+    expect(right('line', 'dr')).not.toBe(right('line', 'cr'));
     // The opening-only figures (V13-03): Opening 60000.00 in Credit Rs, Transaction Total 0.00 / 60000.00, Closing.
     expect(printRowsOf(openingOnly, 'opening')).toEqual([['Opening Balance :', '', '60000.00']]);
     expect(printRowsOf(openingOnly, 'closing')).toEqual([
